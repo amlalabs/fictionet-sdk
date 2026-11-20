@@ -26,6 +26,7 @@ harness = false
 [dev-dependencies]
 divan = "0.1"
 fictionet-bench-support = { path = "../../bench-support" }
+fictionet-core = { path = "../../core" }
 internet-checksum = "=0.2.1"
 sha2 = { version = "0.11.1", default-features = false }
 

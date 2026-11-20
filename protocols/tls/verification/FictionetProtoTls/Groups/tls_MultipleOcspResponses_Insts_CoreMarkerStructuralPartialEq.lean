@@ -18,12 +18,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_proto_tls
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::MultipleOcspResponses}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
+    Source: 'protocols/tls/src/tls.rs' -/
 @[reducible]
 def tls.MultipleOcspResponses.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq tls.MultipleOcspResponses := {

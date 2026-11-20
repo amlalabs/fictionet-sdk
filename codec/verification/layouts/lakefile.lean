@@ -9,8 +9,6 @@ require coreProofs from "../../../core/verification"
 require codecProofs from ".."
 require wirePrelude from "../prelude"
 require codecMeaning from "../meaning"
-require protoQuic from "../../../protocols/quic/verification"
-require protoTls from "../../../protocols/tls/verification"
 
 package codecLayouts where
   packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"

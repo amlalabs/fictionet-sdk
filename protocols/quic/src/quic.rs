@@ -2,18 +2,16 @@
 //! address tokens: RFC 8999, RFC 9000 sections 16 to 20, and RFC 9369.
 //!
 //! Header protection and payload protection are removed before parsing.
-//! Payload spans refer to the complete message, as in declared layouts.
+//! Each message is read whole from the front of its bytes with
+//! [`read`] and written with [`write`]; its spans refer to the complete
+//! message. Fixed-size parts are `fictionet-pz` structs.
 
-use fictionet_codec::emit::{PutArray, PutBytes, PutUint};
-use fictionet_codec::layout::{Layout, List, ListOf, span_at};
-use fictionet_codec::parse::Bytewise;
-use fictionet_codec::parse::{Be, Seq, Span};
-use fictionet_codec::view::{Name, Place, Value, View};
-use fictionet_codec::{Emit, Fed, Flaw, Parse, layout};
-#[cfg(test)]
-use fictionet_core::FromIter;
-use fictionet_core::{SM, Source, Time};
+use fictionet_codec::Flaw;
+use fictionet_codec::parse::Span;
+use fictionet_pz::network_endian::{U16, U32};
+use fictionet_pz::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
 
+pub use self::wire::{Items, List, Octets, Reader, Wire, Writer, read, write};
 /// Default UDP port for QUIC.
 pub const PORT: u16 = 443;
 /// QUIC version 1 on the wire.
@@ -46,6 +44,7 @@ pub const RETRY_TAG_LEN: usize = 16;
 pub const MAX_REASSEMBLY: usize = 65_536;
 
 pub mod route;
+pub mod wire;
 
 /// Base frame tags and the low-bit flags carried by STREAM frame tags.
 pub mod frame_type {
@@ -410,212 +409,14 @@ mod varint {
     }
 }
 
-/// A QUIC integer length followed by bytes. The length value is derived
-/// from the span; its original width is retained for a faithful view.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Octets {
-    /// Span of the bytes following the length prefix.
-    pub data: Span,
-    /// Encoded width of the length prefix in bytes.
-    pub width: u8,
-}
-
-/// Incrementally reads a QUIC integer length followed by that many bytes.
-#[derive(Default)]
-pub struct ReadOctets {
-    integer: Integer,
-    length: Option<VarInt>,
-    left: usize,
-    used: usize,
-    done: bool,
-    out: Option<Result<Fed<Octets>, Flaw>>,
-}
-impl ReadOctets {
-    fn advance_byte(&mut self, byte: u8) -> Result<Option<Octets>, Flaw> {
-        self.used = self.used.checked_add(1).ok_or(Flaw::Long)?;
-        if self.length.is_none() {
-            if let Some(length) = {
-                let parser = &mut self.integer;
-                parser.byte(byte);
-                parser.next().transpose()?.map(Fed::found)
-            } {
-                self.left = usize::try_from(length)?;
-                self.used.checked_add(self.left).ok_or(Flaw::Long)?;
-                self.length = Some(length);
-            }
-        } else {
-            self.left = self.left.checked_sub(1).ok_or(Flaw::Short)?;
-        }
-        Ok(self.complete())
-    }
-
-    fn complete(&self) -> Option<Octets> {
-        if let Some(length) = self.length
-            && self.left == 0
-        {
-            return Some(Octets {
-                data: Span {
-                    start: usize::from(length.width),
-                    end: self.used,
-                },
-                width: length.width,
-            });
-        }
-        None
-    }
-}
-
-impl Bytewise for ReadOctets {
-    fn full(&self) -> bool {
-        self.done || self.out.is_some()
-    }
-
-    fn byte(&mut self, byte: u8) {
-        if self.full() {
-            return;
-        }
-
-        match self.advance_byte(byte) {
-            Ok(None) => {}
-            Ok(Some(value)) => {
-                self.done = true;
-                self.out = Some(Ok(Fed::Last(value)));
-            }
-            Err(error) => {
-                self.done = true;
-                self.out = Some(Err(error));
-            }
-        }
-    }
-
-    fn run(&mut self, bytes: &[u8]) -> usize {
-        if self.full() || self.length.is_none() {
-            return 0;
-        }
-        let count = bytes
-            .len()
-            .min(self.left)
-            .min(usize::MAX.saturating_sub(self.used));
-        let Some(part) = bytes.get(..count) else {
-            return 0;
-        };
-        let Some((last, before)) = part.split_last() else {
-            return 0;
-        };
-        let skipped = before.len();
-        self.used = self.used.saturating_add(skipped);
-        self.left = self.left.saturating_sub(skipped);
-        self.byte(*last);
-        count
-    }
-}
-impl SM<u8> for ReadOctets {
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        fictionet_codec::parse::pull(self, now, inputs)
-    }
-}
-impl Source<Result<Fed<Octets>, Flaw>> for ReadOctets {
-    fn next(&mut self) -> Option<Result<Fed<Octets>, Flaw>> {
-        self.out.take()
-    }
-}
-impl Parse for ReadOctets {
-    type Out = Octets;
-    type Error = Flaw;
-    fn end(&mut self) -> Result<(), Flaw> {
-        if self.done || self.used == 0 {
-            Ok(())
-        } else {
-            Err(Flaw::Cut)
-        }
-    }
-    fn reset(&mut self) {
-        *self = Self::default();
-    }
-    fn show<V: View>(&self, found: &Octets, place: Place<'_>, view: &mut V) {
-        Octets::show_fields(
-            found,
-            Name::Is("octets"),
-            place.fed,
-            fictionet_codec::parse::rest(place.input, place.fed),
-            view,
-        );
-    }
-}
-impl<'a> Layout<'a> for Octets {
-    type Value = Self;
-    type Error = Flaw;
-    type Parser = ReadOctets;
-    type Emitter = Seq<PutInteger, PutBytes<'a>>;
-    const EMPTY: Self = Self {
-        data: Span::EMPTY,
-        width: 1,
-    };
-    fn parser() -> ReadOctets {
-        ReadOctets::default()
-    }
-    fn emitter(value: &Self, bytes: &'a [u8]) -> Result<Self::Emitter, Flaw> {
-        let data = value.data.of(bytes).ok_or(Flaw::Span)?;
-        let length = VarInt {
-            value: u64::try_from(data.len()).map_err(|_| Flaw::Size)?,
-            width: value.width,
-        };
-        Ok(Seq::new(
-            VarInt::emitter(&length, &[])?,
-            PutBytes::new(data),
-        ))
-    }
-    fn size(value: &Self) -> usize {
-        Self::wire_size(value)
-    }
-    fn shifted(value: Self, by: usize) -> Result<Self, Flaw> {
-        Ok(Self {
-            data: value.data.shifted(by).ok_or(Flaw::Long)?,
-            ..value
-        })
-    }
-    fn show<V: View>(value: &Self, name: Name, at: usize, bytes: &[u8], view: &mut V) {
-        Self::show_fields(value, name, at, bytes, view);
-    }
-}
-impl Octets {
-    fn wire_size(value: &Self) -> usize {
-        usize::from(value.width).saturating_add(value.data.len())
-    }
-    fn show_fields<V: View>(value: &Self, name: Name, at: usize, bytes: &[u8], view: &mut V) {
-        view.open(name, span_at(at, Self::wire_size(value)));
-        view.field(
-            Name::Is("length"),
-            span_at(at, usize::from(value.width)),
-            Value::Number(value.data.len() as u128),
-        );
-        show_bytes(
-            Name::Is("bytes"),
-            span_at(
-                at.saturating_add(usize::from(value.width)),
-                value.data.len(),
-            ),
-            value.data,
-            bytes,
-            view,
-        );
-        view.close();
-    }
-}
-
-fn show_bytes<V: View>(name: Name, span: Span, data: Span, bytes: &[u8], view: &mut V) {
-    let place = Place {
-        input: bytes,
-        fed: 0,
-        at: span,
-    };
-    view.field(name, span, place.bytes(data));
-}
-
 /// Failures reported while reading or writing QUIC wire structures.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Error {
-    /// The underlying wire layout could not be read or written.
+    /// The input ends inside a field.
+    Cut,
+    /// A field does not have its wire shape: an unknown tag, a span outside
+    /// its bytes, a length that does not match what it covers, or too little
+    /// room to write into.
     Shape(Flaw),
     /// An offset, length, or acknowledgment range exceeds its representable bounds.
     Range,
@@ -644,37 +445,155 @@ impl From<Flaw> for Error {
     }
 }
 
-layout! {
-    /// One additional acknowledgment range.
-    pub struct AckRange {
-        /// Gap below the preceding range, minus one missing packet.
-        gap: VarInt,
-        /// Number of additional packets in the range beyond its first packet.
-        len: VarInt,
+/// Whether `length` octets from `offset` end at or below [`MAX_VARINT`].
+const fn end_fits(offset: u64, length: usize) -> bool {
+    match offset.checked_add(length as u64) {
+        Some(total) => total <= MAX_VARINT,
+        None => false,
     }
 }
-layout! {
-    /// Cumulative ECN counts for a packet number space.
-    pub struct EcnCounts {
-        /// Number of ECT(0) packets received.
-        ect0: VarInt,
-        /// Number of ECT(1) packets received.
-        ect1: VarInt,
-        /// Number of ECN-CE packets received.
-        ce: VarInt,
+
+/// One additional acknowledgment range.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AckRange {
+    /// Gap below the preceding range, minus one missing packet.
+    pub gap: VarInt,
+    /// Number of additional packets in the range beyond its first packet.
+    pub len: VarInt,
+}
+impl Wire for AckRange {
+    fn read_from(reader: &mut Reader<'_>) -> Result<Self, Error> {
+        let gap = reader.varint()?;
+        let len = reader.varint()?;
+        Ok(Self { gap, len })
+    }
+    fn write_to(&self, _: &[u8], writer: &mut Writer<'_>) -> Result<(), Error> {
+        writer.varint(self.gap)?;
+        writer.varint(self.len)
+    }
+    fn size(&self) -> usize {
+        usize::from(self.gap.width) + usize::from(self.len.width)
     }
 }
-layout! {
-    /// Header of an ACK or ACK_ECN frame.
-    pub struct AckHead else Error {
-        /// Largest packet number acknowledged.
-        largest: VarInt,
-        /// Encoded acknowledgment delay.
-        delay: VarInt,
-        /// Number of ranges after the first range.
-        count: VarInt,
-        /// Range length below the largest packet number, minus one.
-        first_range: VarInt where { first_range.value <= largest.value, else Error::Range },
+
+/// Cumulative ECN counts for a packet number space.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EcnCounts {
+    /// Number of ECT(0) packets received.
+    pub ect0: VarInt,
+    /// Number of ECT(1) packets received.
+    pub ect1: VarInt,
+    /// Number of ECN-CE packets received.
+    pub ce: VarInt,
+}
+impl Wire for EcnCounts {
+    fn read_from(reader: &mut Reader<'_>) -> Result<Self, Error> {
+        let ect0 = reader.varint()?;
+        let ect1 = reader.varint()?;
+        let ce = reader.varint()?;
+        Ok(Self { ect0, ect1, ce })
+    }
+    fn write_to(&self, _: &[u8], writer: &mut Writer<'_>) -> Result<(), Error> {
+        writer.varint(self.ect0)?;
+        writer.varint(self.ect1)?;
+        writer.varint(self.ce)
+    }
+    fn size(&self) -> usize {
+        usize::from(self.ect0.width) + usize::from(self.ect1.width) + usize::from(self.ce.width)
+    }
+}
+
+/// Header of an ACK or `ACK_ECN` frame.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AckHead {
+    /// Largest packet number acknowledged.
+    pub largest: VarInt,
+    /// Encoded acknowledgment delay.
+    pub delay: VarInt,
+    /// Number of ranges after the first range.
+    pub count: VarInt,
+    /// Range length below the largest packet number, minus one.
+    pub first_range: VarInt,
+}
+impl AckHead {
+    /// The lowest packet number the first range acknowledges.
+    const fn low(&self) -> Result<u64, Error> {
+        match self.largest.value.checked_sub(self.first_range.value) {
+            Some(low) => Ok(low),
+            None => Err(Error::Range),
+        }
+    }
+}
+impl Wire for AckHead {
+    fn read_from(reader: &mut Reader<'_>) -> Result<Self, Error> {
+        let largest = reader.varint()?;
+        let delay = reader.varint()?;
+        let count = reader.varint()?;
+        let first_range = reader.varint()?;
+        let head = Self {
+            largest,
+            delay,
+            count,
+            first_range,
+        };
+        head.low()?;
+        Ok(head)
+    }
+    fn write_to(&self, _: &[u8], writer: &mut Writer<'_>) -> Result<(), Error> {
+        self.low()?;
+        writer.varint(self.largest)?;
+        writer.varint(self.delay)?;
+        writer.varint(self.count)?;
+        writer.varint(self.first_range)
+    }
+    fn size(&self) -> usize {
+        usize::from(self.largest.width)
+            + usize::from(self.delay.width)
+            + usize::from(self.count.width)
+            + usize::from(self.first_range.width)
+    }
+}
+
+/// The lowest packet number acknowledged after `range`, below `low`.
+const fn range_low(low: u64, range: AckRange) -> Result<u64, Error> {
+    let Some(below) = low.checked_sub(range.gap.value) else {
+        return Err(Error::Range);
+    };
+    let Some(below) = below.checked_sub(2) else {
+        return Err(Error::Range);
+    };
+    match below.checked_sub(range.len.value) {
+        Some(low) => Ok(low),
+        None => Err(Error::Range),
+    }
+}
+
+/// Reads `count` ranges, each below the one before, the first below `low`.
+fn read_ranges(reader: &mut Reader<'_>, count: u64, low: u64) -> Result<(), Error> {
+    let mut low = low;
+    let mut left = count;
+    let mut failed = None;
+    while left != 0 {
+        match AckRange::read_from(reader) {
+            Ok(range) => match range_low(low, range) {
+                Ok(next) => {
+                    low = next;
+                    left -= 1;
+                }
+                Err(error) => {
+                    failed = Some(error);
+                    left = 0;
+                }
+            },
+            Err(error) => {
+                failed = Some(error);
+                left = 0;
+            }
+        }
+    }
+    match failed {
+        Some(error) => Err(error),
+        None => Ok(()),
     }
 }
 
@@ -686,454 +605,841 @@ pub struct Ack {
     /// List of gap and range-length pairs following the header.
     pub ranges: List<AckRange>,
 }
-
-/// Incrementally reads and validates a frame acknowledgment and its ranges.
-pub struct ReadAck {
-    header: <AckHead as Layout<'static>>::Parser,
-    range: <AckRange as Layout<'static>>::Parser,
-    head: Option<AckHead>,
-    used: usize,
-    start: usize,
-    count: usize,
-    low: u64,
-    done: bool,
-    out: Option<Result<Fed<Ack>, Error>>,
-}
-
-fn range_low(low: u64, range: AckRange) -> Result<u64, Error> {
-    low.checked_sub(range.gap.value)
-        .and_then(|n| n.checked_sub(2))
-        .and_then(|n| n.checked_sub(range.len.value))
-        .ok_or(Error::Range)
-}
-
-impl ReadAck {
-    fn advance_byte(&mut self, byte: u8) -> Result<Option<Ack>, Error> {
-        self.used = self.used.checked_add(1).ok_or(Flaw::Long)?;
-        if self.head.is_none() {
-            if let Some(head) = {
-                let parser = &mut self.header;
-                parser.byte(byte);
-                parser.next().transpose()?.map(Fed::found)
-            } {
-                self.start = self.used;
-                self.low = head
-                    .largest
-                    .value
-                    .checked_sub(head.first_range.value)
-                    .ok_or(Error::Range)?;
-                self.head = Some(head);
-            }
-        } else if let Some(range) = {
-            let parser = &mut self.range;
-            parser.byte(byte);
-            parser.next().transpose()?.map(Fed::found)
-        } {
-            self.low = range_low(self.low, range)?;
-            self.count = self.count.checked_add(1).ok_or(Flaw::Long)?;
-            self.range.reset();
-        }
-        self.complete()
-    }
-
-    fn complete(&self) -> Result<Option<Ack>, Error> {
-        if let Some(head) = self.head {
-            let count = usize::try_from(head.count)?;
-            if self.count == count {
-                return Ok(Some(Ack {
-                    head,
-                    ranges: List::new(
-                        Span {
-                            start: self.start,
-                            end: self.used,
-                        },
-                        count,
-                    ),
-                }));
-            }
-        }
-        Ok(None)
-    }
-}
-
-impl Bytewise for ReadAck {
-    fn full(&self) -> bool {
-        self.done || self.out.is_some()
-    }
-
-    fn byte(&mut self, byte: u8) {
-        if self.full() {
-            return;
-        }
-
-        match self.advance_byte(byte) {
-            Ok(None) => {}
-            Ok(Some(value)) => {
-                self.done = true;
-                self.out = Some(Ok(Fed::Last(value)));
-            }
-            Err(error) => {
-                self.done = true;
-                self.out = Some(Err(error));
-            }
-        }
-    }
-}
-impl SM<u8> for ReadAck {
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        fictionet_codec::parse::pull(self, now, inputs)
-    }
-}
-impl Source<Result<Fed<Ack>, Error>> for ReadAck {
-    fn next(&mut self) -> Option<Result<Fed<Ack>, Error>> {
-        self.out.take()
-    }
-}
-impl Parse for ReadAck {
-    type Out = Ack;
-    type Error = Error;
-    fn end(&mut self) -> Result<(), Error> {
-        if self.done || self.used == 0 {
-            Ok(())
-        } else {
-            Err(Flaw::Cut.into())
-        }
-    }
-    fn reset(&mut self) {
-        *self = Ack::parser();
-    }
-    fn show<V: View>(&self, found: &Ack, place: Place<'_>, view: &mut V) {
-        Ack::show_fields(
-            found,
-            Name::Is("acknowledgment"),
-            place.fed,
-            fictionet_codec::parse::rest(place.input, place.fed),
-            view,
-        );
-    }
-}
-impl<'a> Layout<'a> for Ack {
-    type Value = Self;
-    type Error = Error;
-    type Parser = ReadAck;
-    type Emitter = Seq<<AckHead as Layout<'a>>::Emitter, PutBytes<'a>>;
-    const EMPTY: Self = Self {
-        head: AckHead::EMPTY,
-        ranges: List::EMPTY,
-    };
-    fn parser() -> ReadAck {
-        ReadAck {
-            header: AckHead::parser(),
-            range: AckRange::parser(),
-            head: None,
-            used: 0,
-            start: 0,
-            count: 0,
-            low: 0,
-            done: false,
-            out: None,
-        }
-    }
-    fn emitter(value: &Self, bytes: &'a [u8]) -> Result<Self::Emitter, Error> {
-        if value.head.count.value != value.ranges.count as u64 {
-            return Err(Error::Range);
-        }
-        let mut low = value
-            .head
-            .largest
-            .value
-            .checked_sub(value.head.first_range.value)
-            .ok_or(Error::Range)?;
-        let mut result = Ok(());
-        for range in value.ranges.items(bytes) {
-            if result.is_ok() {
-                match range_low(low, range) {
-                    Ok(next) => low = next,
-                    Err(error) => result = Err(error),
-                }
-            }
-        }
-        result?;
-        Ok(Seq::new(
-            AckHead::emitter(&value.head, bytes)?,
-            ListOf::<AckRange>::emitter(&value.ranges, bytes)?,
-        ))
-    }
-    fn size(value: &Self) -> usize {
-        Self::wire_size(value)
-    }
-    fn shifted(value: Self, by: usize) -> Result<Self, Flaw> {
+impl Wire for Ack {
+    fn read_from(reader: &mut Reader<'_>) -> Result<Self, Error> {
+        let head = AckHead::read_from(reader)?;
+        let start = reader.at();
+        read_ranges(reader, head.count.value, head.low()?)?;
         Ok(Self {
+            head,
             ranges: List::new(
-                value.ranges.span.shifted(by).ok_or(Flaw::Long)?,
-                value.ranges.count,
+                Span {
+                    start,
+                    end: reader.at(),
+                },
+                head.count.value as usize,
             ),
-            ..value
         })
     }
-    fn show<V: View>(value: &Self, name: Name, at: usize, bytes: &[u8], view: &mut V) {
-        Self::show_fields(value, name, at, bytes, view);
+    fn write_to(&self, bytes: &[u8], writer: &mut Writer<'_>) -> Result<(), Error> {
+        if self.head.count.value != self.ranges.count as u64 {
+            return Err(Error::Range);
+        }
+        let mut ranges = Reader::over(bytes, self.ranges.span)?;
+        read_ranges(&mut ranges, self.head.count.value, self.head.low()?)?;
+        if ranges.left() != 0 {
+            return Err(Error::Shape(Flaw::Spare));
+        }
+        self.head.write_to(bytes, writer)?;
+        writer.span(bytes, self.ranges.span)
     }
-}
-impl Ack {
-    fn wire_size(value: &Self) -> usize {
-        AckHead::size(&value.head).saturating_add(value.ranges.span.len())
-    }
-    fn show_fields<V: View>(value: &Self, name: Name, at: usize, bytes: &[u8], view: &mut V) {
-        view.open(name, span_at(at, Self::wire_size(value)));
-        AckHead::show(&value.head, Name::Is("header"), at, bytes, view);
-        ListOf::<AckRange>::show(
-            &value.ranges,
-            Name::Is("ranges"),
-            at.saturating_add(AckHead::size(&value.head)),
-            bytes,
-            view,
-        );
-        view.close();
+    fn size(&self) -> usize {
+        self.head.size().saturating_add(self.ranges.span.len())
     }
 }
 
-layout! {
-    /// Acknowledgment carrying cumulative ECN counts.
-    pub struct AckEcn else Error {
-        /// Packet ranges and acknowledgment delay.
-        ack: Ack,
-        /// Cumulative ECN counts.
-        counts: EcnCounts,
-    }
+/// Acknowledgment carrying cumulative ECN counts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AckEcn {
+    /// Packet ranges and acknowledgment delay.
+    pub ack: Ack,
+    /// Cumulative ECN counts.
+    pub counts: EcnCounts,
 }
-layout! {
-    /// Abrupt termination of a stream by its sender.
-    pub struct ResetStream {
-        /// Stream identifier.
-        stream: VarInt,
-        /// Application error code for the reset.
-        error_code: VarInt,
-        /// Final stream size in bytes.
-        final_size: VarInt,
+impl Wire for AckEcn {
+    fn read_from(reader: &mut Reader<'_>) -> Result<Self, Error> {
+        let ack = Ack::read_from(reader)?;
+        let counts = EcnCounts::read_from(reader)?;
+        Ok(Self { ack, counts })
     }
-}
-layout! {
-    /// Request for the peer to abort transmission on a stream.
-    pub struct StopSending {
-        /// Stream identifier.
-        stream: VarInt,
-        /// Application error code for the request.
-        error_code: VarInt,
+    fn write_to(&self, bytes: &[u8], writer: &mut Writer<'_>) -> Result<(), Error> {
+        self.ack.write_to(bytes, writer)?;
+        self.counts.write_to(bytes, writer)
     }
-}
-layout! {
-    /// A range of handshake data at the current encryption level.
-    pub struct Crypto else Error {
-        /// Byte offset in the handshake data at this encryption level.
-        offset: VarInt,
-        /// Length-prefixed handshake bytes.
-        data: Octets where { end_fits(offset.value, data.data.len()), else Error::Range },
-    }
-}
-layout! {
-    /// Address-validation token to use in a future connection.
-    pub struct NewToken else Error {
-        /// Nonempty opaque token.
-        token: Octets where { !token.data.is_empty(), else Error::EmptyToken },
-    }
-}
-layout! {
-    /// Stream data with an implicit zero offset and no explicit length.
-    pub struct Stream else Error {
-        /// Stream identifier.
-        id: VarInt,
-        /// Data occupying the rest of the packet.
-        data: bytes where { end_fits(0, data.len()), else Error::Range },
-    }
-}
-layout! {
-    /// Stream data with an explicit offset and no explicit length.
-    pub struct StreamOffset else Error {
-        /// Stream identifier.
-        id: VarInt,
-        /// Byte offset in the stream.
-        offset: VarInt,
-        /// Data occupying the rest of the packet.
-        data: bytes where { end_fits(offset.value, data.len()), else Error::Range },
-    }
-}
-layout! {
-    /// Length-prefixed stream data with an implicit zero offset.
-    pub struct StreamLength else Error {
-        /// Stream identifier.
-        id: VarInt,
-        /// Length-prefixed stream data.
-        data: Octets where { end_fits(0, data.data.len()), else Error::Range },
-    }
-}
-layout! {
-    /// Stream data with explicit offset and length.
-    pub struct StreamOffsetLength else Error {
-        /// Stream identifier.
-        id: VarInt,
-        /// Byte offset in the stream.
-        offset: VarInt,
-        /// Length-prefixed stream data.
-        data: Octets where { end_fits(offset.value, data.data.len()), else Error::Range },
-    }
-}
-layout! {
-    /// A frame body carrying one variable-length integer limit or sequence number.
-    pub struct Limit {
-        /// Limit or sequence number, as determined by the frame type.
-        value: VarInt,
-    }
-}
-layout! {
-    /// A data limit or blocked offset for a specific stream.
-    pub struct StreamLimit {
-        /// Stream identifier.
-        stream: VarInt,
-        /// Stream data limit in bytes.
-        value: VarInt,
-    }
-}
-layout! {
-    /// A limit on the number of streams of one directionality.
-    pub struct StreamCount else Error {
-        /// Number of streams allowed or reported blocked.
-        value: VarInt where { value.value <= MAX_STREAM_COUNT, else Error::StreamCount },
-    }
-}
-layout! {
-    /// Advertisement of a connection ID and its reset token.
-    pub struct NewConnectionId else Error {
-        /// Sequence number assigned to this connection ID.
-        sequence: VarInt,
-        /// Retire connection IDs with sequence numbers below this value.
-        retire_prior_to: VarInt where { retire_prior_to.value <= sequence.value, else Error::ConnectionId },
-        /// Nonempty connection ID for the peer to use.
-        id: bytes(u8) where { !id.is_empty() && id.len() <= MAX_CID_LEN, else Error::ConnectionId },
-        /// Stateless reset token for this connection ID.
-        reset_token: [u8; RESET_TOKEN_LEN],
-    }
-}
-layout! {
-    /// Opaque payload carried by a path challenge or response.
-    pub struct PathData {
-        /// Eight bytes sent by the challenger and echoed by the responder.
-        data: [u8; 8],
-    }
-}
-layout! {
-    /// Connection close carrying a transport error code.
-    pub struct ConnectionClose {
-        /// QUIC transport error code.
-        error_code: VarInt,
-        /// Frame type that triggered the error, or zero if unspecified.
-        frame_type: VarInt,
-        /// Optional diagnostic reason bytes.
-        reason: Octets,
-    }
-}
-layout! {
-    /// Connection close carrying an application error code.
-    pub struct ApplicationClose {
-        /// Application error code.
-        error_code: VarInt,
-        /// Optional diagnostic reason bytes.
-        reason: Octets,
+    fn size(&self) -> usize {
+        self.ack.size().saturating_add(self.counts.size())
     }
 }
 
-layout! {
-    /// Base frame tags must use their shortest encoding, one byte.
-    /// Repeated feeding reads a padding run as individual padding frames.
-    pub enum Frame: u8 else Error {
-        /// Single padding byte.
-        Padding([u8; 0]) = 0x00,
-        /// Probe with no frame body.
-        Ping([u8; 0]) = 0x01,
-        /// Acknowledgment of packet ranges.
-        Ack(Ack) = 0x02,
-        /// Acknowledgment of packet ranges with ECN counts.
-        AckEcn(AckEcn) = 0x03,
-        /// Sender aborts a stream.
-        ResetStream(ResetStream) = 0x04,
-        /// Receiver requests that the sender stop.
-        StopSending(StopSending) = 0x05,
-        /// Handshake data.
-        Crypto(Crypto) = 0x06,
-        /// Token for a future connection.
-        NewToken(NewToken) = 0x07,
-        /// Stream data extending to the packet end, starting at offset zero.
-        Stream(Stream) = 0x08,
-        /// Stream data extending to the packet end, with FIN and an implicit zero offset.
-        StreamFin(Stream) = 0x09,
-        /// Length-prefixed stream data starting at offset zero.
-        StreamLength(StreamLength) = 0x0a,
-        /// Length-prefixed stream data with FIN and an implicit zero offset.
-        StreamLengthFin(StreamLength) = 0x0b,
-        /// Stream data with an offset and an implicit length.
-        StreamOffset(StreamOffset) = 0x0c,
-        /// Stream data with FIN, an offset, and an implicit length.
-        StreamOffsetFin(StreamOffset) = 0x0d,
-        /// Stream data with an offset and length.
-        StreamOffsetLength(StreamOffsetLength) = 0x0e,
-        /// Stream data with FIN, an offset, and a length.
-        StreamOffsetLengthFin(StreamOffsetLength) = 0x0f,
-        /// Updates the connection data limit.
-        MaxData(Limit) = 0x10,
-        /// Updates the data limit of a stream.
-        MaxStreamData(StreamLimit) = 0x11,
-        /// Updates the bidirectional stream count limit.
-        MaxStreamsBidi(StreamCount) = 0x12,
-        /// Updates the unidirectional stream count limit.
-        MaxStreamsUni(StreamCount) = 0x13,
-        /// Reports sending blocked at the connection data limit.
-        DataBlocked(Limit) = 0x14,
-        /// Reports sending blocked at a stream data limit.
-        StreamDataBlocked(StreamLimit) = 0x15,
-        /// Reports opening bidirectional streams blocked at the stream limit.
-        StreamsBlockedBidi(StreamCount) = 0x16,
-        /// Reports opening unidirectional streams blocked at the stream limit.
-        StreamsBlockedUni(StreamCount) = 0x17,
-        /// Supplies another connection ID.
-        NewConnectionId(NewConnectionId) = 0x18,
-        /// Retires a connection ID by sequence number.
-        RetireConnectionId(Limit) = 0x19,
-        /// Asks the peer to validate a path.
-        PathChallenge(PathData) = 0x1a,
-        /// Answers a path challenge.
-        PathResponse(PathData) = 0x1b,
-        /// Closes a connection with a transport error.
-        ConnectionClose(ConnectionClose) = 0x1c,
-        /// Closes a connection with an application error.
-        ApplicationClose(ApplicationClose) = 0x1d,
-        /// Confirms the handshake from the server.
-        HandshakeDone([u8; 0]) = 0x1e,
+/// Abrupt termination of a stream by its sender.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ResetStream {
+    /// Stream identifier.
+    pub stream: VarInt,
+    /// Application error code for the reset.
+    pub error_code: VarInt,
+    /// Final stream size in bytes.
+    pub final_size: VarInt,
+}
+impl Wire for ResetStream {
+    fn read_from(reader: &mut Reader<'_>) -> Result<Self, Error> {
+        let stream = reader.varint()?;
+        let error_code = reader.varint()?;
+        let final_size = reader.varint()?;
+        Ok(Self {
+            stream,
+            error_code,
+            final_size,
+        })
+    }
+    fn write_to(&self, _: &[u8], writer: &mut Writer<'_>) -> Result<(), Error> {
+        writer.varint(self.stream)?;
+        writer.varint(self.error_code)?;
+        writer.varint(self.final_size)
+    }
+    fn size(&self) -> usize {
+        usize::from(self.stream.width)
+            + usize::from(self.error_code.width)
+            + usize::from(self.final_size.width)
     }
 }
 
-fn end_fits(offset: u64, length: usize) -> bool {
-    u64::try_from(length)
-        .ok()
-        .and_then(|n| offset.checked_add(n))
-        .is_some_and(|n| n <= MAX_VARINT)
+/// Request for the peer to abort transmission on a stream.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StopSending {
+    /// Stream identifier.
+    pub stream: VarInt,
+    /// Application error code for the request.
+    pub error_code: VarInt,
 }
-
-layout! {
-    /// Version and connection IDs common to QUIC long headers.
-    pub struct LongFields else Error {
-        /// QUIC version on the wire.
-        version: u32 be,
-        /// Length-prefixed destination connection ID.
-        dcid: bytes(u8) where { !matches!(version, VERSION_1 | VERSION_2) || dcid.len() <= MAX_CID_LEN, else Error::ConnectionId },
-        /// Length-prefixed source connection ID.
-        scid: bytes(u8) where { !matches!(version, VERSION_1 | VERSION_2) || scid.len() <= MAX_CID_LEN, else Error::ConnectionId },
+impl Wire for StopSending {
+    fn read_from(reader: &mut Reader<'_>) -> Result<Self, Error> {
+        let stream = reader.varint()?;
+        let error_code = reader.varint()?;
+        Ok(Self { stream, error_code })
+    }
+    fn write_to(&self, _: &[u8], writer: &mut Writer<'_>) -> Result<(), Error> {
+        writer.varint(self.stream)?;
+        writer.varint(self.error_code)
+    }
+    fn size(&self) -> usize {
+        usize::from(self.stream.width) + usize::from(self.error_code.width)
     }
 }
-layout! {
-    /// One supported version in a Version Negotiation packet.
-    pub struct Version {
-        /// Version number on the wire.
-        value: u32 be,
+
+/// A range of handshake data at the current encryption level.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Crypto {
+    /// Byte offset in the handshake data at this encryption level.
+    pub offset: VarInt,
+    /// Length-prefixed handshake bytes.
+    pub data: Octets,
+}
+impl Crypto {
+    const fn check(&self) -> Result<(), Error> {
+        if end_fits(self.offset.value, self.data.data.len()) {
+            Ok(())
+        } else {
+            Err(Error::Range)
+        }
+    }
+}
+impl Wire for Crypto {
+    fn read_from(reader: &mut Reader<'_>) -> Result<Self, Error> {
+        let offset = reader.varint()?;
+        let data = reader.octets()?;
+        let value = Self { offset, data };
+        value.check()?;
+        Ok(value)
+    }
+    fn write_to(&self, bytes: &[u8], writer: &mut Writer<'_>) -> Result<(), Error> {
+        self.check()?;
+        writer.varint(self.offset)?;
+        writer.octets(bytes, &self.data)
+    }
+    fn size(&self) -> usize {
+        usize::from(self.offset.width).saturating_add(self.data.size())
+    }
+}
+
+/// Address-validation token to use in a future connection.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NewToken {
+    /// Nonempty opaque token.
+    pub token: Octets,
+}
+impl Wire for NewToken {
+    fn read_from(reader: &mut Reader<'_>) -> Result<Self, Error> {
+        let token = reader.octets()?;
+        if token.data.is_empty() {
+            return Err(Error::EmptyToken);
+        }
+        Ok(Self { token })
+    }
+    fn write_to(&self, bytes: &[u8], writer: &mut Writer<'_>) -> Result<(), Error> {
+        if self.token.data.is_empty() {
+            return Err(Error::EmptyToken);
+        }
+        writer.octets(bytes, &self.token)
+    }
+    fn size(&self) -> usize {
+        self.token.size()
+    }
+}
+
+/// Stream data with an implicit zero offset and no explicit length.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Stream {
+    /// Stream identifier.
+    pub id: VarInt,
+    /// Data occupying the rest of the packet.
+    pub data: Span,
+}
+impl Wire for Stream {
+    fn read_from(reader: &mut Reader<'_>) -> Result<Self, Error> {
+        let id = reader.varint()?;
+        let data = reader.rest();
+        if !end_fits(0, data.len()) {
+            return Err(Error::Range);
+        }
+        Ok(Self { id, data })
+    }
+    fn write_to(&self, bytes: &[u8], writer: &mut Writer<'_>) -> Result<(), Error> {
+        if !end_fits(0, self.data.len()) {
+            return Err(Error::Range);
+        }
+        writer.varint(self.id)?;
+        writer.span(bytes, self.data)
+    }
+    fn size(&self) -> usize {
+        usize::from(self.id.width).saturating_add(self.data.len())
+    }
+}
+
+/// Stream data with an explicit offset and no explicit length.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StreamOffset {
+    /// Stream identifier.
+    pub id: VarInt,
+    /// Byte offset in the stream.
+    pub offset: VarInt,
+    /// Data occupying the rest of the packet.
+    pub data: Span,
+}
+impl Wire for StreamOffset {
+    fn read_from(reader: &mut Reader<'_>) -> Result<Self, Error> {
+        let id = reader.varint()?;
+        let offset = reader.varint()?;
+        let data = reader.rest();
+        if !end_fits(offset.value, data.len()) {
+            return Err(Error::Range);
+        }
+        Ok(Self { id, offset, data })
+    }
+    fn write_to(&self, bytes: &[u8], writer: &mut Writer<'_>) -> Result<(), Error> {
+        if !end_fits(self.offset.value, self.data.len()) {
+            return Err(Error::Range);
+        }
+        writer.varint(self.id)?;
+        writer.varint(self.offset)?;
+        writer.span(bytes, self.data)
+    }
+    fn size(&self) -> usize {
+        (usize::from(self.id.width) + usize::from(self.offset.width))
+            .saturating_add(self.data.len())
+    }
+}
+
+/// Length-prefixed stream data with an implicit zero offset.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StreamLength {
+    /// Stream identifier.
+    pub id: VarInt,
+    /// Length-prefixed stream data.
+    pub data: Octets,
+}
+impl Wire for StreamLength {
+    fn read_from(reader: &mut Reader<'_>) -> Result<Self, Error> {
+        let id = reader.varint()?;
+        let data = reader.octets()?;
+        if !end_fits(0, data.data.len()) {
+            return Err(Error::Range);
+        }
+        Ok(Self { id, data })
+    }
+    fn write_to(&self, bytes: &[u8], writer: &mut Writer<'_>) -> Result<(), Error> {
+        if !end_fits(0, self.data.data.len()) {
+            return Err(Error::Range);
+        }
+        writer.varint(self.id)?;
+        writer.octets(bytes, &self.data)
+    }
+    fn size(&self) -> usize {
+        usize::from(self.id.width).saturating_add(self.data.size())
+    }
+}
+
+/// Stream data with explicit offset and length.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StreamOffsetLength {
+    /// Stream identifier.
+    pub id: VarInt,
+    /// Byte offset in the stream.
+    pub offset: VarInt,
+    /// Length-prefixed stream data.
+    pub data: Octets,
+}
+impl Wire for StreamOffsetLength {
+    fn read_from(reader: &mut Reader<'_>) -> Result<Self, Error> {
+        let id = reader.varint()?;
+        let offset = reader.varint()?;
+        let data = reader.octets()?;
+        if !end_fits(offset.value, data.data.len()) {
+            return Err(Error::Range);
+        }
+        Ok(Self { id, offset, data })
+    }
+    fn write_to(&self, bytes: &[u8], writer: &mut Writer<'_>) -> Result<(), Error> {
+        if !end_fits(self.offset.value, self.data.data.len()) {
+            return Err(Error::Range);
+        }
+        writer.varint(self.id)?;
+        writer.varint(self.offset)?;
+        writer.octets(bytes, &self.data)
+    }
+    fn size(&self) -> usize {
+        (usize::from(self.id.width) + usize::from(self.offset.width))
+            .saturating_add(self.data.size())
+    }
+}
+
+/// A frame body carrying one variable-length integer limit or sequence number.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Limit {
+    /// Limit or sequence number, as determined by the frame type.
+    pub value: VarInt,
+}
+impl Wire for Limit {
+    fn read_from(reader: &mut Reader<'_>) -> Result<Self, Error> {
+        let value = reader.varint()?;
+        Ok(Self { value })
+    }
+    fn write_to(&self, _: &[u8], writer: &mut Writer<'_>) -> Result<(), Error> {
+        writer.varint(self.value)
+    }
+    fn size(&self) -> usize {
+        usize::from(self.value.width)
+    }
+}
+
+/// A data limit or blocked offset for a specific stream.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StreamLimit {
+    /// Stream identifier.
+    pub stream: VarInt,
+    /// Stream data limit in bytes.
+    pub value: VarInt,
+}
+impl Wire for StreamLimit {
+    fn read_from(reader: &mut Reader<'_>) -> Result<Self, Error> {
+        let stream = reader.varint()?;
+        let value = reader.varint()?;
+        Ok(Self { stream, value })
+    }
+    fn write_to(&self, _: &[u8], writer: &mut Writer<'_>) -> Result<(), Error> {
+        writer.varint(self.stream)?;
+        writer.varint(self.value)
+    }
+    fn size(&self) -> usize {
+        usize::from(self.stream.width) + usize::from(self.value.width)
+    }
+}
+
+/// A limit on the number of streams of one directionality.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StreamCount {
+    /// Number of streams allowed or reported blocked.
+    pub value: VarInt,
+}
+impl Wire for StreamCount {
+    fn read_from(reader: &mut Reader<'_>) -> Result<Self, Error> {
+        let value = reader.varint()?;
+        if value.value > MAX_STREAM_COUNT {
+            return Err(Error::StreamCount);
+        }
+        Ok(Self { value })
+    }
+    fn write_to(&self, _: &[u8], writer: &mut Writer<'_>) -> Result<(), Error> {
+        if self.value.value > MAX_STREAM_COUNT {
+            return Err(Error::StreamCount);
+        }
+        writer.varint(self.value)
+    }
+    fn size(&self) -> usize {
+        usize::from(self.value.width)
+    }
+}
+
+/// Advertisement of a connection ID and its reset token.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NewConnectionId {
+    /// Sequence number assigned to this connection ID.
+    pub sequence: VarInt,
+    /// Retire connection IDs with sequence numbers below this value.
+    pub retire_prior_to: VarInt,
+    /// Nonempty connection ID for the peer to use.
+    pub id: Span,
+    /// Stateless reset token for this connection ID.
+    pub reset_token: [u8; RESET_TOKEN_LEN],
+}
+impl NewConnectionId {
+    const fn check(&self) -> Result<(), Error> {
+        if self.retire_prior_to.value > self.sequence.value
+            || self.id.is_empty()
+            || self.id.len() > MAX_CID_LEN
+        {
+            return Err(Error::ConnectionId);
+        }
+        Ok(())
+    }
+}
+impl Wire for NewConnectionId {
+    fn read_from(reader: &mut Reader<'_>) -> Result<Self, Error> {
+        let sequence = reader.varint()?;
+        let retire_prior_to = reader.varint()?;
+        if retire_prior_to.value > sequence.value {
+            return Err(Error::ConnectionId);
+        }
+        let length = reader.byte()?;
+        let id = reader.span(usize::from(length))?;
+        let reset_token = reader.array::<RESET_TOKEN_LEN>()?;
+        let value = Self {
+            sequence,
+            retire_prior_to,
+            id,
+            reset_token,
+        };
+        value.check()?;
+        Ok(value)
+    }
+    fn write_to(&self, bytes: &[u8], writer: &mut Writer<'_>) -> Result<(), Error> {
+        self.check()?;
+        writer.varint(self.sequence)?;
+        writer.varint(self.retire_prior_to)?;
+        writer.byte(self.id.len() as u8)?;
+        writer.span(bytes, self.id)?;
+        writer.bytes(&self.reset_token)
+    }
+    fn size(&self) -> usize {
+        (usize::from(self.sequence.width) + usize::from(self.retire_prior_to.width) + 1)
+            .saturating_add(self.id.len())
+            .saturating_add(RESET_TOKEN_LEN)
+    }
+}
+
+/// Opaque payload carried by a path challenge or response.
+#[derive(
+    FromBytes, IntoBytes, KnownLayout, Immutable, Unaligned, Clone, Copy, Debug, PartialEq, Eq,
+)]
+#[repr(C)]
+pub struct PathData {
+    /// Eight bytes sent by the challenger and echoed by the responder.
+    pub data: [u8; 8],
+}
+impl Wire for PathData {
+    fn read_from(reader: &mut Reader<'_>) -> Result<Self, Error> {
+        reader.read::<Self>()
+    }
+    fn write_to(&self, _: &[u8], writer: &mut Writer<'_>) -> Result<(), Error> {
+        writer.put(self)
+    }
+    fn size(&self) -> usize {
+        Self::SIZE
+    }
+}
+
+/// Connection close carrying a transport error code.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ConnectionClose {
+    /// QUIC transport error code.
+    pub error_code: VarInt,
+    /// Frame type that triggered the error, or zero if unspecified.
+    pub frame_type: VarInt,
+    /// Optional diagnostic reason bytes.
+    pub reason: Octets,
+}
+impl Wire for ConnectionClose {
+    fn read_from(reader: &mut Reader<'_>) -> Result<Self, Error> {
+        let error_code = reader.varint()?;
+        let frame_type = reader.varint()?;
+        let reason = reader.octets()?;
+        Ok(Self {
+            error_code,
+            frame_type,
+            reason,
+        })
+    }
+    fn write_to(&self, bytes: &[u8], writer: &mut Writer<'_>) -> Result<(), Error> {
+        writer.varint(self.error_code)?;
+        writer.varint(self.frame_type)?;
+        writer.octets(bytes, &self.reason)
+    }
+    fn size(&self) -> usize {
+        (usize::from(self.error_code.width) + usize::from(self.frame_type.width))
+            .saturating_add(self.reason.size())
+    }
+}
+
+/// Connection close carrying an application error code.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ApplicationClose {
+    /// Application error code.
+    pub error_code: VarInt,
+    /// Optional diagnostic reason bytes.
+    pub reason: Octets,
+}
+impl Wire for ApplicationClose {
+    fn read_from(reader: &mut Reader<'_>) -> Result<Self, Error> {
+        let error_code = reader.varint()?;
+        let reason = reader.octets()?;
+        Ok(Self { error_code, reason })
+    }
+    fn write_to(&self, bytes: &[u8], writer: &mut Writer<'_>) -> Result<(), Error> {
+        writer.varint(self.error_code)?;
+        writer.octets(bytes, &self.reason)
+    }
+    fn size(&self) -> usize {
+        usize::from(self.error_code.width).saturating_add(self.reason.size())
+    }
+}
+
+/// One frame. Base frame tags must use their shortest encoding, one byte;
+/// a padding run reads as one padding frame per octet.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Frame {
+    /// Single padding byte.
+    Padding,
+    /// Probe with no frame body.
+    Ping,
+    /// Acknowledgment of packet ranges.
+    Ack(Ack),
+    /// Acknowledgment of packet ranges with ECN counts.
+    AckEcn(AckEcn),
+    /// Sender aborts a stream.
+    ResetStream(ResetStream),
+    /// Receiver requests that the sender stop.
+    StopSending(StopSending),
+    /// Handshake data.
+    Crypto(Crypto),
+    /// Token for a future connection.
+    NewToken(NewToken),
+    /// Stream data extending to the packet end, starting at offset zero.
+    Stream(Stream),
+    /// Stream data extending to the packet end, with FIN and an implicit zero offset.
+    StreamFin(Stream),
+    /// Length-prefixed stream data starting at offset zero.
+    StreamLength(StreamLength),
+    /// Length-prefixed stream data with FIN and an implicit zero offset.
+    StreamLengthFin(StreamLength),
+    /// Stream data with an offset and an implicit length.
+    StreamOffset(StreamOffset),
+    /// Stream data with FIN, an offset, and an implicit length.
+    StreamOffsetFin(StreamOffset),
+    /// Stream data with an offset and length.
+    StreamOffsetLength(StreamOffsetLength),
+    /// Stream data with FIN, an offset, and a length.
+    StreamOffsetLengthFin(StreamOffsetLength),
+    /// Updates the connection data limit.
+    MaxData(Limit),
+    /// Updates the data limit of a stream.
+    MaxStreamData(StreamLimit),
+    /// Updates the bidirectional stream count limit.
+    MaxStreamsBidi(StreamCount),
+    /// Updates the unidirectional stream count limit.
+    MaxStreamsUni(StreamCount),
+    /// Reports sending blocked at the connection data limit.
+    DataBlocked(Limit),
+    /// Reports sending blocked at a stream data limit.
+    StreamDataBlocked(StreamLimit),
+    /// Reports opening bidirectional streams blocked at the stream limit.
+    StreamsBlockedBidi(StreamCount),
+    /// Reports opening unidirectional streams blocked at the stream limit.
+    StreamsBlockedUni(StreamCount),
+    /// Supplies another connection ID.
+    NewConnectionId(NewConnectionId),
+    /// Retires a connection ID by sequence number.
+    RetireConnectionId(Limit),
+    /// Asks the peer to validate a path.
+    PathChallenge(PathData),
+    /// Answers a path challenge.
+    PathResponse(PathData),
+    /// Closes a connection with a transport error.
+    ConnectionClose(ConnectionClose),
+    /// Closes a connection with an application error.
+    ApplicationClose(ApplicationClose),
+    /// Confirms the handshake from the server.
+    HandshakeDone,
+}
+
+impl Frame {
+    /// The frame's one-octet tag (RFC 9000 section 12.4).
+    #[must_use]
+    pub const fn tag(&self) -> u8 {
+        match self {
+            Self::Padding => 0x00,
+            Self::Ping => 0x01,
+            Self::Ack(_) => 0x02,
+            Self::AckEcn(_) => 0x03,
+            Self::ResetStream(_) => 0x04,
+            Self::StopSending(_) => 0x05,
+            Self::Crypto(_) => 0x06,
+            Self::NewToken(_) => 0x07,
+            Self::Stream(_) => 0x08,
+            Self::StreamFin(_) => 0x09,
+            Self::StreamLength(_) => 0x0a,
+            Self::StreamLengthFin(_) => 0x0b,
+            Self::StreamOffset(_) => 0x0c,
+            Self::StreamOffsetFin(_) => 0x0d,
+            Self::StreamOffsetLength(_) => 0x0e,
+            Self::StreamOffsetLengthFin(_) => 0x0f,
+            Self::MaxData(_) => 0x10,
+            Self::MaxStreamData(_) => 0x11,
+            Self::MaxStreamsBidi(_) => 0x12,
+            Self::MaxStreamsUni(_) => 0x13,
+            Self::DataBlocked(_) => 0x14,
+            Self::StreamDataBlocked(_) => 0x15,
+            Self::StreamsBlockedBidi(_) => 0x16,
+            Self::StreamsBlockedUni(_) => 0x17,
+            Self::NewConnectionId(_) => 0x18,
+            Self::RetireConnectionId(_) => 0x19,
+            Self::PathChallenge(_) => 0x1a,
+            Self::PathResponse(_) => 0x1b,
+            Self::ConnectionClose(_) => 0x1c,
+            Self::ApplicationClose(_) => 0x1d,
+            Self::HandshakeDone => 0x1e,
+        }
+    }
+
+    /// The body of the frame tagged `tag`, from the stream-data tags on.
+    fn read_stream(tag: u8, reader: &mut Reader<'_>) -> Result<Self, Error> {
+        Ok(match tag {
+            0x08 => Self::Stream(Stream::read_from(reader)?),
+            0x09 => Self::StreamFin(Stream::read_from(reader)?),
+            0x0a => Self::StreamLength(StreamLength::read_from(reader)?),
+            0x0b => Self::StreamLengthFin(StreamLength::read_from(reader)?),
+            0x0c => Self::StreamOffset(StreamOffset::read_from(reader)?),
+            0x0d => Self::StreamOffsetFin(StreamOffset::read_from(reader)?),
+            0x0e => Self::StreamOffsetLength(StreamOffsetLength::read_from(reader)?),
+            0x0f => Self::StreamOffsetLengthFin(StreamOffsetLength::read_from(reader)?),
+            _ => return Self::read_control(tag, reader),
+        })
+    }
+
+    /// The body of the frame tagged `tag`, from the limit tags on.
+    fn read_control(tag: u8, reader: &mut Reader<'_>) -> Result<Self, Error> {
+        Ok(match tag {
+            0x10 => Self::MaxData(Limit::read_from(reader)?),
+            0x11 => Self::MaxStreamData(StreamLimit::read_from(reader)?),
+            0x12 => Self::MaxStreamsBidi(StreamCount::read_from(reader)?),
+            0x13 => Self::MaxStreamsUni(StreamCount::read_from(reader)?),
+            0x14 => Self::DataBlocked(Limit::read_from(reader)?),
+            0x15 => Self::StreamDataBlocked(StreamLimit::read_from(reader)?),
+            0x16 => Self::StreamsBlockedBidi(StreamCount::read_from(reader)?),
+            0x17 => Self::StreamsBlockedUni(StreamCount::read_from(reader)?),
+            0x18 => Self::NewConnectionId(NewConnectionId::read_from(reader)?),
+            0x19 => Self::RetireConnectionId(Limit::read_from(reader)?),
+            0x1a => Self::PathChallenge(PathData::read_from(reader)?),
+            0x1b => Self::PathResponse(PathData::read_from(reader)?),
+            0x1c => Self::ConnectionClose(ConnectionClose::read_from(reader)?),
+            0x1d => Self::ApplicationClose(ApplicationClose::read_from(reader)?),
+            0x1e => Self::HandshakeDone,
+            _ => return Err(Error::Shape(Flaw::Tag)),
+        })
+    }
+
+    /// Writes the body of a frame from the limit tags on.
+    fn write_control(&self, bytes: &[u8], writer: &mut Writer<'_>) -> Result<(), Error> {
+        match self {
+            Self::MaxData(value) | Self::DataBlocked(value) | Self::RetireConnectionId(value) => {
+                value.write_to(bytes, writer)
+            }
+            Self::MaxStreamData(value) | Self::StreamDataBlocked(value) => {
+                value.write_to(bytes, writer)
+            }
+            Self::MaxStreamsBidi(value)
+            | Self::MaxStreamsUni(value)
+            | Self::StreamsBlockedBidi(value)
+            | Self::StreamsBlockedUni(value) => value.write_to(bytes, writer),
+            Self::NewConnectionId(value) => value.write_to(bytes, writer),
+            Self::PathChallenge(value) | Self::PathResponse(value) => value.write_to(bytes, writer),
+            Self::ConnectionClose(value) => value.write_to(bytes, writer),
+            Self::ApplicationClose(value) => value.write_to(bytes, writer),
+            _ => Ok(()),
+        }
+    }
+
+    /// The size of the body of a frame from the limit tags on.
+    fn control_size(&self) -> usize {
+        match self {
+            Self::MaxData(value) | Self::DataBlocked(value) | Self::RetireConnectionId(value) => {
+                value.size()
+            }
+            Self::MaxStreamData(value) | Self::StreamDataBlocked(value) => value.size(),
+            Self::MaxStreamsBidi(value)
+            | Self::MaxStreamsUni(value)
+            | Self::StreamsBlockedBidi(value)
+            | Self::StreamsBlockedUni(value) => value.size(),
+            Self::NewConnectionId(value) => value.size(),
+            Self::PathChallenge(value) | Self::PathResponse(value) => value.size(),
+            Self::ConnectionClose(value) => value.size(),
+            Self::ApplicationClose(value) => value.size(),
+            _ => 0,
+        }
+    }
+
+    /// The size of the frame's body, after its tag.
+    fn body_size(&self) -> usize {
+        match self {
+            Self::Ack(value) => value.size(),
+            Self::AckEcn(value) => value.size(),
+            Self::ResetStream(value) => value.size(),
+            Self::StopSending(value) => value.size(),
+            Self::Crypto(value) => value.size(),
+            Self::NewToken(value) => value.size(),
+            Self::Stream(value) | Self::StreamFin(value) => value.size(),
+            Self::StreamLength(value) | Self::StreamLengthFin(value) => value.size(),
+            Self::StreamOffset(value) | Self::StreamOffsetFin(value) => value.size(),
+            Self::StreamOffsetLength(value) | Self::StreamOffsetLengthFin(value) => value.size(),
+            _ => self.control_size(),
+        }
+    }
+}
+
+impl Wire for Frame {
+    fn read_from(reader: &mut Reader<'_>) -> Result<Self, Error> {
+        let tag = reader.byte()?;
+        Ok(match tag {
+            0x00 => Self::Padding,
+            0x01 => Self::Ping,
+            0x02 => Self::Ack(Ack::read_from(reader)?),
+            0x03 => Self::AckEcn(AckEcn::read_from(reader)?),
+            0x04 => Self::ResetStream(ResetStream::read_from(reader)?),
+            0x05 => Self::StopSending(StopSending::read_from(reader)?),
+            0x06 => Self::Crypto(Crypto::read_from(reader)?),
+            0x07 => Self::NewToken(NewToken::read_from(reader)?),
+            _ => return Self::read_stream(tag, reader),
+        })
+    }
+    fn write_to(&self, bytes: &[u8], writer: &mut Writer<'_>) -> Result<(), Error> {
+        writer.byte(self.tag())?;
+        match self {
+            Self::Padding | Self::Ping | Self::HandshakeDone => Ok(()),
+            Self::Ack(value) => value.write_to(bytes, writer),
+            Self::AckEcn(value) => value.write_to(bytes, writer),
+            Self::ResetStream(value) => value.write_to(bytes, writer),
+            Self::StopSending(value) => value.write_to(bytes, writer),
+            Self::Crypto(value) => value.write_to(bytes, writer),
+            Self::NewToken(value) => value.write_to(bytes, writer),
+            Self::Stream(value) | Self::StreamFin(value) => value.write_to(bytes, writer),
+            Self::StreamLength(value) | Self::StreamLengthFin(value) => {
+                value.write_to(bytes, writer)
+            }
+            Self::StreamOffset(value) | Self::StreamOffsetFin(value) => {
+                value.write_to(bytes, writer)
+            }
+            Self::StreamOffsetLength(value) | Self::StreamOffsetLengthFin(value) => {
+                value.write_to(bytes, writer)
+            }
+            _ => self.write_control(bytes, writer),
+        }
+    }
+    fn size(&self) -> usize {
+        1usize.saturating_add(self.body_size())
+    }
+}
+
+/// A version number on the wire.
+#[derive(
+    FromBytes, IntoBytes, KnownLayout, Immutable, Unaligned, Clone, Copy, Debug, PartialEq, Eq,
+)]
+#[repr(C)]
+pub struct Version {
+    /// Version number on the wire.
+    pub value: U32,
+}
+impl Version {
+    /// The version `value`.
+    #[must_use]
+    pub const fn new(value: u32) -> Self {
+        Self {
+            value: U32::new(value),
+        }
+    }
+}
+impl Wire for Version {
+    fn read_from(reader: &mut Reader<'_>) -> Result<Self, Error> {
+        reader.read::<Self>()
+    }
+    fn write_to(&self, _: &[u8], writer: &mut Writer<'_>) -> Result<(), Error> {
+        writer.put(self)
+    }
+    fn size(&self) -> usize {
+        Self::SIZE
+    }
+}
+
+/// Version and connection IDs common to QUIC long headers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LongFields {
+    /// QUIC version on the wire.
+    pub version: u32,
+    /// Length-prefixed destination connection ID.
+    pub dcid: Span,
+    /// Length-prefixed source connection ID.
+    pub scid: Span,
+}
+impl LongFields {
+    /// No fields: version zero and empty IDs.
+    pub const EMPTY: Self = Self {
+        version: 0,
+        dcid: Span::EMPTY,
+        scid: Span::EMPTY,
+    };
+
+    /// Whether `id` fits the version: versions 1 and 2 limit IDs to
+    /// [`MAX_CID_LEN`] octets.
+    const fn id_fits(version: u32, id: Span) -> bool {
+        !matches!(version, VERSION_1 | VERSION_2) || id.len() <= MAX_CID_LEN
+    }
+
+    /// One connection ID after its one-octet length.
+    fn read_id(version: u32, reader: &mut Reader<'_>) -> Result<Span, Error> {
+        let length = reader.byte()?;
+        let id = reader.span(usize::from(length))?;
+        if !Self::id_fits(version, id) {
+            return Err(Error::ConnectionId);
+        }
+        Ok(id)
+    }
+}
+impl Wire for LongFields {
+    fn read_from(reader: &mut Reader<'_>) -> Result<Self, Error> {
+        let version = reader.read::<Version>()?.value.get();
+        let dcid = Self::read_id(version, reader)?;
+        let scid = Self::read_id(version, reader)?;
+        Ok(Self {
+            version,
+            dcid,
+            scid,
+        })
+    }
+    fn write_to(&self, bytes: &[u8], writer: &mut Writer<'_>) -> Result<(), Error> {
+        if !Self::id_fits(self.version, self.dcid) || !Self::id_fits(self.version, self.scid) {
+            return Err(Error::ConnectionId);
+        }
+        if self.dcid.len() > MAX_ANY_CID_LEN || self.scid.len() > MAX_ANY_CID_LEN {
+            return Err(Error::Shape(Flaw::Size));
+        }
+        writer.put(&Version::new(self.version))?;
+        writer.byte(self.dcid.len() as u8)?;
+        writer.span(bytes, self.dcid)?;
+        writer.byte(self.scid.len() as u8)?;
+        writer.span(bytes, self.scid)
+    }
+    fn size(&self) -> usize {
+        6usize
+            .saturating_add(self.dcid.len())
+            .saturating_add(self.scid.len())
     }
 }
 
@@ -1147,128 +1453,38 @@ pub struct PacketNumber {
 }
 
 impl PacketNumber {
-    fn valid(self) -> bool {
-        self.len >= 1
-            && self.len <= 4
-            && u64::from(self.value) < (1u64 << u32::from(self.len).saturating_mul(8))
+    const fn valid(self) -> bool {
+        self.len >= 1 && self.len <= 4 && (self.value as u64) < (1u64 << (self.len as u32 * 8))
     }
-    /// Starts reading a packet number of the specified width.
+
+    /// Reads a packet number of `len` octets.
     ///
     /// # Errors
     ///
-    /// Returns [`Error::PacketNumber`] if the width is outside one to four bytes.
-    pub const fn parser(len: u8) -> Result<ReadPacketNumber, Error> {
+    /// [`Error::PacketNumber`] if `len` is outside one to four octets, and
+    /// [`Error::Cut`] if fewer octets are left.
+    pub fn read_from(reader: &mut Reader<'_>, len: u8) -> Result<Self, Error> {
         if len == 0 || len > 4 {
             return Err(Error::PacketNumber);
         }
-        Ok(ReadPacketNumber {
-            value: 0,
-            have: 0,
+        let value = reader.number(usize::from(len))?;
+        Ok(Self {
+            value: value as u32,
             len,
-            out: None,
         })
     }
-    /// Creates an emitter for the encoded packet number.
+
+    /// Writes the packet number in its width.
     ///
     /// # Errors
     ///
-    /// Returns [`Error::PacketNumber`] if the width is invalid or the value does not fit.
-    pub fn emitter(self) -> Result<PutPacketNumber, Error> {
+    /// [`Error::PacketNumber`] if the width is invalid or the value does not
+    /// fit it, else as [`Writer::bytes`].
+    pub fn write_to(self, writer: &mut Writer<'_>) -> Result<(), Error> {
         if !self.valid() {
             return Err(Error::PacketNumber);
         }
-        Ok(PutPacketNumber { value: self, at: 0 })
-    }
-}
-
-/// Incrementally reads the configured number of packet number bytes.
-pub struct ReadPacketNumber {
-    value: u32,
-    have: u8,
-    len: u8,
-    out: Option<Result<Fed<PacketNumber>, Error>>,
-}
-impl ReadPacketNumber {
-    fn advance_byte(&mut self, byte: u8) -> Option<PacketNumber> {
-        self.value = (self.value << 8) | u32::from(byte);
-        self.have = self.have.saturating_add(1);
-        if self.have == self.len {
-            Some(PacketNumber {
-                value: self.value,
-                len: self.len,
-            })
-        } else {
-            None
-        }
-    }
-}
-
-impl Bytewise for ReadPacketNumber {
-    fn full(&self) -> bool {
-        (self.have == self.len) || self.out.is_some()
-    }
-
-    fn byte(&mut self, byte: u8) {
-        if self.full() {
-            return;
-        }
-
-        if let Some(value) = self.advance_byte(byte) {
-            self.out = Some(Ok(Fed::Last(value)));
-        }
-    }
-}
-impl SM<u8> for ReadPacketNumber {
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        fictionet_codec::parse::pull(self, now, inputs)
-    }
-}
-impl Source<Result<Fed<PacketNumber>, Error>> for ReadPacketNumber {
-    fn next(&mut self) -> Option<Result<Fed<PacketNumber>, Error>> {
-        self.out.take()
-    }
-}
-impl Parse for ReadPacketNumber {
-    type Out = PacketNumber;
-    type Error = Error;
-    fn end(&mut self) -> Result<(), Error> {
-        if self.have == self.len {
-            Ok(())
-        } else {
-            Err(Flaw::Cut.into())
-        }
-    }
-    fn reset(&mut self) {
-        self.value = 0;
-        self.have = 0;
-        self.out = None;
-    }
-    fn show<V: View>(&self, found: &PacketNumber, place: Place<'_>, view: &mut V) {
-        view.field(
-            Name::Is("packet number"),
-            place.at,
-            Value::Number(u128::from(found.value)),
-        );
-    }
-}
-/// Writes the truncated packet number in big-endian order.
-pub struct PutPacketNumber {
-    value: PacketNumber,
-    at: u8,
-}
-impl Emit for PutPacketNumber {
-    fn emit(&mut self, out: &mut [u8]) -> (usize, bool) {
-        let mut used = 0usize;
-        while used < out.len() {
-            if self.at >= self.value.len {
-                break;
-            }
-            let shift = u32::from(self.value.len.saturating_sub(self.at).saturating_sub(1)) * 8;
-            out[used] = self.value.value.checked_shr(shift).map_or(0, |n| n as u8);
-            self.at = self.at.saturating_add(1);
-            used = used.saturating_add(1);
-        }
-        (used, self.at >= self.value.len)
+        writer.number(u64::from(self.value), usize::from(self.len))
     }
 }
 
@@ -1362,7 +1578,6 @@ enum PacketKind {
     Retry,
     Negotiation,
     Other,
-    Short,
 }
 const fn long_kind(version: u32, first: u8) -> PacketKind {
     if version == 0 {
@@ -1389,549 +1604,199 @@ const fn first_long(header: &LongFields, kind: PacketKind, low: u8) -> Result<u8
     };
     Ok(0xc0 | bits << 4 | low)
 }
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum PacketAt {
-    First,
-    Header,
-    Destination,
-    Token,
-    Length,
-    Number,
-    Body,
-    Done,
-}
-/// Incremental packet parser for datagrams after protection is removed.
-pub struct ReadPacket {
-    at: PacketAt,
-    kind: PacketKind,
-    first: u8,
-    short_len: usize,
-    header_parser: <LongFields as Layout<'static>>::Parser,
-    header: LongFields,
-    token_parser: ReadOctets,
-    token: Octets,
-    integer: Integer,
-    length: VarInt,
-    number_parser: Option<ReadPacketNumber>,
-    number: PacketNumber,
-    used: usize,
-    start: usize,
-    body_start: usize,
-    left: usize,
-    dcid: Span,
-    out: Option<Result<Fed<Packet>, Error>>,
-}
-impl ReadPacket {
-    /// Starts a packet parser with the destination ID width used by short headers.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`Error::ConnectionId`] if the width exceeds [`MAX_CID_LEN`].
-    pub fn new(short_dcid_len: usize) -> Result<Self, Error> {
-        if short_dcid_len > MAX_CID_LEN {
-            return Err(Error::ConnectionId);
-        }
-        Ok(Self {
-            out: None,
-            at: PacketAt::First,
-            kind: PacketKind::Other,
-            first: 0,
-            short_len: short_dcid_len,
-            header_parser: LongFields::parser(),
-            header: LongFields::EMPTY,
-            token_parser: Octets::parser(),
-            token: Octets::EMPTY,
-            integer: VarInt::parser(),
-            length: VarInt::EMPTY,
-            number_parser: None,
-            number: PacketNumber { value: 0, len: 0 },
-            used: 0,
-            start: 0,
-            body_start: 0,
-            left: 0,
-            dcid: Span::EMPTY,
-        })
-    }
-    fn spend(&mut self, n: usize) -> Result<(), Error> {
-        self.used = self
-            .used
-            .checked_add(n)
-            .filter(|n| *n <= MAX_DATAGRAM)
-            .ok_or(Error::Length)?;
-        Ok(())
-    }
-    fn finish(&mut self) -> Result<Packet, Error> {
-        let payload = Span {
-            start: self.body_start,
-            end: self.used,
-        };
-        let packet = match self.kind {
-            PacketKind::Initial => Packet::Initial {
-                header: self.header,
-                token: self.token,
-                length: self.length,
-                number: self.number,
-                payload,
-            },
-            PacketKind::ZeroRtt => Packet::ZeroRtt {
-                header: self.header,
-                length: self.length,
-                number: self.number,
-                payload,
-            },
-            PacketKind::Handshake => Packet::Handshake {
-                header: self.header,
-                length: self.length,
-                number: self.number,
-                payload,
-            },
-            PacketKind::Short => Packet::Short {
-                spin: self.first & 0x20 != 0,
-                key_phase: self.first & 4 != 0,
-                dcid: self.dcid,
-                number: self.number,
-                payload,
-            },
-            PacketKind::Other => Packet::OtherVersion {
-                bits: self.first & 0x7f,
-                header: self.header,
-                data: payload,
-            },
-            PacketKind::Negotiation => {
-                if payload.is_empty() || !payload.len().is_multiple_of(4) {
-                    return Err(Error::Version);
-                }
-                Packet::VersionNegotiation {
-                    unused: self.first & 0x7f,
-                    header: self.header,
-                    versions: List::new(payload, payload.len() / 4),
-                }
-            }
-            PacketKind::Retry => {
-                let split = self
-                    .used
-                    .checked_sub(RETRY_TAG_LEN)
-                    .filter(|n| *n > self.body_start)
-                    .ok_or(Error::EmptyToken)?;
-                Packet::Retry {
-                    unused: self.first & 0x0f,
-                    header: self.header,
-                    token: Span {
-                        start: self.body_start,
-                        end: split,
-                    },
-                    tag: Span {
-                        start: split,
-                        end: self.used,
-                    },
-                }
-            }
-        };
-        self.at = PacketAt::Done;
-        Ok(packet)
-    }
-}
-
-impl ReadPacket {
-    fn first_byte(&mut self, byte: u8) -> Result<(), Error> {
-        self.first = byte;
-        if byte & 128 != 0 {
-            self.at = PacketAt::Header;
-        } else {
-            if byte & 64 == 0 {
-                return Err(Error::FixedBit);
-            }
-            if byte & 0x18 != 0 {
-                return Err(Error::ReservedBits);
-            }
-            self.kind = PacketKind::Short;
-            self.left = self.short_len;
-            self.start = self.used;
-            self.at = PacketAt::Destination;
-            self.destination()?;
-        }
-        Ok(())
-    }
-
-    fn header_byte(&mut self, byte: u8) -> Result<(), Error> {
-        if let Some(header) = {
-            let parser = &mut self.header_parser;
-            parser.byte(byte);
-            parser.next().transpose()?.map(Fed::found)
-        } {
-            self.header = LongFields::shifted(header, 1)?;
-            self.kind = long_kind(header.version, self.first);
-            if !matches!(self.kind, PacketKind::Other | PacketKind::Negotiation)
-                && self.first & 64 == 0
-            {
-                return Err(Error::FixedBit);
-            }
-            if matches!(
-                self.kind,
-                PacketKind::Initial | PacketKind::ZeroRtt | PacketKind::Handshake
-            ) && self.first & 0x0c != 0
-            {
-                return Err(Error::ReservedBits);
-            }
-            self.finish_header();
-        }
-        Ok(())
-    }
-
-    fn length_byte(&mut self, byte: u8) -> Result<(), Error> {
-        if let Some(length) = {
-            let parser = &mut self.integer;
-            parser.byte(byte);
-            parser.next().transpose()?.map(Fed::found)
-        } {
-            self.length = length;
-            let number_len = (self.first & 3).saturating_add(1);
-            let length = usize::try_from(length)?;
-            self.left = length
-                .checked_sub(usize::from(number_len))
-                .ok_or(Error::Length)?;
-            if self
-                .used
-                .checked_add(length)
-                .is_none_or(|end| end > MAX_DATAGRAM)
-            {
-                return Err(Error::Length);
-            }
-            self.number_parser = Some(PacketNumber::parser(number_len)?);
-            self.at = PacketAt::Number;
-        }
-        Ok(())
-    }
-
-    fn number_byte(&mut self, byte: u8) -> Result<Option<Packet>, Error> {
-        let Some(parser) = self.number_parser.as_mut() else {
-            return Err(Error::PacketNumber);
-        };
-        if let Some(number) = {
-            parser.byte(byte);
-            parser.next().transpose()?.map(Fed::found)
-        } {
-            self.number = number;
-            self.body_start = self.used;
-            self.at = PacketAt::Body;
-            if self.bounded() && self.left == 0 {
-                return match self.finish() {
-                    Ok(value) => Ok(Some(value)),
-                    Err(error) => Err(error),
-                };
-            }
-        }
-        Ok(None)
-    }
-
-    fn advance_byte(&mut self, byte: u8) -> Result<Option<Packet>, Error> {
-        self.spend(1)?;
-        match self.at {
-            PacketAt::First => self.first_byte(byte)?,
-            PacketAt::Header => self.header_byte(byte)?,
-            PacketAt::Destination => {
-                self.left = self.left.checked_sub(1).ok_or(Error::Length)?;
-                self.destination()?;
-            }
-            PacketAt::Token => {
-                if let Some(token) = {
-                    let parser = &mut self.token_parser;
-                    parser.byte(byte);
-                    parser.next().transpose()?.map(Fed::found)
-                } {
-                    self.token = Octets::shifted(token, self.start)?;
-                    self.at = PacketAt::Length;
-                }
-            }
-            PacketAt::Length => self.length_byte(byte)?,
-            PacketAt::Number => return self.number_byte(byte),
-            PacketAt::Body => {
-                if self.bounded() {
-                    self.left = self.left.checked_sub(1).ok_or(Error::Length)?;
-                    if self.left == 0 {
-                        return match self.finish() {
-                            Ok(value) => Ok(Some(value)),
-                            Err(error) => Err(error),
-                        };
-                    }
-                }
-            }
-            PacketAt::Done => {}
-        }
-        Ok(None)
-    }
-    const fn finish_header(&mut self) {
-        self.start = self.used;
-        self.body_start = self.used;
-        self.at = match self.kind {
-            PacketKind::Initial => PacketAt::Token,
-            PacketKind::ZeroRtt | PacketKind::Handshake => PacketAt::Length,
-            _ => PacketAt::Body,
-        };
-    }
-    const fn bounded(&self) -> bool {
-        matches!(
-            self.kind,
-            PacketKind::Initial | PacketKind::ZeroRtt | PacketKind::Handshake
-        )
-    }
-    fn destination(&mut self) -> Result<(), Error> {
-        if self.left == 0 {
-            self.dcid = Span {
-                start: self.start,
-                end: self.used,
-            };
-            self.number_parser = Some(PacketNumber::parser((self.first & 3).saturating_add(1))?);
-            self.at = PacketAt::Number;
-        }
-        Ok(())
-    }
-}
-
-impl Bytewise for ReadPacket {
-    fn full(&self) -> bool {
-        self.at == PacketAt::Done || self.out.is_some()
-    }
-
-    fn byte(&mut self, byte: u8) {
-        if self.full() {
-            return;
-        }
-
-        match self.advance_byte(byte) {
-            Ok(None) => {}
-            Ok(Some(value)) => {
-                self.at = PacketAt::Done;
-                self.out = Some(Ok(Fed::Last(value)));
-            }
-            Err(error) => {
-                self.at = PacketAt::Done;
-                self.out = Some(Err(error));
-            }
-        }
-    }
-
-    fn run(&mut self, bytes: &[u8]) -> usize {
-        if self.full() {
-            return 0;
-        }
-        if self.at == PacketAt::Token {
-            let available = bytes
-                .len()
-                .min(self.token_parser.left.saturating_sub(1))
-                .min(MAX_DATAGRAM.saturating_sub(self.used));
-            let Some(bytes) = bytes.get(..available) else {
-                return 0;
-            };
-            let count = self.token_parser.run(bytes);
-            self.used = self.used.saturating_add(count);
-            return count;
-        }
-        let available = match self.at {
-            PacketAt::Destination => self.left,
-            PacketAt::Body if self.bounded() => self.left,
-            PacketAt::Body => bytes.len(),
-            _ => return 0,
-        };
-        let count = bytes
-            .len()
-            .min(available)
-            .min(MAX_DATAGRAM.saturating_sub(self.used));
-        let Some(part) = bytes.get(..count) else {
-            return 0;
-        };
-        let Some((last, before)) = part.split_last() else {
-            return 0;
-        };
-        let skipped = before.len();
-        self.used = self.used.saturating_add(skipped);
-        if self.at == PacketAt::Destination || self.bounded() {
-            self.left = self.left.saturating_sub(skipped);
-        }
-        self.byte(*last);
-        count
-    }
-}
-impl SM<u8> for ReadPacket {
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        fictionet_codec::parse::pull(self, now, inputs)
-    }
-}
-impl Source<Result<Fed<Packet>, Error>> for ReadPacket {
-    fn next(&mut self) -> Option<Result<Fed<Packet>, Error>> {
-        self.out.take()
-    }
-}
-impl Parse for ReadPacket {
-    type Out = Packet;
-    type Error = Error;
-    fn end(&mut self) -> Result<(), Error> {
-        if matches!(self.at, PacketAt::First | PacketAt::Done) {
-            return Ok(());
-        }
-        if self.at == PacketAt::Body && !self.bounded() {
-            self.out = Some(Ok(Fed::Last(self.finish()?)));
-            return Ok(());
-        }
-        Err(Flaw::Cut.into())
-    }
-    fn reset(&mut self) {
-        self.at = PacketAt::First;
-        self.used = 0;
-        self.header_parser.reset();
-        self.token_parser.reset();
-        self.integer.reset();
-        self.number_parser = None;
-        self.out = None;
-    }
-    fn show<V: View>(&self, found: &Packet, place: Place<'_>, view: &mut V) {
-        match place.at.of(place.input) {
-            Some(message) => found.show(message, place.at.start, view),
-            None => found.show(&[], place.at.start, view),
-        }
-    }
-}
-type LongWrite<'a> = Seq<PutArray<1>, <LongFields as Layout<'a>>::Emitter>;
-type BodyWrite<'a> = Seq<PutInteger, Seq<PutPacketNumber, PutBytes<'a>>>;
-/// Incremental writer for any packet recognized by [`ReadPacket`].
-pub enum PutPacket<'a> {
-    /// Long header, Initial token, and numbered body.
-    Initial(Seq<LongWrite<'a>, Seq<<Octets as Layout<'a>>::Emitter, BodyWrite<'a>>>),
-    /// Zero-RTT or Handshake long header and numbered body.
-    Protected(Seq<LongWrite<'a>, BodyWrite<'a>>),
-    /// Short header with an implicit payload length.
-    Short(Seq<PutArray<1>, Seq<PutBytes<'a>, Seq<PutPacketNumber, PutBytes<'a>>>>),
-    /// Version Negotiation or other-version packet.
-    Unnumbered(Seq<LongWrite<'a>, PutBytes<'a>>),
-    /// Retry packet with its token and integrity tag.
-    Retry(Seq<LongWrite<'a>, Seq<PutBytes<'a>, PutBytes<'a>>>),
-}
-impl Emit for PutPacket<'_> {
-    fn emit(&mut self, out: &mut [u8]) -> (usize, bool) {
-        match self {
-            Self::Initial(value) => value.emit(out),
-            Self::Protected(value) => value.emit(out),
-            Self::Short(value) => value.emit(out),
-            Self::Unnumbered(value) => value.emit(out),
-            Self::Retry(value) => value.emit(out),
-        }
-    }
-}
-
-fn long_write<'a>(first: u8, header: &LongFields, bytes: &'a [u8]) -> Result<LongWrite<'a>, Error> {
-    Ok(Seq::new(
-        PutArray::new([first]),
-        LongFields::emitter(header, bytes)?,
-    ))
-}
-fn body_write(
-    length: VarInt,
-    number: PacketNumber,
-    payload: Span,
-    bytes: &[u8],
-) -> Result<BodyWrite<'_>, Error> {
-    let data = payload.of(bytes).ok_or(Flaw::Span)?;
-    if length.value
-        != (data.len() as u64)
-            .checked_add(u64::from(number.len))
-            .ok_or(Error::Length)?
-    {
-        return Err(Error::Length);
-    }
-    Ok(Seq::new(
-        VarInt::emitter(&length, bytes)?,
-        Seq::new(number.emitter()?, PutBytes::new(data)),
-    ))
-}
-
-fn initial_write<'a>(
-    header: &LongFields,
-    token: &Octets,
-    length: VarInt,
-    number: PacketNumber,
-    payload: Span,
-    bytes: &'a [u8],
-) -> Result<PutPacket<'a>, Error> {
-    let number_writer = body_write(length, number, payload, bytes)?;
-    let first = first_long(header, PacketKind::Initial, number.len.saturating_sub(1))?;
-    Ok(PutPacket::Initial(Seq::new(
-        long_write(first, header, bytes)?,
-        Seq::new(Octets::emitter(token, bytes)?, number_writer),
-    )))
-}
-
-fn protected_write<'a>(
-    header: &LongFields,
-    kind: PacketKind,
-    length: VarInt,
-    number: PacketNumber,
-    payload: Span,
-    bytes: &'a [u8],
-) -> Result<PutPacket<'a>, Error> {
-    let body = body_write(length, number, payload, bytes)?;
-    let first = first_long(header, kind, number.len.saturating_sub(1))?;
-    Ok(PutPacket::Protected(Seq::new(
-        long_write(first, header, bytes)?,
-        body,
-    )))
-}
-
 fn short_flags(spin: bool, key_phase: bool, number_len: u8) -> u8 {
     0x40 | u8::from(spin) << 5 | u8::from(key_phase) << 2 | number_len.saturating_sub(1)
 }
 
-fn short_write(
-    spin: bool,
-    key_phase: bool,
-    dcid: Span,
+/// The fields of a numbered long-header packet after its token.
+struct Numbered {
+    length: VarInt,
     number: PacketNumber,
     payload: Span,
-    bytes: &[u8],
-) -> Result<PutPacket<'_>, Error> {
-    if dcid.len() > MAX_CID_LEN {
-        return Err(Error::ConnectionId);
-    }
-    let pn = number.emitter()?;
-    Ok(PutPacket::Short(Seq::new(
-        PutArray::new([short_flags(spin, key_phase, number.len)]),
-        Seq::new(
-            PutBytes::new(dcid.of(bytes).ok_or(Flaw::Span)?),
-            Seq::new(pn, PutBytes::new(payload.of(bytes).ok_or(Flaw::Span)?)),
-        ),
-    )))
 }
 
-fn retry_write<'a>(
-    unused: u8,
-    header: &LongFields,
-    token: Span,
-    tag: Span,
-    bytes: &'a [u8],
-) -> Result<PutPacket<'a>, Error> {
-    if unused > 0x0f || token.is_empty() || tag.len() != RETRY_TAG_LEN {
-        return Err(Error::EmptyToken);
+impl Numbered {
+    /// The length, the packet number of the width `first` gives, and the
+    /// payload the length covers.
+    fn read(first: u8, reader: &mut Reader<'_>) -> Result<Self, Error> {
+        let length = reader.varint()?;
+        let number_len = (first & 3) + 1;
+        if length.value < u64::from(number_len) {
+            return Err(Error::Length);
+        }
+        if length.value > (MAX_DATAGRAM - reader.at().min(MAX_DATAGRAM)) as u64 {
+            return Err(Error::Length);
+        }
+        let number = PacketNumber::read_from(reader, number_len)?;
+        let payload = reader.span(length.value as usize - usize::from(number_len))?;
+        Ok(Self {
+            length,
+            number,
+            payload,
+        })
     }
-    let first = first_long(header, PacketKind::Retry, unused)?;
-    Ok(PutPacket::Retry(Seq::new(
-        long_write(first, header, bytes)?,
-        Seq::new(
-            PutBytes::new(token.of(bytes).ok_or(Flaw::Span)?),
-            PutBytes::new(tag.of(bytes).ok_or(Flaw::Span)?),
-        ),
-    )))
+
+    /// Writes the length, the packet number and the payload, after checking
+    /// that the length covers the two.
+    fn write(&self, bytes: &[u8], writer: &mut Writer<'_>) -> Result<(), Error> {
+        let covered = (self.payload.len() as u64).saturating_add(u64::from(self.number.len));
+        if self.length.value != covered {
+            return Err(Error::Length);
+        }
+        writer.varint(self.length)?;
+        self.number.write_to(writer)?;
+        writer.span(bytes, self.payload)
+    }
 }
 
 impl Packet {
-    /// Creates an emitter using this packet’s spans into `bytes`.
+    /// Reads one packet from the front of `bytes`; short headers carry a
+    /// destination ID of `short_dcid_len` octets. Gives the packet and the
+    /// count of octets it takes.
     ///
     /// # Errors
     ///
-    /// Returns an error if a field is invalid for the packet type or a span is outside `bytes`.
-    pub fn emitter<'a>(&self, bytes: &'a [u8]) -> Result<PutPacket<'a>, Error> {
+    /// Why the octets do not start with a packet: [`Error::ConnectionId`]
+    /// if `short_dcid_len` exceeds [`MAX_CID_LEN`].
+    pub fn read(bytes: &[u8], short_dcid_len: usize) -> Result<(Self, usize), Error> {
+        if short_dcid_len > MAX_CID_LEN {
+            return Err(Error::ConnectionId);
+        }
+        let mut reader = Reader::new(bytes);
+        let first = reader.byte()?;
+        let packet = if first & 0x80 == 0 {
+            Self::read_short(first, short_dcid_len, &mut reader)?
+        } else {
+            Self::read_long(first, &mut reader)?
+        };
+        if reader.at() > MAX_DATAGRAM {
+            return Err(Error::Length);
+        }
+        Ok((packet, reader.at()))
+    }
+
+    fn read_short(first: u8, dcid_len: usize, reader: &mut Reader<'_>) -> Result<Self, Error> {
+        if first & 0x40 == 0 {
+            return Err(Error::FixedBit);
+        }
+        if first & 0x18 != 0 {
+            return Err(Error::ReservedBits);
+        }
+        let dcid = reader.span(dcid_len)?;
+        let number = PacketNumber::read_from(reader, (first & 3) + 1)?;
+        let payload = reader.rest();
+        Ok(Self::Short {
+            spin: first & 0x20 != 0,
+            key_phase: first & 4 != 0,
+            dcid,
+            number,
+            payload,
+        })
+    }
+
+    fn read_long(first: u8, reader: &mut Reader<'_>) -> Result<Self, Error> {
+        let header = LongFields::read_from(reader)?;
+        let kind = long_kind(header.version, first);
+        let numbered = matches!(
+            kind,
+            PacketKind::Initial | PacketKind::ZeroRtt | PacketKind::Handshake
+        );
+        if !matches!(kind, PacketKind::Other | PacketKind::Negotiation) && first & 0x40 == 0 {
+            return Err(Error::FixedBit);
+        }
+        if numbered && first & 0x0c != 0 {
+            return Err(Error::ReservedBits);
+        }
+        match kind {
+            PacketKind::Initial => {
+                let token = reader.octets()?;
+                let body = Numbered::read(first, reader)?;
+                Ok(Self::Initial {
+                    header,
+                    token,
+                    length: body.length,
+                    number: body.number,
+                    payload: body.payload,
+                })
+            }
+            PacketKind::ZeroRtt => {
+                let body = Numbered::read(first, reader)?;
+                Ok(Self::ZeroRtt {
+                    header,
+                    length: body.length,
+                    number: body.number,
+                    payload: body.payload,
+                })
+            }
+            PacketKind::Handshake => {
+                let body = Numbered::read(first, reader)?;
+                Ok(Self::Handshake {
+                    header,
+                    length: body.length,
+                    number: body.number,
+                    payload: body.payload,
+                })
+            }
+            _ => Self::read_unnumbered(first, kind, header, reader),
+        }
+    }
+
+    const fn read_unnumbered(
+        first: u8,
+        kind: PacketKind,
+        header: LongFields,
+        reader: &mut Reader<'_>,
+    ) -> Result<Self, Error> {
+        let rest = reader.rest();
+        match kind {
+            PacketKind::Negotiation => {
+                if rest.is_empty() || !rest.len().is_multiple_of(4) {
+                    return Err(Error::Version);
+                }
+                Ok(Self::VersionNegotiation {
+                    unused: first & 0x7f,
+                    header,
+                    versions: List::new(rest, rest.len() / 4),
+                })
+            }
+            PacketKind::Retry => {
+                if rest.len() <= RETRY_TAG_LEN {
+                    return Err(Error::EmptyToken);
+                }
+                let split = rest.end - RETRY_TAG_LEN;
+                Ok(Self::Retry {
+                    unused: first & 0x0f,
+                    header,
+                    token: Span {
+                        start: rest.start,
+                        end: split,
+                    },
+                    tag: Span {
+                        start: split,
+                        end: rest.end,
+                    },
+                })
+            }
+            _ => Ok(Self::OtherVersion {
+                bits: first & 0x7f,
+                header,
+                data: rest,
+            }),
+        }
+    }
+
+    /// Writes the packet, whose spans are into `bytes`, at the start of
+    /// `out`, and gives the count of octets written.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if a field is invalid for the packet type, a span is
+    /// outside `bytes`, or `out` is too short.
+    pub fn write(&self, bytes: &[u8], out: &mut [u8]) -> Result<usize, Error> {
         if self.size() > MAX_DATAGRAM {
             return Err(Error::Length);
         }
+        let mut writer = Writer::new(out);
         match *self {
             Self::Initial {
                 header,
@@ -1939,33 +1804,94 @@ impl Packet {
                 length,
                 number,
                 payload,
-            } => initial_write(&header, &token, length, number, payload, bytes),
+            } => {
+                let first = first_long(&header, PacketKind::Initial, number.len.saturating_sub(1))?;
+                writer.byte(first)?;
+                header.write_to(bytes, &mut writer)?;
+                writer.octets(bytes, &token)?;
+                Numbered {
+                    length,
+                    number,
+                    payload,
+                }
+                .write(bytes, &mut writer)?;
+            }
             Self::ZeroRtt {
                 header,
                 length,
                 number,
                 payload,
+            } => {
+                let first = first_long(&header, PacketKind::ZeroRtt, number.len.saturating_sub(1))?;
+                Self::write_numbered(
+                    first,
+                    &header,
+                    &Numbered {
+                        length,
+                        number,
+                        payload,
+                    },
+                    bytes,
+                    &mut writer,
+                )?;
             }
-            | Self::Handshake {
+            Self::Handshake {
                 header,
                 length,
                 number,
                 payload,
             } => {
-                let kind = if matches!(self, Self::ZeroRtt { .. }) {
-                    PacketKind::ZeroRtt
-                } else {
-                    PacketKind::Handshake
-                };
-                protected_write(&header, kind, length, number, payload, bytes)
+                let first =
+                    first_long(&header, PacketKind::Handshake, number.len.saturating_sub(1))?;
+                Self::write_numbered(
+                    first,
+                    &header,
+                    &Numbered {
+                        length,
+                        number,
+                        payload,
+                    },
+                    bytes,
+                    &mut writer,
+                )?;
             }
+            _ => self.write_other(bytes, &mut writer)?,
+        }
+        Ok(writer.written())
+    }
+
+    fn write_numbered(
+        first: u8,
+        header: &LongFields,
+        body: &Numbered,
+        bytes: &[u8],
+        writer: &mut Writer<'_>,
+    ) -> Result<(), Error> {
+        writer.byte(first)?;
+        header.write_to(bytes, writer)?;
+        body.write(bytes, writer)
+    }
+
+    fn write_other(&self, bytes: &[u8], writer: &mut Writer<'_>) -> Result<(), Error> {
+        match *self {
             Self::Short {
                 spin,
                 key_phase,
                 dcid,
                 number,
                 payload,
-            } => short_write(spin, key_phase, dcid, number, payload, bytes),
+            } => {
+                if dcid.len() > MAX_CID_LEN {
+                    return Err(Error::ConnectionId);
+                }
+                if !number.valid() {
+                    return Err(Error::PacketNumber);
+                }
+                writer.byte(short_flags(spin, key_phase, number.len))?;
+                writer.span(bytes, dcid)?;
+                number.write_to(writer)?;
+                writer.span(bytes, payload)
+            }
             Self::VersionNegotiation {
                 unused,
                 header,
@@ -1974,29 +1900,36 @@ impl Packet {
                 if header.version != 0 || unused > 0x7f || versions.count == 0 {
                     return Err(Error::Version);
                 }
-                let body = ListOf::<Version>::emitter(&versions, bytes)?;
-                Ok(PutPacket::Unnumbered(Seq::new(
-                    long_write(0x80 | unused, &header, bytes)?,
-                    body,
-                )))
+                writer.byte(0x80 | unused)?;
+                header.write_to(bytes, writer)?;
+                versions.write_to(bytes, writer)
             }
             Self::OtherVersion { bits, header, data } => {
                 if matches!(header.version, 0 | VERSION_1 | VERSION_2) || bits > 0x7f {
                     return Err(Error::Version);
                 }
-                Ok(PutPacket::Unnumbered(Seq::new(
-                    long_write(0x80 | bits, &header, bytes)?,
-                    PutBytes::new(data.of(bytes).ok_or(Flaw::Span)?),
-                )))
+                writer.byte(0x80 | bits)?;
+                header.write_to(bytes, writer)?;
+                writer.span(bytes, data)
             }
             Self::Retry {
                 unused,
                 header,
                 token,
                 tag,
-            } => retry_write(unused, &header, token, tag, bytes),
+            } => {
+                if unused > 0x0f || token.is_empty() || tag.len() != RETRY_TAG_LEN {
+                    return Err(Error::EmptyToken);
+                }
+                writer.byte(first_long(&header, PacketKind::Retry, unused)?)?;
+                header.write_to(bytes, writer)?;
+                writer.span(bytes, token)?;
+                writer.span(bytes, tag)
+            }
+            _ => Err(Error::Version),
         }
     }
+
     /// Returns the encoded packet size in bytes.
     #[must_use]
     pub fn size(&self) -> usize {
@@ -2008,9 +1941,9 @@ impl Packet {
                 number,
                 payload,
             } => 1usize
-                .saturating_add(LongFields::size(header))
-                .saturating_add(Octets::size(token))
-                .saturating_add(VarInt::size(length))
+                .saturating_add(header.size())
+                .saturating_add(token.size())
+                .saturating_add(usize::from(length.width))
                 .saturating_add(usize::from(number.len))
                 .saturating_add(payload.len()),
             Self::ZeroRtt {
@@ -2025,8 +1958,8 @@ impl Packet {
                 number,
                 payload,
             } => 1usize
-                .saturating_add(LongFields::size(header))
-                .saturating_add(VarInt::size(length))
+                .saturating_add(header.size())
+                .saturating_add(usize::from(length.width))
                 .saturating_add(usize::from(number.len))
                 .saturating_add(payload.len()),
             Self::Short {
@@ -2041,19 +1974,42 @@ impl Packet {
             Self::VersionNegotiation {
                 header, versions, ..
             } => 1usize
-                .saturating_add(LongFields::size(header))
+                .saturating_add(header.size())
                 .saturating_add(versions.span.len()),
             Self::OtherVersion { header, data, .. } => 1usize
-                .saturating_add(LongFields::size(header))
+                .saturating_add(header.size())
                 .saturating_add(data.len()),
             Self::Retry {
                 header, token, tag, ..
             } => 1usize
-                .saturating_add(LongFields::size(header))
+                .saturating_add(header.size())
                 .saturating_add(token.len())
                 .saturating_add(tag.len()),
         }
     }
+}
+
+/// The 25 fixed octets that start a preferred address (RFC 9000 section
+/// 18.2): the two addresses with their ports, and the connection ID's
+/// length, from one to [`MAX_CID_LEN`].
+#[derive(
+    FromBytes, IntoBytes, KnownLayout, Immutable, Unaligned, Clone, Copy, Debug, PartialEq, Eq,
+)]
+#[repr(C)]
+#[pz(error = Error, short = Error::Cut)]
+pub struct PreferredHead {
+    /// IPv4 address, or all zeroes when absent.
+    pub ipv4: [u8; 4],
+    /// UDP port for the IPv4 address.
+    pub ipv4_port: U16,
+    /// IPv6 address, or all zeroes when absent.
+    pub ipv6: [u8; 16],
+    /// UDP port for the IPv6 address.
+    pub ipv6_port: U16,
+    /// Length of the connection ID that follows.
+    #[pz(check(>= 1, else Error::ConnectionId))]
+    #[pz(check(<= 20, else Error::ConnectionId))]
+    pub cid_len: u8,
 }
 
 /// Server endpoint addresses and connection identity advertised for migration.
@@ -2072,236 +2028,39 @@ pub struct PreferredAddress {
     /// Stateless reset token associated with the advertised connection ID.
     pub reset_token: [u8; RESET_TOKEN_LEN],
 }
-
-/// Incrementally reads the preferred-address transport parameter value.
-pub struct ReadPreferredAddress {
-    value: PreferredAddress,
-    have: usize,
-    cid_len: usize,
-    done: bool,
-    out: Option<Result<Fed<PreferredAddress>, Error>>,
-}
-impl ReadPreferredAddress {
-    fn advance_byte(&mut self, byte: u8) -> Result<Option<PreferredAddress>, Error> {
-        self.header_byte(byte)?;
-        self.finish_byte()
-    }
-
-    fn header_byte(&mut self, byte: u8) -> Result<(), Error> {
-        match self.have {
-            0..=3 => {
-                let Some(slot) = self.value.ipv4.get_mut(self.have) else {
-                    return Err(Flaw::Long.into());
-                };
-                *slot = byte;
-            }
-            4..=5 => self.value.ipv4_port = (self.value.ipv4_port << 8) | u16::from(byte),
-            6..=21 => {
-                let Some(slot) = self.value.ipv6.get_mut(self.have.saturating_sub(6)) else {
-                    return Err(Flaw::Long.into());
-                };
-                *slot = byte;
-            }
-            22..=23 => self.value.ipv6_port = (self.value.ipv6_port << 8) | u16::from(byte),
-            24 => {
-                self.cid_len = usize::from(byte);
-                if self.cid_len == 0 || self.cid_len > MAX_CID_LEN {
-                    return Err(Error::ConnectionId);
-                }
-                self.value.connection_id = Span {
-                    start: 25,
-                    end: 25usize.checked_add(self.cid_len).ok_or(Flaw::Long)?,
-                };
-            }
-            _ => {
-                let token = 25usize.checked_add(self.cid_len).ok_or(Flaw::Long)?;
-                if self.have >= token {
-                    let Some(slot) = self
-                        .value
-                        .reset_token
-                        .get_mut(self.have.saturating_sub(token))
-                    else {
-                        return Err(Flaw::Long.into());
-                    };
-                    *slot = byte;
-                }
-            }
-        }
-        Ok(())
-    }
-
-    fn finish_byte(&mut self) -> Result<Option<PreferredAddress>, Error> {
-        self.have = self.have.checked_add(1).ok_or(Flaw::Long)?;
-        Ok(
-            if self.have == 41usize.checked_add(self.cid_len).ok_or(Flaw::Long)? {
-                Some(self.value)
-            } else {
-                None
-            },
-        )
-    }
-}
-
-impl Bytewise for ReadPreferredAddress {
-    fn full(&self) -> bool {
-        self.done || self.out.is_some()
-    }
-
-    fn byte(&mut self, byte: u8) {
-        if self.full() {
-            return;
-        }
-
-        match self.advance_byte(byte) {
-            Ok(None) => {}
-            Ok(Some(value)) => {
-                self.done = true;
-                self.out = Some(Ok(Fed::Last(value)));
-            }
-            Err(error) => {
-                self.done = true;
-                self.out = Some(Err(error));
-            }
-        }
-    }
-}
-impl SM<u8> for ReadPreferredAddress {
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        fictionet_codec::parse::pull(self, now, inputs)
-    }
-}
-impl Source<Result<Fed<PreferredAddress>, Error>> for ReadPreferredAddress {
-    fn next(&mut self) -> Option<Result<Fed<PreferredAddress>, Error>> {
-        self.out.take()
-    }
-}
-impl Parse for ReadPreferredAddress {
-    type Out = PreferredAddress;
-    type Error = Error;
-    fn end(&mut self) -> Result<(), Error> {
-        if self.done || self.have == 0 {
-            Ok(())
-        } else {
-            Err(Flaw::Cut.into())
-        }
-    }
-    fn reset(&mut self) {
-        *self = PreferredAddress::parser();
-    }
-    fn show<V: View>(&self, found: &PreferredAddress, place: Place<'_>, view: &mut V) {
-        PreferredAddress::show_fields(
-            found,
-            Name::Is("preferred address"),
-            place.fed,
-            fictionet_codec::parse::rest(place.input, place.fed),
-            view,
-        );
-    }
-}
-type Address4Write = Seq<PutArray<4>, PutUint<2, Be>>;
-type Address6Write = Seq<PutArray<16>, PutUint<2, Be>>;
-impl<'a> Layout<'a> for PreferredAddress {
-    type Value = Self;
-    type Error = Error;
-    type Parser = ReadPreferredAddress;
-    type Emitter =
-        Seq<Address4Write, Seq<Address6Write, Seq<PutArray<1>, Seq<PutBytes<'a>, PutArray<16>>>>>;
-    const EMPTY: Self = Self {
-        ipv4: [0; 4],
-        ipv4_port: 0,
-        ipv6: [0; 16],
-        ipv6_port: 0,
-        connection_id: Span::EMPTY,
-        reset_token: [0; 16],
-    };
-    fn parser() -> ReadPreferredAddress {
-        ReadPreferredAddress {
-            value: Self::EMPTY,
-            have: 0,
-            cid_len: 0,
-            out: None,
-            done: false,
-        }
-    }
-    fn emitter(value: &Self, bytes: &'a [u8]) -> Result<Self::Emitter, Error> {
-        let cid = value.connection_id.of(bytes).ok_or(Flaw::Span)?;
-        if cid.is_empty() || cid.len() > MAX_CID_LEN {
-            return Err(Error::ConnectionId);
-        }
-        Ok(Seq::new(
-            Seq::new(
-                PutArray::new(value.ipv4),
-                PutUint::new(u64::from(value.ipv4_port)),
-            ),
-            Seq::new(
-                Seq::new(
-                    PutArray::new(value.ipv6),
-                    PutUint::new(u64::from(value.ipv6_port)),
-                ),
-                Seq::new(
-                    PutArray::new([cid.len() as u8]),
-                    Seq::new(PutBytes::new(cid), PutArray::new(value.reset_token)),
-                ),
-            ),
-        ))
-    }
-    fn size(value: &Self) -> usize {
-        Self::wire_size(value)
-    }
-    fn shifted(value: Self, by: usize) -> Result<Self, Flaw> {
+impl Wire for PreferredAddress {
+    fn read_from(reader: &mut Reader<'_>) -> Result<Self, Error> {
+        let head = reader.read::<PreferredHead>()?;
+        head.validate()?;
+        let connection_id = reader.span(usize::from(head.cid_len))?;
+        let reset_token = reader.array::<RESET_TOKEN_LEN>()?;
         Ok(Self {
-            connection_id: value.connection_id.shifted(by).ok_or(Flaw::Long)?,
-            ..value
+            ipv4: head.ipv4,
+            ipv4_port: head.ipv4_port.get(),
+            ipv6: head.ipv6,
+            ipv6_port: head.ipv6_port.get(),
+            connection_id,
+            reset_token,
         })
     }
-    fn show<V: View>(value: &Self, name: Name, at: usize, bytes: &[u8], view: &mut V) {
-        Self::show_fields(value, name, at, bytes, view);
+    fn write_to(&self, bytes: &[u8], writer: &mut Writer<'_>) -> Result<(), Error> {
+        let head = PreferredHead {
+            ipv4: self.ipv4,
+            ipv4_port: U16::new(self.ipv4_port),
+            ipv6: self.ipv6,
+            ipv6_port: U16::new(self.ipv6_port),
+            cid_len: self.connection_id.len().min(usize::from(u8::MAX)) as u8,
+        };
+        if self.connection_id.len() > MAX_CID_LEN {
+            return Err(Error::ConnectionId);
+        }
+        head.validate()?;
+        writer.put(&head)?;
+        writer.span(bytes, self.connection_id)?;
+        writer.bytes(&self.reset_token)
     }
-}
-impl PreferredAddress {
-    const fn wire_size(value: &Self) -> usize {
-        41usize.saturating_add(value.connection_id.len())
-    }
-    fn show_fields<V: View>(value: &Self, name: Name, at: usize, bytes: &[u8], view: &mut V) {
-        view.open(name, span_at(at, Self::wire_size(value)));
-        view.field(Name::Is("ipv4"), span_at(at, 4), Value::Bytes(&value.ipv4));
-        view.field(
-            Name::Is("ipv4 port"),
-            span_at(at.saturating_add(4), 2),
-            Value::Number(u128::from(value.ipv4_port)),
-        );
-        view.field(
-            Name::Is("ipv6"),
-            span_at(at.saturating_add(6), 16),
-            Value::Bytes(&value.ipv6),
-        );
-        view.field(
-            Name::Is("ipv6 port"),
-            span_at(at.saturating_add(22), 2),
-            Value::Number(u128::from(value.ipv6_port)),
-        );
-        view.field(
-            Name::Is("connection id length"),
-            span_at(at.saturating_add(24), 1),
-            Value::Number(value.connection_id.len() as u128),
-        );
-        show_bytes(
-            Name::Is("connection id"),
-            span_at(at.saturating_add(25), value.connection_id.len()),
-            value.connection_id,
-            bytes,
-            view,
-        );
-        view.field(
-            Name::Is("reset token"),
-            span_at(
-                at.saturating_add(25)
-                    .saturating_add(value.connection_id.len()),
-                16,
-            ),
-            Value::Bytes(&value.reset_token),
-        );
-        view.close();
+    fn size(&self) -> usize {
+        (PreferredHead::SIZE + RESET_TOKEN_LEN).saturating_add(self.connection_id.len())
     }
 }
 
@@ -2318,17 +2077,10 @@ pub enum ParameterValue {
 impl ParameterValue {
     fn size(&self) -> usize {
         match self {
-            Self::Number(value) => VarInt::size(value),
-            Self::Preferred(value) => PreferredAddress::size(value),
+            Self::Number(value) => usize::from(value.width),
+            Self::Preferred(value) => value.size(),
             Self::Bytes(value) => value.len(),
         }
-    }
-    fn shifted(self, by: usize) -> Result<Self, Flaw> {
-        Ok(match self {
-            Self::Number(value) => Self::Number(value),
-            Self::Preferred(value) => Self::Preferred(PreferredAddress::shifted(value, by)?),
-            Self::Bytes(value) => Self::Bytes(value.shifted(by).ok_or(Flaw::Long)?),
-        })
     }
     const fn valid(self, id: u64) -> bool {
         match (id, self) {
@@ -2360,484 +2112,66 @@ pub struct TransportParameter {
     /// Decoded representation of the parameter value.
     pub value: ParameterValue,
 }
-
-enum ParameterBody {
-    Number(Integer),
-    Preferred(<PreferredAddress as Layout<'static>>::Parser),
-    Bytes,
-}
-/// Incremental reader for one transport parameter and its length-delimited body.
-pub struct ReadTransportParameter {
-    integer: Integer,
-    id: Option<VarInt>,
-    length: Option<VarInt>,
-    body: ParameterBody,
-    found: Option<ParameterValue>,
-    used: usize,
-    start: usize,
-    left: usize,
-    done: bool,
-    out: Option<Result<Fed<TransportParameter>, Error>>,
-}
-
-impl ReadTransportParameter {
-    fn finish(&self) -> Result<TransportParameter, Error> {
-        let value = match self.body {
-            ParameterBody::Bytes => ParameterValue::Bytes(Span {
-                start: self.start,
-                end: self.used,
-            }),
-            _ => self.found.ok_or(Flaw::Cut)?,
+impl TransportParameter {
+    /// The value of parameter `id`, which takes all of `body`.
+    fn read_value(id: u64, body: &mut Reader<'_>) -> Result<ParameterValue, Error> {
+        let value = match id {
+            0x01 | 0x03..=0x0b | 0x0e => ParameterValue::Number(body.varint()?),
+            0x0d => ParameterValue::Preferred(PreferredAddress::read_from(body)?),
+            _ => ParameterValue::Bytes(body.rest()),
         };
-        let id = self.id.ok_or(Flaw::Short)?;
+        if body.left() != 0 {
+            return Err(Error::Shape(Flaw::Spare));
+        }
+        Ok(value)
+    }
+}
+impl Wire for TransportParameter {
+    fn read_from(reader: &mut Reader<'_>) -> Result<Self, Error> {
+        let id = reader.varint()?;
+        let length = reader.varint()?;
+        if length.value > reader.left() as u64 {
+            return Err(Error::Cut);
+        }
+        let mut body = reader.part(length.value as usize)?;
+        let value = match Self::read_value(id.value, &mut body) {
+            Ok(value) => value,
+            Err(Error::Cut) => return Err(Error::Shape(Flaw::Short)),
+            Err(error) => return Err(error),
+        };
         if !value.valid(id.value) {
             return Err(Error::Parameter);
         }
-        Ok(TransportParameter {
+        Ok(Self {
             id,
-            width: self.length.ok_or(Flaw::Short)?.width,
+            width: length.width,
             value,
         })
     }
-    fn advance_byte(&mut self, byte: u8) -> Result<Option<TransportParameter>, Error> {
-        self.used = self.used.checked_add(1).ok_or(Flaw::Long)?;
-        if self.id.is_none() {
-            if let Some(id) = {
-                let parser = &mut self.integer;
-                parser.byte(byte);
-                parser.next().transpose()?.map(Fed::found)
-            } {
-                self.id = Some(id);
-                self.body = match id.value {
-                    0x01 | 0x03..=0x0b | 0x0e => ParameterBody::Number(Integer::default()),
-                    0x0d => ParameterBody::Preferred(PreferredAddress::parser()),
-                    _ => ParameterBody::Bytes,
-                };
-                self.integer.reset();
-            }
-        } else if self.length.is_none() {
-            if let Some(length) = {
-                let parser = &mut self.integer;
-                parser.byte(byte);
-                parser.next().transpose()?.map(Fed::found)
-            } {
-                self.left = usize::try_from(length)?;
-                self.used.checked_add(self.left).ok_or(Flaw::Long)?;
-                self.start = self.used;
-                self.length = Some(length);
-                if self.left == 0 {
-                    return match self.finish() {
-                        Ok(value) => Ok(Some(value)),
-                        Err(error) => Err(error),
-                    };
-                }
-            }
-        } else {
-            self.left = self.left.checked_sub(1).ok_or(Flaw::Short)?;
-            let found = match &mut self.body {
-                ParameterBody::Number(p) => {
-                    let parser = p;
-                    parser.byte(byte);
-                    parser.next().transpose()?.map(Fed::found)
-                }
-                .map(ParameterValue::Number),
-                ParameterBody::Preferred(p) => {
-                    let parser = p;
-                    parser.byte(byte);
-                    parser.next().transpose()?.map(Fed::found)
-                }
-                .map(ParameterValue::Preferred),
-                ParameterBody::Bytes => None,
-            };
-            return self.finish_body_byte(found);
-        }
-        Ok(None)
-    }
-
-    fn finish_body_byte(
-        &mut self,
-        found: Option<ParameterValue>,
-    ) -> Result<Option<TransportParameter>, Error> {
-        if let Some(found) = found {
-            self.found = Some(found.shifted(self.start)?);
-            if self.left != 0 {
-                return Err(Flaw::Spare.into());
-            }
-        }
-        if self.left == 0 {
-            return match self.finish() {
-                Ok(value) => Ok(Some(value)),
-                Err(error) => Err(error),
-            };
-        }
-        Ok(None)
-    }
-}
-
-impl Bytewise for ReadTransportParameter {
-    fn full(&self) -> bool {
-        self.done || self.out.is_some()
-    }
-
-    fn byte(&mut self, byte: u8) {
-        if self.full() {
-            return;
-        }
-
-        match self.advance_byte(byte) {
-            Ok(None) => {}
-            Ok(Some(value)) => {
-                self.done = true;
-                self.out = Some(Ok(Fed::Last(value)));
-            }
-            Err(error) => {
-                self.done = true;
-                self.out = Some(Err(error));
-            }
-        }
-    }
-
-    fn run(&mut self, bytes: &[u8]) -> usize {
-        if self.full() || self.length.is_none() || !matches!(self.body, ParameterBody::Bytes) {
-            return 0;
-        }
-        let count = bytes
-            .len()
-            .min(self.left)
-            .min(usize::MAX.saturating_sub(self.used));
-        let Some(part) = bytes.get(..count) else {
-            return 0;
-        };
-        let Some((last, before)) = part.split_last() else {
-            return 0;
-        };
-        let skipped = before.len();
-        self.used = self.used.saturating_add(skipped);
-        self.left = self.left.saturating_sub(skipped);
-        self.byte(*last);
-        count
-    }
-}
-impl SM<u8> for ReadTransportParameter {
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        fictionet_codec::parse::pull(self, now, inputs)
-    }
-}
-impl Source<Result<Fed<TransportParameter>, Error>> for ReadTransportParameter {
-    fn next(&mut self) -> Option<Result<Fed<TransportParameter>, Error>> {
-        self.out.take()
-    }
-}
-impl Parse for ReadTransportParameter {
-    type Out = TransportParameter;
-    type Error = Error;
-    fn end(&mut self) -> Result<(), Error> {
-        if self.done || self.used == 0 {
-            Ok(())
-        } else {
-            Err(Flaw::Cut.into())
-        }
-    }
-    fn reset(&mut self) {
-        *self = TransportParameter::parser();
-    }
-    fn show<V: View>(&self, found: &TransportParameter, place: Place<'_>, view: &mut V) {
-        TransportParameter::show_fields(
-            found,
-            Name::Is("transport parameter"),
-            place.fed,
-            fictionet_codec::parse::rest(place.input, place.fed),
-            view,
-        );
-    }
-}
-/// Incremental writer for a transport parameter value.
-pub enum PutParameterValue<'a> {
-    /// Variable-length integer.
-    Number(PutInteger),
-    /// Structured preferred address.
-    Preferred(<PreferredAddress as Layout<'a>>::Emitter),
-    /// Opaque parameter bytes.
-    Bytes(PutBytes<'a>),
-}
-impl Emit for PutParameterValue<'_> {
-    fn emit(&mut self, out: &mut [u8]) -> (usize, bool) {
-        match self {
-            Self::Number(value) => value.emit(out),
-            Self::Preferred(value) => value.emit(out),
-            Self::Bytes(value) => value.emit(out),
-        }
-    }
-}
-impl<'a> Layout<'a> for TransportParameter {
-    type Value = Self;
-    type Error = Error;
-    type Parser = ReadTransportParameter;
-    type Emitter = Seq<PutInteger, Seq<PutInteger, PutParameterValue<'a>>>;
-    const EMPTY: Self = Self {
-        id: VarInt::EMPTY,
-        width: 1,
-        value: ParameterValue::Bytes(Span::EMPTY),
-    };
-    fn parser() -> ReadTransportParameter {
-        ReadTransportParameter {
-            integer: Integer::default(),
-            id: None,
-            length: None,
-            body: ParameterBody::Bytes,
-            found: None,
-            used: 0,
-            start: 0,
-            left: 0,
-            out: None,
-            done: false,
-        }
-    }
-    fn emitter(value: &Self, bytes: &'a [u8]) -> Result<Self::Emitter, Error> {
-        if !value.value.valid(value.id.value) {
+    fn write_to(&self, bytes: &[u8], writer: &mut Writer<'_>) -> Result<(), Error> {
+        if !self.value.valid(self.id.value) {
             return Err(Error::Parameter);
         }
-        let body = match value.value {
-            ParameterValue::Number(n) => PutParameterValue::Number(VarInt::emitter(&n, bytes)?),
-            ParameterValue::Preferred(p) => {
-                PutParameterValue::Preferred(PreferredAddress::emitter(&p, bytes)?)
-            }
-            ParameterValue::Bytes(data) => {
-                PutParameterValue::Bytes(PutBytes::new(data.of(bytes).ok_or(Flaw::Span)?))
-            }
-        };
-        let length = VarInt {
-            value: u64::try_from(value.value.size()).map_err(|_| Flaw::Long)?,
-            width: value.width,
-        };
-        Ok(Seq::new(
-            VarInt::emitter(&value.id, bytes)?,
-            Seq::new(VarInt::emitter(&length, bytes)?, body),
-        ))
-    }
-    fn size(value: &Self) -> usize {
-        Self::wire_size(value)
-    }
-    fn shifted(value: Self, by: usize) -> Result<Self, Flaw> {
-        Ok(Self {
-            value: value.value.shifted(by)?,
-            ..value
-        })
-    }
-    fn show<V: View>(value: &Self, name: Name, at: usize, bytes: &[u8], view: &mut V) {
-        Self::show_fields(value, name, at, bytes, view);
-    }
-}
-impl TransportParameter {
-    fn wire_size(value: &Self) -> usize {
-        VarInt::size(&value.id)
-            .saturating_add(usize::from(value.width))
-            .saturating_add(value.value.size())
-    }
-    fn show_fields<V: View>(value: &Self, name: Name, at: usize, bytes: &[u8], view: &mut V) {
-        view.open(name, span_at(at, Self::wire_size(value)));
-        VarInt::show(&value.id, Name::Is("identifier"), at, bytes, view);
-        let at = at.saturating_add(VarInt::size(&value.id));
-        view.field(
-            Name::Is("length"),
-            span_at(at, usize::from(value.width)),
-            Value::Number(value.value.size() as u128),
-        );
-        let at = at.saturating_add(usize::from(value.width));
-        match value.value {
-            ParameterValue::Number(n) => VarInt::show(&n, Name::Is("value"), at, bytes, view),
-            ParameterValue::Preferred(p) => {
-                PreferredAddress::show(&p, Name::Is("preferred address"), at, bytes, view);
-            }
-            ParameterValue::Bytes(data) => show_bytes(
-                Name::Is("value"),
-                span_at(at, data.len()),
-                data,
-                bytes,
-                view,
-            ),
-        }
-        view.close();
-    }
-}
-
-struct PacketViewFields {
-    first: Result<u8, Error>,
-    header: Option<LongFields>,
-    number: Option<PacketNumber>,
-    token: Option<Octets>,
-    length: Option<VarInt>,
-}
-
-impl PacketViewFields {
-    const fn unnumbered(first: Result<u8, Error>, header: LongFields) -> Self {
-        Self {
-            first,
-            header: Some(header),
-            number: None,
-            token: None,
-            length: None,
+        writer.varint(self.id)?;
+        writer.varint(VarInt {
+            value: self.value.size() as u64,
+            width: self.width,
+        })?;
+        match self.value {
+            ParameterValue::Number(n) => writer.varint(n),
+            ParameterValue::Preferred(p) => p.write_to(bytes, writer),
+            ParameterValue::Bytes(data) => writer.span(bytes, data),
         }
     }
-}
-
-impl Packet {
-    fn view_fields(&self) -> PacketViewFields {
-        match *self {
-            Self::Initial {
-                header,
-                token,
-                length,
-                number,
-                ..
-            } => PacketViewFields {
-                first: first_long(&header, PacketKind::Initial, number.len.saturating_sub(1)),
-                header: Some(header),
-                number: Some(number),
-                token: Some(token),
-                length: Some(length),
-            },
-            Self::ZeroRtt {
-                header,
-                length,
-                number,
-                ..
-            }
-            | Self::Handshake {
-                header,
-                length,
-                number,
-                ..
-            } => {
-                let kind = if matches!(self, Self::ZeroRtt { .. }) {
-                    PacketKind::ZeroRtt
-                } else {
-                    PacketKind::Handshake
-                };
-                PacketViewFields {
-                    first: first_long(&header, kind, number.len.saturating_sub(1)),
-                    header: Some(header),
-                    number: Some(number),
-                    token: None,
-                    length: Some(length),
-                }
-            }
-            Self::Short {
-                spin,
-                key_phase,
-                number,
-                ..
-            } => PacketViewFields {
-                first: Ok(short_flags(spin, key_phase, number.len)),
-                header: None,
-                number: Some(number),
-                token: None,
-                length: None,
-            },
-            Self::VersionNegotiation { unused, header, .. } => {
-                PacketViewFields::unnumbered(Ok(0x80 | unused), header)
-            }
-            Self::OtherVersion { bits, header, .. } => {
-                PacketViewFields::unnumbered(Ok(0x80 | bits), header)
-            }
-            Self::Retry { unused, header, .. } => {
-                PacketViewFields::unnumbered(first_long(&header, PacketKind::Retry, unused), header)
-            }
-        }
-    }
-
-    /// Displays the packet and its fields at the given base byte position.
-    pub fn show<V: View>(&self, bytes: &[u8], base: usize, view: &mut V) {
-        view.open(Name::Is("packet"), span_at(base, self.size()));
-        let at = self.show_header(bytes, base, view);
-        self.show_body(bytes, at, view);
-        view.close();
-    }
-
-    fn show_header<V: View>(&self, bytes: &[u8], base: usize, view: &mut V) -> usize {
-        let fields = self.view_fields();
-        match fields.first {
-            Ok(n) => view.field(
-                Name::Is("flags"),
-                span_at(base, 1),
-                Value::Number(u128::from(n)),
-            ),
-            Err(_) => view.field(Name::Is("flags"), span_at(base, 1), Value::Missing),
-        }
-        let mut at = base.saturating_add(1);
-        if let Some(header) = fields.header {
-            LongFields::show(&header, Name::Is("header"), at, bytes, view);
-            at = at.saturating_add(LongFields::size(&header));
-        } else if let Self::Short { dcid, .. } = *self {
-            show_bytes(
-                Name::Is("destination connection id"),
-                span_at(at, dcid.len()),
-                dcid,
-                bytes,
-                view,
-            );
-            at = at.saturating_add(dcid.len());
-        }
-        if let Some(token) = fields.token {
-            Octets::show(&token, Name::Is("token"), at, bytes, view);
-            at = at.saturating_add(Octets::size(&token));
-        }
-        if let Some(length) = fields.length {
-            VarInt::show(&length, Name::Is("length"), at, bytes, view);
-            at = at.saturating_add(VarInt::size(&length));
-        }
-        if let Some(number) = fields.number {
-            view.field(
-                Name::Is("packet number"),
-                span_at(at, usize::from(number.len)),
-                Value::Number(u128::from(number.value)),
-            );
-            at = at.saturating_add(usize::from(number.len));
-        }
-        at
-    }
-
-    fn show_body<V: View>(&self, bytes: &[u8], at: usize, view: &mut V) {
-        match *self {
-            Self::VersionNegotiation { versions, .. } => {
-                ListOf::<Version>::show(&versions, Name::Is("versions"), at, bytes, view);
-            }
-            Self::Retry { token, tag, .. } => {
-                show_bytes(
-                    Name::Is("token"),
-                    span_at(at, token.len()),
-                    token,
-                    bytes,
-                    view,
-                );
-                show_bytes(
-                    Name::Is("integrity tag"),
-                    span_at(at.saturating_add(token.len()), tag.len()),
-                    tag,
-                    bytes,
-                    view,
-                );
-            }
-            Self::Initial { payload, .. }
-            | Self::ZeroRtt { payload, .. }
-            | Self::Handshake { payload, .. }
-            | Self::Short { payload, .. }
-            | Self::OtherVersion { data: payload, .. } => show_bytes(
-                Name::Is("payload"),
-                span_at(at, payload.len()),
-                payload,
-                bytes,
-                view,
-            ),
-        }
+    fn size(&self) -> usize {
+        (usize::from(self.id.width) + usize::from(self.width)).saturating_add(self.value.size())
     }
 }
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    use crate::drive::{self, Tree};
-    use fictionet_core::Piece;
+    use core::fmt::Debug;
     use std::vec::Vec;
     fn span(bytes: &[u8]) -> Span {
         Span {
@@ -2845,69 +2179,28 @@ mod tests {
             end: bytes.len(),
         }
     }
-    fn read<P: Parse>(mut parser: P, wire: &[u8], cut: usize) -> Result<Option<P::Out>, P::Error> {
-        let mut found = None;
-        for bytes in [
-            wire.get(..cut).map_or(&[][..], |bytes| bytes),
-            wire.get(cut..).map_or(&[][..], |bytes| bytes),
-        ] {
-            let mut piece = Piece::new(bytes);
-            parser.step(Time(7), &mut piece);
-            if let Some(output) = parser.next() {
-                found = Some(output?.found());
-            }
-            if found.is_some() {
-                let left = piece.len();
-                assert!(parser.step(Time(7), &mut piece).is_none());
-                assert_eq!(piece.len(), left);
-                assert!(parser.next().is_none());
-            }
+    /// Writes `value` into a room of its size, checks that a room one octet
+    /// shorter is refused, reads the octets back and writes what it read.
+    /// Gives the octets and what was read.
+    fn check<T: Wire + PartialEq + Debug>(value: &T, bytes: &[u8]) -> Result<(Vec<u8>, T), Error> {
+        let mut wire = vec![0; value.size()];
+        assert_eq!(write(value, bytes, &mut wire)?, wire.len());
+        if let Some(short) = wire.len().checked_sub(1) {
+            assert!(write(value, bytes, &mut vec![0; short]).is_err());
         }
-        parser.end()?;
-        if let Some(output) = parser.next() {
-            found = Some(output?.found());
-        }
-        Ok(found)
+        let (found, used) = read::<T>(&wire)?;
+        assert_eq!(used, wire.len());
+        assert_eq!(found.size(), wire.len());
+        let mut again = vec![0; wire.len()];
+        assert_eq!(write(&found, &wire, &mut again)?, wire.len());
+        assert_eq!(again, wire);
+        Ok((wire, found))
     }
-    fn check<'wire, L: Layout<'wire>>(
-        value: L::Value,
-        bytes: &'wire [u8],
-    ) -> Result<Vec<u8>, L::Error>
-    where
-        L::Value: PartialEq + core::fmt::Debug,
-        L::Error: From<Flaw>,
-        <L::Parser as Parse>::Error: Into<L::Error>,
-    {
-        let wire = drive::emit_in(L::emitter(&value, bytes)?, 3);
-        assert_eq!(wire.len(), L::size(&value));
-        let mut first = None;
-        for cut in 0..=wire.len() {
-            let found = read(L::parser(), &wire, cut)
-                .map_err(Into::into)?
-                .ok_or(Flaw::Short)?;
-            if let Some(expected) = &first {
-                assert_eq!(&found, expected);
-            } else {
-                first = Some(found);
-            }
+    /// Reads `wire` cut short at every length: each cut is refused.
+    fn refuses_every_cut<T: Wire>(wire: &[u8]) {
+        for cut in 0..wire.len() {
+            assert!(read::<T>(&wire[..cut]).is_err());
         }
-        let mut view = Tree::default();
-        L::show(&value, Name::Is("message"), 0, bytes, &mut view);
-        view.closed();
-        if let Some(found) = first {
-            let mut view = Tree::default();
-            L::parser().show(
-                &found,
-                Place {
-                    at: span(&wire),
-                    input: &wire,
-                    fed: 0,
-                },
-                &mut view,
-            );
-            view.closed();
-        }
-        Ok(wire)
     }
     fn integer(value: u64) -> VarInt {
         VarInt { value, width: 8 }
@@ -2953,14 +2246,27 @@ mod tests {
         }
         frame
     }
+    /// Whether the frame's data runs to the end of the packet, so that a
+    /// shorter input is still a frame.
+    const fn open_ended(frame: &Frame) -> bool {
+        matches!(
+            frame,
+            Frame::Stream(_)
+                | Frame::StreamFin(_)
+                | Frame::StreamOffset(_)
+                | Frame::StreamOffsetFin(_)
+        )
+    }
     fn check_frame(frame: Frame, source: &[u8]) -> Result<Vec<u8>, Error> {
-        let wire = check::<Frame>(frame, source)?;
-        let found = read(Frame::parser(), &wire, wire.len() / 2)?.ok_or(Flaw::Short)?;
+        let (wire, found) = check(&frame, source)?;
         assert_eq!(frame_at_zero(found), frame_at_zero(frame));
+        if !open_ended(&frame) {
+            refuses_every_cut::<Frame>(&wire);
+        }
         Ok(wire)
     }
     #[test]
-    fn integers_preserve_values_and_widths_at_every_boundary() -> Result<(), Flaw> {
+    fn integers_preserve_values_and_widths_at_every_boundary() -> Result<(), Error> {
         for value in [
             0,
             1,
@@ -2977,16 +2283,15 @@ mod tests {
             for width in [1, 2, 4, 8] {
                 let input = VarInt { value, width };
                 if !input.valid() {
-                    assert!(VarInt::emitter(&input, &[]).is_err());
+                    assert!(write(&input, &[], &mut [0; 8]).is_err());
                     continue;
                 }
-                let wire = check::<VarInt>(input, &[])?;
+                let (wire, found) = check(&input, &[])?;
+                assert_eq!(found, input);
                 let mut independent = octets::Octets::with_slice(&wire);
-                let number = independent.get_varint().map_err(|_| Flaw::Short)?;
+                let number = independent.get_varint().map_err(|_| Error::Cut)?;
                 assert!(number == value && independent.cap() == 0);
-                for cut in 0..=wire.len() {
-                    assert_eq!(read(VarInt::parser(), &wire, cut)?, Some(input));
-                }
+                refuses_every_cut::<VarInt>(&wire);
             }
         }
         for value in [MAX_VARINT.saturating_add(1), u64::MAX] {
@@ -2995,7 +2300,7 @@ mod tests {
         Ok(())
     }
     #[test]
-    fn integers_stop_before_the_next_value_and_reset() -> Result<(), Flaw> {
+    fn integers_stop_before_the_next_value() -> Result<(), Error> {
         let values = [
             VarInt::new(63)?,
             VarInt::new(16384)?,
@@ -3003,22 +2308,25 @@ mod tests {
         ];
         let mut wire = Vec::new();
         for value in values {
-            wire.extend(drive::emit_in(VarInt::emitter(&value, &[])?, 1));
+            wire.extend(check(&value, &[])?.0);
         }
-        let outputs = drive::same_however_cut(VarInt::parser, &wire)?;
-        assert!(outputs.iter().map(|fed| (*fed).found()).eq(values));
+        let mut reader = Reader::new(&wire);
+        for value in values {
+            assert_eq!(reader.varint()?, value);
+        }
+        assert_eq!(reader.left(), 0);
         Ok(())
     }
     #[test]
-    fn octet_lengths_cover_exactly_their_spans() -> Result<(), Flaw> {
+    fn octet_lengths_cover_exactly_their_spans() -> Result<(), Error> {
         for length in [0, 1, 63, 64, 257] {
             let source = vec![0xa5; length];
             let value = octets(&source);
-            let wire = check::<Octets>(value, &source)?;
-            let found = read(Octets::parser(), &wire, length / 2)?.ok_or(Flaw::Short)?;
+            let (wire, found) = check(&value, &source)?;
             assert!(found.width == value.width && found.data.of(&wire) == Some(source.as_slice()));
+            refuses_every_cut::<Octets>(&wire);
             let mut independent = octets::Octets::with_slice(&wire);
-            let n = independent.get_varint().map_err(|_| Flaw::Short)?;
+            let n = independent.get_varint().map_err(|_| Error::Cut)?;
             assert!(n == length as u64 && independent.cap() == length);
         }
         Ok(())
@@ -3061,14 +2369,14 @@ mod tests {
     }
 
     #[test]
-    fn every_base_frame_preserves_its_fields_at_every_cut() -> Result<(), Error> {
+    fn every_base_frame_preserves_its_fields() -> Result<(), Error> {
         for n in [0, 7, 16384] {
             let data = b"stream data";
             let id = integer(n);
             let frames = [
-                Frame::Padding([]),
-                Frame::Ping([]),
-                Frame::HandshakeDone([]),
+                Frame::Padding,
+                Frame::Ping,
+                Frame::HandshakeDone,
                 Frame::ResetStream(ResetStream {
                     stream: id,
                     error_code: integer(0),
@@ -3138,7 +2446,7 @@ mod tests {
             };
             let mut bytes = Vec::new();
             for _ in 0..count {
-                bytes.extend(check::<AckRange>(range, &[])?);
+                bytes.extend(check(&range, &[])?.0);
             }
             let head = AckHead {
                 largest: integer(100),
@@ -3162,6 +2470,7 @@ mod tests {
                 }),
                 &bytes,
             )?;
+            let mut room = [0; 128];
             let invalid = Ack {
                 head: AckHead {
                     largest: integer(1),
@@ -3170,7 +2479,7 @@ mod tests {
                 ..ack
             };
             if count > 0 {
-                assert!(Ack::emitter(&invalid, &bytes).is_err());
+                assert!(write(&invalid, &bytes, &mut room).is_err());
             }
             let invalid = Ack {
                 head: AckHead {
@@ -3179,16 +2488,17 @@ mod tests {
                 },
                 ..ack
             };
-            assert!(Ack::emitter(&invalid, &bytes).is_err());
+            assert!(write(&invalid, &bytes, &mut room).is_err());
         }
-        assert!(read(Ack::parser(), &[0, 0, 1, 0, 0, 0], 2).is_err());
+        assert_eq!(read::<Ack>(&[0, 0, 1, 0, 0, 0]), Err(Error::Range));
         Ok(())
     }
     #[test]
     fn acknowledgments_accept_ranges_within_the_packet_extent() -> Result<(), Error> {
         let mut wire = vec![2, 0x48, 0x02, 0, 0x44, 0x01, 0];
         wire.resize(2057, 0);
-        let found = read(Frame::parser(), &wire, 7)?.ok_or(Flaw::Short)?;
+        let (found, used) = read::<Frame>(&wire)?;
+        assert_eq!(used, wire.len());
         match found {
             Frame::Ack(ack) => {
                 assert_eq!(ack.head.largest.value, 2050);
@@ -3204,9 +2514,9 @@ mod tests {
             }
             _ => panic!("expected acknowledgment"),
         }
-        assert!(read(Frame::parser(), &wire[..2056], 7).is_err());
+        assert_eq!(read::<Frame>(&wire[..2056]), Err(Error::Cut));
         wire[2] = 1;
-        assert!(read(Frame::parser(), &wire, 7).is_err());
+        assert_eq!(read::<Frame>(&wire), Err(Error::Range));
         Ok(())
     }
 
@@ -3214,35 +2524,37 @@ mod tests {
     fn frame_tags_are_minimal_known_values() -> Result<(), Error> {
         for value in [0, 1, 2, 8, 30] {
             for width in [2, 4, 8] {
-                let wire = drive::emit_in(VarInt::emitter(&VarInt { value, width }, &[])?, 8);
-                assert!(read(Frame::parser(), &wire, 1).is_err());
+                let (wire, _) = check(&VarInt { value, width }, &[])?;
+                assert_eq!(read::<Frame>(&wire), Err(Error::Shape(Flaw::Tag)));
             }
         }
         for tag in 0x1f..=0x3f {
-            assert!(read(Frame::parser(), &[tag], 0).is_err());
+            assert_eq!(read::<Frame>(&[tag]), Err(Error::Shape(Flaw::Tag)));
         }
         Ok(())
     }
     #[test]
     fn frame_constraints_apply_to_lengths_offsets_counts_and_ids() -> Result<(), Error> {
         let source = [0xa5; 21];
+        let mut room = [0; 128];
         for n in [
             MAX_STREAM_COUNT,
             MAX_STREAM_COUNT.saturating_add(1),
             MAX_VARINT,
         ] {
             let count = StreamCount { value: integer(n) };
-            assert_eq!(
-                StreamCount::emitter(&count, &[]).is_ok(),
-                (n <= MAX_STREAM_COUNT)
-            );
+            let fits = n <= MAX_STREAM_COUNT;
+            assert_eq!(write(&count, &[], &mut room).is_ok(), fits);
+            let mut wire = vec![0; 8];
+            Writer::new(&mut wire).varint(integer(n))?;
+            assert_eq!(read::<StreamCount>(&wire).is_ok(), fits);
         }
         for length in 0..=source.len() {
-            let data = source.get(..length).ok_or(Flaw::Span)?;
+            let data = &source[..length];
             let token = NewToken {
                 token: octets(data),
             };
-            assert_eq!(NewToken::emitter(&token, data).is_ok(), (length > 0));
+            assert_eq!(write(&token, data, &mut room).is_ok(), length > 0);
             let cid = NewConnectionId {
                 sequence: integer(1),
                 retire_prior_to: integer(1),
@@ -3250,8 +2562,8 @@ mod tests {
                 reset_token: [0; 16],
             };
             assert_eq!(
-                NewConnectionId::emitter(&cid, data).is_ok(),
-                (length > 0 && length <= MAX_CID_LEN)
+                write(&cid, data, &mut room).is_ok(),
+                length > 0 && length <= MAX_CID_LEN
             );
         }
         let reversed = NewConnectionId {
@@ -3260,19 +2572,22 @@ mod tests {
             id: span(&source),
             reset_token: [0; 16],
         };
-        assert!(NewConnectionId::emitter(&reversed, &source).is_err());
+        assert_eq!(
+            write(&reversed, &source, &mut room),
+            Err(Error::ConnectionId)
+        );
         for offset in [MAX_VARINT.saturating_sub(1), MAX_VARINT] {
             for length in 0..=2 {
-                let data = source.get(..length).ok_or(Flaw::Span)?;
+                let data = &source[..length];
                 let value = Crypto {
                     offset: integer(offset),
                     data: octets(data),
                 };
                 assert_eq!(
-                    Crypto::emitter(&value, data).is_ok(),
-                    (offset
+                    write(&value, data, &mut room).is_ok(),
+                    offset
                         .checked_add(length as u64)
-                        .is_some_and(|n| n <= MAX_VARINT))
+                        .is_some_and(|n| n <= MAX_VARINT)
                 );
             }
         }
@@ -3329,15 +2644,15 @@ mod tests {
     }
 
     fn check_packet(packet: Packet, source: &[u8], short_len: usize) -> Result<Vec<u8>, Error> {
-        let wire = drive::emit_in(packet.emitter(source)?, 3);
-        assert_eq!(wire.len(), packet.size());
-        for cut in 0..=wire.len() {
-            let found = read(ReadPacket::new(short_len)?, &wire, cut)?.ok_or(Flaw::Short)?;
-            assert_eq!(packet_at_zero(found), packet_at_zero(packet));
-            let mut tree = Tree::default();
-            found.show(&wire, 0, &mut tree);
-            tree.closed();
-        }
+        let mut wire = vec![0; packet.size()];
+        assert_eq!(packet.write(source, &mut wire)?, wire.len());
+        assert!(packet.write(source, &mut vec![0; wire.len() - 1]).is_err());
+        let (found, used) = Packet::read(&wire, short_len)?;
+        assert_eq!(used, wire.len());
+        assert_eq!(packet_at_zero(found), packet_at_zero(packet));
+        let mut again = vec![0; wire.len()];
+        assert_eq!(found.write(&wire, &mut again)?, wire.len());
+        assert_eq!(again, wire);
         Ok(wire)
     }
     #[test]
@@ -3347,20 +2662,23 @@ mod tests {
             for len in 1..=4 {
                 let header = LongFields {
                     version,
-                    dcid: span(bytes.get(..8).ok_or(Flaw::Span)?),
+                    dcid: span(&bytes[..8]),
                     scid: Span::EMPTY,
                 };
                 let number = PacketNumber { value: 17, len };
-                let payload = span(bytes.get(..10).ok_or(Flaw::Span)?);
+                let payload = span(&bytes[..10]);
                 let length = integer(10u64.saturating_add(u64::from(len)));
                 let packet = Packet::Initial {
                     header,
-                    token: octets(bytes.get(..3).ok_or(Flaw::Span)?),
+                    token: octets(&bytes[..3]),
                     length,
                     number,
                     payload,
                 };
                 let wire = check_packet(packet, &bytes, 0)?;
+                for cut in 0..wire.len() {
+                    assert!(Packet::read(&wire[..cut], 0).is_err());
+                }
                 if version == VERSION_1 {
                     let mut copy = wire.clone();
                     let other =
@@ -3392,8 +2710,8 @@ mod tests {
                     Packet::Retry {
                         unused: 9,
                         header,
-                        token: span(bytes.get(..3).ok_or(Flaw::Span)?),
-                        tag: span(bytes.get(..16).ok_or(Flaw::Span)?),
+                        token: span(&bytes[..3]),
+                        tag: span(&bytes[..16]),
                     },
                     &bytes,
                     0,
@@ -3412,7 +2730,7 @@ mod tests {
                     let packet = Packet::Short {
                         spin,
                         key_phase,
-                        dcid: span(bytes.get(..short_len).ok_or(Flaw::Span)?),
+                        dcid: span(&bytes[..short_len]),
                         number: PacketNumber { value: 257, len: 2 },
                         payload: span(&bytes),
                     };
@@ -3420,20 +2738,24 @@ mod tests {
                 }
             }
         }
+        assert_eq!(
+            Packet::read(&[0x40; 32], MAX_CID_LEN + 1),
+            Err(Error::ConnectionId)
+        );
         Ok(())
     }
     #[test]
     fn invariant_headers_preserve_unknown_versions_and_version_lists() -> Result<(), Error> {
         let mut versions = Vec::new();
         for value in [VERSION_1, VERSION_2] {
-            versions.extend(check::<Version>(Version { value }, &[])?);
+            versions.extend(check(&Version::new(value), &[])?.0);
         }
         let header = LongFields {
             version: 0,
             dcid: Span::EMPTY,
             scid: Span::EMPTY,
         };
-        check_packet(
+        let wire = check_packet(
             Packet::VersionNegotiation {
                 unused: 0,
                 header,
@@ -3442,6 +2764,13 @@ mod tests {
             &versions,
             0,
         )?;
+        let (found, _) = Packet::read(&wire, 0)?;
+        if let Packet::VersionNegotiation { versions, .. } = found {
+            let listed: Vec<u32> = versions.items(&wire).map(|v| v.value.get()).collect();
+            assert_eq!(listed, [VERSION_1, VERSION_2]);
+        } else {
+            panic!("expected version negotiation");
+        }
         let bytes = [0xa5; 255];
         let header = LongFields {
             version: 0x1234_5678,
@@ -3460,16 +2789,21 @@ mod tests {
         for body in [&[][..], &[1, 2, 3][..]] {
             let mut wire = vec![0x80, 0, 0, 0, 0, 0, 0];
             wire.extend_from_slice(body);
-            assert!(read(ReadPacket::new(0)?, &wire, 3).is_err());
+            assert_eq!(Packet::read(&wire, 0), Err(Error::Version));
         }
         Ok(())
     }
     #[test]
     fn packet_bits_lengths_and_truncation_are_checked() -> Result<(), Error> {
         for len in 0..=255 {
-            assert_eq!(PacketNumber::parser(len).is_ok(), (1..=4).contains(&len));
             assert_eq!(
-                PacketNumber { value: 0, len }.emitter().is_ok(),
+                PacketNumber::read_from(&mut Reader::new(&[0; 4]), len).is_ok(),
+                (1..=4).contains(&len)
+            );
+            assert_eq!(
+                PacketNumber { value: 0, len }
+                    .write_to(&mut Writer::new(&mut [0; 4]))
+                    .is_ok(),
                 (1..=4).contains(&len)
             );
         }
@@ -3477,30 +2811,81 @@ mod tests {
             let value = if len == 4 {
                 u32::MAX
             } else {
-                1u32.checked_shl(u32::from(len).saturating_mul(8))
-                    .ok_or(Error::PacketNumber)?
-                    .saturating_sub(1)
+                (1u32 << (u32::from(len) * 8)) - 1
             };
             let number = PacketNumber { value, len };
-            let wire = drive::emit_in(number.emitter()?, 1);
-            for cut in 0..=wire.len() {
-                assert_eq!(read(PacketNumber::parser(len)?, &wire, cut)?, Some(number));
+            let mut wire = vec![0; usize::from(len)];
+            number.write_to(&mut Writer::new(&mut wire))?;
+            assert_eq!(
+                PacketNumber::read_from(&mut Reader::new(&wire), len)?,
+                number
+            );
+            if len < 4 {
+                let too_wide = PacketNumber {
+                    value: value + 1,
+                    len,
+                };
+                assert_eq!(
+                    too_wide.write_to(&mut Writer::new(&mut [0; 4])),
+                    Err(Error::PacketNumber)
+                );
             }
         }
-        for first in [0, 0x18, 0x58, 0x48] {
-            assert!(read(ReadPacket::new(0)?, &[first, 0], 1).is_err());
-        }
+        assert_eq!(Packet::read(&[0, 0], 0), Err(Error::FixedBit));
+        assert_eq!(Packet::read(&[0x18, 0], 0), Err(Error::FixedBit));
+        assert_eq!(Packet::read(&[0x58, 0], 0), Err(Error::ReservedBits));
+        assert_eq!(Packet::read(&[0x48, 0], 0), Err(Error::ReservedBits));
         let wire = [0xe0, 0, 0, 0, 1, 0, 0, 1, 0];
-        let mut parser = ReadPacket::new(0)?;
-        let mut piece = Piece::new(&wire[..]);
-        parser.step(Time(1), &mut piece);
-        assert!(matches!(parser.next(), Some(Ok(Fed::Last(_)))));
-        assert!(piece.is_empty());
+        assert!(matches!(Packet::read(&wire, 0), Ok((_, 9))));
         for end in 1..wire.len() {
-            assert!(read(ReadPacket::new(0)?, wire.get(..end).ok_or(Flaw::Span)?, 0).is_err());
+            assert!(Packet::read(&wire[..end], 0).is_err());
         }
-        assert!(read(ReadPacket::new(0)?, &[0xe0, 0, 0, 0, 1, 0, 0, 0], 0).is_err());
-        assert!(read(ReadPacket::new(0)?, &[0xf0, 0, 0, 0, 1, 0, 0], 0).is_err());
+        assert_eq!(
+            Packet::read(&[0xe0, 0, 0, 0, 1, 0, 0, 0], 0),
+            Err(Error::Length)
+        );
+        assert_eq!(
+            Packet::read(&[0xf0, 0, 0, 0, 1, 0, 0], 0),
+            Err(Error::EmptyToken)
+        );
+        Ok(())
+    }
+    #[test]
+    fn coalesced_packets_read_one_after_another() -> Result<(), Error> {
+        let bytes = [0xa5; 16];
+        let header = LongFields {
+            version: VERSION_1,
+            dcid: span(&bytes[..4]),
+            scid: Span::EMPTY,
+        };
+        let number = PacketNumber { value: 1, len: 1 };
+        let first = Packet::Initial {
+            header,
+            token: Octets::EMPTY,
+            length: integer(9),
+            number,
+            payload: span(&bytes[..8]),
+        };
+        let second = Packet::Short {
+            spin: false,
+            key_phase: true,
+            dcid: span(&bytes[..4]),
+            number,
+            payload: span(&bytes),
+        };
+        let mut wire = vec![0; first.size() + second.size()];
+        let used = first.write(&bytes, &mut wire)?;
+        second.write(&bytes, &mut wire[used..])?;
+        let (found, taken) = Packet::read(&wire, 4)?;
+        assert_eq!(
+            (packet_at_zero(found), taken),
+            (packet_at_zero(first), used)
+        );
+        let (found, taken) = Packet::read(&wire[used..], 4)?;
+        assert_eq!(
+            (packet_at_zero(found), taken),
+            (packet_at_zero(second), wire.len() - used)
+        );
         Ok(())
     }
     #[test]
@@ -3534,12 +2919,11 @@ mod tests {
                     14 => number >= 2,
                     _ => false,
                 };
-                assert_eq!(
-                    TransportParameter::emitter(&parameter, &[]).is_ok(),
-                    allowed
-                );
+                assert_eq!(write(&parameter, &[], &mut [0; 64]).is_ok(), allowed);
                 if allowed {
-                    check::<TransportParameter>(parameter, &[])?;
+                    let (wire, found) = check(&parameter, &[])?;
+                    assert_eq!(found, parameter);
+                    refuses_every_cut::<TransportParameter>(&wire);
                 }
             }
         }
@@ -3551,7 +2935,7 @@ mod tests {
         let bytes = [0xa5; 21];
         for id in [0, 2, 12, 15, 16, 33] {
             for length in [0, 1, 16, 20, 21] {
-                let data = bytes.get(..length).ok_or(Flaw::Span)?;
+                let data = &bytes[..length];
                 let allowed = match id {
                     0 | 15 | 16 => length <= 20,
                     2 => length == 16,
@@ -3563,12 +2947,10 @@ mod tests {
                     width: 8,
                     value: ParameterValue::Bytes(span(data)),
                 };
-                assert_eq!(
-                    TransportParameter::emitter(&parameter, data).is_ok(),
-                    allowed
-                );
+                assert_eq!(write(&parameter, data, &mut [0; 64]).is_ok(), allowed);
                 if allowed {
-                    check::<TransportParameter>(parameter, data)?;
+                    let (wire, _) = check(&parameter, data)?;
+                    refuses_every_cut::<TransportParameter>(&wire);
                 }
             }
         }
@@ -3577,40 +2959,47 @@ mod tests {
             ipv4_port: 443,
             ipv6: [0; 16],
             ipv6_port: 443,
-            connection_id: span(bytes.get(..8).ok_or(Flaw::Span)?),
+            connection_id: span(&bytes[..8]),
             reset_token: [0xa5; 16],
         };
-        check::<TransportParameter>(
-            TransportParameter {
+        let (wire, found) = check(
+            &TransportParameter {
                 id: integer(13),
                 width: 8,
                 value: ParameterValue::Preferred(preferred),
             },
             &bytes,
         )?;
-        assert!(read(TransportParameter::parser(), &[3, 0], 1).is_err());
-        assert!(read(TransportParameter::parser(), &[3, 2, 0, 0], 1).is_err());
-        assert!(read(TransportParameter::parser(), &[2, 1, 0], 1).is_err());
-        Ok(())
-    }
-    #[test]
-    fn selected_packet_number_width_requires_every_octet() -> Result<(), Error> {
-        let bytes = [0x12, 0x34, 0x56, 0x78];
-        for width in 1..=4u8 {
-            for length in 0..usize::from(width) {
-                let prefix = bytes.get(..length).ok_or(Error::Length)?;
-                for cut in 0..=length {
-                    let mut parser = PacketNumber::parser(width)?;
-                    let left = prefix.get(..cut).ok_or(Error::Length)?;
-                    let right = prefix.get(cut..).ok_or(Error::Length)?;
-                    parser.step(Time(0), &mut FromIter(left.iter().copied()));
-                    assert!(parser.next().is_none());
-                    parser.step(Time(0), &mut FromIter(right.iter().copied()));
-                    assert!(parser.next().is_none());
-                    assert!(parser.end().is_err());
-                }
+        refuses_every_cut::<TransportParameter>(&wire);
+        match found.value {
+            ParameterValue::Preferred(found) => {
+                assert_eq!(found.ipv4, preferred.ipv4);
+                assert_eq!(found.ipv4_port, 443);
+                assert_eq!(found.connection_id.of(&wire), Some(&bytes[..8]));
+                assert_eq!(found.reset_token, preferred.reset_token);
             }
+            _ => panic!("expected a preferred address"),
         }
+        for cid_len in [0, 21] {
+            let mut body = vec![0; 25];
+            body[24] = cid_len;
+            body.resize(25 + usize::from(cid_len) + 16, 0);
+            let mut wire = vec![13, body.len() as u8];
+            wire.extend(&body);
+            assert_eq!(read::<TransportParameter>(&wire), Err(Error::ConnectionId));
+        }
+        assert_eq!(
+            read::<TransportParameter>(&[3, 0]),
+            Err(Error::Shape(Flaw::Short))
+        );
+        assert_eq!(
+            read::<TransportParameter>(&[3, 2, 0, 0]),
+            Err(Error::Shape(Flaw::Spare))
+        );
+        assert_eq!(
+            read::<TransportParameter>(&[2, 1, 0]),
+            Err(Error::Parameter)
+        );
         Ok(())
     }
 }

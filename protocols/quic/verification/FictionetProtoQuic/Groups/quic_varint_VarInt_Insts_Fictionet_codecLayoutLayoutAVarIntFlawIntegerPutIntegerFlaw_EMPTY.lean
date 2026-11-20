@@ -5,6 +5,7 @@ public import FictionetCodec.Groups.error_Flaw
 public import FictionetCodec.Groups.layout_Layout
 public import FictionetCodec.Groups.parse_Span
 public import FictionetProtoQuic.Groups.quic_varint_VarInt
+public import FictionetProtoQuic.Groups.quic_varint_VarInt_Insts_CoreCloneClone_clone
 public import FictionetProtoQuic.Groups.quic_varint_Integer
 public import FictionetProtoQuic.Groups.quic_varint_PutInteger
 public import FictionetProtoQuic.Groups.quic_varint_VarInt_Insts_Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw_size
