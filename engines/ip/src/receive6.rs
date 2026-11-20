@@ -213,6 +213,8 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     /// The packet is discarded with a Parameter Problem of `code` at
     /// `pointer` when RFC 4443 2.4(e) allows (`IpSpec.problem6`,
     /// `mayReport6`). The report quotes the packet up to its error limit.
+    #[cold]
+    #[inline(never)]
     pub(crate) fn problem6(
         &mut self,
         packet: B,
@@ -249,6 +251,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
 
     /// An upper-layer header with `protocol` at `position`
     /// (`IpSpec.Dispatch6`). Returns whether the result fit.
+    #[inline(always)]
     fn dispatch6(
         &mut self,
         packet: B,
@@ -316,6 +319,8 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     /// An ICMPv6 message reached by the walk: Neighbor Discovery to its
     /// service unless a Fragment header was passed (RFC 6980 5), else the
     /// checks of `IpSpec.ValidIcmp` and its action.
+    #[cold]
+    #[inline(never)]
     fn control6(
         &mut self,
         c: Control<B>,
