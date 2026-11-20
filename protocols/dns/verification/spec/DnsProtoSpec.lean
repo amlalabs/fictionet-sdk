@@ -16,7 +16,16 @@ their existing status. Engine-owned rules remain here until a move unit.
 | 1035 3.2.1, 4.1.3 | TTL bounds cache lifetime; zero TTL is transaction-only | `RR.ttl`, `CacheCurrent`, `CacheUpdate`, `CacheServes` |
 | 1035 3.2.2-3.2.5 | Keep query-only TYPE and CLASS values out of ordinary RRs | `RRType.isQueryOnly`, `SenderRules` |
 | 1035 3.3, 3.4, 4.1.3 | Respect type/class RDATA layouts, character-string lengths, RDLENGTH and octet WKS bitmaps | `rdataFormat`, `decodeRData`, `decodeCharString`, `decodeRecord`, `wksServes`; provisioning boundary `RR.RDataValid`, `RR.WireValid` |
-| 1035 4.1.1; 6895 2 | Send the Z bit (header bit 9) zero and defined response codes | `Header.zBit`, `SenderRules`, `QuerySenderRules` |
+| 1035 4.1.1; 6895 2 | Send the Z bit (header bit 9) zero and defined response codes; RCODE is set in responses, so a query carries 0 | `Header.zBit`, `Rcode.baseLimit`, `SenderRules`, `QuerySenderRules` |
+| 1034 6.2.1; 5452 4.2 | The question section of the response matches the question section of the query, with or without OPT | `ResponseQuestions`, `ResponseTo`, `FormErrReply`, `NonEdnsResponse` |
+| 3225 3 | The DO bit of the query is copied in the response | `ResponseTo` |
+| 1035 7.4; 2181 9 | Cache nothing from a truncated response; recommended: nothing from inverse queries or wildcard-label QNAMEs, nothing in preference to authoritative data | `CacheUpdate`, `CacheSkipRecommended`, `CacheBelowAuthorityRecommended` |
+| 2308 5, 8 | A resolver that caches also caches negative answers, with the SOA from the authority section, against <name, class> or <name, type, class>; never used past the SOA TTL | `Denies`, `NegativeEntry`, `NegativeCacheAdmit`, `NegativeCacheUpdate` |
+| 2308 6; 3225 3 | A cached negative answer is returned with its SOA, TTL decremented by the time stored, and its NXT for queries with DO set | `NegativeEntry.Covers`, `NegativeCacheServes`, `NegativeCacheServesRecommended` |
+| 2308 7.1, 7.2 | A cached server failure or dead server indication lasts at most five minutes and is held against its query tuple and server address | `FailureEntry`, `ServerFailureCache`, `DeadServerIndication`, `DeadServerCache`, `FailureEntry.Applies` |
+| 8020 2 | A cached name error covers every name at or below the denied name; its NSEC/NSEC3 records are returned to queries with DO set | `NegativeEntry.Covers`, `NegativeCacheServes`, `NxDomainCutRecommended` |
+| 5452 9.1 | Match responses to the query's addresses, source port, ID, name, class and type; a mismatch is invalid | `ResolverResponseMatches`, `ResolverResponseValid` |
+| 5452 9.2 | Unpredictable source ports from 53 and 1024 up, unpredictable IDs over 0-65535, different ports for outstanding queries; recommended: unpredictable source addresses | `QueryPortRange`, `UnpredictableQueryIdentity`, `OutstandingPortsDiffer`, `SourceAddressUnpredictableRecommended` |
 | 2535 6.1 | Bits 10 and 11, once Z, are AD and CD; Z's must-be-zero rule no longer covers them | `Header.ad`, `Header.cd`, `SenderRules` |
 | 4035 4.6; 6840 5.7 | A query may carry AD (6840 5.7 replaces 4035 4.6's MUST to clear it) and CD | `SenderRules` |
 | 4035 3.1.6, 3.2.3 | A security-aware name server sets AD only if it considers every Answer and Authority RRset authentic; a recursive server may also count CNAMEs synthesizable from an authentic DNAME | `AdResponseRule`, `CnameSynthesizable`, `ServerResponseRules` |
@@ -93,9 +102,8 @@ their existing status. Engine-owned rules remain here until a move unit.
 | 7766 8 | Never close solely because a TCP read is incomplete | `deframe`, `TcpCloseAllowed` |
 
 The scope exclusions below apply to this table: master-file syntax,
-DNSSEC authentication/canonicalization, negative-cache algorithms beyond
-RFC 2308 sections 2-4, recursive iteration, and new RR specification
-authoring are not wire obligations. Extension RDATA field constraints are
+DNSSEC authentication/canonicalization, recursive iteration, and new RR
+specification authoring are not wire obligations. Extension RDATA field constraints are
 stated by `decodeExtension` under the defining RFC sections cited there.
 
 Written from the RFC text alone, with no reference to any implementation.
@@ -109,7 +117,13 @@ Sources:
 * RFC 3597 sections 3, 4 and 6 (unknown RR types: transparency, which RDATA
   names may be compressed, comparison), including the legacy formats named
   in section 4 and their defining RFCs cited at `decodeExtension`.
-* RFC 2308 sections 2 and 3 (negative answer SOA and required authority).
+* RFC 2308 sections 2 and 3 (negative answer SOA and required authority) and
+  sections 5-8 (negative caches, server failure and dead server caches).
+* RFC 8020 section 2 (NXDOMAIN cut).
+* RFC 1034 section 6.2.1 and RFC 5452 sections 4.2 and 9 (question echo,
+  response matching, unpredictable IDs, ports and addresses).
+* RFC 1035 section 7.4 (data a resolver does not cache).
+* RFC 3225 section 3 (the DO bit is copied).
 * RFC 6891 (EDNS(0): the OPT pseudo-RR, middleboxes, transport).
 * RFC 7766 (DNS over TCP: transport support, framing, pipelining, connection
   handling, matching).
@@ -216,9 +230,12 @@ target field that RFC 3596 3 needs (RFC 2782).
   decodes, and the responder answers it with NOTIMP, copying the OPCODE
   (`NotImpResponse`).
 * DNSSEC authentication (RFC 3225, 4033-4035, 6840): the validation that
-  decides when AD may be set, the obligations attached
-  to the EDNS DO bit (RFC 3225, referenced by RFC 6891 6.1.4), and signature
-  verification. RFC 4033 section 2 distinguishes security-oblivious
+  decides when AD may be set, the obligations RFC 3225 attaches to
+  DNSSEC-aware servers for the EDNS DO bit (referenced by RFC 6891 6.1.4),
+  and signature verification. RFC 3225 section 3's rule for every
+  responder, "The DO bit of the query MUST be copied in the response", is
+  stated (`ResponseTo`), and so is its limit on returning cached denial
+  records (`NegativeCacheServes`). RFC 4033 section 2 distinguishes security-oblivious
   endpoints from validators; a non-validating stub or primary need not
   perform cryptographic validation. This does not exclude DNSSEC RDATA
   boundaries or name fields: those are parsed below. Header bits 10 and 11
@@ -226,7 +243,7 @@ target field that RFC 3596 3 needs (RFC 2782).
   Senders keep bit 9 zero and may set AD and CD; the RFC 4035 rules for
   them are stated with what is authentic as a parameter (`AdResponseRule`,
   `AuthenticByPolicy`, `CdCopied`, `AdCdDisregarded`). Receivers keep all
-  three bits as sent. DO is decoded and kept. What RFC 2181
+  three bits as sent. DO is decoded, kept and copied. What RFC 2181
   5.3 says about RRSet formation is stated: SIG and RRSIG RRs form one group
   per type covered for the TTL, repeat and merge rules (5.3.1 lets the
   authority section carry only the SIGs that cover the answer's type; RFC
@@ -455,7 +472,9 @@ def refused : Nat := 5
 def yxDomain : Nat := 6
 def badVers : Nat := 16
 
-def baseLimit (response : Bool) : Nat := if response then yxDomain else refused
+/-- RFC 1035 4.1.1: RCODE "is set as part of responses". A response carries
+a defined code (0-5, or YXDOMAIN); a query sets none, so its field is 0. -/
+def baseLimit (response : Bool) : Nat := if response then yxDomain else noError
 end Rcode
 
 /-! ## TYPE, QTYPE, CLASS, QCLASS (RFC 1035 3.2.2-3.2.5, RFC 3596 2.1, RFC 6891 6.1.1) -/
@@ -1188,9 +1207,12 @@ def SenderRules (m : Message) : Prop :=
   -- CD (RFC 4035 4.6 "MAY"); what governs them in responses is
   -- `AdResponseRule`, `AuthenticByPolicy` and `CdCopied`.
   m.header.z.val < 4 ∧
-  -- RFC 1035 section 4.1.1, RFC 6672 section 3.2 (YXDOMAIN on a response),
-  -- and RFC 6891 section 9 (BADVERS needs an OPT record).
-  (m.rcode ≤ Rcode.baseLimit m.header.qr ∨ (m.rcode = Rcode.badVers ∧ m.opt?.isSome)) ∧
+  -- RFC 1035 section 4.1.1 (RCODE "is set as part of responses": a query
+  -- carries 0, in the header and in the OPT extension), RFC 6672 section 3.2
+  -- (YXDOMAIN on a response), and RFC 6891 sections 6.1.3 and 9 (BADVERS is
+  -- a responder's code and needs an OPT record).
+  (m.rcode ≤ Rcode.baseLimit m.header.qr ∨
+    (m.header.qr = true ∧ m.rcode = Rcode.badVers ∧ m.opt?.isSome)) ∧
   -- RFC 2181 section 8: TTLs are sent in the low 31 bits, sign bit zero.
   (∀ r ∈ m.records, r.ttlRaw.val < 2 ^ 31) ∧
   -- RFC 1035 3.2.3: AXFR, MAILB, MAILA and `*` are QTYPEs, which "appear in
@@ -1928,22 +1950,32 @@ multiple questions, whether or not it carries OPT. -/
 def StandardQuestionError (q r : Message) : Prop :=
   StandardQuestionOverflow q → r.rcode = Rcode.formErr
 
-/-- RFC 1035 4.1.1, RFC 6891 6.1.1, 6.1.3, section 7: a response `r` to a
-decoded query `q` from a responder that implements EDNS version 0. -/
+/-- RFC 1035 4.1.1, RFC 1034 6.2.1, RFC 5452 4.2, RFC 6891 6.1.1, 6.1.3,
+section 7, and RFC 3225 section 3: a response `r` to a decoded query `q` from
+a responder that implements EDNS version 0. -/
 def ResponseTo (q r : Message) : Prop :=
   -- 4.1.1: response bit, ID copied, OPCODE copied, RD copied.
   r.header.qr = true ∧ r.header.id = q.header.id ∧
   r.header.opcode = q.header.opcode ∧ r.header.rd = q.header.rd ∧
+  -- RFC 1034 6.2.1: "The question section of the response matches the
+  -- question section of the query." RFC 5452 4.2: "DNS packets, both
+  -- queries and responses, contain a question section", and its 9.1 makes
+  -- every resolver discard a response whose question differs. RFC 6891 7
+  -- repeats it for EDNS ("the DNS header, question section, and an OPT
+  -- record"). So the question is echoed with or without OPT, subject to the
+  -- sender prohibition of RFC 9619 section 4 (`ResponseQuestions`).
+  ResponseQuestions q.header.opcode r.rcode q.question r.question ∧
   -- RFC 6891 7: no OPT in the request means no OPT in the response.
   (q.opt? = none → r.opt? = none) ∧
   -- RFC 6891 6.1.1: OPT in the request means OPT in the response; 6.1.3:
   -- responses are limited to the request's VERSION level and carry the
   -- responder's highest level (0 here); an unimplemented VERSION gets
   -- BADVERS; 7: the response holds at least the header, the question
-  -- section and the OPT record, also when truncated.
+  -- section and the OPT record, also when truncated. RFC 3225 section 3
+  -- (the DO bit RFC 6891 6.1.4 defines by reference): "The DO bit of the
+  -- query MUST be copied in the response."
   (∀ o, q.opt? = some o →
-    (∃ o', r.opt? = some o' ∧ o'.version.val = 0) ∧
-    ResponseQuestions q.header.opcode r.rcode q.question r.question ∧
+    (∃ o', r.opt? = some o' ∧ o'.version.val = 0 ∧ o'.dnssecOk = o.dnssecOk) ∧
     -- RFC 9619 section 4's format error precedes EDNS version negotiation:
     -- an incorrectly formatted standard query cannot also receive BADVERS.
     (if StandardQuestionOverflow q then r.rcode = Rcode.formErr
@@ -2428,23 +2460,25 @@ presence follows the received octets, for every error:
   section 7 also says so for a problem in the OPT record itself, and "The
   minimal response MUST be the DNS header, question section, and an OPT
   record": an OPT record is only found after the question section has
-  decoded. The response retains the questions subject to the sender
-  prohibition in RFC 9619 section 4 (`ResponseQuestions`);
+  decoded;
 * every RR decoded and none was OPT: "Lack of presence of an OPT record in a
   request MUST be taken as an indication that ... the responder MUST NOT
   include an OPT record in its response" (7);
 * decoding stopped before the octets show either: both are allowed, since
-  the received octets do not say which case holds. -/
+  the received octets do not say which case holds.
+With or without OPT, a question section that decoded is echoed (RFC 1034
+6.2.1: "The question section of the response matches the question section of
+the query"; RFC 5452 4.2), subject to the sender prohibition in RFC 9619
+section 4 (`ResponseQuestions`). -/
 def FormErrReply (opq : Bool) (b : Bytes) (r : Message) : Prop :=
   12 ≤ b.length ∧ octet b 2 / 128 = 0 ∧
   (∃ err, decodeWith opq b = .error err) ∧
   r.header.qr = true ∧ r.header.id.val = be16 b 0 ∧ r.header.opcode.val = octet b 2 / 8 % 16 ∧
   r.header.rd = (octet b 2 % 2 == 1) ∧
   r.rcode = Rcode.formErr ∧
-  (1 ≤ (optScan opq b).count →
-    (∃ o, r.opt? = some o ∧ o.version.val = 0) ∧
-    ∀ qs, receivedQuestions b = some qs →
-      ResponseQuestions r.header.opcode r.rcode qs r.question) ∧
+  (∀ qs, receivedQuestions b = some qs →
+    ResponseQuestions r.header.opcode r.rcode qs r.question) ∧
+  (1 ≤ (optScan opq b).count → ∃ o, r.opt? = some o ∧ o.version.val = 0) ∧
   ((optScan opq b).count = 0 → (optScan opq b).complete = true → r.opt? = none) ∧
   SenderRules r
 
@@ -2478,10 +2512,12 @@ def NotImpResponse (q r : Message) : Prop :=
 /-- RFC 6891 7: a responder that does not implement EDNS answers a query with
 an OPT record with FORMERR and no OPT record. Stated so the two responder
 kinds are both defined. Like every response it copies ID, OPCODE and RD
-(RFC 1035 4.1.1) and meets the sender rules (Z zero among them). -/
+(RFC 1035 4.1.1), echoes the question (RFC 1034 6.2.1, `ResponseQuestions`)
+and meets the sender rules (Z zero among them). -/
 def NonEdnsResponse (q r : Message) : Prop :=
   q.opt?.isSome ∧ r.header.qr = true ∧ r.header.id = q.header.id ∧
   r.header.opcode = q.header.opcode ∧ r.header.rd = q.header.rd ∧
+  ResponseQuestions q.header.opcode r.rcode q.question r.question ∧
   r.rcode = Rcode.formErr ∧ r.opt? = none ∧ SenderRules r
 
 /-- RFC 2181 section 9 (a requirement, RFC 2181 3): "When a DNS client
@@ -3375,12 +3411,19 @@ response `m` (all requirements, RFC 2181 3, except where a choice is named).
   section, or ... as additional data ... must not cache that SIG record in a
   way that would permit it to be returned should a query for SIG records be
   received". An answerable SIG in `new` was answerable in `old` or came in
-  the answer section of `m`. -/
+  the answer section of `m`.
+* RFC 2181 9: "When a DNS client receives a reply with TC set, it should
+  ignore that response" (a requirement, RFC 2181 3), and RFC 1035 7.4: "When
+  a response is truncated, and a resolver doesn't know whether it has a
+  complete set, it should not cache a possibly partial set of RRs." Nothing
+  of a response with TC set is received into the cache: its RRs neither
+  enter the cache nor refresh, replace or outrank a cached RRSet. -/
 noncomputable def CacheUpdate (configured : Bool) (now : Nat) (old : List CacheEntry)
     (m : Message) (new : List CacheEntry) : Prop :=
   open Classical in
   let old := old.filter (fun e => now < e.expires)
-  let received := m.ranked.filter (fun p => decide (∃ t, RRSetTtl configured m p.1 (some t)))
+  let received := if m.header.tc = true then [] else
+    m.ranked.filter (fun p => decide (∃ t, RRSetTtl configured m p.1 (some t)))
   let fromM (e : CacheEntry) (p : RR × Trust) : Prop :=
     ∃ c, RRSetTtl configured m p.1 (some c) ∧ e.expires = now + c
   let identical (e : CacheEntry) : Prop :=
@@ -3428,6 +3471,278 @@ def CacheAnswerComplete (now : Nat) (c : List CacheEntry) (q full : Message) : P
     (qn.qclass = e.rr.rclass ∨ qn.qclass.val = RRClass.any) →
     QuestionSelectsType qn.qtype.val e.rr.type.val → ∃ x ∈ full.answer, SameRR x e.rr
 
+/-- RFC 1035 7.4, the recommended choices (RFC 1035's lowercase "should"):
+"there are several types of data which should not be cached". `q` is the
+query the response `m` answers, `old` and `new` the cache before and after.
+* "The results of an inverse query should not be cached."
+* "The results of standard queries where the QNAME contains "*" labels if
+  the data might be used to construct wildcards. The reason is that the
+  cache does not necessarily contain existing RRs or zone boundary
+  information which is necessary to restrict the application of the
+  wildcard RRs." `constructsWildcards` says whether this resolver could use
+  cached data to construct wildcards; a `*` label is the single octet 42.
+In both cases nothing of `m` enters the cache: every entry of `new` is an
+entry of `old`. The other two items of 7.4 are requirements of RFC 2181 and
+are in `CacheUpdate` (whole RRSets or none, section 5.4; nothing from a
+truncated response, section 9). -/
+def CacheSkipRecommended (constructsWildcards : Bool) (q m : Message)
+    (old new : List CacheEntry) : Prop :=
+  (m.header.opcode.val = Opcode.iquery ∨
+    (constructsWildcards = true ∧ q.header.opcode.val = Opcode.query ∧
+      ∃ qn ∈ q.question, ∃ l ∈ qn.qname, l = [42])) →
+  ∀ e ∈ new, e ∈ old
+
+/-- RFC 1035 7.4, the recommended choice: "Cached data should never be used
+in preference to authoritative data, so if caching would cause this to
+happen the data should not be cached." `served` pairs each zone the server
+is authoritative for with its class (as in `AaOnlyForServedZones`). No
+entry learned from a response (trustworthiness below zone data, RFC 2181
+5.4.1) is held for a name in a served zone. -/
+def CacheBelowAuthorityRecommended (served : List (Zone × Fin (2 ^ 16)))
+    (c : List CacheEntry) : Prop :=
+  ∀ e ∈ c, e.trust.rank < Trust.zoneTransfer.rank →
+    ¬ ∃ z ∈ served, z.1.Contains e.rr.name ∧ e.rr.rclass = z.2
+
+/-! ## Negative caches (RFC 2308 sections 5-8; RFC 8020 section 2)
+
+RFC 2308 8: "Negative caching in resolvers is no-longer optional, if a
+resolver caches anything it must also cache negative answers." A negative
+cache is a list of entries, each a denial with the SOA record that carries
+its lifetime. Time is a count of seconds, as for `CacheEntry`. -/
+
+/-- What a negative answer denies (RFC 2308 2.1, 2.2): the name (name error,
+NXDOMAIN), or one type at a name (NODATA). -/
+inductive Denial where
+  | nameError
+  | noData (qtype : Fin (2 ^ 16))
+deriving DecidableEq, Repr
+
+/-- RFC 2308 section 1: "QNAME" is "the name in the query section of an
+answer, or where this resolves to a CNAME, or CNAME chain, the data field of
+the last CNAME. The last CNAME in this sense is that which contains a value
+which does not resolve to another CNAME." RFC 8020 2 repeats it: "if there
+is a chain of CNAME (or DNAME), the name that does not exist is the last of
+the chain ([RFC6604]) and not the QNAME. The NXDOMAIN stored in the cache is
+for the denied name". `n` is reached from the question through the answer's
+CNAMEs (`AnswerName`) and owns no CNAME in the answer. -/
+def DeniedName (qn : Question) (answer : List RR) (cls : Fin (2 ^ 16)) (n : Name) : Prop :=
+  AnswerName qn answer cls n ∧
+  ¬ ∃ c ∈ answer, c.type.val = RRType.cname ∧ c.rclass = cls ∧ Name.Equiv c.name n
+
+/-- RFC 2308 2.1 and 2.2: the response `m` to the query `q` denies `d` at
+`n` in class `cls`. A name error is "indicated by the presence of "Name
+Error" in the RCODE field". "NODATA is indicated by an answer with the RCODE
+set to NOERROR and no relevant answers in the answer section. The authority
+section will contain an SOA record, or there will be no NS records there." -/
+def Denies (q m : Message) (n : Name) (cls : Fin (2 ^ 16)) : Denial → Prop
+  | .nameError => m.rcode = Rcode.nxDomain ∧
+      ∃ qn ∈ q.question, qn.qclass = cls ∧ DeniedName qn m.answer cls n
+  | .noData t => m.rcode = Rcode.noError ∧ ¬ TerminalAnswer q m cls ∧
+      ((∃ s ∈ m.authority, s.type.val = RRType.soa ∧ s.rclass = cls) ∨
+        ¬ ∃ ns ∈ m.authority, ns.type.val = RRType.ns ∧ ns.rclass = cls) ∧
+      ∃ qn ∈ q.question, qn.qclass = cls ∧ qn.qtype = t ∧ DeniedName qn m.answer cls n
+
+structure NegativeEntry where
+  /-- RFC 2308 8: "Name error indications must be cached against the tuple
+  <query name, QCLASS>. No data indications must be cached against <query
+  name, QTYPE, QCLASS> tuple." The name is the denied name (`DeniedName`),
+  the QTYPE is in `denial`. -/
+  name : Name
+  rclass : Fin (2 ^ 16)
+  denial : Denial
+  /-- RFC 2308 8: "The SOA record from the authority section MUST be
+  cached." Its TTL as received is the entry's negative TTL (section 5). -/
+  soa : RR
+  /-- RFC 2308 5: "The NXT record, if it exists in the authority section of
+  a negative answer received, MUST be stored such that it can be be located
+  and returned with SOA record in the authority section", and the NSEC and
+  NSEC3 records RFC 8020 2 has a resolver return with a cached nonexistence. -/
+  denialRecords : List RR
+  /-- RFC 2308 5: "as should any SIG records in the authority section". -/
+  signatures : List RR
+  /-- The time the entry was stored. -/
+  cached : Nat
+  /-- RFC 2308 5: "This TTL decrements in a similar manner to a normal
+  cached answer and upon reaching zero (0) indicates the cached negative
+  answer MUST NOT be used again." -/
+  expires : Nat
+
+/-- An NXT (30, RFC 2308 5), NSEC (47) or NSEC3 (50) record (RFC 8020 2). -/
+def isDenialRecord (r : RR) : Bool := r.type.val == 30 || r.type.val == 47 || r.type.val == 50
+
+/-- A SIG (24) or RRSIG (46) record (RFC 2308 5; RFC 4034 3). -/
+def isSignature (r : RR) : Bool := r.type.val == 24 || r.type.val == 46
+
+/-- RFC 2308 5 and 8: the entry `e` that caching the negative response `m`
+to the query `q` at time `now` gives.
+* It records what `m` denies (`Denies`), against the tuple of section 8.
+* "The SOA record from the authority section MUST be cached": `e.soa` is an
+  SOA of that class in `m`'s authority section. "Negative responses without
+  SOA records SHOULD NOT be cached as there is no way to prevent the
+  negative responses looping forever": an entry is made only with one.
+* The lifetime is at most the SOA's TTL as received (`RR.ttl`, RFC 2181 8),
+  and may be less: "it is sensible for a resolver to limit for how long it
+  will cache a negative response". TTL zero gives no entry (`now < expires`
+  is required of every held entry, `NegativeCacheUpdate`).
+* The NXT, NSEC and NSEC3 records and the signatures of `m`'s authority
+  section are stored with it.
+* "The NXT record MUST have the same owner name as the query name for
+  NODATA responses": a NODATA response whose NXT is owned by another name
+  gives no entry. -/
+def NegativeCacheAdmit (now : Nat) (q m : Message) (e : NegativeEntry) : Prop :=
+  Denies q m e.name e.rclass e.denial ∧
+  e.soa ∈ m.authority ∧ e.soa.type.val = RRType.soa ∧ e.soa.rclass = e.rclass ∧
+  e.cached = now ∧ e.expires ≤ now + e.soa.ttl ∧
+  e.denialRecords = m.authority.filter isDenialRecord ∧
+  e.signatures = m.authority.filter isSignature ∧
+  (∀ t, e.denial = .noData t → ∀ r ∈ e.denialRecords, r.type.val = 30 →
+    Name.Equiv r.name e.name)
+
+/-- RFC 2308 5 and 8, RFC 2181 9: a negative cache `old` that becomes `new`
+at time `now` on receiving the response `m` to the query `q`.
+* No entry is held past its lifetime ("MUST NOT be used again").
+* Every entry of `new` is an unexpired entry of `old`, unchanged, or the
+  entry `m` gives (`NegativeCacheAdmit`). A response with TC set gives none
+  (RFC 2181 9: the client "should ignore that response").
+* RFC 2308 8: "if a resolver caches anything it must also cache negative
+  answers" (`caches`), and "Non-authoritative negative answers MAY be
+  cached": an authoritative (AA) negative answer that is not truncated and
+  carries an SOA with a nonzero TTL leaves an entry for each denial it
+  makes, the one it gives or an unexpired one already held. -/
+def NegativeCacheUpdate (caches : Bool) (now : Nat) (old : List NegativeEntry)
+    (q m : Message) (new : List NegativeEntry) : Prop :=
+  (∀ e ∈ new, now < e.expires) ∧
+  (∀ e ∈ new, e ∈ old ∨ (m.header.tc = false ∧ NegativeCacheAdmit now q m e)) ∧
+  (caches = true → m.header.tc = false → m.header.aa = true →
+    ∀ n cls d, Denies q m n cls d →
+      (∃ s ∈ m.authority, s.type.val = RRType.soa ∧ s.rclass = cls ∧ 0 < s.ttl) →
+      (∀ t, d = .noData t → ∀ r ∈ m.authority, r.type.val = 30 → Name.Equiv r.name n) →
+      ∃ e ∈ new, Name.Equiv e.name n ∧ e.rclass = cls ∧ e.denial = d)
+
+/-- RFC 2308 5, as revised by RFC 8020 3.2: the questions a cached negative
+answer answers. A name error "should be cached such that it can be retrieved
+and returned in response to another query for the same <QNAME, QCLASS> that
+resulted in the cached negative response, or where the QNAME is a descendant
+of the original QNAME and the QCLASS is the same." A NODATA answers "another
+query for the same <QNAME, QTYPE, QCLASS>". -/
+def NegativeEntry.Covers (e : NegativeEntry) (qn : Question) : Prop :=
+  qn.qclass = e.rclass ∧
+  match e.denial with
+  | .nameError => Name.AtOrBelow qn.qname e.name
+  | .noData t => Name.Equiv qn.qname e.name ∧ qn.qtype = t
+
+/-- RFC 3225 section 3: the query says the requestor accepts DNSSEC security
+RRs (an OPT record with DO set). -/
+def Message.dnssecOk (q : Message) : Bool := q.opt?.any Opt.dnssecOk
+
+/-- RFC 2308 6: a response `r` a server sends at time `now` to the query `q`
+from the entry `e` of its negative cache `c`.
+* The entry is alive and covers every question (`NegativeEntry.Covers`).
+* The RCODE is the denial's: NXDOMAIN for a name error, NOERROR with no
+  answer of the type for NODATA (RFC 2308 2.1, 2.2).
+* "it MUST add the cached SOA record to the authority section of the
+  response with the TTL decremented by the amount of time it was stored in
+  the cache."
+* "If a NXT record was cached along with SOA record it MUST be added to the
+  authority section", and RFC 8020 2: the "resolver MUST return these NSEC or
+  NSEC3 records in the response to the triggering query if the query had the
+  DNSSEC OK (DO) bit set." RFC 3225 section 3 limits both to such queries:
+  with DO clear "those RRs MUST NOT be returned in the response (unless
+  DNSSEC security RRs are explicitly queried for)". -/
+def NegativeCacheServes (now : Nat) (c : List NegativeEntry) (e : NegativeEntry)
+    (q r : Message) : Prop :=
+  e ∈ c ∧ now < e.expires ∧ q.question ≠ [] ∧ (∀ qn ∈ q.question, e.Covers qn) ∧
+  (match e.denial with
+    | .nameError => r.rcode = Rcode.nxDomain
+    | .noData _ => r.rcode = Rcode.noError ∧ ¬ TerminalAnswer q r e.rclass) ∧
+  (∃ s ∈ r.authority, SameRR s e.soa ∧ s.ttlRaw.val = e.soa.ttl - (now - e.cached)) ∧
+  (q.dnssecOk = true → ∀ x ∈ e.denialRecords, ∃ y ∈ r.authority, SameRR y x) ∧
+  (q.dnssecOk = false →
+    (∀ qn ∈ q.question, ¬ QuestionSelectsType qn.qtype.val 24 ∧
+      ¬ QuestionSelectsType qn.qtype.val 30 ∧ ¬ QuestionSelectsType qn.qtype.val 47 ∧
+      ¬ QuestionSelectsType qn.qtype.val 50 ∧ ¬ QuestionSelectsType qn.qtype.val 46) →
+    ∀ y ∈ r.authority, isDenialRecord y = false ∧ isSignature y = false)
+
+/-- RFC 2308 6, the recommended choices: "If a SIG record was cached along
+with a NXT record it SHOULD be added to the authority section" (for the
+queries RFC 3225 section 3 lets carry it, DO set), and "As with all answers
+coming from the cache, negative answers SHOULD have an implicit referral
+built into the answer ... characterised by NS records in the authority
+section referring the resolver towards a authoritative source." -/
+def NegativeCacheServesRecommended (e : NegativeEntry) (q r : Message) : Prop :=
+  (q.dnssecOk = true → ∀ x ∈ e.signatures, ∃ y ∈ r.authority, SameRR y x) ∧
+  ∃ ns ∈ r.authority, ns.type.val = RRType.ns ∧ ns.rclass = e.rclass
+
+/-- RFC 8020 2, the recommended choice ("NXDOMAIN cut"): "When an iterative
+caching DNS resolver receives an NXDOMAIN response, it SHOULD store it in
+its cache and then all names and resource record sets (RRsets) at or below
+that node SHOULD be considered unreachable. Subsequent queries for such
+names SHOULD elicit an NXDOMAIN response." Storing it is
+`NegativeCacheUpdate` with `caches`. `r` is the resolver's response at time
+`now` to the query `q`, with the name errors `neg` and the data `cache` it
+holds. The two exceptions the section gives are choices:
+* "if a resolver has cached data under the NXDOMAIN cut, it MAY continue to
+  send it as a reply (until the TTL of this cached data expires)": the
+  answer is then served from `cache` (`CacheServes`);
+* "a validating resolver MAY decide to implement the "NXDOMAIN cut" behavior
+  ... only when the NXDOMAIN response has been validated with DNSSEC":
+  `onlyValidated` is that decision, open to a validating resolver only, and
+  `validated` says which entries were validated. -/
+def NxDomainCutRecommended (validating onlyValidated : Bool)
+    (validated : NegativeEntry → Prop) (now : Nat) (neg : List NegativeEntry)
+    (cache : List CacheEntry) (q r : Message) : Prop :=
+  (onlyValidated = true → validating = true) ∧
+  ∀ e ∈ neg, now < e.expires → e.denial = .nameError →
+    (onlyValidated = true → validated e) →
+    ∀ qn ∈ q.question, qn.qclass = e.rclass → Name.AtOrBelow qn.qname e.name →
+      r.rcode = Rcode.nxDomain ∨
+        (r.answer ≠ [] ∧ ∀ a ∈ r.answer, CacheServes now cache true a)
+
+/-- RFC 2308 7.1 and 7.2: an optionally cached server failure or dead server
+indication. -/
+structure FailureEntry where
+  /-- The server's IP address. -/
+  server : Bytes
+  /-- The query tuple <query name, type, class> the indication is stored
+  against; `none` only for a dead server indication that "applies to all
+  queries to that specific IP address". -/
+  question : Option Question
+  cached : Nat
+  expires : Nat
+
+/-- RFC 2308 7.1: "a resolver MAY cache a server failure response. If it
+does so it MUST NOT cache it for longer than five (5) minutes, and it MUST
+be cached against the specific query tuple <query name, type, class, server
+IP address>." -/
+def ServerFailureCache (c : List FailureEntry) : Prop :=
+  ∀ e ∈ c, e.expires ≤ e.cached + 300 ∧ e.question.isSome
+
+/-- RFC 2308 7.2: "A server may be deemed to be dead or unreachable if it
+has not responded to an outstanding query within 120 seconds", or on a
+transport layer indication "that the server does not exist or is
+unreachable". `waited` is how long the query has been outstanding, in
+seconds. -/
+def DeadServerIndication (waited : Nat) (transportIndication : Bool) : Prop :=
+  transportIndication = true ∨ 120 ≤ waited
+
+/-- RFC 2308 7.2: "A server MAY cache a dead server indication. If it does
+so it MUST NOT be deemed dead for longer than five (5) minutes. The
+indication MUST be stored against query tuple <query name, type, class,
+server IP address> unless there was a transport layer indication that the
+server does not exist, in which case it applies to all queries to that
+specific IP address." `absent` says which entries rest on such an
+indication. -/
+def DeadServerCache (absent : FailureEntry → Prop) (c : List FailureEntry) : Prop :=
+  ∀ e ∈ c, e.expires ≤ e.cached + 300 ∧ (e.question = none → absent e)
+
+/-- RFC 2308 7.1 and 7.2: the cached indication `e` applies at time `now`
+to the question `qn` asked of `server`: the entry is alive, is for that
+server address, and is for that query tuple or for every query to the
+address. -/
+def FailureEntry.Applies (e : FailureEntry) (now : Nat) (qn : Question) (server : Bytes) :
+    Prop :=
+  now < e.expires ∧ e.server = server ∧ ∀ t, e.question = some t → QuestionMatches t qn
+
 /-! ## Transport -/
 
 structure Endpoint where
@@ -3458,6 +3773,80 @@ def UdpReplyAddressing (permitted : Bytes → Prop) (serverAddrs : List Bytes)
   permitted rSrc.addr ∧
   (rSrc.addr = qDst.addr ∨ (¬ permitted qDst.addr ∧ rSrc.addr ∈ serverAddrs)) ∧
   rSrc.port = qDst.port
+
+/-! ### Forgery resilience (RFC 5452 section 9) -/
+
+/-- RFC 5452 9.1: "A resolver implementation MUST match responses to all of
+the following attributes of the query: Source address against query
+destination address; Destination address against query source address;
+Destination port against query source port; Query ID; Query name; Query
+class and type". `qSrc` and `qDst` are the endpoints the query `q` went from
+and to, `rSrc` and `rDst` those the response `r` came from and to. The query
+name, class and type are those of the question section, which every
+response carries (RFC 5452 4.2: "DNS packets, both queries and responses,
+contain a question section. Incoming responses should be verified to have a
+question section that is equivalent to that of the outgoing query"); names
+compare without ASCII case (RFC 1035 2.3.3). A response with no question
+section therefore matches no query that has one. -/
+def ResolverResponseMatches (qSrc qDst rSrc rDst : Endpoint) (q r : Message) : Prop :=
+  rSrc.addr = qDst.addr ∧ rDst.addr = qSrc.addr ∧ rDst.port = qSrc.port ∧
+  r.header.id = q.header.id ∧
+  Pairwise₂ QuestionMatches q.question r.question
+
+/-- RFC 5452 9.1: the match is made "before applying DNS trustworthiness
+rules (see Section 5.4.1 of [RFC2181])", and "A mismatch and the response
+MUST be considered invalid." `accepted` says whether the resolver takes `r`
+as the response to `q`: uses it for the lookup, or lets it into a cache
+(`CacheUpdate`, `NegativeCacheUpdate`). 9.2: "In case a cryptographic
+verification of response validity is available (TSIG, SIG(0)), resolver
+implementations MAY waive above rules, and rely on this guarantee instead":
+`verified` says the response passed such a verification. -/
+def ResolverResponseValid (verified : Bool) (qSrc qDst rSrc rDst : Endpoint)
+    (q r : Message) (accepted : Bool) : Prop :=
+  accepted = true → verified = true ∨ ResolverResponseMatches qSrc qDst rSrc rDst q r
+
+/-- RFC 5452 9.2: query source ports come from "the range of available ports
+(53, or 1024 and above)". -/
+def QueryPortRange (port : Fin (2 ^ 16)) : Prop := port.val = 53 ∨ 1024 ≤ port.val
+
+/-- RFC 5452 9.2: "Resolver implementations MUST: Use an unpredictable
+source port for outgoing queries from the range of available ports (53, or
+1024 and above) that is as large as possible and practicable; ... Use an
+unpredictable query ID for outgoing queries, utilizing the full range
+available (0-65535)." `weight history id port` is the relative chance that
+the query sent after `history` (everything an observer may have seen: every
+earlier query and its ID and port among it) carries `id` from source port
+`port`. For every history the chance is one positive count for every ID and
+every port of the range the platform can use, and zero for any other port:
+no observer predicts either better than a uniform guess over the full ID
+range and the whole usable port range. `usable` is the platform's fact
+("possible and practicable"); it includes the ports the administrator has
+excluded, since "Resolver implementations SHOULD provide means to avoid
+usage of certain ports". -/
+def UnpredictableQueryIdentity {History : Type} (usable : Fin (2 ^ 16) → Prop)
+    (weight : History → Fin (2 ^ 16) → Fin (2 ^ 16) → Nat) : Prop :=
+  ∀ history, ∃ count, 0 < count ∧ ∀ id port,
+    (QueryPortRange port ∧ usable port → weight history id port = count) ∧
+    (¬ (QueryPortRange port ∧ usable port) → weight history id port = 0)
+
+/-- RFC 5452 9.2: "Resolver implementations MUST: ... Use multiple different
+source ports simultaneously in case of multiple outstanding queries".
+`sources` holds the local endpoint of each query outstanding over UDP at one
+time, one entry per query: no two share a source port. -/
+def OutstandingPortsDiffer (sources : List Endpoint) : Prop :=
+  sources.Pairwise fun a b => a.port ≠ b.port
+
+/-- RFC 5452 9.2, the recommended choice: "Resolvers that have multiple IP
+addresses SHOULD use them in an unpredictable manner for outgoing queries."
+`addresses` are the resolver's addresses a query to the server can be sent
+from, and `weight history addr` the relative chance that the query sent
+after `history` leaves from `addr`: the same positive count for each of
+them, whatever came before. -/
+def SourceAddressUnpredictableRecommended {History : Type} (addresses : List Bytes)
+    (weight : History → Bytes → Nat) : Prop :=
+  ∀ history, ∃ count, 0 < count ∧ ∀ addr,
+    (addr ∈ addresses → weight history addr = count) ∧
+    (addr ∉ addresses → weight history addr = 0)
 
 /-- RFC 1035 4.2.1: a UDP message without EDNS is at most 512 octets.
 RFC 6891 6.2.4: a requestor may exceed it up to a responder payload size it
@@ -4224,6 +4613,88 @@ example : (match decodeName ((List.replicate 4 (63 :: List.replicate 63 97)).fla
 example : deframe [0] = ([], [0]) ∧
     deframe [0, 3, 1, 2] = ([], [0, 3, 1, 2]) ∧
     deframe [0, 1, 42, 0, 2, 43, 44] = ([[42], [43, 44]], []) := by decide +kernel
+
+/-- RFC 1035 4.1.1: a query sets no RCODE; a response may carry 0-5 and
+YXDOMAIN. -/
+example : Rcode.baseLimit false = Rcode.noError ∧ Rcode.baseLimit true = Rcode.yxDomain := by
+  decide
+
+/-- RFC 8020 section 2's example: a cached name error for `foo.example`. -/
+private def fooExample : Name := [asciiLabel "foo", asciiLabel "example"]
+
+private def fooDenied : NegativeEntry :=
+  { name := fooExample, rclass := 1, denial := .nameError,
+    soa := ⟨[asciiLabel "example"], 6, 1, 3600, .unknown []⟩,
+    denialRecords := [], signatures := [], cached := 100, expires := 3700 }
+
+/-- "the first is for 'foo.example' (which results in an NXDOMAIN) and the
+second for 'bar.foo.example'": the entry covers both, in its class, for any
+type. "If the first request is for 'bar.foo.example' and the second for
+'baz.foo.example', then the first NXDOMAIN response won't tell anything
+about 'baz.foo.example'": a name beside the denied one is not covered, nor
+is the denied name's parent. -/
+example :
+    fooDenied.Covers ⟨fooExample, 1, 1⟩ ∧
+    fooDenied.Covers ⟨asciiLabel "bar" :: fooExample, 28, 1⟩ ∧
+    fooDenied.Covers ⟨[asciiLabel "BAR", asciiLabel "Foo", asciiLabel "EXAMPLE"], 1, 1⟩ ∧
+    ¬ fooDenied.Covers ⟨asciiLabel "bar" :: fooExample, 1, 3⟩ ∧
+    ¬ ({ fooDenied with name := asciiLabel "bar" :: fooExample } : NegativeEntry).Covers
+        ⟨asciiLabel "baz" :: fooExample, 1, 1⟩ ∧
+    ¬ fooDenied.Covers ⟨[asciiLabel "example"], 1, 1⟩ := by
+  simp only [NegativeEntry.Covers, Name.AtOrBelow, fooDenied, fooExample]
+  decide +kernel
+
+/-- RFC 2308 5: a NODATA entry answers only its own <QNAME, QTYPE, QCLASS>. -/
+example :
+    ({ fooDenied with denial := .noData 28 } : NegativeEntry).Covers ⟨fooExample, 28, 1⟩ ∧
+    ¬ ({ fooDenied with denial := .noData 28 } : NegativeEntry).Covers ⟨fooExample, 1, 1⟩ ∧
+    ¬ ({ fooDenied with denial := .noData 28 } : NegativeEntry).Covers
+        ⟨asciiLabel "bar" :: fooExample, 28, 1⟩ := by
+  simp only [NegativeEntry.Covers, Name.Equiv, fooDenied, fooExample]
+  decide +kernel
+
+/-- RFC 2308 7.1 and 7.2: five minutes is the longest a failure or a dead
+server is remembered; a server is not deemed dead before 120 seconds without
+a transport indication. -/
+example :
+    ServerFailureCache [⟨[192, 0, 2, 1], some ⟨fooExample, 1, 1⟩, 10, 310⟩] ∧
+    ¬ ServerFailureCache [⟨[192, 0, 2, 1], some ⟨fooExample, 1, 1⟩, 10, 311⟩] ∧
+    ¬ ServerFailureCache [⟨[192, 0, 2, 1], none, 10, 310⟩] ∧
+    DeadServerIndication 120 false ∧ ¬ DeadServerIndication 119 false ∧
+    DeadServerIndication 0 true := by
+  simp [ServerFailureCache, DeadServerIndication]
+
+/-- RFC 5452 9.1: a response from the queried address to the querying
+address and port, with the query's ID and question, matches. One from
+another address, one to another port, and one without the question do not. -/
+private def stubQuery : Message :=
+  ⟨⟨7, false, 0, false, false, true, false, 0, 0⟩, [⟨fooExample, 1, 1⟩], [], [], []⟩
+
+private def stubReply : Message :=
+  ⟨⟨7, true, 0, false, false, true, true, 0, 3⟩,
+    [⟨[asciiLabel "FOO", asciiLabel "example"], 1, 1⟩], [], [], []⟩
+
+example :
+    ResolverResponseMatches ⟨[192, 0, 2, 9], 40000⟩ ⟨[192, 0, 2, 1], 53⟩
+      ⟨[192, 0, 2, 1], 53⟩ ⟨[192, 0, 2, 9], 40000⟩ stubQuery stubReply ∧
+    ¬ ResolverResponseMatches ⟨[192, 0, 2, 9], 40000⟩ ⟨[192, 0, 2, 1], 53⟩
+      ⟨[192, 0, 2, 2], 53⟩ ⟨[192, 0, 2, 9], 40000⟩ stubQuery stubReply ∧
+    ¬ ResolverResponseMatches ⟨[192, 0, 2, 9], 40000⟩ ⟨[192, 0, 2, 1], 53⟩
+      ⟨[192, 0, 2, 1], 53⟩ ⟨[192, 0, 2, 9], 40001⟩ stubQuery stubReply ∧
+    ¬ ResolverResponseMatches ⟨[192, 0, 2, 9], 40000⟩ ⟨[192, 0, 2, 1], 53⟩
+      ⟨[192, 0, 2, 1], 53⟩ ⟨[192, 0, 2, 9], 40000⟩ stubQuery
+      { stubReply with question := [] } := by
+  simp only [ResolverResponseMatches, Pairwise₂, QuestionMatches, Name.Equiv, stubQuery,
+    stubReply, fooExample]
+  decide +kernel
+
+/-- RFC 5452 9.2: 53 and 1024 up are query source ports, 54-1023 are not;
+two outstanding queries do not share one. -/
+example : QueryPortRange 53 ∧ QueryPortRange 1024 ∧ ¬ QueryPortRange 1023 ∧ ¬ QueryPortRange 0 ∧
+    OutstandingPortsDiffer [⟨[192, 0, 2, 9], 40000⟩, ⟨[192, 0, 2, 9], 40001⟩] ∧
+    ¬ OutstandingPortsDiffer [⟨[192, 0, 2, 9], 40000⟩, ⟨[192, 0, 2, 8], 40000⟩] := by
+  unfold QueryPortRange OutstandingPortsDiffer
+  decide
 
 end RfcExamples
 

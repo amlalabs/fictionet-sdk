@@ -152,7 +152,8 @@ theorem lastOnly_iff {α : Type} (p : α → Bool) : ∀ l : List α,
 /-- `SenderRules` with its three awkward clauses in decidable form. -/
 def SenderClauses (m : Message) : Prop :=
   m.header.z.val < 4 ∧
-  (m.rcode ≤ Rcode.baseLimit m.header.qr ∨ (m.rcode = Rcode.badVers ∧ m.opt?.isSome)) ∧
+  (m.rcode ≤ Rcode.baseLimit m.header.qr ∨
+      (m.header.qr = true ∧ m.rcode = Rcode.badVers ∧ m.opt?.isSome)) ∧
   (∀ r ∈ m.records, r.ttlRaw.val < 2 ^ 31) ∧
   (∀ r ∈ m.records, RRType.isQueryOnly r.type.val = false) ∧
   (∀ r ∈ m.records, r.type.val = 33 → srvShape r.rdata = true) ∧
@@ -165,7 +166,8 @@ def SenderClauses (m : Message) : Prop :=
 instance (m : Message) : Decidable (SenderClauses m) :=
   inferInstanceAs (Decidable (
     m.header.z.val < 4 ∧
-    (m.rcode ≤ Rcode.baseLimit m.header.qr ∨ (m.rcode = Rcode.badVers ∧ m.opt?.isSome)) ∧
+    (m.rcode ≤ Rcode.baseLimit m.header.qr ∨
+      (m.header.qr = true ∧ m.rcode = Rcode.badVers ∧ m.opt?.isSome)) ∧
     (∀ r ∈ m.records, r.ttlRaw.val < 2 ^ 31) ∧
     (∀ r ∈ m.records, RRType.isQueryOnly r.type.val = false) ∧
     (∀ r ∈ m.records, r.type.val = 33 → srvShape r.rdata = true) ∧
@@ -229,10 +231,10 @@ instance (q r : Message) : Decidable (ResponseTo q r) :=
   inferInstanceAs (Decidable (
     r.header.qr = true ∧ r.header.id = q.header.id ∧
     r.header.opcode = q.header.opcode ∧ r.header.rd = q.header.rd ∧
+    ResponseQuestions q.header.opcode r.rcode q.question r.question ∧
     (q.opt? = none → r.opt? = none) ∧
     (∀ o, q.opt? = some o →
-      (∃ o', r.opt? = some o' ∧ o'.version.val = 0) ∧
-      ResponseQuestions q.header.opcode r.rcode q.question r.question ∧
+      (∃ o', r.opt? = some o' ∧ o'.version.val = 0 ∧ o'.dnssecOk = o.dnssecOk) ∧
       (if StandardQuestionOverflow q then r.rcode = Rcode.formErr
         else (o.version.val ≠ 0 ↔ r.rcode = Rcode.badVers))) ∧
     ResponseRRSetRules r ∧

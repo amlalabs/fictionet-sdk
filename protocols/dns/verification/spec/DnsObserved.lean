@@ -47,10 +47,11 @@ def DdrQuery (q : Message) : Prop :=
   q.question ≠ [] ∧ ∀ qq ∈ q.question, Name.Equiv qq.qname ddrName
 
 /-- RFC 6891 6.1.1 and 7, weakened by `optOmittedForDdr`: a response to a
-query with OPT carries a version-0 OPT, or, under that relaxation, a response
+query with OPT carries a version-0 OPT with the DO bit of the query's OPT `o`
+(RFC 3225 section 3), or, under that relaxation, a response
 to a DDR query carries none. -/
-def ResponseOpt (allowed : List Relaxation) (q r : Message) : Prop :=
-  (∃ o', r.opt? = some o' ∧ o'.version.val = 0) ∨
+def ResponseOpt (allowed : List Relaxation) (q r : Message) (o : Opt) : Prop :=
+  (∃ o', r.opt? = some o' ∧ o'.version.val = 0 ∧ o'.dnssecOk = o.dnssecOk) ∨
     (Relaxation.optOmittedForDdr ∈ allowed ∧ DdrQuery q ∧ r.opt? = none)
 
 /-- RFC 6891 6.1.3, weakened by `badversNotSent`: BADVERS exactly for an
@@ -65,10 +66,10 @@ def ResponseVersionRcode (allowed : List Relaxation) (o : Opt) (r : Message) : P
 def ObservedResponseTo (allowed : List Relaxation) (q r : Message) : Prop :=
   r.header.qr = true ∧ r.header.id = q.header.id ∧
   r.header.opcode = q.header.opcode ∧ r.header.rd = q.header.rd ∧
+  ResponseQuestions q.header.opcode r.rcode q.question r.question ∧
   (q.opt? = none → r.opt? = none) ∧
   (∀ o, q.opt? = some o →
-    ResponseOpt allowed q r ∧
-    ResponseQuestions q.header.opcode r.rcode q.question r.question ∧
+    ResponseOpt allowed q r o ∧
     (if StandardQuestionOverflow q then r.rcode = Rcode.formErr
       else ResponseVersionRcode allowed o r)) ∧
   ResponseRRSetRules r ∧
@@ -83,10 +84,10 @@ theorem observedResponseTo_nil (q r : Message) :
 theorem ObservedResponseTo.mono {allowed allowed' : List Relaxation} {q r : Message}
     (hsub : ∀ x ∈ allowed, x ∈ allowed') (h : ObservedResponseTo allowed q r) :
     ObservedResponseTo allowed' q r := by
-  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8⟩ := h
-  refine ⟨h1, h2, h3, h4, h5, fun o ho => ?_, h7, h8⟩
-  obtain ⟨hopt, hq, hv⟩ := h6 o ho
-  refine ⟨?_, hq, ?_⟩
+  obtain ⟨h1, h2, h3, h4, hq, h5, h6, h7, h8⟩ := h
+  refine ⟨h1, h2, h3, h4, hq, h5, fun o ho => ?_, h7, h8⟩
+  obtain ⟨hopt, hv⟩ := h6 o ho
+  refine ⟨?_, ?_⟩
   · rcases hopt with h | ⟨hm, hd, hn⟩
     · exact Or.inl h
     · exact Or.inr ⟨hsub _ hm, hd, hn⟩
