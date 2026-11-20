@@ -40,14 +40,14 @@ def sendFailures (addrs : IpAddrs) (b : Bytes) : List SendClause :=
     (if headerLen + d.data.length ≤ maxLength then [] else [.tooLong]) ++
     (if h.length = b.length ∧ headerLen ≤ h.length then [] else [.lengthField h.length b.length]) ++
     (if h.checksum = expectedChecksum addrs b h ∨ (h.checksum = noChecksum ∧
-        decide (MayOmitChecksum (sendCtx addrs true) h.srcPort) = true) then []
+        decide (MayOmitChecksum (sendCtx addrs true) h.srcPort h.dstPort) = true) then []
       else [.checksum h.checksum (expectedChecksum addrs b h)])
 
 /-- Every rejection reason the receive rules allow for `b`, in the order the
 spec lists them. -/
 def recvReasons (addrs : IpAddrs) (b : Bytes) : List RecvError :=
   [RecvError.truncatedHeader, .lengthBelowMinimum, .lengthExceedsPayload, .checksumMismatch,
-    .zeroChecksumIPv6, .noChecksumRefused, .invalidSource].filter
+    .zeroChecksumIPv6, .zeroChecksumAddresses, .noChecksumRefused, .invalidSource].filter
     (fun e => decide (RejectAllowed (recvCtx addrs) b e))
 
 end UdpTrace

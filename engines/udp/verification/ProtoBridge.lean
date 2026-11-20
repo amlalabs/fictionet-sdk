@@ -325,6 +325,7 @@ theorem validate_accepts (refuse : Bool) (p : UdpSpec.Datagram) (h : UdpSpec.Hea
   have common : ∀ (hc : (h0.checksum ≠ 0 ∧ Udp.ChecksumMatches (recvCtx p refuse addrs addresses)
         (p.bytes.map toU) h0 ∧ decide (h0.checksum ≠ 0) = true) ∨
       (h0.checksum = 0 ∧ Udp.ZeroChecksumPermitted (recvCtx p refuse addrs addresses) h0.dstPort ∧
+        Udp.ZeroChecksumAddressesValid (recvCtx p refuse addrs addresses) h0.dstPort ∧
         Udp.RefusesNoChecksum (recvCtx p refuse addrs addresses) = false ∧ decide (h0.checksum ≠ 0) = false)),
       h = h0 →
       Udp.AcceptAllowed (recvCtx p refuse addrs addresses) (p.bytes.map toU) (delivered p h addrs) := by
@@ -351,7 +352,8 @@ theorem validate_accepts (refuse : Bool) (p : UdpSpec.Datagram) (h : UdpSpec.Hea
     rename_i hr
     cases hv
     have h4' : p.source.isV4 = true := by simpa using h4
-    exact common (Or.inr ⟨hz, Or.inl (hv4fam h4'), by simp [Udp.RefusesNoChecksum, recvCtx, hr],
+    exact common (Or.inr ⟨hz, Or.inl (hv4fam h4'), Or.inl (hv4fam h4'),
+      by simp [Udp.RefusesNoChecksum, recvCtx, hr],
       by simp [hz]⟩) rfl
   · rename_i hz
     split at hv
@@ -408,7 +410,8 @@ theorem validate_rejects (refuse : Bool) (p : UdpSpec.Datagram) (e : UdpSpec.Dro
     · rename_i h4
       have h6 := hv6 false (by simpa using h4)
       refine rej .zeroChecksumIPv6 ⟨h0, hp, by simp [Udp.noChecksum, hz], ?_⟩
-      simp [Udp.ZeroChecksumPermitted, recvCtx, h6, Udp.TunnelEnabled, Udp.noTunnelPorts]
+      simp [Udp.ZeroChecksumPermitted, recvCtx, h6, Udp.TunnelEnabled, Udp.noTunnelPorts,
+        Udp.TunnelPorts.modeAt]
     split at hv
     · rename_i h4 hr
       have h6 := hv6 true (by simpa using h4)
