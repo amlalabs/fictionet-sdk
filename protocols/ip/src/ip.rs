@@ -11,8 +11,10 @@ use fictionet_codec::view::{Name, Place, Value as ViewValue, View};
 
 use fictionet_codec::emit::{PutBytes, room};
 use fictionet_codec::parse::Span;
-use fictionet_codec::{Emit, Fed, Parse, layout};
+use fictionet_codec::{Emit, Fed, Parse};
 use fictionet_core::{Piece, SM, Source, Time};
+use fictionet_pz::network_endian::{U16, U32};
+use fictionet_pz::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
 
 /// IP protocol numbers and IPv6 extension header types.
 pub mod protocol {
@@ -66,37 +68,28 @@ pub struct Ipv4 {
     pub options: Span,
 }
 
+/// The IPv4 header parser. It keeps the header's bytes as they come and
+/// checks the fields that can refuse them (the version, the header length,
+/// the reserved flag, the options) byte by byte. The header it gives is
+/// read from the kept bytes when it is taken (`next`), so it is written
+/// once, where the caller takes it.
 pub struct ReadIpv4 {
-    value: Ipv4,
     at: usize,
     length: usize,
-    total: u16,
+    payload_length: u16,
     header: [u8; 60],
     option_left: usize,
     option_length: bool,
     padding: bool,
     done: bool,
-    out: Option<Result<Fed<Ipv4>, Error>>,
+    out: Option<Result<(), Error>>,
 }
 impl ReadIpv4 {
     pub const fn new() -> Self {
         Self {
-            value: Ipv4 {
-                traffic_class: 0,
-                payload_length: 0,
-                identification: 0,
-                dont_fragment: false,
-                more_fragments: false,
-                fragment_offset: 0,
-                ttl: 0,
-                protocol: 0,
-                source: [0; 4],
-                destination: [0; 4],
-                options: Span { start: 20, end: 20 },
-            },
             at: 0,
             length: 20,
-            total: 0,
+            payload_length: 0,
             header: [0; 60],
             option_left: 0,
             option_length: false,
@@ -124,37 +117,13 @@ impl ReadIpv4 {
                 if self.length < 20 {
                     return Err(Error::Length);
                 }
-                self.value.options.end = self.length;
             }
-            1 => self.value.traffic_class = byte,
-            2..=3 => self.total = (self.total << 8) | u16::from(byte),
-            4..=5 => self.value.identification = (self.value.identification << 8) | u16::from(byte),
             6 => {
                 if byte & 0x80 != 0 {
                     return Err(Error::Reserved);
                 }
-                self.value.dont_fragment = byte & 0x40 != 0;
-                self.value.more_fragments = byte & 0x20 != 0;
-                self.value.fragment_offset = u16::from(byte & 31);
             }
-            7 => self.value.fragment_offset = (self.value.fragment_offset << 8) | u16::from(byte),
-            8 => self.value.ttl = byte,
-            9 => self.value.protocol = byte,
-            10..=11 => {}
-            12..=15 => {
-                let at = self.at.checked_sub(12).ok_or(Error::Length)?;
-                let Some(slot) = self.value.source.get_mut(at) else {
-                    return Err(Error::Length);
-                };
-                *slot = byte;
-            }
-            16..=19 => {
-                let at = self.at.checked_sub(16).ok_or(Error::Length)?;
-                let Some(slot) = self.value.destination.get_mut(at) else {
-                    return Err(Error::Length);
-                };
-                *slot = byte;
-            }
+            1..=19 => {}
             _ => {
                 if self.padding {
                     if byte != 0 {
@@ -189,15 +158,37 @@ impl ReadIpv4 {
         if self.option_length || self.option_left != 0 {
             return Err(Error::Option);
         }
-        self.value.payload_length = usize::from(self.total)
+        let total = (u16::from(self.header[2]) << 8) | u16::from(self.header[3]);
+        self.payload_length = usize::from(total)
             .checked_sub(self.length)
             .ok_or(Error::Length)? as u16;
         if internet(self.header.get(..self.length).ok_or(Error::Length)?) != 0 {
             return Err(Error::Checksum);
         }
         self.done = true;
-        self.out = Some(Ok(Fed::Last(self.value)));
+        self.out = Some(Ok(()));
         Ok(())
+    }
+    /// The header the kept bytes hold.
+    #[inline]
+    fn header(&self) -> Ipv4 {
+        let h = &self.header;
+        Ipv4 {
+            traffic_class: h[1],
+            payload_length: self.payload_length,
+            identification: (u16::from(h[4]) << 8) | u16::from(h[5]),
+            dont_fragment: h[6] & 0x40 != 0,
+            more_fragments: h[6] & 0x20 != 0,
+            fragment_offset: (u16::from(h[6] & 31) << 8) | u16::from(h[7]),
+            ttl: h[8],
+            protocol: h[9],
+            source: [h[12], h[13], h[14], h[15]],
+            destination: [h[16], h[17], h[18], h[19]],
+            options: Span {
+                start: 20,
+                end: self.length,
+            },
+        }
     }
 }
 impl ReadIpv4 {
@@ -207,10 +198,6 @@ impl ReadIpv4 {
     /// is full or not at its start, `bytes` are fewer than nineteen, or
     /// `byte` would refuse one of them (the version, the header length,
     /// the reserved flag).
-    ///
-    /// Each field is computed by the expression `header_byte` builds it
-    /// with, byte after byte (the compiler folds the shifts into one
-    /// load), so the two paths agree field for field.
     fn fixed_run(&mut self, bytes: &[u8]) -> usize {
         if self.full() {
             return 0;
@@ -231,8 +218,7 @@ impl ReadIpv4 {
         if length < 20 {
             return 0;
         }
-        let flags = head[6];
-        if flags & 0x80 != 0 {
+        if head[6] & 0x80 != 0 {
             return 0;
         }
         let Some(fixed) = self.header.get_mut(..FIXED_RUN) else {
@@ -240,23 +226,6 @@ impl ReadIpv4 {
         };
         fixed.copy_from_slice(head);
         self.length = length;
-        self.value.options.end = length;
-        self.value.traffic_class = head[1];
-        self.total = (((self.total << 8) | u16::from(head[2])) << 8) | u16::from(head[3]);
-        self.value.identification =
-            (((self.value.identification << 8) | u16::from(head[4])) << 8) | u16::from(head[5]);
-        self.value.dont_fragment = flags & 0x40 != 0;
-        self.value.more_fragments = flags & 0x20 != 0;
-        self.value.fragment_offset = (u16::from(flags & 31) << 8) | u16::from(head[7]);
-        self.value.ttl = head[8];
-        self.value.protocol = head[9];
-        self.value.source[0] = head[12];
-        self.value.source[1] = head[13];
-        self.value.source[2] = head[14];
-        self.value.source[3] = head[15];
-        self.value.destination[0] = head[16];
-        self.value.destination[1] = head[17];
-        self.value.destination[2] = head[18];
         self.at = FIXED_RUN;
         FIXED_RUN
     }
@@ -265,6 +234,70 @@ impl ReadIpv4 {
 /// The bytes `fixed_run` takes: all of the fixed header but its last,
 /// which ends the header when there are no options.
 const FIXED_RUN: usize = 19;
+
+impl ReadIpv4 {
+    /// A whole header without options, taken from the start of `bytes` at
+    /// once, leaving the state that taking its twenty bytes one at a time
+    /// leaves: the parser finished, the header given. Gives 20, or 0 to
+    /// leave the bytes to `fixed_run`: when the parser is full or not at
+    /// its start, `bytes` are fewer than twenty, or `byte` would not finish
+    /// with the header they start (a version other than 4, options, the
+    /// reserved flag, a Total Length below the header, a checksum that
+    /// fails, or an option still open).
+    ///
+    /// The checksum is taken over `bytes`, not over the copy in `header`,
+    /// so nothing just written is read back.
+    fn whole_run(&mut self, bytes: &[u8]) -> usize {
+        if self.full() {
+            return 0;
+        }
+        if self.at != 0 {
+            return 0;
+        }
+        if self.option_length {
+            return 0;
+        }
+        if self.option_left != 0 {
+            return 0;
+        }
+        let Some(head) = bytes.get(..WHOLE_RUN) else {
+            return 0;
+        };
+        if head[0] != 0x45 {
+            return 0;
+        }
+        if head[6] & 0x80 != 0 {
+            return 0;
+        }
+        let total = (u16::from(head[2]) << 8) | u16::from(head[3]);
+        let Some(payload_length) = usize::from(total).checked_sub(WHOLE_RUN) else {
+            return 0;
+        };
+        if internet(head) != 0 {
+            return 0;
+        }
+        // Two sixteen-octet copies, the second over octets 4 to 19, so that
+        // each field `header` reads lies inside one of them and its load
+        // forwards from that store.
+        let Some(front) = self.header.get_mut(..16) else {
+            return 0;
+        };
+        front.copy_from_slice(&head[..16]);
+        let Some(back) = self.header.get_mut(4..WHOLE_RUN) else {
+            return 0;
+        };
+        back.copy_from_slice(&head[4..]);
+        self.length = WHOLE_RUN;
+        self.payload_length = payload_length as u16;
+        self.at = WHOLE_RUN;
+        self.done = true;
+        self.out = Some(Ok(()));
+        WHOLE_RUN
+    }
+}
+
+/// The bytes `whole_run` takes: a header without options.
+const WHOLE_RUN: usize = 20;
 impl Default for ReadIpv4 {
     fn default() -> Self {
         Self::new()
@@ -286,9 +319,14 @@ impl Bytewise for ReadIpv4 {
         }
     }
 
-    /// The fixed header's first nineteen bytes at once when they are all
-    /// there (`fixed_run`). The bytes after them go to `byte`.
+    /// A whole header without options at once when it is all there
+    /// (`whole_run`), else the fixed header's first nineteen bytes at once
+    /// (`fixed_run`). The bytes after them go to `byte`.
     fn run(&mut self, bytes: &[u8]) -> usize {
+        let whole = self.whole_run(bytes);
+        if whole != 0 {
+            return whole;
+        }
         self.fixed_run(bytes)
     }
 }
@@ -299,7 +337,11 @@ impl SM<u8> for ReadIpv4 {
 }
 impl Source<Result<Fed<Ipv4>, Error>> for ReadIpv4 {
     fn next(&mut self) -> Option<Result<Fed<Ipv4>, Error>> {
-        self.out.take()
+        match self.out.take() {
+            Some(Ok(())) => Some(Ok(Fed::Last(self.header()))),
+            Some(Err(error)) => Some(Err(error)),
+            None => None,
+        }
     }
 }
 impl Parse for ReadIpv4 {
@@ -486,25 +528,60 @@ impl Emit for PutIpv4 {
     }
 }
 
-layout! {
-    /// The version, traffic class and flow label of an IPv6 header.
-    pub struct Ipv6Prefix: u32 be {
-        version: 4 where (6, else Flaw::Tag),
-        traffic_class: 8,
-        flow_label: 20,
-    }
+/// The fixed forty-octet IPv6 header (RFC 8200 3). Payload length includes
+/// extension headers. Zero is preserved so a caller can interpret jumbo
+/// options.
+#[derive(
+    FromBytes, IntoBytes, KnownLayout, Immutable, Unaligned, Clone, Copy, Debug, PartialEq, Eq,
+)]
+#[repr(C)]
+#[pz(error = Error, short = Error::Cut)]
+pub struct Ipv6 {
+    /// Version (4 bits), Traffic Class (8) and Flow Label (20). The version
+    /// is 6: the word lies in `0x6000_0000..0x7000_0000`.
+    #[pz(bits(version: 4, traffic_class: 8, flow_label: 20))]
+    #[pz(check(>= 0x6000_0000, else Error::Version))]
+    #[pz(check(< 0x7000_0000, else Error::Version))]
+    pub prefix: U32,
+    /// Octets after this header, extension headers included.
+    pub payload_length: U16,
+    /// The header that follows.
+    pub next_header: u8,
+    /// Hop Limit.
+    pub hop_limit: u8,
+    /// Source address.
+    pub source: [u8; 16],
+    /// Destination address.
+    pub destination: [u8; 16],
 }
 
-layout! {
-    /// The fixed forty-octet IPv6 header. Payload length includes extension
-    /// headers. Zero is preserved so a caller can interpret jumbo options.
-    pub struct Ipv6 {
-        prefix: Ipv6Prefix,
-        payload_length: u16 be,
+impl Ipv6 {
+    /// The version-6 header of these fields.
+    ///
+    /// # Errors
+    ///
+    /// `Length` when the flow label does not fit its 20 bits.
+    #[inline(always)]
+    pub const fn new(
+        traffic_class: u8,
+        flow_label: u32,
+        payload_length: u16,
         next_header: u8,
         hop_limit: u8,
         source: [u8; 16],
         destination: [u8; 16],
+    ) -> Result<Self, Error> {
+        if flow_label > 0xf_ffff {
+            return Err(Error::Length);
+        }
+        Ok(Self {
+            prefix: U32::new(0x6000_0000 | ((traffic_class as u32) << 20) | flow_label),
+            payload_length: U16::new(payload_length),
+            next_header,
+            hop_limit,
+            source,
+            destination,
+        })
     }
 }
 
@@ -1087,7 +1164,6 @@ mod tests {
 
     use super::*;
     use crate::drive::{emit_in, same_however_cut};
-    use fictionet_codec::layout::Layout;
     fn extensions() -> [(ExtensionKind, Extension); 6] {
         let next_header = protocol::UDP;
         [
@@ -1234,32 +1310,49 @@ mod tests {
     }
 
     #[test]
-    fn ipv6_layouts_preserve_values_and_enforce_version_and_field_widths()
-    -> Result<(), fictionet_codec::error::Flaw> {
-        let header = Ipv6 {
-            prefix: Ipv6Prefix {
-                version: 6,
-                traffic_class: 255,
-                flow_label: 0xfffff,
-            },
-            payload_length: 65535,
-            next_header: protocol::UDP,
-            hop_limit: 255,
-            source: [1; 16],
-            destination: [2; 16],
-        };
-        let bytes = emit_in(Ipv6::emitter(&header, &[])?, 1);
-        assert!(
-            same_however_cut(Ipv6::parser, &bytes)?
-                .into_iter()
-                .all(|fed| fed.found() == header)
+    fn ipv6_header_preserves_values_and_enforces_version_and_field_widths() -> Result<(), Error> {
+        for (traffic_class, flow_label) in [(0, 0), (0x2e, 0x12345), (255, 0xfffff)] {
+            let header = Ipv6::new(
+                traffic_class,
+                flow_label,
+                65535,
+                protocol::UDP,
+                255,
+                [1; 16],
+                [2; 16],
+            )?;
+            assert_eq!(header.version(), 6);
+            assert_eq!(header.traffic_class(), traffic_class);
+            assert_eq!(header.flow_label(), flow_label);
+            let bytes = header.as_bytes();
+            let theirs = etherparse::Ipv6HeaderSlice::from_slice(&bytes)
+                .map_err(|_| Error::Cut)?
+                .to_header();
+            assert_eq!(theirs.traffic_class, traffic_class);
+            assert_eq!(theirs.flow_label.value(), flow_label);
+            assert_eq!(theirs.payload_length, 65535);
+            assert_eq!(theirs.next_header.0, protocol::UDP);
+            assert_eq!(theirs.hop_limit, 255);
+            assert_eq!(theirs.source, [1; 16]);
+            assert_eq!(theirs.destination, [2; 16]);
+            let mut joined = std::vec::Vec::from(bytes);
+            joined.extend([42; 3]);
+            let (found, rest) = Ipv6::parse(&joined)?;
+            assert_eq!(found, header);
+            assert_eq!(rest, &[42; 3]);
+            for cut in 0..bytes.len() {
+                assert_eq!(Ipv6::parse(&bytes[..cut]), Err(Error::Cut));
+            }
+            for version in (0u8..16).filter(|v| *v != 6) {
+                let mut other = bytes;
+                other[0] = (version << 4) | (other[0] & 15);
+                assert_eq!(Ipv6::parse(&other), Err(Error::Version));
+            }
+        }
+        assert_eq!(
+            Ipv6::new(0, 0x10_0000, 0, protocol::UDP, 0, [0; 16], [0; 16]),
+            Err(Error::Length)
         );
-        let mut invalid = header;
-        invalid.prefix.version = 4;
-        assert!(Ipv6::emitter(&invalid, &[]).is_err());
-        invalid.prefix.version = 6;
-        invalid.prefix.flow_label = 0x100000;
-        assert!(Ipv6::emitter(&invalid, &[]).is_err());
         Ok(())
     }
 

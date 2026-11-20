@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetCodec.Groups.parse_Span
 public import FictionetProtoIp.Groups.ip_Error
 public import FictionetProtoIp.Groups.ip_Ipv4
+public import FictionetProtoIp.Groups.ip_ReadIpv4
 public import FictionetProtoIp.Groups.ip_ReadIpv4_Insts_Fictionet_codecParseBytewise_byte
 public import FictionetProtoIp.Groups.ip_ReadIpv4_Insts_Fictionet_coreSourceResultFedIpv4Error_next
 public import FictionetProtoIp.Groups.ip_ReadIpv4_Insts_Fictionet_codecParseParseIpv4Error_show

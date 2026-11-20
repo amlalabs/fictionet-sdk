@@ -19,6 +19,7 @@ use std::thread;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 mod ci;
+mod pz;
 mod split;
 
 fn main() -> ExitCode {
@@ -658,7 +659,9 @@ fn module(name: &str) -> String {
     module + ".lean"
 }
 
-/// The translated crates a manifest lists under `[dependencies]`.
+/// The translated crates a manifest lists under `[dependencies]`. A
+/// `-derive` crate is a procedural macro: it runs at compile time and has
+/// no translation, so it is not one.
 fn dependencies(manifest: &str) -> Vec<String> {
     manifest
         .lines()
@@ -670,14 +673,20 @@ fn dependencies(manifest: &str) -> Vec<String> {
                 .split_once(" =")
                 .map(|(name, _)| name)
         })
+        .filter(|name| !name.ends_with("-derive"))
         .map(str::to_owned)
         .collect()
 }
 
-/// Core, codec, SIMD and every crate under `protocols/` and `engines/`, each with
-/// the crates it uses, read from the manifests.
+/// Core, codec, SIMD, fictionet-pz and its check crate, and every crate under
+/// `protocols/` and `engines/`, each with the crates it uses, read from the
+/// manifests. A fixed folder with no manifest (a test fixture) is skipped.
 fn translations(root: &Path) -> io::Result<Vec<Translation>> {
-    let mut folders = ["core", "codec", "simd"].map(PathBuf::from).to_vec();
+    let mut folders: Vec<PathBuf> = ["core", "codec", "simd", "pz", "pz/check"]
+        .map(PathBuf::from)
+        .into_iter()
+        .filter(|folder| root.join(folder).join("Cargo.toml").is_file())
+        .collect();
     for parent in ["protocols", "engines"] {
         let mut children = Vec::new();
         for entry in fs::read_dir(root.join(parent))? {
@@ -1157,10 +1166,18 @@ fn deliver(
             }
         }
     }
-    Ok(files
+    let mut written: Vec<PathBuf> = files
         .into_keys()
         .map(|relative| folder.join(relative))
-        .collect())
+        .collect();
+    written.extend(pz::deliver(
+        &run.root.join(&translation.folder),
+        &identifier(&translation.name),
+        module,
+        source,
+        check,
+    )?);
+    Ok(written)
 }
 
 /// The Lean files of a crate this one uses, by path under its verification

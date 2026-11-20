@@ -1,0 +1,20 @@
+# What `#[derive(FromBytes, IntoBytes)]` reads from a struct, the Rust it
+# writes, and the Lean theorems about that Rust's translation. The derive
+# crate and `cargo xtask aeneas` both use it, so the Lean is written from the
+# same field list as the Rust.
+[package]
+name = "fictionet-pz-layout"
+version.workspace = true
+edition = "2024"
+rust-version.workspace = true
+description = "The field model, Rust and Lean writers behind fictionet-pz's derives."
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+proc-macro2 = "1"
+quote = "1"
+syn = { version = "2", features = ["full", "extra-traits"] }

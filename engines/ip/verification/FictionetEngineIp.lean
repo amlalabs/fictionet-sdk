@@ -100,7 +100,7 @@ public import FictionetEngineIp.Groups.types_Rows_get
 public import FictionetEngineIp.Groups.types_Held_is_empty
 public import FictionetEngineIp.Groups.send6_send_payload_length6
 public import FictionetEngineIp.Groups.send6_chain_has_fragment_loop
-public import FictionetEngineIp.Groups.wire_be32
+public import FictionetEngineIp.Groups.wire_field
 public import FictionetEngineIp.Groups.send_Ip_direct
 public import FictionetEngineIp.Groups.types_Rows_impl_len
 public import FictionetEngineIp.Groups.send_Hop

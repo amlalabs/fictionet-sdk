@@ -171,6 +171,7 @@ pub(crate) enum Pending {
 }
 
 /// What the engine hands up (`IpSpec.Output`).
+#[repr(C, u128)]
 pub enum Output<B> {
     Ipsec(Delivery<B>),
     /// `handle` names the delivery when the transport releases it.

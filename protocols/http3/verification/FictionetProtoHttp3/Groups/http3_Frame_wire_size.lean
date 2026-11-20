@@ -8,9 +8,10 @@ public import FictionetCodec.Groups.parse_rest
 public import FictionetCodec.Groups.view_Name
 public import FictionetCodec.Groups.view_Place_bytes
 public import FictionetProtoQuic.Groups.quic_varint_VarInt_Insts_Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw_size
-public import FictionetProtoHttp3.Groups.http3_FrameHeader
-public import FictionetProtoHttp3.Groups.http3_Setting
-public import FictionetProtoHttp3.Groups.http3_PushPromise
+public import FictionetProtoHttp3.Groups.http3_FrameHeader_Insts_Fictionet_codecLayoutLayoutAFrameHeaderErrorReadPairFrameHeaderSeqPutIntegerPutIntegerError_show
+public import FictionetProtoHttp3.Groups.http3_FrameHeader_Insts_Fictionet_codecLayoutLayoutAFrameHeaderErrorReadPairFrameHeaderSeqPutIntegerPutIntegerError_size
+public import FictionetProtoHttp3.Groups.http3_Settings
+public import FictionetProtoHttp3.Groups.http3_show_id_then_bytes
 public import FictionetProtoHttp3.Groups.http3_PriorityUpdate
 public import FictionetProtoHttp3.Groups.http3_FrameAt
 @[expose] public section
@@ -37,7 +38,7 @@ namespace fictionet_proto_http3
     Source: 'protocols/http3/src/http3.rs' -/
 def http3.Frame.wire_size (value : http3.Frame) : Result Std.Usize := do
   let i ←
-    http3.FrameHeader.Insts.Fictionet_codecLayoutLayoutAFrameHeaderErrorRecordFrameHeaderErrorSeenPartsSeqPutIntegerPutIntegerError.size
+    http3.FrameHeader.Insts.Fictionet_codecLayoutLayoutAFrameHeaderErrorReadPairFrameHeaderSeqPutIntegerPutIntegerError.size
       value.header
   let i1 ← http3.Payload.size value.payload
   ok (core.num.Usize.saturating_add i i1)
@@ -52,12 +53,12 @@ def http3.Frame.show_fields
   := do
   let size ← http3.Frame.wire_size value
   let header_size ←
-    http3.FrameHeader.Insts.Fictionet_codecLayoutLayoutAFrameHeaderErrorRecordFrameHeaderErrorSeenPartsSeqPutIntegerPutIntegerError.size
+    http3.FrameHeader.Insts.Fictionet_codecLayoutLayoutAFrameHeaderErrorReadPairFrameHeaderSeqPutIntegerPutIntegerError.size
       value.header
   let s ← fictionet_codec.layout.span_at «at» size
   let view1 ← fictionet_codecviewViewInst.«open» view «name» s
   let view2 ←
-    http3.FrameHeader.Insts.Fictionet_codecLayoutLayoutAFrameHeaderErrorRecordFrameHeaderErrorSeenPartsSeqPutIntegerPutIntegerError.show
+    http3.FrameHeader.Insts.Fictionet_codecLayoutLayoutAFrameHeaderErrorReadPairFrameHeaderSeqPutIntegerPutIntegerError.show
       fictionet_codecviewViewInst value.header (fictionet_codec.view.Name.Is
       (toStr "header")) «at» bytes view1
   let at1 ← lift (core.num.Usize.saturating_add «at» header_size)
@@ -96,9 +97,7 @@ def http3.Frame.show_fields
     fictionet_codecviewViewInst.close view3
   | http3.Payload.PushPromise p =>
     let view3 ←
-      http3.PushPromise.Insts.Fictionet_codecLayoutLayoutAPushPromiseFlawRecordPushPromiseFlawSeenPartsSeqPutIntegerPutBytesFlaw.show
-        fictionet_codecviewViewInst p (fictionet_codec.view.Name.Is (toStr
-        "promise")) at1 bytes view2
+      http3.PushPromise.show fictionet_codecviewViewInst p at1 bytes view2
     fictionet_codecviewViewInst.close view3
   | http3.Payload.Goaway n =>
     let view3 ←
@@ -114,15 +113,11 @@ def http3.Frame.show_fields
     fictionet_codecviewViewInst.close view3
   | http3.Payload.PriorityUpdateRequest p =>
     let view3 ←
-      http3.PriorityUpdate.Insts.Fictionet_codecLayoutLayoutAPriorityUpdateFlawRecordPriorityUpdateFlawSeenPartsSeqPutIntegerPutBytesFlaw.show
-        fictionet_codecviewViewInst p (fictionet_codec.view.Name.Is (toStr
-        "priority update")) at1 bytes view2
+      http3.PriorityUpdate.show fictionet_codecviewViewInst p at1 bytes view2
     fictionet_codecviewViewInst.close view3
   | http3.Payload.PriorityUpdatePush p =>
     let view3 ←
-      http3.PriorityUpdate.Insts.Fictionet_codecLayoutLayoutAPriorityUpdateFlawRecordPriorityUpdateFlawSeenPartsSeqPutIntegerPutBytesFlaw.show
-        fictionet_codecviewViewInst p (fictionet_codec.view.Name.Is (toStr
-        "priority update")) at1 bytes view2
+      http3.PriorityUpdate.show fictionet_codecviewViewInst p at1 bytes view2
     fictionet_codecviewViewInst.close view3
   | http3.Payload.Unknown s1 =>
     let i ← fictionet_codec.parse.Span.len s1

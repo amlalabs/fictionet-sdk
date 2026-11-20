@@ -76,6 +76,7 @@ structure Tcp (B : Type _) (S : Type _) (SLOTS : Std.Usize) (SENT : Std.Usize)
   choice : control.Choice
   batch_reserve : Std.Usize
   owed : Bool
+  spent_cached : Bool
 
 /-- [fictionet_engine_tcp::host::TcpHost]
     Source: 'engines/tcp/src/host/mod.rs'
@@ -101,7 +102,7 @@ structure host.TcpHost (P : Type _) (B : Type _) (W : Type _) (N : Std.Usize)
   pending : Option fictionet_core.endpoints.Advice
   holding : Std.Usize
   unbinding : Option fictionet_core.endpoints.Binding
-  located : Option (host.SocketPair × Std.Usize)
+  located : Option Std.Usize
   sending : fictionet_core.queue.Queue Std.Usize M
   earliest : Option fictionet_core.Time
   quiet_until : Option Std.U64

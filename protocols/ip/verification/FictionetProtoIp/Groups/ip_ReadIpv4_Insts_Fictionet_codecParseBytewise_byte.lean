@@ -5,7 +5,7 @@ public import FictionetCodec.Groups.parse_Bytewise
 public import FictionetCodec.Groups.parse_pull_loop
 public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.Time
-public import FictionetProtoIp.Groups.ip_Ipv4
+public import FictionetProtoIp.Groups.ip_ReadIpv4
 public import FictionetProtoIp.Groups.ip_ReadIpv4_Insts_Fictionet_codecParseBytewise_run
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -36,10 +36,8 @@ def ip.ReadIpv4.Insts.Fictionet_codecParseBytewise.byte
     let (r, self1) ← ip.ReadIpv4.advance_byte self byte
     match r with
     | core.result.Result.Ok _ => ok self1
-    | core.result.Result.Err error =>
-      ok
-        { self1 with done := true, out := (some (core.result.Result.Err error))
-        }
+    | core.result.Result.Err _ =>
+      ok { self1 with done := true, out := (some r) }
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl fictionet_codec::parse::Bytewise for fictionet_proto_ip::ip::ReadIpv4}]
     Source: 'protocols/ip/src/ip.rs' -/

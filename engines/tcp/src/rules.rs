@@ -237,6 +237,7 @@ impl<
 {
     // ---- Effects of the transition under way.
 
+    #[inline(always)]
     pub(crate) fn push_fx(&mut self, fx: Fx<B>) {
         if self.fx_len < FX {
             self.fx[self.fx_len] = Some(fx);
@@ -244,10 +245,12 @@ impl<
         }
     }
 
+    #[inline(always)]
     fn emit(&mut self, segment: Segment<B>) {
         self.push_fx(Fx::Segment(segment));
     }
 
+    #[inline(always)]
     fn tell(&mut self, notice: Notice<B>) {
         self.push_fx(Fx::Notice(notice));
     }
@@ -1611,6 +1614,10 @@ impl<
     /// RFC 9293 section 3.10.4 (`TcpSpec.finReady`).
     pub(crate) fn fin_ready(&self) -> bool {
         let t = &self.tcb;
+        // With no close queued nothing else is read.
+        if !t.close_queued {
+            return false;
+        }
         let state_ok = match t.state {
             State::Established
             | State::CloseWait
@@ -1805,21 +1812,30 @@ impl<
         self.emit(segment);
     }
 
-    /// RFC 9293 section 3.8.6.1 (`TcpSpec.persisting`).
+    /// RFC 9293 section 3.8.6.1 (`TcpSpec.persisting`). An open send
+    /// window decides it alone, so the rest is read only with the window
+    /// closed.
     pub(crate) fn persisting(&self) -> bool {
         let t = &self.tcb;
+        if t.snd_window != 0 {
+            return false;
+        }
         let waiting = (self.unsent > 0) | (t.close_queued & t.fin_seq.is_none());
-        t.sending() & (t.snd_window == 0) & (t.snd_una == t.snd_next) & waiting
+        t.sending() & (t.snd_una == t.snd_next) & waiting
     }
 
-    /// RFC 9293 section 3.8.4 (`TcpSpec.keepAliveEligible`).
+    /// RFC 9293 section 3.8.4 (`TcpSpec.keepAliveEligible`). With
+    /// keep-alives off nothing else is read.
     pub(crate) fn keep_alive_eligible(&self) -> bool {
         let t = &self.tcb;
+        if !t.keep_alive {
+            return false;
+        }
         let state_ok = match t.state {
             State::Established | State::CloseWait | State::FinWaitTwo => true,
             _ => false,
         };
-        t.keep_alive & (self.unsent == 0) & (t.snd_una == t.snd_next) & state_ok
+        (self.unsent == 0) & (t.snd_una == t.snd_next) & state_ok
     }
 
     /// RFC 9293 section 3.8.4 (`TcpSpec.sendKeepAlive`).
@@ -2728,7 +2744,8 @@ impl<
         let cwr = if syn {
             !ack & self.tcb.ecn_enabled
         } else {
-            self.tcb.ecn_active & self.tcb.cwr_pending & self.new_data(before, p)
+            // `new_data` scans the queue: read only when ECN is active.
+            (self.tcb.ecn_active & self.tcb.cwr_pending) && self.new_data(before, p)
         };
         let up = if syn | rst {
             None
@@ -2811,7 +2828,8 @@ impl<
         // No borrow of the TCB is kept across the branches: Aeneas would
         // copy every TCB field through each join.
         let limit = self.path_limit(segment.seq);
-        let ecn = if self.tcb.ecn_active & self.new_data(before, &segment) {
+        // `new_data` scans the queue: read only when ECN is active.
+        let ecn = if self.tcb.ecn_active && self.new_data(before, &segment) {
             2
         } else {
             0
@@ -2931,6 +2949,7 @@ impl<
         let resent = self.advise(before);
         let acked = self.finish_effects(before);
         self.timers(before, refresh, resent, acked);
+        self.refresh_cached();
     }
 
     /// RFC 6298 section 5 and RFC 9293 section 3.8.3 (`TcpSpec.resent`):
@@ -3111,10 +3130,13 @@ impl<
     }
 
     /// RFC 9293 section 3.8.6.2.1: the override deadline, armed while text
-    /// waits and the window is open, restarted when SND.NXT moved.
+    /// waits and the window is open, restarted when SND.NXT moved. With no
+    /// text waiting nothing else is read.
     fn override_deadline(&self, before: &Before) -> Option<u64> {
-        let stalled = (self.unsent == 0)
-            | !self.tcb.sending()
+        if self.unsent == 0 {
+            return None;
+        }
+        let stalled = !self.tcb.sending()
             | (self.payload_limit() == 0)
             | (self.tcb.usable_right() <= self.tcb.snd_next);
         if stalled {

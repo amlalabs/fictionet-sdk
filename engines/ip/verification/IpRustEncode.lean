@@ -109,51 +109,62 @@ theorem put16_spec (out : Array U8 72#usize) (at_ : Usize) (v : U16) (h : at_.va
   · have n2 : ¬ (at_.val ≤ j ∧ j < at_.val + 2) := by omega
     simp [Array.set_val_eq, List.getElem?_set, iv, n2, Ne.symm n0, Ne.symm n1]
 
+/-- The `n` big-endian octets of `v` set over a list from `at_` place them
+(`Put`). -/
+theorem put_set_slice (out : Array U8 72#usize) (at_ : Usize) (n v : Nat) (src : List U8)
+    (hsrc : src = Wire.beBytes n v) (fits : at_.val + n ≤ 72) :
+    Put out.val (out.val.setSlice! at_.val src) at_.val n v := by
+  intro j
+  have len : out.val.length = 72 := by simp
+  have sl : src.length = n := by rw [hsrc]; exact Wire.length_beBytes n v
+  by_cases hj : at_.val ≤ j ∧ j < at_.val + n
+  · rw [ite_yes hj, List.setSlice!_getElem?_middle _ _ _ _ ⟨hj.1, by omega, by omega⟩, hsrc,
+      Wire.beBytes_getElem? n v (j - at_.val) (by omega)]
+    simp only [Option.map_some, Wire.byte_val]
+    rw [show n - 1 - (j - at_.val) = at_.val + n - 1 - j by omega]
+  · rw [ite_no hj, List.setSlice!_getElem?_same _ _ _ _ (by omega)]
+
 theorem put32_spec (out : Array U8 72#usize) (at_ : Usize) (v : U32) (h : at_.val + 4 ≤ 72) :
     ∃ out', wire.put32 out at_ v = ok out' ∧ Put out.val out'.val at_.val 4 v.val := by
   unfold wire.put32
-  obtain ⟨y, hy, hyv⟩ := shr32 v 16#i32 (by simp) (by simp)
-  obtain ⟨o1, h1, p1⟩ := put16_spec out at_ (UScalar.cast .U16 y) (by omega)
-  obtain ⟨i, hi, hiv⟩ := ok_of_spec (UScalar.add_spec (x := at_) (y := 2#usize) (by scalar_tac))
-  have iv : i.val = at_.val + 2 := by simpa using hiv
-  obtain ⟨o2, h2, p2⟩ := put16_spec o1 i (UScalar.cast .U16 v) (by omega)
-  simp only [hy, lift, bind_ok, h1, hi, h2]
-  refine ⟨o2, rfl, ?_⟩
-  rw [iv] at p2
-  rw [cast16_val, hyv] at p1
-  rw [cast16_val] at p2
-  exact Put.append (n := 2) (m := 2) p1 p2 (by norm_num) (by norm_num)
+  have small : at_ ≤ 68#usize := (UScalar.le_equiv _ _).mpr (by simp; omega)
+  obtain ⟨i, hi, hiv⟩ := ok_of_spec (UScalar.add_spec (x := at_) (y := 4#usize) (by scalar_tac))
+  have iv : i.val = at_.val + 4 := by simpa using hiv
+  obtain ⟨⟨s, back⟩, hp, pv⟩ := ok_of_spec (Array.index_mut_SliceIndexRangeUsizeSlice.step out
+    { start := at_, «end» := i } ((UScalar.le_equiv _ _).mpr (by simp [iv]))
+    (by simp [iv]; omega))
+  obtain ⟨-, sl, bv⟩ := pv
+  have srcv : (Array.to_slice (core.num.U32.to_be_bytes v)).val = Wire.beBytes 4 v.val := by
+    rw [Array.val_to_slice]
+    exact CodecMeaning.u32_to_be_bytes v
+  obtain ⟨c, hc, cv⟩ := ok_of_spec (core.slice.Slice.copy_from_slice.step_spec core.marker.CopyU8
+    s (Array.to_slice (core.num.U32.to_be_bytes v)) (by rw [sl, iv, Slice.length, srcv, Wire.length_beBytes]; simp))
+  simp only [small, ↓reduceIte, hi, bind_ok, hp, lift]
+  simp only [hc, bind_ok, uncurry_apply_pair]
+  refine ⟨_, rfl, ?_⟩
+  rw [bv, cv, srcv]
+  exact put_set_slice out at_ 4 v.val _ rfl h
 
 theorem put128_spec (out : Array U8 72#usize) (at_ : Usize) (v : U128) (h : at_.val + 16 ≤ 72) :
     ∃ out', wire.put128 out at_ v = ok out' ∧ Put out.val out'.val at_.val 16 v.val := by
   unfold wire.put128
-  obtain ⟨y1, hy1, hy1v⟩ := shr128 v 96#i32 (by simp) (by simp)
-  obtain ⟨o1, h1, p1⟩ := put32_spec out at_ (UScalar.cast .U32 y1) (by omega)
-  obtain ⟨i2, hi2, hi2v⟩ := ok_of_spec (UScalar.add_spec (x := at_) (y := 4#usize) (by scalar_tac))
-  have i2v : i2.val = at_.val + 4 := by simpa using hi2v
-  obtain ⟨y2, hy2, hy2v⟩ := shr128 v 64#i32 (by simp) (by simp)
-  obtain ⟨o2, h2, p2⟩ := put32_spec o1 i2 (UScalar.cast .U32 y2) (by omega)
-  obtain ⟨i3, hi3, hi3v⟩ := ok_of_spec (UScalar.add_spec (x := at_) (y := 8#usize) (by scalar_tac))
-  have i3v : i3.val = at_.val + 8 := by simpa using hi3v
-  obtain ⟨y3, hy3, hy3v⟩ := shr128 v 32#i32 (by simp) (by simp)
-  obtain ⟨o3, h3, p3⟩ := put32_spec o2 i3 (UScalar.cast .U32 y3) (by omega)
-  obtain ⟨i4, hi4, hi4v⟩ := ok_of_spec (UScalar.add_spec (x := at_) (y := 12#usize) (by scalar_tac))
-  have i4v : i4.val = at_.val + 12 := by simpa using hi4v
-  obtain ⟨o4, h4, p4⟩ := put32_spec o3 i4 (UScalar.cast .U32 v) (by omega)
-  simp only [hy1, lift, bind_ok, h1, hi2, hy2, h2, hi3, hy3, h3, hi4, h4]
-  refine ⟨o4, rfl, ?_⟩
-  simp only [cast32_val] at p1 p2 p3 p4
-  rw [hy1v] at p1
-  rw [hy2v, i2v] at p2
-  rw [hy3v, i3v] at p3
-  rw [i4v] at p4
-  have q8 := Put.append (n := 4) (m := 4) (v := v.val / 2 ^ 64) p1 p2
-    (by norm_num [Nat.div_div_eq_div_mul]) (by norm_num)
-  have q12 := Put.append (n := 8) (m := 4) (v := v.val / 2 ^ 32) q8
-    (by simpa [Nat.add_assoc] using p3) (by norm_num [Nat.div_div_eq_div_mul]) (by norm_num)
-  have q16 := Put.append (n := 12) (m := 4) (v := v.val) q12
-    (by simpa [Nat.add_assoc] using p4) (by norm_num) (by norm_num)
-  simpa using q16
+  have small : at_ ≤ 56#usize := (UScalar.le_equiv _ _).mpr (by simp; omega)
+  obtain ⟨i, hi, hiv⟩ := ok_of_spec (UScalar.add_spec (x := at_) (y := 16#usize) (by scalar_tac))
+  have iv : i.val = at_.val + 16 := by simpa using hiv
+  obtain ⟨⟨s, back⟩, hp, pv⟩ := ok_of_spec (Array.index_mut_SliceIndexRangeUsizeSlice.step out
+    { start := at_, «end» := i } ((UScalar.le_equiv _ _).mpr (by simp [iv]))
+    (by simp [iv]; omega))
+  obtain ⟨-, sl, bv⟩ := pv
+  have srcv : (Array.to_slice (core.num.U128.to_be_bytes v)).val = Wire.beBytes 16 v.val := by
+    rw [Array.val_to_slice]
+    exact CodecMeaning.u128_to_be_bytes v
+  obtain ⟨c, hc, cv⟩ := ok_of_spec (core.slice.Slice.copy_from_slice.step_spec core.marker.CopyU8
+    s (Array.to_slice (core.num.U128.to_be_bytes v)) (by rw [sl, iv, Slice.length, srcv, Wire.length_beBytes]; simp))
+  simp only [small, ↓reduceIte, hi, bind_ok, hp, lift]
+  simp only [hc, bind_ok, uncurry_apply_pair]
+  refine ⟨_, rfl, ?_⟩
+  rw [bv, cv, srcv]
+  exact put_set_slice out at_ 16 v.val _ rfl h
 
 /-! ## Octets as the spec reads them -/
 

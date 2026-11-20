@@ -45,11 +45,13 @@ def rules.Tcp.persisting
   (self : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :
   Result Bool
   := do
-  let b := core.option.Option.is_none self.tcb.fin_seq
-  let b1 ← control.Tcb.sending self.tcb
-  ok (((b1 && (self.tcb.snd_window = 0#u64)) && (self.tcb.snd_una =
-    self.tcb.snd_next)) && ((self.unsent > 0#u64) || (self.tcb.close_queued &&
-    b)))
+  if self.tcb.snd_window != 0#u64
+  then ok false
+  else
+    let b := core.option.Option.is_none self.tcb.fin_seq
+    let b1 ← control.Tcb.sending self.tcb
+    ok ((b1 && (self.tcb.snd_una = self.tcb.snd_next)) && ((self.unsent >
+      0#u64) || (self.tcb.close_queued && b)))
 
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::persist_deadline]:
     Source: 'engines/tcp/src/rules.rs' -/

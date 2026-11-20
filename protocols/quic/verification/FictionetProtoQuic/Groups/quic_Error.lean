@@ -31,6 +31,7 @@ namespace fictionet_proto_quic
     Visibility: public -/
 @[discriminant isize]
 inductive quic.Error where
+| Cut : quic.Error
 | Shape : fictionet_codec.error.Flaw → quic.Error
 | Range : quic.Error
 | EmptyToken : quic.Error

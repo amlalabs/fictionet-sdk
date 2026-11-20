@@ -438,7 +438,7 @@ theorem Rel.retired_sources (view : B → Slice U8)
   rel.engines.retired p r row key value retired
 
 theorem ConnRel.cache (s : State P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (h : TcpSpec.Host) (m : Map) (rel : ConnRel s h m)
-    (cache : Option (host.SocketPair × Usize)) :
+    (cache : Option Usize) :
     ConnRel { s with located := cache } h m := { rel with }
 
 theorem Rel.slots (view : B → Slice U8) (s : State P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (h : HostView) (rel : Rel ip E source view s h)
@@ -452,7 +452,7 @@ theorem Rel.slots (view : B → Slice U8) (s : State P B W N M H SLOTS SENT SACK
 /-- The checked cache and loss counters are invisible to the host engine. -/
 theorem Rel.bookkeeping (view : B → Slice U8)
     (s : State P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
-    (h : HostView) (rel : Rel ip E source view s h) (cache : Option (host.SocketPair × Usize))
+    (h : HostView) (rel : Rel ip E source view s h) (cache : Option Usize)
     (drops : Array U64 8#usize) :
     Rel ip E source view { s with located := cache, drops } h := by
   obtain ⟨m, conn⟩ := rel.connections

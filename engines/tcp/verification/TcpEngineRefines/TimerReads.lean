@@ -122,11 +122,6 @@ theorem persisting_spec (W : World B S)
   have wnd : s.tcb.snd_window.val = t.sndWindow := r.sndWindow
   unfold rules.Tcp.persisting TcpSpec.persisting
   rw [sending_spec r, bind_ok, fin_none_spec r, r.closeQueued]
-  have hw : decide (s.tcb.snd_window = 0#u64) = decide (t.sndWindow = 0) := by
-    apply decide_eq_decide.mpr; rw [← wnd]
-    constructor
-    · intro h; rw [h]; rfl
-    · intro h; exact UScalar.eq_of_val_eq h
   have hu : decide (s.tcb.snd_una = s.tcb.snd_next) = decide (t.sndUna = t.sndNext) := by
     apply decide_eq_decide.mpr; rw [← una, ← nxt]
     constructor
@@ -143,7 +138,13 @@ theorem persisting_spec (W : World B S)
       simp only [List.isEmpty_cons, Bool.not_false, decide_eq_true_eq, gt_iff_lt]
       show (0 : Nat) < s.unsent.val
       rw [this, h]; simp
-  simp only [hw, hu, hn]
+  simp only [hu, hn]
+  by_cases h0 : s.tcb.snd_window = 0#u64
+  · have z : t.sndWindow = 0 := by rw [← wnd]; simp [h0]
+    simp [h0, z]
+  · have z : t.sndWindow ≠ 0 := by
+      intro h; apply h0; apply UScalar.eq_of_val_eq; simp [wnd, h]
+    simp [h0, z]
 
 /-- RFC 9293 section 3.8.4: keep-alives only when nothing is queued or in
 flight in ESTABLISHED, CLOSE-WAIT or FIN-WAIT-2 (`TcpSpec.keepAliveEligible`). -/
@@ -175,7 +176,7 @@ theorem keep_alive_eligible_spec (W : World B S)
       rw [hlen, h] at this; simp at this
   unfold rules.Tcp.keep_alive_eligible TcpSpec.keepAliveEligible
   rw [← r.state, ← r.keepAlive]
-  cases s.tcb.state <;> simp [state, hu, hn]
+  cases s.tcb.state <;> cases s.tcb.keep_alive <;> simp [state, hu, hn]
 
 /-- RFC 9293 section 3.8.3 (MUST-23): R2 for the head entry, the SYN's R2
 while the head is a SYN (`TcpSpec.r2For`). -/

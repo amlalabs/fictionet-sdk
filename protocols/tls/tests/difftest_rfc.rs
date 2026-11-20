@@ -1,22 +1,22 @@
 //! Differential checks of the TLS 1.3 codecs against RFC 8446 and rustls.
 
-use fictionet_codec::{Fed, layout::Layout};
 use fictionet_proto_tls::body::{self, Body, ErrorKind};
 use fictionet_proto_tls::tls::*;
 
-#[path = "../../../codec/tests/drive/mod.rs"]
-mod drive;
 mod support;
 
-fn parse<L: Layout<'static>>(bytes: &[u8]) -> Result<L::Value, L::Error> {
-    let results = drive::run(L::parser(), &[bytes]).map_err(Into::into)?;
-    let mut completed = results.into_iter().filter_map(|part| match part {
-        Fed::Last(value) => Some(value),
-        Fed::More(_) => None,
-    });
-    let value = completed.next().expect("one complete structure");
-    assert!(completed.next().is_none());
+/// The one structure that takes all of `bytes`.
+fn parse<T: Wire>(bytes: &[u8]) -> Result<T, Error> {
+    let (value, used) = read::<T>(bytes)?;
+    assert_eq!(used, bytes.len(), "one complete structure");
     Ok(value)
+}
+
+/// The octets of `value`, whose spans are into `bytes`.
+fn emit<T: Wire>(value: &T, bytes: &[u8]) -> Vec<u8> {
+    let mut out = vec![0; value.size()];
+    assert_eq!(write(value, bytes, &mut out).unwrap(), out.len());
+    out
 }
 
 #[test]
@@ -28,10 +28,7 @@ fn published_hellos_decode_fields_and_encode_the_published_bytes() {
         let envelope = parse::<Handshake>(wire).unwrap();
         assert_eq!(envelope.kind, kind);
         assert_eq!(envelope.body.len(), size);
-        assert_eq!(
-            drive::emit_in(Handshake::emitter(&envelope, wire).unwrap(), 7),
-            *wire
-        );
+        assert_eq!(emit(&envelope, wire), *wire);
     }
     let bytes = &client[4..];
     let hello = parse::<ClientHello13>(bytes).unwrap();
@@ -39,45 +36,32 @@ fn published_hellos_decode_fields_and_encode_the_published_bytes() {
     assert_eq!(hello.cipher_suites.count, 3);
     assert_eq!(hello.legacy_session_id.len(), 0);
     assert_eq!(hello.extensions.entries.count, 9);
-    assert_eq!(
-        drive::emit_in(ClientHello13::emitter(&hello, bytes).unwrap(), 11),
-        bytes
-    );
+    assert_eq!(emit(&hello, bytes), bytes);
     let bytes = &server[4..];
     let hello = parse::<ServerHello13>(bytes).unwrap();
     assert_eq!(hello.cipher_suite, 0x1301);
     assert_eq!(hello.legacy_compression_method, 0);
     assert_eq!(hello.extensions.entries.count, 2);
     assert!(!hello.is_retry());
-    assert_eq!(
-        drive::emit_in(ServerHello13::emitter(&hello, bytes).unwrap(), 3),
-        bytes
-    );
+    assert_eq!(emit(&hello, bytes), bytes);
 }
 
 #[test]
-fn published_hello_fields_survive_every_single_split() {
+fn published_hellos_refuse_every_truncation() {
     // rustls handshake tests exercise truncation and complete round trips.
     for (wire, kind) in [
         (support::hex(support::CLIENT_HELLO), 1),
         (support::hex(support::SERVER_HELLO), 2),
     ] {
-        for split in 0..=wire.len() {
-            let values =
-                drive::run(Handshake::parser(), &[&wire[..split], &wire[split..]]).unwrap();
-            let Some(Fed::Last(message)) = values.last() else {
-                panic!("the handshake must complete");
-            };
-            assert_eq!(message.kind, kind);
-            assert_eq!(message.body.len(), wire.len() - 4);
-        }
+        let message = parse::<Handshake>(&wire).unwrap();
+        assert_eq!(message.kind, kind);
+        assert_eq!(message.body.len(), wire.len() - 4);
         for cut in 0..wire.len() {
-            if let Ok(events) = drive::run(Handshake::parser(), &[&wire[..cut]]) {
-                assert!(
-                    !events.iter().any(Fed::is_last),
-                    "cut {cut} completed a truncated handshake"
-                );
-            }
+            assert_eq!(
+                read::<Handshake>(&wire[..cut]).err(),
+                Some(Error::Cut),
+                "cut {cut} completed a truncated handshake"
+            );
         }
     }
 }
@@ -116,22 +100,18 @@ fn unknown_extensions_are_retained_and_duplicates_are_rejected() {
     let unknown = [0, 4, 0xfe, 0xed, 0, 0];
     let extensions = parse::<Extensions>(&unknown).unwrap();
     assert_eq!(extensions.entries.count, 1);
-    assert_eq!(
-        drive::emit_in(Extensions::emitter(&extensions, &unknown).unwrap(), 2),
-        unknown
-    );
+    assert_eq!(emit(&extensions, &unknown), unknown);
     let duplicate = [0, 8, 0xfe, 0xed, 0, 0, 0xfe, 0xed, 0, 0];
     assert_eq!(
-        parse::<Extensions>(&duplicate),
-        Err(Error::DuplicateExtension)
+        read::<Extensions>(&duplicate).err(),
+        Some(Error::DuplicateExtension)
     );
     for cut in 0..unknown.len() {
-        if let Ok(events) = drive::run(Extensions::parser(), &[&unknown[..cut]]) {
-            assert!(
-                !events.iter().any(Fed::is_last),
-                "cut {cut} completed a truncated extension vector"
-            );
-        }
+        assert_eq!(
+            read::<Extensions>(&unknown[..cut]).err(),
+            Some(Error::Cut),
+            "cut {cut} completed a truncated extension vector"
+        );
     }
 }
 
@@ -147,7 +127,7 @@ fn key_update_empty_early_end_and_ticket_bounds_follow_the_wire_grammar() {
         );
     }
     for value in 2..=255 {
-        assert_eq!(parse::<KeyUpdate>(&[value]), Err(Error::Value));
+        assert_eq!(read::<KeyUpdate>(&[value]).err(), Some(Error::Value));
     }
     assert!(matches!(body::decode(5, &[]), Ok(Body::EndOfEarlyData)));
     assert!(matches!(body::decode(5, &[0]), Err(ErrorKind::Malformed)));
@@ -169,7 +149,7 @@ fn server_hello_requires_at_least_six_extension_octets() {
     let mut body = vec![3, 3];
     body.extend_from_slice(&[7; 32]);
     body.extend_from_slice(&[0, 0x13, 1, 0, 0, 0]);
-    assert!(drive::run(ServerHello13::parser(), &[&body]).is_err());
+    assert_eq!(read::<ServerHello13>(&body).err(), Some(Error::Length));
 }
 
 #[test]
@@ -180,5 +160,5 @@ fn plaintext_record_receivers_ignore_the_legacy_record_version() {
     assert_eq!(record.legacy_version, 0x7fff);
     assert_eq!(record.fragment.len(), 1);
     let header = parse::<RecordHeader>(&wire[..5]).unwrap();
-    assert_eq!(header.length, 1);
+    assert_eq!(header.length.get(), 1);
 }

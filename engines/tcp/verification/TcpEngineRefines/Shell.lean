@@ -113,7 +113,9 @@ theorem advance_rel (W : World B S)
       stale := rel.stale
       positions := have p := rel.positions
         ⟨p.base, p.rcvHigh, p.window, p.scale, p.sendCapacity, p.sendEnd, p.sendWindow,
-          p.peerWindow⟩ }
+          p.peerWindow⟩
+      -- `Engine.Spent` does not read the clock.
+      cached := ⟨rel.cached.spent⟩ }
 
 /-! ## The loop -/
 

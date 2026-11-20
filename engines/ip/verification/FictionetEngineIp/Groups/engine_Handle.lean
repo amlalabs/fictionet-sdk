@@ -122,7 +122,7 @@ def engine.Pending.Insts.CoreMarkerCopy : core.marker.Copy engine.Pending := {
 /-- [fictionet_engine_ip::engine::Output]
     Source: 'engines/ip/src/engine.rs'
     Visibility: public -/
-@[discriminant isize]
+@[discriminant u128]
 inductive engine.Output (B : Type _) where
 | Ipsec : engine.Delivery B → engine.Output B
 | Deliver : engine.Delivery B → engine.Handle → engine.Output B

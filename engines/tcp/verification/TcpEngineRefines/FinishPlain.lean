@@ -85,11 +85,11 @@ theorem finish_effects_loop0_plain (W : World B S) (t : control.Tcb) (i : U64)
     (sb : send.Scoreboard SACK_WORDS) (q : queue.Queue (types.IpOutput B) IPQ)
     (q1 : queue.Queue (types.Notice B) USERQ) (a : Array (Option (rules.Fx B)) 24#usize)
     (i1 : Usize) (a1 : Array (Option (types.Segment B)) DEFER) (i2 i3 : Usize)
-    (o : Option (types.Segment B)) (t1 : S) (c : control.Choice) (i4 : Usize) (b : Bool)
+    (o : Option (types.Segment B)) (t1 : S) (c : control.Choice) (i4 : Usize) (b b1 : Bool)
     (le : i1.val ≤ 24) (plain : ∀ k p, k < i1.val → a.val[k]? ≠ some (some (.Segment p))) :
     ∀ (d : Nat) (pg : Bool) (i5 : Usize), i1.val - i5.val = d →
       rules.Tcp.finish_effects_loop0 W.asRef W.asMut W.clone W.services t i sr r w sb q q1 a i1
-        a1 i2 i3 o t1 c i4 b pg i5 = ok pg := by
+        a1 i2 i3 o t1 c i4 b b1 pg i5 = ok pg := by
   intro d
   induction d with
   | zero =>
@@ -109,7 +109,8 @@ theorem finish_effects_loop0_plain (W : World B S) (t : control.Tcb) (i : U64)
     have carry : rules.Tcp.carries_more W.asRef W.asMut W.clone W.services
         { tcb := t, unsent := i, sent := sr, ranges := r, window := w, peer := sb, ip := q,
           user := q1, fx := a, fx_len := i1, deferred := a1, deferred_len := i2, releasing := i3,
-          retained_syn := o, services := t1, choice := c, batch_reserve := i4, owed := b } i5 =
+          retained_syn := o, services := t1, choice := c, batch_reserve := i4, owed := b,
+          spent_cached := b1 } i5 =
         ok false := by
       unfold rules.Tcp.carries_more
       simp only [hx, bind_ok]
@@ -132,7 +133,7 @@ theorem finish_effects_loop1_quiet (W : World B S)
     rules.Tcp.finish_effects_loop1 W.asRef W.asMut W.clone W.services s b false 0#usize =
       ok (s.tcb, s.unsent, s.sent, s.ranges, s.window, s.peer, s.ip, s.user, s.fx, s.fx_len,
         s.deferred, s.deferred_len, s.releasing, s.retained_syn, s.services, s.choice,
-        s.batch_reserve, s.owed, false) := by
+        s.batch_reserve, s.owed, s.spent_cached, false) := by
   unfold rules.Tcp.finish_effects_loop1
   have : ¬ (0#usize : Usize) < s.releasing := by
     intro h; have : (0#usize : Usize).val < s.releasing.val := h; simp at this; omega
@@ -162,7 +163,7 @@ theorem finish_effects_loop2_plain (W : World B S) (b : rules.Before) (acked : B
           pg acked j =
           ok (s.tcb, s.unsent, s.sent, s.ranges, s.window, s.peer, ip', user', fx', s.deferred,
             s.deferred_len, s.releasing, s.retained_syn, s.services, s.choice, s.batch_reserve,
-            s.owed, acked)) ∧
+            s.owed, s.spent_cached, acked)) ∧
         QueueProofs.Holds ip' (xs ++ rest.flatMap fxIp) ∧
         QueueProofs.Holds user' (ys ++ rest.flatMap fxUser) := by
   intro d
@@ -342,7 +343,7 @@ theorem finish_effects_plain (W : World B S)
     exact plain _ this p rfl
   have h0 := finish_effects_loop0_plain W s.tcb s.unsent s.sent s.ranges s.window s.peer s.ip
     s.user s.fx s.fx_len s.deferred s.deferred_len s.releasing s.retained_syn s.services
-    s.choice s.batch_reserve s.owed le noSeg s.fx_len.val
+    s.choice s.batch_reserve s.owed s.spent_cached le noSeg s.fx_len.val
   obtain ⟨ip', user', fx', h2, hip', huser'⟩ := finish_effects_loop2_plain W b false _ s 0#usize (taken s.fx s.fx_len) xs ys rfl
     (by simp) le items plain hip huser rip ruser
   refine ⟨ip', user', fx', ?_, hip', huser'⟩

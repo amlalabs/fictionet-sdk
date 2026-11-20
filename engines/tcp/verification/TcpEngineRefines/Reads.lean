@@ -215,6 +215,19 @@ theorem tcp_spent_spec (W : World B S)
       decide_eq_true_eq, Bool.or_eq_true]
     rw [hge]
 
+/-- `refresh_cached` stores `Tcp::spent` and changes nothing else: the
+stored value answers `Engine.Spent` of any spec engine whose TCB the
+engine's state is (`tcp_spent_spec`). -/
+theorem refresh_cached_spec (W : World B S)
+    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (e : TcpSpec.Engine)
+    (body : Body W s e.tcb) :
+    ∃ b, Tcp.refresh_cached W.asRef W.asMut W.clone W.services s =
+        ok { s with spent_cached := b } ∧ (b = true ↔ e.Spent) := by
+  obtain ⟨b, hb, hiff⟩ := tcp_spent_spec W s e body
+  refine ⟨b, ?_, hiff⟩
+  unfold Tcp.refresh_cached
+  simp only [hb, bind_ok]
+
 /-- A `usize` has 32 or 64 bits. -/
 theorem usize_lt (x : Usize) : x.val < 2 ^ 64 := by
   have h : x.val < 2 ^ UScalarTy.Usize.numBits := x.bv.isLt
@@ -288,14 +301,15 @@ theorem room_below_spec (W : World B S) (start : TcpSpec.Shell) :
         W.asRef W.asMut W.clone W.services)
       (machine W start).roomBelow (RelOver W) := by
   intro s a rel
-  obtain ⟨b, hb, hiff⟩ := tcp_spent_spec W s a.1.engine rel.body
+  have hiff := rel.cached.spent
   obtain ⟨o, ho, hov⟩ := TableProofs.ok_of_spec (output_room_spec W s a.1 rel)
-  refine ⟨(!b) && o, ?_, ?_⟩
+  refine ⟨(!s.spent_cached) && o, ?_, ?_⟩
   · show Tcp.room_below W.asRef W.asMut W.clone W.services s = _
     unfold Tcp.room_below
-    simp only [hb, ho, bind_ok]
+    simp only [ho, bind_ok]
     rfl
-  · show ((!b) && o) = true ↔ ¬ a.1.engine.Spent ∧ a.1.engine.Room TcpSpec.engineReserve
+  · generalize s.spent_cached = b at hiff ⊢
+    show ((!b) && o) = true ↔ ¬ a.1.engine.Spent ∧ a.1.engine.Room TcpSpec.engineReserve
     rw [← hiff, ← hov]
     cases b <;> cases o <;> simp
 
@@ -307,15 +321,16 @@ theorem room_above_spec (W : World B S) (start : TcpSpec.Shell) :
         DEFER W.asRef W.asMut W.clone W.services)
       (machine W start).roomAbove (RelOver W) := by
   intro s a rel
-  obtain ⟨b, hb, hiff⟩ := tcp_spent_spec W s a.1.engine rel.body
+  have hiff := rel.cached.spent
   obtain ⟨o, ho, hov⟩ := TableProofs.ok_of_spec (output_room_spec W s a.1 rel)
   have bp := rel.body.tcb.batchPending
-  refine ⟨((!b) && !s.tcb.batch_pending) && o, ?_, ?_⟩
+  refine ⟨((!s.spent_cached) && !s.tcb.batch_pending) && o, ?_, ?_⟩
   · show Tcp.room_above W.asRef W.asMut W.clone W.services s = _
     unfold Tcp.room_above
-    simp only [hb, ho, bind_ok]
+    simp only [ho, bind_ok]
     rfl
-  · show (((!b) && !s.tcb.batch_pending) && o) = true ↔
+  · generalize s.spent_cached = b at hiff ⊢
+    show (((!b) && !s.tcb.batch_pending) && o) = true ↔
       ¬ a.1.engine.Spent ∧ a.1.engine.tcb.batchPending = false ∧
         a.1.engine.Room TcpSpec.engineReserve
     rw [← hiff, ← hov, ← bp]
@@ -323,6 +338,7 @@ theorem room_above_spec (W : World B S) (start : TcpSpec.Shell) :
 
 #print axioms spent_spec
 #print axioms tcp_spent_spec
+#print axioms refresh_cached_spec
 #print axioms free_spec
 #print axioms room_below_spec
 #print axioms room_above_spec

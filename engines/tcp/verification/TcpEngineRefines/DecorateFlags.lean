@@ -333,17 +333,21 @@ theorem decorate_flags_spec (W : World B S)
   simp only [has_syn, has_rst, has_ack, bind_ok, ece_bit_spec s.tcb r]
   unfold TcpSpec.decorateFlags
   rw [segment_syn, segment_rst, hq, sa]
+  have hcw : (if (t.ecnActive && t.cwrPending) = true then
+      ok (TcpSpec.newData before t (segment W.view p)) else ok false : Result Bool) =
+      ok (t.ecnActive && t.cwrPending && TcpSpec.newData before t (segment W.view p)) := by
+    cases (t.ecnActive && t.cwrPending) <;> rfl
   cases hy : p.flags.val.testBit 1 <;> cases hr : p.flags.val.testBit 2
   · -- Neither SYN nor RST.
     obtain ⟨o, ho, hov, hob⟩ := urgent_at_spec s.tcb r p.seq
-    simp only [Bool.false_eq_true, ↓reduceIte, Bool.or_false, bind_ok, nd, ho, r.ecnActive,
+    simp only [Bool.false_eq_true, ↓reduceIte, Bool.or_false, bind_ok, nd, ho, r.ecnActive, hcw,
       r.cwrPending]
     refine ⟨_, flags_tail p _ _ _, ?_, writeSeg_keep p _ _ o⟩
     have hs : o.isSome = (TcpSpec.urgentField t (TcpSpec.liftSeq t.sndNext (seq p.seq))).isSome := by
       rw [← hov]; simp
     rw [writeSeg_view W.view p _ _ o hob, hov, hs]
   · -- RST.
-    simp only [Bool.false_eq_true, ↓reduceIte, Bool.or_true, bind_ok, nd, r.ecnActive,
+    simp only [Bool.false_eq_true, ↓reduceIte, Bool.or_true, bind_ok, nd, r.ecnActive, hcw,
       r.cwrPending]
     refine ⟨_, flags_tail p _ _ none, ?_, rfl, rfl, rfl, rfl, rfl⟩
     rw [writeSeg_view W.view p _ _ none (fun x h => by cases h)]

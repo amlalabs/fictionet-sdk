@@ -355,7 +355,7 @@ theorem file_read_sub_read_eq (bytes : Slice U8) (h : 7 ≤ bytes.val.length) :
       ok (some (parsed bytes.val, 7#usize)) := by
   obtain ⟨v, n, hw, hd⟩ := ModbusRecordRead.read_of_some file_read_sub_read_sound bytes
     (file_read_sub_read_some bytes h)
-  rw [reads_eq] at hd
+  rw [show recordReads value Refusals.flaw fields nothing = reads from funext reads_eq] at hd
   simp only [reads, h, ↓reduceIte, Verdict.last.injEq] at hd
   obtain ⟨rfl, hn⟩ := hd
   rw [show n = 7#usize from UScalar.eq_of_val_eq hn.symm] at hw

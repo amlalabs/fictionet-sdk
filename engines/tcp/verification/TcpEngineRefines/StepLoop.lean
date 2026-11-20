@@ -82,7 +82,8 @@ theorem Rel.with_trace {W : World B S}
     idle := rel.idle
     owed := rel.owed
     stale := rel.stale
-    positions := rel.positions }
+    positions := rel.positions
+    cached := ⟨rel.cached.spent⟩ }
 
 /-! ## The input loops -/
 

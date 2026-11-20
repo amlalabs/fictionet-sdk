@@ -7,7 +7,7 @@ public import FictionetCodec.Groups.view_Name
 public import FictionetCodec.Groups.view_Place_bytes
 public import FictionetCodec.Groups.view_Place_span
 public import FictionetCodec.Groups.view_Value
-public import FictionetProtoDns.Groups.dns_message_Header
+public import FictionetProtoDns.Groups.dns_message_show_u16
 public import FictionetProtoDns.Groups.dns_message_Record
 public import FictionetProtoDns.Groups.dns_message_Section
 public import FictionetProtoDns.Groups.dns_message_Stage
@@ -70,9 +70,8 @@ def dns_message.ReadMessage.Insts.Fictionet_codecParseParseEventError.show
   := do
   match found with
   | dns_message.Event.Header header =>
-    dns_message.Header.Insts.Fictionet_codecLayoutLayoutAHeaderErrorRecordHeaderErrorSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe2Error.show
-      fictionet_codecviewViewInst header (fictionet_codec.view.Name.Is (toStr
-      "header")) place.at.start place.input view
+    dns_message.Header.show fictionet_codecviewViewInst header place.at.start
+      view
   | dns_message.Event.Question question =>
     let view1 ←
       fictionet_codecviewViewInst.«open» view (fictionet_codec.view.Name.Is

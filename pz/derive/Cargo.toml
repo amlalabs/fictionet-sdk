@@ -1,0 +1,20 @@
+[package]
+name = "fictionet-pz-derive"
+version.workspace = true
+edition = "2024"
+rust-version.workspace = true
+description = "The derives of fictionet-pz: fixed-offset reads and writes in safe Rust."
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lints]
+workspace = true
+
+[lib]
+proc-macro = true
+
+[dependencies]
+fictionet-pz-layout = { path = "../layout" }
+proc-macro2 = "1"
+quote = "1"
+syn = { version = "2", features = ["full"] }

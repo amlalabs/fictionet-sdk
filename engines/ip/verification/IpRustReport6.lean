@@ -46,80 +46,69 @@ theorem eq_of_byteAt16 (a b : List UInt8) (ha : a.length = 16) (hb : b.length = 
 
 /-- `be128` reads the sixteen octets at `i` most significant first: the
 address they are the octets of. -/
-theorem be128_spec (p : Slice U8) (i : Usize) (hi : i.val ≤ 52)
+theorem be128_spec (p : Slice U8) (i : Usize) (_hi : i.val ≤ 52)
     (len : i.val + 16 ≤ p.val.length) :
     ∃ x, wire.be128 p i = ok x ∧ a16 x = FictionetSpec.Ip.slice (octets p.val) i.val 16 := by
   have b : ∀ k, byteAt (octets p.val) k < 256 := fun k => by
     unfold byteAt; cases (octets p.val)[k]? <;> simp; exact UInt8.toNat_lt _
-  obtain ⟨w0, h0, v0⟩ := ok_of_spec (be32_val p i (by omega))
-  obtain ⟨i4, hi4, vi4⟩ := ok_of_spec (Usize.add_spec (x := i) (y := 4#usize) (by scalar_tac))
-  obtain ⟨w1, h1, v1⟩ := ok_of_spec (be32_val p i4 (by simp at vi4; omega))
-  obtain ⟨i8, hi8, vi8⟩ := ok_of_spec (Usize.add_spec (x := i) (y := 8#usize) (by scalar_tac))
-  obtain ⟨w2, h2, v2⟩ := ok_of_spec (be32_val p i8 (by simp at vi8; omega))
-  obtain ⟨i12, hi12, vi12⟩ := ok_of_spec (Usize.add_spec (x := i) (y := 12#usize) (by scalar_tac))
-  obtain ⟨w3, h3, v3⟩ := ok_of_spec (be32_val p i12 (by simp at vi12; omega))
-  have w0b : w0.val < 2 ^ 32 := by scalar_tac
-  have w1b : w1.val < 2 ^ 32 := by scalar_tac
-  have w2b : w2.val < 2 ^ 32 := by scalar_tac
-  have w3b : w3.val < 2 ^ 32 := by scalar_tac
-  obtain ⟨s0, hs0, vs0⟩ := ok_of_spec (U64.ShiftLeft_IScalar_spec (x := UScalar.cast .U64 w0)
-    (y := 32#i32) (by decide) (by decide))
-  obtain ⟨s2, hs2, vs2⟩ := ok_of_spec (U64.ShiftLeft_IScalar_spec (x := UScalar.cast .U64 w2)
-    (y := 32#i32) (by decide) (by decide))
-  have t32 : (32#i32).toNat = 32 := by decide
-  have t64 : (64#i32).toNat = 64 := by decide
-  have size64 : U64.size = 2 ^ 64 := by simp [U64.size, U64.numBits]
-  have size128 : U128.size = 2 ^ 128 := by simp [U128.size, U128.numBits]
-  have s0v : s0.val = w0.val * 2 ^ 32 := by
-    rw [vs0.1, U32.cast_U64_val_eq, t32, Nat.shiftLeft_eq, size64]
-    exact Nat.mod_eq_of_lt (by omega)
-  have s2v : s2.val = w2.val * 2 ^ 32 := by
-    rw [vs2.1, U32.cast_U64_val_eq, t32, Nat.shiftLeft_eq, size64]
-    exact Nat.mod_eq_of_lt (by omega)
-  have highv : (s0 ||| UScalar.cast .U64 w1).val = w0.val * 2 ^ 32 + w1.val := by
-    rw [UScalar.val_or, s0v, U32.cast_U64_val_eq]
-    have e := shift_or w0.val w1.val 32 w1b
-    rwa [Nat.shiftLeft_eq] at e
-  have lowv : (s2 ||| UScalar.cast .U64 w3).val = w2.val * 2 ^ 32 + w3.val := by
-    rw [UScalar.val_or, s2v, U32.cast_U64_val_eq]
-    have e := shift_or w2.val w3.val 32 w3b
-    rwa [Nat.shiftLeft_eq] at e
-  obtain ⟨t, ht, vt⟩ := ok_of_spec (U128.ShiftLeft_IScalar_spec
-    (x := UScalar.cast .U128 (s0 ||| UScalar.cast .U64 w1)) (y := 64#i32) (by decide) (by decide))
-  have tv : t.val = (w0.val * 2 ^ 32 + w1.val) * 2 ^ 64 := by
-    rw [vt.1, U64.cast_U128_val_eq, highv, t64, Nat.shiftLeft_eq, size128]
-    exact Nat.mod_eq_of_lt (by omega)
-  let x : U128 := t ||| UScalar.cast .U128 (s2 ||| UScalar.cast .U64 w3)
-  have xv : x.val = w0.val * 2 ^ 96 + w1.val * 2 ^ 64 + w2.val * 2 ^ 32 + w3.val := by
-    simp only [x]
-    rw [UScalar.val_or, tv, U64.cast_U128_val_eq, lowv,
-      show (w0.val * 2 ^ 32 + w1.val) * 2 ^ 64 = (w0.val * 2 ^ 32 + w1.val) <<< 64 from
-        (Nat.shiftLeft_eq _ _).symm, shift_or _ _ _ (by omega)]
-    ring
-  refine ⟨x, ?_, ?_⟩
-  · unfold wire.be128
-    simp only [h0, hi4, h1, hi8, h2, hi12, h3, hs0, hs2, ht, lift, bind_ok]
-    rfl
-  · have v48 : (4#usize).val = 4 ∧ (8#usize).val = 8 ∧ (12#usize).val = 12 := ⟨rfl, rfl, rfl⟩
-    rw [v48.1] at vi4; rw [v48.2.1] at vi8; rw [v48.2.2] at vi12
-    have olen : (octets p.val).length = p.val.length := octets_length _
-    apply eq_of_byteAt16 _ _ (length_a16 x) (by simp [FictionetSpec.Ip.slice]; omega)
-    intro j hj
-    have sl : byteAt (FictionetSpec.Ip.slice (octets p.val) i.val 16) j =
-        byteAt (octets p.val) (i.val + j) := by
-      simp [byteAt, FictionetSpec.Ip.slice, hj, List.getElem?_drop]
-    rw [sl, a16, byteAt_natBytes 16 x.val j hj, xv]
-    rw [vi4] at v1; rw [vi8] at v2; rw [vi12] at v3
-    simp only [Nat.add_assoc, Nat.reduceAdd] at v1 v2 v3
-    have := b i.val; have := b (i.val + 1); have := b (i.val + 2); have := b (i.val + 3)
-    have := b (i.val + 4); have := b (i.val + 5); have := b (i.val + 6); have := b (i.val + 7)
-    have := b (i.val + 8); have := b (i.val + 9); have := b (i.val + 10); have := b (i.val + 11)
-    have := b (i.val + 12); have := b (i.val + 13); have := b (i.val + 14)
-    have := b (i.val + 15)
-    have js : j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 ∨ j = 7 ∨ j = 8 ∨ j = 9 ∨
-        j = 10 ∨ j = 11 ∨ j = 12 ∨ j = 13 ∨ j = 14 ∨ j = 15 := by omega
-    rcases js with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-      rfl | rfl | rfl <;> simp only [Nat.add_zero, Nat.reduceSub, Nat.reducePow] <;> omega
+  obtain ⟨o, ho, hin, hov⟩ := field_spec p i 16#usize
+  obtain ⟨f, rfl⟩ : ∃ f, o = some f := by
+    cases o with
+    | none => exact absurd rfl (hin len)
+    | some f => exact ⟨f, rfl⟩
+  obtain ⟨fv, inside⟩ := hov f rfl
+  obtain ⟨a0, h0, v0⟩ := field_at p i 16#usize f fv inside 0#usize (by simp)
+  obtain ⟨a1, h1, v1⟩ := field_at p i 16#usize f fv inside 1#usize (by simp)
+  obtain ⟨a2, h2, v2⟩ := field_at p i 16#usize f fv inside 2#usize (by simp)
+  obtain ⟨a3, h3, v3⟩ := field_at p i 16#usize f fv inside 3#usize (by simp)
+  obtain ⟨a4, h4, v4⟩ := field_at p i 16#usize f fv inside 4#usize (by simp)
+  obtain ⟨a5, h5, v5⟩ := field_at p i 16#usize f fv inside 5#usize (by simp)
+  obtain ⟨a6, h6, v6⟩ := field_at p i 16#usize f fv inside 6#usize (by simp)
+  obtain ⟨a7, h7, v7⟩ := field_at p i 16#usize f fv inside 7#usize (by simp)
+  obtain ⟨a8, h8, v8⟩ := field_at p i 16#usize f fv inside 8#usize (by simp)
+  obtain ⟨a9, h9, v9⟩ := field_at p i 16#usize f fv inside 9#usize (by simp)
+  obtain ⟨a10, h10, v10⟩ := field_at p i 16#usize f fv inside 10#usize (by simp)
+  obtain ⟨a11, h11, v11⟩ := field_at p i 16#usize f fv inside 11#usize (by simp)
+  obtain ⟨a12, h12, v12⟩ := field_at p i 16#usize f fv inside 12#usize (by simp)
+  obtain ⟨a13, h13, v13⟩ := field_at p i 16#usize f fv inside 13#usize (by simp)
+  obtain ⟨a14, h14, v14⟩ := field_at p i 16#usize f fv inside 14#usize (by simp)
+  obtain ⟨a15, h15, v15⟩ := field_at p i 16#usize f fv inside 15#usize (by simp)
+  have e0 : a0.val = byteAt (octets p.val) i.val := v0
+  have e1 : a1.val = byteAt (octets p.val) (i.val + 1) := v1
+  have e2 : a2.val = byteAt (octets p.val) (i.val + 2) := v2
+  have e3 : a3.val = byteAt (octets p.val) (i.val + 3) := v3
+  have e4 : a4.val = byteAt (octets p.val) (i.val + 4) := v4
+  have e5 : a5.val = byteAt (octets p.val) (i.val + 5) := v5
+  have e6 : a6.val = byteAt (octets p.val) (i.val + 6) := v6
+  have e7 : a7.val = byteAt (octets p.val) (i.val + 7) := v7
+  have e8 : a8.val = byteAt (octets p.val) (i.val + 8) := v8
+  have e9 : a9.val = byteAt (octets p.val) (i.val + 9) := v9
+  have e10 : a10.val = byteAt (octets p.val) (i.val + 10) := v10
+  have e11 : a11.val = byteAt (octets p.val) (i.val + 11) := v11
+  have e12 : a12.val = byteAt (octets p.val) (i.val + 12) := v12
+  have e13 : a13.val = byteAt (octets p.val) (i.val + 13) := v13
+  have e14 : a14.val = byteAt (octets p.val) (i.val + 14) := v14
+  have e15 : a15.val = byteAt (octets p.val) (i.val + 15) := v15
+  unfold wire.be128
+  simp only [ho, bind_ok, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15]
+  refine ⟨_, rfl, ?_⟩
+  have olen : (octets p.val).length = p.val.length := octets_length _
+  apply eq_of_byteAt16 _ _ (length_a16 _) (by simp [FictionetSpec.Ip.slice]; omega)
+  intro j hj
+  have sl : byteAt (FictionetSpec.Ip.slice (octets p.val) i.val 16) j =
+      byteAt (octets p.val) (i.val + j) := by
+    simp [byteAt, FictionetSpec.Ip.slice, hj, List.getElem?_drop]
+  rw [sl, a16, byteAt_natBytes 16 _ j hj, CodecMeaning.u128_from_be_bytes]
+  simp only [Array.make_val, Wire.beNat, List.foldl_cons, List.foldl_nil]
+  have := b i.val; have := b (i.val + 1); have := b (i.val + 2); have := b (i.val + 3)
+  have := b (i.val + 4); have := b (i.val + 5); have := b (i.val + 6); have := b (i.val + 7)
+  have := b (i.val + 8); have := b (i.val + 9); have := b (i.val + 10); have := b (i.val + 11)
+  have := b (i.val + 12); have := b (i.val + 13); have := b (i.val + 14)
+  have := b (i.val + 15)
+  have js : j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 ∨ j = 7 ∨ j = 8 ∨ j = 9 ∨
+      j = 10 ∨ j = 11 ∨ j = 12 ∨ j = 13 ∨ j = 14 ∨ j = 15 := by omega
+  rcases js with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+    rfl | rfl | rfl <;> simp only [Nat.add_zero, Nat.reduceSub, Nat.reducePow] <;> omega
 
 
 /-! ## The source -/

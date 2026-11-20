@@ -144,15 +144,18 @@ def Tcp.settle
     Tcp.settle_loop1 coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       corecloneCloneInst typesServicesInst self2 true
   let b ←
-    rules.Tcp.fin_ready coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self3
-  let b1 ←
-    Tcp.deliverable coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      corecloneCloneInst typesServicesInst self3
-  let b2 ←
     Tcp.work_room coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       corecloneCloneInst typesServicesInst self3
-  ok { self3 with owed := ((¬ b2) && (((self3.unsent > 0#u64) || b) || b1)) }
+  if b
+  then ok { self3 with owed := false }
+  else
+    let b1 ←
+      rules.Tcp.fin_ready coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self3
+    let b2 ←
+      Tcp.deliverable coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+        corecloneCloneInst typesServicesInst self3
+    ok { self3 with owed := (((self3.unsent > 0#u64) || b1) || b2) }
 
 /-- [fictionet_engine_tcp::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::finish_step]:
     Source: 'engines/tcp/src/lib.rs' -/
@@ -168,15 +171,25 @@ def Tcp.finish_step
   Result (Bool × (Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
     DEFER))
   := do
-  let b ←
-    Tcp.work_room coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      corecloneCloneInst typesServicesInst self
-  if did || (self.owed && b)
+  if did
   then
     let self1 ←
       Tcp.settle coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
         corecloneCloneInst typesServicesInst self
     ok (true, self1)
-  else ok (false, self)
+  else
+    if self.owed
+    then
+      let b ←
+        Tcp.work_room coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+          corecloneCloneInst typesServicesInst self
+      if b
+      then
+        let self1 ←
+          Tcp.settle coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+            corecloneCloneInst typesServicesInst self
+        ok (true, self1)
+      else ok (false, self)
+    else ok (false, self)
 
 end fictionet_engine_tcp

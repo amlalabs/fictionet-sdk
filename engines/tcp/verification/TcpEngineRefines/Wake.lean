@@ -336,12 +336,14 @@ theorem work_room_spec (W : World B S)
     (rel : Rel W s a) :
     ∃ b, Tcp.work_room W.asRef W.asMut W.clone W.services s = ok b ∧
       (b = true ↔ a.engine.WorkRoom TcpSpec.engineReserve) := by
-  obtain ⟨b, hb, hiff⟩ := tcp_spent_spec W s a.engine rel.body
+  have hiff := rel.cached.spent
   obtain ⟨f, hf, hfv⟩ := TableProofs.ok_of_spec (free_spec W s a rel IP_WORK USER_WORK)
-  refine ⟨(¬ b) && f, ?_, ?_⟩
+  refine ⟨(!s.spent_cached) && f, ?_, ?_⟩
   · unfold Tcp.work_room
-    simp only [hb, hf, bind_ok]
-  · rw [ip_work_val, user_work_val] at hfv
+    simp only [hf, bind_ok]
+    cases s.spent_cached <;> rfl
+  · generalize s.spent_cached = b at hiff ⊢
+    rw [ip_work_val, user_work_val] at hfv
     unfold TcpSpec.Engine.WorkRoom
     rw [← hiff, ← hfv]
     cases b <;> cases f <;> simp

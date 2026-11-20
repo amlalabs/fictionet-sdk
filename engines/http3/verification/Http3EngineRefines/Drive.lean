@@ -241,7 +241,7 @@ theorem startup_due_spec (h : Core c s a) :
   | none =>
     have hnc : Http3Engine.nextCritical a = none := by rw [← hov]; rfl
     have e : Http3.startup_due s = ok (s.local_decoder.isSome && decide (n > 0#usize)) := by
-      unfold Http3.startup_due; simp [ho, holds_some_spec, hn]
+      unfold Http3.startup_due; simp [ho, holds_some_spec, deque_is_empty_of_len s.feedback n hn]
     rw [e]
     congr 1
     rw [Bool.eq_iff_iff]
@@ -252,7 +252,7 @@ theorem startup_due_spec (h : Core c s a) :
     have hnc : Http3Engine.nextCritical a ≠ none := by rw [← hov]; simp
     have e : Http3.startup_due s =
         ok (!s.opening.isSome || (s.local_decoder.isSome && decide (n > 0#usize))) := by
-      unfold Http3.startup_due; simp [ho, holds_any_request_spec, holds_some_spec, hn]
+      unfold Http3.startup_due; simp [ho, holds_any_request_spec, holds_some_spec, deque_is_empty_of_len s.feedback n hn]
     rw [e]
     congr 1
     rw [Bool.eq_iff_iff]

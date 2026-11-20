@@ -162,6 +162,13 @@ theorem would_read (W : World B S)
   rw [fr, bind_ok]
   cases hf : TcpSpec.finReady a.engine.tcb
   · simp only [Bool.false_eq_true, ↓reduceIte]
+    by_cases hz : count = 0#u64
+    · refine ⟨false, by simp only [hz, ↓reduceIte], ?_⟩
+      have h0 : count.val = 0 := by rw [hz]; rfl
+      simp only [TcpSpec.ownWould, hf, Bool.false_eq_true, false_or, ← hcount, h0, false_iff,
+        not_and]
+      exact fun _ h => absurd h (by omega)
+    simp only [hz, ↓reduceIte]
     obtain ⟨idle, rto, c, hi, hr, hc, r1, mid1⟩ := own_restart_spec W mid0
     have ins := (start_inside m st rel.positions rel.body.clock room.1).restarted a.choice
     obtain ⟨b2, hb2, iff⟩ := may _ a 0 _ [] count mid1 ins
