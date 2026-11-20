@@ -87,23 +87,27 @@ def engine.Ssh.stop
   Result (engine.Ssh B W A Clause1_Num Clause1_Material)
   := do
   let r ← ring.Ring.clear self.inbox
-  let r1 ← ring.Ring.clear self.ready
-  let r2 ← ring.Ring.clear self.held
-  let r3 ← ring.Ring.clear self.transport_ready
-  let (_, r4) ← ring.Ring.push self.output types.TransportOutput.Close
-  let (_, r5) ←
+  let r1 ← ring.Ring.clear self.arrivals
+  let r2 ← ring.Ring.clear self.ready
+  let r3 ← ring.Ring.clear self.held
+  let r4 ← ring.Ring.clear self.transport_ready
+  let (_, r5) ← ring.Ring.push self.output types.TransportOutput.Close
+  let (_, r6) ←
     ring.Ring.push self.notices (types.Notice.Disconnected reason)
   ok
     {
       self
         with
         closed := true,
-        output := r4,
-        ready := r1,
-        held := r2,
-        transport_ready := r3,
+        output := r5,
+        ready := r2,
+        held := r3,
+        transport_ready := r4,
         inbox := r,
-        notices := r5
+        arrivals := r1,
+        kept_before := 0#usize,
+        inbox_payload := 0#u64,
+        notices := r6
     }
 
 end fictionet_engine_ssh

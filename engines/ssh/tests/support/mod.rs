@@ -394,6 +394,8 @@ pub fn settings() -> Settings {
         receive_window: 64,
         receive_max_packet: 32,
         inbox_limit: 8,
+        kept_limit: 8,
+        inbox_payload_limit: 1_048_576,
         notice_limit: 8,
         transport_limit: 8,
         output_limit: 8,

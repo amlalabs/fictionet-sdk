@@ -122,7 +122,8 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
     /// nor CLOSE, within the channel's maximum packet, with window left.
     /// Data `process` would refuse as a protocol error never waits.
     pub(crate) fn buffer_full(&self) -> bool {
-        let Some(p) = self.inbox.front() else {
+        // Data is kept whole, so only a kept packet can be data.
+        let Some(p) = self.oldest_kept() else {
             return false;
         };
         if !p.service_allowed {
@@ -165,7 +166,8 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
     /// request it was shown is replaced before it answers. A request that
     /// is a protocol error never waits: `process` disconnects.
     pub(crate) fn request_full(&self) -> bool {
-        let Some(p) = self.inbox.front() else {
+        // Requests of the connection protocol are kept whole.
+        let Some(p) = self.oldest_kept() else {
             return false;
         };
         if !p.service_allowed {
@@ -209,7 +211,8 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
     /// connection service while it is active, for a known channel, and
     /// longer than that channel's receive window (RFC 4254 section 5.2).
     pub(crate) fn excess_head(&self) -> bool {
-        let Some(p) = self.inbox.front() else {
+        // Data is kept whole, so only a kept packet can be data.
+        let Some(p) = self.oldest_kept() else {
             return false;
         };
         if !p.service_allowed {

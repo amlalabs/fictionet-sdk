@@ -2,20 +2,10 @@
 module
 public import Aeneas
 public import FictionetEngineSsh.Groups.world_Accounts
-public import FictionetEngineSsh.Groups.types_ChanReq
 public import FictionetEngineSsh.Groups.types_Ident
 public import FictionetEngineSsh.Groups.world_Bytes
-public import FictionetEngineSsh.Groups.types_Dimension
 public import FictionetEngineSsh.Groups.ring_Ring
 public import FictionetEngineSsh.Groups.engine_Strict
-public import FictionetEngineSsh.Groups.ring_Ring_push
-public import FictionetEngineSsh.Groups.ring_Ring_pop
-public import FictionetEngineSsh.Groups.engine_PACKET_LIMIT
-public import FictionetEngineSsh.Groups.engine_PROTOCOL_ERROR
-public import FictionetEngineSsh.Groups.ring_Slab_get
-public import FictionetEngineSsh.Groups.ring_Slab_get_mut
-public import FictionetEngineSsh.Groups.types_ChanReq_Insts_CoreCloneClone_clone
-public import FictionetEngineSsh.Groups.connection_is_program
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -50,96 +40,18 @@ def ring.Ring.front {T : Type _} (self : ring.Ring T) : Result (Option T) := do
                  | none => ok none
                  | some _ => ok o1
 
-/-- [fictionet_engine_ssh::connection::{fictionet_engine_ssh::engine::Ssh<B, W, A, Clause1_Num, Clause1_Material>}::receive_request_reply]:
-    Source: 'engines/ssh/src/connection.rs' -/
-def connection.Ssh.receive_request_reply
+/-- [fictionet_engine_ssh::engine::{fictionet_engine_ssh::engine::Ssh<B, W, A, Clause1_Num, Clause1_Material>}::oldest_is_kept]:
+    Source: 'engines/ssh/src/engine.rs' -/
+def engine.Ssh.oldest_is_kept
   {B : Type _} {W : Type _} {A : Type _} {Clause1_Num : Type _}
   {Clause1_Material : Type _} (worldBytesInst : world.Bytes B) (worldWorldInst
   : world.World W B Clause1_Num Clause1_Material) (worldAccountsInst :
-  world.Accounts A B) (self : engine.Ssh B W A Clause1_Num Clause1_Material)
-  (pos : Std.Usize) (accepted : Bool) :
-  Result (engine.Ssh B W A Clause1_Num Clause1_Material)
+  world.Accounts A B) (self : engine.Ssh B W A Clause1_Num Clause1_Material) :
+  Result Bool
   := do
-  let o ← ring.Slab.get self.channels pos
+  let o ← ring.Ring.front self.arrivals
   match o with
-  | none => ok self
-  | some ch =>
-    let o1 ← ring.Ring.front ch.requests_out
-    let refused ←
-      match o1 with
-      | none => ok true
-      | some q =>
-        if accepted
-        then
-          do
-          let b ← connection.is_program q.request
-          if b
-          then ok ch.started
-          else ok false
-        else ok false
-    if refused
-    then
-      engine.Ssh.disconnect worldBytesInst worldWorldInst worldAccountsInst
-        self engine.PROTOCOL_ERROR
-    else
-      let (o2, get_mut_back) ← ring.Slab.get_mut self.channels pos
-      let (s, taken) ←
-        match o2 with
-        | none => let s1 := get_mut_back none
-                  ok (s1, none)
-        | some ch1 =>
-          do
-          let (o3, r) ← ring.Ring.pop ch1.requests_out
-          match o3 with
-          | none =>
-            let s1 := get_mut_back (some { ch1 with requests_out := r })
-            ok (s1, none)
-          | some q =>
-            let s1 := get_mut_back (some { ch1 with requests_out := r })
-            ok (s1, some (ch1.id, q.request))
-      match taken with
-      | none => ok { self with channels := s }
-      | some p =>
-        let (id, request) := p
-        let cr ←
-          types.ChanReq.Insts.CoreCloneClone.clone
-            worldBytesInst.corecloneCloneInst request
-        let (_, r) ←
-          ring.Ring.push self.notices (types.Notice.RequestResult id cr
-            accepted)
-        let x11 ←
-          match request with
-          | types.ChanReq.PtyReq _ _ _ _ _ _ => ok false
-          | types.ChanReq.X11Req _ _ _ _ => ok true
-          | types.ChanReq.Env _ _ => ok false
-          | types.ChanReq.Shell => ok false
-          | types.ChanReq.Exec _ => ok false
-          | types.ChanReq.Subsystem _ => ok false
-          | types.ChanReq.WindowChange _ _ _ _ => ok false
-          | types.ChanReq.XonXoff _ => ok false
-          | types.ChanReq.Signal _ => ok false
-          | types.ChanReq.ExitStatus _ => ok false
-          | types.ChanReq.ExitSignal _ _ _ _ => ok false
-          | types.ChanReq.Other _ _ => ok false
-        if x11
-        then
-          if accepted
-          then ok { self with notices := r, channels := s }
-          else
-            let (o3, get_mut_back1) ← ring.Slab.get_mut s pos
-            match o3 with
-            | none =>
-              let s1 := get_mut_back1 none
-              ok { self with notices := r, channels := s1 }
-            | some ch1 =>
-              let s1 := get_mut_back1 (some { ch1 with x11 := none })
-              ok { self with notices := r, channels := s1 }
-        else
-          if accepted
-          then
-            connection.Ssh.apply_request worldBytesInst worldWorldInst
-              worldAccountsInst { self with notices := r, channels := s } pos
-              request
-          else ok { self with notices := r, channels := s }
+  | none => ok true
+  | some a => ok (a.kept_ahead > 0#u32)
 
 end fictionet_engine_ssh

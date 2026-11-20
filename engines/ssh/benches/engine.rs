@@ -448,6 +448,10 @@ fn sizes() {
         size_of::<fictionet_engine_ssh::Inbound<Buf, u64>>()
     );
     println!(
+        "Arrival: {}",
+        size_of::<fictionet_engine_ssh::Arrival<Buf>>()
+    );
+    println!(
         "Channel: {}",
         size_of::<fictionet_engine_ssh::Channel<Buf>>()
     );
@@ -488,6 +492,8 @@ fn main() {
         receive_window: u32::MAX,
         receive_max_packet: 32768,
         inbox_limit: 32,
+        kept_limit: 32,
+        inbox_payload_limit: 1_048_576,
         notice_limit: 32,
         transport_limit: 32,
         output_limit: 32,

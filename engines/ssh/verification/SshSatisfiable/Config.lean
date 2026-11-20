@@ -338,7 +338,7 @@ theorem config_valid : config.Valid := by
   · intro u s plan hplan
     simp only [config, List.mem_cons, List.not_mem_nil, or_false] at hplan
     rcases hplan with rfl | rfl <;> decide
-  · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, config_data_bounds⟩ <;>
+  · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, config_data_bounds⟩ <;>
       (try unfold Config.TableBounds) <;> decide
 
 end SshSpec.Satisfiable

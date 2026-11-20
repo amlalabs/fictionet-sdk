@@ -9,12 +9,12 @@ public import FictionetEngineSsh.Groups.engine_Strict
 public import FictionetEngineSsh.Groups.engine_Ssh_material_copy
 public import FictionetEngineSsh.Groups.engine_PACKET_LIMIT
 public import FictionetEngineSsh.Groups.engine_PROTOCOL_ERROR
+public import FictionetEngineSsh.Groups.ring_Ring_front_mut
 public import FictionetEngineSsh.Groups.ring_Ring_front
 public import FictionetEngineSsh.Groups.engine_KEY_EXCHANGE_FAILED
 public import FictionetEngineSsh.Groups.engine_Ssh_keys_spent
 public import FictionetEngineSsh.Groups.engine_Ssh_may_send_service
 public import FictionetEngineSsh.Groups.engine_Ssh_message
-public import FictionetEngineSsh.Groups.ring_Ring_front_mut
 public import FictionetEngineSsh.Groups.step_Observation
 public import FictionetEngineSsh.Groups.step_is_data
 public import FictionetEngineSsh.Groups.step_DATA_OVERHEAD_BYTES

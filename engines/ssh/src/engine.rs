@@ -8,8 +8,8 @@ use alloc::vec::Vec;
 use crate::names;
 use crate::ring::{Ordered, Ring, Slab};
 use crate::types::{
-    ChanReq, ChanType, GlobalReq, Ident, KexInit, Method, Msg, Negotiated, Notice, Packet, Ready,
-    TransportOutput,
+    AuthRequest, ChanReq, ChanType, GlobalReq, Ident, KexInit, Method, Msg, Negotiated, Notice,
+    Packet, Ready, TransportOutput,
 };
 use crate::world::{Accounts, Bytes, Field, Forward, World};
 
@@ -70,7 +70,28 @@ pub struct Settings {
     pub max_failures: u64,
     pub receive_window: u32,
     pub receive_max_packet: u32,
+    /// `Config.inboxLimit`: received service packets waiting to be
+    /// processed, those kept whole (`Ssh::inbox`) and the authentication
+    /// requests kept as small records (`Ssh::arrivals`) together.
+    ///
+    /// DEVIATION from RFC 4253 section 7.1: during a key re-exchange a party
+    /// "MUST be prepared to process an arbitrary number of messages that may
+    /// be in-flight". While an authentication reply waits to be sent,
+    /// processing waits (RFC 4252 section 5.1), and during the exchange the
+    /// reply cannot be sent, so the peer's in-flight packets wait here. With
+    /// this many waiting, `kept_limit` kept whole, or `inbox_payload_limit`
+    /// octets of the records' payload, no further packet is taken; if the
+    /// peer's KEXINIT is behind them, the connection makes no progress until
+    /// it is closed. The spec's default is 65536.
     pub inbox_limit: usize,
+    /// `Config.keptLimit`: of the waiting received packets, those kept
+    /// whole (`Inbound`): every message but a USERAUTH_REQUEST.
+    pub kept_limit: usize,
+    /// `Config.inboxPayloadLimit`: the payload octets of the waiting
+    /// authentication requests (`Arrival`). A record holds parts of its
+    /// packet, so this bounds the peer's bytes the records keep. At most
+    /// `u32::MAX`; the spec's default is 1048576.
+    pub inbox_payload_limit: u64,
     pub notice_limit: usize,
     pub transport_limit: usize,
     pub output_limit: usize,
@@ -115,6 +136,7 @@ impl Settings {
     /// Whether every table limit is at most `LIMIT_MAX`.
     pub const fn addressable(&self) -> bool {
         (self.inbox_limit <= LIMIT_MAX)
+            & (self.kept_limit <= LIMIT_MAX)
             & (self.notice_limit <= LIMIT_MAX)
             & (self.transport_limit <= LIMIT_MAX)
             & (self.output_limit <= LIMIT_MAX)
@@ -220,14 +242,38 @@ pub struct Opening<B> {
     pub sent: bool,
 }
 
-/// RFC 4253 sections 7.1, 7.3: a received service packet and whether
-/// service traffic was legal when it arrived.
+/// RFC 4253 sections 7.1, 7.3 (`SshSpec.Inbound`): a received service
+/// packet kept whole, and whether service traffic was legal when it
+/// arrived. Every message but a USERAUTH_REQUEST is kept this way
+/// (`SshSpec.Message.kept`).
 pub struct Inbound<B, N> {
     pub message: Msg<B, N>,
     pub payload: B,
     pub sequence: u32,
     pub service_allowed: bool,
     pub place: Place,
+}
+
+/// RFC 4252 section 5 (`SshSpec.Inbound` of a USERAUTH_REQUEST): a received
+/// authentication request waiting to be processed, as a small record.
+///
+/// While an authentication reply waits to be sent, processing waits (RFC
+/// 4252 section 5.1), and during a key re-exchange that reply cannot be
+/// sent until the exchange ends. The client may have any number of
+/// requests in flight then (RFC 4253 section 7.1), so there is room for many
+/// (`Settings::inbox_limit`). Processing reads nothing of a request but the
+/// request the decoder boxed, so the record keeps that and not the payload.
+pub struct Arrival<B> {
+    pub request: Box<AuthRequest<B>>,
+    pub sequence: u32,
+    pub service_allowed: bool,
+    /// The octets of the payload, counted against
+    /// `Settings::inbox_payload_limit` while the record waits; at most
+    /// `u32::MAX`, which no limit exceeds.
+    pub payload_bytes: u32,
+    /// The packets of `Ssh::inbox` that arrived after the previous record
+    /// and before this one: the order of the two queues.
+    pub kept_ahead: u32,
 }
 
 /// RFC 8308 section 2.4 (`SshSpec.Place`): whether a received message came
@@ -275,7 +321,19 @@ pub struct Ssh<B, W: World<B>, A> {
     /// `Ready::Held` in `ready`, in the same order.
     pub held: Ring<Msg<B, W::Num>>,
     pub transport_ready: Ring<Msg<B, W::Num>>,
+    /// The received service packets waiting to be processed
+    /// (`SshSpec.State.inbox`) are `inbox` and `arrivals` merged in the
+    /// order `Arrival::kept_ahead` gives: the packets of `inbox` past those
+    /// counted there arrived after the newest of `arrivals`. This queue
+    /// holds those kept whole, oldest first.
     pub inbox: Ring<Inbound<B, W::Num>>,
+    /// The waiting USERAUTH_REQUESTs, oldest first, as small records.
+    pub arrivals: Ring<Arrival<B>>,
+    /// The packets of `inbox` that arrived before the newest of `arrivals`:
+    /// the sum of their `kept_ahead`, 0 when `arrivals` is empty.
+    pub kept_before: usize,
+    /// The payload octets of `arrivals` (`SshSpec.recordPayload`).
+    pub inbox_payload: u64,
     pub notices: Ring<Notice<B>>,
     pub channels: Slab<Channel<B>>,
     pub send_material: Option<W::Material>,
@@ -623,6 +681,15 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         if settings.inbox_limit == 0 {
             return None;
         }
+        if settings.kept_limit == 0 {
+            return None;
+        }
+        // A record counts its payload in 32 bits (`Arrival::payload_bytes`).
+        if (settings.inbox_payload_limit == 0)
+            | (settings.inbox_payload_limit > u64::from(u32::MAX))
+        {
+            return None;
+        }
         if settings.notice_limit == 0 {
             return None;
         }
@@ -675,7 +742,10 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             ready: Ring::new(settings.ready_limit),
             held: Ring::new(settings.held_limit),
             transport_ready: Ring::new(transport),
-            inbox: Ring::new(settings.inbox_limit),
+            inbox: Ring::new(settings.kept_limit),
+            arrivals: Ring::new(settings.inbox_limit),
+            kept_before: 0,
+            inbox_payload: 0,
             notices: Ring::new(notices),
             channels: Slab::new(settings.channel_limit),
             send_material: None,
@@ -711,6 +781,9 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
     pub(crate) fn stop(&mut self, reason: u32) {
         self.closed = true;
         self.inbox.clear();
+        self.arrivals.clear();
+        self.kept_before = 0;
+        self.inbox_payload = 0;
         self.ready.clear();
         self.held.clear();
         self.transport_ready.clear();
@@ -1146,6 +1219,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             Msg::Kexinit(k) => self.receive_kexinit(*k, payload),
             Msg::KexdhInit { e } => self.receive_dh(e),
             Msg::Newkeys => self.receive_newkeys(),
+            Msg::UserauthRequest(request) => self.queue_request(request, &payload, sequence),
             message => self.receive_other(message, payload, sequence, ext_info),
         }
     }
@@ -1167,16 +1241,92 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
 
     /// RFC 4253 sections 7.1, 7.3 (`SshSpec.receive`): a service message
     /// waits in the inbox, marked with whether service traffic was allowed
-    /// when it arrived and whether it came as the client's EXT_INFO.
+    /// when it arrived and whether it came as the client's EXT_INFO. Every
+    /// service message but a USERAUTH_REQUEST (`queue_request`) is kept
+    /// whole this way (`SshSpec.Message.kept`).
     fn queue_inbound(&mut self, message: Msg<B, W::Num>, payload: B, sequence: u32, place: Place) {
         let service_allowed = self.may_receive_service();
-        let _ = self.inbox.push(crate::engine::Inbound {
+        let _ = self.inbox.push(Inbound {
             message,
             payload,
             sequence,
             service_allowed,
             place,
         });
+    }
+
+    /// RFC 4252 section 5 (`SshSpec.receive`): a USERAUTH_REQUEST waits as
+    /// a record in `arrivals` (`SshSpec.Message.kept` is false for it),
+    /// marked with whether service traffic was allowed when it arrived.
+    fn queue_request(&mut self, request: Box<AuthRequest<B>>, payload: &B, sequence: u32) {
+        let service_allowed = self.may_receive_service();
+        let length = payload.as_ref().len();
+        let payload_bytes = if length > u32::MAX as usize {
+            u32::MAX
+        } else {
+            length as u32
+        };
+        // The packets of `inbox` after those ahead of earlier records;
+        // `inbox` holds at most `LIMIT_MAX`, so the count fits.
+        let waiting = self.inbox.len();
+        let kept_ahead = waiting.saturating_sub(self.kept_before) as u32;
+        let pushed = self.arrivals.push(Arrival {
+            request,
+            sequence,
+            service_allowed,
+            payload_bytes,
+            kept_ahead,
+        });
+        if pushed {
+            self.kept_before = waiting;
+            self.inbox_payload = self.inbox_payload.saturating_add(u64::from(payload_bytes));
+        }
+    }
+
+    /// The count of received service packets waiting
+    /// (`SshSpec.State.inbox.length`).
+    pub(crate) fn inbox_len(&self) -> usize {
+        self.inbox.len() + self.arrivals.len()
+    }
+
+    /// Whether the oldest waiting packet, if there is one, is kept whole:
+    /// some packet of `inbox` arrived before the oldest of `arrivals`, or
+    /// none of `arrivals` waits.
+    pub(crate) fn oldest_is_kept(&self) -> bool {
+        match self.arrivals.front() {
+            Some(a) => a.kept_ahead > 0,
+            None => true,
+        }
+    }
+
+    /// The oldest waiting packet when it is kept whole.
+    pub(crate) fn oldest_kept(&self) -> Option<&Inbound<B, W::Num>> {
+        if self.oldest_is_kept() {
+            self.inbox.front()
+        } else {
+            None
+        }
+    }
+
+    /// Keeps the order of the two queues after the oldest packet of `inbox`
+    /// was taken out as the oldest waiting packet (`oldest_is_kept`).
+    pub(crate) fn kept_taken(&mut self) {
+        if let Some(a) = self.arrivals.front_mut() {
+            a.kept_ahead = a.kept_ahead.saturating_sub(1);
+            self.kept_before = self.kept_before.saturating_sub(1);
+        }
+    }
+
+    /// Takes the oldest of `arrivals` out. The caller has checked that it
+    /// is the oldest waiting packet (`oldest_is_kept` is false).
+    pub(crate) fn take_arrival(&mut self) -> Option<Arrival<B>> {
+        let Some(a) = self.arrivals.pop() else {
+            return None;
+        };
+        self.inbox_payload = self
+            .inbox_payload
+            .saturating_sub(u64::from(a.payload_bytes));
+        Some(a)
     }
 
     /// RFC 4253 section 7.3 and RFC 4252 section 5.3 (`SshSpec.sentEffects`):
