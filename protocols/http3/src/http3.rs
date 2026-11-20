@@ -11,7 +11,6 @@
 //! QPACK tables and connection state belong to the engine.
 
 use fictionet_codec::emit::{Each, PutBytes};
-use fictionet_codec::layout::{Layout, List, ListOf, span_at};
 use fictionet_codec::parse::Bytewise;
 use fictionet_codec::parse::{Seq, Span};
 use fictionet_codec::view::{Name, Place, Value, View};
@@ -367,13 +366,14 @@ impl<T: Pair> Parse for ReadPair<T> {
         *self = Self::new();
     }
     fn show<V: View>(&self, found: &T, place: Place<'_>, view: &mut V) {
-        show_pair(
-            found,
-            Name::Is(T::name()),
-            place.fed,
-            fictionet_codec::parse::rest(place.input, place.fed),
-            view,
-        );
+        show_pair(found, Name::Is(T::name()), place.fed, view);
+    }
+}
+/// The span of `size` octets from position `at`.
+const fn span_at(at: usize, size: usize) -> Span {
+    Span {
+        start: at,
+        end: at.saturating_add(size),
     }
 }
 /// The octets of both integers of `value`.
@@ -382,16 +382,15 @@ fn pair_size<T: Pair>(value: &T) -> usize {
     VarInt::size(&first).saturating_add(VarInt::size(&second))
 }
 /// A group over `value` with its two integers inside it.
-fn show_pair<T: Pair, V: View>(value: &T, name: Name, at: usize, bytes: &[u8], view: &mut V) {
+fn show_pair<T: Pair, V: View>(value: &T, name: Name, at: usize, view: &mut V) {
     let (first, second) = value.parts();
     let (first_name, second_name) = T::fields();
     view.open(name, span_at(at, pair_size(value)));
-    VarInt::show(&first, Name::Is(first_name), at, bytes, view);
+    VarInt::show(&first, Name::Is(first_name), at, view);
     VarInt::show(
         &second,
         Name::Is(second_name),
         at.saturating_add(VarInt::size(&first)),
-        bytes,
         view,
     );
     view.close();
@@ -402,58 +401,91 @@ fn pair_emitter<T: Pair>(value: &T) -> Result<Seq<PutInteger, PutInteger>, Error
     T::first(first)?;
     T::second(first, second)?;
     Ok(Seq::new(
-        VarInt::emitter(&first, &[])?,
-        VarInt::emitter(&second, &[])?,
+        VarInt::emitter(&first)?,
+        VarInt::emitter(&second)?,
     ))
 }
-impl<'a> Layout<'a> for FrameHeader {
-    type Value = Self;
-    type Error = Error;
-    type Parser = ReadPair<Self>;
-    type Emitter = Seq<PutInteger, PutInteger>;
-    const EMPTY: Self = Self {
+impl FrameHeader {
+    /// A type of zero and a length of zero, each in one octet.
+    pub const EMPTY: Self = Self {
         kind: VarInt::EMPTY,
         length: VarInt::EMPTY,
     };
-    fn parser() -> ReadPair<Self> {
+    /// A reader for one frame header.
+    #[must_use]
+    pub fn parser() -> ReadPair<Self> {
         ReadPair::new()
     }
-    fn emitter(value: &Self, _: &'a [u8]) -> Result<Self::Emitter, Error> {
+    /// An emitter that writes `value`'s two integers in their widths.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if either integer does not fit its width.
+    pub fn emitter(value: &Self) -> Result<Seq<PutInteger, PutInteger>, Error> {
         pair_emitter(value)
     }
-    fn size(value: &Self) -> usize {
+    /// The octets `value` takes on the wire.
+    #[must_use]
+    pub fn size(value: &Self) -> usize {
         pair_size(value)
     }
-    fn shifted(value: Self, _: usize) -> Result<Self, Flaw> {
-        Ok(value)
-    }
-    fn show<V: View>(value: &Self, name: Name, at: usize, bytes: &[u8], view: &mut V) {
-        show_pair(value, name, at, bytes, view);
+    /// Shows `value` as the group `name` from octet `at`.
+    pub fn show<V: View>(value: &Self, name: Name, at: usize, view: &mut V) {
+        show_pair(value, name, at, view);
     }
 }
-impl<'a> Layout<'a> for Setting {
-    type Value = Self;
-    type Error = Error;
-    type Parser = ReadPair<Self>;
-    type Emitter = Seq<PutInteger, PutInteger>;
-    const EMPTY: Self = Self {
+impl Setting {
+    /// Identifier zero with value zero, each in one octet.
+    pub const EMPTY: Self = Self {
         id: VarInt::EMPTY,
         value: VarInt::EMPTY,
     };
-    fn parser() -> ReadPair<Self> {
+    /// A reader for one setting.
+    #[must_use]
+    pub fn parser() -> ReadPair<Self> {
         ReadPair::new()
     }
-    fn emitter(value: &Self, _: &'a [u8]) -> Result<Self::Emitter, Error> {
+    /// An emitter that writes `value`'s identifier and value in their
+    /// widths.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the setting is refused (RFC 9114 7.2.4.1, RFC
+    /// 9220 3) or an integer does not fit its width.
+    pub fn emitter(value: &Self) -> Result<Seq<PutInteger, PutInteger>, Error> {
         pair_emitter(value)
     }
-    fn size(value: &Self) -> usize {
+    /// The octets `value` takes on the wire.
+    #[must_use]
+    pub fn size(value: &Self) -> usize {
         pair_size(value)
     }
-    fn shifted(value: Self, _: usize) -> Result<Self, Flaw> {
-        Ok(value)
+    /// Shows `value` as the group `name` from octet `at`.
+    pub fn show<V: View>(value: &Self, name: Name, at: usize, view: &mut V) {
+        show_pair(value, name, at, view);
     }
-    fn show<V: View>(value: &Self, name: Name, at: usize, bytes: &[u8], view: &mut V) {
-        show_pair(value, name, at, bytes, view);
+}
+
+/// The settings of a SETTINGS frame: where their octets are and how many
+/// settings they hold. Each setting is read from its octets with
+/// [`Setting::parser`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SettingList {
+    /// The octets of every setting, in wire order.
+    pub span: Span,
+    /// The count of settings.
+    pub count: usize,
+}
+impl SettingList {
+    /// No settings.
+    pub const EMPTY: Self = Self {
+        span: Span::EMPTY,
+        count: 0,
+    };
+    /// The list of `count` settings whose octets are at `span`.
+    #[must_use]
+    pub const fn new(span: Span, count: usize) -> Self {
+        Self { span, count }
     }
 }
 
@@ -461,12 +493,12 @@ impl<'a> Layout<'a> for Setting {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Settings {
     /// Entries in wire order.
-    pub entries: List<Setting>,
+    pub entries: SettingList,
 }
 
 /// Incremental reader for one SETTINGS payload.
 pub struct ReadSettings {
-    entry: <Setting as Layout<'static>>::Parser,
+    entry: ReadPair<Setting>,
     ids: [u64; MAX_SETTINGS],
     count: usize,
     used: usize,
@@ -551,7 +583,7 @@ impl Parse for ReadSettings {
         }
         self.done = true;
         self.out = Some(Ok(Fed::Last(Settings {
-            entries: List::new(span_at(0, self.used), self.count),
+            entries: SettingList::new(span_at(0, self.used), self.count),
         })));
         Ok(())
     }
@@ -567,7 +599,7 @@ impl Parse for ReadSettings {
         self.out = None;
     }
     fn show<V: View>(&self, found: &Settings, place: Place<'_>, view: &mut V) {
-        Settings::show_fields(
+        Settings::show(
             found,
             Name::Is("settings"),
             place.fed,
@@ -576,16 +608,15 @@ impl Parse for ReadSettings {
         );
     }
 }
-impl<'a> Layout<'a> for Settings {
-    type Value = Self;
-    type Error = Error;
-    type Parser = ReadSettings;
-    type Emitter = PutBytes<'a>;
-    const EMPTY: Self = Self {
-        entries: List::EMPTY,
+impl Settings {
+    /// No settings.
+    pub const EMPTY: Self = Self {
+        entries: SettingList::EMPTY,
     };
 
-    fn parser() -> ReadSettings {
+    /// A reader for one SETTINGS payload.
+    #[must_use]
+    pub fn parser() -> ReadSettings {
         ReadSettings {
             entry: Setting::parser(),
             ids: [0; MAX_SETTINGS],
@@ -597,7 +628,15 @@ impl<'a> Layout<'a> for Settings {
         }
     }
 
-    fn emitter(value: &Self, bytes: &'a [u8]) -> Result<PutBytes<'a>, Error> {
+    /// An emitter that writes the octets at `value`'s span of `bytes` as
+    /// they are, after a check that they hold its count of settings, each
+    /// allowed, and nothing else.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the span is outside `bytes`, a setting is
+    /// refused, or the count differs.
+    pub fn emitter<'a>(value: &Self, bytes: &'a [u8]) -> Result<PutBytes<'a>, Error> {
         let entries = value.entries.span.of(bytes).ok_or(Flaw::Span)?;
         let mut parser = Self::parser();
         parser.step(Time(0), &mut fictionet_core::Piece::new(entries));
@@ -609,26 +648,80 @@ impl<'a> Layout<'a> for Settings {
         Ok(PutBytes::new(entries))
     }
 
-    fn size(value: &Self) -> usize {
-        Self::wire_size(value)
+    /// The octets `value` takes on the wire.
+    #[must_use]
+    pub const fn size(value: &Self) -> usize {
+        value.entries.span.len()
     }
 
+    /// `value` with its span moved `by` octets later.
     fn shifted(value: Self, by: usize) -> Result<Self, Flaw> {
         Ok(Self {
-            entries: ListOf::<Setting>::shifted(value.entries, by)?,
+            entries: SettingList::new(
+                value.entries.span.shifted(by).ok_or(Flaw::Long)?,
+                value.entries.count,
+            ),
         })
     }
 
-    fn show<V: View>(value: &Self, name: Name, at: usize, bytes: &[u8], view: &mut V) {
-        Self::show_fields(value, name, at, bytes, view);
+    /// Shows `value` as the group `name` from octet `at`, with each setting
+    /// inside it, named by its place. Its span counts in `bytes`.
+    pub fn show<V: View>(value: &Self, name: Name, at: usize, bytes: &[u8], view: &mut V) {
+        view.open(name, span_at(at, value.entries.span.len()));
+        let mut at = at;
+        let mut nth = 0usize;
+        for item in value.entries.items(bytes) {
+            Setting::show(&item, Name::Nth(nth), at, view);
+            at = at.saturating_add(Setting::size(&item));
+            nth = nth.saturating_add(1);
+        }
+        view.close();
     }
 }
-impl Settings {
-    const fn wire_size(value: &Self) -> usize {
-        value.entries.span.len()
+
+impl SettingList {
+    /// The settings, read from `bytes`, which the span counts in.
+    #[must_use]
+    pub fn items<'a>(&self, bytes: &'a [u8]) -> SettingItems<'a> {
+        SettingItems {
+            rest: match self.span.of(bytes) {
+                Some(entries) => entries,
+                None => &[],
+            },
+            left: self.count,
+        }
     }
-    fn show_fields<V: View>(value: &Self, name: Name, at: usize, bytes: &[u8], view: &mut V) {
-        ListOf::<Setting>::show(&value.entries, name, at, bytes, view);
+}
+
+/// The settings of a [`SettingList`], each read from its octets in turn.
+pub struct SettingItems<'a> {
+    rest: &'a [u8],
+    left: usize,
+}
+impl Iterator for SettingItems<'_> {
+    type Item = Setting;
+    /// The next setting, or `None` once the count is read or the octets
+    /// do not hold another whole allowed setting.
+    fn next(&mut self) -> Option<Setting> {
+        if self.left == 0 {
+            return None;
+        }
+        let mut parser = Setting::parser();
+        let mut used = 0;
+        while let Some(&byte) = self.rest.get(used) {
+            parser.byte(byte);
+            used = used.saturating_add(1);
+            if let Some(found) = parser.next() {
+                let (Ok(found), Some(rest)) = (found, self.rest.get(used..)) else {
+                    break;
+                };
+                self.rest = rest;
+                self.left = self.left.saturating_sub(1);
+                return Some(found.found());
+            }
+        }
+        self.left = 0;
+        None
     }
 }
 
@@ -641,14 +734,8 @@ pub struct PushPromise {
     pub field_section: Span,
 }
 impl PushPromise {
-    fn size(&self) -> usize {
+    const fn size(&self) -> usize {
         VarInt::size(&self.push_id).saturating_add(self.field_section.len())
-    }
-    fn shifted(self, by: usize) -> Result<Self, Flaw> {
-        Ok(Self {
-            push_id: self.push_id,
-            field_section: self.field_section.shifted(by).ok_or(Flaw::Long)?,
-        })
     }
     fn emitter<'a>(&self, bytes: &'a [u8]) -> Result<Seq<PutInteger, PutBytes<'a>>, Error> {
         id_then_bytes(self.push_id, self.field_section, bytes)
@@ -674,14 +761,8 @@ pub struct PriorityUpdate {
     pub value: Span,
 }
 impl PriorityUpdate {
-    fn size(&self) -> usize {
+    const fn size(&self) -> usize {
         VarInt::size(&self.element).saturating_add(self.value.len())
-    }
-    fn shifted(self, by: usize) -> Result<Self, Flaw> {
-        Ok(Self {
-            element: self.element,
-            value: self.value.shifted(by).ok_or(Flaw::Long)?,
-        })
     }
     fn emitter<'a>(&self, bytes: &'a [u8]) -> Result<Seq<PutInteger, PutBytes<'a>>, Error> {
         id_then_bytes(self.element, self.value, bytes)
@@ -703,7 +784,7 @@ fn id_then_bytes(
     span: Span,
     bytes: &[u8],
 ) -> Result<Seq<PutInteger, PutBytes<'_>>, Error> {
-    let id = VarInt::emitter(&id, bytes)?;
+    let id = VarInt::emitter(&id)?;
     let octets = span.of(bytes).ok_or(Flaw::Span)?;
     Ok(Seq::new(id, PutBytes::new(octets)))
 }
@@ -723,7 +804,7 @@ fn show_id_then_bytes<V: View>(
         Name::Is(group),
         span_at(at, id_size.saturating_add(span.len())),
     );
-    VarInt::show(&id, Name::Is(id_name), at, bytes, view);
+    VarInt::show(&id, Name::Is(id_name), at, view);
     let field = span_at(at.saturating_add(id_size), span.len());
     let place = Place {
         input: bytes,
@@ -762,7 +843,7 @@ pub enum Payload {
 }
 
 impl Payload {
-    fn size(&self) -> usize {
+    const fn size(&self) -> usize {
         match self {
             Self::Data(s) | Self::Headers(s) | Self::Unknown(s) => s.len(),
             Self::CancelPush(n) | Self::Goaway(n) | Self::MaxPushId(n) => VarInt::size(n),
@@ -810,7 +891,7 @@ enum FrameAt {
 
 /// Incremental reader for one HTTP/3 frame.
 pub struct ReadFrame {
-    head: <FrameHeader as Layout<'static>>::Parser,
+    head: ReadPair<FrameHeader>,
     header: FrameHeader,
     integer: Integer,
     id: VarInt,
@@ -1157,17 +1238,16 @@ impl Emit for PutPayload<'_> {
     }
 }
 
-impl<'a> Layout<'a> for Frame {
-    type Value = Self;
-    type Error = Error;
-    type Parser = ReadFrame;
-    type Emitter = Seq<<FrameHeader as Layout<'a>>::Emitter, PutPayload<'a>>;
-    const EMPTY: Self = Self {
+impl Frame {
+    /// An empty DATA frame.
+    pub const EMPTY: Self = Self {
         header: FrameHeader::EMPTY,
         payload: Payload::Data(Span::EMPTY),
     };
 
-    fn parser() -> ReadFrame {
+    /// A reader for one frame.
+    #[must_use]
+    pub fn parser() -> ReadFrame {
         ReadFrame {
             head: FrameHeader::parser(),
             header: FrameHeader::EMPTY,
@@ -1183,8 +1263,19 @@ impl<'a> Layout<'a> for Frame {
         }
     }
 
-    fn emitter(value: &Self, bytes: &'a [u8]) -> Result<Self::Emitter, Error> {
-        let header = FrameHeader::emitter(&value.header, bytes)?;
+    /// An emitter that writes `value`'s header and then its payload, whose
+    /// spans count in `bytes`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the payload does not fit the frame type, the
+    /// length is not the payload's, a span is outside `bytes`, or a field
+    /// is refused.
+    pub fn emitter<'a>(
+        value: &Self,
+        bytes: &'a [u8],
+    ) -> Result<Seq<Seq<PutInteger, PutInteger>, PutPayload<'a>>, Error> {
+        let header = FrameHeader::emitter(&value.header)?;
         if !value.payload.fits(value.header.kind.value) {
             return Err(Error::Kind);
         }
@@ -1198,7 +1289,7 @@ impl<'a> Layout<'a> for Frame {
                 PutPayload::Bytes(PutBytes::new(s.of(bytes).ok_or(Flaw::Span)?))
             }
             Payload::CancelPush(n) | Payload::Goaway(n) | Payload::MaxPushId(n) => {
-                PutPayload::Id(VarInt::emitter(n, bytes)?)
+                PutPayload::Id(VarInt::emitter(n)?)
             }
             Payload::Settings(s) => PutPayload::Bytes(Settings::emitter(s, bytes)?),
             Payload::PushPromise(p) => PutPayload::PushPromise(p.emitter(bytes)?),
@@ -1220,30 +1311,41 @@ impl<'a> Layout<'a> for Frame {
         Ok(Seq::new(header, payload))
     }
 
-    fn size(value: &Self) -> usize {
+    /// The octets `value` takes on the wire.
+    #[must_use]
+    pub fn size(value: &Self) -> usize {
         Self::wire_size(value)
     }
 
-    fn shifted(mut value: Self, by: usize) -> Result<Self, Flaw> {
+    /// `value` with each span moved `by` octets later: a frame read from
+    /// position `by` of a longer input, with spans counting in that input.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Flaw::Long`] if a span would end past `usize::MAX`.
+    pub fn shifted(mut value: Self, by: usize) -> Result<Self, Flaw> {
         match &mut value.payload {
             Payload::Data(s) | Payload::Headers(s) | Payload::Unknown(s) => {
                 *s = s.shifted(by).ok_or(Flaw::Long)?;
             }
             Payload::Settings(s) => *s = Settings::shifted(*s, by)?,
-            Payload::PushPromise(p) => *p = p.shifted(by)?,
-            Payload::PriorityUpdateRequest(p) | Payload::PriorityUpdatePush(p) => {
-                *p = p.shifted(by)?;
+            Payload::PushPromise(p) => {
+                p.field_section = p.field_section.shifted(by).ok_or(Flaw::Long)?;
             }
-            _ => {}
+            Payload::PriorityUpdateRequest(p) | Payload::PriorityUpdatePush(p) => {
+                p.value = p.value.shifted(by).ok_or(Flaw::Long)?;
+            }
+            Payload::CancelPush(_) | Payload::Goaway(_) | Payload::MaxPushId(_) => {}
         }
         Ok(value)
     }
 
-    fn show<V: View>(value: &Self, name: Name, at: usize, bytes: &[u8], view: &mut V) {
+    /// Shows `value` as the group `name` from octet `at`; its spans count
+    /// in `bytes`.
+    pub fn show<V: View>(value: &Self, name: Name, at: usize, bytes: &[u8], view: &mut V) {
         Self::show_fields(*value, name, at, bytes, view);
     }
-}
-impl Frame {
+
     fn wire_size(value: &Self) -> usize {
         FrameHeader::size(&value.header).saturating_add(value.payload.size())
     }
@@ -1251,7 +1353,7 @@ impl Frame {
         let size = Self::wire_size(&value);
         let header_size = FrameHeader::size(&value.header);
         view.open(name, span_at(at, size));
-        FrameHeader::show(&value.header, Name::Is("header"), at, bytes, view);
+        FrameHeader::show(&value.header, Name::Is("header"), at, view);
         let at = at.saturating_add(header_size);
         match value.payload {
             Payload::Data(s) | Payload::Headers(s) | Payload::Unknown(s) => {
@@ -1265,7 +1367,7 @@ impl Frame {
                 view.close();
             }
             Payload::CancelPush(n) | Payload::Goaway(n) | Payload::MaxPushId(n) => {
-                VarInt::show(&n, Name::Is("id"), at, bytes, view);
+                VarInt::show(&n, Name::Is("id"), at, view);
                 view.close();
             }
             Payload::Settings(s) => {
@@ -1379,70 +1481,62 @@ impl Parse for ReadStreamHeader {
         *self = Self::default();
     }
     fn show<V: View>(&self, found: &StreamHeader, place: Place<'_>, view: &mut V) {
-        StreamHeader::show_fields(
-            found,
-            Name::Is("stream header"),
-            place.fed,
-            fictionet_codec::parse::rest(place.input, place.fed),
-            view,
-        );
+        StreamHeader::show(found, Name::Is("stream header"), place.fed, view);
     }
 }
-impl<'a> Layout<'a> for StreamHeader {
-    type Value = Self;
-    type Error = Flaw;
-    type Parser = ReadStreamHeader;
-    type Emitter = Seq<PutInteger, Each<core::option::IntoIter<PutInteger>>>;
-    const EMPTY: Self = Self {
+impl StreamHeader {
+    /// A stream of type zero with no push identifier.
+    pub const EMPTY: Self = Self {
         kind: VarInt::EMPTY,
         push_id: None,
     };
 
-    fn parser() -> ReadStreamHeader {
+    /// A reader for one unidirectional stream prefix.
+    #[must_use]
+    pub fn parser() -> ReadStreamHeader {
         ReadStreamHeader::default()
     }
 
-    fn emitter(value: &Self, _: &'a [u8]) -> Result<Self::Emitter, Flaw> {
+    /// An emitter that writes `value`'s type and, for a push stream, its
+    /// push identifier.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Flaw::Size`] if a push identifier is present on any type
+    /// but push, or missing on push, or an integer does not fit its width.
+    pub fn emitter(
+        value: &Self,
+    ) -> Result<Seq<PutInteger, Each<core::option::IntoIter<PutInteger>>>, Flaw> {
         if (value.kind.value == 1) != value.push_id.is_some() {
             return Err(Flaw::Size);
         }
-        let kind = VarInt::emitter(&value.kind, &[])?;
+        let kind = VarInt::emitter(&value.kind)?;
         let push_id = match value.push_id {
-            Some(id) => Some(VarInt::emitter(&id, &[])?),
+            Some(id) => Some(VarInt::emitter(&id)?),
             None => None,
         };
         Ok(Seq::new(kind, Each::new(push_id.into_iter())))
     }
 
-    fn size(value: &Self) -> usize {
-        Self::wire_size(value)
-    }
-
-    fn shifted(value: Self, _: usize) -> Result<Self, Flaw> {
-        Ok(value)
-    }
-
-    fn show<V: View>(value: &Self, name: Name, at: usize, bytes: &[u8], view: &mut V) {
-        Self::show_fields(value, name, at, bytes, view);
-    }
-}
-impl StreamHeader {
-    fn wire_size(value: &Self) -> usize {
+    /// The octets `value` takes on the wire.
+    #[must_use]
+    pub const fn size(value: &Self) -> usize {
         let size = VarInt::size(&value.kind);
         let Some(id) = &value.push_id else {
             return size;
         };
         size.saturating_add(VarInt::size(id))
     }
-    fn show_fields<V: View>(value: &Self, name: Name, at: usize, bytes: &[u8], view: &mut V) {
-        view.open(name, span_at(at, Self::wire_size(value)));
-        VarInt::show(&value.kind, Name::Is("type"), at, bytes, view);
+
+    /// Shows `value` as the group `name` from octet `at`.
+    pub fn show<V: View>(value: &Self, name: Name, at: usize, view: &mut V) {
+        view.open(name, span_at(at, Self::size(value)));
+        VarInt::show(&value.kind, Name::Is("type"), at, view);
         if let Some(id) = value.push_id {
             VarInt::show(
                 &id,
                 Name::Is("push id"),
                 at.saturating_add(VarInt::size(&value.kind)),
-                bytes,
                 view,
             );
         }
@@ -1918,17 +2012,16 @@ impl Emit for PutPriority {
     }
 }
 
-impl Layout<'_> for Priority {
-    type Value = Self;
-    type Error = Error;
-    type Parser = ReadPriority;
-    type Emitter = PutPriority;
-    const EMPTY: Self = Self {
+impl Priority {
+    /// No recognized member.
+    pub const EMPTY: Self = Self {
         urgency: None,
         incremental: None,
     };
 
-    fn parser() -> ReadPriority {
+    /// A reader for one Priority dictionary.
+    #[must_use]
+    pub const fn parser() -> ReadPriority {
         ReadPriority {
             out: None,
             at: DictAt::Start,
@@ -1941,7 +2034,12 @@ impl Layout<'_> for Priority {
         }
     }
 
-    fn emitter(value: &Self, _: &[u8]) -> Result<PutPriority, Error> {
+    /// An emitter that writes `value`'s members in their shortest form.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Priority`] if the urgency is above seven.
+    pub fn emitter(value: &Self) -> Result<PutPriority, Error> {
         let digit = match value.urgency {
             Some(u @ 0..=7) => b'0'.checked_add(u).ok_or(Error::Priority)?,
             Some(_) => return Err(Error::Priority),
@@ -1958,7 +2056,9 @@ impl Layout<'_> for Priority {
         Ok(PutPriority { bytes, len, at: 0 })
     }
 
-    fn size(value: &Self) -> usize {
+    /// The octets [`Priority::emitter`] writes for `value`.
+    #[must_use]
+    pub const fn size(value: &Self) -> usize {
         let urgency: usize = if value.urgency.is_some() { 3 } else { 0 };
         let incremental: usize = match value.incremental {
             None => 0,
@@ -1970,11 +2070,8 @@ impl Layout<'_> for Priority {
             .saturating_add(if urgency > 0 && incremental > 0 { 2 } else { 0 })
     }
 
-    fn shifted(value: Self, _: usize) -> Result<Self, Flaw> {
-        Ok(value)
-    }
-
-    fn show<V: View>(value: &Self, name: Name, at: usize, _: &[u8], view: &mut V) {
+    /// Shows `value` as the group `name` from octet `at`.
+    pub fn show<V: View>(value: &Self, name: Name, at: usize, view: &mut V) {
         let span = span_at(at, Self::size(value));
         view.open(name, span);
         if let Some(u) = value.urgency {
@@ -2024,17 +2121,87 @@ mod tests {
         }
         Ok(found)
     }
-    fn check<'wire, L: Layout<'wire>>(
-        value: L::Value,
-        bytes: &'wire [u8],
-    ) -> Result<Vec<u8>, L::Error>
-    where
-        L::Value: PartialEq + core::fmt::Debug,
-        L::Error: From<Flaw>,
-        <L::Parser as Parse>::Error: Into<L::Error>,
-    {
-        let wire = drive::emit_in(L::emitter(&value, bytes)?, 3);
-        assert_eq!(wire.len(), L::size(&value));
+    /// A message the tests write, read back at every cut, and show.
+    trait Message: Sized + PartialEq + core::fmt::Debug {
+        type Error: From<Flaw>;
+        type Parser: Parse<Out = Self, Error: Into<Self::Error>>;
+        type Emitter<'a>: Emit;
+        fn parser() -> Self::Parser;
+        fn emitter<'a>(&self, bytes: &'a [u8]) -> Result<Self::Emitter<'a>, Self::Error>;
+        fn size(&self) -> usize;
+        fn show<V: View>(&self, bytes: &[u8], view: &mut V);
+    }
+    impl Message for Frame {
+        type Error = Error;
+        type Parser = ReadFrame;
+        type Emitter<'a> = Seq<Seq<PutInteger, PutInteger>, PutPayload<'a>>;
+        fn parser() -> ReadFrame {
+            Self::parser()
+        }
+        fn emitter<'a>(&self, bytes: &'a [u8]) -> Result<Self::Emitter<'a>, Error> {
+            Self::emitter(self, bytes)
+        }
+        fn size(&self) -> usize {
+            Self::size(self)
+        }
+        fn show<V: View>(&self, bytes: &[u8], view: &mut V) {
+            Self::show(self, Name::Is("message"), 0, bytes, view);
+        }
+    }
+    impl Message for Settings {
+        type Error = Error;
+        type Parser = ReadSettings;
+        type Emitter<'a> = PutBytes<'a>;
+        fn parser() -> ReadSettings {
+            Self::parser()
+        }
+        fn emitter<'a>(&self, bytes: &'a [u8]) -> Result<PutBytes<'a>, Error> {
+            Self::emitter(self, bytes)
+        }
+        fn size(&self) -> usize {
+            Self::size(self)
+        }
+        fn show<V: View>(&self, bytes: &[u8], view: &mut V) {
+            Self::show(self, Name::Is("message"), 0, bytes, view);
+        }
+    }
+    impl Message for StreamHeader {
+        type Error = Flaw;
+        type Parser = ReadStreamHeader;
+        type Emitter<'a> = Seq<PutInteger, Each<core::option::IntoIter<PutInteger>>>;
+        fn parser() -> ReadStreamHeader {
+            Self::parser()
+        }
+        fn emitter<'a>(&self, _: &'a [u8]) -> Result<Self::Emitter<'a>, Flaw> {
+            Self::emitter(self)
+        }
+        fn size(&self) -> usize {
+            Self::size(self)
+        }
+        fn show<V: View>(&self, _: &[u8], view: &mut V) {
+            Self::show(self, Name::Is("message"), 0, view);
+        }
+    }
+    impl Message for Priority {
+        type Error = Error;
+        type Parser = ReadPriority;
+        type Emitter<'a> = PutPriority;
+        fn parser() -> ReadPriority {
+            Self::parser()
+        }
+        fn emitter(&self, _: &[u8]) -> Result<PutPriority, Error> {
+            Self::emitter(self)
+        }
+        fn size(&self) -> usize {
+            Self::size(self)
+        }
+        fn show<V: View>(&self, _: &[u8], view: &mut V) {
+            Self::show(self, Name::Is("message"), 0, view);
+        }
+    }
+    fn check<L: Message>(value: &L, bytes: &[u8]) -> Result<Vec<u8>, L::Error> {
+        let wire = drive::emit_in(value.emitter(bytes)?, 3);
+        assert_eq!(wire.len(), value.size());
         let mut first = None;
         for cut in 0..=wire.len() {
             let found = read(L::parser(), &wire, cut)
@@ -2047,7 +2214,7 @@ mod tests {
             }
         }
         let mut view = Tree::default();
-        L::show(&value, Name::Is("message"), 0, bytes, &mut view);
+        value.show(bytes, &mut view);
         view.closed();
         if let Some(found) = first {
             let mut view = Tree::default();
@@ -2077,9 +2244,9 @@ mod tests {
         }
     }
     fn raw_frame(kind: u64, bytes: &[u8]) -> Result<Vec<u8>, Error> {
-        let mut wire = drive::emit_in(VarInt::emitter(&integer(kind), &[])?, 3);
+        let mut wire = drive::emit_in(VarInt::emitter(&integer(kind))?, 3);
         wire.extend(drive::emit_in(
-            VarInt::emitter(&integer(bytes.len() as u64), &[])?,
+            VarInt::emitter(&integer(bytes.len() as u64))?,
             3,
         ));
         wire.extend_from_slice(bytes);
@@ -2098,7 +2265,7 @@ mod tests {
                 _ => Payload::Unknown(span(bytes)),
             };
             let value = frame(kind, payload);
-            let wire = check::<Frame>(value, bytes)?;
+            let wire = check::<Frame>(&value, bytes)?;
             let found = read(Frame::parser(), &wire, 3)?.ok_or(Flaw::Short)?;
             let (Payload::Data(payload) | Payload::Headers(payload) | Payload::Unknown(payload)) =
                 found.payload
@@ -2126,10 +2293,10 @@ mod tests {
                     7 => Payload::Goaway(id),
                     _ => Payload::MaxPushId(id),
                 };
-                let wire = check::<Frame>(frame(kind, payload), &[])?;
+                let wire = check::<Frame>(&frame(kind, payload), &[])?;
                 let found = read(Frame::parser(), &wire, 2)?.ok_or(Flaw::Short)?;
                 assert_eq!(found.payload, payload);
-                let mut two = drive::emit_in(VarInt::emitter(&id, &[])?, 1);
+                let mut two = drive::emit_in(VarInt::emitter(&id)?, 1);
                 two.push(0);
                 assert!(read(Frame::parser(), &raw_frame(kind, &two)?, 1).is_err());
             }
@@ -2144,33 +2311,27 @@ mod tests {
         let mut bytes = Vec::new();
         for (id, value) in [(1, 128), (6, 65536), (7, 10), (8, 1), (33, 0)] {
             bytes.extend(drive::emit_in(
-                Setting::emitter(
-                    &Setting {
-                        id: integer(id),
-                        value: integer(value),
-                    },
-                    &[],
-                )?,
+                Setting::emitter(&Setting {
+                    id: integer(id),
+                    value: integer(value),
+                })?,
                 1,
             ));
         }
         let value = Settings {
-            entries: List::new(span(&bytes), 5),
+            entries: SettingList::new(span(&bytes), 5),
         };
-        let wire = check::<Settings>(value, &bytes)?;
+        let wire = check::<Settings>(&value, &bytes)?;
         let found = read(Settings::parser(), &wire, 1)?.ok_or(Flaw::Short)?;
         assert_eq!(found.entries.count, value.entries.count);
-        check::<Frame>(frame(4, Payload::Settings(value)), &bytes)?;
+        check::<Frame>(&frame(4, Payload::Settings(value)), &bytes)?;
         for width in [1, 2, 4, 8] {
             let mut duplicate = bytes.clone();
             duplicate.extend(drive::emit_in(
-                Setting::emitter(
-                    &Setting {
-                        id: VarInt { value: 1, width },
-                        value: integer(99),
-                    },
-                    &[],
-                )?,
+                Setting::emitter(&Setting {
+                    id: VarInt { value: 1, width },
+                    value: integer(99),
+                })?,
                 2,
             ));
             assert!(read(Settings::parser(), &duplicate, 1).is_err());
@@ -2179,13 +2340,10 @@ mod tests {
         let mut too_many = Vec::new();
         for id in 32..32usize.saturating_add(MAX_SETTINGS).saturating_add(1) {
             too_many.extend(drive::emit_in(
-                Setting::emitter(
-                    &Setting {
-                        id: integer(id as u64),
-                        value: integer(0),
-                    },
-                    &[],
-                )?,
+                Setting::emitter(&Setting {
+                    id: integer(id as u64),
+                    value: integer(0),
+                })?,
                 2,
             ));
         }
@@ -2196,25 +2354,19 @@ mod tests {
     fn setting_emitter_checks_http2_ids_and_extended_connect_values() {
         for id in 2..=5 {
             assert!(
-                Setting::emitter(
-                    &Setting {
-                        id: integer(id),
-                        value: integer(0)
-                    },
-                    &[]
-                )
+                Setting::emitter(&Setting {
+                    id: integer(id),
+                    value: integer(0)
+                },)
                 .is_err()
             );
         }
         for value in 0..=2 {
             assert_eq!(
-                Setting::emitter(
-                    &Setting {
-                        id: integer(8),
-                        value: integer(value)
-                    },
-                    &[]
-                )
+                Setting::emitter(&Setting {
+                    id: integer(8),
+                    value: integer(value)
+                },)
                 .is_ok(),
                 (value <= 1)
             );
@@ -2227,7 +2379,7 @@ mod tests {
                 kind: integer(kind),
                 push_id: if kind == 1 { Some(integer(17)) } else { None },
             };
-            let wire = check::<StreamHeader>(value, &[])?;
+            let wire = check::<StreamHeader>(&value, &[])?;
             assert_eq!(read(StreamHeader::parser(), &wire, 3)?, Some(value));
             let mut joined = wire.clone();
             joined.extend_from_slice(b"stream");
@@ -2258,7 +2410,7 @@ mod tests {
                     value: span(bytes),
                 }),
             };
-            let wire = check::<Frame>(frame(kind, payload), bytes)?;
+            let wire = check::<Frame>(&frame(kind, payload), bytes)?;
             let found = read(Frame::parser(), &wire, 1)?.ok_or(Flaw::Short)?;
             let (found_id, body) = match found.payload {
                 Payload::PushPromise(p) => (p.push_id, p.field_section),
@@ -2280,7 +2432,7 @@ mod tests {
             assert!(Frame::emitter(&value, &[]).is_err());
         }
         for bytes in [&[0x7f][..], &[0x80][..], &b"\n"[..]] {
-            let mut body = drive::emit_in(VarInt::emitter(&integer(0), &[])?, 1);
+            let mut body = drive::emit_in(VarInt::emitter(&integer(0))?, 1);
             body.extend_from_slice(bytes);
             assert!(read(Frame::parser(), &raw_frame(0x0f_0701, &body)?, 1).is_err());
         }
@@ -2290,13 +2442,10 @@ mod tests {
     fn frame_kinds_sizes_variants_and_truncation_are_checked() -> Result<(), Error> {
         for kind in [2, 6, 8, 9] {
             assert!(
-                FrameHeader::emitter(
-                    &FrameHeader {
-                        kind: integer(kind),
-                        length: integer(0)
-                    },
-                    &[]
-                )
+                FrameHeader::emitter(&FrameHeader {
+                    kind: integer(kind),
+                    length: integer(0)
+                },)
                 .is_err()
             );
         }
@@ -2308,7 +2457,7 @@ mod tests {
                     kind: integer(kind),
                     length: integer(length),
                 };
-                let wire = drive::emit_in(FrameHeader::emitter(&header, &[])?, 3);
+                let wire = drive::emit_in(FrameHeader::emitter(&header)?, 3);
                 assert_eq!(
                     read(FrameHeader::parser(), &wire, 1)?,
                     Some(header),
@@ -2322,7 +2471,7 @@ mod tests {
                     kind: integer(kind),
                     length: integer(length),
                 };
-                assert!(FrameHeader::emitter(&header, &[]).is_err());
+                assert!(FrameHeader::emitter(&header).is_err());
             }
         }
         let value = frame(0, Payload::Headers(Span::EMPTY));
@@ -2350,7 +2499,7 @@ mod tests {
             assert!(
                 Settings::emitter(
                     &Settings {
-                        entries: List::new(bad, 0)
+                        entries: SettingList::new(bad, 0)
                     },
                     &[]
                 )
@@ -2368,7 +2517,7 @@ mod tests {
                     urgency,
                     incremental,
                 };
-                let wire = check::<Priority>(value, &[])?;
+                let wire = check::<Priority>(&value, &[])?;
                 assert_eq!(priority(&wire)?, value);
                 let other =
                     quiche::h3::Priority::try_from(wire.as_slice()).map_err(|_| Error::Priority)?;
@@ -2381,13 +2530,10 @@ mod tests {
             }
         }
         assert!(
-            Priority::emitter(
-                &Priority {
-                    urgency: Some(8),
-                    incremental: None
-                },
-                &[]
-            )
+            Priority::emitter(&Priority {
+                urgency: Some(8),
+                incremental: None
+            },)
             .is_err()
         );
         for source in [
@@ -2560,11 +2706,8 @@ mod tests {
             assert!(pieces > 256, "read in {pieces} pieces");
         }
         let over = |kind: u64, length: usize| -> Result<Result<Option<Frame>, Error>, Error> {
-            let mut wire = drive::emit_in(VarInt::emitter(&integer(kind), &[])?, 3);
-            wire.extend(drive::emit_in(
-                VarInt::emitter(&integer(length as u64), &[])?,
-                3,
-            ));
+            let mut wire = drive::emit_in(VarInt::emitter(&integer(kind))?, 3);
+            wire.extend(drive::emit_in(VarInt::emitter(&integer(length as u64))?, 3));
             Ok(read(Frame::parser(), &wire, 1))
         };
         assert_eq!(over(4, MAX_SETTINGS_BYTES + 1)?, Err(Error::Limit));
