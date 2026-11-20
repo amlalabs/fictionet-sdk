@@ -166,6 +166,9 @@ def singletonSource (α : Type) : Source (Option α) α where
   next x := ok (x, none)
   ready x := ok (Slice.from x.toList (by cases x <;> simp; scalar_tac))
   skip x n := ok (if n.val = 0 then x else none)
+  front x := ok x
+  discard _ := ok none
+  octets := Source.octets.default α
 
 def receive (s : Runtime) (r : byte_stream.octets.Octets Buffer) :=
   Http1.Insts.Fictionet_coreSMUpEvent.step refBuf mutBuf cloneBuf fields knowledge clock
