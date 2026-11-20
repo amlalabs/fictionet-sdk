@@ -146,37 +146,53 @@ theorem is_field_byte_spec (b : U8) :
   exact by_octet (fun b => (b = 9#u8) || ((b >= 32#u8) && (b != 127#u8))) fieldByte
     (by decide +kernel) b
 
+/-- The octet of value `n`, as a translated octet. -/
+theorem u8_of_val (b : U8) : (⟨BitVec.ofNat 8 b.val⟩ : U8) = b := by
+  have hb : b.val < 256 := by scalar_tac
+  apply UScalar.eq_of_val_eq
+  show (BitVec.ofNat 8 b.val).toNat = b.val
+  rw [BitVec.toNat_ofNat]
+  exact Nat.mod_eq_of_lt hb
+
+theorem u8_cast_usize (b : U8) : (UScalar.cast .Usize b).val = b.val := by
+  apply UScalar.cast_val_mod_pow_greater_numBits_eq
+  simp only [UScalarTy.numBits]
+  cases System.Platform.numBits_eq <;> simp_all
+
 /-- unreserved / sub-delims. -/
 def nameByte (x : Http1Spec.Byte) : Bool := Http1Spec.isUnreserved x || Http1Spec.isSubDelim x
 
+/-- The name table holds `nameByte` at each of the 256 octets, checked one
+octet at a time. -/
+theorem name_table : ∀ n : Fin 256,
+    http1.class.NAME.val[n.val]? = some (nameByte (specByte ⟨BitVec.ofNat 8 n.val⟩)) := by
+  decide +kernel
+
 theorem is_name_byte_spec (b : U8) :
     http1.class.is_name_byte b = ok (nameByte (specByte b)) := by
-  unfold http1.class.is_name_byte
-  rw [is_alpha_spec, is_digit_spec]
-  simp only [lift, bind_ok]
-  congr 1
-  rw [← octet_specByte b]
-  generalize specByte b = x
-  simp only [specByte_octet]
-  revert x
-  decide +kernel
+  have hb : b.val < 256 := by scalar_tac
+  have ht := name_table ⟨b.val, hb⟩
+  simp only [u8_of_val] at ht
+  simp only [http1.class.is_name_byte, lift, bind_ok, Array.index_usize,
+    Array.getElem?_Usize_eq, u8_cast_usize, ht]
 
 /-- The single octets of a path: unreserved / sub-delims / ":" / "@" / "/". -/
 def pathByte (x : Http1Spec.Byte) : Bool :=
   Http1Spec.isUnreserved x || Http1Spec.isSubDelim x || x == Http1Spec.bColon ||
     x == Http1Spec.bAt || x == Http1Spec.bSlash
 
+/-- The path table holds `pathByte` at each of the 256 octets. -/
+theorem path_table : ∀ n : Fin 256,
+    http1.class.PATH.val[n.val]? = some (pathByte (specByte ⟨BitVec.ofNat 8 n.val⟩)) := by
+  decide +kernel
+
 theorem is_path_byte_spec (b : U8) :
     http1.class.is_path_byte b = ok (pathByte (specByte b)) := by
-  unfold http1.class.is_path_byte
-  rw [is_alpha_spec]
-  simp only [lift, bind_ok]
-  congr 1
-  rw [← octet_specByte b]
-  generalize specByte b = x
-  simp only [specByte_octet]
-  revert x
-  decide +kernel
+  have hb : b.val < 256 := by scalar_tac
+  have ht := path_table ⟨b.val, hb⟩
+  simp only [u8_of_val] at ht
+  simp only [http1.class.is_path_byte, lift, bind_ok, Array.index_usize,
+    Array.getElem?_Usize_eq, u8_cast_usize, ht]
 
 /-- The single octets of a query: those of a path, and "?". -/
 def queryByte (x : Http1Spec.Byte) : Bool := pathByte x || x == Http1Spec.bQuestion
