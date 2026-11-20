@@ -8,8 +8,6 @@
 //! bytes of a choice the RFC leaves open.
 
 use fictionet_codec::parse::Span;
-use fictionet_codec::{Fed, Layout};
-use fictionet_core::{Piece, SM, Source, Time};
 use fictionet_proto_ssh::ident::{
     self, IdentError, IdentMode, MAX_LINE, ServerLine, recv_client_ident, recv_server_ident,
     recv_server_line,
@@ -576,14 +574,9 @@ const fn openssh_lists() -> [&'static [u8]; 10] {
 
 /// The decoded message, or the decoder's error.
 fn decode(payload: &[u8]) -> Result<Message, Error> {
-    let mut parser = Message::parser();
-    parser.step(Time(0), &mut Piece::new(payload));
-    match parser.next() {
-        Some(Ok(Fed::Last(m))) => Ok(m),
-        Some(Ok(Fed::More(_))) => panic!("a whole payload decodes in one part"),
-        Some(Err(error)) => Err(error),
-        None => Err(Error::Length),
-    }
+    let (message, end) = Message::parse(payload)?;
+    assert_eq!(end, payload.len(), "the message takes the whole payload");
+    Ok(message)
 }
 
 /// RFC 4253 section 7.1: the KEXINIT an OpenSSH 10.6 client sends decodes,

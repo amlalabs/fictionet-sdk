@@ -23,7 +23,7 @@ noncomputable section
 
 namespace fictionet_proto_ssh
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh::Boolean}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh.rs' -/
+    Source: 'protocols/ssh/src/ssh.rs' -/
 @[reducible]
 def ssh.Boolean.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq ssh.Boolean := {

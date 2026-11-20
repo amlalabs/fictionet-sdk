@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
+public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -23,7 +24,7 @@ noncomputable section
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::authentication::Request]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/authentication.rs'
+    Source: 'protocols/ssh/src/ssh/authentication.rs'
     Visibility: public -/
 structure ssh.authentication.Request where
   user : fictionet_codec.parse.Span
@@ -31,13 +32,89 @@ structure ssh.authentication.Request where
   method : fictionet_codec.parse.Span
   data : fictionet_codec.parse.Span
 
-/-- [fictionet_proto_ssh::ssh::authentication::{fictionet_proto_ssh::ssh::authentication::Request}::CODEC::At]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/authentication.rs' -/
-@[discriminant isize]
-inductive ssh.authentication.Request.CODEC.At where
-| user : ssh.authentication.Request.CODEC.At
-| service : ssh.authentication.Request.CODEC.At
-| method : ssh.authentication.Request.CODEC.At
-| data : ssh.authentication.Request.CODEC.At
+/-- [fictionet_proto_ssh::ssh::authentication::{impl core::clone::Clone for fictionet_proto_ssh::ssh::authentication::Request}::clone]:
+    Source: 'protocols/ssh/src/ssh/authentication.rs'
+    Visibility: public -/
+def ssh.authentication.Request.Insts.CoreCloneClone.clone
+  (self : ssh.authentication.Request) : Result ssh.authentication.Request := do
+  ok self
+
+/-- Trait implementation: [fictionet_proto_ssh::ssh::authentication::{impl core::clone::Clone for fictionet_proto_ssh::ssh::authentication::Request}]
+    Source: 'protocols/ssh/src/ssh/authentication.rs' -/
+@[reducible]
+def ssh.authentication.Request.Insts.CoreCloneClone : core.clone.Clone
+  ssh.authentication.Request := {
+  clone := ssh.authentication.Request.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_proto_ssh::ssh::authentication::{impl core::marker::Copy for fictionet_proto_ssh::ssh::authentication::Request}]
+    Source: 'protocols/ssh/src/ssh/authentication.rs' -/
+@[reducible]
+def ssh.authentication.Request.Insts.CoreMarkerCopy : core.marker.Copy
+  ssh.authentication.Request := {
+  cloneInst := ssh.authentication.Request.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [fictionet_proto_ssh::ssh::authentication::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh::authentication::Request}]
+    Source: 'protocols/ssh/src/ssh/authentication.rs' -/
+@[reducible]
+def ssh.authentication.Request.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq ssh.authentication.Request := {
+}
+
+/-- [fictionet_proto_ssh::ssh::authentication::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh::authentication::Request> for fictionet_proto_ssh::ssh::authentication::Request}::eq]:
+    Source: 'protocols/ssh/src/ssh/authentication.rs'
+    Visibility: public -/
+def ssh.authentication.Request.Insts.CoreCmpPartialEqRequest.eq
+  (self : ssh.authentication.Request) (other : ssh.authentication.Request) :
+  Result Bool
+  := do
+  let b ←
+    fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.user
+      other.user
+  if b
+  then
+    let b1 ←
+      fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.service
+        other.service
+    if b1
+    then
+      let b2 ←
+        fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.method
+          other.method
+      if b2
+      then
+        fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.data
+          other.data
+      else ok false
+    else ok false
+  else ok false
+
+/-- Trait implementation: [fictionet_proto_ssh::ssh::authentication::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh::authentication::Request> for fictionet_proto_ssh::ssh::authentication::Request}]
+    Source: 'protocols/ssh/src/ssh/authentication.rs' -/
+@[reducible]
+impl_def ssh.authentication.Request.Insts.CoreCmpPartialEqRequest :
+  core.cmp.PartialEq ssh.authentication.Request ssh.authentication.Request := {
+  eq := ssh.authentication.Request.Insts.CoreCmpPartialEqRequest.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    ssh.authentication.Request.Insts.CoreCmpPartialEqRequest
+}
+
+/-- [fictionet_proto_ssh::ssh::authentication::{impl core::cmp::Eq for fictionet_proto_ssh::ssh::authentication::Request}::assert_fields_are_eq]:
+    Source: 'protocols/ssh/src/ssh/authentication.rs'
+    Visibility: public -/
+def ssh.authentication.Request.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : ssh.authentication.Request) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [fictionet_proto_ssh::ssh::authentication::{impl core::cmp::Eq for fictionet_proto_ssh::ssh::authentication::Request}]
+    Source: 'protocols/ssh/src/ssh/authentication.rs' -/
+@[reducible]
+def ssh.authentication.Request.Insts.CoreCmpEq : core.cmp.Eq
+  ssh.authentication.Request := {
+  partialEqInst := ssh.authentication.Request.Insts.CoreCmpPartialEqRequest
+  assert_fields_are_eq :=
+    ssh.authentication.Request.Insts.CoreCmpEq.assert_fields_are_eq
+}
 
 end fictionet_proto_ssh
