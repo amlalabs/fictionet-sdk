@@ -10,7 +10,7 @@ public import FictionetProtoHttp2.Groups.http2_ErrorCode
 public import FictionetProtoHttp2.Groups.http2_Error
 public import FictionetProtoHttp2.Groups.http2_Preface
 public import FictionetProtoHttp2.Groups.http2_DependencyWord
-public import FictionetProtoHttp2.Groups.http2_valid_setting
+public import FictionetProtoHttp2.Groups.http2_setting_fault
 public import FictionetProtoHttp2.Groups.http2_Setting
 public import FictionetProtoHttp2.Groups.http2_FrameHeader
 public import FictionetProtoHttp2.Groups.http2_defined_flags
@@ -27,6 +27,9 @@ public import FictionetProtoHttp2.Groups.http2_Payload
 public import FictionetProtoHttp2.Groups.http2_State
 public import FictionetProtoHttp2.Groups.http2_dependency
 public import FictionetProtoHttp2.Groups.http2_FrameParser_Insts_Fictionet_codecParseBytewise_full
+public import FictionetProtoHttp2.Groups.http2_FrameParser_settle
+public import FictionetProtoHttp2.Groups.http2_FrameParser_read_fields_loop
+public import FictionetProtoHttp2.Groups.http2_FrameParser_read_header
 public import FictionetProtoHttp2.Groups.http2_FrameParser_Insts_Fictionet_coreSourceResultFedFrameError_next
 public import FictionetProtoHttp2.Groups.http2_show_bytes
 public import FictionetProtoHttp2.Groups.http2_FrameParser_Insts_Fictionet_codecParseParseFrameError_reset

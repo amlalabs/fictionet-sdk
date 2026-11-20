@@ -202,7 +202,13 @@ fn authorities_and_paths() {
         (b":authority", b"u@ex.com"),
     ];
     assert_eq!(run(Site::Request, &ftp), PLAIN);
-    let options = [(&b":method"[..], &b"OPTIONS"[..]), HTTPS, (b":path", b"*")];
+    // RFC 9113 section 8.3.1: an https request carries an authority.
+    let options = [
+        (&b":method"[..], &b"OPTIONS"[..]),
+        HTTPS,
+        (b":path", b"*"),
+        (b":authority", b"ex.com"),
+    ];
     assert_eq!(run(Site::Request, &options), PLAIN);
     let paths: [(&[u8], &[u8], Says); 6] = [
         (b"https", b"*", Says::Malformed),
@@ -213,7 +219,12 @@ fn authorities_and_paths() {
         (b"https", b"/a?b?c", PLAIN),
     ];
     for (scheme, path, says) in paths {
-        let fields = [GET, (b":scheme", scheme), (b":path", path)];
+        let fields = [
+            GET,
+            (b":scheme", scheme),
+            (b":path", path),
+            (b":authority", b"ex.com"),
+        ];
         assert_eq!(run(Site::Request, &fields), says);
     }
 }

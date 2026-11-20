@@ -34,3 +34,5 @@ package httpEngineProofs where
 @[default_target] lean_lib Http1SendFacts
 
 @[default_target] lean_lib Http1Refines
+
+@[default_target] lean_lib Http1FieldFacts

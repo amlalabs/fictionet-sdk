@@ -43,6 +43,7 @@ public import FictionetEngineHttp2.Groups.fields_one_loop
 public import FictionetEngineHttp2.Groups.fields_token_loop
 public import FictionetEngineHttp2.Groups.fields_authorities_valid_loop
 public import FictionetEngineHttp2.Groups.fields_authorities_connect_loop
+public import FictionetEngineHttp2.Groups.fields_nonempty_values_loop
 public import FictionetEngineHttp2.Groups.fields_status
 public import FictionetEngineHttp2.Groups.fields_significant_loop
 public import FictionetEngineHttp2.Groups.fields_declared_loop
@@ -84,7 +85,7 @@ public import FictionetEngineHttp2.Groups.hpack_Table_evict_oldest
 public import FictionetEngineHttp2.Groups.hpack_Table_set_limit
 public import FictionetEngineHttp2.Groups.hpack_Table_copy_out
 public import FictionetEngineHttp2.Groups.hpack_put_static
-public import FictionetEngineHttp2.Groups.hpack_take_symbols_loop
+public import FictionetEngineHttp2.Groups.hpack_put_huffman
 public import FictionetEngineHttp2.Groups.hpack_Table_size_update
 public import FictionetEngineHttp2.Groups.MAX_WINDOW
 public import FictionetEngineHttp2.Groups.PING_LIMIT

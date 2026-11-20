@@ -1073,32 +1073,24 @@ def http3.ReadSettings.Insts.Fictionet_codecParseParseSettingsError.show
   http3.Settings.show_fields fictionet_codecviewViewInst found
     (fictionet_codec.view.Name.Is (toStr "settings")) place.fed s view
 
-/-- [fictionet_proto_http3::http3::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::Settings, fictionet_proto_http3::http3::Error, fictionet_proto_http3::http3::ReadSettings, fictionet_codec::emit::PutBytes<'a>, fictionet_proto_http3::http3::Error> for fictionet_proto_http3::http3::Settings}::parser]:
-    Source: 'protocols/http3/src/http3.rs'
-    Visibility: public -/
-def
-  http3.Settings.Insts.Fictionet_codecLayoutLayoutASettingsErrorReadSettingsPutBytesError.parser
-  : Result http3.ReadSettings := do
-  let r ←
-    http3.Setting.Insts.Fictionet_codecLayoutLayoutASettingErrorRecordSettingErrorSeenPartsSeqPutIntegerPutIntegerError.parser
-  let a := Array.repeat 128#usize 0#u64
-  ok
-    {
-      entry := r,
-      ids := a,
-      count := 0#usize,
-      used := 0#usize,
-      boundary := 0#usize,
-      done := false,
-      out := none
-    }
-
 /-- [fictionet_proto_http3::http3::{impl fictionet_codec::parse::Parse<fictionet_proto_http3::http3::Settings, fictionet_proto_http3::http3::Error> for fictionet_proto_http3::http3::ReadSettings}::reset]:
     Source: 'protocols/http3/src/http3.rs'
     Visibility: public -/
 def http3.ReadSettings.Insts.Fictionet_codecParseParseSettingsError.reset
   (self : http3.ReadSettings) : Result http3.ReadSettings := do
-  http3.Settings.Insts.Fictionet_codecLayoutLayoutASettingsErrorReadSettingsPutBytesError.parser
+  let r ←
+    http3.Setting.Insts.Fictionet_codecLayoutLayoutASettingErrorRecordSettingErrorSeenPartsSeqPutIntegerPutIntegerError.parser
+  ok
+    {
+      self
+        with
+        entry := r,
+        count := 0#usize,
+        used := 0#usize,
+        boundary := 0#usize,
+        done := false,
+        out := none
+    }
 
 /-- [fictionet_proto_http3::http3::{impl fictionet_codec::parse::Parse<fictionet_proto_http3::http3::Settings, fictionet_proto_http3::http3::Error> for fictionet_proto_http3::http3::ReadSettings}::end]:
     Source: 'protocols/http3/src/http3.rs'
@@ -1196,6 +1188,26 @@ def
   http3.Settings.Insts.Fictionet_codecLayoutLayoutASettingsErrorReadSettingsPutBytesError.size
   (value : http3.Settings) : Result Std.Usize := do
   http3.Settings.wire_size value
+
+/-- [fictionet_proto_http3::http3::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::Settings, fictionet_proto_http3::http3::Error, fictionet_proto_http3::http3::ReadSettings, fictionet_codec::emit::PutBytes<'a>, fictionet_proto_http3::http3::Error> for fictionet_proto_http3::http3::Settings}::parser]:
+    Source: 'protocols/http3/src/http3.rs'
+    Visibility: public -/
+def
+  http3.Settings.Insts.Fictionet_codecLayoutLayoutASettingsErrorReadSettingsPutBytesError.parser
+  : Result http3.ReadSettings := do
+  let r ←
+    http3.Setting.Insts.Fictionet_codecLayoutLayoutASettingErrorRecordSettingErrorSeenPartsSeqPutIntegerPutIntegerError.parser
+  let a := Array.repeat 128#usize 0#u64
+  ok
+    {
+      entry := r,
+      ids := a,
+      count := 0#usize,
+      used := 0#usize,
+      boundary := 0#usize,
+      done := false,
+      out := none
+    }
 
 /-- [fictionet_proto_http3::http3::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::Settings, fictionet_proto_http3::http3::Error, fictionet_proto_http3::http3::ReadSettings, fictionet_codec::emit::PutBytes<'a>, fictionet_proto_http3::http3::Error> for fictionet_proto_http3::http3::Settings}::emitter]:
     Source: 'protocols/http3/src/http3.rs'

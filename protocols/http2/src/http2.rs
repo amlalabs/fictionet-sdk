@@ -95,8 +95,11 @@ pub enum Error {
     Priority,
     /// The frame used a flag outside the defined mask.
     Flags,
-    /// A setting value was invalid for its identifier.
+    /// A setting value was invalid for its identifier (`PROTOCOL_ERROR`).
     Setting,
+    /// `SETTINGS_INITIAL_WINDOW_SIZE` was above 2^31-1 (RFC 9113 section
+    /// 6.5.2, `FLOW_CONTROL_ERROR`).
+    SettingWindow,
     /// The flow-control increment was zero or too large.
     Window,
     /// An opaque payload used a known frame type.
@@ -129,6 +132,7 @@ impl core::fmt::Display for Error {
             Self::Priority => "priority fields disagree with their flag",
             Self::Flags => "unused HTTP/2 flags",
             Self::Setting => "invalid HTTP/2 setting",
+            Self::SettingWindow => "HTTP/2 initial window size above 2^31-1",
             Self::Window => "invalid HTTP/2 window increment",
             Self::Kind => "known HTTP/2 type with unknown payload",
             Self::Shape(_) => "invalid HTTP/2 field shape",
@@ -162,12 +166,25 @@ layout! {
         weight: u8,
     }
 }
-const fn valid_setting(id: u16, value: u32) -> bool {
+/// The refusal of a setting's value, or `None` when the value is allowed
+/// (RFC 9113 section 6.5.2, RFC 8441 section 3). `INITIAL_WINDOW_SIZE` above
+/// 2^31-1 is a `FLOW_CONTROL_ERROR`, so it has its own refusal; `ENABLE_PUSH`,
+/// `MAX_FRAME_SIZE` and `ENABLE_CONNECT_PROTOCOL` out of range are `PROTOCOL_ERROR`.
+const fn setting_fault(id: u16, value: u32) -> Option<Error> {
     match id {
-        2 | 8 => value <= 1,
-        4 => value <= MAX_WINDOW,
-        5 => value >= DEFAULT_FRAME_SIZE as u32 && value <= MAX_FRAME_SIZE as u32,
-        _ => true,
+        2 | 8 if value > 1 => Some(Error::Setting),
+        4 if value > MAX_WINDOW => Some(Error::SettingWindow),
+        5 if value < DEFAULT_FRAME_SIZE as u32 || value > MAX_FRAME_SIZE as u32 => {
+            Some(Error::Setting)
+        }
+        _ => None,
+    }
+}
+/// The refusal [`setting_fault`] gives for a value it refuses.
+const fn setting_refusal(id: u16, value: u32) -> Error {
+    match setting_fault(id, value) {
+        Some(fault) => fault,
+        None => Error::Setting,
     }
 }
 layout! {
@@ -176,7 +193,10 @@ layout! {
         /// Registered or unrecognized setting identifier.
         id: u16 be,
         /// Value interpreted according to the identifier.
-        value: u32 be where { valid_setting(id, value), else Error::Setting },
+        value: u32 be where {
+            setting_fault(id, value).is_none(),
+            else setting_refusal(id, value)
+        },
     }
 }
 
@@ -588,8 +608,10 @@ impl FrameParser {
                     self.setting = self.setting << 8 | u64::from(byte);
                     self.setting_read = self.setting_read.saturating_add(1);
                     if self.setting_read == 6 {
-                        if !valid_setting((self.setting >> 32) as u16, self.setting as u32) {
-                            return Err(Error::Setting);
+                        if let Some(fault) =
+                            setting_fault((self.setting >> 32) as u16, self.setting as u32)
+                        {
+                            return Err(fault);
                         }
                         self.setting = 0;
                         self.setting_read = 0;
@@ -624,7 +646,131 @@ impl Bytewise for FrameParser {
         }
     }
 
+    /// The frame header, its fixed fields and whole SETTINGS entries from
+    /// the slice where they are in it, then the rest of a payload the
+    /// reader only spans; each part reaches the state the octets would reach
+    /// one at a time.
     fn run(&mut self, bytes: &[u8]) -> usize {
+        let mut taken = 0;
+        if !self.full() && self.state == State::Header && self.read == 0 {
+            taken = self.read_header(bytes);
+        }
+        if !self.full() && self.state == State::Fields {
+            taken += self.read_fields(rest(bytes, taken));
+        }
+        if !self.full() && self.state == State::Body && self.seen.kind == 4 {
+            taken += self.read_settings(rest(bytes, taken));
+        }
+        taken + self.span_body(rest(bytes, taken))
+    }
+}
+
+impl FrameParser {
+    /// What `byte` does with an octet's outcome.
+    fn settle(&mut self, outcome: Result<(), Error>) {
+        if let Err(error) = outcome {
+            self.state = State::Given;
+            self.out = Some(Err(error));
+        }
+    }
+
+    /// The nine-octet header from the start of `bytes`, when all of it is
+    /// there: what the header parser gives on those octets, then the frame
+    /// it begins (RFC 9113 section 4.1).
+    fn read_header(&mut self, bytes: &[u8]) -> usize {
+        let Some(octets) = bytes.get(..HEADER_LEN) else {
+            return 0;
+        };
+        let word = u32::from(octets[0]) << 16 | u32::from(octets[1]) << 8 | u32::from(octets[2]);
+        let stream = u32::from(octets[5]) << 24
+            | u32::from(octets[6]) << 16
+            | u32::from(octets[7]) << 8
+            | u32::from(octets[8]);
+        self.read = HEADER_LEN;
+        self.header.read = HEADER_LEN as u8;
+        self.header.given = true;
+        self.seen = FrameHeader {
+            length: word,
+            kind: octets[3],
+            flags: octets[4],
+            stream: stream & MAX_WINDOW,
+        };
+        self.header.header = self.seen;
+        let outcome = match self.seen.fields() {
+            Ok(want) => {
+                self.want = want;
+                self.state = State::Fields;
+                self.advance()
+            }
+            Err(error) => Err(error),
+        };
+        self.settle(outcome);
+        HEADER_LEN
+    }
+
+    /// The fixed fields still to come, when all of them are in `bytes`:
+    /// the pad length first for a padded frame, the rest as one big-endian
+    /// number (RFC 9113 section 6).
+    fn read_fields(&mut self, bytes: &[u8]) -> usize {
+        let count = self.want - self.fields_read;
+        let Some(octets) = bytes.get(..count) else {
+            return 0;
+        };
+        let Some(read) = self.read.checked_add(count) else {
+            return 0;
+        };
+        let padded = matches!(self.seen.kind, 0 | 1 | 5) && self.seen.flags & 8 != 0;
+        let mut i = 0;
+        while i < octets.len() {
+            if self.fields_read == 0 && padded {
+                self.pad = usize::from(octets[i]);
+            } else {
+                self.fields = self.fields << 8 | u64::from(octets[i]);
+            }
+            self.fields_read += 1;
+            i += 1;
+        }
+        self.read = read;
+        let outcome = self.advance();
+        self.settle(outcome);
+        count
+    }
+
+    /// Whole six-octet SETTINGS entries from `bytes`, each value checked
+    /// (RFC 9113 section 6.5.2), while the reader is between entries.
+    fn read_settings(&mut self, bytes: &[u8]) -> usize {
+        let mut taken = 0;
+        while self.setting_read == 0 && self.left >= 6 {
+            let Some(octets) = rest(bytes, taken).get(..6) else {
+                break;
+            };
+            let Some(read) = self.read.checked_add(6) else {
+                break;
+            };
+            let id = u16::from(octets[0]) << 8 | u16::from(octets[1]);
+            let value = u32::from(octets[2]) << 24
+                | u32::from(octets[3]) << 16
+                | u32::from(octets[4]) << 8
+                | u32::from(octets[5]);
+            self.read = read;
+            taken += 6;
+            if let Some(fault) = setting_fault(id, value) {
+                // As the octet path leaves it: the entry's last octet read, not
+                // yet counted off the payload.
+                self.left -= 5;
+                self.settle(Err(fault));
+                return taken;
+            }
+            self.left -= 6;
+        }
+        let outcome = self.advance();
+        self.settle(outcome);
+        taken
+    }
+
+    /// The payload octets of a frame other than SETTINGS, which the reader
+    /// only spans, taken in one go.
+    fn span_body(&mut self, bytes: &[u8]) -> usize {
         if self.full() || self.state != State::Body || self.seen.kind == 4 {
             return 0;
         }
@@ -1138,5 +1284,79 @@ mod tests {
         assert_eq!(input.as_ref(), []);
         assert!(parser.next().is_some());
         Ok(())
+    }
+
+    /// What one reader does with `wire`: the outcome, the octets taken and
+    /// whether it then ends cleanly, given the whole slice (`run` reads what
+    /// it can from it) or one octet at a time (`byte` only).
+    fn outcome(wire: &[u8], whole: bool) -> (Option<Result<Fed<Frame>, Error>>, usize, bool) {
+        let mut parser = Frame::parser();
+        let taken = if whole {
+            let mut piece = Piece::new(wire);
+            parser.step(Time(0), &mut piece);
+            wire.len() - piece.len()
+        } else {
+            let mut taken = 0;
+            for &octet in wire {
+                if parser.full() {
+                    break;
+                }
+                parser.byte(octet);
+                taken += 1;
+            }
+            taken
+        };
+        let found = parser.next();
+        (found, taken, parser.end().is_ok())
+    }
+
+    /// The slice path (the header, the fixed fields and whole SETTINGS
+    /// entries read from the slice, the rest of a payload spanned) ends where
+    /// the octet path ends, with the same frame or refusal: for every frame
+    /// type, padded and not, refused headers, fields and setting values, and
+    /// cut frames.
+    #[test]
+    fn the_slice_path_reads_what_the_octet_path_reads() {
+        let frames: [(u8, u8, u32, &[u8]); 24] = [
+            (0, 0, 1, b"data"),
+            (0, 8, 1, &[2, b'd', 0, 0]),
+            (0, 8, 1, &[9, b'd']),
+            (0, 8, 1, &[1, b'd', 1]),
+            (1, 4, 1, b"\x82"),
+            (1, 0x2c, 3, &[1, 0x80, 0, 0, 1, 15, 0x82, 0]),
+            (2, 0, 1, &[0, 0, 0, 3, 7]),
+            (2, 0, 1, &[0, 0, 3]),
+            (3, 0, 1, &[0, 0, 0, 8]),
+            (4, 0, 0, &[0, 3, 0, 0, 0, 100, 0, 4, 0, 1, 0, 0]),
+            (4, 0, 0, &[0, 4, 0x80, 0, 0, 0]),
+            (4, 0, 0, &[0, 2, 0, 0, 0, 2]),
+            (4, 0, 0, &[0, 5, 0, 0, 0x3f, 0xff, 0, 1, 0, 0, 0, 0]),
+            (4, 1, 0, &[]),
+            (4, 0, 0, &[0, 1, 0]),
+            (4, 0, 1, &[]),
+            (5, 4, 1, &[0, 0, 0, 2, 0x82]),
+            (5, 4, 1, &[0, 0, 0, 0]),
+            (6, 0, 0, b"opaque!!"),
+            (6, 1, 0, b"opaque"),
+            (7, 0, 0, &[0, 0, 0, 3, 0, 0, 0, 0, b'x']),
+            (8, 0, 1, &[0, 0, 0, 0]),
+            (8, 0, 0, &[0x80, 0, 0, 9]),
+            (9, 4, 1, b"\x82"),
+        ];
+        let mut cases = 0;
+        for (kind, flags, stream, payload) in frames {
+            let length = u32::try_from(payload.len()).unwrap_or(0);
+            let [_, high, middle, low] = length.to_be_bytes();
+            let mut wire = vec![high, middle, low, kind, flags];
+            wire.extend_from_slice(&stream.to_be_bytes());
+            wire.extend_from_slice(payload);
+            wire.extend_from_slice(b"next");
+            for end in 0..=wire.len() {
+                let part = &wire[..end];
+                assert_eq!(outcome(part, true), outcome(part, false), "{kind} {flags} {end}");
+                cases += 1;
+            }
+        }
+        assert!(cases > 300, "{cases} cases");
     }
 }

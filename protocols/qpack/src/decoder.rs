@@ -26,7 +26,7 @@ use alloc::vec::Vec;
 use fictionet_codec::parse::{Bytewise, Fed};
 use fictionet_core::Source;
 use fictionet_proto_hpack::table::Table;
-use fictionet_proto_huffman::huffman::Decode;
+use fictionet_proto_huffman::huffman::{decode_into, decoded_len};
 use fictionet_proto_prefix_int::prefix_int::Integer;
 
 /// The largest integer a reader accepts, 2^62 - 1: RFC 9204 section 4.1.1
@@ -244,62 +244,17 @@ fn read_str(block: &[u8], at: usize, prefix: u8, limits: Limits) -> Result<(Text
 /// RFC 7541 section 5.2 and Appendix B: the length of the string the
 /// Huffman-coded octets `start..end` decode to.
 fn huffman_length(block: &[u8], start: usize, end: usize) -> Result<usize, Fail> {
-    let mut decode = Decode::new();
-    let mut count = 0;
-    let mut at = start;
-    while at < end {
-        decode.byte(block[at]);
-        match drain_count(&mut decode, count) {
-            Ok(counted) => count = counted,
-            Err(fail) => return Err(fail),
-        }
-        at += 1;
-    }
-    match decode.end() {
-        Ok(()) => Ok(count),
+    match decoded_len(&block[start..end]) {
+        Ok(count) => Ok(count),
         Err(_) => Err(Fail::BadHuffman),
     }
 }
 
-/// Counts the symbols the Huffman decoder holds; EOS is an error.
-fn drain_count(decode: &mut Decode, count: usize) -> Result<usize, Fail> {
-    let mut count = count;
-    loop {
-        match decode.next() {
-            Some(Ok(_)) => count += 1,
-            Some(Err(_)) => return Err(Fail::BadHuffman),
-            None => return Ok(count),
-        }
-    }
-}
-
 /// Decodes the Huffman-coded octets `start..end`, already read by
-/// `huffman_length`, into `to`.
+/// `huffman_length`, into `to`, which is as long as the string they decode
+/// to: so the decoder neither refuses them nor runs out of room.
 fn huffman_copy(block: &[u8], start: usize, end: usize, to: &mut [u8]) {
-    let mut decode = Decode::new();
-    let mut put = 0;
-    let mut at = start;
-    while at < end {
-        decode.byte(block[at]);
-        put = drain_into(&mut decode, to, put);
-        at += 1;
-    }
-}
-
-/// Moves the symbols the Huffman decoder holds into `to` from `put`.
-fn drain_into(decode: &mut Decode, to: &mut [u8], put: usize) -> usize {
-    let mut put = put;
-    loop {
-        match decode.next() {
-            Some(Ok(symbol)) => {
-                if put < to.len() {
-                    to[put] = symbol;
-                }
-                put += 1;
-            }
-            _ => return put,
-        }
-    }
+    let _ = decode_into(&block[start..end], to);
 }
 
 /// An 8-bit prefix string literal at `at`.

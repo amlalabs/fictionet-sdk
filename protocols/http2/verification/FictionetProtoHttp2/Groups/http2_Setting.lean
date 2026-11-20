@@ -32,7 +32,7 @@ public import FictionetCodec.Groups.parse_Uint
 public import FictionetCodec.Groups.parse_narrow
 public import FictionetCodec.Groups.view_Name
 public import FictionetProtoHttp2.Groups.http2_Error
-public import FictionetProtoHttp2.Groups.http2_valid_setting
+public import FictionetProtoHttp2.Groups.http2_setting_fault
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -311,7 +311,8 @@ def http2.Setting.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.settle_field
           ok (core.result.Result.Ok false,
             { this with parts := (u, (u2, ())) })
         | some found =>
-          let b ← http2.valid_setting this.seen.id found
+          let o1 ← http2.setting_fault this.seen.id found
+          let b := core.option.Option.is_none o1
           if b
           then
             let i2 ← lift (core.num.Usize.saturating_add this.at 1#usize)
@@ -325,7 +326,8 @@ def http2.Setting.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.settle_field
                   parts := (u, (u2, ()))
               })
           else
-            ok (core.result.Result.Err http2.Error.Setting,
+            let e ← http2.setting_refusal this.seen.id found
+            ok (core.result.Result.Err e,
               {
                 this
                   with
@@ -569,7 +571,8 @@ def
       | none => ok none
       | some p =>
         let ((id, (value, _)), «end») := p
-        let b ← http2.valid_setting id value
+        let o1 ← http2.setting_fault id value
+        let b := core.option.Option.is_none o1
         if b
         then
           let s ←
@@ -618,7 +621,8 @@ def
   let (id, (value1, _)) ←
     http2.Setting.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU32BeTupleErrorSeenPartsPairU16PairU32Tuple.values
       value
-  let b ← http2.valid_setting id value1
+  let o ← http2.setting_fault id value1
+  let b := core.option.Option.is_none o
   if b
   then
     fictionet_codec.PairWPair.Insts.Fictionet_codecLayoutEmitsAEPairSeq.emitter
@@ -630,7 +634,8 @@ def
       (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)) (id, (value1,
       ())) bytes
-  else ok (core.result.Result.Err http2.Error.Setting)
+  else let e ← http2.setting_refusal id value1
+       ok (core.result.Result.Err e)
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http2::http2::Setting, fictionet_proto_http2::http2::Error, fictionet_codec::layout::Record<fictionet_proto_http2::http2::Setting, fictionet_proto_http2::http2::Error, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Setting}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>>, fictionet_proto_http2::http2::Error> for fictionet_proto_http2::http2::Setting}::parser]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'

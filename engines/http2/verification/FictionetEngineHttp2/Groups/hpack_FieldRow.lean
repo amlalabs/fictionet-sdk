@@ -171,23 +171,6 @@ def hpack.Fields.field
 def hpack.Fields.clear (self : hpack.Fields) : Result hpack.Fields := do
   ok { self with used := 0#usize, count := 0#usize, charged := 0#usize }
 
-/-- [fictionet_engine_http2::hpack::{fictionet_engine_http2::hpack::Fields}::push]:
-    Source: 'engines/http2/src/hpack.rs' -/
-def hpack.Fields.push
-  (self : hpack.Fields) (byte : Std.U8) :
-  Result ((core.result.Result Unit hpack.DecodeError) × hpack.Fields)
-  := do
-  let i := alloc.vec.Vec.len self.octets
-  if self.used >= i
-  then ok (core.result.Result.Err hpack.DecodeError.TooLarge, self)
-  else
-    let (_, index_mut_back) ←
-      alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice Std.U8)
-        self.octets self.used
-    let i1 ← self.used + 1#usize
-    let v := index_mut_back byte
-    ok (core.result.Result.Ok (), { self with octets := v, used := i1 })
-
 /-- [fictionet_engine_http2::hpack::{fictionet_engine_http2::hpack::Fields}::extend]:
     Source: 'engines/http2/src/hpack.rs' -/
 def hpack.Fields.extend

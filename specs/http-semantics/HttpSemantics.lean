@@ -53,7 +53,7 @@ import HttpSemantics.Examples
 | 9113 8.3 | Do not repeat a pseudo-header name | `pseudoUnique` |
 | 9113 8.3.1; 9114 4.3.1 | Exactly one valid method/scheme/path, except CONNECT; http(s) authority has no userinfo, path nonempty | `requestPseudo`, `RequestControlSent` |
 | 9113 8.3.1 | Target authority overrides Host; convey original authority, clients generate matching Host, intermediaries may retain Host and replace it when generating | `targetAuthority`, `AuthorityConveyed`, `RequestControlSent`, `HostFromAuthority` |
-| 9114 4.3.1 | Required authority or Host, nonempty, equal when both; omit method-specific translated authority | `requestPseudo`, `RequestControlSent`, `HostFromAuthority` |
+| 9113 8.3.1; 9114 4.3.1 | Required authority or Host for a scheme with a mandatory authority, both nonempty; equal when both (HTTP/3); omit method-specific translated authority | `requestPseudo`, `RequestControlSent`, `HostFromAuthority` |
 | 9114 4.3.1 | If the target has no authority, omit both :authority and Host; optional-authority schemes allow Host alone when the target has authority | `TargetAuthorityOmitted`, `ReceivedMessageValid`, `RequestControlSent` |
 | 9113 8.3.2; 9114 4.3.2 | One valid status in every response, including interim responses | `responsePseudo` |
 | 9113 8.5; 9114 4.4 | CONNECT carries authority host/port and omits scheme/path | `requestPseudo` |
