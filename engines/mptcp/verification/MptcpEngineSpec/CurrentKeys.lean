@@ -145,7 +145,7 @@ theorem accepts_syn (iss : Int) :
     TcpAccepts listenerTcp {} 0 (.segment { segment := syn } iss) := by
   refine ⟨by rfl, by decide +kernel, ?_⟩
   unfold SegmentAccepts
-  rw [ite_eq_right (by rintro ⟨_, _, reopen⟩; cases reopen)]
+  rw [ite_eq_right (by rintro ⟨state, -⟩; exact absurd state (by decide +kernel))]
   change syn.rst = false ∧ syn.ack = none ∧ syn.syn = true
   exact ⟨rfl, rfl, rfl⟩
 
