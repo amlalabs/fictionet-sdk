@@ -252,11 +252,22 @@ theorem client_locate_spec (hb : AsBytes inst bytes) (s : Client B OFFERS OUT)
       | .Held n => n.val ≤ sc.val.length ∧ Dhcp.collect (instsOf bytes m) (DhcpRead.ofW code) =
           some ((sc.val.take n.val).map DhcpRead.ofW)
       | .NoRoom => False := by
-  obtain ⟨r, out', hloc, hlen, hv⟩ := DhcpIndex.locate_spec (bytes m.payload)
-    m.reading.overload s.index code s.scratch.slice hr.long hr.room hr.index
-  refine ⟨r, { slice := out' }, ?_, hlen, hv⟩
   unfold Client.locate
-  simp [hb m.payload, lift, alloc.vec.Vec.deref_mut, hloc]
+  rw [DhcpIndex.has_spec]
+  simp only [bind_ok]
+  by_cases hz : s.index.count.val[code.val]! = 0#u8
+  · have hf : fictionet_proto_dhcp.dhcp.Index.has s.index code = ok false := by
+      rw [DhcpIndex.has_spec]; simp [hz]
+    have hfz : (s.index.count.val[code.val]! != 0#u8) = false := by simp [hz]
+    refine ⟨.Absent, s.scratch, ?_, rfl, ?_⟩
+    · simp only [hfz, Bool.false_eq_true, ↓reduceIte]
+    · exact DhcpIndex.has_false (bytes m.payload) m.reading.overload s.index code hr.index hf
+  · have ht : (s.index.count.val[code.val]! != 0#u8) = true := by simpa using hz
+    obtain ⟨r, out', hloc, hlen, hv⟩ := DhcpIndex.locate_spec (bytes m.payload)
+      m.reading.overload s.index code s.scratch.slice hr.long hr.room hr.index
+    refine ⟨r, { slice := out' }, ?_, hlen, hv⟩
+    rw [ite_eq_left ht]
+    simp [hb m.payload, lift, alloc.vec.Vec.deref_mut, hloc]
 
 /-- `word`: a four-octet option's value (`Message.addrOpt`). -/
 theorem word_spec (hb : AsBytes inst bytes) (s : Client B OFFERS OUT) (m : Received B)

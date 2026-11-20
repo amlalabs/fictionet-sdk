@@ -587,6 +587,9 @@ struct Facts {
     lease_time: Option<Duration>,
     renewal: Option<Duration>,
     rebinding: Option<Duration>,
+    /// The message's own subnet mask (option 1), when it is a
+    /// configuration parameter.
+    mask: Option<u32>,
 }
 
 /// A lease's timers from a server message (`leaseFrom`), before its
@@ -1431,7 +1434,11 @@ impl<B: AsRef<[u8]> + Clone, const OFFERS: usize, const OUT: usize> Client<B, OF
         }
     }
 
-    /// `chooseOffer` with the offer in row `row`.
+    /// `chooseOffer` with the offer in row `row`. The DHCPREQUEST it sends
+    /// is the request a lease is timed from (RFC 2131 sections 4.4.1 and
+    /// 4.4.5: "the sum of the time at which the client sent the DHCPREQUEST
+    /// message and the duration of the lease"), so its moment is the new
+    /// `request_at`, not the DHCPDISCOVER's.
     fn choose<E: Entropy>(&mut self, entropy: &E, row: usize) {
         let offer = match &self.offers[row] {
             Some(o) => Some(o.clone()),
@@ -1449,6 +1456,7 @@ impl<B: AsRef<[u8]> + Clone, const OFFERS: usize, const OUT: usize> Client<B, OF
         self.chosen = offer;
         self.xid = xid;
         self.tries = 1;
+        self.request_at = self.now;
         self.choose_at = None;
         self.emit(Kind::Select(xid, server, address));
         self.schedule_retry(entropy);
@@ -1835,6 +1843,9 @@ impl<B: AsRef<[u8]> + Clone, const OFFERS: usize, const OUT: usize> Client<B, OF
     /// index was built from. A value split over several instances is
     /// joined into the scratch buffer.
     fn locate(&mut self, message: &Received<B>, code: u8) -> dhcp::Located {
+        if !self.index.has(code) {
+            return dhcp::Located::Absent;
+        }
         let bytes = message.payload.as_ref();
         let overload = message.reading.overload;
         dhcp::locate(bytes, overload, &self.index, code, &mut self.scratch)
@@ -1951,7 +1962,17 @@ impl<B: AsRef<[u8]> + Clone, const OFFERS: usize, const OUT: usize> Client<B, OF
             lease_time: self.duration_option(message, 51),
             renewal: self.duration_option(message, 58),
             rebinding: self.duration_option(message, 59),
+            mask: self.received_mask(message),
         }
+    }
+
+    /// The message's subnet mask (option 1), when it is a configuration
+    /// parameter (`subnetMask` of its parameters).
+    fn received_mask(&mut self, message: &Received<B>) -> Option<u32> {
+        if self.parameter(message, 1) {
+            return self.word(message, 1);
+        }
+        None
     }
 
     /// `leaseFrom`: a coherent lease's server and timers, its origin
@@ -1965,7 +1986,7 @@ impl<B: AsRef<[u8]> + Clone, const OFFERS: usize, const OUT: usize> Client<B, OF
             Some(s) => s,
             None => return None,
         };
-        if yiaddr == 0 {
+        if !usable(yiaddr, facts.mask) {
             return None;
         }
         let rel1 = relative_timer(duration, facts.renewal, 1, 2);
@@ -2254,7 +2275,7 @@ impl<B: AsRef<[u8]> + Clone, const OFFERS: usize, const OUT: usize> Client<B, OF
                     dhcp::MessageType::Offer => {}
                     _ => return,
                 }
-                if message.reading.header.yiaddr == 0 {
+                if !host_address(message.reading.header.yiaddr) {
                     return;
                 }
                 let server = match self.word(&message, 54) {
@@ -2610,6 +2631,9 @@ fn parameter_in<B: AsRef<[u8]>>(
     if !configuration_code(code) {
         return false;
     }
+    if !index.has(code) {
+        return false;
+    }
     let bytes = message.payload.as_ref();
     match dhcp::locate(bytes, message.reading.overload, index, code, scratch) {
         dhcp::Located::At(at, n) => values::valid(code, &bytes[at..at + n]),
@@ -2632,7 +2656,8 @@ fn covered_codes<B: AsRef<[u8]>>(
     let mut i = 0;
     while i < fallback.len() {
         let code = fallback[i].code;
-        if (code != 43) | vendor {
+        // An absent code is one table read (`Index::has`).
+        if index.has(code) & ((code != 43) | vendor) {
             if parameter_in(index, scratch, message, code) {
                 covered.add(code);
             }
@@ -2640,6 +2665,52 @@ fn covered_codes<B: AsRef<[u8]>>(
         i += 1;
     }
     covered
+}
+
+/// Whether a host may take `a` as its own address (`hostAddress`), RFC
+/// 1122 section 3.2.1.3. "(b) { 0, <Host-number> } Specified host on this
+/// network. It MUST NOT be sent, except as a source address as part of an
+/// initialization procedure by which the host learns its full IP
+/// address." "(c) { -1, -1 } Limited broadcast. It MUST NOT be used as a
+/// source address." "(g) { 127, <any> } Internal host loopback address.
+/// Addresses of this form MUST NOT appear outside a host." "Class D
+/// addresses are used for IP multicasting [IP:4], while Class E addresses
+/// are reserved for experimental use." So 0/8, 127/8 and 224/3 (which
+/// holds 255.255.255.255) are refused.
+fn host_address(a: u32) -> bool {
+    let first = a >> 24;
+    (first != 0) & (first != 127) & ((a >> 28) < 14)
+}
+
+/// Whether the host part of `a` under `mask` is one no host may have
+/// (`reservedHost`), RFC 1122 section 3.2.1.3: "(e) { <Network-number>,
+/// <Subnet-number>, -1 } Directed broadcast to the specified subnet. It
+/// MUST NOT be used as a source address", and "IP addresses are not
+/// permitted to have the value 0 or -1 for any of the <Host-number>,
+/// <Network-number>, or <Subnet-number> fields (except in the special
+/// cases listed above). This implies that each of these fields will be at
+/// least two bits long." A host part of fewer than two bits (a /31 by RFC
+/// 3021 section 2.1, or a /32) has no such values.
+fn reserved_host(a: u32, mask: u32) -> bool {
+    let host = !mask;
+    if host == 0 {
+        return false;
+    }
+    let part = a & host;
+    ((host & (host - 1)) != 0) & ((part == host) | (part == 0))
+}
+
+/// Whether a server may lease `a` to the client (`usableAddress`): a host
+/// address whose host part, under the message's own subnet mask when it
+/// has one, is neither all zeros nor all ones.
+fn usable(a: u32, mask: Option<u32>) -> bool {
+    if !host_address(a) {
+        return false;
+    }
+    match mask {
+        Some(m) => !reserved_host(a, m),
+        None => true,
+    }
 }
 
 /// Whether `a` is `Some(x)`.

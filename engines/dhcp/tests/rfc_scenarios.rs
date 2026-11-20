@@ -66,7 +66,6 @@ fn slow_offer(run: &mut Run, answered: usize, lease: u32) -> (u32, u64) {
 /// every DHCPDISCOVER (answered on the third), a new 'xid' for each, and a
 /// two-second offer collection window.
 #[test]
-#[ignore = "difftest finding 1, see dhcp-findings.md"]
 fn the_lease_runs_from_the_dhcprequest_not_the_dhcpdiscover() {
     let cases = [
         (XidPolicy::Reuse, 0, 3),
@@ -96,7 +95,6 @@ fn the_lease_runs_from_the_dhcprequest_not_the_dhcpdiscover() {
 /// a 20-second lease (RFC 2132 section 9.2 allows any) granted after
 /// about 28 seconds of unanswered DHCPDISCOVERs.
 #[test]
-#[ignore = "difftest finding 1, see dhcp-findings.md"]
 fn a_short_lease_after_a_slow_offer_still_binds() {
     for draw in ALL_DRAWS {
         let mut run = Run::new(config(HW), draw);
@@ -302,38 +300,55 @@ fn incoherent_t1_and_t2_are_never_used() {
 }
 
 #[test]
-#[ignore = "difftest finding 2, see dhcp-findings.md"]
 fn an_address_no_host_may_use_is_never_configured() {
-    // RFC 1122 section 3.2.1.3: the limited broadcast address, multicast
-    // (class D), class E and loopback addresses are not host addresses
-    // and MUST NOT be used as a source; a renewal is sent from the bound
-    // address (RFC 2131 section 4.4.5). smoltcp drops such an offer.
+    // RFC 1122 section 3.2.1.3: {0, <Host-number>}, the limited broadcast
+    // address, a directed broadcast address, a host part of zero, and
+    // loopback addresses MUST NOT be used as a source, and class D and E
+    // are not host addresses; a renewal is sent from the bound address
+    // (RFC 2131 section 4.4.5). smoltcp drops such an offer. The subnet
+    // mask, when given, comes with the OFFER and the ACK.
+    let slash24 = Some([255, 255, 255, 0]);
+    let slash20 = Some([255, 255, 240, 0]);
     let bad = [
-        ip(255, 255, 255, 255),
-        ip(224, 0, 0, 1),
-        ip(240, 0, 0, 1),
-        ip(127, 0, 0, 1),
+        (ip(255, 255, 255, 255), None),
+        (ip(224, 0, 0, 1), None),
+        (ip(240, 0, 0, 1), None),
+        (ip(127, 0, 0, 1), None),
+        (ip(0, 0, 0, 50), None),
+        (ip(0, 10, 0, 50), slash24),
+        (ip(10, 0, 0, 255), slash24),
+        (ip(10, 0, 15, 255), slash20),
+        (ip(10, 0, 0, 0), slash24),
+        (ip(10, 0, 16, 0), slash20),
     ];
     let mut configured = Vec::new();
     for draw in ALL_DRAWS {
-        for address in bad {
+        for (address, mask) in bad {
+            let with_mask = |reply: Reply| match mask {
+                Some(m) => reply.option(1, &m),
+                None => reply,
+            };
             let mut run = Run::new(config(HW), draw);
             let discover = run.discover();
             run.receive(
-                Reply::new(OFFER, discover.xid, address, HW)
-                    .server(SERVER)
-                    .seconds(51, 1000)
-                    .bytes(),
+                with_mask(
+                    Reply::new(OFFER, discover.xid, address, HW)
+                        .server(SERVER)
+                        .seconds(51, 1000),
+                )
+                .bytes(),
             );
             let request = match sends(&run.drain()).first() {
                 Some(s) => *s,
                 None => continue,
             };
             run.receive(
-                Reply::new(ACK, request.xid, address, HW)
-                    .server(SERVER)
-                    .seconds(51, 1000)
-                    .bytes(),
+                with_mask(
+                    Reply::new(ACK, request.xid, address, HW)
+                        .server(SERVER)
+                        .seconds(51, 1000),
+                )
+                .bytes(),
             );
             let outputs = run.drain();
             for o in &outputs {

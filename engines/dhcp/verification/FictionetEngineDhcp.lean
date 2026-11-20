@@ -100,8 +100,9 @@ public import FictionetEngineDhcp.Groups.Client_identified
 public import FictionetEngineDhcp.Groups.Client_server_acceptable
 public import FictionetEngineDhcp.Groups.Client_lease_acceptable
 public import FictionetEngineDhcp.Groups.Client_acceptable_loop
-public import FictionetEngineDhcp.Groups.Client_facts
-public import FictionetEngineDhcp.Groups.Client_times
+public import FictionetEngineDhcp.Groups.Client_received_mask
+public import FictionetEngineDhcp.Groups.reserved_host
+public import FictionetEngineDhcp.Groups.host_address
 public import FictionetEngineDhcp.Groups.is
 public import FictionetEngineDhcp.Groups.covered_codes_loop
 public import FictionetEngineDhcp.Groups.Client_mask

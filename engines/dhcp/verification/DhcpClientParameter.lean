@@ -139,12 +139,23 @@ theorem parameter_in_spec (hb : AsBytes inst bytes) (idx : fictionet_proto_dhcp.
   rw [configuration_code_spec, bind_ok]
   by_cases hcc : DhcpEngineSpec.configurationCode (w8 code) = true
   · simp only [hcc, ↓reduceIte, Bool.true_and]
+    have hopts : (wireOf bytes m).opts (w8 code) = Dhcp.collect (instsOf bytes m) (w8 code) :=
+      rfl
+    rw [DhcpIndex.has_spec, bind_ok]
+    by_cases hz : idx.count.val[code.val]! = 0#u8
+    · have hf : fictionet_proto_dhcp.dhcp.Index.has idx code = ok false := by
+        rw [DhcpIndex.has_spec]; simp [hz]
+      have hc : Dhcp.collect (instsOf bytes m) (w8 code) = none :=
+        DhcpIndex.has_false (bytes m.payload) m.reading.overload idx code hi hf
+      have hfz : (idx.count.val[code.val]! != 0#u8) = false := by simp [hz]
+      refine ⟨sc, ?_, rfl⟩
+      simp only [hfz, Bool.false_eq_true, ↓reduceIte, optsValid, hopts, hc]
+    have ht : (idx.count.val[code.val]! != 0#u8) = true := by simpa using hz
+    simp only [ht, ↓reduceIte]
     rw [hb m.payload, bind_ok]
     obtain ⟨r, out', hloc, hlen, hv⟩ := DhcpIndex.locate_spec (bytes m.payload)
       m.reading.overload idx code sc hl hroom hi
     rw [hloc, bind_ok]
-    have hopts : (wireOf bytes m).opts (w8 code) = Dhcp.collect (instsOf bytes m) (w8 code) :=
-      rfl
     cases r with
     | Absent =>
       have hc : Dhcp.collect (instsOf bytes m) (w8 code) = none := hv
