@@ -93,7 +93,7 @@ def rules.TcpConnection.retransmit_head
         if self.tcb.snd_window = 0#u64
         then ok 1#u64
         else
-          if ((¬ self.tcb.scaling) || (s.transmissions = 1#u64)) || (i1 < i2)
+          if (s.transmissions = 1#u64) || (i1 < i2)
           then
             rules.TcpConnection.payload_limit coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
