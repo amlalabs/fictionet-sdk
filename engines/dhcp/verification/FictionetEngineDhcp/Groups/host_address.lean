@@ -8,6 +8,7 @@ public import FictionetEngineDhcp.Groups.after
 public import FictionetEngineDhcp.Groups.Facts
 public import FictionetEngineDhcp.Groups.Times
 public import FictionetEngineDhcp.Groups.Client
+public import FictionetEngineDhcp.Groups.reserved_host
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -25,6 +26,25 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
+/-- [fictionet_engine_dhcp::host_address]:
+    Source: 'engines/dhcp/src/lib.rs' -/
+def host_address (a : Std.U32) : Result Bool := do
+  let first ← a >>> 24#i32
+  let i ← a >>> 28#i32
+  ok (((first != 0#u32) && (first != 127#u32)) && (i < 14#u32))
+
+/-- [fictionet_engine_dhcp::usable]:
+    Source: 'engines/dhcp/src/lib.rs' -/
+def usable (a : Std.U32) (mask : Option Std.U32) : Result Bool := do
+  let b ← host_address a
+  if b
+  then
+    match mask with
+    | none => ok true
+    | some m => let b1 ← reserved_host a m
+                ok (¬ b1)
+  else ok false
+
 /-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::times]:
     Source: 'engines/dhcp/src/lib.rs' -/
 def Client.times
@@ -40,31 +60,31 @@ def Client.times
     match facts.server_id with
     | none => ok none
     | some s =>
-      if yiaddr = 0#u32
-      then ok none
-      else
+      let b ← usable yiaddr facts.mask
+      if b
+      then
         let rel1 ← relative_timer d facts.renewal 1#u64 2#u64
         let rel2 ← relative_timer d facts.rebinding 7#u64 8#u64
         let rel_end ← deadline 0#u64 d
-        let b ← lt_t rel1 rel2
-        let b1 ← lt_t rel2 rel_end
+        let b1 ← lt_t rel1 rel2
+        let b2 ← lt_t rel2 rel_end
         let (rel11, rel21, infinite) ←
           match d with
           | Duration.Seconds _ => ok (rel1, rel2, false)
           | Duration.Infinity =>
             do
-            let (o, b2) ←
+            let (o, b3) ←
               match rel1 with
               | none =>
                 do
-                let b3 ←
+                let b4 ←
                   match rel2 with
                   | none => ok true
                   | some _ => ok false
-                ok (rel2, b3)
+                ok (rel2, b4)
               | some _ => ok (rel2, false)
-            ok (rel1, o, b2)
-        if b && b1
+            ok (rel1, o, b3)
+        if b1 && b2
         then
           let o ← after self.request_at rel11
           let o1 ← after self.request_at rel21
@@ -78,5 +98,6 @@ def Client.times
             let o2 ← after self.request_at rel_end
             ok (some { server := s, t1 := o, t2 := o1, expires := o2 })
           else ok none
+      else ok none
 
 end fictionet_engine_dhcp

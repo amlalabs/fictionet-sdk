@@ -26,6 +26,7 @@ structure Facts where
   lease_time : Option Duration
   renewal : Option Duration
   rebinding : Option Duration
+  mask : Option Std.U32
 
 /-- [fictionet_engine_dhcp::{impl core::clone::Clone for fictionet_engine_dhcp::Facts}::clone]:
     Source: 'engines/dhcp/src/lib.rs'

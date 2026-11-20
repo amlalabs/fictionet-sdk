@@ -683,11 +683,14 @@ inductive ClientStep : ClientState → ClientEvent → ClientState → List (Cli
       s.phase = .selecting → ¬ (s.matches m ∧ m.msgType = some .offer) →
       ClientStep s (.recv m u now) s []
   /-- SELECTING: pick an offer carrying a server identifier and broadcast
-  the DHCPREQUEST, go to REQUESTING (§3.1 step 3, §4.4.1). -/
+  the DHCPREQUEST, go to REQUESTING (§3.1 step 3, §4.4.1). The lease counts
+  from this DHCPREQUEST: "the sum of the time at which the original request
+  was sent and the duration of the lease" (§4.4.1), "the time at which the
+  client sent the DHCPREQUEST message" (§4.4.2, §4.4.5). -/
   | select (s : ClientState) (o : Message) (now : Nat) (budget : Nat) (m : Message) :
       s.phase = .selecting → o ∈ s.offers → o.serverId.isSome →
       ClientStep s (.select o now)
-        { s with phase := .requesting, chosen := some o, xid := m.xid,
+        { s with phase := .requesting, chosen := some o, xid := m.xid, sentAt := now,
                  unicastLeft := budget, lastDst := s.discoverDst,
                  broadcastTried := s.discoverDst == limitedBroadcast }
         [(.requestSelecting o s.discoverSecs s.discoverDst false, m)]

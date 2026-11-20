@@ -32,6 +32,19 @@ def offer (n : Nat) : Message := {
 
 def retained (n : Nat) : ClientState := collectOffer config selecting (offer n)
 
+/-- The offer is one SELECTING takes, whatever its parameter count: its
+'yiaddr' 192.0.2.10 is a host address (RFC 1122 section 3.2.1.3). -/
+theorem offer_actionable (n : Nat) : actionable config selecting (offer n) = true := by
+  have hh : hostAddress 0xc000020a = true := by decide +kernel
+  have hr : replyMatches config selecting (offer n) = true := rfl
+  have hp : (selecting.phase == .selecting) = true := rfl
+  unfold actionable
+  rw [hr, hp, ite_eq_left rfl]
+  show (true && ((offer n).msgType == .offer && (offer n).serverId.isSome &&
+    hostAddress 0xc000020a)) = true
+  rw [hh]
+  rfl
+
 /-- A fixed sound configuration and three legal raw operations retain an
 arbitrarily long parameter list inside a single offer slot. These runs do
 not assert that such a message passed the translated wire adapter. -/
@@ -48,7 +61,7 @@ theorem raw_retained_parameters (n : Nat) :
     .step (.tick (.current started)) (.done _ rfl)
   have received : ClientTransition config entropy selecting (.receive (offer n))
       .consumed (retained n) :=
-    .step (.receive (.done _ rfl) (by decide) (.offer _ _ rfl rfl)) (.done _ rfl)
+    .step (.receive (.done _ rfl) (by decide) (.offer _ _ (offer_actionable n) rfl)) (.done _ rfl)
   refine ⟨?_, ?_, ?_⟩
   · exact .append (.append (.append (.nil config_sound) booted) ticked) received
   · simp [retained, collectOffer, selecting, startClient, emitClient, scheduleRetry,

@@ -153,4 +153,12 @@ def dhcp.Index.build
       then dhcp.Index.area self2 bytes dhcp.SNAME_AT dhcp.FILE_AT
       else ok self2
 
+/-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::Index}::has]:
+    Source: 'protocols/dhcp/src/dhcp.rs'
+    Visibility: public -/
+def dhcp.Index.has (self : dhcp.Index) (code : Std.U8) : Result Bool := do
+  let i ← lift (UScalar.cast .Usize code)
+  let i1 ← Array.index_usize self.count i
+  ok (i1 != 0#u8)
+
 end fictionet_proto_dhcp

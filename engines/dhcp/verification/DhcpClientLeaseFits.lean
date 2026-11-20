@@ -228,7 +228,7 @@ theorem fit_start (h : LeasesFit c s) : LeasesFit c (startClient c r s) := by
   · exact ⟨h.lease, slot_none c, h.candidate, h.releasing, Nat.le_refl _⟩
 
 theorem fit_choose (h : LeasesFit c s) (o : Message) : LeasesFit c (chooseOffer c r s o) :=
-  h.frame rfl rfl rfl rfl h.requested
+  h.frame rfl rfl rfl rfl (Nat.le_refl _)
 
 theorem fit_retry (h : LeasesFit c s) : LeasesFit c (retryClient c r s) := by
   have hreq : (if c.retransmissionIdentifiers == .reuse then s.requestAt else s.now) ≤ s.now := by
