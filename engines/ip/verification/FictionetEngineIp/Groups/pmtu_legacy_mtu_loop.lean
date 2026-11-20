@@ -15,7 +15,7 @@ public import FictionetEngineIp.Groups.engine_slot_storage
 public import FictionetEngineIp.Groups.engine_Ip_hand_up
 public import FictionetEngineIp.Groups.types_Rows_remove_loop
 public import FictionetEngineIp.Groups.types_Rows_push
-public import FictionetEngineIp.Groups.wire_be32
+public import FictionetEngineIp.Groups.wire_field
 public import FictionetEngineIp.Groups.wire_be16
 public import FictionetEngineIp.Groups.types_Rows_is_full
 public import FictionetEngineIp.Groups.pmtu_Ip_path_index_loop

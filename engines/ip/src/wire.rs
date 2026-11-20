@@ -49,9 +49,10 @@ pub(crate) fn be32(p: &[u8], i: usize) -> u32 {
 #[inline]
 pub(crate) fn be128(p: &[u8], i: usize) -> u128 {
     if let Some(f) = field(p, i, 16) {
-        let high = u64::from_be_bytes([f[0], f[1], f[2], f[3], f[4], f[5], f[6], f[7]]);
-        let low = u64::from_be_bytes([f[8], f[9], f[10], f[11], f[12], f[13], f[14], f[15]]);
-        return ((high as u128) << 64) | (low as u128);
+        return u128::from_be_bytes([
+            f[0], f[1], f[2], f[3], f[4], f[5], f[6], f[7], f[8], f[9], f[10], f[11], f[12], f[13],
+            f[14], f[15],
+        ]);
     }
     let high = ((be32(p, i) as u64) << 32) | (be32(p, i + 4) as u64);
     let low = ((be32(p, i + 8) as u64) << 32) | (be32(p, i + 12) as u64);

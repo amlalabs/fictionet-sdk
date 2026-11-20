@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineIp.Groups.wire_byte_at
+public import FictionetEngineIp.Groups.wire_field
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -22,12 +23,19 @@ namespace fictionet_engine_ip
 /-- [fictionet_engine_ip::wire::be16]:
     Source: 'engines/ip/src/wire.rs' -/
 def wire.be16 (p : Slice Std.U8) (i : Std.Usize) : Result Std.U16 := do
-  let i1 ← wire.byte_at p i
-  let high ← lift (UScalar.cast .U16 i1)
-  let i2 ← i + 1#usize
-  let i3 ← wire.byte_at p i2
-  let low ← lift (UScalar.cast .U16 i3)
-  let i4 ← high <<< 8#i32
-  ok (i4 ||| low)
+  let o ← wire.field p i 2#usize
+  match o with
+  | none =>
+    let i1 ← wire.byte_at p i
+    let high ← lift (UScalar.cast .U16 i1)
+    let i2 ← i + 1#usize
+    let i3 ← wire.byte_at p i2
+    let low ← lift (UScalar.cast .U16 i3)
+    let i4 ← high <<< 8#i32
+    ok (i4 ||| low)
+  | some f =>
+    let i1 ← Slice.index_usize f 0#usize
+    let i2 ← Slice.index_usize f 1#usize
+    ok (core.num.U16.from_be_bytes (Array.make 2#usize [ i1, i2 ]))
 
 end fictionet_engine_ip

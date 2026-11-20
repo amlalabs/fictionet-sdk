@@ -37,35 +37,14 @@ open FictionetSpec.Ip (byteAt)
 
 theorem be16_at (p : Slice U8) (i : Usize) (hi : i.val + 1 ≤ Usize.max) :
     wire.be16 p i ⦃ v => v.val = FictionetSpec.Ip.be16 (octets p.val) i.val ⦄ := by
-  unfold wire.be16
-  step*
-  have hh : high.val = i1.val := by
-    rw [high_post, UScalar.cast_val_eq]; have := i1.hBounds; simp at this ⊢; omega
-  have hl : low.val = i3.val := by
-    rw [low_post, UScalar.cast_val_eq]; have := i3.hBounds; simp at this ⊢; omega
-  have b1 : i1.val < 256 := by have := i1.hBounds; simpa using this
-  have b3 : i3.val < 2 ^ 8 := by have := i3.hBounds; simpa using this
-  have h4 : i4.val = i1.val <<< 8 := by
-    rw [i4_post, hh, Nat.shiftLeft_eq]
-    have size : U16.size = 65536 := by simp [U16.size, U16.numBits]
-    rw [size]
-    apply Nat.mod_eq_of_lt
-    omega
-  rw [UScalar.val_or, h4, hl, shift_or _ _ _ b3, i1_post, i3_post, i2_post]
+  obtain ⟨v, hv, vv⟩ := ok_of_spec (be16_read p i hi)
+  rw [hv, WP.spec_ok, vv]
   simp [FictionetSpec.Ip.be16, FictionetSpec.Ip.beNat, List.range_succ]
 
 theorem be32_at (p : Slice U8) (i : Usize) (hi : i.val + 3 ≤ Usize.max) :
     wire.be32 p i ⦃ v => v.val = FictionetSpec.Ip.be32 (octets p.val) i.val ⦄ := by
-  unfold wire.be32
-  step*
-  have h1 := i1.hBounds; have h3 := i3.hBounds; have h5 := i5.hBounds; have h7 := i7.hBounds
-  simp only [UScalar.val_or]
-  rw [i12_post, UScalar.val_or, i10_post, UScalar.val_or, i8_post, i9_post, i11_post,
-    a_post, b_post, c_post, d_post, cast8_32, cast8_32, cast8_32, cast8_32,
-    small_shift _ _ (by simpa using h1) (by omega), small_shift _ _ (by simpa using h3) (by omega),
-    small_shift _ _ (by simpa using h5) (by omega),
-    bytes4_or _ _ _ _ (by simpa using h3) (by simpa using h5) (by simpa using h7),
-    i1_post, i3_post, i5_post, i7_post, i2_post, i4_post, i6_post]
+  obtain ⟨v, hv, vv⟩ := ok_of_spec (be32_read p i hi)
+  rw [hv, WP.spec_ok, vv]
   simp [FictionetSpec.Ip.be32, FictionetSpec.Ip.beNat, List.range_succ]
   ring
 

@@ -11,7 +11,7 @@ public import FictionetEngineIp.Groups.types_Held_bytes
 public import FictionetEngineIp.Groups.types_Address_is_v6
 public import FictionetEngineIp.Groups.types_Links_get
 public import FictionetEngineIp.Groups.engine_Ip_delivered_at
-public import FictionetEngineIp.Groups.wire_be32
+public import FictionetEngineIp.Groups.wire_field
 public import FictionetEngineIp.Groups.wire_be16
 public import FictionetEngineIp.Groups.engine_Ip_delivered_charge
 public import FictionetEngineIp.Groups.types_LinkCast_Insts_CoreCmpPartialEqLinkCast_eq

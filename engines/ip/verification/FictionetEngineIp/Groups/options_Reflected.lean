@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineIp.Groups.wire_byte_at
-public import FictionetEngineIp.Groups.wire_be32
+public import FictionetEngineIp.Groups.wire_field
 public import FictionetEngineIp.Groups.options_octets
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

@@ -42,23 +42,8 @@ theorem byteAt_octets_lt (l : List U8) (i : Nat) : byteAt (octets l) i < 256 := 
 @[step]
 theorem be16_val (p : Slice U8) (i : Usize) (hi : i.val ≤ 64) :
     wire.be16 p i ⦃ v => v.val = byteAt (octets p.val) i.val * 256 +
-      byteAt (octets p.val) (i.val + 1) ⦄ := by
-  unfold wire.be16
-  step*
-  have hh : high.val = i1.val := by
-    rw [high_post, UScalar.cast_val_eq]; have := i1.hBounds; simp at this ⊢; omega
-  have hl : low.val = i3.val := by
-    rw [low_post, UScalar.cast_val_eq]; have := i3.hBounds; simp at this ⊢; omega
-  have b1 : i1.val < 256 := by have := i1.hBounds; simpa using this
-  have b3 : i3.val < 2 ^ 8 := by have := i3.hBounds; simpa using this
-  have h4 : i4.val = i1.val <<< 8 := by
-    rw [i4_post, hh, Nat.shiftLeft_eq]
-    have size : U16.size = 65536 := by simp [U16.size, U16.numBits]
-    rw [size]
-    apply Nat.mod_eq_of_lt
-    omega
-  rw [UScalar.val_or, h4, hl, shift_or _ _ _ b3, i1_post, i3_post, i2_post]
-  rfl
+      byteAt (octets p.val) (i.val + 1) ⦄ :=
+  be16_read p i (by scalar_tac)
 
 /-- The Internet checksum of a slice is zero exactly when its octets verify
 (RFC 1071; RFC 1122 3.2.1.2). -/

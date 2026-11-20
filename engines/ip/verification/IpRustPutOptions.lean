@@ -1,6 +1,7 @@
 import IpRustStamp
 import IpRustLinks
 import IpRustEncode
+import CodecMeaning.Checksum
 
 /-! # The options a host sends are the spec's
 
@@ -65,23 +66,6 @@ theorem small_shift (x : Nat) (k : Nat) (hx : x < 256) (hk : k ≤ 24) : x <<< k
   simp [U32.size, U32.numBits] at *
   omega
 
-/-- `be32` reads four octets as one number, most significant first
-(`FictionetSpec.Ip.beNat`); a position past the end reads as zero. -/
-theorem be32_val (p : Slice U8) (i : Usize) (hi : i.val ≤ 64) :
-    wire.be32 p i ⦃ v => v.val = byteAt (octets p.val) i.val * 16777216 +
-      byteAt (octets p.val) (i.val + 1) * 65536 + byteAt (octets p.val) (i.val + 2) * 256 +
-      byteAt (octets p.val) (i.val + 3) ⦄ := by
-  unfold wire.be32
-  step*
-  have h1 := i1.hBounds; have h3 := i3.hBounds; have h5 := i5.hBounds; have h7 := i7.hBounds
-  simp only [UScalar.val_or]
-  rw [i12_post, UScalar.val_or, i10_post, UScalar.val_or, i8_post, i9_post, i11_post,
-    a_post, b_post, c_post, d_post, cast8_32, cast8_32, cast8_32, cast8_32,
-    small_shift _ _ (by simpa using h1) (by omega), small_shift _ _ (by simpa using h3) (by omega),
-    small_shift _ _ (by simpa using h5) (by omega),
-    bytes4_or _ _ _ _ (by simpa using h3) (by simpa using h5) (by simpa using h7),
-    i1_post, i3_post, i5_post, i7_post, i2_post, i4_post, i6_post]
-
 @[step]
 theorem stamp_octets_step (now : U64) :
     options.stamp_octets now ⦃ a => octets a.val = natBytes 4 (2 ^ 31 + now.val % 2 ^ 31) ⦄ := by
@@ -106,6 +90,143 @@ theorem val_of_octets (l : List U8) (i : Nat) (h : i < l.length) :
     (l[i]).val = byteAt (octets l) i := by
   simp [byteAt, octets, List.getElem?_eq_getElem h, octet_toNat]
 
+
+/-! ## Reading header fields
+
+`wire.field` hands back the subslice a field occupies when the field is
+wholly inside the packet; `be16`, `be32` and `be128` read that subslice, and
+fall back to reading one octet at a time (past the end as zero) otherwise.
+Either way the value is the octets read most significant first. -/
+
+/-- `field` returns none, or the `n` octets from `i`, all inside `p`. -/
+theorem field_spec (p : Slice U8) (i n : Usize) :
+    ∃ o, wire.field p i n = ok o ∧ (i.val + n.val ≤ p.val.length → o ≠ none) ∧
+      ∀ f, o = some f →
+        f.val = (p.val.drop i.val).take n.val ∧ i.val + n.val ≤ p.val.length := by
+  unfold wire.field
+  by_cases short : Slice.len p < n
+  · simp only [short, ↓reduceIte]
+    exact ⟨none, rfl, fun h => by exfalso; scalar_tac, fun f hf => by cases hf⟩
+  · have nl : n.val ≤ p.val.length := by
+      scalar_tac
+    obtain ⟨d, hd, dv⟩ := ok_of_spec (Usize.sub_spec (x := Slice.len p) (y := n) (by scalar_tac))
+    simp only [short, ↓reduceIte, hd, bind_ok]
+    by_cases far : i > d
+    · simp only [far, ↓reduceIte]
+      exact ⟨none, rfl, fun h => by exfalso; have := dv.1; scalar_tac, fun f hf => by cases hf⟩
+    · have il : i.val + n.val ≤ p.val.length := by
+        have := dv.1; scalar_tac
+      have pl : p.val.length ≤ Usize.max := Slice.length_ineq p
+      obtain ⟨e, he, ev⟩ := ok_of_spec (Usize.add_spec (x := i) (y := n) (by omega))
+      obtain ⟨s, hs, sv⟩ := ok_of_spec
+        (core.slice.index.SliceIndexRangeUsizeSlice.index.step_spec
+          { start := i, «end» := e } p (show i ≤ e by rw [UScalar.le_equiv, ev]; omega)
+          (show e.val ≤ p.length by simp only [Slice.length, ev]; omega))
+      simp only [far, ↓reduceIte, he, bind_ok, Slice.index_SliceIndexRangeUsizeSliceInst, hs]
+      refine ⟨some s, rfl, fun _ => by simp, fun f hf => ?_⟩
+      cases hf
+      refine ⟨?_, il⟩
+      rw [sv.1]
+      simp [List.slice, ev]
+
+/-- The octet at `k` of a field `field` returned is the packet's octet at
+`i + k`. -/
+theorem field_at (p : Slice U8) (i n : Usize) (f : Slice U8)
+    (fv : f.val = (p.val.drop i.val).take n.val) (len : i.val + n.val ≤ p.val.length)
+    (k : Usize) (hk : k.val < n.val) :
+    ∃ b, Slice.index_usize f k = ok b ∧ b.val = byteAt (octets p.val) (i.val + k.val) := by
+  have fl : f.val.length = n.val := by rw [fv]; simp; omega
+  obtain ⟨b, hb, bv⟩ := ok_of_spec
+    (Slice.index_usize_spec f k (by simp only [Slice.length]; omega))
+  refine ⟨b, hb, ?_⟩
+  have e : f.val[k.val]? = p.val[i.val + k.val]? := by
+    rw [fv]; simp [hk]
+  rw [List.getElem?_eq_getElem (by omega : k.val < f.val.length),
+    List.getElem?_eq_getElem (by omega : i.val + k.val < p.val.length)] at e
+  rw [← val_of_octets _ _ (by omega), bv]
+  exact congrArg UScalar.val (Option.some.inj e)
+
+/-- `be16` reads two octets most significant first; a position past the
+end reads as zero. -/
+theorem be16_read (p : Slice U8) (i : Usize) (hi : i.val + 1 ≤ Usize.max) :
+    wire.be16 p i ⦃ v => v.val = byteAt (octets p.val) i.val * 256 +
+      byteAt (octets p.val) (i.val + 1) ⦄ := by
+  obtain ⟨o, ho, -, hov⟩ := field_spec p i 2#usize
+  unfold wire.be16
+  simp only [ho, bind_ok]
+  cases o with
+  | none =>
+    dsimp only
+    step*
+    have hh : high.val = i1.val := by
+      rw [high_post, UScalar.cast_val_eq]; have := i1.hBounds; simp at this ⊢; omega
+    have hl : low.val = i3.val := by
+      rw [low_post, UScalar.cast_val_eq]; have := i3.hBounds; simp at this ⊢; omega
+    have b1 : i1.val < 256 := by have := i1.hBounds; simpa using this
+    have b3 : i3.val < 2 ^ 8 := by have := i3.hBounds; simpa using this
+    have h4 : i4.val = i1.val <<< 8 := by
+      rw [i4_post, hh, Nat.shiftLeft_eq]
+      have size : U16.size = 65536 := by simp [U16.size, U16.numBits]
+      rw [size]
+      apply Nat.mod_eq_of_lt
+      omega
+    rw [UScalar.val_or, h4, hl, shift_or _ _ _ b3, i1_post, i3_post, i2_post]
+    rfl
+  | some f =>
+    dsimp only
+    obtain ⟨fv, len⟩ := hov f rfl
+    obtain ⟨a, ha, av⟩ := field_at p i 2#usize f fv len 0#usize (by simp)
+    obtain ⟨b, hb, bv⟩ := field_at p i 2#usize f fv len 1#usize (by simp)
+    simp only [ha, hb, bind_ok, WP.spec_ok, CodecMeaning.u16_from_be_bytes, Array.make_val,
+      Wire.beNat, List.foldl_cons, List.foldl_nil]
+    have av' : a.val = byteAt (octets p.val) i.val := av
+    have bv' : b.val = byteAt (octets p.val) (i.val + 1) := bv
+    omega
+
+/-- `be32` reads four octets most significant first; a position past the
+end reads as zero. -/
+theorem be32_read (p : Slice U8) (i : Usize) (hi : i.val + 3 ≤ Usize.max) :
+    wire.be32 p i ⦃ v => v.val = byteAt (octets p.val) i.val * 16777216 +
+      byteAt (octets p.val) (i.val + 1) * 65536 + byteAt (octets p.val) (i.val + 2) * 256 +
+      byteAt (octets p.val) (i.val + 3) ⦄ := by
+  obtain ⟨o, ho, -, hov⟩ := field_spec p i 4#usize
+  unfold wire.be32
+  simp only [ho, bind_ok]
+  cases o with
+  | none =>
+    dsimp only
+    step*
+    have h1 := i1.hBounds; have h3 := i3.hBounds; have h5 := i5.hBounds; have h7 := i7.hBounds
+    simp only [UScalar.val_or]
+    rw [i12_post, UScalar.val_or, i10_post, UScalar.val_or, i8_post, i9_post, i11_post,
+      a_post, b_post, c_post, d_post, cast8_32, cast8_32, cast8_32, cast8_32,
+      small_shift _ _ (by simpa using h1) (by omega),
+      small_shift _ _ (by simpa using h3) (by omega),
+      small_shift _ _ (by simpa using h5) (by omega),
+      bytes4_or _ _ _ _ (by simpa using h3) (by simpa using h5) (by simpa using h7),
+      i1_post, i3_post, i5_post, i7_post, i2_post, i4_post, i6_post]
+  | some f =>
+    dsimp only
+    obtain ⟨fv, len⟩ := hov f rfl
+    obtain ⟨a, ha, av⟩ := field_at p i 4#usize f fv len 0#usize (by simp)
+    obtain ⟨b, hb, bv⟩ := field_at p i 4#usize f fv len 1#usize (by simp)
+    obtain ⟨c, hc, cv⟩ := field_at p i 4#usize f fv len 2#usize (by simp)
+    obtain ⟨d, hd, dv⟩ := field_at p i 4#usize f fv len 3#usize (by simp)
+    simp only [ha, hb, hc, hd, bind_ok, WP.spec_ok, CodecMeaning.u32_from_be_bytes, Array.make_val,
+      Wire.beNat, List.foldl_cons, List.foldl_nil]
+    have av' : a.val = byteAt (octets p.val) i.val := av
+    have bv' : b.val = byteAt (octets p.val) (i.val + 1) := bv
+    have cv' : c.val = byteAt (octets p.val) (i.val + 2) := cv
+    have dv' : d.val = byteAt (octets p.val) (i.val + 3) := dv
+    omega
+
+/-- `be32` reads four octets most significant first
+(`FictionetSpec.Ip.beNat`); a position past the end reads as zero. -/
+theorem be32_val (p : Slice U8) (i : Usize) (hi : i.val ≤ 64) :
+    wire.be32 p i ⦃ v => v.val = byteAt (octets p.val) i.val * 16777216 +
+      byteAt (octets p.val) (i.val + 1) * 65536 + byteAt (octets p.val) (i.val + 2) * 256 +
+      byteAt (octets p.val) (i.val + 3) ⦄ :=
+  be32_read p i (by scalar_tac)
 end Octets
 
 /-! ## Writing octets into a list -/
