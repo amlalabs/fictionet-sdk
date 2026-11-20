@@ -289,8 +289,11 @@ fn deliver_option(
         return false;
     }
     if let NdOption::PrefixInformation(prefix) = option {
+        // A host ignores a link-local prefix with the on-link flag (RFC
+        // 4861 section 6.3.4) or the Autonomous flag (RFC 4862 section
+        // 5.5.3 b)).
         if (role == Role::Host)
-            & prefix.on_link
+            & (prefix.on_link | prefix.autonomous)
             & (prefix.prefix_len >= 10)
             & (prefix.prefix >> 118 == 0x3fa)
         {

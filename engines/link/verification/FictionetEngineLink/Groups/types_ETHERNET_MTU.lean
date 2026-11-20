@@ -18,10 +18,9 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_link
-/-- [fictionet_engine_link::types::MAX_ETHERNET_PAYLOAD]
+/-- [fictionet_engine_link::types::ETHERNET_MTU]
     Source: 'engines/link/src/types.rs'
     Visibility: public -/
-@[global_simps, irreducible]
-def types.MAX_ETHERNET_PAYLOAD : Result Std.Usize := 1996#usize - 14#usize
+@[global_simps, irreducible] def types.ETHERNET_MTU : Std.Usize := 1500#usize
 
 end fictionet_engine_link

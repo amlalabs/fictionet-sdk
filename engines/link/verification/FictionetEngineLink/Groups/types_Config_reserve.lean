@@ -9,6 +9,7 @@ public import FictionetEngineLink.Groups.draw_Keyed
 public import FictionetEngineLink.Groups.types_ND_OPTIONS
 public import FictionetEngineLink.Groups.types_gcd_loop
 public import FictionetEngineLink.Groups.link_local_address
+public import FictionetEngineLink.Groups.interface_identifier
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -120,61 +121,65 @@ def engine.Link.fits
   let b ← types.Config.valid c
   if b
   then
-    let b1 ← types.RouterCursor.fits R
+    let b1 ← types.Config.identifier_derived c
     if b1
     then
-      let i ← lift (UScalar.cast .U128 A)
-      if i > work
+      let b2 ← types.RouterCursor.fits R
+      if b2
       then
-        let i1 ← lift (UScalar.cast .U128 P)
-        if i1 > work
+        let i ← lift (UScalar.cast .U128 A)
+        if i > work
         then
-          let i2 ← lift (UScalar.cast .U128 H)
-          if i2 > work
+          let i1 ← lift (UScalar.cast .U128 P)
+          if i1 > work
           then
-            let i3 ← lift (UScalar.cast .U128 N)
-            let i4 ← lift (UScalar.cast .U128 Y)
-            let i5 ← work + i4
-            if i3 > i5
+            let i2 ← lift (UScalar.cast .U128 H)
+            if i2 > work
             then
-              let i6 ← lift (UScalar.cast .U128 D)
-              if i6 > work
+              let i3 ← lift (UScalar.cast .U128 N)
+              let i4 ← lift (UScalar.cast .U128 Y)
+              let i5 ← work + i4
+              if i3 > i5
               then
-                let i7 ← lift (UScalar.cast .U128 L)
-                let i8 ← lift (UScalar.cast .U128 types.ND_OPTIONS)
-                let i9 ← work + i8
-                if i7 > i9
+                let i6 ← lift (UScalar.cast .U128 D)
+                if i6 > work
                 then
-                  let i10 ← lift (UScalar.cast .U128 Y)
-                  if i10 > work
+                  let i7 ← lift (UScalar.cast .U128 L)
+                  let i8 ← lift (UScalar.cast .U128 types.ND_OPTIONS)
+                  let i9 ← work + i8
+                  if i7 > i9
                   then
-                    let i11 ← lift (UScalar.cast .U128 Z)
-                    if i11 > work
+                    let i10 ← lift (UScalar.cast .U128 Y)
+                    if i10 > work
                     then
-                      let i12 ←
-                        lift (core.convert.num.FromU128U64.from
-                          c.queue_capacity)
-                      let i13 ← lift (UScalar.cast .U128 Q)
-                      if i12 <= i13
+                      let i11 ← lift (UScalar.cast .U128 Z)
+                      if i11 > work
                       then
-                        let i14 ←
+                        let i12 ←
                           lift (core.convert.num.FromU128U64.from
-                            c.router_capacity)
-                        let i15 ← lift (UScalar.cast .U128 R)
-                        if i14 <= i15
+                            c.queue_capacity)
+                        let i13 ← lift (UScalar.cast .U128 Q)
+                        if i12 <= i13
                         then
-                          let i16 ←
+                          let i14 ←
                             lift (core.convert.num.FromU128U64.from
-                              c.prefix_capacity)
-                          let i17 ← lift (UScalar.cast .U128 X)
-                          if i16 <= i17
+                              c.router_capacity)
+                          let i15 ← lift (UScalar.cast .U128 R)
+                          if i14 <= i15
                           then
-                            let i18 ←
+                            let i16 ←
                               lift (core.convert.num.FromU128U64.from
-                                c.output_capacity)
-                            let i19 ← i18 + growth
-                            let i20 ← lift (UScalar.cast .U128 O)
-                            ok (i19 <= i20)
+                                c.prefix_capacity)
+                            let i17 ← lift (UScalar.cast .U128 X)
+                            if i16 <= i17
+                            then
+                              let i18 ←
+                                lift (core.convert.num.FromU128U64.from
+                                  c.output_capacity)
+                              let i19 ← i18 + growth
+                              let i20 ← lift (UScalar.cast .U128 O)
+                              ok (i19 <= i20)
+                            else ok false
                           else ok false
                         else ok false
                       else ok false

@@ -136,7 +136,8 @@ theorem accepted_unique {wire : Bytes} {f g : Link.Eth.Frame}
 /-- A frame of type 0x86DD carries no ARP packet. -/
 theorem ofFrame_ipv6 {f : Link.Eth.Frame} {data : Bytes}
     (h : f.payload = .typed Link.Eth.etherTypeIPv6 data) : Link.Arp.ofFrame f = none := by
-  simp [Link.Arp.ofFrame, h, Link.Eth.etherTypeIPv6, Link.Eth.etherTypeArp]
+  simp [Link.Arp.ofFrame, Link.Eth.Frame.client, h, Link.Eth.etherTypeIPv6,
+    Link.Eth.etherTypeArp]
 
 open Classical in
 /-- A frame that every decoder accepts, whose IPv6 packet binds an ND
@@ -162,8 +163,9 @@ theorem ndDelivers_of_valid {rx : Link.Nd.Receiver} (hhost : rx.role = .host)
 
 /-- The engine starts in the spec's initial state. -/
 theorem start_initial (layer : Ipv6Layer) : ∀ config c, config.Valid →
+    config.IdentifierDerived →
     (engine layer).view ((engine layer).start config c) = initial config c := by
-  intro config c _
+  intro config c _ _
   simp only [engine]
 
 /-- Each engine step is the spec's step, from every state. -/
