@@ -1,10 +1,8 @@
 //! Modbus application messages and TCP framing, following the Modbus
 //! Application Protocol and Messaging on TCP/IP specifications.
 
-use fictionet_codec::Layout;
 use fictionet_codec::emit::{PutArray, PutBytes};
-use fictionet_codec::layout::Int;
-use fictionet_codec::parse::{Be, Seq, Span, byte_at, last_byte, rest};
+use fictionet_codec::parse::{Seq, Span, byte_at, last_byte, rest};
 use fictionet_pz::network_endian::U16;
 use fictionet_pz::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
 
@@ -398,8 +396,8 @@ pub fn read_fifo_request(data: &[u8]) -> Result<u16, FifoRequestError> {
     if data.len() != 2 {
         return Err(FifoRequestError::LengthMismatch);
     }
-    match Int::<u16, Be>::read(data) {
-        Some((pointer, _)) => Ok(pointer),
+    match fictionet_pz::split::<2>(data) {
+        Some((pointer, _)) => Ok(U16(*pointer).get()),
         None => Err(FifoRequestError::LengthMismatch),
     }
 }
@@ -618,8 +616,8 @@ pub fn read_diagnostic_request(data: &[u8]) -> Result<DiagnosticRequest, Diagnos
     if data.len() < 2 {
         return Err(DiagnosticRequestError::LengthMismatch);
     }
-    let code = match Int::<u16, Be>::read(data) {
-        Some((code, _)) => code,
+    let code = match fictionet_pz::split::<2>(data) {
+        Some((code, _)) => U16(*code).get(),
         None => return Err(DiagnosticRequestError::LengthMismatch),
     };
     let sub = match diagnostic_subfunction(code) {
