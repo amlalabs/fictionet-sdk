@@ -9,6 +9,7 @@ public import FictionetProtoTcp.Groups.core_option_Option_filter
 public import FictionetProtoTcp.Groups.core_option_OptionShared0T_copied
 public import FictionetProtoTcp.Groups.tcp_HEADER_LEN
 public import FictionetProtoTcp.Groups.tcp_MAX_OPTIONS
+public import FictionetProtoTcp.Groups.tcp_span_at
 public import FictionetProtoTcp.Groups.tcp_flags_FIN
 public import FictionetProtoTcp.Groups.tcp_flags_SYN
 public import FictionetProtoTcp.Groups.tcp_flags_RST
