@@ -178,7 +178,7 @@ theorem solicitation_whole (bytes : Slice U8) (hk : bytes.val.head? = some (133#
   · rename_i hlen
     simp only [Verdict.last.injEq] at hreads
     obtain ⟨rfl, hn⟩ := hreads
-    obtain ⟨p0, hp0⟩ := LinkNdSolicitation.shape.new_total
+    obtain ⟨p0, hp0⟩ := LinkNdSolicitation.solicitation_shape.new_total
     obtain ⟨p, hshort⟩ := solicitation_short ((bytes.val.take 7).tail)
       (by simp; omega) p0 hp0
     obtain ⟨q, hdone⟩ := solicitation_complete ((bytes.val.take 8).tail)
@@ -210,7 +210,7 @@ theorem advertisement_whole (bytes : Slice U8) (hk : bytes.val.head? = some (134
   · rename_i hlen
     simp only [Verdict.last.injEq] at hreads
     obtain ⟨rfl, hn⟩ := hreads
-    obtain ⟨p0, hp0⟩ := LinkNdAdvertisement.shape.new_total
+    obtain ⟨p0, hp0⟩ := LinkNdAdvertisement.advertisement_shape.new_total
     obtain ⟨p, hshort⟩ := advertisement_short ((bytes.val.take 15).tail)
       (by simp; omega) p0 hp0
     obtain ⟨q, hdone⟩ := advertisement_complete ((bytes.val.take 16).tail)
@@ -246,7 +246,7 @@ theorem neighbor_whole (bytes : Slice U8) (k : U8)
   · rename_i hlen
     simp only [Verdict.last.injEq] at hreads
     obtain ⟨rfl, hn⟩ := hreads
-    obtain ⟨p0, hp0⟩ := LinkNdNeighbor.shape.new_total
+    obtain ⟨p0, hp0⟩ := LinkNdNeighbor.neighbor_shape.new_total
     obtain ⟨p, hshort⟩ := neighbor_short k hk ((bytes.val.take 23).tail)
       (by simp; omega) p0 hp0
     obtain ⟨q, hdone⟩ := neighbor_complete k hk ((bytes.val.take 24).tail)
@@ -288,7 +288,7 @@ theorem redirect_whole (bytes : Slice U8) (hk : bytes.val.head? = some (137#8#us
   · rename_i hlen
     simp only [Verdict.last.injEq] at hreads
     obtain ⟨rfl, hn⟩ := hreads
-    obtain ⟨p0, hp0⟩ := LinkNdRedirect.shape.new_total
+    obtain ⟨p0, hp0⟩ := LinkNdRedirect.redirect_shape.new_total
     obtain ⟨p, hshort⟩ := redirect_short ((bytes.val.take 39).tail)
       (by simp; omega) p0 hp0
     obtain ⟨q, hdone⟩ := redirect_complete ((bytes.val.take 40).tail)
