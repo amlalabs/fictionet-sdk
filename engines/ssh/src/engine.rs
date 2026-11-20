@@ -8,8 +8,8 @@ use alloc::vec::Vec;
 use crate::names;
 use crate::ring::{Ordered, Ring, Slab};
 use crate::types::{
-    ChanReq, ChanType, GlobalReq, Ident, KexInit, Method, Msg, Negotiated, Notice, Packet,
-    TransportOutput,
+    AuthRequest, ChanReq, ChanType, GlobalReq, Ident, KexInit, Method, Msg, Negotiated, Notice,
+    Packet, Ready, TransportOutput,
 };
 use crate::world::{Accounts, Bytes, Field, Forward, World};
 
@@ -70,11 +70,49 @@ pub struct Settings {
     pub max_failures: u64,
     pub receive_window: u32,
     pub receive_max_packet: u32,
+    /// `Config.inboxLimit`: received service packets waiting to be
+    /// processed, those kept whole (`Ssh::inbox`) and the authentication
+    /// requests kept as small records (`Ssh::arrivals`) together.
+    ///
+    /// DEVIATION from RFC 4253 section 7.1: during a key re-exchange a party
+    /// "MUST be prepared to process an arbitrary number of messages that may
+    /// be in-flight". While an authentication reply waits to be sent,
+    /// processing waits (RFC 4252 section 5.1), and during the exchange the
+    /// reply cannot be sent, so the peer's in-flight packets wait here. With
+    /// this many waiting, `kept_limit` kept whole, or `inbox_payload_limit`
+    /// octets of the records' payload, no further packet is taken; if the
+    /// peer's KEXINIT is behind them, the connection makes no progress until
+    /// it is closed. The spec's default is 65536.
     pub inbox_limit: usize,
+    /// `Config.keptLimit`: of the waiting received packets, those kept
+    /// whole (`Inbound`): every message but a USERAUTH_REQUEST.
+    pub kept_limit: usize,
+    /// `Config.inboxPayloadLimit`: the payload octets of the waiting
+    /// authentication requests (`Arrival`). A record holds parts of its
+    /// packet, so this bounds the peer's bytes the records keep. At most
+    /// `u32::MAX`; the spec's default is 1048576.
+    pub inbox_payload_limit: u64,
     pub notice_limit: usize,
     pub transport_limit: usize,
     pub output_limit: usize,
+    /// `Config.readyLimit`: service messages waiting to be sent, one
+    /// twelve-octet record each (`Ready`).
+    ///
+    /// DEVIATION from RFC 4253 section 7.1: during a key re-exchange a party
+    /// "MUST be prepared to process an arbitrary number of messages that may
+    /// be in-flight". The answers to those messages wait in this queue until
+    /// the exchange ends, so this is the engine's limit on that number.
+    /// With fewer than `request_limit + 1` records free, processing waits;
+    /// if the peer's KEXINIT is behind the waiting packets, the connection
+    /// makes no progress until it is closed. The spec's default is 65536,
+    /// under a megabyte of records.
     pub ready_limit: usize,
+    /// `Config.heldLimit`: of the waiting service messages, those that
+    /// carry byte strings and are kept whole (`Ssh::held`): the
+    /// application's data, requests and opens, and the authentication
+    /// protocol's replies. No answer to a connection-protocol message is
+    /// one of them.
+    pub held_limit: usize,
     pub global_limit: usize,
     pub request_limit: usize,
     /// RFC 4254 section 5.1 (`Config.channelLimit`): channels and pending
@@ -98,10 +136,12 @@ impl Settings {
     /// Whether every table limit is at most `LIMIT_MAX`.
     pub const fn addressable(&self) -> bool {
         (self.inbox_limit <= LIMIT_MAX)
+            & (self.kept_limit <= LIMIT_MAX)
             & (self.notice_limit <= LIMIT_MAX)
             & (self.transport_limit <= LIMIT_MAX)
             & (self.output_limit <= LIMIT_MAX)
             & (self.ready_limit <= LIMIT_MAX)
+            & (self.held_limit <= LIMIT_MAX)
             & (self.global_limit <= LIMIT_MAX)
             & (self.request_limit <= LIMIT_MAX)
             & (self.channel_limit <= LIMIT_MAX)
@@ -202,14 +242,38 @@ pub struct Opening<B> {
     pub sent: bool,
 }
 
-/// RFC 4253 sections 7.1, 7.3: a received service packet and whether
-/// service traffic was legal when it arrived.
+/// RFC 4253 sections 7.1, 7.3 (`SshSpec.Inbound`): a received service
+/// packet kept whole, and whether service traffic was legal when it
+/// arrived. Every message but a USERAUTH_REQUEST is kept this way
+/// (`SshSpec.Message.kept`).
 pub struct Inbound<B, N> {
     pub message: Msg<B, N>,
     pub payload: B,
     pub sequence: u32,
     pub service_allowed: bool,
     pub place: Place,
+}
+
+/// RFC 4252 section 5 (`SshSpec.Inbound` of a USERAUTH_REQUEST): a received
+/// authentication request waiting to be processed, as a small record.
+///
+/// While an authentication reply waits to be sent, processing waits (RFC
+/// 4252 section 5.1), and during a key re-exchange that reply cannot be
+/// sent until the exchange ends. The client may have any number of
+/// requests in flight then (RFC 4253 section 7.1), so there is room for many
+/// (`Settings::inbox_limit`). Processing reads nothing of a request but the
+/// request the decoder boxed, so the record keeps that and not the payload.
+pub struct Arrival<B> {
+    pub request: Box<AuthRequest<B>>,
+    pub sequence: u32,
+    pub service_allowed: bool,
+    /// The octets of the payload, counted against
+    /// `Settings::inbox_payload_limit` while the record waits; at most
+    /// `u32::MAX`, which no limit exceeds.
+    pub payload_bytes: u32,
+    /// The packets of `Ssh::inbox` that arrived after the previous record
+    /// and before this one: the order of the two queues.
+    pub kept_ahead: u32,
 }
 
 /// RFC 8308 section 2.4 (`SshSpec.Place`): whether a received message came
@@ -248,9 +312,28 @@ pub struct Ssh<B, W: World<B>, A> {
     pub key_since: u64,
     pub random_index: u64,
     pub output: Ring<TransportOutput<B, W::Num, W::Material>>,
-    pub ready: Ring<Msg<B, W::Num>>,
+    /// The service messages waiting to be sent, oldest first
+    /// (`SshSpec.State.ready`). A message that is only numbers is its
+    /// record; a message kept whole is a `Ready::Held` here and the message
+    /// in `held`.
+    pub ready: Ring<Ready>,
+    /// The waiting service messages kept whole, oldest first: one for each
+    /// `Ready::Held` in `ready`, in the same order.
+    pub held: Ring<Msg<B, W::Num>>,
     pub transport_ready: Ring<Msg<B, W::Num>>,
+    /// The received service packets waiting to be processed
+    /// (`SshSpec.State.inbox`) are `inbox` and `arrivals` merged in the
+    /// order `Arrival::kept_ahead` gives: the packets of `inbox` past those
+    /// counted there arrived after the newest of `arrivals`. This queue
+    /// holds those kept whole, oldest first.
     pub inbox: Ring<Inbound<B, W::Num>>,
+    /// The waiting USERAUTH_REQUESTs, oldest first, as small records.
+    pub arrivals: Ring<Arrival<B>>,
+    /// The packets of `inbox` that arrived before the newest of `arrivals`:
+    /// the sum of their `kept_ahead`, 0 when `arrivals` is empty.
+    pub kept_before: usize,
+    /// The payload octets of `arrivals` (`SshSpec.recordPayload`).
+    pub inbox_payload: u64,
     pub notices: Ring<Notice<B>>,
     pub channels: Slab<Channel<B>>,
     pub send_material: Option<W::Material>,
@@ -399,15 +482,12 @@ pub enum Admit {
     Any,
     /// `Ssh.signingKeyAlgs`.
     HostKey,
-    /// `Ssh.dhGroupOf` is some.
-    Dh,
 }
 
 fn admits(keep: Admit, label: &[u8]) -> bool {
     match keep {
         Admit::Any => true,
         Admit::HostKey => names::is_signing_key(label),
-        Admit::Dh => names::kex_of(label).is_some(),
     }
 }
 
@@ -439,12 +519,18 @@ pub fn strict_of<B: AsRef<[u8]>>(client: &[B], server: &[B]) -> Strict {
     Strict::Off
 }
 
-/// Strict KEX section 3.2 (`SshSpec.initialKexMessage`): the messages taken
-/// during the initial exchange: KEXINIT, NEWKEYS and the method numbers
-/// 30 to 49 (RFC 4253 section 12), and DISCONNECT, which ends the
-/// connection as the draft requires.
+/// Strict KEX section 3.2 (`Ssh.initialKexMessage` for a client's packets):
+/// the messages a server takes from the client during the initial exchange
+/// of a DH method: KEXINIT, NEWKEYS and KEXDH_INIT (30), and DISCONNECT,
+/// which ends the connection as the draft requires.
 pub fn initial_kex_message(number: u8) -> bool {
-    number == 1 || number == 20 || number == 21 || (30 <= number && number <= 49)
+    number == 1 || number == 20 || number == 21 || number == 30
+}
+
+/// RFC 4253 section 12 (`Ssh.isKexMethodSpecific`): the numbers of key
+/// exchange method messages, which a guessed packet carries.
+pub fn kex_method_message(number: u8) -> bool {
+    30 <= number && number <= 49
 }
 
 /// Strict KEX section 3.3 (`SshSpec.restart`): the sequence number after a
@@ -516,6 +602,10 @@ fn chosen<B: Clone>(list: &[B], pos: Option<usize>) -> Option<B> {
 
 /// RFC 4253 section 7.1 (`SshSpec.negotiate`): the client's first choice in
 /// each category that the server also offers; none if a category has none.
+/// The key exchange method is the client's first name the server lists. If
+/// that name is not a DH method this server runs, there is no exchange to
+/// run: an extension indicator chosen there MUST disconnect (RFC 8308
+/// section 2.2), and so does a strict KEX marker or any other name.
 pub fn negotiate<B: Clone + AsRef<[u8]>>(c: &KexInit<B>, s: &KexInit<B>) -> Option<Negotiated<B>> {
     let Some(host_key) = chosen(
         &c.host_key,
@@ -523,9 +613,13 @@ pub fn negotiate<B: Clone + AsRef<[u8]>>(c: &KexInit<B>, s: &KexInit<B>) -> Opti
     ) else {
         return None;
     };
-    let Some(kex) = chosen(&c.kex, choose(&c.kex, &s.kex, Admit::Dh)) else {
+    let Some(kex) = chosen(&c.kex, choose(&c.kex, &s.kex, Admit::Any)) else {
         return None;
     };
+    if names::kex_of(kex.as_ref()).is_none() {
+        return None;
+    }
+
     let Some(enc_c2s) = chosen(&c.enc_c2s, choose(&c.enc_c2s, &s.enc_c2s, Admit::Any)) else {
         return None;
     };
@@ -587,6 +681,15 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         if settings.inbox_limit == 0 {
             return None;
         }
+        if settings.kept_limit == 0 {
+            return None;
+        }
+        // A record counts its payload in 32 bits (`Arrival::payload_bytes`).
+        if (settings.inbox_payload_limit == 0)
+            | (settings.inbox_payload_limit > u64::from(u32::MAX))
+        {
+            return None;
+        }
         if settings.notice_limit == 0 {
             return None;
         }
@@ -597,6 +700,9 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             return None;
         }
         if settings.request_limit >= settings.ready_limit {
+            return None;
+        }
+        if settings.held_limit == 0 {
             return None;
         }
         if settings.channel_limit == 0 {
@@ -634,8 +740,12 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             random_index: 0,
             output: Ring::new(output),
             ready: Ring::new(settings.ready_limit),
+            held: Ring::new(settings.held_limit),
             transport_ready: Ring::new(transport),
-            inbox: Ring::new(settings.inbox_limit),
+            inbox: Ring::new(settings.kept_limit),
+            arrivals: Ring::new(settings.inbox_limit),
+            kept_before: 0,
+            inbox_payload: 0,
             notices: Ring::new(notices),
             channels: Slab::new(settings.channel_limit),
             send_material: None,
@@ -671,7 +781,11 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
     pub(crate) fn stop(&mut self, reason: u32) {
         self.closed = true;
         self.inbox.clear();
+        self.arrivals.clear();
+        self.kept_before = 0;
+        self.inbox_payload = 0;
         self.ready.clear();
+        self.held.clear();
         self.transport_ready.clear();
         let _ = self.output.push(TransportOutput::Close);
         let _ = self.notices.push(Notice::Disconnected { reason });
@@ -1059,11 +1173,29 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
     }
 
     /// Strict KEX section 3.2 (`SshSpec.strictRefuses`): a message outside
-    /// the exchange before the first NEWKEYS received.
+    /// the exchange before the first NEWKEYS received. The packet after a
+    /// wrong guess is a message of the guessed method (30 to 49); any other
+    /// packet is one of the exchange the server runs.
     fn strict_refuses(&self, number: u8) -> bool {
         match self.strict {
             Strict::Off => false,
-            Strict::On => self.receive_material.is_none() && !initial_kex_message(number),
+            Strict::On => {
+                let permitted = if self.skipping() {
+                    kex_method_message(number)
+                } else {
+                    initial_kex_message(number)
+                };
+                self.receive_material.is_none() && !permitted
+            }
+        }
+    }
+
+    /// RFC 4253 section 7.1 (`SshSpec.skipping`): the next received packet
+    /// is the discarded wrong guess.
+    fn skipping(&self) -> bool {
+        match &self.exchange {
+            Some(x) => x.skip_next,
+            None => false,
         }
     }
 
@@ -1087,6 +1219,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             Msg::Kexinit(k) => self.receive_kexinit(*k, payload),
             Msg::KexdhInit { e } => self.receive_dh(e),
             Msg::Newkeys => self.receive_newkeys(),
+            Msg::UserauthRequest(request) => self.queue_request(request, &payload, sequence),
             message => self.receive_other(message, payload, sequence, ext_info),
         }
     }
@@ -1108,16 +1241,92 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
 
     /// RFC 4253 sections 7.1, 7.3 (`SshSpec.receive`): a service message
     /// waits in the inbox, marked with whether service traffic was allowed
-    /// when it arrived and whether it came as the client's EXT_INFO.
+    /// when it arrived and whether it came as the client's EXT_INFO. Every
+    /// service message but a USERAUTH_REQUEST (`queue_request`) is kept
+    /// whole this way (`SshSpec.Message.kept`).
     fn queue_inbound(&mut self, message: Msg<B, W::Num>, payload: B, sequence: u32, place: Place) {
         let service_allowed = self.may_receive_service();
-        let _ = self.inbox.push(crate::engine::Inbound {
+        let _ = self.inbox.push(Inbound {
             message,
             payload,
             sequence,
             service_allowed,
             place,
         });
+    }
+
+    /// RFC 4252 section 5 (`SshSpec.receive`): a USERAUTH_REQUEST waits as
+    /// a record in `arrivals` (`SshSpec.Message.kept` is false for it),
+    /// marked with whether service traffic was allowed when it arrived.
+    fn queue_request(&mut self, request: Box<AuthRequest<B>>, payload: &B, sequence: u32) {
+        let service_allowed = self.may_receive_service();
+        let length = payload.as_ref().len();
+        let payload_bytes = if length > u32::MAX as usize {
+            u32::MAX
+        } else {
+            length as u32
+        };
+        // The packets of `inbox` after those ahead of earlier records;
+        // `inbox` holds at most `LIMIT_MAX`, so the count fits.
+        let waiting = self.inbox.len();
+        let kept_ahead = waiting.saturating_sub(self.kept_before) as u32;
+        let pushed = self.arrivals.push(Arrival {
+            request,
+            sequence,
+            service_allowed,
+            payload_bytes,
+            kept_ahead,
+        });
+        if pushed {
+            self.kept_before = waiting;
+            self.inbox_payload = self.inbox_payload.saturating_add(u64::from(payload_bytes));
+        }
+    }
+
+    /// The count of received service packets waiting
+    /// (`SshSpec.State.inbox.length`).
+    pub(crate) fn inbox_len(&self) -> usize {
+        self.inbox.len() + self.arrivals.len()
+    }
+
+    /// Whether the oldest waiting packet, if there is one, is kept whole:
+    /// some packet of `inbox` arrived before the oldest of `arrivals`, or
+    /// none of `arrivals` waits.
+    pub(crate) fn oldest_is_kept(&self) -> bool {
+        match self.arrivals.front() {
+            Some(a) => a.kept_ahead > 0,
+            None => true,
+        }
+    }
+
+    /// The oldest waiting packet when it is kept whole.
+    pub(crate) fn oldest_kept(&self) -> Option<&Inbound<B, W::Num>> {
+        if self.oldest_is_kept() {
+            self.inbox.front()
+        } else {
+            None
+        }
+    }
+
+    /// Keeps the order of the two queues after the oldest packet of `inbox`
+    /// was taken out as the oldest waiting packet (`oldest_is_kept`).
+    pub(crate) fn kept_taken(&mut self) {
+        if let Some(a) = self.arrivals.front_mut() {
+            a.kept_ahead = a.kept_ahead.saturating_sub(1);
+            self.kept_before = self.kept_before.saturating_sub(1);
+        }
+    }
+
+    /// Takes the oldest of `arrivals` out. The caller has checked that it
+    /// is the oldest waiting packet (`oldest_is_kept` is false).
+    pub(crate) fn take_arrival(&mut self) -> Option<Arrival<B>> {
+        let Some(a) = self.arrivals.pop() else {
+            return None;
+        };
+        self.inbox_payload = self
+            .inbox_payload
+            .saturating_sub(u64::from(a.payload_bytes));
+        Some(a)
     }
 
     /// RFC 4253 section 7.3 and RFC 4252 section 5.3 (`SshSpec.sentEffects`):
@@ -1265,9 +1474,59 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         self.sent_effects(sent);
     }
 
+    /// Queues a service message that is kept whole (`SshSpec.Message.held`)
+    /// after the newest. The caller has checked room in `ready` and in
+    /// `held`.
+    pub(crate) fn hold(&mut self, m: Msg<B, W::Num>) {
+        let _ = self.held.push(m);
+        let _ = self.ready.push(Ready::Held);
+    }
+
+    /// The message a record stands for. `Ready::Held` stands for a message
+    /// of `held`, so there is none to build.
+    pub(crate) fn message(&self, r: Ready) -> Option<Msg<B, W::Num>> {
+        match r {
+            Ready::Held => None,
+            Ready::RequestSuccess => Some(Msg::RequestSuccess { data: B::empty() }),
+            Ready::RequestBound { port } => Some(Msg::RequestSuccess {
+                data: self.world.bound_port_data(port),
+            }),
+            Ready::RequestFailure => Some(Msg::RequestFailure),
+            Ready::OpenConfirmation { recipient, sender } => Some(Msg::ChannelOpenConfirmation {
+                recipient,
+                sender,
+                window: self.settings.receive_window,
+                max_packet: self.settings.receive_max_packet,
+                data: B::empty(),
+            }),
+            Ready::OpenFailure { recipient, reason } => Some(Msg::ChannelOpenFailure {
+                recipient,
+                reason,
+                description: B::empty(),
+                lang: B::empty(),
+            }),
+            Ready::WindowAdjust { recipient, bytes } => {
+                Some(Msg::ChannelWindowAdjust { recipient, bytes })
+            }
+            Ready::Eof { recipient } => Some(Msg::ChannelEof { recipient }),
+            Ready::Close { recipient } => Some(Msg::ChannelClose { recipient }),
+            Ready::Success { recipient } => Some(Msg::ChannelSuccess { recipient }),
+            Ready::Failure { recipient } => Some(Msg::ChannelFailure { recipient }),
+        }
+    }
+
+    /// Takes the oldest waiting service message out.
+    fn take_ready(&mut self) -> Option<Msg<B, W::Num>> {
+        match self.ready.pop() {
+            None => None,
+            Some(Ready::Held) => self.held.pop(),
+            Some(r) => self.message(r),
+        }
+    }
+
     /// RFC 4253 sections 7.1, 7.3 (`SshSpec.flushService`).
     pub(crate) fn flush_service(&mut self) {
-        let Some(m) = self.ready.pop() else {
+        let Some(m) = self.take_ready() else {
             return;
         };
         let sent = sent_of(&m);

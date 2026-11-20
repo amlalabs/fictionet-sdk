@@ -78,6 +78,8 @@ structure TimerEffects (a a' : ClientState) : Prop where
 spec functions are unfolded and their cases split. -/
 local macro "effects_close" : tactic => `(tactic| (
   all_goals try (first | exact Or.inl rfl | exact Or.inr rfl)
+  all_goals try (simp only [restartClient, newTransaction, emitClient, scheduleRetry,
+    scheduleRenewal]; split <;> simp; done)
   all_goals try (simp [restartClient, newTransaction, emitClient, scheduleRetry,
     scheduleRenewal]; done)
   all_goals try (simp [restartClient, newTransaction, emitClient, scheduleRetry,

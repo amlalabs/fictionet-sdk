@@ -4,13 +4,18 @@ use divan::{Bencher, black_box};
 use fictionet_bench_support::Bench;
 use fictionet_crypto::{Ed25519, Sign, Signature};
 use fictionet_proto_jose::{
-    JsonBase64, JsonLimits, Verification, VerifyEd25519, Workspace, decode_jws, encode_jws,
-    encode_signing_input, verify_jwt,
+    JsonBase64, JsonLimits, Recipient, Verification, VerifyEd25519, Workspace, decode_jws,
+    encode_jws, encode_signing_input, verify_jwt,
 };
 
 const TOKEN_TYPE: &[u8] = b"aa-agent+jwt";
 const HEADER: &[u8] = br#"{"alg":"Ed25519","typ":"aa-agent+jwt"}"#;
 const CLAIMS: &[u8] = br#"{"iss":"issuer","aud":"proxy","exp":1800000000,"sub":"guest"}"#;
+/// A recipient that `CLAIMS` names, before its expiry.
+const RECIPIENT: Recipient<'static> = Recipient {
+    audience: b"proxy",
+    now: 1_700_000_000,
+};
 
 struct Verifier;
 
@@ -77,11 +82,19 @@ fn jwt_verify(bencher: Bencher<'_, '_>) {
         },
     };
     let verified =
-        verify_jwt::<8, Verifier>(wire, TOKEN_TYPE, &public_key, &mut workspace).unwrap();
+        verify_jwt::<8, Verifier>(wire, TOKEN_TYPE, &public_key, &RECIPIENT, &mut workspace)
+            .unwrap();
     assert_eq!(&workspace.payload[..verified.payload_bytes], CLAIMS);
     let expiry = verified.claims.exp.unwrap();
     assert_eq!(&workspace.payload[expiry.start..expiry.end], b"1800000000");
     Bench::new(bencher).bytes(n).run(|| {
-        verify_jwt::<8, Verifier>(black_box(wire), TOKEN_TYPE, &public_key, &mut workspace).unwrap()
+        verify_jwt::<8, Verifier>(
+            black_box(wire),
+            TOKEN_TYPE,
+            &public_key,
+            &RECIPIENT,
+            &mut workspace,
+        )
+        .unwrap()
     });
 }

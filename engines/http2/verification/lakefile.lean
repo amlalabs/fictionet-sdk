@@ -167,3 +167,6 @@ package http2Spec where
 -- Recent as it was before it used the shared Admission.keepRecent, and its
 -- equivalence with it. Nothing imports it.
 @[default_target] lean_lib Http2RecentEquivalence
+-- The engine against the connection-level protocol spec (Http2.Conn): the stated refinement.
+@[default_target] lean_lib Http2ProtocolRefinement where
+  roots := #[`Http2EngineSpec.ProtocolRefinement]

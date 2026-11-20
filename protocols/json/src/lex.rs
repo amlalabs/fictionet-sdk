@@ -1,7 +1,7 @@
 use fictionet_simd::{self as simd, Bytes};
 
 use crate::encode::Writer;
-use crate::{Error, Spelling};
+use crate::{Error, Order, Spelling};
 
 const fn byte(bytes: &[u8], at: usize) -> Result<u8, Error> {
     if at >= bytes.len() {
@@ -625,6 +625,75 @@ const fn compare_significands(bytes: &[u8], mantissa: &Mantissa, limit: &[u8]) -
         at += 1;
         index += 1;
     }
+}
+
+/// Writes the decimal digits of `rest` at the end of `digits` and returns
+/// the position of the most significant one.
+const fn write_digits(mut rest: u64, digits: &mut [u8; 20]) -> usize {
+    let mut at = 20;
+    while rest > 0 {
+        at -= 1;
+        digits[at] = b'0' + (rest % 10) as u8;
+        rest /= 10;
+    }
+    at
+}
+
+/// The position after the last nonzero digit.
+const fn significant_end(digits: &[u8; 20]) -> usize {
+    let mut end = 20;
+    while end > 0 {
+        if digits[end - 1] != b'0' {
+            break;
+        }
+        end -= 1;
+    }
+    end
+}
+
+/// Orders a scanned number against a nonnegative integer. Both are exact:
+/// the number keeps every digit of its fraction and exponent.
+pub fn compare_integer(number: &Number, bytes: &[u8], integer: u64) -> Order {
+    let magnitude = number.magnitude;
+    if matches!(magnitude, Magnitude::Zero) {
+        if integer == 0 {
+            return Order::Equal;
+        }
+        return Order::Less;
+    }
+    let sign = number.sign;
+    if matches!(sign, Sign::Negative) {
+        return Order::Less;
+    }
+    if integer == 0 {
+        return Order::Greater;
+    }
+    // In scientific form the integer is its digits without trailing zeros
+    // times ten to the power of its digit count less one.
+    let mut digits = [b'0'; 20];
+    let first = write_digits(integer, &mut digits);
+    let end = significant_end(&digits);
+    let exponent = (19 - first) as i16;
+    if number.exponent < exponent {
+        return Order::Less;
+    }
+    if number.exponent > exponent {
+        return Order::Greater;
+    }
+    let mantissa = Mantissa {
+        first: number.first,
+        last: number.last,
+        point: number.point,
+        end: number.end,
+    };
+    let order = compare_significands(bytes, &mantissa, &digits[first..end]);
+    if order < 0 {
+        return Order::Less;
+    }
+    if order > 0 {
+        return Order::Greater;
+    }
+    Order::Equal
 }
 
 pub const fn number_spelling(number: &Number) -> Spelling {

@@ -178,6 +178,23 @@ impl<const VALUES: usize> JsonObject for IndexedObject<VALUES> {
         let span = node.span();
         copy_ascii(&source[span.start + 1..span.end - 1], output)
     }
+
+    fn has_string(&self, source: &[u8], value: Value, expected: &[u8]) -> bool {
+        let Some(array) = self.node(value) else {
+            return false;
+        };
+        let mut cursor = array.first_child();
+        while let Some(index) = cursor {
+            if self.string_eq(source, index, expected) {
+                return true;
+            }
+            let Some(node) = self.node(index) else {
+                return false;
+            };
+            cursor = node.next_sibling();
+        }
+        false
+    }
 }
 
 fn ascii_eq(input: &[u8], expected: &[u8]) -> bool {

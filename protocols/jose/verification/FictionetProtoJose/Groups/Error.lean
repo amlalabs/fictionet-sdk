@@ -32,5 +32,17 @@ inductive Error where
 | «Type» : Error
 | Critical : Error
 | Key : Error
+| Audience : Error
+| Expired : Error
+| NotYetValid : Error
+
+/-- Trait declaration: [fictionet_proto_jose::compact::Base64Url]
+    Source: 'protocols/jose/src/compact.rs'
+    Visibility: public -/
+structure compact.Base64Url (Self : Type _) where
+  decode : Slice Std.U8 → Slice Std.U8 → Result ((core.result.Result
+    Std.Usize Error) × (Slice Std.U8))
+  encode : Slice Std.U8 → Slice Std.U8 → Result ((core.result.Result
+    Std.Usize Error) × (Slice Std.U8))
 
 end fictionet_proto_jose

@@ -65,6 +65,17 @@ pub(crate) enum Spelling {
     Alternate,
 }
 
+/// How a JSON number compares with an integer.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Order {
+    /// The number is smaller than the integer.
+    Less,
+    /// The number equals the integer.
+    Equal,
+    /// The number is larger than the integer.
+    Greater,
+}
+
 /// An owned half-open byte range into a document's source.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Span {
@@ -229,6 +240,17 @@ pub fn decode_canonical<const VALUES: usize>(
     limits: Limits,
 ) -> Result<Document<'_, VALUES>, Error> {
     decode_with(input, limits, Spelling::Canonical)
+}
+
+/// Orders the JSON number that starts at `start` against a nonnegative
+/// integer. The comparison is exact for every fraction and exponent.
+///
+/// # Errors
+///
+/// Returns an error when no number in the profile starts at `start`.
+pub fn compare_number(source: &[u8], start: usize, integer: u64) -> Result<Order, Error> {
+    let number = lex::scan_number(source, start)?;
+    Ok(lex::compare_integer(&number, source, integer))
 }
 
 fn decode_with<const VALUES: usize>(

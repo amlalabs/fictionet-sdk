@@ -2,7 +2,7 @@ module
 
 public import JoseClaimsCodec
 public import JoseAsciiAgreement
-public import FictionetProtoJose.Groups.jwt_verify_jwt
+public import FictionetProtoJose.Groups.jwt_VerifiedJwt
 
 public section
 

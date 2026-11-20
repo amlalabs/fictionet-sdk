@@ -3,10 +3,10 @@ module
 public import Aeneas
 public import FictionetEngineSsh.Groups.world_Accounts
 public import FictionetEngineSsh.Groups.types_ChanReq
-public import FictionetEngineSsh.Groups.types_KexInit
 public import FictionetEngineSsh.Groups.types_Ident
 public import FictionetEngineSsh.Groups.world_Bytes
 public import FictionetEngineSsh.Groups.types_Dimension
+public import FictionetEngineSsh.Groups.types_Ready
 public import FictionetEngineSsh.Groups.engine_PendingRequest
 public import FictionetEngineSsh.Groups.engine_Strict
 public import FictionetEngineSsh.Groups.ring_Ring_push
@@ -33,12 +33,10 @@ namespace fictionet_engine_ssh
 /-- [fictionet_engine_ssh::connection::request_reply]:
     Source: 'engines/ssh/src/connection.rs' -/
 def connection.request_reply
-  (B : Type _) (N : Type _) (peer : Std.U32) (accepted : Bool) :
-  Result (types.Msg B N)
-  := do
+  (peer : Std.U32) (accepted : Bool) : Result types.Ready := do
   if accepted
-  then ok (types.Msg.ChannelSuccess peer)
-  else ok (types.Msg.ChannelFailure peer)
+  then ok (types.Ready.Success peer)
+  else ok (types.Ready.Failure peer)
 
 /-- [fictionet_engine_ssh::connection::{fictionet_engine_ssh::engine::Ssh<B, W, A, Clause1_Num, Clause1_Material>}::queue_channel_request]:
     Source: 'engines/ssh/src/connection.rs' -/
@@ -59,10 +57,10 @@ def connection.Ssh.queue_channel_request
     then
       if reply
       then
-        let m ← connection.request_reply B Clause1_Num ch.peer false
-        let (_, r) ← ring.Ring.push self.ready m
+        let r ← connection.request_reply ch.peer false
+        let (_, r1) ← ring.Ring.push self.ready r
         let s := get_mut_back o
-        ok { self with ready := r, channels := s }
+        ok { self with ready := r1, channels := s }
       else let s := get_mut_back o
            ok { self with channels := s }
     else

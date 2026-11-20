@@ -27,11 +27,8 @@ def engine.initial_kex_message (number : Std.U8) : Result Bool := do
   else
     if number = 20#u8
     then ok true
-    else
-      if number = 21#u8
-      then ok true
-      else if 30#u8 <= number
-           then ok (number <= 49#u8)
-           else ok false
+    else if number = 21#u8
+         then ok true
+         else ok (number = 30#u8)
 
 end fictionet_engine_ssh

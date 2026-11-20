@@ -1,8 +1,12 @@
 import SshProtoSpec
+import SshStrictKex
+import SshExtInfo
 
 
 /-! SSH trace and connection rules. The protocol package owns their wire types.
-The requirements table in `SshProtoSpec` names the duties of both modules. -/
+The requirements table in `SshProtoSpec` names the duties of both modules.
+The companions `SshStrictKex` (draft-miller-sshm-strict-kex-01) and
+`SshExtInfo` (RFC 8308) name theirs. -/
 
 namespace Ssh
 
@@ -11,8 +15,10 @@ namespace Ssh
 Rules that relate what a party receives to what it does are stated over its
 local trace: the messages it sent and received, in its own order. A `recv`
 event is the point where the party processes the message (messages are
-processed in the order received); it records the packet's sequence number
-(RFC 4253 §6.4) and how the party handled it. -/
+processed in the order received); it records the packet's index among the
+packets received, from 0, and how the party handled it. The index is the
+packet's sequence number (RFC 4253 §6.4) modulo 2^32, except that strict KEX
+restarts the sequence number after each NEWKEYS (`recvSeqNo`). -/
 
 /-- Why a party treated a received message as an error. Each reason is
 allowed only where `RefusalJustified` says. -/
@@ -34,6 +40,9 @@ inductive Refusal where
   spec (`PeerConsistent`): wrong role, no matching request, no such
   channel, beyond the window. -/
   | outOfState
+  /-- Strict KEX §3.2: with strict KEX on, the message breaks a rule of the
+  initial key exchange (`StrictViolation`). -/
+  | strictKex
   deriving DecidableEq, Repr
 
 inductive Handling where
@@ -165,6 +174,42 @@ install keys; the next genuine NEWKEYS does. -/
 example : epochIdxExcept [0] [[21], [21]] 1 = 0 ∧
     epochIdxExcept [0] [[21], [21]] 2 = 1 := by decide
 
+/-- The sequence number of packet i of a direction. RFC 4253 §6.4: "The
+sequence_number is initialized to zero for the first packet, and is
+incremented after every packet (regardless of whether encryption or MAC is
+in use). It is never reset, even if keys/algorithms are renegotiated later.
+It wraps around to zero after every 2^32 packets." With strict KEX on (draft
+§3.3: "the sequence number used when sending packets MUST be reset to zero
+immediately after any SSH_MSG_NEWKEYS packet is sent. Likewise, the expected
+sequence number for packets received from the peer MUST be reset after a
+SSH_MSG_NEWKEYS is received") it is the number of earlier packets of the
+same key epoch: a NEWKEYS is the last packet of its epoch, so the count
+starts again at zero after it. -/
+def seqAt (strict : Strict) (ignored : List Nat) (payloads : List Bytes) (i : Nat) : Nat :=
+  match strict with
+  | .off => seqNo i
+  | .on => seqNo ((List.range i).filter (fun j =>
+      epochIdxExcept ignored payloads j = epochIdxExcept ignored payloads i)).length
+
+/-- KEXINIT, KEXDH_REPLY, NEWKEYS, then two more packets: without strict KEX
+the fourth packet has sequence number 3; with it the NEWKEYS still has 2 and
+the packets after it 0 and 1. -/
+example : seqAt .off [] [[20], [31], [21], [6], [52]] 3 = 3 ∧
+    seqAt .on [] [[20], [31], [21], [6], [52]] 2 = 2 ∧
+    seqAt .on [] [[20], [31], [21], [6], [52]] 3 = 0 ∧
+    seqAt .on [] [[20], [31], [21], [6], [52]] 4 = 1 := by decide
+
+/-- RFC 4251 §9.3.3: "peers MUST rekey before a wrap of the sequence
+numbers", because a wrap lets an attacker "replay a previously recorded
+packet with an identical sequence number but only if the peers have not
+rekeyed since the transmission of the first packet with that sequence
+number". So no two packets of one key epoch of a direction carry the same
+sequence number. -/
+def SeqNoWrapOk (strict : Strict) (ignored : List Nat) (payloads : List Bytes) : Prop :=
+  ∀ i j, i < j → j < payloads.length →
+    epochIdxExcept ignored payloads i = epochIdxExcept ignored payloads j →
+    seqAt strict ignored payloads i ≠ seqAt strict ignored payloads j
+
 
 /-! ## RFC 4253 §7.1 algorithm negotiation -/
 
@@ -236,9 +281,12 @@ structure Negotiated where
 
 /-- The negotiated algorithms, from the client's KEXINIT `c` and the server's
 `s`. Languages: "Both parties MAY ignore this name-list." On failure "both
-sides MUST disconnect". -/
+sides MUST disconnect". RFC 8308 §2.2: "If "ext-info-c" or "ext-info-s" ends
+up being negotiated as a key exchange method, the parties MUST disconnect":
+choosing an indicator name is a failure of the key exchange category. -/
 def negotiate (caps : AlgCaps) (c s : KexInit) : Except NegotiationFailure Negotiated := do
   let kex ← (chooseKex caps c s).elim (.error .kex) .ok
+  let kex ← (if isExtInfoIndicator kex then Except.error NegotiationFailure.kex else Except.ok kex)
   let hk ← (chooseHostKey caps kex c s).elim (.error .hostKey) .ok
   let ec ← (chooseFirst c.encC2S s.encC2S).elim (.error .encC2S) .ok
   let es ← (chooseFirst c.encS2C s.encS2C).elim (.error .encS2C) .ok
@@ -436,13 +484,16 @@ e = `epochIdx payloads i`:
   empty payload to the decoder or the unconditional wrong-guess discard;
 * the packet is framed by `pkt` with the epoch's block size, MAC and
   MAC key over the compressed payload ("The 'packet_length' field and 'mac'
-  will be computed from the compressed payload"), sequence number i mod 2^32
-  (§6.4: "never reset"), and total size at most `L.total`;
+  will be computed from the compressed payload"), sequence number
+  `seqAt strict ignored payloads i`: i mod 2^32 (§6.4: "never reset"), or with
+  strict KEX on the count since the last NEWKEYS (draft §3.3), and total size
+  at most `L.total`;
 and the wire is, epoch by epoch, the packets encrypted as one stream with the
 epoch's cipher, key and IV, each followed by its unencrypted MAC ("Encryption
 will be done after compression"). -/
 def DirectionWire (pkt : PacketRule) (P : Prims) (dir : Dir) (kexes : List KexOutput) (L : Limits)
-    (payloads : List Bytes) (wire : Bytes) (ignored : List Nat := []) (allowEmpty : Bool := false) : Prop :=
+    (payloads : List Bytes) (wire : Bytes) (ignored : List Nat := []) (allowEmpty : Bool := false)
+    (strict : Strict := .off) : Prop :=
   ∃ comp unencs macs : List Bytes,
     comp.length = payloads.length ∧ unencs.length = payloads.length ∧
     macs.length = payloads.length ∧
@@ -452,7 +503,7 @@ def DirectionWire (pkt : PacketRule) (P : Prims) (dir : Dir) (kexes : List KexOu
          CompressOk P s.comp (pick payloads same) (pick comp same)
            (payloads.getD i []) (comp.getD i [])) ∧
         (allowEmpty = true ∨ payloads.getD i [] ≠ []) ∧ (payloads.getD i []).length ≤ L.payload ∧
-        pkt (s.framing P) L.total (seqNo i) (comp.getD i []) (unencs.getD i [])
+        pkt (s.framing P) L.total (seqAt strict ignored payloads i) (comp.getD i []) (unencs.getD i [])
           (macs.getD i [])) ∧
     wire = ((List.range (epochIdxExcept ignored payloads payloads.length + 1)).map (fun e =>
       match epochAt P dir kexes e with
@@ -464,8 +515,8 @@ def DirectionWire (pkt : PacketRule) (P : Prims) (dir : Dir) (kexes : List KexOu
 sends, for the limits it may assume of the peer (`defaultPeerLimits` unless
 it knows more). -/
 def SendDirectionOk (P : Prims) (dir : Dir) (kexes : List KexOutput) (peer : Limits)
-    (payloads : List Bytes) (wire : Bytes) : Prop :=
-  DirectionWire SendPacket P dir kexes peer payloads wire
+    (payloads : List Bytes) (wire : Bytes) (strict : Strict := .off) : Prop :=
+  DirectionWire SendPacket P dir kexes peer payloads wire [] false strict
 
 /-- A receiver with limits `L` (`RecvLimits L`) that has read `wire` delivers
 payloads `delivered` only if some prefix of the wire carries them in packets
@@ -474,8 +525,10 @@ is within `L`); it switches keys on receiving NEWKEYS, since `epochIdx` counts
 the received NEWKEYS payloads. Whether it also enforces the sender's padding
 and alignment rules is its choice. -/
 def RecvDirectionSound (P : Prims) (dir : Dir) (kexes : List KexOutput) (L : Limits)
-    (wire : Bytes) (delivered : List Bytes) (ignored : List Nat := []) : Prop :=
-  ∃ used rest, wire = used ++ rest ∧ DirectionWire RecvPacketForm P dir kexes L delivered used ignored true
+    (wire : Bytes) (delivered : List Bytes) (ignored : List Nat := []) (strict : Strict := .off) :
+    Prop :=
+  ∃ used rest, wire = used ++ rest ∧
+    DirectionWire RecvPacketForm P dir kexes L delivered used ignored true strict
 
 /-- And it delivers every payload of every prefix of the wire that a
 conforming sender could have produced within the receiver's limits (§6.1:
@@ -484,9 +537,12 @@ payload length of 32768 bytes or less and a total packet size of 35000 bytes
 or less"; `RecvLimits L` makes `L` at least that). `ConnOk` requires this
 until the party stops reading (`RecvStopped`). -/
 def RecvDirectionComplete (P : Prims) (dir : Dir) (kexes : List KexOutput) (L : Limits)
-    (wire : Bytes) (delivered : List Bytes) (ignored : List Nat := []) : Prop :=
-  ∀ payloads used rest, wire = used ++ rest → DirectionWire SendPacket P dir kexes L payloads used ignored true →
+    (wire : Bytes) (delivered : List Bytes) (ignored : List Nat := []) (strict : Strict := .off) :
+    Prop :=
+  ∀ payloads used rest, wire = used ++ rest →
+    DirectionWire SendPacket P dir kexes L payloads used ignored true strict →
     payloads <+: delivered
+
 
 
 /-- The server's knowledge about users, keys and passwords. -/
@@ -779,9 +835,11 @@ signature that verifies, under the key it names, over exactly that data. -/
 def ClientAuthSigOk (Pr : Prims) (sid : Bytes) (t : Trace) : Prop :=
   ∀ m ∈ sentMsgs t, match m with
     | .userauthRequest u s (.publickeySigned alg key sig) =>
-      AuthSigVerifies Pr alg key sig (publickeySignedData sid u s alg key)
+      AuthSigVerifies Pr alg key sig (publickeySignedData sid u s alg key) ∧
+      SignatureSendValid alg key sig
     | .userauthRequest u s (.hostbased alg key host cuser sig) =>
-      AuthSigVerifies Pr alg key sig (hostbasedSignedData sid u s alg key host cuser)
+      AuthSigVerifies Pr alg key sig (hostbasedSignedData sid u s alg key host cuser) ∧
+      SignatureSendValid alg key sig
     | _ => True
 
 /-- The position of the request that resulted in SUCCESS: the last request
@@ -845,16 +903,21 @@ def serviceRequestsRecv (t : Trace) : List (Nat × Bytes) :=
 an appropriate SSH_MSG_DISCONNECT message and MUST disconnect. ... If the
 server supports the service (and permits the client to use it), it MUST
 respond with" SERVICE_ACCEPT carrying the same service name. `supported` is
-"supports the service (and permits the client to use it)". The k-th
+"supports the service (and permits the client to use it)", given the names
+of the requests processed earlier on the connection: the RFC leaves the
+permission to the server, which may for example permit one service request
+per connection. The k-th
 SERVICE_ACCEPT the server sends answers the k-th request it processed, comes
 after it, and names that same, supported service; after a request it
 rejects, the server sends nothing but DISCONNECT. That the reply (or the
 disconnect) is sent at all is an obligation (`serviceObligation`). -/
-def ServiceTraceOk (supported : Bytes → Bool) (t : Trace) : Prop :=
+def ServiceTraceOk (supported : List Bytes → Bytes → Bool) (t : Trace) : Prop :=
+  let earlier := fun (k : Nat) => ((serviceRequestsRecv t).take k).map Prod.snd
   (∀ (j : Nat) «name», t[j]? = some (Ev.send (.serviceAccept «name»)) →
     ∃ i, (serviceRequestsRecv t)[(serviceAcceptsOf (sentMsgs (t.take j))).length]? = some (i, «name») ∧
-      i < j ∧ supported «name» = true) ∧
-  (∀ i «name», (i, «name») ∈ serviceRequestsRecv t → supported «name» = false →
+      i < j ∧ supported (earlier (serviceAcceptsOf (sentMsgs (t.take j))).length) «name» = true) ∧
+  (∀ k i «name», (serviceRequestsRecv t)[k]? = some (i, «name») →
+    supported (earlier k) «name» = false →
     ∀ (j : Nat) m, i < j → t[j]? = some (Ev.send m) → isDisconnectMsg m = true)
 
 /-- RFC 4253 §10 and RFC 4252 §5.3: application messages belong to the
@@ -1691,6 +1754,13 @@ def HostKeyOffersOk (c : Conn) : Prop :=
   c.side = .server → ∀ ki, Msg.kexinit ki ∈ sentMsgs c.trace →
     ∀ alg ∈ ki.hostKeyAlgs, ∃ key, c.hostKeys alg = some key ∧ PublicKeyBlobOk alg key
 
+/-- RFC 4251 §4.1: "If a host has keys at all, it MUST have at least one key
+that uses each REQUIRED public key algorithm (DSS [FIPS-186-2])." RFC 4253
+§6.6 marks only "ssh-dss" REQUIRED. -/
+def HostKeysHeldOk (c : Conn) : Prop :=
+  c.side = .server → (∃ alg key, c.hostKeys alg = some key) →
+    ∃ key, c.hostKeys (nm "ssh-dss") = some key ∧ PublicKeyBlobOk (nm "ssh-dss") key
+
 /-- I_C and I_S of exchange k (§8: "the payload of the client's
 SSH_MSG_KEXINIT"): this party's own KEXINIT payload as sent, and the peer's
 exactly as received. -/
@@ -1990,9 +2060,170 @@ def chanRepliesRecvIn (es : List Ev) (c : UInt32) : List Msg :=
     | .channelSuccess r | .channelFailure r => r == c
     | _ => false)
 
+/-! ## Strict KEX and extension negotiation over a party's trace -/
+
+/-- Strict KEX §3.1: whether strict KEX is on, from the kex_algorithms of the
+two first KEXINITs in the trace: the "kex-strict-*" names "are valid only in
+the initial SSH_MSG_KEXINIT message from each endpoint. Their presence or
+absence in subsequent SSH_MSG_KEXINIT packets MUST be ignored by all
+parties." It is off until both first KEXINITs are in the trace. -/
+def strictAt (side : Side) (t : Trace) : Strict :=
+  match ownKexinit t 0, peerKexinit t 0 with
+  | some own, some (_, peer) =>
+    if side = .client then strictOf own.kexAlgs peer.kexAlgs else strictOf peer.kexAlgs own.kexAlgs
+  | _, _ => .off
+
+/-- The packets received since the last NEWKEYS received, starting from `n`. -/
+def recvSinceNewkeys : Nat → List Ev → Nat
+  | n, [] => n
+  | _, .recv _ .newkeys _ :: r => recvSinceNewkeys 0 r
+  | n, .recv .. :: r => recvSinceNewkeys (n + 1) r
+  | n, _ :: r => recvSinceNewkeys n r
+
+/-- RFC 4253 §6.4, strict KEX §3.3: the sequence number, before reduction
+modulo 2^32, of the packet received at position i, whose index among the
+received packets is `s`. Without strict KEX it is the index ("never reset").
+With strict KEX "the expected sequence number for packets received from the
+peer MUST be reset after a SSH_MSG_NEWKEYS is received": it is the number of
+packets received since the last NEWKEYS received. -/
+def recvSeqNo (side : Side) (t : Trace) (i s : Nat) : Nat :=
+  match strictAt side t with
+  | .off => s
+  | .on => recvSinceNewkeys 0 (t.take i)
+
+/-- Strict KEX §3.2: position i is in the initial key exchange of the receive
+direction: no NEWKEYS was received before it. -/
+def recvInitialKex (t : Trace) (i : Nat) : Bool :=
+  (recvPositions (t.take i) isNewkeysMsg).isEmpty
+
+/-- Strict KEX §3.2: what the peer may send in the initial exchange, at
+position i after its first KEXINIT at position p. "Permitted messages include
+only SSH_MSG_KEXINIT, SSH_MSG_NEWKEYS and the messages specific to each KEX
+algorithm", and "any message permitted during KEX only be accepted the
+expected number of times".
+* The packet after a wrong guess (RFC 4253 §7.1) is a message of the guessed
+  method: its number is 30 to 49.
+* In a DH exchange: NEWKEYS, and the one DH message of the peer's role
+  (`initialKexNumber`), each once; the KEXINIT at p was the one KEXINIT.
+* For a method outside this spec: NEWKEYS and its own messages, 30 to 49.
+* When negotiation failed there is no exchange and nothing is permitted. -/
+def strictPermitted (side : Side) (t : Trace) (p i : Nat) (m : Msg) : Prop :=
+  if wrongGuessAt side t i then isKexMethodSpecific (msgNum m) = true
+  else match kexCtxOf (negAt side t 0) with
+    | some .dh =>
+      initialKexNumber (otherSide side) (msgNum m) = true ∧
+      ∀ j s' m' h', p ≤ j → j < i → t[j]? = some (Ev.recv s' m' h') →
+        wrongGuessAt side t j = false → msgNum m' ≠ msgNum m
+    | some .other => m = .newkeys ∨ isKexMethodSpecific (msgNum m) = true
+    | none => False
+
+/-- Strict KEX §3.2, with strict KEX on, for the message received at position
+i during the initial key exchange: "implementations MUST terminate the
+connection if they receive a non-KEX message during the initial key
+exchange"; "implementations MUST verify that the SSH_MSG_KEXINIT was the
+first message received from the peer"; "implementations MUST ensure that the
+sequence number does not wrap (by incrementing past 2^32-1) at any time prior
+to the completion of the initial KEX phase"; "any message permitted during
+KEX only be accepted the expected number of times". The message breaks one
+of these when the peer's first KEXINIT (at position p) was not its first
+packet, or when after it the message is not permitted (`strictPermitted`) or
+is packet 2^32 or later. A DISCONNECT ends the connection itself. The party
+knows its own first KEXINIT, so it judges each message as it arrives; the
+draft notes the first-packet and wrap checks "must happen somewhat
+retrospectively". -/
+def StrictViolation (side : Side) (t : Trace) (i : Nat) (m : Msg) : Prop :=
+  strictAt side t = .on ∧ recvInitialKex t i = true ∧ isDisconnectMsg m = false ∧
+  ∃ p s h, ((peerWindow t 0).map Prod.fst) = some p ∧ t[i]? = some (Ev.recv s m h) ∧
+    ((p = i ∧ s ≠ 0) ∨ (p < i ∧ (2 ^ 32 ≤ s ∨ ¬ strictPermitted side t p i m)))
+
+/-- Strict KEX §3.2 on the sending side: "the sequence number does not wrap
+(by incrementing past 2^32-1) at any time prior to the completion of the
+initial KEX phase". This party's first NEWKEYS is among its first 2^32
+packets. -/
+def StrictSendOk (side : Side) (t : Trace) : Prop :=
+  strictAt side t = .on → ((sentMsgs t).takeWhile (fun m => !isNewkeysMsg m)).length < 2 ^ 32
+
+/-- RFC 8308 §2.1: this party offered extension negotiation: the indicator
+of its role is in "the SSH_MSG_KEXINIT message sent by the application in
+the first key exchange". -/
+def ownExtInfo (side : Side) (t : Trace) : Bool :=
+  match ownKexinit t 0 with
+  | some k => offersExtInfo side k
+  | none => false
+
+/-- RFC 8308 §2.1: the peer's first KEXINIT lists the indicator of its role. -/
+def peerExtInfo (side : Side) (t : Trace) : Bool :=
+  match peerKexinit t 0 with
+  | some (_, k) => offersExtInfo (otherSide side) k
+  | none => false
+
+/-- RFC 8308 §2.4, in receive order: where the peer's EXT_INFO may come. "If
+a client sends SSH_MSG_EXT_INFO, it MUST send it as the next packet following
+the client's first SSH_MSG_NEWKEYS message to the server." A server "MAY send
+it at zero, one, or both of the following opportunities: As the next packet
+following the server's first SSH_MSG_NEWKEYS. ... Immediately preceding the
+server's SSH_MSG_USERAUTH_SUCCESS". So position i is the first packet after
+the peer's first NEWKEYS, or, at a client, the packet just before
+USERAUTH_SUCCESS (or the last packet received so far, which the next one may
+still show to be that). -/
+def extInfoRecvPlace (side : Side) (t : Trace) (i : Nat) : Bool :=
+  (match (recvPositions t isNewkeysMsg)[0]? with
+    | some j => (nextRecv t j).map (·.1) == some i
+    | none => false) ||
+  (side == .client && match nextRecv t i with
+    | some (_, m, _) => m == .userauthSuccess
+    | none => true)
+
+/-- RFC 8308 §2.2: "If a client or server offers "ext-info-c" or "ext-info-s"
+respectively, it MUST be prepared to accept an SSH_MSG_EXT_INFO message from
+the peer." §2.4: "A client that sent "ext-info-c" MUST accept a server's
+SSH_MSG_EXT_INFO at both opportunities". The message received at position i
+is the peer's EXT_INFO: number 7 (`SSH_MSG_EXT_INFO`), at a place of §2.4,
+at a party that offered the indicator. Anywhere else number 7 is an
+unrecognized message (RFC 4253 §11.4). -/
+def extInfoRecvAt (side : Side) (t : Trace) (i : Nat) (m : Msg) : Bool :=
+  ownExtInfo side t && extInfoRecvPlace side t i &&
+    match m with
+    | .unrecognized n _ => n == SSH_MSG_EXT_INFO
+    | _ => false
+
+/-- RFC 8308 §2.4, in send order: the places of §2.4 for this party's own
+EXT_INFO at position j: its next packet after its first NEWKEYS, or, at a
+server, the packet just before its USERAUTH_SUCCESS (or its last packet so
+far). -/
+def extInfoSendPlace (side : Side) (t : Trace) (j : Nat) : Bool :=
+  (match (sendPositions t isNewkeysMsg)[0]? with
+    | some k => (nextSend t k).map (·.1) == some j
+    | none => false) ||
+  (side == .server && match nextSend t j with
+    | some (_, m) => m == .userauthSuccess
+    | none => true)
+
+/-- RFC 8308 §2.3: "A party that received the "ext-info-c" or "ext-info-s"
+indicator MAY send the following message"; §2.4 fixes where; §2.3 its format
+(`encExtInfo`, `ExtInfoSendValid`). Every message number 7 this party sends
+is such an EXT_INFO. -/
+def ExtInfoSendOk (side : Side) (t : Trace) : Prop :=
+  ∀ (j : Nat) body, t[j]? = some (Ev.send (.unrecognized SSH_MSG_EXT_INFO body)) →
+    peerExtInfo side (t.take j) = true ∧ extInfoSendPlace side t j = true ∧
+    ∃ exts, body = encExtInfo exts ∧ ExtInfoSendValid exts
+
+/-- RFC 8308 §2.2: "Implementations MUST NOT send an incorrect indicator name
+for their role." -/
+def IndicatorRoleOk (side : Side) (t : Trace) : Prop :=
+  ∀ ki, Msg.kexinit ki ∈ sentMsgs t → extInfoIndicator (otherSide side) ∉ ki.kexAlgs
+
 /-- Whether the peer could have sent `m`, received at position i, under the
 rules of this spec as far as this party's trace shows: the role allows it
-(`senderOf`); NEWKEYS and the DH messages come inside the peer's key
+(`senderOf`); a KEXINIT starts an exchange only when the previous one has
+ended on this party's side too (RFC 4253 §9: "Key re-exchange is started by
+sending an SSH_MSG_KEXINIT packet when not already doing a key exchange";
+§7.3: "Key exchange ends by each side sending an SSH_MSG_NEWKEYS message"; a
+peer whose KEXINIT arrives before this party sent its NEWKEYS of the
+previous exchange was still doing that exchange) and does not carry this
+party's own extension indicator (RFC 8308 §2.2: "Implementations MAY
+disconnect if the counterparty sends an incorrect indicator"); NEWKEYS and
+the DH messages come inside the peer's key
 exchange window; SERVICE_ACCEPT answers this party's next unanswered
 SERVICE_REQUEST with the same name; the server's authentication messages
 come after a request and before SUCCESS (BANNER before SUCCESS); a global
@@ -2005,6 +2236,9 @@ def PeerConsistent (side : Side) (t : Trace) (i : Nat) (m : Msg) : Prop :=
   let pre := t.take i
   (senderOf m = none ∨ senderOf m = some (otherSide side)) ∧
   match m with
+  | .kexinit k =>
+    (recvPositions pre isNewkeysMsg).length ≤ (sendPositions pre isNewkeysMsg).length ∧
+    extInfoIndicator side ∉ k.kexAlgs
   | .newkeys => peerInKexWindow t i = true
   | .kexdhInit _ => peerInKexWindow t i = true
   | .kexdhReply .. => peerInKexWindow t i = true
@@ -2061,42 +2295,60 @@ message and the packet after a wrong guess must be ignored (§11.2, §11.4,
 §7.1); a DH value out of range "MUST NOT be ... accepted" (§8); the client
 does not proceed on a KEXDH_REPLY it does not accept (§8 step 3); the server
 does not pass on a message numbered 80 or higher before authentication is
-complete (RFC 4252 §6). -/
+complete (RFC 4252 §6). The peer's EXT_INFO (`extInfoRecvAt`) is not an
+unrecognized message: RFC 8308 §2.2 "MUST be prepared to accept" it. -/
 def MustNotProcess (P : Prims) (c : Conn) (i : Nat) (m : Msg) : Prop :=
-  (∃ d, m = .ignore d) ∨ isUnrec m = true ∨ wrongGuessAt c.side c.trace i = true ∨
+  (∃ d, m = .ignore d) ∨ (isUnrec m = true ∧ extInfoRecvAt c.side c.trace i m = false) ∨
+  wrongGuessAt c.side c.trace i = true ∨
   DhValueBad c.side c.trace i m ∨
   (c.side = .client ∧ ∃ ks f sg, m = .kexdhReply ks f sg ∧ ¬ ClientAcceptsAt P c i ks f sg) ∨
   (c.side = .server ∧ 80 ≤ msgNum m ∧ beforeSuccessAt c.trace i)
 
 /-- When each reason for refusing a received message applies. An
 unrecognized message is never refused for its content or state: it is
-answered with UNIMPLEMENTED (§11.4). -/
+answered with UNIMPLEMENTED (§11.4). The peer's EXT_INFO whose body is not
+in the format of RFC 8308 §2.3 may be refused for its content; §2.5 requires
+accepting only "well-formed SSH_MSG_EXT_INFO messages". With strict KEX on,
+a message that breaks a rule of the initial exchange is refused
+(`StrictViolation`). -/
 def RefusalJustified (P : Prims) (c : Conn) (i : Nat) (m : Msg) : Refusal → Prop
   | .kexWindow => peerInKexWindow c.trace i = true ∧ kexAllowed (msgNum m) = false ∧ isUnrec m = false
   | .beforeAuth => c.side = .server ∧ 80 ≤ msgNum m ∧ beforeSuccessAt c.trace i
-  | .content => ¬ m.SendValid ∧ isUnrec m = false
+  | .content => (¬ m.SendValid ∧ isUnrec m = false) ∨
+      (extInfoRecvAt c.side c.trace i m = true ∧
+        ∃ n body e, m = .unrecognized n body ∧ decodeExtInfo body = .error e)
   | .dhValue => DhValueBad c.side c.trace i m
   | .kexFailed => c.side = .client ∧ ∃ ks f sg, m = .kexdhReply ks f sg ∧ ¬ ClientAcceptsAt P c i ks f sg
   | .outOfState => ¬ PeerConsistent c.side c.trace i m ∧ isUnrec m = false
+  | .strictKex => StrictViolation c.side c.trace i m
 
 /-- Every received message is handled in a way the RFCs allow: processed only
 where nothing forbids it, ignored only where the RFCs allow ignoring, refused
 only for a reason that applies. In particular a receiver accepts every
-payload that decodes, except where the RFC requires or allows a rejection. -/
+payload that decodes, except where the RFC requires or allows a rejection.
+With strict KEX on, a message that breaks a rule of the initial key exchange
+is neither processed nor ignored: it is refused as such (strict KEX §3.2,
+`StrictViolation`), and the connection is then terminated
+(`strictKexObligation`). -/
 def HandlingOk (P : Prims) (c : Conn) : Prop :=
   ∀ (i : Nat) s m h, c.trace[i]? = some (Ev.recv s m h) →
+    (StrictViolation c.side c.trace i m → h = .refused .strictKex) ∧
     match h with
     | .processed => ¬ MustNotProcess P c i m
     | .ignored => Ignorable c.side c.trace i m
     | .refused r => RefusalJustified P c i m r
 
 /-- §11.4: the UNIMPLEMENTED replies owed so far, in receive order: one for
-each unrecognized message that was not refused (`RefusalJustified`) and is
-not the packet after a wrong guess (§7.1: "silently ignored"). -/
+each unrecognized message that was not refused (`RefusalJustified`), is not
+the packet after a wrong guess (§7.1: "silently ignored") and is not the
+peer's EXT_INFO (RFC 8308 §2.2, `extInfoRecvAt`). Each carries the "packet
+sequence number of rejected message" (`recvSeqNo`). -/
 def unimplementedOwedSeqs (side : Side) (t : Trace) : List UInt32 :=
   (indexed t).filterMap (fun (i, e) => match e with
     | .recv _ (.unrecognized _ _) (.refused _) => none
-    | .recv s (.unrecognized _ _) _ => if wrongGuessAt side t i then none else some (UInt32.ofNat s)
+    | .recv s (.unrecognized n b) _ =>
+      if wrongGuessAt side t i || extInfoRecvAt side t i (.unrecognized n b) then none
+      else some (UInt32.ofNat (recvSeqNo side t i s))
     | _ => none)
 
 /-- §11.4 orders UNIMPLEMENTED replies by the messages received. It does
@@ -2127,13 +2379,15 @@ structure Capabilities where
   compression : Bytes → Bool
   authMethod : Bytes → Bool
 
-/-- RFC 4253 §6.2-§6.6 and §8 require these algorithms, and RFC 9142 §4
+/-- RFC 4253 §6.2-§6.6 require these algorithms, and RFC 9142 §4
 (updating RFC 4253) "diffie-hellman-group14-sha256"; RFC 4252 §7
-requires publickey authentication. Every advertised algorithm is actually
-implemented. These predicates describe the implementation, not wire data. -/
+requires publickey authentication. RFC 4253 §8.1 and §8.2 required
+"diffie-hellman-group1-sha1" and "diffie-hellman-group14-sha1"; RFC 9142 §4
+changes them to SHOULD NOT and MAY ("The diffie-hellman-group14-sha1 key
+exchange MAY be implemented"), so neither is required here. Every advertised
+algorithm is actually implemented. These predicates describe the
+implementation, not wire data. -/
 def CapabilitiesOk (a : Capabilities) (t : Trace) : Prop :=
-  a.kex (nm "diffie-hellman-group1-sha1") = true ∧
-  a.kex (nm "diffie-hellman-group14-sha1") = true ∧
   a.kex (nm "diffie-hellman-group14-sha256") = true ∧
   a.publicKey (nm "ssh-dss") = true ∧ a.cipher (nm "3des-cbc") = true ∧
   a.mac (nm "hmac-sha1") = true ∧ a.compression (nm "none") = true ∧
@@ -2152,7 +2406,9 @@ structure Env where
   peerIndicated : Option Limits
   identMode : IdentMode
   auth : AuthPolicy
-  services : Bytes → Bool
+  /-- RFC 4253 §10: the services the server supports and permits, given the
+  names of the service requests it processed earlier (`ServiceTraceOk`). -/
+  services : List Bytes → Bytes → Bool
   globalSupported : GlobalReq → Bool
   chanSupported : ChanReq → Bool
   knownChanType : Bytes → Bool
@@ -2207,6 +2463,7 @@ def ConnOk (E : Env) (c : Conn) (sendBytes recvBytes : Bytes) : Prop :=
   let t := c.trace
   let kexes := c.kexOutputs E.P
   let sid := (sessionId (kexes.map (·.H))).getD []
+  let strict := strictAt c.side t
   ∃ greeting sendWire recvWire,
   -- the version exchange (§4.2, §5.1)
   sendBytes = greeting ++ sendWire ∧ GreetingSendValid c.side c.ownIdent greeting ∧
@@ -2226,9 +2483,10 @@ def ConnOk (E : Env) (c : Conn) (sendBytes recvBytes : Bytes) : Prop :=
   SendDirectionOk E.P c.dirs.1 kexes
     ⟨min E.ownSendLimits.payload (E.peerIndicated.getD defaultPeerLimits).payload,
       min E.ownSendLimits.total (E.peerIndicated.getD defaultPeerLimits).total⟩
-    ((sentMsgs t).map encodeMsg) sendWire ∧
-  RecvDirectionSound E.P c.dirs.2 kexes E.ownLimits recvWire c.recvPayloads c.discardedPackets ∧
-  (RecvStopped c ∨ RecvDirectionComplete E.P c.dirs.2 kexes E.ownLimits recvWire c.recvPayloads c.discardedPackets) ∧
+    ((sentMsgs t).map encodeMsg) sendWire strict ∧
+  RecvDirectionSound E.P c.dirs.2 kexes E.ownLimits recvWire c.recvPayloads c.discardedPackets strict ∧
+  (RecvStopped c ∨
+    RecvDirectionComplete E.P c.dirs.2 kexes E.ownLimits recvWire c.recvPayloads c.discardedPackets strict) ∧
   -- authentication and services
   ServiceUseTraceOk c.side t ∧
   (c.side = .server → ServerAuthTraceOk E.P E.auth sid t ∧ ServerAuthGateOk t (wrongGuessAt c.side t) ∧ BannerTraceOk t ∧
@@ -2241,16 +2499,34 @@ def ConnOk (E : Env) (c : Conn) (sendBytes recvBytes : Bytes) : Prop :=
   ChannelOutcomesOk E.chanSupported E.commandAuthorized t c.chanOutcomes ∧
   ProgramOutcomesOk t c.chanOutcomes ∧ TerminalTraceOk t c.chanOutcomes c.terminalSizes ∧
   GlobalOutcomesOk E.globalSupported E.portAvailable t c.globalOutcomes ∧
-  ForwardSendOk E.resolveHost t c.globalOutcomes ∧ X11SendOk t c.chanOutcomes c.x11Origins
+  ForwardSendOk E.resolveHost t c.globalOutcomes ∧ X11SendOk t c.chanOutcomes c.x11Origins ∧
+  -- sequence numbers under one set of keys (RFC 4251 §9.3.3), strict KEX and extension negotiation
+  SeqNoWrapOk strict [] ((sentMsgs t).map encodeMsg) ∧
+  SeqNoWrapOk strict c.discardedPackets c.recvPayloads ∧
+  StrictSendOk c.side t ∧ ExtInfoSendOk c.side t ∧ IndicatorRoleOk c.side t ∧
+  -- host keys (RFC 4251 §4.1)
+  HostKeysHeldOk c
+
 
 /-! ## Obligations: what a party MUST send in response -/
 
 /-- §11.4 "An implementation MUST respond to all unrecognized messages with an
-SSH_MSG_UNIMPLEMENTED message". -/
+SSH_MSG_UNIMPLEMENTED message", carrying the "packet sequence number of
+rejected message" (`recvSeqNo`). The peer's EXT_INFO (RFC 8308 §2.2,
+`extInfoRecvAt`) is not unrecognized and is owed none. -/
 def unimplementedObligation (side : Side) : Obligation where
-  owed t i := ∃ s n b, t[i]? = some (Ev.recv s (.unrecognized n b) .ignored) ∧ wrongGuessAt side t i = false
+  owed t i := ∃ s n b, t[i]? = some (Ev.recv s (.unrecognized n b) .ignored) ∧
+    wrongGuessAt side t i = false ∧ extInfoRecvAt side t i (.unrecognized n b) = false
   met t i := ∃ s n b h k, t[i]? = some (Ev.recv s (.unrecognized n b) h) ∧ i < k ∧
-    t[k]? = some (Ev.send (.unimplemented (UInt32.ofNat s)))
+    t[k]? = some (Ev.send (.unimplemented (UInt32.ofNat (recvSeqNo side t i s))))
+
+/-- Strict KEX §3.2: "implementations MUST terminate the connection if they
+receive a non-KEX message during the initial key exchange", and likewise for
+the other rules of `StrictViolation`; recording the refusal alone is not
+enough. -/
+def strictKexObligation : Obligation where
+  owed t i := ∃ s m, t[i]? = some (Ev.recv s m (.refused .strictKex))
+  met t i := ∃ j, i < j ∧ isClosingAt t j = true
 
 /-- §9: "When this message is received, a party MUST respond with its own
 SSH_MSG_KEXINIT message, except when the received SSH_MSG_KEXINIT already was
@@ -2365,8 +2641,9 @@ def PartyLive (side : Side) (Pr : Prims) (A : AuthPolicy) (T : Party) : Prop :=
   T.Wf ∧ Obliged T (unimplementedObligation side) ∧ Obliged T kexinitObligation ∧
   Obliged T guessedPacketObligation ∧
   Obliged T (negotiationObligation side) ∧ Obliged T (dhInitObligation side) ∧
-  Obliged T (authGateObligation side) ∧
+  Obliged T (authGateObligation side) ∧ Obliged T strictKexObligation ∧
   Obliged T (dhReplyObligation side) ∧ Obliged T (newkeysObligation side) ∧
+
   Obliged T (serviceObligation side) ∧ Obliged T (authObligation side Pr A) ∧
   Obliged T globalObligation ∧ Obliged T openObligation ∧
   Obliged T chanRequestObligation ∧ Obliged T closeObligation ∧ Obliged T exitStatusObligation
@@ -2446,7 +2723,7 @@ private def exampleEnv (P : Prims) (A : AuthPolicy) : Env where
   ownLimits := defaultPeerLimits
   peerIndicated := none
   identMode := .strict
-  services := fun _ => false
+  services := fun _ _ => false
   globalSupported := fun _ => false
   chanSupported := fun _ => false
   knownChanType := fun _ => false
@@ -2473,7 +2750,28 @@ private theorem unknownMessage_closing (i : Nat) :
   rcases i with _ | _ | _ | i <;>
     simp [isClosingAt, isDisconnectSendAt, isDisconnectMsg]
 
+/-- No KEXINIT is in the run, so strict KEX is off. -/
+private theorem unknownMessage_strict :
+    strictAt .client [.recv 0 (.unrecognized 10 []) .ignored, .send (.unimplemented 0), .closed] =
+      .off := rfl
+
+private theorem unknownMessage_noViolation (i : Nat) (m : Msg) :
+    ¬ StrictViolation .client
+      [.recv 0 (.unrecognized 10 []) .ignored, .send (.unimplemented 0), .closed] i m := by
+  intro h
+  have := h.1
+  rw [unknownMessage_strict] at this
+  cases this
+
+/-- One packet has no second packet to share its sequence number. -/
+private theorem seqNoWrapOk_singleton (strict : Strict) (ignored : List Nat) (p : Bytes) :
+    SeqNoWrapOk strict ignored [p] := by
+  intro i j hij hj
+  simp only [List.length_singleton] at hj
+  omega
+
 attribute [local simp] unknownMessage_get unknownMessage_noChannel unknownMessage_closing
+  unknownMessage_strict unknownMessage_noViolation
 
 private theorem unknownReply_wire (P : Prims) (dir : Dir) :
     SendDirectionOk P dir [] defaultPeerLimits
@@ -2509,8 +2807,10 @@ private theorem unknownMessageConn_ok (P : Prims) (A : AuthPolicy) :
   dsimp [GreetingSendValid, ClientGreetingSendValid, Ident.SendValid, exampleIdent,
     PeerIdentOk, RecvLimits, defaultPeerLimits, CapabilitiesOk, sentMsgs,
     unknownMessageRun, Conn.kexOutputs, sendPositions, recvPositions, indexed,
-    indexedFrom, isNewkeysMsg, takeSomes]
+    indexedFrom, isNewkeysMsg, takeSomes, unknownMessage_strict]
   repeat' apply And.intro
+  all_goals try exact seqNoWrapOk_singleton _ _ _
+  all_goals try dsimp [StrictSendOk, ExtInfoSendOk, IndicatorRoleOk, sentMsgs]
   all_goals try dsimp [RecvMatches, MaySendTraceOk, AuthKeyBlobsSendOk, KexWindowOk,
     BeforeFirstKexOk, DisconnectRule, HandlingOk, UnimplementedTraceOk,
     KexOrderOk, OwnGuessOk, PeerGuessOk, NegotiationFailOk, DhExchangeOk,
@@ -2541,6 +2841,8 @@ private theorem unknownMessageConn_ok (P : Prims) (A : AuthPolicy) :
     rcases hn' with rfl | rfl | rfl | rfl <;> simp_all
   change ∀ k ki, ([] : List KexInit)[k]? = some ki → ki.cookie = P.randomCookie 0 k
   simp
+  intro server
+  cases server
 
 /-- The finite conversation waits initially, answers, then closes. -/
 private def unknownMessageParty : Party where
@@ -2586,6 +2888,7 @@ private theorem unknownMessageParty_live (P : Prims) (A : AuthPolicy) :
     negotiationObligation, dhInitObligation, authGateObligation, dhReplyObligation,
     newkeysObligation, serviceObligation, authObligation, globalObligation,
     openObligation, chanRequestObligation, closeObligation, exitStatusObligation,
+    strictKexObligation,
     pairKnownAt, ownWindow, peerWindow, sendPositions, recvPositions,
     indexed, indexedFrom, dhDoneAt, ChanOpenAt, ChannelAt]
   all_goals simp
@@ -2595,8 +2898,9 @@ before closure; it does not rely on closure to discharge that obligation. -/
 example : (unimplementedObligation .client).owed unknownMessageRun 0 ∧
     (unimplementedObligation .client).met unknownMessageRun 0 := by
   constructor
-  · exact ⟨0, 10, [], rfl, by decide⟩
+  · exact ⟨0, 10, [], rfl, by decide, by decide⟩
   · exact ⟨0, 10, [], .ignored, 1, rfl, by decide, rfl⟩
+
 
 example (P : Prims) (A : AuthPolicy) :
     ConnOk (exampleEnv P A) unknownMessageConn
