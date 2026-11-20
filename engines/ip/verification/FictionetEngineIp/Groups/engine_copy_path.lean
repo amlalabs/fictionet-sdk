@@ -4,10 +4,11 @@ public import Aeneas
 public import FictionetCore.Groups.deque_Deque
 public import FictionetCore.Groups.entropy_ChaCha20
 public import FictionetCore.Groups.entropy_Stream
+public import FictionetCore.Groups.net_header_Address
 public import FictionetCore.Groups.queue_Queue
 public import FictionetEngineIp.Groups.buffer_Buffer
 public import FictionetEngineIp.Groups.config_Set256
-public import FictionetEngineIp.Groups.types_Address
+public import FictionetEngineIp.Groups.types_Held
 public import FictionetEngineIp.Groups.engine_Handle
 public import FictionetEngineIp.Groups.engine_IcmpOut
 public import FictionetEngineIp.Groups.engine_Frame
@@ -20,8 +21,8 @@ public import FictionetEngineIp.Groups.engine_Recent
 public import FictionetEngineIp.Groups.types_Links
 public import FictionetEngineIp.Groups.types_Rows
 public import FictionetEngineIp.Groups.engine_IdStamps
-public import FictionetEngineIp.Groups.types_Address_is_v6
-public import FictionetEngineIp.Groups.types_Address_same
+public import FictionetEngineIp.Groups.types_Held_bytes
+public import FictionetEngineIp.Groups.engine_route_tos
 public import FictionetEngineIp.Groups.engine_Ip_hand_up
 public import FictionetEngineIp.Groups.types_Rows_get
 public import FictionetEngineIp.Groups.types_Rows_impl_len
@@ -82,7 +83,7 @@ def engine.Ip.clear_probes_loop
     (engine.Fragment B) F) × (fictionet_core.deque.Deque engine.Recent H) ×
     (engine.IdStamps H) × (fictionet_core.deque.Deque (engine.Sent B) H) ×
     (types.Rows engine.PathMtu H) × (types.Rows engine.Route H) × (types.Rows
-    types.Address H) × config.Config)
+    fictionet_core.net.header.Address H) × config.Config)
   := do
   let i1 ← types.Rows.impl.len self.paths
   if i < i1
@@ -157,7 +158,7 @@ def engine.Ip.move_route
   {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
   Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
   (self : engine.Ip B Q S F H) («at» : Std.Usize) (r : engine.Route)
-  (gateway : types.Address) :
+  (gateway : fictionet_core.net.header.Address) :
   Result (engine.Ip B Q S F H)
   := do
   let (_, r1) ← types.Rows.set self.routes «at» { r with gateway }

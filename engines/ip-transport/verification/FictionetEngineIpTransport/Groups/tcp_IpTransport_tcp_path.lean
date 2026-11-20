@@ -2,9 +2,9 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.endpoints_Ip
+public import FictionetCore.Groups.net_header_Address
 public import FictionetEngineIp.Groups.buffer_Buffer
 public import FictionetEngineIp.Groups.engine_PathNotice
-public import FictionetEngineIp.Groups.types_Address_is_v6
 public import FictionetEngineTcp.Groups.types_IcmpError
 public import FictionetEngineIpTransport.Groups.IpTransport
 public import FictionetEngineIpTransport.Groups.core_address
@@ -37,7 +37,7 @@ def tcp.IpTransport.tcp_path
   :
   Result (IpTransport B V P H)
   := do
-  let b ← fictionet_engine_ip.types.Address.is_v6 notice.source
+  let b ← fictionet_core.endpoints.Address.is_v6 notice.source
   let dscp ←
     if b
     then ok none

@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.net_header_Address
-public import FictionetEngineIp.Groups.types_Address
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -24,12 +23,10 @@ namespace fictionet_engine_ip_transport
     Source: 'engines/ip-transport/src/lib.rs' -/
 def ip_address
   (a : fictionet_core.net.header.Address) :
-  Result fictionet_engine_ip.types.Address
+  Result fictionet_core.net.header.Address
   := do
   match a with
-  | fictionet_core.net.header.Address.V4 x =>
-    ok (fictionet_engine_ip.types.Address.V4 x)
-  | fictionet_core.net.header.Address.V6 x =>
-    ok (fictionet_engine_ip.types.Address.V6 x)
+  | fictionet_core.net.header.Address.V4 _ => ok a
+  | fictionet_core.net.header.Address.V6 _ => ok a
 
 end fictionet_engine_ip_transport

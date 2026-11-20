@@ -8,8 +8,9 @@ use fictionet_core::{Deque, Queue};
 use crate::buffer::Buffer;
 use crate::config::{self, Config, LOOPBACK6};
 use crate::send::sent_storage;
-use crate::types::{Address, Chain, END, Held, LinkCast, Links, Rows};
+use crate::types::{Chain, END, Held, LinkCast, Links, Rows};
 use crate::wire::{be32, be128, byte_at};
+use fictionet_core::net::Address;
 
 /// A datagram for an upper layer (`StackBoundary.IpDelivery`). `header` is
 /// the received IPv4 header with its options, or every IPv6 header before

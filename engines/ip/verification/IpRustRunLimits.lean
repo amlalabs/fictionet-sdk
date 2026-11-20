@@ -423,7 +423,7 @@ theorem pc.send.Ip.fresh_id (bufferBufferInst : buffer.Buffer B Draft) (self : e
   unfold fictionet_engine_ip.send.Ip.fresh_id
   pc_go
 
-theorem pc.send6.Ip.fresh_id6_loop (i : U64) (i1 : U64) (i2 : U8) (i3 : U8) (s : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20) (i4 : U64) (i5 : U64) (q : fictionet_core.queue.Queue engine.Pending Q) (qo : fictionet_core.queue.Queue (engine.Output B) Q) (q1 : fictionet_core.queue.Queue (engine.Frame B) Q) (d : fictionet_core.deque.Deque (engine.IcmpOutgoing B) Q) (l : types.Links (engine.Delivery B) Q) (c : types.Chain) (a : Array U64 Q) (ac : Array U64 Q) (i6 : U64) (ih0 : U64) (ap : Array (Option (engine.Delivery B)) Q) (l1 : types.Links (engine.Reassembly B) S) (c1 : types.Chain) (l2 : types.Links (engine.Fragment B) F) (d1 : fictionet_core.deque.Deque engine.Recent H) (iu : engine.IdStamps H) (d2 : fictionet_core.deque.Deque (engine.Sent B) H) (r : types.Rows engine.PathMtu H) (r1 : types.Rows engine.Route H) (r2 : types.Rows types.Address H) (c2 : config.Config) (source : U128) (destination : U128) :
+theorem pc.send6.Ip.fresh_id6_loop (i : U64) (i1 : U64) (i2 : U8) (i3 : U8) (s : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20) (i4 : U64) (i5 : U64) (q : fictionet_core.queue.Queue engine.Pending Q) (qo : fictionet_core.queue.Queue (engine.Output B) Q) (q1 : fictionet_core.queue.Queue (engine.Frame B) Q) (d : fictionet_core.deque.Deque (engine.IcmpOutgoing B) Q) (l : types.Links (engine.Delivery B) Q) (c : types.Chain) (a : Array U64 Q) (ac : Array U64 Q) (i6 : U64) (ih0 : U64) (ap : Array (Option (engine.Delivery B)) Q) (l1 : types.Links (engine.Reassembly B) S) (c1 : types.Chain) (l2 : types.Links (engine.Fragment B) F) (d1 : fictionet_core.deque.Deque engine.Recent H) (iu : engine.IdStamps H) (d2 : fictionet_core.deque.Deque (engine.Sent B) H) (r : types.Rows engine.PathMtu H) (r1 : types.Rows engine.Route H) (r2 : types.Rows fictionet_core.net.header.Address H) (c2 : config.Config) (source : U128) (destination : U128) :
     ∀ (ids : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20) (draws : U32) (id : U32),
       OkThen (fictionet_engine_ip.send6.Ip.fresh_id6_loop i i1 i2 i3 s i4 i5 q qo q1 d l c a ac i6 ih0 ap l1 c1 l2 d1 iu d2 r r1 r2 c2 source destination ids draws id) (fun o => (o.map fun p => p.2.val).getD 0 ≤ max 8 draws.val) := by
   dspec_induction fictionet_engine_ip.send6.Ip.fresh_id6_loop
@@ -464,12 +464,12 @@ theorem pc.engine.Ip.clear_probes (bufferBufferInst : buffer.Buffer B Draft) (se
   unfold fictionet_engine_ip.engine.Ip.clear_probes
   pc_go
 
-theorem pc.engine.Ip.move_route (bufferBufferInst : buffer.Buffer B Draft) (self : engine.Ip B Q S F H) («at» : Usize) (r : engine.Route) (gateway : types.Address) :
+theorem pc.engine.Ip.move_route (bufferBufferInst : buffer.Buffer B Draft) (self : engine.Ip B Q S F H) («at» : Usize) (r : engine.Route) (gateway : fictionet_core.net.header.Address) :
     OkThen (fictionet_engine_ip.engine.Ip.move_route bufferBufferInst self «at» r gateway) (fun s' => Moves 0 0 self s') := by
   unfold fictionet_engine_ip.engine.Ip.move_route
   pc_go
 
-theorem pc.engine.Ip.reroute_loop (bufferBufferInst : buffer.Buffer B Draft) (old : types.Address) (new : types.Address) :
+theorem pc.engine.Ip.reroute_loop (bufferBufferInst : buffer.Buffer B Draft) (old : fictionet_core.net.header.Address) (new : fictionet_core.net.header.Address) :
     ∀ (self : engine.Ip B Q S F H) (i : Usize),
       OkThen (fictionet_engine_ip.engine.Ip.reroute_loop bufferBufferInst self old new i) (fun t => MovesT 0 0 self t) := by
   dspec_induction fictionet_engine_ip.engine.Ip.reroute_loop
@@ -477,7 +477,7 @@ theorem pc.engine.Ip.reroute_loop (bufferBufferInst : buffer.Buffer B Draft) (ol
   simp only
   pc_go
 
-theorem pc.engine.Ip.reroute (bufferBufferInst : buffer.Buffer B Draft) (self : engine.Ip B Q S F H) (old : types.Address) (new : types.Address) :
+theorem pc.engine.Ip.reroute (bufferBufferInst : buffer.Buffer B Draft) (self : engine.Ip B Q S F H) (old : fictionet_core.net.header.Address) (new : fictionet_core.net.header.Address) :
     OkThen (fictionet_engine_ip.engine.Ip.reroute bufferBufferInst self old new) (fun s' => Moves 0 0 self s') := by
   unfold fictionet_engine_ip.engine.Ip.reroute
   pc_go
@@ -487,7 +487,7 @@ theorem pc.engine.Ip.release_storage (bufferBufferInst : buffer.Buffer B Draft) 
   unfold fictionet_engine_ip.engine.Ip.release_storage
   pc_go
 
-theorem pc.engine.Ip.unfail_loop (bufferBufferInst : buffer.Buffer B Draft) (g : types.Address) :
+theorem pc.engine.Ip.unfail_loop (bufferBufferInst : buffer.Buffer B Draft) (g : fictionet_core.net.header.Address) :
     ∀ (self : engine.Ip B Q S F H) (i : Usize),
       OkThen (fictionet_engine_ip.engine.Ip.unfail_loop bufferBufferInst self g i) (fun t => MovesT 0 0 self t) := by
   dspec_induction fictionet_engine_ip.engine.Ip.unfail_loop
@@ -495,17 +495,17 @@ theorem pc.engine.Ip.unfail_loop (bufferBufferInst : buffer.Buffer B Draft) (g :
   simp only
   pc_go
 
-theorem pc.engine.Ip.unfail (bufferBufferInst : buffer.Buffer B Draft) (self : engine.Ip B Q S F H) (g : types.Address) :
+theorem pc.engine.Ip.unfail (bufferBufferInst : buffer.Buffer B Draft) (self : engine.Ip B Q S F H) (g : fictionet_core.net.header.Address) :
     OkThen (fictionet_engine_ip.engine.Ip.unfail bufferBufferInst self g) (fun s' => Moves 0 0 self s') := by
   unfold fictionet_engine_ip.engine.Ip.unfail
   pc_go
 
-theorem pc.engine.Ip.gateway_failed (bufferBufferInst : buffer.Buffer B Draft) (self : engine.Ip B Q S F H) (g : types.Address) :
+theorem pc.engine.Ip.gateway_failed (bufferBufferInst : buffer.Buffer B Draft) (self : engine.Ip B Q S F H) (g : fictionet_core.net.header.Address) :
     OkThen (fictionet_engine_ip.engine.Ip.gateway_failed bufferBufferInst self g) (fun r => Moves 0 0 self r.2) := by
   unfold fictionet_engine_ip.engine.Ip.gateway_failed
   pc_go
 
-theorem pc.engine.Ip.advise (bufferBufferInst : buffer.Buffer B Draft) (self : engine.Ip B Q S F H) (positive : Bool) («local» : types.Address) (remote : types.Address) (tos : U8) :
+theorem pc.engine.Ip.advise (bufferBufferInst : buffer.Buffer B Draft) (self : engine.Ip B Q S F H) (positive : Bool) («local» : fictionet_core.net.header.Address) (remote : fictionet_core.net.header.Address) (tos : U8) :
     OkThen (fictionet_engine_ip.engine.Ip.advise bufferBufferInst self positive «local» remote tos) (fun r => Moves 0 0 self r.2) := by
   unfold fictionet_engine_ip.engine.Ip.advise
   pc_go
@@ -607,12 +607,12 @@ theorem pc.engine.Ip.max_sizes6 (bufferBufferInst : buffer.Buffer B Draft) (self
   unfold fictionet_engine_ip.engine.Ip.max_sizes6
   pc_go
 
-theorem pc.engine.Ip.raise_paths (bufferBufferInst : buffer.Buffer B Draft) (self : engine.Ip B Q S F H) (source : types.Address) (destination : types.Address) (tos : U8) (mtu : U32) :
+theorem pc.engine.Ip.raise_paths (bufferBufferInst : buffer.Buffer B Draft) (self : engine.Ip B Q S F H) (source : fictionet_core.net.header.Address) (destination : fictionet_core.net.header.Address) (tos : U8) (mtu : U32) :
     OkThen (fictionet_engine_ip.engine.Ip.raise_paths bufferBufferInst self source destination tos mtu) (fun s' => Moves 0 0 self s') := by
   unfold fictionet_engine_ip.engine.Ip.raise_paths
   pc_go
 
-theorem pc.engine.Ip.probe_succeeded (bufferBufferInst : buffer.Buffer B Draft) (self : engine.Ip B Q S F H) (source : types.Address) (destination : types.Address) (tos : U8) (mtu : U32) :
+theorem pc.engine.Ip.probe_succeeded (bufferBufferInst : buffer.Buffer B Draft) (self : engine.Ip B Q S F H) (source : fictionet_core.net.header.Address) (destination : fictionet_core.net.header.Address) (tos : U8) (mtu : U32) :
     OkThen (fictionet_engine_ip.engine.Ip.probe_succeeded bufferBufferInst self source destination tos mtu) (fun r => Moves 0 0 self r.2) := by
   unfold fictionet_engine_ip.engine.Ip.probe_succeeded
   pc_go
@@ -673,7 +673,7 @@ theorem pc.receive.Ip.echo4 (bufferBufferInst : buffer.Buffer B Draft) (self : e
   unfold fictionet_engine_ip.receive.Ip.echo4
   pc_go
 
-theorem pc.send.Ip.redirect_freeing_loop (bufferBufferInst : buffer.Buffer B Draft) (sender : types.Address) (destination : types.Address) (tos : Option U8) (gateway : types.Address) :
+theorem pc.send.Ip.redirect_freeing_loop (bufferBufferInst : buffer.Buffer B Draft) (sender : fictionet_core.net.header.Address) (destination : fictionet_core.net.header.Address) (tos : Option U8) (gateway : fictionet_core.net.header.Address) :
     ∀ (self : engine.Ip B Q S F H) (i : Usize),
       OkThen (fictionet_engine_ip.send.Ip.redirect_freeing_loop bufferBufferInst self sender destination tos gateway i) (fun t => MovesT 0 0 self t) := by
   dspec_induction fictionet_engine_ip.send.Ip.redirect_freeing_loop
@@ -681,7 +681,7 @@ theorem pc.send.Ip.redirect_freeing_loop (bufferBufferInst : buffer.Buffer B Dra
   simp only
   pc_go
 
-theorem pc.send.Ip.redirect_freeing (bufferBufferInst : buffer.Buffer B Draft) (self : engine.Ip B Q S F H) (sender : types.Address) (destination : types.Address) (tos : Option U8) (gateway : types.Address) (release : Usize) :
+theorem pc.send.Ip.redirect_freeing (bufferBufferInst : buffer.Buffer B Draft) (self : engine.Ip B Q S F H) (sender : fictionet_core.net.header.Address) (destination : fictionet_core.net.header.Address) (tos : Option U8) (gateway : fictionet_core.net.header.Address) (release : Usize) :
     OkThen (fictionet_engine_ip.send.Ip.redirect_freeing bufferBufferInst self sender destination tos gateway release) (fun r => Moves 0 0 self r.2) := by
   unfold fictionet_engine_ip.send.Ip.redirect_freeing
   pc_go
@@ -915,12 +915,12 @@ theorem pc.send.Ip.probe (bufferBufferInst : buffer.Buffer B Draft) (self : engi
   unfold fictionet_engine_ip.send.Ip.probe
   pc_go
 
-theorem pc.send.Ip.redirect (bufferBufferInst : buffer.Buffer B Draft) (self : engine.Ip B Q S F H) (sender : types.Address) (destination : types.Address) (tos : Option U8) (gateway : types.Address) :
+theorem pc.send.Ip.redirect (bufferBufferInst : buffer.Buffer B Draft) (self : engine.Ip B Q S F H) (sender : fictionet_core.net.header.Address) (destination : fictionet_core.net.header.Address) (tos : Option U8) (gateway : fictionet_core.net.header.Address) :
     OkThen (fictionet_engine_ip.send.Ip.redirect bufferBufferInst self sender destination tos gateway) (fun r => Moves 0 0 self r.2) := by
   unfold fictionet_engine_ip.send.Ip.redirect
   pc_go
 
-theorem pc.send.Ip.transmit_fragments_loop1 (bufferBufferInst : buffer.Buffer B Draft) (body : types.Held B) (icmp : Option (Array U8 8#usize)) (a : types.Address) (first : Array U8 72#usize) (first_end : Usize) (later : Array U8 72#usize) (later_end : Usize) (i : U64) (i1 : U64) (i2 : U64) (i3 : U64) (history : Bool) (i4 : U64) :
+theorem pc.send.Ip.transmit_fragments_loop1 (bufferBufferInst : buffer.Buffer B Draft) (body : types.Held B) (icmp : Option (Array U8 8#usize)) (a : fictionet_core.net.header.Address) (first : Array U8 72#usize) (first_end : Usize) (later : Array U8 72#usize) (later_end : Usize) (i : U64) (i1 : U64) (i2 : U64) (i3 : U64) (history : Bool) (i4 : U64) :
     ∀ (self : engine.Ip B Q S F H) (k : U64),
       OkThen (fictionet_engine_ip.send.Ip.transmit_fragments_loop1 bufferBufferInst self body icmp a first first_end later later_end i i1 i2 i3 history i4 k) (fun s' => Moves 0 0 self s') := by
   dspec_induction fictionet_engine_ip.send.Ip.transmit_fragments_loop1
@@ -933,7 +933,7 @@ theorem pc.send.Ip.transmit_fragments (bufferBufferInst : buffer.Buffer B Draft)
   unfold fictionet_engine_ip.send.Ip.transmit_fragments
   pc_go
 
-theorem pc.send6.Ip.commit_fragments6_loop1 (bufferBufferInst : buffer.Buffer B Draft) (a : types.Address) (body : types.Held B) (icmp : Option (Array U8 8#usize)) (i : U64) (i1 : U64) (i2 : U64) (j3 : U64) (j4 : U64) (history : Bool) (i3 : U64) (a1 : types.Address) (a2 : types.Address) (i4 : U8) (i5 : U8) (i6 : U8) (b : Bool) (i7 : U16) (i8 : U32) (a3 : Array U8 40#usize) (i9 : Usize) (i10 : U32) :
+theorem pc.send6.Ip.commit_fragments6_loop1 (bufferBufferInst : buffer.Buffer B Draft) (a : fictionet_core.net.header.Address) (body : types.Held B) (icmp : Option (Array U8 8#usize)) (i : U64) (i1 : U64) (i2 : U64) (j3 : U64) (j4 : U64) (history : Bool) (i3 : U64) (a1 : fictionet_core.net.header.Address) (a2 : fictionet_core.net.header.Address) (i4 : U8) (i5 : U8) (i6 : U8) (b : Bool) (i7 : U16) (i8 : U32) (a3 : Array U8 40#usize) (i9 : Usize) (i10 : U32) :
     ∀ (self : engine.Ip B Q S F H) (k : U64),
       OkThen (fictionet_engine_ip.send6.Ip.commit_fragments6_loop1 bufferBufferInst self a body icmp i i1 i2 j3 j4 history i3 a1 a2 i4 i5 i6 b i7 i8 a3 i9 i10 k) (fun s' => Moves 0 0 self s') := by
   dspec_induction fictionet_engine_ip.send6.Ip.commit_fragments6_loop1

@@ -107,6 +107,16 @@ pub enum DropReason {
     UnreadableReport,
 }
 
+impl DropReason {
+    const fn index(self) -> usize {
+        match self {
+            Self::Undecodable => 0,
+            Self::Unencodable => 1,
+            Self::UnreadableReport => 2,
+        }
+    }
+}
+
 /// A delivery to UDP waiting on UDP's verdict: its handle and family.
 #[derive(Clone, Copy)]
 struct Waiting {
@@ -127,23 +137,22 @@ pub struct IpTransport<B, V, const P: usize, const H: usize> {
     down: Option<ip::Message<B>>,
     /// Deliveries to UDP waiting on its verdict, oldest first.
     held: Queue<Waiting, H>,
-    /// The count of each `DropReason`, at the reason's place in its list.
     drops: [u64; 3],
 }
 
 /// The core address an IP address is.
-const fn core_address(a: &ip::Address) -> Address {
+const fn core_address(a: &Address) -> Address {
     match a {
-        ip::Address::V4(x) => Address::V4(*x),
-        ip::Address::V6(x) => Address::V6(*x),
+        Address::V4(x) => Address::V4(*x),
+        Address::V6(x) => Address::V6(*x),
     }
 }
 
 /// The IP address a core address is.
-const fn ip_address(a: &Address) -> ip::Address {
+const fn ip_address(a: &Address) -> Address {
     match a {
-        Address::V4(x) => ip::Address::V4(*x),
-        Address::V6(x) => ip::Address::V6(*x),
+        Address::V4(x) => Address::V4(*x),
+        Address::V6(x) => Address::V6(*x),
     }
 }
 
@@ -196,12 +205,11 @@ impl<B: Buffer, V: Ip, const P: usize, const H: usize> IpTransport<B, V, P, H> {
     /// How many items it dropped for `reason`.
     #[must_use]
     pub const fn drops(&self, reason: DropReason) -> u64 {
-        self.drops[reason as usize]
+        self.drops[reason.index()]
     }
 
-    /// Counts one drop under `reason`.
     const fn drop_for(&mut self, reason: DropReason) {
-        let at = reason as usize;
+        let at = reason.index();
         self.drops[at] = self.drops[at].saturating_add(1);
     }
 

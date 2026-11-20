@@ -58,7 +58,7 @@ mod tests;
 use alloc::vec;
 use alloc::vec::Vec;
 
-use fictionet_core::Queue;
+use fictionet_core::{Queue, Time};
 use fictionet_proto_dhcp::dhcp;
 
 pub use values::{configuration_code, valid};
@@ -1091,30 +1091,37 @@ impl<B: AsRef<[u8]> + Clone, const OFFERS: usize, const OUT: usize> Client<B, OF
     /// (RFC 2131 section 4.4.5), the retransmission and choice moments only
     /// with no candidate lease being checked.
     pub fn wake(&self) -> Option<u64> {
-        let w = earliest(self.lease_wake(), self.inform_wake());
-        match &self.candidate {
-            Some(l) => earliest(w, l.expires),
-            None => earliest(w, self.idle_wake()),
+        let w = Time::earliest(self.lease_wake(), self.inform_wake());
+        let at = match &self.candidate {
+            Some(l) => Time::earliest(w, moment(l.expires)),
+            None => Time::earliest(w, self.idle_wake()),
+        };
+        match at {
+            Some(Time(t)) => Some(t),
+            None => None,
         }
     }
 
     /// The lease's deadlines `timerKind` acts on in the current phase:
     /// expiry always, T2 while BOUND or RENEWING, T1 while BOUND.
-    fn lease_wake(&self) -> Option<u64> {
+    fn lease_wake(&self) -> Option<Time> {
         match &self.lease {
             Some(l) => match self.phase {
-                Phase::Bound => earliest(earliest(l.expires, l.t2), l.t1),
-                Phase::Renewing => earliest(l.expires, l.t2),
-                _ => l.expires,
+                Phase::Bound => Time::earliest(
+                    Time::earliest(moment(l.expires), moment(l.t2)),
+                    moment(l.t1),
+                ),
+                Phase::Renewing => Time::earliest(moment(l.expires), moment(l.t2)),
+                _ => moment(l.expires),
             },
             None => None,
         }
     }
 
     /// The moment an INFORM exchange gives up, while INFORMING.
-    fn inform_wake(&self) -> Option<u64> {
+    fn inform_wake(&self) -> Option<Time> {
         match self.phase {
-            Phase::Informing => Some(self.started_at + 60000),
+            Phase::Informing => Some(Time(self.started_at + 60000)),
             _ => None,
         }
     }
@@ -1122,19 +1129,19 @@ impl<B: AsRef<[u8]> + Clone, const OFFERS: usize, const OUT: usize> Client<B, OF
     /// The choice and retransmission moments `timerKind` acts on with no
     /// candidate lease: the choice only while SELECTING with an offer, the
     /// retransmission moment in every phase that has a timer for it.
-    fn idle_wake(&self) -> Option<u64> {
+    fn idle_wake(&self) -> Option<Time> {
         match self.phase {
             Phase::Selecting => {
                 if self.offer_count > 0 {
-                    earliest(self.choose_at, self.next_at)
+                    Time::earliest(moment(self.choose_at), moment(self.next_at))
                 } else {
-                    self.next_at
+                    moment(self.next_at)
                 }
             }
             Phase::Bound => None,
             Phase::Informed => None,
             Phase::Stopped => None,
-            _ => self.next_at,
+            _ => moment(self.next_at),
         }
     }
 
@@ -2721,19 +2728,10 @@ fn is(a: Option<u32>, x: u32) -> bool {
     }
 }
 
-/// The earlier of two moments, `None` being never.
-fn earliest(a: Option<u64>, b: Option<u64>) -> Option<u64> {
-    match a {
-        None => b,
-        Some(x) => match b {
-            None => Some(x),
-            Some(y) => {
-                if y < x {
-                    Some(y)
-                } else {
-                    Some(x)
-                }
-            }
-        },
+/// A moment on the client's clock as a wake, `None` being never.
+const fn moment(at: Option<u64>) -> Option<Time> {
+    match at {
+        Some(t) => Some(Time(t)),
+        None => None,
     }
 }

@@ -19,7 +19,7 @@ theorem drops_exact (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
   have hl : i.val < s.drops.val.length := by
     rw [s.drops.property, hiv]; exact slot_lt _
   obtain ⟨n, hn, hnv⟩ := Library.ok_of_spec (Array.index_usize_spec s.drops i hl)
-  refine ⟨n, by simp [Udp.impl.drops, hi, hn], ?_⟩
+  refine ⟨n, by simp only [Udp.impl.drops, hi, lift, bind_ok, hn], ?_⟩
   rw [hnv]
   have hv := h.drops (reason r)
   simpa [← hiv, List.getElem!_eq_getElem?_getD, List.getElem?_eq_getElem hl] using hv

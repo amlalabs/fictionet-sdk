@@ -2,10 +2,9 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.endpoints_Ip
+public import FictionetCore.Groups.net_header_Address
 public import FictionetEngineIp.Groups.buffer_Buffer
-public import FictionetEngineIp.Groups.types_Address
-public import FictionetEngineIp.Groups.types_Address_is_v6
-public import FictionetEngineIp.Groups.types_Address_same
+public import FictionetEngineIp.Groups.types_Held
 public import FictionetEngineIp.Groups.types_Held_bytes
 public import FictionetEngineTcp.Groups.types_Payload_one
 public import FictionetEngineTcp.Groups.types_SackBlock
@@ -66,13 +65,13 @@ def tcp.IpTransport.segment
       | none => ok true
       | some a =>
         do
-        let b ← fictionet_engine_ip.types.Address.same a d.destination
+        let b ← fictionet_core.endpoints.Address.same a d.destination
         ok (¬ b)
     let p ←
       fictionet_engine_tcp.types.Payload.one
         fictionet_engine_ipbufferBufferInst.coreconvertAsRefSelfSliceU8Inst
         data
-    let b ← fictionet_engine_ip.types.Address.is_v6 d.source
+    let b ← fictionet_core.endpoints.Address.is_v6 d.source
     let s ←
       fictionet_engine_ip.types.Held.bytes
         fictionet_engine_ipbufferBufferInst.coreconvertAsRefSelfSliceU8Inst

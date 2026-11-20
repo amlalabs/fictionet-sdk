@@ -31,7 +31,7 @@ variable {T : Type} {N : Usize}
 /-- The router's safety test for one generated aggregate, as the spec's
 `AggregateSafe` (RFC 4632 5.1 rule 2). -/
 theorem aggregate_safe_spec (copy : core.marker.Copy T) (p : routes.Prefix) (hp : Valid p)
-    (a : routes.Address) (selected : Option (routes.Route T))
+    (a : net.header.Address) (selected : Option (routes.Route T))
     (hs : ∀ r, selected = some r → RouteValid r) :
     ∃ b, routes.aggregate_safe copy p a selected = ok b ∧
       (b = true ↔ AddressesRoutes.AggregateSafe (specPrefix p) (specAddr a)
@@ -76,7 +76,7 @@ theorem aggregate_safe_spec (copy : core.marker.Copy T) (p : routes.Prefix) (hp 
 /-- The router's safety test over every generated aggregate. -/
 theorem aggregates_safe_spec {G : Type} (copy : core.marker.Copy T) (inst : Source G routes.Prefix)
     (view : G → List routes.Prefix) (hlaw : Lawful inst view) (copyG : core.marker.Copy G)
-    (g : G) (hg : ∀ p ∈ view g, Valid p) (a : routes.Address) (selected : Option (routes.Route T))
+    (g : G) (hg : ∀ p ∈ view g, Valid p) (a : net.header.Address) (selected : Option (routes.Route T))
     (hs : ∀ r, selected = some r → RouteValid r) :
     ∃ b, routes.aggregates_safe copy inst copyG g a selected = ok b ∧
       (b = true ↔ ∀ p ∈ view g, AddressesRoutes.AggregateSafe (specPrefix p) (specAddr a)
@@ -229,7 +229,7 @@ theorem lookup_source_spec {G : Type} (copy : core.marker.Copy T)
     (inst : Source G routes.Prefix) (view : G → List routes.Prefix)
     (hlaw : Lawful inst view) (copyG : core.marker.Copy G) (s : routes.Router T G N)
     (l : List (routes.Route T)) (hl : Holds s.table l)
-    (hg : ∀ p ∈ view s.generated, Valid p) (a : routes.Address) :
+    (hg : ∀ p ∈ view s.generated, Valid p) (a : net.header.Address) :
     ∃ b, routes.Router.lookup copy inst copyG s a = ok (if b then pick l a else none) ∧
       (b = true ↔ ∀ p ∈ view s.generated, AddressesRoutes.AggregateSafe (specPrefix p)
         (specAddr a) ((pick l a).map specRoute)) := by
@@ -312,7 +312,7 @@ theorem replace_spec (s : RState T N) (rows : List (AddressesRoutes.Route T)) :
     (rowSource T) (List.map codeRoute) (listSource_lawful _) s rows (rows_valid rows)
   exact ⟨b, s', by simp [aggOps, he], hg, by simpa only [List.length_map] using hr⟩
 
-theorem pick_mem (l : List (routes.Route T)) (a : routes.Address) (r : routes.Route T)
+theorem pick_mem (l : List (routes.Route T)) (a : net.header.Address) (r : routes.Route T)
     (h : pick l a = some r) : r ∈ l := by
   have := found_pick a l
   rw [h] at this

@@ -4,10 +4,11 @@ public import Aeneas
 public import FictionetCore.Groups.deque_Deque
 public import FictionetCore.Groups.entropy_ChaCha20
 public import FictionetCore.Groups.entropy_Stream
+public import FictionetCore.Groups.net_header_Address
 public import FictionetCore.Groups.queue_Queue
 public import FictionetEngineIp.Groups.buffer_Buffer
 public import FictionetEngineIp.Groups.config_Set256
-public import FictionetEngineIp.Groups.types_Address
+public import FictionetEngineIp.Groups.types_Held
 public import FictionetEngineIp.Groups.engine_Handle
 public import FictionetEngineIp.Groups.engine_IcmpOut
 public import FictionetEngineIp.Groups.engine_Frame
@@ -22,7 +23,6 @@ public import FictionetEngineIp.Groups.types_Rows
 public import FictionetEngineIp.Groups.engine_IdStamps
 public import FictionetEngineIp.Groups.engine_Config_gateway_count
 public import FictionetEngineIp.Groups.engine_Config_gateway
-public import FictionetEngineIp.Groups.types_Address_same
 public import FictionetEngineIp.Groups.types_Rows_impl_len
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -62,14 +62,15 @@ def engine.Ip.others_failed_loop
   (d1 : fictionet_core.deque.Deque engine.Recent H) (is : engine.IdStamps H)
   (d2 : fictionet_core.deque.Deque (engine.Sent B) H)
   (r : types.Rows engine.PathMtu H) (r1 : types.Rows engine.Route H)
-  (r2 : types.Rows types.Address H) (c2 : config.Config) (ipv6 : Bool)
-  (g : types.Address) (n : Std.Usize) (i8 : Std.Usize) :
+  (r2 : types.Rows fictionet_core.net.header.Address H) (c2 : config.Config)
+  (ipv6 : Bool) (g : fictionet_core.net.header.Address) (n : Std.Usize)
+  (i8 : Std.Usize) :
   Result Bool
   := do
   if i8 < n
   then
     let c3 ← engine.Config.gateway c2 ipv6 i8
-    let b ← types.Address.same c3 g
+    let b ← fictionet_core.endpoints.Address.same c3 g
     let b1 ←
       engine.Ip.failed_gateway bufferBufferInst
         {
@@ -116,7 +117,8 @@ partial_fixpoint
 def engine.Ip.others_failed
   {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
   Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
-  (self : engine.Ip B Q S F H) (ipv6 : Bool) (g : types.Address) :
+  (self : engine.Ip B Q S F H) (ipv6 : Bool)
+  (g : fictionet_core.net.header.Address) :
   Result Bool
   := do
   let n ← engine.Config.gateway_count self.config ipv6

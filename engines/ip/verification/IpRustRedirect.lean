@@ -90,13 +90,13 @@ theorem shares_local_net4_spec (c : config.Config) (Q S F H : Usize) (sender g :
 
 /-- A route cache row a Redirect names, as the spec's `Route.redirected` of
 its view. -/
-def redir (sender destination : types.Address) (tos : Option U8) (r : engine.Route) : Bool :=
+def redir (sender destination : fictionet_core.net.header.Address) (tos : Option U8) (r : engine.Route) : Bool :=
   (route r).redirected (isV6 destination) (addr sender) (addr destination) (tos.map (·.val))
 
 /-- `redirected` is the spec's `Route.redirected`: the row's gateway is the
 sender, its destination the Redirect's, and, for a Redirect for the TOS and
 Host, its TOS the Redirect's. -/
-theorem redirected_spec (r : engine.Route) (sender destination : types.Address)
+theorem redirected_spec (r : engine.Route) (sender destination : fictionet_core.net.header.Address)
     (tos : Option U8) :
     send.redirected r sender destination tos = ok (redir sender destination tos r) := by
   unfold send.redirected redir
@@ -123,14 +123,14 @@ theorem redirected_spec (r : engine.Route) (sender destination : types.Address)
 
 /-- A row the Redirect names whose gateway is not the new one: it changes
 gateway and gets a notice. -/
-def changes (sender destination : types.Address) (tos : Option U8) (gateway : types.Address)
+def changes (sender destination : fictionet_core.net.header.Address) (tos : Option U8) (gateway : fictionet_core.net.header.Address)
     (r : engine.Route) : Bool :=
   redir sender destination tos r && !sameAs gateway r.gateway
 
 theorem redirected_routes_loop_spec {B Draft : Type} {Q S F H : Usize}
     (inst : buffer.Buffer B Draft) (s : engine.Ip B Q S F H) {xs : List engine.Route}
-    (h : RowsHolds s.routes xs) (sender destination : types.Address) (tos : Option U8)
-    (gateway : types.Address) :
+    (h : RowsHolds s.routes xs) (sender destination : fictionet_core.net.header.Address) (tos : Option U8)
+    (gateway : fictionet_core.net.header.Address) :
     ∀ k (named chg octets : U64) (i : Usize), xs.length - i.val = k → i.val ≤ xs.length →
       named.val + ((xs.drop i.val).filter (redir sender destination tos)).length < 2 ^ 64 →
       chg.val + ((xs.drop i.val).filter (changes sender destination tos gateway)).length <
@@ -224,7 +224,7 @@ theorem redirected_routes_loop_spec {B Draft : Type} {Q S F H : Usize}
 
 /-- A row after a Redirect to `gateway`: a row it names whose gateway is not
 `gateway` takes it, any other stays (`IpSpec.Machine.redirect`'s map). -/
-def redirTo (sender destination : types.Address) (tos : Option U8) (gateway : types.Address)
+def redirTo (sender destination : fictionet_core.net.header.Address) (tos : Option U8) (gateway : fictionet_core.net.header.Address)
     (r : engine.Route) : engine.Route :=
   if changes sender destination tos gateway r then { r with gateway := gateway } else r
 
@@ -234,7 +234,7 @@ rows before `j` moved, their notices queued and charged, and their paths'
 probes voided. -/
 theorem redirect_loop_spec {B Draft : Type} {Q S F H : Usize} (bytes : B → List U8)
     (inst : buffer.Buffer B Draft)
-    (sender destination : types.Address) (tos : Option U8) (gateway : types.Address)
+    (sender destination : fictionet_core.net.header.Address) (tos : Option U8) (gateway : fictionet_core.net.header.Address)
     {xs : List engine.Route}
     {ys : List (engine.Output B)} {ps : List engine.PathMtu} (st0 : Nat)
     (room : ys.length + (xs.filter (changes sender destination tos gateway)).length ≤ Q.val)

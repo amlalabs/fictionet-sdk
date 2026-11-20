@@ -2,12 +2,12 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.deque_Deque
+public import FictionetCore.Groups.net_header_Address
 public import FictionetCore.Groups.queue_Queue_impl_len
 public import FictionetEngineIp.Groups.buffer_Buffer
-public import FictionetEngineIp.Groups.types_Address
+public import FictionetEngineIp.Groups.types_Held
 public import FictionetEngineIp.Groups.engine_Handle
 public import FictionetEngineIp.Groups.engine_IdStamps
-public import FictionetEngineIp.Groups.types_Address_octets
 public import FictionetEngineIp.Groups.wire_byte_at
 public import FictionetEngineIp.Groups.types_Held_bytes
 public import FictionetEngineIp.Groups.reassembly_Ip_fits_after
@@ -122,11 +122,13 @@ def pmtu.Ip.too_big4
       let tos ←
         pmtu.sent_at bufferBufferInst.coreconvertAsRefSelfSliceU8Inst p 1#usize
       let «at» ←
-        pmtu.Ip.path_index bufferBufferInst self (types.Address.V4 i1)
-          (types.Address.V4 i2) tos
+        pmtu.Ip.path_index bufferBufferInst self
+          (fictionet_core.net.header.Address.V4 i1)
+          (fictionet_core.net.header.Address.V4 i2) tos
       let entry ←
-        pmtu.Ip.path_entry bufferBufferInst self «at» (types.Address.V4 i1)
-          (types.Address.V4 i2) tos
+        pmtu.Ip.path_entry bufferBufferInst self «at»
+          (fictionet_core.net.header.Address.V4 i1)
+          (fictionet_core.net.header.Address.V4 i2) tos
       let i3 ← wire.be16 bytes 6#usize
       let reported ← lift (UScalar.cast .U64 i3)
       let old ← lift (UScalar.cast .U64 entry.mtu)
@@ -155,18 +157,22 @@ def pmtu.Ip.too_big4
         if «at» >= H
         then
           do
-          let i5 ← types.Address.octets (types.Address.V4 i1)
+          let i5 ←
+            fictionet_core.endpoints.Address.octets
+              (fictionet_core.net.header.Address.V4 i1)
           let i6 ← 1#u64 + i5
-          let i7 ← types.Address.octets (types.Address.V4 i2)
+          let i7 ←
+            fictionet_core.endpoints.Address.octets
+              (fictionet_core.net.header.Address.V4 i2)
           i6 + i7
         else ok 0#u64
       let notice_charge ←
         if reduced < old
         then
           do
-          let i5 ← types.Address.octets entry.source
+          let i5 ← fictionet_core.endpoints.Address.octets entry.source
           let i6 ← 1#u64 + i5
-          let i7 ← types.Address.octets entry.destination
+          let i7 ← fictionet_core.endpoints.Address.octets entry.destination
           i6 + i7
         else ok 0#u64
       let i5 ← lift (UScalar.cast_fromBool .Usize (reduced < old))

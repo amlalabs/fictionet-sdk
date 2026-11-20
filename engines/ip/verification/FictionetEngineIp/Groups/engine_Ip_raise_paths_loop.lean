@@ -4,10 +4,11 @@ public import Aeneas
 public import FictionetCore.Groups.deque_Deque
 public import FictionetCore.Groups.entropy_ChaCha20
 public import FictionetCore.Groups.entropy_Stream
+public import FictionetCore.Groups.net_header_Address
 public import FictionetCore.Groups.queue_Queue
 public import FictionetEngineIp.Groups.buffer_Buffer
 public import FictionetEngineIp.Groups.config_Set256
-public import FictionetEngineIp.Groups.types_Address
+public import FictionetEngineIp.Groups.types_Held
 public import FictionetEngineIp.Groups.engine_Handle
 public import FictionetEngineIp.Groups.engine_IcmpOut
 public import FictionetEngineIp.Groups.engine_Frame
@@ -20,9 +21,7 @@ public import FictionetEngineIp.Groups.engine_Recent
 public import FictionetEngineIp.Groups.types_Links
 public import FictionetEngineIp.Groups.types_Rows
 public import FictionetEngineIp.Groups.engine_IdStamps
-public import FictionetEngineIp.Groups.types_Address_is_v6
 public import FictionetEngineIp.Groups.engine_route_tos
-public import FictionetEngineIp.Groups.types_Address_same
 public import FictionetEngineIp.Groups.engine_Ip_hand_up
 public import FictionetEngineIp.Groups.types_Rows_impl_len
 public import FictionetEngineIp.Groups.types_Rows_set
@@ -66,8 +65,9 @@ def engine.Ip.raise_paths_loop
   (d1 : fictionet_core.deque.Deque engine.Recent H) (is : engine.IdStamps H)
   (d2 : fictionet_core.deque.Deque (engine.Sent B) H)
   (r : types.Rows engine.PathMtu H) (r1 : types.Rows engine.Route H)
-  (r2 : types.Rows types.Address H) (c2 : config.Config)
-  (source : types.Address) (destination : types.Address) (tos : Std.U8)
+  (r2 : types.Rows fictionet_core.net.header.Address H) (c2 : config.Config)
+  (source : fictionet_core.net.header.Address)
+  (destination : fictionet_core.net.header.Address) (tos : Std.U8)
   (mtu : Std.U32) (now1 : Std.U64) (i7 : Std.Usize) :
   Result (types.Rows engine.PathMtu H)
   := do
@@ -128,8 +128,9 @@ partial_fixpoint
 def engine.Ip.raise_paths
   {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
   Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
-  (self : engine.Ip B Q S F H) (source : types.Address)
-  (destination : types.Address) (tos : Std.U8) (mtu : Std.U32) :
+  (self : engine.Ip B Q S F H) (source : fictionet_core.net.header.Address)
+  (destination : fictionet_core.net.header.Address) (tos : Std.U8)
+  (mtu : Std.U32) :
   Result (engine.Ip B Q S F H)
   := do
   let r ←
@@ -147,15 +148,16 @@ def engine.Ip.raise_paths
 def engine.Ip.probe_succeeded
   {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
   Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
-  (self : engine.Ip B Q S F H) (source : types.Address)
-  (destination : types.Address) (tos : Std.U8) (mtu : Std.U32) :
+  (self : engine.Ip B Q S F H) (source : fictionet_core.net.header.Address)
+  (destination : fictionet_core.net.header.Address) (tos : Std.U8)
+  (mtu : Std.U32) :
   Result (Bool × (engine.Ip B Q S F H))
   := do
   let b ←
     engine.Ip.probe_confirms bufferBufferInst self source destination tos mtu
   if b
   then
-    let b1 ← types.Address.is_v6 destination
+    let b1 ← fictionet_core.endpoints.Address.is_v6 destination
     let i ← engine.route_tos b1 tos
     let (b2, self1) ←
       engine.Ip.emit bufferBufferInst self (engine.Output.PathMtuChanged

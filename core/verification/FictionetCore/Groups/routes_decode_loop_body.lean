@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Source
-public import FictionetCore.Groups.routes_Address
+public import FictionetCore.Groups.net_header_Address
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -30,8 +30,8 @@ namespace fictionet_core
 def routes.decode_loop.body
   {S : Type _} (SourceSU8Inst : Source S Std.U8) (ipv6 : Bool)
   (wanted : Std.U32) (bytes : S) (value : Std.U128) (count : Std.U32) :
-  Result (ControlFlow (S × Std.U128 × Std.U32) ((Option routes.Address) ×
-    S))
+  Result (ControlFlow (S × Std.U128 × Std.U32) ((Option net.header.Address)
+    × S))
   := do
   let (o, bytes1) ← SourceSU8Inst.next bytes
   match o with
@@ -40,10 +40,10 @@ def routes.decode_loop.body
     then ok (done (none, bytes1))
     else
       if ipv6
-      then ok (done (some (routes.Address.V6 value), bytes1))
+      then ok (done (some (net.header.Address.V6 value), bytes1))
       else
         let i ← lift (UScalar.cast .U32 value)
-        ok (done (some (routes.Address.V4 i), bytes1))
+        ok (done (some (net.header.Address.V4 i), bytes1))
   | some byte =>
     if count = wanted
     then ok (done (none, bytes1))
@@ -61,7 +61,7 @@ def routes.decode_loop.body
 def routes.decode_loop
   {S : Type _} (SourceSU8Inst : Source S Std.U8) (bytes : S) (ipv6 : Bool)
   (wanted : Std.U32) (value : Std.U128) (count : Std.U32) :
-  Result ((Option routes.Address) × S)
+  Result ((Option net.header.Address) × S)
   := do
   loop
     (fun (bytes1, value1, count1) => routes.decode_loop.body SourceSU8Inst ipv6
@@ -73,7 +73,7 @@ def routes.decode_loop
     Visibility: public -/
 def routes.decode
   {S : Type _} (SourceSU8Inst : Source S Std.U8) (ipv6 : Bool) (bytes : S) :
-  Result ((Option routes.Address) × S)
+  Result ((Option net.header.Address) × S)
   := do
   let wanted ← if ipv6
                  then ok 16#u32

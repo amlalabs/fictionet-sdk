@@ -4,10 +4,11 @@ public import Aeneas
 public import FictionetCore.Groups.deque_Deque
 public import FictionetCore.Groups.entropy_ChaCha20
 public import FictionetCore.Groups.entropy_Stream
+public import FictionetCore.Groups.net_header_Address
 public import FictionetCore.Groups.queue_Queue
 public import FictionetEngineIp.Groups.buffer_Buffer
 public import FictionetEngineIp.Groups.config_Set256
-public import FictionetEngineIp.Groups.types_Address
+public import FictionetEngineIp.Groups.types_Held
 public import FictionetEngineIp.Groups.engine_Handle
 public import FictionetEngineIp.Groups.engine_IcmpOut
 public import FictionetEngineIp.Groups.engine_Frame
@@ -77,8 +78,8 @@ def reassembly.Ip.slot_of_loop
   (d1 : fictionet_core.deque.Deque engine.Recent H) (is : engine.IdStamps H)
   (d2 : fictionet_core.deque.Deque (engine.Sent B) H)
   (r : types.Rows engine.PathMtu H) (r1 : types.Rows engine.Route H)
-  (r2 : types.Rows types.Address H) (c1 : config.Config) (key : engine.Key)
-  (row1 : Std.Usize) (k : Std.Usize) :
+  (r2 : types.Rows fictionet_core.net.header.Address H) (c1 : config.Config)
+  (key : engine.Key) (row1 : Std.Usize) (k : Std.Usize) :
   Result Std.Usize
   := do
   if k < i9

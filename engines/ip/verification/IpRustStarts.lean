@@ -389,7 +389,7 @@ theorem new_related {B Draft : Type} (bytes : B → List U8) (inst : buffer.Buff
   obtain ⟨f2, hf2, f2h⟩ := DequeProofs.new_spec (engine.Sent B) H
   obtain ⟨r2, hr2, r2h⟩ := rows_new engine.PathMtu H
   obtain ⟨r3, hr3, r3h⟩ := rows_new engine.Route H
-  obtain ⟨r4, hr4, r4h⟩ := rows_new types.Address H
+  obtain ⟨r4, hr4, r4h⟩ := rows_new fictionet_core.net.header.Address H
   obtain ⟨st, hst, sinv, sview⟩ := EntropyProofs.with_generator_spec _ _ _ EntropyProofs.chacha20_computes
     c.id_seed
   simp only [EntropyProofs.new_spec, hst, hq, hq0, hq1, hf, hl, hpk, hl1, hl2, hf1, hf2, hr2, hr3, hr4,

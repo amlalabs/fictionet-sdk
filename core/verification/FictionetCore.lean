@@ -207,10 +207,11 @@ public import FictionetCore.Groups.net_header_Address_Insts_CoreCloneClone_clone
 public import FictionetCore.Groups.net_header_Address_Insts_CoreMarkerStructuralPartialEq
 public import FictionetCore.Groups.net_header_Address_Insts_CoreCmpPartialEqAddress
 public import FictionetCore.Groups.net_header_Address_Insts_CoreCmpEq_assert_fields_are_eq
-public import FictionetCore.Groups.net_header_Prefix
 public import FictionetCore.Groups.net_header_ipv6_loop_body
 public import FictionetCore.Groups.net_header_ipv4_loop_body
 public import FictionetCore.Groups.net_lookup_Node
+public import FictionetCore.Groups.routes_Prefix
+public import FictionetCore.Groups.net_lookup_child
 public import FictionetCore.Groups.net_lookup_bit
 public import FictionetCore.Groups.net_lookup_deeper
 public import FictionetCore.Groups.net_setup_Link
@@ -273,7 +274,11 @@ public import FictionetCore.Groups.queue_Queue_get
 public import FictionetCore.Groups.queue_Queue_front_mut
 public import FictionetCore.Groups.queue_Queue_discard
 public import FictionetCore.Groups.queue_Queue_move_to_back_loop_body
-public import FictionetCore.Groups.routes_Address
+public import FictionetCore.Groups.routes_Prefix_Insts_CoreCloneClone_clone
+public import FictionetCore.Groups.routes_Prefix_Insts_CoreMarkerStructuralPartialEq
+public import FictionetCore.Groups.routes_Prefix_Insts_CoreCmpPartialEqPrefix_eq
+public import FictionetCore.Groups.routes_Prefix_Insts_CoreCmpEq_assert_fields_are_eq
+public import FictionetCore.Groups.routes_width
 public import FictionetCore.Groups.routes_same_lead4
 public import FictionetCore.Groups.routes_same_lead6
 public import FictionetCore.Groups.routes_network

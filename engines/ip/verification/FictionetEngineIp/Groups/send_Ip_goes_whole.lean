@@ -2,15 +2,13 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.deque_Deque
+public import FictionetCore.Groups.net_header_Address
 public import FictionetEngineIp.Groups.buffer_Buffer
 public import FictionetEngineIp.Groups.types_Held
-public import FictionetEngineIp.Groups.types_Address
-public import FictionetEngineIp.Groups.types_Held_Insts_CoreCloneClone_clone
 public import FictionetEngineIp.Groups.engine_IcmpOut
 public import FictionetEngineIp.Groups.engine_IdStamps
 public import FictionetEngineIp.Groups.types_Held_len
 public import FictionetEngineIp.Groups.types_Held_bytes
-public import FictionetEngineIp.Groups.types_Address_is_v6
 public import FictionetEngineIp.Groups.engine_outgoing_storage
 public import FictionetEngineIp.Groups.engine_loopback4
 public import FictionetEngineIp.Groups.send_Ext6
@@ -45,9 +43,9 @@ def send.Ip.goes_whole
   Result Bool
   := do
   match o.source with
-  | types.Address.V4 s =>
+  | fictionet_core.net.header.Address.V4 s =>
     match o.destination with
-    | types.Address.V4 d =>
+    | fictionet_core.net.header.Address.V4 d =>
       let i ←
         types.Held.len bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
           o.options
@@ -57,8 +55,8 @@ def send.Ip.goes_whole
       let i3 ← i2 + size
       let i4 ← engine.Ip.emtu_s4 bufferBufferInst self s d o.tos
       ok (i3 <= i4)
-    | types.Address.V6 _ => ok true
-  | types.Address.V6 _ => ok true
+    | fictionet_core.net.header.Address.V6 _ => ok true
+  | fictionet_core.net.header.Address.V6 _ => ok true
 
 /-- [fictionet_engine_ip::send::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::encode_icmp]:
     Source: 'engines/ip/src/send.rs' -/
@@ -73,15 +71,15 @@ def send.Ip.encode_icmp
     types.Held.len bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
       o.message.data
   let size ← 8#u64 + i
-  let ipv6 ← types.Address.is_v6 o.destination
+  let ipv6 ← fictionet_core.endpoints.Address.is_v6 o.destination
   let whole ←
     if ipv6
     then send6.Ip.goes_whole6 bufferBufferInst self o size
     else send.Ip.goes_whole bufferBufferInst self o size
   match o.source with
-  | types.Address.V4 s =>
+  | fictionet_core.net.header.Address.V4 s =>
     match o.destination with
-    | types.Address.V4 d =>
+    | fictionet_core.net.header.Address.V4 d =>
       let i1 ← d >>> 24#i32
       let b ← engine.loopback4 d
       if (i1 = 0#u32) || b
@@ -170,11 +168,11 @@ def send.Ip.encode_icmp
                  options_len := i3,
                  ext6 := e
                }, h, header, i5, ipv6 && (o.message.kind < 128#u8), whole))
-    | types.Address.V6 _ => ok none
-  | types.Address.V6 _ =>
+    | fictionet_core.net.header.Address.V6 _ => ok none
+  | fictionet_core.net.header.Address.V6 _ =>
     match o.destination with
-    | types.Address.V4 _ => ok none
-    | types.Address.V6 _ =>
+    | fictionet_core.net.header.Address.V4 _ => ok none
+    | fictionet_core.net.header.Address.V6 _ =>
       if (¬ whole) && ((¬ o.fragment) || (size > 65535#u64))
       then ok none
       else
