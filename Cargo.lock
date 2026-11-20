@@ -1409,6 +1409,7 @@ dependencies = [
 name = "fictionet-proto-udp"
 version = "0.1.0"
 dependencies = [
+ "divan",
  "etherparse",
  "fictionet-pz",
 ]
@@ -1430,6 +1431,16 @@ name = "fictionet-pz"
 version = "0.1.0"
 dependencies = [
  "fictionet-pz-derive",
+ "zerocopy",
+]
+
+[[package]]
+name = "fictionet-pz-check"
+version = "0.1.0"
+dependencies = [
+ "divan",
+ "etherparse",
+ "fictionet-pz",
  "zerocopy",
 ]
 

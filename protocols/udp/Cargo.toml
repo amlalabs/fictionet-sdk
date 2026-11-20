@@ -15,3 +15,8 @@ fictionet-pz = { path = "../../pz" }
 
 [dev-dependencies]
 etherparse = "0.21"
+divan = "0.1"
+
+[[bench]]
+name = "header"
+harness = false

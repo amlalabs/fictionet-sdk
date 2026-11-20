@@ -14,3 +14,5 @@ package pzProofs where
 @[default_target] lean_lib PzProofs
 
 @[default_target] lean_lib PzBe
+
+@[default_target] lean_lib PzBits

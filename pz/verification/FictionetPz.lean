@@ -66,6 +66,12 @@ public import FictionetPz.Groups.byteorder_U32_set
 public import FictionetPz.Groups.byteorder_U64_new
 public import FictionetPz.Groups.byteorder_U64_get
 public import FictionetPz.Groups.byteorder_U64_set
+public import FictionetPz.Groups.byteorder_U16_bits
+public import FictionetPz.Groups.byteorder_U16_set_bits
+public import FictionetPz.Groups.byteorder_U32_bits
+public import FictionetPz.Groups.byteorder_U32_set_bits
+public import FictionetPz.Groups.byteorder_U64_bits
+public import FictionetPz.Groups.byteorder_U64_set_bits
 public import FictionetPz.Groups.byteorder_U16_Insts_Fictionet_pzFromWire2_from_wire
 public import FictionetPz.Groups.byteorder_U16_Insts_Fictionet_pzFromWire2
 public import FictionetPz.Groups.byteorder_U16_Insts_Fictionet_pzIntoWire2_to_wire
