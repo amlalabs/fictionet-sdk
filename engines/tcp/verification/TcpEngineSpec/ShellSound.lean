@@ -161,7 +161,7 @@ theorem Mid.event {src : IssSource} {P : SocketPair} {L : UInt64} {c : Choice} {
 ticks under the machine's choice. -/
 theorem Clock.sound {src : IssSource} {P : SocketPair} {L : UInt64} {c : Choice} {n : Nat}
     {e e' : Engine} {target : Tick} {did : Bool} (clock : Clock engineReserve c n e target did e')
-    (off : c.reopenTimeWait = false) (h : Mid P L c e) (clear : e.tcb.Clear)
+    (off : c.reopenTimeWait = false) (h : Mid P L c e) (clear : e.tcb.Clear) (st : EStamp e)
     (forward : e.tcb.now ≤ target) : Reaches src c e e' [] := by
   induction clock with
   | @rest n s target far =>
@@ -170,12 +170,12 @@ theorem Clock.sound {src : IssSource} {P : SocketPair} {L : UInt64} {c : Choice}
     exact Reaches.tick (.rest clear.1 far)
   | stall _ _ _ => exact Reaches.refl src c _
   | @service n s target d did s' earliest due room more ih =>
-    obtain ⟨m, c'⟩ := h.own off clear target .poll (Or.inl rfl) room
+    obtain ⟨m, c'⟩ := h.own off clear target .poll (Or.inl rfl) room st
     have next : (enqueue s (step s.tcb c target .poll)).tcb.now = target := by
       rw [enqueue_step_now]
       exact Nat.max_eq_right forward
     have fits := work_fits s c target .poll h.clear (Or.inl rfl) room
-    have rest := ih m c' (Nat.le_of_eq next)
+    have rest := ih m c' (st.queue m.fits) (Nat.le_of_eq next)
     obtain ⟨ms, rfl⟩ : ∃ ms, target = s.tcb.now + ms :=
       ⟨target - s.tcb.now, (Nat.add_sub_cancel' forward).symm⟩
     exact (Reaches.tick (.poll clear.1 earliest due h.allowed fits)).trans rest
@@ -236,80 +236,91 @@ def Drawn {X : Type} (ev : X → Int → Event) (xs : List X) (taken : List Even
 
 theorem Takes.soundBelow {src : IssSource} {P : SocketPair} {L : UInt64} {c : Choice}
     {a a' : Engine} {xs : List Below} (takes : Takes engineReserve (TakeBelow src c) a xs a')
-    (off : c.reopenTimeWait = false) (h : Mid P L c a) :
+    (off : c.reopenTimeWait = false) (h : Mid P L c a) (st : EStamp a) :
     ∃ taken, Reaches src c a a' taken ∧ Drawn (fun x iss => x.event iss) xs taken := by
   induction takes with
   | nil => exact ⟨[], Reaches.refl src c _, .nil⟩
   | cons room take _ ih =>
     obtain ⟨iss, r⟩ := take.sound off h room.2.free
-    obtain ⟨taken, r', drawn⟩ := ih
-      (take.mid off h ((Engine.within_of_live room.1).mono (by norm_num)) room.2.free)
+    have near := (Engine.within_of_live room.1).mono (show 0 ≤ 2 by norm_num)
+    have words := (Engine.wordsWithin_of_live room.1 h.carried).mono (show 0 ≤ 2 by norm_num)
+    obtain ⟨taken, r', drawn⟩ := ih (take.mid off h near words room.2.free st)
+      (take.stamp off h room.2.free st)
     exact ⟨_ :: taken, r.trans r', .cons ⟨iss, rfl⟩ drawn⟩
 
 theorem Takes.soundAbove {src : IssSource} {P : SocketPair} {L : UInt64} {c : Choice}
     {a a' : Engine} {ws : List Command} (takes : Takes engineReserve (TakeAbove src c) a ws a')
-    (off : c.reopenTimeWait = false) (h : Mid P L c a) (clear : a.tcb.Clear) :
+    (off : c.reopenTimeWait = false) (h : Mid P L c a) (clear : a.tcb.Clear) (st : EStamp a) :
     ∃ taken, Reaches src c a a' taken ∧ Drawn (fun x iss => x.event iss) ws taken := by
   induction takes with
   | nil => exact ⟨[], Reaches.refl src c _, .nil⟩
   | cons room take _ ih =>
     obtain ⟨iss, r⟩ := take.sound h clear room.2.free
-    obtain ⟨m, c'⟩ := take.mid off h clear
-      ((Engine.within_of_live room.1).mono (by norm_num)) room.2.free
-    obtain ⟨taken, r', drawn⟩ := ih m c'
+    have near := (Engine.within_of_live room.1).mono (show 0 ≤ 2 by norm_num)
+    have words := (Engine.wordsWithin_of_live room.1 h.carried).mono (show 0 ≤ 2 by norm_num)
+    obtain ⟨m, c'⟩ := take.mid off h clear near words room.2.free st
+    obtain ⟨taken, r', drawn⟩ := ih m c' (take.stamp h room.2.free st)
     exact ⟨_ :: taken, r.trans r', .cons ⟨iss, rfl⟩ drawn⟩
 
 theorem Sends.sound {src : IssSource} {P : SocketPair} {L : UInt64} {c : Choice} {e e' : Engine}
     (sends : Sends engineReserve c e e') (off : c.reopenTimeWait = false) (h : Mid P L c e)
-    (clear : e.tcb.Clear) : Reaches src c e e' [] := by
+    (clear : e.tcb.Clear) (st : EStamp e) : Reaches src c e e' [] := by
   induction sends with
   | stop _ => exact Reaches.refl src c _
   | @grew s s2 room _ _ _ ih =>
     obtain ⟨m, c'⟩ := h.own off clear s.tcb.now (.dispatch (ownCount s.tcb c))
-      (Or.inr (Or.inl ⟨_, rfl⟩)) room
+      (Or.inr (Or.inl ⟨_, rfl⟩)) room st
     exact (Reaches.own (h.event (.dispatch (ownCount s.tcb c)) trivial (Or.inl (Or.inl clear.1))
-      (work_fits s c _ _ h.clear (Or.inr (Or.inl ⟨_, rfl⟩)) room)) rfl).trans (ih m c')
+      (work_fits s c _ _ h.clear (Or.inr (Or.inl ⟨_, rfl⟩)) room)) rfl).trans
+        (ih m c' (st.queue m.fits))
   | @flat s room _ _ =>
     exact Reaches.own (h.event _ trivial (Or.inl (Or.inl clear.1))
       (work_fits s c _ _ h.clear (Or.inr (Or.inl ⟨_, rfl⟩)) room)) rfl
 
 theorem Delivers.sound {src : IssSource} {P : SocketPair} {L : UInt64} {c : Choice}
     {e e' : Engine} (delivers : Delivers engineReserve c e e') (off : c.reopenTimeWait = false)
-    (h : Mid P L c e) (clear : e.tcb.Clear) : Reaches src c e e' [] := by
+    (h : Mid P L c e) (clear : e.tcb.Clear) (st : EStamp e) : Reaches src c e e' [] := by
   induction delivers with
   | stop _ => exact Reaches.refl src c _
   | @deliver s s2 _ room _ ih =>
-    obtain ⟨m, c'⟩ := h.own off clear s.tcb.now .deliver (Or.inr (Or.inr rfl)) room
+    obtain ⟨m, c'⟩ := h.own off clear s.tcb.now .deliver (Or.inr (Or.inr rfl)) room st
     exact (Reaches.own (h.event .deliver trivial (Or.inl (Or.inl clear.1))
-      (work_fits s c _ _ h.clear (Or.inr (Or.inr rfl)) room)) rfl).trans (ih m c')
+      (work_fits s c _ _ h.clear (Or.inr (Or.inr rfl)) room)) rfl).trans
+        (ih m c' (st.queue m.fits))
 
 theorem Settle.sound {src : IssSource} {P : SocketPair} {L : UInt64} {s s' : Shell}
     (settle : Settle engineReserve s s') (off : s.choice.reopenTimeWait = false)
-    (h : Mid P L s.choice s.engine) : Reaches src s.choice s.engine s'.engine [] := by
+    (h : Mid P L s.choice s.engine) (st : EStamp s.engine) :
+    Reaches src s.choice s.engine s'.engine [] := by
   obtain ⟨e₂, e₃, sends, delivers, engine, -, -, -⟩ := settle
   have first : Reaches src s.choice s.engine (if s.engine.tcb.batchPending = true then
       enqueue s.engine (step s.engine.tcb s.choice s.engine.tcb.now .finishBatch)
-      else s.engine) [] ∧ Mid P L s.choice (if s.engine.tcb.batchPending = true then
+      else s.engine) [] ∧ (Mid P L s.choice (if s.engine.tcb.batchPending = true then
       enqueue s.engine (step s.engine.tcb s.choice s.engine.tcb.now .finishBatch)
       else s.engine) ∧ (if s.engine.tcb.batchPending = true then
       enqueue s.engine (step s.engine.tcb s.choice s.engine.tcb.now .finishBatch)
-      else s.engine).tcb.Clear := by
+      else s.engine).tcb.Clear) ∧ EStamp (if s.engine.tcb.batchPending = true then
+      enqueue s.engine (step s.engine.tcb s.choice s.engine.tcb.now .finishBatch)
+      else s.engine) := by
     split
-    · exact ⟨Reaches.own (h.event _ trivial (Or.inr rfl) (finishBatch_fits _ _ h.fits)) rfl,
-        h.endBatch off⟩
+    · have m := h.endBatch off
+      exact ⟨Reaches.own (h.event _ trivial (Or.inr rfl) (finishBatch_fits _ _ h.fits)) rfl,
+        m, st.queue m.1.fits⟩
     · rename_i b
-      exact ⟨Reaches.refl src _ _, h, h.batched.clear (by simpa using b)⟩
+      exact ⟨Reaches.refl src _ _, ⟨h, h.batched.clear (by simpa using b)⟩, st⟩
   generalize (if s.engine.tcb.batchPending = true then
       enqueue s.engine (step s.engine.tcb s.choice s.engine.tcb.now .finishBatch)
       else s.engine) = e₁ at sends first
-  obtain ⟨r₁, m₁, c₁⟩ := first
-  have second : Reaches src s.choice s.engine e₂ [] ∧ Mid P L s.choice e₂ ∧ e₂.tcb.Clear := by
+  obtain ⟨r₁, ⟨m₁, c₁⟩, st₁⟩ := first
+  have second : Reaches src s.choice s.engine e₂ [] ∧ (Mid P L s.choice e₂ ∧ e₂.tcb.Clear) ∧
+      EStamp e₂ := by
     split at sends
     · rw [sends]
-      exact ⟨r₁, m₁, c₁⟩
-    · exact ⟨r₁.trans (sends.sound off m₁ c₁), sends.mid off m₁ c₁⟩
+      exact ⟨r₁, ⟨m₁, c₁⟩, st₁⟩
+    · have k := sends.mid off m₁ c₁ st₁
+      exact ⟨r₁.trans (sends.sound off m₁ c₁ st₁), k.1, k.2⟩
   rw [engine]
-  exact second.1.trans (delivers.sound off second.2.1 second.2.2)
+  exact second.1.trans (delivers.sound off second.2.1.1 second.2.1.2 second.2.2)
 
 /-- A step is a run under the machine's choice whose inputs from neighbors
 are the step's inputs, given that taking a nonempty list of inputs, the
@@ -319,34 +330,38 @@ theorem StepWith.sound {X : Type} {src : IssSource} {room : Shell → Prop}
     {s s₁ : Shell} {now : U64} {xs : List X} {did : Bool}
     (h : StepWith engineReserve room T s now xs did s₁)
     (off : s.choice.reopenTimeWait = false) (mid : Mid P L s.choice s.engine)
-    (clear : s.engine.tcb.Clear) (inside : s.engine.tcb.now < horizon)
+    (clear : s.engine.tcb.Clear) (st : EStamp s.engine) (inside : s.engine.tcb.now < horizon)
     (roomOf : room s → ¬ s.engine.Spent ∧ s.engine.Room engineReserve)
     (takes : ∀ {e₁ e₂ : Engine} {x : X} {rest : List X}, Mid P L s.choice e₁ → e₁.tcb.Clear →
-      e₁.tcb.Within 2 → e₁.Free engineReserve.ip engineReserve.user →
-      (∃ m, T e₁ x m ∧ Takes engineReserve T m rest e₂) →
+      e₁.tcb.Within 2 → e₁.tcb.WordsWithin 2 → e₁.Free engineReserve.ip engineReserve.user →
+      EStamp e₁ → (∃ m, T e₁ x m ∧ Takes engineReserve T m rest e₂) →
       (∃ taken, Reaches src s.choice e₁ e₂ taken ∧ Drawn ev (x :: rest) taken) ∧
-        Mid P L s.choice e₂) :
+        Mid P L s.choice e₂ ∧ EStamp e₂) :
     ∃ taken, Reaches src s.choice s.engine s₁.engine taken ∧ Drawn ev xs taken := by
   obtain ⟨ticked, e₁, e₂, clock, taken, yes, no⟩ := h
-  obtain ⟨m₁, c₁⟩ := clock.mid off mid clear
-  have r₁ := clock.sound (src := src) off mid clear (le_target now.val inside)
+  obtain ⟨m₁, c₁⟩ := clock.mid off mid clear st
+  have st₁ := clock.stamp off mid clear st
+  have r₁ := clock.sound (src := src) off mid clear st (le_target now.val inside)
   have r₂ : (∃ taken, Reaches src s.choice s.engine e₂ taken ∧ Drawn ev xs taken) ∧
-      Mid P L s.choice e₂ := by
+      Mid P L s.choice e₂ ∧ EStamp e₂ := by
     cases xs with
     | nil =>
       simp only at taken
       rw [taken]
-      exact ⟨⟨[], r₁, .nil⟩, m₁⟩
+      exact ⟨⟨[], r₁, .nil⟩, m₁, st₁⟩
     | cons x rest =>
       obtain ⟨r, more⟩ := taken
-      obtain ⟨⟨t, r', drawn⟩, m'⟩ :=
-        takes m₁ c₁ ((clock.within off mid clear
-          ((Engine.within_of_live (roomOf r).1).mono (by norm_num))).mono (by norm_num))
-          (clock_keeps_room mid.clear off (roomOf r).2 clock) more
-      exact ⟨⟨t, r₁.trans r', drawn⟩, m'⟩
-  obtain ⟨⟨t, r, drawn⟩, m₂⟩ := r₂
+      have near := (clock.within off mid clear st
+        ((Engine.within_of_live (roomOf r).1).mono (by norm_num))).mono (show 1 ≤ 2 by norm_num)
+      have words := (clock.words off mid clear st
+        ((Engine.wordsWithin_of_live (roomOf r).1 mid.carried).mono (by norm_num))).mono
+          (show 1 ≤ 2 by norm_num)
+      obtain ⟨⟨t, r', drawn⟩, m', st'⟩ := takes m₁ c₁ near words
+        (clock_keeps_room mid.clear off (roomOf r).2 clock) st₁ more
+      exact ⟨⟨t, r₁.trans r', drawn⟩, m', st'⟩
+  obtain ⟨⟨t, r, drawn⟩, m₂, st₂⟩ := r₂
   by_cases ran : ticked = true ∨ xs ≠ [] ∨ (s.owed = true ∧ e₂.WorkRoom engineReserve)
-  · refine ⟨t ++ [], r.trans (((yes ran).2).sound off m₂), ?_⟩
+  · refine ⟨t ++ [], r.trans (((yes ran).2).sound off m₂ st₂), ?_⟩
     rw [List.append_nil]
     exact drawn
   · obtain ⟨-, rfl⟩ := no ran
@@ -365,13 +380,16 @@ theorem shell_sound {src : IssSource} {start s s' : Shell} {now : U64} {xs : Lis
   obtain ⟨s₁, step, rfl⟩ := h
   obtain ⟨mid, clear, off⟩ := inv_mid inv
   obtain ⟨_, ⟨inputs, run, rfl⟩, drawn⟩ :=
-    step.sound (ev := fun x iss => x.event iss) off mid clear inv.2.2.2.2.2.2.2.2.1 (fun r => r)
-      (fun m₁ _ near free ⟨_, take, more⟩ =>
+    step.sound (ev := fun x iss => x.event iss) off mid clear (inv_stamp inv)
+      inv.2.2.2.2.2.2.2.2.1 (fun r => r)
+      (fun m₁ _ near words free st ⟨_, take, more⟩ =>
+        have m := take.mid off m₁ near words free st
+        have st' := take.stamp off m₁ free st
         ⟨by
           obtain ⟨iss, r⟩ := take.sound off m₁ free
-          obtain ⟨t, r', d⟩ := more.soundBelow off (take.mid off m₁ near free)
+          obtain ⟨t, r', d⟩ := more.soundBelow off m st'
           exact ⟨_ :: t, r.trans r', .cons ⟨iss, rfl⟩ d⟩,
-        more.midBelow off (take.mid off m₁ near free)⟩)
+        more.midBelow off m st'⟩)
   exact ⟨inputs, run, drawn⟩
 
 /-- The same for commands. -/
@@ -383,15 +401,17 @@ theorem shell_sound_above {src : IssSource} {start s s' : Shell} {now : U64} {ws
   obtain ⟨s₁, step, rfl⟩ := h
   obtain ⟨mid, clear, off⟩ := inv_mid inv
   obtain ⟨_, ⟨inputs, run, rfl⟩, drawn⟩ :=
-    step.sound (ev := fun x iss => x.event iss) off mid clear inv.2.2.2.2.2.2.2.2.1
-      (fun r => ⟨r.1, r.2.2⟩)
-      (fun m₁ c₁ near free ⟨_, take, more⟩ =>
+    step.sound (ev := fun x iss => x.event iss) off mid clear (inv_stamp inv)
+      inv.2.2.2.2.2.2.2.2.1 (fun r => ⟨r.1, r.2.2⟩)
+      (fun m₁ c₁ near words free st ⟨_, take, more⟩ =>
+        have m := take.mid off m₁ c₁ near words free st
+        have st' := take.stamp m₁ free st
+        have k := more.midAbove off m.1 m.2 st'
         ⟨by
           obtain ⟨iss, r⟩ := take.sound m₁ c₁ free
-          obtain ⟨m, c'⟩ := take.mid off m₁ c₁ near free
-          obtain ⟨t, r', d⟩ := more.soundAbove off m c'
+          obtain ⟨t, r', d⟩ := more.soundAbove off m.1 m.2 st'
           exact ⟨_ :: t, r.trans r', .cons ⟨iss, rfl⟩ d⟩,
-        (more.midAbove off (take.mid off m₁ c₁ near free).1 (take.mid off m₁ c₁ near free).2).1⟩)
+        k.1.1, k.2⟩)
   exact ⟨inputs, run, drawn⟩
 
 /-- The plan's form of `shell_sound`: a run of the public relation. -/

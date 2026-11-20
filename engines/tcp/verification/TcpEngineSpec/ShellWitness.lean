@@ -29,7 +29,8 @@ def leastStart (pair : SocketPair) : Shell where
 
 theorem leastStart_init (src : IssSource) (pair : SocketPair) :
     (shell src engineReserve (leastStart pair)).init (leastStart pair) := by
-  refine ⟨rfl, ⟨{}, false, rfl⟩, initial_default_valid, ?_, rfl, ?_, rfl, rfl, rfl, rfl, rfl⟩
+  refine ⟨rfl, ⟨{}, false, rfl⟩, initial_default_valid, ?_, rfl, ?_, rfl, rfl, rfl, rfl, rfl,
+    by norm_num [leastStart, initial], by norm_num [leastStart, initial]⟩
   · intro d h
     cases h
   · show 16 + 8 + 4 * 4 ≤ 16 + 24 ∧ 8 + 4 * 4 ≤ 24

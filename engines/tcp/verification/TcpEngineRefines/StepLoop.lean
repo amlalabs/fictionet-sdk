@@ -99,7 +99,7 @@ theorem below_loop_spec (W : World B S)
       (a : TcpSpec.Shell) (going did : Bool),
       a.choice = c → Rel W s a → TcpSpec.Mid P L c a.engine → TcpSpec.EStamp a.engine →
       (going = true → a.engine.Free TcpSpec.engineReserve.ip TcpSpec.engineReserve.user) →
-      (going = true → a.engine.tcb.Within 1) →
+      (going = true → a.engine.tcb.Within 1) → (going = true → a.engine.tcb.WordsWithin 1) →
       Rs i b →
       ∃ s' i' did' xs b' e',
         Tcp.Insts.Fictionet_coreSMUpBelow.step_loop W.asRef W.asMut W.clone W.services src s i
@@ -111,7 +111,7 @@ theorem below_loop_spec (W : World B S)
   intro b
   induction ((InvImage.wf O.measure O.rank.wf).apply b) with
   | intro b _ ih =>
-  intro i s a going did hc rel mid st free near rs
+  intro i s a going did hc rel mid st free near words rs
   subst hc
   cases going with
   | false =>
@@ -133,13 +133,16 @@ theorem below_loop_spec (W : World B S)
     | some x =>
       have fr := free rfl
       obtain ⟨s1, e1, hs1, take, rel1⟩ := ev.below s a x P L rel (near rfl) mid st off fr
-      have mid1 := take.mid off mid ((near rfl).mono (by norm_num)) fr
-      have st1 := take.stamp off mid ((near rfl).mono (by norm_num)) fr st
+      have mid1 := take.mid off mid ((near rfl).mono (by norm_num)) ((words rfl).mono (by norm_num))
+        fr st
+      have st1 := take.stamp off mid fr st
       obtain ⟨g, hg, hgiff⟩ := room_below_read W s1 { a with engine := e1 } rel1
       obtain ⟨s', i', did', xs, b', e', hl, gives, rs', rel', hdid, hgo, taken, -⟩ :=
         ih b1 (O.some_lt give) i1 s1 { a with engine := e1 } g true rfl rel1 mid1 st1
           (fun h => (hgiff.mp h).2.free)
-          (fun h => (TcpSpec.Engine.within_of_live (hgiff.mp h).1).mono (by omega)) rs1
+          (fun h => (TcpSpec.Engine.within_of_live (hgiff.mp h).1).mono (by omega))
+          (fun h => (TcpSpec.Engine.wordsWithin_of_live (hgiff.mp h).1 mid1.carried).mono (by omega))
+          rs1
       refine ⟨s', i', did', x :: xs, b', e', ?_, .some give gives, rs', rel', ?_, by simp, ?_,
         fun _ _ => by simp⟩
       · unfold Tcp.Insts.Fictionet_coreSMUpBelow.step_loop
@@ -166,7 +169,7 @@ theorem above_loop_spec (W : World B S)
       a.choice = c → Rel W s a → TcpSpec.Mid P L c a.engine → a.engine.tcb.Clear →
       TcpSpec.EStamp a.engine →
       (going = true → a.engine.Free TcpSpec.engineReserve.ip TcpSpec.engineReserve.user) →
-      (going = true → a.engine.tcb.Within 1) →
+      (going = true → a.engine.tcb.Within 1) → (going = true → a.engine.tcb.WordsWithin 1) →
       Rs i b →
       ∃ s' i' did' xs b' e',
         Tcp.Insts.Fictionet_coreSMDownCommand.step_loop W.asRef W.asMut W.clone W.services src s
@@ -178,7 +181,7 @@ theorem above_loop_spec (W : World B S)
   intro b
   induction ((InvImage.wf O.measure O.rank.wf).apply b) with
   | intro b _ ih =>
-  intro i s a going did hc rel mid clear st free near rs
+  intro i s a going did hc rel mid clear st free near words rs
   subst hc
   cases going with
   | false =>
@@ -200,13 +203,16 @@ theorem above_loop_spec (W : World B S)
     | some x =>
       have fr := free rfl
       obtain ⟨s1, e1, hs1, take, rel1⟩ := ev.command x s a P L rel (near rfl) mid clear st off fr
-      obtain ⟨mid1, clear1⟩ := take.mid off mid clear ((near rfl).mono (by norm_num)) fr
-      have st1 := take.stamp off mid clear ((near rfl).mono (by norm_num)) fr st
+      obtain ⟨mid1, clear1⟩ := take.mid off mid clear ((near rfl).mono (by norm_num))
+        ((words rfl).mono (by norm_num)) fr st
+      have st1 := take.stamp mid fr st
       obtain ⟨g, hg, hgiff⟩ := room_above_read W s1 { a with engine := e1 } rel1
       obtain ⟨s', i', did', xs, b', e', hl, gives, rs', rel', hdid, hgo, taken, -⟩ :=
         ih b1 (O.some_lt give) i1 s1 { a with engine := e1 } g true rfl rel1 mid1 clear1 st1
           (fun h => (hgiff.mp h).2.2.free)
-          (fun h => (TcpSpec.Engine.within_of_live (hgiff.mp h).1).mono (by omega)) rs1
+          (fun h => (TcpSpec.Engine.within_of_live (hgiff.mp h).1).mono (by omega))
+          (fun h => (TcpSpec.Engine.wordsWithin_of_live (hgiff.mp h).1 mid1.carried).mono (by omega))
+          rs1
       refine ⟨s', i', did', x :: xs, b', e', ?_, .some give gives, rs', rel', ?_, by simp, ?_,
         fun _ _ => by simp⟩
       · unfold Tcp.Insts.Fictionet_coreSMDownCommand.step_loop
@@ -280,15 +286,17 @@ theorem below_spec (W : World B S)
   have st := TcpSpec.inv_stamp inv.1
   obtain ⟨g, hg, hgiff⟩ := room_below_read W s a.1 rel
   obtain ⟨flag, s1, e₁, htime, clock, rel1⟩ := time_spec W ev.poll _ _ s a.1 rel mid clear st off now
-  obtain ⟨mid1, clear1⟩ := clock.mid off mid clear
+  obtain ⟨mid1, clear1⟩ := clock.mid off mid clear st
   have st1 := clock.stamp off mid clear st
   have free1 : g = true → e₁.Free TcpSpec.engineReserve.ip TcpSpec.engineReserve.user :=
     fun h => TcpSpec.clock_keeps_room mid.clear off (hgiff.mp h).2 clock
   have near1 : g = true → e₁.tcb.Within 1 :=
     fun h => (clock.positions mid.wf off mid.clear rel.positions).2 (hgiff.mp h).1
+  have words1 : g = true → e₁.tcb.WordsWithin 1 := fun h => clock.words off mid clear st
+    ((TcpSpec.Engine.wordsWithin_of_live (hgiff.mp h).1 mid.carried).mono (by norm_num))
   obtain ⟨s2, i', did1, xs, b', e₂, hloop, gives, rs', rel2, hdid, hgo, taken, holds⟩ :=
     below_loop_spec W ev _ _ a.1.choice off src O Rs hs b i s1 { a.1 with engine := e₁ } g flag rfl
-      rel1 mid1 st1 free1 near1 rs
+      rel1 mid1 st1 free1 near1 words1 rs
   have going : xs ≠ [] → g = true := by
     intro ne
     cases g with
@@ -305,8 +313,8 @@ theorem below_spec (W : World B S)
       obtain ⟨m, take, more⟩ := taken
       have fr := free1 (going (by simp))
       have nr := (near1 (going (by simp))).mono (show 1 ≤ 2 by norm_num)
-      exact ⟨more.midBelow off (take.mid off mid1 nr fr),
-        more.stampBelow off (take.mid off mid1 nr fr) (take.stamp off mid1 nr fr st1)⟩
+      have wr := (words1 (going (by simp))).mono (show 1 ≤ 2 by norm_num)
+      exact more.midBelow off (take.mid off mid1 nr wr fr st1) (take.stamp off mid1 fr st1)
   obtain ⟨r, s3, a3, hfin, rel3, yes, no⟩ :=
     finish_step_spec W ev _ _ s2 { a.1 with engine := e₂ } rel2 inv2.1 inv2.2 off did1
   have ranIff : (did1 = true ∨ (a.1.owed = true ∧ e₂.WorkRoom TcpSpec.engineReserve)) ↔
@@ -365,15 +373,17 @@ theorem above_spec (W : World B S)
   have st := TcpSpec.inv_stamp inv.1
   obtain ⟨g, hg, hgiff⟩ := room_above_read W s a.1 rel
   obtain ⟨flag, s1, e₁, htime, clock, rel1⟩ := time_spec W ev.poll _ _ s a.1 rel mid clear st off now
-  obtain ⟨mid1, clear1⟩ := clock.mid off mid clear
+  obtain ⟨mid1, clear1⟩ := clock.mid off mid clear st
   have st1 := clock.stamp off mid clear st
   have free1 : g = true → e₁.Free TcpSpec.engineReserve.ip TcpSpec.engineReserve.user :=
     fun h => TcpSpec.clock_keeps_room mid.clear off (hgiff.mp h).2.2 clock
   have near1 : g = true → e₁.tcb.Within 1 :=
     fun h => (clock.positions mid.wf off mid.clear rel.positions).2 (hgiff.mp h).1
+  have words1 : g = true → e₁.tcb.WordsWithin 1 := fun h => clock.words off mid clear st
+    ((TcpSpec.Engine.wordsWithin_of_live (hgiff.mp h).1 mid.carried).mono (by norm_num))
   obtain ⟨s2, i', did1, ws, b', e₂, hloop, gives, rs', rel2, hdid, hgo, taken, holds⟩ :=
     above_loop_spec W ev _ _ a.1.choice off src O Rs hs b i s1 { a.1 with engine := e₁ } g flag rfl
-      rel1 mid1 clear1 st1 free1 near1 rs
+      rel1 mid1 clear1 st1 free1 near1 words1 rs
   have going : ws ≠ [] → g = true := by
     intro ne
     cases g with
@@ -390,9 +400,10 @@ theorem above_spec (W : World B S)
       obtain ⟨m, take, more⟩ := taken
       have fr := free1 (going (by simp))
       have nr := (near1 (going (by simp))).mono (show 1 ≤ 2 by norm_num)
-      obtain ⟨mm, mc⟩ := take.mid off mid1 clear1 nr fr
-      exact ⟨(more.midAbove off mm mc).1,
-        more.stampAbove off mm mc (take.stamp off mid1 clear1 nr fr st1)⟩
+      have wr := (words1 (going (by simp))).mono (show 1 ≤ 2 by norm_num)
+      obtain ⟨mm, mc⟩ := take.mid off mid1 clear1 nr wr fr st1
+      have k := more.midAbove off mm mc (take.stamp mid1 fr st1)
+      exact ⟨k.1.1, k.2⟩
   obtain ⟨r, s3, a3, hfin, rel3, yes, no⟩ :=
     finish_step_spec W ev _ _ s2 { a.1 with engine := e₂ } rel2 inv2.1 inv2.2 off did1
   have ranIff : (did1 = true ∨ (a.1.owed = true ∧ e₂.WorkRoom TcpSpec.engineReserve)) ↔

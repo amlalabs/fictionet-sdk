@@ -81,9 +81,9 @@ theorem step_plain (t0 : TcpSpec.Tcb) (c : TcpSpec.Choice) (ev : TcpSpec.Event)
 
 /-- RFC 6298 section 5 and RFC 9293 sections 3.8.3, 3.8.4 and 3.8.6,
 stage 1: the translated `finalize` after a core that released nothing and
-staged no segment is the spec's step queued by `enqueue`. `after` and
-`stamped` are the machine's invariants of the state after the step
-(`TcpSpec.Mid`, `TcpSpec.EStamp`), which each input's `take.mid` and
+staged no segment is the spec's step queued by `enqueue`. `after` (well
+formed and fitting, `TcpSpec.After`) and `stamped` (E10) are what holds of
+the state after the step, which `TakeBelow.after` (or `TakeAbove.after`) and
 `take.stamp` give. -/
 theorem finalize_plain_spec (W : World B S)
     {s0 s1 : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
@@ -91,7 +91,7 @@ theorem finalize_plain_spec (W : World B S)
     {b : rules.Before} {base : Int} {text : List UInt8}
     (rel : Rel W s0 a) (inv : TcpSpec.Mid P L a.choice a.engine)
     (near : a.engine.tcb.Within 1) (iss : ev.IssInCycle)
-    (after : TcpSpec.Mid P L a.choice
+    (after : TcpSpec.After
       (TcpSpec.enqueue a.engine (TcpSpec.step a.engine.tcb a.choice a.engine.tcb.now ev)))
     (stamped : TcpSpec.EStamp
       (TcpSpec.enqueue a.engine (TcpSpec.step a.engine.tcb a.choice a.engine.tcb.now ev)))
@@ -327,7 +327,7 @@ theorem finalize_facts_spec (W : World B S)
     {P : TcpSpec.SocketPair} {L : UInt64} {time : Nat} {ev : TcpSpec.Event}
     {fx : List TcpSpec.Effect} {b : rules.Before} {base : Int} {text : List UInt8}
     (inv : TcpSpec.Mid P L a.choice a.engine)
-    (after : TcpSpec.Mid P L a.choice
+    (after : TcpSpec.After
       (TcpSpec.enqueue a.engine (TcpSpec.step a.engine.tcb a.choice time ev)))
     (stamped : TcpSpec.EStamp
       (TcpSpec.enqueue a.engine (TcpSpec.step a.engine.tcb a.choice time ev)))

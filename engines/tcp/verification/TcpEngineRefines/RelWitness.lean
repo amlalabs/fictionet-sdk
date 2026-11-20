@@ -496,7 +496,12 @@ theorem established_rel (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
     have tcbEq : (shell W tab w3).engine.tcb = tcbOf (base W w3) (tcb tab) := rfl
     refine ⟨⟨?wf, (fun old h => by cases h)⟩, ?fits, ?sized, ?allowed, rfl, rfl, rfl, rfl, ?now,
       rfl, rfl, (by simp [shell]), (by simp [shell]), witness_estamp W tab w3, ?carried,
-      ?limits, ?within⟩
+      ?limits, ?within, ?sendSize, ?receiveSize, ?words⟩
+    case sendSize => simp [shell, tcbOf, base, tcb]
+    case receiveSize => simp [shell, tcbOf, base, tcb]
+    case words =>
+      norm_num [TcpSpec.Tcb.WordsNear, TcpSpec.Tcb.WordsBelow, shell, tcbOf, base, tcb, cong, cong0,
+        sentSpec]
     case limits =>
       constructor <;> simp [shell, tcbOf, base, tcb, rposOf, TcpSpec.largestWindow]
     case within =>

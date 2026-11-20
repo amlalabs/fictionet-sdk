@@ -328,14 +328,22 @@ record above it is an entry end. It is kept by every step
 (`StepWith.stamp`, `ShellStamps.lean`), and the engine's poll, which
 moves `Rel.stale` forward, needs it. Last come the invariants the cores
 read (`Tcb.Carried`, including segment counts, ISS range and SACK safety), which
-`Mid` carries through every part of a step. -/
+`Mid` carries through every part of a step, and the machine's two buffer
+limits with the counting words near their limit (`Tcb.WordsNear`): one
+step grows each word by a bounded amount (`step_grows`, `WordsStep.lean`),
+which needs the flight below `sendCapacity + 2` and the ready text below
+`receiveCapacity`, and the machine stops when a word nears its limit
+(`Engine.Spent`). The limits are those the Rust `valid` refuses past
+(`send_capacity >= 1 << 40`, `receive_capacity >= CYCLE`); `init` states
+them, and no step writes either capacity. -/
 noncomputable def shell (src : IssSource) (k : Reserve) (start : Shell) :
     Machines.Spec Shell Below Effect Command IpOutput where
   init s := s = start ∧ (∃ cfg recovery, s.engine.tcb = initial cfg recovery) ∧
     ValidConfig s.engine.tcb ∧ Allowed s.engine.tcb s.choice ∧
     s.choice.reopenTimeWait = false ∧ s.engine.Sized k ∧
     s.engine.ipQueue = [] ∧ s.engine.userQueue = [] ∧ s.engine.previousTimeWait = none ∧
-    s.owed = false ∧ s.trace = ⟨[], [], [], []⟩
+    s.owed = false ∧ s.trace = ⟨[], [], [], []⟩ ∧
+    s.engine.tcb.sendCapacity < 2 ^ 40 ∧ s.engine.tcb.receiveCapacity < 2 ^ 32
   Inv s := s.engine.Wf ∧ s.engine.Fits ∧ s.engine.Sized k ∧ Allowed s.engine.tcb s.choice ∧
     s.choice.reopenTimeWait = false ∧
     s.engine.previousTimeWait = none ∧ s.engine.tcb.batchPending = false ∧
@@ -344,7 +352,9 @@ noncomputable def shell (src : IssSource) (k : Reserve) (start : Shell) :
     s.engine.tcb.deliveryLimit = start.engine.tcb.deliveryLimit ∧
     (∀ o ∈ s.engine.ipQueue ++ s.trace.down, o.Promised start.engine.pair) ∧
     (∀ u ∈ s.engine.userQueue ++ s.trace.up, u.Promised start.engine.tcb.deliveryLimit) ∧
-    EStamp s.engine ∧ s.engine.tcb.Carried ∧ PositionLimits s.engine.tcb ∧ s.engine.tcb.Within 3
+    EStamp s.engine ∧ s.engine.tcb.Carried ∧ PositionLimits s.engine.tcb ∧ s.engine.tcb.Within 3 ∧
+    s.engine.tcb.sendCapacity < 2 ^ 40 ∧ s.engine.tcb.receiveCapacity < 2 ^ 32 ∧
+    s.engine.tcb.WordsNear
   takeBelow s now xs did s' :=
     ∃ s₁, StepWith k (fun s => ¬ s.engine.Spent ∧ s.engine.Room k) (TakeBelow src s.choice)
       s now xs did s₁ ∧ s' = { s₁ with trace := { s.trace with below := s.trace.below ++ xs } }

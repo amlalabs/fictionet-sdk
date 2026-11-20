@@ -251,7 +251,7 @@ variable {src : IssSource} {start : Shell}
 
 theorem provides_init {s : Shell} (init : (shell src engineReserve start).init s) :
     Provides s := by
-  obtain ⟨-, ⟨cfg, recovery, tcb⟩, -, -, -, -, -, user, -, -, trace⟩ := init
+  obtain ⟨-, ⟨cfg, recovery, tcb⟩, -, -, -, -, -, user, -, -, trace, -⟩ := init
   intro _
   have d : Dormant s.engine.tcb := by
     rw [tcb]
