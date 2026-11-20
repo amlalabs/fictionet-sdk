@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.view_Name
-public import FictionetProtoQuic.Groups.quic_varint_VarInt
+public import FictionetProtoQuic.Groups.quic_varint_VarInt_size
 public import FictionetProtoHttp3.Groups.http3_Pair
 public import FictionetProtoHttp3.Groups.http3_ReadPair
 public import FictionetProtoHttp3.Groups.http3_pair_size
