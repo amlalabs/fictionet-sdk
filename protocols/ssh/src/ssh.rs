@@ -15,7 +15,6 @@
 //! responsible for randomness.
 
 use fictionet_codec::emit::{PutBytes, room};
-use fictionet_codec::layout::span_at;
 use fictionet_codec::parse::{Bytewise, Span};
 use fictionet_codec::view::{Name, Place, View};
 use fictionet_codec::{Emit, Fed, Flaw, Parse};
@@ -1513,6 +1512,14 @@ impl Parse for Lines {
                 view.close();
             }
         }
+    }
+}
+
+/// The span of `size` bytes from position `at`.
+const fn span_at(at: usize, size: usize) -> Span {
+    Span {
+        start: at,
+        end: at.saturating_add(size),
     }
 }
 
