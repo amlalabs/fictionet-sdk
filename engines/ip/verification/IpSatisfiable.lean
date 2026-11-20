@@ -724,7 +724,8 @@ theorem security_contract : IpSpec.IpsecServiceContract crypto secInstall secRec
     refine ⟨[], plain.payload, ?_⟩
     unfold secSend
     refine ⟨_, dite_eq_left ⟨({ a with sent := a.sent + 1 }, sealed),
-      valid, outbound, room, sealedOk, ?_, ?_, rfl, fun _ => framed.1⟩⟩
+      valid, outbound, room, sealedOk, ?_, ?_, rfl, fun _ => framed.1,
+      fun _ inner => absurd inner (by decide)⟩⟩
     · simpa [esp] using framed.2.1
     · simpa [esp] using framed.2.2
 
@@ -754,7 +755,7 @@ theorem shortEsp_rejected (provider : IpSpec.IpsecTransforms) (after : IpSpec.Ip
     (header payload : Bytes) :
     ¬ IpSpec.IpsecSend provider shortEspSa after 59 header payload shortEsp := by
   intro sent
-  obtain ⟨packet, plain, plaintext, encoded, _⟩ := sent.2.2.2.2.2.2.2 rfl
+  obtain ⟨packet, plain, plaintext, encoded, _⟩ := sent.2.2.2.2.2.2.2.1 rfl
   exact shortEsp_not_encoded ⟨packet, encoded⟩
 
 #print axioms shortEsp_rejected
@@ -782,7 +783,7 @@ theorem run_dummy : ∃ header payload after sealed,
   obtain ⟨header, payload, ⟨after, sealed⟩, sent⟩ :=
     security_contract.sends_dummy shortEspSa valid rfl rfl (by decide +kernel)
   have rule := security_contract.sends shortEspSa 59 header payload after sealed sent
-  exact ⟨header, payload, after, sealed, sent, rule.2.2.2.2.2.2.2 rfl,
+  exact ⟨header, payload, after, sealed, sent, rule.2.2.2.2.2.2.2.1 rfl,
     rule.2.2.2.2.1, rule.2.2.2.2.2.1⟩
 
 #print axioms nullEspOutput_framed

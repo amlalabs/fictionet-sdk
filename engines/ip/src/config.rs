@@ -139,7 +139,8 @@ pub struct Config {
     pub mtu6: u32,
     pub emtu4: u32,
     pub emtu6: u32,
-    /// The IPv4 reassembly timeout in milliseconds (RFC 1122 3.3.2).
+    /// The IPv4 reassembly timeout in milliseconds, from 60000 to 120000
+    /// (RFC 1122 3.3.2).
     pub timeout4: u32,
     /// How many datagrams may be in reassembly at once; the engine holds
     /// at most its own capacity.
@@ -275,6 +276,14 @@ fn tables_valid(rows: usize, fragments: usize, history: usize) -> bool {
     (rows != 0) & (fragments >= MIN_FRAGMENT_ROWS) & (history != 0)
 }
 
+/// RFC 1122 3.3.2: the reassembly timeout "SHOULD be a fixed value", and
+/// "It is recommended that the value lie between 60 seconds and 120
+/// seconds" (`IpSpec.Config.Valid.timeout4`). In milliseconds.
+pub const MIN_TIMEOUT4: u32 = 60000;
+
+/// The upper end of the RFC 1122 3.3.2 range, in milliseconds.
+pub const MAX_TIMEOUT4: u32 = 120000;
+
 /// RFC 791 3.2 and RFC 1122 3.3.2: every host reassembles a 576-octet
 /// datagram; its 556 octets after a 20-octet header can come in 8-octet
 /// fragments, ceil(556 / 8) of them (`IpSpec.Config.Valid.fragments`).
@@ -305,7 +314,8 @@ pub fn valid(
         & (host.emtu4 >= host.mtu4)
         & (host.emtu6 >= 1500)
         & (host.emtu6 >= host.mtu6);
-    let times = (host.timeout4 != 0)
+    let times = (host.timeout4 >= MIN_TIMEOUT4)
+        & (host.timeout4 <= MAX_TIMEOUT4)
         & (host.slots != 0)
         & (capacity != 0)
         & (host.timeout4 as u64 <= host.mdl())
