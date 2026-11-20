@@ -491,11 +491,12 @@ set_option maxHeartbeats 1000000 in
 /-- The complete stacked memory result starts at the actual constructor.
 No premise assumes that adapter counters or future effects fit. -/
 theorem initialized_execution_memory {probes : Nat} {config : Config} {c : Choices}
-    {t : DropWhenFull} (valid : config.Valid) (run : Execution probes (start config c) t) :
+    {t : DropWhenFull} (valid : config.Valid) (derived : config.IdentifierDerived)
+    (run : Execution probes (start config c) t) :
     CountersBounded probes t.inner ∧
       workReserve t.inner.engine ≤ t.inner.engine.config.workCapacity ∧
       t.inner.engine.out.length ≤ t.inner.engine.config.outputCapacity := by
-  have coreStart : Initial (LinkEngineSpec.initial config c) := ⟨config, c, valid, rfl⟩
+  have coreStart : Initial (LinkEngineSpec.initial config c) := ⟨config, c, valid, derived, rfl⟩
   have counters := execution_memory (s := start config c) (t := t) run
     (start_counters probes config c)
   have bounds := execution_core_bounds (s := start config c) (t := t) run

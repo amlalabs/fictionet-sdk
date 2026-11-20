@@ -4,10 +4,11 @@ public import Aeneas
 public import FictionetCore.Groups.deque_Deque
 public import FictionetCore.Groups.entropy_ChaCha20
 public import FictionetCore.Groups.entropy_Stream
+public import FictionetCore.Groups.net_header_Address
 public import FictionetCore.Groups.queue_Queue
 public import FictionetEngineIp.Groups.buffer_Buffer
 public import FictionetEngineIp.Groups.config_Set256
-public import FictionetEngineIp.Groups.types_Address
+public import FictionetEngineIp.Groups.types_Held
 public import FictionetEngineIp.Groups.engine_Handle
 public import FictionetEngineIp.Groups.engine_IcmpOut
 public import FictionetEngineIp.Groups.engine_Frame
@@ -20,8 +21,6 @@ public import FictionetEngineIp.Groups.engine_Recent
 public import FictionetEngineIp.Groups.types_Links
 public import FictionetEngineIp.Groups.types_Rows
 public import FictionetEngineIp.Groups.engine_IdStamps
-public import FictionetEngineIp.Groups.types_Address_octets
-public import FictionetEngineIp.Groups.types_Address_same
 public import FictionetEngineIp.Groups.engine_Ip_release_storage
 public import FictionetEngineIp.Groups.types_Rows_remove_loop
 public import FictionetEngineIp.Groups.types_Rows_get
@@ -48,13 +47,14 @@ namespace fictionet_engine_ip
 def engine.Ip.failed_at_is
   {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
   Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
-  (self : engine.Ip B Q S F H) (i : Std.Usize) (g : types.Address) :
+  (self : engine.Ip B Q S F H) (i : Std.Usize)
+  (g : fictionet_core.net.header.Address) :
   Result Bool
   := do
   let o ← types.Rows.get self.failed i
   match o with
   | none => ok false
-  | some f => types.Address.same f g
+  | some f => fictionet_core.endpoints.Address.same f g
 
 /-- [fictionet_engine_ip::engine::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::unfail]: loop 0:
     Source: 'engines/ip/src/engine.rs' -/
@@ -62,7 +62,8 @@ def engine.Ip.failed_at_is
 def engine.Ip.unfail_loop
   {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
   Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
-  (self : engine.Ip B Q S F H) (g : types.Address) (i : Std.Usize) :
+  (self : engine.Ip B Q S F H) (g : fictionet_core.net.header.Address)
+  (i : Std.Usize) :
   Result (Std.U64 × Std.U64 × Std.U8 × Std.U8 ×
     (fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20) × Std.U64
     × Std.U64 × (fictionet_core.queue.Queue engine.Pending Q) ×
@@ -75,7 +76,7 @@ def engine.Ip.unfail_loop
     (engine.Fragment B) F) × (fictionet_core.deque.Deque engine.Recent H) ×
     (engine.IdStamps H) × (fictionet_core.deque.Deque (engine.Sent B) H) ×
     (types.Rows engine.PathMtu H) × (types.Rows engine.Route H) × (types.Rows
-    types.Address H) × config.Config)
+    fictionet_core.net.header.Address H) × config.Config)
   := do
   let i1 ← types.Rows.impl.len self.failed
   if i < i1
@@ -84,7 +85,7 @@ def engine.Ip.unfail_loop
     if b
     then
       let (_, r) ← types.Rows.remove self.failed i
-      let i2 ← types.Address.octets g
+      let i2 ← fictionet_core.endpoints.Address.octets g
       let i3 ← 1#u64 + i2
       let self1 ←
         engine.Ip.release_storage bufferBufferInst { self with failed := r } i3
@@ -106,7 +107,7 @@ partial_fixpoint
 def engine.Ip.unfail
   {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
   Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
-  (self : engine.Ip B Q S F H) (g : types.Address) :
+  (self : engine.Ip B Q S F H) (g : fictionet_core.net.header.Address) :
   Result (engine.Ip B Q S F H)
   := do
   let (i, i1, i2, i3, s, i4, i5, q, q1, q2, d, l, c, a, a1, i6, i7, a2, l1, c1,

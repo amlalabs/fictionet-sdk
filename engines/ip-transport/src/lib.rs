@@ -141,18 +141,18 @@ pub struct IpTransport<B, V, const P: usize, const H: usize> {
 }
 
 /// The core address an IP address is.
-const fn core_address(a: &ip::Address) -> Address {
+const fn core_address(a: &Address) -> Address {
     match a {
-        ip::Address::V4(x) => Address::V4(*x),
-        ip::Address::V6(x) => Address::V6(*x),
+        Address::V4(x) => Address::V4(*x),
+        Address::V6(x) => Address::V6(*x),
     }
 }
 
 /// The IP address a core address is.
-const fn ip_address(a: &Address) -> ip::Address {
+const fn ip_address(a: &Address) -> Address {
     match a {
-        Address::V4(x) => ip::Address::V4(*x),
-        Address::V6(x) => ip::Address::V6(*x),
+        Address::V4(x) => Address::V4(*x),
+        Address::V6(x) => Address::V6(*x),
     }
 }
 

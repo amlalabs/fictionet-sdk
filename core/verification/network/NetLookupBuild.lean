@@ -388,7 +388,7 @@ theorem firstAt_spec (six : Bool) (R : List Route) (a : NetworkSpec.Address)
 /-! ## The translated build functions -/
 
 /-- The translation's route as the spec's. -/
-def specRoute (e : net.header.Prefix × Usize) : Route :=
+def specRoute (e : routes.Prefix × Usize) : Route :=
   ⟨⟨NetHeader.specAddress e.1.address, e.1.length.val⟩, e.2.val⟩
 
 theorem cast_u8_u32 (v : U8) : (UScalar.cast UScalarTy.U32 v).val = v.val := by
@@ -574,17 +574,17 @@ theorem grow_spec (six : Bool) (R : List Route) (nodes : alloc.vec.Vec Node) (al
 
 /-- `Prefix::new` makes exactly the valid prefixes. -/
 theorem prefix_new_spec (address : net.header.Address) (length : U8) :
-    net.header.Prefix.new address length ⦃ p =>
+    routes.Prefix.new address length ⦃ p =>
       p = if length.val ≤ (NetHeader.specAddress address).width then some ⟨address, length⟩ else none ⦄ := by
-  unfold net.header.Prefix.new
+  unfold routes.Prefix.new
   cases address with
   | V4 v =>
-    simp only [bind_ok, NetHeader.specAddress, NetworkSpec.Address.width]
+    simp only [routes.width, bind_ok, NetHeader.specAddress, NetworkSpec.Address.width]
     split
     · simp only [spec_ok]; simp [show ¬ length.val ≤ 32 by scalar_tac]
     · simp only [spec_ok]; simp [show length.val ≤ 32 by scalar_tac]
   | V6 v =>
-    simp only [bind_ok, NetHeader.specAddress, NetworkSpec.Address.width]
+    simp only [routes.width, bind_ok, NetHeader.specAddress, NetworkSpec.Address.width]
     split
     · simp only [spec_ok]; simp [show ¬ length.val ≤ 128 by scalar_tac]
     · simp only [spec_ok]; simp [show length.val ≤ 128 by scalar_tac]
@@ -626,12 +626,13 @@ theorem shift_v4 (v : U32) (i i1 : U128) (hi : i = UScalar.cast UScalarTy.U128 v
   simp only [U128.size] at *
   scalar_tac
 
-theorem add_spec (r : net.lookup.Routing) (h : Answers r) (p : net.header.Prefix) (port : Usize)
+theorem add_spec (r : net.lookup.Routing) (h : Answers r) (p : routes.Prefix) (port : Usize)
     (hp : (specRoute (p, port)).network.Valid) (hadded : r.added.val.length < Usize.max)
     (h4 : r.v4.val.length + 32 ≤ Usize.max) (h6 : r.v6.val.length + 128 ≤ Usize.max) :
     net.lookup.Routing.add r p port ⦃ r' => Answers r' ∧ r'.added.val = r.added.val ++ [(p, port)] ∧
       r'.v4.val.length ≤ r.v4.val.length + 32 ∧ r'.v6.val.length ≤ r.v6.val.length + 128 ⦄ := by
   unfold net.lookup.Routing.add
+  simp only [routes.Prefix.impl.address, routes.Prefix.impl.length, bind_ok]
   step as ⟨added, hadd⟩
   have hR : added.val.map specRoute = r.added.val.map specRoute ++ [specRoute (p, port)] := by
     rw [hadd]; simp

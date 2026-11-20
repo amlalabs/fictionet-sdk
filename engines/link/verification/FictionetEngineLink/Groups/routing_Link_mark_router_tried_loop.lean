@@ -20,7 +20,6 @@ public import FictionetEngineLink.Groups.types_ArpEntry
 public import FictionetEngineLink.Groups.ordered_Rows_push
 public import FictionetEngineLink.Groups.types_NdOptions_set
 public import FictionetEngineLink.Groups.types_Datagram_len
-public import FictionetEngineLink.Groups.types_MAX_ETHERNET_PAYLOAD
 public import FictionetEngineLink.Groups.routing_Link_assigned_loop
 public import FictionetEngineLink.Groups.routing_Link_enqueue_loop
 public import FictionetEngineLink.Groups.routing_Link_put_destination_loop
@@ -212,12 +211,12 @@ def routing.Link.send6
     then
       match packet.content with
       | types.Content.Data bytes =>
+        let mtu ← lift (core.convert.num.FromUsizeU16.from self.link_mtu)
         let i ← types.Datagram.len coreconvertAsRefBSliceU8Inst bytes
-        let i1 ← types.MAX_ETHERNET_PAYLOAD
-        if i > i1
+        if i > mtu
         then
           engine.Link.emit coreconvertAsRefBSliceU8Inst corecloneCloneInst self
-            (types.Output.PacketTooLarge true i i1) false
+            (types.Output.PacketTooLarge true i mtu) false
         else
           routing.Link.route_packet coreconvertAsRefBSliceU8Inst
             corecloneCloneInst self packet

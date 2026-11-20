@@ -52,7 +52,7 @@ def layer.Host.Insts.Fictionet_coreSMDownCommand.step_loop
         layer.Host.take_command coreconvertAsRefBSliceU8Inst corecloneCloneInst
           self d
       let room1 ←
-        layer.Host.room coreconvertAsRefBSliceU8Inst corecloneCloneInst self1
+        layer.Host.space coreconvertAsRefBSliceU8Inst corecloneCloneInst self1
       layer.Host.Insts.Fictionet_coreSMDownCommand.step_loop
         coreconvertAsRefBSliceU8Inst corecloneCloneInst
         fictionet_coreSourceIDownCommandInst self1 inputs1 room1 true
@@ -76,7 +76,7 @@ def layer.Host.Insts.Fictionet_coreSMDownCommand.step
     O) × I)
   := do
   let room ←
-    layer.Host.room coreconvertAsRefBSliceU8Inst corecloneCloneInst self
+    layer.Host.space coreconvertAsRefBSliceU8Inst corecloneCloneInst self
   let (did, self1) ←
     layer.Host.ticks coreconvertAsRefBSliceU8Inst corecloneCloneInst self now
   let (self2, inputs1, did1) ←

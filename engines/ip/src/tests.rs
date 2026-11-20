@@ -17,9 +17,10 @@ use crate::engine::{
 };
 use crate::send::{beyond, sent_storage, uncountable};
 use crate::{
-    Address, Buffer, Chain, Config, END, Handle, Held, Ip, Key, LinkCast, Links, List, Local4,
-    Message, Output, Recent, Send, Set256,
+    Buffer, Chain, Config, END, Handle, Held, Ip, Key, LinkCast, Links, List, Local4, Message,
+    Output, Recent, Send, Set256,
 };
+use fictionet_core::net::Address;
 
 #[derive(Clone, Debug)]
 struct Buf(Rc<[u8]>);
@@ -125,7 +126,7 @@ fn config() -> Config {
         mtu6: 1500,
         emtu4: 65535,
         emtu6: 65535,
-        timeout4: 30000,
+        timeout4: 60000,
         slots: 8,
         mdl_beyond_minute: 60000,
         default_ttl: 64,
@@ -625,9 +626,9 @@ fn an_unfinished_datagram_expires_with_time_exceeded() {
         assert!(e.step(Message::Packet4(buf(parts[0].clone()), LinkCast::Unicast)));
         assert_eq!(e.slots.len(), 1);
         // Before the timeout it stays; at the timeout it goes.
-        assert!(e.step(Message::Tick(29_999)));
+        assert!(e.step(Message::Tick(59_999)));
         assert_eq!(e.slots.len(), 1);
-        assert!(e.step(Message::Tick(30_000)));
+        assert!(e.step(Message::Tick(60_000)));
         assert!(e.slots.is_empty());
         assert!(e.emit_icmp());
         let frame = e.take_transmitted().unwrap();
@@ -1449,7 +1450,9 @@ fn too_big_lowers_the_estimate_of_a_sent_path() {
         assert!(e.take_received().is_none());
         assert_eq!(recount(&mut e), e.storage());
     }
-    // A quote whose data differs from what was sent names nothing.
+    // RFC 1191 3: "it MUST reduce its estimate of the PMTU for the relevant
+    // path". A quote that names nothing in the sent history (this engine
+    // sent nothing) lowers the estimate of the path its header names.
     let mut foreign = sent[..28].to_vec();
     foreign[27] ^= 1;
     let mut fresh: Engine = Ip::new(cfg, 0).unwrap();
@@ -1457,12 +1460,25 @@ fn too_big_lowers_the_estimate_of_a_sent_path() {
         buf(too_big4(router, &foreign, 600)),
         LinkCast::Unicast
     )));
-    assert_eq!(estimate(&fresh), 1500);
+    assert_eq!(estimate(&fresh), 600);
+    match fresh.take_received() {
+        Some(Output::PathMtuChanged(n)) => assert_eq!(n.mtu, 600),
+        _ => panic!("no notice"),
+    }
     assert!(matches!(
         fresh.take_received(),
         Some(Output::TransportError(_))
     ));
     assert!(fresh.take_received().is_none());
+    assert_eq!(recount(&mut fresh), fresh.storage());
+    // A quote too short to hold an IPv4 header names no path.
+    let mut headless: Engine = Ip::new(cfg, 0).unwrap();
+    assert!(headless.step(Message::Packet4(
+        buf(too_big4(router, &sent[..19], 600)),
+        LinkCast::Unicast
+    )));
+    assert_eq!(estimate(&headless), 1500);
+    assert!(headless.paths.is_empty());
     assert!(e.step(Message::Packet4(
         buf(too_big4(router, &foreign, 600)),
         LinkCast::Unicast
@@ -1470,9 +1486,8 @@ fn too_big_lowers_the_estimate_of_a_sent_path() {
     assert_eq!(estimate(&e), 68);
     assert!(matches!(e.take_received(), Some(Output::TransportError(_))));
     assert!(e.take_received().is_none());
-    // The Version is immutable (RFC 8201 4): a quote of the sent packet with
-    // any other version names nothing, and the same quote with version 4
-    // does.
+    // A quote with any other version holds no IPv4 header and names no
+    // path; the same quote with version 4 does.
     for version in 0u8..16 {
         let mut other: Engine = Ip::new(cfg, 0).unwrap();
         assert!(other.step(Message::Send(request())));
@@ -1487,15 +1502,21 @@ fn too_big_lowers_the_estimate_of_a_sent_path() {
         while other.take_received().is_some() {}
         assert_eq!(recount(&mut other), other.storage());
     }
-    // A quote of the whole 1020-octet packet, longer than the 548 octets
-    // the history keeps, is compared on those 548: it names the packet even
-    // when an octet past them differs, and not when one inside them does.
+    // The history tells which path a quote is about when the quoted
+    // header no longer does: the TOS octet can change in transit (RFC 3168
+    // 5). Here the quote comes back with TOS 3. A quote of the whole
+    // 1020-octet packet, longer than the 548 octets the history keeps, is
+    // compared on those 548: it names the packet even when an octet past
+    // them differs, and the path lowered is the one of the TOS it was sent
+    // with (0). With an octet inside them changed the history does not name
+    // it, and the path lowered is the one of the quoted TOS.
     assert_eq!(sent.len(), 1020);
-    for (flip, named) in [(None, true), (Some(700), true), (Some(500), false)] {
+    for (flip, lowered) in [(None, 0u8), (Some(700), 0), (Some(500), 3)] {
         let mut long: Engine = Ip::new(cfg, 0).unwrap();
         assert!(long.step(Message::Send(request())));
         assert!(long.take_transmitted().is_some());
         let mut quote = sent.clone();
+        quote[1] = 3;
         if let Some(at) = flip {
             quote[at] ^= 1;
         }
@@ -1503,7 +1524,14 @@ fn too_big_lowers_the_estimate_of_a_sent_path() {
             buf(too_big4(router, &quote, 1200)),
             LinkCast::Unicast
         )));
-        assert_eq!(estimate(&long), if named { 1200 } else { 1500 });
+        for tos in [0u8, 3] {
+            let estimate = long.emtu_s4(
+                u32::from_be_bytes(HOST4),
+                u32::from_be_bytes(destination),
+                tos,
+            );
+            assert_eq!(estimate, if tos == lowered { 1200 } else { 1500 });
+        }
         assert_eq!(recount(&mut long), long.storage());
     }
 }
@@ -2423,14 +2451,14 @@ fn time_moves_when_its_reports_do_not_fit() {
     assert_eq!(e.icmp.len(), 64);
     // The clock still moves; the reassembly goes without its report
     // (`Transition.tickFull`).
-    assert!(e.step(Message::Tick(30_000)));
-    assert_eq!(e.now(), 30_000);
+    assert!(e.step(Message::Tick(60_000)));
+    assert_eq!(e.now(), 60_000);
     assert!(e.slots.is_empty());
     assert_eq!(e.fragments.len(), 0);
     assert_eq!(e.icmp.len(), 64);
     assert_eq!(recount(&mut e), e.storage());
     // A clock running backwards is not taken.
-    assert!(!e.step(Message::Tick(29_999)));
+    assert!(!e.step(Message::Tick(59_999)));
 }
 
 /// Any 64-bit clock works (owner decision 1): no time is added to, so a
@@ -2453,10 +2481,10 @@ fn rows_live_their_lifetimes_up_to_the_last_clock() {
         assert!(e.step(Message::Packet4(buf(parts[0].clone()), LinkCast::Unicast)));
         let rows = |e: &Engine| (e.slots.len(), e.recent.len(), e.sent.len());
         assert_eq!(rows(&e), (1, 1, 1));
-        assert!(e.step(Message::Tick(start + 29_999)));
+        assert!(e.step(Message::Tick(start + 59_999)));
         assert_eq!(rows(&e), (1, 1, 1));
         // The reassembly's timeout: it goes with its Time Exceeded.
-        assert!(e.step(Message::Tick(start + 30_000)));
+        assert!(e.step(Message::Tick(start + 60_000)));
         assert_eq!(rows(&e), (0, 1, 1));
         assert!(e.emit_icmp());
         let frame = e.take_transmitted().unwrap();
@@ -2473,15 +2501,15 @@ fn rows_live_their_lifetimes_up_to_the_last_clock() {
         assert_eq!(rows(&e), (0, 1, 2));
         assert_eq!(e.now(), last);
         if last < u64::MAX {
-            assert!(e.step(Message::Tick(last + 30_000 - 1)));
+            assert!(e.step(Message::Tick(last + 60_000 - 1)));
             assert_eq!(rows(&e), (0, 1, 2));
-            assert!(e.step(Message::Tick(last + 30_000)));
+            assert!(e.step(Message::Tick(last + 60_000)));
             assert_eq!(rows(&e), (0, 0, 2));
             assert!(e.step(Message::Tick(last + mdl - 1)));
             assert_eq!(rows(&e), (0, 0, 2));
             assert!(e.step(Message::Tick(last + mdl)));
             assert_eq!(rows(&e), (0, 0, 1));
-            assert!(e.step(Message::Tick(last + mdl + 30_000)));
+            assert!(e.step(Message::Tick(last + mdl + 60_000)));
             assert_eq!(rows(&e), (0, 0, 0));
         } else {
             // The clock stays at its last value; time does not go back.

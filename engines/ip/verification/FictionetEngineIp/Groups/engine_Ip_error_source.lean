@@ -2,14 +2,13 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.deque_Deque
+public import FictionetCore.Groups.net_header_Address
 public import FictionetEngineIp.Groups.buffer_Buffer
 public import FictionetEngineIp.Groups.config_usable_source6
-public import FictionetEngineIp.Groups.types_Address
-public import FictionetEngineIp.Groups.engine_Report
+public import FictionetEngineIp.Groups.types_Held
 public import FictionetEngineIp.Groups.engine_Quote
 public import FictionetEngineIp.Groups.engine_IcmpOut
 public import FictionetEngineIp.Groups.engine_IdStamps
-public import FictionetEngineIp.Groups.types_Address_octets
 public import FictionetEngineIp.Groups.types_Held_bytes
 public import FictionetEngineIp.Groups.engine_outgoing_storage
 public import FictionetEngineIp.Groups.engine_Config_first_local4
@@ -51,7 +50,7 @@ def engine.Ip.error_source
   {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
   Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
   (self : engine.Ip B Q S F H) (r : engine.Report B) :
-  Result (Option types.Address)
+  Result (Option fictionet_core.net.header.Address)
   := do
   if r.ipv6
   then
@@ -65,18 +64,18 @@ def engine.Ip.error_source
     then
       let b2 ← config.usable_source6 self.config.anycast6 invoked
       if b2
-      then ok (some (types.Address.V6 invoked))
+      then ok (some (fictionet_core.net.header.Address.V6 invoked))
       else ok none
     else
       let o ← config.first_source6 self.config
       match o with
       | none => ok none
-      | some a => ok (some (types.Address.V6 a))
+      | some a => ok (some (fictionet_core.net.header.Address.V6 a))
   else
     let o ← engine.Config.first_local4 self.config
     match o with
     | none => ok none
-    | some a => ok (some (types.Address.V4 a))
+    | some a => ok (some (fictionet_core.net.header.Address.V4 a))
 
 /-- [fictionet_engine_ip::engine::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::error_action]:
     Source: 'engines/ip/src/engine.rs' -/
@@ -106,11 +105,11 @@ def engine.Ip.error_action
             then
               do
               let i ← wire.be128 invoking 8#usize
-              ok (types.Address.V6 i)
+              ok (fictionet_core.net.header.Address.V6 i)
             else
               do
               let i ← wire.be32 invoking 12#usize
-              ok (types.Address.V4 i)
+              ok (fictionet_core.net.header.Address.V4 i)
           let i ←
             engine.quote_length
               bufferBufferInst.coreconvertAsRefSelfSliceU8Inst r quote
@@ -172,12 +171,14 @@ def engine.Ip.error_action
           r.invoking
       let destination ←
         if r.ipv6
-        then do
-             let i ← wire.be128 invoking 8#usize
-             ok (types.Address.V6 i)
-        else do
-             let i ← wire.be32 invoking 12#usize
-             ok (types.Address.V4 i)
+        then
+          do
+          let i ← wire.be128 invoking 8#usize
+          ok (fictionet_core.net.header.Address.V6 i)
+        else
+          do
+          let i ← wire.be32 invoking 12#usize
+          ok (fictionet_core.net.header.Address.V4 i)
       let i ←
         engine.quote_length bufferBufferInst.coreconvertAsRefSelfSliceU8Inst r
           quote
@@ -248,7 +249,7 @@ def engine.Ip.error_goes
         match o with
         | none => ok none
         | some source =>
-          let i ← types.Address.octets source
+          let i ← fictionet_core.endpoints.Address.octets source
           let i1 ← 2#u64 * i
           let i2 ← 1#u64 + i1
           let i3 ←
@@ -261,7 +262,7 @@ def engine.Ip.error_goes
     match o with
     | none => ok none
     | some source =>
-      let i ← types.Address.octets source
+      let i ← fictionet_core.endpoints.Address.octets source
       let i1 ← 2#u64 * i
       let i2 ← 1#u64 + i1
       let i3 ←

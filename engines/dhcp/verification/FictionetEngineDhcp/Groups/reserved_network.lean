@@ -17,11 +17,11 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-namespace fictionet_engine_link
-/-- [fictionet_engine_link::types::MAX_ETHERNET_PAYLOAD]
-    Source: 'engines/link/src/types.rs'
-    Visibility: public -/
-@[global_simps, irreducible]
-def types.MAX_ETHERNET_PAYLOAD : Result Std.Usize := 1996#usize - 14#usize
+namespace fictionet_engine_dhcp
+/-- [fictionet_engine_dhcp::reserved_network]:
+    Source: 'engines/dhcp/src/lib.rs' -/
+def reserved_network (a : Std.U32) (mask : Std.U32) : Result Bool := do
+  let network ← lift (a &&& mask)
+  ok ((network = 0#u32) || (network = mask))
 
-end fictionet_engine_link
+end fictionet_engine_dhcp

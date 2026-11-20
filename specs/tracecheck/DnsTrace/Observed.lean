@@ -23,8 +23,10 @@ open Dns Dns.Observed
 instance (q : Message) : Decidable (DdrQuery q) :=
   inferInstanceAs (Decidable (q.question ≠ [] ∧ ∀ qq ∈ q.question, Name.Equiv qq.qname ddrName))
 
-instance (allowed : List Relaxation) (q r : Message) : Decidable (ResponseOpt allowed q r) :=
-  inferInstanceAs (Decidable ((∃ o', r.opt? = some o' ∧ o'.version.val = 0) ∨
+instance (allowed : List Relaxation) (q r : Message) (o : Opt) :
+    Decidable (ResponseOpt allowed q r o) :=
+  inferInstanceAs (Decidable ((∃ o', r.opt? = some o' ∧ o'.version.val = 0 ∧
+      o'.dnssecOk = o.dnssecOk) ∨
     (Relaxation.optOmittedForDdr ∈ allowed ∧ DdrQuery q ∧ r.opt? = none)))
 
 instance (allowed : List Relaxation) (o : Opt) (r : Message) :
@@ -37,10 +39,10 @@ instance (allowed : List Relaxation) (q r : Message) :
   inferInstanceAs (Decidable (
     r.header.qr = true ∧ r.header.id = q.header.id ∧
     r.header.opcode = q.header.opcode ∧ r.header.rd = q.header.rd ∧
+    ResponseQuestions q.header.opcode r.rcode q.question r.question ∧
     (q.opt? = none → r.opt? = none) ∧
     (∀ o, q.opt? = some o →
-      ResponseOpt allowed q r ∧
-      ResponseQuestions q.header.opcode r.rcode q.question r.question ∧
+      ResponseOpt allowed q r o ∧
       (if StandardQuestionOverflow q then r.rcode = Rcode.formErr
         else ResponseVersionRcode allowed o r)) ∧
     ResponseRRSetRules r ∧

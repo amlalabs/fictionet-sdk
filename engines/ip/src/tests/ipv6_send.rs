@@ -118,6 +118,8 @@ fn delivery(e: &mut Engine, r: &Send<Buf>) {
 }
 
 fn refused(e: &mut Engine, r: &Send<Buf>) {
+    // What the engine held before: with discovery on, the sent history.
+    let before = e.storage();
     send(e, r);
     assert!(frames(e).is_empty());
     let output = e.take_received();
@@ -143,7 +145,7 @@ fn refused(e: &mut Engine, r: &Send<Buf>) {
     }
     assert!(e.take_received().is_none());
     assert_eq!(recount(e), e.storage());
-    assert_eq!(e.storage(), 0);
+    assert_eq!(e.storage(), before);
 }
 
 // Read options independently of the engine's header walk.
@@ -227,7 +229,7 @@ fn whole_sends_preserve_the_requested_header_fields_and_payload() {
         cfg.mtu6 = [1280, 1500, 9000, 65575][case % 4];
         cfg.emtu6 = cfg.emtu6.max(cfg.mtu6);
         cfg.default_hop_limit = rng.next() as u8;
-        cfg.discover6 = rng.below(2) == 0;
+        cfg.discover6 = true;
         let source = peer(&mut rng);
         cfg.own6.items[0] = u128::from_be_bytes(source);
         let room = cfg.mtu6 as usize - 40;
@@ -271,6 +273,7 @@ fn jumbo_sends_insert_or_preserve_a_valid_option_and_refuse_missing_or_wrong_len
         let mut cfg = config();
         cfg.mtu6 = (48 + length + rng.below(1000) as usize) as u32;
         cfg.emtu6 = cfg.mtu6;
+        cfg.discover6 = true;
         let mut e = Engine::new(cfg, 0).unwrap();
         let protocol = [6, 17, 253][case % 3];
         let mut data = rng.bytes(length);
@@ -468,6 +471,37 @@ fn forbidden_addresses_errors_neighbor_fragments_and_unassured_sizes_are_refused
     }
 }
 
+/// RFC 4291 2.5.2: the unspecified address is the source "of any IPv6
+/// packets sent by an initializing host before it has learned its own
+/// address". A send marked initializing goes out from `::` whatever it
+/// carries: a Neighbor Solicitation for Duplicate Address Detection (135,
+/// RFC 4862 5.4.2), a Router Solicitation (133, RFC 4861 4.1), a Multicast
+/// Listener Report (143, RFC 3810 5.2.13) or another protocol. Without the
+/// mark the same send is refused.
+#[test]
+fn an_initializing_host_sends_from_the_unspecified_address() {
+    let mut rng = Rng(0x696e_6974_7372_6336);
+    // ff02::2, all routers on the link.
+    let destination = (0xff02u128 << 112 | 2).to_be_bytes();
+    for (protocol, first) in [(58u8, 135u8), (58, 133), (58, 143), (17, 0)] {
+        let mut e = engine();
+        let mut data = rng.bytes(24);
+        data[0] = first;
+        let mut r = request(&mut rng, destination, protocol, &data);
+        r.source = Address::V6(0);
+        refused(&mut e, &r);
+        r.initializing = true;
+        send(&mut e, &r);
+        let packets = frames(&mut e);
+        assert_eq!(packets.len(), 1);
+        assert_eq!(&packets[0][8..24], &[0u8; 16]);
+        assert_eq!(&packets[0][24..40], &destination);
+        assert_eq!(packets[0][6], protocol);
+        assert_eq!(&packets[0][40..], &data[..]);
+        assert!(e.take_received().is_none());
+    }
+}
+
 #[test]
 fn echo_replies_preserve_jumbo_data_whole_and_large_data_across_fragments() {
     let mut rng = Rng(0x6563_686f_7365_6e64);
@@ -518,6 +552,7 @@ fn echo_replies_preserve_jumbo_data_whole_and_large_data_across_fragments() {
             };
             cfg.emtu6 = cfg.emtu6.max(cfg.mtu6);
             cfg.default_hop_limit = rng.next() as u8;
+            cfg.discover6 = true;
             let mtu = cfg.mtu6 as usize;
             let mut e = Engine::new(cfg, 0).unwrap();
             step(&mut e, Message::Packet6(buf(incoming), false));
@@ -689,6 +724,7 @@ fn invalid_jumbo_options_and_fragment_headers_under_jumbo_are_refused() {
         let mut cfg = config();
         cfg.mtu6 = (48 + length) as u32;
         cfg.emtu6 = cfg.mtu6;
+        cfg.discover6 = true;
         let mut e = Engine::new(cfg, 0).unwrap();
         // A valid supplied header: Jumbo at offset 2 of eight octets.
         let mut good = std::vec![17, 0, 194, 4];
@@ -754,6 +790,7 @@ fn fragments_are_as_few_as_the_path_allows_and_a_send_waits_for_its_rows() {
         let destination = peer(&mut rng);
         let mut cfg = config();
         cfg.mtu6 = 1285;
+        cfg.discover6 = true;
         let mut e = Engine::new(cfg, 0).unwrap();
         let mut data = rng.bytes(2465);
         data[4..6].copy_from_slice(&2465u16.to_be_bytes());
@@ -782,6 +819,49 @@ fn fragments_are_as_few_as_the_path_allows_and_a_send_waits_for_its_rows() {
             step(&mut rx, Message::Packet6(buf(p.clone()), false));
         }
         delivery(&mut rx, &r);
+    }
+}
+
+/// RFC 8201 1: "Nodes not implementing Path MTU Discovery must use the IPv6
+/// minimum link MTU ... as the maximum packet size." With discovery off a
+/// packet of 1280 octets goes whole and one of 1281 goes in fragments of at
+/// most 1280, on a link with a larger MTU and to a destination on that link
+/// (link-local) as to any other. With discovery on the same 1281 octets go
+/// whole.
+#[test]
+fn without_discovery_no_packet_passes_the_minimum_link_mtu() {
+    let mut rng = Rng(0x6d69_6e6d_7475_3132);
+    for case in 0..40 {
+        let mut destination = peer(&mut rng);
+        if case % 2 == 0 {
+            // fe80::/10: on-link without Neighbor Discovery's word.
+            destination[0] = 0xfe;
+            destination[1] = 0x80;
+        }
+        for discover in [false, true] {
+            let mut cfg = config();
+            cfg.mtu6 = 1281 + rng.below(8000) as u32;
+            cfg.discover6 = discover;
+            let mut e = Engine::new(cfg, 0).unwrap();
+            let fits = rng.bytes(1240);
+            send(&mut e, &request(&mut rng, destination, 253, &fits));
+            let packets = frames(&mut e);
+            assert_eq!(packets.len(), 1);
+            assert_eq!(packets[0].len(), 1280);
+            let over = rng.bytes(1241);
+            send(&mut e, &request(&mut rng, destination, 253, &over));
+            let packets = frames(&mut e);
+            if discover {
+                assert_eq!(packets.len(), 1);
+                assert_eq!(packets[0].len(), 1281);
+            } else {
+                assert_eq!(packets.len(), 2);
+                for p in &packets {
+                    assert!(p.len() <= 1280);
+                    assert_eq!(p[6], 44);
+                }
+            }
+        }
     }
 }
 

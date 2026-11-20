@@ -58,6 +58,30 @@ pub use timers::{TimerArmError, TimerTable};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Time(pub u64);
 
+/// How wakes combine. A wake is `Some` moment, or `None` for never.
+impl Time {
+    /// The earlier of two wakes; `None` is never.
+    #[must_use]
+    pub const fn earliest(a: Option<Self>, b: Option<Self>) -> Option<Self> {
+        let Some(x) = a else {
+            return b;
+        };
+        let Some(y) = b else {
+            return a;
+        };
+        if x.0 <= y.0 { a } else { b }
+    }
+
+    /// Whether `wake` has come at `now`: it is `now` or an earlier moment.
+    #[must_use]
+    pub const fn due(wake: Option<Self>, now: Self) -> bool {
+        match wake {
+            Some(at) => at.0 <= now.0,
+            None => false,
+        }
+    }
+}
+
 /// Something a `T` can be pulled from. `None` means nothing now.
 pub trait Source<T> {
     /// Takes the next item, or `None` when there is none now.

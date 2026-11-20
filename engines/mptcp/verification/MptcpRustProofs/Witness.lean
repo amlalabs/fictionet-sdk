@@ -172,14 +172,17 @@ noncomputable def compareMapping (previous : dss.Declaration) : Result (Option B
   let out ← decode
   match out with
   | some (.Ok (.Last (.Dss ⟨_, some mapping, fin⟩))) =>
-    let dsn ← dss.resolve 81985531201716208#u64 15#u64 mapping.data_sequence_number
-    let wide := match mapping.data_sequence_number with
-      | .Short _ => false
-      | .Long _ => true
-    let incoming : dss.Declaration := ⟨dsn, UScalar.cast .U128 mapping.subflow_sequence_number,
-      0#u64, mapping.data_level_length, mapping.checksum, fin, wide⟩
-    let compatible ← incoming.compatible previous
-    ok (some compatible)
+    let lifted ← dss.resolve_checked 81985531201716208#u64 15#u64 mapping.data_sequence_number
+    match lifted with
+    | none => ok none
+    | some dsn =>
+      let wide := match mapping.data_sequence_number with
+        | .Short _ => false
+        | .Long _ => true
+      let incoming : dss.Declaration := ⟨dsn, UScalar.cast .U128 mapping.subflow_sequence_number,
+        0#u64, mapping.data_level_length, mapping.checksum, fin, wide⟩
+      let compatible ← incoming.compatible previous
+      ok (some compatible)
   | _ => ok none
 
 def previousMapping (dsn : U128) : dss.Declaration :=
@@ -191,11 +194,15 @@ private theorem compare_decoded_mapping (previous : dss.Declaration) :
         ⟨19#u128, 1#u128, 0#u64, 4#u16, some 55676#u16, true, false⟩ previous
       ok (some compatible)) := by
   rw [compareMapping, decode_dss]
-  obtain ⟨offset, resolved, position⟩ := TableProofs.ok_of_spec
-    (Dsn.resolve_words 81985531201716208#u64 15#u64 (.Short 3#u32))
-  have exactOffset : offset = 19#u128 := UScalar.eq_of_val_eq (by rw [position]; decide +kernel)
-  simp only [bind_ok, resolved, exactOffset]
-  rfl
+  obtain ⟨lifted, resolved, position⟩ := TableProofs.ok_of_spec
+    (Dsn.resolve_checked_words 81985531201716208#u64 15#u64 (.Short 3#u32))
+  have offset : (lifted.map (·.val)) = some 19 := by rw [position]; decide +kernel
+  cases lifted with
+  | none => contradiction
+  | some n =>
+    have exactOffset : n = 19#u128 := UScalar.eq_of_val_eq (Option.some.inj offset)
+    simp only [bind_ok, resolved, exactOffset]
+    rfl
 
 /-- The parsed short mapping agrees with an overlapping long declaration
 on both shared subflow bytes. Moving the older DSN by one breaks the binding. -/

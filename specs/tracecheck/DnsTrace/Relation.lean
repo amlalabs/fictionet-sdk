@@ -64,14 +64,13 @@ instance (qb rb : Bytes) : Decidable (UdpAnswerConforms qb rb) :=
 
 /-! ## UDP transaction matching
 
-`ResponseTo` compares the question only when the query carries OPT (RFC
-6891 7), so it does not by itself say which query a successful reply
-answers. The requestor's side does: RFC 7766 7 and RFC 1035 4.1.1 match
-by ID and, when present, the question (`ResponseMatches`); on UDP the
-engine spec requires the question to be present (`Matches` in
-engines/dns/verification/DnsEngineSpec.lean: "UDP must echo it"; RFC 5452
-9.1); and the reply's addressing is RFC 2181 4.1, 4.2
-(`UdpReplyAddressing`), with every address permitted as a reply source. -/
+`ResponseTo` says the reply echoes the question (RFC 1034 6.2.1, RFC 5452
+4.2). The requestor's side says which query a reply answers: RFC 7766 7 and
+RFC 1035 4.1.1 match by ID and, when present, the question
+(`ResponseMatches`); RFC 5452 9.1 requires the question, the addresses and
+the port to match (`ResolverResponseMatches`, engine `Matches`); and the
+reply's addressing is RFC 2181 4.1, 4.2 (`UdpReplyAddressing`), with every
+address permitted as a reply source. -/
 
 /-- RFC 2181 4.1 and 4.2 for one exchange, every address permitted as a
 source (so the reply must come from the address and port the query went
@@ -98,6 +97,16 @@ instance (qb rb : Bytes) (qSrc qDst rSrc rDst : Endpoint) :
     Decidable (UdpReplyMatches qb rb qSrc qDst rSrc rDst) :=
   inferInstanceAs (Decidable (∃ q, decode qb = .ok q ∧ ∃ r, decode rb = .ok r ∧
     ResponseMatches q r ∧ r.question ≠ [] ∧ ReplyAddressed qSrc qDst rSrc rDst))
+
+/-- A reply that belongs to its query here matches it as RFC 5452 9.1
+requires of a resolver (`ResolverResponseMatches`). -/
+theorem UdpReplyMatches.resolver {qb rb : Bytes} {qSrc qDst rSrc rDst : Endpoint}
+    (h : UdpReplyMatches qb rb qSrc qDst rSrc rDst) :
+    ∃ q, decode qb = .ok q ∧ ∃ r, decode rb = .ok r ∧
+      ResolverResponseMatches qSrc qDst rSrc rDst q r := by
+  obtain ⟨q, hq, r, hr, hm, hne, ha⟩ := h
+  obtain ⟨hdst, haddr, _⟩ := (replyAddressed_iff qSrc qDst rSrc rDst).mp ha
+  exact ⟨q, hq, r, hr, haddr, by rw [hdst], by rw [hdst], hm.2.1, hm.2.2 hne⟩
 
 /-! ## TCP: one connection, in order
 

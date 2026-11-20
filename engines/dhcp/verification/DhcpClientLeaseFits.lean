@@ -231,13 +231,14 @@ theorem fit_choose (h : LeasesFit c s) (o : Message) : LeasesFit c (chooseOffer 
   h.frame rfl rfl rfl rfl (Nat.le_refl _)
 
 theorem fit_retry (h : LeasesFit c s) : LeasesFit c (retryClient c r s) := by
-  have hreq : (if c.retransmissionIdentifiers == .reuse then s.requestAt else s.now) ≤ s.now := by
+  have hreq : ∀ moved : Bool, (if moved then s.now else s.requestAt) ≤ s.now := by
+    intro moved
     split
-    · exact h.requested
     · exact Nat.le_refl _
+    · exact h.requested
   unfold retryClient
   dsimp only
-  split <;> exact h.frame rfl rfl rfl rfl hreq
+  split <;> exact h.frame rfl rfl rfl rfl (hreq _)
 
 theorem fit_giveUp (h : LeasesFit c s) : LeasesFit c (giveUpClient c r s) := by
   unfold giveUpClient

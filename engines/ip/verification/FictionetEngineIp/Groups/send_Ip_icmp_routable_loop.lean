@@ -2,12 +2,11 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.deque_Deque
+public import FictionetCore.Groups.net_header_Address
 public import FictionetEngineIp.Groups.buffer_Buffer
-public import FictionetEngineIp.Groups.types_Address
 public import FictionetEngineIp.Groups.engine_IcmpOut
 public import FictionetEngineIp.Groups.engine_IdStamps
 public import FictionetEngineIp.Groups.types_Held_bytes
-public import FictionetEngineIp.Groups.types_Address_is_v6
 public import FictionetEngineIp.Groups.engine_loopback4
 public import FictionetEngineIp.Groups.engine_copy_route
 public import FictionetEngineIp.Groups.send_Ip_reachable4
@@ -65,9 +64,9 @@ def send.Ip.icmp_routable
   Result Bool
   := do
   match o.source with
-  | types.Address.V4 s =>
+  | fictionet_core.net.header.Address.V4 s =>
     match o.destination with
-    | types.Address.V4 d =>
+    | fictionet_core.net.header.Address.V4 d =>
       let i ← d >>> 24#i32
       let b ← engine.loopback4 d
       if (i = 0#u32) || b
@@ -91,11 +90,11 @@ def send.Ip.icmp_routable
           let o1 ←
             send.Ip.next_hop bufferBufferInst self o.source o.destination o.tos
           ok (core.option.Option.is_some o1)
-    | types.Address.V6 _ =>
+    | fictionet_core.net.header.Address.V6 _ =>
       let o1 ←
         send.Ip.next_hop bufferBufferInst self o.source o.destination o.tos
       ok (core.option.Option.is_some o1)
-  | types.Address.V6 _ =>
+  | fictionet_core.net.header.Address.V6 _ =>
     let o1 ←
       send.Ip.next_hop bufferBufferInst self o.source o.destination o.tos
     ok (core.option.Option.is_some o1)
@@ -139,7 +138,7 @@ def send.Ip.emit_icmp
         | none => ok (false, self)
         | some encoded =>
           let (head, data, header, charge, error6, whole) := encoded
-          let ipv6 ← types.Address.is_v6 head.destination
+          let ipv6 ← fictionet_core.endpoints.Address.is_v6 head.destination
           if whole
           then
             let (sent, self1) ←

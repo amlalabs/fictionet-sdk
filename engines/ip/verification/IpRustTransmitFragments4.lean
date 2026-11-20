@@ -252,7 +252,7 @@ Offset set and its checksum (`place_fragment`), then the data from `a` to
 `b` of the ICMP header (if any) followed by the body. -/
 theorem fragment_frame_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
     {draft : Draft → List U8} (laws : BufferLaws bytes inst draft)
-    (s : engine.Ip B Q S F H) (next : types.Address) (first later : Array U8 72#usize)
+    (s : engine.Ip B Q S F H) (next : fictionet_core.net.header.Address) (first later : Array U8 72#usize)
     (fe le : Usize) (icmp : Option (Array U8 8#usize)) (body : types.Held B)
     (hb : HeldIn bytes body) (plan : send.Plan) (k a b : U64)
     (hst : send.Plan.start plan k = ok a) (hen : send.Plan.end plan k = ok b)
@@ -395,7 +395,7 @@ history keeps (`history` and at least `new`), its prefix into the sent
 history, the oldest going when it is full. Nothing else changes. -/
 theorem transmit_fragments_loop1_spec {Draft : Type} {Q S F H : Usize}
     (inst : buffer.Buffer B Draft) {draft : Draft → List U8} (laws : BufferLaws bytes inst draft)
-    (body : types.Held B) (icmp : Option (Array U8 8#usize)) (a : types.Address)
+    (body : types.Held B) (icmp : Option (Array U8 8#usize)) (a : fictionet_core.net.header.Address)
     (first later : Array U8 72#usize) (fe le : Usize) (L Fs T c : U64) (history : Bool)
     (new : U64) (frs : Nat → engine.Frame B)
     (hfr : ∀ (j : U64) (s' : engine.Ip B Q S F H), j.val < c.val →

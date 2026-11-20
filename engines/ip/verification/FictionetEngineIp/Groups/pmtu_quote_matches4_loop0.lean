@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.deque_Deque
+public import FictionetCore.Groups.net_header_Address
 public import FictionetEngineIp.Groups.buffer_Buffer
 public import FictionetEngineIp.Groups.types_Held
 public import FictionetEngineIp.Groups.engine_Sent
@@ -250,5 +251,28 @@ def pmtu.Ip.sent_named4
   Result Std.Usize
   := do
   pmtu.Ip.sent_named4_loop bufferBufferInst self q 0#usize H
+
+/-- [fictionet_engine_ip::pmtu::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::quoted_path4]:
+    Source: 'engines/ip/src/pmtu.rs' -/
+def pmtu.Ip.quoted_path4
+  {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
+  Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
+  (self : engine.Ip B Q S F H) (q : Slice Std.U8) :
+  Result (fictionet_core.net.header.Address × Std.U8)
+  := do
+  let i ← pmtu.Ip.sent_named4 bufferBufferInst self q
+  let o ← fictionet_core.deque.Deque.get self.sent i
+  match o with
+  | none =>
+    let i1 ← wire.be32 q 16#usize
+    let i2 ← wire.byte_at q 1#usize
+    ok (fictionet_core.net.header.Address.V4 i1, i2)
+  | some p =>
+    let i1 ←
+      pmtu.sent_be32 bufferBufferInst.coreconvertAsRefSelfSliceU8Inst p
+        16#usize
+    let i2 ←
+      pmtu.sent_at bufferBufferInst.coreconvertAsRefSelfSliceU8Inst p 1#usize
+    ok (fictionet_core.net.header.Address.V4 i1, i2)
 
 end fictionet_engine_ip

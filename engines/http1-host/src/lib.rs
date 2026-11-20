@@ -187,16 +187,6 @@ pub enum DropReason {
     Unasked,
 }
 
-impl DropReason {
-    const fn index(self) -> usize {
-        match self {
-            Self::NoConnection => 0,
-            Self::NoRow => 1,
-            Self::Unasked => 2,
-        }
-    }
-}
-
 /// What a row speaks. Handed comes first: the translation orders a match
 /// by the variants, and the first arm's plain boolean in `finished` fixes
 /// the match's type, where `!` alone would read as a proposition.
@@ -259,29 +249,6 @@ struct Is(SocketPair);
 impl Matches<SocketPair> for Is {
     fn matches(&self, key: &SocketPair) -> bool {
         key.same(&self.0)
-    }
-}
-
-/// The earlier of two wakes.
-const fn sooner(a: Option<Time>, b: Option<Time>) -> Option<Time> {
-    match (a, b) {
-        (Some(x), Some(y)) => {
-            if x.0 <= y.0 {
-                Some(x)
-            } else {
-                Some(y)
-            }
-        }
-        (Some(x), None) => Some(x),
-        (None, y) => y,
-    }
-}
-
-/// Whether a wake has come at `now`.
-const fn due(wake: Option<Time>, now: Time) -> bool {
-    match wake {
-        Some(t) => t.0 <= now.0,
-        None => false,
     }
 }
 
@@ -385,6 +352,7 @@ pub struct Http1Host<
     down_turn: usize,
     /// The latest time a step brought the host to.
     now: Time,
+    /// The count of each `DropReason`, at the reason's place in its list.
     drops: [u64; 3],
 }
 
@@ -449,11 +417,12 @@ impl<
 
     /// How many discards were counted under `reason`, modulo 2^64.
     pub const fn drops(&self, reason: DropReason) -> u64 {
-        self.drops[reason.index()]
+        self.drops[reason as usize]
     }
 
+    /// Counts one discard under `reason`.
     const fn drop(&mut self, reason: DropReason) {
-        let at = reason.index();
+        let at = reason as usize;
         self.drops[at] = self.drops[at].wrapping_add(1);
     }
 
@@ -597,7 +566,7 @@ impl<
         let mut did = false;
         let mut at = 0;
         while at < ROWS {
-            if due(self.wake_of(at), now) {
+            if Time::due(self.wake_of(at), now) {
                 let _ = self.below(at, now, None);
                 did = true;
             }
@@ -611,7 +580,7 @@ impl<
         let mut earliest = None;
         let mut at = 0;
         while at < ROWS {
-            earliest = sooner(earliest, self.wake_of(at));
+            earliest = Time::earliest(earliest, self.wake_of(at));
             at += 1;
         }
         earliest

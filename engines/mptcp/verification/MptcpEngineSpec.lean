@@ -20,6 +20,7 @@ are outside this endpoint's scope.
 | RFC section | MUST or MUST NOT obligation | Definition |
 | --- | --- | --- |
 | 3, 3.4.1, 4 | Do not count non-DSS signaling duplicate ACKs as congestion | `congestionEligible`, `TcpBinding.intercepted`, `Interface.signalingStep?`, `Interface.completeSignalingAck` |
+| 3 | Send at most two duplicate ACKs in a row for options alone | `emit`, `signalOption` |
 | 3, 3.4.1, 3.4.2 | Validate TCP sequence and ACK before processing signals | `receive`, `tcpAcceptable`, `TcpBinding`; at the host, `Interface.TcpAccepts` and `Interface.Parts.tcpEvent` |
 | 3.1 | Reply with a version at most the offered version | `receiveSyn` |
 | 3.1 | Keys are unique among live connections | `startOpen`, `receiveSyn`, `tick` |
@@ -39,7 +40,7 @@ are outside this endpoint's scope.
 | 3, RFC 9293 sections 3.10.7.3 and 3.10.7.4 | An opening reset fails an active open or returns a passive open to LISTEN, without establishment | `receive`, `resetOpening`, `act` |
 | 3.2 | Store Address ID to address mappings, including initial ID zero | `observe`, `receiveJoinSyn`, `receiveJoin`, `receiveAddress` |
 | 3.2 | ACK the final JOIN packet | `receiveJoin` |
-| 3.2 | Retransmit the final JOIN packet until ACK or TCP retry limit | `joinTimeout`, `TimersServiced` |
+| 3.2, RFC 9293 3.8.3 | Retransmit the final JOIN packet until its ACK, or until TCP's threshold R2 (at least three minutes) | `joinTimeout`, `Config.joinTimeoutMs`, `ValidConfig`, `joinTimeoutMinMs`, `TimersServiced` |
 | 3.2 | Reset unknown-token or locally refused JOIN | `receiveJoinSyn` |
 | 3.2 | Reset incorrect SYN/ACK HMAC | `receiveJoin` |
 | 3.2 | Reset missing or incorrect final HMAC | `receiveJoin` |
@@ -56,12 +57,13 @@ are outside this endpoint's scope.
 | 3.3.1 | Do not send Urgent Pointer over data outside one contiguous mapping | `DispatchAllowed`, `dispatch` |
 | 3.3.1 | Keep full DSNs internally | `State`, `wire`, `resolve` |
 | 3.3.1 | Receive both sequence-number widths | `resolve`, `declaration`, `receiveAck` |
+| 3.1, 3.3.1, 3.8 | A sequence number before the IDSN names no data: drop it, give no Data ACK | `resolve`, `liftSequence`, `declaration`, `receiveMapping`, `receiveAck`, `receiveFail` |
 | 3.3.1 | Send full DSNs when wrapping within MSL is possible | `dispatch`, `ackValue` (always full-width) |
-| 3.3.1 | Promote short DSNs across wraps without false wraps on reordering | `promote`, `resolve` |
+| 3.3.1, RFC 7323 2.3 | Promote short DSNs across wraps without false wraps on reordering | `promote`, `resolve`, `ValidConfig` (`receiveWindowMax`), `promote_window` |
 | 3.3.1 | Mapping overlaps its carrying segment | `DispatchAllowed`, `mappingFits` |
 | 3.3.2 | Full-width data gets a full-width Data ACK | `ackValue` |
 | 3.3.2 | Accept either Data ACK width for short-width data | `receiveAck`, `resolve` |
-| 3.3.2 | Do not use a connection window without a Data ACK | `receiveAck`, `receive` |
+| 3.3.2 | Do not use a connection window without a Data ACK | `receiveAck`, `receiveCapable`, `DispatchAllowed` (`peerEdge` binds only once `dataAckSeen`) |
 | 3.3.2, 3.3.6 | Retain data until Data ACK and all relevant subflow ACKs or failure | `canFree`, `release`, `RetransmissionIntegrity` |
 | 3.3.2 | Omission of unchanged Data ACK remains valid | `missingDataAck`, `receive` |
 | 3.3.3 | Standalone DATA_FIN has SSN zero and length one | `DispatchAllowed`, `sendingDeclaration` |
@@ -80,7 +82,7 @@ are outside this endpoint's scope.
 | 3.7 | Drop out of MPTCP and fall back to regular TCP when data is ACKed without a DSS Data ACK on the first subflow before any additional subflow is added | `missingDataAck`, `receive` |
 | 3.7 | Discard data at and beyond MP_FAIL and never Data ACK it | `checksumFailure`, `receiveFail`, `commitMapping` |
 | 3.7, Appendix A | Respond to MP_FAIL with MP_FAIL and revert to TCP, each option on a segment it fits | `receiveFail`, `dispatch` |
-| 3.7 | Noncontiguous failed data causes RST with MP_FAIL and discard | `checksumFailure`, `receiveFail` |
+| 3.7 | Noncontiguous failed data causes RST with MP_FAIL and discard, at the host that detects the checksum failure and at the host that receives the MP_FAIL | `checksumFailure`, `fallbackView`, `receivedInFlight`, `receiveFail` |
 | 3.7 | After infinite mapping use only subflow ACKs | `receiveSingle`, `canFree`, `dispatch` |
 | 3.7 | Never return to MPTCP after fallback | `receive`, `Allowed`, `dispatch` |
 | 3.8, 3.9.3 | Reset JOIN for an unknown token, failed HMAC authentication, or missing MP_JOIN in SYN/ACK | `receiveJoin`, `receiveJoinSyn`; a token no incarnation has: `Interface.Parts.refuse`, `Interface.Obligations.host_refuse` |
@@ -157,12 +159,32 @@ def promote (reference : Nat) (raw : Nat) (bits : Nat) : Nat :=
   if base + modulus / 2 < reference then base + modulus
   else if reference + modulus / 2 < base then base - modulus else base
 
-/-- RFC 8684 section 3.3.1: resolve against an unbounded connection offset. -/
-def resolve (k : UInt64) (reference : Nat) : SeqField → Nat
-  | .short n =>
-      promote (idsn k |>.toNat |>.add reference) n.toNat 32 - (idsn k).toNat
-  | .long n =>
-      promote ((idsn k).toNat + reference) n.toNat 64 - (idsn k).toNat
+/-- A sequence position as an offset from `origin`, or `none` when it lies
+before it. -/
+def offsetFrom (origin candidate : Nat) : Option Nat :=
+  if candidate < origin then none else some (candidate - origin)
+
+/-- RFC 8684 section 3.3.1: read a received sequence number of `bits` bits as
+the value nearest the reference, as `promote` does, and give its offset from
+`origin`. `reference` is itself an offset from `origin`. The result is `none`
+when that value lies before `origin`. -/
+def liftSequence (origin reference raw bits : Nat) : Option Nat :=
+  let absolute := origin + reference
+  let modulus := 2 ^ bits
+  let base := absolute / modulus * modulus + raw
+  if base + modulus / 2 < absolute then offsetFrom origin (base + modulus)
+  else if absolute + modulus / 2 < base then offsetFrom (origin + modulus) base
+  else offsetFrom origin base
+
+/-- RFC 8684 section 3.3.1: resolve a received data sequence number against an
+unbounded connection offset. RFC 8684 section 3.1: "The SYN with MP_CAPABLE
+occupies the first octet of data sequence space", at the IDSN. A number that
+resolves to a place before the IDSN names no octet of the connection, so it
+has no offset: `none`. Section 3.8 has the receiver drop data whose DSN is out
+of the window, and it gives no Data ACK for it. -/
+def resolve (k : UInt64) (reference : Nat) : SeqField → Option Nat
+  | .short n => liftSequence (idsn k).toNat reference n.toNat 32
+  | .long n => liftSequence (idsn k).toNat reference n.toNat 64
 
 /-- RFC 8684 sections 3 and 4: a TCP service segment before MPTCP processing.
 The adapter supplies lifted relative sequence positions and scaled windows;
@@ -204,22 +226,18 @@ def Compatible (a b : Declared) : Prop :=
   a.path = b.path → ∀ n, a.covers n = true → b.covers n = true →
     a.dsn + (n - a.ssn) = b.dsn + (n - b.ssn)
 
-/-- RFC 8684 section 3.3.1: TCP checksum including the mapping pseudoheader. -/
-def checksum (dsn : UInt64) (ssn : UInt32) (length : UInt16) (bytes : Bytes) : UInt16 :=
-  let all := be64 dsn ++ be32 ssn ++ be16 length ++ [0, 0] ++ bytes
-  let rec sum : Bytes → Nat
-    | [] => 0
-    | [x] => x.toNat * 256
-    | a :: b :: rest => a.toNat * 256 + b.toNat + sum rest
-  let n := sum all
-  let folded := n % 65535
-  UInt16.ofNat (65535 - folded)
+/-- RFC 8684 section 3.3.1: "the standard TCP checksum" over the mapping
+pseudo-header and the covered data. The value a sender writes is the
+protocol's `dssChecksum`. -/
+abbrev checksum (dsn : UInt64) (ssn : UInt32) (length : UInt16) (bytes : Bytes) : UInt16 :=
+  dssChecksum dsn ssn length bytes
 
-/-- RFC 8684 section 3.3.1: verify the sum so both representations of zero
-are accepted by the one's complement checksum. -/
-def checksumValid (dsn : UInt64) (ssn : UInt32) (length : UInt16)
+/-- RFC 8684 section 3.3.1: a receiver's test is the protocol's
+`dssChecksumValid`: the sum over pseudo-header, checksum field and data is
+all ones. -/
+abbrev checksumValid (dsn : UInt64) (ssn : UInt32) (length : UInt16)
     (bytes : Bytes) (value : UInt16) : Bool :=
-  (checksum dsn ssn length bytes).toNat % 65535 == value.toNat % 65535
+  decide (dssChecksumValid dsn ssn length bytes value)
 
 /-- RFC 8684 section 3.2: the fourth ACK gates initiator data. -/
 inductive PathPhase where
@@ -245,7 +263,9 @@ structure Path where
   dataAckSeen : Bool := false
   rto : Nat := 1000
   due : Option Nat := none
-  attempts : Nat := 0
+  /-- RFC 8684 section 3.2, RFC 9293 section 3.8.3: when the JOIN handshake
+  packet now awaiting its answer was first sent. -/
+  handshakeSentAt : Nat := 0
   removeDue : Option Nat := none
   functioning : Bool := true
   retryAllowed : Bool := true
@@ -308,7 +328,9 @@ structure Config where
   noJoin : Bool := false
   resetTransient : Bool := false
   resetQueuedAfterDataFin : Bool := false
-  retransmitLimit : Nat := 3
+  /-- RFC 9293 section 3.8.3, threshold R2 as a time: how long an unanswered
+  JOIN handshake packet is retransmitted before the subflow is given up. -/
+  joinTimeoutMs : Nat := 180000
   fastCloseLimit : Nat := 3
   addressRetryMs : Nat := 1000
   keepaliveMs : Nat := 1000
@@ -316,10 +338,28 @@ structure Config where
   mslMs : Nat := 120000
   deriving DecidableEq, Repr
 
-/-- RFC 8684 section 3.3.5 and timer policy: positive bounds and send capacity. -/
+/-- RFC 9293 section 3.8.3: the least R2 for a JOIN handshake packet. "R2 for
+a SYN segment MUST be set large enough to provide retransmission of the
+segment for at least 3 minutes" (MUST-23): the JOIN SYN and SYN/ACK. For the
+third packet, which RFC 8684 section 3.2 says "MUST be retransmitted if this
+ACK is not received", "The value of R2 SHOULD correspond to at least 100
+seconds" (SHLD-11). One threshold of three minutes covers both. -/
+def joinTimeoutMinMs : Nat := 180000
+
+/-- RFC 7323 section 2.3: "the shift count MUST be limited to 14 (which allows
+windows of 2^30 = 1 GiB)". RFC 8684 section 3.3.4: the connection-level
+receive window is the one the subflows advertise in that window field, so it
+is below this bound. Within it a 32-bit DSN has one reading in the window and
+`promote` finds it (RFC 8684 section 3.3.1, `MptcpSpec.PromoteDsn`). -/
+def receiveWindowMax : Nat := 2 ^ 30
+
+/-- RFC 8684 section 3.3.5 and timer policy: positive bounds and send
+capacity. RFC 7323 section 2.3: the receive buffer is at most the largest
+window TCP can advertise. RFC 8684 section 3.2 and RFC 9293 section 3.8.3: a
+JOIN handshake packet is retransmitted for at least `joinTimeoutMinMs`. -/
 def ValidConfig (c : Config) : Prop :=
-  c.receiveBuffer ≤ c.sendBuffer ∧
-  0 < c.retransmitLimit ∧ 0 < c.fastCloseLimit ∧ 0 < c.addressRetryMs ∧
+  c.receiveBuffer ≤ c.sendBuffer ∧ c.receiveBuffer ≤ receiveWindowMax ∧
+  joinTimeoutMinMs ≤ c.joinTimeoutMs ∧ 0 < c.fastCloseLimit ∧ 0 < c.addressRetryMs ∧
   0 < c.keepaliveMs ∧ 0 < c.connectionTimeoutMs ∧ 0 < c.mslMs ∧ 0 < c.maxSubflows
 
 /-- RFC 8684 sections 3.1 and 3.2: randomness is supplied as independent
@@ -406,7 +446,6 @@ structure State where
   sentInfinite : Bool := false
   outInfiniteDsn : Nat := 0
   outInfiniteSsn : Nat := 0
-  failSent : Bool := false
   pendingSyn : Option Segment := none
   pendingOpen : Option Tuple := none
   pendingJoin : Option Segment := none
@@ -497,13 +536,32 @@ def failEndpoint (s : State) (endpoint : Endpoint) : State :=
 /-- RFC 8684 section 3.2: local handle for an already demultiplexed subflow. -/
 def getPath (s : State) (id : Nat) : Option Path := s.paths.find? (·.id == id)
 
-/-- RFC 8684 section 3: append an observable transmission to the output queue. -/
+/-- RFC 8684 section 3: "an MPTCP implementation SHOULD NOT send more than
+two duplicate ACKs in a row for the purposes of sending MPTCP options alone".
+An option that makes a segment without data such an ACK: ADD_ADDR,
+REMOVE_ADDR, MP_PRIO and MP_FAIL. The others have their own rules. The DSS
+carries the Data ACK, the acknowledgment itself. MP_CAPABLE and MP_JOIN ride
+the handshake ACKs that sections 3.1 and 3.2 require ("it MUST include the
+MP_CAPABLE on the first ACK", "the packet MUST be retransmitted if this ACK
+is not received"). The ACK with MP_FASTCLOSE is resent by section 3.5's own
+count, one RTO apart ("it SHOULD retransmit the MP_FASTCLOSE ... A RECOMMENDED
+number is 3", `Config.fastCloseLimit`). MP_TCPRST goes on a RST, never on an
+ACK. -/
+def signalOption : MptcpOption → Bool
+  | .addAddr _ | .removeAddr _ | .prio _ | .fail _ => true
+  | .dss _ | .capable _ | .joinSyn .. | .joinSynAck .. | .joinAck _ | .fastClose _
+  | .tcpRst .. | .experimental .. => false
+
+/-- RFC 8684 section 3: append an observable transmission to the output queue.
+At most two ACKs in a row that only carry signaling options (`signalOption`)
+go out with the same acknowledgment number; a further one waits in
+`pendingSignals` for the next tick. -/
 def emit (s : State) (p : Segment) : State :=
   let path := getPath s p.path
   if path.any (fun p => p.phase == .failed || p.phase == .closed) && !p.rst then s else
   let p := { p with window := s.receiveEdge - s.rcvNxt, subAck := path.map (·.rcvNxt) |>.getD p.subAck, seq := (if p.data.isEmpty && !p.syn && !p.fin && !p.rst then (path.map (·.sndNxt)).getD p.seq else p.seq) }
   let signal := p.ack && !p.syn && !p.fin && !p.rst && p.data.isEmpty &&
-    p.options.any (fun o => match o with | .addAddr _ | .removeAddr _ | .prio _ => true | _ => false)
+    p.options.any signalOption
   let old := s.signalCounts.find? (·.1 == p.path)
   let same := old.any (fun entry => entry.2.1 == p.subAck)
   let count := if same then old.map (·.2.2) |>.getD 0 else 0
@@ -622,10 +680,33 @@ def contiguous (s : State) (path : Nat) : Bool :=
 def onePath (s : State) (id : Nat) : Bool :=
   s.paths.all (fun p => p.id == id || p.phase == .failed || p.phase == .closed)
 
+/-- RFC 8684 section 3.7: what this host knows of the data in flight toward
+it on `path`: the subflow position and data position of every octet a
+mapping received on that subflow declares and this host's Data ACK has not
+passed. Data resent from a subflow that closed uncleanly shows here as
+mappings whose data positions do not continue the subflow's. -/
+def receivedInFlight (s : State) (path : Nat) : List (Nat × Nat) :=
+  (s.mappings.filter (·.path == path)).flatMap fun m =>
+    ((List.range m.dataLength).filter fun i => s.rcvNxt ≤ m.dsn + i).map fun i =>
+      (m.ssn + i, m.dsn + i)
+
+/-- RFC 8684 section 3.7: the protocol's view for a checksum failure on
+`path`: the subflows that have not ended and the data in flight this host
+knows of. -/
+def fallbackView (s : State) (path : Nat) : FallbackView :=
+  { activeSubflows := (s.paths.filter fun p => !p.ended).map (·.id)
+    outstandingOffsets := receivedInFlight s path }
+
 /-- RFC 8684 section 3.7: preserve the send queue and discard only untrusted
-received octets. The failed incoming range cannot contribute to DATA_ACK. -/
+received octets. The failed incoming range cannot contribute to DATA_ACK.
+"If it is known that all unacknowledged data in flight is contiguous ... if a
+receiver identifies a checksum failure when there is only one path, it will
+send back an MP_FAIL option on the subflow-level ACK"; "In the rare case that
+the data is not contiguous ..., the receiver MUST close the subflow with a RST
+with MP_FAIL." The test is the protocol's `FallbackView.canKeep`. -/
 def checksumFailure (s : State) (d : Declared) : State :=
-  let quarantine := if onePath s d.path then
+  let keep := (fallbackView s d.path).canKeep d.path
+  let quarantine := if keep then
     s.subHeld.filter (fun x => x.path == d.path && d.ssn ≤ x.offset) else []
   let s := { s with held := s.held.filter (fun o =>
       o.offset < s.rcvNxt || o.offset < s.delivered ||
@@ -635,8 +716,8 @@ def checksumFailure (s : State) (d : Declared) : State :=
   match getPath s d.path with
   | none => s
   | some p =>
-    if onePath s p.id then
-      emit { s with failSent := true } { path := p.id, tuple := p.tuple, seq := p.sndNxt, subAck := p.rcvNxt, options := [.fail (wire s.peerKey d.dsn)] }
+    if keep then
+      emit s { path := p.id, tuple := p.tuple, seq := p.sndNxt, subAck := p.rcvNxt, options := [.fail (wire s.peerKey d.dsn)] }
     else reset s p .middleboxInterference [.fail (wire s.peerKey d.dsn)]
 
 /-- RFC 8684 sections 3.3.1 and 3.3.3: commit only fully checksum-verified
@@ -671,10 +752,12 @@ def mappingFits (r : Segment) (d : Declared) : Bool :=
   if d.dataFin && r.data.isEmpty then d.ssn == 0 && d.dataLevelLength == 1
   else d.dataLength > 0 && d.ssn < r.seq + r.data.length && r.seq < d.ssn + d.dataLength
 
-/-- RFC 8684 sections 3.3 and 3.3.1: construct the absolute declaration. -/
-def declaration (s : State) (r : Segment) (m : Mapping) (fin : Bool) : Declared :=
-  { path := r.path, dsn := resolve s.peerKey s.rcvNxt m.dsn, ssn := if fin && r.data.isEmpty then 0 else
-      promote (((getPath s r.path).map (·.rcvNxt)).getD 1) m.ssn.toNat 32, dataLevelLength := m.dataLevelLength.toNat, dataFin := fin, checksum := m.checksum, wide := match m.dsn with | .long _ => true | _ => false }
+/-- RFC 8684 sections 3.3 and 3.3.1: construct the absolute declaration.
+There is none when the mapping's DSN lies before the IDSN (`resolve`). -/
+def declaration (s : State) (r : Segment) (m : Mapping) (fin : Bool) : Option Declared :=
+  (resolve s.peerKey s.rcvNxt m.dsn).map fun dsn =>
+    { path := r.path, dsn := dsn, ssn := if fin && r.data.isEmpty then 0 else
+        promote (((getPath s r.path).map (·.rcvNxt)).getD 1) m.ssn.toNat 32, dataLevelLength := m.dataLevelLength.toNat, dataFin := fin, checksum := m.checksum, wide := match m.dsn with | .long _ => true | _ => false }
 
 /-- RFC 8684 sections 3.3.1 and 3.8: independently validate mapped serial
 numbers, immutable mappings, DATA_FIN and the receive window. -/
@@ -686,19 +769,28 @@ def mappingValid (s : State) (r : Segment) (d : Declared) : Prop :=
   (∀ p, getPath s r.path = some p →
     (d.ssn : Int) - p.rcvNxt ≤ (d.dsn : Int) - s.rcvNxt)
 
+/-- RFC 8684 section 3.7: where our last intact outgoing mapping on the path
+starts in our data sequence space, "the most recent segment that was known to
+be delivered intact (i.e., was successfully DATA_ACKed)". -/
+def fallbackDsn (s : State) (p : Path) : Nat :=
+  ((s.sent.filter (fun t =>
+    t.path == p.id && t.dsn + t.data.length ≤ s.sndUna)).getLast?).map (·.dsn) |>.getD s.sndUna
+
 /-- RFC 8684 section 3.7: our last intact outgoing mapping anchors fallback. -/
 def fallbackMapping (s : State) (p : Path) : Mapping :=
   let previous := (s.sent.filter (fun t =>
     t.path == p.id && t.dsn + t.data.length ≤ s.sndUna)).getLast?
-  { dsn := .long (wire s.localKey (previous.map (·.dsn) |>.getD s.sndUna)), ssn := UInt32.ofNat (previous.map (·.ssn) |>.getD p.sndUna), dataLevelLength := 0, checksum := if s.checksums then some 0 else none }
+  { dsn := .long (wire s.localKey (fallbackDsn s p)), ssn := UInt32.ofNat (previous.map (·.ssn) |>.getD p.sndUna), dataLevelLength := 0, checksum := if s.checksums then some 0 else none }
 
 /-- RFC 8684 section 3.7: infinite mapping is a final signal, using zero
-checksum when checksums were negotiated. Never re-enter MPTCP afterward. -/
+checksum when checksums were negotiated. Never re-enter MPTCP afterward. An
+infinite mapping that is not usable (more than one path, a wrong checksum
+field, or a start before the IDSN) resets the subflow. -/
 def receiveInfinite (s : State) (r : Segment) (m : Mapping) : State :=
-  if onePath s r.path &&
-      (m.checksum == (if s.checksums then some 0 else none)) then
+  match (if onePath s r.path && (m.checksum == (if s.checksums then some 0 else none))
+      then resolve s.peerKey s.rcvNxt m.dsn else none) with
+  | some dsn =>
     let ssn := promote (((getPath s r.path).map (·.rcvNxt)).getD 1) m.ssn.toNat 32
-    let dsn := resolve s.peerKey s.rcvNxt m.dsn
     let copies := s.subHeld ++ s.fallbackHeld
     let held := copies.foldl (fun q o =>
       let offset := dsn + (o.offset - ssn)
@@ -713,9 +805,12 @@ def receiveInfinite (s : State) (r : Segment) (m : Mapping) : State :=
         let mapping := match s.recoverFrom with
           | none => fallbackMapping s p
           | some cut => { dsn := .long (wire s.localKey cut), ssn := UInt32.ofNat p.sndNxt, dataLevelLength := 0, checksum := if s.checksums then some 0 else none }
+        let start := match s.recoverFrom with
+          | none => fallbackDsn s p
+          | some cut => cut
         let st := emit s { path := p.id, tuple := p.tuple, seq := p.sndNxt, options := [.dss { mapping := some mapping }] }
-        { st with sentInfinite := true, recoverFrom := none, outInfiniteDsn := resolve s.localKey s.sndUna mapping.dsn, outInfiniteSsn := promote p.sndUna mapping.ssn.toNat 32 }
-  else match getPath s r.path with
+        { st with sentInfinite := true, recoverFrom := none, outInfiniteDsn := start, outInfiniteSsn := promote p.sndUna mapping.ssn.toNat 32 }
+  | none => match getPath s r.path with
     | some p => reset s p .mptcpSpecific
     | none => s
 
@@ -736,16 +831,31 @@ noncomputable def receiveMapping (s : State) (r : Segment) (m : Mapping) (fin : 
   else if m.checksum.isSome != s.checksums then
     match getPath s r.path with | some p => reset s p .mptcpSpecific | none => s
   else
-    let d := declaration s r m fin
-    if mappingValid s r d then
-      commitMapping (recordMapping s d) d
-    else s
+    match declaration s r m fin with
+    | none => s
+    | some d =>
+      if mappingValid s r d then
+        commitMapping (recordMapping s d) d
+      else s
+
+/-- RFC 8684 section 3.3.1: a finite mapping whose checksum field is as
+negotiated, whose DSN has a place in the connection and which is valid there
+is recorded and committed. -/
+theorem receiveMapping_valid (s : State) (r : Segment) (m : Mapping) (fin : Bool) (d : Declared)
+    (finite : (m.dataLevelLength == 0) = false) (live : s.receivedInfinite = false)
+    (presence : (m.checksum.isSome != s.checksums) = false)
+    (declared : declaration s r m fin = some d) (valid : mappingValid s r d) :
+    receiveMapping s r m fin = commitMapping (recordMapping s d) d := by
+  unfold receiveMapping
+  simp only [finite, live, presence, declared, valid, Bool.false_eq_true, ↓reduceIte]
 
 /-- RFC 8684 sections 3.3.2, 3.3.5 and 3.7: process a bounded cumulative
 Data ACK, update the connection window only when DSS carries that ACK. -/
 def receiveAck (s : State) (r : Segment) (a : SeqField) : State :=
   if s.sentInfinite then s else
-  let offset := resolve s.localKey s.sndUna a
+  match resolve s.localKey s.sndUna a with
+  | none => s
+  | some offset =>
   if offset < s.sndUna || s.sndNxt < offset then s
   else
     let s := { s with sndUna := offset, dataAckSeen := true, peerEdge := max s.peerEdge (offset + r.window), due := if offset == s.sndNxt then none else s.due, finAcknowledged := s.finAcknowledged || s.fin == some (offset - 1), dataFinDue := if s.fin == some (offset - 1) then none else s.dataFinDue }
@@ -766,12 +876,18 @@ def closePaths (s : State) : State :=
 
 /-- RFC 8684 section 3.7: failure names our outgoing data. Retain it for
 retransmission; the reverse MP_FAIL names the peer's incoming data space.
+"the receiver of an MP_FAIL MUST also respond with an MP_FAIL in the reverse
+direction and entirely revert to a regular TCP session": the answer is sent
+whenever this host reverts here, also when it had sent an MP_FAIL of its own
+for a checksum failure it detected.
 The reverse MP_FAIL (12 octets) and the infinite mapping (a DSS of 20 octets
 with a checksum) go on separate segments: together they need 32 octets, and
 TCP's timestamps option leaves 30 of the 40 (RFC 9293 section 3.1, RFC 8684
 Appendix A). -/
 def receiveFail (s : State) (r : Segment) (raw : UInt64) : State :=
-  let cut := resolve s.localKey s.sndUna (.long raw)
+  match resolve s.localKey s.sndUna (.long raw) with
+  | none => s
+  | some cut =>
   if cut < s.sndUna || s.sndNxt < cut then s
   else match getPath s r.path with
     | none => s
@@ -780,10 +896,10 @@ def receiveFail (s : State) (r : Segment) (raw : UInt64) : State :=
       if onePath s p.id && contiguous s p.id then
         if s.sentInfinite then s else
         let m := fallbackMapping s p
-        let s := if s.failSent then s else
-          emit s { path := p.id, tuple := p.tuple, seq := p.sndNxt, subAck := p.rcvNxt, options := [.fail (wire s.peerKey s.rcvNxt)] }
+        let start := fallbackDsn s p
+        let s := emit s { path := p.id, tuple := p.tuple, seq := p.sndNxt, subAck := p.rcvNxt, options := [.fail (wire s.peerKey s.rcvNxt)] }
         let s := emit s { path := p.id, tuple := p.tuple, seq := p.sndNxt, subAck := p.rcvNxt, options := [.dss { mapping := some m }] }
-        { s with phase := .infinite, infinitePath := some p.id, sentInfinite := true, outInfiniteDsn := resolve s.localKey s.sndUna m.dsn, outInfiniteSsn := promote p.sndUna m.ssn.toNat 32, failSent := true, pendingSignals := [], addressPending := [], joinRequired := [], pendingLocalJoin := none, pendingJoin := none }
+        { s with phase := .infinite, infinitePath := some p.id, sentInfinite := true, outInfiniteDsn := start, outInfiniteSsn := promote p.sndUna m.ssn.toNat 32, pendingSignals := [], addressPending := [], joinRequired := [], pendingLocalJoin := none, pendingJoin := none }
       else
         let s := if onePath s p.id then { s with recoverFrom := some cut } else s
         if r.rst then s else reset s p .middleboxInterference [.fail (wire s.peerKey s.rcvNxt)]
@@ -915,7 +1031,7 @@ keeps no state past the step (`retire`). -/
 def receiveJoinSyn (random : RandomSource) (s : State) (r : Segment)
     (backup : Bool) (id : UInt8) (receiverToken nonce : UInt32) : State :=
   let ownId := localAddressId s r.tuple.localEnd
-  let p : Path := { id := r.path, tuple := r.tuple, remoteId := id, localId := ownId.getD 0, phase := .joinReceived, peerNonce := nonce, nonce := random.nonces s.nonceDraw, backup := backup, window := r.window, due := some (s.now + 1000) }
+  let p : Path := { id := r.path, tuple := r.tuple, remoteId := id, localId := ownId.getD 0, phase := .joinReceived, peerNonce := nonce, nonce := random.nonces s.nonceDraw, backup := backup, window := r.window, due := some (s.now + 1000), handshakeSentAt := s.now }
   if receiverToken != token s.localKey || !s.config.acceptJoins || !s.dssSeen ||
       !(s.phase == .established || s.phase == .closing) then refuseJoinSyn s r .adminProhibited
   else if s.config.maxSubflows ≤ liveCount s then refuseJoinSyn s r .mptcpSpecific
@@ -945,7 +1061,7 @@ def receiveJoin (s : State) (p : Path) (r : Segment) : State :=
           mac != u64 ((joinHmac s.peerKey s.localKey nonce p.nonce).take 8) then
         reset s p .mptcpSpecific
       else
-        let p := { p with phase := .preEstablished, remoteId := id, peerNonce := nonce, backup := backup, due := some (s.now + p.rto) }
+        let p := { p with phase := .preEstablished, remoteId := id, peerNonce := nonce, backup := backup, due := some (s.now + p.rto), handshakeSentAt := s.now }
         let s := observe (putPath s p) p
         emit s { path := p.id, tuple := p.tuple, options := [.joinAck ((joinHmac s.localKey s.peerKey p.nonce nonce).take 20)] }
     | _ => reset s p .mptcpSpecific
@@ -1004,7 +1120,7 @@ noncomputable def receiveCapable (s : State) (p : Path) (r : Segment) : State :=
     | some (.synAckV1 f key) =>
       if !r.syn || !r.ack || !usable s f || f.crypto != 1 then plainEstablished s p r
       else
-        let s := { s with phase := .established, peerKey := key, peerNoJoin := f.noNewSubflowsToSource, checksums := s.checksums || f.checksumRequired, peerEdge := 1 + r.window, output := s.output ++ [.opened p.tuple true] }
+        let s := { s with phase := .established, peerKey := key, peerNoJoin := f.noNewSubflowsToSource, checksums := s.checksums || f.checksumRequired, output := s.output ++ [.opened p.tuple true] }
         let p := { p with phase := .established, window := r.window }
         emit (putPath s p) { path := p.id, tuple := p.tuple, options := [.capable (.ackV1 { (flags s) with checksumRequired := s.checksums }
             s.localKey key)] }
@@ -1014,7 +1130,7 @@ noncomputable def receiveCapable (s : State) (p : Path) (r : Segment) : State :=
       if r.syn || !r.ack || echoed != s.localKey || f.crypto != 1 ||
           f.checksumRequired != s.checksums then plainEstablished s p r
       else
-        putPath { s with phase := .established, peerKey := key, peerEdge := 1 + r.window, output := s.output ++ [.opened p.tuple true] } { p with phase := .established, window := r.window }
+        putPath { s with phase := .established, peerKey := key, output := s.output ++ [.opened p.tuple true] } { p with phase := .established, window := r.window }
     match capable? r with
     | some (.ackV1 f key echoed) => finish f key echoed
     | some (.ackDataV1 f key echoed length check) =>
@@ -1113,8 +1229,9 @@ where
   if missingDataAck s p r && !r.rst then
     if s.initialPath == some p.id && !s.everJoined then
       let m := fallbackMapping s p
+      let start := fallbackDsn s p
       let s := emit s { path := p.id, tuple := p.tuple, seq := p.sndNxt, options := [.dss { mapping := some m }] }
-      { s with phase := .infinite, infinitePath := some p.id, sentInfinite := true, outInfiniteDsn := resolve s.localKey s.sndUna m.dsn, outInfiniteSsn := promote p.sndUna m.ssn.toNat 32, pendingSignals := [], addressPending := [], joinRequired := [], pendingLocalJoin := none, pendingJoin := none }
+      { s with phase := .infinite, infinitePath := some p.id, sentInfinite := true, outInfiniteDsn := start, outInfiniteSsn := promote p.sndUna m.ssn.toNat 32, pendingSignals := [], addressPending := [], joinRequired := [], pendingLocalJoin := none, pendingJoin := none }
     else reset s p .middleboxInterference
   else s
  reportUrgent (s : State) (r : Segment) : State :=
@@ -1232,7 +1349,21 @@ def sendingDeclaration (s : State) (d : Dispatch) : Declared :=
 
 /-- RFC 8684 sections 3.3.1, 3.3.3, 3.3.5, 3.3.6, 3.3.8 and 3.7:
 every byte is queued, within both windows, scheduled on an authenticated
-usable nonbackup path if one exists, and covered by immutable mapping. -/
+usable nonbackup path if one exists, and covered by immutable mapping.
+
+RFC 8684 section 3.1: "When A does have data to send, it must repeat the
+sending of the MP_CAPABLE option from the first ACK, with additional data
+parameters. This MP_CAPABLE option is used in place of the DSS". Figure 4
+gives that option no DATA_FIN flag, so the initiator's first data, until a
+Data ACK arrives, starts at subflow position 1 and carries no DATA_FIN; the
+DATA_FIN follows in a DSS. A DATA_FIN with no data (section 3.3.3) is a DSS
+with subflow sequence number 0 from the start.
+
+RFC 8684 section 3.3.2: "an implementation MUST NOT use the RCV.WND field of
+a TCP segment at the connection level if it does not also carry a DSS option
+with a Data ACK field". The connection-level right edge `peerEdge` comes only
+from such segments (`receiveAck`); until the first one arrives the subflow
+window alone (section 3.3.5) bounds what is sent. -/
 def DispatchAllowed (s : State) (d : Dispatch) : Prop :=
   ∃ p, getPath s d.path = some p ∧ p.phase = .established ∧ p.functioning = true ∧
     (s.phase = .established ∨ s.phase = .closing ∨ s.phase = .infinite ∨ s.phase = .tcp) ∧
@@ -1245,13 +1376,14 @@ def DispatchAllowed (s : State) (d : Dispatch) : Prop :=
     s.sendBase ≤ d.dsn ∧ d.dsn ≤ s.sndNxt ∧
     d.dsn + d.count ≤ s.sendBase + s.sendQueue.length ∧
     d.ssn ≤ p.sndNxt ∧ d.ssn + d.count ≤ p.sndUna + p.window ∧
-    (s.phase ≠ .infinite → s.phase ≠ .tcp → d.dsn + d.count ≤ s.peerEdge) ∧
+    (s.phase ≠ .infinite → s.phase ≠ .tcp → s.dataAckSeen = true →
+      d.dsn + d.count ≤ s.peerEdge) ∧
     (d.ssn < p.sndNxt → ∀ i < d.count, ∃ old ∈ s.sent, old.path = p.id ∧ old.ssn ≤ d.ssn + i ∧ d.ssn + i < old.ssn + old.data.length ∧
       old.dsn + (d.ssn + i - old.ssn) = d.dsn + i ∧
       old.data[d.ssn + i - old.ssn]? = (dispatchData s d)[i]?) ∧
     ((s.sentInfinite = true ∨ s.phase = .tcp) → d.dataFin = false) ∧
     (s.initialPath = some p.id → s.initiator = true → s.dataAckSeen = false →
-      d.dsn = 1 → d.ssn = 1) ∧
+      d.dsn = 1 → 0 < d.count → d.ssn = 1 ∧ d.dataFin = false) ∧
     (d.dataFin = true → d.includeMapping = true) ∧
     (d.tcpFin = true → d.dataFin = true ∧
       ∀ copy ∈ s.sent, copy.path ≠ p.id →
@@ -1320,7 +1452,7 @@ def startJoin (random : RandomSource) (s : State) (j : Join) : State :=
       pendingLocalJoin := some j
       nextPath := Admission.advance s.nextPath j.path }
   else
-  let p : Path := { id := j.path, tuple := j.tuple, phase := .joinSent, nonce := nonce, localId := j.localId, remoteId := j.remoteId, ownBackup := j.backup, due := some (s.now + 1000), opened := true }
+  let p : Path := { id := j.path, tuple := j.tuple, phase := .joinSent, nonce := nonce, localId := j.localId, remoteId := j.remoteId, ownBackup := j.backup, due := some (s.now + 1000), handshakeSentAt := s.now, opened := true }
   let s := putPath { s with nonceDraw := s.nonceDraw + 1, usedNonces := s.usedNonces ++ [nonce], pendingLocalJoin := none, joinRequired := s.joinRequired.filter (·.1 != j.tuple.remoteEnd) } p
   emit s { path := j.path, tuple := j.tuple, syn := true, ack := false, seq := 0, options := [.joinSyn j.backup j.localId (token s.peerKey) nonce] }
 
@@ -1456,12 +1588,16 @@ def dataFinTimeout (s : State) : State :=
     | _, _ => { s with dataFinDue := some (s.now + 1000) }
 
 /-- RFC 8684 section 3.2: retransmit the stored join proof, keeping nonces.
-The fourth ACK makes the initiator's third ACK reliably delivered. -/
+The fourth ACK makes the initiator's third ACK reliably delivered: "the packet
+MUST be retransmitted if this ACK is not received". RFC 9293 section 3.8.3:
+the subflow is given up only once the packet has gone unanswered for
+threshold R2, `Config.joinTimeoutMs`, which `ValidConfig` holds to at least
+three minutes. -/
 def joinTimeout (s : State) (p : Path) : State :=
   if !expired s.now p.due then s
-  else if s.config.retransmitLimit ≤ p.attempts then reset s p .mptcpSpecific
+  else if p.handshakeSentAt + s.config.joinTimeoutMs ≤ s.now then reset s p .mptcpSpecific
   else
-    let p := { p with attempts := p.attempts + 1, due := some (s.now + p.rto) }
+    let p := { p with due := some (s.now + p.rto) }
     let s := putPath s p
     let options : List MptcpOption := match p.phase with
       | .joinSent => [.joinSyn p.ownBackup p.localId (token s.peerKey) p.nonce]
@@ -2326,7 +2462,7 @@ example : receiveAddress joinEstablished advertisementPacket a2Advertisement tru
     addressCorrelated := by
   simp [receiveAddress, joinEstablished, joinReceived, addressBefore,
     a2Advertisement, advertisementPacket, addressCorrelated, advertisementEcho,
-    addressMac, initialPath, incomingPath, emit, getPath]
+    addressMac, initialPath, incomingPath, emit, signalOption, getPath]
 
 example : (addressCorrelated.paths.find? (·.remoteId == 2)).map
       (fun p => (p.phase, p.tuple.remoteEnd)) = some (.established, a2) ∧
@@ -2348,7 +2484,7 @@ private def outgoingJoin : Join :=
 example : receiveAddress addressBefore advertisementPacket a2Advertisement true =
     addressWithoutSyn := by
   simp [receiveAddress, addressBefore, a2Advertisement, advertisementPacket,
-    addressWithoutSyn, advertisementEcho, addressMac, initialPath, emit, getPath]
+    addressWithoutSyn, advertisementEcho, addressMac, initialPath, emit, signalOption, getPath]
 
 example : defaultJoin addressWithoutSyn 1 b1.address a2.address 0 2
       (some a2.port) = some outgoingJoin ∧
@@ -2636,8 +2772,8 @@ def SynchronizedAccepts (t : TcpSpec.Tcb) (p : TcpSpec.Segment) : Prop :=
 
 /-- RFC 9293 §3.10.7, RFC 6191 §2 and RFC 5961: TCP state `t` (as
 `TcpSpec.receiveSegment` sees it, with choice `c` and the event's `iss`)
-takes segment `p` past its checks. A SYN that reopens TIME-WAIT passes when
-`TcpSpec.canReopen` allows it. A listener takes a SYN without RST or ACK
+takes segment `p` past its checks. A SYN without RST or ACK in TIME-WAIT
+passes when `TcpSpec.canReopen` allows it (RFC 6191 §2, SHLD-4). A listener takes a SYN without RST or ACK
 (§3.10.7.2). In SYN-SENT an acceptable ACK is required; then a RST with
 an ACK resets (its ACK acknowledges our SYN; RCV.NXT is not known yet, so
 its sequence number is not checked), and a SYN passes when its ACK, if any,
@@ -2647,7 +2783,7 @@ acknowledges our SYN (§3.10.7.3). A synchronized state passes what
 changes no state that holds the segment's content for any other segment. -/
 def SegmentAccepts (t : TcpSpec.Tcb) (c : TcpSpec.Choice) (p : TcpSpec.Segment) (iss : Int) :
     Prop :=
-  if t.state = .timeWait ∧ p.syn = true ∧ c.reopenTimeWait = true then
+  if t.state = .timeWait ∧ p.syn = true ∧ p.rst = false ∧ p.ack.isNone = true then
     TcpSpec.canReopen t p iss = true
   else match t.state with
   | .closed | .pending => False
@@ -5296,11 +5432,11 @@ example : tcpAcceptable (Initial {} []) joinSentPath refusalRead = true := by de
 private def reusable : TcpSpec.Tcb :=
   { state := .timeWait, iss := 100, sndNext := 101, rcvNext := 1001 }
 private def reopened : TcpSpec.Tcb :=
-  (TcpSpec.receiveSegment reusable { reopenTimeWait := true } (synAt 5000) 200).1
+  (TcpSpec.receiveSegment reusable {} (synAt 5000) 200).1
 private def reopenedSub : Subflow TcpSpec.Tcb :=
   ⟨0, tuple, reusable, (irsAfter reusable (some 1000) (some (synAt 5000))).getD 0⟩
 
-example : SegmentAccepts reusable { reopenTimeWait := true } (synAt 5000) 200 := by
+example : SegmentAccepts reusable {} (synAt 5000) 200 := by
   change TcpSpec.canReopen reusable (synAt 5000) 200 = true
   decide
 example : reopened.state = .synReceived ∧ reopened.rcvNext = 5001 := by decide

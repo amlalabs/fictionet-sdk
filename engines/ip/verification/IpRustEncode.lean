@@ -634,7 +634,7 @@ theorem request_of_spec {Draft : Type} {inst : buffer.Buffer B Draft} {draft : D
     rw [htv, hd2v, hd1v, hd0v]
     simp [sizev, Slice.length]
   obtain ⟨a, ha, hav, hai⟩ := held_clone bytes laws o.options
-  have v6 : types.Address.is_v6 o.destination = ok (isV6 o.destination) := by
+  have v6 : fictionet_core.endpoints.Address.is_v6 o.destination = ok (isV6 o.destination) := by
     cases o.destination <;> rfl
   let payload : types.Held B := { buf := t, span := { start := 0#usize, «end» := size } }
   have hp : held bytes payload = octets h.val ++ held bytes o.message.data := by

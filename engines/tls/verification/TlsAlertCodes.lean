@@ -82,9 +82,9 @@ theorem handshakeChecks_codes (w : Codec) (k : Crypto) (cfg : Config) (c : State
   apply ErrorCodes.append (ErrorCodes.cons (by decide) ErrorCodes.nil)
   cases m with
   | clientHello ch =>
-    unfold messageChecks helloChecks quicChecks
-    refine ErrorCodes.append (ErrorCodes.append (ErrorCodes.append (extChecks_codes _ _ _ _ _)
-      (by codes)) ?_) (by codes)
+    unfold messageChecks helloChecks quicChecks cookieChecks
+    refine ErrorCodes.append (ErrorCodes.append (ErrorCodes.append (ErrorCodes.append
+      (extChecks_codes _ _ _ _ _) (by codes)) ?_) (by codes)) (by codes)
     split <;> codes
   | serverHello sh =>
     unfold messageChecks commonHelloChecks
@@ -97,7 +97,7 @@ theorem handshakeChecks_codes (w : Codec) (k : Crypto) (cfg : Config) (c : State
     unfold messageChecks eeChecks quicChecks
     exact ErrorCodes.append (ErrorCodes.append (extChecks_codes _ _ _ _ _) (by codes)) (by codes)
   | certificateRequest cr =>
-    unfold messageChecks requestChecks
+    unfold messageChecks requestChecks filterChecks
     exact ErrorCodes.append (ErrorCodes.append (extChecks_codes _ _ _ _ _) (by codes)) (by codes)
   | certificate cert =>
     unfold messageChecks certificateChecks
@@ -123,8 +123,8 @@ theorem handshakeChecks_codes (w : Codec) (k : Crypto) (cfg : Config) (c : State
     unfold messageChecks
     codes
   | newSessionTicket t =>
-    unfold messageChecks
-    exact extChecks_codes _ _ _ _ _
+    unfold messageChecks ticketChecks
+    exact ErrorCodes.append (extChecks_codes _ _ _ _ _) (by codes)
   | keyUpdate r =>
     unfold messageChecks
     codes

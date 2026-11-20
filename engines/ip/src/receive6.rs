@@ -15,9 +15,10 @@ use fictionet_codec::parse::Span;
 use crate::buffer::Buffer;
 use crate::engine::{Control, Delivery, IcmpOut, IcmpOutgoing, Ip, Output, Report, multicast6};
 use crate::receive::icmp_checksum_ok;
-use crate::types::{Address, END, Held};
+use crate::types::{END, Held};
 use crate::walk6::{Order, Walk, error_limit6, payload_length6};
 use crate::wire::{be32, be128, byte_at};
+use fictionet_core::net::Address;
 
 /// Where the walk of a packet stands (`IpSpec.Receive6`'s arguments): the
 /// packet's length, the Next Header to read, where its header starts and

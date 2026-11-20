@@ -168,7 +168,7 @@ theorem first_assignable6_spec (c : config.Config) (Q S F H : Usize)
 /-- `source`: the address the engine picks for `remote` is one the spec's
 `SourceChoice` allows for `remote`'s family. -/
 theorem source_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
-    (s : engine.Ip B Q S F H) (valid : (conf s.config Q S F H).Valid) (remote : types.Address)
+    (s : engine.Ip B Q S F H) (valid : (conf s.config Q S F H).Valid) (remote : fictionet_core.net.header.Address)
     (tos : U8) :
     ∃ o, engine.Ip.source inst s remote tos = ok o ∧
       IpSpec.SourceChoice (conf s.config Q S F H) (isV6 remote) (optAddr o) := by
@@ -235,7 +235,7 @@ theorem sourceFor_none {cfg : IpSpec.Config} {m : IpSpec.Machine} {r : List UInt
 source for `remote`, which `SourceChoice` allows, exactly when the spec admits
 `sourceFor`; otherwise nothing changes and no step is admitted. -/
 theorem source_choice_refines {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
-    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m) (remote : types.Address)
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m) (remote : fictionet_core.net.header.Address)
     (tos : U8) :
     ∃ r s', (do let choice ← engine.Ip.source inst s remote tos
                 engine.Ip.emit inst s (engine.Output.Source choice)) = ok (r, s') ∧

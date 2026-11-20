@@ -4,7 +4,8 @@ use std::time::Instant;
 use fictionet_codec::parse::Span;
 use fictionet_engine_mptcp::capability::{KeyIdentity, Scalar, key_identity};
 use fictionet_engine_mptcp::dss::{
-    ChecksumMode, Declaration, SegmentRange, check_mapping, checksum, resolve, standalone_fin,
+    ChecksumMode, Declaration, SegmentRange, check_mapping, checksum, resolve_checked,
+    standalone_fin,
 };
 use fictionet_engine_mptcp::ingress::ignore_segment;
 use fictionet_engine_mptcp::subflow::{Coordinates, Counters, Frame, Progress, progress, project};
@@ -55,7 +56,7 @@ fn main() {
     if matches!(workload.as_str(), "all" | "resolve") {
         measure("DSS short DSN lift", iterations, |index| {
             let (idsn, reference) = black_box((idsn, u64::from(index)));
-            black_box(resolve(
+            black_box(resolve_checked(
                 idsn,
                 reference,
                 Sequence::Short((idsn as u32).wrapping_add(index)),

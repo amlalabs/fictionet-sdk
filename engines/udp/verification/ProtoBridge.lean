@@ -230,6 +230,29 @@ theorem send_encodes (a : UdpSpec.State) (hs : UdpSpec.SourceSound a.ip a.addres
     rw [hv6, hv4]; rfl
   · left; rfl
 
+/-- RFC 8085 5.1: "A UDP sender SHOULD NOT use a source port value of zero."
+Every datagram the engine spec sends from an endpoint whose port is not zero
+is the recommended encoding; no bind gives port zero
+(`UdpSpec.bind_port_nonzero`), and every send goes out from a bound endpoint
+(`UdpSpec.send_from_binding`). -/
+theorem send_encodes_recommended (a : UdpSpec.State)
+    (hs : UdpSpec.SourceSound a.ip a.addresses) (c : UdpSpec.Send) (x : UdpSpec.Address)
+    (h : UdpSpec.sendResult a c = .ok x) (port : c.binding.port.val ≠ 0) :
+    ∃ addrs, addrsOf x c.destination = some addrs ∧
+      Udp.EncodesRecommended { addrs, checksumOff := !c.checksum }
+        ⟨c.binding.port.val, c.destinationPort.val, c.payload.map toU⟩
+        ((UdpSpec.outgoing c x).bytes.map toU) := by
+  obtain ⟨addrs, ha, he⟩ := send_encodes a hs c x h
+  exact ⟨addrs, ha, he, port⟩
+
+/-- The protocol-spec addresses exist only for same-family endpoints, and
+are IPv6 exactly when the source is. -/
+theorem addrsOf_family {s d : UdpSpec.Address} {addrs : Udp.IpAddrs}
+    (h : addrsOf s d = some addrs) :
+    UdpSpec.sameFamily s d = true ∧ addrs.isV6 = !s.isV4 := by
+  cases s <;> cases d <;> simp only [addrsOf, reduceCtorEq, Option.some.injEq] at h <;>
+    subst h <;> exact ⟨rfl, rfl⟩
+
 /-! ## Receiving -/
 
 
@@ -283,10 +306,14 @@ theorem checksum_matches (ctx : Udp.RecvCtx) (s d : UdpSpec.Address)
 context: its addresses, whether its source is invalid, whether the receiver
 refuses datagrams without a checksum, its specific destination, the
 receiving host's addresses (`addresses`) and IP's directed-broadcast
-verdict. -/
+verdict. The source is invalid (RFC 1122 4.1.3.6, 3.2.1.3) when UDP
+recognizes it as such from the address alone (`UdpSpec.invalidSource`) or
+IP's classification does (`invalid`, the one `UdpSpec.FromIp` takes). -/
 def recvCtx (p : UdpSpec.Datagram) (refuse : Bool) (addrs : Udp.IpAddrs)
-    (addresses : List UdpSpec.Address := []) : Udp.RecvCtx :=
-  { addrs, sourceInvalid := UdpSpec.invalidSource p.source, refuseNoChecksum := refuse,
+    (addresses : List UdpSpec.Address := []) (invalid : UdpSpec.Address → Bool := fun _ => false) :
+    Udp.RecvCtx :=
+  { addrs, sourceInvalid := UdpSpec.invalidSource p.source || invalid p.source,
+    refuseNoChecksum := refuse,
     specificDestination := p.specificDestination.octets.map toU,
     interfaceAddresses := addresses.map (fun a => a.octets.map toU),
     destinationIsBroadcast := p.directedBroadcast }
@@ -301,19 +328,26 @@ def delivered (p : UdpSpec.Datagram) (h : UdpSpec.Header) (addrs : Udp.IpAddrs) 
 
 /-- Every datagram the engine spec's `validate` accepts, the protocol spec
 allows accepting, with the meaning the engine spec delivers (RFC 768,
-RFC 8200 8.1, RFC 1122 4.1.3.4 to 4.1.3.6). `SpecificDestinationValid` is
+RFC 8200 8.1, RFC 1122 4.1.3.4 to 4.1.3.6). `hip`: IP does not find the
+source invalid (`UdpSpec.FromIp`), so with UDP's own test the source is
+valid under the whole of RFC 1122 4.1.3.6. `SpecificDestinationValid` is
 IP's fact about the specific destination it passes up. -/
 theorem validate_accepts (refuse : Bool) (p : UdpSpec.Datagram) (h : UdpSpec.Header)
     (hv : UdpSpec.validate refuse p = .ok h) (addrs : Udp.IpAddrs)
-    {addresses : List UdpSpec.Address}
+    {addresses : List UdpSpec.Address} {invalid : UdpSpec.Address → Bool}
     (ha : addrsOf p.source p.destination = some addrs)
-    (hsd : Udp.SpecificDestinationValid (recvCtx p refuse addrs addresses)) :
-    Udp.AcceptAllowed (recvCtx p refuse addrs addresses) (p.bytes.map toU) (delivered p h addrs) := by
+    (hip : invalid p.source = false)
+    (hsd : Udp.SpecificDestinationValid (recvCtx p refuse addrs addresses invalid)) :
+    Udp.AcceptAllowed (recvCtx p refuse addrs addresses invalid) (p.bytes.map toU)
+      (delivered p h addrs) := by
   have hlen := UdpSpec.validated_length _ _ _ hv
+  have hck := UdpSpec.validated_checksum _ _ _ hv
+  obtain ⟨-, h6⟩ := addrsOf_family ha
   unfold UdpSpec.validate at hv
   split at hv
   · cases hv
-  rename_i hfam
+  split at hv
+  · cases hv
   split at hv
   · cases hv
   rename_i hinv
@@ -322,108 +356,194 @@ theorem validate_accepts (refuse : Bool) (p : UdpSpec.Datagram) (h : UdpSpec.Hea
   rename_i h0 hh0
   split at hv
   · cases hv
-  have common : ∀ (hc : (h0.checksum ≠ 0 ∧ Udp.ChecksumMatches (recvCtx p refuse addrs addresses)
+  have hsrc : (recvCtx p refuse addrs addresses invalid).sourceInvalid = false := by
+    simp only [recvCtx, Bool.or_eq_false_iff]
+    exact ⟨by simpa using hinv, hip⟩
+  have common : ∀ (hc : (h0.checksum ≠ 0 ∧ Udp.ChecksumMatches (recvCtx p refuse addrs addresses invalid)
         (p.bytes.map toU) h0 ∧ decide (h0.checksum ≠ 0) = true) ∨
-      (h0.checksum = 0 ∧ Udp.ZeroChecksumPermitted (recvCtx p refuse addrs addresses) h0.dstPort ∧
-        Udp.RefusesNoChecksum (recvCtx p refuse addrs addresses) = false ∧ decide (h0.checksum ≠ 0) = false)),
+      (h0.checksum = 0 ∧ Udp.ZeroChecksumPermitted (recvCtx p refuse addrs addresses invalid) h0.dstPort ∧
+        Udp.ZeroChecksumAddressesValid (recvCtx p refuse addrs addresses invalid) h0.dstPort ∧
+        Udp.RefusesNoChecksum (recvCtx p refuse addrs addresses invalid) = false ∧
+        decide (h0.checksum ≠ 0) = false)),
       h = h0 →
-      Udp.AcceptAllowed (recvCtx p refuse addrs addresses) (p.bytes.map toU) (delivered p h addrs) := by
+      Udp.AcceptAllowed (recvCtx p refuse addrs addresses invalid) (p.bytes.map toU)
+        (delivered p h addrs) := by
     intro hc he
     subst he
     refine ⟨h, hh0, ⟨by simp [Udp.headerLen]; omega,
-      by simp; omega⟩, by simpa [recvCtx] using hinv, ?_, rfl, rfl, ?_, rfl, rfl, hsd⟩
+      by simp; omega⟩, hsrc, ?_, rfl, rfl, ?_, rfl, rfl, hsd⟩
     · simpa [Udp.noChecksum, delivered] using hc
     · simp [delivered, UdpSpec.received, Udp.datagramData, Udp.datagramBytes,
         Udp.headerLen, List.map_take, List.map_drop]
   have hv4fam : p.source.isV4 = true → addrs.isV6 = false := by
     intro h4
-    obtain ⟨a', ha', h6⟩ := addrsOf_some p.source p.destination (by simpa using hfam)
-    rw [ha] at ha'; cases ha'
-    simp only [UdpSpec.sameFamily, beq_iff_eq, Decidable.not_not] at hfam
-    rw [h6, ← hfam, h4]; rfl
+    rw [h6, h4]; rfl
   split at hv
   · rename_i hz
     split at hv
     · cases hv
-    rename_i h4
-    split at hv
-    · cases hv
     rename_i hr
     cases hv
-    have h4' : p.source.isV4 = true := by simpa using h4
-    exact common (Or.inr ⟨hz, Or.inl (hv4fam h4'), by simp [Udp.RefusesNoChecksum, recvCtx, hr],
-      by simp [hz]⟩) rfl
+    have h4' : p.source.isV4 = true := by
+      rcases hck with hne | h4
+      · exact absurd hz hne
+      · exact h4
+    exact common (Or.inr ⟨hz, Or.inl (hv4fam h4'), Or.inl (hv4fam h4'),
+      by simp [Udp.RefusesNoChecksum, recvCtx, hr], by simp [hz]⟩) rfl
   · rename_i hz
     split at hv
     · rename_i hs
       cases hv
       have hl8 := hlen
-      have hm := (checksum_matches (recvCtx p refuse addrs addresses) p.source p.destination ha p.bytes h hh0
-        hl8.1 hl8.2 hz).mpr hs
+      have hm := (checksum_matches (recvCtx p refuse addrs addresses invalid) p.source p.destination
+        ha p.bytes h hh0 hl8.1 hl8.2 hz).mpr hs
       exact common (Or.inl ⟨hz, hm, by simp [hz]⟩) rfl
     · cases hv
 
+/-- The standard log of a discard: every discard is counted under its
+reason, and the zero-checksum ones under their own count, apart from the
+rest (RFC 6936 section 4 item 9). -/
+def logged (e : UdpSpec.DropReason) : Bool := decide (e ≠ .ipv6ZeroChecksum)
+
+/-- The zero-checksum log of a discard (RFC 8200 8.1 "should log the error"):
+the count `ipv6ZeroChecksum`. -/
+def zeroLogged (e : UdpSpec.DropReason) : Bool := decide (e = .ipv6ZeroChecksum)
+
 /-- Every datagram the engine spec's `validate` discards, the protocol spec
-allows discarding (RFC 768, RFC 8200 8.1, RFC 1122 4.1.3.4 and 4.1.3.6). -/
+allows discarding (RFC 768, RFC 8200 8.1, RFC 1122 4.1.3.4 and 4.1.3.6), and
+the discard is the recommended one: an IPv6 zero checksum is logged, under
+its own count, whatever reason the protocol spec's rules give the discard
+(`Udp.ReceiveRecommended`; RFC 8200 8.1, RFC 6936 section 4 items 8 and 9). -/
 theorem validate_rejects (refuse : Bool) (p : UdpSpec.Datagram) (e : UdpSpec.DropReason)
     (hv : UdpSpec.validate refuse p = .error e) (addrs : Udp.IpAddrs)
-    {addresses : List UdpSpec.Address}
+    {addresses : List UdpSpec.Address} {invalid : UdpSpec.Address → Bool}
     (ha : addrsOf p.source p.destination = some addrs) :
-    ∃ re, Udp.Receive (recvCtx p refuse addrs addresses) (p.bytes.map toU) (.reject re false false) := by
-  have rej : ∀ re, Udp.RejectAllowed (recvCtx p refuse addrs addresses) (p.bytes.map toU) re →
-      ∃ re, Udp.Receive (recvCtx p refuse addrs addresses) (p.bytes.map toU) (.reject re false false) :=
-    fun re h => ⟨re, Udp.rejectWithoutLogs h⟩
-  unfold UdpSpec.validate at hv
-  split at hv
-  · rename_i hfam
-    exfalso
-    rcases hs : p.source with ⟨so, hso⟩ | ⟨so, hso⟩ <;>
-      rcases hd : p.destination with ⟨do', hdo⟩ | ⟨do', hdo⟩ <;>
-      simp_all [addrsOf, UdpSpec.sameFamily, UdpSpec.Address.isV4]
-  rename_i hfam
-  split at hv
-  · rename_i hinv
-    exact rej .invalidSource (by simpa [Udp.RejectAllowed, recvCtx] using hinv)
-  split at hv
-  · rename_i hn
-    exact rej .truncatedHeader hn
-  rename_i h0 hh0
-  have hp := hh0
-  split at hv
-  · rename_i hl
-    rcases hl with hl | hl
-    · exact rej .lengthBelowMinimum ⟨h0, hp, by simp [Udp.headerLen]; omega⟩
-    · exact rej .lengthExceedsPayload ⟨h0, hp, by simp; omega⟩
-  rename_i hl
-  change ¬ (h0.length < 8 ∨ p.bytes.length < h0.length) at hl
-  have hv6 : ∀ v4 : Bool, p.source.isV4 = v4 → addrs.isV6 = !v4 := by
-    intro v4 h4
-    obtain ⟨a', ha', h6⟩ := addrsOf_some p.source p.destination (by simpa using hfam)
-    rw [ha] at ha'; cases ha'
-    simp only [UdpSpec.sameFamily, beq_iff_eq, Decidable.not_not] at hfam
-    rw [h6, ← hfam, h4]
-  split at hv
-  · rename_i hz
+    ∃ re, Udp.ReceiveRecommended (recvCtx p refuse addrs addresses invalid) (p.bytes.map toU)
+      (.reject re (logged e) (zeroLogged e)) := by
+  obtain ⟨hfam, h6⟩ := addrsOf_family ha
+  have counted := UdpSpec.validate_ipv6_zero_iff refuse p hfam
+  have zeroErr : Udp.ZeroChecksumError (recvCtx p refuse addrs addresses invalid) (p.bytes.map toU) ↔
+      (p.source.isV4 = false ∧ UdpSpec.zeroChecksumField p.bytes = true) := by
+    rw [UdpSpec.zeroChecksumField_iff]
+    constructor
+    · rintro ⟨h, hp, hz, hv6, -⟩
+      have h6' : addrs.isV6 = true := hv6
+      rw [h6] at h6'
+      exact ⟨by simpa using h6', h, hp, hz⟩
+    · rintro ⟨h4, h, hp, hz⟩
+      refine ⟨h, hp, hz, ?_, fun ht => Bool.false_ne_true ht⟩
+      show addrs.isV6 = true
+      rw [h6, h4]; rfl
+  have reason : ∃ re, Udp.RejectAllowed (recvCtx p refuse addrs addresses invalid) (p.bytes.map toU) re ∧
+      (re = .zeroChecksumIPv6 → e = .ipv6ZeroChecksum) := by
+    have rej : ∀ re, Udp.RejectAllowed (recvCtx p refuse addrs addresses invalid) (p.bytes.map toU) re →
+        (re = .zeroChecksumIPv6 → e = .ipv6ZeroChecksum) →
+        ∃ re, Udp.RejectAllowed (recvCtx p refuse addrs addresses invalid) (p.bytes.map toU) re ∧
+          (re = .zeroChecksumIPv6 → e = .ipv6ZeroChecksum) :=
+      fun re h i => ⟨re, h, i⟩
+    unfold UdpSpec.validate at hv
     split at hv
-    · rename_i h4
-      have h6 := hv6 false (by simpa using h4)
-      refine rej .zeroChecksumIPv6 ⟨h0, hp, by simp [Udp.noChecksum, hz], ?_⟩
-      simp [Udp.ZeroChecksumPermitted, recvCtx, h6, Udp.TunnelEnabled, Udp.noTunnelPorts]
+    · rename_i hf
+      exact absurd hfam hf
     split at hv
-    · rename_i h4 hr
-      have h6 := hv6 true (by simpa using h4)
-      exact rej .noChecksumRefused ⟨h0, hp, by simp [Udp.noChecksum, hz],
-        Or.inl (by simpa [recvCtx] using h6), by simp [Udp.RefusesNoChecksum, recvCtx, h6, hr]⟩
-    · cases hv
-  · rename_i hz
+    · rename_i hc
+      cases hv
+      obtain ⟨h, hp, hz⟩ := (UdpSpec.zeroChecksumField_iff _).mp hc.2
+      refine rej .zeroChecksumIPv6 ⟨h, hp, hz, ?_⟩ (fun _ => rfl)
+      rintro (h4 | ht)
+      · have h4' : addrs.isV6 = false := h4
+        rw [h6, hc.1] at h4'
+        cases h4'
+      · exact Bool.false_ne_true ht
+    rename_i hnz
     split at hv
-    · cases hv
-    · rename_i hs
-      have hl' : 8 ≤ h0.length ∧ h0.length ≤ p.bytes.length := by omega
-      refine rej .checksumMismatch ⟨h0, hp, ⟨by simp [Udp.headerLen]; omega,
-        by simp; omega⟩, by simpa [Udp.noChecksum] using hz, fun hm => hs ?_⟩
-      exact (checksum_matches (recvCtx p refuse addrs addresses) p.source p.destination ha p.bytes h0 hh0
-        hl'.1 hl'.2 hz).mp hm
+    · rename_i hinv
+      refine rej .invalidSource ?_ (fun h => by cases h)
+      show (recvCtx p refuse addrs addresses invalid).sourceInvalid = true
+      simp [recvCtx, hinv]
+    split at hv
+    · rename_i hn
+      exact rej .truncatedHeader hn (fun h => by cases h)
+    rename_i h0 hh0
+    have hp := hh0
+    split at hv
+    · rename_i hl
+      rcases hl with hl | hl
+      · exact rej .lengthBelowMinimum ⟨h0, hp, by simp [Udp.headerLen]; omega⟩ (fun h => by cases h)
+      · exact rej .lengthExceedsPayload ⟨h0, hp, by simp; omega⟩ (fun h => by cases h)
+    rename_i hl
+    change ¬ (h0.length < 8 ∨ p.bytes.length < h0.length) at hl
+    split at hv
+    · rename_i hz
+      have h4 : p.source.isV4 = true := by
+        cases h4 : p.source.isV4
+        · exact absurd ⟨h4, (UdpSpec.zeroChecksumField_iff _).mpr ⟨h0, hh0, hz⟩⟩ hnz
+        · rfl
+      have hv4 : addrs.isV6 = false := by rw [h6, h4]; rfl
+      split at hv
+      · rename_i hr
+        exact rej .noChecksumRefused ⟨h0, hp, by simp [Udp.noChecksum, hz],
+          Or.inl (by simpa [recvCtx] using hv4), by simp [Udp.RefusesNoChecksum, recvCtx, hv4, hr]⟩
+          (fun h => by cases h)
+      · cases hv
+    · rename_i hz
+      split at hv
+      · cases hv
+      · rename_i hs
+        have hl' : 8 ≤ h0.length ∧ h0.length ≤ p.bytes.length := by omega
+        refine rej .checksumMismatch ⟨h0, hp, ⟨by simp [Udp.headerLen]; omega,
+          by simp; omega⟩, by simpa [Udp.noChecksum] using hz, fun hm => hs ?_⟩ (fun h => by cases h)
+        exact (checksum_matches (recvCtx p refuse addrs addresses invalid) p.source p.destination ha
+          p.bytes h0 hh0 hl'.1 hl'.2 hz).mp hm
+  obtain ⟨re, hra, hre⟩ := reason
+  refine ⟨re, ⟨hra, ?_⟩, ?_⟩
+  · by_cases he : e = .ipv6ZeroChecksum
+    · right
+      subst he
+      exact zeroErr.mpr (counted.mp hv)
+    · left
+      simp [zeroLogged, he]
+  · intro hz e' l z ho
+    have he : e = .ipv6ZeroChecksum := by
+      have this := counted.mpr (zeroErr.mp hz)
+      rw [hv] at this
+      injection this
+    cases ho
+    exact ⟨by simp [zeroLogged, he], fun _ => by simp [logged, he]⟩
+
+/-- RFC 6936 section 4 item 10: an ICMP error the engine spec passes to an
+application has met the check that the reported packet came from this node.
+Its original source is one of the host's addresses (`UdpSpec.IcmpFromIp`,
+what IP hands up) and its original source port is that of a bound endpoint,
+the one the report is queued at (`UdpSpec.receiveIcmp_queues`): every send
+goes out from a bound endpoint. -/
+theorem icmp_report_originated (s : UdpSpec.State) (e : UdpSpec.IcmpError) (b : UdpSpec.Binding)
+    (localPort remotePort : Nat) (zeroChecksum : Bool)
+    (handed : UdpSpec.IcmpFromIp s.addresses e)
+    (found : UdpSpec.lookup s e.localAddress localPort = some b)
+    (addrs : Udp.IpAddrs) (ha : addrsOf e.localAddress e.remote = some addrs) :
+    Udp.IcmpActAllowed ⟨addrs, localPort, remotePort⟩ zeroChecksum
+      (s.addresses.map (fun a => a.octets.map toU))
+      (fun n => ∃ k ∈ s.bound, k.port.val = n) true := by
+  intro _ _ _
+  have src : addrs.src = e.localAddress.octets.map toU := by
+    revert ha
+    cases e.localAddress <;> cases e.remote <;> intro ha <;>
+      simp only [addrsOf, reduceCtorEq, Option.some.injEq] at ha <;> subst ha <;> rfl
+  refine ⟨?_, ?_⟩
+  · show addrs.src ∈ _
+    rw [src]
+    exact List.mem_map_of_mem handed.1
+  · show ∃ k ∈ s.bound, k.port.val = localPort
+    unfold UdpSpec.lookup at found
+    split at found
+    · rename_i k hk
+      have hp := List.find?_some hk
+      simp only [Bool.and_eq_true, beq_iff_eq] at hp
+      exact ⟨k, List.mem_of_find?_eq_some hk, hp.2⟩
+    · have hp := List.find?_some found
+      simp only [Bool.and_eq_true, beq_iff_eq] at hp
+      exact ⟨b, List.mem_of_find?_eq_some found, hp.2⟩
 
 /-! ## The interface on the wire
 
@@ -467,12 +587,14 @@ theorem group_v4 (d : List UdpSpec.Octet) (hd : d.length = 4) :
 /-- IP's facts about a datagram for a host with these addresses, as the
 interface states them (`UdpSpec.FromIp`), are the protocol spec's
 `SpecificDestinationValid` (RFC 1122 3.2.1.3, 4.1.3.5). -/
-theorem fromIp_valid (addresses : List UdpSpec.Address) (p : UdpSpec.Datagram) (refuse : Bool)
+theorem fromIp_valid (addresses : List UdpSpec.Address) (invalid : UdpSpec.Address → Bool)
+    (p : UdpSpec.Datagram) (refuse : Bool)
     (addrs : Udp.IpAddrs) (ha : addrsOf p.source p.destination = some addrs)
-    (hf : UdpSpec.FromIp addresses p) :
-    Udp.SpecificDestinationValid (recvCtx p refuse addrs addresses) := by
+    (hf : UdpSpec.FromIp addresses invalid p) :
+    Udp.SpecificDestinationValid (recvCtx p refuse addrs addresses invalid) := by
   obtain ⟨src, dst, sd, bytes, opts, tos, ra, db⟩ := p
   unfold UdpSpec.FromIp at hf
+  obtain ⟨-, hf⟩ := hf
   cases src <;> cases dst <;> simp only [addrsOf, reduceCtorEq, Option.some.injEq] at ha <;>
     subst ha
   case v4.v4 so hso d hdl =>
@@ -518,15 +640,19 @@ def deliveredOf (r : UdpSpec.Received) (addrs : Udp.IpAddrs) : Udp.Delivered :=
 /-- The interface's guarantee above, on the wire: what the engine spec
 delivers for a datagram IP handed up as `UdpSpec.FromIp` says is an
 acceptance the protocol spec allows, with that meaning (RFC 768, RFC 8200
-8.1, RFC 1122 4.1.3.4 to 4.1.3.6). -/
-theorem accepts_allowed (addresses : List UdpSpec.Address) (refuse : Bool) (p : UdpSpec.Datagram)
-    (r : UdpSpec.Received) (hacc : UdpSpec.Accepts refuse p r) (hf : UdpSpec.FromIp addresses p) :
+8.1, RFC 1122 4.1.3.4 to 4.1.3.6). The receive context's source verdict is
+the whole of RFC 1122 4.1.3.6: UDP's own test and IP's (`invalid`). -/
+theorem accepts_allowed (addresses : List UdpSpec.Address) (invalid : UdpSpec.Address → Bool)
+    (refuse : Bool) (p : UdpSpec.Datagram)
+    (r : UdpSpec.Received) (hacc : UdpSpec.Accepts refuse p r)
+    (hf : UdpSpec.FromIp addresses invalid p) :
     ∃ addrs, addrsOf p.source p.destination = some addrs ∧
-      Udp.Receive (recvCtx p refuse addrs addresses) (p.bytes.map toU)
+      Udp.ReceiveRecommended (recvCtx p refuse addrs addresses invalid) (p.bytes.map toU)
         (.accept (deliveredOf r addrs)) := by
   obtain ⟨h, hv, rfl⟩ := hacc
   obtain ⟨addrs, ha, -⟩ := addrsOf_some _ _ (validate_family refuse p h hv)
-  exact ⟨addrs, ha, validate_accepts refuse p h hv addrs ha (fromIp_valid addresses p refuse addrs ha hf)⟩
+  exact ⟨addrs, ha, Udp.acceptRecommended (validate_accepts refuse p h hv addrs ha hf.1
+    (fromIp_valid addresses invalid p refuse addrs ha hf))⟩
 
 #print axioms fromIp_valid
 #print axioms accepts_allowed
@@ -535,5 +661,7 @@ theorem accepts_allowed (addresses : List UdpSpec.Address) (refuse : Bool) (p : 
 #print axioms checksum_matches
 #print axioms validate_accepts
 #print axioms validate_rejects
+#print axioms send_encodes_recommended
+#print axioms icmp_report_originated
 
 end UdpBridge

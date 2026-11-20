@@ -17,18 +17,10 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-namespace fictionet_engine_ip
-/-- [fictionet_engine_ip::wake::sooner]:
-    Source: 'engines/ip/src/wake.rs' -/
-def wake.sooner
-  (a : Option Std.U64) (b : Option Std.U64) : Result (Option Std.U64) := do
-  match a with
-  | none => ok b
-  | some x =>
-    match b with
-    | none => ok a
-    | some y => if x <= y
-                then ok a
-                else ok b
+namespace fictionet_engine_link
+/-- [fictionet_engine_link::layer::snap_delivers]:
+    Source: 'engines/link/src/layer.rs' -/
+def layer.snap_delivers (kind : Std.U16) : Result Bool := do
+  ok (kind = 2048#u16)
 
-end fictionet_engine_ip
+end fictionet_engine_link

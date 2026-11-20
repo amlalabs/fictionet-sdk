@@ -344,26 +344,6 @@ pub enum DropReason {
     SourceWithdrawn,
 }
 
-impl DropReason {
-    const fn index(self) -> usize {
-        match self {
-            Self::FamilyMismatch => 0,
-            Self::InvalidSource => 1,
-            Self::Short => 2,
-            Self::BadLength => 3,
-            Self::Ipv6ZeroChecksum => 4,
-            Self::NoChecksum => 5,
-            Self::BadChecksum => 6,
-            Self::Full => 7,
-            Self::NoPort => 8,
-            Self::IcmpShort => 9,
-            Self::IcmpNoPort => 10,
-            Self::SourceQuench => 11,
-            Self::SourceWithdrawn => 12,
-        }
-    }
-}
-
 /// The engine's settings: the RFCs leave each of these open.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Config {
@@ -414,6 +394,7 @@ pub struct Udp<P, B, const N: usize, const M: usize> {
     /// The row the upward search for a delivery starts at: the one after
     /// the row that gave last, so the bindings take turns.
     next_row: usize,
+    /// The count of each `DropReason`, at the reason's place in its list.
     drops: [u64; 13],
 }
 
@@ -541,11 +522,12 @@ impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Udp<P, B, N, M> {
 
     /// How many discards were counted under `reason`, modulo 2^64.
     pub const fn drops(&self, reason: DropReason) -> u64 {
-        self.drops[reason.index()]
+        self.drops[reason as usize]
     }
 
+    /// Counts one discard under `reason`.
     const fn drop(&mut self, reason: DropReason) {
-        let at = reason.index();
+        let at = reason as usize;
         self.drops[at] = self.drops[at].wrapping_add(1);
     }
 

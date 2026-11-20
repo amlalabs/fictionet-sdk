@@ -152,9 +152,12 @@ fn a_second_server_answering_a_rebinding_client_takes_over_the_lease() {
 }
 
 #[test]
-fn a_renewing_ack_from_another_server_is_not_taken() {
+fn a_renewing_ack_with_another_server_identifier_is_taken() {
     // RFC 2131 section 4.4.5: RENEWING unicasts to the server that granted
-    // the lease; its DHCPACK carries that server identifier (Table 3).
+    // the lease. A DHCPACK for the leased address answers it whatever
+    // server identifier it carries: "A server with multiple network address
+    // (e.g., a multi-homed host) MAY use any of its network addresses in
+    // outgoing DHCP messages" (section 4.1; `DhcpEngineSpec.ackFor`).
     for draw in ALL_DRAWS {
         let mut run = Run::new(config(HW), draw);
         let sent = bound(&mut run, 1000);
@@ -167,8 +170,8 @@ fn a_renewing_ack_from_another_server_is_not_taken() {
                 .seconds(51, 1000)
                 .bytes(),
         );
-        assert_eq!(run.c.phase(), Phase::Renewing);
-        assert!(run.drain().is_empty());
+        assert_eq!(run.c.phase(), Phase::Bound);
+        assert!(initialized(&run.drain()).is_some());
     }
 }
 

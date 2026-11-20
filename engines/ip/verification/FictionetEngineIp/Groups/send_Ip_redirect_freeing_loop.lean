@@ -4,11 +4,12 @@ public import Aeneas
 public import FictionetCore.Groups.deque_Deque
 public import FictionetCore.Groups.entropy_ChaCha20
 public import FictionetCore.Groups.entropy_Stream
+public import FictionetCore.Groups.net_header_Address
 public import FictionetCore.Groups.queue_Queue
 public import FictionetCore.Groups.queue_Queue_impl_len
 public import FictionetEngineIp.Groups.buffer_Buffer
 public import FictionetEngineIp.Groups.config_Set256
-public import FictionetEngineIp.Groups.types_Address
+public import FictionetEngineIp.Groups.types_Held
 public import FictionetEngineIp.Groups.engine_Handle
 public import FictionetEngineIp.Groups.engine_IcmpOut
 public import FictionetEngineIp.Groups.engine_Frame
@@ -21,10 +22,7 @@ public import FictionetEngineIp.Groups.engine_Recent
 public import FictionetEngineIp.Groups.types_Links
 public import FictionetEngineIp.Groups.types_Rows
 public import FictionetEngineIp.Groups.engine_IdStamps
-public import FictionetEngineIp.Groups.types_Address_octets
-public import FictionetEngineIp.Groups.types_Address_is_v6
 public import FictionetEngineIp.Groups.engine_Config_same_net4
-public import FictionetEngineIp.Groups.types_Address_same
 public import FictionetEngineIp.Groups.types_END
 public import FictionetEngineIp.Groups.reassembly_Ip_fits_after
 public import FictionetEngineIp.Groups.engine_slot_storage
@@ -57,9 +55,9 @@ namespace fictionet_engine_ip
 def send.Ip.redirect_freeing_loop
   {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
   Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
-  (self : engine.Ip B Q S F H) (sender : types.Address)
-  (destination : types.Address) (tos : Option Std.U8) (gateway : types.Address)
-  (i : Std.Usize) :
+  (self : engine.Ip B Q S F H) (sender : fictionet_core.net.header.Address)
+  (destination : fictionet_core.net.header.Address) (tos : Option Std.U8)
+  (gateway : fictionet_core.net.header.Address) (i : Std.Usize) :
   Result (Std.U64 × Std.U64 × Std.U8 × Std.U8 ×
     (fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20) × Std.U64
     × Std.U64 × (fictionet_core.queue.Queue engine.Pending Q) ×
@@ -72,14 +70,14 @@ def send.Ip.redirect_freeing_loop
     (engine.Fragment B) F) × (fictionet_core.deque.Deque engine.Recent H) ×
     (engine.IdStamps H) × (fictionet_core.deque.Deque (engine.Sent B) H) ×
     (types.Rows engine.PathMtu H) × (types.Rows engine.Route H) × (types.Rows
-    types.Address H) × config.Config)
+    fictionet_core.net.header.Address H) × config.Config)
   := do
   let i1 ← types.Rows.impl.len self.routes
   if i < i1
   then
     let (present, r) ← engine.Ip.route_at bufferBufferInst self i
     let b ← send.redirected r sender destination tos
-    let b1 ← types.Address.same r.gateway gateway
+    let b1 ← fictionet_core.endpoints.Address.same r.gateway gateway
     let self1 ←
       if (present && b) && (¬ b1)
       then engine.Ip.move_route bufferBufferInst self i r gateway
@@ -101,13 +99,13 @@ partial_fixpoint
 def send.Ip.redirect_freeing
   {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
   Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
-  (self : engine.Ip B Q S F H) (sender : types.Address)
-  (destination : types.Address) (tos : Option Std.U8) (gateway : types.Address)
-  (release : Std.Usize) :
+  (self : engine.Ip B Q S F H) (sender : fictionet_core.net.header.Address)
+  (destination : fictionet_core.net.header.Address) (tos : Option Std.U8)
+  (gateway : fictionet_core.net.header.Address) (release : Std.Usize) :
   Result (Bool × (engine.Ip B Q S F H))
   := do
-  let b ← types.Address.is_v6 gateway
-  let b1 ← types.Address.is_v6 destination
+  let b ← fictionet_core.endpoints.Address.is_v6 gateway
+  let b1 ← fictionet_core.endpoints.Address.is_v6 destination
   if b != b1
   then
     let self1 ← reassembly.Ip.free_slot bufferBufferInst self release
@@ -134,9 +132,10 @@ def send.Ip.redirect_freeing
           let mark ←
             if i3 = 0#usize
             then ok 0#u64
-            else do
-                 let i4 ← types.Address.octets sender
-                 1#u64 + i4
+            else
+              do
+              let i4 ← fictionet_core.endpoints.Address.octets sender
+              1#u64 + i4
           let added ← if octets > mark
                         then octets - mark
                         else ok 0#u64
@@ -191,9 +190,9 @@ def send.Ip.redirect_freeing
 def send.Ip.redirect
   {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
   Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
-  (self : engine.Ip B Q S F H) (sender : types.Address)
-  (destination : types.Address) (tos : Option Std.U8) (gateway : types.Address)
-  :
+  (self : engine.Ip B Q S F H) (sender : fictionet_core.net.header.Address)
+  (destination : fictionet_core.net.header.Address) (tos : Option Std.U8)
+  (gateway : fictionet_core.net.header.Address) :
   Result (Bool × (engine.Ip B Q S F H))
   := do
   send.Ip.redirect_freeing bufferBufferInst self sender destination tos gateway

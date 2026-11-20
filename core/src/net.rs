@@ -51,7 +51,7 @@ mod lookup;
 mod setup;
 mod timeline;
 
-pub use header::{Address, Prefix};
+pub use header::Address;
 pub use setup::{Condition, Config, Link, Window};
 
 use header::destination;

@@ -5,9 +5,9 @@
 use crate::buffer::Buffer;
 use crate::engine::{Control, Ip, Output, PathMtu, PathNotice, Sent, output_storage, route_tos};
 use crate::receive::quoted_upper;
-use crate::types::Address;
 use crate::walk6::payload_length6;
 use crate::wire::{be16, be32, be128, byte_at};
+use fictionet_core::net::Address;
 
 /// The octets of an IPv4 packet a quote can cover and the history keeps
 /// (`IpSpec.quoteRoom false`, RFC 1812 4.3.2.3: 576 less two headers).
@@ -123,6 +123,14 @@ fn quote_matches4<B: AsRef<[u8]>>(quote: &[u8], p: &Sent<B>) -> bool {
     same
 }
 
+/// Whether the quote `q` holds a whole IPv4 header
+/// (`(IpSpec.quotedProtocol4 q).isSome`): 20 octets or more, Version 4, and
+/// an Internet Header Length of at least 5 words that fits the quote.
+fn quoted_header4(q: &[u8]) -> bool {
+    let ihl = (byte_at(q, 0) & 15) as usize * 4;
+    (q.len() >= 20) & (byte_at(q, 0) >> 4 == 4) & (ihl >= 20) & (ihl <= q.len())
+}
+
 /// RFC 1191 5 (`IpSpec.legacyMtu`): the plateau below both the current
 /// estimate and the quoted datagram's size, for a report from a router that
 /// names no MTU. With the quote's Total Length at least the estimate, the
@@ -189,6 +197,15 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         found
     }
 
+    /// The destination and TOS of the path a quoted IPv4 header `q` names:
+    /// those of the kept sent packet it names, else the quoted ones.
+    fn quoted_path4(&self, q: &[u8]) -> (Address, u8) {
+        match self.sent.get(self.sent_named4(q)) {
+            Some(p) => (Address::V4(sent_be32(p, 16)), sent_at(p, 1)),
+            None => (Address::V4(be32(q, 16)), byte_at(q, 1)),
+        }
+    }
+
     /// The index of the path entry for the triple, or `H` when there is none.
     pub(crate) fn path_index(&self, source: &Address, destination: &Address, tos: u8) -> usize {
         let mut i = 0;
@@ -230,8 +247,13 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
 
     /// An IPv4 Destination Unreachable, Fragmentation Needed and DF Set
     /// (type 3, code 4) with discovery on, `c` its control
-    /// (`IcmpAction.error4`, `reportReceived`, `receivedPmtu`). When the
-    /// quote names a kept sent packet, the path's estimate becomes
+    /// (`IcmpAction.error4`, `reportReceived`, `receivedPmtu`). RFC 1191 3:
+    /// the host "MUST reduce its estimate of the PMTU for the relevant
+    /// path", so every report whose quote holds an IPv4 header lowers the
+    /// estimate. The path is the quoted source, with the destination and
+    /// TOS of the kept sent packet the quote names (a source-routed
+    /// datagram is quoted with a hop as its destination), or the quoted
+    /// ones when the history no longer holds it. The estimate becomes
     /// max(68, min(estimate, reported)), or the plateau below it when the
     /// router reports 0 (RFC 1191 5); its last error is now and its probe is
     /// forgotten; the path goes last; a lower estimate is noticed
@@ -244,18 +266,11 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         } else {
             &bytes[..0]
         };
-        let named = self.sent_named4(q);
-        if named >= H {
+        if !quoted_header4(q) {
             return self.transport_error(c, false, release);
         }
-        let (source, destination, tos) = match self.sent.get(named) {
-            Some(p) => (
-                Address::V4(be32(q, 12)),
-                Address::V4(sent_be32(p, 16)),
-                sent_at(p, 1),
-            ),
-            None => return self.transport_error(c, false, release),
-        };
+        let source = Address::V4(be32(q, 12));
+        let (destination, tos) = self.quoted_path4(q);
         let at = self.path_index(&source, &destination, tos);
         let entry = self.path_entry(at, source, destination, tos);
         let reported = be16(bytes, 6) as u64;

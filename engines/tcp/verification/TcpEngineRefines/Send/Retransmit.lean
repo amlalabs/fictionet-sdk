@@ -46,7 +46,7 @@ def scaleUnit (t : TcpSpec.Tcb) : Nat := 2 ^ t.sendScale
 retracted window (a first transmission, or a retraction under one unit of
 the window's scale). -/
 def ordinaryB (t : TcpSpec.Tcb) (s : TcpSpec.Sent) : Bool :=
-  !t.scaling || decide (s.transmissions = 1) ||
+  decide (s.transmissions = 1) ||
     decide (s.start + (s.length : Int) - (t.sndUna + (t.sndWindow : Int)) < (scaleUnit t : Int))
 
 /-- The budget `TcpSpec.retransmitHead` gives the head entry `s`. -/
@@ -574,15 +574,15 @@ theorem retransmit_head_mid (W : World B S)
       have hu0 : 0 < scaleUnit t := Nat.two_pow_pos _
       rw [hi1v, hiv, hrightv, hi2v']
       omega
-    have hcond : (((¬ s.tcb.scaling) || (e.transmissions = 1#u64)) || (i1 < i2) : Bool) =
+    have hcond : ((e.transmissions = 1#u64) || (i1 < i2) : Bool) =
         ordinaryB t sp := by
       unfold ordinaryB
       rw [Bool.eq_iff_iff]
-      simp [r.scaling, hc2, hc3]
+      simp [hc2, hc3]
     obtain ⟨i4, hi4, hi4v⟩ := sent_length_spec e lenFits
     have hbud : ∃ bud : U64, (if e.syn then ok i4
         else if s.tcb.snd_window = 0#u64 then ok 1#u64
-        else if ((¬ s.tcb.scaling) || (e.transmissions = 1#u64)) || (i1 < i2)
+        else if (e.transmissions = 1#u64) || (i1 < i2)
           then rules.TcpConnection.payload_limit W.asRef W.asMut W.clone W.services s
           else do
             let i3 ← rules.TcpConnection.payload_limit W.asRef W.asMut W.clone W.services s

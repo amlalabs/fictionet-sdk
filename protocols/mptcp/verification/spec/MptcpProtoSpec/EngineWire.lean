@@ -27,10 +27,11 @@ structure Tuple where
   remoteEnd : Endpoint
   deriving DecidableEq, Repr
 
-/-- RFC 8684 section 3.4.1: absent port is two zero octets in the HMAC. -/
+/-- RFC 8684 section 3.4.1: the truncated HMAC of an ADD_ADDR's own Address
+ID, address and port, keyed by the sender's key and then the receiver's: the
+protocol's `addAddrHmac`. -/
 def addressMac (own peer : UInt64) (a : AddAddr) : UInt64 :=
-  u64 ((hmacSha256 (be64 own ++ be64 peer)
-    ([a.addrId] ++ a.addr.bytes ++ be16 (a.port.getD 0))).drop 24)
+  addAddrHmac own peer a.addrId a.addr a.port
 
 /-- RFC 8684 section 3: decoded option shapes, including ignored extensions. -/
 inductive MptcpOption where
