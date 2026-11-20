@@ -36,8 +36,21 @@ table, ICMP and the application interface (RFC 1122 4.1.3.1 to 4.1.3.3,
 | 6936 4 item 6 | A way to enable receiving zero checksums on given ports | `RecvCtx.tunnelPorts`, `TunnelEnabled`, `ZeroChecksumPermitted` |
 | 6936 4 item 7 | An enabled port also accepts calculated checksums, verified as usual when nonzero | `AcceptAllowed`, `ChecksumMatches`, `RecvError.checksumMismatch` |
 | 6936 4 item 8 | An enabled port does not log a datagram only for its zero checksum | `ZeroChecksumError`, `Receive` |
-| 6936 5 item 1 | Enable zero checksums only for given ports, at both endpoints | `TunnelPorts`, `SendCtx.tunnelPorts`, `RecvCtx.tunnelPorts` |
+| 6936 4 item 10 | Act on an ICMPv6 message about a zero-checksum packet only after checking that the packet came from this node | `IcmpQuote`, `IcmpQuote.Originated`, `IcmpActAllowed` |
+| 6936 5 item 1 | Enable zero checksums only for a specific port or port range, at the sending and the receiving endpoint of a flow | `TunnelEnable` (`specific`), `TunnelPorts`, `SendCtx.tunnelPorts`, `SendCtx.receiverTunnelPorts`, `RecvCtx.tunnelPorts`, `MayOmitChecksum` |
 | 6936 5 items 3, 4, 5 | The tunnel protocol adds integrity checks where corruption can rise, carries a CRC for non-IP payloads, and accumulates no incorrect state from corrupt headers | `TunnelAssessment`, `TunnelRequirements`, `TunnelMode.requirements` |
+| 8085 3.4.1 | The tunnel application checks the source and destination IPv6 addresses of a zero-checksum packet and discards on failure; one deployed in the general Internet can fall back to checksums | `TunnelMode.addressesValid`, `ZeroChecksumAddressesValid`, `RecvError.zeroChecksumAddresses`, `AcceptAllowed`, `TunnelRequirements` |
+
+SHOULD and RECOMMENDED index. Each is stated beside the mandatory rule
+it refines.
+
+| RFC section | Recommendation | Definition stating it |
+| --- | --- | --- |
+| 8200 8.1; 6936 4 item 8 | Log the discard of an IPv6 zero checksum on a port not enabled for it | `ReceiveRecommended`, `Outcome.reject` (`zeroChecksumLogged`), `Obligations.receive` |
+| 6936 4 item 9 | Identify zero-checksum discards apart from the standard log | `ReceiveRecommended`, `Outcome.reject` (`logged`) |
+| 6936 4 item 2 | By default, no port sends zero checksums | `noTunnelPorts`, `SendCtx.tunnelPorts` |
+| 6936 5 items 2, 6, 7 | The transported protocol has an integrity mechanism and sends keepalives with a zero checksum, and with a calculated one where it can fall back | `TunnelRecommendations` |
+| 8085 5.1 | Do not send from source port zero | `EncodesRecommended` |
 
 Sources:
 * RFC 768, User Datagram Protocol: header format, fields, Length,
@@ -66,8 +79,10 @@ The spec states:
   (`parseHeader`, `datagramData`, `Delivered`),
 * which inputs a receiver must reject and with which reason, and where
   the RFCs leave a choice, every allowed outcome (`Receive`), plus the
-  SHOULD to log a discarded zero IPv6 checksum (`ReceiveRecommended`),
-* exactly which byte strings a sender may produce (`Encodes`).
+  SHOULD to log a discarded zero IPv6 checksum apart from the standard log
+  (`ReceiveRecommended`),
+* exactly which byte strings a sender may produce (`Encodes`), plus the
+  SHOULD NOT on source port zero (`EncodesRecommended`).
 
 Left out, with the reason for each:
 * IPv6 jumbograms (RFC 2675: UDP Length zero with a Jumbo Payload
@@ -84,18 +99,21 @@ Left out, with the reason for each:
   IP layer enforce it. The spec takes the classification as an input
   (`RecvCtx.sourceInvalid`) and states the UDP rule: such a datagram is
   not delivered.
-* ICMPv6 validation, middlebox forwarding/state, and tunnel control-plane
-  exchanges (RFC 6936 section 4 item 10 and section 5 items 6 through 10).
-  These are separate events, not receipt or encoding of a UDP datagram.
-  A tunnel deployment must satisfy them and enable the relevant port at
-  both endpoints (section 5 item 1); local enablement does not prove that.
+* Middlebox forwarding and state (RFC 6936 section 5 items 8 through 10).
+  These bind a middlebox on the path, not the UDP of a sending or receiving
+  node: "A middlebox implementation MUST allow forwarding", "A middlebox MAY
+  configure", "the middlebox MUST NOT maintain separate state".
 
-IPv6 tunnel mode is included (RFC 8200 8.1; RFC 6936 sections 4 and 5).
-Its UDP rules are conditional on the identified tunnel's application
-contract, `TunnelRequirements`. UDP cannot itself establish the integrity
-properties of an arbitrary encapsulated protocol or assess its corruption
-rate. Those are explicit protocol/deployment obligations, not a claim
-that a port setting establishes tunnel safety. Likewise `sourceInvalid`
+IPv6 tunnel mode is included (RFC 8200 8.1; RFC 6936 sections 4 and 5;
+RFC 8085 3.4.1). Its UDP rules are conditional on the identified tunnel's
+application contract, `TunnelRequirements`. RFC 6936 section 5 addresses
+that contract to the transported protocol ("requirements and
+recommendations for protocols and tunnel encapsulations"), so its truth is
+the transported protocol's to establish: UDP cannot itself establish the
+integrity properties of an arbitrary encapsulated protocol or assess its
+corruption rate. The receiving endpoint's enablement
+(`SendCtx.receiverTunnelPorts`, section 5 item 1) is a fact of the tunnel's
+deployment in the same way. Likewise `sourceInvalid`
 is the result of IP-layer validation, not an existentially chosen verdict.
 All receive rules are conditional on the supplied IP facts being true.
 
@@ -156,6 +174,11 @@ def IpAddrs.isV6 : IpAddrs → Bool
 def IpAddrs.dst : IpAddrs → Bytes
   | .v4 _ d _ _ => d
   | .v6 _ d _ _ => d
+
+/-- The IP header source address (RFC 768, IP Interface). -/
+def IpAddrs.src : IpAddrs → Bytes
+  | .v4 s _ _ _ => s
+  | .v6 s _ _ _ => s
 
 /-- A Routing header address has 128 bits (RFC 8200 8.1). -/
 abbrev Ipv6Address := { b : Bytes // b.length = 16 }
@@ -285,42 +308,106 @@ structure TunnelAssessment where
   additionalIntegrityVerification : Bool
   nonIpDesignedForUnprotectedDelivery : Bool
   headerCorruptionAccumulatesIncorrectState : Bool
+  /-- The protocol has control feedback (RFC 6936 section 5, items 6
+  and 7). -/
+  controlFeedback : Bool
+  /-- The protocol can fall back to UDP with a calculated checksum
+  (RFC 6936 section 5, item 7; RFC 8085 3.4.1). -/
+  canFallBackToChecksum : Bool
+  /-- Its keepalive messages include datagrams with a zero checksum
+  (RFC 6936 section 5, items 6 and 7). -/
+  keepalivesWithZeroChecksum : Bool
+  /-- Its keepalive messages include datagrams with a calculated checksum
+  (RFC 6936 section 5, item 7). -/
+  keepalivesWithChecksum : Bool
+  /-- The application may be deployed in the general Internet (RFC 8085
+  3.4.1). -/
+  deployedInGeneralInternet : Bool
 
-/-- The mandatory application conditions for tunnel zero-checksum use
-(RFC 6936 section 5, items 3, 4, 5). An IP tunnel needs additional
-verification when it significantly increases corruption. Integrity
-checking is otherwise recommended by item 2, not universally mandatory.
-A non-IP tunnel needs integrity verification unless its packets were
-designed for an unprotected lower
-layer. Neither kind may accumulate incorrect state from corrupt headers.
+/-- The mandatory application conditions for tunnel zero-checksum use.
+* RFC 6936 section 5, item 4: "MUST be designed so that corruption of any
+  header information does not result in accumulation of incorrect state".
+* Item 3: an IP tunnel "MAY rely on the inner packet integrity checks,
+  provided that the tunnel protocol will not significantly increase the
+  rate of corruption"; if it can, it "MUST provide an additional integrity
+  verification mechanism".
+* Item 5: a non-IP payload "MUST have a CRC or other mechanism for
+  checking packet integrity, unless the non-IP packet is specifically
+  designed for transmission over a lower layer that does not provide a
+  packet integrity guarantee".
+* RFC 8085 3.4.1: "applications that may be deployed in the general
+  Internet MUST provide a mechanism to safely fall back to using a
+  checksum".
 The truth of the assessment remains an explicit higher-layer obligation. -/
 def TunnelRequirements (t : TunnelAssessment) : Prop :=
   t.headerCorruptionAccumulatesIncorrectState = false ∧
+  (t.deployedInGeneralInternet = true → t.canFallBackToChecksum = true) ∧
   match t.payload with
   | .ip => t.significantCorruptionIncreaseCanOccur = true →
       t.additionalIntegrityVerification = true
   | .nonIp => t.additionalIntegrityVerification = true ∨
       t.nonIpDesignedForUnprotectedDelivery = true
 
+/-- The recommendations for tunnel zero-checksum use.
+* RFC 6936 section 5, item 2: "An integrity mechanism is always
+  RECOMMENDED at the transported protocol layer".
+* Item 6: with control feedback, "transported protocols SHOULD send
+  keepalive messages with a zero UDP checksum".
+* Item 7: where the protocol can fall back to a calculated checksum,
+  "keepalive messages SHOULD include both UDP datagrams with a checksum
+  and datagrams with a zero UDP checksum". -/
+def TunnelRecommendations (t : TunnelAssessment) : Prop :=
+  t.additionalIntegrityVerification = true ∧
+  (t.controlFeedback = true → t.keepalivesWithZeroChecksum = true) ∧
+  (t.controlFeedback = true → t.canFallBackToChecksum = true →
+    t.keepalivesWithZeroChecksum = true ∧ t.keepalivesWithChecksum = true)
+
 /-- A tunnel mode carries the mandatory application contract, rather
 than a global bypass of checksum validation (RFC 8200 8.1; RFC 6936
-section 5). Port enablement is represented separately in each direction. -/
+section 5). Port enablement is represented separately in each direction.
+`addressesValid` is the tunnel application's own check of a received
+packet's addresses: "A UDP application MUST check that the source and
+destination IPv6 addresses are valid for any packets with a UDP
+zero-checksum and MUST discard any packet for which this check fails"
+(RFC 8085 3.4.1). -/
 structure TunnelMode where
   assessment : TunnelAssessment
   requirements : TunnelRequirements assessment
+  addressesValid : IpAddrs → Bool
 
-/-- Per-port tunnel configuration (RFC 6936 section 4, items 3 and 6).
-The finite port index is the local socket port: source on transmission,
-destination on reception. `none` means ordinary UDP on that port. -/
-abbrev TunnelPorts := Fin 65536 → Option TunnelMode
+/-- One enablement of zero-checksum mode: a transported protocol and the
+port or port range it is enabled for. "Transported protocols that enable
+the use of zero UDP checksum MUST enable this only for a specific port or
+port range" (RFC 6936 section 5, item 1). A single port is the range with
+`low = high`. `specific`: the range leaves some port out, so no enablement
+covers every port. -/
+structure TunnelEnable where
+  mode : TunnelMode
+  low : Nat
+  high : Nat
+  ordered : low ≤ high
+  inRange : high < 65536
+  specific : ¬ (low = 0 ∧ high = 65535)
+
+/-- A node's tunnel configuration in one direction: "the set of ports
+that will be enabled" to send, or to receive, datagrams with a zero UDP
+checksum (RFC 6936 section 4, items 3 and 6). The port is the local socket
+port: source on transmission, destination on reception. The empty list is
+ordinary UDP on every port. -/
+abbrev TunnelPorts := List TunnelEnable
 
 /-- No port is enabled by default (RFC 6936 section 4, items 2 and 5). -/
-def noTunnelPorts : TunnelPorts := fun _ => none
+def noTunnelPorts : TunnelPorts := []
+
+/-- The tunnel mode a port is enabled for: that of the first enablement
+whose range holds the port. -/
+def TunnelPorts.modeAt (ports : TunnelPorts) (port : Nat) : Option TunnelMode :=
+  (ports.find? (fun e => decide (e.low ≤ port ∧ port ≤ e.high))).map (·.mode)
 
 /-- A port is explicitly enabled for a tunnel satisfying its
 application contract (RFC 8200 8.1; RFC 6936 section 4, items 3 and 6). -/
 def TunnelEnabled (ports : TunnelPorts) (port : Nat) : Prop :=
-  ∃ h : port < 65536, (ports ⟨port, h⟩).isSome = true
+  (ports.modeAt port).isSome = true
 
 /-- What a receiver delivers for an accepted datagram: the data octets,
 the source port (as its meaning, `replyPort`: no port when the field is
@@ -417,6 +504,10 @@ inductive RecvError where
   /-- Zero checksum on an IPv6 port without tunnel enablement
   (RFC 8200 8.1; RFC 6936 section 4, items 5 and 6). -/
   | zeroChecksumIPv6
+  /-- Zero checksum on an enabled IPv6 tunnel port, from or to an address
+  the tunnel application's check refuses: the application "MUST discard
+  any packet for which this check fails" (RFC 8085 3.4.1). -/
+  | zeroChecksumAddresses
   /-- Zero checksum where it is permitted, discarded because the
   application asked for it (`RecvCtx.refuseNoChecksum`): "An
   application MAY optionally be able to control whether UDP datagrams
@@ -428,10 +519,17 @@ inductive RecvError where
   | invalidSource
   deriving DecidableEq, Repr
 
-/-- A rejection records logging of its selected reason separately from
-logging the IPv6 zero-checksum error (RFC 8200 8.1). Multiple defects can
-coexist. RFC 6936 section 4 item 8 forbids zero-checksum logging on an
-enabled tunnel port, while permitting logging of independent defects. -/
+/-- A rejection has two log observations.
+* `logged`: the discard was added to the standard log, under its selected
+  reason `e`.
+* `zeroChecksumLogged`: the IPv6 zero-checksum error was logged (RFC 8200
+  8.1: "should log the error"), identified apart from the standard log:
+  "IPv6 nodes MAY separately identify received UDP datagrams that are
+  discarded with a zero UDP checksum. They SHOULD NOT add these to the
+  standard log" (RFC 6936 section 4, item 9).
+Multiple defects can coexist. RFC 6936 section 4 item 8 forbids
+zero-checksum logging on an enabled tunnel port, while permitting logging
+of independent defects. -/
 inductive Outcome where
   | accept (d : Delivered)
   | reject (e : RecvError) (logged : Bool) (zeroChecksumLogged : Bool)
@@ -446,6 +544,17 @@ an explicitly enabled tunnel receive port (RFC 8200 8.1; RFC 6936
 section 4, items 5 and 6). -/
 def ZeroChecksumPermitted (ctx : RecvCtx) (dstPort : Nat) : Prop :=
   ctx.addrs.isV6 = false ∨ TunnelEnabled ctx.tunnelPorts dstPort
+
+/-- Over IPv6, the tunnel application of the enabled port finds the
+packet's source and destination addresses valid: "A UDP application MUST
+check that the source and destination IPv6 addresses are valid for any
+packets with a UDP zero-checksum and MUST discard any packet for which
+this check fails" (RFC 8085 3.4.1). IPv4 has no such check: "These
+additional design requirements for using a zero IPv6 UDP checksum are not
+present for IPv4". -/
+def ZeroChecksumAddressesValid (ctx : RecvCtx) (dstPort : Nat) : Prop :=
+  ctx.addrs.isV6 = false ∨
+    ((ctx.tunnelPorts.modeAt dstPort).any (fun m => m.addressesValid ctx.addrs)) = true
 
 /-- A non-zero Checksum field is correct: it is the value a sender
 would place for this datagram and these addresses. Equivalently (RFC
@@ -471,6 +580,9 @@ def RejectAllowed (ctx : RecvCtx) (b : Bytes) : RecvError → Prop
   | .zeroChecksumIPv6 =>
       ∃ h, parseHeader b = some h ∧ h.checksum = noChecksum ∧
         ¬ ZeroChecksumPermitted ctx h.dstPort
+  | .zeroChecksumAddresses =>
+      ∃ h, parseHeader b = some h ∧ h.checksum = noChecksum ∧
+        ZeroChecksumPermitted ctx h.dstPort ∧ ¬ ZeroChecksumAddressesValid ctx h.dstPort
   | .noChecksumRefused =>
       ∃ h, parseHeader b = some h ∧ h.checksum = noChecksum ∧ ZeroChecksumPermitted ctx h.dstPort ∧
         RefusesNoChecksum ctx = true
@@ -478,7 +590,8 @@ def RejectAllowed (ctx : RecvCtx) (b : Bytes) : RecvError → Prop
 
 /-- Accepting `b` as `d` is allowed exactly when the header is present,
 Length is consistent, the source is valid, the checksum is either
-present and correct or absent where absence is permitted and the
+present and correct or absent where absence is permitted, the tunnel
+application's address check passes (RFC 8085 3.4.1) and the
 application has not asked to discard such datagrams, and `d` is the
 datagram's meaning. Octets IP delivered past Length are not part of the
 datagram ("Length is the length in octets of this user datagram
@@ -487,7 +600,8 @@ rule allows discarding a datagram because of them. -/
 def AcceptAllowed (ctx : RecvCtx) (b : Bytes) (d : Delivered) : Prop :=
   ∃ h, parseHeader b = some h ∧ LengthOk b h ∧ ctx.sourceInvalid = false ∧
     ((h.checksum ≠ noChecksum ∧ ChecksumMatches ctx b h ∧ d.checksummed = true) ∨
-     (h.checksum = noChecksum ∧ ZeroChecksumPermitted ctx h.dstPort ∧ RefusesNoChecksum ctx = false ∧
+     (h.checksum = noChecksum ∧ ZeroChecksumPermitted ctx h.dstPort ∧
+       ZeroChecksumAddressesValid ctx h.dstPort ∧ RefusesNoChecksum ctx = false ∧
        d.checksummed = false)) ∧
     d.srcPort = replyPort h.srcPort ∧ d.dstPort = h.dstPort ∧ d.data = datagramData b h ∧
     d.addrs = ctx.addrs ∧ d.specificDestination = ctx.specificDestination ∧
@@ -500,25 +614,58 @@ def ZeroChecksumError (ctx : RecvCtx) (b : Bytes) : Prop :=
     ctx.addrs.isV6 = true ∧ ¬ TunnelEnabled ctx.tunnelPorts h.dstPort
 
 /-- UDP reception, including independent zero-checksum logging. That
-error can be logged only on an unconfigured IPv6 port (RFC 8200 8.1;
-RFC 6936 section 4, item 8). `logged` records the selected reason;
-when that reason is the zero-checksum error, both observations agree. -/
+error can be logged only on an unconfigured IPv6 port: "A port for which
+the zero UDP checksum has been enabled MUST NOT log the datagram solely
+because the checksum value is zero" (RFC 6936 section 4, item 8). -/
 def Receive (ctx : RecvCtx) (b : Bytes) : Outcome → Prop
   | .accept d => AcceptAllowed ctx b d
-  | .reject e logged zeroLogged => RejectAllowed ctx b e ∧
-      (zeroLogged = false ∨ ZeroChecksumError ctx b) ∧
-      (e = .zeroChecksumIPv6 → logged = zeroLogged)
+  | .reject e _ zeroLogged => RejectAllowed ctx b e ∧
+      (zeroLogged = false ∨ ZeroChecksumError ctx b)
 
-/-- The receive rule with its SHOULD added: an allowed outcome, and a
-discard for a zero checksum over IPv6 is logged. "IPv6 receivers must
-discard UDP packets containing a zero checksum and should log the
-error" (RFC 8200 8.1). Being a SHOULD, `Receive` alone permits either
-choice; this is the recommended behavior. The condition depends on the
-packet, not the selected rejection reason. Enabled tunnel ports are
-excepted (RFC 6936 section 4, item 8); other defects may still be logged. -/
+/-- The receive rule with its SHOULDs added: an allowed outcome, and
+* a discard for a zero checksum over IPv6 is logged: "IPv6 receivers must
+  discard UDP packets containing a zero checksum and should log the
+  error" (RFC 8200 8.1; RFC 6936 section 4, item 8: "This remains the case
+  for any datagram received on a port that does not explicitly enable
+  processing of a zero UDP checksum");
+* that log is apart from the standard log, which does not get a discard
+  whose reason is the zero checksum: "They SHOULD NOT add these to the
+  standard log" (RFC 6936 section 4, item 9).
+The first condition depends on the packet, not the selected rejection
+reason. Enabled tunnel ports are excepted (RFC 6936 section 4, item 8);
+other defects may still be logged. -/
 def ReceiveRecommended (ctx : RecvCtx) (b : Bytes) (o : Outcome) : Prop :=
   Receive ctx b o ∧
-  (ZeroChecksumError ctx b → ∀ e logged, o ≠ .reject e logged false)
+  (ZeroChecksumError ctx b → ∀ e logged zeroLogged, o = .reject e logged zeroLogged →
+    zeroLogged = true ∧ (e = .zeroChecksumIPv6 → logged = false))
+
+/-! ## ICMPv6 messages about zero-checksum datagrams (RFC 6936 section 4, item 10) -/
+
+/-- What an ICMPv6 message quotes of the packet it reports: the addresses
+of its IPv6 header and the ports of its UDP header (RFC 4443 2.4 (c): the
+message carries "as much of invoking packet as possible"). -/
+structure IcmpQuote where
+  addrs : IpAddrs
+  srcPort : Nat
+  dstPort : Nat
+
+/-- The check that the reported packet came from this node: its source
+address is one of the node's and its source port is one the node sends
+from ("e.g., validating the address and port numbers in the ICMPv6 message
+body", RFC 6936 section 4, item 10). -/
+def IcmpQuote.Originated (q : IcmpQuote) (localAddresses : List Bytes) (sends : Nat → Prop) :
+    Prop :=
+  q.addrs.src ∈ localAddresses ∧ sends q.srcPort
+
+/-- "IPv6 nodes that receive ICMPv6 messages that refer to packets with a
+zero UDP checksum MUST provide appropriate checks concerning the
+consistency of the reported packet to verify that the reported packet
+actually originated from the node, before acting upon the information"
+(RFC 6936 section 4, item 10). `zeroChecksum`: the reported packet had a
+zero UDP checksum. `acted`: the node acted on the message. -/
+def IcmpActAllowed (q : IcmpQuote) (zeroChecksum : Bool) (localAddresses : List Bytes)
+    (sends : Nat → Prop) (acted : Bool) : Prop :=
+  q.addrs.isV6 = true → zeroChecksum = true → acted = true → q.Originated localAddresses sends
 
 /-! ## Sending -/
 
@@ -548,6 +695,11 @@ structure SendCtx where
   route : List Ipv6Address := []
   /-- Independently enabled sending ports (RFC 6936 section 4, item 3). -/
   tunnelPorts : TunnelPorts := noTunnelPorts
+  /-- The ports the receiving endpoint of the flow has enabled, a fact of
+  the tunnel's deployment: zero-checksum use "needs to be enabled at the
+  sending and receiving endpoints for a UDP flow" (RFC 6936 section 5,
+  item 1). -/
+  receiverTunnelPorts : TunnelPorts := noTunnelPorts
   /-- The application can require a calculated checksum on this
   individual datagram, even in tunnel mode (RFC 6936 section 4, item 4). -/
   requireChecksum : Bool := false
@@ -559,12 +711,15 @@ def SendCtx.checksumAddrs (ctx : SendCtx) : IpAddrs :=
 
 /-- Omission is permitted for IPv4 when requested (RFC 768; RFC 1122
 4.1.3.4), or for IPv6 on an explicitly enabled sending tunnel port
-(RFC 8200 8.1). A per-datagram checksum request overrides either choice
-(RFC 6936 section 4, item 4). -/
-def MayOmitChecksum (ctx : SendCtx) (srcPort : Nat) : Prop :=
+(RFC 8200 8.1) to a port the receiving endpoint has enabled (RFC 6936
+section 5, item 1: "This needs to be enabled at the sending and receiving
+endpoints for a UDP flow"). A per-datagram checksum request overrides
+either choice (RFC 6936 section 4, item 4). -/
+def MayOmitChecksum (ctx : SendCtx) (srcPort dstPort : Nat) : Prop :=
   ctx.requireChecksum = false ∧
   ((ctx.addrs.isV6 = false ∧ ctx.checksumOff = true) ∨
-   (ctx.addrs.isV6 = true ∧ TunnelEnabled ctx.tunnelPorts srcPort))
+   (ctx.addrs.isV6 = true ∧ TunnelEnabled ctx.tunnelPorts srcPort ∧
+     TunnelEnabled ctx.receiverTunnelPorts dstPort))
 
 /-- The header and data with a given Checksum field (RFC 768, Format). -/
 def layout (d : Datagram) (checksum : Nat) : Bytes :=
@@ -582,7 +737,14 @@ def Encodes (ctx : SendCtx) (d : Datagram) (out : Bytes) : Prop :=
   d.srcPort < 65536 ∧ d.dstPort < 65536 ∧ headerLen + d.data.length ≤ maxLength ∧
   ∃ x, out = layout d x ∧
     (x = transmittedChecksum (computedChecksum ctx.checksumAddrs (layout d 0)) ∨
-     (x = noChecksum ∧ MayOmitChecksum ctx d.srcPort))
+     (x = noChecksum ∧ MayOmitChecksum ctx d.srcPort d.dstPort))
+
+/-- An encoding with the SHOULD NOT of RFC 8085 5.1 added: "A UDP sender
+SHOULD NOT use a source port value of zero." RFC 768 allows the zero
+("If not used, a value of zero is inserted"), so `Encodes` alone permits
+it; this is the recommended behavior. -/
+def EncodesRecommended (ctx : SendCtx) (d : Datagram) (out : Bytes) : Prop :=
+  Encodes ctx d out ∧ d.srcPort ≠ 0
 
 /-! ## Facts about the spec itself -/
 
@@ -590,36 +752,64 @@ def Encodes (ctx : SendCtx) (d : Datagram) (out : Bytes) : Prop :=
 (RFC 8200 8.1). This helper does not assert recommended reception. -/
 theorem rejectWithoutLogs {ctx : RecvCtx} {b : Bytes} {e : RecvError}
     (h : RejectAllowed ctx b e) : Receive ctx b (.reject e false false) :=
-  ⟨h, Or.inl rfl, fun _ => rfl⟩
+  ⟨h, Or.inl rfl⟩
+
+/-- An allowed discard, with the zero-checksum error logged apart from the
+standard log exactly when the packet has it (RFC 8200 8.1; RFC 6936
+section 4, items 8 and 9), is recommended reception. -/
+theorem rejectRecommended {ctx : RecvCtx} {b : Bytes} {e : RecvError}
+    (h : RejectAllowed ctx b e) : ∃ zeroLogged, ReceiveRecommended ctx b (.reject e false zeroLogged) := by
+  classical
+  by_cases hz : ZeroChecksumError ctx b
+  · refine ⟨true, ⟨h, Or.inr hz⟩, fun _ e' l z ho => ?_⟩
+    cases ho
+    exact ⟨rfl, fun _ => rfl⟩
+  · exact ⟨false, ⟨h, Or.inl rfl⟩, fun hz' => absurd hz' hz⟩
+
+/-- An accepted datagram has no zero-checksum error to log. -/
+theorem acceptRecommended {ctx : RecvCtx} {b : Bytes} {d : Delivered}
+    (h : AcceptAllowed ctx b d) : ReceiveRecommended ctx b (.accept d) :=
+  ⟨h, fun _ _ _ _ ho => by cases ho⟩
+
+/-- Every byte input has a recommended outcome for a coherent IP delivery
+context (RFC 768; RFC 1122 3.2.1.3 and 4.1.3.5). -/
+theorem receiveRecommended_total (ctx : RecvCtx) (b : Bytes) (hi : SpecificDestinationValid ctx) :
+    ∃ o, ReceiveRecommended ctx b o := by
+  classical
+  have rej : ∀ e, RejectAllowed ctx b e → ∃ o, ReceiveRecommended ctx b o := fun e h =>
+    (rejectRecommended h).elim fun z hz => ⟨_, hz⟩
+  cases hs : ctx.sourceInvalid
+  · cases hp : parseHeader b with
+    | none => exact rej .truncatedHeader hp
+    | some h =>
+      by_cases hmin : h.length < headerLen
+      · exact rej .lengthBelowMinimum ⟨h, hp, hmin⟩
+      by_cases hmax : b.length < h.length
+      · exact rej .lengthExceedsPayload ⟨h, hp, hmax⟩
+      have hl : LengthOk b h := ⟨by omega, by omega⟩
+      by_cases hz : h.checksum = noChecksum
+      · by_cases hperm : ZeroChecksumPermitted ctx h.dstPort
+        · by_cases hav : ZeroChecksumAddressesValid ctx h.dstPort
+          · cases hr : RefusesNoChecksum ctx
+            · exact ⟨.accept (Delivered.mk (replyPort h.srcPort) h.dstPort (datagramData b h)
+                  ctx.addrs false ctx.specificDestination),
+                acceptRecommended ⟨h, hp, hl, hs, Or.inr ⟨hz, hperm, hav, hr, rfl⟩, rfl, rfl, rfl,
+                  rfl, rfl, hi⟩⟩
+            · exact rej .noChecksumRefused ⟨h, hp, hz, hperm, hr⟩
+          · exact rej .zeroChecksumAddresses ⟨h, hp, hz, hperm, hav⟩
+        · exact rej .zeroChecksumIPv6 ⟨h, hp, hz, hperm⟩
+      · by_cases hm : ChecksumMatches ctx b h
+        · exact ⟨.accept (Delivered.mk (replyPort h.srcPort) h.dstPort (datagramData b h) ctx.addrs
+              true ctx.specificDestination),
+            acceptRecommended ⟨h, hp, hl, hs, Or.inl ⟨hz, hm, rfl⟩, rfl, rfl, rfl, rfl, rfl, hi⟩⟩
+        · exact rej .checksumMismatch ⟨h, hp, hl, hz, hm⟩
+  · exact rej .invalidSource hs
 
 /-- Every byte input has an allowed outcome for a coherent IP delivery
 context (RFC 768; RFC 1122 3.2.1.3 and 4.1.3.5). -/
 theorem receive_total (ctx : RecvCtx) (b : Bytes) (hi : SpecificDestinationValid ctx) :
-    ∃ o, Receive ctx b o := by
-  classical
-  cases hs : ctx.sourceInvalid
-  · cases hp : parseHeader b with
-    | none => exact ⟨.reject .truncatedHeader false false, rejectWithoutLogs hp⟩
-    | some h =>
-      by_cases hmin : h.length < headerLen
-      · exact ⟨.reject .lengthBelowMinimum false false, rejectWithoutLogs ⟨h, hp, hmin⟩⟩
-      by_cases hmax : b.length < h.length
-      · exact ⟨.reject .lengthExceedsPayload false false, rejectWithoutLogs ⟨h, hp, hmax⟩⟩
-      have hl : LengthOk b h := ⟨by omega, by omega⟩
-      by_cases hz : h.checksum = noChecksum
-      · by_cases hperm : ZeroChecksumPermitted ctx h.dstPort
-        · cases hr : RefusesNoChecksum ctx
-          · exact ⟨.accept (Delivered.mk (replyPort h.srcPort) h.dstPort (datagramData b h) ctx.addrs false
-                ctx.specificDestination),
-              h, hp, hl, hs, Or.inr ⟨hz, hperm, hr, rfl⟩, rfl, rfl, rfl, rfl, rfl, hi⟩
-          · exact ⟨.reject .noChecksumRefused false false, rejectWithoutLogs ⟨h, hp, hz, hperm, hr⟩⟩
-        · exact ⟨.reject .zeroChecksumIPv6 false false, rejectWithoutLogs ⟨h, hp, hz, hperm⟩⟩
-      · by_cases hm : ChecksumMatches ctx b h
-        · exact ⟨.accept (Delivered.mk (replyPort h.srcPort) h.dstPort (datagramData b h) ctx.addrs true
-              ctx.specificDestination),
-            h, hp, hl, hs, Or.inl ⟨hz, hm, rfl⟩, rfl, rfl, rfl, rfl, rfl, hi⟩
-        · exact ⟨.reject .checksumMismatch false false, rejectWithoutLogs ⟨h, hp, hl, hz, hm⟩⟩
-  · exact ⟨.reject .invalidSource false false, rejectWithoutLogs hs⟩
+    ∃ o, Receive ctx b o :=
+  (receiveRecommended_total ctx b hi).elim fun o h => ⟨o, h.1⟩
 
 /-! ## Worked example
 
@@ -670,7 +860,7 @@ example : Receive (exRecvCtx false)
     (layout exDatagram 0)
     (.accept (Delivered.mk (some 1234) 53 [97, 98, 99] exAddrs false exDst)) :=
   ⟨⟨1234, 53, 11, 0⟩, by decide, ⟨by decide, by decide⟩, rfl,
-    Or.inr ⟨rfl, Or.inl rfl, rfl, rfl⟩, rfl, rfl, by decide, rfl, rfl, rfl⟩
+    Or.inr ⟨rfl, Or.inl rfl, Or.inl rfl, rfl, rfl⟩, rfl, rfl, by decide, rfl, rfl, rfl⟩
 
 example : ¬ Receive (exRecvCtx false)
     (layout exDatagram 0) (.reject .noChecksumRefused false false) := by
@@ -686,7 +876,7 @@ example : Receive (exRecvCtx false)
     (layout { exDatagram with srcPort := 0 } 0)
     (.accept (Delivered.mk none 53 [97, 98, 99] exAddrs false exDst)) :=
   ⟨⟨0, 53, 11, 0⟩, by decide, ⟨by decide, by decide⟩, rfl,
-    Or.inr ⟨rfl, Or.inl rfl, rfl, rfl⟩, by decide, rfl, by decide, rfl, rfl, rfl⟩
+    Or.inr ⟨rfl, Or.inl rfl, Or.inl rfl, rfl, rfl⟩, by decide, rfl, by decide, rfl, rfl, rfl⟩
 
 example : ¬ Receive (exRecvCtx false)
     (layout { exDatagram with srcPort := 0 } 0)
@@ -717,6 +907,7 @@ example (e : RecvError) : ¬ RejectAllowed (exRecvCtx false) (layout exDatagram 
   · rintro ⟨h, hh, _, _, hm⟩
     rw [hp] at hh; cases hh; exact hm (by decide +kernel)
   · rintro ⟨_, _, _, h6⟩; exact h6 (Or.inl rfl)
+  · rintro ⟨_, _, _, _, hv⟩; exact hv (Or.inl rfl)
   · rintro ⟨_, _, _, _, hr⟩; cases hr
   · intro h; cases h
 
@@ -731,15 +922,15 @@ example (d : Delivered) (refuse : Bool) :
   rintro ⟨h, hp, _, _, (⟨hz, _⟩ | ⟨_, h6, _⟩), _⟩
   · have e : parseHeader (layout exDatagram 0) = some ⟨1234, 53, 11, 0⟩ := by decide
     rw [e] at hp; cases hp; exact hz rfl
-  · rcases h6 with h6 | ⟨_, ht⟩
+  · rcases h6 with h6 | ht
     · cases h6
-    · cases ht
+    · exact Bool.false_ne_true ht
 
-example (off : Bool) (port : Nat) :
-    ¬ MayOmitChecksum { addrs := exAddrs6, checksumOff := off } port := by
-  rintro ⟨_, (⟨h6, _⟩ | ⟨_, _, ht⟩)⟩
+example (off : Bool) (port peer : Nat) :
+    ¬ MayOmitChecksum { addrs := exAddrs6, checksumOff := off } port peer := by
+  rintro ⟨_, (⟨h6, _⟩ | ⟨_, ht, _⟩)⟩
   · cases h6
-  · cases ht
+  · exact Bool.false_ne_true ht
 
 /-! ## Boundary examples from the RFC rules -/
 
@@ -758,20 +949,51 @@ example : routingAddrs exAddrs6
     [⟨List.replicate 15 0 ++ [3], rfl⟩, ⟨List.replicate 15 0 ++ [4], rfl⟩] =
     .v6 (List.replicate 15 0 ++ [1]) (List.replicate 15 0 ++ [4]) rfl rfl := rfl
 
+/-- One port enabled for a tunnel mode: the single-port range of RFC 6936
+section 5, item 1. -/
+private def exEnable (mode : TunnelMode) (port : Nat) (h : port < 65535 := by decide) :
+    TunnelEnable :=
+  ⟨mode, port, port, Nat.le_refl _, by omega, by omega⟩
+
 /-- The tunnel application contract is a fixed assumption for these
 examples, not an assertion of safety for a deployed tunnel. Only local
 port 53 is enabled (RFC 6936 section 4, item 6). -/
 private def exTunnelCtx (mode : TunnelMode) : RecvCtx :=
   { addrs := exAddrs6, sourceInvalid := false, refuseNoChecksum := true,
-    tunnelPorts := fun port => if port.val = 53 then some mode else none }
+    tunnelPorts := [exEnable mode 53] }
 
-/-- An enabled IPv6 port accepts zero checksums, irrespective of the
-IPv4 refusal option (RFC 6936 section 4, items 5 through 8). -/
-example (mode : TunnelMode) : Receive (exTunnelCtx mode) (layout exDatagram 0)
-    (.accept (Delivered.mk (some 1234) 53 [97, 98, 99] exAddrs6 false exAddrs6.dst)) :=
+/-- An enabled IPv6 port accepts zero checksums from addresses its tunnel
+application finds valid, irrespective of the IPv4 refusal option (RFC 6936
+section 4, items 5 through 8; RFC 8085 3.4.1). -/
+example (mode : TunnelMode) (valid : mode.addressesValid exAddrs6 = true) :
+    Receive (exTunnelCtx mode) (layout exDatagram 0)
+      (.accept (Delivered.mk (some 1234) 53 [97, 98, 99] exAddrs6 false exAddrs6.dst)) :=
   ⟨⟨1234, 53, 11, 0⟩, by decide, ⟨by decide, by decide⟩, rfl,
-    Or.inr ⟨rfl, Or.inr ⟨by decide, rfl⟩, rfl, rfl⟩,
+    Or.inr ⟨rfl, Or.inr rfl, Or.inr valid, rfl, rfl⟩,
     rfl, rfl, by decide, rfl, rfl, rfl⟩
+
+/-- The same datagram from or to an address the tunnel application's check
+refuses is discarded and never accepted (RFC 8085 3.4.1: "MUST discard any
+packet for which this check fails"). -/
+example (mode : TunnelMode) (invalid : mode.addressesValid exAddrs6 = false) :
+    Receive (exTunnelCtx mode) (layout exDatagram 0)
+      (.reject .zeroChecksumAddresses false false) := by
+  apply rejectWithoutLogs
+  refine ⟨⟨1234, 53, 11, 0⟩, by decide, rfl, Or.inr rfl, ?_⟩
+  rintro (h | h)
+  · cases h
+  · exact Bool.false_ne_true (invalid ▸ h)
+
+example (mode : TunnelMode) (invalid : mode.addressesValid exAddrs6 = false) (d : Delivered) :
+    ¬ Receive (exTunnelCtx mode) (layout exDatagram 0) (.accept d) := by
+  rintro ⟨h, hp, _, _, (⟨hz, _⟩ | ⟨_, _, hv, _⟩), _⟩
+  · have e : parseHeader (layout exDatagram 0) = some ⟨1234, 53, 11, 0⟩ := by decide
+    rw [e] at hp; cases hp; exact hz rfl
+  · have e : parseHeader (layout exDatagram 0) = some ⟨1234, 53, 11, 0⟩ := by decide
+    rw [e] at hp; cases hp
+    rcases hv with h6 | hv
+    · cases h6
+    · exact Bool.false_ne_true (invalid ▸ hv)
 
 /-- An adjacent, unconfigured port still rejects zero checksums
 (RFC 8200 8.1; RFC 6936 section 4, item 6). -/
@@ -779,9 +1001,9 @@ example (mode : TunnelMode) : Receive (exTunnelCtx mode)
     (layout { exDatagram with dstPort := 54 } 0) (.reject .zeroChecksumIPv6 false false) := by
   apply rejectWithoutLogs
   refine ⟨⟨1234, 54, 11, 0⟩, by decide, rfl, ?_⟩
-  rintro (h | ⟨_, h⟩)
+  rintro (h | h)
   · cases h
-  · cases h
+  · exact Bool.false_ne_true h
 
 /-- Tunnel mode never bypasses verification of a nonzero checksum
 (RFC 6936 section 4, item 7). -/
@@ -798,23 +1020,52 @@ example (mode : TunnelMode) : Receive (exTunnelCtx mode)
     Or.inl ⟨by decide +kernel, by unfold ChecksumMatches exTunnelCtx; dsimp; decide +kernel, rfl⟩,
     rfl, rfl, by decide, rfl, rfl, rfl⟩
 
-/-- A sending tunnel port permits omission, but a per-datagram request
-always prevents it (RFC 6936 section 4, items 3 and 4). -/
+/-- A sending tunnel port permits omission toward a port the receiving
+endpoint has enabled, but a per-datagram request always prevents it
+(RFC 6936 section 4, items 3 and 4; section 5, item 1). -/
 example (mode : TunnelMode) : MayOmitChecksum
-    { addrs := exAddrs6,
-      tunnelPorts := fun port => if port.val = 1234 then some mode else none } 1234 :=
-  ⟨rfl, Or.inr ⟨rfl, by decide, rfl⟩⟩
+    { addrs := exAddrs6, tunnelPorts := [exEnable mode 1234],
+      receiverTunnelPorts := [exEnable mode 53] } 1234 53 :=
+  ⟨rfl, Or.inr ⟨rfl, rfl, rfl⟩⟩
 
-example (ctx : SendCtx) (port : Nat) (h : ctx.requireChecksum = true) :
-    ¬ MayOmitChecksum ctx port := by
+/-- Enabled at the sending endpoint only, the flow keeps its checksums
+(RFC 6936 section 5, item 1: "at the sending and receiving endpoints"). -/
+example (mode : TunnelMode) : ¬ MayOmitChecksum
+    { addrs := exAddrs6, tunnelPorts := [exEnable mode 1234] } 1234 53 := by
+  rintro ⟨_, (⟨h, _⟩ | ⟨_, _, h⟩)⟩
+  · cases h
+  · exact Bool.false_ne_true h
+
+example (ctx : SendCtx) (port peer : Nat) (h : ctx.requireChecksum = true) :
+    ¬ MayOmitChecksum ctx port peer := by
   rintro ⟨hfalse, _⟩
   rw [h] at hfalse
   cases hfalse
 
 /-- Default construction enables checksumming over IPv4 as well
 (RFC 1122 4.1.3.4). -/
-example (port : Nat) : ¬ MayOmitChecksum { addrs := exAddrs } port := by
+example (port peer : Nat) : ¬ MayOmitChecksum { addrs := exAddrs } port peer := by
   rintro ⟨_, (⟨_, h⟩ | ⟨h, _⟩)⟩ <;> cases h
+
+/-- No enablement covers every port (RFC 6936 section 5, item 1: "only for
+a specific port or port range"). -/
+example (e : TunnelEnable) : ∃ port, port < 65536 ∧ ¬ (e.low ≤ port ∧ port ≤ e.high) := by
+  have := e.specific
+  have := e.inRange
+  by_cases h : e.low = 0
+  · exact ⟨65535, by omega, by omega⟩
+  · exact ⟨0, by omega, by omega⟩
+
+/-- RFC 8085 5.1: the worked datagram has a source port, so its encoding is
+the recommended one; the same datagram from port zero is an encoding RFC 768
+allows and RFC 8085 recommends against. -/
+example : EncodesRecommended { addrs := exAddrs } exDatagram (layout exDatagram 0x4A37) :=
+  ⟨⟨by decide +kernel, by decide +kernel, by decide +kernel, 0x4A37, rfl,
+    Or.inl (by decide +kernel)⟩, by decide⟩
+
+example (out : Bytes) :
+    ¬ EncodesRecommended { addrs := exAddrs } { exDatagram with srcPort := 0 } out :=
+  fun h => h.2 rfl
 
 /-- A second defect does not erase the zero-checksum logging
 recommendation (RFC 8200 8.1). -/
@@ -822,35 +1073,51 @@ example : Receive { addrs := exAddrs6, sourceInvalid := false }
     [0, 0, 0, 53, 0, 7, 0, 0] (.reject .lengthBelowMinimum false false) :=
   rejectWithoutLogs ⟨⟨0, 53, 7, 0⟩, rfl, by decide⟩
 
+private theorem exZeroError (length : UInt8) :
+    ZeroChecksumError { addrs := exAddrs6, sourceInvalid := false }
+      [0, 0, 0, 53, 0, length, 0, 0] :=
+  ⟨⟨0, 53, be16 0 length, 0⟩, rfl, rfl, rfl, fun ht => Bool.false_ne_true ht⟩
+
 example (logged : Bool) : ¬ ReceiveRecommended { addrs := exAddrs6, sourceInvalid := false }
     [0, 0, 0, 53, 0, 7, 0, 0] (.reject .lengthBelowMinimum logged false) := by
   intro h
-  apply h.2 ?_ .lengthBelowMinimum logged rfl
-  refine ⟨⟨0, 53, 7, 0⟩, rfl, rfl, rfl, ?_⟩
-  rintro ⟨_, ht⟩
-  cases ht
+  exact Bool.false_ne_true (h.2 (exZeroError 7) .lengthBelowMinimum logged false rfl).1
 
 example : ReceiveRecommended { addrs := exAddrs6, sourceInvalid := false }
     [0, 0, 0, 53, 0, 7, 0, 0] (.reject .lengthBelowMinimum true true) := by
-  have he : ZeroChecksumError { addrs := exAddrs6, sourceInvalid := false }
-      [0, 0, 0, 53, 0, 7, 0, 0] := by
-    refine ⟨⟨0, 53, 7, 0⟩, rfl, rfl, rfl, ?_⟩
-    rintro ⟨_, ht⟩
-    cases ht
-  refine ⟨⟨⟨⟨0, 53, 7, 0⟩, rfl, by decide⟩, Or.inr he, ?_⟩, ?_⟩
-  · intro h; cases h
-  · intro _ e logged h; cases h
+  refine ⟨⟨⟨⟨0, 53, 7, 0⟩, rfl, by decide⟩, Or.inr (exZeroError 7)⟩, ?_⟩
+  intro _ e logged zeroLogged h
+  cases h
+  exact ⟨rfl, fun h => by cases h⟩
+
+/-- A discard whose reason is the zero checksum is logged apart from the
+standard log, not in it (RFC 6936 section 4, item 9). -/
+example : ReceiveRecommended { addrs := exAddrs6, sourceInvalid := false }
+    [0, 0, 0, 53, 0, 8, 0, 0] (.reject .zeroChecksumIPv6 false true) := by
+  refine ⟨⟨⟨⟨0, 53, 8, 0⟩, rfl, rfl, ?_⟩, Or.inr (exZeroError 8)⟩, ?_⟩
+  · rintro (h | h)
+    · cases h
+    · exact Bool.false_ne_true h
+  · intro _ e logged zeroLogged h
+    cases h
+    exact ⟨rfl, fun _ => rfl⟩
+
+example (zeroLogged : Bool) :
+    ¬ ReceiveRecommended { addrs := exAddrs6, sourceInvalid := false }
+      [0, 0, 0, 53, 0, 8, 0, 0] (.reject .zeroChecksumIPv6 true zeroLogged) := by
+  intro h
+  exact Bool.false_ne_true ((h.2 (exZeroError 8) .zeroChecksumIPv6 true zeroLogged rfl).2 rfl).symm
 
 /-- An enabled tunnel port cannot log a checksum-zero error, whatever
 other rejection reason it selects (RFC 6936 section 4, item 8). -/
 example (mode : TunnelMode) (e : RecvError) (logged : Bool) :
     ¬ Receive (exTunnelCtx mode) (layout exDatagram 0) (.reject e logged true) := by
-  rintro ⟨_, (h | ⟨header, hp, _, _, hn⟩), _⟩
+  rintro ⟨_, (h | ⟨header, hp, _, _, hn⟩)⟩
   · cases h
   · have hp' : parseHeader (layout exDatagram 0) = some ⟨1234, 53, 11, 0⟩ := by decide
     rw [hp'] at hp
     cases hp
-    exact hn ⟨by decide, rfl⟩
+    exact hn rfl
 
 /-- Multicast uses the group in the checksum, but a local interface
 address for specific-destination delivery (RFC 1122 3.2.1.3, 4.1.3.5). -/
@@ -863,7 +1130,7 @@ private def exMulticastCtx : RecvCtx :=
 example : Receive exMulticastCtx (layout exDatagram 0)
     (.accept (Delivered.mk (some 1234) 53 [97, 98, 99] exMulticastAddrs false exSrc)) :=
   ⟨⟨1234, 53, 11, 0⟩, by decide, ⟨by decide, by decide⟩, rfl,
-    Or.inr ⟨rfl, Or.inl rfl, rfl, rfl⟩, rfl, rfl, by decide, rfl, rfl,
+    Or.inr ⟨rfl, Or.inl rfl, Or.inl rfl, rfl, rfl⟩, rfl, rfl, by decide, rfl, rfl,
     ⟨rfl, by simp [exMulticastCtx]⟩⟩
 
 example : ¬ SpecificDestinationValid
@@ -1080,15 +1347,17 @@ owns this structure; provers do not edit it.
 * `decodeHeader`: the read is `decodeHeader` on every input.
 * `encodeHeaderSound`, `encodeHeaderComplete`: the write gives `headerBytes`
   for exactly the writable headers.
-* `receive`: every received payload gets an outcome `Receive` allows, given
-  IP's facts (`IpDelivery`). `receive_total` shows one always exists.
+* `receive`: every received payload gets an outcome `Receive` allows, with
+  the zero-checksum logging the RFCs recommend (`ReceiveRecommended`), given
+  IP's facts (`IpDelivery`). `receiveRecommended_total` shows one always
+  exists.
 * `sendSound`, `sendComplete`: `send` gives only allowed encodings, and gives
   one whenever one exists (`encodes_iff_fits`: whenever the datagram fits). -/
 structure Obligations (c : Codec) : Prop where
   decodeHeader : ∀ b, c.decodeHeader b = decodeHeader b
   encodeHeaderSound : ∀ h out, c.encodeHeader h = some out → h.Writable ∧ out = headerBytes h
   encodeHeaderComplete : ∀ h, h.Writable → c.encodeHeader h = some (headerBytes h)
-  receive : ∀ ctx b, IpDelivery ctx → Receive ctx b (c.receive ctx b)
+  receive : ∀ ctx b, IpDelivery ctx → ReceiveRecommended ctx b (c.receive ctx b)
   sendSound : ∀ ctx d out, c.send ctx d = some out → Encodes ctx d out
   sendComplete : ∀ ctx d, d.Fits → (c.send ctx d).isSome = true
 
@@ -1099,7 +1368,7 @@ theorem obligations_satisfiable : ∃ c, Obligations c := by
   refine ⟨{ decodeHeader := decodeHeader
             encodeHeader := fun h => if h.Writable then some (headerBytes h) else none
             receive := fun ctx b =>
-              if hi : IpDelivery ctx then Classical.choose (receive_total ctx b hi)
+              if hi : IpDelivery ctx then Classical.choose (receiveRecommended_total ctx b hi)
               else .reject .invalidSource false false
             send := fun ctx d =>
               if d.Fits then
@@ -1114,7 +1383,7 @@ theorem obligations_satisfiable : ∃ c, Obligations c := by
     simp [hw]
   · intro ctx b hi
     simp only [hi, ↓reduceDIte]
-    exact Classical.choose_spec (receive_total ctx b hi)
+    exact Classical.choose_spec (receiveRecommended_total ctx b hi)
   · intro ctx d out he
     dsimp only at he
     split at he

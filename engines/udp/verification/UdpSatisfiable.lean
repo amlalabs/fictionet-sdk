@@ -30,19 +30,10 @@ namespace UdpSatisfiable
 /-! ## The protocol: a codec -/
 
 /-- `Udp.TunnelEnabled` as a test. -/
-def tunnelEnabled (ports : Udp.TunnelPorts) (port : Nat) : Bool :=
-  if h : port < 65536 then (ports ⟨port, h⟩).isSome else false
+def tunnelEnabled (ports : Udp.TunnelPorts) (port : Nat) : Bool := (ports.modeAt port).isSome
 
 theorem tunnelEnabled_iff (ports : Udp.TunnelPorts) (port : Nat) :
-    tunnelEnabled ports port = true ↔ Udp.TunnelEnabled ports port := by
-  unfold tunnelEnabled Udp.TunnelEnabled
-  split
-  · rename_i h
-    exact ⟨fun e => ⟨h, e⟩, fun ⟨_, e⟩ => e⟩
-  · rename_i h
-    constructor
-    · intro e; cases e
-    · rintro ⟨h', _⟩; exact absurd h' h
+    tunnelEnabled ports port = true ↔ Udp.TunnelEnabled ports port := Iff.rfl
 
 /-- `Udp.ZeroChecksumPermitted` as a test. -/
 def zeroPermitted (ctx : Udp.RecvCtx) (port : Nat) : Bool :=
@@ -52,6 +43,15 @@ theorem zeroPermitted_iff (ctx : Udp.RecvCtx) (port : Nat) :
     zeroPermitted ctx port = true ↔ Udp.ZeroChecksumPermitted ctx port := by
   unfold zeroPermitted Udp.ZeroChecksumPermitted
   rw [← tunnelEnabled_iff]
+  cases ctx.addrs.isV6 <;> simp
+
+/-- `Udp.ZeroChecksumAddressesValid` as a test. -/
+def zeroAddressesValid (ctx : Udp.RecvCtx) (port : Nat) : Bool :=
+  !ctx.addrs.isV6 || (ctx.tunnelPorts.modeAt port).any (fun m => m.addressesValid ctx.addrs)
+
+theorem zeroAddressesValid_iff (ctx : Udp.RecvCtx) (port : Nat) :
+    zeroAddressesValid ctx port = true ↔ Udp.ZeroChecksumAddressesValid ctx port := by
+  unfold zeroAddressesValid Udp.ZeroChecksumAddressesValid
   cases ctx.addrs.isV6 <;> simp
 
 /-- `Udp.ZeroChecksumError` as a test. -/
@@ -90,7 +90,8 @@ def meaning (ctx : Udp.RecvCtx) (b : Udp.Bytes) (h : Udp.Header) (checked : Bool
     ctx.specificDestination
 
 /-- The receive decision: the first rule that applies, in the order RFC 1122
-4.1.3.6, RFC 768 Format and Fields, RFC 8200 8.1 and RFC 1122 4.1.3.4. -/
+4.1.3.6, RFC 768 Format and Fields, RFC 8200 8.1, RFC 8085 3.4.1 and RFC 1122
+4.1.3.4. -/
 def decision (ctx : Udp.RecvCtx) (b : Udp.Bytes) : Except Udp.RecvError Udp.Delivered :=
   if ctx.sourceInvalid then .error .invalidSource
   else match Udp.parseHeader b with
@@ -100,19 +101,22 @@ def decision (ctx : Udp.RecvCtx) (b : Udp.Bytes) : Except Udp.RecvError Udp.Deli
       else if b.length < h.length then .error .lengthExceedsPayload
       else if h.checksum = Udp.noChecksum then
         if zeroPermitted ctx h.dstPort then
-          if Udp.RefusesNoChecksum ctx then .error .noChecksumRefused
-          else .ok (meaning ctx b h false)
+          if zeroAddressesValid ctx h.dstPort then
+            if Udp.RefusesNoChecksum ctx then .error .noChecksumRefused
+            else .ok (meaning ctx b h false)
+          else .error .zeroChecksumAddresses
         else .error .zeroChecksumIPv6
       else if Udp.ChecksumMatches ctx b h then .ok (meaning ctx b h true)
       else .error .checksumMismatch
 
 /-- Receiving: the decision, with an IPv6 zero checksum on an unconfigured
 port logged whatever reason is chosen (RFC 8200 8.1 "should log the
-error"; RFC 6936 section 4 item 8). -/
+error"; RFC 6936 section 4 item 8), apart from the standard log, which this
+codec does not write (RFC 6936 section 4 item 9). -/
 def receive (ctx : Udp.RecvCtx) (b : Udp.Bytes) : Udp.Outcome :=
   match decision ctx b with
   | .ok d => .accept d
-  | .error e => .reject e (zeroError ctx b) (zeroError ctx b)
+  | .error e => .reject e false (zeroError ctx b)
 
 theorem decision_sound (ctx : Udp.RecvCtx) (b : Udp.Bytes) (hi : Udp.IpDelivery ctx) :
     (∀ d, decision ctx b = .ok d → Udp.AcceptAllowed ctx b d) ∧
@@ -149,16 +153,25 @@ theorem decision_sound (ctx : Udp.RecvCtx) (b : Udp.Bytes) (hi : Udp.IpDelivery 
             rw [← zeroPermitted_iff, hperm] at hp'; cases hp'
         · have hp' := (zeroPermitted_iff ctx h.dstPort).mp hperm
           simp only [↓reduceIte]
-          cases hr : Udp.RefusesNoChecksum ctx
+          cases hav : zeroAddressesValid ctx h.dstPort
           · simp only [Bool.false_eq_true, ↓reduceIte]
             refine ⟨fun d e => ?_, fun e he => ?_⟩
             · cases e
-              exact ⟨h, hp, hl, hs, Or.inr ⟨hz, hp', hr, rfl⟩, rfl, rfl, rfl, rfl, rfl, hi⟩
             · cases he
-          · simp only [↓reduceIte]
-            refine ⟨fun d e => ?_, fun e he => ?_⟩
-            · cases e
-            · cases he; exact ⟨h, hp, hz, hp', hr⟩
+              refine ⟨h, hp, hz, hp', fun hv' => ?_⟩
+              rw [← zeroAddressesValid_iff, hav] at hv'; cases hv'
+          · have hav' := (zeroAddressesValid_iff ctx h.dstPort).mp hav
+            simp only [↓reduceIte]
+            cases hr : Udp.RefusesNoChecksum ctx
+            · simp only [Bool.false_eq_true, ↓reduceIte]
+              refine ⟨fun d e => ?_, fun e he => ?_⟩
+              · cases e
+                exact ⟨h, hp, hl, hs, Or.inr ⟨hz, hp', hav', hr, rfl⟩, rfl, rfl, rfl, rfl, rfl, hi⟩
+              · cases he
+            · simp only [↓reduceIte]
+              refine ⟨fun d e => ?_, fun e he => ?_⟩
+              · cases e
+              · cases he; exact ⟨h, hp, hz, hp', hr⟩
       · simp only [hz, ↓reduceIte]
         by_cases hm : Udp.ChecksumMatches ctx b h
         · simp only [hm, ↓reduceIte]
@@ -182,22 +195,22 @@ theorem receive_allowed (ctx : Udp.RecvCtx) (b : Udp.Bytes) (hi : Udp.IpDelivery
   split
   · rename_i d hd; exact ha d hd
   · rename_i e he
-    refine ⟨hr e he, ?_, fun _ => rfl⟩
+    refine ⟨hr e he, ?_⟩
     cases hz : zeroError ctx b
     · exact Or.inl rfl
     · exact Or.inr ((zeroError_iff ctx b).mp hz)
 
-/-- The codec also follows the logging SHOULD of RFC 8200 8.1. -/
+/-- The codec also follows the logging SHOULDs of RFC 8200 8.1 and RFC 6936
+section 4 item 9. -/
 theorem receive_recommended (ctx : Udp.RecvCtx) (b : Udp.Bytes) (hi : Udp.IpDelivery ctx) :
     Udp.ReceiveRecommended ctx b (receive ctx b) := by
-  refine ⟨receive_allowed ctx b hi, fun hz e logged ho => ?_⟩
+  refine ⟨receive_allowed ctx b hi, fun hz e logged zeroLogged ho => ?_⟩
   have hzb := (zeroError_iff ctx b).mpr hz
   unfold receive at ho
   split at ho
   · cases ho
-  · injection ho with _ _ hl
-    rw [hzb] at hl
-    cases hl
+  · injection ho with _ hl hzl
+    exact ⟨by rw [← hzl, hzb], fun _ => hl.symm⟩
 
 instance (h : Udp.Header) : Decidable h.Writable := by
   unfold Udp.Header.Writable; infer_instance
@@ -207,15 +220,17 @@ instance (d : Udp.Datagram) : Decidable d.Fits := by
 
 /-- `Udp.MayOmitChecksum` as a test: the application's choice to omit the
 checksum is honored where the spec allows it. -/
-def mayOmit (ctx : Udp.SendCtx) (srcPort : Nat) : Bool :=
+def mayOmit (ctx : Udp.SendCtx) (srcPort dstPort : Nat) : Bool :=
   !ctx.requireChecksum &&
-    ((!ctx.addrs.isV6 && ctx.checksumOff) || (ctx.addrs.isV6 && tunnelEnabled ctx.tunnelPorts srcPort))
+    ((!ctx.addrs.isV6 && ctx.checksumOff) ||
+      (ctx.addrs.isV6 && tunnelEnabled ctx.tunnelPorts srcPort &&
+        tunnelEnabled ctx.receiverTunnelPorts dstPort))
 
-theorem mayOmit_sound (ctx : Udp.SendCtx) (srcPort : Nat) (h : mayOmit ctx srcPort = true) :
-    Udp.MayOmitChecksum ctx srcPort := by
+theorem mayOmit_sound (ctx : Udp.SendCtx) (srcPort dstPort : Nat)
+    (h : mayOmit ctx srcPort dstPort = true) : Udp.MayOmitChecksum ctx srcPort dstPort := by
   unfold mayOmit at h
   unfold Udp.MayOmitChecksum
-  rw [← tunnelEnabled_iff]
+  rw [← tunnelEnabled_iff, ← tunnelEnabled_iff]
   cases hr : ctx.requireChecksum <;> cases h6 : ctx.addrs.isV6 <;> cases ho : ctx.checksumOff <;>
     simp_all
 
@@ -223,7 +238,7 @@ theorem mayOmit_sound (ctx : Udp.SendCtx) (srcPort : Nat) (h : mayOmit ctx srcPo
 none where the application turned it off and the spec allows that. -/
 def send (ctx : Udp.SendCtx) (d : Udp.Datagram) : Option Udp.Bytes :=
   if d.Fits then
-    some (Udp.layout d (if mayOmit ctx d.srcPort then Udp.noChecksum
+    some (Udp.layout d (if mayOmit ctx d.srcPort d.dstPort then Udp.noChecksum
       else Udp.transmittedChecksum (Udp.computedChecksum ctx.checksumAddrs (Udp.layout d 0))))
   else none
 
@@ -234,7 +249,7 @@ def codec : Udp.Codec where
   send := send
 
 theorem codec_obligations : Udp.Obligations codec := by
-  refine ⟨fun _ => rfl, ?_, ?_, receive_allowed, ?_, ?_⟩
+  refine ⟨fun _ => rfl, ?_, ?_, receive_recommended, ?_, ?_⟩
   · intro h out he
     simp only [codec] at he
     split at he
@@ -249,7 +264,7 @@ theorem codec_obligations : Udp.Obligations codec := by
       cases he
       refine ⟨hf.1, hf.2.1, hf.2.2, _, rfl, ?_⟩
       split
-      · rename_i ho; exact Or.inr ⟨rfl, mayOmit_sound ctx d.srcPort ho⟩
+      · rename_i ho; exact Or.inr ⟨rfl, mayOmit_sound ctx d.srcPort d.dstPort ho⟩
       · exact Or.inl rfl
     · cases he
   · intro ctx d hf
@@ -437,9 +452,7 @@ theorem ipInput_fixed (s : State) (i : IpInput) :
     split
     · exact ⟨rfl, rfl, rfl⟩
     · split
-      · split
-        · split <;> exact ⟨rfl, rfl, rfl⟩
-        · exact ⟨rfl, rfl, rfl⟩
+      · split <;> exact ⟨rfl, rfl, rfl⟩
       · exact ⟨rfl, rfl, rfl⟩
 
 /-- Whether an action is a new view. -/
@@ -601,14 +614,14 @@ theorem engine_sends_encode (c : Config) (addresses : List Address) (ip : IpServ
 /-- Every datagram the engine queues for an application, from a datagram IP
 handed up as the interface states (`FromIp`), is an acceptance the protocol
 spec allows, with the meaning delivered (RFC 768, RFC 8200 8.1, RFC 1122
-4.1.3.4 to 4.1.3.6). -/
+4.1.3.4 to 4.1.3.6). `invalid` is IP's classification of invalid sources. -/
 theorem engine_delivers_accepted (st : State) (p : Datagram) (b : Binding) (r : Received)
-    (hf : FromIp st.addresses p)
+    (invalid : Address → Bool) (hf : FromIp st.addresses invalid p)
     (queued : (engine.step st (.ipStep (some (.datagram p)))).2.inbox b =
       st.inbox b ++ [.datagram r]) :
     ∃ addrs, UdpBridge.addrsOf p.source p.destination = some addrs ∧
-      Udp.Receive (UdpBridge.recvCtx p st.requireChecksum addrs st.addresses) (p.bytes.map toU)
-        (.accept (UdpBridge.deliveredOf r addrs)) := by
+      Udp.ReceiveRecommended (UdpBridge.recvCtx p st.requireChecksum addrs st.addresses invalid)
+        (p.bytes.map toU) (.accept (UdpBridge.deliveredOf r addrs)) := by
   simp only [engine, step, ipInput] at queued
   replace queued : (UdpSpec.receive st p).inbox b = st.inbox b ++ [.datagram r] := by
     split at queued
@@ -623,7 +636,7 @@ theorem engine_delivers_accepted (st : State) (p : Datagram) (b : Binding) (r : 
     have e := List.append_cancel_left queued
     simp only [List.cons.injEq, Delivery.datagram.injEq, and_true] at e
     subst e
-    exact UdpBridge.accepts_allowed st.addresses st.requireChecksum p r' hacc hf
+    exact UdpBridge.accepts_allowed st.addresses invalid st.requireChecksum p r' hacc hf
 
 /-- Both UDP specs can be met at once: the codec meets the protocol spec's
 obligations and its logging SHOULD, the engine meets the engine spec's, and
@@ -635,11 +648,11 @@ theorem udp_satisfiable :
     (∀ c addresses ip, SourceSound ip addresses → ∀ st, engine.start c addresses ip = some st →
       ∀ acts, (∀ v, Action.setHost v ∈ acts → SourceSound v.services v.addresses) →
       ∀ o, Observation.ip (some (.send o)) ∈ (engine.run st acts).1 → OnWire o) ∧
-    (∀ st p b r, FromIp st.addresses p →
+    (∀ st p b r invalid, FromIp st.addresses invalid p →
       (engine.step st (.ipStep (some (.datagram p)))).2.inbox b = st.inbox b ++ [.datagram r] →
       ∃ addrs, UdpBridge.addrsOf p.source p.destination = some addrs ∧
-        Udp.Receive (UdpBridge.recvCtx p st.requireChecksum addrs st.addresses) (p.bytes.map toU)
-          (.accept (UdpBridge.deliveredOf r addrs))) :=
+        Udp.ReceiveRecommended (UdpBridge.recvCtx p st.requireChecksum addrs st.addresses invalid)
+          (p.bytes.map toU) (.accept (UdpBridge.deliveredOf r addrs))) :=
   ⟨codec_obligations, receive_recommended, engine_obligations,
     fun c addresses ip sound st hs acts views o shown =>
       engine_sends_encode c addresses ip sound st hs acts views o shown,
@@ -766,16 +779,17 @@ def st1 : State := (engine.run st0 [.userStep (some (.bind none 1234)), .drainAn
 /-- Delivery, the receive buffer, and ICMP errors (RFC 768, RFC 1122 4.1.3.3):
 the reply is delivered and released; a second copy does not fit the 16-octet
 buffer, is dropped as `full` and released; an ICMP error is still queued
-behind the full buffer (`icmp_not_blocked_by_data`); a second one exceeds the
-report bound and is dropped as `full`. Reading the binding gives the
-datagram, then the report, then nothing. -/
+behind the full buffer (`icmp_passed_up`); with the binding's one report
+held, a second error is not taken and stays with IP
+(`full_reports_hold_input`), so none is discarded. Reading the binding gives
+the datagram, then the report, then nothing. -/
 theorem run_receive :
     (engine.run st1 [.ipStep (some (.datagram (reply 1234 [0x4A, 0x37]))), .drainIp,
       .ipStep (some (.datagram (reply 1234 [0x4A, 0x37]))), .drainIp,
       .ipStep (some (.icmp unreachableError)), .ipStep (some (.icmp unreachableError)),
       .drainUser k, .drainUser k, .drainUser k]).1 =
     [.stepped true, .ip (some .release), .stepped true, .ip (some .release),
-     .stepped true, .stepped true,
+     .stepped true, .stepped false,
      .delivery k (some (.datagram replyReceived)),
      .delivery k (some (.icmpError unreachableReport)),
      .delivery k none] := by
@@ -785,7 +799,7 @@ theorem run_receive_drops :
     (engine.run st1 [.ipStep (some (.datagram (reply 1234 [0x4A, 0x37]))), .drainIp,
       .ipStep (some (.datagram (reply 1234 [0x4A, 0x37]))), .drainIp,
       .ipStep (some (.icmp unreachableError)), .ipStep (some (.icmp unreachableError))]).2.drops
-      .full = 2 := by
+      .full = 1 := by
   decide +kernel
 
 /-- A corrupted datagram is silently discarded (RFC 1122 4.1.3.4): nothing is
@@ -883,13 +897,14 @@ theorem codec_receives :
       .reject .lengthExceedsPayload false false := by
   decide +kernel
 
-/-- The logging SHOULD: an IPv6 zero checksum is discarded and logged. -/
+/-- The logging SHOULDs: an IPv6 zero checksum is discarded and logged, apart
+from the standard log (RFC 8200 8.1; RFC 6936 section 4 items 8 and 9). -/
 theorem codec_logs_ipv6_zero :
     codec.receive
       { addrs := .v6 (List.replicate 15 0 ++ [1]) (List.replicate 15 0 ++ [2]) rfl rfl,
         sourceInvalid := false }
       [0x04, 0xD2, 0x00, 0x35, 0x00, 0x0B, 0, 0, 97, 98, 99] =
-      .reject .zeroChecksumIPv6 true true := by
+      .reject .zeroChecksumIPv6 false true := by
   decide +kernel
 
 theorem codec_header :
