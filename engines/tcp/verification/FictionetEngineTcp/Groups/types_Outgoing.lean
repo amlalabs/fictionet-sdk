@@ -56,4 +56,26 @@ inductive host.IpOutput (B : Type _) where
   host.IpOutput B
 | Advise : fictionet_core.endpoints.Advice → host.IpOutput B
 
+/-- [fictionet_engine_tcp::host::Lent]
+    Source: 'engines/tcp/src/host/mod.rs'
+    Visibility: public -/
+@[discriminant isize]
+inductive host.Lent (B : Type _) where
+| Send :
+  host.SocketPair →
+  types.IpOutput B →
+  Std.U8 →
+  Std.U32 →
+  host.Lent B
+| Advise : fictionet_core.endpoints.Advice → host.Lent B
+
+/-- [fictionet_engine_tcp::host::lent]:
+    Source: 'engines/tcp/src/host/mod.rs' -/
+def host.lent
+  {B : Type _} (output : host.IpOutput B) : Result (host.Lent B) := do
+  match output with
+  | host.IpOutput.Send pair request diffserv receiver_limit =>
+    ok (host.Lent.Send pair request diffserv receiver_limit)
+  | host.IpOutput.Advise advice => ok (host.Lent.Advise advice)
+
 end fictionet_engine_tcp

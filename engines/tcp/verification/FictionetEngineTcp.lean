@@ -65,6 +65,7 @@ public import FictionetEngineTcp.Groups.types_Command
 public import FictionetEngineTcp.Groups.host_ConnectError
 public import FictionetEngineTcp.Groups.host_CallError
 public import FictionetEngineTcp.Groups.types_Outgoing
+public import FictionetEngineTcp.Groups.host_Hand
 public import FictionetEngineTcp.Groups.host_DropReason
 public import FictionetEngineTcp.Groups.host_Config
 public import FictionetEngineTcp.Groups.host_Listener
@@ -128,6 +129,11 @@ public import FictionetEngineTcp.Groups.valid_segments
 public import FictionetEngineTcp.Groups.host_TcpHost_wake_of
 public import FictionetEngineTcp.Groups.host_TcpHost_pair_at
 public import FictionetEngineTcp.Groups.Tcp_Insts_Fictionet_coreSourceDownIpOutput_next
+public import FictionetEngineTcp.Groups.Tcp_ip_discard
+public import FictionetEngineTcp.Groups.host_TcpHost_hand_report
+public import FictionetEngineTcp.Groups.host_TcpHost_front_report
+public import FictionetEngineTcp.Groups.Tcp_ip_front
+public import FictionetEngineTcp.Groups.host_TcpHost_discard
 public import FictionetEngineTcp.Groups.types_Below
 public import FictionetEngineTcp.Groups.send_SentRing_impl_len
 public import FictionetEngineTcp.Groups.receive_Window_impl_ready
@@ -293,7 +299,7 @@ public import FictionetEngineTcp.Groups.host_TcpHost_max_sizes
 public import FictionetEngineTcp.Groups.host_TcpHost_Insts_Fictionet_coreSMIpInput_step_loop
 public import FictionetEngineTcp.Groups.host_TcpHost_Insts_Fictionet_coreSMCommand_step
 public import FictionetEngineTcp.Groups.host_TcpHost_Insts_Fictionet_coreSourceAnswer_next
-public import FictionetEngineTcp.Groups.host_TcpHost_Insts_Fictionet_coreSourceIpOutput_next_loop0
+public import FictionetEngineTcp.Groups.host_TcpHost_Insts_Fictionet_coreSourceIpOutput_next
 public import FictionetEngineTcp.Groups.host_TcpHost_Insts_Fictionet_coreWake_wake
 public import FictionetEngineTcp.Groups.Config_Insts_CoreCloneClone
 public import FictionetEngineTcp.Groups.Config_Insts_CoreDefaultDefault_default
