@@ -16,7 +16,7 @@ public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.receive_Window_clear_held_loop
 public import FictionetEngineTcp.Groups.rules_Tcp_ip_option_bytes
 public import FictionetEngineTcp.Groups.rules_has
-public import FictionetEngineTcp.Groups.types_Payload_Insts_CoreCloneClone_clone
+public import FictionetEngineTcp.Groups.types_Options_Insts_CoreCloneClone_clone
 public import FictionetEngineTcp.Groups.rules_syn_scale
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

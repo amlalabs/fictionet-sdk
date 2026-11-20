@@ -190,8 +190,14 @@ def send.Ranges.span
                 send.Ranges.part coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst corecloneCloneInst self j offset
                   i6
-              let p ← types.Payload.one coreconvertAsRefBSliceU8Inst o1
-              ok (p, services)
+              match o1 with
+              | none =>
+                send.Ranges.copied coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                  typesServicesInst self j offset count services
+              | some range =>
+                let p ← types.Payload.one coreconvertAsRefBSliceU8Inst range
+                ok (p, services)
             else
               let i6 ← lift (UScalar.cast .U64 first_len)
               let rest ← count - i6
@@ -206,12 +212,23 @@ def send.Ranges.span
                   send.Ranges.part coreconvertAsRefBSliceU8Inst
                     coreconvertAsMutBSliceU8Inst corecloneCloneInst self j
                     offset first_len
-                let i10 ← lift (UScalar.cast .Usize rest)
-                let o2 ←
-                  send.Ranges.part coreconvertAsRefBSliceU8Inst
-                    coreconvertAsMutBSliceU8Inst corecloneCloneInst self i7
-                    0#usize i10
-                ok ({ first := o1, second := o2 }, services)
+                match o1 with
+                | none =>
+                  send.Ranges.copied coreconvertAsRefBSliceU8Inst
+                    coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                    typesServicesInst self j offset count services
+                | some _ =>
+                  let i10 ← lift (UScalar.cast .Usize rest)
+                  let o2 ←
+                    send.Ranges.part coreconvertAsRefBSliceU8Inst
+                      coreconvertAsMutBSliceU8Inst corecloneCloneInst self i7
+                      0#usize i10
+                  match o2 with
+                  | none =>
+                    send.Ranges.copied coreconvertAsRefBSliceU8Inst
+                      coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                      typesServicesInst self j offset count services
+                  | some _ => ok ({ first := o1, second := o2 }, services)
               else
                 send.Ranges.copied coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst corecloneCloneInst

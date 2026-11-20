@@ -23,7 +23,7 @@ use fictionet_engine_tcp::host::{
 };
 use fictionet_engine_tcp::{
     Command as Call, IpOutput as Request, MAX_SACK, Notice, Options, Outgoing, Payload, Route,
-    SackBlock, Segment, State, Timestamps,
+    SackBlock, Segment, State, Timestamps, part_bytes,
 };
 use fictionet_engine_udp as udp_engine;
 
@@ -156,15 +156,15 @@ fn segment(rng: &mut Rng) -> Segment<Buf> {
         urgent: rng.next() as u16,
         options,
         payload: Payload {
-            first: octets(&text[..cut]),
-            second: octets(&text[cut..]),
+            first: Some(Piece::new(Buf(Rc::from(&text[..cut])))),
+            second: Some(Piece::new(Buf(Rc::from(&text[cut..])))),
         },
     }
 }
 
 fn text(s: &Segment<Buf>) -> Vec<u8> {
-    let mut out = s.payload.first.bytes().to_vec();
-    out.extend_from_slice(s.payload.second.bytes());
+    let mut out = part_bytes(&s.payload.first).to_vec();
+    out.extend_from_slice(part_bytes(&s.payload.second));
     out
 }
 

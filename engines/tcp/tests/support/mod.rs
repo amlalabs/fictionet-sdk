@@ -11,10 +11,10 @@ use std::rc::Rc;
 use std::vec::Vec;
 
 use fictionet_core::byte_stream::octets::Octets;
-use fictionet_core::{Down, SM, Source, Time, Up};
+use fictionet_core::{Down, Piece, SM, Source, Time, Up};
 use fictionet_engine_tcp::{
     Arrival, Below, Command, Config, IpOutput, Notice, Options, Outgoing, Payload, Route, Segment,
-    Services, State, Tcp, flags,
+    Services, State, Tcp, flags, part_bytes,
 };
 
 /// Octets the engine and the test share.
@@ -76,10 +76,15 @@ pub fn octets(bytes: &[u8]) -> Octets<Buf> {
     Octets::new(Buf(Rc::from(bytes)))
 }
 
+/// A range of a buffer holding `bytes`, as a segment carries it.
+pub fn piece(bytes: &[u8]) -> Piece<Buf> {
+    Piece::new(Buf(Rc::from(bytes)))
+}
+
 /// A segment's text, both pieces in order.
 pub fn text(payload: &Payload<Buf>) -> Vec<u8> {
-    let mut out = Vec::from(payload.first.bytes());
-    out.extend_from_slice(payload.second.bytes());
+    let mut out = Vec::from(part_bytes(&payload.first));
+    out.extend_from_slice(part_bytes(&payload.second));
     out
 }
 
@@ -95,7 +100,7 @@ pub fn segment(seq: u32, ack: u32, bits: u8, window: u16, payload: &[u8]) -> Seg
         payload: if payload.is_empty() {
             Payload::empty()
         } else {
-            Payload::one(octets(payload))
+            Payload::one(piece(payload))
         },
     }
 }

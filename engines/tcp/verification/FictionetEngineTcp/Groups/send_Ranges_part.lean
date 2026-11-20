@@ -2,7 +2,9 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.byte_stream_octets_Short
-public import FictionetCore.Groups.byte_stream_octets_Short_new
+public import FictionetCore.Groups.piece_Piece
+public import FictionetCore.Groups.piece_Piece_Insts_CoreCloneClone_clone
+public import FictionetCore.Groups.piece_Piece_Insts_Fictionet_coreSourceU8_skip
 public import FictionetCore.Groups.piece_Piece_truncate
 public import FictionetEngineTcp.Groups.send_Ranges
 public import FictionetEngineTcp.Groups.send_Ranges_slot
@@ -31,19 +33,27 @@ def send.Ranges.part
   core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
   B) (self : send.Ranges B SLOTS) (j : Std.Usize) (offset : Std.Usize)
   (count : Std.Usize) :
-  Result (fictionet_core.byte_stream.octets.Octets B)
+  Result (Option (fictionet_core.piece.Piece B))
   := do
   let «at» ←
     send.Ranges.slot coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       corecloneCloneInst self j
   let o ← Array.index_usize self.slots «at»
   match o with
-  | none =>
-    let s ← fictionet_core.byte_stream.octets.Short.new
-    ok (fictionet_core.byte_stream.octets.Octets.Short s)
-  | some octets =>
-    let i ← offset + count
-    fictionet_core.byte_stream.octets.Octets.part coreconvertAsRefBSliceU8Inst
-      corecloneCloneInst octets offset i
+  | none => ok none
+  | some o1 =>
+    match o1 with
+    | fictionet_core.byte_stream.octets.Octets.Range whole =>
+      let range ←
+        fictionet_core.piece.Piece.Insts.CoreCloneClone.clone
+          corecloneCloneInst whole
+      let range1 ←
+        fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8.skip
+          coreconvertAsRefBSliceU8Inst range offset
+      let range2 ←
+        fictionet_core.piece.Piece.truncate coreconvertAsRefBSliceU8Inst range1
+          count
+      ok (some range2)
+    | fictionet_core.byte_stream.octets.Octets.Short _ => ok none
 
 end fictionet_engine_tcp

@@ -43,6 +43,7 @@ use fictionet_engine_tcp::host::{
 };
 use fictionet_engine_tcp::{
     Arrival, Command as Call, IpOutput, Notice, Options, Payload, Route, SackBlock, Segment,
+    part_bytes, piece_of,
 };
 use fictionet_proto_ip::ip::{Ipv4, PutIpv4, ReadIpv4};
 use fictionet_proto_tcp::tcp::Header;
@@ -529,9 +530,9 @@ fn encode(sent: Output<Buf>) -> Option<Packet> {
     let (header_len, done) = h.emitter(options).expect("a header").emit(&mut bytes[20..]);
     assert!(done);
     let at = 20 + header_len;
-    let first = p.payload.first.bytes();
+    let first = part_bytes(&p.payload.first);
     bytes[at..at + first.len()].copy_from_slice(first);
-    bytes[at + first.len()..].copy_from_slice(p.payload.second.bytes());
+    bytes[at + first.len()..].copy_from_slice(part_bytes(&p.payload.second));
     let check = checksum(source, destination, &bytes[20..]);
     bytes[36..38].copy_from_slice(&check.to_be_bytes());
     Some(packet)
@@ -610,7 +611,7 @@ fn decode(packet: Packet) -> IpInput<Buf> {
     let segment = if end == packet.len() {
         segment(Payload::empty())
     } else {
-        segment(Payload::one(Octets::new(Buf(packet)).part(end, total)))
+        segment(Payload::one(piece_of(Buf(packet), end, total)))
     };
     IpInput::Segment(Incoming {
         source: Address::V4(u32::from_be_bytes(ip.source)),

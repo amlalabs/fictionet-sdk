@@ -3,11 +3,11 @@ module
 public import Aeneas
 public import FictionetCore.Groups.endpoints_Ip
 public import FictionetCore.Groups.net_header_Address
-public import FictionetCore.Groups.piece_Piece_Insts_CoreConvertAsRefSliceU8_as_ref
 public import FictionetEngineIp.Groups.buffer_Buffer
 public import FictionetEngineIp.Groups.engine_Send
 public import FictionetEngineTcp.Groups.host_Socket
 public import FictionetEngineTcp.Groups.types_Outgoing
+public import FictionetEngineTcp.Groups.types_part_bytes
 public import FictionetEngineIpTransport.Groups.DropReason
 public import FictionetEngineIpTransport.Groups.IpTransport
 public import FictionetEngineIpTransport.Groups.ip_address
@@ -58,11 +58,11 @@ def tcp.IpTransport.segment_send
   | some found =>
     let (area, options) := found
     let first ←
-      fictionet_core.byte_stream.octets.Octets.bytes
+      fictionet_engine_tcp.types.part_bytes
         fictionet_engine_ipbufferBufferInst.coreconvertAsRefSelfSliceU8Inst
         o.segment.payload.first
     let second ←
-      fictionet_core.byte_stream.octets.Octets.bytes
+      fictionet_engine_tcp.types.part_bytes
         fictionet_engine_ipbufferBufferInst.coreconvertAsRefSelfSliceU8Inst
         o.segment.payload.second
     let i ← wire.HEADER + options
