@@ -156,7 +156,7 @@ readiness. Rejection discards the attempted early-data output before reissuing w
 The lower boundary is the multiplexed stream service plus the HTTP/3 and QPACK codecs.
 Network HTTP/3 uses QUIC and proves setup provenance from TLS and origin checks.
 Simulation supplies explicit model assumptions; it does not claim network authentication.
-Frame corresponds to Http3Spec.Frame in protocols/http3/verification/spec:
+Frame corresponds to Http3Spec.Frame in ../../../rfc/http3:
 HEADERS and PUSH_PROMISE payload Bytes are represented here by Section after
 Qpack prefix and representation parsing. EncoderInstr corresponds exactly
 to Qpack.EncoderInstr, DecoderInstr to Qpack.DecoderInstr, Rep to Qpack.Rep,

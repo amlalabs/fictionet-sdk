@@ -2,10 +2,10 @@ import Lake
 open Lake DSL
 
 require byteStreamSpec from "../../../core/verification/byte-stream-spec"
-require protoTlsSpec from "../../../protocols/tls/verification/spec"
-require protoKeysSpec from "../../../protocols/keys/verification/spec"
-require protoX509Spec from "../../../protocols/x509/verification/spec"
-require asn1Spec from "../../../protocols/asn1/verification/spec"
+require protoTlsSpec from "../../../rfc/tls"
+require protoKeysSpec from "../../../rfc/keys"
+require protoX509Spec from "../../../rfc/x509"
+require asn1Spec from "../../../rfc/asn1"
 require cryptoSpec from "../../../core/verification/crypto-spec"
 
 package tlsSpec where

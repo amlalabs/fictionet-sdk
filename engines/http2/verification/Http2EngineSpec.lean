@@ -186,8 +186,8 @@ resource budgets are endpoint configuration choices. Neither peer progress
 nor application consumption is assumed without the stated fairness premise.
 
 Single-frame syntax, reserved bits, flags, padding bytes and frame lengths
-belong to `protocols/http2/verification/spec/Http2ProtoSpec.lean`; HPACK bytes and
-table updates belong to `protocols/hpack/verification/spec/HpackProtoSpec.lean`.
+belong to `../../../rfc/http2/Http2ProtoSpec.lean`; HPACK bytes and
+table updates belong to `../../../rfc/hpack/HpackProtoSpec.lean`.
 The engine specifies contiguity, state-dependent rejection, window
 accounting, ordered settings application and acknowledgment, compression
 context update hooks, message sequencing and content-length across DATA.

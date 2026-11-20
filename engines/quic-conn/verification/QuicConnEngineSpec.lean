@@ -11,8 +11,8 @@ Connection obligations from RFC 9000, RFC 9001, RFC 9002, RFC 9368 and RFC 9369.
 ## MUST and MUST NOT coverage
 
 Names below are in this module's `QuicConnSpec` namespace unless marked
-"protocol" (`QuicSpec` in protocols/quic/verification/spec/QuicProtoSpec.lean)
-or "endpoint" (engines/quic-endpoint/verification/QuicEndpointEngineSpec.lean). Names starting with `Tls.` are in the TLS protocol spec (protocols/tls/verification/spec/TlsProtoSpec.lean); "engine tls" names are in engines/tls/verification/TlsEngineSpec.lean.
+"protocol" (`QuicSpec` in ../../../rfc/quic/QuicProtoSpec.lean)
+or "endpoint" (engines/quic-endpoint/verification/QuicEndpointEngineSpec.lean). Names starting with `Tls.` are in the TLS protocol spec (../../../rfc/tls/TlsProtoSpec.lean); "engine tls" names are in engines/tls/verification/TlsEngineSpec.lean.
 TLS obligations are `TlsContract` and `TicketExecution`; the security of cryptographic sources is
 assumed, not proved.
 
@@ -170,7 +170,7 @@ them. `VersionNegotiatedExecution` also requires every requested incompatible
 restart to start a fresh connection and TLS/ALPN negotiation.
 
 Protocol correspondence: Frame constructors correspond to QuicSpec.Frame in
-protocols/quic/verification/spec/QuicProtoSpec.lean; ACK fields retain the same shape; recovery receives their expanded
+../../../rfc/quic/QuicProtoSpec.lean; ACK fields retain the same shape; recovery receives their expanded
 closed intervals. Packet/Header are the connection metadata projection of
 QuicSpec.Packet and PacketSendCtx, not another wire codec. The protocol layer
 performs parsing, packet protection, Retry integrity, reserved-bit checks after
@@ -4742,7 +4742,7 @@ gives the connection the bytes to send at each encryption level
 (`Event.write`), and the connection gives TLS the CRYPTO bytes it received, in
 stream order (`Effect.crypto`). Each of these byte streams is a sequence of
 TLS handshake messages (RFC 8446 sections 4 and 5.1). The TLS protocol spec
-(protocols/tls/verification/spec/TlsProtoSpec.lean) splits a stream into messages
+(../../../rfc/tls/TlsProtoSpec.lean) splits a stream into messages
 (`Tls.StreamSplits`) and gives each message its meaning through its grammars.
 The rules below are stated on the run's own streams, at the steps that carry
 them. -/

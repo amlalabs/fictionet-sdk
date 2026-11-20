@@ -80,7 +80,7 @@ application (RFC 9110 3.3, 7.3, 7.6, 9.3.6; RFC 9111).
   transport reports EOF only after delivering all preceding data, and says
   whether closure was clean (RFC 9112 9.1, 9.5, 9.6, 9.8).
 * Between stream and engine: the HTTP/1 protocol codec specified in
-  protocols/http1/verification/spec/Http1ProtoSpec.lean. It supplies decoded Request
+  ../../../rfc/http1/Http1ProtoSpec.lean. It supplies decoded Request
   and Response heads (content and trailers initially empty), BodyKind, content Bytes, end-of-body with trailers, and diagnosed errors. It gets
   the oldest outstanding request's method from decoderMethod when framing
   a response. It must stop at every head/body boundary until the engine

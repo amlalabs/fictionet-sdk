@@ -93,7 +93,7 @@ TCP connect/close requests, queries, and complete response plans.
 The message types are the protocol's own: Dns.Name, Dns.Header,
 Dns.Question, Dns.RData, Dns.RR, Dns.EdnsOption, Dns.Opt,
 Dns.AdditionalRecord, Dns.Message and Dns.Endpoint in
-protocols/dns/verification/spec/DnsProtoSpec.lean.
+../../../rfc/dns/DnsProtoSpec.lean.
 The codec uses ReceiverDecodes true and ReceiverDecompressionRecommended
 true, including all RFC 3597 section 4 legacy layouts. It supplies those
 decoded messages, or a

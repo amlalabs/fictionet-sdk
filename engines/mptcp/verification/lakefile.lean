@@ -1,10 +1,10 @@
 import Lake
 open Lake DSL
 
-require protoMptcpSpec from "../../../protocols/mptcp/verification/spec"
+require protoMptcpSpec from "../../../rfc/mptcp"
 require protoMptcp from "../../../protocols/mptcp/verification"
 require protoTcp from "../../../protocols/tcp/verification"
-require protoTcpSpec from "../../../protocols/tcp/verification/spec"
+require protoTcpSpec from "../../../rfc/tcp"
 require codecMeaning from "../../../codec/verification/meaning"
 require tcpSpec from "../../tcp/verification"
 require admissionSpec from "../../../core/verification/admission-spec"

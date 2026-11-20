@@ -135,7 +135,7 @@ broadcast, since RFC 4443 section 2.4(e.4-e.5) treats both identically.
 
 `Icmp4Message` and `Icmp6Message` are `FictionetSpec.Ip.Icmp4Message` and
 `FictionetSpec.Ip.Icmp6Message` from
-`protocols/ip/verification/spec/IpProtoSpec.lean`. `IcmpOutgoing` supplies these
+`../../../rfc/ip/IpProtoSpec.lean`. `IcmpOutgoing` supplies these
 messages and their IP metadata to those protocol encoders. `header4`,
 `payload4`, `control4` and `delivery4` project the protocol's `Ipv4Header` and
 `Ipv4Datagram`; `control6`, `delivery6` and the header-chain walk project its

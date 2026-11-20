@@ -4,7 +4,7 @@ open Lake DSL
 require aeneas from (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean"))
 require byteStreamSpec from "../../../core/verification/byte-stream-spec"
 require admissionSpec from "../../../core/verification/admission-spec"
-require protoQuicSpec from "../../../protocols/quic/verification/spec"
+require protoQuicSpec from "../../../rfc/quic"
 require quicConnectionProofs from "../../quic-conn/verification"
 
 package quicStreamProofs where

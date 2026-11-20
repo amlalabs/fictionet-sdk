@@ -89,7 +89,7 @@ are owned by the connection. Codec requirements, lengths, fixed and reserved
 bits, Retry encoding and integrity input are in the protocol specification.
 
 The Packet constructors below have the names, order and shapes of
-QuicSpec.Packet in protocols/quic/verification/spec/QuicProtoSpec.lean. Version and
+QuicSpec.Packet in ../../../rfc/quic/QuicProtoSpec.lean. Version and
 Bytes have the same meanings. Header.unsupported is the RFC 8999 invariant
 prefix of a version the codec cannot interpret. Header.invalid retains a
 datagram whose first header cannot be decoded; it still needs reset checking.

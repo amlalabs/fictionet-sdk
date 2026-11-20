@@ -1,8 +1,8 @@
 import Lake
 open Lake DSL
 
-require protoQuicSpec from "../../../protocols/quic/verification/spec"
-require protoTlsSpec from "../../../protocols/tls/verification/spec"
+require protoQuicSpec from "../../../rfc/quic"
+require protoTlsSpec from "../../../rfc/tls"
 require tlsSpec from "../../tls/verification"
 require sharedRttSpec from "../../../core/verification/rtt-spec"
 require cryptoSpec from "../../../core/verification/crypto-spec"

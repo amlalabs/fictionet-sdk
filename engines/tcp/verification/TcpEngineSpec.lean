@@ -8,7 +8,7 @@ import ByteStream.Service
 # The TCP engine's choices, limits and interface
 
 There is one copy of TCP's rules: the protocol spec, `TcpProtoSpec`
-(protocols/tcp/verification/spec/TcpProtoSpec.lean). This file imports it and
+(../../../rfc/tcp/TcpProtoSpec.lean). This file imports it and
 adds only what is the engine's own:
 
 * its interface: what the application, IP and the clock give it (`Event`,
