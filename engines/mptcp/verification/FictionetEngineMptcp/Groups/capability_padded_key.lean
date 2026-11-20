@@ -21,14 +21,32 @@ namespace fictionet_engine_mptcp
 /-- [fictionet_engine_mptcp::capability::padded_key]:
     Source: 'engines/mptcp/src/capability.rs' -/
 def capability.padded_key
-  (key : Std.U64) : Result (Array Std.U32 64#usize) := do
-  let words := Array.repeat 64#usize 0#u32
-  let i ← key >>> 32#u32
-  let i1 ← lift (UScalar.cast .U32 i)
-  let words1 ← Array.update words 0#usize i1
-  let i2 ← lift (UScalar.cast .U32 key)
-  let words2 ← Array.update words1 1#usize i2
-  let words3 ← Array.update words2 2#usize 2147483648#u32
-  Array.update words3 15#usize 64#u32
+  (key : Std.U64) : Result (Array Std.U8 64#usize) := do
+  let block := Array.repeat 64#usize 0#u8
+  let i ← key >>> 56#u32
+  let i1 ← lift (UScalar.cast .U8 i)
+  let block1 ← Array.update block 0#usize i1
+  let i2 ← key >>> 48#u32
+  let i3 ← lift (UScalar.cast .U8 i2)
+  let block2 ← Array.update block1 1#usize i3
+  let i4 ← key >>> 40#u32
+  let i5 ← lift (UScalar.cast .U8 i4)
+  let block3 ← Array.update block2 2#usize i5
+  let i6 ← key >>> 32#u32
+  let i7 ← lift (UScalar.cast .U8 i6)
+  let block4 ← Array.update block3 3#usize i7
+  let i8 ← key >>> 24#u32
+  let i9 ← lift (UScalar.cast .U8 i8)
+  let block5 ← Array.update block4 4#usize i9
+  let i10 ← key >>> 16#u32
+  let i11 ← lift (UScalar.cast .U8 i10)
+  let block6 ← Array.update block5 5#usize i11
+  let i12 ← key >>> 8#u32
+  let i13 ← lift (UScalar.cast .U8 i12)
+  let block7 ← Array.update block6 6#usize i13
+  let i14 ← lift (UScalar.cast .U8 key)
+  let block8 ← Array.update block7 7#usize i14
+  let block9 ← Array.update block8 8#usize 128#u8
+  Array.update block9 63#usize 64#u8
 
 end fictionet_engine_mptcp

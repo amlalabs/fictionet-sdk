@@ -1,6 +1,9 @@
 import FictionetEngineMptcp.Groups.capability_key_identity
+import FictionetEngineMptcp.Groups.capability_Scalar_Insts_Fictionet_engine_mptcpCapabilitySha256
 import MptcpProtoSpec.Encode
 import MptcpRustProofs.Witness
+
+universe u
 
 namespace MptcpRustProofs.Capability
 
@@ -204,76 +207,232 @@ private theorem rounds_loop_spec (words : Words) (w : _root_.Array UInt32)
         omega
       simpa [WP.spec_ok, last] using rel
 
-private theorem beBytes_eight (n : Nat) :
-    beBytes 8 n = beBytes 4 (n / 2 ^ 32) ++ beBytes 4 n := by
-  simp only [beBytes, ← List.map_append]
-  congr 1
-  simp [Wire.beBytes, Nat.div_div_eq_div_mul]
-
 private theorem be32_length (x : UInt32) : (be32 x).length = 4 := by simp [be32]
 
 private theorem word_ofNat (x : U32) : word x = UInt32.ofNat x.val := by
   apply UInt32.toBitVec_inj.mp
   exact (U32.BitVec_ofNat_val x).symm
 
-private theorem high_word (key : U64) :
-    (key >>> 32#u32) = ok ⟨key.bv >>> 32⟩ := rfl
+/-! ## The block and the trait's contract -/
 
-private theorem high_cast (key : U64) :
-    word (UScalar.cast .U32 (⟨key.bv >>> 32⟩ : U64)) =
-      UInt32.ofNat (key.val / 2 ^ 32) := by
-  rw [word_ofNat]
-  simp only [UScalar.cast, UScalar.val, UScalarTy.numBits, BitVec.toNat_setWidth,
-    BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow,
-    UInt32.ofNat_mod_size]
+private abbrev Block := Std.Array U8 64#usize
 
-private theorem low_cast (key : U64) :
-    word (UScalar.cast .U32 key) = UInt32.ofNat key.val := by
-  rw [word_ofNat]
-  simp only [UScalar.cast, UScalar.val, UScalarTy.numBits, BitVec.toNat_setWidth,
-    UInt32.ofNat_mod_size]
+/-- A block's octets, as the spec writes bytes. -/
+def octets (b : Block) : Bytes := b.val.map fun x => ⟨x.bv⟩
+
+/-- The eight words of a hash value, H0 first. -/
+def stateWords (s : Sha256.State) : List UInt32 := [s.a, s.b, s.c, s.d, s.e, s.f, s.g, s.h]
+
+/-- An instance of the crate's `Sha256` trait meets SHA-256 (RFC 6234 §6.2)
+on one-block messages: for every 64-octet block it returns, without failing,
+the hash value that compressing the block into H(0) gives. -/
+def MeetsSha256 {H : Type u} (inst : capability.Sha256 H) : Prop :=
+  ∀ b : Block, inst.first_block b ⦃ s =>
+    s.val.map word = stateWords (Sha256.compress Sha256.H0 (octets b)) ⦄
+
+/-! ## The scalar instance meets the contract -/
+
+private theorem read_octet (b : Block) (i : Usize) (hi : i.val < 64) :
+    Std.Array.index_usize b i = ok (b.val.getD i.val 0#u8) := by
+  have bound : i.val < b.val.length := by simpa
+  simp [Std.Array.index_usize, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem bound]
+
+private theorem octets_window (b : Block) (j : Nat) (hj : j < 16) :
+    ((octets b).drop (4 * j)).take 4 =
+      [⟨(b.val.getD (4 * j) 0#u8).bv⟩, ⟨(b.val.getD (4 * j + 1) 0#u8).bv⟩,
+        ⟨(b.val.getD (4 * j + 2) 0#u8).bv⟩, ⟨(b.val.getD (4 * j + 3) 0#u8).bv⟩] := by
+  have len : b.val.length = 64 := by simp
+  apply List.ext_getElem
+  · simp [octets, len]
+    omega
+  · intro i h1 h2
+    have hi : i < 4 := by simpa using h2
+    simp only [octets, List.getElem_take, List.getElem_drop, List.getElem_map]
+    rcases (by omega : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3) with rfl | rfl | rfl | rfl <;>
+      simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (show 4 * j < b.val.length by omega),
+        List.getElem?_eq_getElem (show 4 * j + 1 < b.val.length by omega),
+        List.getElem?_eq_getElem (show 4 * j + 2 < b.val.length by omega),
+        List.getElem?_eq_getElem (show 4 * j + 3 < b.val.length by omega)]
+
+private theorem u32_four (a b c d : U8) :
+    u32 [⟨a.bv⟩, ⟨b.bv⟩, ⟨c.bv⟩, ⟨d.bv⟩] =
+      UInt32.ofNat (((a.val * 256 + b.val) * 256 + c.val) * 256 + d.val) := by
+  change UInt32.ofNat (Wire.beNat [a, b, c, d]) = _
+  simp [Wire.beNat]
+
+/-- The first `n` schedule words are the block's octets read four at a time. -/
+private def Read (b : Block) (words : Words) (n : Nat) : Prop :=
+  ∀ j, j < n → word (words.val.getD j 0#u32) = u32 (((octets b).drop (4 * j)).take 4)
+
+private theorem read_next (b : Block) (words : Words) (i : Usize) (hi : i.val < 16)
+    (read : Read b words i.val) (x : U32)
+    (hx : x.val = (((b.val.getD (4 * i.val) 0#u8).val * 256 + (b.val.getD (4 * i.val + 1) 0#u8).val) *
+      256 + (b.val.getD (4 * i.val + 2) 0#u8).val) * 256 + (b.val.getD (4 * i.val + 3) 0#u8).val) :
+    Read b (words.set i x) (i.val + 1) := by
+  intro j hj
+  have bound : i.val < words.val.length := by simp; omega
+  simp only [Std.Array.set_val_eq, List.getD_eq_getElem?_getD, List.getElem?_set]
+  by_cases same : i.val = j
+  · subst j
+    simp only [bound, ↓reduceIte, Option.getD_some]
+    rw [octets_window b i.val hi, u32_four, word_ofNat, hx]
+  · have old := read j (by omega)
+    simp only [List.getD_eq_getElem?_getD] at old
+    simpa [same] using old
+
+private theorem message_words_loop_spec (b : Block) (words : Words) (i : Usize)
+    (hi : i.val ≤ 16) (read : Read b words i.val) :
+    capability.message_words_loop b words i ⦃ r => Read b r 16 ⦄ := by
+  generalize distance : 16 - i.val = remaining
+  induction remaining using Nat.strong_induction_on generalizing words i with
+  | _ remaining ih =>
+    rw [capability.message_words_loop]
+    split
+    · rename_i test
+      have lt : i.val < 16 := (UScalar.lt_equiv _ _).mp test
+      step as ⟨p0, hp0⟩
+      simp only [lift, bind_ok]
+      rw [read_octet _ _ (by omega), bind_ok]
+      have o0 := Wire.val_lt (b.val.getD p0.val 0#u8)
+      have e0 := core.convert.num.FromU32U8.from_val_eq (b.val.getD p0.val 0#u8)
+      step as ⟨m0, hm0⟩
+      step as ⟨at1, hat1⟩
+      rw [read_octet _ _ (by omega), bind_ok]
+      have o1 := Wire.val_lt (b.val.getD at1.val 0#u8)
+      have e1 := core.convert.num.FromU32U8.from_val_eq (b.val.getD at1.val 0#u8)
+      step as ⟨s1, hs1⟩
+      step as ⟨m1, hm1⟩
+      step as ⟨at2, hat2⟩
+      rw [read_octet _ _ (by omega), bind_ok]
+      have o2 := Wire.val_lt (b.val.getD at2.val 0#u8)
+      have e2 := core.convert.num.FromU32U8.from_val_eq (b.val.getD at2.val 0#u8)
+      step as ⟨s2, hs2⟩
+      step as ⟨m2, hm2⟩
+      step as ⟨at3, hat3⟩
+      rw [read_octet _ _ (by omega), bind_ok]
+      have o3 := Wire.val_lt (b.val.getD at3.val 0#u8)
+      have e3 := core.convert.num.FromU32U8.from_val_eq (b.val.getD at3.val 0#u8)
+      step as ⟨x, hx⟩
+      rw [write_word _ _ (by omega), bind_ok]
+      step as ⟨next, hn⟩
+      refine ih _ (by omega) _ _ (by omega) ?_ rfl
+      rw [hn]
+      apply read_next b words i lt read x
+      have a1 : at1.val = 4 * i.val + 1 := by omega
+      have a2 : at2.val = 4 * i.val + 2 := by omega
+      have a3 : at3.val = 4 * i.val + 3 := by omega
+      have a0 : p0.val = 4 * i.val := by omega
+      rw [hx, hm2, hs2, hm1, hs1, hm0, e0, e1, e2, e3, a0, a1, a2, a3]
+    · rename_i test
+      have last : i.val = 16 := by
+        have := (UScalar.lt_equiv i 16#usize).not.mp test
+        simp at this
+        omega
+      simpa [WP.spec_ok, last] using read
+
+private theorem read_prefix (b : Block) (w : Words) (h : Read b w 16) :
+    Prefix w (partialSchedule (octets b) 0) 16 := by
+  intro j hj
+  rw [h j hj]
+  simp [partialSchedule, hj, _root_.Array.getD_eq_getD_getElem?]
+
+/-- The proved instance: the crate's portable SHA-256 meets the contract. -/
+theorem scalar_meets_sha256 :
+    MeetsSha256 capability.Scalar.Insts.Fictionet_engine_mptcpCapabilitySha256 := by
+  intro b
+  change capability.Scalar.Insts.Fictionet_engine_mptcpCapabilitySha256.first_block b ⦃ _ ⦄
+  unfold capability.Scalar.Insts.Fictionet_engine_mptcpCapabilitySha256.first_block
+    capability.message_words
+  step with message_words_loop_spec b _ 0#usize (by decide) (by intro j hj; simp at hj)
+    as ⟨w, hw⟩
+  change (do
+    let words1 ← capability.extend_loop w 16#usize
+    _) ⦃ _ ⦄
+  step with extend_loop_spec (octets b) w 16#usize (by decide) (by decide) (read_prefix b w hw)
+    as ⟨expanded, he⟩
+  step with rounds_loop_spec expanded (Sha256.schedule (octets b)) he Sha256.H0
+    capability.INITIAL 0#usize (by decide) initial_view as ⟨hashed, hh⟩
+  simp only [lift, bind_ok, WP.spec_ok]
+  have target : stateWords (Sha256.compress Sha256.H0 (octets b)) =
+      [(view capability.INITIAL).a + (view hashed).a, (view capability.INITIAL).b + (view hashed).b,
+        (view capability.INITIAL).c + (view hashed).c, (view capability.INITIAL).d + (view hashed).d,
+        (view capability.INITIAL).e + (view hashed).e, (view capability.INITIAL).f + (view hashed).f,
+        (view capability.INITIAL).g + (view hashed).g,
+        (view capability.INITIAL).h + (view hashed).h] := by
+    rw [initial_view, hh]
+    rfl
+  rw [target]
+  rfl
+
+#print axioms scalar_meets_sha256
+
+/-! ## The padded key -/
 
 private def block (key : U64) : Bytes := Sha256.pad (be64 (doubleWord key))
 
-private theorem block_layout (key : U64) :
-    block key = beBytes 4 (key.val / 2 ^ 32) ++
-      beBytes 4 key.val ++ [0x80] ++ List.replicate 54 0 ++ [64] := by
+private theorem block_size (key : U64) : (block key).length = 64 := by
+  unfold block Sha256.pad
+  simp [be64]
+
+private theorem write_octet (b : Block) (i : Usize) (hi : i.val < 64) (x : U8) :
+    Std.Array.update b i x = ok (b.set i x) := by
+  have bound : i.val < b.val.length := by simpa
+  simp [Std.Array.update, List.getElem?_eq_getElem bound]
+  rfl
+
+/-- A shift right of a key by fewer than 64 bits. -/
+private theorem shr_value (key : U64) (s : U32) (hs : s.val < 64) :
+    ∃ y : U64, (key >>> s) = ok y ∧ y.val = key.val / 2 ^ s.val := by
+  refine ⟨⟨key.bv >>> s.val⟩, ?_, ?_⟩
+  · change UScalar.shiftRight key s.val = _
+    simp [UScalar.shiftRight, UScalarTy.numBits, hs]
+  · simp only [UScalar.val, BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow]
+
+private theorem low_octet (key : U64) :
+    UScalar.cast .U8 key = Wire.byte (key.val / 2 ^ 0) := by
+  apply UScalar.eq_of_val_eq
+  rw [Wire.byte_val]
+  simp only [UScalar.cast, UScalar.val, UScalarTy.numBits, BitVec.toNat_setWidth,
+    pow_zero, Nat.div_one]
+
+/-- The padded key, as the spec writes it: the key's eight octets, 0x80,
+54 zeros and the length octet 64. -/
+private theorem block_octets (key : U64) :
+    block key = (Wire.beBytes 8 key.val ++ [128#u8] ++ List.replicate 54 0#u8 ++ [64#u8]).map
+      fun x => ⟨x.bv⟩ := by
   unfold block Sha256.pad
   have len : (be64 (doubleWord key)).length = 8 := by simp [be64]
   rw [len]
-  change beBytes 8 key.val ++ _ = _
-  rw [beBytes_eight]
+  simp only [be64, beBytes, List.map_append]
   rfl
 
-private theorem block_size (key : U64) : (block key).length = 64 := by
-  rw [block_layout]
-  simp
-
-set_option maxHeartbeats 1600000 in
-private theorem pad_words (key : U64) :
-    capability.padded_key key ⦃ w => Prefix w (partialSchedule (block key) 0) 16 ⦄ := by
-  simp only [capability.padded_key, high_word, lift, bind_ok]
-  rw [write_word _ _ (by decide), bind_ok, write_word _ _ (by decide), bind_ok,
-    write_word _ _ (by decide), bind_ok, write_word _ _ (by decide), WP.spec_ok]
-  intro j hj
-  rw [block_layout]
-  have all : j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 ∨ j = 7 ∨
-      j = 8 ∨ j = 9 ∨ j = 10 ∨ j = 11 ∨ j = 12 ∨ j = 13 ∨ j = 14 ∨ j = 15 := by omega
-  rcases all with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
-  all_goals simp only [partialSchedule, List.range_zero, List.foldl_nil,
-    Std.Array.set_val_eq, Std.Array.repeat]
-  · change word (UScalar.cast .U32 (⟨key.bv >>> 32⟩ : U64)) =
-      u32 (beBytes 4 (key.val / 2 ^ 32))
-    rw [high_cast, u32, beNat_beBytes]
-    exact UInt32.ofNat_mod_size.symm
-  · change word (UScalar.cast .U32 key) = u32 (beBytes 4 key.val)
-    rw [low_cast, u32, beNat_beBytes]
-    exact UInt32.ofNat_mod_size.symm
-  all_goals
-    simp [Std.Array.from_val, List.getD_eq_getElem?_getD, word, u32, beNat, beBytes,
-      Wire.beBytes, Wire.beNat]
-    decide +kernel
+set_option maxHeartbeats 4000000 in
+private theorem padded_key_spec (key : U64) :
+    capability.padded_key key ⦃ b => octets b = block key ⦄ := by
+  obtain ⟨y56, e56, v56⟩ := shr_value key 56#u32 (by scalar_tac)
+  obtain ⟨y48, e48, v48⟩ := shr_value key 48#u32 (by scalar_tac)
+  obtain ⟨y40, e40, v40⟩ := shr_value key 40#u32 (by scalar_tac)
+  obtain ⟨y32, e32, v32⟩ := shr_value key 32#u32 (by scalar_tac)
+  obtain ⟨y24, e24, v24⟩ := shr_value key 24#u32 (by scalar_tac)
+  obtain ⟨y16, e16, v16⟩ := shr_value key 16#u32 (by scalar_tac)
+  obtain ⟨y8, e8, v8⟩ := shr_value key 8#u32 (by scalar_tac)
+  replace v56 : y56.val = key.val / 2 ^ 56 := v56
+  replace v48 : y48.val = key.val / 2 ^ 48 := v48
+  replace v40 : y40.val = key.val / 2 ^ 40 := v40
+  replace v32 : y32.val = key.val / 2 ^ 32 := v32
+  replace v24 : y24.val = key.val / 2 ^ 24 := v24
+  replace v16 : y16.val = key.val / 2 ^ 16 := v16
+  replace v8 : y8.val = key.val / 2 ^ 8 := v8
+  simp only [capability.padded_key, e56, e48, e40, e32, e24, e16, e8, lift, bind_ok, low_octet]
+  rw [write_octet _ _ (by scalar_tac), bind_ok, write_octet _ _ (by scalar_tac), bind_ok,
+    write_octet _ _ (by scalar_tac), bind_ok, write_octet _ _ (by scalar_tac), bind_ok,
+    write_octet _ _ (by scalar_tac), bind_ok, write_octet _ _ (by scalar_tac), bind_ok,
+    write_octet _ _ (by scalar_tac), bind_ok, write_octet _ _ (by scalar_tac), bind_ok,
+    write_octet _ _ (by scalar_tac), bind_ok, write_octet _ _ (by scalar_tac), WP.spec_ok]
+  rw [block_octets]
+  simp only [octets, Std.Array.set_val_eq, Std.Array.repeat]
+  congr 1
+  simp [Wire.beBytes, List.replicate_succ, v56, v48, v40, v32, v24, v16, v8]
 
 private def digestBytes (s : Sha256.State) : Bytes :=
   be32 s.a ++ be32 s.b ++ be32 s.c ++ be32 s.d ++
@@ -343,46 +502,58 @@ private theorem combine_spec (hi lo : U32) :
   rw [UInt64.toNat_ofNat', append]
   exact value.trans (Nat.mod_eq_of_lt fitSum).symm
 
-/-- The translated MP_CAPABLE helper returns normally for every key. The
-token is the SHA-256 prefix and IDSN the suffix of the network-order key. -/
-theorem key_identity_spec (key : U64) :
-    capability.key_identity key ⦃ result =>
+private theorem read_state (s : Std.Array U32 8#usize) (i : Usize) (hi : i.val < 8) :
+    Std.Array.index_usize s i = ok (s.val.getD i.val 0#u32) := by
+  have bound : i.val < s.val.length := by simpa
+  simp [Std.Array.index_usize, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem bound]
+
+/-- The translated MP_CAPABLE helper returns normally for every key and every
+SHA-256 instance that meets the contract. The token is the SHA-256 prefix and
+the IDSN the suffix of the network-order key. -/
+theorem key_identity_spec {H : Type u} (inst : capability.Sha256 H) (meets : MeetsSha256 inst)
+    (key : U64) :
+    capability.key_identity inst key ⦃ result =>
       word result.token = token (doubleWord key) ∧
       doubleWord result.idsn = idsn (doubleWord key) ⦄ := by
   unfold capability.key_identity
-  step with pad_words key as ⟨w, hw⟩
-  change (do
-    let words ← capability.extend_loop w 16#usize
-    _) ⦃ _ ⦄
-  step with extend_loop_spec (block key) w 16#usize (by decide) (by decide) hw as ⟨expanded, he⟩
-  step with rounds_loop_spec expanded (Sha256.schedule (block key)) he Sha256.H0
-    capability.INITIAL 0#usize (by decide) initial_view as ⟨hashed, hh⟩
+  step with padded_key_spec key as ⟨b, hb⟩
+  step with meets b as ⟨hashed, hs⟩
+  rw [hb] at hs
+  have pick : ∀ i, word (hashed.val.getD i 0#u32) =
+      (stateWords (Sha256.compress Sha256.H0 (block key))).getD i (word 0#u32) := by
+    intro i
+    rw [← hs, List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD, List.getElem?_map,
+      Option.getD_map]
+  rw [read_state _ _ (by scalar_tac), bind_ok, read_state _ _ (by scalar_tac), bind_ok]
   simp only [lift, bind_ok]
-  let hi := core.num.U32.wrapping_add capability.INITIAL.g hashed.g
-  let lo := core.num.U32.wrapping_add capability.INITIAL.h hashed.h
+  let hi := hashed.val.getD (6#usize).val 0#u32
+  let lo := hashed.val.getD (7#usize).val 0#u32
   have shifted : (core.convert.num.FromU64U32.from hi <<< 32#u32) =
       ok (⟨(core.convert.num.FromU64U32.from hi).bv <<< 32⟩ : U64) := rfl
-  rw [shifted, bind_ok, WP.spec_ok]
-  change word (core.num.U32.wrapping_add capability.INITIAL.a hashed.a) = _ ∧
-    doubleWord (combine hi lo) = _
+  rw [shifted, bind_ok, read_state _ _ (by scalar_tac), bind_ok, WP.spec_ok]
+  change word (hashed.val.getD (0#usize).val 0#u32) = _ ∧ doubleWord (combine hi lo) = _
   rw [token_first, idsn_last, combine_spec]
   unfold hi lo
-  rw [add_word, add_word, add_word]
-  change (view capability.INITIAL).a + (view hashed).a =
-    (Sha256.compress Sha256.H0 (block key)).a ∧
-    u64 (be32 ((view capability.INITIAL).g + (view hashed).g) ++
-      be32 ((view capability.INITIAL).h + (view hashed).h)) = _
-  rw [initial_view, hh]
+  rw [pick, pick, pick]
   exact ⟨rfl, rfl⟩
 
 #print axioms key_identity_spec
+
+/-- The same statement for the proved scalar instance. -/
+theorem scalar_key_identity_spec (key : U64) :
+    capability.key_identity capability.Scalar.Insts.Fictionet_engine_mptcpCapabilitySha256 key
+      ⦃ result =>
+        word result.token = token (doubleWord key) ∧
+        doubleWord result.idsn = idsn (doubleWord key) ⦄ :=
+  key_identity_spec _ scalar_meets_sha256 key
 
 private noncomputable def receiveIdentity (wire : List U8) :
     Result (Option capability.KeyIdentity) := do
   let decoded ← Witness.decodeOption wire
   match decoded with
   | some (.Ok (.Last (.Capable { keys := .Sender key, .. }))) =>
-    let identity ← capability.key_identity key
+    let identity ←
+      capability.key_identity capability.Scalar.Insts.Fictionet_engine_mptcpCapabilitySha256 key
     ok (some identity)
   | _ => ok none
 
@@ -393,7 +564,7 @@ theorem capable_syn_ack_identity :
       word identity.token = token 0x0123456789abcdef ∧
       doubleWord identity.idsn = idsn 0x0123456789abcdef ⦄ := by
   simp only [receiveIdentity, Witness.decode_capable_syn_ack, bind_ok]
-  step with key_identity_spec as ⟨identity, tokenOk, idsnOk⟩
+  step with scalar_key_identity_spec as ⟨identity, tokenOk, idsnOk⟩
   exact ⟨identity, rfl, tokenOk, idsnOk⟩
 
 #print axioms capable_syn_ack_identity

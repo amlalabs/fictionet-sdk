@@ -17,6 +17,7 @@ public import FictionetProtoMptcp.Groups.mptcp_subtype_MP_TCPRST
 public import FictionetProtoMptcp.Groups.mptcp_subtype_MP_EXPERIMENTAL
 public import FictionetProtoMptcp.Groups.mptcp_algorithm_HMAC_SHA256
 public import FictionetProtoMptcp.Groups.mptcp_algorithm_ALL
+public import FictionetProtoMptcp.Groups.mptcp_algorithm_ALL_V0
 public import FictionetProtoMptcp.Groups.mptcp_reason_UNSPECIFIED
 public import FictionetProtoMptcp.Groups.mptcp_reason_MPTCP_SPECIFIC
 public import FictionetProtoMptcp.Groups.mptcp_reason_LACK_OF_RESOURCES

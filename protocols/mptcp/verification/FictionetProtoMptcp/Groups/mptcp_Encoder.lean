@@ -5,6 +5,7 @@ public import FictionetCodec.Groups.parse_Span_of
 public import FictionetProtoMptcp.Groups.mptcp_KIND
 public import FictionetProtoMptcp.Groups.mptcp_MAX_LEN
 public import FictionetProtoMptcp.Groups.mptcp_algorithm_ALL
+public import FictionetProtoMptcp.Groups.mptcp_algorithm_ALL_V0
 public import FictionetProtoMptcp.Groups.mptcp_DSS_DATA_FIN
 public import FictionetProtoMptcp.Groups.mptcp_DSS_LONG_DSN
 public import FictionetProtoMptcp.Groups.mptcp_DSS_MAPPING
@@ -130,6 +131,10 @@ def mptcp.MptcpOption.emitter
   | core.ops.control_flow.ControlFlow.Continue _ =>
     match self with
     | mptcp.MptcpOption.Capable c =>
+      let all ←
+        if c.version = 0#u8
+        then ok mptcp.algorithm.ALL_V0
+        else ok mptcp.algorithm.ALL
       if c.version > 15#u8
       then ok (core.result.Result.Err mptcp.Error.Value)
       else
@@ -139,19 +144,401 @@ def mptcp.MptcpOption.emitter
           if c.algorithms = 0#u8
           then ok (core.result.Result.Err mptcp.Error.Value)
           else
-            if c.algorithms > mptcp.algorithm.ALL
+            if c.algorithms > all
             then ok (core.result.Result.Err mptcp.Error.Value)
             else
               if c.version = 0#u8
               then
-                let (k, b) ←
-                  match c.keys with
-                  | mptcp.Keys.Absent => ok (mptcp.Keys.Absent, false)
-                  | mptcp.Keys.Sender _ => ok (c.keys, true)
-                  | mptcp.Keys.Both _ _ => ok (c.keys, true)
-                  | mptcp.Keys.Data _ _ _ _ => ok (c.keys, false)
-                if b
+                if c.no_new_subflows
+                then ok (core.result.Result.Err mptcp.Error.Value)
+                else
+                  if c.version = 0#u8
+                  then
+                    let (k, b) ←
+                      match c.keys with
+                      | mptcp.Keys.Absent => ok (mptcp.Keys.Absent, false)
+                      | mptcp.Keys.Sender _ => ok (c.keys, true)
+                      | mptcp.Keys.Both _ _ => ok (c.keys, true)
+                      | mptcp.Keys.Data _ _ _ _ => ok (c.keys, false)
+                    if b
+                    then
+                      let i ←
+                        if c.checksum_required
+                        then ok mptcp.CAPABLE_A
+                        else ok 0#u8
+                      let i1 ← lift (c.algorithms ||| i)
+                      let i2 ←
+                        if c.extensibility
+                        then ok mptcp.CAPABLE_B
+                        else ok 0#u8
+                      let i3 ← lift (i1 ||| i2)
+                      let i4 ←
+                        if c.no_new_subflows
+                        then ok mptcp.CAPABLE_C
+                        else ok 0#u8
+                      let flags ← lift (i3 ||| i4)
+                      let s1 ←
+                        lift (Array.to_slice
+                          (Array.make 2#usize [ c.version, flags ]))
+                      let (r1, out1) ← mptcp.Encoder.put out s1
+                      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+                      match cf1 with
+                      | core.ops.control_flow.ControlFlow.Continue _ =>
+                        match k with
+                        | mptcp.Keys.Absent => mptcp.Encoder.finish out1
+                        | mptcp.Keys.Sender sender =>
+                          let a1 ← lift (core.num.U64.to_be_bytes sender)
+                          let s2 ← lift (Array.to_slice a1)
+                          let (r2, out2) ← mptcp.Encoder.put out1 s2
+                          let cf2 ←
+                            core.result.Result.Insts.CoreOpsTry.branch r2
+                          match cf2 with
+                          | core.ops.control_flow.ControlFlow.Continue _ =>
+                            mptcp.Encoder.finish out2
+                          | core.ops.control_flow.ControlFlow.Break residual =>
+                            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                              mptcp.Encoder (core.convert.FromSame mptcp.Error)
+                              residual
+                        | mptcp.Keys.Both sender receiver =>
+                          let a1 ← lift (core.num.U64.to_be_bytes sender)
+                          let s2 ← lift (Array.to_slice a1)
+                          let (r2, out2) ← mptcp.Encoder.put out1 s2
+                          let cf2 ←
+                            core.result.Result.Insts.CoreOpsTry.branch r2
+                          match cf2 with
+                          | core.ops.control_flow.ControlFlow.Continue _ =>
+                            let a2 ← lift (core.num.U64.to_be_bytes receiver)
+                            let s3 ← lift (Array.to_slice a2)
+                            let (r3, out3) ← mptcp.Encoder.put out2 s3
+                            let cf3 ←
+                              core.result.Result.Insts.CoreOpsTry.branch r3
+                            match cf3 with
+                            | core.ops.control_flow.ControlFlow.Continue _ =>
+                              mptcp.Encoder.finish out3
+                            | core.ops.control_flow.ControlFlow.Break residual
+                              =>
+                              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                                mptcp.Encoder (core.convert.FromSame
+                                mptcp.Error) residual
+                          | core.ops.control_flow.ControlFlow.Break residual =>
+                            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                              mptcp.Encoder (core.convert.FromSame mptcp.Error)
+                              residual
+                        | mptcp.Keys.Data sender receiver data_level_length
+                          checksum =>
+                          let a1 ← lift (core.num.U64.to_be_bytes sender)
+                          let s2 ← lift (Array.to_slice a1)
+                          let (r2, out2) ← mptcp.Encoder.put out1 s2
+                          let cf2 ←
+                            core.result.Result.Insts.CoreOpsTry.branch r2
+                          match cf2 with
+                          | core.ops.control_flow.ControlFlow.Continue _ =>
+                            let a2 ← lift (core.num.U64.to_be_bytes receiver)
+                            let s3 ← lift (Array.to_slice a2)
+                            let (r3, out3) ← mptcp.Encoder.put out2 s3
+                            let cf3 ←
+                              core.result.Result.Insts.CoreOpsTry.branch r3
+                            match cf3 with
+                            | core.ops.control_flow.ControlFlow.Continue _ =>
+                              let a3 ←
+                                lift (core.num.U16.to_be_bytes
+                                  data_level_length)
+                              let s4 ← lift (Array.to_slice a3)
+                              let (r4, out4) ← mptcp.Encoder.put out3 s4
+                              let cf4 ←
+                                core.result.Result.Insts.CoreOpsTry.branch r4
+                              match cf4 with
+                              | core.ops.control_flow.ControlFlow.Continue _ =>
+                                match checksum with
+                                | none => mptcp.Encoder.finish out4
+                                | some sum =>
+                                  let a4 ←
+                                    lift (core.num.U16.to_be_bytes sum)
+                                  let s5 ← lift (Array.to_slice a4)
+                                  let (r5, out5) ← mptcp.Encoder.put out4 s5
+                                  let cf5 ←
+                                    core.result.Result.Insts.CoreOpsTry.branch
+                                      r5
+                                  match cf5 with
+                                  | core.ops.control_flow.ControlFlow.Continue
+                                    _ =>
+                                    mptcp.Encoder.finish out5
+                                  | core.ops.control_flow.ControlFlow.Break
+                                    residual =>
+                                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                                      mptcp.Encoder (core.convert.FromSame
+                                      mptcp.Error) residual
+                              | core.ops.control_flow.ControlFlow.Break
+                                residual =>
+                                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                                  mptcp.Encoder (core.convert.FromSame
+                                  mptcp.Error) residual
+                            | core.ops.control_flow.ControlFlow.Break residual
+                              =>
+                              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                                mptcp.Encoder (core.convert.FromSame
+                                mptcp.Error) residual
+                          | core.ops.control_flow.ControlFlow.Break residual =>
+                            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                              mptcp.Encoder (core.convert.FromSame mptcp.Error)
+                              residual
+                      | core.ops.control_flow.ControlFlow.Break residual =>
+                        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                          mptcp.Encoder (core.convert.FromSame mptcp.Error)
+                          residual
+                    else ok (core.result.Result.Err mptcp.Error.Value)
+                  else
+                    let i ←
+                      if c.checksum_required
+                      then ok mptcp.CAPABLE_A
+                      else ok 0#u8
+                    let i1 ← lift (c.algorithms ||| i)
+                    let i2 ←
+                      if c.extensibility
+                      then ok mptcp.CAPABLE_B
+                      else ok 0#u8
+                    let i3 ← lift (i1 ||| i2)
+                    let i4 ←
+                      if c.no_new_subflows
+                      then ok mptcp.CAPABLE_C
+                      else ok 0#u8
+                    let flags ← lift (i3 ||| i4)
+                    let s1 ←
+                      lift (Array.to_slice
+                        (Array.make 2#usize [ c.version, flags ]))
+                    let (r1, out1) ← mptcp.Encoder.put out s1
+                    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+                    match cf1 with
+                    | core.ops.control_flow.ControlFlow.Continue _ =>
+                      match c.keys with
+                      | mptcp.Keys.Absent => mptcp.Encoder.finish out1
+                      | mptcp.Keys.Sender sender =>
+                        let a1 ← lift (core.num.U64.to_be_bytes sender)
+                        let s2 ← lift (Array.to_slice a1)
+                        let (r2, out2) ← mptcp.Encoder.put out1 s2
+                        let cf2 ←
+                          core.result.Result.Insts.CoreOpsTry.branch r2
+                        match cf2 with
+                        | core.ops.control_flow.ControlFlow.Continue _ =>
+                          mptcp.Encoder.finish out2
+                        | core.ops.control_flow.ControlFlow.Break residual =>
+                          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                            mptcp.Encoder (core.convert.FromSame mptcp.Error)
+                            residual
+                      | mptcp.Keys.Both sender receiver =>
+                        let a1 ← lift (core.num.U64.to_be_bytes sender)
+                        let s2 ← lift (Array.to_slice a1)
+                        let (r2, out2) ← mptcp.Encoder.put out1 s2
+                        let cf2 ←
+                          core.result.Result.Insts.CoreOpsTry.branch r2
+                        match cf2 with
+                        | core.ops.control_flow.ControlFlow.Continue _ =>
+                          let a2 ← lift (core.num.U64.to_be_bytes receiver)
+                          let s3 ← lift (Array.to_slice a2)
+                          let (r3, out3) ← mptcp.Encoder.put out2 s3
+                          let cf3 ←
+                            core.result.Result.Insts.CoreOpsTry.branch r3
+                          match cf3 with
+                          | core.ops.control_flow.ControlFlow.Continue _ =>
+                            mptcp.Encoder.finish out3
+                          | core.ops.control_flow.ControlFlow.Break residual =>
+                            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                              mptcp.Encoder (core.convert.FromSame mptcp.Error)
+                              residual
+                        | core.ops.control_flow.ControlFlow.Break residual =>
+                          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                            mptcp.Encoder (core.convert.FromSame mptcp.Error)
+                            residual
+                      | mptcp.Keys.Data sender receiver data_level_length
+                        checksum =>
+                        let a1 ← lift (core.num.U64.to_be_bytes sender)
+                        let s2 ← lift (Array.to_slice a1)
+                        let (r2, out2) ← mptcp.Encoder.put out1 s2
+                        let cf2 ←
+                          core.result.Result.Insts.CoreOpsTry.branch r2
+                        match cf2 with
+                        | core.ops.control_flow.ControlFlow.Continue _ =>
+                          let a2 ← lift (core.num.U64.to_be_bytes receiver)
+                          let s3 ← lift (Array.to_slice a2)
+                          let (r3, out3) ← mptcp.Encoder.put out2 s3
+                          let cf3 ←
+                            core.result.Result.Insts.CoreOpsTry.branch r3
+                          match cf3 with
+                          | core.ops.control_flow.ControlFlow.Continue _ =>
+                            let a3 ←
+                              lift (core.num.U16.to_be_bytes data_level_length)
+                            let s4 ← lift (Array.to_slice a3)
+                            let (r4, out4) ← mptcp.Encoder.put out3 s4
+                            let cf4 ←
+                              core.result.Result.Insts.CoreOpsTry.branch r4
+                            match cf4 with
+                            | core.ops.control_flow.ControlFlow.Continue _ =>
+                              match checksum with
+                              | none => mptcp.Encoder.finish out4
+                              | some sum =>
+                                let a4 ← lift (core.num.U16.to_be_bytes sum)
+                                let s5 ← lift (Array.to_slice a4)
+                                let (r5, out5) ← mptcp.Encoder.put out4 s5
+                                let cf5 ←
+                                  core.result.Result.Insts.CoreOpsTry.branch r5
+                                match cf5 with
+                                | core.ops.control_flow.ControlFlow.Continue _
+                                  =>
+                                  mptcp.Encoder.finish out5
+                                | core.ops.control_flow.ControlFlow.Break
+                                  residual =>
+                                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                                    mptcp.Encoder (core.convert.FromSame
+                                    mptcp.Error) residual
+                            | core.ops.control_flow.ControlFlow.Break residual
+                              =>
+                              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                                mptcp.Encoder (core.convert.FromSame
+                                mptcp.Error) residual
+                          | core.ops.control_flow.ControlFlow.Break residual =>
+                            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                              mptcp.Encoder (core.convert.FromSame mptcp.Error)
+                              residual
+                        | core.ops.control_flow.ControlFlow.Break residual =>
+                          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                            mptcp.Encoder (core.convert.FromSame mptcp.Error)
+                            residual
+                    | core.ops.control_flow.ControlFlow.Break residual =>
+                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                        mptcp.Encoder (core.convert.FromSame mptcp.Error)
+                        residual
+              else
+                if c.version = 0#u8
                 then
+                  let (k, b) ←
+                    match c.keys with
+                    | mptcp.Keys.Absent => ok (mptcp.Keys.Absent, false)
+                    | mptcp.Keys.Sender _ => ok (c.keys, true)
+                    | mptcp.Keys.Both _ _ => ok (c.keys, true)
+                    | mptcp.Keys.Data _ _ _ _ => ok (c.keys, false)
+                  if b
+                  then
+                    let i ←
+                      if c.checksum_required
+                      then ok mptcp.CAPABLE_A
+                      else ok 0#u8
+                    let i1 ← lift (c.algorithms ||| i)
+                    let i2 ←
+                      if c.extensibility
+                      then ok mptcp.CAPABLE_B
+                      else ok 0#u8
+                    let i3 ← lift (i1 ||| i2)
+                    let i4 ←
+                      if c.no_new_subflows
+                      then ok mptcp.CAPABLE_C
+                      else ok 0#u8
+                    let flags ← lift (i3 ||| i4)
+                    let s1 ←
+                      lift (Array.to_slice
+                        (Array.make 2#usize [ c.version, flags ]))
+                    let (r1, out1) ← mptcp.Encoder.put out s1
+                    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+                    match cf1 with
+                    | core.ops.control_flow.ControlFlow.Continue _ =>
+                      match k with
+                      | mptcp.Keys.Absent => mptcp.Encoder.finish out1
+                      | mptcp.Keys.Sender sender =>
+                        let a1 ← lift (core.num.U64.to_be_bytes sender)
+                        let s2 ← lift (Array.to_slice a1)
+                        let (r2, out2) ← mptcp.Encoder.put out1 s2
+                        let cf2 ←
+                          core.result.Result.Insts.CoreOpsTry.branch r2
+                        match cf2 with
+                        | core.ops.control_flow.ControlFlow.Continue _ =>
+                          mptcp.Encoder.finish out2
+                        | core.ops.control_flow.ControlFlow.Break residual =>
+                          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                            mptcp.Encoder (core.convert.FromSame mptcp.Error)
+                            residual
+                      | mptcp.Keys.Both sender receiver =>
+                        let a1 ← lift (core.num.U64.to_be_bytes sender)
+                        let s2 ← lift (Array.to_slice a1)
+                        let (r2, out2) ← mptcp.Encoder.put out1 s2
+                        let cf2 ←
+                          core.result.Result.Insts.CoreOpsTry.branch r2
+                        match cf2 with
+                        | core.ops.control_flow.ControlFlow.Continue _ =>
+                          let a2 ← lift (core.num.U64.to_be_bytes receiver)
+                          let s3 ← lift (Array.to_slice a2)
+                          let (r3, out3) ← mptcp.Encoder.put out2 s3
+                          let cf3 ←
+                            core.result.Result.Insts.CoreOpsTry.branch r3
+                          match cf3 with
+                          | core.ops.control_flow.ControlFlow.Continue _ =>
+                            mptcp.Encoder.finish out3
+                          | core.ops.control_flow.ControlFlow.Break residual =>
+                            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                              mptcp.Encoder (core.convert.FromSame mptcp.Error)
+                              residual
+                        | core.ops.control_flow.ControlFlow.Break residual =>
+                          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                            mptcp.Encoder (core.convert.FromSame mptcp.Error)
+                            residual
+                      | mptcp.Keys.Data sender receiver data_level_length
+                        checksum =>
+                        let a1 ← lift (core.num.U64.to_be_bytes sender)
+                        let s2 ← lift (Array.to_slice a1)
+                        let (r2, out2) ← mptcp.Encoder.put out1 s2
+                        let cf2 ←
+                          core.result.Result.Insts.CoreOpsTry.branch r2
+                        match cf2 with
+                        | core.ops.control_flow.ControlFlow.Continue _ =>
+                          let a2 ← lift (core.num.U64.to_be_bytes receiver)
+                          let s3 ← lift (Array.to_slice a2)
+                          let (r3, out3) ← mptcp.Encoder.put out2 s3
+                          let cf3 ←
+                            core.result.Result.Insts.CoreOpsTry.branch r3
+                          match cf3 with
+                          | core.ops.control_flow.ControlFlow.Continue _ =>
+                            let a3 ←
+                              lift (core.num.U16.to_be_bytes data_level_length)
+                            let s4 ← lift (Array.to_slice a3)
+                            let (r4, out4) ← mptcp.Encoder.put out3 s4
+                            let cf4 ←
+                              core.result.Result.Insts.CoreOpsTry.branch r4
+                            match cf4 with
+                            | core.ops.control_flow.ControlFlow.Continue _ =>
+                              match checksum with
+                              | none => mptcp.Encoder.finish out4
+                              | some sum =>
+                                let a4 ← lift (core.num.U16.to_be_bytes sum)
+                                let s5 ← lift (Array.to_slice a4)
+                                let (r5, out5) ← mptcp.Encoder.put out4 s5
+                                let cf5 ←
+                                  core.result.Result.Insts.CoreOpsTry.branch r5
+                                match cf5 with
+                                | core.ops.control_flow.ControlFlow.Continue _
+                                  =>
+                                  mptcp.Encoder.finish out5
+                                | core.ops.control_flow.ControlFlow.Break
+                                  residual =>
+                                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                                    mptcp.Encoder (core.convert.FromSame
+                                    mptcp.Error) residual
+                            | core.ops.control_flow.ControlFlow.Break residual
+                              =>
+                              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                                mptcp.Encoder (core.convert.FromSame
+                                mptcp.Error) residual
+                          | core.ops.control_flow.ControlFlow.Break residual =>
+                            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                              mptcp.Encoder (core.convert.FromSame mptcp.Error)
+                              residual
+                        | core.ops.control_flow.ControlFlow.Break residual =>
+                          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                            mptcp.Encoder (core.convert.FromSame mptcp.Error)
+                            residual
+                    | core.ops.control_flow.ControlFlow.Break residual =>
+                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                        mptcp.Encoder (core.convert.FromSame mptcp.Error)
+                        residual
+                  else ok (core.result.Result.Err mptcp.Error.Value)
+                else
                   let i ←
                     if c.checksum_required
                     then ok mptcp.CAPABLE_A
@@ -174,7 +561,7 @@ def mptcp.MptcpOption.emitter
                   let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
                   match cf1 with
                   | core.ops.control_flow.ControlFlow.Continue _ =>
-                    match k with
+                    match c.keys with
                     | mptcp.Keys.Absent => mptcp.Encoder.finish out1
                     | mptcp.Keys.Sender sender =>
                       let a1 ← lift (core.num.U64.to_be_bytes sender)
@@ -266,119 +653,6 @@ def mptcp.MptcpOption.emitter
                     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
                       mptcp.Encoder (core.convert.FromSame mptcp.Error)
                       residual
-                else ok (core.result.Result.Err mptcp.Error.Value)
-              else
-                let i ←
-                  if c.checksum_required
-                  then ok mptcp.CAPABLE_A
-                  else ok 0#u8
-                let i1 ← lift (c.algorithms ||| i)
-                let i2 ←
-                  if c.extensibility
-                  then ok mptcp.CAPABLE_B
-                  else ok 0#u8
-                let i3 ← lift (i1 ||| i2)
-                let i4 ←
-                  if c.no_new_subflows
-                  then ok mptcp.CAPABLE_C
-                  else ok 0#u8
-                let flags ← lift (i3 ||| i4)
-                let s1 ←
-                  lift (Array.to_slice
-                    (Array.make 2#usize [ c.version, flags ]))
-                let (r1, out1) ← mptcp.Encoder.put out s1
-                let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-                match cf1 with
-                | core.ops.control_flow.ControlFlow.Continue _ =>
-                  match c.keys with
-                  | mptcp.Keys.Absent => mptcp.Encoder.finish out1
-                  | mptcp.Keys.Sender sender =>
-                    let a1 ← lift (core.num.U64.to_be_bytes sender)
-                    let s2 ← lift (Array.to_slice a1)
-                    let (r2, out2) ← mptcp.Encoder.put out1 s2
-                    let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-                    match cf2 with
-                    | core.ops.control_flow.ControlFlow.Continue _ =>
-                      mptcp.Encoder.finish out2
-                    | core.ops.control_flow.ControlFlow.Break residual =>
-                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                        mptcp.Encoder (core.convert.FromSame mptcp.Error)
-                        residual
-                  | mptcp.Keys.Both sender receiver =>
-                    let a1 ← lift (core.num.U64.to_be_bytes sender)
-                    let s2 ← lift (Array.to_slice a1)
-                    let (r2, out2) ← mptcp.Encoder.put out1 s2
-                    let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-                    match cf2 with
-                    | core.ops.control_flow.ControlFlow.Continue _ =>
-                      let a2 ← lift (core.num.U64.to_be_bytes receiver)
-                      let s3 ← lift (Array.to_slice a2)
-                      let (r3, out3) ← mptcp.Encoder.put out2 s3
-                      let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
-                      match cf3 with
-                      | core.ops.control_flow.ControlFlow.Continue _ =>
-                        mptcp.Encoder.finish out3
-                      | core.ops.control_flow.ControlFlow.Break residual =>
-                        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                          mptcp.Encoder (core.convert.FromSame mptcp.Error)
-                          residual
-                    | core.ops.control_flow.ControlFlow.Break residual =>
-                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                        mptcp.Encoder (core.convert.FromSame mptcp.Error)
-                        residual
-                  | mptcp.Keys.Data sender receiver data_level_length checksum
-                    =>
-                    let a1 ← lift (core.num.U64.to_be_bytes sender)
-                    let s2 ← lift (Array.to_slice a1)
-                    let (r2, out2) ← mptcp.Encoder.put out1 s2
-                    let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-                    match cf2 with
-                    | core.ops.control_flow.ControlFlow.Continue _ =>
-                      let a2 ← lift (core.num.U64.to_be_bytes receiver)
-                      let s3 ← lift (Array.to_slice a2)
-                      let (r3, out3) ← mptcp.Encoder.put out2 s3
-                      let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
-                      match cf3 with
-                      | core.ops.control_flow.ControlFlow.Continue _ =>
-                        let a3 ←
-                          lift (core.num.U16.to_be_bytes data_level_length)
-                        let s4 ← lift (Array.to_slice a3)
-                        let (r4, out4) ← mptcp.Encoder.put out3 s4
-                        let cf4 ←
-                          core.result.Result.Insts.CoreOpsTry.branch r4
-                        match cf4 with
-                        | core.ops.control_flow.ControlFlow.Continue _ =>
-                          match checksum with
-                          | none => mptcp.Encoder.finish out4
-                          | some sum =>
-                            let a4 ← lift (core.num.U16.to_be_bytes sum)
-                            let s5 ← lift (Array.to_slice a4)
-                            let (r5, out5) ← mptcp.Encoder.put out4 s5
-                            let cf5 ←
-                              core.result.Result.Insts.CoreOpsTry.branch r5
-                            match cf5 with
-                            | core.ops.control_flow.ControlFlow.Continue _ =>
-                              mptcp.Encoder.finish out5
-                            | core.ops.control_flow.ControlFlow.Break residual
-                              =>
-                              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                                mptcp.Encoder (core.convert.FromSame
-                                mptcp.Error) residual
-                        | core.ops.control_flow.ControlFlow.Break residual =>
-                          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                            mptcp.Encoder (core.convert.FromSame mptcp.Error)
-                            residual
-                      | core.ops.control_flow.ControlFlow.Break residual =>
-                        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                          mptcp.Encoder (core.convert.FromSame mptcp.Error)
-                          residual
-                    | core.ops.control_flow.ControlFlow.Break residual =>
-                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                        mptcp.Encoder (core.convert.FromSame mptcp.Error)
-                        residual
-                | core.ops.control_flow.ControlFlow.Break residual =>
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    mptcp.Encoder (core.convert.FromSame mptcp.Error) residual
     | mptcp.MptcpOption.Join j =>
       match j with
       | mptcp.Join.Syn backup address_id token random =>

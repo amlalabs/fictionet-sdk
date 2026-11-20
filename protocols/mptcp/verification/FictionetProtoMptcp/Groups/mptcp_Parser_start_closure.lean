@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoMptcp.Groups.mptcp_algorithm_ALL
+public import FictionetProtoMptcp.Groups.mptcp_algorithm_ALL_V0
 public import FictionetProtoMptcp.Groups.mptcp_DSS_DATA_FIN
 public import FictionetProtoMptcp.Groups.mptcp_DSS_LONG_DSN
 public import FictionetProtoMptcp.Groups.mptcp_DSS_MAPPING
@@ -61,20 +62,27 @@ def mptcp.Parser.start
   let i1 ← self.prefix >>> 4#i32
   match i1 with
   | 0#uscalar =>
-    let i2 ← lift (flags &&& mptcp.algorithm.ALL)
-    if i2 = 0#u8
+    let version ← lift (self.prefix &&& 15#u8)
+    let (algorithms, no_new_subflows) ←
+      if version = 0#u8
+      then do
+           let i2 ← lift (flags &&& mptcp.algorithm.ALL_V0)
+           ok (i2, false)
+      else
+        do
+        let i2 ← lift (flags &&& mptcp.algorithm.ALL)
+        let i3 ← lift (flags &&& mptcp.CAPABLE_C)
+        ok (i2, i3 != 0#u8)
+    if algorithms = 0#u8
     then ok (core.result.Result.Err mptcp.Error.Value, self)
     else
       match self.length with
       | 4#uscalar =>
-        let version ← lift (self.prefix &&& 15#u8)
         if version = 0#u8
         then ok (core.result.Result.Err mptcp.Error.Length, self)
         else
-          let i3 ← lift (flags &&& mptcp.CAPABLE_A)
-          let i4 ← lift (flags &&& mptcp.CAPABLE_B)
-          let i5 ← lift (flags &&& mptcp.CAPABLE_C)
-          let i6 ← lift (flags &&& mptcp.algorithm.ALL)
+          let i2 ← lift (flags &&& mptcp.CAPABLE_A)
+          let i3 ← lift (flags &&& mptcp.CAPABLE_B)
           ok (core.result.Result.Ok (),
             {
               self
@@ -83,21 +91,18 @@ def mptcp.Parser.start
                   (mptcp.MptcpOption.Capable
                     {
                       version,
-                      checksum_required := (i3 != 0#u8),
-                      extensibility := (i4 != 0#u8),
-                      no_new_subflows := (i5 != 0#u8),
-                      algorithms := i6,
+                      checksum_required := (i2 != 0#u8),
+                      extensibility := (i3 != 0#u8),
+                      no_new_subflows,
+                      algorithms,
                       keys := mptcp.Keys.Absent
                     })
             })
       | 12#uscalar =>
-        let version ← lift (self.prefix &&& 15#u8)
         if version = 0#u8
         then
-          let i3 ← lift (flags &&& mptcp.CAPABLE_A)
-          let i4 ← lift (flags &&& mptcp.CAPABLE_B)
-          let i5 ← lift (flags &&& mptcp.CAPABLE_C)
-          let i6 ← lift (flags &&& mptcp.algorithm.ALL)
+          let i2 ← lift (flags &&& mptcp.CAPABLE_A)
+          let i3 ← lift (flags &&& mptcp.CAPABLE_B)
           ok (core.result.Result.Ok (),
             {
               self
@@ -106,18 +111,16 @@ def mptcp.Parser.start
                   (mptcp.MptcpOption.Capable
                     {
                       version,
-                      checksum_required := (i3 != 0#u8),
-                      extensibility := (i4 != 0#u8),
-                      no_new_subflows := (i5 != 0#u8),
-                      algorithms := i6,
+                      checksum_required := (i2 != 0#u8),
+                      extensibility := (i3 != 0#u8),
+                      no_new_subflows,
+                      algorithms,
                       keys := (mptcp.Keys.Sender 0#u64)
                     })
             })
         else
-          let i3 ← lift (flags &&& mptcp.CAPABLE_A)
-          let i4 ← lift (flags &&& mptcp.CAPABLE_B)
-          let i5 ← lift (flags &&& mptcp.CAPABLE_C)
-          let i6 ← lift (flags &&& mptcp.algorithm.ALL)
+          let i2 ← lift (flags &&& mptcp.CAPABLE_A)
+          let i3 ← lift (flags &&& mptcp.CAPABLE_B)
           ok (core.result.Result.Ok (),
             {
               self
@@ -126,21 +129,18 @@ def mptcp.Parser.start
                   (mptcp.MptcpOption.Capable
                     {
                       version,
-                      checksum_required := (i3 != 0#u8),
-                      extensibility := (i4 != 0#u8),
-                      no_new_subflows := (i5 != 0#u8),
-                      algorithms := i6,
+                      checksum_required := (i2 != 0#u8),
+                      extensibility := (i3 != 0#u8),
+                      no_new_subflows,
+                      algorithms,
                       keys := (mptcp.Keys.Sender 0#u64)
                     })
             })
       | 20#uscalar =>
-        let version ← lift (self.prefix &&& 15#u8)
         if version = 0#u8
         then
-          let i3 ← lift (flags &&& mptcp.CAPABLE_A)
-          let i4 ← lift (flags &&& mptcp.CAPABLE_B)
-          let i5 ← lift (flags &&& mptcp.CAPABLE_C)
-          let i6 ← lift (flags &&& mptcp.algorithm.ALL)
+          let i2 ← lift (flags &&& mptcp.CAPABLE_A)
+          let i3 ← lift (flags &&& mptcp.CAPABLE_B)
           ok (core.result.Result.Ok (),
             {
               self
@@ -149,18 +149,16 @@ def mptcp.Parser.start
                   (mptcp.MptcpOption.Capable
                     {
                       version,
-                      checksum_required := (i3 != 0#u8),
-                      extensibility := (i4 != 0#u8),
-                      no_new_subflows := (i5 != 0#u8),
-                      algorithms := i6,
+                      checksum_required := (i2 != 0#u8),
+                      extensibility := (i3 != 0#u8),
+                      no_new_subflows,
+                      algorithms,
                       keys := (mptcp.Keys.Both 0#u64 0#u64)
                     })
             })
         else
-          let i3 ← lift (flags &&& mptcp.CAPABLE_A)
-          let i4 ← lift (flags &&& mptcp.CAPABLE_B)
-          let i5 ← lift (flags &&& mptcp.CAPABLE_C)
-          let i6 ← lift (flags &&& mptcp.algorithm.ALL)
+          let i2 ← lift (flags &&& mptcp.CAPABLE_A)
+          let i3 ← lift (flags &&& mptcp.CAPABLE_B)
           ok (core.result.Result.Ok (),
             {
               self
@@ -169,10 +167,10 @@ def mptcp.Parser.start
                   (mptcp.MptcpOption.Capable
                     {
                       version,
-                      checksum_required := (i3 != 0#u8),
-                      extensibility := (i4 != 0#u8),
-                      no_new_subflows := (i5 != 0#u8),
-                      algorithms := i6,
+                      checksum_required := (i2 != 0#u8),
+                      extensibility := (i3 != 0#u8),
+                      no_new_subflows,
+                      algorithms,
                       keys := (mptcp.Keys.Both 0#u64 0#u64)
                     })
             })
@@ -180,14 +178,11 @@ def mptcp.Parser.start
         let o ← if self.length = 24#u8
                   then ok (some 0#u16)
                   else ok none
-        let version ← lift (self.prefix &&& 15#u8)
         if version = 0#u8
         then ok (core.result.Result.Err mptcp.Error.Length, self)
         else
-          let i3 ← lift (flags &&& mptcp.CAPABLE_A)
-          let i4 ← lift (flags &&& mptcp.CAPABLE_B)
-          let i5 ← lift (flags &&& mptcp.CAPABLE_C)
-          let i6 ← lift (flags &&& mptcp.algorithm.ALL)
+          let i2 ← lift (flags &&& mptcp.CAPABLE_A)
+          let i3 ← lift (flags &&& mptcp.CAPABLE_B)
           ok (core.result.Result.Ok (),
             {
               self
@@ -196,10 +191,10 @@ def mptcp.Parser.start
                   (mptcp.MptcpOption.Capable
                     {
                       version,
-                      checksum_required := (i3 != 0#u8),
-                      extensibility := (i4 != 0#u8),
-                      no_new_subflows := (i5 != 0#u8),
-                      algorithms := i6,
+                      checksum_required := (i2 != 0#u8),
+                      extensibility := (i3 != 0#u8),
+                      no_new_subflows,
+                      algorithms,
                       keys := (mptcp.Keys.Data 0#u64 0#u64 0#u16 o)
                     })
             })
@@ -207,14 +202,11 @@ def mptcp.Parser.start
         let o ← if self.length = 24#u8
                   then ok (some 0#u16)
                   else ok none
-        let version ← lift (self.prefix &&& 15#u8)
         if version = 0#u8
         then ok (core.result.Result.Err mptcp.Error.Length, self)
         else
-          let i3 ← lift (flags &&& mptcp.CAPABLE_A)
-          let i4 ← lift (flags &&& mptcp.CAPABLE_B)
-          let i5 ← lift (flags &&& mptcp.CAPABLE_C)
-          let i6 ← lift (flags &&& mptcp.algorithm.ALL)
+          let i2 ← lift (flags &&& mptcp.CAPABLE_A)
+          let i3 ← lift (flags &&& mptcp.CAPABLE_B)
           ok (core.result.Result.Ok (),
             {
               self
@@ -223,10 +215,10 @@ def mptcp.Parser.start
                   (mptcp.MptcpOption.Capable
                     {
                       version,
-                      checksum_required := (i3 != 0#u8),
-                      extensibility := (i4 != 0#u8),
-                      no_new_subflows := (i5 != 0#u8),
-                      algorithms := i6,
+                      checksum_required := (i2 != 0#u8),
+                      extensibility := (i3 != 0#u8),
+                      no_new_subflows,
+                      algorithms,
                       keys := (mptcp.Keys.Data 0#u64 0#u64 0#u16 o)
                     })
             })
@@ -296,185 +288,41 @@ def mptcp.Parser.start
       if self.length = mapped
       then
         let i7 ← lift (flags &&& mptcp.DSS_DATA_FIN)
-        if i7 != 0#u8
+        if i3 != 0#u8
         then
-          if i3 != 0#u8
-          then
-            if i3 != 0#u8
-            then
-              ok (core.result.Result.Ok (),
-                {
-                  self
-                    with
-                    value :=
-                      (mptcp.MptcpOption.Dss
-                        {
-                          data_ack,
-                          mapping :=
-                            (some
-                              {
-                                data_sequence_number := dsn,
-                                subflow_sequence_number := 0#u32,
-                                data_level_length := 0#u16,
-                                checksum := none
-                              }),
-                          data_fin := (i7 != 0#u8)
-                        })
-                })
-            else
-              ok (core.result.Result.Ok (),
-                {
-                  self
-                    with
-                    value :=
-                      (mptcp.MptcpOption.Dss
-                        { data_ack, mapping := none, data_fin := (i7 != 0#u8) })
-                })
-          else ok (core.result.Result.Err mptcp.Error.Value, self)
+          ok (core.result.Result.Ok (),
+            {
+              self
+                with
+                value :=
+                  (mptcp.MptcpOption.Dss
+                    {
+                      data_ack,
+                      mapping :=
+                        (some
+                          {
+                            data_sequence_number := dsn,
+                            subflow_sequence_number := 0#u32,
+                            data_level_length := 0#u16,
+                            checksum := none
+                          }),
+                      data_fin := (i7 != 0#u8)
+                    })
+            })
         else
-          if i3 != 0#u8
-          then
-            ok (core.result.Result.Ok (),
-              {
-                self
-                  with
-                  value :=
-                    (mptcp.MptcpOption.Dss
-                      {
-                        data_ack,
-                        mapping :=
-                          (some
-                            {
-                              data_sequence_number := dsn,
-                              subflow_sequence_number := 0#u32,
-                              data_level_length := 0#u16,
-                              checksum := none
-                            }),
-                        data_fin := (i7 != 0#u8)
-                      })
-              })
-          else
-            ok (core.result.Result.Ok (),
-              {
-                self
-                  with
-                  value :=
-                    (mptcp.MptcpOption.Dss
-                      { data_ack, mapping := none, data_fin := (i7 != 0#u8) })
-              })
+          ok (core.result.Result.Ok (),
+            {
+              self
+                with
+                value :=
+                  (mptcp.MptcpOption.Dss
+                    { data_ack, mapping := none, data_fin := (i7 != 0#u8) })
+            })
       else
         let i7 ← lift (core.num.U8.saturating_add mapped 2#u8)
         if self.length = i7
         then
           let i8 ← lift (flags &&& mptcp.DSS_DATA_FIN)
-          if i8 != 0#u8
-          then
-            if i3 != 0#u8
-            then
-              if i3 != 0#u8
-              then
-                ok (core.result.Result.Ok (),
-                  {
-                    self
-                      with
-                      value :=
-                        (mptcp.MptcpOption.Dss
-                          {
-                            data_ack,
-                            mapping :=
-                              (some
-                                {
-                                  data_sequence_number := dsn,
-                                  subflow_sequence_number := 0#u32,
-                                  data_level_length := 0#u16,
-                                  checksum := (some 0#u16)
-                                }),
-                            data_fin := (i8 != 0#u8)
-                          })
-                  })
-              else
-                ok (core.result.Result.Ok (),
-                  {
-                    self
-                      with
-                      value :=
-                        (mptcp.MptcpOption.Dss
-                          { data_ack, mapping := none, data_fin := (i8 != 0#u8)
-                          })
-                  })
-            else ok (core.result.Result.Err mptcp.Error.Value, self)
-          else
-            if i3 != 0#u8
-            then
-              ok (core.result.Result.Ok (),
-                {
-                  self
-                    with
-                    value :=
-                      (mptcp.MptcpOption.Dss
-                        {
-                          data_ack,
-                          mapping :=
-                            (some
-                              {
-                                data_sequence_number := dsn,
-                                subflow_sequence_number := 0#u32,
-                                data_level_length := 0#u16,
-                                checksum := (some 0#u16)
-                              }),
-                          data_fin := (i8 != 0#u8)
-                        })
-                })
-            else
-              ok (core.result.Result.Ok (),
-                {
-                  self
-                    with
-                    value :=
-                      (mptcp.MptcpOption.Dss
-                        { data_ack, mapping := none, data_fin := (i8 != 0#u8) })
-                })
-        else ok (core.result.Result.Err mptcp.Error.Length, self)
-    else
-      if self.length = base
-      then
-        let i7 ← lift (flags &&& mptcp.DSS_DATA_FIN)
-        if i7 != 0#u8
-        then
-          if i3 != 0#u8
-          then
-            if i3 != 0#u8
-            then
-              ok (core.result.Result.Ok (),
-                {
-                  self
-                    with
-                    value :=
-                      (mptcp.MptcpOption.Dss
-                        {
-                          data_ack,
-                          mapping :=
-                            (some
-                              {
-                                data_sequence_number := dsn,
-                                subflow_sequence_number := 0#u32,
-                                data_level_length := 0#u16,
-                                checksum := none
-                              }),
-                          data_fin := (i7 != 0#u8)
-                        })
-                })
-            else
-              ok (core.result.Result.Ok (),
-                {
-                  self
-                    with
-                    value :=
-                      (mptcp.MptcpOption.Dss
-                        { data_ack, mapping := none, data_fin := (i7 != 0#u8) })
-                })
-          else ok (core.result.Result.Err mptcp.Error.Value, self)
-        else
           if i3 != 0#u8
           then
             ok (core.result.Result.Ok (),
@@ -491,9 +339,9 @@ def mptcp.Parser.start
                               data_sequence_number := dsn,
                               subflow_sequence_number := 0#u32,
                               data_level_length := 0#u16,
-                              checksum := none
+                              checksum := (some 0#u16)
                             }),
-                        data_fin := (i7 != 0#u8)
+                        data_fin := (i8 != 0#u8)
                       })
               })
           else
@@ -503,8 +351,43 @@ def mptcp.Parser.start
                   with
                   value :=
                     (mptcp.MptcpOption.Dss
-                      { data_ack, mapping := none, data_fin := (i7 != 0#u8) })
+                      { data_ack, mapping := none, data_fin := (i8 != 0#u8) })
               })
+        else ok (core.result.Result.Err mptcp.Error.Length, self)
+    else
+      if self.length = base
+      then
+        let i7 ← lift (flags &&& mptcp.DSS_DATA_FIN)
+        if i3 != 0#u8
+        then
+          ok (core.result.Result.Ok (),
+            {
+              self
+                with
+                value :=
+                  (mptcp.MptcpOption.Dss
+                    {
+                      data_ack,
+                      mapping :=
+                        (some
+                          {
+                            data_sequence_number := dsn,
+                            subflow_sequence_number := 0#u32,
+                            data_level_length := 0#u16,
+                            checksum := none
+                          }),
+                      data_fin := (i7 != 0#u8)
+                    })
+            })
+        else
+          ok (core.result.Result.Ok (),
+            {
+              self
+                with
+                value :=
+                  (mptcp.MptcpOption.Dss
+                    { data_ack, mapping := none, data_fin := (i7 != 0#u8) })
+            })
       else ok (core.result.Result.Err mptcp.Error.Length, self)
   | 3#uscalar =>
     let hmac ←

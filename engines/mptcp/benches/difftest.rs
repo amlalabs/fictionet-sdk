@@ -4,7 +4,8 @@
 //! - `key_identity`: the MP_CAPABLE token and IDSN of one key (RFC 8684
 //!   §3.1) against RustCrypto `sha2` 0.11, which uses the SHA extensions
 //!   where the CPU has them (Linux's `mptcp_crypto_key_sha` calls the
-//!   kernel's generic `sha256`).
+//!   kernel's generic `sha256`). Ours runs with the proved scalar SHA-256
+//!   and with `sha2`'s block function passed in as the hash.
 //! - `dss_checksum`: the DSS checksum over the pseudo-header and a 1460
 //!   octet mapping (§3.3.1) against the `internet-checksum` crate 0.2.1 over
 //!   the same 1476 octets. `checksum-bench` compares the underlying sum
@@ -14,10 +15,26 @@
 
 use divan::Bencher;
 use fictionet_bench_support::Bench;
-use fictionet_engine_mptcp::capability::key_identity;
+use fictionet_engine_mptcp::capability::{self, Scalar, key_identity};
 use fictionet_engine_mptcp::dss::checksum;
 use sha2::{Digest, Sha256};
 use std::hint::black_box;
+
+/// The SHA-256 a world passes for speed: the block function of RustCrypto
+/// `sha2`, the backend of `fictionet-crypto`, which uses the SHA extensions
+/// where the CPU has them.
+struct Sha2Block;
+
+impl capability::Sha256 for Sha2Block {
+    fn first_block(block: &[u8; 64]) -> [u32; 8] {
+        let mut state = [
+            0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,
+            0x5be0cd19,
+        ];
+        sha2::block_api::compress256(&mut state, core::slice::from_ref(block));
+        state
+    }
+}
 
 fn main() {
     fictionet_bench_support::main();
@@ -37,10 +54,10 @@ fn sha2_identity(key: u64) -> (u32, u64) {
 }
 
 #[inline(never)]
-fn ours_keys(keys: &[u64; KEYS]) -> u64 {
+fn ours_keys<H: capability::Sha256>(keys: &[u64; KEYS]) -> u64 {
     let mut acc = 0u64;
     for &key in keys {
-        let identity = key_identity(black_box(key));
+        let identity = key_identity::<H>(black_box(key));
         acc = acc.wrapping_add(u64::from(identity.token) ^ identity.idsn);
     }
     acc
@@ -56,15 +73,23 @@ fn sha2_keys(keys: &[u64; KEYS]) -> u64 {
     acc
 }
 
-#[divan::bench(args = ["ours", "sha2"])]
+/// `ours` is the proved scalar SHA-256; `ours-sha2` is the same key
+/// identity with the `sha2` block function passed in; `sha2` is the whole
+/// digest from `sha2`.
+#[divan::bench(args = ["ours", "ours-sha2", "sha2"])]
 fn key_identity_256(bencher: Bencher, side: &str) {
     let keys = keys();
     let expected = sha2_keys(&keys);
     for &key in &keys {
-        let ours = key_identity(key);
-        assert_eq!((ours.token, ours.idsn), sha2_identity(key));
+        for ours in [key_identity::<Scalar>(key), key_identity::<Sha2Block>(key)] {
+            assert_eq!((ours.token, ours.idsn), sha2_identity(key));
+        }
     }
-    let run: fn(&[u64; KEYS]) -> u64 = if side == "ours" { ours_keys } else { sha2_keys };
+    let run: fn(&[u64; KEYS]) -> u64 = match side {
+        "ours" => ours_keys::<Scalar>,
+        "ours-sha2" => ours_keys::<Sha2Block>,
+        _ => sha2_keys,
+    };
     assert_eq!(run(&keys), expected);
     Bench::new(bencher)
         .case(side)

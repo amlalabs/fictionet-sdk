@@ -4,7 +4,7 @@
 
 mod support;
 
-use fictionet_engine_mptcp::capability::key_identity;
+use fictionet_engine_mptcp::capability::{Scalar, key_identity};
 use fictionet_proto_mptcp::mptcp::{Join, MptcpOption};
 use sha2::{Digest, Sha256};
 use support::{Rng, emit, parse};
@@ -29,7 +29,7 @@ fn token_and_idsn_match_sha256_for_any_key() {
     keys.extend((0..64).map(|bit| 1u64 << bit));
     keys.extend((0..64).map(|bit| !(1u64 << bit)));
     for key in keys {
-        let ours = key_identity(key);
+        let ours = key_identity::<Scalar>(key);
         assert_eq!((ours.token, ours.idsn), reference(key), "key {key:#018x}");
     }
 }
@@ -56,9 +56,9 @@ fn join_syn_token_routes_to_the_key_that_made_it() {
         let Ok(MptcpOption::Join(Join::Syn { token: carried, .. })) = parse(&wire) else {
             panic!("join SYN does not decode: {wire:02x?}");
         };
-        assert_eq!(carried, key_identity(listener_key).token);
+        assert_eq!(carried, key_identity::<Scalar>(listener_key).token);
         if reference(other_key).0 != token {
-            assert_ne!(carried, key_identity(other_key).token);
+            assert_ne!(carried, key_identity::<Scalar>(other_key).token);
         }
     }
 }
