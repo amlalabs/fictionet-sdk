@@ -28,6 +28,7 @@ public import FictionetProtoDns.Groups.dns_message_Cursor_new
 public import FictionetProtoDns.Groups.dns_message_name_size_loop
 public import FictionetProtoDns.Groups.dns_message_Chains_entry
 public import FictionetProtoDns.Groups.dns_message_suffix_label
+public import FictionetProtoDns.Groups.dns_message_suffix_pointer
 public import FictionetProtoDns.Groups.dns_message_Labels
 public import FictionetProtoDns.Groups.dns_message_Chains_empty
 public import FictionetProtoDns.Groups.dns_message_Cursor_Insts_CoreCloneClone_clone
@@ -73,8 +74,7 @@ public import FictionetProtoDns.Groups.dns_message_whole
 public import FictionetProtoDns.Groups.dns_message_Nxt_whole
 public import FictionetProtoDns.Groups.dns_message_Bitmaps_whole
 public import FictionetProtoDns.Groups.dns_message_Tail
-public import FictionetProtoDns.Groups.dns_message_expand
-public import FictionetProtoDns.Groups.dns_message_expand_field
+public import FictionetProtoDns.Groups.dns_message_extended
 public import FictionetProtoDns.Groups.dns_message_check_questions_closure
 public import FictionetProtoDns.Groups.dns_message_Message_emitter_closure_3
 public import FictionetProtoDns.Groups.dns_message_Message_emitter_closure_2
@@ -107,6 +107,7 @@ public import FictionetProtoDns.Groups.dns_message_show_record_data
 public import FictionetProtoDns.Groups.dns_message_ReadMessage_Insts_Fictionet_codecParseParseEventError_reset
 public import FictionetProtoDns.Groups.dns_message_ReadMessage_Insts_Fictionet_codecParseParseEventError_end
 public import FictionetProtoDns.Groups.dns_message_copy_fixed
+public import FictionetProtoDns.Groups.dns_message_nonempty
 public import FictionetProtoDns.Groups.dns_message_Part_Insts_CoreCloneClone_clone
 public import FictionetProtoDns.Groups.dns_message_Pieces_name_loop
 public import FictionetProtoDns.Groups.dns_message_rdata_walk

@@ -306,19 +306,8 @@ fn suffix_length(bytes: &[u8], mut at: usize, mut limit: usize) -> Result<(u8, u
                 at = after;
             }
             0xc0 => {
-                if next >= limit {
-                    return Err(Error::Pointer);
-                }
-                let Some(&low) = bytes.get(next) else {
-                    return Err(Error::Pointer);
-                };
-                let target = usize::from(u16::from(tag & 0x3f) << 8 | u16::from(low));
-                if target < 12 || target >= start {
-                    return Err(Error::Pointer);
-                }
-                if encoded_end == 0 {
-                    encoded_end = next.checked_add(1).ok_or(Error::Length)?;
-                }
+                let (target, end) = suffix_pointer(bytes, tag, next, limit, start, encoded_end)?;
+                encoded_end = end;
                 limit = start;
                 start = target;
                 at = target;
@@ -326,6 +315,34 @@ fn suffix_length(bytes: &[u8], mut at: usize, mut limit: usize) -> Result<(u8, u
             _ => return Err(Error::Name),
         }
     }
+}
+
+// A pointer in a suffix, its second octet at `next`: the offset it names,
+// and where the field's in-line octets end (the first pointer's end).
+#[cold]
+#[inline(never)]
+fn suffix_pointer(
+    bytes: &[u8],
+    tag: u8,
+    next: usize,
+    limit: usize,
+    start: usize,
+    encoded_end: usize,
+) -> Result<(usize, usize), Error> {
+    if next >= limit {
+        return Err(Error::Pointer);
+    }
+    let Some(&low) = bytes.get(next) else {
+        return Err(Error::Pointer);
+    };
+    let target = usize::from(u16::from(tag & 0x3f) << 8 | u16::from(low));
+    if target < 12 || target >= start {
+        return Err(Error::Pointer);
+    }
+    if encoded_end == 0 {
+        return Ok((target, next.checked_add(1).ok_or(Error::Length)?));
+    }
+    Ok((target, encoded_end))
 }
 
 fn suffix_label(
@@ -2488,6 +2505,15 @@ fn copy_part(bytes: &[u8], at: usize, out: &mut [u8], written: usize) -> (usize,
     (take, end >= bytes.len())
 }
 
+// The octets from `start` to `end` as a piece, none when there are none.
+const fn nonempty(start: usize, end: usize) -> Option<Piece> {
+    if start < end {
+        Some(Piece::Bytes(Span { start, end }))
+    } else {
+        None
+    }
+}
+
 // Where the writer is in the current question or record.
 #[derive(Clone, Copy)]
 enum Part {
@@ -2625,10 +2651,7 @@ impl Pieces {
                 } else {
                     Part::Names
                 };
-                Ok(Some(Piece::Bytes(Span {
-                    start: self.record.data.start,
-                    end: self.names_at,
-                })))
+                Ok(nonempty(self.record.data.start, self.names_at))
             }
             Part::Names => {
                 let piece = self.name(bytes, chains, Part::Names)?;
@@ -2644,10 +2667,7 @@ impl Pieces {
             }
             Part::Tail => {
                 self.finished();
-                Ok(Some(Piece::Bytes(Span {
-                    start: self.cursor.end,
-                    end: self.record.data.end,
-                })))
+                Ok(nonempty(self.cursor.end, self.record.data.end))
             }
         }
     }
@@ -2732,7 +2752,8 @@ fn rdata_walk(record: Record, bytes: &[u8], chains: &Chains) -> Result<Walk, Err
         walk.take_name(size, after);
     }
     walk.octets(bytes, end)?;
-    walk.done(end)
+    walk.done(end)?;
+    Ok(walk)
 }
 
 /// The same pass when the emitter checks its inputs: the chain table is
@@ -2750,7 +2771,8 @@ fn rdata_check(record: Record, bytes: &[u8], chains: &mut Chains) -> Result<Walk
         walk.take_name(size, after);
     }
     walk.octets(bytes, end)?;
-    walk.done(end)
+    walk.done(end)?;
+    Ok(walk)
 }
 
 impl Walk {
@@ -2771,12 +2793,12 @@ impl Walk {
     }
 
     // The pass ended at the end of RDATA, and the rule accepts it there.
-    fn done(self, end: usize) -> Result<Self, Error> {
+    fn done(&self, end: usize) -> Result<(), Error> {
         if self.at != end {
             return Err(Error::Rdata);
         }
         self.rule.finish()?;
-        Ok(self)
+        Ok(())
     }
 
     // The octets up to the next name field or the end of RDATA, each run
