@@ -257,24 +257,27 @@ theorem read_frames_run :
         { recovery := final, summary := markedSummary, responses := Responses.Fit }) at stepped
     generalize ack_recovery initial.recovery noted read tally markedSummary context = result at stepped ⊢
     cases result <;> simp_all
-  have delay : rtt_loss_delay final.rtt = ok 101#u64 := by
+  have delay : rtt_loss_delay final.rtt = ok 102#u64 := by
     have latestWord : final.rtt.latest = 90#u64 := UScalar.eq_of_val_eq latest
     have smoothedWord : final.rtt.smoothed = 90#u64 := UScalar.eq_of_val_eq smoothed
     simp only [rtt_loss_delay, fictionet_core.rtt.quic.Quic.smoothed_rtt,
       fictionet_core.rtt.quic.Quic.latest_rtt, sampled, latestWord, smoothedWord,
-      lift, bind_ok, ↓reduceIte, lt_self_iff_false]
+      lift, bind_ok, ↓reduceIte, lt_self_iff_false, core.num.U64.div_ceil]
     obtain ⟨part, divided, partValue⟩ := TableProofs.ok_of_spec
-      (U64.div_spec (x := 90#u64) (y := 8#u64) (by decide))
-    have partEq : part = 11#u64 := UScalar.eq_of_val_eq partValue
-    have added : core.num.U64.saturating_add 90#u64 11#u64 = 101#u64 := by
+      (UScalar.div_ceil.spec (90#u64) (8#u64) (by decide))
+    have partEq : part = 12#u64 := by
+      apply UScalar.eq_of_val_eq
+      rw [partValue, Nat.ceilDiv_eq_add_pred_div]
+      decide
+    have added : core.num.U64.saturating_add 90#u64 12#u64 = 102#u64 := by
       apply UScalar.eq_of_val_eq
       rw [core.num.U64.saturating_add_val_eq]
       rw [UScalar.max_UScalarTy_U64_eq, U64.max_eq]
       decide
     simp (config := { decide := true }) [divided, partEq, added, bind_ok]
-  have noLoss : noted.detect_lost initial.streams context.now_ms 101#u64 markedSummary =
+  have noLoss : noted.detect_lost initial.streams context.now_ms 102#u64 markedSummary =
       ok (noted, initial.streams, markedSummary) := by
-    exact QuicAckSyntax.detect_lost_at_floor noted initial.streams context.now_ms 101#u64
+    exact QuicAckSyntax.detect_lost_at_floor noted initial.streams context.now_ms 102#u64
       markedSummary (by decide)
   have fins : QuicPacketRetention.FinCount noted := by
     unfold QuicPacketRetention.FinCount QuicPacketRetention.finFlags
@@ -282,7 +285,7 @@ theorem read_frames_run :
   obtain ⟨after, walked, _⟩ := QuicPacketLoss.read_frames_ack_only
     second initial.streams initial.peer_ids initial.link initial.crypto initial.recovery ack false
     context
-    noted initial.streams ⟨final, markedSummary, Responses.Fit⟩ read 101#u64 noted initial.streams
+    noted initial.streams ⟨final, markedSummary, Responses.Fit⟩ read 102#u64 noted initial.streams
     markedSummary rfl
     (by decide) rfl (decoded initial.streams) recovered delay noLoss
     (by change (1#u64 : U64) ≠ 0#u64; decide) notedRing fins

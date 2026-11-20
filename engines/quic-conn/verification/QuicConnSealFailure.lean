@@ -116,7 +116,7 @@ theorem closeSend : Step f1 (.send .initial 1 1200 (hdr 1) internalClose)
     (fsimp; exact ⟨"", by simp⟩) | (fsimp; exact ⟨"", by decide⟩)
 
 theorem closeFlush : Step f2 (.flush 1200) [.datagram 1200 addr] f3 := by
-  refine .flush ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
+  refine .flush ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
   all_goals fsimp
 
 theorem f3_reachable : Reachable f3 :=

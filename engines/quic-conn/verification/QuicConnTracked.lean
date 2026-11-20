@@ -278,7 +278,7 @@ theorem ack_send_ignores_table {sp : Space} {n b : Nat} {hdr : Header} {fr : Lis
         firstCrypto := fun client initial none live =>
           ok.firstCrypto client initial ((firstSame client initial).mp none) live,
         lastShort := ok.lastShort, onePerLevel := ok.onePerLevel, sameId := ok.sameId,
-        packetSize := ok.packetSize, permit := ok.permit,
+        packetSize := ok.packetSize, resetCover := ok.resetCover, permit := ok.permit,
         paced := fun _ inFlight => absurd inFlight (by simp [InFlight, pure]) }
       (.inl ready)⟩
   | .exhaust live exhausted => exact ⟨_, _, .exhaust live exhausted⟩

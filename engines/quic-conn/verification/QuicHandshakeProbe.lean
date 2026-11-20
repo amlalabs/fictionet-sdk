@@ -211,7 +211,7 @@ theorem pSendFin (four : 4 ≤ rows) : Step (p16 rows) (.send .handshake 0 (hsSi
 
 theorem pFlushFin : Step (p17 rows) (.flush (hsSize finFrames)) [.datagram (hsSize finFrames) exampleAddress]
     (p18 rows) := by
-  refine .flush ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
+  refine .flush ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
   all_goals psimp
 
 theorem pWriteSecret : Step (p18 rows) (.writeSecret .application)
@@ -315,7 +315,7 @@ theorem pSendProbe1 (four : 4 ≤ rows) :
 
 theorem pFlushProbe1 : Step (p23 rows) (.flush (hsSize probeFrames))
     [.datagram (hsSize probeFrames) exampleAddress] (p24 rows) := by
-  refine .flush ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
+  refine .flush ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
   all_goals psimp
 
 theorem pClock1003 : Step (p24 rows) (.clock 1003) [] (p25 rows) :=
@@ -368,7 +368,7 @@ theorem pSendProbe2 (four : 4 ≤ rows) :
 
 theorem pFlushProbe2 : Step (p28 rows) (.flush (hsSize probeFrames))
     [.datagram (hsSize probeFrames) exampleAddress] (p29 rows) := by
-  refine .flush ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
+  refine .flush ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
   all_goals psimp
 
 /-! ## The run -/
