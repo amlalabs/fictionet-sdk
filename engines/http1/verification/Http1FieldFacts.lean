@@ -1,4 +1,4 @@
-import FictionetEngineHttp1.Groups.fields_member_loop0
+import FictionetEngineHttp1.Groups.fields_Quoting
 
 /-! List members in field values (RFC 9110 5.6.1): the translated `member`
 never fails on a value an allocation can hold, the empty first member
@@ -86,12 +86,12 @@ theorem member_loop1_spec (value : Slice U8) (stop start : Usize) (le : start.va
 /-- The comma scan is total from any index within the value and stops
 within the value. It stops short (`going` false) only after taking at
 least one octet, unless it was told to stop at once. -/
-theorem member_loop0_spec (value : Slice U8) (i : Usize) (quoted escaped going : Bool)
+theorem member_loop0_spec (value : Slice U8) (i : Usize) (quoting : fields.Quoting) (going : Bool)
     (within : i.val ≤ value.length) :
-    ∃ j g, fields.member_loop0 value i quoted escaped going = ok (j, g) ∧
+    ∃ j g, fields.member_loop0 value i quoting going = ok (j, g) ∧
       i.val ≤ j.val ∧ j.val ≤ value.length ∧
       (g = true ∨ (going = false ∧ j = i) ∨ i.val < j.val) := by
-  induction h : value.length - i.val generalizing i quoted escaped going with
+  induction h : value.length - i.val generalizing i quoting going with
   | zero =>
     refine ⟨i, going, ?_, le_refl _, within, ?_⟩
     · unfold fields.member_loop0
@@ -105,14 +105,16 @@ theorem member_loop0_spec (value : Slice U8) (i : Usize) (quoted escaped going :
       have lt : i < Slice.len value := by scalar_tac
       obtain ⟨x, hx⟩ := field_at_ok value i
       obtain ⟨s, hs, vs⟩ := okOf (Usize.add_spec (x := i) (y := 1#usize) (by scalar_tac))
-      have step : ∀ q e g', ∃ j g, fields.member_loop0 value s q e g' = ok (j, g) ∧
+      have step : ∀ q g', ∃ j g, fields.member_loop0 value s q g' = ok (j, g) ∧
           i.val ≤ j.val ∧ j.val ≤ value.length ∧
           (g = true ∨ (true = false ∧ j = i) ∨ i.val < j.val) := by
-        intro q e g'
-        obtain ⟨j, g, hr, ge, le, gj⟩ := ih s q e g' (by scalar_tac) (by scalar_tac)
+        intro q g'
+        obtain ⟨j, g, hr, ge, le, gj⟩ := ih s q g' (by scalar_tac) (by scalar_tac)
         exact ⟨j, g, hr, by scalar_tac, le, Or.inr (Or.inr (by scalar_tac))⟩
-      simp only [lt, decide_true, Bool.and_self, ↓reduceIte, hx, bind_ok, hs, lift]
-      exact step _ _ _
+      simp only [lt, decide_true, Bool.and_self, ↓reduceIte, hx, bind_ok, lift]
+      -- Every arm of the quoting match is `ok` of the next state; the loop
+      -- then goes on from `s`.
+      cases quoting <;> (repeat' split) <;> simp only [bind_ok, hs] <;> exact step _ _
     · have go' : going = false := by simpa using go
       subst go'
       refine ⟨i, false, ?_, le_refl _, within, Or.inr (Or.inl ⟨rfl, rfl⟩)⟩
@@ -127,7 +129,7 @@ theorem member_spec (value : Slice U8) (start : Usize)
     ∃ m, fields.member value start = ok m ∧
       start.val ≤ m.start.val ∧ m.start.val ≤ m.end.val ∧ m.end.val < m.next.val ∧
       m.next.val ≤ value.length + 1 := by
-  obtain ⟨j, g, h0, ge, le, gj⟩ := member_loop0_spec value start false false true within
+  obtain ⟨j, g, h0, ge, le, gj⟩ := member_loop0_spec value start .Outside true within
   obtain ⟨stop, hstop, vstop, sle⟩ : ∃ stop : Usize,
       (if g then ok j else j - 1#usize) = ok stop ∧ stop.val ≤ value.length ∧
         start.val ≤ stop.val := by
