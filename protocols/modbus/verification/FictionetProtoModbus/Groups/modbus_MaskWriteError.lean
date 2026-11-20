@@ -67,13 +67,13 @@ def modbus.read_mask_write
     if i2 != 6#usize
     then ok (core.result.Result.Err modbus.MaskWriteError.LengthMismatch)
     else
-      let o ←
-        modbus.MaskWrite.Insts.Fictionet_codecLayoutLayoutAMaskWriteFlawRecordMaskWriteFlawSeenPartsSeqPutUintBe2SeqPutUintBe2PutUintBe2Flaw.read
-          data
-      match o with
-      | none =>
+      let r ←
+        modbus.MaskWrite.Insts.Fictionet_pzFromBytes.read_from_prefix data
+      match r with
+      | core.result.Result.Ok p =>
+        let (write, _) := p
+        ok (core.result.Result.Ok write)
+      | core.result.Result.Err _ =>
         ok (core.result.Result.Err modbus.MaskWriteError.LengthMismatch)
-      | some p => let (write, _) := p
-                  ok (core.result.Result.Ok write)
 
 end fictionet_proto_modbus

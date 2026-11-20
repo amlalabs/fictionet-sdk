@@ -20,14 +20,14 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_modbus
 /-- [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::ReadRange}::clone]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
+    Source: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
 def modbus.ReadRange.Insts.CoreCloneClone.clone
   (self : modbus.ReadRange) : Result modbus.ReadRange := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::ReadRange}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
+    Source: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.ReadRange.Insts.CoreCloneClone : core.clone.Clone modbus.ReadRange
   := {
@@ -35,7 +35,7 @@ def modbus.ReadRange.Insts.CoreCloneClone : core.clone.Clone modbus.ReadRange
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::Copy for fictionet_proto_modbus::modbus::ReadRange}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
+    Source: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.ReadRange.Insts.CoreMarkerCopy : core.marker.Copy modbus.ReadRange
   := {
