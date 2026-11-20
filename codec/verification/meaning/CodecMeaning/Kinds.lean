@@ -340,6 +340,19 @@ theorem bytes_u16_laws (hc : FromIs FF conv) (set : S → parse.Span → S) (rul
   put_get := hl.put_get
   put_put := hl.put_put
 
+/-! ## Rules
+
+A rule the code checks and the rule a struct's field states can say the same
+thing in other words (`end ≤ start` against `start < end`, a number against
+its value). The record command rewrites each `if` whose condition, or its
+negation, follows from the facts at hand by arithmetic. -/
+
+theorem ite_of {α : Type} {c : Prop} [Decidable c] {a b : α} (h : c) :
+    (if c then a else b) = a := by simp [h]
+
+theorem ite_of_not {α : Type} {c : Prop} [Decidable c] {a b : α} (h : ¬c) :
+    (if c then a else b) = b := by simp [h]
+
 /-! ## What the slice read and the emitter do with spans -/
 
 local notation "ToEndL" => layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw
