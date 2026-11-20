@@ -19,12 +19,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::OptionalOcspResponse> for fictionet_proto_tls::tls::OptionalOcspResponse}::eq]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
+    Source: 'protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.OptionalOcspResponse.Insts.CoreCmpPartialEqOptionalOcspResponse.eq
   (self : tls.OptionalOcspResponse) (other : tls.OptionalOcspResponse) :
@@ -34,7 +31,7 @@ def tls.OptionalOcspResponse.Insts.CoreCmpPartialEqOptionalOcspResponse.eq
     other.response
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::OptionalOcspResponse> for fictionet_proto_tls::tls::OptionalOcspResponse}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
+    Source: 'protocols/tls/src/tls.rs' -/
 @[reducible]
 def tls.OptionalOcspResponse.Insts.CoreCmpPartialEqOptionalOcspResponse :
   core.cmp.PartialEq tls.OptionalOcspResponse tls.OptionalOcspResponse := {
