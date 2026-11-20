@@ -13,9 +13,8 @@ public import FictionetProtoHttp1.Groups.http1_field_Member
 public import FictionetProtoHttp1.Groups.http1_field_list_loop
 public import FictionetProtoHttp1.Groups.http1_send_Headers
 public import FictionetProtoHttp1.Groups.http1_send_append_loop
-public import FictionetProtoHttp1.Groups.http1_send_same_loop
 public import FictionetProtoHttp1.Groups.http1_send_ServerSendCtx
-public import FictionetProtoHttp1.Groups.http1_send_Headers_name
+public import FictionetProtoHttp1.Groups.http1_send_same_loop
 public import FictionetProtoHttp1.Groups.http1_send_Range
 public import FictionetProtoHttp1.Groups.http1_send_Cursor
 public import FictionetProtoHttp1.Groups.http1_send_single_row
