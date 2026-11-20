@@ -264,7 +264,7 @@ theorem send0 : Step c1 (.send .initial 0 1200 (hdr 0) chFrames)
   all_goals wsimp
 
 theorem flush0 : Step c2 (.flush 1200) [.datagram 1200 addr] c3 := by
-  refine .flush ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
+  refine .flush ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
   all_goals wsimp
 
 theorem c3_sent0 : c3.sent .initial 0 = some rec0 := by wsimp
@@ -402,7 +402,7 @@ theorem send5 : Step c5 (.send .initial 1 1200 (hdr 1) pingFrames)
   all_goals first | (wsimp; done) | (wsimp; intro higher; cases higher <;> simp)
 
 theorem flush6 : Step c6 (.flush 1200) [.datagram 1200 addr] c7 := by
-  refine .flush ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
+  refine .flush ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
   all_goals wsimp
 
 theorem c7_sent : c7.sent .initial 0 = some rec0 ∧ c7.sent .initial 1 = some rec1 := by
@@ -665,7 +665,7 @@ theorem send6 : Step k6 (.send .initial 2 1200 (hdr 2) closeFrames)
   all_goals first | (wsimp; done) | (wsimp; intro higher; cases higher <;> simp) | (wsimp; exact ⟨"", by simp⟩) | (wsimp; exact ⟨"", by decide⟩)
 
 theorem flush7 : Step k7 (.flush 1200) [.datagram 1200 addr] k8 := by
-  refine .flush ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
+  refine .flush ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
   all_goals wsimp
 
 theorem k8_reachable : Reachable k8 :=
@@ -813,7 +813,7 @@ theorem sendA0 : Step s1 (.send .initial 0 39 (shdr 0) (ackTo 0))
   all_goals first | (ssimp; done) | (ssimp; intro higher; (cases higher <;> simp); done) | (ssimp; omega) | (ssimp; exact ⟨1, by simp⟩) | (ssimp; exact ⟨2, by simp⟩)
 
 theorem sflush0 : Step s2 (.flush 39) [.datagram 39 addr] s3 := by
-  refine .flush ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
+  refine .flush ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
   all_goals ssimp
 
 theorem recv1 : ∃ out, Step s3 (.packet p1) out s4 := by
@@ -842,7 +842,7 @@ theorem sendA1 : Step s4 (.send .initial 1 39 (shdr 1) (ackTo 1))
   all_goals first | (ssimp; done) | (ssimp; intro higher; (cases higher <;> simp); done) | (ssimp; omega) | (ssimp; exact ⟨1, by simp⟩) | (ssimp; exact ⟨2, by simp⟩)
 
 theorem sflush1 : Step s5 (.flush 39) [.datagram 39 addr] s6 := by
-  refine .flush ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
+  refine .flush ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
   all_goals ssimp
 
 theorem recv2 : ∃ out, Step s6 (.packet p2) out s7 := by
@@ -873,7 +873,7 @@ theorem sendA2 : Step s7 (.send .initial 2 39 (shdr 2) (ackTo 2))
   all_goals first | (ssimp; done) | (ssimp; intro higher; (cases higher <;> simp); done) | (ssimp; omega) | ssimp
 
 theorem sflush2 : Step s8 (.flush 39) [.datagram 39 addr] s9 := by
-  refine .flush ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
+  refine .flush ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
   all_goals ssimp
 
 theorem s9_reachable : Reachable s9 := by

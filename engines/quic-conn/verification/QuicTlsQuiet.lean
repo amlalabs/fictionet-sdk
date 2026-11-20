@@ -155,7 +155,7 @@ theorem helloSend : Step h1 (.send .initial 0 1200 helloHdr helloFrames)
   all_goals hsimp
 
 theorem helloFlush : Step h2 (.flush 1200) [.datagram 1200 exampleAddress] h3 := by
-  refine .flush ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
+  refine .flush ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
   all_goals hsimp
 
 theorem helloClock : Step h3 (.clock 1) [] h4 :=

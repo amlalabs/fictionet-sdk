@@ -130,7 +130,7 @@ theorem gSend : Step (g1 rows) (.send .initial 0 1200 helloHdr helloFrames)
   all_goals first | (gsimp; done) | (gsimp; intro higher; cases higher <;> simp) | gsimp
 
 theorem gFlush : Step (g2 rows) (.flush 1200) [.datagram 1200 exampleAddress] (g3 rows) := by
-  refine .flush ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
+  refine .flush ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
   all_goals gsimp
 
 theorem gClock : Step (g3 rows) (.clock 1) [] (g4 rows) :=
@@ -203,7 +203,7 @@ theorem gAck (three : 3 ≤ rows) : Step (g9 rows) (.send .initial 1 1200 ackHdr
   all_goals first | (gsimp; done) | (gsimp; intro higher; cases higher <;> simp) | gsimp
 
 theorem gAckFlush : Step (g10 rows) (.flush 1200) [.datagram 1200 exampleAddress] (g11 rows) := by
-  refine .flush ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
+  refine .flush ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
   all_goals gsimp
 
 theorem acked_reachable (three : 3 ≤ rows) : Reachable (g11 rows) :=

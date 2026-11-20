@@ -553,8 +553,7 @@ def Due (s : Machine) : Duty → Prop
       s.peerAcked space number = true ∧ record.acknowledged = false
   | .done => Live s.phase ∧ s.donePending = true
   | .response address data => Live s.phase ∧ (address, data) ∈ s.pathResponses
-  | .close space => s.phase = .closing ∧ s.closePending = true ∧ s.writeKeys space = true ∧
-      (s.discarded .handshake = true → space = .application)
+  | .close space => s.phase = .closing ∧ s.closePending = true ∧ CloseOwed s space
   | .deliver space => Live s.phase ∧ space = s.tlsReadLevel ∧
       ∃ data target, data ≠ [] ∧ data.length ≤ s.readCredit space ∧ Deliver (s.crypto space) data target
   | .crypto space offset => Live s.phase ∧ offset < s.sendOffset space ∧
@@ -2293,8 +2292,9 @@ theorem send_no_drop (h : Step s (.send space number bytes header frames) out t)
 /-- RFC 9000 section 12.2: a datagram that meets `FlushOk` is flushed. -/
 theorem flush_ok_step (built : s.datagram ≠ []) (ok : FlushOk s) :
     ∃ bytes out t, Step s (.flush bytes) out t ∧ t.datagram = [] := by
-  obtain ⟨sending, single, ⟨address, to, pathFrames⟩, clientInitial, serverInitial⟩ := ok
-  exact ⟨_, _, _, .flush sending built single rfl to clientInitial serverInitial pathFrames, rfl⟩
+  obtain ⟨sending, single, ⟨address, to, pathFrames⟩, clientInitial, serverInitial, closeLevels⟩ := ok
+  exact ⟨_, _, _,
+    .flush sending built single rfl to clientInitial serverInitial pathFrames closeLevels, rfl⟩
 
 /-- RFC 9000 sections 12.2 and 14.1: a coalescable datagram is completed by a
 send after which it meets `FlushOk`. -/
@@ -3793,19 +3793,188 @@ theorem congestion_shown_sample {tr : Trace} {n : Nat} (shown : CongestionShown 
 #print axioms discard_again_recovery
 #print axioms send_keeps_backoff
 
-/-- RFC 9002 section 7.6.2: "When persistent congestion is declared, the
-sender's congestion window MUST be reduced to the minimum congestion window
-(kMinimumWindow)". Persistent congestion is declared on the loss notification
-that first makes it show, and the first window reported after it is the
-minimum, two maximum datagrams (section 7.2). The congestion controller's one
-obligation. -/
+/-! ### The controller of RFC 9002 section 7.3
+
+RFC 9002 section 7: "This document specifies a sender-side congestion
+controller for QUIC similar to TCP NewReno"; "If a sender uses a different
+controller than that specified in this document, the chosen controller MUST
+conform to the congestion control guidelines specified in Section 3.1 of
+[RFC8085]." Engine choice, which section 7 permits: the recovery neighbor
+runs the controller the document specifies, and reduces its window at once
+on entering a recovery period (section 7.3.2: "Implementations MAY reduce
+the congestion window immediately upon entering a recovery period"). The
+other controllers section 7 allows are held to RFC 8085, which no relation
+here can check, so this engine does not take them.
+
+The controller is told of a packet by `Step.acked` and `Step.lost`, which
+emit `.feedback` for packets of the current path epoch only (RFC 9000
+section 9.4). Its window reaches the connection in `Step.recovery`. What it
+keeps between reports, the start of the recovery period and the slow start
+threshold, is read off the trace by `Controller`. This engine sends no ECT
+packets (QuicConnEngineSpec header), so no path is validated for ECN and a
+peer's ECN-CE count is not a congestion signal (RFC 9002 section 7.1: "If a
+path has been validated to support Explicit Congestion Notification (ECN)
+..., QUIC treats a Congestion Experienced (CE) codepoint in the IP header as
+a signal of congestion"). -/
+
+/-- RFC 9002 section 7.3 and Appendix B.2: what the controller keeps besides
+its window. `start`: when the current recovery period began
+(congestion_recovery_start_time; none before the first one and after a
+reset). `threshold`: the slow start threshold (ssthresh; none is the
+"infinite value" it is initialized to, section 7.3.1). -/
+structure ControllerState where
+  start : Option Nat
+  threshold : Option Nat
+
+/-- RFC 9002 section 7.3.2 and Appendix B.6: step `n` reports the loss of a
+packet of the current path epoch that was sent after the recovery period
+began: a new congestion event. "A sender that is already in a recovery period
+stays in it and does not reenter it" (InCongestionRecovery: sent_time <=
+congestion_recovery_start_time). -/
+def CongestionEvent (tr : Trace) (n : Nat) (start : Option Nat) : Prop :=
+  ∃ space number record, tr.event n = .lost space number ∧
+    (tr.state n).sent space number = some record ∧
+    record.epoch = (tr.state n).pathEpoch ∧ ∀ began, start = some began → began < record.time
+
+/-- RFC 9002 sections 7.3.1, 7.3.2 and 7.6.2, Appendix B.3, B.6 and B.8; RFC
+9000 section 9.4: the controller's recovery start and threshold before step
+`n`.
+* `zero`: "the slow start threshold is initialized to an infinite value", and
+  there is no recovery period.
+* `reset`: a path reset or a Retry (`Effect.recoveryReset`) starts the
+  controller again.
+* `event`: a new congestion event begins a recovery period now, and "a sender
+  MUST set the slow start threshold to half the value of the congestion
+  window when loss is detected". When the same loss declares persistent
+  congestion, the recovery period is over at once (Appendix B.8:
+  congestion_recovery_start_time = 0) and the threshold stays.
+* `collapse`: a loss inside the recovery period that declares persistent
+  congestion ends the period.
+* `keep`: every other step. -/
+inductive Controller (tr : Trace) : Nat → ControllerState → Prop
+  | zero : Controller tr 0 ⟨none, none⟩
+  | reset {n c} : Controller tr n c → Effect.recoveryReset ∈ tr.output n →
+      Controller tr (n + 1) ⟨none, none⟩
+  | event {n c} : Controller tr n c → Effect.recoveryReset ∉ tr.output n →
+      CongestionEvent tr n c.start →
+      ¬ (¬ CongestionShown tr n ∧ CongestionShown tr (n + 1)) →
+      Controller tr (n + 1) ⟨some (tr.state n).now, some ((tr.state n).window / 2)⟩
+  | eventCollapse {n c} : Controller tr n c → Effect.recoveryReset ∉ tr.output n →
+      CongestionEvent tr n c.start →
+      ¬ CongestionShown tr n → CongestionShown tr (n + 1) →
+      Controller tr (n + 1) ⟨none, some ((tr.state n).window / 2)⟩
+  | collapse {n c} : Controller tr n c → Effect.recoveryReset ∉ tr.output n →
+      ¬ CongestionEvent tr n c.start →
+      ¬ CongestionShown tr n → CongestionShown tr (n + 1) →
+      Controller tr (n + 1) ⟨none, c.threshold⟩
+  | keep {n c} : Controller tr n c → Effect.recoveryReset ∉ tr.output n →
+      ¬ CongestionEvent tr n c.start →
+      ¬ (¬ CongestionShown tr n ∧ CongestionShown tr (n + 1)) →
+      Controller tr (n + 1) c
+
+/-- RFC 9002 sections 7.3.1 and 7.3.3, Appendix B.5: the bytes step `n`
+acknowledges to the controller: those of a packet of the current path epoch
+that counted in flight and was sent after the recovery period began. A packet
+sent before that gives no growth (InCongestionRecovery), and "A recovery
+period ends and the sender enters congestion avoidance when a packet sent
+during the recovery period is acknowledged". -/
+def creditAt (tr : Trace) (n : Nat) (start : Option Nat) : Nat :=
+  match tr.event n with
+  | .acked space number =>
+      match (tr.state n).sent space number with
+      | some record =>
+          if record.epoch = (tr.state n).pathEpoch ∧ CountsInFlight record.frames = true ∧
+              start.all (fun began => decide (began < record.time)) = true
+          then record.bytes else 0
+      | none => 0
+  | _ => 0
+
+/-- `Credited tr first last total`: the bytes acknowledged to the controller
+in steps `first` up to, not including, `last` (`creditAt`, each step against
+the recovery period it falls in). -/
+inductive Credited (tr : Trace) (first : Nat) : Nat → Nat → Prop
+  | empty : Credited tr first first 0
+  | step {last total c} : Credited tr first last total → Controller tr last c →
+      Credited tr first (last + 1) (total + creditAt tr last c.start)
+
+/-- RFC 9002 sections 7.3.1 and 7.3.3: the most the window may grow for
+`acked` newly acknowledged bytes. In slow start (below the threshold) "the
+congestion window increases by the number of bytes acknowledged". In
+congestion avoidance the sender "MUST limit the increase to the congestion
+window to at most one maximum datagram size for each congestion window that
+is acknowledged" (Appendix B.5: max_datagram_size * acked_bytes /
+congestion_window). -/
+def GrowthLimit (window maxDatagram acked : Nat) : Option Nat → Nat
+  | none => acked
+  | some threshold => if window < threshold then acked else maxDatagram * acked / window
+
+/-- RFC 9002 section 7.3.3: a full window acknowledged in congestion
+avoidance grows the window by one maximum datagram; in slow start it doubles
+it. -/
+example : GrowthLimit 12000 1200 12000 (some 6000) = 1200 ∧
+    GrowthLimit 12000 1200 12000 none = 12000 ∧
+    GrowthLimit 12000 1200 12000 (some 24000) = 12000 := by decide
+
+/-- RFC 9000 section 13.3: "Upon detecting losses, a sender MUST take
+appropriate congestion control action." RFC 9002 section 7 and 7.3: the
+recovery neighbor's obligations, on the windows it reports.
+* `loss` (7.3.1, 7.3.2): "The sender MUST exit slow start and enter a
+  recovery period when a packet is lost"; "On entering a recovery period, a
+  sender MUST set the slow start threshold to half the value of the
+  congestion window when loss is detected. The congestion window MUST be set
+  to the reduced value of the slow start threshold before exiting the
+  recovery period." The first window reported after a new congestion event
+  is at most half the window the loss was detected at, or the minimum of two
+  maximum datagrams (section 7.2).
+* `entering` (7): a packet may exceed the window "when entering recovery";
+  the report says so (`Step.recovery`, `Machine.recoveryCredit`) only when a
+  new congestion event came since the last report.
+* `growth` (7.3.1, 7.3.3): a report grows the window by no more than
+  `GrowthLimit` allows for the bytes acknowledged since the last report.
+* `persistent` (7.6.2): "When persistent congestion is declared, the
+  sender's congestion window MUST be reduced to the minimum congestion window
+  (kMinimumWindow)". Persistent congestion is declared on the loss
+  notification that first makes it show, and the first window reported after
+  it is the minimum, two maximum datagrams (section 7.2). -/
 structure CongestionContract (tr : Trace) : Prop where
+  loss : ∀ n m c window entering, n < m → m < tr.steps →
+    Controller tr n c → CongestionEvent tr n c.start →
+    (∀ k, n < k → k < m → ∀ w e, tr.event k ≠ .recovery w e) →
+    tr.event m = .recovery window entering →
+    window ≤ max ((tr.state n).window / 2) (2 * (tr.state m).maxDatagram)
+  entering : ∀ m window, m < tr.steps → tr.event m = .recovery window true →
+    ∃ n c, n < m ∧ Controller tr n c ∧ CongestionEvent tr n c.start ∧
+      ∀ k, n < k → k < m → ∀ w e, tr.event k ≠ .recovery w e
+  growth : ∀ n m c acked window entering, n ≤ m → m < tr.steps →
+    (n = 0 ∨ ∃ w e, tr.event (n - 1) = .recovery w e) →
+    (∀ k, n ≤ k → k < m → ∀ w e, tr.event k ≠ .recovery w e) →
+    Controller tr n c → Credited tr n m acked →
+    tr.event m = .recovery window entering →
+    window ≤ (tr.state m).window +
+      GrowthLimit (tr.state m).window (tr.state m).maxDatagram acked c.threshold
   persistent : ∀ n m window entering, n < m → m < tr.steps →
     (∃ space number, tr.event n = .lost space number) →
     ¬ CongestionShown tr n → CongestionShown tr (n + 1) →
     (∀ k, n < k → k < m → ∀ w e, tr.event k ≠ .recovery w e) →
     tr.event m = .recovery window entering →
     PersistentWindow (tr.state m).maxDatagram window
+
+/-- RFC 9002 sections 7.3.1 and 7.3.2: the first window reported after a
+loss outside a recovery period is below the window the loss was detected at,
+whenever that window was above the minimum: the sender has left slow start
+and reduced its rate. -/
+theorem loss_reduces_window {tr : Trace} (contract : CongestionContract tr)
+    {n m window : Nat} {entering : Bool} {c : ControllerState}
+    (before : n < m) (inside : m < tr.steps)
+    (controller : Controller tr n c) (event : CongestionEvent tr n c.start)
+    (first : ∀ k, n < k → k < m → ∀ w e, tr.event k ≠ .recovery w e)
+    (report : tr.event m = .recovery window entering)
+    (above : 2 * (tr.state m).maxDatagram < (tr.state n).window) :
+    window < (tr.state n).window := by
+  have bound := contract.loss n m c window entering before inside controller event first report
+  omega
+
+#print axioms loss_reduces_window
 
 /-! ## Conformance entry points -/
 

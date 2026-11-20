@@ -48,7 +48,7 @@ macro "bsimp" loc:(Lean.Parser.Tactic.location)? : tactic =>
     Tracked, Space.rank, List.range_succ, List.range_zero] $[$loc]?)
 
 theorem before_flush : Step c12 (.flush 1200) [.datagram 1200 addr] b13 := by
-  refine .flush ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ <;> bsimp
+  refine .flush ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ <;> bsimp
 
 theorem before_clock : Step b13 (.clock 13013) [] b14 :=
   .clock (by bsimp) (by bsimp) (by bsimp)
@@ -239,7 +239,7 @@ theorem after_send_one : Step z1 (.send .initial 1 1200 (hdrS 1) pingFrames)
   cases higher <;> simp
 
 theorem after_flush_one : Step a9 (.flush 1200) [.datagram 1200 addr] a10 := by
-  refine .flush ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ <;> csimp
+  refine .flush ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ <;> csimp
 
 theorem after_clock_one : Step a10 (.clock 161) [] a11 :=
   .clock (by csimp) (by csimp) (by csimp)
@@ -303,7 +303,7 @@ theorem after_send_two : Step a12 (.send .initial 2 1200 (hdrS 2) pingFrames)
   all_goals csimp
 
 theorem after_flush_two : Step a13 (.flush 1200) [.datagram 1200 addr] a14 := by
-  refine .flush ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ <;> csimp
+  refine .flush ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ <;> csimp
 
 theorem after_clock_two : Step a14 (.clock 401) [] a15 :=
   .clock (by csimp) (by csimp) (by csimp)
@@ -387,7 +387,7 @@ theorem after_send_three : Step a18 (.send .initial 3 1200 (hdrS 3) pingFrames)
   all_goals csimp
 
 theorem after_flush_three : Step a19 (.flush 1200) [.datagram 1200 addr] a20 := by
-  refine .flush ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ <;> csimp
+  refine .flush ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ <;> csimp
 
 theorem after_clock_four : Step a20 (.clock 1601) [] a21 :=
   .clock (by csimp) (by csimp) (by csimp)

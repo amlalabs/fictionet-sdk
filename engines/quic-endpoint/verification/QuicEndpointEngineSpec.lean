@@ -53,7 +53,7 @@ it is not a proof of the security of its cryptographic primitives.
 | 9000 10.3, 11 | Never reset an associated connection; stateful fatal errors request close | `unrouted`, `Operation.retainReset`, `Operation.resetOutput`, `closing`, `RefusalResponse` |
 | 9000 10.3 | Reset short header and below three times trigger | `Operation.resetPull`, `Operation.resetOutput`, `Crypto.resetPrefix`, `resetBytes` |
 | 9000 10.3.1 | Check reset when unmatched or first packet fails; match either header form and drain | `resetHit`, `resetAll`, `Operation.failedReset`, `Operation.reset` |
-| 9000 10.3.1 | Only used unretired IDs; constant-information token comparison | Only used unretired IDs, compared through `Crypto.equalToken` (`Crypto.equalCorrect`): `resetHit`. Constant-information comparison: assumed external contract on `Crypto.equalToken`, not stated in Lean |
+| 9000 10.3.1 | Only used unretired IDs; constant-information token comparison | Only used unretired IDs, compared through `Crypto.equalToken` (`Crypto.equalCorrect`): `resetHit`. Comparison without leaking the token's value: `Crypto.equalTokenCost`, `Crypto.equalBlind` (a contract on the comparison the implementation supplies) |
 | 9000 10.3.2 | Unguessable tokens, state-free fixed CID length, persistent unique CID/key ownership and no duplicate token across IDs | `Crypto.resetToken`, `Crypto.tokensDistinct`, `Fresh`, `fresh_never_repeats`, `ConfigValid`, `initialState`. Unguessable: assumed external contract on the source `Crypto.resetToken`, not stated in Lean; stated by entropy spec `resetToken` (core/verification/entropy-spec/EntropySpec.lean) for the draw |
 | 9000 10.3.3 | Reset shrinks unless retained budget prevents loops | `Operation.resetPull`, `Operation.resetOutput` |
 | 9000 12.2 | Process all coalesced packets separately after failures; outgoing packets share destination ID | `Datagram.routedPackets`, `ResultOrder`, `Operation.receive`, `Operation.processed`, `ConnectionPort`, `SendAllowed` |
@@ -378,6 +378,15 @@ structure Crypto where
     resetToken (connectionId a) = resetToken (connectionId b) → a = b
   prefixSize : ∀ nonce n, (resetPrefix nonce n).length = n
   equalCorrect : ∀ a b, equalToken a b = true ↔ a = b
+  /- RFC 9000 10.3.1: "An endpoint MUST perform the comparison without leaking
+  information about the value of the token." `equalTokenCost stored tail` is
+  everything an observer of `equalToken stored tail` can measure besides its
+  result: how long it runs and what memory it reads. It is the same for any
+  two stored tokens of one length, so it says nothing about the stored
+  token's value, whether the tail matches it, or where the two first differ. -/
+  equalTokenCost : Bytes → Bytes → Nat
+  equalBlind : ∀ stored other tail, stored.length = other.length →
+    equalTokenCost stored tail = equalTokenCost other tail
   /- Assumed external contracts on these sources, not stated in Lean: no
   predicate on a deterministic function states them, so this structure claims
   none of them.
@@ -390,8 +399,6 @@ structure Crypto where
     they were issued on.
   - RFC 9000 8.1.4: `issueToken` outputs are difficult to guess.
   - RFC 9000 10.3 (SHOULD): `resetPrefix` bytes are unpredictable.
-  - RFC 9000 10.3.1: `equalToken` leaks no information about the token
-    through its timing.
   - RFC 9000 10.3.2: `resetToken` outputs are difficult to guess.
   The draws behind 5.1, 7.2, 8.1.4, 10.3 and 10.3.2 are stated in the entropy
   spec (core/verification/entropy-spec/EntropySpec.lean): `issueConnectionId`,

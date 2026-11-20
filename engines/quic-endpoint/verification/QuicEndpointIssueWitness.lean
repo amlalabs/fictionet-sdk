@@ -157,6 +157,8 @@ noncomputable def source : Crypto where
     exact be8_inj ha hb (List.append_cancel_right e)
   prefixSize _ _ := by simp
   equalCorrect _ _ := by simp
+  equalTokenCost _ tail := tail.length
+  equalBlind _ _ _ _ := rfl
   flowLabel _ _ := 1
   flowLabelSize _ _ := by decide
   flowLabelNonzero _ _ := by decide
