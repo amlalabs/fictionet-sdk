@@ -2031,8 +2031,7 @@ mod tests {
         let reached = graph.footprint(&BTreeSet::from([Package(PathBuf::from("core"))]));
         for folder in [
             "codec",
-            "protocols/udp",
-            "protocols/udp/verification",
+            "engines/udp",
             "engines/udp/verification",
         ] {
             assert!(
