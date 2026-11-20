@@ -74,6 +74,7 @@ def http1.decoder.Decoder.response_done
     http1.decoder.Decoder.stop self out (http1.decoder.Event.RejectedResponse
       none) http1.head.After.Close
   | http1.lines.Found.End length =>
+    let length1 ← lift (UScalar.cast .Usize length)
     let rest1 ←
       if self.buffered
       then
@@ -94,10 +95,10 @@ def http1.decoder.Decoder.response_done
             do
             let (s1, to_slice_mut_back) ←
               lift (Array.to_slice_mut self.buffer)
-            let s2 ← http1.class.part rest 0#usize length
+            let s2 ← http1.class.part rest 0#usize length1
             let s3 ← http1.class.keep s1 0#usize s2
             let a3 := to_slice_mut_back s3
-            ok (true, length, a3)
+            ok (true, length1, a3)
         let (s1, to_slice_mut_back) ← lift (Array.to_slice_mut a2)
         let (s2, to_slice_mut_back1) ← lift (Array.to_slice_mut self.rows)
         let (count1, s3, s4) ← http1.head.unfold s1 s2 self.scanner.count
