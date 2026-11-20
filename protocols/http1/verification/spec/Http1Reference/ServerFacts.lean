@@ -474,7 +474,7 @@ theorem unfold_plain {fold : Bool} {kept logical : List Bytes} (h : Unfold fold 
     | nil =>
       have := ih (fun x hx => hp x (by simp [hx]))
       rw [this]
-      cases ks <;> simp [joinFold]
+      simp [joinFold_nil]
     | cons c cs =>
       simp only [List.all_cons, Bool.and_eq_true] at hconts
       have := hp c (by simp)

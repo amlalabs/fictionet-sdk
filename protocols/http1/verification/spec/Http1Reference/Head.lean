@@ -1133,7 +1133,7 @@ theorem unfold_false {kept logical : List Bytes} (h : Unfold false kept logical)
     rcases hfold with hfold | rfl
     · cases hfold
     · obtain ⟨rfl, hall⟩ := ih
-      refine ⟨by cases ks <;> simp [joinFold], ?_⟩
+      refine ⟨by simp [joinFold_nil], ?_⟩
       intro x hx
       rcases List.mem_cons.mp hx with rfl | hx
       · exact hl

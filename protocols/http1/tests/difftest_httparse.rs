@@ -327,10 +327,9 @@ fn every_prefix_of_a_head_both_take_is_undecided() {
 /// `hello  CRLF SP CRLF SP there` holds two obs-folds (OWS CRLF RWS, RFC
 /// 9112 5.2): `SP SP CRLF SP`, then `CRLF SP`. A user agent MUST replace
 /// each with one or more SP, so the value has at least two SP between
-/// `hello` and `there`. The client joins them into one: the second fold's
-/// join trims the SP the first one put in (`joinFold`).
+/// `hello` and `there`. Each join keeps the SP the joins before it wrote
+/// (`joinFold`).
 #[test]
-#[ignore = "difftest finding 1, see board"]
 fn each_obs_fold_in_a_response_becomes_at_least_one_space() {
     let input = httparse_cases::MESSAGES
         .iter()

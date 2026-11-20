@@ -831,14 +831,19 @@ pub(super) fn response_head(
 /// SP (RFC 9112 5.2; a user agent must; `Unfold`, `joinFold` with one SP):
 /// a line that starts with whitespace is joined to the line before it, as
 /// that line without its closing whitespace, SP, and this line without its
-/// leading whitespace. The lines are moved down in `bytes` to close the
-/// gaps, and `rows` name them where they now are. A whitespace-led first
-/// line stays, and the head is then refused (`DropLeadingWs`). Gives the
-/// new count of rows.
+/// leading whitespace. The closing whitespace trimmed is only what the line
+/// itself brought: the SP an earlier join wrote stays, so each fold gives
+/// its own SP. The lines are moved down in `bytes` to close the gaps, and
+/// `rows` name them where they now are. A whitespace-led first line stays,
+/// and the head is then refused (`DropLeadingWs`). Gives the new count of
+/// rows.
 pub(super) fn unfold(bytes: &mut [u8], rows: &mut [Row], count: usize) -> usize {
     let mut kept = 0usize;
     // Where the next line goes: after the last one and its CRLF.
     let mut next = row(rows, 0).start as usize;
+    // Where the last kept row may be trimmed back to: its start, or the end
+    // of the SP the last join into it wrote.
+    let mut floor = next;
     let mut i = 0usize;
     while i < count {
         let line = row(rows, i);
@@ -849,10 +854,11 @@ pub(super) fn unfold(bytes: &mut [u8], rows: &mut [Row], count: usize) -> usize 
         if folds {
             let last = kept.wrapping_sub(1);
             let mut joined = row(rows, last);
-            let join = trimmed(bytes, joined.start as usize, joined.end as usize);
+            let join = trimmed(bytes, floor, joined.end as usize);
             let from = start.wrapping_add(spaces(part(bytes, 0, end), start));
             put(bytes, join, b' ');
             let to = join.wrapping_add(1);
+            floor = to;
             move_down(bytes, from, end, to);
             joined.end = to.wrapping_add(end.wrapping_sub(from)) as u32;
             joined.clean &= line.clean;
@@ -865,6 +871,7 @@ pub(super) fn unfold(bytes: &mut [u8], rows: &mut [Row], count: usize) -> usize 
             moved.start = next as u32;
             moved.end = next.wrapping_add(end.wrapping_sub(start)) as u32;
             set_row(rows, kept, moved);
+            floor = next;
             kept = kept.wrapping_add(1);
             next = (moved.end as usize).wrapping_add(2);
         }

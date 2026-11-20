@@ -217,6 +217,116 @@ theorem trim_join_spEq (t t' c : Bytes) (k k' : Nat) (hc : startsWs c = false)
     · rw [a3 hT hcn, b3 hT' hcn]
       exact spEq_fold hT hT' (dropWsRight_ends _) (dropWsRight_ends _) h k k' _
 
+/-! ## Runs of SP of different lengths -/
+
+/-- Octets that differ only in the length of runs of SP squash the same. -/
+theorem _root_.Http1Spec.Ref.SpRun.squash {a b : Bytes} (h : SpRun a b) :
+    ∀ s, squashGo s a = squashGo s b := by
+  induction h with
+  | nil => intro _; rfl
+  | cons x _ ih => intro s; simp only [squashGo, ih]
+  | run k k' _ ih =>
+    intro s
+    simp only [List.replicate_succ, List.cons_append, squashGo, beq_self_eq_true, ite_true,
+      squashGo_true_sp, ih]
+
+theorem _root_.Http1Spec.Ref.SpRun.spEq {a b : Bytes} (h : SpRun a b) : SpEq a b :=
+  h.squash false
+
+theorem _root_.Http1Spec.Ref.SpRun.dropWsLeft {a b : Bytes} (h : SpRun a b) :
+    SpRun (Http1Spec.dropWsLeft a) (Http1Spec.dropWsLeft b) := by
+  unfold Http1Spec.dropWsLeft
+  induction h with
+  | nil => exact .nil
+  | @cons x a b h ih =>
+    by_cases hx : isWsp x = true
+    · simp only [List.dropWhile_cons, hx, ite_true]
+      exact ih
+    · simp only [List.dropWhile_cons, hx, Bool.false_eq_true, ite_false]
+      exact .cons x h
+  | run k k' _ ih =>
+    rw [dropWhile_append_all isWsp _ _ (replicate_sp_wsp _),
+      dropWhile_append_all isWsp _ _ (replicate_sp_wsp _)]
+    exact ih
+
+theorem _root_.Http1Spec.Ref.SpRun.reverse {a b : Bytes} (h : SpRun a b) :
+    SpRun a.reverse b.reverse := by
+  induction h with
+  | nil => exact .nil
+  | cons x _ ih =>
+    rw [List.reverse_cons, List.reverse_cons]
+    exact ih.append (.cons x .nil)
+  | run k k' _ ih =>
+    rw [List.reverse_append, List.reverse_append, List.reverse_replicate, List.reverse_replicate]
+    exact ih.append (by simpa using SpRun.run k k' SpRun.nil)
+
+theorem _root_.Http1Spec.Ref.SpRun.dropWsRight {a b : Bytes} (h : SpRun a b) :
+    SpRun (Http1Spec.dropWsRight a) (Http1Spec.dropWsRight b) := by
+  unfold Http1Spec.dropWsRight
+  exact (SpRun.dropWsLeft h.reverse).reverse
+
+/-- The value after one more obs-fold, when the value so far is only
+whitespace: what follows the fold, trimmed. -/
+theorem trim_join_empty (t R : Bytes) (hT : dropWsRight (dropWsLeft t) = []) :
+    dropWsRight (dropWsLeft (dropWsRight t ++ R)) = dropWsRight (dropWsLeft R) := by
+  obtain ⟨w1, w2, ht, h1, h2⟩ := trim_split t
+  rw [hT] at ht
+  have h0 : dropWsRight t = [] := by
+    rw [ht]
+    have := dropWsRight_of [] (w1 ++ [] ++ w2) (by simp [h1, h2]) rfl
+    simpa using this
+  rw [h0, List.nil_append]
+
+/-- The value after one more obs-fold, when the value so far is not only
+whitespace: the value so far, then what follows the fold with its closing
+whitespace trimmed. -/
+theorem trim_join_kept (t R : Bytes) (hT : dropWsRight (dropWsLeft t) ≠ []) :
+    dropWsRight (dropWsLeft (dropWsRight t ++ R)) =
+      dropWsRight (dropWsLeft t) ++ dropWsRight R := by
+  obtain ⟨w1, w2, ht, h1, h2⟩ := trim_split t
+  have hs : startsWs (dropWsRight (dropWsLeft t)) = false :=
+    startsWs_dropWsRight (startsWs_dropWhile t)
+  have he := dropWsRight_ends (dropWsLeft t)
+  generalize dropWsRight (dropWsLeft t) = T at ht hs he hT ⊢
+  subst ht
+  have hD : dropWsRight (w1 ++ T ++ w2) = w1 ++ T :=
+    dropWsRight_of (w1 ++ T) w2 h2 (by
+      rw [List.reverse_append, startsWs_append (by simpa using hT)]
+      exact he)
+  rw [hD, List.append_assoc]
+  unfold dropWsLeft
+  rw [dropWhile_append_all isWsp _ w1 h1,
+    dropWhile_of_head isWsp _ (startsWs_head (by rw [startsWs_append hT]; exact hs))]
+  obtain ⟨A, y, rfl, hy⟩ := snoc_of_ends hT he
+  rw [List.append_assoc, List.singleton_append, dropWsRight_after A y R hy]
+  simp
+
+/-- One more obs-fold keeps the agreement of the trimmed values, whatever the
+two numbers of SP, when what follows the two folds differs only in the length
+of runs of SP. -/
+theorem trim_join_spRun (t t' : Bytes) (k k' : Nat) {J J' : Bytes} (hJ : SpRun J J')
+    (h : SpEq (dropWsRight (dropWsLeft t)) (dropWsRight (dropWsLeft t'))) :
+    SpEq (dropWsRight (dropWsLeft (dropWsRight t ++ (List.replicate (k + 1) bSP ++ J))))
+      (dropWsRight (dropWsLeft (dropWsRight t' ++ (List.replicate (k' + 1) bSP ++ J')))) := by
+  have hR : SpRun (List.replicate (k + 1) bSP ++ J) (List.replicate (k' + 1) bSP ++ J') :=
+    SpRun.run k k' hJ
+  by_cases hT : dropWsRight (dropWsLeft t) = []
+  · have hT' : dropWsRight (dropWsLeft t') = [] := by
+      unfold SpEq at h
+      rw [hT] at h
+      exact squashGo_eq_nil h.symm
+    rw [trim_join_empty t _ hT, trim_join_empty t' _ hT']
+    exact hR.dropWsLeft.dropWsRight.spEq
+  · have hT' : dropWsRight (dropWsLeft t') ≠ [] := by
+      intro e
+      unfold SpEq at h
+      rw [e] at h
+      exact hT (squashGo_eq_nil h)
+    rw [trim_join_kept t _ hT, trim_join_kept t' _ hT']
+    unfold SpEq at h ⊢
+    rw [squashGo_append_ends hT (dropWsRight_ends _), squashGo_append_ends hT' (dropWsRight_ends _),
+      h, hR.dropWsRight.squash false]
+
 /-! ## Lines -/
 
 /-- A line that starts with a name and a colon is the name, the colon and what
@@ -276,21 +386,31 @@ theorem foldRel_join {a b : Bytes} (h : FoldRel a b) (c : Bytes) (hc : startsWs 
   rw [List.append_assoc, List.append_assoc, afterColon_join hj, afterColon_join hb]
   exact trim_join_spEq _ _ c k k' hc (h.2 hj)
 
+/-- `foldRel_join` with different octets after the SP, that differ only in the
+length of runs of SP. -/
+theorem foldRel_join_spRun {a b : Bytes} (h : FoldRel a b) (k k' : Nat) {J J' : Bytes}
+    (hJ : SpRun J J') :
+    FoldRel (dropWsRight a ++ List.replicate (k + 1) bSP ++ J)
+      (dropWsRight b ++ List.replicate (k' + 1) bSP ++ J') := by
+  refine ⟨sameShape_join_values h.1 J J' k k' (hJ.all (by decide)), fun hj => ?_⟩
+  rw [(join_shape a J k).1] at hj
+  have hb : hasName b = true := by
+    rw [← h.1.1]
+    exact hj
+  rw [List.append_assoc, List.append_assoc, afterColon_join hj, afterColon_join hb]
+  exact trim_join_spRun _ _ k k' hJ (h.2 hj)
+
 /-- The same continuation lines joined with different numbers of SP. -/
 theorem joinFold_foldRel (conts : List Bytes) : ∀ (ks ks' : List Nat) (a b : Bytes),
     ks.length = conts.length → ks'.length = conts.length → ks.all (· ≥ 1) = true →
       ks'.all (· ≥ 1) = true → FoldRel a b →
         FoldRel (joinFold a conts ks) (joinFold b conts ks') := by
-  induction conts with
+  cases conts with
   | nil =>
-    intro ks ks' a b hl hl' _ _ h
-    cases ks with
-    | cons _ _ => cases hl
-    | nil =>
-      cases ks' with
-      | cons _ _ => cases hl'
-      | nil => exact h
-  | cons c cs ih =>
+    intro ks ks' a b _ _ _ _ h
+    rw [joinFold_nil, joinFold_nil]
+    exact h
+  | cons c cs =>
     intro ks ks' a b hl hl' hk hk' h
     cases ks with
     | nil => cases hl
@@ -301,8 +421,10 @@ theorem joinFold_foldRel (conts : List Bytes) : ∀ (ks ks' : List Nat) (a b : B
         simp only [List.all_cons, Bool.and_eq_true, decide_eq_true_eq] at hk hk'
         obtain ⟨k0, rfl⟩ : ∃ k0, k = k0 + 1 := ⟨k - 1, by omega⟩
         obtain ⟨k0', rfl⟩ : ∃ k0', k' = k0' + 1 := ⟨k' - 1, by omega⟩
-        exact ih ks ks' _ _ (Nat.succ.inj hl) (Nat.succ.inj hl') hk.2 hk'.2
-          (foldRel_join h (dropWsLeft c) (startsWs_dropWhile c) k0 k0')
+        rw [joinFold_cons, joinFold_cons]
+        exact foldRel_join_spRun h k0 k0'
+          (joinFold_spRun cs (dropWsLeft c) ks ks' (Nat.succ.inj hl) (Nat.succ.inj hl') hk.2
+            hk'.2)
 
 /-- Related lines that both parse give the same name and values that agree. -/
 theorem parseFieldLine_foldRel {a b : Bytes} {f g : Field} (h : FoldRel a b)
