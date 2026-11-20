@@ -17,3 +17,25 @@ fictionet-crypto = { path = "../../crypto" }
 [[bench]]
 name = "stream_names"
 harness = false
+
+[lints.clippy]
+# Lints whose fix Aeneas cannot translate (axioms or failures): the list and reasons are in [workspace.lints.clippy] and CONTRIBUTING.md, "Lints".
+question_mark = "allow"
+option_if_let_else = "allow"
+map_unwrap_or = "allow"
+manual_unwrap_or_default = "allow"
+manual_unwrap_or = "allow"
+manual_ok_err = "allow"
+manual_range_contains = "allow"
+manual_abs_diff = "allow"
+manual_bit_width = "allow"
+checked_conversions = "allow"
+cast_possible_truncation = "allow"
+cast_possible_wrap = "allow"
+cast_sign_loss = "allow"
+tuple_array_conversions = "allow"
+equatable_if_let = "allow"
+redundant_closure = "allow"
+redundant_closure_for_method_calls = "allow"
+manual_map = "allow"
+needless_bitwise_bool = "allow"
