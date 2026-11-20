@@ -48,7 +48,8 @@ def SlotOk (e : Key × Reassembly) : Prop :=
   (∀ z, e.2.zero = some z → ZeroOk e.1 z) ∧ (∀ f ∈ e.2.fragments, f.ecn < 4) ∧
   (∀ f ∈ e.2.fragments, f.finish ≤ 65535) ∧
   (∀ n, e.2.last = some n → ∀ f ∈ e.2.fragments, f.finish ≤ n) ∧
-  (∀ a b c, e.1 = .v6 a b c → e.2.fragments.Pairwise (fun x y => ¬ Overlap x y))
+  (∀ a b c, e.1 = .v6 a b c → e.2.fragments.Pairwise (fun x y => ¬ Overlap x y)) ∧
+  (∀ n, e.2.last = some n → e.2.fragments ≠ [])
 
 def SlotsOk (s : Machine) : Prop := ∀ e ∈ s.slots, SlotOk e
 
@@ -75,7 +76,7 @@ theorem slotsOk_put_none {s : Machine} (k : Key) (ok : SlotsOk s) : SlotsOk (s.p
   slotsOk_put k none ok (fun _ eq => by cases eq)
 
 theorem slotOk_abandon (k : Key) (r : Reassembly) : SlotOk (k, abandon r) := by
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro z stored
     cases stored
   · intro f mem
@@ -86,6 +87,8 @@ theorem slotOk_abandon (k : Key) (r : Reassembly) : SlotOk (k, abandon r) := by
     cases known
   · intro a b c _
     exact List.Pairwise.nil
+  · intro n known
+    cases known
 
 theorem accumulate_zero {now : Nat} {old : Option Reassembly} {g : Fragment}
     {z : Option Zero} {zz : Zero} (h : (accumulate now old g z).zero = some zz) :
@@ -172,20 +175,22 @@ theorem slotOk_accumulate {s : Machine} (ok : SlotsOk s) (k : Key) (g : Fragment
   refine ⟨zeroOk_accumulate ok k g z zero,
     accumulate_fragments ok k g z (fun f => f.ecn < 4) (fun _ slot => slot.2.1) ecn,
     accumulate_fragments ok k g z (fun f => f.finish ≤ 65535) (fun _ slot => slot.2.2.1) finish,
-    accumulate_ends ok k g z ends, ?_⟩
-  intro a b c hk
-  cases found : s.lookup k with
-  | none =>
-    simp only [accumulate]
-    exact List.pairwise_singleton _ _
-  | some r =>
-    simp only [accumulate]
-    refine List.pairwise_append.mpr ⟨(lookup_slotOk ok found).2.2.2.2 a b c hk,
-      List.pairwise_singleton _ _, ?_⟩
-    intro x hx y hy
-    rw [List.mem_singleton] at hy
-    subst hy
-    exact apart a b c hk r found x hx
+    accumulate_ends ok k g z ends, ?_, ?_⟩
+  · intro a b c hk
+    cases found : s.lookup k with
+    | none =>
+      simp only [accumulate]
+      exact List.pairwise_singleton _ _
+    | some r =>
+      simp only [accumulate]
+      refine List.pairwise_append.mpr ⟨(lookup_slotOk ok found).2.2.2.2.1 a b c hk,
+        List.pairwise_singleton _ _, ?_⟩
+      intro x hx y hy
+      rw [List.mem_singleton] at hy
+      subst hy
+      exact apart a b c hk r found x hx
+  · intro n _
+    cases s.lookup k <;> simp [accumulate]
 
 /-! ## The stored offset-zero fragments -/
 
