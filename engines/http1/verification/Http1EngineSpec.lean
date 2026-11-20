@@ -1,5 +1,6 @@
 import Http1ProtoSpec
 import Http1EngineSpec.Connection
+import Http1EngineSpec.Readers
 import Http1ByteStream
 
 /-!
@@ -206,13 +207,21 @@ def membersAux : Bool → Bool → Bytes → Bytes → List Bytes
 def members (fs : List Field) (name : String) : List Bytes :=
   ((valuesOf fs name).flatMap (membersAux false false [])).filter (· != [])
 
-/-- RFC 9110 7.6.1: Connection options are case-insensitive tokens. -/
+/-- RFC 9110 7.6.1: Connection options are case-insensitive tokens. This is the
+protocol spec's reader, `Http1Spec.hasConnectionOption`: the combined value of
+the Connection lines, read as `#connection-option` (RFC 9110 5.2, 5.3, 5.6.1).
+A value that is not such a list has no options. The engine had its own reader
+(a split of each line at its commas), which read "keep-alive" out of a value
+the grammar rejects and so kept an HTTP/1.0 connection the protocol spec
+closes (RFC 9112 9.3; `Http1SpecDone.RefinesReaders`). -/
 def option (fs : List Field) (name : String) : Bool :=
-  (members fs "connection").any (fun x => ci x (bytes name))
+  decide (Http1Spec.hasConnectionOption fs (bytes name))
 
-/-- RFC 9110 10.1.1: 100-continue has no parameters. -/
-def expects100 (r : Request) : Bool :=
-  (members r.headers "expect").any (fun x => ci x (bytes "100-continue"))
+/-- RFC 9110 10.1.1: 100-continue has no parameters. This is the protocol
+spec's reader, `Http1Spec.hasExpect100`: the combined value of the Expect lines,
+read as `#expectation`. The engine's own reader split each line by itself, so
+it missed a "100-continue" after a quoted string that two lines share. -/
+def expects100 (r : Request) : Bool := decide (Http1Spec.hasExpect100 r.headers)
 
 /-- RFC 9110 7.8: protocol-name comparison ignores case; version is exact. -/
 def sameProtocol (a b : Bytes) : Bool :=
@@ -1146,8 +1155,10 @@ inductive Move (cfg : Config) (facts : ApplicationFacts) : State → Input → S
       s.server = true → e ∈ s.pending → CanProcess facts s e →
       Move cfg facts s (.app (.process e.number))
         (update s e.number (fun x => { x with work := .running }))
+  /- RFC 9112 9.6: after the server sends "close" or begins closing, it
+     processes no further requests; work on them is void and is not reported. -/
   | processed (s : State) (e : Exchange) :
-      s.server = true → e ∈ s.pending → e.work = .running →
+      s.server = true → e ∈ s.pending → e.work = .running → s.stopProcessing = false →
       Move cfg facts s (.app (.processed e.number))
         (update s e.number (fun x => { x with work := .finished }))
 
@@ -1199,6 +1210,9 @@ inductive Move (cfg : Config) (facts : ApplicationFacts) : State → Input → S
   | serverBodyEofWithoutError (s : State) (rd : Receiving) (clean leftover : Bool) :
       s.server = true → s.read = .body rd →
       (∀ e ∈ s.pending, e.number = rd.exchange.number → e.error = none) →
+      /- RFC 9112 9.3.2: a request being processed is not dropped: its
+         processing ends with `processed` or its final response (`bodyEof`). -/
+      (∀ e ∈ s.pending, e.number = rd.exchange.number → e.work ≠ .running) →
       Move cfg facts s (.eof clean leftover)
         (emit { s with read := .ended, peerEnded := true, stopRequests := true, pending := s.pending.filter (fun e => e.number != rd.exchange.number) }
           [] [.error rd.exchange.number .incomplete])
@@ -1243,13 +1257,18 @@ inductive Move (cfg : Config) (facts : ApplicationFacts) : State → Input → S
           unanswered := recovery.unanswered.filter (fun e => e.number != previous.number) } }
           r kind wait true)
 
-  /- RFC 9110 15.2: unexpected 1xx may be hidden, never mis-associated. -/
+  /- RFC 9110 15.2: unexpected 1xx may be hidden, never mis-associated.
+     RFC 9112 9.3: persistence is decided from "the most recently received
+     message", so a 1xx after which the connection does not persist (an
+     HTTP/1.0 one without an honored "keep-alive") closes it, as
+     `Http1Spec.RecvResponse` says of every response. -/
   | clientInterim (s : State) (e : Exchange) (rest : List Exchange)
-      (r : Response) (display : Bool) :
+      (r : Response) (display persist : Bool) :
       s.server = false → s.read = .head → s.pending = e :: rest →
       informational r.status = true → r.status ≠ 101 →
+      Persists r.version r.headers persist →
       Move cfg facts s (.responseHead r .none)
-        (if faultyReuse r.version r.headers false || option r.headers "close" then
+        (if faultyReuse r.version r.headers false || option r.headers "close" || !persist then
           close (emit { receiveInterim cfg s e r display with
             lastCompleteClosed := option r.headers "close" } [] [.error e.number .incomplete])
          else receiveInterim cfg s e r display)
