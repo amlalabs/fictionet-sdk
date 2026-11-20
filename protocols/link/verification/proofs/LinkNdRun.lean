@@ -769,6 +769,216 @@ theorem byte_body_last (v : ndp.Message R) (b : U8)
 
 #print axioms byte_body_last
 
+/-! ### The fixed fields of a body -/
+
+/-- The fixed fields, octet by octet through `Fields::byte`, with the option
+each octet leaves. A refusal ends the run with it. -/
+def frun (snd : Bool) : ndp.option_fixed.Fields → ndp.NdOption → List U8 →
+    Result (core.result.Result (ndp.option_fixed.Fields × ndp.NdOption) ndp.Error)
+  | f, o, [] => ok (.Ok (f, o))
+  | f, o, b :: l => do
+    let (r, f1) ← ndp.option_fixed.Fields.byte f o b snd
+    match r with
+    | .Ok r1 => frun snd f1 (r1.getD o) l
+    | .Err e => ok (.Err e)
+
+theorem fixed_max : ndp.option_fixed.FIXED_MAX = 30#usize := by
+  unfold ndp.option_fixed.FIXED_MAX; rfl
+
+theorem ignore_byte (o : ndp.NdOption) (b : U8) (snd : Bool) :
+    ndp.option_fixed.Fields.byte .Ignore o b snd = ok (.Ok none, .Ignore) := by
+  simp [ndp.option_fixed.Fields.byte]
+
+theorem ignore_run (snd : Bool) (o : ndp.NdOption) (l : List U8) :
+    frun snd .Ignore o l = ok (.Ok (.Ignore, o)) := by
+  induction l with
+  | nil => rfl
+  | cons b l ih => simp [frun, ignore_byte, ih]
+
+theorem take_set_succ (l : List U8) (a : Nat) (b : U8) (h : a < l.length) :
+    (l.set a b).take (a + 1) = l.take a ++ [b] := by
+  rw [List.take_add_one]
+  simp [h, List.take_set_of_le]
+
+theorem take_set_le (l : List U8) (a k : Nat) (b : U8) (h : k ≤ a) :
+    (l.set a b).take k = l.take k := by
+  simp [List.take_set_of_le, h]
+
+/-- One octet into the fixed fields before the last of them. -/
+theorem gather_byte (o : ndp.NdOption) (b : U8) (snd : Bool) (a fl : Usize)
+    (arr : Array U8 30#usize) (hfl : ndp.option_fixed.fixed_len o = ok fl)
+    (hlt : a.val + 1 < fl.val) (h30 : fl.val ≤ 30) :
+    ∃ c : Usize, c.val = a.val + 1 ∧
+      ndp.option_fixed.Fields.byte (.Body a arr) o b snd =
+        ok (.Ok none, .Body c (arr.set a b)) := by
+  obtain ⟨c, hc, hcv⟩ := Library.ok_of_spec (UScalar.add_spec (x := a) (y := 1#usize)
+    (by have := fl.hBounds; scalar_tac))
+  refine ⟨c, by simpa using hcv, ?_⟩
+  have hna : ¬ (a ≥ 30#usize) := by intro h; have : 30 ≤ a.val := h; omega
+  have hlt2 : c < fl := by show c.val < fl.val; simp at hcv; omega
+  simp only [ndp.option_fixed.Fields.byte, fixed_max, hna, ↓reduceIte,
+    Array.index_mut_usize, bind_ok, hc, hfl, hlt2]
+  have hidx : Array.index_usize arr a = ok (arr.val[a.val]!) := by
+    simp [Array.index_usize, show a.val < 30 by omega]
+  simp [hidx]
+
+#print axioms gather_byte
+
+/-- The last octet of the fixed fields: `whole` reads them all. -/
+theorem gather_last (o : ndp.NdOption) (b : U8) (snd : Bool) (a fl : Usize)
+    (arr : Array U8 30#usize) (hfl : ndp.option_fixed.fixed_len o = ok fl)
+    (hlast : a.val + 1 = fl.val) (h30 : fl.val ≤ 30) :
+    ∃ sl : Slice U8, sl.val = (arr.val.set a.val b).take (a.val + 1) ∧
+      ndp.option_fixed.Fields.byte (.Body a arr) o b snd = (do
+        let found ← ndp.option_fixed.whole o sl snd
+        ok (match found with
+          | none => (.Err .Cut, .Ignore)
+          | some (.Ok o1) => (.Ok (some o1), .Ignore)
+          | some (.Err e) => (.Err e, .Ignore))) := by
+  obtain ⟨c, hc, hcv⟩ := Library.ok_of_spec (UScalar.add_spec (x := a) (y := 1#usize)
+    (by have := fl.hBounds; scalar_tac))
+  have hcf : c = fl := UScalar.eq_of_val_eq (by simp at hcv; omega)
+  subst hcf
+  have hna : ¬ (a ≥ 30#usize) := by intro h; have : 30 ≤ a.val := h; omega
+  have ha30 : a.val < 30 := by omega
+  have hsl : ((arr.val.set a.val b).take (a.val + 1)).length ≤ Usize.max := by
+    have h1 := List.length_take_le (a.val + 1) (arr.val.set a.val b)
+    have h2 : (arr.val.set a.val b).length = 30 := by simp
+    scalar_tac
+  refine ⟨Slice.from ((arr.val.set a.val b).take (a.val + 1)) hsl, Slice.from_val _ _, ?_⟩
+  have hidx : Array.index_usize arr a = ok (arr.val[a.val]!) := by
+    simp [Array.index_usize, ha30]
+  have hslice : core.slice.index.SliceIndexRangeToUsizeSlice.index { «end» := c }
+      (arr.set a b).to_slice =
+      ok (Slice.from ((arr.val.set a.val b).take (a.val + 1)) hsl) := by
+    simp [core.slice.index.SliceIndexRangeToUsizeSlice.index, List.slice, hcv, ha30]
+  simp [ndp.option_fixed.Fields.byte, fixed_max, hna, Array.index_mut_usize, hc, hfl,
+    hidx, hslice]
+  try (apply congrArg (Std.bind _); funext found; rcases found with _ | (_ | _) <;> rfl)
+
+#print axioms gather_last
+
+/-- Octets into the fixed fields that leave them open. -/
+theorem gather_run (o : ndp.NdOption) (snd : Bool) (fl : Usize)
+    (hfl : ndp.option_fixed.fixed_len o = ok fl) (h30 : fl.val ≤ 30) :
+    ∀ (l : List U8) (a : Usize) (arr : Array U8 30#usize), a.val + l.length < fl.val →
+      ∃ (a1 : Usize) (arr1 : Array U8 30#usize), a1.val = a.val + l.length ∧
+        arr1.val.take a1.val = arr.val.take a.val ++ l ∧
+        frun snd (.Body a arr) o l = ok (.Ok (.Body a1 arr1, o)) := by
+  intro l
+  induction l with
+  | nil => intro a arr _; exact ⟨a, arr, by simp, by simp, rfl⟩
+  | cons b l ih =>
+    intro a arr hlt
+    obtain ⟨c, hcv, hb⟩ := gather_byte o b snd a fl arr hfl (by simp at hlt; omega) h30
+    obtain ⟨a1, arr1, ha1, harr1, hrun⟩ := ih c (arr.set a b) (by simp at hlt; omega)
+    refine ⟨a1, arr1, by simp; omega, ?_, ?_⟩
+    · rw [harr1, hcv]
+      have hl : a.val < arr.val.length := by simp; simp at hlt; omega
+      simp only [Array.set_val_eq]
+      rw [take_set_succ _ _ _ hl]
+      simp
+    · simp [frun, hb, hrun]
+
+#print axioms gather_run
+
+theorem frun_append (snd : Bool) (f : ndp.option_fixed.Fields) (o : ndp.NdOption)
+    (a c : List U8) :
+    frun snd f o (a ++ c) = (do
+      let r ← frun snd f o a
+      match r with
+      | .Ok (f1, o1) => frun snd f1 o1 c
+      | .Err e => ok (.Err e)) := by
+  induction a generalizing f o with
+  | nil => simp [frun]
+  | cons b a ih =>
+    simp only [List.cons_append, frun, Std.bind_assoc]
+    apply congrArg (Std.bind _)
+    funext x
+    obtain ⟨r, f1⟩ := x
+    cases r with
+    | Ok r1 => exact ih f1 (r1.getD o)
+    | Err e => simp
+
+theorem fixed_len_spec (o : ndp.NdOption) :
+    ∃ fl : Usize, ndp.option_fixed.fixed_len o = ok fl ∧ fl.val ≤ 30 ∧
+      (fl.val = 0 → ∃ k sp, o = .Unknown k sp) := by
+  cases o <;> simp [ndp.option_fixed.fixed_len, fixed_max]
+
+theorem whole_unknown (k : U8) (sp : parse.Span) (body : Slice U8) (snd : Bool) :
+    ndp.option_fixed.whole (.Unknown k sp) body snd = ok (some (.Ok (.Unknown k sp))) := by
+  simp [ndp.option_fixed.whole]
+
+/-- The fixed fields of a body of `L` (at least one octet, and at least the
+fixed fields): taken through `Fields::byte`, all but the last octet leave
+the run going, and the last leaves the option `whole` reads from them. -/
+theorem fields_whole (snd : Bool) (sized found : ndp.NdOption) (fl : Usize)
+    (f0 : ndp.option_fixed.Fields) (init : List U8) (last : U8)
+    (hfl : ndp.option_fixed.fixed_len sized = ok fl) (h30 : fl.val ≤ 30)
+    (hbody : ndp.option_fixed.Fields.body sized = ok f0)
+    (hle : fl.val ≤ init.length + 1)
+    (fields : Slice U8) (hfields : fields.val = (init ++ [last]).take fl.val)
+    (hwhole : ndp.option_fixed.whole sized fields snd = ok (some (.Ok found))) :
+    ∃ f1 o1 r f2, frun snd f0 sized init = ok (.Ok (f1, o1)) ∧
+      ndp.option_fixed.Fields.byte f1 o1 last snd = ok (.Ok r, f2) ∧ r.getD o1 = found := by
+  by_cases hz : fl.val = 0
+  · obtain ⟨_, hfl2, -, hunk⟩ := fixed_len_spec sized
+    rw [hfl] at hfl2
+    simp only [ok.injEq] at hfl2
+    subst hfl2
+    obtain ⟨k, sp, rfl⟩ := hunk hz
+    have hf0 : f0 = .Ignore := by
+      have hz2 : fl = 0#usize := UScalar.eq_of_val_eq (by simpa using hz)
+      simp [ndp.option_fixed.Fields.body, hfl, hz2] at hbody
+      exact hbody.symm
+    subst hf0
+    rw [whole_unknown] at hwhole
+    simp only [ok.injEq, Option.some.injEq, core.result.Result.Ok.injEq] at hwhole
+    exact ⟨.Ignore, _, none, .Ignore, ignore_run snd _ init, ignore_byte _ _ _, by simp [hwhole]⟩
+  · have hf0 : f0 = .Body 0#usize (Array.repeat 30#usize 0#u8) := by
+      have hz2 : ¬ (fl = 0#usize) := fun h => hz (by simp [h])
+      simp [ndp.option_fixed.Fields.body, hfl, hz2] at hbody
+      exact hbody.symm
+    subst hf0
+    by_cases hend : fl.val = init.length + 1
+    · obtain ⟨a1, arr1, ha1, harr1, hrun⟩ :=
+        gather_run sized snd fl hfl h30 init 0#usize _ (by simp; omega)
+      obtain ⟨sl, hsl, hlast⟩ := gather_last sized last snd a1 fl arr1 hfl (by simp at ha1; omega) h30
+      have hsl2 : sl = fields := by
+        apply Slice.ext
+        rw [hsl, hfields, take_set_succ _ _ _ (by simp at ha1 ⊢; omega), harr1]
+        simp [← hend]
+      subst hsl2
+      refine ⟨_, _, some found, .Ignore, hrun, ?_, rfl⟩
+      rw [hlast, hwhole]
+      simp
+    · -- the fixed fields end before the last octet
+      have hlt : fl.val < init.length + 1 := by omega
+      have hsplit : init = init.take (fl.val - 1) ++ [init.getD (fl.val - 1) 0#u8] ++ init.drop fl.val := by
+        rw [List.append_assoc]
+        have h1 := take_snoc init (fl.val - 1) (by omega)
+        rw [show fl.val - 1 + 1 = fl.val by omega] at h1
+        rw [← List.append_assoc, ← h1, List.take_append_drop]
+      obtain ⟨a1, arr1, ha1, harr1, hrun⟩ :=
+        gather_run sized snd fl hfl h30 (init.take (fl.val - 1)) 0#usize _ (by simp; omega)
+      obtain ⟨sl, hsl, hlast⟩ := gather_last sized (init.getD (fl.val - 1) 0#u8) snd a1 fl arr1 hfl
+        (by simp at ha1; omega) h30
+      have hsl2 : sl = fields := by
+        apply Slice.ext
+        have h1 := take_snoc init (fl.val - 1) (by omega)
+        rw [show fl.val - 1 + 1 = fl.val by omega] at h1
+        rw [hsl, hfields, take_set_succ _ _ _ (by simp at ha1 ⊢; omega), harr1,
+          List.take_append_of_le_length (by omega), h1]
+        simp
+      subst hsl2
+      refine ⟨.Ignore, found, none, .Ignore, ?_, ignore_byte _ _ _, rfl⟩
+      rw [hsplit, frun_append, frun_append, hrun]
+      simp only [bind_ok]
+      simp only [frun, hlast, hwhole, bind_ok]
+      simp [ignore_run]
+
+#print axioms fields_whole
+
 end
 
 end LinkNdRun
