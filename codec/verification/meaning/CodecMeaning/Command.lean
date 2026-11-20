@@ -170,7 +170,7 @@ meta def kindOf (stx : Syntax) : CommandElabM Kind := do
     | "bytes", none =>
       return spanKind "tailField" "tail_laws"
         "layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.parser"
-        "CodecMeaning.Parts.tailStart" "CodecMeaning.Parts.tail_size_empty"
+        "CodecMeaning.Parts.tailStart" "(CodecMeaning.Parts.tail_size #)"
         ["CodecMeaning.Parts.tailStart", "layout.Tail.Insts.Fictionet_codecParseParseSpanFlaw.end",
           "layout.Tail.Insts.Fictionet_coreSourceResultFedSpanFlaw.next"]
         "CodecMeaning.Parts.to_end_emitter" (fun v => s!"CodecMeaning.Parts.spanWrites {v} bytes.val")
@@ -179,19 +179,19 @@ meta def kindOf (stx : Syntax) : CommandElabM Kind := do
     unless a.getId == `bytes do throwErrorAt stx "layout_record: `(…)` follows only `bytes`"
     let counted := ["CodecMeaning.Parts.countedStart", "CodecMeaning.Parts.intStart",
       "layout.Counted.Insts.Fictionet_codecParseParseSpanFlaw.end",
-      "layout.Counted.Insts.Fictionet_coreSourceResultFedSpanFlaw.next",
+      "layout.Counted.Insts.Fictionet_coreSourceResultFedSpanFlaw.next", "layout.Counted.settle", "core.option.Option.is_none",
       "parse.Uint.Insts.Fictionet_codecParseParseTUintError.end",
       "parse.Uint.Insts.Fictionet_coreSourceResultFedUintError.next"]
     match l.getId.toString, o.map (·.getId.toString) with
     | "u8", none =>
       return spanKind "bytesU8Field" "bytes_u8_laws" "CodecMeaning.Parts.bytes_u8_parser"
         "CodecMeaning.Parts.countedStart (CodecMeaning.Parts.intStart parse.Be U8 1#usize) 1#usize"
-        "CodecMeaning.Parts.bytes_u8_size_empty" counted "prefixed_u8_emitter"
+        "(CodecMeaning.Parts.bytes_u8_size #)" counted "prefixed_u8_emitter"
         (fun v => s!"prefixedWrites 255 (beBytes 1) {v} bytes.val")
     | "u16", some "be" =>
       return spanKind "bytesU16Field" "bytes_u16_laws" "CodecMeaning.Parts.bytes_u16_parser"
         "CodecMeaning.Parts.countedStart (CodecMeaning.Parts.intStart parse.Be U16 2#usize) 2#usize"
-        "CodecMeaning.Parts.bytes_u16_size_empty" counted "prefixed_u16_be_emitter"
+        "(CodecMeaning.Parts.bytes_u16_size #)" counted "prefixed_u16_be_emitter"
         (fun v => s!"prefixedWrites 65535 (beBytes 2) {v} bytes.val")
     | x, y => throwErrorAt stx "layout_record: no field kind `bytes({x} {y.getD ""})`"
   | `(layoutWire| [ $a:ident ; $n:num ]) =>
@@ -378,7 +378,7 @@ meta def generate (N : Names) (items : List Item) : List String :=
   let toSpec := if N.spec.isSome then "rw [← reads_eq]" else s!"unfold {R}"
   let readBody :=
     if fixed then
-      s!"  refine gives_bind\n    ({givesChain})\n    (gives_none _) ?_\n  rintro ⟨{tupleP}, e⟩ ⟨{witness}, he⟩\n  simp only at he {hs}\n  {ruleGives}\n  change Gives (Std.bind ({WI}.from_values {tupleV}) fun _ => _) _\n  rw [show {WI}.from_values {tupleV} = ok (\{ {values} } : {T}) from rfl, bind_ok]\n  refine ⟨some ((\{ {values} } : {T}), e), rfl, ?_⟩\n  rintro w hw\n  simp only [Option.some.injEq] at hw\n  subst hw\n  {toSpec}\n  {posFacts}\n  have total : e.val = {totalSum} := by subst he; omega\n  {joinSep "\n  " ((List.range n).drop 1 |>.map fun i => s!"rw [p{i}] at h{i}")}\n  rw [total]\n  apply recordReads_last _ _ _ _ _ _ _ (by scalar_tac)\n  unfold fields\n  {readSteps}\n  simp [readFields_nil, value, {simpFields}]"
+      s!"  refine gives_bind\n    ({givesChain})\n    (gives_none _) ?_\n  rintro ⟨{tupleP}, e⟩ ⟨{witness}, he⟩\n  simp only at he {hs}\n  {ruleGives}\n  change Gives (Std.bind ({WI}.from_values {tupleV}) fun _ => _) _\n  rw [show {WI}.from_values {tupleV} = ok (\{ {values} } : {T}) from rfl, bind_ok]\n  refine ⟨some ((\{ {values} } : {T}), e), rfl, ?_⟩\n  rintro w hw\n  simp only [Option.some.injEq] at hw\n  subst hw\n  {toSpec}\n  {posFacts}\n  have total : e.val = {totalSum} := by subst he; omega\n  {joinSep "\n  " ((List.range n).drop 1 |>.map fun i => s!"rw [p{i}] at h{i}")}\n  have hn : {totalSum} ≤ Usize.max := by rw [← total]; exact usize_le_max e\n  rw [total]\n  apply recordReads_last _ _ _ _ _ _ _ hn\n  unfold fields\n  {readSteps}\n  simp [readFields_nil, value, {simpFields}]"
     else
       s!"  refine gives_bind\n    ({givesChain})\n    (gives_none _) ?_\n  rintro _ ⟨{noneWitness}⟨⟩⟩"
   -- The emitter: each field's bytes in order, once every rule holds.
@@ -469,7 +469,7 @@ meta def elabLayoutRecord : CommandElab := fun stx => do
         let rules ← rs.toList.mapM fun r => match r with
           | `(layoutRule| where { $c:term, else $e:term }) => pure (textOf c, textOf e)
           | _ => throwErrorAt r "layout_record: a rule is `where \{ condition, else refusal }`"
-        items := items.push { ident := nm.getId.toString, kind := kind, rules := rules, offset := offset }
+        items := items.push { ident := "«" ++ nm.getId.toString (escape := false) ++ "»", kind := kind, rules := rules, offset := offset }
         offset := offset + kind.width.getD 0
       | _ => throwErrorAt f "layout_record: a field is `name: wire,`"
     if items.isEmpty then throwError "layout_record: a record has at least one field"

@@ -272,7 +272,9 @@ theorem prefixed_shifted {P V R Em C : Type} (LP : layout.Layout P V error.Flaw 
   exact shifted_span_eq v b
 
 /-- `bytes(u8)`'s parser at its start. -/
-theorem bytes_u8_parser : (PU8).parser = ok (countedStart (intStart parse.Be U8 1#usize) 1#usize) := by
+theorem bytes_u8_parser :
+    layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.parser
+      U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError U8.Insts.Fictionet_codecParseNumber = ok (countedStart (intStart parse.Be U8 1#usize) 1#usize) := by
   have hs : ∀ x, U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size x = ok 1#usize :=
     fun x => (u8_size x).1
   simp only [layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.parser,
@@ -280,7 +282,10 @@ theorem bytes_u8_parser : (PU8).parser = ok (countedStart (intStart parse.Be U8 
   rfl
 
 /-- `bytes(u16 be)`'s parser at its start. -/
-theorem bytes_u16_parser : (PU16).parser = ok (countedStart (intStart parse.Be U16 2#usize) 2#usize) := by
+theorem bytes_u16_parser :
+    layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.parser
+      (layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
+        parse.Be.Insts.Fictionet_codecParseEndian) U16.Insts.Fictionet_codecParseNumber = ok (countedStart (intStart parse.Be U16 2#usize) 2#usize) := by
   have hs : ∀ x, layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.size
       parse.Be.Insts.Fictionet_codecParseEndian x = ok 2#usize := fun x => int16_size parse.Be.Insts.Fictionet_codecParseEndian x
   simp only [layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.parser,
@@ -370,32 +375,27 @@ theorem to_end_emitter (bytes : Slice U8) (span : parse.Span) :
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
     simp [core.convert.FromSame.from]
 
-/-- No bytes: the empty span's length. -/
-theorem span_empty_len : parse.Span.len parse.Span.EMPTY = ok 0#usize := by
-  simp only [parse.Span.len, parse.Span.EMPTY]
-  exact congrArg ok (UScalar.eq_of_val_eq (by rw [usize_sat_sub_val]; simp))
+/-- `bytes` is as many bytes as its span. -/
+theorem tail_size (v : parse.Span) :
+    (ToEndL).size v = ok (core.num.Usize.saturating_sub v.end v.start) := by
+  simp only [layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.size, parse.Span.len]
 
-/-- `bytes` holds no bytes when empty. -/
-theorem tail_size_empty : (ToEndL).size parse.Span.EMPTY = ok 0#usize := by
-  simp only [layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.size]
-  exact span_empty_len
-
-/-- `bytes(u8)` is its one-byte length when empty. -/
-theorem bytes_u8_size_empty : (PU8).size parse.Span.EMPTY = ok 1#usize := by
+/-- `bytes(u8)` is its one-byte length and the bytes of its span. -/
+theorem bytes_u8_size (v : parse.Span) :
+    (PU8).size v = ok (core.num.Usize.saturating_add 1#usize (core.num.Usize.saturating_sub v.end v.start)) := by
   have hs : ∀ x, U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size x = ok 1#usize :=
     fun x => (u8_size x).1
   simp only [layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.size,
-    hs, span_empty_len, bind_ok]
-  exact congrArg ok (UScalar.eq_of_val_eq (by rw [Library.usize_sat_add_val]; scalar_tac))
+    hs, parse.Span.len, bind_ok]
 
-/-- `bytes(u16 be)` is its two-byte length when empty. -/
-theorem bytes_u16_size_empty : (PU16).size parse.Span.EMPTY = ok 2#usize := by
+/-- `bytes(u16 be)` is its two-byte length and the bytes of its span. -/
+theorem bytes_u16_size (v : parse.Span) :
+    (PU16).size v = ok (core.num.Usize.saturating_add 2#usize (core.num.Usize.saturating_sub v.end v.start)) := by
   have hs : ∀ x, layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.size
       parse.Be.Insts.Fictionet_codecParseEndian x = ok 2#usize :=
     fun x => int16_size parse.Be.Insts.Fictionet_codecParseEndian x
   simp only [layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.size,
-    hs, span_empty_len, bind_ok]
-  exact congrArg ok (UScalar.eq_of_val_eq (by rw [Library.usize_sat_add_val]; scalar_tac))
+    hs, parse.Span.len, bind_ok]
 
 /-- A field whose wire type has no slice read (`Layout::read` gives `None`):
 the struct's slice read gives nothing from there on, so whatever it gives
