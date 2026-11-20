@@ -6,6 +6,7 @@ public import FictionetCodec.Groups.emit_PutUint
 public import FictionetCodec.Groups.layout_Layout
 public import FictionetCodec.Groups.layout_Record
 public import FictionetCodec.Groups.parse_Be
+public import FictionetCodec.Groups.parse_Be_Insts_Fictionet_codecParseEndian_push
 public import FictionetCodec.Groups.parse_Endian
 public import FictionetCodec.Groups.parse_Seq
 public import FictionetCodec.Groups.parse_Span

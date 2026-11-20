@@ -6,7 +6,7 @@ public import FictionetCodec.Groups.error_Flaw
 public import FictionetCodec.Groups.layout_IntU16E_Insts_Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError_parser
 public import FictionetCodec.Groups.layout_Record
 public import FictionetCodec.Groups.layout_Stop
-public import FictionetCodec.Groups.parse_Be
+public import FictionetCodec.Groups.parse_Be_Insts_Fictionet_codecParseEndian_push
 public import FictionetCodec.Groups.parse_Span_EMPTY
 public import FictionetProtoTls.Groups.tls_Extension
 public import FictionetProtoTls.Groups.tls_Extension_CODEC_Seen
