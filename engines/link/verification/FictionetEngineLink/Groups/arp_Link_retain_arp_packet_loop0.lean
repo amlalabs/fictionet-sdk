@@ -24,7 +24,7 @@ public import FictionetEngineLink.Groups.types_NdOptions_set
 public import FictionetEngineLink.Groups.arp_Link_arp_request
 public import FictionetEngineLink.Groups.arp_Link_owns4_loop
 public import FictionetEngineLink.Groups.types_Datagram_len
-public import FictionetEngineLink.Groups.types_MAX_ETHERNET_PAYLOAD
+public import FictionetEngineLink.Groups.types_ETHERNET_MTU
 public import FictionetEngineLink.Groups.ordered_Rows_is_empty
 public import FictionetEngineLink.Groups.ordered_Rows_new_closure
 @[expose] public section
@@ -246,11 +246,10 @@ def arp.Link.send4
   Result (engine.Link B A P H N Q D R X L Y Z O)
   := do
   let i ← types.Datagram.len coreconvertAsRefBSliceU8Inst packet.datagram
-  let i1 ← types.MAX_ETHERNET_PAYLOAD
-  if i > i1
+  if i > types.ETHERNET_MTU
   then
     engine.Link.emit coreconvertAsRefBSliceU8Inst corecloneCloneInst self
-      (types.Output.PacketTooLarge false i i1) false
+      (types.Output.PacketTooLarge false i types.ETHERNET_MTU) false
   else
     let a := Array.repeat 4#usize 255#u8
     let b ←

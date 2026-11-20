@@ -36,7 +36,9 @@ def types.Config.Insts.CoreDefaultDefault.default : Result types.Config := do
       arp_queue_capacity := 1#u64,
       arp_request_hardware := a,
       interface_id :=
-        (Array.make 8#usize [ 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 1#u8 ]),
+        (Array.make 8#usize [
+          0#u8, 0#u8, 0#u8, 255#u8, 254#u8, 0#u8, 0#u8, 1#u8
+          ]),
       hardware_derived_id := true,
       dup_addr_detect_transmits := 1#u64,
       multicast_loopback := false,

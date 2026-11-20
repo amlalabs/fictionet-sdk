@@ -11,7 +11,7 @@ public import FictionetEngineLink.Groups.types_Datagram
 public import FictionetEngineLink.Groups.types_NdBody
 public import FictionetEngineLink.Groups.types_ArpPacket
 public import FictionetEngineLink.Groups.types_ArpEntry
-public import FictionetEngineLink.Groups.types_MAX_ETHERNET_PAYLOAD
+public import FictionetEngineLink.Groups.types_ETHERNET_MTU
 public import FictionetEngineLink.Groups.types_is_multicast
 public import FictionetEngineLink.Groups.types_Datagram_Insts_CoreCloneClone_clone
 public import FictionetEngineLink.Groups.types_multicast_mac
@@ -198,8 +198,7 @@ def layer.Link.data_wire
   then ok none
   else
     let i2 ← layer.datagram_len coreconvertAsRefBSliceU8Inst data
-    let i3 ← types.MAX_ETHERNET_PAYLOAD
-    if i2 > i3
+    if i2 > types.ETHERNET_MTU
     then ok none
     else
       let d ←

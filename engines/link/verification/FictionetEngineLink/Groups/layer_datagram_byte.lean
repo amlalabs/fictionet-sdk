@@ -7,7 +7,7 @@ public import FictionetCore.Groups.Source_ready_default
 public import FictionetCore.Groups.Source_skip_default
 public import FictionetEngineLink.Groups.types_Datagram
 public import FictionetEngineLink.Groups.types_NdBody
-public import FictionetEngineLink.Groups.types_MAX_ETHERNET_PAYLOAD
+public import FictionetEngineLink.Groups.types_ETHERNET_MTU
 public import FictionetEngineLink.Groups.types_Datagram_Insts_CoreCloneClone_clone
 public import FictionetEngineLink.Groups.types_Action
 public import FictionetEngineLink.Groups.layer_IpAddress
@@ -297,8 +297,7 @@ def layer.Command.ignored_send
     else
       let length ←
         layer.datagram_len coreconvertAsRefBSliceU8Inst frame.datagram
-      let i1 ← types.MAX_ETHERNET_PAYLOAD
-      if length <= i1
+      if length <= types.ETHERNET_MTU
       then
         if length < 16#usize
         then ok true

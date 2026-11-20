@@ -33,6 +33,7 @@ structure layer.Host (B : Type _) (A : Std.Usize) (P : Std.Usize) (H :
   where
   link : engine.Link B A P H N Q D R X L Y Z O
   pending : ordered.Rows (layer.UpItem B) O
+  held : Option B
 
 /-- [fictionet_engine_link::layer::{fictionet_engine_link::layer::Host<B, A, P, H, N, Q, D, R, X, L, Y, Z, O>}::new]:
     Source: 'engines/link/src/layer.rs'
@@ -47,7 +48,7 @@ def layer.Host.new
   Result (layer.Host B A P H N Q D R X L Y Z O)
   := do
   let r ← ordered.Rows.new (layer.UpItem B) O
-  ok { link, pending := r }
+  ok { link, pending := r, held := none }
 
 /-- [fictionet_engine_link::layer::{fictionet_engine_link::layer::Host<B, A, P, H, N, Q, D, R, X, L, Y, Z, O>}::reserve]:
     Source: 'engines/link/src/layer.rs' -/
@@ -69,10 +70,10 @@ def layer.Host.reserve
   let i4 ← i2 + i3
   i4 + 5#u128
 
-/-- [fictionet_engine_link::layer::{fictionet_engine_link::layer::Host<B, A, P, H, N, Q, D, R, X, L, Y, Z, O>}::room]:
+/-- [fictionet_engine_link::layer::{fictionet_engine_link::layer::Host<B, A, P, H, N, Q, D, R, X, L, Y, Z, O>}::space]:
     Source: 'engines/link/src/layer.rs'
     Visibility: public -/
-def layer.Host.room
+def layer.Host.space
   {B : Type _} {A : Std.Usize} {P : Std.Usize} {H : Std.Usize} {N : Std.Usize}
   {Q : Std.Usize} {D : Std.Usize} {R : Std.Usize} {X : Std.Usize} {L :
   Std.Usize} {Y : Std.Usize} {Z : Std.Usize} {O : Std.Usize}
@@ -92,6 +93,37 @@ def layer.Host.room
   let i7 ←
     lift (core.convert.num.FromU128U64.from self.link.config.output_capacity)
   ok (i6 <= i7)
+
+/-- [fictionet_engine_link::layer::{fictionet_engine_link::layer::Host<B, A, P, H, N, Q, D, R, X, L, Y, Z, O>}::room]:
+    Source: 'engines/link/src/layer.rs'
+    Visibility: public -/
+def layer.Host.room
+  {B : Type _} {A : Std.Usize} {P : Std.Usize} {H : Std.Usize} {N : Std.Usize}
+  {Q : Std.Usize} {D : Std.Usize} {R : Std.Usize} {X : Std.Usize} {L :
+  Std.Usize} {Y : Std.Usize} {Z : Std.Usize} {O : Std.Usize}
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+  (corecloneCloneInst : core.clone.Clone B)
+  (self : layer.Host B A P H N Q D R X L Y Z O) :
+  Result Bool
+  := do
+  let b := core.option.Option.is_none self.held
+  if b
+  then layer.Host.space coreconvertAsRefBSliceU8Inst corecloneCloneInst self
+  else ok false
+
+/-- [fictionet_engine_link::layer::{fictionet_engine_link::layer::Host<B, A, P, H, N, Q, D, R, X, L, Y, Z, O>}::holds_frame]:
+    Source: 'engines/link/src/layer.rs'
+    Visibility: public -/
+def layer.Host.holds_frame
+  {B : Type _} {A : Std.Usize} {P : Std.Usize} {H : Std.Usize} {N : Std.Usize}
+  {Q : Std.Usize} {D : Std.Usize} {R : Std.Usize} {X : Std.Usize} {L :
+  Std.Usize} {Y : Std.Usize} {Z : Std.Usize} {O : Std.Usize}
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+  (corecloneCloneInst : core.clone.Clone B)
+  (self : layer.Host B A P H N Q D R X L Y Z O) :
+  Result Bool
+  := do
+  ok (core.option.Option.is_some self.held)
 
 /-- [fictionet_engine_link::layer::{fictionet_engine_link::layer::Host<B, A, P, H, N, Q, D, R, X, L, Y, Z, O>}::holds_up]: loop 0:
     Source: 'engines/link/src/layer.rs'
