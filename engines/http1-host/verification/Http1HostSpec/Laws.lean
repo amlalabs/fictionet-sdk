@@ -138,6 +138,9 @@ theorem takeAnswer_moves {b a : State ε} {x : Answer} (h : TakeAnswer cfg b x a
     exact ⟨rfl, fun k => (k.moved (r' := { r with link := .gone }) i hr rfl id).parkRow _
       (fun _ e => by cases e)⟩
   | goneNone => exact Moves.refl _
+  | notACall => exact Moves.refl _
+  | busyRow => exact ⟨rfl, fun k => k.parkRow _ (fun _ e => by cases e)⟩
+  | busyNone => exact Moves.refl _
   | source => exact Moves.refl _
   | maxSizes => exact Moves.refl _
   | advised => exact Moves.refl _

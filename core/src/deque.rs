@@ -22,6 +22,7 @@ impl<T, const N: usize> Default for Deque<T, N> {
 
 impl<T, const N: usize> Deque<T, N> {
     /// An empty deque.
+    #[must_use]
     pub fn new() -> Self {
         Self {
             slots: core::array::from_fn(|_| None),
@@ -31,17 +32,26 @@ impl<T, const N: usize> Deque<T, N> {
     }
 
     /// The count of items held.
-    pub fn len(&self) -> usize {
+    pub const fn len(&self) -> usize {
         self.len
     }
 
+    /// Whether no item is held.
+    pub const fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+
     /// The slot `k` places after the front, for `k < N`.
-    fn slot(&self, k: usize) -> usize {
+    const fn slot(&self, k: usize) -> usize {
         let room = N - self.head;
         if k < room { self.head + k } else { k - room }
     }
 
     /// Puts `item` after the back item, or hands it back when full.
+    ///
+    /// # Errors
+    ///
+    /// `Err(item)` when `N` items are held.
     pub fn push_back(&mut self, item: T) -> Result<(), T> {
         if self.len >= N {
             return Err(item);
@@ -56,6 +66,10 @@ impl<T, const N: usize> Deque<T, N> {
     }
 
     /// Puts `item` before the front item, or hands it back when full.
+    ///
+    /// # Errors
+    ///
+    /// `Err(item)` when `N` items are held.
     pub fn push_front(&mut self, item: T) -> Result<(), T> {
         if self.len >= N {
             return Err(item);
@@ -71,7 +85,7 @@ impl<T, const N: usize> Deque<T, N> {
     }
 
     /// The item `k` places from the front.
-    pub fn get(&self, k: usize) -> Option<&T> {
+    pub const fn get(&self, k: usize) -> Option<&T> {
         if k >= self.len {
             return None;
         }
@@ -86,7 +100,7 @@ impl<T, const N: usize> Deque<T, N> {
     }
 
     /// Takes the front item out.
-    pub fn pop_front(&mut self) -> Option<T> {
+    pub const fn pop_front(&mut self) -> Option<T> {
         if self.len == 0 {
             return None;
         }
@@ -104,7 +118,7 @@ impl<T, const N: usize> Deque<T, N> {
 
     /// Forgets every item. Slots keep their old values; nothing reads a
     /// slot outside the held window.
-    pub fn clear(&mut self) {
+    pub const fn clear(&mut self) {
         self.head = 0;
         self.len = 0;
     }
@@ -151,7 +165,7 @@ mod tests {
                     }
                 }
                 assert_eq!(deque.len(), model.len());
-                for k in 0..N + 1 {
+                for k in 0..=N {
                     assert_eq!(deque.get(k).copied(), model.get(k).copied());
                 }
             }
@@ -159,7 +173,7 @@ mod tests {
         let mut ops = [0u8; 6];
         for code in 0..4u32.pow(6) {
             let mut rest = code;
-            for op in ops.iter_mut() {
+            for op in &mut ops {
                 *op = (rest % 4) as u8;
                 rest /= 4;
             }

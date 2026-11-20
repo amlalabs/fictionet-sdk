@@ -67,9 +67,10 @@ structure Binding where
   port : UInt16
   deriving DecidableEq
 
-/-- Whether the TCP host took a call (`host::Answer::Called`). -/
+/-- Whether the TCP host took a call (`host::Answer::Called`): taken, or
+refused as `host::CallError` says. -/
 inductive Called
-  | taken | nonexistent
+  | taken | nonexistent | notACall | busy
   deriving DecidableEq
 
 /-- The TCP host's answer to a command (`host::Answer`). The last three
@@ -403,6 +404,11 @@ inductive TakeAnswer : State ε → Answer → State ε → Prop
         { a.setRow i (some { r with link := .gone }) with
           parked := some (.row i (.failed ⟨failureCode .nonexistent⟩)) }
   | goneNone {a pair} (f : a.find pair = none) : TakeAnswer a (.called pair .nonexistent) a
+  | notACall {a pair} : TakeAnswer a (.called pair .notACall) a
+  | busyRow {a pair i} (f : a.find pair = some i) :
+      TakeAnswer a (.called pair .busy)
+        { a with parked := some (.row i (.failed ⟨failureCode .resources⟩)) }
+  | busyNone {a pair} (f : a.find pair = none) : TakeAnswer a (.called pair .busy) a
   | source {a} : TakeAnswer a .source a
   | maxSizes {a} : TakeAnswer a .maxSizes a
   | advised {a} : TakeAnswer a .advised a
