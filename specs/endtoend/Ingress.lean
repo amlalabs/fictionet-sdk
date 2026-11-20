@@ -87,14 +87,31 @@ def listen : UdpSpec.Action := .userStep (some (.bind (some serverAddress) 53))
 def boundAnswer : UdpSpec.Observation := .answer (some (.bound (some serverAddress) 53 (.ok socket)))
 def ready := (UdpSpec.answerOutput (UdpSpec.bind initial (some serverAddress) 53 (.ok socket))).2
 def incoming (k : Sample) : UdpSpec.Action := .ipStep (some (.datagram (datagram k)))
-def readState (k : Sample) := (UdpSpec.userOutput (UdpSpec.receive ready (datagram k)) socket).2
 
-/-- With one datagram received and read, the binding's queue is empty again. -/
+/-- UDP queues each sample for the binding and releases it: every datagram
+leaves one verdict for IP (unit U1), here a release, not a refusal. -/
+theorem received_released (k : Sample) :
+    UdpSpec.receive ready (datagram k) =
+      UdpSpec.release (UdpSpec.enqueue ready socket (.datagram (receipt k))) := by
+  cases k <;> rfl
+
+/-- The release goes to IP first; the datagram stays queued. -/
+theorem release_first (k : Sample) :
+    UdpSpec.ipOutput (UdpSpec.receive ready (datagram k)) =
+      (some .release, UdpSpec.enqueue ready socket (.datagram (receipt k))) := by
+  rw [received_released]
+  rfl
+
+/-- What UDP holds once the datagram's release has gone to IP and the
+datagram has been read. -/
+def readState (k : Sample) :=
+  (UdpSpec.userOutput (UdpSpec.ipOutput (UdpSpec.receive ready (datagram k))).2 socket).2
+
+/-- With one datagram received, released and read, the binding's queue is
+empty again and no verdict waits. -/
 theorem readState_ready (k : Sample) : readState k = ready := by
-  have queued : UdpSpec.receive ready (datagram k) =
-      UdpSpec.enqueue ready socket (.datagram (receipt k)) := by cases k <;> rfl
   unfold readState
-  rw [queued]
+  rw [release_first]
   have inbox : (UdpSpec.userOutput (UdpSpec.enqueue ready socket (.datagram (receipt k))) socket).2.inbox =
       ready.inbox := by
     funext b
@@ -153,21 +170,28 @@ theorem rust_listen (s : Runtime) (g : Good s initial) :
   cases t2
   exact ⟨_, by simp [UdpMachine.run, c1, c2]; rfl, g2⟩
 
+
 theorem rust_receive (s : Runtime) (g : Good s ready) (k : Sample) :
     ∃ after : Runtime, UdpMachine.run bytesOf ipI asRef s
-      ([incoming k, .drainUser socket].map callOf) =
-      .ok (after, [.stepped true, .delivery socket (some (.datagram (receipt k)))]) ∧
+      ([incoming k, .drainIp, .drainUser socket].map callOf) =
+      .ok (after, [.stepped true, .ip (some .release),
+        .delivery socket (some (.datagram (receipt k)))]) ∧
       Good after (readState k) := by
   have size : (incoming k).Carries Usize.max :=
     carries_mono ipOctets_le _ (by cases k <;> constructor <;> decide +kernel)
   obtain ⟨s1, o, a, c1, t1, g1⟩ := call_returns g (incoming k) size (by intro h; cases h)
-  cases t1
-  obtain ⟨s2, o2, a2, c2, t2, g2⟩ :=
-    call_returns g1 (.drainUser socket) trivial (by intro h; cases h)
-  cases t2
-  have read : (UdpSpec.userOutput (UdpSpec.receive ready (datagram k)) socket).1 =
-      some (.datagram (receipt k)) := by cases k <;> decide +kernel
-  exact ⟨_, by simp [UdpMachine.run, c1, c2, UdpSpec.ipInput, read], g2⟩
+  cases t1 with
+  | ipFull _ busy => cases busy
+  | ipInput _ room =>
+    obtain ⟨s2, o2, a2, c2, t2, g2⟩ := call_returns g1 .drainIp trivial (by intro h; cases h)
+    cases t2
+    obtain ⟨s3, o3, a3, c3, t3, g3⟩ :=
+      call_returns g2 (.drainUser socket) trivial (by intro h; cases h)
+    cases t3
+    have read : (UdpSpec.userOutput (UdpSpec.enqueue ready socket (.datagram (receipt k)))
+        socket).1 = some (.datagram (receipt k)) := by
+      cases k <;> decide +kernel
+    exact ⟨_, by simp [UdpMachine.run, c1, c2, c3, UdpSpec.ipInput, release_first, read], g3⟩
 
 open DnsEngine DnsEngine.Interface
 
@@ -208,7 +232,8 @@ theorem dns_run (k : Sample) :
     rfl
 
 /-- From both initial machines, IPv4 hands its delivery to UDP, the translated
-UDP listener returns the datagram, and the DNS reader consumes its payload. -/
+UDP listener returns the datagram and gives IP its release, and the DNS reader
+consumes its payload. -/
 theorem from_wire (k : Sample) :
     IpSpec.Initial ipConfig IpSpec.RfcExamples.start ∧
     IpSpec.Transition ipConfig IpSpec.RfcExamples.start (.packet4 (wire k) .unicast)
@@ -218,8 +243,10 @@ theorem from_wire (k : Sample) :
       UdpClosed.start udpConfig [serverAddress] services = some s ∧
       UdpMachine.run bytesOf ipI asRef s ([listen, .drainAnswer].map callOf) =
         .ok (bound, [.stepped true, boundAnswer]) ∧
-      UdpMachine.run bytesOf ipI asRef bound ([incoming k, .drainUser socket].map callOf) =
-        .ok (after, [.stepped true, .delivery socket (some (.datagram (receipt k)))]) ∧
+      UdpMachine.run bytesOf ipI asRef bound
+          ([incoming k, .drainIp, .drainUser socket].map callOf) =
+        .ok (after, [.stepped true, .ip (some .release),
+          .delivery socket (some (.datagram (receipt k)))]) ∧
       Good after ready ∧
       DnsLayers.fromUdp modelConfig modelHost (.datagram (receipt k)) = some (input k) ∧
       InputBelow modelConfig configured (input k) ∧
@@ -357,18 +384,26 @@ theorem poll_listener (s : Runtime) {a : UdpSpec.State} (g : Good s a) {dns : St
   · exact Or.inl (held_when_full s dns room)
 
 /-- Every packet in the profile reaches the actual UDP input call with the
-same IP context and the state resulting from UDP's own validation. -/
+same IP context. UDP takes it when no verdict waits for IP (`ipRoom`, unit
+U1), and then holds the state resulting from its own validation; while a
+verdict waits it takes nothing and its state stays as it was. -/
 theorem listener_receive {p} (h : ListenerPacket p) (s : Runtime) {a : UdpSpec.State} (g : Good s a) :
     ∃ d after, UdpIpBoundary.receive ipConfig (localDelivery p) = .ok (d, localDelivery p) ∧
       UdpSpec.FromIp [serverAddress] d ∧
       UdpMachine.run1 bytesOf ipI asRef s (callOf (.ipStep (some (.datagram d)))) =
-        .ok (after, [.stepped true]) ∧ Good after (UdpSpec.receive a d) := by
+        .ok (after, [.stepped (UdpSpec.ipRoom a)]) ∧
+      Good after (if UdpSpec.ipRoom a then UdpSpec.receive a d else a) := by
   obtain ⟨d, converted, fromIp, size⟩ := listener_handoff h
   obtain ⟨after, o, a', called, step, good⟩ :=
     call_returns g (.ipStep (some (.datagram d))) (carries_mono ipOctets_le _ size)
       (by intro eq; cases eq)
-  cases step
-  exact ⟨d, after, converted, fromIp, called, good⟩
+  cases step with
+  | ipFull _ busy =>
+    rw [busy]
+    exact ⟨d, after, converted, fromIp, called, good⟩
+  | ipInput _ room =>
+    rw [room]
+    exact ⟨d, after, converted, fromIp, called, good⟩
 
 #print axioms listener_receive
 #print axioms poll_listener

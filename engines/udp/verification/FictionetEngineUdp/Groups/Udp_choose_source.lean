@@ -3,12 +3,12 @@ module
 public import Aeneas
 public import FictionetCore.Groups.endpoints_Ip
 public import FictionetCore.Groups.net_header_Address
-public import FictionetEngineUdp.Groups.same_family
-public import FictionetEngineUdp.Groups.Send
 public import FictionetEngineUdp.Groups.SendError
 public import FictionetEngineUdp.Groups.Udp
-public import FictionetEngineUdp.Groups.Udp_named_source
+public import FictionetEngineUdp.Groups.same_family
+public import FictionetEngineUdp.Groups.Send
 public import FictionetEngineUdp.Groups.Udp_tos_value
+public import FictionetEngineUdp.Groups.Udp_named_source
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

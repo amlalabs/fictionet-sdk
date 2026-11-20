@@ -237,12 +237,34 @@ theorem resubmission_refused {cfg : Config} {s u t : Socket} {p : Input} {ctx : 
   have released : u.held = none := by simpa using binding.2.1
   exact unread_refused released wire
 
-/-- Every reader input is admitted: the engine never refuses one. -/
+/-- A reader input is admitted exactly when it keeps its stream's 64-bit
+content count below 2^64 (owner decision 1, `Input.countsFit`). Only a
+received DATA frame counts content, so the engine refuses no other reader
+input; a DATA frame that would bring its stream's count to 2^64 it refuses. -/
 theorem reader_admitted {v v' : State} {input : Input} {accepted : Bool}
-    (sub : Submission v input accepted v') (wire : readerInput input = true) : accepted = true := by
+    (sub : Submission v input accepted v') (wire : readerInput input = true) :
+    accepted = true ↔ input.countsFit v := by
   obtain ⟨o, admits, -⟩ := sub
+  have notLocal : input.localSubmission = false := by
+    cases input <;> first | rfl | simp [readerInput] at wire
+  have inside : input.supported v = true ↔ input.countsFit v := by
+    cases input
+    case receive f d => exact Input.supported_receive v f d
+    all_goals first
+      | (simp [Input.countsFit]; done)
+      | simp [readerInput] at wire
   rw [← admits]
-  cases input <;> simp_all [readerInput, admitted, Input.localSubmission]
+  exact ⟨fun yes => inside.mp (admitted_supported o v input yes),
+    fun fit => admitted_of_not_local o v input (inside.mpr fit) notLocal⟩
+
+/-- A reader input an engine accepted kept its stream's content count below
+2^64. -/
+theorem accepted_fits {σ : Type} {e : Engine σ} (ob : Obligations e) {cfg : Config} {s t : σ}
+    {input : Input} (reach : e.Reachable cfg s) (stepped : e.step s input = (true, t))
+    (wire : readerInput input = true) : input.countsFit (e.view s) := by
+  obtain ⟨options, admits, advanced⟩ := ob.step cfg s input reach
+  rw [stepped] at admits advanced
+  exact (reader_admitted ⟨options, admits, advanced⟩ wire).mp rfl
 
 /-- Every input the reader makes of a frame is a reader input. -/
 theorem frameInput_reader {L : Hpack.Limits} {ctx ctx' : Ctx} {s : State} {h : Http2.FrameHeader}
@@ -301,11 +323,15 @@ theorem decoder_clause {σ : Type} {e : Engine σ} {cfg : Config} {s t : σ} {in
 
 /-- An engine that meets its obligations, driven under the binding between the
 reader and the engine (`heldNext`), makes only spec moves and stays reachable;
-the read result it holds keeps agreeing with the implementation. -/
+the read result it holds keeps agreeing with the implementation. A reader
+input the call submits keeps its stream's content count below 2^64 (`fit`,
+owner decision 1's run hypothesis, as `Reading.read_admitted` takes it):
+the engine then accepts the held read result (`reader_admitted`). -/
 theorem engine_move {σ : Type} {e : Engine σ} (ob : Obligations e) {cfg : Config} {s t : σ}
     {c : H2Call} {held held' : Option Input} {g : Option (Input × Ctx)}
     (reach : e.Reachable cfg s) (agrees : HeldAgrees e s held g) (bound : heldNext held c = some held')
-    (call : EngineCall e s c t) :
+    (call : EngineCall e s c t)
+    (fit : ∀ p accepted, c = .step p accepted → readerInput p = true → p.countsFit (e.view s)) :
     ∃ g', H2Move cfg (socketAt e s g) c (socketAt e t g') ∧ HeldAgrees e t held' g' ∧
       e.Reachable cfg t := by
   have empty (none_held : held = none) : g = none := by
@@ -373,7 +399,8 @@ theorem engine_move {σ : Type} {e : Engine σ} (ob : Obligations e) {cfg : Conf
       obtain ⟨wire, decodes⟩ := agrees.2 p ctx rfl
       by_cases same : input = p
       · subst same
-        have yes : accepted = true := reader_admitted submission wire
+        have yes : accepted = true :=
+          (reader_admitted submission wire).mpr (fit _ _ rfl wire)
         subst yes
         simp only [heldNext, ↓reduceIte, Option.some.injEq] at bound
         subst bound
