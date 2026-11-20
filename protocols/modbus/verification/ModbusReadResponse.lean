@@ -102,18 +102,19 @@ theorem read_padding_spec (f : modbus.ReadFunction) (q : U16) (bytes : Slice U8)
 theorem read_normal_spec (f : modbus.ReadFunction) (q : U16) (bytes : Slice U8) :
     ∃ r, modbus.read_normal f q bytes = ok r ∧
       view f q bytes.val r =
-        (Modbus.decodeNormal (ModbusReadEmit.request f ⟨0#u16, q⟩)
+        (Modbus.decodeNormal (ModbusReadEmit.request f
+          ⟨core.num.U16.to_be_bytes 0#u16, core.num.U16.to_be_bytes q⟩)
           bytes.val (bytes.val.drop 1)).map .normal := by
   unfold modbus.read_normal
   rw [byte_at_spec]
   cases hlist : bytes.val with
   | nil =>
-    cases f <;> simp [hlist, view, error, Except.map, Modbus.decodeNormal, ModbusReadEmit.request,
+    cases f <;> simp [hlist, view, error, Except.map, Modbus.decodeNormal, ModbusReadEmit.request, Pz.be16_from_to,
       ModbusReadSpec.request, ModbusRead.functionCode]
   | cons fc rest =>
     cases rest with
     | nil =>
-      cases f <;> simp [hlist, view, error, Except.map, Modbus.decodeNormal, ModbusReadEmit.request,
+      cases f <;> simp [hlist, view, error, Except.map, Modbus.decodeNormal, ModbusReadEmit.request, Pz.be16_from_to,
         ModbusReadSpec.request, ModbusRead.functionCode]
     | cons bc vals =>
       obtain ⟨expected, he, hev⟩ := read_bytes_spec f q
@@ -167,7 +168,7 @@ theorem read_normal_spec (f : modbus.ReadFunction) (q : U16) (bytes : Slice U8) 
               have hbc : bc.val = (q.val + 7) / 8 := by omega
               refine ⟨.Err .PaddingNotZero, by simp, ?_⟩
               simp [view, error, Except.map, Modbus.decodeNormal,
-                ModbusReadEmit.request, ModbusReadSpec.request, ModbusRead.functionCode,
+                ModbusReadEmit.request, Pz.be16_from_to, ModbusReadSpec.request, ModbusRead.functionCode,
                 Modbus.ceil8, hbits, hspecpad, hbc]
             | true =>
               have hspecpad : Modbus.paddingZero vals q.val = true := by
@@ -177,7 +178,7 @@ theorem read_normal_spec (f : modbus.ReadFunction) (q : U16) (bytes : Slice U8) 
                 rw [← hbits]
                 exact List.take_length
               refine ⟨.Ok (.Normal ⟨2#usize, Slice.len bytes⟩), by simp, ?_⟩
-              simp [view, reply, Except.map, Modbus.decodeNormal, ModbusReadEmit.request,
+              simp [view, reply, Except.map, Modbus.decodeNormal, ModbusReadEmit.request, Pz.be16_from_to,
                 ModbusReadSpec.request, ModbusRead.functionCode, Modbus.ceil8,
                 hlist, hbits, hspecpad, hbc, htake]
           | DiscreteInputs =>
@@ -194,7 +195,7 @@ theorem read_normal_spec (f : modbus.ReadFunction) (q : U16) (bytes : Slice U8) 
               have hbc : bc.val = (q.val + 7) / 8 := by omega
               refine ⟨.Err .PaddingNotZero, by simp, ?_⟩
               simp [view, error, Except.map, Modbus.decodeNormal,
-                ModbusReadEmit.request, ModbusReadSpec.request, ModbusRead.functionCode,
+                ModbusReadEmit.request, Pz.be16_from_to, ModbusReadSpec.request, ModbusRead.functionCode,
                 Modbus.ceil8, hbits, hspecpad, hbc]
             | true =>
               have hspecpad : Modbus.paddingZero vals q.val = true := by
@@ -204,7 +205,7 @@ theorem read_normal_spec (f : modbus.ReadFunction) (q : U16) (bytes : Slice U8) 
                 rw [← hbits]
                 exact List.take_length
               refine ⟨.Ok (.Normal ⟨2#usize, Slice.len bytes⟩), by simp, ?_⟩
-              simp [view, reply, Except.map, Modbus.decodeNormal, ModbusReadEmit.request,
+              simp [view, reply, Except.map, Modbus.decodeNormal, ModbusReadEmit.request, Pz.be16_from_to,
                 ModbusReadSpec.request, ModbusRead.functionCode, Modbus.ceil8,
                 hlist, hbits, hspecpad, hbc, htake]
           | HoldingRegisters =>
@@ -215,7 +216,7 @@ theorem read_normal_spec (f : modbus.ReadFunction) (q : U16) (bytes : Slice U8) 
               rw [show 2 * q.val = vals.length by omega]
               exact List.take_length
             refine ⟨.Ok (.Normal ⟨2#usize, Slice.len bytes⟩), by simp [padding], ?_⟩
-            simp [view, reply, Except.map, Modbus.decodeNormal, ModbusReadEmit.request,
+            simp [view, reply, Except.map, Modbus.decodeNormal, ModbusReadEmit.request, Pz.be16_from_to,
               ModbusReadSpec.request, ModbusRead.functionCode, hlist, hbc, hvalcount, hregs, htake]
           | InputRegisters =>
             have hbc : bc.val = 2 * q.val := by simpa only [count, Nat.mul_comm] using hcount
@@ -225,7 +226,7 @@ theorem read_normal_spec (f : modbus.ReadFunction) (q : U16) (bytes : Slice U8) 
               rw [show 2 * q.val = vals.length by omega]
               exact List.take_length
             refine ⟨.Ok (.Normal ⟨2#usize, Slice.len bytes⟩), by simp [padding], ?_⟩
-            simp [view, reply, Except.map, Modbus.decodeNormal, ModbusReadEmit.request,
+            simp [view, reply, Except.map, Modbus.decodeNormal, ModbusReadEmit.request, Pz.be16_from_to,
               ModbusReadSpec.request, ModbusRead.functionCode, hlist, hbc, hvalcount, hregs, htake]
         · have hneq : Slice.len bytes ≠ total := by
             intro e; have hv := congrArg UScalar.val e; omega
@@ -234,7 +235,7 @@ theorem read_normal_spec (f : modbus.ReadFunction) (q : U16) (bytes : Slice U8) 
           refine ⟨.Err .LengthMismatch, rfl, ?_⟩
           have hvalcount' : vals.length ≠ count f q.val := by omega
           cases f <;> simp [view, error, Except.map, Modbus.decodeNormal,
-            ModbusReadEmit.request, ModbusReadSpec.request, ModbusRead.functionCode,
+            ModbusReadEmit.request, Pz.be16_from_to, ModbusReadSpec.request, ModbusRead.functionCode,
             Modbus.ceil8, count, hcount, Nat.mul_comm]
           all_goals split_ifs <;> simp_all [count, Nat.mul_comm]
       · have hdiff : UScalar.cast .Usize bc ≠ expected := fun h => hcount (hce.mp h)
@@ -242,7 +243,7 @@ theorem read_normal_spec (f : modbus.ReadFunction) (q : U16) (bytes : Slice U8) 
         simp only [hyes, ↓reduceIte]
         refine ⟨.Err .ByteCountMismatch, rfl, ?_⟩
         cases f <;> simp [view, error, Except.map, Modbus.decodeNormal,
-          ModbusReadEmit.request, ModbusReadSpec.request, ModbusRead.functionCode,
+          ModbusReadEmit.request, Pz.be16_from_to, ModbusReadSpec.request, ModbusRead.functionCode,
           Modbus.ceil8, count] at hcount ⊢
         all_goals first
           | simp [hcount]
@@ -258,8 +259,8 @@ theorem request_valid (f : modbus.ReadFunction) (range : modbus.ReadRange) :
   refine ⟨r, hr, ?_⟩
   simp only [ModbusReadEmit.request]
   rw [ModbusReadSpec.decode_encoded _ _ _ (ModbusReadEmit.codes f)
-    (by have := range.start.hmax; scalar_tac)
-    (by have := range.quantity.hmax; scalar_tac)]
+    (by have := (ModbusHeader.word range.start).hmax; scalar_tac)
+    (by have := (ModbusHeader.word range.quantity).hmax; scalar_tac)]
   cases r with
   | Err e =>
     cases e <;> simp [ModbusRead.view] at hv ⊢
@@ -272,7 +273,7 @@ theorem request_valid (f : modbus.ReadFunction) (range : modbus.ReadRange) :
 theorem read_response_spec (f : modbus.ReadFunction) (range : modbus.ReadRange)
     (bytes : Slice U8) :
     ∃ r, modbus.read_response f range bytes = ok r ∧
-      view f range.quantity bytes.val r =
+      view f (ModbusHeader.word range.quantity) bytes.val r =
         Modbus.decodeResponse (ModbusReadEmit.request f range) bytes.val := by
   obtain ⟨valid, hv, hspecvalid⟩ := request_valid f range
   unfold modbus.read_response
@@ -329,8 +330,8 @@ theorem read_response_spec (f : modbus.ReadFunction) (range : modbus.ReadRange)
             rcases ModbusReadEmit.codes f with he | he | he | he <;> simp [he] at h ⊢
             all_goals exact h
         by_cases hnormal : code = Wire.byte (ModbusRead.functionCode f)
-        · simp only [hnormal, ↓reduceIte]
-          obtain ⟨r, hr, heq⟩ := read_normal_spec f range.quantity bytes
+        · simp only [hnormal, ↓reduceIte, ModbusHeader.get_eq, bind_ok]
+          obtain ⟨r, hr, heq⟩ := read_normal_spec f (ModbusHeader.word range.quantity) bytes
           refine ⟨r, hr, ?_⟩
           rw [hlist] at heq
           rw [hnormal] at heq
@@ -340,9 +341,9 @@ theorem read_response_spec (f : modbus.ReadFunction) (range : modbus.ReadRange)
             rw [Wire.byte_val]
             rcases ModbusReadEmit.codes f with h | h | h | h <;> simp [h]
           simp only [hval, hfc, ↓reduceIte]
-          simp only [ModbusReadEmit.request]
+          simp only [ModbusReadEmit.request, Pz.be16_from_to]
           rw [ModbusReadSpec.normal_address (ModbusRead.functionCode f)
-            range.start.val range.quantity.val _ _ (ModbusReadEmit.codes f)]
+            (ModbusHeader.word range.start).val (ModbusHeader.word range.quantity).val _ _ (ModbusReadEmit.codes f)]
           have hrest' : ¬ Modbus.maxPduLength ≤ rest.length := by
             unfold Modbus.maxPduLength
             omega

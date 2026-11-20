@@ -1,112 +1,53 @@
-import CodecMeaning.Command
 import ModbusRecordRead
 import ModbusHeader
 
 /-! # The primary-table read range
 
-`layout_record` proves from `layout!`'s field list (`protocols/modbus/src/modbus.rs`)
-what the parser, `Layout::read` and the emitter do: the starting address, then the
-quantity, both big-endian. -/
+`ReadRange` is a `fictionet-pz` struct (`protocols/modbus/src/modbus.rs`): the
+starting address, then the quantity, both big-endian. -/
 
 open Aeneas Aeneas.Std Result
-open fictionet_codec fictionet_proto_modbus CodecInputProofs Wire CodecMeaning
+open fictionet_proto_modbus Wire
 
 namespace ModbusReadRange
 
-def rangeValue (l : Bytes) : modbus.ReadRange :=
-  ⟨ModbusHeader.field16 l 0, ModbusHeader.field16 l 2⟩
+open ModbusHeader (word arr2)
 
-def rangeReads (l : Bytes) : Verdict modbus.ReadRange error.Flaw :=
-  if 4 ≤ l.length then .last (rangeValue l) 4
-  else .short (if l = [] then .nothing else .refuse .Cut)
+/-- The range in the first 4 octets. -/
+def rangeValue (l : List U8) : modbus.ReadRange := ⟨arr2 l 0, arr2 l 2⟩
 
-layout_record range : modbus.ReadRange reads rangeReads {
-  start: u16 be,
-  quantity: u16 be,
-}
+theorem ofBytes_headOf (s : Slice U8) (h : ¬ s.length < (4#usize).val) :
+    modbus.ReadRange.ofBytes (Pz.headOf 4#usize s h) = rangeValue s.val := by
+  simp [modbus.ReadRange.ofBytes, rangeValue, arr2, Pz.headOf_val]
 
-local notation "RW" => modbus.ReadRange.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BeTupleFlawSeenPartsPairU16PairU16Tuple
+/-- `read_from_prefix` on every slice: nothing below 4 octets, else the
+range of the first 4 and the rest. -/
+theorem range_read (s : Slice U8) :
+    modbus.ReadRange.Insts.Fictionet_pzFromBytes.read_from_prefix s =
+      ok (if s.val.length < 4 then .Err () else .Ok (rangeValue s.val, s.drop 4#usize)) := by
+  rw [modbus.ReadRange.read_from_prefix_eq]
+  unfold Pz.readOf
+  by_cases h4 : s.val.length < 4
+  · simp [h4]
+  · have h4' : ¬ s.length < (4#usize).val := by simpa [Slice.length] using h4
+    simp only [h4', ↓reduceDIte, h4, ↓reduceIte, ofBytes_headOf]
 
-local notation "RangeEmpty" =>
-  modbus.ReadRange.Insts.Fictionet_codecLayoutLayoutAReadRangeFlawRecordReadRangeFlawSeenPartsSeqPutUintBe2PutUintBe2Flaw.EMPTY
+theorem start_val (l : List U8) (h : 4 ≤ l.length) :
+    (word (rangeValue l).start).val = beNat ((l.drop 0).take 2) :=
+  ModbusHeader.word_arr2_val l 0 (by omega)
 
-open ModbusRecordRead in
-/-- On four bytes or more, the slice read gives the range. -/
-theorem range_read_some (bytes : Slice U8) (h : 4 ≤ bytes.val.length) :
-    GivesSome ((RangeLayout).read bytes) := by
-  show GivesSome (modbus.ReadRange.Insts.Fictionet_codecLayoutLayoutAReadRangeFlawRecordReadRangeFlawSeenPartsSeqPutUintBe2PutUintBe2Flaw.read bytes)
-  unfold modbus.ReadRange.Insts.Fictionet_codecLayoutLayoutAReadRangeFlawRecordReadRangeFlawSeenPartsSeqPutUintBe2PutUintBe2Flaw.read
-  rw [range_opens, bind_ok]
-  simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
-  have hsz := record_size_of RW RangeEmpty
-    ((RangeEmpty).start, (RangeEmpty).quantity, ()) _ rfl
-    (wires_pair_size _ _ _ _ _ _ (int16_size _ _)
-      (wires_pair_size _ _ _ _ _ _ (int16_size _ _) wires_unit_size))
-  rw [show modbus.ReadRange.Insts.Fictionet_codecLayoutLayoutAReadRangeFlawRecordReadRangeFlawSeenPartsSeqPutUintBe2PutUintBe2Flaw.size
-      RangeEmpty = layout.record_size RW RangeEmpty
-      from rfl, hsz, bind_ok]
-  split
-  · rename_i hlt
-    have hv := (UScalar.lt_equiv _ _).mp hlt
-    simp only [core.num.Usize.saturating_add_val_eq] at hv
-    simp at hv
-    scalar_tac
-  have hmax : bytes.val.length ≤ Usize.max := by scalar_tac
-  obtain ⟨w, hw⟩ :=
-    pair_read_some _ _ (fun _ _ => rfl) bytes 0#usize 2#usize
-      (fun s hs => u16_be_read_some s (by rw [hs, List.length_drop]; scalar_tac)) (by scalar_tac) fun a0 h0 =>
-    pair_read_some _ _ (fun _ _ => rfl) bytes a0 2#usize
-      (fun s hs => u16_be_read_some s (by rw [hs, List.length_drop]; scalar_tac)) (by scalar_tac) fun a1 _ =>
-    tuple_read_some bytes a1
-  rcases w with ⟨⟨v0, v1, ⟨⟩⟩, e⟩
-  rw [ModbusRecordRead.pair_read_proj, hw, bind_ok]
-  change GivesSome (Std.bind (RW.from_values (v0, v1, ())) (fun h => ok (some (h, e))))
-  rw [show RW.from_values (v0, v1, ()) = ok (⟨v0, v1⟩ : modbus.ReadRange) from rfl, bind_ok]
-  exact ⟨_, rfl⟩
+theorem quantity_val (l : List U8) (h : 4 ≤ l.length) :
+    (word (rangeValue l).quantity).val = beNat ((l.drop 2).take 2) :=
+  ModbusHeader.word_arr2_val l 2 (by omega)
 
-/-- On four bytes or more, the slice read gives the range the parser reads,
-and its four bytes. -/
-theorem range_read_eq (bytes : Slice U8) (h : 4 ≤ bytes.val.length) :
-    modbus.ReadRange.Insts.Fictionet_codecLayoutLayoutAReadRangeFlawRecordReadRangeFlawSeenPartsSeqPutUintBe2PutUintBe2Flaw.read bytes =
-      ok (some (rangeValue bytes.val, 4#usize)) := by
-  obtain ⟨v, n, hw, hd⟩ := ModbusRecordRead.read_of_some range_read_sound bytes
-    (range_read_some bytes h)
-  simp only [rangeReads, h, ↓reduceIte, Verdict.last.injEq] at hd
-  obtain ⟨rfl, hn⟩ := hd
-  rw [show n = 4#usize from UScalar.eq_of_val_eq hn.symm] at hw
-  exact hw
+/-- The octets `pz_write` gives: the start, then the quantity, big-endian. -/
+theorem range_bytes (v : modbus.ReadRange) :
+    modbus.ReadRange.bytes v = beBytes 2 (word v.start).val ++ beBytes 2 (word v.quantity).val := by
+  simp only [modbus.ReadRange.bytes, ← ModbusHeader.field_bytes]
 
-/-- On fewer than four bytes, it gives nothing. -/
-theorem range_read_short (bytes : Slice U8) (h : bytes.val.length < 4) :
-    modbus.ReadRange.Insts.Fictionet_codecLayoutLayoutAReadRangeFlawRecordReadRangeFlawSeenPartsSeqPutUintBe2PutUintBe2Flaw.read bytes = ok none :=
-  ModbusRecordRead.read_none range_read_sound bytes (by
-    intro v n
-    simp [rangeReads, show ¬ 4 ≤ bytes.val.length by omega])
-
-#print axioms range_read_eq
-#print axioms range_read_short
-
-theorem range_start : ∃ s, (RangeLayout).parser = ok s := by
-  exact range_shape.new_total
-
-theorem range_emitter (v : modbus.ReadRange) (bytes : Slice U8) :
-    EmitsAs (RangeLayout).emitEmitInst ((RangeLayout).emitter v bytes)
-      (.Ok (beBytes 2 v.start.val ++ beBytes 2 v.quantity.val)) :=
-  range_emits v bytes
-
-theorem range_clone (v : modbus.ReadRange) : modbus.ReadRange.Insts.CoreCloneClone.clone v = ok v := rfl
-theorem seen_clone (v : Seen) : modbus.ReadRange.CODEC.Seen.Insts.CoreCloneClone.clone v = ok v := rfl
-theorem range_assert_fields (v : modbus.ReadRange) :
-    modbus.ReadRange.Insts.CoreCmpEq.assert_fields_are_eq v = ok () := rfl
-theorem range_eq (v w : modbus.ReadRange) :
-    ∃ r, modbus.ReadRange.Insts.CoreCmpPartialEqReadRange.eq v w = ok r ∧ (r = true ↔ v = w) := by
-  obtain ⟨a, q⟩ := v
-  obtain ⟨a', q'⟩ := w
-  by_cases ha : a = a' <;>
-    simp [modbus.ReadRange.Insts.CoreCmpPartialEqReadRange.eq, ha, modbus.ReadRange.mk.injEq]
-
-#print axioms range_read_sound
-#print axioms range_reads
-#print axioms range_emitter
+#print axioms range_read
+#print axioms start_val
+#print axioms quantity_val
+#print axioms range_bytes
 
 end ModbusReadRange

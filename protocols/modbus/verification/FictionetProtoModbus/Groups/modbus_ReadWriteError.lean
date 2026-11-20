@@ -3,8 +3,9 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.parse_byte_at
 public import FictionetCodec.Groups.parse_rest
+public import FictionetPz.Groups.byteorder_U16_get
 public import FictionetProtoModbus.Groups.modbus_MAX_PDU
-public import FictionetProtoModbus.Groups.modbus_read_range_closure
+public import FictionetProtoModbus.Groups.modbus_read_range
 public import FictionetProtoModbus.Groups.modbus_ReadWriteRegisters
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -84,28 +85,32 @@ def modbus.read_read_write
         | none =>
           ok (core.result.Result.Err modbus.ReadWriteError.LengthMismatch)
         | some write =>
-          if read.quantity = 0#u16
+          let read_start ← fictionet_pz.byteorder.U16.get read.start
+          let read_quantity ← fictionet_pz.byteorder.U16.get read.quantity
+          let write_start ← fictionet_pz.byteorder.U16.get write.start
+          let write_quantity ← fictionet_pz.byteorder.U16.get write.quantity
+          if read_quantity = 0#u16
           then
             ok (core.result.Result.Err
               modbus.ReadWriteError.QuantityOutOfRange)
           else
-            if read.quantity > 125#u16
+            if read_quantity > 125#u16
             then
               ok (core.result.Result.Err
                 modbus.ReadWriteError.QuantityOutOfRange)
             else
-              if write.quantity = 0#u16
+              if write_quantity = 0#u16
               then
                 ok (core.result.Result.Err
                   modbus.ReadWriteError.QuantityOutOfRange)
               else
-                if write.quantity > 121#u16
+                if write_quantity > 121#u16
                 then
                   ok (core.result.Result.Err
                     modbus.ReadWriteError.QuantityOutOfRange)
                 else
                   let i2 ← lift (UScalar.cast .Usize count)
-                  let i3 ← lift (UScalar.cast .Usize write.quantity)
+                  let i3 ← lift (UScalar.cast .Usize write_quantity)
                   let i4 ← i3 * 2#usize
                   if i2 != i4
                   then
@@ -120,16 +125,16 @@ def modbus.read_read_write
                       ok (core.result.Result.Err
                         modbus.ReadWriteError.LengthMismatch)
                     else
-                      let i8 ← lift (UScalar.cast .U32 read.start)
-                      let i9 ← lift (UScalar.cast .U32 read.quantity)
+                      let i8 ← lift (UScalar.cast .U32 read_start)
+                      let i9 ← lift (UScalar.cast .U32 read_quantity)
                       let i10 ← i8 + i9
                       if i10 > 65536#u32
                       then
                         ok (core.result.Result.Err
                           modbus.ReadWriteError.AddressOutOfRange)
                       else
-                        let i11 ← lift (UScalar.cast .U32 write.start)
-                        let i12 ← lift (UScalar.cast .U32 write.quantity)
+                        let i11 ← lift (UScalar.cast .U32 write_start)
+                        let i12 ← lift (UScalar.cast .U32 write_quantity)
                         let i13 ← i11 + i12
                         if i13 > 65536#u32
                         then

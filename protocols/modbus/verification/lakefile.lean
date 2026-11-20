@@ -2,6 +2,7 @@ import Lake
 open Lake DSL
 
 require aeneas from (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean"))
+require pzProofs from "../../../pz/verification"
 require coreProofs from "../../../core/verification"
 require codecProofs from "../../../codec/verification"
 require protoModbusSpec from "spec"
@@ -13,6 +14,8 @@ package protoModbus where
 
 @[default_target] lean_lib FictionetProtoModbus
 
+@[default_target] lean_lib FictionetProtoModbusPz
+
 @[default_target] lean_lib ModbusRecordRead
 
 @[default_target] lean_lib ModbusHeader
@@ -22,8 +25,6 @@ package protoModbus where
 @[default_target] lean_lib ModbusAdu
 
 @[default_target] lean_lib ModbusException
-
-@[default_target] lean_lib ModbusExceptionRead
 
 @[default_target] lean_lib ModbusReadRange
 
