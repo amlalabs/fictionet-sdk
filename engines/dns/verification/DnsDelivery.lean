@@ -351,7 +351,7 @@ def overfullSentBytes : Dns.Bytes :=
   [0, 42, 134, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 97, 0, 0, 1, 0, 1]
 
 theorem overfull_response : Dns.ResponseTo overfullQuery overfullAnswer := by
-  refine ⟨rfl, rfl, rfl, rfl, ?_, ?_, overfull_rrset_rules, overfull_sender⟩
+  refine ⟨rfl, rfl, rfl, rfl, Or.inl rfl, ?_, ?_, overfull_rrset_rules, overfull_sender⟩
   · intro _; rfl
   · intro o ho; cases ho
 
@@ -360,7 +360,7 @@ theorem overfull_sent_sender : Dns.SenderRules overfullSent := by
     Dns.Message.additionalRRs, Dns.Message.opt?, Dns.Message.rcode]
 
 theorem overfull_sent_response : Dns.ResponseTo overfullQuery overfullSent := by
-  refine ⟨rfl, rfl, rfl, rfl, ?_, ?_, ?_, overfull_sent_sender⟩
+  refine ⟨rfl, rfl, rfl, rfl, Or.inl rfl, ?_, ?_, ?_, overfull_sent_sender⟩
   · intro _; rfl
   · intro o ho; cases ho
   · simp [Dns.ResponseRRSetRules, overfullSent, overfullAnswer, Dns.Message.records,
@@ -458,7 +458,7 @@ theorem versioned_multi_formerr (cfg : Config) :
       (responseMessage cfg versionedMultiQuery ⟨false, 16, [], []⟩) := by
   refine ⟨standard_question_error_precedes_version (by decide), ?_⟩
   intro h
-  have version := (h.2.2.2.2.2.1 ⟨512, 0, 1, false, 0, []⟩ rfl).2.2
+  have version := (h.2.2.2.2.2.2.1 ⟨512, 0, 1, false, 0, []⟩ rfl).2
   simp [Dns.StandardQuestionOverflow, versionedMultiQuery, responseMessage, responseOpt,
     Dns.Message.rcode, Dns.Message.opt?, Dns.Rcode.formErr] at version
 
@@ -522,13 +522,13 @@ theorem unsupported_reply_sender : Dns.SenderRules unsupportedReply := by
   rcases pre with _ | ⟨p, pre⟩ <;> simp_all
 
 theorem unsupported_reply_response : Dns.ResponseTo unsupportedOversizedQuery unsupportedReply := by
-  refine ⟨rfl, rfl, rfl, rfl, (fun h => absurd h (by decide)), ?_, ?_, unsupported_reply_sender⟩
+  refine ⟨rfl, rfl, rfl, rfl, Or.inr (Or.inr ⟨⟨by decide, Or.inr (Or.inl rfl)⟩, rfl⟩),
+    (fun h => absurd h (by decide)), ?_, ?_, unsupported_reply_sender⟩
   · intro o ho
     have he : o = ⟨512, 0, 0, false, 0, []⟩ := by
       simpa [unsupportedOversizedQuery, Dns.Message.opt?] using ho.symm
     subst he
-    exact ⟨⟨_, rfl, rfl⟩,
-      Or.inr (Or.inr ⟨⟨by decide, Or.inr (Or.inl rfl)⟩, rfl⟩), by decide +kernel⟩
+    exact ⟨⟨_, rfl, rfl, rfl⟩, by decide +kernel⟩
   · rw [unsupported_reply_eq]
     refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;>
       simp [Dns.Message.records, Dns.Message.additionalRRs]

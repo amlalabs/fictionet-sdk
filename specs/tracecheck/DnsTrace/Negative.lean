@@ -87,13 +87,17 @@ theorem query_with_z_clauses :
     queryFailures (poke bindGo24Query 3 (bindGo24Query[3]! ||| 0x40)) =
       [.querySender .z] := by decide +kernel
 
-/-- Without OPT, `ResponseTo` does not compare the question (RFC 6891 7
-retains it only with OPT), so a successful non-EDNS reply still passes
-`UdpAnswerConforms` when the query asked for another QTYPE. The requestor's
-matching rule does not: `UdpReplyMatches` rejects the pairing. `bind18` is
+/-- With or without OPT, `ResponseTo` compares the question (RFC 1034 6.2.1,
+RFC 5452 4.2), so a non-EDNS reply does not pass `UdpAnswerConforms` when
+the query asked for another QTYPE, and the only clause it breaks is the
+question. The requestor's matching rule rejects the pairing too. `bind18` is
 dig's `www.tc.test A +noedns`; the query here asks for AAAA instead. -/
 theorem nonEdns_other_qtype_answer :
-    UdpAnswerConforms (poke bind18Query 26 28) bind18Reply := by decide +kernel
+    ¬ UdpAnswerConforms (poke bind18Query 26 28) bind18Reply := by decide +kernel
+
+theorem nonEdns_other_qtype_clauses :
+    udpAnswerFailures (poke bind18Query 26 28) bind18Reply = [.replyQuestions] := by
+  decide +kernel
 
 theorem nonEdns_other_qtype_unmatched :
     ¬ UdpReplyMatches (poke bind18Query 26 28) bind18Reply bind18QuerySrc bind18QueryDst
