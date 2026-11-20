@@ -53,11 +53,14 @@ fn path_attr(attrs: &[Attribute]) -> Option<String> {
 }
 
 /// The derived structs among `items`, with their module's Lean name.
-/// `dir` is where the files of `items`' child modules are.
+/// `dir` is where the files of `items`' child modules are; `path_dir` is
+/// what their `#[path]` is relative to, as rustc resolves it: the directory
+/// of the file for a file's own items, `dir` inside an inline module.
 fn walk(
     items: &[Item],
     module: &str,
     dir: &Path,
+    path_dir: &Path,
     file: &Path,
     out: &mut Vec<(String, Layout)>,
 ) -> io::Result<()> {
@@ -83,16 +86,19 @@ fn walk(
                 let name = m.ident.to_string();
                 let child = format!("{module}.{name}");
                 if let Some((_, inner)) = &m.content {
-                    walk(inner, &child, &dir.join(&name), file, out)?;
+                    let inline = dir.join(&name);
+                    walk(inner, &child, &inline, &inline, file, out)?;
                 } else {
-                    let path = match path_attr(&m.attrs) {
-                        Some(p) => dir.join(p),
+                    // A file named by `#[path]` owns its directory, as a
+                    // `mod.rs` does: its children sit beside it.
+                    let (path, owns_dir) = match path_attr(&m.attrs) {
+                        Some(p) => (path_dir.join(p), true),
                         None if dir.join(format!("{name}.rs")).is_file() => {
-                            dir.join(format!("{name}.rs"))
+                            (dir.join(format!("{name}.rs")), false)
                         }
-                        None => dir.join(&name).join("mod.rs"),
+                        None => (dir.join(&name).join("mod.rs"), true),
                     };
-                    let child_dir = if path.file_name().is_some_and(|f| f == "mod.rs") {
+                    let child_dir = if owns_dir {
                         path.parent().map(Path::to_path_buf).unwrap_or_default()
                     } else {
                         dir.join(&name)
@@ -111,7 +117,8 @@ fn read(path: &Path, module: &str, dir: &Path, out: &mut Vec<(String, Layout)>) 
         fs::read_to_string(path).map_err(|e| Error::other(format!("{}: {e}", path.display())))?;
     let parsed =
         syn::parse_file(&text).map_err(|e| Error::other(format!("{}: {e}", path.display())))?;
-    walk(&parsed.items, module, dir, path, out)
+    let path_dir = path.parent().map(Path::to_path_buf).unwrap_or_default();
+    walk(&parsed.items, module, dir, &path_dir, path, out)
 }
 
 /// The derived structs of the crate in `folder`, whose Lean namespace is
@@ -190,4 +197,60 @@ pub fn deliver(
         fs::write(&path, &text)?;
     }
     Ok(Some(path))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const STRUCT: &str = "#[derive(FromBytes)] #[repr(C)] pub struct S { a: u8 }\n";
+
+    fn write(path: &Path, contents: &str) -> io::Result<()> {
+        fs::create_dir_all(path.parent().ok_or_else(|| Error::other("no parent"))?)?;
+        fs::write(path, contents)
+    }
+
+    /// Module files are found where rustc finds them: a `#[path]` in a
+    /// non-`mod.rs` file is beside that file, one inside an inline module is
+    /// under the module's directory, and a `#[path]` file owns its directory.
+    #[test]
+    fn module_files_resolve_as_rustc_resolves_them() -> io::Result<()> {
+        let folder = crate::target()?
+            .join("xtask-tests")
+            .join(format!("pz-paths-{}", std::process::id()));
+        match fs::remove_dir_all(&folder) {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
+            _ => {}
+        }
+        let src = folder.join("src");
+        write(
+            &src.join("lib.rs"),
+            "mod dispatch;\nmod outer { #[path = \"far.rs\"] mod inner; }\n\
+             #[path = \"elsewhere/named.rs\"] mod named;\n",
+        )?;
+        write(
+            &src.join("dispatch.rs"),
+            "#[path = \"x86.rs\"] mod x86;\nmod plain;\n",
+        )?;
+        write(&src.join("x86.rs"), STRUCT)?;
+        write(&src.join("dispatch").join("plain.rs"), STRUCT)?;
+        write(&src.join("outer").join("far.rs"), STRUCT)?;
+        write(&src.join("elsewhere").join("named.rs"), "mod kid;\n")?;
+        write(&src.join("elsewhere").join("kid.rs"), STRUCT)?;
+        let mut found: Vec<String> = layouts(&folder, "k")?
+            .into_iter()
+            .map(|(module, _)| module)
+            .collect();
+        found.sort();
+        assert_eq!(
+            found,
+            [
+                "k.dispatch.plain",
+                "k.dispatch.x86",
+                "k.named.kid",
+                "k.outer.inner"
+            ]
+        );
+        fs::remove_dir_all(folder)
+    }
 }
