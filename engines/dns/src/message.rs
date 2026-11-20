@@ -208,27 +208,6 @@ impl<B: Octets, const R: usize> Message<B, R> {
         self.opt_ttl().is_some()
     }
 
-    /// How many OPT rows the additional section holds, counted up to two:
-    /// a second one is already a format error (RFC 6891 section 6.1.1).
-    fn opts_up_to_two(&self) -> u8 {
-        let mut at = self.answers as usize + self.authorities as usize;
-        let end = at + self.additionals as usize;
-        let mut seen = 0;
-        while at < end {
-            if at < R {
-                let row = self.records[at];
-                if row.kind == 41 {
-                    if seen == 1 {
-                        return 2;
-                    }
-                    seen = 1;
-                }
-            }
-            at += 1;
-        }
-        seen
-    }
-
     /// OPT names an EDNS version other than 0: VERSION is the second octet
     /// of OPT's TTL (RFC 6891 section 6.1.3).
     fn other_version(&self) -> bool {
@@ -249,17 +228,16 @@ impl<B: Octets, const R: usize> Message<B, R> {
     }
 
     /// `immediateError`: the RCODE a server returns for a query at once,
-    /// before any zone is read, in the spec's order. FORMERR (1) for two
-    /// OPT records (RFC 6891 section 6.1.1) or several questions in a
-    /// standard query (RFC 9619 section 4); BADVERS (16) for an EDNS
+    /// before any zone is read, in the spec's order. FORMERR (1) for
+    /// several questions in a standard query (RFC 9619 section 4); BADVERS (16) for an EDNS
     /// version other than 0 (RFC 6891 section 6.1.3); NOTIMP (4) for
     /// another opcode (RFC 1035 section 4.1.1); FORMERR for a query with no
     /// question; REFUSED (5) for a zone transfer (QTYPE 251 or 252), which
-    /// this server does not offer. None for a query to answer.
+    /// this server does not offer. None for a query to answer. A message
+    /// with two OPT records never decodes (the codec refuses it,
+    /// `multipleOpt`), so it reaches the server as a malformed message and
+    /// gets FORMERR with OPT there (RFC 6891 sections 6.1.1 and 7).
     pub fn immediate_error(&self) -> Option<u16> {
-        if self.opts_up_to_two() > 1 {
-            return Some(1);
-        }
         let opcode = self.opcode();
         let questions = self.question_count();
         if (opcode == 0) & (questions > 1) {

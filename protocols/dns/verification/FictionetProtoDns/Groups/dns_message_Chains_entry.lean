@@ -2,12 +2,11 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.error_Flaw
-public import FictionetProtoDns.Groups.dns_message_Error
+public import FictionetProtoDns.Groups.dns_message_OptFault
 public import FictionetProtoDns.Groups.dns_message_Name
 public import FictionetProtoDns.Groups.dns_message_Chains
-public import FictionetProtoDns.Groups.dns_message_name_span_step
-public import FictionetProtoDns.Groups.dns_message_Cursor
 public import FictionetProtoDns.Groups.dns_message_pointer
+public import FictionetProtoDns.Groups.dns_message_Cursor
 public import FictionetProtoDns.Groups.dns_message_Cursor_new
 public import FictionetProtoDns.Groups.dns_message_name_size_loop
 @[expose] public section
@@ -63,37 +62,36 @@ def dns_message.Chains.entry
             | none => ok 0#u16
             | some last => ok last
 
-/-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Chains}::build]: loop 0:
-    Source: 'protocols/dns/src/dns/message.rs'
-    Visibility: public -/
+/-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Chains}::extend]: loop 0:
+    Source: 'protocols/dns/src/dns/message.rs' -/
 @[rust_loop]
-def dns_message.Chains.build_loop
-  (self : dns_message.Chains) (bytes : Slice Std.U8) (stop : Std.Usize)
-  («at» : Std.Usize) :
-  Result dns_message.Chains
+def dns_message.Chains.extend_loop
+  (a : Array Std.U16 16384#usize) («at» : Std.Usize) (bytes : Slice Std.U8)
+  (stop : Std.Usize) (at1 : Std.Usize) :
+  Result (Array Std.U16 16384#usize)
   := do
-  if «at» < stop
+  if at1 < stop
   then
-    let entry ← dns_message.Chains.entry self bytes «at»
-    let (s, to_slice_mut_back) ← lift (Array.to_slice_mut self.last)
+    let entry ←
+      dns_message.Chains.entry { last := a, stop := «at» } bytes at1
+    let (s, to_slice_mut_back) ← lift (Array.to_slice_mut a)
     let (o, get_mut_back) ←
       core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice Std.U16)
-        s «at»
-    let a ←
+        s at1
+    let a1 ←
       match o with
       | none => let s1 := get_mut_back none
                 ok (to_slice_mut_back s1)
       | some _ => let s1 := get_mut_back (some entry)
                   ok (to_slice_mut_back s1)
-    let at1 ← «at» + 1#usize
-    dns_message.Chains.build_loop { self with last := a } bytes stop at1
-  else ok self
+    let at2 ← at1 + 1#usize
+    dns_message.Chains.extend_loop a1 «at» bytes stop at2
+  else ok a
 partial_fixpoint
 
-/-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Chains}::build]:
-    Source: 'protocols/dns/src/dns/message.rs'
-    Visibility: public -/
-def dns_message.Chains.build
+/-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Chains}::extend]:
+    Source: 'protocols/dns/src/dns/message.rs' -/
+def dns_message.Chains.extend
   (self : dns_message.Chains) (bytes : Slice Std.U8) («end» : Std.Usize) :
   Result dns_message.Chains
   := do
@@ -104,8 +102,24 @@ def dns_message.Chains.build
   let stop2 ← if 16384#usize < stop1
                 then ok 16384#usize
                 else ok stop1
-  let self1 ← dns_message.Chains.build_loop self bytes stop2 12#usize
-  ok { self1 with stop := stop2 }
+  if stop2 <= self.stop
+  then ok self
+  else
+    let «at» ← if self.stop < 12#usize
+                   then ok 12#usize
+                   else ok self.stop
+    let a ←
+      dns_message.Chains.extend_loop self.last self.stop bytes stop2 «at»
+    ok { last := a, stop := stop2 }
+
+/-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Chains}::build]:
+    Source: 'protocols/dns/src/dns/message.rs'
+    Visibility: public -/
+def dns_message.Chains.build
+  (self : dns_message.Chains) (bytes : Slice Std.U8) («end» : Std.Usize) :
+  Result dns_message.Chains
+  := do
+  dns_message.Chains.extend { self with stop := 0#usize } bytes «end»
 
 /-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Name}::emitter]:
     Source: 'protocols/dns/src/dns/message.rs'
@@ -116,7 +130,7 @@ def dns_message.Name.emitter
   Result ((core.result.Result dns_message.WriteName dns_message.Error) ×
     dns_message.Scratch)
   := do
-  let r ← dns_message.check_name_span self bytes
+  let r ← dns_message.name_field self bytes
   let cf ← core.result.Result.Insts.CoreOpsTry.branch r
   match cf with
   | core.ops.control_flow.ControlFlow.Continue _ =>
@@ -133,18 +147,18 @@ def dns_message.Name.emitter
           core.convert.IntoFrom.into
             dns_message.Error.Insts.CoreConvertFromFlaw
             fictionet_codec.error.Flaw.Cut
-        ok (core.result.Result.Err e, { scratch with chains })
+        ok (core.result.Result.Err e, { chains })
       else
         let c ← dns_message.Cursor.new self.wire.start self.wire.end
         ok (core.result.Result.Ok
           { bytes, chains, cursor := c, current := none, «at» := 0#usize },
-          { scratch with chains })
+          { chains })
     | core.ops.control_flow.ControlFlow.Break residual =>
       let r2 ←
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
           dns_message.WriteName (core.convert.FromSame dns_message.Error)
           residual
-      ok (r2, { scratch with chains })
+      ok (r2, { chains })
   | core.ops.control_flow.ControlFlow.Break residual =>
     let r1 ←
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual

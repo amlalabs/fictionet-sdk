@@ -2,10 +2,10 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetProtoDns.Groups.dns_message_Error
+public import FictionetProtoDns.Groups.dns_message_OptFault
 public import FictionetProtoDns.Groups.dns_message_Chains
-public import FictionetProtoDns.Groups.dns_message_Cursor
 public import FictionetProtoDns.Groups.dns_message_pointer
+public import FictionetProtoDns.Groups.dns_message_Cursor
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

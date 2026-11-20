@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.error_Flaw
 public import FictionetCodec.Groups.parse_Span
-public import FictionetProtoDns.Groups.dns_message_Error
+public import FictionetProtoDns.Groups.dns_message_OptFault
 public import FictionetProtoDns.Groups.dns_message_Chains
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

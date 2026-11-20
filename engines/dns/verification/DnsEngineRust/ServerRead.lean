@@ -15,10 +15,12 @@ section 4) and `serverSizeOk` (RFC 1035 section 4.2.1, RFC 6891 section
 * `server_size_ok_spec`: `Dns::server_size_ok` is `serverSizeOk` of the
   related configuration.
 
-Their parts: `opts_up_to_two_spec` (the OPT rows of the additional
-section, counted up to two, against `Dns.optCount`),
-`other_version_spec` (OPT's version, through `opt_ttl_spec`) and
-`last_question_type_spec` (QTYPE of the one question). -/
+Their parts: `decodeWith_optCount` (a decoded message holds at most one
+OPT record, so `immediateError`'s first test never fires on one and the
+engine does not count OPT rows; a second OPT is the codec's `multipleOpt`,
+answered as a malformed message), `other_version_spec` (OPT's version,
+through `opt_ttl_spec`) and `last_question_type_spec` (QTYPE of the one
+question). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dns
@@ -28,127 +30,14 @@ set_option linter.unusedSimpArgs false
 
 namespace DnsEngineRust
 
-/-- An additional entry counts 1 toward `Dns.optCount` when it is OPT. -/
-def optOne : Dns.AdditionalRecord → Nat
-  | .opt _ => 1
-  | .rr _ => 0
-
-theorem optCount_cons (x : Dns.AdditionalRecord) (xs : List Dns.AdditionalRecord) :
-    Dns.optCount (x :: xs) = optOne x + Dns.optCount xs := by
-  cases x with
-  | rr r => simp [Dns.optCount, optOne, List.filter_cons]
-  | opt o =>
-    simp [Dns.optCount, optOne, List.filter_cons]
-    omega
-
-/-- The count from additional row `k` on, up to two, starting from `seen`
-OPT rows already met (at most one). -/
-theorem opts_up_to_two_loop_spec {B : Type} {R : Usize} {inst : message.Octets B}
-    {m : message.Message B R} {dm : Dns.Message} {size : Nat} (h : MessageFits inst m dm size) :
-    ∀ n (k : Nat) (at' end' : Usize) (seen : U8), dm.additional.length - k = n →
-      k ≤ dm.additional.length → seen.val ≤ 1 →
-      at'.val = dm.answer.length + dm.authority.length + k →
-      end'.val = dm.answer.length + dm.authority.length + dm.additional.length →
-      ∃ v : U8, message.Message.opts_up_to_two_loop m.records at' end' seen = ok v ∧
-        v.val = min 2 (seen.val + Dns.optCount (dm.additional.drop k)) := by
-  intro n
-  induction n with
-  | zero =>
-    intro k at' end' seen hn hk hs hat hend
-    have hk' : k = dm.additional.length := by omega
-    rw [message.Message.opts_up_to_two_loop]
-    have : ¬ at' < end' := by scalar_tac
-    simp only [this, ite_false]
-    refine ⟨seen, rfl, ?_⟩
-    subst hk'
-    simp only [List.drop_length]
-    rw [show Dns.optCount [] = 0 from rfl]
-    omega
-  | succ n ih =>
-    intro k at' end' seen hn hk hs hat hend
-    have hkl : k < dm.additional.length := by omega
-    have hlt : at' < end' := by scalar_tac
-    obtain ⟨a1, ha1, ha1v⟩ := TableProofs.ok_of_spec
-      (Usize.add_spec (x := at') (y := 1#usize) (by scalar_tac))
-    obtain ⟨bytes, r, -, hr, hkind, -, -⟩ := additional_row h k hkl
-    obtain ⟨hidx, hget⟩ := List.getElem?_eq_some_iff.mp hr
-    have hRlen := m.records.length_eq
-    rw [message.Message.opts_up_to_two_loop]
-    have hltR : at' < R := by scalar_tac
-    simp only [hlt, hltR, ite_true]
-    obtain ⟨row, hrow, hrowv⟩ := TableProofs.ok_of_spec
-      (Array.index_usize_spec m.records at' (by simp only [Array.length]; omega))
-    have hrr : row = r := by
-      rw [hrowv, ← hget]
-      simp only [hat]
-    subst hrr
-    simp only [hrow, bind_ok]
-    rw [List.drop_eq_getElem_cons hkl, optCount_cons]
-    by_cases h41 : row.kind = 41#u16
-    · have hk41 : row.kind.val = Dns.RRType.opt := by
-        rw [h41]
-        rfl
-      obtain ⟨o, ho⟩ := hkind.mp hk41
-      have hone : optOne dm.additional[k] = 1 := by rw [ho]; rfl
-      simp only [h41, ite_true]
-      by_cases h1 : seen = 1#u8
-      · simp only [h1, ite_true]
-        refine ⟨2#u8, rfl, ?_⟩
-        rw [hone]
-        simp
-        omega
-      · simp only [h1, ite_false]
-        have hs0 : seen.val = 0 := by
-          have : seen.val ≠ 1 := fun e => h1 (UScalar.eq_of_val_eq (by rw [e]; rfl))
-          omega
-        simp only [ha1, bind_ok]
-        obtain ⟨v, hv, hvv⟩ := ih (k + 1) a1 end' 1#u8 (by omega) (by omega) (by decide)
-          (by simp at ha1v; omega) hend
-        refine ⟨v, hv, ?_⟩
-        rw [hvv, hone, hs0]
-        simp
-    · have hk41 : row.kind.val ≠ Dns.RRType.opt := by
-        intro he
-        apply h41
-        apply UScalar.eq_of_val_eq
-        rw [he]
-        rfl
-      have hzero : optOne dm.additional[k] = 0 := by
-        cases hx : dm.additional[k] with
-        | opt o => exact absurd (hkind.mpr ⟨o, hx⟩) hk41
-        | rr _ => rfl
-      simp only [h41, ite_false, ha1, bind_ok]
-      obtain ⟨v, hv, hvv⟩ := ih (k + 1) a1 end' seen (by omega) (by omega) hs
-        (by simp at ha1v; omega) hend
-      refine ⟨v, hv, ?_⟩
-      rw [hvv, hzero, Nat.zero_add]
-
-/-- The OPT rows of the additional section, counted up to two, are the
-decoded message's (RFC 6891 section 6.1.1: a second one is a format
-error). -/
-theorem opts_up_to_two_spec {B : Type} {R : Usize} {inst : message.Octets B}
-    {m : message.Message B R} {dm : Dns.Message} {size : Nat} (h : MessageFits inst m dm size) :
-    ∃ v : U8, message.Message.opts_up_to_two inst m = ok v ∧
-      v.val = min 2 (Dns.optCount dm.additional) := by
-  have h' := h
-  obtain ⟨bytes, -, -, -, -, -, hna, hns, hnr, -⟩ := h'
-  unfold message.Message.opts_up_to_two
-  simp only [lift, bind_ok]
-  obtain ⟨i, hi, hiv⟩ := TableProofs.ok_of_spec
-    (Usize.add_spec (x := UScalar.cast .Usize m.answers) (y := UScalar.cast .Usize m.authorities)
-      (by rw [cast_u16_usize, cast_u16_usize]; scalar_tac))
-  simp only [hi, bind_ok]
-  obtain ⟨e, he, hev⟩ := TableProofs.ok_of_spec
-    (Usize.add_spec (x := i) (y := UScalar.cast .Usize m.additionals)
-      (by rw [hiv, cast_u16_usize, cast_u16_usize, cast_u16_usize]; scalar_tac))
-  simp only [he, bind_ok]
-  rw [cast_u16_usize, cast_u16_usize] at hiv
-  rw [cast_u16_usize] at hev
-  obtain ⟨v, hv, hvv⟩ := opts_up_to_two_loop_spec h _ 0 i e 0#u8 rfl (Nat.zero_le _)
-    (by decide) (by omega) (by omega)
-  refine ⟨v, hv, ?_⟩
-  rw [hvv, List.drop_zero]
-  simp
+/-- RFC 6891 section 6.1.1: a message the spec decodes holds at most one
+OPT record (`decodeWith` refuses a second, `multipleOpt`). -/
+theorem decodeWith_optCount {opq : Bool} {msg : Dns.Bytes} {m : Dns.Message}
+    (h : Dns.decodeWith opq msg = .ok m) : Dns.optCount m.additional ≤ 1 := by
+  simp only [Dns.decodeWith, Bind.bind, Except.bind, pure, Except.pure, throw, throwThe,
+    MonadExceptOf.throw] at h
+  repeat' split at h
+  all_goals first | (simp only [Except.ok.injEq] at h; subst h; dsimp only; omega) | cases h
 
 /-- `other_version` is whether the decoded message's OPT names a version
 other than 0 (RFC 6891 section 6.1.3). -/
@@ -229,19 +118,15 @@ theorem immediate_error_spec {B : Type} {R : Usize} {inst : message.Octets B}
       v.map (·.val) = DnsEngine.immediateError dm := by
   have h' := h
   obtain ⟨bytes, hb, -, -, hd, -⟩ := h'
-  obtain ⟨c, hc, hcv⟩ := opts_up_to_two_spec h
   obtain ⟨op, hop, hopv⟩ := opcode_spec inst m hb
   rw [← decodeWith_header hd] at hopv
   obtain ⟨qc, hqc, hqcv⟩ := question_count_spec h
   have hver := other_version_spec h
+  have h2 : ¬ Dns.optCount dm.additional > 1 := by
+    have := decodeWith_optCount hd
+    omega
   unfold message.Message.immediate_error DnsEngine.immediateError
-  simp only [hc, bind_ok]
-  by_cases h2 : Dns.optCount dm.additional > 1
-  · have hgt : c > 1#u8 := by scalar_tac
-    simp only [hgt, ↓reduceIte, h2]
-    exact ⟨_, rfl, rfl⟩
-  have hgt : ¬ c > 1#u8 := by scalar_tac
-  simp only [hgt, ↓reduceIte, h2, hop, hqc, bind_ok]
+  simp only [↓reduceIte, h2, hop, hqc, bind_ok]
   have hop0 : (op = 0#u8) ↔ dm.header.opcode.val = 0 := by rw [u8_eq_zero_iff, hopv]
   have hqc1 : (qc > 1#u16) ↔ 1 < dm.question.length := by
     rw [← hqcv]
@@ -343,7 +228,7 @@ theorem server_size_ok_spec {B : Type} [ob : message.Octets B] {L S A C Q P X R 
 
 end DnsEngineRust
 
-#print axioms DnsEngineRust.opts_up_to_two_spec
+#print axioms DnsEngineRust.decodeWith_optCount
 #print axioms DnsEngineRust.other_version_spec
 #print axioms DnsEngineRust.last_question_type_spec
 #print axioms DnsEngineRust.immediate_error_spec

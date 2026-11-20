@@ -2,11 +2,9 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span_EMPTY
-public import FictionetProtoDns.Groups.dns_message_Header
-public import FictionetProtoDns.Groups.dns_message_NameScan
-public import FictionetProtoDns.Groups.dns_message_DataRule
+public import FictionetProtoDns.Groups.dns_message_Compressed
+public import FictionetProtoDns.Groups.dns_message_Bitmaps
 public import FictionetProtoDns.Groups.dns_message_Stage
-public import FictionetProtoDns.Groups.dns_message_Question
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -49,35 +47,33 @@ def dns_message.ReadMessage.Insts.Fictionet_codecParseParseEventError.reset
       let reached1 ← core.slice.Slice.fill core.clone.CloneU8 reached 0#u8
       let s1 := get_mut_back (some reached1)
       ok (to_slice_mut_back s1)
-  let r ←
-    dns_message.Header.Insts.Fictionet_codecLayoutLayoutAHeaderErrorRecordHeaderErrorSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe2Error.parser
   let a1 := Array.repeat 4#usize 0#u16
-  let ns ← dns_message.NameScan.new 12#usize
-  let a2 := Array.repeat 128#usize (0#u16, 0#u8)
-  let a3 := Array.repeat 5#usize 0#u16
+  let ns ← dns_message.NameScan.new 12#usize dns_message.Compressed.Allowed
+  let a2 := Array.repeat 12#usize 0#u8
   ok
     {
-      header := r,
-      lengths := a,
-      offset := 0#usize,
-      stage := dns_message.Stage.Header,
-      counts := a1,
-      «section» := 0#usize,
-      «name» := { wire := fictionet_codec.parse.Span.EMPTY },
-      scan := ns,
-      labels := a2,
-      fixed := a3,
-      «have» := 0#usize,
-      record :=
-        {
-          «name» := { wire := fictionet_codec.parse.Span.EMPTY },
-          kind := 0#u16,
-          «class» := 0#u16,
-          ttl := 0#u32,
-          data := fictionet_codec.parse.Span.EMPTY
-        },
-      data := dns_message.DataRule.Opaque,
-      out := none
+      self
+        with
+        lengths := a,
+        offset := 0#usize,
+        stage := dns_message.Stage.Header,
+        counts := a1,
+        «section» := 0#usize,
+        «name» := { wire := fictionet_codec.parse.Span.EMPTY },
+        scan := ns,
+        fixed := a2,
+        «have» := 0#usize,
+        record :=
+          {
+            «name» := { wire := fictionet_codec.parse.Span.EMPTY },
+            kind := 0#u16,
+            «class» := 0#u16,
+            ttl := 0#u32,
+            data := fictionet_codec.parse.Span.EMPTY
+          },
+        data := dns_message.DataRule.Opaque,
+        opt_seen := false,
+        out := none
     }
 
 end fictionet_proto_dns

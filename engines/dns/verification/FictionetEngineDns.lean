@@ -121,7 +121,6 @@ public import FictionetEngineDns.Groups.message_Message_label_is_loop
 public import FictionetEngineDns.Groups.message_Message_opt_ttl_loop
 public import FictionetEngineDns.Groups.message_Message_referral_loop
 public import FictionetEngineDns.Groups.message_Message_has_opt
-public import FictionetEngineDns.Groups.message_Message_opts_up_to_two_loop
 public import FictionetEngineDns.Groups.message_Message_other_version
 public import FictionetEngineDns.Groups.message_Message_last_question_type
 public import FictionetEngineDns.Groups.message_Message_full_rcode
