@@ -131,6 +131,22 @@ theorem field_bytes (x : fictionet_pz.byteorder.U16) : x.val.map oct = Udp.beByt
   rw [this]
   rfl
 
+/-- A number's two big-endian octets are `Wire.beBytes 2` of it. -/
+theorem to_be_bytes_val (x : Std.U16) : (core.num.U16.to_be_bytes x).val = Wire.beBytes 2 x.val := by
+  have h := num_val (core.num.U16.to_be_bytes x)
+  rw [Pz.be16_from_to] at h
+  rw [h]
+  have := Wire.beBytes_beNat (core.num.U16.to_be_bytes x).val
+  have h2 : (core.num.U16.to_be_bytes x).val.length = 2 := by simp
+  rw [h2] at this
+  exact this.symm
+
+/-- `Header::new`: the four numbers in network order. -/
+theorem new_eq (a b c d : Std.U16) :
+    udp.Header.new a b c d = ok ⟨core.num.U16.to_be_bytes a, core.num.U16.to_be_bytes b,
+      core.num.U16.to_be_bytes c, core.num.U16.to_be_bytes d⟩ := by
+  simp [udp.Header.new, Pz.u16_new]
+
 /-- The header's rules met by the Rust: `parse` is the spec's `decodeHeader`
 on every slice, its refusals the spec's rejections, and the rest after the
 8 octets is the data; `pz_write` writes the spec's `headerBytes` of every
