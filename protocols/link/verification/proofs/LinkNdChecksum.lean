@@ -15,45 +15,48 @@ def pseudoStart (e : ndp.Envelope) : Bytes :=
   (core.num.U128.to_be_bytes e.source).val ++
     (core.num.U128.to_be_bytes (destination e)).val ++ [0#u8, 58#u8]
 
+/-- `run` on a slice, as a pair: it returns, and leaves the state `byte`
+leaves taking the slice's bytes one at a time. -/
+theorem run_ok (s : checksum.Internet) (r : Slice U8) :
+    ∃ n, checksum.Internet.Insts.Fictionet_codecParseBytewise.run s r =
+      ok (n, r.val.foldl ibyte s) := by
+  obtain ⟨⟨n, t⟩, h, _, ht⟩ := Library.ok_of_spec (run_spec s r)
+  exact ⟨n, by rw [h]; simp only at ht; rw [ht]⟩
+
 theorem checksum_spec (e : ndp.Envelope) :
     ∃ sum, ndp.checksum e = ok sum ∧ Holds sum (pseudoStart e) := by
   let initial : checksum.Internet := ⟨0#u16, none⟩
   let source := core.num.U128.to_be_bytes e.source
   let dest := core.num.U128.to_be_bytes (destination e)
   let protocol := Array.make 2#usize [0#u8, 58#u8]
-  obtain ⟨p, tick, rest, hp, hs⟩ := step_buffer (fun a : Array U8 16#usize => a.to_slice)
-    (Array.Insts.CoreConvertAsRefSlice U8 16#usize) array_as_ref initial 0#u64 source
   let first := source.val.foldl ibyte initial
-  obtain ⟨p1, tick1, rest1, hp1, hs1⟩ := step_buffer (fun a : Array U8 16#usize => a.to_slice)
-    (Array.Insts.CoreConvertAsRefSlice U8 16#usize) array_as_ref first 0#u64 dest
   let second := dest.val.foldl ibyte first
-  obtain ⟨p2, tick2, rest2, hp2, hs2⟩ := step_buffer (fun a : Array U8 2#usize => a.to_slice)
-    (Array.Insts.CoreConvertAsRefSlice U8 2#usize) array_as_ref second 0#u64 protocol
-  simp only [Array.val_to_slice] at hs hs1 hs2
+  obtain ⟨n0, h0⟩ := run_ok initial source.to_slice
+  obtain ⟨n1, h1⟩ := run_ok first dest.to_slice
+  obtain ⟨n2, h2⟩ := run_ok second protocol.to_slice
+  simp only [Array.val_to_slice] at h0 h1 h2
   refine ⟨protocol.val.foldl ibyte second, ?_, ?_⟩
   · unfold ndp.checksum
-    simp only [new_spec, lift, bind_ok]
-    rw [hp, bind_ok, hs, bind_ok]
-    simp only [uncurry_apply_pair]
     have select :
-        (if e.extension_length = 0#usize then ok (first, e.destination)
-         else do
-           let d ← match e.checksum_destination with
-             | none => ok e.destination
-             | some d => ok d
-           ok (first, d)) = ok (first, destination e) := by
+        (if e.extension_length = 0#usize then ok e.destination
+         else
+           match e.checksum_destination with
+           | none => ok e.destination
+           | some d => ok d) = ok (destination e) := by
       unfold destination
       split <;> cases e.checksum_destination <;> simp
     erw [select, bind_ok]
+    simp only [new_spec, lift, bind_ok]
+    erw [h0, bind_ok]
     simp only [uncurry_apply_pair]
-    erw [hp1, bind_ok, hs1, bind_ok]
+    erw [h1, bind_ok]
     simp only [uncurry_apply_pair]
-    erw [hp2, bind_ok, hs2, bind_ok]
-    simp only [uncurry_apply_pair]
-  · have h1 := holds_foldl source.val initial [] holds_new
-    have h2 := holds_foldl dest.val first source.val (by simpa [first] using h1)
-    have h3 := holds_foldl protocol.val second (source.val ++ dest.val) h2
-    simpa [pseudoStart, source, dest, protocol] using h3
+    erw [h2, bind_ok]
+    rfl
+  · have k1 := holds_foldl source.val initial [] holds_new
+    have k2 := holds_foldl dest.val first source.val (by simpa [first] using k1)
+    have k3 := holds_foldl protocol.val second (source.val ++ dest.val) k2
+    simpa [pseudoStart, source, dest, protocol] using k3
 
 #print axioms checksum_spec
 
@@ -67,11 +70,9 @@ theorem checksum_value_spec (sum : checksum.Internet) (length : Usize) :
   let padding := Array.make 1#usize [0#u8]
   let word := core.num.U32.to_be_bytes (UScalar.cast .U32 length)
   let padded := if length.val % 2 = 0 then sum else padding.val.foldl ibyte sum
-  obtain ⟨p, tick, rest, hp, hs⟩ := step_buffer (fun a : Array U8 1#usize => a.to_slice)
-    (Array.Insts.CoreConvertAsRefSlice U8 1#usize) array_as_ref sum 0#u64 padding
-  obtain ⟨p1, tick1, rest1, hp1, hs1⟩ := step_buffer (fun a : Array U8 4#usize => a.to_slice)
-    (Array.Insts.CoreConvertAsRefSlice U8 4#usize) array_as_ref padded 0#u64 word
-  simp only [Array.val_to_slice] at hs hs1
+  obtain ⟨n0, h0⟩ := run_ok sum padding.to_slice
+  obtain ⟨n1, h1⟩ := run_ok padded word.to_slice
+  simp only [Array.val_to_slice] at h0 h1
   obtain ⟨remainder, hr, hrval⟩ := Library.ok_of_spec
     (Usize.rem_spec length (y := 2#usize) (by decide))
   change remainder.val = length.val % 2 at hrval
@@ -91,20 +92,18 @@ theorem checksum_value_spec (sum : checksum.Internet) (length : Usize) :
     rw [hr, bind_ok]
     have pad_step :
         (if remainder != 0#usize then do
-          let p ← fictionet_core.piece.Piece.new (Array.Insts.CoreConvertAsRefSlice U8 1#usize) padding
-          let (_, next, _) ← checksum.Internet.Insts.Fictionet_coreSMU8.step
-            (fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8
-              (Array.Insts.CoreConvertAsRefSlice U8 1#usize)) sum 0#u64 p
+          let (_, next) ← checksum.Internet.Insts.Fictionet_codecParseBytewise.run sum
+            (Array.to_slice padding)
           ok next
          else ok sum) = ok padded := by
       by_cases he : length.val % 2 = 0
       · have zero := hz.mpr he
         simp [zero, padded, he]
       · have nonzero : remainder ≠ 0#usize := fun h => he (hz.mp h)
-        simp only [bne_iff_ne.mpr nonzero, ↓reduceIte, hp, bind_ok, hs, uncurry_apply_pair]
+        simp only [bne_iff_ne.mpr nonzero, ↓reduceIte, h0, bind_ok, uncurry_apply_pair]
         simp only [padded, he, ↓reduceIte]
     erw [pad_step, bind_ok]
-    erw [hp1, bind_ok, hs1, bind_ok]
+    erw [h1, bind_ok]
     simp only [uncurry_apply_pair]
     rw [hv, bind_ok]
   · intro bytes hbytes
@@ -117,6 +116,7 @@ theorem checksum_value_spec (sum : checksum.Internet) (length : Usize) :
     simpa only [hv, WP.spec_ok, suffix, word, List.append_assoc] using hm
 
 #print axioms checksum_value_spec
+
 
 theorem checksum_value_refines (e : ndp.Envelope) (ip : Link.Nd.IpFields)
     (sum : checksum.Internet) (length : Usize) (data : Bytes)

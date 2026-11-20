@@ -27,6 +27,7 @@ public import FictionetProtoLink.Groups.ndp_fixed_Redirect
 public import FictionetProtoLink.Groups.ndp_Error
 public import FictionetProtoLink.Groups.ndp_Header
 public import FictionetProtoLink.Groups.ndp_kind_NEIGHBOR_SOLICITATION
+public import FictionetProtoLink.Groups.ndp_fixed_redirect
 public import FictionetProtoLink.Groups.ndp_fixed_write
 public import FictionetProtoLink.Groups.ndp_kind_REDIRECT
 public import FictionetProtoLink.Groups.ndp_kind_NEIGHBOR_ADVERTISEMENT
@@ -38,7 +39,10 @@ public import FictionetProtoLink.Groups.ndp_option_fixed_PrefixBody
 public import FictionetProtoLink.Groups.ndp_option_fixed_MtuBody
 public import FictionetProtoLink.Groups.ndp_option_fixed_RedirectBody
 public import FictionetProtoLink.Groups.ndp_PrefixInformation
+public import FictionetProtoLink.Groups.ndp_option_fixed_redirect
+public import FictionetProtoLink.Groups.ndp_option_fixed_mtu
 public import FictionetProtoLink.Groups.ndp_option_fixed_sent_prefix
+public import FictionetProtoLink.Groups.ndp_option_fixed_link
 public import FictionetProtoLink.Groups.ndp_option_fixed_emitter
 public import FictionetProtoLink.Groups.ndp_HOP_LIMIT
 public import FictionetProtoLink.Groups.ndp_ALL_NODES
@@ -78,8 +82,12 @@ public import FictionetProtoLink.Groups.ndp_received_option
 public import FictionetProtoLink.Groups.ndp_Message
 public import FictionetProtoLink.Groups.ndp_validate_header
 public import FictionetProtoLink.Groups.ndp_Message_option_body
-public import FictionetProtoLink.Groups.ndp_Message_option_length
-public import FictionetProtoLink.Groups.ndp_Message_option_kind
+public import FictionetProtoLink.Groups.ndp_Message_option_sized
+public import FictionetProtoLink.Groups.ndp_Message_option_started
+public import FictionetProtoLink.Groups.ndp_Message_delivered
+public import FictionetProtoLink.Groups.ndp_Message_run_header
+public import FictionetProtoLink.Groups.ndp_Message_run_option
+public import FictionetProtoLink.Groups.ndp_Message_advance_byte
 public import FictionetProtoLink.Groups.ndp_MessageRawReceiver_raw
 public import FictionetProtoLink.Groups.ndp_Message_Insts_Fictionet_codecParseBytewise_full
 public import FictionetProtoLink.Groups.ndp_Message_Insts_Fictionet_coreSourceResultFedEventError_next

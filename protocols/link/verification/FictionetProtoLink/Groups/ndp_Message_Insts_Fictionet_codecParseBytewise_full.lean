@@ -5,9 +5,12 @@ public import FictionetCodec.Groups.parse_Bytewise
 public import FictionetCodec.Groups.parse_pull_loop
 public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.Time
+public import FictionetProtoLink.Groups.ndp_fixed_Redirect
 public import FictionetProtoLink.Groups.ndp_Role
 public import FictionetProtoLink.Groups.ndp_Message
-public import FictionetProtoLink.Groups.ndp_Message_option_kind
+public import FictionetProtoLink.Groups.ndp_Message_run_header
+public import FictionetProtoLink.Groups.ndp_Message_run_option
+public import FictionetProtoLink.Groups.ndp_Message_advance_byte
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -35,6 +38,72 @@ def ndp.Message.Insts.Fictionet_codecParseBytewise.full
   if self.done
   then ok true
   else ok (core.option.Option.is_some self.out)
+
+/-- [fictionet_proto_link::ndp::{impl fictionet_codec::parse::Bytewise for fictionet_proto_link::ndp::Message<R>}::run]: loop 0:
+    Source: 'protocols/link/src/ndp.rs'
+    Visibility: public -/
+@[rust_loop]
+def ndp.Message.Insts.Fictionet_codecParseBytewise.run_loop
+  {R : Type _} (ReceiverViewInst : ndp.ReceiverView R) (self : ndp.Message R)
+  (bytes : Slice Std.U8) (taken : Std.Usize) :
+  Result (Std.Usize × (ndp.Message R))
+  := do
+  let b ←
+    ndp.Message.Insts.Fictionet_codecParseBytewise.full ReceiverViewInst self
+  if b
+  then ok (taken, self)
+  else
+    let o ←
+      core.slice.Slice.get (core.slice.index.SliceIndexRangeFromUsizeSlice
+        Std.U8) bytes { start := taken }
+    match o with
+    | none => ok (taken, self)
+    | some rest =>
+      let (self1, step) ←
+        if self.header_done
+        then
+          if self.option_have = 0#usize
+          then
+            do
+            let (step1, self2) ←
+              ndp.Message.run_option ReceiverViewInst self rest
+            ok (self2, step1)
+          else ok (self, none)
+        else
+          do
+          let (f, b1) ←
+            match self.fixed with
+            | ndp.fixed.Fixed.Start => ok (ndp.fixed.Fixed.Start, true)
+            | ndp.fixed.Fixed.Solicitation _ => ok (self.fixed, false)
+            | ndp.fixed.Fixed.Advertisement _ => ok (self.fixed, false)
+            | ndp.fixed.Fixed.Neighbor _ => ok (self.fixed, false)
+            | ndp.fixed.Fixed.Redirect _ => ok (self.fixed, false)
+          if b1
+          then
+            let (step1, self2) ←
+              ndp.Message.run_header ReceiverViewInst { self with fixed := f }
+                rest
+            ok (self2, step1)
+          else ok ({ self with fixed := f }, none)
+      match step with
+      | none => ok (taken, self1)
+      | some size =>
+        let taken1 ← taken + size
+        ndp.Message.Insts.Fictionet_codecParseBytewise.run_loop
+          ReceiverViewInst self1 bytes taken1
+partial_fixpoint
+
+/-- [fictionet_proto_link::ndp::{impl fictionet_codec::parse::Bytewise for fictionet_proto_link::ndp::Message<R>}::run]:
+    Source: 'protocols/link/src/ndp.rs'
+    Visibility: public -/
+@[reducible]
+def ndp.Message.Insts.Fictionet_codecParseBytewise.run
+  {R : Type _} (ReceiverViewInst : ndp.ReceiverView R) (self : ndp.Message R)
+  (bytes : Slice Std.U8) :
+  Result (Std.Usize × (ndp.Message R))
+  := do
+  ndp.Message.Insts.Fictionet_codecParseBytewise.run_loop ReceiverViewInst self
+    bytes 0#usize
 
 /-- [fictionet_proto_link::ndp::{impl fictionet_codec::parse::Bytewise for fictionet_proto_link::ndp::Message<R>}::byte]:
     Source: 'protocols/link/src/ndp.rs'
@@ -65,7 +134,7 @@ def ndp.Message.Insts.Fictionet_codecParseBytewise {R : Type _}
   (ndp.Message R) := {
   full := ndp.Message.Insts.Fictionet_codecParseBytewise.full ReceiverViewInst
   byte := ndp.Message.Insts.Fictionet_codecParseBytewise.byte ReceiverViewInst
-  run := fictionet_codec.parse.Bytewise.run.default
+  run := ndp.Message.Insts.Fictionet_codecParseBytewise.run ReceiverViewInst
 }
 
 /-- [fictionet_proto_link::ndp::{impl fictionet_core::SM<u8> for fictionet_proto_link::ndp::Message<R>}::step]:
