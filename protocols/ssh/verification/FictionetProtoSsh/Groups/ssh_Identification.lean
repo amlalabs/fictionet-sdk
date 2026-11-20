@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Fed
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan
 public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
 public import FictionetProtoSsh.Groups.core_option_Option_Insts_CoreCmpPartialEqOption_eq
 public import FictionetProtoSsh.Groups.ssh_Error

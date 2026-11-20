@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCodec.Groups.error_Flaw
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -33,14 +32,5 @@ def parse.Span.shifted
     match o1 with
     | none => ok none
     | some «end» => ok (some { start, «end» })
-
-/-- [fictionet_codec::layout::shifted_span]:
-    Source: 'codec/src/layout.rs' -/
-def layout.shifted_span
-  (span : parse.Span) («by» : Std.Usize) :
-  Result (core.result.Result parse.Span error.Flaw)
-  := do
-  let o ← parse.Span.shifted span «by»
-  core.option.Option.ok_or o error.Flaw.Long
 
 end fictionet_codec
