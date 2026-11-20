@@ -69,11 +69,84 @@ pub(super) fn read<P: Parse<Error = Flaw> + Bytewise>(
     }
 }
 
+#[inline]
 fn finish(code: u8, header: Header) -> Result<Option<Header>, Error> {
     if code != 0 {
         return Err(Error::Code);
     }
     Ok(Some(header))
+}
+
+#[inline]
+fn advertisement(wire: &Advertisement) -> Result<Option<Header>, Error> {
+    finish(
+        wire.code,
+        Header::RouterAdvertisement {
+            cur_hop_limit: wire.hop_limit,
+            managed: wire.flags & 0x80 != 0,
+            other: wire.flags & 0x40 != 0,
+            router_lifetime: wire.lifetime,
+            reachable_time: wire.reachable,
+            retrans_timer: wire.retrans,
+        },
+    )
+}
+
+#[inline]
+fn neighbor(wire: &Neighbor) -> Result<Option<Header>, Error> {
+    let target = u128::from_be_bytes(wire.target);
+    let header = if wire.kind == kind::NEIGHBOR_SOLICITATION {
+        Header::NeighborSolicitation { target }
+    } else {
+        Header::NeighborAdvertisement {
+            router: wire.flags & 0x8000_0000 != 0,
+            solicited: wire.flags & 0x4000_0000 != 0,
+            overrides: wire.flags & 0x2000_0000 != 0,
+            target,
+        }
+    };
+    finish(wire.code, header)
+}
+
+#[inline]
+fn redirect(wire: &Redirect) -> Result<Option<Header>, Error> {
+    finish(
+        wire.code,
+        Header::Redirect {
+            target: u128::from_be_bytes(wire.target),
+            destination: u128::from_be_bytes(wire.destination),
+        },
+    )
+}
+
+/// The whole fixed header at the start of `bytes`, read straight from the
+/// slice, and its size: what `Fixed::byte` gives, from `Start`, on its last
+/// byte. `None` when `bytes` stop inside the header or the kind is not one
+/// of the five.
+#[inline]
+pub(super) fn whole(bytes: &[u8]) -> Option<(Result<Option<Header>, Error>, usize)> {
+    if bytes.is_empty() {
+        return None;
+    }
+    match bytes[0] {
+        kind::ROUTER_SOLICITATION => match Solicitation::read(bytes) {
+            Some((wire, size)) => Some((finish(wire.code, Header::RouterSolicitation), size)),
+            None => None,
+        },
+        kind::ROUTER_ADVERTISEMENT => match Advertisement::read(bytes) {
+            Some((wire, size)) => Some((advertisement(&wire), size)),
+            None => None,
+        },
+        kind::NEIGHBOR_SOLICITATION | kind::NEIGHBOR_ADVERTISEMENT => match Neighbor::read(bytes) {
+            Some((wire, size)) => Some((neighbor(&wire), size)),
+            None => None,
+        },
+        kind::REDIRECT => match Redirect::read(bytes) {
+            Some((wire, size)) => Some((redirect(&wire), size)),
+            None => None,
+        },
+        _ => None,
+    }
 }
 
 impl Fixed {
@@ -97,44 +170,15 @@ impl Fixed {
             },
             Self::Advertisement(parser) => match read(parser, byte)? {
                 None => Ok(None),
-                Some(wire) => finish(
-                    wire.code,
-                    Header::RouterAdvertisement {
-                        cur_hop_limit: wire.hop_limit,
-                        managed: wire.flags & 0x80 != 0,
-                        other: wire.flags & 0x40 != 0,
-                        router_lifetime: wire.lifetime,
-                        reachable_time: wire.reachable,
-                        retrans_timer: wire.retrans,
-                    },
-                ),
+                Some(wire) => advertisement(&wire),
             },
             Self::Neighbor(parser) => match read(parser, byte)? {
                 None => Ok(None),
-                Some(wire) => {
-                    let target = u128::from_be_bytes(wire.target);
-                    let header = if wire.kind == kind::NEIGHBOR_SOLICITATION {
-                        Header::NeighborSolicitation { target }
-                    } else {
-                        Header::NeighborAdvertisement {
-                            router: wire.flags & 0x8000_0000 != 0,
-                            solicited: wire.flags & 0x4000_0000 != 0,
-                            overrides: wire.flags & 0x2000_0000 != 0,
-                            target,
-                        }
-                    };
-                    finish(wire.code, header)
-                }
+                Some(wire) => neighbor(&wire),
             },
             Self::Redirect(parser) => match read(parser, byte)? {
                 None => Ok(None),
-                Some(wire) => finish(
-                    wire.code,
-                    Header::Redirect {
-                        target: u128::from_be_bytes(wire.target),
-                        destination: u128::from_be_bytes(wire.destination),
-                    },
-                ),
+                Some(wire) => redirect(&wire),
             },
         }
     }

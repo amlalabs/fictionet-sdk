@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoLink.Groups.ndp_Error
-public import FictionetProtoLink.Groups.ndp_option_fixed_sent_prefix
+public import FictionetProtoLink.Groups.ndp_option_fixed_link
 public import FictionetProtoLink.Groups.ndp_Role
 public import FictionetProtoLink.Groups.ndp_Message
 @[expose] public section
