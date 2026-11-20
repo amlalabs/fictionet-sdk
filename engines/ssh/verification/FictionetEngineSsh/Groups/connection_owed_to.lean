@@ -5,7 +5,7 @@ public import FictionetEngineSsh.Groups.world_Accounts
 public import FictionetEngineSsh.Groups.types_KexInit
 public import FictionetEngineSsh.Groups.types_Ident
 public import FictionetEngineSsh.Groups.world_Bytes
-public import FictionetEngineSsh.Groups.ring_Ring
+public import FictionetEngineSsh.Groups.types_Ready
 public import FictionetEngineSsh.Groups.engine_Strict
 public import FictionetEngineSsh.Groups.ring_Ring_push
 public import FictionetEngineSsh.Groups.ring_Ring_pop
@@ -73,26 +73,77 @@ def connection.owed_to
     Source: 'engines/ssh/src/connection.rs' -/
 @[rust_loop]
 def connection.Ssh.receive_close_loop
-  {B : Type _} {Clause1_Num : Type _} (r : ring.Ring (types.Msg B Clause1_Num))
+  {B : Type _} {W : Type _} {A : Type _} {Clause1_Num : Type _}
+  {Clause1_Material : Type _} (worldBytesInst : world.Bytes B) (worldWorldInst
+  : world.World W B Clause1_Num Clause1_Material) (worldAccountsInst :
+  world.Accounts A B) (self : engine.Ssh B W A Clause1_Num Clause1_Material)
   (peer : Std.U32) (left : Std.Usize) :
-  Result (ring.Ring (types.Msg B Clause1_Num))
+  Result (engine.Ssh B W A Clause1_Num Clause1_Material)
   := do
   if left > 0#usize
   then
-    let (o, r1) ← ring.Ring.pop r
-    let r2 ←
+    let (o, r) ← ring.Ring.pop self.ready
+    let self1 ←
       match o with
-      | none => ok r1
-      | some m =>
-        do
-        let b ← connection.owed_to m peer
-        if b
-        then ok r1
-        else let (_, r3) ← ring.Ring.push r1 m
-             ok r3
+      | none => ok { self with ready := r }
+      | some r1 =>
+        match r1 with
+        | types.Ready.Held =>
+          do
+          let (o1, r2) ← ring.Ring.pop self.held
+          match o1 with
+          | none => ok { self with ready := r, held := r2 }
+          | some m =>
+            let b ← connection.owed_to m peer
+            if b
+            then ok { self with ready := r, held := r2 }
+            else
+              engine.Ssh.hold worldBytesInst worldWorldInst worldAccountsInst
+                { self with ready := r, held := r2 } m
+        | types.Ready.RequestSuccess =>
+          do
+          let (_, r2) ← ring.Ring.push r types.Ready.RequestSuccess
+          ok { self with ready := r2 }
+        | types.Ready.RequestBound _ =>
+          do
+          let (_, r2) ← ring.Ring.push r r1
+          ok { self with ready := r2 }
+        | types.Ready.RequestFailure =>
+          do
+          let (_, r2) ← ring.Ring.push r types.Ready.RequestFailure
+          ok { self with ready := r2 }
+        | types.Ready.OpenConfirmation _ _ =>
+          do
+          let (_, r2) ← ring.Ring.push r r1
+          ok { self with ready := r2 }
+        | types.Ready.OpenFailure _ _ =>
+          do
+          let (_, r2) ← ring.Ring.push r r1
+          ok { self with ready := r2 }
+        | types.Ready.WindowAdjust _ _ =>
+          do
+          let (_, r2) ← ring.Ring.push r r1
+          ok { self with ready := r2 }
+        | types.Ready.Eof _ =>
+          do
+          let (_, r2) ← ring.Ring.push r r1
+          ok { self with ready := r2 }
+        | types.Ready.Close _ =>
+          do
+          let (_, r2) ← ring.Ring.push r r1
+          ok { self with ready := r2 }
+        | types.Ready.Success _ =>
+          do
+          let (_, r2) ← ring.Ring.push r r1
+          ok { self with ready := r2 }
+        | types.Ready.Failure _ =>
+          do
+          let (_, r2) ← ring.Ring.push r r1
+          ok { self with ready := r2 }
     let left1 ← left - 1#usize
-    connection.Ssh.receive_close_loop r2 peer left1
-  else ok r
+    connection.Ssh.receive_close_loop worldBytesInst worldWorldInst
+      worldAccountsInst self1 peer left1
+  else ok self
 partial_fixpoint
 
 /-- [fictionet_engine_ssh::connection::{fictionet_engine_ssh::engine::Ssh<B, W, A, Clause1_Num, Clause1_Material>}::receive_close]:
@@ -111,10 +162,12 @@ def connection.Ssh.receive_close
             ok { self with channels := s }
   | some ch =>
     let left ← ring.Ring.impl.len self.ready
-    let r ← connection.Ssh.receive_close_loop self.ready ch.peer left
     let s :=
       get_mut_back (some { ch with received_close := true, x11 := none })
+    let self1 ←
+      connection.Ssh.receive_close_loop worldBytesInst worldWorldInst
+        worldAccountsInst { self with channels := s } ch.peer left
     connection.Ssh.close_channel worldBytesInst worldWorldInst
-      worldAccountsInst { self with ready := r, channels := s } pos
+      worldAccountsInst self1 pos
 
 end fictionet_engine_ssh

@@ -14,6 +14,7 @@ public import FictionetEngineSsh.Groups.ring_Ring_impl_len
 public import FictionetEngineSsh.Groups.ring_Ring_get
 public import FictionetEngineSsh.Groups.step_Observation
 public import FictionetEngineSsh.Groups.step_Ssh_ready_room
+public import FictionetEngineSsh.Groups.step_Ssh_held_room
 public import FictionetEngineSsh.Groups.step_Ssh_fits
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -150,7 +151,7 @@ def step.Ssh.pending_global_replies
   Result Std.Usize
   := do
   let count ← ring.Ring.impl.len self.global_out
-  let count1 ← step.Ssh.pending_global_replies_loop0 self.ready count 0#usize
+  let count1 ← step.Ssh.pending_global_replies_loop0 self.held count 0#usize
   step.Ssh.pending_global_replies_loop1 self.transport_ready count1 0#usize
 
 /-- [fictionet_engine_ssh::step::{fictionet_engine_ssh::engine::Ssh<B, W, A, Clause1_Num, Clause1_Material>}::on_global_request]:
@@ -172,26 +173,31 @@ def step.Ssh.on_global_request
     if b
     then
       let b1 ←
-        engine.Ssh.connection_active worldBytesInst worldWorldInst
-          worldAccountsInst self
+        step.Ssh.held_room worldBytesInst worldWorldInst worldAccountsInst self
       if b1
       then
-        let i ←
-          step.Ssh.pending_global_replies worldBytesInst worldWorldInst
+        let b2 ←
+          engine.Ssh.connection_active worldBytesInst worldWorldInst
             worldAccountsInst self
-        if i >= self.settings.global_limit
-        then ok (step.Observation.Refused, self)
-        else
-          let b2 ←
-            step.Ssh.sendable worldBytesInst worldWorldInst worldAccountsInst
-              self (types.Msg.GlobalRequest want_reply request)
-          if b2
-          then
-            let (_, r) ←
-              ring.Ring.push self.ready (types.Msg.GlobalRequest want_reply
-                request)
-            ok (step.Observation.None, { self with ready := r })
-          else ok (step.Observation.Refused, self)
+        if b2
+        then
+          let i ←
+            step.Ssh.pending_global_replies worldBytesInst worldWorldInst
+              worldAccountsInst self
+          if i >= self.settings.global_limit
+          then ok (step.Observation.Refused, self)
+          else
+            let b3 ←
+              step.Ssh.sendable worldBytesInst worldWorldInst worldAccountsInst
+                self (types.Msg.GlobalRequest want_reply request)
+            if b3
+            then
+              let self1 ←
+                engine.Ssh.hold worldBytesInst worldWorldInst worldAccountsInst
+                  self (types.Msg.GlobalRequest want_reply request)
+              ok (step.Observation.None, self1)
+            else ok (step.Observation.Refused, self)
+        else ok (step.Observation.Refused, self)
       else ok (step.Observation.Refused, self)
     else ok (step.Observation.Refused, self)
 

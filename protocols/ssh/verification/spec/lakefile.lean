@@ -14,5 +14,9 @@ protocol spec, the engine spec or the engine imports it. -/
 @[default_target] lean_lib SshObserved
 
 /-- Strict key exchange (draft-miller-sshm-strict-kex-01), a companion the
-engine spec imports and the RFC relation does not. -/
+connection relation and the engine spec import. -/
 @[default_target] lean_lib SshStrictKex
+
+/-- Extension negotiation (RFC 8308), a companion the connection relation
+imports. -/
+@[default_target] lean_lib SshExtInfo

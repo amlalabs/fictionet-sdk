@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineSsh.Groups.engine_Admit
-public import FictionetEngineSsh.Groups.names_GROUP1
+public import FictionetEngineSsh.Groups.names_SSH_DSS
 public import FictionetEngineSsh.Groups.engine_contains_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

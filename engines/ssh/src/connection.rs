@@ -10,7 +10,7 @@ use crate::engine::{
 };
 use crate::names;
 use crate::ring::Ring;
-use crate::types::{ChanReq, ChanType, GlobalReq, Msg, Notice, dimension};
+use crate::types::{ChanReq, ChanType, GlobalReq, Msg, Notice, Ready, dimension};
 use crate::world::{Accounts, Bytes, Forward, World};
 
 /// RFC 4254 section 5.2: the largest window.
@@ -64,11 +64,11 @@ pub fn is_session<B>(kind: &ChanType<B>) -> bool {
 }
 
 /// RFC 4254 section 5.4 (`SshSpec.requestReply`).
-fn request_reply<B, N>(peer: u32, accepted: bool) -> Msg<B, N> {
+fn request_reply(peer: u32, accepted: bool) -> Ready {
     if accepted {
-        Msg::ChannelSuccess { recipient: peer }
+        Ready::Success { recipient: peer }
     } else {
-        Msg::ChannelFailure { recipient: peer }
+        Ready::Failure { recipient: peer }
     }
 }
 
@@ -122,7 +122,8 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
     /// nor CLOSE, within the channel's maximum packet, with window left.
     /// Data `process` would refuse as a protocol error never waits.
     pub(crate) fn buffer_full(&self) -> bool {
-        let Some(p) = self.inbox.front() else {
+        // Data is kept whole, so only a kept packet can be data.
+        let Some(p) = self.oldest_kept() else {
             return false;
         };
         if !p.service_allowed {
@@ -165,7 +166,8 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
     /// request it was shown is replaced before it answers. A request that
     /// is a protocol error never waits: `process` disconnects.
     pub(crate) fn request_full(&self) -> bool {
-        let Some(p) = self.inbox.front() else {
+        // Requests of the connection protocol are kept whole.
+        let Some(p) = self.oldest_kept() else {
             return false;
         };
         if !p.service_allowed {
@@ -209,7 +211,8 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
     /// connection service while it is active, for a known channel, and
     /// longer than that channel's receive window (RFC 4254 section 5.2).
     pub(crate) fn excess_head(&self) -> bool {
-        let Some(p) = self.inbox.front() else {
+        // Data is kept whole, so only a kept packet can be data.
+        let Some(p) = self.oldest_kept() else {
             return false;
         };
         if !p.service_allowed {
@@ -402,11 +405,9 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
     }
 
     fn open_failure(&mut self, peer: u32, reason: u32) {
-        let _ = self.ready.push(Msg::ChannelOpenFailure {
+        let _ = self.ready.push(Ready::OpenFailure {
             recipient: peer,
             reason,
-            description: B::empty(),
-            lang: B::empty(),
         });
     }
 
@@ -608,7 +609,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             }
         }
         if !was_closing {
-            let _ = self.ready.push(Msg::ChannelClose { recipient: peer });
+            let _ = self.ready.push(Ready::Close { recipient: peer });
         }
     }
 
@@ -621,12 +622,22 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         ch.received_close = true;
         ch.x11 = None;
         let peer = ch.peer;
+        // One turn of the queue. Data and requests are kept whole, so each
+        // `Held` is taken with its message and both are put back or dropped.
         let mut left = self.ready.len();
         while left > 0 {
-            if let Some(m) = self.ready.pop() {
-                if !owed_to(&m, peer) {
-                    let _ = self.ready.push(m);
+            match self.ready.pop() {
+                Some(Ready::Held) => {
+                    if let Some(m) = self.held.pop() {
+                        if !owed_to(&m, peer) {
+                            self.hold(m);
+                        }
+                    }
                 }
+                Some(r) => {
+                    let _ = self.ready.push(r);
+                }
+                None => {}
             }
             left -= 1;
         }
@@ -669,16 +680,16 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         out
     }
 
-    /// RFC 4254 section 7.1 (`SshSpec.forwardResult`): whether the request
-    /// succeeded and its response data.
+    /// RFC 4254 section 7.1 (`SshSpec.forwardResult`): the reply to the
+    /// request, REQUEST_FAILURE or REQUEST_SUCCESS with its response data.
     pub(crate) fn forward_result(
         &mut self,
         q: &PendingGlobal<B>,
         accepted: bool,
         allocated: u32,
-    ) -> (bool, B) {
+    ) -> Ready {
         if !accepted {
-            return (false, B::empty());
+            return Ready::RequestFailure;
         }
         match &q.request {
             GlobalReq::TcpipForward { addr, port } => {
@@ -699,35 +710,34 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
                     | ((actual < 1024) & !privileged)
                     | ((port == 0) & q.want_reply & (actual < 1024));
                 if refused {
-                    return (false, B::empty());
+                    return Ready::RequestFailure;
                 }
                 let granted = self.granted();
                 if !self.world.port_available(&granted, addr, actual) {
-                    return (false, B::empty());
+                    return Ready::RequestFailure;
                 }
                 if self.local_forward(addr, actual).is_some() {
-                    return (false, B::empty());
+                    return Ready::RequestFailure;
                 }
                 self.local_forwards.push(Forward {
                     address: addr.clone(),
                     port: actual,
                 });
-                let data = if (port == 0) & q.want_reply {
-                    self.world.bound_port_data(actual)
+                if (port == 0) & q.want_reply {
+                    Ready::RequestBound { port: actual }
                 } else {
-                    B::empty()
-                };
-                (true, data)
+                    Ready::RequestSuccess
+                }
             }
             GlobalReq::CancelTcpipForward { addr, port } => {
                 if self.local_forward(addr, *port).is_some() {
                     self.drop_local_forwards(addr, *port);
-                    (true, B::empty())
+                    Ready::RequestSuccess
                 } else {
-                    (false, B::empty())
+                    Ready::RequestFailure
                 }
             }
-            GlobalReq::Other { .. } => (false, B::empty()),
+            GlobalReq::Other { .. } => Ready::RequestFailure,
         }
     }
 
@@ -1030,7 +1040,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         let limit = self.settings.global_limit;
         if limit == 0 {
             if reply {
-                let _ = self.ready.push(Msg::RequestFailure);
+                let _ = self.ready.push(Ready::RequestFailure);
             }
             return;
         }

@@ -217,24 +217,4 @@ def engine.Ssh.flush_transport
     engine.Ssh.sent_effects worldBytesInst worldWorldInst worldAccountsInst
       self1 sent
 
-/-- [fictionet_engine_ssh::engine::{fictionet_engine_ssh::engine::Ssh<B, W, A, Clause1_Num, Clause1_Material>}::flush_service]:
-    Source: 'engines/ssh/src/engine.rs' -/
-def engine.Ssh.flush_service
-  {B : Type _} {W : Type _} {A : Type _} {Clause1_Num : Type _}
-  {Clause1_Material : Type _} (worldBytesInst : world.Bytes B) (worldWorldInst
-  : world.World W B Clause1_Num Clause1_Material) (worldAccountsInst :
-  world.Accounts A B) (self : engine.Ssh B W A Clause1_Num Clause1_Material) :
-  Result (engine.Ssh B W A Clause1_Num Clause1_Material)
-  := do
-  let (o, r) ← ring.Ring.pop self.ready
-  match o with
-  | none => ok { self with ready := r }
-  | some m =>
-    let sent ← engine.sent_of worldBytesInst.corecloneCloneInst m
-    let self1 ←
-      engine.Ssh.emit worldBytesInst worldWorldInst worldAccountsInst
-        { self with ready := r } m
-    engine.Ssh.sent_effects worldBytesInst worldWorldInst worldAccountsInst
-      self1 sent
-
 end fictionet_engine_ssh

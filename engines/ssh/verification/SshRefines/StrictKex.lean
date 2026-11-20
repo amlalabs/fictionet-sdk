@@ -193,21 +193,32 @@ theorem place_of_spec (e : engine.ExtInfo) (n : Std.U8) :
       exact ⟨.Other, by simp [ext_info_number, h], by simp [place, SshSpec.placeOf, extInfo, hv]⟩
   all_goals exact ⟨_, rfl, rfl⟩
 
-/-- Strict KEX section 3.2 (`Ssh.initialKexMessage`). -/
+/-- Strict KEX section 3.2 (`Ssh.initialKexMessage` for a client's packets):
+DISCONNECT, KEXINIT, NEWKEYS and KEXDH_INIT. -/
 theorem initial_kex_message_spec (n : Std.U8) :
-    engine.initial_kex_message n = ok (Ssh.initialKexMessage n.val) := by
-  unfold engine.initial_kex_message Ssh.initialKexMessage
+    engine.initial_kex_message n = ok (Ssh.initialKexMessage .client n.val) := by
+  unfold engine.initial_kex_message Ssh.initialKexMessage Ssh.initialKexNumber
   have e1 : (n = 1#u8) ↔ n.val = 1 := by constructor <;> intro h <;> scalar_tac
   have e20 : (n = 20#u8) ↔ n.val = 20 := by constructor <;> intro h <;> scalar_tac
   have e21 : (n = 21#u8) ↔ n.val = 21 := by constructor <;> intro h <;> scalar_tac
+  have e30 : (n = 30#u8) ↔ n.val = 30 := by constructor <;> intro h <;> scalar_tac
+  simp only [e1, e20, e21, e30]
+  by_cases a : n.val = 1 <;> by_cases b : n.val = 20 <;> by_cases d : n.val = 21 <;>
+    by_cases f : n.val = 30 <;> simp [a, b, d, f]
+
+/-- RFC 4253 section 12 (`Ssh.isKexMethodSpecific`): the numbers 30 to 49. -/
+theorem kex_method_message_spec (n : Std.U8) :
+    engine.kex_method_message n = ok (Ssh.isKexMethodSpecific n.val) := by
+  unfold engine.kex_method_message Ssh.isKexMethodSpecific
   have l30 : (30#u8 ≤ n) ↔ 30 ≤ n.val := by constructor <;> intro h <;> scalar_tac
   have l49 : (n ≤ 49#u8) ↔ n.val ≤ 49 := by constructor <;> intro h <;> scalar_tac
-  simp only [e1, e20, e21, l30, l49]
-  by_cases a : n.val = 1 <;> by_cases b : n.val = 20 <;> by_cases d : n.val = 21 <;>
-    by_cases f : 30 ≤ n.val <;> by_cases g : n.val ≤ 49 <;> simp [a, b, d, f, g]
+  simp only [l30, l49]
+  by_cases f : 30 ≤ n.val <;> by_cases g : n.val ≤ 49 <;> simp [f, g]
 
 end SshRefines
 
 #print axioms SshRefines.first_kexinit_refused_spec
 #print axioms SshRefines.place_of_spec
 #print axioms SshRefines.initial_kex_message_spec
+#print axioms SshRefines.kex_method_message_spec
+

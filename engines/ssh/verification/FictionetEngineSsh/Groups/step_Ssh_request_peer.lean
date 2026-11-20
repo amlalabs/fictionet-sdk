@@ -17,6 +17,7 @@ public import FictionetEngineSsh.Groups.step_Observation
 public import FictionetEngineSsh.Groups.step_outgoing_request_allowed
 public import FictionetEngineSsh.Groups.step_Ssh_notice_room
 public import FictionetEngineSsh.Groups.step_Ssh_ready_room
+public import FictionetEngineSsh.Groups.step_Ssh_held_room
 public import FictionetEngineSsh.Groups.step_Ssh_fits
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -75,30 +76,138 @@ def step.Ssh.on_channel_request
     if b
     then
       let b1 ←
-        step.Ssh.notice_room worldBytesInst worldWorldInst worldAccountsInst
-          self
+        step.Ssh.held_room worldBytesInst worldWorldInst worldAccountsInst self
       if b1
       then
-        let o ←
-          engine.Ssh.find_channel worldBytesInst worldWorldInst
-            worldAccountsInst self id
-        match o with
-        | none => ok (step.Observation.Refused, self)
-        | some pos =>
-          let o1 ←
-            step.Ssh.request_peer worldBytesInst worldWorldInst
-              worldAccountsInst self pos request
-          match o1 with
+        let b2 ←
+          step.Ssh.notice_room worldBytesInst worldWorldInst worldAccountsInst
+            self
+        if b2
+        then
+          let o ←
+            engine.Ssh.find_channel worldBytesInst worldWorldInst
+              worldAccountsInst self id
+          match o with
           | none => ok (step.Observation.Refused, self)
-          | some peer =>
-            let b2 ← connection.is_notice request
-            if b2
-            then
-              if want_reply
-              then ok (step.Observation.Refused, self)
+          | some pos =>
+            let o1 ←
+              step.Ssh.request_peer worldBytesInst worldWorldInst
+                worldAccountsInst self pos request
+            match o1 with
+            | none => ok (step.Observation.Refused, self)
+            | some peer =>
+              let b3 ← connection.is_notice request
+              if b3
+              then
+                if want_reply
+                then ok (step.Observation.Refused, self)
+                else
+                  let b4 ← connection.is_program request
+                  if b4
+                  then
+                    if want_reply
+                    then
+                      let (value, real) ←
+                        match request with
+                        | types.ChanReq.PtyReq _ _ _ _ _ _ =>
+                          ok (request, none)
+                        | types.ChanReq.X11Req single protocol cookie screen =>
+                          do
+                          let t ←
+                            worldBytesInst.corecloneCloneInst.clone protocol
+                          let t1 ←
+                            worldWorldInst.fake_x11_cookie self.world
+                              self.random_index
+                          ok (types.ChanReq.X11Req single t t1 screen, some
+                            (protocol, cookie))
+                        | types.ChanReq.Env _ _ => ok (request, none)
+                        | types.ChanReq.Shell => ok (types.ChanReq.Shell, none)
+                        | types.ChanReq.Exec _ => ok (request, none)
+                        | types.ChanReq.Subsystem _ => ok (request, none)
+                        | types.ChanReq.WindowChange _ _ _ _ =>
+                          ok (request, none)
+                        | types.ChanReq.XonXoff _ => ok (request, none)
+                        | types.ChanReq.Signal _ => ok (request, none)
+                        | types.ChanReq.ExitStatus _ => ok (request, none)
+                        | types.ChanReq.ExitSignal _ _ _ _ =>
+                          ok (request, none)
+                        | types.ChanReq.Other _ _ => ok (request, none)
+                      let b5 ←
+                        step.Ssh.sendable worldBytesInst worldWorldInst
+                          worldAccountsInst self (types.Msg.ChannelRequest peer
+                          want_reply value)
+                      if b5
+                      then
+                        let self1 ←
+                          engine.Ssh.hold worldBytesInst worldWorldInst
+                            worldAccountsInst self (types.Msg.ChannelRequest
+                            peer want_reply value)
+                        match real with
+                        | none => ok (step.Observation.None, self1)
+                        | some p =>
+                          let (protocol, real1) := p
+                          let fake ←
+                            worldWorldInst.fake_x11_cookie self1.world
+                              self1.random_index
+                          let i ← self1.random_index + 1#u64
+                          let (_, r) ←
+                            ring.Ring.push self1.notices
+                              (types.Notice.X11Cookie id protocol fake real1)
+                          ok (step.Observation.None,
+                            { self1 with random_index := i, notices := r })
+                      else ok (step.Observation.Refused, self)
+                    else ok (step.Observation.Refused, self)
+                  else
+                    let (value, real) ←
+                      match request with
+                      | types.ChanReq.PtyReq _ _ _ _ _ _ => ok (request, none)
+                      | types.ChanReq.X11Req single protocol cookie screen =>
+                        do
+                        let t ←
+                          worldBytesInst.corecloneCloneInst.clone protocol
+                        let t1 ←
+                          worldWorldInst.fake_x11_cookie self.world
+                            self.random_index
+                        ok (types.ChanReq.X11Req single t t1 screen, some
+                          (protocol, cookie))
+                      | types.ChanReq.Env _ _ => ok (request, none)
+                      | types.ChanReq.Shell => ok (types.ChanReq.Shell, none)
+                      | types.ChanReq.Exec _ => ok (request, none)
+                      | types.ChanReq.Subsystem _ => ok (request, none)
+                      | types.ChanReq.WindowChange _ _ _ _ =>
+                        ok (request, none)
+                      | types.ChanReq.XonXoff _ => ok (request, none)
+                      | types.ChanReq.Signal _ => ok (request, none)
+                      | types.ChanReq.ExitStatus _ => ok (request, none)
+                      | types.ChanReq.ExitSignal _ _ _ _ => ok (request, none)
+                      | types.ChanReq.Other _ _ => ok (request, none)
+                    let b5 ←
+                      step.Ssh.sendable worldBytesInst worldWorldInst
+                        worldAccountsInst self (types.Msg.ChannelRequest peer
+                        want_reply value)
+                    if b5
+                    then
+                      let self1 ←
+                        engine.Ssh.hold worldBytesInst worldWorldInst
+                          worldAccountsInst self (types.Msg.ChannelRequest peer
+                          want_reply value)
+                      match real with
+                      | none => ok (step.Observation.None, self1)
+                      | some p =>
+                        let (protocol, real1) := p
+                        let fake ←
+                          worldWorldInst.fake_x11_cookie self1.world
+                            self1.random_index
+                        let i ← self1.random_index + 1#u64
+                        let (_, r) ←
+                          ring.Ring.push self1.notices (types.Notice.X11Cookie
+                            id protocol fake real1)
+                        ok (step.Observation.None,
+                          { self1 with random_index := i, notices := r })
+                    else ok (step.Observation.Refused, self)
               else
-                let b3 ← connection.is_program request
-                if b3
+                let b4 ← connection.is_program request
+                if b4
                 then
                   if want_reply
                   then
@@ -125,33 +234,29 @@ def step.Ssh.on_channel_request
                       | types.ChanReq.ExitStatus _ => ok (request, none)
                       | types.ChanReq.ExitSignal _ _ _ _ => ok (request, none)
                       | types.ChanReq.Other _ _ => ok (request, none)
-                    let b4 ←
+                    let b5 ←
                       step.Ssh.sendable worldBytesInst worldWorldInst
                         worldAccountsInst self (types.Msg.ChannelRequest peer
                         want_reply value)
-                    if b4
+                    if b5
                     then
-                      let (_, r) ←
-                        ring.Ring.push self.ready (types.Msg.ChannelRequest
-                          peer want_reply value)
+                      let self1 ←
+                        engine.Ssh.hold worldBytesInst worldWorldInst
+                          worldAccountsInst self (types.Msg.ChannelRequest peer
+                          want_reply value)
                       match real with
-                      | none =>
-                        ok (step.Observation.None, { self with ready := r })
+                      | none => ok (step.Observation.None, self1)
                       | some p =>
                         let (protocol, real1) := p
                         let fake ←
-                          worldWorldInst.fake_x11_cookie self.world
-                            self.random_index
-                        let i ← self.random_index + 1#u64
-                        let (_, r1) ←
-                          ring.Ring.push self.notices (types.Notice.X11Cookie
+                          worldWorldInst.fake_x11_cookie self1.world
+                            self1.random_index
+                        let i ← self1.random_index + 1#u64
+                        let (_, r) ←
+                          ring.Ring.push self1.notices (types.Notice.X11Cookie
                             id protocol fake real1)
                         ok (step.Observation.None,
-                          {
-                            self
-                              with
-                              random_index := i, ready := r, notices := r1
-                          })
+                          { self1 with random_index := i, notices := r })
                     else ok (step.Observation.Refused, self)
                   else ok (step.Observation.Refused, self)
                 else
@@ -177,138 +282,31 @@ def step.Ssh.on_channel_request
                     | types.ChanReq.ExitStatus _ => ok (request, none)
                     | types.ChanReq.ExitSignal _ _ _ _ => ok (request, none)
                     | types.ChanReq.Other _ _ => ok (request, none)
-                  let b4 ←
+                  let b5 ←
                     step.Ssh.sendable worldBytesInst worldWorldInst
                       worldAccountsInst self (types.Msg.ChannelRequest peer
                       want_reply value)
-                  if b4
+                  if b5
                   then
-                    let (_, r) ←
-                      ring.Ring.push self.ready (types.Msg.ChannelRequest peer
+                    let self1 ←
+                      engine.Ssh.hold worldBytesInst worldWorldInst
+                        worldAccountsInst self (types.Msg.ChannelRequest peer
                         want_reply value)
                     match real with
-                    | none =>
-                      ok (step.Observation.None, { self with ready := r })
+                    | none => ok (step.Observation.None, self1)
                     | some p =>
                       let (protocol, real1) := p
                       let fake ←
-                        worldWorldInst.fake_x11_cookie self.world
-                          self.random_index
-                      let i ← self.random_index + 1#u64
-                      let (_, r1) ←
-                        ring.Ring.push self.notices (types.Notice.X11Cookie id
+                        worldWorldInst.fake_x11_cookie self1.world
+                          self1.random_index
+                      let i ← self1.random_index + 1#u64
+                      let (_, r) ←
+                        ring.Ring.push self1.notices (types.Notice.X11Cookie id
                           protocol fake real1)
                       ok (step.Observation.None,
-                        {
-                          self
-                            with
-                            random_index := i, ready := r, notices := r1
-                        })
+                        { self1 with random_index := i, notices := r })
                   else ok (step.Observation.Refused, self)
-            else
-              let b3 ← connection.is_program request
-              if b3
-              then
-                if want_reply
-                then
-                  let (value, real) ←
-                    match request with
-                    | types.ChanReq.PtyReq _ _ _ _ _ _ => ok (request, none)
-                    | types.ChanReq.X11Req single protocol cookie screen =>
-                      do
-                      let t ←
-                        worldBytesInst.corecloneCloneInst.clone protocol
-                      let t1 ←
-                        worldWorldInst.fake_x11_cookie self.world
-                          self.random_index
-                      ok (types.ChanReq.X11Req single t t1 screen, some
-                        (protocol, cookie))
-                    | types.ChanReq.Env _ _ => ok (request, none)
-                    | types.ChanReq.Shell => ok (types.ChanReq.Shell, none)
-                    | types.ChanReq.Exec _ => ok (request, none)
-                    | types.ChanReq.Subsystem _ => ok (request, none)
-                    | types.ChanReq.WindowChange _ _ _ _ => ok (request, none)
-                    | types.ChanReq.XonXoff _ => ok (request, none)
-                    | types.ChanReq.Signal _ => ok (request, none)
-                    | types.ChanReq.ExitStatus _ => ok (request, none)
-                    | types.ChanReq.ExitSignal _ _ _ _ => ok (request, none)
-                    | types.ChanReq.Other _ _ => ok (request, none)
-                  let b4 ←
-                    step.Ssh.sendable worldBytesInst worldWorldInst
-                      worldAccountsInst self (types.Msg.ChannelRequest peer
-                      want_reply value)
-                  if b4
-                  then
-                    let (_, r) ←
-                      ring.Ring.push self.ready (types.Msg.ChannelRequest peer
-                        want_reply value)
-                    match real with
-                    | none =>
-                      ok (step.Observation.None, { self with ready := r })
-                    | some p =>
-                      let (protocol, real1) := p
-                      let fake ←
-                        worldWorldInst.fake_x11_cookie self.world
-                          self.random_index
-                      let i ← self.random_index + 1#u64
-                      let (_, r1) ←
-                        ring.Ring.push self.notices (types.Notice.X11Cookie id
-                          protocol fake real1)
-                      ok (step.Observation.None,
-                        {
-                          self
-                            with
-                            random_index := i, ready := r, notices := r1
-                        })
-                  else ok (step.Observation.Refused, self)
-                else ok (step.Observation.Refused, self)
-              else
-                let (value, real) ←
-                  match request with
-                  | types.ChanReq.PtyReq _ _ _ _ _ _ => ok (request, none)
-                  | types.ChanReq.X11Req single protocol cookie screen =>
-                    do
-                    let t ← worldBytesInst.corecloneCloneInst.clone protocol
-                    let t1 ←
-                      worldWorldInst.fake_x11_cookie self.world
-                        self.random_index
-                    ok (types.ChanReq.X11Req single t t1 screen, some
-                      (protocol, cookie))
-                  | types.ChanReq.Env _ _ => ok (request, none)
-                  | types.ChanReq.Shell => ok (types.ChanReq.Shell, none)
-                  | types.ChanReq.Exec _ => ok (request, none)
-                  | types.ChanReq.Subsystem _ => ok (request, none)
-                  | types.ChanReq.WindowChange _ _ _ _ => ok (request, none)
-                  | types.ChanReq.XonXoff _ => ok (request, none)
-                  | types.ChanReq.Signal _ => ok (request, none)
-                  | types.ChanReq.ExitStatus _ => ok (request, none)
-                  | types.ChanReq.ExitSignal _ _ _ _ => ok (request, none)
-                  | types.ChanReq.Other _ _ => ok (request, none)
-                let b4 ←
-                  step.Ssh.sendable worldBytesInst worldWorldInst
-                    worldAccountsInst self (types.Msg.ChannelRequest peer
-                    want_reply value)
-                if b4
-                then
-                  let (_, r) ←
-                    ring.Ring.push self.ready (types.Msg.ChannelRequest peer
-                      want_reply value)
-                  match real with
-                  | none =>
-                    ok (step.Observation.None, { self with ready := r })
-                  | some p =>
-                    let (protocol, real1) := p
-                    let fake ←
-                      worldWorldInst.fake_x11_cookie self.world
-                        self.random_index
-                    let i ← self.random_index + 1#u64
-                    let (_, r1) ←
-                      ring.Ring.push self.notices (types.Notice.X11Cookie id
-                        protocol fake real1)
-                    ok (step.Observation.None,
-                      { self with random_index := i, ready := r, notices := r1
-                      })
-                else ok (step.Observation.Refused, self)
+        else ok (step.Observation.Refused, self)
       else ok (step.Observation.Refused, self)
     else ok (step.Observation.Refused, self)
 

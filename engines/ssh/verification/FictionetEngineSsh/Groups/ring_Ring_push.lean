@@ -6,6 +6,7 @@ public import FictionetEngineSsh.Groups.world_Accounts
 public import FictionetEngineSsh.Groups.types_KexInit
 public import FictionetEngineSsh.Groups.types_Ident
 public import FictionetEngineSsh.Groups.world_Bytes
+public import FictionetEngineSsh.Groups.types_Ready
 public import FictionetEngineSsh.Groups.ring_Ring
 public import FictionetEngineSsh.Groups.engine_Strict
 public import FictionetEngineSsh.Groups.auth_Ssh_auth_complete_loop
@@ -51,6 +52,20 @@ def ring.Ring.push
     let v := index_mut_back (some item)
     ok (true, { self with slots := v, len := i })
 
+/-- [fictionet_engine_ssh::engine::{fictionet_engine_ssh::engine::Ssh<B, W, A, Clause1_Num, Clause1_Material>}::hold]:
+    Source: 'engines/ssh/src/engine.rs' -/
+def engine.Ssh.hold
+  {B : Type _} {W : Type _} {A : Type _} {Clause1_Num : Type _}
+  {Clause1_Material : Type _} (worldBytesInst : world.Bytes B) (worldWorldInst
+  : world.World W B Clause1_Num Clause1_Material) (worldAccountsInst :
+  world.Accounts A B) (self : engine.Ssh B W A Clause1_Num Clause1_Material)
+  (m : types.Msg B Clause1_Num) :
+  Result (engine.Ssh B W A Clause1_Num Clause1_Material)
+  := do
+  let (_, r) ← ring.Ring.push self.held m
+  let (_, r1) ← ring.Ring.push self.ready types.Ready.Held
+  ok { self with ready := r1, held := r }
+
 /-- [fictionet_engine_ssh::auth::{fictionet_engine_ssh::engine::Ssh<B, W, A, Clause1_Num, Clause1_Material>}::auth_reply]:
     Source: 'engines/ssh/src/auth.rs' -/
 def auth.Ssh.auth_reply
@@ -61,13 +76,8 @@ def auth.Ssh.auth_reply
   (m : types.Msg B Clause1_Num) (continuation : Bool) :
   Result (engine.Ssh B W A Clause1_Num Clause1_Material)
   := do
-  let (_, r) ← ring.Ring.push self.ready m
-  ok
-    {
-      self
-        with
-        ready := r, auth := { self.auth with busy := true, continuation }
-    }
+  engine.Ssh.hold worldBytesInst worldWorldInst worldAccountsInst
+    { self with auth := { self.auth with busy := true, continuation } } m
 
 /-- [fictionet_engine_ssh::auth::{fictionet_engine_ssh::engine::Ssh<B, W, A, Clause1_Num, Clause1_Material>}::auth_result]:
     Source: 'engines/ssh/src/auth.rs' -/

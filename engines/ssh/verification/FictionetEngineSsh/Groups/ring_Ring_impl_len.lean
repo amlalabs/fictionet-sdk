@@ -3,10 +3,10 @@ module
 public import Aeneas
 public import FictionetEngineSsh.Groups.world_Accounts
 public import FictionetEngineSsh.Groups.types_GlobalReq
-public import FictionetEngineSsh.Groups.types_KexInit
 public import FictionetEngineSsh.Groups.types_Ident
 public import FictionetEngineSsh.Groups.world_Bytes
 public import FictionetEngineSsh.Groups.types_Dimension
+public import FictionetEngineSsh.Groups.types_Ready
 public import FictionetEngineSsh.Groups.ring_Ring
 public import FictionetEngineSsh.Groups.engine_PendingGlobal
 public import FictionetEngineSsh.Groups.engine_Strict
@@ -50,7 +50,7 @@ def connection.Ssh.queue_global
   then
     if reply
     then
-      let (_, r) ← ring.Ring.push self.ready types.Msg.RequestFailure
+      let (_, r) ← ring.Ring.push self.ready types.Ready.RequestFailure
       ok { self with ready := r }
     else ok self
   else

@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetEngineSsh.Groups.world_Accounts
-public import FictionetEngineSsh.Groups.types_KexInit
 public import FictionetEngineSsh.Groups.types_Ident
 public import FictionetEngineSsh.Groups.world_Bytes
 public import FictionetEngineSsh.Groups.engine_Strict
@@ -50,19 +49,13 @@ def step.Ssh.on_answer_global
       match o with
       | none => ok (step.Observation.Refused, { self with global_in := r })
       | some q =>
-        let ((ok1, data), self1) ←
+        let (reply, self1) ←
           connection.Ssh.forward_result worldBytesInst worldWorldInst
             worldAccountsInst { self with global_in := r } q accepted allocated
         if q.want_reply
         then
-          if ok1
-          then
-            let (_, r1) ←
-              ring.Ring.push self1.ready (types.Msg.RequestSuccess data)
-            ok (step.Observation.None, { self1 with ready := r1 })
-          else
-            let (_, r1) ← ring.Ring.push self1.ready types.Msg.RequestFailure
-            ok (step.Observation.None, { self1 with ready := r1 })
+          let (_, r1) ← ring.Ring.push self1.ready reply
+          ok (step.Observation.None, { self1 with ready := r1 })
         else ok (step.Observation.None, self1)
     else ok (step.Observation.Refused, self)
 
