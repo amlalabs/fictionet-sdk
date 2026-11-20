@@ -218,13 +218,6 @@ def Verdict.NoEndValue {α ε : Type} : Verdict α ε → Prop
   | .short (.value _) => False
   | _ => True
 
-/-- The parser of a `Layout`: the byte transitions, `next` and `end` its
-instance gives its parser type. -/
-def layoutParser {S V Er P Em C : Type} (L : layout.Layout S V Er P Em C) : Parser P V C where
-  bytes := L.parseBytewiseInst
-  next := L.parseParseInst.fictionet_coreSourceSelfResultFedSelf_ErrorInst.next
-  stop := L.parseParseInst.end
-
 /-- Setting a place to `some b` sets it to `b`. (In this file rather than
 `Library`, whose module form cannot unfold `List.set_opt`.) -/
 theorem set_opt_some {α : Type} (l : List α) (i : Nat) (b : α) :
