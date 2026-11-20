@@ -15,7 +15,7 @@ use crate::ring::{Ordered, Ring, Slab};
 use crate::step::{Input, Observation, preamble_ok};
 use crate::types::{
     AuthMethod, AuthRequest, ChanReq, ChanType, GlobalReq, Ident, KexInit, Method, Msg, Negotiated,
-    Notice, TerminalMode, TransportOutput,
+    Notice, Ready, TerminalMode, TransportOutput,
 };
 use crate::world::{Accounts, Bytes, Field, Forward, Group, HashAlg, World};
 
@@ -380,6 +380,7 @@ fn settings() -> Settings {
         transport_limit: 8,
         output_limit: 8,
         ready_limit: 16,
+        held_limit: 16,
         global_limit: 4,
         request_limit: 4,
         channel_limit: 4,
@@ -422,13 +423,17 @@ fn new_refuses_a_zero_channel_or_buffer_limit() {
         buffer_limit: 0,
         ..settings()
     }));
+    assert!(!builds(Settings {
+        held_limit: 0,
+        ..settings()
+    }));
 }
 
 /// Every table is allocated by `new`; a limit no table could be laid out
 /// with is refused instead of panicking in `Vec::with_capacity`.
 #[test]
 fn new_refuses_limits_past_limit_max() {
-    let over: [fn(usize) -> Settings; 9] = [
+    let over: [fn(usize) -> Settings; 10] = [
         |n| Settings {
             inbox_limit: n,
             ..settings()
@@ -447,6 +452,10 @@ fn new_refuses_limits_past_limit_max() {
         },
         |n| Settings {
             ready_limit: n,
+            ..settings()
+        },
+        |n| Settings {
+            held_limit: n,
             ..settings()
         },
         |n| Settings {
@@ -1036,10 +1045,9 @@ fn peer_opens_past_the_channel_limit_fail_for_resource_shortage() {
     let last = e.ready.get(e.ready.len() - 1).expect("a reply");
     assert!(matches!(
         last,
-        Msg::ChannelOpenFailure {
+        Ready::OpenFailure {
             recipient,
             reason: 4,
-            ..
         } if *recipient == 100 + limit as u32 - 1
     ));
     // A local open waits for room too.
@@ -1299,7 +1307,7 @@ fn data_that_no_longer_fits_is_sent_in_pieces() {
 fn split_needs_no_spare_ready_entry() {
     let mut e = Ssh::new(
         Settings {
-            ready_limit: 5,
+            held_limit: 5,
             ..settings()
         },
         TestWorld {
@@ -1327,7 +1335,7 @@ fn split_needs_no_spare_ready_entry() {
         );
         assert!(matches!(r, Observation::None));
     }
-    assert_eq!(e.ready.len(), e.settings.ready_limit);
+    assert_eq!(e.held.len(), e.settings.held_limit);
     e.world.payload_limit_bytes = 113;
     let pieces: Vec<Vec<u8>> = sent_data(&flush(&mut e))
         .into_iter()
@@ -1672,8 +1680,216 @@ fn data_past_the_window_disconnects_while_process_waits() {
     assert!(e.inbox.is_empty());
 }
 
+/// Sends our KEXINIT for a key re-exchange. From here no service message
+/// may be sent until our NEWKEYS.
+fn begin_rekey(e: &mut Engine) {
+    assert!(matches!(step(e, Input::Rekey), Observation::None));
+    let sent = packets(&flush(e));
+    assert!(sent.iter().any(|p| p.3 == 20), "our KEXINIT sent");
+}
+
+/// The peer's side of a key re-exchange, after `begin_rekey`. Returns every
+/// packet the server sent.
+fn finish_rekey(e: &mut Engine) -> Vec<Out> {
+    let mut client = offer();
+    client.kex = bs(&[b"diffie-hellman-group1-sha1"]);
+    receive(e, Msg::Kexinit(Box::new(client)));
+    let mut sent = flush(e);
+    receive(e, Msg::KexdhInit { e: power(2, 4321) });
+    sent.extend(flush(e));
+    receive(e, Msg::Newkeys);
+    sent.extend(flush(e));
+    assert!(e.exchange.is_none());
+    sent
+}
+
+/// The peer's want-reply request on channel `id`, processed and answered
+/// by the application.
+fn request_and_answer(e: &mut Engine, id: u32, accepted: bool) {
+    receive(
+        e,
+        Msg::ChannelRequest {
+            recipient: id,
+            want_reply: true,
+            request: Box::new(ChanReq::Env {
+                label: b(b"NAME"),
+                value: b(b"value"),
+            }),
+        },
+    );
+    assert!(matches!(step(e, Input::Process), Observation::None));
+    notices(e);
+    let r = step(e, Input::AnswerRequest { id, accepted });
+    assert!(matches!(r, Observation::None));
+}
+
+/// RFC 4253 section 7.1: after our KEXINIT the peer's in-flight requests
+/// are processed, however many more there are than messages kept whole,
+/// and the peer's KEXINIT behind them is reached. The application has
+/// filled `held` with its own data first; the answers are records and need
+/// none of that room. Every waiting message is then sent in the order it
+/// was queued.
+#[test]
+fn requests_in_flight_during_a_rekey_reach_the_peers_kexinit() {
+    let held_limit = 4;
+    let requests = 40;
+    let mut e = Ssh::new(
+        Settings {
+            ready_limit: 64,
+            held_limit,
+            ..settings()
+        },
+        TestWorld {
+            plans: vec![vec![Method::Password]],
+            payload_limit_bytes: 32768,
+        },
+        Store::default(),
+    )
+    .expect("valid settings");
+    let id = session(&mut e);
+    begin_rekey(&mut e);
+    // What waits, in order: 94 for CHANNEL_DATA, 99 for CHANNEL_SUCCESS, 100 for
+    // CHANNEL_FAILURE.
+    let mut queued: Vec<u8> = Vec::new();
+    for k in 0..requests {
+        // The application's data takes its turn in the same queue until
+        // the messages kept whole are full.
+        let r = step(
+            &mut e,
+            Input::SendData {
+                id,
+                code: None,
+                bytes: b(&[k as u8]),
+            },
+        );
+        if k < held_limit {
+            assert!(matches!(r, Observation::None));
+            queued.push(94);
+        } else {
+            assert!(matches!(r, Observation::Refused));
+        }
+        let accepted = k % 3 == 0;
+        request_and_answer(&mut e, id, accepted);
+        queued.push(if accepted { 99 } else { 100 });
+        // Nothing of the service leaves during the exchange.
+        assert!(flush(&mut e).is_empty());
+    }
+    assert_eq!(e.held.len(), held_limit);
+    assert_eq!(e.ready.len(), queued.len());
+    assert!(e.inbox.is_empty());
+    let sent = packets(&finish_rekey(&mut e));
+    let newkeys = sent.iter().position(|p| p.3 == 21).expect("NEWKEYS sent");
+    let after: Vec<u8> = sent[newkeys + 1..].iter().map(|p| p.3).collect();
+    assert_eq!(after, queued);
+    assert_eq!(e.ready.len(), 0);
+    assert_eq!(e.held.len(), 0);
+    assert!(!e.closed);
+}
+
+/// The engine's limit on RFC 4253 section 7.1's in-flight messages
+/// (`Settings::ready_limit`): with no room for the answers one more packet
+/// can add, processing waits and the packet stays in the inbox. Nothing is
+/// dropped or refused, and processing goes on once the exchange has ended
+/// and the answers have left.
+#[test]
+fn processing_waits_at_the_ready_limit_during_a_rekey() {
+    let mut e = Ssh::new(
+        Settings {
+            ready_limit: 8,
+            ..settings()
+        },
+        TestWorld {
+            plans: vec![vec![Method::Password]],
+            payload_limit_bytes: 32768,
+        },
+        Store::default(),
+    )
+    .expect("valid settings");
+    let id = session(&mut e);
+    begin_rekey(&mut e);
+    // A close can owe `request_limit` replies and a CLOSE, so processing
+    // needs that many free records.
+    let room = e.settings.ready_limit - e.settings.request_limit;
+    for _ in 0..room {
+        request_and_answer(&mut e, id, false);
+    }
+    assert_eq!(e.ready.len(), room);
+    let late = Msg::ChannelRequest {
+        recipient: id,
+        want_reply: true,
+        request: Box::new(ChanReq::Env {
+            label: b(b"LATE"),
+            value: b(b"value"),
+        }),
+    };
+    receive(&mut e, late);
+    assert!(e.step(Input::Process).is_none());
+    assert_eq!(e.inbox.len(), 1);
+    assert!(!e.closed);
+    let sent = packets(&finish_rekey(&mut e));
+    assert_eq!(sent.iter().filter(|p| p.3 == 100).count(), room);
+    assert!(matches!(step(&mut e, Input::Process), Observation::None));
+    assert!(e.inbox.is_empty());
+    assert!(matches!(
+        notices(&mut e).as_slice(),
+        [Notice::Request { request, .. }]
+            if matches!(request, ChanReq::Env { label, .. } if label.as_ref() == b"LATE")
+    ));
+}
+
+/// A reply the peer is owed for a port it asked the server to choose
+/// carries that port, built when the reply is sent.
+#[test]
+fn a_bound_port_reply_waits_as_a_record() {
+    let mut e = engine();
+    session(&mut e);
+    begin_rekey(&mut e);
+    receive(
+        &mut e,
+        Msg::GlobalRequest {
+            want_reply: true,
+            request: Box::new(GlobalReq::TcpipForward {
+                addr: b(b"0.0.0.0"),
+                port: 0,
+            }),
+        },
+    );
+    assert!(matches!(step(&mut e, Input::Process), Observation::None));
+    let r = step(
+        &mut e,
+        Input::AnswerGlobal {
+            accepted: true,
+            allocated: 40000,
+        },
+    );
+    assert!(matches!(r, Observation::None));
+    assert_eq!(e.held.len(), 0);
+    let sent = finish_rekey(&mut e);
+    let data: Vec<Vec<u8>> = sent
+        .iter()
+        .filter_map(|o| match o {
+            TransportOutput::Packet(p) => match &p.message {
+                Msg::RequestSuccess { data } => Some(data.as_ref().to_vec()),
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect();
+    assert_eq!(data, vec![e.world.bound_port_data(40000).as_ref().to_vec()]);
+}
+
+/// A waiting record is twelve octets, so the spec's default of 65536
+/// records (`SshSpec.Config.readyLimit`) is under a megabyte.
+#[test]
+fn a_ready_record_is_twelve_octets() {
+    use core::mem::size_of;
+    assert!(size_of::<Option<Ready>>() <= 12);
+    assert!(65536 * size_of::<Option<Ready>>() < 1_000_000);
+}
+
 /// Every queued item stays under 128 bytes with a 32-byte buffer handle,
 /// so a push or pop moves at most two cache lines.
+
 #[test]
 fn queued_items_are_small() {
     use core::mem::size_of;

@@ -16,6 +16,7 @@ public import FictionetEngineSsh.Groups.ring_Ring_is_empty
 public import FictionetEngineSsh.Groups.step_Observation
 public import FictionetEngineSsh.Groups.step_Ssh_notice_room
 public import FictionetEngineSsh.Groups.step_Ssh_ready_batch_room
+public import FictionetEngineSsh.Groups.step_Ssh_held_room
 public import FictionetEngineSsh.Groups.step_Ssh_transport_room
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -69,17 +70,20 @@ def step.Ssh.on_process
         let b5 ←
           connection.Ssh.request_full worldBytesInst worldWorldInst
             worldAccountsInst self
-        if (((b1 && b2) && b3) && (¬ b4)) && (¬ b5)
+        let b6 ←
+          step.Ssh.held_full worldBytesInst worldWorldInst worldAccountsInst
+            self
+        if ((((b1 && b2) && b3) && (¬ b4)) && (¬ b5)) && (¬ b6)
         then
           let self1 ←
             auth.Ssh.process worldBytesInst worldWorldInst worldAccountsInst
               self
           ok (some step.Observation.None, self1)
         else
-          let b6 ←
+          let b7 ←
             connection.Ssh.excess_head worldBytesInst worldWorldInst
               worldAccountsInst self
-          if b6
+          if b7
           then
             let (_, r) ← ring.Ring.pop self.inbox
             let self1 ←

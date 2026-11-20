@@ -8,7 +8,7 @@ use alloc::vec::Vec;
 use crate::names;
 use crate::ring::{Ordered, Ring, Slab};
 use crate::types::{
-    ChanReq, ChanType, GlobalReq, Ident, KexInit, Method, Msg, Negotiated, Notice, Packet,
+    ChanReq, ChanType, GlobalReq, Ident, KexInit, Method, Msg, Negotiated, Notice, Packet, Ready,
     TransportOutput,
 };
 use crate::world::{Accounts, Bytes, Field, Forward, World};
@@ -74,7 +74,24 @@ pub struct Settings {
     pub notice_limit: usize,
     pub transport_limit: usize,
     pub output_limit: usize,
+    /// `Config.readyLimit`: service messages waiting to be sent, one
+    /// twelve-octet record each (`Ready`).
+    ///
+    /// DEVIATION from RFC 4253 section 7.1: during a key re-exchange a party
+    /// "MUST be prepared to process an arbitrary number of messages that may
+    /// be in-flight". The answers to those messages wait in this queue until
+    /// the exchange ends, so this is the engine's limit on that number.
+    /// With fewer than `request_limit + 1` records free, processing waits;
+    /// if the peer's KEXINIT is behind the waiting packets, the connection
+    /// makes no progress until it is closed. The spec's default is 65536,
+    /// under a megabyte of records.
     pub ready_limit: usize,
+    /// `Config.heldLimit`: of the waiting service messages, those that
+    /// carry byte strings and are kept whole (`Ssh::held`): the
+    /// application's data, requests and opens, and the authentication
+    /// protocol's replies. No answer to a connection-protocol message is
+    /// one of them.
+    pub held_limit: usize,
     pub global_limit: usize,
     pub request_limit: usize,
     /// RFC 4254 section 5.1 (`Config.channelLimit`): channels and pending
@@ -102,6 +119,7 @@ impl Settings {
             & (self.transport_limit <= LIMIT_MAX)
             & (self.output_limit <= LIMIT_MAX)
             & (self.ready_limit <= LIMIT_MAX)
+            & (self.held_limit <= LIMIT_MAX)
             & (self.global_limit <= LIMIT_MAX)
             & (self.request_limit <= LIMIT_MAX)
             & (self.channel_limit <= LIMIT_MAX)
@@ -248,7 +266,14 @@ pub struct Ssh<B, W: World<B>, A> {
     pub key_since: u64,
     pub random_index: u64,
     pub output: Ring<TransportOutput<B, W::Num, W::Material>>,
-    pub ready: Ring<Msg<B, W::Num>>,
+    /// The service messages waiting to be sent, oldest first
+    /// (`SshSpec.State.ready`). A message that is only numbers is its
+    /// record; a message kept whole is a `Ready::Held` here and the message
+    /// in `held`.
+    pub ready: Ring<Ready>,
+    /// The waiting service messages kept whole, oldest first: one for each
+    /// `Ready::Held` in `ready`, in the same order.
+    pub held: Ring<Msg<B, W::Num>>,
     pub transport_ready: Ring<Msg<B, W::Num>>,
     pub inbox: Ring<Inbound<B, W::Num>>,
     pub notices: Ring<Notice<B>>,
@@ -610,6 +635,9 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         if settings.request_limit >= settings.ready_limit {
             return None;
         }
+        if settings.held_limit == 0 {
+            return None;
+        }
         if settings.channel_limit == 0 {
             return None;
         }
@@ -645,6 +673,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             random_index: 0,
             output: Ring::new(output),
             ready: Ring::new(settings.ready_limit),
+            held: Ring::new(settings.held_limit),
             transport_ready: Ring::new(transport),
             inbox: Ring::new(settings.inbox_limit),
             notices: Ring::new(notices),
@@ -683,6 +712,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         self.closed = true;
         self.inbox.clear();
         self.ready.clear();
+        self.held.clear();
         self.transport_ready.clear();
         let _ = self.output.push(TransportOutput::Close);
         let _ = self.notices.push(Notice::Disconnected { reason });
@@ -1096,7 +1126,6 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         }
     }
 
-
     fn receive_message(
         &mut self,
         message: Msg<B, W::Num>,
@@ -1295,9 +1324,59 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         self.sent_effects(sent);
     }
 
+    /// Queues a service message that is kept whole (`SshSpec.Message.held`)
+    /// after the newest. The caller has checked room in `ready` and in
+    /// `held`.
+    pub(crate) fn hold(&mut self, m: Msg<B, W::Num>) {
+        let _ = self.held.push(m);
+        let _ = self.ready.push(Ready::Held);
+    }
+
+    /// The message a record stands for. `Ready::Held` stands for a message
+    /// of `held`, so there is none to build.
+    pub(crate) fn message(&self, r: Ready) -> Option<Msg<B, W::Num>> {
+        match r {
+            Ready::Held => None,
+            Ready::RequestSuccess => Some(Msg::RequestSuccess { data: B::empty() }),
+            Ready::RequestBound { port } => Some(Msg::RequestSuccess {
+                data: self.world.bound_port_data(port),
+            }),
+            Ready::RequestFailure => Some(Msg::RequestFailure),
+            Ready::OpenConfirmation { recipient, sender } => Some(Msg::ChannelOpenConfirmation {
+                recipient,
+                sender,
+                window: self.settings.receive_window,
+                max_packet: self.settings.receive_max_packet,
+                data: B::empty(),
+            }),
+            Ready::OpenFailure { recipient, reason } => Some(Msg::ChannelOpenFailure {
+                recipient,
+                reason,
+                description: B::empty(),
+                lang: B::empty(),
+            }),
+            Ready::WindowAdjust { recipient, bytes } => {
+                Some(Msg::ChannelWindowAdjust { recipient, bytes })
+            }
+            Ready::Eof { recipient } => Some(Msg::ChannelEof { recipient }),
+            Ready::Close { recipient } => Some(Msg::ChannelClose { recipient }),
+            Ready::Success { recipient } => Some(Msg::ChannelSuccess { recipient }),
+            Ready::Failure { recipient } => Some(Msg::ChannelFailure { recipient }),
+        }
+    }
+
+    /// Takes the oldest waiting service message out.
+    fn take_ready(&mut self) -> Option<Msg<B, W::Num>> {
+        match self.ready.pop() {
+            None => None,
+            Some(Ready::Held) => self.held.pop(),
+            Some(r) => self.message(r),
+        }
+    }
+
     /// RFC 4253 sections 7.1, 7.3 (`SshSpec.flushService`).
     pub(crate) fn flush_service(&mut self) {
-        let Some(m) = self.ready.pop() else {
+        let Some(m) = self.take_ready() else {
             return;
         };
         let sent = sent_of(&m);

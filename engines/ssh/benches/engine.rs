@@ -492,6 +492,7 @@ fn main() {
         transport_limit: 32,
         output_limit: 32,
         ready_limit: 64,
+        held_limit: 64,
         global_limit: 32,
         request_limit: 32,
         channel_limit: 32,

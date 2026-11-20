@@ -31,6 +31,7 @@ structure engine.Settings where
   transport_limit : Std.Usize
   output_limit : Std.Usize
   ready_limit : Std.Usize
+  held_limit : Std.Usize
   global_limit : Std.Usize
   request_limit : Std.Usize
   channel_limit : Std.Usize
