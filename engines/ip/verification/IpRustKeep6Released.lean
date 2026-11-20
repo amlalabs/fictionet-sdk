@@ -454,7 +454,7 @@ theorem fragment6_keep {Draft : Type} {draft : Draft → List U8} {Q S F H : Usi
     exact not_mixed okc
   obtain ⟨sl, a, b, i, found, hd, fs, start, eight, finish, word, i13, sc, t, nh, hv, htv, nhv,
     eightv, hk, hfound, hhold, hscan, startV, finishV, moreV, codeV, holdF, perm, lastV, zeroV,
-    foundV, reachV, eq⟩ := queue6_rest bytes laws call kept room clean unmixed
+    foundV, reachV, -, eq⟩ := queue6_rest bytes laws call kept room clean unmixed
   set p := octets (bytes packet) with hp
   set cfg := conf s.config Q S F H with hcfg
   set acc := accumulated6 cfg m1 p at_.limit.val fp.val field.val at_.group with hacc
