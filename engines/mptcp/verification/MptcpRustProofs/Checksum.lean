@@ -140,7 +140,15 @@ theorem checksum_valid_words (dsn : U64) (ssn : U32) (length : U16)
     · have none : expected.val = 0 := by rw [zero]; rfl
       have ones : value = core.num.U16.MAX ↔ value.val = 65535 :=
         ⟨fun eq => by rw [eq]; rfl, fun eq => UScalar.eq_of_val_eq (by rw [eq]; rfl)⟩
-      simp [same, zero, unequal, none, ones]
+      rw [if_neg same, if_pos zero]
+      congr 1
+      apply decide_eq_decide.mpr
+      rw [ones]
+      constructor
+      · exact fun all => .inr ⟨none, all⟩
+      · rintro (equal | ⟨-, all⟩)
+        · exact absurd equal unequal
+        · exact all
     · have some : expected.val ≠ 0 := fun eq => zero (UScalar.eq_of_val_eq (by rw [eq]; rfl))
       simp [same, zero, unequal, some]
 

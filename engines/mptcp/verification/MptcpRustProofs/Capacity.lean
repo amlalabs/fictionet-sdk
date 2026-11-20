@@ -32,7 +32,7 @@ private theorem accepted : acceptedArrival (socketTcb {} true 0) {} 0 incoming =
   have ready : TcpAccepts (socketTcb {} true 0) {} 0 incoming := by
     refine ⟨rfl, by decide +kernel, ?_⟩
     unfold SegmentAccepts
-    rw [ite_eq_right (by rintro ⟨_, _, reopen⟩; cases reopen)]
+    rw [ite_eq_right (by rintro ⟨state, -⟩; exact absurd state (by decide +kernel))]
     exact ⟨rfl, rfl, rfl⟩
   unfold acceptedArrival
   rw [ite_eq_left ready]
