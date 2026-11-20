@@ -33,9 +33,9 @@ theorem wire_conforms : Dhcp.Conforms payload wire := by
 
 theorem wire_projected : Interface.ofWire wire = some message := by decide +kernel
 
-theorem impossible_lease (origin : Nat) (fallback : Dhcp.IPv4) :
-    ¬ ∃ lease, Dhcp.LeaseFrom origin fallback wire lease := by
-  rintro ⟨lease, _, _, _, first, second, coherent⟩
+theorem impossible_lease (origin : Nat) :
+    ¬ ∃ lease, Dhcp.LeaseFrom origin wire lease := by
+  rintro ⟨lease, _, _, _, _, first, second, coherent⟩
   have t1 := first (.seconds 3000) (by decide +kernel)
   have t2 := second (.seconds 2000) (by decide +kernel)
   simp only [Dhcp.LeaseTimesOk, t1, t2, Dhcp.ltT, decide_eq_true_eq,
@@ -51,16 +51,15 @@ def FormerDiscardAllowed (s : Dhcp.ClientState) (m : Dhcp.Message) : Prop :=
     (s.phase = .informing ∧ ¬ (s.matches m ∧ m.msgType = some .ack))
 
 theorem former_reaction_impossible :
-    ¬ ((∃ lease, Dhcp.LeaseFrom oneSecondRebooting.sentAt 0 wire lease) ∨
+    ¬ ((∃ lease, Dhcp.LeaseFrom oneSecondRebooting.sentAt wire lease) ∨
       FormerDiscardAllowed oneSecondRebooting wire) := by
   rintro (accepted | discarded)
-  · exact impossible_lease _ _ accepted
+  · exact impossible_lease _ accepted
   · have matching : oneSecondRebooting.matches wire := by
       refine ⟨by decide +kernel, by decide +kernel, ?_⟩
-      intro id supplied
       have absent : wire.opts 61 = none := by decide +kernel
-      rw [absent] at supplied
-      cases supplied
+      rw [absent]
+      exact ⟨by decide +kernel, by decide +kernel⟩
     have phase : oneSecondRebooting.phase = .rebooting := rfl
     have kind : wire.msgType = some .ack := by decide +kernel
     simp [FormerDiscardAllowed, phase, matching, kind] at discarded
@@ -68,16 +67,16 @@ theorem former_reaction_impossible :
 theorem fixed_protocol_receive :
     Dhcp.ClientStepOk 1 [2, 0, 0, 0, 0, 1] none oneSecondRebooting
       (.recv wire false 0) oneSecondRebooting [] := by
-  refine ⟨?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ⟨rfl, rfl⟩, ?_, ?_, ?_⟩
   · apply Dhcp.ClientStep.unusableAck
     · exact .inr (.inl rfl)
     · refine ⟨by decide +kernel, by decide +kernel, ?_⟩
-      intro id supplied
       have absent : wire.opts 61 = none := by decide +kernel
-      rw [absent] at supplied
-      cases supplied
+      rw [absent]
+      exact ⟨by decide +kernel, by decide +kernel⟩
     · decide +kernel
-    · exact impossible_lease _ _
+    · rintro ⟨lease, accepted, _⟩
+      exact impossible_lease _ ⟨lease, accepted⟩
   · intro lease expiry usingAddress
     cases usingAddress
   · constructor <;> intro lease time phase <;> cases phase
