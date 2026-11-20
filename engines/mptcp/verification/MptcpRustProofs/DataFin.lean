@@ -12,7 +12,10 @@ namespace MptcpRustProofs.DataFin
 
 /-- The DSS pseudo-header checksum for a standalone FIN. -/
 def finChecksum (dsn : U64) : Nat :=
-  65535 - (Wire.words16 (Checksum.header dsn.val 0 1)).sum % 65535
+  Checksum.complement (Wire.words16 (Checksum.header dsn.val 0 1)).sum
+
+theorem finChecksum_lt (dsn : U64) : finChecksum dsn < 65536 :=
+  Nat.lt_succ_of_le (Nat.sub_le _ _)
 
 def checksumField (mode : dss.ChecksumMode) (dsn : U64) : Option U16 :=
   match mode with
@@ -36,7 +39,7 @@ theorem standalone_fin_spec (dsn : U64) (ack : Option mptcp.Sequence) (mode : ds
     have field : value = ⟨BitVec.ofNat 16 (finChecksum dsn)⟩ := by
       apply UScalar.eq_of_val_eq
       change value.val = finChecksum dsn % 65536
-      rw [Nat.mod_eq_of_lt (by unfold finChecksum; omega)]
+      rw [Nat.mod_eq_of_lt (finChecksum_lt dsn)]
       simpa [empty, finChecksum] using spec
     simp only [lift, bind_ok, call, field, checksumField]
 

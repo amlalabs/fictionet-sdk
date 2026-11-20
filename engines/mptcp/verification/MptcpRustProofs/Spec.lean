@@ -15,66 +15,95 @@ def seqField : fictionet_proto_mptcp.mptcp.Sequence → MptcpSpec.SeqField
   | .Short n => .short ⟨n.bv⟩
   | .Long n => .long ⟨n.bv⟩
 
-/-- DSN resolution agrees with the engine spec at either wire width for every
-representable reference, including either half-cycle tie and across wraps. -/
-theorem resolve_spec (key : UInt64) (reference : U64) (field : fictionet_proto_mptcp.mptcp.Sequence) :
-    dss.resolve ⟨(MptcpSpec.idsn key).toBitVec⟩ reference field ⦃ v =>
-      v.val = MptcpEngine.resolve key reference.val (seqField field) ⦄ := by
-  cases field <;>
-    exact Dsn.resolve_words ⟨(MptcpSpec.idsn key).toBitVec⟩ reference _
+/-- The engine spec's resolution is the checked lift the proofs state. -/
+theorem offset_eq_resolve (key : UInt64) (reference : Nat)
+    (field : fictionet_proto_mptcp.mptcp.Sequence) :
+    Dsn.offset (MptcpSpec.idsn key).toNat reference field =
+      MptcpEngine.resolve key reference (seqField field) := by
+  cases field <;> rfl
 
-private theorem checksum_sum (l : Wire.Bytes) :
-    MptcpEngine.checksum.sum (l.map (fun b => (⟨b.bv⟩ : UInt8))) = (words16 l).sum := by
-  induction l using List.twoStepInduction with
-  | nil => rfl
-  | singleton a =>
-    simp only [List.map_cons, List.map_nil, MptcpEngine.checksum.sum, words16, List.sum_cons,
-      List.sum_nil, Nat.add_zero]
-    rfl
-  | cons_cons a b rest ih _ =>
-    simp only [List.map_cons, MptcpEngine.checksum.sum, words16, List.sum_cons, ih]
-    rfl
+/-- DSN resolution agrees with the engine spec at either wire width for every
+representable reference, including either half-cycle tie and across wraps.
+A field that resolves to a place before the IDSN has no offset in either. -/
+theorem resolve_spec (key : UInt64) (reference : U64) (field : fictionet_proto_mptcp.mptcp.Sequence) :
+    dss.resolve_checked ⟨(MptcpSpec.idsn key).toBitVec⟩ reference field ⦃ v =>
+      v.map (·.val) = MptcpEngine.resolve key reference.val (seqField field) ⦄ := by
+  rw [← offset_eq_resolve]
+  exact Dsn.resolve_checked_words ⟨(MptcpSpec.idsn key).toBitVec⟩ reference field
+
+/-- The protocol's folded word sum over engine bytes is the shared one. -/
+private theorem onesSum_bridge (l : Wire.Bytes) :
+    MptcpSpec.onesSum (l.map (fun b => (⟨b.bv⟩ : UInt8))) = Wire.onesSum l := by
+  unfold MptcpSpec.onesSum Wire.onesSum
+  rw [List.map_map, foldCarries_eq]
+  have back : ((fun b : UInt8 => (⟨b.toBitVec⟩ : U8)) ∘ fun b : U8 => (⟨b.bv⟩ : UInt8)) = id := rfl
+  rw [back, List.map_id]
+
+private theorem pseudo_header_bytes (dsn : U64) (ssn : U32) (length : U16) :
+    MptcpSpec.pseudoHeader ⟨dsn.bv⟩ ⟨ssn.bv⟩ ⟨length.bv⟩ =
+      (Checksum.header dsn.val ssn.val length.val).map (fun b => (⟨b.bv⟩ : UInt8)) := by
+  simp only [MptcpSpec.pseudoHeader, Checksum.header, List.map_append, MptcpSpec.be64,
+    MptcpSpec.be32, MptcpSpec.be16, MptcpSpec.beBytes]
+  rfl
 
 private theorem checksum_bridge (dsn : U64) (ssn : U32) (length : U16) (payload : Slice U8) :
     (MptcpEngine.checksum ⟨dsn.bv⟩ ⟨ssn.bv⟩ ⟨length.bv⟩
       (payload.val.map fun b => ⟨b.bv⟩)).toNat =
-      65535 - (words16 (Checksum.header dsn.val ssn.val length.val ++ payload.val)).sum % 65535 := by
-  have same :
-      MptcpSpec.be64 ⟨dsn.bv⟩ ++ MptcpSpec.be32 ⟨ssn.bv⟩ ++ MptcpSpec.be16 ⟨length.bv⟩ ++
-        [0, 0] ++ (payload.val.map fun b => (⟨b.bv⟩ : UInt8)) =
-      (Checksum.header dsn.val ssn.val length.val ++ payload.val).map (fun b => (⟨b.bv⟩ : UInt8)) := by
-    simp only [Checksum.header, List.map_append, MptcpSpec.be64, MptcpSpec.be32, MptcpSpec.be16,
-      MptcpSpec.beBytes]
-    rfl
-  unfold MptcpEngine.checksum
-  rw [same]
-  dsimp only
-  rw [checksum_sum, UInt16.toNat_ofNat']
+      Checksum.complement
+        (words16 (Checksum.header dsn.val ssn.val length.val ++ payload.val)).sum := by
+  unfold MptcpEngine.checksum MptcpSpec.dssChecksum
+  rw [pseudo_header_bytes, ← List.map_append, onesSum_bridge, UInt16.toNat_ofNat',
+    ← Checksum.complement_eq]
+  unfold Wire.internetChecksum
   omega
 
-/-- The checksum is the value the engine spec writes. The slice contains the
+/-- The checksum is the value the protocol specifies, the standard TCP
+checksum, which is also what the engine spec writes. The slice contains the
 covered TCP data and the length can include a DATA_FIN sequence octet. -/
 theorem checksum_spec (dsn : U64) (ssn : U32) (length : U16) (payload : Slice U8) :
     dss.checksum dsn ssn length payload ⦃ v =>
-      v.val = (MptcpEngine.checksum ⟨dsn.bv⟩ ⟨ssn.bv⟩ ⟨length.bv⟩
+      v.val = (MptcpSpec.dssChecksum ⟨dsn.bv⟩ ⟨ssn.bv⟩ ⟨length.bv⟩
         (payload.val.map fun b => ⟨b.bv⟩)).toNat ⦄ := by
   simpa only [checksum_bridge] using Checksum.checksum_words dsn ssn length payload
 
-/-- Validation agrees with the engine spec for every received checksum. -/
+private theorem field_words (value : U16) :
+    (words16 (beBytes 2 value.val)).sum = value.val := by
+  have bound : value.val < 65536 := by scalar_tac
+  simp only [beBytes, words16, byte_val, List.sum_cons, List.sum_nil, Nat.add_zero,
+    Nat.reducePow, Nat.pow_zero, Nat.div_one]
+  omega
+
+private theorem field_bytes (value : U16) :
+    MptcpSpec.be16 ⟨value.bv⟩ = (beBytes 2 value.val).map (fun b => (⟨b.bv⟩ : UInt8)) := by
+  simp only [MptcpSpec.be16, MptcpSpec.beBytes, beBytes, List.map_cons, List.map_nil]
+  rfl
+
+/-- Validation is the protocol's receiver test for every received checksum. -/
 theorem checksum_valid_spec (dsn : U64) (ssn : U32) (length : U16)
     (payload : Slice U8) (value : U16) :
     dss.checksum_valid dsn ssn length payload value =
-      ok (MptcpEngine.checksumValid ⟨dsn.bv⟩ ⟨ssn.bv⟩ ⟨length.bv⟩
-        (payload.val.map fun b => ⟨b.bv⟩) ⟨value.bv⟩) := by
-  unfold MptcpEngine.checksumValid
-  rw [checksum_bridge]
-  exact Checksum.checksum_valid_words dsn ssn length payload value
+      ok (decide (MptcpSpec.dssChecksumValid ⟨dsn.bv⟩ ⟨ssn.bv⟩ ⟨length.bv⟩
+        (payload.val.map fun b => ⟨b.bv⟩) ⟨value.bv⟩)) := by
+  rw [Checksum.checksum_valid_words]
+  congr 1
+  rw [Bool.eq_iff_iff, decide_eq_true_iff, Checksum.accepts_iff]
+  unfold MptcpSpec.dssChecksumValid
+  have even : (Checksum.header dsn.val ssn.val length.val).length % 2 = 0 := by
+    simp [Checksum.header]
+  rw [pseudo_header_bytes, field_bytes, ← List.map_append, ← List.map_append, onesSum_bridge]
+  unfold Wire.onesSum
+  rw [List.append_assoc, words16_sum_append _ _ even, words16_sum_append _ _ (by simp),
+    field_words, words16_sum_append _ _ even]
+  rw [show (words16 (Checksum.header dsn.val ssn.val length.val)).sum +
+      (value.val + (words16 payload.val).sum) =
+    (words16 (Checksum.header dsn.val ssn.val length.val)).sum + (words16 payload.val).sum +
+      value.val from by omega]
 
 private theorem standalone_fin_checksum_bridge (dsn : U64) :
     (MptcpEngine.checksum ⟨dsn.bv⟩ 0 1 []).toNat = DataFin.finChecksum dsn := by
   have checked := checksum_bridge dsn 0#u32 1#u16 (Slice.from [] (by simp))
   change (MptcpEngine.checksum ⟨dsn.bv⟩ 0 1 []).toNat =
-    65535 - (words16 (Checksum.header dsn.val 0 1 ++ [])).sum % 65535 at checked
+    Checksum.complement (words16 (Checksum.header dsn.val 0 1 ++ [])).sum at checked
   simpa only [DataFin.finChecksum, List.append_nil] using checked
 
 private theorem standalone_fin_checksum_field (word : UInt64) :
@@ -84,7 +113,7 @@ private theorem standalone_fin_checksum_field (word : UInt64) :
   apply UInt16.toNat.inj
   let dsn : U64 := ⟨word.toBitVec⟩
   change DataFin.finChecksum dsn % 65536 = (MptcpEngine.checksum ⟨dsn.bv⟩ 0 1 []).toNat
-  rw [Nat.mod_eq_of_lt (by unfold DataFin.finChecksum; omega)]
+  rw [Nat.mod_eq_of_lt (DataFin.finChecksum_lt dsn)]
   exact (standalone_fin_checksum_bridge dsn).symm
 
 section
@@ -109,14 +138,6 @@ theorem standalone_fin_dispatch_checksum (s : MptcpEngine.State) (d : MptcpEngin
 
 end
 
-/-- Offset supplied by checked lifting, when a mapping is at or after the IDSN. -/
-theorem checked_offset_eq_resolve (key : UInt64) (reference : U64)
-    {field : fictionet_proto_mptcp.mptcp.Sequence} {offset : Nat}
-    (found : Dsn.offset (MptcpSpec.idsn key).toNat reference.val field = some offset) :
-    offset = MptcpEngine.resolve key reference.val (seqField field) := by
-  have same := Dsn.offset_floor (MptcpSpec.idsn key).toNat reference.val field
-  rw [found] at same
-  cases field <;> exact same
 
 private theorem residue_eq (key : UInt64) (offset : U128) :
     core.num.U64.wrapping_add ⟨(MptcpSpec.idsn key).toBitVec⟩ (UScalar.cast .U64 offset) =
