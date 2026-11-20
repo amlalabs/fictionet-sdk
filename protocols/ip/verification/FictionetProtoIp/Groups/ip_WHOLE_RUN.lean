@@ -2,8 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.checksum_complement
-public import FictionetCodec.Groups.parse_Fed
-public import FictionetProtoIp.Groups.ip_Ipv4
+public import FictionetProtoIp.Groups.ip_ReadIpv4
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -54,26 +53,24 @@ def ip.ReadIpv4.whole_run
             if i != 69#u8
             then ok (0#usize, self)
             else
-              let flags ← Slice.index_usize head 6#usize
-              let i1 ← lift (flags &&& 128#u8)
-              if i1 != 0#u8
+              let i1 ← Slice.index_usize head 6#usize
+              let i2 ← lift (i1 &&& 128#u8)
+              if i2 != 0#u8
               then ok (0#usize, self)
               else
-                let i2 ← self.total <<< 8#i32
                 let i3 ← Slice.index_usize head 2#usize
                 let i4 ← lift (core.convert.num.FromU16U8.from i3)
-                let i5 ← lift (i2 ||| i4)
-                let i6 ← i5 <<< 8#i32
-                let i7 ← Slice.index_usize head 3#usize
-                let i8 ← lift (core.convert.num.FromU16U8.from i7)
-                let total ← lift (i6 ||| i8)
-                let i9 ← lift (core.convert.num.FromUsizeU16.from total)
-                let o1 ← lift (Usize.checked_sub i9 ip.WHOLE_RUN)
+                let i5 ← i4 <<< 8#i32
+                let i6 ← Slice.index_usize head 3#usize
+                let i7 ← lift (core.convert.num.FromU16U8.from i6)
+                let total ← lift (i5 ||| i7)
+                let i8 ← lift (core.convert.num.FromUsizeU16.from total)
+                let o1 ← lift (Usize.checked_sub i8 ip.WHOLE_RUN)
                 match o1 with
                 | none => ok (0#usize, self)
                 | some payload_length =>
-                  let i10 ← fictionet_codec.checksum.internet head
-                  if i10 != 0#u16
+                  let i9 ← fictionet_codec.checksum.internet head
+                  if i9 != 0#u16
                   then ok (0#usize, self)
                   else
                     let (s, to_slice_mut_back) ←
@@ -81,100 +78,54 @@ def ip.ReadIpv4.whole_run
                     let (o2, get_mut_back) ←
                       core.slice.Slice.get_mut
                         (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) s
-                        { «end» := ip.WHOLE_RUN }
+                        { «end» := 16#usize }
                     match o2 with
                     | none =>
                       let s1 := get_mut_back none
                       let a := to_slice_mut_back s1
                       ok (0#usize, { self with header := a })
-                    | some fixed =>
-                      let fixed1 ←
+                    | some front =>
+                      let s1 ←
+                        core.slice.index.Slice.index
+                          (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)
+                          head { «end» := 16#usize }
+                      let front1 ←
                         core.slice.Slice.copy_from_slice core.marker.CopyU8
-                          fixed head
-                      let i11 ← self.value.identification <<< 8#i32
-                      let i12 ← Slice.index_usize head 4#usize
-                      let i13 ← lift (core.convert.num.FromU16U8.from i12)
-                      let i14 ← lift (i11 ||| i13)
-                      let i15 ← i14 <<< 8#i32
-                      let i16 ← Slice.index_usize head 5#usize
-                      let i17 ← lift (core.convert.num.FromU16U8.from i16)
-                      let identification ← lift (i15 ||| i17)
-                      let i18 ← Slice.index_usize head 1#usize
-                      let i19 ← lift (UScalar.cast .U16 payload_length)
-                      let i20 ← lift (flags &&& 64#u8)
-                      let i21 ← lift (flags &&& 32#u8)
-                      let i22 ← lift (flags &&& 31#u8)
-                      let i23 ← lift (core.convert.num.FromU16U8.from i22)
-                      let i24 ← i23 <<< 8#i32
-                      let i25 ← Slice.index_usize head 7#usize
-                      let i26 ← lift (core.convert.num.FromU16U8.from i25)
-                      let i27 ← lift (i24 ||| i26)
-                      let i28 ← Slice.index_usize head 8#usize
-                      let i29 ← Slice.index_usize head 9#usize
-                      let i30 ← Slice.index_usize head 12#usize
-                      let i31 ← Slice.index_usize head 13#usize
-                      let i32 ← Slice.index_usize head 14#usize
-                      let i33 ← Slice.index_usize head 15#usize
-                      let i34 ← Slice.index_usize head 16#usize
-                      let i35 ← Slice.index_usize head 17#usize
-                      let i36 ← Slice.index_usize head 18#usize
-                      let i37 ← Slice.index_usize head 19#usize
-                      let s1 := get_mut_back (some fixed1)
-                      let a := to_slice_mut_back s1
-                      ok (ip.WHOLE_RUN,
-                        {
-                          self
-                            with
-                            value :=
-                              {
-                                traffic_class := i18,
-                                payload_length := i19,
-                                identification,
-                                dont_fragment := (i20 != 0#u8),
-                                more_fragments := (i21 != 0#u8),
-                                fragment_offset := i27,
-                                ttl := i28,
-                                protocol := i29,
-                                source :=
-                                  (Array.make 4#usize [ i30, i31, i32, i33 ]),
-                                destination :=
-                                  (Array.make 4#usize [ i34, i35, i36, i37 ]),
-                                options :=
-                                  {
-                                    self.value.options
-                                      with
-                                      «end» := ip.WHOLE_RUN
-                                  }
-                              },
-                            «at» := ip.WHOLE_RUN,
-                            length := ip.WHOLE_RUN,
-                            total,
-                            header := a,
-                            done := true,
-                            out :=
-                              (some
-                                (core.result.Result.Ok
-                                (fictionet_codec.parse.Fed.Last
-                                {
-                                  traffic_class := i18,
-                                  payload_length := i19,
-                                  identification,
-                                  dont_fragment := (i20 != 0#u8),
-                                  more_fragments := (i21 != 0#u8),
-                                  fragment_offset := i27,
-                                  ttl := i28,
-                                  protocol := i29,
-                                  source :=
-                                    (Array.make 4#usize [ i30, i31, i32, i33 ]),
-                                  destination :=
-                                    (Array.make 4#usize [ i34, i35, i36, i37 ]),
-                                  options :=
-                                    {
-                                      self.value.options
-                                        with
-                                        «end» := ip.WHOLE_RUN
-                                    }
-                                })))
-                        })
+                          front s1
+                      let s2 := get_mut_back (some front1)
+                      let a := to_slice_mut_back s2
+                      let (s3, to_slice_mut_back1) ←
+                        lift (Array.to_slice_mut a)
+                      let (o3, get_mut_back1) ←
+                        core.slice.Slice.get_mut
+                          (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)
+                          s3 { start := 4#usize, «end» := ip.WHOLE_RUN }
+                      match o3 with
+                      | none =>
+                        let s4 := get_mut_back1 none
+                        let a1 := to_slice_mut_back1 s4
+                        ok (0#usize, { self with header := a1 })
+                      | some back =>
+                        let s4 ←
+                          core.slice.index.Slice.index
+                            (core.slice.index.SliceIndexRangeFromUsizeSlice
+                            Std.U8) head { start := 4#usize }
+                        let back1 ←
+                          core.slice.Slice.copy_from_slice core.marker.CopyU8
+                            back s4
+                        let i10 ← lift (UScalar.cast .U16 payload_length)
+                        let s5 := get_mut_back1 (some back1)
+                        let a1 := to_slice_mut_back1 s5
+                        ok (ip.WHOLE_RUN,
+                          {
+                            self
+                              with
+                              «at» := ip.WHOLE_RUN,
+                              length := ip.WHOLE_RUN,
+                              payload_length := i10,
+                              header := a1,
+                              done := true,
+                              out := (some (core.result.Result.Ok ()))
+                          })
 
 end fictionet_proto_ip
