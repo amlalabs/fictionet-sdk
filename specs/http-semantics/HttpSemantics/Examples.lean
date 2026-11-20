@@ -629,7 +629,7 @@ def elementEndpoint (accept : Bool) : (input : EndpointInput) → EndpointResult
   | .generateBws | .generateTrailers _ | .translateFields _ _ _ _ | .deliverCookies _ |
       .translateHost _ _ _ => []
   | .applyRequest _ | .resourceAction _ _ _ | .proxyRetry _ _ _ _ | .receiveConnectTarget _ |
-      .forwardInterim _ _ | .answerRequest _ => false
+      .forwardInterim _ _ | .answerRequest _ | .afterMessage _ _ => false
   | .sendConnectionOptions _ _ => ([], [])
   | .repeatedTrailerDefinition | .shortBody _ _ _ => (false, false)
   | .serverSupport => fun _ => false

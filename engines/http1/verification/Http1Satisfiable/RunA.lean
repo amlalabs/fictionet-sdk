@@ -63,12 +63,13 @@ noncomputable def engineRun (inputs : Nat → Input) (st0 : State × Option EncS
 the latest when the connection is no longer live. -/
 theorem live_of_dead (r : Run demoCfg demoFacts) (K : Nat) (hd : ∀ n, K ≤ n → (r.state n).live = false) :
     Live r := by
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro n _ _; exact ⟨max n K, Nat.le_max_left _ _, .inr (.inl (hd _ (Nat.le_max_right _ _)))⟩
   · intro n _ _ _ _ _; exact ⟨max n K, Nat.le_max_left _ _, .inl (hd _ (Nat.le_max_right _ _))⟩
   · intro n _ _ _ _; exact ⟨max n K, Nat.le_max_left _ _, .inl (hd _ (Nat.le_max_right _ _))⟩
   · intro n _ _ _ _ _; exact ⟨max n K, Nat.le_max_left _ _, .inl (hd _ (Nat.le_max_right _ _))⟩
   · intro n _ _ _; exact ⟨max n K, Nat.le_max_left _ _, .inr (hd _ (Nat.le_max_right _ _))⟩
+  · intro n _ _ _ _ _ _; exact ⟨max n K, Nat.le_max_left _ _, .inl (hd _ (Nat.le_max_right _ _))⟩
 
 /-- After the connection closed, draining the application FIFO is the only step. -/
 theorem drain_step (st : State × Option EncState) (hf : QueueFits demoCfg st.1) :
@@ -263,7 +264,7 @@ theorem stepA5 : demo.take (a5, none) (inputsA 5) = some ((a6, none), .silent) :
     obtain ⟨e, _, _, rfl⟩ := move_processed hm
     rfl
   have hmove : Move demoCfg demoFacts a5 (inputsA 5) a6 :=
-    Move.processed a5 e5 rfl (by rw [a5_pending]; simp) rfl
+    Move.processed a5 e5 rfl (by rw [a5_pending]; simp) rfl rfl
   refine engine_step (fun o' t' h => ?_) (.move _ _ _ rfl hmove) ?_
   · obtain ⟨ho, _, hm⟩ := transition_move h (by decide) (by decide)
     exact ⟨ho, hmv t' hm⟩

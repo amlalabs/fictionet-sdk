@@ -781,14 +781,19 @@ impl<
         !self.server || (self.errors == 0)
     }
 
-    /// A client that closes while it reads a response reports that
-    /// response incomplete (`abandonResponse`; RFC 9112 8).
+    /// A side that stops reading a message before its end reports that
+    /// message incomplete (`abandonResponse`; RFC 9112 6.3 item 6, 8). A
+    /// rejected request being drained was never delivered, so it is not
+    /// reported.
     fn abandon_response(&mut self) {
-        if self.server {
-            return;
-        }
         if let Read::Body(rd) = self.read {
-            self.abandoned = Some(rd.number);
+            if self.server {
+                if rd.discard {
+                    return;
+                }
+            } else {
+                self.abandoned = Some(rd.number);
+            }
             self.emit(Event::Error {
                 number: rd.number,
                 reason: Error::Incomplete,
