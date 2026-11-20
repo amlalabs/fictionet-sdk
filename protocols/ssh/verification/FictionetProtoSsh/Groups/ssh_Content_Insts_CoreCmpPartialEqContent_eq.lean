@@ -41,4 +41,13 @@ impl_def ssh.Content.Insts.CoreCmpPartialEqContent : core.cmp.PartialEq
     ssh.Content.Insts.CoreCmpPartialEqContent
 }
 
+/-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::cmp::Eq for fictionet_proto_ssh::ssh::Content}]
+    Source: 'protocols/ssh/src/ssh.rs' -/
+@[reducible]
+impl_def ssh.Content.Insts.CoreCmpEq : core.cmp.Eq ssh.Content := {
+  partialEqInst := ssh.Content.Insts.CoreCmpPartialEqContent
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    ssh.Content.Insts.CoreCmpEq
+}
+
 end fictionet_proto_ssh

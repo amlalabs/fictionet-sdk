@@ -8,9 +8,9 @@ public import FictionetCodec.Groups.parse_Span_of
 public import FictionetProtoSsh.Groups.Slice_Insts_CoreCmpPartialEqArray_eq
 public import FictionetProtoSsh.Groups.core_slice_Slice_starts_with
 public import FictionetProtoSsh.Groups.ssh_Error
-public import FictionetProtoSsh.Groups.ssh_Error_Insts_CoreConvertFromFlaw_from
 public import FictionetProtoSsh.Groups.ssh_MAX_VERSION_LINE
 public import FictionetProtoSsh.Groups.ssh_MAX_BANNER_LINE
+public import FictionetProtoSsh.Groups.ssh_Error_Insts_CoreConvertFromFlaw_from
 public import FictionetProtoSsh.Groups.ssh_Identification
 public import FictionetProtoSsh.Groups.ssh_version_part_loop
 public import FictionetProtoSsh.Groups.ssh_line_text_loop

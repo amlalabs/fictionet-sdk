@@ -2,6 +2,12 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
+public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
+public import FictionetProtoSsh.Groups.ssh_Error
+public import FictionetProtoSsh.Groups.ssh_Content
+public import FictionetProtoSsh.Groups.ssh_CUT
+public import FictionetProtoSsh.Groups.ssh_part
+public import FictionetProtoSsh.Groups.ssh_put
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -23,7 +29,7 @@ noncomputable section
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh_connection::TcpIp]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs'
+    Source: 'protocols/ssh/src/ssh/connection.rs'
     Visibility: public -/
 structure ssh_connection.TcpIp where
   host : fictionet_codec.parse.Span
@@ -31,13 +37,167 @@ structure ssh_connection.TcpIp where
   originator : fictionet_codec.parse.Span
   originator_port : Std.U32
 
-/-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::TcpIp}::CODEC::At]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs' -/
-@[discriminant isize]
-inductive ssh_connection.TcpIp.CODEC.At where
-| host : ssh_connection.TcpIp.CODEC.At
-| port : ssh_connection.TcpIp.CODEC.At
-| originator : ssh_connection.TcpIp.CODEC.At
-| originator_port : ssh_connection.TcpIp.CODEC.At
+/-- [fictionet_proto_ssh::ssh_connection::{impl core::clone::Clone for fictionet_proto_ssh::ssh_connection::TcpIp}::clone]:
+    Source: 'protocols/ssh/src/ssh/connection.rs'
+    Visibility: public -/
+def ssh_connection.TcpIp.Insts.CoreCloneClone.clone
+  (self : ssh_connection.TcpIp) : Result ssh_connection.TcpIp := do
+  ok self
+
+/-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::clone::Clone for fictionet_proto_ssh::ssh_connection::TcpIp}]
+    Source: 'protocols/ssh/src/ssh/connection.rs' -/
+@[reducible]
+def ssh_connection.TcpIp.Insts.CoreCloneClone : core.clone.Clone
+  ssh_connection.TcpIp := {
+  clone := ssh_connection.TcpIp.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::marker::Copy for fictionet_proto_ssh::ssh_connection::TcpIp}]
+    Source: 'protocols/ssh/src/ssh/connection.rs' -/
+@[reducible]
+def ssh_connection.TcpIp.Insts.CoreMarkerCopy : core.marker.Copy
+  ssh_connection.TcpIp := {
+  cloneInst := ssh_connection.TcpIp.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh_connection::TcpIp}]
+    Source: 'protocols/ssh/src/ssh/connection.rs' -/
+@[reducible]
+def ssh_connection.TcpIp.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq ssh_connection.TcpIp := {
+}
+
+/-- [fictionet_proto_ssh::ssh_connection::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh_connection::TcpIp> for fictionet_proto_ssh::ssh_connection::TcpIp}::eq]:
+    Source: 'protocols/ssh/src/ssh/connection.rs'
+    Visibility: public -/
+def ssh_connection.TcpIp.Insts.CoreCmpPartialEqTcpIp.eq
+  (self : ssh_connection.TcpIp) (other : ssh_connection.TcpIp) :
+  Result Bool
+  := do
+  if self.port = other.port
+  then
+    if self.originator_port = other.originator_port
+    then
+      let b ←
+        fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.host
+          other.host
+      if b
+      then
+        fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq
+          self.originator other.originator
+      else ok false
+    else ok false
+  else ok false
+
+/-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh_connection::TcpIp> for fictionet_proto_ssh::ssh_connection::TcpIp}]
+    Source: 'protocols/ssh/src/ssh/connection.rs' -/
+@[reducible]
+impl_def ssh_connection.TcpIp.Insts.CoreCmpPartialEqTcpIp : core.cmp.PartialEq
+  ssh_connection.TcpIp ssh_connection.TcpIp := {
+  eq := ssh_connection.TcpIp.Insts.CoreCmpPartialEqTcpIp.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    ssh_connection.TcpIp.Insts.CoreCmpPartialEqTcpIp
+}
+
+/-- [fictionet_proto_ssh::ssh_connection::{impl core::cmp::Eq for fictionet_proto_ssh::ssh_connection::TcpIp}::assert_fields_are_eq]:
+    Source: 'protocols/ssh/src/ssh/connection.rs'
+    Visibility: public -/
+def ssh_connection.TcpIp.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : ssh_connection.TcpIp) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::cmp::Eq for fictionet_proto_ssh::ssh_connection::TcpIp}]
+    Source: 'protocols/ssh/src/ssh/connection.rs' -/
+@[reducible]
+def ssh_connection.TcpIp.Insts.CoreCmpEq : core.cmp.Eq ssh_connection.TcpIp
+  := {
+  partialEqInst := ssh_connection.TcpIp.Insts.CoreCmpPartialEqTcpIp
+  assert_fields_are_eq :=
+    ssh_connection.TcpIp.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::TcpIp}::parse]:
+    Source: 'protocols/ssh/src/ssh/connection.rs'
+    Visibility: public -/
+def ssh_connection.TcpIp.parse
+  (source : Slice Std.U8) («at» : Std.Usize) :
+  Result (core.result.Result (ssh_connection.TcpIp × Std.Usize) ssh.Error)
+  := do
+  let r ← ssh.field source «at» ssh.Content.Binary
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    let (host, at1) := val
+    let r1 ← ssh.uint32 source at1
+    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+    match cf1 with
+    | core.ops.control_flow.ControlFlow.Continue val1 =>
+      let (port, at2) := val1
+      let r2 ← ssh.field source at2 ssh.Content.Binary
+      let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
+      match cf2 with
+      | core.ops.control_flow.ControlFlow.Continue val2 =>
+        let (originator, at3) := val2
+        let r3 ← ssh.uint32 source at3
+        let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
+        match cf3 with
+        | core.ops.control_flow.ControlFlow.Continue val3 =>
+          let (originator_port, at4) := val3
+          ok (core.result.Result.Ok
+            ({ host, port, originator, originator_port }, at4))
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            (ssh_connection.TcpIp × Std.Usize) (core.convert.FromSame
+            ssh.Error) residual
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          (ssh_connection.TcpIp × Std.Usize) (core.convert.FromSame ssh.Error)
+          residual
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        (ssh_connection.TcpIp × Std.Usize) (core.convert.FromSame ssh.Error)
+        residual
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+      (ssh_connection.TcpIp × Std.Usize) (core.convert.FromSame ssh.Error)
+      residual
+
+/-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::TcpIp}::write]:
+    Source: 'protocols/ssh/src/ssh/connection.rs'
+    Visibility: public -/
+def ssh_connection.TcpIp.write
+  (self : ssh_connection.TcpIp) (input : Slice Std.U8) (out : Slice Std.U8)
+  («at» : Std.Usize) :
+  Result ((core.result.Result Std.Usize ssh.Error) × (Slice Std.U8))
+  := do
+  let (r, out1) ← ssh.put_field input self.host out «at» ssh.Content.Binary
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    let (r1, out2) ← ssh.put_uint32 out1 val self.port
+    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+    match cf1 with
+    | core.ops.control_flow.ControlFlow.Continue val1 =>
+      let (r2, out3) ←
+        ssh.put_field input self.originator out2 val1 ssh.Content.Binary
+      let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
+      match cf2 with
+      | core.ops.control_flow.ControlFlow.Continue val2 =>
+        ssh.put_uint32 out3 val2 self.originator_port
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        let r3 ←
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            Std.Usize (core.convert.FromSame ssh.Error) residual
+        ok (r3, out3)
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r2 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          Std.Usize (core.convert.FromSame ssh.Error) residual
+      ok (r2, out2)
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    let r1 ←
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        Std.Usize (core.convert.FromSame ssh.Error) residual
+    ok (r1, out1)
 
 end fictionet_proto_ssh
