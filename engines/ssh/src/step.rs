@@ -57,15 +57,15 @@ pub enum Input<B, N> {
         id: u32,
         accepted: bool,
     },
-    OpenLocal(Box<ChanType<B>>),
+    OpenLocal(ChanType<B>),
     GlobalRequest {
         want_reply: bool,
-        request: Box<GlobalReq<B>>,
+        request: GlobalReq<B>,
     },
     ChannelRequest {
         id: u32,
         want_reply: bool,
-        request: Box<ChanReq<B>>,
+        request: ChanReq<B>,
     },
     SendData {
         id: u32,
@@ -91,7 +91,7 @@ pub enum Input<B, N> {
     },
     ProgramExit {
         id: u32,
-        exit: Box<ChanReq<B>>,
+        exit: ChanReq<B>,
     },
     CloseAfterExit {
         id: u32,
@@ -891,7 +891,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
 
     /// `EngineStep.openLocal` (`SshSpec.openLocal`).
     #[inline(never)]
-    fn on_open_local(&mut self, kind: Box<ChanType<B>>) -> Observation<B, W::Num, W::Material> {
+    fn on_open_local(&mut self, kind: ChanType<B>) -> Observation<B, W::Num, W::Material> {
         if self.closed || !self.ready_room() || !self.connection_active() {
             return Observation::Refused;
         }
@@ -911,7 +911,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             sender: id,
             window,
             max_packet,
-            kind,
+            kind: Box::new(kind),
         };
         if !self.sendable(&m) {
             return Observation::Refused;
@@ -927,7 +927,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
                 peer: None,
                 window,
                 max_packet,
-                kind: kind.clone(),
+                kind: (*kind).clone(),
                 sent: false,
             },
         );
@@ -965,7 +965,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
     fn on_global_request(
         &mut self,
         want_reply: bool,
-        request: Box<GlobalReq<B>>,
+        request: GlobalReq<B>,
     ) -> Observation<B, W::Num, W::Material> {
         if self.closed || !self.ready_room() || !self.connection_active() {
             return Observation::Refused;
@@ -975,7 +975,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         }
         let m = Msg::GlobalRequest {
             want_reply,
-            request,
+            request: Box::new(request),
         };
         if !self.sendable(&m) {
             return Observation::Refused;
@@ -1022,7 +1022,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         &mut self,
         id: u32,
         want_reply: bool,
-        request: Box<ChanReq<B>>,
+        request: ChanReq<B>,
     ) -> Observation<B, W::Num, W::Material> {
         if self.closed || !self.ready_room() || !self.notice_room() {
             return Observation::Refused;
@@ -1040,7 +1040,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             return Observation::Refused;
         }
         // `SshSpec.localRequestValue`: a fresh fake cookie for X11.
-        let (value, real) = match *request {
+        let (value, real) = match request {
             ChanReq::X11Req {
                 single,
                 protocol,
@@ -1266,7 +1266,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
     fn on_program_exit(
         &mut self,
         id: u32,
-        exit: Box<ChanReq<B>>,
+        exit: ChanReq<B>,
     ) -> Observation<B, W::Num, W::Material> {
         if self.closed || !self.ready_room() || !is_exit(&exit) {
             return Observation::Refused;
@@ -1276,7 +1276,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         };
         let peer = match self.channels.get(pos) {
             Some(ch) => {
-                let session = match &*ch.kind {
+                let session = match &ch.kind {
                     ChanType::Session => true,
                     _ => false,
                 };
@@ -1290,7 +1290,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         let m = Msg::ChannelRequest {
             recipient: peer,
             want_reply: false,
-            request: exit,
+            request: Box::new(exit),
         };
         if !self.sendable(&m) {
             return Observation::Refused;
