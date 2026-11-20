@@ -40,14 +40,14 @@ index of its first set bit. -/
     have hlt := BitVec.ctz_lt_iff_ne_zero.mpr hbits
     simpa [BitVec.lt_def] using hlt
   have hpow : 2 ^ bits.bv.ctz.toNat < 2 ^ 64 := Nat.pow_lt_pow_right (by decide) hp
-  have hfield : (bits &&& core.num.U64.wrapping_sub 0#u64 bits).bv =
+  have hfield : (bits &&& U64.wrapping_sub 0#u64 bits).bv =
       BitVec.ofNat 64 (2 ^ bits.bv.ctz.toNat) := by
-    change (bits.bv &&& (core.num.U64.wrapping_sub 0#u64 bits).bv) = _
+    change (bits.bv &&& (U64.wrapping_sub 0#u64 bits).bv) = _
     simpa using isolate bits.bv hbits
   have hleading : (core.num.U64.leading_zeros
-      (bits &&& core.num.U64.wrapping_sub 0#u64 bits)).val = 63 - bits.bv.ctz.toNat := by
+      (bits &&& U64.wrapping_sub 0#u64 bits)).val = 63 - bits.bv.ctz.toNat := by
     change (BitVec.ofNat 32 (Aeneas.Std.BitVec.leadingZeros
-      (bits &&& core.num.U64.wrapping_sub 0#u64 bits).bv)).toNat = _
+      (bits &&& U64.wrapping_sub 0#u64 bits).bv)).toNat = _
     rw [Aeneas.Std.BitVec.leadingZeros, hfield]
     have hpos : 0 < 2 ^ bits.bv.ctz.toNat := Nat.two_pow_pos _
     have hnonzero : BitVec.ofNat 64 (2 ^ bits.bv.ctz.toNat) ≠ 0 := by
