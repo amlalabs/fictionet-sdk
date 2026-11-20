@@ -191,6 +191,27 @@ theorem covered_codes_loop_spec (hb : AsBytes inst bytes) (fb : Slice Parameter)
           sc1.val.length = sc.val.length ∧
           ∀ y, has cov1 y = (has cov y || (w8 p.code == y && coveredBy
             (DhcpEngineSpec.Interface.parametersOfWire (wireOf bytes m)) vendor p)) := by
+        by_cases hz : idx.count.val[p.code.val]! = 0#u8
+        · -- No instance of the code: the row adds nothing (`Index::has`).
+          have hfz : (idx.count.val[p.code.val]! != 0#u8) = false := by simp [hz]
+          have hf : fictionet_proto_dhcp.dhcp.Index.has idx p.code = ok false := by
+            rw [DhcpIndex.has_spec]; simp [hz]
+          have hc : Dhcp.collect (instsOf bytes m) (w8 p.code) = none :=
+            DhcpIndex.has_false (bytes m.payload) m.reading.overload idx p.code hi hf
+          have hany : (DhcpEngineSpec.Interface.parametersOfWire (wireOf bytes m)).any
+              (fun q => q.code == w8 p.code) = false := by
+            rw [parametersOfWire_any]
+            have hopts : (wireOf bytes m).opts (w8 p.code) =
+                Dhcp.collect (instsOf bytes m) (w8 p.code) := rfl
+            simp [optsValid, hopts, hc]
+          refine ⟨sc, cov, ?_, rfl, ?_⟩
+          · rw [covered_codes_loop]
+            simp only [hlt, ↓reduceIte, hp, bind_ok, DhcpIndex.has_spec, hfz, Bool.false_and,
+              Bool.false_eq_true]
+            simp [hi2]
+          · intro y
+            simp [coveredBy, hany]
+        have ht : (idx.count.val[p.code.val]! != 0#u8) = true := by simpa using hz
         by_cases hv : ((p.code != 43#u8) || vendor) = true
         · obtain ⟨sc', hpi, hpl⟩ := parameter_in_spec hb idx sc m p.code hl hroom hmax hi
           cases hany : (DhcpEngineSpec.Interface.parametersOfWire (wireOf bytes m)).any
@@ -199,7 +220,7 @@ theorem covered_codes_loop_spec (hb : AsBytes inst bytes) (fb : Slice Parameter)
             obtain ⟨c', hadd, hc'⟩ := has_add cov p.code
             refine ⟨sc', c', ?_, hpl, ?_⟩
             · rw [covered_codes_loop]
-              simp only [hlt, ↓reduceIte, hp, bind_ok, hv]
+              simp only [hlt, ↓reduceIte, hp, bind_ok, DhcpIndex.has_spec, ht, Bool.true_and, hv]
               simp [hpi, hany, hadd, hi2]
             · intro y
               rw [hc', coveredBy, hv, hany]
@@ -210,14 +231,15 @@ theorem covered_codes_loop_spec (hb : AsBytes inst bytes) (fb : Slice Parameter)
           | false =>
             refine ⟨sc', cov, ?_, hpl, ?_⟩
             · rw [covered_codes_loop]
-              simp only [hlt, ↓reduceIte, hp, bind_ok, hv]
+              simp only [hlt, ↓reduceIte, hp, bind_ok, DhcpIndex.has_spec, ht, Bool.true_and, hv]
               simp [hpi, hany, hi2]
             · intro y
               simp [coveredBy, hany]
         · refine ⟨sc, cov, ?_, rfl, ?_⟩
           · rw [covered_codes_loop]
             simp only [Bool.not_eq_true] at hv
-            simp only [hlt, ↓reduceIte, hp, bind_ok, hv, Bool.false_eq_true]
+            simp only [hlt, ↓reduceIte, hp, bind_ok, DhcpIndex.has_spec, ht, Bool.true_and, hv,
+              Bool.false_eq_true]
             simp [hi2]
           · intro y
             simp only [Bool.not_eq_true] at hv
@@ -320,51 +342,6 @@ theorem vendor_recognized_spec {c : DhcpEngineSpec.ClientConfig} (hb : AsBytes i
     simp [alloc.vec.Vec.index, hsl, this]
 
 /-! ## The subnet mask -/
-
-/-- An address option's value is its address. -/
-theorem value_addr (w : Dhcp.Message) (c : UInt8) (hk : Dhcp.kindOf c = some .addr) :
-    w.value c = (w.addrOpt c).map Dhcp.Value.addr := by
-  unfold Dhcp.Message.addrOpt Dhcp.Message.value
-  cases ho : w.opts c with
-  | none => simp
-  | some v =>
-    simp only [hk, Dhcp.Kind.decode, Dhcp.Kind.lengthOk]
-    by_cases h4 : v.length = 4 <;> simp [h4]
-
-/-- The subnet mask parameter of a message: the one row with code 1. -/
-theorem parametersOfWire_find_mask (w : Dhcp.Message) :
-    (DhcpEngineSpec.Interface.parametersOfWire w).find? (fun p => p.code == 1) =
-      (w.addrOpt 1).map (fun x => ⟨1, .addr x⟩) := by
-  unfold DhcpEngineSpec.Interface.parametersOfWire
-  rw [List.range_eq_range', List.range'_succ, List.range'_succ]
-  have h0 : DhcpEngineSpec.configurationCode (UInt8.ofNat 0) = false := by decide
-  have h1 : DhcpEngineSpec.configurationCode (UInt8.ofNat 1) = true := by decide
-  have hrest : ∀ x ∈ (List.range' 2 254).filterMap (fun n =>
-      let c := UInt8.ofNat n
-      if DhcpEngineSpec.configurationCode c = true then
-        ((w.value c).bind DhcpEngineSpec.Interface.valueOfWire).map (DhcpEngineSpec.Parameter.mk c)
-      else none), ¬ (x.code == 1) = true := by
-    intro x hx
-    obtain ⟨n, hn, hf⟩ := List.mem_filterMap.mp hx
-    rw [List.mem_range'_1] at hn
-    simp only at hf
-    split at hf
-    · obtain ⟨v, -, rfl⟩ := Option.map_eq_some_iff.mp hf
-      simp only [beq_iff_eq]
-      intro e
-      have := congrArg UInt8.toNat e
-      simp [UInt8.toNat_ofNat] at this
-      omega
-    · cases hf
-  simp only [List.filterMap_cons, Nat.reduceAdd, h0, Bool.false_eq_true, ↓reduceIte, h1]
-  have hv1 : w.value (UInt8.ofNat 1) = (w.addrOpt 1).map Dhcp.Value.addr := value_addr w 1 (by decide)
-  rw [hv1]
-  cases hm : w.addrOpt 1 with
-  | none =>
-    simp only [Option.map_none, Option.bind_none]
-    exact List.find?_eq_none.mpr hrest
-  | some x =>
-    simp [DhcpEngineSpec.Interface.valueOfWire]
 
 /-- `mask`: the message's subnet mask parameter when it has one (its
 address, or none for a value that is not one), else the first fallback

@@ -337,138 +337,89 @@ theorem one_second_protocol_receive :
 #print axioms one_second_protocol_defaults
 #print axioms one_second_protocol_receive
 
-/-- Freeze the protocol selection's recorded discovery send origin. -/
-def DiscoveryOriginSelection (s : Dhcp.ClientState) (offer request : Dhcp.Message)
-    (budget : Nat) : Dhcp.ClientState :=
-  { s with
-    phase := .requesting
-    chosen := some offer
-    xid := request.xid
-    unicastLeft := budget
-    lastDst := s.discoverDst
-    broadcastTried := s.discoverDst == Dhcp.limitedBroadcast }
-
-theorem selection_retains_discovery_time (s : Dhcp.ClientState)
-    (offer request : Dhcp.Message) (budget : Nat) :
-    (DiscoveryOriginSelection s offer request budget).sentAt = s.sentAt := rfl
-
-/-- Every protocol selection retains the origin recorded before
-DISCOVER in RFC 2131 section 4.4.1. -/
-theorem selection_preserves_origin {s t : Dhcp.ClientState} {offer : Dhcp.Message}
+/-- Every protocol selection records its DHCPREQUEST's moment as the
+lease origin: RFC 2131 section 4.4.1, "the sum of the time at which the
+original request was sent and the duration of the lease", and sections
+4.4.2 and 4.4.5, "the time at which the client sent the DHCPREQUEST
+message". -/
+theorem selection_records_request_time {s t : Dhcp.ClientState} {offer : Dhcp.Message}
     {now : Nat} {out : List (Dhcp.ClientSend × Dhcp.Message)}
-    (step : Dhcp.ClientStep s (.select offer now) t out) : t.sentAt = s.sentAt := by
+    (step : Dhcp.ClientStep s (.select offer now) t out) : t.sentAt = now := by
   cases step
   rfl
 
-/-- Freeze the former raw rule that replaced the recorded discovery
-origin with the later selecting request's transmission time. -/
-def FormerChooseOffer (c : ClientConfig) (r : Entropy) (s : ClientState) (offer : Message) : ClientState :=
-  scheduleRetry c r (emitClient c
-    { s with
-      phase := .requesting
-      chosen := some offer
-      xid := offer.xid
-      requestAt := s.now
-      tries := 1
-      chooseAt := none } (.select offer))
-
-/-- The former engine rule disagreed with the protocol's retained
-discovery origin whenever selection was delayed. -/
-theorem former_delayed_selection_origin_conflict (c : ClientConfig) (r : Entropy) (s : ClientState)
-    (offer : Message) {before after : Dhcp.ClientState} {wireOffer : Dhcp.Message}
-    {out : List (Dhcp.ClientSend × Dhcp.Message)}
-    (step : Dhcp.ClientStep before (.select wireOffer s.now) after out)
-    (delayed : before.sentAt ≠ s.now) :
-    after.sentAt ≠ (FormerChooseOffer c r s offer).requestAt := by
-  rw [selection_preserves_origin step]
-  exact delayed
-
-/-- The corrected raw selection agrees with every protocol selection
-when their pre-states agree on the recorded discovery send origin. -/
+/-- The engine's selection records the same origin as every protocol
+selection at the same moment. -/
 theorem selection_origin_refines (c : ClientConfig) (r : Entropy) (s : ClientState)
     (offer : Message) {before after : Dhcp.ClientState} {wireOffer : Dhcp.Message}
     {out : List (Dhcp.ClientSend × Dhcp.Message)}
-    (sameOrigin : before.sentAt = s.requestAt)
     (step : Dhcp.ClientStep before (.select wireOffer s.now) after out) :
     after.sentAt = (chooseOffer c r s offer).requestAt := by
-  rw [selection_preserves_origin step]
-  exact sameOrigin
+  rw [selection_records_request_time step]
+  rfl
 
-/-- The existing protocol rejects the former engine's lease origin
-when the offer was selected after discovery. -/
-theorem former_selection_origin_rejected (c : ClientConfig) (r : Entropy) (s : ClientState)
-    (offer : Message) {before after : Dhcp.ClientState} {wireOffer : Dhcp.Message}
-    {out : List (Dhcp.ClientSend × Dhcp.Message)}
-    (sameOrigin : before.sentAt = s.requestAt) (delayed : s.requestAt ≠ s.now)
-    (step : Dhcp.ClientStep before (.select wireOffer s.now) after out) :
-    after.sentAt ≠ (FormerChooseOffer c r s offer).requestAt := by
-  apply former_delayed_selection_origin_conflict c r s offer step
-  rw [sameOrigin]
-  exact delayed
-
-/-- With a five-second selection delay, retaining time zero makes a
-fresh one-second ACK already expired under the recorded discovery origin. -/
-theorem discovery_origin_delayed_selection_expires (s : Dhcp.ClientState)
-    (offer request : Dhcp.Message) (budget : Nat) (origin : s.sentAt = 0)
-    (l : Dhcp.Lease)
-    (valid : Dhcp.LeaseFrom (DiscoveryOriginSelection s offer request budget).sentAt
-      0 oneSecondWire l) :
-    l.expiry = some 1000 ∧ Dhcp.ltT (some 5000) l.expiry = false := by
-  have duration : oneSecondWire.durationOpt 51 = some (.seconds 1) := by decide +kernel
-  have expiry := valid.2.2.1
-  rw [duration] at expiry
-  change l.expiry = some (s.sentAt + 1000 * 1) at expiry
-  rw [origin] at expiry
-  exact ⟨expiry, by rw [expiry]; decide⟩
-
-def FormerSelectedLease : Lease :=
+/-- The lease of a DHCPREQUEST sent five seconds after acquisition began:
+the one-second lease ends one second after that request. -/
+def DelayedSelectionLease : Lease :=
   { oneSecondLease with
     origin := 5000
     t1 := some 5500
     t2 := some 5875
     expires := some 6000 }
 
-/-- The former rule actually produced the later lease origin and expiry
-for a request selected five seconds after acquisition began. -/
-theorem former_selection_lease (c : ClientConfig) (r : Entropy) (s : ClientState)
+/-- A selection five seconds after acquisition began gives the one-second
+lease its full second from the DHCPREQUEST. -/
+theorem delayed_selection_lease (c : ClientConfig) (r : Entropy) (s : ClientState)
     (offer : Message) (now : s.now = 5000) :
-    leaseFrom (FormerChooseOffer c r s offer).requestAt oneSecondMessage =
-      some FormerSelectedLease := by
-  change leaseFrom s.now oneSecondMessage = some FormerSelectedLease
+    leaseFrom (chooseOffer c r s offer).requestAt oneSecondMessage =
+      some DelayedSelectionLease := by
+  change leaseFrom s.now oneSecondMessage = some DelayedSelectionLease
   rw [now]
   decide +kernel
 
-theorem selection_lease_keeps_origin (c : ClientConfig) (r : Entropy) (s : ClientState)
-    (offer : Message) (origin : s.requestAt = 0) :
-    leaseFrom (chooseOffer c r s offer).requestAt oneSecondMessage = some oneSecondLease := by
-  change leaseFrom s.requestAt oneSecondMessage = some oneSecondLease
-  rw [origin]
-  decide +kernel
+/-- The protocol contract takes that lease for a request sent at five
+seconds: expiry is the request's moment plus the lease time. -/
+theorem delayed_selection_lease_conforms (fallback : Dhcp.IPv4) :
+    Dhcp.LeaseFrom 5000 fallback oneSecondWire {
+      addr := DelayedSelectionLease.configuration.address
+      server := DelayedSelectionLease.server
+      t1 := DelayedSelectionLease.t1
+      t2 := DelayedSelectionLease.t2
+      expiry := DelayedSelectionLease.expires } := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  · decide +kernel
+  · have server : oneSecondWire.serverId = some 0xc0000201 := by decide +kernel
+    rw [server]
+    rfl
+  · have duration : oneSecondWire.durationOpt 51 = some (.seconds 1) := by decide +kernel
+    rw [duration]
+    rfl
+  · intro d supplied
+    have absent : oneSecondWire.durationOpt 58 = none := by decide +kernel
+    rw [absent] at supplied
+    cases supplied
+  · intro d supplied
+    have absent : oneSecondWire.durationOpt 59 = none := by decide +kernel
+    rw [absent] at supplied
+    cases supplied
+  · exact Or.inl ⟨by decide, by decide⟩
 
-/-- The protocol contract rejects the former lease's extended expiry;
-the one-second wire lease still counts from the recorded acquisition origin. -/
-theorem former_selection_lease_rejected (fallback : Dhcp.IPv4) :
-    ¬ Dhcp.LeaseFrom 0 fallback oneSecondWire {
-      addr := FormerSelectedLease.configuration.address
-      server := FormerSelectedLease.server
-      t1 := FormerSelectedLease.t1
-      t2 := FormerSelectedLease.t2
-      expiry := FormerSelectedLease.expires } := by
+/-- Timing the lease from the DHCPDISCOVER instead would end it before the
+DHCPREQUEST that asked for it: the protocol contract rejects that lease
+for the same request. -/
+theorem discovery_origin_lease_rejected (fallback : Dhcp.IPv4) :
+    ¬ Dhcp.LeaseFrom 5000 fallback oneSecondWire oneSecondProtocolLease := by
   have duration : oneSecondWire.durationOpt 51 = some (.seconds 1) := by decide +kernel
   intro valid
   have expiry := valid.2.2.1
   rw [duration] at expiry
-  change (some 6000 : Option Nat) = some 1000 at expiry
+  change (some 1000 : Option Nat) = some 6000 at expiry
   contradiction
 
-#print axioms selection_retains_discovery_time
-#print axioms selection_preserves_origin
-#print axioms former_delayed_selection_origin_conflict
+#print axioms selection_records_request_time
 #print axioms selection_origin_refines
-#print axioms former_selection_origin_rejected
-#print axioms discovery_origin_delayed_selection_expires
-#print axioms former_selection_lease
-#print axioms selection_lease_keeps_origin
-#print axioms former_selection_lease_rejected
+#print axioms delayed_selection_lease
+#print axioms delayed_selection_lease_conforms
+#print axioms discovery_origin_lease_rejected
 
 end DhcpEngineSpec.ClientUniversal

@@ -5,6 +5,7 @@ public import FictionetEngineDhcp.Groups.Received
 public import FictionetEngineDhcp.Groups.Facts
 public import FictionetEngineDhcp.Groups.Client
 public import FictionetEngineDhcp.Groups.values_be16
+public import FictionetEngineDhcp.Groups.values_Kind
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -22,6 +23,24 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::received_mask]:
+    Source: 'engines/dhcp/src/lib.rs' -/
+def Client.received_mask
+  {B : Type _} {OFFERS : Std.Usize} {OUT : Std.Usize}
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+  (corecloneCloneInst : core.clone.Clone B) (self : Client B OFFERS OUT)
+  (message : Received B) :
+  Result ((Option Std.U32) × (Client B OFFERS OUT))
+  := do
+  let (b, self1) ←
+    Client.parameter coreconvertAsRefBSliceU8Inst corecloneCloneInst self
+      message 1#u8
+  if b
+  then
+    Client.word coreconvertAsRefBSliceU8Inst corecloneCloneInst self1 message
+      1#u8
+  else ok (none, self1)
+
 /-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::facts]:
     Source: 'engines/dhcp/src/lib.rs' -/
 def Client.facts
@@ -43,7 +62,16 @@ def Client.facts
   let (o3, self4) ←
     Client.duration_option coreconvertAsRefBSliceU8Inst corecloneCloneInst
       self3 message 59#u8
-  ok ({ server_id := o, lease_time := o1, renewal := o2, rebinding := o3 },
-    self4)
+  let (o4, self5) ←
+    Client.received_mask coreconvertAsRefBSliceU8Inst corecloneCloneInst self4
+      message
+  ok
+    ({
+       server_id := o,
+       lease_time := o1,
+       renewal := o2,
+       rebinding := o3,
+       mask := o4
+     }, self5)
 
 end fictionet_engine_dhcp
