@@ -40,7 +40,9 @@ def JoinPermitted (_random : RandomSource) (s : State) (j : Join) : Prop :=
   (∀ a ∈ s.remoteAddresses, a.id = j.remoteId → a.permitted = true) ∧
   (∀ a ∈ s.localAddresses, a.id = j.localId → a.address = j.tuple.localEnd.address)
 
-/-- `startJoin` as it was. -/
+/-- `startJoin` as it was, with the path's `handshakeSentAt` that the JOIN
+retransmission rule (RFC 8684 section 3.2, RFC 9293 section 3.8.3 R2) later
+added to both. -/
 def startJoin (random : RandomSource) (s : State) (j : Join) : State :=
   if s.config.maxSubflows ≤ liveCount s then { s with pendingLocalJoin := some j } else
   let nonce := random.nonces s.nonceDraw
@@ -50,7 +52,7 @@ def startJoin (random : RandomSource) (s : State) (j : Join) : State :=
       pendingLocalJoin := some j
       nextPath := max s.nextPath (j.path + 1) }
   else
-  let p : Path := { id := j.path, tuple := j.tuple, phase := .joinSent, nonce := nonce, localId := j.localId, remoteId := j.remoteId, ownBackup := j.backup, due := some (s.now + 1000), opened := true }
+  let p : Path := { id := j.path, tuple := j.tuple, phase := .joinSent, nonce := nonce, localId := j.localId, remoteId := j.remoteId, ownBackup := j.backup, due := some (s.now + 1000), handshakeSentAt := s.now, opened := true }
   let s := putPath { s with nonceDraw := s.nonceDraw + 1, usedNonces := s.usedNonces ++ [nonce], pendingLocalJoin := none, joinRequired := s.joinRequired.filter (·.1 != j.tuple.remoteEnd) } p
   emit s { path := j.path, tuple := j.tuple, syn := true, ack := false, seq := 0, options := [.joinSyn j.backup j.localId (token s.peerKey) nonce] }
 
