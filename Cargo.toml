@@ -29,10 +29,7 @@ members = [
     "engines/dns",
     "engines/ssh",
     "engines/dhcp",
-    "engines/tcp-shape",
-    "engines/tls-shape",
     "engines/tls-engine",
-    "engines/quic-shape",
 ]
 resolver = "3"
 
