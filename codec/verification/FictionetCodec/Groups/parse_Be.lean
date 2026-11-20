@@ -24,4 +24,63 @@ namespace fictionet_codec
 @[reducible]
 def parse.Be := Unit
 
+/-- [fictionet_codec::parse::{impl core::clone::Clone for fictionet_codec::parse::Be}::clone]:
+    Source: 'codec/src/parse.rs'
+    Visibility: public -/
+def parse.Be.Insts.CoreCloneClone.clone
+  (self : parse.Be) : Result parse.Be := do
+  ok self
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::clone::Clone for fictionet_codec::parse::Be}]
+    Source: 'codec/src/parse.rs' -/
+@[reducible]
+def parse.Be.Insts.CoreCloneClone : core.clone.Clone parse.Be := {
+  clone := parse.Be.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::marker::Copy for fictionet_codec::parse::Be}]
+    Source: 'codec/src/parse.rs' -/
+@[reducible]
+def parse.Be.Insts.CoreMarkerCopy : core.marker.Copy parse.Be := {
+  cloneInst := parse.Be.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::marker::StructuralPartialEq for fictionet_codec::parse::Be}]
+    Source: 'codec/src/parse.rs' -/
+@[reducible]
+def parse.Be.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq parse.Be := {
+}
+
+/-- [fictionet_codec::parse::{impl core::cmp::PartialEq<fictionet_codec::parse::Be> for fictionet_codec::parse::Be}::eq]:
+    Source: 'codec/src/parse.rs'
+    Visibility: public -/
+def parse.Be.Insts.CoreCmpPartialEqBe.eq
+  (self : parse.Be) (other : parse.Be) : Result Bool := do
+  ok true
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::cmp::PartialEq<fictionet_codec::parse::Be> for fictionet_codec::parse::Be}]
+    Source: 'codec/src/parse.rs' -/
+@[reducible]
+impl_def parse.Be.Insts.CoreCmpPartialEqBe : core.cmp.PartialEq parse.Be
+  parse.Be := {
+  eq := parse.Be.Insts.CoreCmpPartialEqBe.eq
+  ne := core.cmp.PartialEq.ne.trait_default parse.Be.Insts.CoreCmpPartialEqBe
+}
+
+/-- [fictionet_codec::parse::{impl core::cmp::Eq for fictionet_codec::parse::Be}::assert_fields_are_eq]:
+    Source: 'codec/src/parse.rs'
+    Visibility: public -/
+def parse.Be.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : parse.Be) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::cmp::Eq for fictionet_codec::parse::Be}]
+    Source: 'codec/src/parse.rs' -/
+@[reducible]
+def parse.Be.Insts.CoreCmpEq : core.cmp.Eq parse.Be := {
+  partialEqInst := parse.Be.Insts.CoreCmpPartialEqBe
+  assert_fields_are_eq := parse.Be.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
 end fictionet_codec

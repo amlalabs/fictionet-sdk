@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Endian
 public import FictionetCodec.Groups.parse_Be
-public import FictionetCodec.Groups.parse_byte_or_zero
-public import FictionetCodec.Groups.parse_shifted_down
+public import FictionetCodec.Groups.parse_Be_Insts_Fictionet_codecParseEndian_number
+public import FictionetCodec.Groups.parse_Be_Insts_Fictionet_codecParseEndian_byte
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

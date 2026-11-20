@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCodec.Groups.layout_List
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -29,36 +28,14 @@ def parse.Span.Insts.CoreCmpPartialEqSpan.eq
   then ok (self.end = other.end)
   else ok false
 
-/-- [fictionet_codec::layout::{impl core::cmp::PartialEq<fictionet_codec::layout::List<T>> for fictionet_codec::layout::List<T>}::eq]:
-    Source: 'codec/src/layout.rs'
-    Visibility: public -/
-def layout.List.Insts.CoreCmpPartialEqList.eq
-  {T : Type _} (self : layout.List T) (other : layout.List T) :
-  Result Bool
-  := do
-  let b ← parse.Span.Insts.CoreCmpPartialEqSpan.eq self.span other.span
-  if b
-  then ok (self.count = other.count)
-  else ok false
-
-/-- Trait implementation: [fictionet_codec::layout::{impl core::cmp::PartialEq<fictionet_codec::layout::List<T>> for fictionet_codec::layout::List<T>}]
-    Source: 'codec/src/layout.rs' -/
+/-- Trait implementation: [fictionet_codec::parse::{impl core::cmp::PartialEq<fictionet_codec::parse::Span> for fictionet_codec::parse::Span}]
+    Source: 'codec/src/parse.rs' -/
 @[reducible]
-impl_def layout.List.Insts.CoreCmpPartialEqList (T : Type _) :
-  core.cmp.PartialEq (layout.List T) (layout.List T) := {
-  eq := layout.List.Insts.CoreCmpPartialEqList.eq
+impl_def parse.Span.Insts.CoreCmpPartialEqSpan : core.cmp.PartialEq parse.Span
+  parse.Span := {
+  eq := parse.Span.Insts.CoreCmpPartialEqSpan.eq
   ne := core.cmp.PartialEq.ne.trait_default
-    (layout.List.Insts.CoreCmpPartialEqList T)
-}
-
-/-- Trait implementation: [fictionet_codec::layout::{impl core::cmp::Eq for fictionet_codec::layout::List<T>}]
-    Source: 'codec/src/layout.rs' -/
-@[reducible]
-impl_def layout.List.Insts.CoreCmpEq (T : Type _) : core.cmp.Eq (layout.List T)
-  := {
-  partialEqInst := layout.List.Insts.CoreCmpPartialEqList T
-  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
-    (layout.List.Insts.CoreCmpEq T)
+    parse.Span.Insts.CoreCmpPartialEqSpan
 }
 
 end fictionet_codec

@@ -2,21 +2,6 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCodec.Groups.emit_PutBytes
-public import FictionetCodec.Groups.parse_Seq
-public import FictionetCodec.Groups.error_Flaw
-public import FictionetCodec.Groups.layout_Layout
-public import FictionetCodec.Groups.parse_Number
-public import FictionetCodec.Groups.layout_Prefixed
-public import FictionetCodec.Groups.layout_Counted
-public import FictionetCodec.Groups.layout_Counted_Insts_Fictionet_codecParseBytewise_full
-public import FictionetCodec.Groups.layout_ParseCountedSpanFlaw_end_closure
-public import FictionetCodec.Groups.parse_Span_Insts_CoreCloneClone_clone
-public import FictionetCodec.Groups.layout_Prefixed_Insts_Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw_show
-public import FictionetCodec.Groups.layout_Prefixed_Insts_Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw_shifted
-public import FictionetCodec.Groups.layout_Prefixed_Insts_Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw_size
-public import FictionetCodec.Groups.parse_Seq_new
-public import FictionetCodec.Groups.layout_Prefixed_Insts_Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw_parser
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -39,77 +24,5 @@ namespace fictionet_codec
     Visibility: public -/
 @[global_simps, irreducible]
 def parse.Span.EMPTY : parse.Span := { start := 0#usize, «end» := 0#usize }
-
-/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, fictionet_codec::parse::Span, fictionet_codec::error::Flaw, fictionet_codec::layout::Counted<Clause0_Parser>, fictionet_codec::parse::Seq<Clause0_Emitter, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::error::Flaw> for fictionet_codec::layout::Prefixed<P>}::EMPTY]
-    Source: 'codec/src/layout.rs'
-    Visibility: public -/
-@[global_simps, irreducible]
-def
-  layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.EMPTY
-  {P : Type _} {Clause0_Value : Type _} {Clause0_Parser : Type _}
-  {Clause0_Emitter : Type _} {Clause0_Clause2_Error : Type _}
-  (LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
-  : layout.Layout P Clause0_Value error.Flaw Clause0_Parser Clause0_Emitter
-  Clause0_Clause2_Error) (parseNumberInst : parse.Number Clause0_Value)
-  : parse.Span :=
-  parse.Span.EMPTY
-
-/-- Trait implementation: [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, fictionet_codec::parse::Span, fictionet_codec::error::Flaw, fictionet_codec::layout::Counted<Clause0_Parser>, fictionet_codec::parse::Seq<Clause0_Emitter, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::error::Flaw> for fictionet_codec::layout::Prefixed<P>}]
-    Source: 'codec/src/layout.rs' -/
-@[reducible]
-def
-  layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw
-  {P : Type _} {Clause0_Value : Type _} {Clause0_Parser : Type _}
-  {Clause0_Emitter : Type _} {Clause0_Clause2_Error : Type _}
-  (LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
-  : layout.Layout P Clause0_Value error.Flaw Clause0_Parser Clause0_Emitter
-  Clause0_Clause2_Error) (parseNumberInst : parse.Number Clause0_Value) :
-  layout.Layout (layout.Prefixed P) parse.Span error.Flaw (layout.Counted
-  Clause0_Parser) (parse.Seq Clause0_Emitter emit.PutBytes) error.Flaw := {
-  EMPTY := ok
-    (layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.EMPTY
-    LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
-    parseNumberInst)
-  coremarkerCopyInst := parse.Span.Insts.CoreMarkerCopy
-  coreconvertFromSelf_ErrorFlawInst := core.convert.FromSame error.Flaw
-  parseParseInst := layout.Counted.Insts.Fictionet_codecParseParseSpanFlaw
-    LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.parseParseInst
-    LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.coreconvertIntoInst
-    LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.parseBytewiseInst
-    parseNumberInst
-  coreconvertIntoInst := core.convert.IntoFrom (core.convert.FromSame
-    error.Flaw)
-  parseBytewiseInst := layout.Counted.Insts.Fictionet_codecParseBytewise
-    LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.parseParseInst
-    LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.coreconvertIntoInst
-    LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.parseBytewiseInst
-    parseNumberInst
-  emitEmitInst := parse.Seq.Insts.Fictionet_codecEmitEmit
-    LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.emitEmitInst
-    emit.PutBytes.Insts.Fictionet_codecEmitEmit
-  parser :=
-    layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.parser
-    LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
-    parseNumberInst
-  emitter :=
-    layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.emitter
-    LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
-    parseNumberInst
-  size :=
-    layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.size
-    LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
-    parseNumberInst
-  shifted :=
-    layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.shifted
-    LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
-    parseNumberInst
-  «show» := fun {V : Type} (viewViewInst : view.View V) =>
-    layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.show
-    LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
-    parseNumberInst viewViewInst
-  read := layout.Layout.read.default (layout.Prefixed P) parse.Span error.Flaw
-    (layout.Counted Clause0_Parser) (parse.Seq Clause0_Emitter emit.PutBytes)
-    error.Flaw
-}
 
 end fictionet_codec
