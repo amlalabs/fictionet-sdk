@@ -1,0 +1,43 @@
+verdict Dnsmasq.dhclientLease false clientIdNotEchoed
+verdict Dnsmasq.dhclientNakPhase1 false clientIdNotEchoed
+verdict Dnsmasq.dhclientNakPhase2 false clientIdNotEchoed,nakBroadcastFlag
+verdict Dnsmasq.dhcpcdDecline true
+verdict Dnsmasq.dhcpcdInform true
+verdict Dnsmasq.dhcpcdLease false secsCopied
+verdict Dnsmasq.dhcpcdNakPhase1 true
+verdict Dnsmasq.dhcpcdNakPhase2 false nakBroadcastFlag
+verdict Dnsmasq.udhcpcDecline true
+verdict Dnsmasq.udhcpcLease false clientIdNotEchoed,releaseDeclineSecs
+verdict IscDhcpd.dhclientLease false clientIdNotEchoed
+verdict IscDhcpd.dhclientNakPhase1 false clientIdNotEchoed
+verdict IscDhcpd.dhclientNakPhase2 false clientIdNotEchoed,nakBroadcastFlag
+verdict IscDhcpd.dhcpcdDecline false secsCopied
+verdict IscDhcpd.dhcpcdInform true
+verdict IscDhcpd.dhcpcdLease false secsCopied
+verdict IscDhcpd.dhcpcdNakPhase1 true
+verdict IscDhcpd.dhcpcdNakPhase2 false nakBroadcastFlag
+verdict IscDhcpd.udhcpcDecline false clientIdNotEchoed,secsCopied,requestSecsDiffers,releaseDeclineSecs
+verdict IscDhcpd.udhcpcLease false clientIdNotEchoed,releaseDeclineSecs
+verdict Kea.dhclientLease true
+verdict Kea.dhclientNakPhase1 true
+verdict Kea.dhclientNakPhase2 true
+verdict Kea.dhclientRebind true
+verdict Kea.dhcpcdDecline true
+verdict Kea.dhcpcdInform true
+verdict Kea.dhcpcdLease true
+verdict Kea.dhcpcdNakPhase1 true
+verdict Kea.dhcpcdNakPhase2 true
+verdict Kea.dhcpcdRebind true
+verdict Kea.udhcpcDecline true
+verdict Kea.udhcpcLease false releaseDeclineSecs
+verdict Kea.udhcpcRebind false releaseDeclineSecs
+verdict Udhcpd.dhclientLease false clientIdNotEchoed,broadcastWhenUnicastPossible
+verdict Udhcpd.dhclientNakPhase1 false clientIdNotEchoed,broadcastWhenUnicastPossible
+verdict Udhcpd.dhclientNakPhase2 false clientIdNotEchoed,broadcastWhenUnicastPossible
+verdict Udhcpd.dhcpcdDecline false broadcastWhenUnicastPossible,requestSecsDiffers
+verdict Udhcpd.dhcpcdInform true
+verdict Udhcpd.dhcpcdLease false broadcastWhenUnicastPossible,requestSecsDiffers
+verdict Udhcpd.dhcpcdNakPhase1 false broadcastWhenUnicastPossible,requestSecsDiffers
+verdict Udhcpd.dhcpcdNakPhase2 false broadcastWhenUnicastPossible,requestSecsDiffers
+verdict Udhcpd.udhcpcDecline false clientIdNotEchoed,broadcastWhenUnicastPossible,releaseDeclineSecs
+verdict Udhcpd.udhcpcLease false clientIdNotEchoed,broadcastWhenUnicastPossible,releaseDeclineSecs

@@ -1,0 +1,93 @@
+verdict Alpine.clientDefault true
+verdict Alpine.curve25519 true
+verdict Alpine.ecdhP256 true
+verdict Alpine.sntrup761 true
+verdict Archlinux.clientDefault true
+verdict Archlinux.curve25519 true
+verdict Archlinux.dh14Sha256 true
+verdict Archlinux.ecdhP256 true
+verdict Azure.clientDefault true
+verdict Azure.dh14Sha256 true
+verdict Bitbucket.clientDefault false softwareVersionMinus
+verdict Bitbucket.curve25519 false softwareVersionMinus
+verdict Bitbucket.dh14Sha1 false softwareVersionMinus
+verdict Bitbucket.dh14Sha256 false softwareVersionMinus
+verdict Bitbucket.ecdhP256 false softwareVersionMinus
+verdict Codeberg.clientDefault true
+verdict Codeberg.curve25519 true
+verdict Codeberg.ecdhP256 true
+verdict Codeberg.sntrup761 true
+verdict Framagit.clientDefault true
+verdict Framagit.curve25519 true
+verdict Framagit.dh14Sha256 true
+verdict Framagit.ecdhP256 true
+verdict Framagit.sntrup761 true
+verdict Gitea.clientDefault true
+verdict Gitea.curve25519 true
+verdict Gitea.dh14Sha1 true
+verdict Gitea.dh14Sha256 true
+verdict Gitea.ecdhP256 true
+verdict Gitee.clientDefault false softwareVersionMinus
+verdict Gitee.curve25519 false softwareVersionMinus
+verdict Gitee.dh14Sha1 false softwareVersionMinus
+verdict Gitee.dh14Sha256 false softwareVersionMinus
+verdict Gitee.ecdhP256 false softwareVersionMinus
+verdict Github.clientDefault true
+verdict Github.curve25519 true
+verdict Github.ecdhP256 true
+verdict Github.sntrup761 true
+verdict Gitlab.clientDefault false softwareVersionMinus
+verdict Gitlab.curve25519 false softwareVersionMinus
+verdict Gitlab.dh14Sha1 false softwareVersionMinus
+verdict Gitlab.dh14Sha256 false softwareVersionMinus
+verdict Gitlab.ecdhP256 false softwareVersionMinus
+verdict Googlesource.clientDefault true
+verdict Googlesource.dh14Sha256 true
+verdict Googlesource.ecdhP256 true
+verdict Haskell.clientDefault true
+verdict Haskell.curve25519 true
+verdict Haskell.sntrup761 true
+verdict Huggingface.clientDefault false softwareVersionMinus
+verdict Huggingface.curve25519 false softwareVersionMinus
+verdict Huggingface.dh14Sha256 false softwareVersionMinus
+verdict Huggingface.ecdhP256 false softwareVersionMinus
+verdict Kde.clientDefault true
+verdict Kde.curve25519 true
+verdict Kernel.clientDefault true
+verdict Kernel.dh14Sha256 true
+verdict Kernel.ecdhP256 true
+verdict Launchpad.clientDefault true
+verdict Launchpad.curve25519 true
+verdict Launchpad.dh14Sha1 true
+verdict Launchpad.ecdhP256 true
+verdict Pagure.clientDefault true
+verdict Pagure.curve25519 true
+verdict Pagure.dh14Sha256 true
+verdict Pagure.ecdhP256 true
+verdict Rebex.clientDefault true
+verdict Rebex.curve25519 true
+verdict Rebex.dh14Sha256 true
+verdict Rebex.ecdhP256 true
+verdict Repoorcz.clientDefault true
+verdict Repoorcz.curve25519 true
+verdict Repoorcz.dh14Sha256 true
+verdict Repoorcz.ecdhP256 true
+verdict Repoorcz.sntrup761 true
+verdict Salsa.clientDefault true
+verdict Salsa.curve25519 true
+verdict Salsa.ecdhP256 true
+verdict Salsa.sntrup761 true
+verdict Savannah.clientDefault true
+verdict Savannah.dh14Sha1 true
+verdict Savannah.dh14Sha256 true
+verdict Savannah.ecdhP256 true
+verdict Sourceforge.clientDefault true
+verdict Sourceforge.ecdhP256 true
+verdict Sourcehut.clientDefault true
+verdict Sourcehut.curve25519 true
+verdict Sourcehut.ecdhP256 true
+verdict Sourcehut.sntrup761 true
+verdict Torproject.clientDefault true
+verdict Torproject.curve25519 true
+verdict Torproject.ecdhP256 true
+verdict Torproject.sntrup761 true
