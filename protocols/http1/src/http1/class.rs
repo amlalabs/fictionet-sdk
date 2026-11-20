@@ -97,18 +97,45 @@ pub(super) fn all<C: Class>(bytes: &[u8]) -> bool {
 /// How many octets a short scan looks at together.
 const LANE: usize = 16;
 
+/// How a scan finds the run's end inside a lane.
+#[derive(Clone, Copy, Debug)]
+pub(super) enum Lanes {
+    /// Every octet of the lane is looked at and the count is read off one
+    /// mask: for a class the compiler compares as a vector, on runs that
+    /// are mostly long.
+    Masked,
+    /// Octet by octet, up to the first octet not in the class: for a class
+    /// looked up in a table, which the compiler cannot compare as a
+    /// vector, or a run that is mostly short.
+    Listed,
+}
+
 /// The count of leading bytes in `C` among the `LANE` bytes of `bytes` from
 /// `from`, which are there. They are copied to an array of that size, so
 /// the compiler may read all of them at once.
 #[inline]
-fn lane<C: Class>(bytes: &[u8], from: usize) -> usize {
+fn lane<C: Class>(bytes: &[u8], from: usize, lanes: Lanes) -> usize {
     let mut window = [0u8; LANE];
     window.copy_from_slice(part(bytes, from, from.wrapping_add(LANE)));
+    if let Lanes::Listed = lanes {
+        let mut i = 0usize;
+        while in_lane::<C>(&window, i) {
+            i = i.wrapping_add(1);
+        }
+        return i;
+    }
+    // One bit per octet in `C`; bit 16, clear, stands for the end of the
+    // lane.
+    let mut ins = 0u32;
     let mut i = 0usize;
-    while in_lane::<C>(&window, i) {
+    while i < LANE {
+        ins |= u32::from(in_lane::<C>(&window, i)) << i;
         i = i.wrapping_add(1);
     }
-    i
+    // The set bits below the lowest clear one, counted by where the
+    // highest of them is.
+    let below = ins & !ins.wrapping_add(1);
+    (32 - below.leading_zeros()) as usize
 }
 
 /// Whether `window` has a byte at `at` and it is in `C`.
@@ -123,13 +150,25 @@ fn in_lane<C: Class>(window: &[u8; LANE], at: usize) -> bool {
 /// How many octets `leading` looks at together.
 const BLOCK: usize = 64;
 
-/// The count of leading bytes of `bytes[from..]` that are in `C`. `leading`
-/// compares a block at a time only where a whole block is left; the last
-/// octets of a slice it would take one by one. Here they are copied into a
-/// block first, and the count is cut to how many there were (the octets
-/// that fill up the block may be in `C`).
+/// The count of leading bytes of `bytes[from..]` that are in `C`, with
+/// masked lanes. `leading` compares a block at a time only where a whole
+/// block is left; the last octets of a slice it would take one by one. Here
+/// they are read a lane at a time.
 #[inline]
 pub(super) fn scan<C: Class>(bytes: &[u8], from: usize) -> usize {
+    scan_by::<C>(bytes, from, Lanes::Masked)
+}
+
+/// `scan` with listed lanes.
+#[inline]
+pub(super) fn scan_listed<C: Class>(bytes: &[u8], from: usize) -> usize {
+    scan_by::<C>(bytes, from, Lanes::Listed)
+}
+
+/// The count of leading bytes of `bytes[from..]` that are in `C`, with
+/// `lanes` for the octets after the last whole block.
+#[inline(always)]
+fn scan_by<C: Class>(bytes: &[u8], from: usize, lanes: Lanes) -> usize {
     let rest = tail(bytes, from);
     if rest.len() >= BLOCK {
         return leading::<C>(rest);
@@ -153,13 +192,13 @@ pub(super) fn scan<C: Class>(bytes: &[u8], from: usize) -> usize {
     let last = rest.len().wrapping_sub(LANE);
     let mut n = 0usize;
     while n < last {
-        let count = lane::<C>(rest, n);
+        let count = lane::<C>(rest, n, lanes);
         if count < LANE {
             return n.wrapping_add(count);
         }
         n = n.wrapping_add(LANE);
     }
-    last.wrapping_add(lane::<C>(rest, last))
+    last.wrapping_add(lane::<C>(rest, last, lanes))
 }
 
 /// DIGIT (`isDigit`).
