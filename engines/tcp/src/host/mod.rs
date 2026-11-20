@@ -1400,7 +1400,11 @@ impl<
         if !self.ip.is_local(&incoming.destination) {
             return self.drop(DropReason::NotLocal);
         }
-        incoming.arrival.broadcast_destination |= incoming.destination.is_group();
+        // Written only when it changes: a store here, just before the
+        // arrival is moved on, would stall the move's reads.
+        if incoming.destination.is_group() {
+            incoming.arrival.broadcast_destination = true;
+        }
         if !valid_envelope(&incoming.arrival) {
             return self.drop(DropReason::Invalid);
         }
