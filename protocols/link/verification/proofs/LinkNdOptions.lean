@@ -1,6 +1,6 @@
 import FictionetProtoLink
 import LinkNdFacts
-import CodecMeaning.Record
+import CodecMeaning.Pull
 import LinkNdKinds
 
 open Aeneas Aeneas.Std Result
