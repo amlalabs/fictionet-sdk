@@ -6,7 +6,7 @@ public import FictionetEngineTls.Groups.record_UsageLimit
 public import FictionetEngineTls.Groups.record_Aead
 public import FictionetEngineTls.Groups.record_nonce
 public import FictionetEngineTls.Groups.record_ProtectError
-public import FictionetEngineTls.Groups.record_content_end_loop
+public import FictionetEngineTls.Groups.record_zero_word
 public import FictionetEngineTls.Groups.record_Opened
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
