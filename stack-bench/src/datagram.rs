@@ -13,7 +13,8 @@ use fictionet_codec::Emit;
 use fictionet_core::net::{self, Network};
 use fictionet_core::{Convert, Down, Holds, Piece, Room, SM, Source, Stack, Time, Up, Wake};
 use fictionet_engine_udp::{
-    Address, Answer, Binding, Command, Config, Datagram, Delivery, Ip, IpInput, IpOutput, Send, Udp,
+    Address, Answer, Binding, Command, Config, Datagram, Delivery, HostUp, Ip, IpInput, IpOutput,
+    Send, Udp,
 };
 use fictionet_proto_ip::ip::{Ipv4 as Ipv4Header, PutIpv4, ReadIpv4, protocol};
 use fictionet_proto_link::ethernet;
@@ -136,40 +137,26 @@ impl UdpLayer {
     }
 
     fn collect(&mut self) {
-        while let Some(answer) = Source::<Answer>::next(&mut *self.udp) {
-            if let Answer::Bound {
-                result: Ok(binding),
-                ..
-            } = answer
-            {
-                self.bound = Some(binding);
+        while let Some(Up(item)) = Source::<Up<HostUp<Packet>>>::next(&mut *self.udp) {
+            match item {
+                HostUp::Answer(answer) => {
+                    if let Answer::Bound {
+                        result: Ok(binding),
+                        ..
+                    } = answer
+                    {
+                        self.bound = Some(binding);
+                    }
+                    self.up.push_back(Up(ToApplication::Answer(answer)));
+                }
+                HostUp::Delivery { delivery, .. } => {
+                    self.up.push_back(Up(ToApplication::Delivery(delivery)));
+                }
             }
-            self.up.push_back(Up(ToApplication::Answer(answer)));
         }
-        while let Some(output) = Source::<IpOutput<Packet>>::next(&mut *self.udp) {
-            self.down.push_back(Down(output));
+        while let Some(output) = Source::<Down<IpOutput<Packet>>>::next(&mut *self.udp) {
+            self.down.push_back(output);
         }
-        if let Some(binding) = self.bound {
-            while let Some(delivery) = self.udp.read(&binding) {
-                self.up.push_back(Up(ToApplication::Delivery(delivery)));
-            }
-        }
-    }
-}
-
-struct Unwrap<'a, I>(&'a mut I);
-
-impl<T, I: Source<Down<T>>> Source<T> for Unwrap<'_, I> {
-    fn next(&mut self) -> Option<T> {
-        self.0.next().map(|Down(item)| item)
-    }
-}
-
-struct UnwrapUp<'a, I>(&'a mut I);
-
-impl<T, I: Source<Up<T>>> Source<T> for UnwrapUp<'_, I> {
-    fn next(&mut self) -> Option<T> {
-        self.0.next().map(|Up(item)| item)
     }
 }
 
@@ -181,7 +168,7 @@ impl SM<Down<Command<Packet>>> for UdpLayer {
     ) -> Option<Time> {
         let mut did = false;
         // The engine takes one command at a time, once its answer is out.
-        while SM::<Command<Packet>>::step(&mut *self.udp, now, &mut Unwrap(inputs)).is_some() {
+        while SM::<Down<Command<Packet>>>::step(&mut *self.udp, now, inputs).is_some() {
             did = true;
             self.collect();
         }
@@ -197,9 +184,13 @@ impl Room<Down<Command<Packet>>> for UdpLayer {
 
 impl SM<Up<IpInput<Packet>>> for UdpLayer {
     fn step<I: Source<Up<IpInput<Packet>>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        let did = SM::<IpInput<Packet>>::step(&mut *self.udp, now, &mut UnwrapUp(inputs));
-        self.collect();
-        did
+        let mut did = false;
+        // The engine takes one datagram at a time, once its verdict is out.
+        while SM::<Up<IpInput<Packet>>>::step(&mut *self.udp, now, inputs).is_some() {
+            did = true;
+            self.collect();
+        }
+        if did { Some(now) } else { None }
     }
 }
 
@@ -550,7 +541,6 @@ impl World {
             options: Packet::new(Vec::new()),
             ttl: None,
             tos: None,
-            id: None,
             dont_fragment: true,
             checksum: true,
         })));
@@ -771,7 +761,6 @@ impl World {
             options: Packet::new(Vec::new()),
             ttl: None,
             tos: None,
-            id: None,
             dont_fragment: true,
             checksum: true,
         }))]);

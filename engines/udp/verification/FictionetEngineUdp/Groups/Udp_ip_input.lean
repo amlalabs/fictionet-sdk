@@ -2,10 +2,10 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.endpoints_Ip
-public import FictionetEngineUdp.Groups.IpInput
 public import FictionetEngineUdp.Groups.Udp
-public import FictionetEngineUdp.Groups.Udp_receive
+public import FictionetEngineUdp.Groups.IpInput
 public import FictionetEngineUdp.Groups.Udp_receive_icmp
+public import FictionetEngineUdp.Groups.Udp_receive
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -34,8 +34,10 @@ def Udp.ip_input
   := do
   match input with
   | IpInput.Datagram p =>
-    Udp.receive fictionet_coreendpointsIpInst coreconvertAsRefBSliceU8Inst self
-      p
+    let (verdict, self1) ←
+      Udp.receive fictionet_coreendpointsIpInst coreconvertAsRefBSliceU8Inst
+        self p
+    ok { self1 with verdict := (some verdict) }
   | IpInput.Icmp e =>
     Udp.receive_icmp fictionet_coreendpointsIpInst coreconvertAsRefBSliceU8Inst
       self e
