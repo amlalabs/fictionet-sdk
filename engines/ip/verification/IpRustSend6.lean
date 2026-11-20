@@ -695,7 +695,7 @@ variable {B : Type} (bytes : B → List U8)
 
 /-- `frame_of` for an IPv6 head of a whole send with no ICMP header: the
 frame for `next` holds the packet `Emits6` asks for. -/
-theorem frame_of6_spec (inst : core.convert.AsRef B (Slice U8)) (next : types.Address)
+theorem frame_of6_spec (inst : core.convert.AsRef B (Slice U8)) (next : fictionet_core.net.header.Address)
     (h : send.Head) (body : types.Held B) (hb : HeldIn bytes body) (now : U64)
     (src dst : U128) (hs : h.source = .V6 src) (hd : h.destination = .V6 dst)
     (m : IpSpec.Machine) (req : IpSpec.Send)
@@ -1126,7 +1126,7 @@ theorem head_of6_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B D
   obtain ⟨a, len, ha, bound, hav⟩ := options_of_spec sl
   unfold send.Ip.head_of
   rw [hd]
-  simp only [types.Address.is_v6, bind_ok, hsl, ha, Bool.true_or]
+  simp only [fictionet_core.endpoints.Address.is_v6, bind_ok, hsl, ha, Bool.true_or]
   cases r.hop_limit with
   | none =>
     refine ⟨⟨r.source, .V6 dst, r.protocol, r.tos, s.hop_limit, true,

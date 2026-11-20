@@ -2,7 +2,8 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Source
-public import FictionetCore.Groups.routes_Address
+public import FictionetCore.Groups.net_header_Address
+public import FictionetCore.Groups.routes_Prefix
 public import FictionetCore.Groups.routes_network
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -38,10 +39,11 @@ def routes.subnet_router6_loop.body
   | some «prefix» =>
     let a1 ← routes.network «prefix»
     match a1 with
-    | routes.Address.V4 _ => ok (cont rest1)
-    | routes.Address.V6 n => if n = a
-                             then ok (done true)
-                             else ok (cont rest1)
+    | net.header.Address.V4 _ => ok (cont rest1)
+    | net.header.Address.V6 n =>
+      if n = a
+      then ok (done true)
+      else ok (cont rest1)
 
 /-- [fictionet_core::routes::subnet_router6]: loop 0:
     Source: 'core/src/routes.rs' -/

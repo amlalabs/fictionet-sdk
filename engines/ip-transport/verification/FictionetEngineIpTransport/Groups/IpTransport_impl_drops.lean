@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.endpoints_Ip
 public import FictionetEngineIp.Groups.buffer_Buffer
 public import FictionetEngineIpTransport.Groups.DropReason
+public import FictionetEngineIpTransport.Groups.DropReason_index
 public import FictionetEngineIpTransport.Groups.IpTransport
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -33,8 +34,7 @@ def IpTransport.impl.drops
   (self : IpTransport B V P H) (reason : DropReason) :
   Result Std.U64
   := do
-  let reason1 := read_discriminant reason
-  let i ← lift (IScalar.hcast .Usize reason1)
+  let i ← DropReason.index reason
   Array.index_usize self.drops i
 
 end fictionet_engine_ip_transport

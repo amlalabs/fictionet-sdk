@@ -3,10 +3,10 @@ module
 public import Aeneas
 public import FictionetCore.Groups.Time
 public import FictionetCore.Groups.deque_Deque
+public import FictionetCore.Groups.net_header_Address
 public import FictionetEngineIp.Groups.buffer_Buffer
 public import FictionetEngineIp.Groups.engine_IcmpOut
 public import FictionetEngineIp.Groups.engine_IdStamps
-public import FictionetEngineIp.Groups.types_Address_is_v6
 public import FictionetEngineIp.Groups.wake_after
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -33,7 +33,7 @@ def wake.Ip.credit_due_of
   (self : engine.Ip B Q S F H) (o : engine.IcmpOutgoing B) :
   Result (Option fictionet_core.Time)
   := do
-  let b ← types.Address.is_v6 o.destination
+  let b ← fictionet_core.endpoints.Address.is_v6 o.destination
   if b && (o.message.kind < 128#u8)
   then
     if self.error_send_credit >= 1000#u64

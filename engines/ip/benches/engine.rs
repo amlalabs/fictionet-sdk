@@ -38,9 +38,9 @@ use std::hint::black_box;
 use divan::Bencher;
 use fictionet_bench_support::{Bench, Pooled};
 use fictionet_codec::parse::Span;
+use fictionet_core::net::Address;
 use fictionet_engine_ip::{
-    Address, Buffer, Config, Held, Ip, LinkCast, List, Local4, Message, Output, Prefix6, Send,
-    Set256,
+    Buffer, Config, Held, Ip, LinkCast, List, Local4, Message, Output, Prefix6, Send, Set256,
 };
 
 fn main() {

@@ -2,7 +2,10 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Source
-public import FictionetCore.Groups.routes_Address
+public import FictionetCore.Groups.net_header_Address
+public import FictionetCore.Groups.routes_Prefix
+public import FictionetCore.Groups.routes_Prefix_Insts_CoreCloneClone_clone
+public import FictionetCore.Groups.routes_Prefix_Insts_CoreCmpPartialEqPrefix_eq
 public import FictionetCore.Groups.routes_same_lead6
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -386,7 +389,7 @@ def routes.RouteTable.erase
 def routes.longer
   {T : Type _} (coremarkerCopyInst : core.marker.Copy T)
   (best : Option (routes.Route T)) (row : Option (routes.Route T))
-  (wanted : routes.Address) :
+  (wanted : net.header.Address) :
   Result (Option (routes.Route T))
   := do
   match row with
@@ -409,7 +412,7 @@ def routes.longer
 @[rust_loop_body]
 def routes.RouteTable.lookup_loop.body
   {T : Type _} {N : Std.Usize} (coremarkerCopyInst : core.marker.Copy T)
-  (self : routes.RouteTable T N) (wanted : routes.Address)
+  (self : routes.RouteTable T N) (wanted : net.header.Address)
   (best : Option (routes.Route T)) («at» : Std.Usize) :
   Result (ControlFlow ((Option (routes.Route T)) × Std.Usize) (Option
     (routes.Route T)))
@@ -428,7 +431,7 @@ def routes.RouteTable.lookup_loop.body
 @[rust_loop]
 def routes.RouteTable.lookup_loop
   {T : Type _} {N : Std.Usize} (coremarkerCopyInst : core.marker.Copy T)
-  (self : routes.RouteTable T N) (wanted : routes.Address)
+  (self : routes.RouteTable T N) (wanted : net.header.Address)
   (best : Option (routes.Route T)) («at» : Std.Usize) :
   Result (Option (routes.Route T))
   := do
@@ -443,7 +446,7 @@ def routes.RouteTable.lookup_loop
 @[reducible]
 def routes.RouteTable.lookup
   {T : Type _} {N : Std.Usize} (coremarkerCopyInst : core.marker.Copy T)
-  (self : routes.RouteTable T N) (wanted : routes.Address) :
+  (self : routes.RouteTable T N) (wanted : net.header.Address) :
   Result (Option (routes.Route T))
   := do
   routes.RouteTable.lookup_loop coremarkerCopyInst self wanted none 0#usize
@@ -471,7 +474,7 @@ def routes.RouteTable.Insts.CoreDefaultDefault {T : Type _} (N : Std.Usize)
     Source: 'core/src/routes.rs' -/
 def routes.aggregate_safe
   {T : Type _} (coremarkerCopyInst : core.marker.Copy T)
-  (aggregate : routes.Prefix) (wanted : routes.Address)
+  (aggregate : routes.Prefix) (wanted : net.header.Address)
   (selected : Option (routes.Route T)) :
   Result Bool
   := do
@@ -491,7 +494,7 @@ def routes.aggregate_safe
 @[rust_loop_body]
 def routes.aggregates_safe_loop.body
   {T : Type _} {G : Type _} (coremarkerCopyInst : core.marker.Copy T)
-  (SourceGPrefixInst : Source G routes.Prefix) (wanted : routes.Address)
+  (SourceGPrefixInst : Source G routes.Prefix) (wanted : net.header.Address)
   (selected : Option (routes.Route T)) (rest : G) :
   Result (ControlFlow G Bool)
   := do
@@ -511,7 +514,7 @@ def routes.aggregates_safe_loop.body
 def routes.aggregates_safe_loop
   {T : Type _} {G : Type _} (coremarkerCopyInst : core.marker.Copy T)
   (SourceGPrefixInst : Source G routes.Prefix) (rest : G)
-  (wanted : routes.Address) (selected : Option (routes.Route T)) :
+  (wanted : net.header.Address) (selected : Option (routes.Route T)) :
   Result Bool
   := do
   loop
@@ -525,7 +528,7 @@ def routes.aggregates_safe_loop
 def routes.aggregates_safe
   {T : Type _} {G : Type _} (coremarkerCopyInst : core.marker.Copy T)
   (SourceGPrefixInst : Source G routes.Prefix) (coremarkerCopyInst1 :
-  core.marker.Copy G) (generated : G) (wanted : routes.Address)
+  core.marker.Copy G) (generated : G) (wanted : net.header.Address)
   (selected : Option (routes.Route T)) :
   Result Bool
   := do
@@ -658,7 +661,7 @@ def routes.Router.lookup
   {T : Type _} {G : Type _} {N : Std.Usize} (coremarkerCopyInst :
   core.marker.Copy T) (SourceGPrefixInst : Source G routes.Prefix)
   (coremarkerCopyInst1 : core.marker.Copy G) (self : routes.Router T G N)
-  (wanted : routes.Address) :
+  (wanted : net.header.Address) :
   Result (Option (routes.Route T))
   := do
   let selected ←

@@ -17,9 +17,10 @@ use crate::engine::{
 };
 use crate::send::{beyond, sent_storage, uncountable};
 use crate::{
-    Address, Buffer, Chain, Config, END, Handle, Held, Ip, Key, LinkCast, Links, List, Local4,
-    Message, Output, Recent, Send, Set256,
+    Buffer, Chain, Config, END, Handle, Held, Ip, Key, LinkCast, Links, List, Local4, Message,
+    Output, Recent, Send, Set256,
 };
+use fictionet_core::net::Address;
 
 #[derive(Clone, Debug)]
 struct Buf(Rc<[u8]>);

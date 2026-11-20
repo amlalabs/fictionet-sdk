@@ -36,27 +36,27 @@ export Library (ok_of_spec)
 /-! ## Addresses -/
 
 /-- The spec's address for a translated one. -/
-def specAddr : routes.Address → AddressesRoutes.Address
+def specAddr : net.header.Address → AddressesRoutes.Address
   | .V4 a => .v4 a.bv
   | .V6 a => .v6 a.bv
 
 /-- The translated address for a spec one. -/
-def codeAddr : AddressesRoutes.Address → routes.Address
+def codeAddr : AddressesRoutes.Address → net.header.Address
   | .v4 b => .V4 ⟨b⟩
   | .v6 b => .V6 ⟨b⟩
 
 @[simp] theorem specAddr_codeAddr (a : AddressesRoutes.Address) : specAddr (codeAddr a) = a := by
   cases a <;> rfl
 
-@[simp] theorem codeAddr_specAddr (a : routes.Address) : codeAddr (specAddr a) = a := by
+@[simp] theorem codeAddr_specAddr (a : net.header.Address) : codeAddr (specAddr a) = a := by
   cases a <;> rfl
 
 /-- The width of a translated address's family. -/
-def codeWidth : routes.Address → Nat
+def codeWidth : net.header.Address → Nat
   | .V4 _ => 32
   | .V6 _ => 128
 
-@[simp] theorem specAddr_width (a : routes.Address) : (specAddr a).width = codeWidth a := by
+@[simp] theorem specAddr_width (a : net.header.Address) : (specAddr a).width = codeWidth a := by
   cases a <;> rfl
 
 /-! ## Prefixes -/

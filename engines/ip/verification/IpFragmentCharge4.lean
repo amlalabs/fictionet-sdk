@@ -156,7 +156,7 @@ theorem oldest_sent_charges_spec {Draft : Type} {Q S F H : Usize} (inst : buffer
 /-- A fragment's charge (`fragment_charge`): its transmit queue row and,
 when the history keeps it, the prefix a quote covers (`IpSpec.quoteRoom`
 of its family). -/
-theorem fragment_charge_any (next : types.Address) (wire : U64) (kept ipv6 : Bool)
+theorem fragment_charge_any (next : fictionet_core.net.header.Address) (wire : U64) (kept ipv6 : Bool)
     (small : wire.val + 1250 < 2 ^ 64) :
     ∃ c, send.fragment_charge next wire kept ipv6 = ok c ∧
       c.val = 1 + (addr next).length + wire.val +
@@ -196,7 +196,7 @@ theorem fragment_charge_any (next : types.Address) (wire : U64) (kept ipv6 : Boo
     · simp only [cv, yv, rv, xv, av, wv]; simp; omega
 
 /-- An IPv4 fragment's charge (`fragment_charge`, ipv6 false). -/
-theorem fragment_charge_spec (next : types.Address) (wire : U64) (kept : Bool)
+theorem fragment_charge_spec (next : fictionet_core.net.header.Address) (wire : U64) (kept : Bool)
     (small : wire.val < 2 ^ 32) :
     ∃ c, send.fragment_charge next wire kept false = ok c ∧
       c.val = 1 + (addr next).length + wire.val +
@@ -206,7 +206,7 @@ theorem fragment_charge_spec (next : types.Address) (wire : U64) (kept : Bool)
 /-- The charge loop of `transmit_fragments` from fragment `k`: the dropped
 rows pass through and every fragment `j` from `k` on adds its charge, its
 wire length the header of its kind plus its data. -/
-theorem transmit_fragments_loop0_spec (next : types.Address) (fe le : Usize) (L F T c : U64)
+theorem transmit_fragments_loop0_spec (next : fictionet_core.net.header.Address) (fe le : Usize) (L F T c : U64)
     (history : Bool) (d : send.Dropped) (fe60 : fe.val ≤ 60) (le60 : le.val ≤ 60)
     (hT : 0 < T.val) (hL : L.val < 2 ^ 32) (hF : F.val < 2 ^ 32) (hT32 : T.val < 2 ^ 32)
     (hc : c.val < 2 ^ 16)

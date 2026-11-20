@@ -71,7 +71,7 @@ theorem count_holds (t : routes.RouteTable T N) (l : List (routes.Route T)) (h :
 /-! ## Pure longest match -/
 
 /-- One step of the scan: keep `best` unless `r` covers `a` with a longer prefix. -/
-def step (a : routes.Address) (best : Option (routes.Route T)) (r : routes.Route T) :
+def step (a : net.header.Address) (best : Option (routes.Route T)) (r : routes.Route T) :
     Option (routes.Route T) :=
   if AddressesRoutes.contains (specPrefix r.prefix) (specAddr a) then
     match best with
@@ -80,17 +80,17 @@ def step (a : routes.Address) (best : Option (routes.Route T)) (r : routes.Route
   else best
 
 /-- The route a scan of `l` keeps for `a`. -/
-def pick (l : List (routes.Route T)) (a : routes.Address) : Option (routes.Route T) :=
+def pick (l : List (routes.Route T)) (a : net.header.Address) : Option (routes.Route T) :=
   l.foldl (step a) none
 
 /-- What a scan of the prefix `p` of the rows has found so far. -/
-def Found (a : routes.Address) (p : List (routes.Route T)) : Option (routes.Route T) → Prop
+def Found (a : net.header.Address) (p : List (routes.Route T)) : Option (routes.Route T) → Prop
   | none => ∀ r ∈ p, AddressesRoutes.contains (specPrefix r.prefix) (specAddr a) = false
   | some r => r ∈ p ∧ AddressesRoutes.contains (specPrefix r.prefix) (specAddr a) = true ∧
       ∀ o ∈ p, AddressesRoutes.contains (specPrefix o.prefix) (specAddr a) = true →
         o.prefix.length.val ≤ r.prefix.length.val
 
-theorem found_step (a : routes.Address) (p : List (routes.Route T)) (best : Option (routes.Route T))
+theorem found_step (a : net.header.Address) (p : List (routes.Route T)) (best : Option (routes.Route T))
     (x : routes.Route T) (h : Found a p best) : Found a (p ++ [x]) (step a best x) := by
   unfold step
   by_cases hc : AddressesRoutes.contains (specPrefix x.prefix) (specAddr a) = true
@@ -133,7 +133,7 @@ theorem found_step (a : routes.Address) (p : List (routes.Route T)) (best : Opti
       · exact hmax o ho hco
       · simp at ho; subst ho; rw [hf] at hco; cases hco
 
-theorem found_pick (a : routes.Address) (l : List (routes.Route T)) : Found a l (pick l a) := by
+theorem found_pick (a : net.header.Address) (l : List (routes.Route T)) : Found a l (pick l a) := by
   unfold pick
   induction l using List.reverseRecOn with
   | nil => intro r hr; cases hr
@@ -142,7 +142,7 @@ theorem found_pick (a : routes.Address) (l : List (routes.Route T)) : Found a l 
     exact found_step a p _ x ih
 
 /-- The scan's result is a longest match in the spec's sense (RFC 4632 5.1). -/
-theorem pick_longest (a : routes.Address) (l : List (routes.Route T)) (hv : ∀ r ∈ l, RouteValid r) :
+theorem pick_longest (a : net.header.Address) (l : List (routes.Route T)) (hv : ∀ r ∈ l, RouteValid r) :
     AddressesRoutes.LongestMatch (l.map specRoute) (specAddr a) ((pick l a).map specRoute) := by
   have hf := found_pick a l
   cases hp : pick l a with
@@ -239,11 +239,11 @@ theorem held_get (t : routes.RouteTable T N) (l : List (routes.Route T)) (h : Ho
     List.getElem?_eq_getElem hlen, List.getElem?_eq_getElem hi] at e
   simpa using e
 
-theorem longer_none (copy : core.marker.Copy T) (best : Option (routes.Route T)) (a : routes.Address) :
+theorem longer_none (copy : core.marker.Copy T) (best : Option (routes.Route T)) (a : net.header.Address) :
     routes.longer copy best none a = ok best := rfl
 
 theorem longer_spec (copy : core.marker.Copy T) (best : Option (routes.Route T)) (r : routes.Route T)
-    (hr : RouteValid r) (a : routes.Address) :
+    (hr : RouteValid r) (a : net.header.Address) :
     routes.longer copy best (some r) a = ok (step a best r) := by
   have hc := contains_spec _ hr a
   unfold step
@@ -259,7 +259,7 @@ theorem longer_spec (copy : core.marker.Copy T) (best : Option (routes.Route T))
         simp [routes.longer, hc, hcv, this, hl]
 
 theorem lookup_loop_spec (copy : core.marker.Copy T) (t : routes.RouteTable T N)
-    (l : List (routes.Route T)) (h : Holds t l) (a : routes.Address) :
+    (l : List (routes.Route T)) (h : Holds t l) (a : net.header.Address) :
     ∀ (k : Nat) (at' : Usize) (best : Option (routes.Route T)),
       l.length - at'.val = k → at'.val ≤ l.length → best = pick (l.take at'.val) a →
       routes.RouteTable.lookup_loop copy t a best at' = ok (pick l a) := by
@@ -293,7 +293,7 @@ theorem lookup_loop_spec (copy : core.marker.Copy T) (t : routes.RouteTable T N)
     exact this
 
 theorem lookup_spec (copy : core.marker.Copy T) (t : routes.RouteTable T N)
-    (l : List (routes.Route T)) (h : Holds t l) (a : routes.Address) :
+    (l : List (routes.Route T)) (h : Holds t l) (a : net.header.Address) :
     routes.RouteTable.lookup copy t a = ok (pick l a) := by
   unfold routes.RouteTable.lookup
   exact lookup_loop_spec copy t l h a _ 0#usize none rfl (Nat.zero_le _) rfl

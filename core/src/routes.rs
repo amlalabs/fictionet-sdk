@@ -13,17 +13,8 @@
 //! into the table. Only routes are stored, in `N` fixed rows.
 
 use crate::Source;
+use crate::net::Address;
 use crate::table::Matches;
-
-/// An IPv4 or IPv6 address, as the number its bytes spell big-endian
-/// (RFC 791 3.1, RFC 4291 2).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Address {
-    /// An IPv4 address.
-    V4(u32),
-    /// An IPv6 address.
-    V6(u128),
-}
 
 /// The addresses whose first `length` bits are those of `address`
 /// (RFC 4632 3.1, RFC 4291 2.3). The bits after `length` are kept but never

@@ -436,15 +436,16 @@ theorem too_big6_named {Draft : Type} {draft : Draft → List U8} {Q S F H : Usi
         (m.pathEntry true (a16 i3) (a16 i4) 0 (conf s.config Q S F H).mtu6).mtu := by
     rw [lowV, entryV, UScalar.lt_equiv, cold]
   -- The charges.
-  have oct6 : ∀ a : types.Address, isV6 a = true → a.octets = ok 16#u64 := by
+  have oct6 : ∀ a : fictionet_core.net.header.Address, isV6 a = true →
+      fictionet_core.endpoints.Address.octets a = ok 16#u64 := by
     intro a ha; cases a with
     | V4 _ => simp [isV6] at ha
     | V6 _ => rfl
-  have thirtyThree : ∀ a b : types.Address, isV6 a = true → isV6 b = true →
+  have thirtyThree : ∀ a b : fictionet_core.net.header.Address, isV6 a = true → isV6 b = true →
       (do
-        let i5 ← a.octets
+        let i5 ← fictionet_core.endpoints.Address.octets a
         let i6 ← 1#u64 + i5
-        let i7 ← b.octets
+        let i7 ← fictionet_core.endpoints.Address.octets b
         i6 + i7 : Result U64) = ok 33#u64 := by
     intro a b ha hb
     rw [oct6 a ha, oct6 b hb]
@@ -455,18 +456,18 @@ theorem too_big6_named {Draft : Type} {draft : Draft → List U8} {Q S F H : Usi
     apply UScalar.eq_of_val_eq
     simp at xv yv ⊢; omega
   obtain ⟨added, hadded, addedv⟩ : ∃ a : U64, (if at_ ≥ H then do
-      let i5 ← e.source.octets
+      let i5 ← fictionet_core.endpoints.Address.octets e.source
       let i6 ← 1#u64 + i5
-      let i7 ← e.destination.octets
+      let i7 ← fictionet_core.endpoints.Address.octets e.destination
       i6 + i7
     else ok 0#u64) = ok a ∧ a.val = if at_ ≥ H then 33 else 0 := by
     split
     · exact ⟨33#u64, thirtyThree _ _ srcV6 dstV6, rfl⟩
     · exact ⟨0#u64, rfl, rfl⟩
   obtain ⟨nc, hnc, ncv⟩ : ∃ a : U64, (if red < UScalar.cast .U64 e.mtu then do
-      let i5 ← e.source.octets
+      let i5 ← fictionet_core.endpoints.Address.octets e.source
       let i6 ← 1#u64 + i5
-      let i7 ← e.destination.octets
+      let i7 ← fictionet_core.endpoints.Address.octets e.destination
       i6 + i7
     else ok 0#u64) = ok a ∧ a.val = if red < UScalar.cast .U64 e.mtu then 33 else 0 := by
     split
@@ -854,7 +855,7 @@ variable {B : Type} (bytes : B → List U8)
 /-- A bounded IPv6 packet's control and two copies of its message are far
 below a `u64`. -/
 theorem control6_storage_small (packet : B) (at_ : receive6.Walking) (position : Usize)
-    (src dst : U128) (hop : U8) (spec : Option types.Address)
+    (src dst : U128) (hop : U8) (spec : Option fictionet_core.net.header.Address)
     (hin : ControlIn bytes (builtControl6 packet at_ position src dst hop spec))
     (bounded : at_.limit.val ≤ 2 ^ 32 + 39) :
     (control bytes (builtControl6 packet at_ position src dst hop spec)).storage +

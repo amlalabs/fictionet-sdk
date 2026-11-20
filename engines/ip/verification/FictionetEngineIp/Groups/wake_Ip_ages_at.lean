@@ -3,10 +3,10 @@ module
 public import Aeneas
 public import FictionetCore.Groups.Time
 public import FictionetCore.Groups.Time_earliest
+public import FictionetCore.Groups.net_header_Address
 public import FictionetEngineIp.Groups.buffer_Buffer
 public import FictionetEngineIp.Groups.engine_PathMtu
 public import FictionetEngineIp.Groups.engine_IdStamps
-public import FictionetEngineIp.Groups.types_Address_is_v6
 public import FictionetEngineIp.Groups.types_Rows_impl_len
 public import FictionetEngineIp.Groups.engine_copy_path
 public import FictionetEngineIp.Groups.wake_after
@@ -43,7 +43,7 @@ def wake.Ip.ages_at
   | none => ok none
   | some age =>
     let age1 ← lift (UScalar.cast .U64 age)
-    let ipv6 ← types.Address.is_v6 e.destination
+    let ipv6 ← fictionet_core.endpoints.Address.is_v6 e.destination
     let enabled ←
       if ipv6
       then ok self.config.discover6

@@ -56,7 +56,7 @@ public import FictionetEngineDhcp.Groups.Client_impl_phase
 public import FictionetEngineDhcp.Groups.Client_impl_now
 public import FictionetEngineDhcp.Groups.Client_address
 public import FictionetEngineDhcp.Groups.Client_queued
-public import FictionetEngineDhcp.Groups.earliest
+public import FictionetEngineDhcp.Groups.moment
 public import FictionetEngineDhcp.Groups.Client_inform_wake
 public import FictionetEngineDhcp.Groups.Client_lease_wake
 public import FictionetEngineDhcp.Groups.Client_impl_config

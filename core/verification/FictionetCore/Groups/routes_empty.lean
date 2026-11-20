@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Source
-public import FictionetCore.Groups.routes_Address
+public import FictionetCore.Groups.routes_Prefix
 public import FictionetCore.Groups.routes_Interface6
 public import FictionetCore.Groups.routes_Node6
 public import FictionetCore.Groups.routes_assignments_valid6_loop_body
