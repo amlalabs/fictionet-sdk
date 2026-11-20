@@ -3,6 +3,7 @@
 use fictionet_codec::{Fed, layout::Layout};
 use fictionet_proto_tls::body::{self, Body, ErrorKind};
 use fictionet_proto_tls::tls::*;
+use fictionet_pz::Read;
 
 #[path = "../../../codec/tests/drive/mod.rs"]
 mod drive;
@@ -25,13 +26,13 @@ fn published_hellos_decode_fields_and_encode_the_published_bytes() {
     let client = support::hex(support::CLIENT_HELLO);
     let server = support::hex(support::SERVER_HELLO);
     for (wire, kind, size) in [(&client, 1, 192), (&server, 2, 86)] {
-        let envelope = parse::<Handshake>(wire).unwrap();
+        let (envelope, rest) = Handshake::read(wire).unwrap();
+        assert_eq!(rest, [0u8; 0]);
         assert_eq!(envelope.kind, kind);
         assert_eq!(envelope.body.len(), size);
-        assert_eq!(
-            drive::emit_in(Handshake::emitter(&envelope, wire).unwrap(), 7),
-            *wire
-        );
+        let mut written = envelope.header().unwrap().to_vec();
+        written.extend_from_slice(envelope.body);
+        assert_eq!(written, *wire);
     }
     let bytes = &client[4..];
     let hello = parse::<ClientHello13>(bytes).unwrap();
@@ -62,22 +63,15 @@ fn published_hello_fields_survive_every_single_split() {
         (support::hex(support::CLIENT_HELLO), 1),
         (support::hex(support::SERVER_HELLO), 2),
     ] {
-        for split in 0..=wire.len() {
-            let values =
-                drive::run(Handshake::parser(), &[&wire[..split], &wire[split..]]).unwrap();
-            let Some(Fed::Last(message)) = values.last() else {
-                panic!("the handshake must complete");
-            };
-            assert_eq!(message.kind, kind);
-            assert_eq!(message.body.len(), wire.len() - 4);
-        }
+        let (message, rest) = Handshake::read(&wire).unwrap();
+        assert_eq!(rest, [0u8; 0]);
+        assert_eq!(message.kind, kind);
+        assert_eq!(message.body.len(), wire.len() - 4);
         for cut in 0..wire.len() {
-            if let Ok(events) = drive::run(Handshake::parser(), &[&wire[..cut]]) {
-                assert!(
-                    !events.iter().any(Fed::is_last),
-                    "cut {cut} completed a truncated handshake"
-                );
-            }
+            assert!(
+                Handshake::read(&wire[..cut]).is_err(),
+                "cut {cut} completed a truncated handshake"
+            );
         }
     }
 }
@@ -176,7 +170,8 @@ fn server_hello_requires_at_least_six_extension_octets() {
 fn plaintext_record_receivers_ignore_the_legacy_record_version() {
     // RFC 8446 section 5.1 and Appendix D require ignoring this received field.
     let wire = [22, 0x7f, 0xff, 0, 1, 1];
-    let record = parse::<PlaintextRecord>(&wire).unwrap();
+    let (record, rest) = PlaintextRecord::read(&wire).unwrap();
+    assert_eq!(rest, [0u8; 0]);
     assert_eq!(record.legacy_version, 0x7fff);
     assert_eq!(record.fragment.len(), 1);
     let header = parse::<RecordHeader>(&wire[..5]).unwrap();

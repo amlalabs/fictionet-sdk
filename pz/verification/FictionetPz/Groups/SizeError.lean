@@ -18,7 +18,6 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_pz
-
 /-- [fictionet_pz::SizeError]
     Source: 'pz/src/lib.rs'
     Visibility: public -/

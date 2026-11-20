@@ -33,6 +33,8 @@ use fictionet_codec::parse::{Be, Fed, Parse, Seq, Span, Uint};
 use fictionet_codec::view::{Name, Place, Value, View};
 use fictionet_codec::{Flaw, layout};
 use fictionet_core::{SM, Source, Time};
+use fictionet_pz::network_endian::{U16, U24};
+use fictionet_pz::{Choice, FromBytes, IntoBytes};
 
 /// A violation of a TLS wire structure.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -313,19 +315,92 @@ layout! {
     }
 }
 
-layout! {
-    /// A plaintext record. Its version field is read but not checked.
-    pub struct PlaintextRecord else Error {
-        /// Record content type as carried on the wire.
-        content_type: u8 where (20..=24, else Error::Value),
-        /// Legacy version field from the wire, ignored on receipt (RFC 8446 section 5.1).
-        legacy_version: u16 be,
-        /// Declared byte length of the following data.
-        length: u16 be where (0..=16384, else Error::Length)
-            where { length != 0 || content_type == 23, else Error::Length } covers {
-            /// Span of the plaintext record fragment.
-            fragment: bytes,
-        },
+/// The input ends inside a record or a handshake message.
+const CUT: Error = Error::Shape(Flaw::Cut);
+
+/// The five octets before a plaintext record's fragment (RFC 8446 section 5.1).
+#[derive(FromBytes, IntoBytes, Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(C)]
+pub struct PlaintextHeader {
+    /// Record content type as carried on the wire.
+    pub content_type: u8,
+    /// Legacy version field from the wire.
+    pub legacy_version: U16,
+    /// Byte length of the fragment.
+    pub length: U16,
+}
+
+/// A plaintext record (RFC 8446 section 5.1). The fragment stays in the
+/// caller's octets; the version field is read but not checked.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PlaintextRecord<'a> {
+    /// Record content type, 20 to 24.
+    pub content_type: u8,
+    /// Legacy version field from the wire, ignored on receipt.
+    pub legacy_version: u16,
+    /// The fragment: at most 16384 octets, and empty only for application data.
+    pub fragment: &'a [u8],
+}
+
+impl<'a> fictionet_pz::Read<'a> for PlaintextRecord<'a> {
+    type Error = Error;
+    #[inline]
+    fn read(source: &'a [u8]) -> Result<(Self, &'a [u8]), Error> {
+        let Some((head, rest)) = fictionet_pz::split::<5>(source) else {
+            return Err(CUT);
+        };
+        let header = PlaintextHeader::pz_read(head);
+        let content_type = header.content_type;
+        let length = header.length.get();
+        if content_type < 20 || content_type > 24 {
+            return Err(Error::Value);
+        }
+        if length > 16384 || (length == 0 && content_type != 23) {
+            return Err(Error::Length);
+        }
+        match fictionet_pz::cover::<fictionet_pz::All<'a, Error>>(
+            rest,
+            usize::from(length),
+            CUT,
+            Error::Length,
+        ) {
+            Ok((fragment, after)) => Ok((
+                Self {
+                    content_type,
+                    legacy_version: header.legacy_version.get(),
+                    fragment: fragment.octets,
+                },
+                after,
+            )),
+            Err(e) => Err(e),
+        }
+    }
+}
+
+impl PlaintextRecord<'_> {
+    /// The five octets before the fragment: send them, then the fragment.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Value`] for a content type outside 20 to 24;
+    /// [`Error::Length`] for a fragment over 16384 octets, or an empty one
+    /// that is not application data.
+    #[inline]
+    pub fn header(&self) -> Result<[u8; 5], Error> {
+        let content_type = self.content_type;
+        let length = self.fragment.len();
+        if content_type < 20 || content_type > 24 {
+            return Err(Error::Value);
+        }
+        if length > 16384 || (length == 0 && content_type != 23) {
+            return Err(Error::Length);
+        }
+        Ok(PlaintextHeader {
+            content_type,
+            legacy_version: U16::new(self.legacy_version),
+            length: U16::new(length as u16),
+        }
+        .pz_write())
     }
 }
 
@@ -344,15 +419,83 @@ layout! {
     }
 }
 
-layout! {
-    /// A handshake envelope. Its body is read with the corresponding
-    /// message layout and negotiated TLS version, independently of records.
-    pub struct Handshake {
-        /// Handshake message type.
-        kind: u8,
-        /// Span of the complete handshake message body.
-        body: bytes(Uint24),
+/// A handshake message (RFC 8446 section 4): its type and its body, which
+/// stays in the caller's octets. The body is read with the layout for its
+/// type and the negotiated version, independently of records.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Handshake<'a> {
+    /// Handshake message type.
+    pub kind: u8,
+    /// The body, the octets the 24-bit length counts.
+    pub body: &'a [u8],
+}
+
+impl<'a> fictionet_pz::Read<'a> for Handshake<'a> {
+    type Error = Error;
+    #[inline]
+    fn read(source: &'a [u8]) -> Result<(Self, &'a [u8]), Error> {
+        let Some((head, rest)) = fictionet_pz::split::<1>(source) else {
+            return Err(CUT);
+        };
+        let kind = head[0];
+        match fictionet_pz::take_prefixed::<3, U24>(rest) {
+            Some((body, after)) => Ok((Self { kind, body }, after)),
+            None => Err(CUT),
+        }
     }
+}
+
+impl Handshake<'_> {
+    /// The four octets before the body: send them, then the body.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Length`] for a body of 2^24 octets or more.
+    #[inline]
+    pub const fn header(&self) -> Result<[u8; 4], Error> {
+        let length = self.body.len();
+        if length > 0xff_ffff {
+            return Err(Error::Length);
+        }
+        let n = U24::new(length as u32);
+        Ok([self.kind, n.0[0], n.0[1], n.0[2]])
+    }
+}
+
+/// The OCSP response a TLS 1.3 certificate entry staples (RFC 6066
+/// section 8): `opaque OCSPResponse<1..2^24-1>`, left in the caller's octets.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StapledOcsp<'a> {
+    /// The DER OCSP response, at least one octet.
+    pub response: &'a [u8],
+}
+
+impl<'a> fictionet_pz::Read<'a> for StapledOcsp<'a> {
+    type Error = Error;
+    #[inline]
+    fn read(source: &'a [u8]) -> Result<(Self, &'a [u8]), Error> {
+        match fictionet_pz::take_prefixed::<3, U24>(source) {
+            Some((response, after)) => {
+                if response.is_empty() {
+                    Err(Error::Length)
+                } else {
+                    Ok((Self { response }, after))
+                }
+            }
+            None => Err(CUT),
+        }
+    }
+}
+
+/// The status of a TLS 1.3 certificate entry (RFC 8446 section 4.4.2.1):
+/// a `CertificateStatus` whose one status type is OCSP. Another type is
+/// [`Error::Value`].
+#[derive(Choice, Clone, Copy, Debug, PartialEq, Eq)]
+#[pz(tag = u8, error = Error, short = CUT, unknown = Error::Value)]
+pub enum EntryStatus<'a> {
+    /// `ocsp(1)`: one OCSP response.
+    #[pz(tag = 1)]
+    Ocsp(StapledOcsp<'a>),
 }
 
 layout! {
@@ -2457,15 +2600,16 @@ mod tests {
         Ok(())
     }
 
+    /// A handshake message's octets, written with `Handshake::header` and
+    /// read back with `Handshake::read`.
     fn handshake(kind: u8, body: &[u8]) -> Result<Vec<u8>, Error> {
-        Ok(check::<Handshake, _, _>(
-            Handshake {
-                kind,
-                body: span(body),
-            },
-            body,
-        )?
-        .0)
+        let message = Handshake { kind, body };
+        let mut wire = message.header()?.to_vec();
+        wire.extend_from_slice(body);
+        let (read, rest) = <Handshake<'_> as fictionet_pz::Read>::read(&wire)?;
+        assert_eq!(read, message);
+        assert_eq!(rest, [0u8; 0]);
+        Ok(wire)
     }
 
     fn extension(kind: u16, body: &[u8]) -> Result<Vec<u8>, Error> {
@@ -2593,16 +2737,20 @@ mod tests {
     fn record_lengths_describe_the_fragment() -> Result<(), Error> {
         for length in [0, 1, 31, 16384] {
             let source = vec![0x73; length];
-            let (bytes, record) = check::<PlaintextRecord, _, _>(
-                PlaintextRecord {
-                    content_type: if length == 0 { 23 } else { 22 },
-                    legacy_version: 0x0301,
-                    fragment: span(&source),
-                },
-                &source,
-            )?;
+            let record = PlaintextRecord {
+                content_type: if length == 0 { 23 } else { 22 },
+                legacy_version: 0x0301,
+                fragment: &source,
+            };
+            let mut bytes = record.header()?.to_vec();
+            bytes.extend_from_slice(&source);
+            let (read, rest) = <PlaintextRecord<'_> as fictionet_pz::Read>::read(&bytes)?;
+            assert_eq!(read, record);
+            assert_eq!(rest, [0u8; 0]);
+            for cut in 0..bytes.len() {
+                assert!(<PlaintextRecord<'_> as fictionet_pz::Read>::read(&bytes[..cut]).is_err());
+            }
             assert_eq!(number(&bytes[3..5])?, source.len());
-            assert_eq!(record.fragment.len(), source.len());
             let header = one::<RecordHeader>(&bytes[..5])?;
             let (_, independent) =
                 tls_parser::parse_tls_record_header(&bytes).map_err(|_| Error::Value)?;
@@ -2611,7 +2759,7 @@ mod tests {
             assert_eq!(header.content_type, independent.record_type.0);
             let (_, independent) =
                 tls_parser::parse_tls_raw_record(&bytes).map_err(|_| Error::Value)?;
-            assert_eq!(record.fragment.of(&bytes), Some(independent.data));
+            assert_eq!(read.fragment, independent.data);
         }
         for length in [1, 17, 16640] {
             let source = vec![0xa5; length];
@@ -2629,16 +2777,50 @@ mod tests {
     }
 
     #[test]
+    fn entry_status_reads_ocsp_and_refuses_other_types() {
+        use fictionet_pz::Read;
+        let wire = [1, 0, 0, 2, 0x30, 0, 9];
+        let (status, rest) = EntryStatus::read(&wire).unwrap();
+        assert_eq!(status, EntryStatus::Ocsp(StapledOcsp { response: &wire[4..6] }));
+        assert_eq!(status.tag(), 1);
+        assert_eq!(rest, &[9]);
+        let (_, independent) =
+            tls_parser::parse_tls_handshake_certificatestatus(&wire[..6]).unwrap();
+        assert_eq!(independent.blob, &wire[4..6]);
+        assert_eq!(EntryStatus::read(&[1, 0, 0, 0]), Err(Error::Length));
+        assert_eq!(EntryStatus::read(&[2, 0, 0, 1, 0]), Err(Error::Value));
+        for cut in 0..6 {
+            assert_eq!(EntryStatus::read(&wire[..cut]), Err(CUT));
+        }
+    }
+
+    #[test]
     fn record_limits_and_fixed_fields_are_enforced() {
+        let long = vec![0; 16_385];
         let record = PlaintextRecord {
             content_type: 22,
             legacy_version: 0x0303,
-            fragment: Span {
-                start: 0,
-                end: 16385,
-            },
+            fragment: &long,
         };
-        assert!(PlaintextRecord::emitter(&record, &vec![0; 16_385]).is_err());
+        assert_eq!(record.header(), Err(Error::Length));
+        let empty = PlaintextRecord {
+            fragment: &[],
+            ..record
+        };
+        assert_eq!(empty.header(), Err(Error::Length));
+        for (wire, error) in [
+            ([22, 3, 3, 0x40, 1], Error::Length),
+            ([22, 3, 3, 0, 0], Error::Length),
+            ([19, 3, 3, 0, 1], Error::Value),
+            ([25, 3, 3, 0, 1], Error::Value),
+        ] {
+            let mut bytes = wire.to_vec();
+            bytes.resize(5 + 16_385, 0);
+            assert_eq!(
+                <PlaintextRecord<'_> as fictionet_pz::Read>::read(&bytes),
+                Err(error)
+            );
+        }
         for kind in [0, 19, 25, 255] {
             assert!(
                 RecordHeader::emitter(
@@ -4111,7 +4293,10 @@ mod tests {
             7,
         )?;
         for cut in 0..handshake.len() {
-            assert!(one::<Handshake>(&handshake[..cut]).is_err());
+            assert_eq!(
+                <Handshake<'_> as fictionet_pz::Read>::read(&handshake[..cut]),
+                Err(CUT)
+            );
         }
         for cut in 0..extension.len() {
             assert!(one::<Extension>(&extension[..cut]).is_err());
@@ -4139,16 +4324,6 @@ mod tests {
                 end: usize::MAX,
             },
         ] {
-            assert!(
-                Handshake::emitter(
-                    &Handshake {
-                        kind: 20,
-                        body: payload
-                    },
-                    &[]
-                )
-                .is_err()
-            );
             assert!(
                 Extension::emitter(
                     &Extension {
@@ -4204,14 +4379,12 @@ mod tests {
             let record = PlaintextRecord {
                 content_type,
                 legacy_version: 0x0303,
-                fragment: Span::EMPTY,
+                fragment: &[],
             };
+            assert_eq!(record.header().is_ok(), content_type == 23);
             assert_eq!(
-                PlaintextRecord::emitter(&record, &[]).is_ok(),
-                content_type == 23
-            );
-            assert_eq!(
-                one::<PlaintextRecord>(&[content_type, 3, 3, 0, 0]).is_ok(),
+                <PlaintextRecord<'_> as fictionet_pz::Read>::read(&[content_type, 3, 3, 0, 0])
+                    .is_ok(),
                 content_type == 23
             );
         }
@@ -4298,7 +4471,8 @@ mod tests {
     fn plaintext_receivers_ignore_the_legacy_record_version() -> Result<(), Error> {
         let wire = [22, 0x7f, 0xff, 0, 1, 1];
         assert_eq!(one::<RecordHeader>(&wire[..5])?.legacy_version, 0x7fff);
-        assert_eq!(one::<PlaintextRecord>(&wire)?.legacy_version, 0x7fff);
+        let (record, _) = <PlaintextRecord<'_> as fictionet_pz::Read>::read(&wire)?;
+        assert_eq!(record.legacy_version, 0x7fff);
         Ok(())
     }
 
