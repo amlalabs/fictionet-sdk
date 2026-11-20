@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.Source
 public import FictionetProtoSsh.Groups.ssh_Error
-public import FictionetProtoSsh.Groups.ssh_MAX_NAME
+public import FictionetProtoSsh.Groups.ssh_ContentState_Insts_Fictionet_coreSMU8_step_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

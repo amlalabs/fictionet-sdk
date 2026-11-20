@@ -10,6 +10,8 @@
 //! Cookies are supplied by the caller, which is
 //! responsible for randomness.
 
+use core::marker::PhantomData;
+
 use fictionet_codec::emit::{PutArray, PutBytes, PutUint, room};
 use fictionet_codec::layout::{Layout, span_at};
 use fictionet_codec::parse::Span;
@@ -266,8 +268,13 @@ impl Bytewise for ReadOctets {
         }
     }
 
+    /// Takes the content octets in `bytes` up to the end of the string at
+    /// once: binary content is counted, and every other kind is checked
+    /// with the rules `byte` applies, a plain run
+    /// (`ContentState::plain_run`) or an octet at a time. The last octet
+    /// goes through `byte`, which ends the string when it is the last one.
     fn run(&mut self, bytes: &[u8]) -> usize {
-        if self.full() || self.header != 4 || self.state.kind != Content::Binary {
+        if self.full() || self.header != 4 {
             return 0;
         }
         let Ok(length) = usize::try_from(self.length) else {
@@ -280,8 +287,27 @@ impl Bytewise for ReadOctets {
         let Some((last, before)) = part.split_last() else {
             return 0;
         };
-        let skipped = before.len();
-        self.state.count = self.state.count.saturating_add(skipped);
+        if self.state.kind == Content::Binary {
+            self.state.count = self.state.count.saturating_add(before.len());
+        } else {
+            let mut at = 0usize;
+            while at < before.len() {
+                let Some(rest) = before.get(at..) else {
+                    break;
+                };
+                at = at.saturating_add(self.state.plain_run(rest));
+                let Some(&byte) = before.get(at) else {
+                    break;
+                };
+                at = at.saturating_add(1);
+                if let Err(error) = self.state.advance_byte(byte) {
+                    self.state.result = Err(error);
+                    self.done = true;
+                    self.out = Some(Err(error));
+                    return at;
+                }
+            }
+        }
         self.byte(*last);
         count
     }
@@ -653,26 +679,159 @@ layout! {
         },
     }
 }
+/// The wire type `L`, with its parser built when the parser is first used.
+/// `Message` holds a parser for each message and reads one of them, so the
+/// parsers of the others are never built.
+pub struct Later<L>(PhantomData<L>);
+
+/// The parser of [`Later`], over `L`'s parser `P`. `Waiting` stands for
+/// `P` as `Layout::parser` gives it: each method on it builds that parser
+/// and does what the built parser does.
+pub enum LaterParser<L, P> {
+    /// Not built yet.
+    Waiting(PhantomData<L>),
+    /// Built, and reading.
+    Reading(P),
+}
+
+impl<L, P> Bytewise for LaterParser<L, P>
+where
+    L: Layout<'static, Parser = P>,
+    P: Parse<Out = L::Value> + Bytewise,
+{
+    fn full(&self) -> bool {
+        match self {
+            Self::Waiting(_) => L::parser().full(),
+            Self::Reading(parser) => parser.full(),
+        }
+    }
+    fn byte(&mut self, byte: u8) {
+        match self {
+            Self::Reading(parser) => parser.byte(byte),
+            Self::Waiting(_) => {
+                let mut parser = L::parser();
+                parser.byte(byte);
+                *self = Self::Reading(parser);
+            }
+        }
+    }
+    fn run(&mut self, bytes: &[u8]) -> usize {
+        match self {
+            Self::Reading(parser) => parser.run(bytes),
+            Self::Waiting(_) => {
+                let mut parser = L::parser();
+                let taken = parser.run(bytes);
+                *self = Self::Reading(parser);
+                taken
+            }
+        }
+    }
+}
+impl<L, P> SM<u8> for LaterParser<L, P>
+where
+    L: Layout<'static, Parser = P>,
+    P: Parse<Out = L::Value> + Bytewise,
+{
+    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        fictionet_codec::parse::pull(self, now, inputs)
+    }
+}
+impl<L, P> Source<Result<Fed<L::Value>, P::Error>> for LaterParser<L, P>
+where
+    L: Layout<'static, Parser = P>,
+    P: Parse<Out = L::Value> + Bytewise,
+{
+    fn next(&mut self) -> Option<Result<Fed<L::Value>, P::Error>> {
+        match self {
+            Self::Reading(parser) => parser.next(),
+            Self::Waiting(_) => {
+                let mut parser = L::parser();
+                let out = parser.next();
+                *self = Self::Reading(parser);
+                out
+            }
+        }
+    }
+}
+impl<L, P> Parse for LaterParser<L, P>
+where
+    L: Layout<'static, Parser = P>,
+    P: Parse<Out = L::Value> + Bytewise,
+{
+    type Out = L::Value;
+    type Error = P::Error;
+    fn end(&mut self) -> Result<(), P::Error> {
+        match self {
+            Self::Reading(parser) => parser.end(),
+            Self::Waiting(_) => {
+                let mut parser = L::parser();
+                let ended = parser.end();
+                *self = Self::Reading(parser);
+                ended
+            }
+        }
+    }
+    fn reset(&mut self) {
+        *self = Self::Waiting(PhantomData);
+    }
+    fn show<V: View>(&self, found: &L::Value, place: Place<'_>, view: &mut V) {
+        match self {
+            Self::Waiting(_) => L::parser().show(found, place, view),
+            Self::Reading(parser) => parser.show(found, place, view),
+        }
+    }
+}
+
+impl<'a, L> Layout<'a> for Later<L>
+where
+    L: Copy + for<'b> Layout<'b, Value = L, Error = Error>,
+{
+    type Value = L;
+    type Error = Error;
+    type Parser = LaterParser<L, <L as Layout<'static>>::Parser>;
+    type Emitter = <L as Layout<'a>>::Emitter;
+    const EMPTY: L = <L as Layout<'static>>::EMPTY;
+    fn parser() -> Self::Parser {
+        LaterParser::Waiting(PhantomData)
+    }
+    fn emitter(value: &L, bytes: &'a [u8]) -> Result<Self::Emitter, Error> {
+        <L as Layout<'a>>::emitter(value, bytes)
+    }
+    fn size(value: &L) -> usize {
+        <L as Layout<'static>>::size(value)
+    }
+    fn shifted(value: L, by: usize) -> Result<L, Flaw> {
+        <L as Layout<'static>>::shifted(value, by)
+    }
+    fn show<V: View>(value: &L, name: Name, at: usize, bytes: &[u8], view: &mut V) {
+        <L as Layout<'static>>::show(value, name, at, bytes, view);
+    }
+    #[inline]
+    fn read(bytes: &[u8]) -> Option<(L, usize)> {
+        <L as Layout<'static>>::read(bytes)
+    }
+}
+
 layout! {
     /// Transport messages identified by their first octet.
     pub enum Message: u8 else Error {
         /// Ends the connection with a reason.
-        Disconnect(Disconnect) = 1,
+        Disconnect(Later<Disconnect>) = 1,
         /// Carries opaque bytes for the receiver to ignore.
-        Ignore(Ignore) = 2,
+        Ignore(Later<Ignore>) = 2,
         /// Indicates that the receiver did not implement a message.
         Unimplemented(Unimplemented) = 3,
         /// Carries diagnostic text.
-        Debug(Debug) = 4,
+        Debug(Later<Debug>) = 4,
         /// Requests a named service.
-        ServiceRequest(ServiceRequest) = 5,
+        ServiceRequest(Later<ServiceRequest>) = 5,
         /// Accepts a named service.
-        ServiceAccept(ServiceAccept) = 6,
+        ServiceAccept(Later<ServiceAccept>) = 6,
         /// Starts algorithm negotiation.
-        KexInit(KexInit) = 20,
+        KexInit(Later<KexInit>) = 20,
         /// Signals the switch to the negotiated keys.
         NewKeys([u8; 0]) = 21,
-        _ => Other(Unknown),
+        _ => Other(Later<Unknown>),
     }
 }
 
@@ -1073,6 +1232,71 @@ impl Emit for PutLine<'_> {
 }
 
 impl ContentState {
+    /// Takes the octets at the start of `bytes` that `advance_byte` takes
+    /// without an error, for the kinds whose octets need no lookahead:
+    /// ASCII outside a UTF-8 character, and every octet of a protocol name
+    /// or name-list. It stops before an octet `advance_byte` would refuse or
+    /// that this run does not take, and leaves the state `advance_byte`
+    /// leaves after the octets it took.
+    fn plain_run(&mut self, bytes: &[u8]) -> usize {
+        let mut at = 0usize;
+        match self.kind {
+            Content::Utf8 if self.continuation == 0 => {
+                while at < bytes.len() {
+                    let Some(&byte) = bytes.get(at) else {
+                        break;
+                    };
+                    if byte >= 0x80 {
+                        break;
+                    }
+                    at = at.saturating_add(1);
+                }
+            }
+            Content::Name | Content::Names => {
+                let mut name_len = self.name_len;
+                let mut domain = self.at;
+                let mut last = self.last;
+                while at < bytes.len() {
+                    let Some(&byte) = bytes.get(at) else {
+                        break;
+                    };
+                    if byte == b',' {
+                        if self.kind != Content::Names || name_len == 0 || last == b'@' {
+                            break;
+                        }
+                        name_len = 0;
+                        domain = false;
+                    } else {
+                        if !(0x21..=0x7e).contains(&byte) || name_len >= MAX_NAME {
+                            break;
+                        }
+                        if byte == b'@' {
+                            if domain || name_len == 0 {
+                                break;
+                            }
+                            domain = true;
+                        }
+                        name_len = name_len.saturating_add(1);
+                    }
+                    last = byte;
+                    at = at.saturating_add(1);
+                }
+                self.name_len = name_len;
+                self.at = domain;
+                self.last = last;
+            }
+            _ => {}
+        }
+        match bytes.get(at.saturating_sub(1)) {
+            Some(&last) if at != 0 => {
+                self.last = last;
+                self.count = self.count.saturating_add(at);
+            }
+            _ => {}
+        }
+        at
+    }
+
     fn utf8_byte(&mut self, byte: u8) -> Result<(), Error> {
         if self.continuation > 0 {
             if !(self.low..=self.high).contains(&byte) {
@@ -1392,6 +1616,64 @@ pub(crate) mod tests {
             invalid_field::<NameList>(data, Error::Name);
         }
         invalid_field::<NameList>(&[b'a'; MAX_NAME + 1], Error::Name);
+    }
+
+    /// `ReadOctets::run` takes a string's content in runs; fed one octet at a
+    /// time the same parser takes it through `byte`. Both give the same
+    /// result for every content kind, valid or not.
+    fn reads_alike<'wire, L: Layout<'wire, Error = Error>>(data: &[u8])
+    where
+        L::Value: core::fmt::Debug + PartialEq,
+    {
+        let wire = string(data);
+        let octets: Vec<&[u8]> = wire.chunks(1).collect();
+        assert_eq!(
+            drive::run(L::parser(), &[&wire]).map_err(Into::<Error>::into),
+            drive::run(L::parser(), &octets).map_err(Into::<Error>::into),
+            "a string reads the same whole and an octet at a time"
+        );
+    }
+
+    #[test]
+    fn strings_read_alike_whole_and_an_octet_at_a_time() {
+        let long_name = [b'a'; MAX_NAME];
+        let longer_name = [b'a'; MAX_NAME + 1];
+        let mut listed = long_name.to_vec();
+        listed.push(b',');
+        listed.extend_from_slice(&longer_name);
+        let contents: [&[u8]; 22] = [
+            b"",
+            b"plain text",
+            "caf\u{e9} \u{2603} \u{1f600}".as_bytes(),
+            b"ascii then \xc3\xa9 then ascii",
+            b"\xc3",
+            b"\xe0\x80\x80",
+            b"\xed\xa0\x80",
+            b"\xf4\x90\x80\x80",
+            b"text\x80",
+            b"a",
+            b"a,b",
+            b"a@b.example,c",
+            b"a@b@c",
+            b"a,,b",
+            b"@a",
+            b"a@",
+            b"a,",
+            b"two names",
+            b"\x7f",
+            &long_name,
+            &longer_name,
+            &listed,
+        ];
+        for data in contents {
+            reads_alike::<Octets>(data);
+            reads_alike::<Utf8>(data);
+            reads_alike::<ServiceName>(data);
+            reads_alike::<NameList>(data);
+            reads_alike::<Language>(data);
+            reads_alike::<Languages>(data);
+            reads_alike::<Mpint>(data);
+        }
     }
 
     #[test]

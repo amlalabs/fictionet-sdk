@@ -10,7 +10,7 @@ public import FictionetProtoSsh.Groups.ssh_Content
 public import FictionetProtoSsh.Groups.ssh_Error
 public import FictionetProtoSsh.Groups.ssh_ContentState_new
 public import FictionetProtoSsh.Groups.ssh_Error_Insts_CoreConvertFromFlaw_from
-public import FictionetProtoSsh.Groups.ssh_Content_Insts_CoreCmpPartialEqContent_eq
+public import FictionetProtoSsh.Groups.ssh_ReadOctets_advance_byte_closure
 public import FictionetProtoSsh.Groups.ssh_PutOctets
 public import FictionetProtoSsh.Groups.ssh_PutOctets_Insts_Fictionet_codecEmitEmit_emit
 public import FictionetProtoSsh.Groups.ssh_Boolean
