@@ -651,10 +651,11 @@ impl Bytewise for FrameParser {
     /// reader only spans; each part reaches the state the octets would reach
     /// one at a time.
     fn run(&mut self, bytes: &[u8]) -> usize {
-        let mut taken = 0;
-        if !self.full() && self.state == State::Header && self.read == 0 {
-            taken = self.read_header(bytes);
-        }
+        let mut taken = if !self.full() && self.state == State::Header && self.read == 0 {
+            self.read_header(bytes)
+        } else {
+            0
+        };
         if !self.full() && self.state == State::Fields {
             taken += self.read_fields(rest(bytes, taken));
         }
@@ -667,7 +668,7 @@ impl Bytewise for FrameParser {
 
 impl FrameParser {
     /// What `byte` does with an octet's outcome.
-    fn settle(&mut self, outcome: Result<(), Error>) {
+    const fn settle(&mut self, outcome: Result<(), Error>) {
         if let Err(error) = outcome {
             self.state = State::Given;
             self.out = Some(Err(error));
@@ -1353,7 +1354,11 @@ mod tests {
             wire.extend_from_slice(b"next");
             for end in 0..=wire.len() {
                 let part = &wire[..end];
-                assert_eq!(outcome(part, true), outcome(part, false), "{kind} {flags} {end}");
+                assert_eq!(
+                    outcome(part, true),
+                    outcome(part, false),
+                    "{kind} {flags} {end}"
+                );
                 cases += 1;
             }
         }
