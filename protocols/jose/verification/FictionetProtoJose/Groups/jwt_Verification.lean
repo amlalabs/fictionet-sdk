@@ -26,4 +26,67 @@ inductive jwt.Verification where
 | Valid : jwt.Verification
 | Invalid : jwt.Verification
 
+/-- Trait declaration: [fictionet_proto_jose::jwt::VerifyEd25519]
+    Source: 'protocols/jose/src/jwt.rs'
+    Visibility: public -/
+structure jwt.VerifyEd25519 (Self : Type _) where
+  verify : Array Std.U8 32#usize → Slice Std.U8 → Array Std.U8 64#usize →
+    Result jwt.Verification
+
+/-- [fictionet_proto_jose::jwt::{impl core::clone::Clone for fictionet_proto_jose::jwt::Verification}::clone]:
+    Source: 'protocols/jose/src/jwt.rs'
+    Visibility: public -/
+def jwt.Verification.Insts.CoreCloneClone.clone
+  (self : jwt.Verification) : Result jwt.Verification := do
+  ok self
+
+/-- Trait implementation: [fictionet_proto_jose::jwt::{impl core::clone::Clone for fictionet_proto_jose::jwt::Verification}]
+    Source: 'protocols/jose/src/jwt.rs' -/
+@[reducible]
+def jwt.Verification.Insts.CoreCloneClone : core.clone.Clone jwt.Verification
+  := {
+  clone := jwt.Verification.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_proto_jose::jwt::{impl core::marker::Copy for fictionet_proto_jose::jwt::Verification}]
+    Source: 'protocols/jose/src/jwt.rs' -/
+@[reducible]
+def jwt.Verification.Insts.CoreMarkerCopy : core.marker.Copy jwt.Verification
+  := {
+  cloneInst := jwt.Verification.Insts.CoreCloneClone
+}
+
+/-- [fictionet_proto_jose::jwt::{impl core::cmp::PartialEq<fictionet_proto_jose::jwt::Verification> for fictionet_proto_jose::jwt::Verification}::eq]:
+    Source: 'protocols/jose/src/jwt.rs'
+    Visibility: public -/
+def jwt.Verification.Insts.CoreCmpPartialEqVerification.eq
+  (self : jwt.Verification) (other : jwt.Verification) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  ok (self1 = other1)
+
+/-- Trait implementation: [fictionet_proto_jose::jwt::{impl core::cmp::PartialEq<fictionet_proto_jose::jwt::Verification> for fictionet_proto_jose::jwt::Verification}]
+    Source: 'protocols/jose/src/jwt.rs' -/
+@[reducible]
+def jwt.Verification.Insts.CoreCmpPartialEqVerification : core.cmp.PartialEq
+  jwt.Verification jwt.Verification := {
+  eq := jwt.Verification.Insts.CoreCmpPartialEqVerification.eq
+}
+
+/-- Trait implementation: [fictionet_proto_jose::jwt::{impl core::cmp::Eq for fictionet_proto_jose::jwt::Verification}]
+    Source: 'protocols/jose/src/jwt.rs' -/
+@[reducible]
+impl_def jwt.Verification.Insts.CoreCmpEq : core.cmp.Eq jwt.Verification := {
+  partialEqInst := jwt.Verification.Insts.CoreCmpPartialEqVerification
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    jwt.Verification.Insts.CoreCmpEq
+}
+
+/-- Trait implementation: [fictionet_proto_jose::jwt::{impl core::marker::StructuralPartialEq for fictionet_proto_jose::jwt::Verification}]
+    Source: 'protocols/jose/src/jwt.rs' -/
+@[reducible]
+def jwt.Verification.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq jwt.Verification := {
+}
+
 end fictionet_proto_jose

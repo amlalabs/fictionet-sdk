@@ -15,6 +15,8 @@ namespace SshSpec.Satisfiable
 
 open Ssh
 
+variable {strict : Strict}
+
 /-! ## Packets a receiver accepts -/
 
 theorem sendPacket_recv {f : Framing} {limit seq : Nat} {payload unenc mac : Bytes}
@@ -24,8 +26,8 @@ theorem sendPacket_recv {f : Framing} {limit seq : Nat} {payload unenc mac : Byt
 
 theorem directionWire_send_recv {dir : Dir} {K : List KexOutput} {L : Limits} {pay : List Bytes}
     {w : Bytes} {ig : List Nat} {ae : Bool}
-    (h : DirectionWire SendPacket toyPrims dir K L pay w ig ae) :
-    DirectionWire RecvPacketForm toyPrims dir K L pay w ig ae := by
+    (h : DirectionWire SendPacket toyPrims dir K L pay w ig ae strict) :
+    DirectionWire RecvPacketForm toyPrims dir K L pay w ig ae strict := by
   obtain ⟨comp, unencs, macs, h1, h2, h3, h4, h5⟩ := h
   refine ⟨comp, unencs, macs, h1, h2, h3, fun i hi => ?_, h5⟩
   obtain ⟨s, hs, hz, hae, hpl, hp⟩ := h4 i hi
@@ -70,13 +72,13 @@ theorem compress_inj {z : CompAlg} {pi po pi' po' : List Bytes} {i i' o : Bytes}
 `RecvPacketForm`, and its wire as `formula`. -/
 theorem dw_packets {R : PacketRule} (hR : ∀ f l q c u m, R f l q c u m → RecvPacketForm f l q c u m)
     {dir : Dir} {K : List KexOutput} {L : Limits} {pay : List Bytes} {w : Bytes} {ig : List Nat}
-    {ae : Bool} (h : DirectionWire R toyPrims dir K L pay w ig ae) :
+    {ae : Bool} (h : DirectionWire R toyPrims dir K L pay w ig ae strict) :
     ∃ comp U M : List Bytes, comp.length = pay.length ∧ U.length = pay.length ∧
       M.length = pay.length ∧
       (∀ i < pay.length, ∃ s, epochAt toyPrims dir K (epochIdxExcept ig pay i) = some s ∧
         (∃ pi po, CompressOk toyPrims s.comp pi po (pay.getD i []) (comp.getD i [])) ∧
-        RecvPacketForm (s.framing toyPrims) L.total (seqNo i) (comp.getD i []) (U.getD i [])
-          (M.getD i [])) ∧
+        RecvPacketForm (s.framing toyPrims) L.total (seqAt strict ig pay i) (comp.getD i [])
+          (U.getD i []) (M.getD i [])) ∧
       w = formula (epochAt toyPrims dir K) ig pay U M := by
   obtain ⟨comp, U, M, h1, h2, h3, h4, h5⟩ := h
   refine ⟨comp, U, M, h1, h2, h3, fun i hi => ?_, h5⟩
@@ -87,12 +89,12 @@ theorem dw_packets {R : PacketRule} (hR : ∀ f l q c u m, R f l q c u m → Rec
 theorem dw_pieces {dir : Dir} {K : List KexOutput} {L : Limits} {pay : List Bytes} {ig : List Nat}
     {U M : List Bytes} (hU : U.length = pay.length) (hM : M.length = pay.length)
     (hp : ∀ i < pay.length, ∃ s, epochAt toyPrims dir K (epochIdxExcept ig pay i) = some s ∧
-      ∃ c, RecvPacketForm (s.framing toyPrims) L.total (seqNo i) c (U.getD i []) (M.getD i [])) :
+      ∃ c q, RecvPacketForm (s.framing toyPrims) L.total q c (U.getD i []) (M.getD i [])) :
     formula (epochAt toyPrims dir K) ig pay U M =
       ((List.range pay.length).map (piece (epochAt toyPrims dir K) ig pay U M)).flatten := by
   apply formula_eq_pieces _ (fun _ _ h => epochAt_iv h) ig pay U M hU hM
   intro i hi
-  obtain ⟨s, hs, c, hr⟩ := hp i hi
+  obtain ⟨s, hs, c, q, hr⟩ := hp i hi
   obtain ⟨_, _, _, _, _, _, hal, _⟩ := recvPacket_facts hr
   exact ⟨s, hs, hal⟩
 
@@ -144,16 +146,16 @@ theorem prefix_eq_take_of_length {x Y : Bytes} {n : Nat} (h : x <+: Y) (hl : x.l
 same key epochs, are one a prefix of the other. -/
 theorem recv_comparable {dir : Dir} {K : List KexOutput} {L : Limits} {ig : List Nat} {W : Bytes}
     {p1 p2 : List Bytes} {w1 w2 : Bytes}
-    (h1 : DirectionWire RecvPacketForm toyPrims dir K L p1 w1 ig true)
-    (h2 : DirectionWire RecvPacketForm toyPrims dir K L p2 w2 ig true)
+    (h1 : DirectionWire RecvPacketForm toyPrims dir K L p1 w1 ig true strict)
+    (h2 : DirectionWire RecvPacketForm toyPrims dir K L p2 w2 ig true strict)
     (hw1 : w1 <+: W) (hw2 : w2 <+: W) : p1 <+: p2 ∨ p2 <+: p1 := by
   obtain ⟨c1, U1, M1, hc1, hU1, hM1, hp1, rfl⟩ := dw_packets (fun _ _ _ _ _ _ h => h) h1
   obtain ⟨c2, U2, M2, hc2, hU2, hM2, hp2, rfl⟩ := dw_packets (fun _ _ _ _ _ _ h => h) h2
   set ES := epochAt toyPrims dir K with hESdef
   have hw1' := dw_pieces (L := L) hU1 hM1 (fun i hi => by
-    obtain ⟨s, hs, _, hr⟩ := hp1 i hi; exact ⟨s, hs, _, hr⟩)
+    obtain ⟨s, hs, _, hr⟩ := hp1 i hi; exact ⟨s, hs, _, _, hr⟩)
   have hw2' := dw_pieces (L := L) hU2 hM2 (fun i hi => by
-    obtain ⟨s, hs, _, hr⟩ := hp2 i hi; exact ⟨s, hs, _, hr⟩)
+    obtain ⟨s, hs, _, hr⟩ := hp2 i hi; exact ⟨s, hs, _, _, hr⟩)
   rw [hw1'] at hw1
   rw [hw2'] at hw2
   have claim : ∀ k, k ≤ min p1.length p2.length →
@@ -168,6 +170,8 @@ theorem recv_comparable {dir : Dir} {K : List KexOutput} {L : Limits} {ig : List
       obtain ⟨hp, hu, hm⟩ := ih (by omega)
       have he : epochIdxExcept ig p1 k = epochIdxExcept ig p2 k := by
         rw [← epochIdxExcept_take ig p1 (le_refl k), hp, epochIdxExcept_take ig p2 (le_refl k)]
+      have hseq : seqAt strict ig p1 k = seqAt strict ig p2 k := by
+        rw [← seqAt_take strict ig p1 (le_refl k), hp, seqAt_take strict ig p2 (le_refl k)]
       obtain ⟨s, hs1, ⟨pi1, po1, hz1⟩, hr1⟩ := hp1 k hk1
       obtain ⟨s', hs2, ⟨pi2, po2, hz2⟩, hr2⟩ := hp2 k hk2
       rw [← he, hs1] at hs2
@@ -311,7 +315,7 @@ theorem recv_comparable {dir : Dir} {K : List KexOutput} {L : Limits} {ig : List
         rwa [Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)] at h
       have hceq : c1.getD k [] = c2.getD k [] :=
         (List.append_inj (List.cons.inj hdrop).2 (by omega)).1
-      have hmeq : m1 = m2 := by rw [hm1, hm2, hueq]
+      have hmeq : m1 = m2 := by rw [hm1, hm2, hueq, hseq]
       have hpeq : p1.getD k [] = p2.getD k [] := by
         rw [hceq] at hz1
         exact compress_inj hz1 hz2
@@ -333,20 +337,21 @@ theorem recv_comparable {dir : Dir} {K : List KexOutput} {L : Limits} {ig : List
 
 /-! ## The longest parse -/
 
-theorem dw_nil (dir : Dir) (K : List KexOutput) (L : Limits) (ig : List Nat) :
-    DirectionWire RecvPacketForm toyPrims dir K L [] [] ig true := by
+theorem dw_nil (strict : Strict) (dir : Dir) (K : List KexOutput) (L : Limits) (ig : List Nat) :
+    DirectionWire RecvPacketForm toyPrims dir K L [] [] ig true strict := by
   refine ⟨[], [], [], rfl, rfl, rfl, fun i hi => absurd hi (by simp), ?_⟩
   simp [epochIdxExcept, epochAt, pick, wireOf, interleave]
 
-theorem sound_nil (dir : Dir) (K : List KexOutput) (L : Limits) (ig : List Nat) (wire : Bytes) :
-    RecvDirectionSound toyPrims dir K L wire [] ig :=
-  ⟨[], wire, rfl, dw_nil dir K L ig⟩
+theorem sound_nil (strict : Strict) (dir : Dir) (K : List KexOutput) (L : Limits) (ig : List Nat)
+    (wire : Bytes) : RecvDirectionSound toyPrims dir K L wire [] ig strict :=
+  ⟨[], wire, rfl, dw_nil strict dir K L ig⟩
 
 theorem dw_length {dir : Dir} {K : List KexOutput} {L : Limits} {ig : List Nat} {pay : List Bytes}
-    {w : Bytes} (h : DirectionWire RecvPacketForm toyPrims dir K L pay w ig true) :
+    {w : Bytes} (h : DirectionWire RecvPacketForm toyPrims dir K L pay w ig true strict) :
     pay.length ≤ w.length := by
   obtain ⟨c, U, M, _, hU, hM, hp, rfl⟩ := dw_packets (fun _ _ _ _ _ _ h => h) h
-  rw [dw_pieces (L := L) hU hM (fun i hi => by obtain ⟨s, hs, _, hr⟩ := hp i hi; exact ⟨s, hs, _, hr⟩)]
+  rw [dw_pieces (L := L) hU hM (fun i hi => by
+    obtain ⟨s, hs, _, hr⟩ := hp i hi; exact ⟨s, hs, _, _, hr⟩)]
   apply length_flatten_range_ge
   intro i hi
   obtain ⟨s, hs, _, hr⟩ := hp i hi
@@ -368,39 +373,43 @@ theorem dw_length {dir : Dir} {K : List KexOutput} {L : Limits} {ig : List Nat} 
   omega
 
 theorem sound_length {dir : Dir} {K : List KexOutput} {L : Limits} {ig : List Nat} {wire : Bytes}
-    {d : List Bytes} (h : RecvDirectionSound toyPrims dir K L wire d ig) : d.length ≤ wire.length := by
+    {d : List Bytes} (h : RecvDirectionSound toyPrims dir K L wire d ig strict) :
+    d.length ≤ wire.length := by
   obtain ⟨used, rest, rfl, hd⟩ := h
   have := dw_length hd
   simp only [List.length_append]
   omega
 
 open Classical in
-theorem exists_longest (dir : Dir) (K : List KexOutput) (L : Limits) (ig : List Nat) (wire : Bytes) :
-    ∃ d, RecvDirectionSound toyPrims dir K L wire d ig ∧
-      ∀ d', RecvDirectionSound toyPrims dir K L wire d' ig → d'.length ≤ d.length := by
-  let Q : Nat → Prop := fun k => ∃ d, RecvDirectionSound toyPrims dir K L wire d ig ∧ d.length = k
-  have hQ0 : Q 0 := ⟨[], sound_nil dir K L ig wire, rfl⟩
+theorem exists_longest (strict : Strict) (dir : Dir) (K : List KexOutput) (L : Limits)
+    (ig : List Nat) (wire : Bytes) :
+    ∃ d, RecvDirectionSound toyPrims dir K L wire d ig strict ∧
+      ∀ d', RecvDirectionSound toyPrims dir K L wire d' ig strict → d'.length ≤ d.length := by
+  let Q : Nat → Prop := fun k =>
+    ∃ d, RecvDirectionSound toyPrims dir K L wire d ig strict ∧ d.length = k
+  have hQ0 : Q 0 := ⟨[], sound_nil strict dir K L ig wire, rfl⟩
   obtain ⟨d, hd, hdl⟩ := Nat.findGreatest_spec (P := Q) (Nat.zero_le wire.length) hQ0
   refine ⟨d, hd, fun d' hd' => ?_⟩
   rw [hdl]
   exact Nat.le_findGreatest (sound_length hd') ⟨d', hd', rfl⟩
 
 /-- The longest list of payloads some prefix of the bytes carries. -/
-noncomputable def parse (dir : Dir) (K : List KexOutput) (L : Limits) (ig : List Nat) (wire : Bytes) :
-    List Bytes :=
-  Classical.choose (exists_longest dir K L ig wire)
+noncomputable def parse (strict : Strict) (dir : Dir) (K : List KexOutput) (L : Limits)
+    (ig : List Nat) (wire : Bytes) : List Bytes :=
+  Classical.choose (exists_longest strict dir K L ig wire)
 
-theorem parse_sound (dir : Dir) (K : List KexOutput) (L : Limits) (ig : List Nat) (wire : Bytes) :
-    RecvDirectionSound toyPrims dir K L wire (parse dir K L ig wire) ig :=
-  (Classical.choose_spec (exists_longest dir K L ig wire)).1
+theorem parse_sound (strict : Strict) (dir : Dir) (K : List KexOutput) (L : Limits) (ig : List Nat)
+    (wire : Bytes) :
+    RecvDirectionSound toyPrims dir K L wire (parse strict dir K L ig wire) ig strict :=
+  (Classical.choose_spec (exists_longest strict dir K L ig wire)).1
 
 /-- Every list some prefix carries is a prefix of the parse. -/
 theorem parse_greatest {dir : Dir} {K : List KexOutput} {L : Limits} {ig : List Nat} {wire : Bytes}
-    {d : List Bytes} (h : RecvDirectionSound toyPrims dir K L wire d ig) :
-    d <+: parse dir K L ig wire := by
-  have hmax := (Classical.choose_spec (exists_longest dir K L ig wire)).2 d h
+    {d : List Bytes} (h : RecvDirectionSound toyPrims dir K L wire d ig strict) :
+    d <+: parse strict dir K L ig wire := by
+  have hmax := (Classical.choose_spec (exists_longest strict dir K L ig wire)).2 d h
   obtain ⟨u1, r1, e1, h1⟩ := h
-  obtain ⟨u2, r2, e2, h2⟩ := parse_sound dir K L ig wire
+  obtain ⟨u2, r2, e2, h2⟩ := parse_sound strict dir K L ig wire
   rcases recv_comparable h1 h2 ⟨r1, e1.symm⟩ ⟨r2, e2.symm⟩ with hp | hp
   · exact hp
   · have := List.IsPrefix.eq_of_length hp (le_antisymm hp.length_le hmax)
@@ -426,13 +435,15 @@ theorem epochAt_eq_of_materials {d : Dir} {mats : List Material} {K K' : List Ke
 theorem dw_congr {R : PacketRule} {dir : Dir} {K K' : List KexOutput}
     (h : epochAt toyPrims dir K = epochAt toyPrims dir K') {L : Limits} {pay : List Bytes} {w : Bytes}
     {ig : List Nat} {ae : Bool} :
-    DirectionWire R toyPrims dir K L pay w ig ae ↔ DirectionWire R toyPrims dir K' L pay w ig ae := by
+    DirectionWire R toyPrims dir K L pay w ig ae strict ↔
+      DirectionWire R toyPrims dir K' L pay w ig ae strict := by
   unfold DirectionWire
   rw [h]
 
 theorem sound_congr {dir : Dir} {K K' : List KexOutput} (h : epochAt toyPrims dir K = epochAt toyPrims dir K')
     {L : Limits} {wire : Bytes} {d : List Bytes} {ig : List Nat} :
-    RecvDirectionSound toyPrims dir K L wire d ig ↔ RecvDirectionSound toyPrims dir K' L wire d ig := by
+    RecvDirectionSound toyPrims dir K L wire d ig strict ↔
+      RecvDirectionSound toyPrims dir K' L wire d ig strict := by
   unfold RecvDirectionSound
   simp only [dw_congr h]
 
@@ -442,23 +453,26 @@ def ownLimits : Limits := defaultPeerLimits
 open Classical in
 /-- The example's reader: the longest parse under the key epochs of the
 receive materials. -/
-noncomputable def payloads (mats : List Material) (ig : List Nat) (wire : Bytes) : List Bytes :=
+noncomputable def payloads (strict : Strict) (mats : List Material) (ig : List Nat) (wire : Bytes) :
+    List Bytes :=
   if h : ∃ K, Interface.MaterialsAt toyPrims .c2s mats K then
-    parse .c2s (Classical.choose h) ownLimits ig wire
+    parse strict .c2s (Classical.choose h) ownLimits ig wire
   else []
 
-theorem readSound (mats : List Material) (kexes : List KexOutput) (ig : List Nat) (wire : Bytes)
-    (h : Interface.MaterialsAt toyPrims .c2s mats kexes) :
-    RecvDirectionSound toyPrims .c2s kexes ownLimits wire (payloads mats ig wire) ig := by
+theorem readSound (strict : Strict) (mats : List Material) (kexes : List KexOutput) (ig : List Nat)
+    (wire : Bytes) (h : Interface.MaterialsAt toyPrims .c2s mats kexes) :
+    RecvDirectionSound toyPrims .c2s kexes ownLimits wire (payloads strict mats ig wire) ig
+      strict := by
   have hex : ∃ K, Interface.MaterialsAt toyPrims .c2s mats K := ⟨kexes, h⟩
   unfold payloads
   rw [dite_eq_left hex]
   exact (sound_congr (epochAt_eq_of_materials (Classical.choose_spec hex) h)).mp
-    (parse_sound _ _ _ _ _)
+    (parse_sound _ _ _ _ _ _)
 
-theorem readComplete (mats : List Material) (kexes : List KexOutput) (ig : List Nat) (wire : Bytes)
-    (h : Interface.MaterialsAt toyPrims .c2s mats kexes) :
-    RecvDirectionComplete toyPrims .c2s kexes ownLimits wire (payloads mats ig wire) ig := by
+theorem readComplete (strict : Strict) (mats : List Material) (kexes : List KexOutput)
+    (ig : List Nat) (wire : Bytes) (h : Interface.MaterialsAt toyPrims .c2s mats kexes) :
+    RecvDirectionComplete toyPrims .c2s kexes ownLimits wire (payloads strict mats ig wire) ig
+      strict := by
   intro pay used rest hw hd
   have hex : ∃ K, Interface.MaterialsAt toyPrims .c2s mats K := ⟨kexes, h⟩
   unfold payloads
@@ -467,13 +481,14 @@ theorem readComplete (mats : List Material) (kexes : List KexOutput) (ig : List 
   refine (sound_congr (epochAt_eq_of_materials h (Classical.choose_spec hex))).mp ?_
   exact ⟨used, rest, hw, directionWire_send_recv hd⟩
 
-theorem readPrefix (mats : List Material) (ig : List Nat) (wire more : Bytes) :
-    payloads mats ig wire <+: payloads mats ig (wire ++ more) := by
+theorem readPrefix (strict : Strict) (mats : List Material) (ig : List Nat) (wire more : Bytes) :
+    payloads strict mats ig wire <+: payloads strict mats ig (wire ++ more) := by
   unfold payloads
   split
   · rename_i hex
     apply parse_greatest
-    obtain ⟨used, rest, hw, hd⟩ := parse_sound .c2s (Classical.choose hex) ownLimits ig wire
+    obtain ⟨used, rest, hw, hd⟩ := parse_sound strict .c2s (Classical.choose hex) ownLimits ig wire
+
     exact ⟨used, rest ++ more, by rw [hw, List.append_assoc], hd⟩
   · exact List.prefix_refl _
 

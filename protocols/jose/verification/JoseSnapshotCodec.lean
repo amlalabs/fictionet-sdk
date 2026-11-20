@@ -1,7 +1,6 @@
 module
 
-public import FictionetProtoJose.Groups.indexed_snapshot_loop
-public import FictionetProtoJose.Groups.indexed_object
+public import FictionetProtoJose.Groups.indexed_take_node
 public import JoseIndexedAgreement
 public import JoseBuffers
 public import JsonProtoSpec.MemberSearch

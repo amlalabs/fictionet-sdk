@@ -1,6 +1,6 @@
 module
 
-public import FictionetProtoJose.Groups.compact_decode_jws
+public import FictionetProtoJose.Groups.compact_DecodedJws
 public import JoseBuffers
 public import JoseCodec
 

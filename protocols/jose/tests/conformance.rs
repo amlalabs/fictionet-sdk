@@ -2,7 +2,7 @@
 
 use fictionet_crypto::{Ed25519, Hash, Signature};
 use fictionet_proto_jose::{
-    ENCODED_KEY_BYTES, Error, JsonBase64, JsonLimits, PUBLIC_JWK_BYTES, Sha256, Span,
+    ENCODED_KEY_BYTES, Error, JsonBase64, JsonLimits, PUBLIC_JWK_BYTES, Recipient, Sha256, Span,
     THUMBPRINT_INPUT_BYTES, Verification, VerifyEd25519, Workspace, decode_jwk, decode_jws,
     decode_public_jwk, encode_jws, encode_public_jwk, encode_signing_input, thumbprint,
     thumbprint_input, verify_jws, verify_jwt,
@@ -18,6 +18,11 @@ const TYPE: &[u8] = b"aa-agent+jwt";
 const HEADER: &[u8] = br#"{"\u0061lg":"Ed25519","typ":"aa-agent+jwt"}"#;
 const CLAIMS: &[u8] =
     br#"{"iss":"issuer","sub":"guest","aud":["proxy"],"exp":1800.25,"nbf":1700,"iat":1700,"jti":"once"}"#;
+/// A recipient that `CLAIMS` names (`aud`) at a time between its `nbf` and `exp`.
+const RECIPIENT: Recipient<'static> = Recipient {
+    audience: b"proxy",
+    now: 1750,
+};
 const SIGNING_INPUT: &[u8] = concat!(
     "eyJcdTAwNjFsZyI6IkVkMjU1MTkiLCJ0eXAiOiJhYS1hZ2VudCtqd3QifQ.",
     "eyJpc3MiOiJpc3N1ZXIiLCJzdWIiOiJndWVzdCIsImF1ZCI6WyJwcm94eSJdLCJleHAiOjE4MDAuMjUs",
@@ -86,7 +91,8 @@ fn openssl_signed_jwt_round_trips_exact_wire() {
         payload: &mut claims,
         json_limits: LIMITS,
     };
-    let jwt = verify_jwt::<24, Verify>(&wire, TYPE, &PUBLIC_KEY, &mut workspace).unwrap();
+    let jwt =
+        verify_jwt::<24, Verify>(&wire, TYPE, &PUBLIC_KEY, &RECIPIENT, &mut workspace).unwrap();
     assert_eq!(jwt.payload_bytes, CLAIMS.len());
     let value = |span: Option<Span>| {
         let span = span.unwrap();
@@ -104,9 +110,35 @@ fn openssl_signed_jwt_round_trips_exact_wire() {
     let n =
         encode_jws::<JsonBase64>(reordered_header, CLAIMS, &jws.signature, &mut output).unwrap();
     assert_eq!(
-        verify_jwt::<24, Verify>(&output[..n], TYPE, &PUBLIC_KEY, &mut workspace).unwrap_err(),
+        verify_jwt::<24, Verify>(&output[..n], TYPE, &PUBLIC_KEY, &RECIPIENT, &mut workspace)
+            .unwrap_err(),
         Error::Signature
     );
+}
+
+#[test]
+fn recipient_audience_expiry_and_not_before() {
+    let mut header = [0; 128];
+    let mut claims = [0; 256];
+    let mut workspace = Workspace {
+        header: &mut header,
+        payload: &mut claims,
+        json_limits: LIMITS,
+    };
+    let wire = wire();
+    let at = |audience: &'static [u8], now: u64| Recipient { audience, now };
+    let mut check = |recipient: Recipient<'static>| {
+        verify_jwt::<24, Verify>(&wire, TYPE, &PUBLIC_KEY, &recipient, &mut workspace).err()
+    };
+    // RFC 7519 4.1.3: `aud` is ["proxy"].
+    assert_eq!(check(at(b"other", 1750)), Some(Error::Audience));
+    assert_eq!(check(at(b"prox", 1750)), Some(Error::Audience));
+    // RFC 7519 4.1.4: `exp` is 1800.25; the time must be before it.
+    assert_eq!(check(at(b"proxy", 1800)), None);
+    assert_eq!(check(at(b"proxy", 1801)), Some(Error::Expired));
+    // RFC 7519 4.1.5: `nbf` is 1700; the time must be at or after it.
+    assert_eq!(check(at(b"proxy", 1700)), None);
+    assert_eq!(check(at(b"proxy", 1699)), Some(Error::NotYetValid));
 }
 
 #[test]
@@ -120,23 +152,34 @@ fn protected_header_and_compact_refusals() {
     };
     let wire = wire();
     assert_eq!(
-        verify_jwt::<24, Verify>(&wire, b"aa-person+jwt", &PUBLIC_KEY, &mut workspace).unwrap_err(),
+        verify_jwt::<24, Verify>(
+            &wire,
+            b"aa-person+jwt",
+            &PUBLIC_KEY,
+            &RECIPIENT,
+            &mut workspace
+        )
+        .unwrap_err(),
         Error::Type
     );
     let mut modified = wire.clone();
     modified[SIGNING_INPUT.len() + 1] = b'p';
     assert_eq!(
-        verify_jwt::<24, Verify>(&modified, TYPE, &PUBLIC_KEY, &mut workspace).unwrap_err(),
+        verify_jwt::<24, Verify>(&modified, TYPE, &PUBLIC_KEY, &RECIPIENT, &mut workspace)
+            .unwrap_err(),
         Error::Signature
     );
     modified.push(b'.');
     assert_eq!(
-        verify_jwt::<24, Verify>(&modified, TYPE, &PUBLIC_KEY, &mut workspace).unwrap_err(),
+        verify_jwt::<24, Verify>(&modified, TYPE, &PUBLIC_KEY, &RECIPIENT, &mut workspace)
+            .unwrap_err(),
         Error::Compact
     );
     modified.pop();
     modified.push(b'=');
-    assert!(verify_jwt::<24, Verify>(&modified, TYPE, &PUBLIC_KEY, &mut workspace).is_err());
+    assert!(
+        verify_jwt::<24, Verify>(&modified, TYPE, &PUBLIC_KEY, &RECIPIENT, &mut workspace).is_err()
+    );
 
     let cases: &[(&[u8], Error)] = &[
         (br#"{"alg":"none","typ":"aa-agent+jwt"}"#, Error::Algorithm),
@@ -168,7 +211,8 @@ fn protected_header_and_compact_refusals() {
     let mut output = [0; 512];
     for (raw, expected) in cases {
         let n = encode_jws::<JsonBase64>(raw, CLAIMS, &[0; 64], &mut output).unwrap();
-        let actual = verify_jwt::<24, Verify>(&output[..n], TYPE, &PUBLIC_KEY, &mut workspace);
+        let actual =
+            verify_jwt::<24, Verify>(&output[..n], TYPE, &PUBLIC_KEY, &RECIPIENT, &mut workspace);
         assert_eq!(actual.unwrap_err(), *expected);
     }
 }
@@ -300,7 +344,7 @@ fn valid_signature_does_not_accept_a_mixed_audience() {
     };
     assert!(verify_jws::<24, Verify>(wire, TYPE, &PUBLIC_KEY, &mut workspace).is_ok());
     assert_eq!(
-        verify_jwt::<24, Verify>(wire, TYPE, &PUBLIC_KEY, &mut workspace).unwrap_err(),
+        verify_jwt::<24, Verify>(wire, TYPE, &PUBLIC_KEY, &RECIPIENT, &mut workspace).unwrap_err(),
         Error::Json
     );
 }
@@ -324,7 +368,7 @@ fn valid_signature_does_not_accept_duplicate_decoded_claim_names() {
         br#"{"exp":1800,"\u0065xp":1801}"#
     );
     assert_eq!(
-        verify_jwt::<24, Verify>(wire, TYPE, &PUBLIC_KEY, &mut workspace).unwrap_err(),
+        verify_jwt::<24, Verify>(wire, TYPE, &PUBLIC_KEY, &RECIPIENT, &mut workspace).unwrap_err(),
         Error::Json
     );
 }

@@ -1,6 +1,6 @@
 module
 
-public import FictionetProtoJose.Groups.jwt_verify_jws
+public import FictionetProtoJose.Groups.jwt_Workspace
 public import JoseCompactDecode
 public import JoseHeaderCodec
 

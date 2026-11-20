@@ -50,4 +50,5 @@ public import FictionetProtoModbus.Groups.modbus_encode_read
 public import FictionetProtoModbus.Groups.modbus_ReadResponse
 public import FictionetProtoModbus.Groups.modbus_ResponseError
 public import FictionetProtoModbus.Groups.modbus_read_bytes
+public import FictionetProtoModbus.Groups.modbus_read_exception_code
 public import FictionetProtoModbus.Groups.modbus_read_padding

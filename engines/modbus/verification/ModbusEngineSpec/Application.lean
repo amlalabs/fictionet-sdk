@@ -129,6 +129,10 @@ structure Capabilities where
   isGateway : Bool
   /-- The "poll commands" of [APP] 6.9 (not defined by the documents). -/
   isPoll : Request → Bool
+  /-- The "programming commands" of [APP] 7, codes 05 and 06 (not defined by
+  the documents). No function of [APP] 6 lists 05 in its Error row, so only
+  a user-defined function can be one (`Request.raises`). -/
+  isProgram : Request → Bool
   /-- The bit of the device-defined diagnostic register ([APP] 6.8.1
   sub-function 02) that shows the overrun error flag, if the device keeps
   the flag there. -/
@@ -517,10 +521,13 @@ def NoAction (s s' : Server) : Prop :=
   s'.comm.asciiDelimiter = s.comm.asciiDelimiter ∧
   s'.comm.overrunFlag = s.comm.overrunFlag
 
-/-- The exception a decode error calls for. -/
-def RaisesFor (c : Capabilities) (_fc : Nat) : RequestError → ExceptionCode → Prop
+/-- The exception a decode error calls for, for a PDU with function code
+`fc`. -/
+def RaisesFor (c : Capabilities) (fc : Nat) : RequestError → ExceptionCode → Prop
   | .addressOutOfRange, x => x = .illegalDataAddress
   | .unassignedFunctionCode, x => x = .illegalFunction
+  | .reservedFunctionCode, x => x = .illegalFunction
+  | .invalidFunctionCode _, x => x = .illegalFunction
   | .reservedSubfunction, x => x = .illegalFunction
   | .reservedMeiType, x => x = .illegalFunction
   -- figure 18: sub-function support is checked before the data value
@@ -533,22 +540,30 @@ def RaisesFor (c : Capabilities) (_fc : Nat) : RequestError → ExceptionCode �
   | .devIdLengthMismatch, x =>
       x = (if c.supportsMei 0x0E then .illegalDataValue else .illegalFunction)
   | .responseTooLong, x => x = .illegalDataAddress ∨ x = .illegalDataValue
-  | .lengthMismatch, x => x = .illegalDataValue
+  -- "the implied length is incorrect" is 03 ([APP] 7). The Error rows of
+  -- Read Exception Status, Get Comm Event Counter, Get Comm Event Log and
+  -- Report Server ID list only 01 and 04 ([APP] 6.7, 6.9, 6.10, 6.13), and
+  -- their diagrams have no value check: a request of theirs with data
+  -- after the function code gets a code of its row.
+  | .lengthMismatch, x =>
+      if .illegalDataValue ∈ functionExceptions fc then x = .illegalDataValue
+      else x ∈ functionExceptions fc
   | .empty, _ => False
   | .pduTooLong, _ => False
-  | .invalidFunctionCode _, _ => False
   | _, x => x = .illegalDataValue
 
 /-- Errors that get no response: an empty or over-long PDU fails the MBAP
-check and is discarded ([TCP] figure 16). An invalid function code is
-handled in `RegularStep` before decoding. -/
+check and is discarded ([TCP] figure 16). Every other error is answered:
+an invalid function code gets 01 ([TCP] 4.4.2.2). -/
 def RequestError.unanswered : RequestError → Bool
-  | .empty | .pduTooLong | .invalidFunctionCode _ => true
+  | .empty | .pduTooLong => true
   | _ => false
 
 /-- Execution, after every check passed ([APP] figure 9 "Execute MB
 function", "ExceptionCode = 4, 5, 6"; 08 for function codes 20 and 21,
-[APP] 7). -/
+[APP] 7). A function of [APP] 6 ends in a code of its Error row or in 06;
+05 goes with a programming command, which only a user-defined function can
+be (`Request.raises`). -/
 def ExecStep (s : Server) (req : Request) (s' : Server) (out : Outcome) : Prop :=
   -- a partly done Clear Overrun Counter and Flag may have reset the flag
   let keep := s'.comm.listenOnly = s.comm.listenOnly ∧
@@ -561,19 +576,14 @@ def ExecStep (s : Server) (req : Request) (s' : Server) (out : Outcome) : Prop :
     -- device-defined diagnostic register may record the error.
     (out = .exception .serverDeviceFailure ∧ Confined s.caps req s.data s'.data ∧ keep ∧
        s'.comm.busy = s.comm.busy) ∨
-    -- 05 "The server has accepted the request and is processing it, but a
-    -- long duration of time will be required to do so": the action may be
-    -- under way, and a command is now being processed ([APP] 6.9 busy).
-    (out = .exception .acknowledge ∧ Confined s.caps req s.data s'.data ∧ keep ∧
-       s'.comm.busy = true ∧ s'.comm.diagnosticRegister = s.comm.diagnosticRegister) ∨
     -- 06 "The server is engaged in processing a long-duration program command"
     (out = .exception .serverDeviceBusy ∧ s.comm.busy = true ∧ NoAction s s') ∨
     -- 08 "the extended file area failed to pass a consistency check"
     (req.usesFileExceptions = true ∧ out = .exception .memoryParityError ∧
        Confined s.caps req s.data s'.data ∧ keep ∧ s'.comm.busy = s.comm.busy)
   match req with
-  -- User-defined, legacy-reserved and CANopen request content is outside
-  -- the sources. The response envelope and exception scope still apply.
+  -- User-defined and CANopen request content is outside the sources. The
+  -- response envelope and exception scope still apply.
   | .other _ _ | .canopenGeneralReference _ =>
       s'.comm.listenOnly = s.comm.listenOnly ∧ s'.comm.asciiDelimiter = s.comm.asciiDelimiter ∧
       s'.comm.overrunFlag = s.comm.overrunFlag ∧
@@ -583,7 +593,22 @@ def ExecStep (s : Server) (req : Request) (s' : Server) (out : Outcome) : Prop :
        | .exception .memoryParityError => False
        | .exception .gatewayPathUnavailable | .exception .gatewayTargetDeviceFailedToRespond =>
            s.caps.isGateway = true ∧ s'.comm.eventCounter = s.comm.eventCounter
-       | _ => s'.comm.eventCounter = s.comm.eventCounter)
+       -- 05 "Specialized use in conjunction with programming commands. The
+       -- server has accepted the request and is processing it, but a long
+       -- duration of time will be required to do so": the request is such a
+       -- command, its function has no Error row that leaves 05 out, and a
+       -- command is now being processed ([APP] 6.9 busy).
+       | .exception .acknowledge =>
+           s.caps.isProgram req = true ∧ req.raises .acknowledge = true ∧
+           s'.comm.busy = true ∧ s'.comm.eventCounter = s.comm.eventCounter
+       -- 06 "The server is engaged in processing a long-duration program
+       -- command."
+       | .exception .serverDeviceBusy =>
+           s.comm.busy = true ∧ s'.comm.eventCounter = s.comm.eventCounter
+       -- 01-04: a code of the function's Error row, if it has one
+       -- ([APP] 6.19 for function 43).
+       | .exception x => req.raises x = true ∧ s'.comm.eventCounter = s.comm.eventCounter
+       | .silent => s'.comm.eventCounter = s.comm.eventCounter)
   | _ =>
       (∃ r, out = .normal r ∧ Executes s req s' r ∧ CommEffect s req s' ∧
          ∃ pdu, EncodesResponse req (.normal r) pdu) ∨
@@ -1198,10 +1223,12 @@ parameters never change.
   pending, reopening the connection if needed; otherwise the user
   application gets a negative confirmation and nothing is sent.
 * A response: discarded when its Transaction Identifier is not pending;
-  otherwise a positive confirmation ends the transaction, and a negative one
-  ends it or, below the retry limit, leads to a retry (see the header).
-* Timer expiry: a retry below the retry limit, a negative confirmation at
-  it.
+  otherwise a positive or a negative confirmation ends the transaction
+  ([TCP] 4.4.1.3 and figure 13: an incorrect response is "signaled to the
+  user application using a Negative Confirmation").
+* Timer expiry: "A new retry can be sent on the network or a negative
+  confirmation can be sent to the User Application" ([TCP] 4.4.1.1): a retry
+  below the retry limit, a negative confirmation at it.
 * A send error: a negative confirmation.
 * A close request from the server: "the MODBUS client must be capable of
   accepting a close request from the server and closing the connection"
@@ -1230,7 +1257,7 @@ def ClientStep (c : Client) (ev : ClientEvent) (c' : Client) (acts : List Client
       | .discard => same ∧ acts = []
       | .confirmation t (.positive r) =>
           c'.pending = c.without t ∧ c'.connected = c.connected ∧ acts = [.positive t.tid r]
-      | .confirmation t (.negative e) => GiveUp c t (.badResponse e) c' acts ∨ Retry c t c' acts
+      | .confirmation t (.negative e) => GiveUp c t (.badResponse e) c' acts
   | .timerExpired tid =>
       match c.pending.find? (fun t => t.tid = tid) with
       | none => same ∧ acts = []
@@ -1436,9 +1463,43 @@ def OldestUnusedClient (cs : List TcpConnection) (victim : TcpConnection) : Prop
   victim ∈ cs ∧ victim.role = .client ∧ victim.unused = true ∧
   ∀ c ∈ cs, c.role = .client → c.unused = true → victim.openedAt ≤ c.openedAt
 
+/-- [TCP] 4.2.2.3: after a reboot of the client, "it is advised to ensure
+that different source port numbers than the previous one are used for a
+connection opening" (advice, so not part of `TcpConnectionsOk`).
+`beforeReboot` holds the client source ports in use before the reboot. -/
+def RebootSourcePortsFresh (beforeReboot : List Nat) (connections : List TcpConnection) : Prop :=
+  ∀ c ∈ connections, c.role = .client → c.localPort ∉ beforeReboot
+
+/-- [TCP] 4.2.1.1 rule 1: "Without explicit user requirement, it is
+recommended to implement the automatic TCP connection management" (a
+recommendation). -/
+def AutomaticManagementByDefault (explicitRequired automatic : Bool) : Prop :=
+  explicitRequired = false → automatic = true
+
+/-- [TCP] 4.2.1.1 rule 3: "It is recommended for a MODBUS Client to open a
+minimum of TCP connections with a remote MODBUS server (with the same IP
+address). One connection per application could be a good choice" (a
+recommendation). `applications peer` is the number of local applications
+that communicate with `peer`. -/
+def ClientConnectionsMinimal (applications : UInt32 → Nat)
+    (connections : List TcpConnection) : Prop :=
+  ∀ peer, (connections.filter fun c => c.role = .client && c.peer = peer).length ≤
+    applications peer
+
+/-- [APP] 7, code 06: "The client should retransmit the message later when
+the server is free" (a SHOULD). The exception reaches the user application
+as a positive confirmation ([TCP] 4.4.1.3), so the retransmission is a new
+demand of the same request to the same target among the client's later
+events; it is not a step of `ClientStep`. -/
+def RetransmitsAfterBusy (target : UnitTarget) (req : Request)
+    (later : List ClientEvent) : Prop :=
+  ∃ operation, ClientEvent.demand target req operation ∈ later
+
 /-- When communications finish, the client initiates closing; while they
 continue, its connection remains open unless the remote closes it
-or the transport reports an error ([TCP] 4.2.1.2, rule 2 and 4.2.2). -/
+or the transport reports an error ([TCP] 4.2.1.2: "The connection has to
+maintain open during all the MODBUS communications"; rule 2, which
+recommends not opening and closing it for each transaction; 4.2.2). -/
 def ClientConnectionLifetime (communicationsFinished remoteClosed locallyClosed : Bool)
     (transportError : Bool := false) : Prop :=
   (communicationsFinished = true → locallyClosed = true) ∧

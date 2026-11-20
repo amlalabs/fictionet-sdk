@@ -1,7 +1,6 @@
 module
 
-public import FictionetProtoJose.Groups.jwk_encode_public_jwk
-public import FictionetProtoJose.Groups.jwk_thumbprint
+public import FictionetProtoJose.Groups.jwk_write_key_members
 public import JoseBase64
 public import JoseBuffers
 import all FictionetProtoJose.Groups.jwk_JWK_SUFFIX

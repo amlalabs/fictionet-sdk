@@ -25,4 +25,18 @@ namespace fictionet_proto_jose
 def Error.Insts.CoreCloneClone.clone (self : Error) : Result Error := do
   ok self
 
+/-- Trait implementation: [fictionet_proto_jose::{impl core::clone::Clone for fictionet_proto_jose::Error}]
+    Source: 'protocols/jose/src/lib.rs' -/
+@[reducible]
+def Error.Insts.CoreCloneClone : core.clone.Clone Error := {
+  clone := Error.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_proto_jose::{impl core::marker::Copy for fictionet_proto_jose::Error}]
+    Source: 'protocols/jose/src/lib.rs' -/
+@[reducible]
+def Error.Insts.CoreMarkerCopy : core.marker.Copy Error := {
+  cloneInst := Error.Insts.CoreCloneClone
+}
+
 end fictionet_proto_jose

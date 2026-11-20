@@ -732,9 +732,20 @@ theorem progress : Progress config states events opportunities := by
   rw [dispatched n opportunity offered] at chosen
   exact Option.some.inj chosen
 
+/-- RFC 9114 section 4.1: the run sends no field section, so it leaves no
+trailer section without its FIN. -/
+theorem closes_after_trailers : ClosesAfterTrailers states events := by
+  intro n id fields sec overrideLimit _ sent
+  exfalso
+  match n with
+  | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 =>
+    simp [events] at sent
+  | _ + 19 => simp [events] at sent
+
 /-- The execution conforms to the engine contract. -/
 theorem conforming : Conforms Examples.setupTrust config states events opportunities :=
-  ⟨config_valid, negotiated_valid, setup_evidence, rfl, provider_names, fun n => (edge n).1, progress⟩
+  ⟨config_valid, negotiated_valid, setup_evidence, rfl, provider_names, fun n => (edge n).1, progress,
+    closes_after_trailers⟩
 
 /-- The model itself produces this execution: it starts in `states 0` and,
 on each input, moves to the next state. -/
@@ -1236,7 +1247,8 @@ structure AllObligations : Prop where
   streaming : ∀ trust, StreamingObligations trust streaming
   /-- The model's own infinite execution conforms: valid configuration and
   setup, initial state, distinct provider identities, a spec step at every
-  index, and the driver's decision at every offered turn. -/
+  index, the driver's decision at every offered turn, and the FIN after every
+  trailer section. -/
   conforms : Conforms Examples.setupTrust config (fun n => (model capacity).view (config, states n))
     events opportunities
   /-- That execution is the model's: it starts there, takes each step, and
@@ -1291,6 +1303,7 @@ theorem all_obligations : AllObligations where
   qpackWriter := Qpack.Streaming.referenceWriter_meets
 
 #print axioms model_meets
+#print axioms closes_after_trailers
 #print axioms conforming
 #print axioms model_runs
 #print axioms model_drives

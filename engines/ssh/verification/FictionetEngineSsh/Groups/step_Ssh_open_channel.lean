@@ -17,6 +17,7 @@ public import FictionetEngineSsh.Groups.step_Observation
 public import FictionetEngineSsh.Groups.step_is_exit
 public import FictionetEngineSsh.Groups.step_Ssh_ready_room
 public import FictionetEngineSsh.Groups.step_Ssh_ready_batch_room
+public import FictionetEngineSsh.Groups.step_Ssh_held_room
 public import FictionetEngineSsh.Groups.step_Ssh_fits
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -113,55 +114,60 @@ def step.Ssh.on_program_exit
       step.Ssh.ready_room worldBytesInst worldWorldInst worldAccountsInst self
     if b
     then
-      let b1 ← step.is_exit exit
+      let b1 ←
+        step.Ssh.held_room worldBytesInst worldWorldInst worldAccountsInst self
       if b1
       then
-        let o ←
-          step.Ssh.open_channel worldBytesInst worldWorldInst worldAccountsInst
-            self id
-        match o with
-        | none => ok (step.Observation.Refused, self)
-        | some pos =>
-          let o1 ← ring.Slab.get self.channels pos
-          match o1 with
+        let b2 ← step.is_exit exit
+        if b2
+        then
+          let o ←
+            step.Ssh.open_channel worldBytesInst worldWorldInst
+              worldAccountsInst self id
+          match o with
           | none => ok (step.Observation.Refused, self)
-          | some ch =>
-            let session ←
-              match ch.kind with
-              | types.ChanType.Session => ok true
-              | types.ChanType.X11 _ _ => ok false
-              | types.ChanType.ForwardedTcpip _ _ _ _ => ok false
-              | types.ChanType.DirectTcpip _ _ _ _ => ok false
-              | types.ChanType.Other _ _ => ok false
-            if session
-            then
-              if ch.local_session
-              then ok (step.Observation.Refused, self)
-              else
-                if ch.exit_reported
+          | some pos =>
+            let o1 ← ring.Slab.get self.channels pos
+            match o1 with
+            | none => ok (step.Observation.Refused, self)
+            | some ch =>
+              let session ←
+                match ch.kind with
+                | types.ChanType.Session => ok true
+                | types.ChanType.X11 _ _ => ok false
+                | types.ChanType.ForwardedTcpip _ _ _ _ => ok false
+                | types.ChanType.DirectTcpip _ _ _ _ => ok false
+                | types.ChanType.Other _ _ => ok false
+              if session
+              then
+                if ch.local_session
                 then ok (step.Observation.Refused, self)
                 else
-                  let b2 ←
-                    step.Ssh.sendable worldBytesInst worldWorldInst
-                      worldAccountsInst self (types.Msg.ChannelRequest 
-                      ch.peer false exit)
-                  if b2
-                  then
-                    let (o2, get_mut_back) ←
-                      ring.Slab.get_mut self.channels pos
-                    let s ←
-                      match o2 with
-                      | none => ok (get_mut_back none)
-                      | some ch1 =>
-                        ok (get_mut_back (some
-                          { ch1 with exit_reported := true }))
-                    let (_, r) ←
-                      ring.Ring.push self.ready (types.Msg.ChannelRequest
+                  if ch.exit_reported
+                  then ok (step.Observation.Refused, self)
+                  else
+                    let b3 ←
+                      step.Ssh.sendable worldBytesInst worldWorldInst
+                        worldAccountsInst self (types.Msg.ChannelRequest
                         ch.peer false exit)
-                    ok (step.Observation.None,
-                      { self with ready := r, channels := s })
-                  else ok (step.Observation.Refused, self)
-            else ok (step.Observation.Refused, self)
+                    if b3
+                    then
+                      let (o2, get_mut_back) ←
+                        ring.Slab.get_mut self.channels pos
+                      let s ←
+                        match o2 with
+                        | none => ok (get_mut_back none)
+                        | some ch1 =>
+                          ok (get_mut_back (some
+                            { ch1 with exit_reported := true }))
+                      let self1 ←
+                        engine.Ssh.hold worldBytesInst worldWorldInst
+                          worldAccountsInst { self with channels := s }
+                          (types.Msg.ChannelRequest ch.peer false exit)
+                      ok (step.Observation.None, self1)
+                    else ok (step.Observation.Refused, self)
+              else ok (step.Observation.Refused, self)
+        else ok (step.Observation.Refused, self)
       else ok (step.Observation.Refused, self)
     else ok (step.Observation.Refused, self)
 
