@@ -988,7 +988,10 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         delta <= self.config.state_budget - self.storage
     }
 
-    /// Hands up the oldest output (`takeReceived`).
+    /// Hands up the oldest output (`takeReceived`). Inlined into the
+    /// transport that takes it, so the output is built where the caller
+    /// keeps it rather than returned through memory its copy would wait on.
+    #[inline(always)]
     pub fn take_received(&mut self) -> Option<Output<B>> {
         let handle = match self.received.pop() {
             Some(Pending::Deliver(handle)) => handle,
