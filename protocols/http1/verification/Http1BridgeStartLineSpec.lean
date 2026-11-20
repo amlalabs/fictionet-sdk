@@ -16,7 +16,7 @@ theorem request_line_words_spec (line : Slice U8) (no_cr : Bool)
     (hts : ts.val = me.val + 1) (hstop : stop.val ≤ line.val.length)
     (ht : ofTarget t = plainM .Origin ts.val) :
     ∃ r : http1.start.RequestLine, (do
-      let n ← http1.class.scan http1.class.NotSp.Insts.Fictionet_codecAsciiClass line stop
+      let n ← http1.class.scan_listed http1.class.NotSp.Insts.Fictionet_codecAsciiClass line stop
       let e ← lift (core.num.Usize.wrapping_add stop n)
       if e = ts then
         ok ⟨false, false, me, ts, e, http1.start.Version.HTTP_11, t⟩
@@ -26,7 +26,7 @@ theorem request_line_words_spec (line : Slice U8) (no_cr : Bool)
         | none => ok ⟨false, false, me, ts, e, http1.start.Version.HTTP_11, t⟩
         | some v => ok ⟨no_cr, false, me, ts, e, v, t⟩) = ok r ∧
       ofRequestLine r = wordsFrom (specBytes line.val) no_cr me.val stop.val := by
-  obtain ⟨n, hn, hnv⟩ := scan_spec http1.class.NotSp.Insts.Fictionet_codecAsciiClass
+  obtain ⟨n, hn, hnv⟩ := scan_listed_spec http1.class.NotSp.Insts.Fictionet_codecAsciiClass
     (fun b => specByte b != bSP) NotSp_has line stop
   have hnle := cnt_le (fun b => specByte b != bSP) (line.val.drop stop.val)
   have hmax : line.val.length ≤ Usize.max := by scalar_tac

@@ -1176,6 +1176,7 @@ dependencies = [
  "fictionet-bench-support",
  "fictionet-codec",
  "fictionet-core",
+ "fictionet-pz",
  "octets",
 ]
 
@@ -1409,7 +1410,6 @@ name = "fictionet-proto-tls"
 version = "0.1.0"
 dependencies = [
  "fictionet-codec",
- "fictionet-core",
  "fictionet-pz",
  "tls-parser",
 ]

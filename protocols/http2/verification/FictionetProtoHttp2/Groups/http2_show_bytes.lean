@@ -9,7 +9,8 @@ public import FictionetCodec.Groups.view_Place_bytes
 public import FictionetCodec.Groups.view_Place_span
 public import FictionetProtoHttp2.Groups.http2_HEADER_LEN
 public import FictionetProtoHttp2.Groups.http2_show_number
-public import FictionetProtoHttp2.Groups.http2_Setting
+public import FictionetProtoHttp2.Groups.http2_span_at
+public import FictionetProtoHttp2.Groups.http2_show_settings_loop
 public import FictionetProtoHttp2.Groups.http2_show_header
 public import FictionetProtoHttp2.Groups.http2_Payload
 public import FictionetProtoHttp2.Groups.http2_State

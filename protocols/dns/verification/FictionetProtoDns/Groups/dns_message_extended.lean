@@ -134,7 +134,16 @@ def dns_message.rdata_check
               match cf4 with
               | core.ops.control_flow.ControlFlow.Continue _ =>
                 let r5 ← dns_message.Walk.done walk2 record.data.end
-                ok (r5, chains2)
+                let cf5 ← core.result.Result.Insts.CoreOpsTry.branch r5
+                match cf5 with
+                | core.ops.control_flow.ControlFlow.Continue _ =>
+                  ok (core.result.Result.Ok walk2, chains2)
+                | core.ops.control_flow.ControlFlow.Break residual =>
+                  let r6 ←
+                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                      dns_message.Walk (core.convert.FromSame
+                      dns_message.Error) residual
+                  ok (r6, chains2)
               | core.ops.control_flow.ControlFlow.Break residual =>
                 let r5 ←
                   core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
@@ -154,7 +163,16 @@ def dns_message.rdata_check
             match cf3 with
             | core.ops.control_flow.ControlFlow.Continue _ =>
               let r4 ← dns_message.Walk.done walk1 record.data.end
-              ok (r4, chains1)
+              let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r4
+              match cf4 with
+              | core.ops.control_flow.ControlFlow.Continue _ =>
+                ok (core.result.Result.Ok walk1, chains1)
+              | core.ops.control_flow.ControlFlow.Break residual =>
+                let r5 ←
+                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                    dns_message.Walk (core.convert.FromSame dns_message.Error)
+                    residual
+                ok (r5, chains1)
             | core.ops.control_flow.ControlFlow.Break residual =>
               let r4 ←
                 core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
@@ -183,7 +201,16 @@ def dns_message.rdata_check
             match cf3 with
             | core.ops.control_flow.ControlFlow.Continue _ =>
               let r4 ← dns_message.Walk.done walk1 record.data.end
-              ok (r4, chains1)
+              let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r4
+              match cf4 with
+              | core.ops.control_flow.ControlFlow.Continue _ =>
+                ok (core.result.Result.Ok walk1, chains1)
+              | core.ops.control_flow.ControlFlow.Break residual =>
+                let r5 ←
+                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                    dns_message.Walk (core.convert.FromSame dns_message.Error)
+                    residual
+                ok (r5, chains1)
             | core.ops.control_flow.ControlFlow.Break residual =>
               let r4 ←
                 core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
@@ -202,7 +229,16 @@ def dns_message.rdata_check
           match cf2 with
           | core.ops.control_flow.ControlFlow.Continue _ =>
             let r3 ← dns_message.Walk.done walk record.data.end
-            ok (r3, chains)
+            let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
+            match cf3 with
+            | core.ops.control_flow.ControlFlow.Continue _ =>
+              ok (core.result.Result.Ok walk, chains)
+            | core.ops.control_flow.ControlFlow.Break residual =>
+              let r4 ←
+                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                  dns_message.Walk (core.convert.FromSame dns_message.Error)
+                  residual
+              ok (r4, chains)
           | core.ops.control_flow.ControlFlow.Break residual =>
             let r3 ←
               core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
