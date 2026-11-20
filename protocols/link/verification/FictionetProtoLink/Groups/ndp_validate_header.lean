@@ -5,7 +5,7 @@ public import FictionetCodec.Groups.parse_Fed
 public import FictionetProtoLink.Groups.ndp_fixed_Redirect
 public import FictionetProtoLink.Groups.ndp_Error
 public import FictionetProtoLink.Groups.ndp_Header
-public import FictionetProtoLink.Groups.ndp_fixed_redirect
+public import FictionetProtoLink.Groups.ndp_fixed_Fixed_byte
 public import FictionetProtoLink.Groups.ndp_Envelope
 public import FictionetProtoLink.Groups.ndp_Role
 public import FictionetProtoLink.Groups.ndp_Event

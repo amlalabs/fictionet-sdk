@@ -28,6 +28,8 @@ public import FictionetProtoLink.Groups.ndp_Error
 public import FictionetProtoLink.Groups.ndp_Header
 public import FictionetProtoLink.Groups.ndp_kind_NEIGHBOR_SOLICITATION
 public import FictionetProtoLink.Groups.ndp_fixed_redirect
+public import FictionetProtoLink.Groups.ndp_fixed_Fixed_is_start
+public import FictionetProtoLink.Groups.ndp_fixed_Fixed_byte
 public import FictionetProtoLink.Groups.ndp_fixed_write
 public import FictionetProtoLink.Groups.ndp_kind_REDIRECT
 public import FictionetProtoLink.Groups.ndp_kind_NEIGHBOR_ADVERTISEMENT

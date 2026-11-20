@@ -341,12 +341,8 @@ fn delivered<R: ReceiverView>(
     match receiver {
         Some(receiver) => {
             let option = received_option(header, option)?;
-            let deliver = deliver_option(
-                header,
-                option,
-                receiver.role(),
-                receiver.configured_mtu(),
-            );
+            let deliver =
+                deliver_option(header, option, receiver.role(), receiver.configured_mtu());
             Ok((option, deliver))
         }
         None => Ok((option, true)),
@@ -719,7 +715,7 @@ impl<R: ReceiverView> Bytewise for Message<R> {
                 return taken;
             };
             let step = if !self.header_done {
-                if matches!(self.fixed, fixed::Fixed::Start) {
+                if self.fixed.is_start() {
                     self.run_header(rest)
                 } else {
                     None

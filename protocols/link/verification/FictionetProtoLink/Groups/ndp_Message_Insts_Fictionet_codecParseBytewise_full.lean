@@ -5,7 +5,7 @@ public import FictionetCodec.Groups.parse_Bytewise
 public import FictionetCodec.Groups.parse_pull_loop
 public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.Time
-public import FictionetProtoLink.Groups.ndp_fixed_Redirect
+public import FictionetProtoLink.Groups.ndp_fixed_Fixed_is_start
 public import FictionetProtoLink.Groups.ndp_Role
 public import FictionetProtoLink.Groups.ndp_Message
 public import FictionetProtoLink.Groups.ndp_Message_run_header
@@ -71,20 +71,13 @@ def ndp.Message.Insts.Fictionet_codecParseBytewise.run_loop
           else ok (self, none)
         else
           do
-          let (f, b1) ←
-            match self.fixed with
-            | ndp.fixed.Fixed.Start => ok (ndp.fixed.Fixed.Start, true)
-            | ndp.fixed.Fixed.Solicitation _ => ok (self.fixed, false)
-            | ndp.fixed.Fixed.Advertisement _ => ok (self.fixed, false)
-            | ndp.fixed.Fixed.Neighbor _ => ok (self.fixed, false)
-            | ndp.fixed.Fixed.Redirect _ => ok (self.fixed, false)
+          let b1 ← ndp.fixed.Fixed.is_start self.fixed
           if b1
           then
             let (step1, self2) ←
-              ndp.Message.run_header ReceiverViewInst { self with fixed := f }
-                rest
+              ndp.Message.run_header ReceiverViewInst self rest
             ok (self2, step1)
-          else ok ({ self with fixed := f }, none)
+          else ok (self, none)
       match step with
       | none => ok (taken, self1)
       | some size =>
