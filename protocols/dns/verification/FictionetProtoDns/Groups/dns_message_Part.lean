@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoDns.Groups.dns_message_Header
 public import FictionetProtoDns.Groups.dns_message_Cursor
+public import FictionetProtoDns.Groups.dns_message_Record
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -42,6 +43,8 @@ structure dns_message.Pieces where
   index : Std.Usize
   part : dns_message.Part
   cursor : dns_message.Cursor
+  record : dns_message.Record
+  names_at : Std.Usize
   names : Std.U8
 
 end fictionet_proto_dns

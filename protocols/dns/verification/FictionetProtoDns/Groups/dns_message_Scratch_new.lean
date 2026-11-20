@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetProtoDns.Groups.dns_message_Chains
 public import FictionetProtoDns.Groups.dns_message_Chains_empty
-public import FictionetProtoDns.Groups.dns_message_Message
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -29,8 +28,7 @@ namespace fictionet_proto_dns
     Visibility: public -/
 def dns_message.Scratch.new : Result dns_message.Scratch := do
   let c ← dns_message.Chains.empty
-  let rm ← dns_message.Message.parser
-  ok { chains := c, parser := rm }
+  ok { chains := c }
 
 /-- [fictionet_proto_dns::dns_message::{impl core::default::Default for fictionet_proto_dns::dns_message::Scratch}::default]:
     Source: 'protocols/dns/src/dns/message.rs'

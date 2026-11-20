@@ -28,7 +28,7 @@ public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_Uint
 public import FictionetCodec.Groups.parse_narrow
 public import FictionetCodec.Groups.view_Name
-public import FictionetProtoDns.Groups.dns_message_Error
+public import FictionetProtoDns.Groups.dns_message_OptFault
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -170,312 +170,30 @@ def dns_message.Header.Insts.CoreCmpEq : core.cmp.Eq dns_message.Header := {
     dns_message.Header.Insts.CoreCmpEq.assert_fields_are_eq
 }
 
-/-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_dns::dns_message::Error, fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::Seen, fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::Parts> for fictionet_proto_dns::dns_message::Header}::NOTHING]
+/-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::{impl core::clone::Clone for fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::Seen}::clone]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/dns/src/dns/message.rs'
     Visibility: public -/
-@[global_simps, irreducible]
-def dns_message.Header.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.NOTHING
-  : dns_message.Header.CODEC.Seen :=
-  {
-    id :=
-      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
-        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
-    flags :=
-      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
-        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
-    questions :=
-      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
-        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
-    answers :=
-      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
-        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
-    authorities :=
-      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
-        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
-    additionals :=
-      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
-        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
-  }
-
-/-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_dns::dns_message::Error, fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::Seen, fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::Parts> for fictionet_proto_dns::dns_message::Header}::COVERED]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/dns/src/dns/message.rs'
-    Visibility: public -/
-@[global_simps, irreducible]
-def dns_message.Header.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.COVERED
-  : Result Std.U64 := do
-  let i ← lift (IScalar.hcast .U32 0#isize)
-  let i1 ← 0#u64 <<< i
-  let i2 ← lift (0#u64 ||| i1)
-  let i3 ← lift (IScalar.hcast .U32 1#isize)
-  let i4 ← 0#u64 <<< i3
-  let i5 ← lift (i2 ||| i4)
-  let i6 ← lift (IScalar.hcast .U32 2#isize)
-  let i7 ← 0#u64 <<< i6
-  let i8 ← lift (i5 ||| i7)
-  let i9 ← lift (IScalar.hcast .U32 3#isize)
-  let i10 ← 0#u64 <<< i9
-  let i11 ← lift (i8 ||| i10)
-  let i12 ← lift (IScalar.hcast .U32 4#isize)
-  let i13 ← 0#u64 <<< i12
-  let i14 ← lift (i11 ||| i13)
-  let i15 ← lift (IScalar.hcast .U32 5#isize)
-  let i16 ← 0#u64 <<< i15
-  ok (i14 ||| i16)
-
-/-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_dns::dns_message::Error, fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::Seen, fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::Parts> for fictionet_proto_dns::dns_message::Header}::DONE]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/dns/src/dns/message.rs'
-    Visibility: public -/
-@[global_simps, irreducible]
-def dns_message.Header.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.DONE
-  : Result Std.Usize := do
-  let i ← lift (IScalar.hcast .Usize 0#isize)
-  let i1 ← lift (IScalar.hcast .Usize 1#isize)
-  let i2 ← lift (IScalar.hcast .Usize 2#isize)
-  let i3 ← lift (IScalar.hcast .Usize 3#isize)
-  let i4 ← lift (IScalar.hcast .Usize 4#isize)
-  let i5 ← lift (IScalar.hcast .Usize 5#isize)
-  let s ←
-    lift (Array.to_slice (Array.make 6#usize [ i, i1, i2, i3, i4, i5 ]))
-  ok (Slice.len s)
-
-/-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_dns::dns_message::Error, fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::Seen, fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::Parts> for fictionet_proto_dns::dns_message::Header}::value]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/dns/src/dns/message.rs'
-    Visibility: public -/
-def dns_message.Header.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.value
-  (seen : dns_message.Header.CODEC.Seen) : Result dns_message.Header := do
-  ok
-    {
-      id := seen.id,
-      flags := seen.flags,
-      questions := seen.questions,
-      answers := seen.answers,
-      authorities := seen.authorities,
-      additionals := seen.additionals
-    }
-
-/-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_dns::dns_message::Error, fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::Seen, fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::Parts> for fictionet_proto_dns::dns_message::Header}::settle_field]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/dns/src/dns/message.rs'
-    Visibility: public -/
-def
-  dns_message.Header.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.settle_field
-  (this : fictionet_codec.layout.Record dns_message.Header dns_message.Error
-  dns_message.Header.CODEC.Seen dns_message.Header.CODEC.Parts) (ending : Bool)
-  :
-  Result ((core.result.Result Bool dns_message.Error) ×
-    (fictionet_codec.layout.Record dns_message.Header dns_message.Error
-    dns_message.Header.CODEC.Seen dns_message.Header.CODEC.Parts))
+def dns_message.Header.CODEC.Seen.Insts.CoreCloneClone.clone
+  (self : dns_message.Header.CODEC.Seen) :
+  Result dns_message.Header.CODEC.Seen
   := do
-  let i ← lift (IScalar.hcast .Usize 0#isize)
-  if this.at = i
-  then
-    let (u, p) := this.parts
-    let (r, u1) ←
-      fictionet_codec.layout.field
-        (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
-        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
-        dns_message.Error.Insts.CoreConvertFromFlaw
-        dns_message.Error.Insts.CoreConvertFromFlaw u ending false ((
-        this.used = 0#usize) && (this.at = 0#usize)) this.base
-    match r with
-    | core.result.Result.Ok o =>
-      match o with
-      | none =>
-        ok (core.result.Result.Ok false, { this with parts := (u1, p) })
-      | some found =>
-        let i1 ← lift (core.num.Usize.saturating_add this.at 1#usize)
-        ok (core.result.Result.Ok true,
-          {
-            this
-              with
-              «at» := i1,
-              base := this.used,
-              seen := { this.seen with id := found },
-              parts := (u1, p)
-          })
-    | core.result.Result.Err error =>
-      ok (core.result.Result.Err error, { this with parts := (u1, p) })
-  else
-    let i1 ← lift (IScalar.hcast .Usize 1#isize)
-    if this.at = i1
-    then
-      let (u, (u1, p)) := this.parts
-      let (r, u2) ←
-        fictionet_codec.layout.field
-          (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
-          fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
-          dns_message.Error.Insts.CoreConvertFromFlaw
-          dns_message.Error.Insts.CoreConvertFromFlaw u1 ending false
-          ((this.used = 0#usize) && (this.at = 0#usize)) this.base
-      match r with
-      | core.result.Result.Ok o =>
-        match o with
-        | none =>
-          ok (core.result.Result.Ok false, { this with parts := (u, (u2, p)) })
-        | some found =>
-          let i2 ← lift (found &&& 64#u16)
-          if i2 = 0#u16
-          then
-            let i3 ← lift (core.num.Usize.saturating_add this.at 1#usize)
-            ok (core.result.Result.Ok true,
-              {
-                this
-                  with
-                  «at» := i3,
-                  base := this.used,
-                  seen := { this.seen with flags := found },
-                  parts := (u, (u2, p))
-              })
-          else
-            ok (core.result.Result.Err dns_message.Error.Flags,
-              {
-                this
-                  with
-                  seen := { this.seen with flags := found },
-                  parts := (u, (u2, p))
-              })
-      | core.result.Result.Err error =>
-        ok (core.result.Result.Err error, { this with parts := (u, (u2, p)) })
-    else
-      let i2 ← lift (IScalar.hcast .Usize 2#isize)
-      if this.at = i2
-      then
-        let (u, (u1, (u2, p))) := this.parts
-        let (r, u3) ←
-          fictionet_codec.layout.field
-            (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
-            fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
-            dns_message.Error.Insts.CoreConvertFromFlaw
-            dns_message.Error.Insts.CoreConvertFromFlaw u2 ending false
-            ((this.used = 0#usize) && (this.at = 0#usize)) this.base
-        match r with
-        | core.result.Result.Ok o =>
-          match o with
-          | none =>
-            ok (core.result.Result.Ok false,
-              { this with parts := (u, (u1, (u3, p))) })
-          | some found =>
-            let i3 ← lift (core.num.Usize.saturating_add this.at 1#usize)
-            ok (core.result.Result.Ok true,
-              {
-                this
-                  with
-                  «at» := i3,
-                  base := this.used,
-                  seen := { this.seen with questions := found },
-                  parts := (u, (u1, (u3, p)))
-              })
-        | core.result.Result.Err error =>
-          ok (core.result.Result.Err error,
-            { this with parts := (u, (u1, (u3, p))) })
-      else
-        let i3 ← lift (IScalar.hcast .Usize 3#isize)
-        if this.at = i3
-        then
-          let (u, (u1, (u2, (u3, p)))) := this.parts
-          let (r, u4) ←
-            fictionet_codec.layout.field
-              (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
-              fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
-              dns_message.Error.Insts.CoreConvertFromFlaw
-              dns_message.Error.Insts.CoreConvertFromFlaw u3 ending false
-              ((this.used = 0#usize) && (this.at = 0#usize)) this.base
-          match r with
-          | core.result.Result.Ok o =>
-            match o with
-            | none =>
-              ok (core.result.Result.Ok false,
-                { this with parts := (u, (u1, (u2, (u4, p)))) })
-            | some found =>
-              let i4 ← lift (core.num.Usize.saturating_add this.at 1#usize)
-              ok (core.result.Result.Ok true,
-                {
-                  this
-                    with
-                    «at» := i4,
-                    base := this.used,
-                    seen := { this.seen with answers := found },
-                    parts := (u, (u1, (u2, (u4, p))))
-                })
-          | core.result.Result.Err error =>
-            ok (core.result.Result.Err error,
-              { this with parts := (u, (u1, (u2, (u4, p)))) })
-        else
-          let i4 ← lift (IScalar.hcast .Usize 4#isize)
-          if this.at = i4
-          then
-            let (u, (u1, (u2, (u3, (u4, p))))) := this.parts
-            let (r, u5) ←
-              fictionet_codec.layout.field
-                (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
-                fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
-                dns_message.Error.Insts.CoreConvertFromFlaw
-                dns_message.Error.Insts.CoreConvertFromFlaw u4 ending false
-                ((this.used = 0#usize) && (this.at = 0#usize)) this.base
-            match r with
-            | core.result.Result.Ok o =>
-              match o with
-              | none =>
-                ok (core.result.Result.Ok false,
-                  { this with parts := (u, (u1, (u2, (u3, (u5, p))))) })
-              | some found =>
-                let i5 ← lift (core.num.Usize.saturating_add this.at 1#usize)
-                ok (core.result.Result.Ok true,
-                  {
-                    this
-                      with
-                      «at» := i5,
-                      base := this.used,
-                      seen := { this.seen with authorities := found },
-                      parts := (u, (u1, (u2, (u3, (u5, p)))))
-                  })
-            | core.result.Result.Err error =>
-              ok (core.result.Result.Err error,
-                { this with parts := (u, (u1, (u2, (u3, (u5, p))))) })
-          else
-            let i5 ← lift (IScalar.hcast .Usize 5#isize)
-            if this.at = i5
-            then
-              let (u, (u1, (u2, (u3, (u4, (u5, _)))))) := this.parts
-              let (r, u6) ←
-                fictionet_codec.layout.field
-                  (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
-                  fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
-                  dns_message.Error.Insts.CoreConvertFromFlaw
-                  dns_message.Error.Insts.CoreConvertFromFlaw u5 ending false
-                  ((this.used = 0#usize) && (this.at = 0#usize)) this.base
-              match r with
-              | core.result.Result.Ok o =>
-                match o with
-                | none =>
-                  ok (core.result.Result.Ok false,
-                    { this with parts := (u, (u1, (u2, (u3, (u4, (u6, ()))))))
-                    })
-                | some found =>
-                  let i6 ←
-                    lift (core.num.Usize.saturating_add this.at 1#usize)
-                  ok (core.result.Result.Ok true,
-                    {
-                      this
-                        with
-                        «at» := i6,
-                        base := this.used,
-                        seen := { this.seen with additionals := found },
-                        parts := (u, (u1, (u2, (u3, (u4, (u6, ()))))))
-                    })
-              | core.result.Result.Err error =>
-                ok (core.result.Result.Err error,
-                  { this with parts := (u, (u1, (u2, (u3, (u4, (u6, ())))))) })
-            else ok (core.result.Result.Ok false, this)
+  ok self
 
-/-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_dns::dns_message::Error, fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::Seen, fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::Parts> for fictionet_proto_dns::dns_message::Header}::parts]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/dns/src/dns/message.rs'
-    Visibility: public -/
-def dns_message.Header.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.parts
-  : Result dns_message.Header.CODEC.Parts := do
-  let u ←
-    fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.parser
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-  ok (u, (u, (u, (u, (u, (u, ()))))))
+/-- Trait implementation: [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::{impl core::clone::Clone for fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::Seen}]
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/dns/src/dns/message.rs' -/
+@[reducible]
+def dns_message.Header.CODEC.Seen.Insts.CoreCloneClone : core.clone.Clone
+  dns_message.Header.CODEC.Seen := {
+  clone := dns_message.Header.CODEC.Seen.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::{impl core::marker::Copy for fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::Seen}]
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/dns/src/dns/message.rs' -/
+@[reducible]
+def dns_message.Header.CODEC.Seen.Insts.CoreMarkerCopy : core.marker.Copy
+  dns_message.Header.CODEC.Seen := {
+  cloneInst := dns_message.Header.CODEC.Seen.Insts.CoreCloneClone
+}
 
 /-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::Parts}::reset]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/dns/src/dns/message.rs'
@@ -706,30 +424,301 @@ def dns_message.Header.CODEC.Parts.Insts.Fictionet_codecLayoutParts :
     dns_message.Header.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
 }
 
-/-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::{impl core::clone::Clone for fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::Seen}::clone]:
+/-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_dns::dns_message::Error, fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::Seen, fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::Parts> for fictionet_proto_dns::dns_message::Header}::NOTHING]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/dns/src/dns/message.rs'
     Visibility: public -/
-def dns_message.Header.CODEC.Seen.Insts.CoreCloneClone.clone
-  (self : dns_message.Header.CODEC.Seen) :
-  Result dns_message.Header.CODEC.Seen
+@[global_simps, irreducible]
+def dns_message.Header.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.NOTHING
+  : dns_message.Header.CODEC.Seen :=
+  {
+    id :=
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    flags :=
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    questions :=
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    answers :=
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    authorities :=
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    additionals :=
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+  }
+
+/-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_dns::dns_message::Error, fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::Seen, fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::Parts> for fictionet_proto_dns::dns_message::Header}::COVERED]
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/dns/src/dns/message.rs'
+    Visibility: public -/
+@[global_simps, irreducible]
+def dns_message.Header.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.COVERED
+  : Result Std.U64 := do
+  let i ← lift (IScalar.hcast .U32 0#isize)
+  let i1 ← 0#u64 <<< i
+  let i2 ← lift (0#u64 ||| i1)
+  let i3 ← lift (IScalar.hcast .U32 1#isize)
+  let i4 ← 0#u64 <<< i3
+  let i5 ← lift (i2 ||| i4)
+  let i6 ← lift (IScalar.hcast .U32 2#isize)
+  let i7 ← 0#u64 <<< i6
+  let i8 ← lift (i5 ||| i7)
+  let i9 ← lift (IScalar.hcast .U32 3#isize)
+  let i10 ← 0#u64 <<< i9
+  let i11 ← lift (i8 ||| i10)
+  let i12 ← lift (IScalar.hcast .U32 4#isize)
+  let i13 ← 0#u64 <<< i12
+  let i14 ← lift (i11 ||| i13)
+  let i15 ← lift (IScalar.hcast .U32 5#isize)
+  let i16 ← 0#u64 <<< i15
+  ok (i14 ||| i16)
+
+/-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_dns::dns_message::Error, fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::Seen, fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::Parts> for fictionet_proto_dns::dns_message::Header}::DONE]
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/dns/src/dns/message.rs'
+    Visibility: public -/
+@[global_simps, irreducible]
+def dns_message.Header.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.DONE
+  : Result Std.Usize := do
+  let i ← lift (IScalar.hcast .Usize 0#isize)
+  let i1 ← lift (IScalar.hcast .Usize 1#isize)
+  let i2 ← lift (IScalar.hcast .Usize 2#isize)
+  let i3 ← lift (IScalar.hcast .Usize 3#isize)
+  let i4 ← lift (IScalar.hcast .Usize 4#isize)
+  let i5 ← lift (IScalar.hcast .Usize 5#isize)
+  let s ←
+    lift (Array.to_slice (Array.make 6#usize [ i, i1, i2, i3, i4, i5 ]))
+  ok (Slice.len s)
+
+/-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_dns::dns_message::Error, fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::Seen, fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::Parts> for fictionet_proto_dns::dns_message::Header}::value]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/dns/src/dns/message.rs'
+    Visibility: public -/
+def dns_message.Header.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.value
+  (seen : dns_message.Header.CODEC.Seen) : Result dns_message.Header := do
+  ok
+    {
+      id := seen.id,
+      flags := seen.flags,
+      questions := seen.questions,
+      answers := seen.answers,
+      authorities := seen.authorities,
+      additionals := seen.additionals
+    }
+
+/-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_dns::dns_message::Error, fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::Seen, fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::Parts> for fictionet_proto_dns::dns_message::Header}::settle_field]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/dns/src/dns/message.rs'
+    Visibility: public -/
+def
+  dns_message.Header.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.settle_field
+  (this : fictionet_codec.layout.Record dns_message.Header dns_message.Error
+  dns_message.Header.CODEC.Seen dns_message.Header.CODEC.Parts) (ending : Bool)
+  :
+  Result ((core.result.Result Bool dns_message.Error) ×
+    (fictionet_codec.layout.Record dns_message.Header dns_message.Error
+    dns_message.Header.CODEC.Seen dns_message.Header.CODEC.Parts))
   := do
-  ok self
+  let i ← lift (IScalar.hcast .Usize 0#isize)
+  if this.at = i
+  then
+    let (u, p) := this.parts
+    let (r, u1) ←
+      fictionet_codec.layout.field
+        (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+        dns_message.Error.Insts.CoreConvertFromFlaw
+        dns_message.Error.Insts.CoreConvertFromFlaw u ending false ((
+        this.used = 0#usize) && (this.at = 0#usize)) this.base
+    match r with
+    | core.result.Result.Ok o =>
+      match o with
+      | none =>
+        ok (core.result.Result.Ok false, { this with parts := (u1, p) })
+      | some found =>
+        let i1 ← lift (core.num.Usize.saturating_add this.at 1#usize)
+        ok (core.result.Result.Ok true,
+          {
+            this
+              with
+              «at» := i1,
+              base := this.used,
+              seen := { this.seen with id := found },
+              parts := (u1, p)
+          })
+    | core.result.Result.Err error =>
+      ok (core.result.Result.Err error, { this with parts := (u1, p) })
+  else
+    let i1 ← lift (IScalar.hcast .Usize 1#isize)
+    if this.at = i1
+    then
+      let (u, (u1, p)) := this.parts
+      let (r, u2) ←
+        fictionet_codec.layout.field
+          (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
+          fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+          dns_message.Error.Insts.CoreConvertFromFlaw
+          dns_message.Error.Insts.CoreConvertFromFlaw u1 ending false
+          ((this.used = 0#usize) && (this.at = 0#usize)) this.base
+      match r with
+      | core.result.Result.Ok o =>
+        match o with
+        | none =>
+          ok (core.result.Result.Ok false, { this with parts := (u, (u2, p)) })
+        | some found =>
+          let i2 ← lift (core.num.Usize.saturating_add this.at 1#usize)
+          ok (core.result.Result.Ok true,
+            {
+              this
+                with
+                «at» := i2,
+                base := this.used,
+                seen := { this.seen with flags := found },
+                parts := (u, (u2, p))
+            })
+      | core.result.Result.Err error =>
+        ok (core.result.Result.Err error, { this with parts := (u, (u2, p)) })
+    else
+      let i2 ← lift (IScalar.hcast .Usize 2#isize)
+      if this.at = i2
+      then
+        let (u, (u1, (u2, p))) := this.parts
+        let (r, u3) ←
+          fictionet_codec.layout.field
+            (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
+            fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+            dns_message.Error.Insts.CoreConvertFromFlaw
+            dns_message.Error.Insts.CoreConvertFromFlaw u2 ending false
+            ((this.used = 0#usize) && (this.at = 0#usize)) this.base
+        match r with
+        | core.result.Result.Ok o =>
+          match o with
+          | none =>
+            ok (core.result.Result.Ok false,
+              { this with parts := (u, (u1, (u3, p))) })
+          | some found =>
+            let i3 ← lift (core.num.Usize.saturating_add this.at 1#usize)
+            ok (core.result.Result.Ok true,
+              {
+                this
+                  with
+                  «at» := i3,
+                  base := this.used,
+                  seen := { this.seen with questions := found },
+                  parts := (u, (u1, (u3, p)))
+              })
+        | core.result.Result.Err error =>
+          ok (core.result.Result.Err error,
+            { this with parts := (u, (u1, (u3, p))) })
+      else
+        let i3 ← lift (IScalar.hcast .Usize 3#isize)
+        if this.at = i3
+        then
+          let (u, (u1, (u2, (u3, p)))) := this.parts
+          let (r, u4) ←
+            fictionet_codec.layout.field
+              (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
+              fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+              dns_message.Error.Insts.CoreConvertFromFlaw
+              dns_message.Error.Insts.CoreConvertFromFlaw u3 ending false
+              ((this.used = 0#usize) && (this.at = 0#usize)) this.base
+          match r with
+          | core.result.Result.Ok o =>
+            match o with
+            | none =>
+              ok (core.result.Result.Ok false,
+                { this with parts := (u, (u1, (u2, (u4, p)))) })
+            | some found =>
+              let i4 ← lift (core.num.Usize.saturating_add this.at 1#usize)
+              ok (core.result.Result.Ok true,
+                {
+                  this
+                    with
+                    «at» := i4,
+                    base := this.used,
+                    seen := { this.seen with answers := found },
+                    parts := (u, (u1, (u2, (u4, p))))
+                })
+          | core.result.Result.Err error =>
+            ok (core.result.Result.Err error,
+              { this with parts := (u, (u1, (u2, (u4, p)))) })
+        else
+          let i4 ← lift (IScalar.hcast .Usize 4#isize)
+          if this.at = i4
+          then
+            let (u, (u1, (u2, (u3, (u4, p))))) := this.parts
+            let (r, u5) ←
+              fictionet_codec.layout.field
+                (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
+                fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+                dns_message.Error.Insts.CoreConvertFromFlaw
+                dns_message.Error.Insts.CoreConvertFromFlaw u4 ending false
+                ((this.used = 0#usize) && (this.at = 0#usize)) this.base
+            match r with
+            | core.result.Result.Ok o =>
+              match o with
+              | none =>
+                ok (core.result.Result.Ok false,
+                  { this with parts := (u, (u1, (u2, (u3, (u5, p))))) })
+              | some found =>
+                let i5 ← lift (core.num.Usize.saturating_add this.at 1#usize)
+                ok (core.result.Result.Ok true,
+                  {
+                    this
+                      with
+                      «at» := i5,
+                      base := this.used,
+                      seen := { this.seen with authorities := found },
+                      parts := (u, (u1, (u2, (u3, (u5, p)))))
+                  })
+            | core.result.Result.Err error =>
+              ok (core.result.Result.Err error,
+                { this with parts := (u, (u1, (u2, (u3, (u5, p))))) })
+          else
+            let i5 ← lift (IScalar.hcast .Usize 5#isize)
+            if this.at = i5
+            then
+              let (u, (u1, (u2, (u3, (u4, (u5, _)))))) := this.parts
+              let (r, u6) ←
+                fictionet_codec.layout.field
+                  (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
+                  fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+                  dns_message.Error.Insts.CoreConvertFromFlaw
+                  dns_message.Error.Insts.CoreConvertFromFlaw u5 ending false
+                  ((this.used = 0#usize) && (this.at = 0#usize)) this.base
+              match r with
+              | core.result.Result.Ok o =>
+                match o with
+                | none =>
+                  ok (core.result.Result.Ok false,
+                    { this with parts := (u, (u1, (u2, (u3, (u4, (u6, ()))))))
+                    })
+                | some found =>
+                  let i6 ←
+                    lift (core.num.Usize.saturating_add this.at 1#usize)
+                  ok (core.result.Result.Ok true,
+                    {
+                      this
+                        with
+                        «at» := i6,
+                        base := this.used,
+                        seen := { this.seen with additionals := found },
+                        parts := (u, (u1, (u2, (u3, (u4, (u6, ()))))))
+                    })
+              | core.result.Result.Err error =>
+                ok (core.result.Result.Err error,
+                  { this with parts := (u, (u1, (u2, (u3, (u4, (u6, ())))))) })
+            else ok (core.result.Result.Ok false, this)
 
-/-- Trait implementation: [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::{impl core::clone::Clone for fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::Seen}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/dns/src/dns/message.rs' -/
-@[reducible]
-def dns_message.Header.CODEC.Seen.Insts.CoreCloneClone : core.clone.Clone
-  dns_message.Header.CODEC.Seen := {
-  clone := dns_message.Header.CODEC.Seen.Insts.CoreCloneClone.clone
-}
-
-/-- Trait implementation: [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::{impl core::marker::Copy for fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::Seen}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/dns/src/dns/message.rs' -/
-@[reducible]
-def dns_message.Header.CODEC.Seen.Insts.CoreMarkerCopy : core.marker.Copy
-  dns_message.Header.CODEC.Seen := {
-  cloneInst := dns_message.Header.CODEC.Seen.Insts.CoreCloneClone
-}
+/-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_dns::dns_message::Error, fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::Seen, fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::Parts> for fictionet_proto_dns::dns_message::Header}::parts]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/dns/src/dns/message.rs'
+    Visibility: public -/
+def dns_message.Header.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.parts
+  : Result dns_message.Header.CODEC.Parts := do
+  let u ←
+    fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.parser
+      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+  ok (u, (u, (u, (u, (u, (u, ()))))))
 
 /-- Trait implementation: [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_dns::dns_message::Error, fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::Seen, fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::Parts> for fictionet_proto_dns::dns_message::Header}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/dns/src/dns/message.rs' -/
@@ -904,6 +893,18 @@ def
         fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
   }
 
+/-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_dns::dns_message::Header, fictionet_proto_dns::dns_message::Error, fictionet_codec::layout::Record<fictionet_proto_dns::dns_message::Header, fictionet_proto_dns::dns_message::Error, fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::Seen, fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>>>>>, fictionet_proto_dns::dns_message::Error> for fictionet_proto_dns::dns_message::Header}::shifted]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/dns/src/dns/message.rs'
+    Visibility: public -/
+def
+  dns_message.Header.Insts.Fictionet_codecLayoutLayoutAHeaderErrorRecordHeaderErrorSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe2Error.shifted
+  (value : dns_message.Header) («by» : Std.Usize) :
+  Result (core.result.Result dns_message.Header fictionet_codec.error.Flaw)
+  := do
+  fictionet_codec.layout.record_shifted
+    dns_message.Header.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairIntU16BePairIntU16BePairIntU16BePairIntU16BeTupleErrorSeenPartsPairU16PairU16PairU16PairU16PairU16PairU16Tuple
+    value «by»
+
 /-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_dns::dns_message::Header, fictionet_proto_dns::dns_message::Error, fictionet_codec::layout::Record<fictionet_proto_dns::dns_message::Header, fictionet_proto_dns::dns_message::Error, fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::Seen, fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>>>>>, fictionet_proto_dns::dns_message::Error> for fictionet_proto_dns::dns_message::Header}::size]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/dns/src/dns/message.rs'
     Visibility: public -/
@@ -913,6 +914,79 @@ def
   fictionet_codec.layout.record_size
     dns_message.Header.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairIntU16BePairIntU16BePairIntU16BePairIntU16BeTupleErrorSeenPartsPairU16PairU16PairU16PairU16PairU16PairU16Tuple
     value
+
+/-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_dns::dns_message::Header, fictionet_proto_dns::dns_message::Error, fictionet_codec::layout::Record<fictionet_proto_dns::dns_message::Header, fictionet_proto_dns::dns_message::Error, fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::Seen, fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>>>>>, fictionet_proto_dns::dns_message::Error> for fictionet_proto_dns::dns_message::Header}::emitter]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/dns/src/dns/message.rs'
+    Visibility: public -/
+def
+  dns_message.Header.Insts.Fictionet_codecLayoutLayoutAHeaderErrorRecordHeaderErrorSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe2Error.emitter
+  (value : dns_message.Header) (bytes : Slice Std.U8) :
+  Result (core.result.Result (fictionet_codec.parse.Seq
+    (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 2#usize)
+    (fictionet_codec.parse.Seq (fictionet_codec.emit.PutUint
+    fictionet_codec.parse.Be 2#usize) (fictionet_codec.parse.Seq
+    (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 2#usize)
+    (fictionet_codec.parse.Seq (fictionet_codec.emit.PutUint
+    fictionet_codec.parse.Be 2#usize) (fictionet_codec.parse.Seq
+    (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 2#usize)
+    (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 2#usize))))))
+    dns_message.Error)
+  := do
+  let (id, (flags, (questions, (answers, (authorities, (additionals, _))))))
+    ←
+    dns_message.Header.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairIntU16BePairIntU16BePairIntU16BePairIntU16BeTupleErrorSeenPartsPairU16PairU16PairU16PairU16PairU16PairU16Tuple.values
+      value
+  fictionet_codec.PairWPair.Insts.Fictionet_codecLayoutEmitsAEPairSeq.emitter
+    dns_message.Error.Insts.CoreConvertFromFlaw
+    (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
+    fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+    (fictionet_codec.PairWPair.Insts.Fictionet_codecLayoutEmitsAEPairSeq
+    dns_message.Error.Insts.CoreConvertFromFlaw
+    (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
+    fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+    (fictionet_codec.PairWPair.Insts.Fictionet_codecLayoutEmitsAEPairSeq
+    dns_message.Error.Insts.CoreConvertFromFlaw
+    (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
+    fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+    (fictionet_codec.PairWPair.Insts.Fictionet_codecLayoutEmitsAEPairSeq
+    dns_message.Error.Insts.CoreConvertFromFlaw
+    (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
+    fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+    (fictionet_codec.PairWPair.Insts.Fictionet_codecLayoutEmitsAEPairSeq
+    dns_message.Error.Insts.CoreConvertFromFlaw
+    (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
+    fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+    (fictionet_codec.PairWTuple.Insts.Fictionet_codecLayoutEmitsAEPairClause1_ValueTupleClause1_Emitter
+    dns_message.Error.Insts.CoreConvertFromFlaw
+    (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
+    fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)))))) (id,
+    (flags, (questions, (answers, (authorities, (additionals, ())))))) bytes
+
+/-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_dns::dns_message::Header, fictionet_proto_dns::dns_message::Error, fictionet_codec::layout::Record<fictionet_proto_dns::dns_message::Header, fictionet_proto_dns::dns_message::Error, fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::Seen, fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>>>>>, fictionet_proto_dns::dns_message::Error> for fictionet_proto_dns::dns_message::Header}::parser]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/dns/src/dns/message.rs'
+    Visibility: public -/
+def
+  dns_message.Header.Insts.Fictionet_codecLayoutLayoutAHeaderErrorRecordHeaderErrorSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe2Error.parser
+  :
+  Result (fictionet_codec.layout.Record dns_message.Header dns_message.Error
+    dns_message.Header.CODEC.Seen dns_message.Header.CODEC.Parts)
+  := do
+  fictionet_codec.layout.Record.new
+    dns_message.Header.Insts.Fictionet_codecLayoutFieldsErrorSeenParts
+
+/-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_dns::dns_message::Header, fictionet_proto_dns::dns_message::Error, fictionet_codec::layout::Record<fictionet_proto_dns::dns_message::Header, fictionet_proto_dns::dns_message::Error, fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::Seen, fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>>>>>, fictionet_proto_dns::dns_message::Error> for fictionet_proto_dns::dns_message::Header}::show]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/dns/src/dns/message.rs'
+    Visibility: public -/
+def
+  dns_message.Header.Insts.Fictionet_codecLayoutLayoutAHeaderErrorRecordHeaderErrorSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe2Error.show
+  {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
+  (value : dns_message.Header) («name» : fictionet_codec.view.Name)
+  («at» : Std.Usize) (bytes : Slice Std.U8) (output : V) :
+  Result V
+  := do
+  fictionet_codec.layout.record_show
+    dns_message.Header.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairIntU16BePairIntU16BePairIntU16BePairIntU16BeTupleErrorSeenPartsPairU16PairU16PairU16PairU16PairU16PairU16Tuple
+    fictionet_codecviewViewInst value «name» «at» bytes output
 
 /-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_dns::dns_message::Header, fictionet_proto_dns::dns_message::Error, fictionet_codec::layout::Record<fictionet_proto_dns::dns_message::Header, fictionet_proto_dns::dns_message::Error, fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::Seen, fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>>>>>, fictionet_proto_dns::dns_message::Error> for fictionet_proto_dns::dns_message::Header}::read]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/dns/src/dns/message.rs'
@@ -961,104 +1035,11 @@ def
         let ((id, (flags, (questions, (answers, (authorities, (additionals,
           _)))))), «end») :=
           p
-        let i3 ← lift (flags &&& 64#u16)
-        if i3 = 0#u16
-        then
-          let h ←
-            dns_message.Header.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairIntU16BePairIntU16BePairIntU16BePairIntU16BeTupleErrorSeenPartsPairU16PairU16PairU16PairU16PairU16PairU16Tuple.from_values
-              (id, (flags, (questions, (answers, (authorities, (additionals,
-              ()))))))
-          ok (some (h, «end»))
-        else ok none
-
-/-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_dns::dns_message::Header, fictionet_proto_dns::dns_message::Error, fictionet_codec::layout::Record<fictionet_proto_dns::dns_message::Header, fictionet_proto_dns::dns_message::Error, fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::Seen, fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>>>>>, fictionet_proto_dns::dns_message::Error> for fictionet_proto_dns::dns_message::Header}::shifted]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/dns/src/dns/message.rs'
-    Visibility: public -/
-def
-  dns_message.Header.Insts.Fictionet_codecLayoutLayoutAHeaderErrorRecordHeaderErrorSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe2Error.shifted
-  (value : dns_message.Header) («by» : Std.Usize) :
-  Result (core.result.Result dns_message.Header fictionet_codec.error.Flaw)
-  := do
-  fictionet_codec.layout.record_shifted
-    dns_message.Header.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairIntU16BePairIntU16BePairIntU16BePairIntU16BeTupleErrorSeenPartsPairU16PairU16PairU16PairU16PairU16PairU16Tuple
-    value «by»
-
-/-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_dns::dns_message::Header, fictionet_proto_dns::dns_message::Error, fictionet_codec::layout::Record<fictionet_proto_dns::dns_message::Header, fictionet_proto_dns::dns_message::Error, fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::Seen, fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>>>>>, fictionet_proto_dns::dns_message::Error> for fictionet_proto_dns::dns_message::Header}::emitter]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/dns/src/dns/message.rs'
-    Visibility: public -/
-def
-  dns_message.Header.Insts.Fictionet_codecLayoutLayoutAHeaderErrorRecordHeaderErrorSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe2Error.emitter
-  (value : dns_message.Header) (bytes : Slice Std.U8) :
-  Result (core.result.Result (fictionet_codec.parse.Seq
-    (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 2#usize)
-    (fictionet_codec.parse.Seq (fictionet_codec.emit.PutUint
-    fictionet_codec.parse.Be 2#usize) (fictionet_codec.parse.Seq
-    (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 2#usize)
-    (fictionet_codec.parse.Seq (fictionet_codec.emit.PutUint
-    fictionet_codec.parse.Be 2#usize) (fictionet_codec.parse.Seq
-    (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 2#usize)
-    (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 2#usize))))))
-    dns_message.Error)
-  := do
-  let (id, (flags, (questions, (answers, (authorities, (additionals, _))))))
-    ←
-    dns_message.Header.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairIntU16BePairIntU16BePairIntU16BePairIntU16BeTupleErrorSeenPartsPairU16PairU16PairU16PairU16PairU16PairU16Tuple.values
-      value
-  let i ← lift (flags &&& 64#u16)
-  if i = 0#u16
-  then
-    fictionet_codec.PairWPair.Insts.Fictionet_codecLayoutEmitsAEPairSeq.emitter
-      dns_message.Error.Insts.CoreConvertFromFlaw
-      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
-      (fictionet_codec.PairWPair.Insts.Fictionet_codecLayoutEmitsAEPairSeq
-      dns_message.Error.Insts.CoreConvertFromFlaw
-      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
-      (fictionet_codec.PairWPair.Insts.Fictionet_codecLayoutEmitsAEPairSeq
-      dns_message.Error.Insts.CoreConvertFromFlaw
-      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
-      (fictionet_codec.PairWPair.Insts.Fictionet_codecLayoutEmitsAEPairSeq
-      dns_message.Error.Insts.CoreConvertFromFlaw
-      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
-      (fictionet_codec.PairWPair.Insts.Fictionet_codecLayoutEmitsAEPairSeq
-      dns_message.Error.Insts.CoreConvertFromFlaw
-      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
-      (fictionet_codec.PairWTuple.Insts.Fictionet_codecLayoutEmitsAEPairClause1_ValueTupleClause1_Emitter
-      dns_message.Error.Insts.CoreConvertFromFlaw
-      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
-      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)))))) (id,
-      (flags, (questions, (answers, (authorities, (additionals, ())))))) bytes
-  else ok (core.result.Result.Err dns_message.Error.Flags)
-
-/-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_dns::dns_message::Header, fictionet_proto_dns::dns_message::Error, fictionet_codec::layout::Record<fictionet_proto_dns::dns_message::Header, fictionet_proto_dns::dns_message::Error, fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::Seen, fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>>>>>, fictionet_proto_dns::dns_message::Error> for fictionet_proto_dns::dns_message::Header}::show]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/dns/src/dns/message.rs'
-    Visibility: public -/
-def
-  dns_message.Header.Insts.Fictionet_codecLayoutLayoutAHeaderErrorRecordHeaderErrorSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe2Error.show
-  {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
-  (value : dns_message.Header) («name» : fictionet_codec.view.Name)
-  («at» : Std.Usize) (bytes : Slice Std.U8) (output : V) :
-  Result V
-  := do
-  fictionet_codec.layout.record_show
-    dns_message.Header.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairIntU16BePairIntU16BePairIntU16BePairIntU16BeTupleErrorSeenPartsPairU16PairU16PairU16PairU16PairU16PairU16Tuple
-    fictionet_codecviewViewInst value «name» «at» bytes output
-
-/-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_dns::dns_message::Header, fictionet_proto_dns::dns_message::Error, fictionet_codec::layout::Record<fictionet_proto_dns::dns_message::Header, fictionet_proto_dns::dns_message::Error, fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::Seen, fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>>>>>, fictionet_proto_dns::dns_message::Error> for fictionet_proto_dns::dns_message::Header}::parser]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/dns/src/dns/message.rs'
-    Visibility: public -/
-def
-  dns_message.Header.Insts.Fictionet_codecLayoutLayoutAHeaderErrorRecordHeaderErrorSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe2Error.parser
-  :
-  Result (fictionet_codec.layout.Record dns_message.Header dns_message.Error
-    dns_message.Header.CODEC.Seen dns_message.Header.CODEC.Parts)
-  := do
-  fictionet_codec.layout.Record.new
-    dns_message.Header.Insts.Fictionet_codecLayoutFieldsErrorSeenParts
+        let h ←
+          dns_message.Header.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairIntU16BePairIntU16BePairIntU16BePairIntU16BeTupleErrorSeenPartsPairU16PairU16PairU16PairU16PairU16PairU16Tuple.from_values
+            (id, (flags, (questions, (answers, (authorities, (additionals,
+            ()))))))
+        ok (some (h, «end»))
 
 /-- Trait implementation: [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_dns::dns_message::Header, fictionet_proto_dns::dns_message::Error, fictionet_codec::layout::Record<fictionet_proto_dns::dns_message::Header, fictionet_proto_dns::dns_message::Error, fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::Seen, fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>>>>>, fictionet_proto_dns::dns_message::Error> for fictionet_proto_dns::dns_message::Header}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/dns/src/dns/message.rs' -/

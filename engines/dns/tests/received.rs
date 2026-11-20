@@ -11,9 +11,9 @@
 
 use fictionet_codec::Parse;
 use fictionet_core::{Piece, SM, Source, Time};
-use fictionet_engine_dns::Name;
 use fictionet_engine_dns::message::{Message, Octets, Record};
-use fictionet_proto_dns::dns_message::{Event, Message as Wire};
+use fictionet_engine_dns::{Address, Config, Dns, Endpoint, Input, Name, Origin, Output, Route};
+use fictionet_proto_dns::dns_message::{Error, Event, Message as Wire, OptFault};
 use hickory_proto::op::{Edns, Message as OtherMessage, MessageType, OpCode, Query, ResponseCode};
 use hickory_proto::rr::rdata::{A, NS, SOA};
 use hickory_proto::rr::{Name as OtherName, RData, Record as OtherRecord, RecordType};
@@ -323,13 +323,78 @@ fn two_opt_records_are_a_format_error() {
     doubled.extend(&opt);
     doubled[11] = 2;
     assert!(OtherMessage::from_vec(&doubled).is_err());
-    // The rows the engine reads, with the OPT row twice. The spec's codec
-    // refuses such a message (multipleOpt), so the rows are written here,
-    // not decoded from `doubled`.
-    let mut message = decoded(wire);
-    assert_eq!(message.immediate_error(), None);
-    let rows = usize::from(message.additionals);
-    message.records[rows] = message.records[rows - 1];
-    message.additionals += 1;
-    assert_eq!(message.immediate_error(), Some(1));
+    assert_eq!(decoded(wire).immediate_error(), None);
+    // The codec refuses the message (the spec's `multipleOpt`), and says it
+    // carried OPT, so the server's FORMERR carries OPT too (section 7).
+    let mut parser = Wire::parser();
+    let mut piece = Piece::new(&doubled);
+    let refused = loop {
+        parser.step(Time(0), &mut piece);
+        match parser.next() {
+            Some(Ok(_)) => {}
+            Some(Err(error)) => break error,
+            None => panic!("the codec read past the second OPT"),
+        }
+    };
+    assert_eq!(refused, Error::Opt(OptFault::Multiple));
+    assert!(parser.opt_present());
+    let mut engine = server();
+    let route = Route::Udp {
+        local: address(1, 53),
+        remote: address(9, 40000),
+    };
+    engine.step(Input::Malformed {
+        route,
+        octets: Received(doubled),
+        opt_present: parser.opt_present(),
+    });
+    match engine.step(Input::Drain) {
+        Some(Output::Respond {
+            route: reply,
+            origin: Origin::Malformed { opt_present, .. },
+        }) => {
+            assert!(reply.same(&route));
+            assert!(opt_present, "FORMERR with OPT");
+        }
+        _ => panic!("a FORMERR plan"),
+    }
+}
+
+fn address(last: u8, port: u16) -> Endpoint {
+    let mut addr = [0; 16];
+    addr[..4].copy_from_slice(&[192, 0, 2, last]);
+    Endpoint {
+        addr,
+        wide: false,
+        port,
+    }
+}
+
+/// A server listening on 192.0.2.1 port 53.
+fn server() -> Dns<Received, 8, 2, 8, 64, 64, 1, 2> {
+    Dns::new(Config {
+        work_limit: 8,
+        max_retained: 64,
+        max_lookups: 8,
+        udp_receive: 1232,
+        udp_minimum: 2000,
+        no_history: 5000,
+        retry_limit: 4,
+        tcp_wait: 10000,
+        server_idle: 5000,
+        sources: [address(1, 53000)],
+        source_count: 1,
+        excluded: [40000, 40001],
+        excluded_count: 2,
+        listeners: [address(1, 53)],
+        listener_count: 1,
+        unicast: [Address {
+            addr: address(1, 53).addr,
+            wide: false,
+        }],
+        unicast_count: 1,
+        server_hold_ms: 5000,
+        held_max: 8,
+    })
+    .expect("configuration fits the tables")
 }

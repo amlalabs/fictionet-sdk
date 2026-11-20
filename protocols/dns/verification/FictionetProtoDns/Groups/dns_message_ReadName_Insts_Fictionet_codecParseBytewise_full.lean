@@ -2,13 +2,13 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Bytewise
-public import FictionetCodec.Groups.parse_Fed
 public import FictionetCodec.Groups.parse_pull_loop
 public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.Time
-public import FictionetProtoDns.Groups.dns_message_Error
-public import FictionetProtoDns.Groups.dns_message_NameScan
-public import FictionetProtoDns.Groups.dns_message_NameScan_advance_byte_closure
+public import FictionetProtoDns.Groups.dns_message_OptFault
+public import FictionetProtoDns.Groups.dns_message_Compressed
+public import FictionetProtoDns.Groups.dns_message_NameScan_take
+public import FictionetProtoDns.Groups.dns_message_ReadName_settle
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -29,7 +29,7 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_proto_dns
-/-- [fictionet_proto_dns::dns_message::{impl fictionet_codec::parse::Bytewise for fictionet_proto_dns::dns_message::ReadName}::full]:
+/-- [fictionet_proto_dns::dns_message::{impl fictionet_codec::parse::Bytewise for fictionet_proto_dns::dns_message::ReadName<'_0>}::full]:
     Source: 'protocols/dns/src/dns/message.rs'
     Visibility: public -/
 def dns_message.ReadName.Insts.Fictionet_codecParseBytewise.full
@@ -38,7 +38,7 @@ def dns_message.ReadName.Insts.Fictionet_codecParseBytewise.full
   then ok true
   else ok (core.option.Option.is_some self.out)
 
-/-- [fictionet_proto_dns::dns_message::{impl fictionet_codec::parse::Bytewise for fictionet_proto_dns::dns_message::ReadName}::byte]:
+/-- [fictionet_proto_dns::dns_message::{impl fictionet_codec::parse::Bytewise for fictionet_proto_dns::dns_message::ReadName<'_0>}::byte]:
     Source: 'protocols/dns/src/dns/message.rs'
     Visibility: public -/
 def dns_message.ReadName.Insts.Fictionet_codecParseBytewise.byte
@@ -50,47 +50,17 @@ def dns_message.ReadName.Insts.Fictionet_codecParseBytewise.byte
   then ok self
   else
     let o ← lift (Usize.checked_add self.offset 1#usize)
-    let (a, ns, a1, i, result) ←
-      match o with
-      | none =>
-        ok (self.lengths, self.scan, self.labels, self.offset,
-          core.result.Result.Err dns_message.Error.Length)
-      | some «end» =>
-        do
-        let (ns1, a2, a3) ←
-          dns_message.NameScan.byte self.scan byte self.offset self.lengths
-            self.labels
-        ok (a2, ns1, a3, «end», ns1.result)
-    match result with
-    | core.result.Result.Ok b1 =>
-      if b1
-      then
-        ok
-          {
-            lengths := a,
-            scan := ns,
-            labels := a1,
-            offset := i,
-            done := true,
-            out :=
-              (some
-                (core.result.Result.Ok
-                (fictionet_codec.parse.Fed.Last
-                { wire := { start := ns.start, «end» := i } })))
-          }
-      else ok { self with lengths := a, scan := ns, labels := a1, offset := i }
-    | core.result.Result.Err error =>
-      ok
-        {
-          lengths := a,
-          scan := ns,
-          labels := a1,
-          offset := i,
-          done := true,
-          out := (some (core.result.Result.Err error))
-        }
+    match o with
+    | none =>
+      dns_message.ReadName.settle self (core.result.Result.Err
+        dns_message.Error.Length)
+    | some «end» =>
+      let (result, ns) ←
+        dns_message.ReadName.advance_byte self.scan self.prefix byte
+      dns_message.ReadName.settle { self with scan := ns, offset := «end» }
+        result
 
-/-- [fictionet_proto_dns::dns_message::{impl fictionet_codec::parse::Bytewise for fictionet_proto_dns::dns_message::ReadName}::run]:
+/-- [fictionet_proto_dns::dns_message::{impl fictionet_codec::parse::Bytewise for fictionet_proto_dns::dns_message::ReadName<'_0>}::run]:
     Source: 'protocols/dns/src/dns/message.rs'
     Visibility: public -/
 def dns_message.ReadName.Insts.Fictionet_codecParseBytewise.run
@@ -113,7 +83,7 @@ def dns_message.ReadName.Insts.Fictionet_codecParseBytewise.run
     ok (count,
       { self with scan := { self.scan with left := i6 }, offset := i4 })
 
-/-- Trait implementation: [fictionet_proto_dns::dns_message::{impl fictionet_codec::parse::Bytewise for fictionet_proto_dns::dns_message::ReadName}]
+/-- Trait implementation: [fictionet_proto_dns::dns_message::{impl fictionet_codec::parse::Bytewise for fictionet_proto_dns::dns_message::ReadName<'_0>}]
     Source: 'protocols/dns/src/dns/message.rs' -/
 @[reducible]
 def dns_message.ReadName.Insts.Fictionet_codecParseBytewise :
@@ -123,7 +93,7 @@ def dns_message.ReadName.Insts.Fictionet_codecParseBytewise :
   run := dns_message.ReadName.Insts.Fictionet_codecParseBytewise.run
 }
 
-/-- [fictionet_proto_dns::dns_message::{impl fictionet_core::SM<u8> for fictionet_proto_dns::dns_message::ReadName}::step]:
+/-- [fictionet_proto_dns::dns_message::{impl fictionet_core::SM<u8> for fictionet_proto_dns::dns_message::ReadName<'_0>}::step]:
     Source: 'protocols/dns/src/dns/message.rs'
     Visibility: public -/
 def dns_message.ReadName.Insts.Fictionet_coreSMU8.step
@@ -135,7 +105,7 @@ def dns_message.ReadName.Insts.Fictionet_coreSMU8.step
     dns_message.ReadName.Insts.Fictionet_codecParseBytewise
     fictionet_coreSourceIU8Inst self now inputs
 
-/-- Trait implementation: [fictionet_proto_dns::dns_message::{impl fictionet_core::SM<u8> for fictionet_proto_dns::dns_message::ReadName}]
+/-- Trait implementation: [fictionet_proto_dns::dns_message::{impl fictionet_core::SM<u8> for fictionet_proto_dns::dns_message::ReadName<'_0>}]
     Source: 'protocols/dns/src/dns/message.rs' -/
 @[reducible]
 def dns_message.ReadName.Insts.Fictionet_coreSMU8 : fictionet_core.SM
