@@ -5,7 +5,7 @@
 
 mod support;
 
-use fictionet_core::{FromIter, SM, Source, Time};
+use fictionet_core::{FromIter, SM, Time, Up};
 use fictionet_engine_udp::{
     Address, Advice, Answer, Command, Delivery, DropReason, IcmpError, IpInput, IpOutput, SendError,
 };
@@ -18,10 +18,6 @@ const THERE6: Address = v6([0x2001, 0xdb8, 1, 0, 0, 0, 0, 2]);
 
 const fn pairs() -> [(Address, Address); 2] {
     [(HERE4, THERE4), (HERE6, THERE6)]
-}
-
-fn next_out(udp: &mut Engine) -> Option<IpOutput<Vec<u8>>> {
-    Source::<IpOutput<Vec<u8>>>::next(udp)
 }
 
 fn reported(udp: &mut Engine) -> bool {
@@ -332,7 +328,8 @@ fn advice_goes_to_ip() {
 }
 
 /// Port Unreachable reports and sends take turns toward IP; neither
-/// starves the other. One report waits at a time; more are counted.
+/// starves the other. One report waits at a time: while it waits the
+/// engine takes no other datagram, which stays with IP, so none is lost.
 #[test]
 fn reports_and_sends_take_turns() {
     let mut udp = engine(Host::new(&[HERE4]));
@@ -343,10 +340,10 @@ fn reports_and_sends_take_turns() {
             datagram(THERE4, HERE4, build(&THERE4, &HERE4, (1, 9), b"x")),
         );
         assert!(send(&mut udp, request(b, THERE4, 1, b"y")).is_ok());
-        arrive(
-            &mut udp,
-            datagram(THERE4, HERE4, build(&THERE4, &HERE4, (1, 9), b"z")),
-        );
+        let z = datagram(THERE4, HERE4, build(&THERE4, &HERE4, (1, 9), b"z"));
+        let mut waiting = FromIter(std::iter::once(Up(IpInput::Datagram(z))).peekable());
+        assert!(SM::<Up<IpInput<Vec<u8>>>>::step(&mut udp, Time(0), &mut waiting).is_none());
+        assert!(waiting.0.peek().is_some(), "the datagram stays with IP");
         let first = next_out(&mut udp);
         let second = next_out(&mut udp);
         let kinds = [first, second].map(|o| match o {
@@ -357,7 +354,7 @@ fn reports_and_sends_take_turns() {
         assert!(kinds == ['s', 'r'] || kinds == ['r', 's'], "{kinds:?}");
         assert!(next_out(&mut udp).is_none());
     }
-    assert_eq!(udp.drops(DropReason::ReportWaiting), 3);
+    assert_eq!(udp.drops(DropReason::Full), 0);
 }
 
 /// Deliveries come out in the order IP gave them, datagrams and ICMP
@@ -384,17 +381,11 @@ fn deliveries_keep_their_order_and_errors_are_not_blocked_by_data() {
         quoted: quoted.clone(),
     };
     let one = |i: u8| datagram(THERE4, HERE4, build(&THERE4, &HERE4, (1, 2), &[i]));
-    let inputs = vec![
-        IpInput::Datagram(one(0)),
-        IpInput::Icmp(error()),
-        IpInput::Datagram(one(1)),
-        IpInput::Datagram(one(2)),
-        IpInput::Icmp(error()),
-    ];
-    assert!(
-        SM::<IpInput<Vec<u8>>>::step(&mut udp, Time(0), &mut FromIter(inputs.into_iter()))
-            .is_some()
-    );
+    arrive(&mut udp, one(0));
+    arrive_icmp(&mut udp, error());
+    arrive(&mut udp, one(1));
+    arrive(&mut udp, one(2));
+    arrive_icmp(&mut udp, error());
     assert_eq!(udp.drops(DropReason::Full), 1, "the third datagram");
     let mut seen = Vec::new();
     while let Some(d) = udp.read(&b) {

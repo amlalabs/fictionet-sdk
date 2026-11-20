@@ -295,13 +295,21 @@ def Admits (N M : Usize) (c : UdpSpec.Config) : Prop :=
   c.socketCapacity = N.val ∧ c.receiveBuffer / 8 + c.reportCapacity ≤ M.val ∧
     c.receiveBuffer ≤ Usize.max
 
+/-- The seed of the stream `start` gives `Udp::new`. The spec's start takes
+no entropy, and every seed starts the same spec state: the port key and
+`next_ephemeral` are not part of it. -/
+def seed : Array U8 32#usize := Array.repeat 32#usize 0#u8
+
 open Classical in
-/-- `Udp::new` on the host, for settings and a host the engine holds. -/
+/-- `Udp::new` on the host, for settings and a host the engine holds, with
+the ChaCha20 stream of `seed`. -/
 noncomputable def start (c : UdpSpec.Config) (addresses : List UdpSpec.Address)
     (ip : UdpSpec.IpServices) : Option (Udp Host Buf N M) :=
   if c.Valid ∧ Admits N M c ∧ ip.Within Usize.max then
-    match (Udp.new N M ipI asRef (configOf c) ⟨addresses, ip⟩).match with
-    | .ok (some s) => some s
+    match (do
+        let m ← fictionet_core.entropy.StreamChaCha20.new seed
+        Udp.new N M ipI asRef (configOf c) ⟨addresses, ip⟩ m).match with
+    | .ok (some s, _) => some s
     | _ => none
   else none
 
@@ -418,8 +426,12 @@ theorem start_good (c : UdpSpec.Config) (addresses : List UdpSpec.Address)
     · simpa [configOf, unport] using c.ephemeralPorts.ordered
     · simpa [configOf, usz_val _ hreports, UdpSpec.Config.Valid] using valid
     · simpa [configOf, usz_val _ hreports, usz_val _ buffer] using queue
-  obtain ⟨s, hnew, hip, hrel⟩ := UdpInitial.new_refines (N := N) (M := M) bytesOf ipI asRef
-    (configOf c) ⟨addresses, ip⟩ addresses ip ok
+  obtain ⟨m, hm, hinv, hview⟩ := EntropyProofs.with_generator_spec _ _ _
+    EntropyProofs.chacha20_computes seed
+  have draws : UdpInitial.Draws m := by
+    simp [UdpInitial.Draws, hview, EntropySpec.Stream.new, EntropySpec.keystreamLength]
+  obtain ⟨s, m', hnew, hip, hrel⟩ := UdpInitial.new_refines (N := N) (M := M) bytesOf ipI asRef
+    (configOf c) ⟨addresses, ip⟩ ⟨m, hinv⟩ addresses ip ok draws
   have hstart : c.start addresses ip =
       UdpSpec.initial addresses ip (configOf c).receive_buffer.val
         (configOf c).report_capacity.val
@@ -432,7 +444,7 @@ theorem start_good (c : UdpSpec.Config) (addresses : List UdpSpec.Address)
     rw [← range, ← table]
     simp [configOf, usz_val _ hreports, usz_val _ buffer]
   refine ⟨s, ?_, ?_⟩
-  · simp [start, valid, Admits, table, queue, buffer, within, hnew]
+  · simp [start, valid, Admits, table, queue, buffer, within, EntropyProofs.new_spec, hm, hnew]
   · rw [hstart]
     exact ⟨hrel, by rw [hip]; rfl, by rw [hip]; rfl, by simp [UdpSpec.initial, UdpSpec.orderedBindings],
       by rw [hip]; exact within⟩

@@ -35,32 +35,32 @@ def Udp.bind
   (port : Std.U16) :
   Result (Udp P B N M)
   := do
-  let r ←
+  let (r, self1) ←
     Udp.bind_result fictionet_coreendpointsIpInst coreconvertAsRefBSliceU8Inst
       self address port
   match r with
   | core.result.Result.Ok b =>
     let (r1, e) ←
-      fictionet_core.endpoints.Endpoints.insert self.bindings b
+      fictionet_core.endpoints.Endpoints.insert self1.bindings b
         ({ used := 0#usize, reports := 0#usize } : Counts)
     match r1 with
     | core.result.Result.Ok _ =>
       ok
         {
-          self
+          self1
             with
             bindings := e, answer := (some (Answer.Bound address port r))
         }
     | core.result.Result.Err e1 =>
       ok
         {
-          self
+          self1
             with
             bindings := e,
             answer :=
               (some (Answer.Bound address port (core.result.Result.Err e1)))
         }
   | core.result.Result.Err _ =>
-    ok { self with answer := (some (Answer.Bound address port r)) }
+    ok { self1 with answer := (some (Answer.Bound address port r)) }
 
 end fictionet_engine_udp

@@ -6,7 +6,7 @@
 
 use fictionet_codec::checksum::Internet;
 use fictionet_codec::parse::Bytewise;
-use fictionet_core::{FromIter, SM, Source, Time};
+use fictionet_core::{Down, FromIter, Room, SM, Source, Stream, Time, Up};
 use fictionet_engine_udp::{
     Address, Answer, BindError, Binding, Command, Config, Datagram, Delivery, IcmpError, Ip,
     IpInput, IpOutput, Outgoing, Received, Send, SendError, Udp,
@@ -88,11 +88,11 @@ pub const fn config() -> Config {
 }
 
 pub fn engine(host: Host) -> Engine {
-    Udp::new(config(), host).expect("valid settings")
+    engine_with(host, config())
 }
 
 pub fn engine_with(host: Host, config: Config) -> Engine {
-    Udp::new(config, host).expect("valid settings")
+    Udp::new(config, host, &mut Stream::new([7; 32])).expect("valid settings")
 }
 
 /// Gives one command and takes its answer, if it has one.
@@ -100,10 +100,10 @@ pub fn command<P: Ip, const N: usize, const M: usize>(
     udp: &mut Udp<P, Vec<u8>, N, M>,
     c: Command<Vec<u8>>,
 ) -> Option<Answer> {
-    let mut one = FromIter(std::iter::once(c));
-    let took = SM::<Command<Vec<u8>>>::step(udp, Time(0), &mut one);
+    let mut one = FromIter(std::iter::once(Down(c)));
+    let took = SM::<Down<Command<Vec<u8>>>>::step(udp, Time(0), &mut one);
     assert!(took.is_some(), "the engine takes a command when none waits");
-    Source::<Answer>::next(udp)
+    udp.answer()
 }
 
 pub fn bind<P: Ip, const N: usize, const M: usize>(
@@ -145,7 +145,6 @@ pub fn request(from: Binding, to: Address, port: u16, data: &[u8]) -> Send<Vec<u
         options: Vec::new(),
         ttl: None,
         tos: None,
-        id: None,
         dont_fragment: false,
         checksum: true,
     }
@@ -161,14 +160,44 @@ pub fn send<P: Ip, const N: usize, const M: usize>(
     }
 }
 
+/// The next thing the engine gives IP other than a release, if any. A
+/// release only tells IP that the engine is done with a datagram's
+/// buffer, and IP takes it at once.
+pub fn next_out<P: Ip, const N: usize, const M: usize>(
+    udp: &mut Udp<P, Vec<u8>, N, M>,
+) -> Option<IpOutput<Vec<u8>>> {
+    loop {
+        match Source::<Down<IpOutput<Vec<u8>>>>::next(udp) {
+            Some(Down(IpOutput::Release)) => {}
+            other => return other.map(|Down(o)| o),
+        }
+    }
+}
+
+/// IP takes a waiting verdict before it gives the next datagram, as the
+/// engine asks (a step takes no datagram while a verdict waits). Only a
+/// release may wait here: a test that leaves a report or a send for IP
+/// takes it before the next arrival.
+fn take_release<P: Ip, const N: usize, const M: usize>(udp: &mut Udp<P, Vec<u8>, N, M>) {
+    if Room::<Up<IpInput<Vec<u8>>>>::room(udp) {
+        return;
+    }
+    match Source::<Down<IpOutput<Vec<u8>>>>::next(udp) {
+        Some(Down(IpOutput::Release)) => {}
+        Some(_) => panic!("a report or send waits for IP before the next arrival"),
+        None => panic!("no room, yet nothing waits for IP"),
+    }
+}
+
 /// The next request for IP, which must be a send.
 pub fn outgoing<P: Ip, const N: usize, const M: usize>(
     udp: &mut Udp<P, Vec<u8>, N, M>,
 ) -> Outgoing<Vec<u8>> {
-    match Source::<IpOutput<Vec<u8>>>::next(udp) {
+    match next_out(udp) {
         Some(IpOutput::Send(o)) => o,
         Some(IpOutput::PortUnreachable(_)) => panic!("expected a send, got a report"),
         Some(IpOutput::Advise(_)) => panic!("expected a send, got advice"),
+        Some(IpOutput::Release) => panic!("expected a send, got a release"),
         None => panic!("expected a send, got nothing"),
     }
 }
@@ -197,8 +226,9 @@ pub fn arrive<P: Ip, const N: usize, const M: usize>(
     udp: &mut Udp<P, Vec<u8>, N, M>,
     d: Datagram<Vec<u8>>,
 ) {
-    let mut one = FromIter(std::iter::once(IpInput::Datagram(d)));
-    let took = SM::<IpInput<Vec<u8>>>::step(udp, Time(0), &mut one);
+    take_release(udp);
+    let mut one = FromIter(std::iter::once(Up(IpInput::Datagram(d))));
+    let took = SM::<Up<IpInput<Vec<u8>>>>::step(udp, Time(0), &mut one);
     assert!(took.is_some(), "a datagram engine takes every input");
 }
 
@@ -206,8 +236,9 @@ pub fn arrive_icmp<P: Ip, const N: usize, const M: usize>(
     udp: &mut Udp<P, Vec<u8>, N, M>,
     e: IcmpError<Vec<u8>>,
 ) {
-    let mut one = FromIter(std::iter::once(IpInput::Icmp(e)));
-    let took = SM::<IpInput<Vec<u8>>>::step(udp, Time(0), &mut one);
+    take_release(udp);
+    let mut one = FromIter(std::iter::once(Up(IpInput::Icmp(e))));
+    let took = SM::<Up<IpInput<Vec<u8>>>>::step(udp, Time(0), &mut one);
     assert!(took.is_some(), "a datagram engine takes every input");
 }
 

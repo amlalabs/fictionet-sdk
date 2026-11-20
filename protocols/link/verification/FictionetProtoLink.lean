@@ -38,6 +38,7 @@ public import FictionetProtoLink.Groups.ndp_option_fixed_PrefixBody
 public import FictionetProtoLink.Groups.ndp_option_fixed_MtuBody
 public import FictionetProtoLink.Groups.ndp_option_fixed_RedirectBody
 public import FictionetProtoLink.Groups.ndp_PrefixInformation
+public import FictionetProtoLink.Groups.ndp_option_fixed_sent_prefix
 public import FictionetProtoLink.Groups.ndp_option_fixed_emitter
 public import FictionetProtoLink.Groups.ndp_HOP_LIMIT
 public import FictionetProtoLink.Groups.ndp_ALL_NODES
@@ -85,6 +86,7 @@ public import FictionetProtoLink.Groups.ndp_Message_Insts_Fictionet_coreSourceRe
 public import FictionetProtoLink.Groups.ndp_Message_Insts_Fictionet_codecParseParseEventError_show
 public import FictionetProtoLink.Groups.ndp_Message_Insts_Fictionet_codecParseParseEventError_reset
 public import FictionetProtoLink.Groups.ndp_Message_Insts_Fictionet_codecParseParseEventError_end
+public import FictionetProtoLink.Groups.ndp_sent_header
 public import FictionetProtoLink.Groups.ndp_PutOption
 public import FictionetProtoLink.Groups.ndp_Ignore
 public import FictionetProtoLink.Groups.ndp_PutMessage

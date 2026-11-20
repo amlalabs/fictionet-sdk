@@ -6,7 +6,7 @@
 
 mod support;
 
-use fictionet_core::{FromIter, SM, Source, Time};
+use fictionet_core::{Down, FromIter, SM, Time};
 use fictionet_engine_udp::{Address, Answer, BindError, Command, DropReason, IpOutput, SendError};
 use support::*;
 
@@ -89,7 +89,7 @@ fn a_send_needs_a_bound_endpoint() {
             send(&mut udp, request(unbound, f.remote, REMOTE_PORT, PAYLOAD)),
             Err(SendError::NotBound)
         );
-        assert!(Source::<IpOutput<Vec<u8>>>::next(&mut udp).is_none());
+        assert!(next_out(&mut udp).is_none());
         let b = bind(&mut udp, None, LOCAL_PORT).expect("a free port");
         assert_eq!(
             send(&mut udp, request(b, f.remote, REMOTE_PORT, PAYLOAD)),
@@ -119,7 +119,7 @@ fn send_with_a_named_source() {
         let mut s = request(named, f.remote, REMOTE_PORT, PAYLOAD);
         s.source = Some(f.other);
         assert_eq!(send(&mut udp, s), Err(SendError::SourceMismatch));
-        assert!(Source::<IpOutput<Vec<u8>>>::next(&mut udp).is_none());
+        assert!(next_out(&mut udp).is_none());
     }
 }
 
@@ -131,18 +131,18 @@ fn send_dispatch() {
     for f in families() {
         let mut udp = engine(Host::new(&[f.local]));
         let b = bind(&mut udp, Some(f.local), LOCAL_PORT).expect("a free port");
-        assert!(Source::<IpOutput<Vec<u8>>>::next(&mut udp).is_none());
+        assert!(next_out(&mut udp).is_none());
         assert_eq!(
             send(&mut udp, request(b, f.remote, REMOTE_PORT, PAYLOAD)),
             Ok(f.local)
         );
-        let mut second = FromIter(std::iter::once(Command::Send(request(
+        let mut second = FromIter(std::iter::once(Down(Command::Send(request(
             b,
             f.remote,
             REMOTE_PORT,
             b"123456",
-        ))));
-        assert!(SM::<Command<Vec<u8>>>::step(&mut udp, Time(0), &mut second).is_none());
+        )))));
+        assert!(SM::<Down<Command<Vec<u8>>>>::step(&mut udp, Time(0), &mut second).is_none());
         let o = outgoing(&mut udp);
         assert!(o.source.same(&f.local) && o.destination.same(&f.remote));
         let bytes = wire(&o);
@@ -151,11 +151,8 @@ fn send_dispatch() {
             &build(&f.local, &f.remote, (LOCAL_PORT, REMOTE_PORT), PAYLOAD)[..8]
         );
         assert_eq!(&o.payload[..], PAYLOAD);
-        assert!(SM::<Command<Vec<u8>>>::step(&mut udp, Time(0), &mut second).is_some());
-        assert!(matches!(
-            Source::<Answer>::next(&mut udp),
-            Some(Answer::Sent(Ok(_)))
-        ));
+        assert!(SM::<Down<Command<Vec<u8>>>>::step(&mut udp, Time(0), &mut second).is_some());
+        assert!(matches!(udp.answer(), Some(Answer::Sent(Ok(_)))));
         assert_eq!(&outgoing(&mut udp).payload[..], b"123456");
     }
 }
@@ -212,7 +209,7 @@ fn a_datagram_to_another_port_is_not_taken() {
         // RFC 1122 4.1.3.1: a port with no listener asks for Port
         // Unreachable.
         assert!(matches!(
-            Source::<IpOutput<Vec<u8>>>::next(&mut udp),
+            next_out(&mut udp),
             Some(IpOutput::PortUnreachable(d)) if d.source.same(&f.remote)
         ));
     }
@@ -230,7 +227,7 @@ fn a_binding_to_one_address_takes_only_that_address() {
         arrive(&mut udp, from_remote(&f, f.other, LOCAL_PORT + 1, PAYLOAD));
         assert!(udp.read(&ip_bound).is_none());
         assert!(matches!(
-            Source::<IpOutput<Vec<u8>>>::next(&mut udp),
+            next_out(&mut udp),
             Some(IpOutput::PortUnreachable(_))
         ));
         arrive(&mut udp, from_remote(&f, f.local, LOCAL_PORT + 1, PAYLOAD));
@@ -253,7 +250,7 @@ fn a_send_larger_than_mms_s_is_refused() {
             send(&mut udp, request(b, f.remote, REMOTE_PORT, &too_large)),
             Err(SendError::TooLong)
         );
-        assert!(Source::<IpOutput<Vec<u8>>>::next(&mut udp).is_none());
+        assert!(next_out(&mut udp).is_none());
         assert_eq!(
             send(
                 &mut udp,
@@ -292,7 +289,7 @@ fn closing_frees_the_endpoint_and_drops_what_it_held() {
         );
         arrive(&mut udp, from_remote(&f, f.local, LOCAL_PORT, PAYLOAD));
         assert!(matches!(
-            Source::<IpOutput<Vec<u8>>>::next(&mut udp),
+            next_out(&mut udp),
             Some(IpOutput::PortUnreachable(_))
         ));
         let again = bind(&mut udp, None, LOCAL_PORT).expect("the port is free again");
