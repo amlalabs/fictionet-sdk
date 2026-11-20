@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoQuic.Groups.quic_varint_VarInt
+public import FictionetProtoQuic.Groups.quic_varint_VarInt_Insts_CoreCmpPartialEqVarInt_eq
 public import FictionetProtoHttp3.Groups.http3_Error
 public import FictionetProtoHttp3.Groups.http3_allowed_kind
 public import FictionetProtoHttp3.Groups.http3_allowed_length

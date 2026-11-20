@@ -9,7 +9,6 @@ public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_Span_of
 public import FictionetProtoQuic.Groups.quic_varint_PutInteger
 public import FictionetProtoQuic.Groups.quic_varint_VarInt
-public import FictionetProtoQuic.Groups.quic_varint_VarInt_Insts_Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw_emitter
 public import FictionetProtoHttp3.Groups.http3_Error
 public import FictionetProtoHttp3.Groups.http3_PushPromise
 @[expose] public section
@@ -41,9 +40,7 @@ def http3.id_then_bytes
     fictionet_proto_quic.quic.varint.PutInteger fictionet_codec.emit.PutBytes)
     http3.Error)
   := do
-  let r ←
-    fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.emitter
-      id bytes
+  let r ← fictionet_proto_quic.quic.varint.VarInt.emitter id
   let cf ← core.result.Result.Insts.CoreOpsTry.branch r
   match cf with
   | core.ops.control_flow.ControlFlow.Continue val =>

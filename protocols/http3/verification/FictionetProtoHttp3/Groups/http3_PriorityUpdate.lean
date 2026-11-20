@@ -2,19 +2,18 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.emit_PutBytes
-public import FictionetCodec.Groups.error_Flaw
 public import FictionetCodec.Groups.parse_Seq
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
 public import FictionetCodec.Groups.parse_Span_len
-public import FictionetCodec.Groups.parse_Span_shifted
 public import FictionetProtoQuic.Groups.quic_varint_PutInteger
 public import FictionetProtoQuic.Groups.quic_varint_VarInt
-public import FictionetProtoQuic.Groups.quic_varint_VarInt_Insts_Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw_size
+public import FictionetProtoQuic.Groups.quic_varint_VarInt_Insts_CoreCmpPartialEqVarInt_eq
 public import FictionetProtoHttp3.Groups.http3_Error
 public import FictionetProtoHttp3.Groups.http3_known_kind
 public import FictionetProtoHttp3.Groups.http3_FrameHeader
-public import FictionetProtoHttp3.Groups.http3_Settings
+public import FictionetProtoHttp3.Groups.http3_SettingList
+public import FictionetProtoHttp3.Groups.http3_Settings_size
 public import FictionetProtoHttp3.Groups.http3_PushPromise
 public import FictionetProtoHttp3.Groups.http3_id_then_bytes
 public import FictionetProtoHttp3.Groups.http3_show_id_then_bytes
@@ -122,28 +121,9 @@ def http3.PriorityUpdate.Insts.CoreCmpEq : core.cmp.Eq http3.PriorityUpdate
     Source: 'protocols/http3/src/http3.rs' -/
 def http3.PriorityUpdate.size
   (self : http3.PriorityUpdate) : Result Std.Usize := do
-  let i ←
-    fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.size
-      self.element
+  let i ← fictionet_proto_quic.quic.varint.VarInt.size self.element
   let i1 ← fictionet_codec.parse.Span.len self.value
   ok (core.num.Usize.saturating_add i i1)
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::shifted]:
-    Source: 'protocols/http3/src/http3.rs' -/
-def http3.PriorityUpdate.shifted
-  (self : http3.PriorityUpdate) («by» : Std.Usize) :
-  Result (core.result.Result http3.PriorityUpdate fictionet_codec.error.Flaw)
-  := do
-  let o ← fictionet_codec.parse.Span.shifted self.value «by»
-  let r ← core.option.Option.ok_or o fictionet_codec.error.Flaw.Long
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    ok (core.result.Result.Ok { self with value := val })
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-      http3.PriorityUpdate (core.convert.FromSame fictionet_codec.error.Flaw)
-      residual
 
 /-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::PriorityUpdate}::emitter]:
     Source: 'protocols/http3/src/http3.rs' -/
@@ -394,18 +374,11 @@ def http3.Payload.size (self : http3.Payload) : Result Std.Usize := do
   | http3.Payload.Data s => fictionet_codec.parse.Span.len s
   | http3.Payload.Headers s => fictionet_codec.parse.Span.len s
   | http3.Payload.CancelPush n =>
-    fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.size
-      n
-  | http3.Payload.Settings s =>
-    http3.Settings.Insts.Fictionet_codecLayoutLayoutASettingsErrorReadSettingsPutBytesError.size
-      s
+    fictionet_proto_quic.quic.varint.VarInt.size n
+  | http3.Payload.Settings s => http3.Settings.size s
   | http3.Payload.PushPromise p => http3.PushPromise.size p
-  | http3.Payload.Goaway n =>
-    fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.size
-      n
-  | http3.Payload.MaxPushId n =>
-    fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.size
-      n
+  | http3.Payload.Goaway n => fictionet_proto_quic.quic.varint.VarInt.size n
+  | http3.Payload.MaxPushId n => fictionet_proto_quic.quic.varint.VarInt.size n
   | http3.Payload.PriorityUpdateRequest p => http3.PriorityUpdate.size p
   | http3.Payload.PriorityUpdatePush p => http3.PriorityUpdate.size p
   | http3.Payload.Unknown s => fictionet_codec.parse.Span.len s

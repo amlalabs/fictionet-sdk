@@ -7,16 +7,16 @@ public import FictionetCodec.Groups.parse_Seq
 public import FictionetCodec.Groups.parse_Seq_new
 public import FictionetCodec.Groups.parse_Span_of
 public import FictionetProtoQuic.Groups.quic_varint_PutInteger
-public import FictionetProtoQuic.Groups.quic_varint_VarInt_Insts_Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw_emitter
+public import FictionetProtoQuic.Groups.quic_varint_VarInt
 public import FictionetProtoHttp3.Groups.U64_Insts_CoreConvertTryFromUsizeTryFromIntError_try_from
 public import FictionetProtoHttp3.Groups.http3_MAX_PRIORITY_BYTES
 public import FictionetProtoHttp3.Groups.http3_Error
-public import FictionetProtoHttp3.Groups.http3_FrameHeader_Insts_Fictionet_codecLayoutLayoutAFrameHeaderErrorReadPairFrameHeaderSeqPutIntegerPutIntegerError_emitter
-public import FictionetProtoHttp3.Groups.http3_Settings
+public import FictionetProtoHttp3.Groups.http3_FrameHeader_emitter
+public import FictionetProtoHttp3.Groups.http3_Settings_parser
 public import FictionetProtoHttp3.Groups.http3_id_then_bytes
 public import FictionetProtoHttp3.Groups.http3_PriorityUpdate
 public import FictionetProtoHttp3.Groups.http3_PutPayload
-public import FictionetProtoHttp3.Groups.http3_LayoutAFrameFrameErrorReadFrameSeqSeqPutIntegerPutIntegerPutPayloadError_emitter_closure
+public import FictionetProtoHttp3.Groups.http3_Frame_emitter_closure
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -37,12 +37,11 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_proto_http3
-/-- [fictionet_proto_http3::http3::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::Frame, fictionet_proto_http3::http3::Error, fictionet_proto_http3::http3::ReadFrame, fictionet_codec::parse::Seq<fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_proto_quic::quic::varint::PutInteger>, fictionet_proto_http3::http3::PutPayload<'a>>, fictionet_proto_http3::http3::Error> for fictionet_proto_http3::http3::Frame}::emitter]: loop 0:
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Frame}::emitter]: loop 0:
     Source: 'protocols/http3/src/http3.rs'
     Visibility: public -/
 @[rust_loop]
-def
-  http3.Frame.Insts.Fictionet_codecLayoutLayoutAFrameErrorReadFrameSeqSeqPutIntegerPutIntegerPutPayloadError.emitter_loop0
+def http3.Frame.emitter_loop0
   (iter : core.slice.iter.Iter Std.U8) (valid : Bool) : Result Bool := do
   let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
   match o with
@@ -60,16 +59,14 @@ def
                      else ok false
           ok (iter1, b1)
         else ok (iter1, false)
-    http3.Frame.Insts.Fictionet_codecLayoutLayoutAFrameErrorReadFrameSeqSeqPutIntegerPutIntegerPutPayloadError.emitter_loop0
-      iter2 (valid && b)
+    http3.Frame.emitter_loop0 iter2 (valid && b)
 partial_fixpoint
 
-/-- [fictionet_proto_http3::http3::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::Frame, fictionet_proto_http3::http3::Error, fictionet_proto_http3::http3::ReadFrame, fictionet_codec::parse::Seq<fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_proto_quic::quic::varint::PutInteger>, fictionet_proto_http3::http3::PutPayload<'a>>, fictionet_proto_http3::http3::Error> for fictionet_proto_http3::http3::Frame}::emitter]: loop 1:
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Frame}::emitter]: loop 1:
     Source: 'protocols/http3/src/http3.rs'
     Visibility: public -/
 @[rust_loop]
-def
-  http3.Frame.Insts.Fictionet_codecLayoutLayoutAFrameErrorReadFrameSeqSeqPutIntegerPutIntegerPutPayloadError.emitter_loop1
+def http3.Frame.emitter_loop1
   (iter : core.slice.iter.Iter Std.U8) (valid : Bool) : Result Bool := do
   let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
   match o with
@@ -87,23 +84,19 @@ def
                      else ok false
           ok (iter1, b1)
         else ok (iter1, false)
-    http3.Frame.Insts.Fictionet_codecLayoutLayoutAFrameErrorReadFrameSeqSeqPutIntegerPutIntegerPutPayloadError.emitter_loop1
-      iter2 (valid && b)
+    http3.Frame.emitter_loop1 iter2 (valid && b)
 partial_fixpoint
 
-/-- [fictionet_proto_http3::http3::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::Frame, fictionet_proto_http3::http3::Error, fictionet_proto_http3::http3::ReadFrame, fictionet_codec::parse::Seq<fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_proto_quic::quic::varint::PutInteger>, fictionet_proto_http3::http3::PutPayload<'a>>, fictionet_proto_http3::http3::Error> for fictionet_proto_http3::http3::Frame}::emitter]:
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Frame}::emitter]:
     Source: 'protocols/http3/src/http3.rs'
     Visibility: public -/
-def
-  http3.Frame.Insts.Fictionet_codecLayoutLayoutAFrameErrorReadFrameSeqSeqPutIntegerPutIntegerPutPayloadError.emitter
+def http3.Frame.emitter
   (value : http3.Frame) (bytes : Slice Std.U8) :
   Result (core.result.Result (fictionet_codec.parse.Seq
     (fictionet_codec.parse.Seq fictionet_proto_quic.quic.varint.PutInteger
     fictionet_proto_quic.quic.varint.PutInteger) http3.PutPayload) http3.Error)
   := do
-  let r ←
-    http3.FrameHeader.Insts.Fictionet_codecLayoutLayoutAFrameHeaderErrorReadPairFrameHeaderSeqPutIntegerPutIntegerError.emitter
-      value.header bytes
+  let r ← http3.FrameHeader.emitter value.header
   let cf ← core.result.Result.Insts.CoreOpsTry.branch r
   match cf with
   | core.ops.control_flow.ControlFlow.Continue val =>
@@ -114,7 +107,7 @@ def
       let r1 ← U64.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from i
       let r2 ←
         core.result.Result.map_err
-          http3.LayoutAFrameFrameErrorReadFrameSeqSeqPutIntegerPutIntegerPutPayloadError.emitter.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
+          http3.Frame.emitter.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
           r1 ()
       let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r2
       match cf1 with
@@ -158,9 +151,7 @@ def
                 fictionet_proto_quic.quic.varint.PutInteger) http3.PutPayload)
                 http3.Error.Insts.CoreConvertFromFlaw residual
           | http3.Payload.CancelPush n =>
-            let r3 ←
-              fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.emitter
-                n bytes
+            let r3 ← fictionet_proto_quic.quic.varint.VarInt.emitter n
             let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r3
             match cf2 with
             | core.ops.control_flow.ControlFlow.Continue val2 =>
@@ -174,9 +165,7 @@ def
                 fictionet_proto_quic.quic.varint.PutInteger) http3.PutPayload)
                 http3.Error.Insts.CoreConvertFromFlaw residual
           | http3.Payload.Settings s =>
-            let r3 ←
-              http3.Settings.Insts.Fictionet_codecLayoutLayoutASettingsErrorReadSettingsPutBytesError.emitter
-                s bytes
+            let r3 ← http3.Settings.emitter s bytes
             let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r3
             match cf2 with
             | core.ops.control_flow.ControlFlow.Continue pb =>
@@ -205,9 +194,7 @@ def
                 fictionet_proto_quic.quic.varint.PutInteger) http3.PutPayload)
                 (core.convert.FromSame http3.Error) residual
           | http3.Payload.Goaway n =>
-            let r3 ←
-              fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.emitter
-                n bytes
+            let r3 ← fictionet_proto_quic.quic.varint.VarInt.emitter n
             let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r3
             match cf2 with
             | core.ops.control_flow.ControlFlow.Continue val2 =>
@@ -221,9 +208,7 @@ def
                 fictionet_proto_quic.quic.varint.PutInteger) http3.PutPayload)
                 http3.Error.Insts.CoreConvertFromFlaw residual
           | http3.Payload.MaxPushId n =>
-            let r3 ←
-              fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.emitter
-                n bytes
+            let r3 ← fictionet_proto_quic.quic.varint.VarInt.emitter n
             let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r3
             match cf2 with
             | core.ops.control_flow.ControlFlow.Continue val2 =>
@@ -250,9 +235,7 @@ def
                 let iter ←
                   SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter
                     val2
-                let valid ←
-                  http3.Frame.Insts.Fictionet_codecLayoutLayoutAFrameErrorReadFrameSeqSeqPutIntegerPutIntegerPutPayloadError.emitter_loop0
-                    iter true
+                let valid ← http3.Frame.emitter_loop0 iter true
                 if valid
                 then
                   let r4 ← http3.PriorityUpdate.emitter p bytes
@@ -291,9 +274,7 @@ def
                 let iter ←
                   SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter
                     val2
-                let valid ←
-                  http3.Frame.Insts.Fictionet_codecLayoutLayoutAFrameErrorReadFrameSeqSeqPutIntegerPutIntegerPutPayloadError.emitter_loop1
-                    iter true
+                let valid ← http3.Frame.emitter_loop1 iter true
                 if valid
                 then
                   let r4 ← http3.PriorityUpdate.emitter p bytes
