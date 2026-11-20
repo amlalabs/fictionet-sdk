@@ -24,7 +24,7 @@ public import FictionetEngineTcp.Groups.rules_Tcp_fail
 public import FictionetEngineTcp.Groups.send_SentRing_acknowledge_loop
 public import FictionetEngineTcp.Groups.rules_Tcp_finish_handshake
 public import FictionetEngineTcp.Groups.rules_Tcp_sample_rtt
-public import FictionetEngineTcp.Groups.receive_Window_clear_from_loop
+public import FictionetEngineTcp.Groups.rules_join
 public import FictionetEngineTcp.Groups.rules_syn_mss
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
