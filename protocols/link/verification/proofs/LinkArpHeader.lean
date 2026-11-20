@@ -1,66 +1,58 @@
-import CodecMeaning.Command
-import FictionetProtoLink
+import LinkPz
 
 /-! # The ARP header
 
-`layout_record` proves from `layout!`'s field list (`protocols/link/src/arp.rs`)
-what the parser, `Layout::read` and the emitter do: RFC 826's fixed fields, read
-one after another. -/
+The header is a `fictionet-pz` struct (`protocols/link/src/arp.rs`): RFC 826's
+fixed fields at fixed offsets. The derive's theorems say what
+`read_from_prefix` and `pz_write` compute; this file names the header the
+first 8 octets give and the octets a header writes. -/
 
 open Aeneas Aeneas.Std Result
-open fictionet_codec fictionet_proto_link CodecInputProofs Wire CodecMeaning
+open fictionet_proto_link Wire LinkPz
 
 namespace LinkArpHeader
 
-def num (l : Bytes) (i n : Nat) : Nat := beNat ((l.drop i).take n)
-
+/-- The header in the first 8 octets. -/
 def headerValue (l : Bytes) : arp.Header :=
-  ⟨uintOf .U16 (num l 0 2), uintOf .U16 (num l 2 2),
-    uintOf .U8 (num l 4 1), uintOf .U8 (num l 5 1), uintOf .U16 (num l 6 2)⟩
+  { hardware := Std.Array.make 2#usize [l[0]!, l[1]!],
+    protocol := Std.Array.make 2#usize [l[2]!, l[3]!],
+    hardware_len := l[4]!,
+    protocol_len := l[5]!,
+    operation := Std.Array.make 2#usize [l[6]!, l[7]!] }
 
-def headerReads (l : Bytes) : Verdict arp.Header error.Flaw :=
-  if 8 ≤ l.length then .last (headerValue l) 8
-  else .short (if l = [] then .nothing else .refuse .Cut)
+/-- The first octets of a slice are the slice's. -/
+theorem ofBytes_headOf (s : Slice U8) (h : ¬ s.length < (8#usize).val) :
+    arp.Header.ofBytes (Pz.headOf 8#usize s h) = headerValue s.val := by
+  simp [arp.Header.ofBytes, headerValue, Pz.headOf_val]
 
-layout_record header : arp.Header reads headerReads {
-  hardware: u16 be,
-  protocol: u16 be,
-  hardware_len: u8,
-  protocol_len: u8,
-  operation: u16 be,
-}
+/-- `read_from_prefix` on every slice. -/
+theorem read_spec (s : Slice U8) :
+    arp.Header.Insts.Fictionet_pzFromBytes.read_from_prefix s =
+      ok (if s.val.length < 8 then .Err () else .Ok (headerValue s.val, s.drop 8#usize)) := by
+  rw [arp.Header.read_from_prefix_eq, LinkPz.readOf_eq]
+  by_cases h : s.val.length < 8
+  · simp [h]
+  · simp only [show ¬ s.val.length < (8#usize).val by simpa using h, ↓reduceDIte, h, ↓reduceIte,
+      ofBytes_headOf]
 
-#print axioms header_read_sound
-
-#print axioms header_reads
-
+/-- The octets a header writes: each field in order, big-endian. -/
 def headerBytes (v : arp.Header) : Bytes :=
-  beBytes 2 v.hardware.val ++ (beBytes 2 v.protocol.val ++
-    (beBytes 1 v.hardware_len.val ++ (beBytes 1 v.protocol_len.val ++ beBytes 2 v.operation.val)))
+  beBytes 2 (num16 v.hardware).val ++ (beBytes 2 (num16 v.protocol).val ++
+    (beBytes 1 v.hardware_len.val ++ (beBytes 1 v.protocol_len.val ++
+      beBytes 2 (num16 v.operation).val)))
 
-theorem header_emitter (v : arp.Header) (bytes : Slice U8) :
-    EmitsAs (HeaderLayout).emitEmitInst ((HeaderLayout).emitter v bytes)
-      (.Ok (headerBytes v)) :=
-  header_emits v bytes
+theorem beBytes_one (x : U8) : beBytes 1 x.val = [x] := by
+  simp [beBytes, byte_val_self]
 
-#print axioms header_emitter
+theorem bytes_eq (v : arp.Header) : arp.Header.bytes v = headerBytes v := by
+  simp only [arp.Header.bytes, headerBytes, ← bytes16, beBytes_one, List.cons_append]
 
-theorem header_clone (h : arp.Header) : arp.Header.Insts.CoreCloneClone.clone h = ok h := rfl
+/-- `pz_write` writes `headerBytes`. -/
+theorem write_spec (v : arp.Header) :
+    ∃ a, arp.Header.pz_write v = ok a ∧ a.val = headerBytes v :=
+  ⟨_, arp.Header.pz_write_eq v, by rw [arp.Header.toBytes_val, bytes_eq]⟩
 
-theorem seen_clone (s : Seen) : arp.Header.CODEC.Seen.Insts.CoreCloneClone.clone s = ok s := rfl
-
-theorem header_assert_fields (h : arp.Header) :
-    arp.Header.Insts.CoreCmpEq.assert_fields_are_eq h = ok () := rfl
-
-theorem header_eq (a b : arp.Header) :
-    ∃ same, arp.Header.Insts.CoreCmpPartialEqHeader.eq a b = ok same ∧ (same = true ↔ a = b) := by
-  obtain ⟨ah, ap, al, aq, ao⟩ := a
-  obtain ⟨bh, bp, bl, bq, bo⟩ := b
-  unfold arp.Header.Insts.CoreCmpPartialEqHeader.eq
-  repeat' split
-  all_goals refine ⟨_, rfl, ?_⟩
-  all_goals simp_all
-
-#print axioms header_eq
+#print axioms read_spec
+#print axioms write_spec
 
 end LinkArpHeader

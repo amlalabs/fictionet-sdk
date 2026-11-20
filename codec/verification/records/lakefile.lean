@@ -9,7 +9,6 @@ require coreProofs from "../../../core/verification"
 require codecProofs from ".."
 require wirePrelude from "../prelude"
 require codecMeaning from "../meaning"
-require protoLink from "../../../protocols/link/verification"
 require protoSsh from "../../../protocols/ssh/verification"
 
 package codecRecords where

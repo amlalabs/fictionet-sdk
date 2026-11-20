@@ -76,7 +76,7 @@ fn gratuitous_requests_and_replies_read_inside_padded_frames() {
             );
             let found = arp::decode(&client).expect("an ARP packet");
             assert_eq!(found.target_protocol.end, 28, "padding is not an address");
-            assert_eq!(found.header.operation, operation);
+            assert_eq!(found.header.operation.get(), operation);
             assert_eq!(found.sender_protocol.of(&client), Some(&address[..]));
             assert_eq!(found.target_protocol.of(&client), Some(&address[..]));
             assert_eq!(

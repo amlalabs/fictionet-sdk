@@ -1,28 +1,26 @@
 import LinkEthDecode
-import Records.EthernetEmit
+import CodecMeaning.Emit
+import CodecMeaning.Seq
 
 open Aeneas Aeneas.Std Result
-open fictionet_codec fictionet_proto_link CodecInputProofs Wire CodecMeaning LinkEthDecode
+open fictionet_codec fictionet_proto_link Wire CodecMeaning LinkPz LinkEthDecode
 
 namespace LinkEthEncode
 
-local notation "HL" =>
-  ethernet.Header.Insts.Fictionet_codecLayoutLayoutAHeaderFlawRecordHeaderFlawSeenPartsSeqPutArray6SeqPutArray6PutUintBe2Flaw
-local notation "TL" =>
-  ethernet.Tag.Insts.Fictionet_codecLayoutLayoutATagFlawRecordTagFlawSeenPartsSeqPutUintBe2PutUintBe2Flaw
-
-abbrev PutHeader := parse.Seq (emit.PutArray 6#usize)
-  (parse.Seq (emit.PutArray 6#usize) (emit.PutUint parse.Be 2#usize))
-abbrev PutTag := parse.Seq (emit.PutUint parse.Be 2#usize) (emit.PutUint parse.Be 2#usize)
+abbrev PutHeader := emit.PutArray 14#usize
+abbrev PutTag := emit.PutArray 4#usize
 abbrev PutData := parse.Seq emit.PutBytes emit.PutBytes
 abbrev PutPlain := parse.Seq PutHeader PutData
 abbrev PutTagged := parse.Seq PutHeader (parse.Seq PutTag PutData)
 
 def dataEmitter := parse.Seq.Insts.Fictionet_codecEmitEmit
   emit.PutBytes.Insts.Fictionet_codecEmitEmit emit.PutBytes.Insts.Fictionet_codecEmitEmit
-def plainEmitter := parse.Seq.Insts.Fictionet_codecEmitEmit (HL).emitEmitInst dataEmitter
-def taggedEmitter := parse.Seq.Insts.Fictionet_codecEmitEmit (HL).emitEmitInst
-  (parse.Seq.Insts.Fictionet_codecEmitEmit (TL).emitEmitInst dataEmitter)
+def plainEmitter := parse.Seq.Insts.Fictionet_codecEmitEmit
+  (emit.PutArray.Insts.Fictionet_codecEmitEmit 14#usize) dataEmitter
+def taggedEmitter := parse.Seq.Insts.Fictionet_codecEmitEmit
+  (emit.PutArray.Insts.Fictionet_codecEmitEmit 14#usize)
+  (parse.Seq.Insts.Fictionet_codecEmitEmit (emit.PutArray.Insts.Fictionet_codecEmitEmit 4#usize)
+    dataEmitter)
 def frameEmitter := ethernet.FrameEmitter.Insts.Fictionet_codecEmitEmit
 
 def EmitterBytes : ethernet.FrameEmitter → Bytes → Prop
@@ -117,8 +115,9 @@ theorem client_type_spec (c : ethernet.Client) (tagged : Bool) (n : Usize) :
     · simp [ethernet.client_type, ClientValid, bodyType, h, show ¬ n > 1500#usize from h, lift, bind_ok]
 
 def metadata (r : ethernet.Request) : ethernet.Encoding :=
-  { header := ⟨r.destination, r.source, if r.tag.isSome then 33024#u16 else lengthType r⟩
-    tag := r.tag.map (fun c => ⟨c, lengthType r⟩)
+  { header := ⟨r.destination, r.source,
+      core.num.U16.to_be_bytes (if r.tag.isSome then 33024#u16 else lengthType r)⟩
+    tag := r.tag.map (fun c => ⟨core.num.U16.to_be_bytes c, core.num.U16.to_be_bytes (lengthType r)⟩)
     padding := UScalar.ofNatCore (60 - (width r + r.data.val.length)) (by
       have hm : 60 < 2 ^ UScalarTy.Usize.numBits := by scalar_tac
       omega) }
@@ -142,7 +141,7 @@ theorem prepare_refines (r : ethernet.Request) :
       (r.source.val.getD 0 0#u8).val % 2 = 0 := by
     rw [UScalar.eq_equiv, UScalar.val_and]
     simp [Nat.and_one_is_mod]
-  simp only [ethernet.prepare, hidx, minimum_padding_spec, outer_type_spec, lift, bind_ok]
+  simp only [ethernet.prepare, hidx, minimum_padding_spec, outer_type_spec, Pz.u16_new, lift, bind_ok]
   by_cases hsource : (r.source.val.getD 0 0#u8).val % 2 = 0
   · have hs := hsrc.mpr hsource
     simp only [hs, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, frame_width_spec]
@@ -202,7 +201,7 @@ theorem prepare_refines (r : ethernet.Request) :
 #print axioms prepare_refines
 
 def encodingBytes (r : ethernet.Request) (m : ethernet.Encoding) : Bytes :=
-  Ethernet.headerBytes m.header ++ ((m.tag.map LinkEthTag.tagBytes).getD [] ++
+  LinkEthRead.headerBytes m.header ++ ((m.tag.map LinkEthTag.tagBytes).getD [] ++
     (r.data.val ++ List.replicate m.padding.val 0#u8))
 
 theorem encode_prepared (r : ethernet.Request) (m : ethernet.Encoding)
@@ -219,9 +218,10 @@ theorem encode_prepared (r : ethernet.Request) (m : ethernet.Encoding)
     simp only [show m.padding ≤ (Slice.from (List.replicate 46 0#u8) (by scalar_tac)).length from by simpa,
       ↓reduceIte, List.slice, List.drop_zero, Nat.sub_zero, List.take_replicate,
       Nat.min_eq_left hbound, pad]
-  obtain ⟨first, hfirst, hwfirst⟩ := Ethernet.header_emitter m.header (Array.to_slice (Std.Array.empty U8))
-  have hfirst' : ethernet.Header.Insts.Fictionet_codecLayoutLayoutAHeaderFlawRecordHeaderFlawSeenPartsSeqPutArray6SeqPutArray6PutUintBe2Flaw.emitter
-      m.header (Array.to_slice (Std.Array.empty U8)) = ok (.Ok first) := hfirst
+  obtain ⟨first, hfirst⟩ : ∃ first,
+      emit.PutArray.new (ethernet.Header.toBytes m.header) = ok first := ⟨_, rfl⟩
+  have hwfirst := putArray_writes _ first hfirst
+  rw [ethernet.Header.toBytes_val, LinkEthRead.bytes_eq] at hwfirst
   let data : emit.PutBytes := ⟨r.data⟩
   let padding : emit.PutBytes := ⟨pad⟩
   let tail : PutData := ⟨data, padding, false, false, false⟩
@@ -231,7 +231,8 @@ theorem encode_prepared (r : ethernet.Request) (m : ethernet.Encoding)
   have hwtail := seq_writes _ _ hwdata hwpad tail htail
   simp only [ethernet.encode, hp, bind_ok,
     show emit.PutBytes.new r.data = ok data from rfl, hpad,
-    show emit.PutBytes.new pad = ok padding from rfl, htail, lift, hfirst']
+    show emit.PutBytes.new pad = ok padding from rfl, htail,
+    ethernet.Header.pz_write_eq, hfirst]
   cases ht : m.tag with
   | none =>
     let all : PutPlain := ⟨first, tail, false, false, false⟩
@@ -240,14 +241,16 @@ theorem encode_prepared (r : ethernet.Request) (m : ethernet.Encoding)
     have hw := seq_writes _ _ hwfirst hwtail all hall
     simpa [EmitterBytes, encodingBytes, ht, pad, plainEmitter, dataEmitter] using hw
   | some extra =>
-    obtain ⟨second, hsecond, hwsecond⟩ := LinkEthTag.tag_emitter extra (Array.to_slice (Std.Array.empty U8))
-    have hsecond' : ethernet.Tag.Insts.Fictionet_codecLayoutLayoutATagFlawRecordTagFlawSeenPartsSeqPutUintBe2PutUintBe2Flaw.emitter
-        extra (Array.to_slice (Std.Array.empty U8)) = ok (.Ok second) := hsecond
+    obtain ⟨second, hsecond⟩ : ∃ second,
+        emit.PutArray.new (ethernet.Tag.toBytes extra) = ok second := ⟨_, rfl⟩
+    have hwsecond := putArray_writes _ second hsecond
+    rw [ethernet.Tag.toBytes_val, LinkEthTag.bytes_eq] at hwsecond
     let tagged : parse.Seq PutTag PutData := ⟨second, tail, false, false, false⟩
     have htagged : parse.Seq.new second tail = ok tagged := rfl
     let all : PutTagged := ⟨first, tagged, false, false, false⟩
     have hall : parse.Seq.new first tagged = ok all := rfl
-    refine ⟨.Tagged all, by simp [hsecond', htagged, hall], emitter_spec _ _ ?_⟩
+    refine ⟨.Tagged all, by simp [ethernet.Tag.pz_write_eq, hsecond, htagged, hall],
+      emitter_spec _ _ ?_⟩
     have hw := seq_writes _ _ hwfirst (seq_writes _ _ hwsecond hwtail tagged htagged) all hall
     simpa [EmitterBytes, encodingBytes, ht, pad, taggedEmitter, dataEmitter] using hw
 
@@ -374,10 +377,10 @@ theorem encoding_canonical (r : ethernet.Request) (hv : Valid r) :
     encodingBytes r (metadata r) = (canonical r).map Link.toWire := by
   have hk := length_type_value r hv
   have hheader : (Link.Eth.header (requestOf r)).map Link.toWire =
-      Ethernet.headerBytes (metadata r).header ++
+      LinkEthRead.headerBytes (metadata r).header ++
         (((metadata r).tag.map LinkEthTag.tagBytes).getD []) := by
     cases ht : r.tag <;>
-      simp [Link.Eth.header, requestOf, ht, mac_list, metadata, Ethernet.headerBytes,
+      simp [Link.Eth.header, requestOf, ht, mac_list, metadata, LinkEthRead.headerBytes, num16_to,
         LinkEthTag.tagBytes, Link.u16, Link.Eth.tpidCTag, tci_bytes, hk,
         List.map_map, Function.comp_def, List.append_assoc]
   simp only [canonical, List.map_append, hheader, data_eq, List.map_map,

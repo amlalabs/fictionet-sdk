@@ -1,93 +1,56 @@
-import Records.Ethernet
 import LinkEthTag
-import CodecMeaning.Pull
+
+/-! # The Ethernet MAC header, read from a slice
+
+The header is a `fictionet-pz` struct (`protocols/link/src/ethernet.rs`): the
+destination in the first 6 octets, the source in the next 6, the length/type
+big-endian in the 2 after them. `ethernet::header` and `ethernet::tag` read
+them with `read_from_prefix`. -/
 
 open Aeneas Aeneas.Std Result
-open fictionet_codec fictionet_proto_link CodecInputProofs Wire CodecMeaning
+open fictionet_proto_link Wire LinkPz
 
 namespace LinkEthRead
 
-local notation "HF" => ethernet.Header.Insts.Fictionet_codecLayoutFieldsFlawSeenParts
-local notation "HL" =>
-  ethernet.Header.Insts.Fictionet_codecLayoutLayoutAHeaderFlawRecordHeaderFlawSeenPartsSeqPutArray6SeqPutArray6PutUintBe2Flaw
-local notation "TF" => ethernet.Tag.Insts.Fictionet_codecLayoutFieldsFlawSeenParts
-local notation "TL" =>
-  ethernet.Tag.Insts.Fictionet_codecLayoutLayoutATagFlawRecordTagFlawSeenPartsSeqPutUintBe2PutUintBe2Flaw
+/-- The header in the first 14 octets. -/
+def headerValue (l : Bytes) : ethernet.Header :=
+  { destination := Std.Array.make 6#usize [l[0]!, l[1]!, l[2]!, l[3]!, l[4]!, l[5]!],
+    source := Std.Array.make 6#usize [l[6]!, l[7]!, l[8]!, l[9]!, l[10]!, l[11]!],
+    length_type := Std.Array.make 2#usize [l[12]!, l[13]!] }
 
-theorem header_start : ∃ s, (HL).parser = ok s := by
-  exact Ethernet.header_shape.new_total
+theorem ofBytes_headOf (s : Slice U8) (h : ¬ s.length < (14#usize).val) :
+    ethernet.Header.ofBytes (Pz.headOf 14#usize s h) = headerValue s.val := by
+  simp [ethernet.Header.ofBytes, headerValue, Pz.headOf_val]
+
+/-- `read_from_prefix` on every slice. -/
+theorem read_spec (s : Slice U8) :
+    ethernet.Header.Insts.Fictionet_pzFromBytes.read_from_prefix s =
+      ok (if s.val.length < 14 then .Err () else .Ok (headerValue s.val, s.drop 14#usize)) := by
+  rw [ethernet.Header.read_from_prefix_eq, LinkPz.readOf_eq]
+  by_cases h : s.val.length < 14
+  · simp [h]
+  · simp only [show ¬ s.val.length < (14#usize).val by simpa using h, ↓reduceDIte, h, ↓reduceIte,
+      ofBytes_headOf]
+
+/-- The octets a header writes: the two addresses, then the length/type
+big-endian. -/
+def headerBytes (h : ethernet.Header) : Bytes :=
+  h.destination.val ++ (h.source.val ++ beBytes 2 (num16 h.length_type).val)
+
+theorem bytes_eq (h : ethernet.Header) : ethernet.Header.bytes h = headerBytes h := by
+  simp only [ethernet.Header.bytes, headerBytes, ← bytes16]
 
 theorem header_spec (sl : Slice U8) (hl : 14 ≤ sl.val.length) :
-    ethernet.header sl = ok (.Ok (Ethernet.headerValue sl.val hl)) := by
+    ethernet.header sl = ok (.Ok (headerValue sl.val)) := by
   unfold ethernet.header
-  have hn : ¬ Slice.len sl < 14#usize := by scalar_tac
-  simp only [hn, ↓reduceIte]
-  obtain ⟨s, hs⟩ := header_start
-  have hs' : ethernet.Header.Insts.Fictionet_codecLayoutLayoutAHeaderFlawRecordHeaderFlawSeenPartsSeqPutArray6SeqPutArray6PutUintBe2Flaw.parser = ok s := hs
-  rw [hs', bind_ok]
-  have hp : fictionet_core.piece.Piece.new parse.Borrowed.Insts.CoreConvertAsRefSliceU8 sl =
-      ok ⟨sl, 0#usize, Slice.len sl⟩ := by
-    exact piece_new _ sl sl (borrowed_as_ref sl)
-  rw [hp, bind_ok]
-  have hr := Ethernet.header_reads s hs
-  have hfifo := piece_fifo (fun s : Slice U8 => s)
-    parse.Borrowed.Insts.CoreConvertAsRefSliceU8 borrowed_as_ref
-  obtain ⟨tick, s1, i1, hpull, -, hfeed⟩ := (layoutParser HL).pull_from hr.lawful
-    .start _ _ _ hfifo (0#u64) ⟨sl, 0#usize, Slice.len sl⟩ ⟨by simp, by simp⟩
-  have hstep : layout.Record.Insts.Fictionet_coreSMU8.step HF
-      (fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8
-        parse.Borrowed.Insts.CoreConvertAsRefSliceU8) s 0#u64 ⟨sl, 0#usize, Slice.len sl⟩ =
-      ok (tick, s1, i1) := hpull
-  rw [hstep, bind_ok]
-  have hheld : pieceHeld (fun s : Slice U8 => s) ⟨sl, 0#usize, Slice.len sl⟩ = sl.val := by
-    simp [pieceHeld, List.slice]
-  rw [hheld] at hfeed
-  have hm := hr.meets sl.val
-  simp only [Ethernet.headerReads, hl, ↓reduceDIte] at hm
-  obtain ⟨-, s1', s2, hf', -, hnext⟩ := hm
-  have he : s1 = s1' := (Prod.mk.inj (hfeed.symm.trans hf')).1
-  subst he
-  have hnext' : layout.Record.Insts.Fictionet_coreSourceResultFedClause0_Error.next HF s1 =
-      ok (some (.Ok (.Last (Ethernet.headerValue sl.val hl))), s2) := hnext
-  simp [hnext']
-
-theorem tag_start : ∃ s, (TL).parser = ok s := by
-  exact LinkEthTag.tag_shape.new_total
+  rw [read_spec]
+  simp [show ¬ sl.val.length < 14 by omega]
 
 theorem tag_spec (sl : Slice U8) (hl : 4 ≤ sl.val.length) :
     ethernet.tag sl = ok (.Ok (LinkEthTag.tagValue sl.val)) := by
   unfold ethernet.tag
-  have hn : ¬ Slice.len sl < 4#usize := by scalar_tac
-  simp only [hn, ↓reduceIte]
-  obtain ⟨s, hs⟩ := tag_start
-  have hs' : ethernet.Tag.Insts.Fictionet_codecLayoutLayoutATagFlawRecordTagFlawSeenPartsSeqPutUintBe2PutUintBe2Flaw.parser = ok s := hs
-  rw [hs', bind_ok]
-  have hp : fictionet_core.piece.Piece.new parse.Borrowed.Insts.CoreConvertAsRefSliceU8 sl =
-      ok ⟨sl, 0#usize, Slice.len sl⟩ := by
-    exact piece_new _ sl sl (borrowed_as_ref sl)
-  rw [hp, bind_ok]
-  have hr := LinkEthTag.tag_reads s hs
-  have hfifo := piece_fifo (fun s : Slice U8 => s)
-    parse.Borrowed.Insts.CoreConvertAsRefSliceU8 borrowed_as_ref
-  obtain ⟨tick, s1, i1, hpull, -, hfeed⟩ := (layoutParser TL).pull_from hr.lawful
-    .start _ _ _ hfifo (0#u64) ⟨sl, 0#usize, Slice.len sl⟩ ⟨by simp, by simp⟩
-  have hstep : layout.Record.Insts.Fictionet_coreSMU8.step TF
-      (fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8
-        parse.Borrowed.Insts.CoreConvertAsRefSliceU8) s 0#u64 ⟨sl, 0#usize, Slice.len sl⟩ =
-      ok (tick, s1, i1) := hpull
-  rw [hstep, bind_ok]
-  have hheld : pieceHeld (fun s : Slice U8 => s) ⟨sl, 0#usize, Slice.len sl⟩ = sl.val := by
-    simp [pieceHeld, List.slice]
-  rw [hheld] at hfeed
-  have hm := hr.meets sl.val
-  simp only [LinkEthTag.tagReads, hl, ↓reduceIte] at hm
-  obtain ⟨-, s1', s2, hf', -, hnext⟩ := hm
-  have he : s1 = s1' := (Prod.mk.inj (hfeed.symm.trans hf')).1
-  subst he
-  have hnext' : layout.Record.Insts.Fictionet_coreSourceResultFedClause0_Error.next TF s1 =
-      ok (some (.Ok (.Last (LinkEthTag.tagValue sl.val))), s2) := hnext
-  simp [hnext']
-
+  rw [LinkEthTag.read_spec]
+  simp [show ¬ sl.val.length < 4 by omega]
 
 #print axioms header_spec
 #print axioms tag_spec
