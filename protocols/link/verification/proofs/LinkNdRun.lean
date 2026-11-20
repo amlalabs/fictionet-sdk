@@ -1,5 +1,6 @@
 import LinkNdHeader
 import LinkNdChecksum
+import LinkNdOptions
 
 /-! # Reading a whole header or option from the slice
 
@@ -597,6 +598,176 @@ theorem run_header_spec (rx : Link.Nd.Receiver) (s : ndp.Message R) (bytes : Sli
   · exact ⟨none, s, by simp [ndp.Message.run_header, ho0], fun _ => rfl, by simp⟩
 
 #print axioms run_header_spec
+
+/-! ## Options -/
+
+theorem checked_add_eq (a b c : Usize) (h : a.val + b.val = c.val) :
+    Usize.checked_add a b = some c := by
+  obtain ⟨d, hd, hdv⟩ := checked_add_ok a b (by have := c.hBounds; scalar_tac)
+  rw [hd]
+  congr 1
+  apply UScalar.eq_of_val_eq
+  omega
+
+/-- The state after an option's type octet. -/
+noncomputable def afterKind (s : ndp.Message R) (k : U8) (t : Usize) (started : ndp.NdOption) :
+    ndp.Message R :=
+  { counted s k t with
+    option := started
+    option_start := s.total
+    option_fields := .Kind k
+    option_have := 1#usize }
+
+theorem byte_kind (s : ndp.Message R) (k : U8) (started : ndp.NdOption)
+    (hnf : s.done = false) (hout : s.out = none) (hhd : s.header_done = true)
+    (hhave : s.option_have = 0#usize) (hroom : s.total.val < MAX)
+    (hstart : ndp.option_started s.envelope.source s.header k = ok (.Ok started)) :
+    ∃ t : Usize, t.val = s.total.val + 1 ∧ mbyte inst s k = ok (afterKind s k t started) := by
+  obtain ⟨t, ht, hb⟩ := byte_spec inst s k hnf hout hroom
+  refine ⟨t, ht, ?_⟩
+  rw [hb]
+  simp only [hhd, ↓reduceIte]
+  have hsub : Usize.checked_sub t 1#usize = some s.total := by
+    have hc := Usize.checked_sub_bv_spec t 1#usize
+    cases h : Usize.checked_sub t 1#usize with
+    | none => rw [h] at hc; simp at hc; omega
+    | some c =>
+      rw [h] at hc
+      congr 1
+      apply UScalar.eq_of_val_eq
+      have := hc.2.1
+      simp at this
+      omega
+  unfold ndp.Message.option_byte
+  simp only [counted, hhave]
+  unfold ndp.Message.option_kind
+  simp only [ndp.option_fixed.Fields.start, bind_ok, lift, hsub, core.option.Option.ok_or,
+    Library.result_branch_ok]
+  simp only [ndp.Message.option_started, hstart, bind_ok, Library.result_branch_ok]
+  simp [afterKind, counted, checked_add_eq 0#usize 1#usize 1#usize rfl]
+
+#print axioms byte_kind
+
+/-- The state after an option's length octet. -/
+noncomputable def afterLength (u : ndp.Message R) (b : U8) (t : Usize) (sized : ndp.NdOption)
+    (size : Usize) (f : ndp.option_fixed.Fields) : ndp.Message R :=
+  { counted u b t with
+    option := sized
+    option_size := size
+    option_fields := f
+    option_have := 2#usize }
+
+theorem byte_length (u : ndp.Message R) (b k : U8) (sized : ndp.NdOption) (size : Usize)
+    (f : ndp.option_fixed.Fields)
+    (hnf : u.done = false) (hout : u.out = none) (hhd : u.header_done = true)
+    (hhave : u.option_have = 1#usize) (hfields : u.option_fields = .Kind k)
+    (hroom : u.total.val < MAX)
+    (hsized : ndp.option_sized u.sending u.header u.option u.option_start k b =
+      ok (.Ok (sized, size)))
+    (hbig : 8 ≤ size.val) (hbody : ndp.option_fixed.Fields.body sized = ok f) :
+    ∃ t : Usize, t.val = u.total.val + 1 ∧
+      mbyte inst u b = ok (afterLength u b t sized size f) := by
+  obtain ⟨t, ht, hb⟩ := byte_spec inst u b hnf hout hroom
+  refine ⟨t, ht, ?_⟩
+  rw [hb]
+  simp only [hhd, ↓reduceIte]
+  have hne : ¬ ((2#usize : Usize) = size) := by
+    intro h
+    have := congrArg UScalar.val h
+    simp at this
+    omega
+  unfold ndp.Message.option_byte
+  simp only [counted, hhave]
+  unfold ndp.Message.option_length
+  simp only [hfields, ndp.option_fixed.Fields.header, bind_ok, Library.result_branch_ok,
+    ndp.Message.option_sized]
+  simp [afterLength, counted, checked_add_eq 1#usize 1#usize 2#usize rfl, hne, hsized, hbody,
+    lift, core.option.Option.ok_or]
+
+#print axioms byte_length
+
+/-- The state after a body octet, before the option ends. -/
+noncomputable def afterBody (v : ndp.Message R) (b : U8) (t c : Usize) (o : ndp.NdOption)
+    (f : ndp.option_fixed.Fields) : ndp.Message R :=
+  { counted v b t with
+    option := o
+    option_fields := f
+    option_have := c }
+
+/-- The end of an option: the receiver's checks, then its event if the
+message delivers it. -/
+theorem finish_spec (w : ndp.Message R) (o o2 : ndp.NdOption) (deliver : Bool)
+    (hd : ndp.delivered inst w.receiver w.header o = ok (.Ok (o2, deliver))) :
+    ndp.Message.finish_option inst w o = ok (.Ok (),
+      { w with
+        option := o2
+        option_have := 0#usize
+        option_fields := .Ignore
+        out := if deliver then some (.Ok (.More (.Option o2))) else w.out }) := by
+  unfold ndp.Message.finish_option
+  cases deliver <;> simp [ndp.Message.delivered, hd]
+
+#print axioms finish_spec
+
+/-- A body octet before the last: the fixed fields take it. -/
+theorem byte_body_mid (v : ndp.Message R) (b : U8)
+    (r : Option ndp.NdOption) (f : ndp.option_fixed.Fields)
+    (hnf : v.done = false) (hout : v.out = none) (hhd : v.header_done = true)
+    (hh2 : 2 ≤ v.option_have.val) (hlt : v.option_have.val + 1 < v.option_size.val)
+    (hroom : v.total.val < MAX)
+    (hF : ndp.option_fixed.Fields.byte v.option_fields v.option b v.sending = ok (.Ok r, f)) :
+    ∃ t c : Usize, t.val = v.total.val + 1 ∧ c.val = v.option_have.val + 1 ∧
+      mbyte inst v b = ok (afterBody v b t c (r.getD v.option) f) := by
+  obtain ⟨t, ht, hb⟩ := byte_spec inst v b hnf hout hroom
+  obtain ⟨c, hc, hcv⟩ := checked_add_ok v.option_have 1#usize (by
+    have := v.option_size.hBounds; scalar_tac)
+  refine ⟨t, c, ht, by simpa using hcv, ?_⟩
+  have hne : ¬ (c = v.option_size) := by
+    intro h; have := congrArg UScalar.val h; simp at hcv; omega
+  rw [hb]
+  simp only [hhd, ↓reduceIte]
+  unfold ndp.Message.option_byte
+  simp only [counted]
+  split
+  · omega
+  · omega
+  unfold ndp.Message.option_body
+  cases r <;> simp [hF, lift, hc, core.option.Option.ok_or, afterBody, counted, hne]
+
+#print axioms byte_body_mid
+
+/-- The last body octet: the fixed fields take it, and the option ends. -/
+theorem byte_body_last (v : ndp.Message R) (b : U8)
+    (r : Option ndp.NdOption) (f : ndp.option_fixed.Fields) (o2 : ndp.NdOption) (deliver : Bool)
+    (hnf : v.done = false) (hout : v.out = none) (hhd : v.header_done = true)
+    (hh2 : 2 ≤ v.option_have.val) (hlast : v.option_have.val + 1 = v.option_size.val)
+    (hroom : v.total.val < MAX)
+    (hF : ndp.option_fixed.Fields.byte v.option_fields v.option b v.sending = ok (.Ok r, f))
+    (hd : ndp.delivered inst v.receiver v.header (r.getD v.option) = ok (.Ok (o2, deliver))) :
+    ∃ t : Usize, t.val = v.total.val + 1 ∧
+      mbyte inst v b = ok { counted v b t with
+        option := o2
+        option_have := 0#usize
+        option_fields := .Ignore
+        out := if deliver then some (.Ok (.More (.Option o2))) else v.out } := by
+  obtain ⟨t, ht, hb⟩ := byte_spec inst v b hnf hout hroom
+  have hc : Usize.checked_add v.option_have 1#usize = some v.option_size :=
+    checked_add_eq _ _ _ (by simpa using hlast)
+  refine ⟨t, ht, ?_⟩
+  rw [hb]
+  simp only [hhd, ↓reduceIte]
+  unfold ndp.Message.option_byte
+  simp only [counted]
+  split
+  · omega
+  · omega
+  have hs2 : 2 ≤ v.option_size.val := by omega
+  unfold ndp.Message.option_body
+  cases r <;> cases deliver <;>
+    simp [hF, lift, hc, core.option.Option.ok_or, hs2, ndp.Message.finish_option,
+      ndp.Message.delivered, hout] <;> simp_all
+
+#print axioms byte_body_last
 
 end
 

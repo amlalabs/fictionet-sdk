@@ -81,6 +81,8 @@ public import FictionetProtoLink.Groups.ndp_option_type
 public import FictionetProtoLink.Groups.ndp_option_shape
 public import FictionetProtoLink.Groups.ndp_deliver_option
 public import FictionetProtoLink.Groups.ndp_received_option
+public import FictionetProtoLink.Groups.ndp_option_started
+public import FictionetProtoLink.Groups.ndp_option_sized
 public import FictionetProtoLink.Groups.ndp_Message
 public import FictionetProtoLink.Groups.ndp_validate_header
 public import FictionetProtoLink.Groups.ndp_Message_option_body

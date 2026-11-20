@@ -52,85 +52,90 @@ def ndp.Message.run_option
       match r1 with
       | core.result.Result.Ok p =>
         let (sized, size) := p
-        let o ← lift (Usize.checked_add self.total size)
-        match o with
-        | none => ok (none, self)
-        | some total =>
-          let i1 ← ndp.MAX_MESSAGE
-          if total > i1
-          then ok (none, self)
-          else
-            let o1 ←
-              core.slice.Slice.get
-                (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) bytes
-                { «end» := size }
-            match o1 with
-            | none => ok (none, self)
-            | some whole =>
-              let o2 ←
+        if size < 8#usize
+        then ok (none, self)
+        else
+          let o ← lift (Usize.checked_add self.total size)
+          match o with
+          | none => ok (none, self)
+          | some total =>
+            let i1 ← ndp.MAX_MESSAGE
+            if total > i1
+            then ok (none, self)
+            else
+              let o1 ←
                 core.slice.Slice.get
-                  (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) whole
-                  { start := 2#usize }
-              match o2 with
+                  (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) bytes
+                  { «end» := size }
+              match o1 with
               | none => ok (none, self)
-              | some body =>
-                let i2 ← ndp.option_fixed.fixed_len sized
-                let o3 ←
+              | some whole =>
+                let o2 ←
                   core.slice.Slice.get
-                    (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) body
-                    { «end» := i2 }
-                match o3 with
+                    (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8)
+                    whole { start := 2#usize }
+                match o2 with
                 | none => ok (none, self)
-                | some fields =>
-                  let o4 ← ndp.option_fixed.whole sized fields self.sending
-                  match o4 with
+                | some body =>
+                  let i2 ← ndp.option_fixed.fixed_len sized
+                  let o3 ←
+                    core.slice.Slice.get
+                      (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)
+                      body { «end» := i2 }
+                  match o3 with
                   | none => ok (none, self)
-                  | some r2 =>
-                    match r2 with
-                    | core.result.Result.Ok found =>
-                      let r3 ←
-                        ndp.Message.delivered ReceiverViewInst self found
-                      match r3 with
-                      | core.result.Result.Ok p1 =>
-                        let (option, deliver) := p1
-                        let (_, i3) ←
-                          fictionet_codec.checksum.Internet.Insts.Fictionet_codecParseBytewise.run
-                            self.sum whole
-                        if deliver
-                        then
-                          ok (some size,
-                            {
-                              self
-                                with
-                                sum := i3,
-                                total,
-                                option,
-                                option_have := 0#usize,
-                                option_size := size,
-                                option_start := self.total,
-                                option_fields := ndp.option_fixed.Fields.Ignore,
-                                out :=
-                                  (some
-                                    (core.result.Result.Ok
-                                    (fictionet_codec.parse.Fed.More
-                                    (ndp.Event.Option
-                                    option))))
-                            })
-                        else
-                          ok (some size,
-                            {
-                              self
-                                with
-                                sum := i3,
-                                total,
-                                option,
-                                option_have := 0#usize,
-                                option_size := size,
-                                option_start := self.total,
-                                option_fields := ndp.option_fixed.Fields.Ignore
-                            })
+                  | some fields =>
+                    let o4 ← ndp.option_fixed.whole sized fields self.sending
+                    match o4 with
+                    | none => ok (none, self)
+                    | some r2 =>
+                      match r2 with
+                      | core.result.Result.Ok found =>
+                        let r3 ←
+                          ndp.Message.delivered ReceiverViewInst self found
+                        match r3 with
+                        | core.result.Result.Ok p1 =>
+                          let (option, deliver) := p1
+                          let (_, i3) ←
+                            fictionet_codec.checksum.Internet.Insts.Fictionet_codecParseBytewise.run
+                              self.sum whole
+                          if deliver
+                          then
+                            ok (some size,
+                              {
+                                self
+                                  with
+                                  sum := i3,
+                                  total,
+                                  option,
+                                  option_have := 0#usize,
+                                  option_size := size,
+                                  option_start := self.total,
+                                  option_fields :=
+                                    ndp.option_fixed.Fields.Ignore,
+                                  out :=
+                                    (some
+                                      (core.result.Result.Ok
+                                      (fictionet_codec.parse.Fed.More
+                                      (ndp.Event.Option
+                                      option))))
+                              })
+                          else
+                            ok (some size,
+                              {
+                                self
+                                  with
+                                  sum := i3,
+                                  total,
+                                  option,
+                                  option_have := 0#usize,
+                                  option_size := size,
+                                  option_start := self.total,
+                                  option_fields :=
+                                    ndp.option_fixed.Fields.Ignore
+                              })
+                        | core.result.Result.Err _ => ok (none, self)
                       | core.result.Result.Err _ => ok (none, self)
-                    | core.result.Result.Err _ => ok (none, self)
       | core.result.Result.Err _ => ok (none, self)
     | core.result.Result.Err _ => ok (none, self)
 
