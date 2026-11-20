@@ -5,7 +5,7 @@ public import FictionetCodec.Groups.ascii_Token
 public import FictionetCodec.Groups.ascii_leading_short_loop
 public import FictionetProtoHttp1.Groups.http1_class_at
 public import FictionetProtoHttp1.Groups.http1_class_part
-public import FictionetProtoHttp1.Groups.http1_class_scan_loop
+public import FictionetProtoHttp1.Groups.http1_class_scan_by_loop
 public import FictionetProtoHttp1.Groups.http1_class_is_digit
 public import FictionetProtoHttp1.Groups.http1_class_NotSp
 public import FictionetProtoHttp1.Groups.http1_class_exact_loop
@@ -129,8 +129,8 @@ def http1.start.request_line
     match o with
     | none =>
       let i2 ←
-        http1.class.scan http1.class.NotSp.Insts.Fictionet_codecAsciiClass line
-          target_start
+        http1.class.scan_listed
+          http1.class.NotSp.Insts.Fictionet_codecAsciiClass line target_start
       let «end» ← lift (core.num.Usize.wrapping_add target_start i2)
       if «end» = target_start
       then
@@ -174,8 +174,8 @@ def http1.start.request_line
       match o1 with
       | none =>
         let i2 ←
-          http1.class.scan http1.class.NotSp.Insts.Fictionet_codecAsciiClass
-            line target.end
+          http1.class.scan_listed
+            http1.class.NotSp.Insts.Fictionet_codecAsciiClass line target.end
         let «end» ← lift (core.num.Usize.wrapping_add target.end i2)
         if «end» = target_start
         then
