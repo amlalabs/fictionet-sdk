@@ -227,13 +227,15 @@ fn ours_receive(udp: &mut Engine<'static>, b: &Binding, packet: &'static [u8]) -
     // IP takes the verdict, a release, before it gives the next datagram.
     let verdict = Source::<Down<IpOutput<&[u8]>>>::next(udp);
     assert!(matches!(verdict, Some(Down(IpOutput::Release))));
-    match udp.read(b) {
-        Some(Delivery::Datagram(r)) => {
+    // The application reads the datagram where the engine keeps it.
+    let seen = udp.read_with(b, |d| match d {
+        Delivery::Datagram(r) => {
             let data = &r.bytes[r.data.start..r.data.end];
-            (data.len(), data.first().copied().unwrap_or(0))
+            Some((data.len(), data.first().copied().unwrap_or(0)))
         }
-        _ => panic!("delivered"),
-    }
+        Delivery::IcmpError(_) => None,
+    });
+    seen.flatten().expect("delivered")
 }
 
 /// The application's data down through the engine and IPv4 into `out`.
@@ -524,12 +526,13 @@ fn parts() {
             assert!(matches!(verdict, Some(Down(IpOutput::Release))));
             counter.reset();
             counter.enable();
-            let got = std::hint::black_box(udp.read(&b));
+            let got = std::hint::black_box(udp.read_with(&b, |d| match d {
+                Delivery::Datagram(r) => Some(r.data.end - r.data.start),
+                Delivery::IcmpError(_) => None,
+            }));
             counter.disable();
             counts[2] += counter.read();
-            assert!(
-                matches!(got, Some(Delivery::Datagram(r)) if r.data.end - r.data.start == size)
-            );
+            assert_eq!(got, Some(Some(size)));
         }
         let per = |c: u64| (c.saturating_sub(empty)) / CALLS;
         println!(
