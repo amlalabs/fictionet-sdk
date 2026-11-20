@@ -190,8 +190,8 @@ def rules.TcpConnection.receive_synchronized
                 typesServicesInst self p
             let b4 ← rules.has p.flags fictionet_proto_tcp.tcp.flags.ACK
             let b5 ← rules.has p.flags fictionet_proto_tcp.tcp.flags.URG
-            if (¬ acceptable) && (¬ ((self.tcb.rcv_window = 0#u64) &&
-              (((position = self.tcb.rcv_next) && b4) || b5)))
+            if (¬ acceptable) && (¬ ((((self.tcb.rcv_window = 0#u64) &&
+              (position = self.tcb.rcv_next)) && (¬ syn)) && (b4 || b5)))
             then
               let self1 ←
                 rules.TcpConnection.emit_acknowledgment

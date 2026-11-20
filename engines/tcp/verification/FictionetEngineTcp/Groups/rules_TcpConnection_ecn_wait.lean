@@ -30,6 +30,27 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::ecn_wait]:
+    Source: 'engines/tcp/src/rules.rs' -/
+def rules.TcpConnection.ecn_wait
+  {B : Type _} {S : Type _} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS
+  : Std.Usize} {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize}
+  {USERQ : Std.Usize} {DEFER : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
+  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (typesServicesInst : types.Services S B)
+  (self : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
+  DEFER) (before : rules.AckBefore) :
+  Result (TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
+    DEFER)
+  := do
+  let «at» ← control.later before.now before.rto
+  let t ←
+    control.Tcb.set_deadline
+      { self.tcb with ecn_blocked_until := (some «at») } control.RETRANSMIT
+      (some «at»)
+  ok { self with tcb := t }
+
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::react_ecn]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.react_ecn
@@ -49,8 +70,38 @@ def rules.TcpConnection.react_ecn
   then ok self
   else
     let i ← control.min64 before.cwnd self.tcb.congestion.cwnd
-    if before.snd_una < before.congestion_end
+    let (i1, i2, b1, i3) ←
+      if before.snd_una < before.congestion_end
+      then
+        ok (i, self.tcb.congestion.ssthresh, self.tcb.cwr_pending,
+          self.tcb.congestion_end)
+      else
+        do
+        let i4 ← 2#u64 * self.tcb.congestion.mss
+        let i5 ← control.sub0 before.snd_next before.snd_una
+        let i6 ← i5 / 2#u64
+        let threshold ← control.max64 i4 i6
+        let i7 ← i / 2#u64
+        let i8 ← control.max64 self.tcb.congestion.mss i7
+        ok (i8, threshold, true, before.snd_next)
+    if i <= self.tcb.congestion.mss
     then
+      rules.TcpConnection.ecn_wait coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+        {
+          self
+            with
+            tcb :=
+              {
+                self.tcb
+                  with
+                  congestion :=
+                    { self.tcb.congestion with cwnd := i1, ssthresh := i2 },
+                  cwr_pending := b1,
+                  congestion_end := i3
+              }
+        } before
+    else
       ok
         {
           self
@@ -59,50 +110,11 @@ def rules.TcpConnection.react_ecn
               {
                 self.tcb
                   with
-                  congestion := { self.tcb.congestion with cwnd := i }
+                  congestion :=
+                    { self.tcb.congestion with cwnd := i1, ssthresh := i2 },
+                  cwr_pending := b1,
+                  congestion_end := i3
               }
         }
-    else
-      let i1 ← 2#u64 * self.tcb.congestion.mss
-      let i2 ← control.sub0 before.snd_next before.snd_una
-      let i3 ← i2 / 2#u64
-      let threshold ← control.max64 i1 i3
-      let i4 ← i / 2#u64
-      let i5 ← control.max64 self.tcb.congestion.mss i4
-      if i <= self.tcb.congestion.mss
-      then
-        let «at» ← control.later before.now before.rto
-        let t ←
-          control.Tcb.set_deadline
-            {
-              self.tcb
-                with
-                congestion :=
-                  { self.tcb.congestion with cwnd := i5, ssthresh := threshold
-                  },
-                cwr_pending := true,
-                congestion_end := before.snd_next,
-                ecn_blocked_until := (some «at»)
-            } control.RETRANSMIT (some «at»)
-        ok { self with tcb := t }
-      else
-        ok
-          {
-            self
-              with
-              tcb :=
-                {
-                  self.tcb
-                    with
-                    congestion :=
-                      {
-                        self.tcb.congestion
-                          with
-                          cwnd := i5, ssthresh := threshold
-                      },
-                    cwr_pending := true,
-                    congestion_end := before.snd_next
-                }
-          }
 
 end fictionet_engine_tcp
