@@ -18,6 +18,7 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_proto_http2
+
 /-- [fictionet_proto_http2::http2::PREFACE]
     Source: 'protocols/http2/src/http2.rs'
     Visibility: public -/
