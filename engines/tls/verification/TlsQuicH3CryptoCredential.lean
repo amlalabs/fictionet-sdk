@@ -23,7 +23,6 @@ def policy : X509Spec.Path.Config :=
       if signedCert.der.encode = leaf.encode then
         match Examples.serverConfig.revocation with
         | .requireGood status => status atTime issuer publicKey Examples.serverLeaf.cert
-        | .unchecked => .unknown
       else .unknown }
 
 set_option maxRecDepth 10000

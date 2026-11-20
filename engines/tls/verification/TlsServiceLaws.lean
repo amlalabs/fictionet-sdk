@@ -32,7 +32,7 @@ theorem not_supported_of_privateKey {w : Codec} {k : Crypto} {cfg : Config} {gro
 theorem not_supported_of_certKey {w : Codec} {k : Crypto} {cfg : Config} {bytes : Bytes}
     (long : bytes.length < (k.certKey bytes).length) : ¬ Supported w k cfg := by
   intro supported
-  have := supported.certificateServices.2.2.2.2.2 bytes
+  have := supported.certificateServices.2.2.2.2.2.1 bytes
   omega
 
 /-- RFC 8446 section 4.1.2: an initial ClientHello's random is the draw, and

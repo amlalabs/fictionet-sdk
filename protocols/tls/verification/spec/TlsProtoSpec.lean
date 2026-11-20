@@ -13,7 +13,7 @@ the section 6.2 permission to close without sending an alert. Section
 4.6.2's explicit MUST-send response is handled by `ReceiveBoundHandshake`.
 This table includes the in-scope SHALL and REQUIRED rules. The scope below
 continues to exclude primitive security proofs, older-version negotiation,
-deployment anti-replay policy, and extension algorithms beyond their stated
+and extension algorithms beyond their stated
 wire formats. State rules already present here are retained for the later
 move unit; this addition does not move them.
 
@@ -47,7 +47,7 @@ move unit; this addition does not move them.
 | 4.2.2 | Do not send an initial cookie; copy the HRR cookie into ClientHello2. | `ClientHelloOk`, `RetryHelloOk`, `ClientHelloFault.unrequestedCookie` |
 | 4.2.2 | A stateless server at startup ignores an unprotected CCS containing 01 even without saved ClientHello history. This is the stateless-start exception to section 5's usual CCS window; it does not enable skipping early ciphertext. | `RecordCtx.statelessServerStart`, `ReceiveContextBound`, `ReceiveRecord`, `PlainRecordFault.ccsOutsideWindow`, `PlainRecordFault.ccsValue`, `PlainRecordFault.interleaved` |
 | 4.2.3 | Certificate-authentication clients send signature_algorithms; a server receiving none aborts with missing_extension. | `ClientHelloOk`, `ClientHelloFault.missingSigOrGroups`, `ServerAbort` |
-| 4.2.3 | Certificate keys and CertificateVerify schemes are compatible; both PSS families use the scheme's digest for signing and MGF1 with digest-sized salt and the matching key OID; PSS certificate parameters are DER, with exact signing-key parameter equality for PSS keys when present. | `TlsSignatureVerifies`, `signatureParameters`, `PssCertificateParametersOk`, `CertFacts.CertificateSignatureOk`, `CertificateVerifyOk` |
+| 4.2.3 | Certificate keys and CertificateVerify schemes are compatible; both PSS families use the scheme's digest for signing and MGF1 with digest-sized salt and the matching key OID; PSS certificate parameters are DER, with exact signing-key parameter equality for PSS keys when present. | `TlsSignatureVerifies`, `signatureParameters`, `SchemeKey`, `EntryKey`, `CertFacts.keyCompatibleKey`, `PssCertificateParametersOk`, `CertFacts.CertificateSignatureOk`, `CertificateVerifyOk` |
 | 4.2.3 | SHA-1 offer values have lowest priority; a server sends SHA-1 certificates only if no valid alternative chain exists. | `ClientHelloOk`, `ServerCertificateOk`, `CertFacts.availableChains` |
 | 4.2.3 | Do not offer or negotiate unallocated legacy signature pairs, including MD5, SHA-224 and DSA. | `Sig.IsUnallocatedLegacyPair`, `ClientHelloOk`, `CertificateRequestOk`, `CertificateVerifyOk`, `CertificateVerifyFault.unallocatedLegacy` |
 | 4.2.3 | Accept certificate signatures using a supported key type even when no corresponding CertificateVerify scheme exists. | `Implementation`, `CertSigAdvertised`, `CertFacts`, `CertificateFault` |
@@ -114,6 +114,7 @@ move unit; this addition does not move them.
 | 6 | Error alerts stop further traffic; clients erase failed-handshake secrets. | `TraceOk`, `RuntimeTraceOk`, `RuntimeTerminatedOk` |
 | 6.1 | Ignore data received after closure; send close_notify before write close except on error; transport reuse requires peer close_notify before end-of-data. | `TraceOk`, `RuntimeTraceOk`, `PeerClosing`, `AcceptedReceiveRunOk` |
 | 6.2 | Fatal send/receive closes immediately; fatal local errors close with no further data; any sent alert has the prescribed code. | `TraceOk`, `Receive`, `RuntimeTerminatedOk` |
+| 8, 8.2 | A server instance accepts 0-RTT for the same 0-RTT handshake at most once; it answers an apparent replay by rejecting 0-RTT; the storage key comes only from validated sections of the ClientHello. | `ServerPolicy.zeroRttAccepted`, `ServerPolicy.apparentReplay`, `ServerPolicy.replayRecorded`, `ServerPolicy.replayKeyValidated`, `ZeroRttValidatedEq`, `EncryptedExtensionsOk`, `InstanceZeroRttOk`, `instanceZeroRttOk_of_policies` |
 | 9.1 | Implement AES-128-GCM/SHA-256, required RSA/ECDSA signature schemes and secp256r1. | `Implementation` |
 | 9.2 | Implement mandatory extensions; every non-PSK hello has signatures and groups; groups and shares occur together; violations are missing_extension. | `MandatoryExt`, `Recognition`, `ClientHelloOk`, `ClientHelloFault.missingSigOrGroups`, `ClientHelloFault.groupsSharesMismatch` |
 | 9.2 | Support server_name when the application can use it. | `MandatoryExt`, `Recognition` |
@@ -205,7 +206,8 @@ and imports no translation of any implementation, so it can judge one.
 
 RFC 8446 §4 (handshake messages, all of them), every extension of §4.2,
 §5 (record layer, record protection framing, nonce, padding, limits, and
-which traffic key protects each record), §6 (alerts and closure), with
+which traffic key protects each record), §6 (alerts and closure), §8 (0-RTT
+anti-replay), with
 the parts of §2, §9.1, §9.2, §9.3 and Appendix D that those sections point
 to. TLS 1.3 only: a Fictionet TLS stack speaks
 TLS 1.3, so every rule for negotiating TLS 1.2 or older is reduced to the
@@ -223,10 +225,11 @@ RFC 7919 Appendix A.
 
 ## Left out, with reasons
 
-* RFC 8446 §7 (key schedule, HKDF, traffic key derivation, exporters),
-  §8 (0-RTT anti-replay) and the AEAD algorithms: separate sections of the
-  RFC from the wire format, outside this spec's assigned scope (§4, §5, §6).
-  Their outputs enter here as inputs (see "Cryptography").
+* RFC 8446 §7 (key schedule, HKDF, traffic key derivation, exporters) and
+  the AEAD algorithms: separate sections of the RFC from the wire format.
+  They are stated in the shared crypto specification (`CryptoSpec.Tls13`,
+  `CryptoSpec.KeyAgreement`, `CryptoSpec.Aead`); their outputs enter here
+  as inputs (see "Cryptography").
 * Negotiating TLS 1.2 or older (Appendix D procedures, RFC 5246): a
   Fictionet stack does not speak them. What a TLS 1.3-only endpoint must do
   on meeting them is in scope and stated.
@@ -2672,6 +2675,63 @@ def DerX509v3 (bytes : Bytes) : Prop :=
   ∃ certificate : X509Spec.Certificate,
     X509Spec.Denotes bytes certificate ∧ certificate.tbsCertificate.version = 2
 
+/-! ### §4.2.3 The public key of each signature scheme -/
+
+/-- RFC 8017 Appendix C: rsaEncryption. -/
+def oidRsaEncryption : X509Spec.Oid := [1, 2, 840, 113549, 1, 1, 1]
+/-- RFC 8017 Appendix C: id-RSASSA-PSS. -/
+def oidRsassaPss : X509Spec.Oid := [1, 2, 840, 113549, 1, 1, 10]
+/-- RFC 5480 §2.1.1: id-ecPublicKey. -/
+def oidEcPublicKey : X509Spec.Oid := [1, 2, 840, 10045, 2, 1]
+/-- RFC 8410 §3: id-Ed25519. -/
+def oidEd25519 : X509Spec.Oid := [1, 3, 101, 112]
+/-- RFC 8410 §3: id-Ed448. -/
+def oidEd448 : X509Spec.Oid := [1, 3, 101, 113]
+
+/-- RFC 5480 §2.1.1.1: the namedCurve object identifier of each curve an
+ECDSA scheme of §4.2.3 names (secp256r1, secp384r1, secp521r1). -/
+def curveOid (group : UInt16) : Option X509Spec.Oid :=
+  if group = Group.secp256r1 then some [1, 2, 840, 10045, 3, 1, 7]
+  else if group = Group.secp384r1 then some [1, 3, 132, 0, 34]
+  else if group = Group.secp521r1 then some [1, 3, 132, 0, 35]
+  else none
+
+/-- §4.2.3: the public key a signature scheme is defined for, as a
+SubjectPublicKeyInfo carries it.
+
+* RSASSA-PSS RSAE: "If the public key is carried in an X.509 certificate,
+  it MUST use the rsaEncryption OID".
+* RSASSA-PSS PSS: "If the public key is carried in an X.509 certificate, it
+  MUST use the RSASSA-PSS OID".
+* RSASSA-PKCS1-v1_5: an RSA key under rsaEncryption; a key under
+  id-RSASSA-PSS is limited to RSASSA-PSS (RFC 4055 §1.2).
+* ECDSA: "the corresponding curve as defined in ANSI X9.62 [ECDSA] and
+  FIPS 186-4": an id-ecPublicKey key whose namedCurve is the scheme's curve
+  (RFC 5480 §2.1.1). The legacy ecdsa_sha1 names no curve.
+* EdDSA: an id-Ed25519 or id-Ed448 key (RFC 8410 §3).
+
+A scheme with no parameters here is a private or future one, whose key
+rules are its own. -/
+def SchemeKey (scheme : UInt16) (key : X509Spec.SubjectPublicKeyInfo) : Prop :=
+  match signatureParameters scheme with
+  | some (.pkcs1 _) => key.algorithm.algorithm = oidRsaEncryption
+  | some (.pss _ pssKeyOid) =>
+      key.algorithm.algorithm = (if pssKeyOid then oidRsassaPss else oidRsaEncryption)
+  | some (.ecdsa _ curve) => key.algorithm.algorithm = oidEcPublicKey ∧
+      ∀ group, curve = some group → ∃ oid, curveOid group = some oid ∧
+        key.algorithm.parameters = some (X509Spec.oidDer oid)
+  | some .ed25519 => key.algorithm.algorithm = oidEd25519
+  | some .ed448 => key.algorithm.algorithm = oidEd448
+  | none => True
+
+/-- §4.4.2: the public key a `cert_data` entry carries: the
+subjectPublicKeyInfo of an X.509 certificate (RFC 5280 §4.1.2.7), or, for a
+raw public key, the entry itself (RFC 7250 §3). -/
+def EntryKey (certData : Bytes) (key : X509Spec.SubjectPublicKeyInfo) : Prop :=
+  (∃ certificate : X509Spec.Certificate, X509Spec.Denotes certData certificate ∧
+    certificate.tbsCertificate.subjectPublicKeyInfo = key) ∨
+  (X509Spec.OidValid key.algorithm.algorithm ∧ key.der.WF ∧ key.der.encode = certData)
+
 /-- Facts about the contents of a certificate (`cert_data`, an X.509
 certificate, RFC 5280) that the TLS rules of §4.4.2.2, §4.4.2.3 and §4.2.5
 refer to. Reading them out of the DER is RFC 5280's business (§4.4.2.4:
@@ -2705,6 +2765,11 @@ structure CertFacts where
   compatible with the authentication algorithm of this scheme
   (§4.4.2.2). -/
   keyCompatible : Bytes → UInt16 → Prop
+  /-- §4.2.3: a key is compatible with a scheme only when the entry carries
+  a public key of the kind the scheme is defined for: the RSAE and PSS key
+  OIDs, the ECDSA curve, the EdDSA key (`SchemeKey`). -/
+  keyCompatibleKey : ∀ cert scheme, keyCompatible cert scheme →
+    ∃ key, EntryKey cert key ∧ SchemeKey scheme key
   /-- The certificate allows its key to be used for signing with this
   scheme ("the digitalSignature bit MUST be set if the Key Usage extension
   is present", §4.4.2.2). -/
@@ -4276,6 +4341,22 @@ def SecondClientHelloOk (pol : ClientPolicy) (ages : Nat → Nat)
   -- the new share is valid for its group (§4.2.8.1, §4.2.8.2)
   (∀ ks, ExtIs ch2.exts ExtType.keyShare keyShareCH ks → ∀ e ∈ ks, SentShareValid e.group e.keyExchange)
 
+/-- §8.2: two ClientHellos agree on their validated sections. When a
+server decides on 0-RTT it has verified one binder, that of the first
+identity (§4.2.10: to accept early data it "MUST have ... selected the
+first key offered in the client's "pre_shared_key" extension"; §8.2: "the
+server first verifies the PSK binder as described in Section 4.2.11"). That
+binder covers the ClientHello up to the binders list (§4.2.11.2,
+`truncateClientHello`), so the validated sections are the truncated
+ClientHello and the first binder. The other binders are not validated: "if
+the client sends PSKs A and B but the server prefers A, then the attacker
+can change the binder for B without affecting the binder for A." -/
+def ZeroRttValidatedEq (ch ch' : ClientHello) : Prop :=
+  ∃ o o', OfferedPsksOf ch o ∧ OfferedPsksOf ch' o' ∧
+    truncateClientHello (handshakeG.enc (clientHelloMsg ch)) o.binders =
+      truncateClientHello (handshakeG.enc (clientHelloMsg ch')) o'.binders ∧
+    o.binders.head? = o'.binders.head?
+
 /-- What a server knows when it answers a ClientHello. -/
 structure ServerPolicy where
   impl : Implementation
@@ -4351,6 +4432,24 @@ structure ServerPolicy where
   recognizesName : Bytes → Prop
   /-- RFC 9001 §8.2: what carries the handshake. -/
   transport : Transport
+  /-- §8: the ClientHellos for which this server instance ("a machine, a
+  thread, or any other entity within the relevant serving infrastructure")
+  accepted 0-RTT before it answers this one. -/
+  zeroRttAccepted : List ClientHello
+  /-- §8.2: the instance's record of accepted 0-RTT handshakes reports a
+  match for this ClientHello: an apparent replay. A data store "with false
+  positives, such as Bloom filters" reports more ClientHellos than it
+  recorded. -/
+  apparentReplay : ClientHello → Prop
+  /-- §8: "The server MUST ensure that any instance of it ... would accept
+  0-RTT for the same 0-RTT handshake at most once": the record reports
+  every ClientHello the instance accepted 0-RTT for. -/
+  replayRecorded : ∀ ch ∈ zeroRttAccepted, apparentReplay ch
+  /-- §8.2: "The server MUST derive the storage key only from validated
+  sections of the ClientHello." So the record's answer is the same for two
+  ClientHellos that differ only outside them. -/
+  replayKeyValidated : ∀ ch ch', ZeroRttValidatedEq ch ch' →
+    (apparentReplay ch ↔ apparentReplay ch')
 
 /-- §4.2.10: ticket-age validation is mandatory when early data is
 offered for a selected resumption PSK. Rejection of stale 0-RTT is a
@@ -4560,10 +4659,90 @@ def EncryptedExtensionsOk (pol : ServerPolicy) (ch : ClientHello) (suite : UInt1
   -- the extension".
   (earlyData = true ↔ HasExt es ExtType.earlyData) ∧
   (earlyData = true →
+    -- §8 "The server MUST ensure that any instance of it ... would accept
+    -- 0-RTT for the same 0-RTT handshake at most once"; §8.2 servers "MUST
+    -- respond to apparent replay by rejecting 0-RTT".
+    ¬ pol.apparentReplay ch ∧
     HasExt ch.exts ExtType.earlyData ∧ k.psk? = some 0 ∧ pol.earlyDataParamsMatch suite alpn ∧
     ∃ p o identity info, pol.earlyDataOrigin = some p ∧ OfferedPsksOf ch o ∧
       o.identities.head? = some identity ∧ identity.identity = p.identity ∧
       p.info = some info ∧ pol.pskHash 0 = some info.1)
+
+/-! ## §8 0-RTT and anti-replay -/
+
+/-- §8: one handshake of a server instance: the ClientHello it answered and
+whether it accepted 0-RTT for it. -/
+structure ZeroRttHandshake where
+  hello : ClientHello
+  accepted : Bool
+
+/-- §8: the ClientHellos a server instance accepted 0-RTT for, over its
+handshakes in the order it answered them. -/
+def zeroRttRecord (hs : List ZeroRttHandshake) : List ClientHello :=
+  (hs.filter (·.accepted)).map (·.hello)
+
+/-- §8: "The server MUST ensure that any instance of it (be it a machine, a
+thread, or any other entity within the relevant serving infrastructure)
+would accept 0-RTT for the same 0-RTT handshake at most once". A replayed
+0-RTT handshake is the same ClientHello: any other ClientHello derives
+another client_early_traffic_secret (§7.1 hashes the ClientHello), under
+which the replayed early data does not open. -/
+def InstanceZeroRttOk (hs : List ZeroRttHandshake) : Prop := (zeroRttRecord hs).Nodup
+
+theorem zeroRttRecord_append (a b : List ZeroRttHandshake) :
+    zeroRttRecord (a ++ b) = zeroRttRecord a ++ zeroRttRecord b := by
+  simp [zeroRttRecord]
+
+/-- §8: an instance that never accepts 0-RTT for a ClientHello it already
+accepted 0-RTT for meets the at-most-once rule. -/
+theorem instanceZeroRttOk_of_fresh (pre hs : List ZeroRttHandshake)
+    (start : (zeroRttRecord pre).Nodup)
+    (fresh : ∀ before h after, hs = before ++ h :: after → h.accepted = true →
+      h.hello ∉ zeroRttRecord (pre ++ before)) :
+    (zeroRttRecord (pre ++ hs)).Nodup := by
+  induction hs generalizing pre with
+  | nil => simpa using start
+  | cons h t ih =>
+    have step : (zeroRttRecord (pre ++ [h])).Nodup := by
+      rw [zeroRttRecord_append]
+      cases accepted : h.accepted with
+      | false => simpa [zeroRttRecord, accepted] using start
+      | true =>
+        have new := fresh [] h t rfl accepted
+        rw [List.append_nil] at new
+        simp only [zeroRttRecord, List.filter_cons, accepted, List.filter_nil, List.map_cons,
+          List.map_nil, ite_true]
+        exact List.nodup_append.mpr ⟨start, by simp, fun a inPre b inNew => by
+          rw [List.mem_singleton] at inNew
+          subst inNew
+          exact fun same => new (same ▸ inPre)⟩
+    have rest := ih (pre ++ [h]) step fun before x after split accepted => by
+      have := fresh (h :: before) x after (by rw [split]; rfl) accepted
+      simpa [List.append_assoc] using this
+    simpa [List.append_assoc] using rest
+
+/-- §8: the handshakes of one server instance, each answered under a policy
+whose record holds the ClientHellos the earlier handshakes accepted 0-RTT
+for (`ServerPolicy.zeroRttAccepted`) and that refuses 0-RTT on an apparent
+replay (`EncryptedExtensionsOk`), accept 0-RTT for the same ClientHello at
+most once. -/
+theorem instanceZeroRttOk_of_policies (hs : List (ServerPolicy × ZeroRttHandshake))
+    (records : ∀ before p after, hs = before ++ p :: after →
+      p.1.zeroRttAccepted = zeroRttRecord (before.map (·.2)))
+    (refuses : ∀ p ∈ hs, p.2.accepted = true → ¬ p.1.apparentReplay p.2.hello) :
+    InstanceZeroRttOk (hs.map (·.2)) := by
+  have result := instanceZeroRttOk_of_fresh [] (hs.map (·.2)) (by simp [zeroRttRecord])
+    fun before h after split accepted seen => by
+      obtain ⟨before', p, after', rfl, rfl, rfl, rfl⟩ :
+          ∃ before' p after', hs = before' ++ p :: after' ∧ before = before'.map (·.2) ∧
+            h = p.2 ∧ after = after'.map (·.2) := by
+        obtain ⟨l₁, l₂, whole, left, right⟩ := List.map_eq_append_iff.mp split
+        obtain ⟨p, l₃, rfl, rfl, rfl⟩ := List.map_eq_cons_iff.mp right
+        exact ⟨l₁, p, l₃, whole, left.symm, rfl, rfl⟩
+      rw [List.nil_append] at seen
+      have recorded := records before' p after' rfl
+      exact refuses p (by simp) accepted (p.1.replayRecorded _ (recorded ▸ seen))
+  simpa [InstanceZeroRttOk] using result
 
 /-- §4.1.1, RFC 7301 §3.2: the aborts a server may or must make for a
 ClientHello it parsed and accepted, given its policy. -/
