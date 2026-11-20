@@ -49,6 +49,7 @@ public import FictionetProtoHttp1.Groups.http1_class_NotSp
 public import FictionetProtoHttp1.Groups.http1_class_NAME
 public import FictionetProtoHttp1.Groups.http1_class_PATH
 public import FictionetProtoHttp1.Groups.http1_class_PathByte
+public import FictionetProtoHttp1.Groups.http1_class_QUERY
 public import FictionetProtoHttp1.Groups.http1_class_QueryByte
 public import FictionetProtoHttp1.Groups.http1_class_spaces_loop
 public import FictionetProtoHttp1.Groups.http1_class_trimmed_loop

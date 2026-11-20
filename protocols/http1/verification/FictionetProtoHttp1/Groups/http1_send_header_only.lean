@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.ascii_Token
-public import FictionetCodec.Groups.ascii_leading_short_loop
 public import FictionetProtoHttp1.Groups.http1_class_at
 public import FictionetProtoHttp1.Groups.http1_class_is_ws
 public import FictionetProtoHttp1.Groups.http1_class_all_loop
@@ -378,21 +377,20 @@ def http1.encoder.Encoder.field
   if trailer || b
   then
     let b1 ← core.slice.Slice.is_empty «name»
-    let i ←
-      fictionet_codec.ascii.leading_short
+    let b2 ←
+      http1.class.all
         fictionet_codec.ascii.Token.Insts.Fictionet_codecAsciiClass «name»
-    let i1 := Slice.len «name»
     let clean ←
       http1.class.all http1.class.FieldByte.Insts.Fictionet_codecAsciiClass
         value
     let first ← http1.class.at value 0#usize
-    let i2 := Slice.len value
-    let i3 ← lift (core.num.Usize.wrapping_sub i2 1#usize)
-    let last ← http1.class.at value i3
-    let i4 ← lift (UScalar.cast .U8 first)
-    let b2 ← http1.class.is_ws i4
-    let i5 ← lift (UScalar.cast .U8 last)
-    let b3 ← http1.class.is_ws i5
+    let i := Slice.len value
+    let i1 ← lift (core.num.Usize.wrapping_sub i 1#usize)
+    let last ← http1.class.at value i1
+    let i2 ← lift (UScalar.cast .U8 first)
+    let b3 ← http1.class.is_ws i2
+    let i3 ← lift (UScalar.cast .U8 last)
+    let b4 ← http1.class.is_ws i3
     let header ←
       if trailer
       then http1.send.header_only «name»
@@ -400,9 +398,9 @@ def http1.encoder.Encoder.field
     let s1 ←
       lift (Array.to_slice
         (Array.make 5#usize [ 99#u8, 108#u8, 111#u8, 115#u8, 101#u8 ]))
-    let b4 ← http1.class.same «name» s1
-    if ((((¬ ((¬ b1) && (i = i1))) || (¬ clean)) || (((first < 256#u16) &&
-      b2) || ((last < 256#u16) && b3))) || b4) || header
+    let b5 ← http1.class.same «name» s1
+    if ((((¬ ((¬ b1) && b2)) || (¬ clean)) || (((first < 256#u16) && b3) ||
+      ((last < 256#u16) && b4))) || b5) || header
     then
       let (r, self1) ←
         http1.encoder.Encoder.refuse sendKnowledgeInst { self with state := s }
@@ -450,34 +448,34 @@ def http1.encoder.Encoder.field
                 { self with state := s } http1.encoder.Refused.Room
             ok (core.result.Result.Err r, self1, out4)
           | some next =>
-            let i6 ← lift (UScalar.cast .U32 self.filled)
-            let i7 ← lift (UScalar.cast .U32 «end»)
-            let i8 := Slice.len «name»
-            let i9 ← lift (core.num.Usize.wrapping_add self.filled i8)
-            let i10 ← lift (UScalar.cast .U32 i9)
-            let i11 := Slice.len value
-            let i12 ← lift (core.num.Usize.wrapping_sub «end» i11)
-            let i13 ← lift (UScalar.cast .U32 i12)
-            let i14 ← lift (UScalar.cast .U32 «end»)
-            let i15 ← http1.field.known_name «name»
+            let i4 ← lift (UScalar.cast .U32 self.filled)
+            let i5 ← lift (UScalar.cast .U32 «end»)
+            let i6 := Slice.len «name»
+            let i7 ← lift (core.num.Usize.wrapping_add self.filled i6)
+            let i8 ← lift (UScalar.cast .U32 i7)
+            let i9 := Slice.len value
+            let i10 ← lift (core.num.Usize.wrapping_sub «end» i9)
+            let i11 ← lift (UScalar.cast .U32 i10)
+            let i12 ← lift (UScalar.cast .U32 «end»)
+            let i13 ← http1.field.known_name «name»
             let (s3, to_slice_mut_back) ← lift (Array.to_slice_mut self.rows)
             let s4 ←
               http1.lines.set_row s3 self.count
                 {
                   http1.lines.Row.EMPTY
                     with
-                    start := i6,
-                    «end» := i7,
-                    name_end := i10,
-                    value_start := i13,
-                    value_end := i14,
+                    start := i4,
+                    «end» := i5,
+                    name_end := i8,
+                    value_start := i11,
+                    value_end := i12,
                     clean := true,
-                    known := i15
+                    known := i13
                 }
-            let i16 ← lift (core.num.Usize.wrapping_add self.count 1#usize)
+            let i14 ← lift (core.num.Usize.wrapping_add self.count 1#usize)
             let a := to_slice_mut_back s4
             ok (core.result.Result.Ok (),
-              { self with state := s, filled := next, count := i16, rows := a },
+              { self with state := s, filled := next, count := i14, rows := a },
               out4)
   else
     let (r, self1) ←
