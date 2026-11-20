@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.error_Flaw
 public import FictionetCodec.Groups.parse_Span_shifted
-public import FictionetProtoHttp3.Groups.http3_Setting
+public import FictionetProtoHttp3.Groups.http3_Settings
 public import FictionetProtoHttp3.Groups.http3_PushPromise
 public import FictionetProtoHttp3.Groups.http3_PriorityUpdate
 @[expose] public section
@@ -71,9 +71,7 @@ def
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
         http3.Frame (core.convert.FromSame fictionet_codec.error.Flaw) residual
   | http3.Payload.PushPromise p =>
-    let r ←
-      http3.PushPromise.Insts.Fictionet_codecLayoutLayoutAPushPromiseFlawRecordPushPromiseFlawSeenPartsSeqPutIntegerPutBytesFlaw.shifted
-        p «by»
+    let r ← http3.PushPromise.shifted p «by»
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
@@ -85,9 +83,7 @@ def
   | http3.Payload.Goaway _ => ok (core.result.Result.Ok value)
   | http3.Payload.MaxPushId _ => ok (core.result.Result.Ok value)
   | http3.Payload.PriorityUpdateRequest p =>
-    let r ←
-      http3.PriorityUpdate.Insts.Fictionet_codecLayoutLayoutAPriorityUpdateFlawRecordPriorityUpdateFlawSeenPartsSeqPutIntegerPutBytesFlaw.shifted
-        p «by»
+    let r ← http3.PriorityUpdate.shifted p «by»
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
@@ -97,9 +93,7 @@ def
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
         http3.Frame (core.convert.FromSame fictionet_codec.error.Flaw) residual
   | http3.Payload.PriorityUpdatePush p =>
-    let r ←
-      http3.PriorityUpdate.Insts.Fictionet_codecLayoutLayoutAPriorityUpdateFlawRecordPriorityUpdateFlawSeenPartsSeqPutIntegerPutBytesFlaw.shifted
-        p «by»
+    let r ← http3.PriorityUpdate.shifted p «by»
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>

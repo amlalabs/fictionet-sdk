@@ -2,14 +2,14 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.error_Flaw
-public import FictionetCodec.Groups.layout_Record
 public import FictionetCodec.Groups.parse_Fed
 public import FictionetCodec.Groups.parse_Fed_found
 public import FictionetProtoQuic.Groups.quic_varint_Integer
 public import FictionetProtoQuic.Groups.quic_varint_VarInt
 public import FictionetProtoHttp3.Groups.http3_Error
 public import FictionetProtoHttp3.Groups.http3_FrameHeader
-public import FictionetProtoHttp3.Groups.http3_Setting
+public import FictionetProtoHttp3.Groups.http3_ReadPair
+public import FictionetProtoHttp3.Groups.http3_Settings
 public import FictionetProtoHttp3.Groups.http3_PriorityUpdate
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -101,8 +101,7 @@ impl_def http3.FrameAt.Insts.CoreCmpEq : core.cmp.Eq http3.FrameAt := {
     Source: 'protocols/http3/src/http3.rs'
     Visibility: public -/
 structure http3.ReadFrame where
-  head : fictionet_codec.layout.Record http3.FrameHeader http3.Error
-    http3.FrameHeader.CODEC.Seen http3.FrameHeader.CODEC.Parts
+  head : http3.ReadPair http3.FrameHeader
   header : http3.FrameHeader
   integer : fictionet_proto_quic.quic.varint.Integer
   id : fictionet_proto_quic.quic.varint.VarInt
