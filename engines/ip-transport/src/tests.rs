@@ -286,7 +286,7 @@ fn sends_are_the_segments_an_independent_parser_reads() {
     let mut dropped = 0;
     for _ in 0..2000 {
         let s = segment(&mut rng);
-        let fits = option_octets(&s.options) <= wire::MAX_OPTIONS;
+        let fits = option_octets(&s.options) <= tcp_segment::MAX_OPTIONS;
         let expected = text(&s);
         let (seq, ack, flags, window, urgent, options) =
             (s.seq, s.ack, s.flags, s.window, s.urgent, s.options);
@@ -319,7 +319,7 @@ fn sends_are_the_segments_an_independent_parser_reads() {
         };
         etherparse_reads(bytes, &fields, &expected);
         // The seam's own decode reads the same segment back.
-        let d = wire::decode(&Address::V4(A4), &Address::V4(B4), bytes).expect("decodes");
+        let d = tcp_segment::decode(&Address::V4(A4), &Address::V4(B4), bytes).expect("decodes");
         assert_eq!((d.source_port, d.destination_port), (40000, 80));
         assert_eq!((d.seq, d.ack, d.flags), (seq, ack, flags));
         assert_eq!((d.window, d.urgent), (window, urgent));
@@ -327,14 +327,14 @@ fn sends_are_the_segments_an_independent_parser_reads() {
         assert_eq!(&bytes[d.data..], &expected[..]);
         // A segment over the other addresses fails the checksum (MUST-3).
         assert_eq!(
-            wire::decode(&Address::V4(B4), &Address::V4(A4 ^ 0x100), bytes).err(),
-            Some(wire::DecodeError::BadChecksum)
+            tcp_segment::decode(&Address::V4(B4), &Address::V4(A4 ^ 0x100), bytes).err(),
+            Some(tcp_segment::DecodeError::BadChecksum)
         );
         // Any one bit changed is a segment that does not decode.
         let mut bad = bytes.to_vec();
         let bit = rng.below(bad.len() as u64 * 8) as usize;
         bad[bit / 8] ^= 1 << (bit % 8);
-        assert!(wire::decode(&Address::V4(A4), &Address::V4(B4), &bad).is_err());
+        assert!(tcp_segment::decode(&Address::V4(A4), &Address::V4(B4), &bad).is_err());
     }
     assert!(dropped > 0, "some option sets pass forty octets");
 }
@@ -367,7 +367,7 @@ fn segments_etherparse_builds_decode_to_its_fields() {
         let mut packet = Vec::new();
         builder.write(&mut packet, &data).expect("written");
         let segment = &packet[20..];
-        let d = wire::decode(&Address::V4(A4), &Address::V4(B4), segment).expect("decodes");
+        let d = tcp_segment::decode(&Address::V4(A4), &Address::V4(B4), segment).expect("decodes");
         assert_eq!((d.source_port, d.destination_port), (sport, dport));
         assert_eq!((d.seq, d.ack, d.window), (seq, ack, window));
         assert_eq!(d.flags & flags_ack(), flags_ack());
@@ -396,25 +396,25 @@ fn illegal_option_lengths_and_padding_do_not_decode() {
         let mut s = std::vec![0u8; 20];
         s[12] = (((20 + options.len()) / 4) as u8) << 4;
         s.extend_from_slice(options);
-        let sum = wire::checksum(&Address::V4(A4), &Address::V4(B4), s.len(), &s, &[], &[]);
+        let sum = tcp_segment::checksum(&Address::V4(A4), &Address::V4(B4), s.len(), &s, &[], &[]);
         s[16..18].copy_from_slice(&sum.to_be_bytes());
         s
     };
-    let decode = |s: &[u8]| wire::decode(&Address::V4(A4), &Address::V4(B4), s);
+    let decode = |s: &[u8]| tcp_segment::decode(&Address::V4(A4), &Address::V4(B4), s);
     // RFC 2018 3: a SACK option is 8n+2 octets, n at least one (MUST-7).
     assert_eq!(
         decode(&header(&[5, 7, 0, 0, 0, 0, 0, 1])).err(),
-        Some(wire::DecodeError::IllegalOptionLength(5))
+        Some(tcp_segment::DecodeError::IllegalOptionLength(5))
     );
     // An unknown kind with a length past the area.
     assert_eq!(
         decode(&header(&[30, 9, 0, 0])).err(),
-        Some(wire::DecodeError::IllegalOptionLength(30))
+        Some(tcp_segment::DecodeError::IllegalOptionLength(30))
     );
     // MUST-69: after End of Option List only zeros.
     assert_eq!(
         decode(&header(&[0, 0, 1, 0])).err(),
-        Some(wire::DecodeError::NonZeroPadding)
+        Some(tcp_segment::DecodeError::NonZeroPadding)
     );
     // An unknown kind with a sound length is ignored (MUST-6).
     let ok = decode(&header(&[30, 4, 9, 9])).expect("decodes");
@@ -424,7 +424,7 @@ fn illegal_option_lengths_and_padding_do_not_decode() {
     short[12] = 6 << 4;
     assert_eq!(
         decode(&short).err(),
-        Some(wire::DecodeError::DataOffsetBeyondSegment)
+        Some(tcp_segment::DecodeError::DataOffsetBeyondSegment)
     );
 }
 

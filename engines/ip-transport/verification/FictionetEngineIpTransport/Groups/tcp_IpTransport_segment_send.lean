@@ -8,17 +8,17 @@ public import FictionetEngineIp.Groups.engine_Send
 public import FictionetEngineTcp.Groups.host_Socket
 public import FictionetEngineTcp.Groups.types_Outgoing
 public import FictionetEngineTcp.Groups.types_Payload_bytes
+public import FictionetEngineIpTransport.Groups.TCP
 public import FictionetEngineIpTransport.Groups.DropReason
 public import FictionetEngineIpTransport.Groups.IpTransport
 public import FictionetEngineIpTransport.Groups.ip_address
 public import FictionetEngineIpTransport.Groups.held
 public import FictionetEngineIpTransport.Groups.IpTransport_drop_for
-public import FictionetEngineIpTransport.Groups.wire_TCP
-public import FictionetEngineIpTransport.Groups.wire_max_segment
-public import FictionetEngineIpTransport.Groups.wire_HEADER
-public import FictionetEngineIpTransport.Groups.wire_checksum
-public import FictionetEngineIpTransport.Groups.wire_fixed_header
-public import FictionetEngineIpTransport.Groups.wire_option_area_loop
+public import FictionetEngineIpTransport.Groups.tcp_segment_max_segment
+public import FictionetEngineIpTransport.Groups.tcp_segment_HEADER
+public import FictionetEngineIpTransport.Groups.tcp_segment_checksum
+public import FictionetEngineIpTransport.Groups.tcp_segment_fixed_header
+public import FictionetEngineIpTransport.Groups.tcp_segment_option_area_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -48,7 +48,7 @@ def tcp.IpTransport.segment_send
   Result ((Option (fictionet_engine_ip.engine.Send B)) × (IpTransport B V P
     H))
   := do
-  let o1 ← wire.option_area o.segment.options
+  let o1 ← tcp_segment.option_area o.segment.options
   match o1 with
   | none =>
     let self1 ←
@@ -61,11 +61,11 @@ def tcp.IpTransport.segment_send
       fictionet_engine_tcp.types.Payload.bytes
         fictionet_engine_ipbufferBufferInst.coreconvertAsRefSelfSliceU8Inst
         o.segment.payload
-    let i ← wire.HEADER + options
+    let i ← tcp_segment.HEADER + options
     let i1 := Slice.len text
     let length ← i + i1
     let b ← fictionet_core.endpoints.Address.is_v4 pair.remote.address
-    let i2 ← wire.max_segment (¬ b)
+    let i2 ← tcp_segment.max_segment (¬ b)
     if length > i2
     then
       let self1 ←
@@ -73,15 +73,15 @@ def tcp.IpTransport.segment_send
           fictionet_coreendpointsIpInst self DropReason.Unencodable
       ok (none, self1)
     else
-      let header ← wire.fixed_header pair o.segment options
+      let header ← tcp_segment.fixed_header pair o.segment options
       let area1 ←
         core.array.Array.index (core.ops.index.IndexSlice
           (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)) area
           { «end» := options }
       let s ← lift (Array.to_slice header)
       let sum ←
-        wire.checksum pair.local.address pair.remote.address length s area1
-          text
+        tcp_segment.checksum pair.local.address pair.remote.address length s
+          area1 text
       let a ← lift (core.num.U16.to_be_bytes sum)
       let c0 ← Array.index_usize a 0#usize
       let c1 ← Array.index_usize a 1#usize
@@ -91,7 +91,8 @@ def tcp.IpTransport.segment_send
       let s1 ← lift (Array.to_slice header2)
       let draft1 ← fictionet_engine_ipbufferBufferInst.write draft 0#usize s1
       let draft2 ←
-        fictionet_engine_ipbufferBufferInst.write draft1 wire.HEADER area1
+        fictionet_engine_ipbufferBufferInst.write draft1 tcp_segment.HEADER
+          area1
       let draft3 ← fictionet_engine_ipbufferBufferInst.write draft2 i text
       let bytes ← fictionet_engine_ipbufferBufferInst.«seal» draft3
       let a1 ← ip_address pair.local.address
@@ -110,7 +111,7 @@ def tcp.IpTransport.segment_send
         {
           source := a1,
           destination := a2,
-          protocol := wire.TCP,
+          protocol := TCP,
           tos := i6,
           hop_limit := (some o.ttl),
           dont_fragment := true,

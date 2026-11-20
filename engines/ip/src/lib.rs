@@ -16,8 +16,7 @@
 // `unwrap_or`, `unwrap_or_default`, `saturating_sub`, `contains` on a range and
 // `is_multiple_of` are standard-library calls Aeneas's library lacks, and a
 // collapsed `if` becomes a `&&` or a let chain, a join Charon copies the rest
-// of the function into. The scratch buffer stays a `Vec` because the
-// translation models `Vec` indexing, not its slice coercion.
+// of the function into.
 #![allow(
     clippy::collapsible_if,
     clippy::implicit_saturating_sub,
@@ -26,11 +25,8 @@
     clippy::manual_range_contains,
     clippy::manual_unwrap_or,
     clippy::manual_unwrap_or_default,
-    clippy::ptr_arg,
     clippy::question_mark
 )]
-
-extern crate alloc;
 
 #[cfg(test)]
 extern crate std;

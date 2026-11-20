@@ -3,13 +3,16 @@
 //! `FromTcp`; a Path MTU goes up once, for its path, and the host tells
 //! the path's connections).
 
+use fictionet_core::Down;
 use fictionet_core::endpoints::Ip;
 use fictionet_engine_ip as ip;
 use fictionet_engine_ip::Buffer;
 use fictionet_engine_tcp::host::{Incoming, IpInput, IpOutput, SocketPair};
 use fictionet_engine_tcp::{Arrival, IpOutput as Request, Outgoing, Payload, Segment, piece_of};
 
-use crate::{DropReason, IpTransport, core_address, ip_address, wire};
+use crate::{
+    DropReason, IpTransport, TCP, Take, core_address, icmp, ip_address, octets, tcp_segment,
+};
 
 impl<B: Buffer, V: Ip, const P: usize, const H: usize> IpTransport<B, V, P, H> {
     fn give_tcp(&mut self, input: IpInput<B>) {
@@ -25,7 +28,7 @@ impl<B: Buffer, V: Ip, const P: usize, const H: usize> IpTransport<B, V, P, H> {
         let source = core_address(&d.source);
         let destination = core_address(&d.destination);
         let bytes = d.payload.bytes();
-        let decoded = match wire::decode(&source, &destination, bytes) {
+        let decoded = match tcp_segment::decode(&source, &destination, bytes) {
             Ok(decoded) => decoded,
             Err(_) => {
                 self.drop_for(DropReason::Undecodable);
@@ -56,7 +59,7 @@ impl<B: Buffer, V: Ip, const P: usize, const H: usize> IpTransport<B, V, P, H> {
                 broadcast_destination: broadcast,
                 source_valid: true,
                 more: false,
-                ce: wire::congestion(d.source.is_v6(), d.header.bytes()),
+                ce: octets::congestion(d.source.is_v6(), d.header.bytes()),
                 return_route: None,
             },
         })
@@ -73,8 +76,8 @@ impl<B: Buffer, V: Ip, const P: usize, const H: usize> IpTransport<B, V, P, H> {
     /// TCP as the host's report for the pair it quotes.
     pub(crate) fn tcp_report(&mut self, e: &ip::TransportError<B>) {
         let ipv6 = e.control.source.is_v6();
-        let pair = wire::quoted_pair(ipv6, e.original_header.bytes(), e.quoted.bytes());
-        let error = wire::icmp_error(ipv6, e.control.bytes.bytes());
+        let pair = icmp::quoted_pair(ipv6, e.original_header.bytes(), e.quoted.bytes());
+        let error = icmp::tcp_error(ipv6, e.control.bytes.bytes());
         match (pair, error) {
             (Some(pair), Some(error)) => self.give_tcp(IpInput::Icmp { pair, error }),
             _ => self.drop_for(DropReason::UnreadableReport),
@@ -104,7 +107,7 @@ impl<B: Buffer, V: Ip, const P: usize, const H: usize> IpTransport<B, V, P, H> {
     /// a connection's segment as IP's send of its encoding, or none when it
     /// has none.
     fn segment_send(&mut self, pair: &SocketPair, o: &Outgoing<B>) -> Option<ip::Send<B>> {
-        let (area, options) = match wire::option_area(&o.segment.options) {
+        let (area, options) = match tcp_segment::option_area(&o.segment.options) {
             Some(found) => found,
             None => {
                 self.drop_for(DropReason::Unencodable);
@@ -112,14 +115,14 @@ impl<B: Buffer, V: Ip, const P: usize, const H: usize> IpTransport<B, V, P, H> {
             }
         };
         let text = o.segment.payload.bytes();
-        let length = wire::HEADER + options + text.len();
-        if length > wire::max_segment(!pair.remote.address.is_v4()) {
+        let length = tcp_segment::HEADER + options + text.len();
+        if length > tcp_segment::max_segment(!pair.remote.address.is_v4()) {
             self.drop_for(DropReason::Unencodable);
             return None;
         }
-        let mut header = wire::fixed_header(pair, &o.segment, options);
+        let mut header = tcp_segment::fixed_header(pair, &o.segment, options);
         let area = &area[..options];
-        let sum = wire::checksum(
+        let sum = tcp_segment::checksum(
             &pair.local.address,
             &pair.remote.address,
             length,
@@ -132,13 +135,13 @@ impl<B: Buffer, V: Ip, const P: usize, const H: usize> IpTransport<B, V, P, H> {
         header[17] = c1;
         let mut draft = B::draft(length);
         B::write(&mut draft, 0, &header);
-        B::write(&mut draft, wire::HEADER, area);
-        B::write(&mut draft, wire::HEADER + options, text);
+        B::write(&mut draft, tcp_segment::HEADER, area);
+        B::write(&mut draft, tcp_segment::HEADER + options, text);
         let bytes = B::seal(draft);
         Some(ip::Send {
             source: ip_address(&pair.local.address),
             destination: ip_address(&pair.remote.address),
-            protocol: wire::TCP,
+            protocol: TCP,
             tos: ((o.diffserv & 63) << 2) | (o.ecn & 3),
             hop_limit: Some(o.ttl),
             dont_fragment: true,
@@ -148,16 +151,21 @@ impl<B: Buffer, V: Ip, const P: usize, const H: usize> IpTransport<B, V, P, H> {
             initializing: false,
         })
     }
+}
 
-    /// One of the TCP host's requests (the spec's `FromTcp`).
-    ///
-    /// The host's request also carries the DSCP and the receiver's limit it
-    /// had when it left the connection (T0 ruling 4). The seam spec's
-    /// `FromTcp` reads `TcpSpec.IpOutput`, which does not carry them yet, so
-    /// `ipSend` gives IP no receiver limit (`View.tcp_send_refused`) and the
-    /// negative advice TOS 0 (`Mismatch.advice_misses_route`); the seam does
-    /// the same until the TCP host spec hands them over.
-    pub(crate) fn tcp_request(&mut self, output: IpOutput<B>) {
+/// From above, the TCP face: one of the host's requests (the spec's
+/// `FromTcp`).
+///
+/// The host's request also carries the DSCP and the receiver's limit it had
+/// when it left the connection (T0 ruling 4). The seam spec's `FromTcp`
+/// reads `TcpSpec.IpOutput`, which does not carry them yet, so `ipSend`
+/// gives IP no receiver limit (`View.tcp_send_refused`) and the negative
+/// advice TOS 0 (`Mismatch.advice_misses_route`); the seam does the same
+/// until the TCP host spec hands them over.
+impl<B: Buffer, V: Ip, const P: usize, const H: usize> Take<Down<IpOutput<B>>>
+    for IpTransport<B, V, P, H>
+{
+    fn take(&mut self, Down(output): Down<IpOutput<B>>) {
         match output {
             IpOutput::Send { pair, request, .. } => match request {
                 Request::Send(o) => {
