@@ -93,12 +93,18 @@ structure Kept (cfg : Config) (m : Machine) : Prop where
   packet has one reassembly (`Reassembles`). -/
   apart6 : ∀ e ∈ m.slots, ∀ a b c, e.1 = .v6 a b c →
     e.2.fragments.Pairwise (fun x y => ¬ Overlap x y)
+  /-- The octet a stored IPv6 offset-zero header names its Fragment header
+  with is the IPv6 header's Next Header or an extension header's first
+  octet (RFC 8200 4, 4.5), never one of octets 0 to 5. -/
+  field6 : ∀ e ∈ m.slots, ∀ z, e.2.zero = some z → ∀ a b c, e.1 = .v6 a b c →
+    6 ≤ z.nextHeaderField
 
 theorem Kept.start (cfg : Config) (now : Nat) : Kept cfg (start cfg now) :=
   ⟨by simp [Interface.start], by simp [Interface.start], by simp [Interface.start],
     by simp [Interface.start], by simp [Interface.start], by simp [Interface.start],
     by simp [Interface.start], by simp [Interface.start], icmpOptions4_start cfg now,
-    sentLength_start cfg now, sentOptions4_start cfg now, by simp [Interface.start]⟩
+    sentLength_start cfg now, sentOptions4_start cfg now, by simp [Interface.start],
+    by simp [Interface.start]⟩
 
 theorem slotsOk_of {cfg : Config} {m : Machine} (headers : ∀ e ∈ m.slots, ZeroHasHeader e)
     (k : Kept cfg m) : SlotsOk m := by
@@ -107,7 +113,7 @@ theorem slotsOk_of {cfg : Config} {m : Machine} (headers : ∀ e ∈ m.slots, Ze
   intro z stored
   obtain ⟨header, named, v4⟩ := k.zeroStored e mem z stored
   exact ⟨header, named, v4, headers e mem z stored, k.zero4 e mem z stored,
-    k.zero6 e mem z stored⟩
+    k.zero6 e mem z stored, k.field6 e mem z stored⟩
 
 theorem slotsOk_kept {cfg : Config} {m : Machine} (ok : SlotsOk m)
     (delivered : DeliveredWhole6 m) (normal : ∀ e ∈ m.pathMtu, routeTos e.ipv6 e.tos = e.tos)
@@ -116,9 +122,10 @@ theorem slotsOk_kept {cfg : Config} {m : Machine} (ok : SlotsOk m)
   refine ⟨fun e mem z stored => ((ok e mem).1 z stored).2.2.2.1,
     ⟨?_, fun e mem => (ok e mem).2.1, delivered, normal,
       fun e mem z stored => ((ok e mem).1 z stored).2.2.2.2.1,
-      fun e mem z stored => ((ok e mem).1 z stored).2.2.2.2.2,
+      fun e mem z stored => ((ok e mem).1 z stored).2.2.2.2.2.1,
       fun e mem => (ok e mem).2.2.2.1, fun e mem => (ok e mem).2.2.1, icmp, sentLength,
-      sentOptions4, fun e mem => (ok e mem).2.2.2.2⟩⟩
+      sentOptions4, fun e mem => (ok e mem).2.2.2.2,
+      fun e mem z stored => ((ok e mem).1 z stored).2.2.2.2.2.2⟩⟩
   intro e mem z stored
   obtain ⟨header, named, v4, _⟩ := (ok e mem).1 z stored
   exact ⟨header, named, v4⟩

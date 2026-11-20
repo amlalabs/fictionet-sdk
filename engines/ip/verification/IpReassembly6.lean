@@ -556,6 +556,27 @@ theorem walk_fragment (cfg : Config) (p : List UInt8) (limit : Nat) (mc : Bool) 
       | (injection h with h1 h2; subst h1 h2; exact ⟨Nat.le_refl _, fld, by omega⟩)
       | (obtain ⟨a, b, c⟩ := ih _ _ _ _ (by omega) h; exact ⟨by omega, b, c⟩)
 
+/-- The octet that names a Fragment header the walk reaches is the IPv6
+header's Next Header (octet 6) or the first octet of an extension header,
+so never one of octets 0 to 5. -/
+theorem walk_fragment_six (cfg : Config) (p : List UInt8) (limit : Nat) (mc : Bool) {fp f : Nat} :
+    ∀ (fuel nh position field : Nat) (first : Bool), 6 ≤ field → 6 ≤ position →
+      walk cfg p limit mc fuel nh position field first = .fragment fp f → 6 ≤ f := by
+  intro fuel
+  induction fuel with
+  | zero =>
+    intro nh position field first _ _ h
+    simp only [walk] at h
+    cases h
+  | succ fuel ih =>
+    intro nh position field first six sixP h
+    simp only [walk] at h
+    repeat' split at h
+    all_goals first
+      | (cases h; done)
+      | (injection h with h1 h2; subst h1 h2; exact six)
+      | exact ih _ _ _ _ (by omega) (by omega) h
+
 theorem tracked_of_slots {cfg : Config} {s s' : Machine} (h : s'.slots = s.slots)
     (t : Tracked cfg s) : Tracked cfg s' := by
   intro e he

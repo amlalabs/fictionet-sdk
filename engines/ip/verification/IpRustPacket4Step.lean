@@ -58,7 +58,8 @@ theorem kept_put_none {cfg : IpSpec.Config} {m : IpSpec.Machine} (k : IpSpec.Key
       icmpOptions4 := kept.icmpOptions4
       sentLength := kept.sentLength
       sentOptions4 := kept.sentOptions4
-      apart6 := fun e he => kept.apart6 e (mem e he) }
+      apart6 := fun e he => kept.apart6 e (mem e he)
+      field6 := fun e he => kept.field6 e (mem e he) }
 
 /-- `Kept` for the machine `Frees` leaves. -/
 theorem kept_frees {cfg : IpSpec.Config} {Q S F H : Usize} {s : engine.Ip B Q S F H}
