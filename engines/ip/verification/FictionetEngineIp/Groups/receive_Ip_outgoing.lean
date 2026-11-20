@@ -7,7 +7,7 @@ public import FictionetEngineIp.Groups.config_LOOPBACK6
 public import FictionetEngineIp.Groups.config_usable_source6
 public import FictionetEngineIp.Groups.types_Address
 public import FictionetEngineIp.Groups.engine_IcmpOut
-public import FictionetEngineIp.Groups.types_Rows
+public import FictionetEngineIp.Groups.engine_IdStamps
 public import FictionetEngineIp.Groups.types_Held_bytes
 public import FictionetEngineIp.Groups.engine_outgoing_storage
 public import FictionetEngineIp.Groups.engine_multicast6

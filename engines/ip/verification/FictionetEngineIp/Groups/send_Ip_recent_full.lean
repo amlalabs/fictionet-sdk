@@ -6,7 +6,7 @@ public import FictionetCore.Groups.queue_Queue_impl_len
 public import FictionetCore.Groups.queue_Queue_push
 public import FictionetEngineIp.Groups.buffer_Buffer
 public import FictionetEngineIp.Groups.types_Held
-public import FictionetEngineIp.Groups.types_Rows
+public import FictionetEngineIp.Groups.engine_IdStamps
 public import FictionetEngineIp.Groups.types_Address_is_v6
 public import FictionetEngineIp.Groups.engine_frame_storage
 public import FictionetEngineIp.Groups.reassembly_Ip_fits_after
@@ -20,7 +20,7 @@ public import FictionetEngineIp.Groups.send_kept_charge
 public import FictionetEngineIp.Groups.send_sent_storage
 public import FictionetEngineIp.Groups.send_Ip_account
 public import FictionetEngineIp.Groups.send_sent_prefix
-public import FictionetEngineIp.Groups.send_Ip_skip_ids_loop
+public import FictionetEngineIp.Groups.engine_Ip_stamp_id
 public import FictionetEngineIp.Groups.send_Ip_add_route
 public import FictionetEngineIp.Groups.types_Rows_is_full
 @[expose] public section

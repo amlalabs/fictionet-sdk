@@ -91,6 +91,34 @@ def engine.Handle.Insts.CoreCmpEq : core.cmp.Eq engine.Handle := {
   assert_fields_are_eq := engine.Handle.Insts.CoreCmpEq.assert_fields_are_eq
 }
 
+/-- [fictionet_engine_ip::engine::Pending]
+    Source: 'engines/ip/src/engine.rs' -/
+@[discriminant isize]
+inductive engine.Pending where
+| Deliver : engine.Handle → engine.Pending
+| Out : engine.Pending
+
+/-- [fictionet_engine_ip::engine::{impl core::clone::Clone for fictionet_engine_ip::engine::Pending}::clone]:
+    Source: 'engines/ip/src/engine.rs'
+    Visibility: public -/
+def engine.Pending.Insts.CoreCloneClone.clone
+  (self : engine.Pending) : Result engine.Pending := do
+  ok self
+
+/-- Trait implementation: [fictionet_engine_ip::engine::{impl core::clone::Clone for fictionet_engine_ip::engine::Pending}]
+    Source: 'engines/ip/src/engine.rs' -/
+@[reducible]
+def engine.Pending.Insts.CoreCloneClone : core.clone.Clone engine.Pending := {
+  clone := engine.Pending.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_engine_ip::engine::{impl core::marker::Copy for fictionet_engine_ip::engine::Pending}]
+    Source: 'engines/ip/src/engine.rs' -/
+@[reducible]
+def engine.Pending.Insts.CoreMarkerCopy : core.marker.Copy engine.Pending := {
+  cloneInst := engine.Pending.Insts.CoreCloneClone
+}
+
 /-- [fictionet_engine_ip::engine::Output]
     Source: 'engines/ip/src/engine.rs'
     Visibility: public -/

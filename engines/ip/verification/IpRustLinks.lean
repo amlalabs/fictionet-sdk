@@ -582,6 +582,75 @@ theorem remove_spec (l : types.Links T N) (c : types.Chain) (r : Usize) (x : T)
   all_goals (clear bv av ip ho; (try clear up); (try clear up' ipb); (try split_ifs) <;> (try omega) <;> (first | rfl | simp [Option.getD_some, end_val]))
 
 
+set_option linter.unusedSimpArgs false in
+set_option linter.unusedTactic false in
+/-- The translated `Links::delete` on a held row `r` of a chain with rows: it
+drops the item in place and relinks the table as `remove` does (`Removed`). -/
+theorem delete_spec (l : types.Links T N) (c : types.Chain) (r : Usize) (x : T)
+    (hr : r.val < N.val) (item : l.items.val[r.val]? = some (some x))
+    (clen : 0 < c.len.val) (llen : 0 < l.len.val) :
+    ∃ l' c', types.Links.delete l c r = ok (true, l', c') ∧
+      Removed l l' r.val (prevOf l r.val) (nextOf l r.val) ∧
+      c'.head.val = (if prevOf l r.val < N.val then c.head.val else nextOf l r.val) ∧
+      c'.tail.val = (if nextOf l r.val < N.val then c.tail.val else prevOf l r.val) ∧
+      c'.len.val = c.len.val - 1 := by
+  have rN : ¬ r ≥ N := fun h => by have := (UScalar.le_equiv _ _).mp h; omega
+  obtain ⟨o, ho, hov⟩ := index_mut_ok l.items r hr
+  rw [item] at hov
+  cases hov
+  obtain ⟨b, hb, hbv⟩ := index_ok l.prev r hr
+  obtain ⟨a, ha, hav⟩ := index_ok l.next r hr
+  have pb : prevOf l r.val = b.val := by unfold prevOf; rw [getD_of_get hbv]
+  have na : nextOf l r.val = a.val := by unfold nextOf; rw [getD_of_get hav]
+  have cl : c.len > 0#usize := (UScalar.lt_equiv _ _).mpr (by simpa using clen)
+  have ll : ∀ (l1 : types.Links T N), l1.len = l.len → l1.len > 0#usize :=
+    fun l1 e => (UScalar.lt_equiv _ _).mpr (by rw [e]; simpa using llen)
+  have lenN : ∀ (v : Array Usize N), v.val.length = N.val := fun v => v.property
+  rw [pb, na]
+  unfold types.Links.delete types.Links.unlink
+  simp only [rN, ↓reduceIte, ho, bind_ok, core.option.Option.is_none, Bool.false_eq_true]
+  simp only [ha, hb, bind_ok]
+  obtain ⟨cl1, hcl1, hcl1v⟩ := TableProofs.ok_of_spec
+    (Usize.sub_spec (x := c.len) (y := 1#usize) (by scalar_tac))
+  obtain ⟨ll1, hll1, hll1v⟩ := TableProofs.ok_of_spec
+    (Usize.sub_spec (x := l.len) (y := 1#usize) (by scalar_tac))
+  have lp : l.len > 0#usize := (UScalar.lt_equiv _ _).mpr (by simpa using llen)
+  have ip := index_mut_eq (α := Usize) r hr
+  have nextN := l.next.property
+  have prevN := l.prev.property
+  by_cases bN : b ≥ N <;> by_cases aN : a ≥ N
+  all_goals
+    have bv : (b.val < N.val) ↔ ¬ b ≥ N := by
+      constructor
+      · intro h h'; have := (UScalar.le_equiv _ _).mp h'; omega
+      · intro h; have : ¬ N.val ≤ b.val := fun h' => h ((UScalar.le_equiv _ _).mpr h'); omega
+    have av : (a.val < N.val) ↔ ¬ a ≥ N := by
+      constructor
+      · intro h h'; have := (UScalar.le_equiv _ _).mp h'; omega
+      · intro h; have : ¬ N.val ≤ a.val := fun h' => h ((UScalar.le_equiv _ _).mpr h'); omega
+  all_goals
+    first
+    | (have aN' : a.val < N.val := av.mpr aN
+       have up := update_eq (α := Usize) a aN')
+    | skip
+  all_goals
+    first
+    | (have bN' : b.val < N.val := bv.mpr bN
+       have up' := update_eq (α := Usize) b bN'
+       have ipb := index_mut_eq (α := Usize) b bN')
+    | skip
+  all_goals
+    simp [bN, aN, ip, cl, hcl1, llen, hll1]
+    try simp [up]
+    try simp [up', ipb, hll1, llen]
+    first
+    | refine ⟨_, _, rfl, ⟨fun j => ?_, fun j => ?_, fun j => ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_⟩
+    | refine ⟨⟨fun j => ?_, fun j => ?_, fun j => ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_⟩
+    all_goals simp [nextOf, prevOf, Aeneas.Std.Array.set_val_eq, getD_set_usize,
+      nextN, prevN, hr, end_val, List.getElem?_set, hcl1v, hll1v, bv, av, bN, aN]
+  all_goals (clear bv av ip ho; (try clear up); (try clear up' ipb); (try split_ifs) <;> (try omega) <;> (first | rfl | simp [Option.getD_some, end_val]))
+
+
 theorem links_get_some {T : Type} {N : Usize} (l : types.Links T N) (row : Usize)
     (rq : row.val < N.val) (e : T) (h : l.items.val[row.val]? = some (some e)) :
     types.Links.get l row = ok (some e) := by

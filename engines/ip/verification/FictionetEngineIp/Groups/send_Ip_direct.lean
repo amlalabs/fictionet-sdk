@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.routes_must_send_direct4
 public import FictionetEngineIp.Groups.buffer_Buffer
 public import FictionetEngineIp.Groups.types_Address
-public import FictionetEngineIp.Groups.types_Rows
+public import FictionetEngineIp.Groups.engine_IdStamps
 public import FictionetEngineIp.Groups.engine_multicast4
 public import FictionetEngineIp.Groups.engine_multicast6
 public import FictionetEngineIp.Groups.engine_Config_broadcast_to4

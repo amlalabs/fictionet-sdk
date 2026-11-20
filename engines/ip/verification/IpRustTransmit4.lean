@@ -380,7 +380,7 @@ theorem transmit4_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B 
     omega
   -- The room the engine checks is the room the successor needs.
   obtain ⟨txs, htx, hmtx, txin⟩ := rel.transmitted
-  obtain ⟨rxs, hrx, hmr, -, -⟩ := rel.recent
+  obtain ⟨rxs, ⟨hrx, hcx⟩, hmr, -, -⟩ := rel.recent
   obtain ⟨xs, hxs, hmxs⟩ := rel.routes
   have recLen : (IpSpec.remember (conf s.config Q S F H) m req P).length =
       m.recent.length + (if kk.isSome then 1 else 0) := by
@@ -434,8 +434,8 @@ theorem transmit4_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B 
       rw [hroom]; exact congrArg ok (decide_eq_true ⟨r1, r2, r3, r4⟩)
     obtain ⟨rts, hadd, hrts⟩ := add_route_spec inst s xs hxs added (fun sm => by
       have := r4 sm; rw [hmxs, List.length_map] at this; exact this)
-    obtain ⟨rcq, ids', htake, hrcq, hinv, hview⟩ := take_id_spec inst
-      { s with routes := rts } rxs hrx kk h.draws
+    obtain ⟨rcq, uq, ids', htake, hrcq, hinv, hview⟩ := take_id_spec inst
+      { s with routes := rts } rxs hrx hcx kk h.draws
       (fun sm => by have := r3 sm; rw [hmr, List.length_map] at this; omega) rel.ids.1
       (fun sm => by
         cases hdf : h.dont_fragment
@@ -445,22 +445,22 @@ theorem transmit4_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B 
     rcases cases with ⟨_, rfl, hq⟩ | ⟨ge, -, -⟩
     swap; · rw [hmtx, List.length_map] at r2; simp at r2; omega
     obtain ⟨v, hv, hvv⟩ := account_spec inst
-      { s with routes := rts, recent := rcq, ids := ids', sent := D, transmitted := q } rel0 charge
+      { s with routes := rts, recent := rcq, id_stamps := uq, ids := ids', sent := D, transmitted := q } rel0 charge
       (by show rel0.val ≤ s.storage.val; rw [rel0v]; exact evcle) r1
-    refine ⟨true, { s with routes := rts, recent := rcq, ids := ids', sent := D,
+    refine ⟨true, { s with routes := rts, recent := rcq, id_stamps := uq, ids := ids', sent := D,
                            transmitted := q, storage := v },
       P, ?_, rfl, HandlesStep.of_same rfl rfl rfl rfl, emits,
       ident, ?_⟩
     · unfold send.Ip.transmit
       simp only [ho, bind_ok, is_v6_spec, v6, hfr, hkey, Bool.false_eq_true, ↓reduceIte, hk, hi5,
         hevc, hn6, hi2, hi3, hrc, hi4, hkc, hch, hrel0, is_some_eq, hroom, hadd, htake,
-        hist { s with routes := rts, recent := rcq, ids := ids' } rfl rfl, hpush]
+        hist { s with routes := rts, recent := rcq, id_stamps := uq, ids := ids' } rfl rfl, hpush]
       simp [hv]
     · simp only [↓reduceIte]
       refine ⟨addr next, m.routes ++ (added.map route).toList, nh, fitS, ?_, ?_⟩
       · rw [sent4_sentOne, ← fview]
         have tr := taken_rows bytes s m rel rxs hrx kk
-        refine sent_rel bytes s m rel false (frame bytes fr) _ _ rts rcq ids' D q v
+        refine sent_rel bytes s m rel false (frame bytes fr) _ _ rts rcq uq ids' D q v
           ⟨xs ++ added.toList, hrts, by rw [hmxs, List.map_append]; rcases added <;> rfl⟩
           (nh.routes_nodup rel.oneRoute) (nh.routes_family rel.routeFamily defaults)
           ⟨_, hrcq, by rw [remembered]; exact tr.1, tr.2.1, tr.2.2⟩

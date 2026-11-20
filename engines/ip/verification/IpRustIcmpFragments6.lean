@@ -58,12 +58,12 @@ theorem first_free6_loop_frame {Q S F H : Usize} (s : engine.Ip B Q S F H)
     (id : U32) (bound : U64) (hb : bound.val < 2 ^ 32) :
     ∀ n (step : U64), bound.val + 1 - step.val = n →
       send6.first_free6_loop s.now Y s.ttl s.hop_limit s.ids s.error_credit
-          s.error_send_credit s.received s.transmitted X s.delivered s.delivered_chain
-          s.serials s.next_serial s.slots s.slot_chain s.fragments s.recent s.sent s.paths
+          s.error_send_credit s.received s.outputs s.transmitted X s.delivered s.delivered_chain
+          s.serials s.charges s.next_serial s.handed s.parked s.slots s.slot_chain s.fragments s.recent s.id_stamps s.sent s.paths
           s.routes s.failed s.config src dst id step bound =
         send6.first_free6_loop s.now s.storage s.ttl s.hop_limit s.ids s.error_credit
-          s.error_send_credit s.received s.transmitted s.icmp s.delivered s.delivered_chain
-          s.serials s.next_serial s.slots s.slot_chain s.fragments s.recent s.sent s.paths
+          s.error_send_credit s.received s.outputs s.transmitted s.icmp s.delivered s.delivered_chain
+          s.serials s.charges s.next_serial s.handed s.parked s.slots s.slot_chain s.fragments s.recent s.id_stamps s.sent s.paths
           s.routes s.failed s.config src dst id step bound
   | n, step, hn => by
     conv_lhs => rw [send6.first_free6_loop]
@@ -99,12 +99,12 @@ theorem fresh_id6_loop_frame {Q S F H : Usize} (s : engine.Ip B Q S F H)
     ∀ n (draws id : U32) (ids : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20),
       8 - draws.val = n →
       send6.Ip.fresh_id6_loop s.now Y s.ttl s.hop_limit s.ids s.error_credit
-          s.error_send_credit s.received s.transmitted X s.delivered s.delivered_chain
-          s.serials s.next_serial s.slots s.slot_chain s.fragments s.recent s.sent s.paths
+          s.error_send_credit s.received s.outputs s.transmitted X s.delivered s.delivered_chain
+          s.serials s.charges s.next_serial s.handed s.parked s.slots s.slot_chain s.fragments s.recent s.id_stamps s.sent s.paths
           s.routes s.failed s.config src dst ids draws id =
         send6.Ip.fresh_id6_loop s.now s.storage s.ttl s.hop_limit s.ids s.error_credit
-          s.error_send_credit s.received s.transmitted s.icmp s.delivered s.delivered_chain
-          s.serials s.next_serial s.slots s.slot_chain s.fragments s.recent s.sent s.paths
+          s.error_send_credit s.received s.outputs s.transmitted s.icmp s.delivered s.delivered_chain
+          s.serials s.charges s.next_serial s.handed s.parked s.slots s.slot_chain s.fragments s.recent s.id_stamps s.sent s.paths
           s.routes s.failed s.config src dst ids draws id
   | n, draws, id, ids, hn => by
     conv_lhs => rw [send6.Ip.fresh_id6_loop]
@@ -274,7 +274,7 @@ theorem transmit_icmp_fragments6_spec : TransmitIcmpFragments6 bytes := by
   have v6 : isV6 h.destination = true := by rw [hd]; rfl
   have Lv : req.payload.length = 8 + (held bytes body).length := by
     rw [hpay, List.length_append]; simp [octets]
-  obtain ⟨rxs, hrx, hmr, rord, rbefore⟩ := rel.recent
+  obtain ⟨rxs, ⟨hrx, hcx⟩, hmr, rord, rbefore⟩ := rel.recent
   have rfit := rel.fits.2.2.2.2.2.2.1
   rw [hmr, List.length_map] at rfit
   simp only [conf] at rfit
@@ -659,8 +659,8 @@ theorem transmit_icmp_fragments6_spec : TransmitIcmpFragments6 bytes := by
       rw [hroom]; exact congrArg ok (decide_eq_true ⟨r1, r2, r3, r4⟩)
     obtain ⟨rts, hadd, hrts⟩ := add_route_spec inst
       { s with icmp := X, storage := Y } xs hxs hp.added r4
-    obtain ⟨rcq, ids', htake, hrcq, hinv, hview⟩ := take_id_spec inst
-      { s with icmp := X, storage := Y, routes := rts } rxs hrx
+    obtain ⟨rcq, uq, ids', htake, hrcq, hinv, hview⟩ := take_id_spec inst
+      { s with icmp := X, storage := Y, routes := rts } rxs hrx hcx
       (some (.V6 src dst v)) kd
       (fun _ => by have := r3 rfl; omega) rel.ids.1 (fun _ => by
         change (EntropyProofs.view s.ids).pos + 4 * kd.val ≤ EntropySpec.keystreamLength
@@ -671,7 +671,7 @@ theorem transmit_icmp_fragments6_spec : TransmitIcmpFragments6 bytes := by
       h.dont_fragment h.id h.draws h.options h.options_len v frs
       (fun jj hj => (hfrs jj.val (by rw [← hc]; exact hj)).1 jj rfl)
       (fun j hj => frameIn j (by rw [← hc]; exact hj))
-      { s with icmp := X, storage := Y, routes := rts, recent := rcq, ids := ids' }
+      { s with icmp := X, storage := Y, routes := rts, recent := rcq, id_stamps := uq, ids := ids' }
       txs ys htx (by rw [hc]; simpa using r2) hys
     rw [hc] at hq bps
     have psRows : ps.map (sentRow bytes (2 * (conf s.config Q S F H).mdl)) =
@@ -748,10 +748,10 @@ theorem transmit_icmp_fragments6_spec : TransmitIcmpFragments6 bytes := by
       · rw [(inps p hp').2.1]
     obtain ⟨v', hv', vv⟩ := account_spec inst
       { s with
-        icmp := X, storage := Y, routes := rts, recent := rcq, ids := ids'
+        icmp := X, storage := Y, routes := rts, recent := rcq, id_stamps := uq, ids := ids'
         transmitted := q, sent := D } released charge releasedle r1
     refine ⟨true, { s with
-      icmp := X, storage := v', routes := rts, recent := rcq
+      icmp := X, storage := v', routes := rts, recent := rcq, id_stamps := uq
       ids := ids', transmitted := q, sent := D }, ?_, rfl, rfl,
       HandlesStep.of_same rfl rfl rfl rfl, ?_⟩
     · simp only [hs, hd] at hloop
@@ -761,7 +761,7 @@ theorem transmit_icmp_fragments6_spec : TransmitIcmpFragments6 bytes := by
       refine ⟨v.val, packets, addr hp.next, routes, frag, planned, nh, fitS, ?_⟩
       have taken := taken_rows bytes s m rel rxs hrx (some (.V6 src dst v))
       apply sentFragments6_rel bytes s m rel req v.val packets (addr hp.next) routes
-        rts rcq ids' D q v'
+        rts rcq uq ids' D q v'
         ⟨xs ++ hp.added.toList, hrts, by
           dsimp only [routes]
           rw [hmxs, List.map_append]; rcases hp.added <;> rfl⟩

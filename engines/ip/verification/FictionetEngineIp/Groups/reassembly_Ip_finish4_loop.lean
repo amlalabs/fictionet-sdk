@@ -6,7 +6,7 @@ public import FictionetEngineIp.Groups.engine_Key
 public import FictionetEngineIp.Groups.engine_Fragment
 public import FictionetEngineIp.Groups.engine_Zero
 public import FictionetEngineIp.Groups.types_LinkCast
-public import FictionetEngineIp.Groups.types_Rows
+public import FictionetEngineIp.Groups.engine_IdStamps
 public import FictionetEngineIp.Groups.types_Held_bytes
 public import FictionetEngineIp.Groups.engine_Config_limit4
 public import FictionetEngineIp.Groups.engine_slot_storage

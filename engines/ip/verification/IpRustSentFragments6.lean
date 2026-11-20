@@ -195,14 +195,14 @@ the Identification taken and the route cache as given. -/
 theorem sentFragments6_rel {Q S F H : Usize} (s : engine.Ip B Q S F H) (m : IpSpec.Machine)
     (rel : Rel bytes s m) (req : IpSpec.Send) (id : Nat) (packets : List (List UInt8))
     (hop : List UInt8) (rs : List IpSpec.Route) (rts : types.Rows engine.Route H)
-    (rc : fictionet_core.deque.Deque engine.Recent H)
+    (rc : fictionet_core.deque.Deque engine.Recent H) (u : engine.IdStamps H)
     (ids : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20)
     (snt : fictionet_core.deque.Deque (engine.Sent B) H)
     (tx : fictionet_core.queue.Queue (engine.Frame B) Q) (v : U64)
     (hr : ∃ xs, RowsHolds rts xs ∧ rs = xs.map route)
     (oneRoute : (rs.map (fun r => (r.ipv6, r.destination, r.tos))).Nodup)
     (routeFamily : ∀ r ∈ rs, r.gateway.length = if r.ipv6 then 16 else 4)
-    (hrec : ∃ xs, DequeProofs.Holds rc xs ∧
+    (hrec : ∃ xs, (DequeProofs.Holds rc xs ∧ IdsStamped u xs) ∧
       m.recent ++ [(IpSpec.Key.v6 req.source req.destination id,
         m.now + max (conf s.config Q S F H).mdl 60000)] =
         xs.map (recentRow (conf s.config Q S F H).mdl) ∧
@@ -221,7 +221,7 @@ theorem sentFragments6_rel {Q S F H : Usize} (s : engine.Ip B Q S F H) (m : IpSp
     (fit : (sentFragments6 (conf s.config Q S F H) m req id packets hop rs).Fits
       (conf s.config Q S F H)) :
     Rel bytes
-      { s with routes := rts, recent := rc, ids := ids, sent := snt, transmitted := tx,
+      { s with routes := rts, recent := rc, id_stamps := u, ids := ids, sent := snt, transmitted := tx,
                storage := v }
       (sentFragments6 (conf s.config Q S F H) m req id packets hop rs) :=
   { now := rel.now, ttl := rel.ttl, hopLimit := rel.hopLimit

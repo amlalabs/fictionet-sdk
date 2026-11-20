@@ -556,7 +556,7 @@ theorem deadline_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B D
     (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m) :
     ∃ r, wake.Ip.deadline inst s = ok r ∧
       moment r = clip (m.deadline (conf s.config Q S F H)) := by
-  obtain ⟨rx, rh, rm, rsorted, -⟩ := rel.recent
+  obtain ⟨rx, ⟨rh, -⟩, rm, rsorted, -⟩ := rel.recent
   obtain ⟨sx, sh, sm, ssorted, -, -⟩ := rel.sent
   obtain ⟨o, ho, hov⟩ := recent_due_spec inst s rh rsorted
   obtain ⟨o1, ho1, ho1v⟩ := sent_due_spec bytes inst s sh ssorted

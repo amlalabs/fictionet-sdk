@@ -5,7 +5,7 @@ public import FictionetCore.Groups.deque_Deque
 public import FictionetEngineIp.Groups.buffer_Buffer
 public import FictionetEngineIp.Groups.types_Held
 public import FictionetEngineIp.Groups.engine_Sent
-public import FictionetEngineIp.Groups.types_Rows
+public import FictionetEngineIp.Groups.engine_IdStamps
 public import FictionetEngineIp.Groups.wire_byte_at
 public import FictionetEngineIp.Groups.wire_be32
 public import FictionetEngineIp.Groups.pmtu_sent_len

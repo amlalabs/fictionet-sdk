@@ -19,6 +19,7 @@ public import FictionetEngineIp.Groups.engine_Sent
 public import FictionetEngineIp.Groups.engine_Recent
 public import FictionetEngineIp.Groups.types_Links
 public import FictionetEngineIp.Groups.types_Rows
+public import FictionetEngineIp.Groups.engine_IdStamps
 public import FictionetEngineIp.Groups.types_Address_same
 public import FictionetEngineIp.Groups.types_Rows_impl_len
 public import FictionetEngineIp.Groups.engine_copy_route
@@ -50,14 +51,16 @@ def engine.Ip.reroute_loop
   (i : Std.Usize) :
   Result (Std.U64 × Std.U64 × Std.U8 × Std.U8 ×
     (fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20) × Std.U64
-    × Std.U64 × (fictionet_core.queue.Queue (engine.Output B) Q) ×
+    × Std.U64 × (fictionet_core.queue.Queue engine.Pending Q) ×
+    (fictionet_core.queue.Queue (engine.Output B) Q) ×
     (fictionet_core.queue.Queue (engine.Frame B) Q) ×
     (fictionet_core.deque.Deque (engine.IcmpOutgoing B) Q) × (types.Links
-    (engine.Delivery B) Q) × types.Chain × (Array Std.U64 Q) × Std.U64 ×
-    (types.Links (engine.Reassembly B) S) × types.Chain × (types.Links
+    (engine.Delivery B) Q) × types.Chain × (Array Std.U64 Q) × (Array
+    Std.U64 Q) × Std.U64 × Std.U64 × (Array (Option (engine.Delivery B)) Q)
+    × (types.Links (engine.Reassembly B) S) × types.Chain × (types.Links
     (engine.Fragment B) F) × (fictionet_core.deque.Deque engine.Recent H) ×
-    (fictionet_core.deque.Deque (engine.Sent B) H) × (types.Rows
-    engine.PathMtu H) × (types.Rows engine.Route H) × (types.Rows
+    (engine.IdStamps H) × (fictionet_core.deque.Deque (engine.Sent B) H) ×
+    (types.Rows engine.PathMtu H) × (types.Rows engine.Route H) × (types.Rows
     types.Address H) × config.Config)
   := do
   let i1 ← types.Rows.impl.len self.routes
@@ -74,11 +77,11 @@ def engine.Ip.reroute_loop
     engine.Ip.reroute_loop bufferBufferInst self1 old new i2
   else
     ok (self.now, self.storage, self.ttl, self.hop_limit, self.ids,
-      self.error_credit, self.error_send_credit, self.received,
+      self.error_credit, self.error_send_credit, self.received, self.outputs,
       self.transmitted, self.icmp, self.delivered, self.delivered_chain,
-      self.serials, self.next_serial, self.slots, self.slot_chain,
-      self.fragments, self.recent, self.sent, self.paths, self.routes,
-      self.failed, self.config)
+      self.serials, self.charges, self.next_serial, self.handed, self.parked,
+      self.slots, self.slot_chain, self.fragments, self.recent, self.id_stamps,
+      self.sent, self.paths, self.routes, self.failed, self.config)
 partial_fixpoint
 
 /-- [fictionet_engine_ip::engine::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::reroute]:
@@ -89,8 +92,8 @@ def engine.Ip.reroute
   (self : engine.Ip B Q S F H) (old : types.Address) (new : types.Address) :
   Result (engine.Ip B Q S F H)
   := do
-  let (i, i1, i2, i3, s, i4, i5, q, q1, d, l, c, a, i6, l1, c1, l2, d1, d2, r,
-    r1, r2, c2) ←
+  let (i, i1, i2, i3, s, i4, i5, q, q1, q2, d, l, c, a, a1, i6, i7, a2, l1, c1,
+    l2, d1, is, d2, r, r1, r2, c2) ←
     engine.Ip.reroute_loop bufferBufferInst self old new 0#usize
   ok
     {
@@ -102,16 +105,21 @@ def engine.Ip.reroute
       error_credit := i4,
       error_send_credit := i5,
       received := q,
-      transmitted := q1,
+      outputs := q1,
+      transmitted := q2,
       icmp := d,
       delivered := l,
       delivered_chain := c,
       serials := a,
+      charges := a1,
       next_serial := i6,
+      handed := i7,
+      parked := a2,
       slots := l1,
       slot_chain := c1,
       fragments := l2,
       recent := d1,
+      id_stamps := is,
       sent := d2,
       paths := r,
       routes := r1,
