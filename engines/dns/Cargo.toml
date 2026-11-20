@@ -16,6 +16,8 @@ fictionet-core = { path = "../../core" }
 [dev-dependencies]
 divan = "0.1"
 fictionet-bench-support = { path = "../../bench-support" }
+fictionet-codec = { path = "../../codec" }
+fictionet-proto-dns = { path = "../../protocols/dns" }
 hickory-proto = { version = "=0.26.3", default-features = false, features = ["std"] }
 rand = "0.10"
 

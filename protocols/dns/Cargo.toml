@@ -15,5 +15,11 @@ fictionet-codec = { path = "../../codec" }
 fictionet-core = { path = "../../core" }
 
 [dev-dependencies]
+divan = "0.1"
+fictionet-bench-support = { path = "../../bench-support" }
 hickory-proto = { version = "0.26.3", default-features = false, features = ["std", "dnssec-ring"] }
 octets = "0.3.7"
+
+[[bench]]
+name = "reference"
+harness = false
