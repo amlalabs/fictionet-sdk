@@ -7,6 +7,7 @@ public import FictionetCodec.Groups.ascii_wide_loop
 public import FictionetProtoHttp1.Groups.http1_class_at
 public import FictionetProtoHttp1.Groups.http1_class_tail
 public import FictionetProtoHttp1.Groups.http1_class_LANE
+public import FictionetProtoHttp1.Groups.http1_class_Lanes
 public import FictionetProtoHttp1.Groups.http1_class_in_lane
 public import FictionetProtoHttp1.Groups.http1_class_BLOCK
 @[expose] public section
@@ -26,32 +27,33 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
-/-- [fictionet_proto_http1::http1::class::scan]: loop 0:
+/-- [fictionet_proto_http1::http1::class::scan_by]: loop 0:
     Source: 'protocols/http1/src/http1/class.rs' -/
 @[rust_loop]
-def http1.class.scan_loop
+def http1.class.scan_by_loop
   {C : Type _} (fictionet_codecasciiClassInst : fictionet_codec.ascii.Class C)
-  (rest : Slice Std.U8) (last : Std.Usize) (n : Std.Usize) :
+  (lanes : http1.class.Lanes) (rest : Slice Std.U8) (last : Std.Usize)
+  (n : Std.Usize) :
   Result Std.Usize
   := do
   if n < last
   then
-    let count ← http1.class.lane fictionet_codecasciiClassInst rest n
+    let count ← http1.class.lane fictionet_codecasciiClassInst rest n lanes
     if count < http1.class.LANE
     then lift (core.num.Usize.wrapping_add n count)
     else
       let n1 ← lift (core.num.Usize.wrapping_add n http1.class.LANE)
-      http1.class.scan_loop fictionet_codecasciiClassInst rest last n1
+      http1.class.scan_by_loop fictionet_codecasciiClassInst lanes rest last n1
   else
-    let i ← http1.class.lane fictionet_codecasciiClassInst rest last
+    let i ← http1.class.lane fictionet_codecasciiClassInst rest last lanes
     lift (core.num.Usize.wrapping_add last i)
 partial_fixpoint
 
-/-- [fictionet_proto_http1::http1::class::scan]:
+/-- [fictionet_proto_http1::http1::class::scan_by]:
     Source: 'protocols/http1/src/http1/class.rs' -/
-def http1.class.scan
+def http1.class.scan_by
   {C : Type _} (fictionet_codecasciiClassInst : fictionet_codec.ascii.Class C)
-  (bytes : Slice Std.U8) («from» : Std.Usize) :
+  (bytes : Slice Std.U8) («from» : Std.Usize) (lanes : http1.class.Lanes) :
   Result Std.Usize
   := do
   let rest ← http1.class.tail bytes «from»
@@ -79,6 +81,27 @@ def http1.class.scan
       else
         let i3 := Slice.len rest
         let last ← lift (core.num.Usize.wrapping_sub i3 http1.class.LANE)
-        http1.class.scan_loop fictionet_codecasciiClassInst rest last 0#usize
+        http1.class.scan_by_loop fictionet_codecasciiClassInst lanes rest last
+          0#usize
+
+/-- [fictionet_proto_http1::http1::class::scan]:
+    Source: 'protocols/http1/src/http1/class.rs' -/
+def http1.class.scan
+  {C : Type _} (fictionet_codecasciiClassInst : fictionet_codec.ascii.Class C)
+  (bytes : Slice Std.U8) («from» : Std.Usize) :
+  Result Std.Usize
+  := do
+  http1.class.scan_by fictionet_codecasciiClassInst bytes «from»
+    http1.class.Lanes.Masked
+
+/-- [fictionet_proto_http1::http1::class::scan_listed]:
+    Source: 'protocols/http1/src/http1/class.rs' -/
+def http1.class.scan_listed
+  {C : Type _} (fictionet_codecasciiClassInst : fictionet_codec.ascii.Class C)
+  (bytes : Slice Std.U8) («from» : Std.Usize) :
+  Result Std.Usize
+  := do
+  http1.class.scan_by fictionet_codecasciiClassInst bytes «from»
+    http1.class.Lanes.Listed
 
 end fictionet_proto_http1
