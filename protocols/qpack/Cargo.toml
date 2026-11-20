@@ -19,4 +19,10 @@ fictionet-proto-huffman = { path = "../huffman" }
 fictionet-proto-prefix-int = { path = "../prefix-int" }
 
 [dev-dependencies]
+divan = "0.1"
+fictionet-bench-support = { path = "../../bench-support" }
 quiche = { version = "0.30.1", features = ["internal", "sfv"] }
+
+[[bench]]
+name = "qifs"
+harness = false

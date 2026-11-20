@@ -16,4 +16,10 @@ fictionet-core = { path = "../../core" }
 fictionet-proto-quic = { path = "../quic" }
 
 [dev-dependencies]
+divan = "0.1"
+fictionet-bench-support = { path = "../../bench-support" }
 quiche = { version = "0.30.1", features = ["internal", "sfv"] }
+
+[[bench]]
+name = "frames"
+harness = false
