@@ -8,8 +8,10 @@
 use fictionet_codec::parse::Bytewise;
 use fictionet_codec::parse::Span;
 use fictionet_codec::view::{Name as ViewName, Place, Value, View};
-use fictionet_codec::{Emit, Fed, Flaw, Layout, Parse, layout};
+use fictionet_codec::{Emit, Fed, Flaw, Layout, Parse};
 use fictionet_core::{SM, Source, Time};
+use fictionet_pz::network_endian::U16;
+use fictionet_pz::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 /// DNS wire parsing or emission error.
@@ -55,40 +57,99 @@ impl From<Flaw> for Error {
     }
 }
 
-layout! {
-    /// The twelve header octets as sent. The reserved Z bit is read as it
-    /// is: RFC 1035 section 4.1.1 and RFC 6895 section 2 bind senders, and
-    /// `Message::emitter` keeps it zero.
-    pub struct Header else Error {
-        /// Transaction identifier.
-        id: u16 be,
-        /// Message flags and response status.
-        flags: u16 be,
-        /// Number of entries in the question section.
-        questions: u16 be,
-        /// Number of records in the answer section.
-        answers: u16 be,
-        /// Number of records in the authority section.
-        authorities: u16 be,
-        /// Number of records in the additional section.
-        additionals: u16 be,
+/// The twelve header octets as sent (RFC 1035 section 4.1.1). The reserved
+/// Z bit is read as it is: RFC 1035 section 4.1.1 and RFC 6895 section 2
+/// bind senders, and `Message::emitter` keeps it zero.
+#[derive(
+    FromBytes, IntoBytes, KnownLayout, Immutable, Unaligned, Clone, Copy, Debug, PartialEq, Eq,
+)]
+#[repr(C)]
+pub struct Header {
+    /// Transaction identifier.
+    pub id: U16,
+    /// Message flags and response status.
+    pub flags: U16,
+    /// Number of entries in the question section.
+    pub questions: U16,
+    /// Number of records in the answer section.
+    pub answers: U16,
+    /// Number of records in the authority section.
+    pub authorities: U16,
+    /// Number of records in the additional section.
+    pub additionals: U16,
+}
+
+impl Header {
+    /// The header of the six fields.
+    #[inline]
+    #[must_use]
+    pub const fn new(
+        id: u16,
+        flags: u16,
+        questions: u16,
+        answers: u16,
+        authorities: u16,
+        additionals: u16,
+    ) -> Self {
+        Self {
+            id: U16::new(id),
+            flags: U16::new(flags),
+            questions: U16::new(questions),
+            answers: U16::new(answers),
+            authorities: U16::new(authorities),
+            additionals: U16::new(additionals),
+        }
+    }
+
+    // Each field of the header written at `at`, as a view shows it.
+    fn show<V: View>(&self, at: usize, view: &mut V) {
+        view.open(
+            ViewName::Is("header"),
+            Span {
+                start: at,
+                end: at.saturating_add(12),
+            },
+        );
+        show_u16(view, "id", at, self.id);
+        show_u16(view, "flags", at.saturating_add(2), self.flags);
+        show_u16(view, "questions", at.saturating_add(4), self.questions);
+        show_u16(view, "answers", at.saturating_add(6), self.answers);
+        show_u16(view, "authorities", at.saturating_add(8), self.authorities);
+        show_u16(view, "additionals", at.saturating_add(10), self.additionals);
+        view.close();
     }
 }
 
-layout! {
-    /// Internet A RDATA, in network order.
-    pub struct A {
-        /// IPv4 address octets.
-        address: [u8; 4],
-    }
+// A two-octet field at `at`, as a view shows it.
+fn show_u16<V: View>(view: &mut V, name: &'static str, at: usize, value: U16) {
+    view.field(
+        ViewName::Is(name),
+        Span {
+            start: at,
+            end: at.saturating_add(2),
+        },
+        Value::Number(u128::from(value.get())),
+    );
 }
 
-layout! {
-    /// Internet AAAA RDATA, in network order.
-    pub struct Aaaa {
-        /// IPv6 address octets.
-        address: [u8; 16],
-    }
+/// Internet A RDATA, in network order (RFC 1035 section 3.4.1).
+#[derive(
+    FromBytes, IntoBytes, KnownLayout, Immutable, Unaligned, Clone, Copy, Debug, PartialEq, Eq,
+)]
+#[repr(C)]
+pub struct A {
+    /// IPv4 address octets.
+    pub address: [u8; 4],
+}
+
+/// Internet AAAA RDATA, in network order (RFC 3596 section 2.2).
+#[derive(
+    FromBytes, IntoBytes, KnownLayout, Immutable, Unaligned, Clone, Copy, Debug, PartialEq, Eq,
+)]
+#[repr(C)]
+pub struct Aaaa {
+    /// IPv6 address octets.
+    pub address: [u8; 16],
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -913,14 +974,14 @@ impl Message<'_> {
         if self.flags & 0x0040 != 0 {
             return Err(Error::Flags);
         }
-        let header = Header {
-            id: self.id,
-            flags: self.flags,
-            questions: u16::try_from(self.questions.len()).map_err(|_| Error::Length)?,
-            answers: u16::try_from(self.answers.len()).map_err(|_| Error::Length)?,
-            authorities: u16::try_from(self.authorities.len()).map_err(|_| Error::Length)?,
-            additionals: u16::try_from(self.additionals.len()).map_err(|_| Error::Length)?,
-        };
+        let header = Header::new(
+            self.id,
+            self.flags,
+            u16::try_from(self.questions.len()).map_err(|_| Error::Length)?,
+            u16::try_from(self.answers.len()).map_err(|_| Error::Length)?,
+            u16::try_from(self.authorities.len()).map_err(|_| Error::Length)?,
+            u16::try_from(self.additionals.len()).map_err(|_| Error::Length)?,
+        );
         let chains = &mut scratch.chains;
         chains.build(bytes, 0);
         let mut opt = false;
@@ -1937,14 +1998,14 @@ impl ReadMessage {
     // message.
     fn fixed_done(&mut self, fixed: &[u8]) -> Result<(), Error> {
         if matches!(self.stage, Stage::Header) {
-            let Some((header, _)) = Header::read(fixed) else {
+            let Ok((header, _)) = Header::read_from_prefix(fixed) else {
                 return Err(Flaw::Cut.into());
             };
             self.counts = [
-                header.questions,
-                header.answers,
-                header.authorities,
-                header.additionals,
+                header.questions.get(),
+                header.answers.get(),
+                header.authorities.get(),
+                header.additionals.get(),
             ];
             self.advance();
             self.out = Some(Ok(if matches!(self.stage, Stage::Done) {
@@ -2236,13 +2297,7 @@ impl Parse for ReadMessage {
     fn show<V: View>(&self, found: &Event, place: Place<'_>, view: &mut V) {
         let (name, kind, class) = match found {
             Event::Header(header) => {
-                Header::show(
-                    header,
-                    ViewName::Is("header"),
-                    place.at.start,
-                    place.input,
-                    view,
-                );
+                header.show(place.at.start, view);
                 return;
             }
             Event::Question(question) => {
@@ -2332,16 +2387,7 @@ impl Piece {
         written: usize,
     ) -> Option<(usize, bool)> {
         match *self {
-            Self::Header(header) => {
-                let [i0, i1] = header.id.to_be_bytes();
-                let [f0, f1] = header.flags.to_be_bytes();
-                let [q0, q1] = header.questions.to_be_bytes();
-                let [a0, a1] = header.answers.to_be_bytes();
-                let [n0, n1] = header.authorities.to_be_bytes();
-                let [d0, d1] = header.additionals.to_be_bytes();
-                let part = [i0, i1, f0, f1, q0, q1, a0, a1, n0, n1, d0, d1];
-                Some(copy_fixed(&part, at, out, written))
-            }
+            Self::Header(header) => Some(copy_fixed(&header.pz_write(), at, out, written)),
             Self::Question { kind, class } => {
                 let [k0, k1] = kind.to_be_bytes();
                 let [c0, c1] = class.to_be_bytes();
@@ -3044,35 +3090,38 @@ mod tests {
     }
 
     #[test]
-    fn fixed_headers_and_addresses_roundtrip_at_every_cut() -> Result<(), Error> {
+    fn fixed_headers_and_addresses_roundtrip_at_every_cut() {
+        fn roundtrip<T>(value: T, wire: &[u8])
+        where
+            T: FromBytes + PartialEq + core::fmt::Debug,
+        {
+            let mut joined = wire.to_vec();
+            joined.extend([42; 3]);
+            assert_eq!(T::read_from_prefix(&joined), Ok((value, &[42; 3][..])));
+            for cut in 0..wire.len() {
+                assert!(T::read_from_prefix(&wire[..cut]).is_err());
+            }
+        }
         for id in [0, 37, u16::MAX] {
             for flags in [0, 0x0100, 0x8583, 0x0030, 0x780f] {
-                let value = Header {
-                    id,
-                    flags,
-                    questions: 2,
-                    answers: 7,
-                    authorities: 0,
-                    additionals: u16::MAX,
-                };
-                let wire = emit_in(Header::emitter(&value, &[])?, 1);
-                let out = same_however_cut(Header::parser, &wire)?;
-                assert_eq!(out.first().ok_or(Flaw::Cut)?.found(), value);
+                let value = Header::new(id, flags, 2, 7, 0, u16::MAX);
+                let wire = value.as_bytes();
+                assert_eq!(u16::from_be_bytes([wire[0], wire[1]]), id);
+                assert_eq!(u16::from_be_bytes([wire[2], wire[3]]), flags);
+                assert_eq!(u16::from_be_bytes([wire[10], wire[11]]), u16::MAX);
+                roundtrip(value, &wire);
             }
         }
         for address in [[0; 4], [192, 0, 2, 19], [255; 4]] {
             let value = A { address };
-            let wire = emit_in(A::emitter(&value, &[])?, 1);
-            let out = same_however_cut(A::parser, &wire)?;
-            assert_eq!(out.first().ok_or(Flaw::Cut)?.found(), value);
+            assert_eq!(value.as_bytes(), address);
+            roundtrip(value, &value.as_bytes());
         }
         for address in [[0; 16], [0x20; 16], [255; 16]] {
             let value = Aaaa { address };
-            let wire = emit_in(Aaaa::emitter(&value, &[])?, 1);
-            let out = same_however_cut(Aaaa::parser, &wire)?;
-            assert_eq!(out.first().ok_or(Flaw::Cut)?.found(), value);
+            assert_eq!(value.as_bytes(), address);
+            roundtrip(value, &value.as_bytes());
         }
-        Ok(())
     }
 
     fn roundtrip(fields: &Fields) -> Result<Vec<u8>, Error> {
@@ -3090,11 +3139,17 @@ mod tests {
         let Event::Header(header) = header else {
             return Err(Error::Rdata);
         };
-        assert_eq!(header.id, value.id);
-        assert_eq!(usize::from(header.questions), value.questions.len());
-        assert_eq!(usize::from(header.answers), value.answers.len());
-        assert_eq!(usize::from(header.authorities), value.authorities.len());
-        assert_eq!(usize::from(header.additionals), value.additionals.len());
+        assert_eq!(header.id.get(), value.id);
+        assert_eq!(usize::from(header.questions.get()), value.questions.len());
+        assert_eq!(usize::from(header.answers.get()), value.answers.len());
+        assert_eq!(
+            usize::from(header.authorities.get()),
+            value.authorities.len()
+        );
+        assert_eq!(
+            usize::from(header.additionals.get()),
+            value.additionals.len()
+        );
         let mut wanted = Vec::new();
         for question in value.questions {
             wanted.push((None, question.name, question.kind, question.class, 0, None));
@@ -3238,8 +3293,8 @@ mod tests {
         let header = header.ok_or(Flaw::Cut)?;
         let [answers, authorities, additionals] = &records;
         let value = Message {
-            id: header.id,
-            flags: header.flags,
+            id: header.id.get(),
+            flags: header.flags.get(),
             questions: &questions,
             answers,
             authorities,
@@ -3777,7 +3832,7 @@ mod tests {
         let mut zed = wire;
         *zed.get_mut(3).ok_or(Error::Length)? |= 0x40;
         match events(&zed)?.first() {
-            Some(Event::Header(header)) => assert_eq!(header.flags & 0x0040, 0x0040),
+            Some(Event::Header(header)) => assert_eq!(header.flags.get() & 0x0040, 0x0040),
             _ => return Err(Error::Length),
         }
         let mut value = fields.message();
