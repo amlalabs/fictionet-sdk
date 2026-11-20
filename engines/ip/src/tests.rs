@@ -12,7 +12,8 @@ use etherparse::{
 
 use crate::config::MIN_STATE_BUDGET;
 use crate::engine::{
-    delivered_storage, frame_storage, outgoing_storage, output_storage, slot_storage,
+    ID_LANES, Pending, delivered_storage, frame_storage, id_lane, id_row, outgoing_storage,
+    output_storage, parking, slot_storage,
 };
 use crate::send::{beyond, sent_storage, uncountable};
 use crate::{
@@ -184,7 +185,9 @@ fn chain_rows<T, const N: usize>(links: &Links<T, N>, chain: Chain) -> Vec<usize
 fn recount(e: &mut Engine) -> u64 {
     let mut total = 0;
     for row in chain_rows(&e.delivered, e.delivered_chain) {
-        total += delivered_storage(e.delivered.get(row).unwrap());
+        let charge = delivered_storage(e.delivered.get(row).unwrap());
+        assert_eq!(e.charges[row], charge, "the kept charge of row {row}");
+        total += charge;
     }
     assert_eq!(e.delivered.len(), e.delivered_chain.len);
     let mut fragments = 0;
@@ -212,8 +215,26 @@ fn recount(e: &mut Engine) -> u64 {
     for i in 0..e.icmp.len() {
         total += 1 + outgoing_storage(e.icmp.get(i).unwrap());
     }
-    for i in 0..e.recent.len() {
-        total += 1 + e.recent.get(i).unwrap().key.storage();
+    // `Engine` keeps 256 history rows: the newest row of each bucket.
+    let held = e.recent.len();
+    let mut newest = std::vec![[None; ID_LANES]; 256];
+    for i in 0..held {
+        let key = e.recent.get(i).unwrap().key;
+        total += 1 + key.storage();
+        if let Key::V4 { id, .. } = key {
+            let row = id_row::<256>(id);
+            let lane = id_lane::<256>(id);
+            newest[row][lane] = Some(i);
+        }
+    }
+    // `id_stamps` puts each bucket a row holds at its newest row.
+    for (row, lanes) in newest.iter().enumerate() {
+        for (lane, at) in lanes.iter().enumerate() {
+            if let Some(i) = at {
+                let back = e.id_stamps.next.wrapping_sub(e.id_stamps.last[row][lane]);
+                assert_eq!(usize::from(back), held - i, "bucket {row} {lane}");
+            }
+        }
     }
     for i in 0..e.sent.len() {
         total += sent_storage(e.sent.get(i).unwrap());
@@ -229,15 +250,31 @@ fn recount(e: &mut Engine) -> u64 {
     for i in 0..e.failed.len() {
         total += 1 + e.failed.get(i).unwrap().octets();
     }
-    // The two queues without a peek: take every item and put it back.
-    let mut outputs = Vec::new();
-    while let Some(o) = e.received.pop() {
-        total += 1 + output_storage(&o);
-        outputs.push(o);
+    // The upper queue: a delivery is kept once, in its row or parked, and
+    // counts once more for its place in the queue; the deliveries waiting
+    // there are the serials from `handed` on, one after another.
+    let mut outs = 0;
+    let mut serial = e.handed;
+    for i in 0..e.received.len() {
+        match e.received.get(i).unwrap() {
+            Pending::Out => {
+                total += 1 + output_storage(e.outputs.get(outs).unwrap());
+                outs += 1;
+            }
+            Pending::Deliver(h) => {
+                assert_eq!(h.serial, serial, "waiting deliveries in serial order");
+                serial += 1;
+                let row = e.delivered_at(*h);
+                total += if row < 64 {
+                    delivered_storage(e.delivered.get(row).unwrap())
+                } else {
+                    delivered_storage(e.parked[parking(h.serial, 64)].as_ref().unwrap())
+                };
+            }
+        }
     }
-    for o in outputs {
-        assert!(e.received.push(o).is_ok());
-    }
+    assert_eq!(serial, e.next_serial, "every delivery after `handed` waits");
+    assert_eq!(outs, e.outputs.len());
     let mut frames = Vec::new();
     while let Some(f) = e.transmitted.pop() {
         total += 1 + frame_storage(&f);
@@ -293,6 +330,64 @@ fn frame_bytes(f: &crate::Frame<Buf>) -> Vec<u8> {
     let mut out = f.head[..f.head_len as usize].to_vec();
     out.extend_from_slice(f.body.bytes());
     out
+}
+
+/// A transport may release a delivery by its handle before it takes the
+/// delivery from the upper queue (`IpSpec.Machine.release` does not look at
+/// the queue). The delivery still goes up, whole, in its place in the queue,
+/// and its handle names nothing once taken. Rounds of many deliveries, some
+/// released early and in any order, wrap the serials past the parking slots
+/// many times.
+#[test]
+fn a_delivery_released_before_it_is_taken_still_goes_up() {
+    let mut rng = Rng(0x0e1e_a5ed_0000_0001);
+    let mut e = engine();
+    for _ in 0..40 {
+        let count = 1 + rng.below(64) as usize;
+        let mut sent = Vec::new();
+        for _ in 0..count {
+            let payload = rng.sized(0, 600);
+            let source = remote4(&mut rng);
+            let packet = ipv4_datagram(&mut rng, source, IpNumber::UDP, &payload);
+            assert!(e.step(Message::Packet4(buf(packet), LinkCast::Unicast)));
+            sent.push(payload);
+        }
+        assert_eq!(recount(&mut e), e.storage());
+        // The handles the queued deliveries carry, as the transport could
+        // name them before taking them: row and serial.
+        let mut early = Vec::new();
+        for i in 0..e.received.len() {
+            if let Some(Pending::Deliver(h)) = e.received.get(i) {
+                if rng.below(2) == 0 {
+                    early.push(*h);
+                }
+            }
+        }
+        while !early.is_empty() {
+            let h = early.swap_remove(rng.below(early.len() as u64) as usize);
+            assert!(e.step(Message::ReleaseDelivery(h)));
+            assert_eq!(e.delivered_at(h), END);
+            assert_eq!(recount(&mut e), e.storage());
+        }
+        for payload in &sent {
+            match e.take_received() {
+                Some(Output::Deliver(d, handle)) => {
+                    assert_eq!(d.payload.bytes(), &payload[..]);
+                    if e.delivered_at(handle) < 64 {
+                        assert!(e.step(Message::ReleaseDelivery(handle)));
+                    } else {
+                        // Released early: a second release finds nothing.
+                        assert!(!e.step(Message::ReleaseDelivery(handle)));
+                    }
+                    assert_eq!(e.delivered_at(handle), END);
+                }
+                _ => panic!("a delivery released early did not go up"),
+            }
+            assert_eq!(recount(&mut e), e.storage());
+        }
+        assert!(e.take_received().is_none());
+        assert_eq!(e.storage(), 0);
+    }
 }
 
 #[test]
@@ -744,6 +839,60 @@ fn a_send_range_past_its_buffer_sends_the_octets_it_reaches() {
         let ip = Ipv4Slice::from_slice(&bytes).unwrap();
         assert_eq!(ip.header().ihl(), 5);
         assert_eq!(ip.payload().payload, sent);
+        assert_eq!(recount(&mut e), e.storage());
+    }
+}
+
+/// The stamps of Identifications in use (`id_stamps`) follow the history as
+/// rows come and expire, across many tuples, and a send never takes an
+/// Identification in use for its tuple (RFC 6864 4.3).
+#[test]
+fn the_identification_index_follows_the_history() {
+    let mut rng = Rng(0x1d1d_0000_0000_0007);
+    let mut e = engine();
+    let life = e.config.mdl();
+    let mut now = 0u64;
+    // When each (peer, Identification) was last taken.
+    let mut taken = std::collections::HashMap::new();
+    for _ in 0..3000 {
+        now += rng.below(life / 200);
+        assert!(e.step(Message::Tick(now)));
+        let peer = [192, 0, 2, 2 + rng.below(6) as u8];
+        let payload = rng.sized(1, 60);
+        let request = Send {
+            source: Address::V4(u32::from_be_bytes(HOST4)),
+            destination: Address::V4(u32::from_be_bytes(peer)),
+            protocol: 17,
+            tos: 0,
+            hop_limit: Some(9),
+            dont_fragment: false,
+            options: empty(),
+            payload: Held {
+                buf: buf(payload.clone()),
+                span: fictionet_codec::parse::Span {
+                    start: 0,
+                    end: payload.len(),
+                },
+            },
+            receiver_limit: None,
+            initializing: false,
+        };
+        if e.step(Message::Send(request)) {
+            if let Some(frame) = e.take_transmitted() {
+                let bytes = frame_bytes(&frame);
+                let id = Ipv4Slice::from_slice(&bytes)
+                    .unwrap()
+                    .header()
+                    .identification();
+                if let Some(at) = taken.insert((peer, id), now) {
+                    assert!(
+                        now - at >= life,
+                        "{id} reused for {peer:?} after {}",
+                        now - at
+                    );
+                }
+            }
+        }
         assert_eq!(recount(&mut e), e.storage());
     }
 }
@@ -2673,6 +2822,8 @@ fn last_free_identification() {
                     at: 0,
                 };
                 assert!(e.recent.push_back(kept).is_ok());
+                // The engine counts every row it keeps (`take_id`).
+                e.stamp_id(&kept.key);
             }
         }
         e

@@ -336,6 +336,55 @@ theorem fits_after_with {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B
     reassembly.Ip.fits_after inst (freedOf t l ch f t.storage) a b =
       reassembly.Ip.fits_after inst t a b := rfl
 
+/-- What `hand_up` does to the two queues it reads and writes. -/
+def handUp {Q : Usize} (received : fictionet_core.queue.Queue engine.Pending Q)
+    (outputs : fictionet_core.queue.Queue (engine.Output B) Q) (o : engine.Output B) :
+    Result (Bool × fictionet_core.queue.Queue engine.Pending Q ×
+      fictionet_core.queue.Queue (engine.Output B) Q) := do
+  let i ← fictionet_core.queue.Queue.impl.len received
+  if i >= Q then ok (false, received, outputs)
+  else
+    let p ← fictionet_core.queue.Queue.push outputs o
+    match p.1 with
+    | core.result.Result.Ok _ =>
+      let p1 ← fictionet_core.queue.Queue.push received engine.Pending.Out
+      ok (true, p1.2, p.2)
+    | core.result.Result.Err _ => ok (false, received, p.2)
+
+/-- A pair bound in a translation is read through its two projections. -/
+theorem uncurry_proj {α β γ : Type} (g : α → β → γ) (p : α × β) :
+    Std.uncurry g p = g p.1 p.2 := by
+  cases p
+  simp
+
+/-- Two runs that differ only in what they carry along (other slot tables and
+fragments table, or a whole engine against its two queues): peel the binds
+they share, case by case, until both end in the same `ok`. -/
+local macro "same_run" : tactic =>
+  `(tactic| repeat' (first
+    | rfl
+    | (simp only [Bool.false_eq_true, ↓reduceIte, Std.bind_assoc, bind_ok, uncurry_proj,
+        reslot_bind, reslot_ite, reslot_ok])
+    | (refine congrArg _ (funext fun _ => ?_))
+    | split))
+
+/-- `hand_up` reads and writes the two queues only: the rest of the engine is
+carried through as it was. -/
+theorem hand_up_split {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    (u : engine.Ip B Q S F H) (o : engine.Output B) :
+    engine.Ip.hand_up inst u o =
+      Std.bind (handUp u.received u.outputs o)
+        (fun p => ok (p.1, { u with received := p.2.1, outputs := p.2.2 })) := by
+  unfold engine.Ip.hand_up handUp
+  simp only [uncurry_proj, Std.bind_assoc]
+  refine congrArg _ (funext fun i => ?_)
+  split
+  · same_run
+  · rw [Std.bind_assoc]
+    refine congrArg _ (funext fun p => ?_)
+    obtain ⟨r, q⟩ := p
+    cases r <;> same_run
+
 theorem emit_freeing_with {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
     (t : engine.Ip B Q S F H) (l : types.Links (engine.Reassembly B) S) (ch : types.Chain)
     (f : types.Links (engine.Fragment B) F) (endS : types.END ≥ S) (o : engine.Output B) :
@@ -343,26 +392,8 @@ theorem emit_freeing_with {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer
       reslot l ch f (engine.Ip.emit_freeing inst t o types.END) := by
   unfold engine.Ip.emit_freeing
   simp only [slot_charge_end_of inst _ endS, free_slot_end_of inst _ endS, fits_after_with,
-    bind_ok, reslot_bind, reslot_ite, reslot_ok]
-  refine congrArg _ (funext fun i => ?_)
-  refine congrArg _ (funext fun charge => ?_)
-  refine congrArg _ (funext fun i1 => ?_)
-  split
-  · rfl
-  · refine congrArg _ (funext fun b => ?_)
-    split
-    · refine congrArg _ (funext fun p => ?_)
-      obtain ⟨r, q⟩ := p
-      cases r with
-      | Ok a =>
-        show Std.bind (t.storage + charge) _ = reslot l ch f (Std.bind (t.storage + charge) _)
-        rw [reslot_bind]
-        simp only [reslot_ok]
-      | Err a =>
-        show _ = reslot l ch f (ok _)
-        rw [reslot_ok]
-        rfl
-    · rfl
+    hand_up_split, Std.bind_assoc, bind_ok, reslot_bind, reslot_ite, reslot_ok]
+  same_run
 
 theorem outgoing_with {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
     (t : engine.Ip B Q S F H) (l : types.Links (engine.Reassembly B) S) (ch : types.Chain)
@@ -413,8 +444,7 @@ theorem deliver_with {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Dr
       · refine congrArg _ (funext fun i2 => ?_)
         refine congrArg _ (funext fun b1 => ?_)
         split
-        · refine congrArg _ (funext fun kept => ?_)
-          refine congrArg _ (funext fun p => ?_)
+        · refine congrArg _ (funext fun p => ?_)
           obtain ⟨pushed, l', c'⟩ := p
           cases pushed with
           | Ok row =>
@@ -422,6 +452,8 @@ theorem deliver_with {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Dr
               reslot l ch f (Std.bind (Array.update t.serials row t.next_serial) _)
             rw [reslot_bind]
             refine congrArg _ (funext fun a => ?_)
+            rw [reslot_bind]
+            refine congrArg _ (funext fun a1 => ?_)
             rw [reslot_bind]
             refine congrArg _ (funext fun i4 => ?_)
             rw [reslot_bind]
@@ -659,33 +691,7 @@ theorem put_estimate_with {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer
     · rfl
     · refine congrArg _ (funext fun b1 => ?_)
       split
-      · split
-        · rw [Std.bind_assoc, Std.bind_assoc]
-          refine congrArg _ (funext fun p => ?_)
-          obtain ⟨_, r⟩ := p
-          show Std.bind (ok _) _ = Std.bind (ok _) _
-          rw [bind_ok, bind_ok]
-          refine congrArg _ (funext fun p => ?_)
-          obtain ⟨_, r'⟩ := p
-          show Std.bind _ _ = reslot l ch f (Std.bind _ _)
-          rw [reslot_bind]
-          refine congrArg _ (funext fun q => ?_)
-          rw [reslot_bind]
-          refine congrArg _ (funext fun q1 => ?_)
-          rw [reslot_bind]
-          refine congrArg _ (funext fun i7 => ?_)
-          rw [reslot_ok]
-        · rw [bind_ok, bind_ok]
-          refine congrArg _ (funext fun p => ?_)
-          obtain ⟨_, r'⟩ := p
-          show Std.bind _ _ = reslot l ch f (Std.bind _ _)
-          rw [reslot_bind]
-          refine congrArg _ (funext fun q => ?_)
-          rw [reslot_bind]
-          refine congrArg _ (funext fun q1 => ?_)
-          rw [reslot_bind]
-          refine congrArg _ (funext fun i7 => ?_)
-          rw [reslot_ok]
+      · cases noticed <;> cases error <;> (try simp only [hand_up_split]) <;> same_run
       · rfl
 
 theorem too_big6_with {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)

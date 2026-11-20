@@ -275,7 +275,7 @@ theorem emit_freeing_freed {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffe
       fromFreed s (engine.Ip.emit_freeing inst s1 o types.END) := by
   obtain ⟨c, l, ch, f, v, hc, le, hfree, rfl, hv⟩ := fr
   obtain ⟨xs, held, -, -, -⟩ := rel.received
-  obtain ⟨n, hn, hnv⟩ := QueueProofs.len_spec s.received xs held
+  obtain ⟨n, hn, hnv⟩ := Upper.len_spec bytes s xs held
   unfold engine.Ip.emit_freeing
   simp only [hn, bind_ok, hc, slot_charge_end bytes inst _ m1 rel1,
     free_slot_end bytes inst _ m1 rel1, hfree,
@@ -283,9 +283,10 @@ theorem emit_freeing_freed {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffe
     fromFreed_ok]
   by_cases full : n ≥ Q
   · simp [full]
-  obtain ⟨r, q, push, cases⟩ := QueueProofs.push_spec s.received xs held o
-  rcases cases with ⟨-, rfl, -⟩ | ⟨long, -, -⟩
-  · simp [full, push]
+  obtain ⟨r, t, hu, cases⟩ := hand_up_spec bytes inst
+    { s with slots := l, slot_chain := ch, fragments := f, storage := v } xs held o
+  rcases cases with ⟨-, rfl, -, -⟩ | ⟨long, -, -⟩
+  · simp [full, hu]
   · exfalso
     exact full ((UScalar.le_equiv _ _).mpr (by omega))
 

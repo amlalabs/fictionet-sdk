@@ -8,7 +8,7 @@ public import FictionetEngineIp.Groups.types_Address
 public import FictionetEngineIp.Groups.engine_Report
 public import FictionetEngineIp.Groups.engine_Quote
 public import FictionetEngineIp.Groups.engine_IcmpOut
-public import FictionetEngineIp.Groups.types_Rows
+public import FictionetEngineIp.Groups.engine_IdStamps
 public import FictionetEngineIp.Groups.types_Address_octets
 public import FictionetEngineIp.Groups.types_Held_bytes
 public import FictionetEngineIp.Groups.engine_outgoing_storage

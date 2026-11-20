@@ -755,7 +755,7 @@ theorem transmit_fragments4_any : TransmitFragments4Any bytes := by
     rw [costSum] at chargev
     omega
   obtain ⟨txs, htx, hmtx, txin⟩ := rel.transmitted
-  obtain ⟨rxs, hrx, hmr, -, -⟩ := rel.recent
+  obtain ⟨rxs, ⟨hrx, hcx⟩, hmr, -, -⟩ := rel.recent
   obtain ⟨xs, hxs, hmxs⟩ := rel.routes
   -- The engine checks exactly the storage and rows of this successor.
   have fitsIff : (m.sentFragments4 (conf s.config Q S F H) req id.val packets
@@ -813,8 +813,8 @@ theorem transmit_fragments4_any : TransmitFragments4Any bytes := by
       rw [hroom]; exact congrArg ok (decide_eq_true ⟨r1, r2, r3, r4⟩)
     obtain ⟨rts, hadd, hrts⟩ := add_route_spec inst
       { s with icmp := X, storage := Y } xs hxs hp.added r4
-    obtain ⟨rcq, ids', htake, hrcq, hinv, hview⟩ := take_id_spec inst
-      { s with icmp := X, storage := Y, routes := rts } rxs hrx
+    obtain ⟨rcq, uq, ids', htake, hrcq, hinv, hview⟩ := take_id_spec inst
+      { s with icmp := X, storage := Y, routes := rts } rxs hrx hcx
       (some (.V4 src dst h.protocol id)) draws
       (fun _ => by have := r3 rfl; omega) rel.ids.1 (fun _ => by
         change (EntropyProofs.view s.ids).pos + 4 * draws.val ≤ EntropySpec.keystreamLength
@@ -822,7 +822,7 @@ theorem transmit_fragments4_any : TransmitFragments4Any bytes := by
     obtain ⟨q, D, ps, hloop, hq, hD, inps, bps⟩ := transmit_fragments_loop1_spec bytes
       inst laws body icmp hp.next first2 later2 fe le len fr1 fr2 c s.config.discover4
       d.new frs frameRun frameIn c.val 0#u64
-      { s with icmp := X, storage := Y, routes := rts, recent := rcq, ids := ids' }
+      { s with icmp := X, storage := Y, routes := rts, recent := rcq, id_stamps := uq, ids := ids' }
       txs ys (by simp) (by simp) htx (by simpa using r2) hys
     simp only [UScalar.ofNatCore_val_eq, Nat.sub_zero, ← List.range_eq_range'] at hq bps
     have psRows : ps.map (sentRow bytes (2 * (conf s.config Q S F H).mdl)) =
@@ -900,10 +900,10 @@ theorem transmit_fragments4_any : TransmitFragments4Any bytes := by
       · rw [(inps p hp').2.1]
     obtain ⟨v, hv, vv⟩ := account_spec inst
       { s with
-        icmp := X, storage := Y, routes := rts, recent := rcq, ids := ids'
+        icmp := X, storage := Y, routes := rts, recent := rcq, id_stamps := uq, ids := ids'
         transmitted := q, sent := D } released charge releasedle r1
     refine ⟨.Sent, { s with
-      icmp := X, storage := v, routes := rts, recent := rcq
+      icmp := X, storage := v, routes := rts, recent := rcq, id_stamps := uq
       ids := ids', transmitted := q, sent := D }, ?_, rfl, rfl,
       HandlesStep.of_same rfl rfl rfl rfl, fun _ => ?_, fun past => absurd room (by omega)⟩
     · simp only [uncurry_apply_pair, hp1, hp2, hdropped, hkc, hrc, hbase, hcharge, hold, hreleased,
@@ -913,7 +913,7 @@ theorem transmit_fragments4_any : TransmitFragments4Any bytes := by
       · have taken := taken_rows bytes s m rel rxs hrx
           (some (.V4 src dst h.protocol id))
         apply sentFragments4_rel bytes s m rel req id.val packets (addr hp.next) routes
-          rts rcq ids' D q v
+          rts rcq uq ids' D q v
           ⟨xs ++ hp.added.toList, hrts, by
             dsimp only [routes]
             rw [hmxs, List.map_append]; rcases hp.added <;> rfl⟩

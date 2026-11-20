@@ -345,9 +345,42 @@ theorem fits_after_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B
   · intro h
     exact (UScalar.le_equiv _ _).mpr (by omega)
 
+
+/-- A cloned range is the same range of a buffer holding the same octets. -/
+theorem held_clone_spec {Draft : Type} {draft : Draft → List U8} {inst : buffer.Buffer B Draft}
+    (laws : BufferLaws bytes inst draft) (h : types.Held B) :
+    ∃ h', types.Held.Insts.CoreCloneClone.clone inst.corecloneCloneInst h = ok h' ∧
+      h'.span = h.span ∧ bytes h'.buf = bytes h.buf := by
+  obtain ⟨b, hb, hbv⟩ := laws.clone h.buf
+  refine ⟨{ buf := b, span := h.span }, ?_, rfl, hbv⟩
+  unfold types.Held.Insts.CoreCloneClone.clone
+  simp [hb, fictionet_codec.parse.Span.Insts.CoreCloneClone.clone]
+
+/-- A cloned delivery reads as the delivery and its ranges lie in their
+buffers when the delivery's do. -/
+theorem delivery_clone_spec {Draft : Type} {draft : Draft → List U8}
+    {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft) (d : engine.Delivery B)
+    (inside : DeliveryIn bytes d) :
+    ∃ d', engine.Delivery.Insts.CoreCloneClone.clone inst.corecloneCloneInst d = ok d' ∧
+      delivery bytes d' = delivery bytes d ∧ DeliveryIn bytes d' := by
+  obtain ⟨h1, e1, s1, b1⟩ := held_clone_spec bytes laws d.header
+  obtain ⟨h2, e2, s2, b2⟩ := held_clone_spec bytes laws d.payload
+  obtain ⟨h3, e3, s3, b3⟩ := held_clone_spec bytes laws d.invoking
+  refine ⟨{ d with header := h1, payload := h2, invoking := h3 }, ?_, ?_, ?_⟩
+  · unfold engine.Delivery.Insts.CoreCloneClone.clone
+    simp [e1, e2, e3]
+  · simp only [delivery, held, s1, s2, s3, b1, b2, b3]
+  · obtain ⟨i1, i2, i3⟩ := inside
+    refine ⟨?_, ?_, ?_⟩
+    · unfold HeldIn at i1 ⊢; rw [s1, b1]; exact i1
+    · unfold HeldIn at i2 ⊢; rw [s2, b2]; exact i2
+    · unfold HeldIn at i3 ⊢; rw [s3, b3]; exact i3
+
 end Charge
 
 end IpRust
 
 #print axioms IpRust.fits_after_spec
 #print axioms IpRust.ok_of_bind_ok
+#print axioms IpRust.held_clone_spec
+#print axioms IpRust.delivery_clone_spec
