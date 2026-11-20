@@ -727,7 +727,7 @@ theorem fragment6_keep {Draft : Type} {draft : Draft → List U8} {Q S F H : Usi
     intro run full
     refine ⟨_, run, walk6_reported bytes rel call.walk here
       (fun mid' h => receive6_keep_inv h call.walked queueable fits room clean compatible
-        incomplete) rfl (HandlesStep.refl _) (.inr ⟨rfl, ⟨_, .done _ ctrl errs⟩, ?_⟩)⟩
+        incomplete) rfl (HandlesStep.refl _) (r := false) (.inr ⟨rfl, rfl, ⟨_, .done _ ctrl errs⟩, ?_⟩)⟩
     rintro ⟨after, d, fit⟩
     exact full (drainDone after d ▸ fit)
   by_cases alone : released.count.val = 0
