@@ -1047,7 +1047,7 @@ theorem headFrames_iff_of_decodes (ch : Choices) (h : StrictServer ch) (input : 
 
 /-- The framing errors with an exact status: 400 (RFC 9112 6.3 items 4 and 5). -/
 def framingExact : FramingError → Bool
-  | .teNotChunkedFinal | .invalidContentLength | .invalidTransferEncoding => true
+  | .teNotChunkedFinal | .invalidContentLength | .repeatedClRejected | .invalidTransferEncoding => true
   | _ => false
 
 /-- http or https absolute-form with userinfo (RFC 9110 4.2.4). -/

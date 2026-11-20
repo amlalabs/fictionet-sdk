@@ -225,6 +225,7 @@ inductive EndpointInput where
       (parts : List MessagePart) (content : Bytes) (trailers : List Field)
   | framingFailure (role : Recipient) (error : FramingError)
   | answerRequest (input : Http1FramingInput)
+  | afterMessage (http10 : Bool) (input : Http1FramingInput)
   | shortBody (expected received : Nat) (endedOrTimedOut : Bool)
 
 /-- RFC sections cited by `EndpointInput`: each call has exactly one complete
@@ -238,7 +239,7 @@ def EndpointResult : EndpointInput → Type
   | .receiveBws _ | .receiveQuoted _ | .sendMethodContent _ _ _ => Option Bytes
   | .receiveElement _ _ => Option Bytes
   | .applyRequest _ | .resourceAction _ _ _ | .proxyRetry _ _ _ _ |
-      .receiveConnectTarget _ | .forwardInterim _ _ | .answerRequest _ => Bool
+      .receiveConnectTarget _ | .forwardInterim _ _ | .answerRequest _ | .afterMessage _ _ => Bool
   | .requestFieldLimit _ | .sendInterim _ => Option Nat
   | .forwardFields _ _ _ _ _ _ _ _ => Option (List Field × List Field)
   | .generateTrailers _ | .translateFields _ _ _ _ | .deliverCookies _ |
