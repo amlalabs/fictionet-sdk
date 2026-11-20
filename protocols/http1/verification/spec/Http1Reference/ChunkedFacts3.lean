@@ -154,10 +154,10 @@ theorem parseFieldLine_isSome (l : Bytes) : (parseFieldLine l).isSome = fieldHea
     cases hx : x == bColon <;> cases hn : (l.takeWhile isTchar).isEmpty <;>
       cases hv : fieldValueB (dropWsRight (dropWsLeft r)) <;> simp
 
-/-- Joining a continuation line onto a field line. -/
-theorem fieldHeadOk_join (cur l : Bytes) :
-    fieldHeadOk (dropWsRight cur ++ [bSP] ++ dropWsLeft l) = (fieldHeadOk cur && contOk l) := by
-  obtain ⟨w, hw, hwa⟩ := dropWsRight_split cur
+/-- Joining a continuation line onto a field line: `D` is the line without its
+closing whitespace `w`. -/
+theorem fieldHeadOk_join (D w l : Bytes) (hwa : w.all isWsp = true) :
+    fieldHeadOk (D ++ [bSP] ++ dropWsLeft l) = (fieldHeadOk (D ++ w) && contOk l) := by
   have hl : l.takeWhile isWsp ++ dropWsLeft l = l := List.takeWhile_append_dropWhile
   have hla := takeWhile_all isWsp l
   rw [Bool.eq_iff_iff, Bool.and_eq_true, fieldHeadOk_iff, fieldHeadOk_iff]
@@ -186,7 +186,7 @@ theorem fieldHeadOk_join (cur l : Bytes) :
         rw [List.all_append, Bool.and_eq_true] at hv
         simp only [List.all_cons, Bool.and_eq_true] at hv
         refine ⟨⟨n, bs ++ w, ?_, hn, hnt, ?_⟩, ?_⟩
-        · rw [hw, h1]
+        · rw [h1]
           simp
         · rw [List.all_append, hv.1, all_wsp_value hwa]
           rfl
@@ -198,8 +198,7 @@ theorem fieldHeadOk_join (cur l : Bytes) :
       unfold contOk at hcont
       rw [← hl, List.all_append, Bool.and_eq_true] at hcont
       exact hcont.2
-    rw [hc] at hw
-    rcases List.append_eq_append_iff.mp hw.symm with ⟨as, h1, h2⟩ | ⟨bs, h1, h2⟩
+    rcases List.append_eq_append_iff.mp hc with ⟨as, h1, h2⟩ | ⟨bs, h1, h2⟩
     · have hm : bColon ∈ w := by rw [h2]; simp
       have := List.all_eq_true.mp hwa bColon hm
       rw [colon_cls.2.2.2] at this
@@ -217,29 +216,34 @@ theorem fieldHeadOk_join (cur l : Bytes) :
         subst hb
         rw [hv2, List.all_append, Bool.and_eq_true] at hv
         refine ⟨n, bs ++ bSP :: dropWsLeft l, ?_, hn, hnt, ?_⟩
-        · rw [hc, h1]
+        · rw [h1]
           simp
         · rw [List.all_append, hv.1, List.all_cons, sp_value, hdl]
           rfl
 
 /-! ## Lines that decode with obs-fold replaced -/
 
-theorem joined_isSome : ∀ (ls : List Bytes) (cur : Bytes),
-    (parseFieldsFold.parseFieldsStrictJoined (unfoldGo cur ls)).isSome =
-      (fieldHeadOk cur && trailerLinesOk true ls)
-  | [], cur => by
+theorem joined_isSome : ∀ (ls : List Bytes) (acc cur : Bytes),
+    (parseFieldsFold.parseFieldsStrictJoined (unfoldGo acc cur ls)).isSome =
+      (fieldHeadOk (acc ++ cur) && trailerLinesOk true ls)
+  | [], acc, cur => by
     simp only [unfoldGo, parseFieldsFold.parseFieldsStrictJoined, trailerLinesOk, Bool.and_true]
     rw [← parseFieldLine_isSome]
-    cases parseFieldLine cur <;> rfl
-  | l :: ls, cur => by
+    cases parseFieldLine (acc ++ cur) <;> rfl
+  | l :: ls, acc, cur => by
     simp only [unfoldGo, trailerLinesOk, trailerLineOk]
     by_cases hw : startsWs l = true
-    · simp only [hw, ite_true, joined_isSome ls, fieldHeadOk_join, Bool.true_and, Bool.and_assoc]
+    · obtain ⟨w, hcw, hwa⟩ := dropWsRight_split cur
+      have e : acc ++ cur = acc ++ dropWsRight cur ++ w := by
+        rw [List.append_assoc, ← hcw]
+      simp only [hw, ite_true, joined_isSome ls, fieldHeadOk_join (acc ++ dropWsRight cur) w l hwa,
+        ← e, Bool.true_and,
+        Bool.and_assoc]
     · simp only [hw, Bool.false_eq_true, ite_false, parseFieldsFold.parseFieldsStrictJoined]
-      rw [← parseFieldLine_isSome cur]
-      cases parseFieldLine cur with
+      rw [← parseFieldLine_isSome (acc ++ cur)]
+      cases parseFieldLine (acc ++ cur) with
       | none => rfl
-      | some f => simp [joined_isSome ls l]
+      | some f => simp [joined_isSome ls [] l]
 
 theorem lineOk_clean {prev : Bool} {l : Bytes} (h : trailerLineOk prev l = true) :
     bCR ∉ l ∧ bLF ∉ l := by

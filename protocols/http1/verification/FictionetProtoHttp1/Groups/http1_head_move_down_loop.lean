@@ -61,7 +61,7 @@ def http1.head.move_down
 @[rust_loop]
 def http1.head.unfold_loop
   (bytes : Slice Std.U8) (rows : Slice http1.lines.Row) (count : Std.Usize)
-  (kept : Std.Usize) (next : Std.Usize) (i : Std.Usize) :
+  (kept : Std.Usize) (next : Std.Usize) (floor : Std.Usize) (i : Std.Usize) :
   Result (Std.Usize × (Slice Std.U8) × (Slice http1.lines.Row))
   := do
   if i < count
@@ -72,36 +72,35 @@ def http1.head.unfold_loop
     let first ← http1.class.at bytes start
     let i1 ← lift (UScalar.cast .U16 32#u8)
     let i2 ← lift (UScalar.cast .U16 9#u8)
-    let (bytes1, rows1, kept1, next1) ←
+    let (bytes1, rows1, kept1, next1, floor1) ←
       if ((first = i1) || (first = i2)) && (kept != 0#usize)
       then
         do
         let last ← lift (core.num.Usize.wrapping_sub kept 1#usize)
         let joined ← http1.lines.row rows last
-        let i3 ← lift (UScalar.cast .Usize joined.start)
-        let i4 ← lift (UScalar.cast .Usize joined.end)
-        let join ← http1.class.trimmed bytes i3 i4
+        let i3 ← lift (UScalar.cast .Usize joined.end)
+        let join ← http1.class.trimmed bytes floor i3
         let s ← http1.class.part bytes 0#usize «end»
-        let i5 ← http1.class.spaces s start
-        let «from» ← lift (core.num.Usize.wrapping_add start i5)
+        let i4 ← http1.class.spaces s start
+        let «from» ← lift (core.num.Usize.wrapping_add start i4)
         let bytes2 ← http1.class.put bytes join 32#u8
         let «to» ← lift (core.num.Usize.wrapping_add join 1#usize)
         let bytes3 ← http1.head.move_down bytes2 «from» «end» «to»
-        let i6 ← lift (core.num.Usize.wrapping_sub «end» «from»)
-        let i7 ← lift (core.num.Usize.wrapping_add «to» i6)
-        let i8 ← lift (UScalar.cast .U32 i7)
+        let i5 ← lift (core.num.Usize.wrapping_sub «end» «from»)
+        let i6 ← lift (core.num.Usize.wrapping_add «to» i5)
+        let i7 ← lift (UScalar.cast .U32 i6)
         let rows2 ←
           http1.lines.set_row rows last
             {
               joined
                 with
-                «end» := i8,
+                «end» := i7,
                 clean := (joined.clean && line.clean),
                 bare_cr := (joined.bare_cr || line.bare_cr)
             }
-        let i9 ← lift (UScalar.cast .Usize i8)
-        let next2 ← lift (core.num.Usize.wrapping_add i9 2#usize)
-        ok (bytes3, rows2, kept, next2)
+        let i8 ← lift (UScalar.cast .Usize i7)
+        let next2 ← lift (core.num.Usize.wrapping_add i8 2#usize)
+        ok (bytes3, rows2, kept, next2, «to»)
       else
         do
         let bytes2 ← http1.head.move_down bytes start «end» next
@@ -115,9 +114,9 @@ def http1.head.unfold_loop
         let kept2 ← lift (core.num.Usize.wrapping_add kept 1#usize)
         let i7 ← lift (UScalar.cast .Usize i6)
         let next2 ← lift (core.num.Usize.wrapping_add i7 2#usize)
-        ok (bytes2, rows2, kept2, next2)
+        ok (bytes2, rows2, kept2, next2, next)
     let i3 ← lift (core.num.Usize.wrapping_add i 1#usize)
-    http1.head.unfold_loop bytes1 rows1 count kept1 next1 i3
+    http1.head.unfold_loop bytes1 rows1 count kept1 next1 floor1 i3
   else ok (kept, bytes, rows)
 partial_fixpoint
 
@@ -129,6 +128,6 @@ def http1.head.unfold
   := do
   let r ← http1.lines.row rows 0#usize
   let next ← lift (UScalar.cast .Usize r.start)
-  http1.head.unfold_loop bytes rows count 0#usize next 0#usize
+  http1.head.unfold_loop bytes rows count 0#usize next next 0#usize
 
 end fictionet_proto_http1

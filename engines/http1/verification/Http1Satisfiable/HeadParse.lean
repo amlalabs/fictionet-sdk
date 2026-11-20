@@ -375,33 +375,14 @@ theorem joinFold_shape : ∀ (conts : List Bytes) (ks : List Nat) (l : Bytes), c
     ∃ Y, joinFold l conts ks = dropWsRight l ++ Y ∧ (Y = [] ∨ ∃ Y', Y = bSP :: Y')
   | [], _, _, h, _, _ => absurd rfl h
   | c :: cs, [], _, _, hl, _ => by simp at hl
-  | c :: cs, k :: ks, l, _, hl, hk => by
+  | c :: cs, k :: ks, l, _, _, hk => by
     simp only [List.all_cons, Bool.and_eq_true, decide_eq_true_eq] at hk
-    obtain ⟨hk1, hks⟩ := hk
-    simp only [List.length_cons, Nat.add_right_cancel_iff] at hl
     have hrep : List.replicate k bSP = bSP :: List.replicate (k - 1) bSP := by
       cases k with
       | zero => omega
       | succ k => simp [List.replicate_succ]
-    cases cs with
-    | nil =>
-      cases ks with
-      | cons _ _ => simp at hl
-      | nil =>
-        refine ⟨List.replicate k bSP ++ dropWsLeft c, ?_, .inr ⟨_, by rw [hrep]; rfl⟩⟩
-        simp [joinFold, List.append_assoc]
-    | cons c2 cs2 =>
-      have hj : joinFold l (c :: c2 :: cs2) (k :: ks) =
-          joinFold (dropWsRight l ++ List.replicate k bSP ++ dropWsLeft c) (c2 :: cs2) ks := rfl
-      obtain ⟨Y1, hY1, hY1s⟩ := joinFold_shape (c2 :: cs2) ks
-        (dropWsRight l ++ List.replicate k bSP ++ dropWsLeft c) (by simp) hl hks
-      rw [hj, hY1]
-      rcases dropWsLeft_cases c with he | ⟨x, rest, he, hx⟩
-      · rw [he, List.append_nil, dropWsRight_append_ws _ _ (replicate_sp_all k), dropWsRight_idem]
-        exact ⟨Y1, rfl, hY1s⟩
-      · rw [he, dropWsRight_append_nonws _ _ ⟨x, List.mem_cons_self, hx⟩]
-        refine ⟨List.replicate k bSP ++ dropWsRight (x :: rest) ++ Y1, by simp [List.append_assoc],
-          .inr ⟨_, by rw [hrep]; rfl⟩⟩
+    refine ⟨List.replicate k bSP ++ joinFold (dropWsLeft c) cs ks, ?_, .inr ⟨_, by rw [hrep]; rfl⟩⟩
+    rw [joinFold_cons, List.append_assoc]
 
 theorem tchar_not_colon_sp (x : Byte) (h : isTchar x = true) : x ≠ bColon ∧ x ≠ bSP := by
   revert h; revert x; decide
