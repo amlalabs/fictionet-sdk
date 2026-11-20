@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetProtoUdp.Groups.udp_Error
 public import FictionetProtoUdp.Groups.udp_Error_Insts_CoreCmpPartialEqError
-public import FictionetProtoUdp.Groups.udp_Error_Insts_CoreCmpEq_assert_fields_are_eq
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -24,9 +23,10 @@ namespace fictionet_proto_udp
 /-- Trait implementation: [fictionet_proto_udp::udp::{impl core::cmp::Eq for fictionet_proto_udp::udp::Error}]
     Source: 'protocols/udp/src/udp.rs' -/
 @[reducible]
-def udp.Error.Insts.CoreCmpEq : core.cmp.Eq udp.Error := {
+impl_def udp.Error.Insts.CoreCmpEq : core.cmp.Eq udp.Error := {
   partialEqInst := udp.Error.Insts.CoreCmpPartialEqError
-  assert_fields_are_eq := udp.Error.Insts.CoreCmpEq.assert_fields_are_eq
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    udp.Error.Insts.CoreCmpEq
 }
 
 end fictionet_proto_udp

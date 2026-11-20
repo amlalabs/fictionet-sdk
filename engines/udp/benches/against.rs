@@ -25,7 +25,7 @@ use divan::Bencher;
 use fictionet_bench_support::{Bench, Counter};
 use fictionet_codec::checksum::Internet;
 use fictionet_codec::parse::{Bytewise, Span};
-use fictionet_codec::{Emit, Fed, Layout};
+use fictionet_codec::{Emit, Fed};
 use fictionet_core::endpoints::One;
 use fictionet_core::{Down, Piece, SM, Source, Stream, Time, Up};
 use fictionet_engine_udp::{
@@ -118,16 +118,13 @@ fn arriving(payload: &[u8]) -> Vec<u8> {
         PutIpv4::new(ip, &[]).unwrap().emit(&mut packet[..20]),
         (20, true)
     );
-    let h = Header {
-        source: THERE_PORT,
-        destination: HERE_PORT,
-        length: u16::try_from(udp_len).expect("a UDP length"),
-        checksum: 0,
-    };
-    assert_eq!(
-        Header::emitter(&h, &[]).unwrap().emit(&mut packet[20..28]),
-        (8, true)
+    let h = Header::new(
+        THERE_PORT,
+        HERE_PORT,
+        u16::try_from(udp_len).expect("a UDP length"),
+        0,
     );
+    packet[20..28].copy_from_slice(&h.pz_write());
     packet[28..].copy_from_slice(payload);
     let field = match udp_sum(THERE, HERE, &packet[20..]) {
         0 => 0xffff,
