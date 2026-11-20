@@ -3,8 +3,9 @@ module
 public import Aeneas
 public import FictionetProtoQuic.Groups.quic_varint_Integer
 public import FictionetProtoQuic.Groups.quic_varint_VarInt_Insts_Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw_EMPTY
-public import FictionetProtoHttp3.Groups.http3_FrameHeader
-public import FictionetProtoHttp3.Groups.http3_Setting
+public import FictionetProtoHttp3.Groups.http3_FrameHeader_Insts_Fictionet_codecLayoutLayoutAFrameHeaderErrorReadPairFrameHeaderSeqPutIntegerPutIntegerError_parser
+public import FictionetProtoHttp3.Groups.http3_FrameHeader_Insts_Fictionet_codecLayoutLayoutAFrameHeaderErrorReadPairFrameHeaderSeqPutIntegerPutIntegerError_EMPTY
+public import FictionetProtoHttp3.Groups.http3_Settings
 public import FictionetProtoHttp3.Groups.http3_PriorityUpdate
 public import FictionetProtoHttp3.Groups.http3_FrameAt
 @[expose] public section
@@ -33,17 +34,17 @@ namespace fictionet_proto_http3
 def
   http3.Frame.Insts.Fictionet_codecLayoutLayoutAFrameErrorReadFrameSeqSeqPutIntegerPutIntegerPutPayloadError.parser
   : Result http3.ReadFrame := do
-  let r ←
-    http3.FrameHeader.Insts.Fictionet_codecLayoutLayoutAFrameHeaderErrorRecordFrameHeaderErrorSeenPartsSeqPutIntegerPutIntegerError.parser
+  let rp ←
+    http3.FrameHeader.Insts.Fictionet_codecLayoutLayoutAFrameHeaderErrorReadPairFrameHeaderSeqPutIntegerPutIntegerError.parser
   let i ←
     fictionet_proto_quic.quic.varint.Integer.Insts.CoreDefaultDefault.default
   let rs ←
     http3.Settings.Insts.Fictionet_codecLayoutLayoutASettingsErrorReadSettingsPutBytesError.parser
   ok
     {
-      head := r,
+      head := rp,
       header :=
-        http3.FrameHeader.Insts.Fictionet_codecLayoutLayoutAFrameHeaderErrorRecordFrameHeaderErrorSeenPartsSeqPutIntegerPutIntegerError.EMPTY,
+        http3.FrameHeader.Insts.Fictionet_codecLayoutLayoutAFrameHeaderErrorReadPairFrameHeaderSeqPutIntegerPutIntegerError.EMPTY,
       integer := i,
       id :=
         fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.EMPTY,

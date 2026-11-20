@@ -268,8 +268,8 @@ fn h2spec_generic_headers_plain_padded_and_prioritized() {
         } => {
             assert_eq!(span(&bytes, fragment), &block);
             let priority = priority.expect("priority fields");
-            assert_eq!(priority.node.exclusive, 1);
-            assert_eq!(priority.node.stream, 0);
+            assert_eq!(priority.exclusive(), 1);
+            assert_eq!(priority.stream(), 0);
             assert_eq!(priority.weight, 255);
         }
         other => panic!("not HEADERS: {other:?}"),
@@ -289,11 +289,7 @@ fn h2spec_generic_headers_plain_padded_and_prioritized() {
             assert_eq!(span(&bytes, fragment), &block);
             let priority = priority.expect("priority fields");
             assert_eq!(
-                (
-                    priority.node.exclusive,
-                    priority.node.stream,
-                    priority.weight
-                ),
+                (priority.exclusive(), priority.stream(), priority.weight),
                 (0, 3, 15)
             );
             assert_eq!(span(&bytes, padding.expect("padding")).len(), 2);
@@ -339,7 +335,7 @@ fn prioritized_headers_without_room_for_the_priority_fields() {
 #[test]
 fn h2spec_generic_priority_frames() {
     for (first, weight, stream, exclusive) in [
-        ([0u8, 0, 0, 0], 0u8, 0u32, 0u32),
+        ([0u8, 0, 0, 0], 0u8, 0u32, 0u8),
         ([0, 0, 0, 0], 255, 0, 0),
         ([0, 0, 0, 3], 10, 3, 0),
         ([0x80, 0, 0, 3], 10, 3, 1),
@@ -350,8 +346,8 @@ fn h2spec_generic_priority_frames() {
         match accepted(&bytes).payload {
             Payload::Priority(priority) => {
                 assert_eq!(priority.weight, weight, "weight is the octet, one less");
-                assert_eq!(priority.node.stream, stream);
-                assert_eq!(priority.node.exclusive, exclusive);
+                assert_eq!(priority.stream(), stream);
+                assert_eq!(priority.exclusive(), exclusive);
             }
             other => panic!("not PRIORITY: {other:?}"),
         }
@@ -409,10 +405,13 @@ fn h2spec_6_4_rst_stream() {
 fn settings(bytes: &[u8]) -> Vec<(u16, u32)> {
     match accepted(bytes).payload {
         Payload::Settings(list) => list
-            .items(bytes)
-            .map(|item| {
-                let Setting { id, value } = item;
-                (id, value)
+            .span
+            .of(bytes)
+            .expect("settings span")
+            .chunks(6)
+            .map(|entry| {
+                let (Setting { id, value }, _) = Setting::parse(entry).expect("setting");
+                (id.get(), value.get())
             })
             .collect(),
         other => panic!("not SETTINGS: {other:?}"),
@@ -742,19 +741,13 @@ fn h2spec_5_5_unknown_extension_frame() {
 // h2spec http2/3.5/2: an invalid preface is a connection PROTOCOL_ERROR.
 #[test]
 fn h2spec_3_5_invalid_preface() {
-    use fictionet_codec::layout::Layout;
     use fictionet_proto_http2::http2::{PREFACE, Preface};
-    let read = |bytes: &[u8]| {
-        let mut parser = Preface::parser();
-        let mut input = Piece::new(bytes);
-        parser.step(Time(0), &mut input);
-        parser.next()
-    };
-    assert!(matches!(read(PREFACE), Some(Ok(_))));
-    assert!(matches!(
-        read(b"INVALID CONNECTION PREFACE\r\n\r\n"),
-        Some(Err(Error::Preface))
-    ));
+    assert!(matches!(Preface::parse(PREFACE), Ok((_, []))));
+    assert_eq!(
+        Preface::parse(b"INVALID CONNECTION PREFACE\r\n\r\n"),
+        Err(Error::Preface)
+    );
+    assert_eq!(Preface::parse(&PREFACE[..23]), Err(Error::Cut));
 }
 
 // Every frame above, cut at every octet, waits for more input and then
