@@ -26,7 +26,7 @@ use fictionet_proto_dns::dns_framing::StreamMessage;
 use fictionet_proto_dns::dns_message::{
     Error, Event, Message, Name, Question, Record, Scratch, Section,
 };
-use fictionet_proto_dns::dns_options::EdnsOption;
+use fictionet_proto_dns::dns_options::{EdnsOption, options};
 use hickory_proto::op::{Header as OtherHeader, Message as OtherMessage, Query};
 use hickory_proto::rr::rdata::opt::EdnsOption as OtherOption;
 use hickory_proto::rr::rdata::{A, AAAA, CNAME, HINFO, MX, NS, NULL, PTR, SOA, SRV, TXT};
@@ -1001,14 +1001,12 @@ fn opt_is_read_as_a_record() {
 fn our_options(
     rdata: &[u8],
 ) -> Result<Vec<(u16, Vec<u8>)>, fictionet_proto_dns::dns_options::Error> {
-    let mut found = Vec::new();
-    let mut rest = rdata;
-    while !rest.is_empty() {
-        let (option, after) = EdnsOption::parse(rest)?;
-        found.push((option.code, option.data.to_vec()));
-        rest = after;
+    let mut out = Vec::new();
+    for option in options(rdata) {
+        let option: EdnsOption<'_> = option?;
+        out.push((option.code, option.data.to_vec()));
     }
-    Ok(found)
+    Ok(out)
 }
 
 fn their_options(rdata: &[u8]) -> Result<Vec<(u16, Vec<u8>)>, String> {

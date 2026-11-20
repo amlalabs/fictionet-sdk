@@ -10,7 +10,6 @@ use fictionet_codec::view::{Name, Place, Value, View};
 use fictionet_codec::{Emit, Fed, Flaw, Parse};
 use fictionet_core::{SM, Source, Time};
 use fictionet_pz::network_endian::U16;
-use fictionet_pz::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned, take};
 
 /// EDNS option code for Extended DNS Errors.
 pub const EDE: u16 = 15;
@@ -36,126 +35,71 @@ impl From<Flaw> for Error {
     }
 }
 
-/// The four octets before an option's data: its code and the length of the
-/// data (RFC 6891 section 6.1.2).
-#[derive(
-    FromBytes, IntoBytes, KnownLayout, Immutable, Unaligned, Clone, Copy, Debug, PartialEq, Eq,
-)]
-#[repr(C)]
-pub struct OptionHead {
-    /// EDNS option code.
-    pub code: U16,
-    /// Octets of option data after the head.
-    pub length: U16,
-}
-
-/// One option, including unknown codes, with its data.
+/// One option of an OPT record's RDATA, unknown codes included (RFC 6891
+/// 6.1.2): `OPTION-CODE`, then `OPTION-DATA` counted by `OPTION-LENGTH`,
+/// left in the caller's octets.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct EdnsOption<'a> {
     /// EDNS option code.
     pub code: u16,
-    /// The option data.
+    /// The option's data.
     pub data: &'a [u8],
 }
 
-impl<'a> EdnsOption<'a> {
-    /// The option at the front of `source`, and the rest.
-    ///
-    /// # Errors
-    ///
-    /// [`Flaw::Cut`] when `source` ends inside the head or the data.
+impl<'a> fictionet_pz::Read<'a> for EdnsOption<'a> {
+    type Error = Error;
+    /// [`Error::Length`] when the code, the length or the data run past the
+    /// octets there are.
     #[inline]
-    pub fn parse(source: &'a [u8]) -> Result<(Self, &'a [u8]), Error> {
-        let Ok((head, rest)) = OptionHead::read_from_prefix(source) else {
-            return Err(Error::Shape(Flaw::Cut));
+    fn read(source: &'a [u8]) -> Result<(Self, &'a [u8]), Error> {
+        let Some((code, rest)) = fictionet_pz::split::<2>(source) else {
+            return Err(Error::Length);
         };
-        let Some((data, rest)) = take(rest, usize::from(head.length.get())) else {
-            return Err(Error::Shape(Flaw::Cut));
-        };
-        Ok((
-            Self {
-                code: head.code.get(),
-                data,
-            },
-            rest,
-        ))
+        match fictionet_pz::take_prefixed::<2, U16>(rest) {
+            Some((data, after)) => Ok((
+                Self {
+                    code: U16(*code).get(),
+                    data,
+                },
+                after,
+            )),
+            None => Err(Error::Length),
+        }
     }
+}
 
-    /// The head that goes before the data.
+impl EdnsOption<'_> {
+    /// The four octets before the data: send them, then the data.
     ///
     /// # Errors
     ///
-    /// [`Error::Length`] when the data is longer than 65535 octets.
+    /// [`Error::Length`] for data over 65535 octets.
     #[inline]
-    pub fn head(&self) -> Result<OptionHead, Error> {
-        if self.data.len() > usize::from(u16::MAX) {
+    pub const fn header(&self) -> Result<[u8; 4], Error> {
+        let length = self.data.len();
+        if length > 0xffff {
             return Err(Error::Length);
         }
-        Ok(OptionHead {
-            code: U16::new(self.code),
-            length: U16::new(self.data.len() as u16),
-        })
-    }
-
-    /// Writes the head and the data to the front of `out`; returns the count
-    /// of octets written. `out` is unchanged on an error.
-    ///
-    /// # Errors
-    ///
-    /// [`Error::Length`] when the data is longer than 65535 octets, and
-    /// [`Flaw::Cut`] when `out` is shorter than the option.
-    #[inline]
-    pub fn write_to_prefix(&self, out: &mut [u8]) -> Result<usize, Error> {
-        let head = self.head()?;
-        let size = self.data.len().saturating_add(4);
-        if out.len() < size {
-            return Err(Error::Shape(Flaw::Cut));
-        }
-        let (option, _) = out.split_at_mut(size);
-        let (fixed, data) = option.split_at_mut(4);
-        fixed.copy_from_slice(&head.pz_write());
-        data.copy_from_slice(self.data);
-        Ok(size)
+        let code = U16::new(self.code).0;
+        let n = U16::new(length as u16).0;
+        Ok([code[0], code[1], n[0], n[1]])
     }
 }
 
-// Option data that fits the two-octet length.
-const fn opaque(data: &[u8]) -> Result<&[u8], Error> {
-    if data.len() > u16::MAX as usize {
-        return Err(Error::Length);
-    }
-    Ok(data)
+/// The options of an OPT record's RDATA, in wire order, read one at a
+/// time in place. An option that runs past the RDATA is
+/// [`Error::Length`], and ends the list.
+#[inline]
+#[must_use]
+pub const fn options(rdata: &[u8]) -> fictionet_pz::Items<'_, EdnsOption<'_>> {
+    fictionet_pz::Items::new(rdata)
 }
 
-/// Opaque server identifier data, under RFC 5001.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Nsid<'a> {
-    /// The opaque server identifier.
-    pub data: &'a [u8],
-}
-
-impl<'a> Nsid<'a> {
-    /// The identifier that is all of an option's `data`.
-    ///
-    /// # Errors
-    ///
-    /// [`Error::Length`] when `data` is longer than 65535 octets.
-    #[inline]
-    pub const fn parse(data: &'a [u8]) -> Result<Self, Error> {
-        match opaque(data) {
-            Ok(data) => Ok(Self { data }),
-            Err(error) => Err(error),
-        }
-    }
-
-    /// The option that carries the identifier.
-    #[inline]
-    #[must_use]
-    pub const fn option(&self) -> EdnsOption<'a> {
-        EdnsOption {
-            code: NSID,
-            data: self.data,
-        }
+layout! {
+    /// Opaque server identifier data, under RFC 5001.
+    pub struct Nsid else Error {
+        /// Span of the opaque server identifier.
+        data: bytes where { data.len() <= usize::from(u16::MAX), else Error::Length },
     }
 }
 
@@ -470,8 +414,17 @@ mod tests {
                     code: EDE,
                     data: &wire,
                 };
-                let encoded = written(option)?;
-                assert_eq!(EdnsOption::parse(&encoded), Ok((option, &[][..])));
+                let mut encoded = option.header()?.to_vec();
+                encoded.extend(&wire);
+                let mut found = options(&encoded);
+                assert_eq!(found.next(), Some(Ok(option)));
+                assert_eq!(found.next(), None);
+                for cut in 0..encoded.len() {
+                    assert_eq!(
+                        <EdnsOption<'_> as fictionet_pz::Read>::read(&encoded[..cut]),
+                        Err(Error::Length)
+                    );
+                }
             }
         }
         Ok(())

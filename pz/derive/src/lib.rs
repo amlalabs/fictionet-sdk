@@ -33,6 +33,18 @@ pub fn derive_into_bytes(input: TokenStream) -> TokenStream {
     }
 }
 
+/// `Choice` and `Read` on an enum, and its `tag`: the tag read at a fixed
+/// width, then the reader of the arm it selects; the declared error for an
+/// unknown tag.
+#[proc_macro_derive(Choice, attributes(pz))]
+pub fn derive_choice(input: TokenStream) -> TokenStream {
+    let input = parse_macro_input!(input as DeriveInput);
+    match fictionet_pz_layout::choice::Choice::of(&input) {
+        Ok(c) => c.read().into(),
+        Err(e) => e.to_compile_error().into(),
+    }
+}
+
 fn marker(input: TokenStream, name: &str) -> TokenStream {
     let input = parse_macro_input!(input as DeriveInput);
     if let Err(e) = Layout::of(&input) {
