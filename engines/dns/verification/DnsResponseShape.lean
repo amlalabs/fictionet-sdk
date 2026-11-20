@@ -71,7 +71,7 @@ theorem responseMessage_questions_bound (cfg : Config) (q : Dns.Message) (p : An
   unfold responseMessage
   split
   · rename_i he
-    rcases he with he | ⟨_, hop', herr⟩
+    rcases he with he | ⟨hop', herr⟩
     · change q.question.length ≤ 1
       omega
     · rcases hop with hz | hu
@@ -80,7 +80,7 @@ theorem responseMessage_questions_bound (cfg : Config) (q : Dns.Message) (p : An
   · exact Nat.zero_le _
 
 theorem responseMessage_responseQuestions (cfg : Config) (q : Dns.Message) (p : AnswerPlan)
-    (ho : q.opt?.isSome = true) (hc : (responseMessage cfg q p).rcode = p.rcode) :
+    (hc : (responseMessage cfg q p).rcode = p.rcode) :
     Dns.ResponseQuestions q.header.opcode (responseMessage cfg q p).rcode q.question
       (responseMessage cfg q p).question := by
   rw [hc]
@@ -98,7 +98,7 @@ theorem responseMessage_responseQuestions (cfg : Config) (q : Dns.Message) (p : 
       refine ⟨?_, rfl⟩
       by_cases he : Dns.UnsupportedQuestionError q.header.opcode p.rcode
       · exact he
-      · exact False.elim (hn (Or.inr ⟨ho, hop, he⟩))
+      · exact False.elim (hn (Or.inr ⟨hop, he⟩))
 
 theorem responseMessage_responseTo (cfg : Config) (q : Dns.Message) (p : AnswerPlan)
     (hp : p.rcode < 4096) (hno : q.opt? = none → p.rcode < 16)
@@ -108,14 +108,14 @@ theorem responseMessage_responseTo (cfg : Config) (q : Dns.Message) (p : AnswerP
     (hs : Dns.SenderRules (responseMessage cfg q p)) :
     Dns.ResponseTo q (responseMessage cfg q p) := by
   have hc := responseMessage_rcode cfg q p hp hno
-  refine ⟨rfl, rfl, rfl, rfl, ?_, ?_, hr, hs⟩
+  refine ⟨rfl, rfl, rfl, rfl, responseMessage_responseQuestions cfg q p hc, ?_, ?_, hr, hs⟩
   · intro h
     rw [responseMessage_opt, h]
     rfl
   · intro o ho
-    refine ⟨?_, responseMessage_responseQuestions cfg q p (by simp [ho]) hc, ?_⟩
+    refine ⟨?_, ?_⟩
     · refine ⟨⟨cfg.udpReceive, ⟨p.rcode / 16 % 256, Nat.mod_lt _ (by decide)⟩,
-        0, o.dnssecOk, 0, []⟩, ?_, rfl⟩
+        0, o.dnssecOk, 0, []⟩, ?_, rfl, rfl⟩
       rw [responseMessage_opt, ho]
       rfl
     · rw [hc]
@@ -158,22 +158,22 @@ theorem normalizedResponse_responseTo (cfg : Config) (q : Dns.Message) (p : Answ
     unfold Dns.Message.rcode
     rw [ho, hlow]
     exact hcode
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, hr, hs⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, hr, hs⟩
   · rw [hh]; rfl
   · rw [hh]; rfl
   · rw [hh]; rfl
   · rw [hh]; rfl
+  · have h := responseMessage_responseQuestions cfg q p hcode
+    simpa only [hq, hrcode, hcode] using h
   · intro hnone
     rw [ho, responseMessage_opt, hnone]
     rfl
   · intro opt hopt
-    refine ⟨?_, ?_, ?_⟩
+    refine ⟨?_, ?_⟩
     · refine ⟨⟨cfg.udpReceive, ⟨p.rcode / 16 % 256, Nat.mod_lt _ (by decide)⟩,
-        0, opt.dnssecOk, 0, []⟩, ?_, rfl⟩
+        0, opt.dnssecOk, 0, []⟩, ?_, rfl, rfl⟩
       rw [ho, responseMessage_opt, hopt]
       rfl
-    · have h := responseMessage_responseQuestions cfg q p (by simp [hopt]) hcode
-      simpa only [hq, hrcode, hcode] using h
     · rw [hrcode]
       exact hc.2.2.1 opt hopt
 
