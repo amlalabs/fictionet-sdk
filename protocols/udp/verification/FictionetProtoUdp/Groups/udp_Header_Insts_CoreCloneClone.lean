@@ -21,7 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_udp
 /-- Trait implementation: [fictionet_proto_udp::udp::{impl core::clone::Clone for fictionet_proto_udp::udp::Header}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/udp/src/udp.rs' -/
+    Source: 'codec/src/fixed.rs'; this code is generated from a macro invocation in: 'protocols/udp/src/udp.rs' -/
 @[reducible]
 def udp.Header.Insts.CoreCloneClone : core.clone.Clone udp.Header := {
   clone := udp.Header.Insts.CoreCloneClone.clone

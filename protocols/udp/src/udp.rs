@@ -1,6 +1,6 @@
 //! UDP headers after RFC 768. The checksum over the pseudo-header and the
 //! data belongs to the caller.
-use fictionet_codec::{Flaw, layout};
+use fictionet_codec::{Flaw, layout_fixed};
 
 /// The header takes 8 octets (RFC 768 Format).
 pub const HEADER_LEN: usize = 8;
@@ -21,7 +21,7 @@ impl From<Flaw> for Error {
     }
 }
 
-layout! {
+layout_fixed! {
     /// The four 16-bit fields of the header, in network order (RFC 768
     /// Format). Length counts the header and the data.
     pub struct Header else Error {

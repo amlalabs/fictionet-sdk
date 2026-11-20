@@ -42,6 +42,7 @@ pub mod ber;
 pub mod checksum;
 pub mod emit;
 pub mod error;
+pub mod fixed;
 pub mod layout;
 pub mod leb128;
 pub mod parse;
