@@ -623,7 +623,6 @@ fn any_nonzero_guess_flag_is_true() {
 /// its value; russh (negotiation.rs) does not look at it. A KEXINIT from a
 /// peer that sets it, as a future extension would, still decodes.
 #[test]
-#[ignore = "difftest finding 6, see board"]
 fn a_nonzero_reserved_word_still_decodes() {
     let payload = kexinit(openssh_lists(), 0, 1);
     assert!(matches!(decode(&payload), Ok(Message::KexInit(_))));

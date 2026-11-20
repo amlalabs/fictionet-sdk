@@ -10,10 +10,10 @@
 //! Cookies are supplied by the caller, which is
 //! responsible for randomness.
 
-use fictionet_codec::emit::{PutArray, PutBytes, room};
+use fictionet_codec::emit::{PutArray, PutBytes, PutUint, room};
 use fictionet_codec::layout::{Layout, span_at};
-use fictionet_codec::parse::Bytewise;
 use fictionet_codec::parse::Span;
+use fictionet_codec::parse::{Be, Bytewise, Uint, UintError};
 use fictionet_codec::view::{Name, Place, Value, View};
 use fictionet_codec::{Emit, Fed, Flaw, Parse, layout};
 use fictionet_core::Piece;
@@ -93,13 +93,20 @@ pub enum Error {
     Name,
     /// A multiple-precision integer has an invalid encoding or value.
     Mpint,
-    /// A reserved field has a forbidden value.
+    /// A reserved field to be written has a value other than the one a
+    /// sender must write.
     Reserved,
 }
 
 impl From<Flaw> for Error {
     fn from(flaw: Flaw) -> Self {
         Self::Shape(flaw)
+    }
+}
+
+impl From<UintError> for Error {
+    fn from(error: UintError) -> Self {
+        Self::Shape(error.into())
     }
 }
 
@@ -436,6 +443,43 @@ string_type!(
     MAX_PAYLOAD
 );
 
+/// The KEXINIT reserved uint32 (RFC 4253 section 7.1).
+///
+/// The field is "0 (reserved for future extension)". A sender writes 0; a
+/// receiver takes any value and keeps it, so the parser is a plain uint32
+/// and only the emitter refuses a nonzero word.
+pub struct Reserved;
+
+impl<'a> Layout<'a> for Reserved {
+    type Value = u32;
+    type Error = Error;
+    type Parser = Uint<4, Be, u32>;
+    type Emitter = PutUint<4, Be>;
+    const EMPTY: u32 = 0;
+    fn parser() -> Self::Parser {
+        Uint::new()
+    }
+    fn emitter(value: &u32, _: &'a [u8]) -> Result<Self::Emitter, Error> {
+        if *value != 0 {
+            return Err(Error::Reserved);
+        }
+        Ok(PutUint::new(0))
+    }
+    fn size(_: &u32) -> usize {
+        4
+    }
+    fn shifted(value: u32, _: usize) -> Result<u32, Flaw> {
+        Ok(value)
+    }
+    fn show<V: View>(value: &u32, name: Name, at: usize, _: &[u8], view: &mut V) {
+        view.field(name, span_at(at, 4), Value::Number(u128::from(*value)));
+    }
+    #[inline]
+    fn read(bytes: &[u8]) -> Option<(u32, usize)> {
+        Uint::<4, Be, u32>::read(bytes)
+    }
+}
+
 layout! {
     /// One SSH byte.
     pub struct Byte {
@@ -592,8 +636,8 @@ layout! {
         languages_server_to_client: Languages,
         /// Whether the sender followed with a guessed first key exchange packet.
         first_kex_packet_follows: Boolean,
-        /// Zero-valued reserved field.
-        reserved: u32 be where (0, else Error::Reserved) where {
+        /// Reserved word: read whatever the sender wrote, written only as zero.
+        reserved: Reserved where {
             KEXINIT_FIXED
                 .saturating_add(kex_algorithms.len())
                 .saturating_add(server_host_key_algorithms.len())
@@ -1392,7 +1436,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn key_exchange_requires_algorithms_and_zero_reserved_fields() -> Result<(), Error> {
+    fn key_exchange_requires_algorithms_and_sends_a_zero_reserved_word() -> Result<(), Error> {
         for (message, source) in messages() {
             if let Message::KexInit(mut value) = message {
                 let mut wire = drive::emit_in(Message::emitter(&message, &source)?, 7);
@@ -1401,7 +1445,7 @@ pub(crate) mod tests {
                 }
                 assert!(matches!(
                     read(Message::parser(), &wire),
-                    Err(Error::Reserved)
+                    Ok(Message::KexInit(KexInit { reserved: 1, .. }))
                 ));
                 value.reserved = 1;
                 assert!(Message::emitter(&Message::KexInit(value), &source).is_err());
