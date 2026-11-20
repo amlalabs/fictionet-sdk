@@ -2,7 +2,12 @@ import FictionetProtoDns
 import DnsProtoSpec
 import Library
 
-/-! # SRV on receipt: the translated layout against the spec
+/-! # RDATA layouts on receipt: the translated table against the spec
+
+One table drives the translated reader and writer: `rdata_layout`, keyed
+on TYPE and CLASS, gives the fixed octets before the name fields, how many
+name fields, what follows them, and whether a name may end in a pointer.
+`DataRule::new` builds the reader's rule from it.
 
 RFC 2782 gives SRV RDATA as priority, weight and port (six octets), then the
 target, a domain name. The spec reads it with `rdataFormat 33 _ = .srv` and
@@ -10,15 +15,20 @@ target, a domain name. The spec reads it with `rdataFormat 33 _ = .srv` and
 field, then nothing (`expectEnd`). For the receiver profile the engine uses
 (`ReceiverDecodes true`, RFC 3597 section 4), the target may be compressed
 (`RDataFormat.legacy .srv`), and its literal labels are prior occurrences.
+The translated table row for type 33 in any class is the same
+(`rdata_layout_srv`), and `DataRule::new` reads the RDATA as `Names` with 6
+octets to skip, one name that may be compressed, and no tail
+(`dataRule_new_srv`), the name read by a `NameScan` from the seventh octet.
+`DataRule::finish` on such a rule accepts only once the six octets and the
+name are read and nothing is left (`finish_names_fixed`). So RDATA shorter
+than the six fixed octets and a name, the empty RDATA among them, is
+refused by both the translation and the spec (`srv_empty_refused`).
 
-The translated receiver chooses the RDATA rule with `DataRule::new`: for
-type 33 in any class it is `Names` with 6 octets to skip, one name, and no
-tail (`dataRule_new_srv`), reading the name with a `NameScan` from the
-seventh octet, the scan that records literal labels as prior occurrences
-and follows pointers to them. `DataRule::finish` accepts only once the six
-octets and the name are read and nothing is left (`finish_names`). So RDATA
-shorter than the six fixed octets and a name, the empty RDATA among them,
-is refused by both the translation and the spec (`srv_short_refused`). -/
+RFC 6672 section 2.1 gives DNAME RDATA as one domain name. The spec reads it
+as one name field filling RDATA (`extensionLayout .dname = (0, 1)`, then
+`expectEnd`), with an empty table: DNAME is not a legacy format, so a
+pointer in it is refused. The translated row for type 39 is the same
+(`dname_layout`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_proto_dns
@@ -35,9 +45,29 @@ theorem spec_srv_layout (cls : Nat) (msg : Dns.Bytes) (s e : Nat) :
     Dns.RRType.null, Dns.RRType.wks, Dns.RRType.ptr, Dns.RRType.hinfo, Dns.RRType.minfo,
     Dns.RRType.mx, Dns.RRType.txt, Dns.RRType.aaaa]
 
-/-- The translated layout of type 33: six fixed octets, one name, no tail. -/
-theorem rdata_layout_srv : dns_message.rdata_layout 33#u16 = ok (some (6#u8, 1#u8, 0#u8)) := by
+/-- The translated row of type 33, in every class: six fixed octets, one
+name that may be compressed, no tail. -/
+theorem rdata_layout_srv (cls : U16) :
+    dns_message.rdata_layout 33#u16 cls =
+      ok (some (⟨6#u8, 1#u8, dns_message.Tail.Fixed 0#u8,
+        dns_message.Compressed.Allowed⟩ : dns_message.DataLayout)) := by
   rfl
+
+/-- DNAME (RFC 6672 section 2.1): the translated row of type 39, in every
+class, is one name field filling RDATA that may not end in a pointer; the
+spec reads type 39 as `.dname`, one name field after no fixed octets, not
+a legacy format. -/
+theorem dname_layout (cls : U16) (msg : Dns.Bytes) (s e : Nat) :
+    dns_message.rdata_layout 39#u16 cls =
+        ok (some (⟨0#u8, 1#u8, dns_message.Tail.Fixed 0#u8,
+          dns_message.Compressed.Refused⟩ : dns_message.DataLayout)) ∧
+      Dns.rdataFormat 39 cls.val = .dname ∧ Dns.extensionLayout msg .dname s e = .ok (0, 1) ∧
+      Dns.RDataFormat.legacy .dname = false := by
+  refine ⟨rfl, ?_, rfl, rfl⟩
+  simp [Dns.rdataFormat, Dns.RRType.a, Dns.RRType.ns, Dns.RRType.md, Dns.RRType.mf,
+    Dns.RRType.cname, Dns.RRType.soa, Dns.RRType.mb, Dns.RRType.mg, Dns.RRType.mr,
+    Dns.RRType.null, Dns.RRType.wks, Dns.RRType.ptr, Dns.RRType.hinfo, Dns.RRType.minfo,
+    Dns.RRType.mx, Dns.RRType.txt, Dns.RRType.aaaa]
 
 theorem checked_add_ok (a b : Usize) (h : a.val + b.val ≤ Usize.max) :
     ∃ z : Usize, Usize.checked_add a b = some z ∧ z.val = a.val + b.val := by
@@ -49,47 +79,28 @@ theorem checked_add_ok (a b : Usize) (h : a.val + b.val ≤ Usize.max) :
 
 /-- `DataRule::new` for type 33, in every class and for every RDLENGTH,
 reads the RDATA as six fixed octets and one name field starting at the
-seventh octet (RFC 2782; the spec's `extensionLayout .srv`). -/
+seventh octet, which may be compressed (RFC 2782; the spec's
+`extensionLayout .srv` and `RDataFormat.legacy .srv`). -/
 theorem dataRule_new_srv (cls : U16) (length start : Usize) (h : start.val + 6 ≤ Usize.max) :
     ∃ ns : dns_message.NameScan,
       dns_message.DataRule.new 33#u16 cls length start =
-        ok (.Ok (.Names 6#u8 1#u8 0#u8 ns)) ∧ ns.start.val = start.val + 6 := by
+        ok (.Ok (.Names 6#u8 1#u8 (.Fixed 0#u8) ns)) ∧ ns.start.val = start.val + 6 ∧
+        ns.compressed = .Allowed := by
   obtain ⟨z, hz, hzv⟩ := checked_add_ok start (core.convert.num.FromUsizeU8.from 6#u8)
     (by rw [core.convert.num.FromUsizeU8.from_val_eq]; simpa using h)
   rw [core.convert.num.FromUsizeU8.from_val_eq] at hzv
-  obtain ⟨ns, hns, hstart⟩ : ∃ ns, dns_message.NameScan.new z = ok ns ∧ ns.start = z :=
-    ⟨_, rfl, rfl⟩
-  refine ⟨ns, ?_, by rw [hstart]; simpa using hzv⟩
+  obtain ⟨ns, hns, hstart, hcomp⟩ : ∃ ns, dns_message.NameScan.new z .Allowed = ok ns ∧
+      ns.start = z ∧ ns.compressed = .Allowed := ⟨_, rfl, rfl, rfl⟩
+  refine ⟨ns, ?_, by rw [hstart]; simpa using hzv, hcomp⟩
+  have h41 : ¬ (33#u16 = 41#u16) := by decide
   unfold dns_message.DataRule.new
+  simp only [h41, ↓reduceIte]
   split
   · rename_i heq
     exact absurd heq (by decide)
   · rename_i heq
     exact absurd heq (by decide)
-  rw [bind_ok]
-  split
-  · rename_i hf
-    exact absurd hf (by decide)
-  have tail :
-      (do
-        let o ← dns_message.rdata_layout 33#u16
-        match o with
-        | none => ok (core.result.Result.Ok dns_message.DataRule.Opaque)
-        | some layout =>
-          let (skip, left, tail) := layout
-          let i ← lift (core.convert.num.FromUsizeU8.from skip)
-          let o1 ← lift (Usize.checked_add start i)
-          let r ← core.option.Option.ok_or o1 dns_message.Error.Length
-          let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-          match cf with
-          | core.ops.control_flow.ControlFlow.Continue val =>
-            let ns ← dns_message.NameScan.new val
-            ok (core.result.Result.Ok (dns_message.DataRule.Names skip left tail ns))
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              dns_message.DataRule (core.convert.FromSame dns_message.Error) residual) =
-        ok (.Ok (.Names 6#u8 1#u8 0#u8 ns)) := by
-    simp [rdata_layout_srv, lift, hz, Library.result_branch_ok, hns]
+  simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
   split
   · split
     · rename_i heq
@@ -98,20 +109,17 @@ theorem dataRule_new_srv (cls : U16) (length start : Usize) (h : start.val + 6 �
       exact absurd heq (by decide)
     · rename_i heq
       exact absurd heq (by decide)
-    rw [bind_ok]
-    split
-    · rename_i hf
-      exact absurd hf (by decide)
-    exact tail
-  · exact tail
-
-/-- `DataRule::finish` on a names rule accepts exactly when the fixed
-octets, the names and the tail have all been read. -/
-theorem finish_names (skip left tail : U8) (ns : dns_message.NameScan) :
-    dns_message.DataRule.finish (.Names skip left tail ns) =
-      ok (if skip = 0#u8 ∧ left = 0#u8 ∧ tail = 0#u8 then .Ok () else .Err .Rdata) := by
-  unfold dns_message.DataRule.finish
-  by_cases h1 : skip = 0#u8 <;> by_cases h2 : left = 0#u8 <;> by_cases h3 : tail = 0#u8 <;>
+    simp [rdata_layout_srv, dns_message.TailRule.new, lift, hz,
+      Library.result_branch_ok, hns]
+  · simp [rdata_layout_srv, dns_message.TailRule.new, lift, hz, Library.result_branch_ok,
+      hns]
+/-- `DataRule::finish` on a names rule with a fixed tail accepts exactly
+when the fixed octets, the names and the tail have all been read. -/
+theorem finish_names_fixed (skip left t : U8) (ns : dns_message.NameScan) :
+    dns_message.DataRule.finish (.Names skip left (.Fixed t) ns) =
+      ok (if skip = 0#u8 ∧ left = 0#u8 ∧ t = 0#u8 then .Ok () else .Err .Rdata) := by
+  unfold dns_message.DataRule.finish dns_message.TailRule.finish dns_message.whole
+  by_cases h1 : skip = 0#u8 <;> by_cases h2 : left = 0#u8 <;> by_cases h3 : t = 0#u8 <;>
     simp [h1, h2, h3]
 
 /-- The spec refuses SRV RDATA with fewer than its six fixed octets
@@ -124,8 +132,7 @@ theorem spec_srv_short (msg : Dns.Bytes) (opq : Bool) (tbl : Dns.Table) (s e : N
 
 /-- Empty SRV RDATA (RDLENGTH 0): the translated receiver finishes the
 record at once with the rule `DataRule::new` chose, and refuses it; the
-spec refuses it too. A record of type 33 with RDLENGTH 0 used to complete
-as opaque data. -/
+spec refuses it too. -/
 theorem srv_empty_refused (cls : U16) (start : Usize) (h : start.val + 6 ≤ Usize.max) :
     (∃ rule, dns_message.DataRule.new 33#u16 cls 0#usize start = ok (.Ok rule) ∧
       dns_message.DataRule.finish rule = ok (.Err .Rdata)) ∧
@@ -133,15 +140,16 @@ theorem srv_empty_refused (cls : U16) (start : Usize) (h : start.val + 6 ≤ Usi
       .error .rdataLengthMismatch := by
   obtain ⟨ns, hn, _⟩ := dataRule_new_srv cls 0#usize start h
   refine ⟨⟨_, hn, ?_⟩, fun msg opq tbl s => ?_⟩
-  · rw [finish_names]
+  · rw [finish_names_fixed]
     simp
   · rw [(spec_srv_layout cls.val msg s s).1]
     exact spec_srv_short msg opq tbl s s (by omega)
 
 #print axioms spec_srv_layout
 #print axioms rdata_layout_srv
+#print axioms dname_layout
 #print axioms dataRule_new_srv
-#print axioms finish_names
+#print axioms finish_names_fixed
 #print axioms spec_srv_short
 #print axioms srv_empty_refused
 

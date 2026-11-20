@@ -6,7 +6,6 @@ public import FictionetEngineDns.Groups.message_Message
 public import FictionetEngineDns.Groups.message_be16
 public import FictionetEngineDns.Groups.message_Message_opcode
 public import FictionetEngineDns.Groups.message_Message_question_count
-public import FictionetEngineDns.Groups.message_Message_opts_up_to_two_loop
 public import FictionetEngineDns.Groups.message_Message_other_version
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -48,28 +47,24 @@ def message.Message.immediate_error
   (self : message.Message B R) :
   Result (Option Std.U16)
   := do
-  let i ← message.Message.opts_up_to_two OctetsInst self
-  if i > 1#u8
+  let opcode ← message.Message.opcode OctetsInst self
+  let questions ← message.Message.question_count OctetsInst self
+  if (opcode = 0#u8) && (questions > 1#u16)
   then ok (some 1#u16)
   else
-    let opcode ← message.Message.opcode OctetsInst self
-    let questions ← message.Message.question_count OctetsInst self
-    if (opcode = 0#u8) && (questions > 1#u16)
-    then ok (some 1#u16)
+    let b ← message.Message.other_version OctetsInst self
+    if b
+    then ok (some 16#u16)
     else
-      let b ← message.Message.other_version OctetsInst self
-      if b
-      then ok (some 16#u16)
+      if opcode != 0#u8
+      then ok (some 4#u16)
       else
-        if opcode != 0#u8
-        then ok (some 4#u16)
+        if questions != 1#u16
+        then ok (some 1#u16)
         else
-          if questions != 1#u16
-          then ok (some 1#u16)
-          else
-            let qtype ← message.Message.last_question_type OctetsInst self
-            if (qtype = 251#u16) || (qtype = 252#u16)
-            then ok (some 5#u16)
-            else ok none
+          let qtype ← message.Message.last_question_type OctetsInst self
+          if (qtype = 251#u16) || (qtype = 252#u16)
+          then ok (some 5#u16)
+          else ok none
 
 end fictionet_engine_dns

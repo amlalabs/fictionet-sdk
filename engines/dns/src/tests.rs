@@ -1662,11 +1662,9 @@ fn a_query_gets_an_immediate_error_in_the_spec_order() {
     // A standard query with one question and at most one OPT of version 0.
     assert_eq!(query(0, 1, 1, none, 0, 0).immediate_error(), None);
     assert_eq!(query(0, 1, 1, one, 1, 0).immediate_error(), None);
-    // Two OPT rows: FORMERR before anything else, even a bad version.
-    assert_eq!(
-        query(0, 1, 1, [opt(1), opt(0)], 2, 0).immediate_error(),
-        Some(1)
-    );
+    // Two OPT rows never come decoded: the codec refuses them and the
+    // server answers the malformed message (tests/received.rs,
+    // `two_opt_records_are_a_format_error`).
     // Two questions in a standard query: FORMERR before BADVERS.
     assert_eq!(
         query(0, 2, 1, [opt(1), message::Record::ZERO], 1, 0).immediate_error(),

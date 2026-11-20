@@ -2,9 +2,10 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetProtoDns.Groups.dns_message_Record
-public import FictionetProtoDns.Groups.dns_message_Question
+public import FictionetProtoDns.Groups.dns_message_Header
 public import FictionetProtoDns.Groups.dns_message_Chains
+public import FictionetProtoDns.Groups.dns_message_Question
+public import FictionetProtoDns.Groups.dns_message_Record
 public import FictionetProtoDns.Groups.dns_message_Part
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -30,9 +31,9 @@ namespace fictionet_proto_dns
     Source: 'protocols/dns/src/dns/message.rs' -/
 @[discriminant isize]
 inductive dns_message.Piece where
-| Header : Array Std.U8 12#usize → dns_message.Piece
-| Question : Array Std.U8 4#usize → dns_message.Piece
-| Record : Array Std.U8 10#usize → dns_message.Piece
+| Header : dns_message.Header → dns_message.Piece
+| Question : Std.U16 → Std.U16 → dns_message.Piece
+| Record : Std.U16 → Std.U16 → Std.U32 → Std.U16 → dns_message.Piece
 | Bytes : fictionet_codec.parse.Span → dns_message.Piece
 
 /-- [fictionet_proto_dns::dns_message::WriteMessage]

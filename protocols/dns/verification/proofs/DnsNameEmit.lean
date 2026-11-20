@@ -19,11 +19,13 @@ Over the translated Rust:
 * `run_relocates`: a receiver decodes those octets to that same name at
   every offset, whatever comes before and after and whatever prior names
   the message holds (`decodeName_flat`);
-* `name_size_spec`: `name_size` (which `rdata_size`, the RDLENGTH the
+* `name_size_spec`: `name_size` (which `rdata_walk`, the RDLENGTH the
   writer sends, and `Name::emitter` use) succeeds only for such a run and
   gives the name's length;
-* `pieces_name_spec`: the message writer's name step emits exactly the
-  cursor's spans.
+* `pieces_name_spec`: each piece of the message writer's name step is one
+  span holding the octets of one or more cursor steps in turn (the labels
+  in line up to the next pointer go out together, `name_loop_spec`), so
+  the pieces of a name field are its `Run`'s spans, joined.
 
 Not covered here: that the name the cursor writes is the one `Name::labels`
 reads from the borrowed bytes (the `Chains` shortcut over runs of
@@ -34,6 +36,8 @@ open Aeneas Aeneas.Std Result
 open fictionet_proto_dns
 
 namespace DnsNameEmit
+
+set_option linter.unusedSimpArgs false
 
 abbrev Span := fictionet_codec.parse.Span
 
@@ -376,16 +380,181 @@ theorem name_size_spec {bytes : Slice U8} {ch : dns_message.Chains} {start limit
 
 /-! ## `Pieces::name` -/
 
+/-- Where a cursor step leaves the cursor: just after the span it gave
+(`Cursor::literal` moves `at` to the span's end). -/
+theorem literal_at {c c' : dns_message.Cursor} {bytes : Slice U8} {sp : Span}
+    (h : dns_message.Cursor.literal c bytes = ok (.Ok (some sp), c')) :
+    sp.start = c.at ∧ c'.at = sp.end := by
+  simp only [dns_message.Cursor.literal] at h
+  repeat (first
+    | (obtain ⟨_, _, h⟩ := bind_ok_inv h)
+    | (split at h)
+    | (simp only [ok.injEq, Prod.mk.injEq, core.result.Result.Ok.injEq,
+        Option.some.injEq] at h
+       obtain ⟨rfl, rfl⟩ := h
+       exact ⟨rfl, rfl⟩)
+    | (have hh := Result.ok_injective h; simp at hh))
+
+/-- With no pointer at `at`, `Cursor::jump` leaves the cursor as it is. -/
+theorem jump_none {c : dns_message.Cursor} {bytes : Slice U8} {ch : dns_message.Chains}
+    (hp : dns_message.pointer bytes c.at = ok none) :
+    dns_message.Cursor.jump c bytes ch = ok (.Ok (), c) := by
+  simp only [dns_message.Cursor.jump, hp, bind_ok]
+
+/-- After a step the cursor sits just after the span the step gave. -/
+theorem next_at {c c' : dns_message.Cursor} {bytes : Slice U8} {ch : dns_message.Chains}
+    {sp : Span} (h : dns_message.Cursor.next c bytes ch = ok (.Ok (some sp), c')) :
+    c'.at = sp.end := by
+  unfold dns_message.Cursor.next at h
+  split at h
+  · simp at h
+  obtain ⟨⟨r, c1⟩, -, h⟩ := bind_ok_inv h
+  obtain ⟨cf, hb, h⟩ := bind_ok_inv h
+  cases r with
+  | Err e =>
+    rw [Library.result_branch_err] at hb
+    obtain rfl := Result.ok_injective hb
+    obtain ⟨r1, hr1, h⟩ := bind_ok_inv h
+    rw [Library.result_residual_same] at hr1
+    obtain rfl := Result.ok_injective hr1
+    simp at h
+  | Ok u =>
+    rw [Library.result_branch_ok] at hb
+    obtain rfl := Result.ok_injective hb
+    exact (literal_at h).2
+
+/-- With no pointer at `at`, a step's span starts there: it is the label in
+line at the cursor. -/
+theorem next_inline {c c' : dns_message.Cursor} {bytes : Slice U8} {ch : dns_message.Chains}
+    {sp : Span} (hp : dns_message.pointer bytes c.at = ok none)
+    (h : dns_message.Cursor.next c bytes ch = ok (.Ok (some sp), c')) :
+    sp.start = c.at := by
+  unfold dns_message.Cursor.next at h
+  split at h
+  · simp at h
+  obtain ⟨⟨r, c1⟩, hj, h⟩ := bind_ok_inv h
+  rw [jump_none hp] at hj
+  have hj' := Result.ok_injective hj
+  simp only [Prod.mk.injEq] at hj'
+  obtain ⟨rfl, rfl⟩ := hj'
+  obtain ⟨cf, hb, h⟩ := bind_ok_inv h
+  rw [Library.result_branch_ok] at hb
+  obtain rfl := Result.ok_injective hb
+  exact (literal_at h).1
+
+/-- A span ending where the next begins: their octets together. -/
+theorem spanBytes_append (bytes : Slice U8) (a b e : Usize) (hab : a.val ≤ b.val)
+    (hbe : b.val ≤ e.val) :
+    spanBytes bytes { start := a, «end» := e } =
+      spanBytes bytes { start := a, «end» := b } ++ spanBytes bytes { start := b, «end» := e } := by
+  simp only [spanBytes]
+  rw [← List.map_append]
+  congr 1
+  rw [show e.val - a.val = (b.val - a.val) + (e.val - b.val) by omega, List.take_add,
+    List.drop_drop, show a.val + (b.val - a.val) = b.val by omega]
+
+/-- A step's span holds at least its length octet, so it ends after it
+starts. -/
+theorem next_span_le {c c' : dns_message.Cursor} {bytes : Slice U8} {ch : dns_message.Chains}
+    {sp : Span} (hs : c.size.val ≤ 255)
+    (h : dns_message.Cursor.next c bytes ch = ok (.Ok (some sp), c')) :
+    sp.start.val < sp.end.val ∧ c.size.val < c'.size.val ∧ c'.size.val ≤ 255 := by
+  rcases next_spec hs h with ⟨-, hx, -⟩ | ⟨-, sp', hsp, l, -, hspan, hsize, hmax, -, -⟩
+  · cases hx
+  · cases hsp
+    refine ⟨?_, by omega, hmax⟩
+    by_contra hle
+    have h0 : sp.end.val - sp.start.val = 0 := by omega
+    simp only [spanBytes, h0, List.take_zero, List.map_nil] at hspan
+    cases hspan
+
+/-- Cursor steps one after another, each giving a span. -/
+inductive Steps (bytes : Slice U8) (ch : dns_message.Chains) :
+    dns_message.Cursor → List Span → dns_message.Cursor → Prop
+  | nil (c : dns_message.Cursor) : Steps bytes ch c [] c
+  | cons (c : dns_message.Cursor) (sp : Span) (c1 : dns_message.Cursor) (sps : List Span)
+      (c2 : dns_message.Cursor) :
+      dns_message.Cursor.next c bytes ch = ok (.Ok (some sp), c1) →
+      Steps bytes ch c1 sps c2 → Steps bytes ch c (sp :: sps) c2
+
+/-- The loop of `Pieces::name`: from a cursor just after the span
+`[i, e)`, it takes the cursor's steps while the next octet is not a
+pointer and the root has not been given. The span it gives runs from `i`
+to the end of the last step's span, and its octets are those of `[i, e)`
+and then those of each step in turn. -/
+theorem name_loop_spec {bytes : Slice U8} {ch : dns_message.Chains} :
+    ∀ (n : Nat) (c c' : dns_message.Cursor) (i e : Usize) (x : Option dns_message.Piece),
+      255 - c.size.val < n → c.size.val ≤ 255 → c.at = e → i.val ≤ e.val →
+      dns_message.Pieces.name_loop c bytes ch i e = ok (.Ok x, c') →
+      ∃ e' sps, x = some (.Bytes { start := i, «end» := e' }) ∧ Steps bytes ch c sps c' ∧
+        spanBytes bytes { start := i, «end» := e' } =
+          spanBytes bytes { start := i, «end» := e } ++ (sps.map (spanBytes bytes)).flatten
+  | 0, _, _, _, _, _, hn, _, _, _, _ => absurd hn (Nat.not_lt_zero _)
+  | n + 1, c, c', i, e, x, hn, hs, hat, hie, h => by
+    rw [dns_message.Pieces.name_loop] at h
+    split at h
+    · simp only [ok.injEq, Prod.mk.injEq, core.result.Result.Ok.injEq] at h
+      obtain ⟨rfl, rfl⟩ := h
+      exact ⟨e, [], rfl, .nil c, by simp⟩
+    obtain ⟨o, hp, h⟩ := bind_ok_inv h
+    dsimp only at h
+    split at h
+    · rename_i hnone
+      have ho : o = none := by
+        cases o with
+        | none => rfl
+        | some t => simp [core.option.Option.is_none] at hnone
+      subst ho
+      obtain ⟨⟨r, c1⟩, hnext, h⟩ := bind_ok_inv h
+      obtain ⟨cf, hb, h⟩ := bind_ok_inv h
+      cases r with
+      | Err err =>
+        rw [Library.result_branch_err] at hb
+        obtain rfl := Result.ok_injective hb
+        obtain ⟨r1, hr1, h⟩ := bind_ok_inv h
+        rw [Library.result_residual_same] at hr1
+        obtain rfl := Result.ok_injective hr1
+        simp at h
+      | Ok val =>
+        rw [Library.result_branch_ok] at hb
+        obtain rfl := Result.ok_injective hb
+        cases val with
+        | none => simp at h
+        | some sp =>
+          simp only at h
+          have hstart : sp.start = c.at := next_inline hp hnext
+          have hend : c1.at = sp.end := next_at hnext
+          obtain ⟨hlt, hgrow, hmax⟩ := next_span_le hs hnext
+          obtain ⟨e', sps, hx, hsteps, hbytes⟩ :=
+            name_loop_spec n c1 c' i sp.end x (by omega) hmax hend
+              (by rw [hstart, hat] at hlt; omega) h
+          refine ⟨e', sp :: sps, hx, .cons c sp c1 sps c' hnext hsteps, ?_⟩
+          rw [hbytes, spanBytes_append bytes i e sp.end hie
+            (by rw [hstart, hat] at hlt; omega)]
+          have hsp : sp = { start := e, «end» := sp.end } := by
+            cases sp
+            simp only at hstart ⊢
+            rw [hstart, hat]
+          rw [List.map_cons, List.flatten_cons, ← List.append_assoc, ← hsp]
+    · simp only [ok.injEq, Prod.mk.injEq, core.result.Result.Ok.injEq] at h
+      obtain ⟨rfl, rfl⟩ := h
+      exact ⟨e, [], rfl, .nil c, by simp⟩
+
 /-- The message writer's name step (`Pieces::name`, used for owners,
-question names and every name inside RDATA): each piece it gives is the
-span of one cursor step, so the pieces of one name field are a `Run`,
-and when the cursor is past the root it moves to the next part. -/
+question names and every name inside RDATA). Past the root it gives no
+piece and moves to the next part. Otherwise its piece is one span whose
+octets are those of one or more cursor steps in turn: the labels in line
+up to the next pointer go out together, so the pieces of a name field are
+the spans of its `Run`, joined. -/
 theorem pieces_name_spec {p p' : dns_message.Pieces} {bytes : Slice U8}
     {ch : dns_message.Chains} {next : dns_message.Part} {x : Option dns_message.Piece}
+    (hs : p.cursor.size.val ≤ 255)
     (h : dns_message.Pieces.name p bytes ch next = ok (.Ok x, p')) :
     p'.part = (if x.isSome then p.part else next) ∧
-    ∃ y, dns_message.Cursor.next p.cursor bytes ch = ok (.Ok y, p'.cursor) ∧
-      x = y.map dns_message.Piece.Bytes := by
+    ((x = none ∧ dns_message.Cursor.next p.cursor bytes ch = ok (.Ok none, p'.cursor)) ∨
+      ∃ sp sps, x = some (dns_message.Piece.Bytes sp) ∧ sps ≠ [] ∧
+        Steps bytes ch p.cursor sps p'.cursor ∧
+        spanBytes bytes sp = (sps.map (spanBytes bytes)).flatten) := by
   unfold dns_message.Pieces.name at h
   obtain ⟨⟨r, c⟩, hnext, h⟩ := bind_ok_inv h
   obtain ⟨cf, hb, h⟩ := bind_ok_inv h
@@ -406,18 +575,32 @@ theorem pieces_name_spec {p p' : dns_message.Pieces} {bytes : Slice U8}
       have h' := Result.ok_injective h
       simp only [Prod.mk.injEq, core.result.Result.Ok.injEq] at h'
       obtain ⟨rfl, rfl⟩ := h'
-      exact ⟨by simp, none, hnext, rfl⟩
-    | some sp =>
+      exact ⟨by simp, Or.inl ⟨rfl, hnext⟩⟩
+    | some first =>
+      simp only at h
+      obtain ⟨⟨r1, c1⟩, hloop, h⟩ := bind_ok_inv h
       have h' := Result.ok_injective h
-      simp only [Prod.mk.injEq, core.result.Result.Ok.injEq] at h'
+      simp only [Prod.mk.injEq] at h'
       obtain ⟨rfl, rfl⟩ := h'
-      exact ⟨by simp, some sp, hnext, rfl⟩
+      obtain ⟨hlt, -, hmax⟩ := next_span_le hs hnext
+      obtain ⟨e', sps, hx, hsteps, hbytes⟩ :=
+        name_loop_spec 256 c c1 first.start first.end x (by omega) hmax (next_at hnext)
+          (by omega) hloop
+      subst hx
+      refine ⟨by simp, Or.inr ⟨_, first :: sps, rfl, by simp,
+        .cons p.cursor first c sps c1 hnext hsteps, ?_⟩⟩
+      rw [hbytes, List.map_cons, List.flatten_cons]
 
 #print axioms literal_spec
 #print axioms next_spec
 #print axioms run_flat
 #print axioms run_relocates
 #print axioms name_size_spec
+#print axioms literal_at
+#print axioms next_at
+#print axioms next_inline
+#print axioms spanBytes_append
+#print axioms name_loop_spec
 #print axioms pieces_name_spec
 
 end DnsNameEmit

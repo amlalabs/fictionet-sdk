@@ -2,8 +2,12 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Fed
-public import FictionetProtoDns.Groups.dns_message_Error
-public import FictionetProtoDns.Groups.dns_message_Question
+public import FictionetCore.Groups.Source
+public import FictionetCore.Groups.Source_ready_default
+public import FictionetCore.Groups.Source_skip_default
+public import FictionetProtoDns.Groups.dns_message_OptFault
+public import FictionetProtoDns.Groups.dns_message_Section
+public import FictionetProtoDns.Groups.dns_message_Stage
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -34,5 +38,19 @@ def dns_message.ReadMessage.Insts.Fictionet_coreSourceResultFedEventError.next
   := do
   let (o, o1) := core.option.Option.take self.out
   ok (o, { self with out := o1 })
+
+/-- Trait implementation: [fictionet_proto_dns::dns_message::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_dns::dns_message::Event>, fictionet_proto_dns::dns_message::Error>> for fictionet_proto_dns::dns_message::ReadMessage}]
+    Source: 'protocols/dns/src/dns/message.rs' -/
+@[reducible]
+def dns_message.ReadMessage.Insts.Fictionet_coreSourceResultFedEventError :
+  fictionet_core.Source dns_message.ReadMessage (core.result.Result
+  (fictionet_codec.parse.Fed dns_message.Event) dns_message.Error) := {
+  next :=
+    dns_message.ReadMessage.Insts.Fictionet_coreSourceResultFedEventError.next
+  ready := fictionet_core.Source.ready.default (core.result.Result
+    (fictionet_codec.parse.Fed dns_message.Event) dns_message.Error)
+  skip := fictionet_core.Source.skip.default (core.result.Result
+    (fictionet_codec.parse.Fed dns_message.Event) dns_message.Error)
+}
 
 end fictionet_proto_dns

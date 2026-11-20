@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
+public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
 public import FictionetProtoDns.Groups.dns_message_Name
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -32,5 +33,81 @@ structure dns_message.Record where
   «class» : Std.U16
   ttl : Std.U32
   data : fictionet_codec.parse.Span
+
+/-- [fictionet_proto_dns::dns_message::{impl core::clone::Clone for fictionet_proto_dns::dns_message::Record}::clone]:
+    Source: 'protocols/dns/src/dns/message.rs'
+    Visibility: public -/
+def dns_message.Record.Insts.CoreCloneClone.clone
+  (self : dns_message.Record) : Result dns_message.Record := do
+  ok self
+
+/-- Trait implementation: [fictionet_proto_dns::dns_message::{impl core::clone::Clone for fictionet_proto_dns::dns_message::Record}]
+    Source: 'protocols/dns/src/dns/message.rs' -/
+@[reducible]
+def dns_message.Record.Insts.CoreCloneClone : core.clone.Clone
+  dns_message.Record := {
+  clone := dns_message.Record.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_proto_dns::dns_message::{impl core::marker::Copy for fictionet_proto_dns::dns_message::Record}]
+    Source: 'protocols/dns/src/dns/message.rs' -/
+@[reducible]
+def dns_message.Record.Insts.CoreMarkerCopy : core.marker.Copy
+  dns_message.Record := {
+  cloneInst := dns_message.Record.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [fictionet_proto_dns::dns_message::{impl core::marker::StructuralPartialEq for fictionet_proto_dns::dns_message::Record}]
+    Source: 'protocols/dns/src/dns/message.rs' -/
+@[reducible]
+def dns_message.Record.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq dns_message.Record := {
+}
+
+/-- [fictionet_proto_dns::dns_message::{impl core::cmp::PartialEq<fictionet_proto_dns::dns_message::Record> for fictionet_proto_dns::dns_message::Record}::eq]:
+    Source: 'protocols/dns/src/dns/message.rs'
+    Visibility: public -/
+def dns_message.Record.Insts.CoreCmpPartialEqRecord.eq
+  (self : dns_message.Record) (other : dns_message.Record) : Result Bool := do
+  if self.kind = other.kind
+  then
+    if self.class = other.class
+    then
+      if self.ttl = other.ttl
+      then
+        let b ←
+          dns_message.Name.Insts.CoreCmpPartialEqName.eq self.name other.name
+        if b
+        then
+          fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.data
+            other.data
+        else ok false
+      else ok false
+    else ok false
+  else ok false
+
+/-- Trait implementation: [fictionet_proto_dns::dns_message::{impl core::cmp::PartialEq<fictionet_proto_dns::dns_message::Record> for fictionet_proto_dns::dns_message::Record}]
+    Source: 'protocols/dns/src/dns/message.rs' -/
+@[reducible]
+def dns_message.Record.Insts.CoreCmpPartialEqRecord : core.cmp.PartialEq
+  dns_message.Record dns_message.Record := {
+  eq := dns_message.Record.Insts.CoreCmpPartialEqRecord.eq
+}
+
+/-- [fictionet_proto_dns::dns_message::{impl core::cmp::Eq for fictionet_proto_dns::dns_message::Record}::assert_fields_are_eq]:
+    Source: 'protocols/dns/src/dns/message.rs'
+    Visibility: public -/
+def dns_message.Record.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : dns_message.Record) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [fictionet_proto_dns::dns_message::{impl core::cmp::Eq for fictionet_proto_dns::dns_message::Record}]
+    Source: 'protocols/dns/src/dns/message.rs' -/
+@[reducible]
+def dns_message.Record.Insts.CoreCmpEq : core.cmp.Eq dns_message.Record := {
+  partialEqInst := dns_message.Record.Insts.CoreCmpPartialEqRecord
+  assert_fields_are_eq :=
+    dns_message.Record.Insts.CoreCmpEq.assert_fields_are_eq
+}
 
 end fictionet_proto_dns

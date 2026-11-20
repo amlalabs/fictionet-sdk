@@ -14,7 +14,8 @@ use fictionet_core::{SM, Source, Time};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 /// DNS wire parsing or emission error.
 pub enum Error {
-    /// The reserved flag bit was set.
+    /// A message to write has the reserved Z bit set (RFC 1035 section
+    /// 4.1.1: "Must be zero in all queries and responses").
     Flags,
     /// A name had an invalid label or exceeded the expanded length limit.
     Name,
@@ -26,6 +27,26 @@ pub enum Error {
     Rdata,
     /// A layout error in the surrounding wire fields.
     Shape(Flaw),
+    /// An OPT record breaks a rule of its own (RFC 6891 section 7: a
+    /// problem in the OPT record itself).
+    Opt(OptFault),
+}
+
+/// The ways an OPT record is malformed, the spec's `DecodeError` cases
+/// that `DecodeError.isOptProblem` names (RFC 6891 sections 6.1.1, 6.1.2
+/// and 7). A server answers each with FORMERR and an OPT record.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OptFault {
+    /// OPT in the answer or authority section: it "can only be added to
+    /// the additional data section" (6.1.1).
+    OutsideAdditional,
+    /// An owner other than the root: NAME "MUST be 0 (root domain)"
+    /// (6.1.2).
+    NameNotRoot,
+    /// A second OPT record (6.1.1).
+    Multiple,
+    /// An option that runs past the OPT RDATA (6.1.2).
+    OptionPastEnd,
 }
 
 impl From<Flaw> for Error {
@@ -35,12 +56,14 @@ impl From<Flaw> for Error {
 }
 
 layout! {
-    /// The reserved Z flag is zero; AD and CD remain valid flags.
+    /// The twelve header octets as sent. The reserved Z bit is read as it
+    /// is: RFC 1035 section 4.1.1 and RFC 6895 section 2 bind senders, and
+    /// `Message::emitter` keeps it zero.
     pub struct Header else Error {
         /// Transaction identifier.
         id: u16 be,
         /// Message flags and response status.
-        flags: u16 be where { flags & 0x0040 == 0, else Error::Flags },
+        flags: u16 be,
         /// Number of entries in the question section.
         questions: u16 be,
         /// Number of records in the answer section.
@@ -76,21 +99,15 @@ pub struct Name {
 }
 
 impl Name {
-    /// Reads after a borrowed prefix. The prefix is inspected here, then
-    /// discarded; the machine retains only expanded suffix lengths.
+    /// Reads after a borrowed prefix, the octets of the message before the
+    /// name. A pointer in the name names a suffix that starts in the prefix
+    /// (RFC 1035 4.1.4), checked by `suffix_length` when the pointer is
+    /// read: only that suffix is walked, never the whole prefix.
     #[must_use]
-    pub fn parser(prefix: &[u8]) -> ReadName {
-        let mut lengths = [0; 16384];
-        // Short prefixes need no scratch entries beyond their last byte.
-        if prefix.len() <= 256 {
-            NameHistory::<256>::read(prefix, &mut lengths);
-        } else {
-            NameHistory::<PREFIX_SUFFIXES>::read(prefix, &mut lengths);
-        }
+    pub const fn parser(prefix: &[u8]) -> ReadName<'_> {
         ReadName {
-            lengths,
-            scan: NameScan::new(prefix.len()),
-            labels: [(0, 0); 128],
+            prefix,
+            scan: NameScan::new(prefix.len(), Compressed::Allowed),
             offset: prefix.len(),
             done: false,
             out: None,
@@ -109,7 +126,7 @@ impl Name {
         bytes: &'a [u8],
         scratch: &'a mut Scratch,
     ) -> Result<WriteName<'a>, Error> {
-        check_name_span(*self, bytes)?;
+        name_field(*self, bytes)?;
         scratch.chains.build(bytes, self.wire.start);
         let scratch: &'a Scratch = scratch;
         let chains = &scratch.chains;
@@ -143,128 +160,6 @@ impl Name {
             limit: self.wire.end,
             done: false,
         })
-    }
-}
-
-// A suffix starting in the pointer window can end outside it. The maximum
-// expanded name length bounds that literal tail, regardless of pointer depth.
-const PREFIX_SUFFIXES: usize = 16384 + 255;
-
-struct NameHistory<const N: usize> {
-    ends: [u16; N],
-    sizes: [u8; N],
-    waiting: [u16; N],
-    links: [u16; N],
-}
-
-impl<const N: usize> NameHistory<N> {
-    fn read(prefix: &[u8], lengths: &mut [u8; 16384]) {
-        if prefix.len() <= 12 {
-            return;
-        }
-        let mut history = Self {
-            ends: [0; N],
-            sizes: [0; N],
-            waiting: [0; N],
-            links: [0; N],
-        };
-        let mut at = 12;
-        while at < prefix.len().min(N) {
-            history.byte(prefix, at, lengths);
-            at += 1;
-        }
-    }
-
-    fn byte(&mut self, prefix: &[u8], at: usize, lengths: &mut [u8; 16384]) {
-        let Some(&tag) = prefix.get(at) else {
-            return;
-        };
-        if tag == 0 {
-            self.complete(at, 1, at + 1, 0, lengths);
-            return;
-        }
-        match tag & 0xc0 {
-            0 => {
-                let after = at + usize::from(tag) + 1;
-                if after < N {
-                    self.sizes[at] = tag + 1;
-                    self.links[at] = self.waiting[after];
-                    self.waiting[after] = at as u16;
-                }
-            }
-            0xc0 => {
-                let Some(&low) = prefix.get(at + 1) else {
-                    return;
-                };
-                let target = usize::from(u16::from(tag & 0x3f) << 8 | u16::from(low));
-                if target < 12 {
-                    return;
-                }
-                if target >= at {
-                    return;
-                }
-                let size = lengths[target];
-                if size == 0 {
-                    return;
-                }
-                let before = usize::from(self.ends[target]);
-                if before > at {
-                    return;
-                }
-                self.complete(at, size, at + 2, before, lengths);
-            }
-            _ => {}
-        }
-    }
-
-    // Each literal adds one forward edge. Completing a suffix drains its
-    // waiting edges once; pointers consult completed results without walking.
-    fn complete(
-        &mut self,
-        at: usize,
-        size: u8,
-        end: usize,
-        before: usize,
-        lengths: &mut [u8; 16384],
-    ) {
-        self.sizes[at] = size;
-        let mut pending = at;
-        while pending != 0 {
-            let suffix = pending;
-            pending = usize::from(self.links[suffix]);
-            self.publish(suffix, end, lengths);
-            let mut parent = usize::from(self.waiting[suffix]);
-            while parent != 0 {
-                let label = parent;
-                parent = usize::from(self.links[label]);
-                pending = self.ready(label, self.sizes[suffix], before, pending);
-            }
-        }
-    }
-
-    const fn publish(&mut self, suffix: usize, end: usize, lengths: &mut [u8; 16384]) {
-        if suffix >= lengths.len() {
-            return;
-        }
-        lengths[suffix] = self.sizes[suffix];
-        self.ends[suffix] = end as u16;
-    }
-
-    fn ready(&mut self, label: usize, suffix: u8, before: usize, pending: usize) -> usize {
-        // A waiting label holds its literal width. A ready label holds the
-        // expanded suffix length, so each wire tag is inspected only once.
-        let expanded = u16::from(suffix) + u16::from(self.sizes[label]);
-        if expanded > 255 {
-            return pending;
-        }
-        // A compressed target must finish before the whole literal prefix
-        // that references it, including each earlier label.
-        if before > label {
-            return pending;
-        }
-        self.sizes[label] = expanded as u8;
-        self.links[label] = pending as u16;
-        label
     }
 }
 
@@ -430,6 +325,13 @@ impl Chains {
     /// Replaces the entries with those for the positions of `bytes` before
     /// `end`.
     pub fn build(&mut self, bytes: &[u8], end: usize) {
+        self.stop = 0;
+        self.extend(bytes, end);
+    }
+
+    /// Adds the entries for the positions of `bytes` from the last one
+    /// built up to `end`, the same `bytes` the table was built over.
+    fn extend(&mut self, bytes: &[u8], end: usize) {
         let mut stop = bytes.len();
         if end < stop {
             stop = end;
@@ -437,7 +339,10 @@ impl Chains {
         if 16384 < stop {
             stop = 16384;
         }
-        let mut at = 12;
+        if stop <= self.stop {
+            return;
+        }
+        let mut at = if self.stop < 12 { 12 } else { self.stop };
         while at < stop {
             let entry = self.entry(bytes, at);
             if let Some(slot) = self.last.get_mut(at) {
@@ -531,6 +436,7 @@ impl Cursor {
     }
 
     /// The next label or the root, or None after the root.
+    #[inline]
     fn next(&mut self, bytes: &[u8], chains: &Chains) -> Result<Option<Span>, Error> {
         if self.done {
             return Ok(None);
@@ -685,6 +591,31 @@ impl Emit for WriteName<'_> {
 // Each entry holds the wire offset and the literal width preceding that label.
 type LabelPositions = [(u16, u8); 128];
 
+/// Whether a name field may end in a pointer. The RFC 1035 well-known
+/// types, and the extension types RFC 3597 section 4 says a receiver
+/// decompresses (the spec's `RDataFormat.legacy`), may. In the other
+/// extension formats a pointer is refused, but the field's labels are
+/// prior occurrences all the same (`decodeRDataNames` reads them with an
+/// empty table and keeps their entries).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Compressed {
+    Allowed,
+    Refused,
+}
+
+/// What one octet of a name field was.
+enum Octet {
+    /// An octet of a label.
+    Payload,
+    /// A label's length octet, or a pointer's first octet.
+    Tag,
+    /// The root octet, which ends the field.
+    Root,
+    /// A pointer's second octet, which ends the field: the suffix at this
+    /// offset follows.
+    Pointer(usize),
+}
+
 struct NameScan {
     result: Result<bool, Error>,
     start: usize,
@@ -692,10 +623,11 @@ struct NameScan {
     left: u8,
     pointer: Option<u8>,
     have: usize,
+    compressed: Compressed,
 }
 
 impl NameScan {
-    const fn new(start: usize) -> Self {
+    const fn new(start: usize, compressed: Compressed) -> Self {
         Self {
             result: Ok(false),
             start,
@@ -703,21 +635,106 @@ impl NameScan {
             left: 0,
             pointer: None,
             have: 0,
+            compressed,
+        }
+    }
+
+    /// The next octet is a length octet or a pointer's first octet.
+    const fn at_tag(&self) -> bool {
+        self.left == 0 && self.pointer.is_none()
+    }
+
+    /// Takes one octet of the field (RFC 1035 3.1, 4.1.4). The literal
+    /// width counts every in-line octet, the root included, and stays
+    /// below 256. A pointer must name an offset after the header and
+    /// before this field.
+    fn take(&mut self, byte: u8) -> Result<Octet, Error> {
+        if self.left != 0 {
+            self.left = self.left.saturating_sub(1);
+            return Ok(Octet::Payload);
+        }
+        if let Some(high) = self.pointer.take() {
+            let target = usize::from(u16::from(high & 0x3f) << 8 | u16::from(byte));
+            if target < 12 || target >= self.start {
+                return Err(Error::Pointer);
+            }
+            return Ok(Octet::Pointer(target));
+        }
+        match byte & 0xc0 {
+            0 => {
+                self.literal = self
+                    .literal
+                    .checked_add(byte.saturating_add(1))
+                    .ok_or(Error::Name)?;
+                if byte == 0 {
+                    return Ok(Octet::Root);
+                }
+                if self.literal == 255 {
+                    return Err(Error::Name);
+                }
+                self.left = byte;
+                Ok(Octet::Tag)
+            }
+            0xc0 => match self.compressed {
+                Compressed::Allowed => {
+                    self.pointer = Some(byte);
+                    Ok(Octet::Tag)
+                }
+                Compressed::Refused => Err(Error::Pointer),
+            },
+            _ => Err(Error::Name),
         }
     }
 }
 
 /// Incremental reader for a name following the supplied message prefix.
-pub struct ReadName {
-    lengths: [u8; 16384],
+pub struct ReadName<'a> {
+    prefix: &'a [u8],
     scan: NameScan,
-    labels: LabelPositions,
     offset: usize,
     done: bool,
     out: Option<Result<Fed<Name>, Error>>,
 }
 
-impl Bytewise for ReadName {
+impl ReadName<'_> {
+    // Whether the field ended with this octet. A pointer's target is a
+    // suffix of the prefix as `suffix_length` validates it, and the
+    // expanded name stays within 255 octets.
+    fn advance_byte(scan: &mut NameScan, prefix: &[u8], byte: u8) -> Result<bool, Error> {
+        let suffix = match scan.take(byte)? {
+            Octet::Payload | Octet::Tag => return Ok(false),
+            Octet::Root => 0,
+            Octet::Pointer(target) => match suffix_length(prefix, target, prefix.len()) {
+                Ok((size, _)) => size,
+                Err(_) => return Err(Error::Pointer),
+            },
+        };
+        scan.literal.checked_add(suffix).ok_or(Error::Name)?;
+        Ok(true)
+    }
+
+    // The name, or the failure, once the field ends or fails.
+    const fn settle(&mut self, result: Result<bool, Error>) {
+        match result {
+            Ok(false) => {}
+            Ok(true) => {
+                self.out = Some(Ok(Fed::Last(Name {
+                    wire: Span {
+                        start: self.scan.start,
+                        end: self.offset,
+                    },
+                })));
+                self.done = true;
+            }
+            Err(error) => {
+                self.out = Some(Err(error));
+                self.done = true;
+            }
+        }
+    }
+}
+
+impl Bytewise for ReadName<'_> {
     fn run(&mut self, bytes: &[u8]) -> usize {
         if self.full() {
             return 0;
@@ -739,48 +756,28 @@ impl Bytewise for ReadName {
         if self.full() {
             return;
         }
-
-        let offset = self.offset;
-        let result = match self.offset.checked_add(1) {
-            Some(end) => {
-                self.offset = end;
-                self.scan
-                    .byte(byte, offset, &mut self.lengths, &mut self.labels);
-                self.scan.result
-            }
-            None => Err(Error::Length),
+        let Some(end) = self.offset.checked_add(1) else {
+            self.settle(Err(Error::Length));
+            return;
         };
-        match result {
-            Ok(false) => {}
-            Ok(true) => {
-                self.out = Some(Ok(Fed::Last(Name {
-                    wire: Span {
-                        start: self.scan.start,
-                        end: self.offset,
-                    },
-                })));
-                self.done = true;
-            }
-            Err(error) => {
-                self.out = Some(Err(error));
-                self.done = true;
-            }
-        }
+        self.offset = end;
+        let result = Self::advance_byte(&mut self.scan, self.prefix, byte);
+        self.settle(result);
     }
 }
-impl SM<u8> for ReadName {
+impl SM<u8> for ReadName<'_> {
     fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
         fictionet_codec::parse::pull(self, now, inputs)
     }
 }
 
-impl Source<Result<Fed<Name>, Error>> for ReadName {
+impl Source<Result<Fed<Name>, Error>> for ReadName<'_> {
     fn next(&mut self) -> Option<Result<Fed<Name>, Error>> {
         self.out.take()
     }
 }
 
-impl Parse for ReadName {
+impl Parse for ReadName<'_> {
     type Out = Name;
     type Error = Error;
     fn end(&mut self) -> Result<(), Error> {
@@ -793,10 +790,7 @@ impl Parse for ReadName {
     }
     fn reset(&mut self) {
         let start = self.scan.start;
-        if let Some(lengths) = self.lengths.get_mut(start..) {
-            lengths.fill(0);
-        }
-        self.scan = NameScan::new(start);
+        self.scan = NameScan::new(start, Compressed::Allowed);
         self.offset = start;
         self.done = false;
         self.out = None;
@@ -873,18 +867,17 @@ pub struct Message<'a> {
 impl Message<'_> {
     /// Creates an incremental parser for one DNS message.
     #[must_use]
-    pub fn parser() -> ReadMessage {
+    pub const fn parser() -> ReadMessage {
         ReadMessage {
-            header: Header::parser(),
             lengths: [0; 16384],
             offset: 0,
             stage: Stage::Header,
             counts: [0; 4],
             section: 0,
             name: Name { wire: Span::EMPTY },
-            scan: NameScan::new(12),
+            scan: NameScan::new(12, Compressed::Allowed),
             labels: [(0, 0); 128],
-            fixed: [0; 5],
+            fixed: [0; 12],
             have: 0,
             record: Record {
                 name: Name { wire: Span::EMPTY },
@@ -894,11 +887,19 @@ impl Message<'_> {
                 data: Span::EMPTY,
             },
             data: DataRule::Opaque,
+            opt_seen: false,
             out: None,
         }
     }
 
     /// Validates the borrowed fields and prepares the uncompressed message for emission.
+    ///
+    /// Each input is checked once, by the rules the reader applies to what
+    /// is written: every name field expanded, the RDATA of each record by
+    /// its rule (`DataRule`), the OPT rules (RFC 6891 sections 6.1.1 and
+    /// 6.1.2), Z (RFC 1035 section 4.1.1), and the counts and RDLENGTH,
+    /// which count the octets written with every name in line. The chain
+    /// table is built only as far as the fields' pointers reach.
     ///
     /// # Errors
     ///
@@ -909,6 +910,9 @@ impl Message<'_> {
         bytes: &'a [u8],
         scratch: &'a mut Scratch,
     ) -> Result<WriteMessage<'a>, Error> {
+        if self.flags & 0x0040 != 0 {
+            return Err(Error::Flags);
+        }
         let header = Header {
             id: self.id,
             flags: self.flags,
@@ -917,18 +921,24 @@ impl Message<'_> {
             authorities: u16::try_from(self.authorities.len()).map_err(|_| Error::Length)?,
             additionals: u16::try_from(self.additionals.len()).map_err(|_| Error::Length)?,
         };
-        check_questions(self.questions, bytes)?;
-        check_records(self.answers, bytes)?;
-        check_records(self.authorities, bytes)?;
-        check_records(self.additionals, bytes)?;
-        scratch.chains.build(bytes, bytes.len());
-        Pieces::new(header).check(
-            self.questions,
-            self.answers,
+        let chains = &mut scratch.chains;
+        chains.build(bytes, 0);
+        let mut opt = false;
+        check_questions(self.questions, bytes, chains)?;
+        check_records(self.answers, Section::Answer, &mut opt, bytes, chains)?;
+        check_records(
             self.authorities,
-            self.additionals,
+            Section::Authority,
+            &mut opt,
             bytes,
-            scratch,
+            chains,
+        )?;
+        check_records(
+            self.additionals,
+            Section::Additional,
+            &mut opt,
+            bytes,
+            chains,
         )?;
         let scratch: &'a Scratch = scratch;
         let chains = &scratch.chains;
@@ -946,97 +956,131 @@ impl Message<'_> {
     }
 }
 
-fn check_part(parser: &mut ReadMessage, last: &mut bool, bytes: &[u8]) -> Result<(), Error> {
-    let mut valid = Ok(());
-    let mut input = fictionet_core::Piece::new(bytes);
-    while !input.is_empty() && valid.is_ok() {
-        if *last {
-            valid = Err(Error::Length);
-        } else {
-            parser.step(Time(0), &mut input);
-            if let Some(out) = parser.next() {
-                match out {
-                    Ok(value) => *last = value.is_last(),
-                    Err(error) => valid = Err(error),
-                }
-            }
-        }
-    }
-    valid
-}
-
-fn check_questions(questions: &[Question], bytes: &[u8]) -> Result<(), Error> {
+// Each question name expanded.
+fn check_questions(questions: &[Question], bytes: &[u8], chains: &mut Chains) -> Result<(), Error> {
     let mut valid = Ok(());
     for &question in questions {
         if valid.is_ok() {
-            valid = check_name_span(question.name, bytes);
+            valid = expand_field(question.name, bytes, chains).map(|_| ());
         }
     }
     valid
 }
 
-fn check_records(records: &[Record], bytes: &[u8]) -> Result<(), Error> {
+// The records of one section, with the OPT rules of RFC 6891 sections
+// 6.1.1 and 6.1.2: OPT only in the additional section, at most one (`opt`
+// says whether one was met), owned by the root.
+fn check_records(
+    records: &[Record],
+    section: Section,
+    opt: &mut bool,
+    bytes: &[u8],
+    chains: &mut Chains,
+) -> Result<(), Error> {
     let mut valid = Ok(());
     for &record in records {
         if valid.is_ok() {
-            valid = check_name_span(record.name, bytes).and_then(|()| {
-                record.data.of(bytes).ok_or(Flaw::Span)?;
-                u16::try_from(record.data.len()).map_err(|_| Error::Length)?;
-                Ok(())
-            });
+            valid = check_record(record, section, opt, bytes, chains);
         }
     }
     valid
 }
 
-// Check each field boundary in its own span. Pieces::check validates the
-// assembled message once, using the parser's cached suffix lengths. Walking
-// each borrowed field's pointer chain here would repeat earlier work for
-// every question or record in a chain of compressed names.
-fn check_name_span(name: Name, bytes: &[u8]) -> Result<(), Error> {
-    let field = name.wire.of(bytes).ok_or(Flaw::Span)?;
-    let mut at = 0;
-    let mut running = true;
-    let mut valid = Ok(());
-    while running {
-        match name_span_step(field, at) {
-            Ok(Some(next)) => at = next,
-            Ok(None) => running = false,
-            Err(error) => {
-                valid = Err(error);
-                running = false;
-            }
+fn check_record(
+    record: Record,
+    section: Section,
+    opt: &mut bool,
+    bytes: &[u8],
+    chains: &mut Chains,
+) -> Result<(), Error> {
+    let owner = expand_field(record.name, bytes, chains)?;
+    if record.kind == 41 {
+        if !matches!(section, Section::Additional) {
+            return Err(Error::Opt(OptFault::OutsideAdditional));
         }
+        if *opt {
+            return Err(Error::Opt(OptFault::Multiple));
+        }
+        if owner != 1 {
+            return Err(Error::Opt(OptFault::NameNotRoot));
+        }
+        *opt = true;
     }
-    valid
+    let walk = rdata_check(record, bytes, chains)?;
+    if walk.size > usize::from(u16::MAX) {
+        return Err(Error::Length);
+    }
+    Ok(())
 }
 
-fn name_span_step(field: &[u8], at: usize) -> Result<Option<usize>, Error> {
-    let Some(&tag) = field.get(at) else {
+// A borrowed name field filling its span, expanded: its length with
+// every label in line.
+fn expand_field(name: Name, bytes: &[u8], chains: &mut Chains) -> Result<usize, Error> {
+    let target = name_field(name, bytes)?;
+    chains.extend(bytes, target.saturating_add(1));
+    let (size, _) = name_size(bytes, chains, name.wire.start, name.wire.end)?;
+    Ok(size)
+}
+
+// The name field at `start`, its in-line octets inside `[start, limit)`,
+// expanded: its length with every label in line, and where its in-line
+// octets end. The chain table first reaches the offset its pointer names;
+// every pointer the field leads to after that one names an earlier offset.
+fn expand(
+    bytes: &[u8],
+    chains: &mut Chains,
+    start: usize,
+    limit: usize,
+) -> Result<(usize, usize), Error> {
+    let (_, target) = field_end(bytes, start, limit)?;
+    chains.extend(bytes, target.saturating_add(1));
+    name_size(bytes, chains, start, limit)
+}
+
+// A borrowed name field: in line inside its span, ending at its end with
+// the root or a pointer. Gives the offset the pointer names, 0 for the
+// root. The pointer itself is followed later, through `Chains`.
+fn name_field(name: Name, bytes: &[u8]) -> Result<usize, Error> {
+    name.wire.of(bytes).ok_or(Flaw::Span)?;
+    let (end, target) = field_end(bytes, name.wire.start, name.wire.end)?;
+    if end != name.wire.end {
         return Err(Flaw::Cut.into());
-    };
-    let next = at.checked_add(1).ok_or(Error::Length)?;
-    if tag == 0 {
-        return if next == field.len() {
-            Ok(None)
-        } else {
-            Err(Flaw::Cut.into())
+    }
+    Ok(target)
+}
+
+/// Where the name field at `start` ends, its in-line octets inside
+/// `[start, limit)`, and the offset its pointer names, 0 for a field that
+/// ends with the root (RFC 1035 3.1, 4.1.4).
+fn field_end(bytes: &[u8], start: usize, limit: usize) -> Result<(usize, usize), Error> {
+    let mut at = start;
+    loop {
+        if at >= limit {
+            return Err(Flaw::Cut.into());
+        }
+        let Some(&tag) = bytes.get(at) else {
+            return Err(Flaw::Cut.into());
         };
+        match tag & 0xc0 {
+            0 => {
+                let next = at.checked_add(1).ok_or(Error::Length)?;
+                if tag == 0 {
+                    return Ok((next, 0));
+                }
+                at = next.checked_add(usize::from(tag)).ok_or(Error::Length)?;
+            }
+            0xc0 => {
+                if limit - at < 2 {
+                    return Err(Flaw::Cut.into());
+                }
+                let Some(target) = pointer(bytes, at) else {
+                    return Err(Flaw::Cut.into());
+                };
+                return Ok((at + 2, target));
+            }
+            _ => return Err(Error::Name),
+        }
     }
-    if tag & 0xc0 == 0xc0 {
-        let end = next.checked_add(1).ok_or(Error::Length)?;
-        return if end == field.len() {
-            Ok(None)
-        } else {
-            Err(Error::Pointer)
-        };
-    }
-    if tag & 0xc0 != 0 {
-        return Err(Error::Name);
-    }
-    Ok(Some(
-        next.checked_add(usize::from(tag)).ok_or(Error::Length)?,
-    ))
 }
 
 enum Stage {
@@ -1048,46 +1092,479 @@ enum Stage {
     Done,
 }
 
-/// RDATA that holds domain names: the fixed octets before them, how many
-/// adjacent name fields, and the fixed octets after them. RFC 1035 3.3 for
-/// the standard types; RFC 1183 (RP 17: two names; AFSDB 18 and RT 21: a
-/// 16-bit preference, then a name), RFC 2163 (PX 26: a preference, then two
-/// names) and RFC 2782 (SRV 33: priority, weight and port, then the target).
-/// These are the class-independent layouts of the spec's `extensionLayout`
-/// with only fixed octets around their names. Their names are prior
-/// occurrences for later pointers, and a receiver decompresses them (RFC 3597
-/// section 4 recommends it for RP, AFSDB, RT, PX and SRV). Any other type is
-/// opaque.
-const fn rdata_layout(kind: u16) -> Option<(u8, u8, u8)> {
-    match kind {
-        2 | 3 | 4 | 5 | 7 | 8 | 9 | 12 => Some((0, 1, 0)),
-        6 => Some((0, 2, 20)),
-        14 | 17 => Some((0, 2, 0)),
-        15 | 18 | 21 => Some((2, 1, 0)),
-        26 => Some((2, 2, 0)),
-        33 => Some((6, 1, 0)),
-        _ => None,
+/// What follows the name fields of RDATA (the spec's `decodeExtension`).
+#[derive(Clone, Copy)]
+enum Tail {
+    /// Exactly this many octets.
+    Fixed(u8),
+    /// Any octets: signatures, keys, digests.
+    Rest,
+    /// NSEC type bitmaps (RFC 4034 section 4.1.2, `typeBitmaps`).
+    Bitmaps,
+    /// SVCB parameters (RFC 9460 section 2.2, `svcParams`).
+    SvcParams,
+    /// TSIG's fields after the algorithm name (RFC 8945 section 4.2).
+    Tsig,
+    /// The NXT type bitmap (RFC 2535 section 5.2).
+    Nxt,
+    /// CAA's flags, tag and value (RFC 8659 section 4.1): no names.
+    Caa,
+}
+
+/// The layout of RDATA that holds domain names, or whose fixed fields the
+/// spec checks: the fixed octets before the names, how many adjacent name
+/// fields, what follows them, and whether a name may end in a pointer.
+#[derive(Clone, Copy)]
+struct DataLayout {
+    skip: u8,
+    names: u8,
+    tail: Tail,
+    compressed: Compressed,
+}
+
+/// The layout of a TYPE in a CLASS, the spec's `rdataFormat` with
+/// `extensionLayout` (RFC 1035 3.2.1: the format varies by TYPE and CLASS).
+/// The RFC 1035 types with names (RFC 1035 3.3), RP 17, AFSDB 18 and RT 21
+/// (RFC 1183), SIG 24 (RFC 2535 4.1), PX 26 (RFC 2163), NXT 30 (RFC 2535
+/// 5.2) and SRV 33 (RFC 2782) may be compressed: RFC 3597 section 4 has a
+/// receiver decompress them. KEY 25, 48 and 60 (RFC 4034 2.1, RFC 7344),
+/// KX 36 in class IN (RFC 2230), DNAME 39 (RFC 6672 2.1), DS 43 and 59
+/// (RFC 4034 5.1), RRSIG 46 (3.1), NSEC 47 (4.1), SVCB 64 and HTTPS 65
+/// (RFC 9460 2.2), TSIG 250 (RFC 8945 4.2) and CAA 257 (RFC 8659 4.1) may
+/// not. NAPTR 35 (RFC 3403 4.1) and A6 38 (RFC 2874 3.1.1) place their name
+/// after fields of their own length; `DataRule` reads those. Every other
+/// format is opaque.
+const fn rdata_layout(kind: u16, class: u16) -> Option<DataLayout> {
+    let (skip, names, tail, compressed) = match (kind, class) {
+        (2 | 3 | 4 | 5 | 7 | 8 | 9 | 12, _) => (0, 1, Tail::Fixed(0), Compressed::Allowed),
+        (6, _) => (0, 2, Tail::Fixed(20), Compressed::Allowed),
+        (14 | 17, _) => (0, 2, Tail::Fixed(0), Compressed::Allowed),
+        (15 | 18 | 21, _) => (2, 1, Tail::Fixed(0), Compressed::Allowed),
+        (24, _) => (18, 1, Tail::Rest, Compressed::Allowed),
+        (25 | 48 | 60 | 43 | 59, _) => (4, 0, Tail::Rest, Compressed::Refused),
+        (26, _) => (2, 2, Tail::Fixed(0), Compressed::Allowed),
+        (30, _) => (0, 1, Tail::Nxt, Compressed::Allowed),
+        (33, _) => (6, 1, Tail::Fixed(0), Compressed::Allowed),
+        (36, 1) => (2, 1, Tail::Fixed(0), Compressed::Refused),
+        (39, _) => (0, 1, Tail::Fixed(0), Compressed::Refused),
+        (46, _) => (18, 1, Tail::Rest, Compressed::Refused),
+        (47, _) => (0, 1, Tail::Bitmaps, Compressed::Refused),
+        (64 | 65, _) => (2, 1, Tail::SvcParams, Compressed::Refused),
+        (250, _) => (0, 1, Tail::Tsig, Compressed::Refused),
+        (257, _) => (0, 0, Tail::Caa, Compressed::Refused),
+        _ => return None,
+    };
+    Some(DataLayout {
+        skip,
+        names,
+        tail,
+        compressed,
+    })
+}
+
+/// NSEC type bitmaps (RFC 4034 section 4.1.2, the spec's `typeBitmaps`):
+/// the last window read, where in the next window (0 its number, 1 its
+/// length, 2 its bitmap), its number, and the bitmap octets left.
+#[derive(Clone, Copy)]
+struct Bitmaps {
+    previous: Option<u8>,
+    head: u8,
+    window: u8,
+    left: u8,
+}
+
+impl Bitmaps {
+    const fn byte(&mut self, byte: u8) -> Result<(), Error> {
+        match self.head {
+            // Windows rise: each number above the one before.
+            0 => {
+                if let Some(before) = self.previous
+                    && byte <= before
+                {
+                    return Err(Error::Rdata);
+                }
+                self.window = byte;
+                self.head = 1;
+            }
+            // A window holds 1 to 32 octets.
+            1 => {
+                if byte == 0 || byte > 32 {
+                    return Err(Error::Rdata);
+                }
+                self.left = byte;
+                self.head = 2;
+            }
+            // Its last octet is not zero.
+            _ => {
+                self.left = self.left.saturating_sub(1);
+                if self.left == 0 {
+                    if byte == 0 {
+                        return Err(Error::Rdata);
+                    }
+                    self.previous = Some(self.window);
+                    self.head = 0;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    // At least one window, the last one whole.
+    const fn whole(self) -> bool {
+        self.head == 0 && self.previous.is_some()
     }
 }
 
+/// SVCB parameters (RFC 9460 section 2.2, the spec's `svcParams`): the
+/// last key read, where in the next parameter (0 and 1 its key, 2 and 3
+/// its length, 4 its value), its key, and the value octets left.
+#[derive(Clone, Copy)]
+struct SvcParams {
+    previous: Option<u16>,
+    head: u8,
+    key: u16,
+    left: u16,
+}
+
+impl SvcParams {
+    fn byte(&mut self, byte: u8) -> Result<(), Error> {
+        match self.head {
+            0 => {
+                self.key = u16::from(byte);
+                self.head = 1;
+            }
+            1 => {
+                self.key = self.key << 8 | u16::from(byte);
+                self.head = 2;
+            }
+            2 => {
+                self.left = u16::from(byte) << 8;
+                self.head = 3;
+            }
+            // Keys rise strictly.
+            3 => {
+                self.left |= u16::from(byte);
+                if let Some(before) = self.previous
+                    && self.key <= before
+                {
+                    return Err(Error::Rdata);
+                }
+                self.previous = Some(self.key);
+                self.head = if self.left == 0 { 0 } else { 4 };
+            }
+            _ => {
+                self.left = self.left.saturating_sub(1);
+                if self.left == 0 {
+                    self.head = 0;
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Where TSIG's tail is: the 10 octets of time, fudge and MAC size, the
+/// MAC, the 6 octets of original ID, error and other length, the other
+/// data.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum TsigPart {
+    Head,
+    Mac,
+    Trailer,
+    Other,
+    Done,
+}
+
+/// TSIG's fields after the algorithm name (RFC 8945 section 4.2): the
+/// part, the octets of it read, and the length read or the octets left.
+#[derive(Clone, Copy)]
+struct Tsig {
+    part: TsigPart,
+    have: u8,
+    left: u16,
+}
+
+impl Tsig {
+    fn byte(&mut self, byte: u8) -> Result<(), Error> {
+        match self.part {
+            // The MAC size is the last two of the first ten octets.
+            TsigPart::Head => {
+                self.have += 1;
+                if self.have == 9 {
+                    self.left = u16::from(byte) << 8;
+                } else if self.have == 10 {
+                    self.left |= u16::from(byte);
+                    self.have = 0;
+                    self.part = if self.left == 0 {
+                        TsigPart::Trailer
+                    } else {
+                        TsigPart::Mac
+                    };
+                }
+            }
+            // The other length is the last two of the six octets after
+            // the MAC.
+            TsigPart::Trailer => {
+                self.have += 1;
+                if self.have == 5 {
+                    self.left = u16::from(byte) << 8;
+                } else if self.have == 6 {
+                    self.left |= u16::from(byte);
+                    self.have = 0;
+                    self.part = if self.left == 0 {
+                        TsigPart::Done
+                    } else {
+                        TsigPart::Other
+                    };
+                }
+            }
+            TsigPart::Mac | TsigPart::Other => {
+                self.left = self.left.saturating_sub(1);
+                if self.left == 0 {
+                    self.part = if matches!(self.part, TsigPart::Mac) {
+                        TsigPart::Trailer
+                    } else {
+                        TsigPart::Done
+                    };
+                }
+            }
+            TsigPart::Done => return Err(Error::Rdata),
+        }
+        Ok(())
+    }
+}
+
+/// The NXT type bitmap (RFC 2535 section 5.2): the octets read, the
+/// first, the fourth and the last.
+#[derive(Clone, Copy)]
+struct Nxt {
+    count: u16,
+    first: u8,
+    fourth: u8,
+    last: u8,
+}
+
+impl Nxt {
+    const fn byte(&mut self, byte: u8) {
+        if self.count == 0 {
+            self.first = byte;
+        }
+        if self.count == 3 {
+            self.fourth = byte;
+        }
+        self.last = byte;
+        self.count = self.count.saturating_add(1);
+    }
+
+    // A bitmap of 1 to 16 octets with the NXT bit set and no trailing zero
+    // octet, unless its first bit marks another format.
+    const fn whole(self) -> bool {
+        self.count != 0
+            && (self.first >= 128
+                || (self.count >= 4
+                    && self.count <= 16
+                    && self.last != 0
+                    && (self.fourth >> 1) & 1 == 1))
+    }
+}
+
+/// CAA's flags, tag and value (RFC 8659 section 4.1): 0 the flags, 1 the
+/// tag length, 2 the tag, 3 the value; the tag octets left.
+#[derive(Clone, Copy)]
+struct Caa {
+    head: u8,
+    left: u8,
+}
+
+impl Caa {
+    const fn byte(&mut self, byte: u8) -> Result<(), Error> {
+        match self.head {
+            0 => self.head = 1,
+            // The tag has one or more octets, each a letter or digit.
+            1 => {
+                if byte == 0 {
+                    return Err(Error::Rdata);
+                }
+                self.left = byte;
+                self.head = 2;
+            }
+            2 => {
+                if !ascii_alphanumeric(byte) {
+                    return Err(Error::Rdata);
+                }
+                self.left = self.left.saturating_sub(1);
+                if self.left == 0 {
+                    self.head = 3;
+                }
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+}
+
+/// The check on the octets after the name fields.
+#[derive(Clone, Copy)]
+enum TailRule {
+    Fixed(u8),
+    Rest,
+    Bitmaps(Bitmaps),
+    SvcParams(SvcParams),
+    Tsig(Tsig),
+    Nxt(Nxt),
+    Caa(Caa),
+}
+
+// A tail that ended where its rule allows, or else malformed RDATA.
+const fn whole(whole: bool) -> Result<(), Error> {
+    if whole { Ok(()) } else { Err(Error::Rdata) }
+}
+
+const fn ascii_alphanumeric(byte: u8) -> bool {
+    matches!(byte, b'0'..=b'9' | b'A'..=b'Z' | b'a'..=b'z')
+}
+
+impl TailRule {
+    const fn new(tail: Tail) -> Self {
+        match tail {
+            Tail::Fixed(count) => Self::Fixed(count),
+            Tail::Rest => Self::Rest,
+            Tail::Bitmaps => Self::Bitmaps(Bitmaps {
+                previous: None,
+                head: 0,
+                window: 0,
+                left: 0,
+            }),
+            Tail::SvcParams => Self::SvcParams(SvcParams {
+                previous: None,
+                head: 0,
+                key: 0,
+                left: 0,
+            }),
+            Tail::Tsig => Self::Tsig(Tsig {
+                part: TsigPart::Head,
+                have: 0,
+                left: 0,
+            }),
+            Tail::Nxt => Self::Nxt(Nxt {
+                count: 0,
+                first: 0,
+                fourth: 0,
+                last: 0,
+            }),
+            Tail::Caa => Self::Caa(Caa { head: 0, left: 0 }),
+        }
+    }
+
+    // How many of the next octets may be taken at once, the last of them
+    // checked: at least 1.
+    const fn run_length(&self) -> usize {
+        match *self {
+            Self::Fixed(count) if count != 0 => count as usize,
+            Self::Rest | Self::Caa(Caa { head: 3, .. }) => usize::MAX,
+            Self::Bitmaps(Bitmaps { head: 2, left, .. }) if left != 0 => left as usize,
+            Self::SvcParams(SvcParams { head: 4, left, .. })
+            | Self::Tsig(Tsig {
+                part: TsigPart::Mac | TsigPart::Other,
+                left,
+                ..
+            }) if left != 0 => left as usize,
+            _ => 1,
+        }
+    }
+
+    // Passes `count` octets, fewer than `run_length`, unchecked.
+    const fn skip(&mut self, count: usize) {
+        match self {
+            Self::Fixed(left) | Self::Bitmaps(Bitmaps { left, .. }) => {
+                *left = left.saturating_sub(count as u8);
+            }
+            Self::SvcParams(SvcParams { left, .. }) | Self::Tsig(Tsig { left, .. }) => {
+                *left = left.saturating_sub(count as u16);
+            }
+            Self::Rest | Self::Nxt(_) | Self::Caa(_) => {}
+        }
+    }
+
+    fn byte(&mut self, byte: u8) -> Result<(), Error> {
+        match self {
+            Self::Fixed(left) => {
+                if *left == 0 {
+                    return Err(Error::Rdata);
+                }
+                *left -= 1;
+                Ok(())
+            }
+            Self::Rest => Ok(()),
+            Self::Bitmaps(bitmaps) => bitmaps.byte(byte),
+            Self::SvcParams(params) => params.byte(byte),
+            Self::Tsig(tsig) => tsig.byte(byte),
+            Self::Nxt(nxt) => {
+                nxt.byte(byte);
+                Ok(())
+            }
+            Self::Caa(caa) => caa.byte(byte),
+        }
+    }
+
+    const fn finish(&self) -> Result<(), Error> {
+        match self {
+            Self::Fixed(left) => whole(*left == 0),
+            Self::Rest => Ok(()),
+            Self::Bitmaps(bitmaps) => whole(bitmaps.whole()),
+            Self::SvcParams(params) => whole(params.head == 0),
+            Self::Tsig(tsig) => whole(matches!(tsig.part, TsigPart::Done)),
+            Self::Nxt(nxt) => whole(nxt.whole()),
+            Self::Caa(caa) => whole(caa.head == 3),
+        }
+    }
+}
+
+/// The check on RDATA as it goes by, one rule for the reader and the
+/// writer (the spec's `decodeRData`).
 enum DataRule {
     Failed(Error),
     Opaque,
-    Names {
-        skip: u8,
-        left: u8,
-        tail: u8,
-        scan: NameScan,
-    },
     Characters {
         left: u8,
         count: usize,
         pair: bool,
     },
+    /// NAPTR: order and preference (4 octets), then flags, services and
+    /// regexp, three character-strings, then the replacement name.
+    Naptr {
+        skip: u8,
+        left: u8,
+        strings: u8,
+    },
+    /// A6 before its prefix length octet.
+    A6,
+    Names {
+        skip: u8,
+        left: u8,
+        tail: TailRule,
+        scan: NameScan,
+    },
+    /// OPT's options (RFC 6891 section 6.1.2): 0 to 3 the octets of the
+    /// next option's code and length read, 4 inside its data; the length
+    /// read so far, and the data octets left.
+    Options {
+        head: u8,
+        length: u16,
+        left: u16,
+    },
 }
 
 impl DataRule {
+    #[inline]
     fn new(kind: u16, class: u16, length: usize, start: usize) -> Result<Self, Error> {
+        if kind == 41 {
+            return Ok(Self::Options {
+                head: 0,
+                length: 0,
+                left: 0,
+            });
+        }
         if matches!(kind, 13 | 16) {
             return Ok(Self::Characters {
                 left: 0,
@@ -1105,36 +1582,205 @@ impl DataRule {
             if wrong {
                 return Err(Error::Rdata);
             }
+            if kind == 38 {
+                return Ok(Self::A6);
+            }
         }
-        let Some((skip, left, tail)) = rdata_layout(kind) else {
+        if kind == 35 {
+            return Ok(Self::Naptr {
+                skip: 4,
+                left: 0,
+                strings: 0,
+            });
+        }
+        let Some(layout) = rdata_layout(kind, class) else {
             return Ok(Self::Opaque);
         };
         Ok(Self::Names {
+            skip: layout.skip,
+            left: layout.names,
+            tail: TailRule::new(layout.tail),
+            scan: NameScan::new(
+                start
+                    .checked_add(usize::from(layout.skip))
+                    .ok_or(Error::Length)?,
+                layout.compressed,
+            ),
+        })
+    }
+
+    /// The next octet starts or continues a name field.
+    const fn at_name(&self) -> bool {
+        matches!(self, Self::Names { skip: 0, left, .. } if *left != 0)
+    }
+
+    /// One name field was taken whole, ending before `end`.
+    const fn name_taken(&mut self, end: usize) {
+        if let Self::Names { left, scan, .. } = self {
+            *left = left.saturating_sub(1);
+            *scan = NameScan::new(end, scan.compressed);
+        }
+    }
+
+    // How many of the next octets may be taken at once, the last of them
+    // checked; 0 after a failure.
+    const fn run_length(&self) -> usize {
+        let count = match self {
+            Self::Failed(_) => return 0,
+            Self::Opaque => return usize::MAX,
+            Self::Naptr { skip, .. } | Self::Names { skip, .. } if *skip != 0 => *skip as usize,
+            Self::Characters { left, .. } | Self::Naptr { left, .. } => *left as usize,
+            Self::Names { left, scan, .. } if *left != 0 => scan.left as usize,
+            Self::Names { tail, .. } => return tail.run_length(),
+            Self::Options { head: 4, left, .. } => *left as usize,
+            Self::A6 | Self::Options { .. } => 1,
+        };
+        if count == 0 { 1 } else { count }
+    }
+
+    // Passes `count` octets, fewer than `run_length`, unchecked.
+    const fn skip(&mut self, count: usize) {
+        match self {
+            Self::Failed(_) | Self::Opaque | Self::A6 => {}
+            Self::Characters { left, .. } => *left = left.saturating_sub(count as u8),
+            Self::Naptr { skip, left, .. } => {
+                if *skip != 0 {
+                    *skip = skip.saturating_sub(count as u8);
+                } else {
+                    *left = left.saturating_sub(count as u8);
+                }
+            }
+            Self::Names {
+                skip,
+                left,
+                scan,
+                tail,
+            } => {
+                if *skip != 0 {
+                    *skip = skip.saturating_sub(count as u8);
+                } else if *left != 0 {
+                    scan.left = scan.left.saturating_sub(count as u8);
+                } else {
+                    tail.skip(count);
+                }
+            }
+            Self::Options { left, .. } => *left = left.saturating_sub(count as u16),
+        }
+    }
+
+    /// Takes one octet at `offset` that is not inside a name field.
+    fn plain_byte(&mut self, byte: u8, offset: usize) -> Result<(), Error> {
+        match self {
+            Self::Failed(error) => return Err(*error),
+            Self::Opaque => {}
+            Self::Characters { left, count, pair } => {
+                if *left != 0 {
+                    *left = left.saturating_sub(1);
+                } else {
+                    *count = count.checked_add(1).ok_or(Error::Length)?;
+                    if *pair && *count > 2 {
+                        return Err(Error::Rdata);
+                    }
+                    *left = byte;
+                }
+            }
+            Self::Naptr { .. } => return self.naptr_byte(byte, offset),
+            Self::A6 => return self.a6_byte(byte, offset),
+            Self::Names {
+                skip, left, tail, ..
+            } => {
+                if *skip != 0 {
+                    *skip = skip.saturating_sub(1);
+                } else if *left != 0 {
+                    return Err(Error::Rdata);
+                } else {
+                    tail.byte(byte)?;
+                }
+            }
+            Self::Options { head, length, left } => {
+                if *head == 4 {
+                    *left = left.saturating_sub(1);
+                    if *left == 0 {
+                        *head = 0;
+                    }
+                } else {
+                    if *head == 2 {
+                        *length = u16::from(byte) << 8;
+                    } else if *head == 3 {
+                        *length |= u16::from(byte);
+                    }
+                    *head += 1;
+                    if *head == 4 {
+                        *left = *length;
+                        if *left == 0 {
+                            *head = 0;
+                        }
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    // NAPTR: the four fixed octets, then each character-string; after the
+    // third, the replacement name, which a receiver decompresses (RFC 3597
+    // section 4).
+    fn naptr_byte(&mut self, byte: u8, offset: usize) -> Result<(), Error> {
+        let Self::Naptr {
             skip,
             left,
-            tail,
-            scan: NameScan::new(start.checked_add(usize::from(skip)).ok_or(Error::Length)?),
-        })
+            strings,
+        } = self
+        else {
+            return Err(Error::Rdata);
+        };
+        if *skip != 0 {
+            *skip = skip.saturating_sub(1);
+        } else if *left != 0 {
+            *left = left.saturating_sub(1);
+        } else {
+            *strings = strings.saturating_add(1);
+            *left = byte;
+        }
+        if *skip == 0 && *left == 0 && *strings == 3 {
+            *self = Self::Names {
+                skip: 0,
+                left: 1,
+                tail: TailRule::Fixed(0),
+                scan: NameScan::new(
+                    offset.checked_add(1).ok_or(Error::Length)?,
+                    Compressed::Allowed,
+                ),
+            };
+        }
+        Ok(())
+    }
+
+    // RFC 2874 3.1.1: a prefix length of at most 128, then the octets of
+    // the address suffix, (128 - prefix length + 7) / 8 of them, which is
+    // 16 - prefix length / 8, then the prefix name unless the prefix length
+    // is 0.
+    const fn a6_byte(&mut self, byte: u8, offset: usize) -> Result<(), Error> {
+        if byte > 128 {
+            return Err(Error::Rdata);
+        }
+        let suffix = 16 - byte / 8;
+        let Some(name) = offset.checked_add(1 + suffix as usize) else {
+            return Err(Error::Length);
+        };
+        *self = Self::Names {
+            skip: suffix,
+            left: if byte == 0 { 0 } else { 1 },
+            tail: TailRule::Fixed(0),
+            scan: NameScan::new(name, Compressed::Refused),
+        };
+        Ok(())
     }
 
     const fn finish(&self) -> Result<(), Error> {
         match self {
             Self::Failed(error) => Err(*error),
             Self::Opaque => Ok(()),
-            Self::Names {
-                skip, left, tail, ..
-            } => {
-                if *skip != 0 {
-                    return Err(Error::Rdata);
-                }
-                if *left != 0 {
-                    return Err(Error::Rdata);
-                }
-                if *tail != 0 {
-                    return Err(Error::Rdata);
-                }
-                Ok(())
-            }
             Self::Characters { left, count, pair } => {
                 if *left != 0 {
                     return Err(Error::Rdata);
@@ -1151,28 +1797,45 @@ impl DataRule {
                 }
                 Err(Error::Rdata)
             }
+            Self::Naptr { .. } | Self::A6 => Err(Error::Rdata),
+            Self::Names {
+                skip, left, tail, ..
+            } => {
+                if *skip != 0 {
+                    return Err(Error::Rdata);
+                }
+                if *left != 0 {
+                    return Err(Error::Rdata);
+                }
+                tail.finish()
+            }
+            // Every option ends inside RDATA.
+            Self::Options { head, .. } => {
+                if *head == 0 {
+                    Ok(())
+                } else {
+                    Err(Error::Opt(OptFault::OptionPastEnd))
+                }
+            }
         }
     }
 }
 
 /// What writing needs besides the message.
 ///
-/// It holds the pointer-chain table over the borrowed bytes and the parser
-/// that checks each assembled message. Make one and keep it: each message
-/// rebuilds and clears only the positions it uses, so writing a short
-/// message costs its length, not the tables' size.
+/// It holds the pointer-chain table over the borrowed bytes. Make one and
+/// keep it: each message rebuilds only the positions its pointers reach,
+/// so writing a short message costs its length, not the table's size.
 pub struct Scratch {
     chains: Chains,
-    parser: ReadMessage,
 }
 
 impl Scratch {
     /// Empty tables, ready for a first message.
     #[must_use]
-    pub fn new() -> Self {
+    pub const fn new() -> Self {
         Self {
             chains: Chains::empty(),
-            parser: Message::parser(),
         }
     }
 }
@@ -1189,7 +1852,6 @@ impl Default for Scratch {
 /// reached, so one reader can take many messages at the cost of their
 /// lengths.
 pub struct ReadMessage {
-    header: <Header as Layout<'static>>::Parser,
     lengths: [u8; 16384],
     offset: usize,
     stage: Stage,
@@ -1199,14 +1861,28 @@ pub struct ReadMessage {
     scan: NameScan,
     // Owner names and names in record data use this scratch in sequence.
     labels: LabelPositions,
-    fixed: [u16; 5],
+    // The fixed octets of the header, a question or a record, and how many
+    // of them are in.
+    fixed: [u8; 12],
     have: usize,
     record: Record,
     data: DataRule,
+    opt_seen: bool,
     out: Option<Result<Fed<Event>, Error>>,
 }
 
 impl ReadMessage {
+    /// Whether the message carried OPT as far as it was read: an OPT record
+    /// was read, or the record being read, or refused, has TYPE 41. This is
+    /// what a server needs of a message it could not decode to answer
+    /// FORMERR with OPT or without (RFC 6891 sections 6.1.1 and 7; the
+    /// spec's `optScan`). Every `Error::Opt` comes with it set.
+    #[must_use]
+    pub const fn opt_present(&self) -> bool {
+        self.opt_seen
+            || (self.section != 0 && self.have >= 2 && self.fixed[0] == 0 && self.fixed[1] == 41)
+    }
+
     fn advance(&mut self) {
         while self.counts.get(self.section).copied() == Some(0) {
             self.section = self.section.saturating_add(1);
@@ -1216,7 +1892,8 @@ impl ReadMessage {
         } else {
             Stage::Name
         };
-        self.scan = NameScan::new(self.offset);
+        self.scan = NameScan::new(self.offset, Compressed::Allowed);
+        self.have = 0;
     }
 
     fn complete(&mut self, event: Event) -> Result<(), Error> {
@@ -1244,48 +1921,110 @@ impl ReadMessage {
         self.complete(Event::Record(section, self.record))
     }
 
+    // The fixed octets of the header (12), a question (4) or a record (10).
+    const fn fixed_size(&self) -> usize {
+        match self.stage {
+            Stage::Header => 12,
+            Stage::Question => 4,
+            _ => 10,
+        }
+    }
+
+    // The fixed octets are in, read with their layouts. The header gives
+    // the counts; a question is complete; a record's RDATA starts, under
+    // its rule. OPT has rules of its own (RFC 6891 sections 6.1.1 and
+    // 6.1.2): in the additional section, owned by the root, one per
+    // message.
+    fn fixed_done(&mut self, fixed: &[u8]) -> Result<(), Error> {
+        if matches!(self.stage, Stage::Header) {
+            let Some((header, _)) = Header::read(fixed) else {
+                return Err(Flaw::Cut.into());
+            };
+            self.counts = [
+                header.questions,
+                header.answers,
+                header.authorities,
+                header.additionals,
+            ];
+            self.advance();
+            self.out = Some(Ok(if matches!(self.stage, Stage::Done) {
+                Fed::Last(Event::Header(header))
+            } else {
+                Fed::More(Event::Header(header))
+            }));
+            return Ok(());
+        }
+        if matches!(self.stage, Stage::Question) {
+            let Some(([k0, k1, c0, c1], _)) = <[u8; 4] as Layout<'_>>::read(fixed) else {
+                return Err(Flaw::Cut.into());
+            };
+            return self.complete(Event::Question(Question {
+                name: self.name,
+                kind: u16::from_be_bytes([k0, k1]),
+                class: u16::from_be_bytes([c0, c1]),
+            }));
+        }
+        let Some(([k0, k1, c0, c1, t0, t1, t2, t3, l0, l1], _)) =
+            <[u8; 10] as Layout<'_>>::read(fixed)
+        else {
+            return Err(Flaw::Cut.into());
+        };
+        let kind = u16::from_be_bytes([k0, k1]);
+        let class = u16::from_be_bytes([c0, c1]);
+        let length = u16::from_be_bytes([l0, l1]);
+        self.record = Record {
+            name: self.name,
+            kind,
+            class,
+            ttl: u32::from_be_bytes([t0, t1, t2, t3]),
+            data: Span {
+                start: self.offset,
+                end: self
+                    .offset
+                    .checked_add(usize::from(length))
+                    .ok_or(Error::Length)?,
+            },
+        };
+        if kind == 41 {
+            if self.section != 3 {
+                return Err(Error::Opt(OptFault::OutsideAdditional));
+            }
+            if self.name.wire.len() != 1 {
+                return Err(Error::Opt(OptFault::NameNotRoot));
+            }
+            if self.opt_seen {
+                return Err(Error::Opt(OptFault::Multiple));
+            }
+            self.opt_seen = true;
+        }
+        self.data = DataRule::new(kind, class, usize::from(length), self.offset)?;
+        self.stage = Stage::Data;
+        if length == 0 {
+            self.record_done()?;
+        }
+        Ok(())
+    }
+
     fn advance_byte(&mut self, byte: u8) -> Result<(), Error> {
         let offset = self.offset;
         self.offset = self.offset.checked_add(1).ok_or(Error::Length)?;
         match self.stage {
-            Stage::Header => {
-                self.header.byte(byte);
-                if let Some(out) = self.header.next() {
-                    let header = out?.found();
-                    self.counts = [
-                        header.questions,
-                        header.answers,
-                        header.authorities,
-                        header.additionals,
-                    ];
-                    self.advance();
-                    self.out = Some(Ok(if matches!(self.stage, Stage::Done) {
-                        Fed::Last(Event::Header(header))
-                    } else {
-                        Fed::More(Event::Header(header))
-                    }));
+            Stage::Header | Stage::Question | Stage::Record => {
+                let Some(slot) = self.fixed.get_mut(self.have) else {
+                    return Err(Error::Length);
+                };
+                *slot = byte;
+                self.have = self.have.checked_add(1).ok_or(Error::Length)?;
+                if self.have == self.fixed_size() {
+                    let fixed = self.fixed;
+                    self.fixed_done(fixed.get(..self.have).ok_or(Error::Length)?)?;
                 }
             }
             Stage::Name => {
                 self.scan
                     .byte(byte, offset, &mut self.lengths, &mut self.labels);
-                if self.scan.result? {
-                    self.name = Name {
-                        wire: Span {
-                            start: self.scan.start,
-                            end: self.offset,
-                        },
-                    };
-                    self.fixed.fill(0);
-                    self.have = 0;
-                    self.stage = if self.section == 0 {
-                        Stage::Question
-                    } else {
-                        Stage::Record
-                    };
-                }
+                self.name_step()?;
             }
-            Stage::Question | Stage::Record => self.fixed_byte(byte)?,
             Stage::Data => {
                 self.data
                     .byte(byte, offset, &mut self.lengths, &mut self.labels);
@@ -1300,40 +2039,117 @@ impl ReadMessage {
         }
         Ok(())
     }
-    fn fixed_byte(&mut self, byte: u8) -> Result<(), Error> {
-        let Some(word) = self.fixed.get_mut(self.have / 2) else {
-            return Err(Error::Length);
+
+    const fn settle(&mut self, result: Result<(), Error>) {
+        if let Err(error) = result {
+            self.stage = Stage::Done;
+            self.out = Some(Err(error));
+        }
+    }
+
+    // The fixed octets of the header, a question or a record at once, when
+    // they are all in view and none is in yet; 0 otherwise.
+    fn run_fixed(&mut self, bytes: &[u8]) -> usize {
+        let need = self.fixed_size();
+        if self.have != 0 {
+            return 0;
+        }
+        let Some(fixed) = bytes.get(..need) else {
+            return 0;
         };
-        *word = *word << 8 | u16::from(byte);
-        self.have = self.have.checked_add(1).ok_or(Error::Length)?;
-        let [kind, class, high, low, length] = self.fixed;
-        if matches!(self.stage, Stage::Question) && self.have == 4 {
-            self.complete(Event::Question(Question {
-                name: self.name,
-                kind,
-                class,
-            }))?;
-        } else if self.have == 10 {
-            self.record = Record {
-                name: self.name,
-                kind,
-                class,
-                ttl: u32::from(high) << 16 | u32::from(low),
-                data: Span {
-                    start: self.offset,
-                    end: self
-                        .offset
-                        .checked_add(usize::from(length))
-                        .ok_or(Error::Length)?,
+        // TYPE stays in view for `opt_present`.
+        if let (Some(&high), Some(&low)) = (fixed.first(), fixed.get(1)) {
+            self.fixed[0] = high;
+            self.fixed[1] = low;
+        }
+        self.have = need;
+        self.offset = self.offset.saturating_add(need);
+        let result = self.fixed_done(fixed);
+        self.settle(result);
+        need
+    }
+
+    // RDATA octets that need no look, the last of them taken by `byte`.
+    // After octets of an owner or question name: once the field ends, its
+    // fixed octets follow.
+    fn name_step(&mut self) -> Result<(), Error> {
+        if self.scan.result? {
+            self.name = Name {
+                wire: Span {
+                    start: self.scan.start,
+                    end: self.offset,
                 },
             };
-            self.data = DataRule::new(kind, class, usize::from(length), self.offset)?;
-            self.stage = Stage::Data;
-            if length == 0 {
-                self.record_done()?;
-            }
+            self.stage = if self.section == 0 {
+                Stage::Question
+            } else {
+                Stage::Record
+            };
         }
         Ok(())
+    }
+
+    // The octets of an owner or question name in view, its labels in one
+    // move each.
+    fn run_name(&mut self, bytes: &[u8]) -> usize {
+        let taken = self
+            .scan
+            .run(bytes, self.offset, &mut self.lengths, &mut self.labels);
+        self.offset = self.offset.saturating_add(taken);
+        let result = self.name_step();
+        self.settle(result);
+        taken
+    }
+
+    fn run_data(&mut self, bytes: &[u8]) -> usize {
+        let end = self.record.data.end.saturating_sub(self.offset);
+        if self.data.at_name() {
+            let Some(part) = bytes.get(..bytes.len().min(end)) else {
+                return 0;
+            };
+            let taken = self
+                .data
+                .run_name(part, self.offset, &mut self.lengths, &mut self.labels);
+            self.offset = self.offset.saturating_add(taken);
+            let result = match self.data {
+                DataRule::Failed(error) => Err(error),
+                _ if self.offset == self.record.data.end => self.record_done(),
+                _ => Ok(()),
+            };
+            self.settle(result);
+            return taken;
+        }
+        let count = bytes.len().min(self.data.run_length()).min(end);
+        let Some(part) = bytes.get(..count) else {
+            return 0;
+        };
+        let Some((last, before)) = part.split_last() else {
+            return 0;
+        };
+        let skipped = before.len();
+        self.offset = self.offset.saturating_add(skipped);
+        self.data.skip(skipped);
+        self.byte(*last);
+        count
+    }
+
+    // One move over the octets in view: a run the stage takes at once, or
+    // else one octet.
+    fn run_stage(&mut self, bytes: &[u8]) -> usize {
+        let taken = match self.stage {
+            Stage::Header | Stage::Question | Stage::Record => self.run_fixed(bytes),
+            Stage::Name => self.run_name(bytes),
+            Stage::Data => self.run_data(bytes),
+            Stage::Done => return 0,
+        };
+        if taken != 0 {
+            return taken;
+        }
+        let Some(&byte) = bytes.first() else {
+            return 0;
+        };
+        self.byte(byte);
+        1
     }
 }
 
@@ -1346,63 +2162,23 @@ impl Bytewise for ReadMessage {
         if self.full() {
             return;
         }
-
-        if let Err(error) = self.advance_byte(byte) {
-            self.stage = Stage::Done;
-            self.out = Some(Err(error));
-        }
+        let result = self.advance_byte(byte);
+        self.settle(result);
     }
 
+    // Every octet in view up to the next event.
     fn run(&mut self, bytes: &[u8]) -> usize {
-        if self.full() {
-            return 0;
+        let mut taken = 0;
+        let mut going = true;
+        while going && !self.full() {
+            let Some(rest) = bytes.get(taken..) else {
+                return taken;
+            };
+            let step = self.run_stage(rest);
+            taken = taken.saturating_add(step);
+            going = step != 0;
         }
-        if matches!(self.stage, Stage::Name) {
-            let count = bytes
-                .len()
-                .min(usize::from(self.scan.left))
-                .min(usize::MAX.saturating_sub(self.offset));
-            self.offset = self.offset.saturating_add(count);
-            self.scan.left = self.scan.left.saturating_sub(count as u8);
-            return count;
-        }
-        if !matches!(self.stage, Stage::Data) {
-            return 0;
-        }
-        let available = match &self.data {
-            DataRule::Failed(_) => 0,
-            DataRule::Opaque => bytes.len(),
-            DataRule::Names { skip, .. } if *skip != 0 => usize::from(*skip),
-            DataRule::Names { left, scan, .. } if *left != 0 => usize::from(scan.left),
-            DataRule::Names { tail, .. } => usize::from(*tail),
-            DataRule::Characters { left, .. } => usize::from(*left),
-        };
-        let count = bytes
-            .len()
-            .min(available)
-            .min(self.record.data.end.saturating_sub(self.offset));
-        let Some(part) = bytes.get(..count) else {
-            return 0;
-        };
-        let Some((last, before)) = part.split_last() else {
-            return 0;
-        };
-        let skipped = before.len();
-        self.offset = self.offset.saturating_add(skipped);
-        match &mut self.data {
-            DataRule::Failed(_) => return 0,
-            DataRule::Opaque => {}
-            DataRule::Names { skip, .. } if *skip != 0 => {
-                *skip = skip.saturating_sub(skipped as u8);
-            }
-            DataRule::Names { left, scan, .. } if *left != 0 => {
-                scan.left = scan.left.saturating_sub(skipped as u8);
-            }
-            DataRule::Names { tail, .. } => *tail = tail.saturating_sub(skipped as u8),
-            DataRule::Characters { left, .. } => *left = left.saturating_sub(skipped as u8),
-        }
-        self.byte(*last);
-        count
+        taken
     }
 }
 impl SM<u8> for ReadMessage {
@@ -1438,15 +2214,13 @@ impl Parse for ReadMessage {
         if let Some(reached) = self.lengths.get_mut(..end) {
             reached.fill(0);
         }
-        self.header = Header::parser();
         self.offset = 0;
         self.stage = Stage::Header;
         self.counts = [0; 4];
         self.section = 0;
         self.name = Name { wire: Span::EMPTY };
-        self.scan = NameScan::new(12);
-        self.labels = [(0, 0); 128];
-        self.fixed = [0; 5];
+        self.scan = NameScan::new(12, Compressed::Allowed);
+        self.fixed = [0; 12];
         self.have = 0;
         self.record = Record {
             name: Name { wire: Span::EMPTY },
@@ -1456,6 +2230,7 @@ impl Parse for ReadMessage {
             data: Span::EMPTY,
         };
         self.data = DataRule::Opaque;
+        self.opt_seen = false;
         self.out = None;
     }
     fn show<V: View>(&self, found: &Event, place: Place<'_>, view: &mut V) {
@@ -1534,22 +2309,21 @@ fn show_record_data<V: View>(record: &Record, at: usize, place: Place<'_>, view:
 }
 
 enum Piece {
-    Header([u8; 12]),
-    Question([u8; 4]),
-    Record([u8; 10]),
+    Header(Header),
+    Question {
+        kind: u16,
+        class: u16,
+    },
+    Record {
+        kind: u16,
+        class: u16,
+        ttl: u32,
+        length: u16,
+    },
     Bytes(Span),
 }
 
 impl Piece {
-    fn check(&self, parser: &mut ReadMessage, last: &mut bool, bytes: &[u8]) -> Result<(), Error> {
-        match *self {
-            Self::Header(part) => check_part(parser, last, &part),
-            Self::Question(part) => check_part(parser, last, &part),
-            Self::Record(part) => check_part(parser, last, &part),
-            Self::Bytes(span) => check_part(parser, last, span.of(bytes).ok_or(Flaw::Span)?),
-        }
-    }
-
     fn copy(
         &self,
         bytes: &[u8],
@@ -1558,12 +2332,55 @@ impl Piece {
         written: usize,
     ) -> Option<(usize, bool)> {
         match *self {
-            Self::Header(part) => Some(copy_part(&part, at, out, written)),
-            Self::Question(part) => Some(copy_part(&part, at, out, written)),
-            Self::Record(part) => Some(copy_part(&part, at, out, written)),
+            Self::Header(header) => {
+                let [i0, i1] = header.id.to_be_bytes();
+                let [f0, f1] = header.flags.to_be_bytes();
+                let [q0, q1] = header.questions.to_be_bytes();
+                let [a0, a1] = header.answers.to_be_bytes();
+                let [n0, n1] = header.authorities.to_be_bytes();
+                let [d0, d1] = header.additionals.to_be_bytes();
+                let part = [i0, i1, f0, f1, q0, q1, a0, a1, n0, n1, d0, d1];
+                Some(copy_fixed(&part, at, out, written))
+            }
+            Self::Question { kind, class } => {
+                let [k0, k1] = kind.to_be_bytes();
+                let [c0, c1] = class.to_be_bytes();
+                Some(copy_fixed(&[k0, k1, c0, c1], at, out, written))
+            }
+            Self::Record {
+                kind,
+                class,
+                ttl,
+                length,
+            } => {
+                let [k0, k1] = kind.to_be_bytes();
+                let [c0, c1] = class.to_be_bytes();
+                let [t0, t1, t2, t3] = ttl.to_be_bytes();
+                let [l0, l1] = length.to_be_bytes();
+                let part = [k0, k1, c0, c1, t0, t1, t2, t3, l0, l1];
+                Some(copy_fixed(&part, at, out, written))
+            }
             Self::Bytes(span) => Some(copy_part(span.of(bytes)?, at, out, written)),
         }
     }
+}
+
+// Fixed octets: all of them when none is out yet and they fit, which
+// copies a known count; else the part that fits.
+fn copy_fixed<const N: usize>(
+    part: &[u8; N],
+    at: usize,
+    out: &mut [u8],
+    written: usize,
+) -> (usize, bool) {
+    if at == 0
+        && let Some(to) = out.get_mut(written..written.saturating_add(N))
+        && to.len() == N
+    {
+        to.copy_from_slice(part);
+        return (N, true);
+    }
+    copy_part(part, at, out, written)
 }
 
 // The part of the span from `at` on that fits in `out` after `written`.
@@ -1601,14 +2418,18 @@ enum Part {
 // The message as a run of pieces: the header, then each question and record
 // in the order supplied. Every name, the owners and the names inside RDATA,
 // goes out label by label with no pointer (`Cursor`), so a record keeps its
-// meaning in any order and any place. RDATA of other types is copied as it
-// is (RFC 3597 section 3), and RDLENGTH counts the octets written.
+// meaning in any order and any place. The other octets of RDATA are copied
+// as they are (RFC 3597 section 3), and RDLENGTH counts the octets written.
 struct Pieces {
     header: Option<Header>,
     section: usize,
     index: usize,
     part: Part,
     cursor: Cursor,
+    // The question or record being written, its first name field in
+    // RDATA, and how many of those are left.
+    record: Record,
+    names_at: usize,
     names: u8,
 }
 
@@ -1620,49 +2441,16 @@ impl Pieces {
             index: 0,
             part: Part::Start,
             cursor: Cursor::new(0, 0),
+            record: Record {
+                name: Name { wire: Span::EMPTY },
+                kind: 0,
+                class: 0,
+                ttl: 0,
+                data: Span::EMPTY,
+            },
+            names_at: 0,
             names: 0,
         }
-    }
-
-    fn check(
-        mut self,
-        questions: &[Question],
-        answers: &[Record],
-        authorities: &[Record],
-        additionals: &[Record],
-        bytes: &[u8],
-        scratch: &mut Scratch,
-    ) -> Result<(), Error> {
-        let mut valid = Ok(());
-        scratch.parser.reset();
-        let mut last = false;
-        let mut running = true;
-        while running {
-            match self.next(
-                questions,
-                answers,
-                authorities,
-                additionals,
-                bytes,
-                &scratch.chains,
-            ) {
-                Ok(Some(piece)) => {
-                    valid = piece.check(&mut scratch.parser, &mut last, bytes);
-                    running = valid.is_ok();
-                }
-                Ok(None) => running = false,
-                Err(error) => {
-                    valid = Err(error);
-                    running = false;
-                }
-            }
-        }
-        valid?;
-        scratch.parser.end()?;
-        if !last {
-            return Err(Flaw::Cut.into());
-        }
-        Ok(())
     }
 
     fn next(
@@ -1675,26 +2463,7 @@ impl Pieces {
         chains: &Chains,
     ) -> Result<Option<Piece>, Error> {
         if let Some(header) = self.header.take() {
-            let [id_hi, id_lo] = header.id.to_be_bytes();
-            let [flags_hi, flags_lo] = header.flags.to_be_bytes();
-            let [questions_hi, questions_lo] = header.questions.to_be_bytes();
-            let [answers_hi, answers_lo] = header.answers.to_be_bytes();
-            let [authorities_hi, authorities_lo] = header.authorities.to_be_bytes();
-            let [additionals_hi, additionals_lo] = header.additionals.to_be_bytes();
-            return Ok(Some(Piece::Header([
-                id_hi,
-                id_lo,
-                flags_hi,
-                flags_lo,
-                questions_hi,
-                questions_lo,
-                answers_hi,
-                answers_lo,
-                authorities_hi,
-                authorities_lo,
-                additionals_hi,
-                additionals_lo,
-            ])));
+            return Ok(Some(Piece::Header(header)));
         }
         let mut found = None;
         let mut failed = None;
@@ -1751,32 +2520,30 @@ impl Pieces {
         bytes: &[u8],
         chains: &Chains,
     ) -> Result<Option<Piece>, Error> {
-        let Some(record) = self.entry(questions, answers, authorities, additionals) else {
-            self.section += 1;
-            self.index = 0;
-            self.part = Part::Start;
-            return Ok(None);
-        };
         match self.part {
             Part::Start => {
+                let Some(record) = self.entry(questions, answers, authorities, additionals) else {
+                    self.section += 1;
+                    self.index = 0;
+                    return Ok(None);
+                };
+                self.record = record;
                 self.cursor = Cursor::new(record.name.wire.start, record.name.wire.end);
                 self.part = Part::Owner;
                 Ok(None)
             }
             Part::Owner => self.name(bytes, chains, Part::Fixed),
-            Part::Fixed => self.fixed_piece(record, bytes, chains),
+            Part::Fixed => self.fixed_piece(bytes, chains),
             Part::Prefix => {
-                let Some((skip, count, _)) = rdata_layout(record.kind) else {
-                    self.finished();
-                    return Ok(Some(Piece::Bytes(record.data)));
+                self.cursor = Cursor::new(self.names_at, self.record.data.end);
+                self.part = if self.names == 0 {
+                    Part::Tail
+                } else {
+                    Part::Names
                 };
-                let names = rdata_names(record.data, usize::from(skip))?;
-                self.cursor = Cursor::new(names, record.data.end);
-                self.names = count;
-                self.part = Part::Names;
                 Ok(Some(Piece::Bytes(Span {
-                    start: record.data.start,
-                    end: names,
+                    start: self.record.data.start,
+                    end: self.names_at,
                 })))
             }
             Part::Names => {
@@ -1786,7 +2553,7 @@ impl Pieces {
                     if self.names == 0 {
                         self.part = Part::Tail;
                     } else {
-                        self.cursor = Cursor::new(self.cursor.end, record.data.end);
+                        self.cursor = Cursor::new(self.cursor.end, self.record.data.end);
                     }
                 }
                 Ok(piece)
@@ -1795,85 +2562,182 @@ impl Pieces {
                 self.finished();
                 Ok(Some(Piece::Bytes(Span {
                     start: self.cursor.end,
-                    end: record.data.end,
+                    end: self.record.data.end,
                 })))
             }
         }
     }
 
-    // The fixed fields of a question or resource record.
-    fn fixed_piece(
-        &mut self,
-        record: Record,
-        bytes: &[u8],
-        chains: &Chains,
-    ) -> Result<Option<Piece>, Error> {
-        let [kind_hi, kind_lo] = record.kind.to_be_bytes();
-        let [class_hi, class_lo] = record.class.to_be_bytes();
+    // The fixed fields of a question or resource record. RDLENGTH and the
+    // place of the record's name fields come from its RDATA rule.
+    fn fixed_piece(&mut self, bytes: &[u8], chains: &Chains) -> Result<Option<Piece>, Error> {
+        let record = self.record;
         if self.section == 0 {
             self.finished();
-            return Ok(Some(Piece::Question([
-                kind_hi, kind_lo, class_hi, class_lo,
-            ])));
+            return Ok(Some(Piece::Question {
+                kind: record.kind,
+                class: record.class,
+            }));
         }
-        let length = rdata_size(record, bytes, chains)?;
-        if length > usize::from(u16::MAX) {
+        let walk = rdata_walk(record, bytes, chains)?;
+        if walk.size > usize::from(u16::MAX) {
             return Err(Error::Length);
         }
+        self.names_at = walk.names;
+        self.names = walk.count;
         self.part = Part::Prefix;
-        let [ttl_0, ttl_1, ttl_2, ttl_3] = record.ttl.to_be_bytes();
-        let [length_hi, length_lo] = (length as u16).to_be_bytes();
-        Ok(Some(Piece::Record([
-            kind_hi, kind_lo, class_hi, class_lo, ttl_0, ttl_1, ttl_2, ttl_3, length_hi, length_lo,
-        ])))
+        Ok(Some(Piece::Record {
+            kind: record.kind,
+            class: record.class,
+            ttl: record.ttl,
+            length: walk.size as u16,
+        }))
     }
 
-    // The next label of the name under the cursor, or a move to `then`.
+    // The next labels of the name under the cursor, or a move to `then`
+    // once it is past the root. The cursor's steps up to the next pointer
+    // give labels that follow one another in `bytes`, so they go out as
+    // one span.
     fn name(&mut self, bytes: &[u8], chains: &Chains, then: Part) -> Result<Option<Piece>, Error> {
-        let Some(span) = self.cursor.next(bytes, chains)? else {
+        let Some(first) = self.cursor.next(bytes, chains)? else {
             self.part = then;
             return Ok(None);
         };
-        Ok(Some(Piece::Bytes(span)))
-    }
-}
-
-// Where the name fields of RDATA at `data` start, after `skip` fixed octets.
-fn rdata_names(data: Span, skip: usize) -> Result<usize, Error> {
-    if data.end < data.start {
-        return Err(Flaw::Span.into());
-    }
-    if data.end - data.start < skip {
-        return Err(Error::Rdata);
-    }
-    Ok(data.start + skip)
-}
-
-/// The RDLENGTH of a record as written: its fixed octets and each embedded
-/// name with every label in line.
-fn rdata_size(record: Record, bytes: &[u8], chains: &Chains) -> Result<usize, Error> {
-    let (skip, count) = match rdata_layout(record.kind) {
-        Some((skip, count, _)) => (usize::from(skip), count),
-        None => return Ok(record.data.len()),
-    };
-    let mut at = rdata_names(record.data, skip)?;
-    let mut size = skip;
-    let mut left = count;
-    let mut failed = None;
-    while left != 0 && failed.is_none() {
-        match name_size(bytes, chains, at, record.data.end) {
-            Ok((expanded, end)) => {
-                size += expanded;
-                at = end;
-                left -= 1;
+        let mut end = first.end;
+        while !self.cursor.done && pointer(bytes, self.cursor.at).is_none() {
+            match self.cursor.next(bytes, chains)? {
+                Some(span) => end = span.end,
+                None => return Err(Error::Name),
             }
-            Err(error) => failed = Some(error),
         }
+        Ok(Some(Piece::Bytes(Span {
+            start: first.start,
+            end,
+        })))
     }
-    let Some(error) = failed else {
-        return Ok(size + (record.data.end - at));
-    };
-    Err(error)
+}
+
+/// What one pass over a record's RDATA found: where its first name field
+/// starts (the end of RDATA when it has none), how many it has, and the
+/// octets it is written in; and, during the pass, its rule and where it
+/// is.
+struct Walk {
+    names: usize,
+    count: u8,
+    size: usize,
+    rule: DataRule,
+    at: usize,
+}
+
+/// A record's RDATA under its rule, the reader's (`DataRule`), with each
+/// name field expanded, every label written out (RFC 1035 4.1.4: RDLENGTH
+/// counts the octets as written). The name fields of every layout are
+/// adjacent, two at most (SOA, MINFO, RP and PX have two): the octets
+/// before them, each of them, and the octets after them. The writer's
+/// pass, over a chain table the check built.
+fn rdata_walk(record: Record, bytes: &[u8], chains: &Chains) -> Result<Walk, Error> {
+    let end = record.data.end;
+    let mut walk = Walk::new(record, bytes)?;
+    walk.octets(bytes, end)?;
+    if walk.rule.at_name() {
+        let (size, after) = name_size(bytes, chains, walk.at, end)?;
+        walk.take_name(size, after);
+    }
+    if walk.rule.at_name() {
+        let (size, after) = name_size(bytes, chains, walk.at, end)?;
+        walk.take_name(size, after);
+    }
+    walk.octets(bytes, end)?;
+    walk.done(end)
+}
+
+/// The same pass when the emitter checks its inputs: the chain table is
+/// extended as each name field's pointer needs (`expand`).
+fn rdata_check(record: Record, bytes: &[u8], chains: &mut Chains) -> Result<Walk, Error> {
+    let end = record.data.end;
+    let mut walk = Walk::new(record, bytes)?;
+    walk.octets(bytes, end)?;
+    if walk.rule.at_name() {
+        let (size, after) = expand(bytes, chains, walk.at, end)?;
+        walk.take_name(size, after);
+    }
+    if walk.rule.at_name() {
+        let (size, after) = expand(bytes, chains, walk.at, end)?;
+        walk.take_name(size, after);
+    }
+    walk.octets(bytes, end)?;
+    walk.done(end)
+}
+
+impl Walk {
+    fn new(record: Record, bytes: &[u8]) -> Result<Self, Error> {
+        record.data.of(bytes).ok_or(Flaw::Span)?;
+        Ok(Self {
+            names: record.data.end,
+            count: 0,
+            size: 0,
+            rule: DataRule::new(
+                record.kind,
+                record.class,
+                record.data.len(),
+                record.data.start,
+            )?,
+            at: record.data.start,
+        })
+    }
+
+    // The pass ended at the end of RDATA, and the rule accepts it there.
+    fn done(self, end: usize) -> Result<Self, Error> {
+        if self.at != end {
+            return Err(Error::Rdata);
+        }
+        self.rule.finish()?;
+        Ok(self)
+    }
+
+    // The octets up to the next name field or the end of RDATA, each run
+    // the rule passes in one move with its last octet checked.
+    fn octets(&mut self, bytes: &[u8], end: usize) -> Result<(), Error> {
+        let mut failed = None;
+        while self.at < end && !self.rule.at_name() && failed.is_none() {
+            if let Err(error) = self.run(bytes, end) {
+                failed = Some(error);
+            }
+        }
+        if let Some(error) = failed {
+            return Err(error);
+        }
+        Ok(())
+    }
+
+    fn run(&mut self, bytes: &[u8], end: usize) -> Result<(), Error> {
+        let at = self.at;
+        let run = self.rule.run_length().min(end - at);
+        if run == 0 {
+            return Err(Error::Rdata);
+        }
+        self.rule.skip(run - 1);
+        let last = at + (run - 1);
+        let Some(&byte) = bytes.get(last) else {
+            return Err(Flaw::Span.into());
+        };
+        self.rule.plain_byte(byte, last)?;
+        self.size = self.size.saturating_add(run);
+        self.at = last + 1;
+        Ok(())
+    }
+
+    // The name field here was taken whole: `size` octets written, its
+    // in-line octets ending before `after`.
+    const fn take_name(&mut self, size: usize, after: usize) {
+        if self.count == 0 {
+            self.names = self.at;
+        }
+        self.size = self.size.saturating_add(size);
+        self.count = self.count.saturating_add(1);
+        self.rule.name_taken(after);
+        self.at = after;
+    }
 }
 
 /// Writes the validated message, filling any amount of output room.
@@ -1897,7 +2761,7 @@ impl Emit for WriteMessage<'_> {
                 Some(piece)
             } else {
                 self.at = 0;
-                // The emitter constructor validated these same pieces.
+                // The emitter constructor validated these same inputs.
                 let Ok(piece) = self.pieces.next(
                     self.questions,
                     self.answers,
@@ -1938,6 +2802,39 @@ impl NameScan {
             self.result = self.advance_byte(byte, offset, lengths, labels);
         }
     }
+
+    // Takes octets of the field from `bytes`, the first at `offset`, until
+    // the field ends or fails or the octets run out: the octets of a label
+    // in one move, each tag through `byte`. Gives how many it took.
+    fn run(
+        &mut self,
+        bytes: &[u8],
+        offset: usize,
+        lengths: &mut [u8; 16384],
+        labels: &mut LabelPositions,
+    ) -> usize {
+        let mut taken = 0;
+        while matches!(self.result, Ok(false)) {
+            let Some(rest) = bytes.get(taken..) else {
+                return taken;
+            };
+            let Some(&byte) = rest.first() else {
+                return taken;
+            };
+            if self.left == 0 {
+                self.byte(byte, offset.saturating_add(taken), lengths, labels);
+                taken += 1;
+            } else {
+                let count = rest.len().min(usize::from(self.left));
+                self.left = self.left.saturating_sub(count as u8);
+                taken += count;
+            }
+        }
+        taken
+    }
+
+    // Each tag inside the pointer window is a label position; a pointer
+    // names one that an earlier field recorded (the spec's `Table`).
     fn advance_byte(
         &mut self,
         byte: u8,
@@ -1945,51 +2842,25 @@ impl NameScan {
         lengths: &mut [u8; 16384],
         labels: &mut LabelPositions,
     ) -> Result<bool, Error> {
-        if self.left != 0 {
-            self.left = self.left.saturating_sub(1);
-            return Ok(false);
+        if self.at_tag() && offset < lengths.len() {
+            let Some(slot) = labels.get_mut(self.have) else {
+                return Err(Error::Name);
+            };
+            *slot = (
+                u16::try_from(offset).map_err(|_| Error::Length)?,
+                self.literal,
+            );
+            self.have = self.have.checked_add(1).ok_or(Error::Length)?;
         }
-        let suffix = if let Some(high) = self.pointer.take() {
-            let target = usize::from(u16::from(high & 0x3f) << 8 | u16::from(byte));
-            if target < 12 || target >= self.start {
-                return Err(Error::Pointer);
-            }
-            let length = *lengths.get(target).ok_or(Error::Pointer)?;
-            if length == 0 {
-                return Err(Error::Pointer);
-            }
-            length
-        } else {
-            if offset < lengths.len() {
-                let Some(slot) = labels.get_mut(self.have) else {
-                    return Err(Error::Name);
-                };
-                *slot = (
-                    u16::try_from(offset).map_err(|_| Error::Length)?,
-                    self.literal,
-                );
-                self.have = self.have.checked_add(1).ok_or(Error::Length)?;
-            }
-            match byte & 0xc0 {
-                0 => {
-                    self.literal = self
-                        .literal
-                        .checked_add(byte.saturating_add(1))
-                        .ok_or(Error::Name)?;
-                    if byte != 0 {
-                        if self.literal == 255 {
-                            return Err(Error::Name);
-                        }
-                        self.left = byte;
-                        return Ok(false);
-                    }
-                    0
+        let suffix = match self.take(byte)? {
+            Octet::Payload | Octet::Tag => return Ok(false),
+            Octet::Root => 0,
+            Octet::Pointer(target) => {
+                let length = *lengths.get(target).ok_or(Error::Pointer)?;
+                if length == 0 {
+                    return Err(Error::Pointer);
                 }
-                0xc0 => {
-                    self.pointer = Some(byte);
-                    return Ok(false);
-                }
-                _ => return Err(Error::Name),
+                length
             }
         };
         self.finish_name(suffix, lengths, labels)
@@ -2029,6 +2900,9 @@ impl DataRule {
             *self = Self::Failed(error);
         }
     }
+
+    // A name field octet goes to its scan, which records the field's
+    // labels as prior occurrences; any other to `plain_byte`.
     fn advance_byte(
         &mut self,
         byte: u8,
@@ -2036,42 +2910,42 @@ impl DataRule {
         lengths: &mut [u8; 16384],
         labels: &mut LabelPositions,
     ) -> Result<(), Error> {
-        match self {
-            Self::Failed(error) => return Err(*error),
-            Self::Opaque => {}
-            Self::Names {
-                skip,
-                left,
-                tail,
-                scan,
-            } => {
-                if *skip != 0 {
-                    *skip = skip.saturating_sub(1);
-                } else if *left != 0 {
-                    scan.byte(byte, offset, lengths, labels);
-                    if scan.result? {
-                        *left = left.saturating_sub(1);
-                        *scan = NameScan::new(offset.checked_add(1).ok_or(Error::Length)?);
-                    }
-                } else if *tail != 0 {
-                    *tail = tail.saturating_sub(1);
-                } else {
-                    return Err(Error::Rdata);
-                }
+        if let Self::Names {
+            skip: 0,
+            left,
+            scan,
+            ..
+        } = self
+            && *left != 0
+        {
+            scan.byte(byte, offset, lengths, labels);
+            if scan.result? {
+                self.name_taken(offset.checked_add(1).ok_or(Error::Length)?);
             }
-            Self::Characters { left, count, pair } => {
-                if *left != 0 {
-                    *left = left.saturating_sub(1);
-                } else {
-                    *count = count.checked_add(1).ok_or(Error::Length)?;
-                    if *pair && *count > 2 {
-                        return Err(Error::Rdata);
-                    }
-                    *left = byte;
-                }
-            }
+            return Ok(());
         }
-        Ok(())
+        self.plain_byte(byte, offset)
+    }
+
+    // At a name field: its octets in view, the first at `offset`, as
+    // `byte` would take them one by one. Gives how many it took.
+    fn run_name(
+        &mut self,
+        bytes: &[u8],
+        offset: usize,
+        lengths: &mut [u8; 16384],
+        labels: &mut LabelPositions,
+    ) -> usize {
+        let Self::Names { scan, .. } = self else {
+            return 0;
+        };
+        let taken = scan.run(bytes, offset, lengths, labels);
+        match scan.result {
+            Err(error) => *self = Self::Failed(error),
+            Ok(true) => self.name_taken(offset.saturating_add(taken)),
+            Ok(false) => {}
+        }
+        taken
     }
 }
 
@@ -2269,18 +3143,15 @@ mod tests {
     }
 
     /// What RDATA means: the fixed octets as they are, and each embedded
-    /// name by its labels.
+    /// name by its labels. Where the names sit is the RDATA rule's.
     fn meaning_of_rdata(bytes: &[u8], record: &Record) -> Result<Vec<Vec<Vec<u8>>>, Error> {
-        let data = record.data.of(bytes).ok_or(Flaw::Span)?;
-        let Some((skip, count, _)) = rdata_layout(record.kind) else {
-            return Ok(vec![vec![data.to_vec()]]);
-        };
         let chains = Chains::new(bytes, bytes.len());
-        let mut at = record.data.start + usize::from(skip);
+        let walk = rdata_walk(*record, bytes, &chains)?;
+        let mut at = walk.names;
         let mut parts = vec![vec![
             bytes.get(record.data.start..at).ok_or(Flaw::Span)?.to_vec(),
         ]];
-        for _ in 0..count {
+        for _ in 0..walk.count {
             let (_, end) = name_size(bytes, &chains, at, record.data.end)?;
             parts.push(meaning_of_name(
                 bytes,
@@ -2463,7 +3334,7 @@ mod tests {
             prefix.extend([0, 1, 0, 1]);
         }
         let parser = Name::parser(std::hint::black_box(&prefix));
-        assert_eq!(parser.lengths[last], 1);
+        assert_eq!(suffix_length(&prefix, last, prefix.len())?.0, 1);
         let pointer = wire_pointer(last)?;
         let out = run(parser, &[&pointer])?;
         assert_eq!(
@@ -2519,7 +3390,7 @@ mod tests {
         let low = last.wire.start + 1;
         *fields.bytes.get_mut(low).ok_or(Error::Length)? = 13;
         *fields.bytes.get_mut(last.wire.start).ok_or(Error::Length)? = 0xc0;
-        assert!(check_name_span(last, &fields.bytes).is_ok());
+        assert!(name_field(last, &fields.bytes).is_ok());
         roundtrip(&fields)?;
         let [high_byte, low_byte] = wire_pointer(last.wire.start)?;
         *fields.bytes.get_mut(low).ok_or(Error::Length)? = low_byte;
@@ -2533,14 +3404,14 @@ mod tests {
         Ok(())
     }
 
+    /// A pointer after `prefix` to each offset in the pointer window reads
+    /// exactly when a valid suffix starts there.
     fn check_history(prefix: &[u8]) {
-        let parser = Name::parser(prefix);
-        for at in 12..prefix.len().min(parser.lengths.len()) {
-            let expected = match suffix_length(prefix, at, prefix.len()) {
-                Ok((size, _)) => size,
-                Err(_) => 0,
-            };
-            assert_eq!(parser.lengths[at], expected, "suffix at {at}");
+        for at in 12..prefix.len().min(16384) {
+            let expected = suffix_length(prefix, at, prefix.len()).is_ok();
+            let pointer = wire_pointer(at).expect("an offset in the pointer window");
+            let read = run(Name::parser(prefix), &[&pointer]).is_ok();
+            assert_eq!(read, expected, "suffix at {at}");
         }
     }
 
@@ -2621,6 +3492,31 @@ mod tests {
             (11, &[0u8; 5][..]),
             (10, &b""[..]),
             (65000, &b"opaque"[..]),
+            // The extension formats the spec reads (`extensionLayout`).
+            (
+                24,
+                &b"\0\x01\x08\x02\0\0\x01\x2c\0\0\0\0\0\0\0\0\0\x01\x01s\0sig"[..],
+            ),
+            (25, &b"\x01\0\x03\x08key"[..]),
+            (30, &b"\x01n\0\x40\0\0\x02"[..]),
+            (35, &b"\0\x0a\0\x14\x01S\0\0\x01r\0"[..]),
+            (36, &b"\0\x05\x01k\0"[..]),
+            (38, &[0u8; 17][..]),
+            (38, &b"\x40\0\0\0\0\0\0\0\x01\x01p\0"[..]),
+            (39, &b"\x01d\0"[..]),
+            (43, &b"\x30\x39\x08\x02digest"[..]),
+            (
+                46,
+                &b"\0\x01\x08\x02\0\0\x01\x2c\0\0\0\0\0\0\0\0\0\x01\x01z\0sig"[..],
+            ),
+            (47, &b"\x01n\0\0\x01\x40\x01\x01\x80"[..]),
+            (64, &b"\0\x01\0\0\x01\0\x02h2\0\x03\0\x02\x01\xbb"[..]),
+            (65, &b"\0\0\x01h\0"[..]),
+            (
+                250,
+                &b"\x04hmac\0\0\0\0\0\0\x01\x01\x2c\0\x02ab\x12\x34\0\0\0\x01o"[..],
+            ),
+            (257, &b"\0\x05issueca"[..]),
         ] {
             let mut fields = Fields::new();
             fields.question(b"\x01x\0", kind, 1);
@@ -2651,6 +3547,26 @@ mod tests {
             (16, &b""[..]),
             (16, &b"\x02x"[..]),
             (11, &[0u8; 4][..]),
+            (24, &[0u8; 18][..]),
+            (25, &b"\x01\0\x03"[..]),
+            (30, &b"\0"[..]),
+            (30, &b"\0\x40\0\0\0"[..]),
+            (35, &b"\0\x0a\0\x14\x01"[..]),
+            (35, &b"\0\x0a\0\x14\0\0\0\x01r\0\0"[..]),
+            (38, &[129][..]),
+            (38, &[0u8; 16][..]),
+            (38, &b"\x40\0\0\0\0\0\0\0\x01"[..]),
+            (39, &b"\x01d\0\0"[..]),
+            (43, &b"\0\x01\x08"[..]),
+            (47, &b"\0\0\0"[..]),
+            (47, &b"\0\x01\x01\x40\0\x01\x40"[..]),
+            (47, &b"\0\0\x21\0"[..]),
+            (64, &b"\0\x01\0\0\x03\0\0\0\x01\0\0"[..]),
+            (64, &b"\0\x01\0\0\x01\0\x02h"[..]),
+            (250, &b"\0\0\0\0\0\0\0\x01\x2c\0\x01"[..]),
+            (250, &b"\0\0\0\0\0\0\0\x01\x2c\0\0\x12\x34\0\0\0\0\0"[..]),
+            (257, &b"\0\0"[..]),
+            (257, &b"\0\x03i-e"[..]),
         ] {
             let mut fields = Fields::new();
             fields.record(0, b"\0", kind, 1, data)?;
@@ -2664,6 +3580,136 @@ mod tests {
             *wire.get_mut(7).ok_or(Error::Length)? = 1;
             assert!(events(&wire).is_err());
         }
+        Ok(())
+    }
+
+    /// The borrowed bytes of `fields` as a message: the header counts its
+    /// questions and records.
+    fn as_message(fields: &Fields) -> Result<Vec<u8>, Error> {
+        let mut wire = fields.bytes.clone();
+        let counts = [
+            fields.questions.len(),
+            fields.records[0].len(),
+            fields.records[1].len(),
+            fields.records[2].len(),
+        ];
+        for (at, count) in [4usize, 6, 8, 10].into_iter().zip(counts) {
+            let count = u16::try_from(count).map_err(|_| Error::Length)?;
+            wire.get_mut(at..at + 2)
+                .ok_or(Error::Length)?
+                .copy_from_slice(&count.to_be_bytes());
+        }
+        Ok(wire)
+    }
+
+    #[test]
+    fn names_of_newer_formats_are_never_read_compressed_and_written_in_full() -> Result<(), Error> {
+        // RFC 3597 section 4: only the RFC 1035 types and the legacy ones a
+        // receiver decompresses may carry a pointer (the spec's
+        // `decodeRDataNames` reads the others with an empty table). A
+        // writer handed such a pointer writes the name out in full.
+        let mut sig = vec![0u8; 18];
+        sig.extend(b"\xc0\x0csig");
+        let mut tsig = b"\xc0\x0c".to_vec();
+        tsig.extend([0, 0, 0, 0, 0, 1, 1, 44, 0, 0, 0x12, 0x34, 0, 0, 0, 0]);
+        for (kind, data) in [
+            (36u16, &b"\0\x05\xc0\x0c"[..]),
+            (38, b"\x40\0\0\0\0\0\0\0\x01\xc0\x0c"),
+            (39, b"\xc0\x0c"),
+            (46, &sig),
+            (47, b"\xc0\x0c\0\x01\x40"),
+            (64, b"\0\x01\xc0\x0c"),
+            (250, &tsig),
+        ] {
+            let mut fields = Fields::new();
+            fields.question(b"\x01x\0", 1, 1);
+            fields.record(0, b"\xc0\x0c", kind, 1, data)?;
+            assert_eq!(
+                events(&as_message(&fields)?),
+                Err(Error::Pointer),
+                "TYPE {kind}"
+            );
+            let wire = roundtrip(&fields)?;
+            same_however_cut(Message::parser, &wire)?;
+        }
+        Ok(())
+    }
+
+    /// What our reader makes of `wire`: the error it refuses it with, and
+    /// whether it found OPT; or None when it reads it whole.
+    fn refusal(wire: &[u8]) -> Option<(Error, bool)> {
+        let mut reader = Message::parser();
+        let mut input = Input::new(wire);
+        loop {
+            reader.step(Time(0), &mut input);
+            match reader.next() {
+                Some(Ok(fed)) if fed.is_last() => return None,
+                Some(Err(error)) => return Some((error, reader.opt_present())),
+                None if input.is_empty() => {
+                    return reader
+                        .end()
+                        .err()
+                        .map(|error| (error, reader.opt_present()));
+                }
+                Some(Ok(_)) | None => {}
+            }
+        }
+    }
+
+    /// An OPT record to place: its section, owner and RDATA.
+    type OptRecord<'a> = (usize, &'a [u8], &'a [u8]);
+
+    #[test]
+    fn opt_rules_bind_the_reader_and_the_writer() -> Result<(), Error> {
+        // RFC 6891 6.1.1 and 6.1.2: one OPT, in the additional section,
+        // owned by the root, its options filling RDATA.
+        let mut fields = Fields::new();
+        fields.question(b"\x01x\0", 1, 1);
+        fields.record(2, b"\0", 41, 1232, b"\0\x0a\0\x02ab\0\x0c\0\0")?;
+        let wire = roundtrip(&fields)?;
+        same_however_cut(Message::parser, &wire)?;
+        assert_eq!(refusal(&wire), None);
+        let one_opt = [(2usize, &b"\0"[..], &b""[..])];
+        let two_opts = [(2, &b"\0"[..], &b""[..]), (2, b"\0", b"")];
+        let cases: [(&[OptRecord<'_>], OptFault); 6] = [
+            (&[(0, b"\0", b"")], OptFault::OutsideAdditional),
+            (&[(1, b"\0", b"")], OptFault::OutsideAdditional),
+            (&[(2, b"\x01x\0", b"")], OptFault::NameNotRoot),
+            (&[(2, b"\0", b"\0\x0a\0\x04ab")], OptFault::OptionPastEnd),
+            (&[(2, b"\0", b"\0")], OptFault::OptionPastEnd),
+            (&two_opts, OptFault::Multiple),
+        ];
+        for (records, fault) in cases {
+            let mut fields = Fields::new();
+            fields.question(b"\x01x\0", 1, 1);
+            for &(section, owner, data) in records {
+                fields.record(section, owner, 41, 1232, data)?;
+            }
+            let wire = as_message(&fields)?;
+            assert_eq!(refusal(&wire), Some((Error::Opt(fault), true)), "{fault:?}");
+            assert!(matches!(
+                fields.message().emitter(&fields.bytes, &mut Scratch::new()),
+                Err(Error::Opt(found)) if found == fault
+            ));
+        }
+        // A record cut after TYPE 41 is OPT too (the spec's `optScan`);
+        // a message refused before any OPT is not.
+        let mut fields = Fields::new();
+        fields.question(b"\x01x\0", 1, 1);
+        for &(section, owner, data) in &one_opt {
+            fields.record(section, owner, 41, 1232, data)?;
+        }
+        let wire = as_message(&fields)?;
+        let cut = wire.len() - 6;
+        assert_eq!(
+            refusal(wire.get(..cut).ok_or(Flaw::Span)?),
+            Some((Flaw::Cut.into(), true))
+        );
+        let mut fields = Fields::new();
+        fields.question(b"\x01x\0", 1, 1);
+        fields.record(2, b"\0", 1, 1, b"\0\0\0")?;
+        fields.record(2, b"\0", 41, 1232, b"")?;
+        assert_eq!(refusal(&as_message(&fields)?), Some((Error::Rdata, false)));
         Ok(())
     }
 
@@ -2726,9 +3772,14 @@ mod tests {
                 .to_be_bytes();
             assert!(events(&bad).is_err());
         }
-        let mut bad = wire;
-        *bad.get_mut(3).ok_or(Error::Length)? |= 0x40;
-        assert!(events(&bad).is_err());
+        // Z binds senders (RFC 1035 4.1.1, RFC 6895 2): the reader reads
+        // it as sent, the writer refuses to send it.
+        let mut zed = wire;
+        *zed.get_mut(3).ok_or(Error::Length)? |= 0x40;
+        match events(&zed)?.first() {
+            Some(Event::Header(header)) => assert_eq!(header.flags & 0x0040, 0x0040),
+            _ => return Err(Error::Length),
+        }
         let mut value = fields.message();
         value.flags |= 0x0040;
         assert!(value.emitter(&fields.bytes, &mut Scratch::new()).is_err());
