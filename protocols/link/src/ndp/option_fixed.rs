@@ -171,7 +171,11 @@ fn redirect(wire: &RedirectBody, sending: bool) -> Result<(), Error> {
 /// byte, at the option's last byte. `None` when `body` stops inside the
 /// fixed fields.
 #[inline]
-pub(super) fn whole(option: NdOption, body: &[u8], sending: bool) -> Option<Result<NdOption, Error>> {
+pub(super) fn whole(
+    option: NdOption,
+    body: &[u8],
+    sending: bool,
+) -> Option<Result<NdOption, Error>> {
     match option {
         NdOption::SourceLinkLayer(_) | NdOption::TargetLinkLayer(_) => match LinkBody::read(body) {
             Some((wire, _)) => Some(Ok(link(

@@ -150,6 +150,12 @@ pub(super) fn whole(bytes: &[u8]) -> Option<(Result<Option<Header>, Error>, usiz
 }
 
 impl Fixed {
+    /// No octet of the header has been taken.
+    #[inline]
+    pub(super) fn is_start(&self) -> bool {
+        matches!(self, Self::Start)
+    }
+
     pub(super) fn byte(&mut self, byte: u8) -> Result<Option<Header>, Error> {
         if matches!(self, Self::Start) {
             *self = match byte {

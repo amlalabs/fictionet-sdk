@@ -547,7 +547,8 @@ theorem run_header_spec (rx : Link.Nd.Receiver) (s : ndp.Message R) (bytes : Sli
     (hstart : s.fixed = .Start) :
     ∃ o u, ndp.Message.run_header inst s bytes = ok (o, u) ∧ (o = none → u = s) ∧
       ∀ n, o = some n → 0 < n.val ∧ n.val ≤ bytes.val.length ∧
-        feed inst s (bytes.val.take n.val) = ok u ∧ u.out.isSome = true := by
+        feed inst s (bytes.val.take n.val) = ok u ∧ u.out.isSome = true ∧
+        u.receiver = s.receiver := by
   obtain ⟨o0, ho0, hag⟩ := whole_spec bytes
   rcases o0 with _ | ⟨(_ | header) | e, size⟩
   · exact ⟨none, s, by simp [ndp.Message.run_header, ho0], fun _ => rfl, by simp⟩
@@ -585,7 +586,7 @@ theorem run_header_spec (rx : Link.Nd.Receiver) (s : ndp.Message R) (bytes : Sli
           · simp [ndp.Message.run_header, ho0, hchk, hcheck, lift, hadd, max_message, hr,
               hsmall, hget, hrun, LinkNdHeader.accept, s1]
           rintro n ⟨⟩
-          refine ⟨hpos, hlen, ?_, by simp [LinkNdHeader.accept]⟩
+          refine ⟨hpos, hlen, ?_, by simp [LinkNdHeader.accept], rfl⟩
           have hsplit := take_snoc bytes.val (size.val - 1) (by omega)
           rw [show size.val - 1 + 1 = size.val by omega] at hsplit
           obtain ⟨t, ht, hfeed⟩ := feed_complete inst rx s (bytes.val.take (size.val - 1))
@@ -1554,6 +1555,118 @@ theorem run_option_spec (s : ndp.Message R) (bytes : Slice U8)
     · exact Or.inl (by simp [final])
 
 #print axioms run_option_spec
+
+/-! ## The run loop -/
+
+theorem take_add_drop (l : List U8) (a n : Nat) :
+    l.take (a + n) = l.take a ++ (l.drop a).take n := by
+  rw [List.take_add]
+
+set_option linter.unusedSimpArgs false in
+/-- The loop of `run`: from any state the byte path reaches on a prefix of
+`bytes`, it stops after a longer prefix, and leaves the state the byte
+path reaches on it. -/
+theorem loop_spec (rx : Link.Nd.Receiver) (s : ndp.Message R) (bytes : Slice U8)
+    (hrx : ∀ v, s.receiver = some v → LinkNdHeader.ReceiverCalls inst v rx)
+    (hans : Answers inst s.receiver) :
+    ∀ (m : Nat) (u : ndp.Message R) (taken : Usize), bytes.val.length - taken.val = m →
+      taken.val ≤ bytes.val.length → feed inst s (bytes.val.take taken.val) = ok u →
+      u.receiver = s.receiver →
+      ∃ n t, ndp.Message.Insts.Fictionet_codecParseBytewise.run_loop inst u bytes taken =
+        ok (n, t) ∧ taken.val ≤ n.val ∧ n.val ≤ bytes.val.length ∧
+        feed inst s (bytes.val.take n.val) = ok t := by
+  intro m
+  induction m using Nat.strong_induction_on with
+  | _ m ih =>
+  intro u taken hm hle hfeed hrec
+  rw [ndp.Message.Insts.Fictionet_codecParseBytewise.run_loop]
+  rw [full_spec]
+  cases hfull : (u.done || u.out.isSome)
+  swap
+  · exact ⟨taken, u, by simp, le_refl _, hle, hfeed⟩
+  have hnf : u.done = false := by simp at hfull; exact hfull.1
+  have hout : u.out = none := by
+    simp at hfull
+    cases h : u.out with
+    | none => rfl
+    | some x => simp [h] at hfull
+  have hrest : core.slice.Slice.get (core.slice.index.SliceIndexRangeFromUsizeSlice U8) bytes
+      { start := taken } =
+      ok (some (bytes.drop taken)) := by
+    simp [core.slice.Slice.get, core.slice.index.SliceIndexRangeFromUsizeSlice.get,
+      show taken ≤ bytes.length by (show taken.val ≤ bytes.val.length; exact hle)]
+  have hdrop : (bytes.drop taken).val = bytes.val.drop taken.val := by simp [Slice.drop]
+  -- after a step that takes `size` octets
+  have next : ∀ (size : Usize) (u' : ndp.Message R), 0 < size.val →
+      size.val ≤ (bytes.drop taken).val.length →
+      feed inst u ((bytes.drop taken).val.take size.val) = ok u' → u'.receiver = s.receiver →
+      ∃ t1 : Usize, taken + size = ok t1 ∧ ∃ n t,
+        ndp.Message.Insts.Fictionet_codecParseBytewise.run_loop inst u' bytes t1 = ok (n, t) ∧
+        taken.val ≤ n.val ∧ n.val ≤ bytes.val.length ∧
+        feed inst s (bytes.val.take n.val) = ok t := by
+    intro size u' hpos hlen hf hr
+    rw [hdrop] at hlen hf
+    simp at hlen
+    obtain ⟨t1, ht1, hv⟩ := Library.ok_of_spec (UScalar.add_spec (x := taken) (y := size)
+      (by have := bytes.property; scalar_tac))
+    have hfeed1 : feed inst s (bytes.val.take t1.val) = ok u' := by
+      rw [hv, take_add_drop, feed_append, hfeed, bind_ok, hf]
+    obtain ⟨n, t, hrun, hn1, hn2, hn3⟩ := ih (bytes.val.length - t1.val) (by omega) u' t1 rfl
+      (by omega) hfeed1 hr
+    exact ⟨t1, ht1, n, t, hrun, by omega, hn2, hn3⟩
+  by_cases hhd : u.header_done
+  · by_cases hhave : u.option_have = 0#usize
+    · obtain ⟨o, u', hro, hnone, hsome⟩ :=
+        run_option_spec inst u (bytes.drop taken) (hrec ▸ hans) hnf hout hhd hhave
+      cases o with
+      | none =>
+        have hu := hnone rfl
+        subst hu
+        exact ⟨taken, u', by simp [hrest, hhd, hhave, hro], le_refl _, hle, hfeed⟩
+      | some size =>
+        obtain ⟨hpos, hlen, hf, ⟨-, hr, -⟩⟩ := hsome size rfl
+        obtain ⟨t1, ht1, n, t, hrun, h1, h2, h3⟩ := next size u' hpos hlen hf (hr.trans hrec)
+        exact ⟨n, t, by simp [hrest, hhd, hhave, hro, ht1, hrun], h1, h2, h3⟩
+    · exact ⟨taken, u, by simp [hrest, hhd, hhave], le_refl _, hle, hfeed⟩
+  · have hhd' : u.header_done = false := by simpa using hhd
+    cases hfix : u.fixed with
+    | Start =>
+      obtain ⟨o, u', hro, hnone, hsome⟩ := run_header_spec inst rx u (bytes.drop taken)
+        (hrec ▸ hrx) hnf hout hhd' hfix
+      cases o with
+      | none =>
+        have hu' := hnone rfl
+        subst hu'
+        exact ⟨taken, u', by simp [hrest, hhd', hfix, hro, ndp.fixed.Fixed.is_start], le_refl _, hle, hfeed⟩
+      | some size =>
+        obtain ⟨hpos, hlen, hf, -, hr⟩ := hsome size rfl
+        obtain ⟨t1, ht1, n, t, hrun, h1, h2, h3⟩ := next size u' hpos hlen hf (hr.trans hrec)
+        exact ⟨n, t, by simp [hrest, hhd', hfix, hro, ht1, hrun, ndp.fixed.Fixed.is_start], h1, h2, h3⟩
+    | Solicitation p =>
+      exact ⟨taken, u, by simp [hrest, hhd', hfix, ndp.fixed.Fixed.is_start], le_refl _, hle, hfeed⟩
+    | Advertisement p =>
+      exact ⟨taken, u, by simp [hrest, hhd', hfix, ndp.fixed.Fixed.is_start], le_refl _, hle, hfeed⟩
+    | Neighbor p =>
+      exact ⟨taken, u, by simp [hrest, hhd', hfix, ndp.fixed.Fixed.is_start], le_refl _, hle, hfeed⟩
+    | Redirect p =>
+      exact ⟨taken, u, by simp [hrest, hhd', hfix, ndp.fixed.Fixed.is_start], le_refl _, hle, hfeed⟩
+
+#print axioms loop_spec
+
+/-- `Message::run` is the byte path: it takes a prefix of `bytes`, and the
+state it leaves is the state `Bytewise::byte` leaves taking that prefix one
+octet at a time, for a receiver whose methods answer (`ReceiverCalls`, and
+its configured MTU). -/
+theorem run_spec (rx : Link.Nd.Receiver) (s : ndp.Message R) (bytes : Slice U8)
+    (hrx : ∀ v, s.receiver = some v → LinkNdHeader.ReceiverCalls inst v rx)
+    (hans : Answers inst s.receiver) :
+    ∃ n t, ndp.Message.Insts.Fictionet_codecParseBytewise.run inst s bytes = ok (n, t) ∧
+      n.val ≤ bytes.val.length ∧ feed inst s (bytes.val.take n.val) = ok t := by
+  obtain ⟨n, t, h, -, h2, h3⟩ := loop_spec inst rx s bytes hrx hans _ s 0#usize rfl
+    (by simp) (by simp [feed]) rfl
+  exact ⟨n, t, h, h2, h3⟩
+
+#print axioms run_spec
 
 end
 
