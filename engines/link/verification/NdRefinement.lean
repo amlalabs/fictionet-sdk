@@ -200,61 +200,77 @@ theorem withdrawnDad_not_encodable (cause : Link.Nd.Cause)
   simp only [senderOf] at h
   simp [assigned, tentative, withdrawnDad_pending.2, source] at h
 
+/-- An untagged IPv4 or IPv6 frame with at most 1500 client octets, padded
+with zeros to the minimum size, is a frame the sender may emit and a
+station frame: a basic frame with zero pad (IEEE 802.3 clauses 3.2.7 and
+3.2.8; RFC 894). -/
 private theorem untagged_ip_encodes (source destination : Mac) (kind : Nat) (bytes : Bytes)
     (individual : Link.Eth.isGroup source = false)
     (ip : kind = Link.Eth.etherTypeIPv4 ∨ kind = Link.Eth.etherTypeIPv6)
-    (fits : bytes.length ≤ maxEthernetPayload) :
-    ∃ wire, Link.Eth.Encodes ⟨destination, source, none, .typed kind bytes⟩ wire := by
+    (fits : bytes.length ≤ Link.Eth.maxClientData) :
+    ∃ wire, Link.Eth.Encodes ⟨destination, source, none, .typed kind bytes⟩ wire
+      ∧ StationFrame ⟨destination, source, none, .typed kind bytes⟩ wire := by
   let request : Link.Eth.Request := ⟨destination, source, none, .typed kind bytes⟩
   let pad : Bytes := List.replicate (Link.Eth.minFrameNoFcs - (14 + bytes.length)) 0
-  refine ⟨Link.Eth.header request ++ bytes ++ pad, individual, ?_, ?_, ?_, ?_, ?_, pad, ?_, rfl⟩
-  · have h : (Link.Eth.header request).length = 14 := by
-      simp [request, Link.Eth.header, Link.Eth.Client.lengthType, Link.u16]
-    change (Link.Eth.header request).length + bytes.length ≤ Link.Eth.FrameLimit.envelope.withoutFcs
-    rw [h]
-    change bytes.length ≤ 1982 at fits
-    change 14 + bytes.length ≤ 1996
-    omega
-  · intro _ impossible
-    cases impossible
-  · intro et data eq
-    cases eq
-    rcases ip with rfl | rfl <;> decide
-  · intro _ data eq
-    have notTag : kind ≠ Link.Eth.tpidCTag := by
+  have h : (Link.Eth.header request).length = 14 := by
+    simp [request, Link.Eth.header, Link.Eth.Client.lengthType, Link.u16]
+  change bytes.length ≤ 1500 at fits
+  have encoded : Link.Eth.Encodes request (Link.Eth.header request ++ bytes ++ pad) := by
+    refine ⟨individual, ?_, ?_, ?_, ?_, ?_, pad, ?_, rfl⟩
+    · change (Link.Eth.header request).length + bytes.length ≤ Link.Eth.FrameLimit.envelope.withoutFcs
+      rw [h]
+      change 14 + bytes.length ≤ 1996
+      omega
+    · intro _ impossible
+      cases impossible
+    · intro et data eq
+      cases eq
       rcases ip with rfl | rfl <;> decide
-    exact notTag (Link.Eth.Client.typed.inj eq).1
-  · intro _ impossible
-    cases impossible
-  · change Link.Eth.padLengthOk 14 bytes.length pad.length
-    unfold Link.Eth.padLengthOk pad
-    simp only [List.length_replicate]
-    by_cases min : Link.Eth.minFrameNoFcs ≤ 14 + bytes.length
-    · exact Or.inl ⟨min, Nat.sub_eq_zero_of_le min⟩
-    · exact Or.inr (Or.inl ⟨by omega, by omega⟩)
+    · intro _ data eq
+      have notTag : kind ≠ Link.Eth.tpidCTag := by
+        rcases ip with rfl | rfl <;> decide
+      exact notTag (Link.Eth.Client.typed.inj eq).1
+    · intro _ impossible
+      cases impossible
+    · change Link.Eth.padLengthOk 14 bytes.length pad.length
+      unfold Link.Eth.padLengthOk pad
+      simp only [List.length_replicate]
+      by_cases min : Link.Eth.minFrameNoFcs ≤ 14 + bytes.length
+      · exact Or.inl ⟨min, Nat.sub_eq_zero_of_le min⟩
+      · exact Or.inr (Or.inl ⟨by omega, by omega⟩)
+  refine ⟨Link.Eth.header request ++ bytes ++ pad, encoded, rfl, ⟨?_, encoded⟩,
+    pad, fun x member => List.eq_of_mem_replicate member, rfl⟩
+  change (Link.Eth.header request).length + bytes.length ≤ Link.Eth.FrameLimit.basic.withoutFcs
+  rw [h]
+  change 14 + bytes.length ≤ 1514
+  omega
 
-/-- An in-envelope IPv4 output with the resolved hardware address is
-encodable, including the limited-broadcast path. -/
+/-- RFC 894: an IPv4 output of at most 1500 octets with the resolved
+hardware address has a frame, including the limited-broadcast path.
+`send4_fits` shows `send4` queues no longer one. -/
 theorem ipv4_output_encodable (s : State) (layer : Link.Nd.Ipv6Layer) (cause : Link.Nd.Cause)
     (dst : Mac) (p : Packet4) (individual : Link.Eth.isGroup s.config.mac = false)
-    (fits : p.bytes.length ≤ maxEthernetPayload) :
+    (fits : p.bytes.length ≤ ipv4Mtu) :
     ∃ wire, OutputFrame s layer cause (.ipv4 dst.toList p) wire := by
-  obtain ⟨wire, encoded⟩ := untagged_ip_encodes s.config.mac dst Link.Eth.etherTypeIPv4
+  obtain ⟨wire, encoded, station⟩ := untagged_ip_encodes s.config.mac dst Link.Eth.etherTypeIPv4
     p.bytes individual (.inl rfl) fits
-  exact ⟨wire, _, rfl, rfl, rfl, rfl, encoded⟩
+  exact ⟨wire, _, rfl, rfl, rfl, ⟨fits, encoded, station.2.2⟩, station⟩
 
-/-- The IPv6 Ethernet mapping is retained alongside the packet bytes. -/
+/-- RFC 2464 sections 2, 3 and 7: IPv6 data of at most 1500 octets has a
+frame, with the Ethernet multicast mapping retained alongside the packet
+bytes. `send6_fits` shows `send6` routes no packet longer than the link
+MTU, which is at most 1500. -/
 theorem ipv6_data_output_encodable (s : State) (layer : Link.Nd.Ipv6Layer) (cause : Link.Nd.Cause)
     (dst : Mac) (p : Packet6) (bytes : Bytes) (data : p.content = .data bytes)
     (individual : Link.Eth.isGroup s.config.mac = false)
     (group : Link.Nd.isMulticast p.destination = true → dst = Link.Nd.multicastMac p.destination)
-    (fits : bytes.length ≤ maxEthernetPayload) :
+    (fits : bytes.length ≤ Link.Nd.maxEthernetMtu) :
     ∃ wire, OutputFrame s layer cause (.ipv6 dst p) wire := by
-  obtain ⟨wire, encoded⟩ := untagged_ip_encodes s.config.mac dst Link.Eth.etherTypeIPv6
+  obtain ⟨wire, encoded, station⟩ := untagged_ip_encodes s.config.mac dst Link.Eth.etherTypeIPv6
     bytes individual (.inr rfl) fits
   refine ⟨wire, ?_⟩
   simp only [OutputFrame, data]
-  exact ⟨_, rfl, rfl, rfl, rfl, ⟨⟨bytes, rfl⟩, group⟩, encoded⟩
+  exact ⟨_, rfl, rfl, ⟨Nat.le_refl _, fits, rfl, ⟨⟨bytes, rfl⟩, group⟩, encoded⟩, station⟩
 
 #print axioms solicitationSource_assigned
 #print axioms removeAddress_cancels

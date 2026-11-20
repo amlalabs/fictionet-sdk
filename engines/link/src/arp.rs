@@ -153,9 +153,10 @@ impl<
 
     /// `LinkEngineSpec.send4`: resolve IP's on-link next hop, RFC 1122 section 2.3.2.2.
     pub(crate) fn send4(&mut self, packet: Packet4<B>, ipv4: &[Ip4]) {
-        if packet.datagram.len() > MAX_ETHERNET_PAYLOAD {
+        // RFC 894: an IP datagram on an Ethernet is at most 1500 octets.
+        if packet.datagram.len() > ETHERNET_MTU {
             self.emit(
-                Output::PacketTooLarge(false, packet.datagram.len(), MAX_ETHERNET_PAYLOAD),
+                Output::PacketTooLarge(false, packet.datagram.len(), ETHERNET_MTU),
                 false,
             );
             return;

@@ -529,7 +529,7 @@ theorem run_unique {s t : State} {actions : List Action} {outputs : List (Option
 
 theorem reachable_unique {s t : State} {actions : List Action} {outputs : List (Option Output)}
     (initial : Initial s) (run : Run s actions outputs t) : Unique t := by
-  obtain ⟨config, c, _, rfl⟩ := initial
+  obtain ⟨config, c, _, _, rfl⟩ := initial
   exact run_unique run (initial_unique config c)
 
 #print axioms reachable_unique
@@ -572,7 +572,7 @@ theorem rows_reserved (s : State) (unique : Unique s) : rows s ≤ workReserve s
 theorem reachable_rows {s t : State} {actions : List Action} {outputs : List (Option Output)}
     (initial : Initial s) (run : Run s actions outputs t) : rows t ≤ t.config.workCapacity := by
   have reserved := rows_reserved t (reachable_unique initial run)
-  obtain ⟨config, c, valid, rfl⟩ := initial
+  obtain ⟨config, c, valid, -, rfl⟩ := initial
   have budget := LinkCapacity.run_work_bound run (LinkCapacity.initial_bounds config c valid).1
   exact reserved.trans budget
 

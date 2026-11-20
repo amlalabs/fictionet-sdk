@@ -20,15 +20,19 @@ outside this wire specification, as described under Scope below.
 | IEEE 802.3 3.2.3, 3.2.6 | Address order; big-endian Length/Type; distinguish length from type | `Eth.macAt`, `Eth.header`, `Eth.decodeFor` |
 | IEEE 802.3 3.2.3 | Transmit an individual source MAC address | `Eth.isGroup`, `Eth.Encodes` |
 | IEEE 802.3 3.2.7, 3.2.8, 4.2.4.2.2 | Enforce minimum size and length consistency; allow only the specified padding | `Eth.decodeFor`, `Eth.padAllowed`, `Eth.padLengthOk`, `Eth.Encodes` |
-| IEEE 802.3 3.2.7, 4.2.7.1 | Sending frame sizes fit the envelope capacity | `Eth.FrameLimit.withoutFcs`, `Eth.Encodes` |
+| IEEE 802.3 3.2.7, 4.2.7.1 | A sent frame fits the sender's frame capacity: basic, Q-tagged or envelope | `Eth.FrameLimit.withoutFcs`, `Eth.EncodesFor`, `Eth.Encodes` |
 | IEEE 802.3 3.2.9, 4.2.4 | Generate and check the frame check sequence | `Eth.fcsOctets`, `Eth.decodeWithFcsFor`, `Eth.EncodesWithFcs` |
 | IEEE 802.1Q 9.2 to 9.6 | C-tag TPID, PCP, DEI, VID and octet order | `Eth.tciOf`, `Eth.tciBytes`, `Eth.header` |
 | IEEE 802.1Q 6.9.1, 9.3, table 9-2 | Reject and never transmit VID 4095; admit priority VID zero | `Eth.decodeFor`, `Eth.Encodes` |
 | IEEE 802.1Q 6.9.3 | Send DEI zero and ignore received DEI when disabled; use drop eligibility when enabled | `Eth.EncodesAtPort`, `Eth.Tci.dropEligible` |
 | IEEE 802.1Q G.2.1 | Admit both tagged end-station padding conventions | `Eth.padAllowed`, `Eth.padLengthOk` |
-| RFC 894, Frame Format | IPv4 EtherType and minimum-frame padding; the IPv4 MTU belongs to IP | `Eth.etherTypeIPv4`, `Eth.Encodes` |
+| RFC 894, Frame Format | IPv4 EtherType 0x0800; pad with octets of zero to the minimum frame size; an IP datagram of at most 1500 octets | `Eth.etherTypeIPv4`, `Eth.ZeroPadded`, `Eth.Ipv4Encodes` |
+| RFC 1122 2.3.3; RFC 1042, Header Format | Receive RFC 1042 packets intermixed with RFC 894 packets: a length frame whose LLC data starts with DSAP 170, SSAP 170, Control 3, Organization Code 0 and an EtherType | `Eth.snapHeader`, `Eth.snapClient`, `Eth.Frame.client`, `Arp.ofFrame` |
 | RFC 826, Packet format, Generalization | ARP EtherType; fields and addresses in order, with high octets first and no inter-address padding | `Arp.bytes`, `Arp.decode`, `Arp.WellFormed`, `Arp.EthFrameFor` |
 | RFC 2464 2 | Ignore MTU values above Ethernet's maximum or a smaller configured MTU | `Nd.mustIgnore`, `Nd.Receives` |
+| RFC 2464 2 | An IPv6 packet sent on Ethernet is no longer than the link MTU, 1500 octets unless reduced | `Nd.maxEthernetMtu`, `Nd.Ipv6Encodes` |
+| RFC 2464 4, 5 | The interface identifier is the EUI-64 of the built-in address with the U/L bit complemented; the link-local address appends it to FE80::/64 | `Nd.interfaceIdentifier`, `Nd.linkLocalOf` |
+| RFC 4861 6.3.4; RFC 4862 5.5.3 b) | A host ignores a Prefix Information option for the link-local prefix, for on-link determination and for address autoconfiguration | `Nd.mustIgnore`, `Nd.Receives` |
 | RFC 2464 3 | IPv6 uses EtherType 0x86DD, allowing Ethernet padding | `Nd.EthFrameOk`, `Nd.EncodesInEthernet`, `Nd.ReceivesInEthernet` |
 | RFC 2464 6 | Link address options have length one and carry the current six-octet Ethernet address | `Nd.optionSenderOk`, `Nd.linkAddrOk`, `Nd.ethLinkAddr` |
 | RFC 2464 7 | Map multicast to 33-33 followed by the final four IPv6 octets | `Nd.multicastMac`, `Nd.EthFrameOk` |
@@ -52,7 +56,7 @@ outside this wire specification, as described under Scope below.
 | RFC 4861 6.1.1 | Hosts discard RS; routers discard RS failing hop limit, checksum, code, minimum length, nonzero option lengths or unspecified-source SLLA exclusion | `Nd.broken`, `Nd.commonBroken`, `Nd.Rejects`, `Nd.Receives` |
 | RFC 4861 6.1.2 | Discard RA failing link-local source, hop limit, checksum, code, minimum length or nonzero option lengths | `Nd.commonBroken`, `Nd.Rejects`, `Nd.Receives` |
 | RFC 4861 6.1.1, 6.1.2 | Ignore reserved, unknown and unused defined options while processing the message | `Nd.bodyOf`, `Nd.interpret`, `Nd.usedOptions`, `Nd.Receives` |
-| RFC 4861 6.2.1 | Advertisements default disabled; MaxRtrAdvInterval ranges from 4 to 65535 seconds (RFC 8319 4) | `Nd.Sender.advertisements`, `Nd.Encodes` |
+| RFC 4861 6.2.1 | Advertisements default disabled; MaxRtrAdvInterval ranges from 4 to 65535 seconds (RFC 8319 4); MinRtrAdvInterval is at least 3 seconds and at most .75 * MaxRtrAdvInterval | `Nd.Sender.advertisements`, `Nd.Sender.minRtrAdvInterval`, `Nd.Encodes` |
 | RFC 4861 6.2.1 | RA ReachableTime is at most 3600000 milliseconds; RouterLifetime is zero or MaxRtrAdvInterval through 65535 seconds (RFC 8319 4) | `Nd.Encodes` |
 | RFC 4861 6.2.1 | Advertised preferred prefix lifetime does not exceed valid lifetime | `Nd.optionSenderOk` |
 | RFC 4861 6.2.2, 6.2.4, 6.2.5 | Only advertising interfaces send RA; hosts cannot, except final/former-router advertisements with lifetime zero | `Nd.AdvertisementState`, `Nd.Encodes` |
@@ -87,12 +91,19 @@ Sources:
 * IEEE 802.1Q-2014 clauses 6.9.1, 6.9.3 and 9.2 to 9.6, tables 9-1
   and 9-2, and annex G.2.1 (C-tag reception, PCP/DEI, reserved VIDs,
   byte order and both tagged padding conventions).
-* RFC 894 (IPv4 in Ethernet II frames, EtherType 0x0800) and RFC 7042
-  section 3 (the EtherType registry values used here).
+* RFC 894 (IPv4 in Ethernet II frames: EtherType 0x0800, zero padding and
+  the 1500-octet datagram limit) and RFC 7042 section 3 (the EtherType
+  registry values used here).
+* RFC 1122 section 2.3.3 and RFC 1042, Header Format and Frame Format (an
+  IP datagram or ARP packet in an IEEE 802.3 length frame behind the 802.2
+  LLC and SNAP headers, which a host on an Ethernet should be able to
+  receive).
 * RFC 826 (ARP: packet format, generation and the reception algorithm).
-* RFC 2464 sections 2, 3, 6 and 7 (IPv6 over Ethernet: the MTU limit,
-  EtherType 0x86DD, the Ethernet form of the link-layer address option,
-  multicast mapping).
+* RFC 2464 sections 2 to 7 (IPv6 over Ethernet: the MTU limit, EtherType
+  0x86DD, the interface identifier and link-local address, the Ethernet
+  form of the link-layer address option, multicast mapping).
+* RFC 4862 section 5.5.3 b) (a Prefix Information option for the
+  link-local prefix is ignored for address autoconfiguration).
 * RFC 4861 section 4 (Neighbor Discovery message and option formats), with
   the validity checks of sections 6.1, 7.1 and 8.1, the option rules of
   section 9, the field limits of section 6.2.1, the flag rules of sections
@@ -183,9 +194,12 @@ The C-tag obligations are stated at these definitions:
   802.3 clause 31 and annexes 31B and 31D): link flow control between the
   two ends of one cable, handled by the interface hardware. A Fictionet link
   has no cable. They decode as an opaque EtherType payload.
-* Contents of length frames (IEEE 802.2 LLC and SNAP, RFC 1042): stock
-  hosts send ARP, IPv4 and IPv6 in Ethernet II frames (RFC 894, RFC 2464
-  section 3). Length frames decode with their LLC payload kept as octets.
+* Sending RFC 1042 packets, and LLC contents other than RFC 1042's: a host
+  "MAY be able to send packets using RFC-1042 encapsulation" (RFC 1122
+  section 2.3.3) and this one sends RFC 894 only, the required default.
+  Received RFC 1042 packets are read (`Eth.Frame.client`); any other
+  length frame decodes with its LLC payload kept as octets. IPv6 is sent
+  and received in type frames only (RFC 2464 section 3).
 * Bridge behaviour of IEEE 802.1Q (VLAN membership, PVID, ingress
   filtering, forwarding, priority regeneration): a bridge function, not an
   end station's. The station-level tag rules (format, reserved VIDs,
@@ -196,7 +210,10 @@ The C-tag obligations are stated at these definitions:
   table may also lose entries between packets.
 * RFC 5227 (ARP probes and announcements) and RARP/InARP opcodes: other
   RFCs, not in the requested set. Their packets are RFC 826 packets and
-  decode here, with the opcode kept as a number.
+  decode here, with the opcode kept as a number. A host that probes needs
+  from its peers only RFC 826 (RFC 5227 section 1.3: "all that is required
+  is that the peers on the same link correctly implement the ARP protocol
+  as given in RFC 826").
 * The algorithms of RFC 4861 sections 5 to 8 beyond message validation
   (neighbor cache states and timers, router and prefix lists, default router
   selection, randomized timers, what a received option changes in host
@@ -222,7 +239,8 @@ The C-tag obligations are stated at these definitions:
   2464 section 2). Section 6.2.6's random delay and rate limit for Router
   Advertisements and section 7.2.4's anycast delay are timer rules and
   belong there too; the destinations 6.2.6 allows for a solicited Router
-  Advertisement are stated here.
+  Advertisement and the 6.2.1 ranges of MaxRtrAdvInterval and
+  MinRtrAdvInterval are stated here.
 * Options defined in other RFCs (RDNSS, route information, nonce, SEND
   options): not in RFC 4861. They decode as unrecognized options and are
   ignored, as section 9 requires.
@@ -460,6 +478,74 @@ as undefined, rather than assigned an invented protocol meaning (4.2.9). -/
 def Receives (b : Bytes) (out : Except Error Frame) : Prop :=
   ∃ limit enforceLimit, decodeFor limit enforceLimit b = out
 
+/-! ### RFC 1042 packets in length frames (RFC 1122 section 2.3.3) -/
+
+/-- RFC 1042, Header Format: the 802.2 LLC header with DSAP = SSAP = K1,
+"The K1 value is 170 (decimal)", and "The control value is 3 (Unnumbered
+Information)"; then the SNAP header, Organization Code K2, "The K2 value is
+0 (zero)", and the EtherType. "The total length of the LLC Header and the
+SNAP header is 8-octets." -/
+def snapHeader (etherType : Nat) : Bytes := [170, 170, 3, 0, 0, 0] ++ u16 etherType
+
+/-- The EtherType and data of an RFC 1042 packet carried as the LLC data of
+a length frame: "IP datagrams and ARP requests and replies are transmitted
+in standard 802.2 LLC Type 1 Unnumbered Information format, control code 3,
+with the DSAP and the SSAP fields of the 802.2 header set to 170, the
+assigned global SAP value for SNAP. The 24-bit Organization Code in the
+SNAP is zero, and the remaining 16 bits are the EtherType" (RFC 1042,
+Frame Format). `none` when the data does not start with those headers. -/
+def snapClient (llc : Bytes) : Option (Nat × Bytes) :=
+  if 8 ≤ llc.length ∧ llc.take 6 = [170, 170, 3, 0, 0, 0] then
+    some (be16At llc 6, llc.drop 8)
+  else none
+
+/-- The client protocol and data of a received frame, in either
+encapsulation a host on an Ethernet reads. "Every Internet host connected
+to a 10Mbps Ethernet cable: MUST be able to send and receive packets using
+RFC-894 encapsulation; SHOULD be able to receive RFC-1042 packets,
+intermixed with RFC-894 packets" (RFC 1122 section 2.3.3). A type frame
+names its EtherType (RFC 894). A length frame is an RFC 1042 packet when
+its LLC data starts with the SNAP header; its data is exactly the octets
+the Length field counts, the pad removed. "A receiver can distinguish
+Ethernet and 802.3 frames by the value of the 802.3 Length field" (RFC
+1122 section 2.3.3, Discussion). -/
+def Frame.client (f : Frame) : Option (Nat × Bytes) :=
+  match f.payload with
+  | .typed etherType data => some (etherType, data)
+  | .llc data => snapClient data
+
+/-- A type frame's client is its EtherType and data (RFC 894). -/
+theorem Frame.client_typed {f : Frame} {etherType : Nat} {data : Bytes}
+    (h : f.payload = .typed etherType data) : f.client = some (etherType, data) := by
+  simp [Frame.client, h]
+
+/-- The LLC and SNAP headers in front of `data` read back as the EtherType
+their last two octets spell, high octet first, and `data` (RFC 1042,
+Header Format). -/
+theorem snapClient_octets (hi lo : UInt8) (data : Bytes) :
+    snapClient ([170, 170, 3, 0, 0, 0, hi, lo] ++ data) =
+      some (hi.toNat * 256 + lo.toNat, data) := by
+  simp [snapClient, be16At, byteAt]
+
+/-- "IP = 2048, ARP = 2054" (RFC 1042, Frame Format): an IP datagram or an
+ARP packet behind its SNAP header is read back whole. -/
+theorem snapClient_ipv4 (data : Bytes) :
+    snapClient (snapHeader etherTypeIPv4 ++ data) = some (etherTypeIPv4, data) := by
+  have header : snapHeader etherTypeIPv4 = [170, 170, 3, 0, 0, 0, 8, 0] := by decide
+  rw [header, snapClient_octets]
+  rfl
+
+theorem snapClient_arp (data : Bytes) :
+    snapClient (snapHeader etherTypeArp ++ data) = some (etherTypeArp, data) := by
+  have header : snapHeader etherTypeArp = [170, 170, 3, 0, 0, 0, 8, 6] := by decide
+  rw [header, snapClient_octets]
+  rfl
+
+/-- A length frame whose LLC data is not RFC 1042's has no client here: a
+different SSAP, for one. -/
+example : snapClient ([170, 6, 3, 0, 0, 0, 8, 0] ++ List.replicate 20 0) = none := by decide
+example : snapClient [170, 170, 3, 0, 0, 0, 8] = none := by decide
+
 /-! ### Frame check sequence (IEEE 802.3 clause 3.2.9) -/
 
 /-- The bits of one octet in transmission order: least significant bit
@@ -596,6 +682,36 @@ def Encodes (r : Request) (b : Bytes) : Prop :=
       padLengthOk (if r.tag.isSome then 18 else 14) r.body.data.length pad.length
       ∧ b = header r ++ r.body.data ++ pad
 
+/-- The frames a sender whose frame capacity is `limit` may emit for `r`.
+An implementation supports basic, Q-tagged or envelope frames, with at most
+1500, 1504 or 1982 octets of MAC Client Data (IEEE 802.3 clause 3.2.7). The
+envelope capacity is for the prefixes and suffixes of encapsulation
+protocols: the original MAC Client Data of a frame stays at most 1500
+octets, so a station that sends plain untagged frames is held to `.basic`.
+`Encodes` is this relation at the largest capacity. -/
+def EncodesFor (limit : FrameLimit) (r : Request) (b : Bytes) : Prop :=
+  (header r).length + r.body.data.length ≤ limit.withoutFcs ∧ Encodes r b
+
+theorem encodesFor_envelope (r : Request) (b : Bytes) :
+    EncodesFor .envelope r b ↔ Encodes r b :=
+  ⟨fun h => h.2, fun h => ⟨h.2.1, h⟩⟩
+
+/-- Every pad octet of the frame `b` for `r` is zero. IEEE 802.3 clause
+3.2.8 leaves pad contents open; RFC 894 fixes them for IP datagrams. -/
+def ZeroPadded (r : Request) (b : Bytes) : Prop :=
+  ∃ pad : Bytes, (∀ x ∈ pad, x = 0) ∧ b = header r ++ r.body.data ++ pad
+
+/-- RFC 894, Frame Format: an IP datagram in an Ethernet frame. "The type
+field of the Ethernet frame must contain the value hexadecimal 0800." "If
+necessary, the data field should be padded (with octets of zero) to meet
+the Ethernet minimum frame size." "The minimum length of the data field of
+a packet sent over an Ethernet is 1500 octets, thus the maximum length of
+an IP datagram sent over an Ethernet is 1500 octets." The frame is a basic
+frame, or a Q-tagged one when it carries a C-tag. -/
+def Ipv4Encodes (dst src : Mac) (tag : Option Tci) (datagram : Bytes) (b : Bytes) : Prop :=
+  let r : Request := ⟨dst, src, tag, .typed etherTypeIPv4 datagram⟩
+  datagram.length ≤ maxClientData ∧ Encodes r b ∧ ZeroPadded r b
+
 /-- The frames with FCS a sender may emit for `r`. -/
 def EncodesWithFcs (r : Request) (b : Bytes) : Prop :=
   ∃ f, Encodes r f ∧ b = f ++ fcsOctets f
@@ -719,11 +835,13 @@ def EthFrameFor (src : Bytes) (p : Packet) (toHw : Option Bytes) (r : Eth.Reques
      | some hw => r.dst.toList = hw)
 
 /-- An ARP packet received in an Ethernet frame: the frame's type is 0x0806
-and the packet decodes from its data (pad included, ignored after tpa). -/
+and the packet decodes from its data (pad included, ignored after tpa).
+The frame is an RFC 894 type frame or an RFC 1042 packet (RFC 1122 section
+2.3.3; `Eth.Frame.client`). -/
 def ofFrame (f : Eth.Frame) : Option (Except Error Packet) :=
-  match f.payload with
-  | .typed et d => if et = Eth.etherTypeArp then some (decode d) else none
-  | .llc _ => none
+  match f.client with
+  | some (et, d) => if et = Eth.etherTypeArp then some (decode d) else none
+  | none => none
 
 end Arp
 
@@ -1523,7 +1641,12 @@ def maxEthernetMtu : Nat := 1500
 /-- Used options a receiver must not act on.
 * "For each Prefix Information option with the on-link flag set, a host does
   the following: If the prefix is the link-local prefix, silently ignore the
-  Prefix Information option" (6.3.4).
+  Prefix Information option" (6.3.4). For address autoconfiguration, of an
+  option with the Autonomous flag set: "If the prefix is the link-local
+  prefix, silently ignore the Prefix Information option" (RFC 4862 section
+  5.5.3 b)). A link-local prefix option with either flag set is therefore
+  ignored by a host; with both clear it conveys nothing to act on, and
+  ignoring it is the SHOULD of 4.6.2 (`mayIgnore`).
 * An MTU option is used by a host only "so long as the value is greater than
   or equal to the minimum link MTU [IPv6] and does not exceed the maximum
   LinkMTU value specified in the link-type-specific document" (6.3.4). On
@@ -1533,7 +1656,7 @@ def maxEthernetMtu : Nat := 1500
   receiver of the Router Advertisement; the lower one is 6.3.4's, a host
   rule. -/
 def mustIgnore (rx : Receiver) : Option' → Bool
-  | .prefixInfo p => rx.role == .host && p.onLink && p.isLinkLocal
+  | .prefixInfo p => rx.role == .host && (p.onLink || p.autonomous) && p.isLinkLocal
   | .mtu v =>
     (rx.role == .host && decide (v < minLinkMtu))
     || decide (v > maxEthernetMtu)
@@ -1592,6 +1715,10 @@ structure Sender where
   limit. `Encodes` requires the 6.2.1 range of 4 to 65535 (RFC 8319
   section 4) for any RA. -/
   maxRtrAdvInterval : Nat
+  /-- MinRtrAdvInterval in seconds (6.2.1): "The minimum time allowed
+  between sending unsolicited multicast Router Advertisements from the
+  interface". `Encodes` requires its 6.2.1 range for any RA. -/
+  minRtrAdvInterval : Nat
   /-- Addresses for which Duplicate Address Detection is in progress on the
   sending interface ([ADDRCONF], RFC 4862): the only case in which an NS may
   come from the unspecified address (4.3). -/
@@ -1757,6 +1884,9 @@ def Encodes (s : Sender) (cause : Cause) (body : Body) (opts : List RawOption)
       -- than 1800 seconds" (6.2.1), with RFC 8319 section 4: "change 1800
       -- to 65535 seconds".
       ∧ 4 ≤ s.maxRtrAdvInterval ∧ s.maxRtrAdvInterval ≤ 65535
+      -- MinRtrAdvInterval "MUST be no less than 3 seconds and no greater
+      -- than .75 * MaxRtrAdvInterval" (6.2.1).
+      ∧ 3 ≤ s.minRtrAdvInterval ∧ 4 * s.minRtrAdvInterval ≤ 3 * s.maxRtrAdvInterval
       -- AdvDefaultLifetime "MUST be either zero or between
       -- MaxRtrAdvInterval and 9000 seconds" (6.2.1), with RFC 8319
       -- section 4: "change 9000 to 65535 seconds".
@@ -1969,6 +2099,46 @@ def EthFrameOk (dst : Ip6) (r : Eth.Request) : Prop :=
   (∃ d, r.body = .typed Eth.etherTypeIPv6 d)
   ∧ (isMulticast dst → r.dst = multicastMac dst)
 
+/-- RFC 2464 sections 2, 3 and 7: an IPv6 packet to `dst` in an Ethernet
+frame, on an interface whose link MTU is `linkMtu`. "The default MTU size
+for IPv6 packets on an Ethernet is 1500 octets. This size may be reduced by
+a Router Advertisement containing an MTU option which specifies a smaller
+MTU, or by manual configuration of each node." The link MTU is therefore at
+most 1500, and no packet longer than it is sent (RFC 8200 section 5). "The
+data field contains the IPv6 header followed immediately by the payload,
+and possibly padding octets to meet the minimum frame size." -/
+def Ipv6Encodes (linkMtu : Nat) (dst : Ip6) (packet : Bytes) (r : Eth.Request)
+    (wire : Bytes) : Prop :=
+  linkMtu ≤ maxEthernetMtu ∧ packet.length ≤ linkMtu
+  ∧ r.body = .typed Eth.etherTypeIPv6 packet ∧ EthFrameOk dst r ∧ Eth.Encodes r wire
+
+/-- RFC 2464 section 4: the Interface Identifier of an Ethernet interface,
+from its built-in 48-bit address. "The OUI of the Ethernet address (the
+first three octets) becomes the company_id of the EUI-64 (the first three
+octets). The fourth and fifth octets of the EUI are set to the fixed value
+FFFE hexadecimal. The last three octets of the Ethernet address become the
+last three octets of the EUI-64. The Interface Identifier is then formed
+from the EUI-64 by complementing the 'Universal/Local' (U/L) bit, which is
+the next-to-lowest order bit of the first octet of the EUI-64." -/
+def interfaceIdentifier (mac : Eth.Mac) : Vector UInt8 8 :=
+  #v[mac[0] ^^^ 2, mac[1], mac[2], 0xFF, 0xFE, mac[3], mac[4], mac[5]]
+
+/-- RFC 2464 section 4's example: built-in address 34-56-78-9A-BC-DE gives
+36-56-78-FF-FE-9A-BC-DE. -/
+example : interfaceIdentifier #v[0x34, 0x56, 0x78, 0x9A, 0xBC, 0xDE] =
+    #v[0x36, 0x56, 0x78, 0xFF, 0xFE, 0x9A, 0xBC, 0xDE] := by decide
+
+/-- RFC 2464 section 5: "The IPv6 link-local address for an Ethernet
+interface is formed by appending the Interface Identifier, as defined
+above, to the prefix FE80::/64." -/
+def linkLocalOf (identifier : Vector UInt8 8) : Ip6 :=
+  Vector.ofFn fun j =>
+    if h : j.val < 8 then (if j.val = 0 then 0xFE else if j.val = 1 then 0x80 else 0)
+    else identifier[j.val - 8]'(by have := j.isLt; omega)
+
+example : linkLocalOf (interfaceIdentifier #v[0x34, 0x56, 0x78, 0x9A, 0xBC, 0xDE]) =
+    #v[0xFE, 0x80, 0, 0, 0, 0, 0, 0, 0x36, 0x56, 0x78, 0xFF, 0xFE, 0x9A, 0xBC, 0xDE] := by decide
+
 /-- Two payloads use the same encapsulation choices while carrying different
 ICMP bytes. Ordinary extension bytes stay fixed. AH retains its fixed
 fields and header size but regenerates its integrity data. ESP retains
@@ -2145,6 +2315,16 @@ example : Nd.usedOptions ⟨.ra none false false 0 none none,
     [.mtu 1500, .unrecognized 250 [0, 0, 0, 0, 0, 0],
      .sourceLinkAddr xMac.toList, .mtu 1280, .targetLinkAddr yMac.toList]⟩ =
     [.mtu 1500, .sourceLinkAddr xMac.toList, .mtu 1280] := by decide
+/-- RFC 4861 section 6.3.4 and RFC 4862 section 5.5.3 b): a host ignores a
+link-local prefix option with the on-link flag, the Autonomous flag or
+both; a router's processing is not a host's. -/
+example : ∀ onLink autonomous : Bool,
+    let p : Nd.PrefixInfo := ⟨64, onLink, autonomous, .infinity, .infinity,
+      #v[0xFE, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]⟩
+    Nd.mustIgnore host (.prefixInfo p) = (onLink || autonomous) ∧
+    Nd.mayIgnore host (.prefixInfo p) = true ∧
+    Nd.mustIgnore router (.prefixInfo p) = false := by decide
+
 example : Nd.mustIgnore host (.mtu 1501) = true ∧
     Nd.mustIgnore { host with configuredMtu := some 1400 } (.mtu 1401) = true ∧
     Nd.mustIgnore host (.mtu 1280) = false := by decide
@@ -2177,6 +2357,7 @@ def soliciting : Nd.Sender where
   mac := xMac
   linkMtu := 1500
   maxRtrAdvInterval := 600
+  minRtrAdvInterval := 198
   dadInProgress := fun _ => False
   proxied := fun _ => False
 
@@ -2214,6 +2395,7 @@ def advertiser (interval : Nat) : Nd.Sender where
   mac := yMac
   linkMtu := 1500
   maxRtrAdvInterval := interval
+  minRtrAdvInterval := 3
   dadInProgress := fun _ => False
   proxied := fun _ => False
   advertisements := .advertisingRouter
@@ -2240,8 +2422,8 @@ example : Nd.Encodes (advertiser 4000) .none (.ra (some 64) false false 12000 no
   refine ⟨advertiser_wellFormed _, by decide, by decide, by decide, by decide, by decide,
     by simp only [Nd.fixedReservedZero, Nd.Body.kind]; decide, by decide +kernel, by simp, rfl,
     by decide, ?_⟩
-  exact ⟨Or.inl ⟨rfl, rfl⟩, by decide, rfl, by decide, by decide, Or.inr ⟨by decide, by decide⟩,
-    by simp, by simp, rfl⟩
+  exact ⟨Or.inl ⟨rfl, rfl⟩, by decide, rfl, by decide, by decide, by decide, by decide,
+    Or.inr ⟨by decide, by decide⟩, by simp, by simp, rfl⟩
 
 set_option maxRecDepth 8192 in
 /-- RFC 8319 section 4: 65535 seconds is allowed for both. -/
@@ -2250,8 +2432,8 @@ example : Nd.Encodes (advertiser 65535) .none (.ra (some 64) false false 65535 n
   refine ⟨advertiser_wellFormed _, by decide, by decide, by decide, by decide, by decide,
     by simp only [Nd.fixedReservedZero, Nd.Body.kind]; decide, by decide +kernel, by simp, rfl,
     by decide, ?_⟩
-  exact ⟨Or.inl ⟨rfl, rfl⟩, by decide, rfl, by decide, by decide, Or.inr ⟨by decide, by decide⟩,
-    by simp, by simp, rfl⟩
+  exact ⟨Or.inl ⟨rfl, rfl⟩, by decide, rfl, by decide, by decide, by decide, by decide,
+    Or.inr ⟨by decide, by decide⟩, by simp, by simp, rfl⟩
 
 /-- RFC 8319 section 4: no advertisement has a MaxRtrAdvInterval or a
 nonzero Router Lifetime above 65535 seconds. -/
@@ -2260,8 +2442,28 @@ theorem ra_ceilings {s : Nd.Sender} {cause : Nd.Cause} {hop : Option Nat}
     {opts : List Nd.RawOption} {ip : Nd.IpFields} {icmp : Bytes}
     (h : Nd.Encodes s cause (.ra hop managed other lifetime reachable retrans) opts ip icmp) :
     4 ≤ s.maxRtrAdvInterval ∧ s.maxRtrAdvInterval ≤ 65535 ∧ lifetime ≤ 65535 := by
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, low, high, life, -⟩ := h
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, low, high, -, -, life, -⟩ := h
   exact ⟨low, high, by omega⟩
+
+/-- RFC 4861 section 6.2.1: MinRtrAdvInterval "MUST be no less than 3
+seconds and no greater than .75 * MaxRtrAdvInterval" for every interface
+that sends a Router Advertisement. -/
+theorem ra_min_interval {s : Nd.Sender} {cause : Nd.Cause} {hop : Option Nat}
+    {managed other : Bool} {lifetime : Nat} {reachable retrans : Option Nat}
+    {opts : List Nd.RawOption} {ip : Nd.IpFields} {icmp : Bytes}
+    (h : Nd.Encodes s cause (.ra hop managed other lifetime reachable retrans) opts ip icmp) :
+    3 ≤ s.minRtrAdvInterval ∧ 4 * s.minRtrAdvInterval ≤ 3 * s.maxRtrAdvInterval := by
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, low, high, -⟩ := h
+  exact ⟨low, high⟩
+
+/-- A MinRtrAdvInterval of 2 seconds, or of more than three quarters of
+MaxRtrAdvInterval, sends no advertisement. -/
+example : ¬ Nd.Encodes { advertiser 600 with minRtrAdvInterval := 2 } .none
+    (.ra (some 64) false false 1800 none none) [] raIp raLong :=
+  fun h => absurd (ra_min_interval h).1 (by decide)
+example : ¬ Nd.Encodes { advertiser 600 with minRtrAdvInterval := 451 } .none
+    (.ra (some 64) false false 1800 none none) [] raIp raLong :=
+  fun h => absurd (ra_min_interval h).2 (by decide)
 
 example : ¬ Nd.Encodes (advertiser 65536) .none (.ra (some 64) false false 65535 none none) []
     raIp raLongest := fun h => absurd (ra_ceilings h).2.1 (by decide)
@@ -2335,7 +2537,7 @@ from its data (RFC 826 Packet format). -/
 theorem arp_ofFrame {c : Codec} (h : ∀ b, c.arpDecode b = Arp.decode b) {f : Eth.Frame}
     {d : Bytes} (hf : f.payload = .typed Eth.etherTypeArp d) :
     Arp.ofFrame f = some (c.arpDecode d) := by
-  simp [Arp.ofFrame, hf, h]
+  simp [Arp.ofFrame, Eth.Frame.client, hf, h]
 
 /-- An ND outcome the codec computes for the ICMPv6 message an Ethernet
 frame carries is a permitted outcome for the frame (RFC 2464 section 3;
