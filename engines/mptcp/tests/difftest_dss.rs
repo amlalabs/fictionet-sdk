@@ -9,13 +9,13 @@ use fictionet_engine_mptcp::dss::{
     checksum_valid, resolve_checked, standalone_fin,
 };
 use fictionet_proto_mptcp::mptcp::{Dss, Mapping, MptcpOption, Sequence};
-use support::{Rng, emit, ones_sum, parse, pseudo_header, rfc_checksum_accepts};
+use support::{Rng, emit, ones_sum, parse, pseudo_header, rfc_checksum, rfc_checksum_accepts};
 
 /// §3.3.1 "the standard TCP checksum ... over the data covered by this
 /// mapping, along with a pseudo-header": what the engine writes is a value
-/// a standard receiver accepts, and the engine accepts exactly the values a
-/// standard receiver accepts. Linux writes the folded complement without
-/// turning zero into all ones; both encodings pass this rule.
+/// the standard sender writes (zero, not all ones, for an all-ones sum),
+/// and the engine accepts exactly the values a
+/// standard receiver accepts. Linux writes the same folded complement.
 #[test]
 fn checksum_agrees_with_the_standard_tcp_checksum() {
     let mut rng = Rng::new(10);
@@ -40,6 +40,7 @@ fn checksum_agrees_with_the_standard_tcp_checksum() {
             }
         }
         let written = checksum(dsn, ssn, dll, &payload);
+        assert_eq!(written, rfc_checksum(dsn, ssn, dll, &payload));
         assert!(rfc_checksum_accepts(dsn, ssn, dll, &payload, written));
         let mut values: Vec<u16> = (0..64).map(|_| rng.next() as u16).collect();
         values.extend([0, u16::MAX, written, written ^ 1, !written]);

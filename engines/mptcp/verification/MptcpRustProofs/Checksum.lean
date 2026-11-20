@@ -50,16 +50,31 @@ private theorem add_exact_word_spec (s : Internet) (l : Wire.Bytes)
 def header (dsn ssn length : Nat) : Wire.Bytes :=
   beBytes 8 dsn ++ beBytes 4 ssn ++ beBytes 2 length ++ beBytes 2 0
 
-private theorem normalized_checksum (l : Wire.Bytes) :
-    (if internetChecksum l = 0 then 65535 else internetChecksum l) =
-      65535 - (words16 l).sum % 65535 := by
-  unfold internetChecksum onesSum
+/-- RFC 9293 section 3.1, RFC 1071 section 1: the checksum a sender writes
+for a word sum `n`, the complement of the folded sum. An all-ones sum gives
+zero. -/
+def complement (n : Nat) : Nat := 65535 - if n = 0 then 0 else (n - 1) % 65535 + 1
+
+/-- RFC 1071 section 1: a receiver's test on the word sum `n` that includes
+the checksum field. The folded sum is all ones. -/
+def accepts (n : Nat) : Bool := n != 0 && n % 65535 == 0
+
+theorem complement_eq (l : Wire.Bytes) : internetChecksum l = complement (words16 l).sum := by
+  unfold internetChecksum onesSum complement
   rw [foldCarries_eq]
-  split <;> split <;> omega
+
+theorem accepts_iff (n : Nat) : accepts n = true ↔ foldCarries n = 65535 := by
+  unfold accepts
+  rw [foldCarries_eq]
+  by_cases zero : n = 0
+  · simp [zero]
+  · simp only [bne_iff_ne, ne_eq, zero, not_false_eq_true, Bool.and_eq_true, decide_eq_true_eq,
+      beq_iff_eq, true_and, ↓reduceIte]
+    omega
 
 theorem checksum_words (dsn : U64) (ssn : U32) (length : U16) (payload : Slice U8) :
     dss.checksum dsn ssn length payload ⦃ v =>
-      v.val = 65535 - (words16 (header dsn.val ssn.val length.val ++ payload.val)).sum % 65535 ⦄ := by
+      v.val = complement (words16 (header dsn.val ssn.val length.val ++ payload.val)).sum ⦄ := by
   unfold dss.checksum
   rw [CodecMeaning.new_spec, bind_ok]
   simp only [lift, bind_ok]
@@ -81,54 +96,52 @@ theorem checksum_words (dsn : U64) (ssn : U32) (length : U16) (payload : Slice U
       Nat.reduceMul, Nat.div_one, *] using holds
   step with CodecMeaning.run_spec as ⟨_, sum, _, consumed⟩
   rw [consumed]
-  step with CodecMeaning.value_holds _ _
-    (CodecMeaning.holds_foldl payload.val state _ headerHolds) as ⟨value, valueFacts⟩
-  rw [← normalized_checksum, ← valueFacts]
-  split
-  · rename_i zero
-    simp [zero, core.num.U16.MAX]
-    rfl
-  · rename_i nonzero
-    have nz : value.val ≠ 0 := by scalar_tac
-    simp [nz]
+  apply WP.spec_mono (CodecMeaning.value_holds _ _
+    (CodecMeaning.holds_foldl payload.val state _ headerHolds))
+  intro value valueFacts
+  rw [valueFacts, complement_eq]
 
-/-- Validation agrees with the spec for any received checksum, including
-the two legal representations of zero. -/
+/-- The receiver's rule in terms of the sender's value: the field is that
+value, or all ones where that value is zero. -/
+private theorem accepts_complement (n value : Nat) (bound : value ≤ 65535) :
+    accepts (n + value) =
+      decide (complement n = value ∨ (complement n = 0 ∧ value = 65535)) := by
+  rw [Bool.eq_iff_iff, decide_eq_true_iff]
+  unfold accepts complement
+  by_cases zero : n = 0
+  · subst zero
+    by_cases none : value = 0
+    · subst none
+      simp
+    · simp only [Nat.zero_add, bne_iff_ne, ne_eq, none, not_false_eq_true, Bool.and_eq_true,
+        decide_eq_true_eq, beq_iff_eq, true_and, ↓reduceIte, Nat.sub_zero]
+      omega
+  · have positive : n + value ≠ 0 := by omega
+    simp only [bne_iff_ne, ne_eq, positive, not_false_eq_true, Bool.and_eq_true,
+      decide_eq_true_eq, beq_iff_eq, true_and, zero, ↓reduceIte]
+    omega
+
+/-- Validation is the receiver's test on the sum that includes the received
+checksum field: zero and all ones both pass where the rest sums to all ones. -/
 theorem checksum_valid_words (dsn : U64) (ssn : U32) (length : U16)
     (payload : Slice U8) (value : U16) :
     dss.checksum_valid dsn ssn length payload value =
-      ok (((65535 - (words16 (header dsn.val ssn.val length.val ++ payload.val)).sum % 65535)
-        % 65535) == value.val % 65535) := by
+      ok (accepts ((words16 (header dsn.val ssn.val length.val ++ payload.val)).sum
+        + value.val)) := by
   unfold dss.checksum_valid
   obtain ⟨expected, computed, agrees⟩ := TableProofs.ok_of_spec (checksum_words dsn ssn length payload)
-  simp only [computed, bind_ok, ← agrees]
-  split
-  · rename_i eq
-    simp [eq]
-  · rename_i diff
-    have unequal : expected.val ≠ value.val := fun eq => diff (UScalar.eq_of_val_eq eq)
-    have expectedBound : expected.val ≤ 65535 := by scalar_tac
-    have valueBound : value.val ≤ 65535 := by scalar_tac
-    have positive : 0 < expected.val := by rw [agrees]; omega
-    split
-    · rename_i ones
-      have largest : expected.val = 65535 := by rw [ones]; rfl
-      have zero : value = 0#u16 ↔ value.val % 65535 = 0 := by
-        constructor
-        · rintro rfl; decide
-        · intro residues
-          apply UScalar.eq_of_val_eq
-          change value.val = 0
-          omega
-      simp only [largest, Nat.mod_self]
-      by_cases empty : value = 0#u16
-      · simp [empty]
-      · have nonzero : 0 ≠ value.val % 65535 := Ne.symm (mt zero.mpr empty)
-        simp [empty, nonzero]
-    · rename_i notOnes
-      have notMax : expected.val ≠ 65535 := fun e => notOnes (UScalar.eq_of_val_eq e)
-      have below : expected.val < 65535 := by omega
-      have differs : expected.val % 65535 ≠ value.val % 65535 := by omega
-      simp [differs]
+  have valueBound : value.val ≤ 65535 := by scalar_tac
+  rw [accepts_complement _ _ valueBound, ← agrees]
+  simp only [computed, bind_ok]
+  by_cases same : expected = value
+  · simp [same]
+  · have unequal : expected.val ≠ value.val := fun eq => same (UScalar.eq_of_val_eq eq)
+    by_cases zero : expected = 0#u16
+    · have none : expected.val = 0 := by rw [zero]; rfl
+      have ones : value = core.num.U16.MAX ↔ value.val = 65535 :=
+        ⟨fun eq => by rw [eq]; rfl, fun eq => UScalar.eq_of_val_eq (by rw [eq]; rfl)⟩
+      simp [same, zero, unequal, none, ones]
+    · have some : expected.val ≠ 0 := fun eq => zero (UScalar.eq_of_val_eq (by rw [eq]; rfl))
+      simp [same, zero, unequal, some]
 
 end MptcpRustProofs.Checksum
