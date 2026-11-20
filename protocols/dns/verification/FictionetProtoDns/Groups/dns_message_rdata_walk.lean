@@ -69,7 +69,15 @@ def dns_message.rdata_walk
               let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r4
               match cf4 with
               | core.ops.control_flow.ControlFlow.Continue _ =>
-                dns_message.Walk.done walk2 record.data.end
+                let r5 ← dns_message.Walk.done walk2 record.data.end
+                let cf5 ← core.result.Result.Insts.CoreOpsTry.branch r5
+                match cf5 with
+                | core.ops.control_flow.ControlFlow.Continue _ =>
+                  ok (core.result.Result.Ok walk2)
+                | core.ops.control_flow.ControlFlow.Break residual =>
+                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                    dns_message.Walk (core.convert.FromSame dns_message.Error)
+                    residual
               | core.ops.control_flow.ControlFlow.Break residual =>
                 core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
                   dns_message.Walk (core.convert.FromSame dns_message.Error)
@@ -84,7 +92,15 @@ def dns_message.rdata_walk
             let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
             match cf3 with
             | core.ops.control_flow.ControlFlow.Continue _ =>
-              dns_message.Walk.done walk1 record.data.end
+              let r4 ← dns_message.Walk.done walk1 record.data.end
+              let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r4
+              match cf4 with
+              | core.ops.control_flow.ControlFlow.Continue _ =>
+                ok (core.result.Result.Ok walk1)
+              | core.ops.control_flow.ControlFlow.Break residual =>
+                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                  dns_message.Walk (core.convert.FromSame dns_message.Error)
+                  residual
             | core.ops.control_flow.ControlFlow.Break residual =>
               core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
                 dns_message.Walk (core.convert.FromSame dns_message.Error)
@@ -106,7 +122,15 @@ def dns_message.rdata_walk
             let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
             match cf3 with
             | core.ops.control_flow.ControlFlow.Continue _ =>
-              dns_message.Walk.done walk1 record.data.end
+              let r4 ← dns_message.Walk.done walk1 record.data.end
+              let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r4
+              match cf4 with
+              | core.ops.control_flow.ControlFlow.Continue _ =>
+                ok (core.result.Result.Ok walk1)
+              | core.ops.control_flow.ControlFlow.Break residual =>
+                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                  dns_message.Walk (core.convert.FromSame dns_message.Error)
+                  residual
             | core.ops.control_flow.ControlFlow.Break residual =>
               core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
                 dns_message.Walk (core.convert.FromSame dns_message.Error)
@@ -120,7 +144,15 @@ def dns_message.rdata_walk
           let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
           match cf2 with
           | core.ops.control_flow.ControlFlow.Continue _ =>
-            dns_message.Walk.done walk record.data.end
+            let r3 ← dns_message.Walk.done walk record.data.end
+            let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
+            match cf3 with
+            | core.ops.control_flow.ControlFlow.Continue _ =>
+              ok (core.result.Result.Ok walk)
+            | core.ops.control_flow.ControlFlow.Break residual =>
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                dns_message.Walk (core.convert.FromSame dns_message.Error)
+                residual
           | core.ops.control_flow.ControlFlow.Break residual =>
             core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
               dns_message.Walk (core.convert.FromSame dns_message.Error)

@@ -106,7 +106,7 @@ def dns_message.DataRule.finish
     Source: 'protocols/dns/src/dns/message.rs' -/
 def dns_message.Walk.done
   (self : dns_message.Walk) («end» : Std.Usize) :
-  Result (core.result.Result dns_message.Walk dns_message.Error)
+  Result (core.result.Result Unit dns_message.Error)
   := do
   if self.at != «end»
   then ok (core.result.Result.Err dns_message.Error.Rdata)
@@ -115,9 +115,9 @@ def dns_message.Walk.done
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue _ =>
-      ok (core.result.Result.Ok self)
+      ok (core.result.Result.Ok ())
     | core.ops.control_flow.ControlFlow.Break residual =>
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        dns_message.Walk (core.convert.FromSame dns_message.Error) residual
+        Unit (core.convert.FromSame dns_message.Error) residual
 
 end fictionet_proto_dns

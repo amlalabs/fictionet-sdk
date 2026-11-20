@@ -199,40 +199,63 @@ theorem jump_keeps {c c1 : dns_message.Cursor} {bytes : Slice U8} {ch : dns_mess
 
 /-! ## `Cursor::next` -/
 
+/-- With no pointer at `at`, `Cursor::jump` leaves the cursor as it is. -/
+theorem jump_none {c : dns_message.Cursor} {bytes : Slice U8} {ch : dns_message.Chains}
+    (hp : dns_message.pointer bytes c.at = ok none) :
+    dns_message.Cursor.jump c bytes ch = ok (.Ok (), c) := by
+  simp only [dns_message.Cursor.jump, hp, bind_ok]
+
+/-- `Cursor::next` calls `jump` only when a pointer's tag is at `at`; with a
+label there `jump` would leave the cursor as it is. So a step is the jump,
+then the label or root it lands on, as when every step called `jump`. -/
+theorem next_jump {c : dns_message.Cursor} {bytes : Slice U8} {ch : dns_message.Chains}
+    (hd : c.done = false) :
+    dns_message.Cursor.next c bytes ch = (do
+      let (r, c1) ← dns_message.Cursor.jump c bytes ch
+      let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+      match cf with
+      | core.ops.control_flow.ControlFlow.Continue _ =>
+        dns_message.Cursor.literal c1 bytes
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        let r1 ←
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            (Option fictionet_codec.parse.Span) (core.convert.FromSame
+            dns_message.Error) residual
+        ok (r1, c1)) := by
+  have hnone : dns_message.pointer bytes c.at = ok none →
+      dns_message.Cursor.literal c bytes = (do
+        let (r, c1) ← dns_message.Cursor.jump c bytes ch
+        let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+        match cf with
+        | core.ops.control_flow.ControlFlow.Continue _ =>
+          dns_message.Cursor.literal c1 bytes
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          let r1 ←
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+              (Option fictionet_codec.parse.Span) (core.convert.FromSame
+              dns_message.Error) residual
+          ok (r1, c1)) := by
+    intro hp
+    rw [jump_none hp]
+    simp [Library.result_branch_ok]
+  unfold dns_message.Cursor.next
+  simp only [hd, Bool.false_eq_true, ↓reduceIte, get_u8, bind_ok]
+  split
+  · rename_i hg
+    exact hnone (by simp [dns_message.pointer, get_u8, hg])
+  · rename_i tag hg
+    simp only [lift, bind_ok]
+    split
+    · rfl
+    · rename_i hne
+      exact hnone (by
+        simp only [dns_message.pointer, get_u8, hg, lift, bind_ok, bne_iff_ne, ne_eq, hne,
+          not_false_eq_true, ↓reduceIte])
+
 theorem next_done {c : dns_message.Cursor} {bytes : Slice U8} {ch : dns_message.Chains}
     (hd : c.done = true) :
     dns_message.Cursor.next c bytes ch = ok (.Ok none, c) := by
   simp [dns_message.Cursor.next, hd]
-
-/-- A step that gives a value, before the root, is `Cursor::literal`, on the
-cursor as it was or as a `Cursor::jump` that succeeded left it. -/
-theorem next_lit {c c' : dns_message.Cursor} {bytes : Slice U8} {ch : dns_message.Chains}
-    {x : Option Span} (hd : ¬ c.done = true)
-    (h : dns_message.Cursor.next c bytes ch = ok (.Ok x, c')) :
-    ∃ c1, (c1 = c ∨ dns_message.Cursor.jump c bytes ch = ok (.Ok (), c1)) ∧
-      dns_message.Cursor.literal c1 bytes = ok (.Ok x, c') := by
-  unfold dns_message.Cursor.next at h
-  simp only [hd, ↓reduceIte] at h
-  obtain ⟨o, -, h⟩ := bind_ok_inv h
-  split at h
-  · exact ⟨c, Or.inl rfl, h⟩
-  obtain ⟨i, -, h⟩ := bind_ok_inv h
-  split at h
-  · obtain ⟨⟨r, c1⟩, hj, h⟩ := bind_ok_inv h
-    obtain ⟨cf, hb, h⟩ := bind_ok_inv h
-    cases r with
-    | Err e =>
-      rw [Library.result_branch_err] at hb
-      obtain rfl := Result.ok_injective hb
-      obtain ⟨r1, hr1, h⟩ := bind_ok_inv h
-      rw [Library.result_residual_same] at hr1
-      obtain rfl := Result.ok_injective hr1
-      simp at h
-    | Ok u =>
-      rw [Library.result_branch_ok] at hb
-      obtain rfl := Result.ok_injective hb
-      exact ⟨c1, Or.inr hj, h⟩
-  · exact ⟨c, Or.inl rfl, h⟩
 
 /-- What one step of the cursor gives, once the root has not been given:
 an error, or a span holding a label with its length octet or the root. -/
@@ -244,21 +267,33 @@ theorem next_spec {c c' : dns_message.Cursor} {bytes : Slice U8} {ch : dns_messa
       spanBytes bytes sp = l.length.toUInt8 :: l ∧
       c'.size.val = c.size.val + l.length + 1 ∧ c'.size.val ≤ 255 ∧
       (l = [] → c'.done = true) ∧ (l ≠ [] → c'.done = false)) := by
-  by_cases hd : c.done = true
-  · rw [next_done hd] at h
+  cases hd : c.done
+  case true =>
+    rw [next_done hd] at h
     simp only [ok.injEq, Prod.mk.injEq, core.result.Result.Ok.injEq] at h
     obtain ⟨rfl, rfl⟩ := h
-    exact Or.inl ⟨hd, rfl, rfl⟩
-  obtain ⟨c1, hc1, h⟩ := next_lit hd h
-  have hkeep : c1.size = c.size ∧ c1.done = c.done := by
-    rcases hc1 with rfl | hj
-    · exact ⟨rfl, rfl⟩
-    · exact jump_keeps hj
-  obtain ⟨hsz, hdn⟩ := hkeep
-  have hs1 : c1.size.val ≤ 255 := by rw [hsz]; exact hs
-  obtain ⟨sp, rfl, l, hl, hspan, hsize, hmax, hroot, hlabel⟩ := literal_spec hs1 h
-  refine Or.inr ⟨by simpa using hd, sp, rfl, l, hl, hspan, by rw [hsize, hsz], hmax, hroot,
-    fun hne => by rw [hlabel hne, hdn]; simpa using hd⟩
+    exact Or.inl ⟨rfl, rfl, rfl⟩
+  rw [next_jump hd] at h
+  obtain ⟨⟨r, c1⟩, hj, h⟩ := bind_ok_inv h
+  obtain ⟨hsz, hdn⟩ := jump_keeps hj
+  obtain ⟨cf, hb, h⟩ := bind_ok_inv h
+  cases r with
+  | Err e =>
+    rw [Library.result_branch_err] at hb
+    obtain rfl := Result.ok_injective hb
+    simp only at h
+    obtain ⟨r1, hr1, h⟩ := bind_ok_inv h
+    rw [Library.result_residual_same] at hr1
+    obtain rfl := Result.ok_injective hr1
+    simp at h
+  | Ok u =>
+    rw [Library.result_branch_ok] at hb
+    obtain rfl := Result.ok_injective hb
+    simp only at h
+    have hs1 : c1.size.val ≤ 255 := by rw [hsz]; exact hs
+    obtain ⟨sp, rfl, l, hl, hspan, hsize, hmax, hroot, hlabel⟩ := literal_spec hs1 h
+    refine Or.inr ⟨rfl, sp, rfl, l, hl, hspan, by rw [hsize, hsz], hmax, hroot,
+      fun hne => by rw [hlabel hne, hdn, hd]⟩
 
 /-! ## A whole name -/
 
@@ -413,20 +448,27 @@ theorem literal_at {c c' : dns_message.Cursor} {bytes : Slice U8} {sp : Span}
        exact ⟨rfl, rfl⟩)
     | (have hh := Result.ok_injective h; simp at hh))
 
-/-- With no pointer at `at`, `Cursor::jump` leaves the cursor as it is. -/
-theorem jump_none {c : dns_message.Cursor} {bytes : Slice U8} {ch : dns_message.Chains}
-    (hp : dns_message.pointer bytes c.at = ok none) :
-    dns_message.Cursor.jump c bytes ch = ok (.Ok (), c) := by
-  simp only [dns_message.Cursor.jump, hp, bind_ok]
-
 /-- After a step the cursor sits just after the span the step gave. -/
 theorem next_at {c c' : dns_message.Cursor} {bytes : Slice U8} {ch : dns_message.Chains}
     {sp : Span} (h : dns_message.Cursor.next c bytes ch = ok (.Ok (some sp), c')) :
     c'.at = sp.end := by
-  by_cases hd : c.done = true
-  · rw [next_done hd] at h; simp at h
-  obtain ⟨c1, -, h⟩ := next_lit hd h
-  exact (literal_at h).2
+  cases hd : c.done
+  case true => rw [next_done hd] at h; simp at h
+  rw [next_jump hd] at h
+  obtain ⟨⟨r, c1⟩, -, h⟩ := bind_ok_inv h
+  obtain ⟨cf, hb, h⟩ := bind_ok_inv h
+  cases r with
+  | Err e =>
+    rw [Library.result_branch_err] at hb
+    obtain rfl := Result.ok_injective hb
+    obtain ⟨r1, hr1, h⟩ := bind_ok_inv h
+    rw [Library.result_residual_same] at hr1
+    obtain rfl := Result.ok_injective hr1
+    simp at h
+  | Ok u =>
+    rw [Library.result_branch_ok] at hb
+    obtain rfl := Result.ok_injective hb
+    exact (literal_at h).2
 
 /-- With no pointer at `at`, a step's span starts there: it is the label in
 line at the cursor. -/
@@ -434,16 +476,18 @@ theorem next_inline {c c' : dns_message.Cursor} {bytes : Slice U8} {ch : dns_mes
     {sp : Span} (hp : dns_message.pointer bytes c.at = ok none)
     (h : dns_message.Cursor.next c bytes ch = ok (.Ok (some sp), c')) :
     sp.start = c.at := by
-  by_cases hd : c.done = true
-  · rw [next_done hd] at h; simp at h
-  obtain ⟨c1, hc1, hlit⟩ := next_lit hd h
-  rcases hc1 with rfl | hj
-  · exact (literal_at hlit).1
+  cases hd : c.done
+  case true => rw [next_done hd] at h; simp at h
+  rw [next_jump hd] at h
+  obtain ⟨⟨r, c1⟩, hj, h⟩ := bind_ok_inv h
   rw [jump_none hp] at hj
   have hj' := Result.ok_injective hj
   simp only [Prod.mk.injEq] at hj'
-  obtain ⟨-, rfl⟩ := hj'
-  exact (literal_at hlit).1
+  obtain ⟨rfl, rfl⟩ := hj'
+  obtain ⟨cf, hb, h⟩ := bind_ok_inv h
+  rw [Library.result_branch_ok] at hb
+  obtain rfl := Result.ok_injective hb
+  exact (literal_at h).1
 
 /-- A span ending where the next begins: their octets together. -/
 theorem spanBytes_append (bytes : Slice U8) (a b e : Usize) (hab : a.val ≤ b.val)

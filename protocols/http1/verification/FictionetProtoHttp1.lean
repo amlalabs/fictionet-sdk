@@ -36,7 +36,7 @@ public import FictionetProtoHttp1.Groups.http1_class_LANE
 public import FictionetProtoHttp1.Groups.http1_class_Lanes
 public import FictionetProtoHttp1.Groups.http1_class_in_lane
 public import FictionetProtoHttp1.Groups.http1_class_BLOCK
-public import FictionetProtoHttp1.Groups.http1_class_scan_by_loop
+public import FictionetProtoHttp1.Groups.http1_class_in_lanes_loop
 public import FictionetProtoHttp1.Groups.http1_class_is_digit
 public import FictionetProtoHttp1.Groups.http1_class_is_alpha
 public import FictionetProtoHttp1.Groups.http1_class_is_hex

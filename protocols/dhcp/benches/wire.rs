@@ -5,7 +5,6 @@
 use dhcproto::{Decodable, Decoder};
 use divan::Bencher;
 use fictionet_bench_support::Bench;
-use fictionet_codec::Layout;
 use fictionet_codec::parse::{Borrowed, Bytewise, pull};
 use fictionet_core::{Piece, SM, Source, Time};
 use fictionet_proto_dhcp::dhcp::{self, Area, Stop};
@@ -212,15 +211,14 @@ fn option_fictionet(bencher: Bencher<'_, '_>, length: u8) {
 fn option_before(bencher: Bencher<'_, '_>, length: u8) {
     let bytes = option(length);
     let fragment = &bytes[..bytes.len() - 1];
-    let read = |fragment: &[u8]| {
-        let mut parser = baseline::OptionFragment::parser();
-        parser.step(Time(0), &mut Piece::new(fragment));
-        parser.next()
-    };
-    assert!(matches!(read(fragment), Some(Ok(_))));
+    let read = <baseline::OptionFragment<'_> as fictionet_pz::Read<'_>>::read;
+    assert!(
+        read(fragment)
+            .is_ok_and(|(found, rest)| found.value.len() == usize::from(length) && rest.is_empty())
+    );
     let mut found = 0u64;
     let calls = Bench::new(bencher).case(length).bytes(bytes.len()).run(|| {
-        if matches!(black_box(read(black_box(fragment))), Some(Ok(_))) {
+        if black_box(read(black_box(fragment))).is_ok() {
             found += 1;
         }
     });

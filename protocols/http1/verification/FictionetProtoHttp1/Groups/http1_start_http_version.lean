@@ -5,7 +5,7 @@ public import FictionetCodec.Groups.ascii_Token
 public import FictionetCodec.Groups.ascii_leading_short_loop
 public import FictionetProtoHttp1.Groups.http1_class_at
 public import FictionetProtoHttp1.Groups.http1_class_part
-public import FictionetProtoHttp1.Groups.http1_class_scan_by_loop
+public import FictionetProtoHttp1.Groups.http1_class_in_lanes_loop
 public import FictionetProtoHttp1.Groups.http1_class_is_digit
 public import FictionetProtoHttp1.Groups.http1_class_NotSp
 public import FictionetProtoHttp1.Groups.http1_class_exact_loop
