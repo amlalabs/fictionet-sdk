@@ -319,11 +319,10 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         };
         if let Some(n) = last {
             if (s.reach >= n as u64) & has_zero {
-                let ecn = if s.seen & 0b1000 != 0 {
-                    3
-                } else {
-                    s.first_code
-                };
+                // RFC 3168 5.3: CE wins; a mix without CE takes the
+                // codepoint of the fragment that completed the packet
+                // (`IpSpec.LastEcn`).
+                let ecn = if s.seen & 0b1000 != 0 { 3 } else { piece.ecn };
                 return self.finish6(found, piece, zero, n, ecn, released);
             }
         }

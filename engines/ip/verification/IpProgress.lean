@@ -372,7 +372,7 @@ theorem receive6_total (cfg : Config) (valid : cfg.Valid) (s : Machine) (p : Lis
                           (accumulate s.now (s.lookup (key6 p fp)) (piece6 p limit fp)
                             (zeroIf6 cfg p limit fp f lm (piece6 p limit fp))).fragments code
                       · obtain ⟨code0, codeValid0⟩ := ecn
-                        obtain ⟨code, codeValid, codeChosen⟩ := firstEcn_available _ code0 codeValid0
+                        obtain ⟨code, codeValid, codeChosen⟩ := lastEcn_available _ code0 codeValid0
                         obtain ⟨out, assembled⟩ := Reassembly4.reassembles_exists complete.2.1 complete.1
                         have present : s.lookup (key6 p fp) ≠ none := by
                           intro absent

@@ -23,7 +23,7 @@ described below. A contract names what must be proved, not a completed proof.
 | 791 3.1, 3.2 | IPv4 sends have the requested header, total length, payload and checksum | `Sendable4`, `Emits4` |
 | 791 3.2; 1122 3.2.1.4, 3.3.2 | Implement reassembly; key by addresses/protocol/ID, cover every byte and free completed resources | `Key.v4`, `Complete`, `Reassembles`, `Receive4.finish`, `Config.Valid.slots` |
 | 791 3.2 | The reassembled datagram has the offset-zero fragment's header with Total Length set for the whole datagram ("TL <- TDL+(IHL*4)"), More Fragments and Fragment Offset cleared | `reassembled4`, `Receive4.finish` |
-| 3168 5.3; 8200 4.5 | Combine ECN from every fragment; preserve CE, reject CE with Not-ECT, and preserve identical codepoints; an IPv6 mix without CE takes the first fragment's codepoint (left to the implementation) | `Fragment.ecn`, `ReassemblyEcn`, `FirstEcn`, `reassembledEcn4`, `rebuildEcn6`, `Receive4.ecnConflict`, `Receive6.ecnConflict` |
+| 3168 5.3; 8200 4.5 | Combine ECN from every fragment; preserve CE, reject CE with Not-ECT, and preserve identical codepoints; an IPv6 mix without CE takes the completing fragment's codepoint (left to the implementation) | `Fragment.ecn`, `ReassemblyEcn`, `LastEcn`, `reassembledEcn4`, `rebuildEcn6`, `Receive4.ecnConflict`, `Receive6.ecnConflict` |
 | 791 3.2; 1122 3.3.2 | Support MTU 68 and reassembly 576 or the link MTU if larger | `Config.Valid.mtu4`, `Config.Valid.emtu4`, `limit4` |
 | 791 3.2; 1122 3.3.3; 6864 4.3 | Never fragment DF packets or clear DF; use aligned offsets, MF and copied options on fragmentation | `Fragments4`, `Transition.sendFragments4`, `Sendable4`, `Emits4` |
 | 1122 3.2.1.3 | Support subnet masks; zero-network sources only for initialization, assigned ordinary sources, no broadcast/multicast sources or external loopback | `Config.mask4`, `sameNet4`, `validSource4`, `Sendable4`, `Config.Valid.local4` |
@@ -922,32 +922,36 @@ theorem reassemblyEcn_available (fragments : List Fragment)
 /-- The engine's codepoint for a rebuilt IPv6 packet. RFC 3168 5.3 leaves a
 mix without CE (ECT(0) with ECT(1), say) to the implementation ("The RFC
 leaves other mixed combinations unspecified"); this engine takes the
-codepoint of the fragment that arrived first, the head of `accumulate`'s
-list. With CE among them `ReassemblyEcn` gives CE. The choice matters to
-IPv6 because the rebuilt packet's Traffic Class is read again by a
-Fragment header inside it (`piece6`). A received codepoint is two bits
-(`piece6`); the rule speaks of those. -/
-def FirstEcn (fragments : List Fragment) (code : Nat) : Prop :=
-  3 ∉ fragments.map Fragment.ecn → ∀ f, fragments.head? = some f → f.ecn < 4 → f.ecn = code
+codepoint of the fragment that completed the packet, the last of
+`accumulate`'s list. With CE among them `ReassemblyEcn` gives CE. The
+choice matters to IPv6 because the rebuilt packet's Traffic Class is read
+again by a Fragment header inside it (`piece6`). A received codepoint is
+two bits (`piece6`); the rule speaks of those. -/
+def LastEcn (fragments : List Fragment) (code : Nat) : Prop :=
+  3 ∉ fragments.map Fragment.ecn → ∀ f, fragments.getLast? = some f → f.ecn < 4 → f.ecn = code
 
-/-- A codepoint `ReassemblyEcn` allows can be the one `FirstEcn` names. -/
-theorem firstEcn_available (fragments : List Fragment) (code : Nat)
+/-- A codepoint `ReassemblyEcn` allows can be the one `LastEcn` names. -/
+theorem lastEcn_available (fragments : List Fragment) (code : Nat)
     (allowed : ReassemblyEcn fragments code) :
-    ∃ code, ReassemblyEcn fragments code ∧ FirstEcn fragments code := by
+    ∃ code, ReassemblyEcn fragments code ∧ LastEcn fragments code := by
   classical
   by_cases ce : 3 ∈ fragments.map Fragment.ecn
   · exact ⟨code, allowed, fun no => absurd ce no⟩
-  · cases fragments with
-    | nil => exact ⟨code, allowed, fun _ f h => by cases h⟩
-    | cons g gs =>
+  · cases hl : fragments.getLast? with
+    | none => exact ⟨code, allowed, fun _ f h => by rw [hl] at h; cases h⟩
+    | some g =>
+      have mem : g ∈ fragments := by
+        obtain ⟨ys, rfl⟩ := List.getLast?_eq_some_iff.mp hl
+        simp
       by_cases two : g.ecn < 4
       · refine ⟨g.ecn, ⟨two, fun h => absurd h ce, ?_⟩, ?_⟩
         · intro c _ same
-          exact same g.ecn (by simp)
+          exact same g.ecn (List.mem_map.mpr ⟨g, mem, rfl⟩)
         · intro _ f h _
+          rw [hl] at h
           cases h
           rfl
-      · exact ⟨code, allowed, fun _ f h small => by cases h; exact absurd small two⟩
+      · exact ⟨code, allowed, fun _ f h small => by rw [hl] at h; cases h; exact absurd small two⟩
 
 /-- Reassembly identity. RFC 791 3.2: "source, destination, protocol, and
 identifier". RFC 8200 4.5: "same Source Address, Destination Address, and
@@ -2143,7 +2147,7 @@ inductive Receive6 (cfg : Config) :
         (zeroIf6 cfg p limit fp f lm (piece6 p limit fp))).fragments n out)
       (ecn : ReassemblyEcn (accumulate s.now (s.lookup (key6 p fp)) (piece6 p limit fp)
         (zeroIf6 cfg p limit fp f lm (piece6 p limit fp))).fragments code)
-      (chosen : FirstEcn (accumulate s.now (s.lookup (key6 p fp)) (piece6 p limit fp)
+      (chosen : LastEcn (accumulate s.now (s.lookup (key6 p fp)) (piece6 p limit fp)
         (zeroIf6 cfg p limit fp f lm (piece6 p limit fp))).fragments code)
       (rest : Receive6 cfg (s.put (key6 p fp) none) (rebuildEcn6 z out code) (z.header.length + n)
         z.nextHeader z.header.length z.nextHeaderField false z.linkGroup true s') :
