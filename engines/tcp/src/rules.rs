@@ -1698,8 +1698,10 @@ impl<
             });
         }
         self.unsent -= count;
-        let _ = self.sent.push_back(s);
+        // `render` reads no entry of the queue, so it goes first: the entry
+        // is then copied into the queue once its writes have settled.
         let segment = self.render(&s);
+        let _ = self.sent.push_back(s);
         self.emit(segment);
         self.send_fin();
     }
