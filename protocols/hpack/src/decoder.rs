@@ -26,7 +26,7 @@ const STATIC_LAST: u64 = 61;
 pub enum DecodeError {
     /// RFC 7541 sections 2.3.3, 4.2, 5.1, 5.2 and 6: the block is not a
     /// valid HPACK block for this context, the decoding error; HTTP/2 makes
-    /// it a connection COMPRESSION_ERROR (RFC 9113 section 4.3).
+    /// it a connection `COMPRESSION_ERROR` (RFC 9113 section 4.3).
     Compression,
     /// The decoded fields exceed the `Fields` budget (`Hpack.Exceeds`).
     TooLarge,
@@ -59,6 +59,7 @@ pub struct Limits {
 impl Limits {
     /// The limits every prefix-int reader has by default: any 64-bit value,
     /// in at most 11 octets.
+    #[must_use]
     pub const fn wide() -> Self {
         let bound = Bound {
             value_max: u64::MAX,
@@ -102,6 +103,7 @@ pub struct Fields {
 
 impl Fields {
     /// Room for fields whose sizes sum to at most `budget`, allocated now.
+    #[must_use]
     pub fn with_budget(budget: usize) -> Self {
         Self {
             octets: vec![0; budget],
@@ -122,21 +124,25 @@ impl Fields {
     }
 
     /// The number of fields.
-    pub fn len(&self) -> usize {
+    #[must_use]
+    pub const fn len(&self) -> usize {
         self.count
     }
 
     /// Whether there are no fields.
-    pub fn is_empty(&self) -> bool {
+    #[must_use]
+    pub const fn is_empty(&self) -> bool {
         self.count == 0
     }
 
     /// The decoded fields' sizes summed (each its octets plus 32).
-    pub fn charged(&self) -> usize {
+    #[must_use]
+    pub const fn charged(&self) -> usize {
         self.charged
     }
 
     /// The `index`th field's row.
+    #[must_use]
     pub fn row(&self, index: usize) -> Option<FieldRow> {
         if index >= self.count {
             return None;
@@ -145,6 +151,7 @@ impl Fields {
     }
 
     /// The octets of the `index`th field, its name then its value.
+    #[must_use]
     pub fn octets(&self, index: usize) -> &[u8] {
         if index >= self.count {
             return &[];
@@ -153,7 +160,7 @@ impl Fields {
         &self.octets[row.start..row.start + row.name + row.value]
     }
 
-    fn clear(&mut self) {
+    const fn clear(&mut self) {
         self.used = 0;
         self.count = 0;
         self.charged = 0;
@@ -249,6 +256,7 @@ impl Decoder {
     /// limits admit no one-octet integer: a literal with a new name carries
     /// a zero index in one octet, which RFC 7541 section 6.2 never subjects
     /// to a limit.
+    #[must_use]
     pub fn new(room: usize, limit: usize, limits: Limits) -> Option<Self> {
         if limit > room {
             return None;
@@ -266,23 +274,27 @@ impl Decoder {
     }
 
     /// The dynamic table.
-    pub fn table(&self) -> &Table {
+    #[must_use]
+    pub const fn table(&self) -> &Table {
         &self.table
     }
 
     /// The table's maximum size, as the last size update set it.
-    pub fn max_size(&self) -> usize {
+    #[must_use]
+    pub const fn max_size(&self) -> usize {
         self.max_size
     }
 
     /// The protocol's limit on the maximum size.
-    pub fn limit(&self) -> usize {
+    #[must_use]
+    pub const fn limit(&self) -> usize {
         self.limit
     }
 
     /// The smallest limit since the last block, when it fell below the
     /// maximum size.
-    pub fn pending_min(&self) -> Option<usize> {
+    #[must_use]
+    pub const fn pending_min(&self) -> Option<usize> {
         self.pending_min
     }
 
@@ -474,7 +486,7 @@ impl Decoder {
 }
 
 /// The smaller of a pending minimum and a new limit.
-fn lower(pending: Option<usize>, limit: usize) -> usize {
+const fn lower(pending: Option<usize>, limit: usize) -> usize {
     match pending {
         Some(least) => {
             if limit < least {
@@ -488,13 +500,13 @@ fn lower(pending: Option<usize>, limit: usize) -> usize {
 }
 
 /// Whether no reduction is pending.
-fn unconstrained(pending: Option<usize>) -> bool {
+const fn unconstrained(pending: Option<usize>) -> bool {
     pending.is_none()
 }
 
 /// Whether a first size update of `size` meets the pending reduction; with
 /// none pending, every one does.
-fn meets(pending: Option<usize>, size: usize) -> bool {
+const fn meets(pending: Option<usize>, size: usize) -> bool {
     match pending {
         Some(least) => size <= least,
         None => true,

@@ -83,6 +83,7 @@ const STATIC_ROWS: [(u16, u16, u16, u16); 61] = [
 
 /// The static table (RFC 7541 Appendix A): the name and value at `index`,
 /// which counts from 1, if there is one.
+#[must_use]
 pub fn static_entry(index: u64) -> Option<(&'static [u8], &'static [u8])> {
     if index == 0 || index > STATIC_ROWS.len() as u64 {
         return None;
