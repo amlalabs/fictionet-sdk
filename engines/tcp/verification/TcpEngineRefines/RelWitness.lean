@@ -473,7 +473,7 @@ theorem established_rel (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
           simp [shell, tcbOf, base, tcb, rposOf, TcpSpec.honoredWindow, TcpSpec.largestWindow]
       cached := ⟨by
         show false = true ↔ _
-        simp [TcpSpec.Engine.Spent, shell, tcbOf, base, tcb, cong0, sentSpec, rposOf,
+        simp [TcpSpec.Engine.Spent, shell, tcbOf, base, tcb, cong, cong0, sentSpec, rposOf,
           TcpSpec.horizon]⟩ }
   have keys : (heldList w3).map Prod.fst = [4, 5] := by
     simp only [heldList, start3, ready3, held3]

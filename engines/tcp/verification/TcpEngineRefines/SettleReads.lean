@@ -87,7 +87,7 @@ theorem fin_ready_spec (W : World B S)
   simp only [hi, bind_ok, unsentNil, finNone, below]
   unfold TcpSpec.finReady
   rw [← hst, ← hcq]
-  cases s.tcb.state <;> cases t.unsent <;> simp [state]
+  cases s.tcb.close_queued <;> cases s.tcb.state <;> cases t.unsent <;> simp [state]
 
 #print axioms outstanding_length
 #print axioms sent_spare_spec

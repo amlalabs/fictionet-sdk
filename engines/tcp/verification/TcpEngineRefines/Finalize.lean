@@ -196,11 +196,11 @@ theorem finalize_plain_spec (W : World B S)
     simp only [hadv, bind_ok, uncurry, hfin]
     refine (congrArg (fun x => x >>= fun self3 =>
       Tcp.refresh_cached W.asRef W.asMut W.clone W.services self3) htim).trans ?_
-    simp only [bind_ok]
+    simp only [bind_tc_ok]
     exact hsp
   · have f := m2.frame
     exact
-      { body := body
+      { body := { body with }
         outlets := ⟨⟨_, hip', ipView.symm⟩, ⟨_, huser', userView.symm⟩⟩
         frame := ⟨(TcpSpec.enqueue_queues _ _).1.trans f.pair, by rw [caps.1]; exact f.ipCapacity,
           by rw [caps.2.1]; exact f.userCapacity, by rw [caps.2.2]; exact f.batchReserve, f.choice,
@@ -481,7 +481,7 @@ theorem finalize_facts_spec (W : World B S)
     simp only [hadv, bind_ok, uncurry, hfin]
     refine (congrArg (fun x => x >>= fun self3 =>
       Tcp.refresh_cached W.asRef W.asMut W.clone W.services self3) htim).trans ?_
-    simp only [bind_ok]
+    simp only [bind_tc_ok]
     exact hsp
   · have kS : FoldKeeps st (TcpSpec.step a.engine.tcb a.choice time ev).1 := by
       rw [hstep]; exact k'.rest t0 a.choice r.2.2 fe.2
@@ -497,7 +497,7 @@ theorem finalize_facts_spec (W : World B S)
     have f := m2.frame
     have hpos := g'.positions posSt
     exact
-      { body := body
+      { body := { body with }
         outlets := ⟨⟨xs', hip', by
             rw [qIp, qxs, out'.ip]
             congr 2
