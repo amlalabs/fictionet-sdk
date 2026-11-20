@@ -85,6 +85,31 @@ theorem u16be_get (held : Slice U8) (at_ : Usize) (h : at_.val + 2 ≤ held.val.
   simp [beNat, UScalarTy.numBits]
   omega
 
+/-- Writing a big-endian `u16` field at `at`: its two octets, high first. -/
+theorem u16be_put (x : U16) (out : Slice U8) (at_ : Usize) (h : at_.val + 2 ≤ out.val.length) :
+    ∃ o, layout.IntU16Be.Insts.Fictionet_codecFixedFixedWireU16.put x out at_ = ok o ∧
+      o.val = (out.val.set at_.val (byte (x.val / 256))).set (at_.val + 1) (byte x.val) := by
+  unfold layout.IntU16Be.Insts.Fictionet_codecFixedFixedWireU16.put
+  obtain ⟨z, hz, hzv, -⟩ := Library.ok_of_spec (U16.ShiftRight_IScalar_spec x 8#i32 (by simp)
+    (by simp))
+  obtain ⟨o1, ho1, ho1v⟩ := Library.ok_of_spec (Slice.update_spec out at_ (UScalar.cast .U8 z)
+    (by simp; omega))
+  obtain ⟨y, hy, hyv⟩ := Library.ok_of_spec (Usize.add_spec (x := at_) (y := 1#usize)
+    (by scalar_tac))
+  obtain ⟨o2, ho2, ho2v⟩ := Library.ok_of_spec (Slice.update_spec o1 y (UScalar.cast .U8 x)
+    (by rw [ho1v]; simp; scalar_tac))
+  refine ⟨o2, by simp only [hz, bind_ok, lift, ho1, hy, ho2], ?_⟩
+  have hy1 : y.val = at_.val + 1 := by rw [hyv]; simp
+  have hb1 : UScalar.cast .U8 z = byte (x.val / 256) := by
+    apply UScalar.eq_of_val_eq
+    rw [UScalar.cast_val_eq, byte_val, hzv]
+    simp [Nat.shiftRight_eq_div_pow]
+  have hb2 : UScalar.cast .U8 x = byte x.val := by
+    apply UScalar.eq_of_val_eq
+    rw [UScalar.cast_val_eq, byte_val]
+    simp
+  rw [ho2v, Slice.set_val_eq, ho1v, Slice.set_val_eq, hy1, hb1, hb2]
+
 /-- An offset sum `layout_fixed!` writes, when it fits a `usize`. -/
 theorem usize_add_eq (a b c : Usize) (h : a.val + b.val = c.val) : a + b = ok c := by
   obtain ⟨z, hz, hzv⟩ := Library.ok_of_spec (Usize.add_spec (x := a) (y := b) (by scalar_tac))

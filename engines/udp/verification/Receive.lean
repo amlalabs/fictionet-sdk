@@ -20,7 +20,7 @@ namespace UdpReceive
 variable {P B : Type} {N M : Usize}
 
 local notation "HeaderLayout" =>
-  fictionet_proto_udp.udp.Header.Insts.Fictionet_codecLayoutLayoutAHeaderErrorRecordHeaderErrorSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe2Error
+  fictionet_proto_udp.udp.Header.Insts.Fictionet_codecLayoutLayoutAHeaderErrorGatheredHeaderError8PutArray8Error
 
 /-- The header fields depend only on the first 8 octets. -/
 theorem headerValue_take (l : Bytes) :
@@ -50,7 +50,7 @@ theorem header_spec (sl : Slice U8) :
     -- reads (`header_read_sound`): with 8 octets, the header, its Length
     -- at least 8.
     obtain ⟨o, hread, hsound⟩ := UdpHeader.header_read_sound sl
-    rw [show (HeaderLayout).read = fictionet_proto_udp.udp.Header.Insts.Fictionet_codecLayoutLayoutAHeaderErrorRecordHeaderErrorSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe2Error.read
+    rw [show (HeaderLayout).read = fictionet_proto_udp.udp.Header.Insts.Fictionet_codecLayoutLayoutAHeaderErrorGatheredHeaderError8PutArray8Error.read
       from rfl] at hread
     rw [hread, bind_ok]
     rcases o with _ | ⟨v, n⟩
@@ -89,8 +89,8 @@ theorem header_spec (sl : Slice U8) :
       idx 2#usize b2 (by simp [hl]), idx 3#usize b3 (by simp [hl]),
       idx 4#usize b4 (by simp [hl]), idx 5#usize b5 (by simp [hl]),
       idx 6#usize b6 (by simp [hl]), idx 7#usize b7 (by simp [hl]), bind_ok]
-    obtain ⟨s, hs⟩ : ∃ s, (HeaderLayout).parser = ok s := UdpHeader.header_shape.new_total
-    have hs' : fictionet_proto_udp.udp.Header.Insts.Fictionet_codecLayoutLayoutAHeaderErrorRecordHeaderErrorSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe2Error.parser = ok s := hs
+    obtain ⟨s, hs⟩ : ∃ s, (HeaderLayout).parser = ok s := UdpHeader.header_new_total
+    have hs' : fictionet_proto_udp.udp.Header.Insts.Fictionet_codecLayoutLayoutAHeaderErrorGatheredHeaderError8PutArray8Error.parser = ok s := hs
     rw [hs', bind_ok]
     generalize harr : Array.make 8#usize [b0, b1, b2, b3, b4, b5, b6, b7] = arr
     have harrv : arr.val = [b0, b1, b2, b3, b4, b5, b6, b7] := by rw [← harr]; rfl
@@ -106,8 +106,8 @@ theorem header_spec (sl : Slice U8) :
       (Array.Insts.CoreConvertAsRefSlice U8 8#usize) (fun _ => rfl)
     obtain ⟨tick, s1, i1, hpull, -, hfeed⟩ := (layoutParser HeaderLayout).pull_from hR.lawful
       .start _ _ _ hfifo (0#u64) ⟨arr, 0#usize, 8#usize⟩ ⟨by simp, by simp [Array.to_slice, harrv]⟩
-    have hstep : fictionet_codec.layout.Record.Insts.Fictionet_coreSMU8.step
-        fictionet_proto_udp.udp.Header.Insts.Fictionet_codecLayoutFieldsErrorSeenParts
+    have hstep : fictionet_codec.fixed.Gathered.Insts.Fictionet_coreSMU8.step
+        fictionet_proto_udp.udp.Header.Insts.Fictionet_codecFixedFixedError
         (fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8
           (Array.Insts.CoreConvertAsRefSlice U8 8#usize)) s 0#u64 ⟨arr, 0#usize, 8#usize⟩ =
         ok (tick, s1, i1) := hpull
@@ -129,8 +129,8 @@ theorem header_spec (sl : Slice U8) :
         have := hfeed.symm.trans hf'
         exact (Prod.mk.inj this).1
       subst he
-      have hnext' : fictionet_codec.layout.Record.Insts.Fictionet_coreSourceResultFedClause0_Error.next
-          fictionet_proto_udp.udp.Header.Insts.Fictionet_codecLayoutFieldsErrorSeenParts s1 =
+      have hnext' : fictionet_codec.fixed.Gathered.Insts.Fictionet_coreSourceResultFedClause0_Error.next
+          fictionet_proto_udp.udp.Header.Insts.Fictionet_codecFixedFixedError s1 =
           ok (some (.Err .Length), s2) := hnext
       simp [hnext', hr]
     · simp only [UdpHeader.headerReads, List.length_cons, List.length_nil, List.drop,
@@ -140,8 +140,8 @@ theorem header_spec (sl : Slice U8) :
         have := hfeed.symm.trans hf'
         exact (Prod.mk.inj this).1
       subst he
-      have hnext' : fictionet_codec.layout.Record.Insts.Fictionet_coreSourceResultFedClause0_Error.next
-          fictionet_proto_udp.udp.Header.Insts.Fictionet_codecLayoutFieldsErrorSeenParts s1 =
+      have hnext' : fictionet_codec.fixed.Gathered.Insts.Fictionet_coreSourceResultFedClause0_Error.next
+          fictionet_proto_udp.udp.Header.Insts.Fictionet_codecFixedFixedError s1 =
           ok (some (.Ok (.Last (UdpHeader.headerValue [b0, b1, b2, b3, b4, b5, b6, b7]))), s2) := hnext
       simp [hnext', hr, hv]
 
