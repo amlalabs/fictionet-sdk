@@ -18,6 +18,7 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_proto_modbus
+
 /-- [fictionet_proto_modbus::modbus::PORT]
     Source: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/

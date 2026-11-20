@@ -39,13 +39,10 @@ fn partly_received_message() {
 fn exception_message() {
     let stream = [0x10, 0x01, 0x00, 0x00, 0x00, 0x03, 0xFE, 0x82, 0x03, 0x00];
     let (header, pdu, end) = framed(&stream);
-    assert_eq!((header.transaction, header.unit), (0x1001, 0xFE));
+    assert_eq!((header.transaction.get(), header.unit), (0x1001, 0xFE));
     assert_eq!(pdu, [0x82, 0x03]);
     assert_eq!(&stream[end..], [0x00]);
-    let request = ReadRange {
-        start: 0,
-        quantity: 1,
-    };
+    let request = ReadRange::new(0, 1);
     assert!(matches!(
         read_response(ReadFunction::DiscreteInputs, request, pdu),
         Ok(ReadResponse::Exception {
@@ -66,7 +63,7 @@ fn invalid_protocol_identifier() {
         0x10, 0x01, 0x33, 0x12, 0x00, 0x03, 0xFE, 0x00, 0x02, 0x66, 0x82, 0x03, 0x00,
     ];
     let (header, pdu, end) = framed(&stream);
-    assert_eq!(header.protocol, 0x3312);
+    assert_eq!(header.protocol.get(), 0x3312);
     assert_eq!(pdu, [0x00, 0x02]);
     assert_eq!(end, 9);
 }
@@ -104,7 +101,7 @@ fn requests() {
             ReadFunction::InputRegisters => 4,
         };
         assert_eq!(
-            (code, range.start, range.quantity),
+            (code, range.start.get(), range.quantity.get()),
             (function, start, quantity)
         );
     }
@@ -158,7 +155,7 @@ fn requests() {
         panic!("a mask write");
     };
     assert_eq!(
-        (mask.address, mask.and_mask, mask.or_mask),
+        (mask.address.get(), mask.and_mask.get(), mask.or_mask.get()),
         (0xABCD, 0xEF12, 0x2345)
     );
 
@@ -176,9 +173,9 @@ fn requests() {
     };
     assert_eq!(
         (
-            request.read.start,
-            request.read.quantity,
-            request.write.start
+            request.read.start.get(),
+            request.read.quantity.get(),
+            request.write.start.get()
         ),
         (0x05, 51, 0x03)
     );
@@ -221,7 +218,7 @@ fn requests() {
 #[test]
 fn read_responses() {
     for quantity in [4, 8] {
-        let request = ReadRange { start: 0, quantity };
+        let request = ReadRange::new(0, quantity);
         for (function, code) in [(ReadFunction::Coils, 1), (ReadFunction::DiscreteInputs, 2)] {
             let reply = [code, 1, 0b0000_1001];
             let Ok(ReadResponse::Normal(span)) = read_response(function, request, &reply) else {
@@ -232,10 +229,7 @@ fn read_responses() {
             assert!(found[4..].iter().all(|bit| !bit));
         }
     }
-    let request = ReadRange {
-        start: 0,
-        quantity: 2000,
-    };
+    let request = ReadRange::new(0, 2000);
     for (function, code) in [(ReadFunction::Coils, 1), (ReadFunction::DiscreteInputs, 2)] {
         let mut reply = vec![code, 250];
         reply.resize(252, 0xFF);
@@ -248,19 +242,13 @@ fn read_responses() {
                 .all(|bit| bit)
         );
     }
-    let three = ReadRange {
-        start: 0,
-        quantity: 3,
-    };
+    let three = ReadRange::new(0, 3);
     let reply = [4, 0x06, 0xAA, 0x00, 0xCC, 0xBB, 0xEE, 0xDD];
     assert!(matches!(
         read_response(ReadFunction::InputRegisters, three, &reply),
         Ok(ReadResponse::Normal(span)) if words(span.of(&reply).unwrap()) == [0xAA00, 0xCCBB, 0xEEDD]
     ));
-    let two = ReadRange {
-        start: 0,
-        quantity: 2,
-    };
+    let two = ReadRange::new(0, 2);
     let reply = [3, 0x04, 0xAA, 0x00, 0x11, 0x11];
     assert!(matches!(
         read_response(ReadFunction::HoldingRegisters, two, &reply),
@@ -272,10 +260,7 @@ fn read_responses() {
 /// bit is clear); 83 02 is Illegal Data Address for function 03.
 #[test]
 fn exception_responses() {
-    let request = ReadRange {
-        start: 0,
-        quantity: 1,
-    };
+    let request = ReadRange::new(0, 1);
     assert!(matches!(
         read_response(ReadFunction::HoldingRegisters, request, &[0x79, 0x02]),
         Err(ResponseError::UnexpectedFunctionCode)

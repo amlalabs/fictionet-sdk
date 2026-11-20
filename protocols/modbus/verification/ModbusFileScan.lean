@@ -11,34 +11,37 @@ open fictionet_proto_modbus
 
 namespace ModbusFileScan
 
+/-- The number a big-endian 16-bit field holds: what `U16::get` gives. -/
+local notation "num " x => core.num.U16.from_be_bytes x
+
 /-- Accounting one complete file sub-request returns for every native
 state. The budget is reduced exactly when that sub-response fits; once
 overflow has been seen it remains recorded. -/
 theorem account_spec (s : modbus.FileReadScan) (sub : modbus.FileReadSub) :
     ∃ t, modbus.FileReadScan.account s sub = ok t ∧
       t.response_left.val =
-        (if s.response_left.val < 2 + 2 * sub.quantity.val then s.response_left.val
-         else s.response_left.val - (2 + 2 * sub.quantity.val)) ∧
+        (if s.response_left.val < 2 + 2 * (num sub.quantity).val then s.response_left.val
+         else s.response_left.val - (2 + 2 * (num sub.quantity).val)) ∧
       t.response_too_long =
-        (if s.response_left.val < 2 + 2 * sub.quantity.val then true
+        (if s.response_left.val < 2 + 2 * (num sub.quantity).val then true
          else s.response_too_long) ∧
       t.address_ok = ((((s.address_ok && (sub.reference = 6#u8)) &&
-        (sub.file != 0#u16)) && (sub.record <= 9999#u16)) &&
-        decide (sub.record.val + sub.quantity.val ≤ 10000)) := by
+        ((num sub.file) != 0#u16)) && ((num sub.record) <= 9999#u16)) &&
+        decide ((num sub.record).val + (num sub.quantity).val ≤ 10000)) := by
   obtain ⟨twice, htwice, hv⟩ := Library.ok_of_spec (U32.mul_spec
-    (x := 2#u32) (y := UScalar.cast .U32 sub.quantity) (by scalar_tac))
-  have htwicev : twice.val = 2 * sub.quantity.val := by simpa using hv
+    (x := 2#u32) (y := UScalar.cast .U32 (num sub.quantity)) (by scalar_tac))
+  have htwicev : twice.val = 2 * (num sub.quantity).val := by simpa using hv
   obtain ⟨response, hresponse, hrv⟩ := Library.ok_of_spec (U32.add_spec
     (x := 2#u32) (y := twice) (by rw [htwicev]; scalar_tac))
-  have hresponsev : response.val = 2 + 2 * sub.quantity.val := by
+  have hresponsev : response.val = 2 + 2 * (num sub.quantity).val := by
     simpa only [UScalar.ofNatCore_val_eq, htwicev] using hrv
   obtain ⟨last, hlast, hlv⟩ := Library.ok_of_spec (U32.add_spec
-    (x := UScalar.cast .U32 sub.record) (y := UScalar.cast .U32 sub.quantity)
+    (x := UScalar.cast .U32 (num sub.record)) (y := UScalar.cast .U32 (num sub.quantity))
     (by scalar_tac))
-  have hlastv : last.val = sub.record.val + sub.quantity.val := by simpa using hlv
+  have hlastv : last.val = (num sub.record).val + (num sub.quantity).val := by simpa using hlv
   unfold modbus.FileReadScan.account
-  simp only [lift, bind_ok, htwice, hresponse]
-  by_cases h : s.response_left.val < 2 + 2 * sub.quantity.val
+  simp only [fictionet_pz.byteorder.U16.get, lift, bind_ok, htwice, hresponse]
+  by_cases h : s.response_left.val < 2 + 2 * (num sub.quantity).val
   · have hr : response > UScalar.cast .U32 s.response_left := by
       simpa only [UScalar.lt_equiv, U16.cast_U32_val_eq, hresponsev] using h
     simp only [hr, h, ↓reduceIte, bind_ok, hlast]

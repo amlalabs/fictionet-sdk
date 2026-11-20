@@ -1,10 +1,12 @@
 //! Modbus application messages and TCP framing, following the Modbus
 //! Application Protocol and Messaging on TCP/IP specifications.
 
-use fictionet_codec::emit::PutBytes;
+use fictionet_codec::Layout;
+use fictionet_codec::emit::{PutArray, PutBytes};
 use fictionet_codec::layout::Int;
 use fictionet_codec::parse::{Be, Seq, Span, byte_at, last_byte, rest};
-use fictionet_codec::{Layout, layout};
+use fictionet_pz::network_endian::U16;
+use fictionet_pz::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
 
 /// The mandatory Modbus TCP service port.
 pub const PORT: u16 = 502;
@@ -13,14 +15,30 @@ pub const MAX_PDU: usize = 253;
 /// The MBAP header includes the unit identifier.
 pub const HEADER_LEN: usize = 7;
 
-layout! {
-    /// The MBAP fields, in wire order. Framing preserves the protocol
-    /// identifier; the messaging engine decides whether to accept it.
-    pub struct Header {
-        transaction: u16 be,
-        protocol: u16 be,
-        length: u16 be,
-        unit: u8,
+/// The MBAP fields, in wire order. Framing preserves the protocol
+/// identifier; the messaging engine decides whether to accept it.
+#[derive(
+    FromBytes, IntoBytes, KnownLayout, Immutable, Unaligned, Clone, Copy, Debug, PartialEq, Eq,
+)]
+#[repr(C)]
+pub struct Header {
+    pub transaction: U16,
+    pub protocol: U16,
+    pub length: U16,
+    pub unit: u8,
+}
+
+impl Header {
+    /// The header of the four fields.
+    #[inline(always)]
+    #[must_use]
+    pub const fn new(transaction: u16, protocol: u16, length: u16, unit: u8) -> Self {
+        Self {
+            transaction: U16::new(transaction),
+            protocol: U16::new(protocol),
+            length: U16::new(length),
+            unit,
+        }
     }
 }
 
@@ -42,21 +60,22 @@ pub enum Frame {
 /// An impossible length is refused as soon as the seven header bytes exist.
 /// A nonzero protocol identifier does not change the stream boundary.
 pub fn frame(bytes: &[u8]) -> Frame {
-    match Header::read(bytes) {
-        Some((header, _)) => frame_header(header, bytes.len()),
-        None => Frame::NeedMore,
+    match Header::read_from_prefix(bytes) {
+        Ok((header, _)) => frame_header(header, bytes.len()),
+        Err(_) => Frame::NeedMore,
     }
 }
 
 /// Finish framing from a complete MBAP header and the receive buffer size.
 fn frame_header(header: Header, available: usize) -> Frame {
-    if header.length < 2 {
-        return Frame::LengthTooSmall(header.length);
+    let length = header.length.get();
+    if length < 2 {
+        return Frame::LengthTooSmall(length);
     }
-    if header.length > 254 {
-        return Frame::LengthTooLarge(header.length);
+    if length > 254 {
+        return Frame::LengthTooLarge(length);
     }
-    let end = 6 + header.length as usize;
+    let end = 6 + length as usize;
     if available < end {
         return Frame::NeedMore;
     }
@@ -71,7 +90,7 @@ fn frame_header(header: Header, available: usize) -> Frame {
 }
 
 /// An MBAP header followed by a borrowed application PDU.
-pub type AduEmitter<'a> = Seq<<Header as Layout<'a>>::Emitter, PutBytes<'a>>;
+pub type AduEmitter<'a> = Seq<PutArray<HEADER_LEN>, PutBytes<'a>>;
 
 /// Emit one ADU, deriving its Length from the PDU. The caller retains the
 /// payload until the emitter finishes. Empty and oversized PDUs are refused.
@@ -82,41 +101,37 @@ pub fn encode_adu(transaction: u16, protocol: u16, unit: u8, pdu: &[u8]) -> Opti
     if pdu.len() > MAX_PDU {
         return None;
     }
-    let header = Header {
-        transaction,
-        protocol,
-        length: (pdu.len() + 1) as u16,
-        unit,
-    };
-    let head = match Header::emitter(&header, pdu) {
-        Ok(head) => head,
-        Err(_) => return None,
-    };
-    Some(Seq::new(head, PutBytes::new(pdu)))
+    let header = Header::new(transaction, protocol, (pdu.len() + 1) as u16, unit);
+    Some(Seq::new(
+        PutArray::new(header.pz_write()),
+        PutBytes::new(pdu),
+    ))
 }
 
-layout! {
-    /// Exception responses carry the response function byte with its high
-    /// bit set, followed by the exception code. The messaging engine
-    /// chooses the code from the actual service outcome.
-    pub struct ExceptionPdu {
-        function: u8 where { function >= 128, else Flaw::Tag },
-        code: u8,
-    }
+/// Exception responses carry the response function byte with its high
+/// bit set, followed by the exception code. The messaging engine
+/// chooses the code from the actual service outcome.
+#[derive(
+    FromBytes, IntoBytes, KnownLayout, Immutable, Unaligned, Clone, Copy, Debug, PartialEq, Eq,
+)]
+#[repr(C)]
+pub struct ExceptionPdu {
+    pub function: u8,
+    pub code: u8,
 }
 
 /// The two bytes of an exception response.
-pub type ExceptionEmitter = <ExceptionPdu as Layout<'static>>::Emitter;
+pub type ExceptionEmitter = PutArray<2>;
 
 /// Emit an exception PDU, including for a rejected request whose function
-/// byte already had its high bit set. Invalid response function bytes are
-/// refused; exception-code policy belongs to the engine.
+/// byte already had its high bit set. Response function bytes without the
+/// high bit are refused; exception-code policy belongs to the engine.
 pub fn encode_exception(function: u8, code: u8) -> Option<ExceptionEmitter> {
-    let pdu = ExceptionPdu { function, code };
-    match ExceptionPdu::emitter(&pdu, &[]) {
-        Ok(emitter) => Some(emitter),
-        Err(_) => None,
+    if function < 128 {
+        return None;
     }
+    let pdu = ExceptionPdu { function, code };
+    Some(PutArray::new(pdu.pz_write()))
 }
 
 /// The four functions whose request is a start address and a quantity.
@@ -158,38 +173,50 @@ pub fn read_single_write(
     if data.len() != 4 {
         return Err(SingleWriteError::LengthMismatch);
     }
-    match ReadRange::read(data) {
-        Some((write, _)) => match function {
-            SingleWriteFunction::Coil => {
-                if write.quantity == 0xFF00 {
-                    Ok(SingleWriteRequest::Coil {
-                        address: write.start,
-                        on: true,
-                    })
-                } else if write.quantity == 0 {
-                    Ok(SingleWriteRequest::Coil {
-                        address: write.start,
-                        on: false,
-                    })
-                } else {
-                    Err(SingleWriteError::IllegalCoilValue)
+    match ReadRange::read_from_prefix(data) {
+        Ok((write, _)) => {
+            let address = write.start.get();
+            let value = write.quantity.get();
+            match function {
+                SingleWriteFunction::Coil => {
+                    if value == 0xFF00 {
+                        Ok(SingleWriteRequest::Coil { address, on: true })
+                    } else if value == 0 {
+                        Ok(SingleWriteRequest::Coil { address, on: false })
+                    } else {
+                        Err(SingleWriteError::IllegalCoilValue)
+                    }
+                }
+                SingleWriteFunction::Register => {
+                    Ok(SingleWriteRequest::Register { address, value })
                 }
             }
-            SingleWriteFunction::Register => Ok(SingleWriteRequest::Register {
-                address: write.start,
-                value: write.quantity,
-            }),
-        },
-        None => Err(SingleWriteError::LengthMismatch),
+        }
+        Err(_) => Err(SingleWriteError::LengthMismatch),
     }
 }
 
-layout! {
-    /// Mask Write Register data, in the order defined by the application protocol.
-    pub struct MaskWrite {
-        address: u16 be,
-        and_mask: u16 be,
-        or_mask: u16 be,
+/// Mask Write Register data, in the order defined by the application protocol.
+#[derive(
+    FromBytes, IntoBytes, KnownLayout, Immutable, Unaligned, Clone, Copy, Debug, PartialEq, Eq,
+)]
+#[repr(C)]
+pub struct MaskWrite {
+    pub address: U16,
+    pub and_mask: U16,
+    pub or_mask: U16,
+}
+
+impl MaskWrite {
+    /// The mask write of the three words.
+    #[inline(always)]
+    #[must_use]
+    pub const fn new(address: u16, and_mask: u16, or_mask: u16) -> Self {
+        Self {
+            address: U16::new(address),
+            and_mask: U16::new(and_mask),
+            or_mask: U16::new(or_mask),
+        }
     }
 }
 
@@ -207,38 +234,35 @@ pub fn read_mask_write(data: &[u8]) -> Result<MaskWrite, MaskWriteError> {
     if data.len() != 6 {
         return Err(MaskWriteError::LengthMismatch);
     }
-    match MaskWrite::read(data) {
-        Some((write, _)) => Ok(write),
-        None => Err(MaskWriteError::LengthMismatch),
+    match MaskWrite::read_from_prefix(data) {
+        Ok((write, _)) => Ok(write),
+        Err(_) => Err(MaskWriteError::LengthMismatch),
     }
 }
 
 /// The mask-write function byte and its three fixed-width fields.
-pub type MaskWriteEmitter =
-    Seq<<u8 as Layout<'static>>::Emitter, <MaskWrite as Layout<'static>>::Emitter>;
+pub type MaskWriteEmitter = PutArray<7>;
 
 /// Emit a Mask Write Register request or its normal echo response.
 pub fn encode_mask_write(write: MaskWrite) -> Option<MaskWriteEmitter> {
-    let head = match u8::emitter(&22, &[]) {
-        Ok(head) => head,
-        Err(_) => return None,
-    };
-    let body = match MaskWrite::emitter(&write, &[]) {
-        Ok(body) => body,
-        Err(_) => return None,
-    };
-    Some(Seq::new(head, body))
+    let [a1, a0, n1, n0, o1, o0] = write.pz_write();
+    Some(PutArray::new([22, a1, a0, n1, n0, o1, o0]))
 }
 
-layout! {
-    /// One Read File Record sub-request, before device-map checks.
-    pub struct FileReadSub {
-        reference: u8,
-        file: u16 be,
-        record: u16 be,
-        quantity: u16 be,
-    }
+/// One Read File Record sub-request, before device-map checks.
+#[derive(
+    FromBytes, IntoBytes, KnownLayout, Immutable, Unaligned, Clone, Copy, Debug, PartialEq, Eq,
+)]
+#[repr(C)]
+pub struct FileReadSub {
+    pub reference: u8,
+    pub file: U16,
+    pub record: U16,
+    pub quantity: U16,
 }
+
+/// The octets of one sub-request.
+const FILE_READ_SUB_LEN: usize = 7;
 
 #[derive(Clone, Copy, Debug)]
 pub enum FileReadError {
@@ -259,7 +283,10 @@ struct FileReadScan {
 
 impl FileReadScan {
     fn account(&mut self, sub: FileReadSub) {
-        let response = 2 + 2 * sub.quantity as u32;
+        let file = sub.file.get();
+        let record = sub.record.get();
+        let quantity = sub.quantity.get();
+        let response = 2 + 2 * quantity as u32;
         if response > self.response_left as u32 {
             self.response_too_long = true;
         } else {
@@ -267,9 +294,9 @@ impl FileReadScan {
         }
         self.address_ok = self.address_ok
             & (sub.reference == 6)
-            & (sub.file != 0)
-            & (sub.record <= 9999)
-            & (sub.record as u32 + sub.quantity as u32 <= 10000);
+            & (file != 0)
+            & (record <= 9999)
+            & (record as u32 + quantity as u32 <= 10000);
     }
 }
 
@@ -306,12 +333,12 @@ pub fn read_file_request(data: &[u8]) -> Result<Span, FileReadError> {
     let mut at = 1;
     let mut whole = true;
     while whole && at < data.len() {
-        match FileReadSub::read(rest(data, at)) {
-            Some((sub, size)) => {
+        match FileReadSub::read_from_prefix(rest(data, at)) {
+            Ok((sub, _)) => {
                 scan.account(sub);
-                at += size;
+                at += FILE_READ_SUB_LEN;
             }
-            None => whole = false,
+            Err(_) => whole = false,
         }
     }
     if !whole {
@@ -602,11 +629,25 @@ pub fn read_diagnostic_request(data: &[u8]) -> Result<DiagnosticRequest, Diagnos
     diagnostic_data(sub, rest(data, 2), data.len())
 }
 
-layout! {
-    /// Data after the function byte in a primary-table read request.
-    pub struct ReadRange {
-        start: u16 be,
-        quantity: u16 be,
+/// Data after the function byte in a primary-table read request.
+#[derive(
+    FromBytes, IntoBytes, KnownLayout, Immutable, Unaligned, Clone, Copy, Debug, PartialEq, Eq,
+)]
+#[repr(C)]
+pub struct ReadRange {
+    pub start: U16,
+    pub quantity: U16,
+}
+
+impl ReadRange {
+    /// The range of the start address and quantity.
+    #[inline(always)]
+    #[must_use]
+    pub const fn new(start: u16, quantity: u16) -> Self {
+        Self {
+            start: U16::new(start),
+            quantity: U16::new(quantity),
+        }
     }
 }
 
@@ -629,9 +670,9 @@ pub fn read_request(function: ReadFunction, data: &[u8]) -> Result<ReadRange, Re
     if data.len() != 4 {
         return Err(ReadError::LengthMismatch);
     }
-    match ReadRange::read(data) {
-        Some((range, _)) => validate_read(function, range),
-        None => Err(ReadError::LengthMismatch),
+    match ReadRange::read_from_prefix(data) {
+        Ok((range, _)) => validate_read(function, range),
+        Err(_) => Err(ReadError::LengthMismatch),
     }
 }
 
@@ -646,13 +687,15 @@ fn read_limit(function: ReadFunction) -> u16 {
 
 fn validate_read(function: ReadFunction, range: ReadRange) -> Result<ReadRange, ReadError> {
     let max = read_limit(function);
-    if range.quantity == 0 {
+    let start = range.start.get();
+    let quantity = range.quantity.get();
+    if quantity == 0 {
         return Err(ReadError::QuantityOutOfRange);
     }
-    if range.quantity > max {
+    if quantity > max {
         return Err(ReadError::QuantityOutOfRange);
     }
-    if range.start as u32 + range.quantity as u32 > 65536 {
+    if start as u32 + quantity as u32 > 65536 {
         return Err(ReadError::AddressOutOfRange);
     }
     Ok(range)
@@ -725,24 +768,26 @@ pub fn read_multiple_write(
         Some(range) => range,
         None => return Err(MultipleWriteError::LengthMismatch),
     };
-    if range.quantity == 0 {
+    let start = range.start.get();
+    let quantity = range.quantity.get();
+    if quantity == 0 {
         return Err(MultipleWriteError::QuantityOutOfRange);
     }
-    if range.quantity > multiple_limit(function) {
+    if quantity > multiple_limit(function) {
         return Err(MultipleWriteError::QuantityOutOfRange);
     }
-    if count as usize != multiple_bytes(function, range.quantity) {
+    if count as usize != multiple_bytes(function, quantity) {
         return Err(MultipleWriteError::ByteCountMismatch);
     }
     if data.len() != 5 + count as usize {
         return Err(MultipleWriteError::LengthMismatch);
     }
-    if range.start as u32 + range.quantity as u32 > 65536 {
+    if start as u32 + quantity as u32 > 65536 {
         return Err(MultipleWriteError::AddressOutOfRange);
     }
     Ok(MultipleWrite {
-        start: range.start,
-        quantity: range.quantity,
+        start,
+        quantity,
         values: Span {
             start: 5,
             end: data.len(),
@@ -753,7 +798,10 @@ pub fn read_multiple_write(
 /// The big endian address and quantity in the first four bytes of `data`;
 /// `None` when there are fewer.
 fn read_range(data: &[u8]) -> Option<ReadRange> {
-    ReadRange::read(data).map(|(range, _)| range)
+    match ReadRange::read_from_prefix(data) {
+        Ok((range, _)) => Some(range),
+        Err(_) => None,
+    }
 }
 
 /// Read/Write Multiple Registers data. `values` is the range of the
@@ -793,28 +841,32 @@ pub fn read_read_write(data: &[u8]) -> Result<ReadWriteRegisters, ReadWriteError
         Some(write) => write,
         None => return Err(ReadWriteError::LengthMismatch),
     };
-    if read.quantity == 0 {
+    let read_start = read.start.get();
+    let read_quantity = read.quantity.get();
+    let write_start = write.start.get();
+    let write_quantity = write.quantity.get();
+    if read_quantity == 0 {
         return Err(ReadWriteError::QuantityOutOfRange);
     }
-    if read.quantity > 125 {
+    if read_quantity > 125 {
         return Err(ReadWriteError::QuantityOutOfRange);
     }
-    if write.quantity == 0 {
+    if write_quantity == 0 {
         return Err(ReadWriteError::QuantityOutOfRange);
     }
-    if write.quantity > 121 {
+    if write_quantity > 121 {
         return Err(ReadWriteError::QuantityOutOfRange);
     }
-    if count as usize != write.quantity as usize * 2 {
+    if count as usize != write_quantity as usize * 2 {
         return Err(ReadWriteError::ByteCountMismatch);
     }
     if data.len() != 9 + count as usize {
         return Err(ReadWriteError::LengthMismatch);
     }
-    if read.start as u32 + read.quantity as u32 > 65536 {
+    if read_start as u32 + read_quantity as u32 > 65536 {
         return Err(ReadWriteError::AddressOutOfRange);
     }
-    if write.start as u32 + write.quantity as u32 > 65536 {
+    if write_start as u32 + write_quantity as u32 > 65536 {
         return Err(ReadWriteError::AddressOutOfRange);
     }
     Ok(ReadWriteRegisters {
@@ -828,8 +880,7 @@ pub fn read_read_write(data: &[u8]) -> Result<ReadWriteRegisters, ReadWriteError
 }
 
 /// A read function byte followed by its start address and quantity.
-pub type ReadEmitter =
-    Seq<<u8 as Layout<'static>>::Emitter, <ReadRange as Layout<'static>>::Emitter>;
+pub type ReadEmitter = PutArray<5>;
 
 /// Emit a primary-table read PDU. Invalid quantities and address spans
 /// produce no bytes, using the same checks as the request decoder.
@@ -839,15 +890,8 @@ pub fn encode_read(function: ReadFunction, range: ReadRange) -> Option<ReadEmitt
         Err(_) => return None,
     };
     let code = read_code(function);
-    let head = match u8::emitter(&code, &[]) {
-        Ok(head) => head,
-        Err(_) => return None,
-    };
-    let body = match ReadRange::emitter(&range, &[]) {
-        Ok(body) => body,
-        Err(_) => return None,
-    };
-    Some(Seq::new(head, body))
+    let [s1, s0, q1, q0] = range.pz_write();
+    Some(PutArray::new([code, s1, s0, q1, q0]))
 }
 
 /// A read reply borrows its packed bits or register bytes by position.
@@ -940,7 +984,7 @@ pub fn read_response(
     }
     let expected = read_code(function);
     if code == expected {
-        return read_normal(function, request.quantity, bytes);
+        return read_normal(function, request.quantity.get(), bytes);
     }
     if code != expected + 128 {
         return Err(ResponseError::UnexpectedFunctionCode);
@@ -960,7 +1004,7 @@ pub fn read_response(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::drive::{emit_in, same_however_cut};
+    use crate::drive::emit_in;
 
     #[test]
     fn file_reads_check_the_complete_response_before_addresses() {
@@ -984,17 +1028,16 @@ mod tests {
         ] {
             let sub = FileReadSub {
                 reference,
-                file,
-                record,
-                quantity,
+                file: U16::new(file),
+                record: U16::new(record),
+                quantity: U16::new(quantity),
             };
-            let wire = emit_in(FileReadSub::emitter(&sub, &[]).unwrap(), 1);
-            assert!(
-                same_however_cut(FileReadSub::parser, &wire)
-                    .unwrap()
-                    .into_iter()
-                    .all(|fed| fed.found() == sub)
-            );
+            let wire = sub.as_bytes();
+            let [f1, f0] = file.to_be_bytes();
+            let [r1, r0] = record.to_be_bytes();
+            let [q1, q0] = quantity.to_be_bytes();
+            assert_eq!(wire, [reference, f1, f0, r1, r0, q1, q0]);
+            assert_eq!(FileReadSub::read_from_prefix(&wire), Ok((sub, &[][..])));
             let mut data = vec![7];
             data.extend_from_slice(&wire);
             if valid {
@@ -1089,16 +1132,8 @@ mod tests {
                     let [o1, o0] = or_mask.to_be_bytes();
                     let bytes = [a1, a0, n1, n0, o1, o0];
                     let parsed = read_mask_write(&bytes).unwrap();
-                    assert_eq!(parsed.address, address);
-                    assert_eq!(parsed.and_mask, and_mask);
-                    assert_eq!(parsed.or_mask, or_mask);
-                    assert!(
-                        same_however_cut(MaskWrite::parser, &bytes)
-                            .unwrap()
-                            .into_iter()
-                            .all(|fed| fed.found() == parsed)
-                    );
-                    assert_eq!(emit_in(MaskWrite::emitter(&parsed, &[]).unwrap(), 1), bytes);
+                    assert_eq!(parsed, MaskWrite::new(address, and_mask, or_mask));
+                    assert_eq!(parsed.as_bytes(), bytes);
                     for room in 1..=7 {
                         let mut expected = vec![22];
                         expected.extend_from_slice(&bytes);
@@ -1344,8 +1379,14 @@ mod tests {
             let n = 2 * wq as usize;
             let data = body((0x0003, rq), (0x000E, wq), n as u8, n);
             let parsed = read_read_write(&data).unwrap();
-            assert_eq!((parsed.read.start, parsed.read.quantity), (0x0003, rq));
-            assert_eq!((parsed.write.start, parsed.write.quantity), (0x000E, wq));
+            assert_eq!(
+                (parsed.read.start.get(), parsed.read.quantity.get()),
+                (0x0003, rq)
+            );
+            assert_eq!(
+                (parsed.write.start.get(), parsed.write.quantity.get()),
+                (0x000E, wq)
+            );
             assert_eq!((parsed.values.start, parsed.values.end), (9, 9 + n));
             let read_edge = (65536 - rq as u32) as u16;
             let write_edge = (65536 - wq as u32) as u16;
@@ -1441,7 +1482,7 @@ mod tests {
             (ReadFunction::InputRegisters, 4, 125),
         ] {
             for quantity in 1..=max {
-                let request = ReadRange { start: 0, quantity };
+                let request = ReadRange::new(0, quantity);
                 let count = read_bytes(function, quantity);
                 let mut pdu = vec![0; count + 2];
                 pdu[0] = code;
@@ -1478,10 +1519,7 @@ mod tests {
                     assert_eq!(read_response(function, request, &pdu).is_ok(), padding_ok);
                 }
             }
-            let request = ReadRange {
-                start: 0,
-                quantity: 1,
-            };
+            let request = ReadRange::new(0, 1);
             // [TCP] 4.4.1.3: every two-byte exception reply is a positive
             // confirmation, whatever its code.
             for exception in 0..=255 {
@@ -1515,10 +1553,7 @@ mod tests {
                 read_response(function, request, &[code + 128, 1, 0]),
                 Err(ResponseError::LengthMismatch)
             ));
-            let invalid = ReadRange {
-                start: 65535,
-                quantity: 2,
-            };
+            let invalid = ReadRange::new(65535, 2);
             assert!(matches!(
                 read_response(function, invalid, &[]),
                 Err(ResponseError::InvalidRequest)
@@ -1539,24 +1574,16 @@ mod tests {
                     let [a1, a0] = start.to_be_bytes();
                     let [q1, q0] = quantity.to_be_bytes();
                     for room in 1..=5 {
-                        let emitter = encode_read(function, ReadRange { start, quantity }).unwrap();
+                        let emitter =
+                            encode_read(function, ReadRange::new(start, quantity)).unwrap();
                         assert_eq!(emit_in(emitter, room), [code, a1, a0, q1, q0]);
                     }
                 }
             }
             for range in [
-                ReadRange {
-                    start: 0,
-                    quantity: 0,
-                },
-                ReadRange {
-                    start: 0,
-                    quantity: max + 1,
-                },
-                ReadRange {
-                    start: u16::MAX,
-                    quantity: 2,
-                },
+                ReadRange::new(0, 0),
+                ReadRange::new(0, max + 1),
+                ReadRange::new(u16::MAX, 2),
             ] {
                 assert!(encode_read(function, range).is_none());
             }
@@ -1578,8 +1605,8 @@ mod tests {
                     assert!(matches!(result, Err(ReadError::QuantityOutOfRange)));
                 } else {
                     let range = result.unwrap();
-                    assert_eq!(range.start, 0);
-                    assert_eq!(range.quantity, quantity);
+                    assert_eq!(range.start.get(), 0);
+                    assert_eq!(range.quantity.get(), quantity);
                     let start = (65536u32 - u32::from(quantity)) as u16;
                     let [s1, s0] = start.to_be_bytes();
                     assert!(read_request(function, &[s1, s0, hi, lo]).is_ok());
@@ -1648,20 +1675,16 @@ mod tests {
         for transaction in [0, 0x1501, u16::MAX] {
             for protocol in [0, 1, u16::MAX] {
                 for length in [0, 1, 2, 254, 255, u16::MAX] {
-                    let header = Header {
-                        transaction,
-                        protocol,
-                        length,
-                        unit: 255,
-                    };
-                    let bytes = emit_in(Header::emitter(&header, &[]).unwrap(), 1);
-                    assert_eq!(bytes.len(), HEADER_LEN);
-                    assert!(
-                        same_however_cut(Header::parser, &bytes)
-                            .unwrap()
-                            .into_iter()
-                            .all(|fed| fed.found() == header)
-                    );
+                    let header = Header::new(transaction, protocol, length, 255);
+                    let bytes = header.as_bytes();
+                    let [t1, t0] = transaction.to_be_bytes();
+                    let [p1, p0] = protocol.to_be_bytes();
+                    let [l1, l0] = length.to_be_bytes();
+                    assert_eq!(bytes, [t1, t0, p1, p0, l1, l0, 255]);
+                    assert_eq!(Header::read_from_prefix(&bytes), Ok((header, &[][..])));
+                    for cut in 0..HEADER_LEN {
+                        assert!(Header::read_from_prefix(&bytes[..cut]).is_err());
+                    }
                 }
             }
         }
@@ -1676,8 +1699,8 @@ mod tests {
         let Frame::Adu { header, pdu, end } = frame(&bytes) else {
             panic!("a complete ADU must be framed");
         };
-        assert_eq!(header.transaction, 0x1501);
-        assert_eq!(header.protocol, 0x1234);
+        assert_eq!(header.transaction.get(), 0x1501);
+        assert_eq!(header.protocol.get(), 0x1234);
         assert_eq!(header.unit, 255);
         assert_eq!(pdu.of(&bytes), Some(&bytes[7..12]));
         assert_eq!(&bytes[end..], &[42, 43]);

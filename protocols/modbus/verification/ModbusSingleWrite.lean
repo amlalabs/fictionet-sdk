@@ -6,8 +6,7 @@ open fictionet_codec fictionet_proto_modbus CodecMeaning CodecInputProofs Wire
 
 namespace ModbusSingleWrite
 
-local notation "RF" => modbus.ReadRange.Insts.Fictionet_codecLayoutFieldsFlawSeenParts
-local notation "RL" => modbus.ReadRange.Insts.Fictionet_codecLayoutLayoutAReadRangeFlawRecordReadRangeFlawSeenPartsSeqPutUintBe2PutUintBe2Flaw
+open ModbusHeader (word)
 
 def view (_function : modbus.SingleWriteFunction) :
     core.result.Result modbus.SingleWriteRequest modbus.SingleWriteError →
@@ -26,10 +25,10 @@ def decoded (function : modbus.SingleWriteFunction) (v : modbus.ReadRange) :
     core.result.Result modbus.SingleWriteRequest modbus.SingleWriteError :=
   match function with
   | .Coil =>
-    if v.quantity = 65280#u16 then .Ok (.Coil v.start true)
-    else if v.quantity = 0#u16 then .Ok (.Coil v.start false)
+    if (word v.quantity) = 65280#u16 then .Ok (.Coil (word v.start) true)
+    else if (word v.quantity) = 0#u16 then .Ok (.Coil (word v.start) false)
     else .Err .IllegalCoilValue
-  | .Register => .Ok (.Register v.start v.quantity)
+  | .Register => .Ok (.Register (word v.start) (word v.quantity))
 
 theorem read_single_write_reads (function : modbus.SingleWriteFunction) (sl : Slice U8) :
     modbus.read_single_write function sl =
@@ -55,7 +54,8 @@ theorem read_single_write_reads (function : modbus.SingleWriteFunction) (sl : Sl
       have hh : Slice.len sl = 4#usize := UScalar.eq_of_val_eq h4
       have hcheck : (Slice.len sl != 4#usize) = false := by simp [hh]
       simp only [hn, hcheck, Bool.false_eq_true, ↓reduceIte]
-      simp only [ModbusReadRange.range_read_eq sl (by omega), bind_ok]
+      simp only [ModbusReadRange.range_read, show ¬ sl.val.length < 4 by omega, ↓reduceIte,
+        bind_ok, ModbusHeader.get_eq]
       cases function <;> simp [decoded]
       split_ifs <;> rfl
 
@@ -82,35 +82,35 @@ theorem read_single_write_spec (function : modbus.SingleWriteFunction) (sl : Sli
         | [], h | [_], h | [_, _], h | [_, _, _], h | _ :: _ :: _ :: _ :: _ :: _, h =>
           simp_all
       simp only [he]
-      have ha : (ModbusReadRange.rangeValue [a1, a0, v1, v0]).start.val =
+      have ha : (word (ModbusReadRange.rangeValue [a1, a0, v1, v0]).start).val =
           Modbus.be16 a1 a0 := by
-        simp [ModbusReadRange.rangeValue, ModbusHeader.field16_val, Modbus.be16]
-      have hv : (ModbusReadRange.rangeValue [a1, a0, v1, v0]).quantity.val =
+        simp [ModbusReadRange.rangeValue, ModbusHeader.arr2, Pz.be16_val, Modbus.be16, beNat]
+      have hv : (word (ModbusReadRange.rangeValue [a1, a0, v1, v0]).quantity).val =
           Modbus.be16 v1 v0 := by
-        simp [ModbusReadRange.rangeValue, ModbusHeader.field16_val, Modbus.be16]
+        simp [ModbusReadRange.rangeValue, ModbusHeader.arr2, Pz.be16_val, Modbus.be16, beNat]
       cases function with
       | Register =>
-        refine ⟨.Ok (.Register (ModbusReadRange.rangeValue [a1, a0, v1, v0]).start
-          (ModbusReadRange.rangeValue [a1, a0, v1, v0]).quantity), ?_, ?_⟩
+        refine ⟨.Ok (.Register (word (ModbusReadRange.rangeValue [a1, a0, v1, v0]).start)
+          (word (ModbusReadRange.rangeValue [a1, a0, v1, v0]).quantity)), ?_, ?_⟩
         · rfl
         · simp [view, ModbusReadSpec.single, ModbusReadSpec.singleFields,
             functionCode, ha, hv]
       | Coil =>
         let w := ModbusReadRange.rangeValue [a1, a0, v1, v0]
-        have hff : w.quantity = 65280#u16 ↔ Modbus.be16 v1 v0 = 65280 := by
+        have hff : (word w.quantity) = 65280#u16 ↔ Modbus.be16 v1 v0 = 65280 := by
           constructor
           · intro h; have hc := congrArg UScalar.val h; simpa [w, hv] using hc
           · intro h; apply UScalar.eq_of_val_eq; simpa [w, hv] using h
-        have hz : w.quantity = 0#u16 ↔ Modbus.be16 v1 v0 = 0 := by
+        have hz : (word w.quantity) = 0#u16 ↔ Modbus.be16 v1 v0 = 0 := by
           constructor
           · intro h; have hc := congrArg UScalar.val h; simpa [w, hv] using hc
           · intro h; apply UScalar.eq_of_val_eq; simpa [w, hv] using h
-        by_cases hf : w.quantity = 65280#u16
-        · refine ⟨.Ok (.Coil w.start true), by simp [decoded, w, hf], ?_⟩
+        by_cases hf : (word w.quantity) = 65280#u16
+        · refine ⟨.Ok (.Coil (word w.start) true), by simp [decoded, w, hf], ?_⟩
           simp [view, ModbusReadSpec.single, ModbusReadSpec.singleFields,
             functionCode, w, ha, hff.mp hf]
-        · by_cases hzero : w.quantity = 0#u16
-          · refine ⟨.Ok (.Coil w.start false), by simp [decoded, w, hzero], ?_⟩
+        · by_cases hzero : (word w.quantity) = 0#u16
+          · refine ⟨.Ok (.Coil (word w.start) false), by simp [decoded, w, hzero], ?_⟩
             have hnff : Modbus.be16 v1 v0 ≠ 65280 := fun h => hf (hff.mpr h)
             simp [view, ModbusReadSpec.single, ModbusReadSpec.singleFields,
               functionCode, w, ha, hz.mp hzero]

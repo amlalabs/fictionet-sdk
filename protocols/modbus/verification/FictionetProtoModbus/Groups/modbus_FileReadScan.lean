@@ -4,8 +4,10 @@ public import Aeneas
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_byte_at
 public import FictionetCodec.Groups.parse_rest
+public import FictionetPz.Groups.byteorder_U16_get
 public import FictionetProtoModbus.Groups.modbus_MAX_PDU
 public import FictionetProtoModbus.Groups.modbus_FileReadSub
+public import FictionetProtoModbus.Groups.modbus_FILE_READ_SUB_LEN
 public import FictionetProtoModbus.Groups.modbus_FileReadError
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -37,7 +39,10 @@ def modbus.FileReadScan.account
   (self : modbus.FileReadScan) (sub : modbus.FileReadSub) :
   Result modbus.FileReadScan
   := do
-  let i ← lift (UScalar.cast .U32 sub.quantity)
+  let file ← fictionet_pz.byteorder.U16.get sub.file
+  let record ← fictionet_pz.byteorder.U16.get sub.record
+  let quantity ← fictionet_pz.byteorder.U16.get sub.quantity
+  let i ← lift (UScalar.cast .U32 quantity)
   let i1 ← 2#u32 * i
   let response ← 2#u32 + i1
   let i2 ← lift (UScalar.cast .U32 self.response_left)
@@ -49,8 +54,8 @@ def modbus.FileReadScan.account
       let i4 ← lift (UScalar.cast .U16 response)
       let i5 ← self.response_left - i4
       ok (i5, self.response_too_long)
-  let i4 ← lift (UScalar.cast .U32 sub.record)
-  let i5 ← lift (UScalar.cast .U32 sub.quantity)
+  let i4 ← lift (UScalar.cast .U32 record)
+  let i5 ← lift (UScalar.cast .U32 quantity)
   let i6 ← i4 + i5
   ok
     {
@@ -63,11 +68,11 @@ def modbus.FileReadScan.account
           =
           6#u8))
           &&
-          (sub.file
+          (file
           !=
           0#u16))
           &&
-          (sub.record
+          (record
           <=
           9999#u16))
           &&
@@ -91,16 +96,16 @@ def modbus.read_file_request_loop
     if «at» < i
     then
       let s ← fictionet_codec.parse.rest data «at»
-      let o ←
-        modbus.FileReadSub.Insts.Fictionet_codecLayoutLayoutAFileReadSubFlawRecordFileReadSubFlawSeenPartsSeqPutUintBe1SeqPutUintBe2SeqPutUintBe2PutUintBe2Flaw.read
-          s
-      match o with
-      | none => modbus.read_file_request_loop data scan «at» false
-      | some p =>
-        let (sub, size) := p
+      let r ←
+        modbus.FileReadSub.Insts.Fictionet_pzFromBytes.read_from_prefix s
+      match r with
+      | core.result.Result.Ok p =>
+        let (sub, _) := p
         let scan1 ← modbus.FileReadScan.account scan sub
-        let at1 ← «at» + size
+        let at1 ← «at» + modbus.FILE_READ_SUB_LEN
         modbus.read_file_request_loop data scan1 at1 whole
+      | core.result.Result.Err _ =>
+        modbus.read_file_request_loop data scan «at» false
     else ok (scan, whole)
   else ok (scan, whole)
 partial_fixpoint

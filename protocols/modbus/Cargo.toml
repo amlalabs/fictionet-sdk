@@ -13,6 +13,7 @@ unexpected_cfgs = { level = "warn", check-cfg = ["cfg(fuzzing)"] }
 
 [dependencies]
 fictionet-codec = { path = "../../codec" }
+fictionet-pz = { path = "../../pz" }
 fictionet-core = { path = "../../core" }
 
 [dev-dependencies]

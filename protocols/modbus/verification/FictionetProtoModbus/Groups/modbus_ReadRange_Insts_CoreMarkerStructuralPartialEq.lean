@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_modbus
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::StructuralPartialEq for fictionet_proto_modbus::modbus::ReadRange}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
+    Source: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
 def modbus.ReadRange.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq modbus.ReadRange := {

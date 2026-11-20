@@ -5,48 +5,26 @@ open fictionet_codec fictionet_proto_modbus CodecMeaning Wire
 
 namespace ModbusException
 
-local notation "EL" => modbus.ExceptionPdu.Insts.Fictionet_codecLayoutLayoutAExceptionPduFlawRecordExceptionPduFlawSeenPartsSeqPutUintBe1PutUintBe1Flaw
-
-abbrev ExceptionEmitter := parse.Seq (emit.PutUint parse.Be 1#usize) (emit.PutUint parse.Be 1#usize)
-def emitter : emit.Emit ExceptionEmitter := (EL).emitEmitInst
-
-theorem values_spec (v : modbus.ExceptionPdu) :
-    modbus.ExceptionPdu.Insts.Fictionet_codecLayoutWritesPairU8PairU8TupleFlawSeenPartsPairU8PairU8Tuple.values v =
-      ok (v.function, v.code, ()) := rfl
-
-theorem layout_emitter (v : modbus.ExceptionPdu) (bytes : Slice U8) :
-    EmitsAs (EL).emitEmitInst ((EL).emitter v bytes)
-      (if 128 ≤ v.function.val then .Ok [v.function, v.code] else .Err .Tag) := by
-  have hc := emits_cons _ id (from_same _) _ _ v.function _ bytes _ _
-    (u8_emitter v.function bytes)
-    (emits_last _ id (from_same _) _ v.code bytes _ (u8_emitter v.code bytes))
-  simp only [mapRefusal, thenOutcome] at hc
-  have hf : beBytes 1 v.function.val = [v.function] := by simp [beBytes, byte_val_self]
-  have hcode : beBytes 1 v.code.val = [v.code] := by simp [beBytes, byte_val_self]
-  change EmitsAs _ (modbus.ExceptionPdu.Insts.Fictionet_codecLayoutLayoutAExceptionPduFlawRecordExceptionPduFlawSeenPartsSeqPutUintBe1PutUintBe1Flaw.emitter v bytes) _
-  unfold modbus.ExceptionPdu.Insts.Fictionet_codecLayoutLayoutAExceptionPduFlawRecordExceptionPduFlawSeenPartsSeqPutUintBe1PutUintBe1Flaw.emitter
-  rw [values_spec, bind_ok]
-  by_cases h : 128 ≤ v.function.val
-  · simp [h]
-    simpa only [hf, hcode, List.singleton_append] using hc
-  · simp [h, EmitsAs]
+abbrev ExceptionEmitter := emit.PutArray 2#usize
+def emitter : emit.Emit ExceptionEmitter := emit.PutArray.Insts.Fictionet_codecEmitEmit 2#usize
 
 theorem encode_exception_refines (fc code : U8) :
     ∃ out, modbus.encode_exception fc code = ok out ∧ match out with
       | none => fc.val < 128
       | some e => 128 ≤ fc.val ∧ Writes emitter e (Modbus.Interface.exceptionPdu fc.val code) := by
   unfold modbus.encode_exception
-  simp only [lift, bind_ok]
-  have h := layout_emitter ⟨fc, code⟩ (Array.to_slice (Std.Array.empty U8))
   by_cases hv : 128 ≤ fc.val
-  · simp only [hv, ↓reduceIte] at h
-    obtain ⟨e, he, hw⟩ := h
-    have he' : modbus.ExceptionPdu.Insts.Fictionet_codecLayoutLayoutAExceptionPduFlawRecordExceptionPduFlawSeenPartsSeqPutUintBe1PutUintBe1Flaw.emitter ⟨fc, code⟩ (Array.to_slice (Std.Array.empty U8)) = ok (.Ok e) := he
-    rw [he', bind_ok]
-    exact ⟨some e, rfl, hv, by simpa only [emitter, Modbus.Interface.exceptionPdu, byte_val_self] using hw⟩
-  · simp only [hv, ↓reduceIte] at h
-    have he' : modbus.ExceptionPdu.Insts.Fictionet_codecLayoutLayoutAExceptionPduFlawRecordExceptionPduFlawSeenPartsSeqPutUintBe1PutUintBe1Flaw.emitter ⟨fc, code⟩ (Array.to_slice (Std.Array.empty U8)) = ok (.Err .Tag) := h
-    rw [he', bind_ok]
+  · have hn : ¬ fc < 128#u8 := by scalar_tac
+    simp only [hn, ↓reduceIte, modbus.ExceptionPdu.pz_write_eq, bind_ok]
+    obtain ⟨pa, hpa⟩ : ∃ pa, emit.PutArray.new (modbus.ExceptionPdu.toBytes ⟨fc, code⟩) = ok pa :=
+      ⟨⟨modbus.ExceptionPdu.toBytes ⟨fc, code⟩, 0#usize⟩, by simp [emit.PutArray.new]⟩
+    simp only [hpa, bind_ok]
+    refine ⟨some pa, rfl, hv, ?_⟩
+    have hw := putArray_writes _ pa hpa
+    simpa [emitter, Modbus.Interface.exceptionPdu, byte_val_self, modbus.ExceptionPdu.bytes]
+      using hw
+  · have hn : fc < 128#u8 := by scalar_tac
+    simp only [hn, ↓reduceIte]
     exact ⟨none, rfl, by omega⟩
 
 theorem encodeExceptionSound (fc code : U8) (e : ExceptionEmitter)
@@ -74,8 +52,6 @@ theorem encodeExceptionComplete (fc : Nat) (code : U8) (hmin : 128 ≤ fc) (hmax
   | some e => exact ⟨f, e, hf, ho, by simpa only [hf] using hr.2⟩
 
 theorem clone_spec (v : modbus.ExceptionPdu) : modbus.ExceptionPdu.Insts.CoreCloneClone.clone v = ok v := rfl
-theorem seen_clone_spec (v : modbus.ExceptionPdu.CODEC.Seen) :
-    modbus.ExceptionPdu.CODEC.Seen.Insts.CoreCloneClone.clone v = ok v := rfl
 theorem assert_fields_spec (v : modbus.ExceptionPdu) :
     modbus.ExceptionPdu.Insts.CoreCmpEq.assert_fields_are_eq v = ok () := rfl
 theorem eq_spec (v w : modbus.ExceptionPdu) :
@@ -86,10 +62,7 @@ theorem eq_spec (v w : modbus.ExceptionPdu) :
   by_cases hf : f = f' <;>
     simp [modbus.ExceptionPdu.Insts.CoreCmpPartialEqExceptionPdu.eq, hf,
       modbus.ExceptionPdu.mk.injEq]
-theorem from_values_spec (f c : U8) :
-    modbus.ExceptionPdu.Insts.Fictionet_codecLayoutWritesPairU8PairU8TupleFlawSeenPartsPairU8PairU8Tuple.from_values (f, c, ()) = ok ⟨f, c⟩ := rfl
 
-#print axioms layout_emitter
 #print axioms encode_exception_refines
 #print axioms encodeExceptionSound
 #print axioms encodeExceptionComplete
