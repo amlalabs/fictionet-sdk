@@ -314,6 +314,46 @@ fn an_icmp_error_is_kept_when_the_data_queue_is_full_and_source_quench_is_not() 
     assert!(b.read(&to).is_none());
 }
 
+/// What a test sees of a delivery: a datagram's ports and data, or an ICMP
+/// report's type and local port.
+fn seen(d: &Delivery<Vec<u8>>) -> (u8, u16, Vec<u8>) {
+    match d {
+        Delivery::Datagram(r) => (0, r.source_port, r.bytes[r.data.start..r.data.end].to_vec()),
+        Delivery::IcmpError(r) => (r.error.kind, r.local_port, Vec::new()),
+    }
+}
+
+/// `read_with` sees, in order, what `read` hands out, frees the same room,
+/// and leaves nothing once the deliveries are gone.
+#[test]
+fn reading_in_place_sees_what_read_hands_out() {
+    let mut a = engine();
+    let mut one = engine();
+    let mut two = engine();
+    let from = bind(&mut a, 7).expect("a free port");
+    let to = bind(&mut one, 9).expect("a free port");
+    assert_eq!(bind(&mut two, 9), Ok(to));
+    for round in 0..3u8 {
+        for data in [&[round; 5][..], &[round, 1][..]] {
+            assert!(matches!(
+                command(&mut a, send(from, THERE, 9, data)),
+                Some(Answer::Sent(Ok(_)))
+            ));
+            let (source, destination, bytes) = wire(&mut a);
+            let first = arrive(&mut one, source, destination, bytes.clone());
+            let second = arrive(&mut two, source, destination, bytes);
+            assert_eq!(released(&first), released(&second));
+        }
+        icmp(&mut one, 3, 9);
+        icmp(&mut two, 3, 9);
+        assert_eq!(one.drops(DropReason::Full), two.drops(DropReason::Full));
+        for _ in 0..4 {
+            let taken = one.read(&to).map(|d| seen(&d));
+            assert_eq!(two.read_with(&to, seen), taken);
+        }
+    }
+}
+
 #[test]
 fn unbinding_empties_its_row_in_place_and_leaves_the_others() {
     let mut a = engine();

@@ -1026,6 +1026,33 @@ impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Udp<P, B, N, M> {
         self.take(at)
     }
 
+    /// The next delivery for binding `b`, in arrival order, seen where it
+    /// lies: `f` reads it in its queue slot, and what `f` gives back is the
+    /// answer. The delivery is then gone, as after `read`, without being
+    /// handed out, so an application that wants only part of it never
+    /// moves the whole.
+    pub fn read_with<R, F: FnOnce(&Delivery<B>) -> R>(&mut self, b: &Binding, f: F) -> Option<R> {
+        let Some(at) = self.bindings.find(b) else {
+            return None;
+        };
+        let (octets, reports, value) = match self.inboxes[at].front_mut() {
+            Some(delivery) => {
+                let (octets, reports) = match delivery {
+                    Delivery::Datagram(r) => (r.data.end - r.data.start + HEADER_LEN, 0),
+                    Delivery::IcmpError(_) => (0, 1),
+                };
+                (octets, reports, f(delivery))
+            }
+            None => return None,
+        };
+        if let Some(counts) = self.bindings.get_mut(at) {
+            counts.used -= octets;
+            counts.reports -= reports;
+        }
+        self.inboxes[at].discard();
+        Some(value)
+    }
+
     /// The next delivery of row `at`, in arrival order.
     fn take(&mut self, at: usize) -> Option<Delivery<B>> {
         let Some(delivery) = self.inboxes[at].pop() else {
