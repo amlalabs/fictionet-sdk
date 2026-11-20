@@ -405,14 +405,14 @@ theorem settle_spec (W : World B S) (ev : Events W SLOTS SENT SACK_WORDS RECV RE
       simp only [bind_ok, uncurry]
       rw [key]
       · simp only [bind_ok, hs3, hf, hd, hw]
-        rfl
+        cases w <;> rfl
       · rw [← h]
       · rw [hqn h]; simp
     · rename_i d0 h
       simp only [bind_ok, uncurry]
       rw [key]
       · simp only [bind_ok, hs3, hf, hd, hw]
-        rfl
+        cases w <;> rfl
       · rfl
       · rw [hqs d0 h]; simp
   · unfold TcpSpec.Settle
@@ -455,7 +455,8 @@ theorem finish_step_spec (W : World B S)
       · simp [h1, hbiff.mpr h2]
     refine ⟨true, s', a', ?_, rel', fun _ => ⟨rfl, settle⟩, fun no => absurd ran no⟩
     unfold Tcp.finish_step
-    simp only [hb, bind_ok, go, ↓reduceIte, hs']
+    simp only [hb, bind_ok, hs']
+    revert go; cases did <;> cases s.owed <;> cases b <;> simp
   · have stop : (did || (s.owed && b)) = false := by
       rw [ho]
       simp only [not_or, not_and] at ran
@@ -468,7 +469,8 @@ theorem finish_step_spec (W : World B S)
       · exact absurd hd ran.1
     refine ⟨false, s, a, ?_, rel, fun h => absurd h ran, fun _ => ⟨rfl, rfl, rfl⟩⟩
     unfold Tcp.finish_step
-    simp only [hb, bind_ok, stop, Bool.false_eq_true, ↓reduceIte]
+    simp only [hb, bind_ok]
+    revert stop; cases did <;> cases s.owed <;> cases b <;> simp
 
 #print axioms deliverable_spec
 #print axioms sends_loop_spec
