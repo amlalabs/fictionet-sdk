@@ -2872,6 +2872,22 @@ def ChunkedSend (line : Bytes → Field → Prop) (own : Limits) (s : Bytes) (cb
     SendFields line tlines cb.trailers ∧
     SectionWithin own.maxTrailer own.maxFieldLine (joinLines tlines) tlines
 
+/-- A field section written in one line form is written in any form that
+includes it. -/
+theorem SendFields.mono {line line' : Bytes → Field → Prop}
+    (h : ∀ s f, line s f → line' s f) {lines : List Bytes} {fs : List Field}
+    (hs : SendFields line lines fs) : SendFields line' lines fs := by
+  unfold SendFields at hs ⊢
+  induction hs with
+  | nil => exact .nil
+  | cons hr _ ih => exact .cons (h _ _ hr) ih
+
+theorem ChunkedSend.mono {line line' : Bytes → Field → Prop}
+    (h : ∀ s f, line s f → line' s f) {own : Limits} {s : Bytes} {cb : ChunkedBody}
+    (hc : ChunkedSend line own s cb) : ChunkedSend line' own s cb := by
+  obtain ⟨parts, last, tlines, hs, hp, hl, ht, hw⟩ := hc
+  exact ⟨parts, last, tlines, hs, hp, hl, ht.mono h, hw⟩
+
 /-- A sender's chunked body is a strict chunked body. -/
 theorem ChunkedSend.strict {own : Limits} {s : Bytes} {cb : ChunkedBody}
     (h : ChunkedSend FieldLine own s cb) : ChunkedStrict s cb := by
@@ -2895,6 +2911,29 @@ def SendBody (line : Bytes → Field → Prop) (own : Limits) (fs : List Field) 
         ∃ cb, ChunkedSend line own body cb ∧ cb.content = content ∧ cb.trailers = trailers
        else codings = tcs ∧ body = content ∧ trailers = [])
   | none => codings = [] ∧ body = content ∧ trailers = []
+
+theorem SendBody.mono {line line' : Bytes → Field → Prop}
+    (h : ∀ s f, line s f → line' s f) {own : Limits} {fs : List Field} {content : Bytes}
+    {codings : List TransferCoding} {trailers : List Field} {body : Bytes}
+    (hb : SendBody line own fs content codings trailers body) :
+    SendBody line' own fs content codings trailers body := by
+  unfold SendBody at hb ⊢
+  cases hte : combinedValue fs (str "Transfer-Encoding") with
+  | none =>
+    rw [hte] at hb
+    exact hb
+  | some tv =>
+    rw [hte] at hb
+    obtain ⟨tcs, hs, hrest⟩ := hb
+    refine ⟨tcs, hs, ?_⟩
+    cases hc : chunkedFinal tcs with
+    | false =>
+      simp only [hc, Bool.false_eq_true, ↓reduceIte] at hrest ⊢
+      exact hrest
+    | true =>
+      simp only [hc, ↓reduceIte] at hrest ⊢
+      obtain ⟨hcod, cb, hcs, h1, h2⟩ := hrest
+      exact ⟨hcod, cb, hcs.mono h, h1, h2⟩
 
 /-- Fields that supply control information for or about the current connection
 (RFC 9110 7.6.1). Known to this spec: TE (RFC 9110 10.1.4, 7.6.1), Upgrade
@@ -3104,6 +3143,14 @@ def RequestSendWith (line : Bytes → Field → Prop) (ctx : ClientSendCtx) (req
     SectionWithin ctx.ownLimits.maxHeader ctx.ownLimits.maxFieldLine
       (joinLines lines ++ CRLF) lines
 
+theorem RequestSendWith.mono {line line' : Bytes → Field → Prop}
+    (h : ∀ s f, line s f → line' s f) {ctx : ClientSendCtx} {req : Request} {bytes : Bytes}
+    (hw : RequestSendWith line ctx req bytes) : RequestSendWith line' ctx req bytes := by
+  obtain ⟨lines, body, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16,
+    h17, h18, rest⟩ := hw
+  exact ⟨lines, body, h1, h2, h3, h4, h5, h6.mono h, h7, h8, h9, h10, h11, h12, h13, h14, h15,
+    h16, h17, h18.mono h, rest⟩
+
 /-- Request a user agent generates, as bytes on the wire: the MUST-level rules. -/
 def RequestSendOk (ctx : ClientSendCtx) (req : Request) (bytes : Bytes) : Prop :=
   RequestSendWith FieldLine ctx req bytes
@@ -3144,6 +3191,11 @@ def RequestSendRecommended (ctx : ClientSendCtx) (req : Request) (bytes : Bytes)
     countOf req.headers (str "Content-Length") = 0) ∧
   (req.method = str "GET" ∨ req.method = str "HEAD" ∨ req.method = str "DELETE" →
     req.content ≠ [] → ctx.toProxy = false ∧ ctx.originAcceptsContent = true)
+
+/-- The SHOULD-level request meets the MUST-level rules. -/
+theorem RequestSendRecommended.ok {ctx : ClientSendCtx} {req : Request} {bytes : Bytes}
+    (h : RequestSendRecommended ctx req bytes) : RequestSendOk ctx req bytes :=
+  h.1.mono fun _ _ => FieldLineSpare.fieldLine
 
 /-! ## Senders: what a response must look like -/
 
@@ -3425,6 +3477,17 @@ def ResponseSendWith (line : Bytes → Field → Prop) (ctx : ServerSendCtx) (re
       countOf (fs ++ resp.trailers) (str "ETag") = 0 ∧
       countOf (fs ++ resp.trailers) (str "Last-Modified") = 0)
 
+theorem ResponseSendWith.mono {line line' : Bytes → Field → Prop}
+    (h : ∀ s f, line s f → line' s f) {ctx : ServerSendCtx} {resp : Response} {bytes : Bytes}
+    {closes : Bool} (hw : ResponseSendWith line ctx resp bytes closes) :
+    ResponseSendWith line' ctx resp bytes closes := by
+  obtain ⟨lines, body, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15,
+    rest⟩ := hw
+  refine ⟨lines, body, h1, h2, h3, h4, h5.mono h, h6, h7, h8, h9, h10, h11, h12, h13, h14,
+    fun hn => ?_, rest⟩
+  obtain ⟨⟨cs, hc, hb⟩, hr⟩ := h15 hn
+  exact ⟨⟨cs, hc, hb.mono h⟩, hr⟩
+
 /-- Response an origin server generates, as bytes on the wire: the MUST-level
 rules. -/
 def ResponseSendOk (ctx : ServerSendCtx) (resp : Response) (bytes : Bytes) (closes : Bool) : Prop :=
@@ -3476,6 +3539,12 @@ def ResponseSendRecommended (ctx : ServerSendCtx) (resp : Response) (bytes : Byt
       (ctx.requestVersion.atLeast11 = false ∨ resp.version.atLeast11 = false))) ∧
   (ctx.method = str "HEAD" → isInformational resp.status = false →
     ctx.fieldsAsGet (fs.map (·.name)) = true)
+
+/-- The SHOULD-level response meets the MUST-level rules. -/
+theorem ResponseSendRecommended.ok {ctx : ServerSendCtx} {resp : Response} {bytes : Bytes}
+    {closes : Bool} (h : ResponseSendRecommended ctx resp bytes closes) :
+    ResponseSendOk ctx resp bytes closes :=
+  h.1.mono fun _ _ => FieldLineSpare.fieldLine
 
 /-! ## Checks that the definitions are not vacuous
 
