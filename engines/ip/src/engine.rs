@@ -909,7 +909,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
 
     /// Whether an ICMP message waits for the encoder.
     pub fn holds_icmp(&self) -> bool {
-        self.icmp.len() != 0
+        !self.icmp.is_empty()
     }
 
     /// Whether `delta` more octets and records fit the storage budget.

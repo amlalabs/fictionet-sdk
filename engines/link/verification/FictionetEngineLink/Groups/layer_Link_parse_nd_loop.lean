@@ -16,7 +16,7 @@ public import FictionetProtoLink.Groups.ndp_Message_Insts_Fictionet_codecParsePa
 public import FictionetProtoLink.Groups.ndp_Message_Insts_Fictionet_coreSourceResultFedEventError_next
 public import FictionetProtoLink.Groups.ndp_PrefixInformation
 public import FictionetProtoLink.Groups.ndp_fixed_Redirect
-public import FictionetProtoLink.Groups.ndp_option_fixed_RedirectBody
+public import FictionetProtoLink.Groups.ndp_option_fixed_Fields
 public import FictionetEngineLink.Groups.types_NdBody
 public import FictionetEngineLink.Groups.types_ArpEntry
 public import FictionetEngineLink.Groups.types_IpFields

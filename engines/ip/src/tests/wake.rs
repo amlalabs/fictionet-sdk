@@ -278,7 +278,7 @@ fn an_ipv6_error_waits_until_its_credit_is_due() {
         };
         let mut early = build(seed);
         let mut on_time = build(seed);
-        if early.icmp.len() == 0 {
+        if early.icmp.is_empty() {
             assert_eq!(early.credit_due(), None);
             continue;
         }

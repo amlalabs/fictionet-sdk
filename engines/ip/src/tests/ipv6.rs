@@ -599,7 +599,7 @@ fn interleaved_fragments_rebuild_the_first_headers_and_every_upper_layer_octet()
         let mut completed = [false; 2];
         for (which, packet) in arrivals {
             v6_step(&mut e, Message::Packet6(buf(packet), false));
-            if !e.received.is_empty() || e.icmp.len() != 0 {
+            if !e.received.is_empty() || !e.icmp.is_empty() {
                 assert!(!completed[which]);
                 v6_reassembled(&mut e, &expected[which], positions[which], kinds[which]);
                 completed[which] = true;
