@@ -194,12 +194,16 @@ pub(super) fn field_section(section: &[u8], rows: &mut [Row], count: usize) -> S
     let mut after_field = false;
     let mut i = 0usize;
     while i < count {
-        let mut line = row(rows, i);
-        let shape = field_line(section, &mut line);
+        let mut shape = Shape::Bad;
+        let mut known = 0u8;
+        if let Some(line) = rows.get_mut(i) {
+            shape = field_line(section, line);
+            out.bare_cr |= line.bare_cr;
+            known = line.known;
+        }
         let number = i.wrapping_add(1) as u32;
-        out.bare_cr |= line.bare_cr;
         match shape {
-            Shape::Field => link(&mut out, rows, line.known as usize, number),
+            Shape::Field => link(&mut out, rows, known as usize, number),
             Shape::WsBeforeColon => out.ws_colon = true,
             Shape::Continuation => {
                 out.continuation = true;
@@ -209,7 +213,6 @@ pub(super) fn field_section(section: &[u8], rows: &mut [Row], count: usize) -> S
             Shape::Bad => out.bad = true,
         }
         after_field = !matches!(shape, Shape::Continuation);
-        set_row(rows, i, line);
         i = number as usize;
     }
     out
