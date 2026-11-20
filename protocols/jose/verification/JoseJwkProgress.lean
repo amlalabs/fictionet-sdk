@@ -82,14 +82,27 @@ private theorem snapshot_public_members_return {capacity : Usize} {source : Slic
   obtain ⟨c, crvRun⟩ := snapshot_member_eq_returns (fieldName := crv) (expected := ed25519) parsed
   obtain ⟨selected, xRun⟩ := snapshot_member_returns (query := x) parsed
   dsimp only [alg, ed25519, kty, okp, crv, x] at algRun ktyRun crvRun xRun
-  simp only [jwk.public_members, lift, bind_ok, algRun, ktyRun, crvRun, xRun]
+  have useReturns : ∃ status, jwk.key_use
+      (indexed.IndexedObject.Insts.Fictionet_proto_joseJsonJsonObject capacity) doc source = ok status := by
+    let useName := Array.to_slice (Array.make 3#usize [117#u8, 115#u8, 101#u8])
+    let operationsName := Array.to_slice
+      (Array.make 7#usize [107#u8, 101#u8, 121#u8, 95#u8, 111#u8, 112#u8, 115#u8])
+    obtain ⟨use, useRun⟩ := snapshot_member_returns (query := useName) parsed
+    obtain ⟨operations, operationsRun⟩ := snapshot_member_returns (query := operationsName) parsed
+    dsimp only [useName, operationsName] at useRun operationsRun
+    cases use <;> cases operations <;> simp [jwk.key_use, lift, useRun, operationsRun]
+  obtain ⟨allowed, useRun⟩ := useReturns
+  simp only [jwk.public_members, useRun, bind_ok, core.result.Result.Insts.CoreOpsTry.branch]
+  cases allowed with
+  | Err error => simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+  | Ok _ =>
+  simp only [lift, bind_ok, algRun, ktyRun, crvRun, xRun]
   cases a <;> cases k <;> cases c <;> simp
   cases selected with
   | none => simp
   | some index =>
     obtain ⟨status, keyRun⟩ := snapshot_decode_key_returns index parsed
-    cases status <;> simp [keyRun, core.result.Result.Insts.CoreOpsTry.branch,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+    cases status <;> simp [keyRun, core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
 
 /-- Both JWK entry points return ordinary Rust results on every input
 and capacity, including when a key is malformed or too long. -/

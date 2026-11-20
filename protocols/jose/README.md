@@ -22,7 +22,8 @@ of fractional and exponential NumericDates.
 | [RFC 7519 §§4.1.4–4.1.6](https://www.rfc-editor.org/rfc/rfc7519.html#section-4.1.4) | NumericDates are JSON numbers, including fractions. The current time must precede a present expiry and be at or after a present not-before time. The recipient may allow a small clock skew. | `NumberValue`, `ClaimsValid`, `DateValidWithLeeway` |
 | [RFC 7519 §4.1.7](https://www.rfc-editor.org/rfc/rfc7519.html#section-4.1.7) | The JWT identifier is a string. Issuance must make accidental reuse negligibly likely and prevent collisions across issuers when the application uses multiple issuers. | `TextValue`, `ClaimsGrammar` cover the wire shape. Issuance and replay are application policy. |
 | [RFC 7519 §§5.2, 7.2](https://www.rfc-editor.org/rfc/rfc7519.html#section-7.2) | A nested JWT goes through another JOSE validation step. A direct signed JWT requires a validated JWS, a decoded claims object, and the recipient's claims checks. | `DirectJwtContent`, `DirectSignedJwtValidation`, `typed_jwt_refines` |
-| [RFC 7517 §§4, 4.1, 4.4](https://www.rfc-editor.org/rfc/rfc7517.html#section-4), [RFC 8037 §2](https://www.rfc-editor.org/rfc/rfc8037.html#section-2) | An Ed25519 key uses `kty=OKP`, `crv=Ed25519`, and a 32-byte base64url public value `x`. A private JWK also contains the 32-byte seed `d`. RFC 7517 makes `alg` optional. | `Ed25519Okp`, `JwkGrammar` |
+| [RFC 7517 §§4, 4.1, 4.4](https://www.rfc-editor.org/rfc/rfc7517.html#section-4), [RFC 8037 §2](https://www.rfc-editor.org/rfc/rfc8037.html#section-2) | An Ed25519 key uses `kty=OKP`, `crv=Ed25519`, and a 32-byte base64url public value `x`. A private JWK also contains the 32-byte seed `d`. RFC 7517 makes `alg` optional. A parser rejects duplicate member names or keeps the last occurrence. The codec selects rejection. | `Ed25519Okp`, `JwkValidation`, `JwkGrammar`, `jwk_validation_refines` |
+| [RFC 7517 §§4.2–4.3](https://www.rfc-editor.org/rfc/rfc7517.html#section-4.3) | `use` is a string and `key_ops` is an array of distinct strings. The two members should not be used together and must agree when they are. The codec refuses a key that has both. | `KeyUseProducer`, `UseKeyOpsConsistent`, `SingleKeyUse`, `single_key_use_consistent`, `translated_key_use` |
 | [RFC 9864 §2.2](https://www.rfc-editor.org/rfc/rfc9864.html#section-2.2), [AAuth -11 §11.3.1](https://www.ietf.org/ietf-ftp/internet-drafts/draft-hardt-oauth-aauth-protocol-11.html#section-11.3.1) | AAuth requires an explicit fully specified key algorithm. This profile accepts only `Ed25519` and rejects `none`, HMAC and `EdDSA`. | `HeaderGrammar`, `JwkGrammar`, `VerifyContract` |
 | [RFC 7638 §§3–3.4](https://www.rfc-editor.org/rfc/rfc7638.html#section-3), [RFC 8037 §§2, A.3](https://www.rfc-editor.org/rfc/rfc8037.html#appendix-A.3) | Hash the UTF-8 JSON holding exactly `crv`, `kty`, and `x` in code point order with no whitespace. A private key has the thumbprint of its public part. The application selects the hash. The codec interface selects SHA-256 and outputs its base64url representation. | `thumbprintInput`, `thumbprintDigest`, `thumbprint` |
 
@@ -30,7 +31,7 @@ The verifier contract uses core's RFC 8032 verification equation. The two
 equations allowed by §5.1.7 are named in Lean. The Rust API leaves their
 implementation to the caller and the model assumes no unforgeability property.
 The application performs issuer and subject checks, audience and time policy,
-URI syntax checks, replay policy, and optional JWK usage-metadata checks before
+URI syntax checks, replay policy, and any use it makes of JWK usage metadata before
 using authenticated data for authorization.
 
 The bounds apply to the configured I-JSON profile of the shared JSON crate.
@@ -136,7 +137,7 @@ A successful key copy preserves the decoded ASCII spelling. The shared
 base64url decoder relates that spelling to the 32 returned bytes of the
 public key or optional seed. The translated JWK entry points accept exactly
 the typed OKP grammar over the configured JSON object's semantic members.
-`shared_decoded_jwk_wire_refines` proves the RFC 8037 grammar directly
+`shared_decoded_jwk_wire_refines` proves RFC 7517 validation and the RFC 8037 grammar directly
 over the source bytes with the same public key and optional seed.
 `shared_jwk_wire_acceptance` and `shared_public_jwk_wire_acceptance`
 characterize acceptance over the independent bounded wire grammar. The
