@@ -1090,3 +1090,131 @@ fn tcp_options_read_fictionet(bencher: Bencher<'_, '_>, case: usize) {
         |()| read_options(black_box(bytes)),
     );
 }
+
+// The UDP header twice: `UdpHeader` above as `layout!` writes it (a
+// field-by-field record parser), and here as `layout_fixed!` writes it (the
+// shared `Gathered` parser over the struct's own decode, encode and rule).
+// Same fields, same rule, same API.
+
+fictionet_codec::layout_fixed! {
+    struct UdpFixed else Error {
+        source: u16 be,
+        destination: u16 be,
+        length: u16 be where { length >= 8, else Error::Length },
+        checksum: u16 be,
+    }
+}
+
+fn udp_sum(source: u16, destination: u16, length: u16, checksum: u16) -> u64 {
+    u64::from(source) + u64::from(destination) + u64::from(length) + u64::from(checksum)
+}
+
+fn udp_expected() -> u64 {
+    udp_sum(12345, 53, 36, 0xabcd)
+}
+
+fn udp_record_sum(value: UdpHeader) -> u64 {
+    udp_sum(
+        value.source,
+        value.destination,
+        value.length,
+        value.checksum,
+    )
+}
+
+fn udp_fixed_sum(value: UdpFixed) -> u64 {
+    udp_sum(
+        value.source,
+        value.destination,
+        value.length,
+        value.checksum,
+    )
+}
+
+fn ether_udp(bytes: &[u8]) -> u64 {
+    let value = etherparse::UdpHeaderSlice::from_slice(bytes).expect("valid UDP header");
+    udp_sum(
+        value.source_port(),
+        value.destination_port(),
+        value.length(),
+        value.checksum(),
+    )
+}
+
+#[divan::bench]
+fn udp_parse_fictionet(bencher: Bencher<'_, '_>) {
+    let parser = UdpHeader::parser();
+    measure(
+        bencher,
+        "udp_parse_fictionet",
+        parser,
+        udp_expected(),
+        |parser| udp_record_sum(parse(parser, black_box(&UDP))),
+    );
+}
+
+#[divan::bench]
+fn udp_parse_fictionet_fixed(bencher: Bencher<'_, '_>) {
+    let parser = UdpFixed::parser();
+    measure(
+        bencher,
+        "udp_parse_fictionet_fixed",
+        parser,
+        udp_expected(),
+        |parser| udp_fixed_sum(parse(parser, black_box(&UDP))),
+    );
+}
+
+#[divan::bench]
+fn udp_read_fictionet(bencher: Bencher<'_, '_>) {
+    let parser = UdpHeader::parser();
+    measure(
+        bencher,
+        "udp_read_fictionet",
+        parser,
+        udp_expected(),
+        |parser| read::<UdpHeader, _>(parser, black_box(&UDP), udp_record_sum),
+    );
+}
+
+#[divan::bench]
+fn udp_read_fictionet_fixed(bencher: Bencher<'_, '_>) {
+    let parser = UdpFixed::parser();
+    measure(
+        bencher,
+        "udp_read_fictionet_fixed",
+        parser,
+        udp_expected(),
+        |parser| read::<UdpFixed, _>(parser, black_box(&UDP), udp_fixed_sum),
+    );
+}
+
+#[divan::bench]
+fn udp_parse_etherparse(bencher: Bencher<'_, '_>) {
+    measure(bencher, "udp_parse_etherparse", (), udp_expected(), |()| {
+        ether_udp(black_box(&UDP))
+    });
+}
+
+#[divan::bench]
+fn udp_emit_fictionet_fixed(bencher: Bencher<'_, '_>) {
+    let value = UdpFixed {
+        source: 12345,
+        destination: 53,
+        length: 36,
+        checksum: 0xabcd,
+    };
+    let mut output = [0; 8];
+    emit::<UdpFixed>(&value, &mut output);
+    assert_eq!(output, UDP);
+    measure(
+        bencher,
+        "udp_emit_fictionet_fixed",
+        output,
+        bytes_sum(&UDP),
+        |output| {
+            emit::<UdpFixed>(black_box(&value), output);
+            bytes_sum(output)
+        },
+    );
+}

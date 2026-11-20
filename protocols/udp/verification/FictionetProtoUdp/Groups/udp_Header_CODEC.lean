@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_udp
 /-- [fictionet_proto_udp::udp::{fictionet_proto_udp::udp::Header}::CODEC]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/udp/src/udp.rs' -/
+    Source: 'codec/src/fixed.rs'; this code is generated from a macro invocation in: 'protocols/udp/src/udp.rs' -/
 @[global_simps, irreducible] def udp.Header.CODEC : Unit := ()
 
 end fictionet_proto_udp

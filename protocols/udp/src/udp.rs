@@ -1,6 +1,6 @@
 //! UDP headers after RFC 768. The checksum over the pseudo-header and the
 //! data belongs to the caller.
-use fictionet_codec::{Flaw, layout};
+use fictionet_codec::{Flaw, layout_fixed};
 
 /// The header takes 8 octets (RFC 768 Format).
 pub const HEADER_LEN: usize = 8;
@@ -21,7 +21,7 @@ impl From<Flaw> for Error {
     }
 }
 
-layout! {
+layout_fixed! {
     /// The four 16-bit fields of the header, in network order (RFC 768
     /// Format). Length counts the header and the data.
     pub struct Header else Error {
@@ -99,8 +99,12 @@ mod tests {
             };
             assert!(matches!(Header::emitter(&header, &[]), Err(Error::Length)));
         }
+        // Given all eight octets at once, the parser still stops where
+        // Length ends, as it does taking them one at a time.
+        let mut piece = Piece::new([0u8; 8]);
         let mut parser = Header::parser();
-        parser.step(Time(0), &mut Piece::new([0u8; 8]));
+        parser.step(Time(0), &mut piece);
+        assert_eq!(piece.len(), 2);
         assert!(matches!(
             fictionet_core::Source::next(&mut parser),
             Some(Err(Error::Length))

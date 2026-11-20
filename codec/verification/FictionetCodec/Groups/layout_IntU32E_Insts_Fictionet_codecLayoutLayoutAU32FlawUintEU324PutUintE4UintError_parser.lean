@@ -5,12 +5,12 @@ public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.emit_PutUint
 public import FictionetCodec.Groups.parse_Endian
 public import FictionetCodec.Groups.error_Flaw
+public import FictionetCodec.Groups.layout_Int
 public import FictionetCodec.Groups.parse_UintError
 public import FictionetCodec.Groups.layout_Layout
 public import FictionetCodec.Groups.parse_Uint
 public import FictionetCodec.Groups.parse_Uint_new
 public import FictionetCodec.Groups.parse_narrow
-public import FictionetCodec.Groups.layout_Int
 public import FictionetCodec.Groups.U32_Insts_Fictionet_codecParseNumber_narrow
 public import FictionetCodec.Groups.layout_IntU32E_Insts_Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError_EMPTY
 public import FictionetCodec.Groups.layout_IntU32E_Insts_Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError_read

@@ -1,4 +1,4 @@
-import Records.Parts
+import CodecMeaning.Parts
 import CodecMeaning.Fields
 import CodecMeaning.RecordRead
 import FictionetProtoLink

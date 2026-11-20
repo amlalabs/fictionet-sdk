@@ -6,7 +6,7 @@ public import FictionetCodec.Groups.parse_Uint
 public import FictionetCodec.Groups.parse_Number
 public import FictionetCodec.Groups.parse_narrow
 public import FictionetCodec.Groups.U8_Insts_Fictionet_codecParseNumber_narrow
-public import FictionetCodec.Groups.parse_Be
+public import FictionetCodec.Groups.parse_Be_Insts_Fictionet_codecParseEndian_push
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
