@@ -46,7 +46,8 @@ def ZeroOk (k : Key) (z : Zero) : Prop :=
 def SlotOk (e : Key × Reassembly) : Prop :=
   (∀ z, e.2.zero = some z → ZeroOk e.1 z) ∧ (∀ f ∈ e.2.fragments, f.ecn < 4) ∧
   (∀ f ∈ e.2.fragments, f.finish ≤ 65535) ∧
-  (∀ n, e.2.last = some n → ∀ f ∈ e.2.fragments, f.finish ≤ n)
+  (∀ n, e.2.last = some n → ∀ f ∈ e.2.fragments, f.finish ≤ n) ∧
+  (∀ a b c, e.1 = .v6 a b c → e.2.fragments.Pairwise (fun x y => ¬ Overlap x y))
 
 def SlotsOk (s : Machine) : Prop := ∀ e ∈ s.slots, SlotOk e
 
@@ -73,7 +74,7 @@ theorem slotsOk_put_none {s : Machine} (k : Key) (ok : SlotsOk s) : SlotsOk (s.p
   slotsOk_put k none ok (fun _ eq => by cases eq)
 
 theorem slotOk_abandon (k : Key) (r : Reassembly) : SlotOk (k, abandon r) := by
-  refine ⟨?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · intro z stored
     cases stored
   · intro f mem
@@ -82,6 +83,8 @@ theorem slotOk_abandon (k : Key) (r : Reassembly) : SlotOk (k, abandon r) := by
     cases mem
   · intro n known
     cases known
+  · intro a b c _
+    exact List.Pairwise.nil
 
 theorem accumulate_zero {now : Nat} {old : Option Reassembly} {g : Fragment}
     {z : Option Zero} {zz : Zero} (h : (accumulate now old g z).zero = some zz) :
@@ -148,7 +151,7 @@ theorem accumulate_ends {s : Machine} (ok : SlotsOk s) (k : Key) (g : Fragment)
       unfold FinalEnd at known
       split at known
       · rcases mem with held | added
-        · exact (lookup_slotOk ok found).2.2.2 n known f held
+        · exact (lookup_slotOk ok found).2.2.2.1 n known f held
         · subst f
           exact (fit.1 n known).1
       · rename_i last
@@ -161,12 +164,27 @@ theorem accumulate_ends {s : Machine} (ok : SlotsOk s) (k : Key) (g : Fragment)
 theorem slotOk_accumulate {s : Machine} (ok : SlotsOk s) (k : Key) (g : Fragment)
     (z : Option Zero) (ecn : g.ecn < 4) (zero : ∀ zz, z = some zz → ZeroOk k zz)
     (finish : g.finish ≤ 65535)
-    (ends : ∀ r, s.lookup k = some r → EndFits r.fragments r.last g) :
-    SlotOk (k, accumulate s.now (s.lookup k) g z) :=
-  ⟨zeroOk_accumulate ok k g z zero,
+    (ends : ∀ r, s.lookup k = some r → EndFits r.fragments r.last g)
+    (apart : ∀ a b c, k = .v6 a b c → ∀ r, s.lookup k = some r →
+      ∀ old ∈ r.fragments, ¬ Overlap old g) :
+    SlotOk (k, accumulate s.now (s.lookup k) g z) := by
+  refine ⟨zeroOk_accumulate ok k g z zero,
     accumulate_fragments ok k g z (fun f => f.ecn < 4) (fun _ slot => slot.2.1) ecn,
     accumulate_fragments ok k g z (fun f => f.finish ≤ 65535) (fun _ slot => slot.2.2.1) finish,
-    accumulate_ends ok k g z ends⟩
+    accumulate_ends ok k g z ends, ?_⟩
+  intro a b c hk
+  cases found : s.lookup k with
+  | none =>
+    simp only [accumulate]
+    exact List.pairwise_singleton _ _
+  | some r =>
+    simp only [accumulate]
+    refine List.pairwise_append.mpr ⟨(lookup_slotOk ok found).2.2.2.2 a b c hk,
+      List.pairwise_singleton _ _, ?_⟩
+    intro x hx y hy
+    rw [List.mem_singleton] at hy
+    subst hy
+    exact apart a b c hk r found x hx
 
 /-! ## The stored offset-zero fragments -/
 
@@ -326,6 +344,7 @@ theorem receive4_slotsOk {cfg : Config} {s s' : Machine} {p : List UInt8} {b : L
       cases eq
       exact slotOk_accumulate ok _ _ _ (piece4_ecn _ ‹Shaped4 _ _›)
         (zeroIf4_ok cfg _ _ ‹WellFormed4 _› ‹Clean4 _›) (by omega) ends
+        (fun a b c h => by simp [key4] at h)
   | irregularAbandon | ecnConflict | finishOversize =>
       exact slotsOk_of_slots rfl (slotsOk_put_none _ ok)
   | badOption | sourceRouteFailed => exact slotsOk_of_slots (by simp) ok
@@ -362,6 +381,7 @@ theorem receive6_slotsOk {cfg : Config} {s s' : Machine} {p : List UInt8}
         (zeroIf6_ok cfg lm (piece6 p limit fp) (by omega) before inside lim
           (queueable_zero_small queueable))
         (queueable_finish queueable) (fun r found => (clean r found).2.2)
+        (fun _ _ _ _ r found old mem => (clean r found).2.1 old mem)
   | finish s s' p limit nh position field first lm fragmented fp f n z out code walked queueable
       fits room clean done sized reassembled ecn chosen rest ih =>
       obtain ⟨after, before, inside⟩ :=
