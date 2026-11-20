@@ -28,6 +28,8 @@ remain with the owners specified below.
 | 9112 9.2 | Keep requests in transmission order; associate each response with the first request without a final response. | `beginRequest`, `decoderMethod`, `Move.clientInterim`, `Move.clientFinal` |
 | 9112 9.2 | With no outstanding request, data is not a valid response. | `Move.extra`, `Move.clientFinal` |
 | 9112 9.3 | A client without persistence sends close on every request. | codec sender contract: `Http1Spec.RequestSendOk` |
+| 9110 2.3 | Parse and process element lengths at least as long as those generated in other messages. | `SendFacts.ownLimits`, `Interface.Obligations.ownLimits`, `Interface.RequestCtxOk`, `Interface.ResponseCtxOk`; codec sender contract: `Http1Spec.SectionWithin` |
+| 9110 4.2.2 | A client secures its requests for an https resource before they are communicated. | `SendFacts.secured`, `Interface.RequestCtxOk`; codec sender contract: `Http1Spec.RequestSendOk` |
 | 9112 9.3 | A server without persistence sends close on every noninformational response. | codec sender contract: `Http1Spec.ResponseSendOk`; `withClose`, `startResponse` |
 | 9112 9.3 | Read the full request or close after responding; read the full response before connection reuse. | `Move.serverHead`, `Move.clientFinal`, `finishReceive`, `Move.serverFinal` |
 | 9112 9.3.2 | Send responses in request order. | `Move.serverInterim`, `Move.serverFinal`, `Move.sendError` |
@@ -2128,7 +2130,36 @@ per connection (Rust: the encoder's configuration). It is a parameter of
 * `layerBelow`, `prefers`, `upgradeAcceptable`: the server's protocol order and
   the protocols it accepts (RFC 9110 7.8, 15.5.22).
 * `clientNeedsDowngrade`: the server knows or suspects that the client of this
-  request cannot process HTTP/1.1 responses (RFC 9112 2.3). -/
+  request cannot process HTTP/1.1 responses (RFC 9112 2.3).
+* `ownLimits`: the size limits of this endpoint's own decoder (RFC 9110 2.3).
+  `Obligations.ownLimits` holds it to the decoder configuration, so the
+  encoder generates no field line, header section or trailer section longer
+  than the decoder of the same endpoint holds.
+* `secured`: a client's connection is secured for the origin of the requests
+  sent on it, TLS below with the server authenticated, before any request is
+  written (RFC 9110 4.2.2, 4.3.4). From the owner that established the
+  connection.
+* `requestLengthKnown`, `originAcceptsContent`, `anticipatesContent`: for a
+  request, its body length is known in advance (RFC 9112 6.3); the origin
+  server has indicated that content in this GET, HEAD or DELETE request has a
+  purpose (RFC 9110 9.3.1, 9.3.2, 9.3.5); the methods beyond POST and PUT that
+  give content a meaning (RFC 9110 8.6).
+* `challengeApplies`, `allowedMethods`: for the request a 401 or 405 answers,
+  the WWW-Authenticate values that hold a challenge applicable to its target
+  resource (RFC 9110 15.5.2) and the methods that resource supports (15.5.6).
+* `fieldsIn200`, `representationHeader`, `multipleParts`, `singleRangeRequest`,
+  `boundaryParam`: for a 206 or 304, the names of the fields the 200 (OK)
+  response to the same request would carry, the representation header fields
+  beyond the known ones, whether the 206 transfers multiple parts, whether the
+  request asked for a single range, and the Content-Type values that carry a
+  boundary parameter (RFC 9110 15.3.7, 15.3.7.1, 15.3.7.2, 15.4.5, 14.6).
+* `putSavedUnchanged`: the representation data of this PUT request was saved
+  without transformation (RFC 9110 9.3.4).
+* `responseLengthKnown`: the length of the content of the application's
+  response to this request is known when its head is generated (RFC 9112 6.3).
+* `fieldsAsGet`: for a HEAD request, the header fields with these names are
+  the ones the server would send for GET, less those determined only while
+  generating the content (RFC 9110 9.3.2). -/
 structure SendFacts where
   listBased : Bytes → Bool
   connectionSpecific : Bytes → Bool
@@ -2143,6 +2174,21 @@ structure SendFacts where
   prefers : Bytes → Bytes → Bool
   upgradeAcceptable : List Bytes
   clientNeedsDowngrade : Request → Bool
+  ownLimits : Http1Spec.Limits
+  secured : Bool
+  requestLengthKnown : Request → Bool
+  originAcceptsContent : Request → Bool
+  anticipatesContent : Bytes → Bool
+  challengeApplies : Request → Bytes → Bool
+  allowedMethods : Request → List Bytes
+  fieldsIn200 : Request → List Bytes
+  representationHeader : Bytes → Bool
+  multipleParts : Request → Bool
+  singleRangeRequest : Request → Bool
+  boundaryParam : Bytes → Bool
+  putSavedUnchanged : Request → Bool
+  responseLengthKnown : Request → Bool
+  fieldsAsGet : Request → List Bytes → Bool
 
 /-- RFC 9112 3.2, 6.1, 6.3, 9.3; RFC 9110 6.2, 6.5.1, 7.6.1, 9.3.8, 10.1.1: the
 context a request is encoded in comes from this connection, not chosen to
@@ -2151,8 +2197,18 @@ persistent connections (`Persists`, `closesResponse`), so `persistent` is true
 (RFC 9112 9.3). Only `targetUri` and `serverWide` are left to the encoder: the
 request's own Host and request-target determine them up to what the wire does
 not show (RFC 9112 3.2-3.2.4), so no choice of them admits a request that
-another choice would not. -/
-def RequestCtxOk (cfg : Config) (sf : SendFacts) (s : State) (wait : Bool)
+another choice would not. `r` is the request being encoded.
+
+* `secured`, `ownLimits`: the connection's (RFC 9110 4.2.2, 2.3).
+* `closesAfter`: false. This engine intends no closure that a request does
+  not state: it closes after a response only where the request or the response
+  says so (`closesResponse`), and any other closure (timeout, the
+  application's close, an error) has a cause that arises after the request was
+  generated (RFC 9112 9.6).
+* `lengthKnown`, `originAcceptsContent`, `anticipatesContent`: the
+  application's facts for this request (RFC 9112 6.3; RFC 9110 8.6, 9.3.1,
+  9.3.2, 9.3.5). -/
+def RequestCtxOk (cfg : Config) (sf : SendFacts) (s : State) (wait : Bool) (r : Request)
     (ctx : Http1Spec.ClientSendCtx) : Prop :=
   ctx.peerIs11 = (cfg.peerKnown11 || s.peer11) ∧ ctx.waitsFor100 = wait ∧
   ctx.persistent = true ∧ ctx.toProxy = sf.toProxy ∧
@@ -2160,7 +2216,11 @@ def RequestCtxOk (cfg : Config) (sf : SendFacts) (s : State) (wait : Bool)
   ctx.trailerAllowed = sf.trailerAllowed ∧ ctx.connectionSpecific = sf.connectionSpecific ∧
   ctx.endToEnd = sf.endToEnd ∧
   ctx.serverRejectedHigherVersion = sf.serverRejectedHigherVersion ∧
-  ctx.sensitiveField = sf.sensitiveField
+  ctx.sensitiveField = sf.sensitiveField ∧
+  ctx.secured = sf.secured ∧ ctx.ownLimits = sf.ownLimits ∧ ctx.closesAfter = false ∧
+  ctx.lengthKnown = sf.requestLengthKnown r ∧
+  ctx.originAcceptsContent = sf.originAcceptsContent r ∧
+  ctx.anticipatesContent = sf.anticipatesContent
 
 /-- RFC 9112 2.3, 9.3; RFC 9110 6.5.1, 6.6.1, 7.6.1, 7.8, 8.6, 10.1.1, 15.2: the
 context a response is encoded in is the request it answers, this connection's
@@ -2174,7 +2234,16 @@ clock, the application's facts and `SendFacts`; every field is fixed.
   so its length; otherwise the application's `SendFacts.getLength` (RFC 9110 8.6).
 * `honorsRequest`: the application's `upgradeHonors` for this request (RFC 9110
   7.8), as `UpgradeAllowed` uses it.
-* `persistent`: true, as for requests (RFC 9112 9.3). -/
+* `persistent`: true, as for requests (RFC 9112 9.3).
+* `ownLimits`: the connection's (RFC 9110 2.3).
+* `challengeApplies`, `allowedMethods`, `fieldsIn200`, `representationHeader`,
+  `multipleParts`, `singleRangeRequest`, `boundaryParam`, `putSavedUnchanged`:
+  the application's facts for the request answered (RFC 9110 9.3.4, 15.3.7,
+  15.4.5, 15.5.2, 15.5.6).
+* `lengthKnown`: an engine error response has no content, so its length is
+  known; otherwise the application's `responseLengthKnown` (RFC 9112 6.3).
+* `fieldsAsGet`: an engine error response has the same fields whatever the
+  method; otherwise the application's `fieldsAsGet` (RFC 9110 9.3.2). -/
 def ResponseCtxOk (cfg : Config) (facts : ApplicationFacts) (sf : SendFacts) (s : State)
     (e : Exchange) (ctx : Http1Spec.ServerSendCtx) : Prop :=
   ctx.method = e.request.method ∧ ctx.requestVersion = e.request.version ∧
@@ -2189,7 +2258,18 @@ def ResponseCtxOk (cfg : Config) (facts : ApplicationFacts) (sf : SendFacts) (s 
   ctx.endToEnd = sf.endToEnd ∧ ctx.layerBelow = sf.layerBelow ∧ ctx.prefers = sf.prefers ∧
   ctx.upgradeAcceptable = sf.upgradeAcceptable ∧
   ctx.clientNeedsDowngrade = sf.clientNeedsDowngrade e.request ∧
-  ∀ ps, ctx.honorsRequest ps = true ↔ facts.upgradeHonors e.request ps
+  (∀ ps, ctx.honorsRequest ps = true ↔ facts.upgradeHonors e.request ps) ∧
+  ctx.ownLimits = sf.ownLimits ∧
+  ctx.challengeApplies = sf.challengeApplies e.request ∧
+  ctx.allowedMethods = sf.allowedMethods e.request ∧
+  ctx.fieldsIn200 = sf.fieldsIn200 e.request ∧
+  ctx.representationHeader = sf.representationHeader ∧
+  ctx.multipleParts = sf.multipleParts e.request ∧
+  ctx.singleRangeRequest = sf.singleRangeRequest e.request ∧
+  ctx.boundaryParam = sf.boundaryParam ∧
+  ctx.putSavedUnchanged = sf.putSavedUnchanged e.request ∧
+  ctx.lengthKnown = (e.error.isSome || sf.responseLengthKnown e.request) ∧
+  ∀ ns, ctx.fieldsAsGet ns = (e.error.isSome || sf.fieldsAsGet e.request ns)
 
 /-- RFC 9110 3.3: the context a response is encoded in comes from the request it
 answers and the clock. Two states that differ in every other request, earlier or
@@ -2406,7 +2486,7 @@ inductive Encodes {ε : Type} (cfg : Config) (facts : ApplicationFacts) (sf : Se
   | request {r : Request} {kind : BodyKind} {ctx : Http1Spec.ClientSendCtx} {h : Bytes}
       {w w' : Option ε} {outs : List TransportOut} :
       r.content = [] → r.trailers = [] →
-      RequestCtxOk cfg sf s wait ctx → enc.request ctx r kind = some (h, w) →
+      RequestCtxOk cfg sf s wait r ctx → enc.request ctx r kind = some (h, w) →
       Encodes cfg facts sf enc s wait w outs w' →
       Encodes cfg facts sf enc s wait none (.writeRequest r kind :: outs) w'
   | response {e : Exchange} {rest : List Exchange} {r : Response} {kind : BodyKind}
@@ -2532,7 +2612,7 @@ theorem requestHeadTaken {dec : Http1Spec.Interface.Decoder}
     (hp : ∀ p ∈ pieces, p ≠ [])
     (ho : Http1Spec.Interface.headOnly kind = true → pieces = [] ∧ trailers = [])
     (hf : Http1Spec.Framing Http1Spec.strictChoices ⟨true, [], 0, r.headers⟩ (.ok kind))
-    (hs : Http1Spec.RequestSendOk ctx
+    (hs : Http1Spec.RequestSendRecommended ctx
       { r with content := Http1Spec.concat pieces, trailers } bytes) :
     enc.request ctx r kind ≠ none := by
   intro hn
@@ -2564,6 +2644,12 @@ configuration, and the encoder it writes through. -/
 structure Obligations (cfg : Config) (facts : ApplicationFacts) (sf : SendFacts)
     (dcfg : Http1Spec.Interface.DecoderConfig) (dec : Http1Spec.Interface.Decoder)
     {ε : Type} (enc : Http1Spec.Interface.Encoder ε) {σ : Type} (impl : Engine σ ε) : Prop where
+  /-- RFC 9110 2.3: "a recipient MUST be able to parse and process protocol
+  element lengths that are at least as long as the values that it generates for
+  those same protocol elements in other messages." The limits every head and
+  trailer section is encoded within (`RequestCtxOk`, `ResponseCtxOk`,
+  `Http1Spec.SectionWithin`) are the limits of this endpoint's own decoder. -/
+  ownLimits : sf.ownLimits = dcfg.limits
   /-- RFC 9112 9.1: construction after establishment, for either side, with
   any recovery the owner carries over, between messages. -/
   start : ∀ server recovery, impl.view (impl.start server recovery) = initial server recovery ∧
