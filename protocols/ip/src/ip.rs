@@ -474,6 +474,10 @@ pub struct PutIpv4 {
 }
 
 impl PutIpv4 {
+    /// Inlined across crates: the emitter it gives is then built where the
+    /// caller keeps it, not returned through memory whose small stores the
+    /// caller's whole-value copy would wait on.
+    #[inline]
     pub fn new(header: Ipv4, backing: &[u8]) -> Result<Self, Error> {
         let options = header.options.of(backing).ok_or(Error::Span)?;
         if options.len() > 40 || !options.len().is_multiple_of(4) || header.fragment_offset > 0x1fff
