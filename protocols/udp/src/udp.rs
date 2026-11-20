@@ -99,8 +99,12 @@ mod tests {
             };
             assert!(matches!(Header::emitter(&header, &[]), Err(Error::Length)));
         }
+        // Given all eight octets at once, the parser still stops where
+        // Length ends, as it does taking them one at a time.
+        let mut piece = Piece::new([0u8; 8]);
         let mut parser = Header::parser();
-        parser.step(Time(0), &mut Piece::new([0u8; 8]));
+        parser.step(Time(0), &mut piece);
+        assert_eq!(piece.len(), 2);
         assert!(matches!(
             fictionet_core::Source::next(&mut parser),
             Some(Err(Error::Length))
