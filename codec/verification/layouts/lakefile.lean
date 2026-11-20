@@ -10,7 +10,6 @@ require codecProofs from ".."
 require wirePrelude from "../prelude"
 require codecMeaning from "../meaning"
 require protoQuic from "../../../protocols/quic/verification"
-require protoSsh from "../../../protocols/ssh/verification"
 require protoTls from "../../../protocols/tls/verification"
 
 package codecLayouts where

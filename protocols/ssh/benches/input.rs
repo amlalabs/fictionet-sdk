@@ -5,8 +5,8 @@
 
 use divan::Bencher;
 use fictionet_bench_support::Bench;
+use fictionet_codec::Fed;
 use fictionet_codec::parse::Span;
-use fictionet_codec::{Fed, Layout};
 use fictionet_core::{Piece, SM, Source, Time};
 use fictionet_proto_ssh::ident::{self, IdentError, IdentMode};
 use fictionet_proto_ssh::packet::{self, Framing, NoMac};
@@ -47,10 +47,8 @@ fn seal(bytes: &mut [u8], payload_len: usize) -> Option<usize> {
     )
 }
 
-fn message(bytes: &[u8]) -> Option<Result<Fed<Message>, fictionet_proto_ssh::ssh::Error>> {
-    let mut parser = Message::parser();
-    parser.step(Time(0), &mut Piece::new(bytes));
-    parser.next()
+fn message(bytes: &[u8]) -> bool {
+    Message::parse(bytes).is_ok()
 }
 
 /// The old line reader on a whole identification line.
@@ -227,7 +225,7 @@ fn payload(name: &str) -> Vec<u8> {
             kex
         }
     };
-    assert!(matches!(message(&bytes), Some(Ok(Fed::Last(_)))));
+    assert!(message(&bytes));
     assert!(reference(name)(&bytes));
     bytes
 }
@@ -253,7 +251,7 @@ fn current_decode(bencher: Bencher<'_, '_>, name: &str) {
         .case(name)
         .bytes(payload.len())
         .run(|| {
-            if !matches!(message(black_box(&payload)), Some(Ok(Fed::Last(_)))) {
+            if !message(black_box(&payload)) {
                 wrong += 1;
             }
         });

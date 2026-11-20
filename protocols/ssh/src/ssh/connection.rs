@@ -9,18 +9,18 @@
 //! signals and exits.
 //!
 //! Input ends at the transport payload boundary. Unknown named requests
-//! retain spans through that boundary. The caller owns channels, windows,
-//! authorization and process execution. Names are matched incrementally;
-//! payloads stay in the caller's input.
+//! keep spans of their name and of the rest of the payload. The caller owns
+//! channels, windows, authorization and process execution. Payloads stay
+//! in the caller's input.
 
-use crate::ssh::{Boolean, Error, Language, MAX_PAYLOAD, Octets, ServiceName, Utf8};
-use fictionet_codec::emit::{PutArray, PutBytes, PutUint};
-use fictionet_codec::layout::{Layout, ToEnd, span_at};
-use fictionet_codec::parse::Bytewise;
-use fictionet_codec::parse::{Be, Seq, Span, rest};
-use fictionet_codec::view::{Name, Place, Value, View};
-use fictionet_codec::{Emit, Fed, Flaw, Parse, layout};
-use fictionet_core::{Piece, SM, Source, Time};
+use crate::ssh::{
+    Boolean, Content, Error, MAX_PAYLOAD, byte, field, fits, fixed, part, put, put_byte, put_field,
+    put_string, put_uint32, same, to_end, uint32,
+};
+use fictionet_codec::Flaw;
+use fictionet_codec::parse::Span;
+use fictionet_pz::network_endian::U32;
+use fictionet_pz::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
 
 /// Extended data type for channel standard error.
 pub const STDERR: u32 = 1;
@@ -29,143 +29,364 @@ pub const HOSTKEYS: &str = "hostkeys-00@openssh.com";
 /// For extras: OpenSSH host key proofs, outside RFC 4254.
 pub const HOSTKEYS_PROVE: &str = "hostkeys-prove-00@openssh.com";
 
-layout! {
-    /// Terminal size in character cells and pixels.
-    pub struct Dimensions {
-        /// Width in character columns.
-        columns: u32 be,
-        /// Height in character rows.
-        rows: u32 be,
-        /// Width in pixels.
-        pixel_width: u32 be,
-        /// Height in pixels.
-        pixel_height: u32 be,
+/// Terminal size in character cells and pixels.
+#[derive(
+    FromBytes, IntoBytes, KnownLayout, Immutable, Unaligned, Clone, Copy, Debug, PartialEq, Eq,
+)]
+#[repr(C)]
+pub struct Dimensions {
+    /// Width in character columns.
+    pub columns: U32,
+    /// Height in character rows.
+    pub rows: U32,
+    /// Width in pixels.
+    pub pixel_width: U32,
+    /// Height in pixels.
+    pub pixel_height: U32,
+}
+
+/// Common fields of a global request.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GlobalHead {
+    /// Whether the sender requests a reply.
+    pub want_reply: Boolean,
+}
+
+/// Common fields of a channel open request.
+#[derive(
+    FromBytes, IntoBytes, KnownLayout, Immutable, Unaligned, Clone, Copy, Debug, PartialEq, Eq,
+)]
+#[repr(C)]
+pub struct OpenHead {
+    /// Channel identifier allocated by the sender.
+    pub sender: U32,
+    /// Initial receive window in bytes.
+    pub window: U32,
+    /// Largest data packet the sender accepts in bytes.
+    pub max_packet: U32,
+}
+
+/// Common fields of a channel request.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RequestHead {
+    /// Whether the sender requests a reply.
+    pub want_reply: Boolean,
+}
+
+/// Notification of the peer responsible for terminal flow control.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct XonXoff {
+    /// Whether the client may perform flow control.
+    pub client: Boolean,
+}
+
+/// Exit status of the remote process.
+#[derive(
+    FromBytes, IntoBytes, KnownLayout, Immutable, Unaligned, Clone, Copy, Debug, PartialEq, Eq,
+)]
+#[repr(C)]
+pub struct ExitStatus {
+    /// Process exit status.
+    pub status: U32,
+}
+
+/// One encoded terminal mode with an argument (RFC 4254 section 8): an
+/// opcode from 1 through 159, then a uint32.
+#[derive(
+    FromBytes, IntoBytes, KnownLayout, Immutable, Unaligned, Clone, Copy, Debug, PartialEq, Eq,
+)]
+#[repr(C)]
+pub struct TerminalMode {
+    /// Mode opcode from 1 through 159.
+    pub opcode: u8,
+    /// Argument interpreted according to the opcode.
+    pub value: U32,
+}
+
+/// Grants more sending credit on a channel.
+#[derive(
+    FromBytes, IntoBytes, KnownLayout, Immutable, Unaligned, Clone, Copy, Debug, PartialEq, Eq,
+)]
+#[repr(C)]
+pub struct WindowAdjust {
+    /// Channel number allocated by the receiver.
+    pub recipient: U32,
+    /// Number of bytes to add to the send window.
+    pub bytes_to_add: U32,
+}
+
+/// Body shared by messages naming an existing channel.
+#[derive(
+    FromBytes, IntoBytes, KnownLayout, Immutable, Unaligned, Clone, Copy, Debug, PartialEq, Eq,
+)]
+#[repr(C)]
+pub struct Channel {
+    /// Channel number allocated by the receiver.
+    pub recipient: U32,
+}
+
+/// Successful response allocating a forwarding port.
+#[derive(
+    FromBytes, IntoBytes, KnownLayout, Immutable, Unaligned, Clone, Copy, Debug, PartialEq, Eq,
+)]
+#[repr(C)]
+pub struct ForwardingSuccess {
+    /// Port on which forwarding is listening.
+    pub port: U32,
+}
+
+/// Addresses carried when opening a TCP forwarding channel.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TcpIp {
+    /// Target host name or address.
+    pub host: Span,
+    /// Target TCP port.
+    pub port: u32,
+    /// Originator host address.
+    pub originator: Span,
+    /// Originator TCP port.
+    pub originator_port: u32,
+}
+
+impl TcpIp {
+    /// Reads the body at `at`, after the channel type and head.
+    ///
+    /// # Errors
+    ///
+    /// The errors of each field.
+    pub fn parse(source: &[u8], at: usize) -> Result<(Self, usize), Error> {
+        let (host, at) = field(source, at, Content::Binary)?;
+        let (port, at) = uint32(source, at)?;
+        let (originator, at) = field(source, at, Content::Binary)?;
+        let (originator_port, at) = uint32(source, at)?;
+        let value = Self {
+            host,
+            port,
+            originator,
+            originator_port,
+        };
+        Ok((value, at))
+    }
+
+    /// Writes the body at `at`, its spans read from `input`; the offset
+    /// after it.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`Self::parse`], `Shape(Span)`, and `Room`.
+    pub fn write(self, input: &[u8], out: &mut [u8], at: usize) -> Result<usize, Error> {
+        let at = put_field(input, self.host, out, at, Content::Binary)?;
+        let at = put_uint32(out, at, self.port)?;
+        let at = put_field(input, self.originator, out, at, Content::Binary)?;
+        put_uint32(out, at, self.originator_port)
     }
 }
-layout! {
-    /// Addresses carried when opening a TCP forwarding channel.
-    pub struct TcpIp else Error {
-        /// Target host name or address.
-        host: Octets,
-        /// Target TCP port.
-        port: u32 be,
-        /// Originator host address.
-        originator: Octets,
-        /// Originator TCP port.
-        originator_port: u32 be,
+
+/// Address on which the peer should listen for forwarding.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Forward {
+    /// Bind address.
+    pub address: Span,
+    /// Bind port, with zero requesting an allocated port.
+    pub port: u32,
+}
+
+impl Forward {
+    /// Reads the body at `at`, after the request name and head.
+    ///
+    /// # Errors
+    ///
+    /// The errors of each field.
+    pub fn parse(source: &[u8], at: usize) -> Result<(Self, usize), Error> {
+        let (address, at) = field(source, at, Content::Binary)?;
+        let (port, at) = uint32(source, at)?;
+        Ok((Self { address, port }, at))
+    }
+
+    /// Writes the body at `at`, its span read from `input`; the offset
+    /// after it.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`Self::parse`], `Shape(Span)`, and `Room`.
+    pub fn write(self, input: &[u8], out: &mut [u8], at: usize) -> Result<usize, Error> {
+        let at = put_field(input, self.address, out, at, Content::Binary)?;
+        put_uint32(out, at, self.port)
     }
 }
-layout! {
-    /// Address on which the peer should listen for forwarding.
-    pub struct Forward else Error {
-        /// Bind address.
-        address: Octets,
-        /// Bind port, with zero requesting an allocated port.
-        port: u32 be,
+
+/// Originator of a forwarded X11 channel.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct X11 {
+    /// Originator host address.
+    pub originator: Span,
+    /// Originator TCP port.
+    pub originator_port: u32,
+}
+
+impl X11 {
+    /// Reads the body at `at`, after the channel type and head.
+    ///
+    /// # Errors
+    ///
+    /// The errors of each field.
+    pub fn parse(source: &[u8], at: usize) -> Result<(Self, usize), Error> {
+        let (originator, at) = field(source, at, Content::Binary)?;
+        let (originator_port, at) = uint32(source, at)?;
+        let value = Self {
+            originator,
+            originator_port,
+        };
+        Ok((value, at))
+    }
+
+    /// Writes the body at `at`, its span read from `input`; the offset
+    /// after it.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`Self::parse`], `Shape(Span)`, and `Room`.
+    pub fn write(self, input: &[u8], out: &mut [u8], at: usize) -> Result<usize, Error> {
+        let at = put_field(input, self.originator, out, at, Content::Binary)?;
+        put_uint32(out, at, self.originator_port)
     }
 }
-layout! {
-    /// Originator of a forwarded X11 channel.
-    pub struct X11 else Error {
-        /// Originator host address.
-        originator: Octets,
-        /// Originator TCP port.
-        originator_port: u32 be,
+
+/// Request to forward X11 connections.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct X11Request {
+    /// Whether to forward a single connection only.
+    pub single: Boolean,
+    /// Authentication protocol name.
+    pub protocol: Span,
+    /// Hexadecimal authentication cookie.
+    pub cookie: Span,
+    /// X11 screen number.
+    pub screen: u32,
+}
+
+impl X11Request {
+    /// Reads the body at `at`, after the request name and head.
+    ///
+    /// # Errors
+    ///
+    /// The errors of each field.
+    pub fn parse(source: &[u8], at: usize) -> Result<(Self, usize), Error> {
+        let (single, at) = Boolean::parse(source, at)?;
+        let (protocol, at) = field(source, at, Content::Binary)?;
+        let (cookie, at) = field(source, at, Content::Binary)?;
+        let (screen, at) = uint32(source, at)?;
+        let value = Self {
+            single,
+            protocol,
+            cookie,
+            screen,
+        };
+        Ok((value, at))
+    }
+
+    /// Writes the body at `at`, its spans read from `input`; the offset
+    /// after it.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`Self::parse`], `Shape(Span)`, and `Room`.
+    pub fn write(self, input: &[u8], out: &mut [u8], at: usize) -> Result<usize, Error> {
+        let at = self.single.write(out, at)?;
+        let at = put_field(input, self.protocol, out, at, Content::Binary)?;
+        let at = put_field(input, self.cookie, out, at, Content::Binary)?;
+        put_uint32(out, at, self.screen)
     }
 }
-layout! {
-    /// Request to forward X11 connections.
-    pub struct X11Request else Error {
-        /// Whether to forward a single connection only.
-        single: Boolean,
-        /// Authentication protocol name.
-        protocol: Octets,
-        /// Hexadecimal authentication cookie.
-        cookie: Octets,
-        /// X11 screen number.
-        screen: u32 be,
+
+/// Request to set an environment variable for a session.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Env {
+    /// Environment variable name.
+    pub name: Span,
+    /// Value of the variable.
+    pub value: Span,
+}
+
+impl Env {
+    /// Reads the body at `at`, after the request name and head.
+    ///
+    /// # Errors
+    ///
+    /// The errors of each field.
+    pub fn parse(source: &[u8], at: usize) -> Result<(Self, usize), Error> {
+        let (name, at) = field(source, at, Content::Binary)?;
+        let (value, at) = field(source, at, Content::Binary)?;
+        Ok((Self { name, value }, at))
+    }
+
+    /// Writes the body at `at`, its spans read from `input`; the offset
+    /// after it.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`Self::parse`], `Shape(Span)`, and `Room`.
+    pub fn write(self, input: &[u8], out: &mut [u8], at: usize) -> Result<usize, Error> {
+        let at = put_field(input, self.name, out, at, Content::Binary)?;
+        put_field(input, self.value, out, at, Content::Binary)
     }
 }
-layout! {
-    /// Common fields of a global request.
-    pub struct GlobalHead else Error {
-        /// Whether the sender requests a reply.
-        want_reply: Boolean,
+
+/// Request to run a command in a session.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Exec {
+    /// Command bytes supplied by the client.
+    pub command: Span,
+}
+
+impl Exec {
+    /// Reads the body at `at`, after the request name and head.
+    ///
+    /// # Errors
+    ///
+    /// The errors of the string.
+    pub fn parse(source: &[u8], at: usize) -> Result<(Self, usize), Error> {
+        let (command, at) = field(source, at, Content::Binary)?;
+        Ok((Self { command }, at))
+    }
+
+    /// Writes the body at `at`, its span read from `input`; the offset
+    /// after it.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`Self::parse`], `Shape(Span)`, and `Room`.
+    pub fn write(self, input: &[u8], out: &mut [u8], at: usize) -> Result<usize, Error> {
+        put_field(input, self.command, out, at, Content::Binary)
     }
 }
-layout! {
-    /// Common fields of a channel open request.
-    pub struct OpenHead {
-        /// Channel identifier allocated by the sender.
-        sender: u32 be,
-        /// Initial receive window in bytes.
-        window: u32 be,
-        /// Largest data packet the sender accepts in bytes.
-        max_packet: u32 be,
-    }
+
+/// Request to start a named subsystem.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Subsystem {
+    /// Subsystem name.
+    pub name: Span,
 }
-layout! {
-    /// Common fields of a channel request.
-    pub struct RequestHead else Error {
-        /// Whether the sender requests a reply.
-        want_reply: Boolean,
+
+impl Subsystem {
+    /// Reads the body at `at`, after the request name and head.
+    ///
+    /// # Errors
+    ///
+    /// The errors of a [`Content::Name`] field.
+    pub fn parse(source: &[u8], at: usize) -> Result<(Self, usize), Error> {
+        let (name, at) = field(source, at, Content::Name)?;
+        Ok((Self { name }, at))
     }
-}
-layout! {
-    /// Request to set an environment variable for a session.
-    pub struct Env else Error {
-        /// Environment variable name.
-        name: Octets,
-        /// Value of the variable.
-        value: Octets,
-    }
-}
-layout! {
-    /// Request to run a command in a session.
-    pub struct Exec else Error {
-        /// Command bytes supplied by the client.
-        command: Octets,
-    }
-}
-layout! {
-    /// Request to start a named subsystem.
-    pub struct Subsystem else Error {
-        /// Subsystem name.
-        name: ServiceName,
-    }
-}
-layout! {
-    /// Request to deliver a signal to the remote process.
-    pub struct Signal else Error {
-        /// Signal name without the SIG prefix.
-        name: SignalName,
-    }
-}
-layout! {
-    /// Notification of the peer responsible for terminal flow control.
-    pub struct XonXoff else Error {
-        /// Whether the client may perform flow control.
-        client: Boolean,
-    }
-}
-layout! {
-    /// Exit status of the remote process.
-    pub struct ExitStatus {
-        /// Process exit status.
-        status: u32 be,
-    }
-}
-layout! {
-    /// Reports that a signal terminated the remote process.
-    pub struct ExitSignal else Error {
-        /// Signal that terminated the process.
-        signal: SignalName,
-        /// Whether the process dumped core.
-        core_dumped: Boolean,
-        /// Diagnostic message.
-        message: Utf8,
-        /// Language tag for the message.
-        language: Language,
+
+    /// Writes the body at `at`, its span read from `input`; the offset
+    /// after it.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`Self::parse`], `Shape(Span)`, and `Room`.
+    pub fn write(self, input: &[u8], out: &mut [u8], at: usize) -> Result<usize, Error> {
+        put_field(input, self.name, out, at, Content::Name)
     }
 }
 
@@ -227,808 +448,1060 @@ fn signal_name(bytes: &[u8]) -> bool {
     found
 }
 
-/// Layout of a standard or extension signal name.
-pub struct SignalName;
-/// Incremental reader that validates a signal name.
-pub struct ReadSignalName {
-    name: <ServiceName as Layout<'static>>::Parser,
-    used: usize,
-    candidates: u64,
-    extension: u8,
-    domain: bool,
-    done: bool,
-    out: Option<Result<Fed<Span>, Error>>,
+/// A signal name field at `at`: a standard name without the SIG prefix,
+/// or a name with an extension domain (RFC 4254 section 6.10).
+fn signal(source: &[u8], at: usize) -> Result<(Span, usize), Error> {
+    let (name, at) = field(source, at, Content::Name)?;
+    if !signal_name(part(source, name)?) {
+        return Err(Error::Name);
+    }
+    Ok((name, at))
 }
-impl Bytewise for ReadSignalName {
-    fn full(&self) -> bool {
-        self.done || self.out.is_some()
+
+fn put_signal(input: &[u8], name: Span, out: &mut [u8], at: usize) -> Result<usize, Error> {
+    let data = part(input, name)?;
+    if !signal_name(data) {
+        return Err(Error::Name);
+    }
+    put_string(out, at, data, Content::Name)
+}
+
+/// Request to deliver a signal to the remote process.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Signal {
+    /// Signal name without the SIG prefix.
+    pub name: Span,
+}
+
+impl Signal {
+    /// Reads the body at `at`, after the request name and head.
+    ///
+    /// # Errors
+    ///
+    /// The errors of a [`Content::Name`] field, and `Name` for a name that
+    /// is neither standard nor an extension.
+    pub fn parse(source: &[u8], at: usize) -> Result<(Self, usize), Error> {
+        let (name, at) = signal(source, at)?;
+        Ok((Self { name }, at))
     }
 
-    fn byte(&mut self, byte: u8) {
-        if self.full() {
-            return;
-        }
-        if let Some(offset) = self.used.checked_sub(4) {
-            if byte == b'@' {
-                self.extension = self.extension.saturating_add(1);
-                self.domain = false;
-                if offset == 0 {
-                    self.extension = 2;
-                }
-            } else if self.extension > 0 {
-                self.domain = true;
-            }
-            let mut index = 0;
-            while index < 13 {
-                if signal_byte(index, offset) != Some(byte) {
-                    self.candidates &= !(1u64 << index);
-                }
-                index += 1;
-            }
-        }
-        self.used = self.used.saturating_add(1);
-        self.name.byte(byte);
-        if let Some(found) = self.name.next() {
-            self.done = true;
-            self.out = Some(found.and_then(|found| {
-                let span = found.found();
-                let mut standard = false;
-                let mut index = 0;
-                while index < 13 {
-                    standard |= signal_byte(index, span.len()).is_none()
-                        && signal_byte(index, span.len().saturating_sub(1)).is_some()
-                        && self.candidates & (1u64 << index) != 0;
-                    index += 1;
-                }
-                if self.extension == 1 && self.domain || standard {
-                    Ok(Fed::Last(span))
-                } else {
-                    Err(Error::Name)
-                }
-            }));
-        }
-    }
-}
-impl SM<u8> for ReadSignalName {
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        fictionet_codec::parse::pull(self, now, inputs)
-    }
-}
-impl Source<Result<Fed<Span>, Error>> for ReadSignalName {
-    fn next(&mut self) -> Option<Result<Fed<Span>, Error>> {
-        self.out.take()
-    }
-}
-impl Parse for ReadSignalName {
-    type Out = Span;
-    type Error = Error;
-    fn end(&mut self) -> Result<(), Error> {
-        self.name.end()
-    }
-    fn reset(&mut self) {
-        *self = SignalName::parser();
-    }
-    fn show<V: View>(&self, found: &Span, place: Place<'_>, view: &mut V) {
-        self.name.show(found, place, view);
+    /// Writes the body at `at`, its span read from `input`; the offset
+    /// after it.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`Self::parse`], `Shape(Span)`, and `Room`.
+    pub fn write(self, input: &[u8], out: &mut [u8], at: usize) -> Result<usize, Error> {
+        put_signal(input, self.name, out, at)
     }
 }
 
-impl<'a> Layout<'a> for SignalName {
-    type Value = Span;
-    type Error = Error;
-    type Parser = ReadSignalName;
-    type Emitter = <ServiceName as Layout<'a>>::Emitter;
-    const EMPTY: Span = Span::EMPTY;
-    fn parser() -> ReadSignalName {
-        ReadSignalName {
-            name: ServiceName::parser(),
-            used: 0,
-            candidates: u64::MAX,
-            extension: 0,
-            domain: false,
-            done: false,
-            out: None,
-        }
-    }
-    fn emitter(value: &Span, bytes: &'a [u8]) -> Result<Self::Emitter, Error> {
-        if !signal_name(value.of(bytes).ok_or(Flaw::Span)?) {
-            return Err(Error::Name);
-        }
-        ServiceName::emitter(value, bytes)
-    }
-    fn size(value: &Span) -> usize {
-        ServiceName::size(value)
-    }
-    fn shifted(value: Span, by: usize) -> Result<Span, Flaw> {
-        ServiceName::shifted(value, by)
-    }
-    fn show<V: View>(value: &Span, name: Name, at: usize, bytes: &[u8], view: &mut V) {
-        ServiceName::show(value, name, at, bytes, view);
-    }
+/// Reports that a signal terminated the remote process.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ExitSignal {
+    /// Signal that terminated the process.
+    pub signal: Span,
+    /// Whether the process dumped core.
+    pub core_dumped: Boolean,
+    /// Diagnostic message.
+    pub message: Span,
+    /// Language tag for the message.
+    pub language: Span,
 }
 
-layout! {
-    /// One encoded terminal mode with an argument.
-    pub struct TerminalMode else Error {
-        /// Mode opcode from 1 through 159.
-        opcode: u8 where (1..=159, else Error::Name),
-        /// Argument interpreted according to the opcode.
-        value: u32 be,
-    }
-}
-
-/// Terminal settings stop at zero or an unknown encoding, as section 8
-/// requires. Bytes after that opcode remain available to packet views.
-pub struct Modes;
-
-/// Incrementally reads a length-prefixed terminal mode list.
-pub struct ReadModes {
-    octets: <Octets as Layout<'static>>::Parser,
-    used: usize,
-    argument: u8,
-    stopped: bool,
-    done: bool,
-    out: Option<Result<Fed<Span>, Error>>,
-}
-
-impl ReadModes {
-    const fn check(&mut self, byte: u8) {
-        if self.stopped {
-            return;
-        }
-        if self.argument != 0 {
-            self.argument = self.argument.saturating_sub(1);
-        } else if byte == 0 || byte >= 160 {
-            self.stopped = true;
-        } else {
-            self.argument = 4;
-        }
-    }
-}
-
-impl Bytewise for ReadModes {
-    fn full(&self) -> bool {
-        self.done || self.out.is_some()
-    }
-
-    fn byte(&mut self, byte: u8) {
-        if self.full() {
-            return;
-        }
-        if self.used >= 4 {
-            self.check(byte);
-        }
-        self.used = self.used.saturating_add(1);
-        self.octets.byte(byte);
-        if let Some(found) = self.octets.next() {
-            self.done = true;
-            self.out = Some(found.and_then(|found| {
-                if self.stopped {
-                    Ok(found)
-                } else {
-                    Err(Flaw::Cut.into())
-                }
-            }));
-        }
-    }
-}
-impl SM<u8> for ReadModes {
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        fictionet_codec::parse::pull(self, now, inputs)
-    }
-}
-impl Source<Result<Fed<Span>, Error>> for ReadModes {
-    fn next(&mut self) -> Option<Result<Fed<Span>, Error>> {
-        self.out.take()
-    }
-}
-impl Parse for ReadModes {
-    type Out = Span;
-    type Error = Error;
-    fn end(&mut self) -> Result<(), Error> {
-        self.octets.end()
-    }
-    fn reset(&mut self) {
-        *self = Modes::parser();
-    }
-    fn show<V: View>(&self, found: &Span, place: Place<'_>, view: &mut V) {
-        Modes::show_fields(
-            found,
-            Name::Is("modes"),
-            place.fed,
-            rest(place.input, place.fed),
-            view,
-        );
-    }
-}
-
-impl<'a> Layout<'a> for Modes {
-    type Value = Span;
-    type Error = Error;
-    type Parser = ReadModes;
-    type Emitter = <Octets as Layout<'a>>::Emitter;
-    const EMPTY: Span = Span::EMPTY;
-
-    fn parser() -> ReadModes {
-        ReadModes {
-            octets: Octets::parser(),
-            used: 0,
-            argument: 0,
-            stopped: false,
-            done: false,
-            out: None,
-        }
-    }
-
-    fn emitter(value: &Span, bytes: &'a [u8]) -> Result<Self::Emitter, Error> {
-        let data = value.of(bytes).ok_or(Flaw::Span)?;
-        let mut state = Self::parser();
-        for &byte in data {
-            state.check(byte);
-        }
-        if !state.stopped {
-            return Err(Flaw::Cut.into());
-        }
-        Octets::emitter(value, bytes)
-    }
-
-    fn size(value: &Span) -> usize {
-        Self::wire_size(value)
-    }
-    fn shifted(value: Span, by: usize) -> Result<Span, Flaw> {
-        Octets::shifted(value, by)
-    }
-    fn show<V: View>(value: &Span, name: Name, at: usize, bytes: &[u8], view: &mut V) {
-        Self::show_fields(value, name, at, bytes, view);
-    }
-}
-impl Modes {
-    fn wire_size(value: &Span) -> usize {
-        Octets::size(value)
-    }
-    fn show_fields<V: View>(value: &Span, name: Name, at: usize, bytes: &[u8], view: &mut V) {
-        view.open(name, span_at(at, Self::wire_size(value)));
-        view.field(
-            Name::Is("length"),
-            span_at(at, 4),
-            Value::Number(value.len() as u128),
-        );
-        let mut offset = 0usize;
-        let Some(data) = value.of(bytes) else {
-            view.field(
-                Name::Is("modes"),
-                span_at(at.saturating_add(4), value.len()),
-                Value::Missing,
-            );
-            view.close();
-            return;
+impl ExitSignal {
+    /// Reads the body at `at`, after the request name and head.
+    ///
+    /// # Errors
+    ///
+    /// The errors of each field.
+    pub fn parse(source: &[u8], at: usize) -> Result<(Self, usize), Error> {
+        let (signal, at) = signal(source, at)?;
+        let (core_dumped, at) = Boolean::parse(source, at)?;
+        let (message, at) = field(source, at, Content::Utf8)?;
+        let (language, at) = field(source, at, Content::Language)?;
+        let value = Self {
+            signal,
+            core_dumped,
+            message,
+            language,
         };
-        while let Some(&opcode) = data.get(offset) {
-            let here = at.saturating_add(4).saturating_add(offset);
-            if opcode == 0 || opcode >= 160 {
-                view.field(
-                    Name::Is("stop"),
-                    span_at(here, 1),
-                    Value::Number(u128::from(opcode)),
-                );
-                offset = offset.saturating_add(1);
-                let tail = rest(data, offset);
-                view.field(
-                    Name::Is("unread"),
-                    span_at(here.saturating_add(1), tail.len()),
-                    Value::Bytes(tail),
-                );
-                break;
-            }
-            let mut reader = TerminalMode::parser();
-            let mut piece = Piece::new(rest(data, offset));
-            reader.step(Time(0), &mut piece);
-            let Some(Ok(Fed::Last(mode))) = reader.next() else {
-                let tail = rest(data, offset);
-                view.field(
-                    Name::Is("incomplete"),
-                    span_at(here, tail.len()),
-                    Value::Bytes(tail),
-                );
-                break;
-            };
-            TerminalMode::show(&mode, Name::Is("mode"), here, bytes, view);
-            offset = offset.saturating_add(piece.start());
+        Ok((value, at))
+    }
+
+    /// Writes the body at `at`, its spans read from `input`; the offset
+    /// after it.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`Self::parse`], `Shape(Span)`, and `Room`.
+    pub fn write(self, input: &[u8], out: &mut [u8], at: usize) -> Result<usize, Error> {
+        let at = put_signal(input, self.signal, out, at)?;
+        let at = self.core_dumped.write(out, at)?;
+        let at = put_field(input, self.message, out, at, Content::Utf8)?;
+        put_field(input, self.language, out, at, Content::Language)
+    }
+}
+
+/// Checks encoded terminal modes (RFC 4254 section 8): [`TerminalMode`]s
+/// up to an opcode of 0 or of 160 and above, which ends them. Octets after
+/// that opcode are not read.
+///
+/// # Errors
+///
+/// `Shape(Cut)` when the modes end inside a mode or before that opcode.
+pub fn check_modes(data: &[u8]) -> Result<(), Error> {
+    let mut at = 0usize;
+    loop {
+        let (opcode, _) = byte(data, at)?;
+        if (opcode == 0) | (opcode >= 160) {
+            return Ok(());
         }
-        view.close();
+        let (_, next) = fixed::<TerminalMode>(data, at)?;
+        at = next;
     }
 }
 
-layout! {
-    /// Request to allocate a pseudo-terminal.
-    pub struct Pty else Error {
-        /// Value of the terminal type environment variable.
-        terminal: Octets,
-        /// Initial terminal dimensions.
-        dimensions: Dimensions,
-        /// Length-prefixed terminal modes.
-        modes: Modes,
+/// Request to allocate a pseudo-terminal.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Pty {
+    /// Value of the terminal type environment variable.
+    pub terminal: Span,
+    /// Initial terminal dimensions.
+    pub dimensions: Dimensions,
+    /// Encoded terminal modes, as [`check_modes`] reads them.
+    pub modes: Span,
+}
+
+impl Pty {
+    /// Reads the body at `at`, after the request name and head.
+    ///
+    /// # Errors
+    ///
+    /// The errors of each field and of [`check_modes`].
+    pub fn parse(source: &[u8], at: usize) -> Result<(Self, usize), Error> {
+        let (terminal, at) = field(source, at, Content::Binary)?;
+        let (dimensions, at) = fixed::<Dimensions>(source, at)?;
+        let (modes, at) = field(source, at, Content::Binary)?;
+        check_modes(part(source, modes)?)?;
+        let value = Self {
+            terminal,
+            dimensions,
+            modes,
+        };
+        Ok((value, at))
+    }
+
+    /// Writes the body at `at`, its spans read from `input`; the offset
+    /// after it.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`Self::parse`], `Shape(Span)`, and `Room`.
+    pub fn write(self, input: &[u8], out: &mut [u8], at: usize) -> Result<usize, Error> {
+        let modes = part(input, self.modes)?;
+        check_modes(modes)?;
+        let at = put_field(input, self.terminal, out, at, Content::Binary)?;
+        let at = put(out, at, &self.dimensions.pz_write())?;
+        put_string(out, at, modes, Content::Binary)
     }
 }
 
-// SSH places common fields between a string discriminator and its body.
-// A bit per known name is kept while cut; bodies use their declared layouts.
-macro_rules! named {
-    (
-        $(#[$message_doc:meta])* $message:ident,
-        $(#[$choice_doc:meta])* $choice:ident, $prefix:ident;
-        $( $(#[$variant_doc:meta])* $variant:ident($body:ty) = $name:literal ),+ $(,)?
-    ) => {
-        $(#[$choice_doc])*
-        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-        pub enum $choice {
-            $( $(#[$variant_doc])* $variant(<$body as Layout<'static>>::Value), )+
-            /// Name and opaque payload of an unrecognized request.
-            Other {
-                /// Span of the request's name.
-                name: Span,
-                /// Span of the remaining request body.
-                data: Span,
-            },
-        }
+// A named request is a name, the fields every request of its message
+// carries, then the body the name selects. An unknown name keeps the rest
+// of the payload as its body. The whole request is shorter than a payload.
 
-        $(#[$message_doc])*
-        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-        pub struct $message {
-            /// Fields present for all request names.
-            pub head: $prefix,
-            /// Request selected by the name and its body.
-            pub request: $choice,
-        }
+/// The name of a named request at `at`: its octets, its span and the
+/// offset after it.
+fn named(source: &[u8], at: usize) -> Result<(&[u8], Span, usize), Error> {
+    let (name, at) = field(source, at, Content::Name)?;
+    Ok((part(source, name)?, name, at))
+}
 
-        #[allow(non_local_definitions)]
-        impl $message { #[allow(dead_code)] const CODEC: () = {
-            enum ReadBody {
-                $( $variant(<$body as Layout<'static>>::Parser), )+
-                Other(<ToEnd as Layout<'static>>::Parser),
-            }
-            impl ReadBody {
-                fn settle(&mut self, ending: bool, base: usize, name_used: usize) -> Result<Option<$choice>, Error> {
-                    match self {
-                        $( ReadBody::$variant(reader) => {
-                            reader.step(Time(0), &mut Piece::new([]));
-                            if ending {
-                                reader.end().map_err(|error| Error::from(Into::<<$body as Layout<'static>>::Error>::into(error)))?;
-                            }
-                        }, )+
-                        ReadBody::Other(reader) => {
-                            if ending { reader.end()?; }
-                        }
-                    }
-                    self.next_value(base, name_used)
-                }
-                fn next_value(&mut self, base: usize, name_used: usize) -> Result<Option<$choice>, Error> {
-                    Ok(match self {
-                        $( ReadBody::$variant(reader) => {
-                            match reader.next() {
-                                Some(Ok(Fed::Last(value))) =>
-                                    Some($choice::$variant(<$body as Layout<'static>>::shifted(value, base)?)),
-                                Some(Err(error)) =>
-                                    return Err(Error::from(Into::<<$body as Layout<'static>>::Error>::into(error))),
-                                _ => None,
-                            }
-                        }, )+
-                        ReadBody::Other(reader) => {
-                            match reader.next() {
-                                Some(Ok(Fed::Last(data))) => Some($choice::Other {
-                                    name: Span { start: 4, end: name_used },
-                                    data: data.shifted(base).ok_or(Flaw::Long)?,
-                                }),
-                                Some(Err(error)) => return Err(error.into()),
-                                _ => None,
-                            }
-                        }
-                    })
-                }
-            }
-            pub struct Reader {
-                name: <ServiceName as Layout<'static>>::Parser,
-                candidates: u64,
-                name_used: usize,
-                named: bool,
-                head: <$prefix as Layout<'static>>::Parser,
-                value: Option<$prefix>,
-                body: Option<ReadBody>,
-                base: usize,
-                used: usize,
-                done: bool,
-                out: Option<Result<Fed<$message>, Error>>,
-            }
-            impl Reader {
-                const fn matches_name(&self, bit: u64, length: usize) -> bool {
-                    self.candidates & bit != 0 && length == self.name_used.saturating_sub(4)
-                }
-                fn choose(&self) -> ReadBody {
-                    let mut bit = 1u64;
-                    $(
-                        if self.matches_name(bit, ($name as &[u8]).len()) {
-                            return ReadBody::$variant(<$body as Layout<'static>>::parser());
-                        }
-                        bit = bit.saturating_mul(2);
-                    )+
-                    let _ = bit;
-                    ReadBody::Other(ToEnd::parser())
-                }
-                fn settle_name(&mut self, ending: bool) -> Result<bool, Error> {
-                    if !self.named {
-                        if ending { self.name.end()?; }
-                        match self.name.next() {
-                            Some(Ok(Fed::Last(_))) => {
-                                self.named = true;
-                                self.name_used = self.used;
-                            }
-                            Some(Err(error)) => return Err(error),
-                            _ => return if ending { Err(Flaw::Cut.into()) } else { Ok(false) },
-                        }
-                    }
-                    Ok(true)
-                }
-                fn settle_head(&mut self, ending: bool) -> Result<bool, Error> {
-                    if self.value.is_none() {
-                        self.head.step(Time(0), &mut Piece::new([]));
-                        if ending { self.head.end().map_err(|error| Error::from(error))?; }
-                        match self.head.next() {
-                            Some(Ok(Fed::Last(value))) => {
-                                self.value = Some(<$prefix as Layout<'static>>::shifted(value, self.name_used)?);
-                                self.base = self.used;
-                                self.body = Some(self.choose());
-                            }
-                            Some(Err(error)) => return Err(Error::from(error)),
-                            _ => return if ending { Err(Flaw::Cut.into()) } else { Ok(false) },
-                        }
-                    }
-                    Ok(true)
-                }
-                fn settle(&mut self, ending: bool) -> Result<(), Error> {
-                    if self.done || !self.settle_name(ending)? || !self.settle_head(ending)? {
-                        return Ok(());
-                    }
-                    let Some(body) = self.body.as_mut() else { return Err(Flaw::Cut.into()); };
-                    let request = body.settle(ending, self.base, self.name_used)?;
-                    if let Some(request) = request {
-                        self.done = true;
-                        self.out = Some(Ok(Fed::Last($message {
-                            head: self.value.take().ok_or(Flaw::Cut)?, request,
-                        })));
-                    } else if ending { return Err(Flaw::Cut.into()); }
-                    Ok(())
-                }
-                fn advance_byte(&mut self, byte: u8) -> Result<(), Error> {
-                    if !self.named {
-                        if let Some(offset) = self.used.checked_sub(4) {
-                            let mut bit = 1u64;
-                            $(
-                                if ($name as &[u8]).get(offset).copied() != Some(byte) {
-                                    self.candidates &= !bit;
-                                }
-                                bit = bit.saturating_mul(2);
-                            )+
-                            let _ = bit;
-                        }
-                        self.name.byte(byte);
-                    } else if self.value.is_none() {
-                        self.head.byte(byte);
-                    } else {
-                        let Some(body) = self.body.as_mut() else { return Err(Flaw::Cut.into()); };
-                        match body {
-                            $( ReadBody::$variant(reader) => { reader.byte(byte); }, )+
-                            ReadBody::Other(reader) => { reader.byte(byte); }
-                        }
-                    }
-                    self.used = self.used.checked_add(1).ok_or(Error::Length)?;
-                    if self.used >= MAX_PAYLOAD { return Err(Error::Length); }
-                    self.settle(false)
-                }
-            }
-            impl Bytewise for Reader {
-    fn full(&self) -> bool { self.done || self.out.is_some() }
-
-    fn byte(&mut self, byte: u8) {
-        if self.full() { return; }
-if let Err(error) = self.advance_byte(byte) {
-                            self.done = true;
-                            self.out = Some(Err(error));
-                        }
-
+/// `Ok` when a named request from `start` to `end` is shorter than a
+/// payload.
+const fn named_fits(start: usize, end: usize) -> Result<(), Error> {
+    if end - start < MAX_PAYLOAD {
+        Ok(())
+    } else {
+        Err(Error::Length)
     }
 }
-impl SM<u8> for Reader {
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        fictionet_codec::parse::pull(self, now, inputs)
+
+/// Writes a named request's name and head; the offset after them.
+fn put_named(out: &mut [u8], at: usize, name: &[u8], head: &[u8]) -> Result<usize, Error> {
+    let at = put_string(out, at, name, Content::Name)?;
+    put(out, at, head)
+}
+
+/// Writes an unknown request: its name, the head, and the rest of the
+/// payload from `input`. A name its message knows is refused.
+fn put_other(
+    input: &[u8],
+    (name, known): (&[u8], bool),
+    data: Span,
+    head: &[u8],
+    out: &mut [u8],
+    at: usize,
+) -> Result<usize, Error> {
+    if known {
+        return Err(Error::Shape(Flaw::Tag));
     }
-}
-            impl Source<Result<Fed<$message>, Error>> for Reader {
-                fn next(&mut self) -> Option<Result<Fed<$message>, Error>> { self.out.take() }
-            }
-            impl Parse for Reader {
-                type Out = $message;
-                type Error = Error;
-                fn end(&mut self) -> Result<(), Error> {
-                    if self.used == 0 || self.done { Ok(()) } else { self.settle(true) }
-                }
-                fn reset(&mut self) { *self = $message::parser(); }
-                fn show<V: View>(&self, found: &$message, place: Place<'_>, view: &mut V) {
-                    $message::show_fields(found, Name::Is(stringify!($message)), place.fed, fictionet_codec::parse::rest(place.input, place.fed), view);
-                }
-            }
-
-            pub enum Writer<'a> {
-                $( $variant(Seq<Seq<PutUint<4, Be>, PutArray<{ $name.len() }>>,
-                    Seq<<$prefix as Layout<'a>>::Emitter, <$body as Layout<'a>>::Emitter>>), )+
-                Other(Seq<<ServiceName as Layout<'a>>::Emitter,
-                    Seq<<$prefix as Layout<'a>>::Emitter, PutBytes<'a>>>),
-            }
-            impl Emit for Writer<'_> {
-                fn emit(&mut self, out: &mut [u8]) -> (usize, bool) {
-                    match self {
-                        $( Self::$variant(writer) => writer.emit(out), )+
-                        Self::Other(writer) => writer.emit(out),
-                    }
-                }
-            }
-            impl<'a> Layout<'a> for $message {
-                type Value = Self;
-                type Error = Error;
-                type Parser = Reader;
-                type Emitter = Writer<'a>;
-                const EMPTY: Self = Self { head: <$prefix as Layout<'static>>::EMPTY,
-                    request: $choice::Other { name: Span::EMPTY, data: Span::EMPTY } };
-                fn parser() -> Reader {
-                    Reader { name: ServiceName::parser(), candidates: u64::MAX,
-                        name_used: 0, named: false, head: <$prefix as Layout<'static>>::parser(),
-                        value: None, body: None, base: 0, used: 0, done: false, out: None }
-                }
-                fn emitter(value: &Self, bytes: &'a [u8]) -> Result<Writer<'a>, Error> {
-                    if Self::size(value) >= MAX_PAYLOAD { return Err(Error::Length); }
-                    match &value.request {
-                        $( $choice::$variant(body) => {
-                            let name = Seq::new(PutUint::new($name.len() as u64), PutArray::new(*$name));
-                            let body = <$body as Layout<'a>>::emitter(body, bytes).map_err(|error| Error::from(error))?;
-                            let head = <$prefix as Layout<'a>>::emitter(&value.head, bytes).map_err(|error| Error::from(error))?;
-                            Ok(Writer::$variant(Seq::new(name, Seq::new(head, body))))
-                        }, )+
-                        $choice::Other { name, data } => {
-                            let tag = name.of(bytes).ok_or(Flaw::Span)?;
-                            let known = false $( || <[u8]>::eq(tag, $name) )+;
-                            if known { return Err(Flaw::Tag.into()); }
-                            let name = ServiceName::emitter(name, bytes)?;
-                            let body = PutBytes::new(data.of(bytes).ok_or(Flaw::Span)?);
-                            let head = <$prefix as Layout<'a>>::emitter(&value.head, bytes).map_err(|error| Error::from(error))?;
-                            Ok(Writer::Other(Seq::new(name, Seq::new(head, body))))
-                        }
-                    }
-                }
-                fn size(value: &Self) -> usize { Self::wire_size(value) }
-                fn shifted(mut value: Self, by: usize) -> Result<Self, Flaw> {
-                    value.head = <$prefix as Layout<'static>>::shifted(value.head, by)?;
-                    value.request = match value.request {
-                        $( $choice::$variant(body) => $choice::$variant(<$body as Layout<'static>>::shifted(body, by)?), )+
-                        $choice::Other { name, data } => $choice::Other {
-                            name: name.shifted(by).ok_or(Flaw::Long)?, data: data.shifted(by).ok_or(Flaw::Long)?,
-                        },
-                    };
-                    Ok(value)
-                }
-                fn show<V: View>(value: &Self, name: Name, at: usize, bytes: &[u8], view: &mut V) { Self::show_fields(value, name, at, bytes, view); }
-            }
-impl $message {
-fn wire_size(value: &Self) -> usize {
-                    let (name, body) = match &value.request {
-                        $( $choice::$variant(body) => (($name as &[u8]).len(), <$body as Layout<'static>>::size(body)), )+
-                        $choice::Other { name, data } => (name.len(), data.len()),
-                    };
-                    name.saturating_add(4).saturating_add(<$prefix as Layout<'static>>::size(&value.head)).saturating_add(body)
-                }
-fn show_fields<V: View>(value: &Self, name: Name, at: usize, bytes: &[u8], view: &mut V) {
-                    view.open(name, span_at(at, Self::wire_size(value)));
-                    let tag: &[u8] = match &value.request {
-                        $( $choice::$variant(_) => $name, )+
-                        $choice::Other { name, .. } => match name.of(bytes) { Some(tag) => tag, None => &[] },
-                    };
-                    view.field(Name::Is("name length"), span_at(at, 4), Value::Number(tag.len() as u128));
-                    view.field(Name::Is("name"), span_at(at.saturating_add(4), tag.len()), Value::Bytes(tag));
-                    let head_at = at.saturating_add(4).saturating_add(tag.len());
-                    <$prefix as Layout<'static>>::show(&value.head, Name::Is("head"), head_at, bytes, view);
-                    let body_at = head_at.saturating_add(<$prefix as Layout<'static>>::size(&value.head));
-                    match &value.request {
-                        $( $choice::$variant(body) => <$body as Layout<'static>>::show(body, Name::Is(stringify!($variant)), body_at, bytes, view), )+
-                        $choice::Other { data, .. } => ToEnd::show(data, Name::Is("data"), body_at, bytes, view),
-                    }
-                    view.close();
-                }
+    let at = put_named(out, at, name, head)?;
+    put(out, at, part(input, data)?)
 }
 
-        }; }
-    };
-}
+const TCPIP_FORWARD: &[u8] = b"tcpip-forward";
+const CANCEL_TCPIP_FORWARD: &[u8] = b"cancel-tcpip-forward";
 
-named! {
-    /// Global request with its common fields.
-    Global,
-    /// Operation named by a global request.
-    GlobalRequest, GlobalHead;
+/// Operation named by a global request.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GlobalRequest {
     /// Starts listening for forwarded TCP connections.
-    TcpIpForward(Forward) = b"tcpip-forward",
+    TcpIpForward(Forward),
     /// Stops listening for forwarded TCP connections.
-    CancelTcpIpForward(Forward) = b"cancel-tcpip-forward",
-}
-named! {
-    /// Request to open a channel with its common fields.
-    ChannelOpen,
-    /// The transport or session carried by a new channel.
-    OpenKind, OpenHead;
-    /// Interactive session or command channel.
-    Session([u8; 0]) = b"session",
-    /// Opens a direct connection to a TCP destination.
-    DirectTcpIp(TcpIp) = b"direct-tcpip",
-    /// Carries a connection accepted on a forwarded TCP port.
-    ForwardedTcpIp(TcpIp) = b"forwarded-tcpip",
-    /// Carries forwarded X11 traffic.
-    X11(X11) = b"x11",
-}
-named! {
-    /// Channel request with its common reply flag.
-    Request,
-    /// Operation named by a session request.
-    SessionRequest, RequestHead;
-    /// Allocates a pseudo-terminal.
-    Pty(Pty) = b"pty-req",
-    /// Starts an interactive shell.
-    Shell([u8; 0]) = b"shell",
-    /// Runs a command.
-    Exec(Exec) = b"exec",
-    /// Sets an environment variable.
-    Env(Env) = b"env",
-    /// Starts a named subsystem.
-    Subsystem(Subsystem) = b"subsystem",
-    /// Requests X11 forwarding.
-    X11(X11Request) = b"x11-req",
-    /// Reports a terminal resize.
-    WindowChange(Dimensions) = b"window-change",
-    /// Delivers a signal to a process.
-    Signal(Signal) = b"signal",
-    /// Reports terminal flow-control capability.
-    XonXoff(XonXoff) = b"xon-xoff",
-    /// Reports a process exit status.
-    ExitStatus(ExitStatus) = b"exit-status",
-    /// Reports termination by a signal.
-    ExitSignal(ExitSignal) = b"exit-signal",
+    CancelTcpIpForward(Forward),
+    /// Name and opaque payload of an unrecognized request.
+    Other {
+        /// Span of the request's name.
+        name: Span,
+        /// Span of the rest of the payload.
+        data: Span,
+    },
 }
 
-layout! {
-    /// Named request directed to an existing channel.
-    pub struct ChannelRequest else Error {
-        /// Channel number allocated by the receiver.
-        recipient: u32 be,
-        /// Request name, common fields, and operation-specific body.
-        request: Request
-        where { Request::size(&request).saturating_add(5) <= MAX_PAYLOAD, else Error::Length }
-        where {
-            request.head.want_reply.value == 0 || !matches!(request.request,
-                SessionRequest::WindowChange(_) | SessionRequest::Signal(_)
-                | SessionRequest::XonXoff(_)
-                | SessionRequest::ExitStatus(_) | SessionRequest::ExitSignal(_)),
-            else Error::Reserved
-        },
+impl GlobalRequest {
+    const fn known(name: &[u8]) -> bool {
+        same(name, TCPIP_FORWARD) | same(name, CANCEL_TCPIP_FORWARD)
     }
 }
-layout! {
-    /// Accepts a request to open a channel.
-    pub struct ChannelOpenConfirmation else Error {
-        /// Channel number allocated by the requester.
-        recipient: u32 be,
-        /// Channel number allocated by the receiver.
-        sender: u32 be,
-        /// Initial receive window in bytes.
-        window: u32 be,
-        /// Maximum data packet size in bytes.
-        max_packet: u32 be,
-        /// Additional channel-type data.
-        data: bytes where { data.len().saturating_add(17) <= MAX_PAYLOAD, else Error::Length },
+
+/// Global request with its common fields.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Global {
+    /// Fields present for all request names.
+    pub head: GlobalHead,
+    /// Request selected by the name and its body.
+    pub request: GlobalRequest,
+}
+
+impl Global {
+    /// Reads the body at `at`, after the message number.
+    ///
+    /// # Errors
+    ///
+    /// The errors of each field, and `Length` when the request is not
+    /// shorter than a payload.
+    pub fn parse(source: &[u8], start: usize) -> Result<(Self, usize), Error> {
+        let (name, span, at) = named(source, start)?;
+        let (want_reply, at) = Boolean::parse(source, at)?;
+        let head = GlobalHead { want_reply };
+        let (request, at) = if same(name, TCPIP_FORWARD) {
+            let (body, at) = Forward::parse(source, at)?;
+            (GlobalRequest::TcpIpForward(body), at)
+        } else if same(name, CANCEL_TCPIP_FORWARD) {
+            let (body, at) = Forward::parse(source, at)?;
+            (GlobalRequest::CancelTcpIpForward(body), at)
+        } else {
+            let (data, at) = to_end(source, at);
+            (GlobalRequest::Other { name: span, data }, at)
+        };
+        named_fits(start, at)?;
+        Ok((Self { head, request }, at))
+    }
+
+    /// Writes the body at `at`, its spans read from `input`; the offset
+    /// after it.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`Self::parse`], `Shape(Tag)` for an `Other` with a
+    /// known name, `Shape(Span)`, and `Room`.
+    pub fn write(self, input: &[u8], out: &mut [u8], start: usize) -> Result<usize, Error> {
+        let head = [self.head.want_reply.value];
+        let end = match self.request {
+            GlobalRequest::TcpIpForward(body) => {
+                let at = put_named(out, start, TCPIP_FORWARD, &head)?;
+                body.write(input, out, at)?
+            }
+            GlobalRequest::CancelTcpIpForward(body) => {
+                let at = put_named(out, start, CANCEL_TCPIP_FORWARD, &head)?;
+                body.write(input, out, at)?
+            }
+            GlobalRequest::Other { name, data } => {
+                let name = part(input, name)?;
+                put_other(
+                    input,
+                    (name, GlobalRequest::known(name)),
+                    data,
+                    &head,
+                    out,
+                    start,
+                )?
+            }
+        };
+        named_fits(start, end)?;
+        Ok(end)
     }
 }
-layout! {
-    /// Refuses a request to open a channel.
-    pub struct ChannelOpenFailure else Error {
-        /// Channel number allocated by the requester.
-        recipient: u32 be,
-        /// Reason code for refusing the channel.
-        reason: u32 be,
-        /// Human-readable diagnostic text.
-        description: Utf8,
-        /// Language tag for the description.
-        language: Language where {
-        description.len().saturating_add(language.len()).saturating_add(17) <= MAX_PAYLOAD,
-        else Error::Length
+
+const SESSION: &[u8] = b"session";
+const DIRECT_TCPIP: &[u8] = b"direct-tcpip";
+const FORWARDED_TCPIP: &[u8] = b"forwarded-tcpip";
+const X11_CHANNEL: &[u8] = b"x11";
+
+/// The transport or session carried by a new channel.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OpenKind {
+    /// Interactive session or command channel.
+    Session,
+    /// Opens a direct connection to a TCP destination.
+    DirectTcpIp(TcpIp),
+    /// Carries a connection accepted on a forwarded TCP port.
+    ForwardedTcpIp(TcpIp),
+    /// Carries forwarded X11 traffic.
+    X11(X11),
+    /// Name and opaque payload of an unrecognized channel type.
+    Other {
+        /// Span of the channel type's name.
+        name: Span,
+        /// Span of the rest of the payload.
+        data: Span,
     },
+}
+
+impl OpenKind {
+    const fn known(name: &[u8]) -> bool {
+        same(name, SESSION)
+            | same(name, DIRECT_TCPIP)
+            | same(name, FORWARDED_TCPIP)
+            | same(name, X11_CHANNEL)
+    }
+
+    fn parse(source: &[u8], name: &[u8], span: Span, at: usize) -> Result<(Self, usize), Error> {
+        if same(name, SESSION) {
+            Ok((Self::Session, at))
+        } else if same(name, DIRECT_TCPIP) {
+            let (body, at) = TcpIp::parse(source, at)?;
+            Ok((Self::DirectTcpIp(body), at))
+        } else if same(name, FORWARDED_TCPIP) {
+            let (body, at) = TcpIp::parse(source, at)?;
+            Ok((Self::ForwardedTcpIp(body), at))
+        } else if same(name, X11_CHANNEL) {
+            let (body, at) = X11::parse(source, at)?;
+            Ok((Self::X11(body), at))
+        } else {
+            let (data, at) = to_end(source, at);
+            Ok((Self::Other { name: span, data }, at))
+        }
+    }
+
+    fn write(self, input: &[u8], head: &[u8], out: &mut [u8], at: usize) -> Result<usize, Error> {
+        match self {
+            Self::Session => put_named(out, at, SESSION, head),
+            Self::DirectTcpIp(body) => {
+                let at = put_named(out, at, DIRECT_TCPIP, head)?;
+                body.write(input, out, at)
+            }
+            Self::ForwardedTcpIp(body) => {
+                let at = put_named(out, at, FORWARDED_TCPIP, head)?;
+                body.write(input, out, at)
+            }
+            Self::X11(body) => {
+                let at = put_named(out, at, X11_CHANNEL, head)?;
+                body.write(input, out, at)
+            }
+            Self::Other { name, data } => {
+                let name = part(input, name)?;
+                put_other(input, (name, Self::known(name)), data, head, out, at)
+            }
+        }
     }
 }
-layout! {
-    /// Grants more sending credit on a channel.
-    pub struct WindowAdjust {
-        /// Channel number allocated by the receiver.
-        recipient: u32 be,
-        /// Number of bytes to add to the send window.
-        bytes: u32 be,
+
+/// Request to open a channel with its common fields.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ChannelOpen {
+    /// Fields present for all channel types.
+    pub head: OpenHead,
+    /// Channel type selected by the name and its body.
+    pub request: OpenKind,
+}
+
+impl ChannelOpen {
+    /// Reads the body at `start`, after the message number.
+    ///
+    /// # Errors
+    ///
+    /// The errors of each field, and `Length` when the request is not
+    /// shorter than a payload.
+    pub fn parse(source: &[u8], start: usize) -> Result<(Self, usize), Error> {
+        let (name, span, at) = named(source, start)?;
+        let (head, at) = fixed::<OpenHead>(source, at)?;
+        let (request, at) = OpenKind::parse(source, name, span, at)?;
+        named_fits(start, at)?;
+        Ok((Self { head, request }, at))
+    }
+
+    /// Writes the body at `start`, its spans read from `input`; the offset
+    /// after it.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`Self::parse`], `Shape(Tag)` for an `Other` with a
+    /// known name, `Shape(Span)`, and `Room`.
+    pub fn write(self, input: &[u8], out: &mut [u8], start: usize) -> Result<usize, Error> {
+        let end = self
+            .request
+            .write(input, &self.head.pz_write(), out, start)?;
+        named_fits(start, end)?;
+        Ok(end)
     }
 }
-layout! {
-    /// Payload carried on a channel.
-    pub struct Data else Error {
-        /// Channel number allocated by the receiver.
-        recipient: u32 be,
-        /// Length-prefixed payload bytes.
-        data: Octets where { data.len().saturating_add(9) <= MAX_PAYLOAD, else Error::Length },
+
+const PTY_REQ: &[u8] = b"pty-req";
+const SHELL: &[u8] = b"shell";
+const EXEC: &[u8] = b"exec";
+const ENV: &[u8] = b"env";
+const SUBSYSTEM: &[u8] = b"subsystem";
+const X11_REQ: &[u8] = b"x11-req";
+const WINDOW_CHANGE: &[u8] = b"window-change";
+const SIGNAL: &[u8] = b"signal";
+const XON_XOFF: &[u8] = b"xon-xoff";
+const EXIT_STATUS: &[u8] = b"exit-status";
+const EXIT_SIGNAL: &[u8] = b"exit-signal";
+
+/// Operation named by a session request.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SessionRequest {
+    /// Allocates a pseudo-terminal.
+    Pty(Pty),
+    /// Starts an interactive shell.
+    Shell,
+    /// Runs a command.
+    Exec(Exec),
+    /// Sets an environment variable.
+    Env(Env),
+    /// Starts a named subsystem.
+    Subsystem(Subsystem),
+    /// Requests X11 forwarding.
+    X11(X11Request),
+    /// Reports a terminal resize.
+    WindowChange(Dimensions),
+    /// Delivers a signal to a process.
+    Signal(Signal),
+    /// Reports terminal flow-control capability.
+    XonXoff(XonXoff),
+    /// Reports a process exit status.
+    ExitStatus(ExitStatus),
+    /// Reports termination by a signal.
+    ExitSignal(ExitSignal),
+    /// Name and opaque payload of an unrecognized request.
+    Other {
+        /// Span of the request's name.
+        name: Span,
+        /// Span of the rest of the payload.
+        data: Span,
+    },
+}
+
+impl SessionRequest {
+    const fn known(name: &[u8]) -> bool {
+        same(name, PTY_REQ)
+            | same(name, SHELL)
+            | same(name, EXEC)
+            | same(name, ENV)
+            | same(name, SUBSYSTEM)
+            | same(name, X11_REQ)
+            | Self::notification_name(name)
+    }
+
+    /// Whether `name` names a notification, which asks for no reply (RFC
+    /// 4254 sections 6.7 through 6.10).
+    const fn notification_name(name: &[u8]) -> bool {
+        same(name, WINDOW_CHANGE)
+            | same(name, SIGNAL)
+            | same(name, XON_XOFF)
+            | same(name, EXIT_STATUS)
+            | same(name, EXIT_SIGNAL)
+    }
+
+    /// Whether the request is a notification, which asks for no reply (RFC
+    /// 4254 sections 6.7 through 6.10).
+    #[must_use]
+    pub const fn notification(self) -> bool {
+        matches!(
+            self,
+            Self::WindowChange(_)
+                | Self::Signal(_)
+                | Self::XonXoff(_)
+                | Self::ExitStatus(_)
+                | Self::ExitSignal(_)
+        )
+    }
+
+    fn parse(source: &[u8], name: &[u8], span: Span, at: usize) -> Result<(Self, usize), Error> {
+        if same(name, PTY_REQ) {
+            let (body, at) = Pty::parse(source, at)?;
+            Ok((Self::Pty(body), at))
+        } else if same(name, SHELL) {
+            Ok((Self::Shell, at))
+        } else if same(name, EXEC) {
+            let (body, at) = Exec::parse(source, at)?;
+            Ok((Self::Exec(body), at))
+        } else if same(name, ENV) {
+            let (body, at) = Env::parse(source, at)?;
+            Ok((Self::Env(body), at))
+        } else if same(name, SUBSYSTEM) {
+            let (body, at) = Subsystem::parse(source, at)?;
+            Ok((Self::Subsystem(body), at))
+        } else if same(name, X11_REQ) {
+            let (body, at) = X11Request::parse(source, at)?;
+            Ok((Self::X11(body), at))
+        } else if Self::notification_name(name) {
+            Self::parse_notification(source, name, at)
+        } else {
+            let (data, at) = to_end(source, at);
+            Ok((Self::Other { name: span, data }, at))
+        }
+    }
+
+    /// The notifications; `name` is one of their names.
+    fn parse_notification(source: &[u8], name: &[u8], at: usize) -> Result<(Self, usize), Error> {
+        if same(name, WINDOW_CHANGE) {
+            let (body, at) = fixed::<Dimensions>(source, at)?;
+            Ok((Self::WindowChange(body), at))
+        } else if same(name, SIGNAL) {
+            let (body, at) = Signal::parse(source, at)?;
+            Ok((Self::Signal(body), at))
+        } else if same(name, XON_XOFF) {
+            let (client, at) = Boolean::parse(source, at)?;
+            Ok((Self::XonXoff(XonXoff { client }), at))
+        } else if same(name, EXIT_STATUS) {
+            let (body, at) = fixed::<ExitStatus>(source, at)?;
+            Ok((Self::ExitStatus(body), at))
+        } else {
+            let (body, at) = ExitSignal::parse(source, at)?;
+            Ok((Self::ExitSignal(body), at))
+        }
+    }
+
+    fn write(self, input: &[u8], head: &[u8], out: &mut [u8], at: usize) -> Result<usize, Error> {
+        match self {
+            Self::Pty(body) => {
+                let at = put_named(out, at, PTY_REQ, head)?;
+                body.write(input, out, at)
+            }
+            Self::Shell => put_named(out, at, SHELL, head),
+            Self::Exec(body) => {
+                let at = put_named(out, at, EXEC, head)?;
+                body.write(input, out, at)
+            }
+            Self::Env(body) => {
+                let at = put_named(out, at, ENV, head)?;
+                body.write(input, out, at)
+            }
+            Self::Subsystem(body) => {
+                let at = put_named(out, at, SUBSYSTEM, head)?;
+                body.write(input, out, at)
+            }
+            Self::X11(body) => {
+                let at = put_named(out, at, X11_REQ, head)?;
+                body.write(input, out, at)
+            }
+            Self::Other { name, data } => {
+                let name = part(input, name)?;
+                put_other(input, (name, Self::known(name)), data, head, out, at)
+            }
+            notification => notification.write_notification(input, head, out, at),
+        }
+    }
+
+    fn write_notification(
+        self,
+        input: &[u8],
+        head: &[u8],
+        out: &mut [u8],
+        at: usize,
+    ) -> Result<usize, Error> {
+        match self {
+            Self::WindowChange(body) => {
+                let at = put_named(out, at, WINDOW_CHANGE, head)?;
+                put(out, at, &body.pz_write())
+            }
+            Self::Signal(body) => {
+                let at = put_named(out, at, SIGNAL, head)?;
+                body.write(input, out, at)
+            }
+            Self::XonXoff(body) => {
+                let at = put_named(out, at, XON_XOFF, head)?;
+                body.client.write(out, at)
+            }
+            Self::ExitStatus(body) => {
+                let at = put_named(out, at, EXIT_STATUS, head)?;
+                put(out, at, &body.pz_write())
+            }
+            Self::ExitSignal(body) => {
+                let at = put_named(out, at, EXIT_SIGNAL, head)?;
+                body.write(input, out, at)
+            }
+            _ => Err(Error::Shape(Flaw::Tag)),
+        }
     }
 }
-layout! {
-    /// Typed supplemental payload carried on a channel.
-    pub struct ExtendedData else Error {
-        /// Channel number allocated by the receiver.
-        recipient: u32 be,
-        /// Type of extended data, such as standard error.
-        kind: u32 be,
-        /// Length-prefixed supplemental bytes.
-        data: Octets where { data.len().saturating_add(13) <= MAX_PAYLOAD, else Error::Length },
+
+/// Channel request with its common reply flag.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Request {
+    /// Fields present for all request names.
+    pub head: RequestHead,
+    /// Request selected by the name and its body.
+    pub request: SessionRequest,
+}
+
+impl Request {
+    /// Reads the request at `start`.
+    ///
+    /// # Errors
+    ///
+    /// The errors of each field, and `Length` when the request is not
+    /// shorter than a payload.
+    pub fn parse(source: &[u8], start: usize) -> Result<(Self, usize), Error> {
+        let (name, span, at) = named(source, start)?;
+        let (want_reply, at) = Boolean::parse(source, at)?;
+        let head = RequestHead { want_reply };
+        let (request, at) = SessionRequest::parse(source, name, span, at)?;
+        named_fits(start, at)?;
+        Ok((Self { head, request }, at))
+    }
+
+    /// Writes the request at `start`, its spans read from `input`; the
+    /// offset after it.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`Self::parse`], `Shape(Tag)` for an `Other` with a
+    /// known name, `Shape(Span)`, and `Room`.
+    pub fn write(self, input: &[u8], out: &mut [u8], start: usize) -> Result<usize, Error> {
+        let end = self
+            .request
+            .write(input, &[self.head.want_reply.value], out, start)?;
+        named_fits(start, end)?;
+        Ok(end)
     }
 }
-layout! {
-    /// Body shared by messages naming an existing channel.
-    pub struct Channel {
-        /// Channel number allocated by the receiver.
-        recipient: u32 be,
+
+/// Named request directed to an existing channel.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ChannelRequest {
+    /// Channel number allocated by the receiver.
+    pub recipient: u32,
+    /// Request name, common fields, and operation-specific body.
+    pub request: Request,
+}
+
+impl ChannelRequest {
+    /// `Reserved` when a notification asks for a reply.
+    const fn check(request: Request) -> Result<(), Error> {
+        if request.head.want_reply.is_true() & request.request.notification() {
+            return Err(Error::Reserved);
+        }
+        Ok(())
+    }
+
+    /// Reads the body at `at`, after the message number.
+    ///
+    /// # Errors
+    ///
+    /// The errors of each field, `Length` when the message is longer than a
+    /// payload, and `Reserved` when a notification asks for a reply.
+    pub fn parse(source: &[u8], at: usize) -> Result<(Self, usize), Error> {
+        let (recipient, start) = uint32(source, at)?;
+        let (request, end) = Request::parse(source, start)?;
+        fits((end - start).saturating_add(5))?;
+        Self::check(request)?;
+        Ok((Self { recipient, request }, end))
+    }
+
+    /// Writes the body at `at`, its spans read from `input`; the offset
+    /// after it.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`Self::parse`], `Shape(Span)`, and `Room`.
+    pub fn write(self, input: &[u8], out: &mut [u8], at: usize) -> Result<usize, Error> {
+        Self::check(self.request)?;
+        let start = put_uint32(out, at, self.recipient)?;
+        let end = self.request.write(input, out, start)?;
+        fits((end - start).saturating_add(5))?;
+        Ok(end)
     }
 }
-layout! {
-    /// Successful response to a global request.
-    pub struct Success else Error {
-        /// Opaque data whose format depends on the request.
-        data: bytes where { data.len() < MAX_PAYLOAD, else Error::Length },
+
+/// Accepts a request to open a channel.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ChannelOpenConfirmation {
+    /// Channel number allocated by the requester.
+    pub recipient: u32,
+    /// The receiver's channel, window and largest packet, laid out as in
+    /// the request.
+    pub head: OpenHead,
+    /// Additional channel-type data: the rest of the payload.
+    pub data: Span,
+}
+
+impl ChannelOpenConfirmation {
+    /// Reads the body at `at`, after the message number.
+    ///
+    /// # Errors
+    ///
+    /// The errors of each field, and `Length` when the message is longer
+    /// than a payload.
+    pub fn parse(source: &[u8], at: usize) -> Result<(Self, usize), Error> {
+        let (recipient, at) = uint32(source, at)?;
+        let (head, at) = fixed::<OpenHead>(source, at)?;
+        let (data, at) = to_end(source, at);
+        fits(data.len().saturating_add(17))?;
+        let value = Self {
+            recipient,
+            head,
+            data,
+        };
+        Ok((value, at))
+    }
+
+    /// Writes the body at `at`, its span read from `input`; the offset
+    /// after it.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`Self::parse`], `Shape(Span)`, and `Room`.
+    pub fn write(self, input: &[u8], out: &mut [u8], at: usize) -> Result<usize, Error> {
+        fits(self.data.len().saturating_add(17))?;
+        let at = put_uint32(out, at, self.recipient)?;
+        let at = put(out, at, &self.head.pz_write())?;
+        put(out, at, part(input, self.data)?)
     }
 }
-layout! {
-    /// Successful response allocating a forwarding port.
-    pub struct ForwardingSuccess {
-        /// Port on which forwarding is listening.
-        port: u32 be,
+
+/// Refuses a request to open a channel.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ChannelOpenFailure {
+    /// Channel number allocated by the requester.
+    pub recipient: u32,
+    /// Reason code for refusing the channel.
+    pub reason: u32,
+    /// Human-readable diagnostic text.
+    pub description: Span,
+    /// Language tag for the description.
+    pub language: Span,
+}
+
+impl ChannelOpenFailure {
+    /// Reads the body at `at`, after the message number.
+    ///
+    /// # Errors
+    ///
+    /// The errors of each field, and `Length` when the message is longer
+    /// than a payload.
+    pub fn parse(source: &[u8], at: usize) -> Result<(Self, usize), Error> {
+        let (recipient, at) = uint32(source, at)?;
+        let (reason, at) = uint32(source, at)?;
+        let (description, at) = field(source, at, Content::Utf8)?;
+        let (language, at) = field(source, at, Content::Language)?;
+        let value = Self {
+            recipient,
+            reason,
+            description,
+            language,
+        };
+        value.fits()?;
+        Ok((value, at))
+    }
+
+    const fn fits(self) -> Result<(), Error> {
+        fits(
+            self.description
+                .len()
+                .saturating_add(self.language.len())
+                .saturating_add(17),
+        )
+    }
+
+    /// Writes the body at `at`, its spans read from `input`; the offset
+    /// after it.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`Self::parse`], `Shape(Span)`, and `Room`.
+    pub fn write(self, input: &[u8], out: &mut [u8], at: usize) -> Result<usize, Error> {
+        self.fits()?;
+        let at = put_uint32(out, at, self.recipient)?;
+        let at = put_uint32(out, at, self.reason)?;
+        let at = put_field(input, self.description, out, at, Content::Utf8)?;
+        put_field(input, self.language, out, at, Content::Language)
     }
 }
-layout! {
-    /// Message bodies for the SSH connection protocol.
-    pub enum Message: u8 else Error {
-        /// Asks the peer for an operation outside any channel.
-        GlobalRequest(Global) = 80,
-        /// Reports success of a global request.
-        RequestSuccess(Success) = 81,
-        /// Reports failure of a global request.
-        RequestFailure([u8; 0]) = 82,
-        /// Requests a new channel.
-        ChannelOpen(ChannelOpen) = 90,
-        /// Confirms that a channel was opened.
-        ChannelOpenConfirmation(ChannelOpenConfirmation) = 91,
-        /// Declines to open a channel.
-        ChannelOpenFailure(ChannelOpenFailure) = 92,
-        /// Increases the peer's send window.
-        WindowAdjust(WindowAdjust) = 93,
-        /// Carries ordinary channel data.
-        Data(Data) = 94,
-        /// Carries typed supplemental channel data.
-        ExtendedData(ExtendedData) = 95,
-        /// Ends transmission from the sender on a channel.
-        Eof(Channel) = 96,
-        /// Closes a channel.
-        Close(Channel) = 97,
-        /// Asks for a channel-specific operation.
-        ChannelRequest(ChannelRequest) = 98,
-        /// Reports success of a channel request.
-        ChannelSuccess(Channel) = 99,
-        /// Reports failure of a channel request.
-        ChannelFailure(Channel) = 100,
+
+/// Payload carried on a channel.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Data {
+    /// Channel number allocated by the receiver.
+    pub recipient: u32,
+    /// Payload bytes.
+    pub data: Span,
+}
+
+impl Data {
+    /// Reads the body at `at`, after the message number.
+    ///
+    /// # Errors
+    ///
+    /// The errors of each field, and `Length` when the message is longer
+    /// than a payload.
+    pub fn parse(source: &[u8], at: usize) -> Result<(Self, usize), Error> {
+        let (recipient, at) = uint32(source, at)?;
+        let (data, at) = field(source, at, Content::Binary)?;
+        fits(data.len().saturating_add(9))?;
+        Ok((Self { recipient, data }, at))
+    }
+
+    /// Writes the body at `at`, its span read from `input`; the offset
+    /// after it.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`Self::parse`], `Shape(Span)`, and `Room`.
+    pub fn write(self, input: &[u8], out: &mut [u8], at: usize) -> Result<usize, Error> {
+        fits(self.data.len().saturating_add(9))?;
+        let at = put_uint32(out, at, self.recipient)?;
+        put_field(input, self.data, out, at, Content::Binary)
+    }
+}
+
+/// Typed supplemental payload carried on a channel.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ExtendedData {
+    /// Channel number allocated by the receiver.
+    pub recipient: u32,
+    /// Type of extended data, such as standard error.
+    pub kind: u32,
+    /// Supplemental bytes.
+    pub data: Span,
+}
+
+impl ExtendedData {
+    /// Reads the body at `at`, after the message number.
+    ///
+    /// # Errors
+    ///
+    /// The errors of each field, and `Length` when the message is longer
+    /// than a payload.
+    pub fn parse(source: &[u8], at: usize) -> Result<(Self, usize), Error> {
+        let (recipient, at) = uint32(source, at)?;
+        let (kind, at) = uint32(source, at)?;
+        let (data, at) = field(source, at, Content::Binary)?;
+        fits(data.len().saturating_add(13))?;
+        let value = Self {
+            recipient,
+            kind,
+            data,
+        };
+        Ok((value, at))
+    }
+
+    /// Writes the body at `at`, its span read from `input`; the offset
+    /// after it.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`Self::parse`], `Shape(Span)`, and `Room`.
+    pub fn write(self, input: &[u8], out: &mut [u8], at: usize) -> Result<usize, Error> {
+        fits(self.data.len().saturating_add(13))?;
+        let at = put_uint32(out, at, self.recipient)?;
+        let at = put_uint32(out, at, self.kind)?;
+        put_field(input, self.data, out, at, Content::Binary)
+    }
+}
+
+/// Successful response to a global request.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Success {
+    /// Opaque data whose format depends on the request: the rest of the
+    /// payload.
+    pub data: Span,
+}
+
+impl Success {
+    /// Reads the body at `at`, after the message number: the rest of
+    /// `source`.
+    ///
+    /// # Errors
+    ///
+    /// `Length` when the message is longer than a payload.
+    pub const fn parse(source: &[u8], at: usize) -> Result<(Self, usize), Error> {
+        let (data, at) = to_end(source, at);
+        match fits(data.len().saturating_add(1)) {
+            Ok(()) => Ok((Self { data }, at)),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// Writes the body at `at`, its span read from `input`; the offset
+    /// after it.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`Self::parse`], `Shape(Span)`, and `Room`.
+    pub fn write(self, input: &[u8], out: &mut [u8], at: usize) -> Result<usize, Error> {
+        fits(self.data.len().saturating_add(1))?;
+        put(out, at, part(input, self.data)?)
+    }
+}
+
+/// Message bodies for the SSH connection protocol.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Message {
+    /// Asks the peer for an operation outside any channel.
+    GlobalRequest(Global),
+    /// Reports success of a global request.
+    RequestSuccess(Success),
+    /// Reports failure of a global request.
+    RequestFailure,
+    /// Requests a new channel.
+    ChannelOpen(ChannelOpen),
+    /// Confirms that a channel was opened.
+    ChannelOpenConfirmation(ChannelOpenConfirmation),
+    /// Declines to open a channel.
+    ChannelOpenFailure(ChannelOpenFailure),
+    /// Increases the peer's send window.
+    WindowAdjust(WindowAdjust),
+    /// Carries ordinary channel data.
+    Data(Data),
+    /// Carries typed supplemental channel data.
+    ExtendedData(ExtendedData),
+    /// Ends transmission from the sender on a channel.
+    Eof(Channel),
+    /// Closes a channel.
+    Close(Channel),
+    /// Asks for a channel-specific operation.
+    ChannelRequest(ChannelRequest),
+    /// Reports success of a channel request.
+    ChannelSuccess(Channel),
+    /// Reports failure of a channel request.
+    ChannelFailure(Channel),
+}
+
+impl Message {
+    /// Reads the message at the start of a payload; the message and the
+    /// offset after it.
+    ///
+    /// # Errors
+    ///
+    /// `Shape(Cut)` for an empty payload, `Shape(Tag)` for a number with no
+    /// message here, and the errors of the message's body.
+    pub fn parse(source: &[u8]) -> Result<(Self, usize), Error> {
+        let (number, at) = byte(source, 0)?;
+        match number {
+            80 => {
+                let (body, at) = Global::parse(source, at)?;
+                Ok((Self::GlobalRequest(body), at))
+            }
+            81 => {
+                let (body, at) = Success::parse(source, at)?;
+                Ok((Self::RequestSuccess(body), at))
+            }
+            82 => Ok((Self::RequestFailure, at)),
+            90 => {
+                let (body, at) = ChannelOpen::parse(source, at)?;
+                Ok((Self::ChannelOpen(body), at))
+            }
+            91 => {
+                let (body, at) = ChannelOpenConfirmation::parse(source, at)?;
+                Ok((Self::ChannelOpenConfirmation(body), at))
+            }
+            92 => {
+                let (body, at) = ChannelOpenFailure::parse(source, at)?;
+                Ok((Self::ChannelOpenFailure(body), at))
+            }
+            93 => {
+                let (body, at) = fixed::<WindowAdjust>(source, at)?;
+                Ok((Self::WindowAdjust(body), at))
+            }
+            94 => {
+                let (body, at) = Data::parse(source, at)?;
+                Ok((Self::Data(body), at))
+            }
+            95 => {
+                let (body, at) = ExtendedData::parse(source, at)?;
+                Ok((Self::ExtendedData(body), at))
+            }
+            96..=100 => Self::channel(source, number, at),
+            _ => Err(Error::Shape(Flaw::Tag)),
+        }
+    }
+
+    /// The messages from 96 through 100: a [`Channel`] body, or the request.
+    fn channel(source: &[u8], number: u8, at: usize) -> Result<(Self, usize), Error> {
+        if number == 98 {
+            let (body, at) = ChannelRequest::parse(source, at)?;
+            return Ok((Self::ChannelRequest(body), at));
+        }
+        let (body, at) = fixed::<Channel>(source, at)?;
+        let message = match number {
+            96 => Self::Eof(body),
+            97 => Self::Close(body),
+            99 => Self::ChannelSuccess(body),
+            _ => Self::ChannelFailure(body),
+        };
+        Ok((message, at))
+    }
+
+    /// The message number.
+    #[must_use]
+    pub const fn number(self) -> u8 {
+        match self {
+            Self::GlobalRequest(_) => 80,
+            Self::RequestSuccess(_) => 81,
+            Self::RequestFailure => 82,
+            Self::ChannelOpen(_) => 90,
+            Self::ChannelOpenConfirmation(_) => 91,
+            Self::ChannelOpenFailure(_) => 92,
+            Self::WindowAdjust(_) => 93,
+            Self::Data(_) => 94,
+            Self::ExtendedData(_) => 95,
+            Self::Eof(_) => 96,
+            Self::Close(_) => 97,
+            Self::ChannelRequest(_) => 98,
+            Self::ChannelSuccess(_) => 99,
+            Self::ChannelFailure(_) => 100,
+        }
+    }
+
+    /// Writes the message, its number first, at `at`, its spans read from
+    /// `input`; the offset after it.
+    ///
+    /// # Errors
+    ///
+    /// The errors of the body's `write`, and `Room`.
+    pub fn write(self, input: &[u8], out: &mut [u8], at: usize) -> Result<usize, Error> {
+        let at = put_byte(out, at, self.number())?;
+        match self {
+            Self::GlobalRequest(body) => body.write(input, out, at),
+            Self::RequestSuccess(body) => body.write(input, out, at),
+            Self::RequestFailure => Ok(at),
+            Self::ChannelOpen(body) => body.write(input, out, at),
+            Self::ChannelOpenConfirmation(body) => body.write(input, out, at),
+            Self::ChannelOpenFailure(body) => body.write(input, out, at),
+            Self::WindowAdjust(body) => put(out, at, &body.pz_write()),
+            Self::Data(body) => body.write(input, out, at),
+            Self::ExtendedData(body) => body.write(input, out, at),
+            Self::Eof(body)
+            | Self::Close(body)
+            | Self::ChannelSuccess(body)
+            | Self::ChannelFailure(body) => put(out, at, &body.pz_write()),
+            Self::ChannelRequest(body) => body.write(input, out, at),
+        }
     }
 }
 
@@ -1040,12 +1513,13 @@ mod tests {
     ];
 
     use super::*;
-    use crate::drive;
-    use crate::ssh::tests::{property, read, string};
+    use crate::ssh::tests::{reads_back, string, written};
+    use Boolean;
     use ssh_packet::binrw::{BinRead, BinWrite};
     use ssh_packet::connect;
     use std::io::Cursor;
     use std::vec::Vec;
+
     #[test]
     fn messages_agree_with_an_independent_implementation() -> Result<(), Error> {
         macro_rules! agreement {
@@ -1058,18 +1532,19 @@ mod tests {
                 );
                 let mut output = Cursor::new(Vec::new());
                 other.write_be(&mut output).map_err(|_| Flaw::Tag)?;
-                assert_eq!(read(Message::parser(), &output.into_inner())?, $message);
+                let output = output.into_inner();
+                assert_eq!(Message::parse(&output)?, ($message, output.len()));
             }};
         }
         for (message, source) in messages() {
-            let wire = drive::emit_in(Message::emitter(&message, &source)?, 7);
+            let wire = written(|out, at| message.write(&source, out, at));
             match message {
                 Message::GlobalRequest(_) => agreement!(connect::GlobalRequest<'_>, wire, message),
                 Message::RequestSuccess(value) if value.data.is_empty() => {
                     agreement!(connect::RequestSuccess, wire, message);
                 }
                 Message::RequestSuccess(_) => agreement!(connect::ForwardingSuccess, wire, message),
-                Message::RequestFailure(_) => agreement!(connect::RequestFailure, wire, message),
+                Message::RequestFailure => agreement!(connect::RequestFailure, wire, message),
                 Message::ChannelOpen(_) => agreement!(connect::ChannelOpen<'_>, wire, message),
                 Message::ChannelOpenConfirmation(_) => {
                     agreement!(connect::ChannelOpenConfirmation, wire, message);
@@ -1095,13 +1570,7 @@ mod tests {
     }
 
     fn field(source: &mut Vec<u8>, data: &[u8]) -> Span {
-        source.extend_from_slice(&[0; 4]);
-        let start = source.len();
-        source.extend_from_slice(data);
-        Span {
-            start,
-            end: source.len(),
-        }
+        crate::ssh::tests::field(source, 4, data)
     }
 
     fn messages() -> Vec<(Message, Vec<u8>)> {
@@ -1153,14 +1622,22 @@ mod tests {
             }),
             source,
         ));
-        messages.push((Message::RequestFailure([]), vec![]));
+        messages.push((Message::RequestFailure, vec![]));
+    }
+
+    fn open_head(id: u32) -> OpenHead {
+        OpenHead {
+            sender: U32::new(id),
+            window: U32::new(id),
+            max_packet: U32::new(id),
+        }
     }
 
     fn open_messages(messages: &mut Vec<(Message, Vec<u8>)>, id: u32) {
         for name in ["session", "direct-tcpip", "forwarded-tcpip", "x11"] {
             let mut source = vec![0; 17 + name.len()];
             let kind = if name == "session" {
-                OpenKind::Session([])
+                OpenKind::Session
             } else if name == "x11" {
                 OpenKind::X11(X11 {
                     originator: field(&mut source, b"192.0.2.9"),
@@ -1184,11 +1661,7 @@ mod tests {
             };
             messages.push((
                 Message::ChannelOpen(ChannelOpen {
-                    head: OpenHead {
-                        sender: id,
-                        window: id,
-                        max_packet: id,
-                    },
+                    head: open_head(id),
                     request: kind,
                 }),
                 source,
@@ -1197,9 +1670,7 @@ mod tests {
         messages.push((
             Message::ChannelOpenConfirmation(ChannelOpenConfirmation {
                 recipient: id,
-                sender: id,
-                window: id,
-                max_packet: id,
+                head: open_head(id),
                 data: Span { start: 17, end: 17 },
             }),
             vec![0; 17],
@@ -1221,8 +1692,8 @@ mod tests {
     fn data_messages(messages: &mut Vec<(Message, Vec<u8>)>, id: u32, text: &[u8]) {
         messages.push((
             Message::WindowAdjust(WindowAdjust {
-                recipient: id,
-                bytes: id,
+                recipient: U32::new(id),
+                bytes_to_add: U32::new(id),
             }),
             vec![],
         ));
@@ -1245,26 +1716,28 @@ mod tests {
             }),
             source,
         ));
+        let channel = Channel {
+            recipient: U32::new(id),
+        };
         messages.extend([
-            (Message::Eof(Channel { recipient: id }), vec![]),
-            (Message::Close(Channel { recipient: id }), vec![]),
-            (Message::ChannelSuccess(Channel { recipient: id }), vec![]),
-            (Message::ChannelFailure(Channel { recipient: id }), vec![]),
+            (Message::Eof(channel), vec![]),
+            (Message::Close(channel), vec![]),
+            (Message::ChannelSuccess(channel), vec![]),
+            (Message::ChannelFailure(channel), vec![]),
         ]);
     }
 
     fn session_request(
         name: &str,
         id: u32,
-        text: &[u8],
-        flag: u8,
+        (text, flag): (&[u8], u8),
         source: &mut Vec<u8>,
     ) -> SessionRequest {
         let dimensions = Dimensions {
-            columns: id,
-            rows: id,
-            pixel_width: id,
-            pixel_height: id,
+            columns: U32::new(id),
+            rows: U32::new(id),
+            pixel_width: U32::new(id),
+            pixel_height: U32::new(id),
         };
         match name {
             "pty-req" => {
@@ -1284,7 +1757,6 @@ mod tests {
                 source.push(flag);
                 let protocol = field(source, b"MIT-MAGIC-COOKIE-1");
                 let cookie = field(source, b"0123456789abcdef");
-                source.extend_from_slice(&id.to_be_bytes());
                 SessionRequest::X11(X11Request {
                     single: Boolean { value: flag },
                     protocol,
@@ -1292,7 +1764,7 @@ mod tests {
                     screen: id,
                 })
             }
-            "shell" => SessionRequest::Shell([]),
+            "shell" => SessionRequest::Shell,
             "exec" => SessionRequest::Exec(Exec {
                 command: field(source, text),
             }),
@@ -1307,13 +1779,12 @@ mod tests {
             "signal" => SessionRequest::Signal(Signal {
                 name: field(source, b"TERM"),
             }),
-            "xon-xoff" => {
-                source.push(flag);
-                SessionRequest::XonXoff(XonXoff {
-                    client: Boolean { value: flag },
-                })
-            }
-            "exit-status" => SessionRequest::ExitStatus(ExitStatus { status: id }),
+            "xon-xoff" => SessionRequest::XonXoff(XonXoff {
+                client: Boolean { value: flag },
+            }),
+            "exit-status" => SessionRequest::ExitStatus(ExitStatus {
+                status: U32::new(id),
+            }),
             _ => {
                 let signal = field(source, b"ABRT");
                 source.push(0);
@@ -1329,22 +1800,24 @@ mod tests {
         }
     }
 
+    const SESSION_REQUESTS: [&str; 11] = [
+        "pty-req",
+        "x11-req",
+        "shell",
+        "exec",
+        "env",
+        "subsystem",
+        "window-change",
+        "signal",
+        "xon-xoff",
+        "exit-status",
+        "exit-signal",
+    ];
+
     fn session_messages(messages: &mut Vec<(Message, Vec<u8>)>, id: u32, text: &[u8], flag: u8) {
-        for name in [
-            "pty-req",
-            "x11-req",
-            "shell",
-            "exec",
-            "env",
-            "subsystem",
-            "window-change",
-            "signal",
-            "xon-xoff",
-            "exit-status",
-            "exit-signal",
-        ] {
+        for name in SESSION_REQUESTS {
             let mut source = vec![0; 10 + name.len()];
-            let request = session_request(name, id, text, flag, &mut source);
+            let request = session_request(name, id, (text, flag), &mut source);
             let value = Message::ChannelRequest(ChannelRequest {
                 recipient: id,
                 request: Request {
@@ -1359,15 +1832,19 @@ mod tests {
     }
 
     #[test]
-    fn connection_messages_preserve_values_positions_and_views() -> Result<(), Error> {
+    fn connection_messages_read_back_and_bounded_ones_refuse_every_cut() {
         for (message, source) in messages() {
-            property::<Message>(&message, &source)?;
+            let wire = written(|out, at| message.write(&source, out, at));
+            let bounded = !matches!(
+                message,
+                Message::RequestSuccess(_) | Message::ChannelOpenConfirmation(_)
+            );
+            reads_back(Message::parse, &wire, &message, bounded);
         }
-        Ok(())
     }
 
     #[test]
-    fn unknown_names_are_spans_and_known_prefixes_are_not_misclassified() -> Result<(), Error> {
+    fn unknown_names_are_spans_and_known_prefixes_are_not_misclassified() {
         for name in [
             &b"shell-extension"[..],
             b"shell@host",
@@ -1381,35 +1858,40 @@ mod tests {
             wire.push(1);
             let body_at = wire.len();
             wire.extend_from_slice(b"opaque\0\xff");
-            for cut in 0..=wire.len() {
-                let chunks: [&[u8]; 2] = wire.split_at(cut).into();
-                let values = drive::run(Request::parser(), &chunks)?;
-                assert_eq!(values.len(), 1, "one named request per boundary");
-                if let Some(Fed::Last(Request {
-                    request: SessionRequest::Other { name: span, data },
-                    ..
-                })) = values.first()
-                {
-                    assert_eq!(
-                        span.of(&wire),
-                        Some(name),
-                        "unknown names refer to their source"
-                    );
-                    assert_eq!(
-                        data.start, body_at,
-                        "the common header is excluded from the body"
-                    );
-                    assert_eq!(
-                        data.end,
-                        wire.len(),
-                        "the unknown body runs to the boundary"
-                    );
-                } else {
-                    panic!("an extended name remains unknown");
-                }
-            }
+            let (found, end) = Request::parse(&wire, 0).expect("an unknown request reads");
+            assert_eq!(end, wire.len());
+            assert_eq!(found.head.want_reply, Boolean { value: 1 });
+            assert_eq!(
+                found.request,
+                SessionRequest::Other {
+                    name: Span {
+                        start: 4,
+                        end: 4 + name.len()
+                    },
+                    data: Span {
+                        start: body_at,
+                        end: wire.len()
+                    },
+                },
+                "an extended name stays unknown and keeps the rest"
+            );
+            assert_eq!(written(|out, at| found.write(&wire, out, at)), wire);
         }
-        Ok(())
+        let mut wire = string(b"shell");
+        wire.push(0);
+        let known = Request {
+            head: RequestHead {
+                want_reply: Boolean { value: 0 },
+            },
+            request: SessionRequest::Other {
+                name: Span { start: 4, end: 9 },
+                data: Span { start: 10, end: 10 },
+            },
+        };
+        assert_eq!(
+            known.write(&wire, &mut [0; 64], 0),
+            Err(Error::Shape(Flaw::Tag))
+        );
     }
 
     #[test]
@@ -1419,7 +1901,7 @@ mod tests {
             .copied()
             .chain([&b"TERM@host"[..], b"custom@domain"])
         {
-            assert!(read(SignalName::parser(), &string(name)).is_ok());
+            assert!(Signal::parse(&string(name), 0).is_ok());
         }
         for name in [
             &b"TERM-extra"[..],
@@ -1431,34 +1913,29 @@ mod tests {
             b"TERM@a@b",
             b"",
         ] {
-            assert!(read(SignalName::parser(), &string(name)).is_err());
+            assert!(Signal::parse(&string(name), 0).is_err());
+            let span = Span {
+                start: 0,
+                end: name.len(),
+            };
+            assert!(Signal { name: span }.write(name, &mut [0; 64], 0).is_err());
         }
     }
 
     #[test]
-    fn signal_validation_requires_one_complete_domain_on_both_paths() {
+    fn signal_validation_requires_one_complete_domain() {
         for local in [b"custom".as_slice(), b"TERM"] {
             for domain in [b"host".as_slice(), b"a.example"] {
                 let mut name = local.to_vec();
                 name.push(b'@');
                 name.extend_from_slice(domain);
                 assert!(signal_name(&name));
-                assert!(read(SignalName::parser(), &string(&name)).is_ok());
-                let span = Span {
-                    start: 0,
-                    end: name.len(),
-                };
-                assert!(SignalName::emitter(&span, &name).is_ok());
+                assert!(Signal::parse(&string(&name), 0).is_ok());
                 for extra in [b"@".as_slice(), b"@other"] {
                     let mut invalid = name.clone();
                     invalid.extend_from_slice(extra);
                     assert!(!signal_name(&invalid));
-                    assert!(read(SignalName::parser(), &string(&invalid)).is_err());
-                    let span = Span {
-                        start: 0,
-                        end: invalid.len(),
-                    };
-                    assert!(SignalName::emitter(&span, &invalid).is_err());
+                    assert!(Signal::parse(&string(&invalid), 0).is_err());
                 }
             }
             let mut missing = local.to_vec();
@@ -1468,75 +1945,69 @@ mod tests {
     }
 
     #[test]
-    fn terminal_modes_require_complete_arguments_and_a_stop() -> Result<(), Error> {
+    fn terminal_modes_require_complete_arguments_and_a_stop() {
         for opcode in [0u8, 160, 255] {
             let mut data = vec![53];
             data.extend_from_slice(&u32::MAX.to_be_bytes());
             data.extend_from_slice(&[opcode, 99, 1]);
-            let wire = string(&data);
-            drive::same_however_cut(Modes::parser, &wire)?;
+            assert_eq!(check_modes(&data), Ok(()));
         }
         for data in [&b""[..], &[53], &[53, 1, 2, 3], &[53, 1, 2, 3, 4]] {
-            assert!(read(Modes::parser(), &string(data)).is_err());
+            assert_eq!(check_modes(data), Err(Error::Shape(Flaw::Cut)));
         }
-        Ok(())
     }
 
     #[test]
-    fn notification_requests_refuse_reply_flags() -> Result<(), Error> {
+    fn notification_requests_refuse_reply_flags() {
         for (message, source) in messages() {
-            if let Message::ChannelRequest(mut request) = message
-                && matches!(
-                    request.request.request,
-                    SessionRequest::WindowChange(_)
-                        | SessionRequest::Signal(_)
-                        | SessionRequest::XonXoff(_)
-                        | SessionRequest::ExitStatus(_)
-                        | SessionRequest::ExitSignal(_)
-                )
-            {
-                let mut wire = drive::emit_in(Message::emitter(&message, &source)?, 7);
-                let flag_at = 9usize.saturating_add(match request.request.request {
-                    SessionRequest::WindowChange(_) => b"window-change".len(),
-                    SessionRequest::Signal(_) => b"signal".len(),
-                    SessionRequest::XonXoff(_) => b"xon-xoff".len(),
-                    SessionRequest::ExitStatus(_) => b"exit-status".len(),
-                    _ => b"exit-signal".len(),
-                });
-                *wire.get_mut(flag_at).ok_or(Flaw::Span)? = 1;
-                assert!(read(Message::parser(), &wire).is_err());
-                request.request.head.want_reply.value = 1;
-                assert!(Message::emitter(&Message::ChannelRequest(request), &source).is_err());
+            let Message::ChannelRequest(mut request) = message else {
+                continue;
+            };
+            if !request.request.request.notification() {
+                continue;
             }
+            let mut wire = written(|out, at| message.write(&source, out, at));
+            let name_len = u32::from_be_bytes([wire[5], wire[6], wire[7], wire[8]]) as usize;
+            wire[9 + name_len] = 1;
+            assert_eq!(Message::parse(&wire), Err(Error::Reserved));
+            request.request.head.want_reply.value = 1;
+            assert_eq!(
+                Message::ChannelRequest(request).write(&source, &mut [0; 256], 0),
+                Err(Error::Reserved)
+            );
         }
-        Ok(())
     }
 
     #[test]
     fn data_limit_counts_headers_and_extended_codes_are_preserved() -> Result<(), Error> {
         for kind in [0, STDERR, 33, u32::MAX] {
-            let source = vec![0x80; MAX_PAYLOAD.saturating_sub(13)];
-            let mut data = ExtendedData {
+            let mut source = vec![0; 13];
+            source.resize(MAX_PAYLOAD, 0x80);
+            let data = ExtendedData {
                 recipient: 19,
                 kind,
                 data: Span {
-                    start: 0,
+                    start: 13,
                     end: source.len(),
                 },
             };
-            let wire = drive::emit_in(Message::emitter(&Message::ExtendedData(data), &source)?, 7);
-            if let Message::ExtendedData(found) = read(Message::parser(), &wire)? {
-                assert_eq!(
-                    found.kind, kind,
-                    "unspecified extended codes retain their meaning"
-                );
-                assert_eq!(found.data.of(&wire), Some(source.as_slice()));
-            } else {
-                panic!("extended data remains extended data");
-            }
-            data.data.end = data.data.end.saturating_add(1);
-            let larger = vec![0; source.len().saturating_add(1)];
-            assert!(Message::emitter(&Message::ExtendedData(data), &larger).is_err());
+            let wire = written(|out, at| Message::ExtendedData(data).write(&source, out, at));
+            assert_eq!(
+                Message::parse(&wire)?,
+                (Message::ExtendedData(data), wire.len())
+            );
+            source.push(0);
+            let larger = ExtendedData {
+                data: Span {
+                    start: 13,
+                    end: source.len(),
+                },
+                ..data
+            };
+            assert_eq!(
+                Message::ExtendedData(larger).write(&source, &mut vec![0; 2 * MAX_PAYLOAD], 0),
+                Err(Error::Length)
+            );
         }
         Ok(())
     }
@@ -1545,24 +2016,34 @@ mod tests {
     fn named_size_limits_include_names_headers_and_channel_numbers() {
         for prefix in [b"exec".as_slice(), b"unknown"] {
             for extra in [0usize, 1] {
-                let size = MAX_PAYLOAD.saturating_sub(10).saturating_sub(prefix.len());
+                let size = MAX_PAYLOAD - 10 - prefix.len();
                 let mut wire = vec![98, 0, 0, 0, 1];
                 wire.extend_from_slice(&string(prefix));
                 wire.push(0);
                 let overhead = if prefix == b"exec" { 4 } else { 0 };
-                let len = size.saturating_sub(overhead).saturating_add(extra);
+                let len = size - overhead + extra;
                 if overhead > 0 {
                     wire.extend_from_slice(
                         &(u32::try_from(len).expect("test packet length fits u32")).to_be_bytes(),
                     );
                 }
-                wire.resize(wire.len().saturating_add(len), 0);
+                wire.resize(wire.len() + len, 0);
                 assert_eq!(
-                    read(Message::parser(), &wire).is_ok(),
+                    Message::parse(&wire).is_ok(),
                     extra == 0,
                     "the whole channel request fits the transport payload"
                 );
             }
+        }
+    }
+
+    #[test]
+    fn unknown_message_numbers_are_refused() {
+        for number in [0, 79, 83, 89, 101, 255] {
+            assert_eq!(
+                Message::parse(&[number, 0, 0, 0, 0]),
+                Err(Error::Shape(Flaw::Tag))
+            );
         }
     }
 }
