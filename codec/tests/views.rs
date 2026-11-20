@@ -4,12 +4,69 @@
 mod drive;
 use drive::{Kept, Tree, emit_in};
 use fictionet_codec::ber::{Base128, PutBase128};
-use fictionet_codec::layout::{Layout, ToEnd};
 use fictionet_codec::leb128::{Leb128, PutLeb128};
-use fictionet_codec::parse::{Be, Repeat, Seq, Span, Uint, Until};
-use fictionet_codec::view::{Moved, Name, Place, Print, read};
-use fictionet_codec::{Fed, Parse};
+use fictionet_codec::parse::{Be, Bytewise, Repeat, Seq, Span, Uint, Until, pull};
+use fictionet_codec::view::{Moved, Name, Place, Print, View, read};
+use fictionet_codec::{Fed, Flaw, Parse};
 use fictionet_core::{Piece, SM, Source, Time};
+
+/// Every byte to the end of the input: a parser whose only output comes
+/// from `end`, with the span of the bytes it counted.
+#[derive(Debug, Default)]
+struct Tail {
+    len: usize,
+    given: bool,
+    out: Option<Result<Fed<Span>, Flaw>>,
+}
+
+impl Bytewise for Tail {
+    fn full(&self) -> bool {
+        self.given
+    }
+    fn byte(&mut self, _: u8) {
+        self.run(&[0]);
+    }
+    fn run(&mut self, bytes: &[u8]) -> usize {
+        if self.given {
+            return 0;
+        }
+        self.len = self.len.saturating_add(bytes.len());
+        bytes.len()
+    }
+}
+
+impl SM<u8> for Tail {
+    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        pull(self, now, inputs)
+    }
+}
+
+impl Source<Result<Fed<Span>, Flaw>> for Tail {
+    fn next(&mut self) -> Option<Result<Fed<Span>, Flaw>> {
+        self.out.take()
+    }
+}
+
+impl Parse for Tail {
+    type Out = Span;
+    type Error = Flaw;
+    fn end(&mut self) -> Result<(), Flaw> {
+        if !self.given {
+            self.out = Some(Ok(Fed::Last(Span {
+                start: 0,
+                end: self.len,
+            })));
+            self.given = true;
+        }
+        Ok(())
+    }
+    fn reset(&mut self) {
+        *self = Self::default();
+    }
+    fn show<V: View>(&self, _: &Span, place: Place<'_>, output: &mut V) {
+        output.field(Name::Is("bytes"), place.at, place.bytes(place.at));
+    }
+}
 
 #[test]
 fn split_lines_are_shown_from_the_owners_bytes() -> Result<(), fictionet_codec::parse::LineError> {
@@ -106,12 +163,10 @@ fn sequential_and_repeated_values_show_contiguous_fields() -> Result<
 }
 
 #[test]
-fn end_outputs_survive_until_the_owner_takes_them() -> Result<
-    (),
-    fictionet_codec::parse::SeqError<fictionet_codec::parse::UintError, fictionet_codec::Flaw>,
-> {
+fn end_outputs_survive_until_the_owner_takes_them()
+-> Result<(), fictionet_codec::parse::SeqError<fictionet_codec::parse::UintError, Flaw>> {
     let input = b"\x09payload";
-    let mut parser = Seq::new(Uint::<1, Be>::new(), ToEnd::parser());
+    let mut parser = Seq::new(Uint::<1, Be>::new(), Tail::default());
     let mut tree = Tree::default();
     assert_eq!(read(&mut parser, input, 0, &mut tree)?, input.len());
     tree.closed();
