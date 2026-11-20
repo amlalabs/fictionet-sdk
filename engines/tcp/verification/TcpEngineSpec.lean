@@ -18,7 +18,7 @@ The IP discovery services still require separate implementations.
 
 | RFC section | MUST or MUST NOT requirement | Definition |
 | --- | --- | --- |
-| 9293 §3.4 | Process reset and urgent controls at zero window | `receiveSynchronized`, `receiveUrgent` |
+| 9293 §3.4 | Process reset and urgent controls at zero window, for a segment that begins at RCV.NXT | `receiveSynchronized`, `receiveUrgent` |
 | 9293 §3.4.1 | Use a clock-driven ISN generator (MUST-8) | `IssSource.at`, `IssSource.forPair`, `Event.freshIss` |
 | 9293 §3.4.1; 6528 §3 | F() is not computable from outside (MUST-9) | `IssSource.Keyed`, required by `Conforms` and `HostConforms`: for every seed, F() is `EntropySpec.isnHash` of `SocketPair.isnInput` over `TcpProtoSpec.isnGenerator` (ChaCha20), keyed by `TcpProtoSpec.IsnKeyDrawn`. `IssSource.at` fixes the public timer. `EntropySpec.Separate` constrains draws only in the supplied model `E`. OPEN: no predicate binds `E` to an implementation's entropy stream, so separation from its actual other draws is not enforced. Secrecy also assumes ChaCha20 is a PRF and the world keeps the seed secret |
 | 9293 §3.5 | Support simultaneous open (MUST-10) | `receiveSegment` starts the crossed handshake; `receiveSynchronized` challenges the crossed SYN-ACK (§3.10.7.4 fourth step) and `receiveAccepted` completes the handshake on the peer's challenge ACK |
@@ -52,7 +52,7 @@ The IP discovery services still require separate implementations.
 | 9293 §3.8.6.2.1 | Implement sender silly-window avoidance | `mayDispatch`, `dispatch`, `deadlines`, `poll` |
 | 9293 §3.9.1.3; §3.10.3 | Deliver ordered owned ranges without read grants; EOF follows buffered text | `deliver`, `Tcb.deliveryLimit`, `Effect.data` |
 | 9293 §3.8.6.2.2 | Implement receiver silly-window avoidance | `receiveWindow`, `deliver` |
-| 9293 §3.8.6.3 | Limit acknowledgment delay to less than half a second | `Allowed`, `acknowledge`, `finalize`, `TimerAdvance` |
+| 9293 §3.8.6.3 | Limit acknowledgment delay to less than half a second | `Allowed`, `acknowledge`, `acknowledge_deadline`, `finalize`, `TimerAdvance`, `TimersOnTime`, `TimersOnTime.ackDue`, required by `Conforms` and `HostConforms` |
 | 9293 §3.9.1.1 | Passive OPEN cannot modify an existing record | `Host.open`, `Host.nameUsed` |
 | 9293 §3.9.1.1 | Allow LISTEN on a port while a record with the same local port is in SYN-SENT or SYN-RECEIVED (MUST-42) | `Host` (separate `listeners` and `connections`), `Host.open` (passive OPEN checks only `Host.nameUsed`, never the ports of `connections`) |
 | 9293 §3.9.1.1 | Permit SEND during either synchronization state | `writable`, `stepCore` |
@@ -131,7 +131,7 @@ The IP discovery services still require separate implementations.
 | 3168 §6.1.1 | ECN reply requires peer offer; data marking requires mutual setup | `negotiate`, `render`, `decorate`, `enqueue` |
 | 3168 §6.1.1 | Maintain CWR and honor CE after ECN setup | `reactEcn`, `decorate`, `receiveSynchronized` |
 | 3168 §6.1.1 | Accept all non-ECN SYN forms and never mark SYN ECT | `negotiate`, `receiveSegment`, `enqueue` |
-| 3168 §6.1.2 | At a one-segment window, ECE restarts the retransmission timer | `reactEcn`, `finalize`, `Tcb.ecnBlockedUntil` |
+| 3168 §6.1.2 | At a one-segment window, every ECE ACK restarts the retransmission timer | `reactEcn`, `finalize`, `Tcb.ecnBlockedUntil` |
 | 3168 §6.1.4 | Pure ACKs cannot carry ECT | `enqueue` |
 | 3168 §6.1.5 | Retransmissions cannot carry ECT | `newData`, `enqueue` |
 | 3168 §6.1.6 | Window probes cannot carry ECT or CWR | `zeroWindowProbe`, `decorate`, `enqueue` |
@@ -199,7 +199,12 @@ in `E` uses (the key clauses of `EntropySpec.IsnObligations`). `Conforms` and `H
 require it. Secrecy itself rests on ChaCha20 being a pseudorandom function
 and on the world keeping the seed secret. OPEN: `E` is not bound to the
 implementation's entropy stream; separation from its actual other draws
-is not enforced by these predicates.
+is not enforced by these predicates. RFC 6528 section 4: "If random numbers
+are used as the sole source of the secret, they MUST be chosen in accordance
+with the recommendations given in [RFC4086]." The creation seed is the sole
+source of the key, so the world that creates the engine must choose it that
+way. OPEN: a run shows one seed, not how it was chosen, so no predicate here
+states it.
 
 Coverage includes connection establishment and simultaneous open, SYN data,
 ordered full-duplex text and urgent data, both directions of closing,
@@ -212,12 +217,12 @@ scaling, timestamps, RTTM and PAWS. RFC 2018 sections 2 to 5 and 8 supply SACK
 negotiation, reporting and retention. RFC 3168 section 6.1 supplies classic
 ECN. RFC 5961 sections 3, 4 and 7 supply exact RST acceptance, SYN challenges
 and throttling; its optional ACK-range mitigation is configurable.
-RFC 6191 section 2 governs optional TIME-WAIT reuse.
+RFC 6191 section 2 governs TIME-WAIT reuse (SHLD-4).
 
 SHOULD rules are required here. MAY behavior remains a choice: feature
 configuration, permitted congestion bounds, immediate or delayed ACKs,
 illegal-option discard or reset, conservative retransmission schedules,
-optional estimator clearing, CLOSE responses, and TIME-WAIT reuse.
+optional estimator clearing, and CLOSE responses.
 Each command has a fixed result once configuration and allowed choices are
 fixed. Time and timers use integer milliseconds. The shared fixed-precision
 RTT estimator encloses the exact RFC recurrence and rounds timeouts upwards.
@@ -646,7 +651,6 @@ structure Choice where
   growth : Option Nat := none
   slowStartAtThreshold : Bool := false
   closeOk : Bool := false
-  reopenTimeWait : Bool := false
   keepAliveByte : Option UInt8 := none
   deriving DecidableEq
 
@@ -1532,7 +1536,14 @@ def Sent.after (s : Sent) (ack : Int) : Sent :=
     fin := s.fin && decide (ack < s.start + s.length) }
 
 /-- RFC 9293 section 3.8.6 and RFC 7323 section 2.4: respect retraction on
-    later retransmissions, except for sub-scale rounding. A zero window
+    later retransmissions, except for sub-scale rounding. Rule 4: "On first
+    retransmission, or if the sequence number is out of window by less than
+    2^Rcv.Wind.Shift, then do normal retransmission(s) without regard to the
+    receiver window"; rule 5: "Subsequent retransmissions MAY only be sent
+    if they are within the window announced by the most recent <ACK>". The
+    shift is the data receiver's Rcv.Wind.Shift, held here as `sendScale`
+    (Snd.Wind.Shift); it is zero without window scaling, and then every
+    later retransmission stays inside the window. A zero window
     always permits a one-octet probe. New path limits also bound retransmits.
     A part shorter than its entry splits the entry in two when the queue has
     room for one more (`sentCapacity`); otherwise the entry stays whole and
@@ -1542,7 +1553,7 @@ def retransmitHead (t : Tcb) : Tcb × List Effect :=
   | [] => (t, [])
   | s :: rest =>
     let room := (t.sndUna + (t.sndWindow : Int) - s.start).toNat
-    let ordinary := !t.scaling || s.transmissions = 1 ||
+    let ordinary := s.transmissions = 1 ||
       s.start + s.length - (t.sndUna + (t.sndWindow : Int)) < (2 ^ t.sendScale : Nat)
     let budget := if s.syn then s.length else if t.sndWindow = 0 then 1
       else if ordinary then payloadLimit t else min room (payloadLimit t)
@@ -1666,11 +1677,21 @@ def ackFin (t : Tcb) (ack : Int) (u : Tcb) : Tcb :=
   else u
 
 /-- RFC 3168 section 6.1.2: one reduction per outstanding window, no growth
-    on ECE ACKs, and a one-segment sender waits for an RTO before new data. -/
+    on ECE ACKs, and a one-segment sender waits for an RTO before new data.
+    "The sending TCP MUST reset the retransmit timer on receiving the
+    ECN-Echo packet when the congestion window is one": every ECE ACK that
+    arrives at a one-segment window restarts the timer, a later one in the
+    window already reduced included. -/
 def reactEcn (before after : Tcb) (p : Segment) : Tcb :=
   if !before.ecnActive || !p.header.flags.ece then after else
   let c := { after.congestion with cwnd := min before.congestion.cwnd after.congestion.cwnd }
-  if before.sndUna < before.congestionEnd then { after with congestion := c } else
+  if before.sndUna < before.congestionEnd then
+    { after with
+      congestion := c,
+      ecnBlockedUntil := if c.cwnd ≤ c.mss then some (before.now + before.rtt.rto)
+        else after.ecnBlockedUntil,
+      retransmitAt := if c.cwnd ≤ c.mss then some (before.now + before.rtt.rto)
+        else after.retransmitAt } else
   let threshold := max (2 * c.mss) ((before.sndNext - before.sndUna).toNat / 2)
   { after with
     congestion := { c with cwnd := max c.mss (c.cwnd / 2), ssthresh := threshold },
@@ -1910,7 +1931,13 @@ def receiveAccepted (t : Tcb) (c : Choice) (p : Segment) : Tcb × List Effect ×
     window (`honoredWindow`, RFC 7323 section 2.4 rule 1) as `acceptable`,
     so a SYN inside an earlier advertised window is never trimmed and
     processed as text. The RST check
-    keeps RCV.WND (RFC 5961 section 3.2; see `honoredWindow`). -/
+    keeps RCV.WND (RFC 5961 section 3.2; see `honoredWindow`).
+    With RCV.WND = 0, "special allowance should be made to accept valid
+    ACKs, URGs, and RSTs" (MUST-66): a segment without SYN that begins at
+    RCV.NXT and carries ACK or URG goes on to the later checks with its text
+    dropped. Table 6 accepts SEG.SEQ = RCV.NXT alone at a zero window, so a
+    segment at any other sequence number is not a valid one, whatever its
+    flags; the protocol spec's `ActionOk` states the same allowance. -/
 def receiveSynchronized (t : Tcb) (c : Choice) (p : Segment) (ce : Bool := false) : Tcb × List Effect × Bool :=
   if missingTimestamp t p then (t, [], false)
   else if pawsReject t p then (t, [acknowledgment t], false)
@@ -1925,8 +1952,8 @@ def receiveSynchronized (t : Tcb) (c : Choice) (p : Segment) (ce : Bool := false
     let u := enterTimeWait (updateRecent t p)
     (u, [acknowledgment u], false)
   else if ¬acceptable t p ∧
-      ¬(t.rcvWindow = 0 ∧
-        ((liftSeq t.rcvNext p.seq = t.rcvNext ∧ p.ack.isSome) ∨ p.urgent.isSome)) then
+      ¬(t.rcvWindow = 0 ∧ liftSeq t.rcvNext p.seq = t.rcvNext ∧ p.syn = false ∧
+        (p.ack.isSome ∨ p.urgent.isSome)) then
     (t, [acknowledgment t], false)
   else if p.syn ∧ inWindow t.rcvNext (honoredWindow t) (liftSeq t.rcvNext p.seq) then
     (returnToListen t, [], false)
@@ -1955,10 +1982,18 @@ def abort (t : Tcb) : Tcb × List Effect :=
     SYN-ACK. An illegal option length (MUST-7) discards the segment or, by
     choice, resets a synchronized connection.
 
- RFC 9293 section 3.6 and RFC 6191 section 2: optional reuse of a
+ RFC 9293 section 3.6 (MAY-2, SHLD-4) and RFC 6191 section 2: reuse of a
     TIME-WAIT pair. A newer timestamp suffices; equal timestamps need a
     sequence after the previous FIN. Without new timestamps, require the
-    newer sequence. The new ISS must also be after the previous send space. -/
+    newer sequence. The new ISS must also be after the previous send space
+    (MAY-2 condition (1)). RFC 6191 section 2: "Processing of SYN segments
+    received for connections in the TIME-WAIT state SHOULD occur as
+    follows": a connection request that passes is honored, "creating a
+    connection in the SYN-RECEIVED state"; "Otherwise, silently drop the
+    incoming SYN segment, thus leaving the previous incarnation of the
+    connection in the TIME-WAIT state." SHOULD rules are required here, so
+    `receiveSegment` does this for every SYN without ACK or RST that arrives
+    in TIME-WAIT; it is not a choice. -/
 def canReopen (t : Tcb) (p : Segment) (iss : Int) : Bool :=
   let newerSeq := decide (t.rcvNext - 1 < liftSeq t.rcvNext p.seq)
   let newTs := t.timestampsEnabled && p.timestamps.isSome
@@ -1971,7 +2006,7 @@ def canReopen (t : Tcb) (p : Segment) (iss : Int) : Bool :=
     decide (t.sndNext - 1 < liftSeq t.sndNext (wireSeq iss))
 
 def receiveSegment (t : Tcb) (c : Choice) (p : Segment) (iss : Int) (ce : Bool := false) : Tcb × List Effect × Bool :=
-  if t.state = .timeWait ∧ p.syn ∧ c.reopenTimeWait then
+  if t.state = .timeWait ∧ p.syn ∧ p.rst = false ∧ p.ack.isNone then
     if canReopen t p iss then
       let u := { (negotiate (flush t .listen) c p) with
         rcvNext := (p.seq.toNat : Int) + 1, sndWindow := p.window,
@@ -2033,7 +2068,12 @@ def receiveWindow (t : Tcb) : Nat :=
     and consumes once. The receiver SWS rule advances the right edge only when
     the reduction reaches min(Fr * RCV.BUFF, Eff.snd.MSS), within what the
     shift can advertise. The user is told when urgent data lies beyond what
-    was passed to it. -/
+    was passed to it. RFC 5681 section 4.2: "A TCP receiver MUST NOT
+    generate more than one ACK for every incoming segment, other than to
+    update the offered window as the receiving application consumes new
+    data": the ACK goes out only when the window field it carries grows
+    (`advertised`); growth the shift rounds away announces nothing, and an
+    ACK for it would be a second ACK for a segment already acknowledged. -/
 def deliver (t : Tcb) : Tcb × List Effect :=
   let count := min t.deliveryLimit.toNat t.ready.length
   if count = 0 then
@@ -2053,7 +2093,7 @@ def deliver (t : Tcb) : Tcb × List Effect :=
         else if t.rcvNext - (if t.peerFin then 1 else 0) - t.ready.length < up then [.urgent 0]
         else []
       | none => []
-    (u, [.data ⟨bytes, bytes.length⟩] ++ urgent ++ if window > t.rcvWindow then [acknowledgment u] else [])
+    (u, [.data ⟨bytes, bytes.length⟩] ++ urgent ++ if advertised u > advertised t then [acknowledgment u] else [])
 
 /-- RFC 9293 section 3.8.6.1: a probe carries one new octet even when the
     window is zero (MUST-36). The persist timer runs only while nothing is
@@ -2304,7 +2344,7 @@ def stepCore (t : Tcb) (c : Choice) : Event → Tcb × List Effect × Bool
     -- RFC 9293 sections 3.10.7.1 and 3.4.3: the window update is an ACK, so
     -- it goes out only on a synchronized connection (CLOSED sends only
     -- resets, and a recovered connection is CLOSED until it opens again).
-    (u, [.ok] ++ if synchronized t.state && decide (t.rcvWindow < window) then
+    (u, [.ok] ++ if synchronized t.state && decide (advertised t < advertised u) then
       [acknowledgment u] else [], false)
   | .setKeepAlive on idle interval limit =>
     if 0 < idle ∧ 0 < interval ∧ 2 ≤ limit then
@@ -2933,18 +2973,62 @@ def DeliveryPrompt {src : IssSource} (r : Run src) : Prop :=
     ((r.input m = .event .deliver ∧ Deliverable (r.state m).tcb) ∨
       (r.state m).tcb.state = .closed ∨ (r.state m).tcb.state = .listen)
 
+/-- RFC 9293 sections 3.8.6.3 (MUST-40) and 3.10.8: timers are serviced on
+    time. The engine acts on a timer only when a tick reaches it
+    (`TimerAdvance`), so every bound on elapsed time is a duty of the whole
+    run: its clock never passes an armed deadline by more than the engine's
+    `timerSlack`. A run whose ticks come late, or whose output is left
+    undrained so that a due timer cannot be serviced
+    (`TimerAdvance.blocked`), does not meet it. -/
+def TimersOnTime {src : IssSource} (r : Run src) : Prop :=
+  ∀ n, ∀ d ∈ deadlines (r.state n).tcb, (r.state n).tcb.now ≤ d + (r.state n).tcb.timerSlack
+
+/-- RFC 9293 section 3.8.6.3 (MUST-40): in a run that services its timers
+    on time, a delayed ACK is never still waiting more than `timerSlack`
+    after its deadline. -/
+theorem TimersOnTime.ackDue {src : IssSource} {r : Run src} (onTime : TimersOnTime r)
+    (n : Nat) (d : Tick) (armed : (r.state n).tcb.ackDue = some d) :
+    (r.state n).tcb.now ≤ d + (r.state n).tcb.timerSlack :=
+  onTime n d (List.mem_filterMap.mpr ⟨some d, by simp [armed], rfl⟩)
+
+/-- RFC 9293 section 3.8.6.3 (MUST-40), "the delay MUST be less than 0.5
+    seconds": the deadline `acknowledge` sets for a delayable ACK, with the
+    slack added, is less than half a second after the arrival. An earlier
+    pending deadline is kept, and that one was set the same way. With
+    `TimersOnTime.ackDue`, the ACK of every arrival is sent less than half a
+    second after it. -/
+theorem acknowledge_deadline (t : Tcb) (c : Choice) (allowed : Allowed t c) (d : Tick)
+    (set : (acknowledge t c .delayable).1.ackDue = some d) :
+    t.ackDue = some d ∨ d + t.timerSlack < t.now + 500 := by
+  unfold acknowledge at set
+  cases delay : c.ackDelay with
+  | none =>
+    rw [delay] at set
+    exact Or.inl set
+  | some wait =>
+    rw [delay] at set
+    cases old : t.ackDue with
+    | some earlier =>
+      simp only [old, Option.or_some] at set
+      exact Or.inl set
+    | none =>
+      have eq : t.now + wait = d := by simpa [old] using set
+      have bound : wait + t.timerSlack < 500 := (allowed wait delay).2
+      exact Or.inr (by tomega)
+
 /-- RFC 9293 sections 3.4.1, 3.8.6.3, 3.9 and 3.10: conformance applies
     to the actual public trace. ISS drawing, timer servicing and batch
     ordering are enforced by EngineStep; dispatch and delivery are internal
-    engine duties. Unbounded passage of time and output draining are
-    environment assumptions needed for wall-clock progress. The run is of
+    engine duties. Timers are serviced within the timer slack
+    (`TimersOnTime`), which takes ticks on time and drained output. The run is of
     the engine created from `seed`, so its ISS source is `srcOf seed`; for
     every seed that source is the keyed pseudorandom function under the key
     the supplied entropy model `E` draws from it (MUST-9, `IssSource.Keyed`).
     This does not connect `E` to the implementation's entropy stream. -/
 def Conforms (E : EntropySpec.Engine) (srcOf : EntropySpec.Seed → IssSource)
     (seed : EntropySpec.Seed) (r : Run (srcOf seed)) : Prop :=
-  IssSource.Keyed E srcOf ∧ DispatchFair r ∧ DeliveryPrompt r ∧ PathMtuIntegrated r
+  IssSource.Keyed E srcOf ∧ DispatchFair r ∧ DeliveryPrompt r ∧ PathMtuIntegrated r ∧
+    TimersOnTime r
 
 /-! ## Host records and local address selection -/
 
@@ -3411,15 +3495,25 @@ def HostDeliveryPrompt {src : IssSource} (r : HostRun src) : Prop :=
            current.engine.tcb.delivered < next.engine.tcb.delivered ∨
            (current.engine.tcb.endSent = false ∧ next.engine.tcb.endSent = true)))
 
+/-- RFC 9293 sections 3.8.6.3 (MUST-40) and 3.10.8: the host services every
+    connection's timers on time. The host's clock never passes an armed
+    deadline of a live connection by more than that connection's
+    `timerSlack` (`TimersOnTime`, for each connection against the host's
+    clock: a connection ticked late, or not at all, does not meet it). -/
+def HostTimersOnTime {src : IssSource} (r : HostRun src) : Prop :=
+  ∀ n, ∀ c ∈ (r.state n).connections, ∀ d ∈ deadlines c.engine.tcb,
+    (r.state n).now ≤ d + c.engine.tcb.timerSlack
+
 /-- RFC 9293 sections 3.9 and 3.10: every named record meets its service
-    duties. The host was created from `seed`, so its ISS source is
+    duties, its timers included (`HostTimersOnTime`). The host was created from `seed`, so its ISS source is
     `srcOf seed`; for every seed that source is the keyed pseudorandom
     function under the key the supplied entropy model `E` draws from it
     (MUST-9, `IssSource.Keyed`). This does not connect `E` to the
     implementation's entropy stream. -/
 def HostConforms (E : EntropySpec.Engine) (srcOf : EntropySpec.Seed → IssSource)
     (seed : EntropySpec.Seed) (r : HostRun (srcOf seed)) : Prop :=
-  IssSource.Keyed E srcOf ∧ HostDispatchFair r ∧ HostDeliveryPrompt r ∧ HostPathMtuIntegrated r
+  IssSource.Keyed E srcOf ∧ HostDispatchFair r ∧ HostDeliveryPrompt r ∧ HostPathMtuIntegrated r ∧
+    HostTimersOnTime r
 
 /-! ## Checked consequences and concrete transition examples
 
@@ -3893,7 +3987,7 @@ private def reusePair : SocketPair :=
     TIME-WAIT incarnation instead of leaving a listener or deleting it. -/
 example :
     let old : Engine := { pair := reusePair, tcb := reuseOld }
-    let opened := enqueue old (step old.tcb { reopenTimeWait := true } 1000
+    let opened := enqueue old (step old.tcb {} 1000
       (.segment { segment := message (seq := 500) (syn := true) (options := [.timestamps 101 0]) } 101))
     let reset := enqueue opened (step opened.tcb {} 2000
       (.segment { segment := message (seq := 501) (rst := true) } 0))
