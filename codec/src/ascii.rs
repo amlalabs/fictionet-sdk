@@ -53,57 +53,9 @@ const fn is_alphanumeric(c: u8) -> bool {
     matches!(c, b'0'..=b'9' | b'A'..=b'Z' | b'a'..=b'z')
 }
 
-/// The HTTP token characters (RFC 9110 section 5.6.2), by octet value: the
-/// digits, the letters, and ``!#$%&'*+-.^_`|~``. Each row holds eight
-/// octets and starts at the value in its comment.
-#[rustfmt::skip]
-const TCHAR: [bool; 256] = [
-    false, false, false, false, false, false, false, false, // 0x00
-    false, false, false, false, false, false, false, false, // 0x08
-    false, false, false, false, false, false, false, false, // 0x10
-    false, false, false, false, false, false, false, false, // 0x18
-    false, true,  false, true,  true,  true,  true,  true,  // 0x20
-    false, false, true,  true,  false, true,  true,  false, // 0x28
-    true,  true,  true,  true,  true,  true,  true,  true,  // 0x30
-    true,  true,  false, false, false, false, false, false, // 0x38
-    false, true,  true,  true,  true,  true,  true,  true,  // 0x40
-    true,  true,  true,  true,  true,  true,  true,  true,  // 0x48
-    true,  true,  true,  true,  true,  true,  true,  true,  // 0x50
-    true,  true,  true,  false, false, false, true,  true,  // 0x58
-    true,  true,  true,  true,  true,  true,  true,  true,  // 0x60
-    true,  true,  true,  true,  true,  true,  true,  true,  // 0x68
-    true,  true,  true,  true,  true,  true,  true,  true,  // 0x70
-    true,  true,  true,  false, true,  false, true,  false, // 0x78
-    false, false, false, false, false, false, false, false, // 0x80
-    false, false, false, false, false, false, false, false, // 0x88
-    false, false, false, false, false, false, false, false, // 0x90
-    false, false, false, false, false, false, false, false, // 0x98
-    false, false, false, false, false, false, false, false, // 0xA0
-    false, false, false, false, false, false, false, false, // 0xA8
-    false, false, false, false, false, false, false, false, // 0xB0
-    false, false, false, false, false, false, false, false, // 0xB8
-    false, false, false, false, false, false, false, false, // 0xC0
-    false, false, false, false, false, false, false, false, // 0xC8
-    false, false, false, false, false, false, false, false, // 0xD0
-    false, false, false, false, false, false, false, false, // 0xD8
-    false, false, false, false, false, false, false, false, // 0xE0
-    false, false, false, false, false, false, false, false, // 0xE8
-    false, false, false, false, false, false, false, false, // 0xF0
-    false, false, false, false, false, false, false, false, // 0xF8
-];
-
-/// Whether `c` is an HTTP token character (RFC 9110 section 5.6.2). One
-/// lookup: the list of ranges and characters compiles to a dozen compares
-/// per octet.
-#[inline]
+/// Whether `c` is an HTTP token character (RFC 9110 section 5.6.2).
 #[must_use]
 pub const fn is_tchar(c: u8) -> bool {
-    TCHAR[c as usize]
-}
-
-/// `is_tchar` as RFC 9110 section 5.6.2 lists it.
-#[cfg(test)]
-const fn is_tchar_listed(c: u8) -> bool {
     is_alphanumeric(c)
         || matches!(
             c,
@@ -613,13 +565,6 @@ impl Class for Token {
 #[cfg(test)]
 mod run_tests {
     use super::*;
-
-    #[test]
-    fn the_token_table_holds_the_listed_characters() {
-        for c in 0..=255u8 {
-            assert_eq!(is_tchar(c), is_tchar_listed(c), "{c}");
-        }
-    }
 
     #[test]
     fn a_run_ends_at_the_first_byte_outside_the_class() {
