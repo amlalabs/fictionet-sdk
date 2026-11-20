@@ -4,21 +4,19 @@ public import Aeneas
 public import FictionetCodec.Groups.emit_Emit
 public import FictionetCodec.Groups.emit_PutArray
 public import FictionetCodec.Groups.emit_PutBytes
-public import FictionetCodec.Groups.emit_PutUint
 public import FictionetCodec.Groups.emit_room
-public import FictionetCodec.Groups.parse_Be
-public import FictionetCodec.Groups.parse_Be_Insts_Fictionet_codecParseEndian_push
-public import FictionetCodec.Groups.parse_Endian
 public import FictionetCodec.Groups.parse_Seq
 public import FictionetCodec.Groups.parse_Seq_new
 public import FictionetCodec.Groups.parse_Span_of
+public import FictionetPz.Groups.byteorder_U16_new
+public import FictionetPz.Groups.byteorder_U32_new
 public import FictionetProtoLink.Groups.ndp_Error
 public import FictionetProtoLink.Groups.ndp_option_fixed_LinkBody
 public import FictionetProtoLink.Groups.ndp_option_fixed_PrefixBody
 public import FictionetProtoLink.Groups.ndp_option_fixed_MtuBody
 public import FictionetProtoLink.Groups.ndp_option_fixed_RedirectBody
 public import FictionetProtoLink.Groups.ndp_PrefixInformation
-public import FictionetProtoLink.Groups.ndp_option_fixed_emitter
+public import FictionetProtoLink.Groups.ndp_option_fixed_header
 public import FictionetProtoLink.Groups.ndp_option_SOURCE_LINK_LAYER
 public import FictionetProtoLink.Groups.ndp_option_TARGET_LINK_LAYER
 public import FictionetProtoLink.Groups.ndp_option_PREFIX_INFORMATION
@@ -47,46 +45,24 @@ namespace fictionet_proto_link
 @[discriminant isize]
 inductive ndp.PutOption where
 | Link :
-  fictionet_codec.parse.Seq (fictionet_codec.parse.Seq
-    (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 1#usize)
-    (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 1#usize))
+  fictionet_codec.parse.Seq (fictionet_codec.emit.PutArray 2#usize)
     (fictionet_codec.emit.PutArray 6#usize) →
   ndp.PutOption
 | Mtu :
-  fictionet_codec.parse.Seq (fictionet_codec.parse.Seq
-    (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 1#usize)
-    (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 1#usize))
-    (fictionet_codec.parse.Seq (fictionet_codec.emit.PutUint
-    fictionet_codec.parse.Be 2#usize) (fictionet_codec.emit.PutUint
-    fictionet_codec.parse.Be 4#usize)) →
+  fictionet_codec.parse.Seq (fictionet_codec.emit.PutArray 2#usize)
+    (fictionet_codec.emit.PutArray 6#usize) →
   ndp.PutOption
 | Prefix :
-  fictionet_codec.parse.Seq (fictionet_codec.parse.Seq
-    (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 1#usize)
-    (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 1#usize))
-    (fictionet_codec.parse.Seq (fictionet_codec.emit.PutUint
-    fictionet_codec.parse.Be 1#usize) (fictionet_codec.parse.Seq
-    (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 1#usize)
-    (fictionet_codec.parse.Seq (fictionet_codec.emit.PutUint
-    fictionet_codec.parse.Be 4#usize) (fictionet_codec.parse.Seq
-    (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 4#usize)
-    (fictionet_codec.parse.Seq (fictionet_codec.emit.PutUint
-    fictionet_codec.parse.Be 4#usize) (fictionet_codec.emit.PutArray
-    16#usize)))))) →
+  fictionet_codec.parse.Seq (fictionet_codec.emit.PutArray 2#usize)
+    (fictionet_codec.emit.PutArray 30#usize) →
   ndp.PutOption
 | Redirected :
-  fictionet_codec.parse.Seq (fictionet_codec.parse.Seq
-    (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 1#usize)
-    (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 1#usize))
-    (fictionet_codec.parse.Seq (fictionet_codec.emit.PutUint
-    fictionet_codec.parse.Be 2#usize) (fictionet_codec.emit.PutUint
-    fictionet_codec.parse.Be 4#usize)) →
+  fictionet_codec.parse.Seq (fictionet_codec.emit.PutArray 2#usize)
+    (fictionet_codec.emit.PutArray 6#usize) →
   fictionet_codec.emit.PutBytes →
   ndp.PutOption
 | Unknown :
-  fictionet_codec.parse.Seq (fictionet_codec.emit.PutUint
-    fictionet_codec.parse.Be 1#usize) (fictionet_codec.emit.PutUint
-    fictionet_codec.parse.Be 1#usize) →
+  fictionet_codec.emit.PutArray 2#usize →
   fictionet_codec.emit.PutBytes →
   ndp.PutOption
 
@@ -99,78 +75,41 @@ def ndp.PutOption.new
   := do
   match option with
   | ndp.NdOption.SourceLinkLayer mac =>
-    let r ← ndp.option_fixed.header ndp.option.SOURCE_LINK_LAYER 1#u8
-    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue val =>
-      let r1 ←
-        ndp.option_fixed.emitter
-          ndp.option_fixed.LinkBody.Insts.Fictionet_codecLayoutLayoutALinkBodyFlawRecordLinkBodyFlawSeenPartsPutArray6Flaw
-          { address := mac }
-      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-      match cf1 with
-      | core.ops.control_flow.ControlFlow.Continue val1 =>
-        let s ← fictionet_codec.parse.Seq.new val val1
-        ok (core.result.Result.Ok (ndp.PutOption.Link s))
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          ndp.PutOption (core.convert.FromSame ndp.Error) residual
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        ndp.PutOption (core.convert.FromSame ndp.Error) residual
+    let pa ← ndp.option_fixed.header ndp.option.SOURCE_LINK_LAYER 1#u8
+    let a ← ndp.option_fixed.LinkBody.pz_write { address := mac }
+    let pa1 ← fictionet_codec.emit.PutArray.new a
+    let s ← fictionet_codec.parse.Seq.new pa pa1
+    ok (core.result.Result.Ok (ndp.PutOption.Link s))
   | ndp.NdOption.TargetLinkLayer mac =>
-    let r ← ndp.option_fixed.header ndp.option.TARGET_LINK_LAYER 1#u8
-    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue val =>
-      let r1 ←
-        ndp.option_fixed.emitter
-          ndp.option_fixed.LinkBody.Insts.Fictionet_codecLayoutLayoutALinkBodyFlawRecordLinkBodyFlawSeenPartsPutArray6Flaw
-          { address := mac }
-      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-      match cf1 with
-      | core.ops.control_flow.ControlFlow.Continue val1 =>
-        let s ← fictionet_codec.parse.Seq.new val val1
-        ok (core.result.Result.Ok (ndp.PutOption.Link s))
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          ndp.PutOption (core.convert.FromSame ndp.Error) residual
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        ndp.PutOption (core.convert.FromSame ndp.Error) residual
+    let pa ← ndp.option_fixed.header ndp.option.TARGET_LINK_LAYER 1#u8
+    let a ← ndp.option_fixed.LinkBody.pz_write { address := mac }
+    let pa1 ← fictionet_codec.emit.PutArray.new a
+    let s ← fictionet_codec.parse.Seq.new pa pa1
+    ok (core.result.Result.Ok (ndp.PutOption.Link s))
   | ndp.NdOption.PrefixInformation «prefix» =>
-    let r ← ndp.option_fixed.header ndp.option.PREFIX_INFORMATION 4#u8
-    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue val =>
-      let i ← lift (core.convert.num.FromU8Bool.from «prefix».on_link)
-      let i1 ← i <<< 7#i32
-      let i2 ← lift (core.convert.num.FromU8Bool.from «prefix».autonomous)
-      let i3 ← i2 <<< 6#i32
-      let i4 ← lift (i1 ||| i3)
-      let a ← lift (core.num.U128.to_be_bytes «prefix».prefix)
-      let r1 ←
-        ndp.option_fixed.emitter
-          ndp.option_fixed.PrefixBody.Insts.Fictionet_codecLayoutLayoutAPrefixBodyFlawRecordPrefixBodyFlawSeenPartsSeqPutUintBe1SeqPutUintBe1SeqPutUintBe4SeqPutUintBe4SeqPutUintBe4PutArray16Flaw
-          {
-            prefix_len := «prefix».prefix_len,
-            flags := i4,
-            valid_lifetime := «prefix».valid_lifetime,
-            preferred_lifetime := «prefix».preferred_lifetime,
-            reserved := 0#u32,
-            «prefix» := a
-          }
-      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-      match cf1 with
-      | core.ops.control_flow.ControlFlow.Continue val1 =>
-        let s ← fictionet_codec.parse.Seq.new val val1
-        ok (core.result.Result.Ok (ndp.PutOption.Prefix s))
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          ndp.PutOption (core.convert.FromSame ndp.Error) residual
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        ndp.PutOption (core.convert.FromSame ndp.Error) residual
+    let pa ← ndp.option_fixed.header ndp.option.PREFIX_INFORMATION 4#u8
+    let i ← lift (core.convert.num.FromU8Bool.from «prefix».on_link)
+    let i1 ← i <<< 7#i32
+    let i2 ← lift (core.convert.num.FromU8Bool.from «prefix».autonomous)
+    let i3 ← i2 <<< 6#i32
+    let i4 ← lift (i1 ||| i3)
+    let u ← fictionet_pz.byteorder.U32.new «prefix».valid_lifetime
+    let u1 ← fictionet_pz.byteorder.U32.new «prefix».preferred_lifetime
+    let u2 ← fictionet_pz.byteorder.U32.new 0#u32
+    let a ← lift (core.num.U128.to_be_bytes «prefix».prefix)
+    let a1 ←
+      ndp.option_fixed.PrefixBody.pz_write
+        {
+          prefix_len := «prefix».prefix_len,
+          flags := i4,
+          valid_lifetime := u,
+          preferred_lifetime := u1,
+          reserved := u2,
+          «prefix» := a
+        }
+    let pa1 ← fictionet_codec.emit.PutArray.new a1
+    let s ← fictionet_codec.parse.Seq.new pa pa1
+    ok (core.result.Result.Ok (ndp.PutOption.Prefix s))
   | ndp.NdOption.RedirectedHeader span =>
     let o ← fictionet_codec.parse.Span.of span bytes
     let r ← core.option.Option.ok_or o ndp.Error.Span
@@ -191,27 +130,17 @@ def ndp.PutOption.new
           then ok (core.result.Result.Err ndp.Error.OptionLength)
           else
             let units ← lift (UScalar.cast .U8 i1)
-            let r2 ←
+            let pa ←
               ndp.option_fixed.header ndp.option.REDIRECTED_HEADER units
-            let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-            match cf2 with
-            | core.ops.control_flow.ControlFlow.Continue val2 =>
-              let r3 ←
-                ndp.option_fixed.emitter
-                  ndp.option_fixed.RedirectBody.Insts.Fictionet_codecLayoutLayoutARedirectBodyFlawRecordRedirectBodyFlawSeenPartsSeqPutUintBe2PutUintBe4Flaw
-                  { reserved := 0#u16, reserved_more := 0#u32 }
-              let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
-              match cf3 with
-              | core.ops.control_flow.ControlFlow.Continue val3 =>
-                let s ← fictionet_codec.parse.Seq.new val2 val3
-                let pb ← fictionet_codec.emit.PutBytes.new val
-                ok (core.result.Result.Ok (ndp.PutOption.Redirected s pb))
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  ndp.PutOption (core.convert.FromSame ndp.Error) residual
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                ndp.PutOption (core.convert.FromSame ndp.Error) residual
+            let u ← fictionet_pz.byteorder.U16.new 0#u16
+            let u1 ← fictionet_pz.byteorder.U32.new 0#u32
+            let a ←
+              ndp.option_fixed.RedirectBody.pz_write
+                { reserved := u, reserved_more := u1 }
+            let pa1 ← fictionet_codec.emit.PutArray.new a
+            let s ← fictionet_codec.parse.Seq.new pa pa1
+            let pb ← fictionet_codec.emit.PutBytes.new val
+            ok (core.result.Result.Ok (ndp.PutOption.Redirected s pb))
         else ok (core.result.Result.Err ndp.Error.OptionLength)
       | core.ops.control_flow.ControlFlow.Break residual =>
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
@@ -220,25 +149,13 @@ def ndp.PutOption.new
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
         ndp.PutOption (core.convert.FromSame ndp.Error) residual
   | ndp.NdOption.Mtu mtu =>
-    let r ← ndp.option_fixed.header ndp.option.MTU 1#u8
-    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue val =>
-      let r1 ←
-        ndp.option_fixed.emitter
-          ndp.option_fixed.MtuBody.Insts.Fictionet_codecLayoutLayoutAMtuBodyFlawRecordMtuBodyFlawSeenPartsSeqPutUintBe2PutUintBe4Flaw
-          { reserved := 0#u16, mtu }
-      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-      match cf1 with
-      | core.ops.control_flow.ControlFlow.Continue val1 =>
-        let s ← fictionet_codec.parse.Seq.new val val1
-        ok (core.result.Result.Ok (ndp.PutOption.Mtu s))
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          ndp.PutOption (core.convert.FromSame ndp.Error) residual
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        ndp.PutOption (core.convert.FromSame ndp.Error) residual
+    let pa ← ndp.option_fixed.header ndp.option.MTU 1#u8
+    let u ← fictionet_pz.byteorder.U16.new 0#u16
+    let u1 ← fictionet_pz.byteorder.U32.new mtu
+    let a ← ndp.option_fixed.MtuBody.pz_write { reserved := u, mtu := u1 }
+    let pa1 ← fictionet_codec.emit.PutArray.new a
+    let s ← fictionet_codec.parse.Seq.new pa pa1
+    ok (core.result.Result.Ok (ndp.PutOption.Mtu s))
   | ndp.NdOption.Unknown kind data =>
     if (kind >= ndp.option.SOURCE_LINK_LAYER) && (kind <= ndp.option.MTU)
     then ok (core.result.Result.Err ndp.Error.Type)
@@ -262,15 +179,9 @@ def ndp.PutOption.new
             then ok (core.result.Result.Err ndp.Error.OptionLength)
             else
               let units ← lift (UScalar.cast .U8 i1)
-              let r2 ← ndp.option_fixed.header kind units
-              let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-              match cf2 with
-              | core.ops.control_flow.ControlFlow.Continue val2 =>
-                let pb ← fictionet_codec.emit.PutBytes.new val
-                ok (core.result.Result.Ok (ndp.PutOption.Unknown val2 pb))
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  ndp.PutOption (core.convert.FromSame ndp.Error) residual
+              let pa ← ndp.option_fixed.header kind units
+              let pb ← fictionet_codec.emit.PutBytes.new val
+              ok (core.result.Result.Ok (ndp.PutOption.Unknown pa pb))
           else ok (core.result.Result.Err ndp.Error.OptionLength)
         | core.ops.control_flow.ControlFlow.Break residual =>
           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
@@ -290,67 +201,30 @@ def ndp.PutOption.Insts.Fictionet_codecEmitEmit.emit
   | ndp.PutOption.Link head =>
     let (p, head1, out1) ←
       fictionet_codec.parse.Seq.Insts.Fictionet_codecEmitEmit.emit
-        (fictionet_codec.parse.Seq.Insts.Fictionet_codecEmitEmit
-        (fictionet_codec.emit.PutUint.Insts.Fictionet_codecEmitEmit 1#usize
-        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
-        (fictionet_codec.emit.PutUint.Insts.Fictionet_codecEmitEmit 1#usize
-        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian))
+        (fictionet_codec.emit.PutArray.Insts.Fictionet_codecEmitEmit 2#usize)
         (fictionet_codec.emit.PutArray.Insts.Fictionet_codecEmitEmit 6#usize)
         head out
     ok (p, ndp.PutOption.Link head1, out1)
   | ndp.PutOption.Mtu head =>
     let (p, head1, out1) ←
       fictionet_codec.parse.Seq.Insts.Fictionet_codecEmitEmit.emit
-        (fictionet_codec.parse.Seq.Insts.Fictionet_codecEmitEmit
-        (fictionet_codec.emit.PutUint.Insts.Fictionet_codecEmitEmit 1#usize
-        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
-        (fictionet_codec.emit.PutUint.Insts.Fictionet_codecEmitEmit 1#usize
-        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian))
-        (fictionet_codec.parse.Seq.Insts.Fictionet_codecEmitEmit
-        (fictionet_codec.emit.PutUint.Insts.Fictionet_codecEmitEmit 2#usize
-        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
-        (fictionet_codec.emit.PutUint.Insts.Fictionet_codecEmitEmit 4#usize
-        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)) head out
+        (fictionet_codec.emit.PutArray.Insts.Fictionet_codecEmitEmit 2#usize)
+        (fictionet_codec.emit.PutArray.Insts.Fictionet_codecEmitEmit 6#usize)
+        head out
     ok (p, ndp.PutOption.Mtu head1, out1)
   | ndp.PutOption.Prefix head =>
     let (p, head1, out1) ←
       fictionet_codec.parse.Seq.Insts.Fictionet_codecEmitEmit.emit
-        (fictionet_codec.parse.Seq.Insts.Fictionet_codecEmitEmit
-        (fictionet_codec.emit.PutUint.Insts.Fictionet_codecEmitEmit 1#usize
-        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
-        (fictionet_codec.emit.PutUint.Insts.Fictionet_codecEmitEmit 1#usize
-        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian))
-        (fictionet_codec.parse.Seq.Insts.Fictionet_codecEmitEmit
-        (fictionet_codec.emit.PutUint.Insts.Fictionet_codecEmitEmit 1#usize
-        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
-        (fictionet_codec.parse.Seq.Insts.Fictionet_codecEmitEmit
-        (fictionet_codec.emit.PutUint.Insts.Fictionet_codecEmitEmit 1#usize
-        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
-        (fictionet_codec.parse.Seq.Insts.Fictionet_codecEmitEmit
-        (fictionet_codec.emit.PutUint.Insts.Fictionet_codecEmitEmit 4#usize
-        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
-        (fictionet_codec.parse.Seq.Insts.Fictionet_codecEmitEmit
-        (fictionet_codec.emit.PutUint.Insts.Fictionet_codecEmitEmit 4#usize
-        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
-        (fictionet_codec.parse.Seq.Insts.Fictionet_codecEmitEmit
-        (fictionet_codec.emit.PutUint.Insts.Fictionet_codecEmitEmit 4#usize
-        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
-        (fictionet_codec.emit.PutArray.Insts.Fictionet_codecEmitEmit
-        16#usize)))))) head out
+        (fictionet_codec.emit.PutArray.Insts.Fictionet_codecEmitEmit 2#usize)
+        (fictionet_codec.emit.PutArray.Insts.Fictionet_codecEmitEmit 30#usize)
+        head out
     ok (p, ndp.PutOption.Prefix head1, out1)
   | ndp.PutOption.Redirected head pb =>
     let ((used, done1), head1, out1) ←
       fictionet_codec.parse.Seq.Insts.Fictionet_codecEmitEmit.emit
-        (fictionet_codec.parse.Seq.Insts.Fictionet_codecEmitEmit
-        (fictionet_codec.emit.PutUint.Insts.Fictionet_codecEmitEmit 1#usize
-        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
-        (fictionet_codec.emit.PutUint.Insts.Fictionet_codecEmitEmit 1#usize
-        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian))
-        (fictionet_codec.parse.Seq.Insts.Fictionet_codecEmitEmit
-        (fictionet_codec.emit.PutUint.Insts.Fictionet_codecEmitEmit 2#usize
-        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
-        (fictionet_codec.emit.PutUint.Insts.Fictionet_codecEmitEmit 4#usize
-        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)) head out
+        (fictionet_codec.emit.PutArray.Insts.Fictionet_codecEmitEmit 2#usize)
+        (fictionet_codec.emit.PutArray.Insts.Fictionet_codecEmitEmit 6#usize)
+        head out
     if done1
     then
       let (s, room_back) ← fictionet_codec.emit.room out1 used
@@ -362,11 +236,7 @@ def ndp.PutOption.Insts.Fictionet_codecEmitEmit.emit
     else ok ((used, false), ndp.PutOption.Redirected head1 pb, out1)
   | ndp.PutOption.Unknown head pb =>
     let ((used, done1), head1, out1) ←
-      fictionet_codec.parse.Seq.Insts.Fictionet_codecEmitEmit.emit
-        (fictionet_codec.emit.PutUint.Insts.Fictionet_codecEmitEmit 1#usize
-        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
-        (fictionet_codec.emit.PutUint.Insts.Fictionet_codecEmitEmit 1#usize
-        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian) head out
+      fictionet_codec.emit.PutArray.Insts.Fictionet_codecEmitEmit.emit head out
     if done1
     then
       let (s, room_back) ← fictionet_codec.emit.room out1 used

@@ -2,26 +2,30 @@
 //! IEEE 802.1Q clause 9. Receive uses the envelope capacity. Addresses,
 //! tags and client data are preserved; length frames exclude padding.
 
-use fictionet_codec::emit::{Emit, PutBytes};
-use fictionet_codec::parse::{Borrowed, Seq, Span};
-use fictionet_codec::{Fed, Layout, layout};
-use fictionet_core::{Piece, SM, Source, Time};
+use fictionet_codec::emit::{Emit, PutArray, PutBytes};
+use fictionet_codec::parse::{Seq, Span};
+use fictionet_pz::network_endian::U16;
+use fictionet_pz::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
 
-layout! {
-    /// Raw MAC fields. Reception retains every source address.
-    pub struct Header {
-        destination: [u8; 6],
-        source: [u8; 6],
-        length_type: u16 be,
-    }
+/// Raw MAC fields. Reception retains every source address.
+#[derive(
+    FromBytes, IntoBytes, KnownLayout, Immutable, Unaligned, Clone, Copy, Debug, PartialEq, Eq,
+)]
+#[repr(C)]
+pub struct Header {
+    pub destination: [u8; 6],
+    pub source: [u8; 6],
+    pub length_type: U16,
 }
 
-layout! {
-    /// Fields after the outer C-tag identifier. Control holds PCP, DEI, VID.
-    pub struct Tag {
-        control: u16 be,
-        length_type: u16 be,
-    }
+/// Fields after the outer C-tag identifier. Control holds PCP, DEI, VID.
+#[derive(
+    FromBytes, IntoBytes, KnownLayout, Immutable, Unaligned, Clone, Copy, Debug, PartialEq, Eq,
+)]
+#[repr(C)]
+pub struct Tag {
+    pub control: U16,
+    pub length_type: U16,
 }
 
 #[derive(Debug)]
@@ -49,26 +53,16 @@ pub struct Frame {
 }
 
 fn header(bytes: &[u8]) -> Result<Header, Error> {
-    if bytes.len() < 14 {
-        return Err(Error::TooShort);
-    }
-    let mut parser = Header::parser();
-    parser.step(Time(0), &mut Piece::new(Borrowed(bytes)));
-    match parser.next() {
-        Some(Ok(Fed::Last(found))) => Ok(found),
-        _ => Err(Error::TooShort),
+    match Header::read_from_prefix(bytes) {
+        Ok((found, _)) => Ok(found),
+        Err(_) => Err(Error::TooShort),
     }
 }
 
 fn tag(bytes: &[u8]) -> Result<Tag, Error> {
-    if bytes.len() < 4 {
-        return Err(Error::TooShort);
-    }
-    let mut parser = Tag::parser();
-    parser.step(Time(0), &mut Piece::new(Borrowed(bytes)));
-    match parser.next() {
-        Some(Ok(Fed::Last(found))) => Ok(found),
-        _ => Err(Error::TooShort),
+    match Tag::read_from_prefix(bytes) {
+        Ok((found, _)) => Ok(found),
+        Err(_) => Err(Error::TooShort),
     }
 }
 
@@ -115,23 +109,24 @@ pub fn decode(bytes: &[u8]) -> Result<Frame, Error> {
         return Err(Error::TooLong);
     }
     let fixed = header(bytes)?;
-    if fixed.length_type == 0x8100 {
+    if fixed.length_type.get() == 0x8100 {
         let extra = tag(&bytes[14..])?;
-        if extra.control & 0x0fff == 0x0fff {
+        let control = extra.control.get();
+        if control & 0x0fff == 0x0fff {
             return Err(Error::ReservedVid);
         }
         return Ok(Frame {
             destination: fixed.destination,
             source: fixed.source,
-            tag: Some(extra.control),
-            payload: payload(extra.length_type, true, bytes.len())?,
+            tag: Some(control),
+            payload: payload(extra.length_type.get(), true, bytes.len())?,
         });
     }
     Ok(Frame {
         destination: fixed.destination,
         source: fixed.source,
         tag: None,
-        payload: payload(fixed.length_type, false, bytes.len())?,
+        payload: payload(fixed.length_type.get(), false, bytes.len())?,
     })
 }
 
@@ -150,10 +145,11 @@ pub struct Request<'a> {
 
 type Data<'a> = Seq<PutBytes<'a>, PutBytes<'a>>;
 
-/// Fixed layouts followed by borrowed client data and zero padding.
+/// The fixed headers' octets followed by borrowed client data and zero
+/// padding.
 pub enum FrameEmitter<'a> {
-    Plain(Seq<<Header as Layout<'a>>::Emitter, Data<'a>>),
-    Tagged(Seq<<Header as Layout<'a>>::Emitter, Seq<<Tag as Layout<'a>>::Emitter, Data<'a>>>),
+    Plain(Seq<PutArray<14>, Data<'a>>),
+    Tagged(Seq<PutArray<14>, Seq<PutArray<4>, Data<'a>>>),
 }
 
 impl Emit for FrameEmitter<'_> {
@@ -239,12 +235,12 @@ fn prepare(request: &Request<'_>) -> Option<Encoding> {
     let fixed = Header {
         destination: request.destination,
         source: request.source,
-        length_type: outer,
+        length_type: U16::new(outer),
     };
     let tag = match request.tag {
         Some(control) => Some(Tag {
-            control,
-            length_type,
+            control: U16::new(control),
+            length_type: U16::new(length_type),
         }),
         None => None,
     };
@@ -265,16 +261,10 @@ pub fn encode<'a>(request: &Request<'a>) -> Option<FrameEmitter<'a>> {
         PutBytes::new(request.data),
         PutBytes::new(&PAD[..prepared.padding]),
     );
-    let first = match Header::emitter(&prepared.header, &[]) {
-        Ok(emitter) => emitter,
-        Err(_) => return None,
-    };
+    let first = PutArray::new(prepared.header.pz_write());
     match prepared.tag {
         Some(extra) => {
-            let second = match Tag::emitter(&extra, &[]) {
-                Ok(emitter) => emitter,
-                Err(_) => return None,
-            };
+            let second = PutArray::new(extra.pz_write());
             Some(FrameEmitter::Tagged(Seq::new(
                 first,
                 Seq::new(second, tail),
@@ -287,7 +277,7 @@ pub fn encode<'a>(request: &Request<'a>) -> Option<FrameEmitter<'a>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::drive::{emit_in, same_however_cut};
+    use crate::drive::emit_in;
 
     #[test]
     fn raw_headers_preserve_every_source_and_length_type() {
@@ -296,29 +286,27 @@ mod tests {
                 let fixed = Header {
                     destination: [255; 6],
                     source,
-                    length_type,
+                    length_type: U16::new(length_type),
                 };
-                let bytes = emit_in(Header::emitter(&fixed, &[]).unwrap(), 1);
-                assert!(
-                    same_however_cut(Header::parser, &bytes)
-                        .unwrap()
-                        .into_iter()
-                        .all(|event| event.found() == fixed)
-                );
+                let bytes = fixed.pz_write();
+                assert_eq!(bytes[12..14], length_type.to_be_bytes());
+                assert_eq!(header(&bytes).unwrap(), fixed);
+                for cut in 0..bytes.len() {
+                    assert!(matches!(header(&bytes[..cut]), Err(Error::TooShort)));
+                }
             }
         }
         for control in [0, 4094, 4095, u16::MAX] {
             let extra = Tag {
-                control,
-                length_type: 0x86dd,
+                control: U16::new(control),
+                length_type: U16::new(0x86dd),
             };
-            let bytes = emit_in(Tag::emitter(&extra, &[]).unwrap(), 1);
-            assert!(
-                same_however_cut(Tag::parser, &bytes)
-                    .unwrap()
-                    .into_iter()
-                    .all(|event| event.found() == extra)
-            );
+            let bytes = extra.pz_write();
+            assert_eq!(bytes[..2], control.to_be_bytes());
+            assert_eq!(tag(&bytes).unwrap(), extra);
+            for cut in 0..bytes.len() {
+                assert!(matches!(tag(&bytes[..cut]), Err(Error::TooShort)));
+            }
         }
     }
 

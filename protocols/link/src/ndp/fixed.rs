@@ -1,72 +1,85 @@
 //! Fixed ND headers. Reserved fields are retained on receive and zero on send.
 
 use super::{Error, Header, kind};
-use fictionet_codec::error::Flaw;
-use fictionet_codec::layout;
-use fictionet_codec::parse::Bytewise;
-use fictionet_codec::{Emit, Fed, Layout, Parse};
+use fictionet_pz::network_endian::{U16, U32};
+use fictionet_pz::{FromBytes, Immutable, IntoBytes, KnownLayout, SizeError, Unaligned};
 
-layout! {
-    pub struct Solicitation {
-        kind: u8,
-        code: u8,
-        checksum: u16 be,
-        reserved: u32 be,
+/// Router Solicitation (RFC 4861 section 4.1).
+#[derive(
+    FromBytes, IntoBytes, KnownLayout, Immutable, Unaligned, Clone, Copy, Debug, PartialEq, Eq,
+)]
+#[repr(C)]
+pub struct Solicitation {
+    pub kind: u8,
+    pub code: u8,
+    pub checksum: U16,
+    pub reserved: U32,
+}
+
+/// Router Advertisement (RFC 4861 section 4.2).
+#[derive(
+    FromBytes, IntoBytes, KnownLayout, Immutable, Unaligned, Clone, Copy, Debug, PartialEq, Eq,
+)]
+#[repr(C)]
+pub struct Advertisement {
+    pub kind: u8,
+    pub code: u8,
+    pub checksum: U16,
+    pub hop_limit: u8,
+    pub flags: u8,
+    pub lifetime: U16,
+    pub reachable: U32,
+    pub retrans: U32,
+}
+
+/// Neighbor Solicitation and Advertisement (RFC 4861 sections 4.3, 4.4).
+#[derive(
+    FromBytes, IntoBytes, KnownLayout, Immutable, Unaligned, Clone, Copy, Debug, PartialEq, Eq,
+)]
+#[repr(C)]
+pub struct Neighbor {
+    pub kind: u8,
+    pub code: u8,
+    pub checksum: U16,
+    pub flags: U32,
+    pub target: [u8; 16],
+}
+
+/// Redirect (RFC 4861 section 4.5).
+#[derive(
+    FromBytes, IntoBytes, KnownLayout, Immutable, Unaligned, Clone, Copy, Debug, PartialEq, Eq,
+)]
+#[repr(C)]
+pub struct Redirect {
+    pub kind: u8,
+    pub code: u8,
+    pub checksum: U16,
+    pub reserved: U32,
+    pub target: [u8; 16],
+    pub destination: [u8; 16],
+}
+
+/// The longest fixed header: a Redirect's 40 octets.
+pub(super) const FIXED_MAX: usize = 40;
+
+/// The octets of the fixed header a message of type `kind` starts with,
+/// or 0 when the type is not one of the five.
+#[inline]
+pub(super) fn size(kind: u8) -> usize {
+    match kind {
+        kind::ROUTER_SOLICITATION => 8,
+        kind::ROUTER_ADVERTISEMENT => 16,
+        kind::NEIGHBOR_SOLICITATION | kind::NEIGHBOR_ADVERTISEMENT => 24,
+        kind::REDIRECT => FIXED_MAX,
+        _ => 0,
     }
 }
 
-layout! {
-    pub struct Advertisement {
-        kind: u8,
-        code: u8,
-        checksum: u16 be,
-        hop_limit: u8,
-        flags: u8,
-        lifetime: u16 be,
-        reachable: u32 be,
-        retrans: u32 be,
-    }
-}
-
-layout! {
-    pub struct Neighbor {
-        kind: u8,
-        code: u8,
-        checksum: u16 be,
-        flags: u32 be,
-        target: [u8; 16],
-    }
-}
-
-layout! {
-    pub struct Redirect {
-        kind: u8,
-        code: u8,
-        checksum: u16 be,
-        reserved: u32 be,
-        target: [u8; 16],
-        destination: [u8; 16],
-    }
-}
-
+/// Where the byte path is in the fixed header: before its first octet, or
+/// gathering its octets, which `whole` then reads as the slice path does.
 pub(super) enum Fixed {
     Start,
-    Solicitation(<Solicitation as Layout<'static>>::Parser),
-    Advertisement(<Advertisement as Layout<'static>>::Parser),
-    Neighbor(<Neighbor as Layout<'static>>::Parser),
-    Redirect(<Redirect as Layout<'static>>::Parser),
-}
-
-pub(super) fn read<P: Parse<Error = Flaw> + Bytewise>(
-    parser: &mut P,
-    byte: u8,
-) -> Result<Option<P::Out>, Error> {
-    parser.byte(byte);
-    match parser.next() {
-        Some(Ok(Fed::Last(value))) => Ok(Some(value)),
-        None => Ok(None),
-        Some(Ok(Fed::More(_))) | Some(Err(_)) => Err(Error::Cut),
-    }
+    Body { have: usize, bytes: [u8; FIXED_MAX] },
 }
 
 #[inline]
@@ -85,9 +98,9 @@ fn advertisement(wire: &Advertisement) -> Result<Option<Header>, Error> {
             cur_hop_limit: wire.hop_limit,
             managed: wire.flags & 0x80 != 0,
             other: wire.flags & 0x40 != 0,
-            router_lifetime: wire.lifetime,
-            reachable_time: wire.reachable,
-            retrans_timer: wire.retrans,
+            router_lifetime: wire.lifetime.get(),
+            reachable_time: wire.reachable.get(),
+            retrans_timer: wire.retrans.get(),
         },
     )
 }
@@ -98,10 +111,11 @@ fn neighbor(wire: &Neighbor) -> Result<Option<Header>, Error> {
     let header = if wire.kind == kind::NEIGHBOR_SOLICITATION {
         Header::NeighborSolicitation { target }
     } else {
+        let flags = wire.flags.get();
         Header::NeighborAdvertisement {
-            router: wire.flags & 0x8000_0000 != 0,
-            solicited: wire.flags & 0x4000_0000 != 0,
-            overrides: wire.flags & 0x2000_0000 != 0,
+            router: flags & 0x8000_0000 != 0,
+            solicited: flags & 0x4000_0000 != 0,
+            overrides: flags & 0x2000_0000 != 0,
             target,
         }
     };
@@ -129,21 +143,23 @@ pub(super) fn whole(bytes: &[u8]) -> Option<(Result<Option<Header>, Error>, usiz
         return None;
     }
     match bytes[0] {
-        kind::ROUTER_SOLICITATION => match Solicitation::read(bytes) {
-            Some((wire, size)) => Some((finish(wire.code, Header::RouterSolicitation), size)),
-            None => None,
+        kind::ROUTER_SOLICITATION => match Solicitation::read_from_prefix(bytes) {
+            Ok((wire, _)) => Some((finish(wire.code, Header::RouterSolicitation), 8)),
+            Err(_) => None,
         },
-        kind::ROUTER_ADVERTISEMENT => match Advertisement::read(bytes) {
-            Some((wire, size)) => Some((advertisement(&wire), size)),
-            None => None,
+        kind::ROUTER_ADVERTISEMENT => match Advertisement::read_from_prefix(bytes) {
+            Ok((wire, _)) => Some((advertisement(&wire), 16)),
+            Err(_) => None,
         },
-        kind::NEIGHBOR_SOLICITATION | kind::NEIGHBOR_ADVERTISEMENT => match Neighbor::read(bytes) {
-            Some((wire, size)) => Some((neighbor(&wire), size)),
-            None => None,
-        },
-        kind::REDIRECT => match Redirect::read(bytes) {
-            Some((wire, size)) => Some((redirect(&wire), size)),
-            None => None,
+        kind::NEIGHBOR_SOLICITATION | kind::NEIGHBOR_ADVERTISEMENT => {
+            match Neighbor::read_from_prefix(bytes) {
+                Ok((wire, _)) => Some((neighbor(&wire), 24)),
+                Err(_) => None,
+            }
+        }
+        kind::REDIRECT => match Redirect::read_from_prefix(bytes) {
+            Ok((wire, _)) => Some((redirect(&wire), FIXED_MAX)),
+            Err(_) => None,
         },
         _ => None,
     }
@@ -156,61 +172,64 @@ impl Fixed {
         matches!(self, Self::Start)
     }
 
+    /// One octet of the header: the header once its last octet is in.
     pub(super) fn byte(&mut self, byte: u8) -> Result<Option<Header>, Error> {
         if matches!(self, Self::Start) {
-            *self = match byte {
-                kind::ROUTER_SOLICITATION => Self::Solicitation(Solicitation::parser()),
-                kind::ROUTER_ADVERTISEMENT => Self::Advertisement(Advertisement::parser()),
-                kind::NEIGHBOR_SOLICITATION | kind::NEIGHBOR_ADVERTISEMENT => {
-                    Self::Neighbor(Neighbor::parser())
-                }
-                kind::REDIRECT => Self::Redirect(Redirect::parser()),
-                _ => return Err(Error::Type),
+            if size(byte) == 0 {
+                return Err(Error::Type);
+            }
+            *self = Self::Body {
+                have: 0,
+                bytes: [0; FIXED_MAX],
             };
         }
         match self {
             Self::Start => Err(Error::Type),
-            Self::Solicitation(parser) => match read(parser, byte)? {
-                None => Ok(None),
-                Some(wire) => finish(wire.code, Header::RouterSolicitation),
-            },
-            Self::Advertisement(parser) => match read(parser, byte)? {
-                None => Ok(None),
-                Some(wire) => advertisement(&wire),
-            },
-            Self::Neighbor(parser) => match read(parser, byte)? {
-                None => Ok(None),
-                Some(wire) => neighbor(&wire),
-            },
-            Self::Redirect(parser) => match read(parser, byte)? {
-                None => Ok(None),
-                Some(wire) => redirect(&wire),
-            },
+            Self::Body { have, bytes } => {
+                let at = *have;
+                if at >= FIXED_MAX {
+                    return Err(Error::Cut);
+                }
+                bytes[at] = byte;
+                let count = at + 1;
+                *have = count;
+                if count < size(bytes[0]) {
+                    return Ok(None);
+                }
+                match whole(&bytes[..count]) {
+                    Some((found, _)) => found,
+                    None => Err(Error::Cut),
+                }
+            }
         }
     }
 }
 
-fn write<T: Layout<'static, Error = Flaw>>(
-    value: &T::Value,
-    room: &mut [u8],
-) -> Result<(usize, bool), Error> {
-    let mut emitter = match T::emitter(value, &[]) {
-        Ok(emitter) => emitter,
-        Err(_) => return Err(Error::Length),
-    };
-    Ok(emitter.emit(room))
+/// The count of octets a fixed header of `size` took, or `Length` when
+/// the room was shorter.
+#[inline]
+fn written(result: Result<(), SizeError>, size: usize) -> Result<usize, Error> {
+    match result {
+        Ok(()) => Ok(size),
+        Err(_) => Err(Error::Length),
+    }
 }
 
-pub(super) fn emit(header: Header, checksum: u16, room: &mut [u8]) -> Result<(usize, bool), Error> {
+/// Writes the fixed header of `header`, with `checksum` and zero reserved
+/// fields, at the start of `room`; its size, or `Length` when `room` is
+/// shorter, with `room` unchanged.
+pub(super) fn emit(header: Header, checksum: u16, room: &mut [u8]) -> Result<usize, Error> {
+    let checksum = U16::new(checksum);
     match header {
-        Header::RouterSolicitation => write::<Solicitation>(
-            &Solicitation {
+        Header::RouterSolicitation => written(
+            Solicitation {
                 kind: kind::ROUTER_SOLICITATION,
                 code: 0,
                 checksum,
-                reserved: 0,
-            },
-            room,
+                reserved: U32::new(0),
+            }
+            .write_to_prefix(room),
+            8,
         ),
         Header::RouterAdvertisement {
             cur_hop_limit,
@@ -219,59 +238,65 @@ pub(super) fn emit(header: Header, checksum: u16, room: &mut [u8]) -> Result<(us
             router_lifetime,
             reachable_time,
             retrans_timer,
-        } => write::<Advertisement>(
-            &Advertisement {
+        } => written(
+            Advertisement {
                 kind: kind::ROUTER_ADVERTISEMENT,
                 code: 0,
                 checksum,
                 hop_limit: cur_hop_limit,
                 flags: (u8::from(managed) << 7) | (u8::from(other) << 6),
-                lifetime: router_lifetime,
-                reachable: reachable_time,
-                retrans: retrans_timer,
-            },
-            room,
+                lifetime: U16::new(router_lifetime),
+                reachable: U32::new(reachable_time),
+                retrans: U32::new(retrans_timer),
+            }
+            .write_to_prefix(room),
+            16,
         ),
-        Header::NeighborSolicitation { target } => write::<Neighbor>(
-            &Neighbor {
+        Header::NeighborSolicitation { target } => written(
+            Neighbor {
                 kind: kind::NEIGHBOR_SOLICITATION,
                 code: 0,
                 checksum,
-                flags: 0,
+                flags: U32::new(0),
                 target: target.to_be_bytes(),
-            },
-            room,
+            }
+            .write_to_prefix(room),
+            24,
         ),
         Header::NeighborAdvertisement {
             router,
             solicited,
             overrides,
             target,
-        } => write::<Neighbor>(
-            &Neighbor {
+        } => written(
+            Neighbor {
                 kind: kind::NEIGHBOR_ADVERTISEMENT,
                 code: 0,
                 checksum,
-                flags: (u32::from(router) << 31)
-                    | (u32::from(solicited) << 30)
-                    | (u32::from(overrides) << 29),
+                flags: U32::new(
+                    (u32::from(router) << 31)
+                        | (u32::from(solicited) << 30)
+                        | (u32::from(overrides) << 29),
+                ),
                 target: target.to_be_bytes(),
-            },
-            room,
+            }
+            .write_to_prefix(room),
+            24,
         ),
         Header::Redirect {
             target,
             destination,
-        } => write::<Redirect>(
-            &Redirect {
+        } => written(
+            Redirect {
                 kind: kind::REDIRECT,
                 code: 0,
                 checksum,
-                reserved: 0,
+                reserved: U32::new(0),
                 target: target.to_be_bytes(),
                 destination: destination.to_be_bytes(),
-            },
-            room,
+            }
+            .write_to_prefix(room),
+            FIXED_MAX,
         ),
     }
 }

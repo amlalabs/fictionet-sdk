@@ -13,10 +13,11 @@
 use fictionet_codec::parse::{Bytewise, Seq};
 use fictionet_codec::view::{Name, Place, Value as ViewValue, View};
 
-use fictionet_codec::emit::{PutBytes, room};
+use fictionet_codec::emit::{PutArray, PutBytes, room};
 use fictionet_codec::parse::Span;
-use fictionet_codec::{Emit, Fed, Layout, Parse};
+use fictionet_codec::{Emit, Fed, Parse};
 use fictionet_core::{Piece, SM, Source, Time};
+use fictionet_pz::network_endian::{U16, U32};
 
 mod fixed;
 mod option_fixed;
@@ -1025,19 +1026,16 @@ fn sent_header(header: Header) -> Result<(), Error> {
     Ok(())
 }
 
-type OptionHead = <option_fixed::OptionHeader as Layout<'static>>::Emitter;
-type LinkEmitter = <option_fixed::LinkBody as Layout<'static>>::Emitter;
-type MtuEmitter = <option_fixed::MtuBody as Layout<'static>>::Emitter;
-type PrefixEmitter = <option_fixed::PrefixBody as Layout<'static>>::Emitter;
-type RedirectEmitter = <option_fixed::RedirectBody as Layout<'static>>::Emitter;
+/// An option's type and length octets.
+type OptionHead = PutArray<2>;
 
 /// An encoder for one option. Payload is borrowed from the span's backing bytes.
 pub enum PutOption<'a> {
-    Link(Seq<OptionHead, LinkEmitter>),
-    Mtu(Seq<OptionHead, MtuEmitter>),
-    Prefix(Seq<OptionHead, PrefixEmitter>),
+    Link(Seq<OptionHead, PutArray<6>>),
+    Mtu(Seq<OptionHead, PutArray<6>>),
+    Prefix(Seq<OptionHead, PutArray<30>>),
     Redirected {
-        head: Seq<OptionHead, RedirectEmitter>,
+        head: Seq<OptionHead, PutArray<6>>,
         data: PutBytes<'a>,
     },
     Unknown {
@@ -1056,29 +1054,33 @@ impl<'a> PutOption<'a> {
                     option::TARGET_LINK_LAYER
                 };
                 Self::Link(Seq::new(
-                    option_fixed::header(kind, 1)?,
-                    option_fixed::emitter::<option_fixed::LinkBody>(&option_fixed::LinkBody {
-                        address: mac,
-                    })?,
+                    option_fixed::header(kind, 1),
+                    PutArray::new(option_fixed::LinkBody { address: mac }.pz_write()),
                 ))
             }
             NdOption::Mtu(mtu) => Self::Mtu(Seq::new(
-                option_fixed::header(option::MTU, 1)?,
-                option_fixed::emitter::<option_fixed::MtuBody>(&option_fixed::MtuBody {
-                    reserved: 0,
-                    mtu,
-                })?,
+                option_fixed::header(option::MTU, 1),
+                PutArray::new(
+                    option_fixed::MtuBody {
+                        reserved: U16::new(0),
+                        mtu: U32::new(mtu),
+                    }
+                    .pz_write(),
+                ),
             )),
             NdOption::PrefixInformation(prefix) => Self::Prefix(Seq::new(
-                option_fixed::header(option::PREFIX_INFORMATION, 4)?,
-                option_fixed::emitter::<option_fixed::PrefixBody>(&option_fixed::PrefixBody {
-                    prefix_len: prefix.prefix_len,
-                    flags: (u8::from(prefix.on_link) << 7) | (u8::from(prefix.autonomous) << 6),
-                    valid_lifetime: prefix.valid_lifetime,
-                    preferred_lifetime: prefix.preferred_lifetime,
-                    reserved: 0,
-                    prefix: prefix.prefix.to_be_bytes(),
-                })?,
+                option_fixed::header(option::PREFIX_INFORMATION, 4),
+                PutArray::new(
+                    option_fixed::PrefixBody {
+                        prefix_len: prefix.prefix_len,
+                        flags: (u8::from(prefix.on_link) << 7) | (u8::from(prefix.autonomous) << 6),
+                        valid_lifetime: U32::new(prefix.valid_lifetime),
+                        preferred_lifetime: U32::new(prefix.preferred_lifetime),
+                        reserved: U32::new(0),
+                        prefix: prefix.prefix.to_be_bytes(),
+                    }
+                    .pz_write(),
+                ),
             )),
             NdOption::RedirectedHeader(span) => {
                 let data = span.of(bytes).ok_or(Error::Span)?;
@@ -1092,13 +1094,14 @@ impl<'a> PutOption<'a> {
                 let units = (size / 8) as u8;
                 Self::Redirected {
                     head: Seq::new(
-                        option_fixed::header(option::REDIRECTED_HEADER, units)?,
-                        option_fixed::emitter::<option_fixed::RedirectBody>(
-                            &option_fixed::RedirectBody {
-                                reserved: 0,
-                                reserved_more: 0,
-                            },
-                        )?,
+                        option_fixed::header(option::REDIRECTED_HEADER, units),
+                        PutArray::new(
+                            option_fixed::RedirectBody {
+                                reserved: U16::new(0),
+                                reserved_more: U32::new(0),
+                            }
+                            .pz_write(),
+                        ),
                     ),
                     data: PutBytes::new(data),
                 }
@@ -1117,7 +1120,7 @@ impl<'a> PutOption<'a> {
                 }
                 let units = (size / 8) as u8;
                 Self::Unknown {
-                    head: option_fixed::header(kind, units)?,
+                    head: option_fixed::header(kind, units),
                     data: PutBytes::new(data),
                 }
             }
@@ -1179,10 +1182,7 @@ impl<'a> PutMessage<'a> {
             }
         }
         let mut b = [0; 40];
-        let (length, done) = fixed::emit(header, 0, &mut b)?;
-        if !done {
-            return Err(Error::Length);
-        }
+        let length = fixed::emit(header, 0, &mut b)?;
         if options.len() > MAX_MESSAGE - length {
             return Err(Error::Length);
         }
@@ -1996,7 +1996,7 @@ mod tests {
             Err(Error::Destination)
         ));
         let mut bytes = vec![0; 24];
-        assert_eq!(fixed::emit(header, 0, &mut bytes)?, (24, true));
+        assert_eq!(fixed::emit(header, 0, &mut bytes)?, 24);
         let mut sum = checksum(env);
         sum.step(Time(0), &mut Piece::new(bytes.as_slice()));
         let check = checksum_value(sum, bytes.len())?;

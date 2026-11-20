@@ -1,6 +1,5 @@
 module
 
-public import Layouts.LinkFields
 public import Layouts.QuicFields
 public import Layouts.SshFields
 public import Layouts.SshNumbers
