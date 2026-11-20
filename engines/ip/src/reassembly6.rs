@@ -128,6 +128,8 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     /// A Fragment header at `fp`, named by the octet at `field`, of the
     /// packet `at` describes. Returns what follows: nothing, the rest of a
     /// whole packet (`atomic`), or the reassembled packet (`finish`).
+    #[cold]
+    #[inline(never)]
     pub(crate) fn fragment6(
         &mut self,
         packet: B,
