@@ -5,9 +5,8 @@ public import FictionetEngineTcp.Groups.control_min64
 public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.receive_Window
-public import FictionetEngineTcp.Groups.types_part_len
 public import FictionetEngineTcp.Groups.receive_Window_next
-public import FictionetEngineTcp.Groups.types_part_bytes
+public import FictionetEngineTcp.Groups.types_Payload_bytes
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -91,29 +90,10 @@ def rules.Tcp.append_text
   else
     let i ← high - low
     let count ← control.min64 i budget
-    let i1 ← types.part_len coreconvertAsRefBSliceU8Inst p.payload.first
-    let first_len ← lift (UScalar.cast .U64 i1)
     let skip ← low - first
-    let (self1, done1) ←
-      if skip < first_len
-      then
-        do
-        let i2 ← first_len - skip
-        let n ← control.min64 count i2
-        let s ← types.part_bytes coreconvertAsRefBSliceU8Inst p.payload.first
-        let i3 ← lift (UScalar.cast .Usize skip)
-        let w ← receive.Window.append self.window s i3 n
-        ok ({ self with window := w }, n)
-      else ok (self, 0#u64)
-    if done1 < count
-    then
-      let i2 ← skip + done1
-      let i3 ← i2 - first_len
-      let «from» ← lift (UScalar.cast .Usize i3)
-      let s ← types.part_bytes coreconvertAsRefBSliceU8Inst p.payload.second
-      let i4 ← count - done1
-      let w ← receive.Window.append self1.window s «from» i4
-      ok (count, { self1 with window := w })
-    else ok (count, self1)
+    let s ← types.Payload.bytes coreconvertAsRefBSliceU8Inst p.payload
+    let i1 ← lift (UScalar.cast .Usize skip)
+    let w ← receive.Window.append self.window s i1 count
+    ok (count, { self with window := w })
 
 end fictionet_engine_tcp

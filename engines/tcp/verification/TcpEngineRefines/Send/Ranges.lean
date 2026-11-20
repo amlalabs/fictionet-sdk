@@ -166,6 +166,27 @@ theorem bytes_formed (W : World B S) (o : byte_stream.octets.Octets B) (h : Form
       ok.injEq, exists_eq_left']
     simp [octets, List.slice, Array.to_slice]
 
+/-! ### A segment's payload, read as the `Octets` value it stands for -/
+
+/-- No range is formed. -/
+theorem payload_none_formed (view : B → Slice U8) (p : types.Payload B) (h : p.range = none) :
+    Formed view (payloadOctets p) := by
+  simp [payloadOctets, h, Formed, emptyShort]
+
+/-- A formed payload's `bytes` are its octets. -/
+theorem payload_bytes_formed (W : World B S) (p : types.Payload B)
+    (h : Formed W.view (payloadOctets p)) :
+    ∃ sl, types.Payload.bytes W.asRef p = ok sl ∧
+      sl.val.map octet = payload W.view p ∧ sl.val.length = (payload W.view p).length := by
+  obtain ⟨range⟩ := p
+  cases range with
+  | none =>
+    refine ⟨Array.to_slice (Std.Array.empty Std.U8), rfl, ?_, ?_⟩ <;>
+      simp [payload, payloadOctets, octets, emptyShort, Array.to_slice, Std.Array.empty]
+  | some r =>
+    obtain ⟨sl, hs, hv, hl⟩ := bytes_formed W (.Range r) h
+    exact ⟨sl, hs, hv, hl⟩
+
 end Formed
 
 /-! ## Writing around the ring -/

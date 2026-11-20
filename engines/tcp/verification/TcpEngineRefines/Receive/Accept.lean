@@ -63,24 +63,11 @@ theorem usize_wide (x : Usize) : (UScalar.cast .U128 x).val = x.val := by
   exact Nat.mod_eq_of_lt (by simp only [UScalarTy.numBits]; omega)
 
 /-- `Payload::wide_len` is the length of the payload's view, for every
-payload whose parts' lengths are exact: the sum of two `usize`s fits a
-`u128`. -/
+payload whose length is exact. -/
 theorem payload_wide_len_spec (W : World B S) (p : types.Payload B)
     (exact : PayloadExact W.view p) :
-    ∃ n, types.Payload.wide_len W.asRef p = ok n ∧ n.val = (payload W.view p).length := by
-  obtain ⟨h1, h2⟩ := exact
-  unfold types.Payload.wide_len
-  simp only [OctetsProofs.len_spec, lift, bind_ok]
-  have a1 := usize_wide (OctetsProofs.length p.first)
-  have a2 := usize_wide (OctetsProofs.length p.second)
-  have b1 := usize_lt64 (OctetsProofs.length p.first)
-  have b2 := usize_lt64 (OctetsProofs.length p.second)
-  obtain ⟨n, hn, hnv⟩ := TableProofs.ok_of_spec
-    (U128.add_spec (x := UScalar.cast .U128 (OctetsProofs.length p.first))
-      (y := UScalar.cast .U128 (OctetsProofs.length p.second)) (by rw [a1, a2]; scalar_tac))
-  refine ⟨n, hn, ?_⟩
-  rw [hnv, a1, a2, h1, h2]
-  simp [payload]
+    ∃ n, types.Payload.wide_len W.asRef p = ok n ∧ n.val = (payload W.view p).length :=
+  ⟨_, payload_wide_len_eq W.asRef p, by rw [usize_wide]; exact exact⟩
 
 theorem bit_ok (b : Bool) :
     (if b then ok 1#u64 else ok 0#u64 : Result U64) = ok (if b then 1#u64 else 0#u64) := by

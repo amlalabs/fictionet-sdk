@@ -8,15 +8,15 @@ The Send fork's `Ranges::span` against `RangesView`, and `Tcp::render`
 for every queue entry, with or without text (RFC 9293 sections 3.8 and
 3.10.7.4).
 
-- `octets_part_spec`: `Octets::part` cuts a formed range or short copy.
+- `piece_part_spec`: `Ranges::part` cuts a formed range.
 - `locate_spec`, `copied_loop_spec`, `ranges_into_loop_spec`,
   `gather_into_spec`: the ranges as one list of octets (`rangesFlat`, the
   released prefix included), each live range's retained octets starting
   at `rangeStart` (`Ranges::start_of`).
 - `span_spec`: `span position count` reads the `count` retained octets
-  from `position`, on each of its paths (one range, two ranges, a copy
-  across ranges, a copy that ends in the gather ring), as a payload whose
-  length fields count its octets, for a count that fits a `usize`. Only
+  from `position`, on each of its paths (one range of a world buffer, a
+  copy from the ranges, a copy that ends in the gather ring), as a payload
+  whose length field counts its octets, for a count that fits a `usize`. Only
   the world's services move. `span_of`: `SpanContract` word for word.
 - `render_mid`, `render_of`: in the middle of an event, rendering an
   entry related to a spec entry gives the spec's `render t sp`, with an
@@ -66,130 +66,10 @@ theorem bind_three_ok {α β γ δ : Type} {m : Result (α × β × γ)} {a : α
 theorem let_two_ok {α β γ : Type} (a : α) (b : β) (f : α → β → γ) :
     (let (x, y) := (a, b); f x y) = f a b := rfl
 
-/-- The `n` octets of `l` from `i` on, for `i + n ≤ l.length`, then one more. -/
-theorem take_drop_succ {α : Type} (l : List α) (i n : Nat) (h : i < l.length) :
-    (l.drop i).take (n + 1) = l[i] :: (l.drop (i + 1)).take n := by
-  rw [List.drop_eq_getElem_cons h, List.take_succ_cons]
-
-/-! ## Cutting octets -/
+/-! ## Cutting a range -/
 
 section Part
 variable {B S : Type}
-
-/-- Setting a place to a value, written as `set_opt`. -/
-theorem set_opt_some {α : Type} :
-    ∀ (l : List α) (i : Nat) (x : α), l.set_opt i (some x) = l.set i x
-  | [], _, _ => by simp [List.set_opt]
-  | _ :: _, 0, _ => by simp [List.set_opt]
-  | _ :: tl, i + 1, x => by simp [List.set_opt, set_opt_some tl i x]
-
-/-- One step of `Short::part`'s loop: octet `fr` of `a` goes to place `dst`. -/
-theorem short_part_body_spec (a : Array U8 64#usize) (stop : Usize)
-    (out : byte_stream.octets.Short) (fr dst f1 t1 : Usize) (hlt : fr < stop)
-    (hfr : fr.val < a.val.length) (hdst : dst.val < out.octets.val.length)
-    (hf1 : fr + 1#usize = ok f1) (ht1 : dst + 1#usize = ok t1) :
-    ∃ out1 : byte_stream.octets.Short,
-      byte_stream.octets.Short.part_loop.body a stop out fr dst = ok (.cont (out1, f1, t1)) ∧
-      out1.octets.val = out.octets.val.set dst.val a.val[fr.val] := by
-  have hol : out.octets.val.length = 64 := by simp
-  refine ⟨⟨out.len, Array.from_slice out.octets
-    (Slice.set_opt (Array.to_slice out.octets) dst (some a.val[fr.val]))⟩, ?_, ?_⟩
-  · have hget : core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice U8)
-        (Array.to_slice a) fr = ok (some a.val[fr.val]) := by
-      simp [core.slice.Slice.get, Slice.getElem?_Usize_eq, Array.to_slice, Slice.from_val,
-        List.getElem?_eq_getElem hfr]
-    have hgetm : core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice U8)
-        (Array.to_slice out.octets) dst =
-        ok (some out.octets.val[dst.val], Slice.set_opt (Array.to_slice out.octets) dst) := by
-      simp [core.slice.Slice.get_mut, Slice.getElem?_Usize_eq, Array.to_slice, Slice.from_val,
-        List.getElem?_eq_getElem hdst]
-    unfold byte_stream.octets.Short.part_loop.body
-    rw [ite_eq_left_of_eq_true _ _ (eq_true hlt),
-      show lift (Array.to_slice a) = ok (Array.to_slice a) from rfl, bind_ok, hget,
-      bind_ok]
-    simp only []
-    rw [bind_ok, bind_two_ok (m := lift (Array.to_slice_mut out.octets)) rfl]
-    rw [bind_two_ok hgetm]
-    simp only []
-    rw [bind_ok, hf1, bind_ok, ht1, bind_ok]
-  · have hlen : (Slice.set_opt (Array.to_slice out.octets) dst (some a.val[fr.val])).val.length =
-        (64#usize : Usize).val := by
-      simp [Slice.set_opt, Array.to_slice, Slice.from_val, set_opt_some]
-    rw [Array.from_slice_val _ _ hlen]
-    simp [Slice.set_opt, Array.to_slice, Slice.from_val, set_opt_some]
-
-/-- `Short::part`'s loop: it copies `a[fr..stop)` to `out` from `dst`. -/
-theorem short_part_loop_spec (a : Array U8 64#usize) (stop : Usize) (hstop : stop.val ≤ 64) :
-    ∀ (k : Nat) (out : byte_stream.octets.Short) (fr dst : Usize), stop.val - fr.val = k →
-      dst.val + k ≤ 64 →
-      ∃ out' dst', byte_stream.octets.Short.part_loop a out stop fr dst = ok (out', dst') ∧
-        dst'.val = dst.val + (stop.val - fr.val) ∧
-        out'.octets.val.take dst'.val =
-          out.octets.val.take dst.val ++ (a.val.drop fr.val).take (stop.val - fr.val) := by
-  intro k
-  induction k with
-  | zero =>
-    intro out fr dst hk _
-    rw [byte_stream.octets.Short.part_loop, loop]
-    have hn : ¬ fr < stop := fun h => by have : fr.val < stop.val := h; omega
-    simp only [byte_stream.octets.Short.part_loop.body, hn, ↓reduceIte, bind_ok]
-    refine ⟨out, dst, rfl, by omega, ?_⟩
-    rw [hk]; simp
-  | succ k ih =>
-    intro out fr dst hk hdst
-    have hlt : fr.val < stop.val := by omega
-    have hal : a.val.length = 64 := by simp
-    have hol : out.octets.val.length = 64 := by simp
-    obtain ⟨f1, hf1, hf1v⟩ := TableProofs.ok_of_spec
-      (Usize.add_spec (x := fr) (y := 1#usize) (by scalar_tac))
-    obtain ⟨t1, ht1, ht1v⟩ := TableProofs.ok_of_spec
-      (Usize.add_spec (x := dst) (y := 1#usize) (by scalar_tac))
-    have hf1' : f1.val = fr.val + 1 := by rw [hf1v]; simp
-    have ht1' : t1.val = dst.val + 1 := by rw [ht1v]; simp
-    obtain ⟨out1, hb, hob⟩ := short_part_body_spec a stop out fr dst f1 t1 hlt (by omega)
-      (by omega) hf1 ht1
-    obtain ⟨out', dst', h, h1, h2⟩ := ih out1 f1 t1 (by omega) (by omega)
-    refine ⟨out', dst', ?_, by omega, ?_⟩
-    · rw [byte_stream.octets.Short.part_loop, loop]
-      rw [byte_stream.octets.Short.part_loop] at h
-      simp only [hb, bind_ok]
-      exact h
-    · rw [h2, hob, ht1', take_set_succ _ _ _ (by omega), hf1',
-        show stop.val - fr.val = stop.val - (fr.val + 1) + 1 by omega,
-        take_drop_succ a.val fr.val (stop.val - (fr.val + 1)) (by omega)]
-      simp
-
-theorem usize_eq_of_val {x y : Usize} (h : x.val = y.val) : x = y := UScalar.eq_of_val_eq h
-
-/-- `Short::part start end`, for `start ≤ end ≤ len`: the copy of the
-octets in between. -/
-theorem short_part_spec (s : byte_stream.octets.Short) (hf : s.len.val ≤ s.octets.val.length)
-    (st en : Usize) (h1 : st.val ≤ en.val) (h2 : en.val ≤ s.len.val) :
-    ∃ s', byte_stream.octets.Short.part s st en = ok s' ∧ s'.len.val ≤ s'.octets.val.length ∧
-      (s'.octets.val.take s'.len.val).map octet =
-        (((s.octets.val.take s.len.val).map octet).drop st.val).take (en.val - st.val) := by
-  have hl : s.octets.val.length = 64 := by simp
-  have h0 : (0#usize : Usize).val = 0 := rfl
-  have hstop : (if en < s.len then ok en else ok s.len : Result Usize) = ok en := by
-    by_cases h : en < s.len
-    · simp only [h, ↓reduceIte]
-    · have : en.val = s.len.val := by have : ¬ en.val < s.len.val := h; omega
-      rw [usize_eq_of_val this]; simp
-  obtain ⟨out', dst', hloop, hto, htake⟩ := short_part_loop_spec s.octets en (by omega)
-    (en.val - st.val) ⟨0#usize, Array.repeat 64#usize 0#u8⟩ st 0#usize rfl
-    (by simp; omega)
-  unfold byte_stream.octets.Short.part
-  simp only [byte_stream.octets.Short.new, bind_ok, hstop, hloop]
-  refine ⟨_, rfl, ?_, ?_⟩
-  · have : out'.octets.val.length = 64 := by simp
-    rw [h0] at hto
-    show dst'.val ≤ out'.octets.val.length
-    omega
-  · show (out'.octets.val.take dst'.val).map octet = _
-    rw [htake, h0, List.take_zero, List.nil_append, ← List.map_drop, ← List.map_take,
-      List.drop_take, List.take_take]
-    congr 2
-    omega
 
 /-- `saturating_sub` without saturation. -/
 theorem sat_sub_val (x y : Usize) (h : y.val ≤ x.val) :
@@ -207,77 +87,60 @@ theorem sat_add_val (x y : Usize) (h : x.val + y.val ≤ Usize.max) :
   simp only [UScalar.max_USize_eq]
   omega
 
-/-- `Octets::part start end` of a formed value, for `start ≤ end ≤` its
-length: the octets in between, formed, shared with a range or copied
-from a short value. -/
-theorem octets_part_spec (W : World B S) (o : byte_stream.octets.Octets B)
-    (ho : Formed W.view o) (st en : Usize) (h1 : st.val ≤ en.val)
-    (h2 : en.val ≤ (octets W.view o).length) :
-    ∃ o', byte_stream.octets.Octets.part W.asRef W.clone o st en = ok o' ∧ Formed W.view o' ∧
-      octets W.view o' = ((octets W.view o).drop st.val).take (en.val - st.val) := by
-  cases o with
-  | Range p =>
-    obtain ⟨hp1, hp2⟩ := ho
-    have hlen : (octets W.view (.Range p)).length = p.end.val - p.start.val := by
-      simp only [octets, List.length_map, List.length_take, List.length_drop]; omega
-    rw [hlen] at h2
-    obtain ⟨b', hb', hv'⟩ := W.cloned p.bytes
-    have hmax := p.end.hBounds
-    have e1 : (core.num.Usize.saturating_sub p.end p.start).val = p.end.val - p.start.val :=
-      sat_sub_val _ _ hp1
-    have e2 : (core.cmp.impls.OrdUsize.min st (core.num.Usize.saturating_sub p.end p.start)).val =
-        st.val := by
-      rw [core.cmp.impls.OrdUsize.min_val, e1]; omega
-    obtain ⟨m, hm⟩ : ∃ m, core.cmp.impls.OrdUsize.min st
-        (core.num.Usize.saturating_sub p.end p.start) = m := ⟨_, rfl⟩
-    rw [hm] at e2
-    have e3 : (core.num.Usize.saturating_add p.start m).val = p.start.val + st.val := by
-      rw [sat_add_val _ _ (by rw [e2]; scalar_tac), e2]
-    obtain ⟨a, ha⟩ : ∃ a, core.num.Usize.saturating_add p.start m = a := ⟨_, rfl⟩
-    rw [ha] at e3
-    have hlen2 : ∃ l : Usize, (if st < en then en - st else ok 0#usize : Result Usize) = ok l ∧
-        l.val = en.val - st.val := by
-      by_cases h : st < en
-      · obtain ⟨l, hl, hlv⟩ := TableProofs.ok_of_spec (Usize.sub_spec (x := en) (y := st) h1)
-        exact ⟨l, by simp only [h, ↓reduceIte, hl], hlv.1⟩
-      · have : st.val = en.val := by have : ¬ st.val < en.val := h; omega
-        exact ⟨0#usize, by simp only [h, ↓reduceIte], by simp; omega⟩
-    obtain ⟨l, hl, hlv⟩ := hlen2
-    have e4 : (core.num.Usize.saturating_sub p.end a).val = p.end.val - p.start.val - st.val := by
-      rw [sat_sub_val _ _ (by omega), e3]; omega
-    unfold byte_stream.octets.Octets.part
-    simp only [piece.Piece.Insts.CoreCloneClone.clone, hb', bind_ok, lift,
-      core.clone.impls.CloneUsize.clone, piece.Piece.Insts.Fictionet_coreSourceU8.skip,
-      OctetsProofs.piece_len_spec, hm, ha, hl, piece.Piece.truncate]
-    have key : ∀ e : Usize, e.val = p.start.val + en.val →
-        Formed W.view (.Range { bytes := b', start := a, «end» := e }) ∧
-        octets W.view (.Range { bytes := b', start := a, «end» := e }) =
-          ((octets W.view (.Range p)).drop st.val).take (en.val - st.val) := by
-      intro e he
-      refine ⟨⟨by show a.val ≤ e.val; omega, by rw [hv']; show e.val ≤ _; omega⟩, ?_⟩
-      simp only [octets, hv', ← List.map_drop, ← List.map_take, List.drop_take, List.take_take,
-        List.drop_drop, e3, he]
-      congr 2
-      omega
-    by_cases hc : l < core.num.Usize.saturating_sub p.end a
-    · have hc' : l.val < (core.num.Usize.saturating_sub p.end a).val := hc
-      simp only [hc, ↓reduceIte, bind_ok]
-      refine ⟨_, rfl, key _ ?_⟩
-      rw [sat_add_val _ _ (by rw [e3, hlv]; scalar_tac), e3, hlv]; omega
-    · have hc' : ¬ l.val < (core.num.Usize.saturating_sub p.end a).val := hc
-      simp only [hc, ↓reduceIte, bind_ok]
-      refine ⟨_, rfl, key _ ?_⟩
-      show p.end.val = _
-      rw [e4, hlv] at hc'; omega
-  | Short s =>
-    have hf : s.len.val ≤ s.octets.val.length := ho
-    have hlen : (octets W.view (.Short s)).length = s.len.val := by
-      simp only [octets, List.length_map, List.length_take]; omega
-    rw [hlen] at h2
-    obtain ⟨s', hs', hf', hv⟩ := short_part_spec s hf st en h1 h2
-    unfold byte_stream.octets.Octets.part
-    simp only [hs', bind_ok]
-    exact ⟨_, rfl, hf', hv⟩
+/-- `Ranges::part`'s cut of a formed range, for `start + count ≤` its
+length: a second owner of the buffer, `start` skipped, cut to `count`,
+showing the octets in between. -/
+theorem piece_part_spec (W : World B S) (p : piece.Piece B) (ho : Formed W.view (.Range p))
+    (st c : Usize) (h2 : st.val + c.val ≤ (octets W.view (.Range p)).length) :
+    ∃ q, (do
+        let range ← piece.Piece.Insts.CoreCloneClone.clone W.clone p
+        let range1 ← piece.Piece.Insts.Fictionet_coreSourceU8.skip W.asRef range st
+        let range2 ← piece.Piece.truncate W.asRef range1 c
+        ok (some range2)) = (ok (some q) : Result (Option (piece.Piece B))) ∧
+      Formed W.view (.Range q) ∧
+      octets W.view (.Range q) = ((octets W.view (.Range p)).drop st.val).take c.val := by
+  obtain ⟨hp1, hp2⟩ := ho
+  have hlen : (octets W.view (.Range p)).length = p.end.val - p.start.val := by
+    simp only [octets, List.length_map, List.length_take, List.length_drop]; omega
+  rw [hlen] at h2
+  obtain ⟨b', hb', hv'⟩ := W.cloned p.bytes
+  have hmax := p.end.hBounds
+  have e1 : (core.num.Usize.saturating_sub p.end p.start).val = p.end.val - p.start.val :=
+    sat_sub_val _ _ hp1
+  have e2 : (core.cmp.impls.OrdUsize.min st (core.num.Usize.saturating_sub p.end p.start)).val =
+      st.val := by
+    rw [core.cmp.impls.OrdUsize.min_val, e1]; omega
+  obtain ⟨m, hm⟩ : ∃ m, core.cmp.impls.OrdUsize.min st
+      (core.num.Usize.saturating_sub p.end p.start) = m := ⟨_, rfl⟩
+  rw [hm] at e2
+  have e3 : (core.num.Usize.saturating_add p.start m).val = p.start.val + st.val := by
+    rw [sat_add_val _ _ (by rw [e2]; scalar_tac), e2]
+  obtain ⟨a, ha⟩ : ∃ a, core.num.Usize.saturating_add p.start m = a := ⟨_, rfl⟩
+  rw [ha] at e3
+  have e4 : (core.num.Usize.saturating_sub p.end a).val = p.end.val - p.start.val - st.val := by
+    rw [sat_sub_val _ _ (by omega), e3]; omega
+  simp only [piece.Piece.Insts.CoreCloneClone.clone, hb', bind_ok, lift,
+    core.clone.impls.CloneUsize.clone, piece.Piece.Insts.Fictionet_coreSourceU8.skip,
+    OctetsProofs.piece_len_spec, hm, ha, piece.Piece.truncate]
+  have key : ∀ e : Usize, e.val = p.start.val + st.val + c.val →
+      Formed W.view (.Range { bytes := b', start := a, «end» := e }) ∧
+      octets W.view (.Range { bytes := b', start := a, «end» := e }) =
+        ((octets W.view (.Range p)).drop st.val).take c.val := by
+    intro e he
+    refine ⟨⟨by show a.val ≤ e.val; omega, by rw [hv']; show e.val ≤ _; omega⟩, ?_⟩
+    simp only [octets, hv', ← List.map_drop, ← List.map_take, List.drop_take, List.take_take,
+      List.drop_drop, e3, he]
+    congr 2
+    omega
+  by_cases hc : c < core.num.Usize.saturating_sub p.end a
+  · simp only [hc, ↓reduceIte, bind_ok]
+    refine ⟨_, rfl, key _ ?_⟩
+    rw [sat_add_val _ _ (by rw [e3]; scalar_tac), e3]
+  · have hc' : ¬ c.val < (core.num.Usize.saturating_sub p.end a).val := hc
+    simp only [hc, ↓reduceIte, bind_ok]
+    refine ⟨_, rfl, key _ ?_⟩
+    show p.end.val = _
+    rw [e4] at hc'; omega
 
 end Part
 
@@ -892,29 +755,15 @@ end Gather
 section Copies
 variable {B S : Type} {SLOTS : Usize}
 
-/-- The empty short copy `Short::new` makes. -/
-abbrev shortNone : byte_stream.octets.Short :=
-  { len := 0#usize, octets := Array.repeat 64#usize 0#u8 }
-
-theorem short_new_formed (view : B → Slice U8) :
-    Formed view (.Short shortNone) := by
-  show (0#usize).val ≤ _; simp
-
-/-- The whole of a buffer, as one range. -/
-abbrev wholeRange (view : B → Slice U8) (b : B) : byte_stream.octets.Octets B :=
-  .Range ⟨b, 0#usize, Slice.len (view b)⟩
-
 /-- `Payload::one` of a buffer the world wrote: one range over the whole
 buffer. -/
 theorem one_new_spec (W : World B S) (b : B) :
-    ∃ o pl, byte_stream.octets.Octets.new W.asRef b = ok o ∧ types.Payload.one W.asRef o = ok pl ∧
-      payload W.view pl = (W.view b).val.map octet ∧ Formed W.view pl.first ∧
-      Formed W.view pl.second := by
-  refine ⟨wholeRange W.view b, ⟨wholeRange W.view b, .Short shortNone⟩, ?_, ?_, ?_, ?_,
-    short_new_formed W.view⟩
-  · simp only [byte_stream.octets.Octets.new, piece.Piece.new, W.viewed b, bind_ok]
-  · simp only [types.Payload.one, byte_stream.octets.Short.new, bind_ok]
-  · simp [payload, octets]
+    ∃ p pl, piece.Piece.new W.asRef b = ok p ∧ types.Payload.one W.asRef p = ok pl ∧
+      payload W.view pl = (W.view b).val.map octet ∧ Formed W.view (payloadOctets pl) := by
+  refine ⟨⟨b, 0#usize, Slice.len (W.view b)⟩, ⟨some ⟨b, 0#usize, Slice.len (W.view b)⟩⟩, ?_, rfl,
+    ?_, ?_⟩
+  · simp only [piece.Piece.new, W.viewed b, bind_ok]
+  · simp [payload, payloadOctets, octets]
   · show (0#usize).val ≤ (Slice.len (W.view b)).val ∧ (Slice.len (W.view b)).val ≤ _
     simp
 
@@ -927,19 +776,19 @@ theorem copied_spec (W : World B S) (r : send.Ranges B SLOTS) {base : Int}
     (hfit : pre W.view r j.val + o.val + cnt.val ≤ (rangesFlat W.view r).length) :
     ∃ pl st', send.Ranges.copied W.asRef W.asMut W.clone W.services r j o cnt st = ok (pl, st') ∧
       payload W.view pl = ((rangesFlat W.view r).drop (pre W.view r j.val + o.val)).take cnt.val ∧
-      Formed W.view pl.first ∧ Formed W.view pl.second ∧ W.Serves st' := by
+      Formed W.view (payloadOctets pl) ∧ W.Serves st' := by
   have hcv : (UScalar.cast .Usize cnt).val = cnt.val := narrow _ hc
   obtain ⟨b, st', hb, hbl, hbw, hserv⟩ := W.buffer st (UScalar.cast .Usize cnt) serves
   obtain ⟨b', hl, hw', hbl', hv⟩ := copied_loop_spec W r view (pre W.view r j.val + o.val)
     (UScalar.cast .Usize cnt) (by rw [hcv]; exact hfit) _ b 0#usize j o rfl hbw hbl
     (by rw [← slotTexts_length W.view r]; omega) (by simp)
     (fun _ => ⟨hj, ho, by simp⟩) (by simp)
-  obtain ⟨o', pl, ho', hpl, hplv, hf1, hf2⟩ := one_new_spec W b'
+  obtain ⟨o', pl, ho', hpl, hplv, hf1⟩ := one_new_spec W b'
   unfold send.Ranges.copied
   simp only [lift, bind_ok]
   rw [bind_two_ok hb]
   simp only [hl, ho', hpl, bind_ok]
-  exact ⟨pl, st', rfl, by rw [hplv, hv, hcv], hf1, hf2, hserv⟩
+  exact ⟨pl, st', rfl, by rw [hplv, hv, hcv], hf1, hserv⟩
 
 /-- `gathered_span from count`: a buffer of `count` octets from the world,
 filled with the retained octets from the `from`th, which end in the
@@ -951,7 +800,7 @@ theorem gathered_span_spec (W : World B S) (r : send.Ranges B SLOTS) {base : Int
     ∃ pl st', send.Ranges.gathered_span W.asRef W.asMut W.clone W.services r fr cnt st =
         ok (pl, st') ∧
       payload W.view pl = (text.drop fr.val).take cnt.val ∧
-      Formed W.view pl.first ∧ Formed W.view pl.second ∧ W.Serves st' := by
+      Formed W.view (payloadOctets pl) ∧ W.Serves st' := by
   have ht := view.text
   have hG : (gatherText r).length = r.gathered.val := by simp [gatherText]
   have hbytes : r.bytes.val = (rangesText W.view r).length + r.gathered.val := by
@@ -1024,7 +873,7 @@ theorem gathered_span_spec (W : World B S) (r : send.Ranges B SLOTS) {base : Int
           (by omega), List.nil_append]
       all_goals (congr 2 <;> omega))
   obtain ⟨hvb, hwb'⟩ := hbv out' (by rw [hl'])
-  obtain ⟨o', pl, ho', hpl, hplv, hf1, hf2⟩ := one_new_spec W (back out')
+  obtain ⟨o', pl, ho', hpl, hplv, hf1⟩ := one_new_spec W (back out')
   unfold send.Ranges.gathered_span
   rw [bind_two_ok hb]
   simp only [hranged, bind_ok]
@@ -1034,7 +883,7 @@ theorem gathered_span_spec (W : World B S) (r : send.Ranges B SLOTS) {base : Int
   simp only [hi1, bind_ok]
   rw [bind_two_ok hg]
   simp only [ho', hpl, bind_ok]
-  refine ⟨pl, st', rfl, ?_, hf1, hf2, hserv⟩
+  refine ⟨pl, st', rfl, ?_, hf1, hserv⟩
   have hall : out'.val = out'.val.take (written.val + i1.val) :=
     (List.take_of_length_le (by rw [hl', hb1l, hi1v.1]; omega)).symm
   rw [hplv, hvb, hall, hp', List.take_take]
@@ -1049,36 +898,32 @@ variable {B S : Type} {SLOTS : Usize}
 
 theorem payload_empty_ok (W : World B S) :
     ∃ pl, types.Payload.empty W.asRef = ok pl ∧ payload W.view pl = [] ∧
-      Formed W.view pl.first ∧ Formed W.view pl.second := by
-  refine ⟨⟨.Short shortNone, .Short shortNone⟩, ?_, ?_, short_new_formed W.view,
-    short_new_formed W.view⟩
-  · simp only [types.Payload.empty, byte_stream.octets.Short.new, bind_ok]
-  · simp [payload, octets]
+      Formed W.view (payloadOctets pl) := by
+  refine ⟨⟨none⟩, rfl, ?_, ?_⟩
+  · simp [payload, payloadOctets, octets, emptyShort]
+  · simp [payloadOctets, Formed, emptyShort]
 
-theorem payload_one_spec (W : World B S) (o : byte_stream.octets.Octets B) (ho : Formed W.view o) :
-    ∃ pl, types.Payload.one W.asRef o = ok pl ∧ payload W.view pl = octets W.view o ∧
-      Formed W.view pl.first ∧ Formed W.view pl.second := by
-  refine ⟨⟨o, .Short shortNone⟩, ?_, ?_, ho, short_new_formed W.view⟩
-  · simp only [types.Payload.one, byte_stream.octets.Short.new, bind_ok]
-  · simp [payload, octets]
-
-/-- `part j offset count` of a live range `j` whose octets are `T`. -/
+/-- `part j offset count` of a live range `j` whose octets are `T`: a range
+of a world buffer gives its octets in between, formed; a range that holds
+its octets in place gives none. -/
 theorem part_spec (W : World B S) (r : send.Ranges B SLOTS) {base : Int} {text : List UInt8}
     (view : RangesView W r base text) (j o c : Usize) (hj : j.val < r.len.val) (T : List UInt8)
     (hT : (slotTexts W.view r)[j.val]? = some T) (h : o.val + c.val ≤ T.length) :
-    ∃ x, send.Ranges.part W.asRef W.asMut W.clone r j o c = ok x ∧ Formed W.view x ∧
-      octets W.view x = (T.drop o.val).take c.val := by
+    ∃ x, send.Ranges.part W.asRef W.asMut W.clone r j o c = ok x ∧
+      ∀ pc, x = some pc → Formed W.view (.Range pc) ∧
+        octets W.view (.Range pc) = (T.drop o.val).take c.val := by
   obtain ⟨at_, x0, hat, hx, hf, hs⟩ := live_at W r view j hj
   rw [hT, Option.some.injEq] at hs
   subst hs
-  have hl := formed_length W.view x0 hf
-  obtain ⟨i, hi, hiv⟩ := TableProofs.ok_of_spec
-    (Usize.add_spec (x := o) (y := c) (by have := (OctetsProofs.length x0).hBounds; scalar_tac))
-  obtain ⟨y, hy, hyf, hyv⟩ := octets_part_spec W x0 hf o i (by omega) (by omega)
   unfold send.Ranges.part
-  simp only [hat, hx, bind_ok, hi, hy]
-  refine ⟨y, rfl, hyf, ?_⟩
-  rw [hyv]; congr 1; omega
+  simp only [hat, hx, bind_ok]
+  cases x0 with
+  | Range p =>
+    obtain ⟨q, hq, hqf, hqv⟩ := piece_part_spec W p hf o c h
+    refine ⟨some q, hq, fun pc hpc => ?_⟩
+    cases hpc
+    exact ⟨hqf, hqv⟩
+  | Short s => exact ⟨none, rfl, fun pc hpc => by cases hpc⟩
 
 /-- RFC 9293 section 3.10.7.4 (the text a queue entry carries):
 `span position count` reads the `count` retained octets from `position`,
@@ -1093,18 +938,17 @@ theorem span_spec (W : World B S) (r : send.Ranges B SLOTS) {base : Int} {text :
     ∃ pl st', send.Ranges.span W.asRef W.asMut W.clone W.services r p c st = ok (pl, st') ∧
       payload W.view pl = (text.drop ((p.val : Int) - base).toNat).take c.val ∧
       PayloadExact W.view pl ∧ W.Serves st' := by
-  have exact_of : ∀ pl : types.Payload B, Formed W.view pl.first → Formed W.view pl.second →
-      PayloadExact W.view pl := fun _ h1 h2 =>
-    ⟨formed_length _ _ h1, formed_length _ _ h2⟩
+  have exact_of : ∀ pl : types.Payload B, Formed W.view (payloadOctets pl) →
+      PayloadExact W.view pl := fun _ h => formed_length _ _ h
   by_cases hz : c = 0#u64
   · subst hz
-    obtain ⟨pl, hpl, hv, h1, h2⟩ := payload_empty_ok W
+    obtain ⟨pl, hpl, hv, h1⟩ := payload_empty_ok W
     have hpv : payload W.view pl =
         (text.drop ((p.val : Int) - base).toNat).take (0#u64 : U64).val := by
       rw [hv]; simp
     unfold send.Ranges.span
     rw [ite_eq_left_of_eq_true _ _ (eq_true rfl), hpl, bind_ok]
-    exact ⟨pl, st, rfl, hpv, exact_of pl h1 h2, serves⟩
+    exact ⟨pl, st, rfl, hpv, exact_of pl h1, serves⟩
   have hpos : 0 < c.val := by
     have : c.val ≠ 0 := fun e => hz (UScalar.eq_of_val_eq (by simp [e]))
     omega
@@ -1148,12 +992,12 @@ theorem span_spec (W : World B S) (r : send.Ranges B SLOTS) {base : Int} {text :
       have : ranged.val < i2.val := hg
       omega
     have hcc : (UScalar.cast .Usize c).val = c.val := narrow _ hc
-    obtain ⟨pl, st', hs, hpl, hf1, hf2, hserv⟩ := gathered_span_spec W r view i
+    obtain ⟨pl, st', hs, hpl, hf1, hserv⟩ := gathered_span_spec W r view i
       (UScalar.cast .Usize c) st serves (by rw [hcc, hiv.1]; omega) (by rw [hcc, hiv.1]; omega)
     simp only [hg, ↓reduceIte, lift, bind_ok, hs]
     have hpv : payload W.view pl = (text.drop (p.val - r.base.val)).take c.val := by
       rw [hpl, hcc, hiv.1]
-    exact ⟨pl, st', rfl, hpv, exact_of pl hf1 hf2, hserv⟩
+    exact ⟨pl, st', rfl, hpv, exact_of pl hf1, hserv⟩
   · -- The text lies in the ranges.
     have hg' : p.val - r.base.val + c.val ≤ (rangesText W.view r).length := by
       have : ¬ ranged.val < i2.val := hg
@@ -1165,25 +1009,17 @@ theorem span_spec (W : World B S) (r : send.Ranges B SLOTS) {base : Int} {text :
     -- `locate`'s pair taken apart (by unfolding: `simp` does not reduce it).
     show ∃ pl st', (do
         let i4 ← send.Ranges.range_len W.asRef W.asMut W.clone r jj
-        let first_len ← i4 - oo
-        let i5 ← lift (UScalar.cast .U64 first_len)
-        if c ≤ i5 then do
-            let i6 ← lift (UScalar.cast .Usize c)
-            let o1 ← send.Ranges.part W.asRef W.asMut W.clone r jj oo i6
-            let p ← types.Payload.one W.asRef o1
-            ok (p, st)
-          else do
-            let i6 ← lift (UScalar.cast .U64 first_len)
-            let rest ← c - i6
-            let i7 ← jj + 1#usize
-            let i8 ← send.Ranges.range_len W.asRef W.asMut W.clone r i7
-            let i9 ← lift (UScalar.cast .U64 i8)
-            if (i7 < r.len) && (rest <= i9) then do
-                let o1 ← send.Ranges.part W.asRef W.asMut W.clone r jj oo first_len
-                let i10 ← lift (UScalar.cast .Usize rest)
-                let o2 ← send.Ranges.part W.asRef W.asMut W.clone r i7 0#usize i10
-                ok ({ first := o1, second := o2 }, st)
-              else send.Ranges.copied W.asRef W.asMut W.clone W.services r jj oo c st) =
+        let i5 ← i4 - oo
+        let i6 ← lift (UScalar.cast .U64 i5)
+        if c ≤ i6 then do
+            let i7 ← lift (UScalar.cast .Usize c)
+            let o1 ← send.Ranges.part W.asRef W.asMut W.clone r jj oo i7
+            match o1 with
+            | none => send.Ranges.copied W.asRef W.asMut W.clone W.services r jj oo c st
+            | some range => do
+                let p ← types.Payload.one W.asRef range
+                ok (p, st)
+          else send.Ranges.copied W.asRef W.asMut W.clone W.services r jj oo c st) =
           ok (pl, st') ∧
         payload W.view pl = (text.drop (p.val - r.base.val)).take c.val ∧
         PayloadExact W.view pl ∧ W.Serves st'
@@ -1201,79 +1037,32 @@ theorem span_spec (W : World B S) (r : send.Ranges B SLOTS) {base : Int} {text :
       all_goals (congr 2; omega)
     have htarget0 := htarget
     rw [flat_drop W.view r jj.val oo.val hl (by omega)] at htarget
+    -- The copy into a buffer the world gives, on every path that does not share.
+    have copy : ∃ pl st',
+        send.Ranges.copied W.asRef W.asMut W.clone W.services r jj oo c st = ok (pl, st') ∧
+        payload W.view pl = (text.drop (p.val - r.base.val)).take c.val ∧
+        PayloadExact W.view pl ∧ W.Serves st' := by
+      obtain ⟨pl, st', hs, hpl, hf1, hserv⟩ := copied_spec W r view jj oo c st serves hl
+        (by omega) hc (by omega)
+      exact ⟨pl, st', hs, by rw [hpl, htarget0], exact_of pl hf1, hserv⟩
     by_cases hc1 : c ≤ UScalar.cast .U64 fl
-    · -- Within range `jj`.
+    · -- Within range `jj`: shared when it is a world buffer.
       have hc1' : c.val ≤ fl.val := by
         have : c.val ≤ (UScalar.cast .U64 fl).val := hc1
         rwa [wide] at this
       have hcc : (UScalar.cast .Usize c).val = c.val := narrow _ hc
-      obtain ⟨x, hx, hxf, hxv⟩ := part_spec W r view jj oo (UScalar.cast .Usize c) hjj _ hT
+      obtain ⟨x, hx, hxs⟩ := part_spec W r view jj oo (UScalar.cast .Usize c) hjj _ hT
         (by rw [hcc]; omega)
-      obtain ⟨pl, hpl, hplv, hf1, hf2⟩ := payload_one_spec W x hxf
-      simp only [hc1, ↓reduceIte, hx, hpl, bind_ok]
-      have hpv : payload W.view pl = (text.drop (p.val - r.base.val)).take c.val := by
-        rw [hplv, hxv, hcc, htarget, List.take_append_of_le_length (by simp; omega)]
-      exact ⟨pl, st, rfl, hpv, exact_of pl hf1 hf2, serves⟩
-    · have hc1' : fl.val < c.val := by
-        have : ¬ c.val ≤ (UScalar.cast .U64 fl).val := hc1
-        rw [wide] at this; omega
-      obtain ⟨rest, hrest, hrestv⟩ := TableProofs.ok_of_spec
-        (U64.sub_spec (x := c) (y := UScalar.cast .U64 fl) (by rw [wide]; omega))
-      obtain ⟨i7, hi7, hi7v⟩ := TableProofs.ok_of_spec
-        (Usize.add_spec (x := jj) (y := 1#usize) (by
-          have := view.len; have := SLOTS.hBounds; scalar_tac))
-      have hi7' : i7.val = jj.val + 1 := by rw [hi7v]; simp
-      obtain ⟨i8, hi8⟩ := range_len_ok W r view.head i7 (by have := view.len; omega)
-      simp only [hc1, ↓reduceIte, hrest, hi7, hi8, bind_ok]
-      by_cases hc2 : ((i7 < r.len) && (rest <= UScalar.cast .U64 i8)) = true
-      · -- Across ranges `jj` and `jj + 1`.
-        have hc2' := hc2
-        simp only [Bool.and_eq_true, decide_eq_true_eq] at hc2'
-        obtain ⟨h7, h8⟩ := hc2'
-        have h7' : i7.val < r.len.val := h7
-        obtain ⟨n7, hn7, hl7, hn7v⟩ := range_len_live W r view i7 h7'
-        rw [hi8] at hn7
-        obtain rfl := Result.ok_injective hn7
-        have h8' : rest.val ≤ i8.val := by
-          have : rest.val ≤ (UScalar.cast .U64 i8).val := h8
-          rwa [wide] at this
-        have hrc : (UScalar.cast .Usize rest).val = rest.val := narrow _ (by scalar_tac)
-        obtain ⟨x1, hx1, hx1f, hx1v⟩ := part_spec W r view jj oo fl hjj _ hT (by omega)
-        have hT7 : (slotTexts W.view r)[i7.val]? = some (slotTexts W.view r)[i7.val] :=
-          List.getElem?_eq_getElem hl7
-        obtain ⟨x2, hx2, hx2f, hx2v⟩ := part_spec W r view i7 0#usize (UScalar.cast .Usize rest)
-          h7' _ hT7 (by rw [hrc, show (0#usize : Usize).val = 0 from rfl]; omega)
-        simp only [hc2, ↓reduceIte, hx1, hx2, bind_ok]
-        have hd : (slotTexts W.view r).drop (jj.val + 1) =
-            (slotTexts W.view r)[i7.val] :: (slotTexts W.view r).drop (i7.val + 1) := by
-          rw [← hi7']
-          exact List.drop_eq_getElem_cons hl7
-        have e1 : ((slotTexts W.view r)[jj.val].drop oo.val).take fl.val =
-            (slotTexts W.view r)[jj.val].drop oo.val :=
-          List.take_of_length_le (by simp; omega)
-        have e2 : (((slotTexts W.view r)[i7.val]).drop (0#usize).val).take
-            (UScalar.cast .Usize rest).val = ((slotTexts W.view r)[i7.val]).take rest.val := by
-          rw [hrc]; simp
-        have hT0 : ((slotTexts W.view r)[jj.val]).length = n.val := hnv.symm
-        have hT1 : ((slotTexts W.view r)[i7.val]).length = i8.val := hn7v.symm
-        have hfl' : fl.val = n.val - oo.val := by rw [hflv.1]
-        have hrest' : rest.val = c.val - fl.val := by rw [hrestv.1, wide]
-        have hpv : payload W.view { first := x1, second := x2 } =
-            (text.drop (p.val - r.base.val)).take c.val := by
-          show octets W.view x1 ++ octets W.view x2 = _
-          rw [hx1v, hx2v, e1, e2, htarget, hd, List.flatten_cons, List.take_append,
-            List.take_of_length_le (l := (slotTexts W.view r)[jj.val].drop oo.val)
-              (by rw [List.length_drop, hT0]; omega),
-            List.take_append_of_le_length (by rw [List.length_drop, hT0, hT1]; omega)]
-          all_goals (congr 2; rw [List.length_drop, hT0]; omega)
-        exact ⟨_, st, rfl, hpv, exact_of _ hx1f hx2f, serves⟩
-      · -- Copied across more ranges.
-        simp only [hc2, Bool.false_eq_true, ↓reduceIte]
-        obtain ⟨pl, st', hs, hpl, hf1, hf2, hserv⟩ := copied_spec W r view jj oo c st serves hl
-          (by omega) hc (by omega)
-        have hpv : payload W.view pl = (text.drop (p.val - r.base.val)).take c.val := by
-          rw [hpl, htarget0]
-        exact ⟨pl, st', hs, hpv, exact_of pl hf1 hf2, hserv⟩
+      simp only [hc1, ↓reduceIte, hx, bind_ok]
+      cases x with
+      | none => exact copy
+      | some pc =>
+        obtain ⟨hpf, hpv⟩ := hxs pc rfl
+        refine ⟨{ range := some pc }, st, by simp [types.Payload.one], ?_, exact_of _ hpf, serves⟩
+        show octets W.view (.Range pc) = _
+        rw [hpv, hcc, htarget, List.take_append_of_le_length (by simp; omega)]
+    · simp only [hc1, ↓reduceIte]
+      exact copy
 
 /-- `SpanContract` (`Contracts.lean`), word for word. -/
 theorem span_of (W : World B S) : SpanContract W SLOTS :=

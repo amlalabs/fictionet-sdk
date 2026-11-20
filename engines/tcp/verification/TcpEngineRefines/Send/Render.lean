@@ -145,8 +145,8 @@ theorem render_empty_spec (W : World B S)
   obtain ⟨i, ts⟩ := hts
   have zero : e.len = 0#u64 := by scalar_tac
   have hpl : ∃ pl, types.Payload.empty W.asRef = ok pl ∧ payload W.view pl = [] := by
-    unfold types.Payload.empty byte_stream.octets.Short.new
-    simp [payload, octets]
+    refine ⟨⟨none⟩, rfl, ?_⟩
+    simp [payload, payloadOctets, octets, emptyShort]
   obtain ⟨pl, hpl, hplv⟩ := hpl
   have span : send.Ranges.span W.asRef W.asMut W.clone W.services s.ranges i e.len s.services =
       ok (pl, s.services) := by
@@ -186,7 +186,7 @@ theorem render_empty_built (W : World B S)
     cases b <;> rfl
   unfold rules.Tcp.render at rendered
   simp only [hb, hsq, hi, zero, send.Ranges.span, types.Payload.empty,
-    byte_stream.octets.Short.new, bind_ok, types.Options.absent, ite_ok] at rendered
+    bind_ok, types.Options.absent, ite_ok] at rendered
   cases hs : e.syn <;>
     cases hst : decide (t.state = state types.State.SynSent) <;>
     cases o <;>
@@ -194,7 +194,8 @@ theorem render_empty_built (W : World B S)
     simp [hs, hst, hrn, hw, ho, hm, rules.message, lift, bind_ok,
       ok.injEq, Prod.mk.injEq] at rendered <;>
     obtain ⟨rfl, _⟩ := rendered <;>
-    simp [Built, Raw, PayloadExact, octets, OctetsProofs.length]
+    simp [Built, Raw, PayloadExact, payloadOctets, payload, emptyShort, octets,
+      OctetsProofs.length]
 
 /-- RFC 9293 sections 3.8 and 3.10.7.4: a SYN entry carries no text
 (`start_syn` makes it with `len = 0`): the segment is the spec's

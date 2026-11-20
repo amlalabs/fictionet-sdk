@@ -43,7 +43,7 @@ use fictionet_engine_tcp::host::{
 };
 use fictionet_engine_tcp::{
     Arrival, Command as Call, IpOutput, Notice, Options, Payload, Route, SackBlock, Segment,
-    part_bytes, piece_of,
+    piece_of,
 };
 use fictionet_proto_ip::ip::{Ipv4, PutIpv4, ReadIpv4};
 use fictionet_proto_tcp::tcp::Header;
@@ -530,9 +530,7 @@ fn encode(sent: Output<Buf>) -> Option<Packet> {
     let (header_len, done) = h.emitter(options).expect("a header").emit(&mut bytes[20..]);
     assert!(done);
     let at = 20 + header_len;
-    let first = part_bytes(&p.payload.first);
-    bytes[at..at + first.len()].copy_from_slice(first);
-    bytes[at + first.len()..].copy_from_slice(part_bytes(&p.payload.second));
+    bytes[at..].copy_from_slice(p.payload.bytes());
     let check = checksum(source, destination, &bytes[20..]);
     bytes[36..38].copy_from_slice(&check.to_be_bytes());
     Some(packet)

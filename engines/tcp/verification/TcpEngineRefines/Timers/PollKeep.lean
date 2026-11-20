@@ -87,7 +87,7 @@ theorem keep_probe_built (W : World B S)
   have hs := Result.ok_injective h
   cases hs
   simp [Built, Raw, PayloadExact, absentOptions, emptyPayload, emptyShort,
-    OctetsProofs.length, octets]
+    payloadOctets, payload, OctetsProofs.length, octets]
 
 /-- RFC 9293 section 3.8.4: repeated failures terminate the connection;
 otherwise increment the count, restart KEEP and send one probe. -/

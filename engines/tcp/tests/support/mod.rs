@@ -14,7 +14,7 @@ use fictionet_core::byte_stream::octets::Octets;
 use fictionet_core::{Down, Piece, SM, Source, Time, Up};
 use fictionet_engine_tcp::{
     Arrival, Below, Command, Config, IpOutput, Notice, Options, Outgoing, Payload, Route, Segment,
-    Services, State, Tcp, flags, part_bytes,
+    Services, State, Tcp, flags,
 };
 
 /// Octets the engine and the test share.
@@ -83,9 +83,7 @@ pub fn piece(bytes: &[u8]) -> Piece<Buf> {
 
 /// A segment's text, both pieces in order.
 pub fn text(payload: &Payload<Buf>) -> Vec<u8> {
-    let mut out = Vec::from(part_bytes(&payload.first));
-    out.extend_from_slice(part_bytes(&payload.second));
-    out
+    Vec::from(payload.bytes())
 }
 
 /// A peer segment with no options.

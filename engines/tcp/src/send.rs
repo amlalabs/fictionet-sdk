@@ -4,10 +4,11 @@
 //! The spec keeps queued text as `unsent` and each queue entry's text in
 //! `Sent.data`. Here every accepted octet stays in the range the
 //! application wrote it in, until it is acknowledged; a descriptor names
-//! positions, and a segment's payload is cut from the ranges without
-//! copying. Once every range slot is taken, later writes are copied into
-//! one gather ring, allocated at setup, that follows the ranges; segments
-//! cut from it are copied out.
+//! positions, and a segment whose text lies in one range shares it without
+//! copying; other text is copied into a buffer the world gives. Once every
+//! range slot is taken, later writes are copied into one gather ring,
+//! allocated at setup, that follows the ranges; segments cut from it are
+//! copied out.
 
 use alloc::vec;
 use alloc::vec::Vec;
@@ -227,10 +228,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, const SLOTS: usize> Ranges<B, SLOTS> 
         }
     }
 
-    /// The octets at `[position, position + count)`. Text within one or two
-    /// ranges of world buffers is shared with them; text across more, in a
-    /// range held in place, or in the gather ring, is copied into one
-    /// buffer the world gives.
+    /// The octets at `[position, position + count)`. Text within one range
+    /// of a world buffer is shared with it; text across ranges, in a range
+    /// held in place, or in the gather ring, is copied into one buffer the
+    /// world gives.
     pub fn span<S: Services<B>>(&self, position: u64, count: u64, services: &mut S) -> Payload<B> {
         if count == 0 {
             return Payload::empty();
@@ -248,22 +249,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, const SLOTS: usize> Ranges<B, SLOTS> 
             Some(found) => found,
             None => return Payload::empty(),
         };
-        let first_len = self.range_len(j) - offset;
-        if count <= first_len as u64 {
+        if count <= (self.range_len(j) - offset) as u64 {
             if let Some(range) = self.part(j, offset, count as usize) {
                 return Payload::one(range);
-            }
-            return self.copied(j, offset, count, services);
-        }
-        let rest = count - first_len as u64;
-        if (j + 1 < self.len) & (rest <= self.range_len(j + 1) as u64) {
-            if let Some(first) = self.part(j, offset, first_len) {
-                if let Some(second) = self.part(j + 1, 0, rest as usize) {
-                    return Payload {
-                        first: Some(first),
-                        second: Some(second),
-                    };
-                }
             }
         }
         self.copied(j, offset, count, services)

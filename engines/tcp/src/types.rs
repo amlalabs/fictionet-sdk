@@ -91,29 +91,14 @@ impl Default for Options {
     }
 }
 
-/// The octets of a segment: an owned range of a world buffer and, when the
-/// text crosses from one application write to the next, the start of the
-/// next one. No octet is copied to build it. A part is a range or nothing,
-/// never octets held in place, so a segment stays small to move.
+/// The octets of a segment: one range of a buffer the world made, or none.
+/// No octet is copied to build it from one application write; text that
+/// crosses from one write to the next is copied into one buffer the world
+/// gives (`Ranges::span`). One range and no octets held in place keep a
+/// segment small, so the engine moves it with a few register stores
+/// rather than a call to `memmove`.
 pub struct Payload<B> {
-    pub first: Option<Piece<B>>,
-    pub second: Option<Piece<B>>,
-}
-
-/// How many octets a payload part holds.
-pub fn part_len<B: AsRef<[u8]>>(part: &Option<Piece<B>>) -> usize {
-    match part {
-        Some(range) => range.len(),
-        None => 0,
-    }
-}
-
-/// The octets of a payload part.
-pub fn part_bytes<B: AsRef<[u8]>>(part: &Option<Piece<B>>) -> &[u8] {
-    match part {
-        Some(range) => range.as_ref(),
-        None => &[],
-    }
+    pub range: Option<Piece<B>>,
 }
 
 /// The octets from `start` up to `end` of `bytes`, sharing the buffer
@@ -128,46 +113,46 @@ pub fn piece_of<B: AsRef<[u8]>>(bytes: B, start: usize, end: usize) -> Piece<B> 
 
 impl<B: AsRef<[u8]>> Payload<B> {
     /// No octets.
-    pub fn empty() -> Self {
-        Self {
-            first: None,
-            second: None,
-        }
+    pub const fn empty() -> Self {
+        Self { range: None }
     }
 
     /// One owned range.
-    pub fn one(range: Piece<B>) -> Self {
-        Self {
-            first: Some(range),
-            second: None,
-        }
+    pub const fn one(range: Piece<B>) -> Self {
+        Self { range: Some(range) }
     }
 
     /// How many octets.
-    pub fn len(&self) -> usize {
-        part_len(&self.first) + part_len(&self.second)
+    pub const fn len(&self) -> usize {
+        match &self.range {
+            Some(range) => range.len(),
+            None => 0,
+        }
     }
 
-    /// How many octets, in a width the sum of the two parts always fits.
-    /// The engine reads this one: each part fits a `usize`, their sum need
-    /// not.
-    pub fn wide_len(&self) -> u128 {
-        part_len(&self.first) as u128 + part_len(&self.second) as u128
+    /// How many octets, in the width the engine's length sums use.
+    pub const fn wide_len(&self) -> u128 {
+        self.len() as u128
     }
 
     /// Whether there are none.
-    pub fn is_empty(&self) -> bool {
-        (part_len(&self.first) == 0) & (part_len(&self.second) == 0)
+    pub const fn is_empty(&self) -> bool {
+        self.len() == 0
     }
 
-    /// Puts each part's range inside its buffer, keeping the octets
+    /// The octets.
+    pub fn bytes(&self) -> &[u8] {
+        match &self.range {
+            Some(range) => range.as_ref(),
+            None => &[],
+        }
+    }
+
+    /// Puts the range inside its buffer, keeping the octets
     /// (`Piece::normalize_bounds`). The engine calls it on every payload
     /// it is given.
     pub fn normalize_bounds(&mut self) {
-        if let Some(range) = &mut self.first {
-            range.normalize_bounds();
-        }
-        if let Some(range) = &mut self.second {
+        if let Some(range) = &mut self.range {
             range.normalize_bounds();
         }
     }
@@ -375,19 +360,14 @@ impl<B: Clone> Clone for Outgoing<B> {
     }
 }
 
-/// A payload part's clone: a second owner of the same range.
-fn clone_part<B: Clone>(part: &Option<Piece<B>>) -> Option<Piece<B>> {
-    match part {
-        Some(range) => Some(range.clone()),
-        None => None,
-    }
-}
-
 impl<B: Clone> Clone for Payload<B> {
+    /// A second owner of the same range.
     fn clone(&self) -> Self {
         Self {
-            first: clone_part(&self.first),
-            second: clone_part(&self.second),
+            range: match &self.range {
+                Some(range) => Some(range.clone()),
+                None => None,
+            },
         }
     }
 }

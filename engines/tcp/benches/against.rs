@@ -53,7 +53,7 @@ use fictionet_core::byte_stream::octets::Octets;
 use fictionet_core::{Down, Piece, SM, Source, Time, Up};
 use fictionet_engine_tcp::{
     Arrival, Below, Command, Config, IpOutput, Notice, Options, Payload, Route, SackBlock, Segment,
-    Services, State, Tcp, flags, part_bytes, piece_of,
+    Services, State, Tcp, flags, piece_of,
 };
 use fictionet_proto_ip::ip::{Ipv4, PutIpv4, ReadIpv4};
 use fictionet_proto_tcp::tcp::Header;
@@ -353,9 +353,7 @@ fn encode(p: Segment<Buf>, from_client: bool) -> Packet {
     let (header_len, done) = h.emitter(options).unwrap().emit(&mut bytes[20..]);
     assert!(done);
     let at = 20 + header_len;
-    let first = part_bytes(&p.payload.first);
-    bytes[at..at + first.len()].copy_from_slice(first);
-    bytes[at + first.len()..].copy_from_slice(part_bytes(&p.payload.second));
+    bytes[at..].copy_from_slice(p.payload.bytes());
     let check = checksum(&bytes[20..]);
     bytes[36..38].copy_from_slice(&check.to_be_bytes());
     packet
@@ -1369,8 +1367,7 @@ fn exercise_control(input: &mut ControlInput, case: Control) {
     let mut packets = 0;
     while let Some(Down(output)) = Source::<Down<IpOutput<Buf>>>::next(&mut *input.engine) {
         if let IpOutput::Send(packet) = output {
-            assert_eq!(part_bytes(&packet.segment.payload.first), [91]);
-            assert!(part_bytes(&packet.segment.payload.second).is_empty());
+            assert_eq!(packet.segment.payload.bytes(), [91]);
             packets += 1;
         }
     }

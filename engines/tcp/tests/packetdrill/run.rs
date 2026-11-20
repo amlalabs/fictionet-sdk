@@ -21,7 +21,7 @@ use std::vec::Vec;
 use fictionet_core::Time as Tick;
 use fictionet_engine_tcp::{
     Arrival, Below, Command, Config, Error, Notice, Options, Outgoing, Payload, SackBlock, Segment,
-    State, Timestamps, flags, part_bytes,
+    State, Timestamps, flags,
 };
 
 use super::parse::{Call, Dir, Ecn, Kind, Opt, Packet, Stmt, When, parse};
@@ -299,9 +299,7 @@ fn before(a: u32, b: u32) -> bool {
 }
 
 fn payload_bytes(p: &Payload<Buf>) -> Vec<u8> {
-    let mut v = Vec::from(part_bytes(&p.first));
-    v.extend_from_slice(part_bytes(&p.second));
-    v
+    Vec::from(p.bytes())
 }
 
 fn synchronized(s: State) -> bool {
