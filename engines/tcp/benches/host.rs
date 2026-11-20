@@ -20,6 +20,11 @@
 //! both checksums, and reads and checks them on arrival. smoltcp's device
 //! has checksums on and MTU 1500.
 //!
+//! `wire_lent`: as `wire`, with Fictionet's packets written from each
+//! request where it lies in its connection's queue (`TcpHost::front`, then
+//! `discard`), as smoltcp's are written from its socket buffers. `wire`
+//! pulls each request out by value first.
+//!
 //! In every row each side's packets come from the world's pool, as do
 //! Fictionet's buffers.
 
@@ -38,7 +43,7 @@ use fictionet_core::net::Address;
 use fictionet_core::{Matches, Piece, SM, Source, Stream, Table, Time};
 use fictionet_engine_tcp::host::index::Hashed;
 use fictionet_engine_tcp::host::{
-    Answer, Command, Config, Incoming, Ip, IpInput, IpOutput as Output, Settings, Socket,
+    Answer, Command, Config, Incoming, Ip, IpInput, IpOutput as Output, Lent, Settings, Socket,
     SocketPair, TcpHost, World,
 };
 use fictionet_engine_tcp::{
@@ -202,6 +207,15 @@ trait Wire {
     fn send(sent: Output<Buf>) -> Option<Self::Item>;
     /// What the other host is given.
     fn arrive(item: Self::Item) -> IpInput<Buf>;
+    /// Everything `host` has for IP, onto the wire: pulled by value.
+    fn drain<const M: usize, const H: usize>(
+        host: &mut Host<M, H>,
+        wire: &mut VecDeque<Self::Item>,
+    ) {
+        while let Some(s) = Source::<Output<Buf>>::next(host) {
+            wire.extend(Self::send(s));
+        }
+    }
 }
 
 /// Segments handed over decoded, skipping the codecs.
@@ -229,6 +243,28 @@ impl Wire for Encoded {
     }
     fn arrive(packet: Packet) -> IpInput<Buf> {
         decode(packet)
+    }
+}
+
+/// As `Encoded`, with each packet written from the request where it lies
+/// in its connection's queue (`TcpHost::front`, then `discard`), as a
+/// reader that only writes the packet takes it.
+struct EncodedLent;
+
+impl Wire for EncodedLent {
+    const NAME: &'static str = "fictionet wire lent";
+    type Item = Packet;
+    fn send(sent: Output<Buf>) -> Option<Packet> {
+        encode(sent)
+    }
+    fn arrive(packet: Packet) -> IpInput<Buf> {
+        decode(packet)
+    }
+    fn drain<const M: usize, const H: usize>(host: &mut Host<M, H>, wire: &mut VecDeque<Packet>) {
+        while let Some(s) = host.front() {
+            wire.extend(encode_lent(s));
+            host.discard();
+        }
     }
 }
 
@@ -372,12 +408,8 @@ impl<const M: usize, const H: usize, W: Wire> Pair<M, H, W> {
         };
         let mut delivered = 0;
         loop {
-            while let Some(s) = Source::<Output<Buf>>::next(&mut *self.client) {
-                self.to_server.extend(W::send(s));
-            }
-            while let Some(s) = Source::<Output<Buf>>::next(&mut *self.server) {
-                self.to_client.extend(W::send(s));
-            }
+            W::drain(&mut *self.client, &mut self.to_server);
+            W::drain(&mut *self.server, &mut self.to_client);
             while let Some(n) = self.server.read(&theirs) {
                 if let Notice::Data(d) = n {
                     delivered += d.len();
@@ -465,6 +497,26 @@ fn encode(sent: Output<Buf>) -> Option<Packet> {
         return None;
     };
     let p = out.segment;
+    Some(write_packet(pair, &p))
+}
+
+/// As `encode`, from the request where it lies: nothing is moved.
+#[inline(never)]
+fn encode_lent(sent: Lent<'_, Buf>) -> Option<Packet> {
+    let Lent::Send {
+        pair,
+        request: IpOutput::Send(out),
+        ..
+    } = sent
+    else {
+        return None;
+    };
+    Some(write_packet(pair, &out.segment))
+}
+
+/// The packet for segment `p` of the connection on `pair`.
+#[inline(always)]
+fn write_packet(pair: SocketPair, p: &Segment<Buf>) -> Packet {
     let mut space = [0u8; 40];
     let mut len = 0;
     let mut put = |bytes: &[u8]| {
@@ -534,7 +586,7 @@ fn encode(sent: Output<Buf>) -> Option<Packet> {
     bytes[at + first.len()..].copy_from_slice(p.payload.second.bytes());
     let check = checksum(source, destination, &bytes[20..]);
     bytes[36..38].copy_from_slice(&check.to_be_bytes());
-    Some(packet)
+    packet
 }
 
 fn parsed<P: Parse>(mut parser: P, bytes: &[u8]) -> P::Out
@@ -867,6 +919,21 @@ fn wire_ours_64(bencher: Bencher<'_, '_>) {
 #[divan::bench]
 fn wire_ours_512(bencher: Bencher<'_, '_>) {
     ours::<512, 1024, Encoded>(bencher);
+}
+
+#[divan::bench]
+fn wire_lent_1(bencher: Bencher<'_, '_>) {
+    ours::<1, 2, EncodedLent>(bencher);
+}
+
+#[divan::bench]
+fn wire_lent_64(bencher: Bencher<'_, '_>) {
+    ours::<64, 128, EncodedLent>(bencher);
+}
+
+#[divan::bench]
+fn wire_lent_512(bencher: Bencher<'_, '_>) {
+    ours::<512, 1024, EncodedLent>(bencher);
 }
 
 #[divan::bench(args = [1, 64, 512])]

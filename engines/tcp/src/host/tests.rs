@@ -1380,3 +1380,164 @@ fn the_host_refuses_settings_its_connections_refuse() {
         assert!(Host::new(config(), net, refused, &mut entropy).is_none());
     });
 }
+
+/// What one hand-off to IP carried, as a reader sees it.
+#[derive(Debug, PartialEq)]
+enum Seen {
+    Send {
+        pair: SocketPair,
+        diffserv: u8,
+        receiver_limit: u32,
+        segment: Option<(u32, u32, u8, Vec<u8>)>,
+    },
+    Advise(Advice),
+}
+
+fn seen_send(pair: SocketPair, request: &Request<Buf>, diffserv: u8, receiver_limit: u32) -> Seen {
+    let segment = match request {
+        Request::Send(out) => {
+            let s = &out.segment;
+            let mut text = s.payload.first.bytes().to_vec();
+            text.extend_from_slice(s.payload.second.bytes());
+            Some((s.seq, s.ack, s.flags, text))
+        }
+        _ => None,
+    };
+    Seen::Send {
+        pair,
+        diffserv,
+        receiver_limit,
+        segment,
+    }
+}
+
+/// Everything for IP, pulled by value, with what each pull carried.
+fn pulled(h: &mut Host) -> (Vec<Seen>, Vec<Sent>) {
+    let mut seen = Vec::new();
+    let mut out = Vec::new();
+    while let Some(o) = Source::<IpOutput<Buf>>::next(h) {
+        match o {
+            IpOutput::Send {
+                pair,
+                request,
+                diffserv,
+                receiver_limit,
+            } => {
+                seen.push(seen_send(pair, &request, diffserv, receiver_limit));
+                out.push(Sent {
+                    pair,
+                    output: request,
+                });
+            }
+            IpOutput::Advise(a) => seen.push(Seen::Advise(a)),
+        }
+    }
+    (seen, out)
+}
+
+/// Everything for IP, read where it lies and then dropped there; what
+/// crosses to the other host is a copy of what was read.
+fn lent(h: &mut Host) -> (Vec<Seen>, Vec<Sent>) {
+    let mut seen = Vec::new();
+    let mut out = Vec::new();
+    while let Some(o) = h.front() {
+        match o {
+            Lent::Send {
+                pair,
+                request,
+                diffserv,
+                receiver_limit,
+            } => {
+                seen.push(seen_send(pair, request, diffserv, receiver_limit));
+                out.push(Sent {
+                    pair,
+                    output: request.clone(),
+                });
+            }
+            Lent::Advise(a) => seen.push(Seen::Advise(a)),
+        }
+        h.discard();
+    }
+    (seen, out)
+}
+
+/// Two worlds run the same script; one drains its hosts with `next`, the
+/// other with `front` and `discard`. Every hand-off is the same, and so is
+/// everything after it: the hosts are left alike each time.
+#[test]
+fn reading_in_place_hands_off_what_a_pull_does() {
+    big(|| {
+        type Drain = fn(&mut Host) -> (Vec<Seen>, Vec<Sent>);
+        let script = |drain: Drain| {
+            let mut a = host(&[A], 40);
+            let mut b = host(&[B], 41);
+            listen(&mut b, None, 80, 16);
+            let server = Socket {
+                address: B,
+                port: 80,
+            };
+            let mut log = Vec::new();
+            let mut pairs = Vec::new();
+            for _ in 0..12 {
+                pairs.push(connect(&mut a, 0, 0, server).expect("a connection"));
+            }
+            let advice = Advice {
+                positive: false,
+                local_address: A,
+                remote: B,
+                tos: 0,
+            };
+            let _ = command(&mut a, 0, Command::Advise(advice));
+            // A segment to a closed port: the reset takes its turn.
+            deliver(
+                &mut b,
+                0,
+                std::vec![from(A, 3000, B, 99, peer(500, None, flags::SYN, &[]))],
+            );
+            for now in 0..40u64 {
+                if now == 3 {
+                    for (i, p) in pairs.iter().enumerate() {
+                        let text = std::format!("connection {i}");
+                        let _ = call(
+                            &mut a,
+                            now,
+                            *p,
+                            Call::Write {
+                                data: octets(text.as_bytes()),
+                                urgent: false,
+                            },
+                        );
+                    }
+                }
+                if now == 9 {
+                    let _ = call(&mut a, now, pairs[0], Call::Close);
+                }
+                let (seen_a, from_a) = drain(&mut a);
+                let (seen_b, from_b) = drain(&mut b);
+                log.push((seen_a, seen_b));
+                deliver(
+                    &mut b,
+                    now,
+                    from_a.into_iter().filter_map(arriving).collect(),
+                );
+                deliver(
+                    &mut a,
+                    now,
+                    from_b.into_iter().filter_map(arriving).collect(),
+                );
+            }
+            let texts: Vec<Vec<u8>> = pairs.iter().map(|p| data(&mut b, &mirror(p))).collect();
+            (log, texts)
+        };
+        let (moved, moved_texts) = script(pulled);
+        let (read, read_texts) = script(lent);
+        assert!(moved.iter().any(|(a, b)| !a.is_empty() & !b.is_empty()));
+        let advised = |s: &Seen| matches!(s, Seen::Advise(_));
+        let reset = |s: &Seen| matches!(s, Seen::Send { segment: Some((_, _, bits, _)), .. } if bits & flags::RST != 0);
+        assert!(moved.iter().any(|(a, _)| a.iter().any(advised)));
+        assert!(moved.iter().any(|(_, b)| b.iter().any(reset)));
+        assert_eq!(moved, read);
+        assert_eq!(moved_texts, read_texts);
+        assert!(moved_texts.iter().all(|t| !t.is_empty()));
+    });
+}

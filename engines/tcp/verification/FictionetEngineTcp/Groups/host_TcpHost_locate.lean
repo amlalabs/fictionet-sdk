@@ -123,10 +123,14 @@ def host.TcpHost.read
         | some u =>
           let t2 := get_mut_back (some { row with engine := t1 })
           ok (t2, some u)
-    let self2 ←
-      host.TcpHost.after fictionet_coreendpointsIpInst
-        coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-        corecloneCloneInst WorldInst { self1 with connections := t } «at»
-    ok (notice, self2)
+    let b := core.option.Option.is_some notice
+    if b
+    then
+      let self2 ←
+        host.TcpHost.after fictionet_coreendpointsIpInst
+          coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+          corecloneCloneInst WorldInst { self1 with connections := t } «at»
+      ok (notice, self2)
+    else ok (notice, { self1 with connections := t })
 
 end fictionet_engine_tcp
