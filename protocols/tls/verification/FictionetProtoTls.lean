@@ -2,7 +2,6 @@
 module
 public import FictionetProtoTls.Groups.Array_Insts_CoreCmpPartialEqArray
 public import FictionetProtoTls.Groups.core_marker_PhantomData
-public import FictionetProtoTls.Groups.core_option_Option_Insts_CoreCmpPartialEqOption_eq
 public import FictionetProtoTls.Groups.Slice_Insts_CoreCmpPartialEqSlice
 public import FictionetProtoTls.Groups.tls_Extension
 public import FictionetProtoTls.Groups.tls_wire_List
