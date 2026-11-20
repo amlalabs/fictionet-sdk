@@ -6,7 +6,7 @@ public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_Span_of
 public import FictionetProtoHttp2.Groups.http2_MAX_WINDOW
 public import FictionetProtoHttp2.Groups.http2_Error
-public import FictionetProtoHttp2.Groups.http2_Setting
+public import FictionetProtoHttp2.Groups.http2_check_settings_loop
 public import FictionetProtoHttp2.Groups.http2_Payload
 public import FictionetProtoHttp2.Groups.http2_put_fields
 @[expose] public section
