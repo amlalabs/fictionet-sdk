@@ -574,6 +574,314 @@ theorem fixed_match6_spec {Draft : Type} {draft : Draft → List U8}
   simp only [show (8#usize : Usize).val = 8 from rfl, show 40 - 8 = 32 from rfl, addr, s, d,
     beq_self_eq_true, Bool.and_self, e45, decide_true, Bool.true_and]
 
+theorem usize_pow32 : 2 ^ 32 ≤ 2 ^ UScalarTy.Usize.numBits :=
+  Nat.pow_le_pow_right (by norm_num)
+    (by simp only [UScalarTy.numBits]; cases System.Platform.numBits_eq <;> simp_all)
+
+theorem usize_max_big : 4294967295 ≤ Usize.max := by scalar_tac
+
+/-- Writing a part of the length of `mid` over it. -/
+theorem setSlice_mid {α : Type} (pre mid post s' : List α) (h : s'.length = mid.length) :
+    (pre ++ mid ++ post).setSlice! pre.length s' = pre ++ s' ++ post := by
+  apply List.ext_getElem?
+  intro j
+  by_cases a : j < pre.length
+  · rw [List.setSlice!_getElem?_prefix _ _ _ _ a,
+      List.getElem?_append_left (l₁ := pre ++ mid) (by simp only [List.length_append]; omega),
+      List.getElem?_append_left (l₁ := pre ++ s') (by simp only [List.length_append]; omega),
+      List.getElem?_append_left (l₁ := pre) a, List.getElem?_append_left (l₁ := pre) a]
+  · by_cases b : j < pre.length + mid.length
+    · rw [List.setSlice!_getElem?_middle _ _ _ _
+          ⟨by omega, by omega, by simp only [List.length_append]; omega⟩,
+        List.getElem?_append_left (l₁ := pre ++ s') (by simp only [List.length_append]; omega),
+        List.getElem?_append_right (l₁ := pre) (by omega)]
+    · rw [List.setSlice!_getElem?_suffix _ _ _ _ (by omega),
+        List.getElem?_append_right (l₁ := pre ++ mid) (by simp only [List.length_append]; omega),
+        List.getElem?_append_right (l₁ := pre ++ s') (by simp only [List.length_append]; omega)]
+      simp only [List.length_append, h]
+
+/-- The octets `sent_octets6` copies out of a kept packet within the
+history's room: the packet's kept octets, all of them. -/
+theorem sent_octets6_spec {Draft : Type} {draft : Draft → List U8}
+    {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft) (p : engine.Sent B)
+    (pin : SentIn bytes p) (room : (sentBytes bytes p).length ≤ 1232) :
+    ∃ (a : Array U8 1232#usize) (n : Usize),
+      pmtu.sent_octets6 inst.coreconvertAsRefSelfSliceU8Inst p = ok (a, n) ∧
+      n.val = (sentBytes bytes p).length ∧ octets (a.val.take n.val) = sentBytes bytes p := by
+  have head72 : p.head.val.length = 72 := by simp
+  have hl72 := pin.1
+  have tl : (octets (p.head.val.take p.head_len.val)).length = p.head_len.val := by
+    rw [octets_length, List.length_take, head72]; omega
+  have total : (sentBytes bytes p).length = p.head_len.val + (held bytes p.body).length := by
+    simp only [sentBytes, List.length_append, tl]
+  obtain ⟨hld, hheld, heldv⟩ := sent_len_spec (inst := inst) bytes p pin (by omega)
+  have qv : pmtu.QUOTE_ROOM6.val = 1232 := by unfold pmtu.QUOTE_ROOM6; rfl
+  obtain ⟨n, hn, nv⟩ : ∃ n : Usize, (if hld < pmtu.QUOTE_ROOM6 then ok hld
+      else ok pmtu.QUOTE_ROOM6 : Result Usize) = ok n ∧ n.val = (sentBytes bytes p).length := by
+    by_cases lt : hld < pmtu.QUOTE_ROOM6
+    · exact ⟨hld, by simp only [lt, ↓reduceIte], heldv⟩
+    · refine ⟨pmtu.QUOTE_ROOM6, by simp only [lt, ↓reduceIte], ?_⟩
+      have := (UScalar.lt_equiv _ _).not.mp lt
+      omega
+  have hlv : (UScalar.cast .Usize p.head_len).val = p.head_len.val := by simp
+  obtain ⟨first, hfirst, firstv⟩ : ∃ f : Usize, (if UScalar.cast .Usize p.head_len < n then
+      ok (UScalar.cast .Usize p.head_len) else ok n : Result Usize) = ok f ∧
+      f.val = p.head_len.val := by
+    by_cases lt : UScalar.cast .Usize p.head_len < n
+    · exact ⟨_, by simp only [lt, ↓reduceIte], hlv⟩
+    · refine ⟨n, by simp only [lt, ↓reduceIte], ?_⟩
+      have := (UScalar.lt_equiv _ _).not.mp lt
+      omega
+  have outv : (Array.repeat 1232#usize 0#u8).val = List.replicate 1232 0#u8 := by simp
+  obtain ⟨⟨s, back⟩, hs, -, hsl, hback⟩ := ok_of_spec
+    (Array.index_mut_SliceIndexRangeToUsizeSlice (Array.repeat 1232#usize 0#u8)
+      { «end» := first } (by simp only; scalar_tac))
+  obtain ⟨s1, hs1, hs1v, hs1l⟩ := ok_of_spec
+    (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec { «end» := first }
+      p.head.to_slice (by simp only; rw [Array.length_to_slice]; scalar_tac))
+  have copy1 : core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1 = ok s1 := by
+    obtain ⟨s2, hs2, hs2v⟩ := ok_of_spec
+      (core.slice.Slice.copy_from_slice.step_spec core.marker.CopyU8 s s1 (by
+        rw [hsl, hs1l]))
+    rw [hs2, hs2v]
+  obtain ⟨i, hi, iv⟩ := held_len bytes inst.coreconvertAsRefSelfSliceU8Inst p.body pin.2
+  have keptv : (UScalar.cast .Usize i).val = (held bytes p.body).length := by
+    rw [UScalar.cast_val_eq, iv]
+    apply Nat.mod_eq_of_lt
+    have := usize_pow32
+    omega
+  obtain ⟨rest, hrest, restv⟩ := ok_of_spec
+    (Usize.sub_spec (x := n) (y := first) (by omega))
+  have restv' : rest.val = (held bytes p.body).length := by rw [restv.1]; omega
+  have notLt : ¬ rest < UScalar.cast .Usize i := by
+    intro h; have := (UScalar.lt_equiv _ _).mp h; omega
+  obtain ⟨i1, hi1, i1v⟩ := ok_of_spec
+    (Usize.add_spec (x := first) (y := UScalar.cast .Usize i) (by rw [firstv, keptv]; have := usize_max_big; omega))
+  have backLen : (back s1).val.length = 1232 := by
+    rw [hback, List.length_setSlice!, outv, List.length_replicate]
+  have back1v : (back s1).val = p.head.val.take p.head_len.val ++
+      List.replicate (held bytes p.body).length 0#u8 ++
+      List.replicate (1232 - p.head_len.val - (held bytes p.body).length) 0#u8 := by
+    rw [hback, outv, hs1v, Array.val_to_slice, List.slice_zero_j, firstv]
+    have split : List.replicate 1232 (0#u8) = List.replicate p.head_len.val 0#u8 ++
+        List.replicate (1232 - p.head_len.val) 0#u8 := by
+      rw [← List.replicate_add, Nat.add_sub_cancel' (by omega : p.head_len.val ≤ 1232)]
+    have front := setSlice_mid [] (List.replicate p.head_len.val 0#u8)
+      (List.replicate (1232 - p.head_len.val) 0#u8) (p.head.val.take p.head_len.val)
+      (by rw [List.length_take, head72, List.length_replicate]; omega)
+    simp only [List.nil_append, List.length_nil] at front
+    have rest : List.replicate (1232 - p.head_len.val) (0#u8) =
+        List.replicate (held bytes p.body).length 0#u8 ++
+          List.replicate (1232 - p.head_len.val - (held bytes p.body).length) 0#u8 := by
+      rw [← List.replicate_add, Nat.add_sub_cancel' (by omega)]
+    rw [split, front, rest, List.append_assoc]
+  obtain ⟨⟨s3, back1⟩, hs3, -, hs3l, hback1⟩ := ok_of_spec
+    (Array.index_mut_SliceIndexRangeUsizeSlice.step (back s1) { start := first, «end» := i1 }
+      (by simp only; rw [UScalar.le_equiv, i1v]; omega)
+      (by simp only; rw [UScalar.le_equiv, i1v, firstv, keptv, show (1232#usize : Usize).val = 1232 from rfl]; omega))
+  obtain ⟨s4, hs4, s4v⟩ := held_bytes bytes laws p.body pin.2
+  have s4len : s4.val.length = (held bytes p.body).length := by rw [← s4v, octets_length]
+  obtain ⟨s5, hs5, hs5v, hs5l⟩ := ok_of_spec
+    (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec { «end» := UScalar.cast .Usize i }
+      s4 (by simp only [Slice.length]; exact le_of_eq (by rw [keptv, s4len])))
+  have s5v : s5.val = s4.val := by
+    rw [hs5v, List.slice_zero_j, keptv, ← s4len, List.take_length]
+  have copy2 : core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 s5 = ok s5 := by
+    obtain ⟨s6, hs6, hs6v⟩ := ok_of_spec
+      (core.slice.Slice.copy_from_slice.step_spec core.marker.CopyU8 s3 s5 (by
+        rw [hs3l, hs5l]; simp only; rw [i1v, keptv]; omega))
+    rw [hs6, hs6v]
+  have outFinal : (back1 s5).val = p.head.val.take p.head_len.val ++ s4.val ++
+      List.replicate (1232 - p.head_len.val - (held bytes p.body).length) 0#u8 := by
+    rw [hback1, back1v, firstv, s5v]
+    have lpre : (p.head.val.take p.head_len.val).length = p.head_len.val := by
+      rw [List.length_take, head72]; omega
+    have mid := setSlice_mid (p.head.val.take p.head_len.val)
+      (List.replicate (held bytes p.body).length 0#u8)
+      (List.replicate (1232 - p.head_len.val - (held bytes p.body).length) 0#u8) s4.val
+      (by rw [s4len, List.length_replicate])
+    rw [lpre] at mid
+    exact mid
+  refine ⟨back1 s5, n, ?_, nv, ?_⟩
+  · unfold pmtu.sent_octets6
+    simp only [hheld, bind_ok, bind_tc_ok, hn, lift, hfirst, hs, uncurry_apply_pair,
+      Array.index_SliceIndexRangeToUsizeSlice, hs1, copy1, hi, hrest, notLt, ↓reduceIte, hi1, hs3,
+      hs4, Slice.index_SliceIndexRangeToUsizeSliceInst, hs5, copy2]
+  · rw [outFinal, nv, total, List.take_left' (by
+      rw [List.length_append, List.length_take, head72, s4len]; omega)]
+    simp only [sentBytes, octets, List.map_append]
+    rw [show List.map octet s4.val = octets s4.val from rfl, s4v]
+
+/-- Whether the kept packet at `i` is one the quote `q` names: an IPv6 one
+whose kept octets `quoteMatches6` accepts, for a packet the history keeps
+within its room. -/
+theorem sent_matches6_spec {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
+    {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
+    (s : engine.Ip B Q S F H) {xs : List (engine.Sent B)} (h : DequeProofs.Holds s.sent xs)
+    (sin : ∀ p ∈ xs, SentIn bytes p)
+    (room : ∀ p ∈ xs, p.ipv6 = true → (sentBytes bytes p).length ≤ 1232)
+    (q : Slice U8) (i : Usize) (lt : i.val < xs.length) :
+    pmtu.Ip.sent_matches6 inst s i q =
+      ok (xs[i.val].ipv6 && quoteMatches6 (octets q.val) (sentBytes bytes xs[i.val])) := by
+  have get := DequeProofs.get_spec s.sent xs h i
+  rw [List.getElem?_eq_getElem lt] at get
+  have pin := sin _ (List.getElem_mem lt)
+  unfold pmtu.Ip.sent_matches6
+  simp only [get, bind_ok]
+  cases v6 : xs[i.val].ipv6 with
+  | false => simp
+  | true =>
+    have rm := room _ (List.getElem_mem lt) v6
+    obtain ⟨b, hb, bv⟩ := fixed_match6_spec bytes laws xs[i.val] pin (by omega) q
+    simp only [↓reduceIte, hb, bind_ok, Bool.true_and]
+    cases b with
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      congr 1
+      symm
+      cases hm : quoteMatches6 (octets q.val) (sentBytes bytes xs[i.val])
+      · rfl
+      · exact absurd (bv hm) (by simp)
+    | true =>
+      obtain ⟨a, n, ho, nv, av⟩ := sent_octets6_spec bytes laws xs[i.val] pin rm
+      obtain ⟨sl, hsl, hslv, -⟩ := ok_of_spec
+        (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec { «end» := n } a.to_slice
+          (by simp only [Array.length_to_slice]
+              have : (1232#usize : Usize).val = 1232 := rfl
+              omega))
+      have slv : octets sl.val = sentBytes bytes xs[i.val] := by
+        rw [hslv, Array.val_to_slice, List.slice_zero_j]; exact av
+      simp only [↓reduceIte, ho, bind_ok, Array.index_SliceIndexRangeToUsizeSlice]
+      show (do
+        let s ← core.slice.index.SliceIndexRangeToUsizeSlice.index { «end» := n } a.to_slice
+        pmtu.quote_matches6 q s) = _
+      rw [hsl]
+      simp only [bind_tc_ok, quote_matches6_spec, slv]
+
+/-- Once a packet is found, `sent_named6`'s loop keeps it. -/
+theorem sent_named6_loop_found {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    (s : engine.Ip B Q S F H) (q : Slice U8) (found : Usize) (ne : found ≠ H) :
+    ∀ n (i : Usize), s.sent.len.val - i.val = n →
+      pmtu.Ip.sent_named6_loop inst s q i found = ok found
+  | n, i, hn => by
+    rw [pmtu.Ip.sent_named6_loop]
+    by_cases lt : i < s.sent.len
+    · have lt' : i.val < s.sent.len.val := (UScalar.lt_equiv _ _).mp lt
+      obtain ⟨i2, hi2, hv⟩ := ok_of_spec (Usize.add_spec (x := i) (y := 1#usize)
+        (by scalar_tac))
+      simp at hv
+      have := sent_named6_loop_found inst s q found ne (n - 1) i2 (by omega)
+      simp only [fictionet_core.deque.Deque.impl.len, bind_ok, lt, ↓reduceIte, ne, hi2, this]
+    · simp only [fictionet_core.deque.Deque.impl.len, bind_ok, lt, ↓reduceIte]
+  termination_by n => n
+  decreasing_by omega
+
+/-- `sent_named6`'s loop from `i` with nothing found yet: the first kept
+packet from `i` on that `sent_matches6` accepts, or `H` when none is. -/
+theorem sent_named6_loop_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    (s : engine.Ip B Q S F H) {xs : List (engine.Sent B)} (h : DequeProofs.Holds s.sent xs)
+    (q : Slice U8) (P : engine.Sent B → Bool)
+    (qm : ∀ i : Usize, (hi : i.val < xs.length) → pmtu.Ip.sent_matches6 inst s i q = ok (P xs[i.val])) :
+    ∀ n (i : Usize), xs.length - i.val = n → i.val ≤ xs.length →
+      ∃ named, pmtu.Ip.sent_named6_loop inst s q i H = ok named ∧
+        ((i.val ≤ named.val ∧ ∃ lt : named.val < xs.length, P xs[named.val] = true) ∨
+          (named = H ∧ ∀ k (hk : k < xs.length), i.val ≤ k → P xs[k] = false))
+  | n, i, hn, hi => by
+    rw [pmtu.Ip.sent_named6_loop]
+    have hl := h.1
+    have hN := h.2.1
+    by_cases lt : i < s.sent.len
+    · have lt' : i.val < xs.length := by have := (UScalar.lt_equiv _ _).mp lt; omega
+      obtain ⟨i2, hi2, hv⟩ := ok_of_spec (Usize.add_spec (x := i) (y := 1#usize)
+        (by scalar_tac))
+      simp at hv
+      by_cases hit : P xs[i.val] = true
+      · have neH : i ≠ H := fun e => by
+          have : i.val = H.val := by rw [e]
+          omega
+        have keep := sent_named6_loop_found inst s q i neH (s.sent.len.val - i2.val) i2 rfl
+        refine ⟨i, ?_, .inl ⟨le_refl _, lt', hit⟩⟩
+        simp only [fictionet_core.deque.Deque.impl.len, bind_ok, lt, ↓reduceIte, qm i lt', hit,
+          hi2, keep]
+      · have miss : P xs[i.val] = false := by simpa using hit
+        obtain ⟨named, run, out⟩ := sent_named6_loop_spec inst s h q P qm (n - 1) i2
+          (by omega) (by omega)
+        refine ⟨named, ?_, ?_⟩
+        · simp only [fictionet_core.deque.Deque.impl.len, bind_ok, lt, ↓reduceIte, qm i lt',
+            miss, Bool.false_eq_true, hi2, run]
+        · rcases out with ⟨le, lt2, on⟩ | ⟨eq, none⟩
+          · exact .inl ⟨by omega, lt2, on⟩
+          · refine .inr ⟨eq, fun k hk hik => ?_⟩
+            by_cases e : k = i.val
+            · subst e; exact miss
+            · exact none k hk (by omega)
+    · have ge : xs.length ≤ i.val := by
+        have : ¬ s.sent.len.val > i.val := fun e => lt ((UScalar.lt_equiv _ _).mpr e)
+        omega
+      simp only [fictionet_core.deque.Deque.impl.len, bind_ok, lt, ↓reduceIte]
+      exact ⟨H, rfl, .inr ⟨rfl, fun k hk hik => by omega⟩⟩
+  termination_by n => n
+  decreasing_by omega
+
+/-- RFC 8201 4 (`receivedPmtu`'s `s.sent.find? (quoteMatches true q)`):
+`sent_named6` finds a kept packet the quote names, at a row below `H`,
+exactly when the spec finds one. -/
+theorem sent_named6_spec {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
+    {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m) (q : Slice U8)
+    (sentLength : ∀ p ∈ m.sent, p.bytes.length ≤ IpSpec.quoteRoom p.ipv6) :
+    ∃ named, pmtu.Ip.sent_named6 inst s q = ok named ∧
+      ((named < H ∧ m.sent.find? (IpSpec.quoteMatches true (octets q.val)) ≠ none) ∨
+        (named = H ∧ m.sent.find? (IpSpec.quoteMatches true (octets q.val)) = none)) := by
+  obtain ⟨xs, h, hm, -, sin, -⟩ := rel.sent
+  have room : ∀ p ∈ xs, p.ipv6 = true → (sentBytes bytes p).length ≤ 1232 := by
+    intro p hp v6
+    have mem : sentRow bytes (2 * (conf s.config Q S F H).mdl) p ∈ m.sent := by
+      rw [hm]; exact List.mem_map_of_mem hp
+    have := sentLength _ mem
+    simpa [sentRow, v6, IpSpec.quoteRoom] using this
+  have qv : pmtu.QUOTE_ROOM6.val = 1232 := by unfold pmtu.QUOTE_ROOM6; rfl
+  obtain ⟨cut, hcut, cutv⟩ : ∃ cut : Slice U8, (if Slice.len q > pmtu.QUOTE_ROOM6 then
+      core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice U8) q
+        { «end» := pmtu.QUOTE_ROOM6 }
+    else ok q) = ok cut ∧ octets cut.val = (octets q.val).take 1232 := by
+    by_cases big : Slice.len q > pmtu.QUOTE_ROOM6
+    · have big' : 1232 < q.val.length := by
+        have := (UScalar.lt_equiv _ _).mp big; rw [qv] at this; exact this
+      obtain ⟨c, hc, hcv, -⟩ := ok_of_spec
+        (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec
+          { «end» := pmtu.QUOTE_ROOM6 } q (by simp only [Slice.length]; omega))
+      refine ⟨c, by simp only [big, ↓reduceIte, Slice.index_SliceIndexRangeToUsizeSliceInst, hc], ?_⟩
+      rw [hcv, List.slice_zero_j, qv]
+      simp [octets, List.map_take]
+    · have small : q.val.length ≤ 1232 := by
+        have := (UScalar.lt_equiv _ _).not.mp big; rw [qv] at this; change ¬ 1232 < q.val.length at this
+        omega
+      refine ⟨q, by simp only [big, ↓reduceIte], ?_⟩
+      rw [List.take_of_length_le (by rw [octets_length]; exact small)]
+  have qm : ∀ i : Usize, (hi : i.val < xs.length) → pmtu.Ip.sent_matches6 inst s i cut =
+      ok (IpSpec.quoteMatches true (octets q.val)
+        (sentRow bytes (2 * (conf s.config Q S F H).mdl) xs[i.val])) := by
+    intro i lt
+    rw [sent_matches6_spec bytes laws s h sin room cut i lt, quoteMatches_true, cutv]
+    simp [sentRow]
+  obtain ⟨named, run, out⟩ := sent_named6_loop_spec inst s h cut
+    (fun p => IpSpec.quoteMatches true (octets q.val) (sentRow bytes (2 * (conf s.config Q S F H).mdl) p))
+    qm _ 0#usize rfl (by simp)
+  refine ⟨named, by unfold pmtu.Ip.sent_named6; simp only [hcut, bind_ok, run], ?_⟩
+  rcases out with ⟨-, lt, hit⟩ | ⟨eq, none⟩
+  · refine .inl ⟨(UScalar.lt_equiv _ _).mpr (by have := h.2.1; omega), ?_⟩
+    rw [hm]
+    intro e
+    rw [List.find?_eq_none] at e
+    exact absurd hit (by simpa using e _ (List.mem_map_of_mem (List.getElem_mem lt)))
+  · refine .inr ⟨eq, ?_⟩
+    rw [hm, List.find?_eq_none]
+    intro x hx
+    obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hx
+    obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hy
+    simpa using none k hk (by simp)
+
 end Quote6
 
 end IpRust
@@ -583,3 +891,6 @@ end IpRust
 #print axioms IpRust.same_after_spec
 #print axioms IpRust.quote_matches6_spec
 #print axioms IpRust.fixed_match6_spec
+#print axioms IpRust.sent_octets6_spec
+#print axioms IpRust.sent_matches6_spec
+#print axioms IpRust.sent_named6_spec
