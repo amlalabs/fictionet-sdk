@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Fed
 public import FictionetProtoLink.Groups.ndp_Error
-public import FictionetProtoLink.Groups.ndp_option_fixed_RedirectBody
 public import FictionetProtoLink.Groups.ndp_PrefixInformation
+public import FictionetProtoLink.Groups.ndp_option_fixed_Fields
 public import FictionetProtoLink.Groups.ndp_Role
 public import FictionetProtoLink.Groups.ndp_Event
 public import FictionetProtoLink.Groups.ndp_deliver_option

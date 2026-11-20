@@ -38,7 +38,9 @@ public import FictionetProtoLink.Groups.ndp_option_fixed_LinkBody
 public import FictionetProtoLink.Groups.ndp_option_fixed_PrefixBody
 public import FictionetProtoLink.Groups.ndp_option_fixed_MtuBody
 public import FictionetProtoLink.Groups.ndp_option_fixed_RedirectBody
+public import FictionetProtoLink.Groups.ndp_option_fixed_FIXED_MAX
 public import FictionetProtoLink.Groups.ndp_PrefixInformation
+public import FictionetProtoLink.Groups.ndp_option_fixed_Fields
 public import FictionetProtoLink.Groups.ndp_option_fixed_redirect
 public import FictionetProtoLink.Groups.ndp_option_fixed_mtu
 public import FictionetProtoLink.Groups.ndp_option_fixed_sent_prefix

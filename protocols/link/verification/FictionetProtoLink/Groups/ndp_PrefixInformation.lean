@@ -2,10 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetProtoLink.Groups.ndp_option_fixed_LinkBody
-public import FictionetProtoLink.Groups.ndp_option_fixed_PrefixBody
-public import FictionetProtoLink.Groups.ndp_option_fixed_MtuBody
-public import FictionetProtoLink.Groups.ndp_option_fixed_RedirectBody
+public import FictionetProtoLink.Groups.ndp_option_fixed_FIXED_MAX
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -46,31 +43,15 @@ inductive ndp.NdOption where
 | Mtu : Std.U32 → ndp.NdOption
 | Unknown : Std.U8 → fictionet_codec.parse.Span → ndp.NdOption
 
-/-- [fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::Fields}::body]:
+/-- [fictionet_proto_link::ndp::option_fixed::fixed_len]:
     Source: 'protocols/link/src/ndp/option_fixed.rs' -/
-def ndp.option_fixed.Fields.body
-  (value : ndp.NdOption) : Result ndp.option_fixed.Fields := do
-  match value with
-  | ndp.NdOption.SourceLinkLayer _ =>
-    let r ←
-      ndp.option_fixed.LinkBody.Insts.Fictionet_codecLayoutLayoutALinkBodyFlawRecordLinkBodyFlawSeenPartsPutArray6Flaw.parser
-    ok (ndp.option_fixed.Fields.Link true r)
-  | ndp.NdOption.TargetLinkLayer _ =>
-    let r ←
-      ndp.option_fixed.LinkBody.Insts.Fictionet_codecLayoutLayoutALinkBodyFlawRecordLinkBodyFlawSeenPartsPutArray6Flaw.parser
-    ok (ndp.option_fixed.Fields.Link false r)
-  | ndp.NdOption.PrefixInformation _ =>
-    let r ←
-      ndp.option_fixed.PrefixBody.Insts.Fictionet_codecLayoutLayoutAPrefixBodyFlawRecordPrefixBodyFlawSeenPartsSeqPutUintBe1SeqPutUintBe1SeqPutUintBe4SeqPutUintBe4SeqPutUintBe4PutArray16Flaw.parser
-    ok (ndp.option_fixed.Fields.Prefix r)
-  | ndp.NdOption.RedirectedHeader _ =>
-    let r ←
-      ndp.option_fixed.RedirectBody.Insts.Fictionet_codecLayoutLayoutARedirectBodyFlawRecordRedirectBodyFlawSeenPartsSeqPutUintBe2PutUintBe4Flaw.parser
-    ok (ndp.option_fixed.Fields.Redirect r)
-  | ndp.NdOption.Mtu _ =>
-    let r ←
-      ndp.option_fixed.MtuBody.Insts.Fictionet_codecLayoutLayoutAMtuBodyFlawRecordMtuBodyFlawSeenPartsSeqPutUintBe2PutUintBe4Flaw.parser
-    ok (ndp.option_fixed.Fields.Mtu r)
-  | ndp.NdOption.Unknown _ _ => ok ndp.option_fixed.Fields.Ignore
+def ndp.option_fixed.fixed_len (option : ndp.NdOption) : Result Std.Usize := do
+  match option with
+  | ndp.NdOption.SourceLinkLayer _ => ok 6#usize
+  | ndp.NdOption.TargetLinkLayer _ => ok 6#usize
+  | ndp.NdOption.PrefixInformation _ => ok ndp.option_fixed.FIXED_MAX
+  | ndp.NdOption.RedirectedHeader _ => ok 6#usize
+  | ndp.NdOption.Mtu _ => ok 6#usize
+  | ndp.NdOption.Unknown _ _ => ok 0#usize
 
 end fictionet_proto_link
