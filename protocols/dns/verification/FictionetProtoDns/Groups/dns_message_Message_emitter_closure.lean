@@ -67,14 +67,11 @@ def dns_message.Message.emitter
   (self : dns_message.Message) (bytes : Slice Std.U8)
   (scratch : dns_message.Scratch) :
   Result ((core.result.Result dns_message.WriteMessage dns_message.Error) ×
-    (core.result.Result dns_message.WriteMessage dns_message.Error →
-    dns_message.Scratch))
+    dns_message.Scratch)
   := do
   let i ← lift (self.flags &&& 64#u16)
   if i != 0#u16
-  then
-    let back := fun r => scratch
-    ok (core.result.Result.Err dns_message.Error.Flags, back)
+  then ok (core.result.Result.Err dns_message.Error.Flags, scratch)
   else
     let i1 := Slice.len self.questions
     let r ← U16.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from i1
@@ -148,15 +145,6 @@ def dns_message.Message.emitter
                           authorities := val2,
                           additionals := val3
                         }
-                    let back :=
-                      fun r12 =>
-                        let c :=
-                          match r12 with
-                          | core.result.Result.Ok (dns_message.WriteMessage.mk
-                            _ _ _ _ _ c1 _ _ _) =>
-                            c1
-                          | _ => chains4
-                        ({ chains := c } : dns_message.Scratch)
                     ok (core.result.Result.Ok
                       {
                         questions := self.questions,
@@ -168,66 +156,54 @@ def dns_message.Message.emitter
                         pieces := p,
                         current := none,
                         «at» := 0#usize
-                      }, back)
+                      }, { chains := chains4 })
                   | core.ops.control_flow.ControlFlow.Break residual =>
-                    let (r12, _) ←
+                    let r12 ←
                       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
                         dns_message.WriteMessage (core.convert.FromSame
                         dns_message.Error) residual
-                    let back :=
-                      fun r13 => ({ chains := chains4 } : dns_message.Scratch)
-                    ok (r12, back)
+                    ok (r12, { chains := chains4 })
                 | core.ops.control_flow.ControlFlow.Break residual =>
-                  let (r11, _) ←
+                  let r11 ←
                     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
                       dns_message.WriteMessage (core.convert.FromSame
                       dns_message.Error) residual
-                  let back :=
-                    fun r12 => ({ chains := chains3 } : dns_message.Scratch)
-                  ok (r11, back)
+                  ok (r11, { chains := chains3 })
               | core.ops.control_flow.ControlFlow.Break residual =>
-                let (r10, _) ←
+                let r10 ←
                   core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
                     dns_message.WriteMessage (core.convert.FromSame
                     dns_message.Error) residual
-                let back :=
-                  fun r11 => ({ chains := chains2 } : dns_message.Scratch)
-                ok (r10, back)
+                ok (r10, { chains := chains2 })
             | core.ops.control_flow.ControlFlow.Break residual =>
-              let (r9, _) ←
+              let r9 ←
                 core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
                   dns_message.WriteMessage (core.convert.FromSame
                   dns_message.Error) residual
-              let back :=
-                fun r10 => ({ chains := chains1 } : dns_message.Scratch)
-              ok (r9, back)
+              ok (r9, { chains := chains1 })
           | core.ops.control_flow.ControlFlow.Break residual =>
-            let (r8, _) ←
+            let r8 ←
               core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
                 dns_message.WriteMessage (core.convert.FromSame
                 dns_message.Error) residual
-            let back := fun r9 => scratch
-            ok (r8, back)
+            ok (r8, scratch)
         | core.ops.control_flow.ControlFlow.Break residual =>
-          let (r6, _) ←
+          let r6 ←
             core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
               dns_message.WriteMessage (core.convert.FromSame
               dns_message.Error) residual
-          let back := fun r7 => scratch
-          ok (r6, back)
+          ok (r6, scratch)
       | core.ops.control_flow.ControlFlow.Break residual =>
-        let (r4, _) ←
+        let r4 ←
           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
             dns_message.WriteMessage (core.convert.FromSame dns_message.Error)
             residual
-        let back := fun r5 => scratch
-        ok (r4, back)
+        ok (r4, scratch)
     | core.ops.control_flow.ControlFlow.Break residual =>
-      let (r2, _) ←
+      let r2 ←
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
           dns_message.WriteMessage (core.convert.FromSame dns_message.Error)
           residual
-      let back := fun r3 => scratch
-      ok (r2, back)
+      ok (r2, scratch)
 
 end fictionet_proto_dns

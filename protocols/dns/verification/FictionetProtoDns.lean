@@ -57,8 +57,6 @@ public import FictionetProtoDns.Groups.dns_message_Piece
 public import FictionetProtoDns.Groups.dns_message_Pieces_new
 public import FictionetProtoDns.Groups.dns_message_Walk
 public import FictionetProtoDns.Groups.dns_message_DataRule_name_taken
-public import FictionetProtoDns.Groups.dns_message_DataRule_at_name
-public import FictionetProtoDns.Groups.dns_message_expand
 public import FictionetProtoDns.Groups.dns_message_DataRule_a6_byte
 public import FictionetProtoDns.Groups.dns_message_DataRule_naptr_byte
 public import FictionetProtoDns.Groups.dns_message_ascii_alphanumeric
@@ -68,9 +66,12 @@ public import FictionetProtoDns.Groups.dns_message_SvcParams_byte
 public import FictionetProtoDns.Groups.dns_message_Bitmaps_byte
 public import FictionetProtoDns.Groups.dns_message_TailRule_skip
 public import FictionetProtoDns.Groups.dns_message_TailRule_run_length
+public import FictionetProtoDns.Groups.dns_message_DataRule_at_name
+public import FictionetProtoDns.Groups.dns_message_whole
 public import FictionetProtoDns.Groups.dns_message_Nxt_whole
 public import FictionetProtoDns.Groups.dns_message_Bitmaps_whole
 public import FictionetProtoDns.Groups.dns_message_Tail
+public import FictionetProtoDns.Groups.dns_message_expand
 public import FictionetProtoDns.Groups.dns_message_expand_field
 public import FictionetProtoDns.Groups.dns_message_check_questions_closure
 public import FictionetProtoDns.Groups.dns_message_Message_emitter_closure_3
@@ -106,6 +107,7 @@ public import FictionetProtoDns.Groups.dns_message_ReadMessage_Insts_Fictionet_c
 public import FictionetProtoDns.Groups.dns_message_copy_fixed
 public import FictionetProtoDns.Groups.dns_message_Part_Insts_CoreCloneClone_clone
 public import FictionetProtoDns.Groups.dns_message_Pieces_name_loop
+public import FictionetProtoDns.Groups.dns_message_rdata_walk
 public import FictionetProtoDns.Groups.dns_message_Pieces_finished
 public import FictionetProtoDns.Groups.dns_message_Pieces_entry_closure
 public import FictionetProtoDns.Groups.dns_options_EDE

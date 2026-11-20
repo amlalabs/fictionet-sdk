@@ -6,7 +6,6 @@ public import FictionetProtoDns.Groups.dns_message_OptFault
 public import FictionetProtoDns.Groups.dns_message_TsigPart
 public import FictionetProtoDns.Groups.dns_message_Bitmaps
 public import FictionetProtoDns.Groups.dns_message_Walk
-public import FictionetProtoDns.Groups.dns_message_DataRule_at_name
 public import FictionetProtoDns.Groups.dns_message_Bitmaps_byte
 public import FictionetProtoDns.Groups.dns_message_TailRule_skip
 @[expose] public section
@@ -158,49 +157,5 @@ def dns_message.Walk.run
           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
             Unit (core.convert.FromSame dns_message.Error) residual
         ok (r1, { self with rule := dr1 })
-
-/-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Walk}::octets]: loop 0:
-    Source: 'protocols/dns/src/dns/message.rs' -/
-@[rust_loop]
-def dns_message.Walk.octets_loop
-  (self : dns_message.Walk) (bytes : Slice Std.U8) («end» : Std.Usize)
-  (failed : Option dns_message.Error) :
-  Result (Std.Usize × Std.U8 × Std.Usize × dns_message.DataRule × Std.Usize
-    × (Option dns_message.Error))
-  := do
-  if self.at < «end»
-  then
-    let b ← dns_message.DataRule.at_name self.rule
-    if b
-    then ok (self.names, self.count, self.size, self.rule, self.at, failed)
-    else
-      let b1 := core.option.Option.is_none failed
-      if b1
-      then
-        let (r, self1) ← dns_message.Walk.run self bytes «end»
-        match r with
-        | core.result.Result.Ok _ =>
-          dns_message.Walk.octets_loop self1 bytes «end» failed
-        | core.result.Result.Err error =>
-          dns_message.Walk.octets_loop self1 bytes «end» (some error)
-      else ok (self.names, self.count, self.size, self.rule, self.at, failed)
-  else ok (self.names, self.count, self.size, self.rule, self.at, failed)
-partial_fixpoint
-
-/-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Walk}::octets]:
-    Source: 'protocols/dns/src/dns/message.rs' -/
-def dns_message.Walk.octets
-  (self : dns_message.Walk) (bytes : Slice Std.U8) («end» : Std.Usize) :
-  Result ((core.result.Result Unit dns_message.Error) × dns_message.Walk)
-  := do
-  let (i, i1, i2, dr, i3, failed) ←
-    dns_message.Walk.octets_loop self bytes «end» none
-  match failed with
-  | none =>
-    ok (core.result.Result.Ok (),
-      { names := i, count := i1, size := i2, rule := dr, «at» := i3 })
-  | some error =>
-    ok (core.result.Result.Err error,
-      { names := i, count := i1, size := i2, rule := dr, «at» := i3 })
 
 end fictionet_proto_dns

@@ -106,7 +106,7 @@ def dns_message.Pieces.advance
   (additionals : Slice dns_message.Record) (bytes : Slice Std.U8)
   (chains : dns_message.Chains) :
   Result ((core.result.Result (Option dns_message.Piece) dns_message.Error) ×
-    dns_message.Pieces × dns_message.Chains)
+    dns_message.Pieces)
   := do
   match self.part with
   | dns_message.Part.Start =>
@@ -116,17 +116,14 @@ def dns_message.Pieces.advance
     | none =>
       let i ← self.section + 1#usize
       ok (core.result.Result.Ok none,
-        { self with «section» := i, index := 0#usize }, chains)
+        { self with «section» := i, index := 0#usize })
     | some record =>
       let c ←
         dns_message.Cursor.new record.name.wire.start record.name.wire.end
       ok (core.result.Result.Ok none,
-        { self with part := dns_message.Part.Owner, cursor := c, record },
-        chains)
+        { self with part := dns_message.Part.Owner, cursor := c, record })
   | dns_message.Part.Owner =>
-    let (r, self1) ←
-      dns_message.Pieces.name self bytes chains dns_message.Part.Fixed
-    ok (r, self1, chains)
+    dns_message.Pieces.name self bytes chains dns_message.Part.Fixed
   | dns_message.Part.Fixed => dns_message.Pieces.fixed_piece self bytes chains
   | dns_message.Part.Prefix =>
     let c ← dns_message.Cursor.new self.names_at self.record.data.end
@@ -134,11 +131,11 @@ def dns_message.Pieces.advance
     then
       ok (core.result.Result.Ok (some (dns_message.Piece.Bytes
         { self.record.data with «end» := self.names_at })),
-        { self with part := dns_message.Part.Tail, cursor := c }, chains)
+        { self with part := dns_message.Part.Tail, cursor := c })
     else
       ok (core.result.Result.Ok (some (dns_message.Piece.Bytes
         { self.record.data with «end» := self.names_at })),
-        { self with part := dns_message.Part.Names, cursor := c }, chains)
+        { self with part := dns_message.Part.Names, cursor := c })
   | dns_message.Part.Names =>
     let (r, self1) ←
       dns_message.Pieces.name self bytes chains dns_message.Part.Names
@@ -152,23 +149,23 @@ def dns_message.Pieces.advance
         if i = 0#u8
         then
           ok (core.result.Result.Ok val,
-            { self1 with part := dns_message.Part.Tail, names := i }, chains)
+            { self1 with part := dns_message.Part.Tail, names := i })
         else
           let c ←
             dns_message.Cursor.new self1.cursor.end self1.record.data.end
           ok (core.result.Result.Ok val,
-            { self1 with cursor := c, names := i }, chains)
-      else ok (core.result.Result.Ok val, self1, chains)
+            { self1 with cursor := c, names := i })
+      else ok (core.result.Result.Ok val, self1)
     | core.ops.control_flow.ControlFlow.Break residual =>
       let r1 ←
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
           (Option dns_message.Piece) (core.convert.FromSame dns_message.Error)
           residual
-      ok (r1, self1, chains)
+      ok (r1, self1)
   | dns_message.Part.Tail =>
     let self1 ← dns_message.Pieces.finished self
     ok (core.result.Result.Ok (some (dns_message.Piece.Bytes
-      { self1.record.data with start := self1.cursor.end })), self1, chains)
+      { self1.record.data with start := self1.cursor.end })), self1)
 
 /-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Pieces}::next]: loop 0:
     Source: 'protocols/dns/src/dns/message.rs' -/
@@ -179,8 +176,8 @@ def dns_message.Pieces.next_loop
   (additionals : Slice dns_message.Record) (bytes : Slice Std.U8)
   (chains : dns_message.Chains) (found : Option dns_message.Piece)
   (failed : Option dns_message.Error) :
-  Result (dns_message.Pieces × dns_message.Chains × (Option
-    dns_message.Piece) × (Option dns_message.Error))
+  Result (dns_message.Pieces × (Option dns_message.Piece) × (Option
+    dns_message.Error))
   := do
   let b := core.option.Option.is_none found
   if b
@@ -190,19 +187,19 @@ def dns_message.Pieces.next_loop
     then
       if self.section < 4#usize
       then
-        let (r, self1, chains1) ←
+        let (r, self1) ←
           dns_message.Pieces.advance self questions answers authorities
             additionals bytes chains
         match r with
         | core.result.Result.Ok piece =>
           dns_message.Pieces.next_loop self1 questions answers authorities
-            additionals bytes chains1 piece failed
+            additionals bytes chains piece failed
         | core.result.Result.Err error =>
           dns_message.Pieces.next_loop self1 questions answers authorities
-            additionals bytes chains1 found (some error)
-      else ok (self, chains, found, failed)
-    else ok (self, chains, found, failed)
-  else ok (self, chains, found, failed)
+            additionals bytes chains found (some error)
+      else ok (self, found, failed)
+    else ok (self, found, failed)
+  else ok (self, found, failed)
 partial_fixpoint
 
 /-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Pieces}::next]:
@@ -213,20 +210,20 @@ def dns_message.Pieces.next
   (additionals : Slice dns_message.Record) (bytes : Slice Std.U8)
   (chains : dns_message.Chains) :
   Result ((core.result.Result (Option dns_message.Piece) dns_message.Error) ×
-    dns_message.Pieces × dns_message.Chains)
+    dns_message.Pieces)
   := do
   let (o, o1) := core.option.Option.take self.header
   match o with
   | none =>
-    let (self1, chains1, found, failed) ←
+    let (self1, found, failed) ←
       dns_message.Pieces.next_loop { self with header := o1 } questions answers
         authorities additionals bytes chains none none
     match failed with
-    | none => ok (core.result.Result.Ok found, self1, chains1)
-    | some error => ok (core.result.Result.Err error, self1, chains1)
+    | none => ok (core.result.Result.Ok found, self1)
+    | some error => ok (core.result.Result.Err error, self1)
   | some header =>
     ok (core.result.Result.Ok (some (dns_message.Piece.Header header)),
-      { self with header := o1 }, chains)
+      { self with header := o1 })
 
 /-- [fictionet_proto_dns::dns_message::{impl fictionet_codec::emit::Emit for fictionet_proto_dns::dns_message::WriteMessage<'_0>}::emit]: loop 0:
     Source: 'protocols/dns/src/dns/message.rs'
@@ -238,21 +235,21 @@ def dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit_loop
   (s3 : Slice dns_message.Record) (s4 : Slice Std.U8) (c : dns_message.Chains)
   (p : dns_message.Pieces) (i : Std.Usize) (out : Slice Std.U8)
   (written : Std.Usize) :
-  Result (Std.Usize × Bool × dns_message.Chains × dns_message.Pieces ×
-    (Option dns_message.Piece) × Std.Usize × (Slice Std.U8))
+  Result (Std.Usize × Bool × dns_message.Pieces × (Option dns_message.Piece)
+    × Std.Usize × (Slice Std.U8))
   := do
   let (o1, o2) := core.option.Option.take o
   match o1 with
   | none =>
-    let (r, p1, c1) ← dns_message.Pieces.next p s s1 s2 s3 s4 c
+    let (r, p1) ← dns_message.Pieces.next p s s1 s2 s3 s4 c
     match r with
     | core.result.Result.Ok piece =>
       match piece with
-      | none => ok (written, true, c1, p1, o2, 0#usize, out)
+      | none => ok (written, true, p1, o2, 0#usize, out)
       | some piece1 =>
         let (o3, out1) ← dns_message.Piece.copy piece1 s4 0#usize out written
         match o3 with
-        | none => ok (written, true, c1, p1, o2, 0#usize, out1)
+        | none => ok (written, true, p1, o2, 0#usize, out1)
         | some p2 =>
           let (take, complete) := p2
           let i1 ← lift (core.num.Usize.saturating_add 0#usize take)
@@ -260,13 +257,13 @@ def dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit_loop
           if complete
           then
             dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit_loop o2
-              s s1 s2 s3 s4 c1 p1 i1 out1 written1
-          else ok (written1, false, c1, p1, piece, i1, out1)
-    | core.result.Result.Err _ => ok (written, true, c1, p1, o2, 0#usize, out)
+              s s1 s2 s3 s4 c p1 i1 out1 written1
+          else ok (written1, false, p1, piece, i1, out1)
+    | core.result.Result.Err _ => ok (written, true, p1, o2, 0#usize, out)
   | some piece =>
     let (o3, out1) ← dns_message.Piece.copy piece s4 i out written
     match o3 with
-    | none => ok (written, true, c, p, o2, i, out1)
+    | none => ok (written, true, p, o2, i, out1)
     | some p1 =>
       let (take, complete) := p1
       let i1 ← lift (core.num.Usize.saturating_add i take)
@@ -275,7 +272,7 @@ def dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit_loop
       then
         dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit_loop o2 s
           s1 s2 s3 s4 c p i1 out1 written1
-      else ok (written1, false, c, p, o1, i1, out1)
+      else ok (written1, false, p, o1, i1, out1)
 partial_fixpoint
 
 /-- [fictionet_proto_dns::dns_message::{impl fictionet_codec::emit::Emit for fictionet_proto_dns::dns_message::WriteMessage<'_0>}::emit]:
@@ -283,17 +280,13 @@ partial_fixpoint
     Visibility: public -/
 def dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit
   (self : dns_message.WriteMessage) (out : Slice Std.U8) :
-  Result ((Std.Usize × Bool) × dns_message.WriteMessage ×
-    (dns_message.WriteMessage → dns_message.WriteMessage) × (Slice Std.U8))
+  Result ((Std.Usize × Bool) × dns_message.WriteMessage × (Slice Std.U8))
   := do
-  let (i, b, c, p, o, i1, out1) ←
+  let (i, b, p, o, i1, out1) ←
     dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit_loop
       self.current self.questions self.answers self.authorities
       self.additionals self.bytes self.chains self.pieces self.at out 0#usize
-  let back := fun self1 => { self with chains := self1.chains }
-  ok ((i, b),
-    { self with chains := c, pieces := p, current := o, «at» := i1 }, back,
-    out1)
+  ok ((i, b), { self with pieces := p, current := o, «at» := i1 }, out1)
 
 /-- Trait implementation: [fictionet_proto_dns::dns_message::{impl fictionet_codec::emit::Emit for fictionet_proto_dns::dns_message::WriteMessage<'_0>}]
     Source: 'protocols/dns/src/dns/message.rs' -/

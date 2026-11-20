@@ -5,7 +5,7 @@ public import FictionetProtoDns.Groups.dns_message_OptFault
 public import FictionetProtoDns.Groups.dns_message_Chains
 public import FictionetProtoDns.Groups.dns_message_Part
 public import FictionetProtoDns.Groups.dns_message_Piece
-public import FictionetProtoDns.Groups.dns_message_Tail
+public import FictionetProtoDns.Groups.dns_message_rdata_walk
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -39,21 +39,21 @@ def dns_message.Pieces.fixed_piece
   (self : dns_message.Pieces) (bytes : Slice Std.U8)
   (chains : dns_message.Chains) :
   Result ((core.result.Result (Option dns_message.Piece) dns_message.Error) ×
-    dns_message.Pieces × dns_message.Chains)
+    dns_message.Pieces)
   := do
   if self.section = 0#usize
   then
     let self1 ← dns_message.Pieces.finished self
     ok (core.result.Result.Ok (some (dns_message.Piece.Question
-      self.record.kind self.record.class)), self1, chains)
+      self.record.kind self.record.class)), self1)
   else
-    let (r, chains1) ← dns_message.rdata_walk self.record bytes chains
+    let r ← dns_message.rdata_walk self.record bytes chains
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
       let i ← lift (core.convert.num.FromUsizeU16.from core.num.U16.MAX)
       if val.size > i
-      then ok (core.result.Result.Err dns_message.Error.Length, self, chains1)
+      then ok (core.result.Result.Err dns_message.Error.Length, self)
       else
         let i1 ← lift (UScalar.cast .U16 val.size)
         ok (core.result.Result.Ok (some (dns_message.Piece.Record
@@ -64,12 +64,12 @@ def dns_message.Pieces.fixed_piece
               part := dns_message.Part.Prefix,
               names_at := val.names,
               names := val.count
-          }, chains1)
+          })
     | core.ops.control_flow.ControlFlow.Break residual =>
       let r1 ←
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
           (Option dns_message.Piece) (core.convert.FromSame dns_message.Error)
           residual
-      ok (r1, self, chains1)
+      ok (r1, self)
 
 end fictionet_proto_dns

@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoDns.Groups.dns_message_Compressed
 public import FictionetProtoDns.Groups.dns_message_Bitmaps
+public import FictionetProtoDns.Groups.dns_message_Walk
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -40,5 +41,19 @@ def dns_message.DataRule.name_taken
     let scan1 ← dns_message.NameScan.new «end» scan.compressed
     ok (dns_message.DataRule.Names i left1 tr scan1)
   | dns_message.DataRule.Options _ _ _ => ok self
+
+/-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Walk}::take_name]:
+    Source: 'protocols/dns/src/dns/message.rs' -/
+def dns_message.Walk.take_name
+  (self : dns_message.Walk) (size : Std.Usize) (after : Std.Usize) :
+  Result dns_message.Walk
+  := do
+  let i ← if self.count = 0#u8
+            then ok self.at
+            else ok self.names
+  let i1 ← lift (core.num.Usize.saturating_add self.size size)
+  let i2 ← lift (core.num.U8.saturating_add self.count 1#u8)
+  let dr ← dns_message.DataRule.name_taken self.rule after
+  ok { names := i, count := i2, size := i1, rule := dr, «at» := after }
 
 end fictionet_proto_dns
