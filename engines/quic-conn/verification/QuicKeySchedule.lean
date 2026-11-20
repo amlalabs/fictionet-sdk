@@ -111,16 +111,6 @@ def OneRttKeysOk (hash : CryptoSpec.HashFn) (alg : CryptoSpec.Aead) (hpKeyLen : 
     (∀ gen, secret (gen + 1) = CryptoSpec.quicNextSecret hash (cryptoVersion v) (secret gen)) ∧
     LevelKeysOk hash alg hpKeyLen .oneRtt v secret hpKey aead
 
-/-- RFC 9001 5.2: the Initial header protection key a receiver holds under
-`InitialKeysOk` is the crypto spec's `initialHpKey` of the peer's Initial
-secret. -/
-theorem initial_hp_key {gcm : CryptoSpec.Aead} {receiver : Role} {keyDcid : Bytes}
-    {hpKey : HpKeys} {aead : AeadOpen} (ok : InitialKeysOk gcm receiver keyDcid hpKey aead)
-    (v : Version) :
-    hpKey .initial v = fromWire (CryptoSpec.initialHpKey (cryptoVersion v)
-      (initialSecret v (match receiver with | .client => .server | .server => .client) keyDcid)) :=
-  (ok.2 v).1
-
 /-- RFC 9001 6.1: "The header protection key is not updated". Under
 `OneRttKeysOk` it is the "quic hp" key of the first 1-RTT secret, whatever
 the key generation in use. -/
@@ -135,7 +125,6 @@ theorem one_rtt_hp_key_fixed {hash : CryptoSpec.HashFn} {alg : CryptoSpec.Aead} 
 #print axioms salt_agrees
 #print axioms retry_key_agrees
 #print axioms retry_nonce_agrees
-#print axioms initial_hp_key
 #print axioms one_rtt_hp_key_fixed
 
 end QuicSpec.KeySchedule

@@ -55,6 +55,7 @@ assumed, not proved.
 | 9000 10.2.2 | Draining sends no further packets beyond the single response allowed before entering it | `draining`, `Step.drainingPacket`, `Step.send`, `Step.flush` |
 | 9000 10.2.3 | Confirmed close uses one-RTT; early application close becomes transport close with empty reason; before confirmation the close goes out in the Handshake and 1-RTT spaces, and from a server also in the Initial space (SHOULD, required) | `CloseFrame`, `Step.send`, `CloseOwed`, `FlushOk`, `Step.flush` (`closeLevels`), `Duty.close` (QuicConnDuties) |
 | 9000 10.3, 11, 11.1 | Stateful fatal errors use close frames, not reset; queued closes actually transmit when possible | `Step.close`, `Step.badPacket`, `Duty.close` (QuicConnDuties) |
+| 9000 10.3 | Every packet at least 22 bytes longer than the shortest active connection ID issued (SHOULD, required) | `SendOk.resetCover` |
 | 9000 10.3.1 | Only compare used, unretired tokens; a match enters draining and stops output | `ResetMatches`, `Step.reset` |
 | 9000 10.3.2 | Tokens unguessable and unique per issued ID | Unique: `Step.issue` (`uniqueToken`) against stored tokens; over the connection's life `BoundaryContract.issueFresh`, discharged by the endpoint's `QuicEndpointSpec.issue_fresh_discharge` from `fresh_never_repeats` (quic-endpoint QuicEndpointIssue.lean). Unguessable: assumed external contract on the token supplied with `Event.issue`, not stated in Lean; the endpoint draws it from its source `QuicEndpointSpec.Crypto.resetToken`, whose contract is assumed there too |
 | 9000 12.2 | Individually process coalesced packets; continue after authentication failure; one destination ID in each outgoing datagram | `Step.forged`, `Step.receive`, `Step.send`, `BoundaryContract.flush`, `BoundaryContract.flushed` |
@@ -3191,6 +3192,14 @@ structure SendOk (s : Machine) (space : Space) (number after bytes : Nat)
       (FramesBytes frames) ∧ SampleRoom (header.bits / 8) (FramesBytes frames)) ∧
     (s.datagram.map (·.bytes)).sum + bytes ≤ s.pathMtu header.address ∧
     (s.datagram.map (·.bytes)).sum + bytes ≤ (s.parameters.map (·.maxUdpPayload)).getD 65527
+  -- RFC 9000 section 10.3: "the endpoint SHOULD ensure that all packets it
+  -- sends are at least 22 bytes longer than the minimum connection ID length
+  -- that it requests the peer to include in its packets, adding PADDING
+  -- frames as necessary" (required here; the protocol `ResetCoverSizeOk`).
+  -- The peer puts this endpoint's active connection IDs in its packets, so
+  -- the packet is 22 bytes longer than one of them, the shortest included.
+  resetCover : (∃ seq, ActiveLocal s seq = true) →
+    ∃ seq cid, ActiveLocal s seq = true ∧ LocalCid s seq = some cid ∧ cid.length + 22 ≤ bytes
   permit : SendPermit s header.address bytes frames
   -- RFC 9002 section 7.7: bursts are limited (`BurstLimit`). Section 7.5:
   -- "Probe packets MUST NOT be blocked by the congestion controller", so
