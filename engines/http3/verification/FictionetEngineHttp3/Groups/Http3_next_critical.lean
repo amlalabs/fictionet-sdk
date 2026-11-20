@@ -37,8 +37,8 @@ def Http3.next_critical
   if b
   then
     let b1 ← holds_some self.local_decoder
-    let i ← fictionet_core.deque.Deque.impl.len self.feedback
-    if (¬ b1) && (i > 0#usize)
+    let b2 ← fictionet_core.deque.Deque.is_empty self.feedback
+    if (¬ b1) && (¬ b2)
     then ok (some Critical.Decoder)
     else ok none
   else ok (some Critical.Control)

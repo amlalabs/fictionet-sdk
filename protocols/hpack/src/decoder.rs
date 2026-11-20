@@ -303,7 +303,7 @@ impl Decoder {
     /// the next block to start with a size update no larger than the
     /// smallest limit since. A limit above the room the table was made with
     /// is refused and changes nothing.
-    pub fn set_limit(&mut self, limit: usize) -> bool {
+    pub const fn set_limit(&mut self, limit: usize) -> bool {
         if limit > self.table.room() {
             return false;
         }

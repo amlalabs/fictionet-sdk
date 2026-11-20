@@ -198,7 +198,7 @@ impl Table {
 
     /// The octet ring position of `row`'s value.
     #[must_use]
-    pub fn value_start(&self, row: Row) -> usize {
+    pub const fn value_start(&self, row: Row) -> usize {
         self.wrap(row.start, row.name)
     }
 }

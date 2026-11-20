@@ -2031,7 +2031,7 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
             Some(_) => !holds_any_request(&self.opening),
             None => false,
         };
-        let flush = holds_some(&self.local_decoder) & (self.feedback.len() > 0);
+        let flush = holds_some(&self.local_decoder) & (!self.feedback.is_empty());
         start | flush
     }
 
@@ -2330,7 +2330,7 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
         if !holds_some(&self.local_control) {
             return Some(Critical::Control);
         }
-        if !holds_some(&self.local_decoder) & (self.feedback.len() > 0) {
+        if !holds_some(&self.local_decoder) & (!self.feedback.is_empty()) {
             return Some(Critical::Decoder);
         }
         None
