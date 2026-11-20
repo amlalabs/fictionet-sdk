@@ -17,12 +17,18 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-namespace fictionet_proto_ip
-/-- [core::marker::PhantomData]
-    Source: '/rustc/library/core/src/marker.rs'
-    Name pattern: [core::marker::PhantomData]
-    Visibility: public -/
-@[reducible, rust_type "core::marker::PhantomData"]
-def core.marker.PhantomData (T : Type _) := Unit
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
-end fictionet_proto_ip
+namespace fictionet_proto_dns
+/-- Trait implementation: [core::slice::cmp::{impl core::cmp::PartialEq<[U]> for [T]}]
+    Source: '/rustc/library/core/src/slice/cmp.rs'
+    Name pattern: [core::cmp::PartialEq<[@T], [@U]>] -/
+@[reducible, rust_trait_impl "core::cmp::PartialEq<[@T], [@U]>"]
+def Slice.Insts.CoreCmpPartialEqSlice {T : Type _} {U : Type _}
+  (cmpPartialEqInst : core.cmp.PartialEq T U) : core.cmp.PartialEq (Slice T)
+  (Slice U) := {
+  eq := core.slice.cmp.PartialEqSlice.eq cmpPartialEqInst
+}
+
+end fictionet_proto_dns

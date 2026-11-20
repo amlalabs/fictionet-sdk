@@ -14,6 +14,7 @@ unexpected_cfgs = { level = "warn", check-cfg = ["cfg(fuzzing)"] }
 [dependencies]
 fictionet-codec = { path = "../../codec" }
 fictionet-core = { path = "../../core" }
+fictionet-pz = { path = "../../pz" }
 
 [dev-dependencies]
 etherparse = "0.21"

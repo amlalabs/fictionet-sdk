@@ -11,8 +11,10 @@ use fictionet_codec::view::{Name, Place, Value as ViewValue, View};
 
 use fictionet_codec::emit::{PutBytes, room};
 use fictionet_codec::parse::Span;
-use fictionet_codec::{Emit, Fed, Parse, layout};
+use fictionet_codec::{Emit, Fed, Parse};
 use fictionet_core::{Piece, SM, Source, Time};
+use fictionet_pz::network_endian::{U16, U32};
+use fictionet_pz::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
 
 /// IP protocol numbers and IPv6 extension header types.
 pub mod protocol {
@@ -526,25 +528,60 @@ impl Emit for PutIpv4 {
     }
 }
 
-layout! {
-    /// The version, traffic class and flow label of an IPv6 header.
-    pub struct Ipv6Prefix: u32 be {
-        version: 4 where (6, else Flaw::Tag),
-        traffic_class: 8,
-        flow_label: 20,
-    }
+/// The fixed forty-octet IPv6 header (RFC 8200 3). Payload length includes
+/// extension headers. Zero is preserved so a caller can interpret jumbo
+/// options.
+#[derive(
+    FromBytes, IntoBytes, KnownLayout, Immutable, Unaligned, Clone, Copy, Debug, PartialEq, Eq,
+)]
+#[repr(C)]
+#[pz(error = Error, short = Error::Cut)]
+pub struct Ipv6 {
+    /// Version (4 bits), Traffic Class (8) and Flow Label (20). The version
+    /// is 6: the word lies in `0x6000_0000..0x7000_0000`.
+    #[pz(bits(version: 4, traffic_class: 8, flow_label: 20))]
+    #[pz(check(>= 0x6000_0000, else Error::Version))]
+    #[pz(check(< 0x7000_0000, else Error::Version))]
+    pub prefix: U32,
+    /// Octets after this header, extension headers included.
+    pub payload_length: U16,
+    /// The header that follows.
+    pub next_header: u8,
+    /// Hop Limit.
+    pub hop_limit: u8,
+    /// Source address.
+    pub source: [u8; 16],
+    /// Destination address.
+    pub destination: [u8; 16],
 }
 
-layout! {
-    /// The fixed forty-octet IPv6 header. Payload length includes extension
-    /// headers. Zero is preserved so a caller can interpret jumbo options.
-    pub struct Ipv6 {
-        prefix: Ipv6Prefix,
-        payload_length: u16 be,
+impl Ipv6 {
+    /// The version-6 header of these fields.
+    ///
+    /// # Errors
+    ///
+    /// `Length` when the flow label does not fit its 20 bits.
+    #[inline(always)]
+    pub const fn new(
+        traffic_class: u8,
+        flow_label: u32,
+        payload_length: u16,
         next_header: u8,
         hop_limit: u8,
         source: [u8; 16],
         destination: [u8; 16],
+    ) -> Result<Self, Error> {
+        if flow_label > 0xf_ffff {
+            return Err(Error::Length);
+        }
+        Ok(Self {
+            prefix: U32::new(0x6000_0000 | ((traffic_class as u32) << 20) | flow_label),
+            payload_length: U16::new(payload_length),
+            next_header,
+            hop_limit,
+            source,
+            destination,
+        })
     }
 }
 
@@ -1127,7 +1164,6 @@ mod tests {
 
     use super::*;
     use crate::drive::{emit_in, same_however_cut};
-    use fictionet_codec::layout::Layout;
     fn extensions() -> [(ExtensionKind, Extension); 6] {
         let next_header = protocol::UDP;
         [
@@ -1274,32 +1310,49 @@ mod tests {
     }
 
     #[test]
-    fn ipv6_layouts_preserve_values_and_enforce_version_and_field_widths()
-    -> Result<(), fictionet_codec::error::Flaw> {
-        let header = Ipv6 {
-            prefix: Ipv6Prefix {
-                version: 6,
-                traffic_class: 255,
-                flow_label: 0xfffff,
-            },
-            payload_length: 65535,
-            next_header: protocol::UDP,
-            hop_limit: 255,
-            source: [1; 16],
-            destination: [2; 16],
-        };
-        let bytes = emit_in(Ipv6::emitter(&header, &[])?, 1);
-        assert!(
-            same_however_cut(Ipv6::parser, &bytes)?
-                .into_iter()
-                .all(|fed| fed.found() == header)
+    fn ipv6_header_preserves_values_and_enforces_version_and_field_widths() -> Result<(), Error> {
+        for (traffic_class, flow_label) in [(0, 0), (0x2e, 0x12345), (255, 0xfffff)] {
+            let header = Ipv6::new(
+                traffic_class,
+                flow_label,
+                65535,
+                protocol::UDP,
+                255,
+                [1; 16],
+                [2; 16],
+            )?;
+            assert_eq!(header.version(), 6);
+            assert_eq!(header.traffic_class(), traffic_class);
+            assert_eq!(header.flow_label(), flow_label);
+            let bytes = header.as_bytes();
+            let theirs = etherparse::Ipv6HeaderSlice::from_slice(&bytes)
+                .map_err(|_| Error::Cut)?
+                .to_header();
+            assert_eq!(theirs.traffic_class, traffic_class);
+            assert_eq!(theirs.flow_label.value(), flow_label);
+            assert_eq!(theirs.payload_length, 65535);
+            assert_eq!(theirs.next_header.0, protocol::UDP);
+            assert_eq!(theirs.hop_limit, 255);
+            assert_eq!(theirs.source, [1; 16]);
+            assert_eq!(theirs.destination, [2; 16]);
+            let mut joined = std::vec::Vec::from(bytes);
+            joined.extend([42; 3]);
+            let (found, rest) = Ipv6::parse(&joined)?;
+            assert_eq!(found, header);
+            assert_eq!(rest, &[42; 3]);
+            for cut in 0..bytes.len() {
+                assert_eq!(Ipv6::parse(&bytes[..cut]), Err(Error::Cut));
+            }
+            for version in (0u8..16).filter(|v| *v != 6) {
+                let mut other = bytes;
+                other[0] = (version << 4) | (other[0] & 15);
+                assert_eq!(Ipv6::parse(&other), Err(Error::Version));
+            }
+        }
+        assert_eq!(
+            Ipv6::new(0, 0x10_0000, 0, protocol::UDP, 0, [0; 16], [0; 16]),
+            Err(Error::Length)
         );
-        let mut invalid = header;
-        invalid.prefix.version = 4;
-        assert!(Ipv6::emitter(&invalid, &[]).is_err());
-        invalid.prefix.version = 6;
-        invalid.prefix.flow_label = 0x100000;
-        assert!(Ipv6::emitter(&invalid, &[]).is_err());
         Ok(())
     }
 
