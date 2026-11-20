@@ -1,9 +1,10 @@
 import LinkEthRead
+import Library
 import LinkWire
 import LinkEthFacts
 
 open Aeneas Aeneas.Std Result
-open fictionet_codec fictionet_proto_link CodecInputProofs Wire CodecMeaning
+open fictionet_codec fictionet_proto_link Wire LinkPz
 
 namespace LinkEthDecode
 
@@ -50,29 +51,19 @@ theorem reserved_vid (v : U16) : v &&& 4095#u16 = 4095#u16 ↔
   change v.val &&& (2^12 - 1) = 4095 ↔ v.val % 4096 = 4095
   rw [Nat.and_two_pow_sub_one_eq_mod]
 
-theorem word_val (l : Bytes) :
-    (uintOf .U16 (beNat (l.take 2))).val = beNat (l.take 2) := by
-  rw [uintOf_val]
-  apply Nat.mod_eq_of_lt
-  have := Nat.lt_of_lt_of_le (beNat_lt (l.take 2))
-    (Nat.pow_le_pow_right (show 1 ≤ 256 by omega) (show (l.take 2).length ≤ 2 by simp))
-  simpa [UScalarTy.numBits] using this
-
-theorem header_meaning (l : Bytes) (hl : 14 ≤ l.length) :
-    mac (Ethernet.headerValue l hl).destination = Link.Eth.macAt (l.map Link.ofWire) 0 ∧
-    mac (Ethernet.headerValue l hl).source = Link.Eth.macAt (l.map Link.ofWire) 6 ∧
-    (Ethernet.headerValue l hl).length_type.val = Link.be16At (l.map Link.ofWire) 12 := by
-  refine ⟨?_, ?_, ?_⟩
+theorem header_meaning (l : Bytes) :
+    mac (LinkEthRead.headerValue l).destination = Link.Eth.macAt (l.map Link.ofWire) 0 ∧
+    mac (LinkEthRead.headerValue l).source = Link.Eth.macAt (l.map Link.ofWire) 6 ∧
+    (num16 (LinkEthRead.headerValue l).length_type).val = Link.be16At (l.map Link.ofWire) 12 := by
+  refine ⟨?_, ?_, be16_at l 12⟩
   · apply Vector.ext
     intro i hi
-    simp [mac, Ethernet.headerValue, Link.Eth.macAt, List.getD_eq_getElem?_getD]
-    cases l[i]? <;> rfl
+    simp only [mac, LinkEthRead.headerValue, Link.Eth.macAt, Vector.getElem_ofFn, Std.Array.make]
+    interval_cases i <;> simp [ofWire_getD]
   · apply Vector.ext
     intro i hi
-    simp [mac, Ethernet.headerValue, Link.Eth.macAt, List.getD_eq_getElem?_getD]
-    cases l[6 + i]? <;> rfl
-  · simp only [Ethernet.headerValue, word_val]
-    exact LinkWire.be16_slice l 12 (by omega)
+    simp only [mac, LinkEthRead.headerValue, Link.Eth.macAt, Vector.getElem_ofFn, Std.Array.make]
+    interval_cases i <;> simp [ofWire_getD]
 
 theorem payload_spec (b : Bytes) (lt : U16) (tagged : Bool) (n : Usize) (hn : n.val = b.length) :
     ∃ out, ethernet.payload lt tagged n = ok out ∧ resultPayload b out =
@@ -146,21 +137,20 @@ theorem payload_spec (b : Bytes) (lt : U16) (tagged : Bool) (n : Usize) (hn : n.
 
 #print axioms payload_spec
 
-theorem tag_meaning (l : Bytes) (hl : 18 ≤ l.length) :
-    tci (LinkEthTag.tagValue (l.drop 14)).control =
+theorem tag_meaning (l : Bytes) :
+    tci (num16 (LinkEthTag.tagValue (l.drop 14)).control) =
       Link.Eth.tciOf (Link.byteAt (l.map Link.ofWire) 14) (Link.byteAt (l.map Link.ofWire) 15) ∧
-    (LinkEthTag.tagValue (l.drop 14)).length_type.val = Link.be16At (l.map Link.ofWire) 16 := by
-  have hv : (LinkEthTag.tagValue (l.drop 14)).control.val = Link.be16At (l.map Link.ofWire) 14 := by
-    simp only [LinkEthTag.tagValue, word_val]
-    exact LinkWire.be16_slice l 14 (by omega)
+    (num16 (LinkEthTag.tagValue (l.drop 14)).length_type).val = Link.be16At (l.map Link.ofWire) 16 := by
+  have hv : (num16 (LinkEthTag.tagValue (l.drop 14)).control).val =
+      Link.be16At (l.map Link.ofWire) 14 := by
+    simpa only [LinkEthTag.tagValue, drop_getElem!] using be16_at l 14
   constructor
   · simp only [tci, hv, Link.be16At, Nat.reduceAdd]
     have hb : Link.byteAt (l.map Link.ofWire) 15 < 256 := by
       rw [LinkWire.byteAt_map]
       exact val_lt _
     congr 1 <;> omega
-  · simp only [LinkEthTag.tagValue, word_val, List.drop_drop]
-    exact LinkWire.be16_slice l 16 (by omega)
+  · simpa only [LinkEthTag.tagValue, drop_getElem!] using be16_at l 16
 
 /-- Every Rust input slice returns the envelope-capacity result allowed
 by the whole-frame wire specification, including every malformed input. -/
@@ -177,11 +167,11 @@ theorem decode_refines (sl : Slice U8) :
       · simp [resultOf, err, Link.Eth.decode, Link.Eth.decodeFor, Link.Eth.minFrameNoFcs,
           Link.Eth.FrameLimit.withoutFcs, hs, hl]
     · have hh := LinkEthRead.header_spec sl (by omega)
-      obtain ⟨hd, hsrc, hlt⟩ := header_meaning sl.val (by omega)
+      obtain ⟨hd, hsrc, hlt⟩ := header_meaning sl.val
       simp only [ethernet.decode, show ¬Slice.len sl < 60#usize from hs,
-        show ¬Slice.len sl > 1996#usize from hl, ↓reduceIte, hh, bind_ok,
+        show ¬Slice.len sl > 1996#usize from hl, ↓reduceIte, hh, bind_ok, Pz.u16_get,
         core.result.Result.Insts.CoreOpsTry.branch]
-      by_cases ht : (Ethernet.headerValue sl.val (by omega)).length_type = 33024#u16
+      by_cases ht : num16 (LinkEthRead.headerValue sl.val).length_type = 33024#u16
       · simp only [ht, ↓reduceIte]
         let rest := sl.drop 14#usize
         have hrest : core.slice.index.Slice.index (core.slice.index.SliceIndexRangeFromUsizeSlice U8)
@@ -190,21 +180,21 @@ theorem decode_refines (sl : Slice U8) :
             show 14 ≤ sl.val.length by omega, rest]
         rw [hrest, bind_ok, LinkEthRead.tag_spec rest (by simp [rest]; omega), bind_ok]
         simp only [lift, bind_ok]
-        obtain ⟨htc, htt⟩ := tag_meaning sl.val (by omega)
+        obtain ⟨htc, htt⟩ := tag_meaning sl.val
         have htags : Link.be16At (sl.val.map Link.ofWire) 12 = 0x8100 := by
           rw [←hlt, ht]; rfl
         rw [LinkEthFacts.tagged _ (by simp; omega) (by simp; omega) htags]
-        have htc' : tci (LinkEthTag.tagValue rest.val).control =
+        have htc' : tci (num16 (LinkEthTag.tagValue rest.val).control) =
             Link.Eth.tciOf (Link.byteAt (sl.val.map Link.ofWire) 14) (Link.byteAt (sl.val.map Link.ofWire) 15) := by
           simpa [rest, Slice.drop] using htc
-        have htt' : (LinkEthTag.tagValue rest.val).length_type.val = Link.be16At (sl.val.map Link.ofWire) 16 := by
+        have htt' : (num16 (LinkEthTag.tagValue rest.val).length_type).val = Link.be16At (sl.val.map Link.ofWire) 16 := by
           simpa [rest, Slice.drop] using htt
         rw [← htc']
-        by_cases hr : (LinkEthTag.tagValue rest.val).control &&& 4095#u16 = 4095#u16
+        by_cases hr : num16 (LinkEthTag.tagValue rest.val).control &&& 4095#u16 = 4095#u16
         · refine ⟨.Err .ReservedVid, by simp [hr], ?_⟩
           simp [resultOf, err, (reserved_vid _).mp hr]
         · simp only [hr, ↓reduceIte, (reserved_vid _).not.mp hr]
-          obtain ⟨p, hp, hv⟩ := payload_spec sl.val (LinkEthTag.tagValue rest.val).length_type true
+          obtain ⟨p, hp, hv⟩ := payload_spec sl.val (num16 (LinkEthTag.tagValue rest.val).length_type) true
             (Slice.len sl) rfl
           rw [hp, bind_ok]
           have hv' : resultPayload sl.val p = LinkEthFacts.client (sl.val.map Link.ofWire) 18
@@ -212,8 +202,8 @@ theorem decode_refines (sl : Slice U8) :
             simpa only [hs, ↓reduceIte, htt', LinkEthFacts.client, List.map_drop, List.length_map] using hv
           rw [← hv']
           cases p with
-          | Ok p => exact ⟨.Ok ⟨(Ethernet.headerValue sl.val (by omega)).destination,
-              (Ethernet.headerValue sl.val (by omega)).source, some (LinkEthTag.tagValue rest.val).control, p⟩,
+          | Ok p => exact ⟨.Ok ⟨(LinkEthRead.headerValue sl.val).destination,
+              (LinkEthRead.headerValue sl.val).source, some (num16 (LinkEthTag.tagValue rest.val).control), p⟩,
               by simp [bind_ok], by simp [resultOf, frameOf, hd, hsrc, resultPayload, Except.map]⟩
           | Err e => exact ⟨.Err e, by simp [bind_ok, core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from], rfl⟩
       · simp only [ht, ↓reduceIte]
@@ -223,7 +213,7 @@ theorem decode_refines (sl : Slice U8) :
           apply UScalar.eq_of_val_eq
           rw [hlt, h]; rfl
         rw [LinkEthFacts.untagged _ (by simp; omega) (by simp; omega) htags]
-        obtain ⟨p, hp, hv⟩ := payload_spec sl.val (Ethernet.headerValue sl.val (by omega)).length_type false
+        obtain ⟨p, hp, hv⟩ := payload_spec sl.val (num16 (LinkEthRead.headerValue sl.val).length_type) false
           (Slice.len sl) rfl
         rw [hp, bind_ok]
         have hv' : resultPayload sl.val p = LinkEthFacts.client (sl.val.map Link.ofWire) 14
@@ -231,8 +221,8 @@ theorem decode_refines (sl : Slice U8) :
           simpa only [hs, Bool.false_eq_true, ↓reduceIte, hlt, LinkEthFacts.client, List.map_drop, List.length_map] using hv
         rw [← hv']
         cases p with
-        | Ok p => exact ⟨.Ok ⟨(Ethernet.headerValue sl.val (by omega)).destination,
-            (Ethernet.headerValue sl.val (by omega)).source, none, p⟩,
+        | Ok p => exact ⟨.Ok ⟨(LinkEthRead.headerValue sl.val).destination,
+            (LinkEthRead.headerValue sl.val).source, none, p⟩,
             by simp [bind_ok], by simp [resultOf, frameOf, hd, hsrc, resultPayload, Except.map]⟩
         | Err e => exact ⟨.Err e, by simp [bind_ok, core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from], rfl⟩
 

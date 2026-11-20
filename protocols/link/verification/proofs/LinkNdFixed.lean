@@ -1,652 +1,251 @@
-import FictionetProtoLink
-import CodecMeaning.Emit
-import CodecMeaning.Fields
-import CodecMeaning.Checksum
-import LinkNdSolicitation
-import LinkNdAdvertisement
-import LinkNdNeighbor
-import LinkNdRedirect
+import LinkPz
 import LinkNdValidate
-import LinkWire
+import CodecMeaning.Checksum
+import CodecMeaning.Uint
+
+/-! # The fixed ND headers
+
+The four fixed headers are `fictionet-pz` structs (`protocols/link/src/ndp/fixed.rs`).
+`whole` reads the one a message starts with straight from the slice; the
+byte path (`Fixed::byte`) gathers the same octets one at a time and then
+calls `whole` on them. This file proves:
+
+* `whole_take`: `whole` reads only the header's own octets;
+* `whole_agrees`: what `whole` reads from a slice, the byte path reads
+  taking the same octets one at a time from `Start`;
+* the meaning of each header against RFC 4861's message bodies
+  (`solicitation_semantic`, `advertisement_semantic`, `neighbor_ns_semantic`,
+  `neighbor_na_semantic`, `redirect_semantic`);
+* `emit_spec`: what `emit` writes. -/
 
 open Aeneas Aeneas.Std Result
-open fictionet_proto_link
-open fictionet_codec CodecInputProofs Wire CodecMeaning
+open fictionet_proto_link Wire LinkPz
 
 namespace LinkNdFixed
 
 attribute [local simp] Library.result_branch_ok Library.result_branch_err
   Library.result_residual_same
 
-local notation "SolicitationLayout" =>
-  ndp.fixed.Solicitation.Insts.Fictionet_codecLayoutLayoutASolicitationFlawRecordSolicitationFlawSeenPartsSeqPutUintBe1SeqPutUintBe1SeqPutUintBe2PutUintBe4Flaw
-local notation "AdvertisementLayout" =>
-  ndp.fixed.Advertisement.Insts.Fictionet_codecLayoutLayoutAAdvertisementFlawRecordAdvertisementFlawSeenPartsSeqPutUintBe1SeqPutUintBe1SeqPutUintBe2SeqPutUintBe1SeqPutUintBe1SeqPutUintBe2SeqPutUintBe4PutUintBe4Flaw
-local notation "NeighborLayout" =>
-  ndp.fixed.Neighbor.Insts.Fictionet_codecLayoutLayoutANeighborFlawRecordNeighborFlawSeenPartsSeqPutUintBe1SeqPutUintBe1SeqPutUintBe2SeqPutUintBe4PutArray16Flaw
-local notation "RedirectLayout" =>
-  ndp.fixed.Redirect.Insts.Fictionet_codecLayoutLayoutARedirectFlawRecordRedirectFlawSeenPartsSeqPutUintBe1SeqPutUintBe1SeqPutUintBe2SeqPutUintBe4SeqPutArray16PutArray16Flaw
-local notation "SolicitationWires" =>
-  ndp.fixed.Solicitation.Insts.Fictionet_codecLayoutWritesPairU8PairU8PairIntU16BePairIntU32BeTupleFlawSeenPartsPairU8PairU8PairU16PairU32Tuple
-local notation "SolicitationFields" =>
-  ndp.fixed.Solicitation.Insts.Fictionet_codecLayoutFieldsFlawSeenParts
-local notation "AdvertisementWires" =>
-  ndp.fixed.Advertisement.Insts.Fictionet_codecLayoutWritesPairU8PairU8PairIntU16BePairU8PairU8PairIntU16BePairIntU32BePairIntU32BeTupleFlawSeenPartsPairU8PairU8PairU16PairU8PairU8PairU16PairU32PairU32Tuple
-local notation "AdvertisementFields" =>
-  ndp.fixed.Advertisement.Insts.Fictionet_codecLayoutFieldsFlawSeenParts
-local notation "NeighborWires" =>
-  ndp.fixed.Neighbor.Insts.Fictionet_codecLayoutWritesPairU8PairU8PairIntU16BePairIntU32BePairArrayU816TupleFlawSeenPartsPairU8PairU8PairU16PairU32PairArrayU816Tuple
-local notation "NeighborFields" =>
-  ndp.fixed.Neighbor.Insts.Fictionet_codecLayoutFieldsFlawSeenParts
-local notation "RedirectWires" =>
-  ndp.fixed.Redirect.Insts.Fictionet_codecLayoutWritesPairU8PairU8PairIntU16BePairIntU32BePairArrayU816PairArrayU816TupleFlawSeenPartsPairU8PairU8PairU16PairU32PairArrayU816PairArrayU816Tuple
-local notation "RedirectFields" =>
-  ndp.fixed.Redirect.Insts.Fictionet_codecLayoutFieldsFlawSeenParts
+/-! ## Blocks of octets -/
 
-def solicitationBytes (v : ndp.fixed.Solicitation) : Wire.Bytes :=
-  beBytes 1 v.kind.val ++ (beBytes 1 v.code.val ++
-    (beBytes 2 v.checksum.val ++ beBytes 4 v.reserved.val))
+/-- The first `N` octets of `l`, padded with zeros: the block a struct of
+`N` octets is read from. -/
+def pad (N : Usize) (l : List U8) : Std.Array U8 N :=
+  Std.Array.make N ((l ++ List.replicate N.val 0#u8).take N.val) (by
+    simp only [List.length_take, List.length_append, List.length_replicate]; omega)
 
-theorem solicitation_emitter (v : ndp.fixed.Solicitation) (bytes : Slice U8) :
-    EmitsAs (SolicitationLayout).emitEmitInst ((SolicitationLayout).emitter v bytes)
-      (.Ok (solicitationBytes v)) := by
-  have h := emits_cons _ id (from_same _) _ _ v.kind _ bytes _ _
-    (u8_emitter v.kind bytes)
-    (emits_cons _ id (from_same _) _ _ v.code _ bytes _ _
-      (u8_emitter v.code bytes)
-      (emits_cons _ id (from_same _) _ _ v.checksum _ bytes _ _
-        (int16_be_emitter v.checksum bytes)
-        (emits_last _ id (from_same _) _ v.reserved bytes _
-          (int32_be_emitter v.reserved bytes))))
-  simp only [mapRefusal, thenOutcome] at h
-  show EmitsAs _
-    (ndp.fixed.Solicitation.Insts.Fictionet_codecLayoutLayoutASolicitationFlawRecordSolicitationFlawSeenPartsSeqPutUintBe1SeqPutUintBe1SeqPutUintBe2PutUintBe4Flaw.emitter v bytes) _
-  unfold ndp.fixed.Solicitation.Insts.Fictionet_codecLayoutLayoutASolicitationFlawRecordSolicitationFlawSeenPartsSeqPutUintBe1SeqPutUintBe1SeqPutUintBe2PutUintBe4Flaw.emitter
-  simp only [ndp.fixed.Solicitation.Insts.Fictionet_codecLayoutWritesPairU8PairU8PairIntU16BePairIntU32BeTupleFlawSeenPartsPairU8PairU8PairU16PairU32Tuple.values,
-    bind_ok]
-  exact h
+theorem pad_val_eq (N : Usize) (l : List U8) :
+    (pad N l).val = (l ++ List.replicate N.val 0#u8).take N.val := by
+  unfold pad; exact Std.Array.make_val _ _ _
 
-def advertisementBytes (v : ndp.fixed.Advertisement) : Wire.Bytes :=
-  beBytes 1 v.kind.val ++ (beBytes 1 v.code.val ++
-    (beBytes 2 v.checksum.val ++ (beBytes 1 v.hop_limit.val ++
-    (beBytes 1 v.flags.val ++ (beBytes 2 v.lifetime.val ++
-    (beBytes 4 v.reachable.val ++ beBytes 4 v.retrans.val))))))
+theorem pad_val (N : Usize) (l : List U8) (h : N.val ≤ l.length) :
+    (pad N l).val = l.take N.val := by
+  rw [pad_val_eq, List.take_append_of_le_length h]
 
-theorem advertisement_emitter (v : ndp.fixed.Advertisement) (bytes : Slice U8) :
-    EmitsAs (AdvertisementLayout).emitEmitInst ((AdvertisementLayout).emitter v bytes)
-      (.Ok (advertisementBytes v)) := by
-  have h := emits_cons _ id (from_same _) _ _ v.kind _ bytes _ _
-    (u8_emitter v.kind bytes)
-    (emits_cons _ id (from_same _) _ _ v.code _ bytes _ _
-      (u8_emitter v.code bytes)
-      (emits_cons _ id (from_same _) _ _ v.checksum _ bytes _ _
-        (int16_be_emitter v.checksum bytes)
-        (emits_cons _ id (from_same _) _ _ v.hop_limit _ bytes _ _
-          (u8_emitter v.hop_limit bytes)
-          (emits_cons _ id (from_same _) _ _ v.flags _ bytes _ _
-            (u8_emitter v.flags bytes)
-            (emits_cons _ id (from_same _) _ _ v.lifetime _ bytes _ _
-              (int16_be_emitter v.lifetime bytes)
-              (emits_cons _ id (from_same _) _ _ v.reachable _ bytes _ _
-                (int32_be_emitter v.reachable bytes)
-                (emits_last _ id (from_same _) _ v.retrans bytes _
-                  (int32_be_emitter v.retrans bytes))))))))
-  simp only [mapRefusal, thenOutcome] at h
-  show EmitsAs _
-    (ndp.fixed.Advertisement.Insts.Fictionet_codecLayoutLayoutAAdvertisementFlawRecordAdvertisementFlawSeenPartsSeqPutUintBe1SeqPutUintBe1SeqPutUintBe2SeqPutUintBe1SeqPutUintBe1SeqPutUintBe2SeqPutUintBe4PutUintBe4Flaw.emitter v bytes) _
-  unfold ndp.fixed.Advertisement.Insts.Fictionet_codecLayoutLayoutAAdvertisementFlawRecordAdvertisementFlawSeenPartsSeqPutUintBe1SeqPutUintBe1SeqPutUintBe2SeqPutUintBe1SeqPutUintBe1SeqPutUintBe2SeqPutUintBe4PutUintBe4Flaw.emitter
-  simp only [ndp.fixed.Advertisement.Insts.Fictionet_codecLayoutWritesPairU8PairU8PairIntU16BePairU8PairU8PairIntU16BePairIntU32BePairIntU32BeTupleFlawSeenPartsPairU8PairU8PairU16PairU8PairU8PairU16PairU32PairU32Tuple.values,
-    bind_ok]
-  exact h
+theorem pad_take (N : Usize) (l : List U8) (n : Nat) (h : N.val ≤ n) :
+    pad N (l.take n) = pad N l := by
+  apply Std.Array.ext
+  rw [pad_val_eq, pad_val_eq]
+  by_cases hl : l.length ≤ n
+  · rw [List.take_of_length_le hl]
+  · have h1 : N.val ≤ (l.take n).length := by simp; omega
+    rw [List.take_append_of_le_length h1, List.take_append_of_le_length (by simp at h1; omega),
+      List.take_take, Nat.min_eq_left h]
 
-def neighborBytes (v : ndp.fixed.Neighbor) : Wire.Bytes :=
-  beBytes 1 v.kind.val ++ (beBytes 1 v.code.val ++
-    (beBytes 2 v.checksum.val ++ (beBytes 4 v.flags.val ++ v.target.val)))
+theorem pad_get (N : Usize) (l : List U8) (i : Nat) (hi : i < N.val) (hl : N.val ≤ l.length) :
+    (pad N l).val[i]! = l[i]! := by
+  rw [pad_val N l hl]
+  exact Pz.take_get _ _ _ hi
 
-theorem neighbor_emitter (v : ndp.fixed.Neighbor) (bytes : Slice U8) :
-    EmitsAs (NeighborLayout).emitEmitInst ((NeighborLayout).emitter v bytes)
-      (.Ok (neighborBytes v)) := by
-  have h := emits_cons _ id (from_same _) _ _ v.kind _ bytes _ _
-    (u8_emitter v.kind bytes)
-    (emits_cons _ id (from_same _) _ _ v.code _ bytes _ _
-      (u8_emitter v.code bytes)
-      (emits_cons _ id (from_same _) _ _ v.checksum _ bytes _ _
-        (int16_be_emitter v.checksum bytes)
-        (emits_cons _ id (from_same _) _ _ v.flags _ bytes _ _
-          (int32_be_emitter v.flags bytes)
-          (emits_last _ id (from_same _) _ v.target bytes _
-            (array_emitter v.target bytes)))))
-  simp only [mapRefusal, thenOutcome] at h
-  show EmitsAs _
-    (ndp.fixed.Neighbor.Insts.Fictionet_codecLayoutLayoutANeighborFlawRecordNeighborFlawSeenPartsSeqPutUintBe1SeqPutUintBe1SeqPutUintBe2SeqPutUintBe4PutArray16Flaw.emitter v bytes) _
-  unfold ndp.fixed.Neighbor.Insts.Fictionet_codecLayoutLayoutANeighborFlawRecordNeighborFlawSeenPartsSeqPutUintBe1SeqPutUintBe1SeqPutUintBe2SeqPutUintBe4PutArray16Flaw.emitter
-  simp only [ndp.fixed.Neighbor.Insts.Fictionet_codecLayoutWritesPairU8PairU8PairIntU16BePairIntU32BePairArrayU816TupleFlawSeenPartsPairU8PairU8PairU16PairU32PairArrayU816Tuple.values,
-    bind_ok]
-  exact h
+theorem headOf_pad (N : Usize) (s : Slice U8) (h : ¬ s.length < N.val) :
+    Pz.headOf N s h = pad N s.val := by
+  apply Std.Array.ext
+  rw [Pz.headOf_val, pad_val N s.val (by simp [Slice.length] at h; omega)]
 
-def redirectBytes (v : ndp.fixed.Redirect) : Wire.Bytes :=
-  beBytes 1 v.kind.val ++ (beBytes 1 v.code.val ++
-    (beBytes 2 v.checksum.val ++ (beBytes 4 v.reserved.val ++
-    (v.target.val ++ v.destination.val))))
+/-- `read_from_prefix`: `Err` below `N` octets, else the struct read from
+the padded block. -/
+theorem read_pad {T : Type} (N : Usize) (f : Std.Array U8 N → T) (s : Slice U8) :
+    Pz.readOf N f s =
+      if s.val.length < N.val then .Err () else .Ok (f (pad N s.val), s.drop N) := by
+  rw [LinkPz.readOf_eq]
+  by_cases h : s.val.length < N.val
+  · simp [h]
+  · simp [h, headOf_pad]
 
-theorem redirect_emitter (v : ndp.fixed.Redirect) (bytes : Slice U8) :
-    EmitsAs (RedirectLayout).emitEmitInst ((RedirectLayout).emitter v bytes)
-      (.Ok (redirectBytes v)) := by
-  have h := emits_cons _ id (from_same _) _ _ v.kind _ bytes _ _
-    (u8_emitter v.kind bytes)
-    (emits_cons _ id (from_same _) _ _ v.code _ bytes _ _
-      (u8_emitter v.code bytes)
-      (emits_cons _ id (from_same _) _ _ v.checksum _ bytes _ _
-        (int16_be_emitter v.checksum bytes)
-        (emits_cons _ id (from_same _) _ _ v.reserved _ bytes _ _
-          (int32_be_emitter v.reserved bytes)
-          (emits_cons _ id (from_same _) _ _ v.target _ bytes _ _
-            (array_emitter v.target bytes)
-            (emits_last _ id (from_same _) _ v.destination bytes _
-              (array_emitter v.destination bytes))))))
-  simp only [mapRefusal, thenOutcome] at h
-  show EmitsAs _
-    (ndp.fixed.Redirect.Insts.Fictionet_codecLayoutLayoutARedirectFlawRecordRedirectFlawSeenPartsSeqPutUintBe1SeqPutUintBe1SeqPutUintBe2SeqPutUintBe4SeqPutArray16PutArray16Flaw.emitter v bytes) _
-  unfold ndp.fixed.Redirect.Insts.Fictionet_codecLayoutLayoutARedirectFlawRecordRedirectFlawSeenPartsSeqPutUintBe1SeqPutUintBe1SeqPutUintBe2SeqPutUintBe4SeqPutArray16PutArray16Flaw.emitter
-  simp only [ndp.fixed.Redirect.Insts.Fictionet_codecLayoutWritesPairU8PairU8PairIntU16BePairIntU32BePairArrayU816PairArrayU816TupleFlawSeenPartsPairU8PairU8PairU16PairU32PairArrayU816PairArrayU816Tuple.values,
-    bind_ok]
-  exact h
+theorem fixed_max : ndp.fixed.FIXED_MAX = 40#usize := by
+  unfold ndp.fixed.FIXED_MAX; rfl
+
+/-- The fixed header's size for each first octet; 0 for any other type. -/
+theorem size_spec (k : U8) : ∃ sz : Usize, ndp.fixed.size k = ok sz ∧
+    (sz.val = 0 ∨ (8 ≤ sz.val ∧ sz.val ≤ 40)) := by
+  unfold ndp.fixed.size
+  split <;> simp [fixed_max]
+
+/-! ## `whole` reads only the header's octets -/
+
+/-- `whole` on `l.take n` is `whole` on `l` once `n` covers the header the
+first octet names. -/
+theorem whole_take (s t : Slice U8) (n : Nat) (ht : t.val = s.val.take n) (k : U8)
+    (hk : s.val.head? = some k) (sz : Usize) (hs : ndp.fixed.size k = ok sz)
+    (hn : sz.val ≤ n) (h1 : 1 ≤ n) :
+    ndp.fixed.whole t = ndp.fixed.whole s := by
+  obtain ⟨tail, hst⟩ : ∃ tail, s.val = k :: tail := by
+    cases h : s.val with
+    | nil => simp [h] at hk
+    | cons a tail => simp [h] at hk; exact ⟨tail, by rw [hk]⟩
+  have htv : t.val = k :: tail.take (n - 1) := by
+    rw [ht, hst]; cases n with
+    | zero => omega
+    | succ m => simp
+  have hlen : ∀ N : Nat, N ≤ n → (t.val.length < N ↔ s.val.length < N) := by
+    intro N hN
+    rw [ht, List.length_take]; omega
+  have hpad : ∀ N : Usize, N.val ≤ n → pad N t.val = pad N s.val := by
+    intro N hN; rw [ht, pad_take N s.val n hN]
+  unfold ndp.fixed.whole
+  have hne_t : ¬ (t.length = 0) := by simp [Slice.length, htv]
+  have hne_s : ¬ (s.length = 0) := by simp [Slice.length, hst]
+  have hidx_t : Slice.index_usize t 0#usize = ok k := by simp [Slice.index_usize, htv]
+  have hidx_s : Slice.index_usize s 0#usize = ok k := by simp [Slice.index_usize, hst]
+  simp only [core.slice.Slice.is_empty, bind_ok, hne_t, hne_s, decide_false, Bool.false_eq_true,
+    ↓reduceIte, hidx_t, hidx_s]
+  unfold ndp.fixed.size at hs
+  split at hs
+  all_goals simp only [ok.injEq] at hs
+  all_goals subst hs
+  all_goals try simp only [fixed_max] at hn ⊢
+  all_goals try simp only [ndp.fixed.Solicitation.read_from_prefix_eq,
+    ndp.fixed.Advertisement.read_from_prefix_eq, ndp.fixed.Neighbor.read_from_prefix_eq,
+    ndp.fixed.Redirect.read_from_prefix_eq, read_pad]
+  all_goals try simp only [hlen _ hn, hpad _ hn]
+  all_goals try split_ifs
+  all_goals try simp only [bind_ok]
+  all_goals rfl
+
+#print axioms whole_take
+
+/-! ## What each header means (RFC 4861 sections 4.1 to 4.5) -/
 
 theorem finish_spec (code : U8) (header : ndp.Header) :
-    ndp.fixed.finish code header = ok
-      (if code.val = 0 then .Ok (some header) else .Err .Code) := by
-  by_cases h : code.val = 0 <;> simp [ndp.fixed.finish, UScalar.eq_equiv, h]
+    ndp.fixed.finish code header =
+      ok (if code.val = 0 then .Ok (some header) else .Err .Code) := by
+  unfold ndp.fixed.finish
+  by_cases h : code.val = 0
+  · have : code = 0#u8 := UScalar.eq_of_val_eq (by simpa using h)
+    simp [this]
+  · have : code ≠ 0#u8 := fun he => h (by simp [he])
+    simp [this, h]
 
-theorem fixed_solicitation_none
-    (p p' : layout.Record ndp.fixed.Solicitation error.Flaw
-      ndp.fixed.Solicitation.CODEC.Seen ndp.fixed.Solicitation.CODEC.Parts)
-    (byte : U8)
-    (h : ndp.fixed.read
-      (layout.Record.Insts.Fictionet_codecParseParse SolicitationWires)
-      (layout.Record.Insts.Fictionet_codecParseBytewise SolicitationFields)
-      p byte = ok (.Ok none, p')) :
-    ndp.fixed.Fixed.byte (.Solicitation p) byte =
-      ok (.Ok none, .Solicitation p') := by
-  simp [ndp.fixed.Fixed.byte, h]
+def advertisementHeader (w : ndp.fixed.Advertisement) : ndp.Header :=
+  .RouterAdvertisement w.hop_limit (w.flags &&& 128#u8 != 0#u8) (w.flags &&& 64#u8 != 0#u8)
+    (num16 w.lifetime) (num32 w.reachable) (num32 w.retrans)
 
-theorem fixed_solicitation_last
-    (p p' : layout.Record ndp.fixed.Solicitation error.Flaw
-      ndp.fixed.Solicitation.CODEC.Seen ndp.fixed.Solicitation.CODEC.Parts)
-    (byte : U8) (wire : ndp.fixed.Solicitation)
-    (h : ndp.fixed.read
-      (layout.Record.Insts.Fictionet_codecParseParse SolicitationWires)
-      (layout.Record.Insts.Fictionet_codecParseBytewise SolicitationFields)
-      p byte = ok (.Ok (some wire), p')) :
-    ndp.fixed.Fixed.byte (.Solicitation p) byte =
-      ok (if wire.code.val = 0 then .Ok (some .RouterSolicitation) else .Err .Code,
-        .Solicitation p') := by
-  simp [ndp.fixed.Fixed.byte, h, finish_spec]
+def neighborHeader (w : ndp.fixed.Neighbor) : ndp.Header :=
+  let target := core.num.U128.from_be_bytes w.target
+  if w.kind = ndp.kind.NEIGHBOR_SOLICITATION then .NeighborSolicitation target
+  else .NeighborAdvertisement (num32 w.flags &&& 2147483648#u32 != 0#u32)
+    (num32 w.flags &&& 1073741824#u32 != 0#u32) (num32 w.flags &&& 536870912#u32 != 0#u32)
+    target
 
-theorem fixed_solicitation_cut
-    (p p' : layout.Record ndp.fixed.Solicitation error.Flaw
-      ndp.fixed.Solicitation.CODEC.Seen ndp.fixed.Solicitation.CODEC.Parts)
-    (byte : U8)
-    (h : ndp.fixed.read
-      (layout.Record.Insts.Fictionet_codecParseParse SolicitationWires)
-      (layout.Record.Insts.Fictionet_codecParseBytewise SolicitationFields)
-      p byte = ok (.Err .Cut, p')) :
-    ndp.fixed.Fixed.byte (.Solicitation p) byte =
-      ok (.Err .Cut, .Solicitation p') := by
-  simp [ndp.fixed.Fixed.byte, h]
+def redirectHeader (w : ndp.fixed.Redirect) : ndp.Header :=
+  .Redirect (core.num.U128.from_be_bytes w.target) (core.num.U128.from_be_bytes w.destination)
 
-def solicitationResult :
-    core.result.Result (Option ndp.fixed.Solicitation) ndp.Error →
-      core.result.Result (Option ndp.Header) ndp.Error
-  | .Ok none => .Ok none
-  | .Ok (some wire) =>
-    if wire.code.val = 0 then .Ok (some .RouterSolicitation) else .Err .Code
-  | .Err error => .Err error
+theorem advertisement_spec (w : ndp.fixed.Advertisement) :
+    ndp.fixed.advertisement w =
+      ok (if w.code.val = 0 then .Ok (some (advertisementHeader w)) else .Err .Code) := by
+  simp [ndp.fixed.advertisement, lift, Pz.u16_get, Pz.u32_get, finish_spec, advertisementHeader]
 
-theorem fixed_solicitation_branch
-    (p p' : layout.Record ndp.fixed.Solicitation error.Flaw
-      ndp.fixed.Solicitation.CODEC.Seen ndp.fixed.Solicitation.CODEC.Parts)
-    (byte : U8)
-    (r : core.result.Result (Option ndp.fixed.Solicitation) ndp.Error)
-    (h : ndp.fixed.read
-      (layout.Record.Insts.Fictionet_codecParseParse SolicitationWires)
-      (layout.Record.Insts.Fictionet_codecParseBytewise SolicitationFields)
-      p byte = ok (r, p')) :
-    ndp.fixed.Fixed.byte (.Solicitation p) byte =
-      ok (solicitationResult r, .Solicitation p') := by
-  cases r with
-  | Ok value =>
-    cases value with
-    | none => exact fixed_solicitation_none p p' byte h
-    | some wire => simpa [solicitationResult] using fixed_solicitation_last p p' byte wire h
-  | Err error =>
-    simp [ndp.fixed.Fixed.byte, h, solicitationResult]
+theorem neighbor_spec (w : ndp.fixed.Neighbor) :
+    ndp.fixed.neighbor w =
+      ok (if w.code.val = 0 then .Ok (some (neighborHeader w)) else .Err .Code) := by
+  by_cases hk : w.kind = ndp.kind.NEIGHBOR_SOLICITATION <;>
+    simp [ndp.fixed.neighbor, lift, Pz.u32_get, finish_spec, neighborHeader, hk]
 
-def advertisementResult :
-    core.result.Result (Option ndp.fixed.Advertisement) ndp.Error →
-      core.result.Result (Option ndp.Header) ndp.Error
-  | .Ok none => .Ok none
-  | .Ok (some wire) =>
-    if wire.code.val = 0 then
-      .Ok (some (.RouterAdvertisement wire.hop_limit
-        (wire.flags &&& 128#u8 != 0#u8) (wire.flags &&& 64#u8 != 0#u8)
-        wire.lifetime wire.reachable wire.retrans))
-    else .Err .Code
-  | .Err error => .Err error
+theorem redirect_spec (w : ndp.fixed.Redirect) :
+    ndp.fixed.redirect w =
+      ok (if w.code.val = 0 then .Ok (some (redirectHeader w)) else .Err .Code) := by
+  simp [ndp.fixed.redirect, lift, finish_spec, redirectHeader]
 
-theorem fixed_advertisement_branch
-    (p p' : layout.Record ndp.fixed.Advertisement error.Flaw
-      ndp.fixed.Advertisement.CODEC.Seen ndp.fixed.Advertisement.CODEC.Parts)
-    (byte : U8)
-    (r : core.result.Result (Option ndp.fixed.Advertisement) ndp.Error)
-    (h : ndp.fixed.read
-      (layout.Record.Insts.Fictionet_codecParseParse AdvertisementWires)
-      (layout.Record.Insts.Fictionet_codecParseBytewise AdvertisementFields)
-      p byte = ok (r, p')) :
-    ndp.fixed.Fixed.byte (.Advertisement p) byte =
-      ok (advertisementResult r, .Advertisement p') := by
-  cases r with
-  | Ok value =>
-    cases value with
-    | none => simp [ndp.fixed.Fixed.byte, h, advertisementResult]
-    | some wire =>
-      simp [ndp.fixed.Fixed.byte, ndp.fixed.advertisement, h, advertisementResult, finish_spec, lift]
-  | Err error =>
-    simp [ndp.fixed.Fixed.byte, h, advertisementResult]
-
-def neighborResult :
-    core.result.Result (Option ndp.fixed.Neighbor) ndp.Error →
-      Result (core.result.Result (Option ndp.Header) ndp.Error)
-  | .Ok none => ok (.Ok none)
-  | .Ok (some wire) => do
-    let target ← lift (core.num.U128.from_be_bytes wire.target)
-    let header ←
-      if wire.kind = ndp.kind.NEIGHBOR_SOLICITATION then
-        ok (ndp.Header.NeighborSolicitation target)
-      else do
-        let router ← lift (wire.flags &&& 2147483648#u32)
-        let solicited ← lift (wire.flags &&& 1073741824#u32)
-        let overrides ← lift (wire.flags &&& 536870912#u32)
-        ok (ndp.Header.NeighborAdvertisement (router != 0#u32) (solicited != 0#u32)
-          (overrides != 0#u32) target)
-    ndp.fixed.finish wire.code header
-  | .Err error => ok (.Err error)
-
-theorem fixed_neighbor_branch
-    (p p' : layout.Record ndp.fixed.Neighbor error.Flaw
-      ndp.fixed.Neighbor.CODEC.Seen ndp.fixed.Neighbor.CODEC.Parts)
-    (byte : U8)
-    (r : core.result.Result (Option ndp.fixed.Neighbor) ndp.Error)
-    (h : ndp.fixed.read
-      (layout.Record.Insts.Fictionet_codecParseParse NeighborWires)
-      (layout.Record.Insts.Fictionet_codecParseBytewise NeighborFields)
-      p byte = ok (r, p')) :
-    ndp.fixed.Fixed.byte (.Neighbor p) byte =
-      (do
-        let result ← neighborResult r
-        ok (result, .Neighbor p')) := by
-  cases r with
-  | Ok value =>
-    cases value with
-    | none => simp [ndp.fixed.Fixed.byte, h, neighborResult]
-    | some wire =>
-      simp [ndp.fixed.Fixed.byte, ndp.fixed.neighbor, h, neighborResult, lift]
-  | Err error =>
-    simp [ndp.fixed.Fixed.byte, h, neighborResult]
-
-def redirectResult :
-    core.result.Result (Option ndp.fixed.Redirect) ndp.Error →
-      Result (core.result.Result (Option ndp.Header) ndp.Error)
-  | .Ok none => ok (.Ok none)
-  | .Ok (some wire) => do
-    let target ← lift (core.num.U128.from_be_bytes wire.target)
-    let destination ← lift (core.num.U128.from_be_bytes wire.destination)
-    ndp.fixed.finish wire.code (ndp.Header.Redirect target destination)
-  | .Err error => ok (.Err error)
-
-theorem fixed_redirect_branch
-    (p p' : layout.Record ndp.fixed.Redirect error.Flaw
-      ndp.fixed.Redirect.CODEC.Seen ndp.fixed.Redirect.CODEC.Parts)
-    (byte : U8)
-    (r : core.result.Result (Option ndp.fixed.Redirect) ndp.Error)
-    (h : ndp.fixed.read
-      (layout.Record.Insts.Fictionet_codecParseParse RedirectWires)
-      (layout.Record.Insts.Fictionet_codecParseBytewise RedirectFields)
-      p byte = ok (r, p')) :
-    ndp.fixed.Fixed.byte (.Redirect p) byte =
-      (do
-        let result ← redirectResult r
-        ok (result, .Redirect p')) := by
-  cases r with
-  | Ok value =>
-    cases value with
-    | none => simp [ndp.fixed.Fixed.byte, h, redirectResult]
-    | some wire =>
-      simp [ndp.fixed.Fixed.byte, ndp.fixed.redirect, h, redirectResult, lift]
-  | Err error =>
-    simp [ndp.fixed.Fixed.byte, h, redirectResult]
-
-def fixedScan (self : ndp.fixed.Fixed) (byte : U8) :
-    Result (core.result.Result (Option ndp.Header) ndp.Error × ndp.fixed.Fixed) := do
-  match self with
-  | .Start => ok (.Err .Type, .Start)
-  | .Solicitation parser =>
-    let (r, next) ← ndp.fixed.read
-      (layout.Record.Insts.Fictionet_codecParseParse SolicitationWires)
-      (layout.Record.Insts.Fictionet_codecParseBytewise SolicitationFields)
-      parser byte
-    ok (solicitationResult r, .Solicitation next)
-  | .Advertisement parser =>
-    let (r, next) ← ndp.fixed.read
-      (layout.Record.Insts.Fictionet_codecParseParse AdvertisementWires)
-      (layout.Record.Insts.Fictionet_codecParseBytewise AdvertisementFields)
-      parser byte
-    ok (advertisementResult r, .Advertisement next)
-  | .Neighbor parser =>
-    let (r, next) ← ndp.fixed.read
-      (layout.Record.Insts.Fictionet_codecParseParse NeighborWires)
-      (layout.Record.Insts.Fictionet_codecParseBytewise NeighborFields)
-      parser byte
-    let result ← neighborResult r
-    ok (result, .Neighbor next)
-  | .Redirect parser =>
-    let (r, next) ← ndp.fixed.read
-      (layout.Record.Insts.Fictionet_codecParseParse RedirectWires)
-      (layout.Record.Insts.Fictionet_codecParseBytewise RedirectFields)
-      parser byte
-    let result ← redirectResult r
-    ok (result, .Redirect next)
-
-def fixedStep (self : ndp.fixed.Fixed) (byte : U8) :
-    Result (core.result.Result (Option ndp.Header) ndp.Error × ndp.fixed.Fixed) :=
-  match self with
-  | .Start =>
-    match byte with
-    | 133#uscalar => do
-      let parser ← (SolicitationLayout).parser
-      fixedScan (.Solicitation parser) byte
-    | 134#uscalar => do
-      let parser ← (AdvertisementLayout).parser
-      fixedScan (.Advertisement parser) byte
-    | 135#uscalar | 136#uscalar => do
-      let parser ← (NeighborLayout).parser
-      fixedScan (.Neighbor parser) byte
-    | 137#uscalar => do
-      let parser ← (RedirectLayout).parser
-      fixedScan (.Redirect parser) byte
-    | _ => ok (.Err .Type, .Start)
-  | other => fixedScan other byte
-
-theorem fixed_scan_nonstart (self : ndp.fixed.Fixed) (byte : U8)
-    (hself : self ≠ .Start) :
-    ndp.fixed.Fixed.byte self byte = fixedScan self byte := by
-  cases self with
-  | Start => exact False.elim (hself rfl)
-  | Solicitation parser =>
-    unfold fixedScan
-    simp only [ndp.fixed.Fixed.byte, bind_ok, Bool.false_eq_true, ↓reduceIte]
-    apply congrArg (Std.bind (ndp.fixed.read
-      (layout.Record.Insts.Fictionet_codecParseParse SolicitationWires)
-      (layout.Record.Insts.Fictionet_codecParseBytewise SolicitationFields)
-      parser byte))
-    funext x
-    obtain ⟨r, next⟩ := x
-    cases r with
-    | Ok value =>
-      cases value <;> simp [solicitationResult, finish_spec]
-    | Err error =>
-      simp [solicitationResult]
-  | Advertisement parser =>
-    unfold fixedScan
-    simp only [ndp.fixed.Fixed.byte, bind_ok, Bool.false_eq_true, ↓reduceIte]
-    apply congrArg (Std.bind (ndp.fixed.read
-      (layout.Record.Insts.Fictionet_codecParseParse AdvertisementWires)
-      (layout.Record.Insts.Fictionet_codecParseBytewise AdvertisementFields)
-      parser byte))
-    funext x
-    obtain ⟨r, next⟩ := x
-    cases r with
-    | Ok value =>
-      cases value <;> simp [ndp.fixed.advertisement, advertisementResult, finish_spec, lift]
-    | Err error =>
-      simp [advertisementResult]
-  | Neighbor parser =>
-    unfold fixedScan
-    simp only [ndp.fixed.Fixed.byte, bind_ok, Bool.false_eq_true, ↓reduceIte]
-    apply congrArg (Std.bind (ndp.fixed.read
-      (layout.Record.Insts.Fictionet_codecParseParse NeighborWires)
-      (layout.Record.Insts.Fictionet_codecParseBytewise NeighborFields)
-      parser byte))
-    funext x
-    obtain ⟨r, next⟩ := x
-    cases r with
-    | Ok value =>
-      cases value <;> simp [ndp.fixed.neighbor, neighborResult, lift]
-    | Err error =>
-      simp [neighborResult]
-  | Redirect parser =>
-    unfold fixedScan
-    simp only [ndp.fixed.Fixed.byte, bind_ok, Bool.false_eq_true, ↓reduceIte]
-    apply congrArg (Std.bind (ndp.fixed.read
-      (layout.Record.Insts.Fictionet_codecParseParse RedirectWires)
-      (layout.Record.Insts.Fictionet_codecParseBytewise RedirectFields)
-      parser byte))
-    funext x
-    obtain ⟨r, next⟩ := x
-    cases r with
-    | Ok value =>
-      cases value <;> simp [ndp.fixed.redirect, redirectResult, lift]
-    | Err error =>
-      simp [redirectResult]
-
-theorem fixed_byte_step (self : ndp.fixed.Fixed) (byte : U8) :
-    ndp.fixed.Fixed.byte self byte = fixedStep self byte := by
-  cases self with
-  | Start =>
-    unfold fixedStep
-    simp only [ndp.fixed.Fixed.byte, bind_ok, ↓reduceIte]
-    split
-    · apply congrArg (Std.bind (SolicitationLayout).parser)
-      funext parser
-      simpa only [ndp.fixed.Fixed.byte, bind_ok, Bool.false_eq_true, ↓reduceIte]
-        using fixed_scan_nonstart (.Solicitation parser) (133#8#uscalar) (by simp)
-    · apply congrArg (Std.bind (AdvertisementLayout).parser)
-      funext parser
-      simpa only [ndp.fixed.Fixed.byte, bind_ok, Bool.false_eq_true, ↓reduceIte]
-        using fixed_scan_nonstart (.Advertisement parser) (134#8#uscalar) (by simp)
-    · apply congrArg (Std.bind (NeighborLayout).parser)
-      funext parser
-      simpa only [ndp.fixed.Fixed.byte, bind_ok, Bool.false_eq_true, ↓reduceIte]
-        using fixed_scan_nonstart (.Neighbor parser) (135#8#uscalar) (by simp)
-    · apply congrArg (Std.bind (NeighborLayout).parser)
-      funext parser
-      simpa only [ndp.fixed.Fixed.byte, bind_ok, Bool.false_eq_true, ↓reduceIte]
-        using fixed_scan_nonstart (.Neighbor parser) (136#8#uscalar) (by simp)
-    · apply congrArg (Std.bind (RedirectLayout).parser)
-      funext parser
-      simpa only [ndp.fixed.Fixed.byte, bind_ok, Bool.false_eq_true, ↓reduceIte]
-        using fixed_scan_nonstart (.Redirect parser) (137#8#uscalar) (by simp)
-    · simp
-  | Solicitation parser => exact fixed_scan_nonstart _ byte (by simp)
-  | Advertisement parser => exact fixed_scan_nonstart _ byte (by simp)
-  | Neighbor parser => exact fixed_scan_nonstart _ byte (by simp)
-  | Redirect parser => exact fixed_scan_nonstart _ byte (by simp)
-
-theorem fixed_unknown_type (byte : U8)
-    (h133 : byte ≠ 133#u8) (h134 : byte ≠ 134#u8)
-    (h135 : byte ≠ 135#u8) (h136 : byte ≠ 136#u8)
-    (h137 : byte ≠ 137#u8) :
-    ndp.fixed.Fixed.byte .Start byte = ok (.Err .Type, .Start) := by
-  rw [fixed_byte_step]
-  dsimp only [fixedStep]
+/-- The header `whole` reads from a slice whose first octet is `k`, of at
+least the header's size. -/
+theorem whole_read (s : Slice U8) (k : U8) (tail : List U8) (hs : s.val = k :: tail) :
+    ndp.fixed.whole s = (match k with
+      | 133#uscalar => if s.val.length < (8#usize).val then ok none else do
+          let r ← ndp.fixed.finish (ndp.fixed.Solicitation.ofBytes (pad 8#usize s.val)).code
+            .RouterSolicitation
+          ok (some (r, 8#usize))
+      | 134#uscalar => if s.val.length < (16#usize).val then ok none else do
+          let r ← ndp.fixed.advertisement (ndp.fixed.Advertisement.ofBytes (pad 16#usize s.val))
+          ok (some (r, 16#usize))
+      | 135#uscalar => if s.val.length < (24#usize).val then ok none else do
+          let r ← ndp.fixed.neighbor (ndp.fixed.Neighbor.ofBytes (pad 24#usize s.val))
+          ok (some (r, 24#usize))
+      | 136#uscalar => if s.val.length < (24#usize).val then ok none else do
+          let r ← ndp.fixed.neighbor (ndp.fixed.Neighbor.ofBytes (pad 24#usize s.val))
+          ok (some (r, 24#usize))
+      | 137#uscalar => if s.val.length < (40#usize).val then ok none else do
+          let r ← ndp.fixed.redirect (ndp.fixed.Redirect.ofBytes (pad 40#usize s.val))
+          ok (some (r, 40#usize))
+      | _ => ok none) := by
+  unfold ndp.fixed.whole
+  have hne : ¬ (s.length = 0) := by simp [Slice.length, hs]
+  have hidx : Slice.index_usize s 0#usize = ok k := by simp [Slice.index_usize, hs]
+  simp only [core.slice.Slice.is_empty, bind_ok, hne, decide_false, Bool.false_eq_true,
+    ↓reduceIte, hidx]
   split
-  · exact False.elim (h133 (by decide +kernel))
-  · exact False.elim (h134 (by decide +kernel))
-  · exact False.elim (h135 (by decide +kernel))
-  · exact False.elim (h136 (by decide +kernel))
-  · exact False.elim (h137 (by decide +kernel))
-  · rfl
+  rotate_right
+  · split <;> simp_all
+  all_goals simp only [ndp.fixed.Solicitation.read_from_prefix_eq,
+    ndp.fixed.Advertisement.read_from_prefix_eq, ndp.fixed.Neighbor.read_from_prefix_eq,
+    ndp.fixed.Redirect.read_from_prefix_eq, read_pad, fixed_max]
+  all_goals split_ifs
+  all_goals try rw [bind_ok]
+  all_goals rfl
 
-theorem read_none {P O : Type} (parse : fictionet_codec.parse.Parse P O fictionet_codec.error.Flaw)
-    (bytewise : fictionet_codec.parse.Bytewise P) (parser parser1 parser2 : P)
-    (byte : U8)
-    (hb : bytewise.byte parser byte = ok parser1)
-    (hn : parse.fictionet_coreSourceSelfResultFedSelf_ErrorInst.next parser1 =
-      ok (none, parser2)) :
-    ndp.fixed.read parse bytewise parser byte = ok (.Ok none, parser2) := by
-  simp [ndp.fixed.read, hb, hn]
+theorem whole_nil (s : Slice U8) (hs : s.val = []) : ndp.fixed.whole s = ok none := by
+  unfold ndp.fixed.whole
+  have : s.length = 0 := by simp [Slice.length, hs]
+  simp only [core.slice.Slice.is_empty, bind_ok, this, decide_true, ↓reduceIte]
 
-theorem read_last {P O : Type} (parse : fictionet_codec.parse.Parse P O fictionet_codec.error.Flaw)
-    (bytewise : fictionet_codec.parse.Bytewise P) (parser parser1 parser2 : P)
-    (byte : U8) (value : O)
-    (hb : bytewise.byte parser byte = ok parser1)
-    (hn : parse.fictionet_coreSourceSelfResultFedSelf_ErrorInst.next parser1 =
-      ok (some (.Ok (.Last value)), parser2)) :
-    ndp.fixed.read parse bytewise parser byte = ok (.Ok (some value), parser2) := by
-  simp [ndp.fixed.read, hb, hn]
+/-- `whole` returns on every slice. -/
+theorem whole_total (s : Slice U8) : ∃ o, ndp.fixed.whole s = ok o := by
+  cases h : s.val with
+  | nil => exact ⟨none, whole_nil s h⟩
+  | cons k tail =>
+    rw [whole_read s k tail h]
+    split <;> (try split_ifs) <;>
+      simp [finish_spec, advertisement_spec, neighbor_spec, redirect_spec]
 
-theorem read_more {P O : Type} (parse : fictionet_codec.parse.Parse P O fictionet_codec.error.Flaw)
-    (bytewise : fictionet_codec.parse.Bytewise P) (parser parser1 parser2 : P)
-    (byte : U8) (more : O)
-    (hb : bytewise.byte parser byte = ok parser1)
-    (hn : parse.fictionet_coreSourceSelfResultFedSelf_ErrorInst.next parser1 =
-      ok (some (.Ok (.More more)), parser2)) :
-    ndp.fixed.read parse bytewise parser byte = ok (.Err .Cut, parser2) := by
-  simp [ndp.fixed.read, hb, hn]
+/-- When `whole` reads a header, the slice starts with a known type and is
+at least the header's size, which is what `whole` says it took. -/
+theorem whole_some (s : Slice U8) (r : core.result.Result (Option ndp.Header) ndp.Error)
+    (n : Usize) (h : ndp.fixed.whole s = ok (some (r, n))) :
+    ∃ k tail, s.val = k :: tail ∧ ndp.fixed.size k = ok n ∧ 8 ≤ n.val ∧ n.val ≤ 40 ∧
+      n.val ≤ s.val.length := by
+  cases hs : s.val with
+  | nil => rw [whole_nil s hs] at h; simp at h
+  | cons k tail =>
+    refine ⟨k, tail, rfl, ?_⟩
+    rw [whole_read s k tail hs] at h
+    rw [← hs]
+    unfold ndp.fixed.size
+    split at h
+    all_goals first
+      | (split_ifs at h with hl
+         · simp at h
+         · simp only [finish_spec, advertisement_spec, neighbor_spec, redirect_spec, bind_ok,
+             ok.injEq, Option.some.injEq, Prod.mk.injEq] at h
+           obtain ⟨-, rfl⟩ := h
+           refine ⟨by first | rfl | simp only [fixed_max], by scalar_tac, by scalar_tac,
+             by scalar_tac⟩)
+      | simp at h
 
-theorem read_error {P O : Type} (parse : fictionet_codec.parse.Parse P O fictionet_codec.error.Flaw)
-    (bytewise : fictionet_codec.parse.Bytewise P) (parser parser1 parser2 : P)
-    (byte : U8) (flaw : fictionet_codec.error.Flaw)
-    (hb : bytewise.byte parser byte = ok parser1)
-    (hn : parse.fictionet_coreSourceSelfResultFedSelf_ErrorInst.next parser1 =
-      ok (some (.Err flaw), parser2)) :
-    ndp.fixed.read parse bytewise parser byte = ok (.Err .Cut, parser2) := by
-  simp [ndp.fixed.read, hb, hn]
+#print axioms whole_some
 
-theorem read_open_from {T V P E : Type}
-    (L : layout.Layout T V error.Flaw P E error.Flaw)
-    (p0 p : P) (D : Wire.Bytes → Verdict V error.Flaw)
-    (l : Wire.Bytes) (byte : U8)
-    (hR : (layoutParser L).ReadsFrom p0 D)
-    (hfeed : (layoutParser L).feed p0 l = (p, []))
-    (hshort : ∃ ending, D l = .short ending)
-    (hnext : ∃ ending, D (l ++ [byte]) = .short ending) :
-    ∃ p', ndp.fixed.read L.parseParseInst L.parseBytewiseInst p byte =
-      ok (.Ok none, p') ∧
-      (layoutParser L).feed p0 (l ++ [byte]) = (p', []) := by
-  let m := layoutParser L
-  obtain ⟨ending, he⟩ := hshort
-  have hm := hR.meets l
-  rw [he] at hm
-  obtain ⟨s, hs, hfull, _, _⟩ := hm
-  rw [hfeed] at hs
-  have hp : s = p := (Prod.mk.inj hs).1.symm
-  subst s
-  have hreach : m.Reach p0 p := by
-    have hr := m.feed_reach (Parser.Reach.start : m.Reach p0 p0) l
-    rw [hfeed] at hr
-    exact hr
-  have hb := hR.lawful.byte_eq p hreach byte
-  have hf : m.full p = false := hfull
-  have hfeed1 : m.feed p0 (l ++ [byte]) = (m.byte p byte, []) := by
-    rw [m.feed_append_eq l [byte] hfeed]
-    simp [Parser.feed, CodecInputProofs.feed, hf]
-  obtain ⟨ending1, he1⟩ := hnext
-  have hm1 := hR.meets (l ++ [byte])
-  rw [he1] at hm1
-  obtain ⟨s1, hs1, _, hn1, _⟩ := hm1
-  rw [hfeed1] at hs1
-  have hp1 : s1 = m.byte p byte := (Prod.mk.inj hs1).1.symm
-  subst s1
-  refine ⟨m.byte p byte, ?_, hfeed1⟩
-  exact read_none L.parseParseInst L.parseBytewiseInst p _ _ byte
-    (by simpa [m, layoutParser] using hb)
-    (by simpa [m, layoutParser] using hn1)
+/-! ## The byte path -/
 
-theorem read_last_from {T V P E : Type}
-    (L : layout.Layout T V error.Flaw P E error.Flaw)
-    (p0 p : P) (D : Wire.Bytes → Verdict V error.Flaw)
-    (l : Wire.Bytes) (byte : U8) (value : V) (count : Nat)
-    (hR : (layoutParser L).ReadsFrom p0 D)
-    (hfeed : (layoutParser L).feed p0 l = (p, []))
-    (hshort : ∃ ending, D l = .short ending)
-    (hnext : D (l ++ [byte]) = .last value count) :
-    ∃ p', ndp.fixed.read L.parseParseInst L.parseBytewiseInst p byte =
-      ok (.Ok (some value), p') ∧
-      (layoutParser L).feed p0 (l ++ [byte]) = ((layoutParser L).byte p byte, []) := by
-  let m := layoutParser L
-  obtain ⟨ending, he⟩ := hshort
-  have hm := hR.meets l
-  rw [he] at hm
-  obtain ⟨s, hs, hfull, _, _⟩ := hm
-  rw [hfeed] at hs
-  have hp : s = p := (Prod.mk.inj hs).1.symm
-  subst s
-  have hreach : m.Reach p0 p := by
-    have hr := m.feed_reach (Parser.Reach.start : m.Reach p0 p0) l
-    rw [hfeed] at hr
-    exact hr
-  have hb := hR.lawful.byte_eq p hreach byte
-  have hf : m.full p = false := hfull
-  have hfeed1 : m.feed p0 (l ++ [byte]) = (m.byte p byte, []) := by
-    rw [m.feed_append_eq l [byte] hfeed]
-    simp [Parser.feed, CodecInputProofs.feed, hf]
-  have hm1 := hR.meets (l ++ [byte])
-  rw [hnext] at hm1
-  obtain ⟨_, s1, s2, hs1, _, hn1⟩ := hm1
-  rw [hfeed1] at hs1
-  have hp1 : s1 = m.byte p byte := (Prod.mk.inj hs1).1.symm
-  subst s1
-  refine ⟨s2, ?_, hfeed1⟩
-  exact read_last L.parseParseInst L.parseBytewiseInst p _ _ byte value
-    (by simpa [m, layoutParser] using hb)
-    (by simpa [m, layoutParser] using hn1)
-
-theorem solicitation_open
-    (p0 p : layout.Record ndp.fixed.Solicitation error.Flaw
-      ndp.fixed.Solicitation.CODEC.Seen ndp.fixed.Solicitation.CODEC.Parts)
-    (pre : Wire.Bytes) (byte : U8)
-    (hp0 : (SolicitationLayout).parser = ok p0)
-    (hfeed : (layoutParser SolicitationLayout).feed p0 pre = (p, []))
-    (hlen : pre.length + 1 < 8) :
-    ∃ p', ndp.fixed.Fixed.byte (.Solicitation p) byte =
-      ok (.Ok none, .Solicitation p') ∧
-      (layoutParser SolicitationLayout).feed p0 (pre ++ [byte]) = (p', []) := by
-  have hR := LinkNdSolicitation.solicitation_reads p0 hp0
-  have hs : ∃ ending, LinkNdSolicitation.wireReads pre = .short ending := by
-    refine ⟨if pre = [] then .nothing else .refuse .Cut, ?_⟩
-    simp [LinkNdSolicitation.wireReads, show ¬ 8 ≤ pre.length by omega]
-  have hn : ∃ ending, LinkNdSolicitation.wireReads (pre ++ [byte]) = .short ending := by
-    refine ⟨if pre ++ [byte] = [] then .nothing else .refuse .Cut, ?_⟩
-    simp [LinkNdSolicitation.wireReads]
-    omega
-  obtain ⟨p', hr, hf⟩ :=
-    read_open_from SolicitationLayout p0 p LinkNdSolicitation.wireReads pre byte
-      hR hfeed hs hn
-  refine ⟨p', ?_, hf⟩
-  exact fixed_solicitation_none p p' byte (by simpa using hr)
-
-theorem solicitation_last
-    (p0 p : layout.Record ndp.fixed.Solicitation error.Flaw
-      ndp.fixed.Solicitation.CODEC.Seen ndp.fixed.Solicitation.CODEC.Parts)
-    (pre : Wire.Bytes) (byte : U8)
-    (hp0 : (SolicitationLayout).parser = ok p0)
-    (hfeed : (layoutParser SolicitationLayout).feed p0 pre = (p, []))
-    (hlen : pre.length = 7) :
-    ∃ p', ndp.fixed.Fixed.byte (.Solicitation p) byte =
-      ok (if (LinkNdSolicitation.wireValue (pre ++ [byte])).code.val = 0
-        then .Ok (some .RouterSolicitation) else .Err .Code, .Solicitation p') := by
-  have hR := LinkNdSolicitation.solicitation_reads p0 hp0
-  have hs : ∃ ending, LinkNdSolicitation.wireReads pre = .short ending := by
-    refine ⟨if pre = [] then .nothing else .refuse .Cut, ?_⟩
-    simp [LinkNdSolicitation.wireReads, show ¬ 8 ≤ pre.length by omega]
-  have hn : LinkNdSolicitation.wireReads (pre ++ [byte]) =
-      .last (LinkNdSolicitation.wireValue (pre ++ [byte])) 8 := by
-    simp [LinkNdSolicitation.wireReads, hlen]
-  obtain ⟨p', hr, _⟩ :=
-    read_last_from SolicitationLayout p0 p LinkNdSolicitation.wireReads pre byte
-      (LinkNdSolicitation.wireValue (pre ++ [byte])) 8 hR hfeed hs hn
-  exact ⟨p', fixed_solicitation_last p p' byte _ (by simpa using hr)⟩
-
+/-- The fixed header, octet by octet through `Fixed::byte`, until a result
+other than "more". -/
 def fixedRun : ndp.fixed.Fixed → Wire.Bytes →
     Result (core.result.Result (Option ndp.Header) ndp.Error × ndp.fixed.Fixed)
   | state, [] => ok (.Ok none, state)
@@ -656,467 +255,251 @@ def fixedRun : ndp.fixed.Fixed → Wire.Bytes →
     | .Ok none => fixedRun next rest
     | _ => ok (result, next)
 
-theorem fixed_run_append_terminal (state : ndp.fixed.Fixed)
-    (bytes suffix : Wire.Bytes)
-    (result : core.result.Result (Option ndp.Header) ndp.Error)
-    (next : ndp.fixed.Fixed)
-    (hrun : fixedRun state bytes = ok (result, next))
-    (hterminal : result ≠ .Ok none) :
-    fixedRun state (bytes ++ suffix) = ok (result, next) := by
-  induction bytes generalizing state with
+theorem update_ok {n : Usize} (v : Std.Array U8 n) (i : Usize) (x : U8) (h : i.val < n.val) :
+    Std.Array.update v i x = ok (v.set i x) := by
+  obtain ⟨w, hw, hp⟩ := Library.ok_of_spec (Std.Array.update_spec v i x (by simp; omega))
+  rw [hw, hp]
+
+theorem take_set_succ (l : List U8) (a : Nat) (b : U8) (h : a < l.length) :
+    (l.set a b).take (a + 1) = l.take a ++ [b] := by
+  rw [List.take_add_one]
+  simp [h, List.take_set_of_le]
+
+theorem index0 (arr : Std.Array U8 40#usize) :
+    Std.Array.index_usize arr 0#usize = ok (arr.val[0]!) := by
+  simp [Std.Array.index_usize]
+
+theorem get0_set (l : List U8) (a : Nat) (b : U8) (h : 0 < a) : (l.set a b)[0]! = l[0]! := by
+  rw [List.getElem!_eq_getElem?_getD, List.getElem!_eq_getElem?_getD,
+    List.getElem?_set_ne (by omega)]
+
+theorem first_set (arr : Std.Array U8 40#usize) (a : Usize) (b k : U8) (hk : arr.val[0]! = k)
+    (ha : 1 ≤ a.val) : Std.Array.index_usize (arr.set a b) 0#usize = ok k := by
+  rw [index0, Std.Array.set_val_eq, get0_set _ _ _ (by omega), hk]
+
+theorem one_add : (0#usize + 1#usize : Result Usize) = ok 1#usize := by
+  obtain ⟨c, hc, hcv⟩ := Library.ok_of_spec (UScalar.add_spec (x := 0#usize) (y := 1#usize)
+    (by scalar_tac))
+  rw [hc]
+  congr 1
+  apply UScalar.eq_of_val_eq
+  simpa using hcv
+
+/-- The first octet of a header: its type. A type that is none of the five
+is refused; any other opens the header. -/
+theorem start_byte (k : U8) (sz : Usize) (hs : ndp.fixed.size k = ok sz) :
+    ndp.fixed.Fixed.byte .Start k =
+      if sz.val = 0 then ok (.Err .Type, .Start)
+      else ok (.Ok none, .Body 1#usize ((Std.Array.repeat 40#usize 0#u8).set 0#usize k)) := by
+  obtain ⟨sz', hs', hb⟩ := size_spec k
+  rw [hs] at hs'
+  simp only [ok.injEq] at hs'
+  subst hs'
+  unfold ndp.fixed.Fixed.byte
+  simp only [bind_ok, ↓reduceIte, hs, fixed_max]
+  by_cases hz : sz.val = 0
+  · have : sz = 0#usize := UScalar.eq_of_val_eq (by simpa using hz)
+    simp [this]
+  · have hz' : ¬ sz = 0#usize := fun h => hz (by simp [h])
+    have h8 : 8 ≤ sz.val := by omega
+    have hup := update_ok (Std.Array.repeat 40#usize 0#u8) 0#usize k (by simp)
+    have hidx : Std.Array.index_usize ((Std.Array.repeat 40#usize 0#u8).set 0#usize k) 0#usize =
+        ok k := by
+      rw [index0]
+      simp
+    have hlt : (1#usize : Usize).val < sz.val := by scalar_tac
+    have hle : ¬ sz.val ≤ 1 := by omega
+    simp [hz, hz', hup, hidx, hs, hle, one_add]
+
+#print axioms start_byte
+
+/-- One octet into the header before its last. -/
+theorem gather_byte (k b : U8) (a sz : Usize) (arr : Std.Array U8 40#usize)
+    (hk : arr.val[0]! = k) (hs : ndp.fixed.size k = ok sz) (ha : 1 ≤ a.val)
+    (hlt : a.val + 1 < sz.val) (h40 : sz.val ≤ 40) :
+    ∃ c : Usize, c.val = a.val + 1 ∧
+      ndp.fixed.Fixed.byte (.Body a arr) b = ok (.Ok none, .Body c (arr.set a b)) := by
+  obtain ⟨c, hc, hcv⟩ := Library.ok_of_spec (UScalar.add_spec (x := a) (y := 1#usize)
+    (by have := sz.hBounds; scalar_tac))
+  refine ⟨c, by simpa using hcv, ?_⟩
+  have hna : ¬ (a ≥ 40#usize) := by intro h; have : 40 ≤ a.val := h; omega
+  have hup := update_ok arr a b (by simp; omega)
+  have hidx := first_set arr a b k hk ha
+  have hlt2 : c < sz := by scalar_tac
+  unfold ndp.fixed.Fixed.byte
+  simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, fixed_max, hna, hup, hc, hidx, hs, hlt2]
+
+#print axioms gather_byte
+
+/-- The header's last octet: `whole` reads the gathered octets. -/
+theorem gather_last (k b : U8) (a sz : Usize) (arr : Std.Array U8 40#usize)
+    (hk : arr.val[0]! = k) (hs : ndp.fixed.size k = ok sz) (ha : 1 ≤ a.val)
+    (hlast : a.val + 1 = sz.val) (h40 : sz.val ≤ 40) :
+    ∃ c : Usize, ∃ sl : Slice U8, sl.val = (arr.val.set a.val b).take (a.val + 1) ∧
+      ndp.fixed.Fixed.byte (.Body a arr) b = (do
+        let found ← ndp.fixed.whole sl
+        ok (match found with
+          | none => (.Err .Cut, .Body c (arr.set a b))
+          | some (r, _) => (r, .Body c (arr.set a b)))) := by
+  obtain ⟨c, hc, hcv⟩ := Library.ok_of_spec (UScalar.add_spec (x := a) (y := 1#usize)
+    (by have := sz.hBounds; scalar_tac))
+  have hcs : c = sz := UScalar.eq_of_val_eq (by simp at hcv; omega)
+  subst hcs
+  have hna : ¬ (a ≥ 40#usize) := by intro h; have : 40 ≤ a.val := h; omega
+  have ha40 : a.val < 40 := by omega
+  have hup := update_ok arr a b (by simp; omega)
+  have hidx := first_set arr a b k hk ha
+  have hsl : ((arr.val.set a.val b).take (a.val + 1)).length ≤ Usize.max := by
+    have h1 := List.length_take_le (a.val + 1) (arr.val.set a.val b)
+    have h2 : (arr.val.set a.val b).length = 40 := by simp
+    scalar_tac
+  refine ⟨c, Slice.from ((arr.val.set a.val b).take (a.val + 1)) hsl, Slice.from_val _ _, ?_⟩
+  have hslice : core.array.Array.index (core.ops.index.IndexSlice
+      (core.slice.index.SliceIndexRangeToUsizeSlice U8)) (arr.set a b) { «end» := c } =
+      ok (Slice.from ((arr.val.set a.val b).take (a.val + 1)) hsl) := by
+    simp [core.array.Array.index, core.ops.index.IndexSlice, core.slice.index.Slice.index,
+      core.slice.index.SliceIndexRangeToUsizeSlice.index, List.slice, hcv, ha40,
+      Std.Array.to_slice]
+  have hnlt : ¬ c < c := by scalar_tac
+  unfold ndp.fixed.Fixed.byte
+  simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, fixed_max, hna, hup, hc, hidx, hs, hnlt,
+    hslice]
+  apply congrArg (Std.bind _)
+  funext found
+  rcases found with _ | ⟨r, _⟩ <;> rfl
+
+#print axioms gather_last
+
+/-- Octets into the header that leave it open. -/
+theorem gather_run (k : U8) (sz : Usize) (hs : ndp.fixed.size k = ok sz) (h40 : sz.val ≤ 40) :
+    ∀ (l : List U8) (a : Usize) (arr : Std.Array U8 40#usize), arr.val[0]! = k → 1 ≤ a.val →
+      a.val + l.length < sz.val →
+      ∃ (a1 : Usize) (arr1 : Std.Array U8 40#usize), a1.val = a.val + l.length ∧
+        arr1.val.take a1.val = arr.val.take a.val ++ l ∧ arr1.val[0]! = k ∧
+        fixedRun (.Body a arr) l = ok (.Ok none, .Body a1 arr1) := by
+  intro l
+  induction l with
+  | nil => intro a arr hk _ _; exact ⟨a, arr, by simp, by simp, hk, rfl⟩
+  | cons b l ih =>
+    intro a arr hk ha hlt
+    obtain ⟨c, hcv, hb⟩ := gather_byte k b a sz arr hk hs ha (by simp at hlt; omega) h40
+    have hk1 : (arr.set a b).val[0]! = k := by
+      rw [Std.Array.set_val_eq, get0_set _ _ _ (by omega)]
+      exact hk
+    obtain ⟨a1, arr1, ha1, harr1, hk2, hrun⟩ := ih c (arr.set a b) hk1 (by omega)
+      (by simp at hlt; omega)
+    refine ⟨a1, arr1, by simp; omega, ?_, hk2, ?_⟩
+    · rw [harr1, hcv]
+      have hl : a.val < arr.val.length := by simp; simp at hlt; omega
+      simp only [Std.Array.set_val_eq]
+      rw [take_set_succ _ _ _ hl]
+      simp
+    · simp [fixedRun, hb, hrun]
+
+#print axioms gather_run
+
+/-- What `whole` reads, the byte path reads: from `Start`, the octets
+before the last leave the header open, and the last gives the same result. -/
+def WholeAgrees (bytes : Wire.Bytes) (r : core.result.Result (Option ndp.Header) ndp.Error)
+    (n : Nat) : Prop :=
+  0 < n ∧ n ≤ bytes.length ∧ ∃ f0 f,
+    fixedRun .Start (bytes.take (n - 1)) = ok (.Ok none, f0) ∧
+    ndp.fixed.Fixed.byte f0 (bytes.getD (n - 1) 0#u8) = ok (r, f)
+
+theorem take_snoc (l : Wire.Bytes) (n : Nat) (h : n < l.length) :
+    l.take (n + 1) = l.take n ++ [l.getD n 0#u8] := by
+  rw [List.take_add_one, List.getElem?_eq_getElem h]
+  simp [List.getD, List.getElem?_eq_getElem h]
+
+/-- `whole` reads what the byte path reads. -/
+theorem whole_agrees (bytes : Slice U8) (r : core.result.Result (Option ndp.Header) ndp.Error)
+    (n : Usize) (h : ndp.fixed.whole bytes = ok (some (r, n))) :
+    WholeAgrees bytes.val r n.val := by
+  obtain ⟨k, tail, hb, hs, h8, h40, hlen⟩ := whole_some bytes r n h
+  have htl : bytes.val.length = tail.length + 1 := by simp [hb]
+  refine ⟨by omega, hlen, ?_⟩
+  -- The first octet opens the header.
+  have hstart := start_byte k n hs
+  simp only [show ¬ n.val = 0 by omega, ↓reduceIte] at hstart
+  let arr0 := (Std.Array.repeat 40#usize 0#u8).set 0#usize k
+  have hk0 : arr0.val[0]! = k := by simp [arr0]
+  have htake0 : arr0.val.take 1 = [k] := by simp [arr0]
+  -- The octets up to the last leave it open.
+  obtain ⟨a1, arr1, ha1, harr1, hk1, hrun⟩ :=
+    gather_run k n hs h40 (tail.take (n.val - 2)) 1#usize arr0 hk0 (by simp)
+      (by simp; omega)
+  have hpre : bytes.val.take (n.val - 1) = k :: tail.take (n.val - 2) := by
+    rw [hb]
+    obtain ⟨m, hm⟩ : ∃ m, n.val - 1 = m + 1 := ⟨n.val - 2, by omega⟩
+    rw [hm]
+    simp only [List.take_succ_cons, List.cons.injEq, true_and]
+    congr 1; omega
+  have hopen : fixedRun .Start (bytes.val.take (n.val - 1)) = ok (.Ok none, .Body a1 arr1) := by
+    rw [hpre]
+    simp only [fixedRun, hstart, bind_ok]
+    exact hrun
+  -- The last octet: `whole` on the gathered octets, which are the slice's first `n`.
+  obtain ⟨c, sl, hsl, hlast⟩ := gather_last k (bytes.val.getD (n.val - 1) 0#u8) a1 n arr1 hk1 hs
+    (by simp at ha1; omega) (by simp at ha1; omega) h40
+  have hslv : sl.val = bytes.val.take n.val := by
+    rw [hsl, take_set_succ _ _ _ (by simp at ha1 ⊢; omega), harr1]
+    have hs1 := take_snoc bytes.val (n.val - 1) (by omega)
+    rw [show n.val - 1 + 1 = n.val by omega] at hs1
+    rw [hs1, hpre]
+    simp [htake0]
+  have hw : ndp.fixed.whole sl = ndp.fixed.whole bytes :=
+    whole_take bytes sl n.val hslv k (by simp [hb]) n hs (le_refl _) (by omega)
+  refine ⟨.Body a1 arr1, .Body c (arr1.set a1 (bytes.val.getD (n.val - 1) 0#u8)), hopen, ?_⟩
+  rw [hlast, hw, h]
+  simp only [bind_ok]
+
+#print axioms whole_agrees
+
+/-- A run that leaves the header open, then one more octet: the run over
+both gives that octet's result. -/
+theorem fixed_run_snoc (s f0 : ndp.fixed.Fixed) (pre : Wire.Bytes) (b : U8)
+    (r : core.result.Result (Option ndp.Header) ndp.Error) (f : ndp.fixed.Fixed)
+    (hpre : fixedRun s pre = ok (.Ok none, f0)) (hb : ndp.fixed.Fixed.byte f0 b = ok (r, f)) :
+    fixedRun s (pre ++ [b]) = ok (r, f) := by
+  induction pre generalizing s with
   | nil =>
-    simp [fixedRun] at hrun
-    exact False.elim (hterminal hrun.1.symm)
-  | cons byte rest ih =>
-    cases hb : ndp.fixed.Fixed.byte state byte with
-    | vis e k => simp [fixedRun, hb] at hrun
-    | div => simp [fixedRun, hb] at hrun
+    simp only [fixedRun, ok.injEq, Prod.mk.injEq] at hpre
+    obtain ⟨-, rfl⟩ := hpre
+    simp only [List.nil_append, fixedRun, hb, bind_ok]
+    rcases r with (_ | _) | _ <;> rfl
+  | cons c pre ih =>
+    simp only [fixedRun] at hpre
+    simp only [List.cons_append, fixedRun]
+    cases hc : ndp.fixed.Fixed.byte s c with
     | ret pair =>
-      obtain ⟨r, p⟩ := pair
-      cases r with
-      | Ok opt =>
-        cases opt with
-        | none =>
-          simp [fixedRun, hb] at hrun ⊢
-          exact ih p hrun
-        | some header => simpa [fixedRun, hb] using hrun
-      | Err e => simpa [fixedRun, hb] using hrun
+      obtain ⟨r0, n0⟩ := pair
+      rw [hc] at hpre
+      simp only [bind_ok] at hpre ⊢
+      rcases r0 with (_ | _) | _
+      · exact ih n0 hpre
+      · simp at hpre
+      · simp at hpre
+    | vis e k => rw [hc] at hpre; simp at hpre
+    | div => rw [hc] at hpre; simp at hpre
 
-theorem fixed_run_open_generic {P : Type} (wrap : P → ndp.fixed.Fixed)
-    (feed : P → Wire.Bytes → P × Wire.Bytes) (p0 p : P)
-    (n : Nat) (pre suffix : Wire.Bytes)
-    (step : ∀ p pre byte, feed p0 pre = (p, []) → pre.length + 1 < n →
-      ∃ p', ndp.fixed.Fixed.byte (wrap p) byte =
-        ok (.Ok none, wrap p') ∧ feed p0 (pre ++ [byte]) = (p', []))
-    (hfeed : feed p0 pre = (p, []))
-    (hbound : pre.length + suffix.length < n) :
-    ∃ p', fixedRun (wrap p) suffix = ok (.Ok none, wrap p') ∧
-      feed p0 (pre ++ suffix) = (p', []) := by
-  induction suffix generalizing pre p with
-  | nil =>
-    refine ⟨p, by simp [fixedRun], ?_⟩
-    simpa using hfeed
-  | cons byte rest ih =>
-    have hlen : pre.length + 1 < n := by simp at hbound; omega
-    obtain ⟨p1, hbyte, hfeed1⟩ := step p pre byte hfeed hlen
-    have hbound1 : (pre ++ [byte]).length + rest.length < n := by
-      simp only [List.length_append, List.length_cons, List.length_nil] at hbound ⊢
-      omega
-    obtain ⟨p2, hrun, hfeed2⟩ := ih p1 (pre ++ [byte]) hfeed1 hbound1
-    refine ⟨p2, ?_, ?_⟩
-    · simp [fixedRun, hbyte, hrun]
-    · simpa [List.append_assoc] using hfeed2
+/-- A whole header, taken octet by octet from `Start`, gives what `whole`
+reads from it. -/
+theorem run_whole (bytes : Slice U8) (r : core.result.Result (Option ndp.Header) ndp.Error)
+    (n : Usize) (h : ndp.fixed.whole bytes = ok (some (r, n))) (hl : bytes.val.length = n.val) :
+    ∃ f, fixedRun .Start bytes.val = ok (r, f) := by
+  obtain ⟨hpos, -, f0, f, hopen, hlast⟩ := whole_agrees bytes r n h
+  refine ⟨f, ?_⟩
+  have hs1 := take_snoc bytes.val (n.val - 1) (by omega)
+  rw [show n.val - 1 + 1 = n.val by omega] at hs1
+  have hfull : bytes.val = bytes.val.take (n.val - 1) ++ [bytes.val.getD (n.val - 1) 0#u8] := by
+    rw [← hs1, ← hl, List.take_length]
+  rw [hfull]
+  exact fixed_run_snoc .Start f0 _ _ r f hopen hlast
 
-theorem fixed_run_last_generic {P : Type} (wrap : P → ndp.fixed.Fixed)
-    (feed : P → Wire.Bytes → P × Wire.Bytes) (p0 p : P)
-    (n : Nat) (result : Wire.Bytes →
-      core.result.Result (Option ndp.Header) ndp.Error)
-    (pre suffix : Wire.Bytes)
-    (stepOpen : ∀ p pre byte, feed p0 pre = (p, []) → pre.length + 1 < n →
-      ∃ p', ndp.fixed.Fixed.byte (wrap p) byte =
-        ok (.Ok none, wrap p') ∧ feed p0 (pre ++ [byte]) = (p', []))
-    (stepLast : ∀ p pre byte, feed p0 pre = (p, []) → pre.length + 1 = n →
-      ∃ p', ndp.fixed.Fixed.byte (wrap p) byte =
-        ok (result (pre ++ [byte]), wrap p'))
-    (hfeed : feed p0 pre = (p, []))
-    (hpre : pre.length < n)
-    (hbound : pre.length + suffix.length = n) :
-    ∃ p', fixedRun (wrap p) suffix =
-      ok (result (pre ++ suffix), wrap p') := by
-  induction suffix generalizing pre p with
-  | nil => simp at hbound; omega
-  | cons byte rest ih =>
-    by_cases hmore : pre.length + 1 < n
-    · obtain ⟨p1, hbyte, hfeed1⟩ := stepOpen p pre byte hfeed hmore
-      have hpre1 : (pre ++ [byte]).length < n := by simp; omega
-      have hbound1 : (pre ++ [byte]).length + rest.length = n := by
-        simp only [List.length_append, List.length_cons, List.length_nil] at hbound ⊢
-        omega
-      obtain ⟨p2, hrun⟩ := ih p1 (pre ++ [byte]) hfeed1 hpre1 hbound1
-      refine ⟨p2, ?_⟩
-      simpa [fixedRun, hbyte, List.append_assoc] using hrun
-    · have hfinal : pre.length + 1 = n := by
-        simp only [List.length_cons] at hbound
-        omega
-      have hrest : rest = [] := by
-        have hz : rest.length = 0 := by
-          simp only [List.length_cons] at hbound
-          omega
-        exact List.length_eq_zero_iff.mp hz
-      subst rest
-      obtain ⟨p1, hbyte⟩ := stepLast p pre byte hfeed hfinal
-      refine ⟨p1, ?_⟩
-      cases hres : result (pre ++ [byte]) with
-      | Ok value =>
-        cases value <;> simp [fixedRun, hbyte, hres]
-      | Err error => simp [fixedRun, hbyte, hres]
+#print axioms run_whole
 
-theorem solicitation_run_open
-    (p0 p : layout.Record ndp.fixed.Solicitation error.Flaw
-      ndp.fixed.Solicitation.CODEC.Seen ndp.fixed.Solicitation.CODEC.Parts)
-    (pre suffix : Wire.Bytes)
-    (hp0 : (SolicitationLayout).parser = ok p0)
-    (hfeed : (layoutParser SolicitationLayout).feed p0 pre = (p, []))
-    (hbound : pre.length + suffix.length < 8) :
-    ∃ p', fixedRun (.Solicitation p) suffix =
-      ok (.Ok none, .Solicitation p') ∧
-      (layoutParser SolicitationLayout).feed p0 (pre ++ suffix) = (p', []) := by
-  induction suffix generalizing pre p with
-  | nil =>
-    refine ⟨p, by simp [fixedRun], ?_⟩
-    simpa using hfeed
-  | cons byte rest ih =>
-    have hlen : pre.length + 1 < 8 := by simp at hbound; omega
-    obtain ⟨p1, hbyte, hfeed1⟩ := solicitation_open p0 p pre byte hp0 hfeed hlen
-    have hbound1 : (pre ++ [byte]).length + rest.length < 8 := by
-      simp only [List.length_append, List.length_singleton]
-      simp only [List.length_cons] at hbound
-      omega
-    obtain ⟨p2, hrun, hfeed2⟩ :=
-      ih p1 (pre ++ [byte]) hfeed1 hbound1
-    refine ⟨p2, ?_, ?_⟩
-    · simp [fixedRun, hbyte, hrun]
-    · simpa [List.append_assoc] using hfeed2
-
-theorem solicitation_run_last
-    (p0 p : layout.Record ndp.fixed.Solicitation error.Flaw
-      ndp.fixed.Solicitation.CODEC.Seen ndp.fixed.Solicitation.CODEC.Parts)
-    (pre suffix : Wire.Bytes)
-    (hp0 : (SolicitationLayout).parser = ok p0)
-    (hfeed : (layoutParser SolicitationLayout).feed p0 pre = (p, []))
-    (hpre : pre.length < 8)
-    (hbound : pre.length + suffix.length = 8) :
-    ∃ p', fixedRun (.Solicitation p) suffix =
-      ok (if (LinkNdSolicitation.wireValue (pre ++ suffix)).code.val = 0
-        then .Ok (some .RouterSolicitation) else .Err .Code,
-        .Solicitation p') := by
-  induction suffix generalizing pre p with
-  | nil => simp at hbound; omega
-  | cons byte rest ih =>
-    by_cases hmore : pre.length + 1 < 8
-    · obtain ⟨p1, hbyte, hfeed1⟩ := solicitation_open p0 p pre byte hp0 hfeed hmore
-      have hpre1 : (pre ++ [byte]).length < 8 := by simp; omega
-      have hbound1 : (pre ++ [byte]).length + rest.length = 8 := by
-        simp only [List.length_append, List.length_cons,
-          List.length_nil] at hbound ⊢
-        omega
-      obtain ⟨p2, hrun⟩ := ih p1 (pre ++ [byte]) hfeed1 hpre1 hbound1
-      refine ⟨p2, ?_⟩
-      simpa [fixedRun, hbyte, List.append_assoc] using hrun
-    · have hseven : pre.length = 7 := by
-        simp only [List.length_cons] at hbound
-        omega
-      have hrest : rest = [] := by
-        have hz : rest.length = 0 := by
-          simp only [List.length_cons] at hbound
-          omega
-        exact List.length_eq_zero_iff.mp hz
-      subst rest
-      obtain ⟨p1, hbyte⟩ := solicitation_last p0 p pre byte hp0 hfeed hseven
-      refine ⟨p1, ?_⟩
-      by_cases hc : (LinkNdSolicitation.wireValue (pre ++ [byte])).code.val = 0
-      · simp [fixedRun, hbyte, hc]
-      · simp [fixedRun, hbyte, hc]
-
-theorem solicitation_first
-    (p0 : layout.Record ndp.fixed.Solicitation error.Flaw
-      ndp.fixed.Solicitation.CODEC.Seen ndp.fixed.Solicitation.CODEC.Parts)
-    (hp0 : (SolicitationLayout).parser = ok p0) :
-    ∃ p1, ndp.fixed.Fixed.byte .Start (133#8#uscalar) =
-      ok (.Ok none, .Solicitation p1) ∧
-      (layoutParser SolicitationLayout).feed p0 [133#8#uscalar] = (p1, []) := by
-  have hnil : (layoutParser SolicitationLayout).feed p0 [] = (p0, []) := by
-    simp [Parser.feed, CodecInputProofs.feed]
-  obtain ⟨p1, hbyte, hfeed⟩ :=
-    solicitation_open p0 p0 [] (133#8#uscalar) hp0 hnil (by decide)
-  have hscan : fixedScan (.Solicitation p0) (133#8#uscalar) =
-      ok (.Ok none, .Solicitation p1) := by
-    rw [← fixed_scan_nonstart (.Solicitation p0) (133#8#uscalar) (by simp)]
-    exact hbyte
-  refine ⟨p1, ?_, hfeed⟩
-  rw [fixed_byte_step]
-  change (do
-    let parser ← (SolicitationLayout).parser
-    fixedScan (.Solicitation parser) (133#8#uscalar)) =
-      ok (.Ok none, .Solicitation p1)
-  rw [hp0]
-  simpa using hscan
-
-theorem solicitation_short (rest : Wire.Bytes) (hlen : rest.length < 7)
-    (p0 : layout.Record ndp.fixed.Solicitation error.Flaw
-      ndp.fixed.Solicitation.CODEC.Seen ndp.fixed.Solicitation.CODEC.Parts)
-    (hp0 : (SolicitationLayout).parser = ok p0) :
-    ∃ p, fixedRun .Start ((133#8#uscalar) :: rest) =
-      ok (.Ok none, .Solicitation p) := by
-  obtain ⟨p1, hfirst, hfeed⟩ := solicitation_first p0 hp0
-  obtain ⟨p2, hrun, _⟩ :=
-    solicitation_run_open p0 p1 [133#8#uscalar] rest hp0 hfeed (by simp; omega)
-  refine ⟨p2, ?_⟩
-  simp [fixedRun, hfirst, hrun]
-
-theorem solicitation_complete (rest : Wire.Bytes) (hlen : rest.length = 7)
-    (p0 : layout.Record ndp.fixed.Solicitation error.Flaw
-      ndp.fixed.Solicitation.CODEC.Seen ndp.fixed.Solicitation.CODEC.Parts)
-    (hp0 : (SolicitationLayout).parser = ok p0) :
-    ∃ p, fixedRun .Start ((133#8#uscalar) :: rest) =
-      ok (if (LinkNdSolicitation.wireValue ((133#8#uscalar) :: rest)).code.val = 0
-        then .Ok (some .RouterSolicitation) else .Err .Code,
-        .Solicitation p) := by
-  obtain ⟨p1, hfirst, hfeed⟩ := solicitation_first p0 hp0
-  obtain ⟨p2, hrun⟩ :=
-    solicitation_run_last p0 p1 [133#8#uscalar] rest hp0 hfeed (by decide)
-      (by simp [hlen])
-  refine ⟨p2, ?_⟩
-  simpa [fixedRun, hfirst] using hrun
-
-theorem solicitation_code (rest : Wire.Bytes) (hlen : rest.length = 7) :
-    (LinkNdSolicitation.wireValue ((133#8#uscalar : U8) :: rest)).code.val =
-      Link.byteAt (((133#8#uscalar : U8) :: rest).map Link.ofWire) 1 := by
-  cases rest with
-  | nil => simp at hlen
-  | cons code tail =>
-    rw [LinkWire.byteAt_map]
-    simp [LinkNdSolicitation.wireValue, LinkNdSolicitation.number,
-      beNat]
-    change code.val % 256 = code.val
-    exact Nat.mod_eq_of_lt (by scalar_tac)
-
-theorem solicitation_semantic (rest : Wire.Bytes) (hlen : rest.length = 7)
-    (p0 : layout.Record ndp.fixed.Solicitation error.Flaw
-      ndp.fixed.Solicitation.CODEC.Seen ndp.fixed.Solicitation.CODEC.Parts)
-    (hp0 : (SolicitationLayout).parser = ok p0) :
-    ∃ p, fixedRun .Start ((133#8#uscalar : U8) :: rest) =
-      ok (if Link.byteAt (((133#8#uscalar : U8) :: rest).map Link.ofWire) 1 = 0
-        then .Ok (some .RouterSolicitation) else .Err .Code,
-        .Solicitation p) ∧
-      Link.Nd.bodyOf .routerSolicitation
-        (((133#8#uscalar : U8) :: rest).map Link.ofWire) = .rs := by
-  obtain ⟨p, hrun⟩ := solicitation_complete rest hlen p0 hp0
-  refine ⟨p, ?_, rfl⟩
-  simpa [solicitation_code rest hlen] using hrun
-
-theorem advertisement_open
-    (p0 p : layout.Record ndp.fixed.Advertisement error.Flaw
-      ndp.fixed.Advertisement.CODEC.Seen ndp.fixed.Advertisement.CODEC.Parts)
-    (pre : Wire.Bytes) (byte : U8)
-    (hp0 : (AdvertisementLayout).parser = ok p0)
-    (hfeed : (layoutParser AdvertisementLayout).feed p0 pre = (p, []))
-    (hlen : pre.length + 1 < 16) :
-    ∃ p', ndp.fixed.Fixed.byte (.Advertisement p) byte =
-      ok (.Ok none, .Advertisement p') ∧
-      (layoutParser AdvertisementLayout).feed p0 (pre ++ [byte]) = (p', []) := by
-  have hR := LinkNdAdvertisement.advertisement_reads p0 hp0
-  have hs : ∃ ending, LinkNdAdvertisement.wireReads pre = .short ending := by
-    refine ⟨if pre = [] then .nothing else .refuse .Cut, ?_⟩
-    simp [LinkNdAdvertisement.wireReads, show ¬ 16 ≤ pre.length by omega]
-  have hn : ∃ ending, LinkNdAdvertisement.wireReads (pre ++ [byte]) = .short ending := by
-    refine ⟨if pre ++ [byte] = [] then .nothing else .refuse .Cut, ?_⟩
-    simp [LinkNdAdvertisement.wireReads]
-    omega
-  obtain ⟨p', hr, hf⟩ :=
-    read_open_from AdvertisementLayout p0 p LinkNdAdvertisement.wireReads pre byte
-      hR hfeed hs hn
-  refine ⟨p', ?_, hf⟩
-  simpa [advertisementResult] using fixed_advertisement_branch p p' byte
-    (.Ok none) (by simpa using hr)
-
-theorem advertisement_last
-    (p0 p : layout.Record ndp.fixed.Advertisement error.Flaw
-      ndp.fixed.Advertisement.CODEC.Seen ndp.fixed.Advertisement.CODEC.Parts)
-    (pre : Wire.Bytes) (byte : U8)
-    (hp0 : (AdvertisementLayout).parser = ok p0)
-    (hfeed : (layoutParser AdvertisementLayout).feed p0 pre = (p, []))
-    (hlen : pre.length = 15) :
-    ∃ p', ndp.fixed.Fixed.byte (.Advertisement p) byte =
-      ok (advertisementResult (.Ok (some
-        (LinkNdAdvertisement.wireValue (pre ++ [byte])))), .Advertisement p') := by
-  have hR := LinkNdAdvertisement.advertisement_reads p0 hp0
-  have hs : ∃ ending, LinkNdAdvertisement.wireReads pre = .short ending := by
-    refine ⟨if pre = [] then .nothing else .refuse .Cut, ?_⟩
-    simp [LinkNdAdvertisement.wireReads, show ¬ 16 ≤ pre.length by omega]
-  have hn : LinkNdAdvertisement.wireReads (pre ++ [byte]) =
-      .last (LinkNdAdvertisement.wireValue (pre ++ [byte])) 16 := by
-    simp [LinkNdAdvertisement.wireReads, hlen]
-  obtain ⟨p', hr, _⟩ :=
-    read_last_from AdvertisementLayout p0 p LinkNdAdvertisement.wireReads pre byte
-      (LinkNdAdvertisement.wireValue (pre ++ [byte])) 16 hR hfeed hs hn
-  exact ⟨p', fixed_advertisement_branch p p' byte _ (by simpa using hr)⟩
-
-theorem advertisement_first
-    (p0 : layout.Record ndp.fixed.Advertisement error.Flaw
-      ndp.fixed.Advertisement.CODEC.Seen ndp.fixed.Advertisement.CODEC.Parts)
-    (hp0 : (AdvertisementLayout).parser = ok p0) :
-    ∃ p1, ndp.fixed.Fixed.byte .Start (134#8#uscalar) =
-      ok (.Ok none, .Advertisement p1) ∧
-      (layoutParser AdvertisementLayout).feed p0 [134#8#uscalar] = (p1, []) := by
-  have hnil : (layoutParser AdvertisementLayout).feed p0 [] = (p0, []) := by
-    simp [Parser.feed, CodecInputProofs.feed]
-  obtain ⟨p1, hbyte, hfeed⟩ :=
-    advertisement_open p0 p0 [] (134#8#uscalar) hp0 hnil (by decide)
-  have hscan : fixedScan (.Advertisement p0) (134#8#uscalar) =
-      ok (.Ok none, .Advertisement p1) := by
-    rw [← fixed_scan_nonstart (.Advertisement p0) (134#8#uscalar) (by simp)]
-    exact hbyte
-  refine ⟨p1, ?_, hfeed⟩
-  rw [fixed_byte_step]
-  change (do
-    let parser ← (AdvertisementLayout).parser
-    fixedScan (.Advertisement parser) (134#8#uscalar)) =
-      ok (.Ok none, .Advertisement p1)
-  rw [hp0]
-  simpa using hscan
-
-theorem advertisement_short (rest : Wire.Bytes) (hlen : rest.length < 15)
-    (p0 : layout.Record ndp.fixed.Advertisement error.Flaw
-      ndp.fixed.Advertisement.CODEC.Seen ndp.fixed.Advertisement.CODEC.Parts)
-    (hp0 : (AdvertisementLayout).parser = ok p0) :
-    ∃ p, fixedRun .Start ((134#8#uscalar) :: rest) =
-      ok (.Ok none, .Advertisement p) := by
-  obtain ⟨p1, hfirst, hfeed⟩ := advertisement_first p0 hp0
-  obtain ⟨p2, hrun, _⟩ :=
-    fixed_run_open_generic ndp.fixed.Fixed.Advertisement
-      (layoutParser AdvertisementLayout).feed p0 p1 16 [134#8#uscalar] rest
-      (fun p pre byte hf hl => advertisement_open p0 p pre byte hp0 hf hl)
-      hfeed (by simp; omega)
-  refine ⟨p2, ?_⟩
-  simp [fixedRun, hfirst, hrun]
-
-theorem advertisement_complete (rest : Wire.Bytes) (hlen : rest.length = 15)
-    (p0 : layout.Record ndp.fixed.Advertisement error.Flaw
-      ndp.fixed.Advertisement.CODEC.Seen ndp.fixed.Advertisement.CODEC.Parts)
-    (hp0 : (AdvertisementLayout).parser = ok p0) :
-    ∃ p, fixedRun .Start ((134#8#uscalar) :: rest) =
-      ok (advertisementResult (.Ok (some
-        (LinkNdAdvertisement.wireValue ((134#8#uscalar) :: rest)))),
-        .Advertisement p) := by
-  obtain ⟨p1, hfirst, hfeed⟩ := advertisement_first p0 hp0
-  obtain ⟨p2, hrun⟩ :=
-    fixed_run_last_generic ndp.fixed.Fixed.Advertisement
-      (layoutParser AdvertisementLayout).feed p0 p1 16
-      (fun l => advertisementResult (.Ok (some (LinkNdAdvertisement.wireValue l))))
-      [134#8#uscalar] rest
-      (fun p pre byte hf hl => advertisement_open p0 p pre byte hp0 hf hl)
-      (fun p pre byte hf hl => advertisement_last p0 p pre byte hp0 hf (by omega))
-      hfeed (by decide) (by simp [hlen])
-  refine ⟨p2, ?_⟩
-  simpa [fixedRun, hfirst] using hrun
-
-def advertisementHeader (wire : ndp.fixed.Advertisement) : ndp.Header :=
-  .RouterAdvertisement wire.hop_limit
-    (wire.flags &&& 128#u8 != 0#u8) (wire.flags &&& 64#u8 != 0#u8)
-    wire.lifetime wire.reachable wire.retrans
-
-def neighborHeader (wire : ndp.fixed.Neighbor) : ndp.Header :=
-  let target := core.num.U128.from_be_bytes wire.target
-  if wire.kind = ndp.kind.NEIGHBOR_SOLICITATION then
-    .NeighborSolicitation target
-  else
-    .NeighborAdvertisement
-      (wire.flags &&& 2147483648#u32 != 0#u32)
-      (wire.flags &&& 1073741824#u32 != 0#u32)
-      (wire.flags &&& 536870912#u32 != 0#u32) target
-
-def neighborOutcome (wire : ndp.fixed.Neighbor) :
-    core.result.Result (Option ndp.Header) ndp.Error :=
-  if wire.code.val = 0 then .Ok (some (neighborHeader wire)) else .Err .Code
-
-theorem neighbor_result_none : neighborResult (.Ok none) = ok (.Ok none) := rfl
-
-theorem neighbor_result_last (wire : ndp.fixed.Neighbor) :
-    neighborResult (.Ok (some wire)) = ok (neighborOutcome wire) := by
-  by_cases hk : wire.kind = ndp.kind.NEIGHBOR_SOLICITATION <;>
-    simp [neighborResult, neighborOutcome, neighborHeader, lift, finish_spec, hk]
-
-theorem neighbor_open
-    (p0 p : layout.Record ndp.fixed.Neighbor error.Flaw
-      ndp.fixed.Neighbor.CODEC.Seen ndp.fixed.Neighbor.CODEC.Parts)
-    (pre : Wire.Bytes) (byte : U8)
-    (hp0 : (NeighborLayout).parser = ok p0)
-    (hfeed : (layoutParser NeighborLayout).feed p0 pre = (p, []))
-    (hlen : pre.length + 1 < 24) :
-    ∃ p', ndp.fixed.Fixed.byte (.Neighbor p) byte =
-      ok (.Ok none, .Neighbor p') ∧
-      (layoutParser NeighborLayout).feed p0 (pre ++ [byte]) = (p', []) := by
-  have hR := LinkNdNeighbor.neighbor_reads p0 hp0
-  have hs : ∃ ending, LinkNdNeighbor.wireReads pre = .short ending := by
-    refine ⟨if pre = [] then .nothing else .refuse .Cut, ?_⟩
-    simp [LinkNdNeighbor.wireReads, show ¬ 24 ≤ pre.length by omega]
-  have hn : ∃ ending, LinkNdNeighbor.wireReads (pre ++ [byte]) = .short ending := by
-    refine ⟨if pre ++ [byte] = [] then .nothing else .refuse .Cut, ?_⟩
-    simp [LinkNdNeighbor.wireReads]
-    omega
-  obtain ⟨p', hr, hf⟩ :=
-    read_open_from NeighborLayout p0 p LinkNdNeighbor.wireReads pre byte
-      hR hfeed hs hn
-  refine ⟨p', ?_, hf⟩
-  have hb := fixed_neighbor_branch p p' byte (.Ok none) (by simpa using hr)
-  simpa [neighbor_result_none] using hb
-
-theorem neighbor_last
-    (p0 p : layout.Record ndp.fixed.Neighbor error.Flaw
-      ndp.fixed.Neighbor.CODEC.Seen ndp.fixed.Neighbor.CODEC.Parts)
-    (pre : Wire.Bytes) (byte : U8)
-    (hp0 : (NeighborLayout).parser = ok p0)
-    (hfeed : (layoutParser NeighborLayout).feed p0 pre = (p, []))
-    (hlen : pre.length = 23) :
-    ∃ p', ndp.fixed.Fixed.byte (.Neighbor p) byte =
-      ok (neighborOutcome (LinkNdNeighbor.wireValue (pre ++ [byte]) (by simp; omega)),
-        .Neighbor p') := by
-  have hR := LinkNdNeighbor.neighbor_reads p0 hp0
-  have hs : ∃ ending, LinkNdNeighbor.wireReads pre = .short ending := by
-    refine ⟨if pre = [] then .nothing else .refuse .Cut, ?_⟩
-    simp [LinkNdNeighbor.wireReads, show ¬ 24 ≤ pre.length by omega]
-  have hn : LinkNdNeighbor.wireReads (pre ++ [byte]) =
-      .last (LinkNdNeighbor.wireValue (pre ++ [byte]) (by simp; omega)) 24 := by
-    simp [LinkNdNeighbor.wireReads, hlen]
-  obtain ⟨p', hr, _⟩ :=
-    read_last_from NeighborLayout p0 p LinkNdNeighbor.wireReads pre byte
-      (LinkNdNeighbor.wireValue (pre ++ [byte]) (by simp; omega))
-      24 hR hfeed hs hn
-  have hb := fixed_neighbor_branch p p' byte
-    (.Ok (some (LinkNdNeighbor.wireValue (pre ++ [byte]) (by simp; omega))))
-    (by simpa using hr)
-  refine ⟨p', ?_⟩
-  simpa [neighbor_result_last] using hb
-
-theorem neighbor_first (k : U8)
-    (hk : k = (135#8#uscalar : U8) ∨ k = (136#8#uscalar : U8))
-    (p0 : layout.Record ndp.fixed.Neighbor error.Flaw
-      ndp.fixed.Neighbor.CODEC.Seen ndp.fixed.Neighbor.CODEC.Parts)
-    (hp0 : (NeighborLayout).parser = ok p0) :
-    ∃ p1, ndp.fixed.Fixed.byte .Start k =
-      ok (.Ok none, .Neighbor p1) ∧
-      (layoutParser NeighborLayout).feed p0 [k] = (p1, []) := by
-  have hnil : (layoutParser NeighborLayout).feed p0 [] = (p0, []) := by
-    simp [Parser.feed, CodecInputProofs.feed]
-  obtain ⟨p1, hbyte, hfeed⟩ :=
-    neighbor_open p0 p0 [] k hp0 hnil (by decide)
-  have hscan : fixedScan (.Neighbor p0) k = ok (.Ok none, .Neighbor p1) := by
-    rw [← fixed_scan_nonstart (.Neighbor p0) k (by simp)]
-    exact hbyte
-  refine ⟨p1, ?_, hfeed⟩
-  rcases hk with hk | hk
-  · subst k
-    rw [fixed_byte_step]
-    change (do
-      let parser ← (NeighborLayout).parser
-      fixedScan (.Neighbor parser) (135#8#uscalar)) =
-        ok (.Ok none, .Neighbor p1)
-    rw [hp0]
-    simpa using hscan
-  · subst k
-    rw [fixed_byte_step]
-    change (do
-      let parser ← (NeighborLayout).parser
-      fixedScan (.Neighbor parser) (136#8#uscalar)) =
-        ok (.Ok none, .Neighbor p1)
-    rw [hp0]
-    simpa using hscan
-
-def neighborResultBytes (l : Wire.Bytes) :
-    core.result.Result (Option ndp.Header) ndp.Error :=
-  if h : 24 ≤ l.length then neighborOutcome (LinkNdNeighbor.wireValue l h)
-  else .Err .Cut
+theorem ofWire_byte (l : List U8) (i : Nat) : (l[i]!).val = Link.byteAt (l.map Link.ofWire) i :=
+  getElem!_val l i
 
 def ip6OfU128 (x : U128) : Link.Nd.Ip6 :=
   Vector.ofFn fun i => Link.ofWire ((beBytes 16 x.val).getD i.val 0#u8)
@@ -1126,7 +509,7 @@ theorem ip6OfU128_eq (x : U128) : ip6OfU128 x = LinkWire.ip6 x.val := by
   intro i hi
   simp [ip6OfU128, LinkWire.ip6, List.getD_eq_getElem?_getD]
 
-theorem ip6_array (a : Array U8 16#usize) :
+theorem ip6_array (a : Std.Array U8 16#usize) :
     ip6OfU128 (core.num.U128.from_be_bytes a) =
       Vector.ofFn (fun i => Link.ofWire (a.val.getD i.val 0#u8)) := by
   have hl : a.val.length = 16 := by simp
@@ -1147,7 +530,7 @@ theorem ip6_array (a : Array U8 16#usize) :
     _ = Link.ofWire (a.val.getD i 0#u8) := by rw [hb]
 
 theorem ip6_slice (l : Wire.Bytes) (i : Nat) (hi : i + 16 ≤ l.length)
-    (a : Array U8 16#usize) (ha : a.val = (l.drop i).take 16) :
+    (a : Std.Array U8 16#usize) (ha : a.val = (l.drop i).take 16) :
     ip6OfU128 (core.num.U128.from_be_bytes a) =
       Link.Nd.ip6At (l.map Link.ofWire) i := by
   rw [ip6_array]
@@ -1159,34 +542,23 @@ theorem ip6_slice (l : Wire.Bytes) (i : Nat) (hi : i + 16 ≤ l.length)
   have hji : i + j < l.length := by omega
   simp [List.getD_eq_getElem?_getD, List.getElem?_drop, hj16, hji]
 
-theorem byte_field (l : Wire.Bytes) (i : Nat) (hi : i < l.length) :
-    (uintOf .U8 (beNat ((l.drop i).take 1))).val =
-      Link.byteAt (l.map Link.ofWire) i := by
-  rw [uintOf_val, LinkWire.be8_slice l i hi, LinkWire.byteAt_map]
-  change (l.getD i 0#u8).val % 256 = (l.getD i 0#u8).val
-  exact Nat.mod_eq_of_lt (by scalar_tac)
+/-- The 16-octet address fields of a Neighbor and a Redirect header are
+their octets of the block. -/
+theorem nbr_target (a : Std.Array U8 24#usize) :
+    (ndp.fixed.Neighbor.ofBytes a).target.val = a.val.drop 8 := by
+  conv_rhs => rw [← ndp.fixed.Neighbor.read_write a]
+  simp [ndp.fixed.Neighbor.bytes, List.drop_append]
 
-theorem word16_field (l : Wire.Bytes) (i : Nat) (hi : i + 2 ≤ l.length) :
-    (uintOf .U16 (beNat ((l.drop i).take 2))).val =
-      Link.be16At (l.map Link.ofWire) i := by
-  rw [uintOf_val]
-  rw [← LinkWire.be16_slice l i hi]
-  have hb := beNat_lt ((l.drop i).take 2)
-  have hl : ((l.drop i).take 2).length = 2 := by simp; omega
-  rw [hl] at hb
-  change beNat ((l.drop i).take 2) % 65536 = beNat ((l.drop i).take 2)
-  exact Nat.mod_eq_of_lt (by simpa using hb)
+theorem rdr_target (a : Std.Array U8 40#usize) :
+    (ndp.fixed.Redirect.ofBytes a).target.val = (a.val.drop 8).take 16 := by
+  conv_rhs => rw [← ndp.fixed.Redirect.read_write a]
+  simp [ndp.fixed.Redirect.bytes, List.drop_append]
 
-theorem word32_field (l : Wire.Bytes) (i : Nat) (hi : i + 4 ≤ l.length) :
-    (uintOf .U32 (beNat ((l.drop i).take 4))).val =
-      Link.be32At (l.map Link.ofWire) i := by
-  rw [uintOf_val]
-  rw [← LinkWire.be32_slice l i hi]
-  have hb := beNat_lt ((l.drop i).take 4)
-  have hl : ((l.drop i).take 4).length = 4 := by simp; omega
-  rw [hl] at hb
-  change beNat ((l.drop i).take 4) % 4294967296 = beNat ((l.drop i).take 4)
-  exact Nat.mod_eq_of_lt (by simpa using hb)
+theorem rdr_destination (a : Std.Array U8 40#usize) :
+    (ndp.fixed.Redirect.ofBytes a).destination.val = a.val.drop 24 := by
+  conv_rhs => rw [← ndp.fixed.Redirect.read_write a]
+  simp [ndp.fixed.Redirect.bytes, List.drop_append]
+
 
 theorem flag8_128 (x : U8) :
     (x &&& 128#u8 != 0#u8) = (x.val / 128 % 2 == 1) := by
@@ -1291,453 +663,224 @@ theorem high_word_div (n b k : Nat) (h : n / 16777216 = b) :
     n / (16777216 * k) = b / k := by
   rw [← Nat.div_div_eq_div_mul, h]
 
-theorem advertisement_code (l : Wire.Bytes) (h : 16 ≤ l.length) :
-    (LinkNdAdvertisement.wireValue l).code.val =
-      Link.byteAt (l.map Link.ofWire) 1 := by
-  simpa [LinkNdAdvertisement.wireValue, LinkNdAdvertisement.number] using
-    byte_field l 1 (by omega)
+/-- A Router Solicitation (RFC 4861 section 4.1): the byte path reads the
+header when Code is 0 and refuses it otherwise; its body is `rs`. -/
+theorem solicitation_semantic (s : Slice U8) (rest : Wire.Bytes)
+    (heq : s.val = (133#8#uscalar : U8) :: rest) (hlen : rest.length = 7) :
+    ∃ f, fixedRun .Start s.val =
+      ok (if Link.byteAt (s.val.map Link.ofWire) 1 = 0
+        then .Ok (some .RouterSolicitation) else .Err .Code, f) ∧
+      Link.Nd.bodyOf .routerSolicitation (s.val.map Link.ofWire) = .rs := by
+  have hl : (8#usize).val ≤ s.val.length := by simp [heq, hlen]
+  have hw := whole_read s _ rest heq
+  simp only [show ¬ s.val.length < (8#usize).val by simp [heq, hlen], ↓reduceIte, finish_spec,
+    bind_ok] at hw
+  obtain ⟨f, hf⟩ := run_whole s _ _ hw (by simp [heq, hlen])
+  have hc : (ndp.fixed.Solicitation.ofBytes (pad 8#usize s.val)).code.val =
+      Link.byteAt (s.val.map Link.ofWire) 1 := by
+    simp only [ndp.fixed.Solicitation.ofBytes]
+    rw [pad_get _ _ 1 (by simp) hl, ofWire_byte]
+  exact ⟨f, by simp only [hf, hc], rfl⟩
 
-theorem advertisement_body_view (l : Wire.Bytes) (h : 16 ≤ l.length) :
-    Link.Nd.bodyOf .routerAdvertisement (l.map Link.ofWire) =
-      LinkNdValidate.bodyView (advertisementHeader (LinkNdAdvertisement.wireValue l)) := by
-  let w := LinkNdAdvertisement.wireValue l
-  have hop : w.hop_limit.val = Link.byteAt (l.map Link.ofWire) 4 := by
-    simpa [w, LinkNdAdvertisement.wireValue, LinkNdAdvertisement.number] using
-      byte_field l 4 (by omega)
-  have flags : w.flags.val = Link.byteAt (l.map Link.ofWire) 5 := by
-    simpa [w, LinkNdAdvertisement.wireValue, LinkNdAdvertisement.number] using
-      byte_field l 5 (by omega)
-  have life : w.lifetime.val = Link.be16At (l.map Link.ofWire) 6 := by
-    simpa [w, LinkNdAdvertisement.wireValue, LinkNdAdvertisement.number] using
-      word16_field l 6 (by omega)
-  have reach : w.reachable.val = Link.be32At (l.map Link.ofWire) 8 := by
-    simpa [w, LinkNdAdvertisement.wireValue, LinkNdAdvertisement.number] using
-      word32_field l 8 (by omega)
-  have retr : w.retrans.val = Link.be32At (l.map Link.ofWire) 12 := by
-    simpa [w, LinkNdAdvertisement.wireValue, LinkNdAdvertisement.number] using
-      word32_field l 12 (by omega)
+#print axioms solicitation_semantic
+
+/-- A Router Advertisement (RFC 4861 section 4.2): read when Code is 0; the
+header's fields are the body's. -/
+theorem advertisement_semantic (s : Slice U8) (rest : Wire.Bytes)
+    (heq : s.val = (134#8#uscalar : U8) :: rest) (hlen : rest.length = 15) :
+    ∃ f, fixedRun .Start s.val =
+      ok (if Link.byteAt (s.val.map Link.ofWire) 1 = 0 then
+        .Ok (some (advertisementHeader (ndp.fixed.Advertisement.ofBytes (pad 16#usize s.val))))
+      else .Err .Code, f) ∧
+      Link.Nd.bodyOf .routerAdvertisement (s.val.map Link.ofWire) =
+        LinkNdValidate.bodyView
+          (advertisementHeader (ndp.fixed.Advertisement.ofBytes (pad 16#usize s.val))) := by
+  have hl : (16#usize).val ≤ s.val.length := by simp [heq, hlen]
+  have hw := whole_read s _ rest heq
+  simp only [show ¬ s.val.length < (16#usize).val by simp [heq, hlen], ↓reduceIte, advertisement_spec,
+    bind_ok] at hw
+  obtain ⟨f, hf⟩ := run_whole s _ _ hw (by simp [heq, hlen])
+  obtain ⟨w, hwd⟩ : ∃ w, ndp.fixed.Advertisement.ofBytes (pad 16#usize s.val) = w := ⟨_, rfl⟩
+  rw [hwd] at hf ⊢
+  have field (i : Nat) (hi : i < 16) : (pad 16#usize s.val).val[i]! = s.val[i]! :=
+    pad_get _ _ i (by simpa using hi) hl
+  have hc : w.code.val = Link.byteAt (s.val.map Link.ofWire) 1 := by
+    rw [← hwd, ndp.fixed.Advertisement.ofBytes, field 1 (by omega), ofWire_byte]
+  have hop : w.hop_limit.val = Link.byteAt (s.val.map Link.ofWire) 4 := by
+    rw [← hwd, ndp.fixed.Advertisement.ofBytes, field 4 (by omega), ofWire_byte]
+  have flags : w.flags.val = Link.byteAt (s.val.map Link.ofWire) 5 := by
+    rw [← hwd, ndp.fixed.Advertisement.ofBytes, field 5 (by omega), ofWire_byte]
+  have life : (num16 w.lifetime).val = Link.be16At (s.val.map Link.ofWire) 6 := by
+    rw [← hwd, ndp.fixed.Advertisement.ofBytes]
+    dsimp only
+    rw [field 6 (by omega), field 7 (by omega)]
+    exact be16_at s.val 6
+  have reach : (num32 w.reachable).val = Link.be32At (s.val.map Link.ofWire) 8 := by
+    rw [← hwd, ndp.fixed.Advertisement.ofBytes]
+    dsimp only
+    rw [field 8 (by omega), field 9 (by omega), field 10 (by omega), field 11 (by omega)]
+    exact be32_at s.val 8
+  have retr : (num32 w.retrans).val = Link.be32At (s.val.map Link.ofWire) 12 := by
+    rw [← hwd, ndp.fixed.Advertisement.ofBytes]
+    dsimp only
+    rw [field 12 (by omega), field 13 (by omega), field 14 (by omega), field 15 (by omega)]
+    exact be32_at s.val 12
+  refine ⟨f, by simp only [hf, hc], ?_⟩
   have managed := flag8_128 w.flags
   have other := flag8_64 w.flags
   rw [flags] at managed other
   simp only [Link.Nd.bodyOf, advertisementHeader, LinkNdValidate.bodyView]
   rw [← hop, ← life, ← reach, ← retr, ← managed, ← other]
 
-theorem advertisement_semantic (l rest : Wire.Bytes)
-    (heq : l = (134#8#uscalar : U8) :: rest) (hlen : rest.length = 15)
-    (hfull : 16 ≤ l.length)
-    (p0 : layout.Record ndp.fixed.Advertisement error.Flaw
-      ndp.fixed.Advertisement.CODEC.Seen ndp.fixed.Advertisement.CODEC.Parts)
-    (hp0 : (AdvertisementLayout).parser = ok p0) :
-    ∃ p, fixedRun .Start l =
-      ok (if Link.byteAt (l.map Link.ofWire) 1 = 0 then
-        .Ok (some (advertisementHeader (LinkNdAdvertisement.wireValue l)))
-      else .Err .Code, .Advertisement p) ∧
-      Link.Nd.bodyOf .routerAdvertisement (l.map Link.ofWire) =
-        LinkNdValidate.bodyView (advertisementHeader (LinkNdAdvertisement.wireValue l)) := by
-  subst l
-  obtain ⟨p, hrun⟩ := advertisement_complete rest hlen p0 hp0
-  refine ⟨p, ?_, advertisement_body_view _ hfull⟩
-  simpa [advertisementResult, advertisementHeader,
-    advertisement_code _ hfull] using hrun
+#print axioms advertisement_semantic
 
-theorem neighbor_ns_body (l : Wire.Bytes) (h : 24 ≤ l.length) :
-    Link.Nd.bodyOf .neighborSolicitation (l.map Link.ofWire) =
-      .ns (ip6OfU128 (core.num.U128.from_be_bytes
-        (LinkNdNeighbor.wireValue l h).target)) := by
-  have ha : (LinkNdNeighbor.wireValue l h).target.val = (l.drop 8).take 16 := by
-    simp [LinkNdNeighbor.wireValue, Array.from_val]
-  rw [ip6_slice l 8 (by omega) _ ha]
+theorem neighbor_kind (s : Slice U8) (k : U8) (rest : Wire.Bytes) (heq : s.val = k :: rest)
+    (hl : (24#usize).val ≤ s.val.length) :
+    (ndp.fixed.Neighbor.ofBytes (pad 24#usize s.val)).kind = k := by
+  rw [ndp.fixed.Neighbor.ofBytes]
+  dsimp only
+  rw [pad_get _ _ 0 (by simp) hl, heq]
   rfl
 
-theorem neighbor_na_target (l : Wire.Bytes) (h : 24 ≤ l.length) :
-    ip6OfU128 (core.num.U128.from_be_bytes
-      (LinkNdNeighbor.wireValue l h).target) =
-      Link.Nd.ip6At (l.map Link.ofWire) 8 := by
-  apply ip6_slice l 8 (by omega)
-  simp [LinkNdNeighbor.wireValue, Array.from_val]
+theorem neighbor_target (s : Slice U8) (hl : (24#usize).val ≤ s.val.length) :
+    (ndp.fixed.Neighbor.ofBytes (pad 24#usize s.val)).target.val = (s.val.drop 8).take 16 := by
+  rw [nbr_target, pad_val _ _ hl, List.drop_take]
+  simp
 
-theorem neighbor_ns_body_view (l : Wire.Bytes) (h : 24 ≤ l.length) :
-    Link.Nd.bodyOf .neighborSolicitation (l.map Link.ofWire) =
-      LinkNdValidate.bodyView (.NeighborSolicitation
-        (core.num.U128.from_be_bytes (LinkNdNeighbor.wireValue l h).target)) := by
-  rw [neighbor_ns_body l h]
-  simp only [LinkNdValidate.bodyView, ip6OfU128_eq]
+theorem neighbor_fields (s : Slice U8) (hl : (24#usize).val ≤ s.val.length) :
+    (ndp.fixed.Neighbor.ofBytes (pad 24#usize s.val)).code.val =
+      Link.byteAt (s.val.map Link.ofWire) 1 ∧
+    (num32 (ndp.fixed.Neighbor.ofBytes (pad 24#usize s.val)).flags).val =
+      Link.be32At (s.val.map Link.ofWire) 4 := by
+  have field (i : Nat) (hi : i < 24) : (pad 24#usize s.val).val[i]! = s.val[i]! :=
+    pad_get _ _ i (by simpa using hi) hl
+  constructor
+  · rw [ndp.fixed.Neighbor.ofBytes]
+    dsimp only
+    rw [field 1 (by omega), ofWire_byte]
+  · rw [ndp.fixed.Neighbor.ofBytes]
+    dsimp only
+    rw [field 4 (by omega), field 5 (by omega), field 6 (by omega), field 7 (by omega)]
+    exact be32_at s.val 4
 
-theorem neighbor_na_body_view (l : Wire.Bytes) (h : 24 ≤ l.length) :
-    let w := LinkNdNeighbor.wireValue l h
-    Link.Nd.bodyOf .neighborAdvertisement (l.map Link.ofWire) =
-      LinkNdValidate.bodyView (.NeighborAdvertisement
-        (w.flags &&& 2147483648#u32 != 0#u32)
-        (w.flags &&& 1073741824#u32 != 0#u32)
-        (w.flags &&& 536870912#u32 != 0#u32)
-        (core.num.U128.from_be_bytes w.target)) := by
-  dsimp
-  let w := LinkNdNeighbor.wireValue l h
-  have flags : w.flags.val = Link.be32At (l.map Link.ofWire) 4 := by
-    simpa [w, LinkNdNeighbor.wireValue, LinkNdNeighbor.number] using
-      word32_field l 4 (by omega)
-  have high : w.flags.val / 16777216 = Link.byteAt (l.map Link.ofWire) 4 := by
+/-- A Neighbor Solicitation (RFC 4861 section 4.3): read when Code is 0; its
+target is the body's. -/
+theorem neighbor_ns_semantic (s : Slice U8) (rest : Wire.Bytes)
+    (heq : s.val = (135#8#uscalar : U8) :: rest) (hlen : rest.length = 23) :
+    ∃ f, fixedRun .Start s.val =
+      ok (if Link.byteAt (s.val.map Link.ofWire) 1 = 0 then
+        .Ok (some (neighborHeader (ndp.fixed.Neighbor.ofBytes (pad 24#usize s.val))))
+      else .Err .Code, f) ∧
+      Link.Nd.bodyOf .neighborSolicitation (s.val.map Link.ofWire) =
+        LinkNdValidate.bodyView
+          (neighborHeader (ndp.fixed.Neighbor.ofBytes (pad 24#usize s.val))) := by
+  have hl : (24#usize).val ≤ s.val.length := by simp [heq, hlen]
+  have hw := whole_read s _ rest heq
+  simp only [show ¬ s.val.length < (24#usize).val by simp [heq, hlen], ↓reduceIte, neighbor_spec,
+    bind_ok] at hw
+  obtain ⟨f, hf⟩ := run_whole s _ _ hw (by simp [heq, hlen])
+  have hk : (ndp.fixed.Neighbor.ofBytes (pad 24#usize s.val)).kind =
+      ndp.kind.NEIGHBOR_SOLICITATION := by
+    rw [neighbor_kind s _ rest heq hl]
+    decide +kernel
+  have ht := neighbor_target s hl
+  obtain ⟨hc, -⟩ := neighbor_fields s hl
+  obtain ⟨w, hwd⟩ : ∃ w, ndp.fixed.Neighbor.ofBytes (pad 24#usize s.val) = w := ⟨_, rfl⟩
+  rw [hwd] at hf hk ht hc ⊢
+  refine ⟨f, by simp only [hf, hc], ?_⟩
+  simp only [neighborHeader, hk, ↓reduceIte, Link.Nd.bodyOf, LinkNdValidate.bodyView,
+    ← ip6OfU128_eq]
+  rw [ip6_slice s.val 8 (by simp at hl; omega) _ ht]
+
+#print axioms neighbor_ns_semantic
+
+/-- A Neighbor Advertisement (RFC 4861 section 4.4): read when Code is 0;
+its flags and target are the body's. -/
+theorem neighbor_na_semantic (s : Slice U8) (rest : Wire.Bytes)
+    (heq : s.val = (136#8#uscalar : U8) :: rest) (hlen : rest.length = 23) :
+    ∃ f, fixedRun .Start s.val =
+      ok (if Link.byteAt (s.val.map Link.ofWire) 1 = 0 then
+        .Ok (some (neighborHeader (ndp.fixed.Neighbor.ofBytes (pad 24#usize s.val))))
+      else .Err .Code, f) ∧
+      Link.Nd.bodyOf .neighborAdvertisement (s.val.map Link.ofWire) =
+        LinkNdValidate.bodyView
+          (neighborHeader (ndp.fixed.Neighbor.ofBytes (pad 24#usize s.val))) := by
+  have hl : (24#usize).val ≤ s.val.length := by simp [heq, hlen]
+  have hw := whole_read s _ rest heq
+  simp only [show ¬ s.val.length < (24#usize).val by simp [heq, hlen], ↓reduceIte, neighbor_spec,
+    bind_ok] at hw
+  obtain ⟨f, hf⟩ := run_whole s _ _ hw (by simp [heq, hlen])
+  have hk : ¬ (ndp.fixed.Neighbor.ofBytes (pad 24#usize s.val)).kind =
+      ndp.kind.NEIGHBOR_SOLICITATION := by
+    rw [neighbor_kind s _ rest heq hl]
+    decide +kernel
+  have ht := neighbor_target s hl
+  obtain ⟨hc, flags⟩ := neighbor_fields s hl
+  obtain ⟨w, hwd⟩ : ∃ w, ndp.fixed.Neighbor.ofBytes (pad 24#usize s.val) = w := ⟨_, rfl⟩
+  rw [hwd] at hf hk ht hc flags ⊢
+  refine ⟨f, by simp only [hf, hc], ?_⟩
+  have high : (num32 w.flags).val / 16777216 = Link.byteAt (s.val.map Link.ofWire) 4 := by
     rw [flags]
-    exact LinkWire.be32_first_byte l 4
-  have h31 : w.flags.val / 2147483648 =
-      Link.byteAt (l.map Link.ofWire) 4 / 128 := by
-    simpa using high_word_div w.flags.val _ 128 high
-  have h30 : w.flags.val / 1073741824 =
-      Link.byteAt (l.map Link.ofWire) 4 / 64 := by
-    simpa using high_word_div w.flags.val _ 64 high
-  have h29 : w.flags.val / 536870912 =
-      Link.byteAt (l.map Link.ofWire) 4 / 32 := by
-    simpa using high_word_div w.flags.val _ 32 high
-  have router := flag32_31 w.flags
-  have solicited := flag32_30 w.flags
-  have overrides := flag32_29 w.flags
+    exact LinkWire.be32_first_byte s.val 4
+  have h31 : (num32 w.flags).val / 2147483648 = Link.byteAt (s.val.map Link.ofWire) 4 / 128 := by
+    simpa using high_word_div _ _ 128 high
+  have h30 : (num32 w.flags).val / 1073741824 = Link.byteAt (s.val.map Link.ofWire) 4 / 64 := by
+    simpa using high_word_div _ _ 64 high
+  have h29 : (num32 w.flags).val / 536870912 = Link.byteAt (s.val.map Link.ofWire) 4 / 32 := by
+    simpa using high_word_div _ _ 32 high
+  have router := flag32_31 (num32 w.flags)
+  have solicited := flag32_30 (num32 w.flags)
+  have overrides := flag32_29 (num32 w.flags)
   rw [h31] at router
   rw [h30] at solicited
   rw [h29] at overrides
-  simp only [Link.Nd.bodyOf, LinkNdValidate.bodyView]
-  rw [← router, ← solicited, ← overrides, ← neighbor_na_target l h,
-    ip6OfU128_eq]
+  simp only [neighborHeader, hk, ↓reduceIte, Link.Nd.bodyOf, LinkNdValidate.bodyView,
+    ← ip6OfU128_eq]
+  rw [router, solicited, overrides, ip6_slice s.val 8 (by simp at hl; omega) _ ht]
 
-theorem neighbor_code (l : Wire.Bytes) (h : 24 ≤ l.length) :
-    (LinkNdNeighbor.wireValue l h).code.val =
-      Link.byteAt (l.map Link.ofWire) 1 := by
-  simpa [LinkNdNeighbor.wireValue, LinkNdNeighbor.number] using
-    byte_field l 1 (by omega)
+#print axioms neighbor_na_semantic
 
-theorem neighbor_kind (k : U8) (rest : Wire.Bytes)
-    (h : 24 ≤ (k :: rest).length) :
-    (LinkNdNeighbor.wireValue (k :: rest) h).kind = k := by
-  apply UScalar.eq_of_val_eq
-  have hb := byte_field (k :: rest) 0 (by omega)
-  rw [LinkWire.byteAt_map] at hb
-  simpa [LinkNdNeighbor.wireValue, LinkNdNeighbor.number] using hb
+/-- A Redirect (RFC 4861 section 4.5): read when Code is 0; its target and
+destination are the body's. -/
+theorem redirect_semantic (s : Slice U8) (rest : Wire.Bytes)
+    (heq : s.val = (137#8#uscalar : U8) :: rest) (hlen : rest.length = 39) :
+    ∃ f, fixedRun .Start s.val =
+      ok (if Link.byteAt (s.val.map Link.ofWire) 1 = 0 then
+        .Ok (some (redirectHeader (ndp.fixed.Redirect.ofBytes (pad 40#usize s.val))))
+      else .Err .Code, f) ∧
+      Link.Nd.bodyOf .redirect (s.val.map Link.ofWire) =
+        LinkNdValidate.bodyView
+          (redirectHeader (ndp.fixed.Redirect.ofBytes (pad 40#usize s.val))) := by
+  have hl : (40#usize).val ≤ s.val.length := by simp [heq, hlen]
+  have hw := whole_read s _ rest heq
+  simp only [show ¬ s.val.length < (40#usize).val by simp [heq, hlen], ↓reduceIte, redirect_spec,
+    bind_ok] at hw
+  obtain ⟨f, hf⟩ := run_whole s _ _ hw (by simp [heq, hlen])
+  have hc : (ndp.fixed.Redirect.ofBytes (pad 40#usize s.val)).code.val =
+      Link.byteAt (s.val.map Link.ofWire) 1 := by
+    rw [ndp.fixed.Redirect.ofBytes]
+    dsimp only
+    rw [pad_get _ _ 1 (by simp) hl, ofWire_byte]
+  have ht : (ndp.fixed.Redirect.ofBytes (pad 40#usize s.val)).target.val =
+      (s.val.drop 8).take 16 := by
+    rw [rdr_target, pad_val _ _ hl, List.drop_take]
+    simp [List.take_take]
+  have hd : (ndp.fixed.Redirect.ofBytes (pad 40#usize s.val)).destination.val =
+      (s.val.drop 24).take 16 := by
+    rw [rdr_destination, pad_val _ _ hl, List.drop_take]
+    simp
+  obtain ⟨w, hwd⟩ : ∃ w, ndp.fixed.Redirect.ofBytes (pad 40#usize s.val) = w := ⟨_, rfl⟩
+  rw [hwd] at hf hc ht hd ⊢
+  refine ⟨f, by simp only [hf, hc], ?_⟩
+  simp only [redirectHeader, Link.Nd.bodyOf, LinkNdValidate.bodyView, ← ip6OfU128_eq]
+  rw [ip6_slice s.val 8 (by simp at hl; omega) _ ht, ip6_slice s.val 24 (by simp at hl; omega) _ hd]
 
-theorem neighbor_header_ns (rest : Wire.Bytes)
-    (h : 24 ≤ ((135#8#uscalar : U8) :: rest).length) :
-    neighborHeader (LinkNdNeighbor.wireValue ((135#8#uscalar : U8) :: rest) h) =
-      .NeighborSolicitation (core.num.U128.from_be_bytes
-        (LinkNdNeighbor.wireValue ((135#8#uscalar : U8) :: rest) h).target) := by
-  unfold neighborHeader
-  rw [neighbor_kind]
-  simp [ndp.kind.NEIGHBOR_SOLICITATION]
-  decide +kernel
+#print axioms redirect_semantic
 
-theorem neighbor_header_na (rest : Wire.Bytes)
-    (h : 24 ≤ ((136#8#uscalar : U8) :: rest).length) :
-    let w := LinkNdNeighbor.wireValue ((136#8#uscalar : U8) :: rest) h
-    neighborHeader w = .NeighborAdvertisement
-      (w.flags &&& 2147483648#u32 != 0#u32)
-      (w.flags &&& 1073741824#u32 != 0#u32)
-      (w.flags &&& 536870912#u32 != 0#u32)
-      (core.num.U128.from_be_bytes w.target) := by
-  dsimp
-  unfold neighborHeader
-  rw [neighbor_kind]
-  simp [ndp.kind.NEIGHBOR_SOLICITATION]
-  decide +kernel
-
-theorem neighbor_short (k : U8)
-    (hk : k = (135#8#uscalar : U8) ∨ k = (136#8#uscalar : U8))
-    (rest : Wire.Bytes) (hlen : rest.length < 23)
-    (p0 : layout.Record ndp.fixed.Neighbor error.Flaw
-      ndp.fixed.Neighbor.CODEC.Seen ndp.fixed.Neighbor.CODEC.Parts)
-    (hp0 : (NeighborLayout).parser = ok p0) :
-    ∃ p, fixedRun .Start (k :: rest) = ok (.Ok none, .Neighbor p) := by
-  obtain ⟨p1, hfirst, hfeed⟩ := neighbor_first k hk p0 hp0
-  obtain ⟨p2, hrun, _⟩ :=
-    fixed_run_open_generic ndp.fixed.Fixed.Neighbor
-      (layoutParser NeighborLayout).feed p0 p1 24 [k] rest
-      (fun p pre byte hf hl => neighbor_open p0 p pre byte hp0 hf hl)
-      hfeed (by simp; omega)
-  refine ⟨p2, ?_⟩
-  simp [fixedRun, hfirst, hrun]
-
-theorem neighbor_complete (k : U8)
-    (hk : k = (135#8#uscalar : U8) ∨ k = (136#8#uscalar : U8))
-    (rest : Wire.Bytes) (hlen : rest.length = 23)
-    (p0 : layout.Record ndp.fixed.Neighbor error.Flaw
-      ndp.fixed.Neighbor.CODEC.Seen ndp.fixed.Neighbor.CODEC.Parts)
-    (hp0 : (NeighborLayout).parser = ok p0) :
-    ∃ p, fixedRun .Start (k :: rest) =
-      ok (neighborResultBytes (k :: rest), .Neighbor p) := by
-  obtain ⟨p1, hfirst, hfeed⟩ := neighbor_first k hk p0 hp0
-  obtain ⟨p2, hrun⟩ :=
-    fixed_run_last_generic ndp.fixed.Fixed.Neighbor
-      (layoutParser NeighborLayout).feed p0 p1 24 neighborResultBytes
-      [k] rest
-      (fun p pre byte hf hl => neighbor_open p0 p pre byte hp0 hf hl)
-      (fun p pre byte hf hl => by
-        obtain ⟨p', hb⟩ := neighbor_last p0 p pre byte hp0 hf (by omega)
-        refine ⟨p', ?_⟩
-        have hlen : pre.length = 23 := by omega
-        simpa [neighborResultBytes, hlen] using hb)
-      hfeed (by simp) (by simp [hlen])
-  refine ⟨p2, ?_⟩
-  simpa [fixedRun, hfirst] using hrun
-
-theorem neighbor_ns_semantic (l rest : Wire.Bytes)
-    (heq : l = (135#8#uscalar : U8) :: rest) (hlen : rest.length = 23)
-    (hfull : 24 ≤ l.length)
-    (p0 : layout.Record ndp.fixed.Neighbor error.Flaw
-      ndp.fixed.Neighbor.CODEC.Seen ndp.fixed.Neighbor.CODEC.Parts)
-    (hp0 : (NeighborLayout).parser = ok p0) :
-    ∃ p, fixedRun .Start l =
-      ok (if Link.byteAt (l.map Link.ofWire) 1 = 0 then
-        .Ok (some (neighborHeader (LinkNdNeighbor.wireValue l hfull)))
-      else .Err .Code, .Neighbor p) ∧
-      Link.Nd.bodyOf .neighborSolicitation (l.map Link.ofWire) =
-        LinkNdValidate.bodyView (neighborHeader (LinkNdNeighbor.wireValue l hfull)) := by
-  subst l
-  obtain ⟨p, hrun⟩ := neighbor_complete (135#8#uscalar) (Or.inl rfl)
-    rest hlen p0 hp0
-  refine ⟨p, ?_, ?_⟩
-  · simpa [neighborResultBytes, neighborOutcome,
-      neighbor_code _ hfull, hlen] using hrun
-  · rw [neighbor_header_ns rest hfull]
-    exact neighbor_ns_body_view _ hfull
-
-theorem neighbor_na_semantic (l rest : Wire.Bytes)
-    (heq : l = (136#8#uscalar : U8) :: rest) (hlen : rest.length = 23)
-    (hfull : 24 ≤ l.length)
-    (p0 : layout.Record ndp.fixed.Neighbor error.Flaw
-      ndp.fixed.Neighbor.CODEC.Seen ndp.fixed.Neighbor.CODEC.Parts)
-    (hp0 : (NeighborLayout).parser = ok p0) :
-    ∃ p, fixedRun .Start l =
-      ok (if Link.byteAt (l.map Link.ofWire) 1 = 0 then
-        .Ok (some (neighborHeader (LinkNdNeighbor.wireValue l hfull)))
-      else .Err .Code, .Neighbor p) ∧
-      Link.Nd.bodyOf .neighborAdvertisement (l.map Link.ofWire) =
-        LinkNdValidate.bodyView (neighborHeader (LinkNdNeighbor.wireValue l hfull)) := by
-  subst l
-  obtain ⟨p, hrun⟩ := neighbor_complete (136#8#uscalar) (Or.inr rfl)
-    rest hlen p0 hp0
-  refine ⟨p, ?_, ?_⟩
-  · simpa [neighborResultBytes, neighborOutcome,
-      neighbor_code _ hfull, hlen] using hrun
-  · rw [neighbor_header_na rest hfull]
-    exact neighbor_na_body_view _ hfull
-
-def redirectHeader (wire : ndp.fixed.Redirect) : ndp.Header :=
-  .Redirect (core.num.U128.from_be_bytes wire.target)
-    (core.num.U128.from_be_bytes wire.destination)
-
-def redirectOutcome (wire : ndp.fixed.Redirect) :
-    core.result.Result (Option ndp.Header) ndp.Error :=
-  if wire.code.val = 0 then .Ok (some (redirectHeader wire)) else .Err .Code
-
-theorem redirect_result_none : redirectResult (.Ok none) = ok (.Ok none) := rfl
-
-theorem redirect_result_last (wire : ndp.fixed.Redirect) :
-    redirectResult (.Ok (some wire)) = ok (redirectOutcome wire) := by
-  simp [redirectResult, redirectOutcome, redirectHeader, lift, finish_spec]
-
-theorem redirect_open
-    (p0 p : layout.Record ndp.fixed.Redirect error.Flaw
-      ndp.fixed.Redirect.CODEC.Seen ndp.fixed.Redirect.CODEC.Parts)
-    (pre : Wire.Bytes) (byte : U8)
-    (hp0 : (RedirectLayout).parser = ok p0)
-    (hfeed : (layoutParser RedirectLayout).feed p0 pre = (p, []))
-    (hlen : pre.length + 1 < 40) :
-    ∃ p', ndp.fixed.Fixed.byte (.Redirect p) byte =
-      ok (.Ok none, .Redirect p') ∧
-      (layoutParser RedirectLayout).feed p0 (pre ++ [byte]) = (p', []) := by
-  have hR := LinkNdRedirect.redirect_reads p0 hp0
-  have hs : ∃ ending, LinkNdRedirect.wireReads pre = .short ending := by
-    refine ⟨if pre = [] then .nothing else .refuse .Cut, ?_⟩
-    simp [LinkNdRedirect.wireReads, show ¬ 40 ≤ pre.length by omega]
-  have hn : ∃ ending, LinkNdRedirect.wireReads (pre ++ [byte]) = .short ending := by
-    refine ⟨if pre ++ [byte] = [] then .nothing else .refuse .Cut, ?_⟩
-    simp [LinkNdRedirect.wireReads]
-    omega
-  obtain ⟨p', hr, hf⟩ :=
-    read_open_from RedirectLayout p0 p LinkNdRedirect.wireReads pre byte
-      hR hfeed hs hn
-  refine ⟨p', ?_, hf⟩
-  have hb := fixed_redirect_branch p p' byte (.Ok none) (by simpa using hr)
-  simpa [redirect_result_none] using hb
-
-theorem redirect_last
-    (p0 p : layout.Record ndp.fixed.Redirect error.Flaw
-      ndp.fixed.Redirect.CODEC.Seen ndp.fixed.Redirect.CODEC.Parts)
-    (pre : Wire.Bytes) (byte : U8)
-    (hp0 : (RedirectLayout).parser = ok p0)
-    (hfeed : (layoutParser RedirectLayout).feed p0 pre = (p, []))
-    (hlen : pre.length = 39) :
-    ∃ p', ndp.fixed.Fixed.byte (.Redirect p) byte =
-      ok (redirectOutcome (LinkNdRedirect.wireValue (pre ++ [byte]) (by simp; omega)),
-        .Redirect p') := by
-  have hR := LinkNdRedirect.redirect_reads p0 hp0
-  have hs : ∃ ending, LinkNdRedirect.wireReads pre = .short ending := by
-    refine ⟨if pre = [] then .nothing else .refuse .Cut, ?_⟩
-    simp [LinkNdRedirect.wireReads, show ¬ 40 ≤ pre.length by omega]
-  have hn : LinkNdRedirect.wireReads (pre ++ [byte]) =
-      .last (LinkNdRedirect.wireValue (pre ++ [byte]) (by simp; omega)) 40 := by
-    simp [LinkNdRedirect.wireReads, hlen]
-  obtain ⟨p', hr, _⟩ :=
-    read_last_from RedirectLayout p0 p LinkNdRedirect.wireReads pre byte
-      (LinkNdRedirect.wireValue (pre ++ [byte]) (by simp; omega))
-      40 hR hfeed hs hn
-  have hb := fixed_redirect_branch p p' byte
-    (.Ok (some (LinkNdRedirect.wireValue (pre ++ [byte]) (by simp; omega))))
-    (by simpa using hr)
-  refine ⟨p', ?_⟩
-  simpa [redirect_result_last] using hb
-
-theorem redirect_first
-    (p0 : layout.Record ndp.fixed.Redirect error.Flaw
-      ndp.fixed.Redirect.CODEC.Seen ndp.fixed.Redirect.CODEC.Parts)
-    (hp0 : (RedirectLayout).parser = ok p0) :
-    ∃ p1, ndp.fixed.Fixed.byte .Start (137#8#uscalar) =
-      ok (.Ok none, .Redirect p1) ∧
-      (layoutParser RedirectLayout).feed p0 [137#8#uscalar] = (p1, []) := by
-  have hnil : (layoutParser RedirectLayout).feed p0 [] = (p0, []) := by
-    simp [Parser.feed, CodecInputProofs.feed]
-  obtain ⟨p1, hbyte, hfeed⟩ :=
-    redirect_open p0 p0 [] (137#8#uscalar) hp0 hnil (by decide)
-  have hscan : fixedScan (.Redirect p0) (137#8#uscalar) =
-      ok (.Ok none, .Redirect p1) := by
-    rw [← fixed_scan_nonstart (.Redirect p0) (137#8#uscalar) (by simp)]
-    exact hbyte
-  refine ⟨p1, ?_, hfeed⟩
-  rw [fixed_byte_step]
-  change (do
-    let parser ← (RedirectLayout).parser
-    fixedScan (.Redirect parser) (137#8#uscalar)) =
-      ok (.Ok none, .Redirect p1)
-  rw [hp0]
-  simpa using hscan
-
-def redirectResultBytes (l : Wire.Bytes) :
-    core.result.Result (Option ndp.Header) ndp.Error :=
-  if h : 40 ≤ l.length then redirectOutcome (LinkNdRedirect.wireValue l h)
-  else .Err .Cut
-
-theorem redirect_body (l : Wire.Bytes) (h : 40 ≤ l.length) :
-    Link.Nd.bodyOf .redirect (l.map Link.ofWire) =
-      .redirect
-        (ip6OfU128 (core.num.U128.from_be_bytes
-          (LinkNdRedirect.wireValue l h).target))
-        (ip6OfU128 (core.num.U128.from_be_bytes
-          (LinkNdRedirect.wireValue l h).destination)) := by
-  have ht := ip6_slice l 8 (by omega)
-    (LinkNdRedirect.wireValue l h).target (show
-      (LinkNdRedirect.wireValue l h).target.val = (l.drop 8).take 16 from by
-        simp [LinkNdRedirect.wireValue, LinkNdRedirect.wireArray, Array.from_val])
-  have hd := ip6_slice l 24 (by omega)
-    (LinkNdRedirect.wireValue l h).destination (show
-      (LinkNdRedirect.wireValue l h).destination.val = (l.drop 24).take 16 from by
-        simp [LinkNdRedirect.wireValue, LinkNdRedirect.wireArray, Array.from_val])
-  rw [ht, hd]
-  rfl
-
-theorem redirect_body_view (l : Wire.Bytes) (h : 40 ≤ l.length) :
-    Link.Nd.bodyOf .redirect (l.map Link.ofWire) =
-      LinkNdValidate.bodyView (redirectHeader (LinkNdRedirect.wireValue l h)) := by
-  rw [redirect_body l h]
-  simp only [redirectHeader, LinkNdValidate.bodyView, ip6OfU128_eq]
-
-theorem redirect_code (l : Wire.Bytes) (h : 40 ≤ l.length) :
-    (LinkNdRedirect.wireValue l h).code.val =
-      Link.byteAt (l.map Link.ofWire) 1 := by
-  simpa [LinkNdRedirect.wireValue, LinkNdRedirect.number] using
-    byte_field l 1 (by omega)
-
-theorem redirect_short (rest : Wire.Bytes) (hlen : rest.length < 39)
-    (p0 : layout.Record ndp.fixed.Redirect error.Flaw
-      ndp.fixed.Redirect.CODEC.Seen ndp.fixed.Redirect.CODEC.Parts)
-    (hp0 : (RedirectLayout).parser = ok p0) :
-    ∃ p, fixedRun .Start ((137#8#uscalar) :: rest) =
-      ok (.Ok none, .Redirect p) := by
-  obtain ⟨p1, hfirst, hfeed⟩ := redirect_first p0 hp0
-  obtain ⟨p2, hrun, _⟩ :=
-    fixed_run_open_generic ndp.fixed.Fixed.Redirect
-      (layoutParser RedirectLayout).feed p0 p1 40 [137#8#uscalar] rest
-      (fun p pre byte hf hl => redirect_open p0 p pre byte hp0 hf hl)
-      hfeed (by simp; omega)
-  refine ⟨p2, ?_⟩
-  simp [fixedRun, hfirst, hrun]
-
-theorem redirect_complete (rest : Wire.Bytes) (hlen : rest.length = 39)
-    (p0 : layout.Record ndp.fixed.Redirect error.Flaw
-      ndp.fixed.Redirect.CODEC.Seen ndp.fixed.Redirect.CODEC.Parts)
-    (hp0 : (RedirectLayout).parser = ok p0) :
-    ∃ p, fixedRun .Start ((137#8#uscalar) :: rest) =
-      ok (redirectResultBytes ((137#8#uscalar) :: rest), .Redirect p) := by
-  obtain ⟨p1, hfirst, hfeed⟩ := redirect_first p0 hp0
-  obtain ⟨p2, hrun⟩ :=
-    fixed_run_last_generic ndp.fixed.Fixed.Redirect
-      (layoutParser RedirectLayout).feed p0 p1 40 redirectResultBytes
-      [137#8#uscalar] rest
-      (fun p pre byte hf hl => redirect_open p0 p pre byte hp0 hf hl)
-      (fun p pre byte hf hl => by
-        obtain ⟨p', hb⟩ := redirect_last p0 p pre byte hp0 hf (by omega)
-        refine ⟨p', ?_⟩
-        have hlen : pre.length = 39 := by omega
-        simpa [redirectResultBytes, hlen] using hb)
-      hfeed (by simp) (by simp [hlen])
-  refine ⟨p2, ?_⟩
-  simpa [fixedRun, hfirst] using hrun
-
-theorem redirect_semantic (l rest : Wire.Bytes)
-    (heq : l = (137#8#uscalar : U8) :: rest)
-    (hlen : rest.length = 39) (hfull : 40 ≤ l.length)
-    (p0 : layout.Record ndp.fixed.Redirect error.Flaw
-      ndp.fixed.Redirect.CODEC.Seen ndp.fixed.Redirect.CODEC.Parts)
-    (hp0 : (RedirectLayout).parser = ok p0) :
-    ∃ p, fixedRun .Start l =
-      ok (if Link.byteAt (l.map Link.ofWire) 1 = 0 then
-        .Ok (some (redirectHeader (LinkNdRedirect.wireValue l hfull)))
-      else .Err .Code, .Redirect p) ∧
-      Link.Nd.bodyOf .redirect (l.map Link.ofWire) =
-        .redirect
-          (ip6OfU128 (core.num.U128.from_be_bytes
-            (LinkNdRedirect.wireValue l hfull).target))
-          (ip6OfU128 (core.num.U128.from_be_bytes
-            (LinkNdRedirect.wireValue l hfull).destination)) := by
-  subst l
-  obtain ⟨p, hrun⟩ := redirect_complete rest hlen p0 hp0
-  refine ⟨p, ?_, redirect_body _ hfull⟩
-  simpa [redirectResultBytes, redirectOutcome,
-    redirect_code _ hfull, hlen] using hrun
-
-theorem write_bytes {T V P E E2 : Type}
-    (L : fictionet_codec.layout.Layout T V fictionet_codec.error.Flaw P E E2)
-    (value : V) (room : Slice U8) (wire : Wire.Bytes)
-    (h : EmitsAs L.emitEmitInst
-      (L.emitter value (Array.to_slice (Std.Array.empty U8))) (.Ok wire)) :
-    ∃ n done room', ndp.fixed.write L value room = ok (.Ok (n, done), room')
-      ∧ n.val = min room.val.length wire.length
-      ∧ room'.val = wire.take n.val ++ room.val.drop n.val
-      ∧ (done = true ↔ n.val = wire.length) := by
-  obtain ⟨emitter, he, hw⟩ := h
-  obtain ⟨n, done, _, room', hstep, hn, hroom, hdone, _⟩ := hw.step room
-  refine ⟨n, done, room', ?_, hn, hroom, hdone⟩
-  simp [ndp.fixed.write, lift, he, hstep]
-
-theorem write_refusal {T V P E E2 : Type}
-    (L : fictionet_codec.layout.Layout T V fictionet_codec.error.Flaw P E E2)
-    (value : V) (room : Slice U8) (flaw : fictionet_codec.error.Flaw)
-    (h : L.emitter value (Array.to_slice (Std.Array.empty U8)) = ok (.Err flaw)) :
-    ndp.fixed.write L value room = ok (.Err .Length, room) := by
-  simp [ndp.fixed.write, lift, h]
-
-theorem emit_solicitation (checksum : U16) (room : Slice U8) :
-    ∃ n done room',
-      ndp.fixed.emit .RouterSolicitation checksum room = ok (.Ok (n, done), room')
-      ∧ n.val = min room.val.length
-          (solicitationBytes ⟨133#u8, 0#u8, checksum, 0#u32⟩).length
-      ∧ room'.val =
-          (solicitationBytes ⟨133#u8, 0#u8, checksum, 0#u32⟩).take n.val
-            ++ room.val.drop n.val
-      ∧ (done = true ↔ n.val =
-          (solicitationBytes ⟨133#u8, 0#u8, checksum, 0#u32⟩).length) := by
-  have h := solicitation_emitter ⟨133#u8, 0#u8, checksum, 0#u32⟩
-    (Array.to_slice (Std.Array.empty U8))
-  have hw := write_bytes SolicitationLayout ⟨133#u8, 0#u8, checksum, 0#u32⟩ room _ h
-  simpa [ndp.fixed.emit, ndp.kind.ROUTER_SOLICITATION] using hw
+/-! ## What `emit` writes -/
 
 def raFlags (managed other : Bool) : U8 :=
-  uintOf .U8 ((if managed then 128 else 0) + (if other then 64 else 0))
+  CodecMeaning.uintOf .U8 ((if managed then 128 else 0) + (if other then 64 else 0))
 
 theorem ra_flags_continuation {X : Type} (managed other : Bool) (next : U8 → Result X) :
     (do
@@ -1749,62 +892,12 @@ theorem ra_flags_continuation {X : Type} (managed other : Bool) (next : U8 → R
       next flags) = next (raFlags managed other) := by
   cases managed <;> cases other <;>
     dsimp [raFlags, lift, core.convert.num.FromU8Bool.from,
-      HShiftLeft.hShiftLeft, UScalar.shiftLeft_IScalar, UScalar.shiftLeft, UScalar.or, uintOf] <;>
+      HShiftLeft.hShiftLeft, UScalar.shiftLeft_IScalar, UScalar.shiftLeft, UScalar.or,
+      CodecMeaning.uintOf] <;>
     simp only [bind_ok] <;> rfl
 
-theorem emit_advertisement (hop : U8) (managed other : Bool) (lifetime : U16)
-    (reachable retrans : U32) (checksum : U16) (room : Slice U8) :
-    ∃ n done room',
-      ndp.fixed.emit (.RouterAdvertisement hop managed other lifetime reachable retrans)
-          checksum room = ok (.Ok (n, done), room')
-      ∧ n.val = min room.val.length
-          (advertisementBytes ⟨134#u8, 0#u8, checksum, hop,
-            raFlags managed other, lifetime, reachable, retrans⟩).length
-      ∧ room'.val =
-          (advertisementBytes ⟨134#u8, 0#u8, checksum, hop,
-            raFlags managed other, lifetime, reachable, retrans⟩).take n.val
-            ++ room.val.drop n.val
-      ∧ (done = true ↔ n.val =
-          (advertisementBytes ⟨134#u8, 0#u8, checksum, hop,
-            raFlags managed other, lifetime, reachable, retrans⟩).length) := by
-  have h := advertisement_emitter
-    ⟨134#u8, 0#u8, checksum, hop, raFlags managed other, lifetime, reachable, retrans⟩
-    (Array.to_slice (Std.Array.empty U8))
-  have hw := write_bytes AdvertisementLayout
-    ⟨134#u8, 0#u8, checksum, hop, raFlags managed other, lifetime, reachable, retrans⟩ room _ h
-  let record : U8 → ndp.fixed.Advertisement := fun flags =>
-    ⟨134#u8, 0#u8, checksum, hop, flags, lifetime, reachable, retrans⟩
-  have heq : ndp.fixed.emit
-      (.RouterAdvertisement hop managed other lifetime reachable retrans) checksum room =
-      ndp.fixed.write AdvertisementLayout (record (raFlags managed other)) room := by
-    simpa [ndp.fixed.emit, record, ndp.kind.ROUTER_ADVERTISEMENT] using
-      (ra_flags_continuation managed other
-        (fun flags => ndp.fixed.write AdvertisementLayout (record flags) room))
-  rw [heq]
-  exact hw
-
-theorem emit_neighbor_solicitation (target : U128) (checksum : U16) (room : Slice U8) :
-    ∃ n done room',
-      ndp.fixed.emit (.NeighborSolicitation target) checksum room =
-        ok (.Ok (n, done), room')
-      ∧ n.val = min room.val.length
-          (neighborBytes ⟨135#u8, 0#u8, checksum, 0#u32,
-            core.num.U128.to_be_bytes target⟩).length
-      ∧ room'.val =
-          (neighborBytes ⟨135#u8, 0#u8, checksum, 0#u32,
-            core.num.U128.to_be_bytes target⟩).take n.val ++ room.val.drop n.val
-      ∧ (done = true ↔ n.val =
-          (neighborBytes ⟨135#u8, 0#u8, checksum, 0#u32,
-            core.num.U128.to_be_bytes target⟩).length) := by
-  have h := neighbor_emitter
-    ⟨135#u8, 0#u8, checksum, 0#u32, core.num.U128.to_be_bytes target⟩
-    (Array.to_slice (Std.Array.empty U8))
-  have hw := write_bytes NeighborLayout
-    ⟨135#u8, 0#u8, checksum, 0#u32, core.num.U128.to_be_bytes target⟩ room _ h
-  simpa [ndp.fixed.emit, lift, ndp.kind.NEIGHBOR_SOLICITATION] using hw
-
 def naFlags (router solicited overrides : Bool) : U32 :=
-  uintOf .U32 ((if router then 2147483648 else 0) +
+  CodecMeaning.uintOf .U32 ((if router then 2147483648 else 0) +
     (if solicited then 1073741824 else 0) + (if overrides then 536870912 else 0))
 
 theorem na_flags_continuation {X : Type} (router solicited overrides : Bool)
@@ -1817,99 +910,158 @@ theorem na_flags_continuation {X : Type} (router solicited overrides : Bool)
       let i4 ← lift (i1 ||| i3)
       let i5 ← lift (core.convert.num.FromU32Bool.from overrides)
       let i6 ← i5 <<< 29#i32
-      let flags ← lift (i4 ||| i6)
-      next flags) = next (naFlags router solicited overrides) := by
+      let i7 ← lift (i4 ||| i6)
+      next i7) = next (naFlags router solicited overrides) := by
   cases router <;> cases solicited <;> cases overrides <;>
     dsimp [naFlags, lift, core.convert.num.FromU32Bool.from,
-      HShiftLeft.hShiftLeft, UScalar.shiftLeft_IScalar, UScalar.shiftLeft, UScalar.or, uintOf] <;>
+      HShiftLeft.hShiftLeft, UScalar.shiftLeft_IScalar, UScalar.shiftLeft, UScalar.or,
+      CodecMeaning.uintOf] <;>
     simp only [bind_ok] <;> rfl
 
-theorem emit_neighbor_advertisement (router solicited overrides : Bool) (target : U128)
-    (checksum : U16) (room : Slice U8) :
-    ∃ n done room',
-      ndp.fixed.emit (.NeighborAdvertisement router solicited overrides target) checksum room =
-        ok (.Ok (n, done), room')
-      ∧ n.val = min room.val.length
-          (neighborBytes ⟨136#u8, 0#u8, checksum, naFlags router solicited overrides,
-            core.num.U128.to_be_bytes target⟩).length
-      ∧ room'.val =
-          (neighborBytes ⟨136#u8, 0#u8, checksum, naFlags router solicited overrides,
-            core.num.U128.to_be_bytes target⟩).take n.val ++ room.val.drop n.val
-      ∧ (done = true ↔ n.val =
-          (neighborBytes ⟨136#u8, 0#u8, checksum, naFlags router solicited overrides,
-            core.num.U128.to_be_bytes target⟩).length) := by
-  have h := neighbor_emitter
-    ⟨136#u8, 0#u8, checksum, naFlags router solicited overrides,
-      core.num.U128.to_be_bytes target⟩
-    (Array.to_slice (Std.Array.empty U8))
-  have hw := write_bytes NeighborLayout
-    ⟨136#u8, 0#u8, checksum, naFlags router solicited overrides,
-      core.num.U128.to_be_bytes target⟩ room _ h
-  let record : U32 → ndp.fixed.Neighbor := fun flags =>
-    ⟨136#u8, 0#u8, checksum, flags, core.num.U128.to_be_bytes target⟩
-  have heq : ndp.fixed.emit (.NeighborAdvertisement router solicited overrides target)
-      checksum room = ndp.fixed.write NeighborLayout
-        (record (naFlags router solicited overrides)) room := by
-    simpa [ndp.fixed.emit, record, lift, ndp.kind.NEIGHBOR_ADVERTISEMENT] using
-      (na_flags_continuation router solicited overrides
-        (fun flags => ndp.fixed.write NeighborLayout (record flags) room))
-  rw [heq]
-  exact hw
+/-- The octets `emit` writes for each header, with the checksum and zero
+reserved fields. -/
+def wireOf (checksum : Std.U16) : ndp.Header → List U8
+  | .RouterSolicitation => ndp.fixed.Solicitation.bytes
+      { kind := ndp.kind.ROUTER_SOLICITATION, code := 0#u8,
+        checksum := core.num.U16.to_be_bytes checksum,
+        reserved := core.num.U32.to_be_bytes 0#u32 }
+  | .RouterAdvertisement hop managed other lifetime reachable retrans =>
+      ndp.fixed.Advertisement.bytes
+      { kind := ndp.kind.ROUTER_ADVERTISEMENT, code := 0#u8,
+        checksum := core.num.U16.to_be_bytes checksum, hop_limit := hop,
+        flags := raFlags managed other, lifetime := core.num.U16.to_be_bytes lifetime,
+        reachable := core.num.U32.to_be_bytes reachable,
+        retrans := core.num.U32.to_be_bytes retrans }
+  | .NeighborSolicitation target => ndp.fixed.Neighbor.bytes
+      { kind := ndp.kind.NEIGHBOR_SOLICITATION, code := 0#u8,
+        checksum := core.num.U16.to_be_bytes checksum,
+        flags := core.num.U32.to_be_bytes 0#u32, target := core.num.U128.to_be_bytes target }
+  | .NeighborAdvertisement router solicited overrides target => ndp.fixed.Neighbor.bytes
+      { kind := ndp.kind.NEIGHBOR_ADVERTISEMENT, code := 0#u8,
+        checksum := core.num.U16.to_be_bytes checksum,
+        flags := core.num.U32.to_be_bytes (naFlags router solicited overrides),
+        target := core.num.U128.to_be_bytes target }
+  | .Redirect target destination => ndp.fixed.Redirect.bytes
+      { kind := ndp.kind.REDIRECT, code := 0#u8,
+        checksum := core.num.U16.to_be_bytes checksum,
+        reserved := core.num.U32.to_be_bytes 0#u32,
+        target := core.num.U128.to_be_bytes target,
+        destination := core.num.U128.to_be_bytes destination }
 
-theorem emit_redirect (target destination : U128) (checksum : U16) (room : Slice U8) :
-    ∃ n done room',
-      ndp.fixed.emit (.Redirect target destination) checksum room =
-        ok (.Ok (n, done), room')
-      ∧ n.val = min room.val.length
-          (redirectBytes ⟨137#u8, 0#u8, checksum, 0#u32,
-            core.num.U128.to_be_bytes target, core.num.U128.to_be_bytes destination⟩).length
-      ∧ room'.val =
-          (redirectBytes ⟨137#u8, 0#u8, checksum, 0#u32,
-            core.num.U128.to_be_bytes target, core.num.U128.to_be_bytes destination⟩).take n.val
-            ++ room.val.drop n.val
-      ∧ (done = true ↔ n.val =
-          (redirectBytes ⟨137#u8, 0#u8, checksum, 0#u32,
-            core.num.U128.to_be_bytes target, core.num.U128.to_be_bytes destination⟩).length) := by
-  have h := redirect_emitter
-    ⟨137#u8, 0#u8, checksum, 0#u32,
-      core.num.U128.to_be_bytes target, core.num.U128.to_be_bytes destination⟩
-    (Array.to_slice (Std.Array.empty U8))
-  have hw := write_bytes RedirectLayout
-    ⟨137#u8, 0#u8, checksum, 0#u32,
-      core.num.U128.to_be_bytes target, core.num.U128.to_be_bytes destination⟩ room _ h
-  simpa [ndp.fixed.emit, lift, ndp.kind.REDIRECT] using hw
+/-- The fixed header's size for each message. -/
+def wireLen : ndp.Header → Usize
+  | .RouterSolicitation => 8#usize
+  | .RouterAdvertisement .. => 16#usize
+  | .NeighborSolicitation .. => 24#usize
+  | .NeighborAdvertisement .. => 24#usize
+  | .Redirect .. => 40#usize
 
-#print axioms finish_spec
-#print axioms fixed_solicitation_branch
-#print axioms neighborResult
-#print axioms fixed_neighbor_branch
-#print axioms fixed_advertisement_branch
-#print axioms fixed_redirect_branch
-#print axioms fixedStep
-#print axioms fixedScan
-#print axioms fixed_byte_step
-#print axioms read_open_from
-#print axioms read_last_from
-#print axioms solicitation_run_open
-#print axioms solicitation_run_last
-#print axioms solicitation_short
-#print axioms solicitation_semantic
-#print axioms read_none
-#print axioms read_last
-#print axioms read_more
-#print axioms read_error
-#print axioms write_bytes
-#print axioms write_refusal
-#print axioms solicitation_emitter
-#print axioms advertisement_emitter
-#print axioms neighbor_emitter
-#print axioms redirect_emitter
-#print axioms emit_solicitation
-#print axioms ra_flags_continuation
-#print axioms emit_advertisement
-#print axioms emit_neighbor_solicitation
-#print axioms na_flags_continuation
-#print axioms emit_neighbor_advertisement
-#print axioms emit_redirect
+theorem wireOf_length (checksum : Std.U16) (header : ndp.Header) :
+    (wireOf checksum header).length = (wireLen header).val := by
+  cases header <;> simp [wireOf, wireLen]
+
+/-- `emit` writes the header's octets at the start of the room and gives
+their count, or refuses a shorter room with `Length` and leaves it as it
+was. -/
+theorem emit_spec (header : ndp.Header) (checksum : Std.U16) (room : Slice U8) :
+    ∃ room', ndp.fixed.emit header checksum room =
+      ok (if room.length < (wireLen header).val then .Err .Length else .Ok (wireLen header),
+        room') ∧
+      (if room.length < (wireLen header).val then room' = room
+       else room'.val = wireOf checksum header ++ room.val.drop (wireLen header).val) := by
+  cases header with
+  | RouterSolicitation =>
+    obtain ⟨⟨r, d⟩, hw, hp⟩ := Library.ok_of_spec (ndp.fixed.Solicitation.write_to_prefix_spec
+      { kind := ndp.kind.ROUTER_SOLICITATION, code := 0#u8,
+        checksum := core.num.U16.to_be_bytes checksum,
+        reserved := core.num.U32.to_be_bytes 0#u32 } room)
+    refine ⟨d, ?_, ?_⟩ <;>
+      by_cases hl : room.length < 8 <;> simp only [hl, ↓reduceIte] at hp <;>
+      obtain ⟨rfl, hd⟩ := hp <;>
+      simp [ndp.fixed.emit, Pz.u16_new, Pz.u32_new, hw, ndp.fixed.written, wireLen, wireOf, hl, hd]
+  | RouterAdvertisement hop managed other lifetime reachable retrans =>
+    obtain ⟨⟨r, d⟩, hw, hp⟩ := Library.ok_of_spec (ndp.fixed.Advertisement.write_to_prefix_spec
+      { kind := ndp.kind.ROUTER_ADVERTISEMENT, code := 0#u8,
+        checksum := core.num.U16.to_be_bytes checksum, hop_limit := hop,
+        flags := raFlags managed other, lifetime := core.num.U16.to_be_bytes lifetime,
+        reachable := core.num.U32.to_be_bytes reachable,
+        retrans := core.num.U32.to_be_bytes retrans } room)
+    have he : ndp.fixed.emit (.RouterAdvertisement hop managed other lifetime reachable retrans)
+        checksum room = (do
+          let (r, room1) ← ndp.fixed.Advertisement.Insts.Fictionet_pzIntoBytesArrayU816.write_to_prefix
+            { kind := ndp.kind.ROUTER_ADVERTISEMENT, code := 0#u8,
+              checksum := core.num.U16.to_be_bytes checksum, hop_limit := hop,
+              flags := raFlags managed other, lifetime := core.num.U16.to_be_bytes lifetime,
+              reachable := core.num.U32.to_be_bytes reachable,
+              retrans := core.num.U32.to_be_bytes retrans } room
+          let r1 ← ndp.fixed.written r 16#usize
+          ok (r1, room1)) := by
+      simp only [ndp.fixed.emit, Pz.u16_new, Pz.u32_new, bind_ok]
+      exact ra_flags_continuation managed other (fun flags => do
+        let (r, room1) ← ndp.fixed.Advertisement.Insts.Fictionet_pzIntoBytesArrayU816.write_to_prefix
+          { kind := ndp.kind.ROUTER_ADVERTISEMENT, code := 0#u8,
+            checksum := core.num.U16.to_be_bytes checksum, hop_limit := hop,
+            flags := flags, lifetime := core.num.U16.to_be_bytes lifetime,
+            reachable := core.num.U32.to_be_bytes reachable,
+            retrans := core.num.U32.to_be_bytes retrans } room
+        let r1 ← ndp.fixed.written r 16#usize
+        ok (r1, room1))
+    refine ⟨d, ?_, ?_⟩ <;>
+      by_cases hl : room.length < 16 <;> simp only [hl, ↓reduceIte] at hp <;>
+      obtain ⟨rfl, hd⟩ := hp <;>
+      simp [he, hw, ndp.fixed.written, wireLen, wireOf, hl, hd]
+  | NeighborSolicitation target =>
+    obtain ⟨⟨r, d⟩, hw, hp⟩ := Library.ok_of_spec (ndp.fixed.Neighbor.write_to_prefix_spec
+      { kind := ndp.kind.NEIGHBOR_SOLICITATION, code := 0#u8,
+        checksum := core.num.U16.to_be_bytes checksum,
+        flags := core.num.U32.to_be_bytes 0#u32, target := core.num.U128.to_be_bytes target } room)
+    refine ⟨d, ?_, ?_⟩ <;>
+      by_cases hl : room.length < 24 <;> simp only [hl, ↓reduceIte] at hp <;>
+      obtain ⟨rfl, hd⟩ := hp <;>
+      simp [ndp.fixed.emit, Pz.u16_new, Pz.u32_new, lift, hw, ndp.fixed.written, wireLen, wireOf,
+        hl, hd]
+  | NeighborAdvertisement router solicited overrides target =>
+    obtain ⟨⟨r, d⟩, hw, hp⟩ := Library.ok_of_spec (ndp.fixed.Neighbor.write_to_prefix_spec
+      { kind := ndp.kind.NEIGHBOR_ADVERTISEMENT, code := 0#u8,
+        checksum := core.num.U16.to_be_bytes checksum,
+        flags := core.num.U32.to_be_bytes (naFlags router solicited overrides),
+        target := core.num.U128.to_be_bytes target } room)
+    have he : ndp.fixed.emit (.NeighborAdvertisement router solicited overrides target)
+        checksum room = (do
+          let (r, room1) ← ndp.fixed.Neighbor.Insts.Fictionet_pzIntoBytesArrayU824.write_to_prefix
+            { kind := ndp.kind.NEIGHBOR_ADVERTISEMENT, code := 0#u8,
+              checksum := core.num.U16.to_be_bytes checksum,
+              flags := core.num.U32.to_be_bytes (naFlags router solicited overrides),
+              target := core.num.U128.to_be_bytes target } room
+          let r1 ← ndp.fixed.written r 24#usize
+          ok (r1, room1)) := by
+      simp only [ndp.fixed.emit, Pz.u16_new, bind_ok]
+      rw [na_flags_continuation router solicited overrides (fun flags => do
+        let u ← fictionet_pz.byteorder.U32.new flags
+        let a ← lift (core.num.U128.to_be_bytes target)
+        let (r, room1) ← ndp.fixed.Neighbor.Insts.Fictionet_pzIntoBytesArrayU824.write_to_prefix
+          { kind := ndp.kind.NEIGHBOR_ADVERTISEMENT, code := 0#u8,
+            checksum := core.num.U16.to_be_bytes checksum, flags := u, target := a } room
+        let r1 ← ndp.fixed.written r 24#usize
+        ok (r1, room1))]
+      simp [Pz.u32_new, lift]
+    refine ⟨d, ?_, ?_⟩ <;>
+      by_cases hl : room.length < 24 <;> simp only [hl, ↓reduceIte] at hp <;>
+      obtain ⟨rfl, hd⟩ := hp <;>
+      simp [he, hw, ndp.fixed.written, wireLen, wireOf, hl, hd]
+  | Redirect target destination =>
+    obtain ⟨⟨r, d⟩, hw, hp⟩ := Library.ok_of_spec (ndp.fixed.Redirect.write_to_prefix_spec
+      { kind := ndp.kind.REDIRECT, code := 0#u8,
+        checksum := core.num.U16.to_be_bytes checksum,
+        reserved := core.num.U32.to_be_bytes 0#u32,
+        target := core.num.U128.to_be_bytes target,
+        destination := core.num.U128.to_be_bytes destination } room)
+    refine ⟨d, ?_, ?_⟩ <;>
+      by_cases hl : room.length < 40 <;> simp only [hl, ↓reduceIte] at hp <;>
+      obtain ⟨rfl, hd⟩ := hp <;>
+      simp [ndp.fixed.emit, Pz.u16_new, Pz.u32_new, lift, hw, ndp.fixed.written, fixed_max,
+        wireLen, wireOf, hl, hd]
+
+#print axioms emit_spec
 
 end LinkNdFixed

@@ -4,10 +4,6 @@ public import Aeneas
 public import FictionetCodec.Groups.emit_Emit
 public import FictionetCodec.Groups.emit_PutArray
 public import FictionetCodec.Groups.emit_PutBytes
-public import FictionetCodec.Groups.emit_PutUint
-public import FictionetCodec.Groups.parse_Be
-public import FictionetCodec.Groups.parse_Be_Insts_Fictionet_codecParseEndian_push
-public import FictionetCodec.Groups.parse_Endian
 public import FictionetCodec.Groups.parse_Seq
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -32,21 +28,15 @@ namespace fictionet_proto_link
 @[discriminant isize]
 inductive ethernet.FrameEmitter where
 | Plain :
-  fictionet_codec.parse.Seq (fictionet_codec.parse.Seq
-    (fictionet_codec.emit.PutArray 6#usize) (fictionet_codec.parse.Seq
-    (fictionet_codec.emit.PutArray 6#usize) (fictionet_codec.emit.PutUint
-    fictionet_codec.parse.Be 2#usize))) (fictionet_codec.parse.Seq
-    fictionet_codec.emit.PutBytes fictionet_codec.emit.PutBytes) →
+  fictionet_codec.parse.Seq (fictionet_codec.emit.PutArray 14#usize)
+    (fictionet_codec.parse.Seq fictionet_codec.emit.PutBytes
+    fictionet_codec.emit.PutBytes) →
   ethernet.FrameEmitter
 | Tagged :
-  fictionet_codec.parse.Seq (fictionet_codec.parse.Seq
-    (fictionet_codec.emit.PutArray 6#usize) (fictionet_codec.parse.Seq
-    (fictionet_codec.emit.PutArray 6#usize) (fictionet_codec.emit.PutUint
-    fictionet_codec.parse.Be 2#usize))) (fictionet_codec.parse.Seq
-    (fictionet_codec.parse.Seq (fictionet_codec.emit.PutUint
-    fictionet_codec.parse.Be 2#usize) (fictionet_codec.emit.PutUint
-    fictionet_codec.parse.Be 2#usize)) (fictionet_codec.parse.Seq
-    fictionet_codec.emit.PutBytes fictionet_codec.emit.PutBytes)) →
+  fictionet_codec.parse.Seq (fictionet_codec.emit.PutArray 14#usize)
+    (fictionet_codec.parse.Seq (fictionet_codec.emit.PutArray 4#usize)
+    (fictionet_codec.parse.Seq fictionet_codec.emit.PutBytes
+    fictionet_codec.emit.PutBytes)) →
   ethernet.FrameEmitter
 
 /-- [fictionet_proto_link::ethernet::{impl fictionet_codec::emit::Emit for fictionet_proto_link::ethernet::FrameEmitter<'_0>}::emit]:
@@ -60,12 +50,7 @@ def ethernet.FrameEmitter.Insts.Fictionet_codecEmitEmit.emit
   | ethernet.FrameEmitter.Plain s =>
     let (p, s1, out1) ←
       fictionet_codec.parse.Seq.Insts.Fictionet_codecEmitEmit.emit
-        (fictionet_codec.parse.Seq.Insts.Fictionet_codecEmitEmit
-        (fictionet_codec.emit.PutArray.Insts.Fictionet_codecEmitEmit 6#usize)
-        (fictionet_codec.parse.Seq.Insts.Fictionet_codecEmitEmit
-        (fictionet_codec.emit.PutArray.Insts.Fictionet_codecEmitEmit 6#usize)
-        (fictionet_codec.emit.PutUint.Insts.Fictionet_codecEmitEmit 2#usize
-        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)))
+        (fictionet_codec.emit.PutArray.Insts.Fictionet_codecEmitEmit 14#usize)
         (fictionet_codec.parse.Seq.Insts.Fictionet_codecEmitEmit
         fictionet_codec.emit.PutBytes.Insts.Fictionet_codecEmitEmit
         fictionet_codec.emit.PutBytes.Insts.Fictionet_codecEmitEmit) s out
@@ -73,18 +58,9 @@ def ethernet.FrameEmitter.Insts.Fictionet_codecEmitEmit.emit
   | ethernet.FrameEmitter.Tagged s =>
     let (p, s1, out1) ←
       fictionet_codec.parse.Seq.Insts.Fictionet_codecEmitEmit.emit
+        (fictionet_codec.emit.PutArray.Insts.Fictionet_codecEmitEmit 14#usize)
         (fictionet_codec.parse.Seq.Insts.Fictionet_codecEmitEmit
-        (fictionet_codec.emit.PutArray.Insts.Fictionet_codecEmitEmit 6#usize)
-        (fictionet_codec.parse.Seq.Insts.Fictionet_codecEmitEmit
-        (fictionet_codec.emit.PutArray.Insts.Fictionet_codecEmitEmit 6#usize)
-        (fictionet_codec.emit.PutUint.Insts.Fictionet_codecEmitEmit 2#usize
-        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)))
-        (fictionet_codec.parse.Seq.Insts.Fictionet_codecEmitEmit
-        (fictionet_codec.parse.Seq.Insts.Fictionet_codecEmitEmit
-        (fictionet_codec.emit.PutUint.Insts.Fictionet_codecEmitEmit 2#usize
-        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
-        (fictionet_codec.emit.PutUint.Insts.Fictionet_codecEmitEmit 2#usize
-        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian))
+        (fictionet_codec.emit.PutArray.Insts.Fictionet_codecEmitEmit 4#usize)
         (fictionet_codec.parse.Seq.Insts.Fictionet_codecEmitEmit
         fictionet_codec.emit.PutBytes.Insts.Fictionet_codecEmitEmit
         fictionet_codec.emit.PutBytes.Insts.Fictionet_codecEmitEmit)) s out

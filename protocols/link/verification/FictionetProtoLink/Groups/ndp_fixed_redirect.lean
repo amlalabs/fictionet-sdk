@@ -5,6 +5,7 @@ public import FictionetProtoLink.Groups.ndp_fixed_Solicitation
 public import FictionetProtoLink.Groups.ndp_fixed_Advertisement
 public import FictionetProtoLink.Groups.ndp_fixed_Neighbor
 public import FictionetProtoLink.Groups.ndp_fixed_Redirect
+public import FictionetProtoLink.Groups.ndp_fixed_FIXED_MAX
 public import FictionetProtoLink.Groups.ndp_Error
 public import FictionetProtoLink.Groups.ndp_Header
 public import FictionetProtoLink.Groups.ndp_kind_NEIGHBOR_SOLICITATION
@@ -49,55 +50,52 @@ def ndp.fixed.whole
     let i ← Slice.index_usize bytes 0#usize
     match i with
     | 133#uscalar =>
-      let o ←
-        ndp.fixed.Solicitation.Insts.Fictionet_codecLayoutLayoutASolicitationFlawRecordSolicitationFlawSeenPartsSeqPutUintBe1SeqPutUintBe1SeqPutUintBe2PutUintBe4Flaw.read
+      let r ←
+        ndp.fixed.Solicitation.Insts.Fictionet_pzFromBytes.read_from_prefix
           bytes
-      match o with
-      | none => ok none
-      | some p =>
-        let (wire, size) := p
-        let r ← ndp.fixed.finish wire.code ndp.Header.RouterSolicitation
-        ok (some (r, size))
+      match r with
+      | core.result.Result.Ok p =>
+        let (wire, _) := p
+        let r1 ← ndp.fixed.finish wire.code ndp.Header.RouterSolicitation
+        ok (some (r1, 8#usize))
+      | core.result.Result.Err _ => ok none
     | 134#uscalar =>
-      let o ←
-        ndp.fixed.Advertisement.Insts.Fictionet_codecLayoutLayoutAAdvertisementFlawRecordAdvertisementFlawSeenPartsSeqPutUintBe1SeqPutUintBe1SeqPutUintBe2SeqPutUintBe1SeqPutUintBe1SeqPutUintBe2SeqPutUintBe4PutUintBe4Flaw.read
+      let r ←
+        ndp.fixed.Advertisement.Insts.Fictionet_pzFromBytes.read_from_prefix
           bytes
-      match o with
-      | none => ok none
-      | some p =>
-        let (wire, size) := p
-        let r ← ndp.fixed.advertisement wire
-        ok (some (r, size))
+      match r with
+      | core.result.Result.Ok p =>
+        let (wire, _) := p
+        let r1 ← ndp.fixed.advertisement wire
+        ok (some (r1, 16#usize))
+      | core.result.Result.Err _ => ok none
     | 135#uscalar =>
-      let o ←
-        ndp.fixed.Neighbor.Insts.Fictionet_codecLayoutLayoutANeighborFlawRecordNeighborFlawSeenPartsSeqPutUintBe1SeqPutUintBe1SeqPutUintBe2SeqPutUintBe4PutArray16Flaw.read
-          bytes
-      match o with
-      | none => ok none
-      | some p =>
-        let (wire, size) := p
-        let r ← ndp.fixed.neighbor wire
-        ok (some (r, size))
+      let r ←
+        ndp.fixed.Neighbor.Insts.Fictionet_pzFromBytes.read_from_prefix bytes
+      match r with
+      | core.result.Result.Ok p =>
+        let (wire, _) := p
+        let r1 ← ndp.fixed.neighbor wire
+        ok (some (r1, 24#usize))
+      | core.result.Result.Err _ => ok none
     | 136#uscalar =>
-      let o ←
-        ndp.fixed.Neighbor.Insts.Fictionet_codecLayoutLayoutANeighborFlawRecordNeighborFlawSeenPartsSeqPutUintBe1SeqPutUintBe1SeqPutUintBe2SeqPutUintBe4PutArray16Flaw.read
-          bytes
-      match o with
-      | none => ok none
-      | some p =>
-        let (wire, size) := p
-        let r ← ndp.fixed.neighbor wire
-        ok (some (r, size))
+      let r ←
+        ndp.fixed.Neighbor.Insts.Fictionet_pzFromBytes.read_from_prefix bytes
+      match r with
+      | core.result.Result.Ok p =>
+        let (wire, _) := p
+        let r1 ← ndp.fixed.neighbor wire
+        ok (some (r1, 24#usize))
+      | core.result.Result.Err _ => ok none
     | 137#uscalar =>
-      let o ←
-        ndp.fixed.Redirect.Insts.Fictionet_codecLayoutLayoutARedirectFlawRecordRedirectFlawSeenPartsSeqPutUintBe1SeqPutUintBe1SeqPutUintBe2SeqPutUintBe4SeqPutArray16PutArray16Flaw.read
-          bytes
-      match o with
-      | none => ok none
-      | some p =>
-        let (wire, size) := p
-        let r ← ndp.fixed.redirect wire
-        ok (some (r, size))
+      let r ←
+        ndp.fixed.Redirect.Insts.Fictionet_pzFromBytes.read_from_prefix bytes
+      match r with
+      | core.result.Result.Ok p =>
+        let (wire, _) := p
+        let r1 ← ndp.fixed.redirect wire
+        ok (some (r1, ndp.fixed.FIXED_MAX))
+      | core.result.Result.Err _ => ok none
     | _ => ok none
 
 end fictionet_proto_link
