@@ -18,6 +18,14 @@ taken frees them all in `free_released`'s order (`settle`).
   the tables of `s` it frees the same rows the same way.
 * `lend_many`, `settle_reslot`: the setting aside and the settling, around
   an action whose run from the freed engine is known.
+* `*_with`: with `END` the last actions (`emit_freeing`, `outgoing`,
+  `deliver`, `transport_error`, `report`, `too_big6`) read no slot table,
+  so from other slot tables they do the same, those tables carried along.
+* `*_lent`: `emit_released`, `echo6`, `icmp6`, `control6`, `dispatch6` and
+  `problem6` with two or more completed reassemblies are the same call from
+  the freed engine with nothing released, then `settled`.
+* `dispatch6_many`, `problem6_goes`: so their spec steps are the ones from
+  the freed engine (`Dispatched6`, `Reported6`), for any number released.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -931,6 +939,104 @@ theorem problem6_lent {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B D
   simp only [mr, Std.bind_assoc, bind_ite]
   nested_descend report_with from s to s1 with fail "no lemma"
 
+/-! ## The spec step, with two or more completed reassemblies -/
+
+/-- A refusal from the freed engine, settled: the engine as it was. -/
+theorem settled_refused {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    {s s1 : engine.Ip B Q S F H} {released : receive6.Released S} {m1 : IpSpec.Machine} {c : U64}
+    (lent : Lent bytes inst s released m1 c s1) :
+    settled s c (false, s1) = ok (false, s) := by
+  obtain ⟨L, C, Fr, V, e⟩ := lent.same
+  have sum := lent.storage
+  obtain ⟨i, hi, iv⟩ := ok_of_spec (U64.add_spec (x := s1.storage) (y := c) (by scalar_tac))
+  have iv' : i = s.storage := UScalar.eq_of_val_eq (by have := iv; omega)
+  simp only [settled, Bool.false_eq_true, ↓reduceIte, hi, bind_ok, iv']
+  subst e
+  rfl
+
+/-- `Dispatched6` with two or more completed reassemblies: from what the
+dispatch gives from the freed engine with nothing released. -/
+theorem dispatch6_many {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    (s : engine.Ip B Q S F H) (m m1 : IpSpec.Machine) (rel : Rel bytes s m)
+    (released : receive6.Released S) (rs : Released6 s m released m1)
+    (many : 2 ≤ released.count.val) (packet : B) (at_ : receive6.Walking) (pr : U8)
+    (pos : Usize) (inp : Input6 bytes packet at_ pos)
+    (arms : ∀ s1, Rel bytes s1 m1 → Freed s s1 → Dispatch6Arms bytes inst s1 m1) :
+    ∃ r s', receive6.Ip.dispatch6 inst s packet at_ pr pos released = ok (r, s') ∧
+      Dispatched6 bytes s m1 (octets (bytes packet)) at_.limit.val pr.val pos.val
+        at_.fragmented at_.group r s' := by
+  obtain ⟨c, s1, lent⟩ := lend_many bytes inst s m m1 rel released rs many
+  have endS := end_ge rel
+  obtain ⟨r, u, run, cfg', hs, out⟩ := arms s1 lent.rel lent.same m1 (receive6.Released.NONE S)
+    (Released6.start s1 m1) (by simp [receive6.Released.NONE]) packet at_ pr pos inp
+  have fc : s1.config = s.config := lent.same.config
+  rw [fc] at out
+  rw [dispatch6_lent bytes inst lent many endS, run, bind_ok]
+  cases r with
+  | true =>
+    refine ⟨true, u, by simp [settled], cfg'.trans fc, ?_, out⟩
+    obtain ⟨L, C, Fr, V, e⟩ := lent.same
+    subst e
+    exact hs
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte] at out
+    obtain ⟨rfl, d, none⟩ := out
+    exact ⟨false, s, settled_refused bytes inst lent, rfl, HandlesStep.refl s,
+      by simpa using (⟨rfl, d, none⟩ : s = s ∧ _ ∧ _)⟩
+
+/-- `Problem6Goes` with two or more completed reassemblies. -/
+theorem problem6_goes_many {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
+    {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
+    (s : engine.Ip B Q S F H) (m m1 : IpSpec.Machine) (rel : Rel bytes s m)
+    (released : receive6.Released S) (rs : Released6 s m released m1)
+    (many : 2 ≤ released.count.val) (packet : B) (at_ : receive6.Walking) :
+    Problem6Goes bytes inst s m1 packet at_ released := by
+  intro code pointer exempt header inside
+  obtain ⟨c, s1, lent⟩ := lend_many bytes inst s m m1 rel released rs many
+  have endS := end_ge rel
+  obtain ⟨r, u, run, cfg', hs, out⟩ := problem6_spec bytes laws s1 m1 m1 lent.rel packet at_
+    code pointer exempt (receive6.Released.NONE S) (Released6.start s1 m1)
+    (by simp [receive6.Released.NONE]) header inside
+  have fc : s1.config = s.config := lent.same.config
+  rw [fc] at out
+  rw [problem6_lent bytes inst lent many endS, run, bind_ok]
+  rcases out with ⟨rfl, after, drain, fits, rel'⟩ | ⟨rfl, rfl, d, none⟩
+  · refine ⟨true, u, by simp [settled], cfg'.trans fc, ?_, .inl ⟨rfl, after, drain, fits, rel'⟩⟩
+    obtain ⟨L, C, Fr, V, e⟩ := lent.same
+    subst e
+    exact hs
+  · exact ⟨false, s, settled_refused bytes inst lent, rfl, HandlesStep.refl s,
+      .inr ⟨rfl, rfl, d, none⟩⟩
+
+/-- `Problem6Goes` with at most one completed reassembly. -/
+theorem problem6_goes_small {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
+    {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
+    (s : engine.Ip B Q S F H) (m m1 : IpSpec.Machine) (rel : Rel bytes s m)
+    (released : receive6.Released S) (rs : Released6 s m released m1)
+    (small : released.count.val < 2) (packet : B) (at_ : receive6.Walking) :
+    Problem6Goes bytes inst s m1 packet at_ released :=
+  fun code pointer exempt header inside =>
+    problem6_spec bytes laws s m m1 rel packet at_ code pointer exempt released rs small header
+      inside
+
+/-- `Problem6Goes` at every point of the walk. -/
+theorem problem6_goes {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
+    {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
+    (s : engine.Ip B Q S F H) (m m1 : IpSpec.Machine) (rel : Rel bytes s m)
+    (released : receive6.Released S) (rs : Released6 s m released m1) (packet : B)
+    (at_ : receive6.Walking) :
+    Problem6Goes bytes inst s m1 packet at_ released := by
+  rcases Nat.lt_or_ge released.count.val 2 with small | many
+  · exact problem6_goes_small bytes laws s m m1 rel released rs small packet at_
+  · exact problem6_goes_many bytes laws s m m1 rel released rs many packet at_
+
+/-- The spec state the walk stands in keeps the Path MTU table. -/
+theorem released6_pathMtu {Q S F H : Usize} {s : engine.Ip B Q S F H} {m m1 : IpSpec.Machine}
+    {released : receive6.Released S} (rs : Released6 s m released m1) :
+    m1.pathMtu = m.pathMtu := by
+  obtain ⟨-, -, ks, -, rfl⟩ := rs
+  rw [fold_put_none]
+
 end Nested6
 
 end IpRust
@@ -946,3 +1052,30 @@ end IpRust
 #print axioms IpRust.free_released_none
 #print axioms IpRust.lend_many
 #print axioms IpRust.settle_reslot
+#print axioms IpRust.fits_after_with
+#print axioms IpRust.emit_freeing_with
+#print axioms IpRust.outgoing_with
+#print axioms IpRust.deliver_with
+#print axioms IpRust.transport_error_with
+#print axioms IpRust.error_action_with
+#print axioms IpRust.reslot1_taken
+#print axioms IpRust.report_with
+#print axioms IpRust.sent_named6_loop_with
+#print axioms IpRust.put_estimate_with
+#print axioms IpRust.too_big6_with
+#print axioms IpRust.lent_tail
+#print axioms IpRust.lent_tail'
+#print axioms IpRust.bind_ite
+#print axioms IpRust.emit_released_lent
+#print axioms IpRust.echo6_lent
+#print axioms IpRust.lent_tail_swap
+#print axioms IpRust.icmp6_lent
+#print axioms IpRust.control6_lent
+#print axioms IpRust.dispatch6_lent
+#print axioms IpRust.problem6_lent
+#print axioms IpRust.settled_refused
+#print axioms IpRust.dispatch6_many
+#print axioms IpRust.problem6_goes_many
+#print axioms IpRust.problem6_goes_small
+#print axioms IpRust.problem6_goes
+#print axioms IpRust.released6_pathMtu
