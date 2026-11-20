@@ -276,14 +276,14 @@ private def rfcPublicJwk : Object :=
 
 theorem rfc8037_public_key_with_full_alg :
     JwkGrammar base64url rfcPublicJwk CryptoSpec.ed25519Test1Pub none := by
-  unfold JwkGrammar NamesUnique
+  unfold JwkGrammar NamesUnique SingleKeyUse
   decide +kernel
 
 theorem rfc8037_public_key_without_alg :
     Ed25519Okp base64url
       (rfcPublicJwk.filter fun field => field.1 != utf8 "alg") CryptoSpec.ed25519Test1Pub none := by
   refine ⟨by unfold NamesUnique; decide, by decide, by decide, Or.inl (by decide),
-    by decide, by decide +kernel, ?_⟩
+    by decide, by decide +kernel, single_key_use_consistent (Or.inl (by decide)), ?_⟩
   decide
 
 theorem rfc8037_canonical_thumbprint_input :

@@ -285,13 +285,14 @@ theorem shared_verified_jwt_wire_refines {V : Type} (impl : jwt.VerifyEd25519 V)
     DirectJwtContent fields ∧ CryptoSpec.ed25519Verify equation.usesCofactor key.val message sig = true)
     ⟨direct, verdict⟩
 
-/-- A successful translated JWK read refines the Ed25519 OKP grammar on
-the independently parsed source object, including the optional seed. -/
+/-- A successful translated JWK read refines RFC 7517 §4 JWK validation
+with duplicate refusal on the independently parsed source object. The
+resolved members are the Ed25519 OKP grammar, including the optional seed. -/
 theorem shared_decoded_jwk_wire_refines {capacity : Usize} {source : Slice U8} {limits : Limits}
     {key : jwk.Jwk} (decoded : jwk.decode_jwk capacity source limits = ok (.Ok key)) :
     ∃ fields, WireJsonObject headerJsonValue source.val fields ∧
-      JoseProtoSpec.Ed25519Okp base64url fields key.public.x.val (key.d.map Array.val) := by
+      JoseProtoSpec.JwkValidation .reject base64url fields key.public.x.val (key.d.map Array.val) := by
   obtain ⟨_, accepted, grammar⟩ := shared_jwk_wire_acceptance.mp ⟨key, decoded, rfl, rfl⟩
-  exact ⟨_, wire_json_object accepted _, JoseProtoSpec.jwk_refines grammar⟩
+  exact ⟨_, wire_json_object accepted _, JoseProtoSpec.jwk_validation_refines grammar⟩
 
 end JoseCodec

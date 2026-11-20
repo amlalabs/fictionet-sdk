@@ -7,8 +7,8 @@ public import SignatureBase.Query
 
 namespace SignatureBase
 
-/-- Octets already delivered by HTTP field parsing, with obsolete folding removed
-    by the HTTP/1.1 parser. -/
+/-- The octets of each field line as HTTP field parsing delivers them. An
+    HTTP/1.1 line may still hold obsolete folding; `unfold` removes it. -/
 abbrev FieldLines := List (String × List UInt8)
 
 inductive QueryFormat where
@@ -160,10 +160,44 @@ def trimOWS (line : List UInt8) : List UInt8 :=
   let ows := fun b : UInt8 => b == 32 || b == 9
   ((line.dropWhile ows).reverse.dropWhile ows).reverse
 
+def isOWS (b : UInt8) : Bool := b == 32 || b == 9
+
+/-- Whether CR is followed by LF and at least one SP or HTAB, the `CRLF RWS`
+    of `obs-fold = OWS CRLF RWS` (RFC 9112 §5.2). -/
+def foldFollows : List UInt8 → Bool
+  | lineFeed :: next :: _ => lineFeed == 10 && isOWS next
+  | _ => false
+
+/-- The octets before the run of SP and HTAB that ends `text`. -/
+def withoutTrailingOWS (text : List UInt8) : List UInt8 :=
+  (text.reverse.dropWhile isOWS).reverse
+
+/-- RFC 9421 §2.1 step 3 and §2.1.3 step 3.2: "Remove any obsolete line
+    folding within the line, and replace it with a single space". A fold is
+    `OWS CRLF RWS` (RFC 9112 §5.2), so the SP and HTAB octets before the CRLF
+    are part of it. Each step handles the text up to the next CR; a CR that
+    starts no fold is kept. Every step that continues consumes a CR, so the
+    line's length is enough `steps`. -/
+def unfoldWithin : Nat → List UInt8 → List UInt8
+  | 0, line => line
+  | steps + 1, line =>
+    let text := line.takeWhile (· != 13)
+    match line.dropWhile (· != 13) with
+    | [] => text
+    | cr :: tail =>
+      if foldFollows tail then
+        withoutTrailingOWS text ++ 32 :: unfoldWithin steps ((tail.drop 1).dropWhile isOWS)
+      else text ++ cr :: unfoldWithin steps tail
+
+/-- One field line with every obsolete fold replaced by a single SP. -/
+def unfold (line : List UInt8) : List UInt8 := unfoldWithin line.length line
+
+/-- RFC 9421 §2.1 steps 1 to 3: the occurrences of the named field in order,
+    each stripped of leading and trailing whitespace and then unfolded. -/
 def fieldLines (message : Message) (name : String) (trailer : Bool) : List (List UInt8) :=
   let fields := if trailer then message.trailers else message.headers
   fields.filterMap fun (key, value) =>
-    if lowercase key == name then some (trimOWS value) else none
+    if lowercase key == name then some (unfold (trimOWS value)) else none
 
 def asciiOctets (bytes : List UInt8) : Option String :=
   if bytes.all (fun b => b == 9 || (32 ≤ b && b ≤ 126)) then
@@ -475,9 +509,12 @@ def decodeInput (member : StructuredFields.Member) : Except Error Input := do
   let .inner items params := member | throw .malformedField
   return ⟨← items.mapM decodeComponent, params.map fun (k, v) => (String.ofList k, v)⟩
 
+/-- RFC 9421 §4.2: "The member's value is a Byte Sequence". The section
+    defines no parameters and does not make their presence an error (RFC 9651
+    §2.3), so parameters on the Item do not affect the signature value. -/
 def decodeSignature (member : StructuredFields.Member) : Except Error (List UInt8) :=
   match member with
-  | .item ⟨.bytes value, []⟩ => .ok value
+  | .item ⟨.bytes value, _⟩ => .ok value
   | _ => .error .malformedField
 
 def decodeFieldLine (decode : StructuredFields.Member → Except Error α) (line : List UInt8) :
