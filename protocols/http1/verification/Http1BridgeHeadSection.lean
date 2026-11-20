@@ -476,6 +476,30 @@ theorem link_rows_form (s : Nat → http1.field.Shape) (r : Nat → http1.lines.
         omega
       simp only [hlast, ↓reduceIte, hval, Nat.add_sub_cancel]
 
+/-- The rows after `link` marks row `m`, when there is one, as followed by
+row `number`. -/
+def linkedRows (rows : List http1.lines.Row) (g : Option Nat) (number : U32) :
+    List http1.lines.Row :=
+  match g with
+  | none => rows
+  | some m => rows.set m { rows[m]?.getD http1.lines.Row.EMPTY with next := number }
+
+theorem linkedRows_length (rows : List http1.lines.Row) (g : Option Nat) (number : U32) :
+    (linkedRows rows g number).length = rows.length := by
+  cases g <;> simp [linkedRows]
+
+/-- Writing row `i` commutes with marking another row. -/
+theorem linkedRows_set (rows : List http1.lines.Row) (g : Option Nat) (number : U32)
+    (i : Nat) (x : http1.lines.Row) (hg : ∀ m, g = some m → i ≠ m) :
+    linkedRows (rows.set i x) g number = (linkedRows rows g number).set i x := by
+  cases g with
+  | none => rfl
+  | some m =>
+    have hne := hg m rfl
+    simp only [linkedRows]
+    rw [List.getElem?_set_ne hne]
+    exact List.set_comm _ _ hne
+
 /-- The loop of `field_section`, from line `i` with the first `i` read. -/
 theorem field_section_loop_spec (sec : Slice U8) (rows0 : Slice http1.lines.Row) (count : Usize)
     (s : Nat → http1.field.Shape) (r : Nat → http1.lines.Row)
@@ -524,35 +548,56 @@ theorem field_section_loop_spec (sec : Slice U8) (rows0 : Slice http1.lines.Row)
       apply UScalar.cast_val_mod_pow_greater_numBits_eq
       simp only [UScalarTy.numBits]
       cases System.Platform.numBits_eq <;> omega
+    -- The row is read where it is: `field_line` reads it and the result is
+    -- written back before the line is linked.
+    have hget : rows[i]? = some (rows.val[i.val]'hrowlen) := by
+      simp [Slice.getElem?_Usize_eq, List.getElem?_eq_getElem hrowlen]
+    have hfl' : http1.field.field_line sec (rows.val[i.val]'hrowlen) = ok (s i.val, r i.val) := by
+      have hrest := hr.rest i.val (by omega)
+      have h0 : rows0.val[i.val]? = some (rows.val[i.val]'hrowlen) := by
+        rw [← hrest, List.getElem?_eq_getElem hrowlen]
+      have := hfl i.val hlt
+      simpa only [h0, Option.getD_some] using this
+    let rows1 := rows.set_opt i (some (r i.val))
+    have hrows1 : rows1.val = rows.val.set i.val (r i.val) := by
+      simp only [rows1, Slice.set_opt, Slice.from_val]
+      exact Http1Bridge.set_opt_some _ _ _
+    let out1 := { out with bare_cr := out.bare_cr || (r i.val).bare_cr }
     let step : Result (Slice http1.lines.Row × http1.head.Section) :=
       match s i.val with
       | .Field => do
-        let (o, rs) ← http1.head.link
-          { out with bare_cr := out.bare_cr || (r i.val).bare_cr } rows known number
+        let (o, rs) ← http1.head.link out1 rows1 known number
         ok (rs, o)
-      | .WsBeforeColon => ok (rows, { out with
-          ws_colon := true, bare_cr := out.bare_cr || (r i.val).bare_cr })
-      | .Continuation => ok (rows, { out with
-          continuation := true, leading := out.leading || (i = 0#usize),
-          fold := out.fold || after, bare_cr := out.bare_cr || (r i.val).bare_cr })
-      | .Bad => ok (rows, { out with
-          bad := true, bare_cr := out.bare_cr || (r i.val).bare_cr })
-    have finish (out1 : http1.head.Section) (rows1 : Slice http1.lines.Row)
-        (hstep : step = ok (rows1, out1)) (hs1 : SectionIs s r (i.val + 1) out1)
-        (hm : rows1.val = match (if isField (s i.val) then
-            (group s r (r i.val).known.val i.val).getLast? else none) with
-          | none => rows.val
-          | some m => rows.val.set m
-              { rows.val[m]?.getD http1.lines.Row.EMPTY with next := number }) :
+      | .WsBeforeColon => ok (rows1, { out1 with ws_colon := true })
+      | .Continuation => ok (rows1, { out1 with
+          continuation := true, leading := out1.leading || (i = 0#usize),
+          fold := out1.fold || after })
+      | .Bad => ok (rows1, { out1 with bad := true })
+    let g := if isField (s i.val) then (group s r (r i.val).known.val i.val).getLast? else none
+    have hg_ne : ∀ m, g = some m → i.val ≠ m := by
+      intro m he
+      have hf : isField (s i.val) = true := by
+        cases hf : isField (s i.val) <;> simp_all [g]
+      simp only [g, hf, ↓reduceIte] at he
+      have hm : m ∈ group s r (r i.val).known.val i.val :=
+        List.mem_of_mem_getLast? (by simp [he])
+      have := ((group_mem s r (r i.val).known.val i.val m).mp hm).1
+      omega
+    let linked : Slice http1.lines.Row := Slice.from (linkedRows rows.val g number) (by
+      rw [linkedRows_length]
+      scalar_tac)
+    have finish (outF : http1.head.Section) (rowsF : Slice http1.lines.Row)
+        (hstep : step = ok (rowsF, outF)) (hs1 : SectionIs s r (i.val + 1) outF)
+        (hm : rowsF.val = (linkedRows rows.val g number).set i.val (r i.val)) :
         ∃ out' rows', http1.head.field_section_loop sec rows count out after i = ok (out', rows') ∧
           SectionIs s r count.val out' ∧ RowsAre rows0 rows' s r count.val := by
-      obtain ⟨rows2, hwrite, hw⟩ := set_row_eq rows1 i (r i.val)
-      have hrs := rows_advance rows0 rows rows1 rows2 s r i.val number hr hrowlen hnumber hm hw
+      have hrs := rows_advance rows0 rows linked rowsF s r i.val number hr hrowlen hnumber
+        (by simp only [linked, Slice.from_val]; rfl) (by simpa only [linked, Slice.from_val] using hm)
       have haf : (!isCont (s i.val)) =
           (decide (0 < next.val) && !isCont (s (next.val - 1))) := by
         simp [hnext]
       obtain ⟨out', rows', hrec, hspec, hrows⟩ :=
-        ih next out1 rows2 (!isCont (s i.val)) (by rw [hnext]; omega)
+        ih next outF rowsF (!isCont (s i.val)) (by rw [hnext]; omega)
           (by simpa only [hnext] using hs1) (by simpa only [hnext] using hrs)
           haf (by rw [hnext]; omega)
       refine ⟨out', rows', ?_, hspec, hrows⟩
@@ -560,65 +605,75 @@ theorem field_section_loop_spec (sec : Slice U8) (rows0 : Slice http1.lines.Row)
           | .Field => ok false | .WsBeforeColon => ok false
           | .Continuation => ok true | .Bad => ok false) = ok (isCont (s i.val)) := by
         cases s i.val <;> rfl
-      rw [http1.head.field_section_loop]
-      simp only [UScalar.lt_equiv, hlt, ↓reduceIte, row_eq,
-        hr.rest i.val (by omega), hfl i.val hlt, bind_ok, lift, dnot]
-      change Aeneas.Std.bind step (fun p =>
-        Aeneas.Std.bind (match s i.val with
-          | .Field => ok false | .WsBeforeColon => ok false
-          | .Continuation => ok true | .Bad => ok false) (fun b =>
-        Aeneas.Std.bind (http1.lines.set_row p.1 i (r i.val)) (fun rs2 =>
-        http1.head.field_section_loop sec rs2 count p.2 (decide (¬ b = true)) next))) = _
-      rw [hstep, hb]
-      simp only [bind_ok, hwrite, dnot]
+      have hbody : http1.head.field_section_loop sec rows count out after i =
+          Aeneas.Std.bind step (fun p =>
+            Aeneas.Std.bind (match s i.val with
+              | .Field => ok false | .WsBeforeColon => ok false
+              | .Continuation => ok true | .Bad => ok false) (fun b =>
+            http1.head.field_section_loop sec p.1 count p.2 (decide (¬ b = true)) next)) := by
+        rw [http1.head.field_section_loop]
+        simp only [UScalar.lt_equiv, hlt, ↓reduceIte, core.slice.Slice.get_mut,
+          core.slice.index.Usize.get_mut, bind_ok, hget]
+        cases hsh : s i.val <;>
+          simp [hfl', hsh, step, out1, rows1, known, number, next, ni, lift]
+        -- The `Field` case: the pair `link` gives, taken apart or not.
+        all_goals congr 1
+      rw [hbody, hstep, hb]
+      simp only [bind_ok, dnot]
       exact hrec
     have hgroups (hshape : isField (s i.val) = false) :
         ∀ j, group s r j (i.val + 1) = group s r j i.val := by
       intro j
       simp [group_succ, InField, hshape]
+    -- With no line linked, the rows are `rows1`: row `i` written.
+    have hplain (hshape : isField (s i.val) = false) :
+        rows1.val = (linkedRows rows.val g number).set i.val (r i.val) := by
+      have hgn : g = none := by simp [g, hshape]
+      rw [hrows1, hgn]
+      rfl
     cases hshape : s i.val with
     | Field =>
-      obtain ⟨out1, rows1, hlink, hb, hwc, hc, hl, hf, hcr, hz, hnz⟩ :=
-        link_spec { out with bare_cr := out.bare_cr || (r i.val).bare_cr }
-          rows known number
-      have ht := section_tables_link s r i.val out out1 known number hs hshape hknown hnumber
+      obtain ⟨out3, rows3, hlink, hb, hwc, hc, hl, hf, hcr, hz, hnz⟩ :=
+        link_spec out1 rows1 known number
+      have ht := section_tables_link s r i.val out out3 known number hs hshape hknown hnumber
         (fun h => by
           obtain ⟨h1, h2, h3, _⟩ := hz h
           exact ⟨congrArg Std.Array.val h1, congrArg Std.Array.val h2, congrArg Std.Array.val h3⟩)
         (fun h => by
           obtain ⟨h1, h2, h3, _⟩ := hnz h
           exact ⟨h1, h2, h3⟩)
-      refine finish out1 rows1 ?_ ?_ ?_
+      -- The rows `link` leaves, read through `rows1`, which already has row
+      -- `i` written: the linked row is an earlier one.
+      have hform := link_rows_form s r i.val out rows1 rows3 known number hs hshape hknown
+        (fun h => (hz h).2.2.2) (fun h => (hnz h).2.2.2)
+      refine finish out3 rows3 ?_ ?_ ?_
       · simp only [step, hshape, hlink, bind_ok]
         rfl
       · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ht.1, ht.2.1, ht.2.2⟩
-        all_goals simp [hb, hwc, hc, hl, hf, hcr, hs.bad, hs.ws_colon,
+        all_goals simp [out1, hb, hwc, hc, hl, hf, hcr, hs.bad, hs.ws_colon,
           hs.continuation, hs.leading, hs.fold, hs.bare_cr, List.range_succ,
           List.any_append, hshape, isBad, isWsColon, isCont, foldIn_succ]
         all_goals by_cases hz : i.val = 0 <;> simp_all [isCont]
         all_goals omega
-      · apply link_rows_form s r i.val out rows rows1 known number hs hshape hknown
-        · intro h
-          exact (hz h).2.2.2
-        · intro h
-          exact (hnz h).2.2.2
+      · rw [hform]
+        change linkedRows rows1.val g number = _
+        rw [hrows1]
+        exact linkedRows_set rows.val g number i.val (r i.val) hg_ne
     | WsBeforeColon | Continuation | Bad =>
       refine finish (match s i.val with
         | .Field => out
-        | .WsBeforeColon => { out with
-            ws_colon := true, bare_cr := out.bare_cr || (r i.val).bare_cr }
-        | .Continuation => { out with
-            continuation := true, leading := out.leading || (i = 0#usize),
-            fold := out.fold || after, bare_cr := out.bare_cr || (r i.val).bare_cr }
-        | .Bad => { out with
-            bad := true, bare_cr := out.bare_cr || (r i.val).bare_cr }) rows ?_ ?_ ?_
+        | .WsBeforeColon => { out1 with ws_colon := true }
+        | .Continuation => { out1 with
+            continuation := true, leading := out1.leading || (i = 0#usize),
+            fold := out1.fold || after }
+        | .Bad => { out1 with bad := true }) rows1 ?_ ?_ ?_
       · simp only [step, hshape]
       · simp only [hshape]
         refine ⟨?_, ?_, ?_, ?_, ?_, ?_,
           (fun j hj => by simpa only [hgroups (by simp [hshape, isField])] using hs.first j hj),
           (fun j hj => by simpa only [hgroups (by simp [hshape, isField])] using hs.last j hj),
           (fun j hj => by simpa only [hgroups (by simp [hshape, isField])] using hs.lines j hj)⟩
-        all_goals simp [hs.bad, hs.ws_colon, hs.continuation, hs.leading, hs.fold,
+        all_goals simp [out1, hs.bad, hs.ws_colon, hs.continuation, hs.leading, hs.fold,
           hs.bare_cr, List.range_succ, List.any_append,
           hshape, isBad, isWsColon, isCont, foldIn_succ, ha]
         all_goals
@@ -627,7 +682,7 @@ theorem field_section_loop_spec (sec : Slice U8) (rows0 : Slice http1.lines.Row)
             simp [hz, hshape, UScalar.eq_equiv]
           · have hp : 0 < i.val := by omega
             simp [hp, hz]
-      · simp [hshape, isField]
+      · exact hplain (by simp [hshape, isField])
 
 /-- `field_section`: what the first `count` rows come to, given what
 `field_line` reads on each (`s k`, `r k`). -/
