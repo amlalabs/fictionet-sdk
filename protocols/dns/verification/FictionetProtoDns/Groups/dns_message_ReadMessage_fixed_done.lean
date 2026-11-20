@@ -3,9 +3,9 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.error_Flaw
 public import FictionetCodec.Groups.parse_Fed
-public import FictionetCodec.Groups.parse_ReadArray
 public import FictionetCodec.Groups.parse_Span_len
 public import FictionetPz.Groups.byteorder_U16_get
+public import FictionetPz.Groups.split
 public import FictionetProtoDns.Groups.dns_message_OptFault
 public import FictionetProtoDns.Groups.dns_message_Header
 public import FictionetProtoDns.Groups.dns_message_Section
@@ -116,9 +116,7 @@ def dns_message.ReadMessage.fixed_done
       | dns_message.Stage.Done => ok false
     if b1
     then
-      let o ←
-        fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.read
-          4#usize fixed
+      let o ← fictionet_pz.split 4#usize fixed
       match o with
       | none =>
         let e ←
@@ -140,9 +138,7 @@ def dns_message.ReadMessage.fixed_done
           (dns_message.Event.Question
           { «name» := self.name, kind := i, «class» := i1 })
     else
-      let o ←
-        fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.read
-          10#usize fixed
+      let o ← fictionet_pz.split 10#usize fixed
       match o with
       | none =>
         let e ←

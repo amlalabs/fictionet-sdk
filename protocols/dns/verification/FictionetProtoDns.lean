@@ -73,8 +73,7 @@ public import FictionetProtoDns.Groups.dns_message_whole
 public import FictionetProtoDns.Groups.dns_message_Nxt_whole
 public import FictionetProtoDns.Groups.dns_message_Bitmaps_whole
 public import FictionetProtoDns.Groups.dns_message_Tail
-public import FictionetProtoDns.Groups.dns_message_expand
-public import FictionetProtoDns.Groups.dns_message_expand_field
+public import FictionetProtoDns.Groups.dns_message_extended
 public import FictionetProtoDns.Groups.dns_message_check_questions_closure
 public import FictionetProtoDns.Groups.dns_message_Message_emitter_closure_3
 public import FictionetProtoDns.Groups.dns_message_Message_emitter_closure_2
@@ -116,7 +115,6 @@ public import FictionetProtoDns.Groups.dns_options_EDE
 public import FictionetProtoDns.Groups.dns_options_PADDING
 public import FictionetProtoDns.Groups.dns_options_NSID
 public import FictionetProtoDns.Groups.dns_options_Error
-public import FictionetProtoDns.Groups.dns_options_OptionHead
 public import FictionetProtoDns.Groups.dns_options_EdnsOption
 public import FictionetProtoDns.Groups.dns_options_opaque
 public import FictionetProtoDns.Groups.dns_options_Nsid

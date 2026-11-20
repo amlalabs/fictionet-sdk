@@ -22,8 +22,6 @@ open Aeneas Aeneas.Std Result
 #check @fictionet_proto_dns.dns_message.A.pz_write
 #check @fictionet_proto_dns.dns_message.Aaaa.pz_read
 #check @fictionet_proto_dns.dns_message.Aaaa.pz_write
-#check @fictionet_proto_dns.dns_options.OptionHead.pz_read
-#check @fictionet_proto_dns.dns_options.OptionHead.pz_write
 
 namespace fictionet_proto_dns.dns_framing.StreamLength
 open Pz
@@ -310,76 +308,6 @@ theorem as_bytes_eq (v : fictionet_proto_dns.dns_message.Aaaa) : fictionet_proto
 
 end fictionet_proto_dns.dns_message.Aaaa
 
-namespace fictionet_proto_dns.dns_options.OptionHead
-open Pz
-
-/-- The `OptionHead` that a block of 4 octets gives, field by field. -/
-def ofBytes (a : Std.Array U8 4#usize) : fictionet_proto_dns.dns_options.OptionHead :=
-  { «code» := Std.Array.make 2#usize [a.val[0]!, a.val[1]!],
-    «length» := Std.Array.make 2#usize [a.val[2]!, a.val[3]!] }
-
-/-- A `OptionHead`'s octets, in wire order with no gaps. -/
-def bytes (v : fictionet_proto_dns.dns_options.OptionHead) : List U8 :=
-  v.«code».val ++ (v.«length».val)
-
-@[simp] theorem bytes_length (v : fictionet_proto_dns.dns_options.OptionHead) : (bytes v).length = 4 := by
-  simp [bytes]
-
-/-- A `OptionHead`'s octets as the array `pz_write` gives. -/
-def toBytes (v : fictionet_proto_dns.dns_options.OptionHead) : Std.Array U8 4#usize := Std.Array.make 4#usize (bytes v)
-
-@[simp] theorem toBytes_val (v : fictionet_proto_dns.dns_options.OptionHead) : (toBytes v).val = bytes v := by
-  simp [toBytes]
-
-theorem pz_read_eq (a : Std.Array U8 4#usize) : fictionet_proto_dns.dns_options.OptionHead.pz_read a = ok (ofBytes a) := by
-  unfold fictionet_proto_dns.dns_options.OptionHead.pz_read ofBytes; pz_read
-
-@[pz_wire] theorem from_wire_eq (b : Std.Array U8 4#usize) :
-    fictionet_proto_dns.dns_options.OptionHead.Insts.Fictionet_pzFromWire4.from_wire b = ok (ofBytes b) := by
-  unfold fictionet_proto_dns.dns_options.OptionHead.Insts.Fictionet_pzFromWire4.from_wire; exact pz_read_eq b
-
-theorem pz_write_eq (v : fictionet_proto_dns.dns_options.OptionHead) : fictionet_proto_dns.dns_options.OptionHead.pz_write v = ok (toBytes v) := by
-  unfold fictionet_proto_dns.dns_options.OptionHead.pz_write; pz_write toBytes_val bytes
-
-@[pz_wire] theorem to_wire_eq (v : fictionet_proto_dns.dns_options.OptionHead) : fictionet_proto_dns.dns_options.OptionHead.Insts.Fictionet_pzIntoWire4.to_wire v = ok (toBytes v) := by
-  unfold fictionet_proto_dns.dns_options.OptionHead.Insts.Fictionet_pzIntoWire4.to_wire; exact pz_write_eq v
-
-/-- Every octet of the block is in the struct it gives. -/
-theorem read_write (a : Std.Array U8 4#usize) : bytes (ofBytes a) = a.val := by
-  simp only [bytes, ofBytes, Std.Array.make]; pz_bytes
-
-/-- A struct's octets give it back. -/
-theorem bytes_inj (v w : fictionet_proto_dns.dns_options.OptionHead) (h : bytes v = bytes w) : v = w := by
-  obtain ⟨v0, v1⟩ := v
-  obtain ⟨w0, w1⟩ := w
-  simp only [bytes] at h
-  obtain ⟨h0, h1⟩ := List.append_inj h (by simp)
-  simp only [fictionet_proto_dns.dns_options.OptionHead.mk.injEq]
-  exact ⟨Std.Array.ext _ _ h0, Std.Array.ext _ _ h1⟩
-
-/-- Reading what `pz_write` wrote gives the struct back. -/
-theorem write_read (v : fictionet_proto_dns.dns_options.OptionHead) : ofBytes (toBytes v) = v :=
-  bytes_inj _ _ (by rw [read_write, toBytes_val])
-
-theorem read_from_prefix_eq (s : Slice U8) :
-    fictionet_proto_dns.dns_options.OptionHead.Insts.Fictionet_pzFromBytes.read_from_prefix s = ok (Pz.readOf 4#usize ofBytes s) := by
-  unfold fictionet_proto_dns.dns_options.OptionHead.Insts.Fictionet_pzFromBytes.read_from_prefix; pz_prefix pz_read_eq s 4
-
-theorem ref_from_prefix_eq (s : Slice U8) :
-    fictionet_proto_dns.dns_options.OptionHead.Insts.Fictionet_pzFromBytes.ref_from_prefix s = ok (Pz.refOf 4#usize ofBytes s) := by
-  unfold fictionet_proto_dns.dns_options.OptionHead.Insts.Fictionet_pzFromBytes.ref_from_prefix; pz_ref read_from_prefix_eq s 4
-
-theorem write_to_prefix_spec (v : fictionet_proto_dns.dns_options.OptionHead) (d : Slice U8) :
-    fictionet_proto_dns.dns_options.OptionHead.Insts.Fictionet_pzIntoBytesArrayU84.write_to_prefix v d ⦃ r d' =>
-      if d.length < 4 then r = .Err () ∧ d' = d
-      else r = .Ok () ∧ d'.val = bytes v ++ d.val.drop 4 ⦄ := by
-  unfold fictionet_proto_dns.dns_options.OptionHead.Insts.Fictionet_pzIntoBytesArrayU84.write_to_prefix; pz_put pz_write_eq toBytes_val v d 4
-
-theorem as_bytes_eq (v : fictionet_proto_dns.dns_options.OptionHead) : fictionet_proto_dns.dns_options.OptionHead.Insts.Fictionet_pzIntoBytesArrayU84.as_bytes v = ok (toBytes v) := by
-  unfold fictionet_proto_dns.dns_options.OptionHead.Insts.Fictionet_pzIntoBytesArrayU84.as_bytes; exact pz_write_eq v
-
-end fictionet_proto_dns.dns_options.OptionHead
-
 #print axioms fictionet_proto_dns.dns_framing.StreamLength.bytes_length
 #print axioms fictionet_proto_dns.dns_framing.StreamLength.pz_read_eq
 #print axioms fictionet_proto_dns.dns_framing.StreamLength.from_wire_eq
@@ -428,15 +356,3 @@ end fictionet_proto_dns.dns_options.OptionHead
 #print axioms fictionet_proto_dns.dns_message.Aaaa.ref_from_prefix_eq
 #print axioms fictionet_proto_dns.dns_message.Aaaa.write_to_prefix_spec
 #print axioms fictionet_proto_dns.dns_message.Aaaa.as_bytes_eq
-#print axioms fictionet_proto_dns.dns_options.OptionHead.bytes_length
-#print axioms fictionet_proto_dns.dns_options.OptionHead.pz_read_eq
-#print axioms fictionet_proto_dns.dns_options.OptionHead.from_wire_eq
-#print axioms fictionet_proto_dns.dns_options.OptionHead.pz_write_eq
-#print axioms fictionet_proto_dns.dns_options.OptionHead.to_wire_eq
-#print axioms fictionet_proto_dns.dns_options.OptionHead.read_write
-#print axioms fictionet_proto_dns.dns_options.OptionHead.bytes_inj
-#print axioms fictionet_proto_dns.dns_options.OptionHead.write_read
-#print axioms fictionet_proto_dns.dns_options.OptionHead.read_from_prefix_eq
-#print axioms fictionet_proto_dns.dns_options.OptionHead.ref_from_prefix_eq
-#print axioms fictionet_proto_dns.dns_options.OptionHead.write_to_prefix_spec
-#print axioms fictionet_proto_dns.dns_options.OptionHead.as_bytes_eq
