@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.layout_List
 public import FictionetCodec.Groups.parse_Span
-public import FictionetProtoHttp2.Groups.http2_DependencyWord
+public import FictionetProtoHttp2.Groups.http2_Dependency
 public import FictionetProtoHttp2.Groups.http2_Setting
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

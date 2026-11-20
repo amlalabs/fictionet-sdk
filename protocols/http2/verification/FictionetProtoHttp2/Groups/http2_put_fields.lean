@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoHttp2.Groups.http2_Error
-public import FictionetProtoHttp2.Groups.http2_DependencyWord
+public import FictionetProtoHttp2.Groups.http2_Dependency
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -62,33 +62,8 @@ def http2.put_dependency
   Result ((core.result.Result Unit http2.Error) × (Array Std.U8 8#usize) ×
     Std.Usize)
   := do
-  let s ← lift (Array.to_slice (Std.Array.empty Std.U8))
-  let r ←
-    http2.Dependency.Insts.Fictionet_codecLayoutLayoutADependencyFlawRecordDependencyFlawSeenPartsSeqPutUintBe4PutUintBe1Flaw.emitter
-      dependency s
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue _ =>
-    let i ← dependency.node.exclusive <<< 31#i32
-    let i1 ← lift (dependency.node.stream ||| i)
-    let a ← lift (core.num.U32.to_be_bytes i1)
-    let s1 ← lift (Array.to_slice a)
-    let (r1, fields1, len1) ← http2.put_fields fields len s1
-    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue _ =>
-      let s2 ←
-        lift (Array.to_slice (Array.make 1#usize [ dependency.weight ]))
-      http2.put_fields fields1 len1 s2
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r2 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          Unit (core.convert.FromSame http2.Error) residual
-      ok (r2, fields1, len1)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        Unit http2.Error.Insts.CoreConvertFromFlaw residual
-    ok (r1, fields, len)
+  let a ← http2.Dependency.pz_write dependency
+  let s ← lift (Array.to_slice a)
+  http2.put_fields fields len s
 
 end fictionet_proto_http2

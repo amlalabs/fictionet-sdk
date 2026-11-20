@@ -7,7 +7,7 @@ public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_Span_EMPTY
 public import FictionetProtoQuic.Groups.quic_varint_PutInteger
 public import FictionetProtoHttp3.Groups.http3_Error
-public import FictionetProtoHttp3.Groups.http3_FrameHeader
+public import FictionetProtoHttp3.Groups.http3_FrameHeader_Insts_Fictionet_codecLayoutLayoutAFrameHeaderErrorReadPairFrameHeaderSeqPutIntegerPutIntegerError_EMPTY
 public import FictionetProtoHttp3.Groups.http3_PriorityUpdate
 public import FictionetProtoHttp3.Groups.http3_FrameAt
 public import FictionetProtoHttp3.Groups.http3_ReadFrame_payload_byte
@@ -47,7 +47,7 @@ def
   : http3.Frame :=
   {
     header :=
-      http3.FrameHeader.Insts.Fictionet_codecLayoutLayoutAFrameHeaderErrorRecordFrameHeaderErrorSeenPartsSeqPutIntegerPutIntegerError.EMPTY,
+      http3.FrameHeader.Insts.Fictionet_codecLayoutLayoutAFrameHeaderErrorReadPairFrameHeaderSeqPutIntegerPutIntegerError.EMPTY,
     payload := (http3.Payload.Data fictionet_codec.parse.Span.EMPTY)
   }
 
