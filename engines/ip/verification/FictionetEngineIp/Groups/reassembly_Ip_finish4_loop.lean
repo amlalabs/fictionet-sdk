@@ -10,7 +10,7 @@ public import FictionetEngineIp.Groups.engine_IdStamps
 public import FictionetEngineIp.Groups.types_Held_bytes
 public import FictionetEngineIp.Groups.engine_Config_limit4
 public import FictionetEngineIp.Groups.engine_slot_storage
-public import FictionetEngineIp.Groups.wire_be32
+public import FictionetEngineIp.Groups.wire_field
 public import FictionetEngineIp.Groups.wire_be16
 public import FictionetEngineIp.Groups.reassembly_Ip_slot_fragments
 public import FictionetEngineIp.Groups.types_Links_impl_next

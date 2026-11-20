@@ -127,17 +127,8 @@ theorem jumbo_be32_spec (p : Slice U8) (i : Usize) (hi : i.val ≤ 2100) :
     ∃ v, wire.be32 p i = ok v ∧ v.val = be32 (octets p.val) i.val := by
   have reads : wire.be32 p i ⦃ v => v.val = byteAt (octets p.val) i.val * 16777216 +
       byteAt (octets p.val) (i.val + 1) * 65536 + byteAt (octets p.val) (i.val + 2) * 256 +
-      byteAt (octets p.val) (i.val + 3) ⦄ := by
-    unfold wire.be32
-    step*
-    have h1 := i1.hBounds; have h3 := i3.hBounds; have h5 := i5.hBounds; have h7 := i7.hBounds
-    simp only [UScalar.val_or]
-    rw [i12_post, UScalar.val_or, i10_post, UScalar.val_or, i8_post, i9_post, i11_post,
-      a_post, b_post, c_post, d_post, cast8_32, cast8_32, cast8_32, cast8_32,
-      small_shift _ _ (by simpa using h1) (by omega), small_shift _ _ (by simpa using h3) (by omega),
-      small_shift _ _ (by simpa using h5) (by omega),
-      bytes4_or _ _ _ _ (by simpa using h3) (by simpa using h5) (by simpa using h7),
-      i1_post, i3_post, i5_post, i7_post, i2_post, i4_post, i6_post]
+      byteAt (octets p.val) (i.val + 3) ⦄ :=
+    be32_read p i (by scalar_tac)
   obtain ⟨v, hv, vv⟩ := ok_of_spec reads
   exact ⟨v, hv, by rw [vv, IpSpec.Interface.be32_eq]; ring⟩
 

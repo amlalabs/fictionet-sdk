@@ -9,7 +9,7 @@ public import FictionetEngineIp.Groups.engine_multicast4
 public import FictionetEngineIp.Groups.engine_Config_broadcast_to4
 public import FictionetEngineIp.Groups.engine_Config_valid_source4
 public import FictionetEngineIp.Groups.types_END
-public import FictionetEngineIp.Groups.wire_be32
+public import FictionetEngineIp.Groups.wire_field
 public import FictionetEngineIp.Groups.wire_be16
 public import FictionetEngineIp.Groups.engine_Ip_error_source
 public import FictionetEngineIp.Groups.types_LinkCast_Insts_CoreCmpPartialEqLinkCast_eq
