@@ -546,7 +546,7 @@ def FinalizeContract : Prop :=
     (ev : TcpSpec.Event) (fx : List TcpSpec.Effect) (b : rules.Before) (base : Int)
     (text : List UInt8),
     TcpSpec.Mid P L a.choice a.engine →
-    TcpSpec.Mid P L a.choice
+    TcpSpec.After
       (TcpSpec.enqueue a.engine (TcpSpec.step a.engine.tcb a.choice time ev)) →
     TcpSpec.EStamp (TcpSpec.enqueue a.engine (TcpSpec.step a.engine.tcb a.choice time ev)) →
     a.choice.reopenTimeWait = false →

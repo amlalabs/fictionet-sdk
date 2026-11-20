@@ -409,4 +409,23 @@ theorem work_fits (e : Engine) (c : Choice) (time : Tick) (ev : Event)
 #print axioms work_bound
 #print axioms work_fits
 
+/-! ## The counting words (`Words.lean` has their bounds and growth) -/
+
+/-- Each counting word below `bound`: cwnd, ssthresh, the duplicate-ACK
+count, bytesAcked, the octets sent by limited transmit and its allowance,
+the octets delivered, and the head entry's transmission count. -/
+def Tcb.WordsBelow (bound : Nat) (t : Tcb) : Prop :=
+  t.congestion.cwnd < bound ∧ t.congestion.ssthresh < bound ∧
+    t.congestion.duplicateAcks < bound ∧ t.congestion.bytesAcked < bound ∧
+    t.congestion.limitedSent < bound ∧ t.congestion.limitedAllowance < bound ∧
+    t.delivered < bound ∧ ∀ x, t.outstanding.head? = some x → x.transmissions < bound
+
+/-- The words at an event's start, and at any point of it before a
+function grows one: far enough below `2^63` that one event's growth leaves
+them fitting. -/
+def Tcb.WordsNear (t : Tcb) : Prop := t.WordsBelow (2 ^ 62 + 2 ^ 50)
+
+/-- The words fit: what a function that reads or adds to one once needs. -/
+def Tcb.WordsFit (t : Tcb) : Prop := t.WordsBelow (2 ^ 63)
+
 end TcpSpec

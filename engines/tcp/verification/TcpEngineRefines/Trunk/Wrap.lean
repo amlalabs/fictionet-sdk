@@ -125,7 +125,7 @@ theorem below_core_of (W : World B S) (x : types.Below B) (ev : TcpSpec.Event)
         Mid W s' a (TcpSpec.stepCore t a.choice ev).1 (TcpSpec.releasedBy t a.choice ev)
           (TcpSpec.stepCore t a.choice ev).2.1) :
     BelowCore W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER x := by
-  intro s a t mid _ ready _ _
+  intro s a t mid _ ready _ _ _
   refine ⟨0, by rw [hev]; exact fresh _ _, by rw [hev]; exact cycle, ?_⟩
   obtain ⟨s', hs, m⟩ := h s a t mid ready
   rw [hev, TcpSpec.guardedCore_of_unblockable t a.choice blk,
@@ -164,7 +164,7 @@ theorem finalize_core (W : World B S)
     (rel : Rel W s a) (inv : TcpSpec.Mid P L a.choice a.engine) (stamp : TcpSpec.EStamp a.engine)
     (near : a.engine.tcb.Within n) (few : n + 1 ≤ TcpSpec.innerSlack) (cycle : ev.IssInCycle)
     (off : a.choice.reopenTimeWait = false)
-    (after : TcpSpec.Mid P L a.choice
+    (after : TcpSpec.After
       (TcpSpec.enqueue a.engine (TcpSpec.step a.engine.tcb a.choice a.engine.tcb.now ev)))
     (stamped : TcpSpec.EStamp
       (TcpSpec.enqueue a.engine (TcpSpec.step a.engine.tcb a.choice a.engine.tcb.now ev)))
@@ -206,8 +206,8 @@ theorem command_event_of_core (W : World B S) (x : types.Command B)
       (TcpSpec.enqueue a.engine
         (TcpSpec.step a.engine.tcb a.choice a.engine.tcb.now ((command W.view x).event iss))) :=
     ⟨iss, fresh, cycle, rfl⟩
-  have after := (take.mid off inv clear (near.mono (by norm_num)) free).1
-  have stamped := take.stamp off inv clear (near.mono (by norm_num)) free stamp
+  have after := take.after inv free
+  have stamped := take.stamp inv free stamp
   obtain ⟨s', hfin, rel'⟩ := finalize_core W fin rel inv stamp near
     (by simp [TcpSpec.innerSlack]) cycle off after stamped before split mid1
   refine ⟨s', _, ?_, take, rel'⟩
@@ -270,7 +270,7 @@ theorem finish_batch_within (W : World B S)
     stamp ended.1.fits
   have f := fin s1 a P L t.now .finishBatch [] b base text
   rw [TcpSpec.advance_self] at f
-  obtain ⟨s', hfin, rel'⟩ := f inv ended.1 stamped off before
+  obtain ⟨s', hfin, rel'⟩ := f inv ended.1.after stamped off before
     (by rw [core, release, List.append_nil]) (by rw [core, release]; exact mid1) settled
   refine ⟨s', ?_, rel'⟩
   rw [core] at hfin
@@ -318,14 +318,14 @@ theorem below_rest (W : World B S) (x : types.Below B)
     TcpSpec.guardedCore_deferred_le_now a.engine a.choice _ inv.clear
       (TcpSpec.room_fits a.engine a.choice _ inv.clear free)
   obtain ⟨iss, fresh, cycle, s1, fx, hcore, split, mid1⟩ :=
-    core s a a.engine.tcb mid quiet ready inner room
+    core s a a.engine.tcb mid quiet ready inner inv.words room
   have take : TcpSpec.TakeBelow W.source a.choice a.engine (below W.view x)
       (TcpSpec.enqueue a.engine
         (TcpSpec.step a.engine.tcb a.choice a.engine.tcb.now ((below W.view x).event iss))) := by
     refine ⟨iss, fresh, cycle, ?_⟩
     simp only [nb, Bool.false_eq_true, ↓reduceIte]
-  have after := take.mid off inv near free
-  have stamped := take.stamp off inv near free stamp
+  have after := take.after off inv free
+  have stamped := take.stamp off inv free stamp
   obtain ⟨s', hfin, rel'⟩ := finalize_core W fin rel inv stamp near
     (by simp [TcpSpec.innerSlack]) cycle off after stamped before split mid1
   exact ⟨iss, fresh, cycle, b, hb, _, s1, hcore, s', hfin, rel'⟩

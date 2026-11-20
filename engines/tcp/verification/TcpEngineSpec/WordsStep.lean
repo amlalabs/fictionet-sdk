@@ -844,6 +844,68 @@ theorem step_grows (t : Tcb) (c : Choice) (time : Tick) (ev : Event) (h : t.Step
   dsimp only
   exact ha.then ((core.trans (finalize_same _ _ _ _ _).grows).mono (by norm_num))
 
+/-- The events that move no position (`Event.Still`), other than a
+delivery, grow no word: each keeps the words or empties the queue. -/
+theorem stepCore_still_grows (t : Tcb) (c : Choice) (ev : Event) (still : ev.Still = true)
+    (notDeliver : ev ≠ .deliver) : t.Grows 0 (stepCore t c ev).1 := by
+  cases ev <;> simp only [Event.Still, Bool.false_eq_true] at still
+  case deliver => exact absurd rfl notDeliver
+  case reject =>
+    dsimp only [stepCore, quiet]
+    split
+    · exact reject_grows t
+    · exact (Tcb.WordsSame.refl t).grows
+  case reset => exact abort_grows t
+  case finishBatch =>
+    dsimp only [stepCore]
+    exact (holdAcks_same false (t, [], false)).grows
+  case icmp e =>
+    dsimp only [stepCore, quiet]
+    unfold receiveIcmp
+    dsimp only
+    repeat' (first | exact (Tcb.WordsSame.refl t).grows | exact flush_grows t _ | split)
+  case pathMtu mtu =>
+    dsimp only [stepCore]
+    split_ifs
+    all_goals first | exact updatePath_grows t mtu | exact (Tcb.WordsSame.refl t).grows
+  case illegalOptions =>
+    dsimp only [stepCore, quiet]
+    split
+    · exact abort_grows t
+    · exact (Tcb.WordsSame.refl t).grows
+  case recover => exact Tcb.Grows.of_empty rfl rfl rfl
+  all_goals
+    dsimp only [stepCore]
+    repeat' (first | exact Tcb.WordsSame.grows (by exact Tcb.WordsSame.refl _) | split)
+
+/-- A step of such an event grows no word. -/
+theorem step_still_grows (t : Tcb) (c : Choice) (time : Tick) (ev : Event)
+    (still : ev.Still = true) (notDeliver : ev ≠ .deliver) : t.Grows 0 (step t c time ev).1 := by
+  have core : (advance t time).Grows 0 (if quietBlocked (advance t time) ev then
+      (advance t time, [], false) else stepCore (advance t time) c ev).1 := by
+    split
+    · exact (Tcb.WordsSame.refl _).grows
+    · exact stepCore_still_grows _ c ev still notDeliver
+  have ha : t.Grows 0 (advance t time) := (Tcb.WordsSame.refl t).grows
+  unfold step
+  dsimp only
+  exact ha.then ((core.trans (finalize_same _ _ _ _ _).grows).mono (by norm_num))
+
+/-- RFC 9293 section 3.10.8: moving the clock grows no word. -/
+theorem advance_grows (t : Tcb) (time : Tick) : t.Grows 0 (advance t time) :=
+  (Tcb.WordsSame.refl t).grows
+
+/-- RFC 9293 section 3.10.7.4: the end of a batch grows no word. -/
+theorem step_finishBatch_same (t : Tcb) (c : Choice) (time : Tick) :
+    t.WordsSame (step t c time .finishBatch).1 := by
+  have e : step t c time .finishBatch = finalize (advance t time) c
+      (holdAcks false (advance t time, [], false)).2.2
+      (holdAcks false (advance t time, [], false)).1
+      (holdAcks false (advance t time, [], false)).2.1 := rfl
+  have a : t.WordsSame (advance t time) := Tcb.WordsSame.refl t
+  rw [e]
+  exact a.trans ((holdAcks_same false (advance t time, [], false)).trans (finalize_same _ _ _ _ _))
+
 /-! ## The margin between two `Engine.Spent` tests -/
 
 /-- The counting words within `n` events (`2^44` each, four steps of
