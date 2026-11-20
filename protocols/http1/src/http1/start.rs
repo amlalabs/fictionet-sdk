@@ -1,7 +1,7 @@
 //! The start-line: a request-line (RFC 9112 3) or a status-line (RFC 9112
 //! 4), read strictly (`lenientStartLine = false`, a bare CR refused).
 
-use super::class::{NotSp, at, exact, is_digit, part, scan};
+use super::class::{NotSp, at, exact, is_digit, part, scan_listed};
 use super::uri::{absolute_form, connect_port, host_port, http_scheme, origin_form};
 use fictionet_codec::ascii::{Token, leading_short};
 
@@ -220,7 +220,7 @@ pub(super) fn request_line(line: &[u8], no_cr: bool) -> RequestLine {
     }
     // Not a valid request-line. The words still bound the target for the
     // length checks: it runs to the next SP.
-    let end = stop.wrapping_add(scan::<NotSp>(line, stop));
+    let end = stop.wrapping_add(scan_listed::<NotSp>(line, stop));
     out.target_end = end;
     if end == target_start {
         return out;

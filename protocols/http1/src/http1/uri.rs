@@ -6,7 +6,7 @@
 //! element.
 
 use super::class::{
-    PathByte, QueryByte, at, is_alpha, is_digit, is_hex, is_name_byte, lower, scan,
+    PathByte, QueryByte, at, is_alpha, is_digit, is_hex, is_name_byte, lower, scan_listed,
 };
 use fictionet_codec::ascii::Class;
 
@@ -30,7 +30,7 @@ fn run<C: Class>(bytes: &[u8], from: usize) -> usize {
     let mut end = from;
     let mut going = true;
     while going {
-        end = end.wrapping_add(scan::<C>(bytes, end));
+        end = end.wrapping_add(scan_listed::<C>(bytes, end));
         going = pct_encoded(bytes, end);
         if going {
             end = end.wrapping_add(3);
