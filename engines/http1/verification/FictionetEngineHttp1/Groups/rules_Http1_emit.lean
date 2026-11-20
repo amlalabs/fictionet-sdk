@@ -96,19 +96,26 @@ def rules.Http1.abandon_response
   (self : Http1 B H K C HEAD LINES PENDING USER WIRE) :
   Result (Http1 B H K C HEAD LINES PENDING USER WIRE)
   := do
-  if self.server
-  then ok self
-  else
-    match self.read with
-    | Read.Head => ok self
-    | Read.Body rd =>
+  match self.read with
+  | Read.Head => ok self
+  | Read.Body rd =>
+    if self.server
+    then
+      if rd.discard
+      then ok self
+      else
+        rules.Http1.emit coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+          fictionet_proto_http1http1sendKnowledgeInst ClockInst self
+          (Event.Error rd.number Error.Incomplete)
+    else
       rules.Http1.emit coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
         fictionet_proto_http1http1sendKnowledgeInst ClockInst
         { self with abandoned := (some rd.number) } (Event.Error rd.number
         Error.Incomplete)
-    | Read.Paused => ok self
-    | Read.Discard => ok self
-    | Read.Ended => ok self
+  | Read.Paused => ok self
+  | Read.Discard => ok self
+  | Read.Ended => ok self
 
 end fictionet_engine_http1
