@@ -20,8 +20,13 @@ divan = "0.1"
 etherparse = "0.21"
 octets = "0.3.7"
 pnet_packet = "0.35"
+smoltcp = { version = "=0.14.0", default-features = false, features = ["std", "medium-ethernet", "medium-ip", "proto-ipv4", "proto-ipv6", "socket-tcp"] }
 fictionet-bench-support = { path = "../../bench-support" }
 
 [[bench]]
 name = "arp"
+harness = false
+
+[[bench]]
+name = "against"
 harness = false
