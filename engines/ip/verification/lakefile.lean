@@ -244,6 +244,7 @@ package ipSpec where
 @[default_target] lean_lib IpRustFinish6Walk
 @[default_target] lean_lib IpRustQuote6
 @[default_target] lean_lib IpRustTooBig6
+@[default_target] lean_lib IpRustPacket6Step
 @[default_target] lean_lib IpRustFragmentable6
 @[default_target] lean_lib IpRustSendFragments6
 @[default_target] lean_lib IpRustFreshId6
