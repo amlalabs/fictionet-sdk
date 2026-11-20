@@ -471,12 +471,46 @@ pub struct Ip<B, const Q: usize, const S: usize, const F: usize, const H: usize>
     pub(crate) slot_chain: Chain,
     /// The fragments of every reassembly.
     pub(crate) fragments: Links<Fragment<B>, F>,
+    /// The Identifications in use, oldest first (`IpSpec.Machine.recent`).
     pub(crate) recent: Deque<Recent, H>,
+    /// Where each bucket of Identifications was last taken in `recent`.
+    pub(crate) id_stamps: IdStamps<H>,
     pub(crate) sent: Deque<Sent<B>, H>,
     pub(crate) paths: Rows<PathMtu, H>,
     pub(crate) routes: Rows<Route, H>,
     pub(crate) failed: Rows<Address, H>,
     pub(crate) config: Config,
+}
+
+/// The buckets of Identifications `IdStamps` keeps for each row of the
+/// history.
+pub(crate) const ID_LANES: usize = 16;
+
+/// The bucket of Identification `id` is row `id_row` and lane `id_lane` of
+/// `IdStamps::last`, for `H` above zero. Values that differ modulo
+/// `ID_LANES * H` have different buckets.
+pub(crate) fn id_row<const H: usize>(id: u16) -> usize {
+    id as usize % H
+}
+
+/// The lane of Identification `id`'s bucket (`id_row`).
+pub(crate) fn id_lane<const H: usize>(id: u16) -> usize {
+    (id as usize / H) % ID_LANES
+}
+
+/// Where each bucket of Identifications (`id_row`) was last taken in the
+/// history (RFC 6864 4.3). Every row the history takes gets the next
+/// serial, modulo 2^16; `last` holds, for each bucket, the serial of the
+/// newest row with an IPv4 key in it. While the history holds fewer than
+/// 65536 rows, a bucket whose serial is not among the rows held is held by
+/// no row, so a first draw is checked in one look, and a row leaving the
+/// history changes nothing here. With `ID_LANES` buckets per row of the
+/// history, a random value finds its bucket held at most `1 / ID_LANES` of
+/// the time.
+pub struct IdStamps<const H: usize> {
+    pub(crate) last: [[u16; ID_LANES]; H],
+    /// The serial of the next row.
+    pub(crate) next: u16,
 }
 
 /// Whether `life` has passed since `at` by the clock `now`: `at + life <=
@@ -908,6 +942,10 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             slot_chain: Chain::EMPTY,
             fragments: Links::new(),
             recent: Deque::new(),
+            id_stamps: IdStamps {
+                last: [[0; ID_LANES]; H],
+                next: 0,
+            },
             sent: Deque::new(),
             paths: Rows::new(),
             routes: Rows::new(),
@@ -1899,6 +1937,19 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             let _ = self.recent.pop_front();
             self.release_storage(charge);
         }
+    }
+
+    /// Stamps the row `recent` has just taken with key `key`: the row's
+    /// serial becomes the newest of its bucket when the key is IPv4.
+    pub(crate) fn stamp_id(&mut self, key: &Key) {
+        if let Key::V4 { id, .. } = key {
+            if H > 0 {
+                let row = id_row::<H>(*id);
+                let lane = id_lane::<H>(*id);
+                self.id_stamps.last[row][lane] = self.id_stamps.next;
+            }
+        }
+        self.id_stamps.next = self.id_stamps.next.wrapping_add(1);
     }
 
     fn sent_expired(&self, now: u64) -> bool {

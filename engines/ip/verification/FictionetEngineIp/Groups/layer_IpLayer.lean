@@ -5,7 +5,7 @@ public import FictionetCore.Groups.Time
 public import FictionetEngineIp.Groups.buffer_Buffer
 public import FictionetEngineIp.Groups.config_Set256
 public import FictionetEngineIp.Groups.types_LinkCast
-public import FictionetEngineIp.Groups.types_Rows
+public import FictionetEngineIp.Groups.engine_IdStamps
 public import FictionetEngineIp.Groups.types_END
 public import FictionetEngineIp.Groups.engine_Ip_new_closure
 public import FictionetEngineIp.Groups.engine_Ip_impl_now

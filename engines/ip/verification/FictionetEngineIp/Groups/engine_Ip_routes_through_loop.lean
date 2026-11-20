@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetEngineIp.Groups.buffer_Buffer
 public import FictionetEngineIp.Groups.types_Address
-public import FictionetEngineIp.Groups.types_Rows
+public import FictionetEngineIp.Groups.engine_IdStamps
 public import FictionetEngineIp.Groups.types_Address_octets
 public import FictionetEngineIp.Groups.types_Address_same
 public import FictionetEngineIp.Groups.types_Rows_impl_len

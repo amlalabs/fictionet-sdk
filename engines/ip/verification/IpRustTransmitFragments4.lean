@@ -701,14 +701,14 @@ Identification taken and the route cache as given. -/
 theorem sentFragments4_rel {Q S F H : Usize} (s : engine.Ip B Q S F H) (m : IpSpec.Machine)
     (rel : Rel bytes s m) (req : IpSpec.Send) (id : Nat) (packets : List (List UInt8))
     (hop : List UInt8) (rs : List IpSpec.Route) (rts : types.Rows engine.Route H)
-    (rc : fictionet_core.deque.Deque engine.Recent H)
+    (rc : fictionet_core.deque.Deque engine.Recent H) (u : engine.IdStamps H)
     (ids : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20)
     (snt : fictionet_core.deque.Deque (engine.Sent B) H)
     (tx : fictionet_core.queue.Queue (engine.Frame B) Q) (v : U64)
     (hr : ∃ xs, RowsHolds rts xs ∧ rs = xs.map route)
     (oneRoute : (rs.map (fun r => (r.ipv6, r.destination, r.tos))).Nodup)
     (routeFamily : ∀ r ∈ rs, r.gateway.length = if r.ipv6 then 16 else 4)
-    (hrec : ∃ xs, DequeProofs.Holds rc xs ∧
+    (hrec : ∃ xs, (DequeProofs.Holds rc xs ∧ IdsStamped u xs) ∧
       m.recent ++ [(IpSpec.Key.v4 req.source req.destination req.protocol id,
         m.now + (conf s.config Q S F H).mdl)] = xs.map (recentRow (conf s.config Q S F H).mdl) ∧
       xs.Pairwise (fun a b => a.at.val ≤ b.at.val) ∧ ∀ e ∈ xs, e.at.val ≤ s.now.val)
@@ -726,7 +726,7 @@ theorem sentFragments4_rel {Q S F H : Usize} (s : engine.Ip B Q S F H) (m : IpSp
     (fit : (m.sentFragments4 (conf s.config Q S F H) req id packets hop rs).Fits
       (conf s.config Q S F H)) :
     Rel bytes
-      { s with routes := rts, recent := rc, ids := ids, sent := snt, transmitted := tx,
+      { s with routes := rts, recent := rc, id_stamps := u, ids := ids, sent := snt, transmitted := tx,
                storage := v }
       (m.sentFragments4 (conf s.config Q S F H) req id packets hop rs) :=
   { now := rel.now, ttl := rel.ttl, hopLimit := rel.hopLimit

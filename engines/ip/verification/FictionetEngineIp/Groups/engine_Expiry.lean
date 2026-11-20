@@ -22,6 +22,7 @@ public import FictionetEngineIp.Groups.engine_Sent
 public import FictionetEngineIp.Groups.engine_Recent
 public import FictionetEngineIp.Groups.types_Links
 public import FictionetEngineIp.Groups.types_Rows
+public import FictionetEngineIp.Groups.engine_IdStamps
 public import FictionetEngineIp.Groups.types_Links_get
 public import FictionetEngineIp.Groups.reassembly_Ip_fits_after
 public import FictionetEngineIp.Groups.engine_slot_storage
@@ -128,7 +129,7 @@ def engine.Ip.due_reports_loop
   (a2 : Array (Option (engine.Delivery B)) Q)
   (l1 : types.Links (engine.Reassembly B) S) (row : Std.Usize) (i8 : Std.Usize)
   (i9 : Std.Usize) (l2 : types.Links (engine.Fragment B) F)
-  (d1 : fictionet_core.deque.Deque engine.Recent H)
+  (d1 : fictionet_core.deque.Deque engine.Recent H) (is : engine.IdStamps H)
   (d2 : fictionet_core.deque.Deque (engine.Sent B) H)
   (r : types.Rows engine.PathMtu H) (r1 : types.Rows engine.Route H)
   (r2 : types.Rows types.Address H) (c1 : config.Config) (now : Std.U64)
@@ -163,6 +164,7 @@ def engine.Ip.due_reports_loop
           slot_chain := { head := row, tail := i8, len := i9 },
           fragments := l2,
           recent := d1,
+          id_stamps := is,
           sent := d2,
           paths := r,
           routes := r1,
@@ -190,7 +192,7 @@ def engine.Ip.due_reports_loop
     let row2 ← types.Links.impl.next l1 row1
     let k1 ← k + 1#usize
     engine.Ip.due_reports_loop bufferBufferInst i i1 i2 i3 s i4 i5 q q1 q2 d l
-      c a a1 i6 i7 a2 l1 row i8 i9 l2 d1 d2 r r1 r2 c1 now quote reports1
+      c a a1 i6 i7 a2 l1 row i8 i9 l2 d1 is d2 r r1 r2 c1 now quote reports1
       added1 freed1 credit1 row2 k1
   else ok (reports, added, freed)
 partial_fixpoint
@@ -212,8 +214,8 @@ def engine.Ip.due_reports
       self.delivered_chain self.serials self.charges self.next_serial
       self.handed self.parked self.slots self.slot_chain.head
       self.slot_chain.tail self.slot_chain.len self.fragments self.recent
-      self.sent self.paths self.routes self.failed self.config now quote
-      0#usize 0#u64 0#u64 credit self.slot_chain.head 0#usize
+      self.id_stamps self.sent self.paths self.routes self.failed self.config
+      now quote 0#usize 0#u64 0#u64 credit self.slot_chain.head 0#usize
   ok { reports, added, freed }
 
 /-- [fictionet_engine_ip::engine::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::tick_reports]:

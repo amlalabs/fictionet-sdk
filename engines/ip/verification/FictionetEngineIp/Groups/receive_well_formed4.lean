@@ -6,7 +6,7 @@ public import FictionetEngineIp.Groups.buffer_Buffer
 public import FictionetEngineIp.Groups.types_Address
 public import FictionetEngineIp.Groups.engine_Handle
 public import FictionetEngineIp.Groups.types_LinkCast
-public import FictionetEngineIp.Groups.types_Rows
+public import FictionetEngineIp.Groups.engine_IdStamps
 public import FictionetEngineIp.Groups.types_Held_bytes
 public import FictionetEngineIp.Groups.types_Address_is_v6
 public import FictionetEngineIp.Groups.types_Links_get

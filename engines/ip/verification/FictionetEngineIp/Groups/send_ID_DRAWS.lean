@@ -21,6 +21,7 @@ public import FictionetEngineIp.Groups.engine_Sent
 public import FictionetEngineIp.Groups.engine_Recent
 public import FictionetEngineIp.Groups.types_Links
 public import FictionetEngineIp.Groups.types_Rows
+public import FictionetEngineIp.Groups.engine_IdStamps
 public import FictionetEngineIp.Groups.send6_Ip_id_taken6_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -67,7 +68,7 @@ def send6.Ip.fresh_id6_loop
   (a2 : Array (Option (engine.Delivery B)) Q)
   (l1 : types.Links (engine.Reassembly B) S) (c1 : types.Chain)
   (l2 : types.Links (engine.Fragment B) F)
-  (d1 : fictionet_core.deque.Deque engine.Recent H)
+  (d1 : fictionet_core.deque.Deque engine.Recent H) (is : engine.IdStamps H)
   (d2 : fictionet_core.deque.Deque (engine.Sent B) H)
   (r : types.Rows engine.PathMtu H) (r1 : types.Rows engine.Route H)
   (r2 : types.Rows types.Address H) (c2 : config.Config) (source : Std.U128)
@@ -108,6 +109,7 @@ def send6.Ip.fresh_id6_loop
           slot_chain := c1,
           fragments := l2,
           recent := d1,
+          id_stamps := is,
           sent := d2,
           paths := r,
           routes := r1,
@@ -117,7 +119,7 @@ def send6.Ip.fresh_id6_loop
     if b
     then
       send6.Ip.fresh_id6_loop i i1 i2 i3 s i4 i5 q q1 q2 d l c a a1 i6 i7 a2 l1
-        c1 l2 d1 d2 r r1 r2 c2 source destination ids1 draws1 id1
+        c1 l2 d1 is d2 r r1 r2 c2 source destination ids1 draws1 id1
     else ok (some (id1, draws1))
   else
     let o ←
@@ -145,6 +147,7 @@ def send6.Ip.fresh_id6_loop
           slot_chain := c1,
           fragments := l2,
           recent := d1,
+          id_stamps := is,
           sent := d2,
           paths := r,
           routes := r1,
@@ -179,8 +182,8 @@ def send6.Ip.fresh_id6
       self.outputs self.transmitted self.icmp self.delivered
       self.delivered_chain self.serials self.charges self.next_serial
       self.handed self.parked self.slots self.slot_chain self.fragments
-      self.recent self.sent self.paths self.routes self.failed self.config
-      source destination ids 0#u32 0#u32
+      self.recent self.id_stamps self.sent self.paths self.routes self.failed
+      self.config source destination ids 0#u32 0#u32
   else ok none
 
 end fictionet_engine_ip

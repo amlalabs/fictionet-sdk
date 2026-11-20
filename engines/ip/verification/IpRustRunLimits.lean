@@ -365,6 +365,11 @@ theorem pc.HAdd.hAdd {ty : UScalarTy} (x y : UScalar ty) :
 
 variable {B Draft : Type} {Q S F H : Usize}
 
+theorem pc.engine.Ip.stamp_id (bufferBufferInst : buffer.Buffer B Draft) (self : engine.Ip B Q S F H) (key : engine.Key) :
+    OkThen (fictionet_engine_ip.engine.Ip.stamp_id bufferBufferInst self key) (fun s' => Moves 0 0 self s') := by
+  unfold fictionet_engine_ip.engine.Ip.stamp_id
+  pc_go
+
 theorem pc.engine.Ip.hand_up (bufferBufferInst : buffer.Buffer B Draft) (self : engine.Ip B Q S F H) (o : engine.Output B) :
     OkThen (fictionet_engine_ip.engine.Ip.hand_up bufferBufferInst self o) (fun r => Moves 0 0 self r.2) := by
   unfold fictionet_engine_ip.engine.Ip.hand_up
@@ -418,9 +423,9 @@ theorem pc.send.Ip.fresh_id (bufferBufferInst : buffer.Buffer B Draft) (self : e
   unfold fictionet_engine_ip.send.Ip.fresh_id
   pc_go
 
-theorem pc.send6.Ip.fresh_id6_loop (i : U64) (i1 : U64) (i2 : U8) (i3 : U8) (s : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20) (i4 : U64) (i5 : U64) (q : fictionet_core.queue.Queue engine.Pending Q) (qo : fictionet_core.queue.Queue (engine.Output B) Q) (q1 : fictionet_core.queue.Queue (engine.Frame B) Q) (d : fictionet_core.deque.Deque (engine.IcmpOutgoing B) Q) (l : types.Links (engine.Delivery B) Q) (c : types.Chain) (a : Array U64 Q) (ac : Array U64 Q) (i6 : U64) (ih0 : U64) (ap : Array (Option (engine.Delivery B)) Q) (l1 : types.Links (engine.Reassembly B) S) (c1 : types.Chain) (l2 : types.Links (engine.Fragment B) F) (d1 : fictionet_core.deque.Deque engine.Recent H) (d2 : fictionet_core.deque.Deque (engine.Sent B) H) (r : types.Rows engine.PathMtu H) (r1 : types.Rows engine.Route H) (r2 : types.Rows types.Address H) (c2 : config.Config) (source : U128) (destination : U128) :
+theorem pc.send6.Ip.fresh_id6_loop (i : U64) (i1 : U64) (i2 : U8) (i3 : U8) (s : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20) (i4 : U64) (i5 : U64) (q : fictionet_core.queue.Queue engine.Pending Q) (qo : fictionet_core.queue.Queue (engine.Output B) Q) (q1 : fictionet_core.queue.Queue (engine.Frame B) Q) (d : fictionet_core.deque.Deque (engine.IcmpOutgoing B) Q) (l : types.Links (engine.Delivery B) Q) (c : types.Chain) (a : Array U64 Q) (ac : Array U64 Q) (i6 : U64) (ih0 : U64) (ap : Array (Option (engine.Delivery B)) Q) (l1 : types.Links (engine.Reassembly B) S) (c1 : types.Chain) (l2 : types.Links (engine.Fragment B) F) (d1 : fictionet_core.deque.Deque engine.Recent H) (iu : engine.IdStamps H) (d2 : fictionet_core.deque.Deque (engine.Sent B) H) (r : types.Rows engine.PathMtu H) (r1 : types.Rows engine.Route H) (r2 : types.Rows types.Address H) (c2 : config.Config) (source : U128) (destination : U128) :
     ∀ (ids : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20) (draws : U32) (id : U32),
-      OkThen (fictionet_engine_ip.send6.Ip.fresh_id6_loop i i1 i2 i3 s i4 i5 q qo q1 d l c a ac i6 ih0 ap l1 c1 l2 d1 d2 r r1 r2 c2 source destination ids draws id) (fun o => (o.map fun p => p.2.val).getD 0 ≤ max 8 draws.val) := by
+      OkThen (fictionet_engine_ip.send6.Ip.fresh_id6_loop i i1 i2 i3 s i4 i5 q qo q1 d l c a ac i6 ih0 ap l1 c1 l2 d1 iu d2 r r1 r2 c2 source destination ids draws id) (fun o => (o.map fun p => p.2.val).getD 0 ≤ max 8 draws.val) := by
   dspec_induction fictionet_engine_ip.send6.Ip.fresh_id6_loop
   intro f ih ids draws id
   simp only

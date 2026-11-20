@@ -12,8 +12,8 @@ use etherparse::{
 
 use crate::config::MIN_STATE_BUDGET;
 use crate::engine::{
-    Pending, delivered_storage, frame_storage, outgoing_storage, output_storage, parking,
-    slot_storage,
+    ID_LANES, Pending, delivered_storage, frame_storage, id_lane, id_row, outgoing_storage,
+    output_storage, parking, slot_storage,
 };
 use crate::send::{beyond, sent_storage, uncountable};
 use crate::{
@@ -215,8 +215,26 @@ fn recount(e: &mut Engine) -> u64 {
     for i in 0..e.icmp.len() {
         total += 1 + outgoing_storage(e.icmp.get(i).unwrap());
     }
-    for i in 0..e.recent.len() {
-        total += 1 + e.recent.get(i).unwrap().key.storage();
+    // `Engine` keeps 256 history rows: the newest row of each bucket.
+    let held = e.recent.len();
+    let mut newest = std::vec![[None; ID_LANES]; 256];
+    for i in 0..held {
+        let key = e.recent.get(i).unwrap().key;
+        total += 1 + key.storage();
+        if let Key::V4 { id, .. } = key {
+            let row = id_row::<256>(id);
+            let lane = id_lane::<256>(id);
+            newest[row][lane] = Some(i);
+        }
+    }
+    // `id_stamps` puts each bucket a row holds at its newest row.
+    for (row, lanes) in newest.iter().enumerate() {
+        for (lane, at) in lanes.iter().enumerate() {
+            if let Some(i) = at {
+                let back = e.id_stamps.next.wrapping_sub(e.id_stamps.last[row][lane]);
+                assert_eq!(usize::from(back), held - i, "bucket {row} {lane}");
+            }
+        }
     }
     for i in 0..e.sent.len() {
         total += sent_storage(e.sent.get(i).unwrap());
@@ -821,6 +839,60 @@ fn a_send_range_past_its_buffer_sends_the_octets_it_reaches() {
         let ip = Ipv4Slice::from_slice(&bytes).unwrap();
         assert_eq!(ip.header().ihl(), 5);
         assert_eq!(ip.payload().payload, sent);
+        assert_eq!(recount(&mut e), e.storage());
+    }
+}
+
+/// The stamps of Identifications in use (`id_stamps`) follow the history as
+/// rows come and expire, across many tuples, and a send never takes an
+/// Identification in use for its tuple (RFC 6864 4.3).
+#[test]
+fn the_identification_index_follows_the_history() {
+    let mut rng = Rng(0x1d1d_0000_0000_0007);
+    let mut e = engine();
+    let life = e.config.mdl();
+    let mut now = 0u64;
+    // When each (peer, Identification) was last taken.
+    let mut taken = std::collections::HashMap::new();
+    for _ in 0..3000 {
+        now += rng.below(life / 200);
+        assert!(e.step(Message::Tick(now)));
+        let peer = [192, 0, 2, 2 + rng.below(6) as u8];
+        let payload = rng.sized(1, 60);
+        let request = Send {
+            source: Address::V4(u32::from_be_bytes(HOST4)),
+            destination: Address::V4(u32::from_be_bytes(peer)),
+            protocol: 17,
+            tos: 0,
+            hop_limit: Some(9),
+            dont_fragment: false,
+            options: empty(),
+            payload: Held {
+                buf: buf(payload.clone()),
+                span: fictionet_codec::parse::Span {
+                    start: 0,
+                    end: payload.len(),
+                },
+            },
+            receiver_limit: None,
+            initializing: false,
+        };
+        if e.step(Message::Send(request)) {
+            if let Some(frame) = e.take_transmitted() {
+                let bytes = frame_bytes(&frame);
+                let id = Ipv4Slice::from_slice(&bytes)
+                    .unwrap()
+                    .header()
+                    .identification();
+                if let Some(at) = taken.insert((peer, id), now) {
+                    assert!(
+                        now - at >= life,
+                        "{id} reused for {peer:?} after {}",
+                        now - at
+                    );
+                }
+            }
+        }
         assert_eq!(recount(&mut e), e.storage());
     }
 }
@@ -2750,6 +2822,8 @@ fn last_free_identification() {
                     at: 0,
                 };
                 assert!(e.recent.push_back(kept).is_ok());
+                // The engine counts every row it keeps (`take_id`).
+                e.stamp_id(&kept.key);
             }
         }
         e

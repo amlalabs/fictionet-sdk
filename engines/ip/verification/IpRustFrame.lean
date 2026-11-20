@@ -61,7 +61,7 @@ structure Rep {Q S F H : Usize} (s : engine.Ip B Q S F H) (m : IpSpec.Machine) :
       List.Forall₂ (fun r e => ∃ fs, ChainHolds s.fragments r.fragments fs ∧
         Arranged bytes r fs e ∧ ∀ f ∈ fs, FragmentIn bytes f) xs m.slots ∧
       ∀ r ∈ xs, ReassemblyIn bytes r
-  recent : ∃ xs, DequeProofs.Holds s.recent xs ∧
+  recent : ∃ xs, RecentHolds s xs ∧
     m.recent = xs.map (recentRow (conf s.config Q S F H).mdl) ∧
     xs.Pairwise (fun a b => a.at.val ≤ b.at.val) ∧ ∀ e ∈ xs, e.at.val ≤ s.now.val
   sent : ∃ xs, DequeProofs.Holds s.sent xs ∧

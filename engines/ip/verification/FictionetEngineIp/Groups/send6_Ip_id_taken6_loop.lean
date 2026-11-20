@@ -19,6 +19,7 @@ public import FictionetEngineIp.Groups.engine_Sent
 public import FictionetEngineIp.Groups.engine_Recent
 public import FictionetEngineIp.Groups.types_Links
 public import FictionetEngineIp.Groups.types_Rows
+public import FictionetEngineIp.Groups.engine_IdStamps
 public import FictionetEngineIp.Groups.engine_passed
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -96,7 +97,7 @@ def send6.first_free6_loop
   (a2 : Array (Option (engine.Delivery B)) Q)
   (l1 : types.Links (engine.Reassembly B) S) (c1 : types.Chain)
   (l2 : types.Links (engine.Fragment B) F)
-  (d1 : fictionet_core.deque.Deque engine.Recent H)
+  (d1 : fictionet_core.deque.Deque engine.Recent H) (is : engine.IdStamps H)
   (d2 : fictionet_core.deque.Deque (engine.Sent B) H)
   (r : types.Rows engine.PathMtu H) (r1 : types.Rows engine.Route H)
   (r2 : types.Rows types.Address H) (c2 : config.Config) (source : Std.U128)
@@ -132,6 +133,7 @@ def send6.first_free6_loop
           slot_chain := c1,
           fragments := l2,
           recent := d1,
+          id_stamps := is,
           sent := d2,
           paths := r,
           routes := r1,
@@ -142,7 +144,7 @@ def send6.first_free6_loop
     then
       let step1 ← step + 1#u64
       send6.first_free6_loop i i1 i2 i3 s i4 i5 q q1 q2 d l c a a1 i6 i7 a2 l1
-        c1 l2 d1 d2 r r1 r2 c2 source destination id step1 bound
+        c1 l2 d1 is d2 r r1 r2 c2 source destination id step1 bound
     else ok (some next)
   else ok none
 partial_fixpoint
@@ -161,7 +163,7 @@ def send6.first_free6
   send6.first_free6_loop e.now e.storage e.ttl e.hop_limit e.ids e.error_credit
     e.error_send_credit e.received e.outputs e.transmitted e.icmp e.delivered
     e.delivered_chain e.serials e.charges e.next_serial e.handed e.parked
-    e.slots e.slot_chain e.fragments e.recent e.sent e.paths e.routes 
-    e.failed e.config source destination id 1#u64 bound
+    e.slots e.slot_chain e.fragments e.recent e.id_stamps e.sent e.paths
+    e.routes e.failed e.config source destination id 1#u64 bound
 
 end fictionet_engine_ip

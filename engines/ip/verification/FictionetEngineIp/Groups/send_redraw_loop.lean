@@ -7,7 +7,7 @@ public import FictionetCore.Groups.entropy_Stream
 public import FictionetCore.Groups.entropy_Stream_Insts_CoreCloneClone_clone
 public import FictionetCore.Groups.entropy_Stream_position
 public import FictionetEngineIp.Groups.buffer_Buffer
-public import FictionetEngineIp.Groups.types_Rows
+public import FictionetEngineIp.Groups.engine_IdStamps
 public import FictionetEngineIp.Groups.send_ID_DRAWS
 public import FictionetEngineIp.Groups.send_Ip_taken_ids_loop
 public import FictionetEngineIp.Groups.send_Ip_id_taken_loop
@@ -91,9 +91,10 @@ def send.Ip.fresh_id
         ids
     let first ← lift (UScalar.cast .U16 i1)
     let b1 ←
-      send.Ip.id_taken bufferBufferInst self source destination protocol first
+      send.Ip.id_free bufferBufferInst self source destination protocol first
     if b1
-    then
+    then ok (some (first, 1#u32))
+    else
       let taken ←
         send.Ip.taken_ids bufferBufferInst self source destination protocol
       let (drawn, _) ← send.redraw ids1 taken first
@@ -104,7 +105,6 @@ def send.Ip.fresh_id
         match o with
         | none => ok none
         | some id => ok (some (id, drawn.draws))
-    else ok (some (first, 1#u32))
   else ok none
 
 end fictionet_engine_ip

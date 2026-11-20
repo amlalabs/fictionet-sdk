@@ -27,7 +27,7 @@ theorem slot_of_spec {B Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B 
   let run := fun row counter => reassembly.Ip.slot_of_loop inst
     s.now s.storage s.ttl s.hop_limit s.ids s.error_credit s.error_send_credit
     s.received s.outputs s.transmitted s.icmp s.delivered s.delivered_chain s.serials s.charges s.next_serial s.handed s.parked
-    s.slots s.slot_chain.head s.slot_chain.tail s.slot_chain.len s.fragments s.recent
+    s.slots s.slot_chain.head s.slot_chain.tail s.slot_chain.len s.fragments s.recent s.id_stamps
     s.sent s.paths s.routes s.failed s.config k row counter
   have step (row counter : Usize) : run row counter = (do
       if counter < s.slot_chain.len then

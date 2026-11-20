@@ -9,9 +9,9 @@ use fictionet_core::Stream;
 use crate::buffer::Buffer;
 use crate::config::LOOPBACK6;
 use crate::engine::{
-    Frame, IcmpOutgoing, Ip, Key, Output, Recent, Route, Send, Sent, frame_storage, loopback4,
-    multicast4, multicast6, outgoing_storage, output_storage, passed, push_over, route_on,
-    route_tos,
+    Frame, IcmpOutgoing, Ip, Key, Output, Recent, Route, Send, Sent, frame_storage, id_lane,
+    id_row, loopback4, multicast4, multicast6, outgoing_storage, output_storage, passed, push_over,
+    route_on, route_tos,
 };
 use crate::options::{pad_options4, put_options4, sendable_options4, strict_route4};
 use crate::send6::{jumbo_inserted, send_payload_length6, write_head6};
@@ -422,6 +422,26 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         false
     }
 
+    /// Whether `id` is free for the tuple (`!id_taken`). A value whose
+    /// bucket's newest stamp (`id_stamps`) is not among the rows the history
+    /// holds is held by no row, so it is free for every tuple, in one look;
+    /// only a value in a bucket some row may hold needs the scan.
+    fn id_free(&self, source: u32, destination: u32, protocol: u8, id: u16) -> bool {
+        if H > 0 {
+            let held = self.recent.len();
+            let row = id_row::<H>(id);
+            let lane = id_lane::<H>(id);
+            let back = self
+                .id_stamps
+                .next
+                .wrapping_sub(self.id_stamps.last[row][lane]) as usize;
+            if (held < 65536) & ((back == 0) | (back > held)) {
+                return true;
+            }
+        }
+        !self.id_taken(source, destination, protocol, id)
+    }
+
     /// The identifications in use for the tuple, one bit each.
     fn taken_ids(&self, source: u32, destination: u32, protocol: u8) -> [u64; 1024] {
         let life = self.config.mdl();
@@ -465,7 +485,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         }
         let mut ids = self.ids.clone();
         let first = ids.random_u32() as u16;
-        if !self.id_taken(source, destination, protocol, first) {
+        if self.id_free(source, destination, protocol, first) {
             return Some((first, 1));
         }
         let taken = self.taken_ids(source, destination, protocol);
@@ -667,10 +687,16 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     /// `draws` draws `fresh_id` took for it.
     pub(crate) fn take_id(&mut self, key: Option<Key>, draws: u32) {
         if let Some(k) = key {
-            let _ = self.recent.push_back(Recent {
-                key: k,
-                at: self.now,
-            });
+            if self
+                .recent
+                .push_back(Recent {
+                    key: k,
+                    at: self.now,
+                })
+                .is_ok()
+            {
+                self.stamp_id(&k);
+            }
             self.skip_ids(draws);
         }
     }

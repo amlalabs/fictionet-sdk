@@ -19,6 +19,7 @@ public import FictionetEngineIp.Groups.engine_Sent
 public import FictionetEngineIp.Groups.engine_Recent
 public import FictionetEngineIp.Groups.types_Links
 public import FictionetEngineIp.Groups.types_Rows
+public import FictionetEngineIp.Groups.engine_IdStamps
 public import FictionetEngineIp.Groups.types_Address_is_v6
 public import FictionetEngineIp.Groups.engine_route_tos
 public import FictionetEngineIp.Groups.types_Address_same
@@ -62,7 +63,7 @@ def engine.Ip.raise_paths_loop
   (a2 : Array (Option (engine.Delivery B)) Q)
   (l1 : types.Links (engine.Reassembly B) S) (c1 : types.Chain)
   (l2 : types.Links (engine.Fragment B) F)
-  (d1 : fictionet_core.deque.Deque engine.Recent H)
+  (d1 : fictionet_core.deque.Deque engine.Recent H) (is : engine.IdStamps H)
   (d2 : fictionet_core.deque.Deque (engine.Sent B) H)
   (r : types.Rows engine.PathMtu H) (r1 : types.Rows engine.Route H)
   (r2 : types.Rows types.Address H) (c2 : config.Config)
@@ -98,6 +99,7 @@ def engine.Ip.raise_paths_loop
           slot_chain := c1,
           fragments := l2,
           recent := d1,
+          id_stamps := is,
           sent := d2,
           paths := r,
           routes := r1,
@@ -116,7 +118,7 @@ def engine.Ip.raise_paths_loop
       else ok r
     let i9 ← i7 + 1#usize
     engine.Ip.raise_paths_loop bufferBufferInst now i i1 i2 s i3 i4 q q1 q2 d l
-      c a a1 i5 i6 a2 l1 c1 l2 d1 d2 r3 r1 r2 c2 source destination tos mtu
+      c a a1 i5 i6 a2 l1 c1 l2 d1 is d2 r3 r1 r2 c2 source destination tos mtu
       now1 i9
   else ok r
 partial_fixpoint
@@ -136,8 +138,8 @@ def engine.Ip.raise_paths
       self.received self.outputs self.transmitted self.icmp self.delivered
       self.delivered_chain self.serials self.charges self.next_serial
       self.handed self.parked self.slots self.slot_chain self.fragments
-      self.recent self.sent self.paths self.routes self.failed self.config
-      source destination tos mtu self.now 0#usize
+      self.recent self.id_stamps self.sent self.paths self.routes self.failed
+      self.config source destination tos mtu self.now 0#usize
   ok { self with paths := r }
 
 /-- [fictionet_engine_ip::engine::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::probe_succeeded]:

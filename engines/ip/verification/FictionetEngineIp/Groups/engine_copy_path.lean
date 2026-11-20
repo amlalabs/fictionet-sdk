@@ -19,6 +19,7 @@ public import FictionetEngineIp.Groups.engine_Sent
 public import FictionetEngineIp.Groups.engine_Recent
 public import FictionetEngineIp.Groups.types_Links
 public import FictionetEngineIp.Groups.types_Rows
+public import FictionetEngineIp.Groups.engine_IdStamps
 public import FictionetEngineIp.Groups.types_Address_is_v6
 public import FictionetEngineIp.Groups.types_Address_same
 public import FictionetEngineIp.Groups.engine_Ip_hand_up
@@ -79,8 +80,8 @@ def engine.Ip.clear_probes_loop
     Std.U64 Q) × Std.U64 × Std.U64 × (Array (Option (engine.Delivery B)) Q)
     × (types.Links (engine.Reassembly B) S) × types.Chain × (types.Links
     (engine.Fragment B) F) × (fictionet_core.deque.Deque engine.Recent H) ×
-    (fictionet_core.deque.Deque (engine.Sent B) H) × (types.Rows
-    engine.PathMtu H) × (types.Rows engine.Route H) × (types.Rows
+    (engine.IdStamps H) × (fictionet_core.deque.Deque (engine.Sent B) H) ×
+    (types.Rows engine.PathMtu H) × (types.Rows engine.Route H) × (types.Rows
     types.Address H) × config.Config)
   := do
   let i1 ← types.Rows.impl.len self.paths
@@ -103,8 +104,8 @@ def engine.Ip.clear_probes_loop
       self.error_credit, self.error_send_credit, self.received, self.outputs,
       self.transmitted, self.icmp, self.delivered, self.delivered_chain,
       self.serials, self.charges, self.next_serial, self.handed, self.parked,
-      self.slots, self.slot_chain, self.fragments, self.recent, self.sent,
-      self.paths, self.routes, self.failed, self.config)
+      self.slots, self.slot_chain, self.fragments, self.recent, self.id_stamps,
+      self.sent, self.paths, self.routes, self.failed, self.config)
 partial_fixpoint
 
 /-- [fictionet_engine_ip::engine::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::clear_probes]:
@@ -116,7 +117,7 @@ def engine.Ip.clear_probes
   Result (engine.Ip B Q S F H)
   := do
   let (i, i1, i2, i3, s, i4, i5, q, q1, q2, d, l, c, a, a1, i6, i7, a2, l1, c1,
-    l2, d1, d2, r1, r2, r3, c2) ←
+    l2, d1, is, d2, r1, r2, r3, c2) ←
     engine.Ip.clear_probes_loop bufferBufferInst self r 0#usize
   ok
     {
@@ -142,6 +143,7 @@ def engine.Ip.clear_probes
       slot_chain := c1,
       fragments := l2,
       recent := d1,
+      id_stamps := is,
       sent := d2,
       paths := r1,
       routes := r2,

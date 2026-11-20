@@ -1030,7 +1030,7 @@ theorem transmit6_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B 
     · simp only [↓reduceIte]
       refine ⟨addr next, m.routes ++ (added.map route).toList, nh, fitS, ?_, trivial⟩
       rw [sentWhole6_sentOne, ← fview]
-      refine sent_rel bytes s m rel true (frame bytes fr) m.recent _ rts s.recent s.ids D q v
+      refine sent_rel bytes s m rel true (frame bytes fr) m.recent _ rts s.recent s.id_stamps s.ids D q v
         ⟨xs ++ added.toList, hrts, by rw [hmxs, List.map_append]; rcases added <;> rfl⟩
         (nh.routes_nodup rel.oneRoute)
         (nh.routes_family rel.routeFamily (fun g mem => by simpa using defaults g mem))

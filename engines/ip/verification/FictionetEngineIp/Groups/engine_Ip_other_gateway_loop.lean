@@ -21,6 +21,7 @@ public import FictionetEngineIp.Groups.engine_Sent
 public import FictionetEngineIp.Groups.engine_Recent
 public import FictionetEngineIp.Groups.types_Links
 public import FictionetEngineIp.Groups.types_Rows
+public import FictionetEngineIp.Groups.engine_IdStamps
 public import FictionetEngineIp.Groups.types_Address_octets
 public import FictionetEngineIp.Groups.types_Address_is_v6
 public import FictionetEngineIp.Groups.engine_Config_gateway_count
@@ -71,7 +72,7 @@ def engine.Ip.other_gateway_loop
   (a2 : Array (Option (engine.Delivery B)) Q)
   (l1 : types.Links (engine.Reassembly B) S) (c1 : types.Chain)
   (l2 : types.Links (engine.Fragment B) F)
-  (d1 : fictionet_core.deque.Deque engine.Recent H)
+  (d1 : fictionet_core.deque.Deque engine.Recent H) (is : engine.IdStamps H)
   (d2 : fictionet_core.deque.Deque (engine.Sent B) H)
   (r : types.Rows engine.PathMtu H) (r1 : types.Rows engine.Route H)
   (r2 : types.Rows types.Address H) (c2 : config.Config) (ipv6 : Bool)
@@ -107,6 +108,7 @@ def engine.Ip.other_gateway_loop
           slot_chain := c1,
           fragments := l2,
           recent := d1,
+          id_stamps := is,
           sent := d2,
           paths := r,
           routes := r1,
@@ -118,7 +120,7 @@ def engine.Ip.other_gateway_loop
     else
       let i9 ← i8 + 1#usize
       engine.Ip.other_gateway_loop bufferBufferInst i i1 i2 i3 s i4 i5 q q1 q2
-        d l c a a1 i6 i7 a2 l1 c1 l2 d1 d2 r r1 r2 c2 ipv6 g working n i9
+        d l c a a1 i6 i7 a2 l1 c1 l2 d1 is d2 r r1 r2 c2 ipv6 g working n i9
   else ok none
 partial_fixpoint
 
@@ -136,9 +138,9 @@ def engine.Ip.other_gateway
     self.ttl self.hop_limit self.ids self.error_credit self.error_send_credit
     self.received self.outputs self.transmitted self.icmp self.delivered
     self.delivered_chain self.serials self.charges self.next_serial self.handed
-    self.parked self.slots self.slot_chain self.fragments self.recent 
-    self.sent self.paths self.routes self.failed self.config ipv6 g working n
-    0#usize
+    self.parked self.slots self.slot_chain self.fragments self.recent
+    self.id_stamps self.sent self.paths self.routes self.failed self.config
+    ipv6 g working n 0#usize
 
 /-- [fictionet_engine_ip::engine::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::replacement]:
     Source: 'engines/ip/src/engine.rs' -/

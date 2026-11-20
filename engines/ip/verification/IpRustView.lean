@@ -608,6 +608,39 @@ theorem HandlesStep.of_same {Q S F H : Usize} {s s' : engine.Ip B Q S F H}
   rw [d, c, r]
   exact nm
 
+/-- The Identification of an IPv4 key; none for an IPv6 one. -/
+def v4Id : engine.Key → Option Nat
+  | .V4 _ _ _ id => some id.val
+  | .V6 _ _ _ => none
+
+/-- The bucket of an IPv4 key's Identification (`id_row`, `id_lane`): row `id % h`,
+lane `(id / h) % 16`; none for an IPv6 key. -/
+def v4Bucket (h : Nat) : engine.Key → Option (Nat × Nat)
+  | .V4 _ _ _ id => some (id.val % h, (id.val / h) % 16)
+  | .V6 _ _ _ => none
+
+/-- The serial stamped on bucket `(r, l)`. -/
+def stampAt {H : Usize} (st : engine.IdStamps H) (r l : Nat) : Nat :=
+  match st.last.val[r]? with
+  | some a => (a.val.getD l 0#u16).val
+  | none => 0
+
+/-- `st` stamps the history `xs` (`id_stamps`): for each bucket some IPv4
+row of `xs` holds, the newest such row `j` is `xs.length - j` rows back from
+the next serial, modulo 2^16. -/
+def IdsStamped {H : Usize} (st : engine.IdStamps H) (xs : List engine.Recent) : Prop :=
+  ∀ j (hj : j < xs.length) r l, v4Bucket H.val xs[j].key = some (r, l) →
+    (∀ k (hk : k < xs.length), j < k → v4Bucket H.val xs[k].key ≠ some (r, l)) →
+    (st.next.val + 65536 - stampAt st r l) % 65536 = (xs.length - j) % 65536
+
+/-- The history holds `xs`, oldest first, and `id_stamps` stamps them. -/
+def RecentHolds {Q S F H : Usize} (s : engine.Ip B Q S F H) (xs : List engine.Recent) : Prop :=
+  DequeProofs.Holds s.recent xs ∧ IdsStamped s.id_stamps xs
+
+/-- Any stamps stamp the empty history. -/
+theorem idsStamped_nil {H : Usize} (st : engine.IdStamps H) : IdsStamped st [] :=
+  fun j hj => absurd hj (Nat.not_lt_zero j)
+
 /-- A recent Identification as the spec holds it: its key and the time its
 lifetime `life` (one MDL) ends, in Nat. -/
 def recentRow (life : Nat) (e : engine.Recent) : IpSpec.Key × Nat :=
@@ -653,7 +686,7 @@ structure Rel {Q S F H : Usize} (s : engine.Ip B Q S F H) (m : IpSpec.Machine) :
   /-- Each recent Identification keeps the time it was taken (`at`, at or
   before the clock) and is the spec's row expiring one MDL later, in the
   order taken. -/
-  recent : ∃ xs, DequeProofs.Holds s.recent xs ∧
+  recent : ∃ xs, RecentHolds s xs ∧
     m.recent = xs.map (recentRow (conf s.config Q S F H).mdl) ∧
     xs.Pairwise (fun a b => a.at.val ≤ b.at.val) ∧ ∀ e ∈ xs, e.at.val ≤ s.now.val
   /-- Each kept sent packet keeps the time it was sent (at or before the
