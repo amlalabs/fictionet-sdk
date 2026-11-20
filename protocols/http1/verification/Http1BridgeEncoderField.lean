@@ -17,7 +17,7 @@ open Http1Spec Http1Spec.Ref
 
 namespace Http1Bridge.Encoder
 
-open Http1Bridge (overwrite part_spec range scan_spec FieldByte_has fieldByte at_spec atVal sb
+open Http1Bridge (overwrite part_spec range all_spec FieldByte_has fieldByte at_spec atVal sb
   is_ws_spec same_spec header_only_spec)
 open CodecInputProofs (cnt cnt_cons leading_short_spec)
 
@@ -146,17 +146,17 @@ def fieldOk (trailer : Bool) (f : Field) : Bool :=
 #print axioms last_iff
 #print axioms close_iff
 
-theorem cond_head_iff (nm vl : Slice U8) (i i2 : Usize) (first last : U16)
+theorem cond_head_iff (nm vl : Slice U8) (i : Usize) (first last : U16)
     (hiv : i.val = cnt (fun b => isTchar (specByte b)) nm.val)
-    (hi2v : i2.val = cnt (fun b => fieldByte (specByte b)) (vl.val.drop 0))
     (hf : first.val = atVal vl.val 0)
     (hl : last.val = atVal vl.val (core.num.Usize.wrapping_sub (Slice.len vl) 1#usize).val) :
-    ((((nm.val = [] ∨ ¬ i.val = nm.val.length) ∨ ¬ i2.val = vl.val.length) ∨
+    ((((nm.val = [] ∨ ¬ i.val = nm.val.length) ∨
+        ¬ cnt (fun b => fieldByte (specByte b)) vl.val = vl.val.length) ∨
         (first.val < 256 ∧ isWsp (specByte (UScalar.cast .U8 first)) = true ∨
           last.val < 256 ∧ isWsp (specByte (UScalar.cast .U8 last)) = true)) ∨
       lowerBytes (sb nm) = sb (Array.to_slice (Array.make 5#usize [99#u8, 108#u8, 111#u8, 115#u8,
         101#u8]))) ↔ fieldOk false ⟨sb nm, sb vl⟩ = false := by
-  rw [token_iff _ _ hiv, clean_iff _ _ hi2v, first_iff _ _ hf, last_iff _ _ hl, close_iff]
+  rw [token_iff _ _ hiv, clean_iff _ _ (by rw [List.drop_zero]), first_iff _ _ hf, last_iff _ _ hl, close_iff]
   simp only [fieldOk, sendFieldB, value_iff, sb, Bool.false_and, Bool.not_false, Bool.and_true]
   generalize tokenB (specBytes nm.val) = a
   generalize (specBytes vl.val).all fieldByte = b
@@ -165,17 +165,17 @@ theorem cond_head_iff (nm vl : Slice U8) (i i2 : Usize) (first last : U16)
   generalize ciEq (specBytes nm.val) (str "close") = k
   cases a <;> cases b <;> cases c <;> cases d <;> cases k <;> simp
 
-theorem cond_trailer_iff (nm vl : Slice U8) (i i2 : Usize) (first last : U16)
+theorem cond_trailer_iff (nm vl : Slice U8) (i : Usize) (first last : U16)
     (hiv : i.val = cnt (fun b => isTchar (specByte b)) nm.val)
-    (hi2v : i2.val = cnt (fun b => fieldByte (specByte b)) (vl.val.drop 0))
     (hf : first.val = atVal vl.val 0)
     (hl : last.val = atVal vl.val (core.num.Usize.wrapping_sub (Slice.len vl) 1#usize).val) :
-    (((((nm.val = [] ∨ ¬ i.val = nm.val.length) ∨ ¬ i2.val = vl.val.length) ∨
+    (((((nm.val = [] ∨ ¬ i.val = nm.val.length) ∨
+        ¬ cnt (fun b => fieldByte (specByte b)) vl.val = vl.val.length) ∨
         (first.val < 256 ∧ isWsp (specByte (UScalar.cast .U8 first)) = true ∨
           last.val < 256 ∧ isWsp (specByte (UScalar.cast .U8 last)) = true)) ∨
       lowerBytes (sb nm) = sb (Array.to_slice (Array.make 5#usize [99#u8, 108#u8, 111#u8, 115#u8,
         101#u8]))) ∨ headerOnlyField (sb nm) = true) ↔ fieldOk true ⟨sb nm, sb vl⟩ = false := by
-  rw [token_iff _ _ hiv, clean_iff _ _ hi2v, first_iff _ _ hf, last_iff _ _ hl, close_iff]
+  rw [token_iff _ _ hiv, clean_iff _ _ (by rw [List.drop_zero]), first_iff _ _ hf, last_iff _ _ hl, close_iff]
   simp only [fieldOk, sendFieldB, value_iff, sb, Bool.true_and]
   generalize tokenB (specBytes nm.val) = a
   generalize (specBytes vl.val).all fieldByte = b
@@ -239,8 +239,8 @@ theorem field_spec (inst : http1.send.Knowledge K) (e : http1.encoder.Encoder K 
             filled := w, count := core.num.Usize.wrapping_add e.count 1#usize, rows := rows }) := by
   obtain ⟨i, hi, hiv⟩ := leading_short_spec ascii.Token.Insts.Fictionet_codecAsciiClass _
     Http1ChunkLine.token_spec nm
-  obtain ⟨i2, hi2, hi2v⟩ :=
-    scan_spec http1.class.FieldByte.Insts.Fictionet_codecAsciiClass _ FieldByte_has vl 0#usize
+  have hi2 :=
+    all_spec http1.class.FieldByte.Insts.Fictionet_codecAsciiClass _ FieldByte_has vl
   obtain ⟨first, hfirst, hfirstv⟩ := at_spec vl 0#usize
   obtain ⟨last, hlast, hlastv⟩ :=
     at_spec vl (core.num.Usize.wrapping_sub (Slice.len vl) 1#usize)
@@ -248,7 +248,7 @@ theorem field_spec (inst : http1.send.Knowledge K) (e : http1.encoder.Encoder K 
   have hLl : L.length = nm.val.length + 2 + vl.val.length := by
     simp only [L, List.length_append, List.length_cons, List.length_nil]
   rcases hst with ⟨hst, rfl⟩ | ⟨hst, rfl⟩
-  · have hcond := cond_head_iff nm vl i i2 first last hiv hi2v hfirstv hlastv
+  · have hcond := cond_head_iff nm vl i first last hiv hfirstv hlastv
     by_cases hok : fieldOk false ⟨sb nm, sb vl⟩ = true
     swap
     · have hc := hcond.mpr (by simpa using hok)
@@ -370,7 +370,7 @@ theorem field_spec (inst : http1.send.Knowledge K) (e : http1.encoder.Encoder K 
       rfl
     · rw [Std.Array.from_slice_val _ _ (by rw [hs5]; simp), hs5,
         to_slice_val]
-  · have hcond := cond_trailer_iff nm vl i i2 first last hiv hi2v hfirstv hlastv
+  · have hcond := cond_trailer_iff nm vl i first last hiv hfirstv hlastv
     by_cases hok : fieldOk true ⟨sb nm, sb vl⟩ = true
     swap
     · have hc := hcond.mpr (by simpa using hok)

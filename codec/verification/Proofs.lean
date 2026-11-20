@@ -385,43 +385,93 @@ theorem leading_spec (hC : ∀ b, CI.has b = ok (pc b)) (bytes : Slice U8) :
   simpa using hm
 
 
-theorem short_loop_agrees (hC : ∀ b, CI.has b = ok (pc b)) (bytes : Slice U8)
-    (n : Usize) (going : Bool) (hn : n.val ≤ bytes.val.length) :
-    ascii.leading_short_loop CI bytes n going = ascii.leading_loop1 CI bytes n going := by
+theorem short_stop (bytes : Slice U8) (n : Usize) :
+    ascii.leading_short_loop CI bytes n false = ok n := by
+  rw [ascii.leading_short_loop]
+  rfl
+
+theorem short_body (hC : ∀ b, CI.has b = ok (pc b)) (bytes : Slice U8) (n : Usize) :
+    ascii.leading_short_loop CI bytes n true =
+      ascii.leading_short_loop CI bytes (core.num.Usize.wrapping_add n 1#usize)
+        (match bytes.val[n.val]? with | none => false | some b => pc b) := by
+  rw [ascii.leading_short_loop]
+  simp only [↓reduceIte, lift, bind_ok, core.slice.Slice.get, core.slice.index.Usize.get,
+    Slice.getElem?_Usize_eq, in_class_eq CI pc hC]
+
+/-- One past a count, less one, is the count, wrapping or not. -/
+theorem usize_wsub_wadd_one (x : Usize) :
+    (core.num.Usize.wrapping_sub (core.num.Usize.wrapping_add x 1#usize) 1#usize).val =
+      x.val := by
+  have hx : x.val ≤ Usize.max := by scalar_tac
+  simp only [core.num.Usize.wrapping_sub_val_eq, core.num.Usize.wrapping_add_val_eq]
+  rw [UScalar.size_def]
+  have hmax : UScalar.max .Usize = 2 ^ UScalarTy.Usize.numBits - 1 := by simp [UScalar.max]
+  have hpos := Nat.two_pow_pos UScalarTy.Usize.numBits
+  rw [← UScalar.max_USize_eq] at hx
+  have h1 : (1#usize).val = 1 := by simp
+  rw [h1]
+  generalize 2 ^ UScalarTy.Usize.numBits = S at *
+  by_cases h : x.val + 1 < S
+  · rw [Nat.mod_eq_of_lt h]
+    have hs : x.val + 1 + (S - 1) = x.val + S := by omega
+    rw [hs, Nat.add_mod_right, Nat.mod_eq_of_lt (by omega)]
+  · have hs : x.val + 1 = S := by omega
+    rw [hs, Nat.mod_self, Nat.zero_add, Nat.mod_eq_of_lt (by omega)]
+    omega
+
+/-- The short loop passes one byte more than the count: the last pass reads
+the byte that stops it, or past the end. -/
+theorem short_loop_spec (hC : ∀ b, CI.has b = ok (pc b)) (bytes : Slice U8) (n : Usize)
+    (hn : n.val ≤ bytes.val.length)
+    (hinv : cnt pc bytes.val = n.val + cnt pc (bytes.val.drop n.val)) :
+    ∃ m, ascii.leading_short_loop CI bytes n true = ok m ∧
+      (core.num.Usize.wrapping_sub m 1#usize).val = cnt pc bytes.val := by
   generalize hk : bytes.val.length - n.val = k
-  induction k using Nat.strong_induction_on generalizing n going with
+  induction k using Nat.strong_induction_on generalizing n with
   | _ k ih =>
-    cases going with
-    | false => rw [ascii.leading_short_loop, l1_stop]; rfl
-    | true =>
-      rw [ascii.leading_short_loop, l1_body CI pc hC]
-      simp only [↓reduceIte, core.slice.Slice.get, core.slice.index.Usize.get,
-        Slice.getElem?_Usize_eq, in_class_eq CI pc hC, bind_ok]
-      cases hg : bytes.val[n.val]? with
-      | none =>
-        simp only [Bool.false_eq_true, ↓reduceIte]
-        rw [ascii.leading_short_loop, l1_stop]
-        rfl
-      | some b =>
-        by_cases hb : pc b = true
-        · have hlt : n.val < bytes.val.length := by
-            have : bytes.val[n.val]?.isSome := by simp [hg]
-            simpa using this
-          have hv : (core.num.Usize.wrapping_add n 1#usize).val = n.val + 1 := by
-            rw [usize_wadd_val n 1#usize (by scalar_tac)]
-            simp
-          simp only [hb, ↓reduceIte, lift, bind_ok]
-          exact ih (bytes.val.length - (n.val + 1)) (by omega)
-            (core.num.Usize.wrapping_add n 1#usize) true (by omega) (by omega)
-        · have hbf : pc b = false := by simpa using hb
-          simp only [hbf, Bool.false_eq_true, ↓reduceIte]
-          rw [ascii.leading_short_loop, l1_stop]
-          rfl
+    rw [short_body CI pc hC]
+    by_cases hlt : n.val < bytes.val.length
+    · have hget : bytes.val[n.val]? = some bytes.val[n.val] := by simp [hlt]
+      have hdrop : bytes.val.drop n.val = bytes.val[n.val] :: bytes.val.drop (n.val + 1) := by
+        simp
+      have hmax : bytes.val.length ≤ Usize.max := by scalar_tac
+      have hv : (core.num.Usize.wrapping_add n 1#usize).val = n.val + 1 := by
+        rw [usize_wadd_val n 1#usize (by scalar_tac)]
+        simp
+      rw [hget]
+      by_cases hb : pc bytes.val[n.val] = true
+      · simp only [hb]
+        exact ih (bytes.val.length - (n.val + 1)) (by omega)
+          (core.num.Usize.wrapping_add n 1#usize) (by omega)
+          (by rw [hv, hinv, hdrop, cnt_cons]; simp only [hb, ↓reduceIte]; omega) (by omega)
+      · have hbf : pc bytes.val[n.val] = false := by simpa using hb
+        simp only [hbf]
+        refine ⟨_, short_stop CI bytes _, ?_⟩
+        rw [usize_wsub_wadd_one, hinv, hdrop, cnt_cons]
+        simp [hbf]
+    · have hget : bytes.val[n.val]? = none := by
+        simp only [List.getElem?_eq_none_iff]
+        omega
+      rw [hget]
+      refine ⟨_, short_stop CI bytes _, ?_⟩
+      have hnil : bytes.val.drop n.val = [] := by
+        simp only [List.drop_eq_nil_iff]
+        omega
+      rw [usize_wsub_wadd_one, hinv, hnil, cnt_nil]
+      omega
 
 theorem leading_short_spec (hC : ∀ b, CI.has b = ok (pc b)) (bytes : Slice U8) :
     ∃ n, ascii.leading_short CI bytes = ok n ∧ n.val = cnt pc bytes.val := by
-  rw [ascii.leading_short, short_loop_agrees CI pc hC bytes 0#usize true (by simp)]
-  exact loop1_spec CI pc hC bytes 0#usize true (by simp) (by simp) (by simp)
+  obtain ⟨m, hm, hmv⟩ := short_loop_spec CI pc hC bytes 0#usize (by simp) (by simp)
+  refine ⟨core.num.Usize.wrapping_sub m 1#usize, ?_, hmv⟩
+  rw [ascii.leading_short, hm, bind_ok]
+
+/-- The short scan and the second loop of `ascii.leading` give the same count. -/
+theorem short_agrees (hC : ∀ b, CI.has b = ok (pc b)) (bytes : Slice U8) :
+    ascii.leading_short CI bytes = ascii.leading_loop1 CI bytes 0#usize true := by
+  obtain ⟨n, hn, hnv⟩ := leading_short_spec CI pc hC bytes
+  obtain ⟨m, hm, hmv⟩ := loop1_spec CI pc hC bytes 0#usize true (by simp) (by simp) (by simp)
+  rw [hn, hm, UScalar.eq_of_val_eq (hnv.trans hmv.symm)]
 
 end Loops
 

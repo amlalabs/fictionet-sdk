@@ -40,4 +40,16 @@ def http1.send.name_hash («name» : Slice Std.U8) : Result Std.U32 := do
   let i12 ← lift (core.num.U32.wrapping_add i10 i11)
   ok (core.num.U32.wrapping_add i12 last)
 
+/-- [fictionet_proto_http1::http1::send::bucket_of]:
+    Source: 'protocols/http1/src/http1/send.rs' -/
+def http1.send.bucket_of
+  («name» : Slice Std.U8) (count : Std.Usize) : Result Std.Usize := do
+  let i ← http1.send.name_hash «name»
+  let i1 ← lift (core.num.U32.wrapping_mul i 2246822507#u32)
+  let mixed ← lift (UScalar.cast .U64 i1)
+  let i2 ← lift (UScalar.cast .U64 count)
+  let i3 ← lift (core.num.U64.wrapping_mul mixed i2)
+  let i4 ← i3 >>> 32#i32
+  ok (UScalar.cast .Usize i4)
+
 end fictionet_proto_http1

@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_class_part
-public import FictionetProtoHttp1.Groups.http1_class_BLOCK
+public import FictionetProtoHttp1.Groups.http1_class_all_loop
 public import FictionetProtoHttp1.Groups.http1_class_FieldByte
 public import FictionetProtoHttp1.Groups.http1_class_exact_loop
 public import FictionetProtoHttp1.Groups.http1_start_Version
@@ -302,11 +302,10 @@ def http1.encoder.Encoder.status_line
       ok (core.result.Result.Err r, self1, out3)
     | some «end» =>
       let line ← http1.class.part out3 0#usize «end»
-      let i10 ←
-        http1.class.scan http1.class.FieldByte.Insts.Fictionet_codecAsciiClass
-          line 0#usize
-      let i11 := Slice.len line
-      let o1 ← http1.start.status_line line (i10 = i11)
+      let clean ←
+        http1.class.all http1.class.FieldByte.Insts.Fictionet_codecAsciiClass
+          line
+      let o1 ← http1.start.status_line line clean
       let b2 := core.option.Option.is_none o1
       if b2
       then
@@ -324,7 +323,7 @@ def http1.encoder.Encoder.status_line
               { self with state := s } http1.encoder.Refused.Room
           ok (core.result.Result.Err r, self1, out4)
         | some end1 =>
-          let i12 ← lift (core.num.Usize.wrapping_sub end1 2#usize)
+          let i10 ← lift (core.num.Usize.wrapping_sub end1 2#usize)
           ok (core.result.Result.Ok (),
             {
               self
@@ -336,7 +335,7 @@ def http1.encoder.Encoder.status_line
                 status,
                 filled := end1,
                 count := 0#usize,
-                start_end := i12
+                start_end := i10
             }, out4)
 
 end fictionet_proto_http1

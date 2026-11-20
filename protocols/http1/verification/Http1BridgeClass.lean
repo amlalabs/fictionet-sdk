@@ -575,6 +575,243 @@ theorem keep_spec (room : Slice U8) (dst : Usize) (bytes : Slice U8) :
       unfold overwrite
       rw [if_f hfit]
 
+/-! ## Lanes -/
+
+section Lanes
+
+variable (pc : U8 → Bool)
+
+/-- The count of the first `k` octets is the count, cut at `k`. -/
+theorem cnt_take (l : List U8) (k : Nat) : cnt pc (l.take k) = min k (cnt pc l) := by
+  induction l generalizing k with
+  | nil => simp [cnt_nil]
+  | cons b t ih =>
+    cases k with
+    | zero => simp [cnt_nil]
+    | succ k =>
+      rw [List.take_succ_cons, cnt_cons, cnt_cons, ih]
+      cases pc b <;> simp
+
+/-- Octets known to be in the class split off the front of the count. -/
+theorem cnt_split (l : List U8) (k : Nat) (h : k ≤ cnt pc l) :
+    cnt pc l = k + cnt pc (l.drop k) := by
+  induction l generalizing k with
+  | nil =>
+    rw [cnt_nil] at h
+    have : k = 0 := by omega
+    subst this
+    simp [cnt_nil]
+  | cons b t ih =>
+    cases k with
+    | zero => simp
+    | succ k =>
+      rw [cnt_cons] at h ⊢
+      by_cases hb : pc b = true
+      · simp only [hb, ↓reduceIte] at h ⊢
+        rw [List.drop_succ_cons, ih k (by omega)]
+        omega
+      · simp only [hb, Bool.false_eq_true, ↓reduceIte] at h
+        omega
+
+/-- A list is all in the class when its head is and its tail is. -/
+theorem cnt_full_cons (b : U8) (t : List U8) :
+    (cnt pc (b :: t) = (b :: t).length) ↔ (pc b = true ∧ cnt pc t = t.length) := by
+  rw [cnt_cons]
+  have := cnt_le pc t
+  by_cases hb : pc b = true
+  · simp only [hb, ↓reduceIte, List.length_cons, true_and]
+    omega
+  · simp only [hb, Bool.false_eq_true, ↓reduceIte, List.length_cons, false_and, iff_false]
+    omega
+
+end Lanes
+
+theorem lane_const : http1.class.LANE = 16#usize := by
+  unfold http1.class.LANE
+  rfl
+
+/-- `class::lane`'s loop: the count of leading octets of the window from `i`. -/
+theorem lane_loop_spec {C : Type} (CI : ascii.Class C) (pc : U8 → Bool)
+    (hC : ∀ b, CI.has b = ok (pc b)) (window : Array U8 16#usize) (i : Usize)
+    (hi : i.val ≤ 16) :
+    ∃ j, http1.class.lane_loop CI window i = ok j ∧
+      j.val = i.val + cnt pc (window.val.drop i.val) := by
+  generalize hk : 16 - i.val = k
+  induction k using Nat.strong_induction_on generalizing i with
+  | _ k ih =>
+    have hlen : window.val.length = 16 := by simp
+    have step :
+        http1.class.lane_loop CI window i =
+          (match window.val[i.val]? with
+          | none => ok i
+          | some b => if pc b then http1.class.lane_loop CI window
+              (core.num.Usize.wrapping_add i 1#usize) else ok i) := by
+      rw [http1.class.lane_loop]
+      simp only [http1.class.in_lane, lift, bind_ok, core.slice.Slice.get,
+        core.slice.index.Usize.get, Slice.getElem?_Usize_eq, Array.to_slice, Slice.from_val]
+      cases window.val[i.val]? <;> simp [hC]
+    by_cases hlt : i.val < 16
+    · have hget : window.val[i.val]? = some window.val[i.val] := by simp [hlen, hlt]
+      have hdrop : window.val.drop i.val = window.val[i.val] :: window.val.drop (i.val + 1) := by
+        simp
+      by_cases hb : pc window.val[i.val] = true
+      · have hv : (core.num.Usize.wrapping_add i 1#usize).val = i.val + 1 := by
+          rw [wadd_val i 1#usize (by scalar_tac)]
+          simp
+        obtain ⟨j, hj, hjv⟩ := ih (16 - (i.val + 1)) (by omega)
+          (core.num.Usize.wrapping_add i 1#usize) (by omega) (by omega)
+        refine ⟨j, by simpa [step, hget, hb] using hj, ?_⟩
+        rw [hjv, hv, hdrop, cnt_cons]
+        simp only [hb, ↓reduceIte]
+        omega
+      · refine ⟨i, by simp [step, hget, hb], ?_⟩
+        rw [hdrop, cnt_cons]
+        simp [hb]
+    · have hget : window.val[i.val]? = none := by
+        simp only [List.getElem?_eq_none_iff, hlen]
+        omega
+      refine ⟨i, by simp [step, hget], ?_⟩
+      have : window.val.drop i.val = [] := by
+        simp only [List.drop_eq_nil_iff, hlen]
+        omega
+      simp [this, cnt_nil]
+
+/-- `class::lane`: the count of leading octets in the class among the 16
+from `frm`, when there are 16. -/
+theorem lane_spec {C : Type} (CI : ascii.Class C) (pc : U8 → Bool)
+    (hC : ∀ b, CI.has b = ok (pc b)) (bytes : Slice U8) (frm : Usize)
+    (h : frm.val + 16 ≤ bytes.val.length) :
+    ∃ c, http1.class.lane CI bytes frm = ok c ∧
+      c.val = cnt pc ((bytes.val.drop frm.val).take 16) := by
+  have hmax : bytes.val.length ≤ Usize.max := by scalar_tac
+  have he : (core.num.Usize.wrapping_add frm http1.class.LANE).val = frm.val + 16 := by
+    rw [lane_const, wadd_val frm 16#usize (by simp; omega)]
+    simp
+  obtain ⟨part, hp, hpv⟩ := part_spec bytes frm (core.num.Usize.wrapping_add frm http1.class.LANE)
+  have hpart : part.val = (bytes.val.drop frm.val).take 16 := by
+    rw [hpv, he]
+    simp only [range]
+    rw [if_t (⟨by omega, h⟩ : frm.val ≤ frm.val + 16 ∧ frm.val + 16 ≤ bytes.val.length), List.drop_take]
+    congr 1
+    omega
+  have hplen : part.val.length = 16 := by
+    rw [hpart, List.length_take, List.length_drop]
+    omega
+  let window : Array U8 16#usize := Array.repeat 16#usize 0#u8
+  have hcopy : core.slice.Slice.copy_from_slice core.marker.CopyU8 (Array.to_slice window) part
+      = ok part := by
+    obtain ⟨v, hv, hveq⟩ := Library.ok_of_spec
+      (core.slice.Slice.copy_from_slice.step_spec core.marker.CopyU8 (Array.to_slice window) part
+        (by simp [Array.to_slice, Slice.length, hplen, window]))
+    rw [hv, hveq]
+  have hwin : (Array.from_slice window part).val = part.val :=
+    Array.from_slice_val window part (by simp [hplen])
+  obtain ⟨c, hc, hcv⟩ := lane_loop_spec CI pc hC (Array.from_slice window part) 0#usize (by simp)
+  refine ⟨c, ?_, ?_⟩
+  · unfold http1.class.lane
+    simp only [lift, bind_ok, hp, Array.to_slice_mut]
+    change (do
+      let s1 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 (Array.to_slice window) part
+      http1.class.lane_loop CI (Array.from_slice window s1) 0#usize) = ok c
+    simp [hcopy, hc]
+  · rw [hcv, hwin, hpart]
+    simp
+
+/-- `class::scan`'s loop over lanes: with `last + 16` octets in `rest` and
+the first `n` of them known to be in the class, the count. -/
+theorem scan_loop_spec {C : Type} (CI : ascii.Class C) (pc : U8 → Bool)
+    (hC : ∀ b, CI.has b = ok (pc b)) (rest : Slice U8) (last n : Usize)
+    (hlast : last.val + 16 = rest.val.length) (hn : n.val ≤ cnt pc rest.val) :
+    ∃ m, http1.class.scan_loop CI rest last n = ok m ∧ m.val = cnt pc rest.val := by
+  generalize hk : rest.val.length - n.val = k
+  induction k using Nat.strong_induction_on generalizing n with
+  | _ k ih =>
+    have hle := cnt_le pc rest.val
+    have hmax : rest.val.length ≤ Usize.max := by scalar_tac
+    rw [http1.class.scan_loop]
+    by_cases hlt : n < last
+    · have hlt' : n.val < last.val := hlt
+      obtain ⟨c, hc, hcv⟩ := lane_spec CI pc hC rest n (by omega)
+      rw [cnt_take] at hcv
+      have hsplit := cnt_split pc rest.val n.val hn
+      simp only [hlt, ↓reduceIte, hc, bind_ok]
+      by_cases hcl : c < http1.class.LANE
+      · have hcl' : c.val < 16 := by
+          have : c.val < http1.class.LANE.val := hcl
+          rw [lane_const] at this
+          simpa using this
+        simp only [hcl, ↓reduceIte, lift]
+        refine ⟨_, rfl, ?_⟩
+        rw [wadd_val n c (by omega)]
+        omega
+      · have hcl' : ¬ c.val < 16 := by
+          have : ¬ c.val < http1.class.LANE.val := hcl
+          rw [lane_const] at this
+          simpa using this
+        have hv : (core.num.Usize.wrapping_add n http1.class.LANE).val = n.val + 16 := by
+          rw [lane_const, wadd_val n 16#usize (by simp; omega)]
+          simp
+        simp only [hcl, ↓reduceIte, lift, bind_ok]
+        exact ih (rest.val.length - (n.val + 16)) (by omega)
+          (core.num.Usize.wrapping_add n http1.class.LANE) (by omega) (by omega)
+    · have hge : last.val ≤ n.val := by
+        have : ¬ n.val < last.val := hlt
+        omega
+      obtain ⟨c, hc, hcv⟩ := lane_spec CI pc hC rest last (by omega)
+      rw [cnt_take] at hcv
+      have hsplit := cnt_split pc rest.val last.val (by omega)
+      have hdl : (rest.val.drop last.val).length = 16 := by
+        simp only [List.length_drop]
+        omega
+      have hle2 := cnt_le pc (rest.val.drop last.val)
+      simp only [hlt, ↓reduceIte, hc, bind_ok, lift]
+      refine ⟨_, rfl, ?_⟩
+      rw [wadd_val last c (by omega)]
+      omega
+
+/-- `class::all`'s loop: the flag so far, and whether every octet from `i`
+is in the class. -/
+theorem all_loop_spec {C : Type} (CI : ascii.Class C) (pc : U8 → Bool)
+    (hC : ∀ b, CI.has b = ok (pc b)) (bytes : Slice U8) (acc : Bool) (i : Usize)
+    (hi : i.val ≤ bytes.val.length) :
+    http1.class.all_loop CI bytes acc i =
+      ok (acc && decide (cnt pc (bytes.val.drop i.val) = (bytes.val.drop i.val).length)) := by
+  generalize hk : bytes.val.length - i.val = k
+  induction k using Nat.strong_induction_on generalizing i acc with
+  | _ k ih =>
+    have hmax : bytes.val.length ≤ Usize.max := by scalar_tac
+    have hlen : (Slice.len bytes).val = bytes.val.length := by simp [Slice.len]
+    rw [http1.class.all_loop]
+    by_cases hlt : i < Slice.len bytes
+    · have hlt' : i.val < bytes.val.length := by
+        have : i.val < (Slice.len bytes).val := hlt
+        omega
+      have hv : (core.num.Usize.wrapping_add i 1#usize).val = i.val + 1 := by
+        rw [wadd_val i 1#usize (by scalar_tac)]
+        simp
+      have hdrop : bytes.val.drop i.val = bytes.val[i.val] :: bytes.val.drop (i.val + 1) := by
+        simp
+      simp only [hlt, ↓reduceIte, at_lt bytes i hlt', lift, bind_ok, cast8_cast16, hC,
+        cast16_lt]
+      rw [ih (bytes.val.length - (i.val + 1)) (by omega) _ _ (by omega) (by omega), hv, hdrop]
+      have hfull := cnt_full_cons pc bytes.val[i.val] (bytes.val.drop (i.val + 1))
+      cases acc <;> cases hb : pc bytes.val[i.val] <;> simp_all
+    · have hge : bytes.val.length ≤ i.val := by
+        have : ¬ i.val < (Slice.len bytes).val := hlt
+        omega
+      have hnil : bytes.val.drop i.val = [] := by
+        simp only [List.drop_eq_nil_iff]
+        omega
+      simp only [hlt, ↓reduceIte, hnil, cnt_nil, List.length_nil, decide_true, Bool.and_true]
+
+/-- `class::all`: whether every octet of `bytes` is in the class. -/
+theorem all_spec {C : Type} (CI : ascii.Class C) (pc : U8 → Bool)
+    (hC : ∀ b, CI.has b = ok (pc b)) (bytes : Slice U8) :
+    http1.class.all CI bytes = ok (decide (cnt pc bytes.val = bytes.val.length)) := by
+  unfold http1.class.all
+  rw [all_loop_spec CI pc hC bytes true 0#usize (by simp)]
+  simp
+
 /-! ## Scans -/
 
 /-- `class::scan`: the count of leading octets of `bytes[from..]` in a class. -/
@@ -625,76 +862,22 @@ theorem scan_spec {C : Type} (CI : ascii.Class C) (pc : U8 → Bool)
         cases pc x
         · exact ⟨0#usize, by simp, by simp⟩
         · exact ⟨1#usize, by simp, by simp⟩
-    · simp only [hone, ↓reduceIte, lift, bind_ok, Array.to_slice_mut]
-      have hl2 : 2 ≤ rest.val.length := by
-        have : ¬ ((Slice.len rest).val ≤ (1#usize : Usize).val) := hone
-        rw [hlen] at this
-        simp at this
-        omega
-      obtain ⟨s1, hs1, hs1v⟩ := keep_spec (Array.to_slice (Array.repeat 64#usize 0#u8)) 0#usize rest
-      change ∃ n, (do
-          let s1 ← http1.class.keep (Array.to_slice (Array.repeat 64#usize 0#u8)) 0#usize rest
-          let count ← ascii.leading CI
-            (Array.to_slice (Array.from_slice (Array.repeat 64#usize 0#u8) s1))
-          if count < Slice.len rest then ok count else ok (Slice.len rest)) = ok n ∧ _
-      rw [hs1]
-      simp only [bind_ok]
-      have hs1val : s1.val = rest.val ++ List.replicate (64 - rest.val.length) 0#u8 := by
-        rw [hs1v]
-        simp only [overwrite, Array.to_slice, Slice.from_val, Array.repeat_val,
-          List.length_replicate]
-        have h64 : (64#usize : Usize).val = 64 := rfl
-        have h0 : (0#usize : Usize).val = 0 := rfl
-        rw [h64, h0]
-        simp only [Nat.zero_add, show rest.val.length ≤ 64 by omega, ↓reduceIte, List.take_zero,
-          List.nil_append, List.drop_replicate]
-      have hs1len : s1.val.length = (64#usize : Usize).val := by
-        rw [hs1val]
-        simp only [List.length_append, List.length_replicate]
-        have h64 : (64#usize : Usize).val = 64 := rfl
-        omega
-      have hfs : (Array.to_slice (Array.from_slice (Array.repeat 64#usize 0#u8) s1)).val =
-          s1.val := by
-        simp only [Array.to_slice, Slice.from_val]
-        exact Array.from_slice_val _ s1 hs1len
-      obtain ⟨count, hcount, hcv⟩ := leading_spec CI pc hC
-        (Array.to_slice (Array.from_slice (Array.repeat 64#usize 0#u8) s1))
-      simp only [hcount, bind_ok]
-      rw [hfs, hs1val] at hcv
-      have happ : ∀ (a b : List U8), cnt pc (a ++ b) =
-          if cnt pc a = a.length then a.length + cnt pc b else cnt pc a := by
-        intro a b
-        induction a with
-        | nil => simp [cnt_nil]
-        | cons x t ih =>
-          rw [List.cons_append, cnt_cons, cnt_cons, ih]
-          have := cnt_le pc t
-          cases pc x with
-          | false => simp
-          | true =>
-            simp only [↓reduceIte, List.length_cons]
-            by_cases ht : cnt pc t = t.length
-            · rw [if_t ht, if_t (by omega)]
-              omega
-            · rw [if_f ht, if_f (by omega)]
-      rw [happ] at hcv
-      have hle := cnt_le pc rest.val
-      by_cases hall : cnt pc rest.val = rest.val.length
-      · rw [if_t hall] at hcv
-        have hnlt : ¬ count < Slice.len rest := by
-          intro hc
-          have : count.val < (Slice.len rest).val := hc
-          rw [hlen] at this
+    · simp only [hone, ↓reduceIte]
+      by_cases hshort : Slice.len rest < http1.class.LANE
+      · simp only [hshort, ↓reduceIte]
+        exact leading_short_spec CI pc hC rest
+      · have hl16 : 16 ≤ rest.val.length := by
+          have : ¬ ((Slice.len rest).val < http1.class.LANE.val) := hshort
+          rw [lane_const, hlen] at this
+          simp at this
           omega
-        simp only [hnlt, ↓reduceIte]
-        exact ⟨Slice.len rest, rfl, by rw [hlen, hall]⟩
-      · rw [if_f hall] at hcv
-        have hclt : count < Slice.len rest := by
-          change count.val < (Slice.len rest).val
-          rw [hlen]
+        have hlast : (core.num.Usize.wrapping_sub (Slice.len rest) http1.class.LANE).val + 16 =
+            rest.val.length := by
+          rw [wsub_val _ _ (by rw [lane_const, hlen]; simp; omega), hlen, lane_const]
+          simp
           omega
-        simp only [hclt, ↓reduceIte]
-        exact ⟨count, rfl, hcv⟩
+        simp only [hshort, ↓reduceIte, lift, bind_ok]
+        exact scan_loop_spec CI pc hC rest _ 0#usize hlast (by simp)
 
 theorem spaces_loop_stop (bytes : Slice U8) (frm n : Usize) :
     http1.class.spaces_loop bytes frm n false = ok n := by

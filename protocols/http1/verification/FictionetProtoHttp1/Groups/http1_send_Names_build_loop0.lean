@@ -118,9 +118,7 @@ def http1.send.Names.build_loop1
           options_valid := b,
           options := o
         } i1
-    let i2 ← http1.send.name_hash «name»
-    let i3 ← lift (UScalar.cast .Usize i2)
-    let bucket ← i3 % i
+    let bucket ← http1.send.bucket_of «name» i
     let s3 ← lift (Array.to_slice a)
     let head ← http1.send.entry s3 bucket
     let (a3, repeated) ←
@@ -140,12 +138,12 @@ def http1.send.Names.build_loop1
     let (s5, to_slice_mut_back1) ← lift (Array.to_slice_mut a1)
     let s6 ← http1.send.set_entry s5 i1 head
     let (s7, to_slice_mut_back2) ← lift (Array.to_slice_mut a)
-    let i4 ← lift (core.num.Usize.wrapping_add i1 1#usize)
-    let s8 ← http1.send.set_entry s7 bucket i4
-    let i5 ← i1 + 1#usize
+    let i2 ← lift (core.num.Usize.wrapping_add i1 1#usize)
+    let s8 ← http1.send.set_entry s7 bucket i2
+    let i3 ← i1 + 1#usize
     let a5 := to_slice_mut_back2 s8
     let a6 := to_slice_mut_back1 s6
-    http1.send.Names.build_loop1 a5 a6 a4 s s1 i s2 b o i5
+    http1.send.Names.build_loop1 a5 a6 a4 s s1 i s2 b o i3
   else ok (a, a1, a2)
 partial_fixpoint
 

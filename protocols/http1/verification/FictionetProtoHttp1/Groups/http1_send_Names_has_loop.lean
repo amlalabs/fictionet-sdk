@@ -74,9 +74,7 @@ def http1.send.Names.has
     if self.count = 0#usize
     then ok false
     else
-      let i ← http1.send.name_hash «name»
-      let i1 ← lift (UScalar.cast .Usize i)
-      let bucket ← i1 % self.count
+      let bucket ← http1.send.bucket_of «name» self.count
       let s ← lift (Array.to_slice self.buckets)
       let next ← http1.send.entry s bucket
       http1.send.Names.has_loop self.chain h.bytes h.rows h.count h.section
