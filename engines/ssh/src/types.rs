@@ -470,10 +470,10 @@ pub enum Notice<B> {
         fake: B,
         real: B,
     },
-    Global(Box<GlobalReq<B>>),
+    Global(GlobalReq<B>),
     OpenRequested {
         id: u32,
-        kind: Box<ChanType<B>>,
+        kind: ChanType<B>,
     },
     Opened {
         id: u32,
@@ -484,15 +484,15 @@ pub enum Notice<B> {
     },
     Request {
         id: u32,
-        request: Box<ChanReq<B>>,
+        request: ChanReq<B>,
     },
     RequestResult {
         id: u32,
-        request: Box<ChanReq<B>>,
+        request: ChanReq<B>,
         accepted: bool,
     },
     GlobalResult {
-        request: Box<GlobalReq<B>>,
+        request: GlobalReq<B>,
         accepted: bool,
         data: B,
     },

@@ -554,12 +554,12 @@ fn exit_signal_precedes_close() {
         &mut e,
         Input::ProgramExit {
             id,
-            exit: Box::new(ChanReq::ExitSignal {
+            exit: ChanReq::ExitSignal {
                 label: b(b"TERM"),
                 core: false,
                 message: b(b""),
                 lang: b(b""),
-            }),
+            },
         },
     );
     accepted(&mut e, Input::CloseAfterExit { id });

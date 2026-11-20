@@ -1,7 +1,6 @@
 //! The connection protocol (RFC 4254 sections 4-8): global requests,
 //! channel opens, data, windows, requests and closing.
 
-use alloc::boxed::Box;
 use alloc::vec::Vec;
 
 use fictionet_core::byte_stream::Credit;
@@ -366,7 +365,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
 
     /// RFC 4254 sections 5.1, 6.1, 6.3.2, 7.2 (`SshSpec.receiveOpen`).
     #[inline(never)]
-    fn receive_open(&mut self, peer: u32, window: u32, max_packet: u32, kind: Box<ChanType<B>>) {
+    fn receive_open(&mut self, peer: u32, window: u32, max_packet: u32, kind: ChanType<B>) {
         if !self.peer_free(peer) {
             self.disconnect(PROTOCOL_ERROR);
         } else if !self.world.supported_channel(&kind) {
@@ -681,7 +680,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         if !accepted {
             return (false, B::empty());
         }
-        match &*q.request {
+        match &q.request {
             GlobalReq::TcpipForward { addr, port } => {
                 let port = *port;
                 let actual = if port == 0 { allocated } else { port };
@@ -784,7 +783,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         };
         let request = q.request;
         let empty = data.as_ref().is_empty();
-        let target = match &*request {
+        let target = match &request {
             GlobalReq::TcpipForward { addr, port } => Some((addr.clone(), *port, true)),
             GlobalReq::CancelTcpipForward { addr, port } => Some((addr.clone(), *port, false)),
             GlobalReq::Other { .. } => None,
@@ -905,7 +904,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             request: request.clone(),
             accepted,
         });
-        let x11 = match &*request {
+        let x11 = match &request {
             ChanReq::X11Req { .. } => true,
             _ => false,
         };
@@ -928,7 +927,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
     /// undecided request. `process` waits while the queue is full
     /// (`request_full`), so a processed request always finds room.
     #[inline(never)]
-    fn queue_channel_request(&mut self, pos: usize, reply: bool, request: Box<ChanReq<B>>) {
+    fn queue_channel_request(&mut self, pos: usize, reply: bool, request: ChanReq<B>) {
         let limit = self.settings.request_limit;
         let Some(ch) = self.channels.get_mut(pos) else {
             return;
@@ -985,9 +984,9 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
                     return;
                 }
                 if is_notice(&request) {
-                    self.channel_notice(pos, want_reply, request);
+                    self.channel_notice(pos, want_reply, *request);
                 } else {
-                    self.queue_channel_request(pos, want_reply, request);
+                    self.queue_channel_request(pos, want_reply, *request);
                 }
             }
             Msg::ChannelSuccess { .. } => self.receive_request_reply(pos, true),
@@ -999,7 +998,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
     /// RFC 4254 sections 5.4, 6.7-6.10: a notification request. The
     /// request notice comes before any terminal notice it gives.
     #[inline(never)]
-    fn channel_notice(&mut self, pos: usize, want_reply: bool, request: Box<ChanReq<B>>) {
+    fn channel_notice(&mut self, pos: usize, want_reply: bool, request: ChanReq<B>) {
         if want_reply {
             self.disconnect(PROTOCOL_ERROR);
             return;
@@ -1011,7 +1010,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             return;
         }
         let id = ch.id;
-        let signal = match &*request {
+        let signal = match &request {
             ChanReq::Signal { .. } => true,
             _ => false,
         };
@@ -1027,7 +1026,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
 
     /// RFC 4254 section 4 (`SshSpec.queueGlobal`).
     #[inline(never)]
-    fn queue_global(&mut self, reply: bool, request: Box<GlobalReq<B>>) {
+    fn queue_global(&mut self, reply: bool, request: GlobalReq<B>) {
         let limit = self.settings.global_limit;
         if limit == 0 {
             if reply {
@@ -1052,7 +1051,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             Msg::GlobalRequest {
                 want_reply,
                 request,
-            } => self.queue_global(want_reply, request),
+            } => self.queue_global(want_reply, *request),
             Msg::RequestSuccess { data } => self.receive_global_reply(true, data),
             Msg::RequestFailure => self.receive_global_reply(false, B::empty()),
             Msg::ChannelOpen {
@@ -1060,7 +1059,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
                 window,
                 max_packet,
                 kind,
-            } => self.receive_open(sender, window, max_packet, kind),
+            } => self.receive_open(sender, window, max_packet, *kind),
             Msg::ChannelOpenConfirmation {
                 recipient,
                 sender,

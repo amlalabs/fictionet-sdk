@@ -80,12 +80,4 @@ def types.ChanReq.Insts.CoreCloneClone.clone
     let t1 ← corecloneCloneInst.clone __self_1
     ok (types.ChanReq.Other t t1)
 
-/-- Trait implementation: [fictionet_engine_ssh::types::{impl core::clone::Clone for fictionet_engine_ssh::types::ChanReq<B>}]
-    Source: 'engines/ssh/src/types.rs' -/
-@[reducible]
-def types.ChanReq.Insts.CoreCloneClone {B : Type _} (corecloneCloneInst :
-  core.clone.Clone B) : core.clone.Clone (types.ChanReq B) := {
-  clone := types.ChanReq.Insts.CoreCloneClone.clone corecloneCloneInst
-}
-
 end fictionet_engine_ssh

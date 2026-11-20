@@ -2,7 +2,6 @@
 //! 4252 sections 4-9), and the processing of the oldest received service
 //! packet (`SshSpec.process`).
 
-use alloc::boxed::Box;
 use alloc::vec::Vec;
 
 use crate::engine::{Inbound, PROTOCOL_ERROR, Place, SERVICE_NOT_AVAILABLE, Ssh};
@@ -203,12 +202,12 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
 
     /// RFC 4252 sections 5, 7-9 (`SshSpec.authenticate`).
     #[inline(never)]
-    pub(crate) fn authenticate(&mut self, request: Box<AuthRequest<B>>) {
+    pub(crate) fn authenticate(&mut self, request: AuthRequest<B>) {
         let AuthRequest {
             user,
             service,
             method,
-        } = *request;
+        } = request;
         self.begin_request(&user, &service);
         if !self.world.service_available(&service) {
             self.auth_result(None, false);
@@ -457,7 +456,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
                 if !service_allowed || !self.userauth_started() {
                     self.disconnect(PROTOCOL_ERROR);
                 } else {
-                    self.authenticate(request);
+                    self.authenticate(*request);
                 }
             }
             Msg::UserauthFailure { .. }

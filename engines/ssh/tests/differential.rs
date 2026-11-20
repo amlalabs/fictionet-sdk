@@ -756,7 +756,7 @@ fn ask_remote_forward(e: &mut Engine, request: GlobalReq<Buf>) {
         e,
         Input::GlobalRequest {
             want_reply: true,
-            request: Box::new(request),
+            request,
         },
     );
     messages(e);
@@ -930,7 +930,7 @@ fn rejected_channel_open_releases_pending_state() {
 #[test]
 fn local_open_confirmation_installs_peer_limits() {
     let mut e = connected();
-    accepted(&mut e, Input::OpenLocal(Box::new(ChanType::Session)));
+    accepted(&mut e, Input::OpenLocal(ChanType::Session));
     let id = messages(&mut e)
         .into_iter()
         .find_map(|m| match m {
@@ -963,7 +963,7 @@ fn local_open_confirmation_installs_peer_limits() {
 #[test]
 fn local_open_failure_releases_number() {
     let mut e = connected();
-    accepted(&mut e, Input::OpenLocal(Box::new(ChanType::Session)));
+    accepted(&mut e, Input::OpenLocal(ChanType::Session));
     let id = messages(&mut e)
         .into_iter()
         .find_map(|m| match m {
@@ -1411,7 +1411,7 @@ fn exit_status_precedes_close() {
         &mut e,
         Input::ProgramExit {
             id,
-            exit: Box::new(ChanReq::ExitStatus { status: 0 }),
+            exit: ChanReq::ExitStatus { status: 0 },
         },
     );
     accepted(&mut e, Input::CloseAfterExit { id });
@@ -1460,7 +1460,7 @@ fn unsolicited_x11_is_rejected() {
 #[test]
 fn x11_success_reply_does_not_restore_spent_single_grant() {
     let mut e = connected();
-    accepted(&mut e, Input::OpenLocal(Box::new(ChanType::Session)));
+    accepted(&mut e, Input::OpenLocal(ChanType::Session));
     let session = messages(&mut e)
         .into_iter()
         .find_map(|m| match m {
@@ -1484,12 +1484,12 @@ fn x11_success_reply_does_not_restore_spent_single_grant() {
         Input::ChannelRequest {
             id: session,
             want_reply: true,
-            request: Box::new(ChanReq::X11Req {
+            request: ChanReq::X11Req {
                 single: true,
                 protocol: b(b"MIT-MAGIC-COOKIE-1"),
                 cookie: b(b"cookie"),
                 screen: 0,
-            }),
+            },
         },
     );
     messages(&mut e);

@@ -113,7 +113,7 @@ impl Settings {
 pub struct Exchange<B, N, M> {
     pub own: KexInit<B>,
     pub own_sent: bool,
-    pub peer: Option<Box<KexInit<B>>>,
+    pub peer: Option<KexInit<B>>,
     pub peer_payload: B,
     pub negotiated: Option<Negotiated<B>>,
     pub skip_next: bool,
@@ -138,13 +138,13 @@ pub struct Authentication<B> {
 /// RFC 4254 sections 4, 5.4: a request awaiting its reply.
 pub struct PendingGlobal<B> {
     pub want_reply: bool,
-    pub request: Box<GlobalReq<B>>,
+    pub request: GlobalReq<B>,
 }
 
 /// RFC 4254 sections 5.1, 5.4: a channel request awaiting its reply.
 pub struct PendingRequest<B> {
     pub want_reply: bool,
-    pub request: Box<ChanReq<B>>,
+    pub request: ChanReq<B>,
 }
 
 /// RFC 4254 sections 5.2, 6.6: received data not yet read, with its
@@ -177,7 +177,7 @@ pub struct Channel<B> {
     pub local_flow: bool,
     pub x11: Option<bool>,
     pub buffered: Ring<Segment<B>>,
-    pub kind: Box<ChanType<B>>,
+    pub kind: ChanType<B>,
     /// `State.requestsIn` and `State.requestsOut` at this channel's number.
     pub requests_in: Ring<PendingRequest<B>>,
     pub requests_out: Ring<PendingRequest<B>>,
@@ -198,7 +198,7 @@ pub struct Opening<B> {
     pub peer: Option<u32>,
     pub window: u32,
     pub max_packet: u32,
-    pub kind: Box<ChanType<B>>,
+    pub kind: ChanType<B>,
     pub sent: bool,
 }
 
@@ -255,7 +255,7 @@ pub struct Ssh<B, W: World<B>, A> {
     pub channels: Slab<Channel<B>>,
     pub send_material: Option<W::Material>,
     pub receive_material: Option<W::Material>,
-    pub exchange: Option<Box<Exchange<B, W::Num, W::Material>>>,
+    pub exchange: Option<Exchange<B, W::Num, W::Material>>,
     pub session_id: Option<B>,
     pub peer_identification: Option<Ident<B>>,
     pub service: Option<B>,
@@ -291,12 +291,12 @@ pub enum Sent<B> {
     },
     GlobalRequest {
         want_reply: bool,
-        request: Box<GlobalReq<B>>,
+        request: GlobalReq<B>,
     },
     ChannelRequest {
         peer: u32,
         want_reply: bool,
-        request: Box<ChanReq<B>>,
+        request: ChanReq<B>,
     },
     ChannelClose {
         peer: u32,
@@ -369,7 +369,7 @@ pub fn sent_of<B: Clone, N>(m: &Msg<B, N>) -> Sent<B> {
             request,
         } => Sent::GlobalRequest {
             want_reply: *want_reply,
-            request: request.clone(),
+            request: (**request).clone(),
         },
         Msg::ChannelRequest {
             recipient,
@@ -378,7 +378,7 @@ pub fn sent_of<B: Clone, N>(m: &Msg<B, N>) -> Sent<B> {
         } => Sent::ChannelRequest {
             peer: *recipient,
             want_reply: *want_reply,
-            request: request.clone(),
+            request: (**request).clone(),
         },
         Msg::ChannelClose { recipient } => Sent::ChannelClose { peer: *recipient },
         Msg::ChannelOpen { sender, .. } => Sent::ChannelOpen { id: *sender },
@@ -730,7 +730,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
     pub(crate) fn begin_exchange(&mut self) {
         let offer = self.fresh_offer();
         let sent = offer.clone();
-        self.exchange = Some(Box::new(Exchange {
+        self.exchange = Some(Exchange {
             own: offer,
             own_sent: false,
             peer: None,
@@ -742,7 +742,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             pending_dh: None,
             sent_newkeys: false,
             received_newkeys: false,
-        }));
+        });
         self.random_index += 1;
         let _ = self.transport_ready.push(Msg::Kexinit(Box::new(sent)));
     }
@@ -794,7 +794,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
 
     /// RFC 4253 sections 7.1, 9 (`SshSpec.receiveKexinit`).
     #[inline(never)]
-    pub(crate) fn receive_kexinit(&mut self, k: Box<KexInit<B>>, payload: B) {
+    pub(crate) fn receive_kexinit(&mut self, k: KexInit<B>, payload: B) {
         if self.exchange.is_none() {
             self.begin_exchange();
         }
@@ -851,7 +851,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         self.ext_info = ext_info;
     }
 
-    fn accept_kexinit(&mut self, k: Box<KexInit<B>>, payload: B, n: Negotiated<B>) {
+    fn accept_kexinit(&mut self, k: KexInit<B>, payload: B, n: Negotiated<B>) {
         if let Some(x) = &mut self.exchange {
             let skip = wrong_guess(&k, &x.own);
             x.peer = Some(k);
@@ -1084,7 +1084,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
                     let _ = self.notices.push(Notice::Display { text });
                 }
             }
-            Msg::Kexinit(k) => self.receive_kexinit(k, payload),
+            Msg::Kexinit(k) => self.receive_kexinit(*k, payload),
             Msg::KexdhInit { e } => self.receive_dh(e),
             Msg::Newkeys => self.receive_newkeys(),
             message => self.receive_other(message, payload, sequence, ext_info),
@@ -1214,8 +1214,8 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
     }
 
     /// RFC 4254 sections 4, 7.1: a sent global request.
-    fn sent_global(&mut self, want_reply: bool, request: Box<GlobalReq<B>>) {
-        let forward = match &*request {
+    fn sent_global(&mut self, want_reply: bool, request: GlobalReq<B>) {
+        let forward = match &request {
             GlobalReq::TcpipForward { addr, port } => Some(Forward {
                 address: addr.clone(),
                 port: *port,
@@ -1234,9 +1234,9 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
     }
 
     /// RFC 4254 sections 5.4, 6.3: a sent channel request.
-    fn sent_channel_request(&mut self, peer: u32, want_reply: bool, request: Box<ChanReq<B>>) {
+    fn sent_channel_request(&mut self, peer: u32, want_reply: bool, request: ChanReq<B>) {
         let pos = self.live_by_peer(peer);
-        let x11 = match &*request {
+        let x11 = match &request {
             ChanReq::X11Req { single, .. } => Some(*single),
             _ => None,
         };

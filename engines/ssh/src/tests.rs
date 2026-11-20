@@ -1043,7 +1043,7 @@ fn peer_opens_past_the_channel_limit_fail_for_resource_shortage() {
         } if *recipient == 100 + limit as u32 - 1
     ));
     // A local open waits for room too.
-    let r = step(&mut e, Input::OpenLocal(Box::new(ChanType::Session)));
+    let r = step(&mut e, Input::OpenLocal(ChanType::Session));
     assert!(matches!(r, Observation::Refused));
 }
 
@@ -1488,7 +1488,7 @@ fn a_full_request_queue_waits_for_the_applications_answer() {
     assert!(matches!(
         late.as_slice(),
         [Notice::Request { request, .. }]
-            if matches!(&**request, ChanReq::Exec { command } if command.as_ref() == b"late")
+            if matches!(request, ChanReq::Exec { command } if command.as_ref() == b"late")
     ));
 }
 
