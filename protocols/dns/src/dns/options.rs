@@ -1,13 +1,16 @@
 //! EDNS options and Extended DNS Errors, under RFC 6891 and RFC 8914.
-//! Opaque values and validated text remain positions in caller held bytes.
+//! Option data is borrowed from the caller's bytes; extended error text is a
+//! position in them.
 
 use core::fmt;
 use fictionet_codec::emit::{PutBytes, PutUint};
 use fictionet_codec::parse::Bytewise;
 use fictionet_codec::parse::{Be, Seq, Span};
 use fictionet_codec::view::{Name, Place, Value, View};
-use fictionet_codec::{Emit, Fed, Flaw, Parse, layout};
+use fictionet_codec::{Emit, Fed, Flaw, Parse};
 use fictionet_core::{SM, Source, Time};
+use fictionet_pz::network_endian::U16;
+use fictionet_pz::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned, take};
 
 /// EDNS option code for Extended DNS Errors.
 pub const EDE: u16 = 15;
@@ -33,29 +36,158 @@ impl From<Flaw> for Error {
     }
 }
 
-layout! {
-    /// One option, including unknown codes, with its data length.
-    pub struct EdnsOption {
-        /// EDNS option code.
-        code: u16 be,
-        /// Span of the option payload.
-        data: bytes(u16 be),
+/// The four octets before an option's data: its code and the length of the
+/// data (RFC 6891 section 6.1.2).
+#[derive(
+    FromBytes, IntoBytes, KnownLayout, Immutable, Unaligned, Clone, Copy, Debug, PartialEq, Eq,
+)]
+#[repr(C)]
+pub struct OptionHead {
+    /// EDNS option code.
+    pub code: U16,
+    /// Octets of option data after the head.
+    pub length: U16,
+}
+
+/// One option, including unknown codes, with its data.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EdnsOption<'a> {
+    /// EDNS option code.
+    pub code: u16,
+    /// The option data.
+    pub data: &'a [u8],
+}
+
+impl<'a> EdnsOption<'a> {
+    /// The option at the front of `source`, and the rest.
+    ///
+    /// # Errors
+    ///
+    /// [`Flaw::Cut`] when `source` ends inside the head or the data.
+    #[inline]
+    pub fn parse(source: &'a [u8]) -> Result<(Self, &'a [u8]), Error> {
+        let Ok((head, rest)) = OptionHead::read_from_prefix(source) else {
+            return Err(Error::Shape(Flaw::Cut));
+        };
+        let Some((data, rest)) = take(rest, usize::from(head.length.get())) else {
+            return Err(Error::Shape(Flaw::Cut));
+        };
+        Ok((
+            Self {
+                code: head.code.get(),
+                data,
+            },
+            rest,
+        ))
+    }
+
+    /// The head that goes before the data.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Length`] when the data is longer than 65535 octets.
+    #[inline]
+    pub fn head(&self) -> Result<OptionHead, Error> {
+        if self.data.len() > usize::from(u16::MAX) {
+            return Err(Error::Length);
+        }
+        Ok(OptionHead {
+            code: U16::new(self.code),
+            length: U16::new(self.data.len() as u16),
+        })
+    }
+
+    /// Writes the head and the data to the front of `out`; returns the count
+    /// of octets written. `out` is unchanged on an error.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Length`] when the data is longer than 65535 octets, and
+    /// [`Flaw::Cut`] when `out` is shorter than the option.
+    #[inline]
+    pub fn write_to_prefix(&self, out: &mut [u8]) -> Result<usize, Error> {
+        let head = self.head()?;
+        let size = self.data.len().saturating_add(4);
+        if out.len() < size {
+            return Err(Error::Shape(Flaw::Cut));
+        }
+        let (option, _) = out.split_at_mut(size);
+        let (fixed, data) = option.split_at_mut(4);
+        fixed.copy_from_slice(&head.pz_write());
+        data.copy_from_slice(self.data);
+        Ok(size)
     }
 }
 
-layout! {
-    /// Opaque server identifier data, under RFC 5001.
-    pub struct Nsid else Error {
-        /// Span of the opaque server identifier.
-        data: bytes where { data.len() <= usize::from(u16::MAX), else Error::Length },
+// Option data that fits the two-octet length.
+const fn opaque(data: &[u8]) -> Result<&[u8], Error> {
+    if data.len() > u16::MAX as usize {
+        return Err(Error::Length);
+    }
+    Ok(data)
+}
+
+/// Opaque server identifier data, under RFC 5001.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Nsid<'a> {
+    /// The opaque server identifier.
+    pub data: &'a [u8],
+}
+
+impl<'a> Nsid<'a> {
+    /// The identifier that is all of an option's `data`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Length`] when `data` is longer than 65535 octets.
+    #[inline]
+    pub const fn parse(data: &'a [u8]) -> Result<Self, Error> {
+        match opaque(data) {
+            Ok(data) => Ok(Self { data }),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// The option that carries the identifier.
+    #[inline]
+    #[must_use]
+    pub const fn option(&self) -> EdnsOption<'a> {
+        EdnsOption {
+            code: NSID,
+            data: self.data,
+        }
     }
 }
 
-layout! {
-    /// Padding, under RFC 7830. Receivers allow nonzero octets.
-    pub struct Padding else Error {
-        /// Span of the padding octets.
-        data: bytes where { data.len() <= usize::from(u16::MAX), else Error::Length },
+/// Padding, under RFC 7830. Receivers allow nonzero octets.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Padding<'a> {
+    /// The padding octets.
+    pub data: &'a [u8],
+}
+
+impl<'a> Padding<'a> {
+    /// The padding that is all of an option's `data`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Length`] when `data` is longer than 65535 octets.
+    #[inline]
+    pub const fn parse(data: &'a [u8]) -> Result<Self, Error> {
+        match opaque(data) {
+            Ok(data) => Ok(Self { data }),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// The option that carries the padding.
+    #[inline]
+    #[must_use]
+    pub const fn option(&self) -> EdnsOption<'a> {
+        EdnsOption {
+            code: PADDING,
+            data: self.data,
+        }
     }
 }
 
@@ -306,7 +438,6 @@ impl fmt::Display for EdeCode {
 mod tests {
     use super::*;
     use crate::drive::{emit_in, run, same_however_cut};
-    use fictionet_codec::Layout;
     use fictionet_core::Piece;
 
     #[test]
@@ -335,22 +466,52 @@ mod tests {
                 let parsed = events.first().ok_or(Flaw::Cut)?.found();
                 assert_eq!(parsed.code, value.code);
                 assert_eq!(parsed.text.of(&wire), Some(text.as_bytes()));
-                let mut outer = vec![0; 4];
-                outer.extend(&wire);
                 let option = EdnsOption {
                     code: EDE,
-                    data: Span {
-                        start: 4,
-                        end: outer.len(),
-                    },
+                    data: &wire,
                 };
-                let encoded = emit_in(EdnsOption::emitter(&option, &outer)?, 1);
-                let parsed = same_however_cut(EdnsOption::parser, &encoded)?;
-                let found = parsed.first().ok_or(Flaw::Cut)?.found();
-                assert_eq!(found.data.len(), wire.len());
-                assert_eq!(found.code, option.code);
+                let encoded = written(option)?;
+                assert_eq!(EdnsOption::parse(&encoded), Ok((option, &[][..])));
             }
         }
+        Ok(())
+    }
+
+    fn written(option: EdnsOption<'_>) -> Result<std::vec::Vec<u8>, Error> {
+        let mut out = vec![0; option.data.len().saturating_add(4)];
+        assert_eq!(option.write_to_prefix(&mut out)?, out.len());
+        Ok(out)
+    }
+
+    #[test]
+    fn options_stop_where_their_length_says_and_wait_for_their_data() -> Result<(), Error> {
+        for data in [&b""[..], &[1][..], &[7; 300][..]] {
+            let option = EdnsOption { code: 0xfffe, data };
+            let mut wire = written(option)?;
+            assert_eq!(u16::from_be_bytes([wire[2], wire[3]]), data.len() as u16);
+            for cut in 0..wire.len() {
+                assert_eq!(
+                    EdnsOption::parse(&wire[..cut]),
+                    Err(Error::Shape(Flaw::Cut))
+                );
+            }
+            let mut short = vec![0; wire.len().saturating_sub(1)];
+            assert_eq!(
+                option.write_to_prefix(&mut short),
+                Err(Error::Shape(Flaw::Cut))
+            );
+            assert!(short.iter().all(|&b| b == 0));
+            wire.extend([9, 9]);
+            assert_eq!(EdnsOption::parse(&wire), Ok((option, &[9, 9][..])));
+        }
+        let long = vec![0; usize::from(u16::MAX).saturating_add(1)];
+        let option = EdnsOption {
+            code: 0,
+            data: &long,
+        };
+        assert_eq!(option.head(), Err(Error::Length));
+        assert_eq!(Nsid::parse(&long), Err(Error::Length));
+        assert_eq!(Padding::parse(&long), Err(Error::Length));
         Ok(())
     }
 
@@ -397,25 +558,16 @@ mod tests {
     #[test]
     fn opaque_options_preserve_nonzero_data_and_empty_values() -> Result<(), Error> {
         for bytes in [&b""[..], &[0, 255, 128][..]] {
-            let nsid = Nsid {
-                data: Span {
-                    start: 0,
-                    end: bytes.len(),
-                },
-            };
-            let padding = Padding { data: nsid.data };
-            let wire = emit_in(Nsid::emitter(&nsid, bytes)?, 1);
-            let parsed = same_however_cut(Nsid::parser, &wire)?;
-            assert_eq!(
-                parsed.first().ok_or(Flaw::Cut)?.found().data.of(&wire),
-                Some(bytes)
-            );
-            let wire = emit_in(Padding::emitter(&padding, bytes)?, 1);
-            let parsed = same_however_cut(Padding::parser, &wire)?;
-            assert_eq!(
-                parsed.first().ok_or(Flaw::Cut)?.found().data.of(&wire),
-                Some(bytes)
-            );
+            let nsid = Nsid::parse(bytes)?;
+            let wire = written(nsid.option())?;
+            let (option, _) = EdnsOption::parse(&wire)?;
+            assert_eq!(option.code, NSID);
+            assert_eq!(Nsid::parse(option.data)?.data, bytes);
+            let padding = Padding::parse(bytes)?;
+            let wire = written(padding.option())?;
+            let (option, _) = EdnsOption::parse(&wire)?;
+            assert_eq!(option.code, PADDING);
+            assert_eq!(Padding::parse(option.data)?.data, bytes);
         }
         Ok(())
     }
