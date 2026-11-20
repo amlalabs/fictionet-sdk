@@ -108,6 +108,7 @@ engines/udp/verification UdpClosed.rust_memory
 engines/udp/verification UdpClosed.rust_progress
 engines/udp/verification UdpClosed.rust_work_bound
 engines/udp/verification UdpClosed.rust_ip_output_shape
+engines/udp/verification UdpEngine.bind_result_spec
 engines/udp/verification UdpMachine.machine_refines
 protocols/asn1/verification/spec Asn1Spec.Work.readTlv_agrees
 protocols/charsets/verification/spec Charsets.Iso2022.ReadWork.reads_work_bound
@@ -129,6 +130,10 @@ protocols/ip/verification/spec FictionetSpec.Ip.Interface.icmp4_roundtrip
 protocols/ip/verification/spec FictionetSpec.Ip.Interface.icmp6_roundtrip
 protocols/link/verification/proofs LinkArpEncode.encode_refines
 protocols/link/verification/proofs LinkEthDecode.decode_refines
+protocols/link/verification/proofs LinkNdSender.sent_header_accepts
+protocols/link/verification/proofs LinkNdSender.sent_header_refuses
+protocols/link/verification/proofs LinkNdSender.sent_prefix_accepts
+protocols/link/verification/proofs LinkNdSender.sent_prefix_refuses
 protocols/link/verification/spec Link.Interface.eth_receives_total
 protocols/modbus/verification ModbusAdu.encode_adu_refines
 protocols/modbus/verification/spec Modbus.Work.stream_work_bound

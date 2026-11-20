@@ -1892,11 +1892,25 @@ mod tests {
             reachable_time: 0,
             retrans_timer: 0,
         };
-        let mut encoder =
-            ndp::PutMessage::new(envelope, header, &bytes[..used]).expect("valid advertisement");
+        // Two prefixes set bits after their prefix length, which a sender
+        // must not (RFC 4861 section 4.6.2) and the encoder refuses; the
+        // peer's message is the header as the encoder writes it, then these
+        // options as they are, under a correct checksum (RFC 4443 2.3).
+        let mut encoder = ndp::PutMessage::new(envelope, header, &[]).expect("valid advertisement");
         let mut packet = std::vec![0; 512];
-        let (length, done) = encoder.emit(&mut packet[48..]);
+        let (head, done) = encoder.emit(&mut packet[48..]);
         assert!(done);
+        packet[48 + head..48 + head + used].copy_from_slice(&bytes[..used]);
+        let length = head + used;
+        packet[50..52].copy_from_slice(&[0, 0]);
+        let mut sum = fictionet_codec::checksum::Internet::new();
+        use fictionet_codec::parse::Bytewise;
+        sum.run(&envelope.source.to_be_bytes());
+        sum.run(&envelope.destination.to_be_bytes());
+        sum.run(&(length as u32).to_be_bytes());
+        sum.run(&[0, 0, 0, 58]);
+        sum.run(&packet[48..48 + length]);
+        packet[50..52].copy_from_slice(&sum.value().to_be_bytes());
         packet[0] = 0x60;
         packet[4..6].copy_from_slice(&((length + 8) as u16).to_be_bytes());
         packet[6] = 60;

@@ -33,6 +33,8 @@ structure Udp (P : Type _) (B : Type _) (N : Std.Usize) (M : Std.Usize) where
   ip : P
   config : Config
   bindings : fictionet_core.endpoints.Endpoints Counts N
+  port_key : Array Std.U8 32#usize
+  next_ephemeral : Std.U32
   inboxes : Array (fictionet_core.queue.Queue (Delivery B) M) N
   answer : Option Answer
   pending : Option (Request B)
