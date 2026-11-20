@@ -17,7 +17,7 @@ public import FictionetProtoHttp3.Groups.http3_MAX_PRIORITY_BYTES
 public import FictionetProtoHttp3.Groups.http3_Error
 public import FictionetProtoHttp3.Groups.http3_FrameHeader
 public import FictionetProtoHttp3.Groups.http3_ReadPair
-public import FictionetProtoHttp3.Groups.http3_Settings
+public import FictionetProtoHttp3.Groups.http3_SettingList
 public import FictionetProtoHttp3.Groups.http3_PriorityUpdate
 public import FictionetProtoHttp3.Groups.http3_FrameAt
 public import FictionetProtoHttp3.Groups.http3_ReadFrame_begin

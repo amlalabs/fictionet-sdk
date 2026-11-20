@@ -3,8 +3,6 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.emit_Each
 public import FictionetCodec.Groups.error_Flaw
-public import FictionetCodec.Groups.layout_Layout
-public import FictionetCodec.Groups.layout_span_at
 public import FictionetCodec.Groups.parse_Bytewise
 public import FictionetCodec.Groups.parse_Fed
 public import FictionetCodec.Groups.parse_Fed_found
@@ -12,7 +10,6 @@ public import FictionetCodec.Groups.parse_Seq
 public import FictionetCodec.Groups.parse_Seq_new
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_pull_loop
-public import FictionetCodec.Groups.parse_rest
 public import FictionetCodec.Groups.view_Name
 public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.Source_ready_default
@@ -21,15 +18,17 @@ public import FictionetCore.Groups.Time
 public import FictionetProtoQuic.Groups.quic_varint_Integer
 public import FictionetProtoQuic.Groups.quic_varint_PutInteger
 public import FictionetProtoQuic.Groups.quic_varint_VarInt
-public import FictionetProtoQuic.Groups.quic_varint_VarInt_Insts_Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw_EMPTY
-public import FictionetProtoQuic.Groups.quic_varint_VarInt_Insts_Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw_emitter
-public import FictionetProtoQuic.Groups.quic_varint_VarInt_Insts_Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw_size
+public import FictionetProtoQuic.Groups.quic_varint_VarInt_EMPTY
+public import FictionetProtoQuic.Groups.quic_varint_VarInt_Insts_CoreCmpPartialEqVarInt_eq
+public import FictionetProtoQuic.Groups.quic_varint_VarInt_emitter
+public import FictionetProtoQuic.Groups.quic_varint_VarInt_size
 public import FictionetProtoHttp3.Groups.core_option_OptionResult_transpose
 public import FictionetProtoHttp3.Groups.core_option_Option_Insts_CoreDefaultDefault_default
 public import FictionetProtoHttp3.Groups.core_option_IntoIter
 public import FictionetProtoHttp3.Groups.core_option_Option_Insts_CoreCmpPartialEqOption_eq
 public import FictionetProtoHttp3.Groups.core_option_IntoIter_Insts_CoreIterTraitsIteratorIterator_next
 public import FictionetProtoHttp3.Groups.P_Insts_CoreOpsFunctionFnOnceTupleFedT_call_once
+public import FictionetProtoHttp3.Groups.http3_span_at
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -332,48 +331,42 @@ def http3.ReadStreamHeader.Insts.Fictionet_coreSourceResultFedStreamHeaderFlaw
     (fictionet_codec.parse.Fed http3.StreamHeader) fictionet_codec.error.Flaw)
 }
 
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::StreamHeader}::wire_size]:
-    Source: 'protocols/http3/src/http3.rs' -/
-def http3.StreamHeader.wire_size
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::StreamHeader}::size]:
+    Source: 'protocols/http3/src/http3.rs'
+    Visibility: public -/
+def http3.StreamHeader.size
   (value : http3.StreamHeader) : Result Std.Usize := do
-  let size ←
-    fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.size
-      value.kind
+  let size ← fictionet_proto_quic.quic.varint.VarInt.size value.kind
   match value.push_id with
   | none => ok size
   | some id =>
-    let i ←
-      fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.size
-        id
+    let i ← fictionet_proto_quic.quic.varint.VarInt.size id
     ok (core.num.Usize.saturating_add size i)
 
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::StreamHeader}::show_fields]:
-    Source: 'protocols/http3/src/http3.rs' -/
-def http3.StreamHeader.show_fields
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::StreamHeader}::show]:
+    Source: 'protocols/http3/src/http3.rs'
+    Visibility: public -/
+def http3.StreamHeader.show
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
   (value : http3.StreamHeader) («name» : fictionet_codec.view.Name)
-  («at» : Std.Usize) (bytes : Slice Std.U8) (view : V) :
+  («at» : Std.Usize) (view : V) :
   Result V
   := do
-  let i ← http3.StreamHeader.wire_size value
-  let s ← fictionet_codec.layout.span_at «at» i
+  let i ← http3.StreamHeader.size value
+  let s ← http3.span_at «at» i
   let view1 ← fictionet_codecviewViewInst.«open» view «name» s
   let view2 ←
-    fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.show
-      fictionet_codecviewViewInst value.kind (fictionet_codec.view.Name.Is
-      (toStr "type")) «at» bytes view1
+    fictionet_proto_quic.quic.varint.VarInt.show fictionet_codecviewViewInst
+      value.kind (fictionet_codec.view.Name.Is (toStr "type")) «at» view1
   let view3 ←
     match value.push_id with
     | none => ok view2
     | some id =>
       do
-      let i1 ←
-        fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.size
-          value.kind
+      let i1 ← fictionet_proto_quic.quic.varint.VarInt.size value.kind
       let i2 ← lift (core.num.Usize.saturating_add «at» i1)
-      fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.show
-        fictionet_codecviewViewInst id (fictionet_codec.view.Name.Is (toStr
-        "push id")) i2 bytes view2
+      fictionet_proto_quic.quic.varint.VarInt.show fictionet_codecviewViewInst
+        id (fictionet_codec.view.Name.Is (toStr "push id")) i2 view2
   fictionet_codecviewViewInst.close view3
 
 /-- [fictionet_proto_http3::http3::{impl fictionet_codec::parse::Parse<fictionet_proto_http3::http3::StreamHeader, fictionet_codec::error::Flaw> for fictionet_proto_http3::http3::ReadStreamHeader}::show]:
@@ -385,9 +378,8 @@ def http3.ReadStreamHeader.Insts.Fictionet_codecParseParseStreamHeaderFlaw.show
   (place : fictionet_codec.view.Place) (view : V) :
   Result V
   := do
-  let s ← fictionet_codec.parse.rest place.input place.fed
-  http3.StreamHeader.show_fields fictionet_codecviewViewInst found
-    (fictionet_codec.view.Name.Is (toStr "stream header")) place.fed s view
+  http3.StreamHeader.show fictionet_codecviewViewInst found
+    (fictionet_codec.view.Name.Is (toStr "stream header")) place.fed view
 
 /-- [fictionet_proto_http3::http3::{impl fictionet_codec::parse::Parse<fictionet_proto_http3::http3::StreamHeader, fictionet_codec::error::Flaw> for fictionet_proto_http3::http3::ReadStreamHeader}::reset]:
     Source: 'protocols/http3/src/http3.rs'
@@ -431,43 +423,24 @@ def http3.ReadStreamHeader.Insts.Fictionet_codecParseParseStreamHeaderFlaw :
     fictionet_codecviewViewInst
 }
 
-/-- [fictionet_proto_http3::http3::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::StreamHeader, fictionet_codec::error::Flaw, fictionet_proto_http3::http3::ReadStreamHeader, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::emit::Each<core::option::IntoIter<fictionet_proto_quic::quic::varint::PutInteger>, fictionet_proto_quic::quic::varint::PutInteger>>, fictionet_codec::error::Flaw> for fictionet_proto_http3::http3::StreamHeader}::show]:
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::StreamHeader}::EMPTY]
     Source: 'protocols/http3/src/http3.rs'
     Visibility: public -/
-def
-  http3.StreamHeader.Insts.Fictionet_codecLayoutLayoutAStreamHeaderFlawReadStreamHeaderSeqPutIntegerEachIntoIterPutIntegerPutIntegerFlaw.show
-  {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
-  (value : http3.StreamHeader) («name» : fictionet_codec.view.Name)
-  («at» : Std.Usize) (bytes : Slice Std.U8) (view : V) :
-  Result V
-  := do
-  http3.StreamHeader.show_fields fictionet_codecviewViewInst value «name»
-    «at» bytes view
+@[global_simps, irreducible]
+def http3.StreamHeader.EMPTY : http3.StreamHeader :=
+  { kind := fictionet_proto_quic.quic.varint.VarInt.EMPTY, push_id := none }
 
-/-- [fictionet_proto_http3::http3::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::StreamHeader, fictionet_codec::error::Flaw, fictionet_proto_http3::http3::ReadStreamHeader, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::emit::Each<core::option::IntoIter<fictionet_proto_quic::quic::varint::PutInteger>, fictionet_proto_quic::quic::varint::PutInteger>>, fictionet_codec::error::Flaw> for fictionet_proto_http3::http3::StreamHeader}::shifted]:
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::StreamHeader}::parser]:
     Source: 'protocols/http3/src/http3.rs'
     Visibility: public -/
-def
-  http3.StreamHeader.Insts.Fictionet_codecLayoutLayoutAStreamHeaderFlawReadStreamHeaderSeqPutIntegerEachIntoIterPutIntegerPutIntegerFlaw.shifted
-  (value : http3.StreamHeader) (i : Std.Usize) :
-  Result (core.result.Result http3.StreamHeader fictionet_codec.error.Flaw)
-  := do
-  ok (core.result.Result.Ok value)
+def http3.StreamHeader.parser : Result http3.ReadStreamHeader := do
+  http3.ReadStreamHeader.Insts.CoreDefaultDefault.default
 
-/-- [fictionet_proto_http3::http3::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::StreamHeader, fictionet_codec::error::Flaw, fictionet_proto_http3::http3::ReadStreamHeader, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::emit::Each<core::option::IntoIter<fictionet_proto_quic::quic::varint::PutInteger>, fictionet_proto_quic::quic::varint::PutInteger>>, fictionet_codec::error::Flaw> for fictionet_proto_http3::http3::StreamHeader}::size]:
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::StreamHeader}::emitter]:
     Source: 'protocols/http3/src/http3.rs'
     Visibility: public -/
-def
-  http3.StreamHeader.Insts.Fictionet_codecLayoutLayoutAStreamHeaderFlawReadStreamHeaderSeqPutIntegerEachIntoIterPutIntegerPutIntegerFlaw.size
-  (value : http3.StreamHeader) : Result Std.Usize := do
-  http3.StreamHeader.wire_size value
-
-/-- [fictionet_proto_http3::http3::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::StreamHeader, fictionet_codec::error::Flaw, fictionet_proto_http3::http3::ReadStreamHeader, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::emit::Each<core::option::IntoIter<fictionet_proto_quic::quic::varint::PutInteger>, fictionet_proto_quic::quic::varint::PutInteger>>, fictionet_codec::error::Flaw> for fictionet_proto_http3::http3::StreamHeader}::emitter]:
-    Source: 'protocols/http3/src/http3.rs'
-    Visibility: public -/
-def
-  http3.StreamHeader.Insts.Fictionet_codecLayoutLayoutAStreamHeaderFlawReadStreamHeaderSeqPutIntegerEachIntoIterPutIntegerPutIntegerFlaw.emitter
-  (value : http3.StreamHeader) (s : Slice Std.U8) :
+def http3.StreamHeader.emitter
+  (value : http3.StreamHeader) :
   Result (core.result.Result (fictionet_codec.parse.Seq
     fictionet_proto_quic.quic.varint.PutInteger (fictionet_codec.emit.Each
     (core.option.IntoIter fictionet_proto_quic.quic.varint.PutInteger)
@@ -477,10 +450,7 @@ def
   if (value.kind.value = 1#u64) != b
   then ok (core.result.Result.Err fictionet_codec.error.Flaw.Size)
   else
-    let s1 ← lift (Array.to_slice (Std.Array.empty Std.U8))
-    let r ←
-      fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.emitter
-        value.kind s1
+    let r ← fictionet_proto_quic.quic.varint.VarInt.emitter value.kind
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
@@ -495,13 +465,10 @@ def
             fictionet_proto_quic.quic.varint.PutInteger)
             fictionet_proto_quic.quic.varint.PutInteger.Insts.Fictionet_codecEmitEmit
             ii
-        let s2 ← fictionet_codec.parse.Seq.new val e
-        ok (core.result.Result.Ok s2)
+        let s ← fictionet_codec.parse.Seq.new val e
+        ok (core.result.Result.Ok s)
       | some id =>
-        let s2 ← lift (Array.to_slice (Std.Array.empty Std.U8))
-        let r1 ←
-          fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.emitter
-            id s2
+        let r1 ← fictionet_proto_quic.quic.varint.VarInt.emitter id
         let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
         match cf1 with
         | core.ops.control_flow.ControlFlow.Continue val1 =>
@@ -514,8 +481,8 @@ def
               fictionet_proto_quic.quic.varint.PutInteger)
               fictionet_proto_quic.quic.varint.PutInteger.Insts.Fictionet_codecEmitEmit
               ii
-          let s3 ← fictionet_codec.parse.Seq.new val e
-          ok (core.result.Result.Ok s3)
+          let s ← fictionet_codec.parse.Seq.new val e
+          ok (core.result.Result.Ok s)
         | core.ops.control_flow.ControlFlow.Break residual =>
           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
             (fictionet_codec.parse.Seq
@@ -531,73 +498,5 @@ def
         fictionet_proto_quic.quic.varint.PutInteger)
         fictionet_proto_quic.quic.varint.PutInteger)) (core.convert.FromSame
         fictionet_codec.error.Flaw) residual
-
-/-- [fictionet_proto_http3::http3::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::StreamHeader, fictionet_codec::error::Flaw, fictionet_proto_http3::http3::ReadStreamHeader, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::emit::Each<core::option::IntoIter<fictionet_proto_quic::quic::varint::PutInteger>, fictionet_proto_quic::quic::varint::PutInteger>>, fictionet_codec::error::Flaw> for fictionet_proto_http3::http3::StreamHeader}::parser]:
-    Source: 'protocols/http3/src/http3.rs'
-    Visibility: public -/
-def
-  http3.StreamHeader.Insts.Fictionet_codecLayoutLayoutAStreamHeaderFlawReadStreamHeaderSeqPutIntegerEachIntoIterPutIntegerPutIntegerFlaw.parser
-  : Result http3.ReadStreamHeader := do
-  http3.ReadStreamHeader.Insts.CoreDefaultDefault.default
-
-/-- [fictionet_proto_http3::http3::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::StreamHeader, fictionet_codec::error::Flaw, fictionet_proto_http3::http3::ReadStreamHeader, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::emit::Each<core::option::IntoIter<fictionet_proto_quic::quic::varint::PutInteger>, fictionet_proto_quic::quic::varint::PutInteger>>, fictionet_codec::error::Flaw> for fictionet_proto_http3::http3::StreamHeader}::EMPTY]
-    Source: 'protocols/http3/src/http3.rs'
-    Visibility: public -/
-@[global_simps, irreducible]
-def
-  http3.StreamHeader.Insts.Fictionet_codecLayoutLayoutAStreamHeaderFlawReadStreamHeaderSeqPutIntegerEachIntoIterPutIntegerPutIntegerFlaw.EMPTY
-  : http3.StreamHeader :=
-  {
-    kind :=
-      fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.EMPTY,
-    push_id := none
-  }
-
-/-- Trait implementation: [fictionet_proto_http3::http3::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::StreamHeader, fictionet_codec::error::Flaw, fictionet_proto_http3::http3::ReadStreamHeader, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::emit::Each<core::option::IntoIter<fictionet_proto_quic::quic::varint::PutInteger>, fictionet_proto_quic::quic::varint::PutInteger>>, fictionet_codec::error::Flaw> for fictionet_proto_http3::http3::StreamHeader}]
-    Source: 'protocols/http3/src/http3.rs' -/
-@[reducible]
-def
-  http3.StreamHeader.Insts.Fictionet_codecLayoutLayoutAStreamHeaderFlawReadStreamHeaderSeqPutIntegerEachIntoIterPutIntegerPutIntegerFlaw
-  : fictionet_codec.layout.Layout http3.StreamHeader http3.StreamHeader
-  fictionet_codec.error.Flaw http3.ReadStreamHeader (fictionet_codec.parse.Seq
-  fictionet_proto_quic.quic.varint.PutInteger (fictionet_codec.emit.Each
-  (core.option.IntoIter fictionet_proto_quic.quic.varint.PutInteger)
-  fictionet_proto_quic.quic.varint.PutInteger)) fictionet_codec.error.Flaw := {
-  EMPTY := ok
-    http3.StreamHeader.Insts.Fictionet_codecLayoutLayoutAStreamHeaderFlawReadStreamHeaderSeqPutIntegerEachIntoIterPutIntegerPutIntegerFlaw.EMPTY
-  coremarkerCopyInst := http3.StreamHeader.Insts.CoreMarkerCopy
-  coreconvertFromSelf_ErrorFlawInst := core.convert.FromSame
-    fictionet_codec.error.Flaw
-  parseParseInst :=
-    http3.ReadStreamHeader.Insts.Fictionet_codecParseParseStreamHeaderFlaw
-  coreconvertIntoInst := core.convert.IntoFrom (core.convert.FromSame
-    fictionet_codec.error.Flaw)
-  parseBytewiseInst :=
-    http3.ReadStreamHeader.Insts.Fictionet_codecParseBytewise
-  emitEmitInst := fictionet_codec.parse.Seq.Insts.Fictionet_codecEmitEmit
-    fictionet_proto_quic.quic.varint.PutInteger.Insts.Fictionet_codecEmitEmit
-    (fictionet_codec.emit.Each.Insts.Fictionet_codecEmitEmit
-    (core.option.IntoIter.Insts.CoreIterTraitsIteratorIterator
-    fictionet_proto_quic.quic.varint.PutInteger)
-    fictionet_proto_quic.quic.varint.PutInteger.Insts.Fictionet_codecEmitEmit)
-  parser :=
-    http3.StreamHeader.Insts.Fictionet_codecLayoutLayoutAStreamHeaderFlawReadStreamHeaderSeqPutIntegerEachIntoIterPutIntegerPutIntegerFlaw.parser
-  emitter :=
-    http3.StreamHeader.Insts.Fictionet_codecLayoutLayoutAStreamHeaderFlawReadStreamHeaderSeqPutIntegerEachIntoIterPutIntegerPutIntegerFlaw.emitter
-  size :=
-    http3.StreamHeader.Insts.Fictionet_codecLayoutLayoutAStreamHeaderFlawReadStreamHeaderSeqPutIntegerEachIntoIterPutIntegerPutIntegerFlaw.size
-  shifted :=
-    http3.StreamHeader.Insts.Fictionet_codecLayoutLayoutAStreamHeaderFlawReadStreamHeaderSeqPutIntegerEachIntoIterPutIntegerPutIntegerFlaw.shifted
-  «show» := fun {V : Type} (fictionet_codecviewViewInst :
-    fictionet_codec.view.View V) =>
-    http3.StreamHeader.Insts.Fictionet_codecLayoutLayoutAStreamHeaderFlawReadStreamHeaderSeqPutIntegerEachIntoIterPutIntegerPutIntegerFlaw.show
-    fictionet_codecviewViewInst
-  read := fictionet_codec.layout.Layout.read.default http3.StreamHeader
-    http3.StreamHeader fictionet_codec.error.Flaw http3.ReadStreamHeader
-    (fictionet_codec.parse.Seq fictionet_proto_quic.quic.varint.PutInteger
-    (fictionet_codec.emit.Each (core.option.IntoIter
-    fictionet_proto_quic.quic.varint.PutInteger)
-    fictionet_proto_quic.quic.varint.PutInteger)) fictionet_codec.error.Flaw
-}
 
 end fictionet_proto_http3

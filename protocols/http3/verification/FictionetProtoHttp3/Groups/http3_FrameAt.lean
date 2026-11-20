@@ -9,7 +9,9 @@ public import FictionetProtoQuic.Groups.quic_varint_VarInt
 public import FictionetProtoHttp3.Groups.http3_Error
 public import FictionetProtoHttp3.Groups.http3_FrameHeader
 public import FictionetProtoHttp3.Groups.http3_ReadPair
-public import FictionetProtoHttp3.Groups.http3_Settings
+public import FictionetProtoHttp3.Groups.http3_SettingList
+public import FictionetProtoHttp3.Groups.http3_ReadSettings_Insts_Fictionet_codecParseParseSettingsError_end
+public import FictionetProtoHttp3.Groups.http3_Settings_shifted
 public import FictionetProtoHttp3.Groups.http3_PriorityUpdate
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -160,9 +162,7 @@ def http3.ReadFrame.finish
         match cf2 with
         | core.ops.control_flow.ControlFlow.Continue val1 =>
           let s ← fictionet_codec.parse.Fed.found val1
-          let r2 ←
-            http3.Settings.Insts.Fictionet_codecLayoutLayoutASettingsErrorReadSettingsPutBytesError.shifted
-              s self.body
+          let r2 ← http3.Settings.shifted s self.body
           let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r2
           match cf3 with
           | core.ops.control_flow.ControlFlow.Continue val2 =>

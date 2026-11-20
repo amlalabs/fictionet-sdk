@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCodec.Groups.parse_Seq
 public import FictionetProtoQuic.Groups.quic_varint_PutInteger
 public import FictionetProtoHttp3.Groups.http3_Error
-public import FictionetProtoHttp3.Groups.http3_FrameHeader
+public import FictionetProtoHttp3.Groups.http3_Setting
 public import FictionetProtoHttp3.Groups.http3_pair_emitter
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -26,17 +26,15 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_proto_http3
-/-- [fictionet_proto_http3::http3::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::FrameHeader, fictionet_proto_http3::http3::Error, fictionet_proto_http3::http3::ReadPair<fictionet_proto_http3::http3::FrameHeader>, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_proto_quic::quic::varint::PutInteger>, fictionet_proto_http3::http3::Error> for fictionet_proto_http3::http3::FrameHeader}::emitter]:
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::emitter]:
     Source: 'protocols/http3/src/http3.rs'
     Visibility: public -/
-def
-  http3.FrameHeader.Insts.Fictionet_codecLayoutLayoutAFrameHeaderErrorReadPairFrameHeaderSeqPutIntegerPutIntegerError.emitter
-  (value : http3.FrameHeader) (s : Slice Std.U8) :
+def http3.Setting.emitter
+  (value : http3.Setting) :
   Result (core.result.Result (fictionet_codec.parse.Seq
     fictionet_proto_quic.quic.varint.PutInteger
     fictionet_proto_quic.quic.varint.PutInteger) http3.Error)
   := do
-  http3.pair_emitter http3.FrameHeader.Insts.Fictionet_proto_http3Http3Pair
-    value
+  http3.pair_emitter http3.Setting.Insts.Fictionet_proto_http3Http3Pair value
 
 end fictionet_proto_http3
