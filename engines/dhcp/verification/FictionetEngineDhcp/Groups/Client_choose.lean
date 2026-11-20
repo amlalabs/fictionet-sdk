@@ -57,6 +57,7 @@ def Client.choose
           phase := Phase.Requesting,
           xid,
           tries := 1#u64,
+          request_at := self.now,
           chosen := offer1
       } (Kind.Select xid server address)
   Client.schedule_retry coreconvertAsRefBSliceU8Inst corecloneCloneInst

@@ -90,7 +90,7 @@ theorem answer_spec (hb : AsBytes inst bytes) (hf : Faithful cl (msgOf bytes))
       have h0 : Related (msgOf bytes) c { s with candidate := none } a := by rw [hs]; exact h
       have hi0 : Inv (msgOf bytes) c { s with candidate := none } a := by rw [hs]; exact hi
       have hr0 : Reads { s with candidate := none } bytes m := by rw [hs]; exact hr
-      obtain ⟨f, sc, hfc, hl, hfa⟩ := facts_spec (cl := cl) hb _ m hd hr0
+      obtain ⟨f, sc, hfc, hl, hfa⟩ := facts_spec (cl := cl) hb _ m h0.fixed.scratch hd hr0
       have h1 := related_scratch h0 sc hl
       have hi1 := inv_scratch hi0 sc
       have hy := msgOf_yiaddr hd
@@ -205,9 +205,8 @@ theorem input_spec (hb : AsBytes inst bytes) (hf : Faithful cl (msgOf bytes))
       | Phase.Selecting =>
         match m.reading.kind with
         | fictionet_proto_dhcp.dhcp.MessageType.Offer =>
-          if m.reading.header.yiaddr = 0#u32
-          then ok { s with index := idx, scratch := sc }
-          else do
+          if DhcpEngineSpec.hostAddress (w32 m.reading.header.yiaddr)
+          then do
             let (o, self2) ← Client.word inst cl { s with index := idx, scratch := sc } m 54#u8
             match o with
             | none => ok self2
@@ -215,6 +214,7 @@ theorem input_spec (hb : AsBytes inst bytes) (hf : Faithful cl (msgOf bytes))
               let (lease, self3) ← Client.duration_option inst cl self2 m 51#u8
               let (acceptable, self4) ← Client.acceptable inst cl self3 m s1 lease
               Client.collect inst cl self4 m s1 acceptable
+          else ok { s with index := idx, scratch := sc }
         | _ => ok { s with index := idx, scratch := sc }
       | Phase.Requesting => Client.answer inst cl einst { s with index := idx, scratch := sc } e m
       | Phase.Bound => ok { s with index := idx, scratch := sc }
@@ -231,7 +231,7 @@ theorem input_spec (hb : AsBytes inst bytes) (hf : Faithful cl (msgOf bytes))
     unfold Client.input
     simp only [hx, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
     rw [hb m.payload, bind_ok, hbuild, bind_ok, hid]
-    simp only [hI, bind_ok]
+    simp only [hI, bind_ok, host_address_spec]
     cases s.phase <;> try rfl
     all_goals cases m.reading.kind <;> rfl
   rw [hgo]
@@ -261,30 +261,31 @@ theorem input_spec (hb : AsBytes inst bytes) (hf : Faithful cl (msgOf bytes))
   case Selecting =>
     have hsel : DhcpEngineSpec.actionable c a (msgOf bytes m) =
         ((msgOf bytes m).msgType == .offer && (msgOf bytes m).serverId.isSome &&
-          (msgOf bytes m).yiaddr != 0) := by
+          DhcpEngineSpec.hostAddress (msgOf bytes m).yiaddr) := by
       unfold DhcpEngineSpec.actionable
       simp [hrm', hphase, phase]
     cases hk : m.reading.kind
     case Offer =>
       have hoffer : (msgOf bytes m).msgType = .offer := by rw [hty, hk]; rfl
       have hy := msgOf_yiaddr hd
-      by_cases hy0 : m.reading.header.yiaddr = 0#u32
+      by_cases hy0 : DhcpEngineSpec.hostAddress (w32 m.reading.header.yiaddr) = false
       · refine ⟨_, by simp [hy0], a, .discard a _ ?_, h1, hfr1⟩
         rw [hsel, hy, hy0]
-        simp [w32_zero]
+        simp
+      have hy1 : DhcpEngineSpec.hostAddress (w32 m.reading.header.yiaddr) = true := by
+        simpa using hy0
       obtain ⟨w, sc2, hw, hl2, hwv⟩ := word_spec (cl := cl) hb _ m 54#u8 hr1
       have hsid : (msgOf bytes m).serverId = w.map w32 := by
         rw [hwv, msgOf_serverId hd, ← wireOf_opts, addrOpt_wordOf _ _ (by decide)]
         rfl
-      have hy0' : (msgOf bytes m).yiaddr ≠ 0 := by
+      have hy0' : DhcpEngineSpec.hostAddress (msgOf bytes m).yiaddr = true := by
         rw [hy]
-        intro h0
-        exact hy0 ((w32_eq_iff _ _).mp (h0.trans w32_zero.symm))
+        exact hy1
       have h2 := related_scratch h1 sc2 hl2
       have hr2 := hr1.scratch sc2 hl2
       cases w with
       | none =>
-        refine ⟨_, by simp [hy0, hw], a, .discard a _ ?_, h2,
+        refine ⟨_, by simp [hy1, hw], a, .discard a _ ?_, h2,
           hfr1.trans (Frame.of_eq rfl rfl (Or.inl rfl))⟩
         rw [hsel, hsid]
         simp
@@ -308,7 +309,7 @@ theorem input_spec (hb : AsBytes inst bytes) (hf : Faithful cl (msgOf bytes))
           simpa using h'
         obtain ⟨s', hs', hr', hra, hch, hfacts⟩ := collect_spec (inst := inst) (cl := cl) h4
           hi.within.1 hcap m srv (DhcpEngineSpec.acceptableOffer c (msgOf bytes m))
-        refine ⟨s', by simp [hy0, hw, hdo, hac, hs'], _, .offer a _ ?_ hphase, hr', ?_⟩
+        refine ⟨s', by simp [hy1, hw, hdo, hac, hs'], _, .offer a _ ?_ hphase, hr', ?_⟩
         · rw [hsel, hsid]
           simp [hoffer, hy0']
         · refine ⟨hra, fun hf0 => hfacts (hfr1.facts hf0)

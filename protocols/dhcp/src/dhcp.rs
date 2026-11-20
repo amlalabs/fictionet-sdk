@@ -191,16 +191,11 @@ impl MessageType {
 
     /// Whether a client sends this type (RFC 2131 §3), so its 'op' is
     /// BOOTREQUEST.
+    #[must_use]
     pub const fn from_client(self) -> bool {
         match self {
-            Self::Discover => true,
-            Self::Request => true,
-            Self::Decline => true,
-            Self::Release => true,
-            Self::Inform => true,
-            Self::Offer => false,
-            Self::Ack => false,
-            Self::Nak => false,
+            Self::Discover | Self::Request | Self::Decline | Self::Release | Self::Inform => true,
+            Self::Offer | Self::Ack | Self::Nak => false,
         }
     }
 }
@@ -541,6 +536,7 @@ impl Message {
     /// Whether 'op' agrees with the message type: BOOTREQUEST from
     /// clients, BOOTREPLY from servers (RFC 2131 §3). A reading where it
     /// does not has the deviation `opMismatch`.
+    #[must_use]
     pub const fn direction_ok(&self) -> bool {
         (self.header.op == 1) == self.kind.from_client()
     }
@@ -820,10 +816,11 @@ pub fn option(bytes: &[u8], overload: Overload, code: u8, out: &mut [u8]) -> Val
 }
 
 /// Where every option's value is in one payload, from one pass over its
-/// option areas (RFC 2131 §4.1, RFC 3396 §5): for each code, its instances
-/// counted up to two, and the position and length of the first. A value of
-/// one instance is read where it is; only a value split over several
-/// instances (RFC 3396 §7) is gathered, by `option`.
+/// option areas (RFC 2131 §4.1, RFC 3396 §5).
+///
+/// For each code: its instances counted up to two, and the position and
+/// length of the first. A value of one instance is read where it is; only a
+/// value split over several instances (RFC 3396 §7) is gathered, by `option`.
 #[derive(Clone, Debug)]
 pub struct Index {
     count: [u8; 256],
@@ -839,6 +836,7 @@ impl Default for Index {
 
 impl Index {
     /// An index of no instances.
+    #[must_use]
     pub const fn new() -> Self {
         Self {
             count: [0; 256],
@@ -849,7 +847,7 @@ impl Index {
 
     /// One more instance of `code`, its value the `len` octets from `at`.
     /// `at` is below 65536 and `len` below 256.
-    fn note(&mut self, code: u8, at: usize, len: usize) {
+    const fn note(&mut self, code: u8, at: usize, len: usize) {
         let i = code as usize;
         if self.count[i] == 0 {
             self.count[i] = 1;
@@ -862,7 +860,7 @@ impl Index {
 
     /// The instances of the area `bytes[start..end]`, in the order they
     /// come. `end` is at most `bytes.len()`.
-    fn area(&mut self, bytes: &[u8], start: usize, end: usize) {
+    const fn area(&mut self, bytes: &[u8], start: usize, end: usize) {
         let mut at = start;
         let mut going = true;
         while going {
@@ -884,7 +882,7 @@ impl Index {
     /// Indexes a payload `decode` read with `overload`: the options field,
     /// then 'file', then 'sname' when they hold options. A payload `decode`
     /// rejects for its size indexes as no instances.
-    pub fn build(&mut self, bytes: &[u8], overload: Overload) {
+    pub const fn build(&mut self, bytes: &[u8], overload: Overload) {
         self.count = [0; 256];
         if bytes.len() < MIN_MESSAGE {
             return;
@@ -899,6 +897,14 @@ impl Index {
         if overload.sname() {
             self.area(bytes, SNAME_AT, FILE_AT);
         }
+    }
+
+    /// Whether the indexed payload has an instance of option `code`, so
+    /// that `locate` does not find it `Absent`: one table read, with no
+    /// look at the payload.
+    #[must_use]
+    pub const fn has(&self, code: u8) -> bool {
+        self.count[code as usize] != 0
     }
 }
 
