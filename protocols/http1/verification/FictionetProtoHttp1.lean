@@ -46,8 +46,8 @@ public import FictionetProtoHttp1.Groups.http1_class_WordByte
 public import FictionetProtoHttp1.Groups.http1_class_NotCrLf
 public import FictionetProtoHttp1.Groups.http1_class_NotLf
 public import FictionetProtoHttp1.Groups.http1_class_NotSp
-public import FictionetProtoHttp1.Groups.http1_class_is_name_byte
-public import FictionetProtoHttp1.Groups.http1_class_is_path_byte
+public import FictionetProtoHttp1.Groups.http1_class_NAME
+public import FictionetProtoHttp1.Groups.http1_class_PATH
 public import FictionetProtoHttp1.Groups.http1_class_PathByte
 public import FictionetProtoHttp1.Groups.http1_class_QueryByte
 public import FictionetProtoHttp1.Groups.http1_class_spaces_loop

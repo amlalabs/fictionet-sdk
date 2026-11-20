@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.ascii_Class
-public import FictionetProtoHttp1.Groups.http1_class_is_path_byte
+public import FictionetProtoHttp1.Groups.http1_class_PATH
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

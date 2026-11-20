@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_class_at
 public import FictionetProtoHttp1.Groups.http1_class_is_digit
 public import FictionetProtoHttp1.Groups.http1_class_is_hex
-public import FictionetProtoHttp1.Groups.http1_class_is_name_byte
+public import FictionetProtoHttp1.Groups.http1_class_NAME
 public import FictionetProtoHttp1.Groups.http1_uri_Lead
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
