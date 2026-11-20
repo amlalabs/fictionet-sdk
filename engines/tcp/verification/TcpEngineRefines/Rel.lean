@@ -129,13 +129,11 @@ premise (`Rel.positions` at the event's start); a step keeps them by the
 machine's margin (`TcpSpec.positions_step`, audit D2). -/
 export TcpSpec (Positions)
 
-/-- A payload whose length fields count exactly the octets its view shows:
-true of every segment the engine builds (a range inside its buffer, or a
-short copy). Each part fits a `usize`; their sum need not, so the engine
-reads the whole length wide (`Payload::wide_len`). -/
+/-- A payload whose length field counts exactly the octets its view shows:
+true of every segment the engine builds (a range inside its buffer, or no
+range). -/
 def PayloadExact (view : B → Slice U8) (p : types.Payload B) : Prop :=
-  (OctetsProofs.length p.first).val = (octets view p.first).length ∧
-  (OctetsProofs.length p.second).val = (octets view p.second).length
+  (OctetsProofs.length (payloadOctets p)).val = (payload view p).length
 
 /-- A segment before `decorate`: no SACK option yet. -/
 def Raw (p : types.Segment B) : Prop :=
@@ -179,11 +177,10 @@ structure Body (W : World B S) (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORD
   /-- The retained SYN's payload is exact (audit D6): a reset answering it
   reads its length (`reset_reply_spec`). -/
   retainedExact : ∀ x, s.retained_syn = some x → PayloadExact W.view x.payload
-  /-- The retained SYN arrived clipped: both pieces of its payload lie
-  inside their buffers (`receive_data` reads it when the handshake
+  /-- The retained SYN arrived clipped: its payload's range lies inside
+  its buffer (`receive_data` reads it when the handshake
   completes). -/
-  retainedFormed : ∀ x, s.retained_syn = some x →
-    Formed W.view x.payload.first ∧ Formed W.view x.payload.second
+  retainedFormed : ∀ x, s.retained_syn = some x → Formed W.view (payloadOctets x.payload)
   /-- RFC 9293 sections 3.7.1 and 3.9.2.1: the world's option costs. -/
   options : t.ipOptionOctets = W.optionOctets
   /-- `valid` makes the retransmission queue `SENT` entries long. -/

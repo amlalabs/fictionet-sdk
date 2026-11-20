@@ -341,8 +341,8 @@ theorem take_syn_mid (W : World B S)
               obtain ⟨base, text, rv, sv, hu, hu2, htext, c⟩ := m1.body.send
               exact ⟨base, text, rv, sv, hu, hu2, htext, ⟨c.cursor, c.packed, c.fin, c.quiet⟩⟩
             retained := by simp only [synTaken, Option.map_some, hpv]
-            retainedExact := fun x hx => by cases hx; exact clip'.2.2
-            retainedFormed := fun x hx => by cases hx; exact ⟨clip'.1, clip'.2.1⟩ }
+            retainedExact := fun x hx => by cases hx; exact clip'.2
+            retainedFormed := fun x hx => by cases hx; exact clip'.1 }
         outlets := ⟨o.ip, o.user⟩
         frame := ⟨f.pair, f.ipCapacity, f.userCapacity, f.batchReserve, f.choice, f.serves, f.recv,
           f.deferFits⟩

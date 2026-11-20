@@ -3,12 +3,11 @@
 //! `FromTcp`; a Path MTU goes up once, for its path, and the host tells
 //! the path's connections).
 
-use fictionet_core::byte_stream::octets::Octets;
 use fictionet_core::endpoints::Ip;
 use fictionet_engine_ip as ip;
 use fictionet_engine_ip::Buffer;
 use fictionet_engine_tcp::host::{Incoming, IpInput, IpOutput, SocketPair};
-use fictionet_engine_tcp::{Arrival, IpOutput as Request, Outgoing, Payload, Segment};
+use fictionet_engine_tcp::{Arrival, IpOutput as Request, Outgoing, Payload, Segment, piece_of};
 
 use crate::{DropReason, IpTransport, core_address, ip_address, wire};
 
@@ -34,7 +33,7 @@ impl<B: Buffer, V: Ip, const P: usize, const H: usize> IpTransport<B, V, P, H> {
             }
         };
         let start = d.payload.span.start + decoded.data;
-        let data = Octets::new(d.payload.buf.clone()).part(start, d.payload.span.end);
+        let data = piece_of(d.payload.buf.clone(), start, d.payload.span.end);
         let broadcast = match &d.spec_dest {
             Some(a) => !a.same(&d.destination),
             None => true,
@@ -112,9 +111,8 @@ impl<B: Buffer, V: Ip, const P: usize, const H: usize> IpTransport<B, V, P, H> {
                 return None;
             }
         };
-        let first = o.segment.payload.first.bytes();
-        let second = o.segment.payload.second.bytes();
-        let length = wire::HEADER + options + first.len() + second.len();
+        let text = o.segment.payload.bytes();
+        let length = wire::HEADER + options + text.len();
         if length > wire::max_segment(!pair.remote.address.is_v4()) {
             self.drop_for(DropReason::Unencodable);
             return None;
@@ -127,8 +125,7 @@ impl<B: Buffer, V: Ip, const P: usize, const H: usize> IpTransport<B, V, P, H> {
             length,
             &header,
             area,
-            first,
-            second,
+            text,
         );
         let [c0, c1] = sum.to_be_bytes();
         header[16] = c0;
@@ -136,8 +133,7 @@ impl<B: Buffer, V: Ip, const P: usize, const H: usize> IpTransport<B, V, P, H> {
         let mut draft = B::draft(length);
         B::write(&mut draft, 0, &header);
         B::write(&mut draft, wire::HEADER, area);
-        B::write(&mut draft, wire::HEADER + options, first);
-        B::write(&mut draft, wire::HEADER + options + first.len(), second);
+        B::write(&mut draft, wire::HEADER + options, text);
         let bytes = B::seal(draft);
         Some(ip::Send {
             source: ip_address(&pair.local.address),

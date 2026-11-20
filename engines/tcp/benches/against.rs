@@ -53,7 +53,7 @@ use fictionet_core::byte_stream::octets::Octets;
 use fictionet_core::{Down, Piece, SM, Source, Time, Up};
 use fictionet_engine_tcp::{
     Arrival, Below, Command, Config, IpOutput, Notice, Options, Payload, Route, SackBlock, Segment,
-    Services, State, Tcp, flags,
+    Services, State, Tcp, flags, piece_of,
 };
 use fictionet_proto_ip::ip::{Ipv4, PutIpv4, ReadIpv4};
 use fictionet_proto_tcp::tcp::Header;
@@ -143,7 +143,7 @@ impl Case {
         let payload = if text == 0 {
             Payload::empty()
         } else {
-            Payload::one(Octets::new(Buf(Pooled::copy_of(&vec![55; text]))))
+            Payload::one(Piece::new(Buf(Pooled::copy_of(&vec![55; text]))))
         };
         Some(Segment {
             seq,
@@ -353,9 +353,7 @@ fn encode(p: Segment<Buf>, from_client: bool) -> Packet {
     let (header_len, done) = h.emitter(options).unwrap().emit(&mut bytes[20..]);
     assert!(done);
     let at = 20 + header_len;
-    let first = p.payload.first.bytes();
-    bytes[at..at + first.len()].copy_from_slice(first);
-    bytes[at + first.len()..].copy_from_slice(p.payload.second.bytes());
+    bytes[at..].copy_from_slice(p.payload.bytes());
     let check = checksum(&bytes[20..]);
     bytes[36..38].copy_from_slice(&check.to_be_bytes());
     packet
@@ -417,7 +415,7 @@ fn decode(bytes: Packet) -> (Segment<Buf>, bool) {
     let payload = if end == bytes.len() {
         Payload::empty()
     } else {
-        let octets = Octets::new(Buf(bytes)).part(end, ip.payload_length as usize + 20);
+        let octets = piece_of(Buf(bytes), end, ip.payload_length as usize + 20);
         Payload::one(octets)
     };
     (
@@ -1369,8 +1367,7 @@ fn exercise_control(input: &mut ControlInput, case: Control) {
     let mut packets = 0;
     while let Some(Down(output)) = Source::<Down<IpOutput<Buf>>>::next(&mut *input.engine) {
         if let IpOutput::Send(packet) = output {
-            assert_eq!(packet.segment.payload.first.bytes(), [91]);
-            assert!(packet.segment.payload.second.bytes().is_empty());
+            assert_eq!(packet.segment.payload.bytes(), [91]);
             packets += 1;
         }
     }

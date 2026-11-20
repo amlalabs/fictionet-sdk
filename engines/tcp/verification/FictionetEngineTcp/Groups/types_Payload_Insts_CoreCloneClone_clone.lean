@@ -3,8 +3,6 @@ module
 public import Aeneas
 public import FictionetCore.Groups.piece_Piece_Insts_CoreCloneClone_clone
 public import FictionetEngineTcp.Groups.types_Payload
-public import FictionetEngineTcp.Groups.types_SackBlock
-public import FictionetEngineTcp.Groups.types_Options_Insts_CoreCloneClone_clone
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -30,39 +28,12 @@ def types.Payload.Insts.CoreCloneClone.clone
   (self : types.Payload B) :
   Result (types.Payload B)
   := do
-  let o ←
-    fictionet_core.byte_stream.octets.Octets.Insts.CoreCloneClone.clone
-      corecloneCloneInst self.first
-  let o1 ←
-    fictionet_core.byte_stream.octets.Octets.Insts.CoreCloneClone.clone
-      corecloneCloneInst self.second
-  ok { first := o, second := o1 }
-
-/-- [fictionet_engine_tcp::types::{impl core::clone::Clone for fictionet_engine_tcp::types::Segment<B>}::clone]:
-    Source: 'engines/tcp/src/types.rs'
-    Visibility: public -/
-def types.Segment.Insts.CoreCloneClone.clone
-  {B : Type _} (corecloneCloneInst : core.clone.Clone B)
-  (self : types.Segment B) :
-  Result (types.Segment B)
-  := do
-  let i ← lift (core.clone.impls.CloneU32.clone self.seq)
-  let i1 ← lift (core.clone.impls.CloneU32.clone self.ack)
-  let i2 ← lift (core.clone.impls.CloneU8.clone self.flags)
-  let i3 ← lift (core.clone.impls.CloneU16.clone self.window)
-  let i4 ← lift (core.clone.impls.CloneU16.clone self.urgent)
-  let o ← types.Options.Insts.CoreCloneClone.clone self.options
-  let p ←
-    types.Payload.Insts.CoreCloneClone.clone corecloneCloneInst self.payload
-  ok
-    {
-      seq := i,
-      ack := i1,
-      flags := i2,
-      window := i3,
-      urgent := i4,
-      options := o,
-      payload := p
-    }
+  match self.range with
+  | none => ok { range := none }
+  | some range =>
+    let p ←
+      fictionet_core.piece.Piece.Insts.CoreCloneClone.clone corecloneCloneInst
+        range
+    ok { range := (some p) }
 
 end fictionet_engine_tcp

@@ -125,7 +125,7 @@ the spec's after `receiveText`'s retain and drain. -/
 theorem text_fast (W : World B S)
     (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) {t : TcpSpec.Tcb}
     (b : Body W s t) (pf : t.peerFin = false) (p : types.Segment B)
-    (f1 : Formed W.view p.payload.first) (f2 : Formed W.view p.payload.second)
+    (f : Formed W.view (payloadOctets p.payload))
     (first low high budget : U64)
     (hfv : (first.val : Int) = segStart t (segment W.view p) + 2 ^ 32)
     (hlv : (low.val : Int) = max (segStart t (segment W.view p)) t.rcvNext + 2 ^ 32)
@@ -155,7 +155,7 @@ theorem text_fast (W : World B S)
   have hcap := b.recvFits
   have hlow : (low.val : Int) = t.rcvNext + 2 ^ 32 := by rw [hl]; exact hrn
   have hbud : budget.val = t.receiveCapacity - t.ready.length := by rw [hbv, hheld]; simp
-  obtain ⟨c, w', happ, hcv, sh', re', -, -, ry', nx', hl'⟩ := append_text_spec W s p f1 f2 sh
+  obtain ⟨c, w', happ, hcv, sh', re', -, -, ry', nx', hl'⟩ := append_text_spec W s p f sh
     wv.runs h0 first low high budget (by omega) (by rw [← hdata]; omega)
     (by have := sh.ready_le; rw [hbud, hready]; omega)
   have hfd := fresh_drain t seg hheld hs
@@ -238,7 +238,7 @@ theorem text_general (W : World B S)
     (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) {t : TcpSpec.Tcb}
     (b : Body W s t) (pos : Positions t) (wf : t.WindowWf) (pf : t.peerFin = false)
     (p : types.Segment B)
-    (f1 : Formed W.view p.payload.first) (f2 : Formed W.view p.payload.second)
+    (f : Formed W.view (payloadOctets p.payload))
     (first low high budget : U64)
     (hfv : (first.val : Int) = segStart t (segment W.view p) + 2 ^ 32)
     (hlv : (low.val : Int) = max (segStart t (segment W.view p)) t.rcvNext + 2 ^ 32)
@@ -283,9 +283,8 @@ theorem text_general (W : World B S)
   have hrl := sh.ready_le
   have hcapv : t.receiveCapacity = s.tcb.receive_capacity.val := r.receiveCapacity.symm
   -- `retain_text` over the bounds.
-  obtain ⟨w2, hret, sh2, re2, st2, rd2, bits2, bytes2⟩ := retain_text_spec W s p f1 f2 sh wv.runs
+  obtain ⟨w2, hret, sh2, re2, st2, rd2, bits2, bytes2⟩ := retain_text_spec W s p f sh wv.runs
     first low high budget (by omega) (by omega) (by omega) (by rw [← hdata]; omega)
-    (by rw [hbv, hcapv, hready, hheld])
   have perm := retain_view s.window w2 t seg sh wv.held hnext first.val low.val high.val budget.val
     hfv hlv hhv hbv (by omega) st2 rd2 bits2 bytes2
   set H := TcpSpec.retainText t seg with hH

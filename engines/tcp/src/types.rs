@@ -2,7 +2,8 @@
 //! commands from the application, and what the engine gives each of them.
 //! Each type mirrors one of TcpEngineSpec's (named in its comment).
 
-use fictionet_core::byte_stream::octets::{Octets, Short};
+use fictionet_core::byte_stream::octets::Octets;
+use fictionet_core::{Piece, Source};
 
 /// RFC 9293 section 3.3.2, with application admission before passive OPEN
 /// (`TcpSpec.State`).
@@ -90,55 +91,70 @@ impl Default for Options {
     }
 }
 
-/// The octets of a segment: an owned range and, when the text crosses
-/// from one application write to the next, the start of the next one. No
-/// octet is copied to build it.
-#[derive(Clone)]
+/// The octets of a segment: one range of a buffer the world made, or none.
+/// No octet is copied to build it from one application write; text that
+/// crosses from one write to the next is copied into one buffer the world
+/// gives (`Ranges::span`). One range and no octets held in place keep a
+/// segment small, so the engine moves it with a few register stores
+/// rather than a call to `memmove`.
 pub struct Payload<B> {
-    pub first: Octets<B>,
-    pub second: Octets<B>,
+    pub range: Option<Piece<B>>,
+}
+
+/// The octets from `start` up to `end` of `bytes`, sharing the buffer
+/// (`Octets::part` of a whole buffer).
+pub fn piece_of<B: AsRef<[u8]>>(bytes: B, start: usize, end: usize) -> Piece<B> {
+    let mut range = Piece::new(bytes);
+    Source::<u8>::skip(&mut range, start);
+    let length = if start < end { end - start } else { 0 };
+    range.truncate(length);
+    range
 }
 
 impl<B: AsRef<[u8]>> Payload<B> {
     /// No octets.
-    pub fn empty() -> Self {
-        Self {
-            first: Octets::Short(Short::new()),
-            second: Octets::Short(Short::new()),
-        }
+    pub const fn empty() -> Self {
+        Self { range: None }
     }
 
     /// One owned range.
-    pub fn one(octets: Octets<B>) -> Self {
-        Self {
-            first: octets,
-            second: Octets::Short(Short::new()),
-        }
+    pub const fn one(range: Piece<B>) -> Self {
+        Self { range: Some(range) }
     }
 
     /// How many octets.
-    pub fn len(&self) -> usize {
-        self.first.len() + self.second.len()
+    pub const fn len(&self) -> usize {
+        match &self.range {
+            Some(range) => range.len(),
+            None => 0,
+        }
     }
 
-    /// How many octets, in a width the sum of the two parts always fits.
-    /// The engine reads this one: each part fits a `usize`, their sum need
-    /// not.
-    pub fn wide_len(&self) -> u128 {
-        self.first.len() as u128 + self.second.len() as u128
+    /// How many octets, in the width the engine's length sums use.
+    pub const fn wide_len(&self) -> u128 {
+        self.len() as u128
     }
 
     /// Whether there are none.
-    pub fn is_empty(&self) -> bool {
-        self.first.is_empty() & self.second.is_empty()
+    pub const fn is_empty(&self) -> bool {
+        self.len() == 0
     }
 
-    /// Makes each part's `len` the count of its octets, keeping the
-    /// octets (`Octets::normalize_bounds`). The engine calls it on every
-    /// payload it is given.
+    /// The octets.
+    pub fn bytes(&self) -> &[u8] {
+        match &self.range {
+            Some(range) => range.as_ref(),
+            None => &[],
+        }
+    }
+
+    /// Puts the range inside its buffer, keeping the octets
+    /// (`Piece::normalize_bounds`). The engine calls it on every payload
+    /// it is given.
     pub fn normalize_bounds(&mut self) {
-        self.first.normalize_bounds();
-        self.second.normalize_bounds();
+        if let Some(range) = &mut self.range {
+            range.normalize_bounds();
+        }
     }
 }
 
@@ -340,6 +356,18 @@ impl<B: Clone> Clone for Outgoing<B> {
             source_route: self.source_route,
             ecn: self.ecn,
             path_mtu_limit: self.path_mtu_limit,
+        }
+    }
+}
+
+impl<B: Clone> Clone for Payload<B> {
+    /// A second owner of the same range.
+    fn clone(&self) -> Self {
+        Self {
+            range: match &self.range {
+                Some(range) => Some(range.clone()),
+                None => None,
+            },
         }
     }
 }
