@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.view_Name
-public import FictionetProtoHttp3.Groups.http3_FrameHeader
-public import FictionetProtoHttp3.Groups.http3_pair_size
+public import FictionetProtoHttp3.Groups.http3_PriorityUpdate
+public import FictionetProtoHttp3.Groups.http3_Frame_wire_size
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -25,17 +25,16 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_proto_http3
-/-- [fictionet_proto_http3::http3::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::FrameHeader, fictionet_proto_http3::http3::Error, fictionet_proto_http3::http3::ReadPair<fictionet_proto_http3::http3::FrameHeader>, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_proto_quic::quic::varint::PutInteger>, fictionet_proto_http3::http3::Error> for fictionet_proto_http3::http3::FrameHeader}::show]:
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Frame}::show]:
     Source: 'protocols/http3/src/http3.rs'
     Visibility: public -/
-def
-  http3.FrameHeader.Insts.Fictionet_codecLayoutLayoutAFrameHeaderErrorReadPairFrameHeaderSeqPutIntegerPutIntegerError.show
+def http3.Frame.show
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
-  (value : http3.FrameHeader) («name» : fictionet_codec.view.Name)
+  (value : http3.Frame) («name» : fictionet_codec.view.Name)
   («at» : Std.Usize) (bytes : Slice Std.U8) (view : V) :
   Result V
   := do
-  http3.show_pair http3.FrameHeader.Insts.Fictionet_proto_http3Http3Pair
-    fictionet_codecviewViewInst value «name» «at» bytes view
+  http3.Frame.show_fields fictionet_codecviewViewInst value «name» «at»
+    bytes view
 
 end fictionet_proto_http3

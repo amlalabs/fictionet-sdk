@@ -7,9 +7,6 @@ open scoped Modbus
 
 namespace ModbusDiagnosticRequest
 
-local notation "UL" => layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
-  parse.Be.Insts.Fictionet_codecParseEndian
-
 def counterView : modbus.DiagnosticCounter → Modbus.DiagCounter
   | .BusMessage => .busMessage
   | .BusCommunicationError => .busCommunicationError
@@ -211,15 +208,18 @@ theorem read_diagnostic_request_spec (data : Slice U8) :
     · have hn2 : ¬Slice.len data < 2#usize := hs
       have hlen : 2 ≤ data.val.length := by omega
       simp only [hn2, ↓reduceIte]
-      rw [ModbusRecordRead.u16_be_read_eq data, ite_eq_left_of_eq_true _ _ (eq_true hlen), bind_ok]
+      rw [ModbusRecordRead.split2_eq data hlen, bind_ok]
+      simp only [Pz.u16_get, bind_ok]
       change ∃ result, (do
-        let o1 ← modbus.diagnostic_subfunction (ModbusHeader.field16 data.val 0)
+        let o1 ← modbus.diagnostic_subfunction
+          (core.num.U16.from_be_bytes (ModbusHeader.arr2 data.val 0))
         match o1 with
         | none => ok (core.result.Result.Err modbus.DiagnosticRequestError.ReservedSubfunction)
         | some sub => do
             let s ← parse.rest data 2#usize
             modbus.diagnostic_data sub s (Slice.len data)) = ok result ∧
         view data result = ModbusReadSpec.diagnostic data.val
+      rw [ModbusRecordRead.from_be_arr2 data.val hlen]
       obtain ⟨o, ho, hv⟩ := diagnostic_subfunction_spec (ModbusHeader.field16 data.val 0)
       rw [ho, bind_ok]
       obtain ⟨b1, b0, tail, he⟩ : ∃ b1 b0 tail, data.val = b1 :: b0 :: tail := by

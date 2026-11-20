@@ -37,11 +37,9 @@ axiom core.option.IntoIter.Insts.CoreIterTraitsIteratorIterator.next
     Name pattern: [core::iter::traits::iterator::Iterator<core::option::IntoIter<@A>, @A>] -/
 @[reducible, rust_trait_impl
   "core::iter::traits::iterator::Iterator<core::option::IntoIter<@A>, @A>"]
-impl_def core.option.IntoIter.Insts.CoreIterTraitsIteratorIterator (A : Type _)
-  : core.iter.traits.iterator.Iterator (core.option.IntoIter A) A := {
+def core.option.IntoIter.Insts.CoreIterTraitsIteratorIterator (A : Type _) :
+  core.iter.traits.iterator.Iterator (core.option.IntoIter A) A := {
   next := core.option.IntoIter.Insts.CoreIterTraitsIteratorIterator.next
-  enumerate := core.iter.traits.iterator.Iterator.enumerate.trait_default
-    (core.option.IntoIter.Insts.CoreIterTraitsIteratorIterator A)
 }
 
 end fictionet_proto_http3
