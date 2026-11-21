@@ -1,0 +1,600 @@
+import LinkProtoSpec
+
+/-
+# Link layer: station rules from the standards
+
+Written from the standards' text alone, with no reference to any
+implementation. `LinkProtoSpec` states the wire: frames, packets, message
+validity and what a sender may put in the fields. This file states the
+rules the standards give over a station's own tables and lifetimes: RFC
+826's translation table, the on-link and routing effects of a received
+Neighbor Discovery message, address lifetimes, which next hops address
+resolution may run on, which received packets are authenticated, and what
+a disabled interface does. Names are relative to `Link`.
+
+| Standard section | MUST or MUST NOT obligation | Definition |
+| --- | --- | --- |
+| RFC 826, Packet Generation | A missing translation produces a broadcast request with the station's source fields and target protocol address | `Arp.IsRequest`, `Arp.Resolves`, `Arp.EthRequestEncodes` |
+| RFC 826, Packet Reception | Check supported spaces; merge before target and opcode tests; add targeted sender; swap fields and unicast replies | `Arp.receive`, `Arp.Receives`, `Arp.EthReplyEncodes` |
+| RFC 4861 4.6.2, 6.3.4 | L clear conveys no off-link conclusion and preserves prior on-link status; L set installs, refreshes or removes | `Nd.onLinkUpdate`, `Nd.OnLinkEffects`, `Nd.ReceivesWithOnLink` |
+| RFC 4861 9 | Absent options cause no update; options are processed independently, in any order | `Nd.OnLinkEffects`, `Nd.ReceivesWithOnLink` |
+| RFC 4861 8.2 | Routers preserve routing tables on Redirect receipt | `Nd.ReceivesWithRoutes` |
+| RFC 4861 5.2 | On-link prefix matching | `Nd.matchesPrefix` |
+| RFC 4861 4.6.2, 6.3.5; RFC 4862 5.5.3 | Lifetimes in seconds, infinity never expiring; a lifetime ends at its deadline | `Nd.Expiry`, `Nd.expiration`, `Nd.alive`, `Nd.remaining` |
+| RFC 4862 5.5.3 c) | A prefix whose preferred lifetime exceeds its valid lifetime is ignored | `Nd.lifetimeLe` |
+| RFC 4862 5.5.3 e) | The two-hour rule for the valid lifetime of an autoconfigured address, with the authenticated exception | `Nd.updatedValid` |
+| RFC 4861 7.2.2; RFC 4291 2.5.2 | Address resolution is never performed on a multicast address, and the unspecified address is no neighbor's | `Nd.unspecified`, `Nd.resolvableHop` |
+| RFC 4861 11.2; RFC 4862 5.5.3; RFC 8200 4; RFC 4302 3.4; RFC 4303 3.4 | A received ND packet is authenticated exactly when the security provider opened AH or ESP protection in its actual Next Header chain | `Nd.Opened` |
+| RFC 4862 5.4.5 | An interface whose IP operation is disabled sends no IP packet and silently drops every IP packet received | `Nd.IpDisabled` |
+-/
+
+namespace Link
+
+/-! ## RFC 826 station model
+
+RFC 826's own statement of Packet Generation and Packet Reception over a
+translation table, for any hardware and protocol space. Table aging is not
+RFC 826's: "The implementation of these is outside the scope of this
+protocol". A station that speaks no protocol discards every packet ("Do I
+speak the protocol in ar$pro?"). `receive` is a function of the station,
+the table and the packet: the algorithm has no step that drops a packet for
+lack of storage. -/
+
+namespace Arp
+
+/-
+RFC 826, verbatim:
+
+Packet Generation:
+------------------
+
+As a packet is sent down through the network layers, routing
+determines the protocol address of the next hop for the packet
+and on which piece of hardware it expects to find the station
+with the immediate target protocol address.  In the case of the
+10Mbit Ethernet, address resolution is needed and some lower
+layer (probably the hardware driver) must consult the Address
+Resolution module (perhaps implemented in the Ethernet support
+module) to convert the <protocol type, target protocol address>
+pair to a 48.bit Ethernet address.  The Address Resolution module
+tries to find this pair in a table.  If it finds the pair, it
+gives the corresponding 48.bit Ethernet address back to the
+caller (hardware driver) which then transmits the packet.  If it
+does not, it probably informs the caller that it is throwing the
+packet away (on the assumption the packet will be retransmitted
+by a higher network layer), and generates an Ethernet packet with
+a type field of ether_type$ADDRESS_RESOLUTION.  The Address
+Resolution module then sets the ar$hrd field to
+ares_hrd$Ethernet, ar$pro to the protocol type that is being
+resolved, ar$hln to 6 (the number of bytes in a 48.bit Ethernet
+address), ar$pln to the length of an address in that protocol,
+ar$op to ares_op$REQUEST, ar$sha with the 48.bit ethernet address
+of itself, ar$spa with the protocol address of itself, and ar$tpa
+with the protocol address of the machine that is trying to be
+accessed.  It does not set ar$tha to anything in particular,
+because it is this value that it is trying to determine.  It
+could set ar$tha to the broadcast address for the hardware (all
+ones in the case of the 10Mbit Ethernet) if that makes it
+convenient for some aspect of the implementation.  It then causes
+this packet to be broadcast to all stations on the Ethernet cable
+originally determined by the routing mechanism.
+
+Packet Reception:
+-----------------
+
+When an address resolution packet is received, the receiving
+Ethernet module gives the packet to the Address Resolution module
+which goes through an algorithm similar to the following.
+Negative conditionals indicate an end of processing and a
+discarding of the packet.
+
+?Do I have the hardware type in ar$hrd?
+Yes: (almost definitely)
+  [optionally check the hardware length ar$hln]
+  ?Do I speak the protocol in ar$pro?
+  Yes:
+    [optionally check the protocol length ar$pln]
+    Merge_flag := false
+    If the pair <protocol type, sender protocol address> is
+        already in my translation table, update the sender
+        hardware address field of the entry with the new
+        information in the packet and set Merge_flag to true.
+    ?Am I the target protocol address?
+    Yes:
+      If Merge_flag is false, add the triplet <protocol type,
+          sender protocol address, sender hardware address> to
+          the translation table.
+      ?Is the opcode ares_op$REQUEST?  (NOW look at the opcode!!)
+      Yes:
+        Swap hardware and protocol fields, putting the local
+            hardware and protocol addresses in the sender fields.
+        Set the ar$op field to ares_op$REPLY
+        Send the packet to the (new) target hardware address on
+            the same hardware on which the request was received.
+-/
+
+/-- A station as reception sees it. -/
+structure Station where
+  /-- The hardware type it has ("Do I have the hardware type in ar$hrd?"). -/
+  hrd : Nat
+  /-- Its own hardware address. -/
+  hw : Bytes
+  /-- The protocols it speaks, each with its own address in that protocol
+  ("Do I speak the protocol in ar$pro?", "Am I the target protocol
+  address?"). -/
+  addrs : List (Nat × Bytes)
+
+/-- A translation table entry: <protocol type, sender protocol address,
+sender hardware address>. -/
+structure Entry where
+  pro : Nat
+  spa : Bytes
+  sha : Bytes
+deriving DecidableEq, Repr
+
+abbrev Table := List Entry
+
+/-- The checks RFC 826 leaves optional: "[optionally check the hardware
+length ar$hln]" and "[optionally check the protocol length ar$pln]". A
+receiver chooses each. -/
+structure OptionalChecks where
+  hln : Bool
+  pln : Bool
+
+/-- A reply the station sends, with the hardware address it goes to. -/
+structure Reply where
+  /-- "Send the packet to the (new) target hardware address on the same
+  hardware on which the request was received." -/
+  toHw : Bytes
+  packet : Packet
+deriving DecidableEq, Repr
+
+/-- The reception algorithm ("Packet Reception"), with the optional checks
+chosen. Every negative answer ends processing and discards the packet.
+The reply is the request with the fields swapped, as the RFC says. If a
+receiver skipped the ar$hln check and ar$hln differs from its own address
+length, the swapped packet's hardware addresses differ in length, so no
+octets satisfy `Link.Arp.Encodes` for it: the reply cannot be sent. -/
+def receive (st : Station) (chk : OptionalChecks) (tbl : Table) (p : Packet) :
+    Table × Option Reply :=
+  -- ?Do I have the hardware type in ar$hrd?
+  if p.hrd ≠ st.hrd then (tbl, none) else
+  -- [optionally check the hardware length ar$hln]
+  if chk.hln ∧ p.sha.length ≠ st.hw.length then (tbl, none) else
+  -- ?Do I speak the protocol in ar$pro?
+  match st.addrs.find? (·.1 == p.pro) with
+  | none => (tbl, none)
+  | some (_, myAddr) =>
+    -- [optionally check the protocol length ar$pln]
+    if chk.pln ∧ p.spa.length ≠ myAddr.length then (tbl, none) else
+    -- If <protocol type, sender protocol address> is already in the table,
+    -- update the sender hardware address and set Merge_flag.
+    let merge := tbl.any fun e => e.pro == p.pro && e.spa == p.spa
+    let tbl1 := tbl.map fun e =>
+      if e.pro == p.pro && e.spa == p.spa then { e with sha := p.sha } else e
+    -- ?Am I the target protocol address?
+    if ¬ st.addrs.contains (p.pro, p.tpa) then (tbl1, none) else
+    -- If Merge_flag is false, add the triplet.
+    let tbl2 := if merge then tbl1 else tbl1 ++ [⟨p.pro, p.spa, p.sha⟩]
+    -- ?Is the opcode ares_op$REQUEST? (NOW look at the opcode!!)
+    if p.op ≠ opRequest then (tbl2, none) else
+    -- Swap hardware and protocol fields, putting the local hardware and
+    -- protocol addresses in the sender fields; set ar$op to REPLY.
+    (tbl2, some { toHw := p.sha,
+                  packet := { p with op := opReply,
+                                     sha := st.hw, spa := p.tpa,
+                                     tha := p.sha, tpa := p.spa } })
+
+/-- What a receiver may do with a packet: the algorithm under either choice
+of each optional check. -/
+def Receives (st : Station) (tbl : Table) (p : Packet) (tbl' : Table)
+    (out : Option Reply) : Prop :=
+  ∃ chk, receive st chk tbl p = (tbl', out)
+
+/-- The requests a station may generate to resolve `target` in protocol
+`pro` ("Packet Generation"): ar$hrd its hardware type, ar$pro the protocol,
+ar$hln its hardware address length, ar$pln the protocol address length,
+ar$op REQUEST, ar$sha and ar$spa its own addresses, ar$tpa the target.
+"It does not set ar$tha to anything in particular", so any value of the
+right length is allowed (the broadcast address among them). -/
+def IsRequest (st : Station) (pro : Nat) (target : Bytes) (p : Packet) : Prop :=
+  ∃ myAddr, (pro, myAddr) ∈ st.addrs ∧ target.length = myAddr.length
+  ∧ p.hrd = st.hrd ∧ p.pro = pro ∧ p.op = opRequest
+  ∧ p.sha = st.hw ∧ p.spa = myAddr ∧ p.tha.length = st.hw.length ∧ p.tpa = target
+
+/-- Address resolution either returns an existing mapping or generates a
+request on a cache miss (RFC 826, Packet Generation). This connects the
+request fields to the actual translation table, instead of permitting an
+unconditional request regardless of whether resolution is already known. -/
+def Resolves (st : Station) (tbl : Table) (pro : Nat) (target : Bytes)
+    (result : Sum Bytes Packet) : Prop :=
+  match result with
+  | .inl hw => ∃ e ∈ tbl, e.pro = pro ∧ e.spa = target ∧ e.sha = hw
+  | .inr p => (¬ ∃ e ∈ tbl, e.pro = pro ∧ e.spa = target)
+      ∧ IsRequest st pro target p ∧ WellFormed p
+
+/-- Complete Ethernet request emission for a cache miss (RFC 826, Packet
+Generation and Generalization). The station is Ethernet hardware, the
+request is well formed, its destination is broadcast, and the frame
+contains exactly that request plus permitted Ethernet padding. -/
+def EthRequestEncodes (st : Station) (tbl : Table) (pro : Nat) (target : Bytes)
+    (p : Packet) (r : Link.Eth.Request) (wire : Bytes) : Prop :=
+  st.hrd = hrdEthernet ∧ Resolves st tbl pro target (.inr p)
+  ∧ EthFrameFor st.hw p none r ∧ Link.Eth.Encodes r wire
+
+/-- Complete Ethernet reply emission, tied to the received packet and
+the actual reception step (RFC 826, Packet Reception). A skipped optional
+length check cannot make an unencodable reply count as a wire reply. -/
+def EthReplyEncodes (st : Station) (chk : OptionalChecks) (tbl tbl' : Table)
+    (request : Packet) (reply : Reply) (r : Link.Eth.Request) (wire : Bytes) : Prop :=
+  st.hrd = hrdEthernet ∧ WellFormed request
+  ∧ receive st chk tbl request = (tbl', some reply)
+  ∧ WellFormed reply.packet
+  ∧ EthFrameFor st.hw reply.packet (some reply.toHw) r ∧ Link.Eth.Encodes r wire
+
+end Arp
+
+/-! ## RFC 4861 reception effects on on-link and routing state -/
+
+namespace Nd
+
+/-
+RFC 4861 section 4.6.2, verbatim:
+
+      L              1-bit on-link flag.  When set, indicates that this
+                     prefix can be used for on-link determination.  When
+                     not set the advertisement makes no statement about
+                     on-link or off-link properties of the prefix.  In
+                     other words, if the L flag is not set a host MUST
+                     NOT conclude that an address derived from the
+                     prefix is off-link.  That is, it MUST NOT update a
+                     previous indication that the address is on-link.
+
+RFC 4861 section 6.3.4, verbatim:
+
+   For each Prefix Information option with the on-link flag set, a host
+   does the following:
+
+      - If the prefix is the link-local prefix, silently ignore the
+        Prefix Information option.
+
+      - If the prefix is not already present in the Prefix List, and the
+        Prefix Information option's Valid Lifetime field is non-zero,
+        create a new entry for the prefix and initialize its
+        invalidation timer to the Valid Lifetime value in the Prefix
+        Information option.
+
+      - If the prefix is already present in the host's Prefix List as
+        the result of a previously received advertisement, reset its
+        invalidation timer to the Valid Lifetime value in the Prefix
+        Information option.  If the new Lifetime value is zero, time-out
+        the prefix immediately (see Section 6.3.5).
+
+      - If the Prefix Information option's Valid Lifetime field is zero,
+        and the prefix is not present in the host's Prefix List,
+        silently ignore the option.
+
+RFC 4861 section 8.2, verbatim:
+
+   A router MUST NOT update its routing tables upon receipt of a
+   Redirect.
+
+RFC 4861 section 9, verbatim:
+
+   In order to ensure that future extensions properly coexist with
+   current implementations, all nodes MUST silently ignore any options
+   they do not recognize in received ND packets and continue processing
+   the packet.  All options specified in this document MUST be
+   recognized.  A node MUST NOT ignore valid options just because the ND
+   message contains unrecognized ones.
+
+   The current set of options is defined in such a way that receivers
+   can process multiple options in the same packet independently of each
+   other.
+-/
+
+/-- The change a Prefix Information option makes to the remaining on-link
+lifetime of this exact prefix (RFC 4861 sections 4.6.2 and 6.3.4). An L-clear
+option leaves prior knowledge unchanged; it is not an off-link assertion.
+An L-set option for a non-link-local prefix installs or refreshes its
+lifetime, or removes that prefix when the advertised lifetime is zero.
+Address autoconfiguration uses A independently and is not this operation. -/
+def onLinkUpdate (p : PrefixInfo) (before : Option Lifetime) : Option Lifetime :=
+  if !p.onLink || p.isLinkLocal then before
+  else if p.validLifetime = .seconds 0 then none
+  else some p.validLifetime
+
+/-- Apply received options to one exact prefix's on-link lifetime
+(RFC 4861 sections 4.6.2, 6.3.4 and 9). Absent, unknown and unrelated
+options make no change. A receiver may process any permutation of the
+options; each occurrence, including a duplicate, is processed independently. -/
+def OnLinkEffects (options : List Option') (prefixAddr : Ip6) (len : Nat)
+    (before after : Option Lifetime) : Prop :=
+  ∃ order : List Option', order.Perm options ∧ after = order.foldl (fun current o =>
+    match o with
+    | .prefixInfo p =>
+      if p.prefixLength = len ∧ p.prefixAddr = prefixAddr then onLinkUpdate p current else current
+    | _ => current) before
+
+/-- Reception with the routing-table effect made explicit. A router may
+inspect or discard a Redirect, but its actual routing state must remain
+unchanged (RFC 4861 section 8.2). The state representation is arbitrary;
+the equality requirement is not. A host's routing changes are section
+8.3's. -/
+def ReceivesWithRoutes {RoutingState : Type} (rx : Link.Nd.Receiver) (ip : IpFields)
+    (icmp : Bytes) (out : Link.Nd.Outcome) (before after : RoutingState) : Prop :=
+  Link.Nd.Receives rx ip icmp out
+  ∧ (rx.role = .router → Link.byteAt icmp 0 = Link.Nd.Kind.redirect.type → after = before)
+
+/-- Reception's on-link effect for one prefix, including preservation when
+an option is absent or L is clear (RFC 4861 sections 4.6.2, 6.3.4 and 9).
+This describes option processing; independent timer expiry and storage-pressure
+collection (RFC 4861 section 5.3) are not folded into this effect. -/
+def ReceivesWithOnLink (rx : Link.Nd.Receiver) (ip : IpFields) (icmp : Bytes)
+    (out : Link.Nd.Outcome) (prefixAddr : Ip6) (len : Nat) (before after : Option Lifetime) : Prop :=
+  Link.Nd.Receives rx ip icmp out
+  ∧ (rx.role = .host → match out with
+    | .accept _ options => OnLinkEffects options prefixAddr len before after
+    | _ => after = before)
+
+
+
+/-- The unspecified address, all zeros (RFC 4291 section 2.5.2), the source of RS and NS under RFC 4861 sections 4.1 and 4.3. -/
+def unspecified : Ip6 := Vector.replicate 16 0
+
+/-- RFC 4861 section 5.2 on-link prefix matching. -/
+def matchesPrefix (a p : Ip6) (len : Nat) : Bool := maskPrefix a len == maskPrefix p len
+
+/-- RFC 4861 section 4.6.2 expiry, with none meaning infinity. -/
+abbrev Expiry := Option Nat
+
+/-- RFC 4861 sections 4.6.2 and 6.3.5 seconds converted to absolute milliseconds. -/
+def expiration (now : Nat) : Lifetime → Expiry
+  | .seconds n => some (now + 1000 * n)
+  | .infinity => none
+
+/-- RFC 4861 section 6.3.5 expiry includes the deadline itself. -/
+def alive (now : Nat) : Expiry → Bool
+  | none => true
+  | some deadline => now < deadline
+
+/-- RFC 4862 section 5.5.3 remaining lifetime in milliseconds, infinity preserved. -/
+def remaining (now : Nat) : Expiry → Option Nat
+  | none => none
+  | some deadline => some (deadline - now)
+
+
+/-
+RFC 4862 section 5.5.3, verbatim:
+
+    c)  If the preferred lifetime is greater than the valid lifetime,
+      silently ignore the Prefix Information option.  A node MAY wish to
+      log a system management error in this case.
+
+    e)  If the advertised prefix is equal to the prefix of an address
+      configured by stateless autoconfiguration in the list, the
+      preferred lifetime of the address is reset to the Preferred
+      Lifetime in the received advertisement.  The specific action to
+      perform for the valid lifetime of the address depends on the Valid
+      Lifetime in the received advertisement and the remaining time to
+      the valid lifetime expiration of the previously autoconfigured
+      address.  We call the remaining time "RemainingLifetime" in the
+      following discussion:
+
+      1.  If the received Valid Lifetime is greater than 2 hours or
+          greater than RemainingLifetime, set the valid lifetime of the
+          corresponding address to the advertised Valid Lifetime.
+
+      2.  If RemainingLifetime is less than or equal to 2 hours, ignore
+          the Prefix Information option with regards to the valid
+          lifetime, unless the Router Advertisement from which this
+          option was obtained has been authenticated (e.g., via Secure
+          Neighbor Discovery [RFC3971]).  If the Router Advertisement
+          was authenticated, the valid lifetime of the corresponding
+          address should be set to the Valid Lifetime in the received
+          option.
+
+      3.  Otherwise, reset the valid lifetime of the corresponding
+          address to 2 hours.
+
+`updatedValid` is rules 1 to 3 in milliseconds, with an infinite
+lifetime as `none`, greater than every finite one. -/
+/-- RFC 4862 section 5.5.3 lifetime comparison with infinity greater than finite. -/
+def lifetimeLe : Lifetime → Lifetime → Bool
+  | _, .infinity => true
+  | .infinity, .seconds _ => false
+  | .seconds a, .seconds b => a ≤ b
+
+/-- RFC 4862 section 5.5.3 authenticated advertisements bypass the two-hour
+floor only in the short-remaining-lifetime case stated by the RFC. -/
+def updatedValid (now : Nat) (old : Expiry) (new : Lifetime) (authenticated : Bool) : Expiry :=
+  match new with
+  | .infinity => none
+  | .seconds seconds =>
+    let advertised := seconds * 1000
+    match remaining now old with
+    | none => if advertised > 7200000 then some (now + advertised) else some (now + 7200000)
+    | some rem =>
+      if advertised > 7200000 || advertised > rem then some (now + advertised)
+      else if rem ≤ 7200000 then if authenticated then some (now + advertised) else old
+      else some (now + 7200000)
+
+
+/-
+RFC 4861 section 5.2, verbatim:
+
+   Next-hop determination for a given unicast destination operates as
+   follows.  The sender performs a longest prefix match against the
+   Prefix List to determine whether the packet's destination is on- or
+   off-link.  If the destination is on-link, the next-hop address is the
+   same as the packet's destination address.  Otherwise, the sender
+   selects a router from the Default Router List (following the rules
+   described in Section 6.3.6).
+
+RFC 4861 section 7.2.2, verbatim:
+
+   Address resolution is never
+   performed on multicast addresses.
+-/
+/-- A next hop the link can resolve for this destination. "Address
+resolution is never performed on multicast addresses" (RFC 4861 section
+7.2.2), and the unspecified address is no neighbor's (RFC 4291 section
+2.5.2), so a packet to a unicast destination needs a unicast next hop. A
+multicast destination needs no resolution (RFC 2464 section 7). -/
+def resolvableHop (destination hop : Ip6) : Bool :=
+  isMulticast destination || !(isMulticast hop || hop == unspecified)
+
+/-- Authentication belongs to the actual Next Header chain, including
+protection nested inside ESP (RFC 8200 section 4; RFC 4302 section 3.4;
+RFC 4303 section 3.4). A provider's answer for an unrelated suffix cannot
+authenticate an advertisement (RFC 4862 section 5.5.3). -/
+inductive Opened {layer : Ipv6Layer} {packet icmp : Bytes} {sending : Bool} :
+    {first : Bool} → {next : Nat} → {wire headers : Bytes} → {extra : Nat} →
+    {route : Option Ip6} →
+    Link.Nd.ExtensionChain layer packet icmp sending first next wire headers extra route → Prop where
+  | security (chain : Link.Nd.ExtensionChain layer packet icmp sending
+      first next wire headers extra route) (securityHeader : next = 50 ∨ next = 51) : Opened chain
+  | options (first kind h rest headers extra route kindOk hopFirst size)
+      (tail : Link.Nd.ExtensionChain layer packet icmp sending false
+        (Link.byteAt h 0) rest headers extra route) (opened : Opened tail) :
+      Opened (.options first kind h rest headers extra route kindOk hopFirst size tail)
+  | routing (first h rest headers extra route here size destination)
+      (tail : Link.Nd.ExtensionChain layer packet icmp sending false
+        (Link.byteAt h 0) rest headers extra route) (opened : Opened tail) :
+      Opened (.routing first h rest headers extra route here size destination tail)
+
+/-- Plain ICMPv6 is unauthenticated regardless of what the provider would
+return if called on bytes outside the actual Next Header chain. -/
+theorem Opened.next_ne_upper {layer : Ipv6Layer} {packet icmp : Bytes} {sending first : Bool}
+    {next : Nat} {wire headers : Bytes} {extra : Nat} {route : Option Ip6}
+    {chain : Link.Nd.ExtensionChain layer packet icmp sending first next wire headers extra route}
+    (opened : Opened chain) : next ≠ 58 := by
+  cases opened with
+  | security _ securityHeader => omega
+  | options _ _ _ _ _ _ _ kindOk _ _ _ _ => rcases kindOk with h | h <;> omega
+  | routing => decide
+
+theorem Opened.not_upper {layer : Ipv6Layer} {packet icmp : Bytes} {sending first : Bool} :
+    ¬ Opened (Link.Nd.ExtensionChain.upper (layer := layer) (packet := packet)
+      (icmp := icmp) (sending := sending) first) := by
+  intro h
+  exact h.next_ne_upper rfl
+
+namespace AuthenticationExamples
+
+/-- The former suffix test accepts an unrelated successful provider call
+on an unprotected packet. RFC 8200 section 4 follows Next Header instead. -/
+def unrelatedProvider : Ipv6Layer where
+  openSecurity := fun _ _ _ => some (58, [])
+
+example : ∃ proto suffix result, (proto = 50 ∨ proto = 51) ∧ suffix <:+ ([58] : Bytes)
+    ∧ unrelatedProvider.openSecurity [58] proto suffix = some result := by
+  exact ⟨50, [], (58, []), Or.inl rfl, List.nil_suffix, rfl⟩
+
+example : ¬ Opened (Link.Nd.ExtensionChain.upper (layer := unrelatedProvider)
+    (packet := [58]) (icmp := [58]) (sending := false) true) := Opened.not_upper
+
+/-- AH is accepted only with the actual authenticated header and suffix
+(RFC 4302 sections 2.2 and 3.4). -/
+def ahHeader : Bytes := [58, 2] ++ List.replicate 14 0
+
+def ahProvider : Ipv6Layer where
+  openSecurity := fun _ next wire =>
+    if next = 51 ∧ wire = ahHeader then some (58, []) else none
+
+theorem ahTail (packet : Bytes) (first : Bool) :
+    Link.Nd.ExtensionChain ahProvider packet [] false first 51 ahHeader
+    ahHeader 0 none :=
+  .authentication first ahHeader [] [] 0 none (by decide) (by decide) (by decide)
+    (by simp) (by rfl) (.upper false)
+
+theorem ahChain : Link.Nd.ExtensionChain ahProvider ahHeader [] false true 51 ahHeader
+    ahHeader 0 none := ahTail ahHeader true
+
+example : Opened ahChain := .security ahChain (Or.inr rfl)
+
+/-- A failed verification cannot build the actual AH chain (RFC 4302
+section 3.4.4); recognizing the Next Header number alone is insufficient. -/
+example {packet icmp wire headers : Bytes} {sending first : Bool} {extra : Nat}
+    {route : Option Ip6} :
+    ¬ Link.Nd.ExtensionChain ({} : Ipv6Layer) packet icmp sending first 51
+      wire headers extra route := by
+  intro chain
+  cases chain <;> simp_all
+
+/-- ESP may contain another extension before ICMPv6. Authentication follows
+the actual opened bytes, including nested protection (RFC 4303 section 3.4). -/
+def espWire : Bytes := List.replicate 26 0
+
+def nestedProvider : Ipv6Layer where
+  openSecurity := fun _ next wire =>
+    if next = 50 ∧ wire = espWire then some (51, ahHeader)
+    else if next = 51 ∧ wire = ahHeader then some (58, []) else none
+
+theorem nestedChain : Link.Nd.ExtensionChain nestedProvider espWire [] false true 50
+    espWire ahHeader 10 none :=
+  .esp true espWire ahHeader ahHeader 51 0 none (by decide) (by decide) (by decide)
+    (.authentication false ahHeader [] [] 0 none (by decide) (by decide) (by decide)
+      (by simp) (by decide) (.upper false))
+
+example : Opened nestedChain := .security nestedChain (Or.inl rfl)
+
+/-- A Destination Options header before AH must not hide its authentication
+(RFC 8200 section 4.1). -/
+def optionsHeader : Bytes := [51, 0, 0, 0, 0, 0, 0, 0]
+
+theorem optionsChain : Link.Nd.ExtensionChain ahProvider (optionsHeader ++ ahHeader) []
+    false true 60 (optionsHeader ++ ahHeader) (optionsHeader ++ ahHeader) 0 none :=
+  .options true 60 optionsHeader ahHeader ahHeader 0 none (Or.inr rfl)
+    (by decide) (by decide)
+    (ahTail (optionsHeader ++ ahHeader) false)
+
+example : Opened optionsChain :=
+  .options true 60 optionsHeader ahHeader ahHeader 0 none (Or.inr rfl)
+    (by decide) (by decide) (ahTail (optionsHeader ++ ahHeader) false)
+    (.security _ (Or.inr rfl))
+
+/-- Routing headers are traversed as well (RFC 8200 section 4.4). -/
+theorem routingChain : Link.Nd.ExtensionChain ahProvider (optionsHeader ++ ahHeader) []
+    false true 43 (optionsHeader ++ ahHeader) (optionsHeader ++ ahHeader) 0 none :=
+  .routing true optionsHeader ahHeader ahHeader 0 none none (by decide) (by decide)
+    (ahTail (optionsHeader ++ ahHeader) false)
+
+example : Opened routingChain :=
+  .routing true optionsHeader ahHeader ahHeader 0 none none (by decide) (by decide)
+    (ahTail (optionsHeader ++ ahHeader) false) (.security _ (Or.inr rfl))
+
+/-- Authentication changes only the short remaining lifetime branch of
+RFC 4862 section 5.5.3 paragraph e. It never bypasses the other branches. -/
+example : updatedValid 0 (some 3600000) (.seconds 0) true = some 0 ∧
+    updatedValid 0 (some 3600000) (.seconds 0) false = some 3600000 ∧
+    updatedValid 0 (some 10000000) (.seconds 0) true = some 7200000 ∧
+    updatedValid 0 none (.seconds 0) true = some 7200000 := by decide
+
+end AuthenticationExamples
+
+#print axioms Opened.next_ne_upper
+#print axioms AuthenticationExamples.ahChain
+#print axioms AuthenticationExamples.nestedChain
+
+/-- RFC 4862 section 5.4.5: "If the address is a link-local address formed
+from an interface identifier based on the hardware address, which is
+supposed to be uniquely assigned (e.g., EUI-64 for an Ethernet interface),
+IP operation on the interface SHOULD be disabled. By disabling IP
+operation, the node will then:
+- not send any IP packets from the interface,
+- silently drop any IP packets received on the interface, and
+- not forward any IP packets to the interface (when acting as a router or
+  processing a packet with a Routing header)."
+IP is IPv6 ("as specified in Section 2, "IP" means "IPv6" in the above
+description"). `sends` holds of the IPv6 packets the node sends from the
+interface, `delivers` of the received ones it passes up, and `forwards` of
+those it forwards to the interface. -/
+structure IpDisabled (sends delivers forwards : Bytes → Prop) : Prop where
+  noSend : ∀ p, ¬ sends p
+  noDelivery : ∀ p, ¬ delivers p
+  noForward : ∀ p, ¬ forwards p
+
+end Nd
+
+end Link
