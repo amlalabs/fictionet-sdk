@@ -36,7 +36,7 @@ structure Faces {A B X Y Xo Yo D : Type} (Sp : Spec A B X Y D) (So : Spec A B Xo
   init : ∀ {a}, Sp.init a ↔ So.init a
   inv : ∀ {a}, Sp.Inv a ↔ So.Inv a
   takeBelow : ∀ {a now xs did a'}, Sp.takeBelow a now xs did a' ↔ So.takeBelow a now xs did a'
-  roomBelow : ∀ {a}, Sp.roomBelow a ↔ So.roomBelow a
+  roomBelow : ∀ {a x}, Sp.roomBelow a x ↔ So.roomBelow a x
   wake : ∀ a, Sp.wake a = So.wake a
   spent : ∀ {a}, Sp.spent a ↔ So.spent a
   giveDown : ∀ {a o a'}, Sp.down.give a o a' ↔ So.down.give a o a'
@@ -77,6 +77,26 @@ theorem symm (h : Faces Sp So) : Faces So Sp where
   quietFirst := h.quietSecond
   quietSecond := h.quietFirst
 
+/-- What the two faces give down fits a taker alike. -/
+theorem fitsDown (h : Faces Sp So) (a : A) (room : D → Prop) :
+    Sp.down.fits a room ↔ So.down.fits a room := by
+  constructor
+  · rintro ⟨hb, k⟩
+    exact ⟨h.holdsDown.mp hb, fun x a' g => k x a' (h.giveDown.mpr g)⟩
+  · rintro ⟨hb, k⟩
+    exact ⟨h.holdsDown.mpr hb, fun x a' g => k x a' (h.giveDown.mp g)⟩
+
+/-- The same through a conversion `g`. -/
+theorem fitsDown_map {Z : Type} (h : Faces Sp So) (g : D → Z) (a : A) (room : Z → Prop) :
+    (Sp.down.map g).fits a room ↔ (So.down.map g).fits a room := by
+  rw [Outlet.map_fits, Outlet.map_fits]
+  exact h.fitsDown a _
+
+/-- Rooms below that the two faces share fit alike. -/
+theorem fitsBelow {T : Type} (h : Faces Sp So) (O : Outlet T B) (t : T) (a : A) :
+    O.fits t (Sp.roomBelow a) ↔ O.fits t (So.roomBelow a) :=
+  Outlet.fits_congr O t fun _ => h.roomBelow
+
 /-- Pulls upward on one face leave the other face's trace. -/
 theorem givesUp (h : Faces Sp So) {a a' : A} {xs : List X} (k : Gives Sp.up.give a xs a') :
     So.trace a' = So.trace a := by
@@ -103,6 +123,17 @@ def Outlet.first {A₁ A₂ T : Type} (O : Outlet A₁ T) : Outlet (A₁ × A₂
   none_same := by
     rintro a _ ⟨a₁', h, rfl⟩
     exact ⟨(O.none_same h).1, by rw [(O.none_same h).2]⟩
+
+/-- An outlet of the first machine fits a taker as it does on its own. -/
+theorem Outlet.first_fits {A₁ A₂ T : Type} (O : Outlet A₁ T) (a : A₁ × A₂) (room : T → Prop) :
+    (O.first (A₂ := A₂)).fits a room ↔ O.fits a.1 room := by
+  constructor
+  · rintro ⟨hb, k⟩
+    exact ⟨hb, fun x a₁' h => k x (a₁', a.2) ⟨a₁', h, rfl⟩⟩
+  · rintro ⟨hb, k⟩
+    refine ⟨hb, ?_⟩
+    rintro x a' ⟨a₁', h, rfl⟩
+    exact k x a₁' h
 
 /-! ## A pair seen from its lower machine's other face -/
 
@@ -136,9 +167,9 @@ noncomputable def Spec.aside : Spec (A₁ × A₂) B Xo Yo D where
   Inv := Sp₁.stackInv Sp₂ f g
   takeBelow a now xs did a' := (Sp₁.talkUp Sp₂ f g).settle now a xs did a'
   takeAbove a now ws did a' := (Sp₁.talkAside Sp₂ f g So).settle now a ws did a'
-  roomBelow a := Sp₁.roomBelow a.1
-  roomAbove a := So.roomAbove a.1
-  wake := Sp₁.stackWake Sp₂
+  roomBelow a x := Sp₁.roomBelow a.1 x
+  roomAbove a w := So.roomAbove a.1 w
+  wake := Sp₁.stackWake Sp₂ f g
   spent a := Sp₁.spent a.1 ∨ Sp₂.spent a.2
   up := So.up.first
   down := So.down.first
@@ -149,6 +180,22 @@ noncomputable def Spec.aside : Spec (A₁ × A₂) B Xo Yo D where
   GuaranteesDown := So.GuaranteesDown
 
 variable {Sp₁ Sp₂ f g So}
+
+/-- States the lower machine's two faces and the upper machine cannot tell
+apart make states of the pair, seen from the other face, its neighbors
+cannot tell apart. -/
+theorem Spec.aside_same {a a' : A₁ × A₂} (s₁ : Sp₁.Same a.1 a'.1) (so : So.Same a.1 a'.1)
+    (s₂ : Sp₂.Same a.2 a'.2) : (Sp₁.aside Sp₂ f g So).Same a a' where
+  roomBelow x := s₁.roomBelow x
+  roomAbove w := so.roomAbove w
+  up room := (Outlet.first_fits So.up a room).trans
+    ((so.up room).trans (Outlet.first_fits So.up a' room).symm)
+  down room := (Outlet.first_fits So.down a room).trans
+    ((so.down room).trans (Outlet.first_fits So.down a' room).symm)
+  wake := Spec.stackWake_congr s₁ s₂
+  spent := by
+    show Sp₁.spent a.1 ∨ Sp₂.spent a.2 ↔ Sp₁.spent a'.1 ∨ Sp₂.spent a'.2
+    rw [s₁.spent, s₂.spent]
 
 /-- The passes of a step from the other face are the pair's own. -/
 theorem Spec.passes_aside {now : U64} {a a' : A₁ × A₂} {e : Bool} :
@@ -320,23 +367,14 @@ theorem Spec.aside_faces (P₂ : Sp₂.Progress) (J : Joint Sp₁ Sp₂ f g) :
     obtain ⟨e', -, -⟩ := hp.idle rfl
     have e₁ : a'.1 = a.1 := congrArg Prod.snd e'
     have e₂ : a'.2 = f₁ := congrArg Prod.fst e'
-    refine ⟨by show Sp₁.roomBelow a.1 ↔ Sp₁.roomBelow a'.1; rw [e₁],
-      by show So.roomAbove a.1 ↔ So.roomAbove a'.1; rw [e₁],
-      by show So.up.holds a.1 ↔ So.up.holds a'.1; rw [e₁],
-      by show So.down.holds a.1 ↔ So.down.holds a'.1; rw [e₁], ?_, ?_⟩
-    · exact Spec.stackWake_congr (by rw [e₁]; exact Spec.Same.refl Sp₁ a.1)
-        (by rw [e₂]; exact same)
-    · show Sp₁.spent a.1 ∨ Sp₂.spent a.2 ↔ Sp₁.spent a'.1 ∨ Sp₂.spent a'.2
-      rw [e₁, e₂, same.spent]
+    exact Spec.aside_same (by rw [e₁]; exact Spec.Same.refl Sp₁ a.1)
+      (by rw [e₁]; exact Spec.Same.refl So a.1) (by rw [e₂]; exact same)
   quietSecond := by
     rintro a now ws a' ⟨f₁, d, e, ht, hp, hd⟩
     cases d <;> cases e <;> simp at hd
     have same : Sp₁.Same a.1 f₁ := Fc.quietSecond ht
     obtain ⟨rfl, -, -⟩ := hp.idle rfl
-    refine ⟨same.roomBelow, Iff.rfl, Iff.rfl, same.down, ?_, ?_⟩
-    · exact Spec.stackWake_congr (a' := (f₁, a.2)) same (Spec.Same.refl Sp₂ a.2)
-    · show Sp₁.spent a.1 ∨ Sp₂.spent a.2 ↔ Sp₁.spent f₁ ∨ Sp₂.spent a.2
-      rw [same.spent]
+    exact Spec.stack_same J same (Spec.Same.refl Sp₂ a.2)
 
 end Laws
 
@@ -355,20 +393,14 @@ theorem Spec.aside_progress : (Sp₁.aside Sp₂ f g So).Progress where
     obtain ⟨nil, same⟩ := P₁.quietBelow ht
     obtain ⟨-, sameo⟩ := Po.quietBelow (Fc.takeBelow.mp ht)
     obtain ⟨rfl, -, -⟩ := hp.idle rfl
-    refine ⟨nil, same.roomBelow, sameo.roomAbove, sameo.up, sameo.down, ?_, ?_⟩
-    · exact Spec.stackWake_congr (a' := (f₁, a.2)) same (Spec.Same.refl Sp₂ a.2)
-    · show Sp₁.spent a.1 ∨ Sp₂.spent a.2 ↔ Sp₁.spent f₁ ∨ Sp₂.spent a.2
-      rw [same.spent]
+    exact ⟨nil, Spec.aside_same (a' := (f₁, a.2)) same sameo (Spec.Same.refl Sp₂ a.2)⟩
   quietAbove := by
     rintro a now ws a' ⟨f₁, d, e, ht, hp, hd⟩
     cases d <;> cases e <;> simp at hd
     obtain ⟨nil, sameo⟩ := Po.quietAbove ht
     have same : Sp₁.Same a.1 f₁ := Fc.quietSecond ht
     obtain ⟨rfl, -, -⟩ := hp.idle rfl
-    refine ⟨nil, same.roomBelow, sameo.roomAbove, sameo.up, sameo.down, ?_, ?_⟩
-    · exact Spec.stackWake_congr (a' := (f₁, a.2)) same (Spec.Same.refl Sp₂ a.2)
-    · show Sp₁.spent a.1 ∨ Sp₂.spent a.2 ↔ Sp₁.spent f₁ ∨ Sp₂.spent a.2
-      rw [same.spent]
+    exact ⟨nil, Spec.aside_same (a' := (f₁, a.2)) same sameo (Spec.Same.refl Sp₂ a.2)⟩
   worksBelow := by
     rintro a now xs did a' - due ⟨f₁, d, e, ht, hp, hd⟩
     cases d <;> cases e <;> simp at hd <;> try exact hd
@@ -391,7 +423,7 @@ theorem Spec.aside_progress : (Sp₁.aside Sp₂ f g So).Progress where
     exact due
   idleBelow := by
     rintro a now a' inv ⟨f₁, d, e, ht, hp, hd⟩
-    show Due (Sp₁.stackWake Sp₂ a) now
+    show Due (Sp₁.stackWake Sp₂ f g a) now
     cases d with
     | true => exact Spec.due_stackWake.mpr (Or.inr (Or.inl (P₁.idleBelow inv.1 ht)))
     | false =>
@@ -411,7 +443,7 @@ theorem Spec.aside_progress : (Sp₁.aside Sp₂ f g So).Progress where
         exact moved.elim hc hr
   idleAbove := by
     rintro a now a' inv ⟨f₁, d, e, ht, hp, hd⟩
-    show Due (Sp₁.stackWake Sp₂ a) now
+    show Due (Sp₁.stackWake Sp₂ f g a) now
     cases d with
     | true =>
       have due : Due (So.wake a.1) now := Po.idleAbove (Fc.inv.mp inv.1) ht
@@ -438,10 +470,10 @@ theorem Spec.aside_progress : (Sp₁.aside Sp₂ f g So).Progress where
     · exact P₂.live i₂ s
   blocked := by
     intro a inv full
-    show So.up.holds a.1 ∨ So.down.holds a.1 ∨ Sp₁.stackWake Sp₂ a ≠ none ∨
+    show So.up.holds a.1 ∨ So.down.holds a.1 ∨ Sp₁.stackWake Sp₂ f g a ≠ none ∨
       (Sp₁.spent a.1 ∨ Sp₂.spent a.2)
-    have full' : ¬ So.roomBelow a.1 ∨ ¬ So.roomAbove a.1 :=
-      full.imp (fun h k => h (Fc.roomBelow.mpr k)) id
+    have full' : (∃ x, ¬ So.roomBelow a.1 x) ∨ (∃ w, ¬ So.roomAbove a.1 w) :=
+      full.imp (fun ⟨x, h⟩ => ⟨x, fun k => h (Fc.roomBelow.mpr k)⟩) id
     rcases Po.blocked (Fc.inv.mp inv.1) full' with h | h | h | h
     · exact Or.inl h
     · exact Or.inr (Or.inl h)
@@ -487,30 +519,30 @@ theorem Faces.passes_up {a a' : A₁ × A₂} {now : U64} {e : Bool}
   induction h with
   | rest hc hr =>
     refine Talk.Passes.rest (fun c => hc ?_) (fun r => hr ?_)
-    · rcases c with d | ⟨h, r⟩
+    · rcases c with d | c
       · refine Or.inl ?_
         show Due (Su.wake _) now
         rw [Fc.wake]
         exact d
-      · exact Or.inr ⟨h, Fc.roomBelow.mpr r⟩
-    · rcases r with d | ⟨h, r⟩
+      · exact Or.inr ((Fc.fitsBelow _ _ _).mpr c)
+    · rcases r with d | r
       · exact Or.inl d
-      · exact Or.inr ⟨Fc.holdsDown.mpr h, r⟩
+      · exact Or.inr ((Fc.fitsDown_map g _ _).mpr r)
   | across hc hg hh _ ih =>
     refine Talk.Passes.across ?_ hg (Fc.takeBelow.mp hh) ih
-    rcases hc with d | ⟨h, r⟩
+    rcases hc with d | c
     · refine Or.inl ?_
       show Due (So.wake _) now
       rw [← Fc.wake]
       exact d
-    · exact Or.inr ⟨h, Fc.roomBelow.mp r⟩
+    · exact Or.inr ((Fc.fitsBelow _ _ _).mp c)
   | back hr hg hb _ ih =>
     refine Talk.Passes.back ?_
       (Gives.imp (give' := (So.down.map g).give) (fun ⟨o₀, h, e⟩ => ⟨o₀, Fc.giveDown.mp h, e⟩) hg)
       hb ih
-    rcases hr with d | ⟨h, r⟩
+    rcases hr with d | r
     · exact Or.inl d
-    · exact Or.inr ⟨Fc.holdsDown.mp h, r⟩
+    · exact Or.inr ((Fc.fitsDown_map g _ _).mp r)
 
 include Fc in
 /-- The same for a step from above. -/
@@ -519,37 +551,37 @@ theorem Faces.passes_down {a a' : A₂ × A₁} {now : U64} {e : Bool}
   induction h with
   | rest hc hr =>
     refine Talk.Passes.rest (fun c => hc ?_) (fun r => hr ?_)
-    · rcases c with d | ⟨h, r⟩
+    · rcases c with d | c
       · exact Or.inl d
-      · exact Or.inr ⟨Fc.holdsDown.mpr h, r⟩
-    · rcases r with d | ⟨h, r⟩
+      · exact Or.inr ((Fc.fitsDown_map g _ _).mpr c)
+    · rcases r with d | r
       · refine Or.inl ?_
         show Due (Su.wake _) now
         rw [Fc.wake]
         exact d
-      · exact Or.inr ⟨h, Fc.roomBelow.mpr r⟩
+      · exact Or.inr ((Fc.fitsBelow _ _ _).mpr r)
   | across hc hg hh _ ih =>
     refine Talk.Passes.across ?_
       (Gives.imp (give' := (So.down.map g).give) (fun ⟨o₀, h, e⟩ => ⟨o₀, Fc.giveDown.mp h, e⟩) hg)
       hh ih
-    rcases hc with d | ⟨h, r⟩
+    rcases hc with d | c
     · exact Or.inl d
-    · exact Or.inr ⟨Fc.holdsDown.mp h, r⟩
+    · exact Or.inr ((Fc.fitsDown_map g _ _).mp c)
   | back hr hg hb _ ih =>
     refine Talk.Passes.back ?_ hg (Fc.takeBelow.mp hb) ih
-    rcases hr with d | ⟨h, r⟩
+    rcases hr with d | r
     · refine Or.inl ?_
       show Due (So.wake _) now
       rw [← Fc.wake]
       exact d
-    · exact Or.inr ⟨h, Fc.roomBelow.mp r⟩
+    · exact Or.inr ((Fc.fitsBelow _ _ _).mp r)
 
 include Fc in
 /-- The pair's wake is the same on either face of the upper machine. -/
-theorem Faces.wake_stack (a : A₁ × A₂) : Sp.stackWake Su a = Sp.stackWake So a := by
-  have cross : Sp.crossing Su a = Sp.crossing So a := by
+theorem Faces.wake_stack (a : A₁ × A₂) : Sp.stackWake Su f g a = Sp.stackWake So f g a := by
+  have cross : Sp.crossing Su f g a = Sp.crossing So f g a := by
     unfold Spec.crossing
-    rw [propext Fc.roomBelow, propext Fc.holdsDown]
+    rw [propext (Fc.fitsBelow (Sp.up.map f) a.1 a.2), propext (Fc.fitsDown_map g a.2 _)]
   unfold Spec.stackWake
   rw [cross, Fc.wake]
 
@@ -597,14 +629,7 @@ theorem Faces.quiet_stack (Jo : Joint Sp So f g)
   obtain ⟨e', -, -⟩ := hp.idle rfl
   have e₁ : a'.1 = a.1 := congrArg Prod.snd e'
   have e₂ : a'.2 = f₁ := congrArg Prod.fst e'
-  refine ⟨by show Sp.roomBelow a.1 ↔ Sp.roomBelow a'.1; rw [e₁],
-    by show So.roomAbove a.2 ↔ So.roomAbove a'.2; rw [e₂]; exact same.roomAbove,
-    by show So.up.holds a.2 ↔ So.up.holds a'.2; rw [e₂]; exact same.up,
-    by show Sp.down.holds a.1 ↔ Sp.down.holds a'.1; rw [e₁], ?_, ?_⟩
-  · exact Spec.stackWake_congr (by rw [e₁]; exact Spec.Same.refl Sp a.1)
-      (by rw [e₂]; exact same)
-  · show Sp.spent a.1 ∨ So.spent a.2 ↔ Sp.spent a'.1 ∨ So.spent a'.2
-    rw [e₁, e₂, same.spent]
+  exact Spec.stack_same Jo (by rw [e₁]; exact Spec.Same.refl Sp a.1) (by rw [e₂]; exact same)
 
 end Other
 
@@ -806,7 +831,7 @@ end Calm
 /-- A step that refines a spec's step refines it under an equal wake and an
 invariant that gives the spec's. -/
 theorem StepRefines.congr {S A In : Type} {sm : SM S In}
-    {take : A → U64 → List In → Bool → A → Prop} {room : A → Prop}
+    {take : A → U64 → List In → Bool → A → Prop} {room : A → In → Prop}
     {wake wake' : A → Option U64} {Inv Inv' : A → Prop} {R : S → A → Prop}
     (h : StepRefines sm take room wake Inv R) (hw : ∀ a, wake' a = wake a)
     (hi : ∀ a, Inv' a → Inv a) : StepRefines sm take room wake' Inv' R := by
@@ -827,7 +852,7 @@ theorem SourceRefines.weaken {S B T : Type} {src : Source S T} {O O' : Outlet B 
 
 /-- A step that is another's on every call refines what the other does. -/
 theorem StepRefines.of_eq {S A In : Type} {sm sm' : SM S In}
-    {take : A → U64 → List In → Bool → A → Prop} {room : A → Prop}
+    {take : A → U64 → List In → Bool → A → Prop} {room : A → In → Prop}
     {wake : A → Option U64} {Inv : A → Prop} {R : S → A → Prop}
     (h : StepRefines sm take room wake Inv R)
     (he : ∀ {I : Type} (src : Source I In) (s : S) (now : Time) (i : I),
@@ -857,9 +882,9 @@ variable {F G Ad I I₀ T Bk SI Bs Af Ag K : Type}
   {smT : SM G T} {rmT : Room G T} {wkG : Wake G}
   {srcB : Source (stack.Side G Ad) Bk} {hdB : Holds (stack.Side G Ad) Bk}
   {smO : SM F I₀} {src : Source SI I₀}
-  {t : Talk Af Ag I T Bk} {takeRoom : Af → Prop} {If : Af → Prop} {Ig : Ag → Prop}
+  {t : Talk Af Ag I T Bk} {takeRoom : Af → I → Prop} {If : Af → Prop} {Ig : Ag → Prop}
   {Rf : F → Af → Prop} {Rg : G → Ag → Prop}
-  {take₀ : Af → U64 → List I₀ → Bool → Af → Prop} {room₀ : Af → Prop}
+  {take₀ : Af → U64 → List I₀ → Bool → Af → Prop} {room₀ : Af → I₀ → Prop}
   {O : Outlet Bs I₀} {Rs : SI → Bs → Prop} {rank : Rank K} {μ : Af × Ag → K}
 
 /-- A step of the first machine that is another of its steps, `take₀`, than
@@ -867,7 +892,7 @@ the talk's own, and then `rest`. Both return, the first machine takes `xs`
 by `take₀`, and the talk's passes then run to rest. -/
 theorem first_rest_spec (S : t.Sound If Ig)
     (H : TalkRefines smI smB rmB wkF srcT hdT smT rmT wkG srcB hdB t takeRoom If Ig Rf Rg)
-    (E : t.Ends rank μ) (h₀ : StepRefines smO take₀ room₀ t.firstWake If Rf)
+    (Ev : t.Even) (E : t.Ends rank μ) (h₀ : StepRefines smO take₀ room₀ t.firstWake If Rf)
     (inv₀ : ∀ {a now xs d a'}, If a → take₀ a now xs d a' → If a')
     (hs : SourceRefines src O Rs) (now : Time)
     (i : SI) (b : Bs) (v₁ : stack.Side F Ad) (af : Af) (v₂ : stack.Side G Ad) (ag : Ag)
@@ -880,13 +905,13 @@ theorem first_rest_spec (S : t.Sound If Ig)
       (∃ a₁ d e, take₀ af now xs d a₁ ∧ t.Passes now (a₁, ag) e (af', ag') ∧
         decide (w = some now) = (d || e)) ∧
       Rf v₁'.machine af' ∧ Rg v₂'.machine ag' ∧
-      (room₀ af → O.holds b → xs ≠ []) ∧
+      (O.fits b (room₀ af) → xs ≠ []) ∧
       (w ≠ some now → w = earliest (t.firstWake af') (t.secondWake ag') ∧
         ¬ t.crosses now (af', ag') ∧ ¬ t.returns now (af', ag')) := by
   obtain ⟨w₁, m₁, i', xs, af₁, b', e₁, gv, hi', tk, rf₁, takes, wake₁⟩ :=
     h₀ src O Rs hs now v₁.machine af i b rf jf hi
   obtain ⟨w, v₁', v₂', af', ag', e, er, run, hd, rf', rg', wake⟩ :=
-    rest_spec S H E now w₁ { v₁ with machine := m₁ } af₁ v₂ ag wake₁ rf₁ rg (inv₀ jf tk) jg
+    rest_spec S H Ev E now w₁ { v₁ with machine := m₁ } af₁ v₂ ag wake₁ rf₁ rg (inv₀ jf tk) jg
   exact ⟨w₁, m₁, w, i', v₁', v₂', xs, b', af', ag', e₁, er, gv, hi', ⟨af₁, _, e, tk, run, hd⟩,
     rf', rg', takes, wake⟩
 
@@ -913,8 +938,8 @@ def Layer.aside (l : Layer L B X Y D) (lo : Layer L B Xo Yo D) (u : Layer U X' U
   roomAbove := stack.fork.Trunk.Insts.Fictionet_coreRoomDown U Ad lo.roomAbove
   holdsUp := stack.fork.Trunk.Insts.Fictionet_coreHoldsUp U Ad lo.holdsUp
   holdsDown := stack.fork.Trunk.Insts.Fictionet_coreHoldsDown U Ad l.holdsDown
-  wake := stack.fork.Trunk.Insts.Fictionet_coreWake ad l.holdsUp l.roomAbove l.wake u.roomBelow
-    u.holdsDown u.wake
+  wake := stack.fork.Trunk.Insts.Fictionet_coreWake ad l.holdsUp l.up l.roomAbove l.wake
+    u.roomBelow u.holdsDown u.down u.wake
 
 variable {l : Layer L B X Y D} {lo : Layer L B Xo Yo D} {u : Layer U X' Uo W Y'}
   {ad : stack.Adapter Ad X X' Y' Y}
@@ -962,15 +987,16 @@ face, the pair's spec seen from that face. With `stack_refines` this gives
 both faces of the stack, over one relation. -/
 theorem aside_refines (h₁ : Refines l Sp₁ R₁) (ho : Refines lo So R₁) (h₂ : Refines u Sp₂ R₂)
     (ha : AdapterRefines ad f g) (L₁ : Sp₁.Laws) (L₂ : Sp₂.Laws) (Lo : So.Laws)
-    (P₁ : Sp₁.Progress) (P₂ : Sp₂.Progress) (Fc : Faces Sp₁ So) (J : Joint Sp₁ Sp₂ f g) :
+    (P₁ : Sp₁.Progress) (P₂ : Sp₂.Progress) (Fc : Faces Sp₁ So) (J : Joint Sp₁ Sp₂ f g)
+    (Ev : Spec.Even Sp₁ Sp₂ f g) :
     Refines (l.aside lo u ad) (Sp₁.aside Sp₂ f g So) (stackR R₁ R₂) where
-  below := StepRefines.of_eq (step_below_spec h₁ h₂ ha L₁ L₂ P₁ P₂ J)
+  below := StepRefines.of_eq (step_below_spec h₁ h₂ ha L₁ L₂ P₁ P₂ J Ev)
     (fun _ _ _ _ => bind_ok_triple _)
   above := by
     intro SI Bs src O Rs hs now s a i b r inv hi
     obtain ⟨w₁, m₁, w, i', v₁', v₂', xs, b', af', ag', e₁, er, k, hi',
         ⟨a₁, d, e', tk, run, hd⟩, q₁, q₂, takes, wake⟩ :=
-      first_rest_spec (Spec.soundUp L₁ L₂ P₁ P₂) (talk_up_refines h₁ h₂ ha) J.up
+      first_rest_spec (Spec.soundUp L₁ L₂ P₁ P₂) (talk_up_refines h₁ h₂ ha) Ev.talkUp J.up
         (StepRefines.congr (wake' := Sp₁.wake) (Inv' := Sp₁.Inv) ho.above Fc.wake
           (fun _ => Fc.inv.mp))
         (fun j tk => Fc.inv.mpr (Lo.inv_takeAbove (Fc.inv.mp j) tk)) hs now i b
@@ -984,13 +1010,17 @@ theorem aside_refines (h₁ : Refines l Sp₁ R₁) (ho : Refines lo So R₁) (h
   up := aside_up_refines ho.up
   down := (down_refines (u := u) (ad := ad) h₁.down J).weaken
     (fun ⟨x, h, e⟩ => ⟨x, Fc.giveDown.mp h, e⟩)
-  roomBelow := fun s a r => h₁.roomBelow s.lower.machine a.1 r.1
-  roomAbove := fun s a r => ho.roomAbove s.lower.machine a.1 r.1
+  roomBelow :=
+    ⟨fun s a x r => h₁.roomBelow.room_for s.lower.machine a.1 x r.1,
+      fun s a r => h₁.roomBelow.room s.lower.machine a.1 r.1⟩
+  roomAbove :=
+    ⟨fun s a w r => ho.roomAbove.room_for s.lower.machine a.1 w r.1,
+      fun s a r => ho.roomAbove.room s.lower.machine a.1 r.1⟩
   holdsUp := fun s a r => ho.holdsUp s.lower.machine a.1 r.1
   holdsDown := fun s a r => by
     obtain ⟨x, e, k⟩ := h₁.holdsDown s.lower.machine a.1 r.1
     exact ⟨x, e, k.trans Fc.holdsDown⟩
-  wake := wake_refines h₁ h₂ J
+  wake := wake_refines h₁ h₂ ha J Ev
 
 end AsideLayer
 
@@ -1043,18 +1073,19 @@ theorem fork_refines (h₁ : Refines l₁ Sp₁ R) (h₂ : Refines l₂ Sp₂ R)
     (Fc : Faces Sp₁ Sp₂)
     (fitUp₁ : ∀ tr, Sp₁.GuaranteesUp tr → SpP.AssumesBelow (tr.map f₁))
     (fitDown₁ : ∀ tr, SpP.GuaranteesDown tr → Sp₁.AssumesAbove (tr.map g₁))
-    (J₁ : Joint Sp₁ SpP f₁ g₁) (J₂ : Joint (Sp₁.aside SpP f₁ g₁ Sp₂) SpQ f₂ g₂) :
+    (J₁ : Joint Sp₁ SpP f₁ g₁) (J₂ : Joint (Sp₁.aside SpP f₁ g₁ Sp₂) SpQ f₂ g₂)
+    (Ev₁ : Spec.Even Sp₁ SpP f₁ g₁) (Ev₂ : Spec.Even (Sp₁.aside SpP f₁ g₁ Sp₂) SpQ f₂ g₂) :
     Refines (l₁.forkFirst l₂ p q ad₁ ad₂) (Spec.forkFirst J₁ Sp₂ SpQ f₂ g₂) (forkR R Rp Rq) ∧
     Refines (l₁.forkSecond l₂ p q ad₁ ad₂) (Spec.forkSecond J₂) (forkR R Rp Rq) := by
   have trunk₂ : Refines (l₁.aside l₂ p ad₁) (Sp₁.aside SpP f₁ g₁ Sp₂) (stackR R Rp) :=
-    aside_refines h₁ h₂ hp ha₁ L₁ LP L₂ P₁ PP Fc J₁
+    aside_refines h₁ h₂ hp ha₁ L₁ LP L₂ P₁ PP Fc J₁ Ev₁
   have trunk₁ : Refines (l₁.stack p ad₁) (Spec.stack J₁) (stackR R Rp) :=
-    stack_refines h₁ hp ha₁ L₁ LP P₁ PP J₁
+    stack_refines h₁ hp ha₁ L₁ LP P₁ PP J₁ Ev₁
   have laws₂ : (Sp₁.aside SpP f₁ g₁ Sp₂).Laws := Spec.aside_laws L₁ LP L₂ Fc fitUp₁ fitDown₁
   have progress₂ : (Sp₁.aside SpP f₁ g₁ Sp₂).Progress := Spec.aside_progress P₁ PP P₂ Fc
   exact ⟨aside_refines trunk₂ trunk₁ hq ha₂ laws₂ LQ (Spec.stack_laws L₁ LP fitUp₁ fitDown₁ J₁)
-      progress₂ PQ (Spec.aside_faces L₁ LP Fc fitUp₁ fitDown₁ PP J₁).symm J₂,
-    stack_refines trunk₂ hq ha₂ laws₂ LQ progress₂ PQ J₂⟩
+      progress₂ PQ (Spec.aside_faces L₁ LP Fc fitUp₁ fitDown₁ PP J₁).symm J₂ Ev₂,
+    stack_refines trunk₂ hq ha₂ laws₂ LQ progress₂ PQ J₂ Ev₂⟩
 
 /-- Composition for a fork of calm machines: both joint ranks come from
 `Calm`, when the lower machine's rank is also a rank for its second face. -/
@@ -1066,13 +1097,14 @@ theorem fork_refines_calm (h₁ : Refines l₁ Sp₁ R) (h₂ : Refines l₂ Sp�
     (Fc : Faces Sp₁ Sp₂)
     (fitUp₁ : ∀ tr, Sp₁.GuaranteesUp tr → SpP.AssumesBelow (tr.map f₁))
     (fitDown₁ : ∀ tr, SpP.GuaranteesDown tr → Sp₁.AssumesAbove (tr.map g₁))
-    (c₁ : Calm Sp₁) (cP : Calm SpP) (cQ : Calm SpQ) (b : c₁.Beside Sp₂) :
+    (c₁ : Calm Sp₁) (cP : Calm SpP) (cQ : Calm SpQ) (b : c₁.Beside Sp₂)
+    (Ev₁ : Spec.Even Sp₁ SpP f₁ g₁) (Ev₂ : Spec.Even (Sp₁.aside SpP f₁ g₁ Sp₂) SpQ f₂ g₂) :
     Refines (l₁.forkFirst l₂ p q ad₁ ad₂)
         (Spec.forkFirst (c₁.joint f₁ g₁ cP) Sp₂ SpQ f₂ g₂) (forkR R Rp Rq) ∧
       Refines (l₁.forkSecond l₂ p q ad₁ ad₂)
         (Spec.forkSecond ((c₁.aside f₁ g₁ cP b Fc).joint f₂ g₂ cQ)) (forkR R Rp Rq) :=
   fork_refines h₁ h₂ hp hq ha₁ ha₂ L₁ L₂ LP LQ P₁ P₂ PP PQ Fc fitUp₁ fitDown₁
-    (c₁.joint f₁ g₁ cP) ((c₁.aside f₁ g₁ cP b Fc).joint f₂ g₂ cQ)
+    (c₁.joint f₁ g₁ cP) ((c₁.aside f₁ g₁ cP b Fc).joint f₂ g₂ cQ) Ev₁ Ev₂
 
 /-- Builds the three machines and joins them. Refuses when any is refused. -/
 def forkNew {Cfg₀ Cfg₁ Cfg₂ : Type} (new₀ : Cfg₀ → Result (Option L))
@@ -1233,8 +1265,9 @@ theorem fork_step_below {S : Type} (src : Source S (stack.Up B))
 
 /-- The fork's wake is the wake of both faces. -/
 theorem fork_wake (s : stack.fork.Fork L P Q Ad₁ Ad₂) :
-    (stack.fork.Fork.Insts.Fictionet_coreWake ad₁ ad₂ l₁.holdsUp l₁.roomAbove l₂.holdsUp
-        l₂.roomAbove l₁.wake p.roomBelow p.holdsDown p.wake q.roomBelow q.holdsDown q.wake).wake
+    (stack.fork.Fork.Insts.Fictionet_coreWake ad₁ ad₂ l₁.holdsUp l₁.up l₁.roomAbove l₂.holdsUp l₂.up
+        l₂.roomAbove l₁.wake p.roomBelow p.holdsDown p.down p.wake q.roomBelow q.holdsDown q.down
+        q.wake).wake
         s =
       (l₁.forkSecond l₂ p q ad₁ ad₂).wake.wake s :=
   rfl
@@ -1341,10 +1374,7 @@ theorem aside_quiet_other (Fa : Faces Sp₁ Sa) (Fab : Faces Sa Sb) {a a' : A₁
   have same₁ : Sp₁.Same a.1 f₁ := Fa.quietSecond ht
   have sameb : Sb.Same a.1 f₁ := Fab.quietFirst ht
   obtain ⟨rfl, -, -⟩ := hp.idle rfl
-  refine ⟨same₁.roomBelow, sameb.roomAbove, sameb.up, sameb.down, ?_, ?_⟩
-  · exact Spec.stackWake_congr (a' := (f₁, a.2)) same₁ (Spec.Same.refl Sp₂ a.2)
-  · show Sp₁.spent a.1 ∨ Sp₂.spent a.2 ↔ Sp₁.spent f₁ ∨ Sp₂.spent a.2
-    rw [same₁.spent]
+  exact Spec.aside_same (a' := (f₁, a.2)) same₁ sameb (Spec.Same.refl Sp₂ a.2)
 
 /-- A pair seen from two other faces of its lower machine has those two
 faces: when the face the upper machine stands on, `Sa` and `Sb` are faces
@@ -1410,10 +1440,11 @@ end Calm
 /-- An upper machine that always has room below never waits on its lower
 machine. -/
 theorem Spec.free_of_room {A₁ A₂ B X X' U W Y Y' D : Type} {Sp₁ : Spec A₁ B X Y D}
-    {Sp₂ : Spec A₂ X' U W Y'} {f : X → X'} {g : Y' → Y} (room : ∀ a, Sp₂.roomBelow a) :
+    {Sp₂ : Spec A₂ X' U W Y'} {f : X → X'} {g : Y' → Y} (room : ∀ a x, Sp₂.roomBelow a x) :
     Sp₁.Free Sp₂ f g := by
-  intro a _ _ full
-  exact absurd (room a.2) full
+  intro a _ held full
+  obtain ⟨_, _, -, no⟩ := Outlet.not_fits (O := Sp₁.up.map f) held full
+  exact absurd (room a.2 _) no
 
 /-! ### The three specs -/
 
@@ -1579,6 +1610,8 @@ theorem Refines.of_eq {S A B U W D : Type} {m m' : Layer S B U W D} {Sp : Spec A
     (downDiscard : ∀ s, m'.down.discard s = m.down.discard s)
     (roomBelow : ∀ s, m'.roomBelow.room s = m.roomBelow.room s)
     (roomAbove : ∀ s, m'.roomAbove.room s = m.roomAbove.room s)
+    (roomBelowFor : ∀ s x, m'.roomBelow.room_for s x = m.roomBelow.room_for s x)
+    (roomAboveFor : ∀ s w, m'.roomAbove.room_for s w = m.roomAbove.room_for s w)
     (holdsUp : ∀ s, m'.holdsUp.holds s = m.holdsUp.holds s)
     (holdsDown : ∀ s, m'.holdsDown.holds s = m.holdsDown.holds s)
     (wake : ∀ s, m'.wake.wake s = m.wake.wake s) : Refines m' Sp R where
@@ -1586,8 +1619,12 @@ theorem Refines.of_eq {S A B U W D : Type} {m m' : Layer S B U W D} {Sp : Spec A
   above := StepRefines.of_eq h.above above
   up := h.up.of_eq upNext upReady upSkip upFront upDiscard
   down := h.down.of_eq downNext downReady downSkip downFront downDiscard
-  roomBelow s a r := by rw [roomBelow]; exact h.roomBelow s a r
-  roomAbove s a r := by rw [roomAbove]; exact h.roomAbove s a r
+  roomBelow :=
+    ⟨fun s a x r => by rw [roomBelowFor]; exact h.roomBelow.room_for s a x r,
+      fun s a r => by rw [roomBelow]; exact h.roomBelow.room s a r⟩
+  roomAbove :=
+    ⟨fun s a w r => by rw [roomAboveFor]; exact h.roomAbove.room_for s a w r,
+      fun s a r => by rw [roomAbove]; exact h.roomAbove.room s a r⟩
   holdsUp s a r := by rw [holdsUp]; exact h.holdsUp s a r
   holdsDown s a r := by rw [holdsDown]; exact h.holdsDown s a r
   wake s a r := by rw [wake]; exact h.wake s a r
@@ -1616,8 +1653,9 @@ def Layer.forkBase (l₁ : Layer L B X₁ Y₁ D) (l₂ : Layer L B X₂ Y₂ D)
   roomAbove := stack.fork.Fork.Insts.Fictionet_coreRoomDown P Q Ad₁ Ad₂ l₃.roomAbove
   holdsUp := stack.fork.Fork.Insts.Fictionet_coreHoldsUp P Q Ad₁ Ad₂ l₃.holdsUp
   holdsDown := stack.fork.Fork.Insts.Fictionet_coreHoldsDown P Q Ad₁ Ad₂ l₁.holdsDown
-  wake := stack.fork.Fork.Insts.Fictionet_coreWake ad₁ ad₂ l₁.holdsUp l₁.roomAbove l₂.holdsUp
-    l₂.roomAbove l₁.wake p.roomBelow p.holdsDown p.wake q.roomBelow q.holdsDown q.wake
+  wake := stack.fork.Fork.Insts.Fictionet_coreWake ad₁ ad₂ l₁.holdsUp l₁.up l₁.roomAbove l₂.holdsUp
+    l₂.up l₂.roomAbove l₁.wake p.roomBelow p.holdsDown p.down p.wake q.roomBelow q.holdsDown q.down
+    q.wake
 
 /-- The three seen from above the third upper machine: the stack of the
 fork's third face and that machine. -/
@@ -1669,19 +1707,21 @@ theorem fork_base_refines (h₁ : Refines l₁ Sp₁ R) (h₂ : Refines l₂ Sp�
     (LQ : SpQ.Laws) (Fc₁₂ : Faces Sp₁ Sp₂) (Fc₁₃ : Faces Sp₁ Sp₃) (Fc₂₃ : Faces Sp₂ Sp₃)
     (fitUp₁ : ∀ tr, Sp₁.GuaranteesUp tr → SpP.AssumesBelow (tr.map f₁))
     (fitDown₁ : ∀ tr, SpP.GuaranteesDown tr → Sp₁.AssumesAbove (tr.map g₁))
-    (J₁ : Joint Sp₁ SpP f₁ g₁) (J₂ : Joint (Sp₁.aside SpP f₁ g₁ Sp₂) SpQ f₂ g₂) :
+    (J₁ : Joint Sp₁ SpP f₁ g₁) (J₂ : Joint (Sp₁.aside SpP f₁ g₁ Sp₂) SpQ f₂ g₂)
+    (Ev₁ : Spec.Even Sp₁ SpP f₁ g₁) (Ev₂ : Spec.Even (Sp₁.aside SpP f₁ g₁ Sp₂) SpQ f₂ g₂) :
     Refines (l₁.forkBase l₂ l₃ p q ad₁ ad₂) (Spec.forkBase Sp₁ Sp₂ Sp₃ SpP SpQ f₁ g₁ f₂ g₂)
       (forkR R Rp Rq) := by
   have trunk₂ : Refines (l₁.aside l₂ p ad₁) (Sp₁.aside SpP f₁ g₁ Sp₂) (stackR R Rp) :=
-    aside_refines h₁ h₂ hp ha₁ L₁ LP L₂ P₁ PP Fc₁₂ J₁
+    aside_refines h₁ h₂ hp ha₁ L₁ LP L₂ P₁ PP Fc₁₂ J₁ Ev₁
   have trunk₃ : Refines (l₁.aside l₃ p ad₁) (Sp₁.aside SpP f₁ g₁ Sp₃) (stackR R Rp) :=
-    aside_refines h₁ h₃ hp ha₁ L₁ LP L₃ P₁ PP Fc₁₃ J₁
+    aside_refines h₁ h₃ hp ha₁ L₁ LP L₃ P₁ PP Fc₁₃ J₁ Ev₁
   have base := aside_refines trunk₂ trunk₃ hq ha₂ (Spec.aside_laws L₁ LP L₂ Fc₁₂ fitUp₁ fitDown₁)
     LQ (Spec.aside_laws L₁ LP L₃ Fc₁₃ fitUp₁ fitDown₁) (Spec.aside_progress P₁ PP P₂ Fc₁₂) PQ
-    (Spec.trunk_faces Fc₁₂ Fc₁₃ Fc₂₃) J₂
+    (Spec.trunk_faces Fc₁₂ Fc₁₃ Fc₂₃) J₂ Ev₂
   refine Refines.of_eq base (fun _ _ _ _ => rfl) (fun _ _ _ _ => rfl) (fun _ => rfl) (fun _ => rfl)
     (fun _ _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun s => ?_) (fun _ => rfl) (fun s n => ?_)
-    (fun _ => rfl) (fun s => ?_) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
+    (fun _ => rfl) (fun s => ?_) (fun _ => rfl) (fun _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl)
+    (fun _ => rfl) (fun _ => rfl)
     (fun _ => rfl)
   · simp only [Layer.forkBase, Layer.aside, stack.fork.Fork.Insts.Fictionet_coreSourceDown,
       stack.fork.Fork.Insts.Fictionet_coreSourceDown.next, stack.fork.Trunk.Insts.Fictionet_coreSourceDown,
@@ -1725,7 +1765,9 @@ theorem three_refines (h₁ : Refines l₁ Sp₁ R) (h₂ : Refines l₂ Sp₂ R
     (fitUp₂ : ∀ tr, Sp₂.GuaranteesUp tr → SpQ.AssumesBelow (tr.map f₂))
     (fitDown₂ : ∀ tr, SpQ.GuaranteesDown tr → Sp₂.AssumesAbove (tr.map g₂))
     (J₁ : Joint Sp₁ SpP f₁ g₁) (J₂ : Joint (Sp₁.aside SpP f₁ g₁ Sp₂) SpQ f₂ g₂)
-    (J₃ : Joint (Spec.forkBase Sp₁ Sp₂ Sp₃ SpP SpQ f₁ g₁ f₂ g₂) SpR f₃ g₃) :
+    (J₃ : Joint (Spec.forkBase Sp₁ Sp₂ Sp₃ SpP SpQ f₁ g₁ f₂ g₂) SpR f₃ g₃)
+    (Ev₁ : Spec.Even Sp₁ SpP f₁ g₁) (Ev₂ : Spec.Even (Sp₁.aside SpP f₁ g₁ Sp₂) SpQ f₂ g₂)
+    (Ev₃ : Spec.Even (Spec.forkBase Sp₁ Sp₂ Sp₃ SpP SpQ f₁ g₁ f₂ g₂) SpR f₃ g₃) :
     Refines (l₁.threeFirst l₂ l₃ p q r ad₁ ad₂ ad₃)
         (Spec.threeFirst J₁ Sp₂ Sp₃ SpQ SpR f₂ g₂ f₃ g₃) (threeR R Rp Rq Rr) ∧
       Refines (l₁.threeSecond l₂ l₃ p q r ad₁ ad₂ ad₃) (Spec.threeSecond J₂ Sp₃ SpR f₃ g₃)
@@ -1733,20 +1775,20 @@ theorem three_refines (h₁ : Refines l₁ Sp₁ R) (h₂ : Refines l₂ Sp₂ R
       Refines (l₁.threeThird l₂ l₃ p q r ad₁ ad₂ ad₃) (Spec.threeThird J₃)
         (threeR R Rp Rq Rr) := by
   have base := fork_base_refines h₁ h₂ h₃ hp hq ha₁ ha₂ L₁ L₂ L₃ LP P₁ P₂ PP PQ LQ Fc₁₂ Fc₁₃ Fc₂₃
-    fitUp₁ fitDown₁ J₁ J₂
+    fitUp₁ fitDown₁ J₁ J₂ Ev₁ Ev₂
   obtain ⟨first, second⟩ := fork_refines h₁ h₂ hp hq ha₁ ha₂ L₁ L₂ LP LQ P₁ P₂ PP PQ Fc₁₂
-    fitUp₁ fitDown₁ J₁ J₂
+    fitUp₁ fitDown₁ J₁ J₂ Ev₁ Ev₂
   have laws := Spec.forkBase_laws L₁ L₂ L₃ LP LQ Fc₁₂ Fc₁₃ Fc₂₃ fitUp₁ fitDown₁ fitUp₂ fitDown₂
   have progress : (Spec.forkBase Sp₁ Sp₂ Sp₃ SpP SpQ f₁ g₁ f₂ g₂).Progress :=
     Spec.forkBase_progress P₁ P₂ P₃ PP PQ Fc₁₂ Fc₁₃ Fc₂₃
   refine ⟨aside_refines base first hr ha₃ laws LR
       (Spec.forkFirst_laws L₁ L₂ LP LQ Fc₁₂ fitUp₁ fitDown₁ fitUp₂ fitDown₂ PP J₁) progress PR
-      (Spec.forkBase_faces_first L₁ LP PP Fc₁₂ Fc₁₃ Fc₂₃ fitUp₁ fitDown₁ J₁) J₃,
+      (Spec.forkBase_faces_first L₁ LP PP Fc₁₂ Fc₁₃ Fc₂₃ fitUp₁ fitDown₁ J₁) J₃ Ev₃,
     aside_refines base second hr ha₃ laws LR
       (Spec.forkSecond_laws L₁ L₂ LP LQ Fc₁₂ fitUp₁ fitDown₁ fitUp₂ fitDown₂ J₂) progress PR
       (Spec.forkBase_faces_second L₁ L₂ LP LQ PQ Fc₁₂ Fc₁₃ Fc₂₃ fitUp₁ fitDown₁ fitUp₂ fitDown₂
-        J₂) J₃,
-    stack_refines base hr ha₃ laws LR progress PR J₃⟩
+        J₂) J₃ Ev₃,
+    stack_refines base hr ha₃ laws LR progress PR J₃ Ev₃⟩
 
 /-- Composition for three calm upper machines over a calm lower machine:
 all three joint ranks come from `Calm`, when the lower machine's rank is
@@ -1766,7 +1808,9 @@ theorem three_refines_calm (h₁ : Refines l₁ Sp₁ R) (h₂ : Refines l₂ Sp
     (fitUp₂ : ∀ tr, Sp₂.GuaranteesUp tr → SpQ.AssumesBelow (tr.map f₂))
     (fitDown₂ : ∀ tr, SpQ.GuaranteesDown tr → Sp₂.AssumesAbove (tr.map g₂))
     (c₁ : Calm Sp₁) (cP : Calm SpP) (cQ : Calm SpQ) (cR : Calm SpR)
-    (b₂ : c₁.Beside Sp₂) (b₃ : c₁.Beside Sp₃) :
+    (b₂ : c₁.Beside Sp₂) (b₃ : c₁.Beside Sp₃)
+    (Ev₁ : Spec.Even Sp₁ SpP f₁ g₁) (Ev₂ : Spec.Even (Sp₁.aside SpP f₁ g₁ Sp₂) SpQ f₂ g₂)
+    (Ev₃ : Spec.Even (Spec.forkBase Sp₁ Sp₂ Sp₃ SpP SpQ f₁ g₁ f₂ g₂) SpR f₃ g₃) :
     let cT := c₁.aside f₁ g₁ cP b₂ Fc₁₂
     let cB := cT.aside f₂ g₂ cQ (Calm.Beside.aside c₁ cP b₂ Fc₁₂ b₃)
       (Spec.trunk_faces Fc₁₂ Fc₁₃ Fc₂₃)
@@ -1777,7 +1821,7 @@ theorem three_refines_calm (h₁ : Refines l₁ Sp₁ R) (h₂ : Refines l₂ Sp
       Refines (l₁.threeThird l₂ l₃ p q r ad₁ ad₂ ad₃) (Spec.threeThird (cB.joint f₃ g₃ cR))
         (threeR R Rp Rq Rr) :=
   three_refines h₁ h₂ h₃ hp hq hr ha₁ ha₂ ha₃ L₁ L₂ L₃ LP LQ LR P₁ P₂ P₃ PP PQ PR Fc₁₂ Fc₁₃ Fc₂₃
-    fitUp₁ fitDown₁ fitUp₂ fitDown₂ _ _ _
+    fitUp₁ fitDown₁ fitUp₂ fitDown₂ _ _ _ Ev₁ Ev₂ Ev₃
 
 /-- No deadlock on any of the three's faces: each keeps the progress laws
 when each adjacent pair never waits on itself. The third face's pair is the
@@ -1822,7 +1866,7 @@ theorem three_progress_room (L₁ : Sp₁.Laws) (LP : SpP.Laws)
     (J₁ : Joint Sp₁ SpP f₁ g₁) (J₂ : Joint (Sp₁.aside SpP f₁ g₁ Sp₂) SpQ f₂ g₂)
     (J₃ : Joint (Spec.forkBase Sp₁ Sp₂ Sp₃ SpP SpQ f₁ g₁ f₂ g₂) SpR f₃ g₃)
     (free₁ : Sp₁.Free SpP f₁ g₁) (free₂ : (Sp₁.aside SpP f₁ g₁ Sp₂).Free SpQ f₂ g₂)
-    (room : ∀ a, SpR.roomBelow a) :
+    (room : ∀ a x, SpR.roomBelow a x) :
     (Spec.threeFirst J₁ Sp₂ Sp₃ SpQ SpR f₂ g₂ f₃ g₃).Progress ∧
       (Spec.threeSecond J₂ Sp₃ SpR f₃ g₃).Progress ∧ (Spec.threeThird J₃).Progress :=
   three_progress L₁ LP P₁ P₂ P₃ PP PQ PR Fc₁₂ Fc₁₃ Fc₂₃ fitUp₁ fitDown₁ L₂ LQ fitUp₂ fitDown₂

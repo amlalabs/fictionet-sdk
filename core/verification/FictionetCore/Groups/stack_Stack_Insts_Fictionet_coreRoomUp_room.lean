@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.stack_Side
 public import FictionetCore.Groups.stack_Up
 public import FictionetCore.Groups.Room
+public import FictionetCore.Groups.stack_Stack_Insts_Fictionet_coreRoomUp_room_for
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -37,12 +38,11 @@ def stack.Stack.Insts.Fictionet_coreRoomUp.room
 /-- Trait implementation: [fictionet_core::stack::{impl fictionet_core::Room<fictionet_core::stack::Up<I>> for fictionet_core::stack::Stack<L, U, A>}]
     Source: 'core/src/stack.rs' -/
 @[reducible]
-impl_def stack.Stack.Insts.Fictionet_coreRoomUp {I : Type _} {L : Type _} (U :
+def stack.Stack.Insts.Fictionet_coreRoomUp {I : Type _} {L : Type _} (U :
   Type _) (A : Type _) (RoomLUpInst : Room L (stack.Up I)) : Room (stack.Stack
   L U A) (stack.Up I) := {
   room := stack.Stack.Insts.Fictionet_coreRoomUp.room RoomLUpInst
-  room_for := Room.room_for.default (stack.Stack.Insts.Fictionet_coreRoomUp U A
-    RoomLUpInst)
+  room_for := stack.Stack.Insts.Fictionet_coreRoomUp.room_for RoomLUpInst
 }
 
 end fictionet_core

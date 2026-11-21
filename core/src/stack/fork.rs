@@ -69,6 +69,10 @@ where
     fn room(&self) -> bool {
         self.0.lower.machine.room()
     }
+
+    fn room_for(&self, item: &Up<I>) -> bool {
+        self.0.lower.machine.room_for(item)
+    }
 }
 
 impl<I, L, P, A> Room<Down<I>> for Trunk<L, P, A>
@@ -77,6 +81,10 @@ where
 {
     fn room(&self) -> bool {
         self.0.lower.machine.room()
+    }
+
+    fn room_for(&self, item: &Down<I>) -> bool {
+        self.0.lower.machine.room_for(item)
     }
 }
 
@@ -327,6 +335,10 @@ where
     fn room(&self) -> bool {
         self.0.lower.machine.0.lower.machine.room()
     }
+
+    fn room_for(&self, item: &Up<I>) -> bool {
+        self.0.lower.machine.0.lower.machine.room_for(item)
+    }
 }
 
 /// Downward: what the lower machine gives down.
@@ -435,6 +447,10 @@ where
 {
     fn room(&self) -> bool {
         self.0.lower.machine.room()
+    }
+
+    fn room_for(&self, item: &Down<I>) -> bool {
+        self.0.lower.machine.room_for(item)
     }
 }
 

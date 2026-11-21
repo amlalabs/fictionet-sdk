@@ -67,6 +67,16 @@ def stack.demux.Pass.or
       did := (self.did || other.did)
     }
 
+/-- [fictionet_core::stack::demux::after]:
+    Source: 'core/src/stack/demux.rs' -/
+def stack.demux.after
+  (pass : stack.demux.Pass) (protocol : Option Std.U8) :
+  Result (Option Std.U8)
+  := do
+  if pass.claimed
+  then ok none
+  else ok protocol
+
 /-- Trait declaration: [fictionet_core::stack::demux::Ascend]
     Source: 'core/src/stack/demux.rs'
     Visibility: public -/

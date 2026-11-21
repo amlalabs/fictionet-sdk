@@ -40,13 +40,15 @@ def TupleABC.Insts.Fictionet_coreStackDemuxAscend.offer
   let (t, t1, t2) := self
   let (first, t3, inputs1) ←
     AscendInst.offer SourceSUpInst t now protocol inputs
+  let o ← stack.demux.after first protocol
   let (second, t4, inputs2) ←
-    AscendInst1.offer SourceSUpInst t1 now protocol inputs1
+    AscendInst1.offer SourceSUpInst t1 now o inputs1
+  let both ← stack.demux.Pass.or first second
+  let o1 ← stack.demux.after both protocol
   let (third, t5, inputs3) ←
-    AscendInst2.offer SourceSUpInst t2 now protocol inputs2
-  let p ← stack.demux.Pass.or first second
-  let p1 ← stack.demux.Pass.or p third
-  ok (p1, (t3, t4, t5), inputs3)
+    AscendInst2.offer SourceSUpInst t2 now o1 inputs2
+  let p ← stack.demux.Pass.or both third
+  ok (p, (t3, t4, t5), inputs3)
 
 /-- Trait implementation: [fictionet_core::stack::demux::{impl fictionet_core::stack::demux::Ascend<P> for (A, B, C)}]
     Source: 'core/src/stack/demux.rs' -/

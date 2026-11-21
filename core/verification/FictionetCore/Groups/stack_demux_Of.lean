@@ -10,7 +10,6 @@ public import FictionetCore.Groups.Wake
 public import FictionetCore.Groups.Room
 public import FictionetCore.Groups.SM
 public import FictionetCore.Groups.Holds
-public import FictionetCore.Groups.stack_demux_Routed
 public import FictionetCore.Groups.stack_demux_Outgoing
 public import FictionetCore.Groups.stack_demux_Pass
 public import FictionetCore.Groups.stack_demux_Descend
@@ -47,9 +46,8 @@ def stack.demux.Of (K : Type _) (M : Type _) := core.marker.PhantomData K × M
     Visibility: public -/
 def stack.demux.Of.Insts.Fictionet_coreStackDemuxAscend.room_for
   {K : Type _} {P : Type _} {M : Type _} (NumberInst : stack.demux.Number K)
-  (RoutedInst : stack.demux.Routed P) (SMMUpInst : SM M (stack.Up P))
-  (RoomMUpInst : Room M (stack.Up P)) (WakeInst : Wake M)
-  (self : stack.demux.Of K M) (number : Std.U8) (item : stack.Up P) :
+  (SMMUpInst : SM M (stack.Up P)) (RoomMUpInst : Room M (stack.Up P)) (WakeInst
+  : Wake M) (self : stack.demux.Of K M) (number : Std.U8) (item : stack.Up P) :
   Result (Option Bool)
   := do
   let i ← NumberInst.N
@@ -64,9 +62,8 @@ def stack.demux.Of.Insts.Fictionet_coreStackDemuxAscend.room_for
     Visibility: public -/
 def stack.demux.Of.Insts.Fictionet_coreStackDemuxAscend.room
   {K : Type _} {P : Type _} {M : Type _} (NumberInst : stack.demux.Number K)
-  (RoutedInst : stack.demux.Routed P) (SMMUpInst : SM M (stack.Up P))
-  (RoomMUpInst : Room M (stack.Up P)) (WakeInst : Wake M)
-  (self : stack.demux.Of K M) :
+  (SMMUpInst : SM M (stack.Up P)) (RoomMUpInst : Room M (stack.Up P)) (WakeInst
+  : Wake M) (self : stack.demux.Of K M) :
   Result Bool
   := do
   let (_, t) := self
@@ -77,34 +74,33 @@ def stack.demux.Of.Insts.Fictionet_coreStackDemuxAscend.room
     Visibility: public -/
 def stack.demux.Of.Insts.Fictionet_coreStackDemuxAscend.offer
   {K : Type _} {P : Type _} {M : Type _} {S : Type _} (NumberInst :
-  stack.demux.Number K) (RoutedInst : stack.demux.Routed P) (SMMUpInst : SM M
-  (stack.Up P)) (RoomMUpInst : Room M (stack.Up P)) (WakeInst : Wake M)
-  (SourceSUpInst : Source S (stack.Up P)) (self : stack.demux.Of K M)
-  (now : Time) (protocol : Option Std.U8) (inputs : S) :
+  stack.demux.Number K) (SMMUpInst : SM M (stack.Up P)) (RoomMUpInst : Room M
+  (stack.Up P)) (WakeInst : Wake M) (SourceSUpInst : Source S (stack.Up P))
+  (self : stack.demux.Of K M) (now : Time) (protocol : Option Std.U8)
+  (inputs : S) :
   Result (stack.demux.Pass × (stack.demux.Of K M) × S)
   := do
   let (pd, t) := self
   let i ← NumberInst.N
   let (p, t1, inputs1) ←
-    stack.demux.offer RoutedInst SMMUpInst RoomMUpInst WakeInst SourceSUpInst i
-      t now protocol inputs
+    stack.demux.offer SMMUpInst RoomMUpInst WakeInst SourceSUpInst i t now
+      protocol inputs
   ok (p, (pd, t1), inputs1)
 
 /-- Trait implementation: [fictionet_core::stack::demux::{impl fictionet_core::stack::demux::Ascend<P> for fictionet_core::stack::demux::Of<K, M>}]
     Source: 'core/src/stack/demux.rs' -/
 @[reducible]
 def stack.demux.Of.Insts.Fictionet_coreStackDemuxAscend {K : Type _} {P :
-  Type _} {M : Type _} (NumberInst : stack.demux.Number K) (RoutedInst :
-  stack.demux.Routed P) (SMMUpInst : SM M (stack.Up P)) (RoomMUpInst : Room M
-  (stack.Up P)) (WakeInst : Wake M) : stack.demux.Ascend (stack.demux.Of K M) P
-  := {
+  Type _} {M : Type _} (NumberInst : stack.demux.Number K) (SMMUpInst : SM M
+  (stack.Up P)) (RoomMUpInst : Room M (stack.Up P)) (WakeInst : Wake M) :
+  stack.demux.Ascend (stack.demux.Of K M) P := {
   offer := fun {S : Type} (SourcePUpInst : Source S (stack.Up P)) =>
     stack.demux.Of.Insts.Fictionet_coreStackDemuxAscend.offer NumberInst
-    RoutedInst SMMUpInst RoomMUpInst WakeInst SourcePUpInst
+    SMMUpInst RoomMUpInst WakeInst SourcePUpInst
   room := stack.demux.Of.Insts.Fictionet_coreStackDemuxAscend.room NumberInst
-    RoutedInst SMMUpInst RoomMUpInst WakeInst
+    SMMUpInst RoomMUpInst WakeInst
   room_for := stack.demux.Of.Insts.Fictionet_coreStackDemuxAscend.room_for
-    NumberInst RoutedInst SMMUpInst RoomMUpInst WakeInst
+    NumberInst SMMUpInst RoomMUpInst WakeInst
 }
 
 /-- [fictionet_core::stack::demux::{impl fictionet_core::stack::demux::Descend<T> for fictionet_core::stack::demux::Of<K, M>}::pull]:

@@ -33,6 +33,6 @@ def Pair.Insts.Fictionet_coreStackDemuxAscend.room
   let (t, t1) := self
   let b ← AscendInst.room t
   let b1 ← AscendInst1.room t1
-  ok (b || b1)
+  ok (b && b1)
 
 end fictionet_core
