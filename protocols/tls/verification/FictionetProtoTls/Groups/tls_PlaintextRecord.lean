@@ -122,7 +122,7 @@ def tls.PlaintextRecord.Insts.Fictionet_pzReadAError.read
     if header.content_type < 20#u8
     then ok (core.result.Result.Err tls.Error.Value)
     else
-      if header.content_type > 24#u8
+      if header.content_type > 23#u8
       then ok (core.result.Result.Err tls.Error.Value)
       else
         if length > 16384#u16
@@ -184,7 +184,7 @@ def tls.PlaintextRecord.header
   if self.content_type < 20#u8
   then ok (core.result.Result.Err tls.Error.Value)
   else
-    if self.content_type > 24#u8
+    if self.content_type > 23#u8
     then ok (core.result.Result.Err tls.Error.Value)
     else
       if length > 16384#usize
