@@ -332,8 +332,8 @@ def machine (cfg : Config) (now : Nat) :
   takeAbove a at_ ws did a' :=
     ∃ a₁, Step OfferedAbove (fun s => s.held = none) a at_ ws did a₁ ∧
       a' = { a₁ with trace := { a.trace with above := a.trace.above ++ ws } }
-  roomBelow _ := True
-  roomAbove a := a.held = none
+  roomBelow _ _ := True
+  roomAbove a _ := a.held = none
   wake := wake
   spent a := a.inside = false ∨ ¬ a.machine.now + 1 < 2 ^ 64
   up := upOut
@@ -438,11 +438,11 @@ theorem machine_progress (cfg : Config) (now : Nat) : (machine cfg now).Progress
   quietBelow := by
     rintro a at_ xs a' ⟨a₁, step, rfl⟩
     obtain ⟨rfl, rfl⟩ := step.quiet
-    exact ⟨rfl, Iff.rfl, Iff.rfl, Iff.rfl, Iff.rfl, rfl, Iff.rfl⟩
+    exact ⟨rfl, Spec.Same.refl _ _⟩
   quietAbove := by
     rintro a at_ ws a' ⟨a₁, step, rfl⟩
     obtain ⟨rfl, rfl⟩ := step.quiet
-    exact ⟨rfl, Iff.rfl, Iff.rfl, Iff.rfl, Iff.rfl, rfl, Iff.rfl⟩
+    exact ⟨rfl, Spec.Same.refl _ _⟩
   worksBelow := by
     rintro a at_ xs did a' - due ⟨a₁, step, -⟩
     exact step.1.mpr (Or.inl ((due_wake a at_).mp due))

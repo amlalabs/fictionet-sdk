@@ -103,7 +103,7 @@ theorem takes_below (now : U64) :
     ∀ (ys : List UdpSpec.IpInput) (m : UdpSpec.Shell) (did : Bool), did = !ys.isEmpty →
       Roomy m.state ys →
       Machines.Spec.Takes UdpSpec.takeInput (fun _ i => UdpSpec.Action.ipStep (some i))
-        (fun m => UdpSpec.ipRoom m.state = true) UdpSpec.tick now m ys did
+        (fun m _ => UdpSpec.ipRoom m.state = true) UdpSpec.tick now m ys did
         ⟨ys.foldl UdpSpec.ipInput m.state, { m.trace with below := m.trace.below ++ ys }⟩
   | [], m, _, rfl, _ => .done ⟨rfl, by cases m; simp⟩
   | y :: ys, m, _, rfl, ⟨room, rest⟩ => by
@@ -126,9 +126,10 @@ theorem room_below_spec (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
     (addresses : List UdpSpec.Address) (ip : UdpSpec.IpServices) :
     Machines.RoomRefines (udpLayer ipI asRef N M).roomBelow (machine bytes c addresses ip).roomBelow
       (RelOver bytes ipI) := by
+  refine Machines.RoomRefines.of_room (room := fun a => UdpSpec.ipRoom a.1.state = true)
+    (fun _ _ => rfl) ?_
   intro s a h
-  refine ⟨UdpSpec.ipRoom a.1.state, ?_, by simp [machine, Machines.Spec.over, UdpSpec.machine,
-    Machines.Spec.ofTransitions]⟩
+  refine ⟨UdpSpec.ipRoom a.1.state, ?_, Iff.rfl⟩
   show Udp.Insts.Fictionet_coreRoomUpIpInput.room ipI asRef s = _
   unfold Udp.Insts.Fictionet_coreRoomUpIpInput.room
   rw [ip_room_spec, UdpIpSteps.ip_room_rel bytes s a.1.state h.1]
@@ -138,9 +139,10 @@ theorem room_above_spec (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
     (addresses : List UdpSpec.Address) (ip : UdpSpec.IpServices) :
     Machines.RoomRefines (udpLayer ipI asRef N M).roomAbove (machine bytes c addresses ip).roomAbove
       (RelOver bytes ipI) := by
+  refine Machines.RoomRefines.of_room (room := fun a => UdpSpec.userRoom a.1.state = true)
+    (fun _ _ => rfl) ?_
   intro s a h
-  refine ⟨UdpSpec.userRoom a.1.state, ?_, by simp [machine, Machines.Spec.over, UdpSpec.machine,
-    Machines.Spec.ofTransitions]⟩
+  refine ⟨UdpSpec.userRoom a.1.state, ?_, Iff.rfl⟩
   show Udp.Insts.Fictionet_coreRoomDownCommand.room ipI asRef s = _
   unfold Udp.Insts.Fictionet_coreRoomDownCommand.room
   exact UdpCommands.user_room_refines bytes ipI asRef s a.1.state h.1
@@ -506,14 +508,15 @@ theorem below_spec (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
   | nil =>
     simp only [List.isEmpty_nil, Bool.not_true] at htook
     subst htook
-    refine ⟨none, s', i', [], a', b', step, gives, rs', ⟨?_, rfl⟩, rel'', fun r h => holds r h,
+    refine ⟨none, s', i', [], a', b', step, gives, rs', ⟨?_, rfl⟩, rel'', fun fit =>
+      (hs.fits_room rs fit).elim fun _ r => holds r fit.1,
       fun _ => rfl⟩
     exact takes_below now [] a.1 _ (by simp) roomy
   | cons x rest =>
     simp only [List.isEmpty_cons, Bool.not_false] at htook
     subst htook
     refine ⟨some now, s', i', x :: rest, a', b', step, gives, rs', ⟨?_, rfl⟩, rel'',
-      fun r h => holds r h, fun ne => absurd rfl ne⟩
+      fun fit => (hs.fits_room rs fit).elim fun _ r => holds r fit.1, fun ne => absurd rfl ne⟩
     exact takes_below now ((x :: rest).map (UdpIpSteps.ipInputOf bytes)) a.1 _ (by simp) roomy
 
 /-! ## From above: commands -/
@@ -536,7 +539,8 @@ theorem above_spec (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
       unfold Udp.Insts.Fictionet_coreSMDownCommand.step
       simp [hroom, room]
     refine ⟨none, s, i, [], a, b, hstep, .nil b, rs, quiet _ (by simp), rel, ?_, fun _ => rfl⟩
-    intro r
+    intro fit
+    obtain ⟨_, r⟩ := hs.fits_room rs fit
     have r' : UdpSpec.userRoom a.1.state = true := r
     rw [room] at r'
     cases r'
@@ -550,7 +554,7 @@ theorem above_spec (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
         unfold Udp.Insts.Fictionet_coreSMDownCommand.step
         simp [hroom, room, hnext]
       refine ⟨none, s, i1, [], a, b1, hstep, .none give (.nil b1), rs1, quiet _ (by simp), rel,
-        fun _ h => absurd h nh.1, fun _ => rfl⟩
+        fun fit => absurd fit.1 nh.1, fun _ => rfl⟩
     | some x =>
       obtain ⟨s', a₁, hs', rel₁, step, hip⟩ :=
         UdpSend.command_refines bytes ipI asRef hasRef s a.1.state rel.1 rel.2 x room
@@ -561,7 +565,7 @@ theorem above_spec (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
         simp [hroom, room, hnext, hs']
       have takes : ∀ did, did = true →
           Machines.Spec.Takes UdpSpec.takeInput (fun _ x => UdpSpec.Action.userStep (some x))
-            (fun m => UdpSpec.userRoom m.state = true) UdpSpec.tick now a.1
+            (fun m _ => UdpSpec.userRoom m.state = true) UdpSpec.tick now a.1
             [UdpCommands.commandOf bytes x] did
             ⟨a₁, UdpSpec.Action.record a.1.trace
               (.userStep (some (UdpCommands.commandOf bytes x)))⟩ := by
@@ -570,7 +574,7 @@ theorem above_spec (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
       refine ⟨some now, s', i1, [x], (⟨a₁, UdpSpec.Action.record a.1.trace
           (.userStep (some (UdpCommands.commandOf bytes x)))⟩, { a.2 with above := a.2.above ++ [x] }),
         b1, hstep, .some give (.nil b1), rs1, ⟨takes _ (by simp), rfl⟩, ⟨rel₁, ?_⟩,
-        fun _ _ => by simp, fun ne => absurd rfl ne⟩
+        fun _ => by simp, fun ne => absurd rfl ne⟩
       show IpLaw ipI s'.ip a₁.addresses a₁.ip
       rw [hip, e1, e2]
       exact rel.2

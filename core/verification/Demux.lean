@@ -21,20 +21,28 @@ and has room for that item, is stepped on a source holding that item, which
 the demux moved out of the lower machine. Every other route is stepped on an
 empty source, and only when its own work is waiting (`offer_spec`).
 
-For three routes in a tuple, `step_three` states the whole step from below:
-which route is given the item, which are stepped on nothing, what the lower
-machine is left with, and the notice held for an item no route claims.
-`given_three` is the sentence itself: the item is given to at most one
-route, and that route is registered under the item's number. When two
-routes are registered under one number, the first one claims it.
+Routes are one route (`On`), or two or three in a tuple, each of which may
+itself be routes, so any number nest. `Lawful` states once what a set of
+routes does with an offer, and `lawful_on`, `lawful_pair` and
+`lawful_triple` give it for every form, so for every nesting. In a tuple
+the gift goes to the first member registered under its number and to no
+other (`gift_once`); a single route is stepped on a source holding the gift
+alone. `step_spec` states the whole step from below over any lawful routes:
+the routes turn as `Lawful.turn` says, the item leaves the lower machine
+exactly when a route is given it, and an item no route claims is dropped
+with its number held as a notice. When two routes are registered under one
+number, the first one claims it.
 
 The room question carries the item: the demux answers it with the room of
-the route that claims the item, or with its notice slot when no route does
-(`room_for_three`). So a full route whose item is at the front of the lower
-machine is not work for the stack while another route has room. -/
+the route that claims the item, or with its notice slot when no route does,
+and asks no other route (`room_for_spec`). So a full route whose item is at
+the front of the lower machine is not work for the stack while another
+route has room. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core
+
+set_option linter.unusedSimpArgs false
 
 namespace Machines.Demux
 
@@ -230,311 +238,473 @@ theorem step_of_offer {P S R : Type} (rt : stack.demux.Routed P) (src : Source S
     simp [stack.demux.Demux.Insts.Fictionet_coreSMUp.step, hc, ho, hcl, hn, hdid, ew,
       core.option.Option.is_some, core.option.Option.is_none, hd]
 
-/-! ## Three routes -/
+/-! ## Routes, in general
 
-section Three
+The routes of a demux are one route (`On`), two in a tuple, or three in a
+tuple, and each member of a tuple may itself be routes, so any number of
+routes nest. `Lawful` is what a set of routes does, stated once: which
+numbers it claims, its room for an item, and what an offer does to it. The
+item goes to the first route registered under its number when that route
+has room for it, and to no other: in `turn`, a tuple hands the gift to the
+first member that claims its number and to no other member (`Option.filter`
+on disjoint conditions), and a single route is stepped on a source holding
+the gift alone, or on an empty source when its own work is waiting.
+`lawful_on`, `lawful_pair` and `lawful_triple` give it for every form of
+routes, so it holds for every nesting. -/
 
-variable {P S MA MB MC : Type} (rt : stack.demux.Routed P) (src : Source S (stack.Up P))
-  (NA NB NC : U8)
-  (smA : SM MA (stack.Up P)) (rmA : Room MA (stack.Up P)) (wkA : Wake MA)
-  (smB : SM MB (stack.Up P)) (rmB : Room MB (stack.Up P)) (wkB : Wake MB)
-  (smC : SM MC (stack.Up P)) (rmC : Room MC (stack.Up P)) (wkC : Wake MC)
+/-- The number an offer names, when the routes claim it. -/
+def claimedBy {R : Type} (claims : R → U8 → Bool) (r : R) : Option U8 → Bool
+  | none => false
+  | some p => claims r p
 
-/-- The routes of `Demux<(On<NA, MA>, On<NB, MB>, On<NC, MC>)>`, as
-translated. -/
-abbrev routes : stack.demux.Ascend
-    (stack.demux.On MA NA × stack.demux.On MB NB × stack.demux.On MC NC) P :=
-  TupleABC.Insts.Fictionet_coreStackDemuxAscend
-    (stack.demux.On.Insts.Fictionet_coreStackDemuxAscend NA smA rmA wkA)
-    (stack.demux.On.Insts.Fictionet_coreStackDemuxAscend NB smB rmB wkB)
-    (stack.demux.On.Insts.Fictionet_coreStackDemuxAscend NC smC rmC wkC)
+/-- Whether an offer of `fo`, under the number `prot`, gives the item to a
+route: the routes claim the number, and the claiming route has room for
+the item. -/
+def givenBy {P R : Type} (claims : R → U8 → Bool) (roomOf : R → U8 → stack.Up P → Bool)
+    (r : R) : Option U8 → Option (stack.Up P) → Bool
+  | some p, some x => claims r p && roomOf r p x
+  | _, _ => false
 
-/-- Their wake, as translated. -/
-abbrev wakes : Wake (stack.demux.On MA NA × stack.demux.On MB NB × stack.demux.On MC NC) :=
-  TupleABC.Insts.Fictionet_coreWake
-    (stack.demux.On.Insts.Fictionet_coreWake NA wkA)
-    (stack.demux.On.Insts.Fictionet_coreWake NB wkB)
-    (stack.demux.On.Insts.Fictionet_coreWake NC wkC)
+/-- The item an offer gives, with the number it was offered under. -/
+def gift {P : Type} : Option U8 → Option (stack.Up P) → Option (U8 × stack.Up P)
+  | some p, some x => some (p, x)
+  | _, _ => none
 
-/-- Whether the first route is given the item numbered `p`: it is
-registered under `p` and has room for the item. -/
-def givenA (p : U8) (roomA : Bool) : Bool := decide (p = NA) && roomA
+/-- A set of routes `asc`, as it behaves. `claims r n`: a route registered
+under `n` is in `r`. `roomOf r n x`: the room of the first such route for
+`x`. `turn r now g r'`: one offer at `now` took the routes from `r` to `r'`
+and gave them `g`, an item with the number it was offered under, or
+nothing. An offer, from inputs that show `fo` and give it with `next`, says
+whether the routes claim the offered number, moves the item out of the
+inputs exactly when it gives it, and turns the routes. -/
+structure Lawful {P R : Type} (asc : stack.demux.Ascend R P) where
+  claims : R → U8 → Bool
+  roomOf : R → U8 → stack.Up P → Bool
+  turn : R → Time → Option (U8 × stack.Up P) → R → Prop
+  room_for : ∀ r n x, asc.room_for r n x = ok (if claims r n then some (roomOf r n x) else none)
+  offer : ∀ {S : Type} (src : Source S (stack.Up P)) (r : R) (now : Time) (prot : Option U8)
+    (s s₁ : S) (fo : Option (stack.Up P)), src.front s = ok fo →
+    (givenBy claims roomOf r prot fo = true →
+      src.next s = ok (fo, s₁) ∧ ∃ fo₁, src.front s₁ = ok fo₁) →
+    ∃ did r' s', asc.offer src r now prot s = ok (⟨claimedBy claims r prot, did⟩, r', s') ∧
+      (givenBy claims roomOf r prot fo = true → s' = s₁) ∧
+      (givenBy claims roomOf r prot fo = false → s' = s) ∧
+      turn r now (if givenBy claims roomOf r prot fo then gift prot fo else none) r'
 
-/-- Whether the second route is given it: the route before it is not
-registered under `p`, it is, and it has room. -/
-def givenB (p : U8) (roomB : Bool) : Bool := decide (p ≠ NA) && decide (p = NB) && roomB
+/-- Whether the wake `w` has come at `now` (`Due`). -/
+def dueAt (w : Option Time) (now : Time) : Bool :=
+  match w with
+  | none => false
+  | some t => decide (t ≤ now)
 
-/-- Whether the third route is given it: neither route before it is
-registered under `p`, it is, and it has room. -/
-def givenC (p : U8) (roomC : Bool) : Bool :=
-  decide (p ≠ NA) && decide (p ≠ NB) && decide (p = NC) && roomC
+theorem dueAt_iff (w : Option Time) (now : Time) : dueAt w now = true ↔ Due w now := by
+  cases w <;> simp [dueAt, Due]
 
-/-- An item numbered `p` goes to the machine registered under `p` and to no
-other: each route it is given to is registered under `p`, and it is given to
-at most one. -/
-theorem given_three (p : U8) (ra rb rc : Bool) :
-    (givenA NA p ra = true →
-      NA = p ∧ givenB NA NB p rb = false ∧ givenC NA NB NC p rc = false) ∧
-    (givenB NA NB p rb = true →
-      NB = p ∧ givenA NA p ra = false ∧ givenC NA NB NC p rc = false) ∧
-    (givenC NA NB NC p rc = true →
-      NC = p ∧ givenA NA p ra = false ∧ givenB NA NB p rb = false) := by
-  refine ⟨fun h => ?_, fun h => ?_, fun h => ?_⟩
-  · simp only [givenA, Bool.and_eq_true, decide_eq_true_eq] at h
-    exact ⟨h.1.symm, by simp [givenB, h.1], by simp [givenC, h.1]⟩
-  · simp only [givenB, Bool.and_eq_true, decide_eq_true_eq] at h
-    exact ⟨h.1.2.symm, by simp [givenA, h.1.1], by simp [givenC, h.1.2]⟩
-  · simp only [givenC, Bool.and_eq_true, decide_eq_true_eq] at h
-    exact ⟨h.1.2.symm, by simp [givenA, h.1.1.1], by simp [givenB, h.1.1.2]⟩
+theorem due_eq (w : Option Time) (now : Time) : Time.due w now = ok (dueAt w now) := by
+  cases w <;> rfl
 
-/-- The step from below of `Demux<(On<NA, MA>, On<NB, MB>, On<NC, MC>)>`,
-when the lower machine shows an item `x` numbered `p`, and `next` gives that
-item, as a lawful source's does.
+/-- One route, `On<N, M>`, whose room, wake and step always return, is
+lawful. It claims `N`. It is stepped on a source holding the item it is
+given alone, or, given nothing, on an empty source when its wake has come. -/
+def lawful_on {P M : Type} (N : U8) (sm : SM M (stack.Up P)) (rm : Room M (stack.Up P))
+    (wk : Wake M) (room : M → stack.Up P → Bool) (wake : M → Option Time)
+    (hroom : ∀ m x, rm.room_for m x = ok (room m x)) (hwake : ∀ m, wk.wake m = ok (wake m))
+    (hstep : ∀ m now o, ∃ r m' g,
+      sm.step (endpoints.One.Insts.Fictionet_coreSource (stack.Up P)) m now o = ok (r, m', g)) :
+    Lawful (stack.demux.On.Insts.Fictionet_coreStackDemuxAscend N sm rm wk) where
+  claims _ n := decide (n = N)
+  roomOf m _ x := room m x
+  turn m now g m' := Turn sm m now (dueAt (wake m) now || g.isSome) (g.map Prod.snd) m'
+  room_for m n x := by
+    by_cases h : n = N <;>
+      simp [stack.demux.On.Insts.Fictionet_coreStackDemuxAscend,
+        stack.demux.On.Insts.Fictionet_coreStackDemuxAscend.room_for, h, hroom]
+  offer := by
+    intro S src m now prot s s₁ fo hf hn
+    have same : ∀ fo', givenBy (fun (_ : M) n => decide (n = N)) (fun m _ x => room m x) m prot fo'
+        = gives N prot (room m) fo' := by
+      intro fo'
+      cases prot <;> cases fo' <;> simp [givenBy, gives, shown]
+    obtain ⟨did, m', s', e, es, t⟩ :=
+      offer_spec src sm rm wk (n := N) (m := m) (now := now) (prot := prot) (s₁ := s₁) (fo := fo)
+        (room m) (hroom m) (hwake m) (due_eq _ now) (hstep m now) hf
+        (fun h => (hn (by rw [same]; exact h)).1)
+    refine ⟨did, m', s', ?_, fun h => ?_, fun h => ?_, ?_⟩
+    · simp only [stack.demux.On.Insts.Fictionet_coreStackDemuxAscend,
+        stack.demux.On.Insts.Fictionet_coreStackDemuxAscend.offer, e, bind_tc_ok]
+      cases prot <;> simp [claimedBy]
+    · rw [same] at h
+      rw [es, h]
+      rfl
+    · rw [same] at h
+      rw [es, h]
+      rfl
+    · rw [same]
+      cases hg : gives N prot (room m) fo with
+      | true =>
+        have hsome : ∃ p x, prot = some p ∧ fo = some x := by
+          cases prot <;> cases fo <;> simp_all [gives, shown]
+        obtain ⟨p, x, rfl, rfl⟩ := hsome
+        simpa [hg, gift] using t
+      | false => simpa [hg] using t
 
-The first route registered under `p` is given `x` when it has room for it:
-it is stepped on a source that holds `x` alone, and `x` leaves the lower
-machine. Every other route is stepped on a source that holds nothing, when
-its own work is waiting, and is otherwise left as it was. When no route is
-registered under `p` and no number is held, `x` is dropped from the lower
-machine and `p` held as the notice. Otherwise `x` stays where it is. -/
-theorem step_three {ma : MA} {mb : MB} {mc : MC} {notice : Option U8} {turn : Usize}
-    {now : Time} {s s₁ s₀ : S} {x : stack.Up P} {p : U8} {fo₁ : Option (stack.Up P)}
-    {wa wb wc : Option Time} {da db dc : Bool}
-    (roomA roomB roomC : stack.Up P → Bool)
+/-- An offer that gives the routes nothing leaves the inputs as they were. -/
+theorem Lawful.skip {P R S : Type} {asc : stack.demux.Ascend R P} (L : Lawful asc)
+    (src : Source S (stack.Up P)) (r : R) (now : Time) (prot : Option U8) (s : S)
+    (fo : Option (stack.Up P)) (hf : src.front s = ok fo)
+    (hg : givenBy L.claims L.roomOf r prot fo = false) :
+    ∃ did r', asc.offer src r now prot s = ok (⟨claimedBy L.claims r prot, did⟩, r', s) ∧
+      L.turn r now none r' := by
+  obtain ⟨did, r', s', e, -, no, t⟩ := L.offer src r now prot s s fo hf (fun h => by
+    rw [hg] at h
+    cases h)
+  rw [no hg] at e
+  rw [hg] at t
+  exact ⟨did, r', e, t⟩
+
+/-- An offer that gives the routes the item moves it out of the inputs. -/
+theorem Lawful.take {P R S : Type} {asc : stack.demux.Ascend R P} (L : Lawful asc)
+    (src : Source S (stack.Up P)) (r : R) (now : Time) (p : U8) (s s₁ : S) (x : stack.Up P)
+    (fo₁ : Option (stack.Up P)) (hf : src.front s = ok (some x))
+    (hn : src.next s = ok (some x, s₁)) (hf₁ : src.front s₁ = ok fo₁)
+    (hg : givenBy L.claims L.roomOf r (some p) (some x) = true) :
+    ∃ did r', asc.offer src r now (some p) s = ok (⟨L.claims r p, did⟩, r', s₁) ∧
+      L.turn r now (some (p, x)) r' := by
+  obtain ⟨did, r', s', e, yes, -, t⟩ :=
+    L.offer src r now (some p) s s₁ (some x) hf (fun _ => ⟨hn, fo₁, hf₁⟩)
+  rw [yes hg] at e
+  rw [hg] at t
+  exact ⟨did, r', e, t⟩
+
+/-- Two routes in a tuple are lawful when each is. The first claims a
+number before the second: the gift goes to the first when it claims the
+gift's number, and otherwise to the second. -/
+def lawful_pair {P A B : Type} {asA : stack.demux.Ascend A P} {asB : stack.demux.Ascend B P}
+    (LA : Lawful asA) (LB : Lawful asB) :
+    Lawful (Pair.Insts.Fictionet_coreStackDemuxAscend asA asB) where
+  claims r n := LA.claims r.1 n || LB.claims r.2 n
+  roomOf r n x := if LA.claims r.1 n then LA.roomOf r.1 n x else LB.roomOf r.2 n x
+  turn r now g r' :=
+    LA.turn r.1 now (g.filter fun q => LA.claims r.1 q.1) r'.1 ∧
+    LB.turn r.2 now (g.filter fun q => !LA.claims r.1 q.1) r'.2
+  room_for r n x := by
+    obtain ⟨a, b⟩ := r
+    cases hA : LA.claims a n <;> cases hB : LB.claims b n <;>
+      simp [Pair.Insts.Fictionet_coreStackDemuxAscend.room_for, LA.room_for, LB.room_for, hA, hB]
+  offer := by
+    intro S src r now prot s s₁ fo hf hn
+    obtain ⟨a, b⟩ := r
+    cases prot with
+    | none =>
+      obtain ⟨dA, a', eA, tA⟩ := LA.skip src a now none s fo hf rfl
+      obtain ⟨dB, b', eB, tB⟩ := LB.skip src b now none s fo hf rfl
+      refine ⟨dA || dB, (a', b'), s, ?_, ?_, ?_, ?_⟩
+      · simp [Pair.Insts.Fictionet_coreStackDemuxAscend.offer, eA, eB, stack.demux.after,
+          stack.demux.Pass.or, claimedBy]
+      · intro h; simp [givenBy] at h
+      · intro _; rfl
+      · simp only [givenBy, Bool.false_eq_true, ↓reduceIte, Option.filter_none]
+        exact ⟨tA, tB⟩
+    | some p =>
+      cases hA : LA.claims a p with
+      | true =>
+        cases fo with
+        | none =>
+          obtain ⟨dA, a', eA, tA⟩ := LA.skip src a now (some p) s none hf rfl
+          obtain ⟨dB, b', eB, tB⟩ := LB.skip src b now none s none hf rfl
+          refine ⟨dA || dB, (a', b'), s, ?_, ?_, ?_, ?_⟩
+          · simp [Pair.Insts.Fictionet_coreStackDemuxAscend.offer, eA, eB, stack.demux.after,
+              stack.demux.Pass.or, claimedBy, hA]
+          · intro h; simp [givenBy] at h
+          · intro _; rfl
+          · simp only [givenBy, Bool.false_eq_true, ↓reduceIte, Option.filter_none]
+            exact ⟨tA, tB⟩
+        | some x =>
+          cases hr : LA.roomOf a p x with
+          | true =>
+            -- The first claims the number and has room: it takes the item.
+            obtain ⟨hn', fo₁, hf₁⟩ := hn (by simp [givenBy, hA, hr])
+            obtain ⟨dA, a', eA, tA⟩ :=
+              LA.take src a now p s s₁ x fo₁ hf hn' hf₁ (by simp [givenBy, hA, hr])
+            obtain ⟨dB, b', eB, tB⟩ := LB.skip src b now none s₁ fo₁ hf₁ rfl
+            refine ⟨dA || dB, (a', b'), s₁, ?_, ?_, ?_, ?_⟩
+            · simp [Pair.Insts.Fictionet_coreStackDemuxAscend.offer, eA, eB, stack.demux.after,
+                stack.demux.Pass.or, claimedBy, hA]
+            · intro _; rfl
+            · intro h; simp [givenBy, hA, hr] at h
+            · simp only [givenBy, gift, hA, hr, Bool.and_self, ↓reduceIte]
+              exact ⟨by simpa [Option.filter, hA] using tA, by simpa [Option.filter, hA] using tB⟩
+          | false =>
+            -- The first claims the number and has no room: the item stays.
+            obtain ⟨dA, a', eA, tA⟩ :=
+              LA.skip src a now (some p) s (some x) hf (by simp [givenBy, hA, hr])
+            obtain ⟨dB, b', eB, tB⟩ := LB.skip src b now none s (some x) hf rfl
+            refine ⟨dA || dB, (a', b'), s, ?_, ?_, ?_, ?_⟩
+            · simp [Pair.Insts.Fictionet_coreStackDemuxAscend.offer, eA, eB, stack.demux.after,
+                stack.demux.Pass.or, claimedBy, hA]
+            · intro h; simp [givenBy, hA, hr] at h
+            · intro _; rfl
+            · simp only [givenBy, hA, hr, Bool.or_false, Bool.true_or, Bool.and_false,
+                ↓reduceIte, Bool.false_eq_true, Option.filter_none]
+              exact ⟨tA, tB⟩
+      | false =>
+        -- The first does not claim the number: the second is offered it.
+        obtain ⟨dA, a', eA, tA⟩ := LA.skip src a now (some p) s fo hf (by
+          cases fo <;> simp [givenBy, hA])
+        have same : givenBy (fun r n => LA.claims r.1 n || LB.claims r.2 n)
+            (fun r n x => if LA.claims r.1 n then LA.roomOf r.1 n x else LB.roomOf r.2 n x)
+            (a, b) (some p) fo = givenBy LB.claims LB.roomOf b (some p) fo := by
+          cases fo <;> simp [givenBy, hA]
+        obtain ⟨dB, b', s', eB, yB, nB, tB⟩ :=
+          LB.offer src b now (some p) s s₁ fo hf (fun h => hn (by rw [same]; exact h))
+        refine ⟨dA || dB, (a', b'), s', ?_, ?_, ?_, ?_⟩
+        · simp [Pair.Insts.Fictionet_coreStackDemuxAscend.offer, eA, eB, stack.demux.after,
+            stack.demux.Pass.or, claimedBy, hA]
+        · intro h; exact yB (by rw [← same]; exact h)
+        · intro h; exact nB (by rw [← same]; exact h)
+        · rw [same]
+          cases hg : givenBy LB.claims LB.roomOf b (some p) fo with
+          | false =>
+            simp only [hg, Bool.false_eq_true, ↓reduceIte, Option.filter_none] at tB ⊢
+            exact ⟨tA, tB⟩
+          | true =>
+            simp only [hg, ↓reduceIte] at tB ⊢
+            cases fo with
+            | none => simp [givenBy] at hg
+            | some x =>
+              simp only [gift] at tB ⊢
+              exact ⟨by simpa [Option.filter, hA] using tA, by simpa [Option.filter, hA] using tB⟩
+
+/-- Three routes in a tuple are lawful when each is. They claim a number in
+their order: the gift goes to the first that claims its number, and to no
+other. -/
+def lawful_triple {P A B C : Type} {asA : stack.demux.Ascend A P}
+    {asB : stack.demux.Ascend B P} {asC : stack.demux.Ascend C P}
+    (LA : Lawful asA) (LB : Lawful asB) (LC : Lawful asC) :
+    Lawful (TupleABC.Insts.Fictionet_coreStackDemuxAscend asA asB asC) where
+  claims r n := LA.claims r.1 n || LB.claims r.2.1 n || LC.claims r.2.2 n
+  roomOf r n x :=
+    if LA.claims r.1 n then LA.roomOf r.1 n x
+    else if LB.claims r.2.1 n then LB.roomOf r.2.1 n x else LC.roomOf r.2.2 n x
+  turn r now g r' :=
+    LA.turn r.1 now (g.filter fun q => LA.claims r.1 q.1) r'.1 ∧
+    LB.turn r.2.1 now (g.filter fun q => !LA.claims r.1 q.1 && LB.claims r.2.1 q.1) r'.2.1 ∧
+    LC.turn r.2.2 now (g.filter fun q => !LA.claims r.1 q.1 && !LB.claims r.2.1 q.1) r'.2.2
+  room_for r n x := by
+    obtain ⟨a, b, c⟩ := r
+    cases hA : LA.claims a n <;> cases hB : LB.claims b n <;> cases hC : LC.claims c n <;>
+      simp [TupleABC.Insts.Fictionet_coreStackDemuxAscend.room_for, LA.room_for, LB.room_for,
+        LC.room_for, hA, hB, hC]
+  offer := by
+    intro S src r now prot s s₁ fo hf hn
+    obtain ⟨a, b, c⟩ := r
+    cases prot with
+    | none =>
+      obtain ⟨dA, a', eA, tA⟩ := LA.skip src a now none s fo hf rfl
+      obtain ⟨dB, b', eB, tB⟩ := LB.skip src b now none s fo hf rfl
+      obtain ⟨dC, c', eC, tC⟩ := LC.skip src c now none s fo hf rfl
+      refine ⟨dA || dB || dC, (a', b', c'), s, ?_, ?_, ?_, ?_⟩
+      · simp [TupleABC.Insts.Fictionet_coreStackDemuxAscend.offer, eA, eB, eC,
+          stack.demux.after, stack.demux.Pass.or, claimedBy]
+      · intro h; simp [givenBy] at h
+      · intro _; rfl
+      · simp only [givenBy, Bool.false_eq_true, ↓reduceIte, Option.filter_none]
+        exact ⟨tA, tB, tC⟩
+    | some p =>
+      cases hA : LA.claims a p with
+      | true =>
+        cases fo with
+        | none =>
+          obtain ⟨dA, a', eA, tA⟩ := LA.skip src a now (some p) s none hf rfl
+          obtain ⟨dB, b', eB, tB⟩ := LB.skip src b now none s none hf rfl
+          obtain ⟨dC, c', eC, tC⟩ := LC.skip src c now none s none hf rfl
+          refine ⟨dA || dB || dC, (a', b', c'), s, ?_, ?_, ?_, ?_⟩
+          · simp [TupleABC.Insts.Fictionet_coreStackDemuxAscend.offer, eA, eB, eC,
+              stack.demux.after, stack.demux.Pass.or, claimedBy, hA]
+          · intro h; simp [givenBy] at h
+          · intro _; rfl
+          · simp only [givenBy, Bool.false_eq_true, ↓reduceIte, Option.filter_none]
+            exact ⟨tA, tB, tC⟩
+        | some x =>
+          cases hr : LA.roomOf a p x with
+          | true =>
+            obtain ⟨hn', fo₁, hf₁⟩ := hn (by simp [givenBy, hA, hr])
+            obtain ⟨dA, a', eA, tA⟩ :=
+              LA.take src a now p s s₁ x fo₁ hf hn' hf₁ (by simp [givenBy, hA, hr])
+            obtain ⟨dB, b', eB, tB⟩ := LB.skip src b now none s₁ fo₁ hf₁ rfl
+            obtain ⟨dC, c', eC, tC⟩ := LC.skip src c now none s₁ fo₁ hf₁ rfl
+            refine ⟨dA || dB || dC, (a', b', c'), s₁, ?_, ?_, ?_, ?_⟩
+            · simp [TupleABC.Insts.Fictionet_coreStackDemuxAscend.offer, eA, eB, eC,
+                stack.demux.after, stack.demux.Pass.or, claimedBy, hA]
+            · intro _; rfl
+            · intro h; simp [givenBy, hA, hr] at h
+            · simp only [givenBy, gift, hA, hr, Bool.true_or, Bool.and_self, ↓reduceIte]
+              exact ⟨by simpa [Option.filter, hA] using tA, by simpa [Option.filter, hA] using tB,
+                by simpa [Option.filter, hA] using tC⟩
+          | false =>
+            obtain ⟨dA, a', eA, tA⟩ :=
+              LA.skip src a now (some p) s (some x) hf (by simp [givenBy, hA, hr])
+            obtain ⟨dB, b', eB, tB⟩ := LB.skip src b now none s (some x) hf rfl
+            obtain ⟨dC, c', eC, tC⟩ := LC.skip src c now none s (some x) hf rfl
+            refine ⟨dA || dB || dC, (a', b', c'), s, ?_, ?_, ?_, ?_⟩
+            · simp [TupleABC.Insts.Fictionet_coreStackDemuxAscend.offer, eA, eB, eC,
+                stack.demux.after, stack.demux.Pass.or, claimedBy, hA]
+            · intro h; simp [givenBy, hA, hr] at h
+            · intro _; rfl
+            · simp only [givenBy, hA, hr, Bool.true_or, ↓reduceIte, Bool.and_false,
+                Bool.false_eq_true, Option.filter_none]
+              exact ⟨tA, tB, tC⟩
+      | false =>
+        obtain ⟨dA, a', eA, tA⟩ := LA.skip src a now (some p) s fo hf (by
+          cases fo <;> simp [givenBy, hA])
+        cases hB : LB.claims b p with
+        | true =>
+          cases fo with
+          | none =>
+            obtain ⟨dB, b', eB, tB⟩ := LB.skip src b now (some p) s none hf rfl
+            obtain ⟨dC, c', eC, tC⟩ := LC.skip src c now none s none hf rfl
+            refine ⟨dA || dB || dC, (a', b', c'), s, ?_, ?_, ?_, ?_⟩
+            · simp [TupleABC.Insts.Fictionet_coreStackDemuxAscend.offer, eA, eB, eC,
+                stack.demux.after, stack.demux.Pass.or, claimedBy, hA, hB]
+            · intro h; simp [givenBy] at h
+            · intro _; rfl
+            · simp only [givenBy, Bool.false_eq_true, ↓reduceIte, Option.filter_none]
+              exact ⟨tA, tB, tC⟩
+          | some x =>
+            cases hr : LB.roomOf b p x with
+            | true =>
+              obtain ⟨hn', fo₁, hf₁⟩ := hn (by simp [givenBy, hA, hB, hr])
+              obtain ⟨dB, b', eB, tB⟩ :=
+                LB.take src b now p s s₁ x fo₁ hf hn' hf₁ (by simp [givenBy, hB, hr])
+              obtain ⟨dC, c', eC, tC⟩ := LC.skip src c now none s₁ fo₁ hf₁ rfl
+              refine ⟨dA || dB || dC, (a', b', c'), s₁, ?_, ?_, ?_, ?_⟩
+              · simp [TupleABC.Insts.Fictionet_coreStackDemuxAscend.offer, eA, eB, eC,
+                  stack.demux.after, stack.demux.Pass.or, claimedBy, hA, hB]
+              · intro _; rfl
+              · intro h; simp [givenBy, hA, hB, hr] at h
+              · simp only [givenBy, gift, hA, hB, hr, Bool.false_or, Bool.true_or,
+                  Bool.and_self, ↓reduceIte, Bool.false_eq_true]
+                exact ⟨by simpa [Option.filter, hA] using tA,
+                  by simpa [Option.filter, hA, hB] using tB,
+                  by simpa [Option.filter, hA, hB] using tC⟩
+            | false =>
+              obtain ⟨dB, b', eB, tB⟩ :=
+                LB.skip src b now (some p) s (some x) hf (by simp [givenBy, hB, hr])
+              obtain ⟨dC, c', eC, tC⟩ := LC.skip src c now none s (some x) hf rfl
+              refine ⟨dA || dB || dC, (a', b', c'), s, ?_, ?_, ?_, ?_⟩
+              · simp [TupleABC.Insts.Fictionet_coreStackDemuxAscend.offer, eA, eB, eC,
+                  stack.demux.after, stack.demux.Pass.or, claimedBy, hA, hB]
+              · intro h; simp [givenBy, hA, hB, hr] at h
+              · intro _; rfl
+              · simp only [givenBy, hA, hB, hr, Bool.false_or, Bool.true_or, Bool.false_eq_true,
+                  ↓reduceIte, Bool.and_false, Option.filter_none]
+                exact ⟨tA, tB, tC⟩
+        | false =>
+          -- Neither the first nor the second claims the number: the third
+          -- is offered it.
+          obtain ⟨dB, b', eB, tB⟩ := LB.skip src b now (some p) s fo hf (by
+            cases fo <;> simp [givenBy, hB])
+          have same : givenBy
+              (fun r n => LA.claims r.1 n || LB.claims r.2.1 n || LC.claims r.2.2 n)
+              (fun r n x => if LA.claims r.1 n then LA.roomOf r.1 n x
+                else if LB.claims r.2.1 n then LB.roomOf r.2.1 n x else LC.roomOf r.2.2 n x)
+              (a, b, c) (some p) fo = givenBy LC.claims LC.roomOf c (some p) fo := by
+            cases fo <;> simp [givenBy, hA, hB]
+          obtain ⟨dC, c', s', eC, yC, nC, tC⟩ :=
+            LC.offer src c now (some p) s s₁ fo hf (fun h => hn (by rw [same]; exact h))
+          refine ⟨dA || dB || dC, (a', b', c'), s', ?_, ?_, ?_, ?_⟩
+          · simp [TupleABC.Insts.Fictionet_coreStackDemuxAscend.offer, eA, eB, eC,
+              stack.demux.after, stack.demux.Pass.or, claimedBy, hA, hB]
+          · intro h; exact yC (by rw [← same]; exact h)
+          · intro h; exact nC (by rw [← same]; exact h)
+          · rw [same]
+            cases hg : givenBy LC.claims LC.roomOf c (some p) fo with
+            | false =>
+              simp only [hg, Bool.false_eq_true, ↓reduceIte, Option.filter_none] at tC ⊢
+              exact ⟨tA, tB, tC⟩
+            | true =>
+              simp only [hg, ↓reduceIte] at tC ⊢
+              cases fo with
+              | none => simp [givenBy] at hg
+              | some x =>
+                simp only [gift] at tC ⊢
+                exact ⟨by simpa [Option.filter, hA] using tA,
+                  by simpa [Option.filter, hA, hB] using tB,
+                  by simpa [Option.filter, hA, hB] using tC⟩
+
+/-- In a pair of routes the gift goes to one member and to no other: when
+the first is given it, the second is given nothing. -/
+theorem gift_once {α : Type} (g : Option α) (c : α → Bool) (h : (g.filter c).isSome = true) :
+    g.filter (fun q => !c q) = none := by
+  cases g with
+  | none => rfl
+  | some q =>
+    cases hc : c q
+    · simp [Option.filter, hc] at h
+    · simp [Option.filter, hc]
+
+/-! ## The demux over any lawful routes -/
+
+/-- The step from below of `Demux<R>` over lawful routes, when the lower
+machine shows an item `x` numbered `p` and `next` gives that item, as a
+lawful source's does. The routes are offered `x` under `p` and turn as
+`Lawful.turn` says: the first route registered under `p` is given `x` when
+it has room for it, and no other route is. Given, `x` leaves the lower
+machine. When no route is registered under `p` and no number is held, `x`
+is dropped and `p` held as the notice. Otherwise `x` stays where it is. -/
+theorem step_spec {P S R : Type} (rt : stack.demux.Routed P) (src : Source S (stack.Up P))
+    {asc : stack.demux.Ascend R P} (L : Lawful asc) (wk : Wake R) {r : R}
+    {notice : Option U8} {turn : Usize} {now : Time} {s s₁ s₀ : S} {x : stack.Up P} {p : U8}
+    {fo₁ : Option (stack.Up P)}
     (hf : src.front s = ok (some x)) (hp : rt.protocol x = ok p)
     (hn : src.next s = ok (some x, s₁)) (hf₁ : src.front s₁ = ok fo₁)
-    (hdiscard : src.discard s = ok s₀)
-    (hra : ∀ y, rmA.room_for ma y = ok (roomA y)) (hwa : wkA.wake ma = ok wa)
-    (hda : Time.due wa now = ok da)
-    (hsa : ∀ o, ∃ r m' g, smA.step (endpoints.One.Insts.Fictionet_coreSource (stack.Up P)) ma
-      now o = ok (r, m', g))
-    (hrb : ∀ y, rmB.room_for mb y = ok (roomB y)) (hwb : wkB.wake mb = ok wb)
-    (hdb : Time.due wb now = ok db)
-    (hsb : ∀ o, ∃ r m' g, smB.step (endpoints.One.Insts.Fictionet_coreSource (stack.Up P)) mb
-      now o = ok (r, m', g))
-    (hrc : ∀ y, rmC.room_for mc y = ok (roomC y)) (hwc : wkC.wake mc = ok wc)
-    (hdc : Time.due wc now = ok dc)
-    (hsc : ∀ o, ∃ r m' g, smC.step (endpoints.One.Insts.Fictionet_coreSource (stack.Up P)) mc
-      now o = ok (r, m', g))
-    (hwake : ∀ t, ∃ w, (wakes NA NB NC wkA wkB wkC).wake t = ok w) :
-    ∃ w ma' mb' mc' notice' s',
-      stack.demux.Demux.Insts.Fictionet_coreSMUp.step rt
-          (routes NA NB NC smA rmA wkA smB rmB wkB smC rmC wkC) (wakes NA NB NC wkA wkB wkC)
-          src { routes := (ma, mb, mc), notice, turn } now s =
-        ok (w, { routes := (ma', mb', mc'), notice := notice', turn }, s') ∧
-      Turn smA ma now (da || givenA NA p (roomA x))
-        (if givenA NA p (roomA x) then some x else none) ma' ∧
-      Turn smB mb now (db || givenB NA NB p (roomB x))
-        (if givenB NA NB p (roomB x) then some x else none) mb' ∧
-      Turn smC mc now (dc || givenC NA NB NC p (roomC x))
-        (if givenC NA NB NC p (roomC x) then some x else none) mc' ∧
-      ((givenA NA p (roomA x) || givenB NA NB p (roomB x) || givenC NA NB NC p (roomC x)) =
-          true → s' = s₁ ∧ notice' = notice) ∧
-      (p ≠ NA ∧ p ≠ NB ∧ p ≠ NC ∧ notice = none → s' = s₀ ∧ notice' = some p) ∧
-      ((givenA NA p (roomA x) || givenB NA NB p (roomB x) || givenC NA NB NC p (roomC x)) =
-          false → (p = NA ∨ p = NB ∨ p = NC ∨ notice ≠ none) → s' = s ∧ notice' = notice) := by
+    (hdiscard : src.discard s = ok s₀) (hwake : ∀ t, ∃ w, wk.wake t = ok w) :
+    ∃ w r' notice' s',
+      stack.demux.Demux.Insts.Fictionet_coreSMUp.step rt asc wk src ⟨r, notice, turn⟩ now s =
+        ok (w, ⟨r', notice', turn⟩, s') ∧
+      L.turn r now (if L.claims r p && L.roomOf r p x then some (p, x) else none) r' ∧
+      ((L.claims r p && L.roomOf r p x) = true → s' = s₁ ∧ notice' = notice) ∧
+      (L.claims r p = false → notice = none → s' = s₀ ∧ notice' = some p) ∧
+      ((L.claims r p && L.roomOf r p x) = false → (L.claims r p = true ∨ notice ≠ none) →
+        s' = s ∧ notice' = notice) := by
   have hc : stack.demux.carried rt src s = ok (some p) := by
     simp [stack.demux.carried, hf, hp]
-  by_cases hpa : p = NA
-  · subst hpa
-    cases hrx : roomA x with
-    | false =>
-      -- The first route claims `p` and has no room: the item stays.
-      obtain ⟨dA, ma', eA, tA⟩ := offer_skip src smA rmA wkA (n := p) (prot := some p) roomA hra
-        hwa hda hsa hf (by simp [gives, shown, hrx])
-      obtain ⟨dB, mb', eB, tB⟩ := offer_skip src smB rmB wkB (n := NB) (prot := none) roomB hrb
-        hwb hdb hsb hf (by simp [gives])
-      obtain ⟨dC, mc', eC, tC⟩ := offer_skip src smC rmC wkC (n := NC) (prot := none) roomC hrc
-        hwc hdc hsc hf (by simp [gives])
-      obtain ⟨w, ew⟩ := step_of_offer rt src (routes p NB NC smA rmA wkA smB rmB wkB smC rmC wkC)
-        (wakes p NB NC wkA wkB wkC) { routes := (ma, mb, mc), notice, turn } (s₀ := s₀)
-        (now := now) (s' := s)
-        (pass := ⟨true, dA || dB || dC⟩) (t := (ma', mb', mc')) hc
-        (by simp [TupleABC.Insts.Fictionet_coreStackDemuxAscend.offer,
-          stack.demux.On.Insts.Fictionet_coreStackDemuxAscend.offer, eA, eB, eC,
-          stack.demux.after, stack.demux.Pass.or]) hwake (by simp)
-      refine ⟨w, ma', mb', mc', notice, s, by simpa using ew, ?_, ?_, ?_, ?_, ?_, ?_⟩
-      · simpa [givenA] using tA
-      · simpa [givenB] using tB
-      · simpa [givenC] using tC
-      · simp [givenA, givenB, givenC]
-      · simp
-      · simp
-    | true =>
-      -- The first route claims `p` and has room: it takes the item.
-      obtain ⟨dA, ma', eA, tA⟩ := offer_take src smA rmA wkA (n := p) (prot := some p) roomA hra
-        hwa hda hsa hf hn (by simp [gives, shown, hrx])
-      obtain ⟨dB, mb', eB, tB⟩ := offer_skip src smB rmB wkB (n := NB) (prot := none) roomB hrb
-        hwb hdb hsb hf₁ (by simp [gives])
-      obtain ⟨dC, mc', eC, tC⟩ := offer_skip src smC rmC wkC (n := NC) (prot := none) roomC hrc
-        hwc hdc hsc hf₁ (by simp [gives])
-      obtain ⟨w, ew⟩ := step_of_offer rt src (routes p NB NC smA rmA wkA smB rmB wkB smC rmC wkC)
-        (wakes p NB NC wkA wkB wkC) { routes := (ma, mb, mc), notice, turn } (s₀ := s₀)
-        (now := now) (s' := s₁)
-        (pass := ⟨true, dA || dB || dC⟩) (t := (ma', mb', mc')) hc
-        (by simp [TupleABC.Insts.Fictionet_coreStackDemuxAscend.offer,
-          stack.demux.On.Insts.Fictionet_coreStackDemuxAscend.offer, eA, eB, eC,
-          stack.demux.after, stack.demux.Pass.or]) hwake (by simp)
-      refine ⟨w, ma', mb', mc', notice, s₁, by simpa using ew, ?_, ?_, ?_, ?_, ?_, ?_⟩
-      · simpa [givenA] using tA
-      · simpa [givenB] using tB
-      · simpa [givenC] using tC
-      · simp
-      · simp
-      · simp [givenA]
-  · obtain ⟨dA, ma', eA, tA⟩ := offer_skip src smA rmA wkA (n := NA) (prot := some p) roomA hra
-      hwa hda hsa hf (by simp [gives, hpa])
-    by_cases hpb : p = NB
-    · subst hpb
-      cases hrx : roomB x with
-      | false =>
-        -- The second route claims `p` and has no room: the item stays.
-        obtain ⟨dB, mb', eB, tB⟩ := offer_skip src smB rmB wkB (n := p) (prot := some p) roomB
-          hrb hwb hdb hsb hf (by simp [gives, shown, hrx])
-        obtain ⟨dC, mc', eC, tC⟩ := offer_skip src smC rmC wkC (n := NC) (prot := none) roomC
-          hrc hwc hdc hsc hf (by simp [gives])
-        obtain ⟨w, ew⟩ := step_of_offer rt src
-          (routes NA p NC smA rmA wkA smB rmB wkB smC rmC wkC) (wakes NA p NC wkA wkB wkC)
-          { routes := (ma, mb, mc), notice, turn } (s₀ := s₀)
-          (now := now) (s' := s)
-          (pass := ⟨true, dA || dB || dC⟩) (t := (ma', mb', mc')) hc
-          (by simp [TupleABC.Insts.Fictionet_coreStackDemuxAscend.offer,
-            stack.demux.On.Insts.Fictionet_coreStackDemuxAscend.offer, eA, eB, eC,
-            stack.demux.after, stack.demux.Pass.or, hpa]) hwake (by simp)
-        refine ⟨w, ma', mb', mc', notice, s, by simpa using ew, ?_, ?_, ?_, ?_, ?_, ?_⟩
-        · simpa [givenA, hpa] using tA
-        · simpa [givenB, hpa] using tB
-        · simpa [givenC] using tC
-        · simp [givenA, givenB, givenC, hpa]
-        · simp
-        · simp
-      | true =>
-        -- The second route claims `p` and has room: it takes the item.
-        obtain ⟨dB, mb', eB, tB⟩ := offer_take src smB rmB wkB (n := p) (prot := some p) roomB
-          hrb hwb hdb hsb hf hn (by simp [gives, shown, hrx])
-        obtain ⟨dC, mc', eC, tC⟩ := offer_skip src smC rmC wkC (n := NC) (prot := none) roomC
-          hrc hwc hdc hsc hf₁ (by simp [gives])
-        obtain ⟨w, ew⟩ := step_of_offer rt src
-          (routes NA p NC smA rmA wkA smB rmB wkB smC rmC wkC) (wakes NA p NC wkA wkB wkC)
-          { routes := (ma, mb, mc), notice, turn } (s₀ := s₀)
-          (now := now) (s' := s₁)
-          (pass := ⟨true, dA || dB || dC⟩) (t := (ma', mb', mc')) hc
-          (by simp [TupleABC.Insts.Fictionet_coreStackDemuxAscend.offer,
-            stack.demux.On.Insts.Fictionet_coreStackDemuxAscend.offer, eA, eB, eC,
-            stack.demux.after, stack.demux.Pass.or, hpa]) hwake (by simp)
-        refine ⟨w, ma', mb', mc', notice, s₁, by simpa using ew, ?_, ?_, ?_, ?_, ?_, ?_⟩
-        · simpa [givenA, hpa] using tA
-        · simpa [givenB, hpa] using tB
-        · simpa [givenC] using tC
-        · simp
-        · simp
-        · simp [givenB, hpa]
-    · obtain ⟨dB, mb', eB, tB⟩ := offer_skip src smB rmB wkB (n := NB) (prot := some p) roomB
-        hrb hwb hdb hsb hf (by simp [gives, hpb])
-      by_cases hpc : p = NC
-      · subst hpc
-        cases hrx : roomC x with
-        | false =>
-          -- The third route claims `p` and has no room: the item stays.
-          obtain ⟨dC, mc', eC, tC⟩ := offer_skip src smC rmC wkC (n := p) (prot := some p) roomC
-            hrc hwc hdc hsc hf (by simp [gives, shown, hrx])
-          obtain ⟨w, ew⟩ := step_of_offer rt src
-            (routes NA NB p smA rmA wkA smB rmB wkB smC rmC wkC) (wakes NA NB p wkA wkB wkC)
-            { routes := (ma, mb, mc), notice, turn } (s₀ := s₀)
-            (now := now) (s' := s)
-            (pass := ⟨true, dA || dB || dC⟩) (t := (ma', mb', mc')) hc
-            (by simp [TupleABC.Insts.Fictionet_coreStackDemuxAscend.offer,
-              stack.demux.On.Insts.Fictionet_coreStackDemuxAscend.offer, eA, eB, eC,
-              stack.demux.after, stack.demux.Pass.or, hpa, hpb]) hwake (by simp)
-          refine ⟨w, ma', mb', mc', notice, s, by simpa using ew, ?_, ?_, ?_, ?_, ?_, ?_⟩
-          · simpa [givenA, hpa] using tA
-          · simpa [givenB, hpb] using tB
-          · simpa [givenC, hpa, hpb] using tC
-          · simp [givenA, givenB, givenC, hpa, hpb]
-          · simp
-          · simp
-        | true =>
-          -- The third route claims `p` and has room: it takes the item.
-          obtain ⟨dC, mc', eC, tC⟩ := offer_take src smC rmC wkC (n := p) (prot := some p) roomC
-            hrc hwc hdc hsc hf hn (by simp [gives, shown, hrx])
-          obtain ⟨w, ew⟩ := step_of_offer rt src
-            (routes NA NB p smA rmA wkA smB rmB wkB smC rmC wkC) (wakes NA NB p wkA wkB wkC)
-            { routes := (ma, mb, mc), notice, turn } (s₀ := s₀)
-            (now := now) (s' := s₁)
-            (pass := ⟨true, dA || dB || dC⟩) (t := (ma', mb', mc')) hc
-            (by simp [TupleABC.Insts.Fictionet_coreStackDemuxAscend.offer,
-              stack.demux.On.Insts.Fictionet_coreStackDemuxAscend.offer, eA, eB, eC,
-              stack.demux.after, stack.demux.Pass.or, hpa, hpb]) hwake (by simp)
-          refine ⟨w, ma', mb', mc', notice, s₁, by simpa using ew, ?_, ?_, ?_, ?_, ?_, ?_⟩
-          · simpa [givenA, hpa] using tA
-          · simpa [givenB, hpb] using tB
-          · simpa [givenC, hpa, hpb] using tC
-          · simp
-          · simp
-          · simp [givenC, hpa, hpb]
-      · -- No route claims `p`: the item is dropped when no number is held.
-        obtain ⟨dC, mc', eC, tC⟩ := offer_skip src smC rmC wkC (n := NC) (prot := some p) roomC
-          hrc hwc hdc hsc hf (by simp [gives, hpc])
-        obtain ⟨w, ew⟩ := step_of_offer rt src
-          (routes NA NB NC smA rmA wkA smB rmB wkB smC rmC wkC) (wakes NA NB NC wkA wkB wkC)
-          { routes := (ma, mb, mc), notice, turn } (s₀ := s₀)
-          (now := now) (s' := s)
-          (pass := ⟨false, dA || dB || dC⟩) (t := (ma', mb', mc')) hc
-          (by simp [TupleABC.Insts.Fictionet_coreStackDemuxAscend.offer,
-            stack.demux.On.Insts.Fictionet_coreStackDemuxAscend.offer, eA, eB, eC,
-            stack.demux.after, stack.demux.Pass.or, hpa, hpb, hpc]) hwake
-          (fun _ => hdiscard)
-        cases hno : notice with
-        | none =>
-          refine ⟨w, ma', mb', mc', some p, s₀, by simpa [hno] using ew, ?_, ?_, ?_, ?_, ?_, ?_⟩
-          · simpa [givenA, hpa] using tA
-          · simpa [givenB, hpb] using tB
-          · simpa [givenC, hpc] using tC
-          · simp [givenA, givenB, givenC, hpa, hpb, hpc]
-          · simp
-          · simp [hpa, hpb, hpc]
-        | some q =>
-          refine ⟨w, ma', mb', mc', some q, s, by simpa [hno] using ew, ?_, ?_, ?_, ?_, ?_, ?_⟩
-          · simpa [givenA, hpa] using tA
-          · simpa [givenB, hpb] using tB
-          · simpa [givenC, hpc] using tC
-          · simp [givenA, givenB, givenC, hpa, hpb, hpc]
-          · simp
-          · simp
+  obtain ⟨did, r', s', e, yes, no, t⟩ :=
+    L.offer src r now (some p) s s₁ (some x) hf (fun _ => ⟨hn, fo₁, hf₁⟩)
+  have g : givenBy L.claims L.roomOf r (some p) (some x) = (L.claims r p && L.roomOf r p x) :=
+    rfl
+  rw [g] at yes no t
+  simp only [gift] at t
+  obtain ⟨w, ew⟩ := step_of_offer rt src asc wk ⟨r, notice, turn⟩ (now := now) (s' := s')
+    (s₀ := s₀) (pass := ⟨claimedBy L.claims r (some p), did⟩) (t := r') hc e hwake
+    (fun h => by
+      have hcl : L.claims r p = false := (by simpa [claimedBy] using h : _ ∧ _).1
+      rw [no (by simp [hcl])]
+      exact hdiscard)
+  refine ⟨w, r', _, _, ew, t, fun h => ?_, fun hcl hno => ?_, fun h k => ?_⟩
+  · have hcl : L.claims r p = true := by simp_all
+    exact ⟨by simp [claimedBy, hcl, yes h], by simp [claimedBy, hcl]⟩
+  · subst hno
+    exact ⟨by simp [claimedBy, hcl], by simp [claimedBy, hcl]⟩
+  · rcases k with hcl | hno
+    · exact ⟨by simp [claimedBy, hcl, no h], by simp [claimedBy, hcl]⟩
+    · cases hcl : L.claims r p
+      · cases notice with
+        | none => exact absurd rfl hno
+        | some q => exact ⟨by simp [claimedBy, hcl, no h], by simp [claimedBy, hcl]⟩
+      · exact ⟨by simp [claimedBy, hcl, no h], by simp [claimedBy, hcl]⟩
 
-/-- The room question, for an item numbered `p`, is the room of the first
-route registered under `p`; when no route is, it is whether the notice slot
-is empty. -/
-theorem room_for_three {ma : MA} {mb : MB} {mc : MC} {notice : Option U8} {turn : Usize}
-    {x : stack.Up P} {p : U8} {ra rb rc : Bool} (hp : rt.protocol x = ok p)
-    (hra : rmA.room_for ma x = ok ra) (hrb : rmB.room_for mb x = ok rb)
-    (hrc : rmC.room_for mc x = ok rc) :
-    stack.demux.Demux.Insts.Fictionet_coreRoomUp.room_for rt
-        (routes NA NB NC smA rmA wkA smB rmB wkB smC rmC wkC)
-        { routes := (ma, mb, mc), notice, turn } x =
-      ok (if p = NA then ra else if p = NB then rb else if p = NC then rc
-        else notice.isNone) := by
-  by_cases ha : p = NA
-  · subst ha
-    simp [stack.demux.Demux.Insts.Fictionet_coreRoomUp.room_for,
-      TupleABC.Insts.Fictionet_coreStackDemuxAscend.room_for,
-      stack.demux.On.Insts.Fictionet_coreStackDemuxAscend.room_for, hp, hra]
-  · by_cases hb : p = NB
-    · subst hb
-      simp [stack.demux.Demux.Insts.Fictionet_coreRoomUp.room_for,
-        TupleABC.Insts.Fictionet_coreStackDemuxAscend.room_for,
-        stack.demux.On.Insts.Fictionet_coreStackDemuxAscend.room_for, hp, ha, hrb]
-    · by_cases hc : p = NC
-      · subst hc
-        simp [stack.demux.Demux.Insts.Fictionet_coreRoomUp.room_for,
-          TupleABC.Insts.Fictionet_coreStackDemuxAscend.room_for,
-          stack.demux.On.Insts.Fictionet_coreStackDemuxAscend.room_for, hp, ha, hb, hrc]
-      · cases notice <;> simp [stack.demux.Demux.Insts.Fictionet_coreRoomUp.room_for,
-          TupleABC.Insts.Fictionet_coreStackDemuxAscend.room_for,
-          stack.demux.On.Insts.Fictionet_coreStackDemuxAscend.room_for, hp, ha, hb, hc,
-          core.option.Option.is_none]
-
-end Three
+/-- The room question, for an item `x` numbered `p`, is the room of the
+first route registered under `p`, and no other route is asked; when no route
+is, it is whether the notice slot is empty. -/
+theorem room_for_spec {P R : Type} (rt : stack.demux.Routed P) {asc : stack.demux.Ascend R P}
+    (L : Lawful asc) {r : R} {notice : Option U8} {turn : Usize} {x : stack.Up P} {p : U8}
+    (hp : rt.protocol x = ok p) :
+    stack.demux.Demux.Insts.Fictionet_coreRoomUp.room_for rt asc ⟨r, notice, turn⟩ x =
+      ok (if L.claims r p then L.roomOf r p x else notice.isNone) := by
+  cases h : L.claims r p <;>
+    simp [stack.demux.Demux.Insts.Fictionet_coreRoomUp.room_for, hp, L.room_for, h,
+      core.option.Option.is_none]
 
 /-- A demux that holds a number gives it down next, as `Unclaimed`, whatever
 its routes are, and then holds none. -/
@@ -550,7 +720,10 @@ end Machines.Demux
 #print axioms Machines.Demux.one_refines
 #print axioms Machines.Demux.offer_spec
 #print axioms Machines.Demux.step_of_offer
-#print axioms Machines.Demux.given_three
-#print axioms Machines.Demux.step_three
-#print axioms Machines.Demux.room_for_three
+#print axioms Machines.Demux.lawful_on
+#print axioms Machines.Demux.lawful_pair
+#print axioms Machines.Demux.lawful_triple
+#print axioms Machines.Demux.gift_once
+#print axioms Machines.Demux.step_spec
+#print axioms Machines.Demux.room_for_spec
 #print axioms Machines.Demux.unclaimed_given
