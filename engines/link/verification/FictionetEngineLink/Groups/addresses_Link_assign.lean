@@ -2,23 +2,20 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.pool_Id
-public import FictionetCore.Groups.pool_Packet
-public import FictionetCore.Groups.pool_State
 public import FictionetInterfacePackets.Groups.AddressReport
 public import FictionetEngineLink.Groups.addresses_DAD_DELAY_MS
 public import FictionetEngineLink.Groups.rows_Origin
 public import FictionetEngineLink.Groups.rows_Status
 public import FictionetEngineLink.Groups.rows_Nud
-public import FictionetEngineLink.Groups.rows_Armed
 public import FictionetEngineLink.Groups.table_Timer
 public import FictionetEngineLink.Groups.machine_Ipv6
 public import FictionetEngineLink.Groups.table_Table_get_mut
 public import FictionetEngineLink.Groups.table_Key_Insts_CoreCmpPartialEqKey_eq
 public import FictionetEngineLink.Groups.discovery_alive
-public import FictionetEngineLink.Groups.table_Table_impl_free
 public import FictionetEngineLink.Groups.machine_Link_reserve
 public import FictionetEngineLink.Groups.link_local_address_loop
-public import FictionetEngineLink.Groups.table_Table_add_keyed
+public import FictionetEngineLink.Groups.table_Table_add
+public import FictionetEngineLink.Groups.table_Table_impl_free
 public import FictionetEngineLink.Groups.machine_Link_draw
 public import FictionetEngineLink.Groups.is_link_local
 public import FictionetEngineLink.Groups.is_multicast
@@ -40,40 +37,29 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_link
-/-- [fictionet_engine_link::addresses::{fictionet_engine_link::machine::Link<P, K, R, X, T>}::assign]:
+/-- [fictionet_engine_link::addresses::{fictionet_engine_link::machine::Link<M, Clause0_Packet, Clause0_Packets, Clause0_Rows, Clause0_Buckets, Clause0_Timers, Clause0_Down, Clause0_Up>}::assign]:
     Source: 'engines/link/src/addresses.rs' -/
 def addresses.Link.assign
-  {P : Type _} {K : Type _} {R : Type _} {X : Type _} {T : Type _}
-  (fictionet_corepoolPacketInst : fictionet_core.pool.Packet P)
-  (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets K P)
-  (coreconvertAsRefRSliceSlotRowInst : core.convert.AsRef R (Slice
-  (fictionet_core.pool.Slot (rows.Row P)))) (coreconvertAsMutRSliceSlotRowInst
-  : core.convert.AsMut R (Slice (fictionet_core.pool.Slot (rows.Row P))))
-  (coreconvertAsRefXSliceOptionIdInst : core.convert.AsRef X (Slice (Option
-  fictionet_core.pool.Id))) (coreconvertAsMutXSliceOptionIdInst :
-  core.convert.AsMut X (Slice (Option fictionet_core.pool.Id)))
-  (coreconvertAsRefTSliceOptionTimerInst : core.convert.AsRef T (Slice (Option
-  table.Timer))) (coreconvertAsMutTSliceOptionTimerInst : core.convert.AsMut T
-  (Slice (Option table.Timer))) (self : machine.Link P K R X T)
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Rows : Type _} {Clause0_Buckets : Type _} {Clause0_Timers : Type _}
+  {Clause0_Down : Type _} {Clause0_Up : Type _} (memoryMemoryInst :
+  memory.Memory M Clause0_Packet Clause0_Packets Clause0_Rows Clause0_Buckets
+  Clause0_Timers Clause0_Down Clause0_Up)
+  (self : machine.Link M Clause0_Packet Clause0_Packets Clause0_Rows
+  Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up)
   (id : fictionet_core.pool.Id) (entry : rows.Local) :
-  Result (machine.Link P K R X T)
+  Result (machine.Link M Clause0_Packet Clause0_Packets Clause0_Rows
+    Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up)
   := do
   let b ← discovery.alive self.now entry.preferred_until
   let s ← if b
             then ok rows.Status.Preferred
             else ok rows.Status.Deprecated
   let self1 ←
-    addresses.Link.set_address fictionet_corepoolPacketInst
-      fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-      coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-      coreconvertAsMutXSliceOptionIdInst coreconvertAsRefTSliceOptionTimerInst
-      coreconvertAsMutTSliceOptionTimerInst self id { entry with status := s }
+    addresses.Link.set_address memoryMemoryInst self id
+      { entry with status := s }
   let self2 ←
-    addresses.Link.report fictionet_corepoolPacketInst
-      fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-      coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-      coreconvertAsMutXSliceOptionIdInst coreconvertAsRefTSliceOptionTimerInst
-      coreconvertAsMutTSliceOptionTimerInst self1
+    addresses.Link.report memoryMemoryInst self1
       (fictionet_interface_packets.AddressReport.Assigned entry.address)
   let b1 ←
     match s with
@@ -82,41 +68,27 @@ def addresses.Link.assign
     | rows.Status.Deprecated => ok true
   if b1
   then
-    addresses.Link.report fictionet_corepoolPacketInst
-      fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-      coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-      coreconvertAsMutXSliceOptionIdInst coreconvertAsRefTSliceOptionTimerInst
-      coreconvertAsMutTSliceOptionTimerInst self2
+    addresses.Link.report memoryMemoryInst self2
       (fictionet_interface_packets.AddressReport.Deprecated entry.address)
   else ok self2
 
-/-- [fictionet_engine_link::addresses::{fictionet_engine_link::machine::Link<P, K, R, X, T>}::install]:
+/-- [fictionet_engine_link::addresses::{fictionet_engine_link::machine::Link<M, Clause0_Packet, Clause0_Packets, Clause0_Rows, Clause0_Buckets, Clause0_Timers, Clause0_Down, Clause0_Up>}::install]:
     Source: 'engines/link/src/addresses.rs' -/
 def addresses.Link.install
-  {P : Type _} {K : Type _} {R : Type _} {X : Type _} {T : Type _}
-  (fictionet_corepoolPacketInst : fictionet_core.pool.Packet P)
-  (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets K P)
-  (coreconvertAsRefRSliceSlotRowInst : core.convert.AsRef R (Slice
-  (fictionet_core.pool.Slot (rows.Row P)))) (coreconvertAsMutRSliceSlotRowInst
-  : core.convert.AsMut R (Slice (fictionet_core.pool.Slot (rows.Row P))))
-  (coreconvertAsRefXSliceOptionIdInst : core.convert.AsRef X (Slice (Option
-  fictionet_core.pool.Id))) (coreconvertAsMutXSliceOptionIdInst :
-  core.convert.AsMut X (Slice (Option fictionet_core.pool.Id)))
-  (coreconvertAsRefTSliceOptionTimerInst : core.convert.AsRef T (Slice (Option
-  table.Timer))) (coreconvertAsMutTSliceOptionTimerInst : core.convert.AsMut T
-  (Slice (Option table.Timer))) (self : machine.Link P K R X T)
-  (address : Std.U128) (anycast : Bool) (origin : rows.Origin)
-  (prefix_length : Std.U8) (lifetimes : ((Option Std.U64) × (Option Std.U64)))
-  (multicast : Bool) :
-  Result (machine.Link P K R X T)
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Rows : Type _} {Clause0_Buckets : Type _} {Clause0_Timers : Type _}
+  {Clause0_Down : Type _} {Clause0_Up : Type _} (memoryMemoryInst :
+  memory.Memory M Clause0_Packet Clause0_Packets Clause0_Rows Clause0_Buckets
+  Clause0_Timers Clause0_Down Clause0_Up)
+  (self : machine.Link M Clause0_Packet Clause0_Packets Clause0_Rows
+  Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up) (address : Std.U128)
+  (anycast : Bool) (origin : rows.Origin) (prefix_length : Std.U8)
+  (lifetimes : ((Option Std.U64) × (Option Std.U64))) (multicast : Bool) :
+  Result (machine.Link M Clause0_Packet Clause0_Packets Clause0_Rows
+    Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up)
   := do
   let (valid_until, preferred_until) := lifetimes
-  let o ←
-    addresses.Link.find_address fictionet_corepoolPacketInst
-      fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-      coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-      coreconvertAsMutXSliceOptionIdInst coreconvertAsRefTSliceOptionTimerInst
-      coreconvertAsMutTSliceOptionTimerInst self address
+  let o ← addresses.Link.find_address memoryMemoryInst self address
   let b := core.option.Option.is_some o
   if b
   then ok self
@@ -132,22 +104,15 @@ def addresses.Link.install
         if b2
         then
           let i ←
-            table.Table.impl.free coreconvertAsRefRSliceSlotRowInst
-              coreconvertAsMutRSliceSlotRowInst
-              coreconvertAsRefXSliceOptionIdInst
-              coreconvertAsMutXSliceOptionIdInst
-              coreconvertAsRefTSliceOptionTimerInst
-              coreconvertAsMutTSliceOptionTimerInst self.table
-          let i1 ←
-            machine.Link.reserve fictionet_corepoolPacketInst
-              fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-              coreconvertAsMutRSliceSlotRowInst
-              coreconvertAsRefXSliceOptionIdInst
-              coreconvertAsMutXSliceOptionIdInst
-              coreconvertAsRefTSliceOptionTimerInst
-              coreconvertAsMutTSliceOptionTimerInst self
-          let i2 ← i1 + 2#usize
-          if i <= i2
+            table.Table.impl.free
+              memoryMemoryInst.coreconvertAsRefSelf_RowsSliceSlotRowInst
+              memoryMemoryInst.coreconvertAsMutSelf_RowsSliceSlotRowInst
+              memoryMemoryInst.coreconvertAsRefSelf_BucketsSliceOptionIdInst
+              memoryMemoryInst.coreconvertAsMutSelf_BucketsSliceOptionIdInst
+              memoryMemoryInst.coreconvertAsRefSelf_TimersSliceOptionTimerInst
+              memoryMemoryInst.coreconvertAsMutSelf_TimersSliceOptionTimerInst
+              self.table
+          if i <= 2#usize
           then ok self
           else
             let (c, tested) ←
@@ -161,14 +126,7 @@ def addresses.Link.install
                 then
                   do
                   let (delay1, self2) ←
-                    machine.Link.draw fictionet_corepoolPacketInst
-                      fictionet_corepoolPacketsInst
-                      coreconvertAsRefRSliceSlotRowInst
-                      coreconvertAsMutRSliceSlotRowInst
-                      coreconvertAsRefXSliceOptionIdInst
-                      coreconvertAsMutXSliceOptionIdInst
-                      coreconvertAsRefTSliceOptionTimerInst
-                      coreconvertAsMutTSliceOptionTimerInst
+                    machine.Link.draw memoryMemoryInst
                       { self with config := c } addresses.DAD_DELAY_MS
                   ok (self2, delay1)
                 else
@@ -176,14 +134,7 @@ def addresses.Link.install
                   then
                     do
                     let (delay1, self2) ←
-                      machine.Link.draw fictionet_corepoolPacketInst
-                        fictionet_corepoolPacketsInst
-                        coreconvertAsRefRSliceSlotRowInst
-                        coreconvertAsMutRSliceSlotRowInst
-                        coreconvertAsRefXSliceOptionIdInst
-                        coreconvertAsMutXSliceOptionIdInst
-                        coreconvertAsRefTSliceOptionTimerInst
-                        coreconvertAsMutTSliceOptionTimerInst
+                      machine.Link.draw memoryMemoryInst
                         { self with config := c } addresses.DAD_DELAY_MS
                     ok (self2, delay1)
                   else ok ({ self with config := c }, 0#u64)
@@ -199,15 +150,16 @@ def addresses.Link.install
                   then ok rows.Status.Preferred
                   else ok rows.Status.Deprecated
                 ok (self1, s)
-            let i3 ← lift (core.num.U64.saturating_add self2.now delay)
+            let i1 ← lift (core.num.U64.saturating_add self2.now delay)
             let (o1, t) ←
-              table.Table.add_keyed coreconvertAsRefRSliceSlotRowInst
-                coreconvertAsMutRSliceSlotRowInst
-                coreconvertAsRefXSliceOptionIdInst
-                coreconvertAsMutXSliceOptionIdInst
-                coreconvertAsRefTSliceOptionTimerInst
-                coreconvertAsMutTSliceOptionTimerInst self2.table
-                (rows.Body.Address
+              table.Table.add_keyed
+                memoryMemoryInst.coreconvertAsRefSelf_RowsSliceSlotRowInst
+                memoryMemoryInst.coreconvertAsMutSelf_RowsSliceSlotRowInst
+                memoryMemoryInst.coreconvertAsRefSelf_BucketsSliceOptionIdInst
+                memoryMemoryInst.coreconvertAsMutSelf_BucketsSliceOptionIdInst
+                memoryMemoryInst.coreconvertAsRefSelf_TimersSliceOptionTimerInst
+                memoryMemoryInst.coreconvertAsMutSelf_TimersSliceOptionTimerInst
+                self2.table (rows.Body.Address
                 {
                   address,
                   status,
@@ -218,18 +170,18 @@ def addresses.Link.install
                   preferred_until,
                   dad_sent := 0#u8,
                   dad_heard := 0#u8,
-                  dad_due := i3,
+                  dad_due := i1,
                   next := self2.addresses
                 })
             match o1 with
             | none => ok { self2 with table := t }
             | some id =>
-              let i4 ← self2.address_count + 1#u16
+              let i2 ← self2.address_count + 1#u16
               let b3 ←
                 match origin with
                 | rows.Origin.Installed => ok false
                 | rows.Origin.Formed => ok true
-              let i5 ←
+              let i3 ←
                 if b3
                 then
                   do
@@ -247,25 +199,18 @@ def addresses.Link.install
                         with
                         table := t,
                         addresses := o1,
-                        address_count := i4,
-                        formed := i5
+                        address_count := i2,
+                        formed := i3
                     }
                 else
-                  addresses.Link.assign fictionet_corepoolPacketInst
-                    fictionet_corepoolPacketsInst
-                    coreconvertAsRefRSliceSlotRowInst
-                    coreconvertAsMutRSliceSlotRowInst
-                    coreconvertAsRefXSliceOptionIdInst
-                    coreconvertAsMutXSliceOptionIdInst
-                    coreconvertAsRefTSliceOptionTimerInst
-                    coreconvertAsMutTSliceOptionTimerInst
+                  addresses.Link.assign memoryMemoryInst
                     {
                       self2
                         with
                         table := t,
                         addresses := o1,
-                        address_count := i4,
-                        formed := i5
+                        address_count := i2,
+                        formed := i3
                     } id
                     {
                       address,
@@ -277,41 +222,27 @@ def addresses.Link.install
                       preferred_until,
                       dad_sent := 0#u8,
                       dad_heard := 0#u8,
-                      dad_due := i3,
+                      dad_due := i1,
                       next := self2.addresses
                     }
-              addresses.Link.arm_address fictionet_corepoolPacketInst
-                fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-                coreconvertAsMutRSliceSlotRowInst
-                coreconvertAsRefXSliceOptionIdInst
-                coreconvertAsMutXSliceOptionIdInst
-                coreconvertAsRefTSliceOptionTimerInst
-                coreconvertAsMutTSliceOptionTimerInst self3 id
+              addresses.Link.arm_address memoryMemoryInst self3 id
         else ok self
 
-/-- [fictionet_engine_link::addresses::{fictionet_engine_link::machine::Link<P, K, R, X, T>}::start_link_local]:
+/-- [fictionet_engine_link::addresses::{fictionet_engine_link::machine::Link<M, Clause0_Packet, Clause0_Packets, Clause0_Rows, Clause0_Buckets, Clause0_Timers, Clause0_Down, Clause0_Up>}::start_link_local]:
     Source: 'engines/link/src/addresses.rs' -/
 def addresses.Link.start_link_local
-  {P : Type _} {K : Type _} {R : Type _} {X : Type _} {T : Type _}
-  (fictionet_corepoolPacketInst : fictionet_core.pool.Packet P)
-  (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets K P)
-  (coreconvertAsRefRSliceSlotRowInst : core.convert.AsRef R (Slice
-  (fictionet_core.pool.Slot (rows.Row P)))) (coreconvertAsMutRSliceSlotRowInst
-  : core.convert.AsMut R (Slice (fictionet_core.pool.Slot (rows.Row P))))
-  (coreconvertAsRefXSliceOptionIdInst : core.convert.AsRef X (Slice (Option
-  fictionet_core.pool.Id))) (coreconvertAsMutXSliceOptionIdInst :
-  core.convert.AsMut X (Slice (Option fictionet_core.pool.Id)))
-  (coreconvertAsRefTSliceOptionTimerInst : core.convert.AsRef T (Slice (Option
-  table.Timer))) (coreconvertAsMutTSliceOptionTimerInst : core.convert.AsMut T
-  (Slice (Option table.Timer))) (self : machine.Link P K R X T) :
-  Result (machine.Link P K R X T)
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Rows : Type _} {Clause0_Buckets : Type _} {Clause0_Timers : Type _}
+  {Clause0_Down : Type _} {Clause0_Up : Type _} (memoryMemoryInst :
+  memory.Memory M Clause0_Packet Clause0_Packets Clause0_Rows Clause0_Buckets
+  Clause0_Timers Clause0_Down Clause0_Up)
+  (self : machine.Link M Clause0_Packet Clause0_Packets Clause0_Rows
+  Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up) :
+  Result (machine.Link M Clause0_Packet Clause0_Packets Clause0_Rows
+    Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up)
   := do
   let address ← link_local_address self.config.interface_id
-  addresses.Link.install fictionet_corepoolPacketInst
-    fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-    coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-    coreconvertAsMutXSliceOptionIdInst coreconvertAsRefTSliceOptionTimerInst
-    coreconvertAsMutTSliceOptionTimerInst self address false rows.Origin.Formed
+  addresses.Link.install memoryMemoryInst self address false rows.Origin.Formed
     64#u8 (none, none) false
 
 end fictionet_engine_link

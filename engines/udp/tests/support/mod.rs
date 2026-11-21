@@ -9,9 +9,9 @@ use fictionet_codec::parse::Bytewise;
 use fictionet_core::pool::{FreeList, Id, Packet, Packets, Slot};
 use fictionet_core::{Down, FromIter, SM, Source, Stream, Time, Up};
 use fictionet_engine_udp::{
-    Address, BindOutcome, BindRefusal, BindRequest, Command, Config, Entry, FromIp, FromUdp,
-    HostUp, IcmpError, Ip, IpSend, Memory, Received, Row, SendOutcome, SendRefusal, SendRequest,
-    ToIp, Udp, Upward, Waiting,
+    Address, BindOutcome, BindRefusal, BindRequest, Command, Config, Fixed, FromUdp, HostUp,
+    IcmpError, Ip, IpRequest, IpSend, IpUp, Options4, Pools, Received, SendOutcome, SendRefusal,
+    SendRequest, Udp, Upward, Waiting,
 };
 use fictionet_interface_datagrams::{AddressFacts, LinkCast};
 
@@ -130,13 +130,9 @@ impl Packets for Pkts {
     }
 }
 
-type Rows = FreeList<Row<Buf>, Box<[Slot<Row<Buf>>]>>;
-type Entries = FreeList<Entry<Buf>, Box<[Slot<Entry<Buf>>]>>;
-type Reports = FreeList<IcmpError<Buf>, Box<[Slot<IcmpError<Buf>>]>>;
-type Sends = Box<[Waiting]>;
-
-/// Sixteen receive ports and sixty-four queue entries.
-pub type Engine = Udp<Host, Buf, (), Rows, Entries, Reports, Sends, Box<[Option<Id>]>, Pkts>;
+/// Sixteen receive ports, sixty-four queue entries, eight ICMP errors,
+/// sixty-four SEND places and thirteen buckets, held inline.
+pub type Engine = Udp<Fixed<Host, (), Buf, Pkts, 16, 64, 8, 64, 13>>;
 
 pub const fn config() -> Config {
     Config {
@@ -154,12 +150,12 @@ pub fn engine(host: Host) -> Engine {
 }
 
 pub fn try_engine(host: Host, config: Config) -> Option<Engine> {
-    let memory = Memory {
-        rows: FreeList::new((0..16).map(|_| Slot::empty()).collect()),
-        entries: FreeList::new((0..64).map(|_| Slot::empty()).collect()),
-        reports: FreeList::new((0..8).map(|_| Slot::empty()).collect()),
-        sends: (0..64).map(|_| Waiting::EMPTY).collect(),
-        buckets: vec![None; 13].into_boxed_slice(),
+    let memory = Pools {
+        rows: FreeList::new([const { Slot::empty() }; 16]),
+        entries: FreeList::new([const { Slot::empty() }; 64]),
+        reports: FreeList::new([const { Slot::empty() }; 8]),
+        sends: [Waiting::EMPTY; 64],
+        index: [None; 13],
         packets: Pkts,
     };
     Udp::new(config, host, memory, &mut Stream::new([7; 32]))
@@ -265,22 +261,23 @@ pub fn send(udp: &mut Engine, s: SendRequest<Buf>) -> Result<Address, SendRefusa
 }
 
 /// The next thing the engine gives IP, if any.
-pub fn next_out(udp: &mut Engine) -> Option<ToIp<Buf, ()>> {
-    Source::<Down<ToIp<Buf, ()>>>::next(udp).map(|Down(o)| o)
+pub fn next_out(udp: &mut Engine) -> Option<IpRequest<Buf, ()>> {
+    Source::<Down<IpRequest<Buf, ()>>>::next(udp).map(|Down(o)| o)
 }
 
 /// The next request for IP, which must be a SEND.
-pub fn outgoing(udp: &mut Engine) -> IpSend<Buf> {
+pub fn outgoing(udp: &mut Engine) -> IpSend<Buf, Options4> {
     match next_out(udp) {
-        Some(ToIp::Send(o)) => o,
-        Some(ToIp::PortUnreachable(_)) => panic!("expected a send, got a report"),
-        Some(ToIp::Advise(_)) => panic!("expected a send, got advice"),
+        Some(IpRequest::Send(o)) => o,
+        Some(IpRequest::PortUnreachable(_)) => panic!("expected a send, got a report"),
+        Some(IpRequest::Query(_)) => panic!("expected a send, got advice"),
+        Some(_) => panic!("expected a send, got a request UDP never makes"),
         None => panic!("expected a send, got nothing"),
     }
 }
 
 /// The UDP datagram a SEND puts on the wire: header and data.
-pub fn wire(o: &IpSend<Buf>) -> Vec<u8> {
+pub fn wire(o: &IpSend<Buf, Options4>) -> Vec<u8> {
     o.payload.as_ref().to_vec()
 }
 
@@ -334,16 +331,16 @@ pub fn record(d: &Datagram) -> Received<Address, Buf, Option<Address>, ()> {
     }
 }
 
-fn from_ip(udp: &mut Engine, input: FromIp<Buf, ()>) {
+fn from_ip(udp: &mut Engine, input: IpUp<Buf, ()>) {
     let mut one = FromIter(std::iter::once(Up(input)));
-    let took = SM::<Up<FromIp<Buf, ()>>>::step(udp, Time(0), &mut one);
+    let took = SM::<Up<IpUp<Buf, ()>>>::step(udp, Time(0), &mut one);
     assert!(took.is_some(), "a datagram engine takes every input");
 }
 
 pub fn arrive(udp: &mut Engine, d: &Datagram) {
     from_ip(
         udp,
-        FromIp::Up(Upward::Transport {
+        IpUp::Upward(Upward::Transport {
             protocol: 17,
             d: record(d),
         }),
@@ -351,7 +348,7 @@ pub fn arrive(udp: &mut Engine, d: &Datagram) {
 }
 
 pub fn arrive_icmp(udp: &mut Engine, e: IcmpError<Buf>) {
-    from_ip(udp, FromIp::Up(Upward::Error { protocol: 17, e }));
+    from_ip(udp, IpUp::Upward(Upward::Error { protocol: 17, e }));
 }
 
 /// A datagram as the application gets it, flattened for the tests.

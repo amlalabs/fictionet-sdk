@@ -2,11 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.net_header_Address
-public import FictionetCore.Groups.pool_Id
-public import FictionetCore.Groups.pool_Packet
-public import FictionetCore.Groups.pool_State
 public import FictionetEngineLink.Groups.rows_Nud
-public import FictionetEngineLink.Groups.rows_Armed
 public import FictionetEngineLink.Groups.table_Timer
 public import FictionetEngineLink.Groups.machine_Ipv6
 public import FictionetEngineLink.Groups.table_Table_get_mut
@@ -33,23 +29,19 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_link
-/-- [fictionet_engine_link::groups::{fictionet_engine_link::machine::Link<P, K, R, X, T>}::leave]:
+/-- [fictionet_engine_link::groups::{fictionet_engine_link::machine::Link<M, Clause0_Packet, Clause0_Packets, Clause0_Rows, Clause0_Buckets, Clause0_Timers, Clause0_Down, Clause0_Up>}::leave]:
     Source: 'engines/link/src/groups.rs' -/
 def groups.Link.leave
-  {P : Type _} {K : Type _} {R : Type _} {X : Type _} {T : Type _}
-  (fictionet_corepoolPacketInst : fictionet_core.pool.Packet P)
-  (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets K P)
-  (coreconvertAsRefRSliceSlotRowInst : core.convert.AsRef R (Slice
-  (fictionet_core.pool.Slot (rows.Row P)))) (coreconvertAsMutRSliceSlotRowInst
-  : core.convert.AsMut R (Slice (fictionet_core.pool.Slot (rows.Row P))))
-  (coreconvertAsRefXSliceOptionIdInst : core.convert.AsRef X (Slice (Option
-  fictionet_core.pool.Id))) (coreconvertAsMutXSliceOptionIdInst :
-  core.convert.AsMut X (Slice (Option fictionet_core.pool.Id)))
-  (coreconvertAsRefTSliceOptionTimerInst : core.convert.AsRef T (Slice (Option
-  table.Timer))) (coreconvertAsMutTSliceOptionTimerInst : core.convert.AsMut T
-  (Slice (Option table.Timer))) (self : machine.Link P K R X T)
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Rows : Type _} {Clause0_Buckets : Type _} {Clause0_Timers : Type _}
+  {Clause0_Down : Type _} {Clause0_Up : Type _} (memoryMemoryInst :
+  memory.Memory M Clause0_Packet Clause0_Packets Clause0_Rows Clause0_Buckets
+  Clause0_Timers Clause0_Down Clause0_Up)
+  (self : machine.Link M Clause0_Packet Clause0_Packets Clause0_Rows
+  Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up)
   (group : fictionet_core.net.header.Address) :
-  Result (machine.Link P K R X T)
+  Result (machine.Link M Clause0_Packet Clause0_Packets Clause0_Rows
+    Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up)
   := do
   let o ← groups.group_mac group
   match o with
@@ -57,37 +49,48 @@ def groups.Link.leave
   | some mac =>
     let k ← groups.member_key group
     let o1 ←
-      table.Table.find coreconvertAsRefRSliceSlotRowInst
-        coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-        coreconvertAsMutXSliceOptionIdInst
-        coreconvertAsRefTSliceOptionTimerInst
-        coreconvertAsMutTSliceOptionTimerInst self.table k
+      table.Table.find
+        memoryMemoryInst.coreconvertAsRefSelf_RowsSliceSlotRowInst
+        memoryMemoryInst.coreconvertAsMutSelf_RowsSliceSlotRowInst
+        memoryMemoryInst.coreconvertAsRefSelf_BucketsSliceOptionIdInst
+        memoryMemoryInst.coreconvertAsMutSelf_BucketsSliceOptionIdInst
+        memoryMemoryInst.coreconvertAsRefSelf_TimersSliceOptionTimerInst
+        memoryMemoryInst.coreconvertAsMutSelf_TimersSliceOptionTimerInst
+        self.table k
     match o1 with
     | none => ok self
     | some member =>
       let (_, t) ←
-        table.Table.remove_keyed coreconvertAsRefRSliceSlotRowInst
-          coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-          coreconvertAsMutXSliceOptionIdInst
-          coreconvertAsRefTSliceOptionTimerInst
-          coreconvertAsMutTSliceOptionTimerInst self.table member
+        table.Table.remove_keyed
+          memoryMemoryInst.coreconvertAsRefSelf_RowsSliceSlotRowInst
+          memoryMemoryInst.coreconvertAsMutSelf_RowsSliceSlotRowInst
+          memoryMemoryInst.coreconvertAsRefSelf_BucketsSliceOptionIdInst
+          memoryMemoryInst.coreconvertAsMutSelf_BucketsSliceOptionIdInst
+          memoryMemoryInst.coreconvertAsRefSelf_TimersSliceOptionTimerInst
+          memoryMemoryInst.coreconvertAsMutSelf_TimersSliceOptionTimerInst
+          self.table member
       let i ← groups.mac_number mac
       let o2 ←
-        table.Table.find coreconvertAsRefRSliceSlotRowInst
-          coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-          coreconvertAsMutXSliceOptionIdInst
-          coreconvertAsRefTSliceOptionTimerInst
-          coreconvertAsMutTSliceOptionTimerInst t (table.Key.Group i)
+        table.Table.find
+          memoryMemoryInst.coreconvertAsRefSelf_RowsSliceSlotRowInst
+          memoryMemoryInst.coreconvertAsMutSelf_RowsSliceSlotRowInst
+          memoryMemoryInst.coreconvertAsRefSelf_BucketsSliceOptionIdInst
+          memoryMemoryInst.coreconvertAsMutSelf_BucketsSliceOptionIdInst
+          memoryMemoryInst.coreconvertAsRefSelf_TimersSliceOptionTimerInst
+          memoryMemoryInst.coreconvertAsMutSelf_TimersSliceOptionTimerInst t
+          (table.Key.Group i)
       match o2 with
       | none => ok { self with table := t }
       | some id =>
         let (o3, get_mut_back) ←
-          table.Table.get_mut coreconvertAsRefRSliceSlotRowInst
-            coreconvertAsMutRSliceSlotRowInst
-            coreconvertAsRefXSliceOptionIdInst
-            coreconvertAsMutXSliceOptionIdInst
-            coreconvertAsRefTSliceOptionTimerInst
-            coreconvertAsMutTSliceOptionTimerInst t id
+          table.Table.get_mut
+            memoryMemoryInst.coreconvertAsRefSelf_RowsSliceSlotRowInst
+            memoryMemoryInst.coreconvertAsMutSelf_RowsSliceSlotRowInst
+            memoryMemoryInst.coreconvertAsRefSelf_BucketsSliceOptionIdInst
+            memoryMemoryInst.coreconvertAsMutSelf_BucketsSliceOptionIdInst
+            memoryMemoryInst.coreconvertAsRefSelf_TimersSliceOptionTimerInst
+            memoryMemoryInst.coreconvertAsMutSelf_TimersSliceOptionTimerInst t
+            id
         let (t1, last) ←
           match o3 with
           | none => let t2 := get_mut_back none
@@ -122,19 +125,17 @@ def groups.Link.leave
                                      ok (t2, false)
             | rows.Body.Delayed _ => let t2 := get_mut_back o3
                                      ok (t2, false)
-            | rows.Body.Down _ => let t2 := get_mut_back o3
-                                  ok (t2, false)
-            | rows.Body.Up _ => let t2 := get_mut_back o3
-                                ok (t2, false)
         if last
         then
           let (_, t2) ←
-            table.Table.remove_keyed coreconvertAsRefRSliceSlotRowInst
-              coreconvertAsMutRSliceSlotRowInst
-              coreconvertAsRefXSliceOptionIdInst
-              coreconvertAsMutXSliceOptionIdInst
-              coreconvertAsRefTSliceOptionTimerInst
-              coreconvertAsMutTSliceOptionTimerInst t1 id
+            table.Table.remove_keyed
+              memoryMemoryInst.coreconvertAsRefSelf_RowsSliceSlotRowInst
+              memoryMemoryInst.coreconvertAsMutSelf_RowsSliceSlotRowInst
+              memoryMemoryInst.coreconvertAsRefSelf_BucketsSliceOptionIdInst
+              memoryMemoryInst.coreconvertAsMutSelf_BucketsSliceOptionIdInst
+              memoryMemoryInst.coreconvertAsRefSelf_TimersSliceOptionTimerInst
+              memoryMemoryInst.coreconvertAsMutSelf_TimersSliceOptionTimerInst
+              t1 id
           ok { self with table := t2 }
         else ok { self with table := t1 }
 

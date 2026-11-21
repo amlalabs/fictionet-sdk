@@ -246,7 +246,7 @@ fn per_datagram_ip_settings_go_to_ip_unchanged() {
             assert!(send(&mut udp, s).is_ok());
             let o = outgoing(&mut udp);
             assert_eq!(
-                (o.hop_limit, o.tos, o.dont_fragment, o.options.as_ref()),
+                (o.hop_limit, o.tos, o.dont_fragment, o.options.bytes()),
                 (ttl, tos.unwrap_or(0), false, &options[..])
             );
         }

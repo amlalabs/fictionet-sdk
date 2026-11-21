@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Time
+public import FictionetEngineIcmp.Groups.Memory
 public import FictionetEngineIcmp.Groups.Icmp
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -20,11 +21,14 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_icmp
-/-- [fictionet_engine_icmp::{impl fictionet_core::Wake for fictionet_engine_icmp::Icmp<B>}::wake]:
+/-- [fictionet_engine_icmp::{impl fictionet_core::Wake for fictionet_engine_icmp::Icmp<M, Clause0_Packet>}::wake]:
     Source: 'engines/icmp/src/lib.rs'
     Visibility: public -/
 def Icmp.Insts.Fictionet_coreWake.wake
-  {B : Type _} (self : Icmp B) : Result (Option fictionet_core.Time) := do
+  {M : Type _} {Clause0_Packet : Type _} (MemoryInst : Memory M Clause0_Packet)
+  (self : Icmp M Clause0_Packet) :
+  Result (Option fictionet_core.Time)
+  := do
   ok none
 
 end fictionet_engine_icmp

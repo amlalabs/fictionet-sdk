@@ -4,9 +4,9 @@
 //! ICMP errors IP itself sends and reads (RFC 792, RFC 4443). No I/O.
 //!
 //! Its sides are the shared interfaces: packets with link facts below
-//! (`fictionet-interface-packets`: [`Incoming`] up from the link,
-//! [`Downward`] down to it) and datagrams with network facts above
-//! (`fictionet-interface-datagrams`: [`Upward`] items, each naming the
+//! (`fictionet-interface-packets`: [`ToIp`] up from the link,
+//! [`FromIp`] down to it) and datagrams with network facts above
+//! (`fictionet-interface-datagrams`: [`Up`] items, each naming the
 //! protocol it is for, so a demux takes it there, and [`Request`]s, each
 //! stamped by the demux with the number of the protocol that sent it).
 //! Echo and Timestamp are answered by the host's ICMP part, a machine of its
@@ -16,8 +16,9 @@
 //! given when the engine is built), and the engine moves them by handle; a
 //! received datagram stays in the packet it came in, and a sent payload
 //! stays in the packet the transport gave. Every table is memory the caller
-//! gives once ([`Memory`], [`Tables`]); the engine allocates nothing and its
-//! type names no size. Reassemblies, routes and paths are found through hash
+//! gives once: one type ([`Memory`]) names the packet pool and every table,
+//! so the engine is `Ip<M>`, and [`Tables`] holds them. [`Fixed`] holds them
+//! inline, [`Heap`] in boxed slices. The engine allocates nothing. Reassemblies, routes and paths are found through hash
 //! indexes, so a packet costs the same however many there are.
 //!
 //! [`Packets`]: fictionet_core::pool::Packets
@@ -37,6 +38,8 @@
     clippy::redundant_pattern_matching
 )]
 
+#[cfg(not(fictionet_model))]
+extern crate alloc;
 #[cfg(test)]
 extern crate std;
 
@@ -46,14 +49,17 @@ mod engine;
 mod errors;
 mod ids;
 mod layer;
+mod memory;
 mod options4;
 mod paths;
 mod reassembly;
 mod reassembly6;
 mod receive;
 mod receive6;
+mod records;
 mod send;
 mod send6;
+mod sent;
 mod table;
 mod walk6;
 mod wire;
@@ -61,9 +67,12 @@ mod wire;
 pub use addresses::{Addresses, Own, Standing};
 pub use config::{ADDRESSES, Config, List, Local4, Prefix6, Set256, valid};
 pub use engine::{
-    Delivery, Downward, Errored, Fragment, Held, Ids, Incoming, Ip, Key, Memory, PathMtu,
-    Reassembly, Request, Route, Send, Sent, Tables, Upward, Zero,
+    Arrived, Fragment, Held, Ids, Ip, Key, Memory, Owed, PathMtu, Reassembly, Route, Tables, Zero,
 };
+pub use memory::Fixed;
+#[cfg(not(fictionet_model))]
+pub use memory::Heap;
+pub use records::{Datagram, Error, FromIp, Packet, Request, Send, ToIp, Up};
 pub use table::{END, Row};
 
 #[cfg(test)]

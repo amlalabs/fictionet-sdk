@@ -1,7 +1,7 @@
 //! The socket layer over TCP (`fictionet_engine_tcp::host::Tcp`), with
-//! nothing between them but items moved across: the layer's TCP commands
-//! (`ToTransport::Tcp`) are `Tcp`'s many-streams commands, and `Tcp`'s
-//! many-streams events are the layer's `FromTransport::Tcp`. UDP is absent.
+//! nothing between them but items moved across: the layer's commands to TCP
+//! are `Tcp`'s many-streams commands, and `Tcp`'s many-streams events are
+//! what the layer takes from TCP. UDP is absent.
 //! Two hosts, each a socket layer over a `Tcp`, are joined by moving
 //! segments between them: a listener and an active open meet, data goes
 //! both ways and is read in place with RECEIVE, STATUS and room to write
@@ -17,7 +17,8 @@ use fictionet_core::net::Address;
 use fictionet_core::pool::{FreeList, Id, Slot};
 use fictionet_core::{Down, FromIter, SM, Source, Stream, Time, Up};
 use fictionet_engine_sockets::{
-    Command, Event, FromTransport, Held, Link, Record, Sockets, ToTransport, streams,
+    CommandOf, EventOf, Held, Link, Memory as LayerMemory, Record, Sockets, sockets::Command,
+    sockets::Event, streams,
 };
 use fictionet_engine_tcp::host::{
     Bitmaps, Bucket, Config, Endpoint, Fact, Incoming, Ip, IpInput, IpOutput, Keyed, Memory,
@@ -85,32 +86,36 @@ type Conn = TcpConnection<Buf, Keyed<Heap>, Bytes, Vec<u64>, 32, 48, 32, 48>;
 type Rows = FreeList<Row<Conn, Id>, Box<[Slot<Row<Conn, Id>>]>>;
 type TcpHost = Tcp<Net, Rows, Box<[Bucket<Id>]>, Id, Conn, Buf, Bytes>;
 
+/// The socket layer's memory, on the heap, with TCP's types: what OPEN
+/// names, the socket pair, buffers, SEND's octets and parameters, STATUS's
+/// answer, TCP's facts and errors. UDP's datagrams and ICMP messages are
+/// `()`: UDP is absent.
+struct LayerMem;
+
 type Rec = Record<Endpoint, SocketPair>;
-type Hel = Held<Fact, CallError>;
-/// The socket layer with TCP's types: what OPEN names, the socket pair,
-/// buffers, SEND's octets and parameters, STATUS's answer, TCP's facts and
-/// errors. UDP's datagrams and ICMP messages are `()`: UDP is absent.
-type Layer = Sockets<
-    FreeList<Rec, Box<[Slot<Rec>]>>,
-    FreeList<Hel, Box<[Slot<Hel>]>>,
-    Box<[Link]>,
-    Endpoint,
-    SocketPair,
-    Bytes,
-    Buf,
-    (),
-    (),
-    Status,
-    SendParams,
-    Fact,
-    CallError,
->;
-type UserCommand = Command<Endpoint, Bytes, Buf, (), SendParams>;
-type UserEvent =
-    Event<Endpoint, SocketPair, Bytes, Buf, (), (), Status, SendParams, Fact, CallError>;
+type Hel = Held<SocketPair, Bytes, Status, Fact, CallError>;
+
+impl LayerMemory for LayerMem {
+    type Endpoint = Endpoint;
+    type Peer = SocketPair;
+    type Buffer = Bytes;
+    type Octets = Buf;
+    type Params = SendParams;
+    type Info = Status;
+    type Report = Fact;
+    type Error = CallError;
+    type Datagram = ();
+    type Message = ();
+    type Records = FreeList<Rec, Box<[Slot<Rec>]>>;
+    type Held = FreeList<Hel, Box<[Slot<Hel>]>>;
+    type Links = Box<[Link]>;
+}
+
+type Layer = Sockets<LayerMem>;
+type UserCommand = CommandOf<LayerMem>;
+type UserEvent = EventOf<LayerMem>;
 type TcpCommand = fictionet_engine_tcp::host::Command<Id, Buf, Bytes>;
 type TcpEvent = fictionet_engine_tcp::host::Event<Id, Bytes>;
-type FromTcp = FromTransport<SocketPair, Bytes, (), (), Status, Fact, CallError>;
 
 const A: Address = Address::V4(0x0a00_0001);
 const B: Address = Address::V4(0x0a00_0002);
@@ -138,7 +143,7 @@ struct Host {
     tcp: Box<TcpHost>,
     layer: Box<Layer>,
     down: Moving<TcpCommand>,
-    up: Moving<Up<FromTcp>>,
+    up: Moving<Up<TcpEvent>>,
     told: VecDeque<UserEvent>,
 }
 
@@ -190,25 +195,20 @@ impl Host {
     fn settle(&mut self, now: u64) {
         loop {
             let mut moved = false;
-            if self.down.0.is_none() {
-                match Source::<Down<ToTransport<Endpoint, Bytes, Buf, (), SendParams>>>::next(
-                    &mut *self.layer,
-                ) {
-                    Some(Down(ToTransport::Tcp(command))) => self.down.0 = Some(command),
-                    Some(Down(ToTransport::Udp(_))) => panic!("UDP is absent"),
-                    None => {}
-                }
+            if self.down.0.is_none()
+                && let Some(Down(command)) = Source::<Down<TcpCommand>>::next(&mut *self.layer)
+            {
+                self.down.0 = Some(command);
             }
             if self.down.0.is_some() {
                 let _ = SM::<TcpCommand>::step(&mut *self.tcp, Time(now), &mut self.down);
                 moved |= self.down.0.is_none();
             }
             if self.up.0.is_none() {
-                self.up.0 =
-                    Source::<TcpEvent>::next(&mut *self.tcp).map(|e| Up(FromTransport::Tcp(e)));
+                self.up.0 = Source::<TcpEvent>::next(&mut *self.tcp).map(Up);
             }
             if self.up.0.is_some() {
-                let _ = SM::<Up<FromTcp>>::step(&mut *self.layer, Time(now), &mut self.up);
+                let _ = SM::<Up<TcpEvent>>::step(&mut *self.layer, Time(now), &mut self.up);
                 moved |= self.up.0.is_none();
             }
             while let Some(Up(event)) = Source::<Up<UserEvent>>::next(&mut *self.layer) {

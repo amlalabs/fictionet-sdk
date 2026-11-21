@@ -10,21 +10,18 @@
 //! The wake is the first reassembly to time out or the first Path MTU
 //! estimate to age; with neither, none.
 
-use fictionet_codec::parse::Span;
 use fictionet_core::net::Address;
-use fictionet_core::pool::Packets;
 use fictionet_core::{Down, Holds, Outgoing, Room, SM, Source, Time, Up, Wake};
-use fictionet_interface_datagrams::{Control, PortUnreachable, Request as Asked};
+use fictionet_interface_datagrams::{PortUnreachable, Request as Asked};
 use fictionet_interface_packets::{AddressUnreachable, IpInput, ToIp};
 
-use crate::engine::{Downward, Incoming, Ip, Memory, Request, Upward as Item};
+use crate::engine::{Ip, Memory};
 use crate::errors::{Report, build_error, quote_length};
 use crate::wire::byte_at;
 
-impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
+impl<M: Memory> Ip<M> {
     /// Moves the clock to `now` when it is behind: the error tokens refill,
-    /// timed-out reassemblies go, sent packets past their life are
-    /// released, and due aging notices go up. Returns whether it moved.
+    /// timed-out reassemblies go, and due aging notices go up. Returns whether it moved.
     pub fn advance(&mut self, now: u64) -> bool {
         if now <= self.now {
             return false;
@@ -33,7 +30,6 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
         self.error_credit = self.refill(self.error_credit, elapsed);
         self.now = now;
         self.expire_slots(now);
-        self.expire_sent();
         self.announce_aging(now);
         true
     }
@@ -47,7 +43,7 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
     /// Whether the queues have room for what the request `r` makes: one item
     /// up, and the frames of a send (at most the link queue's rows).
     #[must_use]
-    pub fn room_for_request(&self, r: &Request<P::Packet>) -> bool {
+    pub fn room_for_request(&self, r: &crate::Request<M>) -> bool {
         if self.up.free() < 1 {
             return false;
         }
@@ -70,7 +66,7 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
     /// must wait: RFC 6864 4.3, a non-atomic datagram waits while its
     /// tuple's Identifications are spent for this MDL (`ids.rs`). A
     /// fragmented IPv6 packet takes one too (RFC 8200 4.5).
-    fn send_frames(&self, s: &crate::engine::Send<P::Packet>) -> usize {
+    fn send_frames(&self, s: &crate::engine::Send<M::Packet>) -> usize {
         let length = s.payload.as_ref().len();
         let ipv6 = s.destination.is_v6();
         let fragment6 = ipv6 & (length + 40 > 1280);
@@ -121,7 +117,7 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
 
     /// One item from the link. The caller checked `room_below`.
     #[inline(always)]
-    pub fn from_link(&mut self, item: Incoming<P::Packet>) {
+    pub fn from_link(&mut self, item: crate::ToIp<M>) {
         match item {
             ToIp::Packet(IpInput::Ipv4 { bytes, link }) => self.packet4(bytes, link),
             ToIp::Packet(IpInput::Ipv6 { bytes, multicast }) => self.packet6(bytes, multicast),
@@ -135,7 +131,7 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
     /// One request of the protocol numbered `protocol`. The caller checked
     /// room for it.
     #[inline(always)]
-    pub fn request(&mut self, protocol: u8, r: Request<P::Packet>) {
+    pub fn request(&mut self, protocol: u8, r: crate::Request<M>) {
         match r {
             Asked::Send(s) => self.send(protocol, s),
             Asked::Probe { send: asked, mtu } => self.probe(protocol, asked, mtu),
@@ -173,7 +169,7 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
     /// actually create and send an ICMP error packet to the source, as long
     /// as the upper-layer sender is notified through an appropriate
     /// mechanism" (RFC 4861 2.1).
-    fn address_unreachable(&mut self, u: AddressUnreachable<P::Packet>) {
+    fn address_unreachable(&mut self, u: AddressUnreachable<M::Packet>) {
         let w = u.packet.as_ref();
         let ipv6 = byte_at(w, 0) >> 4 == 6;
         let length = quote_length(ipv6, w.len());
@@ -200,24 +196,12 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
             return;
         };
         let size = message.as_ref().len();
-        let control = Control {
-            source,
-            destination,
-            hop_limit: if ipv6 { self.hop_limit } else { self.ttl },
-            fragment_header: false,
-            header: Span { start: 0, end: 0 },
-            spec_dest: Some(destination),
-            bytes: Span {
-                start: 0,
-                end: size,
-            },
-        };
-        self.transport_error(message, control, ipv6);
+        self.transport_error(message, 0, size, false, ipv6);
     }
 
     /// Whether the queues have room for the request `inputs` shows next, or
     /// for any request when it shows none.
-    fn fits_front<I: Source<Down<Outgoing<Request<P::Packet>>>>>(&self, inputs: &I) -> bool {
+    fn fits_front<I: Source<Down<Outgoing<crate::Request<M>>>>>(&self, inputs: &I) -> bool {
         match inputs.front() {
             Some(Down(Outgoing::Stamped(_, r))) => self.room_for_request(r),
             Some(Down(Outgoing::Unclaimed(_))) => true,
@@ -244,12 +228,8 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
 }
 
 /// From below: the link's items, taken while the queues have room.
-impl<P: Packets, M: Memory<Packet = P::Packet>> SM<Up<Incoming<P::Packet>>> for Ip<P, M> {
-    fn step<I: Source<Up<Incoming<P::Packet>>>>(
-        &mut self,
-        now: Time,
-        inputs: &mut I,
-    ) -> Option<Time> {
+impl<M: Memory> SM<Up<crate::ToIp<M>>> for Ip<M> {
+    fn step<I: Source<Up<crate::ToIp<M>>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
         let mut did = self.advance(now.0);
         while self.room_below() {
             match inputs.next() {
@@ -268,10 +248,8 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> SM<Up<Incoming<P::Packet>>> for 
 /// number, taken while the queues have room for them. A number no route
 /// claimed (`Outgoing::Unclaimed`) needs nothing of IP: it answered that
 /// protocol's datagrams already, from its configuration.
-impl<P: Packets, M: Memory<Packet = P::Packet>> SM<Down<Outgoing<Request<P::Packet>>>>
-    for Ip<P, M>
-{
-    fn step<I: Source<Down<Outgoing<Request<P::Packet>>>>>(
+impl<M: Memory> SM<Down<Outgoing<crate::Request<M>>>> for Ip<M> {
+    fn step<I: Source<Down<Outgoing<crate::Request<M>>>>>(
         &mut self,
         now: Time,
         inputs: &mut I,
@@ -296,9 +274,9 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> SM<Down<Outgoing<Request<P::Pack
 }
 
 /// Upward: the upper queue, oldest first.
-impl<P: Packets, M: Memory<Packet = P::Packet>> Source<Up<Item<P::Packet>>> for Ip<P, M> {
-    fn next(&mut self) -> Option<Up<Item<P::Packet>>> {
-        match self.up.pop() {
+impl<M: Memory> Source<Up<crate::Up<M>>> for Ip<M> {
+    fn next(&mut self) -> Option<Up<crate::Up<M>>> {
+        match self.take_up() {
             Some(item) => Some(Up(item)),
             None => None,
         }
@@ -306,8 +284,8 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Source<Up<Item<P::Packet>>> for 
 }
 
 /// Downward: the link queue, oldest first.
-impl<P: Packets, M: Memory<Packet = P::Packet>> Source<Down<Downward<P::Packet>>> for Ip<P, M> {
-    fn next(&mut self) -> Option<Down<Downward<P::Packet>>> {
+impl<M: Memory> Source<Down<crate::FromIp<M>>> for Ip<M> {
+    fn next(&mut self) -> Option<Down<crate::FromIp<M>>> {
         match self.down.pop() {
             Some(item) => Some(Down(item)),
             None => None,
@@ -315,32 +293,30 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Source<Down<Downward<P::Packet>>
     }
 }
 
-impl<P: Packets, M: Memory<Packet = P::Packet>> Holds<Up<Item<P::Packet>>> for Ip<P, M> {
+impl<M: Memory> Holds<Up<crate::Up<M>>> for Ip<M> {
     fn holds(&self) -> bool {
         !self.up.is_empty()
     }
 }
 
-impl<P: Packets, M: Memory<Packet = P::Packet>> Holds<Down<Downward<P::Packet>>> for Ip<P, M> {
+impl<M: Memory> Holds<Down<crate::FromIp<M>>> for Ip<M> {
     fn holds(&self) -> bool {
         !self.down.is_empty()
     }
 }
 
-impl<P: Packets, M: Memory<Packet = P::Packet>> Room<Up<Incoming<P::Packet>>> for Ip<P, M> {
+impl<M: Memory> Room<Up<crate::ToIp<M>>> for Ip<M> {
     fn room(&self) -> bool {
         self.room_below()
     }
 }
 
-impl<P: Packets, M: Memory<Packet = P::Packet>> Room<Down<Outgoing<Request<P::Packet>>>>
-    for Ip<P, M>
-{
+impl<M: Memory> Room<Down<Outgoing<crate::Request<M>>>> for Ip<M> {
     fn room(&self) -> bool {
         self.room_above()
     }
 
-    fn room_for(&self, item: &Down<Outgoing<Request<P::Packet>>>) -> bool {
+    fn room_for(&self, item: &Down<Outgoing<crate::Request<M>>>) -> bool {
         match &item.0 {
             Outgoing::Stamped(_, r) => self.room_for_request(r),
             Outgoing::Unclaimed(_) => true,
@@ -348,7 +324,7 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Room<Down<Outgoing<Request<P::Pa
     }
 }
 
-impl<P: Packets, M: Memory<Packet = P::Packet>> Wake for Ip<P, M> {
+impl<M: Memory> Wake for Ip<M> {
     fn wake(&self) -> Option<Time> {
         self.deadline()
     }

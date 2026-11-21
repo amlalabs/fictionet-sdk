@@ -16,6 +16,14 @@ fictionet-core = { path = "../../core" }
 fictionet-interface-datagrams = { path = "../../interfaces/datagrams" }
 
 [dev-dependencies]
+divan = "0.1"
+fictionet-bench-support = { path = "../../bench-support" }
+fictionet-packets = { path = "../../packets" }
+smoltcp = { version = "=0.14.0", default-features = false, features = ["std", "medium-ip", "proto-ipv4", "proto-ipv4-fragmentation", "proto-ipv6", "socket-raw", "socket-icmp", "auto-icmp-echo-reply", "reassembly-buffer-size-4096", "fragmentation-buffer-size-4096"] }
 etherparse = "0.21"
 fictionet-engine-ip = { path = "../ip" }
 fictionet-interface-packets = { path = "../../interfaces/packets" }
+
+[[bench]]
+name = "smoltcp"
+harness = false

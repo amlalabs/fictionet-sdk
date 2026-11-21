@@ -10,7 +10,6 @@
 //! their next aging notice, so the clock reads only the first.
 
 use fictionet_core::net::Address;
-use fictionet_core::pool::Packets;
 use fictionet_interface_datagrams::{PathNotice, Reply, Up};
 use fictionet_interface_packets::{Confirm, DeliveryProblem, FromIp, LinkFailure};
 
@@ -20,16 +19,7 @@ use crate::engine::{
 };
 use crate::receive::quoted_upper;
 use crate::table::END;
-use crate::walk6::payload_length6;
 use crate::wire::{be16, be32, be128, byte_at};
-
-/// The octets of an IPv4 packet a quote can cover and the history keeps
-/// (RFC 1812 4.3.2.3: 576 less two headers).
-const QUOTE_ROOM4: usize = 548;
-
-/// The octets of an IPv6 packet a quote can cover (RFC 4443 2.4(c): 1280
-/// less two headers).
-const QUOTE_ROOM6: usize = 1232;
 
 /// The hash words of a route's destination: a destination's routes, one
 /// per TOS, share a bucket.
@@ -69,81 +59,32 @@ fn legacy_mtu(current: u64, total: u64, header: u64) -> u64 {
     found
 }
 
-/// Whether `address` is one of the addresses of a source route in the
-/// options of the kept IPv4 packet `p`.
-fn routed_via(p: &[u8], address: u32) -> bool {
-    let ihl = (byte_at(p, 0) & 15) as usize * 4;
+/// The destination of the datagram the quoted IPv4 header `q` was sent as:
+/// the last address of a loose or strict source route (RFC 791 3.1) the
+/// header still holds, its route not run out, else the quoted destination.
+/// A source-routed datagram is quoted with a hop as its destination.
+fn final_destination4(q: &[u8]) -> u32 {
+    let ihl = (byte_at(q, 0) & 15) as usize * 4;
     let mut at = 20;
-    let mut found = false;
+    let mut found = be32(q, 16);
     while at < ihl {
-        let kind = byte_at(p, at);
+        let kind = byte_at(q, at);
         if kind == 0 {
             at = ihl;
         } else if kind == 1 {
             at += 1;
         } else {
-            let len = byte_at(p, at + 1) as usize;
-            if (kind == 131) | (kind == 137) {
-                let count = if len >= 3 { (len - 3) / 4 } else { 0 };
-                let mut k = 0;
-                while k < count {
-                    found |= be32(p, at + 3 + 4 * k) == address;
-                    k += 1;
-                }
+            let len = byte_at(q, at + 1) as usize;
+            let pointer = byte_at(q, at + 2) as usize;
+            let routed = (kind == 131) | (kind == 137);
+            if routed & (len >= 7) & (at + len <= ihl) & (pointer <= len) {
+                let count = (len - 3) / 4;
+                found = be32(q, at + 3 + 4 * (count - 1));
             }
             at = if len < 2 { ihl } else { at + len };
         }
     }
     found
-}
-
-/// Whether the quoted IPv4 header `quote` names the kept sent packet `p`
-/// (RFC 1191 6.3; RFC 8201 4): Version 4, the source, the destination (or an
-/// address of its source route), the protocol, the Identification unless
-/// `p` had Don't Fragment set, and every quoted data octet the history
-/// holds equal to `p`'s.
-fn quote_matches4(quote: &[u8], p: &[u8]) -> bool {
-    let q = if quote.len() > QUOTE_ROOM4 {
-        &quote[..QUOTE_ROOM4]
-    } else {
-        quote
-    };
-    let ihl = (byte_at(q, 0) & 15) as usize * 4;
-    if (q.len() < 20) | (ihl < 20) | (ihl > q.len()) | (p.len() < 20) {
-        return false;
-    }
-    if (byte_at(q, 0) >> 4 != 4) | (byte_at(p, 0) >> 4 != 4) {
-        return false;
-    }
-    if be32(q, 12) != be32(p, 12) {
-        return false;
-    }
-    let destination = be32(q, 16);
-    if (destination != be32(p, 16)) && !routed_via(p, destination) {
-        return false;
-    }
-    if byte_at(q, 9) != byte_at(p, 9) {
-        return false;
-    }
-    let df = byte_at(p, 6) & 0x40 != 0;
-    if !df & ((byte_at(q, 4) != byte_at(p, 4)) | (byte_at(q, 5) != byte_at(p, 5))) {
-        return false;
-    }
-    let sent_ihl = (byte_at(p, 0) & 15) as usize * 4;
-    let total = be16(p, 2) as usize;
-    let end = if total < p.len() { total } else { p.len() };
-    let available = if end > sent_ihl { end - sent_ihl } else { 0 };
-    let quoted = q.len() - ihl;
-    if quoted > available {
-        return false;
-    }
-    let mut k = 0;
-    let mut same = true;
-    while k < quoted {
-        same &= q[ihl + k] == byte_at(p, sent_ihl + k);
-        k += 1;
-    }
-    same
 }
 
 /// Whether the quote `q` holds a whole IPv4 header: 20 octets or more,
@@ -164,71 +105,7 @@ fn quoted_protocol6(x: &[u8]) -> Option<(u8, usize)> {
     quoted_upper(x, x[6], 40)
 }
 
-/// `q` from `from` equals `sent` from `start` over the octets `q` has
-/// there, which `sent` must hold.
-fn same_after(q: &[u8], from: usize, sent: &[u8], start: usize) -> bool {
-    let wanted = if from < q.len() { q.len() - from } else { 0 };
-    let available = if start < sent.len() {
-        sent.len() - start
-    } else {
-        0
-    };
-    if available < wanted {
-        return false;
-    }
-    let mut k = 0;
-    let mut same = true;
-    while k < wanted {
-        same &= q[from + k] == sent[start + k];
-        k += 1;
-    }
-    same
-}
-
-/// Whether the quoted IPv6 packet `q`, cut to the octets the history keeps,
-/// names the kept sent octets `sent` (RFC 8201 4): Version 6, the
-/// addresses, the Payload Length, the Next Header and the quoted
-/// upper-layer octets.
-fn quote_matches6(quote: &[u8], sent: &[u8]) -> bool {
-    let q = if quote.len() > QUOTE_ROOM6 {
-        &quote[..QUOTE_ROOM6]
-    } else {
-        quote
-    };
-    if (q.len() < 40) | (sent.len() < 40) {
-        return false;
-    }
-    if (q[0] >> 4 != 6) | (sent[0] >> 4 != 6) {
-        return false;
-    }
-    let mut k = 8;
-    let mut same = true;
-    while k < 40 {
-        same &= q[k] == sent[k];
-        k += 1;
-    }
-    if !same {
-        return false;
-    }
-    if q[6] != sent[6] {
-        return false;
-    }
-    if payload_length6(q) != payload_length6(sent) {
-        return false;
-    }
-    let Some(quoted) = quoted_protocol6(q) else {
-        return true;
-    };
-    let Some(original) = quoted_protocol6(sent) else {
-        return true;
-    };
-    if quoted.0 != original.0 {
-        return false;
-    }
-    same_after(q, quoted.1, sent, original.1)
-}
-
-impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
+impl<M: Memory> Ip<M> {
     // -----------------------------------------------------------------
     // Routes.
 
@@ -750,44 +627,12 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
         }
     }
 
-    /// The kept sent IPv4 packet the quote `q` names, as its destination and
-    /// TOS; none when the history no longer holds it.
-    fn quoted_path4(&self, q: &[u8]) -> (Address, u8) {
-        let mut k = 0;
-        while k < self.sent.len() {
-            if let Some(p) = self.sent.get(k) {
-                let kept = p.prefix.as_ref();
-                if !p.ipv6 & quote_matches4(q, kept) {
-                    return (Address::V4(be32(kept, 16)), byte_at(kept, 1));
-                }
-            }
-            k += 1;
-        }
-        (Address::V4(be32(q, 16)), byte_at(q, 1))
-    }
-
-    /// Whether the history holds a sent IPv6 packet the quote `q` names.
-    fn sent_named6(&self, q: &[u8]) -> bool {
-        let mut k = 0;
-        while k < self.sent.len() {
-            if let Some(p) = self.sent.get(k) {
-                if p.ipv6 & quote_matches6(q, p.prefix.as_ref()) {
-                    return true;
-                }
-            }
-            k += 1;
-        }
-        false
-    }
-
     /// An IPv4 Fragmentation Needed and DF Set (RFC 1191 3, 5) with
     /// discovery on, the ICMP message `bytes`: every report whose quote
     /// holds an IPv4 header lowers the estimate of the quoted path to
     /// max(68, min(estimate, reported)), or the plateau below it when the
-    /// router reports 0. The path is the quoted source, with the destination
-    /// and TOS of the kept sent packet the quote names (a source-routed
-    /// datagram is quoted with a hop as its destination), or the quoted
-    /// ones.
+    /// router reports 0. The path is the quoted source, destination (the
+    /// last of a source route, `final_destination4`) and TOS.
     pub(crate) fn too_big4(&mut self, bytes: &[u8]) {
         let q = if bytes.len() >= 8 {
             &bytes[8..]
@@ -798,7 +643,8 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
             return;
         }
         let source = Address::V4(be32(q, 12));
-        let (destination, tos) = self.quoted_path4(q);
+        let destination = Address::V4(final_destination4(q));
+        let tos = byte_at(q, 1);
         let row = self.path_row(&source, &destination, tos);
         let entry = self.path_entry(row, source, destination, tos, byte_at(q, 9));
         let reported = be16(bytes, 6) as u64;
@@ -814,21 +660,21 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
     }
 
     /// An ICMPv6 Packet Too Big with discovery on (RFC 8201 4, 5.2): a report
-    /// below 1280 octets, or one whose quote names no packet the history
-    /// holds, is discarded; otherwise the estimate becomes max(1280,
-    /// min(estimate, reported)). Returns whether it was taken.
-    pub(crate) fn too_big6(&mut self, bytes: &[u8]) -> bool {
+    /// below 1280 octets, or one whose quote names no packet sent within the
+    /// history's life (`sent.rs`), leaves the estimate as it is; otherwise
+    /// it becomes max(1280, min(estimate, reported)).
+    pub(crate) fn too_big6(&mut self, bytes: &[u8]) {
         let reported = be32(bytes, 4) as u64;
         let q = if bytes.len() >= 8 {
             &bytes[8..]
         } else {
             &bytes[..0]
         };
-        if reported < 1280 {
-            return false;
+        if (reported < 1280) | (q.len() < 40) {
+            return;
         }
         if !self.sent_named6(q) {
-            return false;
+            return;
         }
         let source = Address::V6(be128(q, 8));
         let destination = Address::V6(be128(q, 24));
@@ -842,7 +688,6 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
         let lower = if reported < old { reported } else { old };
         let reduced = if lower > 1280 { lower } else { 1280 };
         self.lower_path(row, entry, reduced as u32);
-        true
     }
 
     /// The path in row `row` after a probe of size `mtu` went out: its last

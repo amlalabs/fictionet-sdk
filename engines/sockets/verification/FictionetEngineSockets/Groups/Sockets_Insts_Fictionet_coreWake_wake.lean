@@ -3,7 +3,8 @@ module
 public import Aeneas
 public import FictionetCore.Groups.Time
 public import FictionetCore.Groups.queue_Queue_impl_len
-public import FictionetEngineSockets.Groups.UdpDown
+public import FictionetEngineSockets.Groups.Sockets
+public import FictionetEngineSockets.Groups.Memory
 public import FictionetEngineSockets.Groups.QUEUE
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -22,13 +23,21 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_sockets
-/-- [fictionet_engine_sockets::{impl fictionet_core::Wake for fictionet_engine_sockets::Sockets<R, H, L, E, P, F, B, D, M, I, X, G, C>}::wake]:
+/-- [fictionet_engine_sockets::{impl fictionet_core::Wake for fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Octets, Clause0_Params, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::wake]:
     Source: 'engines/sockets/src/lib.rs'
     Visibility: public -/
 def Sockets.Insts.Fictionet_coreWake.wake
-  {R : Type _} {H : Type _} {L : Type _} {E : Type _} {P : Type _} {F : Type _}
-  {B : Type _} {D : Type _} {M : Type _} {I : Type _} {X : Type _} {G : Type _}
-  {C : Type _} (self : Sockets R H L E P F B D M I X G C) :
+  {M : Type _} {Clause0_Endpoint : Type _} {Clause0_Peer : Type _}
+  {Clause0_Buffer : Type _} {Clause0_Octets : Type _} {Clause0_Params : Type _}
+  {Clause0_Info : Type _} {Clause0_Report : Type _} {Clause0_Error : Type _}
+  {Clause0_Datagram : Type _} {Clause0_Message : Type _} {Clause0_Records :
+  Type _} {Clause0_Held : Type _} {Clause0_Links : Type _} (MemoryInst : Memory
+  M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Octets Clause0_Params
+  Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram Clause0_Message
+  Clause0_Records Clause0_Held Clause0_Links)
+  (self : Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Octets
+  Clause0_Params Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram
+  Clause0_Message Clause0_Records Clause0_Held Clause0_Links) :
   Result (Option fictionet_core.Time)
   := do
   let b := core.option.Option.is_some self.unbinding
@@ -41,7 +50,7 @@ def Sockets.Insts.Fictionet_coreWake.wake
     let i ← fictionet_core.queue.Queue.impl.len self.up
     if i < QUEUE
     then
-      let i1 ← fictionet_core.queue.Queue.impl.len self.down
+      let i1 ← fictionet_core.queue.Queue.impl.len self.tcp
       if i1 < QUEUE
       then ok (some 0#u64)
       else ok none

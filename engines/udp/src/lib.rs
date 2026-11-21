@@ -24,13 +24,16 @@
 //! the datagrams held for each receive port ([`Held`]), the ICMP errors
 //! for them, and the results of the SENDs, in order.
 //!
-//! All memory is the caller's, given once when the engine is built: a pool
-//! of receive-port rows, a pool of queue entries (the datagrams and reports
-//! waiting for applications, and the SEND results waiting to go up), the
-//! buckets of the port index, and the packet pool sends are written into.
-//! Nothing is allocated after that, and no size is in a type. A datagram's
-//! octets stay in the packet IP gave; the application gets the part of it
-//! that is the data.
+//! All memory is the caller's, named by one type, [`Memory`], and given
+//! once when the engine is built ([`Pools`]): a pool of receive-port rows,
+//! a pool of queue entries for the datagrams and reports after each port's
+//! oldest, a pool of ICMP errors, a ring of SEND places, the buckets of the
+//! port index, and the packet pool SENDs are written into. [`Fixed`] holds
+//! them inline, sized in its type; [`Heap`] allocates them once, sized when
+//! it is made. Nothing is allocated after that. A datagram's octets stay in
+//! the packet IP gave; the application gets the part of it that is the
+//! data. A SEND takes its packet when it is recorded, so what the engine
+//! shows IP it can always give.
 
 #[cfg(test)]
 extern crate std;
@@ -41,40 +44,38 @@ use fictionet_core::endpoints::{PortRange, Suitable, port_hash, select_port};
 pub use fictionet_core::net::Address;
 use fictionet_core::pool::{Id, Packet, Packets, Pool};
 use fictionet_core::{ChaCha20, Down, Stream, Up};
+use fictionet_interface_datagrams as datagrams;
 pub use fictionet_interface_datagrams::{
-    AddressFacts, Datagram as IpDatagram, IpSend, LinkCast, PortUnreachable, Query, Received,
-    Reply, SendRefusal as IpRefusal, SendResult, TransportError, Upward,
+    AddressFacts, Datagram as IpDatagram, IcmpMessage, IpSend, LinkCast, Options4, PortUnreachable,
+    Query, Received, Reply, SendRefusal as IpRefusal, SendResult, TransportError, Upward,
 };
 pub use fictionet_interface_datagrams_with_ports::{
     BindOutcome, BindRefusal, BindRequest, Delivered, FromUdp, Held, IpAddrs, ReceivePort,
     SendOutcome, SendRefusal, SendRequest, ToUdp,
 };
-use fictionet_proto_udp::udp::HEADER_LEN;
+use fictionet_proto_udp::udp::{self, HEADER_LEN};
 
 mod kept;
 mod layer;
+mod memory;
 
 pub use kept::{Entry, Owed, Row, Waiting};
-pub use layer::{Command, FromIp, HostUp, ToIp};
-
-/// The ICMP message of an error IP hands up, as UDP reads it: its type,
-/// code and the four type-specific octets after the checksum (RFC 792, RFC
-/// 4443 2.1). The `M` of [`TransportError`] for UDP.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct IcmpMessage {
-    /// The ICMP type.
-    pub kind: u8,
-    /// The ICMP code.
-    pub code: u8,
-    /// The four octets after the checksum.
-    pub rest: [u8; 4],
-}
+pub use layer::{Command, HostUp};
+pub use memory::{Allocated, Fixed, Heap, Memory, Pools, Sizes};
 
 /// A datagram IP passes up, over this engine's address and octet types.
 pub type Datagram<B, L> = Received<Address, B, Option<Address>, L>;
 
-/// An ICMP error IP passes up, with UDP's reading of the message.
+/// An ICMP error IP passes up, with the shared reading of the message.
 pub type IcmpError<B> = TransportError<B, IcmpMessage>;
+
+/// What IP hands UDP: the shared `Up` record over UDP's datagrams and
+/// errors.
+pub type IpUp<B, L> = datagrams::Up<Datagram<B, L>, IcmpError<B>>;
+
+/// What UDP asks of IP: the shared `Request` record, a handed-back
+/// datagram being one UDP was passed.
+pub type IpRequest<B, L> = datagrams::Request<Datagram<B, L>, B>;
 
 /// Whether `a` and `b` are both IPv4 or both IPv6.
 const fn same_family(a: &Address, b: &Address) -> bool {
@@ -169,10 +170,13 @@ pub(crate) enum Answer {
 
 /// What is owed to IP, built into the shared record when IP pulls it.
 pub(crate) enum OwedIp<B> {
-    /// A SEND: the application's data, its options, and the fields of the
-    /// datagram and of the SEND. Its packet is taken and written when IP
-    /// pulls it.
+    /// A SEND: the application's data, its options, the packet taken for
+    /// it when the SEND was recorded, and the fields of the datagram and of
+    /// the SEND. The packet is written when IP pulls it.
     Send {
+        /// The packet the datagram is written into, its length the
+        /// datagram's.
+        packet: B,
         /// The source chosen.
         source: Address,
         /// The destination.
@@ -183,7 +187,7 @@ pub(crate) enum OwedIp<B> {
         dst_port: u16,
         /// The data.
         data: B,
-        /// The IP options.
+        /// The IP options, at most 40 octets.
         options: B,
         /// The TTL or hop limit, when named.
         ttl: Option<u8>,
@@ -196,33 +200,17 @@ pub(crate) enum OwedIp<B> {
     Advise(Query<Address>),
 }
 
-/// The caller's memory: the pools and the port index, given once.
-pub struct Memory<R, D, E, S, X, K> {
-    /// The receive-port rows.
-    pub rows: R,
-    /// The queue entries.
-    pub entries: D,
-    /// The ICMP errors waiting to go up; an entry names one by its handle.
-    pub reports: E,
-    /// The places of the SENDs given to IP, until their results go up, as
-    /// a ring. At least one.
-    pub sends: S,
-    /// The port index's buckets, every one `None`. At least one.
-    pub buckets: X,
-    /// The packet pool sends are written into.
-    pub packets: K,
-}
-
-/// The UDP engine over the caller's memory (`Memory`).
-pub struct Udp<P, B, L, R, D, E, S, X, K> {
-    ip: P,
+/// The UDP engine over the caller's memory: one type, `M`, names IP's
+/// view, the packets and every pool (`Memory`).
+pub struct Udp<M: Memory> {
+    ip: M::Ip,
     config: Config,
-    rows: R,
-    entries: D,
-    reports: E,
-    sends: S,
-    buckets: X,
-    packets: K,
+    rows: M::Rows,
+    entries: M::Entries,
+    reports: M::Reports,
+    sends: M::Sends,
+    buckets: M::Index,
+    packets: M::Packets,
     /// The secret key of RFC 6056 section 3.3.3's `F()`, drawn once.
     port_key: [u8; 32],
     /// RFC 6056 section 3.3.3's `next_ephemeral`, from a random start; each
@@ -240,9 +228,9 @@ pub struct Udp<P, B, L, R, D, E, S, X, K> {
     /// The answer to the last request, until it goes up.
     answer: Option<Answer>,
     /// A SEND or advice owed to IP, built when IP pulls it.
-    pending: Option<OwedIp<B>>,
+    pending: Option<OwedIp<M::Packet>>,
     /// A datagram handed back for a Port Unreachable, waiting for IP.
-    unreachable: Option<Datagram<B, L>>,
+    unreachable: Option<Datagram<M::Packet, M::Link>>,
     /// The handed-back datagram goes before a waiting request.
     verdict_turn: bool,
     /// The count of each `DropReason`, at the reason's place in its list.
@@ -275,6 +263,30 @@ const fn fold(sum: u64) -> u16 {
     let twice = (once & 0xffff) + (once >> 16);
     let thrice = (twice & 0xffff) + (twice >> 16);
     thrice as u16
+}
+
+/// The most octets of options IP takes, all an IPv4 header holds (RFC 791
+/// 3.1).
+const OPTIONS4: usize = 40;
+
+/// Options as IP takes them: the first 40 octets of `bytes`, all there are
+/// once a SEND is recorded.
+const fn options4(bytes: &[u8]) -> Options4 {
+    let len = if bytes.len() > OPTIONS4 {
+        OPTIONS4
+    } else {
+        bytes.len()
+    };
+    let mut octets = [0u8; OPTIONS4];
+    let mut at = 0;
+    while at < len {
+        octets[at] = bytes[at];
+        at += 1;
+    }
+    Options4 {
+        octets,
+        len: len as u8,
+    }
 }
 
 /// A 16-bit field from its two octets, high first (network order).
@@ -329,32 +341,19 @@ fn ipv6_zero_checksum(source: &Address, bytes: &[u8]) -> bool {
     zero_checksum_field(bytes)
 }
 
-/// The four fields of a UDP header (RFC 768 Format).
-#[derive(Clone, Copy)]
-struct Fields {
-    /// Source Port.
-    source: u16,
-    /// Destination Port.
-    destination: u16,
-    /// Length.
-    length: u16,
-    /// Checksum.
-    checksum: u16,
-}
-
 /// The header of a datagram: `Short` below 8 octets, `BadLength` for a
 /// Length below 8 (RFC 768 Fields).
-fn header(bytes: &[u8]) -> Result<Fields, DropReason> {
+fn header(bytes: &[u8]) -> Result<udp::Header, DropReason> {
     if bytes.len() < HEADER_LEN {
         return Err(DropReason::Short);
     }
-    let found = Fields {
-        source: word(bytes[0], bytes[1]),
-        destination: word(bytes[2], bytes[3]),
-        length: word(bytes[4], bytes[5]),
-        checksum: word(bytes[6], bytes[7]),
-    };
-    if usize::from(found.length) < HEADER_LEN {
+    let found = udp::Header::new(
+        word(bytes[0], bytes[1]),
+        word(bytes[2], bytes[3]),
+        word(bytes[4], bytes[5]),
+        word(bytes[6], bytes[7]),
+    );
+    if usize::from(found.length.get()) < HEADER_LEN {
         return Err(DropReason::BadLength);
     }
     Ok(found)
@@ -416,17 +415,7 @@ const fn overlaps(first: Option<Address>, second: Option<Address>) -> bool {
     }
 }
 
-impl<P, B, L, R, D, E, S, X, K> Udp<P, B, L, R, D, E, S, X, K>
-where
-    P: Ip,
-    B: Packet,
-    R: Pool<Row<B>, Handle = Id>,
-    D: Pool<Entry<B>, Handle = Id>,
-    E: Pool<IcmpError<B>, Handle = Id>,
-    S: AsRef<[Waiting]> + AsMut<[Waiting]>,
-    X: AsRef<[Option<Id>]> + AsMut<[Option<Id>]>,
-    K: Packets<Packet = B>,
-{
+impl<M: Memory> Udp<M> {
     /// An engine with no receive ports over the caller's `memory`, its port
     /// key and the start of its ephemeral search drawn from `entropy` (RFC
     /// 6056 section 3.3.3), or `None` when the settings are not valid: the
@@ -434,12 +423,7 @@ where
     /// port must hold at least one ICMP error report, and the port index
     /// must have a bucket. It is also `None` when `entropy` has fewer than
     /// the 36 bytes the draws take left; then nothing is drawn.
-    pub fn new(
-        config: Config,
-        ip: P,
-        memory: Memory<R, D, E, S, X, K>,
-        entropy: &mut Stream,
-    ) -> Option<Self> {
+    pub fn new(config: Config, ip: M::Ip, memory: Pools<M>, entropy: &mut Stream) -> Option<Self> {
         if config.ephemeral_low < 1024 {
             return None;
         }
@@ -449,7 +433,7 @@ where
         if config.report_capacity == 0 {
             return None;
         }
-        if memory.buckets.as_ref().is_empty() {
+        if memory.index.as_ref().is_empty() {
             return None;
         }
         if !entropy.can_draw(36) {
@@ -465,7 +449,7 @@ where
             entries: memory.entries,
             reports: memory.reports,
             sends: memory.sends,
-            buckets: memory.buckets,
+            buckets: memory.index,
             packets: memory.packets,
             port_key,
             next_ephemeral,
@@ -503,7 +487,7 @@ where
     /// client "MUST immediately discontinue use of the previous IP
     /// address"). Receive ports and their deliveries stay; a send that
     /// names a withdrawn address is refused from now on.
-    pub fn set_ip(&mut self, ip: P) {
+    pub fn set_ip(&mut self, ip: M::Ip) {
         self.ip = ip;
         let kept = match &self.pending {
             Some(OwedIp::Send { source, .. }) => self.ip.is_local(source),
@@ -511,6 +495,11 @@ where
         };
         if kept {
             return;
+        }
+        // Its place is the newest, and IP never sees it, so no result
+        // comes for it: the place goes too.
+        if let Some(OwedIp::Send { .. }) = &self.pending {
+            self.sends_held -= 1;
         }
         self.pending = None;
         self.drop(DropReason::SourceWithdrawn);
@@ -538,7 +527,7 @@ where
         source: &Address,
         destination: &Address,
         bytes: &[u8],
-    ) -> Result<Fields, DropReason> {
+    ) -> Result<udp::Header, DropReason> {
         if !same_family(source, destination) {
             return Err(DropReason::FamilyMismatch);
         }
@@ -549,24 +538,24 @@ where
             return Err(DropReason::InvalidSource);
         }
         let found = header(bytes)?;
-        let length = usize::from(found.length);
+        let length = usize::from(found.length.get());
         if bytes.len() < length {
             return Err(DropReason::BadLength);
         }
-        if found.checksum == 0 {
+        if found.checksum.get() == 0 {
             if self.config.require_checksum {
                 return Err(DropReason::NoChecksum);
             }
             return Ok(found);
         }
         let data = &bytes[HEADER_LEN..length];
-        let ports = (found.source, found.destination);
+        let ports = (found.source.get(), found.destination.get());
         if checksum(
             source,
             destination,
             ports,
-            found.length,
-            found.checksum,
+            found.length.get(),
+            found.checksum.get(),
             data,
         ) == 0
         {
@@ -663,7 +652,7 @@ where
     /// Unreachable for a datagram to a broadcast or multicast address, nor
     /// where IP forbids it. The datagram is handed back to IP
     /// (`PortUnreachable`), or dropped.
-    fn unreachable(&mut self, d: Datagram<B, L>) {
+    fn unreachable(&mut self, d: Datagram<M::Packet, M::Link>) {
         let wanted = {
             let datagram = &d.datagram;
             self.config.report_unreachable
@@ -685,7 +674,7 @@ where
     // Inlined into the step, the datagram is not copied on its way in.
     #[allow(clippy::inline_always)]
     #[inline(always)]
-    fn receive(&mut self, d: Datagram<B, L>) {
+    fn receive(&mut self, d: Datagram<M::Packet, M::Link>) {
         let found = {
             let datagram = &d.datagram;
             match self.validate(
@@ -697,16 +686,16 @@ where
                 Err(reason) => return self.drop(reason),
             }
         };
-        let source_port = found.source;
+        let source_port = found.source.get();
         let Some(at) = self.lookup(
             d.datagram.specific_destination,
-            found.destination,
+            found.destination.get(),
             &d.datagram.source,
             source_port,
         ) else {
             return self.unreachable(d);
         };
-        let length = usize::from(found.length);
+        let length = usize::from(found.length.get());
         let datagram = d.datagram;
         let Some(data) = datagram.bytes.part(HEADER_LEN, length) else {
             return self.drop(DropReason::BadLength);
@@ -718,9 +707,9 @@ where
             destination: datagram.destination,
             specific: datagram.specific_destination,
             src_port: source_port,
-            dst_port: found.destination,
+            dst_port: found.destination.get(),
             tos: datagram.tos,
-            checksummed: found.checksum != 0,
+            checksummed: found.checksum.get() != 0,
         };
         self.push(at, owed, length);
     }
@@ -729,7 +718,7 @@ where
     /// sent the original datagram, found from the quoted original header
     /// and the quoted UDP ports. Reports have their own room, so unread
     /// datagrams never block one. RFC 6633 5: Source Quench is discarded.
-    fn receive_icmp(&mut self, e: IcmpError<B>) {
+    fn receive_icmp(&mut self, e: IcmpError<M::Packet>) {
         let v4 = e.control.source.is_v4();
         if v4 & (e.message.kind == 4) {
             return self.drop(DropReason::SourceQuench);
@@ -759,7 +748,7 @@ where
     /// error), and the row in the ready list when its queue was empty.
     /// When the row has no room left for it, or the entry pool has no free
     /// entry, it is dropped as `Full` and given back.
-    fn push(&mut self, at: Id, owed: Owed<B>, octets: usize) -> Option<Owed<B>> {
+    fn push(&mut self, at: Id, owed: Owed<M::Packet>, octets: usize) -> Option<Owed<M::Packet>> {
         match enqueue(
             &mut self.rows,
             &mut self.entries,
@@ -798,7 +787,7 @@ where
     /// Takes the oldest delivery of the row at the front of the ready list
     /// out of its queue, gives back what it took of the row, and moves the
     /// row to the back of the list when it holds more, else off it.
-    fn take_delivery(&mut self) -> Option<Up<HostUp<B>>> {
+    fn take_delivery(&mut self) -> Option<Up<HostUp<M::Packet>>> {
         let Some(at) = self.ready_head else {
             return None;
         };
@@ -874,7 +863,7 @@ where
     }
 
     /// The oldest SEND result, once IP has given it, taken out.
-    fn take_result(&mut self) -> Option<Up<HostUp<B>>> {
+    fn take_result(&mut self) -> Option<Up<HostUp<M::Packet>>> {
         if self.sends_come == 0 {
             return None;
         }
@@ -890,7 +879,7 @@ where
 
     /// The answer, as the shared record.
     #[inline]
-    const fn answered(answer: &Answer) -> HostUp<B> {
+    const fn answered(answer: &Answer) -> HostUp<M::Packet> {
         match answer {
             Answer::Bound(outcome, handle) => FromUdp::Bound {
                 outcome: *outcome,
@@ -926,7 +915,7 @@ where
     /// What goes up next, built as it goes: the answer, then the oldest SEND
     /// result once it has come, then the oldest delivery of the receive
     /// port whose turn it is.
-    fn take_up(&mut self) -> Option<Up<HostUp<B>>> {
+    fn take_up(&mut self) -> Option<Up<HostUp<M::Packet>>> {
         // Read where it is, then cleared: taking it would move it twice.
         if let Some(answer) = &self.answer {
             let up = Self::answered(answer);
@@ -954,12 +943,19 @@ where
     // Inlined into the step, the datagram is not copied on its way in.
     #[allow(clippy::inline_always)]
     #[inline(always)]
-    fn take_from_ip(&mut self, input: FromIp<B, L>) {
+    fn take_from_ip(&mut self, input: IpUp<M::Packet, M::Link>) {
         match input {
-            FromIp::Up(Upward::Transport { d, .. }) => self.receive(d),
-            FromIp::Up(Upward::Error { e, .. }) => self.receive_icmp(e),
-            FromIp::Up(Upward::None) => {}
-            FromIp::Done(r) => self.result(r),
+            datagrams::Up::Upward(Upward::Transport { d, .. }) => self.receive(d),
+            datagrams::Up::Upward(Upward::Error { e, .. }) => self.receive_icmp(e),
+            datagrams::Up::Done { result, .. } => self.result(result),
+            // UDP asks IP nothing that is answered this way, and keeps no
+            // path estimates (RFC 1122 4.1.4 leaves path MTU to the
+            // application, through GET_MAXSIZES).
+            datagrams::Up::Upward(Upward::None)
+            | datagrams::Up::Answer { .. }
+            | datagrams::Up::PathMtu { .. }
+            | datagrams::Up::ProbeDue { .. }
+            | datagrams::Up::RefusedSetting { .. } => {}
         }
     }
 
@@ -1089,7 +1085,7 @@ where
     }
 
     /// RFC 1122 3.2.1.6: the TOS default "is all zero bits".
-    const fn tos_value(req: &SendRequest<B>) -> u8 {
+    const fn tos_value(req: &SendRequest<M::Packet>) -> u8 {
         match req.tos {
             Some(tos) => tos,
             None => 0,
@@ -1099,7 +1095,7 @@ where
     /// The source of a send: the named one, which must be of the
     /// destination's family and local (RFC 1122 4.1.3.6), or IP's
     /// `GET_SRCADDR` (RFC 1122 3.3.4.3).
-    fn choose_source(&self, req: &SendRequest<B>) -> Result<Address, SendRefusal> {
+    fn choose_source(&self, req: &SendRequest<M::Packet>) -> Result<Address, SendRefusal> {
         match req.source {
             Some(a) => {
                 if !same_family(&a, &req.destination) {
@@ -1117,12 +1113,17 @@ where
         }
     }
 
-    /// The UDP Length with the options fits the IP length field of the
-    /// destination's family, and fits `MMS_S` (RFC 791 3.1, RFC 8200 3, RFC
-    /// 1122 3.3.3).
-    fn fits(&self, req: &SendRequest<B>, source: &Address) -> bool {
+    /// The options are at most the 40 octets IP takes, and the UDP Length
+    /// with them fits the IP length field of the destination's family and
+    /// `MMS_S` (RFC 791 3.1, RFC 8200 3, RFC 1122 3.3.3).
+    fn fits(&self, req: &SendRequest<M::Packet>, source: &Address) -> bool {
         let length = req.data.as_ref().len();
         let options = req.options.as_ref().len();
+        // IP takes at most 40 octets of options, all an IPv4 header holds
+        // (RFC 791 3.1).
+        if options > OPTIONS4 {
+            return false;
+        }
         let field: usize = if req.destination.is_v4() {
             65535 - 20
         } else {
@@ -1148,7 +1149,10 @@ where
 
     /// The source of a send UDP takes and the receive port whose port it
     /// is sent from, or why UDP refuses it.
-    fn send_source(&self, req: &SendRequest<B>) -> Result<(Address, Option<Id>), SendRefusal> {
+    fn send_source(
+        &self,
+        req: &SendRequest<M::Packet>,
+    ) -> Result<(Address, Option<Id>), SendRefusal> {
         let source = self.choose_source(req)?;
         let sender = if req.src_port == 0 {
             None
@@ -1175,7 +1179,7 @@ where
         ports: (u16, u16),
         checksum_off: bool,
         data: &[u8],
-        packet: &mut B,
+        packet: &mut M::Packet,
     ) {
         let length = (data.len() + HEADER_LEN) as u16;
         let field = if checksum_off & destination.is_v4() {
@@ -1193,13 +1197,15 @@ where
         out[HEADER_LEN..HEADER_LEN + data.len()].copy_from_slice(data);
     }
 
-    /// What is owed to IP, built as IP pulls it. A SEND takes its packet
-    /// from the packet pool now; with none free, the SEND stays owed.
-    pub(crate) fn take_to_ip(&mut self) -> Option<Down<ToIp<B, L>>> {
+    /// What is owed to IP, built as IP pulls it: a SEND is written into
+    /// the packet taken for it when it was recorded.
+    pub(crate) fn take_to_ip(&mut self) -> Option<Down<IpRequest<M::Packet, M::Link>>> {
         let unreachable_first = self.verdict_turn | self.pending.is_none();
         if unreachable_first && let Some(d) = self.unreachable.take() {
             self.verdict_turn = false;
-            return Some(Down(ToIp::PortUnreachable(PortUnreachable { datagram: d })));
+            return Some(Down(datagrams::Request::PortUnreachable(PortUnreachable {
+                datagram: d,
+            })));
         }
         let Some(owed) = self.pending.take() else {
             return None;
@@ -1207,9 +1213,10 @@ where
         match owed {
             OwedIp::Advise(q) => {
                 self.verdict_turn = true;
-                Some(Down(ToIp::Advise(q)))
+                Some(Down(datagrams::Request::Query(q)))
             }
             OwedIp::Send {
+                mut packet,
                 source,
                 destination,
                 src_port,
@@ -1220,20 +1227,6 @@ where
                 tos,
                 checksum_off,
             } => {
-                let Some(mut packet) = self.packets.take(data.as_ref().len() + HEADER_LEN) else {
-                    self.pending = Some(OwedIp::Send {
-                        source,
-                        destination,
-                        src_port,
-                        dst_port,
-                        data,
-                        options,
-                        ttl,
-                        tos,
-                        checksum_off,
-                    });
-                    return None;
-                };
                 Self::write(
                     &source,
                     &destination,
@@ -1243,14 +1236,14 @@ where
                     &mut packet,
                 );
                 self.verdict_turn = true;
-                Some(Down(ToIp::Send(IpSend {
+                Some(Down(datagrams::Request::Send(IpSend {
                     source,
                     destination,
                     protocol: 17,
                     tos,
                     hop_limit: ttl,
                     dont_fragment: false,
-                    options,
+                    options: options4(options.as_ref()),
                     payload: packet,
                     receiver_limit: None,
                     initializing: false,
@@ -1259,13 +1252,19 @@ where
         }
     }
 
-    fn send(&mut self, req: SendRequest<B>) {
+    fn send(&mut self, req: SendRequest<M::Packet>) {
         let (source, sender) = match self.send_source(&req) {
             Ok(found) => found,
             Err(e) => {
                 self.answer = Some(Answer::Refused(e));
                 return;
             }
+        };
+        // The packet is taken now, so what is owed to IP can always be
+        // given when IP pulls it.
+        let Some(packet) = self.packets.take(req.data.as_ref().len() + HEADER_LEN) else {
+            self.answer = Some(Answer::Refused(SendRefusal::DoesNotFit));
+            return;
         };
         if !self.reserve(sender) {
             self.answer = Some(Answer::Refused(SendRefusal::DoesNotFit));
@@ -1280,6 +1279,7 @@ where
             chosen: req.source.is_none(),
         });
         self.pending = Some(OwedIp::Send {
+            packet,
             source,
             destination: req.destination,
             src_port: req.src_port,
@@ -1331,7 +1331,7 @@ where
         }
     }
 
-    fn command(&mut self, command: Command<B>) {
+    fn command(&mut self, command: Command<M::Packet>) {
         match command {
             ToUdp::Bind(req) => {
                 let (outcome, handle) = self.bind(&req);
@@ -1533,17 +1533,7 @@ fn set_ready_next<B, R: Pool<Row<B>, Handle = Id>>(rows: &mut R, at: &Id, next: 
 
 /// A port is suitable for a receive port on `address` when the one it
 /// makes overlaps no bound one.
-impl<P, B, L, R, D, E, S, X, K> Suitable<Option<Address>> for Udp<P, B, L, R, D, E, S, X, K>
-where
-    P: Ip,
-    B: Packet,
-    R: Pool<Row<B>, Handle = Id>,
-    D: Pool<Entry<B>, Handle = Id>,
-    E: Pool<IcmpError<B>, Handle = Id>,
-    S: AsRef<[Waiting]> + AsMut<[Waiting]>,
-    X: AsRef<[Option<Id>]> + AsMut<[Option<Id>]>,
-    K: Packets<Packet = B>,
-{
+impl<M: Memory> Suitable<Option<Address>> for Udp<M> {
     fn suitable(&self, key: &Option<Address>, port: u16) -> bool {
         !self.conflicts(*key, port)
     }

@@ -47,12 +47,12 @@ nothing new is answered by what follows from it.
 
 | RFC text | Rule | Definition |
 | --- | --- | --- |
-| 9293 3.9.1.1 "A local connection name will be returned to the user" | `bind`, `open` (once TCP named its slot), `accept`, `udpBind` give a name never given before | `Step.bindOk`, `Step.namedOpen`, `Step.acceptNow`, `Step.openedAccepted`, `Step.udpBindOk` |
+| 9293 3.9.1.1 "A local connection name will be returned to the user" | `bind`, `open` (once TCP named its slot), `accept` give a name never given before | `Step.bindOk`, `Step.namedOpen`, `Step.acceptNow`, `Step.openedAccepted` |
 | 9293 3.9.1.1 "OPEN (...) -> local connection name" | TCP names the slot of each OPEN; the layer learns it from TCP's answer, in order, or gets the buffers back | `Step.namedListen`, `Step.namedReleasing`, `Step.namedOpen`, `Step.refusedListen`, `Step.refusedReleasing`, `Step.refusedOpen` |
 | 9293 3.9.1.1 "Every passive OPEN call either creates a new connection record in LISTEN state, or it returns an error; it MUST NOT affect any previously created connection record (MUST-41)" | `bind` and `listen` make one new LISTEN record and change no other | `Step.bindOk`, `Step.listenOk`, `Step.namedListen` |
 | 1122 4.2.2.18 "Acceptable implementations of concurrent opens may permit multiple passive OPEN calls, or they may allow "cloning" of LISTEN-state connections from a single passive OPEN call." | a binding holds up to `backlog` records | `Step.listenOk`, `Step.listenFull` |
 | 9293 3.9.1.1 (MUST-42) LISTEN while a block with the same local port is in SYN-SENT or SYN-RECEIVED | no rule refuses a `bind` or `listen` for another record on its port | `Step.bindOk`, `Step.listenOk` |
-| 9293 3.10.1 "If there is no room to create a new connection, return "error: insufficient resources"" | refused when the layer has no room for one more record, when the binding holds `backlog` records, or when TCP has no room (its `refused` answer) | `Step.bindFull`, `Step.listenFull`, `Step.openFull`, `Step.refusedOpen`, `Step.udpBindFull` |
+| 9293 3.10.1 "If there is no room to create a new connection, return "error: insufficient resources"" | refused when the layer has no room for one more record, when the binding holds `backlog` records, or when TCP has no room (its `refused` answer) | `Step.bindFull`, `Step.listenFull`, `Step.openFull`, `Step.refusedOpen` |
 | 9293 3.10.1 "If active and the remote socket is unspecified, return "error: remote socket unspecified"" | an active `open` without a remote socket is refused | `Step.openUnspecified` |
 | 9293 3.10.1 "if active and the remote socket is specified, issue a SYN segment" | an active `open` goes down to TCP | `Step.openOk` |
 | 9293 3.10.2-3.10.6 CLOSED STATE "return "error: connection does not exist"" | a call on a name with no connection, binding or port, or after ABORT, is refused | `Step.*Gone` |
@@ -63,8 +63,7 @@ nothing new is answered by what follows from it.
 | 9293 3.9.1.3 RECEIVE "the return code is accompanied by both a buffer pointer and a byte count" | received octets come up as they were received, in order, when the machine is stepped | `Step.tcpEvent`, `Step.deliverEvent`, `State.Done` |
 | 9293 3.9.1.5 STATUS "returns a data block"; 3.10.6 | STATUS asks the connection's own slot; TCP's answer goes to the connection's name | `Step.statusOk`, `Step.statusGone`, `Step.statusAnswer` |
 | 9293 3.9.1.2 "a SEND later elicits some kind of SIGNAL or pseudo-interrupt from the serving TCP endpoint" | TCP's report that a connection has room to write again reaches its user, in order with the rest | `Step.tcpWritable`, `Step.deliverWritable` |
-| 768 User Interface "the creation of new receive ports" | `udpBind` names a new port and goes down to UDP | `Step.udpBindOk`, `Step.udpBound` |
-| 768 User Interface, receive and send; 1122 4.1.4 "MUST provide the full services of the IP/transport interface" | every UDP call on a port goes down unchanged; UDP's answer to it, and everything UDP gives the port's receive port, go up to that port unchanged | `Step.udpOk`, `Step.udpAnswer`, `Step.udpForPort` |
+| 768 User Interface; 1122 4.1.4 "MUST provide the full services of the IP/transport interface" | every UDP call (create or close a receive port, send, the IP/transport calls) goes down unchanged, and everything UDP gives comes up unchanged, in order; a port is named by UDP's handle for it | `Step.udpCall`, `Step.udpGives` |
 
 ## What is left to TCP and UDP
 
@@ -87,10 +86,11 @@ names (RFC 9293 3.9.1.1: local port, remote socket, local IP address),
 `Slot` a TCP connection slot, `Info` TCP's answer to STATUS (RFC 9293
 3.9.1.5's data block), `Params` SEND's parameters (URGENT, PUSH, timeout),
 `Report` TCP's signals to the user and `Error` the errors it answers a
-call with (`rfc/tcp`'s `Report` and `CallError`). `UdpBind`, `UdpCall`, `UdpResult` and `UdpPort` are
-UDP's (`rfc/udp`, the crate `fictionet-interface-datagrams-with-ports`): the
-request that creates a receive port, a call on one (a send, a query), what
-UDP gives back (`Udp.Result`), and a receive port (`Udp.ReceivePort`). -/
+call with (`rfc/tcp`'s `Report` and `CallError`). `UdpCall` and `UdpResult` are UDP's (`rfc/udp`, the crate
+`fictionet-interface-datagrams-with-ports`): a call for UDP (`ToUdp`: create
+or close a receive port, send, a query) and what UDP gives (`FromUdp`:
+`rfc/udp`'s `Udp.Result` with the handle of the receive port it is for).
+-/
 structure Types where
   Name : Type
   Endpoint : Type
@@ -101,15 +101,12 @@ structure Types where
   Params : Type
   Report : Type
   Error : Type
-  UdpBind : Type
   UdpCall : Type
   UdpResult : Type
-  UdpPort : Type
   [decName : DecidableEq Name]
   [decSlot : DecidableEq Slot]
-  [decUdpPort : DecidableEq UdpPort]
 
-attribute [instance] Types.decName Types.decSlot Types.decUdpPort
+attribute [instance] Types.decName Types.decSlot
 
 /-- A function changed at one point. -/
 def upd {α β : Type} [DecidableEq α] (f : α → β) (a : α) (b : β) : α → β :=
@@ -168,10 +165,8 @@ variable (T : Types)
   read in place), CLOSE (`close`) and ABORT (`abort`) (RFC 9293 3.9.1.2,
   3.9.1.3, 3.9.1.4, 3.9.1.6) on a connection (`ByteStream.Many.Call`).
 * `status connection`: STATUS (RFC 9293 3.9.1.5).
-* `udpBind request`: create a receive port (RFC 768 User Interface).
-* `udp port call`: a UDP call on a port: send, the IP/transport calls (RFC
-  768 User Interface; RFC 1122 4.1.4).
-* `udpClose port`: close a receive port. -/
+* `udp call`: a call for UDP: create or close a receive port, send, the
+  IP/transport calls (RFC 768 User Interface; RFC 1122 4.1.4). -/
 inductive Command where
   | bind (endpoint : T.Endpoint) (backlog : Nat) (receive send : T.Buffer)
   | listen (binding : T.Name) (receive send : T.Buffer)
@@ -180,9 +175,7 @@ inductive Command where
   | «open» (endpoint : T.Endpoint) (receive send : T.Buffer)
   | stream (connection : T.Name) (call : Many.Call T.Params)
   | status (connection : T.Name)
-  | udpBind (request : T.UdpBind)
-  | udp (port : T.Name) (call : T.UdpCall)
-  | udpClose (port : T.Name)
+  | udp (call : T.UdpCall)
 
 /-- What the socket layer gives the user.
 * `bound binding`: the name of a binding (the reply to `bind`).
@@ -204,10 +197,7 @@ inductive Command where
 * `status connection info`: TCP's answer to STATUS.
 * `writable connection room`: the connection has room to write again,
   `room` octets of it.
-* `udpBound port`: the name of a receive port (the reply to `udpBind`).
-* `udp port result`: what UDP gave the port: the answer to its call, or what
-  UDP gave its receive port.
-* `udpClosed port`: the port is gone. -/
+* `udp result`: what UDP gave, unchanged. -/
 inductive Event where
   | bound (binding : T.Name)
   | refused (command : Command T) (error : CallError)
@@ -220,9 +210,7 @@ inductive Event where
   | released (binding : T.Name) (receive send : T.Buffer)
   | status (connection : T.Name) (info : T.Info)
   | writable (connection : T.Name) (room : Nat)
-  | udpBound (port : T.Name)
-  | udp (port : T.Name) (result : T.UdpResult)
-  | udpClosed (port : T.Name)
+  | udp (result : T.UdpResult)
 
 /-- What the socket layer gives TCP and UDP: TCP's many-streams commands
 (`ByteStream.Many.Command`, STATUS on a slot among them), and the
@@ -230,9 +218,7 @@ application calls of `rfc/udp` (bind, a send or query, close), which UDP
 answers in order. -/
 inductive Down where
   | tcp (command : Many.Command T.Slot T.Endpoint T.Buffer T.Params)
-  | udpBind (request : T.UdpBind)
-  | udpCall (call : T.UdpCall)
-  | udpClose (port : T.UdpPort)
+  | udp (call : T.UdpCall)
 
 /-- What TCP and UDP give the socket layer: TCP's many-streams events
 (`ByteStream.Many.Event`, among them its answer to STATUS and its report
@@ -302,46 +288,13 @@ inductive Awaiting where
   | listen (binding : T.Name)
   | «open» (endpoint : T.Endpoint)
 
-/-- Where a port's receive port stands with UDP: its bind not yet answered,
-bound to this receive port, or refused. -/
-inductive PortBind where
-  | pending
-  | bound (port : T.UdpPort)
-  | refused
-
-/-- A UDP port: where its bind stands, and whether the user closed it. -/
-structure Port where
-  bind : PortBind T
-  closing : Bool
-
-/-- What a result of UDP's is to the socket layer (`Udp.Result`, read by the
-configuration's `udpKind`).
-* `forPort port`: given to a receive port: a datagram delivered or lost, an
-  ICMP error passed up (RFC 768 User Interface; RFC 1122 4.1.3.3).
-* `bound port`: the answer to a bind: the receive port made.
-* `bindRefused`: the answer to a bind: refused.
-* `closed`: the answer to a close.
-* `answer`: the answer to a send or a query.
-* `other`: for no application: a datagram rejected or claimed by no port, an
-  ICMP error discarded. -/
-inductive UdpKind where
-  | forPort (port : T.UdpPort)
-  | bound (port : T.UdpPort)
-  | bindRefused
-  | closed
-  | answer
-  | other
-
 /-- The socket layer's state.
 * `given`: every name given, so none is given twice.
 * `bindings`: the live bindings.
 * `records`, `inUse`: the TCP slots in use, and what each is: the map from
   the layer's records to the slots TCP named.
 * `awaiting`: the OPENs given to TCP and not yet answered, oldest first.
-* `connections`: the slot of each connection the user holds.
-* `ports`, `portList`: the UDP ports, and their names.
-* `pending`: the ports whose calls UDP has yet to answer, one entry per call,
-  oldest first. -/
+* `connections`: the slot of each connection the user holds. -/
 structure State where
   given : List T.Name
   bindings : T.Name → Option (Binding T)
@@ -349,9 +302,6 @@ structure State where
   inUse : List T.Slot
   awaiting : List (Awaiting T)
   connections : T.Name → Option T.Slot
-  ports : T.Name → Option (Port T)
-  portList : List T.Name
-  pending : List T.Name
 
 /-- The start: nothing bound, open or given. -/
 def State.init : State T where
@@ -361,18 +311,12 @@ def State.init : State T where
   inUse := []
   awaiting := []
   connections := fun _ => none
-  ports := fun _ => none
-  portList := []
-  pending := []
 
-/-- The socket layer's configuration: the most TCP records and UDP ports it
-holds (the memory it was given), which endpoints name a remote socket, and
-what each result of UDP's is. -/
+/-- The socket layer's configuration: the most TCP records it holds (the
+memory it was given), and which endpoints name a remote socket. -/
 structure Config where
   records : Nat
-  udpPorts : Nat
   remoteSpecified : T.Endpoint → Bool
-  udpKind : T.UdpResult → UdpKind T
 
 /-- An event of the socket layer.
 * `call command up down`: the user's call, what it gives the user, and what
@@ -394,14 +338,6 @@ def State.Room (cfg : Config T) (st : State T) : Prop :=
 /-- The layer has no room for another TCP record: there is no room to
 create a new connection. -/
 def State.NoRoom (cfg : Config T) (st : State T) : Prop := ¬ st.Room cfg
-
-/-- The user holds the port `p` and has not closed it. -/
-def State.PortOpen (st : State T) (p : T.Name) : Prop :=
-  ∃ b, st.ports p = some ⟨b, false⟩
-
-/-- The state without the port `p`. -/
-def State.dropPort (st : State T) (p : T.Name) : State T :=
-  { st with ports := upd st.ports p none, portList := st.portList.erase p }
 
 /-- The connection named `c` is on slot `s`, with this record. -/
 def State.Conn (st : State T) (c : T.Name) (s : T.Slot) (w : Writing) (held : List (Pending T)) :
@@ -663,23 +599,6 @@ inductive Step (cfg : Config T) : State T → Ev T → State T → Prop
      A user interface should allow
 
        the creation of new receive ports,
-  -/
-  /-- `udpBind`: a new port, named with a name never given, while the layer
-  holds fewer ports than it may; the user's request goes to UDP unchanged,
-  and UDP's answer to it goes to the port (`udpBound`). -/
-  | udpBindOk {st : State T} {req : T.UdpBind} {p : T.Name} :
-      p ∉ st.given → st.portList.length < cfg.udpPorts →
-      Step cfg st (.call (.udpBind req) [.udpBound p] [.udpBind req])
-        { (st.give p) with
-          ports := upd st.ports p (some ⟨.pending, false⟩)
-          portList := p :: st.portList
-          pending := st.pending ++ [p] }
-  /-- `udpBind` with no room for another port (RFC 9293 3.10.1's "error:
-  insufficient resources", the same answer for the same want of room). -/
-  | udpBindFull {st : State T} {req : T.UdpBind} :
-      cfg.udpPorts ≤ st.portList.length →
-      Step cfg st (.call (.udpBind req) [.refused (.udpBind req) .insufficientResources] []) st
-  /- RFC 768, User Interface, verbatim:
 
        receive  operations  on the receive  ports that return the data octets
        and an indication of source port and source address,
@@ -699,37 +618,9 @@ inductive Step (cfg : Config T) : State T → Ev T → State T → Prop
          TOS values as well as IP options for sending a UDP datagram,
          and these values must be passed transparently to the IP layer.
   -/
-  /-- A UDP call on a port the user holds: given to UDP unchanged, and UDP's
-  answer to it goes to the port (`udpAnswer`). -/
-  | udpOk {st : State T} {p : T.Name} {call : T.UdpCall} :
-      st.PortOpen p →
-      Step cfg st (.call (.udp p call) [] [.udpCall call]) { st with pending := st.pending ++ [p] }
-  /-- A UDP call on a name that is no port the user holds. -/
-  | udpGone {st : State T} {p : T.Name} {call : T.UdpCall} :
-      ¬ st.PortOpen p →
-      Step cfg st (.call (.udp p call) [.refused (.udp p call) .connectionDoesNotExist] []) st
-  /-- `udpClose` on a bound port: UDP is asked to close its receive port. -/
-  | udpCloseBound {st : State T} {p : T.Name} {rp : T.UdpPort} :
-      st.ports p = some ⟨.bound rp, false⟩ →
-      Step cfg st (.call (.udpClose p) [] [.udpClose rp])
-        { st with
-          ports := upd st.ports p (some ⟨.bound rp, true⟩)
-          pending := st.pending ++ [p] }
-  /-- `udpClose` on a port whose bind UDP has not answered: the close goes
-  to UDP when the bind is answered (`udpBoundClosing`). -/
-  | udpClosePending {st : State T} {p : T.Name} :
-      st.ports p = some ⟨.pending, false⟩ →
-      Step cfg st (.call (.udpClose p) [] [])
-        { st with ports := upd st.ports p (some ⟨.pending, true⟩) }
-  /-- `udpClose` on a port UDP refused to bind: UDP holds nothing for it, so
-  it is gone at once. -/
-  | udpCloseRefused {st : State T} {p : T.Name} :
-      st.ports p = some ⟨.refused, false⟩ →
-      Step cfg st (.call (.udpClose p) [.udpClosed p] []) (st.dropPort p)
-  /-- `udpClose` on a name that is no port the user holds. -/
-  | udpCloseGone {st : State T} {p : T.Name} :
-      ¬ st.PortOpen p →
-      Step cfg st (.call (.udpClose p) [.refused (.udpClose p) .connectionDoesNotExist] []) st
+  /-- A call for UDP goes to UDP unchanged. -/
+  | udpCall {st : State T} {call : T.UdpCall} :
+      Step cfg st (.call (.udp call) [] [.udp call]) st
   /- RFC 9293 §3.9.1.5, verbatim:
 
      Format: STATUS (local connection name) -> status data
@@ -965,50 +856,10 @@ inductive Step (cfg : Config T) : State T → Ev T → State T → Prop
             UDP MUST pass to the application layer all ICMP error
             messages that it receives from the IP layer.
   -/
-  /-- What UDP gives a receive port goes to the port bound to it,
-  unchanged. -/
-  | udpForPort {st : State T} {r : T.UdpResult} {rp : T.UdpPort} {p : T.Name} {closing : Bool} :
-      cfg.udpKind r = .forPort rp → st.ports p = some ⟨.bound rp, closing⟩ →
-      Step cfg st (.below (.udp r) [.udp p r] []) st
-  /-- What UDP gives a receive port no port is bound to goes to no one. -/
-  | udpForNone {st : State T} {r : T.UdpResult} {rp : T.UdpPort} :
-      cfg.udpKind r = .forPort rp → (∀ p P, st.ports p = some P → P.bind ≠ .bound rp) →
-      Step cfg st (.below (.udp r) [] []) st
-  /-- What UDP gives no application goes to no one. -/
-  | udpOther {st : State T} {r : T.UdpResult} :
-      cfg.udpKind r = .other → Step cfg st (.below (.udp r) [] []) st
-  /-- UDP's answer to a send or a query goes to the port that made the
-  oldest call UDP has not answered. -/
-  | udpAnswer {st : State T} {r : T.UdpResult} {p : T.Name} {rest : List T.Name} :
-      cfg.udpKind r = .answer → st.pending = p :: rest →
-      Step cfg st (.below (.udp r) [.udp p r] []) { st with pending := rest }
-  /-- UDP bound the port's receive port. -/
-  | udpBound {st : State T} {r : T.UdpResult} {rp : T.UdpPort} {p : T.Name} {rest : List T.Name} :
-      cfg.udpKind r = .bound rp → st.pending = p :: rest → st.ports p = some ⟨.pending, false⟩ →
-      Step cfg st (.below (.udp r) [.udp p r] [])
-        { st with ports := upd st.ports p (some ⟨.bound rp, false⟩), pending := rest }
-  /-- UDP bound the receive port of a port the user has closed: it is closed
-  in turn. -/
-  | udpBoundClosing {st : State T} {r : T.UdpResult} {rp : T.UdpPort} {p : T.Name}
-      {rest : List T.Name} :
-      cfg.udpKind r = .bound rp → st.pending = p :: rest → st.ports p = some ⟨.pending, true⟩ →
-      Step cfg st (.below (.udp r) [.udp p r] [.udpClose rp])
-        { st with ports := upd st.ports p (some ⟨.bound rp, true⟩), pending := rest ++ [p] }
-  /-- UDP refused the port's bind. -/
-  | udpBindRefused {st : State T} {r : T.UdpResult} {p : T.Name} {rest : List T.Name} :
-      cfg.udpKind r = .bindRefused → st.pending = p :: rest → st.ports p = some ⟨.pending, false⟩ →
-      Step cfg st (.below (.udp r) [.udp p r] [])
-        { st with ports := upd st.ports p (some ⟨.refused, false⟩), pending := rest }
-  /-- UDP refused the bind of a port the user has closed: it is gone. -/
-  | udpBindRefusedClosing {st : State T} {r : T.UdpResult} {p : T.Name} {rest : List T.Name} :
-      cfg.udpKind r = .bindRefused → st.pending = p :: rest → st.ports p = some ⟨.pending, true⟩ →
-      Step cfg st (.below (.udp r) [.udp p r, .udpClosed p] [])
-        { st.dropPort p with pending := rest }
-  /-- UDP closed the port's receive port: the port is gone. -/
-  | udpClosedAnswer {st : State T} {r : T.UdpResult} {p : T.Name} {rest : List T.Name}
-      {b : PortBind T} :
-      cfg.udpKind r = .closed → st.pending = p :: rest → st.ports p = some ⟨b, true⟩ →
-      Step cfg st (.below (.udp r) [.udpClosed p] []) { st.dropPort p with pending := rest }
+  /-- What UDP gives comes up unchanged: the answer to a call, or what it
+  gives a receive port, named by its handle. -/
+  | udpGives {st : State T} {r : T.UdpResult} :
+      Step cfg st (.below (.udp r) [.udp r] []) st
   /-- Stepped, the socket layer gives the user the oldest thing held for a
   connection it holds: its open. -/
   | deliverOpened {st : State T} {s : T.Slot} {c : T.Name} {w : Writing} {peer : T.Peer}

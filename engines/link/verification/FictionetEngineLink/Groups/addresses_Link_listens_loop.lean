@@ -4,12 +4,10 @@ public import Aeneas
 public import FictionetCore.Groups.entropy_ChaCha20
 public import FictionetCore.Groups.entropy_Stream
 public import FictionetCore.Groups.pool_Id
-public import FictionetCore.Groups.pool_Packet
-public import FictionetCore.Groups.pool_State
 public import FictionetEngineLink.Groups.rows_Armed
 public import FictionetEngineLink.Groups.table_Timer
 public import FictionetEngineLink.Groups.setup_ArpAging
-public import FictionetEngineLink.Groups.rows_Queue
+public import FictionetEngineLink.Groups.memory_Ring
 public import FictionetEngineLink.Groups.machine_Heard
 public import FictionetEngineLink.Groups.machine_Ipv6
 @[expose] public section
@@ -29,25 +27,21 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_link
-/-- [fictionet_engine_link::addresses::{fictionet_engine_link::machine::Link<P, K, R, X, T>}::listens]: loop 0:
+/-- [fictionet_engine_link::addresses::{fictionet_engine_link::machine::Link<M, Clause0_Packet, Clause0_Packets, Clause0_Rows, Clause0_Buckets, Clause0_Timers, Clause0_Down, Clause0_Up>}::listens]: loop 0:
     Source: 'engines/link/src/addresses.rs' -/
 @[rust_loop]
 def addresses.Link.listens_loop
-  {P : Type _} {K : Type _} {R : Type _} {X : Type _} {T : Type _}
-  (fictionet_corepoolPacketInst : fictionet_core.pool.Packet P)
-  (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets K P)
-  (coreconvertAsRefRSliceSlotRowInst : core.convert.AsRef R (Slice
-  (fictionet_core.pool.Slot (rows.Row P)))) (coreconvertAsMutRSliceSlotRowInst
-  : core.convert.AsMut R (Slice (fictionet_core.pool.Slot (rows.Row P))))
-  (coreconvertAsRefXSliceOptionIdInst : core.convert.AsRef X (Slice (Option
-  fictionet_core.pool.Id))) (coreconvertAsMutXSliceOptionIdInst :
-  core.convert.AsMut X (Slice (Option fictionet_core.pool.Id)))
-  (coreconvertAsRefTSliceOptionTimerInst : core.convert.AsRef T (Slice (Option
-  table.Timer))) (coreconvertAsMutTSliceOptionTimerInst : core.convert.AsMut T
-  (Slice (Option table.Timer))) («at» : Option fictionet_core.pool.Id)
-  (c : setup.Config) (i : Std.U64) (t : table.Table P R X T) (t1 : K)
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Rows : Type _} {Clause0_Buckets : Type _} {Clause0_Timers : Type _}
+  {Clause0_Down : Type _} {Clause0_Up : Type _} (memoryMemoryInst :
+  memory.Memory M Clause0_Packet Clause0_Packets Clause0_Rows Clause0_Buckets
+  Clause0_Timers Clause0_Down Clause0_Up)
+  («at» : Option fictionet_core.pool.Id) (c : setup.Config) (i : Std.U64)
+  (t : table.Table Clause0_Packet Clause0_Rows Clause0_Buckets Clause0_Timers)
+  (t1 : Clause0_Packets)
   (s : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20)
-  (o : Option Std.U32) (i1 : machine.Ipv6) (q : rows.Queue) (q1 : rows.Queue)
+  (o : Option Std.U32) (i1 : machine.Ipv6) (t2 : Clause0_Down)
+  (r : memory.Ring) (t3 : Clause0_Up) (r1 : memory.Ring)
   (at1 : Option fictionet_core.pool.Id) (i2 : Std.U16) (i3 : Std.U16)
   (o1 : Option fictionet_core.pool.Id) (i4 : Std.U16)
   (o2 : Option fictionet_core.pool.Id) (i5 : Std.U16) (i6 : Std.U16)
@@ -60,12 +54,7 @@ def addresses.Link.listens_loop
   | none => ok false
   | some id =>
     let o4 ←
-      addresses.Link.address fictionet_corepoolPacketInst
-        fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-        coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-        coreconvertAsMutXSliceOptionIdInst
-        coreconvertAsRefTSliceOptionTimerInst
-        coreconvertAsMutTSliceOptionTimerInst
+      addresses.Link.address memoryMemoryInst
         {
           config := c,
           now := i,
@@ -74,8 +63,10 @@ def addresses.Link.listens_loop
           random := s,
           ipv4 := o,
           ipv6 := i1,
-          down := q,
-          up := q1,
+          down_places := t2,
+          down := r,
+          up_places := t3,
+          up := r1,
           addresses := at1,
           address_count := i2,
           formed := i3,
@@ -102,44 +93,29 @@ def addresses.Link.listens_loop
       if i13 = low
       then ok true
       else
-        addresses.Link.listens_loop fictionet_corepoolPacketInst
-          fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-          coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-          coreconvertAsMutXSliceOptionIdInst
-          coreconvertAsRefTSliceOptionTimerInst
-          coreconvertAsMutTSliceOptionTimerInst a.next c i t t1 s o i1 q q1 at1
-          i2 i3 o1 i4 o2 i5 i6 i7 i8 i9 i10 i11 i12 o3 h b b1 low
+        addresses.Link.listens_loop memoryMemoryInst a.next c i t t1 s o i1 t2
+          r t3 r1 at1 i2 i3 o1 i4 o2 i5 i6 i7 i8 i9 i10 i11 i12 o3 h b b1 low
 partial_fixpoint
 
-/-- [fictionet_engine_link::addresses::{fictionet_engine_link::machine::Link<P, K, R, X, T>}::listens]:
+/-- [fictionet_engine_link::addresses::{fictionet_engine_link::machine::Link<M, Clause0_Packet, Clause0_Packets, Clause0_Rows, Clause0_Buckets, Clause0_Timers, Clause0_Down, Clause0_Up>}::listens]:
     Source: 'engines/link/src/addresses.rs' -/
 @[reducible]
 def addresses.Link.listens
-  {P : Type _} {K : Type _} {R : Type _} {X : Type _} {T : Type _}
-  (fictionet_corepoolPacketInst : fictionet_core.pool.Packet P)
-  (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets K P)
-  (coreconvertAsRefRSliceSlotRowInst : core.convert.AsRef R (Slice
-  (fictionet_core.pool.Slot (rows.Row P)))) (coreconvertAsMutRSliceSlotRowInst
-  : core.convert.AsMut R (Slice (fictionet_core.pool.Slot (rows.Row P))))
-  (coreconvertAsRefXSliceOptionIdInst : core.convert.AsRef X (Slice (Option
-  fictionet_core.pool.Id))) (coreconvertAsMutXSliceOptionIdInst :
-  core.convert.AsMut X (Slice (Option fictionet_core.pool.Id)))
-  (coreconvertAsRefTSliceOptionTimerInst : core.convert.AsRef T (Slice (Option
-  table.Timer))) (coreconvertAsMutTSliceOptionTimerInst : core.convert.AsMut T
-  (Slice (Option table.Timer))) (self : machine.Link P K R X T)
-  (low : Std.U128) :
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Rows : Type _} {Clause0_Buckets : Type _} {Clause0_Timers : Type _}
+  {Clause0_Down : Type _} {Clause0_Up : Type _} (memoryMemoryInst :
+  memory.Memory M Clause0_Packet Clause0_Packets Clause0_Rows Clause0_Buckets
+  Clause0_Timers Clause0_Down Clause0_Up)
+  (self : machine.Link M Clause0_Packet Clause0_Packets Clause0_Rows
+  Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up) (low : Std.U128) :
   Result Bool
   := do
-  addresses.Link.listens_loop fictionet_corepoolPacketInst
-    fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-    coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-    coreconvertAsMutXSliceOptionIdInst coreconvertAsRefTSliceOptionTimerInst
-    coreconvertAsMutTSliceOptionTimerInst self.addresses self.config 
-    self.now self.table self.packets self.random self.ipv4 self.ipv6 
-    self.down self.up self.addresses self.address_count self.formed
-    self.routers self.router_count self.prefixes self.prefix_count self.mtu
-    self.hop_limit self.base_reachable_ms self.reachable_ms self.redraw_at
-    self.retrans_ms self.solicitations self.solicit_at self.heard self.managed
-    self.other low
+  addresses.Link.listens_loop memoryMemoryInst self.addresses self.config
+    self.now self.table self.packets self.random self.ipv4 self.ipv6
+    self.down_places self.down self.up_places self.up self.addresses
+    self.address_count self.formed self.routers self.router_count self.prefixes
+    self.prefix_count self.mtu self.hop_limit self.base_reachable_ms
+    self.reachable_ms self.redraw_at self.retrans_ms self.solicitations
+    self.solicit_at self.heard self.managed self.other low
 
 end fictionet_engine_link
