@@ -180,7 +180,6 @@ public import FictionetEngineTcp.Groups.TcpConnection_has_buffers
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState
 public import FictionetEngineTcp.Groups.send_SentRing_clear
 public import FictionetEngineTcp.Groups.send_SendBuffer_reset
-public import FictionetEngineTcp.Groups.rules_TcpConnection_enter_time_wait
 public import FictionetEngineTcp.Groups.rules_TcpConnection_clear_deferred_loop
 public import FictionetEngineTcp.Groups.receive_Window_resume
 public import FictionetEngineTcp.Groups.TcpConnection_spent
@@ -224,7 +223,7 @@ public import FictionetEngineTcp.Groups.rules_TcpConnection_rcv_lift
 public import FictionetEngineTcp.Groups.send_ones
 public import FictionetEngineTcp.Groups.receive_Window_affected
 public import FictionetEngineTcp.Groups.receive_Window_bit_before
-public import FictionetEngineTcp.Groups.rules_TcpConnection_take_fin
+public import FictionetEngineTcp.Groups.rules_TcpConnection_enter_time_wait
 public import FictionetEngineTcp.Groups.rules_AckNeed
 public import FictionetEngineTcp.Groups.types_Payload_bytes
 public import FictionetEngineTcp.Groups.receive_lowest_loop
