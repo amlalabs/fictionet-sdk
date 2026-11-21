@@ -23,7 +23,7 @@ namespace fictionet_interface_packets
     Visibility: public -/
 @[discriminant isize]
 inductive AddressRequest where
-| Install : Std.U128 → AddressRequest
+| Install : Std.U128 → Bool → AddressRequest
 | Withdraw : Std.U128 → AddressRequest
 
 end fictionet_interface_packets

@@ -4741,12 +4741,15 @@ inductive AddressEvent where
 /-- After the crossings `h`, oldest first, address `a` is assigned: the link
 reported it assigned after IP last installed it, and since that install IP has
 not withdrawn it, nor installed it again, nor has the link reported it a
-duplicate. -/
+duplicate or invalid ("invalid address - an address that is not assigned to
+any interface", RFC 4862 2). -/
 def AssignedAfter (h : List AddressEvent) (a : List UInt8) : Prop :=
-  ∃ pre mid post, h = pre ++ [.request (.install a)] ++ mid ++ [.report (.assigned a)] ++ post ∧
-    AddressEvent.request (.install a) ∉ mid ++ post ∧
+  ∃ pre mid post anycast,
+    h = pre ++ [.request (.install a anycast)] ++ mid ++ [.report (.assigned a)] ++ post ∧
+    (∀ any, AddressEvent.request (.install a any) ∉ mid ++ post) ∧
     AddressEvent.request (.withdraw a) ∉ mid ++ post ∧
-    AddressEvent.report (.duplicate a) ∉ mid ++ post
+    AddressEvent.report (.duplicate a) ∉ mid ++ post ∧
+    AddressEvent.report (.invalid a) ∉ mid ++ post
 
 /-- IP treats an IPv6 address as its own only after the link reports it
 assigned: every address of `cfg.own6` is assigned after the crossings `h`. A
