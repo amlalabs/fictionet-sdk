@@ -34,9 +34,6 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::types::Threshold]
     Source: 'engines/tcp/src/types.rs'
@@ -146,6 +143,7 @@ structure control.Tcb where
   initial_rto : Std.U64
   path_mtu : Std.U64
   ts_offset : Std.U32
+  iss_offset : Std.U32
   keep_idle : Std.U64
   keep_interval : Std.U64
   keep_limit : Std.U64

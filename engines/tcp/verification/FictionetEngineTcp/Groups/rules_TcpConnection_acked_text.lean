@@ -7,8 +7,8 @@ public import FictionetEngineTcp.Groups.control_max64
 public import FictionetEngineTcp.Groups.control_sub0
 public import FictionetEngineTcp.Groups.control_Choice
 public import FictionetEngineTcp.Groups.control_no_raise_in_avoidance
-public import FictionetEngineTcp.Groups.types_Services
-public import FictionetEngineTcp.Groups.receive_Window
+public import FictionetEngineTcp.Groups.rules_Raw
+public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.rules_TcpConnection_own_below
 public import FictionetEngineTcp.Groups.send_Scoreboard_covers
 @[expose] public section
@@ -27,23 +27,19 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::acked_text]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::acked_text]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.acked_text
-  {B : Type _} {S : Type _} {R : Type _} {V : Type _} {SENT : Std.Usize} {IPQ :
-  Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (typesServicesInst : types.Services
-  S B) (coreconvertAsRefRSliceU8Inst : core.convert.AsRef R (Slice Std.U8))
-  (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
-  (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
-  (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
-  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) (ack : Std.U64) :
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
+  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
+  Clause0_Deferred)
+  (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
+  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
+  (ack : Std.U64) :
   Result Std.U64
   := do
   let top ←
@@ -54,50 +50,39 @@ def rules.TcpConnection.acked_text
   let i1 ← control.max64 self.tcb.snd_una i
   control.sub0 top i1
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::ack_advance]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::ack_advance]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.ack_advance
-  {B : Type _} {S : Type _} {R : Type _} {V : Type _} {SENT : Std.Usize} {IPQ :
-  Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (typesServicesInst : types.Services
-  S B) (coreconvertAsRefRSliceU8Inst : core.convert.AsRef R (Slice Std.U8))
-  (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
-  (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
-  (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
-  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) (p : types.Segment B)
-  (ack : Std.U64) (duplicate : Bool) :
-  Result (TcpConnection B S R V SENT IPQ USERQ DEFER)
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
+  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
+  Clause0_Deferred)
+  (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
+  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
+  (p : types.Segment Clause0_Packet) (ack : Std.U64) (duplicate : Bool) :
+  Result (TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
+    Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
   := do
   let (self1, fresh) ←
     if self.tcb.sack_enabled
     then
       do
       let (fresh1, self2) ←
-        rules.TcpConnection.add_sack_blocks coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-          coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-          coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self p
+        rules.TcpConnection.add_sack_blocks memoryMemoryInst self p
           self.tcb.snd_una self.tcb.snd_next
       ok (self2, fresh1)
     else ok (self, false)
   if (self.tcb.snd_una < ack) && (ack <= self.tcb.snd_next)
   then
-    let i ←
-      rules.TcpConnection.acked_text coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self1 ack
+    let i ← rules.TcpConnection.acked_text memoryMemoryInst self1 ack
     let c ←
       control.new_ack self1.tcb.congestion self1.choice self1.tcb.byte_counting
         i self.tcb.snd_una self.tcb.snd_next
     let self2 ←
-      rules.TcpConnection.take_ack coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self1 p
-        self.tcb.snd_una ack
+      rules.TcpConnection.take_ack memoryMemoryInst self1 p self.tcb.snd_una
+        ack
     ok { self2 with tcb := { self2.tcb with congestion := c } }
   else
     if duplicate

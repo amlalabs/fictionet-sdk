@@ -10,9 +10,8 @@ public import FictionetEngineTcp.Groups.control_min64
 public import FictionetEngineTcp.Groups.control_max64
 public import FictionetEngineTcp.Groups.control_wire
 public import FictionetEngineTcp.Groups.control_lift_seq
-public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.rules_Raw
-public import FictionetEngineTcp.Groups.receive_Window
+public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.types_Payload_len
 public import FictionetEngineTcp.Groups.rules_has
 @[expose] public section
@@ -30,9 +29,6 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
-
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
 
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::rules::cut_payload]:
@@ -106,62 +102,73 @@ def rules.cut_released
         let i3 ← lift (s.flags &&& i2)
         ok (true, { s with seq := i1, flags := i3, payload := p })
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::release_deferred]: loop 0:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::release_deferred]: loop 0:
     Source: 'engines/tcp/src/rules.rs' -/
 @[rust_loop]
 def rules.TcpConnection.release_deferred_loop
-  {B : Type _} {DEFER : Std.Usize} (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (a : Array (Option (rules.Raw B)) DEFER)
-  (i : Std.Usize) (una : Std.U64) (right : Std.U64) (next : Std.U64)
-  (i1 : Std.Usize) :
-  Result (Array (Option (rules.Raw B)) DEFER)
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
+  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
+  Clause0_Deferred) (t : Clause0_Deferred) (i : Std.Usize) (una : Std.U64)
+  (right : Std.U64) (next : Std.U64) (i1 : Std.Usize) :
+  Result Clause0_Deferred
   := do
   if i1 < i
   then
-    let (o, index_mut_back) ← Array.index_mut_usize a i1
+    let (s, as_mut_back) ←
+      memoryMemoryInst.coreconvertAsMutSelf_DeferredSliceOptionRawInst.as_mut t
+    let (o, index_mut_back) ← Slice.index_mut_usize s i1
     let (emptied, o1) ←
       match o with
       | none => ok (false, none)
-      | some s =>
+      | some s1 =>
         do
-        let (b, s1) ←
-          rules.cut_released coreconvertAsRefBSliceU8Inst s una right next
-        ok (¬ b, some s1)
-    let a1 ←
+        let (b, s2) ←
+          rules.cut_released
+            memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
+            s1 una right next
+        ok (¬ b, some s2)
+    let t1 ←
       if emptied
       then
         do
-        let a2 := index_mut_back o1
-        let (o2, index_mut_back1) ← Array.index_mut_usize a2 i1
+        let s1 := index_mut_back o1
+        let t2 := as_mut_back s1
+        let (s2, as_mut_back1) ←
+          memoryMemoryInst.coreconvertAsMutSelf_DeferredSliceOptionRawInst.as_mut
+            t2
+        let (o2, index_mut_back1) ← Slice.index_mut_usize s2 i1
         let (_, o3) := core.option.Option.take o2
-        ok (index_mut_back1 o3)
-      else ok (index_mut_back o1)
+        let s3 := index_mut_back1 o3
+        ok (as_mut_back1 s3)
+      else let s1 := index_mut_back o1
+           ok (as_mut_back s1)
     let i2 ← i1 + 1#usize
-    rules.TcpConnection.release_deferred_loop coreconvertAsRefBSliceU8Inst a1 i
-      una right next i2
-  else ok a
+    rules.TcpConnection.release_deferred_loop memoryMemoryInst t1 i una right
+      next i2
+  else ok t
 partial_fixpoint
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::release_deferred]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::release_deferred]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.release_deferred
-  {B : Type _} {S : Type _} {R : Type _} {V : Type _} {SENT : Std.Usize} {IPQ :
-  Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (typesServicesInst : types.Services
-  S B) (coreconvertAsRefRSliceU8Inst : core.convert.AsRef R (Slice Std.U8))
-  (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
-  (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
-  (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
-  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) :
-  Result (TcpConnection B S R V SENT IPQ USERQ DEFER)
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
+  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
+  Clause0_Deferred)
+  (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
+  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred) :
+  Result (TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
+    Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
   := do
   let right ← self.tcb.snd_una + self.tcb.snd_window
-  let a ←
-    rules.TcpConnection.release_deferred_loop coreconvertAsRefBSliceU8Inst
-      self.deferred self.deferred_len self.tcb.snd_una right self.tcb.snd_next
-      0#usize
-  ok { self with deferred := a }
+  let t ←
+    rules.TcpConnection.release_deferred_loop memoryMemoryInst self.deferred
+      self.deferred_len self.tcb.snd_una right self.tcb.snd_next 0#usize
+  ok { self with deferred := t }
 
 end fictionet_engine_tcp

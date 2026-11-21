@@ -2,16 +2,12 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.piece_Piece_Insts_CoreConvertAsRefSliceU8_as_ref
-public import FictionetCore.Groups.queue_Queue_get
+public import FictionetCore.Groups.queue_Ring_front
 public import FictionetEngineTcp.Groups.types_Payload
 public import FictionetEngineTcp.Groups.types_SackBlock
-public import FictionetEngineTcp.Groups.host_World
-public import FictionetEngineTcp.Groups.host_Keyed
-public import FictionetEngineTcp.Groups.types_Services
-public import FictionetEngineTcp.Groups.host_Keyed_Insts_Fictionet_engine_tcpTypesServices_iss
-public import FictionetEngineTcp.Groups.host_Bitmaps
+public import FictionetEngineTcp.Groups.rules_Raw
 public import FictionetEngineTcp.Groups.send_SendBuffer
-public import FictionetEngineTcp.Groups.receive_Window
+public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.send_ring_index
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -28,9 +24,6 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
-
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
 
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SendBuffer<R>}::read]:
@@ -93,23 +86,24 @@ def send.SendBuffer.read
               { start := 0#usize, «end» := i5 }
           ok (s, s1)
 
-/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::ip_octets]:
+/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::ip_octets]:
     Source: 'engines/tcp/src/lib.rs'
     Visibility: public -/
 def TcpConnection.ip_octets
-  {B : Type _} {S : Type _} {R : Type _} {V : Type _} {SENT : Std.Usize} {IPQ :
-  Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (typesServicesInst : types.Services
-  S B) (coreconvertAsRefRSliceU8Inst : core.convert.AsRef R (Slice Std.U8))
-  (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
-  (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
-  (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
-  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) :
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
+  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
+  Clause0_Deferred)
+  (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
+  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred) :
   Result ((Slice Std.U8) × (Slice Std.U8))
   := do
-  let o ← fictionet_core.queue.Queue.get self.ip 0#usize
+  let o ←
+    fictionet_core.queue.Ring.front
+      memoryMemoryInst.coreconvertAsRefSelf_IpSliceOptionToIpInst
+      memoryMemoryInst.coreconvertAsMutSelf_IpSliceOptionToIpInst self.ip
   match o with
   | none =>
     let s ← lift (Array.to_slice (Std.Array.empty Std.U8))
@@ -126,39 +120,18 @@ def TcpConnection.ip_octets
       | types.Payload.Range range =>
         let s ←
           fictionet_core.piece.Piece.Insts.CoreConvertAsRefSliceU8.as_ref
-            coreconvertAsRefBSliceU8Inst range
+            memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
+            range
         let s1 ← lift (Array.to_slice (Std.Array.empty Std.U8))
         ok (s, s1)
       | types.Payload.Sent start len =>
-        send.SendBuffer.read coreconvertAsRefRSliceU8Inst
-          coreconvertAsMutRSliceU8Inst self.send_buffer start len
+        send.SendBuffer.read
+          memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+          memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+          self.send_buffer start len
     | types.ToIp.NegativeAdvice =>
       let s ← lift (Array.to_slice (Std.Array.empty Std.U8))
       let s1 ← lift (Array.to_slice (Std.Array.empty Std.U8))
       ok (s, s1)
-
-/-- [fictionet_engine_tcp::host::{impl fictionet_engine_tcp::host::Connection<B, F, fictionet_engine_tcp::host::Settings<W>> for fictionet_engine_tcp::TcpConnection<B, fictionet_engine_tcp::host::Keyed<W>, F, V, SENT, IPQ, USERQ, DEFER>}::ip_octets]:
-    Source: 'engines/tcp/src/host/mod.rs'
-    Visibility: public -/
-def
-  TcpConnectionBKeyedFVSENTIPQUSERQDEFER.Insts.Fictionet_engine_tcpHostConnectionBFSettings.ip_octets
-  {B : Type _} {W : Type _} {F : Type _} {V : Type _} {SENT : Std.Usize} {IPQ :
-  Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (WorldInst : host.World W B)
-  (BitmapsInst : host.Bitmaps W V) (coreconvertAsRefFSliceU8Inst :
-  core.convert.AsRef F (Slice Std.U8)) (coreconvertAsMutFSliceU8Inst :
-  core.convert.AsMut F (Slice Std.U8)) (coreconvertAsRefVSliceU64Inst :
-  core.convert.AsRef V (Slice Std.U64)) (coreconvertAsMutVSliceU64Inst :
-  core.convert.AsMut V (Slice Std.U64))
-  (self : TcpConnection B (host.Keyed W) F V SENT IPQ USERQ DEFER) :
-  Result ((Slice Std.U8) × (Slice Std.U8))
-  := do
-  TcpConnection.ip_octets coreconvertAsRefBSliceU8Inst
-    coreconvertAsMutBSliceU8Inst corecloneCloneInst
-    (host.Keyed.Insts.Fictionet_engine_tcpTypesServices WorldInst)
-    coreconvertAsRefFSliceU8Inst coreconvertAsMutFSliceU8Inst
-    coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
 
 end fictionet_engine_tcp

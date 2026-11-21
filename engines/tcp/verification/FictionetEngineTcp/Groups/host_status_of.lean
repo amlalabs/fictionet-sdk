@@ -2,6 +2,8 @@
 module
 public import Aeneas
 public import FictionetEngineTcp.Groups.host_rows_Links
+public import FictionetEngineTcp.Groups.rules_Raw
+public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.host_upper_Status
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -19,21 +21,24 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::host::status_of]:
     Source: 'engines/tcp/src/host/mod.rs' -/
 def host.status_of
-  {B : Type _} {F : Type _} {C : Type _} {H : Type _} {Clause0_Settings :
-  Type _} (ConnectionInst : host.Connection C B F Clause0_Settings)
-  (row : host.rows.Row C H) :
+  {M : Type _} {H : Type _} {Clause0_Packet : Type _} {Clause0_Packets :
+  Type _} {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent :
+  Type _} {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred :
+  Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
+  Clause0_Deferred)
+  (row : host.rows.Row (TcpConnection M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
+  Clause0_Deferred) H) :
   Result (Option host.upper.Status)
   := do
   if row.retired
   then ok none
-  else let s ← ConnectionInst.status row.engine
+  else let s ← host.status_info memoryMemoryInst row.engine
        ok (some s)
 
 end fictionet_engine_tcp

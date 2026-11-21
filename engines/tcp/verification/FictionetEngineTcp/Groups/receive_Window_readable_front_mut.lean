@@ -2,8 +2,9 @@
 module
 public import Aeneas
 public import FictionetEngineTcp.Groups.control_min64
-public import FictionetEngineTcp.Groups.types_Services
+public import FictionetEngineTcp.Groups.rules_Raw
 public import FictionetEngineTcp.Groups.receive_Window
+public import FictionetEngineTcp.Groups.Hold
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -19,9 +20,6 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
-
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
 
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::receive::{fictionet_engine_tcp::receive::Window<R, V>}::readable_front_mut]:
@@ -67,27 +65,28 @@ def receive.Window.readable_front_mut
         { self with bytes := (some buffer1) }
     ok (some s1, back)
 
-/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::readable_front_mut]:
+/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::readable_front_mut]:
     Source: 'engines/tcp/src/lib.rs'
     Visibility: public -/
 def TcpConnection.readable_front_mut
-  {B : Type _} {S : Type _} {R : Type _} {V : Type _} {SENT : Std.Usize} {IPQ :
-  Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (typesServicesInst : types.Services
-  S B) (coreconvertAsRefRSliceU8Inst : core.convert.AsRef R (Slice Std.U8))
-  (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
-  (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
-  (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
-  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) :
-  Result ((Option (Slice Std.U8)) × (Option (Slice Std.U8) → TcpConnection B
-    S R V SENT IPQ USERQ DEFER))
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
+  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
+  Clause0_Deferred)
+  (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
+  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred) :
+  Result ((Option (Slice Std.U8)) × (Option (Slice Std.U8) → TcpConnection M
+    Clause0_Packet Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent
+    Clause0_Ip Clause0_User Clause0_Deferred))
   := do
   let (o, readable_front_mut_back) ←
-    receive.Window.readable_front_mut coreconvertAsRefRSliceU8Inst
-      coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
-      coreconvertAsMutVSliceU64Inst self.window
+    receive.Window.readable_front_mut
+      memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+      memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+      memoryMemoryInst.coreconvertAsRefSelf_BitmapSliceU64Inst
+      memoryMemoryInst.coreconvertAsMutSelf_BitmapSliceU64Inst self.window
   let back :=
     fun o1 => let w := readable_front_mut_back o1
               { self with window := w }

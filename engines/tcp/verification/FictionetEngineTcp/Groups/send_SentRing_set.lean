@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineTcp.Groups.send_Sent
+public import FictionetEngineTcp.Groups.send_SentRing
 public import FictionetEngineTcp.Groups.send_SentRing_slot
 public import FictionetEngineTcp.Groups.send_texts
 @[expose] public section
@@ -20,28 +21,32 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SentRing<SENT>}::set]:
+/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SentRing<S>}::set]:
     Source: 'engines/tcp/src/send.rs'
     Visibility: public -/
 def send.SentRing.set
-  {SENT : Std.Usize} (self : send.SentRing SENT) (j : Std.Usize)
-  (entry : send.Sent) :
-  Result (send.SentRing SENT)
+  {S : Type _} (coreconvertAsRefSSliceSentInst : core.convert.AsRef S (Slice
+  send.Sent)) (coreconvertAsMutSSliceSentInst : core.convert.AsMut S (Slice
+  send.Sent)) (self : send.SentRing S) (j : Std.Usize) (entry : send.Sent) :
+  Result (send.SentRing S)
   := do
   if j < self.len
   then
-    let «at» ← send.SentRing.slot self j
-    let s ← Array.index_usize self.entries «at»
-    let i ← send.texts s
+    let «at» ←
+      send.SentRing.slot coreconvertAsRefSSliceSentInst
+        coreconvertAsMutSSliceSentInst self j
+    let s ← coreconvertAsRefSSliceSentInst.as_ref self.entries
+    let s1 ← Slice.index_usize s «at»
+    let i ← send.texts s1
     let i1 ← self.text - i
     let i2 ← send.texts entry
     let i3 ← i1 + i2
-    let a ← Array.update self.entries «at» entry
-    ok { self with entries := a, text := i3 }
+    let (s2, as_mut_back) ←
+      coreconvertAsMutSSliceSentInst.as_mut self.entries
+    let s3 ← Slice.update s2 «at» entry
+    let t := as_mut_back s3
+    ok { self with entries := t, text := i3 }
   else ok self
 
 end fictionet_engine_tcp

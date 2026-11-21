@@ -7,8 +7,8 @@ public import FictionetProtoTcp.Groups.tcp_flags_FIN
 public import FictionetProtoTcp.Groups.tcp_flags_RST
 public import FictionetProtoTcp.Groups.tcp_flags_SYN
 public import FictionetEngineTcp.Groups.control_lift_seq
-public import FictionetEngineTcp.Groups.types_Services
-public import FictionetEngineTcp.Groups.receive_Window
+public import FictionetEngineTcp.Groups.rules_Raw
+public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.rules_has
 public import FictionetEngineTcp.Groups.rules_Header
 public import FictionetEngineTcp.Groups.rules_record_sacks_loop
@@ -32,9 +32,6 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::rules::flags_length]:
     Source: 'engines/tcp/src/rules.rs' -/
@@ -50,21 +47,20 @@ def rules.flags_length (bits : Std.U8) (text : Std.U64) : Result Std.U64 := do
   let i ← text + syn
   i + fin
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::stamp_entry]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::stamp_entry]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.stamp_entry
-  {B : Type _} {S : Type _} {R : Type _} {V : Type _} {SENT : Std.Usize} {IPQ :
-  Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (typesServicesInst : types.Services
-  S B) (coreconvertAsRefRSliceU8Inst : core.convert.AsRef R (Slice Std.U8))
-  (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
-  (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
-  (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
-  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) (p : rules.Header)
-  (text : Std.U64) :
-  Result (TcpConnection B S R V SENT IPQ USERQ DEFER)
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
+  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
+  Clause0_Deferred)
+  (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
+  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
+  (p : rules.Header) (text : Std.U64) :
+  Result (TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
+    Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
   := do
   let length ← rules.flags_length p.flags text
   if length > 0#u64
@@ -73,7 +69,11 @@ def rules.TcpConnection.stamp_entry
     let «end» ← i + length
     if self.tcb.snd_una < «end»
     then
-      let o ← send.SentRing.find_holding self.sent «end»
+      let o ←
+        send.SentRing.find_holding
+          memoryMemoryInst.coreconvertAsRefSelf_SentSliceSentInst
+          memoryMemoryInst.coreconvertAsMutSelf_SentSliceSentInst self.sent
+          «end»
       match o with
       | none => ok self
       | some j =>
@@ -81,26 +81,29 @@ def rules.TcpConnection.stamp_entry
           match p.options.timestamps with
           | none => ok none
           | some ts1 => ok (some (ts1.value, self.tcb.now))
-        let sr ← send.SentRing.stamp self.sent j ts
+        let sr ←
+          send.SentRing.stamp
+            memoryMemoryInst.coreconvertAsRefSelf_SentSliceSentInst
+            memoryMemoryInst.coreconvertAsMutSelf_SentSliceSentInst self.sent j
+            ts
         ok { self with sent := sr }
     else ok self
   else ok self
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::record_segment]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::record_segment]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.record_segment
-  {B : Type _} {S : Type _} {R : Type _} {V : Type _} {SENT : Std.Usize} {IPQ :
-  Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (typesServicesInst : types.Services
-  S B) (coreconvertAsRefRSliceU8Inst : core.convert.AsRef R (Slice Std.U8))
-  (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
-  (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
-  (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
-  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) (p : rules.Header)
-  (text : Std.U64) :
-  Result (TcpConnection B S R V SENT IPQ USERQ DEFER)
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
+  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
+  Clause0_Deferred)
+  (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
+  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
+  (p : rules.Header) (text : Std.U64) :
+  Result (TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
+    Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
   := do
   let rst ← rules.has p.flags fictionet_proto_tcp.tcp.flags.RST
   let syn ← rules.has p.flags fictionet_proto_tcp.tcp.flags.SYN
@@ -115,12 +118,7 @@ def rules.TcpConnection.record_segment
   let self2 ←
     if rst
     then ok self1
-    else
-      rules.TcpConnection.stamp_entry coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self1 p
-        text
+    else rules.TcpConnection.stamp_entry memoryMemoryInst self1 p text
   let b := core.option.Option.is_some p.options.timestamps
   let t ← rules.record_clock self2.tcb p.seq b
   let t1 ←

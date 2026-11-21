@@ -34,29 +34,60 @@ impl AsMut<[u8]> for Buf {
     }
 }
 
-struct World {
-    iss: u32,
+/// A packet as a test makes it: narrowing copies, which a test may do.
+impl fictionet_core::pool::Packet for Buf {
+    fn part(self, start: usize, end: usize) -> Option<Self> {
+        if (start > end) | (end > self.0.len()) {
+            return None;
+        }
+        Some(Buf(Rc::from(&self.0[start..end])))
+    }
 }
 
-impl Services<Buf> for World {
-    fn iss(&mut self, now: u64) -> u32 {
-        self.iss.wrapping_add((now as u32).wrapping_mul(250))
-    }
-    fn buffer(&mut self, len: usize) -> Buf {
-        Buf(Rc::from(vec![0u8; len]))
-    }
-    fn option_octets(&self, route: &Option<Route>) -> u32 {
-        match route {
-            Some(r) => 3 + 4 * r.len as u32 + 1,
-            None => 0,
-        }
+/// The packet pool: fresh octets from the heap.
+struct Heap;
+
+impl fictionet_core::pool::Packets for Heap {
+    type Packet = Buf;
+    fn take(&mut self, len: usize) -> Option<Buf> {
+        Some(Buf(Rc::from(vec![0u8; len])))
     }
 }
 
 /// The receive and send buffers an open hands over.
 type Bytes = Vec<u8>;
 type Told = ToUser<Bytes>;
-type EngineOf<const N: usize> = TcpConnection<Buf, World, Bytes, Vec<u64>, N, 64, 64, 64>;
+
+/// The tests' memory: vectors, `N` retransmission entries.
+struct Mem<const N: usize>;
+
+impl<const N: usize> Memory for Mem<N> {
+    type Packet = Buf;
+    type Packets = Heap;
+    type Buffer = Bytes;
+    type Bitmap = Vec<u64>;
+    type Sent = Vec<send::Sent>;
+    type Ip = Vec<Option<ToIp<Buf>>>;
+    type User = Vec<Option<Told>>;
+    type Deferred = Vec<Option<rules::Raw<Buf>>>;
+}
+
+/// A connection's memory: `N` retransmission entries, 64 requests for IP,
+/// `userq` notices, 64 deferred segments, and the bitmaps of `HELD_WORDS`
+/// and `BOARD_WORDS` words.
+fn parts<const N: usize>(userq: usize, held: usize, board: usize) -> Parts<Mem<N>> {
+    Parts {
+        packets: Heap,
+        held: vec![0; held],
+        board: vec![0; board],
+        sent: vec![send::Sent::EMPTY; N],
+        ip: (0..64).map(|_| None).collect(),
+        user: (0..userq).map(|_| None).collect(),
+        deferred: (0..64).map(|_| None).collect(),
+    }
+}
+
+type EngineOf<const N: usize> = TcpConnection<Mem<N>>;
 type Engine = EngineOf<160>;
 
 /// The held bitmap's words: a 65536-octet receive buffer.
@@ -64,14 +95,14 @@ const HELD_WORDS: usize = 1024;
 /// The scoreboard's words: a send buffer of up to 66558 octets.
 const BOARD_WORDS: usize = 1040;
 
+/// A connection whose ISS is `iss` plus the clock (RFC 6528's offset).
 fn engine<const N: usize>(config: Config, iss: u32) -> Box<EngineOf<N>> {
-    let made = EngineOf::<N>::new(
-        config,
-        World { iss },
-        vec![0; HELD_WORDS],
-        vec![0; BOARD_WORDS],
-    );
-    Box::new(made.expect("valid configuration"))
+    let config = Config {
+        iss_offset: iss,
+        ..config
+    };
+    let made = EngineOf::<N>::new(config, parts::<N>(64, HELD_WORDS, BOARD_WORDS));
+    Box::new(made.ok().expect("valid configuration"))
 }
 
 struct Feed<T>(VecDeque<T>);
@@ -923,14 +954,7 @@ fn invalid_settings_are_refused() {
             ..plain()
         },
     ];
-    let made = |config: Config| {
-        Engine::new(
-            config,
-            World { iss: 1 },
-            vec![0; HELD_WORDS],
-            vec![0; BOARD_WORDS],
-        )
-    };
+    let made = |config: Config| Engine::new(config, parts(64, HELD_WORDS, BOARD_WORDS)).ok();
     for config in bad {
         assert!(made(config).is_none());
     }
@@ -940,8 +964,8 @@ fn invalid_settings_are_refused() {
     };
     assert!(made(edge).is_some());
     // The notice queue holds the room for input.
-    type Short = TcpConnection<Buf, World, Bytes, Vec<u64>, 160, 64, { USER_ROOM - 1 }, 64>;
-    assert!(Short::new(plain(), World { iss: 1 }, vec![0; 1], vec![0; 1]).is_none());
+    let short = parts::<160>(USER_ROOM - 1, 1, 1);
+    assert!(Engine::new(plain(), short).is_err());
     assert!(made(plain()).is_some());
     assert!(made(Config::default()).is_some());
 }
@@ -1756,7 +1780,7 @@ fn check_window(window: &receive::Window<Bytes, Vec<u64>>) {
 
 /// The retransmission queue's text count is the number of entries with
 /// text, and each entry's start finds that entry.
-fn check_ring<const N: usize>(ring: &send::SentRing<N>) {
+fn check_ring<S: AsRef<[send::Sent]> + AsMut<[send::Sent]>>(ring: &send::SentRing<S>) {
     let scanned = (0..ring.len()).any(|j| ring.get(j).len > 0);
     assert_eq!(ring.any_text(), scanned);
     for j in 0..ring.len() {
@@ -1776,7 +1800,7 @@ fn colliding_wire_starts_follow_the_spec() {
         probe,
         ..send::Sent::EMPTY
     };
-    let mut ring = send::SentRing::<4>::new();
+    let mut ring = send::SentRing::new([send::Sent::EMPTY; 4]);
     assert!(ring.push_back(entry(50, 50, false)));
     assert!(ring.push_back(entry(100, 1 << 32, false)));
     assert!(ring.push_back(entry(100 + (1 << 32), 10, true)));
@@ -2005,9 +2029,10 @@ fn a_queued_segment_keeps_its_text_when_the_buffer_moves_on() {
     assert_eq!(text, first);
 }
 
-/// Sets A's ISS service so the ISS drawn at `now` is `iss`.
+/// Sets A's ISS offset so the ISS drawn at `now` is `iss`.
 fn draw_next(a: &mut Side<160>, now: u64, iss: u32) {
-    a.tcp.services.iss = iss.wrapping_sub((now as u32).wrapping_mul(250));
+    a.tcp
+        .set_iss_offset(iss.wrapping_sub((now as u32).wrapping_mul(250)));
 }
 
 /// RFC 9293 section 3.6, MAY-2 condition (1) (`TcpProtoSpec.ReopenIsnOk`):
@@ -2942,4 +2967,41 @@ fn a_deferred_segment_is_cut_to_the_state_at_the_batch_end() {
             assert!(start >= next, "an acknowledged octet was sent again");
         }
     }
+}
+
+/// The ready-made memories carry a connection: an OPEN on each is taken,
+/// sends its SYN, and the memory comes back whole.
+#[test]
+fn the_ready_made_memories_carry_a_connection() {
+    fn open<M: Memory<Packet = Buf, Buffer = Bytes>>(engine: &mut TcpConnection<M>) {
+        let open = UserCall::OpenActive {
+            local_address: Some(Address::V4(0x0a00_0001)),
+            remote_broadcast: false,
+            route: None,
+            receive: vec![0; 4096],
+            send: vec![0; 4096],
+        };
+        let mut feed = Feed(VecDeque::from([Down(open)]));
+        let _ = SM::<Down<UserCall<Buf, Bytes>>>::step(engine, Time(0), &mut feed);
+        assert!(feed.0.is_empty());
+        assert_eq!(engine.state(), State::SynSent);
+        assert_eq!(engine.ip_queued(), 1);
+    }
+    type Inline = Fixed<Heap, Bytes, 16, 48, 32, 48, 65>;
+    let mut fixed = Box::new(
+        TcpConnection::<Inline>::new(plain(), Inline::parts(Heap))
+            .ok()
+            .expect("valid"),
+    );
+    open(&mut fixed);
+    let back = fixed.into_parts();
+    assert_eq!(
+        (back.sent.len(), back.ip.len(), back.held.len()),
+        (16, 48, 65)
+    );
+
+    let parts = memory::Heap::<Heap, Bytes>::parts(Heap, 16, 48, 32, 48, 65);
+    let mut boxed = Box::new(TcpConnection::new(plain(), parts).ok().expect("valid"));
+    open(&mut boxed);
+    assert_eq!(boxed.into_parts().ip.len(), 48);
 }

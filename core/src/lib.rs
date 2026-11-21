@@ -49,7 +49,7 @@ mod timers;
 pub use deque::Deque;
 pub use entropy::{ChaCha20, Generator, Stream};
 pub use piece::Piece;
-pub use queue::Queue;
+pub use queue::{Queue, Ring};
 pub use stack::{
     Adapter, Ascend, At, Convert, Demux, Descend, Down, Fork, Number, Of, On, Outgoing, Part, Pass,
     Routed, Routes, Stack, Up,

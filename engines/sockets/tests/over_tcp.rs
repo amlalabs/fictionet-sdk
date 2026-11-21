@@ -21,11 +21,11 @@ use fictionet_engine_sockets::{
     sockets::Event, streams,
 };
 use fictionet_engine_tcp::host::{
-    Bitmaps, Bucket, Config, Endpoint, Fact, Incoming, Ip, IpInput, IpOutput, Keyed, Memory,
-    OpenOptions, Row, SendParams, Settings, Socket, SocketPair, Status, Tcp, World,
+    Arenas, Bucket, Endpoint, Fact, HostConfig, Incoming, Ip, IpInput, IpOutput, OpenOptions, Row,
+    SendParams, Socket, SocketPair, Status, Tcp,
 };
 use fictionet_engine_tcp::{
-    Arrival, CallError, Payload, Report, Route, SegmentIn, State, TcpConnection, ToIp,
+    Arrival, CallError, Parts, Payload, Report, SegmentIn, State, TcpConnection, ToIp, ToUser,
 };
 
 /// Octets TCP and the test share.
@@ -44,21 +44,23 @@ impl AsMut<[u8]> for Buf {
     }
 }
 
-#[derive(Clone)]
-struct Heap;
-
-impl World<Buf> for Heap {
-    fn buffer(&mut self, len: usize) -> Buf {
-        Buf(Rc::from(std::vec![0u8; len]))
-    }
-    fn option_octets(&self, _: &Option<Route>) -> u32 {
-        0
+/// A packet as a test makes it: narrowing copies, which a test may do.
+impl fictionet_core::pool::Packet for Buf {
+    fn part(self, start: usize, end: usize) -> Option<Self> {
+        if (start > end) | (end > self.0.len()) {
+            return None;
+        }
+        Some(Self(Rc::from(&self.0[start..end])))
     }
 }
 
-impl Bitmaps<Vec<u64>> for Heap {
-    fn bitmaps(&mut self) -> (Vec<u64>, Vec<u64>) {
-        (std::vec![0; 128], std::vec![0; 129])
+/// The packet pool: fresh octets from the heap.
+struct Heap;
+
+impl fictionet_core::pool::Packets for Heap {
+    type Packet = Buf;
+    fn take(&mut self, len: usize) -> Option<Buf> {
+        Some(Buf(Rc::from(std::vec![0u8; len])))
     }
 }
 
@@ -82,9 +84,43 @@ impl Ip for Net {
 
 /// A connection's receive and send buffers.
 type Bytes = Vec<u8>;
-type Conn = TcpConnection<Buf, Keyed<Heap>, Bytes, Vec<u64>, 32, 48, 32, 48>;
-type Rows = FreeList<Row<Conn, Id>, Box<[Slot<Row<Conn, Id>>]>>;
-type TcpHost = Tcp<Net, Rows, Box<[Bucket<Id>]>, Id, Conn, Buf, Bytes>;
+/// TCP's memory: vectors and a boxed pool of records.
+struct Mem;
+
+impl fictionet_engine_tcp::Memory for Mem {
+    type Packet = Buf;
+    type Packets = Heap;
+    type Buffer = Bytes;
+    type Bitmap = Vec<u64>;
+    type Sent = Vec<fictionet_engine_tcp::send::Sent>;
+    type Ip = Vec<Option<ToIp<Buf>>>;
+    type User = Vec<Option<ToUser<Bytes>>>;
+    type Deferred = Vec<Option<fictionet_engine_tcp::rules::Raw<Buf>>>;
+}
+
+type Conn = TcpConnection<Mem>;
+
+impl fictionet_engine_tcp::host::Memory for Mem {
+    type Handle = Id;
+    type Rows = FreeList<Row<Conn, Id>, Box<[Slot<Row<Conn, Id>>]>>;
+    type Buckets = Box<[Bucket<Id>]>;
+    type Spare = Vec<Option<Parts<Self>>>;
+}
+
+type TcpHost = Tcp<Net, Mem>;
+
+/// One connection's memory.
+fn parts() -> Parts<Mem> {
+    Parts {
+        packets: Heap,
+        held: std::vec![0; 128],
+        board: std::vec![0; 129],
+        sent: std::vec![fictionet_engine_tcp::send::Sent::EMPTY; 32],
+        ip: (0..48).map(|_| None).collect(),
+        user: (0..32).map(|_| None).collect(),
+        deferred: (0..48).map(|_| None).collect(),
+    }
+}
 
 /// The socket layer's memory, on the heap, with TCP's types: what OPEN
 /// names, the socket pair, buffers, SEND's octets and parameters, STATUS's
@@ -150,21 +186,19 @@ struct Host {
 impl Host {
     fn new(address: Address, seed: u8) -> Self {
         let mut entropy = Stream::new([seed; 32]);
-        let config = Config {
+        let config = HostConfig {
             ephemeral_low: 49152,
             ephemeral_high: 65535,
             reset_closed: true,
             recovery: false,
             ttl: 64,
         };
-        let settings = Settings {
-            config: fictionet_engine_tcp::Config::default(),
-            world: Heap,
-        };
+        let settings = fictionet_engine_tcp::Config::default();
         let rows: Vec<Slot<Row<Conn, Id>>> = (0..RECORDS).map(|_| Slot::empty()).collect();
-        let memory = Memory {
+        let memory = Arenas {
             rows: FreeList::new(rows.into_boxed_slice()),
             buckets: std::vec![Bucket::empty(); 2 * RECORDS].into_boxed_slice(),
+            spare: (0..RECORDS).map(|_| Some(parts())).collect(),
         };
         let tcp = Tcp::new(config, Net(address), settings, memory, &mut entropy).expect("a host");
         let records: Vec<Slot<Rec>> = (0..RECORDS).map(|_| Slot::empty()).collect();

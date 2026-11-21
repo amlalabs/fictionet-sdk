@@ -8,11 +8,11 @@ public import FictionetEngineTcp.Groups.control_min64
 public import FictionetEngineTcp.Groups.control_sub0
 public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.types_CallError
-public import FictionetEngineTcp.Groups.types_Services
+public import FictionetEngineTcp.Groups.rules_Raw
 public import FictionetEngineTcp.Groups.send_SendBuffer
-public import FictionetEngineTcp.Groups.receive_Window
-public import FictionetEngineTcp.Groups.send_ring_index
+public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
+public import FictionetEngineTcp.Groups.send_ring_index
 public import FictionetEngineTcp.Groups.rules_TcpConnection_refuse
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -29,9 +29,6 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
-
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
 
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::send::copy_in]:
@@ -95,32 +92,28 @@ def send.SendBuffer.push
       let buffer1 := as_mut_back s1
       ok (true, { self with bytes := (some buffer1), len := i1 })
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::write]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::write]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.write
-  {B : Type _} {S : Type _} {R : Type _} {V : Type _} {SENT : Std.Usize} {IPQ :
-  Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (typesServicesInst : types.Services
-  S B) (coreconvertAsRefRSliceU8Inst : core.convert.AsRef R (Slice Std.U8))
-  (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
-  (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
-  (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
-  (self : TcpConnection B S R V SENT IPQ USERQ DEFER)
-  (data : fictionet_core.byte_stream.octets.Octets B) (urgent : Bool)
-  (push : Bool) :
-  Result (TcpConnection B S R V SENT IPQ USERQ DEFER)
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
+  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
+  Clause0_Deferred)
+  (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
+  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
+  (data : fictionet_core.byte_stream.octets.Octets Clause0_Packet)
+  (urgent : Bool) (push : Bool) :
+  Result (TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
+    Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
   := do
   let b ←
     types.State.Insts.CoreCmpPartialEqState.eq self.tcb.state
       types.State.Listen
   if b
   then
-    rules.TcpConnection.refuse coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
+    rules.TcpConnection.refuse memoryMemoryInst self
       types.CallError.RemoteSocketUnspecified
   else
     let b1 ← control.writable self.tcb.state
@@ -128,7 +121,8 @@ def rules.TcpConnection.write
     then
       let i ←
         fictionet_core.byte_stream.octets.Octets.len
-          coreconvertAsRefBSliceU8Inst data
+          memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
+          data
       let length ← lift (UScalar.cast .U64 i)
       if length = 0#u64
       then ok self
@@ -138,18 +132,18 @@ def rules.TcpConnection.write
         let i2 ← control.sub0 self.tcb.send_capacity i1
         if length > i2
         then
-          rules.TcpConnection.refuse coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-            coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-            coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
+          rules.TcpConnection.refuse memoryMemoryInst self
             types.CallError.InsufficientResources
         else
           let s ←
             fictionet_core.byte_stream.octets.Octets.bytes
-              coreconvertAsRefBSliceU8Inst data
+              memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
+              data
           let (b2, sb) ←
-            send.SendBuffer.push coreconvertAsRefRSliceU8Inst
-              coreconvertAsMutRSliceU8Inst self.send_buffer s
+            send.SendBuffer.push
+              memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+              memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+              self.send_buffer s
           if b2
           then
             let o ←
@@ -170,10 +164,7 @@ def rules.TcpConnection.write
                   send_buffer := sb
               }
           else
-            rules.TcpConnection.refuse coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-              coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-              coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
+            rules.TcpConnection.refuse memoryMemoryInst
               { self with send_buffer := sb }
               types.CallError.InsufficientResources
     else
@@ -184,9 +175,6 @@ def rules.TcpConnection.write
         if b2
         then ok types.CallError.ConnectionDoesNotExist
         else ok types.CallError.ConnectionClosing
-      rules.TcpConnection.refuse coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self error
+      rules.TcpConnection.refuse memoryMemoryInst self error
 
 end fictionet_engine_tcp

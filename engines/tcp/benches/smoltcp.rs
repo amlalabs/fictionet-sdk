@@ -45,13 +45,14 @@ use fictionet_core::net::Address;
 use fictionet_core::pool::{FreeList, Id, Slot};
 use fictionet_core::{Down, Piece, SM, Source, Stream, Time, Up};
 use fictionet_engine_tcp::host::{
-    Bitmaps, Bucket, Command as HostCommand, Config as HostConfig, Endpoint, Event, Front,
-    Incoming, Ip, IpInput, Keyed, Memory, OpenOptions, Row, Settings, Socket, SocketPair, Tcp,
-    World as HostWorld,
+    Arenas, Bucket, Command as HostCommand, Endpoint, Event, Front, HostConfig, Incoming, Ip,
+    IpInput, OpenOptions, Row, Socket, SocketPair, Tcp,
 };
+use fictionet_engine_tcp::rules::Raw;
+use fictionet_engine_tcp::send::Sent;
 use fictionet_engine_tcp::{
-    Arrival, Config, FromIp, Mptcp, Options, Payload, RecvMore, Report, Route, SackBlock, Segment,
-    SegmentIn, Services, State, TcpConnection, ToIp, ToUser, UserCall, flags, piece_of,
+    Arrival, Config, FromIp, Memory, Mptcp, Options, Parts, Payload, RecvMore, Report, SackBlock,
+    Segment, SegmentIn, State, TcpConnection, ToIp, ToUser, UserCall, flags, piece_of,
 };
 use fictionet_interface_streams::{Call as StreamCall, Command as Many, Event as Told, Notice};
 use fictionet_proto_ip::ip::{Ipv4, PutIpv4, ReadIpv4};
@@ -429,24 +430,66 @@ impl AsMut<[u8]> for Buf {
     }
 }
 
-struct World(u32);
+impl fictionet_core::pool::Packet for Buf {
+    fn part(self, start: usize, end: usize) -> Option<Self> {
+        if (start > end) | (end > self.0.as_ref().len()) {
+            return None;
+        }
+        let mut part = Pooled::take(end - start);
+        part.as_mut().copy_from_slice(&self.0.as_ref()[start..end]);
+        Some(Buf(part))
+    }
+}
 
-impl Services<Buf> for World {
-    fn iss(&mut self, _: u64) -> u32 {
-        self.0
-    }
-    fn buffer(&mut self, len: usize) -> Buf {
-        Buf(Pooled::take(len))
-    }
-    fn option_octets(&self, _: &Option<Route>) -> u32 {
-        0
+/// Fictionet's packet pool: buffers from the benchmark's pool.
+struct Pool;
+
+impl fictionet_core::pool::Packets for Pool {
+    type Packet = Buf;
+    fn take(&mut self, len: usize) -> Option<Buf> {
+        Some(Buf(Pooled::take(len)))
     }
 }
 
 /// The receive and send buffers an open hands over, and the bitmap words.
 type Bytes = Box<[u8]>;
 type Words = Box<[u64]>;
-type Engine = TcpConnection<Buf, World, Bytes, Words, 256, 128, 64, 128>;
+
+/// One connection's memory: boxed bitmaps, and `SENT` retransmission
+/// entries, `IPQ` requests for IP, `USERQ` notices and `DEFER` deferred
+/// segments inline.
+struct Mem<const SENT: usize, const IPQ: usize, const USERQ: usize, const DEFER: usize>;
+
+impl<const SENT: usize, const IPQ: usize, const USERQ: usize, const DEFER: usize> Memory
+    for Mem<SENT, IPQ, USERQ, DEFER>
+{
+    type Packet = Buf;
+    type Packets = Pool;
+    type Buffer = Bytes;
+    type Bitmap = Words;
+    type Sent = [Sent; SENT];
+    type Ip = [Option<ToIp<Buf>>; IPQ];
+    type User = [Option<ToUser<Bytes>>; USERQ];
+    type Deferred = [Option<Raw<Buf>>; DEFER];
+}
+
+/// One connection's memory with bitmaps of `held` and `board` words.
+fn parts<const SENT: usize, const IPQ: usize, const USERQ: usize, const DEFER: usize>(
+    held: usize,
+    board: usize,
+) -> Parts<Mem<SENT, IPQ, USERQ, DEFER>> {
+    Parts {
+        packets: Pool,
+        held: vec![0u64; held].into_boxed_slice(),
+        board: vec![0u64; board].into_boxed_slice(),
+        sent: [Sent::EMPTY; SENT],
+        ip: core::array::from_fn(|_| None),
+        user: core::array::from_fn(|_| None),
+        deferred: core::array::from_fn(|_| None),
+    }
+}
+
+type Engine = TcpConnection<Mem<256, 128, 64, 128>>;
 
 /// A buffer of `CAPACITY` octets for an open (made in setup).
 fn buffer() -> Bytes {
@@ -499,11 +542,13 @@ impl OurEnd {
         Self {
             engine: Box::new(
                 Engine::new(
-                    config,
-                    World(iss),
-                    vec![0u64; 1024].into_boxed_slice(),
-                    vec![0u64; 1040].into_boxed_slice(),
+                    Config {
+                        iss_offset: iss,
+                        ..config
+                    },
+                    parts(1024, 1040),
                 )
+                .ok()
                 .expect("a valid config"),
             ),
             me,
@@ -1154,37 +1199,26 @@ impl Ip for Net {
     }
 }
 
-#[derive(Clone)]
-struct Recycling;
-
 /// A receive and a send buffer for one open.
 fn buffers() -> (Bytes, Bytes) {
     let one = || vec![0u8; MANY_CAPACITY].into_boxed_slice();
     (one(), one())
 }
 
-impl Bitmaps<Words> for Recycling {
-    fn bitmaps(&mut self) -> (Words, Words) {
-        let words = MANY_CAPACITY.div_ceil(64);
-        let held = vec![0u64; words].into_boxed_slice();
-        let board = vec![0u64; (MANY_CAPACITY + 2).div_ceil(64)].into_boxed_slice();
-        (held, board)
-    }
+/// A host's connection memory.
+type HostMem = Mem<16, 48, 32, 48>;
+
+type HostConn = TcpConnection<HostMem>;
+
+impl fictionet_engine_tcp::host::Memory for HostMem {
+    type Handle = Id;
+    type Rows = FreeList<Row<HostConn, Id>, Box<[Slot<Row<HostConn, Id>>]>>;
+    type Buckets = Box<[Bucket<Id>]>;
+    type Spare = Box<[Option<Parts<HostMem>>]>;
 }
 
-impl HostWorld<Buf> for Recycling {
-    fn buffer(&mut self, len: usize) -> Buf {
-        Buf(Pooled::take(len))
-    }
-    fn option_octets(&self, _: &Option<Route>) -> u32 {
-        0
-    }
-}
-
-type HostConn = TcpConnection<Buf, Keyed<Recycling>, Bytes, Words, 16, 48, 32, 48>;
-type HostRows = FreeList<Row<HostConn, Id>, Box<[Slot<Row<HostConn, Id>>]>>;
 /// A host; its records' room is set where its memory is made (`host`).
-type Host = Tcp<Net, HostRows, Box<[Bucket<Id>]>, Id, HostConn, Buf, Bytes>;
+type Host = Tcp<Net, HostMem>;
 
 fn end_of(socket: Socket) -> End {
     let Address::V4(a) = socket.address else {
@@ -1197,18 +1231,15 @@ fn end_of(socket: Socket) -> End {
 }
 
 fn host<const M: usize, const H: usize>(address: [u8; 4], seed: u8) -> Box<Host> {
-    let settings = Settings {
-        config: Config {
-            nagle: false,
-            timestamps_enabled: false,
-            sack_enabled: false,
-            ecn_enabled: false,
-            scale_enabled: false,
-            ack_mitigation: true,
-            ack_delay: None,
-            ..Config::default()
-        },
-        world: Recycling,
+    let settings = Config {
+        nagle: false,
+        timestamps_enabled: false,
+        sack_enabled: false,
+        ecn_enabled: false,
+        scale_enabled: false,
+        ack_mitigation: true,
+        ack_delay: None,
+        ..Config::default()
     };
     let config = HostConfig {
         ephemeral_low: 10000,
@@ -1219,9 +1250,12 @@ fn host<const M: usize, const H: usize>(address: [u8; 4], seed: u8) -> Box<Host>
     };
     let mut entropy = Stream::new([seed; 32]);
     let slots: Vec<Slot<Row<HostConn, Id>>> = (0..M).map(|_| Slot::empty()).collect();
-    let memory = Memory {
+    let words = MANY_CAPACITY.div_ceil(64);
+    let board = (MANY_CAPACITY + 2).div_ceil(64);
+    let memory = Arenas {
         rows: FreeList::new(slots.into_boxed_slice()),
         buckets: vec![Bucket::empty(); H].into_boxed_slice(),
+        spare: (0..M).map(|_| Some(parts(words, board))).collect(),
     };
     Box::new(
         Tcp::new(config, Net(v4(address)), settings, memory, &mut entropy).expect("a valid host"),

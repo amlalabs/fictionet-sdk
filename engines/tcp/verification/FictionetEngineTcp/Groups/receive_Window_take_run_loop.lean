@@ -6,9 +6,10 @@ public import FictionetEngineTcp.Groups.control_min64
 public import FictionetEngineTcp.Groups.control_sub0
 public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.types_Threshold
-public import FictionetEngineTcp.Groups.types_Services
+public import FictionetEngineTcp.Groups.rules_Raw
 public import FictionetEngineTcp.Groups.receive_Window
-public import FictionetEngineTcp.Groups.types_Payload_len
+public import FictionetEngineTcp.Groups.Hold
+public import FictionetEngineTcp.Groups.types_Payload_is_empty
 public import FictionetEngineTcp.Groups.receive_Window_impl_held
 public import FictionetEngineTcp.Groups.send_mask
 public import FictionetEngineTcp.Groups.receive_trailing_zeros
@@ -34,9 +35,6 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
-
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
 
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::receive::{fictionet_engine_tcp::receive::Window<R, V>}::take_run]: loop 0:
@@ -147,23 +145,27 @@ def receive.Window.drain
       ok (taken, { self1 with runs := i2 })
     else ok (taken, self1)
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::receive_text]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::receive_text]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.receive_text
-  {B : Type _} {S : Type _} {R : Type _} {V : Type _} {SENT : Std.Usize} {IPQ :
-  Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (typesServicesInst : types.Services
-  S B) (coreconvertAsRefRSliceU8Inst : core.convert.AsRef R (Slice Std.U8))
-  (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
-  (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
-  (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
-  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) (p : types.Segment B) :
-  Result (rules.AckNeed × (TcpConnection B S R V SENT IPQ USERQ DEFER))
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
+  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
+  Clause0_Deferred)
+  (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
+  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
+  (p : types.Segment Clause0_Packet) :
+  Result (rules.AckNeed × (TcpConnection M Clause0_Packet Clause0_Packets
+    Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
+    Clause0_Deferred))
   := do
   let b ← control.readable self.tcb.state
-  let b1 ← types.Payload.is_empty coreconvertAsRefBSliceU8Inst p.payload
+  let b1 ←
+    types.Payload.is_empty
+      memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
+      p.payload
   if (¬ b) || b1
   then ok (rules.AckNeed.None, self)
   else
@@ -172,37 +174,33 @@ def rules.TcpConnection.receive_text
     then ok (rules.AckNeed.Immediate, self)
     else
       let i1 ←
-        receive.Window.impl.held coreconvertAsRefRSliceU8Inst
-          coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
-          coreconvertAsMutVSliceU64Inst self.window
+        receive.Window.impl.held
+          memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+          memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+          memoryMemoryInst.coreconvertAsRefSelf_BitmapSliceU64Inst
+          memoryMemoryInst.coreconvertAsMutSelf_BitmapSliceU64Inst self.window
       let (first, low, high, budget) ←
-        rules.TcpConnection.text_bounds coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-          coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-          coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self p
+        rules.TcpConnection.text_bounds memoryMemoryInst self p
       let (self1, drained) ←
         if (¬ (i1 > 0#u64)) && (low = self.tcb.rcv_next)
         then
           do
           let (drained1, self2) ←
-            rules.TcpConnection.append_text coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-              coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-              coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
-              p first low high budget
+            rules.TcpConnection.append_text memoryMemoryInst self p first low
+              high budget
           ok (self2, drained1)
         else
           do
           let self2 ←
-            rules.TcpConnection.retain_text coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-              coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-              coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
-              p first low high budget
+            rules.TcpConnection.retain_text memoryMemoryInst self p first low
+              high budget
           let held ←
-            receive.Window.impl.held coreconvertAsRefRSliceU8Inst
-              coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
-              coreconvertAsMutVSliceU64Inst self2.window
+            receive.Window.impl.held
+              memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+              memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+              memoryMemoryInst.coreconvertAsRefSelf_BitmapSliceU64Inst
+              memoryMemoryInst.coreconvertAsMutSelf_BitmapSliceU64Inst
+              self2.window
           let (o, fin_at) ←
             match self2.tcb.held_fin with
             | none =>
@@ -213,9 +211,12 @@ def rules.TcpConnection.receive_text
           let i2 ← control.sub0 fin_at self.tcb.rcv_next
           let fuel ← control.min64 held i2
           let (drained1, w) ←
-            receive.Window.drain coreconvertAsRefRSliceU8Inst
-              coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
-              coreconvertAsMutVSliceU64Inst self2.window fuel
+            receive.Window.drain
+              memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+              memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+              memoryMemoryInst.coreconvertAsRefSelf_BitmapSliceU64Inst
+              memoryMemoryInst.coreconvertAsMutSelf_BitmapSliceU64Inst
+              self2.window fuel
           ok
             ({ self2 with tcb := { self2.tcb with held_fin := o }, window := w
              }, drained1)
@@ -223,7 +224,10 @@ def rules.TcpConnection.receive_text
       let i3 ← control.sub0 self1.tcb.rcv_window drained
       let i4 ← self1.tcb.unacked_bytes + drained
       let i5 ← lift (UScalar.cast .U128 self1.tcb.local_mss)
-      let i6 ← types.Payload.wide_len coreconvertAsRefBSliceU8Inst p.payload
+      let i6 ←
+        types.Payload.wide_len
+          memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
+          p.payload
       let i7 ←
         if (i5 <= i6) && (self1.tcb.unacked_segments < 2#u64)
         then self1.tcb.unacked_segments + 1#u64
@@ -232,9 +236,11 @@ def rules.TcpConnection.receive_text
                 then ok (some first)
                 else ok none
       let i8 ←
-        receive.Window.impl.held coreconvertAsRefRSliceU8Inst
-          coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
-          coreconvertAsMutVSliceU64Inst self1.window
+        receive.Window.impl.held
+          memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+          memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+          memoryMemoryInst.coreconvertAsRefSelf_BitmapSliceU64Inst
+          memoryMemoryInst.coreconvertAsMutSelf_BitmapSliceU64Inst self1.window
       if ((first != self.tcb.rcv_next) || (i1 > 0#u64)) || (i8 > 0#u64)
       then
         ok (rules.AckNeed.Immediate,

@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineTcp.Groups.host_timers_Wheel
-public import FictionetEngineTcp.Groups.host_timers_Wheel_new
+public import FictionetEngineTcp.Groups.host_timers_Wheel_new_closure
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -18,9 +18,6 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
-
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
 
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::host::timers::{impl core::default::Default for fictionet_engine_tcp::host::timers::Wheel<H>}::default]:

@@ -525,18 +525,16 @@ pub enum UserCall<B, R> {
     UrgentQuery,
 }
 
-/// What the world gives the engine besides its inputs.
-pub trait Services<B> {
-    /// RFC 9293 section 3.4.1: the initial sequence number for this
-    /// connection at `now` milliseconds: the four-microsecond clock plus
-    /// the secret keyed function of the socket pair.
-    fn iss(&mut self, now: u64) -> u32;
-    /// A buffer of its own, `len` octets long, for the engine to write each
-    /// segment's text. Its `AsMut` view must be exactly `len` octets.
-    fn buffer(&mut self, len: usize) -> B;
-    /// RFC 9293 sections 3.7.1 and 3.9.2.1: the IP option octets the route
-    /// costs on this connection's path.
-    fn option_octets(&self, route: &Option<Route>) -> u32;
+/// RFC 9293 sections 3.7.1 and 3.9.2.1, RFC 791 section 3.1: the IP
+/// option octets a source route costs on the connection's path: the
+/// option's type, length and pointer, four octets for each address, padded
+/// to the header's 32-bit boundary; none without a route.
+#[must_use]
+pub const fn route_octets(route: &Option<Route>) -> u32 {
+    match route {
+        Some(r) => (3 + 4 * r.len as u32).div_ceil(4) * 4,
+        None => 0,
+    }
 }
 
 // Clones written out as copies: a derived clone would call `Option`'s

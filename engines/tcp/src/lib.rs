@@ -42,37 +42,43 @@
 //! an open, a listen and a request bring them, and `ToUser::Released` gives
 //! them back when the connection closes. Arriving text is copied into the
 //! receive buffer, where the taker reads it in place (`readable`) until it
-//! says how much it took (`UserCall::Consumed`). A write is copied into the
-//! send buffer, where it stays until acknowledged; each segment sent
-//! copies its text into one buffer the world's `Services::buffer` gives. The held
-//! bitmap and the SACK scoreboard are the connection's own, given once
-//! when it is made. Every queue has a fixed size chosen by the caller;
-//! nothing is allocated.
+//! says how much it took (`UserCall::Receive`). A write is copied into the
+//! send buffer, where it stays until acknowledged; a segment sent names its
+//! text there, read in place, and takes one packet of the network's pool
+//! only when it leaves by value or must outlive its octets' place. The
+//! bitmaps and the queues are the caller's memory (`memory::Memory`), given
+//! once when the connection is made; nothing is allocated.
 
 pub mod codec;
 pub mod control;
 pub mod host;
+pub mod memory;
 pub mod receive;
 pub mod rules;
 pub mod send;
 pub mod types;
 
+#[cfg(not(fictionet_model))]
+extern crate alloc;
 #[cfg(test)]
 extern crate std;
 #[cfg(test)]
 mod tests;
 
 use fictionet_core::rtt::{Tcp as Estimator, TcpConfig};
-use fictionet_core::{Down, Holds, Queue, Room, SM, Source, Time, TimerTable, Up, Wake};
+use fictionet_core::{Down, Holds, Ring, Room, SM, Source, Time, TimerTable, Up, Wake};
 
 use control::{Choice, Congestion, RECEIVE_BASE, Saved, Tcb, retry_below};
+#[cfg(not(fictionet_model))]
+pub use memory::Heap;
+pub use memory::{Fixed, Memory, Parts};
 use receive::Window;
-use rules::{Effect, FX, Raw};
+use rules::{Effect, FX};
 use send::{Scoreboard, SendBuffer, SentRing};
 pub use types::{
     Arrival, CallError, Dscp, FromIp, IcmpError, MAX_MTUS, MAX_ROUTE, MAX_SACK, MPTCP, Mptcp,
-    Options, Payload, RecvMore, Report, Route, SackBlock, Segment, SegmentIn, SendMore, Services,
-    State, Threshold, Timestamps, ToIp, ToUser, UserCall, flags, piece_of,
+    Options, Payload, RecvMore, Report, Route, SackBlock, Segment, SegmentIn, SendMore, State,
+    Threshold, Timestamps, ToIp, ToUser, UserCall, flags, piece_of, route_octets,
 };
 
 /// The most outputs to IP one input or timer can cause, besides the
@@ -103,6 +109,25 @@ pub const SPENT_USER: usize = 2;
 pub const IP_ROOM: usize = IP_RESERVE + POLLS * IP_WORK + SPENT_IP;
 /// The same toward the application.
 pub const USER_ROOM: usize = USER_RESERVE + POLLS * USER_WORK + SPENT_USER;
+
+/// Whether the segment under way is kept once the event is done with it
+/// (`TcpConnection::holding`).
+#[derive(Clone, Copy)]
+enum Hold {
+    /// No.
+    Nothing,
+    /// As the SYN the connection retains (`retainedSyn`).
+    Syn,
+}
+
+/// Every place of `places` emptied.
+fn empty_places<T>(places: &mut [Option<T>]) {
+    let mut i = 0;
+    while i < places.len() {
+        let _ = places[i].take();
+        i += 1;
+    }
+}
 
 /// What one dispatch of the settle sends (`dispatch_plan`).
 #[derive(Clone, Copy)]
@@ -144,6 +169,11 @@ pub struct Config {
     pub timestamps_enabled: bool,
     pub scale_enabled: bool,
     pub ts_offset: u32,
+    /// RFC 6528 section 3: `F()`, the keyed part of the ISS for the
+    /// connection's socket pair. The ISS of a SYN sent at `now`
+    /// milliseconds is the four-microsecond clock, `250 * now`, plus it,
+    /// modulo 2^32 (RFC 9293 section 3.4.1).
+    pub iss_offset: u32,
     pub initial_rto: u64,
     pub granularity: u64,
     pub ceiling: Option<u64>,
@@ -195,6 +225,7 @@ impl Default for Config {
             timestamps_enabled: true,
             scale_enabled: true,
             ts_offset: 0,
+            iss_offset: 0,
             initial_rto: 1000,
             granularity: 1,
             ceiling: Some(60000),
@@ -215,41 +246,30 @@ impl Default for Config {
     }
 }
 
-/// One TCP connection.
-///
-/// `B` is the world's buffer for packets and delivered text, `S` the
-/// world's services, `R` the receive and send buffers an open hands over,
-/// and `V` the bitmap words the connection is made with: one bit for each
-/// octet of the receive buffer it can hold above a gap, and one for each
-/// octet of the send buffer the peer's SACK blocks can cover. `SENT`
-/// retransmission-queue entries, `IPQ` queued outputs to IP, `USERQ`
-/// queued notices and `DEFER` segments deferred during a reception batch.
-pub struct TcpConnection<
-    B,
-    S,
-    R,
-    V,
-    const SENT: usize,
-    const IPQ: usize,
-    const USERQ: usize,
-    const DEFER: usize,
-> {
+/// One TCP connection, on the memory `M` (`memory::Memory`): its packets
+/// and the packet pool, the receive and send buffers an open hands over,
+/// its bitmaps and its queues.
+pub struct TcpConnection<M: Memory> {
     tcb: Tcb,
     unsent: u64,
-    sent: SentRing<SENT>,
-    send_buffer: SendBuffer<R>,
-    window: Window<R, V>,
-    peer: Scoreboard<V>,
-    ip: Queue<ToIp<B>, IPQ>,
-    user: Queue<ToUser<R>, USERQ>,
+    sent: SentRing<M::Sent>,
+    send_buffer: SendBuffer<M::Buffer>,
+    window: Window<M::Buffer, M::Bitmap>,
+    peer: Scoreboard<M::Bitmap>,
+    ip: Ring<ToIp<M::Packet>, M::Ip>,
+    user: Ring<ToUser<M::Buffer>, M::User>,
     /// The effects toward IP of the event under way, as it made them.
-    fx: [Option<Effect<B>>; FX],
+    fx: [Option<Effect<M::Packet>>; FX],
     fx_len: usize,
     /// The segments a reception batch defers, as their events made them.
-    deferred: [Option<Raw<B>>; DEFER],
+    deferred: M::Deferred,
     deferred_len: usize,
     releasing: usize,
-    retained_syn: Option<Segment<B>>,
+    retained_syn: Option<Segment<M::Packet>>,
+    /// The segment under way is a SYN the connection keeps
+    /// (`retainedSyn`): it moves into `retained_syn` once the event is
+    /// done with it.
+    holding: Hold,
     /// The TIME-WAIT connection a reused SYN replaced, while the new one is
     /// in SYN-RECEIVED (`TcpSpec.Engine.previousTimeWait`).
     previous_time_wait: Option<Saved>,
@@ -259,7 +279,8 @@ pub struct TcpConnection<
     /// or above it leave the buffer, or the buffer's positions move, those
     /// payloads get their octets copied out (`own_sent`).
     pinned: Option<u64>,
-    services: S,
+    /// The network's packet pool, for segments that must own their text.
+    packets: M::Packets,
     choice: Choice,
     /// The most places toward IP that requests and deferred segments may
     /// take for the engine's own work to run: `IPQ` less the batch reserve,
@@ -516,6 +537,7 @@ fn initial_tcb(c: &Config, rtt_config: TcpConfig) -> Tcb {
         initial_rto: c.initial_rto,
         path_mtu: c.path_mtu,
         ts_offset: c.ts_offset,
+        iss_offset: c.iss_offset,
         keep_idle: c.keep_idle,
         keep_interval: c.keep_interval,
         keep_limit: c.keep_limit,
@@ -600,62 +622,51 @@ fn fresh_tcb(old: &Tcb) -> Tcb {
     }
 }
 
-impl<
-    B: AsRef<[u8]> + AsMut<[u8]> + Clone,
-    S: Services<B>,
-    R: AsRef<[u8]> + AsMut<[u8]>,
-    V: AsRef<[u64]> + AsMut<[u64]>,
-    const SENT: usize,
-    const IPQ: usize,
-    const USERQ: usize,
-    const DEFER: usize,
-> TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>
-{
-    /// A closed connection with `config` (`TcpSpec.initial`), with no
-    /// buffers yet: `held` is its bitmap of the receive buffer's held
-    /// octets and `board` its bitmap of the send buffer's octets the peer's
-    /// SACK blocks cover. A word of `held` covers 64 octets of a receive
-    /// buffer, and a word of `board` 64 octets of a send buffer, less two.
-    /// `None` when the settings are outside the spec's ranges or do not
-    /// fit the engine's queues.
-    pub fn new(config: Config, services: S, held: V, board: V) -> Option<Self> {
+impl<M: Memory> TcpConnection<M> {
+    /// A closed connection with `config` (`TcpSpec.initial`) on the memory
+    /// `parts`, with no buffers yet. `Err` gives `parts` back when the
+    /// settings are outside the spec's ranges or do not fit its queues.
+    pub fn new(config: Config, parts: Parts<M>) -> Result<Self, Parts<M>> {
         let storage = Storage {
-            option_octets: services.option_octets(&None) as u64,
-            sent: SENT,
-            ipq: IPQ,
-            userq: USERQ,
-            defer: DEFER,
+            option_octets: route_octets(&None) as u64,
+            sent: parts.sent.as_ref().len(),
+            ipq: parts.ip.as_ref().len(),
+            userq: parts.user.as_ref().len(),
+            defer: parts.deferred.as_ref().len(),
         };
         if !valid(&config, &storage) {
-            return None;
+            return Err(parts);
         }
         let rtt_config =
             match TcpConfig::new(config.granularity, config.initial_rto, 1000, config.ceiling) {
                 Some(rtt_config) => rtt_config,
-                None => return None,
+                None => return Err(parts),
             };
         let c = &config;
         let tcb = initial_tcb(c, rtt_config);
-        let mut window = Window::new(held);
+        let mut window = Window::new(parts.held);
         window.reset(RECEIVE_BASE);
-        Some(Self {
+        let mut deferred = parts.deferred;
+        empty_places(deferred.as_mut());
+        Ok(Self {
             tcb,
             unsent: 0,
-            sent: SentRing::new(),
+            sent: SentRing::new(parts.sent),
             send_buffer: SendBuffer::new(),
             window,
-            peer: Scoreboard::new(board),
-            ip: Queue::new(),
-            user: Queue::new(),
+            peer: Scoreboard::new(parts.board),
+            ip: Ring::new(parts.ip),
+            user: Ring::new(parts.user),
             fx: core::array::from_fn(|_| None),
             fx_len: 0,
-            deferred: core::array::from_fn(|_| None),
+            deferred,
             deferred_len: 0,
             releasing: 0,
             retained_syn: None,
+            holding: Hold::Nothing,
             previous_time_wait: None,
             pinned: None,
-            services,
+            packets: parts.packets,
             choice: Choice {
                 ack_delay: c.ack_delay,
                 initial_window: None,
@@ -666,9 +677,9 @@ impl<
                 close_ok: false,
             },
             // `valid_storage` keeps the batch reserve and `IP_ROOM` (which
-            // is more than `IP_WORK + SPENT_IP`) within `IPQ`.
-            ip_work_limit: IPQ - c.batch_reserve - (IP_WORK + SPENT_IP),
-            ip_room_limit: IPQ - c.batch_reserve - IP_ROOM,
+            // is more than `IP_WORK + SPENT_IP`) within the IP queue.
+            ip_work_limit: storage.ipq - c.batch_reserve - (IP_WORK + SPENT_IP),
+            ip_room_limit: storage.ipq - c.batch_reserve - IP_ROOM,
             owed: false,
             tick_at: None,
             logged: false,
@@ -676,24 +687,45 @@ impl<
         })
     }
 
+    /// The connection's memory back, its queues emptied: what `new` was
+    /// given. The buffers an open brought, if it still holds them, are
+    /// dropped with it; a connection gives them back when it closes
+    /// (`ToUser::Released`).
+    pub fn into_parts(self) -> Parts<M> {
+        Parts {
+            packets: self.packets,
+            held: self.window.into_held(),
+            board: self.peer.into_words(),
+            sent: self.sent.into_entries(),
+            ip: self.ip.into_slots(),
+            user: self.user.into_slots(),
+            deferred: self.deferred,
+        }
+    }
+
+    /// The sizes of the connection's queues.
+    fn storage(&self) -> Storage {
+        Storage {
+            option_octets: route_octets(&None) as u64,
+            sent: self.sent.capacity(),
+            ipq: self.ip.capacity(),
+            userq: self.user.capacity(),
+            defer: self.deferred.as_ref().len(),
+        }
+    }
+
     /// RFC 9293 section 3.10.7.2 (`TcpSpec.Host.receive`): a record in
     /// LISTEN takes the path of the SYN that reached it before it processes
     /// that SYN: the family, `MMS_R`, the local MSS and the path MTU of
     /// `config`, which is its own configuration with the path's facts, and
-    /// `services`, whose keyed ISS is the pair's. Everything else it was
-    /// given stays. `false`, and nothing changes, when the record is not in
-    /// LISTEN or `config` is not valid on the path.
-    pub fn take_path(&mut self, config: &Config, services: S) -> bool {
+    /// the keyed part of its ISS, which is the pair's. Everything else it
+    /// was given stays. `false`, and nothing changes, when the record is
+    /// not in LISTEN or `config` is not valid on the path.
+    pub fn take_path(&mut self, config: &Config) -> bool {
         if !matches!(self.tcb.state, State::Listen) {
             return false;
         }
-        let storage = Storage {
-            option_octets: services.option_octets(&None) as u64,
-            sent: SENT,
-            ipq: IPQ,
-            userq: USERQ,
-            defer: DEFER,
-        };
+        let storage = self.storage();
         if !valid(config, &storage) {
             return false;
         }
@@ -701,8 +733,14 @@ impl<
         self.tcb.mms_r = config.mms_r;
         self.tcb.local_mss = config.local_mss;
         self.tcb.path_mtu = config.path_mtu;
-        self.services = services;
+        self.tcb.iss_offset = config.iss_offset;
         true
+    }
+
+    /// RFC 6528 section 3: `F()`, the keyed part of the connection's ISS,
+    /// for the socket pair it is on, before its ISS is drawn.
+    pub fn set_iss_offset(&mut self, offset: u32) {
+        self.tcb.iss_offset = offset;
     }
 
     /// RFC 9293 section 3.3.2: the connection's state.
@@ -746,24 +784,14 @@ impl<
             & (length > control::sub0(self.tcb.send_capacity, self.unsent + flight))
     }
 
-    /// Whether every connection made from `config` with this engine's
-    /// storage is taken by `new` whatever its path: the checks of `valid`
-    /// that do not read the path (its family, `MMS_R`, path MTU and the
-    /// option octets of its route), and the estimator's settings.
+    /// Whether every connection made from `config` is taken by `new`
+    /// whatever its path and its queues' sizes: the checks of `valid` that
+    /// read neither (its family, `MMS_R`, path MTU and the option octets of
+    /// its route; the queues), and the estimator's settings.
     pub fn admits(config: &Config) -> bool {
-        let storage = Storage {
-            option_octets: 0,
-            sent: SENT,
-            ipq: IPQ,
-            userq: USERQ,
-            defer: DEFER,
-        };
         let estimator =
             TcpConfig::new(config.granularity, config.initial_rto, 1000, config.ceiling);
-        valid_retries(config)
-            & valid_settings(config)
-            & valid_storage(config, &storage)
-            & estimator.is_some()
+        valid_retries(config) & valid_settings(config) & estimator.is_some()
     }
 
     /// Whether the connection holds the buffers an open handed over.
@@ -912,15 +940,15 @@ impl<
 
     /// The oldest output for IP, where it lies: the one the next pull of
     /// `Source<Down<ToIp>>` gives (`drainIp`).
-    pub fn ip_front(&self) -> Option<&ToIp<B>> {
-        self.ip.get(0)
+    pub fn ip_front(&self) -> Option<&ToIp<M::Packet>> {
+        self.ip.front()
     }
 
     /// The text of the oldest output for IP (`ip_front`), read where it
     /// lies: a sent segment's octets in the send buffer, in two pieces
     /// when they wrap, or an owned range as the first piece.
     pub fn ip_octets(&self) -> (&[u8], &[u8]) {
-        match self.ip.get(0) {
+        match self.ip.front() {
             Some(ToIp::Segment { segment, .. }) => match &segment.payload {
                 Payload::Sent { start, len } => self.send_buffer.read(*start, *len),
                 Payload::Range(range) => (range.as_ref(), &[]),
@@ -963,7 +991,8 @@ impl<
     /// most its queue's size, so no sum overflows.
     #[inline(always)]
     fn free(&self, limit: usize, user: usize) -> bool {
-        (self.ip.len() + self.deferred_len <= limit) & (self.user.len() + user <= USERQ)
+        (self.ip.len() + self.deferred_len <= limit)
+            & (self.user.len() + user <= self.user.capacity())
     }
 
     /// Whether the connection is spent (`TcpSpec.Engine.Spent`): a word of
@@ -1005,7 +1034,7 @@ impl<
 
     /// A command at the connection's clock, after the deletion of a
     /// TIME-WAIT connection whose timer has run out.
-    fn command_event(&mut self, command: UserCall<B, R>) {
+    fn command_event(&mut self, command: UserCall<M::Packet, M::Buffer>) {
         self.logged = true;
         self.time_wait_event();
         match command {
@@ -1044,7 +1073,7 @@ impl<
     /// An input from IP at the connection's clock. A TIME-WAIT connection
     /// whose timer has run out is deleted first, and anything but a segment
     /// first ends a pending reception batch.
-    fn below_event(&mut self, below: FromIp<B>) {
+    fn below_event(&mut self, below: FromIp<M::Packet>) {
         self.logged = true;
         self.time_wait_event();
         let segment = match &below {
@@ -1211,13 +1240,68 @@ impl<
         self.tcb.congestion = control::idle_restart(saved, &self.choice, idle, rto);
         let room = control::sub0(self.tcb.usable_right(), self.tcb.snd_next);
         let count = control::min64(room, control::min64(self.unsent, self.payload_limit()));
-        let text = (count != 0) && (self.tcb.sending() && self.may_dispatch(count));
+        let text = self.dispatches(count);
         self.tcb.congestion = saved;
         if text {
             Dispatch::Text(count)
         } else {
             Dispatch::Nothing
         }
+    }
+
+    /// Whether `count` octets of text may go now: a count, a state that
+    /// sends, and `may_dispatch`.
+    fn dispatches(&self, count: u64) -> bool {
+        if count == 0 {
+            return false;
+        }
+        if !self.tcb.sending() {
+            return false;
+        }
+        self.may_dispatch(count)
+    }
+
+    /// Whether something may be sent (text unsent, or the FIN ready) and the
+    /// engine's own work has room. The room is read only when something may
+    /// be sent.
+    fn send_has_room(&self) -> bool {
+        if !((self.unsent > 0) | self.fin_ready()) {
+            return false;
+        }
+        self.work_room()
+    }
+
+    /// Whether the end of the stream is due and the engine's own work has
+    /// room.
+    fn delivery_has_room(&self) -> bool {
+        if !self.deliverable() {
+            return false;
+        }
+        self.work_room()
+    }
+
+    /// Whether work is left (text unsent, the FIN ready, or the end of the
+    /// stream due) that has no room. The room is read only when work is
+    /// left.
+    fn work_waits(&self) -> bool {
+        if !((self.unsent > 0) | self.fin_ready() | self.deliverable()) {
+            return false;
+        }
+        !self.work_room()
+    }
+
+    /// Whether a step settles: it polled a timer or took an input, a settle
+    /// is owed and has room, or the tick text waits for has come.
+    fn settles(&self, did: bool) -> bool {
+        if did {
+            return true;
+        }
+        if self.owed {
+            if self.work_room() {
+                return true;
+            }
+        }
+        self.tick_due()
     }
 
     /// The count the engine dispatches: as much as both windows and one
@@ -1260,7 +1344,7 @@ impl<
             // With nothing unsent and no FIN ready, `dispatch_plan` finds
             // nothing whatever the room, so the room is read only when
             // something may be sent.
-            if ((self.unsent > 0) | self.fin_ready()) && self.work_room() {
+            if self.send_has_room() {
                 let plan = self.dispatch_plan();
                 if !matches!(plan, Dispatch::Nothing) {
                     let before = self.tcb.snd_next;
@@ -1271,14 +1355,13 @@ impl<
         }
         let mut delivering = true;
         while delivering {
-            delivering = self.deliverable() && self.work_room();
+            delivering = self.delivery_has_room();
             if delivering {
                 self.deliver_event();
             }
         }
         // The room is read only when work is left.
-        self.owed =
-            ((self.unsent > 0) | self.fin_ready() | self.deliverable()) && !self.work_room();
+        self.owed = self.work_waits();
         self.tick_at = if quiet { None } else { self.next_tick() };
     }
 
@@ -1315,7 +1398,7 @@ impl<
     /// owed and room for it. Answers whether the step did something.
     fn finish_step(&mut self, did: bool) -> bool {
         // The room is read only when it decides.
-        if did || (self.owed && self.work_room()) || self.tick_due() {
+        if self.settles(did) {
             self.settle();
             return true;
         }
@@ -1369,20 +1452,14 @@ impl<
 
 /// From below: IP's segments and reports. Each is taken only while every
 /// result it can cause has room.
-impl<
-    B: AsRef<[u8]> + AsMut<[u8]> + Clone,
-    S: Services<B>,
-    R: AsRef<[u8]> + AsMut<[u8]>,
-    V: AsRef<[u64]> + AsMut<[u64]>,
-    const SENT: usize,
-    const IPQ: usize,
-    const USERQ: usize,
-    const DEFER: usize,
-> SM<Up<FromIp<B>>> for TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>
-{
+impl<M: Memory> SM<Up<FromIp<M::Packet>>> for TcpConnection<M> {
     /// The room for the first input is read before the polls run: the
     /// polls keep it (`IP_ROOM`), so an input offered with room is taken.
-    fn step<I: Source<Up<FromIp<B>>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+    fn step<I: Source<Up<FromIp<M::Packet>>>>(
+        &mut self,
+        now: Time,
+        inputs: &mut I,
+    ) -> Option<Time> {
         let mut going = self.room_below();
         let start = self.begin(now.0);
         let mut did = self.time();
@@ -1403,20 +1480,14 @@ impl<
 }
 
 /// From above: the application's commands.
-impl<
-    B: AsRef<[u8]> + AsMut<[u8]> + Clone,
-    S: Services<B>,
-    R: AsRef<[u8]> + AsMut<[u8]>,
-    V: AsRef<[u64]> + AsMut<[u64]>,
-    const SENT: usize,
-    const IPQ: usize,
-    const USERQ: usize,
-    const DEFER: usize,
-> SM<Down<UserCall<B, R>>> for TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>
-{
+impl<M: Memory> SM<Down<UserCall<M::Packet, M::Buffer>>> for TcpConnection<M> {
     /// The same order as from below: room, then the clock, then the
     /// commands, then the settle.
-    fn step<I: Source<Down<UserCall<B, R>>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+    fn step<I: Source<Down<UserCall<M::Packet, M::Buffer>>>>(
+        &mut self,
+        now: Time,
+        inputs: &mut I,
+    ) -> Option<Time> {
         let mut going = self.room_above();
         let start = self.begin(now.0);
         let mut did = self.time();
@@ -1437,18 +1508,8 @@ impl<
 }
 
 /// Upward: notices for the application, oldest first (`drainUser`).
-impl<
-    B: AsRef<[u8]> + AsMut<[u8]> + Clone,
-    S: Services<B>,
-    R: AsRef<[u8]> + AsMut<[u8]>,
-    V: AsRef<[u64]> + AsMut<[u64]>,
-    const SENT: usize,
-    const IPQ: usize,
-    const USERQ: usize,
-    const DEFER: usize,
-> Source<Up<ToUser<R>>> for TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>
-{
-    fn next(&mut self) -> Option<Up<ToUser<R>>> {
+impl<M: Memory> Source<Up<ToUser<M::Buffer>>> for TcpConnection<M> {
+    fn next(&mut self) -> Option<Up<ToUser<M::Buffer>>> {
         match self.user.pop() {
             Some(notice) => Some(Up(notice)),
             None => None,
@@ -1457,25 +1518,24 @@ impl<
 }
 
 /// Downward: requests for IP, oldest first (`drainIp`).
-impl<
-    B: AsRef<[u8]> + AsMut<[u8]> + Clone,
-    S: Services<B>,
-    R: AsRef<[u8]> + AsMut<[u8]>,
-    V: AsRef<[u64]> + AsMut<[u64]>,
-    const SENT: usize,
-    const IPQ: usize,
-    const USERQ: usize,
-    const DEFER: usize,
-> Source<Down<ToIp<B>>> for TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>
-{
+impl<M: Memory> Source<Down<ToIp<M::Packet>>> for TcpConnection<M> {
     /// A sent segment taken out by value owns its octets: they are copied
-    /// out of the send buffer here.
-    fn next(&mut self) -> Option<Down<ToIp<B>>> {
+    /// out of the send buffer into one packet of the pool here. While the
+    /// pool has no packet for them, the request stays first in the queue
+    /// and none is given.
+    fn next(&mut self) -> Option<Down<ToIp<M::Packet>>> {
+        let owned = match self.ip.front_mut() {
+            Some(ToIp::Segment { segment, .. }) => {
+                send::own(&self.send_buffer, &mut self.packets, &mut segment.payload)
+            }
+            Some(ToIp::NegativeAdvice) => true,
+            None => return None,
+        };
+        if !owned {
+            return None;
+        }
         match self.ip.pop() {
-            Some(mut output) => {
-                if let ToIp::Segment { segment, .. } = &mut output {
-                    send::own(&self.send_buffer, &mut self.services, &mut segment.payload);
-                }
+            Some(output) => {
                 self.unpin();
                 Some(Down(output))
             }
@@ -1484,81 +1544,31 @@ impl<
     }
 }
 
-impl<
-    B: AsRef<[u8]> + AsMut<[u8]> + Clone,
-    S: Services<B>,
-    R: AsRef<[u8]> + AsMut<[u8]>,
-    V: AsRef<[u64]> + AsMut<[u64]>,
-    const SENT: usize,
-    const IPQ: usize,
-    const USERQ: usize,
-    const DEFER: usize,
-> Holds<Up<ToUser<R>>> for TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>
-{
+impl<M: Memory> Holds<Up<ToUser<M::Buffer>>> for TcpConnection<M> {
     fn holds(&self) -> bool {
         !self.user.is_empty()
     }
 }
 
-impl<
-    B: AsRef<[u8]> + AsMut<[u8]> + Clone,
-    S: Services<B>,
-    R: AsRef<[u8]> + AsMut<[u8]>,
-    V: AsRef<[u64]> + AsMut<[u64]>,
-    const SENT: usize,
-    const IPQ: usize,
-    const USERQ: usize,
-    const DEFER: usize,
-> Holds<Down<ToIp<B>>> for TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>
-{
+impl<M: Memory> Holds<Down<ToIp<M::Packet>>> for TcpConnection<M> {
     fn holds(&self) -> bool {
         !self.ip.is_empty()
     }
 }
 
-impl<
-    B: AsRef<[u8]> + AsMut<[u8]> + Clone,
-    S: Services<B>,
-    R: AsRef<[u8]> + AsMut<[u8]>,
-    V: AsRef<[u64]> + AsMut<[u64]>,
-    const SENT: usize,
-    const IPQ: usize,
-    const USERQ: usize,
-    const DEFER: usize,
-> Room<Up<FromIp<B>>> for TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>
-{
+impl<M: Memory> Room<Up<FromIp<M::Packet>>> for TcpConnection<M> {
     fn room(&self) -> bool {
         self.room_below()
     }
 }
 
-impl<
-    B: AsRef<[u8]> + AsMut<[u8]> + Clone,
-    S: Services<B>,
-    R: AsRef<[u8]> + AsMut<[u8]>,
-    V: AsRef<[u64]> + AsMut<[u64]>,
-    const SENT: usize,
-    const IPQ: usize,
-    const USERQ: usize,
-    const DEFER: usize,
-> Room<Down<UserCall<B, R>>> for TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>
-{
+impl<M: Memory> Room<Down<UserCall<M::Packet, M::Buffer>>> for TcpConnection<M> {
     fn room(&self) -> bool {
         self.room_above()
     }
 }
 
-impl<
-    B: AsRef<[u8]> + AsMut<[u8]> + Clone,
-    S: Services<B>,
-    R: AsRef<[u8]> + AsMut<[u8]>,
-    V: AsRef<[u64]> + AsMut<[u64]>,
-    const SENT: usize,
-    const IPQ: usize,
-    const USERQ: usize,
-    const DEFER: usize,
-> Wake for TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>
-{
+impl<M: Memory> Wake for TcpConnection<M> {
     fn wake(&self) -> Option<Time> {
         self.wake_at()
     }

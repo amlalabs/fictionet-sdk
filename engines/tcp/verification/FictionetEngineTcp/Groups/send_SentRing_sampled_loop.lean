@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineTcp.Groups.send_Sent
+public import FictionetEngineTcp.Groups.send_SentRing
 public import FictionetEngineTcp.Groups.send_SentRing_slot
 public import FictionetEngineTcp.Groups.send_Sent_length
 @[expose] public section
@@ -20,39 +21,45 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SentRing<SENT>}::sampled]: loop 0:
+/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SentRing<S>}::sampled]: loop 0:
     Source: 'engines/tcp/src/send.rs'
     Visibility: public -/
 @[rust_loop]
 def send.SentRing.sampled_loop
-  {SENT : Std.Usize} (self : send.SentRing SENT) (ack : Std.U64)
-  (j : Std.Usize) :
+  {S : Type _} (coreconvertAsRefSSliceSentInst : core.convert.AsRef S (Slice
+  send.Sent)) (coreconvertAsMutSSliceSentInst : core.convert.AsMut S (Slice
+  send.Sent)) (self : send.SentRing S) (ack : Std.U64) (j : Std.Usize) :
   Result (Option send.Sent)
   := do
   if j < self.len
   then
-    let i ← send.SentRing.slot self j
-    let entry ← Array.index_usize self.entries i
+    let s ← coreconvertAsRefSSliceSentInst.as_ref self.entries
+    let i ←
+      send.SentRing.slot coreconvertAsRefSSliceSentInst
+        coreconvertAsMutSSliceSentInst self j
+    let entry ← Slice.index_usize s i
     let i1 ← send.Sent.end entry
     if (entry.transmissions = 1#u64) && (i1 <= ack)
     then ok (some entry)
-    else let j1 ← j + 1#usize
-         send.SentRing.sampled_loop self ack j1
+    else
+      let j1 ← j + 1#usize
+      send.SentRing.sampled_loop coreconvertAsRefSSliceSentInst
+        coreconvertAsMutSSliceSentInst self ack j1
   else ok none
 partial_fixpoint
 
-/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SentRing<SENT>}::sampled]:
+/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SentRing<S>}::sampled]:
     Source: 'engines/tcp/src/send.rs'
     Visibility: public -/
 @[reducible]
 def send.SentRing.sampled
-  {SENT : Std.Usize} (self : send.SentRing SENT) (ack : Std.U64) :
+  {S : Type _} (coreconvertAsRefSSliceSentInst : core.convert.AsRef S (Slice
+  send.Sent)) (coreconvertAsMutSSliceSentInst : core.convert.AsMut S (Slice
+  send.Sent)) (self : send.SentRing S) (ack : Std.U64) :
   Result (Option send.Sent)
   := do
-  send.SentRing.sampled_loop self ack 0#usize
+  send.SentRing.sampled_loop coreconvertAsRefSSliceSentInst
+    coreconvertAsMutSSliceSentInst self ack 0#usize
 
 end fictionet_engine_tcp
