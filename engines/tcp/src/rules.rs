@@ -1875,6 +1875,13 @@ impl<
     /// RFC 9293 section 3.10.4 (`TcpSpec.finReady`).
     pub(crate) fn fin_ready(&self) -> bool {
         let t = &self.tcb;
+        self.fin_queued() & (t.snd_next < t.snd_una + t.snd_window)
+    }
+
+    /// `fin_ready` but for the send window: the FIN is all that is left to
+    /// send.
+    fn fin_queued(&self) -> bool {
+        let t = &self.tcb;
         // With no close queued nothing else is read.
         if !t.close_queued {
             return false;
@@ -1888,12 +1895,7 @@ impl<
             | State::Closing => true,
             _ => false,
         };
-        t.close_queued
-            & (self.unsent == 0)
-            & t.fin_seq.is_none()
-            & (t.snd_next < t.snd_una + t.snd_window)
-            & state_ok
-            & self.sent_spare()
+        t.close_queued & (self.unsent == 0) & t.fin_seq.is_none() & state_ok & self.sent_spare()
     }
 
     /// RFC 9293 sections 3.6 and 3.10.4 (`TcpSpec.sendFin`).
@@ -1901,6 +1903,11 @@ impl<
         if !self.fin_ready() {
             return;
         }
+        self.put_fin();
+    }
+
+    /// The FIN at SND.NXT, queued for retransmission and sent.
+    fn put_fin(&mut self) {
         let now = self.tcb.now;
         let start = self.tcb.snd_next;
         let s = Sent {
@@ -2046,17 +2053,16 @@ impl<
             let interval = later(t.probe_interval, t.probe_interval);
             t.set_deadline(PROBE, Some(later(now, interval)));
             t.probe_interval = interval;
-            let probe = message(
-                // SEG.SEQ = SND.NXT - 1 modulo 2^32 (RFC 9293 3.8.4, 3.8.6.1).
-                wire(t.snd_next.wrapping_sub(1)),
-                Some(wire(t.rcv_next)),
-                0,
-                None,
-                t.advertised(),
-                Options::absent(),
-                Payload::empty(),
-            );
-            self.emit(probe);
+            // A segment at SND.NXT - 1 with no text is a keep-alive
+            // (`TcpProtoSpec.keepAliveForm`), allowed only with keep-alives
+            // on and the connection idle (`KeepAliveOk`); a probe carries an
+            // octet of the stream (`isProbe`). With no text to send, the
+            // FIN that waits for the window goes as the probe: no rule
+            // keeps a FIN inside the window, and the peer answers it with
+            // an ACK that carries its window.
+            if self.fin_queued() {
+                self.put_fin();
+            }
             return;
         }
         let start = self.tcb.snd_next;

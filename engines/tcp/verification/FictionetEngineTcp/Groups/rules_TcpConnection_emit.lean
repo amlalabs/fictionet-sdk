@@ -57,6 +57,81 @@ def rules.TcpConnection.emit
     coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
     (rules.Fx.Segment segment)
 
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::put_fin]:
+    Source: 'engines/tcp/src/rules.rs' -/
+def rules.TcpConnection.put_fin
+  {B : Type _} {S : Type _} {R : Type _} {V : Type _} {SENT : Std.Usize} {IPQ :
+  Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (corecloneCloneInst : core.clone.Clone B) (typesServicesInst : types.Services
+  S B) (coreconvertAsRefRSliceU8Inst : core.convert.AsRef R (Slice Std.U8))
+  (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
+  (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
+  (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
+  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) :
+  Result (TcpConnection B S R V SENT IPQ USERQ DEFER)
+  := do
+  let i ← control.Tcb.rto self.tcb
+  let i1 ← self.tcb.snd_next + 1#u64
+  let s ←
+    match self.tcb.state with
+    | types.State.Closed => ok types.State.FinWaitOne
+    | types.State.Pending => ok types.State.FinWaitOne
+    | types.State.Listen => ok types.State.FinWaitOne
+    | types.State.SynSent => ok types.State.FinWaitOne
+    | types.State.SynReceived => ok types.State.FinWaitOne
+    | types.State.Established => ok types.State.FinWaitOne
+    | types.State.FinWaitOne => ok types.State.FinWaitOne
+    | types.State.FinWaitTwo => ok types.State.FinWaitOne
+    | types.State.CloseWait => ok types.State.LastAck
+    | types.State.Closing => ok types.State.Closing
+    | types.State.LastAck => ok types.State.LastAck
+    | types.State.TimeWait => ok types.State.FinWaitOne
+  let (_, sr) ←
+    send.SentRing.push_back self.sent
+      {
+        send.Sent.EMPTY
+          with
+          start := self.tcb.snd_next,
+          fin := true,
+          first_sent_at := self.tcb.now,
+          sent_at := self.tcb.now,
+          rto := i
+      }
+  let (segment, self1) ←
+    rules.TcpConnection.render coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
+      {
+        self
+          with
+          tcb :=
+            {
+              self.tcb
+                with
+                snd_next := i1,
+                state := s,
+                fin_seq := (some self.tcb.snd_next),
+                last_sent_at := self.tcb.now
+            },
+          sent := sr
+      }
+      {
+        send.Sent.EMPTY
+          with
+          start := self.tcb.snd_next,
+          fin := true,
+          first_sent_at := self.tcb.now,
+          sent_at := self.tcb.now,
+          rto := i
+      }
+  rules.TcpConnection.emit coreconvertAsRefBSliceU8Inst
+    coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+    coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+    coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self1 segment
+
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::send_fin]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.send_fin
@@ -79,65 +154,10 @@ def rules.TcpConnection.send_fin
       coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
   if b
   then
-    let i ← control.Tcb.rto self.tcb
-    let i1 ← self.tcb.snd_next + 1#u64
-    let s ←
-      match self.tcb.state with
-      | types.State.Closed => ok types.State.FinWaitOne
-      | types.State.Pending => ok types.State.FinWaitOne
-      | types.State.Listen => ok types.State.FinWaitOne
-      | types.State.SynSent => ok types.State.FinWaitOne
-      | types.State.SynReceived => ok types.State.FinWaitOne
-      | types.State.Established => ok types.State.FinWaitOne
-      | types.State.FinWaitOne => ok types.State.FinWaitOne
-      | types.State.FinWaitTwo => ok types.State.FinWaitOne
-      | types.State.CloseWait => ok types.State.LastAck
-      | types.State.Closing => ok types.State.Closing
-      | types.State.LastAck => ok types.State.LastAck
-      | types.State.TimeWait => ok types.State.FinWaitOne
-    let (_, sr) ←
-      send.SentRing.push_back self.sent
-        {
-          send.Sent.EMPTY
-            with
-            start := self.tcb.snd_next,
-            fin := true,
-            first_sent_at := self.tcb.now,
-            sent_at := self.tcb.now,
-            rto := i
-        }
-    let (segment, self1) ←
-      rules.TcpConnection.render coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
-        {
-          self
-            with
-            tcb :=
-              {
-                self.tcb
-                  with
-                  snd_next := i1,
-                  state := s,
-                  fin_seq := (some self.tcb.snd_next),
-                  last_sent_at := self.tcb.now
-              },
-            sent := sr
-        }
-        {
-          send.Sent.EMPTY
-            with
-            start := self.tcb.snd_next,
-            fin := true,
-            first_sent_at := self.tcb.now,
-            sent_at := self.tcb.now,
-            rto := i
-        }
-    rules.TcpConnection.emit coreconvertAsRefBSliceU8Inst
+    rules.TcpConnection.put_fin coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
       coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self1 segment
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
   else ok self
 
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::dispatch]:
