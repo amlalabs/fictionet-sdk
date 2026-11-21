@@ -23,7 +23,7 @@ impl Endpoint for Ep {
 
 type Bytes = &'static [u8];
 type Rec = Record<Ep, u32>;
-type Hel = Held<Bytes>;
+type Hel = Held<u8, u8>;
 /// Two things can be held for connections not yet accepted.
 const HELD: usize = 2;
 /// The table of links: longer than the record pools here and than the
@@ -40,11 +40,16 @@ type Layer<const N: usize> = Sockets<
     Bytes,
     u8,
     u8,
+    (),
+    u8,
+    u8,
 >;
-type Ev = Event<Ep, u32, u8, Bytes, Bytes, u8, u8>;
-type Cmd = Command<Ep, u8, Bytes, Bytes>;
-type To = ToTransport<Ep, u8, Bytes, Bytes>;
-type From = FromTransport<u32, u8, Bytes, Bytes, u8, u8>;
+type Ev = Event<Ep, u32, u8, Bytes, Bytes, u8, u8, (), u8, u8>;
+type Cmd = Command<Ep, u8, Bytes, Bytes, ()>;
+type To = ToTransport<Ep, u8, Bytes, Bytes, ()>;
+type From = FromTransport<u32, u8, Bytes, u8, u8, u8, u8>;
+/// TCP's report here: a number, as TCP's own `Report` would be.
+const REPORT: streams::Notice<u8, u8> = streams::Notice::Report(3);
 
 fn layer<const N: usize>() -> Layer<N> {
     NEXT_SLOT.with(|n| n.set(40));
@@ -178,18 +183,8 @@ fn opened<const N: usize>(layer: &mut Layer<N>, slot: Name, peer: u32) {
     );
 }
 
-fn on<const N: usize>(
-    layer: &mut Layer<N>,
-    connection: Name,
-    command: byte_stream::Command<Bytes>,
-) {
-    call(
-        layer,
-        Command::Stream {
-            connection,
-            command,
-        },
-    );
+fn on<const N: usize>(layer: &mut Layer<N>, connection: Name, call: streams::Call<Bytes, ()>) {
+    super::tests::call(layer, Command::Stream { connection, call });
 }
 
 fn refused(event: Ev) -> (Cmd, CallError) {
@@ -221,33 +216,32 @@ fn a_passive_open_is_accepted_used_and_closed() {
         &mut layer,
         FromTransport::Tcp(streams::Event::Stream {
             slot,
-            event: byte_stream::Event::Data {
-                span: byte_stream::Octets::new(b"hi"),
-            },
+            notice: streams::Notice::Readable { ready: 2 },
         }),
     );
     let Event::Stream {
         connection: c,
-        event: byte_stream::Event::Data { span },
+        notice: streams::Notice::Readable { ready },
     } = one_up(&mut layer)
     else {
         panic!()
     };
-    assert_eq!((c, span.bytes()), (connection, &b"hi"[..]));
+    assert_eq!((c, ready), (connection, 2));
     call(
         &mut layer,
         Command::Stream {
             connection,
-            command: byte_stream::Command::Write {
-                span: byte_stream::Octets::new(b"yo"),
+            call: streams::Call::Send {
+                data: byte_stream::Octets::new(b"yo"),
+                params: (),
             },
         },
     );
-    on(&mut layer, connection, byte_stream::Command::Close);
+    on(&mut layer, connection, streams::Call::Close);
     let down = downs(&mut layer);
     assert_eq!(down.len(), 2);
     assert!(
-        matches!(&down[1], ToTransport::Tcp(streams::Command::Stream { slot: s, command: byte_stream::Command::Close }) if *s == slot)
+        matches!(&down[1], ToTransport::Tcp(streams::Command::Stream { slot: s, call: streams::Call::Close }) if *s == slot)
     );
     give(
         &mut layer,
@@ -260,7 +254,7 @@ fn a_passive_open_is_accepted_used_and_closed() {
     assert!(
         matches!(one_up(&mut layer), Event::Closed { connection: c, receive: 1, send: 2 } if c == connection)
     );
-    on(&mut layer, connection, byte_stream::Command::Abort);
+    on(&mut layer, connection, streams::Call::Abort);
     assert_eq!(
         refused(one_up(&mut layer)).1,
         CallError::ConnectionDoesNotExist
@@ -353,24 +347,39 @@ fn an_active_open_and_the_calls_closing_refuses() {
     let (connection, slot) = active(&mut layer);
     opened(&mut layer, slot, 9);
     assert!(matches!(one_up(&mut layer), Event::Opened { peer: 9, .. }));
-    on(&mut layer, connection, byte_stream::Command::FinishWrite);
+    on(&mut layer, connection, streams::Call::Close);
     call(
         &mut layer,
         Command::Stream {
             connection,
-            command: byte_stream::Command::Write {
-                span: byte_stream::Octets::new(b"late"),
+            call: streams::Call::Send {
+                data: byte_stream::Octets::new(b"late"),
+                params: (),
             },
         },
     );
     assert_eq!(refused(one_up(&mut layer)).1, CallError::ConnectionClosing);
-    on(&mut layer, connection, byte_stream::Command::Abort);
-    on(&mut layer, connection, byte_stream::Command::Abort);
+    // RECEIVE after CLOSE: "CLOSE means "I have no more to send" but does
+    // not mean "I will not receive any more"" (RFC 9293 3.9.1.4).
+    on(&mut layer, connection, streams::Call::Receive { count: 2 });
+    assert!(ups(&mut layer).is_empty());
+    on(&mut layer, connection, streams::Call::Close);
+    assert_eq!(refused(one_up(&mut layer)).1, CallError::ConnectionClosing);
+    on(&mut layer, connection, streams::Call::Abort);
+    on(&mut layer, connection, streams::Call::Abort);
     assert_eq!(
         refused(one_up(&mut layer)).1,
         CallError::ConnectionDoesNotExist
     );
-    assert_eq!(downs(&mut layer).len(), 2);
+    let down = downs(&mut layer);
+    assert_eq!(down.len(), 3);
+    assert!(matches!(
+        down[1],
+        ToTransport::Tcp(streams::Command::Stream {
+            slot: s,
+            call: streams::Call::Receive { count: 2 }
+        }) if s == slot
+    ));
 }
 
 #[test]
@@ -395,10 +404,10 @@ fn unbind_refuses_queued_accepts_and_releases_every_record() {
     let down = downs(&mut layer);
     assert_eq!(down.len(), 2);
     assert!(
-        matches!(down[0], ToTransport::Tcp(streams::Command::Stream { slot, command: byte_stream::Command::Close }) if slot == first)
+        matches!(down[0], ToTransport::Tcp(streams::Command::Stream { slot, call: streams::Call::Close }) if slot == first)
     );
     assert!(
-        matches!(down[1], ToTransport::Tcp(streams::Command::Stream { slot, command: byte_stream::Command::Abort }) if slot == second)
+        matches!(down[1], ToTransport::Tcp(streams::Command::Stream { slot, call: streams::Call::Abort }) if slot == second)
     );
     give(
         &mut layer,
@@ -492,7 +501,7 @@ fn a_full_pool_refuses_and_hands_the_buffers_back() {
 fn a_stale_name_never_reaches_the_next_connection() {
     let mut layer = layer::<1>();
     let (old, old_slot) = active(&mut layer);
-    on(&mut layer, old, byte_stream::Command::Abort);
+    on(&mut layer, old, streams::Call::Abort);
     give(
         &mut layer,
         FromTransport::Tcp(streams::Event::Closed {
@@ -504,7 +513,7 @@ fn a_stale_name_never_reaches_the_next_connection() {
     let _ = (ups(&mut layer), downs(&mut layer));
     let (new, _) = active(&mut layer);
     assert_ne!(old, new);
-    on(&mut layer, old, byte_stream::Command::Close);
+    on(&mut layer, old, streams::Call::Close);
     assert_eq!(
         refused(one_up(&mut layer)).1,
         CallError::ConnectionDoesNotExist
@@ -521,8 +530,8 @@ fn accept_one<const N: usize>(layer: &mut Layer<N>, binding: Name) -> (Name, Vec
     (connection, up)
 }
 
-fn report(slot: Name, event: byte_stream::Event<Bytes>) -> From {
-    FromTransport::Tcp(streams::Event::Stream { slot, event })
+fn report(slot: Name, notice: streams::Notice<u8, u8>) -> From {
+    FromTransport::Tcp(streams::Event::Stream { slot, notice })
 }
 
 #[test]
@@ -531,21 +540,21 @@ fn what_tcp_tells_of_an_unaccepted_connection_is_held_and_comes_up_after_accept(
     let (binding, slot) = bound(&mut layer, 1);
     opened(&mut layer, slot, 7);
     let _ = ups(&mut layer);
-    give(&mut layer, report(slot, byte_stream::Event::WriteFinished));
+    give(&mut layer, report(slot, REPORT));
     give(
         &mut layer,
         FromTransport::Tcp(streams::Event::Writable { slot, room: 9 }),
     );
     assert!(ups(&mut layer).is_empty());
-    let item = report(slot, byte_stream::Event::WriteFinished);
+    let item = report(slot, REPORT);
     assert!(!Room::<Up<From>>::room_for(&layer, &Up(item)));
     let (connection, up) = accept_one(&mut layer, binding);
     assert_eq!(up.len(), 2);
     assert!(
-        matches!(up[0], Event::Stream { connection: c, event: byte_stream::Event::WriteFinished } if c == connection)
+        matches!(up[0], Event::Stream { connection: c, notice: streams::Notice::Report(3) } if c == connection)
     );
     assert!(matches!(up[1], Event::Writable { connection: c, room: 9 } if c == connection));
-    let item = report(slot, byte_stream::Event::WriteFinished);
+    let item = report(slot, REPORT);
     assert!(Room::<Up<From>>::room_for(&layer, &Up(item)));
 }
 
@@ -558,11 +567,8 @@ fn an_unaccepted_connection_never_holds_up_another() {
     opened(&mut layer, other, 2);
     let _ = ups(&mut layer);
     let (connection, _) = accept_one(&mut layer, other_binding);
-    give(
-        &mut layer,
-        report(waiting, byte_stream::Event::WriteFinished),
-    );
-    give(&mut layer, report(other, byte_stream::Event::WriteFinished));
+    give(&mut layer, report(waiting, REPORT));
+    give(&mut layer, report(other, REPORT));
     assert!(matches!(one_up(&mut layer), Event::Stream { connection: c, .. } if c == connection));
     assert_eq!(accept_one(&mut layer, waiting_binding).1.len(), 1);
 }
@@ -572,24 +578,24 @@ fn unbind_drops_what_was_held_and_frees_its_room() {
     let mut layer = layer::<8>();
     let (binding, slot) = bound(&mut layer, 1);
     opened(&mut layer, slot, 7);
-    give(&mut layer, report(slot, byte_stream::Event::WriteFinished));
-    give(&mut layer, report(slot, byte_stream::Event::WriteFinished));
+    give(&mut layer, report(slot, REPORT));
+    give(&mut layer, report(slot, REPORT));
     let _ = (ups(&mut layer), downs(&mut layer));
     assert!(!Room::<Up<From>>::room_for(
         &layer,
-        &Up(report(slot, byte_stream::Event::WriteFinished))
+        &Up(report(slot, REPORT))
     ));
     call(&mut layer, Command::Unbind { binding });
     assert!(matches!(
         downs(&mut layer)[0],
         ToTransport::Tcp(streams::Command::Stream {
-            command: byte_stream::Command::Abort,
+            call: streams::Call::Abort,
             ..
         })
     ));
     let (other_binding, other) = bound(&mut layer, 1);
     opened(&mut layer, other, 3);
-    give(&mut layer, report(other, byte_stream::Event::WriteFinished));
+    give(&mut layer, report(other, REPORT));
     let _ = ups(&mut layer);
     assert_eq!(accept_one(&mut layer, other_binding).1.len(), 1);
 }
@@ -619,7 +625,7 @@ fn status_and_room_to_write_reach_the_connection() {
     assert!(
         matches!(one_up(&mut layer), Event::Writable { connection: c, room: 100 } if c == connection)
     );
-    on(&mut layer, connection, byte_stream::Command::Abort);
+    on(&mut layer, connection, streams::Call::Abort);
     call(&mut layer, Command::Status { connection });
     assert_eq!(
         refused(one_up(&mut layer)).1,
@@ -724,7 +730,7 @@ fn a_listen_record_named_after_its_unbind_is_closed() {
         downs(&mut layer)[..],
         [ToTransport::Tcp(streams::Command::Stream {
             slot: s,
-            command: byte_stream::Command::Close
+            call: streams::Call::Close
         })] if s == slot
     ));
     give(

@@ -21,12 +21,13 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_sockets
-/-- Trait implementation: [fictionet_engine_sockets::{impl fictionet_core::Wake for fictionet_engine_sockets::Sockets<R, H, L, E, P, F, B, D, M, I>}]
+/-- Trait implementation: [fictionet_engine_sockets::{impl fictionet_core::Wake for fictionet_engine_sockets::Sockets<R, H, L, E, P, F, B, D, M, I, X, G, C>}]
     Source: 'engines/sockets/src/lib.rs' -/
 @[reducible]
 def Sockets.Insts.Fictionet_coreWake (R : Type _) (H : Type _) (L : Type _) (E
   : Type _) (P : Type _) (F : Type _) (B : Type _) (D : Type _) (M : Type _) (I
-  : Type _) : fictionet_core.Wake (Sockets R H L E P F B D M I) := {
+  : Type _) (X : Type _) (G : Type _) (C : Type _) : fictionet_core.Wake
+  (Sockets R H L E P F B D M I X G C) := {
   wake := Sockets.Insts.Fictionet_coreWake.wake
 }
 

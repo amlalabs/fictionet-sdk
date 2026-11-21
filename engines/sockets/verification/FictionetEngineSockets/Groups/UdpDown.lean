@@ -44,26 +44,27 @@ inductive UdpDown (D : Type _) where
     Source: 'engines/sockets/src/lib.rs'
     Visibility: public -/
 @[discriminant isize]
-inductive ToTransport (E : Type _) (F : Type _) (B : Type _) (D : Type _) where
+inductive ToTransport (E : Type _) (F : Type _) (B : Type _) (D : Type _) (X :
+  Type _) where
 | Tcp :
-  fictionet_interface_streams.Command fictionet_core.pool.Id E F B →
-  ToTransport E F B D
-| Udp : UdpDown D → ToTransport E F B D
+  fictionet_interface_streams.Command fictionet_core.pool.Id E F B X →
+  ToTransport E F B D X
+| Udp : UdpDown D → ToTransport E F B D X
 
 /-- [fictionet_engine_sockets::Sockets]
     Source: 'engines/sockets/src/lib.rs'
     Visibility: public -/
 structure Sockets (R : Type _) (H : Type _) (L : Type _) (E : Type _) (P :
-  Type _) (F : Type _) (B : Type _) (D : Type _) (M : Type _) (I : Type _)
-  where
+  Type _) (F : Type _) (B : Type _) (D : Type _) (M : Type _) (I : Type _) (X :
+  Type _) (G : Type _) (C : Type _) where
   records : R
   held : H
   links : L
   awaiting : Option fictionet_core.pool.Id
   awaiting_last : Option fictionet_core.pool.Id
   up : fictionet_core.queue.Queue (fictionet_interface_sockets.Event E P F B D
-    M I) 4#usize
-  down : fictionet_core.queue.Queue (ToTransport E F B D) 4#usize
+    M I X G C) 4#usize
+  down : fictionet_core.queue.Queue (ToTransport E F B D X) 4#usize
   pending : fictionet_core.queue.Queue fictionet_core.pool.Id 8#usize
   ports : Option fictionet_core.pool.Id
   unbinding : Option fictionet_core.pool.Id
