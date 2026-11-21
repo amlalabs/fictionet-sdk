@@ -67,7 +67,7 @@ structure TcpConnection (B : Type _) (S : Type _) (R : Type _) (V : Type _)
   window : receive.Window R V
   peer : send.Scoreboard V
   ip : fictionet_core.queue.Queue (types.IpOutput B) IPQ
-  user : fictionet_core.queue.Queue (types.Notice B R) USERQ
+  user : fictionet_core.queue.Queue (types.Notice R) USERQ
   fx : Array (Option (rules.Fx B R)) 25#usize
   fx_len : Std.Usize
   deferred : Array (Option (types.Segment B)) DEFER

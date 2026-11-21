@@ -849,7 +849,6 @@ theorem receiveSegment_good (t : Tcb) (c : Choice) (p : Segment) (iss : Int) (ce
 
 theorem deliver_good (t : Tcb) (h : t.SendOut) : Good t (deliver t) := by
   unfold deliver
-  dsimp only
   split
   · split
     · exact Same.good h (by exact Same.rfl' rfl rfl rfl rfl rfl rfl) (by quiet_none)

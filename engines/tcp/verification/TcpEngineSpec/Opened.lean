@@ -341,9 +341,13 @@ theorem abort_opened (t : Tcb) (h : t.Opened) : (abort t).1.Opened := by
   unfold abort
   split <;> first | exact h | exact reject_opened t
 
+theorem consume_opened (t : Tcb) (count : Nat) (h : t.Opened) : (consume t count).1.Opened := by
+  unfold consume
+  dsimp only
+  repeat' (first | exact h | split)
+
 theorem deliver_opened (t : Tcb) (h : t.Opened) : (deliver t).1.Opened := by
   unfold deliver
-  dsimp only
   repeat' (first | exact h | split)
 
 theorem zeroWindowProbe_opened (t : Tcb) (h : t.Opened) : (zeroWindowProbe t).1.Opened := by
@@ -489,6 +493,7 @@ theorem stepCore_opened (t : Tcb) (c : Choice) (ev : Event) (h : t.Opened) :
     · exact reject_opened t
     · exact h
   | reset => exact abort_opened t h
+  | consumed count => exact consume_opened t count h
   | deliver => exact deliver_opened t h
   | dispatch count => exact dispatch_opened t c count h
   | poll => exact poll_opened t c h
@@ -839,9 +844,13 @@ theorem abort_unacked (t : Tcb) (h : t.Unacked) : (abort t).1.Unacked := by
   unfold abort
   split <;> first | exact h | exact reject_unacked t h
 
+theorem consume_unacked (t : Tcb) (count : Nat) (h : t.Unacked) : (consume t count).1.Unacked := by
+  unfold consume
+  dsimp only
+  repeat' (first | exact h | split)
+
 theorem deliver_unacked (t : Tcb) (h : t.Unacked) : (deliver t).1.Unacked := by
   unfold deliver
-  dsimp only
   repeat' (first | exact h | split)
 
 theorem zeroWindowProbe_unacked (t : Tcb) (h : t.Unacked) : (zeroWindowProbe t).1.Unacked := by
@@ -997,6 +1006,7 @@ theorem stepCore_unacked (t : Tcb) (c : Choice) (ev : Event) (wf : t.Wf) (h : t.
     · exact reject_unacked t h
     · exact h
   | reset => exact abort_unacked t h
+  | consumed count => exact consume_unacked t count h
   | deliver => exact deliver_unacked t h
   | dispatch count => exact dispatch_unacked t c count h
   | poll => exact poll_unacked t c h
@@ -1060,6 +1070,7 @@ theorem step_unacked (t : Tcb) (c : Choice) (time : Tick) (ev : Event) (wf : t.W
 #print axioms receiveSegment_opened
 #print axioms reject_opened
 #print axioms abort_opened
+#print axioms consume_opened
 #print axioms deliver_opened
 #print axioms zeroWindowProbe_opened
 #print axioms sendKeepAlive_opened
@@ -1105,6 +1116,7 @@ theorem step_unacked (t : Tcb) (c : Choice) (time : Tick) (ev : Event) (wf : t.W
 #print axioms receiveSegment_unacked
 #print axioms reject_unacked
 #print axioms abort_unacked
+#print axioms consume_unacked
 #print axioms deliver_unacked
 #print axioms zeroWindowProbe_unacked
 #print axioms sendKeepAlive_unacked
@@ -1301,9 +1313,13 @@ theorem abort_localMss (t : Tcb) : (abort t).1.localMss = t.localMss := by
   unfold abort
   split <;> rfl
 
+theorem consume_localMss (t : Tcb) (count : Nat) : (consume t count).1.localMss = t.localMss := by
+  unfold consume
+  dsimp only
+  repeat' (first | rfl | split)
+
 theorem deliver_localMss (t : Tcb) : (deliver t).1.localMss = t.localMss := by
   unfold deliver
-  dsimp only
   repeat' (first | rfl | split)
 
 theorem zeroWindowProbe_localMss (t : Tcb) :
@@ -1374,6 +1390,7 @@ theorem stepCore_localMss (t : Tcb) (c : Choice) (ev : Event) :
     | rw [receiveSegment_localMss]
     | rw [sendFin_localMss]
     | rw [abort_localMss]
+    | rw [consume_localMss]
     | rw [deliver_localMss]
     | rw [dispatch_localMss]
     | rw [poll_localMss]

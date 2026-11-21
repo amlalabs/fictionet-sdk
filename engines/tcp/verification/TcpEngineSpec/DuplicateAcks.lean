@@ -237,6 +237,12 @@ theorem receiveSegment_duplicateAcks (t : Tcb) (c : Choice) (p : Segment) (iss :
         takeTimestampSample_duplicateAcks]; exact Nat.le_succ _)
     | split)
 
+theorem consume_duplicateAcks (t : Tcb) (count : Nat) :
+    (consume t count).1.congestion.duplicateAcks = t.congestion.duplicateAcks := by
+  unfold consume
+  try dsimp only
+  repeat' (first | rfl | split)
+
 theorem deliver_duplicateAcks (t : Tcb) :
     (deliver t).1.congestion.duplicateAcks = t.congestion.duplicateAcks := by
   unfold deliver
@@ -347,7 +353,7 @@ theorem stepCore_duplicateAcks (t : Tcb) (c : Choice) (ev : Event) :
     exact (poll_duplicateAcks t c).trans (Nat.le_succ _)
   all_goals simp only [stepCore, quiet, holdAcks_duplicateAcks,
     dispatch_duplicateAcks, abort_duplicateAcks,
-    deliver_duplicateAcks, receiveIcmp_duplicateAcks,
+    consume_duplicateAcks, deliver_duplicateAcks, receiveIcmp_duplicateAcks,
     updatePath_duplicateAcks, flush_duplicateAcks]
   all_goals repeat' (first
     | exact Nat.le_succ _

@@ -517,7 +517,6 @@ pub struct Tcb {
     pub challenge_interval: u64,
     pub send_capacity: u64,
     pub receive_capacity: u64,
-    pub delivery_limit: u64,
     pub local_mss: u64,
     pub mms_r: u64,
     pub send_fraction: (u64, u64),
