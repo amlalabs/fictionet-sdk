@@ -13,7 +13,9 @@ use fictionet_core::TimerTable;
 use fictionet_core::rtt::{Tcp as Estimator, TcpConfig};
 use fictionet_core::serial;
 
-use crate::types::{Route, State};
+use fictionet_core::net::Address;
+
+use crate::types::{Route, State, Threshold};
 
 /// Where the receiving side's positions start: the spec's positions plus
 /// this.
@@ -79,7 +81,7 @@ pub fn lift_seq(base: u64, s: u32) -> u64 {
 
 /// RFC 9293 section 3.4 (`TcpSpec.liftSeq`, exactly): the position of `s`
 /// nearest `base`, signed, from core's serial displacement (RFC 1982); half
-/// a cycle away (no displacement) counts as below. Below 0 only for a
+/// a cycle away (no displacement) counts as below. FromIp 0 only for a
 /// `base` within half a cycle of 0, where `lift_seq` stops at 0.
 pub fn lift_signed(base: u64, s: u32) -> i128 {
     let d = match serial::signed_distance::<32>(wire(base) as u64, s as u64) {
@@ -105,15 +107,14 @@ pub fn in_window(next: u64, window: u64, position: u64) -> bool {
 
 /// Rows of the timer table: every deadline the spec services by polling
 /// except R2, whose service depends on R1 (`TcpSpec.deadlines`).
-pub const PENDING: usize = 0;
-pub const APPLICATION: usize = 1;
-pub const TIME_WAIT: usize = 2;
-pub const RETRANSMIT: usize = 3;
-pub const ACK_DUE: usize = 4;
-pub const PROBE: usize = 5;
-pub const OVERRIDE: usize = 6;
-pub const KEEP: usize = 7;
-pub const TIMERS: usize = 8;
+pub const APPLICATION: usize = 0;
+pub const TIME_WAIT: usize = 1;
+pub const RETRANSMIT: usize = 2;
+pub const ACK_DUE: usize = 3;
+pub const PROBE: usize = 4;
+pub const OVERRIDE: usize = 5;
+pub const KEEP: usize = 6;
+pub const TIMERS: usize = 7;
 
 /// RFC 5681 sections 2 and 3 (`TcpSpec.Congestion`), in octets.
 #[derive(Clone, Copy)]
@@ -321,7 +322,7 @@ pub fn synchronized(s: State) -> bool {
         | State::Closing
         | State::LastAck
         | State::TimeWait => true,
-        State::Closed | State::Pending | State::Listen | State::SynSent => false,
+        State::Closed | State::Listen | State::SynSent => false,
     }
 }
 
@@ -344,7 +345,7 @@ pub fn readable(s: State) -> bool {
 /// RFC 9293 section 3.3.2 (`TcpSpec.holdsSequence`).
 pub fn holds_sequence(s: State) -> bool {
     match s {
-        State::Closed | State::Pending | State::Listen => false,
+        State::Closed | State::Listen => false,
         _ => true,
     }
 }
@@ -494,11 +495,13 @@ pub struct Tcb {
     pub source_route: Option<Route>,
     // Settings (`TcpSpec.ValidConfig`), and the ones commands change.
     pub nagle: bool,
-    pub hold_window: bool,
     pub keep_alive: bool,
     pub report_errors: bool,
     pub report_delivery: bool,
     pub route_from_user: bool,
+    /// The local address the OPEN named, IP selected or the peer's
+    /// segments were addressed to (RFC 9293 section 3.9.1.1, MUST-45).
+    pub local_address: Option<Address>,
     pub byte_counting: bool,
     pub ipv6: bool,
     pub scale_enabled: bool,
@@ -511,8 +514,8 @@ pub struct Tcb {
     pub offered_scale: u8,
     pub override_timeout: u64,
     pub r1: u64,
-    pub r2: Option<u64>,
-    pub r2_syn: u64,
+    pub r2: Option<Threshold>,
+    pub r2_syn: Option<Threshold>,
     pub challenge_limit: u64,
     pub challenge_interval: u64,
     pub send_capacity: u64,

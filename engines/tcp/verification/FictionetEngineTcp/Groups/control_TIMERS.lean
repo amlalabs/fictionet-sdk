@@ -21,6 +21,6 @@ namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::control::TIMERS]
     Source: 'engines/tcp/src/control.rs'
     Visibility: public -/
-@[global_simps, irreducible] def control.TIMERS : Std.Usize := 8#usize
+@[global_simps, irreducible] def control.TIMERS : Std.Usize := 7#usize
 
 end fictionet_engine_tcp

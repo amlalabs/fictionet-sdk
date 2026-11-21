@@ -73,12 +73,7 @@ def host.Tcp.closed
             corecloneCloneInst coreconvertAsRefRSliceU8Inst
             coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
             coreconvertAsMutVSliceU64Inst WorldInst MemoryInst self pair
-        let i ← lift (core.convert.num.FromU64U32.from core.num.U32.MAX)
-        let limit ←
-          if path.path_mtu > i
-          then ok core.num.U32.MAX
-          else ok (UScalar.cast .U32 path.path_mtu)
-        let i1 ← host.receiver_default path.ipv6
+        let i ← host.receiver_default path.ipv6
         ok
           {
             self
@@ -87,17 +82,19 @@ def host.Tcp.closed
                 (some
                   (host.IpOutput.Send
                   pair
-                  (types.IpOutput.Send
+                  (types.ToIp.Segment
+                  segment
+                  false
+                  true
                   {
-                    segment,
                     diffserv := 0#u8,
                     ttl := self.config.ttl,
                     source_route := incoming.arrival.return_route,
-                    ecn := 0#u8,
-                    path_mtu_limit := limit
+                    rcv_buff := 0#u32,
+                    rcv_user := 0#u32
                   })
                   0#u8
-                  i1))
+                  i))
           }
   else ok self
 

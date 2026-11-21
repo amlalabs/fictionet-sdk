@@ -10,6 +10,7 @@ public import FictionetEngineTcp.Groups.host_World
 public import FictionetEngineTcp.Groups.host_Incoming
 public import FictionetEngineTcp.Groups.host_DropReason
 public import FictionetEngineTcp.Groups.receive_Window
+public import FictionetEngineTcp.Groups.host_path_mtu
 public import FictionetEngineTcp.Groups.host_Tcp_drop
 public import FictionetEngineTcp.Groups.host_Tcp_retired
 public import FictionetEngineTcp.Groups.TcpConnection_diffserv
@@ -67,13 +68,14 @@ def host.Tcp.ip_input_loop
       if b
       then
         do
+        let fi ← host.path_mtu B destination mtu
         let (b1, self2) ←
           host.Tcp.below fictionet_coreendpointsIpInst
             coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
             corecloneCloneInst coreconvertAsRefRSliceU8Inst
             coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
             coreconvertAsMutVSliceU64Inst WorldInst MemoryInst self «at» now
-            (types.Below.PathMtu mtu)
+            fi
         let t ←
           if b1
           then ok self2
@@ -143,7 +145,7 @@ def host.Tcp.ip_input
           corecloneCloneInst coreconvertAsRefRSliceU8Inst
           coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
           coreconvertAsMutVSliceU64Inst WorldInst MemoryInst self1 «at» now
-          (types.Below.Icmp error)
+          (types.FromIp.Icmp error)
       if b
       then ok self2
       else

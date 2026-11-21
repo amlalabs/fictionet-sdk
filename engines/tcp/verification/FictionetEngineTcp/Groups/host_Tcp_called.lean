@@ -13,7 +13,7 @@ public import FictionetEngineTcp.Groups.host_Memory
 public import FictionetEngineTcp.Groups.host_World
 public import FictionetEngineTcp.Groups.host_Keyed
 public import FictionetEngineTcp.Groups.Config
-public import FictionetEngineTcp.Groups.types_Command
+public import FictionetEngineTcp.Groups.types_UserCall
 public import FictionetEngineTcp.Groups.host_CallError
 public import FictionetEngineTcp.Groups.host_IpOutput
 public import FictionetEngineTcp.Groups.host_Config
@@ -85,7 +85,7 @@ def host.Tcp.offer
   (MemoryInst : host.Memory W R V)
   (self : host.Tcp P B R V W N M H SENT IPQ USERQ DEFER) («at» : Std.Usize)
   (now : fictionet_core.Time) (pair : host.SocketPair)
-  (call : types.Command B R) :
+  (call : types.UserCall B R) :
   Result (host.Tcp P B R V W N M H SENT IPQ USERQ DEFER)
   := do
   let b ←
@@ -140,7 +140,7 @@ def host.Tcp.call
   (MemoryInst : host.Memory W R V)
   (self : host.Tcp P B R V W N M H SENT IPQ USERQ DEFER)
   (now : fictionet_core.Time) (pair : host.SocketPair)
-  (call : types.Command B R) :
+  (call : types.UserCall B R) :
   Result (host.Tcp P B R V W N M H SENT IPQ USERQ DEFER)
   := do
   let b ← host.connection_call call
@@ -171,28 +171,22 @@ def host.Tcp.call
       then
         let b2 ←
           match call with
-          | types.Command.ActiveOpen _ _ _ => ok false
-          | types.Command.PassiveOpen _ _ => ok false
-          | types.Command.Request _ _ _ _ => ok false
-          | types.Command.Accept => ok false
-          | types.Command.Reject => ok false
-          | types.Command.Write _ _ => ok false
-          | types.Command.Close => ok false
-          | types.Command.Abort => ok true
-          | types.Command.SetNagle _ => ok false
-          | types.Command.SetThresholds _ _ => ok false
-          | types.Command.SetSynTimeout _ => ok false
-          | types.Command.SetUserTimeout _ => ok false
-          | types.Command.HoldWindow _ => ok false
-          | types.Command.SetKeepAlive _ _ _ _ => ok false
-          | types.Command.SetReports _ => ok false
-          | types.Command.SetDiffserv _ => ok false
-          | types.Command.SetTtl _ => ok false
-          | types.Command.SetSourceRoute _ => ok false
-          | types.Command.Status => ok false
-          | types.Command.UrgentStatus => ok false
-          | types.Command.Recover => ok false
-          | types.Command.Consumed _ => ok false
+          | types.UserCall.OpenActive _ _ _ _ _ => ok false
+          | types.UserCall.OpenPassive _ _ _ => ok false
+          | types.UserCall.Send _ _ _ => ok false
+          | types.UserCall.Receive _ => ok false
+          | types.UserCall.Close => ok false
+          | types.UserCall.Abort => ok true
+          | types.UserCall.SetNagle _ => ok false
+          | types.UserCall.SetR2 _ => ok false
+          | types.UserCall.SetR2Syn _ => ok false
+          | types.UserCall.SetUserTimeout _ => ok false
+          | types.UserCall.SetKeepAlive _ _ => ok false
+          | types.UserCall.SetReports _ => ok false
+          | types.UserCall.SetDiffserv _ => ok false
+          | types.UserCall.SetTtl _ => ok false
+          | types.UserCall.Status => ok false
+          | types.UserCall.UrgentQuery => ok false
         if b2
         then
           let (_, self2) ←
@@ -244,7 +238,7 @@ def host.Tcp.again
   core.convert.AsMut V (Slice Std.U64)) (WorldInst : host.World W B)
   (MemoryInst : host.Memory W R V)
   (self : host.Tcp P B R V W N M H SENT IPQ USERQ DEFER) («at» : Std.Usize)
-  (now : fictionet_core.Time) (call : types.Command B R) :
+  (now : fictionet_core.Time) (call : types.UserCall B R) :
   Result (host.Tcp P B R V W N M H SENT IPQ USERQ DEFER)
   := do
   let o ←
@@ -304,7 +298,7 @@ def host.Tcp.retry_loop
   Result (P × host.Config × (host.Settings W) ×
     (fictionet_core.endpoints.Endpoints host.Listener N) ×
     (fictionet_core.table.Table host.SocketPair (host.Row (TcpConnection B
-    (host.Keyed W) R V SENT IPQ USERQ DEFER) (types.Command B R)) M) ×
+    (host.Keyed W) R V SENT IPQ USERQ DEFER) (types.UserCall B R)) M) ×
     (host.index.Hashed H) × (Array Std.U8 32#usize) × (Array Std.U8 32#usize)
     × Std.U32 × (Option host.Answer) × (Option (host.IpOutput B)) × Bool ×
     (Option fictionet_core.endpoints.Advice) × Std.Usize × (Option

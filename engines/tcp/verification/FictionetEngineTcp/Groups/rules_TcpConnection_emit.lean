@@ -6,7 +6,7 @@ public import FictionetEngineTcp.Groups.control_sub0
 public import FictionetEngineTcp.Groups.control_Timed
 public import FictionetEngineTcp.Groups.control_idle_restart
 public import FictionetEngineTcp.Groups.types_State
-public import FictionetEngineTcp.Groups.control_Tcb
+public import FictionetEngineTcp.Groups.types_Threshold
 public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.rules_Fx
 public import FictionetEngineTcp.Groups.receive_Window
@@ -83,7 +83,6 @@ def rules.TcpConnection.send_fin
     let s ←
       match self.tcb.state with
       | types.State.Closed => ok types.State.FinWaitOne
-      | types.State.Pending => ok types.State.FinWaitOne
       | types.State.Listen => ok types.State.FinWaitOne
       | types.State.SynSent => ok types.State.FinWaitOne
       | types.State.SynReceived => ok types.State.FinWaitOne

@@ -45,18 +45,26 @@ def codec.Codec.Insts.Fictionet_coreSMUpFromIp.step
     | some u =>
       let (p, up) ←
         match u with
-        | codec.FromIp.Segment arrival =>
+        | codec.FromIp.Segment arrival more =>
           do
           let up1 ←
             codec.arrived coreconvertAsRefBSliceU8Inst self.pair.network
-              arrival
+              arrival more
           ok (self.pair, up1)
         | codec.FromIp.Icmp error =>
-          ok (self.pair, some (types.Below.Icmp error.message))
-        | codec.FromIp.PathMtu mtu =>
-          ok (self.pair, some (types.Below.PathMtu mtu))
-        | codec.FromIp.ProbePath size =>
-          ok (self.pair, some (types.Below.ProbePath size))
+          ok (self.pair, some (types.FromIp.Icmp error.message))
+        | codec.FromIp.PathMtuReduced limit =>
+          ok (self.pair, some (types.FromIp.PathMtuReduced limit))
+        | codec.FromIp.PathMtuConfirmed limit =>
+          ok (self.pair, some (types.FromIp.PathMtuConfirmed limit))
+        | codec.FromIp.PathProbeRequested seq limit =>
+          ok (self.pair, some (types.FromIp.PathProbeRequested seq limit))
+        | codec.FromIp.InterfaceMtus mtus len =>
+          ok (self.pair, some (types.FromIp.InterfaceMtus mtus len))
+        | codec.FromIp.SourceSelected address =>
+          ok (self.pair, some (types.FromIp.SourceSelected address))
+        | codec.FromIp.MemoryLost =>
+          ok (self.pair, some types.FromIp.MemoryLost)
       match up with
       | none => ok (some now, { self with pair := p }, inputs1)
       | some below =>

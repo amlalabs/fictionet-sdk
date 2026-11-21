@@ -10,6 +10,7 @@ public import FictionetEngineTcp.Groups.host_World
 public import FictionetEngineTcp.Groups.host_Incoming
 public import FictionetEngineTcp.Groups.host_DropReason
 public import FictionetEngineTcp.Groups.receive_Window
+public import FictionetEngineTcp.Groups.host_received
 public import FictionetEngineTcp.Groups.host_Tcp_drop
 public import FictionetEngineTcp.Groups.host_Tcp_retired
 public import FictionetEngineTcp.Groups.rules_valid_envelope
@@ -129,13 +130,15 @@ def host.Tcp.receive
               coreconvertAsMutVSliceU64Inst WorldInst MemoryInst self1 now
               «at» { incoming with arrival := a }
         | some «at» =>
+          let rm ←
+            host.received coreconvertAsRefBSliceU8Inst incoming.destination
           let (b4, self2) ←
             host.Tcp.below fictionet_coreendpointsIpInst
               coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
               corecloneCloneInst coreconvertAsRefRSliceU8Inst
               coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
               coreconvertAsMutVSliceU64Inst WorldInst MemoryInst self1 «at»
-              now (types.Below.Segment a)
+              now (types.FromIp.Segment a rm)
           if b4
           then ok self2
           else

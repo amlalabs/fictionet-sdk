@@ -8,7 +8,7 @@ public import FictionetEngineTcp.Groups.control_sub0
 public import FictionetEngineTcp.Groups.control_RETRANSMIT
 public import FictionetEngineTcp.Groups.control_Choice
 public import FictionetEngineTcp.Groups.control_congestion_timeout
-public import FictionetEngineTcp.Groups.control_Tcb
+public import FictionetEngineTcp.Groups.types_Threshold
 public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.send_Sent
 public import FictionetEngineTcp.Groups.receive_Window
@@ -118,8 +118,7 @@ def rules.TcpConnection.retransmit_head
             with
             len := i3,
             fin := (s.fin && (i4 <= budget)),
-            psh := (s.psh && (s.len <= budget)),
-            probe_mtu := none
+            psh := (s.psh && (s.len <= budget))
         }
     if i5 = 0#u64
     then ok self
@@ -154,7 +153,6 @@ def rules.TcpConnection.retransmit_head
               psh := b1,
               sent_at := self.tcb.now,
               transmissions := i7,
-              probe_mtu := none,
               ts := o1
           }
       let part_end ←
@@ -164,8 +162,7 @@ def rules.TcpConnection.retransmit_head
               with
               len := i3,
               fin := (s.fin && (i4 <= budget)),
-              psh := (s.psh && (s.len <= budget)),
-              probe_mtu := none
+              psh := (s.psh && (s.len <= budget))
           }
       let (sr3, o2) ←
         match self.tcb.timing with
@@ -194,8 +191,7 @@ def rules.TcpConnection.retransmit_head
               with
               len := i3,
               fin := (s.fin && (i4 <= budget)),
-              psh := (s.psh && (s.len <= budget)),
-              probe_mtu := none
+              psh := (s.psh && (s.len <= budget))
           }
       rules.TcpConnection.emit coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst

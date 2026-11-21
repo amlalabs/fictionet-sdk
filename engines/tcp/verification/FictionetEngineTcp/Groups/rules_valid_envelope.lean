@@ -5,17 +5,14 @@ public import FictionetProtoTcp.Groups.tcp_flags_SYN
 public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.control_KEEP
 public import FictionetEngineTcp.Groups.types_State
-public import FictionetEngineTcp.Groups.control_Tcb
+public import FictionetEngineTcp.Groups.types_Threshold
 public import FictionetEngineTcp.Groups.types_Services
-public import FictionetEngineTcp.Groups.types_Error
 public import FictionetEngineTcp.Groups.receive_Window
-public import FictionetEngineTcp.Groups.rules_FX
 public import FictionetEngineTcp.Groups.rules_has
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
 public import FictionetEngineTcp.Groups.rules_HOLD_KEEP
 public import FictionetEngineTcp.Groups.rules_TcpConnection_quiet
 public import FictionetEngineTcp.Groups.rules_TcpConnection_update_path
-public import FictionetEngineTcp.Groups.rules_syn_scale
 public import FictionetEngineTcp.Groups.rules_syn_state
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -84,36 +81,23 @@ def rules.TcpConnection.segment
           coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
           { self with tcb := { self.tcb with source_route := o } }
           self.tcb.path_mtu
-      let o1 ← rules.syn_scale arrival.segment
-      let self2 ←
-        match o1 with
-        | none => ok self1
-        | some shift =>
-          if shift > 14#u8
-          then
-            rules.TcpConnection.tell coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-              coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-              coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self1
-              (types.Notice.ScaleClamped shift)
-          else ok self1
-      let (refresh, self3) ←
+      let (refresh, self2) ←
         rules.TcpConnection.receive_segment coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
           coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-          coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self2
+          coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self1
           arrival.segment arrival.ce
       let t ←
         control.Tcb.set_deadline
-          { self3.tcb with keep_probes := 0#u64, last_received := self3.tcb.now
+          { self2.tcb with keep_probes := 0#u64, last_received := self2.tcb.now
           } control.KEEP none
-      let self4 ←
+      let self3 ←
         rules.TcpConnection.hold_acks coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
           coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
           coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
-          { self3 with tcb := t } arrival.more
-      ok (refresh, self4)
+          { self2 with tcb := t } arrival.more
+      ok (refresh, self3)
     else
       let self1 ←
         rules.TcpConnection.hold_acks coreconvertAsRefBSliceU8Inst

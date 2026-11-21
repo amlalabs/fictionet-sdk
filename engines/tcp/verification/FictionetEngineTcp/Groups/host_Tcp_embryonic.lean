@@ -9,7 +9,7 @@ public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.host_Memory
 public import FictionetEngineTcp.Groups.host_World
 public import FictionetEngineTcp.Groups.host_Keyed_Insts_Fictionet_engine_tcpTypesServices_iss
-public import FictionetEngineTcp.Groups.types_Command
+public import FictionetEngineTcp.Groups.types_UserCall
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.TcpConnection_state
 public import FictionetEngineTcp.Groups.TcpConnection_room_above
@@ -66,7 +66,6 @@ def host.Tcp.embryonic
     let b1 ←
       match s with
       | types.State.Closed => ok false
-      | types.State.Pending => ok false
       | types.State.Listen => ok false
       | types.State.SynSent => ok false
       | types.State.SynReceived => ok true
@@ -118,7 +117,7 @@ def host.Tcp.unbind_loop
             corecloneCloneInst coreconvertAsRefRSliceU8Inst
             coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
             coreconvertAsMutVSliceU64Inst WorldInst MemoryInst self «at» now
-            types.Command.Abort
+            types.UserCall.Abort
         let b2 := core.option.Option.is_some o
         let b3 ← if b2
                    then ok false

@@ -7,9 +7,9 @@ public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.control_min64
 public import FictionetEngineTcp.Groups.control_in_window
 public import FictionetEngineTcp.Groups.types_State
-public import FictionetEngineTcp.Groups.control_Tcb
+public import FictionetEngineTcp.Groups.types_Threshold
 public import FictionetEngineTcp.Groups.types_Services
-public import FictionetEngineTcp.Groups.types_Error
+public import FictionetEngineTcp.Groups.types_Report
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.receive_Window_impl_ready
 public import FictionetEngineTcp.Groups.rules_FX
@@ -108,12 +108,12 @@ def rules.TcpConnection.receive_fin
     if (i3 = 0#u64) && (¬ self.tcb.end_sent)
     then
       let self2 ←
-        rules.TcpConnection.tell coreconvertAsRefBSliceU8Inst
+        rules.TcpConnection.report coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
           coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
           coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
           { self1 with tcb := { self1.tcb with end_sent := true } }
-          types.Notice.EndOfStream
+          types.Report.ConnectionClosing
       ok (rules.AckNeed.Immediate, self2)
     else ok (rules.AckNeed.Immediate, self1)
   else

@@ -24,7 +24,6 @@ namespace fictionet_engine_tcp
 @[discriminant isize]
 inductive types.State where
 | Closed : types.State
-| Pending : types.State
 | Listen : types.State
 | SynSent : types.State
 | SynReceived : types.State
@@ -42,7 +41,6 @@ inductive types.State where
 def control.synchronized (s : types.State) : Result Bool := do
   match s with
   | types.State.Closed => ok false
-  | types.State.Pending => ok false
   | types.State.Listen => ok false
   | types.State.SynSent => ok false
   | types.State.SynReceived => ok true
@@ -60,7 +58,6 @@ def control.synchronized (s : types.State) : Result Bool := do
 def control.writable (s : types.State) : Result Bool := do
   match s with
   | types.State.Closed => ok false
-  | types.State.Pending => ok false
   | types.State.Listen => ok false
   | types.State.SynSent => ok true
   | types.State.SynReceived => ok true
@@ -78,7 +75,6 @@ def control.writable (s : types.State) : Result Bool := do
 def control.readable (s : types.State) : Result Bool := do
   match s with
   | types.State.Closed => ok false
-  | types.State.Pending => ok false
   | types.State.Listen => ok false
   | types.State.SynSent => ok false
   | types.State.SynReceived => ok false
@@ -96,7 +92,6 @@ def control.readable (s : types.State) : Result Bool := do
 def control.holds_sequence (s : types.State) : Result Bool := do
   match s with
   | types.State.Closed => ok false
-  | types.State.Pending => ok false
   | types.State.Listen => ok false
   | types.State.SynSent => ok true
   | types.State.SynReceived => ok true

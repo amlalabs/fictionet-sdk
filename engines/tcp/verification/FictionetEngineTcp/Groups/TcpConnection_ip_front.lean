@@ -47,7 +47,7 @@ def TcpConnection.ip_front
   (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
   (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
   (self : TcpConnection B S R V SENT IPQ USERQ DEFER) :
-  Result (Option (types.IpOutput B))
+  Result (Option (types.ToIp B))
   := do
   fictionet_core.queue.Queue.get self.ip 0#usize
 

@@ -26,24 +26,15 @@ namespace fictionet_engine_tcp
     Source: 'engines/tcp/src/host/mod.rs' -/
 def host.request_text
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (request : types.IpOutput B) :
+  Std.U8)) (request : types.ToIp B) :
   Result ((Slice Std.U8) × (Slice Std.U8))
   := do
   match request with
-  | types.IpOutput.Send out =>
-    let s ←
-      types.Payload.bytes coreconvertAsRefBSliceU8Inst out.segment.payload
+  | types.ToIp.Segment segment _ _ _ =>
+    let s ← types.Payload.bytes coreconvertAsRefBSliceU8Inst segment.payload
     let s1 ← lift (Array.to_slice (Std.Array.empty Std.U8))
     ok (s, s1)
-  | types.IpOutput.NegativeAdvice =>
-    let s ← lift (Array.to_slice (Std.Array.empty Std.U8))
-    let s1 ← lift (Array.to_slice (Std.Array.empty Std.U8))
-    ok (s, s1)
-  | types.IpOutput.DiscoverPath =>
-    let s ← lift (Array.to_slice (Std.Array.empty Std.U8))
-    let s1 ← lift (Array.to_slice (Std.Array.empty Std.U8))
-    ok (s, s1)
-  | types.IpOutput.PathAck _ =>
+  | types.ToIp.NegativeAdvice =>
     let s ← lift (Array.to_slice (Std.Array.empty Std.U8))
     let s1 ← lift (Array.to_slice (Std.Array.empty Std.U8))
     ok (s, s1)

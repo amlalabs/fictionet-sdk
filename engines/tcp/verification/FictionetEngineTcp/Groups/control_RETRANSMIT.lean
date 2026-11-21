@@ -21,6 +21,6 @@ namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::control::RETRANSMIT]
     Source: 'engines/tcp/src/control.rs'
     Visibility: public -/
-@[global_simps, irreducible] def control.RETRANSMIT : Std.Usize := 3#usize
+@[global_simps, irreducible] def control.RETRANSMIT : Std.Usize := 2#usize
 
 end fictionet_engine_tcp

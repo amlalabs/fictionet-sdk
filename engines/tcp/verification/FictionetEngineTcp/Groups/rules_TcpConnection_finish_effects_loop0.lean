@@ -7,9 +7,9 @@ public import FictionetProtoTcp.Groups.tcp_flags_ACK
 public import FictionetProtoTcp.Groups.tcp_flags_RST
 public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.control_Choice
-public import FictionetEngineTcp.Groups.control_Tcb
+public import FictionetEngineTcp.Groups.types_Threshold
 public import FictionetEngineTcp.Groups.types_Services
-public import FictionetEngineTcp.Groups.types_Error
+public import FictionetEngineTcp.Groups.types_Report
 public import FictionetEngineTcp.Groups.send_Scoreboard
 public import FictionetEngineTcp.Groups.send_Sent
 public import FictionetEngineTcp.Groups.send_SendBuffer
@@ -17,7 +17,7 @@ public import FictionetEngineTcp.Groups.rules_Fx
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.rules_Before
 public import FictionetEngineTcp.Groups.rules_has
-public import FictionetEngineTcp.Groups.send_SentRing_scan_probe_loop
+public import FictionetEngineTcp.Groups.send_SentRing_slot
 public import FictionetEngineTcp.Groups.rules_TcpConnection_decorate_ack
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -51,8 +51,8 @@ def rules.TcpConnection.finish_effects_loop0
   (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
   (t : control.Tcb) (i : Std.U64) (sr : send.SentRing SENT)
   (sb : send.SendBuffer R) (w : receive.Window R V) (s : send.Scoreboard V)
-  (q : fictionet_core.queue.Queue (types.IpOutput B) IPQ)
-  (q1 : fictionet_core.queue.Queue (types.Notice R) USERQ)
+  (q : fictionet_core.queue.Queue (types.ToIp B) IPQ)
+  (q1 : fictionet_core.queue.Queue (types.ToUser R) USERQ)
   (a : Array (Option (rules.Fx B R)) 25#usize) (i1 : Std.Usize)
   (a1 : Array (Option (types.Segment B)) DEFER) (i2 : Std.Usize)
   (i3 : Std.Usize) (o : Option (types.Segment B)) (o1 : Option control.Saved)
@@ -116,8 +116,8 @@ def rules.TcpConnection.finish_effects_loop1
   (acked : Bool) (k : Std.Usize) :
   Result (control.Tcb × Std.U64 × (send.SentRing SENT) × (send.SendBuffer R)
     × (receive.Window R V) × (send.Scoreboard V) ×
-    (fictionet_core.queue.Queue (types.IpOutput B) IPQ) ×
-    (fictionet_core.queue.Queue (types.Notice R) USERQ) × (Array (Option
+    (fictionet_core.queue.Queue (types.ToIp B) IPQ) ×
+    (fictionet_core.queue.Queue (types.ToUser R) USERQ) × (Array (Option
     (rules.Fx B R)) 25#usize) × Std.Usize × (Array (Option (types.Segment B))
     DEFER) × Std.Usize × Std.Usize × (Option (types.Segment B)) × (Option
     control.Saved) × (Option Std.U64) × S × control.Choice × Std.Usize ×
@@ -184,8 +184,8 @@ def rules.TcpConnection.finish_effects_loop2
   (piggyback : Bool) (acked : Bool) (j : Std.Usize) :
   Result (control.Tcb × Std.U64 × (send.SentRing SENT) × (send.SendBuffer R)
     × (receive.Window R V) × (send.Scoreboard V) ×
-    (fictionet_core.queue.Queue (types.IpOutput B) IPQ) ×
-    (fictionet_core.queue.Queue (types.Notice R) USERQ) × (Array (Option
+    (fictionet_core.queue.Queue (types.ToIp B) IPQ) ×
+    (fictionet_core.queue.Queue (types.ToUser R) USERQ) × (Array (Option
     (rules.Fx B R)) 25#usize) × (Array (Option (types.Segment B)) DEFER) ×
     Std.Usize × Std.Usize × (Option (types.Segment B)) × (Option
     control.Saved) × (Option Std.U64) × S × control.Choice × Std.Usize ×
@@ -227,7 +227,7 @@ def rules.TcpConnection.finish_effects_loop2
                 coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
                 coreconvertAsMutVSliceU64Inst self2 before p1
             ok (self3, acked2)
-        | rules.Fx.Notice n =>
+        | rules.Fx.ToUser n =>
           do
           let (_, q) ← fictionet_core.queue.Queue.push self.user n
           let a := index_mut_back o1
@@ -235,21 +235,7 @@ def rules.TcpConnection.finish_effects_loop2
         | rules.Fx.NegativeAdvice =>
           do
           let (_, q) ←
-            fictionet_core.queue.Queue.push self.ip
-              types.IpOutput.NegativeAdvice
-          let a := index_mut_back o1
-          ok ({ self with ip := q, fx := a }, acked)
-        | rules.Fx.PathDiscovery =>
-          do
-          let (_, q) ←
-            fictionet_core.queue.Queue.push self.ip types.IpOutput.DiscoverPath
-          let a := index_mut_back o1
-          ok ({ self with ip := q, fx := a }, acked)
-        | rules.Fx.PathAck ack =>
-          do
-          let (_, q) ←
-            fictionet_core.queue.Queue.push self.ip (types.IpOutput.PathAck
-              ack)
+            fictionet_core.queue.Queue.push self.ip types.ToIp.NegativeAdvice
           let a := index_mut_back o1
           ok ({ self with ip := q, fx := a }, acked)
     let j1 ← j + 1#usize

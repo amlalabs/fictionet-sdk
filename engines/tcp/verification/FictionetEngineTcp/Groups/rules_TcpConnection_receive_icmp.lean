@@ -3,20 +3,22 @@ module
 public import Aeneas
 public import FictionetEngineTcp.Groups.types_IcmpError
 public import FictionetEngineTcp.Groups.types_SackBlock
+public import FictionetEngineTcp.Groups.control_wire
 public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.types_Services
-public import FictionetEngineTcp.Groups.types_Error
-public import FictionetEngineTcp.Groups.rules_Fx
+public import FictionetEngineTcp.Groups.types_Report
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.rules_FX
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
 public import FictionetEngineTcp.Groups.rules_TcpConnection_flush
-public import FictionetEngineTcp.Groups.rules_TcpConnection_fail
 public import FictionetEngineTcp.Groups.types_Payload_normalize_bounds
 public import FictionetEngineTcp.Groups.rules_TcpConnection_update_path
 public import FictionetEngineTcp.Groups.rules_valid_envelope
+public import FictionetEngineTcp.Groups.types_MAX_MTUS
+public import FictionetEngineTcp.Groups.rules_TcpConnection_path_of
+public import FictionetEngineTcp.Groups.rules_TcpConnection_addressed
+public import FictionetEngineTcp.Groups.rules_TcpConnection_memory_lost
 public import FictionetEngineTcp.Groups.rules_TcpConnection_mtu_valid
-public import FictionetEngineTcp.Groups.rules_TcpConnection_probe_path_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -75,30 +77,24 @@ def rules.TcpConnection.receive_icmp
   else
     if too_big
     then
-      let self1 ←
-        if self.tcb.report_errors
-        then
-          rules.TcpConnection.tell coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-            coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-            coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
-            (types.Notice.IcmpReport e)
-        else ok self
-      rules.TcpConnection.push_fx coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self1
-        rules.Fx.PathDiscovery
+      if self.tcb.report_errors
+      then
+        rules.TcpConnection.report coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+          coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+          coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
+          (types.Report.Icmp e)
+      else ok self
     else
       if soft
       then
         if self.tcb.report_errors
         then
-          rules.TcpConnection.tell coreconvertAsRefBSliceU8Inst
+          rules.TcpConnection.report coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
             coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
             coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
-            (types.Notice.IcmpReport e)
+            (types.Report.Icmp e)
         else ok self
       else
         if hard
@@ -112,23 +108,17 @@ def rules.TcpConnection.receive_icmp
           let self2 ←
             if self.tcb.report_errors
             then
-              rules.TcpConnection.tell coreconvertAsRefBSliceU8Inst
+              rules.TcpConnection.report coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst corecloneCloneInst
                 typesServicesInst coreconvertAsRefRSliceU8Inst
                 coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
-                coreconvertAsMutVSliceU64Inst self1 (types.Notice.IcmpReport e)
+                coreconvertAsMutVSliceU64Inst self1 (types.Report.Icmp e)
             else ok self1
-          let self3 ←
-            rules.TcpConnection.fail coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-              coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-              coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self2
-              types.Error.Refused
-          rules.TcpConnection.tell coreconvertAsRefBSliceU8Inst
+          rules.TcpConnection.report coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
             coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-            coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self3
-            types.Notice.Reset
+            coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self2
+            types.Report.Aborted
         else ok self
 
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::below_core]:
@@ -143,57 +133,108 @@ def rules.TcpConnection.below_core
   (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
   (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
   (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
-  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) (below : types.Below B) :
+  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) (below : types.FromIp B)
+  :
   Result (Bool × (TcpConnection B S R V SENT IPQ USERQ DEFER))
   := do
   match below with
-  | types.Below.Segment arrival =>
+  | types.FromIp.Segment arrival more =>
     let p ←
       types.Payload.normalize_bounds coreconvertAsRefBSliceU8Inst
         arrival.segment.payload
+    let self1 ←
+      rules.TcpConnection.addressed coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
+        more.local_address
     rules.TcpConnection.segment coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
       coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self1
       { arrival with segment := { arrival.segment with payload := p } }
-  | types.Below.Icmp e =>
+  | types.FromIp.IllegalOptions => ok (false, self)
+  | types.FromIp.Icmp e =>
     let self1 ←
       rules.TcpConnection.receive_icmp coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
         coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
         coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self e
     ok (false, self1)
-  | types.Below.PathMtu mtu =>
-    let mtu1 ← lift (UScalar.cast .U64 mtu)
+  | types.FromIp.PathMtuReduced limit =>
+    let mtu ←
+      rules.TcpConnection.path_of coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self limit
     let b ←
       rules.TcpConnection.mtu_valid coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
         coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self mtu1
+        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self mtu
     if b
     then
       let self1 ←
         rules.TcpConnection.update_path coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
           coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-          coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self mtu1
+          coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self mtu
       ok (false, self1)
-    else
+    else ok (false, self)
+  | types.FromIp.PathMtuConfirmed limit =>
+    let mtu ←
+      rules.TcpConnection.path_of coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self limit
+    let b ←
+      rules.TcpConnection.mtu_valid coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self mtu
+    if b
+    then
       let self1 ←
-        rules.TcpConnection.fail coreconvertAsRefBSliceU8Inst
+        rules.TcpConnection.update_path coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+          coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+          coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self mtu
+      ok (false, self1)
+    else ok (false, self)
+  | types.FromIp.PathProbeRequested seq limit =>
+    let i ← control.wire self.tcb.snd_next
+    if seq = i
+    then
+      let mtu ←
+        rules.TcpConnection.path_of coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
           coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
           coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
-          types.Error.Invalid
+          limit
+      let self1 ←
+        rules.TcpConnection.probe_path coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+          coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+          coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self mtu
       ok (false, self1)
-  | types.Below.ProbePath mtu =>
-    let i ← lift (UScalar.cast .U64 mtu)
+    else ok (false, self)
+  | types.FromIp.InterfaceMtus mtus len =>
+    let i ← lift (UScalar.cast .Usize len)
     let self1 ←
-      rules.TcpConnection.probe_path coreconvertAsRefBSliceU8Inst
+      rules.TcpConnection.interface_mtus coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
         coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self i
+        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self mtus i
     ok (false, self1)
-  | types.Below.IllegalOptions => ok (false, self)
+  | types.FromIp.SourceSelected address =>
+    ok (false,
+      { self with tcb := { self.tcb with local_address := (some address) } })
+  | types.FromIp.MemoryLost =>
+    let self1 ←
+      rules.TcpConnection.memory_lost coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
+    ok (false, self1)
 
 end fictionet_engine_tcp

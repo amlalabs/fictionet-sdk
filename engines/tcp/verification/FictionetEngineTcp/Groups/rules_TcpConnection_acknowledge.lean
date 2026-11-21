@@ -9,11 +9,9 @@ public import FictionetEngineTcp.Groups.control_wire
 public import FictionetEngineTcp.Groups.control_lift_seq
 public import FictionetEngineTcp.Groups.control_ACK_DUE
 public import FictionetEngineTcp.Groups.types_State
-public import FictionetEngineTcp.Groups.control_Tcb
+public import FictionetEngineTcp.Groups.types_Threshold
 public import FictionetEngineTcp.Groups.types_Services
-public import FictionetEngineTcp.Groups.types_Error
 public import FictionetEngineTcp.Groups.receive_Window
-public import FictionetEngineTcp.Groups.rules_FX
 public import FictionetEngineTcp.Groups.rules_has
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
 public import FictionetEngineTcp.Groups.rules_TcpConnection_emit
@@ -156,49 +154,40 @@ def rules.TcpConnection.complete_ack
         }
     else ok self1
   let self3 ←
-    if b && (self.tcb.snd_una < ack)
-    then
-      rules.TcpConnection.tell coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self2
-        types.Notice.Established
-    else ok self2
-  let self4 ←
     rules.TcpConnection.receive_ack coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
       coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self3 p ack
-  let i ← self4.tcb.snd_una + self4.tcb.snd_window
-  let (self5, retained) ←
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self2 p ack
+  let i ← self3.tcb.snd_una + self3.tcb.snd_window
+  let (self4, retained) ←
     if b && (self.tcb.snd_una < ack)
     then
-      let (o, o1) := core.option.Option.take self4.retained_syn
+      let (o, o1) := core.option.Option.take self3.retained_syn
       match o with
-      | none => ok ({ self4 with retained_syn := o1 }, rules.AckNeed.None)
+      | none => ok ({ self3 with retained_syn := o1 }, rules.AckNeed.None)
       | some syn =>
         do
-        let (retained1, self6) ←
+        let (retained1, self5) ←
           rules.TcpConnection.receive_data coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
             coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
             coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
-            { self4 with retained_syn := o1 } syn
-        ok (self6, retained1)
-    else ok (self4, rules.AckNeed.None)
-  let (current, self6) ←
+            { self3 with retained_syn := o1 } syn
+        ok (self5, retained1)
+    else ok (self3, rules.AckNeed.None)
+  let (current, self5) ←
     rules.TcpConnection.receive_data coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
       coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self5 p
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self4 p
   let an ← rules.join retained current
-  let self7 ←
+  let self6 ←
     rules.TcpConnection.acknowledge coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
       coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self6 an
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self5 an
   ok (((self.tcb.snd_una <= ack) && (ack <= self.tcb.snd_next)) && ((i <
-    self4.tcb.snd_next) || (self4.tcb.snd_window = 0#u64)), self7)
+    self3.tcb.snd_next) || (self3.tcb.snd_window = 0#u64)), self6)
 
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::receive_accepted]:
     Source: 'engines/tcp/src/rules.rs' -/

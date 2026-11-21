@@ -7,7 +7,7 @@ public import FictionetCore.Groups.timers_TimerTable
 public import FictionetEngineTcp.Groups.control_RECEIVE_BASE
 public import FictionetEngineTcp.Groups.control_Congestion
 public import FictionetEngineTcp.Groups.types_State
-public import FictionetEngineTcp.Groups.control_Tcb
+public import FictionetEngineTcp.Groups.types_Threshold
 public import FictionetEngineTcp.Groups.Config
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -34,7 +34,7 @@ def initial_tcb
   := do
   let rtt ← fictionet_core.rtt.Tcp.new rtt_config
   let c1 ← control.Congestion.new
-  let tt ← fictionet_core.timers.TimerTable.new 8#usize 8#usize
+  let tt ← fictionet_core.timers.TimerTable.new 7#usize 7#usize
   let a := Array.repeat 4#usize (0#u64, 0#u64)
   if c.recovery
   then
@@ -100,13 +100,13 @@ def initial_tcb
         keep_probes := 0#u64,
         last_received := 0#u64,
         quiet_until := (some 120000#u64),
-        source_route := c.source_route,
+        source_route := none,
         nagle := c.nagle,
-        hold_window := c.hold_window,
         keep_alive := c.keep_alive,
         report_errors := c.report_errors,
         report_delivery := c.report_delivery,
-        route_from_user := c.route_from_user,
+        route_from_user := false,
+        local_address := none,
         byte_counting := c.byte_counting,
         ipv6 := c.ipv6,
         scale_enabled := c.scale_enabled,
@@ -200,13 +200,13 @@ def initial_tcb
         keep_probes := 0#u64,
         last_received := 0#u64,
         quiet_until := none,
-        source_route := c.source_route,
+        source_route := none,
         nagle := c.nagle,
-        hold_window := c.hold_window,
         keep_alive := c.keep_alive,
         report_errors := c.report_errors,
         report_delivery := c.report_delivery,
-        route_from_user := c.route_from_user,
+        route_from_user := false,
+        local_address := none,
         byte_counting := c.byte_counting,
         ipv6 := c.ipv6,
         scale_enabled := c.scale_enabled,

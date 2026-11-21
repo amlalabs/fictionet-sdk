@@ -11,7 +11,9 @@ use std::vec::Vec;
 
 use fictionet_core::{Down, Holds, SM, Source, Stack, Time, Up};
 use fictionet_engine_tcp::codec::{Codec, Connection, FromIp, Pair, ToIp};
-use fictionet_engine_tcp::{Below, Command, IpOutput, State};
+use fictionet_engine_tcp::{
+    FromIp as Decoded, Payload, RecvMore, State, ToIp as Segments, UserCall,
+};
 use fictionet_interface_datagrams::Arrival;
 use fictionet_proto_tcp::segment::Network;
 use support::*;
@@ -53,14 +55,20 @@ fn side(local: u32, remote: u32, local_port: u16, remote_port: u16, iss: u32) ->
 
 /// A segment's octets as they would cross the wire, with IP's facts.
 fn arrival(bytes: Vec<u8>) -> FromIp<Buf> {
-    FromIp::Segment(Arrival {
-        segment: Buf(Rc::from(bytes)),
-        broadcast_destination: false,
-        source_valid: true,
-        more: false,
-        ce: false,
-        return_route: None,
-    })
+    FromIp::Segment {
+        arrival: Arrival {
+            segment: Buf(Rc::from(bytes)),
+            broadcast_destination: false,
+            source_valid: true,
+            more: false,
+            ce: false,
+            return_route: None,
+        },
+        more: RecvMore {
+            local_address: fictionet_core::net::Address::V4(SERVER),
+            ip_options: Payload::empty(),
+        },
+    }
 }
 
 /// Every segment the side has for IP, as octets; other requests dropped.
@@ -70,8 +78,8 @@ fn wire(side: &mut Side, now: u64) -> Vec<Vec<u8>> {
     let mut out = Vec::new();
     loop {
         let Some(Down(item)) = Source::<Down<ToIp<Buf>>>::next(side) else {
-            let mut none: Feed<Down<Command<Buf, Bytes>>> = Feed(VecDeque::new());
-            let _ = SM::<Down<Command<Buf, Bytes>>>::step(side, Time(now), &mut none);
+            let mut none: Feed<Down<UserCall<Buf, Bytes>>> = Feed(VecDeque::new());
+            let _ = SM::<Down<UserCall<Buf, Bytes>>>::step(side, Time(now), &mut none);
             if !Holds::<Down<ToIp<Buf>>>::holds(side) {
                 return out;
             }
@@ -88,9 +96,9 @@ fn wire(side: &mut Side, now: u64) -> Vec<Vec<u8>> {
     }
 }
 
-fn command(side: &mut Side, now: u64, command: Command<Buf, Bytes>) {
+fn command(side: &mut Side, now: u64, command: UserCall<Buf, Bytes>) {
     let mut feed = Feed(VecDeque::from([Down(command)]));
-    let _ = SM::<Down<Command<Buf, Bytes>>>::step(side, Time(now), &mut feed);
+    let _ = SM::<Down<UserCall<Buf, Bytes>>>::step(side, Time(now), &mut feed);
     assert!(feed.0.is_empty(), "the command was taken");
 }
 
@@ -130,7 +138,8 @@ fn connected() -> (Side, Side) {
     command(
         &mut server,
         0,
-        Command::PassiveOpen {
+        UserCall::OpenPassive {
+            local_address: None,
             receive: vec![0; 4096],
             send: vec![0; 4096],
         },
@@ -138,8 +147,10 @@ fn connected() -> (Side, Side) {
     command(
         &mut client,
         0,
-        Command::ActiveOpen {
-            broadcast_remote: false,
+        UserCall::OpenActive {
+            local_address: None,
+            remote_broadcast: false,
+            route: None,
             receive: vec![0; 4096],
             send: vec![0; 4096],
         },
@@ -163,9 +174,10 @@ fn a_handshake_and_a_transfer_cross_as_octets() {
     command(
         &mut client,
         10,
-        Command::Write {
+        UserCall::Send {
             data: octets(b"hello over the wire"),
             urgent: false,
+            push: true,
         },
     );
     let segments = wire(&mut client, 10);
@@ -184,9 +196,10 @@ fn a_corrupted_segment_is_dropped() {
     command(
         &mut client,
         10,
-        Command::Write {
+        UserCall::Send {
             data: octets(b"lost"),
             urgent: false,
+            push: true,
         },
     );
     let mut segments = wire(&mut client, 10);
@@ -234,8 +247,8 @@ fn an_illegal_option_length_goes_up_to_reset() {
     let mut feed = Feed(VecDeque::from([Up(arrival(bytes))]));
     let _ = SM::<Up<FromIp<Buf>>>::step(&mut codec, Time(0), &mut feed);
     assert!(matches!(
-        Source::<Up<Below<Buf>>>::next(&mut codec),
-        Some(Up(Below::IllegalOptions))
+        Source::<Up<Decoded<Buf>>>::next(&mut codec),
+        Some(Up(Decoded::IllegalOptions))
     ));
 }
 
@@ -250,16 +263,28 @@ fn other_requests_pass_through() {
         remote_port: 4000,
     };
     let mut codec: Codec<Buf> = Codec::new(pair);
-    let mut feed = Feed(VecDeque::from([Down(IpOutput::<Buf>::PathAck(1400))]));
-    let _ = SM::<Down<IpOutput<Buf>>>::step(&mut codec, Time(0), &mut feed);
+    let mut feed = Feed(VecDeque::from([Down(Segments::<Buf>::NegativeAdvice)]));
+    let _ = SM::<Down<Segments<Buf>>>::step(&mut codec, Time(0), &mut feed);
     assert!(matches!(
         Source::<Down<ToIp<Buf>>>::next(&mut codec),
-        Some(Down(ToIp::PathAck(1400)))
+        Some(Down(ToIp::NegativeAdvice))
     ));
-    let mut feed = Feed(VecDeque::from([Up(FromIp::<Buf>::PathMtu(1280))]));
+    let mut feed = Feed(VecDeque::from([Up(FromIp::<Buf>::PathMtuReduced(1240))]));
     let _ = SM::<Up<FromIp<Buf>>>::step(&mut codec, Time(0), &mut feed);
     assert!(matches!(
-        Source::<Up<Below<Buf>>>::next(&mut codec),
-        Some(Up(Below::PathMtu(1280)))
+        Source::<Up<Decoded<Buf>>>::next(&mut codec),
+        Some(Up(Decoded::PathMtuReduced(1240)))
+    ));
+    let mut feed = Feed(VecDeque::from([Up(FromIp::<Buf>::PathProbeRequested {
+        seq: 7,
+        limit: 1400,
+    })]));
+    let _ = SM::<Up<FromIp<Buf>>>::step(&mut codec, Time(0), &mut feed);
+    assert!(matches!(
+        Source::<Up<Decoded<Buf>>>::next(&mut codec),
+        Some(Up(Decoded::PathProbeRequested {
+            seq: 7,
+            limit: 1400
+        }))
     ));
 }

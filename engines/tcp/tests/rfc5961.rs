@@ -8,7 +8,7 @@
 
 mod support;
 
-use fictionet_engine_tcp::{Command, Config, Notice, Options, State, flags};
+use fictionet_engine_tcp::{Config, Options, Report, State, ToUser, UserCall, flags};
 use support::*;
 
 fn fin_wait_two() -> Connected {
@@ -18,7 +18,7 @@ fn fin_wait_two() -> Connected {
         5000,
         Options::absent(),
     );
-    assert!(c.host.command(Command::Close));
+    assert!(c.host.command(UserCall::Close));
     c.host.sent();
     assert!(
         c.host
@@ -41,7 +41,10 @@ fn exact_reset_in_fin_wait_two() {
             .arrive(segment(c.peer_next, 0, flags::RST, 65535, &[]))
     );
     assert_eq!(c.host.tcp.state(), State::Closed);
-    assert!(c.host.was_told(|n| matches!(n, Notice::Reset)));
+    assert!(
+        c.host
+            .was_told(|n| matches!(n, ToUser::Report(Report::Aborted)))
+    );
     assert!(c.host.sent().is_empty());
 }
 
@@ -64,7 +67,10 @@ fn nonexact_reset_in_fin_wait_two_is_challenged() {
         assert!(out.iter().all(|p| !has(p, flags::RST)));
         assert_eq!(c.host.tcp.state(), State::FinWaitTwo);
         assert!(c.host.read().is_empty());
-        assert!(!c.host.was_told(|n| matches!(n, Notice::Reset)));
+        assert!(
+            !c.host
+                .was_told(|n| matches!(n, ToUser::Report(Report::Aborted)))
+        );
     }
 }
 
@@ -83,7 +89,10 @@ fn outside_reset_in_fin_wait_two_is_silent() {
         )));
         assert!(c.host.sent().is_empty());
         assert_eq!(c.host.tcp.state(), State::FinWaitTwo);
-        assert!(!c.host.was_told(|n| matches!(n, Notice::Reset)));
+        assert!(
+            !c.host
+                .was_told(|n| matches!(n, ToUser::Report(Report::Aborted)))
+        );
     }
 }
 
@@ -212,7 +221,10 @@ fn challenge_quota_is_bounded_and_replenished() {
                 acknowledges(&out, 1001, c.peer_next);
             }
             assert_eq!(c.host.tcp.state(), State::Established);
-            assert!(!c.host.was_told(|n| matches!(n, Notice::Reset)));
+            assert!(
+                !c.host
+                    .was_told(|n| matches!(n, ToUser::Report(Report::Aborted)))
+            );
         }
         c.host.advance(interval - 1);
         c.host.sent();

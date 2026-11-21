@@ -8,18 +8,18 @@ public import FictionetCore.Groups.queue_Queue
 public import FictionetCore.Groups.table_Table
 public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.control_Choice
-public import FictionetEngineTcp.Groups.control_Tcb
+public import FictionetEngineTcp.Groups.types_Threshold
 public import FictionetEngineTcp.Groups.host_Socket
 public import FictionetEngineTcp.Groups.host_index_Hashed
 public import FictionetEngineTcp.Groups.host_Keyed
 public import FictionetEngineTcp.Groups.Config
-public import FictionetEngineTcp.Groups.types_Command
+public import FictionetEngineTcp.Groups.types_UserCall
 public import FictionetEngineTcp.Groups.host_CallError
 public import FictionetEngineTcp.Groups.host_IpOutput
 public import FictionetEngineTcp.Groups.host_Config
 public import FictionetEngineTcp.Groups.host_Listener
 public import FictionetEngineTcp.Groups.host_Row
-public import FictionetEngineTcp.Groups.types_Error
+public import FictionetEngineTcp.Groups.types_Report
 public import FictionetEngineTcp.Groups.send_Scoreboard
 public import FictionetEngineTcp.Groups.send_Sent
 public import FictionetEngineTcp.Groups.send_SendBuffer
@@ -66,8 +66,8 @@ structure TcpConnection (B : Type _) (S : Type _) (R : Type _) (V : Type _)
   send_buffer : send.SendBuffer R
   window : receive.Window R V
   peer : send.Scoreboard V
-  ip : fictionet_core.queue.Queue (types.IpOutput B) IPQ
-  user : fictionet_core.queue.Queue (types.Notice R) USERQ
+  ip : fictionet_core.queue.Queue (types.ToIp B) IPQ
+  user : fictionet_core.queue.Queue (types.ToUser R) USERQ
   fx : Array (Option (rules.Fx B R)) 25#usize
   fx_len : Std.Usize
   deferred : Array (Option (types.Segment B)) DEFER
@@ -93,7 +93,7 @@ structure host.Tcp (P : Type _) (B : Type _) (R : Type _) (V : Type _) (W :
   settings : host.Settings W
   listeners : fictionet_core.endpoints.Endpoints host.Listener N
   connections : fictionet_core.table.Table host.SocketPair (host.Row
-    (TcpConnection B (host.Keyed W) R V SENT IPQ USERQ DEFER) (types.Command B
+    (TcpConnection B (host.Keyed W) R V SENT IPQ USERQ DEFER) (types.UserCall B
     R)) M
   index : host.index.Hashed H
   isn_key : Array Std.U8 32#usize

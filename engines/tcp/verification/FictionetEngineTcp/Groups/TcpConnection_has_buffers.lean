@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.types_Services
-public import FictionetEngineTcp.Groups.types_Error
+public import FictionetEngineTcp.Groups.types_Report
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.rules_FX
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
@@ -136,7 +136,7 @@ def rules.TcpConnection.release_closed
               send_buffer := sb,
               window := w,
               peer := s
-          } (types.Notice.Released receive send)
+          } (types.ToUser.Released receive send)
   else ok self
 
 end fictionet_engine_tcp

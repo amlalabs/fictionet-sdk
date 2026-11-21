@@ -14,8 +14,8 @@ public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.host_sooner
 public import FictionetEngineTcp.Groups.TcpConnection_state
 public import FictionetEngineTcp.Groups.TcpConnection_free
-public import FictionetEngineTcp.Groups.TcpConnection_Insts_Fictionet_coreHoldsDownIpOutput_holds
-public import FictionetEngineTcp.Groups.TcpConnection_Insts_Fictionet_coreHoldsUpNotice_holds
+public import FictionetEngineTcp.Groups.TcpConnection_Insts_Fictionet_coreHoldsDownToIp_holds
+public import FictionetEngineTcp.Groups.TcpConnection_Insts_Fictionet_coreHoldsUpToUser_holds
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -138,13 +138,13 @@ def host.Tcp.after
         coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
         coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst row.engine
     let sends ←
-      TcpConnection.Insts.Fictionet_coreHoldsDownIpOutput.holds
+      TcpConnection.Insts.Fictionet_coreHoldsDownToIp.holds
         coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
         corecloneCloneInst (host.Keyed.Insts.Fictionet_engine_tcpTypesServices
         WorldInst) coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
         coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst row.engine
     let tells ←
-      TcpConnection.Insts.Fictionet_coreHoldsUpNotice.holds
+      TcpConnection.Insts.Fictionet_coreHoldsUpToUser.holds
         coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
         corecloneCloneInst (host.Keyed.Insts.Fictionet_engine_tcpTypesServices
         WorldInst) coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
@@ -162,7 +162,6 @@ def host.Tcp.after
     let b1 ←
       match state with
       | types.State.Closed => ok false
-      | types.State.Pending => ok false
       | types.State.Listen => ok false
       | types.State.SynSent => ok false
       | types.State.SynReceived => ok true
@@ -180,7 +179,6 @@ def host.Tcp.after
     let b3 ←
       match state with
       | types.State.Closed => ok true
-      | types.State.Pending => ok false
       | types.State.Listen => ok false
       | types.State.SynSent => ok false
       | types.State.SynReceived => ok false
@@ -194,7 +192,6 @@ def host.Tcp.after
     let b4 ←
       match state with
       | types.State.Closed => ok false
-      | types.State.Pending => ok false
       | types.State.Listen => ok true
       | types.State.SynSent => ok false
       | types.State.SynReceived => ok false

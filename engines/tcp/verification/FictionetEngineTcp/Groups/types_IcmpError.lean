@@ -25,6 +25,5 @@ structure types.IcmpError where
   ipv6 : Bool
   kind : Std.U8
   code : Std.U8
-  mtu : Option Std.U32
 
 end fictionet_engine_tcp

@@ -38,7 +38,6 @@ def rules.TcpConnection.syn_awaited
   := do
   match self.tcb.state with
   | types.State.Closed => ok false
-  | types.State.Pending => ok false
   | types.State.Listen => ok false
   | types.State.SynSent => ok false
   | types.State.SynReceived => ok true
