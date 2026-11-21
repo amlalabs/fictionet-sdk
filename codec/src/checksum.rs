@@ -115,6 +115,68 @@ impl Internet {
 /// The bytes `total_le` sums at once: 2^30, so under 2^27 words.
 const BLOCK_BYTES: usize = 1_073_741_824;
 
+impl Internet {
+    /// Copies `from` into `to`, which is as long, and takes the bytes into
+    /// the checksum during the copy: each 64-byte block is summed as soon as
+    /// it is copied, while it is in cache (`copy_total_le`). The state after
+    /// is the one `run(from)` leaves. Answers how many bytes it copied: all
+    /// of them, or none when the two lengths differ.
+    // `first` translates to an axiom, and a joined `&& let` copies the rest of
+    // the function into each branch of the translation.
+    #[allow(clippy::collapsible_if, clippy::get_first)]
+    #[inline]
+    pub fn copy(&mut self, from: &[u8], to: &mut [u8]) -> usize {
+        if from.len() != to.len() {
+            return 0;
+        }
+        let mut at = 0usize;
+        if self.odd.is_some() {
+            if let Some(&byte) = from.get(0) {
+                to[0] = byte;
+                self.byte(byte);
+                at = 1;
+            }
+        }
+        let rest = &from[at..];
+        self.sum = add(
+            self.sum,
+            swapped(fold_to_16(copy_total_le(rest, &mut to[at..]))),
+        );
+        // `copy_total_le` copies an odd last byte and leaves it out of the
+        // sum; it waits for its low byte.
+        if let Some(&byte) = rest.get(rest.len() - rest.len() % 2) {
+            self.byte(byte);
+        }
+        from.len()
+    }
+}
+
+/// Copies `from` into `to`, as long, and answers the sum of the
+/// little-endian 16-bit words of `from`, an odd last byte left out, as a
+/// number that folds as that sum does (`total_le`): 64 bytes at a time,
+/// each block copied and then summed while it is in cache in one chain of
+/// adds with carry (`add_words`), then the rest as `sum_rest` sums it.
+#[allow(clippy::chunks_exact_to_as_chunks, clippy::while_let_on_iterator)]
+#[inline]
+fn copy_total_le(from: &[u8], to: &mut [u8]) -> u64 {
+    let mut blocks = from.chunks_exact(64);
+    let mut total = 0u64;
+    let mut at = 0usize;
+    while let Some(block) = blocks.next() {
+        if let Ok(bytes) = <[u8; 64]>::try_from(block) {
+            to[at..at + 64].copy_from_slice(&bytes);
+        }
+        total = add_words(total, block, 8);
+        at += 64;
+    }
+    // The rest is copied in a borrow of its own, which ends before the
+    // join.
+    if at < from.len() {
+        to[at..].copy_from_slice(&from[at..]);
+    }
+    sum_rest(&from[at..], total, 0)
+}
+
 /// Below this many bytes `run` and `internet` take `sum_short`, chains
 /// of adds with carry as Linux has them, instead of the vector loop, whose
 /// main step is 128 bytes on x86-64-v3 and 64 on aarch64. `sum_short`
