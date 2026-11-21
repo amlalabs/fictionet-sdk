@@ -1,16 +1,22 @@
 import RfcAcceptance
 import HuffmanRefines.Top
+import HuffmanRefines.Stream
 
 /-! # RFC acceptance of the Huffman codec
 
-The top theorems of `HuffmanRefines/Top.lean` against `HuffmanProtoSpec`
+The top theorems of `HuffmanRefines/Top.lean` and `HuffmanRefines/Stream.lean`
+against `HuffmanProtoSpec`
 (RFC 7541 Section 5.2 and Appendix B).
 
-`HuffmanDecoderCorrect` and `HuffmanEncoderCorrect` quantify over octet
-strings of every length; a slice holds at most `usize::MAX` octets, so the
-theorems state the same rules for every slice instead (`decode_into_rfc`,
-`decoded_len_rfc`, `encode_rfc`). The integer and string literal rules of
-the spec (`Int*`, `String*`) are the HPACK codec's, not this crate's. -/
+`HuffmanDecoderCorrect` quantifies over octet strings of every length. The
+streaming decoder `Decode` takes one octet at a time, so `decoder_rfc` states
+the contract itself for it, over every length. `HuffmanEncoderCorrect` also
+quantifies over every length, but the encoder reads its plain octets from one
+slice, which holds at most `usize::MAX` octets, so no Rust function encodes
+the longer strings; `encode_rfc` states `HuffmanEncodes` for every slice.
+The integer and string literal rules of the spec (`PrefixSize`, `Int*`,
+`String*`) are the HPACK and prefix-int codecs', not this crate's: it has no
+code for the String Length integer or the H flag. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_proto_huffman
@@ -90,13 +96,22 @@ theorem zero_not_empty : ¬ HuffmanEncodes [0] [] := by decide +kernel
     simp at h)
   (pin := 6565061860703027009)
 
+#rfc_acceptance decoder_rfc
+  (witness := trivial)
+  (mutant huffman.Decode.end := fun d => ok (.Err .Code, d))
+  (refutes := fun claim => by
+    obtain ⟨d0, hn, -⟩ := new_spec
+    have h := ((claim.2 []).1 []).2 empty_decodes
+    simp [hn, pure_tc_eq] at h)
+  (pin := 17823142693131598555)
+
 #rfc_coverage (spec := HuffmanProtoSpec)
   Fictionet.Spec.Huffman.HuffmanDecodesTo => decode_into_rfc
   Fictionet.Spec.Huffman.ValidPadding => decode_into_rfc
   Fictionet.Spec.Huffman.HuffmanErrorApplies => decode_into_rfc
   Fictionet.Spec.Huffman.IncompleteCode => decode_into_rfc
   Fictionet.Spec.Huffman.HuffmanEncodes => encode_rfc
-  Fictionet.Spec.Huffman.HuffmanDecoderCorrect => not covered
+  Fictionet.Spec.Huffman.HuffmanDecoderCorrect => decoder_rfc
   Fictionet.Spec.Huffman.HuffmanEncoderCorrect => not covered
   Fictionet.Spec.Huffman.PrefixSize => not covered
   Fictionet.Spec.Huffman.IntRep => not covered
