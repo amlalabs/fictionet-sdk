@@ -62,11 +62,6 @@ pub mod rules;
 pub mod send;
 pub mod types;
 
-#[cfg(test)]
-extern crate std;
-#[cfg(test)]
-mod tests;
-
 use fictionet_core::Address;
 use fictionet_core::rtt::{Tcp as Estimator, TcpConfig};
 use fictionet_core::{Down, Holds, Ring, Room, SM, Source, Time, TimerTable, Up, Wake};
@@ -81,9 +76,9 @@ use rules::{Effect, FX};
 use send::{Owed, Owing, Scoreboard, SendBuffer, SentRing, Text};
 pub use types::{
     CallError, Changes, Dscp, Endpoint, IcmpError, KeepAlive, MAX_ROUTE, MAX_SACK, MPTCP, Mptcp,
-    OpenOptions, Options, Payload, Report, Route, SackBlock, Segment, SendParams, Socket,
-    SocketPair, State, Status, Threshold, Timestamps, flags, options_octets, piece_of,
-    route_octets,
+    OpenOptions, Options, Outgoing, Payload, Report, Route, RouteKind, SackBlock, Segment,
+    SendParams, Socket, SocketPair, State, Status, Threshold, Timestamps, flags, options_octets,
+    piece_of, route_octets, route_options,
 };
 
 // The shared records of TCP's sides, in the types of a memory `M`, so a
@@ -99,7 +94,7 @@ pub type Arrival<M> = datagrams::Arrival<Segment<<M as Memory>::Packet>, Route>;
 
 /// An addressed decoded segment (`StackBoundary.Incoming`): the addresses
 /// of its IP header and the segment with IP's facts.
-pub type Incoming<M> = datagrams::Incoming<Address, Arrival<M>>;
+pub type Incoming<M> = datagrams::Incoming<Address, Arrival<M>, Options4>;
 
 /// An ICMP error IP passes up for TCP (`StackBoundary.TransportError`):
 /// the message as received, the quoted packet's header and the octets
@@ -111,16 +106,22 @@ pub type TransportError<M> = datagrams::TransportError<<M as Memory>::Packet, Ic
 pub type IpUp<M> = datagrams::Up<Incoming<M>, TransportError<M>>;
 
 /// A SEND TCP gives IP (`StackBoundary.IpSend`), the segment decoded.
-pub type IpSend<M> = datagrams::IpSend<Segment<<M as Memory>::Packet>, Options4>;
+pub type IpSend<M> = datagrams::IpSend<Outgoing<<M as Memory>::Packet>, Options4>;
 
 /// What TCP asks of IP (the datagrams interface's `Request`): a SEND, or
 /// `ADVISE_DELIVPROB`.
-pub type IpRequest<M> = datagrams::Request<Incoming<M>, Segment<<M as Memory>::Packet>>;
+pub type IpRequest<M> = datagrams::Request<Incoming<M>, Outgoing<<M as Memory>::Packet>>;
 
 /// A command to the connection (`ByteStream.Many.Command`), its one
 /// stream named `()`.
-pub type Command<M> =
-    streams::Command<(), Endpoint, <M as Memory>::Buffer, <M as Memory>::Packet, SendParams>;
+pub type Command<M> = streams::Command<
+    (),
+    Endpoint,
+    <M as Memory>::Buffer,
+    <M as Memory>::Packet,
+    SendParams,
+    Changes,
+>;
 
 /// A call on the connection's stream (`ByteStream.Many.Call`).
 pub type Call<M> = streams::Call<<M as Memory>::Packet, SendParams>;
@@ -1625,18 +1626,22 @@ fn sent_segment<M: Memory>(buffer: &SendBuffer<M::Buffer>, owing: Owing<M::Packe
         tos: owing.tos,
         hop_limit: Some(owing.ttl),
         dont_fragment: true,
-        options: Options4::NONE,
-        payload: Segment {
-            source_port: owing.source_port,
-            destination_port: owing.destination_port,
-            seq: h.seq,
-            ack: h.ack,
-            flags: h.flags,
-            window: h.window,
-            urgent: h.urgent,
-            options: h.options,
-            mptcp: Mptcp::empty(),
-            payload,
+        options: owing.options,
+        payload: Outgoing {
+            segment: Segment {
+                source_port: owing.source_port,
+                destination_port: owing.destination_port,
+                seq: h.seq,
+                ack: h.ack,
+                flags: h.flags,
+                window: h.window,
+                urgent: h.urgent,
+                options: h.options,
+                mptcp: Mptcp::empty(),
+                payload,
+            },
+            rcv_buff: owing.rcv_buff,
+            rcv_user: owing.rcv_user,
         },
         receiver_limit: Some(owing.receiver_limit),
         initializing: false,

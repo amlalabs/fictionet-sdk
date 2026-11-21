@@ -56,6 +56,11 @@ pub struct Owing<P> {
     pub ttl: u8,
     /// The receiver's permission (`rules::receiver_limit`).
     pub receiver_limit: u32,
+    /// The IP options: the connection's source route (`route_options`).
+    pub options: datagrams::Options4,
+    /// RCV.BUFF and RCV.USER (`Outgoing`).
+    pub rcv_buff: u32,
+    pub rcv_user: u32,
 }
 
 /// What a step owes IP: a segment, or a call of IP's (negative advice,

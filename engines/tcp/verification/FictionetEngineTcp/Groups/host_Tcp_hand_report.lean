@@ -5,9 +5,11 @@ public import FictionetCore.Groups.addresses_Address
 public import FictionetCore.Groups.endpoints_Ip
 public import FictionetInterfaceDatagrams.Groups.Arrival
 public import FictionetInterfaceDatagrams.Groups.Incoming
+public import FictionetInterfaceDatagrams.Groups.Options4
 public import FictionetInterfaceDatagrams.Groups.Request
-public import FictionetEngineTcp.Groups.types_Route
+public import FictionetEngineTcp.Groups.types_RouteKind
 public import FictionetEngineTcp.Groups.types_SackBlock
+public import FictionetEngineTcp.Groups.types_Outgoing
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.host_rows_Line
 @[expose] public section
@@ -48,7 +50,8 @@ def host.Tcp.hand_report
   (out : Option (fictionet_interface_datagrams.Request
   (fictionet_interface_datagrams.Incoming fictionet_core.addresses.Address
   (fictionet_interface_datagrams.Arrival (types.Segment Clause1_Clause0_Packet)
-  types.Route)) (types.Segment Clause1_Clause0_Packet))) :
+  types.Route) fictionet_interface_datagrams.Options4) (types.Outgoing
+  Clause1_Clause0_Packet))) :
   Result ((host.Tcp P M Clause1_Handle Clause1_Rows Clause1_Buckets
     Clause1_Spare Clause1_Clause0_Packet Clause1_Clause0_Packets
     Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent
@@ -56,7 +59,8 @@ def host.Tcp.hand_report
     (Option (fictionet_interface_datagrams.Request
     (fictionet_interface_datagrams.Incoming fictionet_core.addresses.Address
     (fictionet_interface_datagrams.Arrival (types.Segment
-    Clause1_Clause0_Packet) types.Route)) (types.Segment
+    Clause1_Clause0_Packet) types.Route)
+    fictionet_interface_datagrams.Options4) (types.Outgoing
     Clause1_Clause0_Packet))))
   := do
   let (out1, o) := core.option.Option.take self.report

@@ -1,29 +1,29 @@
 //! A UDP socket, as smoltcp's `socket::udp::Socket` is used: made on two
 //! packet buffers, bound to a port, then `send_slice` and `recv`.
 //!
-//! Underneath is a UDP engine (`fictionet_engine_udp::Udp`) with one
-//! receive port, the socket's. A datagram IP delivers goes through the
-//! engine, which checks it and hands it back for a Port Unreachable when
-//! it takes it for no port, and holds it for the socket's port; the
-//! socket takes it with a receive request and copies it into its receive
-//! buffer. A datagram the socket sends goes from its send
-//! buffer through the engine, which writes its header and checksum.
+//! The socket is a port of its set's stack's UDP (`fictionet_engine_udp`),
+//! reached through the socket layer: `bind` is UDP's bind, a send UDP's
+//! send, `close` UDP's close, and a read UDP's receive request
+//! (`ToUdp::Receive`). UDP holds the port's datagrams in the packets they
+//! came in; a read takes the oldest, and its octets are copied once, into
+//! the reader's slice. A datagram sent goes to UDP at once in a packet
+//! of the pool; one sent before the socket's port is bound, or while UDP
+//! has no room for it, waits in the send buffer for the next poll.
 //!
 //! What differs from smoltcp: binding port 0 is refused, as smoltcp
-//! refuses it; a datagram over 2040 octets is dropped by the engine, whose
-//! receive buffer is set to 2048 octets: a datagram's octets and header,
-//! one Ethernet MTU's worth.
+//! refuses it; a `bind` before the set is first polled is carried out at
+//! that poll; the receive buffer is not written: UDP holds the port's
+//! datagrams in their packets, up to 65536 octets for each port. Asking
+//! `can_recv` takes the oldest datagram from UDP into the socket, where
+//! the next read finds it.
 
-use fictionet_core::endpoints::{Ip, One};
 use fictionet_core::pool::Id;
-use fictionet_core::{Address, Down, SM, Source, Stream, Time, Up};
-use fictionet_engine_udp::{
-    BindOutcome, BindRequest, Command, Config, Datagram, FromUdp, HostUp, IpRequest, IpUp,
-    SendRequest, SendResult, Udp, Upward,
-};
+use fictionet_engine_sockets::{sockets, udp as ports};
 
-use crate::buf::{Buf, HEAD, Packets};
+use crate::buf::Buf;
+use crate::iface::{Link, SocketHandle};
 use crate::phy::PacketMeta;
+use crate::stack::{Answer, Command, Net};
 use crate::storage::ManagedSlice;
 use crate::wire::{IpAddress, IpEndpoint, IpListenEndpoint};
 
@@ -257,123 +257,120 @@ impl std::error::Error for BindError {}
 impl std::error::Error for SendError {}
 impl std::error::Error for RecvError {}
 
-/// What the engine asks of IP for the socket: the interface's address as
-/// its source, every bound address taken as local.
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct HostIp {
-    pub(crate) source: Option<Address>,
-    pub(crate) mtu: usize,
-}
-
-impl Ip for HostIp {
-    fn is_local(&self, _: &Address) -> bool {
-        true
-    }
-    fn source(&self, remote: &Address, _: u8) -> Option<Address> {
-        match self.source {
-            Some(source) if source.is_v4() == remote.is_v4() => Some(source),
-            _ => None,
-        }
-    }
-    fn max_sizes(&self, _: &Address, _: &Address, _: u8) -> (usize, usize) {
-        (65507, self.mtu.saturating_sub(28))
-    }
-    fn directed_broadcast(&self, _: &Address) -> bool {
-        false
-    }
-}
-
-/// Deliveries a socket's engine holds: its receive buffer over the
-/// shortest datagram, and one report.
-const ROWS: usize = 2048 / 8 + 1;
-
-type Mem = fictionet_heap::udp::Heap<HostIp, (), Buf, Packets>;
-type Engine = Udp<Mem>;
-
-/// A datagram the socket gives the interface.
-pub(crate) struct Outgoing {
-    pub(crate) source: IpAddress,
-    pub(crate) destination: IpAddress,
-    pub(crate) bytes: Buf,
-    pub(crate) ttl: Option<u8>,
-}
-
-/// What the socket's engine says IP should do with the datagram it took.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Verdict {
-    /// Nothing more.
-    Release,
-    /// Send ICMP Port Unreachable.
-    PortUnreachable,
-}
-
 /// A UDP socket.
 pub struct Socket<'a> {
-    engine: Box<Engine>,
-    /// The engine's handle of the socket's receive port, when bound.
-    binding: Option<Id>,
+    /// The set's stack and the socket's handle in the set, once added.
+    link: Option<(Link<'a>, SocketHandle)>,
+    /// UDP's handle of the socket's port, once bound.
+    port: Option<Id>,
+    /// A bind waits for the stack.
+    binding: bool,
     endpoint: IpListenEndpoint,
     rx: PacketBuffer<'a>,
     tx: PacketBuffer<'a>,
     hop_limit: Option<u8>,
+    /// The datagram last read, which `recv` and `peek` show.
+    current: Option<(Buf, UdpMetadata)>,
+    /// The oldest datagram, taken from UDP and not yet read.
+    ahead: core::cell::RefCell<Option<(Buf, UdpMetadata)>>,
 }
 
 impl core::fmt::Debug for Socket<'_> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("Socket")
             .field("endpoint", &self.endpoint)
+            .field("port", &self.port)
             .finish_non_exhaustive()
     }
 }
 
 impl<'a> Socket<'a> {
     /// A closed socket on its receive and send buffers.
-    ///
-    /// # Panics
-    ///
-    /// Never: the engine's settings are valid.
     #[must_use]
-    pub fn new(rx_buffer: PacketBuffer<'a>, tx_buffer: PacketBuffer<'a>) -> Self {
-        let config = Config {
-            receive_buffer: 2048,
-            report_capacity: 1,
-            ephemeral_low: 49152,
-            ephemeral_high: 65535,
-            report_unreachable: true,
-            require_checksum: false,
-        };
-        let ip = HostIp {
-            source: None,
-            mtu: 1500,
-        };
-        let mut entropy = Stream::new([0x55; 32]);
-        let memory = Mem::pools(
-            fictionet_heap::udp::Sizes {
-                rows: 1,
-                entries: ROWS,
-                reports: 1,
-                sends: ROWS,
-                buckets: 1,
-            },
-            Packets,
-        );
-        let engine =
-            Box::new(Engine::new(config, ip, memory, &mut entropy).expect("valid settings"));
+    pub const fn new(rx_buffer: PacketBuffer<'a>, tx_buffer: PacketBuffer<'a>) -> Self {
         Self {
-            engine,
-            binding: None,
-            endpoint: IpListenEndpoint::default(),
+            link: None,
+            port: None,
+            binding: false,
+            endpoint: IpListenEndpoint {
+                addr: None,
+                port: 0,
+            },
             rx: rx_buffer,
             tx: tx_buffer,
             hop_limit: None,
+            current: None,
+            ahead: core::cell::RefCell::new(None),
         }
+    }
+
+    /// Joins the socket to its set's stack, as the set's `handle`.
+    pub(crate) fn attach(&mut self, link: Link<'a>, handle: SocketHandle) {
+        if self.binding || !self.tx.is_empty() {
+            link.borrow_mut().pending.push(handle);
+        }
+        self.link = Some((link, handle));
+    }
+
+    /// Closes the socket's port and leaves the stack.
+    pub(crate) fn detach(&mut self) {
+        self.close();
+        self.link = None;
+    }
+
+    /// Carries out the bind and the sends that waited for the stack.
+    /// Whether some still wait.
+    pub(crate) fn start(&mut self, net: &mut Net<'a>) -> bool {
+        if self.binding {
+            let _ = self.bind_now(net);
+        }
+        self.flush(net);
+        self.port.is_some() && !self.tx.is_empty()
+    }
+
+    /// `f` of the stack, once the set has one.
+    fn with_net<R>(&mut self, f: impl FnOnce(&mut Self, &mut Net<'a>) -> R) -> Option<R> {
+        let (link, _) = self.link.as_ref()?;
+        let link = link.clone();
+        let mut shared = link.borrow_mut();
+        let net = shared.net.as_mut()?;
+        Some(f(self, net))
+    }
+
+    /// The next poll carries out what waits.
+    fn wait_for_poll(&self) {
+        if let Some((link, handle)) = &self.link {
+            let mut shared = link.borrow_mut();
+            if !shared.pending.contains(handle) {
+                shared.pending.push(*handle);
+            }
+        }
+    }
+
+    /// UDP's bind of the socket's endpoint, the held datagrams bounded by
+    /// the receive buffer.
+    fn bind_now(&mut self, net: &mut Net<'a>) -> Result<(), BindError> {
+        self.binding = false;
+        let request = ports::BindRequest {
+            address: self.endpoint.addr.map(IpAddress::to_engine),
+            port: self.endpoint.port,
+            remote: None,
+        };
+        let _ = net.call(sockets::Command::Udp(ports::ToUdp::Bind(request)));
+        if let Some(Answer::UdpBound(Some(port))) = net.answer() {
+            self.port = Some(port);
+            return Ok(());
+        }
+        self.endpoint = IpListenEndpoint::default();
+        Err(BindError::Unaddressable)
     }
 
     /// Binds the socket to `endpoint`.
     ///
     /// # Errors
     ///
-    /// `Unaddressable` for port zero, `InvalidState` when bound.
+    /// `Unaddressable` for port zero or an endpoint UDP refuses,
+    /// `InvalidState` when bound.
     pub fn bind<T: Into<IpListenEndpoint>>(&mut self, endpoint: T) -> Result<(), BindError> {
         let endpoint = endpoint.into();
         if endpoint.port == 0 {
@@ -382,33 +379,26 @@ impl<'a> Socket<'a> {
         if self.is_open() {
             return Err(BindError::InvalidState);
         }
-        let command = Command::<Mem>::Bind(BindRequest {
-            address: endpoint.addr.map(IpAddress::to_engine),
-            port: endpoint.port,
-            remote: None,
-        });
-        match self.call(command) {
-            Some(FromUdp::Bound {
-                outcome: BindOutcome::Bound(_),
-                handle: Some(binding),
-            }) => {
-                self.binding = Some(binding);
-                self.endpoint = endpoint;
-                Ok(())
-            }
-            _ => Err(BindError::Unaddressable),
+        self.endpoint = endpoint;
+        self.binding = true;
+        if let Some(result) = self.with_net(Self::bind_now) {
+            return result;
         }
+        self.wait_for_poll();
+        Ok(())
     }
 
     /// Unbinds the socket and drops what it holds.
     pub fn close(&mut self) {
-        if let Some(binding) = self.binding.take() {
-            let _ = self.call(Command::<Mem>::Close(binding));
+        self.binding = false;
+        if let Some(port) = self.port.take() {
+            let _ = self.with_net(|_, net| {
+                let _ = net.call(sockets::Command::Udp(ports::ToUdp::Close(port)));
+            });
         }
         self.endpoint = IpListenEndpoint::default();
-        while !self.rx.is_empty() {
-            self.rx.pop();
-        }
+        self.current = None;
+        *self.ahead.borrow_mut() = None;
         while !self.tx.is_empty() {
             self.tx.pop();
         }
@@ -423,7 +413,7 @@ impl<'a> Socket<'a> {
     /// Whether it is bound.
     #[must_use]
     pub const fn is_open(&self) -> bool {
-        self.binding.is_some()
+        self.port.is_some() || self.binding
     }
 
     /// Whether a datagram can be queued to send.
@@ -434,8 +424,8 @@ impl<'a> Socket<'a> {
 
     /// Whether a datagram waits to be read.
     #[must_use]
-    pub const fn can_recv(&self) -> bool {
-        !self.rx.is_empty()
+    pub fn can_recv(&self) -> bool {
+        self.receive_ahead()
     }
 
     /// The hop limit for datagrams sent, or the interface's default.
@@ -473,7 +463,16 @@ impl<'a> Socket<'a> {
         self.tx.payload_capacity()
     }
 
-    /// A place in the send buffer for a datagram of `size` octets to `meta`.
+    /// Checks that a datagram can be sent to `meta`.
+    const fn check_send(&self, meta: &UdpMetadata) -> Result<(), SendError> {
+        if !self.is_open() || meta.endpoint.port == 0 || meta.endpoint.addr.is_unspecified() {
+            return Err(SendError::Unaddressable);
+        }
+        Ok(())
+    }
+
+    /// A place in the send buffer for a datagram of `size` octets to `meta`,
+    /// sent at the next poll.
     ///
     /// # Errors
     ///
@@ -485,16 +484,15 @@ impl<'a> Socket<'a> {
         meta: impl Into<UdpMetadata>,
     ) -> Result<&mut [u8], SendError> {
         let meta = meta.into();
-        if self.binding.is_none() || meta.endpoint.port == 0 || meta.endpoint.addr.is_unspecified()
-        {
-            return Err(SendError::Unaddressable);
-        }
+        self.check_send(&meta)?;
+        self.wait_for_poll();
         self.tx
             .enqueue(size, meta)
             .map_err(|_| SendError::BufferFull)
     }
 
-    /// Queues a copy of `data` to send to `meta`.
+    /// Sends a copy of `data` to `meta`: at once, in a packet of the pool,
+    /// when UDP takes it now; else from the send buffer at the next poll.
     ///
     /// # Errors
     ///
@@ -504,8 +502,77 @@ impl<'a> Socket<'a> {
         data: &[u8],
         meta: impl Into<UdpMetadata>,
     ) -> Result<(), SendError> {
+        let meta = meta.into();
+        self.check_send(&meta)?;
+        if self.tx.is_empty() && self.port.is_some() {
+            let sent = self.with_net(|socket, net| {
+                let command = socket.send_of(Buf::copy_of(data, 0), &meta);
+                net.call(command).is_ok()
+            });
+            if sent == Some(true) {
+                return Ok(());
+            }
+        }
         self.send(data.len(), meta)?.copy_from_slice(data);
         Ok(())
+    }
+
+    /// UDP's send of `data` to `meta` from the socket's port.
+    fn send_of(&self, data: Buf, meta: &UdpMetadata) -> Command<'a> {
+        sockets::Command::Udp(ports::ToUdp::Send(ports::SendRequest {
+            src_port: self.endpoint.port,
+            source: meta.local_address.map(IpAddress::to_engine),
+            destination: meta.endpoint.addr.to_engine(),
+            dst_port: meta.endpoint.port,
+            data,
+            options: Buf::empty(),
+            ttl: self.hop_limit,
+            tos: None,
+            checksum_off: false,
+        }))
+    }
+
+    /// Sends what waits in the send buffer while UDP takes it.
+    fn flush(&mut self, net: &mut Net<'a>) {
+        if self.port.is_none() {
+            return;
+        }
+        while let Some((meta, octets)) = self.tx.peek() {
+            let data = Buf::copy_of(octets, 0);
+            let command = self.send_of(data, &meta);
+            if net.call(command).is_err() {
+                return;
+            }
+            self.tx.pop();
+        }
+    }
+
+    /// Whether the oldest datagram is in the socket: taken from UDP with a
+    /// receive request when it is not already.
+    fn receive_ahead(&self) -> bool {
+        if self.ahead.borrow().is_some() {
+            return true;
+        }
+        let (Some(port), Some((link, _))) = (self.port, &self.link) else {
+            return false;
+        };
+        let mut shared = link.borrow_mut();
+        let Some(net) = shared.net.as_mut() else {
+            return false;
+        };
+        let _ = net.call(sockets::Command::Udp(ports::ToUdp::Receive(port)));
+        if let Some(Answer::UdpReceived(Some(datagram))) = net.answer() {
+            *self.ahead.borrow_mut() = Some(datagram);
+            return true;
+        }
+        false
+    }
+
+    /// Takes the oldest datagram into `current`, read.
+    fn take(&mut self) -> bool {
+        self.receive_ahead();
+        self.current = self.ahead.get_mut().take();
+        self.current.is_some()
     }
 
     /// The oldest datagram and where it came from; it is read.
@@ -514,17 +581,13 @@ impl<'a> Socket<'a> {
     ///
     /// `Exhausted` when none waits.
     pub fn recv(&mut self) -> Result<(&[u8], UdpMetadata), RecvError> {
-        self.rx.skip_padding();
-        if self.rx.meta_len == 0 {
+        if !self.take() {
             return Err(RecvError::Exhausted);
         }
-        let meta = self.rx.metadata[self.rx.meta_read];
-        let Some(header) = meta.header else {
-            return Err(RecvError::Exhausted);
-        };
-        let at = self.rx.payload_read;
-        self.rx.advance(meta.size);
-        Ok((&self.rx.payload[at..at + meta.size], header))
+        match &self.current {
+            Some((data, meta)) => Ok((data.as_ref(), *meta)),
+            None => Err(RecvError::Exhausted),
+        }
     }
 
     /// Copies the oldest datagram into `data`; it is read.
@@ -533,17 +596,18 @@ impl<'a> Socket<'a> {
     ///
     /// `Exhausted` when none waits, `Truncated` when `data` is shorter.
     pub fn recv_slice(&mut self, data: &mut [u8]) -> Result<(usize, UdpMetadata), RecvError> {
-        let Some((meta, octets)) = self.rx.peek() else {
+        if !self.take() {
+            return Err(RecvError::Exhausted);
+        }
+        let Some((octets, meta)) = self.current.take() else {
             return Err(RecvError::Exhausted);
         };
+        let octets = octets.as_ref();
         if octets.len() > data.len() {
-            self.rx.pop();
             return Err(RecvError::Truncated);
         }
-        let n = octets.len();
-        data[..n].copy_from_slice(octets);
-        self.rx.pop();
-        Ok((n, meta))
+        data[..octets.len()].copy_from_slice(octets);
+        Ok((octets.len(), meta))
     }
 
     /// The oldest datagram, left unread.
@@ -552,140 +616,11 @@ impl<'a> Socket<'a> {
     ///
     /// `Exhausted` when none waits.
     pub fn peek(&mut self) -> Result<(&[u8], &UdpMetadata), RecvError> {
-        self.rx.skip_padding();
-        if self.rx.meta_len == 0 {
-            return Err(RecvError::Exhausted);
+        self.receive_ahead();
+        self.current.clone_from(&self.ahead.borrow());
+        match &self.current {
+            Some((data, meta)) => Ok((data.as_ref(), meta)),
+            None => Err(RecvError::Exhausted),
         }
-        let place = &self.rx.metadata[self.rx.meta_read];
-        let Some(header) = &place.header else {
-            return Err(RecvError::Exhausted);
-        };
-        let at = self.rx.payload_read;
-        Ok((&self.rx.payload[at..at + place.size], header))
-    }
-
-    /// Steps the engine on one command and gives its answer.
-    fn call(&mut self, command: Command<Mem>) -> Option<HostUp<Mem>> {
-        let mut one = One(Some(Down(command)));
-        let _ = SM::<Down<Command<Mem>>>::step(&mut *self.engine, Time(0), &mut one);
-        let mut answer = None;
-        while let Some(Up(up)) = Source::<Up<HostUp<Mem>>>::next(&mut *self.engine) {
-            match up {
-                FromUdp::Icmp { .. } | FromUdp::IpResult { .. } => {}
-                a => answer = Some(a),
-            }
-        }
-        answer
-    }
-
-    // ---- What the interface does with the socket.
-
-    /// Whether the socket is bound to `port` on `address`.
-    pub(crate) fn accepts(&self, address: IpAddress, port: u16) -> bool {
-        self.binding.is_some()
-            && self.endpoint.port == port
-            && self.endpoint.addr.is_none_or(|a| a == address)
-    }
-
-    /// Tells the engine the interface's address and MTU.
-    pub(crate) fn set_ip(&mut self, source: Option<IpAddress>, mtu: usize) {
-        self.engine.set_ip(HostIp {
-            source: source.map(IpAddress::to_engine),
-            mtu,
-        });
-    }
-
-    /// Hands the engine a datagram IP delivered, gives its verdict, and
-    /// copies what the engine holds for the socket's port into the receive
-    /// buffer, taking it with receive requests.
-    pub(crate) fn input(&mut self, now: Time, datagram: Datagram<Mem>) -> Verdict {
-        let mut one = One(Some(Up(IpUp::<Mem>::Upward(Upward::Transport {
-            protocol: 17,
-            d: datagram,
-        }))));
-        let _ = SM::<Up<IpUp<Mem>>>::step(&mut *self.engine, now, &mut one);
-        let mut verdict = Verdict::Release;
-        while let Some(Down(out)) = Source::<Down<IpRequest<Mem>>>::next(&mut *self.engine) {
-            if let IpRequest::<Mem>::PortUnreachable(_) = out {
-                verdict = Verdict::PortUnreachable;
-            }
-        }
-        while Source::<Up<HostUp<Mem>>>::next(&mut *self.engine).is_some() {}
-        let Some(binding) = self.binding else {
-            return verdict;
-        };
-        while let Some(FromUdp::Received {
-            held: Some(held), ..
-        }) = self.call(Command::<Mem>::Receive(binding))
-        {
-            let data = held.datagram.data.as_ref();
-            let meta = UdpMetadata {
-                endpoint: IpEndpoint::new(
-                    IpAddress::from_engine(held.datagram.addrs.src),
-                    held.datagram.src_port.unwrap_or(0),
-                ),
-                local_address: held
-                    .datagram
-                    .specific_destination
-                    .map(IpAddress::from_engine),
-                meta: PacketMeta::default(),
-            };
-            if let Ok(place) = self.rx.enqueue(data.len(), meta) {
-                place.copy_from_slice(data);
-            }
-        }
-        verdict
-    }
-
-    /// The next datagram from the send buffer, through the engine, or
-    /// `None`.
-    pub(crate) fn dispatch(&mut self, now: Time) -> Option<Outgoing> {
-        self.binding?;
-        loop {
-            let (meta, octets) = self.tx.peek()?;
-            let data = Buf::copy_of(octets, HEAD);
-            let send = SendRequest::<Mem> {
-                src_port: self.endpoint.port,
-                source: meta.local_address.map(IpAddress::to_engine),
-                destination: meta.endpoint.addr.to_engine(),
-                dst_port: meta.endpoint.port,
-                data,
-                options: Buf::empty(),
-                ttl: self.hop_limit,
-                tos: None,
-                checksum_off: false,
-            };
-            self.tx.pop();
-            let mut one = One(Some(Down(Command::<Mem>::Send(send))));
-            let _ = SM::<Down<Command<Mem>>>::step(&mut *self.engine, now, &mut one);
-            while Source::<Up<HostUp<Mem>>>::next(&mut *self.engine).is_some() {}
-            let mut found = None;
-            while let Some(Down(out)) = Source::<Down<IpRequest<Mem>>>::next(&mut *self.engine) {
-                if let IpRequest::<Mem>::Send(out) = out {
-                    // The interface sends what it is given; the SEND's
-                    // result goes back to the engine at once.
-                    let mut done = One(Some(Up(IpUp::<Mem>::Done {
-                        protocol: 17,
-                        result: SendResult::Sent,
-                    })));
-                    let _ = SM::<Up<IpUp<Mem>>>::step(&mut *self.engine, now, &mut done);
-                    while Source::<Up<HostUp<Mem>>>::next(&mut *self.engine).is_some() {}
-                    found = Some(Outgoing {
-                        source: IpAddress::from_engine(out.source),
-                        destination: IpAddress::from_engine(out.destination),
-                        bytes: out.payload,
-                        ttl: out.hop_limit,
-                    });
-                }
-            }
-            if found.is_some() {
-                return found;
-            }
-        }
-    }
-
-    /// Whether a datagram waits to be sent.
-    pub(crate) const fn holds_output(&self) -> bool {
-        self.binding.is_some() && !self.tx.is_empty()
     }
 }

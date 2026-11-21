@@ -215,6 +215,16 @@ impl<L, U, A> Stack<L, U, A> {
     pub const fn upper(&self) -> &U {
         &self.upper.machine
     }
+
+    /// The lower machine, to step or change on its own.
+    pub const fn lower_mut(&mut self) -> &mut L {
+        &mut self.lower.machine
+    }
+
+    /// The upper machine, to step or change on its own.
+    pub const fn upper_mut(&mut self) -> &mut U {
+        &mut self.upper.machine
+    }
 }
 
 /// From below: the lower machine takes `inputs`.

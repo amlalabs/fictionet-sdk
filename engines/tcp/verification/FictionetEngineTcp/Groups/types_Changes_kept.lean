@@ -30,7 +30,9 @@ def types.Changes.kept : Result types.Changes := do
       nagle := none,
       r2 := none,
       keep_alive := none,
-      reports := none
+      reports := none,
+      ttl := none,
+      r2_syn := none
     }
 
 end fictionet_engine_tcp

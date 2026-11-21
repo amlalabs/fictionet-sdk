@@ -4,10 +4,11 @@
 use alloc::boxed::Box;
 use core::marker::PhantomData;
 
-use fictionet_core::pool::Packets;
+use fictionet_core::pool::{FreeList, Id, Packets, Slot};
+use fictionet_engine_tcp::host::{self, Arenas, Bucket, Row};
 use fictionet_engine_tcp::rules::Raw;
 use fictionet_engine_tcp::send::{Owed, Sent};
-use fictionet_engine_tcp::{Event, Memory, Parts};
+use fictionet_engine_tcp::{Event, Memory, Parts, TcpConnection};
 
 /// A connection's [`Memory`] on the heap, with the pool `K` and buffers
 /// `F`. It is built with the allocator once, before the connection runs.
@@ -57,6 +58,43 @@ impl<K: Packets, F: AsRef<[u8]> + AsMut<[u8]>> Heap<K, F> {
             ip: places(sizes.ip, || None),
             user: places(sizes.user, || None),
             deferred: places(sizes.deferred, || None),
+        }
+    }
+}
+
+/// A host's memory on the heap (`fictionet_engine_tcp::host::Memory`):
+/// its records in a pool of boxed slots, named by the pool's handle, the
+/// index's buckets, and the spare connection memory, each a boxed slice.
+impl<K: Packets, F: AsRef<[u8]> + AsMut<[u8]>> host::Memory for Heap<K, F> {
+    type Handle = Id;
+    type Rows = FreeList<Row<TcpConnection<Self>, Id>, Box<[Slot<Row<TcpConnection<Self>, Id>>]>>;
+    type Buckets = Box<[Bucket<Id>]>;
+    type Spare = Box<[Option<Parts<Self>>]>;
+}
+
+/// The sizes of a host's memory on the heap.
+#[derive(Clone, Copy, Debug)]
+pub struct HostSizes {
+    /// Records the host holds at once: connections, records in LISTEN,
+    /// and closed records not yet taken.
+    pub records: usize,
+    /// Each record's connection memory.
+    pub connection: Sizes,
+}
+
+impl<K: Packets + Clone, F: AsRef<[u8]> + AsMut<[u8]>> Heap<K, F> {
+    /// A host's memory: `sizes.records` free records, twice as many
+    /// buckets (a power of two, at least two), and one spare connection
+    /// memory for each record, each on the pool `packets`.
+    #[must_use]
+    pub fn host(sizes: HostSizes, packets: &K) -> Arenas<Self> {
+        let buckets = (2 * sizes.records).max(2).next_power_of_two();
+        Arenas {
+            rows: crate::pool(sizes.records),
+            buckets: places(buckets, Bucket::empty),
+            spare: places(sizes.records, || {
+                Some(Self::parts(sizes.connection, packets.clone()))
+            }),
         }
     }
 }
