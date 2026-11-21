@@ -20,17 +20,10 @@ set_option maxRecDepth 8192
 /- You can remove the following line by using the CLI option `-all-computable`: -/
 noncomputable section
 
-namespace fictionet_proto_keys
-/-- [core::ops::range::{core::ops::range::RangeInclusive<Idx>}::contains]:
-    Source: '/rustc/library/core/src/ops/range.rs'
-    Name pattern: [core::ops::range::{core::ops::range::RangeInclusive<@Idx>}::contains]
-    Visibility: public -/
-@[rust_fun
-  "core::ops::range::{core::ops::range::RangeInclusive<@Idx>}::contains"]
-axiom core.ops.range.RangeInclusive.contains
-  {Idx : Type _} {U : Type _} (cmpPartialOrdInst : core.cmp.PartialOrd Idx Idx)
-  (cmpPartialOrdInst1 : core.cmp.PartialOrd Idx U) (cmpPartialOrdInst2 :
-  core.cmp.PartialOrd U Idx) :
-  core.ops.range.RangeInclusive Idx → U → Result Bool
+namespace fictionet_proto_asn1
+/-- [fictionet_proto_asn1::asn1::numeric]:
+    Source: 'protocols/asn1/src/asn1.rs' -/
+def asn1.numeric (byte : Std.U8) : Result Bool := do
+  ok (((byte >= 48#u8) && (byte <= 57#u8)) || (byte = 32#u8))
 
-end fictionet_proto_keys
+end fictionet_proto_asn1

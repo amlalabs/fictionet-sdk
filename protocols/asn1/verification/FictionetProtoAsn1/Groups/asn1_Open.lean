@@ -22,7 +22,7 @@ public import FictionetProtoAsn1.Groups.asn1_GetHeader_Insts_Fictionet_coreSourc
 public import FictionetProtoAsn1.Groups.asn1_GetHeader_Insts_Fictionet_codecParseParseHeaderError_reset
 public import FictionetProtoAsn1.Groups.asn1_Event
 public import FictionetProtoAsn1.Groups.asn1_Check
-public import FictionetProtoAsn1.Groups.asn1_mask_closure
+public import FictionetProtoAsn1.Groups.asn1_boolean_finish
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
