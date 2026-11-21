@@ -9,7 +9,6 @@ public import FictionetProtoHuffman.Groups.huffman_Encode_new
 public import FictionetProtoHuffman.Groups.huffman_encoded_len
 public import FictionetProtoPrefixInt.Groups.prefix_int_PutInteger
 public import FictionetProtoPrefixInt.Groups.prefix_int_PutInteger_new
-public import FictionetProtoQpack.Groups.core_num_U8_checked_shl
 public import FictionetProtoQpack.Groups.qpack_Error
 public import FictionetProtoQpack.Groups.qpack_Error_Insts_CoreConvertFromError_from
 @[expose] public section
@@ -32,6 +31,15 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_proto_qpack
+/-- [fictionet_proto_qpack::qpack::huffman_bit]:
+    Source: 'protocols/qpack/src/qpack.rs' -/
+def qpack.huffman_bit
+  («prefix» : Std.U8) : Result (core.result.Result Std.U8 qpack.Error) := do
+  if «prefix» > 7#u8
+  then ok (core.result.Result.Err qpack.Error.Integer)
+  else let i ← 1#u8 <<< «prefix»
+       ok (core.result.Result.Ok i)
+
 /-- [fictionet_proto_qpack::qpack::put_text]:
     Source: 'protocols/qpack/src/qpack.rs' -/
 def qpack.put_text
@@ -41,40 +49,42 @@ def qpack.put_text
     fictionet_proto_prefix_int.prefix_int.PutInteger
     fictionet_proto_huffman.huffman.Body) qpack.Error)
   := do
-  let i ← lift (core.convert.num.FromU32U8.from «prefix»)
-  let o ← core.num.U8.checked_shl 1#u8 i
-  let flag ←
-    match o with
-    | none => ok 0#u8
-    | some flag1 => if coded
-                    then ok flag1
-                    else ok 0#u8
-  let (length, body) ←
-    if coded
-    then
-      do
-      let i1 ← fictionet_proto_huffman.huffman.encoded_len bytes
-      let e ← fictionet_proto_huffman.huffman.Encode.new bytes
-      ok (i1, fictionet_proto_huffman.huffman.Body.Huffman e)
-    else
-      do
-      let i1 := Slice.len bytes
-      let pb ← fictionet_codec.emit.PutBytes.new bytes
-      ok (i1, fictionet_proto_huffman.huffman.Body.Plain pb)
-  let i1 ← lift (flags ||| flag)
-  let i2 ← lift (UScalar.cast .U64 length)
-  let r ←
-    fictionet_proto_prefix_int.prefix_int.PutInteger.new «prefix» i1 i2
+  let r ← qpack.huffman_bit «prefix»
   let cf ← core.result.Result.Insts.CoreOpsTry.branch r
   match cf with
   | core.ops.control_flow.ControlFlow.Continue val =>
-    let s ← fictionet_codec.parse.Seq.new val body
-    ok (core.result.Result.Ok s)
+    let (flag, length, body) ←
+      if coded
+      then
+        do
+        let i ← fictionet_proto_huffman.huffman.encoded_len bytes
+        let e ← fictionet_proto_huffman.huffman.Encode.new bytes
+        ok (val, i, fictionet_proto_huffman.huffman.Body.Huffman e)
+      else
+        do
+        let i := Slice.len bytes
+        let pb ← fictionet_codec.emit.PutBytes.new bytes
+        ok (0#u8, i, fictionet_proto_huffman.huffman.Body.Plain pb)
+    let i ← lift (flags ||| flag)
+    let i1 ← lift (UScalar.cast .U64 length)
+    let r1 ←
+      fictionet_proto_prefix_int.prefix_int.PutInteger.new «prefix» i i1
+    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+    match cf1 with
+    | core.ops.control_flow.ControlFlow.Continue val1 =>
+      let s ← fictionet_codec.parse.Seq.new val1 body
+      ok (core.result.Result.Ok s)
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        (fictionet_codec.parse.Seq
+        fictionet_proto_prefix_int.prefix_int.PutInteger
+        fictionet_proto_huffman.huffman.Body)
+        qpack.Error.Insts.CoreConvertFromError residual
   | core.ops.control_flow.ControlFlow.Break residual =>
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
       (fictionet_codec.parse.Seq
       fictionet_proto_prefix_int.prefix_int.PutInteger
-      fictionet_proto_huffman.huffman.Body)
-      qpack.Error.Insts.CoreConvertFromError residual
+      fictionet_proto_huffman.huffman.Body) (core.convert.FromSame qpack.Error)
+      residual
 
 end fictionet_proto_qpack
