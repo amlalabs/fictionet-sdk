@@ -207,6 +207,11 @@ pub struct Row<C, H> {
     pub(super) telling: bool,
     /// The record after it in that list.
     pub(super) next_telling: Option<H>,
+    /// Whether it is in the list of records waiting for IP's sizes of
+    /// their pair.
+    pub(super) asking: bool,
+    /// The record after it in that list.
+    pub(super) next_asking: Option<H>,
     /// The connection is closed: no segment reaches it any more, and the
     /// record stays only until what it holds is taken.
     pub(super) retired: bool,
@@ -245,6 +250,8 @@ impl<C, H> Row<C, H> {
             next_sending: None,
             telling: false,
             next_telling: None,
+            asking: false,
+            next_asking: None,
             retired: false,
             told: Told::Waiting,
             ready_told: 0,
@@ -256,17 +263,20 @@ impl<C, H> Row<C, H> {
     }
 }
 
-/// Which of a record's two first-in, first-out lists.
+/// Which of a record's three first-in, first-out lists.
 #[derive(Clone, Copy, Debug)]
 pub enum Line {
     /// Records with requests for IP.
     Sending,
     /// Records with notices for the application.
     Telling,
+    /// Records waiting for IP's sizes of their pair.
+    Asking,
 }
 
 /// A first-in, first-out list of records, each at most once, threaded
-/// through the records (`Row::next_sending`, `Row::next_telling`).
+/// through the records (`Row::next_sending`, `Row::next_telling`,
+/// `Row::next_asking`).
 #[derive(Debug)]
 pub struct Fifo<H> {
     line: Line,
@@ -313,6 +323,7 @@ impl<H: Copy> Fifo<H> {
                 let queued = match line {
                     Line::Sending => row.sending,
                     Line::Telling => row.telling,
+                    Line::Asking => row.asking,
                 };
                 if queued {
                     return;
@@ -326,6 +337,10 @@ impl<H: Copy> Fifo<H> {
                         row.telling = true;
                         row.next_telling = None;
                     }
+                    Line::Asking => {
+                        row.asking = true;
+                        row.next_asking = None;
+                    }
                 }
             }
             None => return,
@@ -336,6 +351,7 @@ impl<H: Copy> Fifo<H> {
                 match line {
                     Line::Sending => row.next_sending = Some(id),
                     Line::Telling => row.next_telling = Some(id),
+                    Line::Asking => row.next_asking = Some(id),
                 }
             }
         } else {
@@ -359,6 +375,10 @@ impl<H: Copy> Fifo<H> {
                 Line::Telling => {
                     row.telling = false;
                     row.next_telling.take()
+                }
+                Line::Asking => {
+                    row.asking = false;
+                    row.next_asking.take()
                 }
             },
             None => None,

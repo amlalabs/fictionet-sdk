@@ -4,14 +4,13 @@ public import Aeneas
 public import FictionetEngineTcp.Groups.control_CYCLE
 public import FictionetEngineTcp.Groups.control_LIMIT
 public import FictionetEngineTcp.Groups.types_RouteKind
-public import FictionetEngineTcp.Groups.types_Payload
+public import FictionetEngineTcp.Groups.send_Sent
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.send_SentRing_front
-public import FictionetEngineTcp.Groups.rules_Before
 public import FictionetEngineTcp.Groups.receive_Window_resume
-public import FictionetEngineTcp.Groups.rules_TcpConnection_before
+public import FictionetEngineTcp.Groups.rules_TcpConnection_begin_event
 public import FictionetEngineTcp.Groups.fresh_tcb
-public import FictionetEngineTcp.Groups.rules_message
+public import FictionetEngineTcp.Groups.rules_Raw
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -29,17 +28,15 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::spent]:
+/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::spent]:
     Source: 'engines/tcp/src/lib.rs' -/
 def TcpConnection.spent
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
-  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-  Clause0_Deferred)
+  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
+  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred) :
+  Clause0_Bitmap Clause0_Sent Clause0_User) :
   Result Bool
   := do
   let o ←
@@ -57,47 +54,40 @@ def TcpConnection.spent
   let b ← control.Tcb.spent self.tcb
   ok (b || head)
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::abort_if_spent]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::abort_if_spent]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.abort_if_spent
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
-  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-  Clause0_Deferred)
+  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
+  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred) :
+  Clause0_Bitmap Clause0_Sent Clause0_User) :
   Result (TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-    Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
+    Clause0_Bitmap Clause0_Sent Clause0_User)
   := do
   let b ← TcpConnection.spent memoryMemoryInst self
   if b
   then
-    let before ← rules.TcpConnection.before memoryMemoryInst self
-    let self1 ← rules.TcpConnection.abort_spent memoryMemoryInst self
-    let self2 ←
-      rules.TcpConnection.finish_event memoryMemoryInst self1 before false
-    rules.TcpConnection.renew memoryMemoryInst self2
+    let self1 ← rules.TcpConnection.begin_event memoryMemoryInst self
+    let self2 ← rules.TcpConnection.abort_spent memoryMemoryInst self1
+    let self3 ← rules.TcpConnection.finish_event memoryMemoryInst self2 false
+    rules.TcpConnection.renew memoryMemoryInst self3
   else ok self
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::finalize]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::finalize]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.finalize
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
-  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-  Clause0_Deferred)
+  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
+  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
-  (before : rules.Before) (refresh : Bool) :
+  Clause0_Bitmap Clause0_Sent Clause0_User) (refresh : Bool) :
   Result (TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-    Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
+    Clause0_Bitmap Clause0_Sent Clause0_User)
   := do
-  let self1 ←
-    rules.TcpConnection.finish_event memoryMemoryInst self before refresh
+  let self1 ← rules.TcpConnection.finish_event memoryMemoryInst self refresh
   rules.TcpConnection.abort_if_spent memoryMemoryInst self1
 
 end fictionet_engine_tcp

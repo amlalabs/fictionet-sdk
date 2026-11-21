@@ -8,7 +8,7 @@ public import FictionetEngineTcp.Groups.types_Socket
 public import FictionetEngineTcp.Groups.types_Status
 public import FictionetEngineTcp.Groups.types_CallError
 public import FictionetEngineTcp.Groups.types_IcmpError
-public import FictionetEngineTcp.Groups.types_Payload
+public import FictionetEngineTcp.Groups.send_Sent
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.TcpConnection_Insts_Fictionet_coreHoldsUpEventTupleSocketPairClause0_BufferStatusReportCallError_holds
 @[expose] public section
@@ -28,21 +28,20 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- Trait implementation: [fictionet_engine_tcp::{impl fictionet_core::Holds<fictionet_core::stack::Up<fictionet_interface_streams::Event<(), fictionet_engine_tcp::types::SocketPair, Clause0_Buffer, fictionet_engine_tcp::types::Status, fictionet_engine_tcp::types::Report, fictionet_engine_tcp::types::CallError>>> for fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}]
+/-- Trait implementation: [fictionet_engine_tcp::{impl fictionet_core::Holds<fictionet_core::stack::Up<fictionet_interface_streams::Event<(), fictionet_engine_tcp::types::SocketPair, Clause0_Buffer, fictionet_engine_tcp::types::Status, fictionet_engine_tcp::types::Report, fictionet_engine_tcp::types::CallError>>> for fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}]
     Source: 'engines/tcp/src/lib.rs' -/
 @[reducible]
 def
   TcpConnection.Insts.Fictionet_coreHoldsUpEventTupleSocketPairClause0_BufferStatusReportCallError
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
-  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-  Clause0_Deferred) : fictionet_core.Holds (TcpConnection M Clause0_Packet
-  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip
-  Clause0_User Clause0_Deferred) (fictionet_core.stack.Up
-  (fictionet_interface_streams.Event Unit types.SocketPair Clause0_Buffer
-  types.Status types.Report types.CallError)) := {
+  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
+  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User) :
+  fictionet_core.Holds (TcpConnection M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
+  (fictionet_core.stack.Up (fictionet_interface_streams.Event Unit
+  types.SocketPair Clause0_Buffer types.Status types.Report types.CallError))
+  := {
   holds :=
     TcpConnection.Insts.Fictionet_coreHoldsUpEventTupleSocketPairClause0_BufferStatusReportCallError.holds
     memoryMemoryInst

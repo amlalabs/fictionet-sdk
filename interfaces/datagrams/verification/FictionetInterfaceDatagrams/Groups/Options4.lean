@@ -95,16 +95,4 @@ def Options4.NONE : Options4 :=
   let a := Array.repeat 40#usize 0#u8
   { octets := a, len := 0#u8 }
 
-/-- [fictionet_interface_datagrams::{fictionet_interface_datagrams::Options4}::bytes]:
-    Source: 'interfaces/datagrams/src/lib.rs'
-    Visibility: public -/
-def Options4.bytes (self : Options4) : Result (Slice Std.U8) := do
-  let len ← lift (UScalar.cast .Usize self.len)
-  if len <= 40#usize
-  then
-    core.array.Array.index (core.ops.index.IndexSlice
-      (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)) self.octets
-      { «end» := len }
-  else ok (Array.to_slice self.octets)
-
 end fictionet_interface_datagrams

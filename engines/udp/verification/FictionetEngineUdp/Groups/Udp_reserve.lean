@@ -29,21 +29,19 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_udp
-/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<M, Clause0_Ip, Clause0_Link, Clause0_Packet, Clause0_Rows, Clause0_Entries, Clause0_Reports, Clause0_Sends, Clause0_Index, Clause0_Packets>}::reserve]:
+/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<M, Clause0_Ip, Clause0_Packet, Clause0_Rows, Clause0_Entries, Clause0_Reports, Clause0_Sends, Clause0_Index, Clause0_Packets>}::reserve]:
     Source: 'engines/udp/src/lib.rs' -/
 def Udp.reserve
-  {M : Type _} {Clause0_Ip : Type _} {Clause0_Link : Type _} {Clause0_Packet :
-  Type _} {Clause0_Rows : Type _} {Clause0_Entries : Type _} {Clause0_Reports :
-  Type _} {Clause0_Sends : Type _} {Clause0_Index : Type _} {Clause0_Packets :
-  Type _} (memoryMemoryInst : memory.Memory M Clause0_Ip Clause0_Link
-  Clause0_Packet Clause0_Rows Clause0_Entries Clause0_Reports Clause0_Sends
-  Clause0_Index Clause0_Packets)
-  (self : Udp M Clause0_Ip Clause0_Link Clause0_Packet Clause0_Rows
+  {M : Type _} {Clause0_Ip : Type _} {Clause0_Packet : Type _} {Clause0_Rows :
+  Type _} {Clause0_Entries : Type _} {Clause0_Reports : Type _} {Clause0_Sends
+  : Type _} {Clause0_Index : Type _} {Clause0_Packets : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Ip Clause0_Packet Clause0_Rows
   Clause0_Entries Clause0_Reports Clause0_Sends Clause0_Index Clause0_Packets)
+  (self : Udp M Clause0_Ip Clause0_Packet Clause0_Rows Clause0_Entries
+  Clause0_Reports Clause0_Sends Clause0_Index Clause0_Packets)
   (handle : Option fictionet_core.pool.Id) :
-  Result (Bool × (Udp M Clause0_Ip Clause0_Link Clause0_Packet Clause0_Rows
-    Clause0_Entries Clause0_Reports Clause0_Sends Clause0_Index
-    Clause0_Packets))
+  Result (Bool × (Udp M Clause0_Ip Clause0_Packet Clause0_Rows Clause0_Entries
+    Clause0_Reports Clause0_Sends Clause0_Index Clause0_Packets))
   := do
   let s ←
     memoryMemoryInst.coreconvertAsRefSelf_SendsSliceWaitingInst.as_ref
@@ -64,21 +62,19 @@ def Udp.reserve
     let t := as_mut_back s2
     ok (true, { self with sends := t, sends_held := i1 })
 
-/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<M, Clause0_Ip, Clause0_Link, Clause0_Packet, Clause0_Rows, Clause0_Entries, Clause0_Reports, Clause0_Sends, Clause0_Index, Clause0_Packets>}::send]:
+/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<M, Clause0_Ip, Clause0_Packet, Clause0_Rows, Clause0_Entries, Clause0_Reports, Clause0_Sends, Clause0_Index, Clause0_Packets>}::send]:
     Source: 'engines/udp/src/lib.rs' -/
 def Udp.send
-  {M : Type _} {Clause0_Ip : Type _} {Clause0_Link : Type _} {Clause0_Packet :
-  Type _} {Clause0_Rows : Type _} {Clause0_Entries : Type _} {Clause0_Reports :
-  Type _} {Clause0_Sends : Type _} {Clause0_Index : Type _} {Clause0_Packets :
-  Type _} (memoryMemoryInst : memory.Memory M Clause0_Ip Clause0_Link
-  Clause0_Packet Clause0_Rows Clause0_Entries Clause0_Reports Clause0_Sends
-  Clause0_Index Clause0_Packets)
-  (self : Udp M Clause0_Ip Clause0_Link Clause0_Packet Clause0_Rows
+  {M : Type _} {Clause0_Ip : Type _} {Clause0_Packet : Type _} {Clause0_Rows :
+  Type _} {Clause0_Entries : Type _} {Clause0_Reports : Type _} {Clause0_Sends
+  : Type _} {Clause0_Index : Type _} {Clause0_Packets : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Ip Clause0_Packet Clause0_Rows
   Clause0_Entries Clause0_Reports Clause0_Sends Clause0_Index Clause0_Packets)
+  (self : Udp M Clause0_Ip Clause0_Packet Clause0_Rows Clause0_Entries
+  Clause0_Reports Clause0_Sends Clause0_Index Clause0_Packets)
   (req : fictionet_interface_datagrams_with_ports.SendRequest Clause0_Packet) :
-  Result (Udp M Clause0_Ip Clause0_Link Clause0_Packet Clause0_Rows
-    Clause0_Entries Clause0_Reports Clause0_Sends Clause0_Index
-    Clause0_Packets)
+  Result (Udp M Clause0_Ip Clause0_Packet Clause0_Rows Clause0_Entries
+    Clause0_Reports Clause0_Sends Clause0_Index Clause0_Packets)
   := do
   let r ← Udp.send_source memoryMemoryInst self req
   match r with

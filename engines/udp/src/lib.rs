@@ -40,6 +40,7 @@
 //! shows IP it can always give.
 
 use fictionet_codec::checksum::internet;
+use fictionet_codec::parse::Span;
 pub use fictionet_core::Address;
 pub use fictionet_core::endpoints::Ip;
 use fictionet_core::endpoints::{PortRange, Suitable, port_hash, select_port};
@@ -47,8 +48,8 @@ use fictionet_core::pool::{Id, Packet, Packets, Pool};
 use fictionet_core::{ChaCha20, Down, Stream, Up};
 use fictionet_interface_datagrams as datagrams;
 pub use fictionet_interface_datagrams::{
-    AddressFacts, Datagram as IpDatagram, IcmpMessage, Leading, LinkCast, PortUnreachable, Query,
-    Received, Reply, SendRefusal as IpRefusal, SendResult, TransportError, Upward,
+    IcmpMessage, Leading, LinkCast, Options4, PortUnreachable, Query, Reply,
+    SendRefusal as IpRefusal, SendResult, TransportError, Upward,
 };
 use fictionet_interface_datagrams_with_ports as ports;
 pub use fictionet_interface_datagrams_with_ports::{
@@ -68,16 +69,21 @@ pub use memory::{Fixed, Memory, Pools};
 // a user names them by the memory alone (interfaces/README.md, "Records in
 // an engine's types").
 
-/// A datagram IP passes up (`StackBoundary.Received`).
-pub type Datagram<M> =
-    Received<Address, <M as Memory>::Packet, Option<Address>, <M as Memory>::Link>;
+/// A datagram IP passes up (`StackBoundary.Received`), in the packet it
+/// came in.
+pub type Datagram<M> = datagrams::Datagram<<M as Memory>::Packet>;
 
-/// An ICMP error IP passes up (`StackBoundary.TransportError`).
+/// An ICMP error IP passes up (`StackBoundary.TransportError`), in the
+/// packet it came in.
+pub type Errored<M> = datagrams::Errored<<M as Memory>::Packet, Span>;
+
+/// An ICMP error as it goes up to an application, each part in a packet
+/// of its own.
 pub type IcmpError<M> = TransportError<<M as Memory>::Packet, IcmpMessage>;
 
-/// What IP hands UDP: the shared `Up` record over UDP's datagrams and
+/// What IP hands UDP: the shared `Up` record over IP's datagrams and
 /// errors.
-pub type IpUp<M> = datagrams::Up<Datagram<M>, IcmpError<M>>;
+pub type IpUp<M> = datagrams::Up<Datagram<M>, Errored<M>>;
 
 /// What UDP asks of IP: the shared `Request` record, a handed-back
 /// datagram being one UDP was passed.
@@ -99,6 +105,29 @@ pub type Command<M> = ToUdp<Id, <M as Memory>::Packet>;
 /// What the engine gives the applications, receive ports named by their
 /// pool handles (`FromUdp`).
 pub type HostUp<M> = FromUdp<Id, <M as Memory>::Packet, IcmpMessage>;
+
+/// The octets of `all` that `span` names; none when they are not all
+/// inside it.
+fn span_of(all: &[u8], span: Span) -> &[u8] {
+    if (span.start > span.end) | (span.end > all.len()) {
+        return &all[..0];
+    }
+    &all[span.start..span.end]
+}
+
+/// A packet of `packets` holding a copy of `octets`, or `None` when the
+/// pool has none that big.
+fn copied<K: Packets>(packets: &mut K, octets: &[u8]) -> Option<K::Packet> {
+    let Some(mut packet) = packets.take(octets.len()) else {
+        return None;
+    };
+    let out = packet.as_mut();
+    if out.len() != octets.len() {
+        return None;
+    }
+    out.copy_from_slice(octets);
+    Some(packet)
+}
 
 /// Whether `a` and `b` are both IPv4 or both IPv6.
 const fn same_family(a: &Address, b: &Address) -> bool {
@@ -673,13 +702,10 @@ impl<M: Memory> Udp<M> {
     /// where IP forbids it. The datagram is handed back to IP
     /// (`PortUnreachable`), or dropped.
     fn unreachable(&mut self, d: Datagram<M>) {
-        let wanted = {
-            let datagram = &d.datagram;
-            self.config.report_unreachable
-                & datagram.reply_allowed
-                & !datagram.destination.is_group()
-                & !datagram.directed_broadcast
-        };
+        let wanted = self.config.report_unreachable
+            & d.reply_allowed
+            & !d.destination().is_group()
+            & !d.directed_broadcast;
         if !wanted {
             return self.drop(DropReason::NoPort);
         }
@@ -695,66 +721,121 @@ impl<M: Memory> Udp<M> {
     // ICMP errors; `push` inlined here makes the datagram where it is kept.
     #[inline(never)]
     fn receive(&mut self, d: Datagram<M>) {
-        let found = {
-            let datagram = &d.datagram;
-            match self.validate(
-                &datagram.source,
-                &datagram.destination,
-                datagram.bytes.as_ref(),
-            ) {
-                Ok(found) => found,
-                Err(reason) => return self.drop(reason),
-            }
+        let source = d.source();
+        let destination = d.destination();
+        let found = match self.validate(&source, &destination, d.bytes()) {
+            Ok(found) => found,
+            Err(reason) => return self.drop(reason),
         };
         let source_port = found.source.get();
-        let Some(at) = self.lookup(
-            d.datagram.specific_destination,
-            found.destination.get(),
-            &d.datagram.source,
-            source_port,
-        ) else {
+        let specific = d.specific_destination();
+        let Some(at) = self.lookup(specific, found.destination.get(), &source, source_port) else {
             return self.unreachable(d);
         };
         let length = usize::from(found.length.get());
-        let datagram = d.datagram;
-        let Some(data) = datagram.bytes.part(HEADER_LEN, length) else {
-            return self.drop(DropReason::BadLength);
+        let Some(options) = self.options_of(&d) else {
+            return self.drop(DropReason::Full);
         };
         let facts = Facts {
-            source: datagram.source,
-            destination: datagram.destination,
-            specific: datagram.specific_destination,
+            source,
+            destination,
+            specific,
             src_port: source_port,
             dst_port: found.destination.get(),
             length: found.length.get(),
-            tos: datagram.tos,
+            tos: d.tos(),
             checksummed: found.checksum.get() != 0,
         };
-        self.push(at, data, datagram.options, &facts, length);
+        let start = d.start as usize;
+        let Some(data) = d.packet.part(start + HEADER_LEN, start + length) else {
+            return self.drop(DropReason::BadLength);
+        };
+        self.push(at, data, options, &facts, length);
+    }
+
+    /// The IP options received with `d`, as UDP passes them up (RFC 1122
+    /// 4.1.3.2: "UDP MUST pass any IP option that it receives from the IP
+    /// layer transparently to the application layer"), in a packet of their
+    /// own: for IPv4 every option but No Operation and End of Option List
+    /// (`Options4::passed`), for IPv6 the extension headers; a packet of no
+    /// octets when there are none. `None` when the pool has no packet.
+    fn options_of(&mut self, d: &Datagram<M>) -> Option<M::Packet> {
+        let area = d.options();
+        if d.ipv6() {
+            return copied(&mut self.packets, area);
+        }
+        if area.is_empty() {
+            return copied(&mut self.packets, area);
+        }
+        let passed = Options4::passed(area);
+        copied(&mut self.packets, passed.bytes())
     }
 
     /// RFC 1122 4.1.3.3: an ICMP error goes up to the receive port that
     /// sent the original datagram, found from the quoted original header
     /// and the quoted UDP ports. Reports have their own room, so unread
     /// datagrams never block one. RFC 6633 5: Source Quench is discarded.
-    fn receive_icmp(&mut self, e: IcmpError<M>) {
-        let v4 = e.control.source.is_v4();
-        if v4 & (e.message.kind == 4) {
+    fn receive_icmp(&mut self, e: &Errored<M>) {
+        let error = &e.error;
+        let v4 = error.control.source.is_v4();
+        if v4 & (error.message.kind == 4) {
             return self.drop(DropReason::SourceQuench);
         }
-        let quoted = e.quoted.as_ref();
+        let all = e.packet.as_ref();
+        let quoted = span_of(all, error.quoted);
         if quoted.len() < 4 {
             return self.drop(DropReason::IcmpShort);
         }
         let local_port = word(quoted[0], quoted[1]);
         let remote_port = word(quoted[2], quoted[3]);
-        let Some((local, remote)) = quoted_addrs(v4, e.original_header.as_ref()) else {
+        let original = span_of(all, error.original_header);
+        let Some((local, remote)) = quoted_addrs(v4, original) else {
             return self.drop(DropReason::IcmpShort);
         };
         let Some(at) = self.lookup(Some(local), local_port, &remote, remote_port) else {
             return self.drop(DropReason::IcmpNoPort);
         };
+        let Some(e) = self.parted(e) else {
+            return self.drop(DropReason::Full);
+        };
         self.report(at, e);
+    }
+
+    /// The ICMP error `e` as it goes up to an application, each of its
+    /// parts copied into a packet of the pool; `None` when the pool has no
+    /// packet for one.
+    fn parted(&mut self, e: &Errored<M>) -> Option<IcmpError<M>> {
+        let all = e.packet.as_ref();
+        let error = &e.error;
+        let control = &error.control;
+        let Some(header) = copied(&mut self.packets, span_of(all, control.header)) else {
+            return None;
+        };
+        let Some(bytes) = copied(&mut self.packets, span_of(all, control.bytes)) else {
+            return None;
+        };
+        let Some(original_header) = copied(&mut self.packets, span_of(all, error.original_header))
+        else {
+            return None;
+        };
+        let Some(quoted) = copied(&mut self.packets, span_of(all, error.quoted)) else {
+            return None;
+        };
+        Some(TransportError {
+            control: datagrams::Control {
+                source: control.source,
+                destination: control.destination,
+                hop_limit: control.hop_limit,
+                fragment_header: control.fragment_header,
+                header,
+                spec_dest: control.spec_dest,
+                bytes,
+            },
+            protocol: error.protocol,
+            original_header,
+            quoted,
+            message: error.message,
+        })
     }
 
     /// Puts ICMP error `e` for row `at` at the back of the reports waiting
@@ -972,7 +1053,7 @@ impl<M: Memory> Udp<M> {
     fn take_from_ip(&mut self, input: IpUp<M>) {
         match input {
             datagrams::Up::Upward(Upward::Transport { d, .. }) => self.receive(d),
-            datagrams::Up::Upward(Upward::Error { e, .. }) => self.receive_icmp(e),
+            datagrams::Up::Upward(Upward::Error { e, .. }) => self.receive_icmp(&e),
             datagrams::Up::Done { result, .. } => self.result(result),
             // UDP asks IP nothing that is answered this way, and keeps no
             // path estimates (RFC 1122 4.1.4 leaves path MTU to the

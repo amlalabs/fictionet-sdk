@@ -10,14 +10,13 @@ public import FictionetEngineTcp.Groups.control_OVERRIDE
 public import FictionetEngineTcp.Groups.control_KEEP
 public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.types_RouteKind
-public import FictionetEngineTcp.Groups.types_Payload
+public import FictionetEngineTcp.Groups.send_Sent
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.receive_Window_clear_held_loop
 public import FictionetEngineTcp.Groups.send_Scoreboard_clear_loop
-public import FictionetEngineTcp.Groups.rules_write_text
 public import FictionetEngineTcp.Groups.send_SentRing_clear
 public import FictionetEngineTcp.Groups.send_SendBuffer_reset
-public import FictionetEngineTcp.Groups.rules_TcpConnection_clear_deferred_loop
+public import FictionetEngineTcp.Groups.rules_TcpConnection_flush_owed
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -35,20 +34,17 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::flush]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::flush]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.flush
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
-  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-  Clause0_Deferred)
+  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
+  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
-  (state : types.State) :
+  Clause0_Bitmap Clause0_Sent Clause0_User) (state : types.State) :
   Result (TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-    Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
+    Clause0_Bitmap Clause0_Sent Clause0_User)
   := do
   let t ←
     control.Tcb.set_deadline
@@ -73,59 +69,52 @@ def rules.TcpConnection.flush
   let t4 ← control.Tcb.set_deadline t3 control.OVERRIDE none
   let t5 ← control.Tcb.set_deadline t4 control.ACK_DUE none
   let t6 ← control.Tcb.set_deadline t5 control.KEEP none
-  let self1 ←
-    rules.TcpConnection.own_pinned memoryMemoryInst
-      {
-        self
-          with
-          tcb :=
-            {
-              t6
-                with
-                scaling := false,
-                timestamps_active := false,
-                sack_peer := false,
-                sack_reported := false,
-                sack_cover := none,
-                ecn_active := false,
-                batch_pending := false,
-                send_scale := 0#u8,
-                receive_scale := 0#u8,
-                unacked_bytes := 0#u64,
-                unacked_segments := 0#u64,
-                timing := none,
-                ts_recent := none,
-                echo_ce := false,
-                cwr_pending := false,
-                ecn_blocked_until := none,
-                sack_history_len := 0#usize,
-                keep_probes := 0#u64
-            },
-          unsent := 0#u64
-      }
   let sb ←
     send.SendBuffer.reset
       memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-      memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst self1.send_buffer
+      memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst self.send_buffer
       0#u64
   let sr ←
     send.SentRing.clear memoryMemoryInst.coreconvertAsRefSelf_SentSliceSentInst
-      memoryMemoryInst.coreconvertAsMutSelf_SentSliceSentInst self1.sent
+      memoryMemoryInst.coreconvertAsMutSelf_SentSliceSentInst self.sent
   let s ←
     send.Scoreboard.clear
       memoryMemoryInst.coreconvertAsRefSelf_BitmapSliceU64Inst
-      memoryMemoryInst.coreconvertAsMutSelf_BitmapSliceU64Inst self1.peer
+      memoryMemoryInst.coreconvertAsMutSelf_BitmapSliceU64Inst self.peer
   let w ←
     receive.Window.reset
       memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
       memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
       memoryMemoryInst.coreconvertAsRefSelf_BitmapSliceU64Inst
-      memoryMemoryInst.coreconvertAsMutSelf_BitmapSliceU64Inst self1.window
-      self1.tcb.rcv_next
-  rules.TcpConnection.clear_deferred memoryMemoryInst
+      memoryMemoryInst.coreconvertAsMutSelf_BitmapSliceU64Inst self.window
+      t6.rcv_next
+  rules.TcpConnection.flush_owed memoryMemoryInst
     {
-      self1
+      self
         with
+        tcb :=
+          {
+            t6
+              with
+              scaling := false,
+              timestamps_active := false,
+              sack_peer := false,
+              sack_reported := false,
+              sack_cover := none,
+              ecn_active := false,
+              send_scale := 0#u8,
+              receive_scale := 0#u8,
+              unacked_bytes := 0#u64,
+              unacked_segments := 0#u64,
+              timing := none,
+              ts_recent := none,
+              echo_ce := false,
+              cwr_pending := false,
+              ecn_blocked_until := none,
+              sack_history_len := 0#usize,
+              keep_probes := 0#u64
+          },
+        unsent := 0#u64,
         sent := sr,
         send_buffer := sb,
         window := w,

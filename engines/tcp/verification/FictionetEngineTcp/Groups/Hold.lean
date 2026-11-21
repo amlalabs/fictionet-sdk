@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.pool_Pool
 public import FictionetCore.Groups.queue_Ring
+public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetInterfaceStreams.Groups.Event
 public import FictionetEngineTcp.Groups.control_Choice
 public import FictionetEngineTcp.Groups.types_RouteKind
@@ -13,12 +14,13 @@ public import FictionetEngineTcp.Groups.memory_Parts
 public import FictionetEngineTcp.Groups.types_Status
 public import FictionetEngineTcp.Groups.types_CallError
 public import FictionetEngineTcp.Groups.types_IcmpError
+public import FictionetEngineTcp.Groups.send_Sent
 public import FictionetEngineTcp.Groups.types_SackBlock
-public import FictionetEngineTcp.Groups.types_Payload
 public import FictionetEngineTcp.Groups.send_Scoreboard
 public import FictionetEngineTcp.Groups.send_SentRing
 public import FictionetEngineTcp.Groups.send_SendBuffer
-public import FictionetEngineTcp.Groups.rules_Effect
+public import FictionetEngineTcp.Groups.rules_Header
+public import FictionetEngineTcp.Groups.rules_Marks
 public import FictionetEngineTcp.Groups.receive_Window
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -49,35 +51,29 @@ inductive Hold where
     Visibility: public -/
 structure TcpConnection (M : Type _) (Clause0_Packet : Type _) (Clause0_Packets
   : Type _) (Clause0_Buffer : Type _) (Clause0_Bitmap : Type _) (Clause0_Sent :
-  Type _) (Clause0_Ip : Type _) (Clause0_User : Type _) (Clause0_Deferred :
-  Type _) where
+  Type _) (Clause0_User : Type _) where
   tcb : control.Tcb
   unsent : Std.U64
   sent : send.SentRing Clause0_Sent
   send_buffer : send.SendBuffer Clause0_Buffer
   window : receive.Window Clause0_Buffer Clause0_Bitmap
   peer : send.Scoreboard Clause0_Bitmap
-  ip : fictionet_core.queue.Ring (send.Owed Clause0_Packet) Clause0_Ip
+  owes : send.Owes
+  marks : rules.Marks
   user : fictionet_core.queue.Ring (fictionet_interface_streams.Event Unit
     types.SocketPair Clause0_Buffer types.Status types.Report types.CallError)
     Clause0_User
-  fx : Array (Option (rules.Effect Clause0_Packet)) 25#usize
-  fx_len : Std.Usize
-  deferred : Clause0_Deferred
-  deferred_len : Std.Usize
-  releasing : Std.Usize
   retained_syn : Option (types.Segment Clause0_Packet)
   holding : Hold
   previous_time_wait : Option control.Saved
-  pinned : Option Std.U64
   packets : Clause0_Packets
   choice : control.Choice
-  ip_work_limit : Std.Usize
-  ip_room_limit : Std.Usize
   owed : Bool
   tick_at : Option Std.U64
   logged : Bool
   told : Bool
+  syn : Option (fictionet_interface_datagrams.Datagram Clause0_Packet)
+  sizes_wait : Bool
 
 /-- Trait declaration: [fictionet_engine_tcp::host::Memory]
     Source: 'engines/tcp/src/host/mod.rs'
@@ -85,17 +81,17 @@ structure TcpConnection (M : Type _) (Clause0_Packet : Type _) (Clause0_Packets
 structure host.Memory (Self : Type _) (Self_Handle : Type _) (Self_Rows :
   Type _) (Self_Buckets : Type _) (Self_Spare : Type _) (Self_Clause0_Packet :
   Type _) (Self_Clause0_Packets : Type _) (Self_Clause0_Buffer : Type _)
-  (Self_Clause0_Bitmap : Type _) (Self_Clause0_Sent : Type _) (Self_Clause0_Ip
-  : Type _) (Self_Clause0_User : Type _) (Self_Clause0_Deferred : Type _) where
+  (Self_Clause0_Bitmap : Type _) (Self_Clause0_Sent : Type _)
+  (Self_Clause0_User : Type _) where
   memoryMemoryInst : memory.Memory Self Self_Clause0_Packet
     Self_Clause0_Packets Self_Clause0_Buffer Self_Clause0_Bitmap
-    Self_Clause0_Sent Self_Clause0_Ip Self_Clause0_User Self_Clause0_Deferred
+    Self_Clause0_Sent Self_Clause0_User
   coremarkerCopyInst : core.marker.Copy Self_Handle
   fictionet_corepoolPoolSelf_RowsRowTcpConnectionSelf_HandleSelf_HandleInst :
     fictionet_core.pool.Pool Self_Rows (host.rows.Row (TcpConnection Self
     Self_Clause0_Packet Self_Clause0_Packets Self_Clause0_Buffer
-    Self_Clause0_Bitmap Self_Clause0_Sent Self_Clause0_Ip Self_Clause0_User
-    Self_Clause0_Deferred) Self_Handle) Self_Handle
+    Self_Clause0_Bitmap Self_Clause0_Sent Self_Clause0_User) Self_Handle)
+    Self_Handle
   coreconvertAsRefSelf_BucketsSliceBucketInst : core.convert.AsRef Self_Buckets
     (Slice (host.index.Bucket Self_Handle))
   coreconvertAsMutSelf_BucketsSliceBucketInst : core.convert.AsMut Self_Buckets
@@ -103,12 +99,10 @@ structure host.Memory (Self : Type _) (Self_Handle : Type _) (Self_Rows :
   coreconvertAsRefSelf_SpareSliceOptionPartsInst : core.convert.AsRef
     Self_Spare (Slice (Option (memory.Parts Self Self_Clause0_Packet
     Self_Clause0_Packets Self_Clause0_Buffer Self_Clause0_Bitmap
-    Self_Clause0_Sent Self_Clause0_Ip Self_Clause0_User
-    Self_Clause0_Deferred)))
+    Self_Clause0_Sent Self_Clause0_User)))
   coreconvertAsMutSelf_SpareSliceOptionPartsInst : core.convert.AsMut
     Self_Spare (Slice (Option (memory.Parts Self Self_Clause0_Packet
     Self_Clause0_Packets Self_Clause0_Buffer Self_Clause0_Bitmap
-    Self_Clause0_Sent Self_Clause0_Ip Self_Clause0_User
-    Self_Clause0_Deferred)))
+    Self_Clause0_Sent Self_Clause0_User)))
 
 end fictionet_engine_tcp

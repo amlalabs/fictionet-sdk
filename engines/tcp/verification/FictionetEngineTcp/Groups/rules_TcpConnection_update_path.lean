@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetEngineTcp.Groups.control_min64
 public import FictionetEngineTcp.Groups.control_max64
 public import FictionetEngineTcp.Groups.control_effective_mss
-public import FictionetEngineTcp.Groups.types_Payload
+public import FictionetEngineTcp.Groups.send_Sent
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.rules_TcpConnection_ip_option_bytes
 @[expose] public section
@@ -24,20 +24,17 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::update_path]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::update_path]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.update_path
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
-  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-  Clause0_Deferred)
+  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
+  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
-  (mtu : Std.U64) :
+  Clause0_Bitmap Clause0_Sent Clause0_User) (mtu : Std.U64) :
   Result (TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-    Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
+    Clause0_Bitmap Clause0_Sent Clause0_User)
   := do
   let ip_options ← rules.TcpConnection.ip_option_bytes memoryMemoryInst self
   let stamps ← if self.tcb.timestamps_active
@@ -45,17 +42,22 @@ def rules.TcpConnection.update_path
                  else ok 0#u64
   let mss ←
     control.effective_mss self.tcb.peer_mss self.tcb.ipv6 mtu ip_options stamps
-  if mss < self.tcb.congestion.mss
+  let i ←
+    if mss < self.tcb.congestion.mss
+    then
+      do
+      let i1 ← lift (UScalar.cast .U128 self.tcb.congestion.cwnd)
+      let i2 ← lift (UScalar.cast .U128 mss)
+      let i3 ← i1 * i2
+      let i4 ← control.max64 1#u64 self.tcb.congestion.mss
+      let i5 ← lift (UScalar.cast .U128 i4)
+      let scaled ← i3 / i5
+      let i6 ← lift (UScalar.cast .U64 scaled)
+      let i7 ← control.max64 1#u64 i6
+      control.min64 self.tcb.congestion.cwnd i7
+    else ok self.tcb.congestion.cwnd
+  if i < self.tcb.congestion.cwnd
   then
-    let i ← lift (UScalar.cast .U128 self.tcb.congestion.cwnd)
-    let i1 ← lift (UScalar.cast .U128 mss)
-    let i2 ← i * i1
-    let i3 ← control.max64 1#u64 self.tcb.congestion.mss
-    let i4 ← lift (UScalar.cast .U128 i3)
-    let scaled ← i2 / i4
-    let i5 ← lift (UScalar.cast .U64 scaled)
-    let i6 ← control.max64 1#u64 i5
-    let i7 ← control.min64 self.tcb.congestion.cwnd i6
     ok
       {
         self
@@ -64,9 +66,10 @@ def rules.TcpConnection.update_path
             {
               self.tcb
                 with
-                congestion := { self.tcb.congestion with cwnd := i7, mss },
+                congestion := { self.tcb.congestion with cwnd := i, mss },
                 path_mtu := mtu
-            }
+            },
+          marks := { self.marks with reduced := true }
       }
   else
     ok
@@ -77,7 +80,8 @@ def rules.TcpConnection.update_path
             {
               self.tcb
                 with
-                congestion := { self.tcb.congestion with mss }, path_mtu := mtu
+                congestion := { self.tcb.congestion with cwnd := i, mss },
+                path_mtu := mtu
             }
       }
 
