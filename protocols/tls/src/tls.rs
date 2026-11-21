@@ -267,7 +267,7 @@ pub struct PlaintextHeader {
 /// caller's octets; the version field is read but not checked.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PlaintextRecord<'a> {
-    /// Record content type, 20 to 24.
+    /// Record content type, one of the four RFC 8446 defines: 20 to 23.
     pub content_type: u8,
     /// Legacy version field from the wire, ignored on receipt.
     pub legacy_version: u16,
@@ -285,7 +285,7 @@ impl<'a> fictionet_pz::Read<'a> for PlaintextRecord<'a> {
         let header = PlaintextHeader::pz_read(head);
         let content_type = header.content_type;
         let length = header.length.get();
-        if content_type < 20 || content_type > 24 {
+        if content_type < 20 || content_type > 23 {
             return Err(Error::Value);
         }
         if length > 16384 || (length == 0 && content_type != 23) {
@@ -315,14 +315,14 @@ impl PlaintextRecord<'_> {
     ///
     /// # Errors
     ///
-    /// [`Error::Value`] for a content type outside 20 to 24;
+    /// [`Error::Value`] for a content type outside 20 to 23;
     /// [`Error::Length`] for a fragment over 16384 octets, or an empty one
     /// that is not application data.
     #[inline]
     pub fn header(&self) -> Result<[u8; 5], Error> {
         let content_type = self.content_type;
         let length = self.fragment.len();
-        if content_type < 20 || content_type > 24 {
+        if content_type < 20 || content_type > 23 {
             return Err(Error::Value);
         }
         if length > 16384 || (length == 0 && content_type != 23) {
@@ -356,7 +356,10 @@ impl Ciphertext13 {
         if legacy_version != 0x0303 {
             return Err(Error::Version);
         }
-        within(length, 1, 16640)
+        if length > 16640 {
+            return Err(Error::Length);
+        }
+        Ok(())
     }
 }
 
@@ -3580,6 +3583,7 @@ mod tests {
             ([22, 3, 3, 0x40, 1], Error::Length),
             ([22, 3, 3, 0, 0], Error::Length),
             ([19, 3, 3, 0, 1], Error::Value),
+            ([24, 3, 3, 0, 1], Error::Value),
             ([25, 3, 3, 0, 1], Error::Value),
         ] {
             let mut bytes = wire.to_vec();
@@ -3607,10 +3611,7 @@ mod tests {
             one::<Ciphertext13>(&[23, 3, 1, 0, 1, 0]).err(),
             Some(Error::Version)
         );
-        assert_eq!(
-            one::<Ciphertext13>(&[23, 3, 3, 0, 0]).err(),
-            Some(Error::Length)
-        );
+        assert!(one::<Ciphertext13>(&[23, 3, 3, 0, 0]).is_ok());
         assert_eq!(
             one::<Ciphertext13>(&[23, 3, 3, 0x41, 1]).err(),
             Some(Error::Length)
