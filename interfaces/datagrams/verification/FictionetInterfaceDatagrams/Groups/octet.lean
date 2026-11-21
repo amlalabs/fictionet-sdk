@@ -26,46 +26,4 @@ def octet (p : Slice Std.U8) («at» : Std.Usize) : Result Std.U8 := do
   then Slice.index_usize p «at»
   else ok 0#u8
 
-/-- [fictionet_interface_datagrams::word]:
-    Source: 'interfaces/datagrams/src/lib.rs' -/
-def word (p : Slice Std.U8) («at» : Std.Usize) : Result Std.U32 := do
-  let i ← octet p «at»
-  let i1 ← lift (UScalar.cast .U32 i)
-  let i2 ← i1 <<< 24#i32
-  let i3 ← «at» + 1#usize
-  let i4 ← octet p i3
-  let i5 ← lift (UScalar.cast .U32 i4)
-  let i6 ← i5 <<< 16#i32
-  let i7 ← lift (i2 ||| i6)
-  let i8 ← «at» + 2#usize
-  let i9 ← octet p i8
-  let i10 ← lift (UScalar.cast .U32 i9)
-  let i11 ← i10 <<< 8#i32
-  let i12 ← lift (i7 ||| i11)
-  let i13 ← «at» + 3#usize
-  let i14 ← octet p i13
-  let i15 ← lift (UScalar.cast .U32 i14)
-  ok (i12 ||| i15)
-
-/-- [fictionet_interface_datagrams::wide]:
-    Source: 'interfaces/datagrams/src/lib.rs' -/
-def wide (p : Slice Std.U8) («at» : Std.Usize) : Result Std.U128 := do
-  let i ← word p «at»
-  let i1 ← lift (UScalar.cast .U128 i)
-  let i2 ← i1 <<< 96#i32
-  let i3 ← «at» + 4#usize
-  let i4 ← word p i3
-  let i5 ← lift (UScalar.cast .U128 i4)
-  let i6 ← i5 <<< 64#i32
-  let i7 ← lift (i2 ||| i6)
-  let i8 ← «at» + 8#usize
-  let i9 ← word p i8
-  let i10 ← lift (UScalar.cast .U128 i9)
-  let i11 ← i10 <<< 32#i32
-  let i12 ← lift (i7 ||| i11)
-  let i13 ← «at» + 12#usize
-  let i14 ← word p i13
-  let i15 ← lift (UScalar.cast .U128 i14)
-  ok (i12 ||| i15)
-
 end fictionet_interface_datagrams

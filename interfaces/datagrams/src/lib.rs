@@ -97,15 +97,17 @@ const fn octet(p: &[u8], at: usize) -> u8 {
     if at < p.len() { p[at] } else { 0 }
 }
 
-/// Octets `at .. at + 4` of `p`, most significant first; zero past its end.
+/// Octets `at .. at + 4` of `p`, most significant first; zero when they
+/// are not all inside it.
 const fn word(p: &[u8], at: usize) -> u32 {
-    ((octet(p, at) as u32) << 24)
-        | ((octet(p, at + 1) as u32) << 16)
-        | ((octet(p, at + 2) as u32) << 8)
-        | (octet(p, at + 3) as u32)
+    if at + 4 > p.len() {
+        return 0;
+    }
+    u32::from_be_bytes([p[at], p[at + 1], p[at + 2], p[at + 3]])
 }
 
-/// Octets `at .. at + 16` of `p`, most significant first.
+/// Octets `at .. at + 16` of `p`, most significant first; zero when they
+/// are not all inside it.
 const fn wide(p: &[u8], at: usize) -> u128 {
     ((word(p, at) as u128) << 96)
         | ((word(p, at + 4) as u128) << 64)
@@ -147,6 +149,17 @@ impl<P: AsRef<[u8]>> Datagram<P> {
             Address::V6(wide(p, 24))
         } else {
             Address::V4(word(p, 16))
+        }
+    }
+
+    /// `source` and `destination`, read once: the addresses of the IP
+    /// header.
+    pub fn ends(&self) -> (Address, Address) {
+        let p = self.packet.as_ref();
+        if octet(p, 0) >> 4 == 6 {
+            (Address::V6(wide(p, 8)), Address::V6(wide(p, 24)))
+        } else {
+            (Address::V4(word(p, 12)), Address::V4(word(p, 16)))
         }
     }
 
@@ -200,7 +213,12 @@ impl<P: AsRef<[u8]>> Datagram<P> {
     /// RFC 4291 2.7), so it is one whose destination is neither a group nor
     /// a directed broadcast.
     pub fn to_host(&self) -> bool {
-        !self.destination().is_group() & !self.directed_broadcast
+        self.to_host_at(&self.destination())
+    }
+
+    /// `to_host`, with the destination already read (`ends`).
+    pub const fn to_host_at(&self, destination: &Address) -> bool {
+        !destination.is_group() & !self.directed_broadcast
     }
 }
 

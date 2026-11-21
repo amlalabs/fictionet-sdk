@@ -61,6 +61,8 @@ pub struct Wheel<H> {
     heads: [Option<H>; LISTS],
     /// Bit `s` of word `l`: list `s` of level `l` is not empty.
     occupied: [u64; LEVELS],
+    /// Bit `l`: level `l` has a list that is not empty.
+    levels: u64,
 }
 
 impl<H: Copy> Wheel<H> {
@@ -76,6 +78,7 @@ impl<H: Copy> Wheel<H> {
             cursor: 0,
             heads: core::array::from_fn(|_| None),
             occupied: [0; LEVELS],
+            levels: 0,
         }
     }
 
@@ -88,6 +91,7 @@ impl<H: Copy> Wheel<H> {
     pub fn clear(&mut self) {
         self.heads = core::array::from_fn(|_| None);
         self.occupied = [0; LEVELS];
+        self.levels = 0;
     }
 
     /// Marks list `list` occupied or not.
@@ -98,6 +102,12 @@ impl<H: Copy> Wheel<H> {
             self.occupied[level] |= bit;
         } else {
             self.occupied[level] &= !bit;
+        }
+        let mask = 1u64 << level;
+        if self.occupied[level] == 0 {
+            self.levels &= !mask;
+        } else {
+            self.levels |= mask;
         }
     }
 
@@ -201,17 +211,16 @@ impl<H: Copy> Wheel<H> {
     /// The lowest occupied list of the lowest occupied level, and the
     /// moment it starts: no deadline in the table is earlier.
     fn first(&self) -> Option<(usize, u64)> {
-        let mut level = 0;
-        while level < LEVELS {
-            let bits = self.occupied[level];
-            if bits != 0 {
-                let slot = trailing_zeros(bits);
-                let start = above(self.cursor, level as u64) | (slot << (level as u64 * BITS));
-                return Some((level * WIDTH + slot as usize, start));
-            }
-            level += 1;
+        if self.levels == 0 {
+            return None;
         }
-        None
+        let level = trailing_zeros(self.levels) as usize;
+        if level >= LEVELS {
+            return None;
+        }
+        let slot = trailing_zeros(self.occupied[level]);
+        let start = above(self.cursor, level as u64) | (slot << (level as u64 * BITS));
+        Some((level * WIDTH + slot as usize, start))
     }
 
     /// A moment at or before every deadline in the table, and the earliest

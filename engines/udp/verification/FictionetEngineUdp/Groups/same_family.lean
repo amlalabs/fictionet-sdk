@@ -11,6 +11,8 @@ public import FictionetCore.Groups.endpoints_Address_is_v4
 public import FictionetCore.Groups.stack_Up
 public import FictionetInterfaceDatagrams.Groups.Datagram_bytes
 public import FictionetInterfaceDatagrams.Groups.Datagram_ipv6
+public import FictionetInterfaceDatagrams.Groups.Datagram_specific_destination
+public import FictionetInterfaceDatagrams.Groups.Datagram_tos
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
 public import FictionetInterfaceDatagrams.Groups.PathNotice
 public import FictionetInterfaceDatagrams.Groups.Specific

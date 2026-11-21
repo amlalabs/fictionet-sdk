@@ -130,7 +130,7 @@ def host.Tcp.hand
   let (o, o1) := core.option.Option.take self.pending
   match o with
   | none =>
-    let b := core.option.Option.is_none self.asked
+    let b ← host.Tcp.asks MemoryInst { self with pending := o1 }
     if b
     then
       let (o2, self1) ← host.Tcp.ask MemoryInst { self with pending := o1 }

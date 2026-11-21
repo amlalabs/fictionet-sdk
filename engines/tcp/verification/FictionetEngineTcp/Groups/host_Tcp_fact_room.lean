@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.Time
 public import FictionetInterfaceDatagrams.Groups.Datagram_bytes
-public import FictionetInterfaceDatagrams.Groups.Datagram_ipv6
+public import FictionetInterfaceDatagrams.Groups.Datagram_ends
 public import FictionetInterfaceDatagrams.Groups.PathNotice
 public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetInterfaceDatagrams.Groups.Upward
@@ -162,19 +162,15 @@ def host.Tcp.take_parked
     if taken
     then
       do
-      let a ←
-        fictionet_interface_datagrams.Datagram.source
-          MemoryInst.memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
-          d
-      let a1 ←
-        fictionet_interface_datagrams.Datagram.destination
+      let (source, destination) ←
+        fictionet_interface_datagrams.Datagram.ends
           MemoryInst.memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
           d
       let s ←
         fictionet_interface_datagrams.Datagram.bytes
           MemoryInst.memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
           d
-      let r ← wire.decode a a1 s
+      let r ← wire.decode source destination s
       match r with
       | core.result.Result.Ok decoded1 => ok (some decoded1)
       | core.result.Result.Err _ => ok none

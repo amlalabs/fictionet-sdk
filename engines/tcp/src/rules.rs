@@ -3185,14 +3185,13 @@ impl<M: Memory> TcpConnection<M> {
     /// Its header is the decoding `decoded` of its octets, its text the
     /// octets after the header, read in place (`segment_of`).
     fn arrived(&mut self, d: Datagram<M>, decoded: &Decoded) -> bool {
-        let (broadcast, source_valid) = crate::wire::verdicts::<M>(&d);
+        let (source, destination) = d.ends();
+        let (broadcast, source_valid) = crate::wire::verdicts::<M>(&d, (&source, &destination));
         let envelope = valid_envelope(decoded.fields.flags, broadcast, source_valid);
         let facts = Facts {
             envelope,
             ce: crate::wire::ce::<M>(&d),
         };
-        let source = d.source();
-        let destination = d.destination();
         let mut segment = segment_of(d.packet, d.start, d.end, decoded);
         segment.payload.normalize_bounds();
         self.addressed(destination);

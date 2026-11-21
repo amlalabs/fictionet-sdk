@@ -167,7 +167,8 @@ pub enum Reading {
 pub fn reading<M: Memory>(item: &IpUp<M>) -> Reading {
     match item {
         datagrams::Up::Upward(Upward::Transport { d, .. }) => {
-            match decode(&d.source(), &d.destination(), d.bytes()) {
+            let (source, destination) = d.ends();
+            match decode(&source, &destination, d.bytes()) {
                 Ok(decoded) => Reading::Segment(decoded),
                 Err(DecodeError::IllegalOptionLength(_)) => Reading::Nothing,
                 Err(_) => Reading::Dropped,
@@ -268,17 +269,21 @@ pub fn header_of<B: AsRef<[u8]>>(
     segment::encode_with(&network, &fields, extra, s.payload.bytes())
 }
 
-/// IP's verdicts on an arriving segment's addresses, as RFC 9293 section
-/// 3.9.2.3 reads them: whether it was addressed to a broadcast or multicast
+/// IP's verdicts on an arriving segment's addresses `source` and
+/// `destination` (`Datagram::ends`), as RFC 9293 section 3.9.2.3 reads
+/// them: whether it was addressed to a broadcast or multicast
 /// address (its link frame was not unicast, its destination is a directed
 /// broadcast, or a group; RFC 1122 3.2.1.3), and whether its source is
 /// valid (neither a directed broadcast nor a group).
-pub fn verdicts<M: Memory>(d: &Datagram<M>) -> (bool, bool) {
+pub const fn verdicts<M: Memory>(
+    d: &Datagram<M>,
+    (source, destination): (&Address, &Address),
+) -> (bool, bool) {
     let link = d.link;
     let broadcast = !matches!(link, datagrams::LinkCast::Unicast)
         | d.directed_broadcast
-        | d.destination().is_group();
-    let source_valid = !d.source_directed_broadcast & !d.source().is_group();
+        | destination.is_group();
+    let source_valid = !d.source_directed_broadcast & !source.is_group();
     (broadcast, source_valid)
 }
 

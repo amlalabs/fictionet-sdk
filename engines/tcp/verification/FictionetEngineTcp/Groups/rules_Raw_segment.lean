@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.endpoints_Address_is_v4
-public import FictionetInterfaceDatagrams.Groups.Datagram_ipv6
+public import FictionetInterfaceDatagrams.Groups.Datagram_ends
 public import FictionetInterfaceDatagrams.Groups.Request
 public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetProtoTcp.Groups.segment_Permitted
@@ -101,12 +101,8 @@ def host.Tcp.closed
   := do
   if self.config.reset_closed
   then
-    let source ←
-      fictionet_interface_datagrams.Datagram.source
-        MemoryInst.memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
-        d
-    let destination ←
-      fictionet_interface_datagrams.Datagram.destination
+    let (source, destination) ←
+      fictionet_interface_datagrams.Datagram.ends
         MemoryInst.memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
         d
     let read ←
