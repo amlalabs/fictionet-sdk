@@ -641,6 +641,9 @@ pub struct Tcp<P, R, X, H, C: Connection<B, F>, B: AsRef<[u8]> + AsMut<[u8]> + C
     report_turn: bool,
     /// An application's advice waiting for IP.
     pending: Option<Advice>,
+    /// The connection the last segment reached (`route`), checked before
+    /// use.
+    located: Option<H>,
     /// RFC 9293 section 3.4.3: no segment is taken and no connection
     /// opened before this time (`TcpSpec.Host.quietUntil`).
     quiet_until: Option<u64>,
@@ -702,27 +705,44 @@ const fn record_call<B, F>(call: &Call<B, F>) -> bool {
 
 /// RFC 9293 section 3.10.7.4: what a connection with `key`, made by a
 /// passive OPEN on `origin`, listens on again once it is back in LISTEN.
-const fn relisten_on(key: &Key, origin: Option<Listening>, state: State) -> Option<Listening> {
+const fn relisten_on(key: &Key, origin: &Option<Listening>, state: State) -> Option<Listening> {
     let connection = match key {
         Key::Pair(_) => true,
         Key::Listen(_) => false,
     };
     if connection & matches!(state, State::Listen) {
-        origin
+        *origin
     } else {
         None
     }
 }
 
-/// Whether a record's place in the timer table, `timer`, is already the
-/// deadline `wake`.
-const fn holds_deadline<H>(timer: &Option<rows::Timer<H>>, wake: Option<u64>) -> bool {
+/// Whether a record's place in the timer table, `timer`, can stay for the
+/// deadline `wake`: it is not later than the deadline. A place that comes
+/// before the deadline is checked then (`Tcp::service`).
+const fn keeps<H>(timer: &Option<rows::Timer<H>>, wake: Option<u64>) -> bool {
     match timer {
         Some(t) => match wake {
-            Some(at) => t.at == at,
-            None => false,
+            Some(at) => t.at <= at,
+            None => true,
         },
         None => wake.is_none(),
+    }
+}
+
+/// A deadline read where it lies.
+const fn copied(deadline: &Option<u64>) -> Option<u64> {
+    match deadline {
+        Some(at) => Some(*at),
+        None => None,
+    }
+}
+
+/// Whether a deadline has come at `now`.
+const fn due_at(deadline: Option<u64>, now: Time) -> bool {
+    match deadline {
+        Some(at) => at <= now.0,
+        None => false,
     }
 }
 
@@ -811,6 +831,7 @@ where
             report: None,
             report_turn: false,
             pending: None,
+            located: None,
             quiet_until: if config.recovery { Some(QUIET) } else { None },
             now: 0,
             drops: [0; 7],
@@ -944,28 +965,29 @@ where
     /// section 3.10.7.4), retires it once it is closed, and gives its slot
     /// back once it is retired and holds nothing (`TcpSpec.Host.collect`).
     fn after(&mut self, id: H) {
-        let (state, sends, tells, wake, retired, relisten, queued, timed) = match self.rows.get(&id)
-        {
-            Some(row) => {
-                let state = row.engine.state();
-                let relisten = relisten_on(&row.key, row.origin, state);
-                let wake = deadline(row.engine.wake());
-                // The deadline the table holds is already this one: the
-                // usual case, after a step that moved no timer.
-                let timed = holds_deadline(&row.timer, wake);
-                (
-                    state,
-                    Holds::<Down<Request<B>>>::holds(&row.engine),
-                    Holds::<Up<Notice<B, F>>>::holds(&row.engine),
-                    wake,
-                    row.retired,
-                    relisten,
-                    (row.sending, row.telling),
-                    timed,
-                )
-            }
-            None => return,
-        };
+        let (state, sends, tells, wake, retired, relisten, queued, timed) =
+            match self.rows.get_mut(&id) {
+                Some(row) => {
+                    let state = row.engine.state();
+                    let relisten = relisten_on(&row.key, &row.origin, state);
+                    let wake = deadline(row.engine.wake());
+                    // The deadline the table holds is already this one: the
+                    // usual case, after a step that moved no timer.
+                    let timed = keeps(&row.timer, wake);
+                    row.deadline = wake;
+                    (
+                        state,
+                        Holds::<Down<Request<B>>>::holds(&row.engine),
+                        Holds::<Up<Notice<B, F>>>::holds(&row.engine),
+                        wake,
+                        row.retired,
+                        relisten,
+                        (row.sending, row.telling),
+                        timed,
+                    )
+                }
+                None => return,
+            };
         if sends & !queued.0 {
             self.sending.push(&mut self.rows, id);
         }
@@ -1030,10 +1052,7 @@ where
     /// Whether the deadline of `id` has come at `now`.
     fn due(&self, id: &H, now: Time) -> bool {
         match self.rows.get(id) {
-            Some(row) => match &row.timer {
-                Some(timer) => timer.at <= now.0,
-                None => false,
-            },
+            Some(row) => due_at(row.deadline, now),
             None => false,
         }
     }
@@ -1062,30 +1081,66 @@ where
     /// serviced first; answers whether the input was taken.
     #[inline(always)]
     fn below(&mut self, id: H, now: Time, input: Below<B>) -> bool {
-        self.serve(id, now);
         let mut one = One(Some(Up(input)));
-        let taken = match self.rows.get_mut(&id) {
+        // Usually no deadline has come: one lookup checks and steps.
+        let waiting = match self.rows.get_mut(&id) {
             Some(row) => {
-                let _ = SM::<Up<Below<B>>>::step(&mut row.engine, now, &mut one);
-                one.0.is_none()
+                let waiting = due_at(row.deadline, now);
+                if !waiting {
+                    let _ = SM::<Up<Below<B>>>::step(&mut row.engine, now, &mut one);
+                }
+                waiting
             }
             None => false,
         };
+        if waiting {
+            self.serve(id, now);
+            if let Some(row) = self.rows.get_mut(&id) {
+                let _ = SM::<Up<Below<B>>>::step(&mut row.engine, now, &mut one);
+            }
+        }
         self.after(id);
-        taken
+        one.0.is_none()
     }
 
     /// Steps the record `id` from above with `call`, its timers serviced
     /// first; gives the call back when the record did not take it.
     fn above(&mut self, id: H, now: Time, call: Call<B, F>) -> Option<Call<B, F>> {
-        self.serve(id, now);
         let mut one = One(Some(Down(call)));
-        if let Some(row) = self.rows.get_mut(&id) {
-            let _ = SM::<Down<Call<B, F>>>::step(&mut row.engine, now, &mut one);
+        let waiting = match self.rows.get_mut(&id) {
+            Some(row) => {
+                let waiting = due_at(row.deadline, now);
+                if !waiting {
+                    let _ = SM::<Down<Call<B, F>>>::step(&mut row.engine, now, &mut one);
+                }
+                waiting
+            }
+            None => false,
+        };
+        if waiting {
+            self.serve(id, now);
+            if let Some(row) = self.rows.get_mut(&id) {
+                let _ = SM::<Down<Call<B, F>>>::step(&mut row.engine, now, &mut one);
+            }
         }
         self.after(id);
         match one.0 {
             Some(Down(back)) => Some(back),
+            None => None,
+        }
+    }
+
+    /// Puts the record `id`, whose place in the timer table came before its
+    /// deadline, at its deadline.
+    fn replace(&mut self, id: H) {
+        let at = self.deadline_of(&id);
+        self.timers.arm(&mut self.rows, id, at);
+    }
+
+    /// The deadline of the record `id`, as last read.
+    fn deadline_of(&self, id: &H) -> Option<u64> {
+        match self.rows.get(id) {
+            Some(row) => copied(&row.deadline),
             None => None,
         }
     }
@@ -1098,8 +1153,14 @@ where
         loop {
             match self.timers.due(&mut self.rows, now.0) {
                 Some(id) => {
-                    self.tick(id, now);
-                    did = true;
+                    if self.due(&id, now) {
+                        self.tick(id, now);
+                        did = true;
+                    } else {
+                        // The deadline moved later after the place was
+                        // set: the place moves to it.
+                        self.replace(id);
+                    }
                 }
                 None => return did,
             }
@@ -1406,6 +1467,7 @@ where
         }
         match self.route(&incoming.pair()) {
             Reaches::Tcb(id) => {
+                self.located = Some(id);
                 if !self.below(id, now, Below::Segment(incoming.arrival)) {
                     self.drop(DropReason::Full);
                 }
@@ -1415,11 +1477,34 @@ where
         }
     }
 
+    /// Whether `id` is the connection in the index on `pair`: the record
+    /// `route` found last is checked so, and a segment on the same pair
+    /// skips the keyed hash. Pairs are unique in the index, so this is
+    /// the record `find_pair` would find.
+    fn indexed_on(&self, id: &H, pair: &SocketPair) -> bool {
+        match self.rows.get(id) {
+            Some(row) => {
+                row.indexed
+                    & match row.key {
+                        Key::Pair(p) => p.same(pair),
+                        Key::Listen(_) => false,
+                    }
+            }
+            None => false,
+        }
+    }
+
     /// RFC 9293 sections 3.3.1, 3.9.1.1 and 3.10.7 (`rfc/tcp`'s
     /// `Lookup.Dispatch`): the record a segment for `pair` reaches: the TCB
     /// of its pair, else a record in LISTEN that awaits it, else none, and
     /// it is processed in CLOSED.
+    #[inline(always)]
     fn route(&self, pair: &SocketPair) -> Reaches<H> {
+        if let Some(id) = self.located {
+            if self.indexed_on(&id, pair) {
+                return Reaches::Tcb(id);
+            }
+        }
         if let Some(id) = self.index.find_pair(&self.rows, pair) {
             return Reaches::Tcb(id);
         }
@@ -1513,6 +1598,7 @@ where
         self.report = None;
         self.pending = None;
         self.parked = None;
+        self.located = None;
         self.quiet_until = Some(now.0.saturating_add(QUIET));
     }
 

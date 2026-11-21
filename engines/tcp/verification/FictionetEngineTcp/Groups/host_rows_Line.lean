@@ -67,6 +67,7 @@ structure host.Tcp (P : Type _) (R : Type _) (X : Type _) (H : Type _) (C :
   report : Option (host.IpOutput B)
   report_turn : Bool
   pending : Option fictionet_core.endpoints.Advice
+  located : Option H
   quiet_until : Option Std.U64
   now : Std.U64
   drops : Array Std.U64 7#usize

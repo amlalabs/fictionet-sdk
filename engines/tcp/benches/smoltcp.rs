@@ -1542,8 +1542,10 @@ fn many<S: Server>(bencher: Bencher<'_, '_>, mut s: S) {
     };
     let mut now = 0;
     let mut sent = 0;
-    // One round over every connection before counting.
-    for _ in 0..n {
+    // One round over every connection before counting, and at least as many
+    // calls as the steady-state check counts, so the packet pool holds every
+    // buffer a call can need at once (two packets can be alive together).
+    for _ in 0..n.max(64) {
         assert_eq!(many_one(&mut s, &mut now, &mut sent, input()), SMALL);
     }
     assert!(sent >= n as u64, "an ACK for each packet");

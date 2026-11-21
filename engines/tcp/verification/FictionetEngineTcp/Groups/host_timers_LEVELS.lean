@@ -19,7 +19,9 @@ public import FictionetEngineTcp.Groups.host_rows_All
 public import FictionetEngineTcp.Groups.host_rows_Line
 public import FictionetEngineTcp.Groups.host_timers_WIDTH
 public import FictionetEngineTcp.Groups.host_timers_BITS
+public import FictionetEngineTcp.Groups.host_Tcp_due
 public import FictionetEngineTcp.Groups.host_One
+public import FictionetEngineTcp.Groups.host_Tcp_deadline_of
 public import FictionetEngineTcp.Groups.host_timers_Wheel_take_head
 public import FictionetEngineTcp.Groups.host_timers_Wheel_cascade_loop
 public import FictionetEngineTcp.Groups.host_timers_above
@@ -154,8 +156,8 @@ def host.Tcp.service_loop
     (host.rows.All H) × (Array Std.U8 32#usize) × (Array Std.U8 32#usize) ×
     Std.U32 × (Option (host.Answer H F)) × (Option (H × (types.Command B
     F))) × (Option (host.IpOutput B)) × Bool × (Option
-    fictionet_core.endpoints.Advice) × (Option Std.U64) × Std.U64 × (Array
-    Std.U64 7#usize) × Bool × R)
+    fictionet_core.endpoints.Advice) × (Option H) × (Option Std.U64) ×
+    Std.U64 × (Array Std.U64 7#usize) × Bool × R)
   := do
   let (o, w, t) ←
     host.timers.Wheel.due coremarkerCopyInst fictionet_corepoolPoolRRowHInst
@@ -165,20 +167,42 @@ def host.Tcp.service_loop
     ok (self.ip, self.config, self.settings, self.index, w, self.sending,
       self.telling, self.all, self.isn_key, self.port_key, self.next_ephemeral,
       self.answer, self.parked, self.report, self.report_turn, self.pending,
-      self.quiet_until, self.now, self.drops, did, t)
+      self.located, self.quiet_until, self.now, self.drops, did, t)
   | some id =>
-    let self1 ←
-      host.Tcp.tick fictionet_coreendpointsIpInst
+    let b ←
+      host.Tcp.due fictionet_coreendpointsIpInst
         fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
         coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
         corecloneCloneInst coreconvertAsRefXSliceBucketInst
         coreconvertAsMutXSliceBucketInst { self with rows := t, timers := w }
         id now
-    host.Tcp.service_loop fictionet_coreendpointsIpInst
-      fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
-      coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      corecloneCloneInst coreconvertAsRefXSliceBucketInst
-      coreconvertAsMutXSliceBucketInst now self1 true
+    if b
+    then
+      let self1 ←
+        host.Tcp.tick fictionet_coreendpointsIpInst
+          fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
+          coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+          corecloneCloneInst coreconvertAsRefXSliceBucketInst
+          coreconvertAsMutXSliceBucketInst { self with rows := t, timers := w }
+          id now
+      host.Tcp.service_loop fictionet_coreendpointsIpInst
+        fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
+        coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+        corecloneCloneInst coreconvertAsRefXSliceBucketInst
+        coreconvertAsMutXSliceBucketInst now self1 true
+    else
+      let self1 ←
+        host.Tcp.replace fictionet_coreendpointsIpInst
+          fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
+          coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+          corecloneCloneInst coreconvertAsRefXSliceBucketInst
+          coreconvertAsMutXSliceBucketInst { self with rows := t, timers := w }
+          id
+      host.Tcp.service_loop fictionet_coreendpointsIpInst
+        fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
+        coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+        corecloneCloneInst coreconvertAsRefXSliceBucketInst
+        coreconvertAsMutXSliceBucketInst now self1 did
 partial_fixpoint
 
 /-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, F, Clause3_Settings>}::service]:
@@ -198,8 +222,8 @@ def host.Tcp.service
   (now : fictionet_core.Time) :
   Result (Bool × (host.Tcp P R X H C B F Clause3_Settings))
   := do
-  let (t, c, t1, i, w, f, f1, a, a1, a2, i1, o, o1, o2, b, o3, o4, i2, a3, did,
-    t2) ←
+  let (t, c, t1, i, w, f, f1, a, a1, a2, i1, o, o1, o2, b, o3, o4, o5, i2, a3,
+    did, t2) ←
     host.Tcp.service_loop fictionet_coreendpointsIpInst
       fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
       coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
@@ -224,7 +248,8 @@ def host.Tcp.service
       report := o2,
       report_turn := b,
       pending := o3,
-      quiet_until := o4,
+      located := o4,
+      quiet_until := o5,
       now := i2,
       drops := a3
     })
