@@ -33,5 +33,6 @@ inductive ToUdp (H : Type _) (B : Type _) where
 | Query :
   fictionet_interface_datagrams.Query fictionet_core.addresses.Address →
   ToUdp H B
+| Receive : H → ToUdp H B
 
 end fictionet_interface_datagrams_with_ports

@@ -1,33 +1,32 @@
-//! What the engine keeps in the caller's pools: a row per receive port, and
-//! what it owes the layer above, threaded through the entry pool. Nothing
+//! What the engine keeps in the caller's pools: a row per receive port, the
+//! datagrams it holds for each, threaded through the entry pool, and the
+//! ICMP errors waiting to go up, threaded through the report pool. Nothing
 //! the engine owes is built until it is pulled: an entry keeps the octets
 //! where they arrived and the few facts the record is made from.
 
-use crate::{Address, ReceivePort, SendResult};
+use crate::{Address, IcmpMessage, ReceivePort, SendResult, TransportError};
 use fictionet_core::pool::Id;
 
-/// One receive port's row: the port, what its unread deliveries take, its
-/// queue of them, and its links in the port index and the ready list.
+/// One receive port's row: the port, what its unread datagrams take, its
+/// queue of them, and its link in the port index.
 ///
-/// The oldest unread delivery sits in the row itself; the rest wait in
+/// The oldest unread datagram sits in the row itself; the rest wait in
 /// entries.
 pub struct Row<B> {
     /// The receive port (`Udp.ReceivePort`).
     pub(crate) port: ReceivePort,
     /// Octets of unread datagrams, headers included.
     pub(crate) used: usize,
-    /// Unread ICMP error reports.
+    /// ICMP error reports for this port waiting to go up.
     pub(crate) reports: usize,
-    /// The oldest unread delivery.
+    /// The oldest unread datagram.
     pub(crate) first: Option<Owed<B>>,
-    /// The entry of the second oldest unread delivery.
+    /// The entry of the second oldest unread datagram.
     pub(crate) head: Option<Id>,
-    /// The entry of the newest unread delivery, when there are two or more.
+    /// The entry of the newest unread datagram, when there are two or more.
     pub(crate) tail: Option<Id>,
     /// The next row in the same bucket of the port index.
     pub(crate) bucket_next: Option<Id>,
-    /// The next row in the ready list.
-    pub(crate) ready_next: Option<Id>,
 }
 
 impl<B> Row<B> {
@@ -42,46 +41,71 @@ impl<B> Row<B> {
             head: None,
             tail: None,
             bucket_next,
-            ready_next: None,
         }
     }
 }
 
-/// What the engine owes the layer above, kept until it is pulled.
-pub enum Owed<B> {
-    /// A datagram for the row whose queue this is: its data (the part of the
-    /// packet after the header), its IP options, and the facts `Udp.Held`
-    /// is made from.
-    Datagram {
-        /// The data, read where it arrived.
-        data: B,
-        /// The IP options received with it.
-        options: B,
-        /// The source in the IP header.
-        source: Address,
-        /// The destination in the IP header.
-        destination: Address,
-        /// IP's specific destination.
-        specific: Option<Address>,
-        /// The Source Port field.
-        src_port: u16,
-        /// The Destination Port field.
-        dst_port: u16,
-        /// The received TOS.
-        tos: u8,
-        /// The datagram carried a checksum.
-        checksummed: bool,
-    },
-    /// An ICMP error for the row whose queue this is, kept in the report
-    /// pool under this handle.
-    Icmp(Id),
+/// A datagram held for a receive port until a receive request takes it.
+///
+/// It keeps its data (the part of the packet after the header), its IP
+/// options, and the facts `Udp.Held` is made from.
+pub struct Owed<B> {
+    /// The data, read where it arrived.
+    pub(crate) data: B,
+    /// The IP options received with it.
+    pub(crate) options: B,
+    /// The rest of what `Udp.Held` is made from.
+    pub(crate) facts: Facts,
 }
 
-/// One queue entry: what is owed, and the next entry of its queue.
+/// What a held datagram's record is made from besides its octets.
+#[derive(Copy)]
+pub struct Facts {
+    /// The source in the IP header.
+    pub(crate) source: Address,
+    /// The destination in the IP header.
+    pub(crate) destination: Address,
+    /// IP's specific destination.
+    pub(crate) specific: Option<Address>,
+    /// The Source Port field.
+    pub(crate) src_port: u16,
+    /// The Destination Port field.
+    pub(crate) dst_port: u16,
+    /// The Length field: the octets the datagram takes of its row's receive
+    /// buffer, header included.
+    pub(crate) length: u16,
+    /// The received TOS.
+    pub(crate) tos: u8,
+    /// The datagram carried a checksum.
+    pub(crate) checksummed: bool,
+}
+
+// Written out: a derived clone translates to an axiom.
+#[allow(clippy::expl_impl_clone_on_copy)]
+impl Clone for Facts {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+/// One queue entry: a held datagram, and the next entry of its queue.
 pub struct Entry<B> {
-    /// What is owed.
+    /// The datagram.
     pub(crate) owed: Owed<B>,
     /// The next entry of the same queue.
+    pub(crate) next: Option<Id>,
+}
+
+/// An ICMP error waiting to go up to the receive port it is for, and the
+/// next report waiting after it.
+pub struct Report<B> {
+    /// The error.
+    pub(crate) e: TransportError<B, IcmpMessage>,
+    /// The handle of the receive port it is for.
+    pub(crate) row: Id,
+    /// That receive port.
+    pub(crate) port: ReceivePort,
+    /// The next report waiting.
     pub(crate) next: Option<Id>,
 }
 

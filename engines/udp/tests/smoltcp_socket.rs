@@ -171,7 +171,7 @@ fn receive_with_room_for_one() {
         c.receive_buffer = 8 + PAYLOAD.len();
         let mut udp = engine_with(Host::new(&[f.local]), c);
         let b = bind(&mut udp, None, LOCAL_PORT).expect("a free port");
-        assert!(up_datagram(&mut udp).is_none());
+        assert!(received(&mut udp, &b).is_none());
         arrive(&mut udp, &from_remote(&f, f.local, LOCAL_PORT, PAYLOAD));
         arrive(&mut udp, &from_remote(&f, f.local, LOCAL_PORT, PAYLOAD));
         assert_eq!(udp.drops(DropReason::Full), 1);
@@ -181,7 +181,7 @@ fn receive_with_room_for_one() {
         assert_eq!(r.source_port, REMOTE_PORT);
         assert!(r.specific_destination.same(&f.local));
         assert_eq!(r.destination_port, LOCAL_PORT);
-        assert!(up_datagram(&mut udp).is_none());
+        assert!(received(&mut udp, &b).is_none());
         // The room is back once the datagram is read.
         arrive(&mut udp, &from_remote(&f, f.local, LOCAL_PORT, PAYLOAD));
         assert!(received(&mut udp, &b).is_some());
@@ -210,9 +210,9 @@ fn the_hop_limit_goes_to_ip_as_set() {
 fn a_datagram_to_another_port_is_not_taken() {
     for f in families() {
         let mut udp = engine(Host::new(&[f.local]));
-        let _ = bind(&mut udp, None, LOCAL_PORT).expect("a free port");
+        let b = bind(&mut udp, None, LOCAL_PORT).expect("a free port");
         arrive(&mut udp, &from_remote(&f, f.local, LOCAL_PORT + 1, PAYLOAD));
-        assert!(up_datagram(&mut udp).is_none());
+        assert!(received(&mut udp, &b).is_none());
         // RFC 1122 4.1.3.1: a port with no listener asks for Port
         // Unreachable.
         assert!(matches!(
@@ -232,7 +232,7 @@ fn a_binding_to_one_address_takes_only_that_address() {
 
         let ip_bound = bind(&mut udp, Some(f.local), LOCAL_PORT + 1).expect("a free port");
         arrive(&mut udp, &from_remote(&f, f.other, LOCAL_PORT + 1, PAYLOAD));
-        assert!(up_datagram(&mut udp).is_none());
+        assert!(received(&mut udp, &ip_bound).is_none());
         assert!(matches!(
             next_out(&mut udp),
             Some(IpRequest::<Mem>::PortUnreachable(_))
@@ -289,7 +289,10 @@ fn closing_frees_the_endpoint_and_drops_what_it_held() {
         let b = bind(&mut udp, None, LOCAL_PORT).expect("a free port");
         arrive(&mut udp, &from_remote(&f, f.local, LOCAL_PORT, PAYLOAD));
         unbind(&mut udp, b);
-        assert!(up_datagram(&mut udp).is_none());
+        assert!(
+            received(&mut udp, &b).is_none(),
+            "a closed port holds nothing"
+        );
         assert_eq!(
             send(&mut udp, request(b, f.remote, REMOTE_PORT, PAYLOAD)),
             Err(SendRefusal::PortNotSenders)
@@ -300,9 +303,8 @@ fn closing_frees_the_endpoint_and_drops_what_it_held() {
             Some(IpRequest::<Mem>::PortUnreachable(_))
         ));
         let again = bind(&mut udp, None, LOCAL_PORT).expect("the port is free again");
-        let _ = again;
         assert!(
-            up_datagram(&mut udp).is_none(),
+            received(&mut udp, &again).is_none(),
             "nothing from before the close"
         );
     }

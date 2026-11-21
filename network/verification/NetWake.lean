@@ -7,16 +7,15 @@ public import NetBasics
 /-! # The wake time
 
 `Network::wake` answers the spec's `wake`: the earliest time at which a held
-row can change. The spec folds over the held rows. A row with a due time
-asks for that time, or now if it is overdue; a row a window holds asks for
-the next start or stop of a window between its ports. The first part of this
-file is about the spec alone: `wake` is the least of what the rows ask for,
-and nothing when no row asks. The second part reads the same least time off
-the machine's two `Ranked` heaps.
+row can change. The spec folds over the held rows; each asks for its due
+time, or now if it is overdue. The first part of this file is about the spec
+alone: `wake` is the least of what the rows ask for, and nothing when no row
+asks. The second part reads the same least time off the machine's `firsts`
+heap.
 -/
 
 open Aeneas Aeneas.Std Result ControlFlow WP
-open fictionet_core NetBasic NetSetup NetTimeFacts NetTimeline NetTimelineBuild
+open fictionet_core NetBasic NetSetup
 open NetHeap NetRanked NetModel NetBasics
 
 namespace NetWake
@@ -28,14 +27,11 @@ section Spec
 open NetworkSpec
 
 /-- What one held row asks of `wake`. -/
-def ask (c : Config) (now : Nat) (h : Held) : Option Nat :=
-  match h.due with
-  | some due => some (max now due)
-  | none => nextBoundary (pairOf c.windows h.packet.source h.target) now
+def ask (now : Nat) (h : Held) : Option Nat := some (max now h.due)
 
 /-- `wake` is `sooner` folded over what the rows ask. -/
 theorem wake_fold (s : State) :
-    wake s = (s.held.map (ask s.config s.now)).foldl sooner none := by
+    wake s = (s.held.map (ask s.now)).foldl sooner none := by
   rw [List.foldl_map]
   rfl
 
@@ -110,13 +106,13 @@ theorem fold_sooner (l : List (Option Nat)) : ∀ init : Option Nat,
 /-- `wake` in closed form: the least time a held row asks for, and nothing
 when no row asks. Any answer with these two properties is `wake`. -/
 theorem wake_eq (s : State) (w : Option Nat)
-    (mem : ∀ m : Nat, w = some m → ∃ h ∈ s.held, ask s.config s.now h = some m)
-    (least : ∀ h ∈ s.held, ∀ x : Nat, ask s.config s.now h = some x →
+    (mem : ∀ m : Nat, w = some m → ∃ h ∈ s.held, ask s.now h = some m)
+    (least : ∀ h ∈ s.held, ∀ x : Nat, ask s.now h = some x →
       ∃ m : Nat, w = some m ∧ m ≤ x) :
     w = wake s := by
   rw [wake_fold]
-  obtain ⟨h1, h2⟩ := fold_sooner (s.held.map (ask s.config s.now)) none
-  generalize (s.held.map (ask s.config s.now)).foldl sooner none = r at h1 h2
+  obtain ⟨h1, h2⟩ := fold_sooner (s.held.map (ask s.now)) none
+  generalize (s.held.map (ask s.now)).foldl sooner none = r at h1 h2
   cases w with
   | none =>
     cases r with
@@ -144,12 +140,12 @@ end Spec
 
 section Keys
 
-variable {c : NetworkSpec.Config} {m : fictionet_network.Network Packet} {s : NetworkSpec.State}
+variable {c : NetworkSpec.Config} {m : Net} {s : NetworkSpec.State}
 
-/-- A row with a due time: its link has a key, no later than the row's time. -/
+/-- A held row: its link has a key, no later than the row's time. -/
 theorem first_le (inv : Inv c m s) (bounded : NetworkSpec.Bounded s) (cfg : s.config = c)
-    (h : NetworkSpec.Held) (hm : h ∈ s.held) (d : Nat) (hd : h.due = some d) :
-    ∃ k, keyOf m.firsts h.target = some k ∧ k.val ≤ d := by
+    (h : NetworkSpec.Held) (hm : h ∈ s.held) :
+    ∃ k, keyOf m.firsts h.target = some k ∧ k.val ≤ h.due := by
   have ht : h.target < m.lanes.val.length := by
     have := bounded.1 h hm
     rw [cfg] at this
@@ -157,7 +153,7 @@ theorem first_le (inv : Inv c m s) (bounded : NetworkSpec.Bounded s) (cfg : s.co
     exact this
   have L := inv.lanes h.target ht
   have hmem : dueModel h ∈ (dueOf s h.target).map dueModel :=
-    List.mem_map_of_mem (by simp [dueOf, hm, hd])
+    List.mem_map_of_mem (by simp [dueOf, hm])
   obtain ⟨x, hx, ex⟩ := List.mem_map.mp (L.rows.mem_iff.mpr hmem)
   obtain ⟨i, hi, gi⟩ := (mem_contents _ _ x).mp hx
   obtain ⟨y, gy⟩ := Option.isSome_iff_exists.mp (L.heap.full 0 (by omega))
@@ -170,13 +166,13 @@ theorem first_le (inv : Inv c m s) (bounded : NetworkSpec.Bounded s) (cfg : s.co
     rw [hk] at first
     simp only [Option.map_some, Option.some.injEq] at first
     refine ⟨k, rfl, ?_⟩
-    simp only [dueRow, dueModel, hd, Option.getD_some, Prod.mk.injEq] at ex
+    simp only [dueRow, dueModel, Prod.mk.injEq] at ex
     simp only [dueLt, decide_eq_false_iff_not] at root
     omega
 
 /-- A link's key is the due time of one of the rows. -/
 theorem first_mem (inv : Inv c m s) (j : Nat) (k : U128) (hk : keyOf m.firsts j = some k) :
-    ∃ h ∈ s.held, h.due = some k.val := by
+    ∃ h ∈ s.held, h.due = k.val := by
   have hj : j < m.lanes.val.length := by
     rw [inv.lanes_len]
     apply Nat.lt_of_not_le
@@ -199,144 +195,55 @@ theorem first_mem (inv : Inv c m s) (j : Nat) (k : U128) (hk : keyOf m.firsts j 
     have hy : y ∈ contents (m.lanes.val[j]).rows.val (m.lanes.val[j]).scheduled.val :=
       (mem_contents _ _ y).mpr ⟨0, h0, gy⟩
     obtain ⟨h, hh, eh⟩ := List.mem_map.mp (L.rows.mem_iff.mp (List.mem_map_of_mem hy))
-    simp only [dueOf, List.mem_filter, Bool.and_eq_true] at hh
-    obtain ⟨hm, _, hsome⟩ := hh
-    obtain ⟨d, hd⟩ := Option.isSome_iff_exists.mp hsome
-    refine ⟨h, hm, ?_⟩
-    simp only [dueRow, dueModel, hd, Option.getD_some, Prod.mk.injEq] at eh
+    simp only [dueOf, List.mem_filter] at hh
+    refine ⟨h, hh.1, ?_⟩
+    simp only [dueRow, dueModel, Prod.mk.injEq] at eh
     obtain ⟨_, _, ed, _⟩ := eh
-    rw [hd, ed, first]
+    rw [ed, first]
 
-/-- A row a window holds: the pair of its ports has the key the row asks for. -/
-theorem edge_of_row (inv : Inv c m s) (r : NetReach.Reach c s)
-    (h : NetworkSpec.Held) (hm : h ∈ s.held) (hd : h.due = none) :
-    ∃ j, (keyOf m.edges j).map (·.val) =
-      nextBoundary (pairOf c.windows h.packet.source h.target) s.now := by
-  have hold := NetReach.settled r h hm hd
-  rw [condition_pair] at hold
-  cases hf : (pairOf c.windows h.packet.source h.target).find? (fun w => live w s.now) with
-  | none => rw [hf] at hold; cases hold
-  | some w =>
-    have hw := List.mem_of_find?_eq_some hf
-    simp only [pairOf, List.mem_filter, Bool.and_eq_true, beq_iff_eq] at hw
-    obtain ⟨hw, hfrom, hto⟩ := hw
-    obtain ⟨k, hk, kf, kt⟩ := inv.config.windows.keys.complete w hw
-    obtain ⟨hp, _⟩ := inv.config.windows.keys.answer k hk
-    have H := inv.holds k hk (by rw [inv.holds_len]; exact hp)
-    have edge := H.edge
-    rw [kf, kt, hfrom, hto] at edge
-    have ne : heldOf s h.packet.source h.target ≠ [] := by
-      apply List.ne_nil_of_mem (a := h)
-      simp [heldOf, hm, hd]
-    simp only [ne, ↓reduceIte] at edge
-    exact ⟨k.pair.val, edge⟩
-
-/-- A pair's key is what one of the rows a window holds asks for. -/
-theorem edge_mem (inv : Inv c m s) (j : Nat) (e : U128) (he : keyOf m.edges j = some e) :
-    ∃ h ∈ s.held, h.due = none ∧
-      nextBoundary (pairOf c.windows h.packet.source h.target) s.now = some e.val := by
-  have hj : j < m.config.windows.pairs.val.length := by
-    apply Nat.lt_of_not_le
-    intro hle
-    rw [inv.edges.links.key_out hle] at he
-    cases he
-  obtain ⟨k, hk, rfl⟩ := inv.config.windows.keys.surj j hj
-  have H := inv.holds k hk (by rw [inv.holds_len]; exact hj)
-  have edge := H.edge
-  rw [he] at edge
-  by_cases nil : heldOf s k.from.val k.to.val = []
-  · simp only [nil, ↓reduceIte] at edge
-    cases edge
-  · simp only [nil, ↓reduceIte] at edge
-    obtain ⟨h, hh⟩ := List.exists_mem_of_ne_nil _ nil
-    simp only [heldOf, List.mem_filter, Bool.and_eq_true, beq_iff_eq, Option.isNone_iff_eq_none]
-      at hh
-    obtain ⟨hm, ⟨hd, hfrom⟩, hto⟩ := hh
-    refine ⟨h, hm, hd, ?_⟩
-    rw [hfrom, hto]
-    exact edge.symm
-
-/-- The earlier of the least link key, no earlier than the clock, and the
-least pair key is the spec's `wake`. -/
+/-- The least link key, no earlier than the clock, is the spec's `wake`. -/
 theorem least_wake (inv : Inv c m s) (r : NetReach.Reach c s) (bounded : NetworkSpec.Bounded s)
-    (x1 x2 : Option (Usize × U128))
+    (x1 : Option (Usize × U128))
     (n1 : x1 = none ↔ ∀ j, keyOf m.firsts j = none)
     (s1 : ∀ id k, x1 = some (id, k) → keyOf m.firsts id.val = some k ∧
-      ∀ j k', keyOf m.firsts j = some k' → u128Lt k' k = false)
-    (n2 : x2 = none ↔ ∀ j, keyOf m.edges j = none)
-    (s2 : ∀ id k, x2 = some (id, k) → keyOf m.edges id.val = some k ∧
-      ∀ j k', keyOf m.edges j = some k' → u128Lt k' k = false) :
-    NetworkSpec.sooner (x1.map (fun p => max p.2.val s.now)) (x2.map (fun p => p.2.val)) =
-      NetworkSpec.wake s := by
+      ∀ j k', keyOf m.firsts j = some k' → u128Lt k' k = false) :
+    x1.map (fun p => max p.2.val s.now) = NetworkSpec.wake s := by
   have cfg := (NetReach.good r).config
   apply wake_eq
   · intro w hw
-    rcases sooner_some hw with hw | hw
-    · obtain ⟨⟨id, k⟩, e, rfl⟩ := Option.map_eq_some_iff.mp hw
-      obtain ⟨h, hm, hd⟩ := first_mem inv id.val k (s1 id k e).1
-      exact ⟨h, hm, by simp only [ask, hd, Nat.max_comm]⟩
-    · obtain ⟨⟨id, k⟩, e, rfl⟩ := Option.map_eq_some_iff.mp hw
-      obtain ⟨h, hm, hd, hb⟩ := edge_mem inv id.val k (s2 id k e).1
-      exact ⟨h, hm, by simp only [ask, hd, cfg, hb]⟩
+    obtain ⟨⟨id, k⟩, e, rfl⟩ := Option.map_eq_some_iff.mp hw
+    obtain ⟨h, hm, hd⟩ := first_mem inv id.val k (s1 id k e).1
+    exact ⟨h, hm, by simp only [ask, hd, Nat.max_comm]⟩
   · intro h hm x hx
-    cases hd : h.due with
-    | some d =>
-      simp only [ask, hd, Option.some.injEq] at hx
-      obtain ⟨k, hk, le⟩ := first_le inv bounded cfg h hm d hd
-      cases e : x1 with
-      | none => rw [n1.mp e] at hk; cases hk
-      | some p =>
-        obtain ⟨id, k1⟩ := p
-        have low := (s1 id k1 e).2 _ k hk
-        simp only [u128Lt, decide_eq_false_iff_not] at low
-        obtain ⟨w, hw, le'⟩ := sooner_le (a := (some (id, k1)).map (fun p => max p.2.val s.now))
-          (b := x2.map (fun p => p.2.val)) (Or.inl rfl)
-        exact ⟨w, hw, by simp only at le'; omega⟩
-    | none =>
-      simp only [ask, hd, cfg] at hx
-      obtain ⟨j, hj⟩ := edge_of_row inv r h hm hd
-      rw [hx] at hj
-      obtain ⟨k, hk, ek⟩ := Option.map_eq_some_iff.mp hj
-      cases e : x2 with
-      | none => rw [n2.mp e] at hk; cases hk
-      | some p =>
-        obtain ⟨id, k2⟩ := p
-        have low := (s2 id k2 e).2 _ k hk
-        simp only [u128Lt, decide_eq_false_iff_not] at low
-        obtain ⟨w, hw, le'⟩ := sooner_le (a := x1.map (fun p => max p.2.val s.now))
-          (b := (some (id, k2)).map (fun p => p.2.val)) (Or.inr rfl)
-        exact ⟨w, hw, by simp only at le'; omega⟩
+    simp only [ask, Option.some.injEq] at hx
+    obtain ⟨k, hk, le⟩ := first_le inv bounded cfg h hm
+    cases e : x1 with
+    | none => rw [n1.mp e] at hk; cases hk
+    | some p =>
+      obtain ⟨id, k1⟩ := p
+      have low := (s1 id k1 e).2 _ k hk
+      simp only [u128Lt, decide_eq_false_iff_not] at low
+      exact ⟨max k1.val s.now, rfl, by omega⟩
 
 end Keys
 
 /-! ## `wake` -/
 
 /-- `wake` answers the spec's `wake`. -/
-theorem wake_spec (c : NetworkSpec.Config) (m : fictionet_network.Network Packet)
-    (s : NetworkSpec.State) (inv : Inv c m s) (r : NetReach.Reach c s) :
-    fictionet_network.Network.wake m ⦃ w => w.map (·.val) = NetworkSpec.wake s ⦄ := by
+theorem wake_spec (c : NetworkSpec.Config) (m : Net) (s : NetworkSpec.State)
+    (inv : Inv c m s) (r : NetReach.Reach c s) :
+    fictionet_network.Network.wake mem m ⦃ w => w.map (·.val) = NetworkSpec.wake s ⦄ := by
   have bounded := NetReach.bounded r
   unfold fictionet_network.Network.wake
-  step with least_spec core.marker.CopyU128 fictionet_network.U128.Insts.Fictionet_networkHeapBefore u128Lt u128_order
-    m.firsts _ inv.firsts as ⟨x1, n1, s1⟩
+  simp only [mem_order_ref, mem_order_mut, mem_places_ref, mem_places_mut, mem_times_ref,
+    mem_times_mut]
+  step with least_spec m.firsts _ inv.firsts as ⟨x1, n1, s1⟩
   rcases x1 with _ | ⟨id1, k1⟩
-  · step with least_spec core.marker.CopyU128 fictionet_network.U128.Insts.Fictionet_networkHeapBefore u128Lt
-      u128_order m.edges _ inv.edges as ⟨x2, n2, s2⟩
-    rcases x2 with _ | ⟨id2, k2⟩
-    · simp only [spec_ok]
-      exact least_wake inv r bounded none none n1 s1 n2 s2
-    · step with sooner_spec as ⟨w, hw⟩
-      rw [hw]
-      exact least_wake inv r bounded none (some (id2, k2)) n1 s1 n2 s2
+  · simp only [spec_ok]
+    exact least_wake inv r bounded none n1 s1
   · step with later_spec as ⟨due, hdue⟩
-    step with least_spec core.marker.CopyU128 fictionet_network.U128.Insts.Fictionet_networkHeapBefore u128Lt
-      u128_order m.edges _ inv.edges as ⟨x2, n2, s2⟩
-    rcases x2 with _ | ⟨id2, k2⟩
-    · simp only [spec_ok, Option.map_some, hdue, inv.now]
-      exact least_wake inv r bounded (some (id1, k1)) none n1 s1 n2 s2
-    · step with sooner_spec as ⟨w, hw⟩
-      rw [hw, hdue, inv.now]
-      exact least_wake inv r bounded (some (id1, k1)) (some (id2, k2)) n1 s1 n2 s2
+    simp only [Option.map_some, hdue, inv.now]
+    exact least_wake inv r bounded (some (id1, k1)) n1 s1
 
 #print axioms wake_spec
 

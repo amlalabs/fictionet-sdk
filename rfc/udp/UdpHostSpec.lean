@@ -39,7 +39,7 @@ a `Query`, a bind), and what UDP gives in return (an `ArrivalResult`, an
 | 6056 2.2, 3.5 | A request that names no port gets an ephemeral port that gives unique five-tuples, selected by the host's algorithm, or ERROR | `BindRequest.port`, `BindAllowed`, `BindRefusal.noEphemeralPort`, `ReceivePort.Unique` (`Udp.Ephemeral.Selects`) |
 | 6056 5 | "Systems that support numerous applications resulting in large lists of unavailable ports, or that use the IANA Registered Ports without modification, MUST NOT use Algorithm 1." | `BindAllowed` (`Udp.Ephemeral.Facts.Permitted`) |
 | 768 User Interface; 1122 4.1.1, 4.1.3.2, 4.1.3.5; 8085 5 | An acceptable datagram that a receive port takes is delivered to one, with its options and specific destination, unless that port's receive buffer overflows: it still holds data the application has not received | `ArrivalAllowed` (`lost` needs `State.Waiting`) |
-| 768 User Interface | Receive operations on the receive ports return the data octets UDP gave them | `ReceiveAllowed`, `Step` |
+| 768 User Interface; 1122 4.1.4, 3.4 RECV | Receive operations on the receive ports return the data octets UDP gave them, with what RECV returns | `ReceiveAllowed`, `Step` |
 | 768 User Interface; 8085 5 | The receive ports change only by the application creating or closing one | `Step` |
 | 1122 3.3.3 | Without local fragmentation, no datagram larger than MMS_S is sent | `SendFacts.mmsS`, `SendAllowed` |
 | 1122 3.2.2; 4443 2.4 (e) | No ICMP error for a datagram to a broadcast or multicast address, sent as a link-layer broadcast, or from a source that is not a single host | `IcmpErrorForbidden`, `ArrivalAllowed` (`unclaimed`) |
@@ -1059,14 +1059,21 @@ def BindRecommended : BindOutcome → Prop
   | .bound p => p.port ≠ 0
   | .refused _ => True
 
-/-! ## Receive operations (RFC 768 User Interface) -/
+/-! ## Receive operations (RFC 768 User Interface, RFC 1122 4.1.4 and 3.4 RECV) -/
 
 /-- Every outcome the RFCs allow for a receive operation on receive port `p`:
 a datagram held for `p`, or nothing when none is held. RFC 768 User Interface:
 "receive operations on the receive ports that return the data octets and an
-indication of source port and source address". The RFCs fix no order among
-the held datagrams (RFC 8085 5: "UDP-based applications need to be robust to
-reordering and delay"). `held'` is what stays held. -/
+indication of source port and source address". RFC 1122 4.1.4: "The
+application interface to UDP MUST provide the full services of the
+IP/transport interface described in Section 3.4 of this document." Its
+receive is RFC 1122 3.4's "RECV(BufPTR, prot => result, src, dst, SpecDest,
+TOS, len, opt)": a held datagram carries its source and destination and
+specific destination (`Udp.Delivered`), its options and, when UDP passes it,
+its TOS (`Held`). A datagram goes to the application only as the result of a
+receive operation. The RFCs fix no order among the held datagrams (RFC 8085
+5: "UDP-based applications need to be robust to reordering and delay").
+`held'` is what stays held. -/
 def ReceiveAllowed (held : List Held) (p : ReceivePort) : Option Held → List Held → Prop
   | some h, held' => ∃ pre post, held = pre ++ h :: post ∧ h.port = p ∧ held' = pre ++ post
   | none, held' => (∀ h ∈ held, h.port ≠ p) ∧ held' = held
