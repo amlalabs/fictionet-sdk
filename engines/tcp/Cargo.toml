@@ -12,6 +12,7 @@ unsafe_code = "forbid"
 unexpected_cfgs = { level = "deny", check-cfg = ["cfg(fictionet_model)"] }
 
 [dependencies]
+fictionet-codec = { path = "../../codec" }
 fictionet-core = { path = "../../core" }
 fictionet-interface-datagrams = { path = "../../interfaces/datagrams" }
 fictionet-interface-streams = { path = "../../interfaces/streams" }
@@ -20,7 +21,6 @@ fictionet-proto-tcp = { path = "../../protocols/tcp" }
 [dev-dependencies]
 divan = "0.1"
 fictionet-bench-support = { path = "../../bench-support" }
-fictionet-codec = { path = "../../codec" }
 fictionet-proto-ip = { path = "../../protocols/ip" }
 # The reference with the features its TCP users build it with. Build these
 # benches by package (`cargo bench -p fictionet-engine-tcp`): one workspace

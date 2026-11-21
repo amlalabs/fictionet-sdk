@@ -25,52 +25,45 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::host::{impl fictionet_core::Source<fictionet_interface_datagrams::Reply<fictionet_core::addresses::Address>> for fictionet_engine_tcp::host::Tcp<P, M, Clause0_Handle, Clause0_Rows, Clause0_Buckets, Clause0_Spare, Clause0_Clause0_Packet, Clause0_Clause0_Packets, Clause0_Clause0_Buffer, Clause0_Clause0_Bitmap, Clause0_Clause0_Sent, Clause0_Clause0_Ip, Clause0_Clause0_User, Clause0_Clause0_Deferred>}::next]:
+/-- [fictionet_engine_tcp::host::{impl fictionet_core::Source<fictionet_interface_datagrams::Reply<fictionet_core::addresses::Address>> for fictionet_engine_tcp::host::Tcp<M, Clause0_Handle, Clause0_Rows, Clause0_Buckets, Clause0_Spare, Clause0_Clause0_Packet, Clause0_Clause0_Packets, Clause0_Clause0_Buffer, Clause0_Clause0_Bitmap, Clause0_Clause0_Sent, Clause0_Clause0_User>}::next]:
     Source: 'engines/tcp/src/host/mod.rs'
     Visibility: public -/
 def host.Tcp.Insts.Fictionet_coreSourceReplyAddress.next
-  {P : Type _} {M : Type _} {Clause0_Handle : Type _} {Clause0_Rows : Type _}
+  {M : Type _} {Clause0_Handle : Type _} {Clause0_Rows : Type _}
   {Clause0_Buckets : Type _} {Clause0_Spare : Type _} {Clause0_Clause0_Packet :
   Type _} {Clause0_Clause0_Packets : Type _} {Clause0_Clause0_Buffer : Type _}
   {Clause0_Clause0_Bitmap : Type _} {Clause0_Clause0_Sent : Type _}
-  {Clause0_Clause0_Ip : Type _} {Clause0_Clause0_User : Type _}
-  {Clause0_Clause0_Deferred : Type _} (MemoryInst : host.Memory M
-  Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
+  {Clause0_Clause0_User : Type _} (MemoryInst : host.Memory M Clause0_Handle
+  Clause0_Rows Clause0_Buckets Clause0_Spare Clause0_Clause0_Packet
+  Clause0_Clause0_Packets Clause0_Clause0_Buffer Clause0_Clause0_Bitmap
+  Clause0_Clause0_Sent Clause0_Clause0_User)
+  (self : host.Tcp M Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
   Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
-  Clause0_Clause0_Bitmap Clause0_Clause0_Sent Clause0_Clause0_Ip
-  Clause0_Clause0_User Clause0_Clause0_Deferred)
-  (self : host.Tcp P M Clause0_Handle Clause0_Rows Clause0_Buckets
-  Clause0_Spare Clause0_Clause0_Packet Clause0_Clause0_Packets
-  Clause0_Clause0_Buffer Clause0_Clause0_Bitmap Clause0_Clause0_Sent
-  Clause0_Clause0_Ip Clause0_Clause0_User Clause0_Clause0_Deferred) :
+  Clause0_Clause0_Bitmap Clause0_Clause0_Sent Clause0_Clause0_User) :
   Result ((Option (fictionet_interface_datagrams.Reply
-    fictionet_core.addresses.Address)) × (host.Tcp P M Clause0_Handle
+    fictionet_core.addresses.Address)) × (host.Tcp M Clause0_Handle
     Clause0_Rows Clause0_Buckets Clause0_Spare Clause0_Clause0_Packet
     Clause0_Clause0_Packets Clause0_Clause0_Buffer Clause0_Clause0_Bitmap
-    Clause0_Clause0_Sent Clause0_Clause0_Ip Clause0_Clause0_User
-    Clause0_Clause0_Deferred))
+    Clause0_Clause0_Sent Clause0_Clause0_User))
   := do
   let (o, o1) := core.option.Option.take self.reply
   ok (o, { self with reply := o1 })
 
-/-- Trait implementation: [fictionet_engine_tcp::host::{impl fictionet_core::Source<fictionet_interface_datagrams::Reply<fictionet_core::addresses::Address>> for fictionet_engine_tcp::host::Tcp<P, M, Clause0_Handle, Clause0_Rows, Clause0_Buckets, Clause0_Spare, Clause0_Clause0_Packet, Clause0_Clause0_Packets, Clause0_Clause0_Buffer, Clause0_Clause0_Bitmap, Clause0_Clause0_Sent, Clause0_Clause0_Ip, Clause0_Clause0_User, Clause0_Clause0_Deferred>}]
+/-- Trait implementation: [fictionet_engine_tcp::host::{impl fictionet_core::Source<fictionet_interface_datagrams::Reply<fictionet_core::addresses::Address>> for fictionet_engine_tcp::host::Tcp<M, Clause0_Handle, Clause0_Rows, Clause0_Buckets, Clause0_Spare, Clause0_Clause0_Packet, Clause0_Clause0_Packets, Clause0_Clause0_Buffer, Clause0_Clause0_Bitmap, Clause0_Clause0_Sent, Clause0_Clause0_User>}]
     Source: 'engines/tcp/src/host/mod.rs' -/
 @[reducible]
-def host.Tcp.Insts.Fictionet_coreSourceReplyAddress (P : Type _) {M : Type _}
+def host.Tcp.Insts.Fictionet_coreSourceReplyAddress {M : Type _}
   {Clause0_Handle : Type _} {Clause0_Rows : Type _} {Clause0_Buckets : Type _}
   {Clause0_Spare : Type _} {Clause0_Clause0_Packet : Type _}
   {Clause0_Clause0_Packets : Type _} {Clause0_Clause0_Buffer : Type _}
   {Clause0_Clause0_Bitmap : Type _} {Clause0_Clause0_Sent : Type _}
-  {Clause0_Clause0_Ip : Type _} {Clause0_Clause0_User : Type _}
-  {Clause0_Clause0_Deferred : Type _} (MemoryInst : host.Memory M
-  Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
+  {Clause0_Clause0_User : Type _} (MemoryInst : host.Memory M Clause0_Handle
+  Clause0_Rows Clause0_Buckets Clause0_Spare Clause0_Clause0_Packet
+  Clause0_Clause0_Packets Clause0_Clause0_Buffer Clause0_Clause0_Bitmap
+  Clause0_Clause0_Sent Clause0_Clause0_User) : fictionet_core.Source (host.Tcp
+  M Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
   Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
-  Clause0_Clause0_Bitmap Clause0_Clause0_Sent Clause0_Clause0_Ip
-  Clause0_Clause0_User Clause0_Clause0_Deferred) : fictionet_core.Source
-  (host.Tcp P M Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
-  Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
-  Clause0_Clause0_Bitmap Clause0_Clause0_Sent Clause0_Clause0_Ip
-  Clause0_Clause0_User Clause0_Clause0_Deferred)
+  Clause0_Clause0_Bitmap Clause0_Clause0_Sent Clause0_Clause0_User)
   (fictionet_interface_datagrams.Reply fictionet_core.addresses.Address) := {
   next := host.Tcp.Insts.Fictionet_coreSourceReplyAddress.next MemoryInst
   ready := fictionet_core.Source.ready.default

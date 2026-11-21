@@ -3,9 +3,9 @@ module
 public import Aeneas
 public import FictionetEngineTcp.Groups.control_KEEP
 public import FictionetEngineTcp.Groups.types_RouteKind
-public import FictionetEngineTcp.Groups.types_Payload
+public import FictionetEngineTcp.Groups.send_Sent
+public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.Hold
-public import FictionetEngineTcp.Groups.rules_HOLD_KEEP
 public import FictionetEngineTcp.Groups.rules_TcpConnection_quiet
 public import FictionetEngineTcp.Groups.rules_TcpConnection_update_path
 public import FictionetEngineTcp.Groups.rules_TcpConnection_peer_is_new
@@ -31,25 +31,21 @@ namespace fictionet_engine_tcp
     Visibility: public -/
 structure rules.Facts where
   envelope : Bool
-  more : Bool
   ce : Bool
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::take_segment]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::take_segment]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.take_segment
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
-  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-  Clause0_Deferred)
+  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
+  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
-  (p : types.Segment Clause0_Packet) (facts : rules.Facts)
-  (route : Option types.Route) :
+  Clause0_Bitmap Clause0_Sent Clause0_User) (p : types.Segment Clause0_Packet)
+  (facts : rules.Facts) (route : Option types.Route) :
   Result (Bool × (TcpConnection M Clause0_Packet Clause0_Packets
-    Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-    Clause0_Deferred) × (types.Segment Clause0_Packet))
+    Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User) × (types.Segment
+    Clause0_Packet))
   := do
   let b ← rules.TcpConnection.quiet memoryMemoryInst self
   if b
@@ -72,13 +68,7 @@ def rules.TcpConnection.take_segment
         control.Tcb.set_deadline
           { self2.tcb with keep_probes := 0#u64, last_received := self2.tcb.now
           } control.KEEP none
-      let self3 ←
-        rules.TcpConnection.hold_acks memoryMemoryInst { self2 with tcb := t }
-          facts.more
-      ok (refresh, self3, p1)
-    else
-      let self1 ←
-        rules.TcpConnection.hold_acks memoryMemoryInst self facts.more
-      ok (false, self1, p)
+      ok (refresh, { self2 with tcb := t }, p1)
+    else ok (false, self, p)
 
 end fictionet_engine_tcp

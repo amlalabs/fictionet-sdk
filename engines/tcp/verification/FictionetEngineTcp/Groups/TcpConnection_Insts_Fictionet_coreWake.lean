@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Wake
-public import FictionetEngineTcp.Groups.types_Payload
+public import FictionetEngineTcp.Groups.send_Sent
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.USER_WORK
 @[expose] public section
@@ -22,17 +22,16 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- Trait implementation: [fictionet_engine_tcp::{impl fictionet_core::Wake for fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}]
+/-- Trait implementation: [fictionet_engine_tcp::{impl fictionet_core::Wake for fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}]
     Source: 'engines/tcp/src/lib.rs' -/
 @[reducible]
 def TcpConnection.Insts.Fictionet_coreWake {M : Type _} {Clause0_Packet :
   Type _} {Clause0_Packets : Type _} {Clause0_Buffer : Type _} {Clause0_Bitmap
-  : Type _} {Clause0_Sent : Type _} {Clause0_Ip : Type _} {Clause0_User :
-  Type _} {Clause0_Deferred : Type _} (memoryMemoryInst : memory.Memory M
+  : Type _} {Clause0_Sent : Type _} {Clause0_User : Type _} (memoryMemoryInst :
+  memory.Memory M Clause0_Packet Clause0_Packets Clause0_Buffer Clause0_Bitmap
+  Clause0_Sent Clause0_User) : fictionet_core.Wake (TcpConnection M
   Clause0_Packet Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent
-  Clause0_Ip Clause0_User Clause0_Deferred) : fictionet_core.Wake
-  (TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer Clause0_Bitmap
-  Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred) := {
+  Clause0_User) := {
   wake := TcpConnection.Insts.Fictionet_coreWake.wake memoryMemoryInst
 }
 

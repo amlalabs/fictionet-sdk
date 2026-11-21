@@ -39,16 +39,22 @@ def host.rows.Fifo.push
       match self.line with
       | host.rows.Line.Sending => ok (host.rows.Line.Sending, row.sending)
       | host.rows.Line.Telling => ok (host.rows.Line.Telling, row.telling)
+      | host.rows.Line.Asking => ok (host.rows.Line.Asking, row.asking)
     if queued
     then let rows1 := get_mut_back o
          ok (self, rows1)
     else
-      let (b, o1, b1, o2) ←
+      let (b, o1, b1, o2, b2, o3) ←
         match line with
         | host.rows.Line.Sending =>
-          ok (true, none, row.telling, row.next_telling)
+          ok (true, none, row.telling, row.next_telling, row.asking,
+            row.next_asking)
         | host.rows.Line.Telling =>
-          ok (row.sending, row.next_sending, true, none)
+          ok (row.sending, row.next_sending, true, none, row.asking,
+            row.next_asking)
+        | host.rows.Line.Asking =>
+          ok (row.sending, row.next_sending, row.telling, row.next_telling,
+            true, none)
       match self.tail with
       | none =>
         let rows1 :=
@@ -59,7 +65,9 @@ def host.rows.Fifo.push
                 sending := b,
                 next_sending := o1,
                 telling := b1,
-                next_telling := o2
+                next_telling := o2,
+                asking := b2,
+                next_asking := o3
             })
         ok ({ self with head := (some id), tail := (some id) }, rows1)
       | some last =>
@@ -71,11 +79,13 @@ def host.rows.Fifo.push
                 sending := b,
                 next_sending := o1,
                 telling := b1,
-                next_telling := o2
+                next_telling := o2,
+                asking := b2,
+                next_asking := o3
             })
-        let (o3, get_mut_back1) ←
+        let (o4, get_mut_back1) ←
           fictionet_corepoolPoolPRowHInst.get_mut rows1 last
-        match o3 with
+        match o4 with
         | none =>
           let rows2 := get_mut_back1 none
           ok ({ self with tail := (some id) }, rows2)
@@ -88,6 +98,10 @@ def host.rows.Fifo.push
           | host.rows.Line.Telling =>
             let rows2 :=
               get_mut_back1 (some { row1 with next_telling := (some id) })
+            ok ({ self with tail := (some id) }, rows2)
+          | host.rows.Line.Asking =>
+            let rows2 :=
+              get_mut_back1 (some { row1 with next_asking := (some id) })
             ok ({ self with tail := (some id) }, rows2)
 
 end fictionet_engine_tcp

@@ -23,20 +23,20 @@ spells the parameters again.
    `M`, named as the record is:
 
    ```rust
-   /// A datagram IP passes up (`StackBoundary.Received`).
-   pub type Datagram<M> =
-       Received<Address, <M as Memory>::Packet, Option<Address>, <M as Memory>::Link>;
+   /// A datagram IP passes up (`StackBoundary.Received`), in the packet
+   /// it came in.
+   pub type Datagram<M> = datagrams::Datagram<<M as Memory>::Packet>;
    pub type SendRequest<M> = ports::SendRequest<<M as Memory>::Packet>;
    ```
 
-   UDP has `Datagram<M>`, `IcmpError<M>`, `IpUp<M>`, `IpRequest<M>`,
-   `IpSend<M>`, `SendRequest<M>`, `Held<M>`, `Command<M>` and
-   `HostUp<M>`. The socket layer has `Command<M>`, `Event<M>`,
+   UDP has `Datagram<M>`, `Errored<M>`, `IcmpError<M>`, `IpUp<M>`,
+   `IpRequest<M>`, `IpSend<M>`, `SendRequest<M>`, `Held<M>`,
+   `Command<M>` and `HostUp<M>`. The socket layer has `Command<M>`, `Event<M>`,
    `TcpCommand<M>`, `TcpEvent<M>`, `Call<M>`, `ToUdp<M>` and
    `FromUdp<M>`. The link has `Frame<M>`, `FromIp<M>`, `ToIp<M>` and
-   `IpFrame<M>`. TCP has `Arrival<M>`, `Incoming<M>`,
-   `TransportError<M>`, `IpUp<M>`, `IpSend<M>`, `IpRequest<M>` (a
-   segment as its octets, read and written in place), `Command<M>`,
+   `IpFrame<M>`. TCP has `Datagram<M>`, `TransportError<M>`,
+   `IpUp<M>`, `IpSend<M>`, `Request<M>`, `IpRequest<M>` (a segment as
+   its octets, read and written in place), `Command<M>`,
    `Call<M>` and `Event<M>` for one connection, and the host's
    `host::Command<M>`, `host::Call<M>` and `host::Event<M>`.
 

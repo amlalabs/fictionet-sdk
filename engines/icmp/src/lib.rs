@@ -37,14 +37,14 @@ use fictionet_codec::parse::{Bytewise, Span};
 use fictionet_core::pool::Packet;
 use fictionet_core::{Address, Down, Holds, Room, SM, Source, Time, Up, Wake};
 use fictionet_interface_datagrams::{
-    Delivery, Errored, IcmpAsk, IcmpHeard, IpSend, Leading, Passed, Query, Reply, Request,
+    Datagram, Errored, IcmpAsk, IcmpHeard, IpSend, Leading, Options4, Query, Reply, Request,
     Up as FromIp, Upward,
 };
 
 use crate::reflect::{be32, byte_at, echo_options4, stamp};
 
 /// An ICMP message IP hands the part, as a datagram of protocol 1 or 58.
-pub type Message<B> = Delivery<B, Span, Passed<Span>>;
+pub type Message<B> = Datagram<B>;
 
 /// What IP hands the part: only its own family's ICMP messages, errors
 /// about ICMP messages, and the answers and results of what it asked reach
@@ -258,9 +258,8 @@ impl<M: Memory> Icmp<M> {
 
     /// An ICMP message IP passed on.
     fn message(&mut self, d: Message<M::Packet>) {
-        let r = d.received.datagram;
-        let kind = byte_at(d.packet.as_ref(), r.bytes.start);
-        match (r.source, r.destination) {
+        let kind = byte_at(d.packet.as_ref(), d.start as usize);
+        match (d.source(), d.destination()) {
             (Address::V4(sender), Address::V4(_)) => match kind {
                 8 => self.echo4(d, sender, 0),
                 13 => self.echo4(d, sender, 14),
@@ -285,21 +284,20 @@ impl<M: Memory> Icmp<M> {
         if !single_host4(sender) | self.config.broadcast4(sender) {
             return;
         }
-        let r = d.received.datagram;
-        let Some(Address::V4(me)) = r.specific_destination else {
+        let Some(Address::V4(me)) = d.specific_destination() else {
             return;
         };
-        let (options, destination) = match r.options {
-            Passed::Ipv4(o) => echo_options4(o.bytes(), sender, me, self.now),
-            Passed::Ipv6(_) => return,
-        };
+        let passed = Options4::passed(d.options());
+        let (options, destination) = echo_options4(passed.bytes(), sender, me, self.now);
+        let start = d.start as usize;
+        let end = d.end as usize;
         // The reflected options go just before the message, where the
         // request's header and options were: no longer than the request's.
         let n = options.len as usize;
-        if (n > 40) | (n > r.bytes.start) {
+        if (n > 40) | (n > start) {
             return;
         }
-        let Some(mut message) = d.packet.part(r.bytes.start - n, r.bytes.end) else {
+        let Some(mut message) = d.packet.part(start - n, end) else {
             return;
         };
         let all: &mut [u8] = message.as_mut();
@@ -356,7 +354,7 @@ impl<M: Memory> Icmp<M> {
         let Some(d) = self.pending.take() else {
             return;
         };
-        let Address::V6(sender) = d.received.datagram.source else {
+        let Address::V6(sender) = d.source() else {
             return;
         };
         if let Some(Address::V6(source)) = local {
@@ -367,8 +365,9 @@ impl<M: Memory> Icmp<M> {
     /// The Echo Reply to `sender` from `source`, written in the request's
     /// packet.
     fn answer6(&mut self, d: Message<M::Packet>, sender: u128, source: u128) {
-        let bytes = d.received.datagram.bytes;
-        let Some(mut message) = d.packet.part(bytes.start, bytes.end) else {
+        let start = d.start as usize;
+        let end = d.end as usize;
+        let Some(mut message) = d.packet.part(start, end) else {
             return;
         };
         let m: &mut [u8] = message.as_mut();

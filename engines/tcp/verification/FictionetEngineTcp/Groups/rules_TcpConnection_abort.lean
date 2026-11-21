@@ -9,15 +9,15 @@ public import FictionetEngineTcp.Groups.control_wire
 public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.types_CallError
 public import FictionetEngineTcp.Groups.types_IcmpError
-public import FictionetEngineTcp.Groups.types_Payload
+public import FictionetEngineTcp.Groups.send_Sent
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.types_SendParams
 public import FictionetEngineTcp.Groups.types_KeepAlive
 public import FictionetEngineTcp.Groups.rules_TcpConnection_tell
 public import FictionetEngineTcp.Groups.types_Payload_empty
 public import FictionetEngineTcp.Groups.rules_TcpConnection_flush
-public import FictionetEngineTcp.Groups.rules_TcpConnection_emit
-public import FictionetEngineTcp.Groups.rules_message
+public import FictionetEngineTcp.Groups.rules_TcpConnection_stamps
+public import FictionetEngineTcp.Groups.rules_Raw
 public import FictionetEngineTcp.Groups.rules_TcpConnection_refuse
 public import FictionetEngineTcp.Groups.rules_TcpConnection_set_user_timeout
 public import FictionetEngineTcp.Groups.rules_TcpConnection_retries_below
@@ -43,19 +43,17 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::abort]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::abort]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.abort
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
-  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-  Clause0_Deferred)
+  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
+  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred) :
+  Clause0_Bitmap Clause0_Sent Clause0_User) :
   Result (TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-    Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
+    Clause0_Bitmap Clause0_Sent Clause0_User)
   := do
   match self.tcb.state with
   | types.State.Closed =>
@@ -78,9 +76,11 @@ def rules.TcpConnection.abort
       rules.message
         memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
         i none fictionet_proto_tcp.tcp.flags.RST 0#u64 p
+    let stamps ← rules.TcpConnection.stamps memoryMemoryInst self
     let self1 ←
       rules.TcpConnection.flush memoryMemoryInst self types.State.Closed
-    let self2 ← rules.TcpConnection.emit memoryMemoryInst self1 rst
+    let self2 ←
+      rules.TcpConnection.owe_reset memoryMemoryInst self1 rst stamps
     rules.TcpConnection.report memoryMemoryInst self2 types.Report.Aborted
   | types.State.Established =>
     let i ← control.wire self.tcb.snd_next
@@ -91,9 +91,11 @@ def rules.TcpConnection.abort
       rules.message
         memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
         i none fictionet_proto_tcp.tcp.flags.RST 0#u64 p
+    let stamps ← rules.TcpConnection.stamps memoryMemoryInst self
     let self1 ←
       rules.TcpConnection.flush memoryMemoryInst self types.State.Closed
-    let self2 ← rules.TcpConnection.emit memoryMemoryInst self1 rst
+    let self2 ←
+      rules.TcpConnection.owe_reset memoryMemoryInst self1 rst stamps
     rules.TcpConnection.report memoryMemoryInst self2 types.Report.Aborted
   | types.State.FinWaitOne =>
     let i ← control.wire self.tcb.snd_next
@@ -104,9 +106,11 @@ def rules.TcpConnection.abort
       rules.message
         memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
         i none fictionet_proto_tcp.tcp.flags.RST 0#u64 p
+    let stamps ← rules.TcpConnection.stamps memoryMemoryInst self
     let self1 ←
       rules.TcpConnection.flush memoryMemoryInst self types.State.Closed
-    let self2 ← rules.TcpConnection.emit memoryMemoryInst self1 rst
+    let self2 ←
+      rules.TcpConnection.owe_reset memoryMemoryInst self1 rst stamps
     rules.TcpConnection.report memoryMemoryInst self2 types.Report.Aborted
   | types.State.FinWaitTwo =>
     let i ← control.wire self.tcb.snd_next
@@ -117,9 +121,11 @@ def rules.TcpConnection.abort
       rules.message
         memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
         i none fictionet_proto_tcp.tcp.flags.RST 0#u64 p
+    let stamps ← rules.TcpConnection.stamps memoryMemoryInst self
     let self1 ←
       rules.TcpConnection.flush memoryMemoryInst self types.State.Closed
-    let self2 ← rules.TcpConnection.emit memoryMemoryInst self1 rst
+    let self2 ←
+      rules.TcpConnection.owe_reset memoryMemoryInst self1 rst stamps
     rules.TcpConnection.report memoryMemoryInst self2 types.Report.Aborted
   | types.State.CloseWait =>
     let i ← control.wire self.tcb.snd_next
@@ -130,9 +136,11 @@ def rules.TcpConnection.abort
       rules.message
         memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
         i none fictionet_proto_tcp.tcp.flags.RST 0#u64 p
+    let stamps ← rules.TcpConnection.stamps memoryMemoryInst self
     let self1 ←
       rules.TcpConnection.flush memoryMemoryInst self types.State.Closed
-    let self2 ← rules.TcpConnection.emit memoryMemoryInst self1 rst
+    let self2 ←
+      rules.TcpConnection.owe_reset memoryMemoryInst self1 rst stamps
     rules.TcpConnection.report memoryMemoryInst self2 types.Report.Aborted
   | types.State.Closing =>
     let self1 ←
@@ -150,21 +158,18 @@ def rules.TcpConnection.abort
     rules.TcpConnection.report memoryMemoryInst self1
       types.Report.ClosedNormally
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::call]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::call]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.call
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
-  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-  Clause0_Deferred)
+  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
+  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
+  Clause0_Bitmap Clause0_Sent Clause0_User)
   (call : fictionet_interface_streams.Call Clause0_Packet types.SendParams) :
   Result (Bool × (TcpConnection M Clause0_Packet Clause0_Packets
-    Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-    Clause0_Deferred))
+    Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User))
   := do
   match call with
   | fictionet_interface_streams.Call.Send data params =>
@@ -188,22 +193,19 @@ def rules.TcpConnection.call
     let self1 ← rules.TcpConnection.abort memoryMemoryInst self
     ok (false, self1)
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::command_core]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::command_core]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.command_core
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
-  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-  Clause0_Deferred)
+  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
+  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
+  Clause0_Bitmap Clause0_Sent Clause0_User)
   (command : fictionet_interface_streams.Command Unit types.Endpoint
   Clause0_Buffer Clause0_Packet types.SendParams types.Changes) :
   Result (Bool × (TcpConnection M Clause0_Packet Clause0_Packets
-    Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-    Clause0_Deferred))
+    Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User))
   := do
   match command with
   | fictionet_interface_streams.Command.Open endpoint receive send =>

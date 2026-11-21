@@ -4,7 +4,6 @@
 //! `etherparse`.
 
 use etherparse::{IpNumber, Ipv4Slice, Ipv6Slice, PacketBuilder};
-use fictionet_codec::parse::Span;
 use fictionet_core::pool::{Packet, Packets};
 use fictionet_core::{Address, Down, FromIter, Outgoing, SM, Source, Time, Up};
 use fictionet_engine_icmp::{Ask, Config as IcmpConfig, Fixed, Heard, Icmp};
@@ -307,8 +306,5 @@ fn the_users_echo_goes_out_and_its_reply_is_heard() {
     let Heard::Reply(h) = &heard[0] else {
         panic!("a reply")
     };
-    let bytes = h.received.datagram.bytes;
-    let m = &h.packet.as_ref()[bytes.start..bytes.end];
-    assert_eq!(Icmp::<Fixed<Buf>>::echo_numbers(m), (9, 1));
-    let _ = Span { start: 0, end: 0 };
+    assert_eq!(Icmp::<Fixed<Buf>>::echo_numbers(h.bytes()), (9, 1));
 }
