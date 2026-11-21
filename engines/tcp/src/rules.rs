@@ -2224,8 +2224,11 @@ impl<
         t.path_mtu = mtu;
         let old = t.congestion.mss;
         if mss < old {
+            // RFC 5681 section 3.1: reduced "by the ratio of the old segment
+            // size to the new", at least one octet, and never raised
+            // (`TcpProtoSpec.CongestionStepOk`), also from zero.
             let scaled = (t.congestion.cwnd as u128) * (mss as u128) / (max64(1, old) as u128);
-            t.congestion.cwnd = max64(1, scaled as u64);
+            t.congestion.cwnd = min64(t.congestion.cwnd, max64(1, scaled as u64));
         }
         t.congestion.mss = mss;
     }
