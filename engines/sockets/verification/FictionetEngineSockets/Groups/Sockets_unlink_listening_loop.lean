@@ -28,22 +28,22 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_sockets
-/-- [fictionet_engine_sockets::{fictionet_engine_sockets::Sockets<R, H, L, E, P, F, B, D, M, I>}::unlink_listening]: loop 0:
+/-- [fictionet_engine_sockets::{fictionet_engine_sockets::Sockets<R, H, L, E, P, F, B, D, M, I, X, G, C>}::unlink_listening]: loop 0:
     Source: 'engines/sockets/src/lib.rs' -/
 @[rust_loop]
 def Sockets.unlink_listening_loop
   {R : Type _} {H : Type _} {L : Type _} {E : Type _} {P : Type _} {F : Type _}
-  {B : Type _} {D : Type _} {M : Type _} {I : Type _}
-  (fictionet_corepoolPoolRRecordIdInst : fictionet_core.pool.Pool R (Record E
-  P) fictionet_core.pool.Id) (fictionet_corepoolPoolHHeldIdInst :
-  fictionet_core.pool.Pool H (Held B) fictionet_core.pool.Id)
+  {B : Type _} {D : Type _} {M : Type _} {I : Type _} {X : Type _} {G : Type _}
+  {C : Type _} (fictionet_corepoolPoolRRecordIdInst : fictionet_core.pool.Pool
+  R (Record E P) fictionet_core.pool.Id) (fictionet_corepoolPoolHHeldIdInst :
+  fictionet_core.pool.Pool H (Held G C) fictionet_core.pool.Id)
   (coreconvertAsRefLSliceLinkInst : core.convert.AsRef L (Slice Link))
   (coreconvertAsMutLSliceLinkInst : core.convert.AsMut L (Slice Link))
   (EndpointInst : Endpoint E) (coremarkerCopyInst : core.marker.Copy E)
   (coremarkerCopyInst1 : core.marker.Copy P) («at» : fictionet_core.pool.Id)
-  (self : Sockets R H L E P F B D M I) (record : fictionet_core.pool.Id)
+  (self : Sockets R H L E P F B D M I X G C) (record : fictionet_core.pool.Id)
   (after : Option fictionet_core.pool.Id) :
-  Result (Sockets R H L E P F B D M I)
+  Result (Sockets R H L E P F B D M I X G C)
   := do
   let o ←
     Sockets.next_of fictionet_corepoolPoolRRecordIdInst
@@ -67,21 +67,21 @@ def Sockets.unlink_listening_loop
         coremarkerCopyInst1 next self record after
 partial_fixpoint
 
-/-- [fictionet_engine_sockets::{fictionet_engine_sockets::Sockets<R, H, L, E, P, F, B, D, M, I>}::unlink_listening]:
+/-- [fictionet_engine_sockets::{fictionet_engine_sockets::Sockets<R, H, L, E, P, F, B, D, M, I, X, G, C>}::unlink_listening]:
     Source: 'engines/sockets/src/lib.rs' -/
 def Sockets.unlink_listening
   {R : Type _} {H : Type _} {L : Type _} {E : Type _} {P : Type _} {F : Type _}
-  {B : Type _} {D : Type _} {M : Type _} {I : Type _}
-  (fictionet_corepoolPoolRRecordIdInst : fictionet_core.pool.Pool R (Record E
-  P) fictionet_core.pool.Id) (fictionet_corepoolPoolHHeldIdInst :
-  fictionet_core.pool.Pool H (Held B) fictionet_core.pool.Id)
+  {B : Type _} {D : Type _} {M : Type _} {I : Type _} {X : Type _} {G : Type _}
+  {C : Type _} (fictionet_corepoolPoolRRecordIdInst : fictionet_core.pool.Pool
+  R (Record E P) fictionet_core.pool.Id) (fictionet_corepoolPoolHHeldIdInst :
+  fictionet_core.pool.Pool H (Held G C) fictionet_core.pool.Id)
   (coreconvertAsRefLSliceLinkInst : core.convert.AsRef L (Slice Link))
   (coreconvertAsMutLSliceLinkInst : core.convert.AsMut L (Slice Link))
   (EndpointInst : Endpoint E) (coremarkerCopyInst : core.marker.Copy E)
   (coremarkerCopyInst1 : core.marker.Copy P)
-  (self : Sockets R H L E P F B D M I) (binding : fictionet_core.pool.Id)
+  (self : Sockets R H L E P F B D M I X G C) (binding : fictionet_core.pool.Id)
   (record : fictionet_core.pool.Id) :
-  Result (Sockets R H L E P F B D M I)
+  Result (Sockets R H L E P F B D M I X G C)
   := do
   let after ←
     Sockets.next_of fictionet_corepoolPoolRRecordIdInst

@@ -1454,26 +1454,6 @@ fn an_overdue_deadline_wakes_at_once() {
     assert!(a.told(|n| matches!(n, ToUser::Report(Report::Aborted))));
 }
 
-/// S2 and decision 1: a step at any time leaves the clock inside the
-/// domain. A step that did nothing leaves the room as it was.
-#[test]
-fn a_step_past_the_limit_keeps_the_clock_inside_the_domain() {
-    let mut a = Side::<160>::new(engine(plain(), 5));
-    assert!(room_below(&a.tcp));
-    let answer = step_below(&mut a.tcp, u64::MAX, Vec::new());
-    assert_eq!(answer, Wake::wake(&*a.tcp), "the step did nothing");
-    assert!(room_below(&a.tcp), "a step that did nothing kept the room");
-    assert!(!a.tcp.tcb.spent());
-    assert_eq!(a.tcp.now(), control::LIMIT - 4 * control::CYCLE - 1);
-    // A timer that is due is still serviced at the clock's last value.
-    a.command(u64::MAX, UserCall::SetUserTimeout(Some(0)));
-    let answer = step_below(&mut a.tcp, u64::MAX, Vec::new());
-    assert_eq!(answer, Some(Time(u64::MAX)));
-    a.drain_notices();
-    assert!(a.told(|n| matches!(n, ToUser::Report(Report::Aborted))));
-    assert_eq!(a.tcp.now(), control::LIMIT - 4 * control::CYCLE - 1);
-}
-
 /// S3: with exactly the room the engine admits input with and a timer due,
 /// the step services the timer and still takes the offered input, at the
 /// caller's time.
@@ -1493,20 +1473,120 @@ fn a_due_timer_leaves_room_for_the_offered_input() {
     assert_eq!(a.tcp.now(), due);
 }
 
-/// S4: a deadline stored saturated at `FAR` differs from the spec's exact
-/// sum, but the clock never reaches it, so it never comes, as the spec's
-/// does not.
+/// The clock moves only with an event the RFC log records: a step that
+/// takes nothing and has nothing due leaves it, and a later step runs at
+/// the latest of its own time and the clock, so a segment sent at a time
+/// before an idle step carries that time, and one sent at a time before
+/// the clock carries the clock's.
 #[test]
-fn a_saturated_deadline_never_comes() {
+fn the_clock_moves_only_with_an_event() {
+    // Without Nagle, so the second small write goes out at once.
+    let config = Config {
+        nagle: false,
+        ..Config::default()
+    };
+    let mut run = Run::<160>::new(config, config, CLEAN, 13);
+    run.open();
+    assert!(run.until(10, 10, established));
+    let _ = run.a.outputs();
+    let clock = run.a.tcp.now();
+    assert_eq!(Wake::wake(&*run.a.tcp), None, "an idle connection");
+    let answer = step_below(&mut run.a.tcp, clock + 5_000, Vec::new());
+    assert_eq!(answer, None, "the step did nothing");
+    assert_eq!(run.a.tcp.now(), clock, "and left the clock");
+    run.a.to_write = (0..10u8).collect();
+    run.a.write_some(clock + 100, 10);
+    assert_eq!(run.a.tcp.now(), clock + 100);
+    let sent = run.a.outputs();
+    let stamp = sent[0].options.timestamps.expect("timestamps are on");
+    assert_eq!(stamp.value, control::wire(clock + 100));
+    // A step given an earlier time than the clock runs at the clock.
+    run.a.to_write = (0..10u8).collect();
+    run.a.write_some(clock + 50, 10);
+    assert_eq!(run.a.tcp.now(), clock + 100);
+    let sent = run.a.outputs();
+    let stamp = sent[0].options.timestamps.expect("timestamps are on");
+    assert_eq!(stamp.value, control::wire(clock + 100));
+}
+
+/// A timer that fires and does nothing the RFC log records leaves the
+/// clock where the last event left it.
+#[test]
+fn a_timer_that_does_nothing_leaves_the_clock() {
+    let mut run = Run::<160>::new(plain(), plain(), CLEAN, 17);
+    run.open();
+    assert!(run.until(10, 10, established));
+    let _ = run.a.outputs();
+    let clock = run.a.tcp.now();
+    // The override timer with nothing waiting to be sent.
+    assert_eq!(run.a.tcp.unsent(), 0);
+    run.a
+        .tcp
+        .tcb
+        .set_deadline(control::OVERRIDE, Some(clock + 10));
+    assert_eq!(Wake::wake(&*run.a.tcp), Some(Time(clock + 10)));
+    let answer = step_below(&mut run.a.tcp, clock + 20, Vec::new());
+    assert_eq!(answer, Some(Time(clock + 20)), "the timer was polled");
+    assert_eq!(run.a.tcp.tcb.deadline(control::OVERRIDE), None);
+    assert!(run.a.outputs().is_empty());
+    run.a.drain_notices();
+    assert!(run.a.notices.is_empty() || run.a.tcp.user_queued() == 0);
+    assert_eq!(run.a.tcp.now(), clock, "the clock stays");
+}
+
+/// The clock runs to `u64::MAX`: a step there runs at its own time, the
+/// timestamp clock wraps as RFC 7323 section 5.4 has it, and a deadline
+/// that would come after `u64::MAX` is stored at `u64::MAX`, which never
+/// comes, so the wake is none.
+#[test]
+fn a_clock_near_the_end_of_time() {
+    let late = u64::MAX - 10;
+    let config = Config {
+        ts_offset: 7,
+        ..Config::default()
+    };
+    let mut run = Run::<160>::new(config, config, CLEAN, 19);
+    run.now = late;
+    run.open();
+    assert_eq!(run.a.tcp.now(), late);
+    let syn = run.a.outputs();
+    let stamp = syn[0].options.timestamps.expect("timestamps are offered");
+    assert_eq!(stamp.value, control::wire(late).wrapping_add(7));
+    // The retransmission deadline, `late` plus the RTO, stops at the end.
+    assert_eq!(run.a.tcp.tcb.deadline(control::RETRANSMIT), Some(u64::MAX));
+    assert_eq!(
+        Wake::wake(&*run.a.tcp),
+        None,
+        "a deadline at the end never comes"
+    );
+    let answer = step_below(&mut run.a.tcp, u64::MAX, Vec::new());
+    assert_eq!(answer, None, "the step did nothing");
+    assert!(run.a.outputs().is_empty(), "nothing is sent again");
+    assert_eq!(run.a.tcp.now(), late, "and the clock stays");
+    // The passive side answers at `u64::MAX`.
+    deliver_to(&mut run.b, u64::MAX, syn);
+    assert_eq!(run.b.tcp.now(), u64::MAX);
+    let answer = run.b.outputs();
+    let stamp = answer[0].options.timestamps.expect("timestamps are on");
+    assert_eq!(stamp.value, control::wire(u64::MAX).wrapping_add(7));
+    deliver_to(&mut run.a, u64::MAX, answer);
+    assert_eq!(run.a.tcp.state(), State::Established);
+    assert_eq!(run.a.tcp.now(), u64::MAX);
+}
+
+/// A deadline at `u64::MAX` never comes: the longest user timeout is
+/// stored there, gives no wake and aborts nothing, even at `u64::MAX`.
+#[test]
+fn a_deadline_at_the_end_never_comes() {
     let mut a = Side::<160>::new(engine(plain(), 5));
     a.command(1_000, UserCall::SetUserTimeout(Some(u64::MAX)));
     let stored = a.tcp.tcb.deadline(control::APPLICATION).expect("armed");
-    assert_eq!(stored, control::FAR);
-    assert!((stored as u128) < 1_000 + u64::MAX as u128);
+    assert_eq!(stored, u64::MAX);
     assert_eq!(Wake::wake(&*a.tcp), None, "the deadline never comes");
     step_below(&mut a.tcp, u64::MAX, Vec::new());
     a.drain_notices();
     assert!(!a.told(|n| matches!(n, ToUser::Report(Report::Aborted))));
+    assert_eq!(a.tcp.tcb.deadline(control::APPLICATION), Some(u64::MAX));
 }
 
 /// RFC 9293 section 3.9.1.9 (MUST-48): "The application layer MUST be
@@ -1531,13 +1611,65 @@ fn set_diffserv_takes_six_bits_only() {
     ));
 }
 
-/// T7's overflow (T0 03:40): the head entry's transmission count is a
-/// word the engine stops at, as it stops at its positions and counters.
-/// Short of the limit the SYN's retransmission is still due; at the limit
-/// the engine takes no input and runs no work of its own, so the count
-/// never reaches `u64::MAX`.
+/// A connection driven to a limit aborts itself (rfc/tcp's
+/// `CloseCause.abort`, in the manner of ABORT, RFC 9293 section 3.10.5):
+/// the event that brings `delivered` within a `CYCLE` of `HORIZON` is
+/// followed by <SEQ=SND.NXT><CTL=RST>, the report of the reset and the
+/// buffers given back, and the TCB is a fresh closed one, which takes
+/// input as a closed connection does and opens again.
 #[test]
-fn a_head_sent_near_the_limit_stops_the_engine() {
+fn a_connection_driven_to_its_limit_aborts_itself() {
+    let near = control::HORIZON - control::CYCLE;
+    let mut run = Run::<160>::new(plain(), plain(), CLEAN, 5);
+    run.open();
+    assert!(run.until(10, 10, established));
+    // 2^62 octets cannot cross a test's link: the count starts short of
+    // the limit, and the application's reads take it there, one octet at
+    // a time, so the read that crosses it moves no window edge.
+    run.a.tcp.tcb.delivered = near - 10;
+    run.a.read_piece = 1;
+    let snd_next = run.a.tcp.tcb.snd_next;
+    run.b.to_write = (0..100u8).collect();
+    run.b.write_some(run.now, 100);
+    let text = run.b.outputs();
+    deliver_to(&mut run.a, run.now, text);
+    assert_eq!(run.a.read.len(), 10, "the reads up to the limit");
+    assert_eq!(run.a.tcp.state(), State::Closed);
+    assert!(run.a.told(|n| matches!(n, ToUser::Report(Report::Aborted))));
+    assert!(run.a.told(|n| matches!(n, ToUser::Released { .. })));
+    let sent = run.a.outputs();
+    let reset = sent.last().expect("the reset");
+    assert_eq!(reset.flags, flags::RST);
+    assert_eq!(reset.seq, control::wire(snd_next));
+    // A fresh closed TCB, with the clock kept.
+    assert_eq!(run.a.tcp.delivered(), 0);
+    assert_eq!(run.a.tcp.tcb.snd_next, 0);
+    assert_eq!(run.a.tcp.tcb.rcv_next, control::RECEIVE_BASE);
+    assert_eq!(run.a.tcp.now(), run.now);
+    assert!(!run.a.tcp.spent());
+    assert!(!run.a.tcp.has_buffers());
+    deliver_to(&mut run.b, run.now, sent);
+    assert_eq!(run.b.tcp.state(), State::Closed);
+    assert!(run.b.told(|n| matches!(n, ToUser::Report(Report::Aborted))));
+    // Closed: a segment is answered with a reset, and an OPEN opens.
+    assert!(room_below(&run.a.tcp));
+    let mut syn = time_wait_syn(&run.a, 0);
+    syn.seq = 77;
+    deliver_to(&mut run.a, run.now, vec![syn]);
+    let answer = run.a.outputs();
+    assert!(answer.iter().any(|s| s.flags & flags::RST != 0));
+    run.a.command(run.now, run.a.active_open());
+    let open = run.a.outputs();
+    assert!(open.iter().any(|s| s.flags == flags::SYN));
+    assert_eq!(run.a.tcp.state(), State::SynSent);
+}
+
+/// The head entry's transmission count is a word the connection stops
+/// at: the retransmission that brings it within a `CYCLE` of `HORIZON`
+/// aborts the connection, so the count never passes its limit. In
+/// SYN-SENT no reset is sent (RFC 9293 section 3.10.5).
+#[test]
+fn a_head_sent_to_its_limit_aborts_the_connection() {
     let near = control::HORIZON - control::CYCLE;
     let mut a = Side::<160>::new(engine(plain(), 5));
     a.command(0, a.active_open());
@@ -1545,48 +1677,65 @@ fn a_head_sent_near_the_limit_stops_the_engine() {
     let mut head = a.tcp.sent.pop_front().expect("the SYN is outstanding");
     head.transmissions = near - 1;
     assert!(a.tcp.sent.push_front(head));
-    // The words were set by hand, not by an event: read them as an event
-    // ends.
-    a.tcp.refresh_cached();
-    assert!(!a.tcp.tcb.spent());
-    assert!(room_below(&a.tcp), "short of the limit input is taken");
-    assert!(Wake::wake(&*a.tcp).is_some(), "the retransmission is due");
-    let mut head = a.tcp.sent.pop_front().expect("the SYN is outstanding");
-    head.transmissions = near;
-    assert!(a.tcp.sent.push_front(head));
-    a.tcp.refresh_cached();
-    assert!(!a.tcp.tcb.spent(), "no word of the TCB is near its limit");
-    assert!(!room_below(&a.tcp), "at the limit no input is taken");
-    assert_eq!(Wake::wake(&*a.tcp), None, "and no work of its own runs");
+    let due = Wake::wake(&*a.tcp).expect("the retransmission").0;
+    let answer = step_below(&mut a.tcp, due, Vec::new());
+    assert_eq!(answer, Some(Time(due)));
+    a.drain_notices();
+    assert!(a.told(|n| matches!(n, ToUser::Report(Report::Aborted))));
+    assert!(a.told(|n| matches!(n, ToUser::Released { .. })));
+    assert_eq!(a.tcp.state(), State::Closed);
+    assert!(a.tcp.sent.front().is_none());
+    let sent = a.outputs();
+    assert!(sent.iter().all(|s| s.flags & flags::RST == 0));
+    assert!(room_below(&a.tcp), "a closed connection takes input");
+    assert_eq!(Wake::wake(&*a.tcp), None, "nothing is left to do");
 }
 
-/// One limit (Fable's check of round 7, finding 3): the engine stops its
-/// own work exactly where it stops taking input. Short of the limit a due
-/// timer wakes the engine; at the limit the engine takes no input and has
-/// no wake, so a neighbor sees a spent machine, never one that takes input
-/// while its timers wait for good.
+/// The abort's reset and its two notices always have room: with both
+/// queues filled to the room an input is admitted with, a command that
+/// brings `delivered` to its limit still has its reset sent and the
+/// reset and the buffers reported.
 #[test]
-fn work_stops_where_input_stops() {
+fn a_spent_abort_always_has_room() {
     let near = control::HORIZON - control::CYCLE;
-    let mut a = Side::<160>::new(engine(plain(), 5));
-    a.command(1_000, UserCall::SetUserTimeout(Some(0)));
-    a.drain_notices();
-    a.tcp.tcb.delivered = near - 1;
-    a.tcp.refresh_cached();
-    assert!(room_below(&a.tcp), "short of the limit input is taken");
-    assert_eq!(Wake::wake(&*a.tcp), Some(Time(0)), "the due timer wakes");
-    a.tcp.tcb.delivered = near;
-    a.tcp.refresh_cached();
-    assert!(a.tcp.tcb.spent());
-    assert!(!room_below(&a.tcp), "at the limit no input is taken");
-    assert_eq!(Wake::wake(&*a.tcp), None, "and no work of its own runs");
-    let answer = step_below(&mut a.tcp, 2_000, vec![FromIp::PathMtuReduced(1380)]);
-    assert_eq!(answer, None, "the step does nothing");
-    a.drain_notices();
-    assert!(
-        !a.told(|n| matches!(n, ToUser::Report(Report::Aborted))),
-        "the timer stays"
-    );
+    let mut run = Run::<160>::new(plain(), plain(), CLEAN, 9);
+    run.open();
+    assert!(run.until(10, 10, established));
+    run.a.read_piece = 0;
+    run.b.to_write = (0..100u8).collect();
+    run.b.write_some(run.now, 100);
+    let text = run.b.outputs();
+    deliver_to(&mut run.a, run.now, text);
+    run.a.outputs();
+    assert_eq!(run.a.tcp.ready(), 100);
+    run.a.tcp.tcb.delivered = near - 10;
+    fill_to_the_edge(&mut run.a.tcp, true);
+    fill_to_the_edge(&mut run.a.tcp, false);
+    let ip_before = run.a.tcp.ip_queued();
+    let user_before = run.a.tcp.user_queued();
+    let mut feed = Feed(VecDeque::from([Down(UserCall::Receive(100))]));
+    SM::<Down<UserCall<Buf, Bytes>>>::step(&mut *run.a.tcp, Time(run.now), &mut feed);
+    assert!(feed.0.is_empty(), "the command is taken");
+    assert_eq!(run.a.tcp.state(), State::Closed);
+    let mut requests = Vec::new();
+    while let Some(Down(r)) = Source::<Down<ToIp<Buf>>>::next(&mut *run.a.tcp) {
+        requests.push(r);
+    }
+    assert!(requests.len() > ip_before);
+    assert!(matches!(
+        requests.last(),
+        Some(ToIp::Segment { segment, .. }) if segment.flags == flags::RST
+    ));
+    let mut notices = Vec::new();
+    while let Some(Up(n)) = Source::<Up<Told>>::next(&mut *run.a.tcp) {
+        notices.push(n);
+    }
+    assert_eq!(notices.len(), user_before + 2);
+    assert!(matches!(
+        notices[user_before],
+        ToUser::Report(Report::Aborted)
+    ));
+    assert!(matches!(notices[user_before + 1], ToUser::Released { .. }));
 }
 
 /// The window's count of held runs is the number of runs a scan finds, and
@@ -1689,7 +1838,12 @@ fn engine_and_items_are_small() {
 /// Two engines closed with A closing first, so A is in TIME-WAIT, and the
 /// clock then.
 fn a_in_time_wait() -> (Run<160>, u64) {
-    let mut run = Run::<160>::new(plain(), plain(), CLEAN, 7);
+    in_time_wait(plain())
+}
+
+/// `a_in_time_wait` with both sides on `config`.
+fn in_time_wait(config: Config) -> (Run<160>, u64) {
+    let mut run = Run::<160>::new(config, config, CLEAN, 7);
     run.open();
     assert!(run.until(10, 10, established));
     let now = run.now;
@@ -1761,6 +1915,29 @@ fn time_wait_old_syn_reopens_nothing() {
     step_below(&mut run.a.tcp, now + 5, vec![arrival(syn, false)]);
     assert_eq!(run.a.tcp.state(), State::TimeWait);
     assert!(run.a.tcp.previous_time_wait.is_none());
+}
+
+/// RFC 9293 section 3.10.7.4: "When the improved algorithm is implemented,
+/// the logic above is not applicable for incoming SYN segments with
+/// Timestamp Options, received on a connection in the TIME-WAIT state";
+/// RFC 6191 sections 2 and 3: a SYN whose timestamp is older than the last
+/// one seen is "ignored" ("silently drop the incoming SYN segment, thus
+/// leaving the previous incarnation of the connection in the TIME-WAIT
+/// state"), so PAWS sends no ACK for it (`TcpProtoSpec.ActionOk`,
+/// `TcpProtoSpec.TimeWaitReuseOk`).
+#[test]
+fn a_paws_rejected_syn_in_time_wait_is_dropped_silently() {
+    let (mut run, now) = in_time_wait(Config::default());
+    let a = &mut run.a.tcp;
+    let recent = a.tcb.ts_recent.expect("TS.Recent").0;
+    let mut syn = time_wait_syn(&run.a, 1000);
+    syn.options.timestamps = Some(Timestamps {
+        value: recent.wrapping_sub(1),
+        echo: 0,
+    });
+    step_below(&mut run.a.tcp, now + 5, vec![arrival(syn, false)]);
+    assert_eq!(run.a.tcp.state(), State::TimeWait);
+    assert!(run.a.outputs().is_empty());
 }
 
 /// A retransmission waits in the IP queue, read in place, while the ACK for
@@ -2347,7 +2524,9 @@ fn text_held_for_the_timestamp_clock_wakes_at_the_next_tick() {
     let now = run.now;
     let a = &mut run.a.tcp;
     assert!(a.tcb.timestamps_active);
-    a.tcb.ts_last_sent = a.tcb.timestamp();
+    // The tick of `now`, when the write comes: the clock moves only with
+    // an event, so it is behind `now` until then.
+    a.tcb.ts_last_sent = control::wire(now + a.tcb.ts_offset as u64);
     a.tcb.ts_clock_start = a.tcb.snd_next as i128 - a.tcb.window_cap() as i128;
     run.a.to_write = data(&mut Rng(3), 100);
     run.a.write_some(now, 100);
@@ -2567,6 +2746,106 @@ fn a_close_in_listen_or_syn_sent_is_not_an_error() {
         assert!(!a.told(|n| matches!(n, ToUser::Refused(_))));
         assert!(a.told(|n| matches!(n, ToUser::Report(Report::ClosedNormally))));
     }
+}
+
+/// RFC 9293 section 3.10.4, SYN-SENT: "Delete the TCB and return 'error:
+/// closing' responses to any queued SENDs" (`TcpProtoSpec.CloseCallOk`).
+/// A CLOSE in LISTEN, where no SEND is queued, answers nothing so.
+#[test]
+fn a_close_in_syn_sent_answers_queued_sends() {
+    for active in [false, true] {
+        let mut a = Side::<160>::new(engine(plain(), 1_000_000));
+        let open = if active {
+            a.active_open()
+        } else {
+            a.passive_open()
+        };
+        a.command(0, open);
+        let _ = a.outputs();
+        a.command(
+            1,
+            UserCall::Send {
+                data: Octets::new(Buf(Rc::from(vec![1u8; 10]))),
+                urgent: false,
+                push: true,
+            },
+        );
+        a.notices.clear();
+        a.command(2, UserCall::Close);
+        assert_eq!(a.tcp.state(), State::Closed);
+        assert!(a.outputs().is_empty());
+        assert_eq!(
+            a.told(|n| matches!(n, ToUser::Report(Report::Closing))),
+            active
+        );
+    }
+}
+
+/// RFC 9293 sections 3.10.1 and 3.10.2, LISTEN STATE: "If the remote
+/// socket was not specified, then return 'error: remote socket
+/// unspecified'", for a passive OPEN and a SEND; in SYN-SENT to TIME-WAIT
+/// an OPEN gets "error: connection already exists" (`TcpProtoSpec.RefusedOk`).
+#[test]
+fn refusals_in_listen_and_after() {
+    let mut a = Side::<160>::new(engine(plain(), 1_000_000));
+    let open = a.passive_open();
+    a.command(0, open);
+    a.notices.clear();
+    let again = a.passive_open();
+    a.command(1, again);
+    assert!(a.told(|n| matches!(n, ToUser::Refused(CallError::RemoteSocketUnspecified))));
+    assert_eq!(a.tcp.state(), State::Listen);
+    a.notices.clear();
+    a.command(
+        2,
+        UserCall::Send {
+            data: Octets::new(Buf(Rc::from(vec![1u8; 10]))),
+            urgent: false,
+            push: true,
+        },
+    );
+    assert!(a.told(|n| matches!(n, ToUser::Refused(CallError::RemoteSocketUnspecified))));
+    assert_eq!(a.tcp.state(), State::Listen);
+    let mut run = Run::<160>::new(plain(), plain(), CLEAN, 7);
+    run.open();
+    assert!(run.until(10, 10, established));
+    for active in [false, true] {
+        run.a.notices.clear();
+        let open = if active {
+            run.a.active_open()
+        } else {
+            run.a.passive_open()
+        };
+        let now = run.now;
+        run.a.command(now, open);
+        assert!(
+            run.a
+                .told(|n| matches!(n, ToUser::Refused(CallError::ConnectionAlreadyExists)))
+        );
+        assert_eq!(run.a.tcp.state(), State::Established);
+    }
+}
+
+/// RFC 9293 section 3.9.1.1: "A TCP implementation MUST reject as an error
+/// a local OPEN call for an invalid remote IP address (e.g., a broadcast or
+/// multicast address) (MUST-46)": the OPEN is refused, nothing is sent, the
+/// connection stays CLOSED and its buffers come back
+/// (`TcpProtoSpec.RefusedOk`, `TcpProtoSpec.OpenOk`).
+#[test]
+fn an_open_for_a_broadcast_remote_is_refused() {
+    let mut a = Side::<160>::new(engine(plain(), 1_000_000));
+    let open = UserCall::OpenActive {
+        local_address: Some(LOCAL),
+        remote_broadcast: true,
+        route: None,
+        receive: vec![0; a.receive],
+        send: vec![0; a.send],
+    };
+    a.command(0, open);
+    assert!(a.told(|n| matches!(n, ToUser::Refused(CallError::InvalidRemote))));
+    assert!(a.told(|n| matches!(n, ToUser::Released { .. })));
+    assert_eq!(a.tcp.state(), State::Closed);
+    assert!(a.outputs().is_empty());
 }
 
 /// RFC 9293 section 3.10.2 (`TcpProtoSpec.RefusedOk`): a SEND of no octets

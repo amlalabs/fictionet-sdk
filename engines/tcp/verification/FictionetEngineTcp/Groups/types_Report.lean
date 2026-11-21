@@ -41,7 +41,7 @@ namespace fictionet_engine_tcp
 inductive types.Report where
 | ClosedNormally : types.Report
 | Aborted : types.Report
-| InvalidRemote : types.Report
+| Closing : types.Report
 | Icmp : types.IcmpError → types.Report
 | ExcessiveRetransmission : types.Report
 | Urgent : Std.U64 → types.Report

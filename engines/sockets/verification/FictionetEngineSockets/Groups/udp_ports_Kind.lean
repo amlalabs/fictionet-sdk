@@ -93,21 +93,21 @@ def udp_ports.kind_of
   | fictionet_interface_datagrams_with_ports.StepResult.Received _ =>
     ok udp_ports.Kind.Answer
 
-/-- [fictionet_engine_sockets::udp_ports::{fictionet_engine_sockets::Sockets<R, H, L, E, P, F, B, D, M, I>}::udp_result]:
+/-- [fictionet_engine_sockets::udp_ports::{fictionet_engine_sockets::Sockets<R, H, L, E, P, F, B, D, M, I, X, G, C>}::udp_result]:
     Source: 'engines/sockets/src/udp_ports.rs' -/
 def udp_ports.Sockets.udp_result
   {R : Type _} {H : Type _} {L : Type _} {E : Type _} {P : Type _} {F : Type _}
-  {B : Type _} {D : Type _} {M : Type _} {I : Type _}
-  (fictionet_corepoolPoolRRecordIdInst : fictionet_core.pool.Pool R (Record E
-  P) fictionet_core.pool.Id) (fictionet_corepoolPoolHHeldIdInst :
-  fictionet_core.pool.Pool H (Held B) fictionet_core.pool.Id)
+  {B : Type _} {D : Type _} {M : Type _} {I : Type _} {X : Type _} {G : Type _}
+  {C : Type _} (fictionet_corepoolPoolRRecordIdInst : fictionet_core.pool.Pool
+  R (Record E P) fictionet_core.pool.Id) (fictionet_corepoolPoolHHeldIdInst :
+  fictionet_core.pool.Pool H (Held G C) fictionet_core.pool.Id)
   (coreconvertAsRefLSliceLinkInst : core.convert.AsRef L (Slice Link))
   (coreconvertAsMutLSliceLinkInst : core.convert.AsMut L (Slice Link))
   (EndpointInst : Endpoint E) (coremarkerCopyInst : core.marker.Copy E)
   (coremarkerCopyInst1 : core.marker.Copy P)
-  (self : Sockets R H L E P F B D M I)
+  (self : Sockets R H L E P F B D M I X G C)
   (result : fictionet_interface_datagrams_with_ports.StepResult D M) :
-  Result (Sockets R H L E P F B D M I)
+  Result (Sockets R H L E P F B D M I X G C)
   := do
   let k ← udp_ports.kind_of result
   match k with

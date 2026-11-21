@@ -36,12 +36,12 @@ def types.Report.Insts.CoreCmpPartialEqReport.eq
     match self with
     | types.Report.ClosedNormally => ok true
     | types.Report.Aborted => ok true
-    | types.Report.InvalidRemote => ok true
+    | types.Report.Closing => ok true
     | types.Report.Icmp __self_0 =>
       match other with
       | types.Report.ClosedNormally => ok true
       | types.Report.Aborted => ok true
-      | types.Report.InvalidRemote => ok true
+      | types.Report.Closing => ok true
       | types.Report.Icmp __arg1_0 =>
         types.IcmpError.Insts.CoreCmpPartialEqIcmpError.eq __self_0 __arg1_0
       | types.Report.ExcessiveRetransmission => ok true
@@ -53,7 +53,7 @@ def types.Report.Insts.CoreCmpPartialEqReport.eq
       match other with
       | types.Report.ClosedNormally => ok true
       | types.Report.Aborted => ok true
-      | types.Report.InvalidRemote => ok true
+      | types.Report.Closing => ok true
       | types.Report.Icmp _ => ok true
       | types.Report.ExcessiveRetransmission => ok true
       | types.Report.Urgent __arg1_0 =>
@@ -64,7 +64,7 @@ def types.Report.Insts.CoreCmpPartialEqReport.eq
       match other with
       | types.Report.ClosedNormally => ok true
       | types.Report.Aborted => ok true
-      | types.Report.InvalidRemote => ok true
+      | types.Report.Closing => ok true
       | types.Report.Icmp _ => ok true
       | types.Report.ExcessiveRetransmission => ok true
       | types.Report.Urgent _ => ok true

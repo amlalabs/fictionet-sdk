@@ -51,9 +51,9 @@ mod udp_ports;
 mod unbind;
 
 /// The user's call, `fictionet_interface_sockets::Command`.
-pub type Command<E, F, B, D> = sockets::Command<E, F, B, D>;
+pub type Command<E, F, B, D, X> = sockets::Command<E, F, B, D, X>;
 /// What the user is told, `fictionet_interface_sockets::Event`.
-pub type Event<E, P, F, B, D, M, I> = sockets::Event<E, P, F, B, D, M, I>;
+pub type Event<E, P, F, B, D, M, I, X, G, C> = sockets::Event<E, P, F, B, D, M, I, X, G, C>;
 
 /// What an OPEN names: the socket layer reads only whether a remote socket
 /// is named (RFC 9293 3.10.1: "If active and the remote socket is
@@ -77,19 +77,19 @@ pub enum UdpDown<D> {
 }
 
 /// What the socket layer gives TCP and UDP.
-pub enum ToTransport<E, F, B, D> {
+pub enum ToTransport<E, F, B, D, X> {
     /// A many-streams command for TCP, STATUS among them; the slot is the
     /// record's name.
-    Tcp(streams::Command<Id, E, F, B>),
+    Tcp(streams::Command<Id, E, F, B, X>),
     /// An application call for UDP.
     Udp(UdpDown<D>),
 }
 
 /// What TCP and UDP give the socket layer.
-pub enum FromTransport<P, F, B, D, M, I> {
+pub enum FromTransport<P, F, D, M, I, G, C> {
     /// A many-streams event from TCP, among them its answer to STATUS on
     /// a slot and its report that a slot has room to write again.
-    Tcp(streams::Event<Id, P, F, B, I>),
+    Tcp(streams::Event<Id, P, F, I, G, C>),
     /// A result of UDP's (`Udp.Result`).
     Udp(udp::StepResult<D, M>),
 }
@@ -101,8 +101,6 @@ pub enum Writing {
     Open,
     /// CLOSE was called: "I have no more to send" (RFC 9293 3.9.1.4).
     Finished,
-    /// The user closed the connection and will not use it again.
-    Disposing,
     /// ABORT was called: "the TCB to be removed" (RFC 9293 3.9.1.6).
     Aborted,
 }
@@ -218,32 +216,32 @@ impl Link {
 }
 
 /// What TCP told of a connection before it was accepted.
-pub enum Hold<B> {
-    /// A byte-stream event.
-    Event(byte_stream::Event<B>),
+pub enum Hold<G, C> {
+    /// What TCP told of the stream.
+    Notice(streams::Notice<G, C>),
     /// Room to write again, in octets.
     Writable(usize),
 }
 
 /// One thing held, in its connection's list.
-pub struct Held<B> {
+pub struct Held<G, C> {
     /// What TCP told.
-    item: Hold<B>,
+    item: Hold<G, C>,
     /// The next thing held for the same connection.
     next: Option<Id>,
 }
 
 /// What a call on a connection leaves of the user's side, or `None` when
 /// it is answered "error: connection closing" (`Sockets.afterCommand`).
-const fn after_command<B>(writing: Writing, command: &byte_stream::Command<B>) -> Option<Writing> {
-    match (writing, command) {
-        (Writing::Open, byte_stream::Command::Write { .. }) => Some(Writing::Open),
-        (Writing::Open, byte_stream::Command::FinishWrite) => Some(Writing::Finished),
-        (Writing::Open | Writing::Finished, byte_stream::Command::Close) => {
-            Some(Writing::Disposing)
+const fn after_command<B, X>(writing: Writing, call: &streams::Call<B, X>) -> Option<Writing> {
+    match (writing, call) {
+        (Writing::Open, streams::Call::Send { .. } | streams::Call::Receive { .. }) => {
+            Some(Writing::Open)
         }
+        (Writing::Finished, streams::Call::Receive { .. })
+        | (Writing::Open, streams::Call::Close) => Some(Writing::Finished),
         (Writing::Aborted, _) => None,
-        (_, byte_stream::Command::Abort) => Some(Writing::Aborted),
+        (_, streams::Call::Abort) => Some(Writing::Aborted),
         _ => None,
     }
 }
@@ -263,8 +261,9 @@ const PENDING: usize = 8;
 /// The other parameters are the interface's: `E` an OPEN's endpoint, `P` a
 /// socket pair, `F` a buffer, `B` the owner of a span of octets, `D` the
 /// owner of a UDP datagram's octets, `M` an ICMP message type, `I` TCP's
-/// answer to STATUS.
-pub struct Sockets<R, H, L, E, P, F, B, D, M, I> {
+/// answer to STATUS, `X` SEND's other parameters, `G` TCP's reports and `C`
+/// the errors it answers a call with.
+pub struct Sockets<R, H, L, E, P, F, B, D, M, I, X, G, C> {
     records: R,
     held: H,
     /// The map between records and TCP's slots, and the list of OPENs TCP
@@ -274,8 +273,12 @@ pub struct Sockets<R, H, L, E, P, F, B, D, M, I> {
     awaiting: Option<Id>,
     /// The newest.
     awaiting_last: Option<Id>,
-    up: Queue<Event<E, P, F, B, D, M, I>, QUEUE>,
-    down: Queue<ToTransport<E, F, B, D>, QUEUE>,
+    #[allow(
+        clippy::type_complexity,
+        reason = "The interface's event names each of its ten types; an alias only moves them."
+    )]
+    up: Queue<Event<E, P, F, B, D, M, I, X, G, C>, QUEUE>,
+    down: Queue<ToTransport<E, F, B, D, X>, QUEUE>,
     /// The ports whose UDP calls are not yet answered, oldest first.
     pending: Queue<Id, PENDING>,
     /// The first of the UDP ports.
@@ -286,10 +289,10 @@ pub struct Sockets<R, H, L, E, P, F, B, D, M, I> {
     draining: Option<Id>,
 }
 
-impl<R, H, L, E, P, F, B, D, M, I> Sockets<R, H, L, E, P, F, B, D, M, I>
+impl<R, H, L, E, P, F, B, D, M, I, X, G, C> Sockets<R, H, L, E, P, F, B, D, M, I, X, G, C>
 where
     R: Pool<Record<E, P>, Handle = Id>,
-    H: Pool<Held<B>, Handle = Id>,
+    H: Pool<Held<G, C>, Handle = Id>,
     L: AsRef<[Link]> + AsMut<[Link]>,
     E: Endpoint + Copy,
     P: Copy,
@@ -325,16 +328,16 @@ where
         self.unbinding.is_none() && self.output_room()
     }
 
-    fn say(&mut self, event: Event<E, P, F, B, D, M, I>) {
+    fn say(&mut self, event: Event<E, P, F, B, D, M, I, X, G, C>) {
         // Room was checked before the input was taken (`output_room`).
         let _ = self.up.push(event);
     }
 
-    fn tell(&mut self, item: ToTransport<E, F, B, D>) {
+    fn tell(&mut self, item: ToTransport<E, F, B, D, X>) {
         let _ = self.down.push(item);
     }
 
-    fn refuse(&mut self, command: Command<E, F, B, D>, error: CallError) {
+    fn refuse(&mut self, command: Command<E, F, B, D, X>, error: CallError) {
         self.say(Event::Refused { command, error });
     }
 
@@ -477,16 +480,16 @@ where
 
 /// From above: the user's calls, one at a time while the outputs have room,
 /// no binding is being unbound and nothing held is going up.
-impl<R, H, L, E, P, F, B, D, M, I> SM<Down<Command<E, F, B, D>>>
-    for Sockets<R, H, L, E, P, F, B, D, M, I>
+impl<R, H, L, E, P, F, B, D, M, I, X, G, C> SM<Down<Command<E, F, B, D, X>>>
+    for Sockets<R, H, L, E, P, F, B, D, M, I, X, G, C>
 where
     R: Pool<Record<E, P>, Handle = Id>,
-    H: Pool<Held<B>, Handle = Id>,
+    H: Pool<Held<G, C>, Handle = Id>,
     L: AsRef<[Link]> + AsMut<[Link]>,
     E: Endpoint + Copy,
     P: Copy,
 {
-    fn step<S: Source<Down<Command<E, F, B, D>>>>(
+    fn step<S: Source<Down<Command<E, F, B, D, X>>>>(
         &mut self,
         now: Time,
         inputs: &mut S,
@@ -508,16 +511,16 @@ where
 
 /// From below: TCP's and UDP's items, one at a time while the outputs have
 /// room.
-impl<R, H, L, E, P, F, B, D, M, I> SM<Up<FromTransport<P, F, B, D, M, I>>>
-    for Sockets<R, H, L, E, P, F, B, D, M, I>
+impl<R, H, L, E, P, F, B, D, M, I, X, G, C> SM<Up<FromTransport<P, F, D, M, I, G, C>>>
+    for Sockets<R, H, L, E, P, F, B, D, M, I, X, G, C>
 where
     R: Pool<Record<E, P>, Handle = Id>,
-    H: Pool<Held<B>, Handle = Id>,
+    H: Pool<Held<G, C>, Handle = Id>,
     L: AsRef<[Link]> + AsMut<[Link]>,
     E: Endpoint + Copy,
     P: Copy,
 {
-    fn step<S: Source<Up<FromTransport<P, F, B, D, M, I>>>>(
+    fn step<S: Source<Up<FromTransport<P, F, D, M, I, G, C>>>>(
         &mut self,
         now: Time,
         inputs: &mut S,
@@ -545,11 +548,11 @@ where
     }
 }
 
-impl<R, H, L, E, P, F, B, D, M, I> Room<Down<Command<E, F, B, D>>>
-    for Sockets<R, H, L, E, P, F, B, D, M, I>
+impl<R, H, L, E, P, F, B, D, M, I, X, G, C> Room<Down<Command<E, F, B, D, X>>>
+    for Sockets<R, H, L, E, P, F, B, D, M, I, X, G, C>
 where
     R: Pool<Record<E, P>, Handle = Id>,
-    H: Pool<Held<B>, Handle = Id>,
+    H: Pool<Held<G, C>, Handle = Id>,
     L: AsRef<[Link]> + AsMut<[Link]>,
     E: Endpoint + Copy,
     P: Copy,
@@ -559,11 +562,11 @@ where
     }
 }
 
-impl<R, H, L, E, P, F, B, D, M, I> Room<Up<FromTransport<P, F, B, D, M, I>>>
-    for Sockets<R, H, L, E, P, F, B, D, M, I>
+impl<R, H, L, E, P, F, B, D, M, I, X, G, C> Room<Up<FromTransport<P, F, D, M, I, G, C>>>
+    for Sockets<R, H, L, E, P, F, B, D, M, I, X, G, C>
 where
     R: Pool<Record<E, P>, Handle = Id>,
-    H: Pool<Held<B>, Handle = Id>,
+    H: Pool<Held<G, C>, Handle = Id>,
     L: AsRef<[Link]> + AsMut<[Link]>,
     E: Endpoint + Copy,
     P: Copy,
@@ -572,16 +575,16 @@ where
         self.output_room()
     }
 
-    fn room_for(&self, item: &Up<FromTransport<P, F, B, D, M, I>>) -> bool {
+    fn room_for(&self, item: &Up<FromTransport<P, F, D, M, I, G, C>>) -> bool {
         self.output_room() && self.takes(&item.0)
     }
 }
 
 /// Up: what the user is told, oldest first.
-impl<R, H, L, E, P, F, B, D, M, I> Source<Up<Event<E, P, F, B, D, M, I>>>
-    for Sockets<R, H, L, E, P, F, B, D, M, I>
+impl<R, H, L, E, P, F, B, D, M, I, X, G, C> Source<Up<Event<E, P, F, B, D, M, I, X, G, C>>>
+    for Sockets<R, H, L, E, P, F, B, D, M, I, X, G, C>
 {
-    fn next(&mut self) -> Option<Up<Event<E, P, F, B, D, M, I>>> {
+    fn next(&mut self) -> Option<Up<Event<E, P, F, B, D, M, I, X, G, C>>> {
         match self.up.next() {
             Some(event) => Some(Up(event)),
             None => None,
@@ -590,10 +593,10 @@ impl<R, H, L, E, P, F, B, D, M, I> Source<Up<Event<E, P, F, B, D, M, I>>>
 }
 
 /// Down: what TCP and UDP are given, oldest first.
-impl<R, H, L, E, P, F, B, D, M, I> Source<Down<ToTransport<E, F, B, D>>>
-    for Sockets<R, H, L, E, P, F, B, D, M, I>
+impl<R, H, L, E, P, F, B, D, M, I, X, G, C> Source<Down<ToTransport<E, F, B, D, X>>>
+    for Sockets<R, H, L, E, P, F, B, D, M, I, X, G, C>
 {
-    fn next(&mut self) -> Option<Down<ToTransport<E, F, B, D>>> {
+    fn next(&mut self) -> Option<Down<ToTransport<E, F, B, D, X>>> {
         match self.down.next() {
             Some(item) => Some(Down(item)),
             None => None,
@@ -601,16 +604,16 @@ impl<R, H, L, E, P, F, B, D, M, I> Source<Down<ToTransport<E, F, B, D>>>
     }
 }
 
-impl<R, H, L, E, P, F, B, D, M, I> Holds<Up<Event<E, P, F, B, D, M, I>>>
-    for Sockets<R, H, L, E, P, F, B, D, M, I>
+impl<R, H, L, E, P, F, B, D, M, I, X, G, C> Holds<Up<Event<E, P, F, B, D, M, I, X, G, C>>>
+    for Sockets<R, H, L, E, P, F, B, D, M, I, X, G, C>
 {
     fn holds(&self) -> bool {
         !self.up.is_empty()
     }
 }
 
-impl<R, H, L, E, P, F, B, D, M, I> Holds<Down<ToTransport<E, F, B, D>>>
-    for Sockets<R, H, L, E, P, F, B, D, M, I>
+impl<R, H, L, E, P, F, B, D, M, I, X, G, C> Holds<Down<ToTransport<E, F, B, D, X>>>
+    for Sockets<R, H, L, E, P, F, B, D, M, I, X, G, C>
 {
     fn holds(&self) -> bool {
         !self.down.is_empty()
@@ -619,7 +622,9 @@ impl<R, H, L, E, P, F, B, D, M, I> Holds<Down<ToTransport<E, F, B, D>>>
 
 /// The layer keeps no timer. It has work of its own only while a binding is
 /// being unbound or held items are going up, and the outputs have room.
-impl<R, H, L, E, P, F, B, D, M, I> Wake for Sockets<R, H, L, E, P, F, B, D, M, I> {
+impl<R, H, L, E, P, F, B, D, M, I, X, G, C> Wake
+    for Sockets<R, H, L, E, P, F, B, D, M, I, X, G, C>
+{
     fn wake(&self) -> Option<Time> {
         let busy = self.unbinding.is_some() || self.draining.is_some();
         if busy && self.up.len() < QUEUE && self.down.len() < QUEUE {

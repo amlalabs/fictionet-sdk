@@ -89,7 +89,7 @@ def rules.TcpConnection.own_sent_loop0
       self.peer, self.ip, self.user, self.fx, self.fx_len, self.deferred,
       self.deferred_len, self.releasing, self.retained_syn,
       self.previous_time_wait, self.services, self.choice, self.ip_work_limit,
-      self.ip_room_limit, self.owed, self.tick_at, self.spent_cached)
+      self.ip_room_limit, self.owed, self.tick_at, self.logged)
 partial_fixpoint
 
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::own_sent]: loop 1:
@@ -222,7 +222,7 @@ def rules.TcpConnection.own_sent
       ip_room_limit := i5,
       owed := b,
       tick_at := o2,
-      spent_cached := b1
+      logged := b1
     }
 
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::own_pinned]:

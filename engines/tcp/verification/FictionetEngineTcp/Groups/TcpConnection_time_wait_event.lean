@@ -3,9 +3,9 @@ module
 public import Aeneas
 public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.receive_Window
-public import FictionetEngineTcp.Groups.TcpConnection_spent
 public import FictionetEngineTcp.Groups.rules_TcpConnection_before
-public import FictionetEngineTcp.Groups.rules_TcpConnection_flush
+public import FictionetEngineTcp.Groups.TcpConnection_spent
+public import FictionetEngineTcp.Groups.rules_TcpConnection_end_time_wait
 public import FictionetEngineTcp.Groups.rules_TcpConnection_time_wait_over
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

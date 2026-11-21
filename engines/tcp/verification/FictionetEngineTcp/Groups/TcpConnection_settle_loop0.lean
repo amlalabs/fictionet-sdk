@@ -10,7 +10,7 @@ public import FictionetEngineTcp.Groups.receive_Window_impl_runs
 public import FictionetEngineTcp.Groups.receive_Window_impl_ready
 public import FictionetEngineTcp.Groups.Dispatch
 public import FictionetEngineTcp.Groups.rules_TcpConnection_deliver
-public import FictionetEngineTcp.Groups.rules_TcpConnection_emit
+public import FictionetEngineTcp.Groups.send_Sent_text_start
 public import FictionetEngineTcp.Groups.rules_HOLD_KEEP
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

@@ -49,8 +49,10 @@ Each rule quotes the RFC text it states.
 | 9293 §§3.9.1.2, 3.10.2 | SEND's octets are sent, first come first served; no SEND after CLOSE | `SendDataOk`, `SendAfterCloseOk` |
 | 9293 §§3.9.1.3, 3.10.3 | RECEIVE returns the peer's octets in sequence order | `ReceiveDataOk` |
 | 9293 §§3.9.1.4, 3.10.4 | CLOSE: the FIN after all SENDs, and it is sent | `FinAfterCloseOk`, `EndpointFinished` |
+| 9293 §3.10.4 | CLOSE in LISTEN or SYN-SENT deletes the connection; queued SENDs get "error: closing" | `CloseCallOk` |
+| 9293 §§3.9.1.1 (MUST-46), 3.10.1 to 3.10.6 | When a call is answered with an error and not serviced | `RefusedOk`, `OpenOk` |
 | 9293 §§3.9.1.6, 3.10.5 | ABORT: the RST, nothing else, then deletion | `AbortCallOk`, `EndpointFinished` |
-| 9293 §§3.1 (MUST-7), 3.6 (SHLD-3), 3.9.2.2 (SHLD-26), 3.10.5 | An abort deletion has one of the causes the RFC gives | `AbortCloseOk` |
+| 9293 §§3.1 (MUST-7), 3.6 (SHLD-3), 3.8.6.1, 3.9.2.2 (SHLD-26), 3.10.5; 6429 §§1, 4 | An abort deletion has one of the causes the RFC gives, resource management's included | `AbortCloseOk` |
 | 9293 §3.10.8 | On expiry of the retransmission timer, send SND.UNA again | `RetransmittedOnExpiry`, `EndpointFinished` |
 | 9293 §3.10.8; 6298 §5 | On an endless run, an outstanding SND.UNA is sent again unless acknowledged first | `RetransmittedInRun` |
 | 9293 §§3.10.1, 3.10.4, 3.10.5 | On an endless run, the application's ABORT ends the connection, its CLOSE sends the FIN or ends it, its active OPEN sends the SYN | `CallsCarriedOutInRun` |
@@ -327,13 +329,15 @@ deriving DecidableEq, Repr
   whether more urgent data remains to be read [19].
 -/
 
-/-- What TCP tells the application (RFC 9293 §§3.6, 3.8.3, 3.8.5, 3.9.1.1,
-3.9.1.8). `urgent remaining` gives the urgent octets still to be read
+/-- What TCP tells the application (RFC 9293 §§3.6, 3.8.3, 3.8.5, 3.9.1.8,
+3.10.4). `urgent remaining` gives the urgent octets still to be read
 (MUST-33). -/
 inductive Report where
   | closedNormally
   | aborted
-  | invalidRemote
+  /-- "error: closing" (§3.10.4, SYN-SENT STATE): "Delete the TCB and return
+  "error: closing" responses to any queued SENDs". -/
+  | closing
   /-- ICMP error message arrived: its ICMP version, Type and Code as the
   reason and subreason of ERROR_REPORT (§3.9.1.8). -/
   | icmp (ipv6 : Bool) (type code : Nat)
@@ -341,10 +345,76 @@ inductive Report where
   | urgent (remaining : Nat)
 deriving DecidableEq, Repr
 
-/- RFC 9293 §3.10.1, OPEN Call, CLOSED STATE, verbatim:
+/- RFC 9293 §3.10.1, OPEN Call, verbatim:
 
-     *  If there is no room to create a new connection, return "error:
-        insufficient resources".
+   CLOSED STATE (i.e., TCB does not exist)
+
+   *  Create a new transmission control block (TCB) to hold connection
+      state information.  Fill in local socket identifier, remote
+      socket, Diffserv field, security/compartment, and user timeout
+      information.  Note that some parts of the remote socket may be
+      unspecified in a passive OPEN and are to be filled in by the
+      parameters of the incoming SYN segment.  Verify the security and
+      Diffserv value requested are allowed for this user, if not, return
+      "error: Diffserv value not allowed" or "error: security/
+      compartment not allowed".  If passive, enter the LISTEN state and
+      return.  If active and the remote socket is unspecified, return
+      "error: remote socket unspecified"; if active and the remote
+      socket is specified, issue a SYN segment.  An initial send
+      sequence number (ISS) is selected.  A SYN segment of the form
+      <SEQ=ISS><CTL=SYN> is sent.  Set SND.UNA to ISS, SND.NXT to ISS+1,
+      enter SYN-SENT state, and return.
+
+   *  If the caller does not have access to the local socket specified,
+      return "error: connection illegal for this process".  If there is
+      no room to create a new connection, return "error: insufficient
+      resources".
+
+   LISTEN STATE
+
+   *  If the OPEN call is active and the remote socket is specified,
+      then change the connection from passive to active, select an ISS.
+      Send a SYN segment, set SND.UNA to ISS, SND.NXT to ISS+1.  Enter
+      SYN-SENT state.  Data associated with SEND may be sent with SYN
+      segment or queued for transmission after entering ESTABLISHED
+      state.  The urgent bit if requested in the command must be sent
+      with the data segments sent as a result of this command.  If there
+      is no room to queue the request, respond with "error: insufficient
+      resources".  If the remote socket was not specified, then return
+      "error: remote socket unspecified".
+
+   SYN-SENT STATE
+
+   SYN-RECEIVED STATE
+
+   ESTABLISHED STATE
+
+   FIN-WAIT-1 STATE
+
+   FIN-WAIT-2 STATE
+
+   CLOSE-WAIT STATE
+
+   CLOSING STATE
+
+   LAST-ACK STATE
+
+   TIME-WAIT STATE
+
+   *  Return "error: connection already exists".
+
+   RFC 9293 §3.10.2, SEND Call, LISTEN STATE, verbatim:
+
+   *  If the remote socket is specified, then change the connection from
+      passive to active, select an ISS.  Send a SYN segment, set SND.UNA
+      to ISS, SND.NXT to ISS+1.  Enter SYN-SENT state.  Data associated
+      with SEND may be sent with SYN segment or queued for transmission
+      after entering ESTABLISHED state.  The urgent bit if requested in
+      the command must be sent with the data segments sent as a result
+      of this command.  If there is no room to queue the request,
+      respond with "error: insufficient resources".  If the remote
+      socket was not specified, then return "error: remote socket
+      unspecified".
 
    RFC 9293 §3.10.2, SEND Call, verbatim:
 
@@ -386,7 +456,16 @@ deriving DecidableEq, Repr
 -/
 
 /-- The errors TCP answers an application call with and does not service it
-(RFC 9293 §3.10), each the RFC's own words. -/
+(RFC 9293 §3.10), each the RFC's own words where it gives them.
+
+The other errors of §3.10.1 are not here, since nothing in this interface
+can give rise to them: "error: Diffserv value not allowed" and "error:
+security/compartment not allowed" answer an OPEN whose requested Diffserv
+or security value is not allowed for this user, and this interface's OPEN
+carries neither (the Diffserv field is set by `UserCall.setDiffserv`,
+MUST-48, and the RFC gives no error for that); "error: connection illegal
+for this process" answers a caller without access to the socket, and the
+interface has no access control. -/
 inductive CallError where
   /-- "error: insufficient resources" (§§3.10.1, 3.10.2, 3.10.3). -/
   | insufficientResources
@@ -394,6 +473,14 @@ inductive CallError where
   | connectionClosing
   /-- "error: connection does not exist" (§§3.10.2 to 3.10.6). -/
   | connectionDoesNotExist
+  /-- "error: connection already exists" (§3.10.1). -/
+  | connectionAlreadyExists
+  /-- "error: remote socket unspecified" (§§3.10.1, 3.10.2, LISTEN STATE). -/
+  | remoteSocketUnspecified
+  /-- §3.9.1.1: "A TCP implementation MUST reject as an error a local OPEN
+  call for an invalid remote IP address (e.g., a broadcast or multicast
+  address) (MUST-46)." The RFC gives the error no wording. -/
+  | invalidRemote
 deriving DecidableEq, Repr
 
 /- RFC 9293 §3.9.2, verbatim:
@@ -498,7 +585,10 @@ deriving DecidableEq, Repr
   entry.
 * `refused t c e`: TCP answered the application's call `c` with the error
   `e` and did not service it (§3.10, `RefusedOk`). A refused call is not a
-  `user` entry: it adds nothing to what the application gave. -/
+  `user` entry: it adds nothing to what the application gave.
+* `reclaimed t`: resource management asked that the connection be aborted
+  to reclaim its resources (§3.8.6.1, RFC 6429 §§1, 4; `AbortCloseOk`),
+  and TCP aborts it in the manner of ABORT (`Entry.abortCall`). -/
 inductive Entry (Message : Type) where
   | wire (e : Event)
   | sent (x : Tx) (m : SendMore)
@@ -517,6 +607,7 @@ inductive Entry (Message : Type) where
   | memoryLost (t : Nat)
   | optionReset (t : Nat) (bytes : Bytes) (e : DecodeError)
   | refused (t : Nat) (c : UserCall) (e : CallError)
+  | reclaimed (t : Nat)
 
 variable {Message : Type}
 
@@ -526,7 +617,7 @@ def Entry.time : Entry Message → Nat
   | .received x _ => x.t
   | .user t _ | .report t _ | .rtt t _ | .rttCleared t | .timerExpired t
   | .negativeAdvice t | .sourceSelected t _ | .congestion t _ | .icmp t _ | .memoryLost t => t
-  | .interfaceMtus t _ | .lossDetected t _ | .optionReset t _ _ | .refused t _ _ => t
+  | .interfaceMtus t _ | .lossDetected t _ | .optionReset t _ _ | .refused t _ _ | .reclaimed t => t
 
 /-- The protocol log entry, if this is one. -/
 def Entry.event? : Entry Message → Option Event
@@ -2675,6 +2766,24 @@ def Entry.openCall : Entry Message → Bool
   | .user _ (.openActive ..) | .user _ (.openPassive ..) => true
   | _ => false
 
+/-- The remote address is a multicast address or the IPv4 limited broadcast
+address (as `Network.localGroup` for the local one). -/
+def Network.remoteGroup : Network → Bool
+  | .ipv4 _ dst =>
+    decide ((0xE0000000 ≤ dst.toNat ∧ dst.toNat < 0xF0000000) ∨ dst.toNat = 0xFFFFFFFF)
+  | .ipv6 _ dst => decide (dst.toNat / 2 ^ 120 = 0xFF)
+
+/-- The connection is in LISTEN: the last OPEN was passive, it has not
+ended, and it has sent and processed no SYN (`phase` `.start`). Its remote
+socket is unspecified: this interface's passive OPEN names no remote
+(`UserCall.openPassive`). -/
+def listening (tr : List (Entry Message)) : Bool :=
+  lastCall tr (fun c => match c with
+    | .openPassive _ => some true
+    | .openActive .. => some false
+    | _ => none) == some true &&
+  !ended (proj tr) && (peerSyn (proj tr)).isNone && (ourSyns (proj tr)).isEmpty
+
 /-- RFC 9293 §3.10: when TCP may answer the application's call with an
 error and not service it, by the RFC's text for each call.
 
@@ -2688,8 +2797,21 @@ error and not service it, by the RFC's text for each call.
   (§3.10.2 in FIN-WAIT-1, FIN-WAIT-2, CLOSING, LAST-ACK and TIME-WAIT, and
   `SendAfterCloseOk`), and a second CLOSE (§3.10.4).
 * "connection does not exist": any call but OPEN before the connection
-  was opened or after it ended (§§3.10.2 to 3.10.6, CLOSED STATE). -/
-def RefusedOk (tr : List (Entry Message)) : Prop :=
+  was opened or after it ended (§§3.10.2 to 3.10.6, CLOSED STATE).
+* "connection already exists": an OPEN while the connection is open, in
+  any state but CLOSED and LISTEN (§3.10.1, SYN-SENT to TIME-WAIT).
+* "remote socket unspecified": in LISTEN, whose remote socket a passive
+  OPEN leaves unspecified (`listening`), a SEND (§3.10.2: "If the remote
+  socket was not specified, then return "error: remote socket
+  unspecified"") and a passive OPEN (§3.10.1: "If the remote socket was not
+  specified, then return "error: remote socket unspecified""). An active
+  OPEN names its remote: in LISTEN it makes the connection active
+  (§3.10.1), and in CLOSED "if active and the remote socket is specified,
+  issue a SYN segment".
+* The rejection of MUST-46 (§3.9.1.1): an active OPEN for an invalid remote
+  IP address, a broadcast address (the call's `remoteBroadcast`) or a
+  multicast or limited broadcast one (`Network.remoteGroup`). -/
+def RefusedOk (net : Network) (tr : List (Entry Message)) : Prop :=
   ∀ pe ∈ prefixes tr, match pe.2 with
     | .refused _ c e =>
       let live := pe.1.any Entry.openCall = true ∧ ended (proj pe.1) = false
@@ -2697,11 +2819,16 @@ def RefusedOk (tr : List (Entry Message)) : Prop :=
       match e, c with
       | .insufficientResources, .openActive .. | .insufficientResources, .openPassive .. =>
         ¬ live
-      | .insufficientResources, .send .. | .insufficientResources, .receive .. =>
-        live ∧ ¬ closing
+      | .insufficientResources, .send .. => live ∧ ¬ closing ∧ listening pe.1 = false
+      | .insufficientResources, .receive .. => live ∧ ¬ closing
       | .connectionClosing, .send .. | .connectionClosing, .close => live ∧ closing
       | .connectionDoesNotExist, .openActive .. | .connectionDoesNotExist, .openPassive .. => False
       | .connectionDoesNotExist, _ => ¬ live
+      | .connectionAlreadyExists, .openActive .. => live ∧ listening pe.1 = false
+      | .connectionAlreadyExists, .openPassive .. => live ∧ listening pe.1 = false
+      | .remoteSocketUnspecified, .send .. | .remoteSocketUnspecified, .openPassive .. =>
+        listening pe.1 = true
+      | .invalidRemote, .openActive _ b _ => b = true ∨ net.remoteGroup = true
       | _, _ => False
     | _ => True
 
@@ -2746,6 +2873,37 @@ def FinAfterCloseOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
         sentNew a pe.1 + newOctets a (proj pe.1) x.seg = written pe.1
     | _ => True
 
+/- RFC 9293 §3.10.4, verbatim:
+
+   LISTEN STATE
+
+   *  Any outstanding RECEIVEs are returned with "error: closing"
+      responses.  Delete TCB, enter CLOSED state, and return.
+
+   SYN-SENT STATE
+
+   *  Delete the TCB and return "error: closing" responses to any queued
+      SENDs, or RECEIVEs.
+-/
+
+/-- RFC 9293 §3.10.4: a CLOSE in LISTEN ("Delete TCB, enter CLOSED state,
+and return") or SYN-SENT ("Delete the TCB and return "error: closing"
+responses to any queued SENDs"), the phases before this side processed a
+SYN (`phase` `.start` or `.synSent`), deletes the connection: the next entry
+is the deletion (`CloseCause.userClose`), and when octets the application
+gave SEND are still queued, the entry after it answers them "error:
+closing". A deletion for the user's CLOSE comes right after a CLOSE of an
+open connection. (A RECEIVE here returns octets read in place, so no
+RECEIVE is outstanding to answer.) -/
+def CloseCallOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
+  (∀ i t, tr[i]? = some (.wire (.closed t .userClose)) →
+    ∃ j t', i = j + 1 ∧ tr[j]? = some (.user t' .close) ∧ (tr.take j).any Entry.openCall = true) ∧
+  (∀ i t, tr[i]? = some (.user t .close) →
+    (tr.take i).any Entry.openCall = true → ended (proj (tr.take i)) = false →
+    (phase a (proj (tr.take i)) = .start ∨ phase a (proj (tr.take i)) = .synSent) →
+    (i + 1 < tr.length → ∃ t', tr[i + 1]? = some (.wire (.closed t' .userClose))) ∧
+    (0 < queued a (tr.take i) → i + 2 < tr.length → ∃ t', tr[i + 2]? = some (.report t' .closing)))
+
 /- RFC 9293 §3.9.1.6, verbatim:
 
   This command causes all pending SENDs and RECEIVES to be aborted, the
@@ -2753,9 +2911,13 @@ def FinAfterCloseOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
   TCP peer of the connection.
 -/
 
-/-- The application's ABORT call. -/
+/-- The application's ABORT call, or resource management's request that the
+connection be aborted (`Entry.reclaimed`), which TCP carries out as an
+ABORT (RFC 6429 §1: "The TCP implementation needs to, of course, comply by
+aborting such connections"). -/
 def Entry.abortCall : Entry Message → Bool
   | .user _ .abort => true
+  | .reclaimed _ => true
   | _ => false
 
 /-- RFC 9293 §3.10.5 (quoted at `TcpProtoSpec.abortMayRst`): on ABORT, in
@@ -2863,6 +3025,43 @@ def ReceiveDataOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
      abort the connection (SHLD-26).
 -/
 
+/- RFC 9293 §3.8.6.1, verbatim:
+
+   A TCP implementation MAY keep its offered receive window closed
+   indefinitely (MAY-8).  As long as the receiving TCP peer continues to
+   send acknowledgments in response to the probe segments, the sending
+   TCP peer MUST allow the connection to stay open (MUST-37).  This
+   enables TCP to function in scenarios such as the "printer ran out of
+   paper" situation described in Section 4.2.2.17 of [19].  The behavior
+   is subject to the implementation's resource management concerns, as
+   noted in [41].
+
+   RFC 9293 §5 (Changes from RFC 793), verbatim:
+
+   A note based on RFC 6429 was added to explicitly clarify that system
+   resource management concerns allow connection resources to be
+   reclaimed.  RFC 6429 is obsoleted in the sense that the clarification
+   it describes has been reflected within this base TCP specification.
+
+   RFC 6429 §1 ([41]), verbatim:
+
+   This guidance is not intended to preclude resource management by the
+   operating system or application, which may request that connections
+   be aborted regardless of whether or not they are in the persist
+   condition.  The TCP implementation needs to, of course, comply by
+   aborting such connections.
+
+   RFC 6429 §4, verbatim:
+
+   As stated in [RFC1122], a TCP implementation MUST NOT close a
+   connection merely because it seems to be stuck in the ZWP or persist
+   condition.  Though unstated in RFC 1122, but implicit for system
+   robustness, a TCP implementation needs to allow connections in the
+   ZWP or persist condition to be closed or aborted by their
+   applications or other resource management routines in the operating
+   system.
+-/
+
 /-- The connection is deleted for an abort (`CloseCause.abort`) only for one
 of the reasons the RFC gives, as `TimeoutCloseOk` is for a timeout.
 
@@ -2877,7 +3076,15 @@ of the reasons the RFC gives, as `TimeoutCloseOk` is for a timeout.
   a CLOSE call while received data is still pending in the TCP connection,
   or if new data is received after CLOSE is called, its TCP implementation
   SHOULD send a RST"): after a CLOSE, the peer's data taken by the deletion
-  is more than RECEIVE had returned before the CLOSE. -/
+  is more than RECEIVE had returned before the CLOSE.
+* Resource management's request that the connection be aborted
+  (`Entry.reclaimed`): "system resource management concerns allow
+  connection resources to be reclaimed" (§5, the note on RFC 6429; §3.8.6.1
+  "The behavior is subject to the implementation's resource management
+  concerns"); RFC 6429 §1, resource management "may request that
+  connections be aborted ... The TCP implementation needs to, of course,
+  comply by aborting such connections". The request is carried out as an
+  ABORT (`AbortCallOk`, `CallsCarriedOutInRun`, `EndpointFinished`). -/
 def AbortCloseOk (net : Network) (a : Agreed) (tr : List (Entry Message)) : Prop :=
   ∀ i t, tr[i]? = some (.wire (.closed t .abort)) →
     (∃ j < i, ∃ t', tr[j]? = some (.user t' .abort)) ∨
@@ -2888,7 +3095,8 @@ def AbortCloseOk (net : Network) (a : Agreed) (tr : List (Entry Message)) : Prop
         r.seg.header.dstPort = (parseHeader bs).dstPort)) ∨
     (∃ j < i, ∃ t' e, tr[j]? = some (.icmp t' e) ∧ e.hard = true) ∨
     (∃ j < i, ∃ t', tr[j]? = some (.user t' .close) ∧
-      (receivedStream (tr.take j)).length < rcvdData a (proj (tr.take i)))
+      (receivedStream (tr.take j)).length < rcvdData a (proj (tr.take i))) ∨
+    (∃ j < i, ∃ t', tr[j]? = some (.reclaimed t'))
 
 /- RFC 9293 §3.9.1.1, verbatim:
 
@@ -2896,13 +3104,6 @@ def AbortCloseOk (net : Network) (a : Agreed) (tr : List (Entry Message)) : Prop
   invalid remote IP address (e.g., a broadcast or multicast address)
   (MUST-46).
 -/
-
-/-- The remote address is a multicast address or the IPv4 limited broadcast
-address (as `Network.localGroup` for the local one). -/
-def Network.remoteGroup : Network → Bool
-  | .ipv4 _ dst =>
-    decide ((0xE0000000 ≤ dst.toNat ∧ dst.toNat < 0xF0000000) ∨ dst.toNat = 0xFFFFFFFF)
-  | .ipv6 _ dst => decide (dst.toNat / 2 ^ 120 = 0xFF)
 
 def Network.localAddress : Network → Nat
   | .ipv4 src _ => src.toNat
@@ -2955,19 +3156,27 @@ def Network.localAddress : Network → Nat
   sending the (first) SYN (MUST-44)."
 * "A TCP implementation MUST reject as an error a local OPEN call for an
   invalid remote IP address (e.g., a broadcast or multicast address)
-  (MUST-46)": the next entry reports it, and no segment is sent. -/
+  (MUST-46)": such an OPEN is never carried out, so it is not a `user`
+  entry; it is answered with an error and not serviced (a `refused` entry,
+  `RefusedOk`), and no initial <SYN> is sent for it: one that goes out
+  after it is for an active OPEN that was carried out. -/
 def OpenOk (net : Network) (tr : List (Entry Message)) : Prop :=
-  ∀ i t c, tr[i]? = some (.user t c) →
+  (∀ (i : Nat) (t : Nat) (c : UserCall), tr[i]? = some (Entry.user t c) →
     (∀ l, ((∃ b r, c = .openActive (some l) b r) ∨ c = .openPassive (some l)) →
       net.localAddress = l) ∧
     (∀ b r, c = .openActive none b r → b = false → net.remoteGroup = false →
-      ∀ j x m, i < j → tr[j]? = some (.sent x m) → x.seg.header.flags.syn = true →
-        (∀ k, i < k → k < j → ∀ y n, tr[k]? = some (.sent y n) → y.seg.header.flags.syn = false) →
-        ∃ k s addr, i < k ∧ k < j ∧ tr[k]? = some (.sourceSelected s addr) ∧
-          ∀ n, tr[j]? = some (.sent x n) → n.localAddress = addr) ∧
-    (∀ l b r, c = .openActive l b r → (b = true ∨ net.remoteGroup = true) →
-      (i + 1 < tr.length → ∃ t', tr[i + 1]? = some (.report t' .invalidRemote)) ∧
-      ∀ (j : Nat) x m, tr[j]? = some (Entry.sent x m) → False)
+      ∀ (j : Nat) (x : Tx) (m : SendMore), i < j → tr[j]? = some (Entry.sent x m) →
+        x.seg.header.flags.syn = true →
+        (∀ (k : Nat), i < k → k < j → ∀ (y : Tx) (n : SendMore), tr[k]? = some (Entry.sent y n) →
+          y.seg.header.flags.syn = false) →
+        ∃ (k : Nat) (s : Nat) (addr : Nat), i < k ∧ k < j ∧ tr[k]? = some (Entry.sourceSelected s addr) ∧
+          ∀ (n : SendMore), tr[j]? = some (Entry.sent x n) → n.localAddress = addr) ∧
+    (∀ l b r, c = .openActive l b r → b = false ∧ net.remoteGroup = false)) ∧
+  (∀ (i : Nat) (t : Nat) (c : UserCall) (e : CallError), tr[i]? = some (Entry.refused t c e) →
+    ∀ l b r, c = .openActive l b r → (b = true ∨ net.remoteGroup = true) →
+    ∀ (j : Nat) (x : Tx) (m : SendMore), i < j → tr[j]? = some (Entry.sent x m) →
+      x.seg.isInitialSyn = true →
+      ∃ (k : Nat) (t' : Nat) (l' : Option Nat) (b' : Bool) (r' : Option (List Nat)), k < j ∧ tr[k]? = some (Entry.user t' (.openActive l' b' r')))
 
 /- RFC 9293 §3.9.1.2, verbatim:
 
@@ -3492,7 +3701,7 @@ def EndpointTrace {Secret : Type} (cfgOf : Secret → LocalConfig)
   CloseReportOk tr ∧ UrgentReportOk a tr ∧ OpenOk net tr ∧ PushOk cfg a tr ∧ IcmpOk cfg a tr ∧
   IpFieldsOk cfg tr ∧ LossRecoveryOk a tr ∧ LocalAddressOk tr ∧ ReturnRouteFromOptionOk tr ∧
   SendDataOk a tr ∧ SendAfterCloseOk tr ∧ FinAfterCloseOk a tr ∧ AbortCallOk tr ∧ ReceiveDataOk a tr ∧
-  AbortCloseOk net a tr ∧ RefusedOk tr
+  AbortCloseOk net a tr ∧ RefusedOk net tr ∧ CloseCallOk a tr
 
 /- RFC 9293 §3.10.8, verbatim:
 
