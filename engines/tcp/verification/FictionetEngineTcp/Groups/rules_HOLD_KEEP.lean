@@ -133,7 +133,8 @@ def rules.TcpConnection.hold_acks_loop
   (i49 : Std.Usize) (o18 : Option (types.Segment B))
   (o19 : Option control.Saved) (o20 : Option Std.U64) (t1 : S)
   (c1 : control.Choice) (i50 : Std.Usize) (i51 : Std.Usize) (b26 : Bool)
-  (o21 : Option Std.U64) (bare : Bool) (kept : Std.Usize) (i52 : Std.Usize) :
+  (o21 : Option Std.U64) (b27 : Bool) (bare : Bool) (kept : Std.Usize)
+  (i52 : Std.Usize) :
   Result ((Array (Option (rules.Fx B R)) 25#usize) × (Array (Option
     (types.Segment B)) DEFER) × Std.Usize × Bool × Std.Usize)
   := do
@@ -267,7 +268,8 @@ def rules.TcpConnection.hold_acks_loop
           ip_work_limit := i50,
           ip_room_limit := i51,
           owed := b26,
-          tick_at := o21
+          tick_at := o21,
+          logged := b27
         } i52
     let (o22, index_mut_back) ← Array.index_mut_usize a1 i52
     let (item, o23) := core.option.Option.take o22
@@ -284,7 +286,7 @@ def rules.TcpConnection.hold_acks_loop
         ok (a7, a2, i48, bare, kept2)
       else
         do
-        let (a5, i54, b27, o24) ←
+        let (a5, i54, b28, o24) ←
           if «class» = rules.HOLD_BARE
           then ok (a2, i48, true, o23)
           else
@@ -313,7 +315,7 @@ def rules.TcpConnection.hold_acks_loop
               else ok (a2, i48, o23)
             ok (a6, i55, bare, o25)
         let a6 := index_mut_back o24
-        ok (a6, a5, i54, b27, kept)
+        ok (a6, a5, i54, b28, kept)
     let i54 ← i52 + 1#usize
     rules.TcpConnection.hold_acks_loop coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
@@ -324,7 +326,7 @@ def rules.TcpConnection.hold_acks_loop
       i23 b11 b12 i24 o11 o12 a i25 i26 i27 o13 o14 b13 b14 b15 b16 b17 o15 b18
       b19 b20 b21 b22 b23 b24 b25 i28 i29 i30 i31 i32 o16 o17 i33 i34 i35 i36
       i37 i38 p p1 i39 i40 i41 i42 i43 i44 i45 i46 sr sb w s1 q q1 a3 i47 a4
-      i53 i49 o18 o19 o20 t1 c1 i50 i51 b26 o21 bare1 kept1 i54
+      i53 i49 o18 o19 o20 t1 c1 i50 i51 b26 o21 b27 bare1 kept1 i54
   else ok (a1, a2, i48, bare, kept)
 partial_fixpoint
 
@@ -387,7 +389,7 @@ def rules.TcpConnection.hold_acks
         self.ip self.user self.fx self.fx_len self.deferred self.deferred_len
         self.releasing self.retained_syn self.previous_time_wait self.pinned
         self.services self.choice self.ip_work_limit self.ip_room_limit
-        self.owed self.tick_at false 0#usize 0#usize
+        self.owed self.tick_at self.logged false 0#usize 0#usize
     if bare
     then
       let t ←

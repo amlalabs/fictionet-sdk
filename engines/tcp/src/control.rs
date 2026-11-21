@@ -7,7 +7,8 @@
 //! `2^32`, so a position lifted up to half a cycle below the peer's first
 //! sequence number is still positive. Either way the wire value is the low
 //! 32 bits. A connection whose position or counter comes near `2^62` aborts
-//! itself (`Tcb::spent`), and the clock stops below it.
+//! itself (`Tcb::spent`). The clock runs to `u64::MAX`, and a deadline that
+//! would come after it is stored at `FAR`, which never comes.
 
 use fictionet_core::TimerTable;
 use fictionet_core::rtt::{Tcp as Estimator, TcpConfig};
@@ -24,28 +25,24 @@ pub const RECEIVE_BASE: u64 = 1 << 32;
 pub const CYCLE: u64 = 1 << 32;
 /// Half a cycle (RFC 9293 section 3.4).
 pub const HALF: u64 = 1 << 31;
-/// No position, time or counter of a live connection reaches this.
+/// No position or counter of a live connection reaches this.
 pub const LIMIT: u64 = 1 << 62;
 /// The machine's horizon (`TcpSpec.horizon`): a position or counter here
-/// spends the connection, and the clock stays below it.
+/// spends the connection.
 pub const HORIZON: u64 = LIMIT - 4 * CYCLE;
-/// The clock's last value inside the domain. A step at a later time stops
-/// the clock here (decision 1: fail closed past the machine limits).
-pub const LAST: u64 = HORIZON - 1;
-/// Deadlines stop here. The clock never reaches `LIMIT`, so a deadline this
-/// late never comes, like the later one the spec computes.
-pub const FAR: u64 = 1 << 63;
+/// Deadlines stop here, and a deadline here never comes, like the later
+/// one the spec computes: the clock may reach it, but no time is after it.
+pub const FAR: u64 = u64::MAX;
 
 /// `at + duration`, or `FAR` when that is later.
 pub fn later(at: u64, duration: u64) -> u64 {
-    if at >= FAR {
-        return FAR;
-    }
-    if duration >= FAR - at {
-        FAR
-    } else {
-        at + duration
-    }
+    at.saturating_add(duration)
+}
+
+/// Whether a deadline `at` has come by `now`: it is at or before `now`, and
+/// it is not `FAR`, which never comes.
+pub fn reached(at: u64, now: u64) -> bool {
+    (at <= now) & (at < FAR)
 }
 /// RFC 7323 section 2.3: the largest window a peer can advertise.
 pub const LARGEST_WINDOW: u64 = 65535 << 14;
@@ -641,9 +638,11 @@ impl Tcb {
         65535u64 << self.receive_scale
     }
 
-    /// RFC 7323 sections 4.1 and 5.4 (`TcpSpec.timestamp`).
+    /// RFC 7323 sections 4.1 and 5.4 (`TcpSpec.timestamp`): the low 32 bits
+    /// of the clock plus the offset, taken from the clock's own low 32 bits
+    /// so the sum cannot overflow at any time.
     pub fn timestamp(&self) -> u32 {
-        wire(self.now + self.ts_offset as u64)
+        wire((self.now & 0xffff_ffff) + self.ts_offset as u64)
     }
 
     /// RFC 7323 sections 5.2 and 5.5 (`TcpSpec.recentValid`).
@@ -750,7 +749,8 @@ impl Tcb {
     /// The margin is room for the event that crosses the limit: one event
     /// moves a position or counter by less than a `CYCLE` and at most
     /// doubles `probe_interval`, and every event is followed by this test.
-    /// The clock is not here: it stops at `LAST`.
+    /// The clock is not here: it is no position or counter, and every
+    /// deadline computed from it stops at `FAR`.
     pub fn spent(&self) -> bool {
         let near = HORIZON - CYCLE;
         (self.snd_next >= near)

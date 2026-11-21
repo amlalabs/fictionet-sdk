@@ -66,7 +66,8 @@ def TcpConnection.below_event
     TcpConnection.time_wait_event coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
       coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
+      { self with logged := true }
   let segment ←
     match below with
     | types.FromIp.Segment _ _ => ok true

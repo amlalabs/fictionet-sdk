@@ -34,6 +34,8 @@ public import FictionetEngineTcp.Groups.control_CYCLE
 public import FictionetEngineTcp.Groups.control_HALF
 public import FictionetEngineTcp.Groups.control_LIMIT
 public import FictionetEngineTcp.Groups.control_FAR
+public import FictionetEngineTcp.Groups.control_later
+public import FictionetEngineTcp.Groups.control_reached
 public import FictionetEngineTcp.Groups.control_LARGEST_WINDOW
 public import FictionetEngineTcp.Groups.control_min64
 public import FictionetEngineTcp.Groups.control_max64
@@ -194,6 +196,8 @@ public import FictionetEngineTcp.Groups.rules_TcpConnection_time_wait_over
 public import FictionetEngineTcp.Groups.rules_TcpConnection_send_keep_alive
 public import FictionetEngineTcp.Groups.rules_TcpConnection_zero_window_probe
 public import FictionetEngineTcp.Groups.rules_TcpConnection_acknowledgment
+public import FictionetEngineTcp.Groups.TcpConnection_end
+public import FictionetEngineTcp.Groups.TcpConnection_begin
 public import FictionetEngineTcp.Groups.types_Dscp_value
 public import FictionetEngineTcp.Groups.rules_TcpConnection_refuse
 public import FictionetEngineTcp.Groups.send_copy_in

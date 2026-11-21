@@ -13,8 +13,8 @@ use crate::control::{
     ACK_DUE, APPLICATION, CYCLE, HALF, KEEP, LARGEST_WINDOW, OVERRIDE, PROBE, RECEIVE_BASE,
     RETRANSMIT, TIME_WAIT, Tcb, at_or_after, chosen_threshold, congestion_timeout, duplicate_ack,
     effective_mss, holds_sequence, idle_restart, in_window, initial_window, later, lift_seq,
-    lift_signed, max64, min64, new_ack, older_timestamp, pick, readable, retry_below, sub0,
-    synchronized, wire, writable,
+    lift_signed, max64, min64, new_ack, older_timestamp, pick, reached, readable, retry_below,
+    sub0, synchronized, wire, writable,
 };
 use crate::receive::Window;
 use crate::send::Sent;
@@ -1922,7 +1922,7 @@ impl<
             return true;
         }
         match t.deadline(OVERRIDE) {
-            Some(at) => at <= t.now,
+            Some(at) => reached(at, t.now),
             None => false,
         }
     }
@@ -2120,7 +2120,8 @@ impl<
         if (self.unsent == 0) | (self.payload_limit() == 0) | !self.sent_spare() {
             let t = &mut self.tcb;
             // Twice the interval, stopped at `FAR` like the RTO it starts
-            // from (`Tcb::rto`), so the doubling never overflows.
+            // from (`Tcb::rto`), so the doubling never overflows; the
+            // connection is spent long before (`Tcb::spent`).
             let interval = later(t.probe_interval, t.probe_interval);
             t.set_deadline(PROBE, Some(later(now, interval)));
             t.probe_interval = interval;
@@ -2228,7 +2229,7 @@ impl<
 
     fn due(&self, row: usize) -> bool {
         match self.tcb.deadline(row) {
-            Some(at) => at <= self.tcb.now,
+            Some(at) => reached(at, self.tcb.now),
             None => false,
         }
     }
@@ -2237,7 +2238,7 @@ impl<
     /// (`TcpSpec.poll`).
     pub(crate) fn poll(&mut self) {
         let user_due = match self.tcb.user_deadline {
-            Some(at) => at <= self.tcb.now,
+            Some(at) => reached(at, self.tcb.now),
             None => false,
         };
         if self.due(APPLICATION) {
@@ -3313,6 +3314,8 @@ impl<
         let Some(local_address) = self.tcb.local_address else {
             return;
         };
+        // A segment sent is an event of the RFC log (`end`).
+        self.logged = true;
         let ect = self.tcb.ecn_active && self.new_data(before, &segment);
         let more = SendMore {
             diffserv: self.tcb.diffserv,
@@ -3438,9 +3441,11 @@ impl<
                     }
                 }
                 Some(Fx::ToUser(n)) => {
+                    self.logged = true;
                     let _ = self.user.push(n);
                 }
                 Some(Fx::NegativeAdvice) => {
+                    self.logged = true;
                     let _ = self.ip.push(ToIp::NegativeAdvice);
                 }
                 None => {}

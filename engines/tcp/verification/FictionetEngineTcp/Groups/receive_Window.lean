@@ -6,7 +6,7 @@ public import FictionetCore.Groups.queue_Queue
 public import FictionetCore.Groups.queue_Queue_impl_len
 public import FictionetCore.Groups.timers_TimerTable
 public import FictionetEngineTcp.Groups.types_SackBlock
-public import FictionetEngineTcp.Groups.control_LIMIT
+public import FictionetEngineTcp.Groups.control_FAR
 public import FictionetEngineTcp.Groups.control_sub0
 public import FictionetEngineTcp.Groups.control_Choice
 public import FictionetEngineTcp.Groups.types_Threshold
@@ -77,6 +77,7 @@ structure TcpConnection (B : Type _) (S : Type _) (R : Type _) (V : Type _)
   ip_room_limit : Std.Usize
   owed : Bool
   tick_at : Option Std.U64
+  logged : Bool
 
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::failure_ready]:
     Source: 'engines/tcp/src/rules.rs' -/
@@ -173,13 +174,12 @@ def TcpConnection.wake_wanted
     match deadline with
     | none => ok none
     | some deadline1 =>
-      if deadline1 <= self.tcb.now
-      then ok (some 0#u64)
+      if deadline1 = control.FAR
+      then ok none
       else
-        let i ← control.HORIZON
-        if deadline1 < i
-        then ok (some deadline1)
-        else ok none
+        if deadline1 <= self.tcb.now
+        then ok (some 0#u64)
+        else ok (some deadline1)
 
 /-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::free]:
     Source: 'engines/tcp/src/lib.rs' -/
