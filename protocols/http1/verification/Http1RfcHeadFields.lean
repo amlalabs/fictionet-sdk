@@ -2,6 +2,7 @@ import Http1RfcKnown
 import Http1BridgeFieldTe
 import Http1BridgeHeadRequest
 import Http1BridgeHostValue
+import Http1BridgeFieldExpect
 
 /-! # The fields framing and routing depend on, against RFC 9112 and RFC 9110
 
@@ -515,5 +516,81 @@ theorem upgrade_recv (sec : Slice U8) (rows : Slice http1.lines.Row) (count : Us
         simp only [Option.some.injEq] at hp
         subst hp
         cases ps' <;> simp_all
+
+/-! ## Expect -/
+
+theorem EXPECT_val : http1.field.EXPECT.val = 5 := by simp [http1.field.EXPECT]
+
+theorem lower_Expect : lowerBytes (str "Expect") = str "expect" := by decide +kernel
+
+theorem knownRef_expect (nm : Bytes) :
+    (Http1Bridge.Field.knownRef nm).val = 5 ↔ ciEq nm (str "Expect") = true := by
+  rw [knownRef_val, ciEq, lower_Expect, beq_iff_eq]
+  generalize lowerBytes nm = l
+  split_ifs <;> first | (subst_vars; decide +kernel) | simp_all
+
+/-- RFC 9110 10.1.1, 5.3: over a field section the strict recipient accepts,
+`field::expect` at the section's first Expect line finds the field valid
+exactly when it is absent or its combined value is a list of expectations
+(`Expect = #expectation`), and finds 100-continue exactly when the spec's
+`hasExpect100` holds of the fields. -/
+theorem expect_recv (sec : Slice U8) (rows : Slice http1.lines.Row) (count : Usize)
+    (ch : Choices) (hch : StrictLines ch) (afterStart : Bool) (fls : List Bytes)
+    (hlen : count.val ≤ rows.val.length) (hsmall : count.val < 2 ^ 32)
+    (hn : fls.length = count.val)
+    (hrows : ∀ k, k < count.val → ∃ row, rows.val[k]? = some row ∧
+      row.start.val ≤ row.end.val ∧ row.end.val ≤ sec.val.length ∧ row.next.val = 0 ∧
+      fls[k]? = some (((sec.val.take row.end.val).drop row.start.val).map
+        (fun b : U8 => UInt8.ofNat b.val)) ∧
+      row.clean = (((sec.val.take row.end.val).drop row.start.val).map
+        (fun b : U8 => UInt8.ofNat b.val)).all (fun x => isFieldVchar x || isWsp x)) :
+    ∃ (out : http1.head.Section) (rows' : Slice http1.lines.Row) (fi : Usize),
+      http1.head.field_section sec rows count = ok (out, rows') ∧
+      http1.head.first_of out http1.field.EXPECT = ok fi ∧
+      ∀ (fs : List Field), RecvFieldSection ch afterStart false fls fs →
+        ∃ ex, http1.field.expect sec rows' fi false = ok ex ∧
+          (ex.valid = true ↔ (combinedValue fs (str "Expect") = none ∨
+            ∃ v es, combinedValue fs (str "Expect") = some v ∧ RecipientList expectation v es)) ∧
+          (ex.continue_100 = true ↔ hasExpect100 fs) := by
+  obtain ⟨out, rows', s, r, hsec, hsi, hra, hfs⟩ :=
+    section_spec sec rows count ch hch afterStart fls hlen hsmall hn hrows
+  obtain ⟨fi, hfi, hfiv⟩ := first_cast out http1.field.EXPECT
+  refine ⟨out, rows', fi, hsec, hfi, ?_⟩
+  intro fs hrecv
+  obtain ⟨hlen', hl, -⟩ := hfs fs hrecv
+  rw [← hlen'] at hsi hra
+  obtain ⟨-, hz, hj, -⟩ := section_known sec rows rows' s r out fs hsi hra hl 5
+    (str "Expect") (by decide) (by decide) knownRef_expect
+  rw [EXPECT_val] at hfiv
+  have hjo : Http1Bridge.Field.JoinedOpt sec rows' fi.val (combinedValue fs (str "Expect")) := by
+    cases hc : combinedValue fs (str "Expect") with
+    | none => exact hfiv.trans (hz.mpr hc)
+    | some v => rw [hfiv]; exact hj v hc
+  obtain ⟨ex, hex, hc100⟩ := Http1Bridge.Field.expect_recipient sec rows' fi fs hjo
+  refine ⟨ex, hex, ?_, by rw [hc100]; exact hasExpect100B_iff fs⟩
+  rw [Http1Bridge.Field.expect_spec sec rows' fi _ hjo false, ok.injEq] at hex
+  subst hex
+  cases hc : combinedValue fs (str "Expect") with
+  | none => simp
+  | some v =>
+    simp only [Option.map_some, Http1Bridge.Field.listOf, Bool.false_eq_true, ite_false,
+      Option.some.injEq, reduceCtorEq, false_or, exists_and_left, exists_eq_left']
+    cases hr : recipientList scanExpectation v with
+    | none =>
+      simp only [Bool.false_eq_true, false_iff, not_exists]
+      intro es hRL
+      have hmem := Fields.list_mem hRL
+      rw [← Fields.exp_lang] at hRL
+      have := Fields.recipientListGo_complete Fields.scanExpectation_ok _ _ (Nat.lt_succ_self _)
+        es _ hRL (Fields.each2_exp es hmem)
+      rw [recipientList] at hr
+      rw [hr] at this
+      cases this
+    | some bs =>
+      simp only [true_iff]
+      rw [recipientList] at hr
+      obtain ⟨raws, hRL, -⟩ := Fields.recipientListGo_sound Fields.scanExpectation_ok _ _ _ hr
+      rw [Fields.exp_lang] at hRL
+      exact ⟨raws, hRL⟩
 
 end Http1Rfc
