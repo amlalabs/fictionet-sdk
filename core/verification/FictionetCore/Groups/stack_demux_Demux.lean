@@ -57,6 +57,16 @@ def stack.demux.Demux.impl.routes
   {R : Type _} (self : stack.demux.Demux R) : Result R := do
   ok self.routes
 
+/-- [fictionet_core::stack::demux::{fictionet_core::stack::demux::Demux<R>}::routes_mut]:
+    Source: 'core/src/stack/demux.rs'
+    Visibility: public -/
+def stack.demux.Demux.routes_mut
+  {R : Type _} (self : stack.demux.Demux R) :
+  Result (R × (R → stack.demux.Demux R))
+  := do
+  let back := fun t => { self with routes := t }
+  ok (self.routes, back)
+
 /-- [fictionet_core::stack::demux::{impl fictionet_core::SM<fictionet_core::stack::Up<P>> for fictionet_core::stack::demux::Demux<R>}::step]:
     Source: 'core/src/stack/demux.rs'
     Visibility: public -/

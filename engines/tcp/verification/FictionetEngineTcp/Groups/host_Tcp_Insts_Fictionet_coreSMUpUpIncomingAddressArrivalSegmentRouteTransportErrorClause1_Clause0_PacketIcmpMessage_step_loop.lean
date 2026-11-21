@@ -6,6 +6,7 @@ public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.Time
 public import FictionetCore.Groups.addresses_Address
 public import FictionetCore.Groups.endpoints_Ip
+public import FictionetCore.Groups.stack_Up
 public import FictionetInterfaceDatagrams.Groups.Arrival
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
 public import FictionetInterfaceDatagrams.Groups.Incoming
@@ -37,12 +38,12 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::host::{impl fictionet_core::SM<fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Incoming<fictionet_core::addresses::Address, fictionet_interface_datagrams::Arrival<fictionet_engine_tcp::types::Segment<Clause1_Clause0_Packet>, fictionet_engine_tcp::types::Route>>, fictionet_interface_datagrams::TransportError<Clause1_Clause0_Packet, fictionet_interface_datagrams::IcmpMessage>>> for fictionet_engine_tcp::host::Tcp<P, M, Clause1_Handle, Clause1_Rows, Clause1_Buckets, Clause1_Spare, Clause1_Clause0_Packet, Clause1_Clause0_Packets, Clause1_Clause0_Buffer, Clause1_Clause0_Bitmap, Clause1_Clause0_Sent, Clause1_Clause0_Ip, Clause1_Clause0_User, Clause1_Clause0_Deferred>}::step]: loop 0:
+/-- [fictionet_engine_tcp::host::{impl fictionet_core::SM<fictionet_core::stack::Up<fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Incoming<fictionet_core::addresses::Address, fictionet_interface_datagrams::Arrival<fictionet_engine_tcp::types::Segment<Clause1_Clause0_Packet>, fictionet_engine_tcp::types::Route>>, fictionet_interface_datagrams::TransportError<Clause1_Clause0_Packet, fictionet_interface_datagrams::IcmpMessage>>>> for fictionet_engine_tcp::host::Tcp<P, M, Clause1_Handle, Clause1_Rows, Clause1_Buckets, Clause1_Spare, Clause1_Clause0_Packet, Clause1_Clause0_Packets, Clause1_Clause0_Buffer, Clause1_Clause0_Bitmap, Clause1_Clause0_Sent, Clause1_Clause0_Ip, Clause1_Clause0_User, Clause1_Clause0_Deferred>}::step]: loop 0:
     Source: 'engines/tcp/src/host/mod.rs'
     Visibility: public -/
 @[rust_loop]
 def
-  host.Tcp.Insts.Fictionet_coreSMUpIncomingAddressArrivalSegmentRouteTransportErrorClause1_Clause0_PacketIcmpMessage.step_loop
+  host.Tcp.Insts.Fictionet_coreSMUpUpIncomingAddressArrivalSegmentRouteTransportErrorClause1_Clause0_PacketIcmpMessage.step_loop
   {P : Type _} {M : Type _} {I : Type _} {Clause1_Handle : Type _}
   {Clause1_Rows : Type _} {Clause1_Buckets : Type _} {Clause1_Spare : Type _}
   {Clause1_Clause0_Packet : Type _} {Clause1_Clause0_Packets : Type _}
@@ -54,12 +55,13 @@ def
   Clause1_Clause0_Packet Clause1_Clause0_Packets Clause1_Clause0_Buffer
   Clause1_Clause0_Bitmap Clause1_Clause0_Sent Clause1_Clause0_Ip
   Clause1_Clause0_User Clause1_Clause0_Deferred)
-  (fictionet_coreSourceIUpIncomingAddressArrivalSegmentRouteTransportErrorClause1_Clause0_PacketIcmpMessageInst
-  : fictionet_core.Source I (fictionet_interface_datagrams.Up
-  (fictionet_interface_datagrams.Incoming fictionet_core.addresses.Address
-  (fictionet_interface_datagrams.Arrival (types.Segment Clause1_Clause0_Packet)
-  types.Route)) (fictionet_interface_datagrams.TransportError
-  Clause1_Clause0_Packet fictionet_interface_datagrams.IcmpMessage)))
+  (fictionet_coreSourceIUpUpIncomingAddressArrivalSegmentRouteTransportErrorClause1_Clause0_PacketIcmpMessageInst
+  : fictionet_core.Source I (fictionet_core.stack.Up
+  (fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Incoming
+  fictionet_core.addresses.Address (fictionet_interface_datagrams.Arrival
+  (types.Segment Clause1_Clause0_Packet) types.Route))
+  (fictionet_interface_datagrams.TransportError Clause1_Clause0_Packet
+  fictionet_interface_datagrams.IcmpMessage))))
   (self : host.Tcp P M Clause1_Handle Clause1_Rows Clause1_Buckets
   Clause1_Spare Clause1_Clause0_Packet Clause1_Clause0_Packets
   Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent
@@ -74,30 +76,29 @@ def
   if going
   then
     let (o, inputs1) ←
-      fictionet_coreSourceIUpIncomingAddressArrivalSegmentRouteTransportErrorClause1_Clause0_PacketIcmpMessageInst.next
+      fictionet_coreSourceIUpUpIncomingAddressArrivalSegmentRouteTransportErrorClause1_Clause0_PacketIcmpMessageInst.next
         inputs
     match o with
     | none =>
-      host.Tcp.Insts.Fictionet_coreSMUpIncomingAddressArrivalSegmentRouteTransportErrorClause1_Clause0_PacketIcmpMessage.step_loop
+      host.Tcp.Insts.Fictionet_coreSMUpUpIncomingAddressArrivalSegmentRouteTransportErrorClause1_Clause0_PacketIcmpMessage.step_loop
         fictionet_coreendpointsIpInst MemoryInst
-        fictionet_coreSourceIUpIncomingAddressArrivalSegmentRouteTransportErrorClause1_Clause0_PacketIcmpMessageInst
+        fictionet_coreSourceIUpUpIncomingAddressArrivalSegmentRouteTransportErrorClause1_Clause0_PacketIcmpMessageInst
         self inputs1 now did false
-    | some input =>
+    | some u =>
       let self1 ←
-        host.Tcp.ip_input fictionet_coreendpointsIpInst MemoryInst self now
-          input
-      host.Tcp.Insts.Fictionet_coreSMUpIncomingAddressArrivalSegmentRouteTransportErrorClause1_Clause0_PacketIcmpMessage.step_loop
+        host.Tcp.ip_input fictionet_coreendpointsIpInst MemoryInst self now u
+      host.Tcp.Insts.Fictionet_coreSMUpUpIncomingAddressArrivalSegmentRouteTransportErrorClause1_Clause0_PacketIcmpMessage.step_loop
         fictionet_coreendpointsIpInst MemoryInst
-        fictionet_coreSourceIUpIncomingAddressArrivalSegmentRouteTransportErrorClause1_Clause0_PacketIcmpMessageInst
+        fictionet_coreSourceIUpUpIncomingAddressArrivalSegmentRouteTransportErrorClause1_Clause0_PacketIcmpMessageInst
         self1 inputs1 now true going
   else ok (self, inputs, did)
 partial_fixpoint
 
-/-- [fictionet_engine_tcp::host::{impl fictionet_core::SM<fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Incoming<fictionet_core::addresses::Address, fictionet_interface_datagrams::Arrival<fictionet_engine_tcp::types::Segment<Clause1_Clause0_Packet>, fictionet_engine_tcp::types::Route>>, fictionet_interface_datagrams::TransportError<Clause1_Clause0_Packet, fictionet_interface_datagrams::IcmpMessage>>> for fictionet_engine_tcp::host::Tcp<P, M, Clause1_Handle, Clause1_Rows, Clause1_Buckets, Clause1_Spare, Clause1_Clause0_Packet, Clause1_Clause0_Packets, Clause1_Clause0_Buffer, Clause1_Clause0_Bitmap, Clause1_Clause0_Sent, Clause1_Clause0_Ip, Clause1_Clause0_User, Clause1_Clause0_Deferred>}::step]:
+/-- [fictionet_engine_tcp::host::{impl fictionet_core::SM<fictionet_core::stack::Up<fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Incoming<fictionet_core::addresses::Address, fictionet_interface_datagrams::Arrival<fictionet_engine_tcp::types::Segment<Clause1_Clause0_Packet>, fictionet_engine_tcp::types::Route>>, fictionet_interface_datagrams::TransportError<Clause1_Clause0_Packet, fictionet_interface_datagrams::IcmpMessage>>>> for fictionet_engine_tcp::host::Tcp<P, M, Clause1_Handle, Clause1_Rows, Clause1_Buckets, Clause1_Spare, Clause1_Clause0_Packet, Clause1_Clause0_Packets, Clause1_Clause0_Buffer, Clause1_Clause0_Bitmap, Clause1_Clause0_Sent, Clause1_Clause0_Ip, Clause1_Clause0_User, Clause1_Clause0_Deferred>}::step]:
     Source: 'engines/tcp/src/host/mod.rs'
     Visibility: public -/
 def
-  host.Tcp.Insts.Fictionet_coreSMUpIncomingAddressArrivalSegmentRouteTransportErrorClause1_Clause0_PacketIcmpMessage.step
+  host.Tcp.Insts.Fictionet_coreSMUpUpIncomingAddressArrivalSegmentRouteTransportErrorClause1_Clause0_PacketIcmpMessage.step
   {P : Type _} {M : Type _} {I : Type _} {Clause1_Handle : Type _}
   {Clause1_Rows : Type _} {Clause1_Buckets : Type _} {Clause1_Spare : Type _}
   {Clause1_Clause0_Packet : Type _} {Clause1_Clause0_Packets : Type _}
@@ -109,12 +110,13 @@ def
   Clause1_Clause0_Packet Clause1_Clause0_Packets Clause1_Clause0_Buffer
   Clause1_Clause0_Bitmap Clause1_Clause0_Sent Clause1_Clause0_Ip
   Clause1_Clause0_User Clause1_Clause0_Deferred)
-  (fictionet_coreSourceIUpIncomingAddressArrivalSegmentRouteTransportErrorClause1_Clause0_PacketIcmpMessageInst
-  : fictionet_core.Source I (fictionet_interface_datagrams.Up
-  (fictionet_interface_datagrams.Incoming fictionet_core.addresses.Address
-  (fictionet_interface_datagrams.Arrival (types.Segment Clause1_Clause0_Packet)
-  types.Route)) (fictionet_interface_datagrams.TransportError
-  Clause1_Clause0_Packet fictionet_interface_datagrams.IcmpMessage)))
+  (fictionet_coreSourceIUpUpIncomingAddressArrivalSegmentRouteTransportErrorClause1_Clause0_PacketIcmpMessageInst
+  : fictionet_core.Source I (fictionet_core.stack.Up
+  (fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Incoming
+  fictionet_core.addresses.Address (fictionet_interface_datagrams.Arrival
+  (types.Segment Clause1_Clause0_Packet) types.Route))
+  (fictionet_interface_datagrams.TransportError Clause1_Clause0_Packet
+  fictionet_interface_datagrams.IcmpMessage))))
   (self : host.Tcp P M Clause1_Handle Clause1_Rows Clause1_Buckets
   Clause1_Spare Clause1_Clause0_Packet Clause1_Clause0_Packets
   Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent
@@ -131,9 +133,9 @@ def
   let (did, self2) ←
     host.Tcp.service fictionet_coreendpointsIpInst MemoryInst self1 now1
   let (self3, inputs1, did1) ←
-    host.Tcp.Insts.Fictionet_coreSMUpIncomingAddressArrivalSegmentRouteTransportErrorClause1_Clause0_PacketIcmpMessage.step_loop
+    host.Tcp.Insts.Fictionet_coreSMUpUpIncomingAddressArrivalSegmentRouteTransportErrorClause1_Clause0_PacketIcmpMessage.step_loop
       fictionet_coreendpointsIpInst MemoryInst
-      fictionet_coreSourceIUpIncomingAddressArrivalSegmentRouteTransportErrorClause1_Clause0_PacketIcmpMessageInst
+      fictionet_coreSourceIUpUpIncomingAddressArrivalSegmentRouteTransportErrorClause1_Clause0_PacketIcmpMessageInst
       self2 inputs now1 did true
   let b := core.option.Option.is_some self3.parked
   let b1 := core.option.Option.is_none self3.answer
@@ -151,11 +153,11 @@ def
     let o ← host.Tcp.next_wake fictionet_coreendpointsIpInst MemoryInst self4
     ok (o, self4, inputs1)
 
-/-- Trait implementation: [fictionet_engine_tcp::host::{impl fictionet_core::SM<fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Incoming<fictionet_core::addresses::Address, fictionet_interface_datagrams::Arrival<fictionet_engine_tcp::types::Segment<Clause1_Clause0_Packet>, fictionet_engine_tcp::types::Route>>, fictionet_interface_datagrams::TransportError<Clause1_Clause0_Packet, fictionet_interface_datagrams::IcmpMessage>>> for fictionet_engine_tcp::host::Tcp<P, M, Clause1_Handle, Clause1_Rows, Clause1_Buckets, Clause1_Spare, Clause1_Clause0_Packet, Clause1_Clause0_Packets, Clause1_Clause0_Buffer, Clause1_Clause0_Bitmap, Clause1_Clause0_Sent, Clause1_Clause0_Ip, Clause1_Clause0_User, Clause1_Clause0_Deferred>}]
+/-- Trait implementation: [fictionet_engine_tcp::host::{impl fictionet_core::SM<fictionet_core::stack::Up<fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Incoming<fictionet_core::addresses::Address, fictionet_interface_datagrams::Arrival<fictionet_engine_tcp::types::Segment<Clause1_Clause0_Packet>, fictionet_engine_tcp::types::Route>>, fictionet_interface_datagrams::TransportError<Clause1_Clause0_Packet, fictionet_interface_datagrams::IcmpMessage>>>> for fictionet_engine_tcp::host::Tcp<P, M, Clause1_Handle, Clause1_Rows, Clause1_Buckets, Clause1_Spare, Clause1_Clause0_Packet, Clause1_Clause0_Packets, Clause1_Clause0_Buffer, Clause1_Clause0_Bitmap, Clause1_Clause0_Sent, Clause1_Clause0_Ip, Clause1_Clause0_User, Clause1_Clause0_Deferred>}]
     Source: 'engines/tcp/src/host/mod.rs' -/
 @[reducible]
 def
-  host.Tcp.Insts.Fictionet_coreSMUpIncomingAddressArrivalSegmentRouteTransportErrorClause1_Clause0_PacketIcmpMessage
+  host.Tcp.Insts.Fictionet_coreSMUpUpIncomingAddressArrivalSegmentRouteTransportErrorClause1_Clause0_PacketIcmpMessage
   {P : Type _} {M : Type _} {Clause1_Handle : Type _} {Clause1_Rows : Type _}
   {Clause1_Buckets : Type _} {Clause1_Spare : Type _} {Clause1_Clause0_Packet :
   Type _} {Clause1_Clause0_Packets : Type _} {Clause1_Clause0_Buffer : Type _}
@@ -170,22 +172,23 @@ def
   Clause1_Rows Clause1_Buckets Clause1_Spare Clause1_Clause0_Packet
   Clause1_Clause0_Packets Clause1_Clause0_Buffer Clause1_Clause0_Bitmap
   Clause1_Clause0_Sent Clause1_Clause0_Ip Clause1_Clause0_User
-  Clause1_Clause0_Deferred) (fictionet_interface_datagrams.Up
-  (fictionet_interface_datagrams.Incoming fictionet_core.addresses.Address
-  (fictionet_interface_datagrams.Arrival (types.Segment Clause1_Clause0_Packet)
-  types.Route)) (fictionet_interface_datagrams.TransportError
-  Clause1_Clause0_Packet fictionet_interface_datagrams.IcmpMessage)) := {
+  Clause1_Clause0_Deferred) (fictionet_core.stack.Up
+  (fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Incoming
+  fictionet_core.addresses.Address (fictionet_interface_datagrams.Arrival
+  (types.Segment Clause1_Clause0_Packet) types.Route))
+  (fictionet_interface_datagrams.TransportError Clause1_Clause0_Packet
+  fictionet_interface_datagrams.IcmpMessage))) := {
   step := fun {I : Type}
-    (fictionet_coreSourcePUpIncomingAddressArrivalSegmentRouteTransportErrorPIcmpMessageInst
-    : fictionet_core.Source I (fictionet_interface_datagrams.Up
-    (fictionet_interface_datagrams.Incoming fictionet_core.addresses.Address
-    (fictionet_interface_datagrams.Arrival (types.Segment
-    Clause1_Clause0_Packet) types.Route))
+    (fictionet_coreSourcePUpUpIncomingAddressArrivalSegmentRouteTransportErrorPIcmpMessageInst
+    : fictionet_core.Source I (fictionet_core.stack.Up
+    (fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Incoming
+    fictionet_core.addresses.Address (fictionet_interface_datagrams.Arrival
+    (types.Segment Clause1_Clause0_Packet) types.Route))
     (fictionet_interface_datagrams.TransportError Clause1_Clause0_Packet
-    fictionet_interface_datagrams.IcmpMessage))) =>
-    host.Tcp.Insts.Fictionet_coreSMUpIncomingAddressArrivalSegmentRouteTransportErrorClause1_Clause0_PacketIcmpMessage.step
+    fictionet_interface_datagrams.IcmpMessage)))) =>
+    host.Tcp.Insts.Fictionet_coreSMUpUpIncomingAddressArrivalSegmentRouteTransportErrorClause1_Clause0_PacketIcmpMessage.step
     fictionet_coreendpointsIpInst MemoryInst
-    fictionet_coreSourcePUpIncomingAddressArrivalSegmentRouteTransportErrorPIcmpMessageInst
+    fictionet_coreSourcePUpUpIncomingAddressArrivalSegmentRouteTransportErrorPIcmpMessageInst
 }
 
 end fictionet_engine_tcp

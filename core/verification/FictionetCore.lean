@@ -225,6 +225,8 @@ public import FictionetCore.Groups.stack_Part
 public import FictionetCore.Groups.stack_StackLUConvert_new
 public import FictionetCore.Groups.stack_Stack_impl_lower
 public import FictionetCore.Groups.stack_Stack_impl_upper
+public import FictionetCore.Groups.stack_Stack_lower_mut
+public import FictionetCore.Groups.stack_Stack_upper_mut
 public import FictionetCore.Groups.stack_Stack_Insts_Fictionet_coreSMUp
 public import FictionetCore.Groups.stack_Stack_Insts_Fictionet_coreSMDown
 public import FictionetCore.Groups.stack_Stack_Insts_Fictionet_coreRoomUp_room_for

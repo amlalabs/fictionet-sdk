@@ -1,8 +1,7 @@
 # A network interface in the shape of smoltcp 0.14's: `Interface`,
 # `SocketSet`, TCP and UDP sockets on buffers the caller hands in, `poll`,
-# and the `Device` trait. Underneath are only Fictionet's layers: the IP
-# engine, one TCP connection engine per TCP socket and one UDP engine per
-# UDP socket, stepped by `poll`.
+# and the `Device` trait. Underneath is Fictionet's stack: the IP engine,
+# TCP's host and UDP under core's demux, and the socket layer.
 [package]
 name = "fictionet-net"
 version.workspace = true
@@ -21,11 +20,10 @@ fictionet-core = { path = "../core" }
 fictionet-engine-ip = { path = "../engines/ip" }
 fictionet-interface-datagrams = { path = "../interfaces/datagrams" }
 fictionet-interface-packets = { path = "../interfaces/packets" }
-fictionet-interface-streams = { path = "../interfaces/streams" }
+fictionet-engine-sockets = { path = "../engines/sockets" }
 fictionet-engine-tcp = { path = "../engines/tcp" }
 fictionet-engine-udp = { path = "../engines/udp" }
 fictionet-heap = { path = "../heap" }
-fictionet-proto-tcp = { path = "../protocols/tcp" }
 
 [dev-dependencies]
 divan = "0.1"
