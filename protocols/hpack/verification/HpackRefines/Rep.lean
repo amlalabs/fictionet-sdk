@@ -25,9 +25,8 @@ open PrefixIntRefines (oct)
 namespace HpackRefines
 
 theorem tableSize_evictTo_le (m : Nat) (es : List Hpack.Field) :
-    Hpack.tableSize (Hpack.evictTo m es) ≤ m := by
-  rw [Hpack.evictTo_eq_keepNewest]
-  exact Admission.charge_keepNewest_le _ _ _
+    Hpack.tableSize (Hpack.evictTo m es) ≤ m :=
+  Hpack.evictTo_fits m es
 
 theorem tableSize_insertEntry_le (m : Nat) (e : Hpack.Field) (es : List Hpack.Field) :
     Hpack.tableSize (Hpack.insertEntry m e es) ≤ m := by
@@ -36,9 +35,9 @@ theorem tableSize_insertEntry_le (m : Nat) (e : Hpack.Field) (es : List Hpack.Fi
   · have := tableSize_evictTo_le (m - Hpack.entrySize e) es
     have e1 : Hpack.tableSize (e :: Hpack.evictTo (m - Hpack.entrySize e) es) =
         Hpack.entrySize e + Hpack.tableSize (Hpack.evictTo (m - Hpack.entrySize e) es) := by
-      simp [Hpack.tableSize, Admission.charge]
+      simp [Hpack.tableSize]
     omega
-  · simp [Hpack.tableSize, Admission.charge]
+  · simp [Hpack.tableSize]
 
 /-- What one representation may end with (see the module comment). -/
 def RepResult (L : Hpack.Limits) (first started met : Bool) (c : Hpack.Ctx) (here : Hpack.Bytes)

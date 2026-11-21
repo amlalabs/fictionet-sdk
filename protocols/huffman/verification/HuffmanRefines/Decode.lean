@@ -147,6 +147,35 @@ theorem padded_spec (st : U8) : huffman.padded st = ok (decide (Padded st.val)) 
       simp only [h15, ↓reduceIte, UScalar.lt_equiv, ok.injEq]
       exact decide_eq_decide.mpr (by unfold Padded; constructor <;> intro <;> scalar_tac)
 
+/-- The padding error `padding` reports for an unpadded state: longer than
+seven bits from state 75 on, not EOS's bits below. -/
+def padErr (s : Nat) : huffman.Error := if s < 75 then .PaddingNotEos else .PaddingTooLong
+
+theorem padErr_cases (s : Nat) : padErr s = .PaddingNotEos ∨ padErr s = .PaddingTooLong := by
+  unfold padErr; split <;> simp
+
+/-- Two states with the same bits have the same padding error. -/
+theorem padErr_of_pre {s t : Nat} (hs : s < 256) (ht : t < 256) (h : pre s = pre t) :
+    padErr s = padErr t := by
+  have hs' := pre_long s hs
+  have ht' := pre_long t ht
+  rw [h] at hs'
+  unfold padErr
+  by_cases h1 : s < 75 <;> by_cases h2 : t < 75 <;> simp [h1, h2] <;> omega
+
+/-- `padding state`: accepted exactly in a padded state, otherwise `padErr`. -/
+theorem padding_state_spec (st : U8) :
+    huffman.padding st = ok (if Padded st.val then .Ok () else .Err (padErr st.val)) := by
+  unfold huffman.padding
+  rw [padded_spec]
+  by_cases hp : Padded st.val
+  · simp [hp]
+  · by_cases hl : st.val < 75
+    · have h : st < 75#u8 := (UScalar.lt_equiv _ _).2 (by simpa using hl)
+      simp [hp, h, padErr, hl]
+    · have h : ¬ st < 75#u8 := fun x => hl (by have := (UScalar.lt_equiv _ _).1 x; simpa using this)
+      simp [hp, h, padErr, hl]
+
 /-! ## The state -/
 
 /-- The symbols held for `next`, in order. -/
@@ -361,11 +390,10 @@ theorem next_progress (d : huffman.Decode) :
 /-- `end` on a ready decoder accepts exactly in a padded state. -/
 theorem end_spec (data out : List UInt8) (d : huffman.Decode) (hd : Ready data out d) :
     ∃ d', huffman.Decode.end d =
-      ok (if Padded d.state.val then .Ok () else .Err .Padding, d') := by
-  obtain ⟨hc, he, hf, hend, _⟩ := hd
+      ok (if Padded d.state.val then .Ok () else .Err (padErr d.state.val), d') := by
+  obtain ⟨_, _, hf, _, _⟩ := hd
   unfold huffman.Decode.end
-  have : ¬ d.count != 0#u8 := by simp; scalar_tac
-  simp only [hf, this, padded_spec, Bool.false_eq_true, ↓reduceIte, bind_ok]
+  simp only [hf, padding_state_spec, Bool.false_eq_true, ↓reduceIte, bind_ok]
   by_cases hp : Padded d.state.val <;> simp [hp]
 
 end HuffmanRefines

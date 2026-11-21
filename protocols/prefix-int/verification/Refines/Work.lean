@@ -11,7 +11,7 @@ operations, record field writes, and branches in the translated helpers.
 All arithmetic is on U8/U32/U64/Usize, with checked shifts and addition.
 There is no search or allocation inside a byte transition. The only loop
 walks the caller's slice once. These are source-operation costs, not a rustc
-instruction count or a claim about an arbitrary `Interface.Reader`.
+instruction count.
 -/
 
 open Aeneas Aeneas.Std Result

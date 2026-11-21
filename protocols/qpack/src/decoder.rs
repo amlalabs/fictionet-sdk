@@ -1001,7 +1001,9 @@ impl Decoder {
     ///
     /// QPACK_ENCODER_STREAM_ERROR when the instruction names no entry, sets
     /// a capacity above the maximum, or inserts an entry larger than the
-    /// capacity, or when no dynamic table was allowed.
+    /// capacity. Under a maximum of zero the capacity stays zero, so every
+    /// insertion is refused and only a capacity of zero is applied (RFC
+    /// 9204 sections 3.2.3 and 4.3.1).
     pub fn apply(&mut self, parsed: ParsedInstruction<'_>) -> Result<(), EncoderStreamError> {
         self.apply_read(parsed.bytes, parsed.instruction)
     }
@@ -1012,9 +1014,6 @@ impl Decoder {
         bytes: &[u8],
         instruction: Instruction,
     ) -> Result<(), EncoderStreamError> {
-        if self.max_capacity == 0 {
-            return Err(EncoderStreamError);
-        }
         match instruction {
             Instruction::SetCapacity(capacity) => self.set_capacity(capacity),
             Instruction::InsertNameRef { name, value } => {

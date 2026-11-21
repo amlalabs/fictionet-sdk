@@ -21,6 +21,21 @@ namespace HpackRefines
 
 open Hpack Hpack.Reference
 
+/-- The representations of `bytes`, read and applied in order from `ctx`,
+reach a field that does not fit the budget left after the fields before it:
+where the decoder stops for room. The octets after that field are not read.
+Each field is charged its entry size (RFC 7541 Section 4.1), an indexed one
+too. -/
+inductive Exceeds (L : Limits) : Nat → Ctx → Bytes → Prop where
+  | field {budget ctx bytes rest rep out next} :
+      RepWire L.policy rep bytes → step ctx rep = some (some out, next) →
+      budget < entrySize out.field → Exceeds L budget ctx (bytes ++ rest)
+  | next {budget ctx bytes rest rep out next} :
+      RepWire L.policy rep bytes → step ctx rep = some (out, next) →
+      out.elim 0 (entrySize ∘ Decoded.field) ≤ budget →
+      Exceeds L (budget - out.elim 0 (entrySize ∘ Decoded.field)) next rest →
+      Exceeds L budget ctx (bytes ++ rest)
+
 /-- The state of decoding a block part way through. -/
 structure Progress (L : Limits) (budget : Nat) (c₀ : Ctx) (bs : Bytes) (first started met : Bool)
     (c : Ctx) (rest : Bytes) (done : List Decoded) : Prop where
