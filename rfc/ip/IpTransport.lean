@@ -281,15 +281,6 @@ RFC 8200 4:
 at `position`: what IPv6 has for RECV's opt. -/
 def extensionHeaders6 (p : List UInt8) (position : Nat) : List UInt8 := slice p 40 (position - 40)
 
-/- RFC text (verbatim):
-RFC 8200 7:
-  The 8-bit Traffic Class field in the IPv6 header is available for use
-  by originating nodes and/or forwarding routers to identify and
-  distinguish between different classes or priorities of IPv6 packets.
--/
-/-- The Traffic Class field, bits 4 to 11 of the IPv6 header (RFC 8200 3). -/
-def trafficClass6 (p : List UInt8) : Nat := (byteAt p 0 % 16) * 16 + byteAt p 1 / 16
-
 /-- The record IPv6 hands up for an accepted packet `p` whose upper-layer
 header is at `position`, that arrived as a link-layer multicast or broadcast
 (`linkGroup`) or not:

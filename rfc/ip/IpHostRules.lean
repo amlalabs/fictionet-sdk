@@ -1034,6 +1034,18 @@ RFC 8200 3:
 -/
 def destination6 (p : List UInt8) : List UInt8 := slice p 24 16
 /- RFC text (verbatim):
+RFC 8200 3:
+  Traffic Class       8-bit Traffic Class field.  See Section 7.
+
+RFC 8200 7:
+  The 8-bit Traffic Class field in the IPv6 header is used by the
+  network for traffic management.  The value of the Traffic Class bits
+  in a received packet or fragment might be different from the value
+  sent by the packet's source.
+-/
+/-- The Traffic Class field, bits 4 to 11 of the IPv6 header (RFC 8200 3). -/
+def trafficClass6 (p : List UInt8) : Nat := (byteAt p 0 % 16) * 16 + byteAt p 1 / 16
+/- RFC text (verbatim):
 RFC 4291 2.7:
   binary 11111111 at the start of the address identifies the address
   as being a multicast address.

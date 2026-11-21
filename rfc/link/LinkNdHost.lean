@@ -51,6 +51,7 @@ in `Link.Arp`.
 | RFC 4862 5.4.3, 5.4.4 | The tests that find a tentative address duplicate; never respond to an NS for a tentative address | `dadOnNs`, `dadOnNa` |
 | RFC 4862 5.4, 5.4.5 | Unique once RetransTimer passes after the last NS with no duplicate; a duplicate is never assigned | `dadDone`, `DadVerdict` |
 | RFC 4862 5.4, 5.4.5 | The link reports a unique address to IP as assigned and a duplicate as a duplicate (`StackBoundary.AddressReport`) | `DadVerdict.report` |
+| RFC 4862 2, 5.4, 5.4.5 | An address IP installs is tested before it is assigned, except an anycast address or when DupAddrDetectTransmits is zero; a withdrawn address leaves the interface; a unique one is assigned, a duplicate leaves it unassigned | `AddressRequestAllowed`, `TestEnds` |
 | RFC 4862 5.5, 5.5.3 | Autoconfiguration enabled by default; the prefix option rules a) to e) | `autoconfigureDefault`, `slaac` |
 | RFC 4862 2, 5.5.4 | Preferred, deprecated and invalid addresses; deprecated stays valid as source and destination; invalid is neither | `addressState`, `AddressState.valid` |
 | RFC 4862 2, 5.5.4 | The link reports an address's state to IP (`StackBoundary.AddressReport`) | `AddressState.report` |
@@ -1720,6 +1721,108 @@ def DadVerdict.report (address : Ip6) : DadVerdict → Option StackBoundary.Addr
   | .pending => none
   | .unique => some (.assigned address.toList)
   | .duplicate => some (.duplicate address.toList)
+
+/-! ### The addresses IP installs and withdraws (RFC 4862 5.4, 5.4.5, 5.5.4)
+
+IP holds the host's IPv6 address list and passes each change down as the
+shared boundary record `StackBoundary.AddressRequest`; the link reports what
+became of an address as `StackBoundary.AddressReport`.
+
+RFC 4862 5.4, verbatim:
+
+   Duplicate Address Detection MUST be performed on all unicast
+   addresses prior to assigning them to an interface, regardless of
+   whether they are obtained through stateless autoconfiguration,
+   DHCPv6, or manual configuration, with the following exceptions:
+
+   -  An interface whose DupAddrDetectTransmits variable is set to zero
+      does not perform Duplicate Address Detection.
+
+   -  Duplicate Address Detection MUST NOT be performed on anycast
+      addresses (note that anycast addresses cannot syntactically be
+      distinguished from unicast addresses).
+
+RFC 4862 5.4, verbatim:
+
+   An address on which the Duplicate Address Detection procedure is
+   applied is said to be tentative until the procedure has completed
+   successfully.  A tentative address is not considered "assigned to an
+   interface" in the traditional sense.
+
+RFC 4862 5.4.5, verbatim:
+
+   A tentative address that is determined to be a duplicate as described
+   above MUST NOT be assigned to an interface, and the node SHOULD log a
+   system management error.
+
+RFC 4862 2, verbatim:
+
+   invalid address -  an address that is not assigned to any interface.
+      A valid address becomes invalid when its valid lifetime expires.
+      Invalid addresses should not appear as the destination or source
+      address of a packet.
+-/
+
+/-- Where an address of the interface is: tentative, with its test's counts
+(`Dad`), or assigned. -/
+inductive OwnStatus where
+  | tentative (test : Dad)
+  | assigned
+  deriving DecidableEq, Repr
+
+/-- An address IP installed on the interface, whether it is anycast, and where
+it is. -/
+structure OwnAddress where
+  address : Ip6
+  anycast : Bool
+  status : OwnStatus
+  deriving DecidableEq, Repr
+
+/-- The interface's addresses other than `a`. -/
+def without (own : List OwnAddress) (a : Ip6) : List OwnAddress :=
+  own.filter (fun o => o.address != a)
+
+/-- What the link does with IP's request `r`, its addresses going from `own` to
+`own'`, with the reports `reports` to IP.
+
+* Install: an address that needs the test (`NeedsDad`: every unicast address,
+  unless DupAddrDetectTransmits is zero; never an anycast address) becomes
+  tentative, with no test sent yet, and nothing is reported: it is not
+  "assigned to an interface" until the test completes (`TestEnds`). An
+  address that needs no test is assigned at once and reported assigned. An
+  earlier entry for the same address is replaced.
+* Withdraw: the address leaves the interface, tentative or assigned, and is
+  then an invalid address, "not assigned to any interface" (RFC 4862 2).
+  Nothing is reported: IP asked.
+* A request whose address is not 128 bits names no IPv6 address; nothing
+  changes. -/
+def AddressRequestAllowed (dupAddrDetectTransmits : Nat) (own : List OwnAddress) :
+    StackBoundary.AddressRequest → List OwnAddress → List StackBoundary.AddressReport → Prop
+  | .install a anycast, own', reports =>
+    (∃ addr : Ip6, addr.toList = a ∧
+      if NeedsDad dupAddrDetectTransmits anycast then
+        own' = without own addr ++ [⟨addr, anycast, .tentative ⟨0, 0⟩⟩] ∧ reports = []
+      else
+        own' = without own addr ++ [⟨addr, anycast, .assigned⟩] ∧ reports = [.assigned a]) ∨
+    ((¬ ∃ addr : Ip6, addr.toList = a) ∧ own' = own ∧ reports = [])
+  | .withdraw a, own', reports =>
+    (∃ addr : Ip6, addr.toList = a ∧ own' = without own addr ∧ reports = []) ∨
+    ((¬ ∃ addr : Ip6, addr.toList = a) ∧ own' = own ∧ reports = [])
+
+/-- The end of the test of tentative address `addr` with verdict `v`. Unique:
+the address is assigned and reported assigned ("Once an address is determined
+to be unique, it may be assigned to an interface", RFC 4862 5.4). Duplicate:
+the address leaves the interface, never assigned, and is reported a duplicate
+(RFC 4862 5.4.5). Pending: nothing changes. The report is
+`DadVerdict.report`. -/
+def TestEnds (own : List OwnAddress) (addr : Ip6) (v : DadVerdict)
+    (own' : List OwnAddress) (reports : List StackBoundary.AddressReport) : Prop :=
+  reports = (v.report addr).toList ∧
+  match v with
+  | .pending => own' = own
+  | .unique => own' = own.map (fun o =>
+      if o.address = addr then { o with status := .assigned } else o)
+  | .duplicate => own' = without own addr
 
 /-- Which received packets go on while an address is tentative (section
 5.4): the interface "must accept Neighbor Solicitation and Advertisement
