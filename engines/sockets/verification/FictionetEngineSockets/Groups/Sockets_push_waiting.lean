@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.pool_Id
 public import FictionetCore.Groups.pool_Pool
 public import FictionetEngineSockets.Groups.Sockets
+public import FictionetEngineSockets.Groups.Held
 public import FictionetEngineSockets.Groups.Record
 public import FictionetEngineSockets.Groups.Endpoint
 public import FictionetEngineSockets.Groups.Sockets_set_next
@@ -24,16 +25,18 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_sockets
-/-- [fictionet_engine_sockets::{fictionet_engine_sockets::Sockets<R, E, P, F, B, Q, U, X>}::push_waiting]:
+/-- [fictionet_engine_sockets::{fictionet_engine_sockets::Sockets<R, H, E, P, F, B, D, M, I>}::push_waiting]:
     Source: 'engines/sockets/src/lib.rs' -/
 def Sockets.push_waiting
-  {R : Type _} {E : Type _} {P : Type _} {F : Type _} {B : Type _} {Q : Type _}
-  {U : Type _} {X : Type _} (fictionet_corepoolPoolRRecordIdInst :
-  fictionet_core.pool.Pool R (Record E P) fictionet_core.pool.Id) (EndpointInst
-  : Endpoint E) (coremarkerCopyInst : core.marker.Copy E) (coremarkerCopyInst1
-  : core.marker.Copy P) (self : Sockets R E P F B Q U X)
-  (binding : fictionet_core.pool.Id) (record : fictionet_core.pool.Id) :
-  Result (Sockets R E P F B Q U X)
+  {R : Type _} {H : Type _} {E : Type _} {P : Type _} {F : Type _} {B : Type _}
+  {D : Type _} {M : Type _} {I : Type _} (fictionet_corepoolPoolRRecordIdInst :
+  fictionet_core.pool.Pool R (Record E P) fictionet_core.pool.Id)
+  (fictionet_corepoolPoolHHeldIdInst : fictionet_core.pool.Pool H (Held B)
+  fictionet_core.pool.Id) (EndpointInst : Endpoint E) (coremarkerCopyInst :
+  core.marker.Copy E) (coremarkerCopyInst1 : core.marker.Copy P)
+  (self : Sockets R H E P F B D M I) (binding : fictionet_core.pool.Id)
+  (record : fictionet_core.pool.Id) :
+  Result (Sockets R H E P F B D M I)
   := do
   let (o, get_mut_back) ←
     fictionet_corepoolPoolRRecordIdInst.get_mut self.records binding
@@ -57,16 +60,16 @@ def Sockets.push_waiting
         let t :=
           get_mut_back (some (Record.Binding
             { found with waiting := o1, newest := (some record) }))
-        Sockets.set_next fictionet_corepoolPoolRRecordIdInst EndpointInst
-          coremarkerCopyInst coremarkerCopyInst1 { self with records := t }
-          newest (some record)
+        Sockets.set_next fictionet_corepoolPoolRRecordIdInst
+          fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+          coremarkerCopyInst1 { self with records := t } newest (some record)
     | Record.Listening _ _ =>
       let t := get_mut_back o
       ok { self with records := t }
-    | Record.Waiting _ _ _ =>
+    | Record.Waiting _ _ _ _ _ =>
       let t := get_mut_back o
       ok { self with records := t }
-    | Record.Connection _ =>
+    | Record.Connection _ _ =>
       let t := get_mut_back o
       ok { self with records := t }
     | Record.Releasing _ =>

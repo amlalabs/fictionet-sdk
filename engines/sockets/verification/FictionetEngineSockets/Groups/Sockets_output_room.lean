@@ -5,10 +5,12 @@ public import FictionetCore.Groups.pool_Id
 public import FictionetCore.Groups.pool_Pool
 public import FictionetCore.Groups.queue_Queue_impl_len
 public import FictionetEngineSockets.Groups.Sockets
+public import FictionetEngineSockets.Groups.Held
 public import FictionetEngineSockets.Groups.Record
 public import FictionetEngineSockets.Groups.Endpoint
-public import FictionetEngineSockets.Groups.UP_ROOM
 public import FictionetEngineSockets.Groups.QUEUE
+public import FictionetEngineSockets.Groups.UP_ROOM
+public import FictionetEngineSockets.Groups.PENDING
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -26,21 +28,30 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_sockets
-/-- [fictionet_engine_sockets::{fictionet_engine_sockets::Sockets<R, E, P, F, B, Q, U, X>}::output_room]:
+/-- [fictionet_engine_sockets::{fictionet_engine_sockets::Sockets<R, H, E, P, F, B, D, M, I>}::output_room]:
     Source: 'engines/sockets/src/lib.rs' -/
 def Sockets.output_room
-  {R : Type _} {E : Type _} {P : Type _} {F : Type _} {B : Type _} {Q : Type _}
-  {U : Type _} {X : Type _} (fictionet_corepoolPoolRRecordIdInst :
-  fictionet_core.pool.Pool R (Record E P) fictionet_core.pool.Id) (EndpointInst
-  : Endpoint E) (coremarkerCopyInst : core.marker.Copy E) (coremarkerCopyInst1
-  : core.marker.Copy P) (self : Sockets R E P F B Q U X) :
+  {R : Type _} {H : Type _} {E : Type _} {P : Type _} {F : Type _} {B : Type _}
+  {D : Type _} {M : Type _} {I : Type _} (fictionet_corepoolPoolRRecordIdInst :
+  fictionet_core.pool.Pool R (Record E P) fictionet_core.pool.Id)
+  (fictionet_corepoolPoolHHeldIdInst : fictionet_core.pool.Pool H (Held B)
+  fictionet_core.pool.Id) (EndpointInst : Endpoint E) (coremarkerCopyInst :
+  core.marker.Copy E) (coremarkerCopyInst1 : core.marker.Copy P)
+  (self : Sockets R H E P F B D M I) :
   Result Bool
   := do
   let i ← fictionet_core.queue.Queue.impl.len self.up
   let i1 ← i + UP_ROOM
   if i1 <= QUEUE
-  then let i2 ← fictionet_core.queue.Queue.impl.len self.down
-       ok (i2 < QUEUE)
+  then
+    let i2 ← fictionet_core.queue.Queue.impl.len self.down
+    if i2 < QUEUE
+    then
+      let i3 ← fictionet_core.queue.Queue.impl.len self.pending
+      if i3 < PENDING
+      then ok (core.option.Option.is_none self.draining)
+      else ok false
+    else ok false
   else ok false
 
 end fictionet_engine_sockets

@@ -5,18 +5,15 @@ public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.Time
 public import FictionetCore.Groups.pool_Id
 public import FictionetCore.Groups.pool_Pool
-public import FictionetCore.Groups.queue_Queue
 public import FictionetCore.Groups.stack_Down
 public import FictionetInterfaceSockets.Groups.Command
-public import FictionetInterfaceSockets.Groups.Event
-public import FictionetEngineSockets.Groups.core_marker_PhantomData
-public import FictionetEngineSockets.Groups.ToTransport
 public import FictionetEngineSockets.Groups.Sockets
+public import FictionetEngineSockets.Groups.Held
 public import FictionetEngineSockets.Groups.Record
 public import FictionetEngineSockets.Groups.Endpoint
 public import FictionetEngineSockets.Groups.calls_Sockets_call
-public import FictionetEngineSockets.Groups.Sockets_output_room
-public import FictionetEngineSockets.Groups.unbind_Sockets_unbind_work_loop
+public import FictionetEngineSockets.Groups.Sockets_call_room
+public import FictionetEngineSockets.Groups.Sockets_work
 public import FictionetEngineSockets.Groups.Sockets_Insts_Fictionet_coreWake_wake
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -35,95 +32,84 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_sockets
-/-- [fictionet_engine_sockets::{impl fictionet_core::SM<fictionet_core::stack::Down<fictionet_interface_sockets::Command<E, F, B, Q, U>>> for fictionet_engine_sockets::Sockets<R, E, P, F, B, Q, U, X>}::step]: loop 0:
+/-- [fictionet_engine_sockets::{impl fictionet_core::SM<fictionet_core::stack::Down<fictionet_interface_sockets::Command<E, F, B, D>>> for fictionet_engine_sockets::Sockets<R, H, E, P, F, B, D, M, I>}::step]: loop 0:
     Source: 'engines/sockets/src/lib.rs'
     Visibility: public -/
 @[rust_loop]
 def Sockets.Insts.Fictionet_coreSMDownCommand.step_loop
-  {R : Type _} {E : Type _} {P : Type _} {F : Type _} {B : Type _} {Q : Type _}
-  {U : Type _} {X : Type _} {I : Type _} (fictionet_corepoolPoolRRecordIdInst :
-  fictionet_core.pool.Pool R (Record E P) fictionet_core.pool.Id) (EndpointInst
-  : Endpoint E) (coremarkerCopyInst : core.marker.Copy E) (coremarkerCopyInst1
-  : core.marker.Copy P) (fictionet_coreSourceIDownCommandInst :
-  fictionet_core.Source I (fictionet_core.stack.Down
-  (fictionet_interface_sockets.Command E F B Q U)))
-  (self : Sockets R E P F B Q U X) (inputs : I) (did : Bool) :
-  Result (R × (fictionet_core.queue.Queue (fictionet_interface_sockets.Event E
-    P F B Q U X) 4#usize) × (fictionet_core.queue.Queue (ToTransport E F B Q
-    U) 4#usize) × (Option fictionet_core.pool.Id) × (core.marker.PhantomData
-    P) × I × Bool)
+  {R : Type _} {H : Type _} {E : Type _} {P : Type _} {F : Type _} {B : Type _}
+  {D : Type _} {M : Type _} {I : Type _} {S : Type _}
+  (fictionet_corepoolPoolRRecordIdInst : fictionet_core.pool.Pool R (Record E
+  P) fictionet_core.pool.Id) (fictionet_corepoolPoolHHeldIdInst :
+  fictionet_core.pool.Pool H (Held B) fictionet_core.pool.Id) (EndpointInst :
+  Endpoint E) (coremarkerCopyInst : core.marker.Copy E) (coremarkerCopyInst1 :
+  core.marker.Copy P) (fictionet_coreSourceSDownCommandInst :
+  fictionet_core.Source S (fictionet_core.stack.Down
+  (fictionet_interface_sockets.Command E F B D)))
+  (self : Sockets R H E P F B D M I) (inputs : S) (did : Bool) :
+  Result ((Sockets R H E P F B D M I) × S × Bool)
   := do
-  let b := core.option.Option.is_none self.unbinding
+  let b ←
+    Sockets.call_room fictionet_corepoolPoolRRecordIdInst
+      fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+      coremarkerCopyInst1 self
   if b
   then
-    let b1 ←
-      Sockets.output_room fictionet_corepoolPoolRRecordIdInst EndpointInst
-        coremarkerCopyInst coremarkerCopyInst1 self
-    if b1
-    then
-      let (o, inputs1) ← fictionet_coreSourceIDownCommandInst.next inputs
-      match o with
-      | none =>
-        ok (self.records, self.up, self.down, self.unbinding, self.marker,
-          inputs1, did)
-      | some d =>
-        let self1 ←
-          calls.Sockets.call fictionet_corepoolPoolRRecordIdInst EndpointInst
-            coremarkerCopyInst coremarkerCopyInst1 self d
-        let (b2, self2) ←
-          unbind.Sockets.unbind_work fictionet_corepoolPoolRRecordIdInst
-            EndpointInst coremarkerCopyInst coremarkerCopyInst1 self1
-        if b2
-        then
-          Sockets.Insts.Fictionet_coreSMDownCommand.step_loop
-            fictionet_corepoolPoolRRecordIdInst EndpointInst coremarkerCopyInst
-            coremarkerCopyInst1 fictionet_coreSourceIDownCommandInst self2
-            inputs1 true
-        else
-          Sockets.Insts.Fictionet_coreSMDownCommand.step_loop
-            fictionet_corepoolPoolRRecordIdInst EndpointInst coremarkerCopyInst
-            coremarkerCopyInst1 fictionet_coreSourceIDownCommandInst self2
-            inputs1 true
-    else
-      ok (self.records, self.up, self.down, self.unbinding, self.marker,
-        inputs, did)
-  else
-    ok (self.records, self.up, self.down, self.unbinding, self.marker, inputs,
-      did)
+    let (o, inputs1) ← fictionet_coreSourceSDownCommandInst.next inputs
+    match o with
+    | none => ok (self, inputs1, did)
+    | some d =>
+      let self1 ←
+        calls.Sockets.call fictionet_corepoolPoolRRecordIdInst
+          fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+          coremarkerCopyInst1 self d
+      let (b1, self2) ←
+        Sockets.work fictionet_corepoolPoolRRecordIdInst
+          fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+          coremarkerCopyInst1 self1
+      if b1
+      then
+        Sockets.Insts.Fictionet_coreSMDownCommand.step_loop
+          fictionet_corepoolPoolRRecordIdInst fictionet_corepoolPoolHHeldIdInst
+          EndpointInst coremarkerCopyInst coremarkerCopyInst1
+          fictionet_coreSourceSDownCommandInst self2 inputs1 true
+      else
+        Sockets.Insts.Fictionet_coreSMDownCommand.step_loop
+          fictionet_corepoolPoolRRecordIdInst fictionet_corepoolPoolHHeldIdInst
+          EndpointInst coremarkerCopyInst coremarkerCopyInst1
+          fictionet_coreSourceSDownCommandInst self2 inputs1 true
+  else ok (self, inputs, did)
 partial_fixpoint
 
-/-- [fictionet_engine_sockets::{impl fictionet_core::SM<fictionet_core::stack::Down<fictionet_interface_sockets::Command<E, F, B, Q, U>>> for fictionet_engine_sockets::Sockets<R, E, P, F, B, Q, U, X>}::step]:
+/-- [fictionet_engine_sockets::{impl fictionet_core::SM<fictionet_core::stack::Down<fictionet_interface_sockets::Command<E, F, B, D>>> for fictionet_engine_sockets::Sockets<R, H, E, P, F, B, D, M, I>}::step]:
     Source: 'engines/sockets/src/lib.rs'
     Visibility: public -/
 def Sockets.Insts.Fictionet_coreSMDownCommand.step
-  {R : Type _} {E : Type _} {P : Type _} {F : Type _} {B : Type _} {Q : Type _}
-  {U : Type _} {X : Type _} {I : Type _} (fictionet_corepoolPoolRRecordIdInst :
-  fictionet_core.pool.Pool R (Record E P) fictionet_core.pool.Id) (EndpointInst
-  : Endpoint E) (coremarkerCopyInst : core.marker.Copy E) (coremarkerCopyInst1
-  : core.marker.Copy P) (fictionet_coreSourceIDownCommandInst :
-  fictionet_core.Source I (fictionet_core.stack.Down
-  (fictionet_interface_sockets.Command E F B Q U)))
-  (self : Sockets R E P F B Q U X) (now : fictionet_core.Time) (inputs : I) :
-  Result ((Option fictionet_core.Time) × (Sockets R E P F B Q U X) × I)
+  {R : Type _} {H : Type _} {E : Type _} {P : Type _} {F : Type _} {B : Type _}
+  {D : Type _} {M : Type _} {I : Type _} {S : Type _}
+  (fictionet_corepoolPoolRRecordIdInst : fictionet_core.pool.Pool R (Record E
+  P) fictionet_core.pool.Id) (fictionet_corepoolPoolHHeldIdInst :
+  fictionet_core.pool.Pool H (Held B) fictionet_core.pool.Id) (EndpointInst :
+  Endpoint E) (coremarkerCopyInst : core.marker.Copy E) (coremarkerCopyInst1 :
+  core.marker.Copy P) (fictionet_coreSourceSDownCommandInst :
+  fictionet_core.Source S (fictionet_core.stack.Down
+  (fictionet_interface_sockets.Command E F B D)))
+  (self : Sockets R H E P F B D M I) (now : fictionet_core.Time) (inputs : S) :
+  Result ((Option fictionet_core.Time) × (Sockets R H E P F B D M I) × S)
   := do
   let (did, self1) ←
-    unbind.Sockets.unbind_work fictionet_corepoolPoolRRecordIdInst EndpointInst
-      coremarkerCopyInst coremarkerCopyInst1 self
-  let (t, q, q1, o, pd, inputs1, did1) ←
+    Sockets.work fictionet_corepoolPoolRRecordIdInst
+      fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+      coremarkerCopyInst1 self
+  let (self2, inputs1, did1) ←
     Sockets.Insts.Fictionet_coreSMDownCommand.step_loop
-      fictionet_corepoolPoolRRecordIdInst EndpointInst coremarkerCopyInst
-      coremarkerCopyInst1 fictionet_coreSourceIDownCommandInst self1 inputs did
+      fictionet_corepoolPoolRRecordIdInst fictionet_corepoolPoolHHeldIdInst
+      EndpointInst coremarkerCopyInst coremarkerCopyInst1
+      fictionet_coreSourceSDownCommandInst self1 inputs did
   if did1
-  then
-    ok (some now,
-      { records := t, up := q, down := q1, unbinding := o, marker := pd },
-      inputs1)
+  then ok (some now, self2, inputs1)
   else
-    let o1 ←
-      Sockets.Insts.Fictionet_coreWake.wake
-        { records := t, up := q, down := q1, unbinding := o, marker := pd }
-    ok (o1,
-      { records := t, up := q, down := q1, unbinding := o, marker := pd },
-      inputs1)
+    let o ← Sockets.Insts.Fictionet_coreWake.wake self2
+    ok (o, self2, inputs1)
 
 end fictionet_engine_sockets

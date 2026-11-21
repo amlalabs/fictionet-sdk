@@ -7,10 +7,11 @@ public import FictionetCore.Groups.pool_Pool
 public import FictionetInterfaceStreams.Groups.Command
 public import FictionetEngineSockets.Groups.ToTransport
 public import FictionetEngineSockets.Groups.Sockets
+public import FictionetEngineSockets.Groups.Held
 public import FictionetEngineSockets.Groups.Record
 public import FictionetEngineSockets.Groups.Endpoint
 public import FictionetEngineSockets.Groups.Sockets_tell
-public import FictionetEngineSockets.Groups.transport_Sockets_set_record
+public import FictionetEngineSockets.Groups.Sockets_set_record
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -28,24 +29,27 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_sockets
-/-- [fictionet_engine_sockets::transport::{fictionet_engine_sockets::Sockets<R, E, P, F, B, Q, U, X>}::release]:
-    Source: 'engines/sockets/src/transport.rs' -/
-def transport.Sockets.release
-  {R : Type _} {E : Type _} {P : Type _} {F : Type _} {B : Type _} {Q : Type _}
-  {U : Type _} {X : Type _} (fictionet_corepoolPoolRRecordIdInst :
-  fictionet_core.pool.Pool R (Record E P) fictionet_core.pool.Id) (EndpointInst
-  : Endpoint E) (coremarkerCopyInst : core.marker.Copy E) (coremarkerCopyInst1
-  : core.marker.Copy P) (self : Sockets R E P F B Q U X)
-  (slot : fictionet_core.pool.Id) (binding : fictionet_core.pool.Id)
+/-- [fictionet_engine_sockets::unbind::{fictionet_engine_sockets::Sockets<R, H, E, P, F, B, D, M, I>}::release]:
+    Source: 'engines/sockets/src/unbind.rs' -/
+def unbind.Sockets.release
+  {R : Type _} {H : Type _} {E : Type _} {P : Type _} {F : Type _} {B : Type _}
+  {D : Type _} {M : Type _} {I : Type _} (fictionet_corepoolPoolRRecordIdInst :
+  fictionet_core.pool.Pool R (Record E P) fictionet_core.pool.Id)
+  (fictionet_corepoolPoolHHeldIdInst : fictionet_core.pool.Pool H (Held B)
+  fictionet_core.pool.Id) (EndpointInst : Endpoint E) (coremarkerCopyInst :
+  core.marker.Copy E) (coremarkerCopyInst1 : core.marker.Copy P)
+  (self : Sockets R H E P F B D M I) (slot : fictionet_core.pool.Id)
+  (binding : fictionet_core.pool.Id)
   (command : fictionet_core.byte_stream.service.Command B) :
-  Result (Sockets R E P F B Q U X)
+  Result (Sockets R H E P F B D M I)
   := do
   let self1 ←
-    transport.Sockets.set_record fictionet_corepoolPoolRRecordIdInst
-      EndpointInst coremarkerCopyInst coremarkerCopyInst1 self slot
-      (Record.Releasing binding)
-  Sockets.tell fictionet_corepoolPoolRRecordIdInst EndpointInst
-    coremarkerCopyInst coremarkerCopyInst1 self1 (ToTransport.Tcp
+    Sockets.set_record fictionet_corepoolPoolRRecordIdInst
+      fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+      coremarkerCopyInst1 self slot (Record.Releasing binding)
+  Sockets.tell fictionet_corepoolPoolRRecordIdInst
+    fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+    coremarkerCopyInst1 self1 (ToTransport.Tcp
     (fictionet_interface_streams.Command.Stream slot command))
 
 end fictionet_engine_sockets

@@ -2,11 +2,14 @@
 
 use fictionet_core::pool::{Id, Pool};
 
-use crate::{CallError, Command, Endpoint, QUEUE, Record, Sockets, byte_stream};
+use crate::{
+    CallError, Command, Endpoint, Held, QUEUE, Record, Sockets, ToTransport, byte_stream, streams,
+};
 
-impl<R, E, P, F, B, Q, U, X> Sockets<R, E, P, F, B, Q, U, X>
+impl<R, H, E, P, F, B, D, M, I> Sockets<R, H, E, P, F, B, D, M, I>
 where
     R: Pool<Record<E, P>, Handle = Id>,
+    H: Pool<Held<B>, Handle = Id>,
     E: Endpoint + Copy,
     P: Copy,
 {
@@ -26,7 +29,8 @@ where
 
     /// One step of the unbind: a queued accept is answered "error:
     /// closing", or a LISTEN record is closed, or a record the user never
-    /// accepted is aborted; with none left, the binding is gone.
+    /// accepted is aborted and what was held for it dropped; with none left,
+    /// the binding is gone.
     fn unbind_one(&mut self, binding: Id) {
         let Some(Record::Binding(found)) = self.records.get_mut(&binding) else {
             self.unbinding = None;
@@ -50,10 +54,27 @@ where
             return;
         }
         if let Some(slot) = self.pop_waiting(binding) {
+            let held = self.held_of_waiting(slot);
+            self.drop_held(held);
             self.release(slot, binding, byte_stream::Command::Abort);
             return;
         }
         let _ = self.records.give(binding);
         self.unbinding = None;
+    }
+
+    /// The first thing held for the waiting record `slot`.
+    fn held_of_waiting(&self, slot: Id) -> Option<Id> {
+        match self.records.get(&slot) {
+            Some(Record::Waiting { held, .. }) => *held,
+            _ => None,
+        }
+    }
+
+    /// The record `slot` of `binding` is released: TCP is told to end it
+    /// with `command`, and its buffers come back when TCP closes it.
+    pub(crate) fn release(&mut self, slot: Id, binding: Id, command: byte_stream::Command<B>) {
+        self.set_record(slot, Record::Releasing { binding });
+        self.tell(ToTransport::Tcp(streams::Command::Stream { slot, command }));
     }
 }

@@ -3,6 +3,8 @@ module
 public import Aeneas
 public import FictionetCore.Groups.byte_stream_service_Command
 public import FictionetCore.Groups.pool_Id
+public import FictionetInterfaceDatagramsWithPorts.Groups.BindRequest
+public import FictionetInterfaceSockets.Groups.UdpCall
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -24,19 +26,21 @@ namespace fictionet_interface_sockets
     Source: 'interfaces/sockets/src/lib.rs'
     Visibility: public -/
 @[discriminant isize]
-inductive Command (E : Type _) (F : Type _) (B : Type _) (R : Type _) (U :
-  Type _) where
-| Bind : E → Std.U32 → F → F → Command E F B R U
-| Listen : fictionet_core.pool.Id → F → F → Command E F B R U
-| Accept : fictionet_core.pool.Id → Command E F B R U
-| Unbind : fictionet_core.pool.Id → Command E F B R U
-| Open : E → F → F → Command E F B R U
+inductive Command (E : Type _) (F : Type _) (B : Type _) (D : Type _) where
+| Bind : E → Std.U32 → F → F → Command E F B D
+| Listen : fictionet_core.pool.Id → F → F → Command E F B D
+| Accept : fictionet_core.pool.Id → Command E F B D
+| Unbind : fictionet_core.pool.Id → Command E F B D
+| Open : E → F → F → Command E F B D
 | Stream :
   fictionet_core.pool.Id →
   fictionet_core.byte_stream.service.Command B →
-  Command E F B R U
-| UdpBind : R → Command E F B R U
-| Udp : fictionet_core.pool.Id → U → Command E F B R U
-| UdpClose : fictionet_core.pool.Id → Command E F B R U
+  Command E F B D
+| Status : fictionet_core.pool.Id → Command E F B D
+| UdpBind :
+  fictionet_interface_datagrams_with_ports.BindRequest →
+  Command E F B D
+| Udp : fictionet_core.pool.Id → UdpCall D → Command E F B D
+| UdpClose : fictionet_core.pool.Id → Command E F B D
 
 end fictionet_interface_sockets

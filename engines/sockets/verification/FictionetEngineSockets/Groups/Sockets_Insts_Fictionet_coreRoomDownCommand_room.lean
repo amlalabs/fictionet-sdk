@@ -4,9 +4,10 @@ public import Aeneas
 public import FictionetCore.Groups.pool_Id
 public import FictionetCore.Groups.pool_Pool
 public import FictionetEngineSockets.Groups.Sockets
+public import FictionetEngineSockets.Groups.Held
 public import FictionetEngineSockets.Groups.Record
 public import FictionetEngineSockets.Groups.Endpoint
-public import FictionetEngineSockets.Groups.Sockets_output_room
+public import FictionetEngineSockets.Groups.Sockets_call_room
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -24,22 +25,21 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_sockets
-/-- [fictionet_engine_sockets::{impl fictionet_core::Room<fictionet_core::stack::Down<fictionet_interface_sockets::Command<E, F, B, Q, U>>> for fictionet_engine_sockets::Sockets<R, E, P, F, B, Q, U, X>}::room]:
+/-- [fictionet_engine_sockets::{impl fictionet_core::Room<fictionet_core::stack::Down<fictionet_interface_sockets::Command<E, F, B, D>>> for fictionet_engine_sockets::Sockets<R, H, E, P, F, B, D, M, I>}::room]:
     Source: 'engines/sockets/src/lib.rs'
     Visibility: public -/
 def Sockets.Insts.Fictionet_coreRoomDownCommand.room
-  {R : Type _} {E : Type _} {P : Type _} {F : Type _} {B : Type _} {Q : Type _}
-  {U : Type _} {X : Type _} (fictionet_corepoolPoolRRecordIdInst :
-  fictionet_core.pool.Pool R (Record E P) fictionet_core.pool.Id) (EndpointInst
-  : Endpoint E) (coremarkerCopyInst : core.marker.Copy E) (coremarkerCopyInst1
-  : core.marker.Copy P) (self : Sockets R E P F B Q U X) :
+  {R : Type _} {H : Type _} {E : Type _} {P : Type _} {F : Type _} {B : Type _}
+  {D : Type _} {M : Type _} {I : Type _} (fictionet_corepoolPoolRRecordIdInst :
+  fictionet_core.pool.Pool R (Record E P) fictionet_core.pool.Id)
+  (fictionet_corepoolPoolHHeldIdInst : fictionet_core.pool.Pool H (Held B)
+  fictionet_core.pool.Id) (EndpointInst : Endpoint E) (coremarkerCopyInst :
+  core.marker.Copy E) (coremarkerCopyInst1 : core.marker.Copy P)
+  (self : Sockets R H E P F B D M I) :
   Result Bool
   := do
-  let b := core.option.Option.is_none self.unbinding
-  if b
-  then
-    Sockets.output_room fictionet_corepoolPoolRRecordIdInst EndpointInst
-      coremarkerCopyInst coremarkerCopyInst1 self
-  else ok false
+  Sockets.call_room fictionet_corepoolPoolRRecordIdInst
+    fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+    coremarkerCopyInst1 self
 
 end fictionet_engine_sockets

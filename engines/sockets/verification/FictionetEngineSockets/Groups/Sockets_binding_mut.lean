@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.pool_Id
 public import FictionetCore.Groups.pool_Pool
 public import FictionetEngineSockets.Groups.Sockets
+public import FictionetEngineSockets.Groups.Held
 public import FictionetEngineSockets.Groups.Binding
 public import FictionetEngineSockets.Groups.Record
 public import FictionetEngineSockets.Groups.Endpoint
@@ -24,17 +25,18 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_sockets
-/-- [fictionet_engine_sockets::{fictionet_engine_sockets::Sockets<R, E, P, F, B, Q, U, X>}::binding_mut]:
+/-- [fictionet_engine_sockets::{fictionet_engine_sockets::Sockets<R, H, E, P, F, B, D, M, I>}::binding_mut]:
     Source: 'engines/sockets/src/lib.rs' -/
 def Sockets.binding_mut
-  {R : Type _} {E : Type _} {P : Type _} {F : Type _} {B : Type _} {Q : Type _}
-  {U : Type _} {X : Type _} (fictionet_corepoolPoolRRecordIdInst :
-  fictionet_core.pool.Pool R (Record E P) fictionet_core.pool.Id) (EndpointInst
-  : Endpoint E) (coremarkerCopyInst : core.marker.Copy E) (coremarkerCopyInst1
-  : core.marker.Copy P) (self : Sockets R E P F B Q U X)
-  («name» : fictionet_core.pool.Id) :
-  Result ((Option (Binding E)) × (Option (Binding E) → Sockets R E P F B Q U
-    X))
+  {R : Type _} {H : Type _} {E : Type _} {P : Type _} {F : Type _} {B : Type _}
+  {D : Type _} {M : Type _} {I : Type _} (fictionet_corepoolPoolRRecordIdInst :
+  fictionet_core.pool.Pool R (Record E P) fictionet_core.pool.Id)
+  (fictionet_corepoolPoolHHeldIdInst : fictionet_core.pool.Pool H (Held B)
+  fictionet_core.pool.Id) (EndpointInst : Endpoint E) (coremarkerCopyInst :
+  core.marker.Copy E) (coremarkerCopyInst1 : core.marker.Copy P)
+  (self : Sockets R H E P F B D M I) («name» : fictionet_core.pool.Id) :
+  Result ((Option (Binding E)) × (Option (Binding E) → Sockets R H E P F B D
+    M I))
   := do
   match self.unbinding with
   | none =>
@@ -62,12 +64,12 @@ def Sockets.binding_mut
           fun o1 => let t := get_mut_back o
                     { self with records := t }
         ok (none, back)
-      | Record.Waiting _ _ _ =>
+      | Record.Waiting _ _ _ _ _ =>
         let back :=
           fun o1 => let t := get_mut_back o
                     { self with records := t }
         ok (none, back)
-      | Record.Connection _ =>
+      | Record.Connection _ _ =>
         let back :=
           fun o1 => let t := get_mut_back o
                     { self with records := t }
@@ -113,12 +115,12 @@ def Sockets.binding_mut
             fun o1 => let t := get_mut_back o
                       { self with records := t }
           ok (none, back)
-        | Record.Waiting _ _ _ =>
+        | Record.Waiting _ _ _ _ _ =>
           let back :=
             fun o1 => let t := get_mut_back o
                       { self with records := t }
           ok (none, back)
-        | Record.Connection _ =>
+        | Record.Connection _ _ =>
           let back :=
             fun o1 => let t := get_mut_back o
                       { self with records := t }

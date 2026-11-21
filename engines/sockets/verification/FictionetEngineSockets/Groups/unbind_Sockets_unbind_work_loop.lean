@@ -6,9 +6,9 @@ public import FictionetCore.Groups.pool_Pool
 public import FictionetCore.Groups.queue_Queue
 public import FictionetCore.Groups.queue_Queue_impl_len
 public import FictionetInterfaceSockets.Groups.Event
-public import FictionetEngineSockets.Groups.core_marker_PhantomData
 public import FictionetEngineSockets.Groups.ToTransport
 public import FictionetEngineSockets.Groups.Sockets
+public import FictionetEngineSockets.Groups.Held
 public import FictionetEngineSockets.Groups.Record
 public import FictionetEngineSockets.Groups.Endpoint
 public import FictionetEngineSockets.Groups.QUEUE
@@ -30,53 +30,76 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_sockets
-/-- [fictionet_engine_sockets::unbind::{fictionet_engine_sockets::Sockets<R, E, P, F, B, Q, U, X>}::unbind_work]: loop 0:
+/-- [fictionet_engine_sockets::unbind::{fictionet_engine_sockets::Sockets<R, H, E, P, F, B, D, M, I>}::unbind_work]: loop 0:
     Source: 'engines/sockets/src/unbind.rs' -/
 @[rust_loop]
 def unbind.Sockets.unbind_work_loop
-  {R : Type _} {E : Type _} {P : Type _} {F : Type _} {B : Type _} {Q : Type _}
-  {U : Type _} {X : Type _} (fictionet_corepoolPoolRRecordIdInst :
-  fictionet_core.pool.Pool R (Record E P) fictionet_core.pool.Id) (EndpointInst
-  : Endpoint E) (coremarkerCopyInst : core.marker.Copy E) (coremarkerCopyInst1
-  : core.marker.Copy P) (self : Sockets R E P F B Q U X) (did : Bool) :
-  Result (R × (fictionet_core.queue.Queue (fictionet_interface_sockets.Event E
-    P F B Q U X) 4#usize) × (fictionet_core.queue.Queue (ToTransport E F B Q
-    U) 4#usize) × (Option fictionet_core.pool.Id) × (core.marker.PhantomData
-    P) × Bool)
+  {R : Type _} {H : Type _} {E : Type _} {P : Type _} {F : Type _} {B : Type _}
+  {D : Type _} {M : Type _} {I : Type _} (fictionet_corepoolPoolRRecordIdInst :
+  fictionet_core.pool.Pool R (Record E P) fictionet_core.pool.Id)
+  (fictionet_corepoolPoolHHeldIdInst : fictionet_core.pool.Pool H (Held B)
+  fictionet_core.pool.Id) (EndpointInst : Endpoint E) (coremarkerCopyInst :
+  core.marker.Copy E) (coremarkerCopyInst1 : core.marker.Copy P)
+  (self : Sockets R H E P F B D M I) (did : Bool) :
+  Result (R × H × (fictionet_core.queue.Queue
+    (fictionet_interface_sockets.Event E P F B D M I) 4#usize) ×
+    (fictionet_core.queue.Queue (ToTransport E F B D) 4#usize) ×
+    (fictionet_core.queue.Queue fictionet_core.pool.Id 8#usize) × (Option
+    fictionet_core.pool.Id) × (Option fictionet_core.pool.Id) × (Option
+    fictionet_core.pool.Id) × Bool)
   := do
   match self.unbinding with
-  | none => ok (self.records, self.up, self.down, none, self.marker, did)
+  | none =>
+    ok (self.records, self.held, self.up, self.down, self.pending, self.ports,
+      none, self.draining, did)
   | some binding =>
     let i ← fictionet_core.queue.Queue.impl.len self.up
     if i >= QUEUE
     then
-      ok (self.records, self.up, self.down, self.unbinding, self.marker, did)
+      ok (self.records, self.held, self.up, self.down, self.pending,
+        self.ports, self.unbinding, self.draining, did)
     else
       let i1 ← fictionet_core.queue.Queue.impl.len self.down
       if i1 >= QUEUE
       then
-        ok (self.records, self.up, self.down, self.unbinding, self.marker, did)
+        ok (self.records, self.held, self.up, self.down, self.pending,
+          self.ports, self.unbinding, self.draining, did)
       else
         let self1 ←
           unbind.Sockets.unbind_one fictionet_corepoolPoolRRecordIdInst
-            EndpointInst coremarkerCopyInst coremarkerCopyInst1 self binding
+            fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+            coremarkerCopyInst1 self binding
         unbind.Sockets.unbind_work_loop fictionet_corepoolPoolRRecordIdInst
-          EndpointInst coremarkerCopyInst coremarkerCopyInst1 self1 true
+          fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+          coremarkerCopyInst1 self1 true
 partial_fixpoint
 
-/-- [fictionet_engine_sockets::unbind::{fictionet_engine_sockets::Sockets<R, E, P, F, B, Q, U, X>}::unbind_work]:
+/-- [fictionet_engine_sockets::unbind::{fictionet_engine_sockets::Sockets<R, H, E, P, F, B, D, M, I>}::unbind_work]:
     Source: 'engines/sockets/src/unbind.rs' -/
 def unbind.Sockets.unbind_work
-  {R : Type _} {E : Type _} {P : Type _} {F : Type _} {B : Type _} {Q : Type _}
-  {U : Type _} {X : Type _} (fictionet_corepoolPoolRRecordIdInst :
-  fictionet_core.pool.Pool R (Record E P) fictionet_core.pool.Id) (EndpointInst
-  : Endpoint E) (coremarkerCopyInst : core.marker.Copy E) (coremarkerCopyInst1
-  : core.marker.Copy P) (self : Sockets R E P F B Q U X) :
-  Result (Bool × (Sockets R E P F B Q U X))
+  {R : Type _} {H : Type _} {E : Type _} {P : Type _} {F : Type _} {B : Type _}
+  {D : Type _} {M : Type _} {I : Type _} (fictionet_corepoolPoolRRecordIdInst :
+  fictionet_core.pool.Pool R (Record E P) fictionet_core.pool.Id)
+  (fictionet_corepoolPoolHHeldIdInst : fictionet_core.pool.Pool H (Held B)
+  fictionet_core.pool.Id) (EndpointInst : Endpoint E) (coremarkerCopyInst :
+  core.marker.Copy E) (coremarkerCopyInst1 : core.marker.Copy P)
+  (self : Sockets R H E P F B D M I) :
+  Result (Bool × (Sockets R H E P F B D M I))
   := do
-  let (t, q, q1, o, pd, did) ←
+  let (t, t1, q, q1, q2, o, o1, o2, did) ←
     unbind.Sockets.unbind_work_loop fictionet_corepoolPoolRRecordIdInst
-      EndpointInst coremarkerCopyInst coremarkerCopyInst1 self false
-  ok (did, { records := t, up := q, down := q1, unbinding := o, marker := pd })
+      fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+      coremarkerCopyInst1 self false
+  ok (did,
+    {
+      records := t,
+      held := t1,
+      up := q,
+      down := q1,
+      pending := q2,
+      ports := o,
+      unbinding := o1,
+      draining := o2
+    })
 
 end fictionet_engine_sockets

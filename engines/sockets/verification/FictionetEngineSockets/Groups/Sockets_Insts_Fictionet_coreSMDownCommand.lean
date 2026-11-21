@@ -8,6 +8,7 @@ public import FictionetCore.Groups.pool_Pool
 public import FictionetCore.Groups.stack_Down
 public import FictionetInterfaceSockets.Groups.Command
 public import FictionetEngineSockets.Groups.Sockets
+public import FictionetEngineSockets.Groups.Held
 public import FictionetEngineSockets.Groups.Record
 public import FictionetEngineSockets.Groups.Endpoint
 public import FictionetEngineSockets.Groups.Sockets_Insts_Fictionet_coreSMDownCommand_step_loop
@@ -28,22 +29,25 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_sockets
-/-- Trait implementation: [fictionet_engine_sockets::{impl fictionet_core::SM<fictionet_core::stack::Down<fictionet_interface_sockets::Command<E, F, B, Q, U>>> for fictionet_engine_sockets::Sockets<R, E, P, F, B, Q, U, X>}]
+/-- Trait implementation: [fictionet_engine_sockets::{impl fictionet_core::SM<fictionet_core::stack::Down<fictionet_interface_sockets::Command<E, F, B, D>>> for fictionet_engine_sockets::Sockets<R, H, E, P, F, B, D, M, I>}]
     Source: 'engines/sockets/src/lib.rs' -/
 @[reducible]
-def Sockets.Insts.Fictionet_coreSMDownCommand {R : Type _} {E : Type _} {P :
-  Type _} (F : Type _) (B : Type _) (Q : Type _) (U : Type _) (X : Type _)
-  (fictionet_corepoolPoolRRecordIdInst : fictionet_core.pool.Pool R (Record E
-  P) fictionet_core.pool.Id) (EndpointInst : Endpoint E) (coremarkerCopyInst :
-  core.marker.Copy E) (coremarkerCopyInst1 : core.marker.Copy P) :
-  fictionet_core.SM (Sockets R E P F B Q U X) (fictionet_core.stack.Down
-  (fictionet_interface_sockets.Command E F B Q U)) := {
-  step := fun {I : Type} (fictionet_coreSourcePDownCommandInst :
-    fictionet_core.Source I (fictionet_core.stack.Down
-    (fictionet_interface_sockets.Command E F B Q U))) =>
+def Sockets.Insts.Fictionet_coreSMDownCommand {R : Type _} {H : Type _} {E :
+  Type _} {P : Type _} (F : Type _) {B : Type _} (D : Type _) (M : Type _) (I :
+  Type _) (fictionet_corepoolPoolRRecordIdInst : fictionet_core.pool.Pool R
+  (Record E P) fictionet_core.pool.Id) (fictionet_corepoolPoolHHeldIdInst :
+  fictionet_core.pool.Pool H (Held B) fictionet_core.pool.Id) (EndpointInst :
+  Endpoint E) (coremarkerCopyInst : core.marker.Copy E) (coremarkerCopyInst1 :
+  core.marker.Copy P) : fictionet_core.SM (Sockets R H E P F B D M I)
+  (fictionet_core.stack.Down (fictionet_interface_sockets.Command E F B D))
+  := {
+  step := fun {I1 : Type} (fictionet_coreSourcePDownCommandInst :
+    fictionet_core.Source I1 (fictionet_core.stack.Down
+    (fictionet_interface_sockets.Command E F B D))) =>
     Sockets.Insts.Fictionet_coreSMDownCommand.step
-    fictionet_corepoolPoolRRecordIdInst EndpointInst coremarkerCopyInst
-    coremarkerCopyInst1 fictionet_coreSourcePDownCommandInst
+    fictionet_corepoolPoolRRecordIdInst fictionet_corepoolPoolHHeldIdInst
+    EndpointInst coremarkerCopyInst coremarkerCopyInst1
+    fictionet_coreSourcePDownCommandInst
 }
 
 end fictionet_engine_sockets

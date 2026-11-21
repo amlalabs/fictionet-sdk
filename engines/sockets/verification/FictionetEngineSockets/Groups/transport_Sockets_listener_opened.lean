@@ -6,15 +6,16 @@ public import FictionetCore.Groups.pool_Id
 public import FictionetCore.Groups.pool_Pool
 public import FictionetInterfaceSockets.Groups.Event
 public import FictionetEngineSockets.Groups.Sockets
+public import FictionetEngineSockets.Groups.Held
 public import FictionetEngineSockets.Groups.Writing
 public import FictionetEngineSockets.Groups.Record
 public import FictionetEngineSockets.Groups.Endpoint
 public import FictionetEngineSockets.Groups.Sockets_say
+public import FictionetEngineSockets.Groups.Sockets_set_record
+public import FictionetEngineSockets.Groups.unbind_Sockets_release
 public import FictionetEngineSockets.Groups.Sockets_unlink_listening_loop
 public import FictionetEngineSockets.Groups.Sockets_push_waiting
 public import FictionetEngineSockets.Groups.Sockets_accept_waits
-public import FictionetEngineSockets.Groups.transport_Sockets_set_record
-public import FictionetEngineSockets.Groups.transport_Sockets_release
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -32,26 +33,29 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_sockets
-/-- [fictionet_engine_sockets::transport::{fictionet_engine_sockets::Sockets<R, E, P, F, B, Q, U, X>}::listener_opened]:
+/-- [fictionet_engine_sockets::transport::{fictionet_engine_sockets::Sockets<R, H, E, P, F, B, D, M, I>}::listener_opened]:
     Source: 'engines/sockets/src/transport.rs' -/
 def transport.Sockets.listener_opened
-  {R : Type _} {E : Type _} {P : Type _} {F : Type _} {B : Type _} {Q : Type _}
-  {U : Type _} {X : Type _} (fictionet_corepoolPoolRRecordIdInst :
-  fictionet_core.pool.Pool R (Record E P) fictionet_core.pool.Id) (EndpointInst
-  : Endpoint E) (coremarkerCopyInst : core.marker.Copy E) (coremarkerCopyInst1
-  : core.marker.Copy P) (self : Sockets R E P F B Q U X)
-  (binding : fictionet_core.pool.Id) (slot : fictionet_core.pool.Id) 
-  (peer : P) :
-  Result (Sockets R E P F B Q U X)
+  {R : Type _} {H : Type _} {E : Type _} {P : Type _} {F : Type _} {B : Type _}
+  {D : Type _} {M : Type _} {I : Type _} (fictionet_corepoolPoolRRecordIdInst :
+  fictionet_core.pool.Pool R (Record E P) fictionet_core.pool.Id)
+  (fictionet_corepoolPoolHHeldIdInst : fictionet_core.pool.Pool H (Held B)
+  fictionet_core.pool.Id) (EndpointInst : Endpoint E) (coremarkerCopyInst :
+  core.marker.Copy E) (coremarkerCopyInst1 : core.marker.Copy P)
+  (self : Sockets R H E P F B D M I) (binding : fictionet_core.pool.Id)
+  (slot : fictionet_core.pool.Id) (peer : P) :
+  Result (Sockets R H E P F B D M I)
   := do
   let self1 ←
-    Sockets.unlink_listening fictionet_corepoolPoolRRecordIdInst EndpointInst
-      coremarkerCopyInst coremarkerCopyInst1 self binding slot
+    Sockets.unlink_listening fictionet_corepoolPoolRRecordIdInst
+      fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+      coremarkerCopyInst1 self binding slot
   match self1.unbinding with
   | none =>
     let accepted ←
-      Sockets.accept_waits fictionet_corepoolPoolRRecordIdInst EndpointInst
-        coremarkerCopyInst coremarkerCopyInst1 self1 binding
+      Sockets.accept_waits fictionet_corepoolPoolRRecordIdInst
+        fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+        coremarkerCopyInst1 self1 binding
     let t ←
       if accepted
       then
@@ -68,43 +72,49 @@ def transport.Sockets.listener_opened
             ok (get_mut_back (some (Record.Binding
               { found with records := i1, accepts := i })))
           | Record.Listening _ _ => ok (get_mut_back o)
-          | Record.Waiting _ _ _ => ok (get_mut_back o)
-          | Record.Connection _ => ok (get_mut_back o)
+          | Record.Waiting _ _ _ _ _ => ok (get_mut_back o)
+          | Record.Connection _ _ => ok (get_mut_back o)
           | Record.Releasing _ => ok (get_mut_back o)
           | Record.Port _ => ok (get_mut_back o)
       else ok self1.records
     let self2 ←
-      Sockets.say fictionet_corepoolPoolRRecordIdInst EndpointInst
-        coremarkerCopyInst coremarkerCopyInst1 { self1 with records := t }
+      Sockets.say fictionet_corepoolPoolRRecordIdInst
+        fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+        coremarkerCopyInst1 { self1 with records := t }
         (fictionet_interface_sockets.Event.NewConnection binding peer)
     if accepted
     then
       let self3 ←
-        transport.Sockets.set_record fictionet_corepoolPoolRRecordIdInst
-          EndpointInst coremarkerCopyInst coremarkerCopyInst1 self2 slot
-          (Record.Connection Writing.Open)
-      Sockets.say fictionet_corepoolPoolRRecordIdInst EndpointInst
-        coremarkerCopyInst coremarkerCopyInst1 self3
-        (fictionet_interface_sockets.Event.Accepted binding slot peer)
+        Sockets.set_record fictionet_corepoolPoolRRecordIdInst
+          fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+          coremarkerCopyInst1 self2 slot (Record.Connection Writing.Open none)
+      Sockets.say fictionet_corepoolPoolRRecordIdInst
+        fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+        coremarkerCopyInst1 self3 (fictionet_interface_sockets.Event.Accepted
+        binding slot peer)
     else
       let self3 ←
-        transport.Sockets.set_record fictionet_corepoolPoolRRecordIdInst
-          EndpointInst coremarkerCopyInst coremarkerCopyInst1 self2 slot
-          (Record.Waiting binding peer none)
-      Sockets.push_waiting fictionet_corepoolPoolRRecordIdInst EndpointInst
-        coremarkerCopyInst coremarkerCopyInst1 self3 binding slot
+        Sockets.set_record fictionet_corepoolPoolRRecordIdInst
+          fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+          coremarkerCopyInst1 self2 slot (Record.Waiting binding peer none none
+          none)
+      Sockets.push_waiting fictionet_corepoolPoolRRecordIdInst
+        fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+        coremarkerCopyInst1 self3 binding slot
   | some unbinding =>
     let b ←
       fictionet_core.pool.Id.Insts.CoreCmpPartialEqId.eq unbinding binding
     if b
     then
-      transport.Sockets.release fictionet_corepoolPoolRRecordIdInst
-        EndpointInst coremarkerCopyInst coremarkerCopyInst1 self1 slot binding
+      unbind.Sockets.release fictionet_corepoolPoolRRecordIdInst
+        fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+        coremarkerCopyInst1 self1 slot binding
         fictionet_core.byte_stream.service.Command.Abort
     else
       let accepted ←
-        Sockets.accept_waits fictionet_corepoolPoolRRecordIdInst EndpointInst
-          coremarkerCopyInst coremarkerCopyInst1 self1 binding
+        Sockets.accept_waits fictionet_corepoolPoolRRecordIdInst
+          fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+          coremarkerCopyInst1 self1 binding
       let t ←
         if accepted
         then
@@ -121,30 +131,35 @@ def transport.Sockets.listener_opened
               ok (get_mut_back (some (Record.Binding
                 { found with records := i1, accepts := i })))
             | Record.Listening _ _ => ok (get_mut_back o)
-            | Record.Waiting _ _ _ => ok (get_mut_back o)
-            | Record.Connection _ => ok (get_mut_back o)
+            | Record.Waiting _ _ _ _ _ => ok (get_mut_back o)
+            | Record.Connection _ _ => ok (get_mut_back o)
             | Record.Releasing _ => ok (get_mut_back o)
             | Record.Port _ => ok (get_mut_back o)
         else ok self1.records
       let self2 ←
-        Sockets.say fictionet_corepoolPoolRRecordIdInst EndpointInst
-          coremarkerCopyInst coremarkerCopyInst1 { self1 with records := t }
+        Sockets.say fictionet_corepoolPoolRRecordIdInst
+          fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+          coremarkerCopyInst1 { self1 with records := t }
           (fictionet_interface_sockets.Event.NewConnection binding peer)
       if accepted
       then
         let self3 ←
-          transport.Sockets.set_record fictionet_corepoolPoolRRecordIdInst
-            EndpointInst coremarkerCopyInst coremarkerCopyInst1 self2 slot
-            (Record.Connection Writing.Open)
-        Sockets.say fictionet_corepoolPoolRRecordIdInst EndpointInst
-          coremarkerCopyInst coremarkerCopyInst1 self3
-          (fictionet_interface_sockets.Event.Accepted binding slot peer)
+          Sockets.set_record fictionet_corepoolPoolRRecordIdInst
+            fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+            coremarkerCopyInst1 self2 slot (Record.Connection Writing.Open
+            none)
+        Sockets.say fictionet_corepoolPoolRRecordIdInst
+          fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+          coremarkerCopyInst1 self3 (fictionet_interface_sockets.Event.Accepted
+          binding slot peer)
       else
         let self3 ←
-          transport.Sockets.set_record fictionet_corepoolPoolRRecordIdInst
-            EndpointInst coremarkerCopyInst coremarkerCopyInst1 self2 slot
-            (Record.Waiting binding peer none)
-        Sockets.push_waiting fictionet_corepoolPoolRRecordIdInst EndpointInst
-          coremarkerCopyInst coremarkerCopyInst1 self3 binding slot
+          Sockets.set_record fictionet_corepoolPoolRRecordIdInst
+            fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+            coremarkerCopyInst1 self2 slot (Record.Waiting binding peer none
+            none none)
+        Sockets.push_waiting fictionet_corepoolPoolRRecordIdInst
+          fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+          coremarkerCopyInst1 self3 binding slot
 
 end fictionet_engine_sockets
