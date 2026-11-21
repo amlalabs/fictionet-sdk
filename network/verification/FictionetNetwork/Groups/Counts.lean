@@ -26,7 +26,6 @@ structure Counts where
   malformed : Std.U64
   unrouted : Std.U64
   full : Std.U64
-  condition : Std.U64
 
 /-- [fictionet_network::{impl core::clone::Clone for fictionet_network::Counts}::clone]:
     Source: 'network/src/lib.rs'
@@ -56,8 +55,7 @@ def Counts.Insts.CoreDefaultDefault.default : Result Counts := do
     {
       malformed := (core.default.DefaultU64.default),
       unrouted := (core.default.DefaultU64.default),
-      full := (core.default.DefaultU64.default),
-      condition := (core.default.DefaultU64.default)
+      full := (core.default.DefaultU64.default)
     }
 
 /-- Trait implementation: [fictionet_network::{impl core::default::Default for fictionet_network::Counts}]
@@ -82,10 +80,7 @@ def Counts.Insts.CoreCmpPartialEqCounts.eq
   if self.malformed = other.malformed
   then
     if self.unrouted = other.unrouted
-    then
-      if self.full = other.full
-      then ok (self.condition = other.condition)
-      else ok false
+    then ok (self.full = other.full)
     else ok false
   else ok false
 
@@ -123,8 +118,5 @@ def Counts.count (self : Counts) (reason : Reason) : Result Counts := do
     ok { self with unrouted := i }
   | Reason.Full => let i ← self.full + 1#u64
                    ok { self with full := i }
-  | Reason.Condition =>
-    let i ← self.condition + 1#u64
-    ok { self with condition := i }
 
 end fictionet_network

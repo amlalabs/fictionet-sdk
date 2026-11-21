@@ -27,6 +27,7 @@ impl<M: Memory> SM<Up<IpUp<M>>> for Udp<M> {
 /// From above: requests, one at a time. A request is taken only when no
 /// request and no answer waits.
 impl<M: Memory> SM<Down<Command<M>>> for Udp<M> {
+    #[inline]
     fn step<I: Source<Down<Command<M>>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
         if !self.user_room() {
             return None;

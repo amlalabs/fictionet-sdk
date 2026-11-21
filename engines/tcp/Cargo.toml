@@ -28,21 +28,9 @@ fictionet-proto-ip = { path = "../../protocols/ip" }
 # (Ethernet, IPv6, their sockets), and the reference runs about 13% slower.
 smoltcp ={ version = "=0.14.0", default-features = false, features = ["std", "medium-ip", "proto-ipv4", "socket-tcp"] }
 
-[[bench]]
-name = "engine"
-harness = false
 
-[[bench]]
-name = "against"
-harness = false
 
-[[bench]]
-name = "host"
-harness = false
 
-[[bench]]
-name = "smoltcp"
-harness = false
 
 [lints.clippy]
 # Lints whose fix Aeneas cannot translate (axioms or failures): the list and reasons are in [workspace.lints.clippy] and CONTRIBUTING.md, "Lints".

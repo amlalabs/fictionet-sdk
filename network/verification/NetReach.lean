@@ -1,7 +1,6 @@
 module
 
 public import NetworkRuns
-public import NetTimeFacts
 public import NetBasic
 
 @[expose] public section
@@ -11,17 +10,16 @@ public import NetBasic
 Spec-only facts, importing no translation. The theorems about the translated
 network assume their model state is one a run reaches (`Reach`), and use
 what such a state keeps. The spec's `NetworkRuns` proves most of it (`Good`:
-rows in the order taken, room respected, held rows whose windows still hold
-them); this file names those facts for a reachable state and adds what the
-network's proofs need beyond them: `taken` stays below `Limit`, every row's
-times stay near the clock (`timely`), and the states inside one step (after
-the clock moves, after each packet) are reachable too, by a step that stops
-there.
+rows in the order taken, room respected); this file names those facts for a
+reachable state and adds what the network's proofs need beyond them: `taken`
+stays below `Limit`, every row's due time stays near the clock (`timely`),
+and the states inside one step (after the clock moves, after each packet)
+are reachable too, by a step that stops there.
 -/
 
 namespace NetReach
 
-open NetworkSpec NetTimeFacts
+open NetworkSpec
 
 /-- A state some run of the model reaches from the initial state. -/
 def Reach (c : Config) (s : State) : Prop := ∃ history, Run c (initial c) history s
@@ -66,30 +64,11 @@ theorem take_cons (s : State) (source : Port) (b : Bytes) (bs : List Bytes) :
 
 /-! ## What `NetworkRuns` leaves out of a row -/
 
-/-- A released row keeps its base due time. -/
-theorem keepOf_base {c : Config} {t : Time} {h k : Held} (e : keepOf c t h = some k) :
-    k.baseDue = h.baseDue := by
-  rcases release_cases c t h with ⟨_, _, r⟩ | ⟨_, _, r⟩ | ⟨_, _, r⟩ | ⟨_, _, _, r⟩ <;>
-    simp only [keepOf, r, Option.some.injEq, reduceCtorEq] at e <;> rw [← e]
-
-/-- A row that is due, or held by its windows at `t`, is kept as it is and
-no note is written for it. -/
-theorem kept_same {c : Config} {t : Time} {h : Held}
-    (hold : h.due = none → condition c t h.packet.source h.target = .hold) :
-    keepOf c t h = some h ∧ noteOf c t h = none := by
-  rcases release_cases c t h with ⟨_, _, r⟩ | ⟨w, cd, _⟩ | ⟨_, _, r⟩ | ⟨w, _, cd, _⟩
-  · simp [keepOf, noteOf, r]
-  · rw [hold w] at cd
-    cases cd
-  · simp [keepOf, noteOf, r]
-  · rw [hold w] at cd
-    cases cd
-
-/-- The links a kept packet crosses exist, and their delays give its base
-due time. -/
+/-- The links a kept packet crosses exist, and their delays give its due
+time. -/
 theorem fate_linked {s : State} {p : Packet} {h : Held} (hf : fate s p = .keep h) :
     ∃ a b, s.config.links[p.source]? = some a ∧ s.config.links[h.target]? = some b ∧
-      h.baseDue = p.accepted + a.delay + b.delay := by
+      h.due = p.accepted + a.delay + b.delay := by
   unfold fate at hf
   split at hf
   · cases hf
@@ -99,36 +78,30 @@ theorem fate_linked {s : State} {p : Packet} {h : Held} (hf : fate s p = .keep h
       · rename_i fromLink toLink hfrom hto
         split at hf
         · cases hf
-        · split at hf
-          · cases hf
-          · cases hf
-            exact ⟨fromLink, toLink, hfrom, hto, rfl⟩
+        · cases hf
+          exact ⟨fromLink, toLink, hfrom, hto, rfl⟩
       · cases hf
 
 /-! ## The invariant `NetworkRuns` does not have -/
 
 /-- What every reachable state keeps beyond `NetworkSpec.Good`: the counter
 has not reached its limit, and each row was taken no later than now, over two
-links that exist and give its base due time. -/
+links that exist and give its due time. -/
 structure Keeps (s : State) : Prop where
   room : s.taken < Limit
   linked : ∀ h ∈ s.held, h.packet.accepted ≤ s.now ∧ ∃ a b,
     s.config.links[h.packet.source]? = some a ∧ s.config.links[h.target]? = some b ∧
-    h.baseDue = h.packet.accepted + a.delay + b.delay
+    h.due = h.packet.accepted + a.delay + b.delay
 
 theorem keeps_initial (c : Config) : Keeps (initial c) :=
   ⟨by simp [initial, Limit], by simp [initial]⟩
 
 theorem keeps_advance {s : State} (k : Keeps s) (now : Time) :
-    Keeps (NetworkSpec.advance s now).1 := by
-  rw [NetworkSpec.advance_eq]
+    Keeps (NetworkSpec.advance s now) := by
   refine ⟨k.room, ?_⟩
-  intro x m
-  obtain ⟨h, mh, e⟩ := List.mem_filterMap.1 m
-  obtain ⟨p, t, _, _⟩ := keepOf_some e
-  obtain ⟨le, a, b, la, lb, base⟩ := k.linked h mh
-  rw [p, t, keepOf_base e]
-  exact ⟨Nat.le_trans le (Nat.le_max_left _ _), a, b, la, lb, base⟩
+  intro h m
+  obtain ⟨le, rest⟩ := k.linked h m
+  exact ⟨Nat.le_trans le (Nat.le_max_left _ _), rest⟩
 
 theorem keeps_arrive {s : State} (k : Keeps s) (source : Port) (bytes : Bytes)
     (room : s.taken + 1 < Limit) : Keeps (NetworkSpec.arrive s source bytes).1 := by
@@ -195,10 +168,6 @@ theorem keeps {c : Config} {s : State} (r : Reach c s) : Keeps s := by
 theorem within {x a b d L : Nat} (e : d = x + a + b) (ha : a < L) (hb : b < L) :
     d < x + 2 * L := by omega
 
-/-- A boundary not between two times is on the same side of both. -/
-theorem same_side {x t0 t : Nat} (le : t0 ≤ t) (h : x ≤ t0 ∨ t < x) :
-    (x ≤ t ↔ x ≤ t0) ∧ (t < x ↔ t0 < x) := by omega
-
 theorem good {c : Config} {s : State} (r : Reach c s) : Good c s := by
   obtain ⟨_, run⟩ := r
   exact run_good run
@@ -242,16 +211,11 @@ theorem filter_one (l : List Held) (h : Held) (m : h ∈ l)
         · exact q
       simp [e, ih m' d.2]
 
-/-- A row with no due time is one its windows hold now. -/
-theorem settled {c : Config} {s : State} (r : Reach c s) :
-    ∀ h ∈ s.held, h.due = none → condition c s.now h.packet.source h.target = .hold :=
-  (good r).waiting
-
 /-- Every row came from a port, was taken no later than now, and is due by
 its links within two delays of when it was taken. -/
 theorem timely {c : Config} {s : State} (valid : c.Valid) (r : Reach c s) :
     ∀ h ∈ s.held, h.packet.source < c.links.length ∧ h.packet.accepted ≤ s.now ∧
-      h.baseDue < h.packet.accepted + 2 * Limit := by
+      h.due < h.packet.accepted + 2 * Limit := by
   intro h m
   have cfg := (good r).config
   subst cfg
@@ -263,31 +227,15 @@ theorem timely {c : Config} {s : State} (valid : c.Valid) (r : Reach c s) :
 theorem taken_lt {c : Config} {s : State} (r : Reach c s) : s.taken < Limit :=
   (keeps r).room
 
-/-- Moving a reachable state's clock to its own time changes nothing and
-drops nothing. -/
-theorem advance_same {c : Config} {s : State} (r : Reach c s) :
-    NetworkSpec.advance s s.now = (s, []) := by
-  have g := good r
-  have all : ∀ l : List Held,
-      (∀ h ∈ l, h.due = none → condition s.config s.now h.packet.source h.target = .hold) →
-      l.filterMap (keepOf s.config s.now) = l ∧ l.filterMap (noteOf s.config s.now) = [] := by
-    intro l
-    induction l with
-    | nil => intro _; exact ⟨rfl, rfl⟩
-    | cons x l ih =>
-      intro hold
-      obtain ⟨e1, e2⟩ := kept_same (hold x (by simp))
-      obtain ⟨i1, i2⟩ := ih (fun h m => hold h (List.mem_cons_of_mem _ m))
-      simp only [List.filterMap_cons, e1, e2, i1, i2, and_self]
-  obtain ⟨e1, e2⟩ := all s.held (by rw [g.config]; exact g.waiting)
-  rw [NetworkSpec.advance_eq, Nat.max_self, e1, e2]
-  simp
+/-- Moving a reachable state's clock to its own time changes nothing. -/
+theorem advance_same (s : State) : NetworkSpec.advance s s.now = s := by
+  simp [NetworkSpec.advance]
 
 /-- The state after the clock moves is one a step with no packets reaches. -/
 theorem advance {c : Config} {s : State} (r : Reach c s) (now : Time) :
-    Reach c (NetworkSpec.advance s now).1 := by
+    Reach c (NetworkSpec.advance s now) := by
   obtain ⟨history, run⟩ := r
-  have e : (step s now 0 []).1 = (NetworkSpec.advance s now).1 := by
+  have e : (step s now 0 []).1 = NetworkSpec.advance s now := by
     unfold step
     dsimp only
     split <;> rfl
@@ -298,7 +246,7 @@ theorem advance {c : Config} {s : State} (r : Reach c s) (now : Time) :
 theorem arrive {c : Config} {s : State} (r : Reach c s) (source : Port) (bytes : Bytes)
     (attached : source < c.links.length) (room : s.taken + 1 < Limit) :
     Reach c (NetworkSpec.arrive s source bytes).1 := by
-  have same := advance_same r
+  have same := advance_same s
   have cfg := (good r).config
   obtain ⟨history, run⟩ := r
   have e : (step s s.now source [bytes]).1 = (NetworkSpec.arrive s source bytes).1 := by
@@ -314,66 +262,13 @@ theorem next {c : Config} {s : State} (r : Reach c s) (port : Port) :
   obtain ⟨history, run⟩ := r
   exact ⟨_, Run.append (a := .next port) (o := .pulled (NetworkSpec.next s port).2) run rfl⟩
 
-/-- Between two times with no window start or stop of a pair after the first
-and up to the second, the pair's windows do the same and their next start or
-stop is the same. -/
-theorem steady (ws : List Window) (t0 t : Nat) (le : t0 ≤ t)
-    (clear : ∀ b, nextBoundary ws t0 = some b → t < b) :
-    (∀ w ∈ ws, live w t = live w t0) ∧ nextBoundary ws t = nextBoundary ws t0 := by
-  have key : ∀ r, IsNext (bounds ws) t0 r → (∀ b, r = some b → t < b) →
-      (∀ x ∈ bounds ws, x ≤ t0 ∨ t < x) ∧ IsNext (bounds ws) t r := by
-    intro r
-    cases r with
-    | none =>
-      intro all _
-      exact ⟨fun x mx => .inl (all x mx), fun x mx => Nat.le_trans (all x mx) le⟩
-    | some m =>
-      intro ⟨mm, _, least⟩ far
-      have tm := far m rfl
-      refine ⟨fun x mx => ?_, mm, tm, fun x mx lt => least x mx (by omega)⟩
-      by_cases q : x ≤ t0
-      · exact .inl q
-      · have := least x mx (by omega)
-        exact .inr (by omega)
-  have found := isNext_fold t0 (bounds ws)
-  rw [← nextBoundary_flat] at found
-  obtain ⟨apart, isNext⟩ := key _ found clear
-  refine ⟨fun w mw => ?_, nextBoundary_iff ws t _ isNext⟩
-  have start := (same_side le (apart w.start (List.mem_flatMap.2 ⟨w, mw, by simp⟩))).1
-  unfold live
-  cases hs : w.stop with
-  | none => simp [start]
-  | some stop =>
-    have stops := (same_side le (apart stop (List.mem_flatMap.2 ⟨w, mw, by simp [hs]⟩))).2
-    simp [start, stops]
-
-#print axioms take_drops
-#print axioms take_cons
-#print axioms good
-#print axioms bounded
-#print axioms sorted
-#print axioms distinct
-#print axioms filter_one
-#print axioms settled
-#print axioms timely
-#print axioms taken_lt
-#print axioms advance_same
-#print axioms advance
-#print axioms arrive
-#print axioms next
-#print axioms steady
-
 end NetReach
 
 namespace NetModel
 
-/-- The model's rows for port `t` that have a due time. -/
+/-- The model's rows for port `t`, in order. -/
 def dueOf (s : NetworkSpec.State) (t : Nat) : List NetworkSpec.Held :=
-  s.held.filter (fun h => h.target == t && h.due.isSome)
-
-/-- The model's rows a window holds from port `f` to port `t`, in order. -/
-def heldOf (s : NetworkSpec.State) (f t : Nat) : List NetworkSpec.Held :=
-  s.held.filter (fun h => h.due.isNone && h.packet.source == f && h.target == t)
+  s.held.filter (fun h => h.target == t)
 
 end NetModel
 
@@ -402,43 +297,22 @@ theorem fate_no_far (s : State) (p : NetworkSpec.Packet) (a : Address) (t : Port
   simp only [hd, hr, hl]
   cases s.config.links[p.source]? <;> rfl
 
-theorem fate_condition (s : State) (p : NetworkSpec.Packet) (a : Address) (t : Port) (near far : Link)
-    (hd : destination p.bytes = some a) (hr : route s.config.routes a = some t)
-    (hn : s.config.links[p.source]? = some near) (hf : s.config.links[t]? = some far)
-    (hc : condition s.config s.now p.source t = .drop) : fate s p = .drop .condition := by
-  simp [fate, hd, hr, hn, hf, hc]
-
 theorem fate_full (s : State) (p : NetworkSpec.Packet) (a : Address) (t : Port) (near far : Link)
     (hd : destination p.bytes = some a) (hr : route s.config.routes a = some t)
     (hn : s.config.links[p.source]? = some near) (hf : s.config.links[t]? = some far)
-    (hc : condition s.config s.now p.source t ≠ .drop) (hfull : far.holds ≤ occupancy s t) :
-    fate s p = .drop .full := by
-  unfold fate
-  simp only [hd, hr, hn, hf]
-  cases he : condition s.config s.now p.source t with
-  | drop => exact absurd he hc
-  | «open» e => simp [hfull]
-  | hold => simp [hfull]
+    (hfull : far.holds ≤ occupancy s t) : fate s p = .drop .full := by
+  simp [fate, hd, hr, hn, hf, hfull]
 
-theorem fate_open (s : State) (p : NetworkSpec.Packet) (a : Address) (t : Port) (near far : Link)
-    (e : Nat)
+theorem fate_room (s : State) (p : NetworkSpec.Packet) (a : Address) (t : Port) (near far : Link)
     (hd : destination p.bytes = some a) (hr : route s.config.routes a = some t)
     (hn : s.config.links[p.source]? = some near) (hf : s.config.links[t]? = some far)
-    (hc : condition s.config s.now p.source t = .open e) (hroom : occupancy s t < far.holds) :
-    fate s p = .keep ⟨p, t, p.accepted + near.delay + far.delay,
-      some (p.accepted + near.delay + far.delay + e)⟩ := by
+    (hroom : occupancy s t < far.holds) :
+    fate s p = .keep ⟨p, t, p.accepted + near.delay + far.delay⟩ := by
   have : ¬ far.holds ≤ occupancy s t := by omega
-  simp [fate, hd, hr, hn, hf, hc, this]
+  simp [fate, hd, hr, hn, hf, this]
 
-theorem fate_hold (s : State) (p : NetworkSpec.Packet) (a : Address) (t : Port) (near far : Link)
-    (hd : destination p.bytes = some a) (hr : route s.config.routes a = some t)
-    (hn : s.config.links[p.source]? = some near) (hf : s.config.links[t]? = some far)
-    (hc : condition s.config s.now p.source t = .hold) (hroom : occupancy s t < far.holds) :
-    fate s p = .keep ⟨p, t, p.accepted + near.delay + far.delay, none⟩ := by
-  have : ¬ far.holds ≤ occupancy s t := by omega
-  simp [fate, hd, hr, hn, hf, hc, this]
+/-! ## Rows of the model, by port -/
 
-/-! ## Rows of the model, by port and by pair -/
 
 theorem occupancy_snoc {s s' : State} {h : Held} (hh : s'.held = s.held ++ [h]) (t : Nat) :
     occupancy s' t = occupancy s t + if h.target = t then 1 else 0 := by
@@ -447,50 +321,10 @@ theorem occupancy_snoc {s s' : State} {h : Held} (hh : s'.held = s.held ++ [h]) 
   by_cases ht : h.target = t <;> simp [ht]
 
 theorem dueOf_snoc {s s' : State} {h : Held} (hh : s'.held = s.held ++ [h]) (t : Nat) :
-    dueOf s' t = dueOf s t ++ if h.target = t ∧ h.due.isSome then [h] else [] := by
+    dueOf s' t = dueOf s t ++ if h.target = t then [h] else [] := by
   unfold dueOf
   rw [hh, List.filter_append]
-  by_cases ht : h.target = t <;> by_cases hd : h.due.isSome <;> simp [ht, hd]
-
-theorem heldOf_snoc {s s' : State} {h : Held} (hh : s'.held = s.held ++ [h]) (f t : Nat) :
-    heldOf s' f t = heldOf s f t ++
-      if h.due = none ∧ h.packet.source = f ∧ h.target = t then [h] else [] := by
-  unfold heldOf
-  rw [hh, List.filter_append]
-  by_cases hd : h.due = none <;> by_cases hf : h.packet.source = f <;>
-    by_cases ht : h.target = t <;> simp [hd, hf, ht]
-
-theorem filter_length_le {α : Type} (p q : α → Bool) (imp : ∀ a, p a = true → q a = true) :
-    ∀ l : List α, (l.filter p).length ≤ (l.filter q).length := by
-  intro l
-  induction l with
-  | nil => simp
-  | cons a l ih =>
-    simp only [List.filter_cons]
-    by_cases hp : p a = true
-    · rw [iteT hp, iteT (imp a hp)]
-      simp only [List.length_cons]
-      omega
-    · rw [iteF hp]
-      split
-      · simp only [List.length_cons]; omega
-      · exact ih
-
-/-- The rows with a due time at a port are among the rows the port holds. -/
-theorem dueOf_le (s : State) (t : Nat) : (dueOf s t).length ≤ occupancy s t := by
-  unfold dueOf occupancy
-  apply filter_length_le
-  intro a ha
-  simp only [Bool.and_eq_true] at ha
-  exact ha.1
-
-/-- The rows a window holds for a port are among the rows the port holds. -/
-theorem heldOf_le (s : State) (f t : Nat) : (heldOf s f t).length ≤ occupancy s t := by
-  unfold heldOf occupancy
-  apply filter_length_le
-  intro a ha
-  simp only [Bool.and_eq_true] at ha
-  exact ha.2
+  by_cases ht : h.target = t <;> simp [ht]
 
 /-! ## The spec's `arrive`, by fate -/
 
@@ -520,32 +354,7 @@ namespace NetRefines
 
 open NetModel
 
-/-! ## The spec's step, by whether the port has a link -/
-
-/-- At a port with a link, a step moves the clock, then takes the batch. -/
-theorem step_attached (s : NetworkSpec.State) (now : Nat) (source : Nat)
-    (packets : List NetworkSpec.Bytes) (h : source < s.config.links.length) :
-    NetworkSpec.step s now source packets =
-      ((NetworkSpec.take (NetworkSpec.advance s now).1 source packets []).1,
-        ⟨true,
-          (NetworkSpec.advance s now).2 ++
-            (NetworkSpec.take (NetworkSpec.advance s now).1 source packets []).2.1,
-          (NetworkSpec.take (NetworkSpec.advance s now).1 source packets []).2.2,
-          NetworkSpec.wake (NetworkSpec.take (NetworkSpec.advance s now).1 source packets []).1⟩) := by
-  unfold NetworkSpec.step
-  simp only [h, ↓reduceIte]
-  rw [NetReach.take_drops]
-
-/-- At a port with no link, a step moves the clock and refuses every packet.
-The port does not appear in the result. -/
-theorem step_unattached (s : NetworkSpec.State) (now : Nat) (source : Nat)
-    (packets : List NetworkSpec.Bytes) (h : ¬ source < s.config.links.length) :
-    NetworkSpec.step s now source packets =
-      ((NetworkSpec.advance s now).1,
-        ⟨false, (NetworkSpec.advance s now).2, packets,
-          NetworkSpec.wake (NetworkSpec.advance s now).1⟩) := by
-  unfold NetworkSpec.step
-  simp only [h, ↓reduceIte]
+/-! ## The spec's pull at a port with no link -/
 
 /-- At a port with no link, a pull gives nothing and changes nothing. -/
 theorem next_unattached (s : NetworkSpec.State) (port : Nat)

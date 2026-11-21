@@ -16,19 +16,11 @@ package networkProofs where
 
 @[default_target] lean_lib NetHeader
 
-@[default_target] lean_lib NetSorted
-
 @[default_target] lean_lib NetLookup
 
 @[default_target] lean_lib NetRouteFacts
 
 @[default_target] lean_lib NetLookupBuild
-
-@[default_target] lean_lib NetTimeFacts
-
-@[default_target] lean_lib NetTimeline
-
-@[default_target] lean_lib NetTimelineBuild
 
 @[default_target] lean_lib NetSetup
 
@@ -55,15 +47,5 @@ package networkProofs where
 @[default_target] lean_lib NetFate
 
 @[default_target] lean_lib NetTake
-
-@[default_target] lean_lib NetAdvanceModel
-
-@[default_target] lean_lib NetRelease
-
-@[default_target] lean_lib NetMid
-
-@[default_target] lean_lib NetSettle
-
-@[default_target] lean_lib NetAdvance
 
 @[default_target] lean_lib NetRefines

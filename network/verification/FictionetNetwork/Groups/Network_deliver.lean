@@ -2,12 +2,13 @@
 module
 public import Aeneas
 public import FictionetNetwork.Groups.heap_earlier
-public import FictionetNetwork.Groups.U128_Insts_Fictionet_networkHeapBefore_before
 public import FictionetNetwork.Groups.heap_Ranked
-public import FictionetNetwork.Groups.Delivery
 public import FictionetNetwork.Groups.Due
-public import FictionetNetwork.Groups.Lane
-public import FictionetNetwork.Groups.lookup_Node
+public import FictionetNetwork.Groups.Delivery
+public import FictionetNetwork.Groups.Due_Insts_Fictionet_networkHeapBefore_before
+public import FictionetNetwork.Groups.lookup_Routing
+public import FictionetNetwork.Groups.setup_Config_impl_ports
+public import FictionetNetwork.Groups.first_due
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -25,81 +26,102 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_network
-/-- [fictionet_network::{fictionet_network::Network<P>}::deliver]:
+/-- [fictionet_network::{fictionet_network::Network<M, Clause0_Packet, Clause0_Links, Clause0_Gateways, Clause0_Routes, Clause0_Nodes, Clause0_Rows, Clause0_Lanes, Clause0_Order, Clause0_Places, Clause0_Times>}::deliver]:
     Source: 'network/src/lib.rs' -/
 def Network.deliver
-  {P : Type _} (self : Network P) (port : Std.Usize) :
-  Result ((Option (Delivery P)) × (Network P))
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Links : Type _}
+  {Clause0_Gateways : Type _} {Clause0_Routes : Type _} {Clause0_Nodes :
+  Type _} {Clause0_Rows : Type _} {Clause0_Lanes : Type _} {Clause0_Order :
+  Type _} {Clause0_Places : Type _} {Clause0_Times : Type _} (MemoryInst :
+  Memory M Clause0_Packet Clause0_Links Clause0_Gateways Clause0_Routes
+  Clause0_Nodes Clause0_Rows Clause0_Lanes Clause0_Order Clause0_Places
+  Clause0_Times)
+  (self : Network M Clause0_Packet Clause0_Links Clause0_Gateways
+  Clause0_Routes Clause0_Nodes Clause0_Rows Clause0_Lanes Clause0_Order
+  Clause0_Places Clause0_Times) (port : Std.Usize) :
+  Result ((Option (Delivery Clause0_Packet)) × (Network M Clause0_Packet
+    Clause0_Links Clause0_Gateways Clause0_Routes Clause0_Nodes Clause0_Rows
+    Clause0_Lanes Clause0_Order Clause0_Places Clause0_Times))
   := do
-  let i := alloc.vec.Vec.len self.lanes
+  let i ← setup.Config.impl.ports MemoryInst self.config
   if port >= i
   then ok (none, self)
   else
     let i1 := self.now
     let now ← lift (core.convert.num.FromU128U64.from i1)
-    let (lane, index_mut_back) ←
-      alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice (Lane P))
-        self.lanes port
+    let (lanes, as_mut_back) ←
+      MemoryInst.coreconvertAsMutSelf_LanesSliceLaneInst.as_mut self.lanes
+    let (lane, index_mut_back) ← Slice.index_mut_usize lanes port
     if lane.scheduled = 0#usize
-    then let v := index_mut_back lane
-         ok (none, { self with lanes := v })
+    then
+      let lanes1 := index_mut_back lane
+      let t := as_mut_back lanes1
+      ok (none, { self with lanes := t })
     else
-      let o ←
-        alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (Option (Due
-          P))) lane.rows 0#usize
+      let (rows, as_mut_back1) ←
+        MemoryInst.coreconvertAsMutSelf_RowsSliceOptionDueInst.as_mut lane.rows
+      let o ← first_due rows
       match o with
       | none =>
-        let v := index_mut_back lane
-        ok (none, { self with lanes := v })
-      | some first =>
-        if now < first.deadline
-        then let v := index_mut_back lane
-             ok (none, { self with lanes := v })
+        let t := as_mut_back1 rows
+        let lanes1 := index_mut_back { lane with rows := t }
+        let t1 := as_mut_back lanes1
+        ok (none, { self with lanes := t1 })
+      | some due =>
+        if now < due
+        then
+          let t := as_mut_back1 rows
+          let lanes1 := index_mut_back { lane with rows := t }
+          let t1 := as_mut_back lanes1
+          ok (none, { self with lanes := t1 })
         else
-          let (s, deref_mut_back) ← lift (alloc.vec.Vec.deref_mut lane.rows)
-          let (o1, s1) ←
-            heap.pop (Due.Insts.Fictionet_networkHeapBefore P) s lane.scheduled
+          let (o1, rows1) ←
+            heap.pop (Due.Insts.Fictionet_networkHeapBefore Clause0_Packet)
+              rows lane.scheduled
           match o1 with
           | none =>
-            let v := deref_mut_back s1
-            let v1 := index_mut_back { lane with rows := v }
-            ok (none, { self with lanes := v1 })
+            let t := as_mut_back1 rows1
+            let lanes1 := index_mut_back { lane with rows := t }
+            let t1 := as_mut_back lanes1
+            ok (none, { self with lanes := t1 })
           | some row =>
+            let first ←
+              if lane.scheduled = 1#usize
+              then ok none
+              else first_due rows1
             let i2 ← lane.scheduled - 1#usize
-            let i3 ← lane.held - 1#u64
-            let (v, first1) ←
-              if i2 = 0#usize
-              then let v1 := deref_mut_back s1
-                   ok (v1, none)
-              else
-                do
-                let v1 := deref_mut_back s1
-                let o2 ←
-                  alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice
-                    (Option (Due P))) v1 0#usize
-                let o3 ←
-                  match o2 with
-                  | none => ok none
-                  | some first2 => ok (some first2.deadline)
-                ok (v1, o3)
             let r ←
-              match first1 with
+              match first with
               | none =>
-                heap.Ranked.clear core.marker.CopyU128
-                  U128.Insts.Fictionet_networkHeapBefore self.firsts port
-              | some due =>
-                heap.Ranked.set core.marker.CopyU128
-                  U128.Insts.Fictionet_networkHeapBefore self.firsts port due
-            let i4 ← self.held - 1#u64
-            let i5 ← self.delivered + 1#u64
-            let v1 := index_mut_back { rows := v, scheduled := i2, held := i3 }
+                heap.Ranked.clear
+                  MemoryInst.coreconvertAsRefSelf_OrderSliceUsizeInst
+                  MemoryInst.coreconvertAsMutSelf_OrderSliceUsizeInst
+                  MemoryInst.coreconvertAsRefSelf_PlacesSliceOptionUsizeInst
+                  MemoryInst.coreconvertAsMutSelf_PlacesSliceOptionUsizeInst
+                  MemoryInst.coreconvertAsRefSelf_TimesSliceOptionU128Inst
+                  MemoryInst.coreconvertAsMutSelf_TimesSliceOptionU128Inst
+                  self.firsts port
+              | some due1 =>
+                heap.Ranked.set
+                  MemoryInst.coreconvertAsRefSelf_OrderSliceUsizeInst
+                  MemoryInst.coreconvertAsMutSelf_OrderSliceUsizeInst
+                  MemoryInst.coreconvertAsRefSelf_PlacesSliceOptionUsizeInst
+                  MemoryInst.coreconvertAsMutSelf_PlacesSliceOptionUsizeInst
+                  MemoryInst.coreconvertAsRefSelf_TimesSliceOptionU128Inst
+                  MemoryInst.coreconvertAsMutSelf_TimesSliceOptionU128Inst
+                  self.firsts port due1
+            let i3 ← self.held - 1#u64
+            let i4 ← self.delivered + 1#u64
+            let t := as_mut_back1 rows1
+            let lanes1 := index_mut_back { rows := t, scheduled := i2 }
+            let t1 := as_mut_back lanes1
             ok (some
               {
                 source := row.source,
                 ordinal := row.ordinal,
                 packet := row.packet
               },
-              { self with lanes := v1, firsts := r, held := i4, delivered := i5
+              { self with lanes := t1, firsts := r, held := i3, delivered := i4
               })
 
 end fictionet_network

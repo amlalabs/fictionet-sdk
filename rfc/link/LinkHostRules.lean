@@ -27,7 +27,8 @@ a disabled interface does. Names are relative to `Link`.
 | RFC 4861 7.2.2; RFC 4291 2.5.2 | Address resolution is never performed on a multicast address, and the unspecified address is no neighbor's | `Nd.unspecified`, `Nd.resolvableHop` |
 | RFC 4861 11.2; RFC 4862 5.5.3; RFC 8200 4; RFC 4302 3.4; RFC 4303 3.4 | A received ND packet is authenticated exactly when the security provider opened AH or ESP protection in its actual Next Header chain | `Nd.Opened` |
 | RFC 4862 5.4.5 | An interface whose IP operation is disabled sends no IP packet and silently drops every IP packet received | `Nd.IpDisabled` |
-| RFC 1122 2.3.3, 2.4; RFC 894; RFC 2464 3 | A received RFC 894 frame of type 0800 goes to IP as IPv4, and one of type 86DD as IPv6, with its data whole; the receive interface to IP carries whether the frame was addressed to a link-layer broadcast address | `Eth.cast`, `Eth.HandsUp` (`StackBoundary.IpInput`) |
+| IEEE 802.3 4.2.4.1.1, 4.2.9 | A station recognizes and accepts a frame whose destination is its individual address, the broadcast address or a group address it has activated, every valid frame in promiscuous receive mode, and no other | `Eth.Recognition`, `Eth.Recognition.Recognizes` |
+| RFC 1122 2.3.3, 2.4; RFC 894; RFC 2464 3; IEEE 802.3 4.2.4.1.1 | A received RFC 894 frame the station recognizes, of type 0800, goes to IP as IPv4, and one of type 86DD as IPv6, with its data whole; the receive interface to IP carries whether the frame was addressed to a link-layer broadcast address; a frame the station does not recognize goes nowhere | `Eth.cast`, `Eth.HandsUp` (`StackBoundary.IpInput`) |
 | RFC 826, Packet Generation; RFC 894; RFC 1122 2.3.3, 2.4 | An IPv4 datagram IP sends goes out in an RFC 894 frame to the hardware address the table gives its next hop, or the station broadcasts the ARP request for the next hop; no unreachable report | `Eth.SendsIpv4` |
 | RFC 1122 2.4 | The send interface from IP includes the TOS field | `Eth.SendsIpv4` (`StackBoundary.Frame.tos`) |
 
@@ -242,6 +243,122 @@ def EthReplyEncodes (st : Station) (chk : OptionalChecks) (tbl tbl' : Table)
 
 end Arp
 
+/-! ## Address recognition (IEEE 802.3 clauses 4.2.4.1.1 and 4.2.9)
+
+Which received frames are the station's. IEEE Std 802.3-2012 clause
+4.2.4.1.1, verbatim:
+
+   4.2.4.1.1 Address recognition
+
+   The CSMA/CD MAC sublayer is capable of recognizing individual and group addresses.
+
+      a)    Individual Addresses. The CSMA/CD MAC sublayer recognizes and accepts any frame whose DA
+            field contains the individual address of the station.
+      b)    Group Addresses. The CSMA/CD MAC sublayer recognizes and accepts any frame whose DA field
+            contains the Broadcast address.
+
+   The CSMA/CD MAC sublayer is capable of activating some number of group addresses as specified by
+   higher layers. The CSMA/CD MAC sublayer recognizes and accepts any frame whose Destination Address
+   field contains an active group address. An active group address may be deactivated.
+
+   The MAC sublayer may also provide the capability of operating in the promiscuous receive mode. In this
+   mode of operation, the MAC sublayer recognizes and accepts all valid frames, regardless of their
+   Destination Address field values.
+
+IEEE Std 802.3-2012 clause 4.2.9 (Frame reception), verbatim: the frame is
+disassembled and passed on only when its destination is recognized,
+
+   receiveSucceeding := LayerMgmtRecognizeAddress(destinationField);
+   if receiveSucceeding then
+       begin {Disassemble MAC frame}
+
+and the function says what is recognized:
+
+   function LayerMgmtRecognizeAddress(address: AddressValue): Boolean;
+   begin
+      if {promiscuous receive enabled} then LayerMgmtRecognizeAddress := true;
+      if address = ... {MAC station address} then LayerMgmtRecognizeAddress := true;
+      if address = ... {Broadcast address} then LayerMgmtRecognizeAddress := true;
+      if address = ... {One of the addresses on the multicast list and multicast reception is enabled} then
+                                                  LayerMgmtRecognizeAddress := true;
+      LayerMgmtRecognizeAddress := false
+   end; {LayerMgmtRecognizeAddress}
+-/
+
+namespace Eth
+
+/-- What a station's MAC recognizes (IEEE 802.3 clause 4.2.4.1.1): its
+individual address, the group addresses higher layers have activated (the
+multicast list while multicast reception is enabled), and whether it
+operates in the promiscuous receive mode the MAC "may also provide". -/
+structure Recognition where
+  /-- "the individual address of the station". -/
+  station : Mac
+  /-- An individual address: its I/G bit is clear (clause 3.2.3 b)). -/
+  station_individual : isGroup station = false
+  /-- The active group addresses: higher layers activate them, and one "may
+  be deactivated". -/
+  active : Mac → Bool
+  /-- Each is a group address (clause 3.2.3 b)). -/
+  active_group : ∀ m, active m = true → isGroup m = true
+  /-- Whether promiscuous receive mode is enabled. -/
+  promiscuous : Bool
+
+/-- IEEE 802.3 clause 4.2.4.1.1: the MAC recognizes and accepts a frame
+whose destination address is `dst`. -/
+def Recognition.Recognizes (r : Recognition) (dst : Mac) : Prop :=
+  r.promiscuous = true ∨ dst = r.station ∨ dst = broadcast ∨ r.active dst = true
+
+instance (r : Recognition) (dst : Mac) : Decidable (r.Recognizes dst) := by
+  unfold Recognition.Recognizes
+  infer_instance
+
+/-- a) The station's individual address is recognized. -/
+theorem Recognition.recognizes_station (r : Recognition) : r.Recognizes r.station :=
+  .inr (.inl rfl)
+
+/-- b) The broadcast address is recognized. -/
+theorem Recognition.recognizes_broadcast (r : Recognition) : r.Recognizes broadcast :=
+  .inr (.inr (.inl rfl))
+
+/-- An active group address is recognized. -/
+theorem Recognition.recognizes_active (r : Recognition) {m : Mac} (h : r.active m = true) :
+    r.Recognizes m :=
+  .inr (.inr (.inr h))
+
+/-- In promiscuous receive mode every frame is recognized. -/
+theorem Recognition.recognizes_promiscuous (r : Recognition) (h : r.promiscuous = true)
+    (dst : Mac) : r.Recognizes dst :=
+  .inl h
+
+/-- Out of promiscuous mode, nothing else is: not another station's
+individual address, nor a group address that is not active. -/
+theorem Recognition.not_recognizes (r : Recognition) {dst : Mac} (hp : r.promiscuous = false)
+    (hs : dst ≠ r.station) (hb : dst ≠ broadcast) (ha : r.active dst = false) :
+    ¬ r.Recognizes dst := by
+  rintro (h | h | h | h)
+  · rw [hp] at h; exact Bool.noConfusion h
+  · exact hs h
+  · exact hb h
+  · rw [ha] at h; exact Bool.noConfusion h
+
+theorem isGroup_broadcast : isGroup broadcast = true := by decide
+
+/-- Out of promiscuous mode, the one individual address recognized is the
+station's own. -/
+theorem Recognition.recognizes_individual (r : Recognition) {dst : Mac}
+    (hp : r.promiscuous = false) (hi : isGroup dst = false) :
+    r.Recognizes dst ↔ dst = r.station := by
+  constructor
+  · rintro (h | h | h | h)
+    · rw [hp] at h; exact Bool.noConfusion h
+    · exact h
+    · subst h; rw [isGroup_broadcast] at hi; exact Bool.noConfusion hi
+    · rw [r.active_group dst h] at hi; exact Bool.noConfusion hi
+  · rintro rfl; exact r.recognizes_station
+
+end Eth
+
 /-! ## What the link hands IP (RFC 1122 2.3.3, 2.4; RFC 894; RFC 2464)
 
 What crosses from the link to IP is the shared boundary record
@@ -296,19 +413,19 @@ def cast (dst : Mac) : StackBoundary.LinkCast :=
   else if isGroup dst then .multicast
   else .unicast
 
-/-- What the link hands IP for a received frame, when it hands IP anything.
-A type frame of type 0800 carries an IPv4 datagram and one of type 86DD an
-IPv6 packet (RFC 894; RFC 2464 section 3); IP gets the frame's data whole,
-pad included, since the pad "is not part of the IP packet and is not
-included in the total length field of the IP header" and only IP can tell
-it apart (`Frame.client`). The IPv4 input carries the destination's class;
-the IPv6 input whether it was addressed to a group address, broadcast
+/-- What the link hands IP for a frame the station recognizes, when it hands
+IP anything. A type frame of type 0800 carries an IPv4 datagram and one of
+type 86DD an IPv6 packet (RFC 894; RFC 2464 section 3); IP gets the frame's
+data whole, pad included, since the pad "is not part of the IP packet and is
+not included in the total length field of the IP header" and only IP can
+tell it apart (`Frame.client`). The IPv4 input carries the destination's
+class; the IPv6 input whether it was addressed to a group address, broadcast
 included (RFC 1122 section 2.4; RFC 4443 2.4 (e.4), (e.5) treat link
 multicast and link broadcast alike). An RFC 1042 packet holding an IPv4
 datagram (`snapClient`) is one a host "SHOULD be able to receive" (RFC 1122
 section 2.3.3): it may go to IP, as the same input. Nothing else is an IP
 packet, and nothing else goes to IP. -/
-def HandsUp (f : Frame) (out : Option (StackBoundary.IpInput Bytes)) : Prop :=
+def HandsUpClient (f : Frame) (out : Option (StackBoundary.IpInput Bytes)) : Prop :=
   match f.payload with
   | .typed etherType data =>
     if etherType = etherTypeIPv4 then out = some (.ipv4 data (cast f.dst))
@@ -321,19 +438,41 @@ def HandsUp (f : Frame) (out : Option (StackBoundary.IpInput Bytes)) : Prop :=
       else out = none
     | none => out = none
 
+/-- What the link hands IP for a received frame, at the station `r`: only a
+frame `r` recognizes is the station's (IEEE 802.3 clauses 4.2.4.1.1 and
+4.2.9, at `Recognition`), and it goes to IP as `HandsUpClient` says; any
+other goes nowhere. -/
+def HandsUp (r : Recognition) (f : Frame) (out : Option (StackBoundary.IpInput Bytes)) : Prop :=
+  if r.Recognizes f.dst then HandsUpClient f out else out = none
+
+/-- A frame the station does not recognize goes nowhere. -/
+theorem HandsUp.unrecognized {r : Recognition} {f : Frame}
+    {out : Option (StackBoundary.IpInput Bytes)} (h : HandsUp r f out) (hn : ¬ r.Recognizes f.dst) :
+    out = none := by
+  unfold HandsUp at h
+  simpa only [hn, ↓reduceIte] using h
+
 /-- The allowed hand-ups with the SHOULD of RFC 1122 section 2.3.3: an
-RFC 1042 packet holding an IPv4 datagram goes to IP. -/
-def HandsUpRecommended (f : Frame) (out : Option (StackBoundary.IpInput Bytes)) : Prop :=
-  HandsUp f out ∧
-  ∀ llc data, f.payload = .llc llc → snapClient llc = some (etherTypeIPv4, data) →
-    out = some (.ipv4 data (cast f.dst))
+RFC 1042 packet holding an IPv4 datagram, in a frame the station
+recognizes, goes to IP. -/
+def HandsUpRecommended (r : Recognition) (f : Frame) (out : Option (StackBoundary.IpInput Bytes)) :
+    Prop :=
+  HandsUp r f out ∧
+  ∀ llc data, r.Recognizes f.dst → f.payload = .llc llc →
+    snapClient llc = some (etherTypeIPv4, data) → out = some (.ipv4 data (cast f.dst))
 
 /-- Every frame has exactly one recommended hand-up. -/
-theorem handsUpRecommended_unique {f : Frame} {a b : Option (StackBoundary.IpInput Bytes)}
-    (ha : HandsUpRecommended f a) (hb : HandsUpRecommended f b) : a = b := by
+theorem handsUpRecommended_unique {r : Recognition} {f : Frame}
+    {a b : Option (StackBoundary.IpInput Bytes)}
+    (ha : HandsUpRecommended r f a) (hb : HandsUpRecommended r f b) : a = b := by
   obtain ⟨ha, ra⟩ := ha
   obtain ⟨hb, rb⟩ := hb
   unfold HandsUp at ha hb
+  by_cases hr : r.Recognizes f.dst
+  swap
+  · simp only [hr, ↓reduceIte] at ha hb; rw [ha, hb]
+  simp only [hr, ↓reduceIte] at ha hb
+  unfold HandsUpClient at ha hb
   cases hp : f.payload with
   | typed etherType data =>
     rw [hp] at ha hb
@@ -355,7 +494,7 @@ theorem handsUpRecommended_unique {f : Frame} {a b : Option (StackBoundary.IpInp
       dsimp only at ha hb
       by_cases h4 : etherType = etherTypeIPv4
       · subst h4
-        rw [ra llc data hp hs, rb llc data hp hs]
+        rw [ra llc data hr hp hs, rb llc data hr hp hs]
       · simp only [h4, ↓reduceIte] at ha hb; rw [ha, hb]
 
 /-! ## What the link does with what IP sends (RFC 826, RFC 894; RFC 1122 2.3.2, 2.4)

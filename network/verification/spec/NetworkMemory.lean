@@ -59,7 +59,7 @@ width even for malformed or refused batches. -/
 theorem run_counters {c : Config} {history : List Entry} {last : State}
     (run : Run c (initial c) history last) :
     last.taken < Limit ∧ last.delivered < Limit ∧ last.drops.malformed < Limit ∧
-      last.drops.unrouted < Limit ∧ last.drops.full < Limit ∧ last.drops.condition < Limit := by
+      last.drops.unrouted < Limit ∧ last.drops.full < Limit := by
   have taken := run_taken_below run
   have counted := run_counted run
   unfold Accounted Counts.total at counted

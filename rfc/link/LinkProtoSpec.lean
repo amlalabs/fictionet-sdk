@@ -85,7 +85,7 @@ outside this wire specification, as described under Scope below.
 | RFC 4291 2.5.2, 2.7 | Assigned/proxied/DAD addresses are neither unspecified nor multicast; forwarded Redirect triggers have valid unicast sources | `Nd.Sender.WellFormed`, `Nd.Receiver.WellFormed`, `Nd.Encodes` |
 
 Sources:
-* IEEE 802.3 clause 3 (MAC frame and packet format: addresses, Length/Type,
+* IEEE Std 802.3-2012 clause 3 (MAC frame and packet format: addresses, Length/Type,
   MAC client data, pad, frame check sequence, frame size limits) and clause 4
   (MAC receive checks for frame size and Length/Type consistency).
 * IEEE 802.1Q-2014 clauses 6.9.1, 6.9.3 and 9.2 to 9.6, tables 9-1
@@ -297,46 +297,336 @@ def slice (b : Bytes) (i n : Nat) : Bytes := (b.drop i).take n
 
 /-! ## Part 1. Ethernet frames (IEEE 802.3 clause 3, IEEE 802.1Q clause 9) -/
 
--- IEEE 802.3 and IEEE 802.1Q are not held as text here (they are not
--- free): their rules below are stated from the clauses they cite, without
--- a verbatim copy. The RFC rules on Ethernet frames (RFC 894, RFC 1042 by
--- way of RFC 1122 section 2.3.3, RFC 2464, RFC 7042) are copied verbatim
--- where they are stated.
+-- The IEEE text above each rule here is quoted verbatim from IEEE Std
+-- 802.3-2012 (IEEE Standard for Ethernet, Section One) and IEEE Std
+-- 802.1Q-2014 (Bridges and Bridged Networks), each block naming its edition
+-- and clause; the RFC rules on Ethernet frames (RFC 894, RFC 1042 by way of
+-- RFC 1122 section 2.3.3, RFC 2464, RFC 7042) are copied verbatim where they
+-- are stated. The standards' page headers, page footers and footnotes are
+-- left out, and a word the printed page hyphenates across a line break is
+-- written whole.
+
+-- IEEE Std 802.3-2012 clause 3.1.1, verbatim:
+--
+-- 3.1.1 Packet format
+--
+-- Figure 3–1 shows the fields of a packet: the Preamble, Start Frame Delimiter (SFD), the addresses of the
+-- MAC frame’s destination and source, a length or type field to indicate the length or protocol type of the
+-- following field that contains the MAC client data, a field that contains padding if required, and the Frame
+-- Check Sequence (FCS) field containing a cyclic redundancy check value to detect errors in a received MAC
+-- frame. An Extension field is added, if required (for 1000 Mb/s half duplex operation only). Of these fields,
+-- all are of fixed size except for the MAC Client Data, Pad and Extension fields, which may contain an integer
+-- number of octets between the minimum and maximum values that are determined by the specific
+-- implementation of the MAC. See 4.4 for particular MAC parameters.
+--
+--                      7 OCTETS                      PREAMBLE
+--
+--                       1 OCTET                        SFD
+--
+--                      6 OCTETS                 DESTINATION ADDRESS
+--
+--                                                                                     PACKET
+--                      6 OCTETS                  SOURCE ADDRESS
+--                                                                                              OCTETS
+--
+--                                                                             FRAME
+--                      2 OCTETS                    LENGTH/TYPE                                 TRANSMITTED
+--                                                                                              TOP TO BOTTOM
+--           46 TO 1500 OR 1504                    MAC CLIENT DATA
+--           OR 1982 OCTETS
+--               (SEE 3.2.7)                            PAD
+--
+--                      4 OCTETS              FRAME CHECK SEQUENCE
+--
+--                                                   EXTENSION
+--
+--                             LSB                                             MSB
+--                                        0                                7
+--                                    b                                b
+--
+--                                               BITS
+--                                               TRANSMITTED
+--                                               LEFT TO RIGHT
+--
+--                                                Figure 3–1—Packet format
+--
+-- The minimum and maximum MAC frame size limits in 4.4 refer to that portion of the packet from the
+-- dEstination Address field through the Frame Check Sequence field, inclusive (i.e., the MAC frame).
+--
+-- Relative to Figure 3–1, the octets of a packet are transmitted from top to bottom, and the bits of each octet
+-- are transmitted from left to right.
+--
+-- IEEE Std 802.3-2012 clauses 3.2.3, 3.2.3.1 and 3.2.5, verbatim:
+--
+-- 3.2.3 Address fields
+--
+-- Each MAC frame shall contain two address fields: the Destination Address field and the Source Address
+-- field, in that order. The Destination Address field shall specify the destination addressee(s) for which the
+-- MAC frame is intended. The Source Address field shall identify the station from which the MAC frame was
+-- initiated. The representation of each address field shall be as follows (see Figure 3–3):
+--
+--    a)    Each address field shall be 48 bits in length.
+--    b)    The first bit (LSB) shall be used in the Destination Address field as an address type designation bit
+--          to identify the Destination Address either as an individual or as a group address. If this bit is 0, it
+--          shall indicate that the address field contains an individual address. If this bit is 1, it shall indicate that
+--          the address field contains a group address that identifies none, one or more, or all of the stations
+--          connected to the LAN. In the Source Address field, the first bit is reserved and set to 0.
+--    c)    The second bit shall be used to distinguish between locally or globally administered addresses. For
+--          globally administered (or U, universal) addresses, the bit is set to 0. If an address is to be assigned
+--          locally, this bit shall be set to 1. Note that for the broadcast address, this bit is also a 1.
+--    d)    Each octet of each address field shall be transmitted least significant bit first.
+--
+--                                        I/G            U/L                46-BIT ADDRESS
+--
+--                                               I/G = 0 INDIVIDUAL ADDRESS
+--                                               I/G = 1 GROUP ADDRESS
+--                                               U/L = 0 GLOBALLY ADMINISTERED ADDRESS
+--                                               U/L = 1 LOCALLY ADMINISTERED ADDRESS
+--
+--                                         Figure 3–3—Address field format
+--
+-- 3.2.3.1 Address designation
+--
+-- A MAC sublayer address is one of two types:
+--
+--    a)    Individual Address. The address associated with a particular station on the network.
+--    b)    Group Address. A multidestination address, associated with one or more stations on a given
+--          network. There are two kinds of multicast addresses:
+--          1) Multicast-Group Address. An address associated by higher-level convention with a group of
+--               logically related stations.
+--          2) Broadcast Address. A distinguished, predefined multicast address that always denotes the set of
+--               all stations on a given LAN.
+--
+-- All 1’s in the Destination Address field shall be predefined to be the Broadcast Address. This group shall be
+-- predefined for each communication medium to consist of all stations actively connected to that medium; it
+-- shall be used to broadcast to all the active stations on that medium. All stations shall be able to recognize the
+-- Broadcast Address. It is not necessary that a station be capable of generating the Broadcast Address.
+--
+-- The address space shall also be partitioned into locally administered and globally administered addresses.
+-- The nature of a body and the procedures by which it administers these global (U) addresses is beyond the
+-- scope of this standard.
+--
+-- 3.2.5 Source Address field
+--
+-- The Source Address field specifies the station sending the MAC frame. The Source Address field is not
+-- interpreted by the MAC sublayer.
+--
+-- IEEE Std 802.3-2012 clause 3.3, verbatim:
+--
+-- 3.3 Order of bit transmission
+--
+-- Each octet of the MAC frame, with the exception of the FCS, is transmitted least significant bit first.
 
 namespace Eth
 
 /-- A 48-bit MAC address, in the order its octets appear in the frame
-(IEEE 802.3 clause 3.2.3). -/
+(IEEE 802.3 clause 3.2.3 a)). -/
 abbrev Mac := Vector UInt8 6
 
 /-- The six octets at index `i` as an address. -/
 def macAt (b : Bytes) (i : Nat) : Mac := Vector.ofFn fun j => b.getD (i + j.val) 0
 
 /-- The I/G bit: the first bit transmitted, which is the least significant
-bit of the first octet (IEEE 802.3 clauses 3.2.3 a) and 3.3). Set means a
-group address. -/
+bit of the first octet (IEEE 802.3 clauses 3.2.3 b), d) and 3.3). Set means
+a group address. -/
 def isGroup (m : Mac) : Bool := m[0].toNat % 2 == 1
 
-/-- The U/L bit, the second bit transmitted (IEEE 802.3 clause 3.2.3 b)).
+/-- The U/L bit, the second bit transmitted (IEEE 802.3 clause 3.2.3 c)).
 Set means a locally administered address. -/
 def isLocal (m : Mac) : Bool := m[0].toNat / 2 % 2 == 1
 
-/-- The broadcast address: all ones (IEEE 802.3 clause 3.2.3 c)). -/
+/-- The broadcast address: all ones (IEEE 802.3 clause 3.2.3.1). -/
 def broadcast : Mac := Vector.replicate 6 0xFF
 
-/-- IEEE 802.3 clause 3.2.6: Length/Type values up to and including
-maxValidFrame (1500) are a length. -/
+-- IEEE Std 802.3-2012 clause 3.2.6, verbatim:
+--
+-- 3.2.6 Length/Type field
+--
+-- This two-octet field takes one of two meanings, depending on its numeric value. For numerical evaluation,
+-- the first octet is the most significant octet of this field.
+--    a) If the value of this field is less than or equal to 1500 decimal (05DC hexadecimal), then the Length/
+--          Type field indicates the number of MAC client data octets contained in the subsequent MAC Client
+--          Data field of the basic frame (Length interpretation).
+--    b) If the value of this field is greater than or equal to 1536 decimal (0600 hexadecimal), then the
+--          Length/Type field indicates the Ethertype of the MAC client protocol (Type interpretation).
+--          The Length and Type interpretations of this field are mutually exclusive.
+--           When used as a Type field, it is the responsibility of the MAC client to ensure that the MAC client
+--           operates properly when the MAC sublayer pads the supplied MAC Client data, as discussed in 3.2.7.
+--
+-- Regardless of the interpretation of the Length/Type field, if the length of the MAC Client Data field is less
+-- than the minimum required for proper operation of the protocol, a Pad field (a sequence of octets) will be
+-- added after the MAC Client Data field but prior to the FCS field, specified below. The procedure that
+-- determines the size of the Pad field is specified in 4.2.8. The Length/Type field is transmitted and received
+-- with the high order octet first.
+--
+-- NOTE—Clause 2 of IEEE Std 802 defines a set of Ethertype values and associated mechanisms for use in prototype and
+-- vendor-specific protocol development.
+
+/-- IEEE 802.3 clause 3.2.6 a): Length/Type values up to and including
+1500 decimal (05DC hexadecimal) are a length. -/
 def maxClientData : Nat := 1500
 
-/-- IEEE 802.3 clause 3.2.6: values from 1536 (0x0600) up are a type. -/
+/-- IEEE 802.3 clause 3.2.6 b): values from 1536 (0x0600) up are a type. -/
 def minType : Nat := 0x0600
 
-/-- The C-VLAN tag protocol identifier (IEEE 802.1Q clause 9.5, table 9-1). -/
+-- IEEE Std 802.1Q-2014 clauses 9.4 and 9.5, verbatim:
+--
+-- 9.4 TPID formats
+--
+-- The TPID includes an EtherType value that is used to identify the frame as a tagged frame and to select the
+-- correct tag decoding functions. Such an EtherType is known as the Tag EtherType.
+--
+-- Where the ISS instance used to transmit and receive tagged frames is provided by a media access control
+-- method that can support EtherType encoding directly (e.g., is an IEEE 802.3 MAC) or is media access
+-- method independent (e.g., 6.8), the TPID is EtherType encoded, i.e., is two octets in length and comprises
+-- solely the assigned EtherType value.
+--
+-- Where the ISS instance is provided by a media access method that cannot directly support EtherType
+-- encoding (e.g., is an IEEE 802.11 MAC), the TPID is encoded according to the rule for a Subnetwork
+-- Access Protocol (Clause 9 of IEEE Std 802-2014) that encapsulates Ethernet frames over LLC, and
+-- comprises the SNAP header (AA-AA-03) followed by the SNAP PID (00-00-00) followed by the two octets
+-- of the assigned EtherType value.
+--
+-- 9.5 Tag Protocol identification
+--
+-- The following types of tags are specified:
+--
+--    a)    A C-TAG, for general use by C-VLAN Bridges (5.9) and C-VLAN components of Provider Edge
+--          Bridges (5.10.1).
+--    b)    An S-TAG, reserved for use by S-VLAN Bridges (5.10), the S-VLAN component of Provider Edge
+--          Bridges (5.10.1) and BEBs (5.12), and C-VLAN Bridges signaling priority to a PBN or a PBBN
+--          (6.13).
+--    c)    An I-TAG, reserved for use by BEBs (5.7, 5.8, 5.12).
+--
+-- NOTE—The S-TAG is identical to the B-TAG (see 25.2).
+--
+-- A distinct EtherType has been allocated (Table 9-1) for use in the TPID field (9.4) of each tag type so they
+-- can be distinguished from each other, and from other protocols.
+--
+--                                     Table 9-1—IEEE 802.1Q EtherType allocations
+--
+--                Tag Type                                         Name                                             Value
+--
+--        Customer VLAN Tag             IEEE 802.1Q Tag Protocol EtherType                                          81-00
+--                                      (802.1QTagType)
+--
+--        Service VLAN Tag or           IEEE 802.1Q Service Tag EtherType                                           88-a8
+--        Backbone VLAN Tag             (802.1QSTagType)
+--
+--        Backbone Service              IEEE 802.1Q Backbone Service Instance Tag                                   88-e7
+--        Instance Tag                  EtherType (802.1QITagType)
+
+/-- The C-VLAN tag protocol identifier (IEEE 802.1Q clauses 9.4 and 9.5,
+table 9-1: 81-00, EtherType encoded on an IEEE 802.3 MAC). -/
 def tpidCTag : Nat := 0x8100
+
+-- IEEE Std 802.3-2012 clause 4.4.2, verbatim (Table 4–2's heading and its
+-- frame size rows; the rows for slotTime, interPacketGap,
+-- attemptLimit, backoffLimit, jamSize, burstLimit and ipgStretchRatio and
+-- the table's notes are not about frames and are left out):
+--
+-- 4.4.2 MAC parameters
+--
+-- The parameter values shown in Table 4–2 shall be used for their corresponding MAC data rate.
+--
+--                                            Table 4–2—MAC parameters
+--
+--                                                                    MAC data rate
+--
+--         Parameters                Up to and
+--                                                                                                        40 Gb/s and
+--                                   including                1 Gb/s                 10 Gb/s
+--                                                                                                         100 Gb/s
+--                                   100 Mb/s
+--
+--   maxBasicFrameSize               1518 octets            1518 octets            1518 octets             1518 octets
+--
+--   maxEnvelopeFrameSize            2000 octets            2000 octets            2000 octets             2000 octets
+--
+--   minFrameSize                512 bits (64 octets)   512 bits (64 octets)   512 bits (64 octets)    512 bits (64 octets)
 
 /-- minFrameSize is 64 octets with the 4-octet FCS (IEEE 802.3 clause 4.4.2),
 so 60 octets from the destination address to the end of the pad. -/
 def minFrameNoFcs : Nat := 60
+
+-- IEEE Std 802.3-2012 clause 3.2.7, verbatim:
+--
+-- 3.2.7 MAC Client Data field
+--
+-- The MAC Client Data field contains a sequence of octets. Full data transparency is provided in the sense that
+-- any arbitrary sequence of octet values may appear in the MAC Client Data field up to a maximum field
+-- length determined by the particular implementation.
+--
+-- Ethernet implementations shall support at least one of three maximum MAC Client Data field sizes defined
+-- as follows:
+--
+--      a)   1500 decimal—basic frames (see 1.4.102)
+--      b)   1504 decimal—Q-tagged frames (see 1.4.334)
+--      c)   1982 decimal—envelope frames (see 1.4.184)
+--
+-- If layer management is implemented, frames with a MAC Client Data field larger than the supported maximum
+-- MAC Client Data field size are counted. It is recommended that new implementations support the
+-- transmission and reception of envelope frames, item c) above.
+--
+-- NOTE 1—The envelope frame is intended to allow inclusion of additional prefixes and suffixes required by higher layer
+-- encapsulation protocols (see 1.4.180) such as those defined by the IEEE 802.1 working group (such as Provider Bridges
+-- and MAC Security), ITU-T or IETF (such as MPLS). The original MAC Client Data field maximum remains 1500
+-- octets while the encapsulation protocols may add up to an additional 482 octets. Use of these extra octets for other purposes
+-- is not recommended, and may result in MAC frames being dropped or corrupted as they may violate maximum
+-- MAC frame size restrictions if encapsulation protocols are required to operate on them.
+--
+-- NOTE 2—All IEEE 802.3 MAC frames share a common format. The processing of the three types of MAC frames is
+-- not differentiated within the IEEE 802.3 MAC, except for management. However, they may be distinguished within the
+-- MAC client.
+--
+-- NOTE 3—All Q-tagged frames are envelope frames, but not all envelope frames are Q-tagged frames.
+--
+-- See 4.4 for a discussion of MAC parameters; see 4.2.3.3 for a discussion of the minimum frame size and
+-- minFrameSize.
+--
+-- IEEE Std 802.3-2012 clauses 1.4.102, 1.4.184 and 1.4.334, verbatim:
+--
+-- 1.4.102 basic frame: A MAC frame that carries a Length/Type field with the Length or Type interpretation
+-- and has a maximum length of 1518 octets. The basic frame is not intended to allow inclusion of additional
+-- tags (i.e., untagged) or encapsulations required by higher layer protocols. (See IEEE Std 802.3, 3.2.7.)
+--
+-- 1.4.184 envelope frame: A MAC frame that carries a Length/Type field with the Type interpretation that
+-- may indicate additional encapsulation information within the MAC client data and has a maximum length of
+-- 2000 octets. The envelope frame is intended to allow inclusion of additional prefixes and suffixes required
+-- by higher layer encapsulation protocols. The encapsulation protocols may use up to 482 octets. (See
+-- IEEE 802.3, 3.2.7.)
+--
+-- 1.4.334 Q-tagged frame: A MAC frame with a specific Ethertype value, and that has a maximum length of
+-- 1522 octets. (See IEEE Std 802.3, 3.2.7 and IEEE Std 802.1Q, Annex G.)
+--
+-- IEEE Std 802.3-2012 clause 4.2.7.1, verbatim (the constants on frame
+-- sizes and the Length/Type field; the others, on timing and the physical
+-- layer, are left out):
+--
+-- 4.2.7.1 Common constants, types, and variables
+--
+-- The following declarations of constants, types and variables are used by the MAC frame transmission and
+-- reception sections of each CSMA/CD sublayer:
+--
+--    const
+--       addressSize = 48; {In bits, in compliance with 3.2.3}
+--       lengthOrTypeSize = 16; {In bits}
+--       clientDataSize = ...; {In bits, size of MAC Client Data; see 4.2.2.2, a) 3)}
+--       padSize = ...; {In bits, = max (0, minFrameSize – (2 x addressSize + lengthOrTypeSize +
+--                                                   clientDataSize + crcSize))}
+--       dataSize = ...; {In bits, = clientDataSize + padSize}
+--       crcSize = 32; {In bits, 32-bit CRC}
+--       frameSize = ...; {In bits, = 2 x addressSize + lengthOrTypeSize + dataSize + crcSize; see 4.2.2.2, a)}
+--       minFrameSize = ..; {In bits, see 4.4}
+--       maxBasicFrameSize = 1518; {In octets, see 3.2.7, 4.4}
+--       maxEnvelopeFrameSize = 2000; {In octets, see 3.2.7, 4.4}
+--       qTagPrefixSize = 4; {In octets, length of Q-tag prefix, see 3.2.7, 4.4}
+--       maxFrameSizeLimit = maxBasicFrameSize or (maxBasicFrameSize + qTagPrefixSize) or
+--                            maxEnvelopeFrameSize ; {in octets}
+--       [extend, extensionBit and extensionErrorBit, left out here]
+--       minTypeValue = 1536; {Minimum value of the Length/Type field for Type interpretation}
+--       maxBasicDataSize = 1500;
+--                            {In octets, the maximum length of the MAC Client Data field of the basic frame.}
 
 /-- The three standardized frame capacities, including FCS (IEEE 802.3
 clauses 3.2.7 and 4.2.7.1). This is a closed choice, not an arbitrary
@@ -398,6 +688,98 @@ def etherTypeIPv4 : Nat := 0x0800
 def etherTypeArp : Nat := 0x0806
 def etherTypeIPv6 : Nat := 0x86DD
 
+-- IEEE Std 802.1Q-2014 clauses 9.2, 9.3 and 9.6, verbatim:
+--
+-- 9.2 Representation and encoding of tag fields
+--
+-- In this subclause, octets are numbered starting from 1 and increasing in the order in which they are encoded
+-- in the sequence of octets that constitute an MSDU.
+--
+-- Where bits in consecutive octets are used to encode a binary number in a single field, the lower octet number
+-- encodes the more significant bits of the field, and the LSB of the lower octet number and the most
+-- significant bit (MSB) of the next octet both form part of the field.
+--
+-- Where the value of a field comprising a sequence of octets is represented as a sequence of two-digit
+-- hexadecimal values separated by hyphens (e.g., A1-5B-03), the leftmost hexadecimal value (A1 in this
+-- example) appears in the lowest numbered octet of the field and the rightmost hexadecimal value (03 in this
+-- example) appears in the highest numbered octet of the field.
+--
+-- The bits in an octet are numbered from 1 to 8, where 1 is the LSB.
+--
+-- When the terms set and reset are used in the text to indicate the values of single-bit fields, set is encoded as a
+-- binary 1 and reset as a binary 0 (zero).
+--
+-- When the encoding of a field or a number of fields is represented using a diagram:
+--
+--    a)    Octets are shown with the lowest numbered octet nearest the top of the page, the octet numbering
+--          increasing from the top to bottom; or
+--    b)    Octets are shown with the lowest numbered octet nearest the left of the page, the octet numbering
+--          increasing from left to right;
+--    c)    Within an octet, bits are shown with bit 8 to the left and bit 1 to the right.
+--
+-- 9.3 Tag format
+--
+-- Each tag comprises the following sequential information elements:
+--
+--    a)    A Tag Protocol Identifier (TPID) (9.4);
+--    b)    Tag Control Information (TCI) that is dependent on the tag type (9.5, 9.6);
+--    c)    Additional information, if and as required by the tag type and TCI.
+--
+-- The tag encoding function supports each EISS (6.8) instance by using an instance of the ISS to transmit and
+-- receive frames and encodes the above information in the first and subsequent octets of the MSDU that will
+-- accompany an ISS M_UNITDATA.request, immediately prior to encoding the sequence of octets that
+-- constitute the corresponding EISS M_UNITDATA.request’s MSDU. On reception the tag decoding function
+-- is selected by the TPID and decodes the TCI and additional information octets (if present) prior to issuing an
+-- EISS M_UNITDATA.indication with an MSDU that comprises the subsequent octets.
+--
+-- 9.6 VLAN Tag Control Information (TCI)
+--
+-- The VLAN TCI field (Figure 9-1) is two octets in length and encodes the vlan_identifier, drop_eligible, and
+-- priority parameters of the corresponding EISS M_UNITDATA.request as unsigned binary numbers.
+--
+--                Octets:   1                                           2
+--
+--                               PCP                                                       VID
+--                                          DEI
+--
+--                  Bits:    8          6   5       4              1    8                                       1
+--                                                 Figure 9-1—VLAN TCI format
+--
+-- The VID is encoded in a 12-bit field. A VLAN Bridge may not support the full range of VID values but shall
+-- support the use of all VID values in the range 0 through a maximum N, less than or equal to 4094 and specified
+-- for that implementation. Table 9-2 identifies VID values that have specific meanings or uses.
+--
+--                                                Table 9-2—Reserved VID values
+--
+--         VID value
+--                                                                       Meaning/Use
+--       (hexadecimal)
+--            0              The null VID. Indicates that the tag header contains only priority information; no VID is
+--                           present in the frame. This VID value shall not be configured as a PVID or a member of a VID
+--                           Set, or configured in any FDB entry, or used in any Management operation.
+--            1              The default PVID value used for classifying frames on ingress through a Bridge Port. The
+--                           PVID value of a Port can be changed by management.
+--            2              The default SR_PVID value used for SRP (35.2.1.4(i)) Stream related traffic. The SR_PVID
+--                           value of a Port can be changed by management.
+--           FFF             Reserved for implementation use. This VID value shall not be configured as a PVID or a
+--                           member of a VID Set, or transmitted in a tag header. This VID value may be used to indicate a
+--                           wildcard match for the VID in management operations or FDB entries.
+--
+-- NOTE 1—There is a distinction between the range of VIDs that an implementation can support and the maximum
+-- number of active VIDs supported at any one time. An implementation supports only 16 active VIDs, for example, may
+-- use VIDs chosen from anywhere in the identifier space, or from a limited range. The latter can result in difficulties where
+-- different Bridges in the same network support different maximums. It is recommended that new implementations of this
+-- standard support the full range of VIDs, even if the number of active VIDs is limited.
+--
+-- The priority and drop_eligible parameters are conveyed in the 3-bit PCP field and the DEI field as specified
+-- in 6.9.3.
+--
+-- NOTE 2—Previous versions of this standard used bit 5 of octet 1 of the TCI in C-TAGs as a Canonical Format Indicator
+-- (CFI). Bridges conformant to this version of the standard will not interoperate with Bridges that set the CFI as a result of
+-- inserting C-TAGs in frames received from an 802.5 Token Ring LAN. Bridges conformant to this version of the
+-- standard will interoperate with Bridges that forward bit 5 of octet 1 as a CFI but do not have 802.5 Token Ring
+-- interfaces.
+
 /-- Tag control information (IEEE 802.1Q clause 9.6). -/
 structure Tci where
   /-- Priority Code Point, 3 bits. -/
@@ -410,9 +792,139 @@ structure Tci where
   vid : Fin 4096
 deriving DecidableEq, Repr
 
+-- IEEE Std 802.1Q-2014 clause 6.9.1, verbatim:
+--
+-- 6.9.1 Data indications
+--
+-- On receipt of an M_UNITDATA.indication primitive from the ISS, the received frame is discarded if
+--
+--      a)   The initial octets of the mac_service_data_unit do not contain a valid VLAN tag header (9.3) of the
+--           type used to support the EISS (9.5), and the Acceptable Frame Types is Admit Only VLAN-tagged
+--           frames; or
+--      b)   The initial octets of the mac_service_data_unit contain a valid VLAN tag header (9.3) of the type
+--           used to support the EISS (9.5), and
+--           1) The VID value is FFF, reserved in Table 9-2 for future implementation use; or
+--           2) The VID translation table is supported and the translated VID value (relay VID) is FFF
+--                (indicating local discard); or
+--           3) The VID value is 000 (indicating Priority-tagged), and the Acceptable Frame Types is Admit
+--                Only VLAN-tagged frames; or
+--           4) The VID value is in the range 001-FFE, and the Acceptable Frame Types is Admit Only
+--                Untagged and Priority-tagged frames.
+--
+-- Otherwise, an EM_UNITDATA.indication primitive is invoked, with parameter values determined as
+-- follows:
+--
+-- The destination_address, source_address, and frame_check_sequence parameters carry values equal to
+-- the corresponding parameters in the received data indication. The values of the remaining parameters are
+-- affected by the contents of the tag header if the frame contains a VLAN tag of the type supported by this
+-- instance of the EISS.
+--
+-- The value of the mac_service_data_unit parameter is as follows:
+--
+--      c)   If the frame is tagged, then the value used is equal to the value of the received
+--           mac_service_data_unit following removal of the tag header.
+--      d)   Otherwise, the value used is equal to the value of the received mac_service_data_unit.
+--
+-- The value of the vlan_identifier parameter is as follows:
+--
+--      e)   The value contained in the VID field, optionally translated using the VID translation table, if the
+--           frame is VLAN-tagged;
+--      f)   The value of the PVID for the Port, if Port-and-Protocol-based VLAN classification is not supported
+--           and the frame is untagged, Priority-tagged, or the VID translation table is supported and the
+--           translated VID value (relay VID) is zero;
+--      g)   As determined by Port-and-Protocol-based VLAN classification (6.12) if that capability is
+--           implemented and the frame is untagged or Priority-tagged or the VID translation table is supported
+--           and the translated VID value (relay VID) is zero.
+--
+-- The value of the drop_eligible and priority parameters are determined as follows:
+--
+--      h)   If the frame is tagged, the value of the drop_eligible parameter and the received priority value are
+--           decoded from the tag header as described in 6.9.3. Otherwise,
+--      i)   The received priority value and the drop_eligible parameter value are the values in the
+--           M_UNITDATA.indication.
+--      j)   The value of the priority parameter is then regenerated from the received priority, as specified in
+--           6.9.4.
+
 /-- The reserved VID 0xFFF: table 9-2 prohibits transmission in a tag
 header; clause 6.9.1 b) 1) explicitly discards it on receipt. -/
 def reservedVid : Nat := 0xFFF
+
+-- IEEE Std 802.1Q-2014 clause 6.9.3, verbatim:
+--
+-- 6.9.3 Priority Code Point encoding
+--
+-- The priority and drop_eligible parameters are encoded in the PCP field of the VLAN tag using the Priority
+-- Code Point Encoding Table for the Port, and they are decoded from the PCP using the Priority Code Point
+-- Decoding Table. For each Port, the Priority Code Point Encoding Table has 16 entries, corresponding to
+-- each of the possible combinations of the eight possible values of priority (0 through 7) with the two possible
+-- values of drop_eligible (True or False). For each Port, the Priority Code Point Decoding Table has 8 entries,
+-- corresponding to each of the possible PCP values.
+--
+-- Alternative values for each table are specified as rows in Table 6-2 and Table 6-3, with each alternative
+-- labeled by the number of distinct priorities that can be communicated, and the number of these for which
+-- drop precedence can be communicated. For example, the table entries 6P2D allow six distinct priorities with
+-- drop precedence for two. The default values (8P0D) specify a PCP value equal to the priority value and do
+-- not support communication of drop precedence in the PCP field. The combination of the priority and
+-- drop_eligible parameters is shown by the priority alone if drop_eligible is False, and by the priority followed
+-- by the letters “DE” if drop_eligible is True.
+--
+-- If the VLAN tag is an S-TAG, then Table 6-2 and Table 6-3 shall be supported. If the VLAN tag is a
+-- C-TAG, then the 8P0D row of each table shall be supported, and the remaining rows may be supported.
+--
+-- NOTE—To avoid potential misordering of packets, all Ports on a LAN should select the same row of Table 6-2 and
+-- Table 6-3. Interoperability considerations with Bridges supporting only the 8P0D row are discussed in I.8.
+--
+--                                                 Table 6-2—Priority Code Point encoding
+--
+--          priority                 7       7DE   6       6DE   5       5DE   4        4DE    3       3DE   2        2DE   1       1DE   0        0DE
+--        drop_eligible
+--
+--                        8P0D       7        7    6        6    5        5    4         4     3        3    2         2    1        1    0         0
+--                       (default)
+--
+--      PCP               7P1D       7        7    6        6    5        4    5         4     3        3    2         2    1        1    0         0
+--
+--                        6P2D       7        7    6        6    5        4    5         4     3        2    3         2    1        1    0         0
+--
+--                        5P3D       7        7    6        6    5        4    5         4     3        2    3         2    1        0    1         0
+--
+--                                                 Table 6-3—Priority Code Point decoding
+--
+--                      PCP              7             6             5              4              3              2             1              0
+--
+--                        8P0D           7             6             5              4              3              2             1              0
+--                       (default)
+--
+--        priority        7P1D           7             6             4             4DE             3              2             1              0
+--
+--      drop_eligible     6P2D           7             6             4             4DE             2             2DE            1              0
+--
+--                        5P3D           7             6             4             4DE             2             2DE            0             0DE
+--
+-- The values in the Priority Code Point Encoding Table and Priority Code Point Decoding Table may be
+-- modified by management, as described in Clause 12. If this capability is provided, the value of the table
+-- entries shall be independently settable for each Port. The values shall be constrained as follows:
+--
+--      a)              For any two priority values with the same drop_eligible value, the lower priority shall not map to a
+--                      higher PCP than the higher priority.
+--      b)              The lower of any two PCP values shall not map to a higher priority than the higher PCP.
+--      c)              With the exception of values 0 and 1, any priority value combined with drop_eligible True shall not
+--                      map to a higher PCP than the same priority value combined with drop_eligible False.
+--      d)              With the exception of values 0 and 1, any PCP value shall not map to a priority value combined with
+--                      drop_eligible True if a lower PCP maps to the same priority value combined with drop_eligible
+--                      False.
+--
+-- The values may be further constrained, but if the tables can be modified, the default values shown in Table
+-- 6-2 and Table 6-3, and the alternative sets of values in Table 6-2 and Table 6-3 shall be settable.
+--
+-- The drop_eligible parameter may also be encoded in and decoded from the Drop Eligible Indicator (DEI) in
+-- the VLAN tag. Use of the DEI allows the VLAN tag to convey eight distinct priorities, each with a DEI. If
+-- this capability is provided, it shall be independently manageable for each Port by means of a Use_DEI
+-- parameter. If the Use_DEI is True for the Port, the drop_eligible parameter is encoded in the DEI of
+-- transmitted frames, and the drop_eligible parameter shall be True for a received frame if the DEI is set in the
+-- VLAN tag or the Priority Code Point Decoding Table indicates drop_eligible True for the received PCP
+-- value. If the Use_DEI parameter is False, the DEI shall be transmitted as zero and ignored on receipt. The
+-- default value of the Use_DEI parameter is False.
 
 /-- IEEE 802.1Q-2014 clause 6.9.3: the PCP decoding table supplies
 `pcpDropEligible`; DEI contributes only when the port's Use_DEI is enabled.
@@ -455,6 +967,154 @@ structure Frame where
   payload : Payload
 deriving DecidableEq, Repr
 
+-- IEEE Std 802.3-2012 clause 3.4, verbatim:
+--
+-- 3.4 Invalid MAC frame
+--
+-- An invalid MAC frame shall be defined as one that meets at least one of the following conditions:
+--
+--      a)   The frame length is inconsistent with a length value specified in the length/type field. If the length/
+--           type field contains a type value as defined by 3.2.6, then the frame length is assumed to be consistent
+--           with this field and should not be considered an invalid frame on this basis.
+--      b)   It is not an integral number of octets in length.
+--      c)   The bits of the incoming frame (exclusive of the FCS field itself) do not generate a CRC value
+--           identical to the one received.
+--
+-- The contents of invalid MAC frames shall not be passed to the LLC or MAC Control sublayers. The
+-- occurrence of invalid MAC frames may be communicated to network management.
+--
+-- IEEE Std 802.3-2012 clauses 4.2.4.2.1 and 4.2.4.2.2, verbatim:
+--
+-- 4.2.4.2.1 Framing
+--
+-- The CSMA/CD sublayer recognizes the boundaries of an incoming MAC frame by monitoring the
+-- receiveDataValid signal provided by the Physical Layer. Two possible length errors can occur that indicate
+-- ill-framed data: the MAC frame may be too long, or its length may not be an integer number of octets.
+--
+--      a)   Maximum Frame Size. The receiving CSMA/CD sublayer is not required to enforce the MAC frame
+--           size limit, but it is allowed to truncate MAC frames longer than maxFrameSizeLimit octets (see
+--           4.2.7.1). If optional layer management is implemented, such frames may be counted whether or not
+--           they are truncated. They may also be reported as an implementation-dependent error.
+--
+--                                                      CAUTION
+--      It is recommended that any implementation that truncates MAC frames should invalidate those frames as they
+--      may have severely weakened error protection and may cause serious problems if forwarded to the MAC client.
+--
+--      b)   Integer Number of Octets in Frame. Since the format of a valid MAC frame specifies an integer
+--           number of octets, only a collision or an error can produce a MAC frame with a length that is not an
+--           integer multiple of 8 bits. Complete MAC frames (that is, not rejected as collision fragments; see
+--           4.2.4.2.2) that do not contain an integer number of octets are truncated to the nearest octet boundary.
+--           If frame check sequence validation detects an error in such a MAC frame, the status code alignmentError
+--           is reported.
+-- When a burst of MAC frames is received while operating in half duplex mode at an operating speed of
+-- 1000 Mb/s, the individual MAC frames within the burst are delimited by sequences of interpacket fill
+-- symbols, which are conveyed to the receiving MAC sublayer as extension bits. Once the collision filtering
+-- requirements for a given MAC frame, as described in 4.2.4.2.2, have been satisfied, the receipt of an
+-- extension bit can be used as an indication that all of the data bits of the MAC frame have been received.
+--
+-- 4.2.4.2.2 Collision filtering
+--
+-- In the absence of a collision, the shortest valid transmission in half duplex mode must be at least one
+-- slotTime in length. Within a burst of frames, the first frame of a burst must be at least slotTime bits in length
+-- in order to be accepted by the receiver, while subsequent frames within a burst must be at least
+-- minFrameSize in length. Anything less is presumed to be a fragment resulting from a collision, and is
+-- discarded by the receiver. In half duplex mode, occasional collisions are a normal part of the Media Access
+-- management procedure. The discarding of such a fragment by a MAC is not reported as an error.
+--
+-- The shortest valid transmission in full duplex mode must be at least minFrameSize in length. While
+-- collisions do not occur in full duplex mode MACs, a full duplex MAC nevertheless discards received frames
+-- containing less than minFrameSize bits. The discarding of such a frame by a MAC is not reported as an
+-- error.
+--
+-- IEEE Std 802.3-2012 clause 4.2.9, verbatim (the receive status codes,
+-- ReceiveDataDecap, RemovePad and ReceiveLinkMgmt; the address
+-- recognition it calls is quoted at `Link.Eth.Recognition` in
+-- `LinkHostRules`). The ‡ marks are the standard's own:
+--
+-- The receiveDisabled status code (if layer management is implemented) indicates that the receiver is not
+-- enabled. Successful reception is indicated by the status code receiveOK. The frameTooLong error code (if
+-- layer management is implemented) indicates that the last frame received had a frameSize beyond the
+-- maximum allowable frame size. The code frameCheckError indicates that the frame received was damaged
+-- by a transmission error. The lengthError indicates that the lengthOrTypeParam value was both consistent
+-- with a length interpretation of this field (i.e., its value was less than or equal to maxValidFrame), and
+-- inconsistent with the frameSize of the received frame. The code alignmentError indicates that the frame
+-- received was damaged, and that in addition, its length was not an integer number of octets. ReceiveStatus is
+-- not mapped to any MAC client parameter by the service interface defined in 2.3.2. ReceiveStatus may be
+-- used in an implementation dependent manner.
+--
+--      function ReceiveDataDecap: ReceiveStatus;
+-- ‡      var status: ReceiveStatus; {Holds receive status information}
+--     begin
+-- ‡      with incomingFrame do
+-- ‡         begin
+-- ‡            view := fields;
+-- ‡            receiveSucceeding := LayerMgmtRecognizeAddress(destinationField);
+--              if receiveSucceeding then
+--                  begin {Disassemble MAC frame}
+--                     destinationParam := destinationField;
+--                     sourceParam := sourceField;
+--                     lengthOrTypeParam := lengthOrTypeField;
+--                     dataParam := RemovePad(lengthOrTypeField, dataField);
+--                     fcsParamValue := fcsField;
+--                     fcsParamPresent := passReceiveFCSMode;
+--                     exceedsMaxLength := ...; {Check to determine if received MAC frame size exceeds
+--                                                  maxFrameSizeLimit.
+--                                                  MAC implementations use maxFrameSizeLimit to
+--                                                  determine if management counts the frame as too long.
+--                                                  It is recommended that new implementations support
+--                                                  maxFrameSizeLimit = maxEnvelopeFrameSize )
+--                     if exceedsMaxLength then status := frameTooLong
+--                     else if fcsField = CRC32(incomingFrame) and extensionOK then
+-- ‡                          if validLength then status := receiveOK else status := lengthError
+-- ‡                   else if excessBits = 0 or not extensionOK then status := frameCheckError
+-- ‡                   else status := alignmentError;
+-- ‡                   LayerMgmtReceiveCounters(status); {Update receive counters in 5.2.4.3}
+--                     view := bits
+--                  end {Disassemble MAC frame}
+-- ‡         end; {With incomingFrame}
+-- ‡      ReceiveDataDecap := status
+--     end; {ReceiveDataDecap}
+--
+-- The function RemovePad strips any padding that was generated to meet the minFrameSize constraint, if
+-- possible. When the MAC sublayer operates in the mode that enables passing of the frame check sequence
+-- field of all received MAC frames to the MAC client (passReceiveFCSMode variable is true), it shall not
+-- strip the padding and it shall leave the data field of the MAC frame intact. Length checking is provided for
+-- Length interpretations of the Length/Type field. For Length/Type field values in the range between
+-- maxBasicDataSize and minTypeValue, the behavior of the RemovePad function is unspecified:
+--
+--     function RemovePad(var lengthOrTypeParam: LengthOrTypeValue; dataParam: DataValue): DataValue;
+--     begin
+--        if lengthOrTypeParam ≥ minTypeValue then
+--            begin
+--               validLength := true; {Don’t perform length checking for Type interpretation}
+--               RemovePad := dataParam
+--            end
+--         else if lengthOrTypeParam ≤ maxBasicDataSize then
+--            begin
+--                validLength := {For length interpretations of the Length/Type field, check to determine if value
+--                                  represented by Length/Type field matches the received clientDataSize};
+--                if validLength and not passReceiveFCSMode then
+--                    RemovePad := {Truncate the dataParam (when present) to the value represented by the
+--                                     lengthOrTypeParam (in octets) and return the result}
+--                else RemovePad := dataParam
+--            end
+--      end; {RemovePad}
+--
+-- ReceiveLinkMgmt attempts repeatedly to receive the bits of a frame, discarding any fragments from
+-- collisions by comparing them to the minimum valid frame size:
+--
+--      procedure ReceiveLinkMgmt;
+--      begin
+--         repeat
+--            StartReceive;
+--            while receiving do nothing; {Wait for frame to finish arriving}
+--            excessBits := frameSize mod 8;
+--            frameSize := frameSize – excessBits; {Truncate to octet boundary}
+--            receiveSucceeding := receiveSucceeding and (frameSize ≥ minFrameSize)
+--                                                   {Reject collision fragments}
+--         until receiveSucceeding
+--      end; {ReceiveLinkMgmt}
+
 /-- Local decoding errors. Undefined Length/Type is a report that the
 standard assigns no interpretation, not a mandated on-wire response or
 an assertion that every MAC must discard it (IEEE 802.3 clause 4.2.9). -/
@@ -477,6 +1137,52 @@ inductive Error where
   /-- The frame check sequence does not match (IEEE 802.3 clause 3.2.9). -/
   | badFcs
 deriving DecidableEq, Repr
+
+-- IEEE Std 802.3-2012 clause 3.2.8, verbatim:
+--
+-- 3.2.8 Pad field
+--
+-- A minimum MAC frame size is required for correct CSMA/CD protocol operation (see 4.2.3.3 and 4.4). If
+-- necessary, a Pad field (in units of octets) is appended after the MAC Client Data field prior to calculating
+-- and appending the FCS field. The size of the Pad, if any, is determined by the size of the MAC Client Data
+-- field supplied by the MAC client and the minimum MAC frame size and address size MAC parameters (see
+-- 4.4).
+--
+-- The length of the Pad field required for MAC Client Data that is clientDatasize/8 octets long is
+-- max [0, minFrameSize – (clientDatasize + 2 × addressSize + 48)] bits.
+--
+-- IEEE Std 802.1Q-2014 annex G.2.1, verbatim:
+--
+-- G.2.1 Treatment of PAD fields in IEEE 802.3 frames
+--
+-- The minimum frame size constraint placed on IEEE 802.3/Ethernet frames requires frames to carry zero or
+-- more pad octets following the MAC client data, in order to ensure that no frame of total length less than
+-- 64 octets is transmitted on the medium. This requirement means that frames whose overall length would
+-- otherwise be less than 64 octets in length have (64-len) octets of padding added after the MAC client data,
+-- where len is the size of the frame before padding.
+--
+-- When tagged frames are transmitted by a Bridge on an IEEE 802.3 MAC, there are two permissible
+-- approaches, as follows:
+--   a)     Keep the minimum frame size generated by the Bridge equal to 64 octets. This implies that the
+--          number of pad octets in a received untagged IEEE 802.3 frame would be reduced by up to 4 octets
+--          when that frame was tagged;
+--   b)     Adopt a minimum tagged frame length of 68 octets. This implies that the number of pad octets in a
+--          received untagged IEEE 802.3 frame would not be adjusted when tagging such frames; equally, if
+--          subsequently untagged, no pad adjustment would be necessary before transmission on IEEE 802.3/
+--          Ethernet.
+--
+-- There is a similar choice to be made in end stations that generate tagged frames:
+--   c)     In some existing implementations, the decision about whether pad octets are needed will be made at
+--          a point where it is impractical to distinguish between tagged and untagged frames. In these cases, the
+--          end station will use a minimum frame size of 64 octets for all frames;
+--   d)     In other cases, the padding decision will be taken at a point before it is known whether the frame will
+--          be transmitted tagged or untagged. In these cases, the end station will use a minimum tagged frame
+--          size of 68 octets and a minimum of 64 octets for untagged frames.
+--
+-- These approaches are all consistent with the IEEE 802.3 frame specification.
+--
+-- The implication is that, for correct operation on IEEE 802.3/Ethernet, all devices have to be capable of
+-- correctly handling tagged frames of less than 68 octets in length (G.2.3).
 
 /-- The pad a length frame may carry beyond its `len` octets of client data,
 given the header length `h` (14, or 18 with a tag) and the total length
@@ -669,6 +1375,35 @@ example : snapClient [170, 170, 3, 0, 0, 0, 8] = none := by decide
 
 /-! ### Frame check sequence (IEEE 802.3 clause 3.2.9) -/
 
+-- IEEE Std 802.3-2012 clause 3.2.9, verbatim:
+--
+-- 3.2.9 Frame Check Sequence (FCS) field
+--
+-- A cyclic redundancy check (CRC) is used by the transmit and receive algorithms to generate a CRC value
+-- for the FCS field. The FCS field contains a 4-octet (32-bit) CRC value. This value is computed as a function
+-- of the contents of the protected fields of the MAC frame: the Destination Address, Source Address, Length/
+-- Type field, MAC Client Data, and Pad (that is, all fields except FCS). The encoding is defined by the
+-- following generating polynomial.
+--
+--    G(x) = x^32 + x^26 + x^23 + x^22 + x^16 + x^12 + x^11 + x^10 + x^8 + x^7 + x^5 + x^4 + x^2 + x + 1
+--
+-- Mathematically, the CRC value corresponding to a given MAC frame is defined by the following procedure:
+--
+--    a)    The first 32 bits of the frame are complemented.
+--    b)    The n bits of the protected fields are then considered to be the coefficients of a polynomial M(x) of
+--          degree n – 1. (The first bit of the Destination Address field corresponds to the x^(n–1) term and the last
+--          bit of the MAC Client Data field (or Pad field if present) corresponds to the x^0 term.)
+--    c)    M(x) is multiplied by x^32 and divided by G(x), producing a remainder R(x) of degree ≤ 31.
+--    d)    The coefficients of R(x) are considered to be a 32-bit sequence.
+--    e)    The bit sequence is complemented and the result is the CRC.
+--
+-- The 32 bits of the CRC value are placed in the FCS field so that the x^31 term is the left-most bit of the first
+-- octet, and the x^0 term is the right most bit of the last octet. (The bits of the CRC are thus transmitted in the
+-- order x^31, x^30,…, x^1, x^0.) See Hammond, et al. [B36].
+--
+-- (The printed standard sets exponents as superscripts; they are written
+-- here with ^.)
+
 /-- The bits of one octet in transmission order: least significant bit
 first (IEEE 802.3 clause 3.3). -/
 def octetBits (x : UInt8) : List Bool := (List.range 8).map fun i => x.toNat.testBit i
@@ -763,6 +1498,11 @@ def Client.lengthType : Client → Nat
 def Client.data : Client → Bytes
   | .typed _ d => d
   | .llc d => d
+
+-- The IEEE text `header`, `padLengthOk`, `Encodes`, `EncodesFor` and
+-- `EncodesAtPort` state is quoted verbatim above: IEEE Std 802.3-2012
+-- clauses 3.1.1, 3.2.3, 3.2.6, 3.2.7 and 3.2.8, and IEEE Std 802.1Q-2014
+-- clauses 6.9.3, 9.2 to 9.6 (with table 9-2) and annex G.2.1.
 
 /-- The header octets: addresses, optional tag, Length/Type (IEEE 802.3
 clause 3.1.1; IEEE 802.1Q clause 9.3). -/

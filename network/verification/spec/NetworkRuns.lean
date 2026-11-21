@@ -36,10 +36,9 @@ The same runs keep the rest of what `RequiredRefinement` asks of the model:
 - `run_single`: every taken occurrence is held once, delivered once or dropped
   once (`UniqueDisposition`).
 - `run_clock`: the clock is the latest time a step was called with.
-- `run_waiting`: a row held by a condition is under a hold at the clock.
 
 The first half gives closed forms for the model's own functions, for proofs
-about an implementation to use: `advance_eq`, `take_nil`, `take_cons`,
+about an implementation to use: `advance_spec`, `take_nil`, `take_cons`,
 `take_full`, `step_valid`, `step_invalid`, `next_cases` and `chosen_min`.
 
 A world with no gateway port at all (`c.gateways = []`) is a special case of
@@ -202,156 +201,22 @@ theorem occupancy_eq (s : State) (p : Port) :
     occupancy s p = s.held.countP (fun h => h.target == p) := by
   simp [occupancy, List.countP_eq_length_filter]
 
-/-! ## Advancing time
-
-`advance` moves the clock to `t = max s.now now` and asks `release` about each
-held row in turn. `keepOf` is the row it keeps, if any, and `noteOf` the drop
-note it writes, if any. -/
-
-/-- The row `release` keeps in place of `h` at time `t`, if it keeps one. -/
-def keepOf (c : Config) (t : Time) (h : Held) : Option Held :=
-  match release c t h with
-  | .keep kept => some kept
-  | .drop _ => none
-
-/-- The drop note `release` writes for `h` at time `t`, if it drops it. -/
-def noteOf (c : Config) (t : Time) (h : Held) : Option DropNote :=
-  match release c t h with
-  | .keep _ => none
-  | .drop reason => some ⟨h.packet, reason⟩
-
-/-- The four things `release` does: a scheduled row is kept as it is; a row
-held by a condition is dropped, kept waiting, or scheduled, as the condition
-at `t` says. -/
-theorem release_cases (c : Config) (t : Time) (h : Held) :
-    (∃ d, h.due = some d ∧ release c t h = .keep h) ∨
-    (h.due = none ∧ condition c t h.packet.source h.target = .drop ∧
-      release c t h = .drop .condition) ∨
-    (h.due = none ∧ condition c t h.packet.source h.target = .hold ∧
-      release c t h = .keep h) ∨
-    (h.due = none ∧ ∃ extra, condition c t h.packet.source h.target = .open extra ∧
-      release c t h = .keep { h with due := some (max h.baseDue t + extra) }) := by
-  unfold release
-  cases hd : h.due with
-  | some d => simp
-  | none => cases hc : condition c t h.packet.source h.target <;> simp
-
-/-- `release` keeps a row or drops it for the condition, never both. A kept
-row has the same packet and target; it is the same row, or a waiting row now
-due at `t` or later; and it is still waiting only under a hold at `t`. -/
-theorem released (c : Config) (t : Time) (h : Held) :
-    (∃ k, keepOf c t h = some k ∧ noteOf c t h = none ∧ k.packet = h.packet ∧
-      k.target = h.target ∧ (k = h ∨ (h.due = none ∧ ∃ d, k.due = some d ∧ t ≤ d)) ∧
-      (k.due = none → condition c t h.packet.source h.target = .hold)) ∨
-    (keepOf c t h = none ∧ noteOf c t h = some ⟨h.packet, .condition⟩) := by
-  rcases release_cases c t h with ⟨d, hd, r⟩ | ⟨_, _, r⟩ | ⟨_, hc, r⟩ | ⟨hd, extra, _, r⟩
-  · refine .inl ⟨h, by simp [keepOf, r], by simp [noteOf, r], rfl, rfl, .inl rfl, ?_⟩
-    intro waiting
-    rw [hd] at waiting
-    cases waiting
-  · exact .inr ⟨by simp [keepOf, r], by simp [noteOf, r]⟩
-  · exact .inl ⟨h, by simp [keepOf, r], by simp [noteOf, r], rfl, rfl, .inl rfl, fun _ => hc⟩
-  · refine .inl ⟨{ h with due := some (max h.baseDue t + extra) }, by simp [keepOf, r],
-      by simp [noteOf, r], rfl, rfl, .inr ⟨hd, max h.baseDue t + extra, rfl,
-        Nat.le_trans (Nat.le_max_right _ _) (Nat.le_add_right _ _)⟩, ?_⟩
-    intro waiting
-    cases waiting
-
-theorem keepOf_some {c : Config} {t : Time} {h k : Held} (e : keepOf c t h = some k) :
-    k.packet = h.packet ∧ k.target = h.target ∧
-      (k = h ∨ (h.due = none ∧ ∃ d, k.due = some d ∧ t ≤ d)) ∧
-      (k.due = none → condition c t h.packet.source h.target = .hold) := by
-  rcases released c t h with ⟨k', e1, _, r⟩ | ⟨e1, _⟩
-  · rw [e1] at e
-    cases e
-    exact r
-  · rw [e1] at e
-    cases e
-
-/-- A scheduled row is kept as it is. -/
-theorem keepOf_due {c : Config} {t : Time} {h : Held} (due : h.due ≠ none) :
-    keepOf c t h = some h := by
-  rcases released c t h with ⟨k, e1, _, _, _, same | ⟨waiting, _⟩, _⟩ | ⟨e1, _⟩
-  · rw [e1, same]
-  · exact absurd waiting due
-  · rcases release_cases c t h with ⟨d, _, r⟩ | ⟨waiting, _⟩ | ⟨waiting, _⟩ | ⟨waiting, _⟩
-    · simp [keepOf, r] at e1
-    · exact absurd waiting due
-    · exact absurd waiting due
-    · exact absurd waiting due
-
-/-- Every row is kept or noted, so the two lists split the held rows. -/
-theorem kept_dropped (c : Config) (t : Time) (l : List Held) :
-    (l.filterMap (keepOf c t)).length + (l.filterMap (noteOf c t)).length = l.length := by
-  induction l with
-  | nil => rfl
-  | cons x l ih =>
-    rcases released c t x with ⟨k, e1, e2, _⟩ | ⟨e1, e2⟩ <;>
-      simp only [List.filterMap_cons, e1, e2, List.length_cons] <;> omega
-
-theorem advance_fold (c : Config) (t : Time) (held : List Held) :
-    ∀ acc : State × List DropNote,
-      held.foldl (fun (acc : State × List DropNote) h =>
-        match release c t h with
-        | .keep h => ({ acc.1 with held := acc.1.held ++ [h] }, acc.2)
-        | .drop reason =>
-            ({ acc.1 with drops := acc.1.drops.add reason }, acc.2 ++ [⟨h.packet, reason⟩])) acc =
-      ({ acc.1 with
-          held := acc.1.held ++ held.filterMap (keepOf c t)
-          drops := { acc.1.drops with
-            condition := acc.1.drops.condition + (held.filterMap (noteOf c t)).length } },
-        acc.2 ++ held.filterMap (noteOf c t)) := by
-  induction held with
-  | nil => intro acc; simp
-  | cons x held ih =>
-    intro acc
-    rw [List.foldl_cons, ih]
-    rcases release_cases c t x with ⟨d, _, r⟩ | ⟨_, _, r⟩ | ⟨_, _, r⟩ | ⟨_, extra, _, r⟩ <;>
-      simp [keepOf, noteOf, r, Counts.add, Nat.add_assoc, Nat.add_comm 1]
-
-/-- `advance` in closed form. With `t = max s.now now`: the clock is `t`, the
-held rows are the kept ones in their old order, the `condition` drop count
-rises by the number of rows dropped and the other three counts stay, and the
-notes are the dropped rows' in their old order. -/
-theorem advance_eq (s : State) (now : Time) :
-    advance s now =
-      ({ s with
-          now := max s.now now
-          held := s.held.filterMap (keepOf s.config (max s.now now))
-          drops := { s.drops with
-            condition := s.drops.condition +
-              (s.held.filterMap (noteOf s.config (max s.now now))).length } },
-        s.held.filterMap (noteOf s.config (max s.now now))) := by
-  exact advance_fold s.config (max s.now now) s.held ({ s with now := max s.now now, held := [] }, [])
-
-/-- Every note `advance` writes is for the condition, about a dropped row. -/
-theorem noteOf_some {c : Config} {t : Time} {h : Held} {note : DropNote}
-    (e : noteOf c t h = some note) : note = ⟨h.packet, .condition⟩ ∧ keepOf c t h = none := by
-  rcases released c t h with ⟨k, _, e2, _⟩ | ⟨e1, e2⟩
-  · rw [e2] at e
-    cases e
-  · rw [e2] at e
-    cases e
-    exact ⟨rfl, e1⟩
+/-! ## Advancing time -/
 
 theorem advance_spec (s : State) (now : Time) :
-    (advance s now).1.config = s.config ∧ (advance s now).1.now = max s.now now ∧
-      (advance s now).1.taken = s.taken ∧ (advance s now).1.delivered = s.delivered ∧
-      (advance s now).1.held = s.held.filterMap (keepOf s.config (max s.now now)) ∧
-      (advance s now).2 = s.held.filterMap (noteOf s.config (max s.now now)) := by
-  rw [advance_eq]
-  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+    (advance s now).config = s.config ∧ (advance s now).now = max s.now now ∧
+      (advance s now).taken = s.taken ∧ (advance s now).delivered = s.delivered ∧
+      (advance s now).held = s.held ∧ (advance s now).drops = s.drops :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-! ## Taking packets -/
 
 /-- What `fate` keeps: the packet itself, bound for the port its route gives,
-on a link with room, waiting only under a hold, and due no earlier than it was
-accepted. -/
+on a link with room, and due no earlier than it was accepted. -/
 theorem fate_keep {s : State} {p : Packet} {h : Held} (hf : fate s p = .keep h) :
     h.packet = p ∧ Routed s.config p h.target ∧
       (∃ link, s.config.links[h.target]? = some link ∧ occupancy s h.target < link.holds) ∧
-      (h.due = none → condition s.config s.now p.source h.target = .hold) ∧
-      (∀ d, h.due = some d → p.accepted ≤ d) := by
+      p.accepted ≤ h.due := by
   unfold fate at hf
   split at hf
   · cases hf
@@ -361,29 +226,12 @@ theorem fate_keep {s : State} {p : Packet} {h : Held} (hf : fate s p = .keep h) 
     · rename_i target hr
       split at hf
       · rename_i fromLink toLink _ hto
-        generalize hc : condition s.config s.now p.source target = effect at hf
-        cases effect with
-        | drop => cases hf
-        | hold =>
-          dsimp only at hf
-          split at hf
-          · cases hf
-          · rename_i room
-            cases hf
-            exact ⟨rfl, ⟨address, hd, hr⟩, ⟨toLink, hto, Nat.lt_of_not_le room⟩, fun _ => hc,
-              fun d e => by cases e⟩
-        | «open» extra =>
-          dsimp only at hf
-          split at hf
-          · cases hf
-          · rename_i room
-            cases hf
-            refine ⟨rfl, ⟨address, hd, hr⟩, ⟨toLink, hto, Nat.lt_of_not_le room⟩,
-              (fun e => by cases e), ?_⟩
-            intro d e
-            cases e
-            exact Nat.le_trans (Nat.le_add_right _ _)
-              (Nat.le_trans (Nat.le_add_right _ _) (Nat.le_add_right _ _))
+        split at hf
+        · cases hf
+        · rename_i room
+          cases hf
+          exact ⟨rfl, ⟨address, hd, hr⟩, ⟨toLink, hto, Nat.lt_of_not_le room⟩,
+            Nat.le_trans (Nat.le_add_right _ _) (Nat.le_add_right _ _)⟩
       · cases hf
 
 /-- `arrive` numbers the packet with `taken` and either drops it with a note
@@ -405,12 +253,12 @@ theorem arrive_spec (s : State) (source : Port) (bytes : Bytes) :
       (arrive s source bytes).1.taken = s.taken + 1 ∧
       ((arrive s source bytes).1.held = s.held ∨
         ∃ h, (arrive s source bytes).1.held = s.held ++ [h] ∧
-          h.packet = ⟨s.taken, source, s.now, bytes⟩ ∧ ∀ d, h.due = some d → s.now ≤ d) := by
+          h.packet = ⟨s.taken, source, s.now, bytes⟩ ∧ s.now ≤ h.due) := by
   rcases arrive_cases s source bytes with ⟨reason, e⟩ | ⟨h, hf, e⟩
   · rw [e]
     exact ⟨rfl, rfl, rfl, rfl, .inl rfl⟩
   · rw [e]
-    obtain ⟨hp, _, _, _, due⟩ := fate_keep hf
+    obtain ⟨hp, _, _, due⟩ := fate_keep hf
     exact ⟨rfl, rfl, rfl, rfl, .inr ⟨h, rfl, hp, due⟩⟩
 
 /-- Reversing accumulators preserves the original ordered batch transition.
@@ -502,7 +350,7 @@ structure Took (s : State) (source : Port) (packets : List Bytes)
   held : ∃ new, r.1.held = s.held ++ new ∧ ∀ h ∈ new, ∃ k,
     k + r.2.2.length < packets.length ∧ packets[k]? = some h.packet.bytes ∧
     h.packet.ordinal = s.taken + k ∧ h.packet.source = source ∧ h.packet.accepted = s.now ∧
-    ∀ d, h.due = some d → s.now ≤ d
+    s.now ≤ h.due
 
 theorem take_spec (s : State) (source : Port) (packets : List Bytes) (drops : List DropNote) :
     Took s source packets (take s source packets drops) := by
@@ -541,30 +389,29 @@ theorem take_spec (s : State) (source : Port) (packets : List Bytes) (drops : Li
 theorem step_valid {s : State} {source : Port} (valid : source < s.config.links.length)
     (now : Time) (packets : List Bytes) :
     step s now source packets =
-      ((take (advance s now).1 source packets (advance s now).2).1,
-        ⟨true, (take (advance s now).1 source packets (advance s now).2).2.1,
-          (take (advance s now).1 source packets (advance s now).2).2.2,
-          wake (take (advance s now).1 source packets (advance s now).2).1⟩) := by
+      ((take (advance s now) source packets []).1,
+        ⟨true, (take (advance s now) source packets []).2.1,
+          (take (advance s now) source packets []).2.2,
+          wake (take (advance s now) source packets []).1⟩) := by
   simp [step, valid]
 
 /-- A step from any other port advances and refuses the whole batch. -/
 theorem step_invalid {s : State} {source : Port} (invalid : ¬ source < s.config.links.length)
     (now : Time) (packets : List Bytes) :
     step s now source packets =
-      ((advance s now).1, ⟨false, (advance s now).2, packets, wake (advance s now).1⟩) := by
+      ((advance s now), ⟨false, [], packets, wake (advance s now)⟩) := by
   simp [step, invalid]
 
-/-- The held rows after a step: the rows `advance` keeps, then new ones, each
-numbered at or above the old `taken` and due no earlier than the new clock. -/
+/-- The held rows after a step: the old rows, then new ones, each numbered at
+or above the old `taken` and due no earlier than the new clock. -/
 theorem step_held (s : State) (now : Time) (source : Port) (packets : List Bytes) :
-    ∃ new, (step s now source packets).1.held =
-        s.held.filterMap (keepOf s.config (max s.now now)) ++ new ∧
-      ∀ h ∈ new, s.taken ≤ h.packet.ordinal ∧ ∀ d, h.due = some d → max s.now now ≤ d := by
+    ∃ new, (step s now source packets).1.held = s.held ++ new ∧
+      ∀ h ∈ new, s.taken ≤ h.packet.ordinal ∧ max s.now now ≤ h.due := by
   obtain ⟨_, an, at', _, ah, _⟩ := advance_spec s now
   by_cases valid : source < s.config.links.length
   · rw [step_valid valid]
     obtain ⟨_, _, _, _, _, new, hl, rows⟩ :=
-      take_spec (advance s now).1 source packets (advance s now).2
+      take_spec (advance s now) source packets []
     refine ⟨new, by rw [hl, ah], ?_⟩
     intro h m
     obtain ⟨k, _, _, ord, _, _, due⟩ := rows h m
@@ -582,7 +429,7 @@ theorem step_spec (s : State) (now : Time) (source : Port) (packets : List Bytes
   obtain ⟨ac, an, at', ad, _, _⟩ := advance_spec s now
   by_cases valid : source < s.config.links.length
   · rw [step_valid valid]
-    obtain ⟨c1, n1, d1, r1, t1, _⟩ := take_spec (advance s now).1 source packets (advance s now).2
+    obtain ⟨c1, n1, d1, r1, t1, _⟩ := take_spec (advance s now) source packets []
     exact ⟨c1.trans ac, n1.trans an, d1.trans ad, by simp only; omega⟩
   · rw [step_invalid valid]
     exact ⟨ac, an, ad, by simp only; omega⟩
@@ -598,8 +445,8 @@ theorem chosen_eq (s : State) (port : Port) :
     chosen s port = (s.held.filter (ready s port)).foldl pick none := rfl
 
 theorem ready_iff {s : State} {port : Port} {h : Held} :
-    ready s port h = true ↔ h.target = port ∧ ∃ d, h.due = some d ∧ d ≤ s.now := by
-  cases hd : h.due <;> simp [ready, hd]
+    ready s port h = true ↔ h.target = port ∧ h.due ≤ s.now := by
+  simp [ready]
 
 /-- If `x` is earlier than `old` but not than `m`, `old` is not earlier than `m`. -/
 theorem earlier_cut {x old m : Held} (a : earlier x old = true) (b : earlier x m = false) :
@@ -613,39 +460,31 @@ theorem earlier_cut {x old m : Held} (a : earlier x old = true) (b : earlier x m
   · exact .inl (by rw [a1]; exact c)
   · exact .inr ⟨a1.trans c1, Nat.lt_trans a2 c2⟩
 
-/-- Among scheduled rows, "not earlier" chains. -/
-theorem earlier_chain {x old m : Held} (dx : x.due.isSome) (dold : old.due.isSome)
-    (dm : m.due.isSome) (a : earlier x old = false) (b : earlier old m = false) :
+/-- "Not earlier" chains. -/
+theorem earlier_chain {x old m : Held} (a : earlier x old = false) (b : earlier old m = false) :
     earlier x m = false := by
-  obtain ⟨dx, hx⟩ := Option.isSome_iff_exists.1 dx
-  obtain ⟨dold, ho⟩ := Option.isSome_iff_exists.1 dold
-  obtain ⟨dm, hm⟩ := Option.isSome_iff_exists.1 dm
-  simp only [earlier, decide_eq_false_iff_not, hx, ho, hm, Option.getD_some,
-    Option.some.injEq] at a b ⊢
+  simp only [earlier, decide_eq_false_iff_not] at a b ⊢
   unfold Time at *
   omega
 
 theorem pick_fold (l : List Held) :
-    ∀ (init : Option Held) (m : Held), (∀ x ∈ l, x.due.isSome) →
-      (∀ old, init = some old → old.due.isSome) → l.foldl pick init = some m →
+    ∀ (init : Option Held) (m : Held), l.foldl pick init = some m →
       (init = some m ∨ m ∈ l) ∧ (∀ x ∈ l, earlier x m = false) ∧
         (∀ old, init = some old → earlier old m = false) := by
   induction l with
   | nil =>
-    intro init m _ _ e
+    intro init m e
     refine ⟨.inl e, by simp, ?_⟩
     intro old q
     rw [List.foldl_nil, q] at e
     cases e
     simp [earlier]
   | cons x l ih =>
-    intro init m due idue e
+    intro init m e
     rw [List.foldl_cons] at e
-    have dx := due x (by simp)
-    have dl : ∀ y ∈ l, y.due.isSome := fun y my => due y (List.mem_cons_of_mem _ my)
     cases init with
     | none =>
-      obtain ⟨a, b, c⟩ := ih (some x) m dl (by intro old q; cases q; exact dx) e
+      obtain ⟨a, b, c⟩ := ih (some x) m e
       refine ⟨.inr ?_, ?_, by intro old q; cases q⟩
       · rcases a with a | a
         · cases a; simp
@@ -655,10 +494,9 @@ theorem pick_fold (l : List Held) :
         · rw [q]; exact c x rfl
         · exact b y my
     | some old =>
-      have dold := idue old rfl
       by_cases q : earlier x old = true
       · have e' : l.foldl pick (some x) = some m := by simpa [pick, q] using e
-        obtain ⟨a, b, c⟩ := ih (some x) m dl (by intro o q'; cases q'; exact dx) e'
+        obtain ⟨a, b, c⟩ := ih (some x) m e'
         have xm := c x rfl
         refine ⟨.inr ?_, ?_, ?_⟩
         · rcases a with a | a
@@ -672,19 +510,15 @@ theorem pick_fold (l : List Held) :
           cases q'
           exact earlier_cut q xm
       · have e' : l.foldl pick (some old) = some m := by simpa [pick, q] using e
-        obtain ⟨a, b, c⟩ := ih (some old) m dl (by intro o q'; cases q'; exact dold) e'
+        obtain ⟨a, b, c⟩ := ih (some old) m e'
         have om := c old rfl
-        have dm : m.due.isSome := by
-          rcases a with a | a
-          · cases a; exact dold
-          · exact dl m a
         refine ⟨?_, ?_, ?_⟩
         · rcases a with a | a
           · exact .inl a
           · exact .inr (List.mem_cons_of_mem _ a)
         · intro y my
           rcases List.mem_cons.1 my with q' | my
-          · rw [q']; exact earlier_chain dx dold dm (by simpa using q) om
+          · rw [q']; exact earlier_chain (by simpa using q) om
           · exact b y my
         · intro o q'
           cases q'
@@ -705,12 +539,8 @@ that port is `earlier` than it. -/
 theorem chosen_min {s : State} {port : Port} {h : Held} (e : chosen s port = some h) :
     h ∈ s.held ∧ ready s port h = true ∧
       ∀ x ∈ s.held, ready s port x = true → earlier x h = false := by
-  have due : ∀ x ∈ s.held.filter (ready s port), x.due.isSome := by
-    intro x m
-    obtain ⟨_, d, hd, _⟩ := ready_iff.1 (List.mem_filter.1 m).2
-    simp [hd]
   rw [chosen_eq] at e
-  obtain ⟨a, b, _⟩ := pick_fold _ none h due (by intro o q; cases q) e
+  obtain ⟨a, b, _⟩ := pick_fold _ none h e
   rcases a with a | a
   · cases a
   · obtain ⟨m, r⟩ := List.mem_filter.1 a
@@ -787,58 +617,22 @@ structure Good (c : Config) (s : State) : Prop where
   below : ∀ h ∈ s.held, h.packet.ordinal < s.taken
   routed : ∀ h ∈ s.held, Routed c h.packet h.target
   bounded : Bounded s
-  waiting : ∀ h ∈ s.held, h.due = none →
-    condition c s.now h.packet.source h.target = .hold
 
 theorem initial_good (c : Config) : Good c (initial c) := by
   refine ⟨rfl, by simp [Accounted, initial, Counts.total], by simp [initial], by simp [initial],
-    by simp [initial], ⟨by simp [initial], ?_⟩, by simp [initial]⟩
+    by simp [initial], ⟨by simp [initial], ?_⟩⟩
   intro p link _
   simp [occupancy, initial]
 
 theorem advance_good {c : Config} {s : State} (g : Good c s) (now : Time) :
-    Good c (advance s now).1 := by
-  rw [advance_eq]
-  refine ⟨g.config, ?_, ?_, ?_, ?_, ⟨?_, ?_⟩, ?_⟩
-  · have := g.counted
-    have len := kept_dropped s.config (max s.now now) s.held
-    unfold Accounted Counts.total at this ⊢
-    simp only
-    omega
-  · exact g.sorted.filterMap _ (fun a a' lt b eb b' eb' => by
-      rw [(keepOf_some eb).1, (keepOf_some eb').1]
-      exact lt)
-  · intro k m
-    obtain ⟨h, mh, e⟩ := List.mem_filterMap.1 m
-    rw [(keepOf_some e).1]
-    exact g.below h mh
-  · intro k m
-    obtain ⟨h, mh, e⟩ := List.mem_filterMap.1 m
-    rw [(keepOf_some e).1, (keepOf_some e).2.1]
-    exact g.routed h mh
-  · intro k m
-    obtain ⟨h, mh, e⟩ := List.mem_filterMap.1 m
-    rw [(keepOf_some e).2.1]
-    exact g.bounded.1 h mh
-  · intro p link at_p
-    have old := g.bounded.2 p link at_p
-    rw [occupancy_eq] at old ⊢
-    exact Nat.le_trans (countP_filterMap_le _ _ _ (by
-      intro a b e hb
-      rw [(keepOf_some e).2.1] at hb
-      exact hb) s.held) old
-  · intro k m waiting
-    obtain ⟨h, mh, e⟩ := List.mem_filterMap.1 m
-    have := (keepOf_some e).2.2.2 waiting
-    rw [(keepOf_some e).1, (keepOf_some e).2.1]
-    rw [g.config] at this
-    exact this
+    Good c (advance s now) :=
+  ⟨g.config, g.counted, g.sorted, g.below, g.routed, g.bounded⟩
 
 theorem arrive_good {c : Config} {s : State} (g : Good c s) (source : Port) (bytes : Bytes) :
     Good c (arrive s source bytes).1 := by
   rcases arrive_cases s source bytes with ⟨reason, e⟩ | ⟨h, hf, e⟩
   · rw [e]
-    refine ⟨g.config, ?_, g.sorted, ?_, g.routed, g.bounded, g.waiting⟩
+    refine ⟨g.config, ?_, g.sorted, ?_, g.routed, g.bounded⟩
     · have := g.counted
       unfold Accounted at this ⊢
       simp only [total_add]
@@ -847,9 +641,9 @@ theorem arrive_good {c : Config} {s : State} (g : Good c s) (source : Port) (byt
       have := g.below h m
       simp only
       omega
-  · obtain ⟨hp, hr, ⟨link, hl, room⟩, hw, _⟩ := fate_keep hf
+  · obtain ⟨hp, hr, ⟨link, hl, room⟩, _⟩ := fate_keep hf
     rw [e]
-    refine ⟨g.config, ?_, ?_, ?_, ?_, ⟨?_, ?_⟩, ?_⟩
+    refine ⟨g.config, ?_, ?_, ?_, ?_, ⟨?_, ?_⟩⟩
     · have := g.counted
       unfold Accounted at this ⊢
       simp only [List.length_append, List.length_cons, List.length_nil]
@@ -895,15 +689,6 @@ theorem arrive_good {c : Config} {s : State} (g : Good c s) (source : Port) (byt
       · have ne : (h.target == p) = false := by simpa using tp
         simp only [ne, Bool.false_eq_true, ↓reduceIte]
         omega
-    · intro x m waiting
-      rcases List.mem_append.1 m with m | m
-      · exact g.waiting x m waiting
-      · simp only [List.mem_singleton] at m
-        subst m
-        have := hw waiting
-        rw [g.config] at this
-        rw [hp]
-        exact this
 
 theorem take_good {c : Config} {s : State} (g : Good c s) (source : Port) (packets : List Bytes)
     (drops : List DropNote) : Good c (take s source packets drops).1 := by
@@ -923,7 +708,7 @@ theorem next_good {c : Config} {s : State} (g : Good c s) (port : Port) :
     exact g
   · rw [q]
     obtain ⟨m, _, _⟩ := chosen_min hc
-    refine ⟨g.config, ?_, g.sorted.filter _, ?_, ?_, ⟨?_, ?_⟩, ?_⟩
+    refine ⟨g.config, ?_, g.sorted.filter _, ?_, ?_, ⟨?_, ?_⟩⟩
     · have := g.counted
       have one := filter_one s.held h m g.sorted
       unfold Accounted at this ⊢
@@ -939,8 +724,6 @@ theorem next_good {c : Config} {s : State} (g : Good c s) (port : Port) :
       have old := g.bounded.2 p link at_p
       rw [occupancy_eq] at old ⊢
       exact Nat.le_trans List.filter_sublist.countP_le old
-    · intro x mx
-      exact g.waiting x (List.mem_filter.1 mx).1
 
 theorem evaluate_step (s : State) (now : Time) (source : Port) (packets : List Bytes) :
     (evaluate s (.step now source packets)).1 = (step s now source packets).1 := rfl
@@ -1029,29 +812,9 @@ def tally (p : Packet) (held : List Held) (notes : List DropNote) : Nat :=
 
 /-- `advance` moves each row carrying `p` to the kept rows or to the notes. -/
 theorem advance_tally (p : Packet) (s : State) (now : Time) :
-    tally p (advance s now).1.held (advance s now).2 = heldCount p s := by
-  obtain ⟨_, _, _, _, ah, an⟩ := advance_spec s now
-  rw [ah, an]
-  unfold tally heldCount
-  generalize s.held = l
-  induction l with
-  | nil => rfl
-  | cons x l ih =>
-    rcases released s.config (max s.now now) x with ⟨k, e1, e2, kp, _⟩ | ⟨e1, e2⟩
-    · simp only [List.filterMap_cons, e1, e2, List.filter_cons, kp]
-      by_cases q : (x.packet == p) = true
-      · simp only [q, ↓reduceIte, List.length_cons]
-        omega
-      · simp only [q, Bool.false_eq_true, ↓reduceIte]
-        omega
-    · simp only [List.filterMap_cons, e1, e2, List.filter_cons]
-      by_cases q : (x.packet == p) = true
-      · simp only [q, ↓reduceIte, List.length_cons]
-        omega
-      · simp only [q, Bool.false_eq_true, ↓reduceIte]
-        omega
+    tally p (advance s now).held [] = heldCount p s := by
+  simp [tally, heldCount, advance]
 
-/-- `arrive` adds one to the tally of the packet it numbers and of no other. -/
 theorem arrive_tally (p : Packet) (s : State) (source : Port) (bytes : Bytes)
     (drops : List DropNote) :
     tally p (arrive s source bytes).1.held (drops ++ (arrive s source bytes).2.toList) =
@@ -1175,7 +938,7 @@ theorem transition_tally {c : Config} {before after : State} {a : Action} {o : O
       simp [pulledOf, droppedOf, tally, heldCount]
     rw [shape]
     by_cases valid : source < before.config.links.length
-    · have took := take_spec (advance before now).1 source packets (advance before now).2
+    · have took := take_spec (advance before now) source packets []
       have r := took.refused
       have tk := took.taken
       constructor
@@ -1262,20 +1025,18 @@ theorem reach {c : Config} {start : State} {history : List Entry} {last : State}
       -- The step's model: advance, then take when the port is valid.
       have asrc : Sourced (history ++ [⟨before, .step now source packets, o, after⟩]) after := by
         obtain ⟨_, an, at', _, ah, _⟩ := advance_spec before now
-        have old : ∀ (e : Entry), ∀ x ∈ (advance before now).1.held, ∃ (j : Nat) (prior : Entry),
+        have old : ∀ (e : Entry), ∀ x ∈ (advance before now).held, ∃ (j : Nat) (prior : Entry),
             j < (history ++ [e]).length ∧ (history ++ [e])[j]? = some prior ∧
             Takes prior x.packet := by
           intro e x mx
           rw [ah] at mx
-          obtain ⟨y, my, ey⟩ := List.mem_filterMap.1 mx
-          rw [(keepOf_some ey).1]
-          exact sourced_append _ src y my
+          exact sourced_append _ src x mx
         intro h m
         rw [← ea] at m
         by_cases valid : source < before.config.links.length
         · rw [step_valid valid] at m
           obtain ⟨_, tn, _, _, _, new, hl, rows⟩ :=
-            take_spec (advance before now).1 source packets (advance before now).2
+            take_spec (advance before now) source packets []
           simp only [hl] at m
           rcases List.mem_append.1 m with m | m
           · exact old _ h m
@@ -1497,12 +1258,6 @@ theorem run_clock {c : Config} {history : List Entry} {last : State}
     last.now = (stepTimes (history.map Entry.action)).foldl max 0 :=
   clock run
 
-/-- (10) A row with no due time is under a hold at the clock. -/
-theorem run_waiting {c : Config} {history : List Entry} {last : State}
-    (run : Run c (initial c) history last) :
-    ∀ h ∈ last.held, h.due = none → condition c last.now h.packet.source h.target = .hold :=
-  (run_good run).waiting
-
 theorem prefer_mem (a : Address) (routes : List Route) :
     ∀ init r, routes.foldl (prefer a) init = some r → init = some r ∨ r ∈ routes := by
   induction routes with
@@ -1570,7 +1325,7 @@ theorem gateway_reachable :
     exact none ⟨outDue, .next 2, .pulled (some ⟨2, ⟨0, 0, 0, outbound⟩⟩), (next outDue 2).1⟩
       (by simp [gatewayHistory]) ⟨0, 0, 0, outbound⟩ 2 (by decide) ⟨rfl, rfl⟩
 
-#print axioms advance_eq
+#print axioms advance_spec
 #print axioms take_cons
 #print axioms take_full
 #print axioms chosen_min
@@ -1585,7 +1340,6 @@ theorem gateway_reachable :
 #print axioms run_ordered
 #print axioms run_single
 #print axioms run_clock
-#print axioms run_waiting
 #print axioms no_route_to_gateway
 #print axioms gateway_reachable
 

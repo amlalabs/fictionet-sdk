@@ -1,14 +1,13 @@
-//! What a network is made of: links, routes, gateways and conditions. The
-//! world's own code builds it, so it has no limits of its own; it is fixed
-//! once the network is made from it.
+//! What a network is made of: links, routes and gateways. The world's own
+//! code builds it, in memory it hands over once; it is fixed once the
+//! network is made from it.
 
-use super::lookup::Routing;
-use super::timeline::{Phase, Windows};
-use alloc::vec::Vec;
-use fictionet_core::{Address, Prefix, Time};
+use crate::Memory;
+use crate::lookup::Routing;
+use fictionet_core::{Address, Prefix};
 
 /// A host's link: the delay a packet spends on it, and how many packets it
-/// holds on the way to its host, due or not, until the host pulls them.
+/// holds on the way to its host, until the host pulls them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Link {
     /// The time a packet spends on the link, in ticks of the world's clock.
@@ -18,81 +17,115 @@ pub struct Link {
     pub holds: usize,
 }
 
-/// What a window does to packets from one port to another.
+/// The rows of memory a configuration needs: in a [`Setup`] for
+/// [`Config::new`], and in [`Tables`](crate::Tables) for
+/// [`Network::new`](crate::Network::new), where each port's lane also has
+/// as many rows as its link holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Condition {
-    /// Passed, with this much delay added.
-    Open(u64),
-    /// Dropped.
-    Drop,
-    /// Kept in the destination link until a later window opens or drops it.
-    Hold,
+pub struct Size {
+    /// Rows per port: links, gateways, lanes, and the wake order's.
+    pub ports: usize,
+    /// Rows for routes.
+    pub routes: usize,
+    /// Rows of the IPv4 route tree.
+    pub v4_nodes: usize,
+    /// Rows of the IPv6 route tree.
+    pub v6_nodes: usize,
 }
 
-/// A condition on packets from port `from` to port `to`, from `start` until
-/// `stop`, or for good when `stop` is `None`.
-#[derive(Clone, Copy, Debug)]
-pub struct Window {
-    /// The sending port.
-    pub from: usize,
-    /// The destination port.
-    pub to: usize,
-    /// The first moment the condition applies.
-    pub start: Time,
-    /// The first moment it no longer applies; `None` for never.
-    pub stop: Option<Time>,
-    /// What it does to the packets.
-    pub effect: Condition,
-}
-
-/// Links, routes, gateways and windows, each kept in the order it was
-/// added.
-///
-/// A port is the position of its link. Routes, gateways and windows
-/// name only ports already attached, so every configuration is valid.
-pub struct Config {
-    links: Vec<Link>,
-    /// Whether each port leads outside the world.
-    gateways: Vec<bool>,
-    routing: Routing,
-    windows: Windows,
-}
-
-impl Default for Config {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl Config {
-    /// No links, routes, gateways or windows.
+impl Size {
+    /// The memory for `ports` ports, `v4` IPv4 routes and `v6` IPv6 routes,
+    /// or `None` when it is more rows than a `usize` counts.
     #[must_use]
-    pub fn new() -> Self {
-        Self {
-            links: Vec::new(),
-            gateways: Vec::new(),
-            routing: Routing::new(),
-            windows: Windows::new(),
+    pub const fn of(ports: usize, v4: usize, v6: usize) -> Option<Self> {
+        if v4 > (usize::MAX - 1) / 32 {
+            return None;
         }
+        if v6 > (usize::MAX - 1) / 128 {
+            return None;
+        }
+        if v4 > usize::MAX - v6 {
+            return None;
+        }
+        Some(Self {
+            ports,
+            routes: v4 + v6,
+            v4_nodes: 1 + 32 * v4,
+            v6_nodes: 1 + 128 * v6,
+        })
+    }
+}
+
+/// The memory a configuration is kept in, given once to [`Config::new`].
+///
+/// `links` and `gateways` have a row per port, `routes` a row per route,
+/// and the trees `v4` and `v6` a row per node: [`Size`] gives how many.
+pub struct Setup<M: Memory> {
+    /// The link of each port.
+    pub links: M::Links,
+    /// Whether each port leads outside the world.
+    pub gateways: M::Gateways,
+    /// The routes in the order added.
+    pub routes: M::Routes,
+    /// The tree of IPv4 routes.
+    pub v4: M::Nodes,
+    /// The tree of IPv6 routes.
+    pub v6: M::Nodes,
+}
+
+/// Links, routes and gateways, each kept in the order it was added.
+///
+/// A port is the position of its link. Routes and gateways name only ports
+/// already attached, so every configuration is valid.
+pub struct Config<M: Memory> {
+    links: M::Links,
+    ports: usize,
+    gateways: M::Gateways,
+    routing: Routing<M::Routes, M::Nodes>,
+}
+
+impl<M: Memory> Config<M> {
+    /// No links, routes or gateways, over the caller's memory, or `None`
+    /// when a route tree has no row for its root.
+    pub fn new(memory: Setup<M>) -> Option<Self> {
+        let Some(routing) = Routing::new(memory.routes, memory.v4, memory.v6) else {
+            return None;
+        };
+        Some(Self {
+            links: memory.links,
+            ports: 0,
+            gateways: memory.gateways,
+            routing,
+        })
     }
 
-    /// Attaches a link and gives its port.
-    pub fn attach(&mut self, link: Link) -> usize {
-        let port = self.links.len();
-        self.links.push(link);
-        self.gateways.push(false);
-        port
+    /// Attaches a link and gives its port, or `None` when the memory has
+    /// no row for another port.
+    pub fn attach(&mut self, link: Link) -> Option<usize> {
+        let port = self.ports;
+        let links: &mut [Link] = self.links.as_mut();
+        if port >= links.len() {
+            return None;
+        }
+        let gateways: &mut [bool] = self.gateways.as_mut();
+        if port >= gateways.len() {
+            return None;
+        }
+        gateways[port] = false;
+        let links: &mut [Link] = self.links.as_mut();
+        links[port] = link;
+        self.ports = port + 1;
+        Some(port)
     }
 
     /// Sends packets for `prefix` to `port`. The longest prefix that covers
     /// a destination wins, the first added among equals. Refused when the
-    /// port is not attached.
+    /// port is not attached or the memory has no row for the route.
     pub fn route(&mut self, prefix: Prefix, port: usize) -> bool {
         if !self.attached(port) {
             return false;
         }
-        self.routing.add(prefix, port);
-        true
+        self.routing.add(prefix, port)
     }
 
     /// Marks `port` as leading outside the world. It changes nothing the
@@ -103,89 +136,46 @@ impl Config {
         if !self.attached(port) {
             return false;
         }
-        self.gateways[port] = true;
-        true
-    }
-
-    /// Adds a window. Of the windows that apply to a packet, the first added
-    /// wins; with none, the link is open. Refused when a port is not
-    /// attached or `stop` is not after `start`.
-    pub fn add_window(&mut self, window: Window) -> bool {
-        if !self.attached(window.from) {
-            return false;
-        }
-        if !self.attached(window.to) {
-            return false;
-        }
-        if let Some(stop) = window.stop {
-            if stop.0 <= window.start.0 {
-                return false;
-            }
-        }
-        self.windows.add(window);
+        let gateways: &mut [bool] = self.gateways.as_mut();
+        gateways[port] = true;
         true
     }
 
     /// Whether a link is attached at `port`.
     #[must_use]
     pub const fn attached(&self, port: usize) -> bool {
-        port < self.links.len()
+        port < self.ports
     }
 
     /// The link at `port`.
     #[must_use]
     pub fn link(&self, port: usize) -> Option<Link> {
-        if port < self.links.len() {
-            Some(self.links[port])
-        } else {
-            None
+        if port >= self.ports {
+            return None;
         }
+        let links: &[Link] = self.links.as_ref();
+        Some(links[port])
     }
 
     /// Whether `port` is marked as leading outside.
     #[must_use]
     pub fn is_gateway(&self, port: usize) -> bool {
-        if port < self.gateways.len() {
-            self.gateways[port]
-        } else {
-            false
+        if port >= self.ports {
+            return false;
         }
+        let gateways: &[bool] = self.gateways.as_ref();
+        gateways[port]
     }
 
     /// How many links are attached.
     #[must_use]
     pub const fn ports(&self) -> usize {
-        self.links.len()
+        self.ports
     }
 
     /// The port the routes send `wanted` to.
     #[must_use]
     pub fn port_for(&self, wanted: Address) -> Option<usize> {
         self.routing.port_for(wanted)
-    }
-
-    /// How many pairs of ports have windows between them.
-    #[must_use]
-    pub const fn pairs(&self) -> usize {
-        self.windows.pairs()
-    }
-
-    /// The pair of windows from `from` to `to`, if any window is between
-    /// them. With none, the link between them is always open.
-    #[must_use]
-    pub fn pair(&self, from: usize, to: usize) -> Option<usize> {
-        self.windows.pair(from, to)
-    }
-
-    /// The port packets of `pair` go to.
-    #[must_use]
-    pub fn target(&self, pair: usize) -> usize {
-        self.windows.target(pair)
-    }
-
-    /// What the windows of `pair` do at `now`, and until when.
-    #[must_use]
-    pub fn phase(&self, pair: usize, now: Time) -> Phase {
-        self.windows.phase(pair, now)
     }
 }
