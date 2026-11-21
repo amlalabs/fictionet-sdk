@@ -136,6 +136,22 @@ def prefixInfo : ndp.PrefixInformation := ⟨0#u8, false, false, 0#u32, 0#u32, 1
     exact prefixOne hv)
   (pin := 11633756828334300918)
 
+#rfc_acceptance LinkRfc.nd_fixed_emit_rfc
+  (witness := ⟨.RouterSolicitation, 0#u16, sl (List.replicate 40 0#u8), .routerSolicitation, rfl,
+    by simp [Link.Nd.Kind.fixedLen], trivial⟩)
+  (mutant ndp.fixed.emit := fun _ _ room => ok (.Ok 8#usize, room))
+  (refutes := by
+    intro h
+    obtain ⟨n, room', he, -, -, hk, -⟩ :=
+      h .RouterSolicitation 0#u16 (sl (List.replicate 40 0#u8)) _ rfl
+        (by simp [Link.Nd.Kind.fixedLen])
+    simp only [ok.injEq, Prod.mk.injEq, core.result.Result.Ok.injEq] at he
+    obtain ⟨rfl, rfl⟩ := he
+    revert hk
+    simp only [sl_val]
+    decide)
+  (pin := 8323804588065742093)
+
 #rfc_coverage (spec := LinkProtoSpec)
   Link.Arp.decode => LinkRfc.arp_decode_rfc
   Link.Arp.bytes => LinkRfc.arp_encode_rfc
@@ -153,6 +169,8 @@ def prefixInfo : ndp.PrefixInformation := ⟨0#u8, false, false, 0#u32, 0#u32, 1
   Link.Eth.EncodesFor => LinkRfc.eth_encode_rfc
   Link.Eth.Ipv4Encodes => LinkRfc.eth_encode_rfc
   Link.Nd.maskPrefix => LinkRfc.nd_received_prefix_rfc
+  Link.Nd.bodyOf => LinkRfc.nd_fixed_emit_rfc
+  Link.Nd.kindOf => LinkRfc.nd_fixed_emit_rfc
   Link.Arp.EthFrameFor => not covered
   Link.Eth.EncodesAtPort => not covered
   Link.Eth.EncodesWithFcs => not covered
@@ -171,7 +189,7 @@ def prefixInfo : ndp.PrefixInformation := ⟨0#u8, false, false, 0#u32, 0#u32, 1
   Link.Nd.Rejects => not covered
   Link.Nd.SameEnvelope => not covered
   Link.Nd.Valid => not covered
-  Link.Nd.fixedReservedZero => not covered
+  Link.Nd.fixedReservedZero => LinkRfc.nd_fixed_emit_rfc
   Link.Nd.linkAddrOk => not covered
   Link.Nd.optionSenderOk => not covered
   Link.Nd.Receiver.WellFormed => not covered

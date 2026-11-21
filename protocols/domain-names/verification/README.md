@@ -27,9 +27,25 @@ the crate uses nothing from core. The spec is `rfc/domain-names`.
   IPvFuture literals), HTTP Host field values with a decimal port, and http URI
   hosts. `DomainNameHostFacts.lean` relates colon groups, the first double
   colon and the Host value's end to the spec's list definitions.
+- `DomainNameIdentity.lean`: RFC 1123 section 2.1's host identity: the
+  dotted-decimal form, dotted IPv4 addresses and URI IPv4 addresses, and
+  `host_identity`, which checks a host string for the dotted-decimal form
+  before treating it as a name, as the spec's `hostIdentity` does.
 - `DomainNameConforms.lean`: certificate DNS name syntax and `conforms`, the
   translated `fictionet_proto_domain_names` meeting every field of
   `DomainNames.Conforms` on every input. The inputs are the translated slices,
   viewed by projecting their octets; the choices are the whole-leftmost wildcard,
   RFC 5280 preferred name syntax for certificate names, either Common Name
   fallback setting and case-only reg-name comparison.
+- `DomainNameRfc.lean`: the top theorems restated with the map from translated
+  values to the spec's values written inside each statement (a label slice as
+  its octets, an SNI entry as its type and payload, translated enums as the
+  spec's constructors), and `conforms_rfc`, `DomainNames.Conforms` stated the
+  same way.
+- `Acceptance.lean`: the RFC acceptance test (`core/verification/README.md`)
+  of these theorems, and `#rfc_coverage` over every rule of `DomainNames`.
+  Not covered: `OutputCase` and `InputCase` (DNS compression and a name
+  store's kept case, which this crate has neither of), `AsciiBoundary` (the
+  IDNA owner's obligation), and `percentKey` and `hexValue` (percent-normalized
+  reg-name comparison, optional in RFC 3986 section 6.2.2.2; the crate compares
+  case only).

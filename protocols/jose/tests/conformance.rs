@@ -142,7 +142,7 @@ fn recipient_audience_expiry_and_not_before() {
 }
 
 #[test]
-fn protected_header_and_compact_refusals() {
+fn typed_and_compact_refusals() {
     let mut header = [0; 128];
     let mut claims = [0; 256];
     let mut workspace = Workspace {
@@ -180,7 +180,17 @@ fn protected_header_and_compact_refusals() {
     assert!(
         verify_jwt::<24, Verify>(&modified, TYPE, &PUBLIC_KEY, &RECIPIENT, &mut workspace).is_err()
     );
+}
 
+#[test]
+fn protected_header_refusals() {
+    let mut header = [0; 128];
+    let mut claims = [0; 256];
+    let mut workspace = Workspace {
+        header: &mut header,
+        payload: &mut claims,
+        json_limits: LIMITS,
+    };
     let cases: &[(&[u8], Error)] = &[
         (br#"{"alg":"none","typ":"aa-agent+jwt"}"#, Error::Algorithm),
         (br#"{"alg":"EdDSA","typ":"aa-agent+jwt"}"#, Error::Algorithm),

@@ -1,5 +1,8 @@
 import RfcAcceptance
 import X509Codec
+import X509CodecTags
+import X509CodecPem
+import X509CodecFields
 import X509PathExamples
 
 /-! # X.509: the RFC acceptance test
@@ -81,7 +84,177 @@ theorem sequence_not_private0 (cs : List Asn1Spec.Node) :
     ((claim ⟨X509Spec.oidCertificatePolicies, false, []⟩ private0).mp rfl))
   (pin := 16095834270433691169)
 
-#rfc_coverage (spec := X509ProtoSpec)
+/-! ## Identifier checks of further kinds (`X509CodecTags`) -/
+
+open X509CodecTags in
+#rfc_acceptance X509CodecTags.time_tag_rfc
+  (witness := ⟨private0, trivial⟩)
+  (mutant x509.accepts := fun _ _ _ => ok true)
+  (refutes := fun claim => time_not_private0 ((claim private0).mp rfl))
+  (pin := 3450591669355857860)
+
+open X509CodecTags in
+#rfc_acceptance X509CodecTags.general_name_tag_rfc
+  (witness := ⟨private0, trivial⟩)
+  (mutant x509.accepts := fun _ _ _ => ok true)
+  (refutes := fun claim => general_name_not_private0 ((claim private0).mp rfl))
+  (pin := 9012653337949133525)
+
+open X509CodecTags in
+#rfc_acceptance X509CodecTags.rdn_tag_rfc
+  (witness := ⟨[], private0, trivial⟩)
+  (mutant x509.accepts := fun _ _ _ => ok true)
+  (refutes := fun claim => not_private0 _ (by decide) ((claim [] private0).mp rfl))
+  (pin := 17790345338992498247)
+
+/-- The attribute of the RFC 5280 Appendix C.1 CA name: commonName. -/
+def commonName : X509Spec.ATV :=
+  ⟨X509Spec.oidAtCommonName, X509Spec.Str.der ⟨.printable, "Example CA".toUTF8.toList⟩⟩
+
+open X509CodecTags in
+#rfc_acceptance X509CodecTags.attribute_tag_rfc
+  (witness := ⟨commonName, private0, trivial⟩)
+  (mutant x509.accepts := fun _ _ _ => ok true)
+  (refutes := fun claim => not_private0 _ (by decide) ((claim commonName private0).mp rfl))
+  (pin := 1700637592304953073)
+
+open X509CodecTags in
+#rfc_acceptance X509CodecTags.oid_tag_rfc
+  (witness := ⟨X509Spec.oidAtCommonName, private0, trivial⟩)
+  (mutant x509.accepts := fun _ _ _ => ok true)
+  (refutes := fun claim => not_private0 _ (by decide)
+    ((claim X509Spec.oidAtCommonName private0).mp rfl))
+  (pin := 14214354766001543060)
+
+open X509CodecTags in
+#rfc_acceptance X509CodecTags.integer_tag_rfc
+  (witness := ⟨17, private0, trivial⟩)
+  (mutant x509.accepts := fun _ _ _ => ok true)
+  (refutes := fun claim => not_private0 _ (by decide) ((claim 17 private0).mp rfl))
+  (pin := 17967148309730073650)
+
+open X509CodecTags in
+#rfc_acceptance X509CodecTags.boolean_tag_rfc
+  (witness := ⟨true, private0, trivial⟩)
+  (mutant x509.accepts := fun _ _ _ => ok true)
+  (refutes := fun claim => not_private0 _ (by decide) ((claim true private0).mp rfl))
+  (pin := 8698883380138206179)
+
+open X509CodecTags in
+#rfc_acceptance X509CodecTags.octets_tag_rfc
+  (witness := ⟨[], private0, trivial⟩)
+  (mutant x509.accepts := fun _ _ _ => ok true)
+  (refutes := fun claim => not_private0 _ (by decide) ((claim [] private0).mp rfl))
+  (pin := 14839658399126705787)
+
+open X509CodecTags in
+#rfc_acceptance X509CodecTags.bits_tag_rfc
+  (witness := ⟨[], private0, trivial⟩)
+  (mutant x509.accepts := fun _ _ _ => ok true)
+  (refutes := fun claim => not_private0 _ (by decide) ((claim [] private0).mp rfl))
+  (pin := 7242294242767835582)
+
+open X509CodecTags in
+#rfc_acceptance X509CodecTags.ext_value_tag_rfc
+  (witness := ⟨private0, trivial⟩)
+  (mutant x509.accepts := fun _ _ _ => ok true)
+  (refutes := fun claim => not_private0 _ (by decide)
+    (((claim private0).1 none none none).mp rfl))
+  (pin := 957879499900617284)
+
+open X509CodecTags in
+#rfc_acceptance X509CodecTags.distribution_point_tag_rfc
+  (witness := ⟨⟨none, none, none⟩, private0, trivial⟩)
+  (mutant x509.accepts := fun _ _ _ => ok true)
+  (refutes := fun claim => not_private0 _ (by decide)
+    ((claim ⟨none, none, none⟩ private0).mp rfl))
+  (pin := 10491252987706375734)
+
+/-- An access description: the CA issuers method at a URI. -/
+def caIssuers : X509Spec.AccessDescription :=
+  ⟨⟨[1, 3, 6, 1, 5, 5, 7, 48, 2]⟩, .uniformResourceIdentifier "http://example.com".toUTF8.toList⟩
+
+open X509CodecTags in
+#rfc_acceptance X509CodecTags.access_description_tag_rfc
+  (witness := ⟨caIssuers, private0, trivial⟩)
+  (mutant x509.accepts := fun _ _ _ => ok true)
+  (refutes := fun claim => not_private0 _ (by decide) ((claim caIssuers private0).mp rfl))
+  (pin := 3724414201184224309)
+
+/-- A CRL entry: serial 17 revoked at the test certificate's notBefore. -/
+def revoked : X509Spec.Crl.RevokedCertificate :=
+  ⟨17, X509Spec.Path.Examples.leaf.cert.tbsCertificate.validity.notBefore, none⟩
+
+/-- A CRL body by the test certificate's issuer with that entry. -/
+def tbsCertList : X509Spec.Crl.TBSCertList :=
+  ⟨some 1, X509Spec.Path.Examples.leaf.cert.signatureAlgorithm,
+    X509Spec.Path.Examples.leaf.cert.tbsCertificate.issuer,
+    X509Spec.Path.Examples.leaf.cert.tbsCertificate.validity.notBefore, none, some [revoked],
+    none⟩
+
+/-- A CRL with that body. -/
+def certificateList : X509Spec.Crl.CertificateList :=
+  ⟨tbsCertList, X509Spec.Path.Examples.leaf.cert.signatureAlgorithm, []⟩
+
+open X509CodecTags in
+#rfc_acceptance X509CodecTags.crl_tag_rfc
+  (witness := ⟨certificateList, private0, trivial⟩)
+  (mutant x509.accepts := fun _ _ _ => ok true)
+  (refutes := fun claim => not_private0 _ (by decide) ((claim certificateList private0).mp rfl))
+  (pin := 14454897509993208154)
+
+open X509CodecTags in
+#rfc_acceptance X509CodecTags.tbs_cert_list_tag_rfc
+  (witness := ⟨tbsCertList, private0, trivial⟩)
+  (mutant x509.accepts := fun _ _ _ => ok true)
+  (refutes := fun claim => not_private0 _ (by decide) ((claim tbsCertList private0).mp rfl))
+  (pin := 14984319531780825600)
+
+open X509CodecTags in
+#rfc_acceptance X509CodecTags.revoked_certificate_tag_rfc
+  (witness := ⟨revoked, private0, trivial⟩)
+  (mutant x509.accepts := fun _ _ _ => ok true)
+  (refutes := fun claim => not_private0 _ (by decide) ((claim revoked private0).mp rfl))
+  (pin := 4121394824153709700)
+
+open X509CodecTags in
+#rfc_acceptance X509CodecTags.crl_ext_value_tag_rfc
+  (witness := ⟨private0, trivial⟩)
+  (mutant x509.accepts := fun _ _ _ => ok true)
+  (refutes := fun claim => not_private0 _ (by decide) (((claim private0).1 1).mp rfl))
+  (pin := 4158111856808458924)
+
+/-! ## The PEM label check (`X509CodecPem`) -/
+
+#rfc_acceptance X509CodecPem.pem_label_rfc
+  (witness := ⟨X509CodecPem.dash, trivial⟩)
+  (mutant x509.valid_label := fun _ => ok true)
+  (refutes := fun claim => X509CodecPem.dash_not_label ((claim X509CodecPem.dash).mp rfl).2)
+  (pin := 17245206132605729571)
+
+/-! ## Field selection in tagged SEQUENCEs (`X509CodecFields`) -/
+
+open X509CodecFields in
+#rfc_acceptance X509CodecFields.distribution_point_fields_rfc
+  (witness := ⟨startFrame .DistributionPoint, context0, rfl, rfl, trivial⟩)
+  (mutant x509.Frame.select_ordered_context := fun _ _ => ok (.Err .Shape))
+  (refutes := fun claim => by
+    obtain ⟨r, hr⟩ := (claim (startFrame .DistributionPoint) context0 rfl rfl).mpr
+      dp_accepts_context0
+    simp at hr)
+  (pin := 14884053520635595588)
+
+open X509CodecFields in
+#rfc_acceptance X509CodecFields.authority_key_identifier_fields_rfc
+  (witness := ⟨startFrame .AuthorityKeyIdentifier, context0prim, rfl, rfl, trivial⟩)
+  (mutant x509.Frame.select_ordered_context := fun _ _ => ok (.Err .Shape))
+  (refutes := fun claim => by
+    obtain ⟨r, hr⟩ := (claim (startFrame .AuthorityKeyIdentifier) context0prim rfl rfl).mpr
+      aki_accepts_context0
+    simp at hr)
+  (pin := 4231741947507261961)
+
+#rfc_coverage (spec := X509ProtoSpec, X509Pem, X509CrlSpec)
   X509Spec.Certificate.der => X509Codec.certificate_tag_rfc
   X509Spec.TBSCertificate.der => X509Codec.tbs_certificate_tag_rfc
   X509Spec.AlgorithmIdentifier.der => X509Codec.algorithm_identifier_tag_rfc
@@ -89,12 +262,334 @@ theorem sequence_not_private0 (cs : List Asn1Spec.Node) :
   X509Spec.Validity.der => X509Codec.validity_tag_rfc
   X509Spec.SubjectPublicKeyInfo.der => X509Codec.public_key_info_tag_rfc
   X509Spec.Extension.der => X509Codec.extension_tag_rfc
+  X509Spec.Time.der => X509CodecTags.time_tag_rfc
+  X509Spec.GeneralName.der => X509CodecTags.general_name_tag_rfc
+  X509Spec.rdnDer => X509CodecTags.rdn_tag_rfc
+  X509Spec.ATV.der => X509CodecTags.attribute_tag_rfc
+  X509Spec.oidDer => X509CodecTags.oid_tag_rfc
+  X509Spec.intDer => X509CodecTags.integer_tag_rfc
+  X509Spec.boolDer => X509CodecTags.boolean_tag_rfc
+  X509Spec.octetsDer => X509CodecTags.octets_tag_rfc
+  X509Spec.bitsDer => X509CodecTags.bits_tag_rfc
+  X509Spec.DistributionPoint.der => X509CodecFields.distribution_point_fields_rfc
+  X509Spec.AccessDescription.der => X509CodecTags.access_description_tag_rfc
+  X509Spec.Crl.CertificateList.der => X509CodecTags.crl_tag_rfc
+  X509Spec.Crl.TBSCertList.der => X509CodecTags.tbs_cert_list_tag_rfc
+  X509Spec.Crl.RevokedCertificate.der => X509CodecTags.revoked_certificate_tag_rfc
+  X509Spec.Pem.Label => X509CodecPem.pem_label_rfc
+  X509Spec.Pem.LabelChar => X509CodecPem.pem_label_rfc
+  X509Spec.ExtValue.der => not covered
+  X509Spec.Crl.CrlExtValue.der => not covered
+  X509Spec.Crl.EntryExtValue.der => not covered
   X509Spec.Denotes => not covered
   X509Spec.ParserSpec => not covered
   X509Spec.EncoderSpec => not covered
   X509Spec.Certificate.Syntax => not covered
-  X509Spec.GeneralName.der => not covered
-  X509Spec.Time.der => not covered
   X509Spec.ExtDecodes => not covered
+  -- Every other rule of X509ProtoSpec, X509Pem and X509CrlSpec.
+  X509Spec.AddressLiteral => not covered
+  X509Spec.Atom => not covered
+  X509Spec.AttributeDescription => not covered
+  X509Spec.AttributeSelector => not covered
+  X509Spec.AttributeValueOk => not covered
+  X509Spec.AtvMatch => not covered
+  X509Spec.Authority => not covered
+  X509Spec.BuiltInStandardAttributesOk => not covered
+  X509Spec.CertificateRetrievalSpec => not covered
+  X509Spec.CiEq => not covered
+  X509Spec.Conforming => not covered
+  X509Spec.ConsistentWithBoth => not covered
+  X509Spec.ContentsMatch => not covered
+  X509Spec.CountryChoice => not covered
+  X509Spec.CoversAllReasons => not covered
+  X509Spec.DecOctet => not covered
+  X509Spec.DirectoryStringSyntax => not covered
+  X509Spec.DistinguishedNameString => not covered
+  X509Spec.DnAttributeTypeAndValue => not covered
+  X509Spec.DnHexstring => not covered
+  X509Spec.DnMatch => not covered
+  X509Spec.DnPair => not covered
+  X509Spec.DnRdn => not covered
+  X509Spec.DnString => not covered
+  X509Spec.DnWithin => not covered
+  X509Spec.DnsLabel => not covered
+  X509Spec.DnsPreferred => not covered
+  X509Spec.DnsSubdomain => not covered
+  X509Spec.DnsWildcard => not covered
+  X509Spec.DnsWithin => not covered
+  X509Spec.DomainDefinedAttributeOk => not covered
+  X509Spec.DomainDefinedAttributesOk => not covered
+  X509Spec.DotString => not covered
+  X509Spec.ExplicitPolicyRequired => not covered
+  X509Spec.ExtendedNetworkAddressOk => not covered
+  X509Spec.ExtensionAttributeOk => not covered
+  X509Spec.ExtensionAttributeValueOk => not covered
+  X509Spec.ExtensionAttributesOk => not covered
+  X509Spec.FilterAny => not covered
+  X509Spec.FilterDnAttrs => not covered
+  X509Spec.FilterItem => not covered
+  X509Spec.FilterMatchingRule => not covered
+  X509Spec.GeneralNamesSyntax => not covered
+  X509Spec.GeneralSubtreesSyntax => not covered
+  X509Spec.H16 => not covered
+  X509Spec.HexGroups => not covered
+  X509Spec.HierPart => not covered
+  X509Spec.HistoryContentsMatch => not covered
+  X509Spec.HostWithin => not covered
+  X509Spec.HttpOrFtpUri => not covered
+  X509Spec.IPLiteral => not covered
+  X509Spec.IPv4AddressLiteral => not covered
+  X509Spec.IPv4address => not covered
+  X509Spec.IPv6Addr2821 => not covered
+  X509Spec.IPv6address => not covered
+  X509Spec.IPvFuture => not covered
+  X509Spec.InhibitAnyPolicyAllows => not covered
+  X509Spec.IntIn => not covered
+  X509Spec.IpWithin => not covered
+  X509Spec.IsDirectoryStringValue => not covered
+  X509Spec.Justified => not covered
+  X509Spec.KeyUsageAllows => not covered
+  X509Spec.KeyUseAllowed => not covered
+  X509Spec.Keystring => not covered
+  X509Spec.Labels => not covered
+  X509Spec.LdapAfterAttributes => not covered
+  X509Spec.LdapAttributesField => not covered
+  X509Spec.LdapExtension => not covered
+  X509Spec.LdapExtensions => not covered
+  X509Spec.LdapField => not covered
+  X509Spec.LdapFilter => not covered
+  X509Spec.LdapNumber => not covered
+  X509Spec.LdapOid => not covered
+  X509Spec.LdapUrl => not covered
+  X509Spec.LdhStr => not covered
+  X509Spec.LocalPart => not covered
+  X509Spec.MailDomain => not covered
+  X509Spec.MailDomainPart => not covered
+  X509Spec.MailWithin9598 => not covered
+  X509Spec.Mailbox => not covered
+  X509Spec.MayVerifyCertSignatures => not covered
+  X509Spec.MayVerifyCrlSignatures => not covered
+  X509Spec.MustNotBeUsed => not covered
+  X509Spec.NameConstraintsAllow => not covered
+  X509Spec.NameConstraintsMustReject => not covered
+  X509Spec.NumOrPrint => not covered
+  X509Spec.NumericOid => not covered
+  X509Spec.ORAddressSyntax => not covered
+  X509Spec.OidWithinSupport => not covered
+  X509Spec.PDSParameterOk => not covered
+  X509Spec.PathAbempty => not covered
+  X509Spec.PathAbsolute => not covered
+  X509Spec.PathLenAllows => not covered
+  X509Spec.PathRootless => not covered
+  X509Spec.PersonalNameComps => not covered
+  X509Spec.PolicyMappingAllowed => not covered
+  X509Spec.PrefixMask => not covered
+  X509Spec.PresentationAddressComps => not covered
+  X509Spec.PurposeMayBeRefused => not covered
+  X509Spec.PurposeMustBeRefused => not covered
+  X509Spec.QueryOrFragment => not covered
+  X509Spec.QuotedString => not covered
+  X509Spec.RdnMatch => not covered
+  X509Spec.RegName => not covered
+  X509Spec.Rfc822Within => not covered
+  X509Spec.Scheme => not covered
+  X509Spec.Segment => not covered
+  X509Spec.SegmentNz => not covered
+  X509Spec.SeqComps => not covered
+  X509Spec.SizeOf => not covered
+  X509Spec.Snum => not covered
+  X509Spec.StrAt => not covered
+  X509Spec.SubDomain => not covered
+  X509Spec.SubtreeWithin => not covered
+  X509Spec.SubtreesMustReject => not covered
+  X509Spec.UStr => not covered
+  X509Spec.UnformattedPostalAddressOk => not covered
+  X509Spec.Uri3986 => not covered
+  X509Spec.Uri5280 => not covered
+  X509Spec.UriFqdnHost => not covered
+  X509Spec.UriHost => not covered
+  X509Spec.UriWith => not covered
+  X509Spec.UsesLdapScheme => not covered
+  X509Spec.UtcOk => not covered
+  X509Spec.V6Tail => not covered
+  X509Spec.Within => not covered
+  X509Spec.isAlpha => not covered
+  X509Spec.isAtext => not covered
+  X509Spec.isDigit => not covered
+  X509Spec.isDirectoryString => not covered
+  X509Spec.isDisplayText => not covered
+  X509Spec.isDtext => not covered
+  X509Spec.isHexDig => not covered
+  X509Spec.isIA5 => not covered
+  X509Spec.isKeychar => not covered
+  X509Spec.isLdh => not covered
+  X509Spec.isLetDig => not covered
+  X509Spec.isLower => not covered
+  X509Spec.isLutf1 => not covered
+  X509Spec.isPcharPlain => not covered
+  X509Spec.isQtext => not covered
+  X509Spec.isReserved => not covered
+  X509Spec.isSubDelim => not covered
+  X509Spec.isSutf1 => not covered
+  X509Spec.isTutf1 => not covered
+  X509Spec.isUnreserved => not covered
+  X509Spec.isUpper => not covered
+  X509Spec.isUtf1Subset => not covered
+  X509Spec.AccessDescription.Syntax => not covered
+  X509Spec.CrlSource.reasons => not covered
+  X509Spec.DName.Syntax => not covered
+  X509Spec.DateTime.Le => not covered
+  X509Spec.DateTime.Valid => not covered
+  X509Spec.DistributionPoint.Syntax => not covered
+  X509Spec.ExtValue.Syntax => not covered
+  X509Spec.GeneralName.Empty => not covered
+  X509Spec.GeneralName.Syntax => not covered
+  X509Spec.GeneralName.isRfc822 => not covered
+  X509Spec.GeneralName.isUri => not covered
+  X509Spec.GeneralSubtree.Unbounded => not covered
+  X509Spec.IssuanceContext.CertSigner => not covered
+  X509Spec.IssuanceContext.CrlSigner => not covered
+  X509Spec.IssuanceContext.LegacyAttribute => not covered
+  X509Spec.IssuanceContext.SelfSigned => not covered
+  X509Spec.IssuanceContext.SubjectLegacyAttribute => not covered
+  X509Spec.IssuanceContext.boundIdentities => not covered
+  X509Spec.IssuanceContext.certificates => not covered
+  X509Spec.IssuanceContext.crlIssuedByCertIssuer => not covered
+  X509Spec.IssuanceContext.crlIssuerIsDirectoryEntry => not covered
+  X509Spec.IssuanceContext.crls => not covered
+  X509Spec.IssuanceContext.directoryCrls => not covered
+  X509Spec.IssuanceContext.ldapCertLocation => not covered
+  X509Spec.IssuanceContext.ldapCrlLocation => not covered
+  X509Spec.IssuanceContext.legacyEncoding => not covered
+  X509Spec.IssuanceContext.purposeAllocations => not covered
+  X509Spec.IssuanceContext.supportsExtension => not covered
+  X509Spec.IssuanceContext.validPaths => not covered
+  X509Spec.IssuanceContext.verifiedNames => not covered
+  X509Spec.IssuedCrl.covers => not covered
+  X509Spec.IssuedCrl.reasons => not covered
+  X509Spec.NameMatching.Transcodes => not covered
+  X509Spec.NameMatching.boundedWithin => not covered
+  X509Spec.NameMatching.otherMatch => not covered
+  X509Spec.NameMatching.otherWithin => not covered
+  X509Spec.NameMatching.stringMatch => not covered
+  X509Spec.NameMatching.valueMatch => not covered
+  X509Spec.Parsed.ATVs => not covered
+  X509Spec.Parsed.AltName => not covered
+  X509Spec.Parsed.ConstrainedName => not covered
+  X509Spec.Parsed.CriticalOid => not covered
+  X509Spec.Parsed.DistPoints => not covered
+  X509Spec.Parsed.DistributionPointMeans => not covered
+  X509Spec.Parsed.DistributionPointNames => not covered
+  X509Spec.Parsed.Has => not covered
+  X509Spec.Parsed.HasConstrainedForm => not covered
+  X509Spec.Parsed.HasOid => not covered
+  X509Spec.Parsed.HasV => not covered
+  X509Spec.Parsed.InValidityPeriod => not covered
+  X509Spec.Parsed.Must => not covered
+  X509Spec.Parsed.NameAt => not covered
+  X509Spec.Parsed.NoWellDefinedExpiration => not covered
+  X509Spec.Parsed.Policy => not covered
+  X509Spec.Parsed.SelfIssued => not covered
+  X509Spec.Parsed.SubjectAltName => not covered
+  X509Spec.Parsed.SubjectDirectoryName => not covered
+  X509Spec.Parsed.SubjectEmail => not covered
+  X509Spec.Parsed.Subtree => not covered
+  X509Spec.Parsed.Uses => not covered
+  X509Spec.Parsed.Valid => not covered
+  X509Spec.Parsed.Violates => not covered
+  X509Spec.Parsed.ViolatesCaOnly => not covered
+  X509Spec.Parsed.ViolatesIssuance => not covered
+  X509Spec.Parsed.extKeyUsagePresent => not covered
+  X509Spec.Parsed.isCA => not covered
+  X509Spec.Parsed.keyUsageBit => not covered
+  X509Spec.Parsed.keyUsagePresent => not covered
+  X509Spec.PolicyQualifier.Syntax => not covered
+  X509Spec.PurposeConsistency.consistentWithKeyUsage => not covered
+  X509Spec.RDN.Syntax => not covered
+  X509Spec.Recognition.InSubtree => not covered
+  X509Spec.Recognition.ProcessesName => not covered
+  X509Spec.Recognition.ProcessesSubtree => not covered
+  X509Spec.Recognition.SmtpUtf8Aware => not covered
+  X509Spec.RetrievedResource.CertificateFormat => not covered
+  X509Spec.RetrievedResource.ContainsCrl => not covered
+  X509Spec.Str.SizeIn => not covered
+  X509Spec.Time.Syntax => not covered
+  X509Spec.Pem.Base64Char => not covered
+  X509Spec.Pem.Base64Decodes => not covered
+  X509Spec.Pem.Base64Finl => not covered
+  X509Spec.Pem.Base64Line => not covered
+  X509Spec.Pem.Base64Text => not covered
+  X509Spec.Pem.Eol => not covered
+  X509Spec.Pem.EolWsp => not covered
+  X509Spec.Pem.GeneratorEmits => not covered
+  X509Spec.Pem.GeneratorOk => not covered
+  X509Spec.Pem.GeneratorRecommended => not covered
+  X509Spec.Pem.LaxBase64Text => not covered
+  X509Spec.Pem.LaxText => not covered
+  X509Spec.Pem.ParserLabelRecommended => not covered
+  X509Spec.Pem.Parses => not covered
+  X509Spec.Pem.ParsesWithin => not covered
+  X509Spec.Pem.StandardText => not covered
+  X509Spec.Pem.StrictBase64Text => not covered
+  X509Spec.Pem.StrictText => not covered
+  X509Spec.Pem.ToleratesNonBase64 => not covered
+  X509Spec.Pem.W => not covered
+  X509Spec.Pem.Wsp => not covered
+  X509Spec.Pem.historicalLabel => not covered
+  X509Spec.Pem.PemType.CarriesDer => not covered
+  X509Spec.Crl.BreaksAltNameEncoding => not covered
+  X509Spec.Crl.Combinable => not covered
+  X509Spec.Crl.CrlConforming => not covered
+  X509Spec.Crl.CrlContentsMatch => not covered
+  X509Spec.Crl.CrlDenotes => not covered
+  X509Spec.Crl.CrlEncoderSpec => not covered
+  X509Spec.Crl.CrlExtDecodes => not covered
+  X509Spec.Crl.CrlJustified => not covered
+  X509Spec.Crl.CrlParserSpec => not covered
+  X509Spec.Crl.DirectoryLookupSpec => not covered
+  X509Spec.Crl.Earlier => not covered
+  X509Spec.Crl.EntriesMatch => not covered
+  X509Spec.Crl.EntryContentsMatch => not covered
+  X509Spec.Crl.EntryExtDecodes => not covered
+  X509Spec.Crl.HttpUri => not covered
+  X509Spec.Crl.UnexpiredAt => not covered
+  X509Spec.Crl.CertificateList.Syntax => not covered
+  X509Spec.Crl.CrlExtValue.Syntax => not covered
+  X509Spec.Crl.CrlIssuanceContext.BaseOf => not covered
+  X509Spec.Crl.CrlIssuanceContext.CombinedRevoked => not covered
+  X509Spec.Crl.CrlIssuanceContext.Departs => not covered
+  X509Spec.Crl.CrlIssuanceContext.ListedSince => not covered
+  X509Spec.Crl.CrlIssuanceContext.Lists => not covered
+  X509Spec.Crl.CrlIssuanceContext.ListsRevoked => not covered
+  X509Spec.Crl.CrlIssuanceContext.SameScope => not covered
+  X509Spec.Crl.CrlIssuanceContext.Violates => not covered
+  X509Spec.Crl.CrlIssuanceContext.certificates => not covered
+  X509Spec.Crl.CrlIssuanceContext.crls => not covered
+  X509Spec.Crl.CrlIssuanceContext.deltaAt => not covered
+  X509Spec.Crl.CrlIssuanceContext.generatedAsDelta => not covered
+  X509Spec.Crl.CrlIssuanceContext.issuerIdentities => not covered
+  X509Spec.Crl.CrlIssuanceContext.ldapCertLocation => not covered
+  X509Spec.Crl.CrlIssuanceContext.reasonAvailable => not covered
+  X509Spec.Crl.CrlIssuanceContext.scope => not covered
+  X509Spec.Crl.CrlRecognition.ProcessesName => not covered
+  X509Spec.Crl.CrlRecognition.Recommended => not covered
+  X509Spec.Crl.EntryExtValue.Syntax => not covered
+  X509Spec.Crl.IssuedCrlRecord.Covers => not covered
+  X509Spec.Crl.IssuingDistributionPoint.Asserts => not covered
+  X509Spec.Crl.IssuingDistributionPoint.Syntax => not covered
+  X509Spec.Crl.ParsedCrl.CriticalOid => not covered
+  X509Spec.Crl.ParsedCrl.CurrentDelta => not covered
+  X509Spec.Crl.ParsedCrl.Has => not covered
+  X509Spec.Crl.ParsedCrl.HasFreshest => not covered
+  X509Spec.Crl.ParsedCrl.HasOid => not covered
+  X509Spec.Crl.ParsedCrl.HasV => not covered
+  X509Spec.Crl.ParsedCrl.IsDelta => not covered
+  X509Spec.Crl.ParsedCrl.NameAt => not covered
+  X509Spec.Crl.ParsedCrl.Unusable => not covered
+  X509Spec.Crl.ParsedCrl.Usable => not covered
+  X509Spec.Crl.ParsedCrl.Uses => not covered
+  X509Spec.Crl.ParsedCrl.Valid => not covered
+  X509Spec.Crl.ParsedCrl.Violates => not covered
+  X509Spec.Crl.ParsedCrl.ViolatesIssuerOnly => not covered
 
 end X509Acceptance
