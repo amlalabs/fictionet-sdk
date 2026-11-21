@@ -59,6 +59,10 @@ pub trait Ascend<P> {
 
     /// Whether any route has room.
     fn room(&self) -> bool;
+
+    /// Whether the route that claims `number` has room for `item`. `None`
+    /// when no route here claims it.
+    fn room_for(&self, number: u8, item: &Up<P>) -> Option<bool>;
 }
 
 /// The routes of a demux, going down.
@@ -201,6 +205,10 @@ where
     fn room(&self) -> bool {
         self.0.room()
     }
+
+    fn room_for(&self, number: u8, item: &Up<P>) -> Option<bool> {
+        if number == N { Some(self.0.room_for(item)) } else { None }
+    }
 }
 
 impl<const N: u8, T, M> Descend<T> for On<N, M>
@@ -254,6 +262,10 @@ where
     fn room(&self) -> bool {
         self.1.room()
     }
+
+    fn room_for(&self, number: u8, item: &Up<P>) -> Option<bool> {
+        if number == K::N { Some(self.1.room_for(item)) } else { None }
+    }
 }
 
 impl<K, T, M> Descend<T> for Of<K, M>
@@ -305,6 +317,10 @@ where
     fn room(&self) -> bool {
         self.machine.room()
     }
+
+    fn room_for(&self, number: u8, item: &Up<P>) -> Option<bool> {
+        if number == self.number { Some(self.machine.room_for(item)) } else { None }
+    }
 }
 
 impl<T, M> Descend<T> for At<M>
@@ -346,6 +362,13 @@ impl<P, A: Ascend<P>, B: Ascend<P>> Ascend<P> for (A, B) {
     fn room(&self) -> bool {
         self.0.room() | self.1.room()
     }
+
+    fn room_for(&self, number: u8, item: &Up<P>) -> Option<bool> {
+        match self.0.room_for(number, item) {
+            Some(room) => Some(room),
+            None => self.1.room_for(number, item),
+        }
+    }
 }
 
 impl<T, A: Descend<T>, B: Descend<T>> Descend<T> for (A, B) {
@@ -384,6 +407,16 @@ impl<P, A: Ascend<P>, B: Ascend<P>, C: Ascend<P>> Ascend<P> for (A, B, C) {
 
     fn room(&self) -> bool {
         self.0.room() | self.1.room() | self.2.room()
+    }
+
+    fn room_for(&self, number: u8, item: &Up<P>) -> Option<bool> {
+        match self.0.room_for(number, item) {
+            Some(room) => Some(room),
+            None => match self.1.room_for(number, item) {
+                Some(room) => Some(room),
+                None => self.2.room_for(number, item),
+            },
+        }
     }
 }
 
@@ -472,9 +505,18 @@ where
 /// Which route an item goes to is known only from the item, so this is
 /// whether a step can take any item at all: a route has room, or no number
 /// is held.
-impl<P, R: Ascend<P>> Room<Up<P>> for Demux<R> {
+impl<P: Routed, R: Ascend<P>> Room<Up<P>> for Demux<R> {
     fn room(&self) -> bool {
         self.routes.room() | self.notice.is_none()
+    }
+
+    /// The room of the route that claims the item. An item no route claims
+    /// needs the notice slot.
+    fn room_for(&self, item: &Up<P>) -> bool {
+        match self.routes.room_for(item.0.protocol(), item) {
+            Some(room) => room,
+            None => self.notice.is_none(),
+        }
     }
 }
 

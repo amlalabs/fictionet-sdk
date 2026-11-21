@@ -159,8 +159,8 @@ where
 impl<L, P, A> Wake for Trunk<L, P, A>
 where
     A: Adapter,
-    L: Holds<Up<A::LowerGives>> + Room<Down<A::LowerTakes>> + Wake,
-    P: Room<Up<A::UpperTakes>> + Holds<Down<A::UpperGives>> + Wake,
+    L: Holds<Up<A::LowerGives>> + Source<Up<A::LowerGives>> + Room<Down<A::LowerTakes>> + Wake,
+    P: Room<Up<A::UpperTakes>> + Holds<Down<A::UpperGives>> + Source<Down<A::UpperGives>> + Wake,
 {
     fn wake(&self) -> Option<Time> {
         self.0.wake()
@@ -375,12 +375,14 @@ where
     A: Adapter,
     C: Adapter,
     L: Holds<Up<A::LowerGives>>
+        + Source<Up<A::LowerGives>>
         + Room<Down<A::LowerTakes>>
         + Holds<Up<C::LowerGives>>
+        + Source<Up<C::LowerGives>>
         + Room<Down<C::LowerTakes>>
         + Wake,
-    P: Room<Up<A::UpperTakes>> + Holds<Down<A::UpperGives>> + Wake,
-    Q: Room<Up<C::UpperTakes>> + Holds<Down<C::UpperGives>> + Wake,
+    P: Room<Up<A::UpperTakes>> + Holds<Down<A::UpperGives>> + Source<Down<A::UpperGives>> + Wake,
+    Q: Room<Up<C::UpperTakes>> + Holds<Down<C::UpperGives>> + Source<Down<C::UpperGives>> + Wake,
 {
     fn wake(&self) -> Option<Time> {
         self.0.wake()

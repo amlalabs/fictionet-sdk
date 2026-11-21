@@ -17,7 +17,7 @@ public import FictionetCore.Groups.Holds
 public import FictionetCore.Groups.Source_octets_default
 public import FictionetCore.Groups.Source_discard_default
 public import FictionetCore.Groups.Source_front_default
-public import FictionetCore.Groups.stack_SourceSideUp_next_closure
+public import FictionetCore.Groups.stack_moves
 public import FictionetCore.Groups.stack_Part
 public import FictionetCore.Groups.stack_example_Line
 @[expose] public section
@@ -163,9 +163,11 @@ def stack.example.Keep.Insts.Fictionet_coreRoomUpUsize.room
 /-- Trait implementation: [fictionet_core::stack::example::{impl fictionet_core::Room<fictionet_core::stack::Up<usize>> for fictionet_core::stack::example::Keep}]
     Source: 'core/src/stack/example.rs' -/
 @[reducible]
-def stack.example.Keep.Insts.Fictionet_coreRoomUpUsize : Room
+impl_def stack.example.Keep.Insts.Fictionet_coreRoomUpUsize : Room
   stack.example.Keep (stack.Up Std.Usize) := {
   room := stack.example.Keep.Insts.Fictionet_coreRoomUpUsize.room
+  room_for := Room.room_for.default
+    stack.example.Keep.Insts.Fictionet_coreRoomUpUsize
 }
 
 /-- [fictionet_core::stack::example::{impl fictionet_core::Holds<fictionet_core::stack::Down<u8>> for fictionet_core::stack::example::Keep}::holds]:

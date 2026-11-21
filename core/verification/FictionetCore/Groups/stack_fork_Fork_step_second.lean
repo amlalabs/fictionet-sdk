@@ -11,7 +11,7 @@ public import FictionetCore.Groups.Room
 public import FictionetCore.Groups.SM
 public import FictionetCore.Groups.Holds
 public import FictionetCore.Groups.stack_Adapter
-public import FictionetCore.Groups.stack_SourceSideUp_next_closure
+public import FictionetCore.Groups.stack_moves
 public import FictionetCore.Groups.stack_fork_Trunk_Insts_Fictionet_coreSMDown_step
 public import FictionetCore.Groups.stack_fork_Trunk_Insts_Fictionet_coreRoomDown_room
 public import FictionetCore.Groups.stack_fork_Trunk_Insts_Fictionet_coreSourceUp_next
@@ -76,8 +76,8 @@ def stack.fork.Fork.step_second
       (stack.fork.Trunk.Insts.Fictionet_coreSourceUp P A SourceLUpInst1)
       (stack.fork.Trunk.Insts.Fictionet_coreHoldsUp P A HoldsLUpInst1)
       (stack.fork.Trunk.Insts.Fictionet_coreWake AdapterInst HoldsLUpInst
-      RoomLDownInst WakeInst RoomPUpInst HoldsPDownInst WakeInst1)
-      SourceSDownInst self now inputs
+      SourceLUpInst RoomLDownInst WakeInst RoomPUpInst HoldsPDownInst
+      SourcePDownInst WakeInst1) SourceSDownInst self now inputs
   ok (o, s, inputs1)
 
 end fictionet_core

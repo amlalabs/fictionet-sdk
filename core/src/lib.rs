@@ -140,6 +140,13 @@ pub trait Holds<T> {
 pub trait Room<T> {
     /// Whether a step now takes an item when its inputs hold one.
     fn room(&self) -> bool;
+
+    /// Whether a step now takes `item`. A machine whose room does not
+    /// depend on the item answers as `room` does.
+    fn room_for(&self, item: &T) -> bool {
+        let _ = item;
+        self.room()
+    }
 }
 
 /// A machine that says when it next has work.
