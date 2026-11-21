@@ -693,9 +693,17 @@ impl<
     /// RFC 9293 section 3.9.1.3: the ready octets, in order, where they
     /// lie in the receive buffer: the part up to the buffer's end, then the
     /// part from its start. The taker says how many it took with
-    /// `UserCall::Consumed`.
+    /// `UserCall::Receive`.
     pub fn readable(&self) -> (&[u8], &[u8]) {
         self.window.readable(self.window.ready())
+    }
+
+    /// The first part `readable` gives, for the taker to read and change in
+    /// place (as smoltcp's `recv` gives its ring). The octets are the
+    /// application's: TCP has acknowledged them and never reads them again.
+    /// `None` before an OPEN has brought the buffers (none ready).
+    pub fn readable_front_mut(&mut self) -> Option<&mut [u8]> {
+        self.window.readable_front_mut()
     }
 
     /// Octets the application consumed so far.

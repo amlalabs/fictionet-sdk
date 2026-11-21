@@ -411,6 +411,7 @@ public import FictionetEngineTcp.Groups.TcpConnection_now
 public import FictionetEngineTcp.Groups.TcpConnection_impl_unsent
 public import FictionetEngineTcp.Groups.TcpConnection_in_flight
 public import FictionetEngineTcp.Groups.TcpConnection_ready
+public import FictionetEngineTcp.Groups.receive_Window_readable_front_mut
 public import FictionetEngineTcp.Groups.TcpConnection_delivered
 public import FictionetEngineTcp.Groups.TcpConnection_snd_wnd
 public import FictionetEngineTcp.Groups.TcpConnection_rcv_wnd
