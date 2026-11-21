@@ -25,7 +25,7 @@ public import FictionetEngineTcp.Groups.host_rows_All
 public import FictionetEngineTcp.Groups.host_rows_Line
 public import FictionetEngineTcp.Groups.host_Tcp_drop
 public import FictionetEngineTcp.Groups.host_One
-public import FictionetEngineTcp.Groups.host_Tcp_route
+public import FictionetEngineTcp.Groups.host_Tcp_indexed_on
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -92,8 +92,8 @@ def host.Tcp.path_mtu_loop
   (a : host.rows.All H) (a1 : Array Std.U8 32#usize)
   (a2 : Array Std.U8 32#usize) (i1 : Std.U32) (o : Option (host.Answer H F))
   (o1 : Option (H × (types.Command B F))) (o2 : Option (host.IpOutput B))
-  (b : Bool) (o3 : Option fictionet_core.endpoints.Advice)
-  (o4 : Option Std.U64) (i2 : Std.U64) (a3 : Array Std.U64 7#usize)
+  (b : Bool) (o3 : Option fictionet_core.endpoints.Advice) (o4 : Option H)
+  (o5 : Option Std.U64) (i2 : Std.U64) (a3 : Array Std.U64 7#usize)
   (now : fictionet_core.Time) («local» : fictionet_core.net.header.Address)
   (remote : fictionet_core.net.header.Address) (dscp : Option Std.U8)
   (mtu : Std.U32) (heard : Bool) :
@@ -102,13 +102,13 @@ def host.Tcp.path_mtu_loop
     (host.rows.All H) × (Array Std.U8 32#usize) × (Array Std.U8 32#usize) ×
     Std.U32 × (Option (host.Answer H F)) × (Option (H × (types.Command B
     F))) × (Option (host.IpOutput B)) × Bool × (Option
-    fictionet_core.endpoints.Advice) × (Option Std.U64) × Std.U64 × (Array
-    Std.U64 7#usize) × Bool)
+    fictionet_core.endpoints.Advice) × (Option H) × (Option Std.U64) ×
+    Std.U64 × (Array Std.U64 7#usize) × Bool)
   := do
   match «at» with
   | none =>
-    ok (t, c, t1, t2, i, w, f, f1, a, a1, a2, i1, o, o1, o2, b, o3, o4, i2, a3,
-      heard)
+    ok (t, c, t1, t2, i, w, f, f1, a, a1, a2, i1, o, o1, o2, b, o3, o4, o5, i2,
+      a3, heard)
   | some id =>
     let next ←
       host.index.Index.path_after coremarkerCopyInst
@@ -138,7 +138,8 @@ def host.Tcp.path_mtu_loop
           report := o2,
           report_turn := b,
           pending := o3,
-          quiet_until := o4,
+          located := o4,
+          quiet_until := o5,
           now := i2,
           drops := a3
         } id dscp
@@ -170,7 +171,8 @@ def host.Tcp.path_mtu_loop
               report := o2,
               report_turn := b,
               pending := o3,
-              quiet_until := o4,
+              located := o4,
+              quiet_until := o5,
               now := i2,
               drops := a3
             } id now (types.Below.PathMtu mtu)
@@ -204,7 +206,8 @@ def host.Tcp.path_mtu_loop
               report := o2,
               report_turn := b,
               pending := o3,
-              quiet_until := o4,
+              located := o4,
+              quiet_until := o5,
               now := i2,
               drops := a3
             } : host.Tcp P R X H C B F Clause3_Settings), heard)
@@ -219,8 +222,8 @@ def host.Tcp.path_mtu_loop
       coreconvertAsMutXSliceBucketInst at1 self.ip self.config self.settings
       self.rows self.index self.timers self.sending self.telling self.all
       self.isn_key self.port_key self.next_ephemeral self.answer self.parked
-      self.report self.report_turn self.pending self.quiet_until self.now
-      self.drops now «local» remote dscp mtu heard1
+      self.report self.report_turn self.pending self.located self.quiet_until
+      self.now self.drops now «local» remote dscp mtu heard1
 partial_fixpoint
 
 /-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, F, Clause3_Settings>}::path_mtu]:
@@ -250,8 +253,8 @@ def host.Tcp.path_mtu
     host.index.Index.on_path_from coremarkerCopyInst
       coreconvertAsRefXSliceBucketInst coreconvertAsMutXSliceBucketInst
       fictionet_corepoolPoolRRowHInst self.rows «local» remote head
-  let (t, c, t1, t2, i, w, f, f1, a, a1, a2, i1, o, o1, o2, b, o3, o4, i2, a3,
-    heard) ←
+  let (t, c, t1, t2, i, w, f, f1, a, a1, a2, i1, o, o1, o2, b, o3, o4, o5, i2,
+    a3, heard) ←
     host.Tcp.path_mtu_loop fictionet_coreendpointsIpInst
       fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
       coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
@@ -259,8 +262,8 @@ def host.Tcp.path_mtu
       coreconvertAsMutXSliceBucketInst «at» self.ip self.config self.settings
       self.rows self.index self.timers self.sending self.telling self.all
       self.isn_key self.port_key self.next_ephemeral self.answer self.parked
-      self.report self.report_turn self.pending self.quiet_until self.now
-      self.drops now «local» remote dscp mtu false
+      self.report self.report_turn self.pending self.located self.quiet_until
+      self.now self.drops now «local» remote dscp mtu false
   if heard
   then
     ok
@@ -282,7 +285,8 @@ def host.Tcp.path_mtu
         report := o2,
         report_turn := b,
         pending := o3,
-        quiet_until := o4,
+        located := o4,
+        quiet_until := o5,
         now := i2,
         drops := a3
       }
@@ -309,7 +313,8 @@ def host.Tcp.path_mtu
         report := o2,
         report_turn := b,
         pending := o3,
-        quiet_until := o4,
+        located := o4,
+        quiet_until := o5,
         now := i2,
         drops := a3
       } host.DropReason.NoConnection

@@ -10,7 +10,7 @@ public import FictionetEngineTcp.Groups.host_index_Index_unlink_path
 public import FictionetEngineTcp.Groups.types_Error
 public import FictionetEngineTcp.Groups.host_rows_Line
 public import FictionetEngineTcp.Groups.host_relisten_on
-public import FictionetEngineTcp.Groups.host_holds_deadline
+public import FictionetEngineTcp.Groups.host_keeps
 public import FictionetEngineTcp.Groups.host_deadline
 public import FictionetEngineTcp.Groups.host_timers_WIDTH
 public import FictionetEngineTcp.Groups.host_timers_BITS
@@ -87,15 +87,17 @@ def host.Tcp.after
   (id : H) :
   Result (host.Tcp P R X H C B F Clause3_Settings)
   := do
-  let o ← fictionet_corepoolPoolRRowHInst.get self.rows id
+  let (o, get_mut_back) ←
+    fictionet_corepoolPoolRRowHInst.get_mut self.rows id
   match o with
-  | none => ok self
+  | none => let t := get_mut_back none
+            ok { self with rows := t }
   | some row =>
     let state ← ConnectionInst.state row.engine
     let relisten ← host.relisten_on row.key row.origin state
     let o1 ← ConnectionInst.fictionet_coreWakeInst.wake row.engine
     let wake ← host.deadline o1
-    let timed ← host.holds_deadline row.timer wake
+    let timed ← host.keeps row.timer wake
     let sends ←
       ConnectionInst.fictionet_coreHoldsSelfDownIpOutputInst.holds row.engine
     let tells ←
@@ -104,11 +106,14 @@ def host.Tcp.after
       if sends && (¬ row.sending)
       then
         do
-        let (f1, t1) ←
+        let t1 := get_mut_back (some { row with deadline := wake })
+        let (f1, t2) ←
           host.rows.Fifo.push coremarkerCopyInst
-            fictionet_corepoolPoolRRowHInst self.sending self.rows id
-        ok (t1, f1)
-      else ok (self.rows, self.sending)
+            fictionet_corepoolPoolRRowHInst self.sending t1 id
+        ok (t2, f1)
+      else
+        let t1 := get_mut_back (some { row with deadline := wake })
+        ok (t1, self.sending)
     let (t1, f1) ←
       if tells && (¬ row.telling)
       then

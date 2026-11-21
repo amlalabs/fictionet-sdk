@@ -152,6 +152,7 @@ def host.Tcp.new
                   report := none,
                   report_turn := false,
                   pending := none,
+                  located := none,
                   quiet_until := o1,
                   now := 0#u64,
                   drops := a1

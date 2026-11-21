@@ -730,6 +730,14 @@ const fn keeps<H>(timer: &Option<rows::Timer<H>>, wake: Option<u64>) -> bool {
     }
 }
 
+/// A deadline read where it lies.
+const fn copied(deadline: &Option<u64>) -> Option<u64> {
+    match deadline {
+        Some(at) => Some(*at),
+        None => None,
+    }
+}
+
 /// Whether a deadline has come at `now`.
 const fn due_at(deadline: Option<u64>, now: Time) -> bool {
     match deadline {
@@ -1122,6 +1130,21 @@ where
         }
     }
 
+    /// Puts the record `id`, whose place in the timer table came before its
+    /// deadline, at its deadline.
+    fn replace(&mut self, id: H) {
+        let at = self.deadline_of(&id);
+        self.timers.arm(&mut self.rows, id, at);
+    }
+
+    /// The deadline of the record `id`, as last read.
+    fn deadline_of(&self, id: &H) -> Option<u64> {
+        match self.rows.get(id) {
+            Some(row) => copied(&row.deadline),
+            None => None,
+        }
+    }
+
     /// RFC 9293 section 3.10.8: every connection whose deadline has come,
     /// taken from the timer table, services its timers and its own work.
     /// One connection cannot postpone another's.
@@ -1136,11 +1159,7 @@ where
                     } else {
                         // The deadline moved later after the place was
                         // set: the place moves to it.
-                        let at = match self.rows.get(&id) {
-                            Some(row) => row.deadline,
-                            None => None,
-                        };
-                        self.timers.arm(&mut self.rows, id, at);
+                        self.replace(id);
                     }
                 }
                 None => return did,
