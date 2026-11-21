@@ -415,8 +415,21 @@ pub fn bound_rto_wide(ceiling: Option<u64>, x: u128) -> u128 {
     }
 }
 
+/// A TIME-WAIT connection, kept while the new incarnation a reused SYN
+/// opened is in SYN-RECEIVED (RFC 9293 section 3.6, RFC 6191 section 2;
+/// `TcpSpec.Engine.previousTimeWait`): its TCB and where its received text
+/// starts and ends in the receive buffer. SYN-RECEIVED takes no text into
+/// the buffer, so the octets stay where they were.
+#[derive(Clone, Copy)]
+pub struct Saved {
+    pub tcb: Tcb,
+    pub start: u64,
+    pub ready: u64,
+}
+
 /// The connection variables that are numbers and flags. Hot fields first:
 /// the sequence and window state every segment reads.
+#[derive(Clone, Copy)]
 pub struct Tcb {
     pub snd_una: u64,
     pub snd_next: u64,

@@ -24,6 +24,7 @@ pub enum TimerArmError {
 /// Reading the earliest deadline takes constant time. Arming, cancelling and
 /// taking a due timer move a timer at most once per level of the heap, so
 /// they take time logarithmic in `N`.
+#[derive(Clone, Copy)]
 pub struct TimerTable<const N: usize, const CAPACITY: usize = N> {
     /// Slots `0..len` hold the rows that have a timer, as a binary heap in
     /// firing order: the row in slot `j > 0` fires after the row in slot

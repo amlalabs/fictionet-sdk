@@ -1509,6 +1509,20 @@ impl<
     /// without TIME-WAIT reuse, which this engine does not choose. The ISS
     /// is drawn only where it is used: a SYN in LISTEN.
     fn receive_segment(&mut self, p: &Segment<B>, ce: bool) -> bool {
+        let f = p.flags;
+        if (self.tcb.state == State::TimeWait)
+            & has(f, flags::SYN)
+            & !has(f, flags::RST)
+            & !has(f, flags::ACK)
+        {
+            let iss = self.draw_iss();
+            if self.can_reopen(p, iss) {
+                self.flush(State::Listen);
+                self.take_syn(p);
+                self.start_syn(iss, true);
+            }
+            return false;
+        }
         match self.tcb.state {
             State::Closed => {
                 if let Some(reply) = reset_reply(p) {
@@ -1536,6 +1550,64 @@ impl<
             }
             State::SynSent => self.receive_syn_sent(p),
             _ => self.receive_synchronized(p, ce),
+        }
+    }
+
+    /// RFC 9293 section 3.6 (MAY-2) and RFC 6191 section 2
+    /// (`TcpSpec.canReopen`): a SYN in TIME-WAIT reopens the connection when
+    /// it is new from the peer (a later timestamp, or with timestamps off a
+    /// sequence number past the old connection's) and the new ISS lies past
+    /// the old SND.NXT.
+    fn can_reopen(&self, p: &Segment<B>, iss: u64) -> bool {
+        let t = &self.tcb;
+        if !self.peer_is_new(p) {
+            return false;
+        }
+        t.snd_next - 1 < lift_seq(t.snd_next, wire(iss))
+    }
+
+    /// `canReopen`'s `peerNew`: the SYN is new from the peer.
+    fn peer_is_new(&self, p: &Segment<B>) -> bool {
+        let t = &self.tcb;
+        let newer_seq = t.rcv_next - 1 < lift_seq(t.rcv_next, p.seq);
+        let new_ts = t.timestamps_enabled & p.options.timestamps.is_some();
+        if t.timestamps_active & new_ts {
+            return match (t.last_peer_timestamp, p.options.timestamps) {
+                (Some(old), Some(ts)) => {
+                    older_timestamp(old, ts.value) | ((old == ts.value) & newer_seq)
+                }
+                _ => false,
+            };
+        }
+        if !t.timestamps_active & new_ts {
+            return true;
+        }
+        newer_seq
+    }
+
+    /// RFC 9293 section 3.6 (`TcpSpec.enqueue`): a reused connection that
+    /// goes back from SYN-RECEIVED to LISTEN was an old duplicate SYN, so
+    /// the TIME-WAIT connection it replaced comes back, its two-MSL linger
+    /// restarted. Outside SYN-RECEIVED nothing is kept. In TIME-WAIT nothing
+    /// was queued to send and nothing was outstanding.
+    fn keep_time_wait(&mut self, before: &Before) {
+        if (before.state == State::SynReceived) & (self.tcb.state == State::Listen) {
+            if let Some(old) = self.previous_time_wait {
+                let now = self.tcb.now;
+                self.tcb = old.tcb;
+                self.tcb.now = now;
+                self.enter_time_wait();
+                self.unsent = 0;
+                self.sent.clear();
+                self.peer.clear();
+                self.send_buffer.reset(old.tcb.snd_next);
+                self.window.resume(old.start, old.ready);
+                self.retained_syn = None;
+                self.clear_deferred();
+            }
+        }
+        if self.tcb.state != State::SynReceived {
+            self.previous_time_wait = None;
         }
     }
 
@@ -3073,6 +3145,7 @@ impl<
         let resent = self.advise(before);
         let acked = self.finish_effects(before);
         self.timers(before, refresh, resent, acked);
+        self.keep_time_wait(before);
         self.refresh_cached();
     }
 
