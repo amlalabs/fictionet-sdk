@@ -76,4 +76,10 @@ package protoLink where
 
 @[default_target] lean_lib LinkNdEmitRfc
 
+@[default_target] lean_lib LinkNdOptionWrites
+
+@[default_target] lean_lib LinkNdOptionNew
+
+@[default_target] lean_lib LinkNdOptionRfc
+
 @[default_target] lean_lib LinkRfc

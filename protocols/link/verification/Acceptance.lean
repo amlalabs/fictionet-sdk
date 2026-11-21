@@ -152,6 +152,17 @@ def prefixInfo : ndp.PrefixInformation := ⟨0#u8, false, false, 0#u32, 0#u32, 1
     decide)
   (pin := 8323804588065742093)
 
+#rfc_acceptance LinkRfc.nd_put_option_rfc
+  (witness := ⟨.Mtu 1280#u32, sl [], trivial⟩)
+  (mutant ndp.PutOption.new := fun _ _ => ok (.Err .Type))
+  (refutes := by
+    intro h
+    obtain ⟨r, hr, hm⟩ := h (.Mtu 1280#u32) (sl [])
+    rw [ok.injEq] at hr
+    subst hr
+    exact hm)
+  (pin := 1805341992576842729)
+
 #rfc_coverage (spec := LinkProtoSpec)
   Link.Arp.decode => LinkRfc.arp_decode_rfc
   Link.Arp.bytes => LinkRfc.arp_encode_rfc
@@ -171,6 +182,8 @@ def prefixInfo : ndp.PrefixInformation := ⟨0#u8, false, false, 0#u32, 0#u32, 1
   Link.Nd.maskPrefix => LinkRfc.nd_received_prefix_rfc
   Link.Nd.bodyOf => LinkRfc.nd_fixed_emit_rfc
   Link.Nd.kindOf => LinkRfc.nd_fixed_emit_rfc
+  Link.Nd.interpret => LinkRfc.nd_put_option_rfc
+  Link.Nd.RawOption.bytes => LinkRfc.nd_put_option_rfc
   Link.Arp.EthFrameFor => not covered
   Link.Eth.EncodesAtPort => not covered
   Link.Eth.EncodesWithFcs => not covered
@@ -191,7 +204,7 @@ def prefixInfo : ndp.PrefixInformation := ⟨0#u8, false, false, 0#u32, 0#u32, 1
   Link.Nd.Valid => not covered
   Link.Nd.fixedReservedZero => LinkRfc.nd_fixed_emit_rfc
   Link.Nd.linkAddrOk => not covered
-  Link.Nd.optionSenderOk => not covered
+  Link.Nd.optionSenderOk => LinkRfc.nd_put_option_rfc
   Link.Nd.Receiver.WellFormed => not covered
   Link.Nd.Sender.WellFormed => not covered
   Link.Nd.Sender.assigned => not covered
