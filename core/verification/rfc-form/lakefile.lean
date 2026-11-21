@@ -1,0 +1,19 @@
+import Lake
+open Lake DSL
+
+-- Each RFC spec of the network stack read as core's `Rfc` (`RfcRefines.lean`),
+-- as the RFC spec is, and a worked engine spec that refines one of them.
+require coreProofs from ".."
+require linkSpec from "../../../rfc/link"
+require protoUdpSpec from "../../../rfc/udp"
+require protoIpSpec from "../../../rfc/ip"
+require protoTcpSpec from "../../../rfc/tcp"
+
+package rfcForm where
+  packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
+  leanOptions := #[⟨`warningAsError, true⟩, ⟨`autoImplicit, false⟩]
+
+@[default_target] lean_lib RfcFormLink
+@[default_target] lean_lib RfcFormUdp
+@[default_target] lean_lib RfcFormIp
+@[default_target] lean_lib RfcFormTcp
