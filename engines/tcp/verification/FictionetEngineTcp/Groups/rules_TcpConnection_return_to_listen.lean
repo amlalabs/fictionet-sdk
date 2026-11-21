@@ -18,7 +18,7 @@ public import FictionetEngineTcp.Groups.send_Scoreboard_clear_loop
 public import FictionetEngineTcp.Groups.receive_Window_clear_held_loop
 public import FictionetEngineTcp.Groups.send_SentRing_clear
 public import FictionetEngineTcp.Groups.rules_TcpConnection_clear_deferred_loop
-public import FictionetEngineTcp.Groups.receive_Window_reset
+public import FictionetEngineTcp.Groups.rules_TcpConnection_flush
 public import FictionetEngineTcp.Groups.rules_TcpConnection_fail
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

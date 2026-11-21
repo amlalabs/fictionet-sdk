@@ -59,8 +59,9 @@ def rules.TcpConnection.finish_effects_loop0
   (q1 : fictionet_core.queue.Queue (types.Notice B R) USERQ)
   (a : Array (Option (rules.Fx B R)) 25#usize) (i1 : Std.Usize)
   (a1 : Array (Option (types.Segment B)) DEFER) (i2 : Std.Usize)
-  (i3 : Std.Usize) (o : Option (types.Segment B)) (t1 : S) (c : control.Choice)
-  (i4 : Std.Usize) (b : Bool) (b1 : Bool) (piggyback : Bool) (i5 : Std.Usize) :
+  (i3 : Std.Usize) (o : Option (types.Segment B)) (o1 : Option control.Saved)
+  (t1 : S) (c : control.Choice) (i4 : Std.Usize) (b : Bool) (b1 : Bool)
+  (piggyback : Bool) (i5 : Std.Usize) :
   Result Bool
   := do
   if i5 < i1
@@ -85,6 +86,7 @@ def rules.TcpConnection.finish_effects_loop0
           deferred_len := i2,
           releasing := i3,
           retained_syn := o,
+          previous_time_wait := o1,
           services := t1,
           choice := c,
           batch_reserve := i4,
@@ -96,7 +98,7 @@ def rules.TcpConnection.finish_effects_loop0
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
       coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
       coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst t i sr sb w s
-      q q1 a i1 a1 i2 i3 o t1 c i4 b b1 (piggyback || b2) i6
+      q q1 a i1 a1 i2 i3 o o1 t1 c i4 b b1 (piggyback || b2) i6
   else ok piggyback
 partial_fixpoint
 
@@ -120,8 +122,8 @@ def rules.TcpConnection.finish_effects_loop1
     (fictionet_core.queue.Queue (types.IpOutput B) IPQ) ×
     (fictionet_core.queue.Queue (types.Notice B R) USERQ) × (Array (Option
     (rules.Fx B R)) 25#usize) × Std.Usize × (Array (Option (types.Segment B))
-    DEFER) × Std.Usize × Std.Usize × (Option (types.Segment B)) × S ×
-    control.Choice × Std.Usize × Bool × Bool × Bool)
+    DEFER) × Std.Usize × Std.Usize × (Option (types.Segment B)) × (Option
+    control.Saved) × S × control.Choice × Std.Usize × Bool × Bool × Bool)
   := do
   if k < self.releasing
   then
@@ -162,8 +164,9 @@ def rules.TcpConnection.finish_effects_loop1
   else
     ok (self.tcb, self.unsent, self.sent, self.send_buffer, self.window,
       self.peer, self.ip, self.user, self.fx, self.fx_len, self.deferred,
-      self.deferred_len, self.releasing, self.retained_syn, self.services,
-      self.choice, self.batch_reserve, self.owed, self.spent_cached, acked)
+      self.deferred_len, self.releasing, self.retained_syn,
+      self.previous_time_wait, self.services, self.choice, self.batch_reserve,
+      self.owed, self.spent_cached, acked)
 partial_fixpoint
 
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::finish_effects]: loop 2:
@@ -186,8 +189,8 @@ def rules.TcpConnection.finish_effects_loop2
     (fictionet_core.queue.Queue (types.IpOutput B) IPQ) ×
     (fictionet_core.queue.Queue (types.Notice B R) USERQ) × (Array (Option
     (rules.Fx B R)) 25#usize) × (Array (Option (types.Segment B)) DEFER) ×
-    Std.Usize × Std.Usize × (Option (types.Segment B)) × S × control.Choice
-    × Std.Usize × Bool × Bool × Bool)
+    Std.Usize × Std.Usize × (Option (types.Segment B)) × (Option
+    control.Saved) × S × control.Choice × Std.Usize × Bool × Bool × Bool)
   := do
   if j < self.fx_len
   then
@@ -259,8 +262,9 @@ def rules.TcpConnection.finish_effects_loop2
   else
     ok (self.tcb, self.unsent, self.sent, self.send_buffer, self.window,
       self.peer, self.ip, self.user, self.fx, self.deferred, self.deferred_len,
-      self.releasing, self.retained_syn, self.services, self.choice,
-      self.batch_reserve, self.owed, self.spent_cached, acked)
+      self.releasing, self.retained_syn, self.previous_time_wait,
+      self.services, self.choice, self.batch_reserve, self.owed,
+      self.spent_cached, acked)
 partial_fixpoint
 
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::finish_effects]:
@@ -285,10 +289,10 @@ def rules.TcpConnection.finish_effects
       coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self.tcb
       self.unsent self.sent self.send_buffer self.window self.peer self.ip
       self.user self.fx self.fx_len self.deferred self.deferred_len
-      self.releasing self.retained_syn self.services self.choice
-      self.batch_reserve self.owed self.spent_cached (self.releasing > 0#usize)
-      0#usize
-  let (t, i, sr, sb, w, s, q, q1, a, i1, a1, i2, i3, o, t1, c, i4, b, b1,
+      self.releasing self.retained_syn self.previous_time_wait self.services
+      self.choice self.batch_reserve self.owed self.spent_cached
+      (self.releasing > 0#usize) 0#usize
+  let (t, i, sr, sb, w, s, q, q1, a, i1, a1, i2, i3, o, o1, t1, c, i4, b, b1,
     acked) ←
     rules.TcpConnection.finish_effects_loop1 coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
@@ -298,8 +302,8 @@ def rules.TcpConnection.finish_effects
   let (i5, i6) ← if i3 > 0#usize
                    then ok (0#usize, 0#usize)
                    else ok (i2, i3)
-  let (t2, i7, sr1, sb1, w1, s1, q2, q3, a2, a3, i8, i9, o1, t3, c1, i10, b2,
-    b3, acked1) ←
+  let (t2, i7, sr1, sb1, w1, s1, q2, q3, a2, a3, i8, i9, o2, o3, t3, c1, i10,
+    b2, b3, acked1) ←
     rules.TcpConnection.finish_effects_loop2 coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
       coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
@@ -319,6 +323,7 @@ def rules.TcpConnection.finish_effects
         deferred_len := i5,
         releasing := i6,
         retained_syn := o,
+        previous_time_wait := o1,
         services := t1,
         choice := c,
         batch_reserve := i4,
@@ -340,7 +345,8 @@ def rules.TcpConnection.finish_effects
       deferred := a3,
       deferred_len := i8,
       releasing := i9,
-      retained_syn := o1,
+      retained_syn := o2,
+      previous_time_wait := o3,
       services := t3,
       choice := c1,
       batch_reserve := i10,

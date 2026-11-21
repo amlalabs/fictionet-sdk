@@ -3,20 +3,11 @@ module
 public import Aeneas
 public import FictionetCore.Groups.Time
 public import FictionetCore.Groups.endpoints_Ip
-public import FictionetCore.Groups.net_header_Address
 public import FictionetCore.Groups.pool_Pool
 public import FictionetEngineTcp.Groups.host_index_Bucket
 public import FictionetEngineTcp.Groups.host_rows_Links
-public import FictionetEngineTcp.Groups.types_IcmpError
 public import FictionetEngineTcp.Groups.types_Error
-public import FictionetEngineTcp.Groups.rules_valid_envelope
-public import FictionetEngineTcp.Groups.host_Incoming
-public import FictionetEngineTcp.Groups.host_DropReason
 public import FictionetEngineTcp.Groups.host_rows_Line
-public import FictionetEngineTcp.Groups.host_Tcp_drop
-public import FictionetEngineTcp.Groups.host_One
-public import FictionetEngineTcp.Groups.host_Tcp_closed
-public import FictionetEngineTcp.Groups.host_Tcp_listener_for_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -57,100 +48,5 @@ def host.Tcp.quiet
   match self.quiet_until with
   | none => ok false
   | some «until» => ok (now < «until»)
-
-/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, F, Clause3_Settings>}::receive]:
-    Source: 'engines/tcp/src/host/mod.rs' -/
-def host.Tcp.receive
-  {P : Type _} {R : Type _} {X : Type _} {H : Type _} {C : Type _} {B : Type _}
-  {F : Type _} {Clause3_Settings : Type _} (fictionet_coreendpointsIpInst :
-  fictionet_core.endpoints.Ip P) (fictionet_corepoolPoolRRowHInst :
-  fictionet_core.pool.Pool R (host.rows.Row C H) H) (coremarkerCopyInst :
-  core.marker.Copy H) (ConnectionInst : host.Connection C B F Clause3_Settings)
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (coreconvertAsRefXSliceBucketInst :
-  core.convert.AsRef X (Slice (host.index.Bucket H)))
-  (coreconvertAsMutXSliceBucketInst : core.convert.AsMut X (Slice
-  (host.index.Bucket H))) (self : host.Tcp P R X H C B F Clause3_Settings)
-  (now : fictionet_core.Time) (incoming : host.Incoming B) :
-  Result (host.Tcp P R X H C B F Clause3_Settings)
-  := do
-  let b ←
-    host.Tcp.quiet fictionet_coreendpointsIpInst
-      fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
-      coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      corecloneCloneInst coreconvertAsRefXSliceBucketInst
-      coreconvertAsMutXSliceBucketInst self now
-  if b
-  then ok self
-  else
-    let b1 ←
-      fictionet_coreendpointsIpInst.is_local self.ip incoming.destination
-    if b1
-    then
-      let b2 ← fictionet_core.endpoints.Address.is_group incoming.destination
-      let a ←
-        if b2
-        then ok { incoming.arrival with broadcast_destination := true }
-        else ok incoming.arrival
-      let b3 ← rules.valid_envelope a
-      if b3
-      then
-        let pair ← host.Incoming.pair { incoming with arrival := a }
-        let o ←
-          host.index.Index.find_pair coremarkerCopyInst
-            coreconvertAsRefXSliceBucketInst coreconvertAsMutXSliceBucketInst
-            fictionet_corepoolPoolRRowHInst self.index self.rows pair
-        match o with
-        | none =>
-          let o1 ←
-            host.Tcp.listener_for fictionet_coreendpointsIpInst
-              fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
-              coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-              corecloneCloneInst coreconvertAsRefXSliceBucketInst
-              coreconvertAsMutXSliceBucketInst self pair
-          match o1 with
-          | none =>
-            host.Tcp.closed fictionet_coreendpointsIpInst
-              fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
-              coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-              corecloneCloneInst coreconvertAsRefXSliceBucketInst
-              coreconvertAsMutXSliceBucketInst self
-              { incoming with arrival := a }
-          | some id =>
-            host.Tcp.listening fictionet_coreendpointsIpInst
-              fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
-              coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-              corecloneCloneInst coreconvertAsRefXSliceBucketInst
-              coreconvertAsMutXSliceBucketInst self now id
-              { incoming with arrival := a }
-        | some id =>
-          let (b4, self1) ←
-            host.Tcp.below fictionet_coreendpointsIpInst
-              fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
-              coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-              corecloneCloneInst coreconvertAsRefXSliceBucketInst
-              coreconvertAsMutXSliceBucketInst self id now (types.Below.Segment
-              a)
-          if b4
-          then ok self1
-          else
-            host.Tcp.drop fictionet_coreendpointsIpInst
-              fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
-              coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-              corecloneCloneInst coreconvertAsRefXSliceBucketInst
-              coreconvertAsMutXSliceBucketInst self1 host.DropReason.Full
-      else
-        host.Tcp.drop fictionet_coreendpointsIpInst
-          fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
-          coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-          corecloneCloneInst coreconvertAsRefXSliceBucketInst
-          coreconvertAsMutXSliceBucketInst self host.DropReason.Invalid
-    else
-      host.Tcp.drop fictionet_coreendpointsIpInst
-        fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
-        coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-        corecloneCloneInst coreconvertAsRefXSliceBucketInst
-        coreconvertAsMutXSliceBucketInst self host.DropReason.NotLocal
 
 end fictionet_engine_tcp
