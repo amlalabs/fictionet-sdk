@@ -67,6 +67,26 @@ theorem subtract_spec (a b : U128) :
   simp only [spec_ok]
   exact saturating_sub_val a b
 
+/-- `times` is the product when it fits below 2^128, as the estimator's
+bounds make it. -/
+theorem times_spec (a b : U128) (fits : a.val * b.val < 2^128) :
+    rtt.times a b ⦃ result => result.val = a.val * b.val ⦄ := by
+  unfold rtt.times
+  simp only [spec_ok, core.num.U128.wrapping_mul_val_eq]
+  have size : UScalar.size .U128 = 2^128 := by
+    simp only [UScalar.size, UScalarTy.U128_numBits_eq]
+  exact Nat.mod_eq_of_lt (by rw [size]; exact fits)
+
+/-- `plus` is the sum when it fits below 2^128, as the estimator's bounds
+make it. -/
+theorem plus_spec (a b : U128) (fits : a.val + b.val < 2^128) :
+    rtt.plus a b ⦃ result => result.val = a.val + b.val ⦄ := by
+  unfold rtt.plus
+  simp only [spec_ok, core.num.U128.wrapping_add_val_eq]
+  have size : UScalar.size .U128 = 2^128 := by
+    simp only [UScalar.size, UScalarTy.U128_numBits_eq]
+  exact Nat.mod_eq_of_lt (by rw [size]; exact fits)
+
 theorem first_spec (value : U64) :
     rtt.first value ⦃ result => estimate result = RttSpec.Precision.first value.val ⦄ := by
   obtain ⟨scaled, hs, hsv⟩ := TableProofs.ok_of_spec
@@ -91,7 +111,7 @@ theorem eligible_spec (observation : rtt.TcpSample) :
       simp [sample, RttSpec.Tcp.Sample.Eligible, chronology, hr, ht]
 
 attribute [step] minimum_spec maximum_spec
-attribute [local step] subtract_spec first_spec eligible_spec
+attribute [local step] subtract_spec times_spec plus_spec first_spec eligible_spec
 
 theorem next_spec (before : rtt.Estimate) (value : U64)
     (bounded : (estimate before).Bounded) :

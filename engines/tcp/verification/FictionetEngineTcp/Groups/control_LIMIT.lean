@@ -38,11 +38,4 @@ def control.HORIZON : Result Std.U64 := do
   let i2 ← control.LIMIT
   i2 - i1
 
-/-- [fictionet_engine_tcp::control::LAST]
-    Source: 'engines/tcp/src/control.rs'
-    Visibility: public -/
-@[global_simps, irreducible]
-def control.LAST : Result Std.U64 := do let i ← control.HORIZON
-                                        i - 1#u64
-
 end fictionet_engine_tcp

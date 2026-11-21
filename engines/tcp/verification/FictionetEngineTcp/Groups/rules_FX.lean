@@ -2,12 +2,13 @@
 module
 public import Aeneas
 public import FictionetEngineTcp.Groups.control_max64
-public import FictionetEngineTcp.Groups.types_Error
+public import FictionetEngineTcp.Groups.types_Report
 public import FictionetEngineTcp.Groups.types_Services
-public import FictionetEngineTcp.Groups.rules_Fx
+public import FictionetEngineTcp.Groups.rules_Raw
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.rules_Before
 public import FictionetEngineTcp.Groups.rules_HeadCounts
+public import FictionetEngineTcp.Groups.rules_TcpConnection_tell
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -45,7 +46,7 @@ def rules.TcpConnection.push_fx
   (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
   (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
   (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
-  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) (fx : rules.Fx B R) :
+  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) (fx : rules.Effect B) :
   Result (TcpConnection B S R V SENT IPQ USERQ DEFER)
   := do
   massert ((¬ (self.fx_len < rules.FX)) || (self.fx_len < 25#usize))
@@ -57,28 +58,6 @@ def rules.TcpConnection.push_fx
     let i ← self.fx_len + 1#usize
     ok { self with fx := a1, fx_len := i }
   else ok self
-
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::tell]:
-    Source: 'engines/tcp/src/rules.rs' -/
-def rules.TcpConnection.tell
-  {B : Type _} {S : Type _} {R : Type _} {V : Type _} {SENT : Std.Usize} {IPQ :
-  Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (typesServicesInst : types.Services
-  S B) (coreconvertAsRefRSliceU8Inst : core.convert.AsRef R (Slice Std.U8))
-  (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
-  (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
-  (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
-  (self : TcpConnection B S R V SENT IPQ USERQ DEFER)
-  (notice : types.Notice B R) :
-  Result (TcpConnection B S R V SENT IPQ USERQ DEFER)
-  := do
-  rules.TcpConnection.push_fx coreconvertAsRefBSliceU8Inst
-    coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-    coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-    coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
-    (rules.Fx.Notice notice)
 
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::advise]:
     Source: 'engines/tcp/src/rules.rs' -/
@@ -109,14 +88,14 @@ def rules.TcpConnection.advise
           coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
           coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
           coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
-          rules.Fx.NegativeAdvice
+          rules.Effect.NegativeAdvice
       if (h.old_count < self2.tcb.r1) && self2.tcb.report_delivery
       then
-        rules.TcpConnection.tell coreconvertAsRefBSliceU8Inst
+        rules.TcpConnection.report coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
           coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
           coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self2
-          types.Notice.DeliveryProblem
+          types.Report.ExcessiveRetransmission
       else ok self2
     else ok self
   if self1.tcb.ecn_active && (self1.tcb.congestion.cwnd < before.cwnd)

@@ -85,10 +85,7 @@ theorem ack_action_agreement (cfg : TcpProtoSpec.LocalConfig) (a : TcpProtoSpec.
     (rst : p.rst = false) (syn : p.syn = false) :
     TcpProtoSpec.SyncedActionOk cfg a prior
       { x with d := { x.d with action := acceptedAction t p } } (acceptedAction t p) := by
-  have noRst : x.seg.header.flags.rst = false := by rw [segment]; exact rst
-  have noSyn : x.seg.header.flags.syn = false := by rw [segment]; exact syn
-  simp only [TcpProtoSpec.SyncedActionOk, noRst, noSyn, Bool.false_eq_true,
-    false_and, ↓reduceIte]
+  simp only [TcpProtoSpec.SyncedActionOk]
   rw [agree.mitigation, agree.una, agree.next, agree.window, agree.phase]
   rw [segment]
   have rst' : p.header.flags.rst = false := rst

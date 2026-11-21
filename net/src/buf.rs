@@ -132,12 +132,6 @@ impl Buf {
         self.end - self.start
     }
 
-    /// Whether it shows none.
-    #[must_use]
-    pub const fn is_empty(&self) -> bool {
-        self.end == self.start
-    }
-
     /// The same storage, showing the octets from `start` up to `end` of the
     /// ones this shows, cut to them. Nothing is copied.
     #[must_use]

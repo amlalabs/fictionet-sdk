@@ -229,7 +229,6 @@ theorem receiveSegment_frame (t : Tcb) (c : Choice) (p : Segment) (iss : Int) (c
 
 theorem deliver_frame (t : Tcb) : t.Frame (deliver t).1 := by
   unfold deliver
-  dsimp only
   repeat' (first | exact ⟨rfl, rfl⟩ | split)
 
 theorem zeroWindowProbe_frame (t : Tcb) : t.Frame (zeroWindowProbe t).1 := by

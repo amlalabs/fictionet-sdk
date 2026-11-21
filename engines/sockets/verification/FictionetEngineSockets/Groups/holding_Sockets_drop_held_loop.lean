@@ -3,10 +3,11 @@ module
 public import Aeneas
 public import FictionetCore.Groups.pool_Id
 public import FictionetCore.Groups.pool_Pool
-public import FictionetEngineSockets.Groups.Sockets
-public import FictionetEngineSockets.Groups.Held
-public import FictionetEngineSockets.Groups.Record
-public import FictionetEngineSockets.Groups.Endpoint
+public import FictionetInterfaceStreams.Groups.Endpoint
+public import FictionetEngineSockets.Groups.UdpDown
+public import FictionetEngineSockets.Groups.Hold
+public import FictionetEngineSockets.Groups.Link
+public import FictionetEngineSockets.Groups.Writing
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -24,15 +25,16 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_sockets
-/-- [fictionet_engine_sockets::holding::{fictionet_engine_sockets::Sockets<R, H, E, P, F, B, D, M, I>}::drop_held]: loop 0:
+/-- [fictionet_engine_sockets::holding::{fictionet_engine_sockets::Sockets<R, H, L, E, P, F, B, D, M, I, X, G, C>}::drop_held]: loop 0:
     Source: 'engines/sockets/src/holding.rs' -/
 @[rust_loop]
 def holding.Sockets.drop_held_loop
-  {R : Type _} {H : Type _} {E : Type _} {P : Type _} {F : Type _} {B : Type _}
-  {D : Type _} {M : Type _} {I : Type _} (fictionet_corepoolPoolHHeldIdInst :
-  fictionet_core.pool.Pool H (Held B) fictionet_core.pool.Id)
-  («at» : Option fictionet_core.pool.Id) (self : Sockets R H E P F B D M I) :
-  Result (Sockets R H E P F B D M I)
+  {R : Type _} {H : Type _} {L : Type _} {E : Type _} {P : Type _} {F : Type _}
+  {B : Type _} {D : Type _} {M : Type _} {I : Type _} {X : Type _} {G : Type _}
+  {C : Type _} (fictionet_corepoolPoolHHeldIdInst : fictionet_core.pool.Pool H
+  (Held G C) fictionet_core.pool.Id) («at» : Option fictionet_core.pool.Id)
+  (self : Sockets R H L E P F B D M I X G C) :
+  Result (Sockets R H L E P F B D M I X G C)
   := do
   match «at» with
   | none => ok self
@@ -47,18 +49,23 @@ def holding.Sockets.drop_held_loop
         found.next { self with held := t }
 partial_fixpoint
 
-/-- [fictionet_engine_sockets::holding::{fictionet_engine_sockets::Sockets<R, H, E, P, F, B, D, M, I>}::drop_held]:
+/-- [fictionet_engine_sockets::holding::{fictionet_engine_sockets::Sockets<R, H, L, E, P, F, B, D, M, I, X, G, C>}::drop_held]:
     Source: 'engines/sockets/src/holding.rs' -/
 @[reducible]
 def holding.Sockets.drop_held
-  {R : Type _} {H : Type _} {E : Type _} {P : Type _} {F : Type _} {B : Type _}
-  {D : Type _} {M : Type _} {I : Type _} (fictionet_corepoolPoolRRecordIdInst :
-  fictionet_core.pool.Pool R (Record E P) fictionet_core.pool.Id)
-  (fictionet_corepoolPoolHHeldIdInst : fictionet_core.pool.Pool H (Held B)
-  fictionet_core.pool.Id) (EndpointInst : Endpoint E) (coremarkerCopyInst :
+  {R : Type _} {H : Type _} {L : Type _} {E : Type _} {P : Type _} {F : Type _}
+  {B : Type _} {D : Type _} {M : Type _} {I : Type _} {X : Type _} {G : Type _}
+  {C : Type _} (fictionet_corepoolPoolRRecordIdInst : fictionet_core.pool.Pool
+  R (Record E P) fictionet_core.pool.Id) (fictionet_corepoolPoolHHeldIdInst :
+  fictionet_core.pool.Pool H (Held G C) fictionet_core.pool.Id)
+  (coreconvertAsRefLSliceLinkInst : core.convert.AsRef L (Slice Link))
+  (coreconvertAsMutLSliceLinkInst : core.convert.AsMut L (Slice Link))
+  (fictionet_interface_streamsEndpointInst :
+  fictionet_interface_streams.Endpoint E) (coremarkerCopyInst :
   core.marker.Copy E) (coremarkerCopyInst1 : core.marker.Copy P)
-  (self : Sockets R H E P F B D M I) (first : Option fictionet_core.pool.Id) :
-  Result (Sockets R H E P F B D M I)
+  (self : Sockets R H L E P F B D M I X G C)
+  (first : Option fictionet_core.pool.Id) :
+  Result (Sockets R H L E P F B D M I X G C)
   := do
   holding.Sockets.drop_held_loop fictionet_corepoolPoolHHeldIdInst first self
 

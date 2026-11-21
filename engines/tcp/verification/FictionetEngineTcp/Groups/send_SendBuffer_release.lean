@@ -2,14 +2,8 @@
 module
 public import Aeneas
 public import FictionetEngineTcp.Groups.control_min64
-public import FictionetEngineTcp.Groups.types_SackBlock
-public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.send_SendBuffer
-public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.send_ring_index
-public import FictionetEngineTcp.Groups.send_SentRing_acknowledge_loop
-public import FictionetEngineTcp.Groups.rules_TcpConnection_sample_rtt
-public import FictionetEngineTcp.Groups.send_Scoreboard_walk_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -51,67 +45,5 @@ def send.SendBuffer.release
     let i6 ← self.base + i5
     ok { self with head := i3, len := i4, base := i6 }
   else ok self
-
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::take_ack]:
-    Source: 'engines/tcp/src/rules.rs' -/
-def rules.TcpConnection.take_ack
-  {B : Type _} {S : Type _} {R : Type _} {V : Type _} {SENT : Std.Usize} {IPQ :
-  Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (typesServicesInst : types.Services
-  S B) (coreconvertAsRefRSliceU8Inst : core.convert.AsRef R (Slice Std.U8))
-  (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
-  (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
-  (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
-  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) (p : types.Segment B)
-  (una : Std.U64) (ack : Std.U64) :
-  Result (TcpConnection B S R V SENT IPQ USERQ DEFER)
-  := do
-  let self1 ←
-    rules.TcpConnection.take_timestamp_sample coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self p ack
-  let s ←
-    send.Scoreboard.remove coreconvertAsRefVSliceU64Inst
-      coreconvertAsMutVSliceU64Inst self1.peer una ack
-  let sr ← send.SentRing.acknowledge self1.sent ack
-  let sb ←
-    send.SendBuffer.release coreconvertAsRefRSliceU8Inst
-      coreconvertAsMutRSliceU8Inst self1.send_buffer ack
-  match self1.tcb.snd_up with
-  | none =>
-    ok
-      {
-        self1
-          with
-          tcb := { self1.tcb with snd_una := ack },
-          sent := sr,
-          send_buffer := sb,
-          peer := s
-      }
-  | some up =>
-    if ack < up
-    then
-      ok
-        {
-          self1
-            with
-            tcb := { self1.tcb with snd_una := ack },
-            sent := sr,
-            send_buffer := sb,
-            peer := s
-        }
-    else
-      ok
-        {
-          self1
-            with
-            tcb := { self1.tcb with snd_una := ack, snd_up := none },
-            sent := sr,
-            send_buffer := sb,
-            peer := s
-        }
 
 end fictionet_engine_tcp

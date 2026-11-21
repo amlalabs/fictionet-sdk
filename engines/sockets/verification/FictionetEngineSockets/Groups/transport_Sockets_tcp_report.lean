@@ -4,15 +4,14 @@ public import Aeneas
 public import FictionetCore.Groups.pool_Id
 public import FictionetCore.Groups.pool_Pool
 public import FictionetInterfaceSockets.Groups.Event
-public import FictionetEngineSockets.Groups.Sockets
+public import FictionetInterfaceStreams.Groups.Endpoint
+public import FictionetEngineSockets.Groups.UdpDown
 public import FictionetEngineSockets.Groups.Hold
-public import FictionetEngineSockets.Groups.Held
-public import FictionetEngineSockets.Groups.Record
-public import FictionetEngineSockets.Groups.Endpoint
+public import FictionetEngineSockets.Groups.Link
+public import FictionetEngineSockets.Groups.Writing
 public import FictionetEngineSockets.Groups.Sockets_say
-public import FictionetEngineSockets.Groups.holding_Sockets_hold
+public import FictionetEngineSockets.Groups.holding_Sockets_last_held
 public import FictionetEngineSockets.Groups.transport_Kind
-public import FictionetEngineSockets.Groups.transport_Sockets_kind
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -30,41 +29,49 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_sockets
-/-- [fictionet_engine_sockets::transport::{fictionet_engine_sockets::Sockets<R, H, E, P, F, B, D, M, I>}::tcp_report]:
+/-- [fictionet_engine_sockets::transport::{fictionet_engine_sockets::Sockets<R, H, L, E, P, F, B, D, M, I, X, G, C>}::tcp_report]:
     Source: 'engines/sockets/src/transport.rs' -/
 def transport.Sockets.tcp_report
-  {R : Type _} {H : Type _} {E : Type _} {P : Type _} {F : Type _} {B : Type _}
-  {D : Type _} {M : Type _} {I : Type _} (fictionet_corepoolPoolRRecordIdInst :
-  fictionet_core.pool.Pool R (Record E P) fictionet_core.pool.Id)
-  (fictionet_corepoolPoolHHeldIdInst : fictionet_core.pool.Pool H (Held B)
-  fictionet_core.pool.Id) (EndpointInst : Endpoint E) (coremarkerCopyInst :
+  {R : Type _} {H : Type _} {L : Type _} {E : Type _} {P : Type _} {F : Type _}
+  {B : Type _} {D : Type _} {M : Type _} {I : Type _} {X : Type _} {G : Type _}
+  {C : Type _} (fictionet_corepoolPoolRRecordIdInst : fictionet_core.pool.Pool
+  R (Record E P) fictionet_core.pool.Id) (fictionet_corepoolPoolHHeldIdInst :
+  fictionet_core.pool.Pool H (Held G C) fictionet_core.pool.Id)
+  (coreconvertAsRefLSliceLinkInst : core.convert.AsRef L (Slice Link))
+  (coreconvertAsMutLSliceLinkInst : core.convert.AsMut L (Slice Link))
+  (fictionet_interface_streamsEndpointInst :
+  fictionet_interface_streams.Endpoint E) (coremarkerCopyInst :
   core.marker.Copy E) (coremarkerCopyInst1 : core.marker.Copy P)
-  (self : Sockets R H E P F B D M I) (slot : fictionet_core.pool.Id)
-  (item : Hold B) :
-  Result (Sockets R H E P F B D M I)
+  (self : Sockets R H L E P F B D M I X G C) (slot : fictionet_core.pool.Id)
+  (item : Hold G C) :
+  Result (Sockets R H L E P F B D M I X G C)
   := do
   let k ←
     transport.Sockets.kind fictionet_corepoolPoolRRecordIdInst
-      fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
-      coremarkerCopyInst1 self slot
+      fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
+      coreconvertAsMutLSliceLinkInst fictionet_interface_streamsEndpointInst
+      coremarkerCopyInst coremarkerCopyInst1 self slot
   match k with
   | transport.Kind.Listening _ => ok self
   | transport.Kind.Waiting _ =>
     holding.Sockets.hold fictionet_corepoolPoolRRecordIdInst
-      fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
-      coremarkerCopyInst1 self slot item
+      fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
+      coreconvertAsMutLSliceLinkInst fictionet_interface_streamsEndpointInst
+      coremarkerCopyInst coremarkerCopyInst1 self slot item
   | transport.Kind.Connection =>
     match item with
-    | Hold.Event event =>
+    | Hold.Notice notice =>
       Sockets.say fictionet_corepoolPoolRRecordIdInst
-        fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
-        coremarkerCopyInst1 self (fictionet_interface_sockets.Event.Stream slot
-        event)
+        fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
+        coreconvertAsMutLSliceLinkInst fictionet_interface_streamsEndpointInst
+        coremarkerCopyInst coremarkerCopyInst1 self
+        (fictionet_interface_sockets.Event.Stream slot notice)
     | Hold.Writable room =>
       Sockets.say fictionet_corepoolPoolRRecordIdInst
-        fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
-        coremarkerCopyInst1 self (fictionet_interface_sockets.Event.Writable
-        slot room)
+        fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
+        coreconvertAsMutLSliceLinkInst fictionet_interface_streamsEndpointInst
+        coremarkerCopyInst coremarkerCopyInst1 self
+        (fictionet_interface_sockets.Event.Writable slot room)
   | transport.Kind.Releasing _ => ok self
   | transport.Kind.Other => ok self
 

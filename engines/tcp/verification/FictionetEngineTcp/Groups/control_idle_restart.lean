@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetEngineTcp.Groups.control_min64
 public import FictionetEngineTcp.Groups.control_Congestion
 public import FictionetEngineTcp.Groups.control_pick
+public import FictionetEngineTcp.Groups.control_initial_window
 public import FictionetEngineTcp.Groups.control_Choice
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -35,9 +36,11 @@ def control.idle_restart
   := do
   if idle_for > rto
   then
-    let i ← control.min64 c.initial c.cwnd
-    let i1 ← control.pick choice.restart_window 1#u64 i
-    ok { c with cwnd := i1 }
+    let i ← control.initial_window c.mss
+    let iw ← control.min64 c.initial i
+    let i1 ← control.min64 iw c.cwnd
+    let i2 ← control.pick choice.restart_window 1#u64 i1
+    ok { c with cwnd := i2 }
   else ok c
 
 end fictionet_engine_tcp

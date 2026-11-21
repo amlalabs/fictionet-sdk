@@ -41,6 +41,15 @@ pub struct Id {
     generation: u32,
 }
 
+impl Id {
+    /// The index of the slot it names: where a table beside the pool, as
+    /// long as the pool, keeps what goes with the slot.
+    #[must_use]
+    pub const fn index(&self) -> usize {
+        self.index
+    }
+}
+
 /// The `next` of the last free slot: no slot has this index.
 const END: usize = usize::MAX;
 

@@ -342,7 +342,6 @@ theorem abort_upKeep (t : Tcb) : Keep t (abort t).1 := by
 
 theorem deliver_upKeep (t : Tcb) : Keep t (deliver t).1 := by
   unfold deliver
-  dsimp only
   repeat' (first | exact Keep.refl t | split)
 
 /-- A persist probe runs only while text may be sent, past the five

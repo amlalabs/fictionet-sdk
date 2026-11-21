@@ -5,21 +5,21 @@ public import FictionetCore.Groups.Time
 public import FictionetCore.Groups.endpoints_Ip
 public import FictionetCore.Groups.net_header_Address
 public import FictionetCore.Groups.pool_Pool
+public import FictionetInterfaceDatagrams.Groups.Incoming
 public import FictionetEngineTcp.Groups.host_rows_Socket
 public import FictionetEngineTcp.Groups.host_index_Bucket
 public import FictionetEngineTcp.Groups.host_rows_Key
 public import FictionetEngineTcp.Groups.host_rows_Socket_same
 public import FictionetEngineTcp.Groups.host_rows_Links
-public import FictionetEngineTcp.Groups.types_IcmpError
-public import FictionetEngineTcp.Groups.types_Error
+public import FictionetEngineTcp.Groups.host_upper_Status
 public import FictionetEngineTcp.Groups.rules_valid_envelope
-public import FictionetEngineTcp.Groups.host_Incoming
+public import FictionetEngineTcp.Groups.types_SegmentIn
 public import FictionetEngineTcp.Groups.host_Reaches
 public import FictionetEngineTcp.Groups.host_DropReason
 public import FictionetEngineTcp.Groups.host_rows_Line
 public import FictionetEngineTcp.Groups.host_Tcp_drop
-public import FictionetEngineTcp.Groups.host_One
-public import FictionetEngineTcp.Groups.host_Tcp_closed
+public import FictionetEngineTcp.Groups.rules_Raw_segment
+public import FictionetEngineTcp.Groups.host_Tcp_fact_room
 public import FictionetEngineTcp.Groups.host_Tcp_listener_for_loop
 public import FictionetEngineTcp.Groups.host_Tcp_quiet
 @[expose] public section
@@ -145,7 +145,9 @@ def host.Tcp.receive
   core.convert.AsRef X (Slice (host.index.Bucket H)))
   (coreconvertAsMutXSliceBucketInst : core.convert.AsMut X (Slice
   (host.index.Bucket H))) (self : host.Tcp P R X H C B F Clause3_Settings)
-  (now : fictionet_core.Time) (incoming : host.Incoming B) :
+  (now : fictionet_core.Time)
+  (incoming : fictionet_interface_datagrams.Incoming
+  fictionet_core.net.header.Address (types.SegmentIn B)) :
   Result (host.Tcp P R X H C B F Clause3_Settings)
   := do
   let b ←
@@ -162,14 +164,22 @@ def host.Tcp.receive
     if b1
     then
       let b2 ← fictionet_core.endpoints.Address.is_group incoming.destination
-      let a ←
+      let si ←
         if b2
-        then ok { incoming.arrival with broadcast_destination := true }
+        then
+          ok
+            {
+              incoming.arrival
+                with
+                arrival :=
+                  { incoming.arrival.arrival with broadcast_destination := true
+                  }
+            }
         else ok incoming.arrival
-      let b3 ← rules.valid_envelope a
+      let b3 ← rules.valid_envelope si.arrival
       if b3
       then
-        let sp ← host.Incoming.pair { incoming with arrival := a }
+        let sp ← host.pair_of { incoming with arrival := si }
         let r ←
           host.Tcp.route fictionet_coreendpointsIpInst
             fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
@@ -178,35 +188,26 @@ def host.Tcp.receive
             coreconvertAsMutXSliceBucketInst self sp
         match r with
         | host.Reaches.Tcb id =>
-          let (b4, self1) ←
-            host.Tcp.below fictionet_coreendpointsIpInst
-              fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
-              coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-              corecloneCloneInst coreconvertAsRefXSliceBucketInst
-              coreconvertAsMutXSliceBucketInst
-              { self with located := (some id) } id now (types.Below.Segment a)
-          if b4
-          then ok self1
-          else
-            host.Tcp.drop fictionet_coreendpointsIpInst
-              fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
-              coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-              corecloneCloneInst coreconvertAsRefXSliceBucketInst
-              coreconvertAsMutXSliceBucketInst self1 host.DropReason.Full
+          host.Tcp.segment_to fictionet_coreendpointsIpInst
+            fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
+            coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+            corecloneCloneInst coreconvertAsRefXSliceBucketInst
+            coreconvertAsMutXSliceBucketInst { self with located := (some id) }
+            id now { incoming with arrival := si }
         | host.Reaches.Listen id =>
           host.Tcp.listening fictionet_coreendpointsIpInst
             fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
             coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
             corecloneCloneInst coreconvertAsRefXSliceBucketInst
             coreconvertAsMutXSliceBucketInst self now id
-            { incoming with arrival := a }
+            { incoming with arrival := si }
         | host.Reaches.Closed =>
           host.Tcp.closed fictionet_coreendpointsIpInst
             fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
             coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
             corecloneCloneInst coreconvertAsRefXSliceBucketInst
             coreconvertAsMutXSliceBucketInst self
-            { incoming with arrival := a }
+            { incoming with arrival := si }
       else
         host.Tcp.drop fictionet_coreendpointsIpInst
           fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst

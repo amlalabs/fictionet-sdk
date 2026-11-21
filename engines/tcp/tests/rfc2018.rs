@@ -8,7 +8,7 @@
 
 mod support;
 
-use fictionet_engine_tcp::{Command, Config, Options, State, Timestamps, flags};
+use fictionet_engine_tcp::{Config, Options, State, Timestamps, UserCall, flags};
 use support::*;
 
 fn reports_with_holes(stamps: bool) {
@@ -102,7 +102,7 @@ fn reports_with_holes(stamps: bool) {
         }
     }
     assert_eq!(c.host.tcp.state(), State::Established);
-    assert!(c.host.command(Command::Close));
+    assert!(c.host.command(UserCall::Close));
     let out = c.host.sent();
     assert!(out.iter().any(|p| has(p, flags::FIN)));
     assert!(out.iter().all(|p| !p.options.sack_permitted));

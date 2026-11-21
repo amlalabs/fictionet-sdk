@@ -12,45 +12,42 @@ number of polls.
 namespace TcpSpec
 
 /-- Each poll spends at most one work reserve, so `n` polls from `Free (ip +
-n * workIp) (user + n * workUser)` leave `Free ip user`. A saved TIME-WAIT
-TCB never appears, so each result is queued with its own TCB. -/
+n * workIp) (user + n * workUser)` leave `Free ip user`. A poll restores no
+saved TIME-WAIT TCB (`enqueue_tcb_step`), so each result is queued with its
+own TCB. -/
 theorem clock_free {c : Choice} {n : Nat} {e e' : Engine} {target : Tick} {did : Bool}
-    (clock : Clock engineReserve c n e target did e') (clear : e.previousTimeWait = none)
-    (off : c.reopenTimeWait = false) {ip user : Nat}
+    (clock : Clock engineReserve c n e target did e') {ip user : Nat}
     (free : e.Free (ip + n * engineReserve.workIp) (user + n * engineReserve.workUser)) :
-    e'.Free ip user ∧ e'.previousTimeWait = none := by
+    e'.Free ip user := by
   induction clock generalizing ip user with
   | @rest n s target _ =>
-    refine ⟨?_, clear⟩
     apply Engine.Free.mono (e := s) free <;> exact Nat.le_add_right _ _
   | stall _ _ _ =>
-    refine ⟨?_, clear⟩
     apply free.mono <;> exact Nat.le_add_right _ _
   | @service n s target d did s' _ _ room more ih =>
     have bound := work_bound s.tcb c target .poll (Or.inl rfl)
     have lengths := enqueue_lengths s (step s.tcb c target .poll)
+    have ipLe := enqueue_ip_le s (step s.tcb c target .poll)
     have caps := enqueue_capacity s (step s.tcb c target .poll)
-    have tcb := enqueue_tcb_clear s (step s.tcb c target .poll) clear
+    have tcb := enqueue_tcb_step s c target .poll (fun a iss h => by cases h)
     have calm := step_own_calm s.tcb c target .poll (Or.inl rfl)
-    apply ih (enqueue_noReopen s c target .poll clear off)
+    apply ih
     unfold Engine.Free at free ⊢
     simp only [engineReserve] at bound free ⊢
-    rw [tcb, lengths.1, lengths.2, caps.1, caps.2.1, caps.2.2]
+    rw [tcb, lengths.2, caps.1, caps.2.1, caps.2.2]
     have d := calm.1
     omega
   | out =>
-    refine ⟨?_, clear⟩
     simpa using free
 
 /-- A step's polls leave room for an input that had room before them:
 the first input of a step is taken with the room read before its clock
 moved, and its result fits (`room_fits`). -/
 theorem clock_keeps_room {c : Choice} {e e' : Engine} {target : Tick} {did : Bool}
-    (clear : e.previousTimeWait = none) (off : c.reopenTimeWait = false)
     (room : e.Room engineReserve)
     (clock : Clock engineReserve c engineReserve.polls e target did e') :
     e'.Free engineReserve.ip engineReserve.user :=
-  (clock_free clock clear off room).1
+  clock_free clock room
 
 /-! ## The settle's sends advance -/
 

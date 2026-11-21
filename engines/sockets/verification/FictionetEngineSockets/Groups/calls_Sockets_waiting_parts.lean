@@ -3,10 +3,18 @@ module
 public import Aeneas
 public import FictionetCore.Groups.pool_Id
 public import FictionetCore.Groups.pool_Pool
-public import FictionetEngineSockets.Groups.Sockets
-public import FictionetEngineSockets.Groups.Held
-public import FictionetEngineSockets.Groups.Record
-public import FictionetEngineSockets.Groups.Endpoint
+public import FictionetInterfaceSockets.Groups.CallError
+public import FictionetInterfaceSockets.Groups.Command
+public import FictionetInterfaceSockets.Groups.Event
+public import FictionetInterfaceStreams.Groups.Endpoint
+public import FictionetEngineSockets.Groups.UdpDown
+public import FictionetEngineSockets.Groups.Hold
+public import FictionetEngineSockets.Groups.Link
+public import FictionetEngineSockets.Groups.Writing
+public import FictionetEngineSockets.Groups.Sockets_say
+public import FictionetEngineSockets.Groups.Sockets_binding_mut
+public import FictionetEngineSockets.Groups.Sockets_next_of
+public import FictionetEngineSockets.Groups.Sockets_set_record
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -24,16 +32,20 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_sockets
-/-- [fictionet_engine_sockets::calls::{fictionet_engine_sockets::Sockets<R, H, E, P, F, B, D, M, I>}::waiting_parts]:
+/-- [fictionet_engine_sockets::calls::{fictionet_engine_sockets::Sockets<R, H, L, E, P, F, B, D, M, I, X, G, C>}::waiting_parts]:
     Source: 'engines/sockets/src/calls.rs' -/
 def calls.Sockets.waiting_parts
-  {R : Type _} {H : Type _} {E : Type _} {P : Type _} {F : Type _} {B : Type _}
-  {D : Type _} {M : Type _} {I : Type _} (fictionet_corepoolPoolRRecordIdInst :
-  fictionet_core.pool.Pool R (Record E P) fictionet_core.pool.Id)
-  (fictionet_corepoolPoolHHeldIdInst : fictionet_core.pool.Pool H (Held B)
-  fictionet_core.pool.Id) (EndpointInst : Endpoint E) (coremarkerCopyInst :
+  {R : Type _} {H : Type _} {L : Type _} {E : Type _} {P : Type _} {F : Type _}
+  {B : Type _} {D : Type _} {M : Type _} {I : Type _} {X : Type _} {G : Type _}
+  {C : Type _} (fictionet_corepoolPoolRRecordIdInst : fictionet_core.pool.Pool
+  R (Record E P) fictionet_core.pool.Id) (fictionet_corepoolPoolHHeldIdInst :
+  fictionet_core.pool.Pool H (Held G C) fictionet_core.pool.Id)
+  (coreconvertAsRefLSliceLinkInst : core.convert.AsRef L (Slice Link))
+  (coreconvertAsMutLSliceLinkInst : core.convert.AsMut L (Slice Link))
+  (fictionet_interface_streamsEndpointInst :
+  fictionet_interface_streams.Endpoint E) (coremarkerCopyInst :
   core.marker.Copy E) (coremarkerCopyInst1 : core.marker.Copy P)
-  (self : Sockets R H E P F B D M I) (slot : fictionet_core.pool.Id) :
+  (self : Sockets R H L E P F B D M I X G C) (slot : fictionet_core.pool.Id) :
   Result (Option (P × (Option fictionet_core.pool.Id)))
   := do
   let o ← fictionet_corepoolPoolRRecordIdInst.get self.records slot
@@ -46,6 +58,130 @@ def calls.Sockets.waiting_parts
     | Record.Waiting _ peer _ held _ => ok (some (peer, held))
     | Record.Connection _ _ => ok none
     | Record.Releasing _ => ok none
+    | Record.Opening _ => ok none
     | Record.Port _ => ok none
+
+/-- [fictionet_engine_sockets::calls::{fictionet_engine_sockets::Sockets<R, H, L, E, P, F, B, D, M, I, X, G, C>}::make_connection]:
+    Source: 'engines/sockets/src/calls.rs' -/
+def calls.Sockets.make_connection
+  {R : Type _} {H : Type _} {L : Type _} {E : Type _} {P : Type _} {F : Type _}
+  {B : Type _} {D : Type _} {M : Type _} {I : Type _} {X : Type _} {G : Type _}
+  {C : Type _} (fictionet_corepoolPoolRRecordIdInst : fictionet_core.pool.Pool
+  R (Record E P) fictionet_core.pool.Id) (fictionet_corepoolPoolHHeldIdInst :
+  fictionet_core.pool.Pool H (Held G C) fictionet_core.pool.Id)
+  (coreconvertAsRefLSliceLinkInst : core.convert.AsRef L (Slice Link))
+  (coreconvertAsMutLSliceLinkInst : core.convert.AsMut L (Slice Link))
+  (fictionet_interface_streamsEndpointInst :
+  fictionet_interface_streams.Endpoint E) (coremarkerCopyInst :
+  core.marker.Copy E) (coremarkerCopyInst1 : core.marker.Copy P)
+  (self : Sockets R H L E P F B D M I X G C) (slot : fictionet_core.pool.Id) :
+  Result ((Option (P × (Option fictionet_core.pool.Id))) × (Sockets R H L E P
+    F B D M I X G C))
+  := do
+  let o ←
+    calls.Sockets.waiting_parts fictionet_corepoolPoolRRecordIdInst
+      fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
+      coreconvertAsMutLSliceLinkInst fictionet_interface_streamsEndpointInst
+      coremarkerCopyInst coremarkerCopyInst1 self slot
+  match o with
+  | none => ok (none, self)
+  | some p =>
+    let (_, held) := p
+    let self1 ←
+      Sockets.set_record fictionet_corepoolPoolRRecordIdInst
+        fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
+        coreconvertAsMutLSliceLinkInst fictionet_interface_streamsEndpointInst
+        coremarkerCopyInst coremarkerCopyInst1 self slot (Record.Connection
+        Writing.Open held)
+    ok (o, self1)
+
+/-- [fictionet_engine_sockets::calls::{fictionet_engine_sockets::Sockets<R, H, L, E, P, F, B, D, M, I, X, G, C>}::accept]:
+    Source: 'engines/sockets/src/calls.rs' -/
+def calls.Sockets.accept
+  {R : Type _} {H : Type _} {L : Type _} {E : Type _} {P : Type _} {F : Type _}
+  {B : Type _} {D : Type _} {M : Type _} {I : Type _} {X : Type _} {G : Type _}
+  {C : Type _} (fictionet_corepoolPoolRRecordIdInst : fictionet_core.pool.Pool
+  R (Record E P) fictionet_core.pool.Id) (fictionet_corepoolPoolHHeldIdInst :
+  fictionet_core.pool.Pool H (Held G C) fictionet_core.pool.Id)
+  (coreconvertAsRefLSliceLinkInst : core.convert.AsRef L (Slice Link))
+  (coreconvertAsMutLSliceLinkInst : core.convert.AsMut L (Slice Link))
+  (fictionet_interface_streamsEndpointInst :
+  fictionet_interface_streams.Endpoint E) (coremarkerCopyInst :
+  core.marker.Copy E) (coremarkerCopyInst1 : core.marker.Copy P)
+  (self : Sockets R H L E P F B D M I X G C) (binding : fictionet_core.pool.Id)
+  :
+  Result (Sockets R H L E P F B D M I X G C)
+  := do
+  let (o, binding_mut_back) ←
+    Sockets.binding_mut fictionet_corepoolPoolRRecordIdInst
+      fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
+      coreconvertAsMutLSliceLinkInst fictionet_interface_streamsEndpointInst
+      coremarkerCopyInst coremarkerCopyInst1 self binding
+  let b := core.option.Option.is_none o
+  if b
+  then
+    let self1 := binding_mut_back o
+    Sockets.refuse fictionet_corepoolPoolRRecordIdInst
+      fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
+      coreconvertAsMutLSliceLinkInst fictionet_interface_streamsEndpointInst
+      coremarkerCopyInst coremarkerCopyInst1 self1
+      (fictionet_interface_sockets.Command.Accept binding)
+      fictionet_interface_sockets.CallError.ConnectionDoesNotExist
+  else
+    let self1 := binding_mut_back o
+    let (o1, self2) ←
+      Sockets.pop_waiting fictionet_corepoolPoolRRecordIdInst
+        fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
+        coreconvertAsMutLSliceLinkInst fictionet_interface_streamsEndpointInst
+        coremarkerCopyInst coremarkerCopyInst1 self1 binding
+    match o1 with
+    | none =>
+      let (o2, binding_mut_back1) ←
+        Sockets.binding_mut fictionet_corepoolPoolRRecordIdInst
+          fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
+          coreconvertAsMutLSliceLinkInst
+          fictionet_interface_streamsEndpointInst coremarkerCopyInst
+          coremarkerCopyInst1 self2 binding
+      match o2 with
+      | none => ok (binding_mut_back1 none)
+      | some found =>
+        let i ← found.accepts + 1#u32
+        ok (binding_mut_back1 (some { found with accepts := i }))
+    | some connection =>
+      let (o2, binding_mut_back1) ←
+        Sockets.binding_mut fictionet_corepoolPoolRRecordIdInst
+          fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
+          coreconvertAsMutLSliceLinkInst
+          fictionet_interface_streamsEndpointInst coremarkerCopyInst
+          coremarkerCopyInst1 self2 binding
+      let self3 ←
+        match o2 with
+        | none => ok (binding_mut_back1 none)
+        | some found =>
+          do
+          let i ← found.records - 1#u32
+          ok (binding_mut_back1 (some { found with records := i }))
+      let (o3, self4) ←
+        calls.Sockets.make_connection fictionet_corepoolPoolRRecordIdInst
+          fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
+          coreconvertAsMutLSliceLinkInst
+          fictionet_interface_streamsEndpointInst coremarkerCopyInst
+          coremarkerCopyInst1 self3 connection
+      match o3 with
+      | none => ok self4
+      | some p =>
+        let (peer, held) := p
+        let self5 ←
+          Sockets.say fictionet_corepoolPoolRRecordIdInst
+            fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
+            coreconvertAsMutLSliceLinkInst
+            fictionet_interface_streamsEndpointInst coremarkerCopyInst
+            coremarkerCopyInst1 self4
+            (fictionet_interface_sockets.Event.Accepted binding connection
+            peer)
+        let b1 := core.option.Option.is_some held
+        if b1
+        then ok { self5 with draining := o1 }
+        else ok self5
 
 end fictionet_engine_sockets

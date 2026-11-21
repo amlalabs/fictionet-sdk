@@ -163,7 +163,7 @@ theorem restored_entries {S Y Q D : Nat} (s : Engine) (result : Tcb × List Effe
   · split
     · rename_i old saved
       obtain ⟨side, tw⟩ := savedOf_side s result ok old saved
-      have hn : Side S Y Q { old with now := result.1.now } := side.of_view rfl
+      have hn := side.restore result.1.now
       exact entries_le _ (enterTimeWait_side _ (by show holdsSequence old.state = true; rw [tw]; rfl) hn)
     · exact entries_le _ h
   · exact entries_le _ h
@@ -223,10 +223,8 @@ theorem stepEnqueue_le {C S Q U : Nat} {R : Option Tick} (s : Engine) (c : Choic
     split
     · split
       · rename_i old saved
-        obtain ⟨side, _⟩ := savedOf_side s _ ok old saved
-        have := side.deferredLen
-        show old.deferredSegments.length ≤ Q + 12
-        omega
+        show ([] : List Segment).length ≤ Q + 12
+        exact Nat.zero_le _
       · exact ss.1.deferredLen
     · exact ss.1.deferredLen
   have en := enqueueW_le (k := Q + 14) s (step s.tcb c time e) ok ss.1 ip user

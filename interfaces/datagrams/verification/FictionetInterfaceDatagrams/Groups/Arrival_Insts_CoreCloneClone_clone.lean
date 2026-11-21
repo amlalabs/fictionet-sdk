@@ -23,10 +23,13 @@ namespace fictionet_interface_datagrams
     Source: 'interfaces/datagrams/src/lib.rs'
     Visibility: public -/
 def Arrival.Insts.CoreCloneClone.clone
-  {S : Type _} {R : Type _} (coremarkerCopyInst : core.marker.Copy S)
-  (coremarkerCopyInst1 : core.marker.Copy R) (self : Arrival S R) :
+  {S : Type _} {R : Type _} (corecloneCloneInst : core.clone.Clone S)
+  (coremarkerCopyInst : core.marker.Copy R) (self : Arrival S R) :
   Result (Arrival S R)
   := do
-  ok self
+  let t ← corecloneCloneInst.clone self.segment
+  match self.return_route with
+  | none => ok { self with segment := t }
+  | some _ => ok { self with segment := t }
 
 end fictionet_interface_datagrams

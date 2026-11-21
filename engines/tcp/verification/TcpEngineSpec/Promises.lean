@@ -170,7 +170,6 @@ delivery limit: the range is at most `deliveryLimit` octets of ready text,
 nonempty, and backed by exactly its octets. -/
 theorem deliver_good (t : Tcb) : Good t.deliveryLimit (deliver t).2 := by
   unfold deliver
-  dsimp only
   split
   · good_base
   · rename_i nonzero

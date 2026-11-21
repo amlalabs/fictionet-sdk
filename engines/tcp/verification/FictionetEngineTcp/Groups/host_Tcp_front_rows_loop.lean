@@ -4,16 +4,23 @@ public import Aeneas
 public import FictionetCore.Groups.endpoints_Advice
 public import FictionetCore.Groups.endpoints_Ip
 public import FictionetCore.Groups.pool_Pool
+public import FictionetInterfaceStreams.Groups.Call
+public import FictionetInterfaceStreams.Groups.Event
+public import FictionetEngineTcp.Groups.host_rows_Socket
 public import FictionetEngineTcp.Groups.host_index_Bucket
 public import FictionetEngineTcp.Groups.host_index_Index
 public import FictionetEngineTcp.Groups.host_rows_Key
 public import FictionetEngineTcp.Groups.host_rows_Links
-public import FictionetEngineTcp.Groups.types_SackBlock
-public import FictionetEngineTcp.Groups.types_Error
-public import FictionetEngineTcp.Groups.host_CallError
+public import FictionetEngineTcp.Groups.types_CallError
+public import FictionetEngineTcp.Groups.host_upper_Status
 public import FictionetEngineTcp.Groups.host_IpOutput
 public import FictionetEngineTcp.Groups.host_Front
+public import FictionetEngineTcp.Groups.types_Mptcp_impl_octets
+public import FictionetEngineTcp.Groups.types_Mptcp_is_empty
 public import FictionetEngineTcp.Groups.host_Config
+public import FictionetEngineTcp.Groups.host_upper_Answer
+public import FictionetEngineTcp.Groups.host_upper_Fact
+public import FictionetEngineTcp.Groups.host_upper_KeepAlive
 public import FictionetEngineTcp.Groups.host_timers_Wheel
 public import FictionetEngineTcp.Groups.host_rows_All
 public import FictionetEngineTcp.Groups.host_rows_Line
@@ -59,10 +66,15 @@ def host.Tcp.front_rows_loop
   (t1 : Clause3_Settings) (t2 : R) (i : host.index.Index H X)
   (w : host.timers.Wheel H) (f : host.rows.Fifo H) (f1 : host.rows.Fifo H)
   (a : host.rows.All H) (a1 : Array Std.U8 32#usize)
-  (a2 : Array Std.U8 32#usize) (i1 : Std.U32) (o : Option (host.Answer H F))
-  (o1 : Option (H × (types.Command B F))) (o2 : Option (host.IpOutput B))
-  (b : Bool) (o3 : Option fictionet_core.endpoints.Advice) (o4 : Option H)
-  (o5 : Option Std.U64) (i2 : Std.U64) (a3 : Array Std.U64 7#usize) :
+  (a2 : Array Std.U8 32#usize) (i1 : Std.U32)
+  (o : Option (fictionet_interface_streams.Event H host.rows.SocketPair F
+  host.upper.Status host.upper.Fact types.CallError))
+  (o1 : Option host.upper.Answer)
+  (o2 : Option (H × (fictionet_interface_streams.Call B
+  host.upper.SendParams))) (o3 : Option (host.IpOutput B)) (b : Bool)
+  (o4 : Option fictionet_core.endpoints.Advice) (o5 : Option H)
+  (o6 : Option Std.U64) (i2 : Std.U64) (a3 : Array Std.U64 7#usize)
+  (a4 : Array Std.U64 10#usize) :
   Result (Option (host.Front B))
   := do
   match «at» with
@@ -86,18 +98,20 @@ def host.Tcp.front_rows_loop
         port_key := a2,
         next_ephemeral := i1,
         answer := o,
-        parked := o1,
-        report := o2,
+        reply := o1,
+        parked := o2,
+        report := o3,
         report_turn := b,
-        pending := o3,
-        located := o4,
-        quiet_until := o5,
+        pending := o4,
+        located := o5,
+        quiet_until := o6,
         now := i2,
-        drops := a3
+        drops := a3,
+        refusals := a4
       }
   | some id =>
-    let o6 ← fictionet_corepoolPoolRRowHInst.get t2 id
-    match o6 with
+    let o7 ← fictionet_corepoolPoolRRowHInst.get t2 id
+    match o7 with
     | none =>
       host.Tcp.front_report fictionet_coreendpointsIpInst
         fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
@@ -118,27 +132,29 @@ def host.Tcp.front_rows_loop
           port_key := a2,
           next_ephemeral := i1,
           answer := o,
-          parked := o1,
-          report := o2,
+          reply := o1,
+          parked := o2,
+          report := o3,
           report_turn := b,
-          pending := o3,
-          located := o4,
-          quiet_until := o5,
+          pending := o4,
+          located := o5,
+          quiet_until := o6,
           now := i2,
-          drops := a3
+          drops := a3,
+          refusals := a4
         }
     | some row =>
-      let o7 ← ConnectionInst.ip_front row.engine
+      let o8 ← ConnectionInst.ip_front row.engine
       match row.key with
       | host.rows.Key.Pair pair =>
-        match o7 with
+        match o8 with
         | none =>
           host.Tcp.front_rows_loop fictionet_coreendpointsIpInst
             fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
             coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
             corecloneCloneInst coreconvertAsRefXSliceBucketInst
             coreconvertAsMutXSliceBucketInst row.next_sending t c t1 t2 i w f
-            f1 a a1 a2 i1 o o1 o2 b o3 o4 o5 i2 a3
+            f1 a a1 a2 i1 o o1 o2 o3 b o4 o5 o6 i2 a3 a4
         | some request =>
           let (diffserv, receiver_limit) ←
             host.Tcp.leaving fictionet_coreendpointsIpInst
@@ -160,23 +176,34 @@ def host.Tcp.front_rows_loop
                 port_key := a2,
                 next_ephemeral := i1,
                 answer := o,
-                parked := o1,
-                report := o2,
+                reply := o1,
+                parked := o2,
+                report := o3,
                 report_turn := b,
-                pending := o3,
-                located := o4,
-                quiet_until := o5,
+                pending := o4,
+                located := o5,
+                quiet_until := o6,
                 now := i2,
-                drops := a3
+                drops := a3,
+                refusals := a4
               } id
-          ok (some (host.Front.Send pair request diffserv receiver_limit))
+          let b1 ←
+            host.carries coreconvertAsRefBSliceU8Inst row.mptcp_down 
+              row.cover request
+          let mptcp ←
+            if b1
+            then types.Mptcp.impl.octets row.mptcp_down
+            else ok (Array.to_slice (Std.Array.empty Std.U8))
+          let (s, s1) ← ConnectionInst.ip_octets row.engine
+          ok (some (host.Front.Send pair request diffserv receiver_limit (s,
+            s1) mptcp))
       | host.rows.Key.Listen _ =>
         host.Tcp.front_rows_loop fictionet_coreendpointsIpInst
           fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
           coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
           corecloneCloneInst coreconvertAsRefXSliceBucketInst
           coreconvertAsMutXSliceBucketInst row.next_sending t c t1 t2 i w f f1
-          a a1 a2 i1 o o1 o2 b o3 o4 o5 i2 a3
+          a a1 a2 i1 o o1 o2 o3 b o4 o5 o6 i2 a3 a4
 partial_fixpoint
 
 /-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, F, Clause3_Settings>}::front_rows]:
@@ -202,9 +229,9 @@ def host.Tcp.front_rows
     corecloneCloneInst coreconvertAsRefXSliceBucketInst
     coreconvertAsMutXSliceBucketInst «at» self.ip self.config self.settings
     self.rows self.index self.timers self.sending self.telling self.all
-    self.isn_key self.port_key self.next_ephemeral self.answer self.parked
-    self.report self.report_turn self.pending self.located self.quiet_until
-    self.now self.drops
+    self.isn_key self.port_key self.next_ephemeral self.answer self.reply
+    self.parked self.report self.report_turn self.pending self.located
+    self.quiet_until self.now self.drops self.refusals
 
 /-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, F, Clause3_Settings>}::front]:
     Source: 'engines/tcp/src/host/mod.rs'

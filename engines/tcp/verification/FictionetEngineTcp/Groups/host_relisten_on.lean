@@ -38,7 +38,6 @@ def host.relisten_on
   let b ←
     match state with
     | types.State.Closed => ok false
-    | types.State.Pending => ok false
     | types.State.Listen => ok true
     | types.State.SynSent => ok false
     | types.State.SynReceived => ok false
