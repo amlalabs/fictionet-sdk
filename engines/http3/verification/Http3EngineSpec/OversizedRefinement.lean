@@ -2,7 +2,7 @@ import Http3EngineSpec.InputRefinement
 import Http3EngineSpec.ResourceRefinement
 import Http3EngineSpec.FieldRefinement
 import Http3EngineSpec.Sections
-import Http3EngineSpec.FieldRefusalRules
+import Http3FieldRefusalRules
 
 namespace Http3Engine.Refinement
 
