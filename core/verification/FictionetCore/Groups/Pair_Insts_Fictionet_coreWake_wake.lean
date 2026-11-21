@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetCore.Groups.Time
 public import FictionetCore.Groups.Wake
-public import FictionetCore.Groups.Time_earliest
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

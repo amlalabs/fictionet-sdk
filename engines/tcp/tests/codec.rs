@@ -9,7 +9,7 @@ use std::collections::VecDeque;
 use std::rc::Rc;
 use std::vec::Vec;
 
-use fictionet_core::net::Address;
+use fictionet_core::Address;
 use fictionet_core::{Down, Holds, SM, Source, Stack, Time, Up};
 use fictionet_engine_tcp::codec::{self, Codec, Connection};
 use fictionet_engine_tcp::{

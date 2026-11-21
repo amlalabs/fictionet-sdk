@@ -9,7 +9,7 @@
 //! changed entry. The paths whose estimates age are kept in the order of
 //! their next aging notice, so the clock reads only the first.
 
-use fictionet_core::net::Address;
+use fictionet_core::Address;
 use fictionet_interface_datagrams::{PathNotice, Reply, Up};
 use fictionet_interface_packets::{Confirm, DeliveryProblem, FromIp, LinkFailure};
 

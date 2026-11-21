@@ -7,7 +7,7 @@
 //! records (`Row::chain` and `Row::path`), so finding a record costs one
 //! keyed hash and a walk of one chain, however many records there are.
 
-use fictionet_core::net::Address;
+use fictionet_core::Address;
 use fictionet_core::pool::Pool;
 
 use super::rows::{Key, Links, Listening, Row};

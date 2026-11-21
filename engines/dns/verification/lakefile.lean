@@ -6,6 +6,7 @@ require coreProofs from "../../../core/verification"
 require dnsSpec from "../../../rfc/dns"
 require admissionSpec from "../../../core/verification/admission-spec"
 require timersSpec from "../../../core/verification/timers-spec"
+require protoDomainNames from "../../../protocols/domain-names/verification"
 
 package dnsEngineSpec where
   packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"

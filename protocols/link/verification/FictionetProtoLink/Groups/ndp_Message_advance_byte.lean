@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.checksum_Internet_Insts_Fictionet_coreSMU8_step
+public import FictionetCore.Groups.piece_Piece
 public import FictionetCore.Groups.piece_Piece_Insts_Fictionet_coreSourceU8_next
-public import FictionetCore.Groups.piece_Piece_new
 public import FictionetProtoLink.Groups.ndp_Error
 public import FictionetProtoLink.Groups.ndp_MAX_MESSAGE
 public import FictionetProtoLink.Groups.ndp_Role

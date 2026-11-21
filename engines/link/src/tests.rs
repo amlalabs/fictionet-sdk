@@ -8,9 +8,8 @@ use std::vec;
 use std::vec::Vec;
 
 use fictionet_codec::Emit;
-use fictionet_core::net::Address;
 use fictionet_core::pool::{Id, Slot};
-use fictionet_core::{Down, FromIter, Holds, Room, SM, Source, Time, Up, Wake};
+use fictionet_core::{Address, Down, FromIter, Holds, Room, SM, Source, Time, Up, Wake};
 use fictionet_interface_frames::{self as frames, Payload};
 use fictionet_interface_packets::{
     self as packets, AddressReport, AddressRequest, Confirm, DeliveryProblem, IpInput, LinkCast,

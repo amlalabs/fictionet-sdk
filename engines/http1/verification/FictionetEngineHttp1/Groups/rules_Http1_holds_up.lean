@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Holds
-public import FictionetCore.Groups.queue_Queue_is_empty
+public import FictionetCore.Groups.queue_Queue
 public import FictionetCore.Groups.stack_Up
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetEngineHttp1.Groups.fields_Head

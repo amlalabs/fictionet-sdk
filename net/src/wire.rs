@@ -6,7 +6,7 @@
 
 use core::fmt;
 
-use fictionet_core::net::Address;
+use fictionet_core::Address;
 
 /// An IPv4 address: the standard library's, as smoltcp 0.14 uses it.
 pub type Ipv4Address = core::net::Ipv4Addr;

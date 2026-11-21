@@ -120,7 +120,7 @@ def Udp.bind_port
       match found with
       | none =>
         ok (core.result.Result.Err
-          fictionet_interface_datagrams_with_ports.BindRefusal.InUse,
+          fictionet_interface_datagrams_with_ports.BindRefusal.NoEphemeralPort,
           { self with next_ephemeral := after })
       | some port =>
         ok (core.result.Result.Ok port, { self with next_ephemeral := after })

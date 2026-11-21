@@ -2,9 +2,6 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Source
-public import FictionetCore.Groups.Source_skip_default
-public import FictionetCore.Groups.Source_ready_default
-public import FictionetCore.Groups.Source_octets_default
 public import FictionetCore.Groups.queue_Ring
 public import FictionetCore.Groups.queue_Ring_pop
 public import FictionetCore.Groups.queue_Ring_discard

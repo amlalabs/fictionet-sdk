@@ -4,8 +4,8 @@ public import Aeneas
 public import FictionetCodec.Groups.parse_Borrowed
 public import FictionetCodec.Groups.parse_Bytewise
 public import FictionetCodec.Groups.parse_pull_loop
+public import FictionetCore.Groups.piece_Piece
 public import FictionetCore.Groups.piece_Piece_Insts_Fictionet_coreSourceU8_next
-public import FictionetCore.Groups.piece_Piece_new
 public import FictionetProtoDhcp.Groups.dhcp_Phase
 public import FictionetProtoDhcp.Groups.dhcp_Area
 public import FictionetProtoDhcp.Groups.dhcp_Pad

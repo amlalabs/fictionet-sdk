@@ -6,7 +6,7 @@
 
 use fictionet_codec::checksum;
 use fictionet_codec::parse::Bytewise;
-use fictionet_core::net::Address;
+use fictionet_core::Address;
 use fictionet_core::pool::Packets;
 
 use crate::engine::{Ip, Memory, loopback4};

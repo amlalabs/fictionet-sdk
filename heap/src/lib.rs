@@ -80,8 +80,8 @@ pub mod udp;
 mod tests {
     use alloc::vec::Vec;
 
-    use fictionet_core::pool::example::{Buffers, Connections};
     use fictionet_core::pool::{Packet, Pool};
+    use fictionet_core_examples::pool::{Buffers, Connections};
 
     #[test]
     fn a_million_objects_go_out_and_come_back() {

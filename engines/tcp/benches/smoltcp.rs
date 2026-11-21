@@ -41,7 +41,7 @@ use fictionet_codec::parse::{Bytewise, Span};
 use fictionet_codec::{Emit, Parse};
 use fictionet_core::byte_stream::octets::Octets;
 use fictionet_core::endpoints::One;
-use fictionet_core::net::Address;
+use fictionet_core::Address;
 use fictionet_core::pool::{FreeList, Id, Slot};
 use fictionet_core::{Down, Piece, SM, Source, Stream, Time, Up};
 use fictionet_engine_tcp::host::{self, Arenas, Bucket, HostConfig, Ip, Row, Tcp};

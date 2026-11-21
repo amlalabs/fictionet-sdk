@@ -38,8 +38,7 @@ use std::hint::black_box;
 
 use divan::Bencher;
 use fictionet_bench_support::{Bench, Pooled};
-use fictionet_core::net::Address;
-use fictionet_core::{Down, SM, Source, Time, Up};
+use fictionet_core::{Address, Down, SM, Source, Time, Up};
 use fictionet_engine_link::{Config, Frame, FromIp, Link, ToIp, decode, encode};
 use fictionet_interface_packets as packets;
 use smoltcp::iface::{Config as InterfaceConfig, Interface, SocketHandle, SocketSet};
