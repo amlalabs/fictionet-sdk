@@ -1375,13 +1375,13 @@ impl<
                     self.tell(Notice::Reset);
                 }
             }
-            State::Closing | State::LastAck => {
+            // RFC 9293 section 3.6 (MUST-12): the application is told
+            // whether the connection closed normally or was aborted; a reset
+            // by the peer is an abort in TIME-WAIT too
+            // (`TcpProtoSpec.CloseReportOk`).
+            State::Closing | State::LastAck | State::TimeWait => {
                 self.flush(State::Closed);
                 self.tell(Notice::Reset);
-            }
-            State::TimeWait => {
-                self.flush(State::Closed);
-                self.tell(Notice::Closed);
             }
             _ => {
                 self.flush(State::Closed);
