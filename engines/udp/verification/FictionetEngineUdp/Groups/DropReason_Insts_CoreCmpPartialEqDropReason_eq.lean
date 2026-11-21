@@ -28,4 +28,21 @@ def DropReason.Insts.CoreCmpPartialEqDropReason.eq
   let other1 := read_discriminant other
   ok (self1 = other1)
 
+/-- Trait implementation: [fictionet_engine_udp::{impl core::cmp::PartialEq<fictionet_engine_udp::DropReason> for fictionet_engine_udp::DropReason}]
+    Source: 'engines/udp/src/lib.rs' -/
+@[reducible]
+def DropReason.Insts.CoreCmpPartialEqDropReason : core.cmp.PartialEq DropReason
+  DropReason := {
+  eq := DropReason.Insts.CoreCmpPartialEqDropReason.eq
+}
+
+/-- Trait implementation: [fictionet_engine_udp::{impl core::cmp::Eq for fictionet_engine_udp::DropReason}]
+    Source: 'engines/udp/src/lib.rs' -/
+@[reducible]
+impl_def DropReason.Insts.CoreCmpEq : core.cmp.Eq DropReason := {
+  partialEqInst := DropReason.Insts.CoreCmpPartialEqDropReason
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    DropReason.Insts.CoreCmpEq
+}
+
 end fictionet_engine_udp

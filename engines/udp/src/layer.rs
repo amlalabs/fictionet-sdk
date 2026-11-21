@@ -1,74 +1,104 @@
 //! The engine as one machine of a stack (`fictionet_core::Stack`): IP below,
-//! the applications above. From below it takes IP's datagrams and ICMP
-//! errors; it gives IP its sends, delivery advice and one verdict for each
-//! datagram it took (a Port Unreachable request or a release). From above it
-//! takes commands; it gives up each command's answer and each binding's
-//! deliveries, with the binding they are for.
+//! the applications above, each side made of the stack's shared records.
+//! From below it takes what IP passes up and the results of its SENDs; it
+//! gives IP its SENDs, its advice, and datagrams handed back for a Port
+//! Unreachable. From above it takes requests; it gives up each request's
+//! answer, the results of the SENDs, and the deliveries of each receive
+//! port.
 
+use fictionet_core::pool::{Id, Packet, Packets, Pool};
 use fictionet_core::{Down, Holds, Room, SM, Source, Time, Up, Wake};
 
-use crate::{Answer, Binding, Command, Delivery, Ip, IpInput, IpOutput, Request, Udp, Verdict};
+use crate::{
+    Address, Answer, BindRequest, Datagram, Entry, IcmpError, Ip, IpSend, PortUnreachable, Query,
+    ReceivePort, Row, SendRequest, SendResult, Udp, Upward,
+};
+use fictionet_interface_datagrams_with_ports::Held;
+
+/// What IP hands UDP: what it passes up toward its transports (a datagram
+/// or an ICMP error, `StackBoundary.Upward`), or the result of a SEND
+/// (`StackBoundary.SendResult`, one per SEND, in order).
+pub enum FromIp<B, L> {
+    /// A datagram or an ICMP error.
+    Up(Upward<Datagram<B, L>, IcmpError<B>>),
+    /// The result of the oldest SEND without one.
+    Result(SendResult),
+}
+
+/// What UDP hands IP.
+pub enum ToIp<B, L> {
+    /// A SEND (`StackBoundary.IpSend`): the UDP datagram is the payload.
+    Send(IpSend<B>),
+    /// Delivery advice from an application (`StackBoundary.Query.advise`).
+    Advise(Query<Address>),
+    /// A datagram IP passed up that no receive port takes, handed back for
+    /// IP to answer with an ICMP Port Unreachable
+    /// (`StackBoundary.PortUnreachable`; RFC 1122 4.1.3.1).
+    PortUnreachable(PortUnreachable<Datagram<B, L>>),
+}
+
+/// An application's request (`Udp.Event`'s requests).
+pub enum Command<B> {
+    /// Create a receive port (`Udp.BindRequest`). Port 0 asks for an
+    /// ephemeral port (RFC 6056).
+    Bind(BindRequest),
+    /// Close a receive port, discarding what it holds.
+    Close(ReceivePort),
+    /// Send a datagram (`Udp.SendRequest`).
+    Send(SendRequest<B>),
+    /// `GET_SRCADDR`, `GET_MAXSIZES` or `ADVISE_DELIVPROB` (RFC 1122 4.1.4).
+    Query(Query<Address>),
+}
 
 /// What the engine gives the applications.
 pub enum HostUp<B> {
-    /// The answer to the last command.
+    /// The answer to the last request.
     Answer(Answer),
-    /// A binding's oldest unread delivery.
-    Delivery {
-        /// The binding the delivery is for.
-        binding: Binding,
-        /// The delivery.
-        delivery: Delivery<B>,
+    /// IP's result of the oldest SEND whose result has not gone up.
+    Result(SendResult),
+    /// A datagram held for a receive port (`Udp.Held`).
+    Held(Held<B>),
+    /// An ICMP error for a receive port (`Udp.IcmpResult.passedUp`).
+    Icmp {
+        /// The receive port it is for.
+        port: ReceivePort,
+        /// The error.
+        e: IcmpError<B>,
     },
 }
 
-impl<P, B, const N: usize, const M: usize> Udp<P, B, N, M> {
-    /// A row that holds an unread delivery: the first from `next_row` on,
-    /// else the first from the first row.
-    const fn waiting(&self) -> Option<usize> {
-        match self.first_from(self.next_row) {
-            Some(at) => Some(at),
-            None => self.first_from(0),
-        }
-    }
-
-    /// The first row at or after `at` that holds an unread delivery.
-    const fn first_from(&self, start: usize) -> Option<usize> {
-        let mut at = start;
-        while at < N {
-            if !self.inboxes[at].is_empty() {
-                return Some(at);
-            }
-            at += 1;
-        }
-        None
-    }
-}
-
-/// From below: datagrams and ICMP errors from IP, in order, while no verdict
-/// waits and no binding's reports are full. Each datagram leaves a verdict,
-/// so a step takes at most one datagram, after ICMP errors until a binding's
-/// reports fill. What the engine cannot keep it drops and counts.
-impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> SM<Up<IpInput<B>>> for Udp<P, B, N, M> {
-    fn step<I: Source<Up<IpInput<B>>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+/// From below. Everything is always taken. What the engine cannot keep of
+/// a datagram or an ICMP error it drops by its own rule and counts; a SEND
+/// result goes in the place taken for it when the SEND was.
+impl<P, B, L, R, D, X, K> SM<Up<FromIp<B, L>>> for Udp<P, B, L, R, D, X, K>
+where
+    P: Ip,
+    B: Packet,
+    R: Pool<Row, Handle = Id>,
+    D: Pool<Entry<B>, Handle = Id>,
+    X: AsRef<[Option<Id>]> + AsMut<[Option<Id>]>,
+    K: Packets<Packet = B>,
+{
+    fn step<I: Source<Up<FromIp<B, L>>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
         let mut took = false;
-        while self.ip_room() {
-            match inputs.next() {
-                Some(Up(input)) => {
-                    self.ip_input(input);
-                    took = true;
-                }
-                None => break,
-            }
+        while let Some(Up(input)) = inputs.next() {
+            self.take_from_ip(input);
+            took = true;
         }
         if took { Some(now) } else { None }
     }
 }
 
-/// From above: commands, one at a time. A command is taken only when no
-/// command and no answer waits.
-impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> SM<Down<Command<B>>>
-    for Udp<P, B, N, M>
+/// From above: requests, one at a time. A request is taken only when no
+/// request and no answer waits.
+impl<P, B, L, R, D, X, K> SM<Down<Command<B>>> for Udp<P, B, L, R, D, X, K>
+where
+    P: Ip,
+    B: Packet,
+    R: Pool<Row, Handle = Id>,
+    D: Pool<Entry<B>, Handle = Id>,
+    X: AsRef<[Option<Id>]> + AsMut<[Option<Id>]>,
+    K: Packets<Packet = B>,
 {
     fn step<I: Source<Down<Command<B>>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
         if !self.user_room() {
@@ -84,93 +114,113 @@ impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> SM<Down<Command<B>>>
     }
 }
 
-/// Upward: the answer to the last command first, then the oldest delivery
-/// of one binding. The bindings take turns: the search starts at the row
-/// after the one that gave last.
-impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Source<Up<HostUp<B>>>
-    for Udp<P, B, N, M>
+/// Upward: the answer to the last request first, then the SEND results in
+/// order, then the oldest delivery of one receive port. The receive ports
+/// take turns.
+impl<P, B, L, R, D, X, K> Source<Up<HostUp<B>>> for Udp<P, B, L, R, D, X, K>
+where
+    P: Ip,
+    B: Packet,
+    R: Pool<Row, Handle = Id>,
+    D: Pool<Entry<B>, Handle = Id>,
+    X: AsRef<[Option<Id>]> + AsMut<[Option<Id>]>,
+    K: Packets<Packet = B>,
 {
     fn next(&mut self) -> Option<Up<HostUp<B>>> {
-        if let Some(answer) = self.answer() {
-            return Some(Up(HostUp::Answer(answer)));
-        }
-        let Some(at) = self.waiting() else {
-            return None;
-        };
-        let Some(binding) = self.bindings.binding(at) else {
-            return None;
-        };
-        let binding = *binding;
-        let Some(delivery) = self.take(at) else {
-            return None;
-        };
-        self.next_row = at + 1;
-        Some(Up(HostUp::Delivery { binding, delivery }))
+        self.take_up()
+    }
+
+    fn front(&self) -> Option<&Up<HostUp<B>>> {
+        self.up_front()
+    }
+
+    fn discard(&mut self) {
+        self.drop_up();
     }
 }
 
-/// Downward: what goes to IP. A waiting request and a verdict take turns,
-/// so neither starves the other.
-impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Source<Down<IpOutput<B>>>
-    for Udp<P, B, N, M>
+/// Downward: what goes to IP. A handed-back datagram and a waiting request
+/// take turns, so neither starves the other.
+impl<P, B, L, R, D, X, K> Source<Down<ToIp<B, L>>> for Udp<P, B, L, R, D, X, K>
+where
+    P: Ip,
+    B: Packet,
+    R: Pool<Row, Handle = Id>,
+    D: Pool<Entry<B>, Handle = Id>,
+    X: AsRef<[Option<Id>]> + AsMut<[Option<Id>]>,
+    K: Packets<Packet = B>,
 {
-    fn next(&mut self) -> Option<Down<IpOutput<B>>> {
-        let verdict_first = self.verdict_turn | self.pending.is_none();
-        if verdict_first && let Some(v) = self.verdict.take() {
+    fn next(&mut self) -> Option<Down<ToIp<B, L>>> {
+        let unreachable_first = self.verdict_turn | self.pending.is_none();
+        if unreachable_first && let Some(d) = self.unreachable.take() {
             self.verdict_turn = false;
-            return match v {
-                Verdict::PortUnreachable(p) => Some(Down(IpOutput::PortUnreachable(p))),
-                Verdict::Release => Some(Down(IpOutput::Release)),
-            };
+            return Some(Down(ToIp::PortUnreachable(PortUnreachable { datagram: d })));
         }
         match self.pending.take() {
-            Some(Request::Send(o)) => {
+            Some(request) => {
                 self.verdict_turn = true;
-                Some(Down(IpOutput::Send(o)))
-            }
-            Some(Request::Advise(a)) => {
-                self.verdict_turn = true;
-                Some(Down(IpOutput::Advise(a)))
+                Some(Down(request))
             }
             None => None,
         }
     }
 }
 
-/// Room from below: no verdict waits and no binding's reports are full.
-impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Room<Up<IpInput<B>>>
-    for Udp<P, B, N, M>
+/// Room from below: always.
+impl<P, B, L, R, D, X, K> Room<Up<FromIp<B, L>>> for Udp<P, B, L, R, D, X, K>
+where
+    P: Ip,
+    B: Packet,
+    R: Pool<Row, Handle = Id>,
+    D: Pool<Entry<B>, Handle = Id>,
+    X: AsRef<[Option<Id>]> + AsMut<[Option<Id>]>,
+    K: Packets<Packet = B>,
 {
     fn room(&self) -> bool {
-        self.ip_room()
+        true
     }
 }
 
-/// Room from above: no command and no answer waits.
-impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Room<Down<Command<B>>>
-    for Udp<P, B, N, M>
+/// Room from above: no request and no answer waits, and an entry is free.
+impl<P, B, L, R, D, X, K> Room<Down<Command<B>>> for Udp<P, B, L, R, D, X, K>
+where
+    P: Ip,
+    B: Packet,
+    R: Pool<Row, Handle = Id>,
+    D: Pool<Entry<B>, Handle = Id>,
+    X: AsRef<[Option<Id>]> + AsMut<[Option<Id>]>,
+    K: Packets<Packet = B>,
 {
     fn room(&self) -> bool {
         self.user_room()
     }
 }
 
-impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Holds<Up<HostUp<B>>>
-    for Udp<P, B, N, M>
+impl<P, B, L, R, D, X, K> Holds<Up<HostUp<B>>> for Udp<P, B, L, R, D, X, K>
+where
+    P: Ip,
+    B: Packet,
+    R: Pool<Row, Handle = Id>,
+    D: Pool<Entry<B>, Handle = Id>,
+    X: AsRef<[Option<Id>]> + AsMut<[Option<Id>]>,
+    K: Packets<Packet = B>,
 {
     fn holds(&self) -> bool {
-        if self.answer.is_some() {
-            return true;
-        }
-        self.waiting().is_some()
+        self.up_front().is_some()
     }
 }
 
-impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Holds<Down<IpOutput<B>>>
-    for Udp<P, B, N, M>
+impl<P, B, L, R, D, X, K> Holds<Down<ToIp<B, L>>> for Udp<P, B, L, R, D, X, K>
+where
+    P: Ip,
+    B: Packet,
+    R: Pool<Row, Handle = Id>,
+    D: Pool<Entry<B>, Handle = Id>,
+    X: AsRef<[Option<Id>]> + AsMut<[Option<Id>]>,
+    K: Packets<Packet = B>,
 {
     fn holds(&self) -> bool {
-        if self.verdict.is_some() {
+        if self.unreachable.is_some() {
             return true;
         }
         self.pending.is_some()
@@ -178,7 +228,7 @@ impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Holds<Down<IpOutput<
 }
 
 /// UDP keeps no timer: a step does something only on an input.
-impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Wake for Udp<P, B, N, M> {
+impl<P, B, L, R, D, X, K> Wake for Udp<P, B, L, R, D, X, K> {
     fn wake(&self) -> Option<Time> {
         None
     }

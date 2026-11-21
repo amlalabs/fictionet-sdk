@@ -13,6 +13,8 @@ workspace = true
 [dependencies]
 fictionet-codec = { path = "../../codec" }
 fictionet-core = { path = "../../core" }
+fictionet-interface-datagrams = { path = "../../interfaces/datagrams" }
+fictionet-interface-datagrams-with-ports = { path = "../../interfaces/datagrams-with-ports" }
 fictionet-proto-udp = { path = "../../protocols/udp" }
 
 [dev-dependencies]
@@ -23,5 +25,5 @@ fictionet-proto-ip = { path = "../../protocols/ip" }
 smoltcp = { version = "=0.14.0", default-features = false, features = ["std", "medium-ip", "proto-ipv4", "proto-ipv6", "socket-udp"] }
 
 [[bench]]
-name = "against"
+name = "smoltcp"
 harness = false

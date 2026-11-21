@@ -1,13 +1,15 @@
 //! smoltcp 0.14's UDP socket tests (`socket/udp.rs`), as scenarios through
 //! the engine, each over IPv4 and IPv6 as smoltcp runs them under its two
 //! feature sets. smoltcp's peek and truncated-slice tests have no
-//! counterpart: the engine hands out the datagram's own buffer with a span,
-//! so nothing is copied or cut.
+//! counterpart: the engine hands out the part of the datagram's own packet
+//! that is its data, so nothing is copied or cut.
 
 mod support;
 
-use fictionet_core::{Down, FromIter, SM, Time};
-use fictionet_engine_udp::{Address, Answer, BindError, Command, DropReason, IpOutput, SendError};
+use fictionet_core::{Down, FromIter, SM, Source, Time, Up};
+use fictionet_engine_udp::{
+    Address, Answer, BindRefusal, Command, DropReason, HostUp, SendOutcome, SendRefusal, ToIp,
+};
 use support::*;
 
 const LOCAL_PORT: u16 = 53;
@@ -35,12 +37,7 @@ const fn families() -> [Family; 2] {
     ]
 }
 
-fn from_remote(
-    f: &Family,
-    to: Address,
-    port: u16,
-    payload: &[u8],
-) -> fictionet_engine_udp::Datagram<Vec<u8>> {
+fn from_remote(f: &Family, to: Address, port: u16, payload: &[u8]) -> Datagram {
     datagram(
         f.remote,
         to,
@@ -66,13 +63,16 @@ fn bind_twice_is_refused() {
     for f in families() {
         let mut udp = engine(Host::new(&[f.local]));
         assert!(bind(&mut udp, None, 1).is_ok());
-        assert_eq!(bind(&mut udp, None, 1), Err(BindError::InUse));
+        assert_eq!(bind(&mut udp, None, 1).err(), Some(BindRefusal::InUse));
         assert!(bind(&mut udp, Some(f.local), 2).is_ok());
-        assert_eq!(bind(&mut udp, Some(f.local), 2), Err(BindError::InUse));
-        assert_eq!(bind(&mut udp, None, 2), Err(BindError::InUse));
         assert_eq!(
-            bind(&mut udp, Some(f.other), 3),
-            Err(BindError::AddressNotLocal)
+            bind(&mut udp, Some(f.local), 2).err(),
+            Some(BindRefusal::InUse)
+        );
+        assert_eq!(bind(&mut udp, None, 2).err(), Some(BindRefusal::InUse));
+        assert_eq!(
+            bind(&mut udp, Some(f.other), 3).err(),
+            Some(BindRefusal::NotLocal)
         );
     }
 }
@@ -81,13 +81,14 @@ fn bind_twice_is_refused() {
 fn a_send_needs_a_bound_endpoint() {
     for f in families() {
         let mut udp = engine(Host::new(&[f.local]));
-        let unbound = fictionet_engine_udp::Binding {
+        let unbound = Binding {
             address: None,
             port: LOCAL_PORT,
+            remote: None,
         };
         assert_eq!(
             send(&mut udp, request(unbound, f.remote, REMOTE_PORT, PAYLOAD)),
-            Err(SendError::NotBound)
+            Err(SendRefusal::PortNotSenders)
         );
         assert!(next_out(&mut udp).is_none());
         let b = bind(&mut udp, None, LOCAL_PORT).expect("a free port");
@@ -112,13 +113,14 @@ fn send_with_a_named_source() {
         // and 3.2.1.3: a source "MUST be one of its own IP addresses").
         let mut s = request(b, f.remote, REMOTE_PORT, PAYLOAD);
         s.source = Some(f.remote);
-        assert_eq!(send(&mut udp, s), Err(SendError::SourceNotLocal));
+        assert_eq!(send(&mut udp, s), Err(SendRefusal::SourceNotLocal));
 
-        // A binding to one address sends from it and from no other.
+        // A receive port on one address sends from it and from no other:
+        // its port is not the sender's from another address.
         let named = bind(&mut udp, Some(f.local), LOCAL_PORT + 1).expect("a free port");
         let mut s = request(named, f.remote, REMOTE_PORT, PAYLOAD);
         s.source = Some(f.other);
-        assert_eq!(send(&mut udp, s), Err(SendError::SourceMismatch));
+        assert_eq!(send(&mut udp, s), Err(SendRefusal::PortNotSenders));
         assert!(next_out(&mut udp).is_none());
     }
 }
@@ -142,7 +144,7 @@ fn send_dispatch() {
             REMOTE_PORT,
             b"123456",
         )))));
-        assert!(SM::<Down<Command<Vec<u8>>>>::step(&mut udp, Time(0), &mut second).is_none());
+        assert!(SM::<Down<Command<Buf>>>::step(&mut udp, Time(0), &mut second).is_none());
         let o = outgoing(&mut udp);
         assert!(o.source.same(&f.local) && o.destination.same(&f.remote));
         let bytes = wire(&o);
@@ -150,10 +152,13 @@ fn send_dispatch() {
             &bytes[..8],
             &build(&f.local, &f.remote, (LOCAL_PORT, REMOTE_PORT), PAYLOAD)[..8]
         );
-        assert_eq!(&o.payload[..], PAYLOAD);
-        assert!(SM::<Down<Command<Vec<u8>>>>::step(&mut udp, Time(0), &mut second).is_some());
-        assert!(matches!(udp.answer(), Some(Answer::Sent(Ok(_)))));
-        assert_eq!(&outgoing(&mut udp).payload[..], b"123456");
+        assert_eq!(&bytes[8..], PAYLOAD);
+        assert!(SM::<Down<Command<Buf>>>::step(&mut udp, Time(0), &mut second).is_some());
+        assert!(matches!(
+            Source::<Up<HostUp<Buf>>>::next(&mut udp),
+            Some(Up(HostUp::Answer(Answer::Sent(SendOutcome::Sent { .. }))))
+        ));
+        assert_eq!(&wire(&outgoing(&mut udp))[8..], b"123456");
     }
 }
 
@@ -164,9 +169,9 @@ fn receive_with_room_for_one() {
         c.receive_buffer = 8 + PAYLOAD.len();
         let mut udp = engine_with(Host::new(&[f.local]), c);
         let b = bind(&mut udp, None, LOCAL_PORT).expect("a free port");
-        assert!(udp.read(&b).is_none());
-        arrive(&mut udp, from_remote(&f, f.local, LOCAL_PORT, PAYLOAD));
-        arrive(&mut udp, from_remote(&f, f.local, LOCAL_PORT, PAYLOAD));
+        assert!(up_datagram(&mut udp).is_none());
+        arrive(&mut udp, &from_remote(&f, f.local, LOCAL_PORT, PAYLOAD));
+        arrive(&mut udp, &from_remote(&f, f.local, LOCAL_PORT, PAYLOAD));
         assert_eq!(udp.drops(DropReason::Full), 1);
         let r = received(&mut udp, &b).expect("delivered");
         assert_eq!(data(&r), PAYLOAD);
@@ -174,9 +179,9 @@ fn receive_with_room_for_one() {
         assert_eq!(r.source_port, REMOTE_PORT);
         assert!(r.specific_destination.same(&f.local));
         assert_eq!(r.destination_port, LOCAL_PORT);
-        assert!(udp.read(&b).is_none());
+        assert!(up_datagram(&mut udp).is_none());
         // The room is back once the datagram is read.
-        arrive(&mut udp, from_remote(&f, f.local, LOCAL_PORT, PAYLOAD));
+        arrive(&mut udp, &from_remote(&f, f.local, LOCAL_PORT, PAYLOAD));
         assert!(received(&mut udp, &b).is_some());
     }
 }
@@ -194,7 +199,7 @@ fn the_hop_limit_goes_to_ip_as_set() {
             let mut s = request(b, f.remote, REMOTE_PORT, PAYLOAD);
             s.ttl = ttl;
             assert!(send(&mut udp, s).is_ok());
-            assert_eq!(outgoing(&mut udp).ttl, ttl);
+            assert_eq!(outgoing(&mut udp).hop_limit, ttl);
         }
     }
 }
@@ -203,14 +208,14 @@ fn the_hop_limit_goes_to_ip_as_set() {
 fn a_datagram_to_another_port_is_not_taken() {
     for f in families() {
         let mut udp = engine(Host::new(&[f.local]));
-        let b = bind(&mut udp, None, LOCAL_PORT).expect("a free port");
-        arrive(&mut udp, from_remote(&f, f.local, LOCAL_PORT + 1, PAYLOAD));
-        assert!(udp.read(&b).is_none());
+        let _ = bind(&mut udp, None, LOCAL_PORT).expect("a free port");
+        arrive(&mut udp, &from_remote(&f, f.local, LOCAL_PORT + 1, PAYLOAD));
+        assert!(up_datagram(&mut udp).is_none());
         // RFC 1122 4.1.3.1: a port with no listener asks for Port
         // Unreachable.
         assert!(matches!(
             next_out(&mut udp),
-            Some(IpOutput::PortUnreachable(d)) if d.source.same(&f.remote)
+            Some(ToIp::PortUnreachable(p)) if p.datagram.datagram.source.same(&f.remote)
         ));
     }
 }
@@ -220,17 +225,14 @@ fn a_binding_to_one_address_takes_only_that_address() {
     for f in families() {
         let mut udp = engine(Host::new(&[f.local, f.other]));
         let port_bound = bind(&mut udp, None, LOCAL_PORT).expect("a free port");
-        arrive(&mut udp, from_remote(&f, f.other, LOCAL_PORT, PAYLOAD));
+        arrive(&mut udp, &from_remote(&f, f.other, LOCAL_PORT, PAYLOAD));
         assert!(received(&mut udp, &port_bound).is_some());
 
         let ip_bound = bind(&mut udp, Some(f.local), LOCAL_PORT + 1).expect("a free port");
-        arrive(&mut udp, from_remote(&f, f.other, LOCAL_PORT + 1, PAYLOAD));
-        assert!(udp.read(&ip_bound).is_none());
-        assert!(matches!(
-            next_out(&mut udp),
-            Some(IpOutput::PortUnreachable(_))
-        ));
-        arrive(&mut udp, from_remote(&f, f.local, LOCAL_PORT + 1, PAYLOAD));
+        arrive(&mut udp, &from_remote(&f, f.other, LOCAL_PORT + 1, PAYLOAD));
+        assert!(up_datagram(&mut udp).is_none());
+        assert!(matches!(next_out(&mut udp), Some(ToIp::PortUnreachable(_))));
+        arrive(&mut udp, &from_remote(&f, f.local, LOCAL_PORT + 1, PAYLOAD));
         assert!(received(&mut udp, &ip_bound).is_some());
     }
 }
@@ -248,7 +250,7 @@ fn a_send_larger_than_mms_s_is_refused() {
         let too_large = [0x30u8; 65];
         assert_eq!(
             send(&mut udp, request(b, f.remote, REMOTE_PORT, &too_large)),
-            Err(SendError::TooLong)
+            Err(SendRefusal::DoesNotFit)
         );
         assert!(next_out(&mut udp).is_none());
         assert_eq!(
@@ -268,7 +270,7 @@ fn an_empty_datagram_is_delivered() {
         c.receive_buffer = 8;
         let mut udp = engine_with(Host::new(&[f.local]), c);
         let b = bind(&mut udp, None, LOCAL_PORT).expect("a free port");
-        arrive(&mut udp, from_remote(&f, f.local, LOCAL_PORT, &[]));
+        arrive(&mut udp, &from_remote(&f, f.local, LOCAL_PORT, &[]));
         let r = received(&mut udp, &b).expect("delivered");
         assert_eq!(data(&r), b"");
         assert_eq!(r.source_port, REMOTE_PORT);
@@ -280,19 +282,20 @@ fn closing_frees_the_endpoint_and_drops_what_it_held() {
     for f in families() {
         let mut udp = engine(Host::new(&[f.local]));
         let b = bind(&mut udp, None, LOCAL_PORT).expect("a free port");
-        arrive(&mut udp, from_remote(&f, f.local, LOCAL_PORT, PAYLOAD));
-        assert!(command(&mut udp, Command::Unbind(b)).is_none());
-        assert!(udp.read(&b).is_none());
+        arrive(&mut udp, &from_remote(&f, f.local, LOCAL_PORT, PAYLOAD));
+        unbind(&mut udp, b);
+        assert!(up_datagram(&mut udp).is_none());
         assert_eq!(
             send(&mut udp, request(b, f.remote, REMOTE_PORT, PAYLOAD)),
-            Err(SendError::NotBound)
+            Err(SendRefusal::PortNotSenders)
         );
-        arrive(&mut udp, from_remote(&f, f.local, LOCAL_PORT, PAYLOAD));
-        assert!(matches!(
-            next_out(&mut udp),
-            Some(IpOutput::PortUnreachable(_))
-        ));
+        arrive(&mut udp, &from_remote(&f, f.local, LOCAL_PORT, PAYLOAD));
+        assert!(matches!(next_out(&mut udp), Some(ToIp::PortUnreachable(_))));
         let again = bind(&mut udp, None, LOCAL_PORT).expect("the port is free again");
-        assert!(udp.read(&again).is_none(), "nothing from before the close");
+        let _ = again;
+        assert!(
+            up_datagram(&mut udp).is_none(),
+            "nothing from before the close"
+        );
     }
 }

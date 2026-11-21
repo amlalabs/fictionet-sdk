@@ -2,6 +2,8 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.checksum_Internet
+public import FictionetCodec.Groups.checksum_Internet_new
+public import FictionetCore.Groups.net_header_Address
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -33,5 +35,68 @@ def add_word
       sum high
   fictionet_codec.checksum.Internet.Insts.Fictionet_codecParseBytewise.byte
     sum1 low
+
+/-- [fictionet_engine_udp::add_address]:
+    Source: 'engines/udp/src/lib.rs' -/
+def add_address
+  (sum : fictionet_codec.checksum.Internet)
+  (address : fictionet_core.net.header.Address) :
+  Result fictionet_codec.checksum.Internet
+  := do
+  match address with
+  | fictionet_core.net.header.Address.V4 a =>
+    let i ← a >>> 16#i32
+    let i1 ← lift (UScalar.cast .U16 i)
+    let sum1 ← add_word sum i1
+    let i2 ← lift (UScalar.cast .U16 a)
+    add_word sum1 i2
+  | fictionet_core.net.header.Address.V6 a =>
+    let i ← a >>> 112#i32
+    let i1 ← lift (UScalar.cast .U16 i)
+    let sum1 ← add_word sum i1
+    let i2 ← a >>> 96#i32
+    let i3 ← lift (UScalar.cast .U16 i2)
+    let sum2 ← add_word sum1 i3
+    let i4 ← a >>> 80#i32
+    let i5 ← lift (UScalar.cast .U16 i4)
+    let sum3 ← add_word sum2 i5
+    let i6 ← a >>> 64#i32
+    let i7 ← lift (UScalar.cast .U16 i6)
+    let sum4 ← add_word sum3 i7
+    let i8 ← a >>> 48#i32
+    let i9 ← lift (UScalar.cast .U16 i8)
+    let sum5 ← add_word sum4 i9
+    let i10 ← a >>> 32#i32
+    let i11 ← lift (UScalar.cast .U16 i10)
+    let sum6 ← add_word sum5 i11
+    let i12 ← a >>> 16#i32
+    let i13 ← lift (UScalar.cast .U16 i12)
+    let sum7 ← add_word sum6 i13
+    let i14 ← lift (UScalar.cast .U16 a)
+    add_word sum7 i14
+
+/-- [fictionet_engine_udp::checksum]:
+    Source: 'engines/udp/src/lib.rs' -/
+def checksum
+  (source : fictionet_core.net.header.Address)
+  (destination : fictionet_core.net.header.Address)
+  (ports : (Std.U16 × Std.U16)) (length : Std.U16) (field : Std.U16)
+  (data : Slice Std.U8) :
+  Result Std.U16
+  := do
+  let sum ← fictionet_codec.checksum.Internet.new
+  let sum1 ← add_address sum source
+  let sum2 ← add_address sum1 destination
+  let sum3 ← add_word sum2 17#u16
+  let sum4 ← add_word sum3 length
+  let (i, i1) := ports
+  let sum5 ← add_word sum4 i
+  let sum6 ← add_word sum5 i1
+  let sum7 ← add_word sum6 length
+  let sum8 ← add_word sum7 field
+  let (_, sum9) ←
+    fictionet_codec.checksum.Internet.Insts.Fictionet_codecParseBytewise.run
+      sum8 data
+  fictionet_codec.checksum.Internet.value sum9
 
 end fictionet_engine_udp

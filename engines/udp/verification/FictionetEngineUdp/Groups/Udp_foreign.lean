@@ -2,8 +2,27 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.endpoints_Ip
+public import FictionetCore.Groups.endpoints_Suitable
+public import FictionetCore.Groups.endpoints_first_word
+public import FictionetCore.Groups.entropy_ChaCha20_Insts_Fictionet_coreEntropyGenerator_block_loop0_body
 public import FictionetCore.Groups.net_header_Address
-public import FictionetEngineUdp.Groups.Udp
+public import FictionetCore.Groups.pool_Id
+public import FictionetCore.Groups.pool_Packet
+public import FictionetCore.Groups.pool_Pool
+public import FictionetInterfaceDatagramsWithPorts.Groups.BindOutcome
+public import FictionetInterfaceDatagramsWithPorts.Groups.BindRefusal
+public import FictionetInterfaceDatagramsWithPorts.Groups.BindRequest
+public import FictionetEngineUdp.Groups.layer_Command
+public import FictionetEngineUdp.Groups.Answer
+public import FictionetEngineUdp.Groups.rows_Row
+public import FictionetEngineUdp.Groups.Config
+public import FictionetEngineUdp.Groups.Udp_bucket
+public import FictionetEngineUdp.Groups.Udp_query
+public import FictionetEngineUdp.Groups.Udp_reserve
+public import FictionetEngineUdp.Groups.Udp_close_loop0
+public import FictionetEngineUdp.Groups.rows_Row_new
+public import FictionetEngineUdp.Groups.overlaps
+public import FictionetEngineUdp.Groups.Udp_ephemeral_ports
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -21,13 +40,21 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_udp
-/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<P, B, N, M>}::foreign]:
+/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<P, B, L, R, D, X, K>}::foreign]:
     Source: 'engines/udp/src/lib.rs' -/
 def Udp.foreign
-  {P : Type _} {B : Type _} {N : Std.Usize} {M : Std.Usize}
-  (fictionet_coreendpointsIpInst : fictionet_core.endpoints.Ip P)
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (self : Udp P B N M) (address : Option fictionet_core.net.header.Address) :
+  {P : Type _} {B : Type _} {L : Type _} {R : Type _} {D : Type _} {X : Type _}
+  {K : Type _} (fictionet_coreendpointsIpInst : fictionet_core.endpoints.Ip P)
+  (fictionet_corepoolPacketInst : fictionet_core.pool.Packet B)
+  (fictionet_corepoolPoolRRowIdInst : fictionet_core.pool.Pool R rows.Row
+  fictionet_core.pool.Id) (fictionet_corepoolPoolDEntryIdInst :
+  fictionet_core.pool.Pool D (rows.Entry B) fictionet_core.pool.Id)
+  (coreconvertAsRefXSliceOptionIdInst : core.convert.AsRef X (Slice (Option
+  fictionet_core.pool.Id))) (coreconvertAsMutXSliceOptionIdInst :
+  core.convert.AsMut X (Slice (Option fictionet_core.pool.Id)))
+  (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets K B)
+  (self : Udp P B L R D X K)
+  (address : Option fictionet_core.net.header.Address) :
   Result Bool
   := do
   match address with
@@ -35,5 +62,188 @@ def Udp.foreign
   | some a =>
     let b ← fictionet_coreendpointsIpInst.is_local self.ip a
     ok (¬ b)
+
+/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<P, B, L, R, D, X, K>}::bind_port]:
+    Source: 'engines/udp/src/lib.rs' -/
+def Udp.bind_port
+  {P : Type _} {B : Type _} {L : Type _} {R : Type _} {D : Type _} {X : Type _}
+  {K : Type _} (fictionet_coreendpointsIpInst : fictionet_core.endpoints.Ip P)
+  (fictionet_corepoolPacketInst : fictionet_core.pool.Packet B)
+  (fictionet_corepoolPoolRRowIdInst : fictionet_core.pool.Pool R rows.Row
+  fictionet_core.pool.Id) (fictionet_corepoolPoolDEntryIdInst :
+  fictionet_core.pool.Pool D (rows.Entry B) fictionet_core.pool.Id)
+  (coreconvertAsRefXSliceOptionIdInst : core.convert.AsRef X (Slice (Option
+  fictionet_core.pool.Id))) (coreconvertAsMutXSliceOptionIdInst :
+  core.convert.AsMut X (Slice (Option fictionet_core.pool.Id)))
+  (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets K B)
+  (self : Udp P B L R D X K)
+  (req : fictionet_interface_datagrams_with_ports.BindRequest) :
+  Result ((core.result.Result Std.U16
+    fictionet_interface_datagrams_with_ports.BindRefusal) × (Udp P B L R D X
+    K))
+  := do
+  let b ←
+    Udp.foreign fictionet_coreendpointsIpInst fictionet_corepoolPacketInst
+      fictionet_corepoolPoolRRowIdInst fictionet_corepoolPoolDEntryIdInst
+      coreconvertAsRefXSliceOptionIdInst coreconvertAsMutXSliceOptionIdInst
+      fictionet_corepoolPacketsInst self req.address
+  if b
+  then
+    ok (core.result.Result.Err
+      fictionet_interface_datagrams_with_ports.BindRefusal.NotLocal, self)
+  else
+    if req.port != 0#u16
+    then
+      let b1 ←
+        Udp.conflicts fictionet_coreendpointsIpInst
+          fictionet_corepoolPacketInst fictionet_corepoolPoolRRowIdInst
+          fictionet_corepoolPoolDEntryIdInst coreconvertAsRefXSliceOptionIdInst
+          coreconvertAsMutXSliceOptionIdInst fictionet_corepoolPacketsInst self
+          req.address req.port
+      if b1
+      then
+        ok (core.result.Result.Err
+          fictionet_interface_datagrams_with_ports.BindRefusal.InUse, self)
+      else ok (core.result.Result.Ok req.port, self)
+    else
+      let range ←
+        Udp.ephemeral_ports fictionet_coreendpointsIpInst
+          fictionet_corepoolPacketInst fictionet_corepoolPoolRRowIdInst
+          fictionet_corepoolPoolDEntryIdInst coreconvertAsRefXSliceOptionIdInst
+          coreconvertAsMutXSliceOptionIdInst fictionet_corepoolPacketsInst self
+      let i ← range.high - range.low
+      let i1 ← lift (core.convert.num.FromU32U16.from i)
+      let count ← i1 + 1#u32
+      let (o, «local», remote) ←
+        match req.address with
+        | none =>
+          ok (none, fictionet_core.net.header.Address.V4 0#u32,
+            fictionet_core.net.header.Address.V4 0#u32)
+        | some a =>
+          do
+          let a1 ←
+            match a with
+            | fictionet_core.net.header.Address.V4 _ =>
+              ok (fictionet_core.net.header.Address.V4 0#u32)
+            | fictionet_core.net.header.Address.V6 _ =>
+              ok (fictionet_core.net.header.Address.V6 0#u128)
+          ok (req.address, a, a1)
+      let hash ←
+        fictionet_core.endpoints.port_hash
+          fictionet_core.entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator
+          () self.port_key «local» remote 0#u16
+      let i2 ← hash % count
+      let i3 ← self.next_ephemeral % count
+      let (found, after) ←
+        fictionet_core.endpoints.select_port
+          (Udp.Insts.Fictionet_coreEndpointsSuitableOptionAddress L
+          fictionet_coreendpointsIpInst fictionet_corepoolPacketInst
+          fictionet_corepoolPoolRRowIdInst fictionet_corepoolPoolDEntryIdInst
+          coreconvertAsRefXSliceOptionIdInst coreconvertAsMutXSliceOptionIdInst
+          fictionet_corepoolPacketsInst) range i2 i3 self o
+      match found with
+      | none =>
+        ok (core.result.Result.Err
+          fictionet_interface_datagrams_with_ports.BindRefusal.InUse,
+          { self with next_ephemeral := after })
+      | some port =>
+        ok (core.result.Result.Ok port, { self with next_ephemeral := after })
+
+/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<P, B, L, R, D, X, K>}::bind]:
+    Source: 'engines/udp/src/lib.rs' -/
+def Udp.bind
+  {P : Type _} {B : Type _} {L : Type _} {R : Type _} {D : Type _} {X : Type _}
+  {K : Type _} (fictionet_coreendpointsIpInst : fictionet_core.endpoints.Ip P)
+  (fictionet_corepoolPacketInst : fictionet_core.pool.Packet B)
+  (fictionet_corepoolPoolRRowIdInst : fictionet_core.pool.Pool R rows.Row
+  fictionet_core.pool.Id) (fictionet_corepoolPoolDEntryIdInst :
+  fictionet_core.pool.Pool D (rows.Entry B) fictionet_core.pool.Id)
+  (coreconvertAsRefXSliceOptionIdInst : core.convert.AsRef X (Slice (Option
+  fictionet_core.pool.Id))) (coreconvertAsMutXSliceOptionIdInst :
+  core.convert.AsMut X (Slice (Option fictionet_core.pool.Id)))
+  (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets K B)
+  (self : Udp P B L R D X K)
+  (req : fictionet_interface_datagrams_with_ports.BindRequest) :
+  Result (fictionet_interface_datagrams_with_ports.BindOutcome × (Udp P B L R
+    D X K))
+  := do
+  let (r, self1) ←
+    Udp.bind_port fictionet_coreendpointsIpInst fictionet_corepoolPacketInst
+      fictionet_corepoolPoolRRowIdInst fictionet_corepoolPoolDEntryIdInst
+      coreconvertAsRefXSliceOptionIdInst coreconvertAsMutXSliceOptionIdInst
+      fictionet_corepoolPacketsInst self req
+  match r with
+  | core.result.Result.Ok port =>
+    let «at» ←
+      Udp.bucket fictionet_coreendpointsIpInst fictionet_corepoolPacketInst
+        fictionet_corepoolPoolRRowIdInst fictionet_corepoolPoolDEntryIdInst
+        coreconvertAsRefXSliceOptionIdInst coreconvertAsMutXSliceOptionIdInst
+        fictionet_corepoolPacketsInst self1 port
+    let s ← coreconvertAsRefXSliceOptionIdInst.as_ref self1.buckets
+    let first ← Slice.index_usize s «at»
+    let r1 ←
+      rows.Row.new { address := req.address, port, remote := req.remote } first
+    let (r2, t) ← fictionet_corepoolPoolRRowIdInst.take self1.rows r1
+    match r2 with
+    | core.result.Result.Ok handle =>
+      let (s1, as_mut_back) ←
+        coreconvertAsMutXSliceOptionIdInst.as_mut self1.buckets
+      let s2 ← Slice.update s1 «at» (some handle)
+      let t1 := as_mut_back s2
+      ok (fictionet_interface_datagrams_with_ports.BindOutcome.Bound
+        { address := req.address, port, remote := req.remote },
+        { self1 with rows := t, buckets := t1 })
+    | core.result.Result.Err _ =>
+      ok (fictionet_interface_datagrams_with_ports.BindOutcome.Refused
+        fictionet_interface_datagrams_with_ports.BindRefusal.InUse,
+        { self1 with rows := t })
+  | core.result.Result.Err e =>
+    ok (fictionet_interface_datagrams_with_ports.BindOutcome.Refused e, self1)
+
+/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<P, B, L, R, D, X, K>}::command]:
+    Source: 'engines/udp/src/lib.rs' -/
+def Udp.command
+  {P : Type _} {B : Type _} {L : Type _} {R : Type _} {D : Type _} {X : Type _}
+  {K : Type _} (fictionet_coreendpointsIpInst : fictionet_core.endpoints.Ip P)
+  (fictionet_corepoolPacketInst : fictionet_core.pool.Packet B)
+  (fictionet_corepoolPoolRRowIdInst : fictionet_core.pool.Pool R rows.Row
+  fictionet_core.pool.Id) (fictionet_corepoolPoolDEntryIdInst :
+  fictionet_core.pool.Pool D (rows.Entry B) fictionet_core.pool.Id)
+  (coreconvertAsRefXSliceOptionIdInst : core.convert.AsRef X (Slice (Option
+  fictionet_core.pool.Id))) (coreconvertAsMutXSliceOptionIdInst :
+  core.convert.AsMut X (Slice (Option fictionet_core.pool.Id)))
+  (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets K B)
+  (self : Udp P B L R D X K) (command : layer.Command B) :
+  Result (Udp P B L R D X K)
+  := do
+  match command with
+  | layer.Command.Bind req =>
+    let (bo, self1) ←
+      Udp.bind fictionet_coreendpointsIpInst fictionet_corepoolPacketInst
+        fictionet_corepoolPoolRRowIdInst fictionet_corepoolPoolDEntryIdInst
+        coreconvertAsRefXSliceOptionIdInst coreconvertAsMutXSliceOptionIdInst
+        fictionet_corepoolPacketsInst self req
+    ok { self1 with answer := (some (layer.HostUp.Answer (Answer.Bound bo))) }
+  | layer.Command.Close port =>
+    let self1 ←
+      Udp.close fictionet_coreendpointsIpInst fictionet_corepoolPacketInst
+        fictionet_corepoolPoolRRowIdInst fictionet_corepoolPoolDEntryIdInst
+        coreconvertAsRefXSliceOptionIdInst coreconvertAsMutXSliceOptionIdInst
+        fictionet_corepoolPacketsInst self port
+    ok { self1 with answer := (some (layer.HostUp.Answer Answer.Closed)) }
+  | layer.Command.Send req =>
+    let (so, self1) ←
+      Udp.send fictionet_coreendpointsIpInst fictionet_corepoolPacketInst
+        fictionet_corepoolPoolRRowIdInst fictionet_corepoolPoolDEntryIdInst
+        coreconvertAsRefXSliceOptionIdInst coreconvertAsMutXSliceOptionIdInst
+        fictionet_corepoolPacketsInst self req
+    ok { self1 with answer := (some (layer.HostUp.Answer (Answer.Sent so))) }
+  | layer.Command.Query q =>
+    let (r, self1) ←
+      Udp.query fictionet_coreendpointsIpInst fictionet_corepoolPacketInst
+        fictionet_corepoolPoolRRowIdInst fictionet_corepoolPoolDEntryIdInst
+        coreconvertAsRefXSliceOptionIdInst coreconvertAsMutXSliceOptionIdInst
+        fictionet_corepoolPacketsInst self q
+    ok { self1 with answer := (some (layer.HostUp.Answer (Answer.Reply r))) }
 
 end fictionet_engine_udp
