@@ -3,6 +3,7 @@ import X509Codec
 import X509CodecTags
 import X509CodecPem
 import X509CodecFields
+import X509CodecNames
 import X509PathExamples
 
 /-! # X.509: the RFC acceptance test
@@ -254,6 +255,38 @@ open X509CodecFields in
     simp at hr)
   (pin := 4231741947507261961)
 
+/-! ## Per-byte checks of names and PEM text (`X509CodecNames`) -/
+
+#rfc_acceptance X509CodecNames.ia5_rfc
+  (witness := ⟨[], trivial⟩)
+  (mutant x509.ia5_byte := fun _ _ => ok true)
+  (refutes := fun claim => X509CodecNames.ia5_mutant_refuted claim)
+  (pin := 12229341036781558077)
+
+#rfc_acceptance X509CodecNames.uri_scheme_rfc
+  (witness := ⟨[], trivial⟩)
+  (mutant x509.uri_state := fun _ _ => ok 3#u8)
+  (refutes := fun claim => X509CodecNames.uri_mutant_refuted claim)
+  (pin := 14915378770739433618)
+
+#rfc_acceptance X509CodecNames.pem_blank_rfc
+  (witness := ⟨32#u8, trivial⟩)
+  (mutant x509.pem_blank := fun _ => ok true)
+  (refutes := fun claim => X509CodecNames.blank_mutant_refuted claim)
+  (pin := 17171855540008777769)
+
+#rfc_acceptance X509CodecNames.is_letter_rfc
+  (witness := ⟨65#u8, trivial⟩)
+  (mutant x509.is_letter := fun _ => ok true)
+  (refutes := fun claim => X509CodecNames.letter_mutant_refuted claim)
+  (pin := 10423685941861610744)
+
+#rfc_acceptance X509CodecNames.is_digit_rfc
+  (witness := ⟨48#u8, trivial⟩)
+  (mutant x509.is_digit := fun _ => ok true)
+  (refutes := fun claim => X509CodecNames.digit_mutant_refuted claim)
+  (pin := 6779880791193197825)
+
 #rfc_coverage (spec := X509ProtoSpec, X509Pem, X509CrlSpec)
   X509Spec.Certificate.der => X509Codec.certificate_tag_rfc
   X509Spec.TBSCertificate.der => X509Codec.tbs_certificate_tag_rfc
@@ -278,6 +311,11 @@ open X509CodecFields in
   X509Spec.Crl.RevokedCertificate.der => X509CodecTags.revoked_certificate_tag_rfc
   X509Spec.Pem.Label => X509CodecPem.pem_label_rfc
   X509Spec.Pem.LabelChar => X509CodecPem.pem_label_rfc
+  X509Spec.isIA5 => X509CodecNames.ia5_rfc
+  X509Spec.Scheme => X509CodecNames.uri_scheme_rfc
+  X509Spec.isAlpha => X509CodecNames.is_letter_rfc
+  X509Spec.isDigit => X509CodecNames.is_digit_rfc
+  X509Spec.Pem.W => X509CodecNames.pem_blank_rfc
   X509Spec.ExtValue.der => not covered
   X509Spec.Crl.CrlExtValue.der => not covered
   X509Spec.Crl.EntryExtValue.der => not covered
@@ -392,7 +430,6 @@ open X509CodecFields in
   X509Spec.RdnMatch => not covered
   X509Spec.RegName => not covered
   X509Spec.Rfc822Within => not covered
-  X509Spec.Scheme => not covered
   X509Spec.Segment => not covered
   X509Spec.SegmentNz => not covered
   X509Spec.SeqComps => not covered
@@ -413,14 +450,11 @@ open X509CodecFields in
   X509Spec.UtcOk => not covered
   X509Spec.V6Tail => not covered
   X509Spec.Within => not covered
-  X509Spec.isAlpha => not covered
   X509Spec.isAtext => not covered
-  X509Spec.isDigit => not covered
   X509Spec.isDirectoryString => not covered
   X509Spec.isDisplayText => not covered
   X509Spec.isDtext => not covered
   X509Spec.isHexDig => not covered
-  X509Spec.isIA5 => not covered
   X509Spec.isKeychar => not covered
   X509Spec.isLdh => not covered
   X509Spec.isLetDig => not covered
@@ -533,7 +567,6 @@ open X509CodecFields in
   X509Spec.Pem.StrictBase64Text => not covered
   X509Spec.Pem.StrictText => not covered
   X509Spec.Pem.ToleratesNonBase64 => not covered
-  X509Spec.Pem.W => not covered
   X509Spec.Pem.Wsp => not covered
   X509Spec.Pem.historicalLabel => not covered
   X509Spec.Pem.PemType.CarriesDer => not covered

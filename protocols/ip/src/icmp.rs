@@ -35,23 +35,60 @@ pub struct Timestamp {
     pub transmit: u32,
 }
 
+/// The second half of the second word of a Destination Unreachable (RFC
+/// 1191 4).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NextHopMtu {
+    /// Codes other than 4: the octets are unused.
+    Unused,
+    /// Code 4: the MTU of the next-hop network.
+    Mtu(u16),
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Message {
     V4EchoReply(Echo),
-    V4DestinationUnreachable { code: u8 },
+    /// Every code is read (RFC 792 0-5, RFC 1122 3.2.2.1 6-12, RFC 1812
+    /// 5.2.7.1 13-15, and later codes as received). Code 4 carries the
+    /// Next-Hop MTU in the low half of the second word (RFC 1191 4); it is
+    /// `Mtu` exactly for code 4.
+    V4DestinationUnreachable {
+        code: u8,
+        next_hop_mtu: NextHopMtu,
+    },
+    /// Read, never sent (RFC 6633 3).
     V4SourceQuench,
-    V4Redirect { code: u8, gateway: [u8; 4] },
+    V4Redirect {
+        code: u8,
+        gateway: [u8; 4],
+    },
     V4EchoRequest(Echo),
-    V4TimeExceeded { code: u8 },
-    V4ParameterProblem { pointer: u8 },
+    V4TimeExceeded {
+        code: u8,
+    },
+    /// Code 0 points at the octet in error; code 1 is "required option is
+    /// missing" (RFC 1122 3.2.2.5).
+    V4ParameterProblem {
+        code: u8,
+        pointer: u8,
+    },
     V4TimestampRequest(Timestamp),
     V4TimestampReply(Timestamp),
     V4InformationRequest(Echo),
     V4InformationReply(Echo),
-    V6DestinationUnreachable { code: u8 },
-    V6PacketTooBig { mtu: u32 },
-    V6TimeExceeded { code: u8 },
-    V6ParameterProblem { code: u8, pointer: u32 },
+    V6DestinationUnreachable {
+        code: u8,
+    },
+    V6PacketTooBig {
+        mtu: u32,
+    },
+    V6TimeExceeded {
+        code: u8,
+    },
+    V6ParameterProblem {
+        code: u8,
+        pointer: u32,
+    },
     V6EchoRequest(Echo),
     V6EchoReply(Echo),
 }
@@ -78,17 +115,15 @@ pub struct Header {
     pub message: Message,
 }
 
+/// The most octets a header has before its data: the twenty of an ICMP
+/// Timestamp or Timestamp Reply (RFC 792).
+const HEADER_MAX: usize = 20;
+
 impl Header {
     pub const fn parser(family: Family) -> ReadHeader {
         ReadHeader {
             family,
-            kind: 0,
-            code: 0,
-            checksum: 0,
-            word: 0,
-            originate: 0,
-            receive: 0,
-            transmit: 0,
+            bytes: [0; HEADER_MAX],
             have: 0,
             length: 8,
             done: false,
@@ -96,82 +131,23 @@ impl Header {
         }
     }
 
+    /// The emitter of this header. The checksum is written as given: the
+    /// caller computes it over the whole message.
+    ///
+    /// # Errors
+    ///
+    /// `Type` for a Source Quench, which is never sent (RFC 6633 3); `Code`
+    /// for a code no RFC defines for the message, or a Next-Hop MTU given
+    /// with a Destination Unreachable code other than 4 or left out of
+    /// code 4.
     pub fn emitter(&self) -> Result<PutHeader, Error> {
-        let mut bytes = [0; 20];
-        let mut echo = None;
-        let mut timestamp = None;
-        let (family, kind, code) = match self.message {
-            Message::V4EchoReply(value) => {
-                echo = Some(value);
-                (Family::V4, 0, 0)
-            }
-            Message::V4DestinationUnreachable { code } => (Family::V4, 3, code),
-            Message::V4SourceQuench => (Family::V4, 4, 0),
-            Message::V4Redirect { code, gateway } => {
-                bytes[4..8].copy_from_slice(&gateway);
-                (Family::V4, 5, code)
-            }
-            Message::V4EchoRequest(value) => {
-                echo = Some(value);
-                (Family::V4, 8, 0)
-            }
-            Message::V4TimeExceeded { code } => (Family::V4, 11, code),
-            Message::V4ParameterProblem { pointer } => {
-                bytes[4] = pointer;
-                (Family::V4, 12, 0)
-            }
-            Message::V4TimestampRequest(value) => {
-                timestamp = Some(value);
-                (Family::V4, 13, 0)
-            }
-            Message::V4TimestampReply(value) => {
-                timestamp = Some(value);
-                (Family::V4, 14, 0)
-            }
-            Message::V4InformationRequest(value) => {
-                echo = Some(value);
-                (Family::V4, 15, 0)
-            }
-            Message::V4InformationReply(value) => {
-                echo = Some(value);
-                (Family::V4, 16, 0)
-            }
-            Message::V6DestinationUnreachable { code } => (Family::V6, 1, code),
-            Message::V6PacketTooBig { mtu } => {
-                bytes[4..8].copy_from_slice(&mtu.to_be_bytes());
-                (Family::V6, 2, 0)
-            }
-            Message::V6TimeExceeded { code } => (Family::V6, 3, code),
-            Message::V6ParameterProblem { code, pointer } => {
-                bytes[4..8].copy_from_slice(&pointer.to_be_bytes());
-                (Family::V6, 4, code)
-            }
-            Message::V6EchoRequest(value) => {
-                echo = Some(value);
-                (Family::V6, 128, 0)
-            }
-            Message::V6EchoReply(value) => {
-                echo = Some(value);
-                (Family::V6, 129, 0)
-            }
-        };
-        check_code(family, kind, code)?;
+        let (family, kind, code) = kind_and_code(self.message);
+        check_sent_code(family, kind, code)?;
+        let mut bytes = [0; HEADER_MAX];
         bytes[0] = kind;
         bytes[1] = code;
         bytes[2..4].copy_from_slice(&self.checksum.to_be_bytes());
-        let length = if let Some(value) = timestamp {
-            echo = Some(value.echo);
-            bytes[8..12].copy_from_slice(&value.originate.to_be_bytes());
-            bytes[12..16].copy_from_slice(&value.receive.to_be_bytes());
-            bytes[16..20].copy_from_slice(&value.transmit.to_be_bytes());
-            20
-        } else {
-            8
-        };
-        if let Some(value) = echo {
-            bytes[4..6].copy_from_slice(&value.identifier.to_be_bytes());
-            bytes[6..8].copy_from_slice(&value.sequence.to_be_bytes());
-        }
+        let length = put_fields(self.message, &mut bytes)?;
         Ok(PutHeader {
             bytes,
             length,
@@ -180,16 +156,143 @@ impl Header {
     }
 }
 
-fn check_code(family: Family, kind: u8, code: u8) -> Result<(), Error> {
+/// The family, type and code of a message.
+const fn kind_and_code(message: Message) -> (Family, u8, u8) {
+    match message {
+        Message::V4EchoReply(_) => (Family::V4, 0, 0),
+        Message::V4DestinationUnreachable { code, .. } => (Family::V4, 3, code),
+        Message::V4SourceQuench => (Family::V4, 4, 0),
+        Message::V4Redirect { code, .. } => (Family::V4, 5, code),
+        Message::V4EchoRequest(_) => (Family::V4, 8, 0),
+        Message::V4TimeExceeded { code } => (Family::V4, 11, code),
+        Message::V4ParameterProblem { code, .. } => (Family::V4, 12, code),
+        Message::V4TimestampRequest(_) => (Family::V4, 13, 0),
+        Message::V4TimestampReply(_) => (Family::V4, 14, 0),
+        Message::V4InformationRequest(_) => (Family::V4, 15, 0),
+        Message::V4InformationReply(_) => (Family::V4, 16, 0),
+        Message::V6DestinationUnreachable { code } => (Family::V6, 1, code),
+        Message::V6PacketTooBig { .. } => (Family::V6, 2, 0),
+        Message::V6TimeExceeded { code } => (Family::V6, 3, code),
+        Message::V6ParameterProblem { code, .. } => (Family::V6, 4, code),
+        Message::V6EchoRequest(_) => (Family::V6, 128, 0),
+        Message::V6EchoReply(_) => (Family::V6, 129, 0),
+    }
+}
+
+/// Writes the octets after the checksum and gives the header's length.
+fn put_fields(message: Message, bytes: &mut [u8; HEADER_MAX]) -> Result<usize, Error> {
+    match message {
+        Message::V4EchoReply(echo)
+        | Message::V4EchoRequest(echo)
+        | Message::V4InformationRequest(echo)
+        | Message::V4InformationReply(echo)
+        | Message::V6EchoRequest(echo)
+        | Message::V6EchoReply(echo) => {
+            put_echo(bytes, echo);
+            Ok(8)
+        }
+        Message::V4TimestampRequest(stamp) | Message::V4TimestampReply(stamp) => {
+            put_echo(bytes, stamp.echo);
+            bytes[8..12].copy_from_slice(&stamp.originate.to_be_bytes());
+            bytes[12..16].copy_from_slice(&stamp.receive.to_be_bytes());
+            bytes[16..20].copy_from_slice(&stamp.transmit.to_be_bytes());
+            Ok(20)
+        }
+        Message::V4DestinationUnreachable { code, next_hop_mtu } => {
+            put_next_hop_mtu(bytes, code, next_hop_mtu)?;
+            Ok(8)
+        }
+        Message::V4Redirect { gateway, .. } => {
+            bytes[4..8].copy_from_slice(&gateway);
+            Ok(8)
+        }
+        Message::V4ParameterProblem { pointer, .. } => {
+            bytes[4] = pointer;
+            Ok(8)
+        }
+        Message::V6PacketTooBig { mtu: word }
+        | Message::V6ParameterProblem { pointer: word, .. } => {
+            bytes[4..8].copy_from_slice(&word.to_be_bytes());
+            Ok(8)
+        }
+        Message::V4SourceQuench
+        | Message::V4TimeExceeded { .. }
+        | Message::V6DestinationUnreachable { .. }
+        | Message::V6TimeExceeded { .. } => Ok(8),
+    }
+}
+
+/// The identifier and sequence number of an echo or information message.
+fn put_echo(bytes: &mut [u8; HEADER_MAX], echo: Echo) {
+    bytes[4..6].copy_from_slice(&echo.identifier.to_be_bytes());
+    bytes[6..8].copy_from_slice(&echo.sequence.to_be_bytes());
+}
+
+/// RFC 1191 4: the Next-Hop MTU of a Destination Unreachable with code 4.
+fn put_next_hop_mtu(
+    bytes: &mut [u8; HEADER_MAX],
+    code: u8,
+    next_hop_mtu: NextHopMtu,
+) -> Result<(), Error> {
+    match next_hop_mtu {
+        NextHopMtu::Mtu(mtu) => {
+            if code != 4 {
+                return Err(Error::Code);
+            }
+            bytes[6..8].copy_from_slice(&mtu.to_be_bytes());
+            Ok(())
+        }
+        NextHopMtu::Unused => {
+            if code == 4 {
+                return Err(Error::Code);
+            }
+            Ok(())
+        }
+    }
+}
+
+/// The header length of a type the reader knows: eight octets, twenty for
+/// the ICMP Timestamp and Timestamp Reply (RFC 792, RFC 4443 3 and 4).
+fn header_length(family: Family, kind: u8) -> Result<usize, Error> {
+    match (family, kind) {
+        (Family::V4, 13 | 14) => Ok(20),
+        (Family::V4, 0 | 3 | 4 | 5 | 8 | 11 | 12 | 15 | 16)
+        | (Family::V6, 1 | 2 | 3 | 4 | 128 | 129) => Ok(8),
+        _ => Err(Error::Type),
+    }
+}
+
+/// The codes a receiver reads. Echo, Timestamp, Information and Source
+/// Quench messages have code 0 (RFC 792; RFC 4443 4.1, 4.2). The error
+/// messages are read with any code: a code defined after RFC 792 or RFC
+/// 4443 is passed up as received (RFC 1122 3.2.2.1, RFC 1812 5.2.7.1), and
+/// the Packet Too Big code is ignored (RFC 4443 3.2).
+fn check_received_code(family: Family, kind: u8, code: u8) -> Result<(), Error> {
+    match (family, kind) {
+        (Family::V4, 0 | 4 | 8 | 13 | 14 | 15 | 16) | (Family::V6, 128 | 129) => {
+            if code == 0 {
+                Ok(())
+            } else {
+                Err(Error::Code)
+            }
+        }
+        _ => Ok(()),
+    }
+}
+
+/// The codes a sender originates: Destination Unreachable 0-15 (RFC 792,
+/// RFC 1122 3.2.2.1, RFC 1812 5.2.7.1), Redirect 0-3, Time Exceeded 0-1,
+/// Parameter Problem 0-1 (RFC 1122 3.2.2.5); ICMPv6 Destination
+/// Unreachable 0-6, Time Exceeded 0-1, Parameter Problem 0-3 (RFC 4443,
+/// RFC 7112); code 0 for every other message. Source Quench is never sent
+/// (RFC 6633 3).
+fn check_sent_code(family: Family, kind: u8, code: u8) -> Result<(), Error> {
     let most = match (family, kind) {
-        (Family::V4, 3) => 5,
-        (Family::V4, 5) => 3,
-        (Family::V4, 11) | (Family::V6, 3) => 1,
+        (Family::V4, 3) => 15,
+        (Family::V4, 5) | (Family::V6, 4) => 3,
+        (Family::V4, 11 | 12) | (Family::V6, 3) => 1,
         (Family::V6, 1) => 6,
-        (Family::V6, 4) => 2,
-        // RFC 4443 section 3.2: the Packet Too Big code is ignored on receipt.
-        (Family::V6, 2) => return Ok(()),
-        (Family::V4, 0 | 4 | 8 | 12..=16) | (Family::V6, 128 | 129) => 0,
+        (Family::V4, 0 | 8 | 13 | 14 | 15 | 16) | (Family::V6, 2 | 128 | 129) => 0,
         _ => return Err(Error::Type),
     };
     if code <= most {
@@ -199,44 +302,31 @@ fn check_code(family: Family, kind: u8, code: u8) -> Result<(), Error> {
     }
 }
 
+/// The ICMP header reader. It keeps the header's octets as they come,
+/// checks the type at the first and the code at the second, and reads the
+/// message from the kept octets once the header is whole.
 pub struct ReadHeader {
     family: Family,
-    kind: u8,
-    code: u8,
-    checksum: u16,
-    word: u32,
-    originate: u32,
-    receive: u32,
-    transmit: u32,
-    have: u8,
-    length: u8,
+    bytes: [u8; HEADER_MAX],
+    have: usize,
+    length: usize,
     done: bool,
     out: Option<Result<Fed<Header>, Error>>,
 }
 impl ReadHeader {
     fn advance_byte(&mut self, byte: u8) -> Result<(), Error> {
+        let Some(slot) = self.bytes.get_mut(self.have) else {
+            return Err(Error::Length);
+        };
+        *slot = byte;
         self.header_byte(byte)?;
         self.finish_byte()
     }
     fn header_byte(&mut self, byte: u8) -> Result<(), Error> {
-        match self.have {
-            0 => {
-                check_code(self.family, byte, 0)?;
-                self.kind = byte;
-                if self.family == Family::V4 && matches!(byte, 13 | 14) {
-                    self.length = 20;
-                }
-            }
-            1 => {
-                check_code(self.family, self.kind, byte)?;
-                self.code = byte;
-            }
-            2..=3 => self.checksum = (self.checksum << 8) | u16::from(byte),
-            4..=7 => self.word = (self.word << 8) | u32::from(byte),
-            8..=11 => self.originate = (self.originate << 8) | u32::from(byte),
-            12..=15 => self.receive = (self.receive << 8) | u32::from(byte),
-            16..=19 => self.transmit = (self.transmit << 8) | u32::from(byte),
-            _ => return Err(Error::Length),
+        if self.have == 0 {
+            self.length = header_length(self.family, byte)?;
+        } else if self.have == 1 {
+            check_received_code(self.family, self.bytes[0], byte)?;
         }
         Ok(())
     }
@@ -245,53 +335,73 @@ impl ReadHeader {
         if self.have != self.length {
             return Ok(());
         }
-        let echo = Echo {
-            identifier: (self.word >> 16) as u16,
-            sequence: self.word as u16,
-        };
-        let timestamp = Timestamp {
-            echo,
-            originate: self.originate,
-            receive: self.receive,
-            transmit: self.transmit,
-        };
-        let code = self.code;
-        let message = match (self.family, self.kind) {
-            (Family::V4, 0) => Message::V4EchoReply(echo),
-            (Family::V4, 3) => Message::V4DestinationUnreachable { code },
-            (Family::V4, 4) => Message::V4SourceQuench,
-            (Family::V4, 5) => Message::V4Redirect {
-                code,
-                gateway: self.word.to_be_bytes(),
-            },
-            (Family::V4, 8) => Message::V4EchoRequest(echo),
-            (Family::V4, 11) => Message::V4TimeExceeded { code },
-            (Family::V4, 12) => Message::V4ParameterProblem {
-                pointer: (self.word >> 24) as u8,
-            },
-            (Family::V4, 13) => Message::V4TimestampRequest(timestamp),
-            (Family::V4, 14) => Message::V4TimestampReply(timestamp),
-            (Family::V4, 15) => Message::V4InformationRequest(echo),
-            (Family::V4, 16) => Message::V4InformationReply(echo),
-            (Family::V6, 1) => Message::V6DestinationUnreachable { code },
-            (Family::V6, 2) => Message::V6PacketTooBig { mtu: self.word },
-            (Family::V6, 3) => Message::V6TimeExceeded { code },
-            (Family::V6, 4) => Message::V6ParameterProblem {
-                code,
-                pointer: self.word,
-            },
-            (Family::V6, 128) => Message::V6EchoRequest(echo),
-            (Family::V6, 129) => Message::V6EchoReply(echo),
-            _ => return Err(Error::Type),
-        };
+        let message = read_message(self.family, &self.bytes)?;
+        let checksum = u16::from_be_bytes([self.bytes[2], self.bytes[3]]);
         self.done = true;
-        self.out = Some(Ok(Fed::Last(Header {
-            checksum: self.checksum,
-            message,
-        })));
+        self.out = Some(Ok(Fed::Last(Header { checksum, message })));
         Ok(())
     }
 }
+
+/// The message a whole header's octets hold.
+fn read_message(family: Family, b: &[u8; HEADER_MAX]) -> Result<Message, Error> {
+    let code = b[1];
+    let echo = Echo {
+        identifier: u16::from_be_bytes([b[4], b[5]]),
+        sequence: u16::from_be_bytes([b[6], b[7]]),
+    };
+    let word = u32::from_be_bytes([b[4], b[5], b[6], b[7]]);
+    let timestamp = Timestamp {
+        echo,
+        originate: u32::from_be_bytes([b[8], b[9], b[10], b[11]]),
+        receive: u32::from_be_bytes([b[12], b[13], b[14], b[15]]),
+        transmit: u32::from_be_bytes([b[16], b[17], b[18], b[19]]),
+    };
+    let message = match (family, b[0]) {
+        (Family::V4, 0) => Message::V4EchoReply(echo),
+        (Family::V4, 3) => Message::V4DestinationUnreachable {
+            code,
+            next_hop_mtu: next_hop_mtu(code, echo.sequence),
+        },
+        (Family::V4, 4) => Message::V4SourceQuench,
+        (Family::V4, 5) => Message::V4Redirect {
+            code,
+            gateway: [b[4], b[5], b[6], b[7]],
+        },
+        (Family::V4, 8) => Message::V4EchoRequest(echo),
+        (Family::V4, 11) => Message::V4TimeExceeded { code },
+        (Family::V4, 12) => Message::V4ParameterProblem {
+            code,
+            pointer: b[4],
+        },
+        (Family::V4, 13) => Message::V4TimestampRequest(timestamp),
+        (Family::V4, 14) => Message::V4TimestampReply(timestamp),
+        (Family::V4, 15) => Message::V4InformationRequest(echo),
+        (Family::V4, 16) => Message::V4InformationReply(echo),
+        (Family::V6, 1) => Message::V6DestinationUnreachable { code },
+        (Family::V6, 2) => Message::V6PacketTooBig { mtu: word },
+        (Family::V6, 3) => Message::V6TimeExceeded { code },
+        (Family::V6, 4) => Message::V6ParameterProblem {
+            code,
+            pointer: word,
+        },
+        (Family::V6, 128) => Message::V6EchoRequest(echo),
+        (Family::V6, 129) => Message::V6EchoReply(echo),
+        _ => return Err(Error::Type),
+    };
+    Ok(message)
+}
+
+/// RFC 1191 4: octets 6 and 7 of a Destination Unreachable are the
+/// Next-Hop MTU for code 4, and unused for the other codes.
+const fn next_hop_mtu(code: u8, low: u16) -> NextHopMtu {
+    if code == 4 {
+        NextHopMtu::Mtu(low)
+    } else {
+        NextHopMtu::Unused
+    }
+}
+
 impl Bytewise for ReadHeader {
     fn full(&self) -> bool {
         self.done || self.out.is_some()
@@ -480,13 +590,21 @@ impl Parse for ReadHeader {
                 );
                 view.close();
             }
-            Message::V4DestinationUnreachable { code } => {
+            Message::V4DestinationUnreachable { code, next_hop_mtu } => {
                 view.open(Name::Is("V4DestinationUnreachable"), place.at);
                 view.field(
                     Name::Is("code"),
                     place.at,
                     ViewValue::Number(u128::from(*code)),
                 );
+                let mtu = *next_hop_mtu;
+                if let NextHopMtu::Mtu(mtu) = mtu {
+                    view.field(
+                        Name::Is("next_hop_mtu"),
+                        place.at,
+                        ViewValue::Number(u128::from(mtu)),
+                    );
+                }
                 view.close();
             }
             Message::V4TimeExceeded { code } => {
@@ -533,8 +651,13 @@ impl Parse for ReadHeader {
                 view.field(Name::Is("gateway"), place.at, ViewValue::Bytes(gateway));
                 view.close();
             }
-            Message::V4ParameterProblem { pointer } => {
+            Message::V4ParameterProblem { code, pointer } => {
                 view.open(Name::Is("parameter_problem"), place.at);
+                view.field(
+                    Name::Is("code"),
+                    place.at,
+                    ViewValue::Number(u128::from(*code)),
+                );
                 view.field(
                     Name::Is("pointer"),
                     place.at,
@@ -624,9 +747,16 @@ mod tests {
                 messages.push((Family::V4, Message::V4TimestampReply(timestamp)));
             }
         }
-        messages.push((Family::V4, Message::V4SourceQuench));
-        for code in 0..=5 {
-            messages.push((Family::V4, Message::V4DestinationUnreachable { code }));
+        for code in 0..=15 {
+            let next_hop_mtu = if code == 4 {
+                NextHopMtu::Mtu(1280)
+            } else {
+                NextHopMtu::Unused
+            };
+            messages.push((
+                Family::V4,
+                Message::V4DestinationUnreachable { code, next_hop_mtu },
+            ));
         }
         for code in 0..=6 {
             messages.push((Family::V6, Message::V6DestinationUnreachable { code }));
@@ -641,11 +771,13 @@ mod tests {
             messages.push((Family::V6, Message::V6TimeExceeded { code }));
         }
         for pointer in [0, 20, 255] {
-            messages.push((Family::V4, Message::V4ParameterProblem { pointer }));
+            for code in 0..=1 {
+                messages.push((Family::V4, Message::V4ParameterProblem { code, pointer }));
+            }
         }
         for value in [0, 1280, u32::MAX] {
             messages.push((Family::V6, Message::V6PacketTooBig { mtu: value }));
-            for code in 0..=2 {
+            for code in 0..=3 {
                 messages.push((
                     Family::V6,
                     Message::V6ParameterProblem {
@@ -710,8 +842,33 @@ mod tests {
                 let mut changed = bytes.clone();
                 *changed.get_mut(1).ok_or(Error::Length)? = code;
                 let read = same_however_cut(|| Header::parser(family), &changed);
-                assert!(read.is_ok() == check_code(family, kind, code).is_ok());
+                assert!(read.is_ok() == check_received_code(family, kind, code).is_ok());
             }
+        }
+        for (family, kind, code) in [(Family::V4, 3, 16), (Family::V4, 12, 2), (Family::V6, 4, 4)] {
+            let mut bytes = [0; 8];
+            bytes[0] = kind;
+            bytes[1] = code;
+            assert!(same_however_cut(|| Header::parser(family), &bytes).is_ok());
+            assert!(check_sent_code(family, kind, code) == Err(Error::Code));
+        }
+        let quench = [4, 0, 0, 0, 0, 0, 0, 0];
+        assert!(
+            same_however_cut(|| Header::parser(Family::V4), &quench)?
+                .into_iter()
+                .all(|fed| fed.found().message == Message::V4SourceQuench)
+        );
+        let quench = Header {
+            checksum: 0,
+            message: Message::V4SourceQuench,
+        };
+        assert!(quench.emitter().err() == Some(Error::Type));
+        for (code, next_hop_mtu) in [(4, NextHopMtu::Unused), (3, NextHopMtu::Mtu(1280))] {
+            let header = Header {
+                checksum: 0,
+                message: Message::V4DestinationUnreachable { code, next_hop_mtu },
+            };
+            assert!(header.emitter().err() == Some(Error::Code));
         }
         let header = Header {
             checksum: 0,
