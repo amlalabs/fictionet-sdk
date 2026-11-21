@@ -21,3 +21,7 @@ package tcpHostProofs where
 
 -- Tcp::route meets RFC 9293's Lookup.Dispatch.
 @[default_target] lean_lib HostRoute
+
+-- Not built yet (proof work stopped 2026-11-21): the new index, the path
+-- walk and the memory theorem. Not a default target.
+lean_lib HostIndexWalk
