@@ -6,12 +6,13 @@ public import FictionetCore.Groups.pool_Id
 public import FictionetCore.Groups.pool_Packet
 public import FictionetCore.Groups.pool_Pool
 public import FictionetInterfaceDatagrams.Groups.SendResult
+public import FictionetInterfaceDatagramsWithPorts.Groups.FromUdp
 public import FictionetInterfaceDatagramsWithPorts.Groups.SendOutcome
 public import FictionetInterfaceDatagramsWithPorts.Groups.SendRefusal
 public import FictionetInterfaceDatagramsWithPorts.Groups.SendRequest
 public import FictionetProtoUdp.Groups.udp_HEADER_LEN
 public import FictionetEngineUdp.Groups.layer_ToIp
-public import FictionetEngineUdp.Groups.Answer
+public import FictionetEngineUdp.Groups.rows_Entry
 public import FictionetEngineUdp.Groups.rows_Row
 public import FictionetEngineUdp.Groups.Config
 public import FictionetEngineUdp.Groups.Udp_write_loop
@@ -47,14 +48,16 @@ def Udp.reserve
   fictionet_core.pool.Id))) (coreconvertAsMutXSliceOptionIdInst :
   core.convert.AsMut X (Slice (Option fictionet_core.pool.Id)))
   (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets K B)
-  (self : Udp P B L R D X K) :
+  (self : Udp P B L R D X K) (handle : Option fictionet_core.pool.Id) :
   Result (Bool × (Udp P B L R D X K))
   := do
   let (r, t) ←
     fictionet_corepoolPoolDEntryIdInst.take self.entries
       ({
          item :=
-           (layer.HostUp.Result fictionet_interface_datagrams.SendResult.Sent),
+           (fictionet_interface_datagrams_with_ports.FromUdp.IpResult
+             handle
+             fictionet_interface_datagrams.SendResult.Sent),
          awaiting := true,
          next := none
        } : rows.Entry B)
@@ -117,7 +120,8 @@ def Udp.send
       coreconvertAsRefXSliceOptionIdInst coreconvertAsMutXSliceOptionIdInst
       fictionet_corepoolPacketsInst self req
   match r with
-  | core.result.Result.Ok source =>
+  | core.result.Result.Ok found =>
+    let (source, sender) := found
     let s ←
       fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst.as_ref
         req.data
@@ -134,7 +138,7 @@ def Udp.send
         Udp.reserve fictionet_coreendpointsIpInst fictionet_corepoolPacketInst
           fictionet_corepoolPoolRRowIdInst fictionet_corepoolPoolDEntryIdInst
           coreconvertAsRefXSliceOptionIdInst coreconvertAsMutXSliceOptionIdInst
-          fictionet_corepoolPacketsInst { self with packets := t }
+          fictionet_corepoolPacketsInst { self with packets := t } sender
       if b
       then
         let packet1 ←

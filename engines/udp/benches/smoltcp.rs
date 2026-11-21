@@ -45,7 +45,7 @@ use fictionet_core::endpoints::One;
 use fictionet_core::pool::{FreeList, Id, Packet, Packets, Slot};
 use fictionet_core::{Down, Piece, SM, Source, Stream, Time, Up};
 use fictionet_engine_udp::{
-    Address, Answer, BindOutcome, BindRequest, Command, Config, Datagram, Entry, FromIp, HostUp,
+    Address, BindOutcome, BindRequest, Command, Config, Datagram, Entry, FromIp, FromUdp, HostUp,
     Ip, Memory, Received, Row, SendOutcome, SendRequest, ToIp, Udp, Upward,
 };
 use fictionet_interface_datagrams::{AddressFacts, LinkCast};
@@ -331,8 +331,10 @@ fn ours() -> Engine {
         remote: None,
     }))));
     assert!(SM::<Down<Command<Pkt>>>::step(&mut udp, Time(0), &mut bind).is_some());
-    let Some(Up(HostUp::Answer(Answer::Bound(BindOutcome::Bound(_))))) =
-        Source::<Up<HostUp<Pkt>>>::next(&mut udp)
+    let Some(Up(FromUdp::Bound {
+        outcome: BindOutcome::Bound(_),
+        ..
+    })) = Source::<Up<HostUp<Pkt>>>::next(&mut udp)
     else {
         panic!("bound");
     };
@@ -375,7 +377,7 @@ fn ours_receive(udp: &mut Engine, packet: Pkt) -> (usize, u8) {
     let mut one = One(Some(Up(FromIp::Up(Upward::Transport { protocol: 17, d }))));
     SM::<Up<FromIp<Pkt, ()>>>::step(udp, Time(0), &mut one);
     // The application reads the datagram where the engine holds it.
-    let Some(Up(HostUp::Held(held))) = Source::<Up<HostUp<Pkt>>>::front(udp) else {
+    let Some(Up(HostUp::Held { held, .. })) = Source::<Up<HostUp<Pkt>>>::front(udp) else {
         panic!("delivered");
     };
     let data = held.datagram.data.as_ref();
@@ -401,8 +403,7 @@ fn ours_send(udp: &mut Engine, data: Pkt, out: &mut [u8]) -> usize {
     };
     let mut one = One(Some(Down(Command::Send(s))));
     SM::<Down<Command<Pkt>>>::step(udp, Time(0), &mut one);
-    let Some(Up(HostUp::Answer(Answer::Sent(SendOutcome::Sent { .. })))) =
-        Source::<Up<HostUp<Pkt>>>::next(udp)
+    let Some(Up(FromUdp::Sent(SendOutcome::Sent { .. }))) = Source::<Up<HostUp<Pkt>>>::next(udp)
     else {
         panic!("sent");
     };
@@ -434,11 +435,11 @@ fn ours_send(udp: &mut Engine, data: Pkt, out: &mut [u8]) -> usize {
     assert!(done);
     out[20..20 + udp_len].copy_from_slice(datagram);
     // IP's result of the SEND comes back up, as the interface has it.
-    let mut result = One(Some(Up(FromIp::Result(
+    let mut result = One(Some(Up(FromIp::Done(
         fictionet_engine_udp::SendResult::Sent,
     ))));
     SM::<Up<FromIp<Pkt, ()>>>::step(udp, Time(0), &mut result);
-    let Some(Up(HostUp::Result(_))) = Source::<Up<HostUp<Pkt>>>::next(udp) else {
+    let Some(Up(HostUp::IpResult { .. })) = Source::<Up<HostUp<Pkt>>>::next(udp) else {
         panic!("the result goes up");
     };
     20 + udp_len
@@ -628,8 +629,16 @@ fn send_fictionet(bencher: Bencher<'_, '_>, size: usize) {
     let mut s = smol();
     let theirs = smol_send(&mut s, payload);
     assert_eq!(first, check_sent(&s.wire.sent()[..theirs], payload));
+    let row = format!("send fictionet {}", Size(size));
+    if profile(
+        &row,
+        || Pkt::copy_of(payload),
+        |d| ours_send(&mut udp, d, &mut out),
+    ) {
+        return;
+    }
     let calls = Bench::new(bencher)
-        .case(format!("send fictionet {}", Size(size)))
+        .case(&row)
         .bytes(size)
         .steady_state()
         .run_with(
@@ -701,7 +710,9 @@ fn parts() {
             counter.reset();
             counter.enable();
             let got = match Source::<Up<HostUp<Pkt>>>::front(&udp) {
-                Some(Up(HostUp::Held(h))) => Some(std::hint::black_box(h.datagram.data.as_ref().len())),
+                Some(Up(HostUp::Held { held: h, .. })) => {
+                    Some(std::hint::black_box(h.datagram.data.as_ref().len()))
+                }
                 _ => None,
             };
             Source::<Up<HostUp<Pkt>>>::discard(&mut udp);

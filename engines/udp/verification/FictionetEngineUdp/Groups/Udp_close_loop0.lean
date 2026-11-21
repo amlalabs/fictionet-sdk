@@ -5,15 +5,13 @@ public import FictionetCore.Groups.endpoints_Ip
 public import FictionetCore.Groups.pool_Id
 public import FictionetCore.Groups.pool_Packet
 public import FictionetCore.Groups.pool_Pool
-public import FictionetInterfaceDatagramsWithPorts.Groups.ReceivePort
-public import FictionetEngineUdp.Groups.Answer
+public import FictionetEngineUdp.Groups.rows_Entry
 public import FictionetEngineUdp.Groups.rows_Row
 public import FictionetEngineUdp.Groups.Config
 public import FictionetEngineUdp.Groups.Udp_bucket
 public import FictionetEngineUdp.Groups.set_bucket_next
 public import FictionetEngineUdp.Groups.bucket_next
 public import FictionetEngineUdp.Groups.ready_next
-public import FictionetEngineUdp.Groups.same_port
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -103,65 +101,54 @@ def Udp.close
   fictionet_core.pool.Id))) (coreconvertAsMutXSliceOptionIdInst :
   core.convert.AsMut X (Slice (Option fictionet_core.pool.Id)))
   (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets K B)
-  (self : Udp P B L R D X K)
-  (port : fictionet_interface_datagrams_with_ports.ReceivePort) :
+  (self : Udp P B L R D X K) («at» : fictionet_core.pool.Id) :
   Result (Udp P B L R D X K)
   := do
-  let o ←
-    Udp.find fictionet_coreendpointsIpInst fictionet_corepoolPacketInst
-      fictionet_corepoolPoolRRowIdInst fictionet_corepoolPoolDEntryIdInst
-      coreconvertAsRefXSliceOptionIdInst coreconvertAsMutXSliceOptionIdInst
-      fictionet_corepoolPacketsInst self port
+  let o ← fictionet_corepoolPoolRRowIdInst.get self.rows «at»
   match o with
   | none => ok self
-  | some «at» =>
+  | some row =>
     let bucket ←
       Udp.bucket fictionet_coreendpointsIpInst fictionet_corepoolPacketInst
         fictionet_corepoolPoolRRowIdInst fictionet_corepoolPoolDEntryIdInst
         coreconvertAsRefXSliceOptionIdInst coreconvertAsMutXSliceOptionIdInst
-        fictionet_corepoolPacketsInst self port.port
-    let o1 ← fictionet_corepoolPoolRRowIdInst.get self.rows «at»
-    match o1 with
-    | none => ok self
-    | some row =>
-      let s ← coreconvertAsRefXSliceOptionIdInst.as_ref self.buckets
-      let walk ← Slice.index_usize s bucket
-      let prev ←
-        Udp.close_loop0 fictionet_corepoolPoolRRowIdInst walk self.rows «at»
-          none
-      match prev with
-      | none =>
-        let (s1, as_mut_back) ←
-          coreconvertAsMutXSliceOptionIdInst.as_mut self.buckets
-        let s2 ← Slice.update s1 bucket row.bucket_next
-        let t ←
-          Udp.close_loop1 fictionet_corepoolPoolDEntryIdInst row.head
-            self.entries
-        let t1 := as_mut_back s2
-        let self1 ←
-          Udp.unready fictionet_coreendpointsIpInst
-            fictionet_corepoolPacketInst fictionet_corepoolPoolRRowIdInst
-            fictionet_corepoolPoolDEntryIdInst
-            coreconvertAsRefXSliceOptionIdInst
-            coreconvertAsMutXSliceOptionIdInst fictionet_corepoolPacketsInst
-            { self with entries := t, buckets := t1 } «at»
-        let (_, t2) ← fictionet_corepoolPoolRRowIdInst.give self1.rows «at»
-        ok { self1 with rows := t2 }
-      | some p =>
-        let t ←
-          set_bucket_next fictionet_corepoolPoolRRowIdInst self.rows p
-            row.bucket_next
-        let t1 ←
-          Udp.close_loop2 fictionet_corepoolPoolDEntryIdInst row.head
-            self.entries
-        let self1 ←
-          Udp.unready fictionet_coreendpointsIpInst
-            fictionet_corepoolPacketInst fictionet_corepoolPoolRRowIdInst
-            fictionet_corepoolPoolDEntryIdInst
-            coreconvertAsRefXSliceOptionIdInst
-            coreconvertAsMutXSliceOptionIdInst fictionet_corepoolPacketsInst
-            { self with rows := t, entries := t1 } «at»
-        let (_, t2) ← fictionet_corepoolPoolRRowIdInst.give self1.rows «at»
-        ok { self1 with rows := t2 }
+        fictionet_corepoolPacketsInst self row.port.port
+    let s ← coreconvertAsRefXSliceOptionIdInst.as_ref self.buckets
+    let walk ← Slice.index_usize s bucket
+    let prev ←
+      Udp.close_loop0 fictionet_corepoolPoolRRowIdInst walk self.rows «at»
+        none
+    match prev with
+    | none =>
+      let (s1, as_mut_back) ←
+        coreconvertAsMutXSliceOptionIdInst.as_mut self.buckets
+      let s2 ← Slice.update s1 bucket row.bucket_next
+      let t ←
+        Udp.close_loop1 fictionet_corepoolPoolDEntryIdInst row.head
+          self.entries
+      let t1 := as_mut_back s2
+      let self1 ←
+        Udp.unready fictionet_coreendpointsIpInst fictionet_corepoolPacketInst
+          fictionet_corepoolPoolRRowIdInst fictionet_corepoolPoolDEntryIdInst
+          coreconvertAsRefXSliceOptionIdInst coreconvertAsMutXSliceOptionIdInst
+          fictionet_corepoolPacketsInst
+          { self with entries := t, buckets := t1 } «at»
+      let (_, t2) ← fictionet_corepoolPoolRRowIdInst.give self1.rows «at»
+      ok { self1 with rows := t2 }
+    | some p =>
+      let t ←
+        set_bucket_next fictionet_corepoolPoolRRowIdInst self.rows p
+          row.bucket_next
+      let t1 ←
+        Udp.close_loop2 fictionet_corepoolPoolDEntryIdInst row.head
+          self.entries
+      let self1 ←
+        Udp.unready fictionet_coreendpointsIpInst fictionet_corepoolPacketInst
+          fictionet_corepoolPoolRRowIdInst fictionet_corepoolPoolDEntryIdInst
+          coreconvertAsRefXSliceOptionIdInst coreconvertAsMutXSliceOptionIdInst
+          fictionet_corepoolPacketsInst { self with rows := t, entries := t1 }
+          «at»
+      let (_, t2) ← fictionet_corepoolPoolRRowIdInst.give self1.rows «at»
+      ok { self1 with rows := t2 }
 
 end fictionet_engine_udp

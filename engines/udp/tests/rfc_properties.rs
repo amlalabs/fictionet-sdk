@@ -6,7 +6,7 @@
 mod support;
 
 use fictionet_engine_udp::{
-    Address, Answer, Command, DropReason, HostUp, Query, Reply, SendRefusal, ToIp,
+    Address, Command, DropReason, FromUdp, HostUp, Query, Reply, SendRefusal, ToIp,
 };
 use support::*;
 
@@ -302,7 +302,7 @@ fn the_source_is_named_or_picked_by_ip() {
     assert!(next_out(&mut udp).is_none());
     assert!(matches!(
         command(&mut udp, Command::Query(Query::SrcAddr { remote: THERE4, tos: 0 })),
-        Answer::Reply(Reply::SrcAddr { local_address: Some(a) }) if a.same(&HERE4)
+        FromUdp::Reply(Reply::SrcAddr { local_address: Some(a) }) if a.same(&HERE4)
     ));
     assert!(matches!(
         command(
@@ -312,7 +312,7 @@ fn the_source_is_named_or_picked_by_ip() {
                 tos: 0
             })
         ),
-        Answer::Reply(Reply::SrcAddr {
+        FromUdp::Reply(Reply::SrcAddr {
             local_address: None
         })
     ));
@@ -330,7 +330,7 @@ fn advice_goes_to_ip() {
     };
     assert!(matches!(
         command(&mut udp, Command::Query(advice)),
-        Answer::Reply(Reply::Advise {
+        FromUdp::Reply(Reply::Advise {
             positive: false,
             tos: 0x10,
             ..
@@ -401,9 +401,9 @@ fn deliveries_keep_their_order_and_errors_are_not_blocked_by_data() {
     let mut seen = Vec::new();
     while let Some(u) = up(&mut udp) {
         seen.push(match u {
-            HostUp::Held(h) => h.datagram.data.as_ref()[0],
-            HostUp::Icmp { port, .. } => {
-                assert_eq!(port.port, b.port);
+            HostUp::Held { held: h, .. } => h.datagram.data.as_ref()[0],
+            HostUp::Icmp { handle, .. } => {
+                assert_eq!(handle, b.handle);
                 b'e'
             }
             _ => panic!("only deliveries go up"),

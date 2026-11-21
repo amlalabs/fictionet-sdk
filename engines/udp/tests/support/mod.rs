@@ -8,11 +8,10 @@ use fictionet_codec::checksum::Internet;
 use fictionet_codec::parse::Bytewise;
 use fictionet_core::pool::{FreeList, Id, Packet, Packets, Slot};
 use fictionet_core::{Down, FromIter, SM, Source, Stream, Time, Up};
-pub use fictionet_engine_udp::ReceivePort as Binding;
 use fictionet_engine_udp::{
-    Address, Answer, BindOutcome, BindRefusal, BindRequest, Command, Config, Entry, FromIp, HostUp,
-    IcmpError, Ip, IpSend, Memory, Received, Row, SendOutcome, SendRefusal, SendRequest, ToIp, Udp,
-    Upward,
+    Address, BindOutcome, BindRefusal, BindRequest, Command, Config, Entry, FromIp, FromUdp,
+    HostUp, IcmpError, Ip, IpSend, Memory, Received, Row, SendOutcome, SendRefusal, SendRequest,
+    ToIp, Udp, Upward,
 };
 use fictionet_interface_datagrams::{AddressFacts, LinkCast};
 
@@ -166,14 +165,23 @@ pub fn engine_with(host: Host, config: Config) -> Engine {
     try_engine(host, config).expect("valid settings")
 }
 
+/// A receive port as the tests name it: its record's fields and the handle
+/// the engine gave it.
+#[derive(Clone, Copy, Debug)]
+pub struct Binding {
+    pub address: Option<Address>,
+    pub port: u16,
+    pub handle: Id,
+}
+
 /// Gives one request and takes its answer.
-pub fn command(udp: &mut Engine, c: Command<Buf>) -> Answer {
+pub fn command(udp: &mut Engine, c: Command<Buf>) -> HostUp<Buf> {
     let mut one = FromIter(std::iter::once(Down(c)));
     let took = SM::<Down<Command<Buf>>>::step(udp, Time(0), &mut one);
     assert!(took.is_some(), "the engine takes a request when none waits");
     match Source::<Up<HostUp<Buf>>>::next(udp) {
-        Some(Up(HostUp::Answer(a))) => a,
-        _ => panic!("the answer goes up first"),
+        Some(Up(a)) => a,
+        None => panic!("the answer goes up first"),
     }
 }
 
@@ -197,7 +205,10 @@ pub fn bind(udp: &mut Engine, address: Option<Address>, port: u16) -> Result<Bin
             remote: None,
         }),
     ) {
-        Answer::Bound(BindOutcome::Bound(b)) => {
+        FromUdp::Bound {
+            outcome: BindOutcome::Bound(b),
+            handle: Some(handle),
+        } => {
             assert_eq!(
                 b.address.is_some(),
                 address.is_some(),
@@ -206,16 +217,23 @@ pub fn bind(udp: &mut Engine, address: Option<Address>, port: u16) -> Result<Bin
             if port != 0 {
                 assert_eq!(b.port, port);
             }
-            Ok(b)
+            Ok(Binding {
+                address: b.address,
+                port: b.port,
+                handle,
+            })
         }
-        Answer::Bound(BindOutcome::Refused(e)) => Err(e),
+        FromUdp::Bound {
+            outcome: BindOutcome::Refused(e),
+            handle: None,
+        } => Err(e),
         _ => panic!("a bind is answered"),
     }
 }
 
 /// Closes a receive port.
 pub fn unbind(udp: &mut Engine, b: Binding) {
-    assert!(matches!(command(udp, Command::Close(b)), Answer::Closed));
+    assert!(matches!(command(udp, Command::Close(b.handle)), FromUdp::Closed(h) if h == b.handle));
 }
 
 pub fn request(from: Binding, to: Address, port: u16, data: &[u8]) -> SendRequest<Buf> {
@@ -236,8 +254,8 @@ pub fn request(from: Binding, to: Address, port: u16, data: &[u8]) -> SendReques
 /// to IP, or why it was refused.
 pub fn send(udp: &mut Engine, s: SendRequest<Buf>) -> Result<Address, SendRefusal> {
     match command(udp, Command::Send(s)) {
-        Answer::Sent(SendOutcome::Sent { o, .. }) => Ok(o.source),
-        Answer::Sent(SendOutcome::Refused(e)) => Err(e),
+        FromUdp::Sent(SendOutcome::Sent { o, .. }) => Ok(o.source),
+        FromUdp::Sent(SendOutcome::Refused(e)) => Err(e),
         _ => panic!("a send is answered"),
     }
 }
@@ -334,7 +352,8 @@ pub fn arrive_icmp(udp: &mut Engine, e: IcmpError<Buf>) {
 
 /// A datagram as the application gets it, flattened for the tests.
 pub struct Delivered {
-    pub port: Binding,
+    pub handle: Id,
+    pub port: fictionet_engine_udp::ReceivePort,
     pub source: Address,
     pub source_port: u16,
     pub destination: Address,
@@ -350,7 +369,8 @@ pub struct Delivered {
 /// Anything else going up is a fault here.
 pub fn up_datagram(udp: &mut Engine) -> Option<Delivered> {
     match Source::<Up<HostUp<Buf>>>::next(udp) {
-        Some(Up(HostUp::Held(h))) => Some(Delivered {
+        Some(Up(HostUp::Held { handle, held: h })) => Some(Delivered {
+            handle,
             port: h.port,
             source: h.datagram.addrs.src,
             source_port: h.datagram.src_port.unwrap_or(0),
@@ -366,8 +386,8 @@ pub fn up_datagram(udp: &mut Engine) -> Option<Delivered> {
             checksummed: h.datagram.checksummed,
         }),
         Some(Up(HostUp::Icmp { .. })) => panic!("expected a datagram, got an ICMP error"),
-        Some(Up(HostUp::Answer(_))) => panic!("expected a datagram, got an answer"),
-        Some(Up(HostUp::Result(_))) => panic!("expected a datagram, got a SEND result"),
+        Some(Up(HostUp::IpResult { .. })) => panic!("expected a datagram, got a SEND result"),
+        Some(Up(_)) => panic!("expected a datagram, got an answer"),
         None => None,
     }
 }
@@ -375,8 +395,8 @@ pub fn up_datagram(udp: &mut Engine) -> Option<Delivered> {
 /// The next datagram going up, which must be for `b`.
 pub fn received(udp: &mut Engine, b: &Binding) -> Option<Delivered> {
     let d = up_datagram(udp)?;
-    assert!(
-        d.port.port == b.port && d.port.address.is_some() == b.address.is_some(),
+    assert_eq!(
+        d.handle, b.handle,
         "the datagram is for the port asked about"
     );
     Some(d)

@@ -7,8 +7,8 @@ public import FictionetCore.Groups.pool_Id
 public import FictionetCore.Groups.pool_Packet
 public import FictionetCore.Groups.pool_Pool
 public import FictionetCore.Groups.stack_Down
-public import FictionetEngineUdp.Groups.layer_Command
-public import FictionetEngineUdp.Groups.Answer
+public import FictionetInterfaceDatagramsWithPorts.Groups.ToUdp
+public import FictionetEngineUdp.Groups.rows_Entry
 public import FictionetEngineUdp.Groups.rows_Row
 public import FictionetEngineUdp.Groups.Config
 public import FictionetEngineUdp.Groups.Udp_user_room
@@ -29,10 +29,10 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_udp
-/-- [fictionet_engine_udp::layer::{impl fictionet_core::Room<fictionet_core::stack::Down<fictionet_engine_udp::layer::Command<B>>> for fictionet_engine_udp::Udp<P, B, L, R, D, X, K>}::room]:
+/-- [fictionet_engine_udp::layer::{impl fictionet_core::Room<fictionet_core::stack::Down<fictionet_interface_datagrams_with_ports::ToUdp<fictionet_core::pool::Id, B>>> for fictionet_engine_udp::Udp<P, B, L, R, D, X, K>}::room]:
     Source: 'engines/udp/src/layer.rs'
     Visibility: public -/
-def Udp.Insts.Fictionet_coreRoomDownCommand.room
+def Udp.Insts.Fictionet_coreRoomDownToUdpIdB.room
   {P : Type _} {B : Type _} {L : Type _} {R : Type _} {D : Type _} {X : Type _}
   {K : Type _} (fictionet_coreendpointsIpInst : fictionet_core.endpoints.Ip P)
   (fictionet_corepoolPacketInst : fictionet_core.pool.Packet B)
@@ -51,11 +51,11 @@ def Udp.Insts.Fictionet_coreRoomDownCommand.room
     coreconvertAsRefXSliceOptionIdInst coreconvertAsMutXSliceOptionIdInst
     fictionet_corepoolPacketsInst self
 
-/-- Trait implementation: [fictionet_engine_udp::layer::{impl fictionet_core::Room<fictionet_core::stack::Down<fictionet_engine_udp::layer::Command<B>>> for fictionet_engine_udp::Udp<P, B, L, R, D, X, K>}]
+/-- Trait implementation: [fictionet_engine_udp::layer::{impl fictionet_core::Room<fictionet_core::stack::Down<fictionet_interface_datagrams_with_ports::ToUdp<fictionet_core::pool::Id, B>>> for fictionet_engine_udp::Udp<P, B, L, R, D, X, K>}]
     Source: 'engines/udp/src/layer.rs' -/
 @[reducible]
-impl_def Udp.Insts.Fictionet_coreRoomDownCommand {P : Type _} {B : Type _} (L :
-  Type _) {R : Type _} {D : Type _} {X : Type _} {K : Type _}
+impl_def Udp.Insts.Fictionet_coreRoomDownToUdpIdB {P : Type _} {B : Type _} (L
+  : Type _) {R : Type _} {D : Type _} {X : Type _} {K : Type _}
   (fictionet_coreendpointsIpInst : fictionet_core.endpoints.Ip P)
   (fictionet_corepoolPacketInst : fictionet_core.pool.Packet B)
   (fictionet_corepoolPoolRRowIdInst : fictionet_core.pool.Pool R rows.Row
@@ -66,14 +66,15 @@ impl_def Udp.Insts.Fictionet_coreRoomDownCommand {P : Type _} {B : Type _} (L :
   core.convert.AsMut X (Slice (Option fictionet_core.pool.Id)))
   (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets K B) :
   fictionet_core.Room (Udp P B L R D X K) (fictionet_core.stack.Down
-  (layer.Command B)) := {
-  room := Udp.Insts.Fictionet_coreRoomDownCommand.room
+  (fictionet_interface_datagrams_with_ports.ToUdp fictionet_core.pool.Id B))
+  := {
+  room := Udp.Insts.Fictionet_coreRoomDownToUdpIdB.room
     fictionet_coreendpointsIpInst fictionet_corepoolPacketInst
     fictionet_corepoolPoolRRowIdInst fictionet_corepoolPoolDEntryIdInst
     coreconvertAsRefXSliceOptionIdInst coreconvertAsMutXSliceOptionIdInst
     fictionet_corepoolPacketsInst
   room_for := fictionet_core.Room.room_for.default
-    (Udp.Insts.Fictionet_coreRoomDownCommand L fictionet_coreendpointsIpInst
+    (Udp.Insts.Fictionet_coreRoomDownToUdpIdB L fictionet_coreendpointsIpInst
     fictionet_corepoolPacketInst fictionet_corepoolPoolRRowIdInst
     fictionet_corepoolPoolDEntryIdInst coreconvertAsRefXSliceOptionIdInst
     coreconvertAsMutXSliceOptionIdInst fictionet_corepoolPacketsInst)

@@ -47,8 +47,8 @@ pub use fictionet_interface_datagrams::{
     TransportError, Upward,
 };
 pub use fictionet_interface_datagrams_with_ports::{
-    BindOutcome, BindRefusal, BindRequest, Delivered, Held, IpAddrs, ReceivePort, SendOutcome,
-    SendRefusal, SendRequest,
+    BindOutcome, BindRefusal, BindRequest, Delivered, FromUdp, Held, IpAddrs, ReceivePort,
+    SendOutcome, SendRefusal, SendRequest, ToUdp,
 };
 use fictionet_proto_udp::udp::{self, HEADER_LEN};
 
@@ -141,20 +141,6 @@ pub struct Config {
     pub require_checksum: bool,
 }
 
-/// The answer to an application's request: `rfc/udp`'s outcome for it.
-#[derive(Clone, Copy, Debug)]
-pub enum Answer {
-    /// `Udp.Result.bind`.
-    Bound(BindOutcome),
-    /// `Udp.Result.closed`: the receive port is closed.
-    Closed,
-    /// `Udp.Result.send`: the SEND given to IP, its octets left out (they
-    /// went to IP), or why the send was refused.
-    Sent(SendOutcome<()>),
-    /// `Udp.Result.reply`: the answer to a query.
-    Reply(Reply<Address>),
-}
-
 /// The caller's memory: the pools and the port index, given once.
 pub struct Memory<R, D, X, K> {
     /// The receive-port rows.
@@ -189,7 +175,8 @@ pub struct Udp<P, B, L, R, D, X, K> {
     results_tail: Option<Id>,
     /// The oldest SEND given to IP whose result has not come.
     awaiting: Option<Id>,
-    /// The answer to the last request, until it goes up.
+    /// The answer to the last request (`Bound`, `Closed`, `Sent` or
+    /// `Reply`), until it goes up.
     answer: Option<Up<HostUp<B>>>,
     /// A SEND or advice waiting for IP.
     pending: Option<ToIp<B, L>>,
@@ -342,28 +329,6 @@ const fn overlaps(first: Option<Address>, second: Option<Address>) -> bool {
     match (first, second) {
         (Some(one), Some(other)) => one.same(&other),
         _ => true,
-    }
-}
-
-/// Whether two receive ports are the same (`Udp.ReceivePort` equality).
-const fn same_port(first: &ReceivePort, second: &ReceivePort) -> bool {
-    if first.port != second.port {
-        return false;
-    }
-    let addresses = match (&first.address, &second.address) {
-        (Some(one), Some(other)) => one.same(other),
-        (None, None) => true,
-        _ => false,
-    };
-    if !addresses {
-        return false;
-    }
-    match (&first.remote, &second.remote) {
-        (Some((one, one_port)), Some((other, other_port))) => {
-            one.same(other) & (*one_port == *other_port)
-        }
-        (None, None) => true,
-        _ => false,
     }
 }
 
@@ -568,21 +533,6 @@ where
         wildcard
     }
 
-    /// The row of exactly `port`.
-    fn find(&self, wanted: &ReceivePort) -> Option<Id> {
-        let mut at = self.buckets.as_ref()[self.bucket(wanted.port)];
-        while let Some(handle) = at {
-            let Some(row) = self.rows.get(&handle) else {
-                return None;
-            };
-            if same_port(&row.port, wanted) {
-                return Some(handle);
-            }
-            at = row.bucket_next;
-        }
-        None
-    }
-
     /// Whether a receive port on `address` and `port` overlaps a bound one.
     fn conflicts(&self, address: Option<Address>, port: u16) -> bool {
         let mut at = self.buckets.as_ref()[self.bucket(port)];
@@ -600,25 +550,25 @@ where
 
     /// Whether some receive port on `port` covers the source `source`: the
     /// sending process's port (`Udp.SendFacts.ownsSourcePort`).
-    fn owns(&self, source: &Address, port: u16) -> bool {
+    fn owns(&self, source: &Address, port: u16) -> Option<Id> {
         let mut at = self.buckets.as_ref()[self.bucket(port)];
         while let Some(handle) = at {
             let Some(row) = self.rows.get(&handle) else {
-                return false;
+                return None;
             };
             if row.port.port == port {
                 match &row.port.address {
                     Some(bound) => {
                         if bound.same(source) {
-                            return true;
+                            return Some(handle);
                         }
                     }
-                    None => return true,
+                    None => return Some(handle),
                 }
             }
             at = row.bucket_next;
         }
-        false
+        None
     }
 
     /// RFC 1122 4.1.3.1 SHOULD, under RFC 1122 3.2.2's MUST NOTs: no Port
@@ -700,7 +650,7 @@ where
             options: datagram.options,
             tos: Some(datagram.tos),
         };
-        if self.push(at, Up(HostUp::Held(held))) {
+        if self.push(at, Up(HostUp::Held { handle: at, held })) {
             if let Some(row) = self.rows.get_mut(&at) {
                 row.used += length;
             }
@@ -741,7 +691,14 @@ where
             Some(row) => row.port,
             None => return,
         };
-        if self.push(at, Up(HostUp::Icmp { port, e })) {
+        if self.push(
+            at,
+            Up(HostUp::Icmp {
+                handle: at,
+                port,
+                e,
+            }),
+        ) {
             if let Some(row) = self.rows.get_mut(&at) {
                 row.reports += 1;
             }
@@ -810,11 +767,11 @@ where
                 row.tail = None;
             }
             match &entry.item.0 {
-                HostUp::Held(h) => {
-                    row.used -= h.datagram.data.as_ref().len() + HEADER_LEN;
+                HostUp::Held { held, .. } => {
+                    row.used -= held.datagram.data.as_ref().len() + HEADER_LEN;
                 }
                 HostUp::Icmp { .. } => row.reports -= 1,
-                HostUp::Answer(_) | HostUp::Result(_) => {}
+                _ => {}
             }
         }
         let next = ready_next(&self.rows, &at);
@@ -851,9 +808,12 @@ where
 
     /// Takes the place of a SEND's result at the back of the results
     /// list, or `false` when no entry is free.
-    fn reserve(&mut self) -> bool {
+    fn reserve(&mut self, handle: Option<Id>) -> bool {
         let Ok(entry) = self.entries.take(Entry {
-            item: Up(HostUp::Result(SendResult::Sent)),
+            item: Up(HostUp::IpResult {
+                handle,
+                result: SendResult::Sent,
+            }),
             awaiting: true,
             next: None,
         }) else {
@@ -882,7 +842,9 @@ where
         };
         let next = match self.entries.get_mut(&at) {
             Some(e) => {
-                e.item = Up(HostUp::Result(r));
+                if let HostUp::IpResult { result, .. } = &mut e.item.0 {
+                    *result = r;
+                }
                 e.awaiting = false;
                 e.next
             }
@@ -996,7 +958,7 @@ where
             FromIp::Up(Upward::Transport { d, .. }) => self.receive(d),
             FromIp::Up(Upward::Error { e, .. }) => self.receive_icmp(e),
             FromIp::Up(Upward::None) => {}
-            FromIp::Result(r) => self.result(r),
+            FromIp::Done(r) => self.result(r),
         }
     }
 
@@ -1061,10 +1023,10 @@ where
         }
     }
 
-    fn bind(&mut self, req: &BindRequest) -> BindOutcome {
+    fn bind(&mut self, req: &BindRequest) -> (BindOutcome, Option<Id>) {
         let port = match self.bind_port(req) {
             Ok(port) => port,
-            Err(e) => return BindOutcome::Refused(e),
+            Err(e) => return (BindOutcome::Refused(e), None),
         };
         let receive_port = ReceivePort {
             address: req.address,
@@ -1076,23 +1038,21 @@ where
         match self.rows.take(Row::new(receive_port, first)) {
             Ok(handle) => {
                 self.buckets.as_mut()[at] = Some(handle);
-                BindOutcome::Bound(receive_port)
+                (BindOutcome::Bound(receive_port), Some(handle))
             }
-            Err(_) => BindOutcome::Refused(BindRefusal::InUse),
+            Err(_) => (BindOutcome::Refused(BindRefusal::InUse), None),
         }
     }
 
-    /// Closing takes the row out of the index and the ready list, discards
-    /// what it still holds, and gives the row back.
-    fn close(&mut self, port: &ReceivePort) {
-        let Some(at) = self.find(port) else {
-            return;
-        };
-        let bucket = self.bucket(port.port);
-        let (next, mut entry) = match self.rows.get(&at) {
-            Some(row) => (row.bucket_next, row.head),
+    /// Closing takes the receive port with handle `at` out of the index
+    /// and the ready list, discards what it still holds, and gives the row
+    /// back. A handle that names no port closes nothing.
+    fn close(&mut self, at: Id) {
+        let (port, next, mut entry) = match self.rows.get(&at) {
+            Some(row) => (row.port.port, row.bucket_next, row.head),
             None => return,
         };
+        let bucket = self.bucket(port);
         let mut prev: Option<Id> = None;
         let mut walk = self.buckets.as_ref()[bucket];
         while let Some(handle) = walk {
@@ -1174,14 +1134,20 @@ where
         send - HEADER_LEN - length >= options
     }
 
-    /// The source of a send UDP takes, or why it refuses it.
-    fn send_source(&self, req: &SendRequest<B>) -> Result<Address, SendRefusal> {
+    /// The source of a send UDP takes and the receive port whose port it
+    /// is sent from, or why UDP refuses it.
+    fn send_source(&self, req: &SendRequest<B>) -> Result<(Address, Option<Id>), SendRefusal> {
         let source = self.choose_source(req)?;
-        if (req.src_port != 0) & !self.owns(&source, req.src_port) {
-            return Err(SendRefusal::PortNotSenders);
-        }
+        let sender = if req.src_port == 0 {
+            None
+        } else {
+            match self.owns(&source, req.src_port) {
+                Some(handle) => Some(handle),
+                None => return Err(SendRefusal::PortNotSenders),
+            }
+        };
         if self.fits(req, &source) {
-            Ok(source)
+            Ok((source, sender))
         } else {
             Err(SendRefusal::DoesNotFit)
         }
@@ -1212,14 +1178,14 @@ where
     }
 
     fn send(&mut self, req: SendRequest<B>) -> SendOutcome<()> {
-        let source = match self.send_source(&req) {
-            Ok(source) => source,
+        let (source, sender) = match self.send_source(&req) {
+            Ok(found) => found,
             Err(e) => return SendOutcome::Refused(e),
         };
         let Some(mut packet) = self.packets.take(req.data.as_ref().len() + HEADER_LEN) else {
             return SendOutcome::Refused(SendRefusal::DoesNotFit);
         };
-        if !self.reserve() {
+        if !self.reserve(sender) {
             return SendOutcome::Refused(SendRefusal::DoesNotFit);
         }
         Self::write(&req, &source, &mut packet);
@@ -1296,15 +1262,18 @@ where
 
     fn command(&mut self, command: Command<B>) {
         let answer = match command {
-            Command::Bind(req) => Answer::Bound(self.bind(&req)),
-            Command::Close(port) => {
-                self.close(&port);
-                Answer::Closed
+            ToUdp::Bind(req) => {
+                let (outcome, handle) = self.bind(&req);
+                FromUdp::Bound { outcome, handle }
             }
-            Command::Send(req) => Answer::Sent(self.send(req)),
-            Command::Query(q) => Answer::Reply(self.query(q)),
+            ToUdp::Close(at) => {
+                self.close(at);
+                FromUdp::Closed(at)
+            }
+            ToUdp::Send(req) => FromUdp::Sent(self.send(req)),
+            ToUdp::Query(q) => FromUdp::Reply(self.query(q)),
         };
-        self.answer = Some(Up(HostUp::Answer(answer)));
+        self.answer = Some(Up(answer));
     }
 }
 
@@ -1359,9 +1328,13 @@ fn entry_charge<B: AsRef<[u8]>, D: Pool<Entry<B>, Handle = Id>>(
 ) -> (Option<Id>, usize, bool) {
     match entries.get(at) {
         Some(e) => match &e.item.0 {
-            HostUp::Held(h) => (e.next, h.datagram.data.as_ref().len() + HEADER_LEN, false),
+            HostUp::Held { held, .. } => (
+                e.next,
+                held.datagram.data.as_ref().len() + HEADER_LEN,
+                false,
+            ),
             HostUp::Icmp { .. } => (e.next, 0, true),
-            HostUp::Answer(_) | HostUp::Result(_) => (e.next, 0, false),
+            _ => (e.next, 0, false),
         },
         None => (None, 0, false),
     }

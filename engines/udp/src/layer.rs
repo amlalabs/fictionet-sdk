@@ -10,10 +10,9 @@ use fictionet_core::pool::{Id, Packet, Packets, Pool};
 use fictionet_core::{Down, Holds, Room, SM, Source, Time, Up, Wake};
 
 use crate::{
-    Address, Answer, BindRequest, Datagram, Entry, IcmpError, Ip, IpSend, PortUnreachable, Query,
-    ReceivePort, Row, SendRequest, SendResult, Udp, Upward,
+    Address, Datagram, Entry, FromUdp, IcmpError, IcmpMessage, Ip, IpSend, PortUnreachable, Query,
+    Row, SendResult, ToUdp, Udp, Upward,
 };
-use fictionet_interface_datagrams_with_ports::Held;
 
 /// What IP hands UDP: what it passes up toward its transports (a datagram
 /// or an ICMP error, `StackBoundary.Upward`), or the result of a SEND
@@ -22,7 +21,7 @@ pub enum FromIp<B, L> {
     /// A datagram or an ICMP error.
     Up(Upward<Datagram<B, L>, IcmpError<B>>),
     /// The result of the oldest SEND without one.
-    Result(SendResult),
+    Done(SendResult),
 }
 
 /// What UDP hands IP.
@@ -37,35 +36,13 @@ pub enum ToIp<B, L> {
     PortUnreachable(PortUnreachable<Datagram<B, L>>),
 }
 
-/// An application's request (`Udp.Event`'s requests).
-pub enum Command<B> {
-    /// Create a receive port (`Udp.BindRequest`). Port 0 asks for an
-    /// ephemeral port (RFC 6056).
-    Bind(BindRequest),
-    /// Close a receive port, discarding what it holds.
-    Close(ReceivePort),
-    /// Send a datagram (`Udp.SendRequest`).
-    Send(SendRequest<B>),
-    /// `GET_SRCADDR`, `GET_MAXSIZES` or `ADVISE_DELIVPROB` (RFC 1122 4.1.4).
-    Query(Query<Address>),
-}
+/// An application's request: the shared record, with receive ports named
+/// by the pool handle UDP gives on bind.
+pub type Command<B> = ToUdp<Id, B>;
 
-/// What the engine gives the applications.
-pub enum HostUp<B> {
-    /// The answer to the last request.
-    Answer(Answer),
-    /// IP's result of the oldest SEND whose result has not gone up.
-    Result(SendResult),
-    /// A datagram held for a receive port (`Udp.Held`).
-    Held(Held<B>),
-    /// An ICMP error for a receive port (`Udp.IcmpResult.passedUp`).
-    Icmp {
-        /// The receive port it is for.
-        port: ReceivePort,
-        /// The error.
-        e: IcmpError<B>,
-    },
-}
+/// What the engine gives the applications: the shared record, with
+/// receive ports named by their pool handles.
+pub type HostUp<B> = FromUdp<Id, B, IcmpMessage>;
 
 /// From below. Everything is always taken. What the engine cannot keep of
 /// a datagram or an ICMP error it drops by its own rule and counts; a SEND

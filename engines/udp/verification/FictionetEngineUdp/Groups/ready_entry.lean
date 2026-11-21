@@ -6,7 +6,9 @@ public import FictionetCore.Groups.pool_Id
 public import FictionetCore.Groups.pool_Packet
 public import FictionetCore.Groups.pool_Pool
 public import FictionetCore.Groups.stack_Up
-public import FictionetEngineUdp.Groups.Answer
+public import FictionetInterfaceDatagramsWithPorts.Groups.FromUdp
+public import FictionetEngineUdp.Groups.IcmpMessage
+public import FictionetEngineUdp.Groups.rows_Entry
 public import FictionetEngineUdp.Groups.rows_Row
 public import FictionetEngineUdp.Groups.Config
 public import FictionetEngineUdp.Groups.row_head
@@ -56,7 +58,9 @@ def Udp.up_front
   core.convert.AsMut X (Slice (Option fictionet_core.pool.Id)))
   (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets K B)
   (self : Udp P B L R D X K) :
-  Result (Option (fictionet_core.stack.Up (layer.HostUp B)))
+  Result (Option (fictionet_core.stack.Up
+    (fictionet_interface_datagrams_with_ports.FromUdp fictionet_core.pool.Id B
+    IcmpMessage)))
   := do
   match self.answer with
   | none =>
@@ -93,10 +97,10 @@ def Udp.up_front
       | some e => ok (some e.item)
   | some _ => ok self.answer
 
-/-- [fictionet_engine_udp::layer::{impl fictionet_core::Source<fictionet_core::stack::Up<fictionet_engine_udp::layer::HostUp<B>>> for fictionet_engine_udp::Udp<P, B, L, R, D, X, K>}::front]:
+/-- [fictionet_engine_udp::layer::{impl fictionet_core::Source<fictionet_core::stack::Up<fictionet_interface_datagrams_with_ports::FromUdp<fictionet_core::pool::Id, B, fictionet_engine_udp::IcmpMessage>>> for fictionet_engine_udp::Udp<P, B, L, R, D, X, K>}::front]:
     Source: 'engines/udp/src/layer.rs'
     Visibility: public -/
-def Udp.Insts.Fictionet_coreSourceUpHostUp.front
+def Udp.Insts.Fictionet_coreSourceUpFromUdpIdBIcmpMessage.front
   {P : Type _} {B : Type _} {L : Type _} {R : Type _} {D : Type _} {X : Type _}
   {K : Type _} (fictionet_coreendpointsIpInst : fictionet_core.endpoints.Ip P)
   (fictionet_corepoolPacketInst : fictionet_core.pool.Packet B)
@@ -108,7 +112,9 @@ def Udp.Insts.Fictionet_coreSourceUpHostUp.front
   core.convert.AsMut X (Slice (Option fictionet_core.pool.Id)))
   (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets K B)
   (self : Udp P B L R D X K) :
-  Result (Option (fictionet_core.stack.Up (layer.HostUp B)))
+  Result (Option (fictionet_core.stack.Up
+    (fictionet_interface_datagrams_with_ports.FromUdp fictionet_core.pool.Id B
+    IcmpMessage)))
   := do
   Udp.up_front fictionet_coreendpointsIpInst fictionet_corepoolPacketInst
     fictionet_corepoolPoolRRowIdInst fictionet_corepoolPoolDEntryIdInst

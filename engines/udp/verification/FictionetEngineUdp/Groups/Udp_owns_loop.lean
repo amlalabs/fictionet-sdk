@@ -8,7 +8,7 @@ public import FictionetCore.Groups.pool_Packet
 public import FictionetCore.Groups.pool_Pool
 public import FictionetInterfaceDatagramsWithPorts.Groups.SendRefusal
 public import FictionetInterfaceDatagramsWithPorts.Groups.SendRequest
-public import FictionetEngineUdp.Groups.Answer
+public import FictionetEngineUdp.Groups.rows_Entry
 public import FictionetEngineUdp.Groups.rows_Row
 public import FictionetEngineUdp.Groups.Config
 public import FictionetEngineUdp.Groups.Udp_bucket
@@ -37,23 +37,23 @@ def Udp.owns_loop
   {R : Type _} (fictionet_corepoolPoolRRowIdInst : fictionet_core.pool.Pool R
   rows.Row fictionet_core.pool.Id) («at» : Option fictionet_core.pool.Id)
   (t : R) (source : fictionet_core.net.header.Address) (port : Std.U16) :
-  Result Bool
+  Result (Option fictionet_core.pool.Id)
   := do
   match «at» with
-  | none => ok false
+  | none => ok none
   | some handle =>
     let o ← fictionet_corepoolPoolRRowIdInst.get t handle
     match o with
-    | none => ok false
+    | none => ok none
     | some row =>
       if row.port.port = port
       then
         match row.port.address with
-        | none => ok true
+        | none => ok «at»
         | some bound =>
           let b ← fictionet_core.endpoints.Address.same bound source
           if b
-          then ok true
+          then ok «at»
           else
             Udp.owns_loop fictionet_corepoolPoolRRowIdInst row.bucket_next t
               source port
@@ -77,7 +77,7 @@ def Udp.owns
   (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets K B)
   (self : Udp P B L R D X K) (source : fictionet_core.net.header.Address)
   (port : Std.U16) :
-  Result Bool
+  Result (Option fictionet_core.pool.Id)
   := do
   let s ← coreconvertAsRefXSliceOptionIdInst.as_ref self.buckets
   let i ←
@@ -103,7 +103,8 @@ def Udp.send_source
   (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets K B)
   (self : Udp P B L R D X K)
   (req : fictionet_interface_datagrams_with_ports.SendRequest B) :
-  Result (core.result.Result fictionet_core.net.header.Address
+  Result (core.result.Result (fictionet_core.net.header.Address × (Option
+    fictionet_core.pool.Id))
     fictionet_interface_datagrams_with_ports.SendRefusal)
   := do
   let r ←
@@ -114,29 +115,44 @@ def Udp.send_source
   let cf ← core.result.Result.Insts.CoreOpsTry.branch r
   match cf with
   | core.ops.control_flow.ControlFlow.Continue val =>
-    let b ←
-      Udp.owns fictionet_coreendpointsIpInst fictionet_corepoolPacketInst
-        fictionet_corepoolPoolRRowIdInst fictionet_corepoolPoolDEntryIdInst
-        coreconvertAsRefXSliceOptionIdInst coreconvertAsMutXSliceOptionIdInst
-        fictionet_corepoolPacketsInst self val req.src_port
-    if (req.src_port != 0#u16) && (¬ b)
+    if req.src_port = 0#u16
     then
-      ok (core.result.Result.Err
-        fictionet_interface_datagrams_with_ports.SendRefusal.PortNotSenders)
-    else
-      let b1 ←
+      let b ←
         Udp.fits fictionet_coreendpointsIpInst fictionet_corepoolPacketInst
           fictionet_corepoolPoolRRowIdInst fictionet_corepoolPoolDEntryIdInst
           coreconvertAsRefXSliceOptionIdInst coreconvertAsMutXSliceOptionIdInst
           fictionet_corepoolPacketsInst self req val
-      if b1
-      then ok (core.result.Result.Ok val)
+      if b
+      then ok (core.result.Result.Ok (val, none))
       else
         ok (core.result.Result.Err
           fictionet_interface_datagrams_with_ports.SendRefusal.DoesNotFit)
+    else
+      let o ←
+        Udp.owns fictionet_coreendpointsIpInst fictionet_corepoolPacketInst
+          fictionet_corepoolPoolRRowIdInst fictionet_corepoolPoolDEntryIdInst
+          coreconvertAsRefXSliceOptionIdInst coreconvertAsMutXSliceOptionIdInst
+          fictionet_corepoolPacketsInst self val req.src_port
+      match o with
+      | none =>
+        ok (core.result.Result.Err
+          fictionet_interface_datagrams_with_ports.SendRefusal.PortNotSenders)
+      | some _ =>
+        let b ←
+          Udp.fits fictionet_coreendpointsIpInst fictionet_corepoolPacketInst
+            fictionet_corepoolPoolRRowIdInst fictionet_corepoolPoolDEntryIdInst
+            coreconvertAsRefXSliceOptionIdInst
+            coreconvertAsMutXSliceOptionIdInst fictionet_corepoolPacketsInst
+            self req val
+        if b
+        then ok (core.result.Result.Ok (val, o))
+        else
+          ok (core.result.Result.Err
+            fictionet_interface_datagrams_with_ports.SendRefusal.DoesNotFit)
   | core.ops.control_flow.ControlFlow.Break residual =>
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-      fictionet_core.net.header.Address (core.convert.FromSame
+      (fictionet_core.net.header.Address × (Option fictionet_core.pool.Id))
+      (core.convert.FromSame
       fictionet_interface_datagrams_with_ports.SendRefusal) residual
 
 end fictionet_engine_udp

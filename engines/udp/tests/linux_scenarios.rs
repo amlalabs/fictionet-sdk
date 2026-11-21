@@ -10,7 +10,7 @@
 mod support;
 
 use fictionet_engine_udp::{
-    Address, Answer, BindRefusal, Command, Config, DropReason, HostUp, Query, Reply, SendRefusal,
+    Address, BindRefusal, Command, Config, DropReason, FromUdp, HostUp, Query, Reply, SendRefusal,
 };
 use support::*;
 
@@ -99,7 +99,7 @@ fn max_sizes_give_ips_answer_and_a_send_fits_it() {
                     tos: 0,
                 }),
             );
-            let Answer::Reply(Reply::MaxSizes { receive, send }) = answer else {
+            let FromUdp::Reply(Reply::MaxSizes { receive, send }) = answer else {
                 panic!("answered");
             };
             assert_eq!((receive, send), (mms_r, mms_s));
@@ -283,8 +283,8 @@ fn icmp(
 /// message's type and code.
 fn icmp_up(udp: &mut Engine, b: &Binding) -> Option<((u16, u16), (u8, u8))> {
     match up(udp) {
-        Some(HostUp::Icmp { port, e }) => {
-            assert_eq!(port.port, b.port);
+        Some(HostUp::Icmp { handle, e, .. }) => {
+            assert_eq!(handle, b.handle);
             let q = e.quoted.as_ref();
             Some((
                 (
