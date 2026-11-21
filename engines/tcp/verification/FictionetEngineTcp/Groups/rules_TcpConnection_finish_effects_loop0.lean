@@ -7,18 +7,18 @@ public import FictionetProtoTcp.Groups.tcp_flags_ACK
 public import FictionetProtoTcp.Groups.tcp_flags_RST
 public import FictionetEngineTcp.Groups.control_Choice
 public import FictionetEngineTcp.Groups.types_Route
-public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.types_Outgoing
 public import FictionetEngineTcp.Groups.types_Error
-public import FictionetEngineTcp.Groups.send_Scoreboard
+public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.send_Sent
+public import FictionetEngineTcp.Groups.send_Scoreboard
 public import FictionetEngineTcp.Groups.send_SendBuffer
 public import FictionetEngineTcp.Groups.rules_Fx
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.rules_Before
 public import FictionetEngineTcp.Groups.rules_has
-public import FictionetEngineTcp.Groups.send_SentRing_slot
+public import FictionetEngineTcp.Groups.send_SentRing_scan_probe_loop
 public import FictionetEngineTcp.Groups.rules_TcpConnection_decorate_ack
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -35,6 +35,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::finish_effects]: loop 0:
