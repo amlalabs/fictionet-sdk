@@ -6,10 +6,11 @@ public import FictionetCore.Groups.pool_Pool
 public import FictionetEngineTcp.Groups.host_rows_Socket
 public import FictionetEngineTcp.Groups.host_index_Bucket
 public import FictionetEngineTcp.Groups.host_rows_Key
+public import FictionetEngineTcp.Groups.host_rows_Told
 public import FictionetEngineTcp.Groups.host_rows_Links
 public import FictionetEngineTcp.Groups.host_index_Index_link_path
 public import FictionetEngineTcp.Groups.host_rows_Links_unlinked
-public import FictionetEngineTcp.Groups.types_Report
+public import FictionetEngineTcp.Groups.host_upper_Info
 public import FictionetEngineTcp.Groups.host_rows_Line
 public import FictionetEngineTcp.Groups.host_rows_All_link
 @[expose] public section
@@ -57,7 +58,10 @@ def host.rows.Row.new
       next_sending := none,
       telling := false,
       next_telling := none,
-      retired := false
+      retired := false,
+      told := host.rows.Told.Waiting,
+      ready_told := 0#u64,
+      room_told := 0#u64
     }
 
 /-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, F, Clause3_Settings>}::insert]:

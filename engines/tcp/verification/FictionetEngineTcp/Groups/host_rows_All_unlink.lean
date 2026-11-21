@@ -7,7 +7,7 @@ public import FictionetEngineTcp.Groups.host_index_Bucket
 public import FictionetEngineTcp.Groups.host_rows_Links
 public import FictionetEngineTcp.Groups.host_rows_Links_unlinked
 public import FictionetEngineTcp.Groups.host_index_Index_unlink_path
-public import FictionetEngineTcp.Groups.types_Report
+public import FictionetEngineTcp.Groups.host_upper_Info
 public import FictionetEngineTcp.Groups.host_rows_All
 public import FictionetEngineTcp.Groups.host_rows_Line
 public import FictionetEngineTcp.Groups.host_timers_WIDTH

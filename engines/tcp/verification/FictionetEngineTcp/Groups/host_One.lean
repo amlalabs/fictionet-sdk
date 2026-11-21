@@ -16,7 +16,7 @@ public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.host_index_Bucket
 public import FictionetEngineTcp.Groups.host_rows_Links
 public import FictionetEngineTcp.Groups.types_Dscp
-public import FictionetEngineTcp.Groups.types_Report
+public import FictionetEngineTcp.Groups.host_upper_Info
 public import FictionetEngineTcp.Groups.host_rows_Line
 public import FictionetEngineTcp.Groups.host_due_at
 public import FictionetEngineTcp.Groups.host_timers_WIDTH
@@ -210,8 +210,8 @@ def host.Tcp.below
           let t3 := get_mut_back (some { row with engine := t2 })
           ok (t3, one1)
       ok (t1, o1, waiting1)
-  let (t1, c, t2, t3, i, w, f, f1, a, a1, a2, i1, o1, o2, o3, b, o4, o5, o6,
-    i2, a3, one1) ←
+  let (t1, c, t2, t3, i, w, f, f1, a, a1, a2, i1, o1, o2, o3, o4, b, o5, o6,
+    o7, i2, a3, a4, one1) ←
     if waiting
     then
       do
@@ -221,10 +221,10 @@ def host.Tcp.below
           coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
           corecloneCloneInst coreconvertAsRefXSliceBucketInst
           coreconvertAsMutXSliceBucketInst { self with rows := t } id now
-      let (o7, get_mut_back1) ←
+      let (o8, get_mut_back1) ←
         fictionet_corepoolPoolRRowHInst.get_mut self1.rows id
-      let (t4, o8) ←
-        match o7 with
+      let (t4, o9) ←
+        match o8 with
         | none => let t5 := get_mut_back1 none
                   ok (t5, one)
         | some row =>
@@ -237,15 +237,16 @@ def host.Tcp.below
           ok (t6, one2)
       ok (self1.ip, self1.config, self1.settings, t4, self1.index,
         self1.timers, self1.sending, self1.telling, self1.all, self1.isn_key,
-        self1.port_key, self1.next_ephemeral, self1.answer, self1.parked,
-        self1.report, self1.report_turn, self1.pending, self1.located,
-        self1.quiet_until, self1.now, self1.drops, o8)
+        self1.port_key, self1.next_ephemeral, self1.answer, self1.reply,
+        self1.parked, self1.report, self1.report_turn, self1.pending,
+        self1.located, self1.quiet_until, self1.now, self1.drops,
+        self1.refusals, o9)
     else
       ok (self.ip, self.config, self.settings, t, self.index, self.timers,
         self.sending, self.telling, self.all, self.isn_key, self.port_key,
-        self.next_ephemeral, self.answer, self.parked, self.report,
+        self.next_ephemeral, self.answer, self.reply, self.parked, self.report,
         self.report_turn, self.pending, self.located, self.quiet_until,
-        self.now, self.drops, one)
+        self.now, self.drops, self.refusals, one)
   let self1 ←
     host.Tcp.after fictionet_coreendpointsIpInst
       fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
@@ -266,21 +267,23 @@ def host.Tcp.below
         port_key := a2,
         next_ephemeral := i1,
         answer := o1,
-        parked := o2,
-        report := o3,
+        reply := o2,
+        parked := o3,
+        report := o4,
         report_turn := b,
-        pending := o4,
-        located := o5,
-        quiet_until := o6,
+        pending := o5,
+        located := o6,
+        quiet_until := o7,
         now := i2,
-        drops := a3
+        drops := a3,
+        refusals := a4
       } id
   let b1 := core.option.Option.is_none one1
   ok (b1, self1)
 
-/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, F, Clause3_Settings>}::above]:
+/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, F, Clause3_Settings>}::step_above]:
     Source: 'engines/tcp/src/host/mod.rs' -/
-def host.Tcp.above
+def host.Tcp.step_above
   {P : Type _} {R : Type _} {X : Type _} {H : Type _} {C : Type _} {B : Type _}
   {F : Type _} {Clause3_Settings : Type _} (fictionet_coreendpointsIpInst :
   fictionet_core.endpoints.Ip P) (fictionet_corepoolPoolRRowHInst :
@@ -318,8 +321,8 @@ def host.Tcp.above
           let t3 := get_mut_back (some { row with engine := t2 })
           ok (t3, one1)
       ok (t1, o1, waiting1)
-  let (t1, c, t2, t3, i, w, f, f1, a, a1, a2, i1, o1, o2, o3, b, o4, o5, o6,
-    i2, a3, one1) ←
+  let (t1, c, t2, t3, i, w, f, f1, a, a1, a2, i1, o1, o2, o3, o4, b, o5, o6,
+    o7, i2, a3, a4, one1) ←
     if waiting
     then
       do
@@ -329,10 +332,10 @@ def host.Tcp.above
           coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
           corecloneCloneInst coreconvertAsRefXSliceBucketInst
           coreconvertAsMutXSliceBucketInst { self with rows := t } id now
-      let (o7, get_mut_back1) ←
+      let (o8, get_mut_back1) ←
         fictionet_corepoolPoolRRowHInst.get_mut self1.rows id
-      let (t4, o8) ←
-        match o7 with
+      let (t4, o9) ←
+        match o8 with
         | none => let t5 := get_mut_back1 none
                   ok (t5, one)
         | some row =>
@@ -345,21 +348,19 @@ def host.Tcp.above
           ok (t6, one2)
       ok (self1.ip, self1.config, self1.settings, t4, self1.index,
         self1.timers, self1.sending, self1.telling, self1.all, self1.isn_key,
-        self1.port_key, self1.next_ephemeral, self1.answer, self1.parked,
-        self1.report, self1.report_turn, self1.pending, self1.located,
-        self1.quiet_until, self1.now, self1.drops, o8)
+        self1.port_key, self1.next_ephemeral, self1.answer, self1.reply,
+        self1.parked, self1.report, self1.report_turn, self1.pending,
+        self1.located, self1.quiet_until, self1.now, self1.drops,
+        self1.refusals, o9)
     else
       ok (self.ip, self.config, self.settings, t, self.index, self.timers,
         self.sending, self.telling, self.all, self.isn_key, self.port_key,
-        self.next_ephemeral, self.answer, self.parked, self.report,
+        self.next_ephemeral, self.answer, self.reply, self.parked, self.report,
         self.report_turn, self.pending, self.located, self.quiet_until,
-        self.now, self.drops, one)
-  let self1 ←
-    host.Tcp.after fictionet_coreendpointsIpInst
-      fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
-      coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      corecloneCloneInst coreconvertAsRefXSliceBucketInst
-      coreconvertAsMutXSliceBucketInst
+        self.now, self.drops, self.refusals, one)
+  match one1 with
+  | none =>
+    ok (none,
       {
         ip := t1,
         config := c,
@@ -374,17 +375,75 @@ def host.Tcp.above
         port_key := a2,
         next_ephemeral := i1,
         answer := o1,
-        parked := o2,
-        report := o3,
+        reply := o2,
+        parked := o3,
+        report := o4,
         report_turn := b,
-        pending := o4,
-        located := o5,
-        quiet_until := o6,
+        pending := o5,
+        located := o6,
+        quiet_until := o7,
         now := i2,
-        drops := a3
-      } id
-  match one1 with
-  | none => ok (none, self1)
-  | some d => ok (some d, self1)
+        drops := a3,
+        refusals := a4
+      })
+  | some d =>
+    ok (some d,
+      {
+        ip := t1,
+        config := c,
+        settings := t2,
+        rows := t3,
+        index := i,
+        timers := w,
+        sending := f,
+        telling := f1,
+        all := a,
+        isn_key := a1,
+        port_key := a2,
+        next_ephemeral := i1,
+        answer := o1,
+        reply := o2,
+        parked := o3,
+        report := o4,
+        report_turn := b,
+        pending := o5,
+        located := o6,
+        quiet_until := o7,
+        now := i2,
+        drops := a3,
+        refusals := a4
+      })
+
+/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, F, Clause3_Settings>}::above]:
+    Source: 'engines/tcp/src/host/mod.rs' -/
+def host.Tcp.above
+  {P : Type _} {R : Type _} {X : Type _} {H : Type _} {C : Type _} {B : Type _}
+  {F : Type _} {Clause3_Settings : Type _} (fictionet_coreendpointsIpInst :
+  fictionet_core.endpoints.Ip P) (fictionet_corepoolPoolRRowHInst :
+  fictionet_core.pool.Pool R (host.rows.Row C H) H) (coremarkerCopyInst :
+  core.marker.Copy H) (ConnectionInst : host.Connection C B F Clause3_Settings)
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (corecloneCloneInst : core.clone.Clone B) (coreconvertAsRefXSliceBucketInst :
+  core.convert.AsRef X (Slice (host.index.Bucket H)))
+  (coreconvertAsMutXSliceBucketInst : core.convert.AsMut X (Slice
+  (host.index.Bucket H))) (self : host.Tcp P R X H C B F Clause3_Settings)
+  (id : H) (now : fictionet_core.Time) (call : types.UserCall B F) :
+  Result ((Option (types.UserCall B F)) × (host.Tcp P R X H C B F
+    Clause3_Settings))
+  := do
+  let (back, self1) ←
+    host.Tcp.step_above fictionet_coreendpointsIpInst
+      fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
+      coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+      corecloneCloneInst coreconvertAsRefXSliceBucketInst
+      coreconvertAsMutXSliceBucketInst self id now call
+  let self2 ←
+    host.Tcp.after fictionet_coreendpointsIpInst
+      fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
+      coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+      corecloneCloneInst coreconvertAsRefXSliceBucketInst
+      coreconvertAsMutXSliceBucketInst self1 id
+  ok (back, self2)
 
 end fictionet_engine_tcp

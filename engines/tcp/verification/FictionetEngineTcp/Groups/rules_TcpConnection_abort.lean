@@ -19,7 +19,7 @@ public import FictionetEngineTcp.Groups.rules_message
 public import FictionetEngineTcp.Groups.types_Dscp_value
 public import FictionetEngineTcp.Groups.rules_TcpConnection_refuse
 public import FictionetEngineTcp.Groups.send_copy_in
-public import FictionetEngineTcp.Groups.rules_TcpConnection_urgent_query
+public import FictionetEngineTcp.Groups.TcpConnection_urgent_left
 public import FictionetEngineTcp.Groups.rules_TcpConnection_status
 public import FictionetEngineTcp.Groups.rules_TcpConnection_set_keep_alive
 public import FictionetEngineTcp.Groups.rules_TcpConnection_set_user_timeout

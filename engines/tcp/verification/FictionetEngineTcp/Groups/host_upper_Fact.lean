@@ -22,11 +22,11 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::host::Event]
-    Source: 'engines/tcp/src/host/mod.rs'
+/-- [fictionet_engine_tcp::host::upper::Fact]
+    Source: 'engines/tcp/src/host/upper.rs'
     Visibility: public -/
-structure host.Event (H : Type _) (F : Type _) where
-  slot : H
-  notice : types.ToUser F
+@[discriminant isize]
+inductive host.upper.Fact where
+| Report : types.Report → host.upper.Fact
 
 end fictionet_engine_tcp

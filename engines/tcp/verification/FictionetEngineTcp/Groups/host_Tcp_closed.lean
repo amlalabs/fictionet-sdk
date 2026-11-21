@@ -15,7 +15,7 @@ public import FictionetEngineTcp.Groups.host_rows_Key
 public import FictionetEngineTcp.Groups.host_rows_Links
 public import FictionetEngineTcp.Groups.host_index_Index_link_path
 public import FictionetEngineTcp.Groups.host_index_Index_unlink_path
-public import FictionetEngineTcp.Groups.types_Report
+public import FictionetEngineTcp.Groups.host_upper_Info
 public import FictionetEngineTcp.Groups.rules_reset_reply
 public import FictionetEngineTcp.Groups.types_SegmentIn
 public import FictionetEngineTcp.Groups.host_IpOutput

@@ -2878,16 +2878,7 @@ impl<
     /// RFC 9293 section 3.8.5 (MUST-33): how much urgent data remains to be
     /// read.
     fn urgent_query(&mut self) {
-        let t = &self.tcb;
-        // With no urgent pointer there is no urgent data; RCV.NXT counts
-        // the FIN, so it is not a pointer.
-        let left = match t.rcv_up {
-            Some(up) => {
-                let fin = if t.peer_fin { 1 } else { 0 };
-                sub0(up, t.rcv_next - fin - self.window.ready())
-            }
-            None => 0,
-        };
+        let left = self.urgent_left();
         self.report(Report::Urgent(left));
     }
 

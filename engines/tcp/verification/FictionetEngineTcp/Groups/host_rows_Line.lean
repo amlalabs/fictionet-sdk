@@ -2,11 +2,17 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.endpoints_Advice
+public import FictionetInterfaceStreams.Groups.Call
+public import FictionetInterfaceStreams.Groups.Event
+public import FictionetEngineTcp.Groups.host_rows_Socket
 public import FictionetEngineTcp.Groups.host_index_Index
-public import FictionetEngineTcp.Groups.types_Dscp
-public import FictionetEngineTcp.Groups.host_CallError
+public import FictionetEngineTcp.Groups.types_CallError
 public import FictionetEngineTcp.Groups.host_IpOutput
 public import FictionetEngineTcp.Groups.host_Config
+public import FictionetEngineTcp.Groups.host_upper_Answer
+public import FictionetEngineTcp.Groups.host_upper_Status
+public import FictionetEngineTcp.Groups.host_upper_Fact
+public import FictionetEngineTcp.Groups.host_upper_KeepAlive
 public import FictionetEngineTcp.Groups.host_timers_Wheel
 public import FictionetEngineTcp.Groups.host_rows_All
 @[expose] public section
@@ -62,8 +68,11 @@ structure host.Tcp (P : Type _) (R : Type _) (X : Type _) (H : Type _) (C :
   isn_key : Array Std.U8 32#usize
   port_key : Array Std.U8 32#usize
   next_ephemeral : Std.U32
-  answer : Option (host.Answer H F)
-  parked : Option (H × (types.UserCall B F))
+  answer : Option (fictionet_interface_streams.Event H host.rows.SocketPair F
+    host.upper.Status host.upper.Fact types.CallError)
+  reply : Option host.upper.Answer
+  parked : Option (H × (fictionet_interface_streams.Call B
+    host.upper.SendParams))
   report : Option (host.IpOutput B)
   report_turn : Bool
   pending : Option fictionet_core.endpoints.Advice
@@ -71,5 +80,6 @@ structure host.Tcp (P : Type _) (R : Type _) (X : Type _) (H : Type _) (C :
   quiet_until : Option Std.U64
   now : Std.U64
   drops : Array Std.U64 7#usize
+  refusals : Array Std.U64 10#usize
 
 end fictionet_engine_tcp
