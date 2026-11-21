@@ -2,21 +2,18 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.net_header_Address
-public import FictionetEngineIp.Groups.buffer_Buffer
+public import FictionetCore.Groups.pool_Packet
+public import FictionetInterfaceDatagrams.Groups.Passed
+public import FictionetInterfaceDatagrams.Groups.Up
+public import FictionetInterfacePackets.Groups.LinkCast
 public import FictionetEngineIp.Groups.config_List
-public import FictionetEngineIp.Groups.engine_Handle
-public import FictionetEngineIp.Groups.engine_IdStamps
+public import FictionetEngineIp.Groups.config_Local4
+public import FictionetEngineIp.Groups.engine_Ids
+public import FictionetEngineIp.Groups.engine_Ip_hand_up
 public import FictionetEngineIp.Groups.wire_byte_at
-public import FictionetEngineIp.Groups.engine_multicast6
-public import FictionetEngineIp.Groups.wire_be128
-public import FictionetEngineIp.Groups.receive6_Released
 public import FictionetEngineIp.Groups.walk6_error_limit6
-public import FictionetEngineIp.Groups.receive6_Ip_settle
-public import FictionetEngineIp.Groups.receive6_Ip_released_charge_loop
-public import FictionetEngineIp.Groups.receive6_Released_alone
-public import FictionetEngineIp.Groups.receive_icmp_checksum_ok_loop
+public import FictionetEngineIp.Groups.paths_Ip_path_entry
 public import FictionetEngineIp.Groups.receive6_Walking
-public import FictionetEngineIp.Groups.types_Links_is_full
 public import FictionetEngineIp.Groups.receive_Ip_may_report6
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -35,104 +32,114 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_ip
-/-- [fictionet_engine_ip::receive::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::spec_dest6]:
+/-- [fictionet_engine_ip::receive::{fictionet_engine_ip::engine::Ip<P, M, Clause0_Packet, Clause1_Up, Clause1_Down, Clause1_Reassemblies, Clause1_Fragments, Clause1_Routes, Clause1_Paths, Clause1_Failed, Clause1_Ids, Clause1_Sent, Clause1_Buckets>}::spec_dest6]:
     Source: 'engines/ip/src/receive.rs' -/
 def receive.Ip.spec_dest6
-  {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
-  Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
-  (self : engine.Ip B Q S F H) (destination : Std.U128) :
+  {P : Type _} {M : Type _} {Clause0_Packet : Type _} {Clause1_Up : Type _}
+  {Clause1_Down : Type _} {Clause1_Reassemblies : Type _} {Clause1_Fragments :
+  Type _} {Clause1_Routes : Type _} {Clause1_Paths : Type _} {Clause1_Failed :
+  Type _} {Clause1_Ids : Type _} {Clause1_Sent : Type _} {Clause1_Buckets :
+  Type _} (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets P
+  Clause0_Packet) (engineMemoryInst : engine.Memory M Clause0_Packet Clause1_Up
+  Clause1_Down Clause1_Reassemblies Clause1_Fragments Clause1_Routes
+  Clause1_Paths Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets)
+  (destination : Std.U128) :
   Result (Option fictionet_core.net.header.Address)
   := do
-  let b ← engine.multicast6 destination
-  if b
-  then
-    let i ← config.List.count core.marker.CopyU128 self.config.own6
-    if i = 0#usize
-    then ok none
-    else
-      let i1 ← Array.index_usize self.config.own6.items 0#usize
-      ok (some (fictionet_core.net.header.Address.V6 i1))
-  else ok (some (fictionet_core.net.header.Address.V6 destination))
+  ok (some (fictionet_core.net.header.Address.V6 destination))
 
-/-- [fictionet_engine_ip::receive6::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::dispatch6]:
+/-- [fictionet_engine_ip::receive6::{fictionet_engine_ip::engine::Ip<P, M, Clause0_Packet, Clause1_Up, Clause1_Down, Clause1_Reassemblies, Clause1_Fragments, Clause1_Routes, Clause1_Paths, Clause1_Failed, Clause1_Ids, Clause1_Sent, Clause1_Buckets>}::dispatch6]:
     Source: 'engines/ip/src/receive6.rs' -/
 def receive6.Ip.dispatch6
-  {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
-  Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
-  (self : engine.Ip B Q S F H) (packet : B) («at» : receive6.Walking)
-  (protocol : Std.U8) (position : Std.Usize) (released : receive6.Released S) :
-  Result (Bool × (engine.Ip B Q S F H))
+  {P : Type _} {M : Type _} {Clause0_Packet : Type _} {Clause1_Up : Type _}
+  {Clause1_Down : Type _} {Clause1_Reassemblies : Type _} {Clause1_Fragments :
+  Type _} {Clause1_Routes : Type _} {Clause1_Paths : Type _} {Clause1_Failed :
+  Type _} {Clause1_Ids : Type _} {Clause1_Sent : Type _} {Clause1_Buckets :
+  Type _} (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets P
+  Clause0_Packet) (engineMemoryInst : engine.Memory M Clause0_Packet Clause1_Up
+  Clause1_Down Clause1_Reassemblies Clause1_Fragments Clause1_Routes
+  Clause1_Paths Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets)
+  (self : engine.Ip P M Clause0_Packet Clause1_Up Clause1_Down
+  Clause1_Reassemblies Clause1_Fragments Clause1_Routes Clause1_Paths
+  Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets)
+  (packet : Clause0_Packet) («at» : receive6.Walking) (protocol : Std.U8)
+  (position : Std.Usize) :
+  Result (engine.Ip P M Clause0_Packet Clause1_Up Clause1_Down
+    Clause1_Reassemblies Clause1_Fragments Clause1_Routes Clause1_Paths
+    Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets)
   := do
-  let p ← bufferBufferInst.coreconvertAsRefSelfSliceU8Inst.as_ref packet
+  let p ←
+    fictionet_corepoolPacketsInst.PacketInst.coreconvertAsRefSelfSliceU8Inst.as_ref
+      packet
   let source ← wire.be128 p 8#usize
   let destination ← wire.be128 p 24#usize
-  let spec ← receive.Ip.spec_dest6 bufferBufferInst self destination
-  let t ← bufferBufferInst.corecloneCloneInst.clone packet
   if protocol = 58#u8
   then
-    let i ← wire.byte_at p 7#usize
-    receive6.Ip.control6 bufferBufferInst self
+    let i ← Slice.index_usize p 7#usize
+    let o ←
+      receive.Ip.spec_dest6 fictionet_corepoolPacketsInst engineMemoryInst
+        destination
+    receive6.Ip.icmp6 fictionet_corepoolPacketsInst engineMemoryInst self
+      packet
       {
         source := (fictionet_core.net.header.Address.V6 source),
         destination := (fictionet_core.net.header.Address.V6 destination),
         hop_limit := i,
         fragment_header := «at».fragmented,
-        spec_dest := spec,
-        header :=
-          { buf := t, span := { start := 0#usize, «end» := position } },
-        bytes :=
-          { buf := t, span := { start := position, «end» := «at».limit } }
-      } source destination released
+        header := { start := 0#usize, «end» := position },
+        spec_dest := o,
+        bytes := { start := position, «end» := «at».limit }
+      } source destination
   else
     let i ← walk6.error_limit6 p «at».limit
     let reportable ←
-      receive.Ip.may_report6 bufferBufferInst self p i «at».group false
-    if (protocol = 50#u8) || (protocol = 51#u8)
-    then
-      receive6.Ip.emit_released bufferBufferInst self (engine.Output.Ipsec
-        {
-          source := (fictionet_core.net.header.Address.V6 source),
-          destination := (fictionet_core.net.header.Address.V6 destination),
-          protocol,
-          spec_dest := spec,
-          reportable,
-          header :=
-            { buf := t, span := { start := 0#usize, «end» := position } },
-          payload :=
-            { buf := t, span := { start := position, «end» := «at».limit }
-            },
-          invoking :=
-            {
-              buf := packet,
-              span := { start := 0#usize, «end» := «at».limit }
-            }
-        }) released
-    else
-      let (lent, self1) ← receive6.Ip.lend bufferBufferInst self released
-      let i1 ← receive6.Released.alone released
-      let (taken, self2) ←
-        receive.Ip.deliver bufferBufferInst self1
+      receive.Ip.may_report6 fictionet_corepoolPacketsInst engineMemoryInst
+        self p i «at».group false
+    let o ←
+      receive.Ip.spec_dest6 fictionet_corepoolPacketsInst engineMemoryInst
+        destination
+    let i1 ← Slice.index_usize p 0#usize
+    let i2 ← lift (i1 &&& 15#u8)
+    let i3 ← i2 <<< 4#i32
+    let i4 ← Slice.index_usize p 1#usize
+    let i5 ← i4 >>> 4#i32
+    let i6 ← lift (i3 ||| i5)
+    let lc ←
+      if «at».group
+      then ok fictionet_interface_packets.LinkCast.Multicast
+      else ok fictionet_interface_packets.LinkCast.Unicast
+    let b ← config.ListU128.has self.config.anycast6 source
+    engine.Ip.hand_up fictionet_corepoolPacketsInst engineMemoryInst self
+      (fictionet_interface_datagrams.Up.Datagram
+      {
+        protocol,
+        packet,
+        received :=
           {
-            source := (fictionet_core.net.header.Address.V6 source),
-            destination := (fictionet_core.net.header.Address.V6 destination),
-            protocol,
-            spec_dest := spec,
-            reportable,
-            header :=
-              { buf := t, span := { start := 0#usize, «end» := position } },
-            payload :=
+            datagram :=
               {
-                buf := t,
-                span := { start := position, «end» := «at».limit }
+                source := (fictionet_core.net.header.Address.V6 source),
+                destination :=
+                  (fictionet_core.net.header.Address.V6 destination),
+                specific_destination := o,
+                bytes := { start := position, «end» := «at».limit },
+                options :=
+                  (fictionet_interface_datagrams.Passed.Ipv6
+                    { start := 40#usize, «end» := position }),
+                tos := i6,
+                reply_allowed := reportable,
+                directed_broadcast := false
               },
-            invoking :=
+            facts :=
               {
-                buf := packet,
-                span := { start := 0#usize, «end» := «at».limit }
+                interface_addresses := (),
+                link := lc,
+                source_directed_broadcast := false,
+                from_outside := true,
+                source_anycast := b
               }
-          } i1
-      let self3 ←
-        receive6.Ip.settle bufferBufferInst self2 taken lent released
-      ok (taken, self3)
+          },
+        invoking := { start := 0#usize, «end» := «at».limit }
+      })
 
 end fictionet_engine_ip

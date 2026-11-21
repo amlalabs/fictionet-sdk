@@ -21,6 +21,9 @@
 //! a neighbor ([`Confirm`]), advice that delivery to a neighbor is failing
 //! ([`DeliveryProblem`]), and an address to install or withdraw
 //! ([`AddressRequest`]).
+//!
+//! [`FromLink`] is everything that crosses up, one item at a time, and
+//! [`ToLink`] everything IP gives down.
 
 pub use fictionet_core::net::Address;
 
@@ -29,7 +32,7 @@ pub use fictionet_core::net::Address;
 /// unicast, broadcast, or multicast" (RFC 1812 section 3.2).
 ///
 /// The link's own codec classifies it.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LinkCast {
     /// `unicast`: to an individual address.
     Unicast,
@@ -44,7 +47,7 @@ pub enum LinkCast {
 /// resolved (RFC 1122 2.3.2.1, RFC 4861 7.3.3).
 ///
 /// The route cache may have changed since the packet was queued.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LinkFailure {
     /// `source`: the failed packet's source.
     pub source: Address,
@@ -230,4 +233,38 @@ impl<A: Copy, C: Copy> Clone for Packet6<A, C> {
     fn clone(&self) -> Self {
         *self
     }
+}
+
+/// One item the link hands IP.
+///
+/// A received packet or a failed transmission (`StackBoundary.IpInput`), what became of an address IP installed
+/// (`StackBoundary.AddressReport`), or a packet whose next hop could not be
+/// resolved (`StackBoundary.AddressUnreachable`). A received packet's octets
+/// are a `B`; a packet handed back is a `W`, as IP gave it to the link.
+#[derive(Clone, Copy, Debug)]
+pub enum FromLink<B, W = B> {
+    /// A packet or a failure.
+    Input(IpInput<B>),
+    /// The state of an address IP installed.
+    Address(AddressReport),
+    /// A packet the link could not send.
+    Unreachable(AddressUnreachable<W>),
+}
+
+/// One item IP gives the link.
+///
+/// A datagram with its next hop and TOS (`StackBoundary.Frame`), an address to install or withdraw
+/// (`StackBoundary.AddressRequest`), higher-layer advice that delivery to a
+/// neighbor is failing (`StackBoundary.DeliveryProblem`), or that it is
+/// reachable (`StackBoundary.Confirm`).
+#[derive(Clone, Copy, Debug)]
+pub enum ToLink<B> {
+    /// A datagram to send.
+    Frame(Frame<B>),
+    /// An address change.
+    Address(AddressRequest),
+    /// Delivery to a neighbor is failing.
+    Problem(DeliveryProblem),
+    /// A neighbor is reachable.
+    Confirm(Confirm),
 }

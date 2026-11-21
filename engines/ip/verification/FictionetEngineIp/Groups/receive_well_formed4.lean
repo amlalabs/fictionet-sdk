@@ -2,19 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.checksum_complement
-public import FictionetCore.Groups.net_header_Address
-public import FictionetEngineIp.Groups.buffer_Buffer
-public import FictionetEngineIp.Groups.types_Held
-public import FictionetEngineIp.Groups.engine_Handle
-public import FictionetEngineIp.Groups.types_LinkCast
-public import FictionetEngineIp.Groups.engine_IdStamps
-public import FictionetEngineIp.Groups.types_Held_bytes
-public import FictionetEngineIp.Groups.types_Links_get
-public import FictionetEngineIp.Groups.engine_Ip_delivered_at
-public import FictionetEngineIp.Groups.wire_field
 public import FictionetEngineIp.Groups.wire_be16
-public import FictionetEngineIp.Groups.engine_Ip_delivered_charge
-public import FictionetEngineIp.Groups.types_LinkCast_Insts_CoreCmpPartialEqLinkCast_eq
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -68,62 +56,5 @@ def receive.well_formed4
             if i6 != 0#u16
             then ok none
             else ok (some (ihl, total))
-
-/-- [fictionet_engine_ip::receive::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::unreachable_ok4]:
-    Source: 'engines/ip/src/receive.rs' -/
-def receive.Ip.unreachable_ok4
-  {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
-  Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
-  (self : engine.Ip B Q S F H) (d : engine.Delivery B) (link : types.LinkCast)
-  :
-  Result Bool
-  := do
-  let b ← fictionet_core.endpoints.Address.is_v6 d.source
-  if b
-  then ok false
-  else
-    let p ←
-      types.Held.bytes bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
-        d.invoking
-    let o ← receive.well_formed4 p
-    match o with
-    | none => ok false
-    | some lengths =>
-      let (_, i) := lengths
-      let i1 := Slice.len p
-      if i != i1
-      then ok false
-      else
-        let i2 ← wire.be32 p 12#usize
-        let i3 ← wire.be32 p 16#usize
-        receive.Ip.addressed4 bufferBufferInst self i2 i3 link
-
-/-- [fictionet_engine_ip::receive::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::row_unreachable_ok4]:
-    Source: 'engines/ip/src/receive.rs' -/
-def receive.Ip.row_unreachable_ok4
-  {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
-  Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
-  (self : engine.Ip B Q S F H) (row : Std.Usize) (link : types.LinkCast) :
-  Result Bool
-  := do
-  let o ← types.Links.get self.delivered row
-  match o with
-  | none => ok false
-  | some d => receive.Ip.unreachable_ok4 bufferBufferInst self d link
-
-/-- [fictionet_engine_ip::receive::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::port_unreachable4]:
-    Source: 'engines/ip/src/receive.rs' -/
-def receive.Ip.port_unreachable4
-  {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
-  Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
-  (self : engine.Ip B Q S F H) (handle : engine.Handle) (link : types.LinkCast)
-  :
-  Result (Bool × (engine.Ip B Q S F H))
-  := do
-  let row ← engine.Ip.delivered_at bufferBufferInst self handle
-  let b ← receive.Ip.row_unreachable_ok4 bufferBufferInst self row link
-  if b
-  then receive.Ip.port_unreachable bufferBufferInst self row false
-  else ok (false, self)
 
 end fictionet_engine_ip

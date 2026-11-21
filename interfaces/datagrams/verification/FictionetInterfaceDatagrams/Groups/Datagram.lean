@@ -22,12 +22,12 @@ namespace fictionet_interface_datagrams
 /-- [fictionet_interface_datagrams::Datagram]
     Source: 'interfaces/datagrams/src/lib.rs'
     Visibility: public -/
-structure Datagram (A : Type _) (B : Type _) (S : Type _) where
+structure Datagram (A : Type _) (B : Type _) (S : Type _) (O : Type _) where
   source : A
   destination : A
   specific_destination : S
   bytes : B
-  options : B
+  options : O
   tos : Std.U8
   reply_allowed : Bool
   directed_broadcast : Bool

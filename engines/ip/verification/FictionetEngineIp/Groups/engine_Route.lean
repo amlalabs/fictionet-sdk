@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.net_header_Address
-public import FictionetCore.Groups.net_header_Address_Insts_CoreCmpPartialEqAddress_eq
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -27,75 +26,5 @@ structure engine.Route where
   destination : fictionet_core.net.header.Address
   tos : Std.U8
   gateway : fictionet_core.net.header.Address
-
-/-- [fictionet_engine_ip::engine::{impl core::clone::Clone for fictionet_engine_ip::engine::Route}::clone]:
-    Source: 'engines/ip/src/engine.rs'
-    Visibility: public -/
-def engine.Route.Insts.CoreCloneClone.clone
-  (self : engine.Route) : Result engine.Route := do
-  ok self
-
-/-- Trait implementation: [fictionet_engine_ip::engine::{impl core::clone::Clone for fictionet_engine_ip::engine::Route}]
-    Source: 'engines/ip/src/engine.rs' -/
-@[reducible]
-def engine.Route.Insts.CoreCloneClone : core.clone.Clone engine.Route := {
-  clone := engine.Route.Insts.CoreCloneClone.clone
-}
-
-/-- Trait implementation: [fictionet_engine_ip::engine::{impl core::marker::Copy for fictionet_engine_ip::engine::Route}]
-    Source: 'engines/ip/src/engine.rs' -/
-@[reducible]
-def engine.Route.Insts.CoreMarkerCopy : core.marker.Copy engine.Route := {
-  cloneInst := engine.Route.Insts.CoreCloneClone
-}
-
-/-- Trait implementation: [fictionet_engine_ip::engine::{impl core::marker::StructuralPartialEq for fictionet_engine_ip::engine::Route}]
-    Source: 'engines/ip/src/engine.rs' -/
-@[reducible]
-def engine.Route.Insts.CoreMarkerStructuralPartialEq :
-  core.marker.StructuralPartialEq engine.Route := {
-}
-
-/-- [fictionet_engine_ip::engine::{impl core::cmp::PartialEq<fictionet_engine_ip::engine::Route> for fictionet_engine_ip::engine::Route}::eq]:
-    Source: 'engines/ip/src/engine.rs'
-    Visibility: public -/
-def engine.Route.Insts.CoreCmpPartialEqRoute.eq
-  (self : engine.Route) (other : engine.Route) : Result Bool := do
-  if self.tos = other.tos
-  then
-    let b ←
-      fictionet_core.net.header.Address.Insts.CoreCmpPartialEqAddress.eq
-        self.destination other.destination
-    if b
-    then
-      fictionet_core.net.header.Address.Insts.CoreCmpPartialEqAddress.eq
-        self.gateway other.gateway
-    else ok false
-  else ok false
-
-/-- Trait implementation: [fictionet_engine_ip::engine::{impl core::cmp::PartialEq<fictionet_engine_ip::engine::Route> for fictionet_engine_ip::engine::Route}]
-    Source: 'engines/ip/src/engine.rs' -/
-@[reducible]
-impl_def engine.Route.Insts.CoreCmpPartialEqRoute : core.cmp.PartialEq
-  engine.Route engine.Route := {
-  eq := engine.Route.Insts.CoreCmpPartialEqRoute.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    engine.Route.Insts.CoreCmpPartialEqRoute
-}
-
-/-- [fictionet_engine_ip::engine::{impl core::cmp::Eq for fictionet_engine_ip::engine::Route}::assert_fields_are_eq]:
-    Source: 'engines/ip/src/engine.rs'
-    Visibility: public -/
-def engine.Route.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : engine.Route) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_engine_ip::engine::{impl core::cmp::Eq for fictionet_engine_ip::engine::Route}]
-    Source: 'engines/ip/src/engine.rs' -/
-@[reducible]
-def engine.Route.Insts.CoreCmpEq : core.cmp.Eq engine.Route := {
-  partialEqInst := engine.Route.Insts.CoreCmpPartialEqRoute
-  assert_fields_are_eq := engine.Route.Insts.CoreCmpEq.assert_fields_are_eq
-}
 
 end fictionet_engine_ip

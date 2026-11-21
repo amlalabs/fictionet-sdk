@@ -1,10 +1,10 @@
 //! IPv4 options at a host (RFC 791 3.1; RFC 1122 3.2.1.8, 3.2.2.5, 3.3.5).
 //!
 //! `h` is a received header of `ihl` octets whose options area is
-//! `h[20..ihl]`. The checks read the header in place; stamping writes the
-//! changed octets into a draft that already holds the header.
+//! `h[20..ihl]`. The checks read the header in place.
 
-use crate::buffer::Buffer;
+use fictionet_interface_datagrams::Options4;
+
 use crate::wire::byte_at;
 
 /// The first rule of a Record Route or Source Route option at `at` of
@@ -167,26 +167,6 @@ pub(crate) fn route_open4(h: &[u8], ihl: usize) -> bool {
     open
 }
 
-/// Whether the option at `at` is a Timestamp this host stamps
-/// (`IpSpec.stampArea`): with no address of its own on the interface, only
-/// flag 0, which records none.
-fn stamped_here(h: &[u8], at: usize, me: bool) -> bool {
-    let flag = byte_at(h, at + 3) % 16;
-    (byte_at(h, at) == 68) & (me | (flag == 0))
-}
-
-/// Whether stamping changes any option: some option is one this host
-/// stamps (an unchanged header is handed on as it arrived).
-pub(crate) fn stamps4(h: &[u8], ihl: usize, me: bool) -> bool {
-    let mut at = 20;
-    let mut any = false;
-    while at < ihl {
-        any |= stamped_here(h, at, me);
-        at = option_end(h, ihl, at);
-    }
-    any
-}
-
 /// The four octets of a timestamp: the permitted nonstandard value with the
 /// high bit set (RFC 791 3.1), milliseconds of the engine's clock.
 fn stamp_octets(now: u64) -> [u8; 4] {
@@ -201,71 +181,6 @@ fn octets(value: u32) -> [u8; 4] {
         (value >> 8) as u8,
         value as u8,
     ]
-}
-
-/// Writes the one octet `value` into `draft` at `at`.
-fn write_octet<B: Buffer>(draft: &mut B::Draft, at: usize, value: u8) {
-    let one = [value];
-    B::write(draft, at, &one[..1]);
-}
-
-/// `IpSpec.reflectOption4` of the Timestamp at `at`, written into `draft`.
-fn stamp_one<B: Buffer>(draft: &mut B::Draft, h: &[u8], at: usize, now: u64, me: u32) {
-    let len = byte_at(h, at + 1) as usize;
-    let pointer = byte_at(h, at + 2) as usize;
-    let flags = byte_at(h, at + 3);
-    let flag = flags % 16;
-    let stamp = stamp_octets(now);
-    let source = octets(me);
-    if len < pointer {
-        let overflow = flags / 16;
-        if overflow < 15 {
-            write_octet::<B>(draft, at + 3, (overflow + 1) * 16 + flag);
-        }
-        return;
-    }
-    if (flag == 0) & (pointer + 3 <= len) {
-        B::write(draft, at + pointer - 1, &stamp[..4]);
-        write_octet::<B>(draft, at + 2, (pointer + 4) as u8);
-        return;
-    }
-    if (flag == 1) & (pointer + 7 <= len) {
-        B::write(draft, at + pointer - 1, &source[..4]);
-        B::write(draft, at + pointer + 3, &stamp[..4]);
-        write_octet::<B>(draft, at + 2, (pointer + 8) as u8);
-        return;
-    }
-    if (flag == 3) & (pointer + 7 <= len) {
-        let named = crate::wire::be32(h, at + pointer - 1);
-        if named == me {
-            B::write(draft, at + pointer + 3, &stamp[..4]);
-            write_octet::<B>(draft, at + 2, (pointer + 8) as u8);
-        }
-    }
-}
-
-/// `IpSpec.stampHeader4`: every Timestamp this host stamps, stamped at
-/// `now` with `me` (when it has one) as its address, written into `draft`,
-/// which holds the header.
-pub(crate) fn stamp4<B: Buffer>(
-    draft: &mut B::Draft,
-    h: &[u8],
-    ihl: usize,
-    now: u64,
-    me: Option<u32>,
-) {
-    let mine = me.is_some();
-    let address = match me {
-        Some(a) => a,
-        None => 0,
-    };
-    let mut at = 20;
-    while at < ihl {
-        if stamped_here(h, at, mine) {
-            stamp_one::<B>(draft, h, at, now, address);
-        }
-        at = option_end(h, ihl, at);
-    }
 }
 
 /// The kinds that appear at most once (`Ipv4Option.onceKind`), one bit each:
@@ -474,142 +389,31 @@ pub(crate) fn put_options4(out: &mut [u8; 72], asked: &[u8], now: u64, me: u32) 
     end
 }
 
-/// The first option of kind `kind` in the options area `h[20..end]`, as
-/// its offset and length (`(options4 h).find?`), or none.
-pub(crate) fn find_option4(h: &[u8], end: usize, kind: u8) -> Option<(usize, usize)> {
+/// The options IP passes up with a received datagram whose options area
+/// is `h[20..ihl]` (`passedOptions4`): every option except No Operation and
+/// End of Option List, in order, each as received (RFC 1122 3.2.1.8: "All
+/// IP options (except NOP or END-OF-LIST) received in datagrams MUST be
+/// passed to the transport layer"). The area is sound (`options_fault4`
+/// found nothing).
+pub(crate) fn passed_options4(h: &[u8], ihl: usize) -> Options4 {
+    let mut out = Options4::NONE;
+    let mut len = 0usize;
     let mut at = 20;
-    let mut found = None;
-    while at < end {
-        if found.is_none() & (byte_at(h, at) == kind) {
-            found = Some((at, byte_at(h, at + 1) as usize));
-        }
-        at = option_end(h, end, at);
-    }
-    found
-}
-
-/// The options of an Echo Reply being built, at most 40 octets.
-pub(crate) struct Reflected {
-    pub bytes: [u8; 40],
-    pub len: usize,
-}
-
-impl Reflected {
-    /// Appends `value`; an area already full takes nothing more.
-    fn push(&mut self, value: u8) {
-        if self.len < 40 {
-            self.bytes[self.len] = value;
-            self.len += 1;
-        }
-    }
-
-    /// Appends the four octets of `value`.
-    fn push32(&mut self, value: u32) {
-        let o = octets(value);
-        self.push(o[0]);
-        self.push(o[1]);
-        self.push(o[2]);
-        self.push(o[3]);
-    }
-
-    /// Appends the `len` octets of `h` from `at`.
-    fn copy(&mut self, h: &[u8], at: usize, len: usize) {
-        let mut k = 0;
-        while k < len {
-            self.push(byte_at(h, at + k));
-            k += 1;
-        }
-    }
-}
-
-/// The first source route of the options area `h[20..end]`, Loose or
-/// Strict, as its offset and length (`(options4 h).find? sourceRoute`).
-fn first_route4(h: &[u8], end: usize) -> Option<(usize, usize)> {
-    let loose = find_option4(h, end, 131);
-    let strict = find_option4(h, end, 137);
-    match (loose, strict) {
-        (Some(l), Some(s)) => {
-            if l.0 < s.0 {
-                Some(l)
-            } else {
-                Some(s)
-            }
-        }
-        (Some(l), None) => Some(l),
-        (None, s) => s,
-    }
-}
-
-/// `IpSpec.returnRoute4` and `returnRouteBytes4` of the source route of
-/// `len` octets at `at` in `h`, from `sender`: the recorded gateways without
-/// a leading `sender`, reversed. The first becomes the reply's destination
-/// (returned); the option, written into `out`, holds the rest and then
-/// `sender`. With no gateway the reply goes to `sender` and the option is
-/// empty (length 3, pointer 4).
-fn return_route4(h: &[u8], at: usize, len: usize, sender: u32, out: &mut Reflected) -> u32 {
-    let count = if len >= 3 { (len - 3) / 4 } else { 0 };
-    let skip = if (count > 0) & (crate::wire::be32(h, at + 3) == sender) {
-        1
-    } else {
-        0
-    };
-    let kind = byte_at(h, at);
-    if count == skip {
-        out.push(kind);
-        out.push(3);
-        out.push(4);
-        return sender;
-    }
-    let gateways = count - skip;
-    out.push(kind);
-    out.push((3 + 4 * gateways) as u8);
-    out.push(4);
-    // Gateways `skip .. count`, reversed; the last recorded is the first hop.
-    let mut k = count - 1;
-    while k > skip {
-        out.push32(crate::wire::be32(h, at + 3 + 4 * (k - 1)));
-        k -= 1;
-    }
-    out.push32(sender);
-    crate::wire::be32(h, at + 3 + 4 * (count - 1))
-}
-
-/// `IpSpec.echoOptions4` and the destination of `IpSpec.echoReply4`: the
-/// options of an Echo Reply to the request whose (stamped) header is `h`,
-/// from `sender`, answered by `me`. The return route of the first
-/// source route, the first Record Route with `me` recorded
-/// (`reflectOption4`), and the first Timestamp as it stands.
-pub(crate) fn echo_options4(h: &[u8], sender: u32, me: u32) -> (Reflected, u32) {
-    let end = h.len();
-    let mut out = Reflected {
-        bytes: [0u8; 40],
-        len: 0,
-    };
-    let destination = match first_route4(h, end) {
-        Some((at, len)) => return_route4(h, at, len, sender, &mut out),
-        None => sender,
-    };
-    if let Some((at, len)) = find_option4(h, end, 7) {
-        let start = out.len;
-        out.copy(h, at, len);
-        let pointer = byte_at(h, at + 2) as usize;
-        if pointer + 3 <= len {
-            let o = octets(me);
-            let mut k = 0;
-            while k < 4 {
-                let i = start + pointer - 1 + k;
-                if i < 40 {
-                    out.bytes[i] = o[k];
+    while at < ihl {
+        let kind = byte_at(h, at);
+        let next = option_end(h, ihl, at);
+        if (kind != 0) & (kind != 1) {
+            let mut k = at;
+            while k < next {
+                if len < 40 {
+                    out.octets[len] = byte_at(h, k);
+                    len += 1;
                 }
                 k += 1;
             }
-            if start + 2 < 40 {
-                out.bytes[start + 2] = (pointer + 4) as u8;
-            }
         }
+        at = next;
     }
-    if let Some((at, len)) = find_option4(h, end, 68) {
-        out.copy(h, at, len);
-    }
-    (out, destination)
+    out.len = len as u8;
+    out
 }

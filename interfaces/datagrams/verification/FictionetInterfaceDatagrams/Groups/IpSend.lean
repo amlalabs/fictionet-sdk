@@ -22,14 +22,14 @@ namespace fictionet_interface_datagrams
 /-- [fictionet_interface_datagrams::IpSend]
     Source: 'interfaces/datagrams/src/lib.rs'
     Visibility: public -/
-structure IpSend (B : Type _) where
+structure IpSend (B : Type _) (O : Type _) where
   source : fictionet_core.net.header.Address
   destination : fictionet_core.net.header.Address
   protocol : Std.U8
   tos : Std.U8
   hop_limit : Option Std.U8
   dont_fragment : Bool
-  options : B
+  options : O
   payload : B
   receiver_limit : Option Std.U32
   initializing : Bool
