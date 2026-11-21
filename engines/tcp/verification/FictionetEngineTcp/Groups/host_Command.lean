@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.endpoints_Advice
 public import FictionetCore.Groups.net_header_Address
 public import FictionetEngineTcp.Groups.host_rows_Socket
-public import FictionetEngineTcp.Groups.types_UserCall
+public import FictionetEngineTcp.Groups.types_Dscp
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

@@ -214,6 +214,31 @@ pub enum Threshold {
     Elapsed(u64),
 }
 
+/// RFC 2474 section 3, RFC 3260 section 4: a Differentiated Services
+/// codepoint, the six bits of the DS field. RFC 9293 section 3.9.1.9
+/// (MUST-48): the application specifies the Differentiated Services field
+/// of the segments a connection sends; a value of six bits or fewer is the
+/// only one the field can hold, so no other can be made.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Dscp(u8);
+
+impl Dscp {
+    /// The default codepoint (RFC 2474 section 4.1).
+    pub const DEFAULT: Self = Self(0);
+
+    /// The codepoint `value`, or `None` when it does not fit in six bits.
+    #[must_use]
+    pub const fn new(value: u8) -> Option<Self> {
+        if value < 64 { Some(Self(value)) } else { None }
+    }
+
+    /// Its six bits.
+    #[must_use]
+    pub const fn value(self) -> u8 {
+        self.0
+    }
+}
+
 /// The most interface MTUs one report carries.
 pub const MAX_MTUS: usize = 8;
 
@@ -300,11 +325,9 @@ pub enum ToUser<R> {
 /// RFC 9293 sections 3.8.6.2.2, 3.9.1.9, 3.9.2 and 3.9.2.1: the IP fields
 /// and receive-buffer values of one sent segment, `rfc/tcp`'s `SendMore`.
 /// `rcv_buff` is RCV.BUFF and `rcv_user` RCV.USER when it was sent; the
-/// receive buffer is below `2^32` octets (`TcpConnection::new`). The local
-/// address, the same on every segment of the connection (MUST-45), is the
-/// connection's (`TcpConnection::local_address`) rather than a copy in each
-/// segment: an `Address` here would double the size of every queued
-/// request.
+/// receive buffer is below `2^32` octets (`TcpConnection::new`).
+/// `local_address` is the local IP address TCP hands IP for the segment
+/// (RFC 9293 section 3.9.1.1, MUST-44 and MUST-45).
 #[derive(Copy, Debug)]
 pub struct SendMore {
     pub diffserv: u8,
@@ -312,6 +335,7 @@ pub struct SendMore {
     pub source_route: Option<Route>,
     pub rcv_buff: u32,
     pub rcv_user: u32,
+    pub local_address: Address,
 }
 
 /// What TCP gives IP, `rfc/tcp`'s `ToIp`, with the segment decoded: the
@@ -365,7 +389,7 @@ pub enum UserCall<B, R> {
         idle: u64,
     },
     SetReports(bool),
-    SetDiffserv(u8),
+    SetDiffserv(Dscp),
     SetTtl(u8),
     Status,
     UrgentQuery,

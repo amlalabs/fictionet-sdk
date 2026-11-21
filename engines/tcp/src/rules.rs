@@ -480,6 +480,7 @@ impl<
     pub(crate) fn flush(&mut self, state: State) {
         let t = &mut self.tcb;
         t.state = state;
+        t.source_wait = false;
         t.close_queued = false;
         t.fin_seq = None;
         t.peer_fin = false;
@@ -2451,7 +2452,7 @@ impl<
                 false
             }
             UserCall::SetDiffserv(value) => {
-                self.tcb.diffserv = value;
+                self.tcb.diffserv = value.value();
                 false
             }
             UserCall::SetTtl(value) => {
@@ -2555,8 +2556,18 @@ impl<
                 self.tcb.source_route = Some(r);
                 self.tcb.route_from_user = true;
             }
-            let iss = self.draw_iss();
-            self.start_syn(iss, false);
+            if self.tcb.local_address.is_none() {
+                // RFC 9293 section 3.9.1.1 (MUST-44): "the TCP
+                // implementation MUST ask the IP layer to select a local IP
+                // address before sending the (first) SYN". The connection
+                // is in SYN-SENT; the SYN goes when IP's selection comes
+                // (`FromIp::SourceSelected`).
+                syn_state(&mut self.tcb, false);
+                self.tcb.source_wait = true;
+            } else {
+                let iss = self.draw_iss();
+                self.start_syn(iss, false);
+            }
         } else {
             self.refuse(CallError::ConnectionAlreadyExists);
         }
@@ -2788,7 +2799,14 @@ impl<
                 false
             }
             FromIp::SourceSelected(address) => {
-                self.tcb.local_address = Some(address);
+                // MUST-45: once a segment has been sent or received, the
+                // connection keeps its local address.
+                self.addressed(address);
+                if self.tcb.source_wait {
+                    self.tcb.source_wait = false;
+                    let iss = self.draw_iss();
+                    self.start_syn(iss, false);
+                }
                 false
             }
             FromIp::MemoryLost => {
@@ -3066,6 +3084,14 @@ impl<
         // No borrow of the TCB is kept across the branches: Aeneas would
         // copy every TCB field through each join.
         // `new_data` scans the queue: read only when ECN is active.
+        // RFC 9293 section 3.9.1.1 (MUST-44, MUST-45): no segment leaves
+        // before the connection has its local address. An active OPEN with
+        // none waits for IP's selection (`source_wait`); every other
+        // connection has one before it sends: the OPEN named it, or the
+        // segment it answers was addressed to it.
+        let Some(local_address) = self.tcb.local_address else {
+            return;
+        };
         let ect = self.tcb.ecn_active && self.new_data(before, &segment);
         let more = SendMore {
             diffserv: self.tcb.diffserv,
@@ -3073,6 +3099,7 @@ impl<
             source_route: self.tcb.source_route,
             rcv_buff: self.tcb.receive_capacity as u32,
             rcv_user: self.window.ready() as u32,
+            local_address,
         };
         // The request is written where it will sit, not built and moved in.
         if self.replaces_queued_ack(&segment) {

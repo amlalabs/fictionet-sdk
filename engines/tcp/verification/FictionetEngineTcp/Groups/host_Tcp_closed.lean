@@ -103,7 +103,8 @@ def host.Tcp.closed
                     ttl := self.config.ttl,
                     source_route := incoming.arrival.return_route,
                     rcv_buff := 0#u32,
-                    rcv_user := 0#u32
+                    rcv_user := 0#u32,
+                    local_address := pair.local.address
                   })
                   0#u8
                   i))

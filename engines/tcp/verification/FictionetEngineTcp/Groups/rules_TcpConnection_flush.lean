@@ -68,7 +68,8 @@ def rules.TcpConnection.flush
           rcv_up := none,
           held_fin := none,
           fin_seq := none,
-          user_deadline := none
+          user_deadline := none,
+          source_wait := false
       } control.APPLICATION none
   let t1 ← control.Tcb.set_deadline t control.RETRANSMIT none
   let t2 ← control.Tcb.set_deadline t1 control.TIME_WAIT none

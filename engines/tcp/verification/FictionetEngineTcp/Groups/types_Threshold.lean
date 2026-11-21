@@ -116,6 +116,7 @@ structure control.Tcb where
   report_delivery : Bool
   route_from_user : Bool
   local_address : Option fictionet_core.net.header.Address
+  source_wait : Bool
   byte_counting : Bool
   ipv6 : Bool
   scale_enabled : Bool

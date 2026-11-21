@@ -1424,6 +1424,7 @@ where
                     source_route: incoming.arrival.return_route,
                     rcv_buff: 0,
                     rcv_user: 0,
+                    local_address: pair.local.address,
                 },
             },
             diffserv: 0,

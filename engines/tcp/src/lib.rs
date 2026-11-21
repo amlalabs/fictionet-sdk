@@ -68,7 +68,7 @@ use receive::Window;
 use rules::{FX, Fx};
 use send::{Scoreboard, SendBuffer, SentRing};
 pub use types::{
-    Arrival, CallError, FromIp, IcmpError, MAX_MTUS, MAX_ROUTE, MAX_SACK, Options, Payload,
+    Arrival, CallError, Dscp, FromIp, IcmpError, MAX_MTUS, MAX_ROUTE, MAX_SACK, Options, Payload,
     RecvMore, Report, Route, SackBlock, Segment, SendMore, Services, State, Threshold, Timestamps,
     ToIp, ToUser, UserCall, flags, piece_of,
 };
@@ -128,7 +128,7 @@ pub struct Config {
     pub ecn_enabled: bool,
     pub ack_mitigation: bool,
     pub sack_enabled: bool,
-    pub diffserv: u8,
+    pub diffserv: Dscp,
     pub ttl: u8,
     pub report_errors: bool,
     pub keep_alive: bool,
@@ -179,7 +179,7 @@ impl Default for Config {
             ecn_enabled: true,
             ack_mitigation: false,
             sack_enabled: true,
-            diffserv: 0,
+            diffserv: Dscp::DEFAULT,
             ttl: 64,
             report_errors: true,
             keep_alive: false,
@@ -451,6 +451,7 @@ fn initial_tcb(c: &Config, rtt_config: TcpConfig) -> Tcb {
         report_delivery: c.report_delivery,
         route_from_user: false,
         local_address: None,
+        source_wait: false,
         byte_counting: c.byte_counting,
         ipv6: c.ipv6,
         scale_enabled: c.scale_enabled,
@@ -458,7 +459,7 @@ fn initial_tcb(c: &Config, rtt_config: TcpConfig) -> Tcb {
         ecn_enabled: c.ecn_enabled,
         sack_enabled: c.sack_enabled,
         ack_mitigation: c.ack_mitigation,
-        diffserv: c.diffserv,
+        diffserv: c.diffserv.value(),
         ttl: c.ttl,
         offered_scale: c.offered_scale,
         override_timeout: c.override_timeout,

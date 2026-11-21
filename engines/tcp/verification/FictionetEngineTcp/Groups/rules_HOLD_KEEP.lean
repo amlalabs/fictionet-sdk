@@ -119,7 +119,7 @@ def rules.TcpConnection.hold_acks_loop0
   (i26 : Std.U64) (o12 : Option Std.U64) (o13 : Option types.Route)
   (b12 : Bool) (b13 : Bool) (b14 : Bool) (b15 : Bool) (b16 : Bool)
   (o14 : Option fictionet_core.net.header.Address) (b17 : Bool) (b18 : Bool)
-  (b19 : Bool) (b20 : Bool) (b21 : Bool) (b22 : Bool) (b23 : Bool)
+  (b19 : Bool) (b20 : Bool) (b21 : Bool) (b22 : Bool) (b23 : Bool) (b24 : Bool)
   (i27 : Std.U8) (i28 : Std.U8) (i29 : Std.U8) (i30 : Std.U64) (i31 : Std.U64)
   (o15 : Option types.Threshold) (o16 : Option types.Threshold) (i32 : Std.U64)
   (i33 : Std.U64) (i34 : Std.U64) (i35 : Std.U64) (i36 : Std.U64)
@@ -133,7 +133,7 @@ def rules.TcpConnection.hold_acks_loop0
   (a2 : Array (Option (types.Segment B)) DEFER) (i47 : Std.Usize)
   (i48 : Std.Usize) (o17 : Option (types.Segment B))
   (o18 : Option control.Saved) (o19 : Option Std.U64) (t1 : S)
-  (c1 : control.Choice) (i49 : Std.Usize) (b24 : Bool) (b25 : Bool)
+  (c1 : control.Choice) (i49 : Std.Usize) (b25 : Bool) (b26 : Bool)
   (bare : Bool) (kept : Std.Usize) (i50 : Std.Usize) :
   Result ((Array (Option (rules.Fx B R)) 25#usize) × (Array (Option
     (types.Segment B)) DEFER) × Std.Usize × Bool × Std.Usize)
@@ -214,13 +214,14 @@ def rules.TcpConnection.hold_acks_loop0
               report_delivery := b15,
               route_from_user := b16,
               local_address := o14,
-              byte_counting := b17,
-              ipv6 := b18,
-              scale_enabled := b19,
-              timestamps_enabled := b20,
-              ecn_enabled := b21,
-              sack_enabled := b22,
-              ack_mitigation := b23,
+              source_wait := b17,
+              byte_counting := b18,
+              ipv6 := b19,
+              scale_enabled := b20,
+              timestamps_enabled := b21,
+              ecn_enabled := b22,
+              sack_enabled := b23,
+              ack_mitigation := b24,
               diffserv := i27,
               ttl := i28,
               offered_scale := i29,
@@ -262,8 +263,8 @@ def rules.TcpConnection.hold_acks_loop0
           services := t1,
           choice := c1,
           batch_reserve := i49,
-          owed := b24,
-          spent_cached := b25
+          owed := b25,
+          spent_cached := b26
         } i50
     let (o20, index_mut_back) ← Array.index_mut_usize a1 i50
     let (item, o21) := core.option.Option.take o20
@@ -280,7 +281,7 @@ def rules.TcpConnection.hold_acks_loop0
         ok (a7, a2, i47, bare, kept2)
       else
         do
-        let (a5, i52, b26, o22) ←
+        let (a5, i52, b27, o22) ←
           if «class» = rules.HOLD_BARE
           then ok (a2, i47, true, o21)
           else
@@ -309,7 +310,7 @@ def rules.TcpConnection.hold_acks_loop0
               else ok (a2, i47, o21)
             ok (a6, i53, bare, o23)
         let a6 := index_mut_back o22
-        ok (a6, a5, i52, b26, kept)
+        ok (a6, a5, i52, b27, kept)
     let i52 ← i50 + 1#usize
     rules.TcpConnection.hold_acks_loop0 coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
@@ -318,9 +319,9 @@ def rules.TcpConnection.hold_acks_loop0
       i5 i6 i7 i8 i9 c s b b1 b2 b3 b4 b5 b6 b7 b8 b9 i10 i11 i12 i13 o o1 o2
       o3 o4 i14 i15 o5 tt i16 i17 i18 o6 i19 i20 t tc o7 o8 o9 i21 i22 b10 b11
       i23 o10 o11 a i24 i25 i26 o12 o13 b12 b13 b14 b15 b16 o14 b17 b18 b19 b20
-      b21 b22 b23 i27 i28 i29 i30 i31 o15 o16 i32 i33 i34 i35 i36 i37 p p1 i38
-      i39 i40 i41 i42 i43 i44 i45 sr sb w s1 q q1 a3 i46 a4 i51 i48 o17 o18 o19
-      t1 c1 i49 b24 b25 bare1 kept1 i52
+      b21 b22 b23 b24 i27 i28 i29 i30 i31 o15 o16 i32 i33 i34 i35 i36 i37 p p1
+      i38 i39 i40 i41 i42 i43 i44 i45 sr sb w s1 q q1 a3 i46 a4 i51 i48 o17 o18
+      o19 t1 c1 i49 b25 b26 bare1 kept1 i52
   else ok (a1, a2, i47, bare, kept)
 partial_fixpoint
 
@@ -396,21 +397,22 @@ def rules.TcpConnection.hold_acks
         self.tcb.keep_probes self.tcb.last_received self.tcb.quiet_until
         self.tcb.source_route self.tcb.nagle self.tcb.keep_alive
         self.tcb.report_errors self.tcb.report_delivery
-        self.tcb.route_from_user self.tcb.local_address self.tcb.byte_counting
-        self.tcb.ipv6 self.tcb.scale_enabled self.tcb.timestamps_enabled
-        self.tcb.ecn_enabled self.tcb.sack_enabled self.tcb.ack_mitigation
-        self.tcb.diffserv self.tcb.ttl self.tcb.offered_scale
-        self.tcb.override_timeout self.tcb.r1 self.tcb.r2 self.tcb.r2_syn
-        self.tcb.challenge_limit self.tcb.challenge_interval
-        self.tcb.send_capacity self.tcb.receive_capacity self.tcb.local_mss
-        self.tcb.mms_r self.tcb.send_fraction self.tcb.receive_fraction
-        self.tcb.timer_slack self.tcb.initial_rto self.tcb.path_mtu
-        self.tcb.ts_offset self.tcb.keep_idle self.tcb.keep_interval
-        self.tcb.keep_limit self.unsent self.sent self.send_buffer self.window
-        self.peer self.ip self.user self.fx self.fx_len self.deferred
-        self.deferred_len self.releasing self.retained_syn
-        self.previous_time_wait self.pinned self.services self.choice
-        self.batch_reserve self.owed self.spent_cached false 0#usize 0#usize
+        self.tcb.route_from_user self.tcb.local_address self.tcb.source_wait
+        self.tcb.byte_counting self.tcb.ipv6 self.tcb.scale_enabled
+        self.tcb.timestamps_enabled self.tcb.ecn_enabled self.tcb.sack_enabled
+        self.tcb.ack_mitigation self.tcb.diffserv self.tcb.ttl
+        self.tcb.offered_scale self.tcb.override_timeout self.tcb.r1
+        self.tcb.r2 self.tcb.r2_syn self.tcb.challenge_limit
+        self.tcb.challenge_interval self.tcb.send_capacity
+        self.tcb.receive_capacity self.tcb.local_mss self.tcb.mms_r
+        self.tcb.send_fraction self.tcb.receive_fraction self.tcb.timer_slack
+        self.tcb.initial_rto self.tcb.path_mtu self.tcb.ts_offset
+        self.tcb.keep_idle self.tcb.keep_interval self.tcb.keep_limit
+        self.unsent self.sent self.send_buffer self.window self.peer 
+        self.ip self.user self.fx self.fx_len self.deferred self.deferred_len
+        self.releasing self.retained_syn self.previous_time_wait self.pinned
+        self.services self.choice self.batch_reserve self.owed
+        self.spent_cached false 0#usize 0#usize
     if bare
     then
       let t ←

@@ -6,7 +6,7 @@ public import FictionetProtoTcp.Groups.tcp_flags_RST
 public import FictionetEngineTcp.Groups.types_Payload_empty
 public import FictionetEngineTcp.Groups.control_wire
 public import FictionetEngineTcp.Groups.types_State
-public import FictionetEngineTcp.Groups.types_UserCall
+public import FictionetEngineTcp.Groups.types_Dscp
 public import FictionetEngineTcp.Groups.types_CallError
 public import FictionetEngineTcp.Groups.types_Report
 public import FictionetEngineTcp.Groups.types_Services
@@ -16,6 +16,7 @@ public import FictionetEngineTcp.Groups.types_Options_absent
 public import FictionetEngineTcp.Groups.rules_message
 public import FictionetEngineTcp.Groups.rules_TcpConnection_emit
 public import FictionetEngineTcp.Groups.rules_TcpConnection_flush
+public import FictionetEngineTcp.Groups.types_Dscp_value
 public import FictionetEngineTcp.Groups.rules_TcpConnection_refuse
 public import FictionetEngineTcp.Groups.send_copy_in
 public import FictionetEngineTcp.Groups.rules_TcpConnection_urgent_query
@@ -24,7 +25,7 @@ public import FictionetEngineTcp.Groups.rules_TcpConnection_set_keep_alive
 public import FictionetEngineTcp.Groups.rules_TcpConnection_set_user_timeout
 public import FictionetEngineTcp.Groups.rules_TcpConnection_retries_below
 public import FictionetEngineTcp.Groups.rules_TcpConnection_passive_open
-public import FictionetEngineTcp.Groups.rules_syn_state
+public import FictionetEngineTcp.Groups.rules_syn_sequence
 public import FictionetEngineTcp.Groups.receive_Window_fits
 public import FictionetEngineTcp.Groups.receive_Window_skip
 @[expose] public section
@@ -358,7 +359,8 @@ def rules.TcpConnection.command_core
           tcb := { self.tcb with report_errors := on, report_delivery := on }
       })
   | types.UserCall.SetDiffserv value =>
-    ok (false, { self with tcb := { self.tcb with diffserv := value } })
+    let i ← types.Dscp.value value
+    ok (false, { self with tcb := { self.tcb with diffserv := i } })
   | types.UserCall.SetTtl value =>
     ok (false, { self with tcb := { self.tcb with ttl := value } })
   | types.UserCall.Status =>

@@ -11,6 +11,7 @@ use std::vec;
 use std::vec::Vec;
 
 use fictionet_core::byte_stream::octets::Octets;
+use fictionet_core::net::Address;
 use fictionet_core::{Down, SM, Source, Time, Up, Wake};
 
 use crate::*;
@@ -152,7 +153,7 @@ impl<const N: usize> Side<N> {
     /// An active OPEN with fresh buffers of the side's sizes.
     fn active_open(&self) -> UserCall<Buf, Bytes> {
         UserCall::OpenActive {
-            local_address: None,
+            local_address: Some(LOCAL),
             remote_broadcast: false,
             route: None,
             receive: vec![0; self.receive],
@@ -1511,20 +1512,22 @@ fn a_saturated_deadline_never_comes() {
 /// RFC 9293 section 3.9.1.9 (MUST-48): "The application layer MUST be
 /// able to specify the Differentiated Services field for segments that are
 /// sent on a connection": the value given is the one sent, and nothing is
-/// answered.
+/// answered. The field is six bits (RFC 2474 section 3): 63 is a codepoint,
+/// 64 is none and cannot be given, so the connection never holds it.
 #[test]
-fn set_diffserv_takes_the_value_given() {
+fn set_diffserv_takes_six_bits_only() {
+    assert_eq!(Dscp::new(64), None);
+    assert_eq!(Dscp::new(255), None);
     let mut a = Side::<160>::new(engine(plain(), 5));
-    a.command(0, UserCall::SetDiffserv(63));
+    let top = Dscp::new(63).expect("six bits");
+    a.command(0, UserCall::SetDiffserv(top));
     assert_eq!(a.tcp.diffserv(), 63);
-    a.command(1, UserCall::SetDiffserv(64));
-    assert_eq!(a.tcp.diffserv(), 64);
     assert!(a.notices.is_empty());
     a.command(2, a.active_open());
     let sent = a.tcp.ip_front();
     assert!(matches!(
         sent,
-        Some(ToIp::Segment { more, .. }) if more.diffserv == 64
+        Some(ToIp::Segment { more, .. }) if more.diffserv == 63
     ));
 }
 
@@ -1665,7 +1668,11 @@ fn trailing_zeros_counts_low_clear_bits() {
     }
 }
 
-/// The items that move through the queues stay small.
+/// The items that move through the queues stay small. A request for IP
+/// carries rfc/tcp's `SendMore`, whose local address (RFC 9293 section
+/// 3.9.1.1, MUST-44 and MUST-45) is core's `Address`: 32 octets, aligned
+/// to 16 for an IPv6 address, which brings the request to 112 octets past
+/// its segment.
 #[test]
 fn engine_and_items_are_small() {
     use core::mem::size_of;
@@ -1675,7 +1682,7 @@ fn engine_and_items_are_small() {
     let fx = size_of::<rules::Fx<Buf, Bytes>>();
     std::println!("TcpConnection {engine}, Segment {segment}, ToIp {output}, Fx {fx}");
     assert!(segment <= 256);
-    assert!(output <= segment + 64);
+    assert!(output <= segment + 112);
     assert!(fx <= segment + 64);
 }
 
@@ -2142,4 +2149,47 @@ fn the_third_duplicate_ack_and_a_timeout_never_raise_cwnd() {
     assert!(third.cwnd <= c.cwnd);
     let timeout = control::congestion_timeout(c, &choice, 100_000);
     assert!(timeout.cwnd <= c.cwnd);
+}
+
+/// Every request for IP the side holds, pulled by value.
+fn requests(side: &mut Side<160>) -> Vec<ToIp<Buf>> {
+    let mut out = Vec::new();
+    while let Some(Down(output)) = Source::<Down<ToIp<Buf>>>::next(&mut *side.tcp) {
+        out.push(output);
+    }
+    out
+}
+
+/// RFC 9293 section 3.9.1.1 (MUST-44): an active OPEN that names no local
+/// address sends its first SYN only once IP has selected one, and the SYN
+/// carries that address (`TcpProtoSpec.OpenOk`); a later selection does
+/// not change it (MUST-45, `TcpProtoSpec.LocalAddressOk`).
+#[test]
+fn the_first_syn_waits_for_the_local_address() {
+    let mut run = Run::<160>::new(plain(), plain(), CLEAN, 7);
+    let open = UserCall::OpenActive {
+        local_address: None,
+        remote_broadcast: false,
+        route: None,
+        receive: vec![0; run.a.receive],
+        send: vec![0; run.a.send],
+    };
+    run.a.command(0, open);
+    assert_eq!(run.a.tcp.state(), State::SynSent);
+    assert!(requests(&mut run.a).is_empty(), "no SYN before the source");
+    let chosen = Address::V4(0x0a00_0042);
+    step_below(&mut run.a.tcp, 1, vec![FromIp::SourceSelected(chosen)]);
+    let sent = requests(&mut run.a);
+    assert_eq!(sent.len(), 1);
+    let ToIp::Segment { segment, more, .. } = &sent[0] else {
+        panic!("a SYN")
+    };
+    assert_eq!(segment.flags, flags::SYN);
+    assert_eq!(more.local_address, chosen);
+    step_below(
+        &mut run.a.tcp,
+        2,
+        vec![FromIp::SourceSelected(Address::V4(0x0a00_0043))],
+    );
+    assert_eq!(run.a.tcp.local_address(), Some(chosen));
 }

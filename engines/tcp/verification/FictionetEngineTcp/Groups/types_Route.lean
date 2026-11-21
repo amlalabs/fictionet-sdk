@@ -62,6 +62,7 @@ structure types.SendMore where
   source_route : Option types.Route
   rcv_buff : Std.U32
   rcv_user : Std.U32
+  local_address : fictionet_core.net.header.Address
 
 /-- [fictionet_engine_tcp::codec::ToIp]
     Source: 'engines/tcp/src/codec.rs'
