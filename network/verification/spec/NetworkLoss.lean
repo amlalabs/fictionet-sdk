@@ -10,17 +10,16 @@ public import NetworkPath
 Spec-only, over `NetworkSpec`, with no change to its definitions.
 
 * `FiniteLoss model`: from some moment on, the network drops nothing. Its
-  four ways to lose a packet (`malformed`, `unrouted`, `full`, `condition`)
-  are all counted in `State.drops`. A `Window` with effect `drop` and a
-  `stop` time is finite loss by configuration; a full destination link is
-  loss too, and the hypothesis covers it with no proof that links never fill.
+  three ways to lose a packet (`malformed`, `unrouted`, `full`) are all
+  counted in `State.drops`. A full destination link is loss, and the
+  hypothesis covers it with no proof that links never fill. Loss a world
+  places on its own packets is the world's, outside the network.
 * `portPath c model actions a b`: the network's path from port `a` to port
   `b`. It gives the packets offered at `a` whose route gives `b`, and takes
   the packets pulled at `b`.
 * `port_path_counted`: the path is a hop that counts its drops in the
   network's drop count (`Path.Counted`), when the clock reaches due times,
-  conditions release waiting rows, port `b` keeps being pulled, and the
-  counter never fills.
+  port `b` keeps being pulled, and the counter never fills.
 * `port_path_finiteLoss`, `fair_port_path`: under `FiniteLoss`, the counter
   fills or the path has finite loss (`Path.FiniteLoss`). The second takes the
   hypotheses from `Fair` as it stands.
@@ -54,18 +53,6 @@ theorem dropCount_rises {c : Config} {model : Nat → State} {actions : Nat → 
     (f : Follows c model actions) : (dropCount model).Rises :=
   follows_drops f
 
-/-- With no hold window, the release clause of `Fair` holds of every run:
-no row waits. -/
-theorem noHold_releases {c : Config} {model : Nat → State} {actions : Nat → Action}
-    (f : Follows c model actions) (quiet : NoHold c) :
-    ∀ i h, h ∈ (model i).held → h.due = none →
-      ∃ bound j, i ≤ j ∧ bound ≤ (model j).now ∧
-        ∀ now, bound ≤ now → condition c now h.packet.source h.target ≠ .hold := by
-  intro i h m wait
-  obtain ⟨d, due⟩ := (follows_good f i).due quiet m
-  rw [wait] at due
-  cases due
-
 /-- The port the route of a packet's outer destination gives, if any. -/
 def routeOf (c : Config) (bytes : Bytes) : Option Port :=
   (destination bytes).bind (route c.routes)
@@ -94,16 +81,11 @@ def portPath (c : Config) (model : Nat → State) (actions : Nat → Action) (a 
 
 /-- The network's path from a configured port `a` to port `b` counts its
 drops in the network's drop count: every packet given is taken at `b`, or
-the network counts a drop then or later. The clock reaches due times,
-conditions release waiting rows, `b` keeps being pulled, and the counter
-never fills. -/
+the network counts a drop then or later. The clock reaches due times, `b`
+keeps being pulled, and the counter never fills. -/
 theorem port_path_counted {c : Config} {model : Nat → State} {actions : Nat → Action}
     (f : Follows c model actions)
-    (clock : ∀ i h, h ∈ (model i).held → ∀ d, h.due = some d →
-      ∃ j, i ≤ j ∧ d ≤ (model j).now)
-    (releases : ∀ i h, h ∈ (model i).held → h.due = none →
-      ∃ bound j, i ≤ j ∧ bound ≤ (model j).now ∧
-        ∀ now, bound ≤ now → condition c now h.packet.source h.target ≠ .hold)
+    (clock : ∀ i h, h ∈ (model i).held → ∃ j, i ≤ j ∧ h.due ≤ (model j).now)
     {a b : Port} (valid : a < c.links.length)
     (pulls : ∀ start, ∃ i, start ≤ i ∧ actions i = .next b)
     (roomy : ∀ i, (model i).taken + 1 < Limit) :
@@ -144,7 +126,7 @@ theorem port_path_counted {c : Config} {model : Nat → State} {actions : Nat �
           exact (Option.some.inj r).symm
         rw [tb]
         exact pulls
-      rcases batch_delivered f clock releases act valid room hk pulls' with
+      rcases batch_delivered f clock act valid room hk pulls' with
         drop | ⟨target, p, l, il, pb, _, _, routed, out⟩
       · exact ⟨i, Nat.le_refl i, .inr drop⟩
       · have tb : target = b := by
@@ -163,11 +145,7 @@ theorem port_path_counted {c : Config} {model : Nat → State} {actions : Nat �
 configured port `a` to port `b` has finite loss. -/
 theorem port_path_finiteLoss {c : Config} {model : Nat → State} {actions : Nat → Action}
     (f : Follows c model actions)
-    (clock : ∀ i h, h ∈ (model i).held → ∀ d, h.due = some d →
-      ∃ j, i ≤ j ∧ d ≤ (model j).now)
-    (releases : ∀ i h, h ∈ (model i).held → h.due = none →
-      ∃ bound j, i ≤ j ∧ bound ≤ (model j).now ∧
-        ∀ now, bound ≤ now → condition c now h.packet.source h.target ≠ .hold)
+    (clock : ∀ i h, h ∈ (model i).held → ∃ j, i ≤ j ∧ h.due ≤ (model j).now)
     {a b : Port} (valid : a < c.links.length)
     (pulls : ∀ start, ∃ i, start ≤ i ∧ actions i = .next b) (loss : FiniteLoss model) :
     (∃ i, ¬ (model i).taken + 1 < Limit) ∨ (portPath c model actions a b).FiniteLoss := by
@@ -180,19 +158,19 @@ theorem port_path_finiteLoss {c : Config} {model : Nat → State} {actions : Nat
       · exact r
       · exact absurd ⟨i, r⟩ full
     exact Path.Counted.finiteLoss
-      (port_path_counted f clock releases valid pulls roomy) loss
+      (port_path_counted f clock valid pulls roomy) loss
 
 /-- `port_path_finiteLoss` with its hypotheses taken from `Fair`. -/
 theorem fair_port_path {c : Config} {model : Nat → State} {actions : Nat → Action}
     (f : Follows c model actions) (fair : Fair model actions) {a b : Port}
     (valid : a < c.links.length) (linked : b < c.links.length) (loss : FiniteLoss model) :
     (∃ i, ¬ (model i).taken + 1 < Limit) ∨ (portPath c model actions a b).FiniteLoss := by
-  obtain ⟨clock, pulls, releases⟩ := fair
+  obtain ⟨clock, pulls⟩ := fair
   have config : (model 0).config = c := by
     rw [f.1]
     rfl
-  rw [config] at pulls releases
-  exact port_path_finiteLoss f clock releases valid (pulls b · linked) loss
+  rw [config] at pulls
+  exact port_path_finiteLoss f clock valid (pulls b · linked) loss
 
 /-! ## The hypotheses can be met
 
@@ -222,10 +200,6 @@ theorem witness_rest : ∀ n, witnessModel (n + 3) = witnessModel 3 := by
     show (evaluate (witnessModel 3) (.next 1)).1 = witnessModel 3
     decide
 
-theorem witness_quiet : NoHold exampleConfig := by
-  intro w m
-  simp [exampleConfig] at m
-
 theorem witness_held_late (n : Nat) : (witnessModel (n + 3)).held = [] := by
   rw [witness_rest]
   decide
@@ -240,10 +214,10 @@ theorem witness_roomy : ∀ i, (witnessModel i).taken + 1 < Limit := by
     rw [witness_rest]
     decide
 
-theorem witness_clock : ∀ i h, h ∈ (witnessModel i).held → ∀ d, h.due = some d →
-    ∃ j, i ≤ j ∧ d ≤ (witnessModel j).now := by
-  intro i h m d due
-  have row : ∀ k, k = 1 ∨ k = 2 → (witnessModel k).held = [⟨⟨0, 0, 0, sample⟩, 1, 12, some 12⟩] := by
+theorem witness_clock : ∀ i h, h ∈ (witnessModel i).held →
+    ∃ j, i ≤ j ∧ h.due ≤ (witnessModel j).now := by
+  intro i h m
+  have row : ∀ k, k = 1 ∨ k = 2 → (witnessModel k).held = [⟨⟨0, 0, 0, sample⟩, 1, 12⟩] := by
     intro k k12
     rcases k12 with rfl | rfl <;> decide
   have twelve : (witnessModel 2).now = 12 := by decide
@@ -256,14 +230,12 @@ theorem witness_clock : ∀ i h, h ∈ (witnessModel i).held → ∀ d, h.due = 
     rw [row 1 (.inl rfl)] at m
     simp only [List.mem_singleton] at m
     subst m
-    simp only [Option.some.injEq] at due
-    exact ⟨2, by omega, by subst due; rw [twelve]; exact Nat.le_refl _⟩
+    exact ⟨2, by omega, by rw [twelve]; exact Nat.le_refl _⟩
   | 2 =>
     rw [row 2 (.inr rfl)] at m
     simp only [List.mem_singleton] at m
     subst m
-    simp only [Option.some.injEq] at due
-    exact ⟨2, Nat.le_refl 2, by subst due; rw [twelve]; exact Nat.le_refl _⟩
+    exact ⟨2, Nat.le_refl 2, by rw [twelve]; exact Nat.le_refl _⟩
   | n + 3 =>
     rw [witness_held_late] at m
     cases m
@@ -280,8 +252,7 @@ theorem witness_loss : FiniteLoss witnessModel := by
 /-- The run's path from port 0 to port 1 has finite loss. -/
 theorem witness_finiteLoss :
     (portPath exampleConfig witnessModel witnessActions 0 1).FiniteLoss := by
-  rcases port_path_finiteLoss witness_follows witness_clock
-      (noHold_releases witness_follows witness_quiet) (a := 0) (b := 1) (by decide)
+  rcases port_path_finiteLoss witness_follows witness_clock (a := 0) (b := 1) (by decide)
       witness_pulls witness_loss with ⟨i, full⟩ | loss
   · exact absurd (witness_roomy i) full
   · exact loss

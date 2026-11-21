@@ -2,9 +2,10 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
-public import FictionetNetwork.Groups.lookup_Node
+public import FictionetNetwork.Groups.Due
+public import FictionetNetwork.Groups.lookup_Routing
 public import FictionetNetwork.Groups.setup_Config_attached
-public import FictionetNetwork.Groups.lookup_LEAF
+public import FictionetNetwork.Groups.lookup_grow_loop_body
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -22,19 +23,36 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_network
-/-- [fictionet_network::setup::{fictionet_network::setup::Config}::route]:
+/-- [fictionet_network::setup::{fictionet_network::setup::Config<M, Clause0_Packet, Clause0_Links, Clause0_Gateways, Clause0_Routes, Clause0_Nodes, Clause0_Rows, Clause0_Lanes, Clause0_Order, Clause0_Places, Clause0_Times>}::route]:
     Source: 'network/src/setup.rs'
     Visibility: public -/
 def setup.Config.route
-  (self : setup.Config) («prefix» : fictionet_core.addresses.Prefix)
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Links : Type _}
+  {Clause0_Gateways : Type _} {Clause0_Routes : Type _} {Clause0_Nodes :
+  Type _} {Clause0_Rows : Type _} {Clause0_Lanes : Type _} {Clause0_Order :
+  Type _} {Clause0_Places : Type _} {Clause0_Times : Type _} (MemoryInst :
+  Memory M Clause0_Packet Clause0_Links Clause0_Gateways Clause0_Routes
+  Clause0_Nodes Clause0_Rows Clause0_Lanes Clause0_Order Clause0_Places
+  Clause0_Times)
+  (self : setup.Config M Clause0_Packet Clause0_Links Clause0_Gateways
+  Clause0_Routes Clause0_Nodes Clause0_Rows Clause0_Lanes Clause0_Order
+  Clause0_Places Clause0_Times) («prefix» : fictionet_core.addresses.Prefix)
   (port : Std.Usize) :
-  Result (Bool × setup.Config)
+  Result (Bool × (setup.Config M Clause0_Packet Clause0_Links Clause0_Gateways
+    Clause0_Routes Clause0_Nodes Clause0_Rows Clause0_Lanes Clause0_Order
+    Clause0_Places Clause0_Times))
   := do
-  let b ← setup.Config.attached self port
+  let b ← setup.Config.attached MemoryInst self port
   if b
   then
-    let r ← lookup.Routing.add self.routing «prefix» port
-    ok (true, { self with routing := r })
+    let (b1, r) ←
+      lookup.Routing.add
+        MemoryInst.coreconvertAsRefSelf_RoutesSlicePairPrefixUsizeInst
+        MemoryInst.coreconvertAsMutSelf_RoutesSlicePairPrefixUsizeInst
+        MemoryInst.coreconvertAsRefSelf_NodesSliceNodeInst
+        MemoryInst.coreconvertAsMutSelf_NodesSliceNodeInst self.routing
+        «prefix» port
+    ok (b1, { self with routing := r })
   else ok (false, self)
 
 end fictionet_network
