@@ -25,25 +25,28 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::set_user_timeout]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::set_user_timeout]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.set_user_timeout
-  {B : Type _} {S : Type _} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS
-  : Std.Usize} {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize}
-  {USERQ : Std.Usize} {DEFER : Std.Usize} (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
-  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
-  B) (typesServicesInst : types.Services S B)
-  (self : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
-  DEFER) (duration : Std.U64) :
-  Result (Bool × (TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ
-    USERQ DEFER))
+  {B : Type _} {S : Type _} {R : Type _} {V : Type _} {SENT : Std.Usize} {IPQ :
+  Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (corecloneCloneInst : core.clone.Clone B) (typesServicesInst : types.Services
+  S B) (coreconvertAsRefRSliceU8Inst : core.convert.AsRef R (Slice Std.U8))
+  (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
+  (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
+  (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
+  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) (duration : Std.U64) :
+  Result (Bool × (TcpConnection B S R V SENT IPQ USERQ DEFER))
   := do
   let «at» ← control.later self.tcb.now duration
   let t ← control.Tcb.set_deadline self.tcb control.APPLICATION (some «at»)
   let self1 ←
     rules.TcpConnection.tell coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
       { self with tcb := t } types.Notice.Ok
   ok (false, self1)
 

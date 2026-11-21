@@ -22,11 +22,7 @@ namespace fictionet_engine_tcp
     Source: 'engines/tcp/src/lib.rs' -/
 structure Storage where
   option_octets : Std.U64
-  slots : Std.Usize
   sent : Std.Usize
-  sack_words : Std.Usize
-  recv : Std.Usize
-  recv_words : Std.Usize
   ipq : Std.Usize
   userq : Std.Usize
   defer : Std.Usize

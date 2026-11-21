@@ -94,9 +94,8 @@ fn right_edges(packets: &[Segment<Buf>], mut right: u32, shift: u8) -> u32 {
 
 fn held() -> Connected {
     let mut config = plain();
-    config.receive_capacity = 6;
     config.challenge_limit = 1;
-    let mut c = active(config, 1000, 5000, Options::absent());
+    let mut c = active(with_receive(config, 6), 1000, 5000, Options::absent());
     assert!(c.host.command(Command::HoldWindow(true)));
     c.host.sent();
     receive(&mut c, 0, 0, b"abcdef");
@@ -186,12 +185,11 @@ fn established_recv() {
 #[test]
 fn established_sliding_window_recv() {
     let mut config = plain();
-    config.receive_capacity = 65536;
     config.scale_enabled = true;
     config.offered_scale = 2;
     let mut options = Options::absent();
     options.window_scale = Some(0);
-    let mut c = active(config, 1000, 5000, options);
+    let mut c = active(with_receive(config, 65536), 1000, 5000, options);
     assert!(c.host.command(Command::HoldWindow(true)));
     c.host.sent();
     let mut right = c.peer_next.wrapping_add(c.host.tcp.rcv_wnd() as u32);
@@ -333,9 +331,8 @@ fn established_receive_partially_outside_window_fin() {
 /// the source's delayed ACK threshold and exact window are omitted.
 #[test]
 fn recv_out_of_recv_win() {
-    let mut config = plain();
-    config.receive_capacity = 64;
-    let mut c = active(config, 1000, 5000, Options::absent());
+    let config = plain();
+    let mut c = active(with_receive(config, 64), 1000, 5000, Options::absent());
     assert!(c.host.command(Command::HoldWindow(true)));
     c.host.sent();
     receive(&mut c, 0, flags::PSH, &[1; 32]);
@@ -359,9 +356,8 @@ fn recv_out_of_recv_win() {
 /// not required for ordinary out-of-window ACKs.
 #[test]
 fn established_bad_seq() {
-    let mut config = plain();
-    config.receive_capacity = 64;
-    let mut c = active(config, 1000, 5000, Options::absent());
+    let config = plain();
+    let mut c = active(with_receive(config, 64), 1000, 5000, Options::absent());
     receive(&mut c, 256, 0, &[]);
     assert_eq!(c.host.tcp.state(), State::Established);
     assert!(c.host.read().is_empty());
@@ -577,9 +573,8 @@ fn zero_window_ack_on_window_growth() {
 /// internal last-window fields are omitted.
 #[test]
 fn announce_window_after_read() {
-    let mut config = plain();
-    config.receive_capacity = 6;
-    let mut c = active(config, 1000, 5000, Options::absent());
+    let config = plain();
+    let mut c = active(with_receive(config, 6), 1000, 5000, Options::absent());
     assert!(c.host.command(Command::HoldWindow(true)));
     c.host.sent();
     let mut right = c.peer_next + 6;
@@ -614,9 +609,8 @@ fn announce_window_after_read() {
 #[test]
 fn window_update_with_delay_ack() {
     let mut config = plain();
-    config.receive_capacity = 6;
     config.ack_delay = Some(10);
-    let mut c = active(config, 1000, 5000, Options::absent());
+    let mut c = active(with_receive(config, 6), 1000, 5000, Options::absent());
     assert!(c.host.command(Command::HoldWindow(true)));
     c.host.sent();
     receive(&mut c, 0, 0, b"abcdef");
@@ -651,9 +645,8 @@ fn window_update_with_delay_ack() {
 /// update must preserve cumulative ACK and the advertised right edge.
 #[test]
 fn close_wait_no_window_update() {
-    let mut config: Config = plain();
-    config.receive_capacity = 8;
-    let mut c = active(config, 1000, 5000, Options::absent());
+    let config: Config = plain();
+    let mut c = active(with_receive(config, 8), 1000, 5000, Options::absent());
     assert!(c.host.command(Command::HoldWindow(true)));
     c.host.sent();
     receive(&mut c, 0, flags::FIN, &[1, 2, 3, 4]);
@@ -687,11 +680,13 @@ fn close_wait_no_window_update() {
 #[test]
 fn established_rfc2018_cases() {
     let mut c = active(
-        Config {
-            sack_enabled: true,
-            receive_capacity: 8000,
-            ..plain()
-        },
+        with_receive(
+            Config {
+                sack_enabled: true,
+                ..plain()
+            },
+            8000,
+        ),
         1000,
         4999,
         Options {

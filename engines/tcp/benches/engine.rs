@@ -6,9 +6,9 @@
 //! - `stream`: the application writes 14600 octets on A; A sends ten
 //!   segments; B takes them as one batch, delivers them and acknowledges
 //!   every second one; A takes the ACKs.
-//! - `small_writes`: 200 one-octet writes on A with Nagle off, more than
-//!   the engine's 64 write-range slots, each sent as it is written; B takes
-//!   the 200 segments as one batch and A takes the ACK.
+//! - `small_writes`: 200 one-octet writes on A with Nagle off, each copied
+//!   into the send buffer and sent as it is written; B takes the 200
+//!   segments as one batch and A takes the ACK.
 //! - `held_runs`: A sends 61 segments of 100 octets. B first takes every
 //!   second one, from the second on, so it holds 30 runs of text above a
 //!   gap and reports them in SACK blocks (those ACKs are lost on the way);
@@ -44,7 +44,7 @@ fn main() {
         size_of::<Arrival<Buf>>(),
         size_of::<Below<Buf>>(),
         size_of::<IpOutput<Buf>>(),
-        size_of::<Notice<Buf>>(),
+        size_of::<Notice<Buf, Bytes>>(),
     );
     fictionet_bench_support::main();
     let rows = ENGINE_ROWS
@@ -122,7 +122,22 @@ impl Services<Buf> for World {
     }
 }
 
-type Engine = TcpConnection<Buf, World, 64, 256, 1040, 65536, 1024, 128, 64, 128>;
+/// The receive and send buffers an open hands over, and the bitmap words.
+type Bytes = Box<[u8]>;
+type Words = Box<[u64]>;
+type Engine = TcpConnection<Buf, World, Bytes, Words, 256, 128, 64, 128>;
+
+/// An engine with bitmaps for 65536 octets received and 66558 sent.
+fn engine(config: Config, world: World) -> Box<Engine> {
+    let held = vec![0u64; 1024].into_boxed_slice();
+    let board = vec![0u64; 1040].into_boxed_slice();
+    Box::new(Engine::new(config, world, held, board).expect("valid"))
+}
+
+/// A 65535-octet buffer for an open.
+fn buffer() -> Bytes {
+    vec![0u8; 65535].into_boxed_slice()
+}
 
 struct Feed<T>(VecDeque<T>);
 
@@ -203,7 +218,7 @@ struct Pair {
     now: u64,
     ab: Feed<Up<Below<Buf>>>,
     ba: Feed<Up<Below<Buf>>>,
-    commands: Feed<Down<Command<Buf>>>,
+    commands: Feed<Down<Command<Buf, Bytes>>>,
     delivered: u64,
     pool: Pool,
     meter: Meter,
@@ -216,8 +231,8 @@ impl Pair {
             iss,
             pool: pool.clone(),
         };
-        let a = Box::new(Engine::new(a, world(1000)).expect("valid"));
-        let b = Box::new(Engine::new(b, world(2_000_000)).expect("valid"));
+        let a = engine(a, world(1000));
+        let b = engine(b, world(2_000_000));
         let mut pair = Pair {
             a,
             b,
@@ -229,9 +244,14 @@ impl Pair {
             pool,
             meter,
         };
-        pair.command_b(Command::PassiveOpen);
+        pair.command_b(Command::PassiveOpen {
+            receive: buffer(),
+            send: buffer(),
+        });
         pair.command_a(Command::ActiveOpen {
             broadcast_remote: false,
+            receive: buffer(),
+            send: buffer(),
         });
         for _ in 0..4 {
             pair.exchange();
@@ -241,19 +261,19 @@ impl Pair {
         pair
     }
 
-    fn command_a(&mut self, command: Command<Buf>) {
+    fn command_a(&mut self, command: Command<Buf, Bytes>) {
         self.commands.0.push_back(Down(command));
         let (a, now, commands) = (&mut *self.a, Time(self.now), &mut self.commands);
         self.meter
-            .engine(|| SM::<Down<Command<Buf>>>::step(a, now, commands));
+            .engine(|| SM::<Down<Command<Buf, Bytes>>>::step(a, now, commands));
         assert!(self.commands.0.is_empty(), "A took the command");
     }
 
-    fn command_b(&mut self, command: Command<Buf>) {
+    fn command_b(&mut self, command: Command<Buf, Bytes>) {
         self.commands.0.push_back(Down(command));
         let (b, now, commands) = (&mut *self.b, Time(self.now), &mut self.commands);
         self.meter
-            .engine(|| SM::<Down<Command<Buf>>>::step(b, now, commands));
+            .engine(|| SM::<Down<Command<Buf, Bytes>>>::step(b, now, commands));
         assert!(self.commands.0.is_empty(), "B took the command");
     }
 
@@ -294,7 +314,8 @@ impl Pair {
     /// read.
     fn drain_notices(meter: &mut Meter, engine: &mut Engine, pool: &Pool) -> u64 {
         let mut octets = 0;
-        while let Some(Up(notice)) = meter.engine(|| Source::<Up<Notice<Buf>>>::next(&mut *engine))
+        while let Some(Up(notice)) =
+            meter.engine(|| Source::<Up<Notice<Buf, Bytes>>>::next(&mut *engine))
         {
             if let Notice::Data(Octets::Range(piece)) = notice {
                 octets += piece.len() as u64;

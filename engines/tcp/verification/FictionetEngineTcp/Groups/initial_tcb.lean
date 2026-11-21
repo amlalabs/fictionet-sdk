@@ -33,30 +33,23 @@ def initial_tcb
   Result control.Tcb
   := do
   let rtt ← fictionet_core.rtt.Tcp.new rtt_config
-  let i ←
-    if c.hold_window
-    then ok 0#u64
-    else
-      if c.receive_capacity < 65535#u64
-      then ok c.receive_capacity
-      else ok 65535#u64
   let c1 ← control.Congestion.new
   let tt ← fictionet_core.timers.TimerTable.new 8#usize 8#usize
   let a := Array.repeat 4#usize (0#u64, 0#u64)
   if c.recovery
   then
-    let i1 ← control.RECEIVE_BASE
+    let i ← control.RECEIVE_BASE
     ok
       {
         snd_una := 0#u64,
         snd_next := 0#u64,
-        rcv_next := i1,
+        rcv_next := i,
         now := 0#u64,
         snd_window := 0#u64,
-        rcv_window := i,
-        max_rcv_right := i1,
-        last_ack_sent := i1,
-        snd_wl1 := i1,
+        rcv_window := 0#u64,
+        max_rcv_right := i,
+        last_ack_sent := i,
+        snd_wl1 := i,
         snd_wl2 := 0#u64,
         congestion := c1,
         state := types.State.Closed,
@@ -130,8 +123,8 @@ def initial_tcb
         r2_syn := c.r2_syn,
         challenge_limit := c.challenge_limit,
         challenge_interval := c.challenge_interval,
-        send_capacity := c.send_capacity,
-        receive_capacity := c.receive_capacity,
+        send_capacity := 0#u64,
+        receive_capacity := 0#u64,
         delivery_limit := c.delivery_limit,
         local_mss := c.local_mss,
         mms_r := c.mms_r,
@@ -146,18 +139,18 @@ def initial_tcb
         keep_limit := c.keep_limit
       }
   else
-    let i1 ← control.RECEIVE_BASE
+    let i ← control.RECEIVE_BASE
     ok
       {
         snd_una := 0#u64,
         snd_next := 0#u64,
-        rcv_next := i1,
+        rcv_next := i,
         now := 0#u64,
         snd_window := 0#u64,
-        rcv_window := i,
-        max_rcv_right := i1,
-        last_ack_sent := i1,
-        snd_wl1 := i1,
+        rcv_window := 0#u64,
+        max_rcv_right := i,
+        last_ack_sent := i,
+        snd_wl1 := i,
         snd_wl2 := 0#u64,
         congestion := c1,
         state := types.State.Closed,
@@ -231,8 +224,8 @@ def initial_tcb
         r2_syn := c.r2_syn,
         challenge_limit := c.challenge_limit,
         challenge_interval := c.challenge_interval,
-        send_capacity := c.send_capacity,
-        receive_capacity := c.receive_capacity,
+        send_capacity := 0#u64,
+        receive_capacity := 0#u64,
         delivery_limit := c.delivery_limit,
         local_mss := c.local_mss,
         mms_r := c.mms_r,

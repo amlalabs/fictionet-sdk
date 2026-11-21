@@ -41,6 +41,18 @@ impl AsMut<[u8]> for Buf {
 #[derive(Clone)]
 struct Heap;
 
+/// The receive and send buffers an open hands over.
+type Bytes = Vec<u8>;
+
+impl Memory<Bytes, Vec<u64>> for Heap {
+    fn buffers(&mut self) -> (Bytes, Bytes) {
+        (std::vec![0; 8192], std::vec![0; 8192])
+    }
+    fn bitmaps(&mut self) -> (Vec<u64>, Vec<u64>) {
+        (std::vec![0; 128], std::vec![0; 129])
+    }
+}
+
 impl World<Buf> for Heap {
     fn buffer(&mut self, len: usize) -> Buf {
         Buf(Rc::from(std::vec![0u8; len]))
@@ -72,7 +84,7 @@ impl Ip for Net {
     }
 }
 
-type Host = Tcp<Net, Buf, 8, 128, Heap, 256, 8, 32, 129, 8192, 128, 48, 32, 48>;
+type Host = Tcp<Net, Buf, Bytes, Vec<u64>, 8, 128, Heap, 256, 32, 48, 32, 48>;
 
 const A: Address = Address::V4(0x0a00_0001);
 const B: Address = Address::V4(0x0a00_0002);
@@ -90,11 +102,7 @@ fn config() -> Config {
 
 fn settings() -> Settings<Heap> {
     Settings {
-        config: crate::Config {
-            send_capacity: 8192,
-            receive_capacity: 8192,
-            ..crate::Config::default()
-        },
+        config: crate::Config::default(),
         world: Heap,
     }
 }
@@ -125,9 +133,9 @@ impl<T> Source<T> for Feed<T> {
     }
 }
 
-fn command(h: &mut Host, now: u64, c: Command<Buf>) -> Answer {
+fn command(h: &mut Host, now: u64, c: Command<Buf, Bytes>) -> Answer {
     let mut feed = Feed(VecDeque::from([c]));
-    let _ = SM::<Command<Buf>>::step(h, Time(now), &mut feed);
+    let _ = SM::<Command<Buf, Bytes>>::step(h, Time(now), &mut feed);
     assert!(feed.0.is_empty(), "the command was taken");
     Source::<Answer>::next(h).expect("an answer")
 }
@@ -162,7 +170,7 @@ fn connect(h: &mut Host, now: u64, port: u16, remote: Socket) -> Result<SocketPa
     }
 }
 
-fn call(h: &mut Host, now: u64, pair: SocketPair, call: Call<Buf>) -> Result<(), CallError> {
+fn call(h: &mut Host, now: u64, pair: SocketPair, call: Call<Buf, Bytes>) -> Result<(), CallError> {
     match command(h, now, Command::Call { pair, call }) {
         Answer::Called { result, .. } => result,
         _ => panic!("not a call answer"),
@@ -207,7 +215,7 @@ fn sent(h: &mut Host) -> Vec<Sent> {
 }
 
 /// Everything the connection on `pair` has for its application, in order.
-fn read_all(h: &mut Host, pair: &SocketPair) -> Vec<Notice<Buf>> {
+fn read_all(h: &mut Host, pair: &SocketPair) -> Vec<Notice<Buf, Bytes>> {
     let mut out = Vec::new();
     while let Some(n) = h.read(pair) {
         out.push(n);
@@ -761,7 +769,7 @@ fn recover_forgets_everything_and_keeps_quiet() {
         exchange(&mut a, &mut b, 0);
         assert_eq!(b.connections(), 1);
         let mut one = One(Some(Command::Recover));
-        let _ = SM::<Command<Buf>>::step(&mut *b, Time(10), &mut one);
+        let _ = SM::<Command<Buf, Bytes>>::step(&mut *b, Time(10), &mut one);
         assert_eq!(b.connections(), 0);
         assert!(sent(&mut b).is_empty());
         // Quiet until 10 + 120000: the old peer's segment gets nothing.
@@ -805,7 +813,7 @@ fn an_old_child_never_frees_a_new_listener_s_backlog() {
         );
         let iss = syn_ack_seq(&sent(&mut b), 1000);
         let mut one = One(Some(Command::Unbind(first)));
-        let _ = SM::<Command<Buf>>::step(&mut *b, Time(0), &mut one);
+        let _ = SM::<Command<Buf, Bytes>>::step(&mut *b, Time(0), &mut one);
         listen(&mut b, None, 80, 1);
         deliver(
             &mut b,
@@ -878,7 +886,7 @@ fn a_call_without_room_stays_with_the_host_until_taken() {
                 urgent: false,
             },
         }));
-        let _ = SM::<Command<Buf>>::step(&mut *b, Time(50), &mut one);
+        let _ = SM::<Command<Buf, Bytes>>::step(&mut *b, Time(50), &mut one);
         assert!(one.0.is_none(), "the host took the command");
         assert!(
             Source::<Answer>::next(&mut *b).is_none(),
@@ -886,8 +894,8 @@ fn a_call_without_room_stays_with_the_host_until_taken() {
         );
         // Reading makes room; the next step gives the call to the connection.
         let _ = read_all(&mut b, &theirs);
-        let mut none: One<Command<Buf>> = One(None);
-        let _ = SM::<Command<Buf>>::step(&mut *b, Time(51), &mut none);
+        let mut none: One<Command<Buf, Bytes>> = One(None);
+        let _ = SM::<Command<Buf, Bytes>>::step(&mut *b, Time(51), &mut none);
         assert!(matches!(
             Source::<Answer>::next(&mut *b),
             Some(Answer::Called { result: Ok(()), .. })
@@ -897,7 +905,7 @@ fn a_call_without_room_stays_with_the_host_until_taken() {
     });
 }
 
-type Small = Tcp<Net, Buf, 8, 2, Heap, 4, 8, 32, 129, 8192, 128, 48, 32, 48>;
+type Small = Tcp<Net, Buf, Bytes, Vec<u64>, 8, 2, Heap, 4, 32, 48, 32, 48>;
 
 #[test]
 fn a_syn_without_a_free_row_is_dropped_not_reset() {
@@ -913,7 +921,7 @@ fn a_syn_without_a_free_row_is_dropped_not_reset() {
             port: 80,
             backlog: 8,
         }));
-        let _ = SM::<Command<Buf>>::step(&mut *b, Time(0), &mut one);
+        let _ = SM::<Command<Buf, Bytes>>::step(&mut *b, Time(0), &mut one);
         assert!(matches!(
             Source::<Answer>::next(&mut *b),
             Some(Answer::Bound { result: Ok(_), .. })
@@ -985,7 +993,7 @@ fn unbind_resets_the_children_still_in_syn_received() {
         assert_eq!(b.state(&pair_to(A, 1000)), Some(State::Established));
         assert_eq!(b.state(&pair_to(A, 1001)), Some(State::SynReceived));
         let mut one = One(Some(Command::Unbind(listener)));
-        let _ = SM::<Command<Buf>>::step(&mut *b, Time(2), &mut one);
+        let _ = SM::<Command<Buf, Bytes>>::step(&mut *b, Time(2), &mut one);
         let resets: Vec<_> = sent(&mut b)
             .into_iter()
             .filter(|s| matches!(&s.output, Request::Send(o) if o.segment.flags & flags::RST != 0))
@@ -1257,8 +1265,13 @@ fn open_and_recovery_are_not_calls_on_a_connection() {
         for c in [
             Call::ActiveOpen {
                 broadcast_remote: false,
+                receive: Vec::new(),
+                send: Vec::new(),
             },
-            Call::PassiveOpen,
+            Call::PassiveOpen {
+                receive: Vec::new(),
+                send: Vec::new(),
+            },
             Call::Recover,
         ] {
             assert_eq!(call(&mut b, 1, pair, c), Err(CallError::NotACall));
@@ -1310,7 +1323,7 @@ fn offer(b: &mut Host, now: u64, pair: SocketPair, bytes: &[u8]) -> Option<Answe
             urgent: false,
         },
     }));
-    let _ = SM::<Command<Buf>>::step(&mut *b, Time(now), &mut one);
+    let _ = SM::<Command<Buf, Bytes>>::step(&mut *b, Time(now), &mut one);
     assert!(one.0.is_none(), "the host took the command");
     Source::<Answer>::next(&mut *b)
 }

@@ -52,11 +52,25 @@ impl Services<Buf> for World {
     }
 }
 
-type EngineOf<const N: usize> = TcpConnection<Buf, World, 8, N, 1040, 65536, 1024, 64, 64, 64>;
+/// The receive and send buffers an open hands over.
+type Bytes = Vec<u8>;
+type Told = Notice<Buf, Bytes>;
+type EngineOf<const N: usize> = TcpConnection<Buf, World, Bytes, Vec<u64>, N, 64, 64, 64>;
 type Engine = EngineOf<160>;
 
+/// The held bitmap's words: a 65536-octet receive buffer.
+const HELD_WORDS: usize = 1024;
+/// The scoreboard's words: a send buffer of up to 66558 octets.
+const BOARD_WORDS: usize = 1040;
+
 fn engine<const N: usize>(config: Config, iss: u32) -> Box<EngineOf<N>> {
-    Box::new(EngineOf::<N>::new(config, World { iss }).expect("valid configuration"))
+    let made = EngineOf::<N>::new(
+        config,
+        World { iss },
+        vec![0; HELD_WORDS],
+        vec![0; BOARD_WORDS],
+    );
+    Box::new(made.expect("valid configuration"))
 }
 
 struct Feed<T>(VecDeque<T>);
@@ -104,10 +118,13 @@ struct Side<const N: usize = 160> {
     written: Vec<u8>,
     to_write: VecDeque<u8>,
     read: Vec<u8>,
-    notices: Vec<Notice<Buf>>,
+    notices: Vec<Told>,
     sent: Vec<Segment<Buf>>,
     eof: bool,
     peer_mss: u64,
+    /// The sizes of the buffers an open hands over.
+    receive: usize,
+    send: usize,
 }
 
 impl<const N: usize> Side<N> {
@@ -121,18 +138,37 @@ impl<const N: usize> Side<N> {
             sent: Vec::new(),
             eof: false,
             peer_mss: 536,
+            receive: 65535,
+            send: 65535,
         }
     }
 
-    fn command(&mut self, now: u64, command: Command<Buf>) {
+    /// An active OPEN with fresh buffers of the side's sizes.
+    fn active_open(&self) -> Command<Buf, Bytes> {
+        Command::ActiveOpen {
+            broadcast_remote: false,
+            receive: vec![0; self.receive],
+            send: vec![0; self.send],
+        }
+    }
+
+    /// A passive OPEN with fresh buffers of the side's sizes.
+    fn passive_open(&self) -> Command<Buf, Bytes> {
+        Command::PassiveOpen {
+            receive: vec![0; self.receive],
+            send: vec![0; self.send],
+        }
+    }
+
+    fn command(&mut self, now: u64, command: Command<Buf, Bytes>) {
         let mut feed = Feed(VecDeque::from([Down(command)]));
-        SM::<Down<Command<Buf>>>::step(&mut *self.tcp, Time(now), &mut feed);
+        SM::<Down<Command<Buf, Bytes>>>::step(&mut *self.tcp, Time(now), &mut feed);
         assert!(feed.0.is_empty(), "the engine took the command");
         self.drain_notices();
     }
 
     fn drain_notices(&mut self) {
-        while let Some(Up(notice)) = Source::<Up<Notice<Buf>>>::next(&mut *self.tcp) {
+        while let Some(Up(notice)) = Source::<Up<Told>>::next(&mut *self.tcp) {
             match &notice {
                 Notice::Data(octets) => self.read.extend_from_slice(octets.bytes()),
                 Notice::EndOfStream => self.eof = true,
@@ -146,7 +182,7 @@ impl<const N: usize> Side<N> {
     /// the engine accepts them.
     fn write_some(&mut self, now: u64, piece: usize) {
         while !self.to_write.is_empty() {
-            if !fictionet_core::Room::<Down<Command<Buf>>>::room(&*self.tcp) {
+            if !fictionet_core::Room::<Down<Command<Buf, Bytes>>>::room(&*self.tcp) {
                 return;
             }
             let n = piece.min(self.to_write.len());
@@ -167,7 +203,7 @@ impl<const N: usize> Side<N> {
         }
     }
 
-    fn told(&self, test: fn(&Notice<Buf>) -> bool) -> bool {
+    fn told(&self, test: fn(&Told) -> bool) -> bool {
         self.notices.iter().any(test)
     }
 
@@ -284,13 +320,8 @@ impl<const N: usize> Run<N> {
     }
 
     fn open(&mut self) {
-        self.b.command(self.now, Command::PassiveOpen);
-        self.a.command(
-            self.now,
-            Command::ActiveOpen {
-                broadcast_remote: false,
-            },
-        );
+        self.b.command(self.now, self.b.passive_open());
+        self.a.command(self.now, self.a.active_open());
     }
 
     /// One round: each side's output crosses the link, then time moves.
@@ -595,11 +626,9 @@ fn a_flush_after_the_peer_fin_starts_the_window_at_rcv_next() {
 /// A write beyond the send buffer is refused and nothing of it is queued.
 #[test]
 fn writes_beyond_the_send_buffer_are_refused() {
-    let config = Config {
-        send_capacity: 4000,
-        ..plain()
-    };
-    let mut run = Run::<160>::new(config, config, CLEAN, 21);
+    let mut run = Run::<160>::new(plain(), plain(), CLEAN, 21);
+    run.a.send = 4000;
+    run.b.send = 4000;
     run.open();
     assert!(run.until(10, 10, established));
     // Close B's window so nothing leaves A.
@@ -683,12 +712,7 @@ fn zero_window_probes_keep_the_connection_and_text_flows_after() {
 #[test]
 fn closed_engine_resets_a_syn() {
     let mut a = Side::<160>::new(engine(plain(), 5));
-    a.command(
-        0,
-        Command::ActiveOpen {
-            broadcast_remote: false,
-        },
-    );
+    a.command(0, a.active_open());
     let syn = a.outputs();
     assert_eq!(syn.len(), 1);
     let mut closed = Side::<160>::new(engine(plain(), 9));
@@ -766,12 +790,7 @@ fn releasing_the_window_when_closed_sends_nothing() {
 #[test]
 fn unanswered_syn_backs_off_then_times_out() {
     let mut a = Side::<160>::new(engine(plain(), 5));
-    a.command(
-        0,
-        Command::ActiveOpen {
-            broadcast_remote: false,
-        },
-    );
+    a.command(0, a.active_open());
     let mut times = Vec::new();
     let mut now = 0;
     while now < 1_000_000 && a.tcp.state() != State::Closed {
@@ -801,12 +820,7 @@ fn unanswered_syn_backs_off_then_times_out() {
 #[test]
 fn wake_is_when_timer_work_comes() {
     let mut a = Side::<160>::new(engine(plain(), 5));
-    a.command(
-        0,
-        Command::ActiveOpen {
-            broadcast_remote: false,
-        },
-    );
+    a.command(0, a.active_open());
     let _ = a.outputs();
     let wake = Wake::wake(&*a.tcp)
         .expect("the SYN's retransmission timer")
@@ -871,20 +885,12 @@ fn invalid_settings_are_refused() {
             ..plain()
         },
         Config {
-            receive_capacity: 100_000,
-            ..plain()
-        },
-        Config {
             delivery_limit: 0,
             ..plain()
         },
         // The guards that protect arithmetic refuse rather than overflow.
         Config {
             mms_r: 19,
-            ..plain()
-        },
-        Config {
-            send_capacity: u64::MAX,
             ..plain()
         },
         Config {
@@ -897,33 +903,99 @@ fn invalid_settings_are_refused() {
             ..plain()
         },
     ];
+    let made = |config: Config| {
+        Engine::new(
+            config,
+            World { iss: 1 },
+            vec![0; HELD_WORDS],
+            vec![0; BOARD_WORDS],
+        )
+    };
     for config in bad {
-        assert!(Engine::new(config, World { iss: 1 }).is_none());
+        assert!(made(config).is_none());
     }
     let edge = Config {
         batch_reserve: 64 - IP_ROOM,
         ..plain()
     };
-    assert!(Engine::new(edge, World { iss: 1 }).is_some());
+    assert!(made(edge).is_some());
     // The notice queue holds the room for input.
-    type Short = TcpConnection<Buf, World, 8, 160, 1040, 65536, 1024, 64, { USER_ROOM - 1 }, 64>;
-    assert!(Short::new(plain(), World { iss: 1 }).is_none());
-    // A window of 2^32 octets is refused before anything is allocated.
-    type Huge = TcpConnection<Buf, World, 8, 160, 1040, 4_294_967_296, 67_108_864, 64, 64, 64>;
-    assert!(Huge::new(plain(), World { iss: 1 }).is_none());
-    // The scoreboard holds every position in flight, and one word less does not.
-    let fits = Config {
-        send_capacity: 64 * 1040 - 2,
-        ..plain()
+    type Short = TcpConnection<Buf, World, Bytes, Vec<u64>, 160, 64, { USER_ROOM - 1 }, 64>;
+    assert!(Short::new(plain(), World { iss: 1 }, vec![0; 1], vec![0; 1]).is_none());
+    assert!(made(plain()).is_some());
+    assert!(made(Config::default()).is_some());
+}
+
+/// An open's buffers set the capacities: as much of each as the
+/// connection's bitmaps track, the receive buffer in full and the send
+/// buffer to two octets short of the scoreboard's positions. Buffers it
+/// can use none of come straight back with `Resources`.
+#[test]
+fn the_open_buffers_set_the_capacities() {
+    let open = |receive: usize, send: usize| {
+        let mut a = Side::<160>::new(engine(plain(), 5));
+        a.receive = receive;
+        a.send = send;
+        a.command(0, a.active_open());
+        a
     };
-    assert!(Engine::new(fits, World { iss: 1 }).is_some());
-    let over = Config {
-        send_capacity: 64 * 1040 - 1,
-        ..plain()
-    };
-    assert!(Engine::new(over, World { iss: 1 }).is_none());
-    assert!(Engine::new(plain(), World { iss: 1 }).is_some());
-    assert!(Engine::new(Config::default(), World { iss: 1 }).is_some());
+    let a = open(1000, 3000);
+    assert_eq!(a.tcp.receive_capacity(), 1000);
+    assert_eq!(a.tcp.send_capacity(), 3000);
+    assert_eq!(a.tcp.state(), State::SynSent);
+    let a = open(64 * HELD_WORDS + 1, 64 * BOARD_WORDS);
+    assert_eq!(a.tcp.receive_capacity(), 64 * HELD_WORDS as u64);
+    assert_eq!(a.tcp.send_capacity(), 64 * BOARD_WORDS as u64 - 2);
+    for (receive, send) in [(0, 100), (100, 0)] {
+        let a = open(receive, send);
+        assert_eq!(a.tcp.state(), State::Closed);
+        assert!(!a.tcp.has_buffers());
+        assert!(a.told(|n| matches!(n, Notice::Error(Error::Resources))));
+        assert!(a.told(|n| matches!(n, Notice::Released { .. })));
+    }
+}
+
+/// The buffers come back when the connection closes, whichever way it
+/// closes, and a second open's buffers come straight back while the first
+/// ones are held.
+#[test]
+fn the_buffers_come_back_on_close() {
+    let mut a = Side::<160>::new(engine(plain(), 5));
+    a.receive = 100;
+    a.send = 200;
+    a.command(0, a.active_open());
+    assert!(a.tcp.has_buffers());
+    a.command(0, a.passive_open());
+    let back = a
+        .notices
+        .iter()
+        .filter(|n| matches!(n, Notice::Released { .. }))
+        .count();
+    assert_eq!(back, 1, "the second open's buffers");
+    assert!(a.tcp.has_buffers());
+    a.command(0, Command::Abort);
+    assert_eq!(a.tcp.state(), State::Closed);
+    assert!(!a.tcp.has_buffers());
+    let sizes: Vec<(usize, usize)> = a
+        .notices
+        .iter()
+        .filter_map(|n| match n {
+            Notice::Released { receive, send } => Some((receive.len(), send.len())),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(sizes, [(100, 200), (100, 200)]);
+    let mut run = Run::<160>::new(plain(), plain(), CLEAN, 5);
+    run.open();
+    assert!(run.until(10, 10, established));
+    let now = run.now;
+    run.a.command(now, Command::Close);
+    run.b.command(now, Command::Close);
+    assert!(run.until(400, 1000, |run| {
+        run.a.tcp.state() == State::Closed && run.b.tcp.state() == State::Closed
+    }));
+    assert!(run.a.told(|n| matches!(n, Notice::Released { .. })));
+    assert!(run.b.told(|n| matches!(n, Notice::Released { .. })));
 }
 
 /// Out-of-order arrivals are held and reported in SACK blocks that lie
@@ -1079,11 +1151,11 @@ fn a_full_retransmission_queue_recovers_from_loss() {
     assert_eq!(run.b.read.len(), 5_000);
 }
 
-/// One-octet writes, many more than the range slots, go through the
-/// gather ring and arrive in order over a lossy link; once everything is
-/// acknowledged the ring is empty and a write takes a range slot again.
+/// One-octet writes are copied into the send buffer and arrive in order
+/// over a lossy link; once everything is acknowledged the send buffer
+/// holds nothing.
 #[test]
-fn small_writes_past_the_range_slots_are_gathered() {
+fn small_writes_go_through_the_send_buffer() {
     let config = Config {
         nagle: false,
         ..plain()
@@ -1098,21 +1170,17 @@ fn small_writes_past_the_range_slots_are_gathered() {
     assert!(run.until(20_000, 50, established));
     let mut rng = Rng(43);
     run.a.to_write = data(&mut rng, 3_000);
-    let mut gathered = 0;
     for _ in 0..200_000 {
         let now = run.now;
         run.a.write_some(now, 1);
-        gathered = gathered.max(run.a.tcp.ranges.gathered());
         if run.b.read.len() == 3_000 {
             break;
         }
         run.round(20);
     }
-    assert!(gathered > 0, "writes went into the gather ring");
     assert_eq!(run.b.read, run.a.written);
     assert!(run.until(20_000, 50, |r| r.a.tcp.in_flight() == 0));
-    assert_eq!(run.a.tcp.ranges.gathered(), 0);
-    assert_eq!(run.a.tcp.ranges.bytes(), 0);
+    assert_eq!(run.a.tcp.send_buffer.bytes(), 0);
 }
 
 /// RFC 7323 section 4 and RFC 6298 section 3: a shortened retransmission
@@ -1390,12 +1458,7 @@ fn a_step_past_the_limit_keeps_the_clock_inside_the_domain() {
 #[test]
 fn a_due_timer_leaves_room_for_the_offered_input() {
     let mut a = Side::<160>::new(engine(plain(), 5));
-    a.command(
-        0,
-        Command::ActiveOpen {
-            broadcast_remote: false,
-        },
-    );
+    a.command(0, a.active_open());
     assert_eq!(a.outputs().len(), 1);
     let due = Wake::wake(&*a.tcp).expect("the SYN's retransmission").0;
     fill_to_the_edge(&mut a.tcp, true);
@@ -1448,12 +1511,7 @@ fn set_diffserv_takes_six_bits_only() {
 fn a_head_sent_near_the_limit_stops_the_engine() {
     let near = control::HORIZON - control::CYCLE;
     let mut a = Side::<160>::new(engine(plain(), 5));
-    a.command(
-        0,
-        Command::ActiveOpen {
-            broadcast_remote: false,
-        },
-    );
+    a.command(0, a.active_open());
     a.outputs();
     let mut head = a.tcp.sent.pop_front().expect("the SYN is outstanding");
     head.transmissions = near - 1;
@@ -1501,9 +1559,9 @@ fn work_stops_where_input_stops() {
 
 /// The window's count of held runs is the number of runs a scan finds, and
 /// each run's last position finds the whole run.
-fn check_window(window: &receive::Window<65536, 1024>) {
+fn check_window(window: &receive::Window<Bytes, Vec<u64>>) {
     let floor = window.next();
-    let limit = floor - window.ready() + 65536;
+    let limit = floor - window.ready() + window.size();
     let mut at = floor;
     let mut runs = 0;
     while let Some((left, right)) = window.run_from(at, limit) {
@@ -1578,19 +1636,15 @@ fn trailing_zeros_counts_low_clear_bits() {
     }
 }
 
-/// The receive window and the SACK scoreboard live on the heap, so the
-/// engine's own size does not grow with them; the items that move through
-/// the queues stay small.
+/// The items that move through the queues stay small.
 #[test]
 fn engine_and_items_are_small() {
     use core::mem::size_of;
-    type Small = TcpConnection<Buf, World, 8, 160, 1, 64, 1, 64, 64, 64>;
     let engine = size_of::<Engine>();
     let segment = size_of::<Segment<Buf>>();
     let output = size_of::<IpOutput<Buf>>();
-    let fx = size_of::<rules::Fx<Buf>>();
+    let fx = size_of::<rules::Fx<Buf, Bytes>>();
     std::println!("TcpConnection {engine}, Segment {segment}, IpOutput {output}, Fx {fx}");
-    assert_eq!(engine, size_of::<Small>());
     assert!(segment <= 256);
     assert!(output <= segment + 64);
     assert!(fx <= segment + 64);

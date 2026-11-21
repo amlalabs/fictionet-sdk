@@ -727,9 +727,7 @@ fn rfc6298_syn_retransmissions_back_off() {
     // on the RFC 6298 timer.
     let config = linux_config();
     let mut host = support::Host::new(config, run::ISS);
-    assert!(host.command(fictionet_engine_tcp::Command::ActiveOpen {
-        broadcast_remote: false
-    }));
+    assert!(host.command(host.active_open()));
     let times = syn_times(&mut host, 5);
     backs_off(&times, config.ceiling.unwrap_or(u64::MAX));
 }
@@ -740,7 +738,7 @@ fn rfc6298_synack_retransmissions_back_off() {
     // SYN-ACK is retransmitted on the same timer.
     let config = linux_config();
     let mut host = support::Host::new(config, run::ISS);
-    assert!(host.command(fictionet_engine_tcp::Command::PassiveOpen));
+    assert!(host.command(host.passive_open()));
     let mut syn = support::segment(
         run::PEER_ISN,
         0,
@@ -791,10 +789,7 @@ fn rfc9293_fin_into_a_zero_window_waits_for_the_window() {
     // arrives, so the window is held shut with HoldWindow; once released,
     // the peer's retransmitted FIN is taken.
     use fictionet_engine_tcp::{Command, Notice, flags};
-    let config = fictionet_engine_tcp::Config {
-        receive_capacity: 2000,
-        ..support::plain()
-    };
+    let config = support::with_receive(fictionet_engine_tcp::Config { ..support::plain() }, 2000);
     let mut c = support::passive(
         config,
         run::ISS,
