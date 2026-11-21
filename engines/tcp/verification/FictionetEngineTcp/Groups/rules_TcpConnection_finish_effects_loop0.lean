@@ -94,7 +94,7 @@ def rules.TcpConnection.finish_effects_loop0
           ip_room_limit := i5,
           owed := b,
           tick_at := o3,
-          spent_cached := b1
+          logged := b1
         } i6
     let i7 ← i6 + 1#usize
     rules.TcpConnection.finish_effects_loop0 coreconvertAsRefBSliceU8Inst
@@ -171,7 +171,7 @@ def rules.TcpConnection.finish_effects_loop1
       self.deferred_len, self.releasing, self.retained_syn,
       self.previous_time_wait, self.pinned, self.services, self.choice,
       self.ip_work_limit, self.ip_room_limit, self.owed, self.tick_at,
-      self.spent_cached, acked)
+      self.logged, acked)
 partial_fixpoint
 
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::finish_effects]: loop 2:
@@ -238,13 +238,13 @@ def rules.TcpConnection.finish_effects_loop2
           do
           let (_, q) ← fictionet_core.queue.Queue.push self.user n
           let a := index_mut_back o1
-          ok ({ self with user := q, fx := a }, acked)
+          ok ({ self with user := q, fx := a, logged := true }, acked)
         | rules.Fx.NegativeAdvice =>
           do
           let (_, q) ←
             fictionet_core.queue.Queue.push self.ip types.ToIp.NegativeAdvice
           let a := index_mut_back o1
-          ok ({ self with ip := q, fx := a }, acked)
+          ok ({ self with ip := q, fx := a, logged := true }, acked)
     let j1 ← j + 1#usize
     rules.TcpConnection.finish_effects_loop2 coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
@@ -256,7 +256,7 @@ def rules.TcpConnection.finish_effects_loop2
       self.peer, self.ip, self.user, self.fx, self.deferred, self.deferred_len,
       self.releasing, self.retained_syn, self.previous_time_wait, self.pinned,
       self.services, self.choice, self.ip_work_limit, self.ip_room_limit,
-      self.owed, self.tick_at, self.spent_cached, acked)
+      self.owed, self.tick_at, self.logged, acked)
 partial_fixpoint
 
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::finish_effects]:
@@ -283,8 +283,7 @@ def rules.TcpConnection.finish_effects
       self.user self.fx self.fx_len self.deferred self.deferred_len
       self.releasing self.retained_syn self.previous_time_wait self.pinned
       self.services self.choice self.ip_work_limit self.ip_room_limit 
-      self.owed self.tick_at self.spent_cached (self.releasing > 0#usize)
-      0#usize
+      self.owed self.tick_at self.logged (self.releasing > 0#usize) 0#usize
   let (t, i, sr, sb, w, s, q, q1, a, i1, a1, i2, i3, o, o1, o2, t1, c, i4, i5,
     b, o3, b1, acked) ←
     rules.TcpConnection.finish_effects_loop1 coreconvertAsRefBSliceU8Inst
@@ -324,7 +323,7 @@ def rules.TcpConnection.finish_effects
         ip_room_limit := i5,
         owed := b,
         tick_at := o3,
-        spent_cached := b1
+        logged := b1
       } before piggyback acked 0#usize
   ok (acked1,
     {
@@ -350,7 +349,7 @@ def rules.TcpConnection.finish_effects
       ip_room_limit := i12,
       owed := b2,
       tick_at := o7,
-      spent_cached := b3
+      logged := b3
     })
 
 end fictionet_engine_tcp
