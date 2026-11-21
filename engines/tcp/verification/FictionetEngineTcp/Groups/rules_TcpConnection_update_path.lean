@@ -2,10 +2,22 @@
 module
 public import Aeneas
 public import FictionetEngineTcp.Groups.control_max64
+public import FictionetEngineTcp.Groups.control_KEEP
+public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.control_effective_mss
+public import FictionetEngineTcp.Groups.types_Route
+public import FictionetEngineTcp.Groups.types_SackBlock
+public import FictionetEngineTcp.Groups.types_Error
 public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.rules_TcpConnection_ip_option_bytes
+public import FictionetEngineTcp.Groups.rules_FX
+public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
+public import FictionetEngineTcp.Groups.rules_HOLD_KEEP
+public import FictionetEngineTcp.Groups.rules_TcpConnection_quiet
+public import FictionetEngineTcp.Groups.rules_syn_scale
+public import FictionetEngineTcp.Groups.rules_syn_state
+public import FictionetEngineTcp.Groups.rules_valid_envelope
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -21,6 +33,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::update_path]:
@@ -82,5 +97,86 @@ def rules.TcpConnection.update_path
                 congestion := { self.tcb.congestion with mss }, path_mtu := mtu
             }
       }
+
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::segment]:
+    Source: 'engines/tcp/src/rules.rs' -/
+def rules.TcpConnection.segment
+  {B : Type _} {S : Type _} {R : Type _} {V : Type _} {SENT : Std.Usize} {IPQ :
+  Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (corecloneCloneInst : core.clone.Clone B) (typesServicesInst : types.Services
+  S B) (coreconvertAsRefRSliceU8Inst : core.convert.AsRef R (Slice Std.U8))
+  (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
+  (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
+  (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
+  (self : TcpConnection B S R V SENT IPQ USERQ DEFER)
+  (arrival : types.Arrival B) :
+  Result (Bool × (TcpConnection B S R V SENT IPQ USERQ DEFER))
+  := do
+  let b ←
+    rules.TcpConnection.quiet coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
+  if b
+  then ok (false, self)
+  else
+    let b1 ← rules.valid_envelope arrival
+    if b1
+    then
+      let b2 := core.option.Option.is_some arrival.return_route
+      let b3 ←
+        types.State.Insts.CoreCmpPartialEqState.eq self.tcb.state
+          types.State.Listen
+      let o ←
+        if (¬ self.tcb.route_from_user) && (b2 || b3)
+        then ok arrival.return_route
+        else ok self.tcb.source_route
+      let self1 ←
+        rules.TcpConnection.update_path coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+          coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+          coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
+          { self with tcb := { self.tcb with source_route := o } }
+          self.tcb.path_mtu
+      let o1 ← rules.syn_scale arrival.segment
+      let self2 ←
+        match o1 with
+        | none => ok self1
+        | some shift =>
+          if shift > 14#u8
+          then
+            rules.TcpConnection.tell coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+              coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+              coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self1
+              (types.Notice.ScaleClamped shift)
+          else ok self1
+      let (refresh, self3) ←
+        rules.TcpConnection.receive_segment coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+          coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+          coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self2
+          arrival.segment arrival.ce
+      let t ←
+        control.Tcb.set_deadline
+          { self3.tcb with keep_probes := 0#u64, last_received := self3.tcb.now
+          } control.KEEP none
+      let self4 ←
+        rules.TcpConnection.hold_acks coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+          coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+          coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
+          { self3 with tcb := t } arrival.more
+      ok (refresh, self4)
+    else
+      let self1 ←
+        rules.TcpConnection.hold_acks coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+          coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+          coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
+          arrival.more
+      ok (false, self1)
 
 end fictionet_engine_tcp

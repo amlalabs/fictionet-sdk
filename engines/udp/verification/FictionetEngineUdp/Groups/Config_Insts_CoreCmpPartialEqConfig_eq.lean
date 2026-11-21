@@ -40,4 +40,11 @@ def Config.Insts.CoreCmpPartialEqConfig.eq
     else ok false
   else ok false
 
+/-- Trait implementation: [fictionet_engine_udp::{impl core::cmp::PartialEq<fictionet_engine_udp::Config> for fictionet_engine_udp::Config}]
+    Source: 'engines/udp/src/lib.rs' -/
+@[reducible]
+def Config.Insts.CoreCmpPartialEqConfig : core.cmp.PartialEq Config Config := {
+  eq := Config.Insts.CoreCmpPartialEqConfig.eq
+}
+
 end fictionet_engine_udp
