@@ -326,7 +326,7 @@ fn the_machine_encodes_each_item_down_once() {
     let mut codec = codec();
     let mut sends = List(vec![
         Down(ToIp::Segment {
-            segment: Segment {
+            fields: Segment {
                 sequence: 5,
                 acknowledgment: 6,
                 flags: 0x10,

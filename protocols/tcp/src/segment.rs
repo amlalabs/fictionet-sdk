@@ -525,17 +525,17 @@ const fn put_options(bytes: &mut [u8; HEADER_MAX], options: &Summary) -> usize {
     at
 }
 
-/// The header and option area of `segment` over `network`, its checksum
+/// The header and option area of `outgoing` over `network`, its checksum
 /// covering `payload` (`TcpProtoSpec.WireRoundTrip.encode`).
 ///
 /// `None` when the options do not fit forty octets, a summary holds more
 /// than four blocks, or the segment does not fit the IP layer.
 #[must_use]
-pub fn encode(network: &Network, segment: &Outgoing, payload: &[u8]) -> Option<Header> {
-    if segment.options.sack_len as usize > SACK_MAX {
+pub fn encode(network: &Network, outgoing: &Outgoing, payload: &[u8]) -> Option<Header> {
+    if outgoing.options.sack_len as usize > SACK_MAX {
         return None;
     }
-    let options = options_len(&segment.options);
+    let options = options_len(&outgoing.options);
     if options > AREA_MAX {
         return None;
     }
@@ -544,15 +544,15 @@ pub fn encode(network: &Network, segment: &Outgoing, payload: &[u8]) -> Option<H
         return None;
     }
     let mut bytes = [0u8; HEADER_MAX];
-    put16(&mut bytes, 0, segment.source_port);
-    put16(&mut bytes, 2, segment.destination_port);
-    put32(&mut bytes, 4, segment.sequence);
-    put32(&mut bytes, 8, segment.acknowledgment);
+    put16(&mut bytes, 0, outgoing.source_port);
+    put16(&mut bytes, 2, outgoing.destination_port);
+    put32(&mut bytes, 4, outgoing.sequence);
+    put32(&mut bytes, 8, outgoing.acknowledgment);
     bytes[12] = ((header_len / 4) as u8) << 4;
-    bytes[13] = segment.flags;
-    put16(&mut bytes, 14, segment.window);
-    put16(&mut bytes, 18, segment.urgent);
-    let _ = put_options(&mut bytes, &segment.options);
+    bytes[13] = outgoing.flags;
+    put16(&mut bytes, 14, outgoing.window);
+    put16(&mut bytes, 18, outgoing.urgent);
+    let _ = put_options(&mut bytes, &outgoing.options);
     let mut sum = Internet::new();
     pseudo_header(&mut sum, network, header_len + payload.len());
     sum.run(&bytes[..header_len]);

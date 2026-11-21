@@ -76,7 +76,7 @@ pub enum ToIp<P, M, O> {
     /// A segment to send, with what IP needs to send it.
     Segment {
         /// The fields.
-        segment: Segment,
+        fields: Segment,
         /// The payload.
         payload: P,
         /// What IP needs besides the octets.
@@ -155,19 +155,19 @@ fn arrived<B: AsRef<[u8]>, F, I>(network: &Network, bytes: B, facts: F) -> Arriv
 /// What a segment to send goes down as, or `None` when it has no encoding.
 fn sent<P: AsRef<[u8]>, M, O>(
     pair: &Pair,
-    segment: &Segment,
+    fields: &Segment,
     payload: P,
     more: M,
 ) -> Option<Sent<P, M, O>> {
     let outgoing = Outgoing {
         source_port: pair.local_port,
         destination_port: pair.remote_port,
-        sequence: segment.sequence,
-        acknowledgment: segment.acknowledgment,
-        flags: segment.flags,
-        window: segment.window,
-        urgent: segment.urgent,
-        options: segment.options,
+        sequence: fields.sequence,
+        acknowledgment: fields.acknowledgment,
+        flags: fields.flags,
+        window: fields.window,
+        urgent: fields.urgent,
+        options: fields.options,
     };
     match encode(&pair.network, &outgoing, payload.as_ref()) {
         Some(header) => Some(Sent::Segment {
@@ -209,10 +209,10 @@ impl<B, F, I, P: AsRef<[u8]>, M, O> SM<Down<ToIp<P, M, O>>> for Codec<B, F, I, P
         };
         let down = match item {
             ToIp::Segment {
-                segment,
+                fields,
                 payload,
                 more,
-            } => sent(&self.pair, &segment, payload, more),
+            } => sent(&self.pair, &fields, payload, more),
             ToIp::Other(other) => Some(Sent::Other(other)),
         };
         if let Some(item) = down {

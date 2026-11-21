@@ -50,8 +50,8 @@ def codec.Codec.Insts.Fictionet_coreSMDownToIp.step
     | some d =>
       let down ←
         match d with
-        | codec.ToIp.Segment segment payload more =>
-          codec.sent O coreconvertAsRefPSliceU8Inst self.pair segment payload
+        | codec.ToIp.Segment fields payload more =>
+          codec.sent O coreconvertAsRefPSliceU8Inst self.pair fields payload
             more
         | codec.ToIp.Other other => ok (some (codec.Sent.Other other))
       match down with
