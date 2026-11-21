@@ -16,6 +16,7 @@ public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.rules_FX
 public import FictionetEngineTcp.Groups.rules_has
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
+public import FictionetEngineTcp.Groups.rules_TcpConnection_syn_awaited
 public import FictionetEngineTcp.Groups.rules_TcpConnection_emit
 public import FictionetEngineTcp.Groups.rules_TcpConnection_finish_handshake
 public import FictionetEngineTcp.Groups.rules_TcpConnection_rcv_lift
@@ -23,7 +24,6 @@ public import FictionetEngineTcp.Groups.rules_AckNeed
 public import FictionetEngineTcp.Groups.rules_join
 public import FictionetEngineTcp.Groups.rules_reset_reply
 public import FictionetEngineTcp.Groups.rules_AckAction
-public import FictionetEngineTcp.Groups.rules_TcpConnection_syn_awaited
 public import FictionetEngineTcp.Groups.rules_TcpConnection_offered_window
 public import FictionetEngineTcp.Groups.rules_TcpConnection_ack_advance_loop
 @[expose] public section
@@ -217,14 +217,16 @@ def rules.TcpConnection.receive_accepted
   let b ← rules.has p.flags fictionet_proto_tcp.tcp.flags.ACK
   if b
   then
-    let b1 ←
-      types.State.Insts.CoreCmpPartialEqState.eq self.tcb.state
-        types.State.SynReceived
+    let syn_received ←
+      rules.TcpConnection.syn_awaited coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
     let i ← control.wire self.tcb.snd_una
     let i1 ← control.wire self.tcb.snd_next
     let action ←
-      rules.ack_action self.tcb.ack_mitigation b1 i i1 self.tcb.max_window
-        p.ack
+      rules.ack_action self.tcb.ack_mitigation syn_received i i1
+        self.tcb.max_window p.ack
     match action with
     | rules.AckAction.ReplyAck =>
       let self1 ←

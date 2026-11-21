@@ -19,6 +19,7 @@ public import FictionetEngineTcp.Groups.types_Payload_len
 public import FictionetEngineTcp.Groups.rules_has
 public import FictionetEngineTcp.Groups.rules_LONG
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
+public import FictionetEngineTcp.Groups.rules_TcpConnection_syn_awaited
 public import FictionetEngineTcp.Groups.rules_TcpConnection_emit
 public import FictionetEngineTcp.Groups.rules_TcpConnection_rcv_lift
 public import FictionetEngineTcp.Groups.rules_TcpConnection_enter_time_wait
@@ -167,8 +168,10 @@ def rules.TcpConnection.receive_synchronized
           else ok (false, self)
       else
         let b2 ←
-          types.State.Insts.CoreCmpPartialEqState.eq self.tcb.state
-            types.State.SynReceived
+          rules.TcpConnection.syn_awaited coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+            coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+            coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
         if syn && (¬ (b2 && self.tcb.passive))
         then
           let self1 ←
