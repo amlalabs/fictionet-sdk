@@ -1,5 +1,5 @@
 import Http3ProtoSpec
-import Http3EngineSpec.FieldPreparationRules
+import Http3FieldPreparationRules
 
 /-! Stateful rules and their RFC checks, using the protocol wire definitions. -/
 
@@ -1773,6 +1773,100 @@ def CookiesPassedOutside (fields : FieldList) (passed : List Bytes) : Prop :=
   | [] => passed = []
   | [single] => passed = [single]
   | several => passed = [List.intercalate (lit "; ") several]
+
+/-- §3.1: "Connectivity problems (e.g., blocking UDP) can result in a failure to
+establish a QUIC connection; clients SHOULD attempt to use TCP-based versions of HTTP
+in this case." -/
+def TcpFallbackRecommended (quicEstablishmentFailed attemptsTcpHttp : Bool) : Prop :=
+  quicEstablishmentFailed = true → attemptsTcpHttp = true
+
+/-- §3.3: "Clients SHOULD NOT open more than one HTTP/3 connection to a given IP
+address and UDP port ... A client MAY open multiple HTTP/3 connections to the same IP
+address and UDP port using different transport or TLS configurations but SHOULD avoid
+creating multiple connections with the same configuration." `existing` holds the transport
+and TLS configuration of each HTTP/3 connection the client already has to that IP
+address and UDP port; `config` is the configuration of the new one. -/
+def CanOpenConnectionTo {Configuration : Type} (existing : List Configuration)
+    (config : Configuration) : Prop :=
+  config ∉ existing
+
+/-- §4.1: "If the server sends a partial or complete response but does not abort
+reading the request, clients SHOULD continue sending the content of the request and
+close the stream normally." `abandons` is a client choice to stop sending its request
+other than by closing the stream normally once its content is sent. -/
+def RequestContinuedRecommended (responseReceived readingAborted abandons : Bool) : Prop :=
+  responseReceived = true → readingAborted = false → abandons = false
+
+/-- §4.6: "The server SHOULD send PUSH_PROMISE frames prior to sending HEADERS or DATA
+frames that reference the promised responses." `referenced` holds the push IDs of the
+promised responses that a HEADERS or DATA frame the server is about to send references;
+`s.promised` holds the push IDs whose PUSH_PROMISE it has sent. -/
+def PromiseBeforeReference (s : SendState) (referenced : List Nat) : Prop :=
+  ∀ v ∈ referenced, ∃ fields, (v, fields) ∈ s.promised
+
+/-- §4.6: "Clients SHOULD abort reading and discard data already read from push
+streams if no corresponding PUSH_PROMISE frame is processed in a reasonable amount of
+time." `waited` is how long the push stream has waited for its PUSH_PROMISE and
+`reasonable` the client's bound; `abortsAndDiscards` is the client aborting reading
+and discarding the data read. -/
+def PushWaitBounded (waited reasonable : Nat) (promiseProcessed abortsAndDiscards : Bool) :
+    Prop :=
+  reasonable < waited → promiseProcessed = false → abortsAndDiscards = true
+
+/-- §5.1: "HTTP/3 implementations will need to open a new HTTP/3 connection for new
+requests if the existing connection has been idle for longer than the idle timeout
+negotiated during the QUIC handshake, and they SHOULD do so if approaching the idle
+timeout". `approachingIdleTimeout` covers a connection idle for longer than the
+timeout. -/
+def NewConnectionNearIdleRecommended (approachingIdleTimeout usesExisting : Bool) : Prop :=
+  approachingIdleTimeout = true → usesExisting = false
+
+/-- §5.1: "HTTP clients are expected to request that the transport keep connections
+open while there are responses outstanding for requests or server pushes ... If the
+client is not expecting a response from the server, allowing an idle connection to time
+out is preferred over expending effort maintaining a connection that might not be
+needed. ... Servers SHOULD NOT actively keep connections open." `keepsOpen` is the
+endpoint asking its transport to keep the connection open. -/
+def KeepAliveRecommended (role : Role) (responsesOutstanding keepsOpen : Bool) : Prop :=
+  match role with
+  | .client => keepsOpen = responsesOutstanding
+  | .server => keepsOpen = false
+
+/-- §6.2.1: "Because the contents of the control stream are used to manage the
+behavior of other streams, endpoints SHOULD provide enough flow-control credit to keep
+the peer's control stream from becoming blocked." `peerControlPending` is the number of
+bytes the peer has to send on its control stream and `controlCredit` the flow-control
+credit this endpoint has granted it. -/
+def ControlStreamCreditRecommended (peerControlPending controlCredit : Nat) : Prop :=
+  peerControlPending ≤ controlCredit
+
+/-- §7.2.3, for a server that received CANCEL_PUSH: "The server SHOULD abort sending the
+resource ... If the server has not yet created a push stream, it does not create one
+[`CanOpenPushStream`]. If the push stream is open, the server SHOULD abruptly terminate
+that stream. If the push stream has already ended, the server MAY still abruptly
+terminate the stream or MAY take no action." `pushStreamOpen` is a push stream for
+`pushId` whose sending part is open, and `resets` the server resetting it. -/
+def CancelledPushAborted (s : SendState) (pushId : Nat) (pushStreamOpen resets : Bool) : Prop :=
+  pushId ∈ s.peerCancelledPushes → pushStreamOpen = true → resets = true
+
+/-- §7.2.3: "Regardless of whether a push stream has been opened, a server SHOULD send a
+CANCEL_PUSH frame when it determines that promise will not be fulfilled." -/
+def CancelPushRecommended (s : SendState) (pushId : Nat) (willNotFulfil : Bool) : Prop :=
+  willNotFulfil = true → Frame.cancelPush pushId ∈ s.controlSent
+
+/-- §7.2.4.2: "Clients SHOULD NOT wait indefinitely for SETTINGS to arrive before sending
+requests, but they SHOULD process received datagrams in order to increase the likelihood
+of processing SETTINGS before sending the first request." `waitBound` is how long the
+client holds a request for SETTINGS (`none`: indefinitely). -/
+def SettingsWaitRecommended (waitBound : Option Nat) (processesReceivedDatagrams : Bool) :
+    Prop :=
+  waitBound.isSome = true ∧ processesReceivedDatagrams = true
+
+/-- §7.2.5: "A server SHOULD avoid reusing a push ID over a long period." `firstPromised`
+is when the push ID was first promised, `now` the time of a further PUSH_PROMISE for it,
+and `longPeriod` the server's bound. -/
+def PushIdReuseRecommended (firstPromised now longPeriod : Nat) : Prop :=
+  now < firstPromised + longPeriod
 
 /-! ## 10. Checks of the definitions against RFC text -/
 

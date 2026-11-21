@@ -1,7 +1,7 @@
 import Http3EngineSpec.FrameSectionSource
 import Http3EngineSpec.DecodedHeadersRefinement
 import Http3EngineSpec.PlacementRefinement
-import Http3EngineSpec.FieldRefusalRules
+import Http3FieldRefusalRules
 
 namespace Http3Engine.Refinement
 

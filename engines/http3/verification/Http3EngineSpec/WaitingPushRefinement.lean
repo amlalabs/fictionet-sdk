@@ -1,5 +1,5 @@
 import Http3EngineSpec.PushHeadersArrivalRefinement
-import Http3EngineSpec.PushBufferingRules
+import Http3PushBufferingRules
 import Http3EngineSpec.ReceiveWindowRun
 import Http3EngineSpec.PromiseSnapshot
 

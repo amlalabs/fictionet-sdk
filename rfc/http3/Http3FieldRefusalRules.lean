@@ -1,4 +1,4 @@
-import Http3EngineSpec.ProtocolState
+import Http3ProtocolState
 
 namespace Http3Spec
 

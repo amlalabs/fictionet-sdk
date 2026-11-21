@@ -1,5 +1,5 @@
 import Http3EngineSpec
-import Http3EngineSpec.ProtocolState
+import Http3ProtocolState
 
 /-! Every RESET_STREAM and STOP_SENDING code a local event queues is one
 `Http3Spec.CanSendCode` permits at its site: H3_REQUEST_REJECTED only from a
