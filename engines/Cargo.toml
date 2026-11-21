@@ -14,7 +14,6 @@ workspace = true
 fictionet-core = { path = "../core" }
 fictionet-codec = { path = "../codec" }
 fictionet-crypto = { path = "../crypto" }
-smoltcp = { path = "../smoltcp" }
 
 [dev-dependencies]
 etherparse = "0.21"

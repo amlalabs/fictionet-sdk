@@ -35,7 +35,7 @@ The critical-stream lifecycle rules live in
 | 3.2.2 | An entry larger than capacity requires connection QPACK_ENCODER_STREAM_ERROR. | `applyEncoderInstr`, `processEncoderStream` |
 | 3.2.3 | Do not set capacity above the advertised maximum. | `EncoderMaySend` |
 | 3.2.3 | A nonzero remembered maximum must be repeated in server SETTINGS. | `zeroRttSettingOk`, `zeroRttSettingError`, `EncoderStep` |
-| 3.2.3 | Maximum zero forbids insertions and all encoder instructions. | `EncoderMaySend`, `applyEncoderInstr` |
+| 3.2.3 | Maximum zero forbids insertions and all encoder instructions. | `EncoderMaySend` |
 | 4.1.1 | Decode integers through 62 bits. | `Limits.value_floor`, `Limits.octets_floor`, `readInt` |
 | 4.2 | Initiate at most one encoder and one decoder stream. | `EndpointStreamActionsOk` |
 | 4.2 | A second stream of either type requires connection H3_STREAM_CREATION_ERROR. | `onCriticalStreamOpened` |
@@ -176,6 +176,56 @@ def ascii (s : String) : Bytes := s.toList.map (fun c => c.toNat.toUInt8)
 
 /-! ## Error codes and settings (Sections 4.2, 5, 6) -/
 
+/- RFC 9204 §6, verbatim:
+
+   The following error codes are defined for HTTP/3 to indicate failures
+   of QPACK that prevent the stream or connection from continuing:
+
+   QPACK_DECOMPRESSION_FAILED (0x0200):  The decoder failed to interpret
+      an encoded field section and is not able to continue decoding that
+      field section.
+
+   QPACK_ENCODER_STREAM_ERROR (0x0201):  The decoder failed to interpret
+      an encoder instruction received on the encoder stream.
+
+   QPACK_DECODER_STREAM_ERROR (0x0202):  The encoder failed to interpret
+      a decoder instruction received on the decoder stream.
+-/
+
+/- RFC 9204 §4.2, verbatim:
+
+   QPACK defines two unidirectional stream types:
+
+   *  An encoder stream is a unidirectional stream of type 0x02.  It
+      carries an unframed sequence of encoder instructions from encoder
+      to decoder.
+
+   *  A decoder stream is a unidirectional stream of type 0x03.  It
+      carries an unframed sequence of decoder instructions from decoder
+      to encoder.
+
+   HTTP/3 endpoints contain a QPACK encoder and decoder.  Each endpoint
+   MUST initiate, at most, one encoder stream and, at most, one decoder
+   stream.  Receipt of a second instance of either stream type MUST be
+   treated as a connection error of type H3_STREAM_CREATION_ERROR.
+
+   The sender MUST NOT close either of these streams, and the receiver
+   MUST NOT request that the sender close either of these streams.
+   Closure of either unidirectional stream type MUST be treated as a
+   connection error of type H3_CLOSED_CRITICAL_STREAM.
+
+   An endpoint MAY avoid creating an encoder stream if it will not be
+   used (for example, if its encoder does not wish to use the dynamic
+   table or if the maximum size of the dynamic table permitted by the
+   peer is zero).
+
+   An endpoint MAY avoid creating a decoder stream if its decoder sets
+   the maximum capacity of the dynamic table to zero.
+
+   An endpoint MUST allow its peer to create an encoder stream and a
+   decoder stream even if the connection's settings prevent their use.
+-/
+
 /-- Error codes QPACK raises. The QPACK codes are Section 6; the two HTTP/3
 codes are the ones Section 4.2 names for the encoder and decoder streams. -/
 inductive ErrorCode where
@@ -195,6 +245,31 @@ inductive ErrorCode where
   decoder stream was closed (Section 4.2). -/
   | h3ClosedCriticalStream
   deriving DecidableEq, Repr
+
+/- RFC 9204 §6, verbatim:
+
+   The following error codes are defined for HTTP/3 to indicate failures
+   of QPACK that prevent the stream or connection from continuing:
+
+   QPACK_DECOMPRESSION_FAILED (0x0200):  The decoder failed to interpret
+      an encoded field section and is not able to continue decoding that
+      field section.
+
+   QPACK_ENCODER_STREAM_ERROR (0x0201):  The decoder failed to interpret
+      an encoder instruction received on the encoder stream.
+
+   QPACK_DECODER_STREAM_ERROR (0x0202):  The encoder failed to interpret
+      a decoder instruction received on the decoder stream.
+-/
+
+/- RFC 9114 §8.1, verbatim:
+
+   Error codes of the format 0x1f * N + 0x21 for non-negative integer
+   values of N are reserved to exercise the requirement that unknown
+   error codes be treated as equivalent to H3_NO_ERROR (Section 9).
+   Implementations SHOULD select an error code from this space with some
+   probability when they would have sent H3_NO_ERROR.
+-/
 
 /-- The code points (Section 6; RFC 9114 Section 8.1). -/
 def ErrorCode.value : ErrorCode → Nat
@@ -217,6 +292,79 @@ structure QpackError where
   scope : Scope
   deriving DecidableEq, Repr
 
+/- RFC 9204 §6, verbatim:
+
+   The following error codes are defined for HTTP/3 to indicate failures
+   of QPACK that prevent the stream or connection from continuing:
+
+   QPACK_DECOMPRESSION_FAILED (0x0200):  The decoder failed to interpret
+      an encoded field section and is not able to continue decoding that
+      field section.
+
+   QPACK_ENCODER_STREAM_ERROR (0x0201):  The decoder failed to interpret
+      an encoder instruction received on the encoder stream.
+
+   QPACK_DECODER_STREAM_ERROR (0x0202):  The encoder failed to interpret
+      a decoder instruction received on the decoder stream.
+-/
+
+/- RFC 9204 §7.4, verbatim:
+
+   An implementation of QPACK needs to ensure that large values for
+   integers, long encoding for integers, or long string literals do not
+   create security weaknesses.
+
+   An implementation has to set a limit for the values it accepts for
+   integers, as well as for the encoded length; see Section 4.1.1.  In
+   the same way, it has to set a limit to the length it accepts for
+   string literals; see Section 4.1.2.  These limits SHOULD be large
+   enough to process the largest individual field the HTTP
+   implementation can be configured to accept.
+
+   If an implementation encounters a value larger than it is able to
+   decode, this MUST be treated as a stream error of type
+   QPACK_DECOMPRESSION_FAILED if on a request stream or a connection
+   error of the appropriate type if on the encoder or decoder stream.
+-/
+
+/- RFC 9114 §8, verbatim:
+
+   When a stream cannot be completed successfully, QUIC allows the
+   application to abruptly terminate (reset) that stream and communicate
+   a reason; see Section 2.4 of [QUIC-TRANSPORT].  This is referred to
+   as a "stream error".  An HTTP/3 implementation can decide to close a
+   QUIC stream and communicate the type of error.  Wire encodings of
+   error codes are defined in Section 8.1.  Stream errors are distinct
+   from HTTP status codes that indicate error conditions.  Stream errors
+   indicate that the sender did not transfer or consume the full request
+   or response, while HTTP status codes indicate the result of a request
+   that was successfully received.
+
+   If an entire connection needs to be terminated, QUIC similarly
+   provides mechanisms to communicate a reason; see Section 5.3 of
+   [QUIC-TRANSPORT].  This is referred to as a "connection error".
+   Similar to stream errors, an HTTP/3 implementation can terminate a
+   QUIC connection and communicate the reason using an error code from
+   Section 8.1.
+
+   Although the reasons for closing streams and connections are called
+   "errors", these actions do not necessarily indicate a problem with
+   the connection or either implementation.  For example, a stream can
+   be reset if the requested resource is no longer needed.
+
+   An endpoint MAY choose to treat a stream error as a connection error
+   under certain circumstances, closing the entire connection in
+   response to a condition on a single stream.  Implementations need to
+   consider the impact on outstanding requests before making this
+   choice.
+
+   Because new error codes can be defined without negotiation (see
+   Section 9), use of an error code in an unexpected context or receipt
+   of an unknown error code MUST be treated as equivalent to
+   H3_NO_ERROR.  However, closing a stream can have other effects
+   regardless of the error code; for example, see Section 4.1.
+-/
+
 /-- Sections 6 and 7.4; RFC 9114 Section 8: an implementation reports a
 concrete stream or connection error, with the required code. HTTP/3 permits
 escalating a stream error to a connection error. -/
@@ -225,12 +373,82 @@ def QpackError.allows (spec e : QpackError) : Prop :=
     (spec.scope = .either ∨ e.scope = spec.scope ∨
       (spec.scope = .stream ∧ e.scope = .connection))
 
+/- RFC 9204 §5, verbatim:
+
+   QPACK defines two settings for the HTTP/3 SETTINGS frame:
+
+   SETTINGS_QPACK_MAX_TABLE_CAPACITY (0x01):  The default value is zero.
+      See Section 3.2 for usage.  This is the equivalent of the
+      SETTINGS_HEADER_TABLE_SIZE from HTTP/2.
+
+   SETTINGS_QPACK_BLOCKED_STREAMS (0x07):  The default value is zero.
+      See Section 2.1.2.
+-/
+
 /-- Section 5: SETTINGS_QPACK_MAX_TABLE_CAPACITY. -/
 def settingsQpackMaxTableCapacity : Nat := 0x01
+/- RFC 9204 §5, verbatim:
+
+   QPACK defines two settings for the HTTP/3 SETTINGS frame:
+
+   SETTINGS_QPACK_MAX_TABLE_CAPACITY (0x01):  The default value is zero.
+      See Section 3.2 for usage.  This is the equivalent of the
+      SETTINGS_HEADER_TABLE_SIZE from HTTP/2.
+
+   SETTINGS_QPACK_BLOCKED_STREAMS (0x07):  The default value is zero.
+      See Section 2.1.2.
+-/
+
 /-- Section 5: SETTINGS_QPACK_BLOCKED_STREAMS. -/
 def settingsQpackBlockedStreams : Nat := 0x07
+/- RFC 9204 §5, verbatim:
+
+   QPACK defines two settings for the HTTP/3 SETTINGS frame:
+
+   SETTINGS_QPACK_MAX_TABLE_CAPACITY (0x01):  The default value is zero.
+      See Section 3.2 for usage.  This is the equivalent of the
+      SETTINGS_HEADER_TABLE_SIZE from HTTP/2.
+
+   SETTINGS_QPACK_BLOCKED_STREAMS (0x07):  The default value is zero.
+      See Section 2.1.2.
+-/
+
 /-- Section 5: the default value of both settings is zero. -/
 def settingDefault : Nat := 0
+
+/- RFC 9204 §4.2, verbatim:
+
+   QPACK defines two unidirectional stream types:
+
+   *  An encoder stream is a unidirectional stream of type 0x02.  It
+      carries an unframed sequence of encoder instructions from encoder
+      to decoder.
+
+   *  A decoder stream is a unidirectional stream of type 0x03.  It
+      carries an unframed sequence of decoder instructions from decoder
+      to encoder.
+
+   HTTP/3 endpoints contain a QPACK encoder and decoder.  Each endpoint
+   MUST initiate, at most, one encoder stream and, at most, one decoder
+   stream.  Receipt of a second instance of either stream type MUST be
+   treated as a connection error of type H3_STREAM_CREATION_ERROR.
+
+   The sender MUST NOT close either of these streams, and the receiver
+   MUST NOT request that the sender close either of these streams.
+   Closure of either unidirectional stream type MUST be treated as a
+   connection error of type H3_CLOSED_CRITICAL_STREAM.
+
+   An endpoint MAY avoid creating an encoder stream if it will not be
+   used (for example, if its encoder does not wish to use the dynamic
+   table or if the maximum size of the dynamic table permitted by the
+   peer is zero).
+
+   An endpoint MAY avoid creating a decoder stream if its decoder sets
+   the maximum capacity of the dynamic table to zero.
+
+   An endpoint MUST allow its peer to create an encoder stream and a
+   decoder stream even if the connection's settings prevent their use.
+-/
 
 /-- Section 4.2: unidirectional stream types. -/
 def encoderStreamType : Nat := 0x02
@@ -238,17 +456,68 @@ def decoderStreamType : Nat := 0x03
 
 /-! ## Static table (Section 3.1, Appendix A) -/
 
+/- RFC 9204 §3.1, verbatim:
+
+   The static table consists of a predefined list of field lines, each
+   of which has a fixed index over time.  Its entries are defined in
+   Appendix A.
+
+   All entries in the static table have a name and a value.  However,
+   values can be empty (that is, have a length of 0).  Each entry is
+   identified by a unique index.
+
+   Note that the QPACK static table is indexed from 0, whereas the HPACK
+   static table is indexed from 1.
+
+   When the decoder encounters an invalid static table index in a field
+   line representation, it MUST treat this as a connection error of type
+   QPACK_DECOMPRESSION_FAILED.  If this index is received on the encoder
+   stream, this MUST be treated as a connection error of type
+   QPACK_ENCODER_STREAM_ERROR.
+-/
+
+
 /-- A table entry: a field name and a field value, both octet strings. -/
 structure Entry where
   name : Bytes
   value : Bytes
   deriving DecidableEq, Repr
 
+/- RFC 9204 §3.2.1, verbatim:
+
+   The size of the dynamic table is the sum of the size of its entries.
+
+   The size of an entry is the sum of its name's length in bytes, its
+   value's length in bytes, and 32 additional bytes.  The size of an
+   entry is calculated using the length of its name and value without
+   Huffman encoding applied.
+-/
+
 /-- Section 3.2.1: the size of an entry is the length of its name plus the
 length of its value plus 32, without Huffman encoding. -/
 def Entry.size (e : Entry) : Nat := e.name.length + e.value.length + 32
 
 def se (n v : String) : Entry := ⟨ascii n, ascii v⟩
+
+/- RFC 9204 §3.1, verbatim:
+
+   The static table consists of a predefined list of field lines, each
+   of which has a fixed index over time.  Its entries are defined in
+   Appendix A.
+
+   All entries in the static table have a name and a value.  However,
+   values can be empty (that is, have a length of 0).  Each entry is
+   identified by a unique index.
+
+   Note that the QPACK static table is indexed from 0, whereas the HPACK
+   static table is indexed from 1.
+
+   When the decoder encounters an invalid static table index in a field
+   line representation, it MUST treat this as a connection error of type
+   QPACK_DECOMPRESSION_FAILED.  If this index is received on the encoder
+   stream, this MUST be treated as a connection error of type
+   QPACK_ENCODER_STREAM_ERROR.
+-/
 
 /-- Appendix A, indexed from 0 (Section 3.1). -/
 def staticTable : List Entry := [
@@ -356,6 +625,26 @@ def staticTable : List Entry := [
 /-- Appendix A has 99 entries, indices 0 to 98. -/
 theorem staticTable_length : staticTable.length = 99 := by decide +kernel
 
+/- RFC 9204 §3.1, verbatim:
+
+   The static table consists of a predefined list of field lines, each
+   of which has a fixed index over time.  Its entries are defined in
+   Appendix A.
+
+   All entries in the static table have a name and a value.  However,
+   values can be empty (that is, have a length of 0).  Each entry is
+   identified by a unique index.
+
+   Note that the QPACK static table is indexed from 0, whereas the HPACK
+   static table is indexed from 1.
+
+   When the decoder encounters an invalid static table index in a field
+   line representation, it MUST treat this as a connection error of type
+   QPACK_DECOMPRESSION_FAILED.  If this index is received on the encoder
+   stream, this MUST be treated as a connection error of type
+   QPACK_ENCODER_STREAM_ERROR.
+-/
+
 /-- Section 3.1: a static index is valid exactly when it names an entry. -/
 def staticEntry (i : Nat) : Option Entry := staticTable[i]?
 
@@ -364,9 +653,95 @@ def staticEntry (i : Nat) : Option Entry := staticTable[i]?
 RFC 9204 Section 4.1.2 uses the HPACK Huffman code unchanged. The code table,
 the bits of each code, the packing into octets, the encoder and the
 acceptance relation are the Huffman spec's (`Fictionet.Spec.Huffman`); the
-names below are QPACK's handles on them. QPACK keeps its own reference
-decoder (`huffmanDecode`, whose work `QpackWork` charges) and proves that it
+names below are QPACK's handles on them, the Huffman spec's reference
+decoder (`huffmanDecode`) included. This file proves that the decoder
 decides the shared relation (`huffmanDecode_iff`). -/
+
+/- RFC 7541 §5.2, verbatim:
+
+   Header field names and header field values can be represented as
+   string literals.  A string literal is encoded as a sequence of
+   octets, either by directly encoding the string literal's octets or by
+   using a Huffman code (see [HUFFMAN]).
+
+     0   1   2   3   4   5   6   7
+   +---+---+---+---+---+---+---+---+
+   | H |    String Length (7+)     |
+   +---+---------------------------+
+   |  String Data (Length octets)  |
+   +-------------------------------+
+
+                  Figure 4: String Literal Representation
+
+   A string literal representation contains the following fields:
+
+   H: A one-bit flag, H, indicating whether or not the octets of the
+      string are Huffman encoded.
+
+   String Length:  The number of octets used to encode the string
+      literal, encoded as an integer with a 7-bit prefix (see
+      Section 5.1).
+
+
+
+Peon & Ruellan               Standards Track                   [Page 13]
+
+RFC 7541                          HPACK                         May 2015
+
+
+   String Data:  The encoded data of the string literal.  If H is '0',
+      then the encoded data is the raw octets of the string literal.  If
+      H is '1', then the encoded data is the Huffman encoding of the
+      string literal.
+
+   String literals that use Huffman encoding are encoded with the
+   Huffman code defined in Appendix B (see examples for requests in
+   Appendix C.4 and for responses in Appendix C.6).  The encoded data is
+   the bitwise concatenation of the codes corresponding to each octet of
+   the string literal.
+
+   As the Huffman-encoded data doesn't always end at an octet boundary,
+   some padding is inserted after it, up to the next octet boundary.  To
+   prevent this padding from being misinterpreted as part of the string
+   literal, the most significant bits of the code corresponding to the
+   EOS (end-of-string) symbol are used.
+
+   Upon decoding, an incomplete code at the end of the encoded data is
+   to be considered as padding and discarded.  A padding strictly longer
+   than 7 bits MUST be treated as a decoding error.  A padding not
+   corresponding to the most significant bits of the code for the EOS
+   symbol MUST be treated as a decoding error.  A Huffman-encoded string
+   literal containing the EOS symbol MUST be treated as a decoding
+   error.
+-/
+
+/- RFC 9204 §4.1.2, verbatim:
+
+   The string literal defined by Section 5.2 of [RFC7541] is also used
+   throughout.  This string format includes optional Huffman encoding.
+
+   HPACK defines string literals to begin on a byte boundary.  They
+   begin with a single bit flag, denoted as 'H' in this document
+   (indicating whether the string is Huffman encoded), followed by the
+   string length encoded as a 7-bit prefix integer, and finally the
+   indicated number of bytes of data.  When Huffman encoding is enabled,
+   the Huffman table from Appendix B of [RFC7541] is used without
+   modification and the indicated length is the size of the string after
+   encoding.
+
+   This document expands the definition of string literals by permitting
+   them to begin other than on a byte boundary.  An "N-bit prefix string
+   literal" begins mid-byte, with the first (8-N) bits allocated to a
+   previous field.  The string uses one bit for the Huffman flag,
+   followed by the length of the encoded string as a (N-1)-bit prefix
+   integer.  The prefix size, N, can have a value between 2 and 8,
+   inclusive.  The remainder of the string literal is unmodified.
+
+   A string literal without a prefix length noted is an 8-bit prefix
+   string literal and follows the definitions in [RFC7541] without
+   modification.
+-/
+
 
 /-- RFC 7541 Appendix B: for each symbol 0..256, its code (as a number, most
 significant bit first) and its length in bits. Symbol 256 is EOS. The Huffman
@@ -387,6 +762,64 @@ def eosBits : List Bool := Fictionet.Spec.Huffman.symBits Fictionet.Spec.Huffman
 
 /-- Groups of eight bits as octets (the input length is a multiple of 8). -/
 abbrev packBits (bs : List Bool) : Bytes := Fictionet.Spec.Huffman.bitsToOctets bs
+
+/- RFC 7541 §5.2, verbatim:
+
+   Header field names and header field values can be represented as
+   string literals.  A string literal is encoded as a sequence of
+   octets, either by directly encoding the string literal's octets or by
+   using a Huffman code (see [HUFFMAN]).
+
+     0   1   2   3   4   5   6   7
+   +---+---+---+---+---+---+---+---+
+   | H |    String Length (7+)     |
+   +---+---------------------------+
+   |  String Data (Length octets)  |
+   +-------------------------------+
+
+                  Figure 4: String Literal Representation
+
+   A string literal representation contains the following fields:
+
+   H: A one-bit flag, H, indicating whether or not the octets of the
+      string are Huffman encoded.
+
+   String Length:  The number of octets used to encode the string
+      literal, encoded as an integer with a 7-bit prefix (see
+      Section 5.1).
+
+
+
+Peon & Ruellan               Standards Track                   [Page 13]
+
+RFC 7541                          HPACK                         May 2015
+
+
+   String Data:  The encoded data of the string literal.  If H is '0',
+      then the encoded data is the raw octets of the string literal.  If
+      H is '1', then the encoded data is the Huffman encoding of the
+      string literal.
+
+   String literals that use Huffman encoding are encoded with the
+   Huffman code defined in Appendix B (see examples for requests in
+   Appendix C.4 and for responses in Appendix C.6).  The encoded data is
+   the bitwise concatenation of the codes corresponding to each octet of
+   the string literal.
+
+   As the Huffman-encoded data doesn't always end at an octet boundary,
+   some padding is inserted after it, up to the next octet boundary.  To
+   prevent this padding from being misinterpreted as part of the string
+   literal, the most significant bits of the code corresponding to the
+   EOS (end-of-string) symbol are used.
+
+   Upon decoding, an incomplete code at the end of the encoded data is
+   to be considered as padding and discarded.  A padding strictly longer
+   than 7 bits MUST be treated as a decoding error.  A padding not
+   corresponding to the most significant bits of the code for the EOS
+   symbol MUST be treated as a decoding error.  A Huffman-encoded string
+   literal containing the EOS symbol MUST be treated as a decoding
+   error.
+-/
 
 /-- RFC 7541 Section 5.2: the Huffman encoding of a string is the bitwise
 concatenation of the codes of its octets, padded up to the next octet
@@ -438,6 +871,64 @@ theorem huffmanEncode_bound (bytes : Bytes) :
   simp only [List.length_append, List.length_take, Fictionet.Spec.Huffman.padLen]
   omega
 
+/- RFC 7541 §5.2, verbatim:
+
+   Header field names and header field values can be represented as
+   string literals.  A string literal is encoded as a sequence of
+   octets, either by directly encoding the string literal's octets or by
+   using a Huffman code (see [HUFFMAN]).
+
+     0   1   2   3   4   5   6   7
+   +---+---+---+---+---+---+---+---+
+   | H |    String Length (7+)     |
+   +---+---------------------------+
+   |  String Data (Length octets)  |
+   +-------------------------------+
+
+                  Figure 4: String Literal Representation
+
+   A string literal representation contains the following fields:
+
+   H: A one-bit flag, H, indicating whether or not the octets of the
+      string are Huffman encoded.
+
+   String Length:  The number of octets used to encode the string
+      literal, encoded as an integer with a 7-bit prefix (see
+      Section 5.1).
+
+
+
+Peon & Ruellan               Standards Track                   [Page 13]
+
+RFC 7541                          HPACK                         May 2015
+
+
+   String Data:  The encoded data of the string literal.  If H is '0',
+      then the encoded data is the raw octets of the string literal.  If
+      H is '1', then the encoded data is the Huffman encoding of the
+      string literal.
+
+   String literals that use Huffman encoding are encoded with the
+   Huffman code defined in Appendix B (see examples for requests in
+   Appendix C.4 and for responses in Appendix C.6).  The encoded data is
+   the bitwise concatenation of the codes corresponding to each octet of
+   the string literal.
+
+   As the Huffman-encoded data doesn't always end at an octet boundary,
+   some padding is inserted after it, up to the next octet boundary.  To
+   prevent this padding from being misinterpreted as part of the string
+   literal, the most significant bits of the code corresponding to the
+   EOS (end-of-string) symbol are used.
+
+   Upon decoding, an incomplete code at the end of the encoded data is
+   to be considered as padding and discarded.  A padding strictly longer
+   than 7 bits MUST be treated as a decoding error.  A padding not
+   corresponding to the most significant bits of the code for the EOS
+   symbol MUST be treated as a decoding error.  A Huffman-encoded string
+   literal containing the EOS symbol MUST be treated as a decoding
+   error.
+-/
+
 /-- RFC 7541 Section 5.2, decoding side: Huffman-encoded data `d` decodes to
 `s`, the Huffman spec's relation. The data is the codes of the octets of `s`
 followed by at most seven bits of padding that are a prefix of EOS; the three
@@ -479,6 +970,65 @@ the decoded string whenever there is one, so the decoder accepts exactly the
 data the Huffman spec's relation allows (RFC 7541 Section 5.2). The proofs
 are the Huffman spec's. -/
 
+/- RFC 7541 §5.2, verbatim:
+
+   Header field names and header field values can be represented as
+   string literals.  A string literal is encoded as a sequence of
+   octets, either by directly encoding the string literal's octets or by
+   using a Huffman code (see [HUFFMAN]).
+
+     0   1   2   3   4   5   6   7
+   +---+---+---+---+---+---+---+---+
+   | H |    String Length (7+)     |
+   +---+---------------------------+
+   |  String Data (Length octets)  |
+   +-------------------------------+
+
+                  Figure 4: String Literal Representation
+
+   A string literal representation contains the following fields:
+
+   H: A one-bit flag, H, indicating whether or not the octets of the
+      string are Huffman encoded.
+
+   String Length:  The number of octets used to encode the string
+      literal, encoded as an integer with a 7-bit prefix (see
+      Section 5.1).
+
+
+
+Peon & Ruellan               Standards Track                   [Page 13]
+
+RFC 7541                          HPACK                         May 2015
+
+
+   String Data:  The encoded data of the string literal.  If H is '0',
+      then the encoded data is the raw octets of the string literal.  If
+      H is '1', then the encoded data is the Huffman encoding of the
+      string literal.
+
+   String literals that use Huffman encoding are encoded with the
+   Huffman code defined in Appendix B (see examples for requests in
+   Appendix C.4 and for responses in Appendix C.6).  The encoded data is
+   the bitwise concatenation of the codes corresponding to each octet of
+   the string literal.
+
+   As the Huffman-encoded data doesn't always end at an octet boundary,
+   some padding is inserted after it, up to the next octet boundary.  To
+   prevent this padding from being misinterpreted as part of the string
+   literal, the most significant bits of the code corresponding to the
+   EOS (end-of-string) symbol are used.
+
+   Upon decoding, an incomplete code at the end of the encoded data is
+   to be considered as padding and discarded.  A padding strictly longer
+   than 7 bits MUST be treated as a decoding error.  A padding not
+   corresponding to the most significant bits of the code for the EOS
+   symbol MUST be treated as a decoding error.  A Huffman-encoded string
+   literal containing the EOS symbol MUST be treated as a decoding
+   error.
+-/
+
+
 /-- An octet's code followed by any bits reads as that octet. -/
 theorem matchSymbol_code (b : UInt8) (rest : List Bool) :
     matchSymbol (symbolBits b ++ rest) = some (b, rest) :=
@@ -509,6 +1059,17 @@ pattern as a byte mask already in place above the prefix (`hi`, for example
 shift; `intEncode_rfcEncode` is that conversion. QPACK's per-use limits and
 their 62-bit floor are stated below. -/
 
+/- RFC 7541 §5.1, verbatim:
+
+   This integer representation allows for values of indefinite size.  It
+   is also possible for an encoder to send a large number of zero
+   values, which can waste octets and could be used to overflow integer
+   values.  Integer encodings that exceed implementation limits -- in
+   value or octet length -- MUST be treated as decoding errors.
+   Different limits can be set for each of the different uses of
+   integers, based on implementation constraints.
+-/
+
 /-- RFC 7541 Section 5.1, the encoding pseudocode: integer `v` with an `n`-bit
 prefix, where `hi` holds the bits of the first octet above the prefix. If
 `v < 2^n - 1` it fits in the prefix; otherwise the prefix is all ones and
@@ -526,6 +1087,17 @@ theorem intEncode_rfcEncode (N : PrefixInt.PrefixSize) (hi v : Nat) (aligned : h
   unfold intEncode PrefixInt.rfcEncode PrefixInt.PrefixSize.maxPrefix
   rw [Nat.div_mul_cancel (Nat.dvd_of_mod_eq_zero aligned)]
 
+/- RFC 7541 §5.1, verbatim:
+
+   This integer representation allows for values of indefinite size.  It
+   is also possible for an encoder to send a large number of zero
+   values, which can waste octets and could be used to overflow integer
+   values.  Integer encodings that exceed implementation limits -- in
+   value or octet length -- MUST be treated as decoding errors.
+   Different limits can be set for each of the different uses of
+   integers, based on implementation constraints.
+-/
+
 /-- Every place QPACK carries an integer. RFC 7541 Section 5.1: "Different
 limits can be set for each of the different uses of integers." -/
 inductive IntUse where
@@ -539,6 +1111,22 @@ inductive IntUse where
   | deltaBase
   | fieldIndex
   deriving DecidableEq, Repr
+
+/- RFC 9204 §4.1.1, verbatim:
+
+   QPACK implementations MUST be able to decode integers up to and
+   including 62 bits long.
+-/
+
+/- RFC 9204 §7.4, verbatim:
+
+   An implementation has to set a limit for the values it accepts for
+   integers, as well as for the encoded length; see Section 4.1.1.  In
+   the same way, it has to set a limit to the length it accepts for
+   string literals; see Section 4.1.2.  These limits SHOULD be large
+   enough to process the largest individual field the HTTP
+   implementation can be configured to accept.
+-/
 
 /-- Implementation limits (Section 7.4, RFC 7541 Section 5.1). A decoder
 picks them; an integer or string past them is a decoding error. The floors
@@ -570,6 +1158,16 @@ def Limits.withStringBudget (limits : Limits) (budget : Nat) : Limits where
 theorem Limits.string_budget (limits : Limits) (budget : Nat) :
     budget ≤ (limits.withStringBudget budget).maxStringLength := Nat.le_max_right _ _
 
+/- RFC 9204 §7.4, verbatim:
+
+   An implementation has to set a limit for the values it accepts for
+   integers, as well as for the encoded length; see Section 4.1.1.  In
+   the same way, it has to set a limit to the length it accepts for
+   string literals; see Section 4.1.2.  These limits SHOULD be large
+   enough to process the largest individual field the HTTP
+   implementation can be configured to accept.
+-/
+
 /-- Section 7.4, on the limits for integers and string literals: "These limits
 SHOULD be large enough to process the largest individual field the HTTP
 implementation can be configured to accept." `largest` is the length in octets
@@ -581,11 +1179,29 @@ def Limits.CoversField (limits : Limits) (largest : Nat) : Prop :=
 theorem Limits.string_budget_covers (limits : Limits) (budget : Nat) :
     (limits.withStringBudget budget).CoversField budget := limits.string_budget budget
 
+/- RFC 9204 §2.1.3, verbatim:
+
+   To avoid these deadlocks, an encoder SHOULD NOT write an instruction
+   unless sufficient stream and connection flow-control credit is
+   available for the entire instruction.
+-/
+
 /-- Section 2.1.3: "an encoder SHOULD NOT write an instruction unless sufficient
 stream and connection flow-control credit is available for the entire
 instruction." The credits are the transport's (RFC 9000 section 4), in octets. -/
 def EncoderCreditSufficient (instructionLength streamCredit connectionCredit : Nat) : Prop :=
   instructionLength ≤ streamCredit ∧ instructionLength ≤ connectionCredit
+
+/- RFC 9204 §2.2.1, verbatim:
+
+   While blocked, encoded field section data SHOULD remain in the
+   blocked stream's flow-control window.  This data is unusable until
+   the stream becomes unblocked, and releasing the flow control
+   prematurely makes the decoder vulnerable to memory exhaustion
+   attacks.  A stream becomes unblocked when the Insert Count becomes
+   greater than or equal to the Required Insert Count for all encoded
+   field sections the decoder has started reading from the stream.
+-/
 
 /-- Section 2.2.1: "While blocked, encoded field section data SHOULD remain in the
 blocked stream's flow-control window." `released` says the decoder returned the
@@ -616,6 +1232,17 @@ continuation octets only; the prefix-int limit counts the prefix octet too, so
 it is one more. -/
 def Limits.forUse (lim : Limits) (u : IntUse) : PrefixInt.Limits :=
   ⟨lim.maxValue u, lim.maxOctets u + 1⟩
+
+/- RFC 7541 §5.1, verbatim:
+
+   This integer representation allows for values of indefinite size.  It
+   is also possible for an encoder to send a large number of zero
+   values, which can waste octets and could be used to overflow integer
+   values.  Integer encodings that exceed implementation limits -- in
+   value or octet length -- MUST be treated as decoding errors.
+   Different limits can be set for each of the different uses of
+   integers, based on implementation constraints.
+-/
 
 /-- RFC 7541 Section 5.1, the decoding pseudocode, continuation octets: the
 prefix-int reference reader (`PrefixInt.readCont`) under this use's limits,
@@ -664,6 +1291,17 @@ theorem readIntCont_cons (lim : Limits) (u : IntUse) (acc m count : Nat) (b : UI
       rw [ite_eq_right flag', ite_eq_right flag]
       rfl
 
+/- RFC 7541 §5.1, verbatim:
+
+   This integer representation allows for values of indefinite size.  It
+   is also possible for an encoder to send a large number of zero
+   values, which can waste octets and could be used to overflow integer
+   values.  Integer encodings that exceed implementation limits -- in
+   value or octet length -- MUST be treated as decoding errors.
+   Different limits can be set for each of the different uses of
+   integers, based on implementation constraints.
+-/
+
 /-- RFC 7541 Section 5.1: an integer with an `n`-bit prefix in the low bits of
 `b0`, continuation octets taken from `rest`. -/
 def readInt (lim : Limits) (u : IntUse) (n : Nat) (b0 : UInt8) (rest : Bytes) :
@@ -673,6 +1311,33 @@ def readInt (lim : Limits) (u : IntUse) (n : Nat) (b0 : UInt8) (rest : Bytes) :
 
 /-! ## String literals (Section 4.1.2, RFC 7541 Section 5.2) -/
 
+/- RFC 9204 §4.1.2, verbatim:
+
+   The string literal defined by Section 5.2 of [RFC7541] is also used
+   throughout.  This string format includes optional Huffman encoding.
+
+   HPACK defines string literals to begin on a byte boundary.  They
+   begin with a single bit flag, denoted as 'H' in this document
+   (indicating whether the string is Huffman encoded), followed by the
+   string length encoded as a 7-bit prefix integer, and finally the
+   indicated number of bytes of data.  When Huffman encoding is enabled,
+   the Huffman table from Appendix B of [RFC7541] is used without
+   modification and the indicated length is the size of the string after
+   encoding.
+
+   This document expands the definition of string literals by permitting
+   them to begin other than on a byte boundary.  An "N-bit prefix string
+   literal" begins mid-byte, with the first (8-N) bits allocated to a
+   previous field.  The string uses one bit for the Huffman flag,
+   followed by the length of the encoded string as a (N-1)-bit prefix
+   integer.  The prefix size, N, can have a value between 2 and 8,
+   inclusive.  The remainder of the string literal is unmodified.
+
+   A string literal without a prefix length noted is an 8-bit prefix
+   string literal and follows the definitions in [RFC7541] without
+   modification.
+-/
+
 /-- Section 4.1.2: an `N`-bit prefix string literal (2 ≤ N ≤ 8). In the first
 octet, the bit worth `2^(N-1)` is the Huffman flag H and the low `N-1` bits
 start the length; `hi` holds the bits above. The length counts the octets
@@ -680,6 +1345,33 @@ that follow, after Huffman encoding when H is set. An encoder chooses H. -/
 def strEncode (N hi : Nat) (huff : Bool) (s : Bytes) : Bytes :=
   let data := if huff then huffmanEncode s else s
   intEncode (N - 1) (hi + (if huff then 2 ^ (N - 1) else 0)) data.length ++ data
+
+/- RFC 9204 §4.1.2, verbatim:
+
+   The string literal defined by Section 5.2 of [RFC7541] is also used
+   throughout.  This string format includes optional Huffman encoding.
+
+   HPACK defines string literals to begin on a byte boundary.  They
+   begin with a single bit flag, denoted as 'H' in this document
+   (indicating whether the string is Huffman encoded), followed by the
+   string length encoded as a 7-bit prefix integer, and finally the
+   indicated number of bytes of data.  When Huffman encoding is enabled,
+   the Huffman table from Appendix B of [RFC7541] is used without
+   modification and the indicated length is the size of the string after
+   encoding.
+
+   This document expands the definition of string literals by permitting
+   them to begin other than on a byte boundary.  An "N-bit prefix string
+   literal" begins mid-byte, with the first (8-N) bits allocated to a
+   previous field.  The string uses one bit for the Huffman flag,
+   followed by the length of the encoded string as a (N-1)-bit prefix
+   integer.  The prefix size, N, can have a value between 2 and 8,
+   inclusive.  The remainder of the string literal is unmodified.
+
+   A string literal without a prefix length noted is an 8-bit prefix
+   string literal and follows the definitions in [RFC7541] without
+   modification.
+-/
 
 /-- Section 4.1.2, decoding an `N`-bit prefix string literal whose first octet
 is `b0`. The length field is limited as an integer and as a string length. -/
@@ -698,6 +1390,13 @@ def readStr (lim : Limits) (N : Nat) (b0 : UInt8) (rest : Bytes) : Except Fail (
         | none => .error .badHuffman
       else .ok (data, rest.drop len)
 
+/- RFC 9204 §4.1.2, verbatim:
+
+   A string literal without a prefix length noted is an 8-bit prefix
+   string literal and follows the definitions in [RFC7541] without
+   modification.
+-/
+
 /-- An 8-bit prefix string literal (Section 4.1.2: "A string literal without
 a prefix length noted is an 8-bit prefix string literal"). -/
 def readStr8 (lim : Limits) : Bytes → Except Fail (Bytes × Bytes)
@@ -706,7 +1405,74 @@ def readStr8 (lim : Limits) : Bytes → Except Fail (Bytes × Bytes)
 
 /-! ## Dynamic table (Section 3.2) -/
 
+/- RFC 9204 §3.2, verbatim:
+
+   The dynamic table consists of a list of field lines maintained in
+   first-in, first-out order.  A QPACK encoder and decoder share a
+   dynamic table that is initially empty.  The encoder adds entries to
+   the dynamic table and sends them to the decoder via instructions on
+   the encoder stream; see Section 4.3.
+
+   The dynamic table can contain duplicate entries (i.e., entries with
+   the same name and same value).  Therefore, duplicate entries MUST NOT
+   be treated as an error by the decoder.
+
+   Dynamic table entries can have empty values.
+-/
+
+
 /-! ## Encoder instructions (Section 4.3) -/
+
+/- RFC 9204 §3.2.5, verbatim:
+
+   Relative indices begin at zero and increase in the opposite direction
+   from the absolute index.  Determining which entry has a relative
+   index of 0 depends on the context of the reference.
+
+   In encoder instructions (Section 4.3), a relative index of 0 refers
+   to the most recently inserted value in the dynamic table.  Note that
+   this means the entry referenced by a given relative index will change
+   while interpreting instructions on the encoder stream.
+
+         +-----+---------------+-------+
+         | n-1 |      ...      |   d   |  Absolute Index
+         + - - +---------------+ - - - +
+         |  0  |      ...      | n-d-1 |  Relative Index
+         +-----+---------------+-------+
+         ^                             |
+         |                             V
+   Insertion Point               Dropping Point
+
+   n = count of entries inserted
+   d = count of entries dropped
+
+         Figure 2: Example Dynamic Table Indexing - Encoder Stream
+
+   Unlike in encoder instructions, relative indices in field line
+   representations are relative to the Base at the beginning of the
+   encoded field section; see Section 4.5.1.  This ensures that
+   references are stable even if encoded field sections and dynamic
+   table updates are processed out of order.
+
+   In a field line representation, a relative index of 0 refers to the
+   entry with absolute index equal to Base - 1.
+
+                  Base
+                   |
+                   V
+       +-----+-----+-----+-----+-------+
+       | n-1 | n-2 | n-3 | ... |   d   |  Absolute Index
+       +-----+-----+  -  +-----+   -   +
+                   |  0  | ... | n-d-3 |  Relative Index
+                   +-----+-----+-------+
+
+   n = count of entries inserted
+   d = count of entries dropped
+   In this example, Base = n - 2
+
+        Figure 3: Example Dynamic Table Indexing - Relative Index in
+                               Representation
+-/
 
 /-- A name reference in an encoder instruction: T=1 is the static table,
 T=0 a relative index (Section 3.2.5, encoder-stream sense). -/
@@ -727,6 +1493,18 @@ inductive EncoderInstr where
   /-- Section 4.3.4, `000` + relative index (5+). -/
   | duplicate (relative : Nat)
   deriving DecidableEq, Repr
+
+/- RFC 9204 §4.3, verbatim:
+
+   An encoder sends encoder instructions on the encoder stream to set
+   the capacity of the dynamic table and add dynamic table entries.
+   Instructions adding table entries can use existing entries to avoid
+   transmitting redundant information.  The name can be transmitted as a
+   reference to an existing entry in the static or the dynamic table or
+   as a string literal.  For entries that already exist in the dynamic
+   table, the full entry can also be used by reference, creating a
+   duplicate entry.
+-/
 
 /-- Sections 4.1 and 4.3: one encoding of an encoder instruction, using
 shortest integers and either Huffman choice (`h1` for the first string,
@@ -773,6 +1551,14 @@ def parseEncoderInstr (lim : Limits) : Bytes → Except Fail (EncoderInstr × By
 
 /-! ## Decoder instructions (Section 4.4) -/
 
+/- RFC 9204 §4.4, verbatim:
+
+   A decoder sends decoder instructions on the decoder stream to inform
+   the encoder about the processing of field sections and table updates
+   to ensure consistency of the dynamic table.
+-/
+
+
 inductive DecoderInstr where
   /-- Section 4.4.1, `1` + stream ID (7+). -/
   | sectionAck (streamId : Nat)
@@ -781,6 +1567,13 @@ inductive DecoderInstr where
   /-- Section 4.4.3, `00` + increment (6+). -/
   | insertCountIncrement (increment : Nat)
   deriving DecidableEq, Repr
+
+/- RFC 9204 §4.4, verbatim:
+
+   A decoder sends decoder instructions on the decoder stream to inform
+   the encoder about the processing of field sections and table updates
+   to ensure consistency of the dynamic table.
+-/
 
 /-- Sections 4.1 and 4.4: a shortest encoding of decoder feedback;
 `DecoderInstrOctets` describes every permitted form. -/
@@ -810,6 +1603,84 @@ def parseDecoderInstr (lim : Limits) : Bytes → Except Fail (DecoderInstr × By
 
 /-! ## Field line representations (Section 4.5) -/
 
+/- RFC 9204 §4.5.4, verbatim:
+
+   A literal field line with name reference representation encodes a
+   field line where the field name matches the field name of an entry in
+   the static table or the field name of an entry in the dynamic table
+   with an absolute index less than the value of the Base.
+
+        0   1   2   3   4   5   6   7
+      +---+---+---+---+---+---+---+---+
+      | 0 | 1 | N | T |Name Index (4+)|
+      +---+---+---+---+---------------+
+      | H |     Value Length (7+)     |
+      +---+---------------------------+
+      |  Value String (Length bytes)  |
+      +-------------------------------+
+
+             Figure 15: Literal Field Line with Name Reference
+
+   This representation starts with the '01' 2-bit pattern.  The
+   following bit, 'N', indicates whether an intermediary is permitted to
+   add this field line to the dynamic table on subsequent hops.  When
+   the 'N' bit is set, the encoded field line MUST always be encoded
+   with a literal representation.  In particular, when a peer sends a
+   field line that it received represented as a literal field line with
+   the 'N' bit set, it MUST use a literal representation to forward this
+   field line.  This bit is intended for protecting field values that
+   are not to be put at risk by compressing them; see Section 7.1 for
+   more details.
+
+   The fourth ('T') bit indicates whether the reference is to the static
+   or dynamic table.  The 4-bit prefix integer (Section 4.1.1) that
+   follows is used to locate the table entry for the field name.  When
+   T=1, the number represents the static table index; when T=0, the
+   number is the relative index of the entry in the dynamic table.
+
+   Only the field name is taken from the dynamic table entry; the field
+   value is encoded as an 8-bit prefix string literal; see
+   Section 4.1.2.
+-/
+
+/- RFC 9204 §7.1.3, verbatim:
+
+   Implementations can also choose to protect sensitive fields by not
+   compressing them and instead encoding their value as literals.
+
+   Refusing to insert a field line into the dynamic table is only
+   effective if doing so is avoided on all hops.  The never-indexed
+   literal bit (see Section 4.5.4) can be used to signal to
+   intermediaries that a particular value was intentionally sent as a
+   literal.
+
+   An intermediary MUST NOT re-encode a value that uses a literal
+   representation with the 'N' bit set with another representation that
+   would index it.  If QPACK is used for re-encoding, a literal
+   representation with the 'N' bit set MUST be used.  If HPACK is used
+   for re-encoding, the never-indexed literal representation (see
+   Section 6.2.3 of [RFC7541]) MUST be used.
+
+   The choice to mark that a field value should never be indexed depends
+   on several factors.  Since QPACK does not protect against guessing an
+   entire field value, short or low-entropy values are more readily
+   recovered by an adversary.  Therefore, an encoder might choose not to
+   index values with low entropy.
+
+   An encoder might also choose not to index values for fields that are
+   considered to be highly valuable or sensitive to recovery, such as
+   the Cookie or Authorization header fields.
+
+   On the contrary, an encoder might prefer indexing values for fields
+   that have little or no value if they were exposed.  For instance, a
+   User-Agent header field does not commonly vary between requests and
+   is sent to any server.  In that case, confirmation that a particular
+   User-Agent value has been used provides little value.
+
+   Note that these criteria for deciding to use a never-indexed literal
+   representation will evolve over time as new attacks are discovered.
+-/
+
 /-- A field line: name, value, and whether it was (or must be) carried as a
 literal with the N bit set (Sections 4.5.4, 7.1.3). -/
 structure FieldLine where
@@ -817,6 +1688,85 @@ structure FieldLine where
   value : Bytes
   neverIndex : Bool := false
   deriving DecidableEq, Repr
+
+/- RFC 9204 §3.2.5, verbatim:
+
+   Relative indices begin at zero and increase in the opposite direction
+   from the absolute index.  Determining which entry has a relative
+   index of 0 depends on the context of the reference.
+
+   In encoder instructions (Section 4.3), a relative index of 0 refers
+   to the most recently inserted value in the dynamic table.  Note that
+   this means the entry referenced by a given relative index will change
+   while interpreting instructions on the encoder stream.
+
+         +-----+---------------+-------+
+         | n-1 |      ...      |   d   |  Absolute Index
+         + - - +---------------+ - - - +
+         |  0  |      ...      | n-d-1 |  Relative Index
+         +-----+---------------+-------+
+         ^                             |
+         |                             V
+   Insertion Point               Dropping Point
+
+   n = count of entries inserted
+   d = count of entries dropped
+
+         Figure 2: Example Dynamic Table Indexing - Encoder Stream
+
+   Unlike in encoder instructions, relative indices in field line
+   representations are relative to the Base at the beginning of the
+   encoded field section; see Section 4.5.1.  This ensures that
+   references are stable even if encoded field sections and dynamic
+   table updates are processed out of order.
+
+   In a field line representation, a relative index of 0 refers to the
+   entry with absolute index equal to Base - 1.
+
+                  Base
+                   |
+                   V
+       +-----+-----+-----+-----+-------+
+       | n-1 | n-2 | n-3 | ... |   d   |  Absolute Index
+       +-----+-----+  -  +-----+   -   +
+                   |  0  | ... | n-d-3 |  Relative Index
+                   +-----+-----+-------+
+
+   n = count of entries inserted
+   d = count of entries dropped
+   In this example, Base = n - 2
+
+        Figure 3: Example Dynamic Table Indexing - Relative Index in
+                               Representation
+-/
+
+/- RFC 9204 §3.2.6, verbatim:
+
+   Post-Base indices are used in field line representations for entries
+   with absolute indices greater than or equal to Base, starting at 0
+   for the entry with absolute index equal to Base and increasing in the
+   same direction as the absolute index.
+
+   Post-Base indices allow an encoder to process a field section in a
+   single pass and include references to entries added while processing
+   this (or other) field sections.
+
+                  Base
+                   |
+                   V
+       +-----+-----+-----+-----+-----+
+       | n-1 | n-2 | n-3 | ... |  d  |  Absolute Index
+       +-----+-----+-----+-----+-----+
+       |  1  |  0  |                    Post-Base Index
+       +-----+-----+
+
+   n = count of entries inserted
+   d = count of entries dropped
+   In this example, Base = n - 2
+
+       Figure 4: Example Dynamic Table Indexing - Post-Base Index in
+                               Representation
+-/
 
 /-- A table reference inside an encoded field section: a static index, a
 relative index (Section 3.2.5, relative to the Base: 0 is absolute index
@@ -841,6 +1791,18 @@ inductive Rep where
   deriving DecidableEq, Repr
 
 def bit (b : Bool) (w : Nat) : Nat := if b then w else 0
+
+/- RFC 9204 §4.5, verbatim:
+
+   An encoded field section consists of a prefix and a possibly empty
+   sequence of representations defined in this section.  Each
+   representation corresponds to a single field line.  These
+   representations reference the static table or the dynamic table in a
+   particular state, but they do not modify that state.
+
+   Encoded field sections are carried in frames on streams defined by
+   the enclosing protocol.
+-/
 
 /-- Sections 4.1 and 4.5: a representation with shortest integers and either
 Huffman choice. `RepOctets` describes every permitted form. -/
@@ -895,14 +1857,71 @@ def parseRep (lim : Limits) : Bytes → Except Fail (Rep × Bytes)
 
 /-! ## Encoded field section prefix (Section 4.5.1) -/
 
+/- RFC 9204 §4.5.1.1, verbatim:
+
+   The decoder can reconstruct the Required Insert Count using an
+   algorithm such as the following.  If the decoder encounters a value
+   of EncodedInsertCount that could not have been produced by a
+   conformant encoder, it MUST treat this as a connection error of type
+   QPACK_DECOMPRESSION_FAILED.
+-/
+
+/- RFC 9204 §3.2.3, verbatim:
+
+   To bound the memory requirements of the decoder, the decoder limits
+   the maximum value the encoder is permitted to set for the dynamic
+   table capacity.  In HTTP/3, this limit is determined by the value of
+   SETTINGS_QPACK_MAX_TABLE_CAPACITY sent by the decoder; see Section 5.
+   The encoder MUST NOT set a dynamic table capacity that exceeds this
+   maximum, but it can choose to use a lower dynamic table capacity; see
+   Section 4.3.1.
+
+   For clients using 0-RTT data in HTTP/3, the server's maximum table
+   capacity is the remembered value of the setting or zero if the value
+   was not previously sent.  When the client's 0-RTT value of the
+   SETTING is zero, the server MAY set it to a non-zero value in its
+   SETTINGS frame.  If the remembered value is non-zero, the server MUST
+   send the same non-zero value in its SETTINGS frame.  If it specifies
+   any other value, or omits SETTINGS_QPACK_MAX_TABLE_CAPACITY from
+   SETTINGS, the encoder must treat this as a connection error of type
+   QPACK_DECODER_STREAM_ERROR.
+
+   For clients not using 0-RTT data (whether 0-RTT is not attempted or
+   is rejected) and for all HTTP/3 servers, the maximum table capacity
+   is 0 until the encoder processes a SETTINGS frame with a non-zero
+   value of SETTINGS_QPACK_MAX_TABLE_CAPACITY.
+
+   When the maximum table capacity is zero, the encoder MUST NOT insert
+   entries into the dynamic table and MUST NOT send any encoder
+   instructions on the encoder stream.
+-/
+
 /-- Section 4.5.1.1: MaxEntries = floor(MaxTableCapacity / 32), where
 MaxTableCapacity is the decoder's maximum (Section 3.2.3). -/
 def maxEntries (maxTableCapacity : Nat) : Nat := maxTableCapacity / 32
+
+/- RFC 9204 §4.5.1.1, verbatim:
+
+   The decoder can reconstruct the Required Insert Count using an
+   algorithm such as the following.  If the decoder encounters a value
+   of EncodedInsertCount that could not have been produced by a
+   conformant encoder, it MUST treat this as a connection error of type
+   QPACK_DECOMPRESSION_FAILED.
+-/
 
 /-- Section 4.5.1.1, encoder: EncInsertCount = 0 if ReqInsertCount = 0, else
 (ReqInsertCount mod (2 * MaxEntries)) + 1. -/
 def encodeRequiredInsertCount (maxTableCapacity ric : Nat) : Nat :=
   if ric = 0 then 0 else ric % (2 * maxEntries maxTableCapacity) + 1
+
+/- RFC 9204 §4.5.1.1, verbatim:
+
+   The decoder can reconstruct the Required Insert Count using an
+   algorithm such as the following.  If the decoder encounters a value
+   of EncodedInsertCount that could not have been produced by a
+   conformant encoder, it MUST treat this as a connection error of type
+   QPACK_DECOMPRESSION_FAILED.
+-/
 
 /-- Section 4.5.1.1, decoder: the RFC's reconstruction algorithm, line for
 line. `totalInserts` is the decoder's insert count. `none` is a value "that
@@ -925,17 +1944,69 @@ def decodeRequiredInsertCount (maxTableCapacity totalInserts enc : Nat) : Option
     | none => none
     | some r => if r = 0 then none else some r
 
+/- RFC 9204 §4.5.1.2, verbatim:
+
+   The value of Base MUST NOT be negative.  Though the protocol might
+   operate correctly with a negative Base using post-Base indexing, it
+   is unnecessary and inefficient.  An endpoint MUST treat a field block
+   with a Sign bit of 1 as invalid if the value of Required Insert Count
+   is less than or equal to the value of Delta Base.
+-/
+
 /-- Section 4.5.1.2, decoder: Sign 0 gives Base = RIC + DeltaBase; Sign 1 gives
 Base = RIC - DeltaBase - 1, and is invalid when RIC ≤ DeltaBase (Base MUST
 NOT be negative). -/
 def decodeBase (ric : Nat) (sign : Bool) (delta : Nat) : Option Nat :=
   if sign then (if ric ≤ delta then none else some (ric - delta - 1)) else some (ric + delta)
 
+/- RFC 9204 §4.5.1, verbatim:
+
+   Each encoded field section is prefixed with two integers.  The
+   Required Insert Count is encoded as an integer with an 8-bit prefix
+   using the encoding described in Section 4.5.1.1.  The Base is encoded
+   as a Sign bit ('S') and a Delta Base value with a 7-bit prefix; see
+   Section 4.5.1.2.
+
+     0   1   2   3   4   5   6   7
+   +---+---+---+---+---+---+---+---+
+   |   Required Insert Count (8+)  |
+   +---+---------------------------+
+   | S |      Delta Base (7+)      |
+   +---+---------------------------+
+   |      Encoded Field Lines    ...
+   +-------------------------------+
+
+                      Figure 12: Encoded Field Section
+-/
+
 /-- Section 4.5.1, encoder: Required Insert Count (8+), then Sign and Delta
 Base (7+). Sign is 0 exactly when Base ≥ RIC. -/
 def encodePrefix (maxTableCapacity ric base : Nat) : Bytes :=
   intEncode 8 0 (encodeRequiredInsertCount maxTableCapacity ric) ++
     (if ric ≤ base then intEncode 7 0x00 (base - ric) else intEncode 7 0x80 (ric - base - 1))
+
+/- RFC 9204 §4.3, verbatim:
+
+   An encoder sends encoder instructions on the encoder stream to set
+   the capacity of the dynamic table and add dynamic table entries.
+   Instructions adding table entries can use existing entries to avoid
+   transmitting redundant information.  The name can be transmitted as a
+   reference to an existing entry in the static or the dynamic table or
+   as a string literal.  For entries that already exist in the dynamic
+   table, the full entry can also be used by reference, creating a
+   duplicate entry.
+-/
+
+/- RFC 7541 §5.1, verbatim:
+
+   This integer representation allows for values of indefinite size.  It
+   is also possible for an encoder to send a large number of zero
+   values, which can waste octets and could be used to overflow integer
+   values.  Integer encodings that exceed implementation limits -- in
+   value or octet length -- MUST be treated as decoding errors.
+   Different limits can be set for each of the different uses of
+   integers, based on implementation constraints.
+-/
 
 /-- Sections 4.1 and 4.3: all complete wire encodings of one instruction.
 Existence of finite sufficient limits removes implementation resource
@@ -944,9 +2015,62 @@ In particular, RFC 7541 Section 5.1 permits extra zero continuation groups. -/
 def EncoderInstrOctets (i : EncoderInstr) (bytes : Bytes) : Prop :=
   ∃ lim, parseEncoderInstr lim bytes = .ok (i, [])
 
+/- RFC 9204 §4.4, verbatim:
+
+   A decoder sends decoder instructions on the decoder stream to inform
+   the encoder about the processing of field sections and table updates
+   to ensure consistency of the dynamic table.
+-/
+
 /-- Sections 4.1 and 4.4: all complete wire encodings of decoder feedback. -/
 def DecoderInstrOctets (i : DecoderInstr) (bytes : Bytes) : Prop :=
   ∃ lim, parseDecoderInstr lim bytes = .ok (i, [])
+
+/- RFC 9204 §4.2, verbatim:
+
+   QPACK defines two unidirectional stream types:
+
+   *  An encoder stream is a unidirectional stream of type 0x02.  It
+      carries an unframed sequence of encoder instructions from encoder
+      to decoder.
+
+   *  A decoder stream is a unidirectional stream of type 0x03.  It
+      carries an unframed sequence of decoder instructions from decoder
+      to encoder.
+
+   HTTP/3 endpoints contain a QPACK encoder and decoder.  Each endpoint
+   MUST initiate, at most, one encoder stream and, at most, one decoder
+   stream.  Receipt of a second instance of either stream type MUST be
+   treated as a connection error of type H3_STREAM_CREATION_ERROR.
+
+   The sender MUST NOT close either of these streams, and the receiver
+   MUST NOT request that the sender close either of these streams.
+   Closure of either unidirectional stream type MUST be treated as a
+   connection error of type H3_CLOSED_CRITICAL_STREAM.
+
+   An endpoint MAY avoid creating an encoder stream if it will not be
+   used (for example, if its encoder does not wish to use the dynamic
+   table or if the maximum size of the dynamic table permitted by the
+   peer is zero).
+
+   An endpoint MAY avoid creating a decoder stream if its decoder sets
+   the maximum capacity of the dynamic table to zero.
+
+   An endpoint MUST allow its peer to create an encoder stream and a
+   decoder stream even if the connection's settings prevent their use.
+-/
+
+/- RFC 9204 §4.3, verbatim:
+
+   An encoder sends encoder instructions on the encoder stream to set
+   the capacity of the dynamic table and add dynamic table entries.
+   Instructions adding table entries can use existing entries to avoid
+   transmitting redundant information.  The name can be transmitted as a
+   reference to an existing entry in the static or the dynamic table or
+   as a string literal.  For entries that already exist in the dynamic
+   table, the full entry can also be used by reference, creating a
+   duplicate entry.
+-/
 
 /-- Sections 4.2 and 4.3: an unframed, ordered sequence of instructions,
 including every permitted integer and Huffman choice. -/
@@ -955,15 +2079,97 @@ inductive EncoderStreamOctets : List EncoderInstr → Bytes → Prop where
   | cons : EncoderInstrOctets i bytes → EncoderStreamOctets is rest →
       EncoderStreamOctets (i :: is) (bytes ++ rest)
 
+/- RFC 9204 §2.1.2, verbatim:
+
+   Because QUIC does not guarantee order between data on different
+   streams, a decoder might encounter a representation that references a
+   dynamic table entry that it has not yet received.
+
+   Each encoded field section contains a Required Insert Count
+   (Section 4.5.1), the lowest possible value for the Insert Count with
+   which the field section can be decoded.  For a field section encoded
+   using references to the dynamic table, the Required Insert Count is
+   one larger than the largest absolute index of all referenced dynamic
+   table entries.  For a field section encoded with no references to the
+   dynamic table, the Required Insert Count is zero.
+
+   When the decoder receives an encoded field section with a Required
+   Insert Count greater than its own Insert Count, the stream cannot be
+   processed immediately and is considered "blocked"; see Section 2.2.1.
+
+   The decoder specifies an upper bound on the number of streams that
+   can be blocked using the SETTINGS_QPACK_BLOCKED_STREAMS setting; see
+   Section 5.  An encoder MUST limit the number of streams that could
+   become blocked to the value of SETTINGS_QPACK_BLOCKED_STREAMS at all
+   times.  If a decoder encounters more blocked streams than it promised
+   to support, it MUST treat this as a connection error of type
+   QPACK_DECOMPRESSION_FAILED.
+
+   Note that the decoder might not become blocked on every stream that
+   risks becoming blocked.
+
+   An encoder can decide whether to risk having a stream become blocked.
+   If permitted by the value of SETTINGS_QPACK_BLOCKED_STREAMS,
+   compression efficiency can often be improved by referencing dynamic
+   table entries that are still in transit, but if there is loss or
+   reordering, the stream can become blocked at the decoder.  An encoder
+   can avoid the risk of blocking by only referencing dynamic table
+   entries that have been acknowledged, but this could mean using
+   literals.  Since literals make the encoded field section larger, this
+   can result in the encoder becoming blocked on congestion or flow-
+   control limits.
+-/
+
 /-- Section 2.1.2: the Required Insert Count of a section is one more than
 the largest absolute index it references, or zero with no dynamic
 references. -/
 def requiredInsertCount (refs : List Nat) : Nat := refs.foldl (fun m a => max m (a + 1)) 0
 
+/- RFC 9204 §4.5.2, verbatim:
+
+   An indexed field line representation identifies an entry in the
+   static table or an entry in the dynamic table with an absolute index
+   less than the value of the Base.
+
+     0   1   2   3   4   5   6   7
+   +---+---+---+---+---+---+---+---+
+   | 1 | T |      Index (6+)       |
+   +---+---+-----------------------+
+
+                       Figure 13: Indexed Field Line
+
+   This representation starts with the '1' 1-bit pattern, followed by
+   the 'T' bit, indicating whether the reference is into the static or
+   dynamic table.  The 6-bit prefix integer (Section 4.1.1) that follows
+   is used to locate the table entry for the field line.  When T=1, the
+   number represents the static table index; when T=0, the number is the
+   relative index of the entry in the dynamic table.
+-/
+
 /-- Sections 4.1 and 4.5.2 through 4.5.6: exactly one representation, with
 either Huffman choice and any permitted prefixed integer encoding. -/
 def RepOctets (rep : Rep) (bytes : Bytes) : Prop :=
   ∃ lim, parseRep lim bytes = .ok (rep, [])
+
+/- RFC 9204 §4.5.1, verbatim:
+
+   Each encoded field section is prefixed with two integers.  The
+   Required Insert Count is encoded as an integer with an 8-bit prefix
+   using the encoding described in Section 4.5.1.1.  The Base is encoded
+   as a Sign bit ('S') and a Delta Base value with a 7-bit prefix; see
+   Section 4.5.1.2.
+
+     0   1   2   3   4   5   6   7
+   +---+---+---+---+---+---+---+---+
+   |   Required Insert Count (8+)  |
+   +---+---------------------------+
+   | S |      Delta Base (7+)      |
+   +---+---------------------------+
+   |      Encoded Field Lines    ...
+   +-------------------------------+
+
+                      Figure 12: Encoded Field Section
+-/
 
 /-- Section 4.5.1: the complete prefix, including nonminimal integers.
 The first integer must encode the actual Required Insert Count; the sign
@@ -995,29 +2201,113 @@ example : parseEncoderInstr { floorLimits with maxStringLength := 0 }
 
 example : (huffmanEncode [255, 0, 255]).length ≤ 30 * 3 + 7 := huffmanEncode_bound _
 
-/-! ## Interface: the codec as the HTTP/3 engine uses it
+/-! ## Encoded field sections (Section 4.5)
 
-Below the codec are the octets of QUIC streams: the peer's encoder and
-decoder streams after their stream type (Section 4.2), and encoded field
-sections, which are HEADERS payloads and PUSH_PROMISE payloads after the
-Push ID (RFC 9114 Sections 7.2.2 and 7.2.5). Above it is the HTTP/3 engine
-(`Http3EngineSpec`), which holds both dynamic tables and every rule that
-spans more than one instruction or section.
+An encoded field section is the payload of an HTTP/3 HEADERS frame, or of a
+PUSH_PROMISE frame after its Push ID (RFC 9114 Sections 7.2.2 and 7.2.5). On
+the wire it is the prefix of Section 4.5.1 followed by field line
+representations (Sections 4.5.2 to 4.5.6) until the section's octets end.
+`readPrefix`, `readReps` and `readSection` read those octets without a table:
+the prefix's encoded Required Insert Count, Sign bit and Delta Base as
+written, and the representations in order. Reconstructing the Required Insert
+Count and Base (Sections 4.5.1.1, 4.5.1.2) needs the decoder's state and is
+`decodeSection`'s, in `QpackDecodeSpec.State`. -/
 
-A codec has a whole-input mathematical view (`Codec`). Its reads are stateless: an instruction
-read returns one instruction and the octets after it, and a section read
-returns the raw prefix fields (`Prefix`) and the representations in order.
-Required Insert Count reconstruction and Base (Section 4.5.1) need the
-decoder's maximum capacity and insert count, so the engine does them. An
-instruction read that is `truncated` means the octets end inside the
-instruction and more must arrive. This does not require a runtime to retain
-and repeatedly parse that prefix. `Streaming.Reader` below has explicit
-resumable state and proves the same meanings. The writes return octets the
-matching `Octets` relation allows; `Streaming.Writer` exposes their successive
-pieces under output backpressure. `CodecObligations` specifies the whole-input
-view. The streaming obligations specify the incremental calls. -/
+/- RFC 9114 §7.2.2, verbatim:
 
-namespace Interface
+   The HEADERS frame (type=0x01) is used to carry an HTTP field section
+   that is encoded using QPACK.  See [QPACK] for more details.
+
+   HEADERS Frame {
+     Type (i) = 0x01,
+     Length (i),
+     Encoded Field Section (..),
+   }
+
+                          Figure 5: HEADERS Frame
+
+   HEADERS frames can only be sent on request streams or push streams.
+   If a HEADERS frame is received on a control stream, the recipient
+   MUST respond with a connection error of type H3_FRAME_UNEXPECTED.
+-/
+
+/- RFC 9114 §7.2.5, verbatim:
+
+   The PUSH_PROMISE frame (type=0x05) is used to carry a promised
+   request header section from server to client on a request stream.
+
+   PUSH_PROMISE Frame {
+     Type (i) = 0x05,
+     Length (i),
+     Push ID (i),
+     Encoded Field Section (..),
+   }
+
+                        Figure 8: PUSH_PROMISE Frame
+
+   The payload consists of:
+
+   Push ID:  A variable-length integer that identifies the server push
+      operation.  A push ID is used in push stream headers (Section 4.6)
+      and CANCEL_PUSH frames.
+
+   Encoded Field Section:  QPACK-encoded request header fields for the
+      promised response.  See [QPACK] for more details.
+
+   A server MUST NOT use a push ID that is larger than the client has
+   provided in a MAX_PUSH_ID frame (Section 7.2.7).  A client MUST treat
+   receipt of a PUSH_PROMISE frame that contains a larger push ID than
+   the client has advertised as a connection error of H3_ID_ERROR.
+
+   A server MAY use the same push ID in multiple PUSH_PROMISE frames.
+   If so, the decompressed request header sets MUST contain the same
+   fields in the same order, and both the name and the value in each
+   field MUST be exact matches.  Clients SHOULD compare the request
+   header sections for resources promised multiple times.  If a client
+   receives a push ID that has already been promised and detects a
+   mismatch, it MUST respond with a connection error of type
+   H3_GENERAL_PROTOCOL_ERROR.  If the decompressed field sections match
+   exactly, the client SHOULD associate the pushed content with each
+   stream on which a PUSH_PROMISE frame was received.
+
+   Allowing duplicate references to the same push ID is primarily to
+   reduce duplication caused by concurrent requests.  A server SHOULD
+   avoid reusing a push ID over a long period.  Clients are likely to
+   consume server push responses and not retain them for reuse over
+   time.  Clients that see a PUSH_PROMISE frame that uses a push ID that
+   they have already consumed and discarded are forced to ignore the
+   promise.
+
+   If a PUSH_PROMISE frame is received on the control stream, the client
+   MUST respond with a connection error of type H3_FRAME_UNEXPECTED.
+
+   A client MUST NOT send a PUSH_PROMISE frame.  A server MUST treat the
+   receipt of a PUSH_PROMISE frame as a connection error of type
+   H3_FRAME_UNEXPECTED.
+
+   See Section 4.6 for a description of the overall server push
+   mechanism.
+-/
+
+/- RFC 9204 §4.5.1, verbatim:
+
+   Each encoded field section is prefixed with two integers.  The
+   Required Insert Count is encoded as an integer with an 8-bit prefix
+   using the encoding described in Section 4.5.1.1.  The Base is encoded
+   as a Sign bit ('S') and a Delta Base value with a 7-bit prefix; see
+   Section 4.5.1.2.
+
+     0   1   2   3   4   5   6   7
+   +---+---+---+---+---+---+---+---+
+   |   Required Insert Count (8+)  |
+   +---+---------------------------+
+   | S |      Delta Base (7+)      |
+   +---+---------------------------+
+   |      Encoded Field Lines    ...
+   +-------------------------------+
+
+                      Figure 12: Encoded Field Section
+-/
 
 /-- The fields of an encoded field section prefix as read from the wire
 (Section 4.5.1): the encoded Required Insert Count, the Sign bit and Delta
@@ -1027,6 +2317,26 @@ structure Prefix where
   sign : Bool
   delta : Nat
   deriving DecidableEq, Repr
+
+/- RFC 9204 §4.5.1, verbatim:
+
+   Each encoded field section is prefixed with two integers.  The
+   Required Insert Count is encoded as an integer with an 8-bit prefix
+   using the encoding described in Section 4.5.1.1.  The Base is encoded
+   as a Sign bit ('S') and a Delta Base value with a 7-bit prefix; see
+   Section 4.5.1.2.
+
+     0   1   2   3   4   5   6   7
+   +---+---+---+---+---+---+---+---+
+   |   Required Insert Count (8+)  |
+   +---+---------------------------+
+   | S |      Delta Base (7+)      |
+   +---+---------------------------+
+   |      Encoded Field Lines    ...
+   +-------------------------------+
+
+                      Figure 12: Encoded Field Section
+-/
 
 /-- Section 4.5.1: reading the prefix, Required Insert Count (8+) then Sign
 and Delta Base (7+). The same reads `PrefixOctets` states. -/
@@ -1042,6 +2352,18 @@ def readPrefix (lim : Limits) : Bytes → Except Fail (Prefix × Bytes)
         match readInt lim .deltaBase 7 b1 r2 with
         | .error e => .error e
         | .ok (delta, r) => .ok (⟨enc, b1.toNat ≥ 0x80, delta⟩, r)
+
+/- RFC 9204 §4.5, verbatim:
+
+   An encoded field section consists of a prefix and a possibly empty
+   sequence of representations defined in this section.  Each
+   representation corresponds to a single field line.  These
+   representations reference the static table or the dynamic table in a
+   particular state, but they do not modify that state.
+
+   Encoded field sections are carried in frames on streams defined by
+   the enclosing protocol.
+-/
 
 /-- Section 4.5: representations until the section's octets are used up.
 Each takes at least one octet, so the octet count is enough fuel. -/
@@ -1060,6 +2382,50 @@ def readRepsAux (lim : Limits) : Nat → Bytes → Except Fail (List Rep)
 def readReps (lim : Limits) (bs : Bytes) : Except Fail (List Rep) :=
   readRepsAux lim bs.length bs
 
+/- RFC 9204 §4.5.1, verbatim:
+
+   Each encoded field section is prefixed with two integers.  The
+   Required Insert Count is encoded as an integer with an 8-bit prefix
+   using the encoding described in Section 4.5.1.1.  The Base is encoded
+   as a Sign bit ('S') and a Delta Base value with a 7-bit prefix; see
+   Section 4.5.1.2.
+
+     0   1   2   3   4   5   6   7
+   +---+---+---+---+---+---+---+---+
+   |   Required Insert Count (8+)  |
+   +---+---------------------------+
+   | S |      Delta Base (7+)      |
+   +---+---------------------------+
+   |      Encoded Field Lines    ...
+   +-------------------------------+
+
+                      Figure 12: Encoded Field Section
+-/
+
+/- RFC 9204 §4.5.6, verbatim:
+
+   The literal field line with literal name representation encodes a
+   field name and a field value as string literals.
+
+        0   1   2   3   4   5   6   7
+      +---+---+---+---+---+---+---+---+
+      | 0 | 0 | 1 | N | H |NameLen(3+)|
+      +---+---+---+---+---+-----------+
+      |  Name String (Length bytes)   |
+      +---+---------------------------+
+      | H |     Value Length (7+)     |
+      +---+---------------------------+
+      |  Value String (Length bytes)  |
+      +-------------------------------+
+
+              Figure 17: Literal Field Line with Literal Name
+
+   This representation starts with the '001' 3-bit pattern.  The fourth
+   bit is the 'N' bit as described in Section 4.5.4.  The name follows,
+   represented as a 4-bit prefix string literal, then the value,
+   represented as an 8-bit prefix string literal; see Section 4.1.2.
+-/
+
 /-- Sections 4.5.1 to 4.5.6: one complete encoded field section, read into
 its prefix fields and its representations in order. A section that ends
 inside a representation is `truncated`: the frame carrying it is complete. -/
@@ -1071,34 +2437,41 @@ def readSection (lim : Limits) (bs : Bytes) : Except Fail (Prefix × List Rep) :
     | .error e => .error e
     | .ok reps => .ok (p, reps)
 
+/- RFC 9204 §4.5, verbatim:
+
+   An encoded field section consists of a prefix and a possibly empty
+   sequence of representations defined in this section.  Each
+   representation corresponds to a single field line.  These
+   representations reference the static table or the dynamic table in a
+   particular state, but they do not modify that state.
+
+   Encoded field sections are carried in frames on streams defined by
+   the enclosing protocol.
+-/
+
 /-- Section 4.5: an ordered sequence of representations, each with any
 permitted encoding. -/
 inductive RepsOctets : List Rep → Bytes → Prop where
   | nil : RepsOctets [] []
   | cons : RepOctets r bytes → RepsOctets rs rest → RepsOctets (r :: rs) (bytes ++ rest)
 
+/- RFC 9204 §4.5, verbatim:
+
+   An encoded field section consists of a prefix and a possibly empty
+   sequence of representations defined in this section.  Each
+   representation corresponds to a single field line.  These
+   representations reference the static table or the dynamic table in a
+   particular state, but they do not modify that state.
+
+   Encoded field sections are carried in frames on streams defined by
+   the enclosing protocol.
+-/
+
 /-- Section 4.5: an encoded field section for the decoder's maximum table
 capacity, Required Insert Count `ric` and Base `base`: the prefix, then the
 representations in order. -/
 def SectionOctets (maxTableCapacity ric base : Nat) (reps : List Rep) (bytes : Bytes) : Prop :=
   ∃ p rs, PrefixOctets maxTableCapacity ric base p ∧ RepsOctets reps rs ∧ bytes = p ++ rs
-
-/-- A codec's whole-input mathematical view. Its list results are not a
-runtime requirement to materialize a complete field section. -/
-structure Codec where
-  /-- Read one encoder instruction from the front of the octets. -/
-  readEncoder : Limits → Bytes → Except Fail (EncoderInstr × Bytes)
-  /-- Read one decoder instruction from the front of the octets. -/
-  readDecoder : Limits → Bytes → Except Fail (DecoderInstr × Bytes)
-  /-- Read one complete encoded field section. -/
-  readSection : Limits → Bytes → Except Fail (Prefix × List Rep)
-  /-- Write one encoder instruction. -/
-  writeEncoder : EncoderInstr → Bytes
-  /-- Write one decoder instruction. -/
-  writeDecoder : DecoderInstr → Bytes
-  /-- Write a field section for the decoder's maximum table capacity, the
-  Required Insert Count, the Base and the representations. -/
-  writeSection : Nat → Nat → Nat → List Rep → Bytes
 
 /-! ### Checks -/
 
@@ -1120,1861 +2493,5 @@ example : SectionOctets 0 0 0 [.literalRef false (.static 1) (ascii "/index.html
       (bytes := [0x51, 0x0b, 0x2f, 0x69, 0x6e, 0x64, 0x65, 0x78, 0x2e, 0x68, 0x74, 0x6d, 0x6c])
       ⟨floorLimits, by decide +kernel⟩ RepsOctets.nil
     simpa using h
-
-/-! ### Obligations -/
-
-/-- What a codec implementation proves. -/
-structure CodecObligations (c : Codec) : Prop where
-  /-- Encoder instructions are read as Section 4.3 states, in the stated
-  detection order. -/
-  readEncoder : ∀ lim b, c.readEncoder lim b = parseEncoderInstr lim b
-  /-- Decoder instructions are read as Section 4.4 states. -/
-  readDecoder : ∀ lim b, c.readDecoder lim b = parseDecoderInstr lim b
-  /-- Field sections are read as Sections 4.5.1 to 4.5.6 state. -/
-  readSection : ∀ lim b, c.readSection lim b = readSection lim b
-  /-- A written encoder instruction is one encoding of it (Sections 4.1, 4.3). -/
-  writeEncoder : ∀ i, EncoderInstrOctets i (c.writeEncoder i)
-  /-- A written decoder instruction is one encoding of it (Sections 4.1, 4.4). -/
-  writeDecoder : ∀ i, DecoderInstrOctets i (c.writeDecoder i)
-  /-- A written field section is one encoding of its prefix and
-  representations (Sections 4.5.1 to 4.5.6). -/
-  writeSection : ∀ maxTableCapacity ric base reps,
-    SectionOctets maxTableCapacity ric base reps (c.writeSection maxTableCapacity ric base reps)
-
-end Interface
-
-/-! ## Resumable wire reading
-
-RFC 9204 sections 4.1–4.5 describe elements of ordered byte streams, not
-transport read boundaries. The whole-input functions above are mathematical
-meanings. Requiring a caller to reconstruct and reparse the whole prefix on
-every read would impose unnecessary retention and repeated work. This machine
-keeps an integer accumulator or the current string, and visits each input byte
-once. Huffman validation happens once, when that string is complete. Dynamic
-table lookup, blocked sections and stream cancellation remain engine duties.
--/
-
-namespace Streaming
-
-inductive Mode where
-  | encoder | decoder | prefix | representation
-  deriving DecidableEq, Repr
-
-inductive Output where
-  | encoder (value : EncoderInstr)
-  | decoder (value : DecoderInstr)
-  | prefix (value : Interface.Prefix)
-  | representation (value : Rep)
-  deriving DecidableEq, Repr
-
-inductive Reference where
-  | static | relative | postBase
-  deriving DecidableEq, Repr
-
-def Reference.at : Reference → Nat → FieldRef
-  | .static, n => .static n
-  | .relative, n => .relative n
-  | .postBase, n => .postBase n
-
-inductive StringNext where
-  | encoderName
-  | encoderValue (name : Bytes)
-  | encoderReference (name : InsRef)
-  | representationName (never : Bool)
-  | representationValue (never : Bool) (name : Bytes)
-  | representationReference (never : Bool) (name : FieldRef)
-  deriving DecidableEq, Repr
-
-inductive NumberNext where
-  | capacity | duplicate | acknowledgement | cancellation | increment | required
-  | encoderReference (isStatic : Bool)
-  | delta (required : Nat) (sign : Bool)
-  | indexed (kind : Reference)
-  | literalReference (never : Bool) (kind : Reference)
-  | length (huffman : Bool) (next : StringNext)
-  deriving DecidableEq, Repr
-
-/-- Flat resumable state. `reversed` contains only the current string.
-The name retained by a value continuation is the other string of this element.
-There is no list of preceding instructions or representations. -/
-inductive State where
-  | head (mode : Mode)
-  | integer (use : IntUse) (value shift count : Nat) (next : NumberNext)
-  | stringHead (next : StringNext)
-  | stringData (huffman : Bool) (remainingAfterNext : Nat) (reversed : Bytes) (next : StringNext)
-  | deltaHead (required : Nat)
-  | done (value : Output)
-  | failed (error : Fail)
-  deriving DecidableEq, Repr
-
-def stringDone : StringNext → Bytes → State
-  | .encoderName, name => .stringHead (.encoderValue name)
-  | .encoderValue name, value => .done (.encoder (.insertLiteral name value))
-  | .encoderReference name, value => .done (.encoder (.insertNameRef name value))
-  | .representationName never, name => .stringHead (.representationValue never name)
-  | .representationValue never name, value => .done (.representation (.literal never name value))
-  | .representationReference never name, value =>
-      .done (.representation (.literalRef never name value))
-
-def payloadDone (huffman : Bool) (next : StringNext) (bytes : Bytes) : State :=
-  if huffman then
-    match huffmanDecode bytes with
-    | none => .failed .badHuffman
-    | some decoded => stringDone next decoded
-  else stringDone next bytes
-
-def numberDone (lim : Limits) : NumberNext → Nat → State
-  | .capacity, n => .done (.encoder (.setCapacity n))
-  | .duplicate, n => .done (.encoder (.duplicate n))
-  | .acknowledgement, n => .done (.decoder (.sectionAck n))
-  | .cancellation, n => .done (.decoder (.streamCancel n))
-  | .increment, n => .done (.decoder (.insertCountIncrement n))
-  | .required, n => .deltaHead n
-  | .encoderReference isStatic, n =>
-      .stringHead (.encoderReference (if isStatic then .static n else .dynamic n))
-  | .delta required sign, n => .done (.prefix ⟨required, sign, n⟩)
-  | .indexed kind, n => .done (.representation (.indexed (kind.at n)))
-  | .literalReference never kind, n => .stringHead (.representationReference never (kind.at n))
-  | .length huffman next, n =>
-      if n > lim.maxStringLength then .failed .overLimit
-      else if n = 0 then payloadDone huffman next []
-      else .stringData huffman (n - 1) [] next
-
-def numberStart (lim : Limits) (use : IntUse) (width : Nat) (next : NumberNext)
-    (byte : UInt8) : State :=
-  let value := byte.toNat % 2 ^ width
-  if value < 2 ^ width - 1 then numberDone lim next value
-  else .integer use (2 ^ width - 1) 0 0 next
-
-def stringStart (lim : Limits) (width : Nat) (next : StringNext) (byte : UInt8) : State :=
-  numberStart lim .stringLength (width - 1)
-    (.length ((byte.toNat / 2 ^ (width - 1)) % 2 == 1) next) byte
-
-/-- One byte is consumed only in a nonterminal state. The continuation
-count and value checks are exactly `readIntCont`, including permitted zero
-extension and the RFC's 62-bit minimum. A production accumulator uses checked
-arithmetic against the configured limit before addition or shifting. -/
-def stepByte (lim : Limits) (state : State) (byte : UInt8) : State :=
-  let x := byte.toNat
-  match state with
-  | .done _ | .failed _ => state
-  | .integer use value shift count next =>
-      let count := count + 1
-      let value := value + (x % 128) * 2 ^ shift
-      if count > lim.maxOctets use ∨ value > lim.maxValue use then .failed .overLimit
-      else if x ≥ 128 then .integer use value (shift + 7) count next
-      else numberDone lim next value
-  | .stringHead next => stringStart lim 8 next byte
-  | .stringData huffman remaining reversed next =>
-      if remaining = 0 then payloadDone huffman next (byte :: reversed).reverse
-      else .stringData huffman (remaining - 1) (byte :: reversed) next
-  | .deltaHead required => numberStart lim .deltaBase 7 (.delta required (x ≥ 128)) byte
-  | .head .prefix => numberStart lim .requiredInsertCount 8 .required byte
-  | .head .encoder =>
-      if x ≥ 0x80 then numberStart lim .nameIndex 6 (.encoderReference ((x / 0x40) % 2 == 1)) byte
-      else if x ≥ 0x40 then stringStart lim 6 .encoderName byte
-      else if x ≥ 0x20 then numberStart lim .capacity 5 .capacity byte
-      else numberStart lim .duplicateIndex 5 .duplicate byte
-  | .head .decoder =>
-      if x ≥ 0x80 then numberStart lim .streamId 7 .acknowledgement byte
-      else if x ≥ 0x40 then numberStart lim .streamId 6 .cancellation byte
-      else numberStart lim .increment 6 .increment byte
-  | .head .representation =>
-      if x ≥ 0x80 then
-        numberStart lim .fieldIndex 6 (.indexed (if (x / 0x40) % 2 == 1 then .static else .relative)) byte
-      else if x ≥ 0x40 then
-        numberStart lim .fieldIndex 4
-          (.literalReference ((x / 0x20) % 2 == 1) (if (x / 0x10) % 2 == 1 then .static else .relative)) byte
-      else if x ≥ 0x20 then stringStart lim 4 (.representationName ((x / 0x10) % 2 == 1)) byte
-      else if x ≥ 0x10 then numberStart lim .fieldIndex 4 (.indexed .postBase) byte
-      else numberStart lim .fieldIndex 3 (.literalReference ((x / 0x08) % 2 == 1) .postBase) byte
-
-def terminal : State → Bool
-  | .done _ | .failed _ => true
-  | _ => false
-
-/-- Consume only the prefix belonging to the current element. A completed
-element occupies the result slot until its caller takes it. The unconsumed
-suffix stays with the source. Empty input is not an end-of-section signal. -/
-def feed (lim : Limits) (state : State) : Bytes → State × Bytes
-  | [] => (state, [])
-  | byte :: rest =>
-      if terminal state then (state, byte :: rest)
-      else feed lim (stepByte lim state byte) rest
-
-def finish : State → Except Fail Output
-  | .done value => .ok value
-  | .failed error => .error error
-  | _ => .error .truncated
-
-def mapResult (make : α → Output) : Except Fail (α × Bytes) → Except Fail (Output × Bytes)
-  | .error error => .error error
-  | .ok (value, rest) => .ok (make value, rest)
-
-/-- The batch meaning of a completed string and its remaining continuation. -/
-def afterString (lim : Limits) (next : StringNext) (value rest : Bytes) : Except Fail (Output × Bytes) :=
-  match next with
-  | .encoderName => mapResult (fun v => .encoder (.insertLiteral value v)) (readStr8 lim rest)
-  | .encoderValue name => .ok (.encoder (.insertLiteral name value), rest)
-  | .encoderReference name => .ok (.encoder (.insertNameRef name value), rest)
-  | .representationName never =>
-      mapResult (fun v => .representation (.literal never value v)) (readStr8 lim rest)
-  | .representationValue never name => .ok (.representation (.literal never name value), rest)
-  | .representationReference never name => .ok (.representation (.literalRef never name value), rest)
-
-def afterPayload (lim : Limits) (huffman : Bool) (next : StringNext) (value rest : Bytes) :
-    Except Fail (Output × Bytes) :=
-  if huffman then
-    match huffmanDecode value with
-    | none => .error .badHuffman
-    | some decoded => afterString lim next decoded rest
-  else afterString lim next value rest
-
-def afterNumber (lim : Limits) (next : NumberNext) (n : Nat) (rest : Bytes) : Except Fail (Output × Bytes) :=
-  match next with
-  | .capacity => .ok (.encoder (.setCapacity n), rest)
-  | .duplicate => .ok (.encoder (.duplicate n), rest)
-  | .acknowledgement => .ok (.decoder (.sectionAck n), rest)
-  | .cancellation => .ok (.decoder (.streamCancel n), rest)
-  | .increment => .ok (.decoder (.insertCountIncrement n), rest)
-  | .required =>
-      match rest with
-      | [] => .error .truncated
-      | b :: bs => mapResult (fun delta => .prefix ⟨n, b.toNat ≥ 128, delta⟩) (readInt lim .deltaBase 7 b bs)
-  | .encoderReference isStatic =>
-      mapResult (fun value => .encoder (.insertNameRef (if isStatic then .static n else .dynamic n) value))
-        (readStr8 lim rest)
-  | .delta required sign => .ok (.prefix ⟨required, sign, n⟩, rest)
-  | .indexed kind => .ok (.representation (.indexed (kind.at n)), rest)
-  | .literalReference never kind =>
-      mapResult (fun value => .representation (.literalRef never (kind.at n) value)) (readStr8 lim rest)
-  | .length huffman next =>
-      if n > lim.maxStringLength then .error .overLimit
-      else if rest.length < n then .error .truncated
-      else afterPayload lim huffman next (rest.take n) (rest.drop n)
-
-def bindNumber (lim : Limits) (next : NumberNext) : Except Fail (Nat × Bytes) → Except Fail (Output × Bytes)
-  | .error error => .error error
-  | .ok (value, rest) => afterNumber lim next value rest
-
-def bindString (lim : Limits) (next : StringNext) : Except Fail (Bytes × Bytes) → Except Fail (Output × Bytes)
-  | .error error => .error error
-  | .ok (value, rest) => afterString lim next value rest
-
-/-- A residual has a batch meaning for every possible future suffix.
-The partial integer is summarized by three numbers. Only a current string's
-already accepted octets occur in this meaning; earlier elements are absent. -/
-def resume (lim : Limits) (state : State) (rest : Bytes) : Except Fail (Output × Bytes) :=
-  match state with
-  | .head .encoder => mapResult Output.encoder (parseEncoderInstr lim rest)
-  | .head .decoder => mapResult Output.decoder (parseDecoderInstr lim rest)
-  | .head .prefix => mapResult Output.prefix (Interface.readPrefix lim rest)
-  | .head .representation => mapResult Output.representation (parseRep lim rest)
-  | .integer use value shift count next => bindNumber lim next (readIntCont lim use value shift count rest)
-  | .stringHead next => bindString lim next (readStr8 lim rest)
-  | .stringData huffman remaining reversed next =>
-      if rest.length < remaining + 1 then .error .truncated
-      else afterPayload lim huffman next (reversed.reverse ++ rest.take (remaining + 1))
-        (rest.drop (remaining + 1))
-  | .deltaHead required => afterNumber lim .required required rest
-  | .done value => .ok (value, rest)
-  | .failed error => .error error
-
-theorem resume_stringDone (lim : Limits) (next : StringNext) (value rest : Bytes) :
-    resume lim (stringDone next value) rest = afterString lim next value rest := by
-  cases next <;> simp only [stringDone, resume, bindString, afterString]
-  all_goals cases readStr8 lim rest <;> rfl
-
-theorem resume_payloadDone (lim : Limits) (huffman : Bool) (next : StringNext) (value rest : Bytes) :
-    resume lim (payloadDone huffman next value) rest = afterPayload lim huffman next value rest := by
-  cases huffman <;> simp only [payloadDone, afterPayload, Bool.false_eq_true, ite_false, ite_true]
-  · exact resume_stringDone _ _ _ _
-  · cases huffmanDecode value with
-    | none => rfl
-    | some decoded => exact resume_stringDone _ _ _ _
-
-theorem resume_numberDone (lim : Limits) (next : NumberNext) (value : Nat) (rest : Bytes) :
-    resume lim (numberDone lim next value) rest = afterNumber lim next value rest := by
-  cases next <;> try rfl
-  case encoderReference isStatic =>
-    simp only [numberDone, resume, afterNumber, bindString]
-    cases readStr8 lim rest <;> rfl
-  case literalReference never kind =>
-    simp only [numberDone, resume, afterNumber, bindString]
-    cases readStr8 lim rest <;> rfl
-  case length huffman next =>
-    by_cases large : value > lim.maxStringLength
-    · simp only [numberDone, afterNumber, large, ite_true, resume]
-    · by_cases zero : value = 0
-      · subst value
-        simp only [numberDone, afterNumber, large, ite_false, ite_true,
-          resume_payloadDone, Nat.not_lt_zero, List.take_zero, List.drop_zero]
-      · have positive : value - 1 + 1 = value := by omega
-        simp only [numberDone, afterNumber, large, zero, ite_false,
-          resume, positive, List.reverse_nil, List.nil_append]
-
-theorem resume_numberStart (lim : Limits) (use : IntUse) (width : Nat) (next : NumberNext)
-    (byte : UInt8) (rest : Bytes) :
-    resume lim (numberStart lim use width next byte) rest =
-      bindNumber lim next (readInt lim use width byte rest) := by
-  simp only [numberStart, readInt]
-  split
-  · exact resume_numberDone _ _ _ _
-  · rfl
-
-theorem resume_stringStart (lim : Limits) (width : Nat) (next : StringNext)
-    (byte : UInt8) (rest : Bytes) :
-    resume lim (stringStart lim width next byte) rest = bindString lim next (readStr lim width byte rest) := by
-  simp only [stringStart, resume_numberStart]
-  unfold readStr
-  cases readInt lim IntUse.stringLength (width - 1) byte rest with
-  | error error => rfl
-  | ok pair =>
-    rcases pair with ⟨n, rest⟩
-    simp only [bindNumber, afterNumber]
-    split
-    · rfl
-    · split
-      · rfl
-      · unfold afterPayload
-        split
-        · cases huffmanDecode (List.take n rest) <;> rfl
-        · rfl
-
-/-- Advancing the resumable state preserves the exact batch meaning.
-This connects incremental parsing to the existing RFC definitions. -/
-theorem stepByte_meaning (lim : Limits) (state : State) (byte : UInt8) (rest : Bytes)
-    (active : terminal state = false) :
-    resume lim state (byte :: rest) = resume lim (stepByte lim state byte) rest := by
-  cases state with
-  | done value => cases active
-  | failed error => cases active
-  | integer use value shift count next =>
-      simp only [resume, readIntCont_cons, stepByte]
-      split
-      · rfl
-      · split
-        · rfl
-        · exact (resume_numberDone _ _ _ _).symm
-  | stringHead next => exact (resume_stringStart _ _ _ _ _).symm
-  | deltaHead required =>
-      simp only [stepByte, resume_numberStart]
-      simp only [resume, afterNumber]
-      cases readInt lim IntUse.deltaBase 7 byte rest <;> rfl
-  | stringData huffman remaining reversed next =>
-      cases remaining with
-      | zero =>
-          simp only [stepByte, ite_true, resume_payloadDone]
-          simp [resume]
-      | succ n =>
-          simp only [resume, stepByte, Nat.succ_ne_zero,
-            ite_false, Nat.add_sub_cancel, List.length_cons, Nat.add_lt_add_iff_right,
-            List.take_succ_cons, List.drop_succ_cons, List.reverse_cons, List.append_assoc,
-            List.singleton_append]
-  | head mode =>
-      cases mode <;> simp only [stepByte]
-      all_goals repeat' first | rw [resume_numberStart] | rw [resume_stringStart] | split
-      all_goals simp only [resume, parseEncoderInstr, parseDecoderInstr, parseRep,
-        Interface.readPrefix]
-      all_goals try simp_all only [ite_true, ite_false]
-      all_goals repeat' first | rfl | split
-      all_goals simp_all [mapResult, bindNumber, bindString, afterNumber, afterString, Reference.at]
-
-/-- Chunking carries the exact unconsumed suffix into the next call. This
-holds for every byte string, including malformed and over-limit input. -/
-theorem feed_append (lim : Limits) (state : State) (first second : Bytes) :
-    feed lim state (first ++ second) =
-      let result := feed lim state first
-      feed lim result.1 (result.2 ++ second) := by
-  induction first generalizing state with
-  | nil => rfl
-  | cons byte rest ih =>
-      simp only [List.cons_append, feed]
-      split
-      · rename_i h
-        simp [feed, h]
-      · exact ih _
-
-/-- Every suffix has the same meaning after any accepted chunk. This is
-stronger than equality only when an element happens to finish at a cut. -/
-theorem feed_meaning (lim : Limits) (state : State) (chunk future : Bytes) :
-    resume lim state (chunk ++ future) =
-      let result := feed lim state chunk
-      resume lim result.1 (result.2 ++ future) := by
-  induction chunk generalizing state with
-  | nil => rfl
-  | cons byte rest ih =>
-      simp only [List.cons_append, feed]
-      split
-      · rfl
-      · rename_i active
-        rw [stepByte_meaning lim state byte (rest ++ future) (Bool.eq_false_iff.mpr active)]
-        exact ih _
-
-def observe (state : State) (rest : Bytes) : Except Fail (Output × Bytes) :=
-  match finish state with
-  | .ok value => .ok (value, rest)
-  | .error error => .error error
-
-theorem resume_empty (lim : Limits) (state : State) : resume lim state [] = observe state [] := by
-  cases state with
-  | head mode => cases mode <;> rfl
-  | integer use value shift count next => rfl
-  | stringHead next => rfl
-  | stringData huffman remaining reversed next => simp [resume, observe, finish]
-  | deltaHead required => rfl
-  | done value => rfl
-  | failed error => rfl
-
-theorem feed_observe (lim : Limits) (state : State) (bytes : Bytes) :
-    resume lim state bytes =
-      let result := feed lim state bytes
-      observe result.1 result.2 := by
-  induction bytes generalizing state with
-  | nil => exact resume_empty _ _
-  | cons byte rest ih =>
-      simp only [feed]
-      split
-      · rename_i stopped
-        cases state <;> try cases stopped
-        all_goals rfl
-      · rename_i active
-        rw [stepByte_meaning lim state byte rest (Bool.eq_false_iff.mpr active)]
-        exact ih _
-
-/-- A batch call may be derived from the incremental reader. These equations
-retain all syntax, detection order, limits, and unconsumed suffix behavior of
-the original codecs. They are not assumptions on the implementation. -/
-def read (lim : Limits) (mode : Mode) (bytes : Bytes) : Except Fail (Output × Bytes) :=
-  let result := feed lim (.head mode) bytes
-  observe result.1 result.2
-
-theorem read_encoder (lim : Limits) (bytes : Bytes) :
-    read lim .encoder bytes = mapResult Output.encoder (parseEncoderInstr lim bytes) :=
-  (feed_observe lim (.head .encoder) bytes).symm
-
-theorem read_decoder (lim : Limits) (bytes : Bytes) :
-    read lim .decoder bytes = mapResult Output.decoder (parseDecoderInstr lim bytes) :=
-  (feed_observe lim (.head .decoder) bytes).symm
-
-theorem read_prefix (lim : Limits) (bytes : Bytes) :
-    read lim .prefix bytes = mapResult Output.prefix (Interface.readPrefix lim bytes) :=
-  (feed_observe lim (.head .prefix) bytes).symm
-
-theorem read_representation (lim : Limits) (bytes : Bytes) :
-    read lim .representation bytes = mapResult Output.representation (parseRep lim bytes) :=
-  (feed_observe lim (.head .representation) bytes).symm
-
-private theorem symbols_length (fuel : Nat) (bits : List Bool) :
-    (readSymbols fuel bits).length ≤ fuel := by
-  induction fuel generalizing bits with
-  | zero => simp [readSymbols, Fictionet.Spec.Huffman.readOctets]
-  | succ fuel ih =>
-      simp only [readSymbols, Fictionet.Spec.Huffman.readOctets]
-      split
-      · simp only [List.length_cons]
-        exact Nat.succ_le_succ (ih _)
-      · simp
-
-theorem huffman_length {encoded decoded : Bytes} (decodedAs : huffmanDecode encoded = some decoded) :
-    decoded.length ≤ 8 * encoded.length := by
-  unfold huffmanDecode Fictionet.Spec.Huffman.huffmanDecode at decodedAs
-  simp only at decodedAs
-  split at decodedAs
-  · cases decodedAs
-    have bound := symbols_length (bytesBits encoded).length (bytesBits encoded)
-    have length : (bytesBits encoded).length = 8 * encoded.length := by
-      exact Fictionet.Spec.Huffman.length_octetsBits encoded
-    simpa [length] using bound
-  · cases decodedAs
-
-def StringNext.Safe (limit : Nat) : StringNext → Prop
-  | .encoderValue name | .representationValue _ name => name.length ≤ limit
-  | _ => True
-
-def NumberNext.Safe (limit : Nat) : NumberNext → Prop
-  | .length _ next => next.Safe limit
-  | _ => True
-
-def Output.Safe (limit : Nat) : Output → Prop
-  | .encoder (.insertLiteral name value) | .representation (.literal _ name value) =>
-      name.length ≤ limit ∧ value.length ≤ limit
-  | .encoder (.insertNameRef _ value) | .representation (.literalRef _ _ value) => value.length ≤ limit
-  | _ => True
-
-/-- All variable-sized retained fields are covered. The raw current string
-is charged together with its remaining declared bytes before they arrive.
-Decoded Huffman strings have a finite bound even though their wire length is
-smaller. Eight is a conservative bound, not an additional protocol refusal. -/
-def MemorySafe (lim : Limits) : State → Prop
-  | .integer _ _ _ _ next => next.Safe (8 * lim.maxStringLength)
-  | .stringHead next => next.Safe (8 * lim.maxStringLength)
-  | .stringData _ remaining reversed next =>
-      reversed.length + remaining + 1 ≤ lim.maxStringLength ∧ next.Safe (8 * lim.maxStringLength)
-  | .done out => out.Safe (8 * lim.maxStringLength)
-  | _ => True
-
-theorem stringDone_memory (lim : Limits) (next : StringNext) (value : Bytes)
-    (hn : next.Safe (8 * lim.maxStringLength)) (hv : value.length ≤ 8 * lim.maxStringLength) :
-    MemorySafe lim (stringDone next value) := by
-  cases next <;> simp_all [stringDone, MemorySafe, StringNext.Safe, Output.Safe]
-
-theorem payloadDone_memory (lim : Limits) (huffman : Bool) (next : StringNext) (value : Bytes)
-    (hn : next.Safe (8 * lim.maxStringLength)) (hv : value.length ≤ lim.maxStringLength) :
-    MemorySafe lim (payloadDone huffman next value) := by
-  unfold payloadDone
-  split
-  · split
-    · trivial
-    · rename_i decoded hd
-      apply stringDone_memory _ _ _ hn
-      have := huffman_length hd
-      omega
-  · apply stringDone_memory _ _ _ hn
-    omega
-
-theorem numberDone_memory (lim : Limits) (next : NumberNext) (value : Nat)
-    (hn : next.Safe (8 * lim.maxStringLength)) : MemorySafe lim (numberDone lim next value) := by
-  cases next <;> try trivial
-  case length huffman next =>
-    simp only [numberDone]
-    split
-    · trivial
-    · split
-      · exact payloadDone_memory _ _ _ _ hn (by simp)
-      · simp only [MemorySafe, List.length_nil]
-        exact ⟨by omega, hn⟩
-
-theorem numberStart_memory (lim : Limits) (use : IntUse) (width : Nat) (next : NumberNext) (byte : UInt8)
-    (hn : next.Safe (8 * lim.maxStringLength)) : MemorySafe lim (numberStart lim use width next byte) := by
-  simp only [numberStart]
-  split
-  · exact numberDone_memory _ _ _ hn
-  · exact hn
-
-theorem stringStart_memory (lim : Limits) (width : Nat) (next : StringNext) (byte : UInt8)
-    (hn : next.Safe (8 * lim.maxStringLength)) : MemorySafe lim (stringStart lim width next byte) :=
-  numberStart_memory _ _ _ _ _ hn
-
-theorem stepByte_memory (lim : Limits) (state : State) (byte : UInt8)
-    (safe : MemorySafe lim state) : MemorySafe lim (stepByte lim state byte) := by
-  cases state with
-  | done value => exact safe
-  | failed error => trivial
-  | integer use value shift count next =>
-      simp only [stepByte]
-      split
-      · trivial
-      · split
-        · exact safe
-        · exact numberDone_memory _ _ _ safe
-  | stringHead next => exact stringStart_memory _ _ _ _ safe
-  | deltaHead required => exact numberStart_memory _ _ _ _ _ trivial
-  | stringData huffman remaining reversed next =>
-      simp only [stepByte]
-      split
-      · apply payloadDone_memory _ _ _ _ safe.2
-        simp only [List.length_reverse, List.length_cons]
-        have := safe.1
-        omega
-      · simp only [MemorySafe, List.length_cons]
-        have := safe.1
-        exact ⟨by omega, safe.2⟩
-  | head mode =>
-      cases mode <;> simp only [stepByte]
-      all_goals repeat' first
-        | exact numberStart_memory _ _ _ _ _ trivial
-        | exact stringStart_memory _ _ _ _ trivial
-        | split
-
-theorem feed_memory (lim : Limits) (state : State) (bytes : Bytes)
-    (safe : MemorySafe lim state) : MemorySafe lim (feed lim state bytes).1 := by
-  induction bytes generalizing state with
-  | nil => exact safe
-  | cons byte rest ih =>
-      simp only [feed]
-      split
-      · exact safe
-      · exact ih _ (stepByte_memory _ _ _ safe)
-
-/-- The accumulator cannot grow with an indefinitely continued integer.
-Its value and continuation count are checked against the configured limits.
-The shift is derived from that bounded count, not a separate unbounded clock. -/
-def AccumulatorSafe (lim : Limits) : State → Prop
-  | .integer use value shift count _ =>
-      value ≤ lim.maxValue use ∧ count ≤ lim.maxOctets use ∧ shift = 7 * count
-  | _ => True
-
-private theorem stringDone_accumulator (lim : Limits) (next : StringNext) (value : Bytes) :
-    AccumulatorSafe lim (stringDone next value) := by cases next <;> trivial
-
-private theorem payloadDone_accumulator (lim : Limits) (huffman : Bool) (next : StringNext) (value : Bytes) :
-    AccumulatorSafe lim (payloadDone huffman next value) := by
-  unfold payloadDone
-  split
-  · split
-    · trivial
-    · exact stringDone_accumulator _ _ _
-  · exact stringDone_accumulator _ _ _
-
-private theorem numberDone_accumulator (lim : Limits) (next : NumberNext) (value : Nat) :
-    AccumulatorSafe lim (numberDone lim next value) := by
-  cases next <;> try trivial
-  case length huffman next =>
-    simp only [numberDone]
-    split
-    · trivial
-    · split
-      · exact payloadDone_accumulator _ _ _ _
-      · trivial
-
-theorem numberStart_accumulator (lim : Limits) (use : IntUse) (width : Nat) (next : NumberNext)
-    (byte : UInt8) (widthBound : width ≤ 8) :
-    AccumulatorSafe lim (numberStart lim use width next byte) := by
-  simp only [numberStart]
-  split
-  · exact numberDone_accumulator _ _ _
-  · refine ⟨?_, Nat.zero_le _, rfl⟩
-    have power := Nat.pow_le_pow_right (by decide : 1 ≤ 2) widthBound
-    have floor := lim.value_floor use
-    change 2 ^ width ≤ 256 at power
-    have minimum : 255 ≤ 2 ^ 62 - 1 := by decide
-    omega
-
-private theorem stringStart_accumulator (lim : Limits) (width : Nat) (next : StringNext)
-    (byte : UInt8) (widthBound : width ≤ 8) :
-    AccumulatorSafe lim (stringStart lim width next byte) :=
-  numberStart_accumulator _ _ _ _ _ (by omega)
-
-theorem stepByte_accumulator (lim : Limits) (state : State) (byte : UInt8)
-    (safe : AccumulatorSafe lim state) : AccumulatorSafe lim (stepByte lim state byte) := by
-  cases state with
-  | done value => trivial
-  | failed error => trivial
-  | integer use value shift count next =>
-      simp only [stepByte]
-      split
-      · trivial
-      · rename_i bounded
-        split
-        · simp only [AccumulatorSafe]
-          have shiftBound := safe.2.2
-          exact ⟨by omega, by omega, by omega⟩
-        · exact numberDone_accumulator _ _ _
-  | stringHead next => exact stringStart_accumulator _ _ _ _ (by decide)
-  | deltaHead required => exact numberStart_accumulator _ _ _ _ _ (by decide)
-  | stringData huffman remaining reversed next =>
-      simp only [stepByte]
-      split
-      · exact payloadDone_accumulator _ _ _ _
-      · trivial
-  | head mode =>
-      cases mode <;> simp only [stepByte]
-      all_goals repeat' first
-        | exact numberStart_accumulator _ _ _ _ _ (by decide)
-        | exact stringStart_accumulator _ _ _ _ (by decide)
-        | split
-
-theorem feed_accumulator (lim : Limits) (state : State) (bytes : Bytes)
-    (safe : AccumulatorSafe lim state) : AccumulatorSafe lim (feed lim state bytes).1 := by
-  induction bytes generalizing state with
-  | nil => exact safe
-  | cons byte rest ih =>
-      simp only [feed]
-      split
-      · exact safe
-      · exact ih _ (stepByte_accumulator _ _ _ safe)
-
-/-- A conservative scalar bound derived only from trusted decoder limits.
-It is not a new rejection threshold. Individual reads retain their original,
-use-specific limits and the required 62-bit floor. -/
-def scalarLimit (lim : Limits) : Nat :=
-  256 + lim.maxValue .capacity + lim.maxValue .nameIndex + lim.maxValue .duplicateIndex +
-    lim.maxValue .stringLength + lim.maxValue .streamId + lim.maxValue .increment +
-    lim.maxValue .requiredInsertCount + lim.maxValue .deltaBase + lim.maxValue .fieldIndex
-
-private theorem scalar_floor (lim : Limits) : 256 ≤ scalarLimit lim := by unfold scalarLimit; omega
-private theorem scalar_use (lim : Limits) (use : IntUse) : lim.maxValue use ≤ scalarLimit lim := by
-  cases use <;> unfold scalarLimit <;> omega
-
-def insRefNumber (limit : Nat) : InsRef → Prop
-  | .static n | .dynamic n => n ≤ limit
-
-def fieldRefNumber (limit : Nat) : FieldRef → Prop
-  | .static n | .relative n | .postBase n => n ≤ limit
-
-def StringNext.Numbers (limit : Nat) : StringNext → Prop
-  | .encoderReference ref => insRefNumber limit ref
-  | .representationReference _ ref => fieldRefNumber limit ref
-  | _ => True
-
-def NumberNext.Numbers (limit : Nat) : NumberNext → Prop
-  | .delta ric _ => ric ≤ limit
-  | .length _ next => next.Numbers limit
-  | _ => True
-
-def Output.Numbers (limit : Nat) : Output → Prop
-  | .encoder (.setCapacity n) | .encoder (.duplicate n) => n ≤ limit
-  | .encoder (.insertNameRef ref _) => insRefNumber limit ref
-  | .decoder (.sectionAck n) | .decoder (.streamCancel n) | .decoder (.insertCountIncrement n) => n ≤ limit
-  | .prefix header => header.encodedRequired ≤ limit ∧ header.delta ≤ limit
-  | .representation (.indexed ref) | .representation (.literalRef _ ref _) => fieldRefNumber limit ref
-  | _ => True
-
-/-- All stored decoded indices, prefix values and continuation operands.
-String extents are covered by `MemorySafe`; shifts/counts by `AccumulatorSafe`. -/
-def Numbers (lim : Limits) : State → Prop
-  | .integer _ value _ _ next => value ≤ scalarLimit lim ∧ next.Numbers (scalarLimit lim)
-  | .stringHead next | .stringData _ _ _ next => next.Numbers (scalarLimit lim)
-  | .deltaHead required => required ≤ scalarLimit lim
-  | .done out => out.Numbers (scalarLimit lim)
-  | _ => True
-
-private theorem stringDone_numbers (lim : Limits) (next : StringNext) (value : Bytes)
-    (safe : next.Numbers (scalarLimit lim)) : Numbers lim (stringDone next value) := by
-  cases next <;> exact safe
-
-private theorem payloadDone_numbers (lim : Limits) (huffman : Bool) (next : StringNext) (value : Bytes)
-    (safe : next.Numbers (scalarLimit lim)) : Numbers lim (payloadDone huffman next value) := by
-  unfold payloadDone
-  split
-  · split
-    · trivial
-    · exact stringDone_numbers _ _ _ safe
-  · exact stringDone_numbers _ _ _ safe
-
-private theorem numberDone_numbers (lim : Limits) (next : NumberNext) (value : Nat)
-    (safe : next.Numbers (scalarLimit lim)) (bounded : value ≤ scalarLimit lim) :
-    Numbers lim (numberDone lim next value) := by
-  cases next <;> try exact bounded
-  case encoderReference isStatic => cases isStatic <;> exact bounded
-  case delta required sign => exact ⟨safe, bounded⟩
-  case indexed kind => cases kind <;> exact bounded
-  case literalReference never kind => cases kind <;> exact bounded
-  case length huffman next =>
-    simp only [numberDone]
-    split
-    · trivial
-    · split
-      · exact payloadDone_numbers _ _ _ _ safe
-      · exact safe
-
-private theorem numberStart_numbers (lim : Limits) (use : IntUse) (width : Nat) (next : NumberNext)
-    (byte : UInt8) (widthBound : width ≤ 8) (safe : next.Numbers (scalarLimit lim)) :
-    Numbers lim (numberStart lim use width next byte) := by
-  have power := Nat.pow_le_pow_right (by decide : 1 ≤ 2) widthBound
-  change 2 ^ width ≤ 256 at power
-  have floor := scalar_floor lim
-  simp only [numberStart]
-  split
-  · apply numberDone_numbers _ _ _ safe
-    omega
-  · exact ⟨by omega, safe⟩
-
-private theorem stringStart_numbers (lim : Limits) (width : Nat) (next : StringNext)
-    (byte : UInt8) (widthBound : width ≤ 8) (safe : next.Numbers (scalarLimit lim)) :
-    Numbers lim (stringStart lim width next byte) :=
-  numberStart_numbers _ _ _ _ _ (by omega) safe
-
-theorem stepByte_numbers (lim : Limits) (state : State) (byte : UInt8)
-    (safe : Numbers lim state) : Numbers lim (stepByte lim state byte) := by
-  cases state with
-  | done value => exact safe
-  | failed error => trivial
-  | integer use value shift count next =>
-      have maximum := scalar_use lim use
-      simp only [stepByte]
-      split
-      · trivial
-      · split
-        · exact ⟨by omega, safe.2⟩
-        · apply numberDone_numbers _ _ _ safe.2
-          omega
-  | stringHead next => exact stringStart_numbers _ _ _ _ (by decide) safe
-  | deltaHead required => exact numberStart_numbers _ _ _ _ _ (by decide) safe
-  | stringData huffman remaining reversed next =>
-      simp only [stepByte]
-      split
-      · exact payloadDone_numbers _ _ _ _ safe
-      · exact safe
-  | head mode =>
-      cases mode <;> simp only [stepByte]
-      all_goals repeat' first
-        | exact numberStart_numbers _ _ _ _ _ (by decide) trivial
-        | exact stringStart_numbers _ _ _ _ (by decide) trivial
-        | split
-
-theorem feed_numbers (lim : Limits) (state : State) (bytes : Bytes)
-    (safe : Numbers lim state) : Numbers lim (feed lim state bytes).1 := by
-  induction bytes generalizing state with
-  | nil => exact safe
-  | cons byte rest ih =>
-      simp only [feed]
-      split
-      · exact safe
-      · exact ih _ (stepByte_numbers _ _ _ safe)
-
-def Bounded (lim : Limits) (state : State) : Prop :=
-  MemorySafe lim state ∧ AccumulatorSafe lim state ∧ Numbers lim state
-
-theorem feed_bounded (lim : Limits) (state : State) (bytes : Bytes)
-    (safe : Bounded lim state) : Bounded lim (feed lim state bytes).1 :=
-  ⟨feed_memory _ _ _ safe.1, feed_accumulator _ _ _ safe.2.1, feed_numbers _ _ _ safe.2.2⟩
-
-/-- Feed does not consume past a completed value or error. -/
-theorem terminal_retains (lim : Limits) (state : State) (bytes : Bytes)
-    (stopped : terminal state = true) : feed lim state bytes = (state, bytes) := by
-  cases bytes <;> simp [feed, stopped]
-
-/-- The suffix returned to the caller is an actual suffix of its input.
-Together with `feed_meaning`, this records both byte ownership and meaning. -/
-theorem feed_suffix (lim : Limits) (state : State) (input : Bytes) :
-    ∃ consumed, input = consumed ++ (feed lim state input).2 := by
-  induction input generalizing state with
-  | nil => exact ⟨[], rfl⟩
-  | cons byte rest ih =>
-      simp only [feed]
-      split
-      · exact ⟨[], rfl⟩
-      · obtain ⟨consumed, equality⟩ := ih (stepByte lim state byte)
-        exact ⟨byte :: consumed, congrArg (List.cons byte) equality⟩
-
-theorem feed_trace (lim : Limits) (state : State) (input : Bytes) :
-    ∃ consumed, input = consumed ++ (feed lim state input).2 ∧
-      ∀ future, resume lim state (consumed ++ future) = resume lim (feed lim state input).1 future := by
-  induction input generalizing state with
-  | nil => exact ⟨[], rfl, fun _ => rfl⟩
-  | cons byte rest ih =>
-      simp only [feed]
-      split
-      · exact ⟨[], rfl, fun _ => rfl⟩
-      · rename_i active
-        obtain ⟨consumed, equality, meaning⟩ := ih (stepByte lim state byte)
-        refine ⟨byte :: consumed, congrArg (List.cons byte) equality, ?_⟩
-        intro future
-        rw [List.cons_append, stepByte_meaning lim state byte _ (Bool.eq_false_iff.mpr active)]
-        exact meaning future
-
-/-- RFC 9204 sections 2.2.1 and 4.5.1.1: expose the encoded Required Insert
-Count before consuming Delta Base. This observation is fixed-size parser state,
-not another retained output or a new wire value. -/
-def requiredCount : State → Option Nat
-  | .deltaHead encoded => some encoded
-  | _ => none
-
-/-- Consume a whole borrowed segment up to the RIC boundary. A blocked caller
-keeps the returned suffix in its stream window. The ordinary element reader
-then resumes from this exact state when the engine admits the dependency.
-The former full-prefix-only call could consume Delta Base before the engine
-could charge the stream against SETTINGS_QPACK_BLOCKED_STREAMS. -/
-def feedRequired (lim : Limits) (state : State) : Bytes → State × Bytes
-  | [] => (state, [])
-  | byte :: rest =>
-      if terminal state || (requiredCount state).isSome then (state, byte :: rest)
-      else feedRequired lim (stepByte lim state byte) rest
-
-theorem feedRequired_append (lim : Limits) (state : State) (first second : Bytes) :
-    feedRequired lim state (first ++ second) =
-      let result := feedRequired lim state first
-      feedRequired lim result.1 (result.2 ++ second) := by
-  induction first generalizing state with
-  | nil => rfl
-  | cons byte rest ih =>
-      simp only [List.cons_append, feedRequired]
-      split
-      · rename_i stopped
-        simp [feedRequired, stopped]
-      · exact ih _
-
-theorem feedRequired_trace (lim : Limits) (state : State) (input : Bytes) :
-    ∃ consumed, input = consumed ++ (feedRequired lim state input).2 ∧
-      ∀ future, resume lim state (consumed ++ future) =
-        resume lim (feedRequired lim state input).1 future := by
-  induction input generalizing state with
-  | nil => exact ⟨[], rfl, fun _ => rfl⟩
-  | cons byte rest ih =>
-      simp only [feedRequired]
-      split
-      · exact ⟨[], rfl, fun _ => rfl⟩
-      · rename_i active
-        obtain ⟨consumed, source, meaning⟩ := ih (stepByte lim state byte)
-        refine ⟨byte :: consumed, congrArg (List.cons byte) source, ?_⟩
-        intro future
-        have running : terminal state = false :=
-          (Bool.or_eq_false_iff.mp (Bool.eq_false_iff.mpr active)).1
-        rw [List.cons_append, stepByte_meaning lim state byte _ running]
-        exact meaning future
-
-theorem feedRequired_bounded (lim : Limits) (state : State) (input : Bytes)
-    (safe : Bounded lim state) : Bounded lim (feedRequired lim state input).1 := by
-  induction input generalizing state with
-  | nil => exact safe
-  | cons byte rest ih =>
-      simp only [feedRequired]
-      split
-      · exact safe
-      · exact ih _ ⟨stepByte_memory _ _ _ safe.1, stepByte_accumulator _ _ _ safe.2.1,
-          stepByte_numbers _ _ _ safe.2.2⟩
-
-theorem feedRequired_paused (lim : Limits) (encoded : Nat) (input : Bytes) :
-    feedRequired lim (.deltaHead encoded) input = (.deltaHead encoded, input) := by
-  cases input <;> simp [feedRequired, requiredCount]
-
-/- A section has an external octet boundary supplied by HEADERS or
-PUSH_PROMISE. Crossing that boundary cannot be repaired by bytes from the next
-frame. Only one prefix or representation result is retained at a time. -/
-/-- Select the ordinary element boundary or the earlier Required Insert
-Count boundary. This is also the mathematical meaning of extent-limited
-reading below. -/
-def feedMode (lim : Limits) (required : Bool) (state : State) (input : Bytes) : State × Bytes :=
-  if required then feedRequired lim state input else feed lim state input
-
-theorem feedMode_nil (lim : Limits) (required : Bool) (state : State) :
-    feedMode lim required state [] = (state, []) := by cases required <;> rfl
-
-theorem feedMode_cons (lim : Limits) (required : Bool) (state : State) (byte : UInt8) (rest : Bytes) :
-    feedMode lim required state (byte :: rest) =
-      if terminal state || (required && (requiredCount state).isSome) then (state, byte :: rest)
-      else feedMode lim required (stepByte lim state byte) rest := by
-  cases required <;> simp [feedMode, feed, feedRequired]
-
-theorem feedMode_length (lim : Limits) (required : Bool) (state : State) (input : Bytes) :
-    (feedMode lim required state input).2.length ≤ input.length := by
-  induction input generalizing state with
-  | nil => rw [feedMode_nil]; exact Nat.le_refl _
-  | cons byte rest ih =>
-      rw [feedMode_cons]
-      split
-      · exact Nat.le_refl _
-      · have := ih (stepByte lim state byte); simp only [List.length_cons]; omega
-
-/-- Read at most the remaining section extent, counting consumed octets as
-they are visited. The untouched suffix is shared with the source. There is
-no copy, length scan, or concatenation of that suffix at an element boundary. -/
-def feedExtent (lim : Limits) (required : Bool) (state : State) : Nat → Bytes → State × Bytes × Nat
-  | 0, input => (state, input, 0)
-  | _ + 1, [] => (state, [], 0)
-  | remaining + 1, byte :: rest =>
-      if terminal state || (required && (requiredCount state).isSome) then (state, byte :: rest, 0)
-      else
-        let result := feedExtent lim required (stepByte lim state byte) remaining rest
-        (result.1, result.2.1, result.2.2 + 1)
-
-theorem feedExtent_meaning (lim : Limits) (required : Bool) (state : State) (extent : Nat) (input : Bytes) :
-    let fast := feedExtent lim required state extent input
-    let reference := feedMode lim required state (input.take extent)
-    fast.1 = reference.1 ∧ fast.2.1 = reference.2 ++ input.drop extent ∧
-      fast.2.2 = (input.take extent).length - reference.2.length := by
-  induction extent generalizing state input with
-  | zero => simp [feedExtent, feedMode_nil]
-  | succ extent ih =>
-      cases input with
-      | nil => simp [feedExtent, feedMode_nil]
-      | cons byte rest =>
-          simp only [feedExtent, List.take_succ_cons, List.drop_succ_cons, feedMode_cons]
-          split
-          · simp [List.take_append_drop]
-          · have tail := ih (stepByte lim state byte) rest
-            have suffix := feedMode_length lim required (stepByte lim state byte) (rest.take extent)
-            refine ⟨tail.1, tail.2.1, ?_⟩
-            simp only [List.length_cons]
-            omega
-
-structure Section where
-  remaining : Nat
-  prefixSeen : Bool := false
-  parser : State := .head .prefix
-  deriving DecidableEq, Repr
-
-namespace Section
-
-def start (length : Nat) : Section := ⟨length, false, .head .prefix⟩
-
-inductive Status where
-  | need | complete
-  | value (output : Output)
-  | failed (error : Fail)
-  deriving DecidableEq, Repr
-
-def status (s : Section) : Status :=
-  match s.parser with
-  | .done value => .value value
-  | .failed error => .failed error
-  | .head .representation =>
-      if s.remaining = 0 && s.prefixSeen then .complete
-      else if s.remaining = 0 then .failed .truncated else .need
-  | _ => if s.remaining = 0 then .failed .truncated else .need
-
-def feedReference (lim : Limits) (s : Section) (input : Bytes) : Section × Bytes :=
-  let allowed := input.take s.remaining
-  let result := Streaming.feed lim s.parser allowed
-  ({ s with remaining := s.remaining - (allowed.length - result.2.length), parser := result.1 },
-    result.2 ++ input.drop s.remaining)
-
-def feedRequiredReference (lim : Limits) (s : Section) (input : Bytes) : Section × Bytes :=
-  let allowed := input.take s.remaining
-  let result := Streaming.feedRequired lim s.parser allowed
-  ({ s with remaining := s.remaining - (allowed.length - result.2.length), parser := result.1 },
-    result.2 ++ input.drop s.remaining)
-
-def feed (lim : Limits) (s : Section) (input : Bytes) : Section × Bytes :=
-  let result := feedExtent lim false s.parser s.remaining input
-  ({ s with remaining := s.remaining - result.2.2, parser := result.1 }, result.2.1)
-
-def feedRequired (lim : Limits) (s : Section) (input : Bytes) : Section × Bytes :=
-  let result := feedExtent lim true s.parser s.remaining input
-  ({ s with remaining := s.remaining - result.2.2, parser := result.1 }, result.2.1)
-
-theorem feed_eq_reference (lim : Limits) (s : Section) (input : Bytes) :
-    feed lim s input = feedReference lim s input := by
-  have meaning := feedExtent_meaning lim false s.parser s.remaining input
-  dsimp only [feedMode] at meaning
-  simp only [Bool.false_eq_true, ↓reduceIte] at meaning
-  simp only [feed, feedReference, meaning.1, meaning.2.1, meaning.2.2]
-
-theorem feedRequired_eq_reference (lim : Limits) (s : Section) (input : Bytes) :
-    feedRequired lim s input = feedRequiredReference lim s input := by
-  have meaning := feedExtent_meaning lim true s.parser s.remaining input
-  dsimp only [feedMode] at meaning
-  simp only [↓reduceIte] at meaning
-  simp only [feedRequired, feedRequiredReference, meaning.1, meaning.2.1, meaning.2.2]
-
-theorem feedRequired_trace (lim : Limits) (s : Section) (input : Bytes) :
-    ∃ consumed, input = consumed ++ (feedRequired lim s input).2 ∧
-      ∀ future, resume lim s.parser (consumed ++ future) =
-        resume lim (feedRequired lim s input).1.parser future := by
-  simp only [feedRequired_eq_reference]
-  obtain ⟨consumed, source, meaning⟩ := Streaming.feedRequired_trace lim s.parser (input.take s.remaining)
-  refine ⟨consumed, ?_, meaning⟩
-  change input = consumed ++ ((Streaming.feedRequired lim s.parser (input.take s.remaining)).2 ++
-    input.drop s.remaining)
-  rw [← List.append_assoc, ← source, List.take_append_drop]
-
-theorem feedRequired_source (lim : Limits) (s : Section) (input : Bytes) :
-    ∃ consumed, input = consumed ++ (feedRequired lim s input).2 ∧
-      (feedRequired lim s input).1.remaining + consumed.length = s.remaining := by
-  simp only [feedRequired_eq_reference]
-  obtain ⟨consumed, source, _⟩ := Streaming.feedRequired_trace lim s.parser (input.take s.remaining)
-  refine ⟨consumed, ?_, ?_⟩
-  · change input = consumed ++ ((Streaming.feedRequired lim s.parser (input.take s.remaining)).2 ++
-      input.drop s.remaining)
-    rw [← List.append_assoc, ← source, List.take_append_drop]
-  · have lengths := congrArg List.length source
-    simp only [List.length_append] at lengths
-    have room : (input.take s.remaining).length ≤ s.remaining := by
-      simp only [List.length_take]
-      exact Nat.min_le_left _ _
-    change s.remaining - ((input.take s.remaining).length -
-      (Streaming.feedRequired lim s.parser (input.take s.remaining)).2.length) + consumed.length = s.remaining
-    omega
-
-/-- Taking a value transfers its ownership to the caller and makes room for
-one representation. In particular, an arbitrarily long section never creates
-an unbounded list inside the codec. -/
-def take (s : Section) : Option Output × Section :=
-  match s.parser with
-  | .done (.prefix header) =>
-      (some (.prefix header), { s with prefixSeen := true, parser := .head .representation })
-  | .done (.representation rep) =>
-      (some (.representation rep), { s with parser := .head .representation })
-  | _ => (none, s)
-
-/-- A terminal input notification must wait behind an already completed
-result. It does not turn output backpressure into a truncation error. `status`
-still returns that value until it is taken, before exposing completion. -/
-def endInput (s : Section) : Except Fail Unit :=
-  match s.status with
-  | .failed error => .error error
-  | current =>
-      if s.remaining ≠ 0 then .error .truncated
-      else match current with
-      | .complete | .value (.prefix _) | .value (.representation _) => .ok ()
-      | _ => .error .truncated
-
-theorem feed_remaining (lim : Limits) (s : Section) (input : Bytes) :
-    (feed lim s input).1.remaining ≤ s.remaining := Nat.sub_le _ _
-
-theorem feed_source (lim : Limits) (s : Section) (input : Bytes) :
-    ∃ consumed, input = consumed ++ (feed lim s input).2 ∧
-      (feed lim s input).1.remaining + consumed.length = s.remaining := by
-  simp only [feed_eq_reference]
-  obtain ⟨consumed, equality⟩ := feed_suffix lim s.parser (input.take s.remaining)
-  refine ⟨consumed, ?_, ?_⟩
-  · change input = consumed ++ ((Streaming.feed lim s.parser (input.take s.remaining)).2 ++
-      input.drop s.remaining)
-    rw [← List.append_assoc, ← equality, List.take_append_drop]
-  · have lengths := congrArg List.length equality
-    simp only [List.length_append] at lengths
-    have room : (input.take s.remaining).length ≤ s.remaining := by
-      simp only [List.length_take]
-      exact Nat.min_le_left _ _
-    change s.remaining - ((input.take s.remaining).length -
-      (Streaming.feed lim s.parser (input.take s.remaining)).2.length) + consumed.length = s.remaining
-    omega
-
-theorem feed_trace (lim : Limits) (s : Section) (input : Bytes) :
-    ∃ consumed, input = consumed ++ (feed lim s input).2 ∧
-      ∀ future, resume lim s.parser (consumed ++ future) =
-        resume lim (feed lim s input).1.parser future := by
-  simp only [feed_eq_reference]
-  obtain ⟨consumed, equality, meaning⟩ := Streaming.feed_trace lim s.parser (input.take s.remaining)
-  refine ⟨consumed, ?_, meaning⟩
-  change input = consumed ++ ((Streaming.feed lim s.parser (input.take s.remaining)).2 ++
-      input.drop s.remaining)
-  rw [← List.append_assoc, ← equality, List.take_append_drop]
-
-theorem feed_memory (lim : Limits) (s : Section) (input : Bytes)
-    (safe : MemorySafe lim s.parser) : MemorySafe lim (feed lim s input).1.parser := by
-  rw [feed_eq_reference]
-  exact Streaming.feed_memory _ _ _ safe
-
-theorem take_memory (lim : Limits) (s : Section) (safe : MemorySafe lim s.parser) :
-    MemorySafe lim s.take.2.parser := by
-  unfold take
-  split <;> first | trivial | exact safe
-
-def Safe (lim : Limits) (extent : Nat) (s : Section) : Prop :=
-  s.remaining ≤ extent ∧ Streaming.Bounded lim s.parser
-
-theorem feedRequired_safe {lim : Limits} {extent : Nat} {s : Section}
-    (safe : Safe lim extent s) (input : Bytes) : Safe lim extent (feedRequired lim s input).1 := by
-  rw [feedRequired_eq_reference]
-  exact ⟨Nat.le_trans (Nat.sub_le _ _) safe.1, Streaming.feedRequired_bounded _ _ _ safe.2⟩
-
-theorem start_safe (lim : Limits) (extent : Nat) : Safe lim extent (start extent) :=
-  ⟨Nat.le_refl _, trivial, trivial, trivial⟩
-
-theorem feed_safe {lim : Limits} {extent : Nat} {s : Section} (safe : Safe lim extent s) (input : Bytes) :
-    Safe lim extent (feed lim s input).1 := by
-  rw [feed_eq_reference]
-  exact ⟨Nat.le_trans (Nat.sub_le _ _) safe.1, Streaming.feed_bounded _ _ _ safe.2⟩
-
-theorem take_safe {lim : Limits} {extent : Nat} {s : Section} (safe : Safe lim extent s) :
-    Safe lim extent s.take.2 := by
-  unfold take
-  split
-  · exact ⟨safe.1, trivial, trivial, trivial⟩
-  · exact ⟨safe.1, trivial, trivial, trivial⟩
-  · exact safe
-
-inductive Action where
-  | feed (input : Bytes)
-  | requiredFeed (input : Bytes)
-  | take | endInput
-  deriving DecidableEq, Repr
-
-inductive Observation where
-  | suffix (bytes : Bytes)
-  | output (value : Option Output)
-  | endInput (result : Except Fail Unit)
-  deriving DecidableEq, Repr
-
-def call (lim : Limits) (s : Section) : Action → Observation × Section
-  | .feed input => let result := Section.feed lim s input; (.suffix result.2, result.1)
-  | .requiredFeed input => let result := Section.feedRequired lim s input; (.suffix result.2, result.1)
-  | .take => let result := s.take; (.output result.1, result.2)
-  | .endInput => (.endInput s.endInput, s)
-
-theorem call_safe {lim : Limits} {extent : Nat} {s : Section} (safe : Safe lim extent s) (action : Action) :
-    Safe lim extent (call lim s action).2 := by
-  cases action with
-  | feed input => exact feed_safe safe input
-  | requiredFeed input => exact feedRequired_safe safe input
-  | take => exact take_safe safe
-  | endInput => exact safe
-
-def run (lim : Limits) (s : Section) : List Action → Section
-  | [] => s
-  | action :: rest => run lim (call lim s action).2 rest
-
-theorem run_safe {lim : Limits} {extent : Nat} {s : Section} (safe : Safe lim extent s) (actions : List Action) :
-    Safe lim extent (run lim s actions) := by
-  induction actions generalizing s with
-  | nil => exact safe
-  | cons action rest ih => exact ih (call_safe safe action)
-
-theorem every_schedule (lim : Limits) (extent : Nat) (actions : List Action) :
-    Safe lim extent (run lim (start extent) actions) := run_safe (start_safe _ _) _
-
-/-- A completed result exerts backpressure even if bytes for another element
-are already in the source. No bytes or declared section extent are lost. -/
-theorem completed_retains (lim : Limits) (s : Section) (input : Bytes) (out : Output)
-    (completed : s.parser = .done out) : feed lim s input = (s, input) := by
-  simp only [feed_eq_reference, feedReference, completed, terminal_retains lim (.done out) _ rfl, Nat.sub_self,
-    Nat.sub_zero, List.take_append_drop]
-  cases s
-  simp_all
-
-def sample : Bytes := [0x00, 0x00, 0x31, 0x61, 0x01, 0x62]
-def prefixReady := (feed floorLimits (start sample.length) [0x00, 0x00, 0x31]).1
-def valueReady := (feed floorLimits prefixReady.take.2 [0x31, 0x61, 0x01, 0x62, 0xff]).1
-
-example : prefixReady.status = .value (.prefix ⟨0, false, 0⟩) ∧ prefixReady.remaining = 4 := by decide
-example : (feed floorLimits (start sample.length) [0x00, 0x00, 0x31]).2 = [0x31] := by decide
-example : valueReady.status = .value (.representation (.literal true [0x61] [0x62])) := by decide
-example : (feed floorLimits prefixReady.take.2 [0x31, 0x61, 0x01, 0x62, 0xff]).2 = [0xff] := by decide
-example : valueReady.take.2.endInput = .ok () := by decide
-example : valueReady.endInput = .ok () ∧ valueReady.status ≠ .complete := by decide
-example : (feed floorLimits (start 1) [0, 0]).1.status = .failed .truncated ∧
-    (feed floorLimits (start 1) [0, 0]).2 = [0] := by decide
-example : ¬ (start 0).status = .complete := by decide
-example : prefixReady.endInput = .error .truncated := by decide
-example : ({ remaining := 7, prefixSeen := true, parser := .failed .overLimit } : Section).endInput =
-    .error .overLimit := by decide
-
-end Section
-
-theorem feed_length (lim : Limits) (state : State) (bytes : Bytes) :
-    (feed lim state bytes).2.length ≤ bytes.length := by
-  induction bytes generalizing state with
-  | nil => exact Nat.le_refl _
-  | cons byte rest ih =>
-      simp only [feed]
-      split
-      · exact Nat.le_refl _
-      · exact Nat.le_trans (ih _) (by simp)
-
-/-- A successful representation consumes at least its first octet. This
-justifies the reference section loop's byte-count fuel without a new limit. -/
-theorem representation_consumes {lim : Limits} {bytes rest : Bytes} {rep : Rep}
-    (parsed : parseRep lim bytes = .ok (rep, rest)) : rest.length < bytes.length := by
-  cases bytes with
-  | nil => cases parsed
-  | cons byte bytes =>
-      have agrees := read_representation lim (byte :: bytes)
-      simp only [parsed, mapResult, read, feed, terminal, Bool.false_eq_true, ite_false] at agrees
-      cases hf : feed lim (stepByte lim (.head .representation) byte) bytes with
-      | mk state suffix =>
-          rw [hf] at agrees
-          unfold observe at agrees
-          split at agrees
-          · cases agrees
-            have bound := feed_length lim (stepByte lim (.head .representation) byte) bytes
-            rw [hf] at bound
-            change suffix.length ≤ bytes.length at bound
-            simp only [List.length_cons]
-            omega
-          · cases agrees
-
-/-- Ghost reference for a section's successive representation results.
-The runtime uses `Section` and transfers each result immediately. -/
-inductive Representations (lim : Limits) : Bytes → List Rep → Prop where
-  | nil : Representations lim [] []
-  | cons : parseRep lim bytes = .ok (rep, rest) → Representations lim rest reps →
-      Representations lim bytes (rep :: reps)
-
-theorem representations_read {lim : Limits} {bytes : Bytes} {reps : List Rep}
-    (parts : Representations lim bytes reps) (fuel : Nat) (enough : bytes.length ≤ fuel) :
-    Interface.readRepsAux lim fuel bytes = .ok reps := by
-  induction parts generalizing fuel with
-  | nil => cases fuel <;> rfl
-  | @cons bytes rep rest reps parsed parts ih =>
-      have smaller := representation_consumes parsed
-      cases fuel with
-      | zero => omega
-      | succ fuel =>
-          cases bytes with
-          | nil => cases parsed
-          | cons byte bytes =>
-              simp only [Interface.readRepsAux, parsed]
-              rw [ih fuel (by simp only [List.length_cons] at enough smaller; omega)]
-
-/-- Once the HTTP frame boundary is known, one prefix followed by exactly
-these representation results is the original complete `readSection` meaning.
-The only history here is the proof witness, not a runtime field. -/
-theorem section_read {lim : Limits} {bytes rest : Bytes} {headerValue : Interface.Prefix} {reps : List Rep}
-    (header : Interface.readPrefix lim bytes = .ok (headerValue, rest))
-    (parts : Representations lim rest reps) : Interface.readSection lim bytes = .ok (headerValue, reps) := by
-  simp only [Interface.readSection, header, Interface.readReps]
-  rw [representations_read parts rest.length (Nat.le_refl _)]
-
-/-- Whole-input observation of successive incremental representation reads.
-The list is ghost output history. It is never a field of `Section`. -/
-def readRepresentations (lim : Limits) : Nat → Bytes → Except Fail (List Rep)
-  | _, [] => .ok []
-  | 0, _ :: _ => .error .truncated
-  | fuel + 1, byte :: rest =>
-      match read lim .representation (byte :: rest) with
-      | .error error => .error error
-      | .ok (.representation value, suffix) =>
-          match readRepresentations lim fuel suffix with
-          | .error error => .error error
-          | .ok values => .ok (value :: values)
-      | .ok _ => .error .truncated
-
-theorem readRepresentations_eq (lim : Limits) (fuel : Nat) (bytes : Bytes) :
-    readRepresentations lim fuel bytes = Interface.readRepsAux lim fuel bytes := by
-  induction fuel generalizing bytes with
-  | zero => cases bytes <;> rfl
-  | succ fuel ih =>
-      cases bytes with
-      | nil => rfl
-      | cons byte rest =>
-          simp only [readRepresentations, read_representation, Interface.readRepsAux]
-          cases parseRep lim (byte :: rest) with
-          | error error => rfl
-          | ok result =>
-              rcases result with ⟨value, suffix⟩
-              simp only [mapResult, ih]
-
-def readSection (lim : Limits) (bytes : Bytes) : Except Fail (Interface.Prefix × List Rep) :=
-  match read lim .prefix bytes with
-  | .error error => .error error
-  | .ok (.prefix header, rest) =>
-      match readRepresentations lim rest.length rest with
-      | .error error => .error error
-      | .ok values => .ok (header, values)
-  | .ok _ => .error .truncated
-
-/-- The incremental components give exactly the old whole-section parser
-for all input, including malformed prefixes and partial final representations. -/
-theorem readSection_eq (lim : Limits) (bytes : Bytes) :
-    readSection lim bytes = Interface.readSection lim bytes := by
-  simp only [readSection, read_prefix, Interface.readSection]
-  cases Interface.readPrefix lim bytes with
-  | error error => rfl
-  | ok result =>
-      rcases result with ⟨header, rest⟩
-      simp only [mapResult, readRepresentations_eq, Interface.readReps]
-
-example : readSection floorLimits Section.sample =
-    .ok (⟨0, false, 0⟩, [.literal true [0x61] [0x62]]) := by decide
-example : readSection floorLimits [0, 0, 0xff] = .error .truncated := by decide
-
-namespace Section
-
-/-- Limits are fixed at construction, so calls cannot reinterpret a partial
-element under a different integer or string limit. The engine supplies the
-actual frame payload extent after removing any PUSH_PROMISE push ID. -/
-structure Reader (σ : Type) where
-  start : Limits → Nat → σ
-  feed : σ → Bytes → σ × Bytes
-  feedRequired : σ → Bytes → σ × Bytes
-  take : σ → Option Output × σ
-  status : σ → Status
-  endInput : σ → Except Fail Unit
-  limits : σ → Limits
-  view : σ → Section
-
-structure Obligations {σ : Type} (reader : Reader σ) : Prop where
-  start : ∀ lim length, reader.view (reader.start lim length) = Section.start length ∧
-    reader.limits (reader.start lim length) = lim
-  feed : ∀ state input,
-    let actual := reader.feed state input
-    let expected := Section.feed (reader.limits state) (reader.view state) input
-    reader.view actual.1 = expected.1 ∧ actual.2 = expected.2 ∧
-      reader.limits actual.1 = reader.limits state
-  feedRequired : ∀ state input,
-    let actual := reader.feedRequired state input
-    let expected := Section.feedRequired (reader.limits state) (reader.view state) input
-    reader.view actual.1 = expected.1 ∧ actual.2 = expected.2 ∧
-      reader.limits actual.1 = reader.limits state
-  take : ∀ state,
-    let actual := reader.take state
-    let expected := Section.take (reader.view state)
-    actual.1 = expected.1 ∧ reader.view actual.2 = expected.2 ∧
-      reader.limits actual.2 = reader.limits state
-  status : ∀ state, reader.status state = (reader.view state).status
-  endInput : ∀ state, reader.endInput state = (reader.view state).endInput
-
-def reference : Reader (Limits × Section) where
-  start := fun lim length => (lim, Section.start length)
-  feed := fun state input =>
-    let result := Section.feed state.1 state.2 input
-    ((state.1, result.1), result.2)
-  feedRequired := fun state input =>
-    let result := Section.feedRequired state.1 state.2 input
-    ((state.1, result.1), result.2)
-  take := fun state =>
-    let result := state.2.take
-    (result.1, (state.1, result.2))
-  status := fun state => state.2.status
-  endInput := fun state => state.2.endInput
-  limits := Prod.fst
-  view := Prod.snd
-
-theorem reference_meets : Obligations reference :=
-  ⟨fun _ _ => ⟨rfl, rfl⟩, fun _ _ => ⟨rfl, rfl, rfl⟩,
-    fun _ _ => ⟨rfl, rfl, rfl⟩,
-    fun _ => ⟨rfl, rfl, rfl⟩, fun _ => rfl, fun _ => rfl⟩
-
-/-- Ghost execution between two result transfers. Calls may contain any
-chunk, including repeated calls while the result slot is occupied. The sole
-input premise is the caller-visible returned suffix, not parsing correctness. -/
-inductive ElementRun (lim : Limits) : Section → Bytes → Section → Prop where
-  | nil (s : Section) : ElementRun lim s [] s
-  | feed {start current next : Section} {accepted input consumed suffix : Bytes} :
-      ElementRun lim start accepted current →
-      Section.feed lim current input = (next, suffix) → input = consumed ++ suffix →
-      ElementRun lim start (accepted ++ consumed) next
-  | requiredFeed {start current next : Section} {accepted input consumed suffix : Bytes} :
-      ElementRun lim start accepted current →
-      Section.feedRequired lim current input = (next, suffix) → input = consumed ++ suffix →
-      ElementRun lim start (accepted ++ consumed) next
-
-theorem ElementRun.meaning {lim : Limits} {start final : Section} {accepted : Bytes}
-    (run : ElementRun lim start accepted final) (future : Bytes) :
-    resume lim start.parser (accepted ++ future) = resume lim final.parser future := by
-  induction run generalizing future with
-  | nil => rfl
-  | @feed current next accepted input consumed suffix run fed split ih =>
-      obtain ⟨used, source, meaning⟩ := Section.feed_trace lim current input
-      rw [fed] at source meaning
-      have same : used = consumed := List.append_cancel_right (source.symm.trans split)
-      subst used
-      rw [List.append_assoc, ih]
-      exact meaning future
-  | @requiredFeed current next accepted input consumed suffix run fed split ih =>
-      obtain ⟨used, source, meaning⟩ := Section.feedRequired_trace lim current input
-      rw [fed] at source meaning
-      have same : used = consumed := List.append_cancel_right (source.symm.trans split)
-      subst used
-      rw [List.append_assoc, ih]
-      exact meaning future
-
-theorem ElementRun.extent {lim : Limits} {start final : Section} {accepted : Bytes}
-    (run : ElementRun lim start accepted final) :
-    final.remaining + accepted.length = start.remaining := by
-  induction run with
-  | nil => simp
-  | @feed current next accepted input consumed suffix run fed split ih =>
-      obtain ⟨used, source, count⟩ := Section.feed_source lim current input
-      rw [fed] at source count
-      simp only at count
-      have same : used = consumed := List.append_cancel_right (source.symm.trans split)
-      subst used
-      simp only [List.length_append]
-      omega
-  | @requiredFeed current next accepted input consumed suffix run fed split ih =>
-      obtain ⟨used, source, count⟩ := Section.feedRequired_source lim current input
-      rw [fed] at source count
-      simp only at count
-      have same : used = consumed := List.append_cancel_right (source.symm.trans split)
-      subst used
-      simp only [List.length_append]
-      omega
-
-private theorem take_prefix {s next : Section} {header : Interface.Prefix}
-    (taken : s.take = (some (.prefix header), next)) :
-    s.parser = .done (.prefix header) ∧ next.parser = .head .representation ∧
-      next.remaining = s.remaining := by
-  unfold take at taken
-  split at taken <;> simp_all
-  cases taken.2
-  exact ⟨rfl, rfl⟩
-
-private theorem take_representation {s next : Section} {rep : Rep}
-    (taken : s.take = (some (.representation rep), next)) :
-    s.parser = .done (.representation rep) ∧ next.parser = .head .representation ∧
-      next.remaining = s.remaining := by
-  unfold take at taken
-  split at taken <;> simp_all
-  cases taken.2
-  exact ⟨rfl, rfl⟩
-
-/-- Ghost output history after the section prefix. Every transfer is an
-actual `take`, and every consumed segment is an actual `feed` execution. -/
-inductive RepresentationsRun (lim : Limits) : Section → List Rep → Bytes → Section → Prop where
-  | nil (s : Section) : RepresentationsRun lim s [] [] s
-  | cons {start ready next final : Section} {value : Rep} {values : List Rep} {piece rest : Bytes} :
-      start.parser = .head .representation →
-      ElementRun lim start piece ready →
-      ready.take = (some (.representation value), next) →
-      RepresentationsRun lim next values rest final →
-      RepresentationsRun lim start (value :: values) (piece ++ rest) final
-
-theorem RepresentationsRun.meaning {lim : Limits} {start final : Section} {values : List Rep} {bytes : Bytes}
-    (run : RepresentationsRun lim start values bytes final) : Representations lim bytes values := by
-  induction run with
-  | nil => exact .nil
-  | @cons start ready next final value values piece rest head segment taken tail ih =>
-      have meaning := segment.meaning rest
-      rw [head, (take_representation taken).1] at meaning
-      simp only [resume] at meaning
-      apply Representations.cons (rest := rest) _ ih
-      cases parsed : parseRep lim (piece ++ rest) with
-      | error error => simp [parsed, mapResult] at meaning
-      | ok pair =>
-          rcases pair with ⟨rep, suffix⟩
-          simp only [parsed, mapResult, Except.ok.injEq, Prod.mk.injEq, Output.representation.injEq] at meaning
-          rcases meaning with ⟨rfl, rfl⟩
-          rfl
-
-theorem RepresentationsRun.extent {lim : Limits} {start final : Section} {values : List Rep} {bytes : Bytes}
-    (run : RepresentationsRun lim start values bytes final) :
-    final.remaining + bytes.length = start.remaining := by
-  induction run with
-  | nil => simp
-  | cons head segment taken tail ih =>
-      have segmentExtent := segment.extent
-      have same := (take_representation taken).2.2
-      simp only [List.length_append]
-      omega
-
-structure CompletedRun (lim : Limits) (length : Nat) (header : Interface.Prefix)
-    (values : List Rep) (bytes : Bytes) where
-  ready : Section
-  next : Section
-  final : Section
-  prefixBytes : Bytes
-  representationBytes : Bytes
-  headerRun : ElementRun lim (Section.start length) prefixBytes ready
-  headerTake : ready.take = (some (.prefix header), next)
-  representations : RepresentationsRun lim next values representationBytes final
-  complete : final.status = .complete
-  bytes_eq : bytes = prefixBytes ++ representationBytes
-
-/-- Every completed section schedule, at arbitrary chunk boundaries and
-with arbitrary calls blocked by its result slot, has the original meaning.
-The accepted input history and output list are ghosts of this theorem. -/
-theorem CompletedRun.meaning {lim : Limits} {length : Nat} {header : Interface.Prefix}
-    {values : List Rep} {bytes : Bytes} (run : CompletedRun lim length header values bytes) :
-    Interface.readSection lim bytes = .ok (header, values) := by
-  have prefixMeaning := run.headerRun.meaning run.representationBytes
-  rw [(take_prefix run.headerTake).1] at prefixMeaning
-  simp only [Section.start, resume] at prefixMeaning
-  rw [run.bytes_eq]
-  apply section_read (rest := run.representationBytes) _ run.representations.meaning
-  cases parsed : Interface.readPrefix lim (run.prefixBytes ++ run.representationBytes) with
-  | error error => simp [parsed, mapResult] at prefixMeaning
-  | ok pair =>
-      rcases pair with ⟨value, suffix⟩
-      simp only [parsed, mapResult, Except.ok.injEq, Prod.mk.injEq, Output.prefix.injEq] at prefixMeaning
-      rcases prefixMeaning with ⟨rfl, rfl⟩
-      rfl
-
-theorem CompletedRun.extent {lim : Limits} {length : Nat} {header : Interface.Prefix}
-    {values : List Rep} {bytes : Bytes} (run : CompletedRun lim length header values bytes) :
-    bytes.length = length := by
-  have headerExtent := run.headerRun.extent
-  have representationExtent := run.representations.extent
-  have transfer := (take_prefix run.headerTake).2.2
-  have ended : run.final.remaining = 0 := by
-    have complete := run.complete
-    unfold status at complete
-    split at complete <;> try cases complete
-    all_goals split at complete <;> simp_all
-    all_goals split at complete <;> cases complete
-  rw [run.bytes_eq, List.length_append]
-  simp only [Section.start] at headerExtent
-  omega
-
-set_option maxRecDepth 4096 in
-/-- A concrete completed schedule splits both the prefix and a literal,
-repeats a feed while the prefix result is occupied, and retains the octet
-after the section. Its transcript is proof data only. -/
-def completedSample : CompletedRun floorLimits 6 ⟨0, false, 0⟩
-    [.literal true [0x61] [0x62]] sample where
-  ready := prefixReady
-  next := prefixReady.take.2
-  final := valueReady.take.2
-  prefixBytes := [0, 0]
-  representationBytes := [0x31, 0x61, 0x01, 0x62]
-  headerRun := by
-    have first := ElementRun.feed (lim := floorLimits) (input := [0]) (consumed := [0]) (suffix := [])
-      (ElementRun.nil (start 6)) rfl rfl
-    have second := ElementRun.feed (input := [0, 0x31]) (consumed := [0]) (suffix := [0x31]) first rfl rfl
-    have blocked := ElementRun.feed (input := [0x31]) (consumed := []) (suffix := [0x31]) second rfl rfl
-    exact blocked
-  headerTake := rfl
-  representations := by
-    apply RepresentationsRun.cons (ready := valueReady) (next := valueReady.take.2)
-      (piece := [0x31, 0x61, 0x01, 0x62]) (rest := []) rfl
-    · have first := ElementRun.feed (lim := floorLimits) (input := [0x31, 0x61])
-        (consumed := [0x31, 0x61]) (suffix := []) (ElementRun.nil prefixReady.take.2) rfl rfl
-      exact ElementRun.feed (input := [0x01, 0x62, 0xff]) (consumed := [0x01, 0x62])
-        (suffix := [0xff]) first rfl rfl
-    · rfl
-    · exact .nil _
-  complete := rfl
-  bytes_eq := rfl
-
-example : Interface.readSection floorLimits sample =
-    .ok (⟨0, false, 0⟩, [.literal true [0x61] [0x62]]) := completedSample.meaning
-
-/-- The actual early-count call stops even when Delta Base and a literal
-are already available in the same segment. Later calls retain the old complete
-section meaning; no synthetic parsed-prefix premise is introduced. -/
-def requiredSample : CompletedRun floorLimits 6 ⟨0, false, 0⟩
-    [.literal true [0x61] [0x62]] sample :=
-  { completedSample with
-    headerRun := by
-      have first := ElementRun.requiredFeed (lim := floorLimits)
-        (input := [0, 0, 0x31, 0x61]) (consumed := [0]) (suffix := [0, 0x31, 0x61])
-        (ElementRun.nil (start 6)) rfl rfl
-      exact ElementRun.feed (input := [0, 0x31]) (consumed := [0]) (suffix := [0x31]) first rfl rfl }
-
-example : Interface.readSection floorLimits sample =
-    .ok (⟨0, false, 0⟩, [.literal true [0x61] [0x62]]) := requiredSample.meaning
-
-example : feedRequired floorLimits (start 6) [0, 0, 0x31, 0x61] =
-    (⟨5, false, .deltaHead 0⟩, [0, 0x31, 0x61]) := by decide
-
-/-- A multi-octet RIC remains partial until its terminating octet. Delta
-Base is never stolen from the provider's returned suffix. -/
-example : feedRequired floorLimits (start 4) [0xff] =
-    (⟨3, false, .integer .requiredInsertCount 255 0 0 .required⟩, []) := by decide
-
-example : feedRequired floorLimits (feedRequired floorLimits (start 4) [0xff]).1 [1, 0, 0xc1] =
-    (⟨2, false, .deltaHead 256⟩, [0, 0xc1]) := by decide
-
-example : ¬ (feedRequired floorLimits (start 6) [0, 0, 0x31, 0x61]).2 = [0x31, 0x61] := by decide
-
-example : ¬ Nonempty (CompletedRun floorLimits 7 ⟨0, false, 0⟩
-    [.literal true [0x61] [0x62]] sample) := by
-  rintro ⟨run⟩
-  have length := run.extent
-  change 6 = 7 at length
-  cases length
-
-end Section
-
-/-- The implementation keeps a parser state, not a growing transcript.
-Source ownership of the suffix is explicit. The HTTP driver only calls `feed`
-after reserving the result slot and the string storage described by its limits.
-It keeps those limits fixed for an element. Physical admission must also cover
-the Huffman decoder's bounded workspace; `MemorySafe` counts retained state. -/
-structure Reader (σ : Type) where
-  start : Mode → σ
-  feed : Limits → σ → Bytes → σ × Bytes
-  finish : σ → Except Fail Output
-  view : σ → State
-
-structure ReaderObligations {σ : Type} (reader : Reader σ) : Prop where
-  start : ∀ mode, reader.view (reader.start mode) = .head mode
-  feed : ∀ lim state input,
-    let actual := reader.feed lim state input
-    let expected := feed lim (reader.view state) input
-    reader.view actual.1 = expected.1 ∧ actual.2 = expected.2
-  finish : ∀ state, reader.finish state = finish (reader.view state)
-
-def referenceReader : Reader State where
-  start := .head
-  feed := feed
-  finish := finish
-  view := id
-
-theorem referenceReader_meets : ReaderObligations referenceReader :=
-  ⟨fun _ => rfl, fun _ _ _ => ⟨rfl, rfl⟩, fun _ => rfl⟩
-
-theorem reader_memory {σ : Type} {reader : Reader σ} (correct : ReaderObligations reader)
-    (lim : Limits) (state : σ) (input : Bytes) (safe : MemorySafe lim (reader.view state)) :
-    MemorySafe lim (reader.view (reader.feed lim state input).1) := by
-  rw [(correct.feed lim state input).1]
-  exact feed_memory _ _ _ safe
-
-theorem reader_meaning {σ : Type} {reader : Reader σ} (correct : ReaderObligations reader)
-    (lim : Limits) (state : σ) (input future : Bytes) :
-    resume lim (reader.view state) (input ++ future) =
-      resume lim (reader.view (reader.feed lim state input).1)
-        ((reader.feed lim state input).2 ++ future) := by
-  rw [(correct.feed lim state input).1, (correct.feed lim state input).2]
-  exact feed_meaning _ _ _ _
-
-/-! ### Emission under output backpressure
-
-The remaining bytes below are a mathematical cursor meaning. A Rust writer
-retains an immutable input span, encoding choices and offsets, not a duplicate
-of a materialized encoded section. Each positive-room call emits the available
-prefix. No eventual output is promised without calls and room. `Encoding`
-keeps the original codec meanings, including nonminimal integers and either
-Huffman choice. A field section is never required to fit in one output buffer.
--/
-
-inductive WriteInput where
-  | encoder (value : EncoderInstr)
-  | decoder (value : DecoderInstr)
-  | section (maximum required base : Nat) (representations : List Rep)
-  deriving DecidableEq, Repr
-
-def Encoding : WriteInput → Bytes → Prop
-  | .encoder value, bytes => EncoderInstrOctets value bytes
-  | .decoder value, bytes => DecoderInstrOctets value bytes
-  | .section maximum required base values, bytes => Interface.SectionOctets maximum required base values bytes
-
-def emit (remaining : Bytes) (room : Nat) : Bytes × Bytes :=
-  (remaining.take room, remaining.drop room)
-
-theorem emit_conserves (remaining : Bytes) (room : Nat) :
-    (emit remaining room).1 ++ (emit remaining room).2 = remaining := List.take_append_drop _ _
-
-theorem emit_room (remaining : Bytes) (room : Nat) : (emit remaining room).1.length ≤ room := by
-  simp only [emit, List.length_take]
-  exact Nat.min_le_left _ _
-
-def emitSchedule (remaining : Bytes) : List Nat → Bytes × Bytes
-  | [] => ([], remaining)
-  | room :: rest =>
-      let part := emit remaining room
-      let later := emitSchedule part.2 rest
-      (part.1 ++ later.1, later.2)
-
-theorem emitSchedule_conserves (remaining : Bytes) (rooms : List Nat) :
-    (emitSchedule remaining rooms).1 ++ (emitSchedule remaining rooms).2 = remaining := by
-  induction rooms generalizing remaining with
-  | nil => rfl
-  | cons room rest ih =>
-      simp only [emitSchedule, List.append_assoc]
-      rw [ih]
-      exact emit_conserves _ _
-
-theorem emitSchedule_exact {input : WriteInput} {bytes : Bytes} (encoded : Encoding input bytes)
-    (rooms : List Nat) (drained : (emitSchedule bytes rooms).2 = []) :
-    Encoding input (emitSchedule bytes rooms).1 := by
-  have same := emitSchedule_conserves bytes rooms
-  rw [drained, List.append_nil] at same
-  rw [same]
-  exact encoded
-
-structure Writer (σ : Type) where
-  emit : σ → Nat → Bytes × σ
-  remaining : σ → Bytes
-
-/-- Start admission supplies `Encoding input (writer.remaining state)`.
-These are the obligations for every output call thereafter. This splits
-codec encoding choice from output scheduling without weakening either. -/
-structure WriterObligations {σ : Type} (writer : Writer σ) : Prop where
-  emit : ∀ state room,
-    let actual := writer.emit state room
-    actual.1 = (writer.remaining state).take room ∧
-      writer.remaining actual.2 = (writer.remaining state).drop room
-
-def referenceWriter : Writer Bytes where
-  emit := emit
-  remaining := id
-
-theorem referenceWriter_meets : WriterObligations referenceWriter :=
-  ⟨fun _ _ => ⟨rfl, rfl⟩⟩
-
-/-- Actual successive calls of an implementation's writer. The accumulated
-output here is ghost trace data, not a runtime queue. -/
-def Writer.run {σ : Type} (writer : Writer σ) : σ → List Nat → Bytes × σ
-  | state, [] => ([], state)
-  | state, room :: rooms =>
-    let current := writer.emit state room
-    let later := writer.run current.2 rooms
-    (current.1 ++ later.1, later.2)
-
-/-- The implementation's actual calls, including zero-room calls, have the
-same exact prefix and remaining-byte meaning as the reference schedule. -/
-theorem Writer.run_view {σ : Type} {writer : Writer σ} (correct : WriterObligations writer)
-    (state : σ) (rooms : List Nat) :
-    (writer.run state rooms).1 = (emitSchedule (writer.remaining state) rooms).1 ∧
-    writer.remaining (writer.run state rooms).2 = (emitSchedule (writer.remaining state) rooms).2 := by
-  induction rooms generalizing state with
-  | nil => exact ⟨rfl, rfl⟩
-  | cons room rooms ih =>
-    have step := correct.emit state room
-    have tail := ih (writer.emit state room).2
-    simp only [Writer.run, emitSchedule]
-    rw [tail.1, tail.2, step.1, step.2]
-    exact ⟨rfl, rfl⟩
-
-theorem Writer.run_conserves {σ : Type} {writer : Writer σ} (correct : WriterObligations writer)
-    (state : σ) (rooms : List Nat) :
-    (writer.run state rooms).1 ++ writer.remaining (writer.run state rooms).2 = writer.remaining state := by
-  rw [(Writer.run_view correct state rooms).1, (Writer.run_view correct state rooms).2]
-  exact emitSchedule_conserves _ _
-
-theorem Writer.run_exact {σ : Type} {writer : Writer σ} (correct : WriterObligations writer)
-    (state : σ) (rooms : List Nat) {input : WriteInput}
-    (admitted : Encoding input (writer.remaining state))
-    (finished : writer.remaining (writer.run state rooms).2 = []) :
-    Encoding input (writer.run state rooms).1 := by
-  have same := Writer.run_conserves correct state rooms
-  rw [finished, List.append_nil] at same
-  rw [same]
-  exact admitted
-
-example : referenceWriter.run [0x3f, 0xbd, 0x01] [0, 1, 0, 1, 1] =
-    ([0x3f, 0xbd, 0x01], []) := by decide
-
-example : (referenceWriter.run [0x3f, 0xbd, 0x01] [0, 1]).2 = [0xbd, 0x01] ∧
-    ¬(referenceWriter.run [0x3f, 0xbd, 0x01] [0, 1]).2 = [] := by decide
-
-example : emitSchedule [0x3f, 0xbd, 0x01] [0, 1, 0, 1, 1] = ([0x3f, 0xbd, 0x01], []) := by decide
-
-example : ¬ (emit [0x3f, 0xbd, 0x01] 1).1 = [0x3f, 0xbd] := by decide
-
-example : Encoding (.encoder (.setCapacity 220)) [0x3f, 0xbd, 0x01] :=
-  ⟨floorLimits, by decide⟩
-
-def smallStrings : Limits := { floorLimits with maxStringLength := 3 }
-
-/-- RFC 9204 Appendix B.2 starts with capacity 220, encoded as 3f bd 01.
-The second input contains the start of the next instruction, retained exactly. -/
-example : feed floorLimits (.head .encoder) [0x3f] =
-    (.integer .capacity 31 0 0 .capacity, []) := by decide
-
-example : feed floorLimits (.integer .capacity 31 0 0 .capacity) [0xbd, 0x01, 0xc0] =
-    (.done (.encoder (.setCapacity 220)), [0xc0]) := by decide
-
-example : feed floorLimits (.head .encoder) [0x41, 0x61, 0x01, 0x62, 0x20] =
-    (.done (.encoder (.insertLiteral [0x61] [0x62])), [0x20]) := by decide
-
-example : feed floorLimits (.head .decoder) [0xff, 0x01, 0x00] =
-    (.done (.decoder (.sectionAck 128)), [0x00]) := by decide
-
-example : read floorLimits .decoder (DecoderInstr.sectionAck (2 ^ 62 - 1)).encode =
-    .ok (.decoder (.sectionAck (2 ^ 62 - 1)), []) := by decide +kernel
-
-example : read floorLimits .decoder (DecoderInstr.sectionAck (2 ^ 62)).encode =
-    .error .overLimit := by decide +kernel
-
-example : feed floorLimits (.head .prefix) [0x00, 0x80, 0xc1] =
-    (.done (.prefix ⟨0, true, 0⟩), [0xc1]) := by decide
-
-example : feed floorLimits (.head .representation) [0x31, 0x61, 0x01, 0x62] =
-    (.done (.representation (.literal true [0x61] [0x62])), []) := by decide
-
-example : finish (feed floorLimits (.head .decoder) [0xff, 0x80]).1 = .error .truncated := by decide
-
-example : feed smallStrings (.head .encoder) [0x44, 0x61] =
-    (.failed .overLimit, [0x61]) := by decide
-
-/-- An EOS code is not a string character, RFC 7541 section 5.2.
-Ending a string is different from waiting for its remaining payload bytes. -/
-example : finish (feed floorLimits (.head .encoder) [0x64, 0xff, 0xff, 0xff]).1 =
-    .error .truncated := by decide
-
-example : finish (feed floorLimits (.head .encoder) [0x64, 0xff, 0xff, 0xff, 0xff]).1 =
-    .error .badHuffman := by decide +kernel
-
-example : feed floorLimits (.head .decoder) ([0xff] ++ List.replicate 9 0x80 ++ [0x00, 0x01]) =
-    (.failed .overLimit, [0x01]) := by decide
-
-#print axioms feed_append
-#print axioms terminal_retains
-#print axioms stepByte_meaning
-#print axioms feed_meaning
-#print axioms read_encoder
-#print axioms read_decoder
-#print axioms read_prefix
-#print axioms read_representation
-#print axioms feed_memory
-#print axioms referenceReader_meets
-#print axioms emitSchedule_exact
-#print axioms referenceWriter_meets
-#print axioms Writer.run_view
-#print axioms Writer.run_exact
-#print axioms feed_accumulator
-#print axioms Section.feed_memory
-#print axioms Section.completed_retains
-#print axioms Section.feed_source
-#print axioms Section.reference_meets
-#print axioms readSection_eq
-#print axioms Section.CompletedRun.meaning
-#print axioms Section.CompletedRun.extent
-#print axioms feed_bounded
-#print axioms Section.every_schedule
-#print axioms Section.completedSample
-#print axioms feedRequired_trace
-#print axioms feedRequired_append
-#print axioms feedRequired_bounded
-#print axioms Section.feedRequired_source
-#print axioms Section.feedRequired_safe
-#print axioms Section.requiredSample
-
-end Streaming
 
 end Qpack

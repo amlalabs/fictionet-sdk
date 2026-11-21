@@ -10,6 +10,11 @@ import Charsets.PrepAscii
 import Charsets.Iso2022
 import Charsets.Iso2022Work
 import Charsets.Iso2022ReadWork
+import Charsets.Punycode
+import Charsets.Idna
+import Charsets.PunycodeRoundtrip
+import Charsets.IdnaProperties
+import Charsets.Iso2022Properties
 
 /-!
 # Character data for the protocol specifications
@@ -42,9 +47,16 @@ each names its sources and their SHA-256.
 | ISO/IEC 6429 5.4.2, 5.4.3, 8.3; T.61 3.3.3.4 | the control function and parameter values a control sequence represents | `Iso2022.csiDefault`, `Iso2022.csiDefault_agrees`, `Iso2022.csiMeaning` |
 | X.680 3.8.1, 3.8.2, 41; ISO/IEC 6429 4.2.24, 4.2.25 | spellings of one control function are one character | `Iso2022.Character`, `Iso2022.Elem.character`, `Iso2022.Elem.Same`, `Iso2022.Elem.same_equivalence`, `Iso2022.SameString`, `Iso2022.sameString_equivalence` |
 | X.680 51.5.4 | a control function counts as one character in every spelling | `Iso2022.SameString.length_eq` |
+| RFC 3492 5, 6.1 to 6.4, 7.1 | Punycode: parameters, adapt, decoding, encoding, overflow, sample strings | `Punycode.decode`, `Punycode.encode`, `Punycode.adapt`, `Punycode.sample_A` and the other samples |
+| RFC 5890 2.3.1, 2.3.2.1; RFC 5891 4.1 to 4.4; RFC 5892 2, 3, Appendix A; RFC 5893 1.4, 2 | IDNA2008: LDH and NR-LDH labels, derived property, contextual rules, Bidi rule, U-label, A-label | `Idna.IsNrLdhLabel`, `Idna.Ucd.derived`, `Idna.Ucd.ContextOk`, `Idna.Ucd.BidiRule`, `Idna.Ucd.ULabel`, `Idna.Ucd.ALabelOf`, `Idna.ace` |
 | X.690 11.4, 7.4 | the one DER coding | `Iso2022.derCoding`, `Iso2022.Der`, `Iso2022.read_derCoding`, `Iso2022.held_sound`, `Iso2022.teletex_der_reads` |
 | X.690 8.23.5, 11.4 | whether octets are contents is decidable | `Iso2022.IsBer`, `Iso2022.IsDer`, `Iso2022.isBer_iff`, `Iso2022.isDer_iff` |
 | X.690 7.4, 11.4; ISO/IEC 6429 5.4.2; T.61 3.3.3.4, 4.2.3.1 c) | no clause fixes the parameter string: one coding per spelling, one per string without control sequences, two for SHS | `Iso2022.Der.coding_unique`, `Iso2022.Der.value_unique`, `Iso2022.Der.coding_eq_iff`, `Iso2022.Der.unique_of_plain`, `Iso2022.derStep_same`, `Iso2022.derCoding_same`, `Iso2022.teletex_shs_spellings` |
+| RFC 3492 1, 6.2, 6.3 | decoding the encoder's output gives the input back, or fails on overflow; it succeeds when the decoder's integers are wide enough | `Punycode.Roundtrip.decode_encode` |
+| RFC 3492 6.2, 6.3, 6.4 | with one `maxint` on both sides the decoder can fail on the encoder's output (weight overflow) | `Punycode.Roundtrip.decode_encode_overflow` |
+| RFC 3492 5, 6.2 | both letter cases decode, so decoding is not one-to-one | `Punycode.Roundtrip.decode_not_injective` |
+| RFC 5890 2.3.2.1; RFC 5891 4.2 to 4.4; RFC 3987 3.1 | the U-label rules can be met ("résumé", for a `Ucd` with the published properties of its code points); an A-label has one U-label; no ASCII string is a U-label | `Idna.resume_aLabel`, `Idna.resumeFacts_consistent`, `Idna.aLabelOf_unique`, `Idna.not_uLabel_ascii` |
+| X.690 8.23.5, 11.4 | every value with a DER coding is DER contents of that value | `Iso2022.der_of_derCoding`, `Iso2022.der_teletex_accent` |
 
 Preparation is not idempotent in general (`prepare_twice_differs`). It is on
 ISO 646 strings (`prepare_ascii_idempotent`).

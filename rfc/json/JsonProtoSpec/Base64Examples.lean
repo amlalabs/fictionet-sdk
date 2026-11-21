@@ -4,6 +4,7 @@ import all JsonProtoSpec.Base64
 
 namespace JsonProtoSpec.Base64
 
+/- States no RFC rule: test helper: the code points of an ASCII string. -/
 private def ascii (text : String) : List Nat := text.toList.map Char.toNat
 
 -- RFC 7515 Appendix C.

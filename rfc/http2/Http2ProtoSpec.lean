@@ -1,5 +1,4 @@
 import HpackProtoSpec
-import WirePrelude
 
 /-!
 # HTTP/2 framing layer: specification from RFC 9113
@@ -10,8 +9,16 @@ Names in this table are in `Http2`. Receive errors are selected by
 `ReceiveAllowed`, emitted by `ResponseFrames`, and incorporated by `Conn.Step`;
 send restrictions are required by `SendValid`. Separate entries distinguish
 the sender and receiver obligations even when they use the same predicate.
-Connection state and behavior, including the RFC checks, live in the engine
-module `Http2EngineSpec.Framing`; their `Http2` names are preserved.
+Connection state and behavior, including the RFC checks, live in the module
+`Http2Connection` of this package (`rfc/http2/Http2Connection.lean`). Field
+blocks are decoded and encoded by the HPACK rules of `rfc/hpack` (RFC 7541:
+`Hpack.DecoderAllowed`, `Hpack.EncoderAllowed`, `Hpack.Ctx`). The rules for
+the parts around the framing layer
+(TLS, extensions, the HPACK coder, translation, push, CONNECT, compression)
+in `Http2Layers`. The HTTP message rules of §8 (message framing, malformed
+messages, field validity, pseudo-header fields, Cookie, server push, CONNECT,
+Upgrade), §6.8 graceful shutdown, §9.1.1 connection reuse and §10.4 are in
+`Http2Messages`.
 
 | RFC section | Requirement | Definition |
 | --- | --- | --- |
@@ -30,9 +37,10 @@ module `Http2EngineSpec.Framing`; their `Http2` names are preserved.
 | §4.2 | Frame size errors affecting connection state are connection errors. | `sizeScope`, `sizeViolation` |
 | §4.3 | Transmit field blocks contiguously without other frames or streams. | `fieldBlockViolations`, `sendViolations` |
 | §4.3 | Decompression of an undecodable block terminates the connection with COMPRESSION_ERROR. | `fieldSectionViolations`, `compressionViolations`, `Conn.afterRecv` |
-| §4.3 | Treat any field block decoding error as connection COMPRESSION_ERROR. | `fieldSectionViolations`, `rfcHpackDecoder` |
-| §4.3.1 | After acknowledging a capacity reduction, the encoder starts the next block with a conforming size update. | `reducedBound`, `SendCompressionValid`, `sizeUpdatePrefixOk` |
-| §4.3.1 | Reject omission of that update after an acknowledged reduction with connection COMPRESSION_ERROR. | `fieldSectionViolations`, `compressionViolations` |
+| §4.3 | Treat any field block decoding error as connection COMPRESSION_ERROR. | `fieldSectionViolations`, `Hpack.DecoderAllowed` |
+| §4.3.1 | A SETTINGS_HEADER_TABLE_SIZE change takes effect when acknowledged. | `acknowledgeTableSizes`, `Conn.applyAccepted`, `Conn.afterSend` |
+| §4.3.1 | After acknowledging a capacity reduction, the encoder starts the next block with a conforming size update. | `SendCompressionValid`, `Hpack.EncoderAllowed`, `Hpack.PendingMet` |
+| §4.3.1 | Reject omission of that update after an acknowledged reduction below the dynamic table's size with connection COMPRESSION_ERROR. | `reductionDue`, `fieldSectionViolations`, `StartsWithSizeUpdateAtMost`, `compressionViolations` |
 | §5.1 idle | Reject frames other than HEADERS or PRIORITY with connection PROTOCOL_ERROR; reject a promise referring to a non-idle stream. | `stateViolations`, `pushViolations` |
 | §5.1 idle | Reject HEADERS on an idle server-initiated stream with connection PROTOCOL_ERROR. | `stateViolations` (the `idleHeaders` branch) |
 | §5.1 reserved local | Send only HEADERS, RST_STREAM or PRIORITY. | `stateAllowsSend`, `sendViolations` |
@@ -118,14 +126,15 @@ module `Http2EngineSpec.Framing`; their `Http2` names are preserved.
 | §7 | Unknown error codes cause no special behavior. | `ErrorCode.ofNat`, `substitutes`, `Conn.afterRecv` |
 | §8.4 | Servers reject any PUSH_PROMISE with connection PROTOCOL_ERROR. | `pushViolations` |
 
-Three MUSTs constrain parts outside the framing layer. The engine spec
-`Http2EngineSpec` states them in `Http2Spec.Interface.Layers`:
+Three MUSTs constrain parts outside the framing layer. §5.2.2 is stated over
+the connection's runs in `Http2Connection`; the other two in `Http2Layers` of
+this package:
 
 | RFC section | Requirement | Definition |
 | --- | --- | --- |
-| §5.2.2 | Read and process frames from the TCP receive buffer as soon as data is available. | `Http2Spec.Interface.Layers.PromptRead`, `Http2Spec.Interface.Layers.PromptReads`, `Http2Spec.Interface.Layers.promptReads_write_shrinks` |
-| §5.5 | Negotiate an extension that changes existing elements or state before use; a negotiating setting's initial value leaves it disabled. | `Http2Spec.Interface.Layers.ExtensionUsable`, `Http2Spec.Interface.Layers.ExtensionDefined` |
-| §6.8 | Safeguard persistently stored GOAWAY debug data from unauthorized access. | `Http2Spec.Interface.Layers.DebugDataProtected` |
+| §5.2.2 | Read and process frames from the TCP receive buffer as soon as data is available. | `Http2.Conn.Run.Buffer`, `Http2.Conn.Run.Buffer.Available`, `Http2.Conn.Run.ReadsPromptly` |
+| §5.5 | Negotiate an extension that changes existing elements or state before use; a negotiating setting's initial value leaves it disabled. | `Http2.Layers.ExtensionUsable`, `Http2.Layers.ExtensionDefined` |
+| §6.8 | Safeguard persistently stored GOAWAY debug data from unauthorized access. | `Http2.Layers.DebugDataProtected` |
 
 This file states the HTTP/2 framing rules of RFC 9113 in Lean. It is written
 from the RFC text alone and imports no translation of any implementation, so
@@ -147,9 +156,8 @@ Covered, each definition citing its section:
   CONTINUATION, reassembly by concatenation, COMPRESSION_ERROR for a block
   that fails to decode, and the Dynamic Table Size Update that must open the
   first field block after an acknowledged reduction of
-  SETTINGS_HEADER_TABLE_SIZE. The referenced RFC 7541 codec is stated here:
-  integers, literals, static and dynamic indexing, Huffman decoding,
-  eviction, ordered decoded fields, and never-indexed fields.
+  SETTINGS_HEADER_TABLE_SIZE. The field blocks themselves are RFC 7541's,
+  decoded and encoded by the rules of `rfc/hpack`.
 * §5.4  error handling: connection errors and stream errors, which error must
   be reported when a frame breaks several rules, substitution of the generic
   codes PROTOCOL_ERROR and INTERNAL_ERROR, escalation of a stream error to a
@@ -195,8 +203,8 @@ input (§5.4.3, §6.5), and closing the connection (§5.4.1).
   first received frame must be the peer's preface SETTINGS; each endpoint's
   first sent frame is its own.
 * §4.3, §4.3.1  every completed field block, also on a stream that is reset,
-  refused or discarded, is decompressed into the decoder context
-  (`Conn.decoderLog`); a block that does not decode, or that does not open
+  refused or discarded, is decompressed in the decoding context
+  (`Conn.decoder`); a block that does not decode, or that does not open
   with the Dynamic Table Size Update due after an acknowledged reduction of
   SETTINGS_HEADER_TABLE_SIZE, is a connection error of type COMPRESSION_ERROR.
 * §5.4.1  after a connection error, or after sending GOAWAY for an error
@@ -359,41 +367,128 @@ namespace Http2
 /-- An octet string. -/
 abbrev Bytes := List UInt8
 
-/-- Big-endian unsigned value of an octet string (§2.2). -/
-def beNat (bs : Bytes) : Nat :=
-  Wire.beNat (bs.map fun b => ⟨b.toBitVec⟩)
+/- RFC 9113 §2.2, verbatim:
 
-/-- The `k`-octet big-endian encoding of `n` (only meaningful when
-`n < 256 ^ k`). -/
-def beBytes (n k : Nat) : Bytes :=
-  (Wire.beBytes k n).map fun b => UInt8.ofBitVec b.bv
+   All numeric values are in network byte order.  Values are unsigned
+   unless otherwise indicated.  Literal values are provided in decimal
+   or hexadecimal as appropriate.  Hexadecimal literals are prefixed
+   with "0x" to distinguish them from decimal literals.
+-/
+
+/-- §2.2: the unsigned value of an octet string in network byte order (most
+significant octet first). -/
+def beNat (bs : Bytes) : Nat :=
+  bs.foldl (fun acc b => acc * 256 + b.toNat) 0
+
+/-- §2.2: the `k`-octet network byte order encoding of `n` modulo `256 ^ k`
+(only meaningful when `n < 256 ^ k`). -/
+def beBytes (n : Nat) : Nat → Bytes
+  | 0 => []
+  | k + 1 => UInt8.ofNat (n / 256 ^ k) :: beBytes n k
 
 /-- Bit `i` (0 = least significant) of `n`. -/
 def bit (n i : Nat) : Bool := (n / 2 ^ i) % 2 == 1
 
 /-! ## Limits -/
 
+/- RFC 9113 §5.1.1, verbatim:
+
+   Streams are identified by an unsigned 31-bit integer.  Streams
+   initiated by a client MUST use odd-numbered stream identifiers; those
+   initiated by the server MUST use even-numbered stream identifiers.  A
+   stream identifier of zero (0x00) is used for connection control
+   messages; the stream identifier of zero cannot be used to establish a
+   new stream.
+-/
+
 /-- §5.1.1: stream identifiers are unsigned 31-bit integers. -/
 def maxStreamId : Nat := 2 ^ 31 - 1
+
+/- RFC 9113 §6.9.1, verbatim:
+
+   A sender MUST NOT allow a flow-control window to exceed 2^31-1
+   octets.  If a sender receives a WINDOW_UPDATE that causes a flow-
+   control window to exceed this maximum, it MUST terminate either the
+   stream or the connection, as appropriate.  For streams, the sender
+   sends a RST_STREAM with an error code of FLOW_CONTROL_ERROR; for the
+   connection, a GOAWAY frame with an error code of FLOW_CONTROL_ERROR
+   is sent.
+-/
 
 /-- §6.9.1: a flow-control window may not exceed 2^31-1 octets; also the
 largest WINDOW_UPDATE increment (§6.9) and SETTINGS_INITIAL_WINDOW_SIZE value
 (§6.5.2). -/
 def maxWindow : Nat := 2 ^ 31 - 1
 
+/- RFC 9113 §4.2, verbatim:
+
+   The size of a frame payload is limited by the maximum size that a
+   receiver advertises in the SETTINGS_MAX_FRAME_SIZE setting.  This
+   setting can have any value between 2^14 (16,384) and 2^24-1
+   (16,777,215) octets, inclusive.
+-/
+
 /-- §4.2, §6.5.2: the initial and smallest value of SETTINGS_MAX_FRAME_SIZE. -/
 def minMaxFrameSize : Nat := 2 ^ 14
+
+/- RFC 9113 §6.5.2, verbatim:
+
+      The initial value is 2^14 (16,384) octets.  The value advertised
+      by an endpoint MUST be between this initial value and the maximum
+      allowed frame size (2^24-1 or 16,777,215 octets), inclusive.
+      Values outside this range MUST be treated as a connection error
+      (Section 5.4.1) of type PROTOCOL_ERROR.
+-/
 
 /-- §4.2, §6.5.2: the largest value of SETTINGS_MAX_FRAME_SIZE. -/
 def maxMaxFrameSize : Nat := 2 ^ 24 - 1
 
+/- RFC 9113 §6.9.2, verbatim:
+
+   When an HTTP/2 connection is first established, new streams are
+   created with an initial flow-control window size of 65,535 octets.
+   The connection flow-control window is also 65,535 octets.  Both
+   endpoints can adjust the initial window size for new streams by
+   including a value for SETTINGS_INITIAL_WINDOW_SIZE in the SETTINGS
+   frame.  The connection flow-control window can only be changed using
+   WINDOW_UPDATE frames.
+-/
+
 /-- §6.9.2, §6.5.2: initial stream and connection window, 65,535 octets. -/
 def defaultWindow : Nat := 65535
+
+/- RFC 9113 §4.3.1, verbatim:
+
+   The dynamic table has a maximum size that is set by an HPACK decoder.
+   An endpoint communicates the size chosen by its HPACK decoder context
+   using the SETTINGS_HEADER_TABLE_SIZE setting; see Section 6.5.2.
+   When a connection is established, the dynamic table size for the
+   HPACK decoder and encoder at both endpoints starts at 4,096 bytes,
+   the initial value of the SETTINGS_HEADER_TABLE_SIZE setting.
+-/
+/- RFC 9113 §6.5.2, verbatim:
+
+   SETTINGS_HEADER_TABLE_SIZE (0x01):  This setting allows the sender to
+      inform the remote endpoint of the maximum size of the compression
+      table used to decode field blocks, in units of octets.  The
+      encoder can select any size equal to or less than this value by
+      using signaling specific to the compression format inside a field
+      block (see [COMPRESSION]).  The initial value is 4,096 octets.
+-/
 
 /-- §4.3.1, §6.5.2: initial SETTINGS_HEADER_TABLE_SIZE, 4,096 octets. -/
 def defaultHeaderTableSize : Nat := 4096
 
 /-! ## Endpoints and stream identifiers -/
+
+/- RFC 9113 §2.2, verbatim:
+
+   client:  The endpoint that initiates an HTTP/2 connection.  Clients
+      send HTTP requests and receive HTTP responses.
+
+   server:  The endpoint that accepts an HTTP/2 connection.  Servers
+      receive HTTP requests and send HTTP responses.
+-/
 
 /-- §2.2: the client initiates the connection; the server accepts it. -/
 inductive Role where
@@ -406,6 +501,16 @@ def Role.peer : Role → Role
   | .client => .server
   | .server => .client
 
+/- RFC 9113 §5.1.1, verbatim:
+
+   Streams are identified by an unsigned 31-bit integer.  Streams
+   initiated by a client MUST use odd-numbered stream identifiers; those
+   initiated by the server MUST use even-numbered stream identifiers.  A
+   stream identifier of zero (0x00) is used for connection control
+   messages; the stream identifier of zero cannot be used to establish a
+   new stream.
+-/
+
 /-- §5.1.1: streams initiated by a client use odd identifiers, streams
 initiated by a server even identifiers; identifier 0 is never a stream. -/
 def Role.initiates (r : Role) (id : Nat) : Bool :=
@@ -415,6 +520,12 @@ def Role.initiates (r : Role) (id : Nat) : Bool :=
      | .server => id % 2 == 0)
 
 /-! ## Error codes (§7) -/
+
+/- RFC 9113 §7, verbatim:
+
+   Error codes are 32-bit fields that are used in RST_STREAM and GOAWAY
+   frames to convey the reasons for the stream or connection error.
+-/
 
 /-- §7: the error codes, which share one 32-bit code space. `unknown` holds a
 code that this document does not define (its value is outside 0x00..0x0d). -/
@@ -450,6 +561,57 @@ inductive ErrorCode where
   /-- Any other 32-bit value. -/
   | unknown (code : Nat)
   deriving DecidableEq, Repr
+
+/- RFC 9113 §7, verbatim:
+
+   The following error codes are defined:
+
+   NO_ERROR (0x00):  The associated condition is not a result of an
+      error.  For example, a GOAWAY might include this code to indicate
+      graceful shutdown of a connection.
+
+   PROTOCOL_ERROR (0x01):  The endpoint detected an unspecific protocol
+      error.  This error is for use when a more specific error code is
+      not available.
+
+   INTERNAL_ERROR (0x02):  The endpoint encountered an unexpected
+      internal error.
+
+   FLOW_CONTROL_ERROR (0x03):  The endpoint detected that its peer
+      violated the flow-control protocol.
+
+   SETTINGS_TIMEOUT (0x04):  The endpoint sent a SETTINGS frame but did
+      not receive a response in a timely manner.  See Section 6.5.3
+      ("Settings Synchronization").
+
+   STREAM_CLOSED (0x05):  The endpoint received a frame after a stream
+      was half-closed.
+
+   FRAME_SIZE_ERROR (0x06):  The endpoint received a frame with an
+      invalid size.
+
+   REFUSED_STREAM (0x07):  The endpoint refused the stream prior to
+      performing any application processing (see Section 8.7 for
+      details).
+
+   CANCEL (0x08):  The endpoint uses this error code to indicate that
+      the stream is no longer needed.
+
+   COMPRESSION_ERROR (0x09):  The endpoint is unable to maintain the
+      field section compression context for the connection.
+
+   CONNECT_ERROR (0x0a):  The connection established in response to a
+      CONNECT request (Section 8.5) was reset or abnormally closed.
+
+   ENHANCE_YOUR_CALM (0x0b):  The endpoint detected that its peer is
+      exhibiting a behavior that might be generating excessive load.
+
+   INADEQUATE_SECURITY (0x0c):  The underlying transport has properties
+      that do not meet minimum security requirements (see Section 9.2).
+
+   HTTP_1_1_REQUIRED (0x0d):  The endpoint requires that HTTP/1.1 be
+      used instead of HTTP/2.
+-/
 
 /-- §7: the 32-bit wire value of each error code. -/
 def ErrorCode.toNat : ErrorCode → Nat
@@ -493,6 +655,13 @@ def ErrorCode.valid : ErrorCode → Bool
   | .unknown c => 0x0d < c && c < 2 ^ 32
   | _ => true
 
+/- RFC 9113 §7, verbatim:
+
+   Unknown or unsupported error codes MUST NOT trigger any special
+   behavior.  These MAY be treated by an implementation as being
+   equivalent to INTERNAL_ERROR.
+-/
+
 /-- §7: "Unknown or unsupported error codes MUST NOT trigger any special
 behavior. These MAY be treated by an implementation as being equivalent to
 INTERNAL_ERROR." `TreatedAs received meaning` holds for each meaning a
@@ -502,6 +671,14 @@ def ErrorCode.TreatedAs (received meaning : ErrorCode) : Prop :=
     (∃ c, received = .unknown c) ∧ meaning = .internalError
 
 /-! ## Frame types and flags (§4.1, §6) -/
+
+/- RFC 9113 §6, verbatim:
+
+   This specification defines a number of frame types, each identified
+   by a unique 8-bit type code.  Each frame type serves a distinct
+   purpose in the establishment and management of either the connection
+   as a whole or individual streams.
+-/
 
 /-- §6: the frame types this document defines, by their 8-bit type code;
 `unknown` is any other type code (§4.1, §5.5). -/
@@ -533,6 +710,14 @@ def FrameType.toNat : FrameType → Nat
   | .continuation => 0x09
   | .unknown c => c
 
+/- RFC 9113 §4.1, verbatim:
+
+   Type:  The 8-bit type of the frame.  The frame type determines the
+      format and semantics of the frame.  Frames defined in this
+      document are listed in Section 6.  Implementations MUST ignore and
+      discard frames of unknown types.
+-/
+
 /-- The type named by an 8-bit type code. -/
 def FrameType.ofNat : Nat → FrameType
   | 0x00 => .data
@@ -558,6 +743,14 @@ def flagPadded : Nat := 0x08
 /-- §6.2: PRIORITY (0x20), bit 5. -/
 def flagPriority : Nat := 0x20
 
+/- RFC 9113 §4.1, verbatim:
+
+      Flags are assigned semantics specific to the indicated frame type.
+      Unused flags are those that have no defined semantics for a
+      particular frame type.  Unused flags MUST be ignored on receipt
+      and MUST be left unset (0x00) when sending.
+-/
+
 /-- §4.1, §6: the flags each defined frame type gives meaning to. Every other
 flag bit is unused for that type. `none` for unknown types, whose flags have
 semantics this document does not know. -/
@@ -576,6 +769,12 @@ def FrameType.definedFlags : FrameType → Option Nat
 
 /-! ## Frame header (§4.1) -/
 
+/- RFC 9113 §4.1, verbatim:
+
+   All frames begin with a fixed 9-octet header followed by a variable-
+   length frame payload.
+-/
+
 /-- §4.1: the fixed 9-octet frame header, field by field. -/
 structure FrameHeader where
   /-- Payload length, unsigned 24-bit, not counting the 9 header octets. -/
@@ -593,6 +792,31 @@ structure FrameHeader where
 /-- §4.1: field widths. -/
 def FrameHeader.inRange (h : FrameHeader) : Bool :=
   h.length < 2 ^ 24 && h.type < 256 && h.flags < 256 && h.streamId ≤ maxStreamId
+
+/- RFC 9113 §4.1, verbatim:
+
+   Length:  The length of the frame payload expressed as an unsigned
+      24-bit integer in units of octets.  Values greater than 2^14
+      (16,384) MUST NOT be sent unless the receiver has set a larger
+      value for SETTINGS_MAX_FRAME_SIZE.
+
+   Type:  The 8-bit type of the frame.  The frame type determines the
+      format and semantics of the frame.  Frames defined in this
+      document are listed in Section 6.  Implementations MUST ignore and
+      discard frames of unknown types.
+
+   Flags:  An 8-bit field reserved for boolean flags specific to the
+      frame type.
+
+   Reserved:  A reserved 1-bit field.  The semantics of this bit are
+      undefined, and the bit MUST remain unset (0x00) when sending and
+      MUST be ignored when receiving.
+
+   Stream Identifier:  A stream identifier (see Section 5.1.1) expressed
+      as an unsigned 31-bit integer.  The value 0x00 is reserved for
+      frames that are associated with the connection as a whole as
+      opposed to an individual stream.
+-/
 
 /-- §4.1: read the 9-octet header. Every 9-octet string is a header; the
 reserved bit is the top bit of the stream identifier octets. `none` means
@@ -621,6 +845,14 @@ def splitFrame (bs : Bytes) : Option (FrameHeader × Bytes × Bytes) :=
     if h.length ≤ rest.length then some (h, rest.take h.length, rest.drop h.length)
     else none
 
+/- RFC 9113 §4.1, verbatim:
+
+   Length:  The length of the frame payload expressed as an unsigned
+      24-bit integer in units of octets.  Values greater than 2^14
+      (16,384) MUST NOT be sent unless the receiver has set a larger
+      value for SETTINGS_MAX_FRAME_SIZE.
+-/
+
 /-- §4.1: a header as a sender may write it: field widths respected, the
 reserved bit unset, and, for a defined frame type, every unused flag unset.
 `peerMaxFrameSize` is the receiver's SETTINGS_MAX_FRAME_SIZE (§4.1: "Values
@@ -634,6 +866,15 @@ def FrameHeader.sendValid (peerMaxFrameSize : Nat) (h : FrameHeader) : Bool :=
 
 /-! ## Frame payloads (§6) -/
 
+/- RFC 9113 §6.3, verbatim:
+
+   Exclusive:  A single-bit flag.
+
+   Stream Dependency:  A 31-bit stream identifier.
+
+   Weight:  An unsigned 8-bit integer.
+-/
+
 /-- §6.2, §6.3: the (deprecated) priority fields: Exclusive (1 bit), Stream
 Dependency (31 bits), Weight (unsigned 8 bits). RFC 9113 states no rule on
 their values beyond their widths (§5.3.2). -/
@@ -643,11 +884,62 @@ structure Priority where
   weight : Nat
   deriving DecidableEq, Repr
 
+/- RFC 9113 §6.5.1, verbatim:
+
+   The frame payload of a SETTINGS frame consists of zero or more
+   settings, each consisting of an unsigned 16-bit setting identifier
+   and an unsigned 32-bit value.
+-/
+
 /-- §6.5.1: one setting: a 16-bit identifier and a 32-bit value. -/
 structure Setting where
   id : Nat
   value : Nat
   deriving DecidableEq, Repr
+
+/- RFC 9113 §6.5.2, verbatim:
+
+   The following settings are defined:
+
+   SETTINGS_HEADER_TABLE_SIZE (0x01):  This setting allows the sender to
+      inform the remote endpoint of the maximum size of the compression
+      table used to decode field blocks, in units of octets.  The
+      encoder can select any size equal to or less than this value by
+      using signaling specific to the compression format inside a field
+      block (see [COMPRESSION]).  The initial value is 4,096 octets.
+
+   SETTINGS_ENABLE_PUSH (0x02):  This setting can be used to enable or
+      disable server push.  A server MUST NOT send a PUSH_PROMISE frame
+      if it receives this parameter set to a value of 0; see
+      Section 8.4.  A client that has both set this parameter to 0 and
+      had it acknowledged MUST treat the receipt of a PUSH_PROMISE frame
+      as a connection error (Section 5.4.1) of type PROTOCOL_ERROR.
+
+   SETTINGS_MAX_CONCURRENT_STREAMS (0x03):  This setting indicates the
+      maximum number of concurrent streams that the sender will allow.
+      This limit is directional: it applies to the number of streams
+      that the sender permits the receiver to create.  Initially, there
+      is no limit to this value.  It is recommended that this value be
+      no smaller than 100, so as to not unnecessarily limit parallelism.
+
+   SETTINGS_INITIAL_WINDOW_SIZE (0x04):  This setting indicates the
+      sender's initial window size (in units of octets) for stream-level
+      flow control.  The initial value is 2^16-1 (65,535) octets.
+
+   SETTINGS_MAX_FRAME_SIZE (0x05):  This setting indicates the size of
+      the largest frame payload that the sender is willing to receive,
+      in units of octets.
+
+   SETTINGS_MAX_HEADER_LIST_SIZE (0x06):  This advisory setting informs
+      a peer of the maximum field section size that the sender is
+      prepared to accept, in units of octets.  The value is based on the
+      uncompressed size of field lines, including the length of the name
+      and value in units of octets plus an overhead of 32 octets for
+      each field line.
+
+   An endpoint that receives a SETTINGS frame with any unknown or
+   unsupported identifier MUST ignore that setting.
+-/
 
 /-- §6.5.2: the defined setting identifiers; `unknown` for any other. -/
 inductive SettingId where
@@ -768,6 +1060,22 @@ def Frame.flagBits : Frame → Nat
   | .continuation _ eh _ => flagIf eh flagEndHeaders
   | .unknown _ f _ _ => f
 
+/- RFC 9113 §6.1, verbatim:
+
+   Pad Length:  An 8-bit field containing the length of the frame
+      padding in units of octets.  This field is conditional and is only
+      present if the PADDED flag is set.
+
+   Data:  Application data.  The amount of data is the remainder of the
+      frame payload after subtracting the length of the other fields
+      that are present.
+
+   Padding:  Padding octets that contain no application semantic value.
+      Padding octets MUST be set to zero when sending.  A receiver is
+      not obligated to verify padding but MAY treat non-zero padding as
+      a connection error (Section 5.4.1) of type PROTOCOL_ERROR.
+-/
+
 /-- §6.1 to §6.10: the payload layout of each frame type (Figures 3 to 12).
 Reserved bits in the payload are written as 0. -/
 def Frame.payload : Frame → Bytes
@@ -794,6 +1102,12 @@ def Frame.header (f : Frame) : FrameHeader :=
     reserved := false
     streamId := f.streamId }
 
+/- RFC 9113 §4.1, verbatim:
+
+   The structure and content of the frame payload are dependent entirely
+   on the frame type.
+-/
+
 /-- §4.1, §6: the octets of a frame on the wire. The choices a sender has
 (whether and how much to pad, whether to include priority fields, how to
 split a field block, the PING data, the GOAWAY debug data) are all fields of
@@ -803,6 +1117,11 @@ error in a received frame is given by `ResponseFrames`. -/
 def encode (f : Frame) : Bytes := encodeHeader f.header ++ f.payload
 
 /-! ## Errors and rules (§5.4) -/
+
+/- RFC 9113 §5.4, verbatim:
+
+   HTTP/2 framing permits two classes of errors:
+-/
 
 /-- §5.4: a connection error affects the whole connection; a stream error
 affects one stream. -/
@@ -815,9 +1134,43 @@ inductive Scope where
 inductive Rule where
   /-- §4.2: the frame exceeds the receiver's SETTINGS_MAX_FRAME_SIZE. -/
   | exceedsMaxFrameSize
+/- RFC 9113 §4.2, verbatim:
+
+   An endpoint MUST send an error code of FRAME_SIZE_ERROR if a frame
+   exceeds the size defined in SETTINGS_MAX_FRAME_SIZE, exceeds any
+   limit defined for the frame type, or is too small to contain
+   mandatory frame data.  A frame size error in a frame that could alter
+   the state of the entire connection MUST be treated as a connection
+   error (Section 5.4.1); this includes any frame carrying a field block
+   (Section 4.3) (that is, HEADERS, PUSH_PROMISE, and CONTINUATION), a
+   SETTINGS frame, and any frame with a stream identifier of 0.
+-/
+
   /-- §4.2, §6.1, §6.2, §6.6: PADDED is set but the payload has no room for
   the Pad Length field. -/
   | padLengthMissing
+/- RFC 9113 §6.1, verbatim:
+
+   The total number of padding octets is determined by the value of the
+   Pad Length field.  If the length of the padding is the length of the
+   frame payload or greater, the recipient MUST treat this as a
+   connection error (Section 5.4.1) of type PROTOCOL_ERROR.
+-/
+/- RFC 9113 §6.2, verbatim:
+
+   The total number of padding octets is determined by the value of the
+   Pad Length field.  If the length of the padding is the length of the
+   frame payload or greater, the recipient MUST treat this as a
+   connection error (Section 5.4.1) of type PROTOCOL_ERROR.
+-/
+/- RFC 9113 §6.6, verbatim:
+
+   The total number of padding octets is determined by the value of the
+   Pad Length field.  If the length of the padding is the length of the
+   frame payload or greater, the recipient MUST treat this as a
+   connection error (Section 5.4.1) of type PROTOCOL_ERROR.
+-/
+
   /-- §6.1, §6.2, §6.6: "If the length of the padding is the length of the
   frame payload or greater, the recipient MUST treat this as a connection
   error of type PROTOCOL_ERROR." -/
@@ -826,127 +1179,487 @@ inductive Rule where
   HEADERS priority fields, the PUSH_PROMISE Promised Stream ID, the GOAWAY
   fixed fields). -/
   | tooSmall
+/- RFC 9113 §6.1, verbatim:
+
+   Padding:  Padding octets that contain no application semantic value.
+      Padding octets MUST be set to zero when sending.  A receiver is
+      not obligated to verify padding but MAY treat non-zero padding as
+      a connection error (Section 5.4.1) of type PROTOCOL_ERROR.
+-/
+/- RFC 9113 §6.2, verbatim:
+
+   Padding:  Padding octets that contain no application semantic value.
+      Padding octets MUST be set to zero when sending.  A receiver is
+      not obligated to verify padding but MAY treat non-zero padding as
+      a connection error (Section 5.4.1) of type PROTOCOL_ERROR.
+-/
+/- RFC 9113 §6.6, verbatim:
+
+   Padding:  Padding octets that contain no application semantic value.
+      Padding octets MUST be set to zero when sending.  A receiver is
+      not obligated to verify padding but MAY treat non-zero padding as
+      a connection error (Section 5.4.1) of type PROTOCOL_ERROR.
+-/
+
   /-- §6.1, §6.2, §6.6: "A receiver is not obligated to verify padding but
   MAY treat non-zero padding as a connection error of type PROTOCOL_ERROR." -/
   | nonZeroPadding
+/- RFC 9113 §6.3, verbatim:
+
+   A PRIORITY frame with a length other than 5 octets MUST be treated as
+   a stream error (Section 5.4.2) of type FRAME_SIZE_ERROR.
+-/
+
   /-- §6.3: "A PRIORITY frame with a length other than 5 octets MUST be
   treated as a stream error of type FRAME_SIZE_ERROR." -/
   | priorityLength
+/- RFC 9113 §6.4, verbatim:
+
+   A RST_STREAM frame with a length other than 4 octets MUST be treated
+   as a connection error (Section 5.4.1) of type FRAME_SIZE_ERROR.
+-/
+
   /-- §6.4: RST_STREAM length other than 4: connection FRAME_SIZE_ERROR. -/
   | rstStreamLength
+/- RFC 9113 §6.5, verbatim:
+
+   ACK (0x01):  When set, the ACK flag indicates that this frame
+      acknowledges receipt and application of the peer's SETTINGS frame.
+      When this bit is set, the frame payload of the SETTINGS frame MUST
+      be empty.  Receipt of a SETTINGS frame with the ACK flag set and a
+      length field value other than 0 MUST be treated as a connection
+      error (Section 5.4.1) of type FRAME_SIZE_ERROR.  For more
+      information, see Section 6.5.3 ("Settings Synchronization").
+-/
+
   /-- §6.5: SETTINGS with ACK and nonzero length: connection
   FRAME_SIZE_ERROR. -/
   | settingsAckLength
+/- RFC 9113 §6.5, verbatim:
+
+   A SETTINGS frame with a length other than a multiple of 6 octets MUST
+   be treated as a connection error (Section 5.4.1) of type
+   FRAME_SIZE_ERROR.
+-/
+
   /-- §6.5: SETTINGS length not a multiple of 6: connection
   FRAME_SIZE_ERROR. -/
   | settingsLength
+/- RFC 9113 §6.7, verbatim:
+
+   Receipt of a PING frame with a length field value other than 8 MUST
+   be treated as a connection error (Section 5.4.1) of type
+   FRAME_SIZE_ERROR.
+-/
+
   /-- §6.7: PING length other than 8: connection FRAME_SIZE_ERROR. -/
   | pingLength
+/- RFC 9113 §6.9, verbatim:
+
+   A WINDOW_UPDATE frame with a length other than 4 octets MUST be
+   treated as a connection error (Section 5.4.1) of type
+   FRAME_SIZE_ERROR.
+-/
+
   /-- §6.9: WINDOW_UPDATE length other than 4: connection
   FRAME_SIZE_ERROR. -/
   | windowUpdateLength
   /-- §6.1, §6.2, §6.3, §6.4, §6.6, §6.10: the frame must be associated with a
   stream but carries stream identifier 0. -/
   | streamIdZero
+/- RFC 9113 §6.5, verbatim:
+
+   SETTINGS frames always apply to a connection, never a single stream.
+   The stream identifier for a SETTINGS frame MUST be zero (0x00).  If
+   an endpoint receives a SETTINGS frame whose Stream Identifier field
+   is anything other than 0x00, the endpoint MUST respond with a
+   connection error (Section 5.4.1) of type PROTOCOL_ERROR.
+-/
+/- RFC 9113 §6.7, verbatim:
+
+   PING frames are not associated with any individual stream.  If a PING
+   frame is received with a Stream Identifier field value other than
+   0x00, the recipient MUST respond with a connection error
+   (Section 5.4.1) of type PROTOCOL_ERROR.
+-/
+/- RFC 9113 §6.8, verbatim:
+
+   The GOAWAY frame applies to the connection, not a specific stream.
+   An endpoint MUST treat a GOAWAY frame with a stream identifier other
+   than 0x00 as a connection error (Section 5.4.1) of type
+   PROTOCOL_ERROR.
+-/
+
   /-- §6.5, §6.7, §6.8: the frame applies to the connection but carries a
   nonzero stream identifier. -/
   | streamIdNonZero
   /-- §4.3, §5.5, §6.2, §6.6, §6.10: inside a field block, a frame other than
   CONTINUATION on the same stream arrived. -/
   | fieldBlockInterrupted
+/- RFC 9113 §6.10, verbatim:
+
+   A CONTINUATION frame MUST be preceded by a HEADERS, PUSH_PROMISE or
+   CONTINUATION frame without the END_HEADERS flag set.  A recipient
+   that observes violation of this rule MUST respond with a connection
+   error (Section 5.4.1) of type PROTOCOL_ERROR.
+-/
+
   /-- §6.10: CONTINUATION not preceded by HEADERS, PUSH_PROMISE or
   CONTINUATION without END_HEADERS. -/
   | unexpectedContinuation
+/- RFC 9113 §5.1, verbatim:
+
+      Receiving any frame other than HEADERS or PRIORITY on a stream in
+      this state MUST be treated as a connection error (Section 5.4.1)
+      of type PROTOCOL_ERROR.  If this stream is initiated by the
+      server, as described in Section 5.1.1, then receiving a HEADERS
+      frame MUST also be treated as a connection error (Section 5.4.1)
+      of type PROTOCOL_ERROR.
+-/
+
   /-- §5.1: on an idle stream, a frame other than HEADERS or PRIORITY. -/
   | idleFrame
   /-- §5.1, §5.1.1: HEADERS on an idle stream the peer may not open (a
   server-initiated stream, or any idle stream when the receiver is the
   client). -/
   | idleHeaders
+/- RFC 9113 §6.4, verbatim:
+
+   RST_STREAM frames MUST NOT be sent for a stream in the "idle" state.
+   If a RST_STREAM frame identifying an idle stream is received, the
+   recipient MUST treat this as a connection error (Section 5.4.1) of
+   type PROTOCOL_ERROR.
+-/
+
   /-- §6.4: RST_STREAM on an idle stream. -/
   | rstStreamIdle
+/- RFC 9113 §5.1, verbatim:
+
+      An endpoint MUST NOT send any type of frame other than HEADERS,
+      RST_STREAM, or PRIORITY in this state.
+-/
+
   /-- §5.1: on a reserved (local) stream, a frame other than RST_STREAM,
   PRIORITY or WINDOW_UPDATE. -/
   | reservedLocalFrame
+/- RFC 9113 §5.1, verbatim:
+
+      An endpoint MUST NOT send any type of frame other than RST_STREAM,
+      WINDOW_UPDATE, or PRIORITY in this state.
+-/
+
   /-- §5.1: on a reserved (remote) stream, a frame other than HEADERS,
   RST_STREAM or PRIORITY. -/
   | reservedRemoteFrame
+/- RFC 9113 §5.1, verbatim:
+
+      If an endpoint receives additional frames, other than
+      WINDOW_UPDATE, PRIORITY, or RST_STREAM, for a stream that is in
+      this state, it MUST respond with a stream error (Section 5.4.2) of
+      type STREAM_CLOSED.
+-/
+
   /-- §5.1: on a half-closed (remote) stream, a frame other than
   WINDOW_UPDATE, PRIORITY or RST_STREAM: stream error STREAM_CLOSED. -/
   | halfClosedRemoteFrame
+/- RFC 9113 §5.1, verbatim:
+
+      An endpoint MUST NOT send frames other than PRIORITY on a closed
+      stream.  An endpoint MAY treat receipt of any other type of frame
+      on a closed stream as a connection error (Section 5.4.1) of type
+      STREAM_CLOSED, except as noted below.
+-/
+
   /-- §5.1: on a closed stream, a frame other than PRIORITY: MAY be a
   connection error of type STREAM_CLOSED (with the §5.1 exceptions). -/
   | closedFrame
+/- RFC 9113 §5.1, verbatim:
+
+   In the absence of more specific rules, implementations SHOULD treat
+   the receipt of a frame that is not expressly permitted in the
+   description of a state as a connection error (Section 5.4.1) of type
+   PROTOCOL_ERROR.  Note that PRIORITY can be sent and received in any
+   stream state.
+-/
+
   /-- §5.1: on a closed stream whose closing the peer is known to have
   processed, a frame other than PRIORITY: MAY be a connection error of type
   PROTOCOL_ERROR. -/
   | closedAfterPeerSaw
+/- RFC 9113 §6.1, verbatim:
+
+   DATA frames are subject to flow control and can only be sent when a
+   stream is in the "open" or "half-closed (remote)" state.  The entire
+   DATA frame payload is included in flow control, including the Pad
+   Length and Padding fields if present.  If a DATA frame is received
+   whose stream is not in the "open" or "half-closed (local)" state, the
+   recipient MUST respond with a stream error (Section 5.4.2) of type
+   STREAM_CLOSED.
+-/
+
   /-- §6.1: DATA on a stream that is not open or half-closed (local): stream
   error STREAM_CLOSED. -/
   | dataNotOpen
+/- RFC 9113 §5.1.2, verbatim:
+
+   Endpoints MUST NOT exceed the limit set by their peer.  An endpoint
+   that receives a HEADERS frame that causes its advertised concurrent
+   stream limit to be exceeded MUST treat this as a stream error
+   (Section 5.4.2) of type PROTOCOL_ERROR or REFUSED_STREAM.  The choice
+   of error code determines whether the endpoint wishes to enable
+   automatic retry (see Section 8.7 for details).
+-/
+
   /-- §5.1.2: a HEADERS frame that makes the receiver's advertised
   concurrent stream limit be exceeded: stream error PROTOCOL_ERROR or
   REFUSED_STREAM. -/
   | concurrencyExceeded
+/- RFC 9113 §8.4.1, verbatim:
+
+   PUSH_PROMISE frames MUST NOT be sent by the client.
+-/
+
   /-- §8.4: a server receiving PUSH_PROMISE. -/
   | pushToServer
+/- RFC 9113 §6.5.2, verbatim:
+
+   SETTINGS_ENABLE_PUSH (0x02):  This setting can be used to enable or
+      disable server push.  A server MUST NOT send a PUSH_PROMISE frame
+      if it receives this parameter set to a value of 0; see
+      Section 8.4.  A client that has both set this parameter to 0 and
+      had it acknowledged MUST treat the receipt of a PUSH_PROMISE frame
+      as a connection error (Section 5.4.1) of type PROTOCOL_ERROR.
+-/
+
   /-- §6.5.2, §6.6: PUSH_PROMISE after this endpoint set ENABLE_PUSH to 0
   and received the acknowledgement. -/
   | pushDisabled
+/- RFC 9113 §6.6, verbatim:
+
+   Since PUSH_PROMISE reserves a stream, ignoring a PUSH_PROMISE frame
+   causes the stream state to become indeterminate.  A receiver MUST
+   treat the receipt of a PUSH_PROMISE on a stream that is neither
+   "open" nor "half-closed (local)" as a connection error
+   (Section 5.4.1) of type PROTOCOL_ERROR.  However, an endpoint that
+   has sent RST_STREAM on the associated stream MUST handle PUSH_PROMISE
+   frames that might have been created before the RST_STREAM frame is
+   received and processed.
+-/
+
   /-- §6.6: PUSH_PROMISE on a stream that is neither open nor half-closed
   (local). -/
   | pushOnBadStream
+/- RFC 9113 §6.6, verbatim:
+
+   A receiver MUST treat the receipt of a PUSH_PROMISE that promises an
+   illegal stream identifier (Section 5.1.1) as a connection error
+   (Section 5.4.1) of type PROTOCOL_ERROR.  Note that an illegal stream
+   identifier is an identifier for a stream that is not currently in the
+   "idle" state.
+-/
+
   /-- §6.6, §5.1.1: PUSH_PROMISE promising an illegal stream identifier. -/
   | pushIllegalPromisedId
+/- RFC 9113 §6.5.2, verbatim:
+
+      The initial value of SETTINGS_ENABLE_PUSH is 1.  For a client,
+      this value indicates that it is willing to receive PUSH_PROMISE
+      frames.  For a server, this initial value has no effect, and is
+      equivalent to the value 0.  Any value other than 0 or 1 MUST be
+      treated as a connection error (Section 5.4.1) of type
+      PROTOCOL_ERROR.
+-/
+
   /-- §6.5.2: ENABLE_PUSH value other than 0 or 1. -/
   | enablePushValue
   /-- §6.5.2: a client receiving ENABLE_PUSH set to 1. -/
   | enablePushFromServer
+/- RFC 9113 §6.5.2, verbatim:
+
+      Values above the maximum flow-control window size of 2^31-1 MUST
+      be treated as a connection error (Section 5.4.1) of type
+      FLOW_CONTROL_ERROR.
+-/
+
   /-- §6.5.2: INITIAL_WINDOW_SIZE above 2^31-1: connection
   FLOW_CONTROL_ERROR. -/
   | initialWindowSizeValue
+/- RFC 9113 §6.5.2, verbatim:
+
+      The initial value is 2^14 (16,384) octets.  The value advertised
+      by an endpoint MUST be between this initial value and the maximum
+      allowed frame size (2^24-1 or 16,777,215 octets), inclusive.
+      Values outside this range MUST be treated as a connection error
+      (Section 5.4.1) of type PROTOCOL_ERROR.
+-/
+
   /-- §6.5.2: MAX_FRAME_SIZE outside 2^14 .. 2^24-1: connection
   PROTOCOL_ERROR. -/
   | maxFrameSizeValue
+/- RFC 9113 §6.9.2, verbatim:
+
+   An endpoint MUST treat a change to SETTINGS_INITIAL_WINDOW_SIZE that
+   causes any flow-control window to exceed the maximum size as a
+   connection error (Section 5.4.1) of type FLOW_CONTROL_ERROR.
+-/
+
   /-- §6.9.2: an INITIAL_WINDOW_SIZE change makes a flow-control window
   exceed 2^31-1: connection FLOW_CONTROL_ERROR. -/
   | initialWindowOverflow
+/- RFC 9113 §6.9, verbatim:
+
+   A receiver MUST treat the receipt of a WINDOW_UPDATE frame with a
+   flow-control window increment of 0 as a stream error (Section 5.4.2)
+   of type PROTOCOL_ERROR; errors on the connection flow-control window
+   MUST be treated as a connection error (Section 5.4.1).
+-/
+
   /-- §6.9: WINDOW_UPDATE increment of 0: stream PROTOCOL_ERROR, or
   connection error on stream 0. -/
   | zeroIncrement
+/- RFC 9113 §6.9.1, verbatim:
+
+   A sender MUST NOT allow a flow-control window to exceed 2^31-1
+   octets.  If a sender receives a WINDOW_UPDATE that causes a flow-
+   control window to exceed this maximum, it MUST terminate either the
+   stream or the connection, as appropriate.  For streams, the sender
+   sends a RST_STREAM with an error code of FLOW_CONTROL_ERROR; for the
+   connection, a GOAWAY frame with an error code of FLOW_CONTROL_ERROR
+   is sent.
+-/
+
   /-- §6.9.1: WINDOW_UPDATE makes a window exceed 2^31-1:
   FLOW_CONTROL_ERROR, stream or connection as appropriate. -/
   | windowOverflow
+/- RFC 9113 §5.2.1, verbatim:
+
+   3.  Flow control is directional with overall control provided by the
+       receiver.  A receiver MAY choose to set any window size that it
+       desires for each stream and for the entire connection.  A sender
+       MUST respect flow-control limits imposed by a receiver.  Clients,
+       servers, and intermediaries all independently advertise their
+       flow-control window as a receiver and abide by the flow-control
+       limits set by their peer when sending.
+-/
+/- RFC 9113 §7, verbatim:
+
+   FLOW_CONTROL_ERROR (0x03):  The endpoint detected that its peer
+      violated the flow-control protocol.
+-/
+
   /-- §5.2.1, §7: DATA exceeding the window the receiver advertised; the
   FLOW_CONTROL_ERROR code applies ("the endpoint detected that its peer
   violated the flow-control protocol"); §5.4: an endpoint "MAY use any
   applicable error code". -/
   | flowControlExceeded
+/- RFC 9113 §6.9, verbatim:
+
+   Flow control only applies to frames that are identified as being
+   subject to flow control.  Of the frame types defined in this
+   document, this includes only DATA frames.  Frames that are exempt
+   from flow control MUST be accepted and processed, unless the receiver
+   is unable to assign resources to handling the frame.  A receiver MAY
+   respond with a stream error (Section 5.4.2) or connection error
+   (Section 5.4.1) of type FLOW_CONTROL_ERROR if it is unable to accept
+   a frame.
+-/
+
   /-- §6.9: "A receiver MAY respond with a stream error or connection error
   of type FLOW_CONTROL_ERROR if it is unable to accept a frame" exempt from
   flow control, when it cannot assign resources to it. -/
   | cannotAssignResources
+/- RFC 9113 §4.3, verbatim:
+
+   Field block fragments can only be sent as the frame payload of
+   HEADERS, PUSH_PROMISE, or CONTINUATION frames because these frames
+   carry data that can modify the compression context maintained by a
+   receiver.  An endpoint receiving HEADERS, PUSH_PROMISE, or
+   CONTINUATION frames needs to reassemble field blocks and perform
+   decompression even if the frames are to be discarded.  A receiver
+   MUST terminate the connection with a connection error (Section 5.4.1)
+   of type COMPRESSION_ERROR if it does not decompress a field block.
+-/
+
   /-- §4.3: the field block does not decompress: connection
   COMPRESSION_ERROR. -/
   | fieldBlockDecode
+/- RFC 9113 §4.3.1, verbatim:
+
+   Once an endpoint acknowledges a change to SETTINGS_HEADER_TABLE_SIZE
+   that reduces the maximum below the current size of the dynamic table,
+   its HPACK encoder MUST start the next field block with a Dynamic
+   Table Size Update instruction that sets the dynamic table to a size
+   that is less than or equal to the reduced maximum; see Section 4.2 of
+   [COMPRESSION].  An endpoint MUST treat a field block that follows an
+   acknowledgment of the reduction to the maximum dynamic table size as
+   a connection error (Section 5.4.1) of type COMPRESSION_ERROR if it
+   does not start with a conformant Dynamic Table Size Update
+   instruction.
+-/
+
   /-- §4.3.1: the first field block after an acknowledged reduction of
   SETTINGS_HEADER_TABLE_SIZE does not start with a conformant Dynamic Table
   Size Update: connection COMPRESSION_ERROR. -/
   | missingTableSizeUpdate
+/- RFC 9113 §3.4, verbatim:
+
+   Clients and servers MUST treat an invalid connection preface as a
+   connection error (Section 5.4.1) of type PROTOCOL_ERROR.  A GOAWAY
+   frame (Section 6.8) MAY be omitted in this case, since an invalid
+   preface indicates that the peer is not using HTTP/2.
+-/
+
   /-- §3.4: invalid connection preface: connection PROTOCOL_ERROR. -/
   | invalidPreface
+/- RFC 9113 §5.1.1, verbatim:
+
+   The identifier of a newly established stream MUST be numerically
+   greater than all streams that the initiating endpoint has opened or
+   reserved.  This governs streams that are opened using a HEADERS frame
+   and streams that are reserved using PUSH_PROMISE.  An endpoint that
+   receives an unexpected stream identifier MUST respond with a
+   connection error (Section 5.4.1) of type PROTOCOL_ERROR.
+-/
+
   /-- §5.1.1: "An endpoint that receives an unexpected stream identifier MUST
   respond with a connection error (Section 5.4.1) of type PROTOCOL_ERROR":
   HEADERS on a skipped stream, whose identifier is below one its initiator
   has already used. -/
   | unexpectedStreamId
+/- RFC 9113 §6.5.3, verbatim:
+
+   If the sender of a SETTINGS frame does not receive an acknowledgment
+   within a reasonable amount of time, it MAY issue a connection error
+   (Section 5.4.1) of type SETTINGS_TIMEOUT.  In setting a timeout, some
+   allowance needs to be made for processing delays at the peer; a
+   timeout that is solely based on the round-trip time between endpoints
+   might result in spurious errors.
+-/
+
   /-- §6.5.3: "If the sender of a SETTINGS frame does not receive an
   acknowledgment within a reasonable amount of time, it MAY issue a
   connection error (Section 5.4.1) of type SETTINGS_TIMEOUT." -/
   | settingsTimeout
+/- RFC 9113 §6.5, verbatim:
+
+   The SETTINGS frame affects connection state.  A badly formed or
+   incomplete SETTINGS frame MUST be treated as a connection error
+   (Section 5.4.1) of type PROTOCOL_ERROR.
+-/
+
   /-- §6.5: an incomplete SETTINGS frame when the input ends. -/
   | incompleteSettings
   deriving DecidableEq, Repr
+
+/- RFC 9113 §5.4, verbatim:
+
+   If an endpoint detects multiple different errors, it MAY choose to
+   report any one of those errors.  If a frame causes a connection
+   error, that error MUST be reported.  Additionally, an endpoint MAY
+   use any applicable error code when it detects an error condition; a
+   generic error code (such as PROTOCOL_ERROR or INTERNAL_ERROR) can
+   always be used in place of more specific error codes.
+-/
 
 /-- A broken rule: which rule, the error's scope and code, and whether the
 RFC requires the error (MUST) or only allows it (MAY). -/
@@ -970,6 +1683,14 @@ open Violation
 
 /-! ## Field blocks and field compression (§4.3, §4.3.1) -/
 
+/- RFC 9113 §4.3, verbatim:
+
+   Each field block carries all of the compressed field lines of a
+   single field section.  Header sections also include control data
+   associated with the message in the form of pseudo-header fields
+   (Section 8.3) that use the same format as a field line.
+-/
+
 /-- The field block fragment a frame carries. -/
 def Frame.fragment : Frame → Option Bytes
   | .headers _ _ _ _ _ f => some f
@@ -984,90 +1705,34 @@ def Frame.endsBlock : Frame → Bool
   | .continuation _ eh _ => eh
   | _ => false
 
-/-- RFC 7541 §5.1: limits no integer read from `bs` reaches. These checks
-set no integer limit of their own; a receiver's implementation limits enter
-the framing rules as its own judgement (`Env.integerLimitExceeded` in the
-engine spec's `Framing`). -/
-def hpackIntLimits (n : Nat) (bs : Bytes) : Fictionet.Spec.Huffman.IntLimits :=
-  ⟨2 ^ n + 2 ^ (7 * bs.length), bs.length⟩
-
-/-- RFC 7541 §5.1 (referenced by §4.3.1): decode an HPACK integer with an
-`n`-bit prefix, using the Huffman spec's decoder. -/
-def hpackInt (n : Nat) (bs : Bytes) : Option (Nat × Bytes) :=
-  (Fictionet.Spec.Huffman.decodeInt (hpackIntLimits n bs) n bs).toOption
-
-/-- §4.3.1 (RFC 7541 §6.3): the block starts with a Dynamic Table Size Update
-(first three bits 001, a 5-bit prefix integer) that sets the table size to at
-most `limit`. -/
-def startsWithSizeUpdateAtMost (block : Bytes) (limit : Nat) : Bool :=
-  match block with
-  | b :: _ =>
-    b.toNat / 32 == 1 &&
-      (match hpackInt 5 block with
-       | some (v, _) => v ≤ limit
-       | none => false)
-  | [] => false
-
-/-- §4.3.1: the first octets of a field block not yet complete can still
-start a conformant Dynamic Table Size Update: no octets yet, or the 001 bit
-pattern followed by an integer that is either incomplete or at most
-`limit`. -/
-def sizeUpdatePrefixOk (block : Bytes) (limit : Nat) : Bool :=
-  match block with
-  | b :: _ =>
-    b.toNat / 32 == 1 &&
-      (match hpackInt 5 block with
-       | some (v, _) => v ≤ limit
-       | none => true)
-  | [] => true
-
-/-- §4.3.1 (RFC 7541 §4.2, §6.3): the sizes set by the Dynamic Table Size
-Update instructions at the start of a field block, in order. Each instruction
-takes at least one octet, so `fuel` = the block length reads them all. -/
-def leadingSizeUpdates : Nat → Bytes → List Nat
-  | 0, _ => []
-  | _ + 1, [] => []
-  | fuel + 1, b :: rest =>
-    if b.toNat / 32 == 1 then
-      match hpackInt 5 (b :: rest) with
-      | some (v, rest') => v :: leadingSizeUpdates fuel rest'
-      | none => []
-    else []
-
-
-/-! ### RFC 7541 decoding -/
-
-/-- RFC 7541 Appendix A: ASCII octets used by the fixed HPACK static table. Field names and values
-on the wire remain arbitrary octet strings. -/
-abbrev hpackText := Hpack.ascii
-
-/-- RFC 7541 Appendix A, in its specified index order. -/
-abbrev hpackStaticTable := Hpack.staticTable.map (fun f => (f.name, f.value))
-
-/-- RFC 7541 Section 5.2: Huffman string decoding (Appendix B code, padding
-and EOS rules), using the Huffman spec's decoder. -/
-def hpackHuffmanDecode (encoded : Bytes) : Option Bytes :=
-  (Fictionet.Spec.Huffman.decodeHuffman encoded).toOption
-
-/-- RFC 7541 Section 5.2: a string literal, using the Huffman spec's decoder.
-The decoded bytes, rather than the encoded length, determine dynamic table
-occupancy. Lengths beyond the available input and truncated integers fail. -/
-def hpackString (encoded : Bytes) : Option (Bytes × Bytes) :=
-  (Fictionet.Spec.Huffman.decodeString (hpackIntLimits 7 encoded) encoded).toOption
-
-/-- A decoded field preserves its octet name and value and the never-indexed
-instruction required when an intermediary forwards it (RFC 7541 Section
-6.2.3). The decoded list retains representation order and duplicates. -/
-abbrev HpackField := Hpack.Decoded
-
-
 /-! ## The connection preface (§3.4) -/
+
+/- RFC 9113 §3.4, verbatim:
+
+   That is, the connection preface starts with the string "PRI *
+   HTTP/2.0\r\n\r\nSM\r\n\r\n".  This sequence MUST be followed by a
+   SETTINGS frame (Section 6.5), which MAY be empty.  The client sends
+   the client connection preface as the first application data octets of
+   a connection.
+-/
 
 /-- §3.4: the 24 octets "PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n". -/
 def clientMagic : Bytes :=
   [0x50, 0x52, 0x49, 0x20, 0x2a, 0x20, 0x48, 0x54, 0x54, 0x50, 0x2f, 0x32,
    0x2e, 0x30, 0x0d, 0x0a, 0x0d, 0x0a, 0x53, 0x4d, 0x0d, 0x0a, 0x0d, 0x0a]
 
+
+/- RFC 9113 §4.2, verbatim:
+
+   An endpoint MUST send an error code of FRAME_SIZE_ERROR if a frame
+   exceeds the size defined in SETTINGS_MAX_FRAME_SIZE, exceeds any
+   limit defined for the frame type, or is too small to contain
+   mandatory frame data.  A frame size error in a frame that could alter
+   the state of the entire connection MUST be treated as a connection
+   error (Section 5.4.1); this includes any frame carrying a field block
+   (Section 4.3) (that is, HEADERS, PUSH_PROMISE, and CONTINUATION), a
+   SETTINGS frame, and any frame with a stream identifier of 0.
+-/
 
 /-- §4.2: "A frame size error in a frame that could alter the state of the
 entire connection MUST be treated as a connection error; this includes any
@@ -1098,6 +1763,18 @@ def FrameHeader.ack (h : FrameHeader) : Bool := bit h.flags 0
 not empty). -/
 def padLengthOf (p : Bytes) : Nat := (p.headD 0).toNat
 
+/- RFC 9113 §6.1, verbatim:
+
+   Pad Length:  An 8-bit field containing the length of the frame
+      padding in units of octets.  This field is conditional and is only
+      present if the PADDED flag is set.
+
+   The total number of padding octets is determined by the value of the
+   Pad Length field.  If the length of the padding is the length of the
+   frame payload or greater, the recipient MUST treat this as a
+   connection error (Section 5.4.1) of type PROTOCOL_ERROR.
+-/
+
 /-- §6.1, §6.2, §6.6: the padding checks for a padded frame with `fixed`
 octets of mandatory fields after the Pad Length field. -/
 def padViolations (t : FrameType) (s : Nat) (padded : Bool) (fixed : Nat) (p : Bytes) :
@@ -1113,6 +1790,18 @@ def padViolations (t : FrameType) (s : Nat) (padded : Bool) (fixed : Nat) (p : B
       else [mayConn .nonZeroPadding .protocolError]
   else if l < fixed then [sizeViolation .tooSmall t s]
   else []
+
+/- RFC 9113 §4.2, verbatim:
+
+   An endpoint MUST send an error code of FRAME_SIZE_ERROR if a frame
+   exceeds the size defined in SETTINGS_MAX_FRAME_SIZE, exceeds any
+   limit defined for the frame type, or is too small to contain
+   mandatory frame data.  A frame size error in a frame that could alter
+   the state of the entire connection MUST be treated as a connection
+   error (Section 5.4.1); this includes any frame carrying a field block
+   (Section 4.3) (that is, HEADERS, PUSH_PROMISE, and CONTINUATION), a
+   SETTINGS frame, and any frame with a stream identifier of 0.
+-/
 
 /-- §4.2, §6: the violations that depend only on the payload's size and
 layout. -/
@@ -1148,6 +1837,13 @@ def splitPadded (padded : Bool) (p : Bytes) : Bytes × Option Bytes :=
     (body.take (body.length - padLen), some (body.drop (body.length - padLen)))
   else (p, none)
 
+/- RFC 9113 §6.3, verbatim:
+
+   Exclusive:  A single-bit flag.
+
+   Weight:  An unsigned 8-bit integer.
+-/
+
 /-- §6.2, §6.3: decode the 5 priority octets. -/
 def decodePriority (bs : Bytes) : Priority :=
   let v := beNat (bs.take 4)
@@ -1158,6 +1854,18 @@ def decodeSettings : Bytes → List Setting
   | i0 :: i1 :: v0 :: v1 :: v2 :: v3 :: rest =>
     ⟨beNat [i0, i1], beNat [v0, v1, v2, v3]⟩ :: decodeSettings rest
   | _ => []
+
+/- RFC 9113 §4.1, verbatim:
+
+      Flags are assigned semantics specific to the indicated frame type.
+      Unused flags are those that have no defined semantics for a
+      particular frame type.  Unused flags MUST be ignored on receipt
+      and MUST be left unset (0x00) when sending.
+
+   Reserved:  A reserved 1-bit field.  The semantics of this bit are
+      undefined, and the bit MUST remain unset (0x00) when sending and
+      MUST be ignored when receiving.
+-/
 
 /-- §6: the meaning of a frame whose payload has the layout of its type.
 Reserved bits and unused flags are ignored (§4.1). -/
@@ -1190,6 +1898,51 @@ valid. -/
 def decodeFrame (h : FrameHeader) (p : Bytes) : Option Frame :=
   if structurallyValid h p then some (decodeBody h p) else none
 
+/- RFC 9113 §6.1, verbatim:
+
+   DATA frames MUST be associated with a stream.  If a DATA frame is
+   received whose Stream Identifier field is 0x00, the recipient MUST
+   respond with a connection error (Section 5.4.1) of type
+   PROTOCOL_ERROR.
+-/
+/- RFC 9113 §6.2, verbatim:
+
+   HEADERS frames MUST be associated with a stream.  If a HEADERS frame
+   is received whose Stream Identifier field is 0x00, the recipient MUST
+   respond with a connection error (Section 5.4.1) of type
+   PROTOCOL_ERROR.
+-/
+/- RFC 9113 §6.3, verbatim:
+
+   The PRIORITY frame always identifies a stream.  If a PRIORITY frame
+   is received with a stream identifier of 0x00, the recipient MUST
+   respond with a connection error (Section 5.4.1) of type
+   PROTOCOL_ERROR.
+-/
+/- RFC 9113 §6.4, verbatim:
+
+   RST_STREAM frames MUST be associated with a stream.  If a RST_STREAM
+   frame is received with a stream identifier of 0x00, the recipient
+   MUST treat this as a connection error (Section 5.4.1) of type
+   PROTOCOL_ERROR.
+-/
+/- RFC 9113 §6.6, verbatim:
+
+   PUSH_PROMISE frames MUST only be sent on a peer-initiated stream that
+   is in either the "open" or "half-closed (remote)" state.  The stream
+   identifier of a PUSH_PROMISE frame indicates the stream it is
+   associated with.  If the Stream Identifier field specifies the value
+   0x00, a recipient MUST respond with a connection error
+   (Section 5.4.1) of type PROTOCOL_ERROR.
+-/
+/- RFC 9113 §6.10, verbatim:
+
+   CONTINUATION frames MUST be associated with a stream.  If a
+   CONTINUATION frame is received with a Stream Identifier field of
+   0x00, the recipient MUST respond with a connection error
+   (Section 5.4.1) of type PROTOCOL_ERROR.
+-/
+
 /-- §6.1 to §6.10: the stream identifier rules. -/
 def streamIdViolations (h : FrameHeader) : List Violation :=
   match FrameType.ofNat h.type with
@@ -1198,6 +1951,32 @@ def streamIdViolations (h : FrameHeader) : List Violation :=
   | .settings | .ping | .goaway =>
     if h.streamId != 0 then [conn .streamIdNonZero .protocolError] else []
   | .windowUpdate | .unknown _ => []
+/- RFC 9113 §6.5.2, verbatim:
+
+   SETTINGS_ENABLE_PUSH (0x02):  This setting can be used to enable or
+      disable server push.  A server MUST NOT send a PUSH_PROMISE frame
+      if it receives this parameter set to a value of 0; see
+      Section 8.4.  A client that has both set this parameter to 0 and
+      had it acknowledged MUST treat the receipt of a PUSH_PROMISE frame
+      as a connection error (Section 5.4.1) of type PROTOCOL_ERROR.
+
+      A server MUST NOT explicitly set this value to 1.  A server MAY
+      choose to omit this setting when it sends a SETTINGS frame, but if
+      a server does include a value, it MUST be 0.  A client MUST treat
+      receipt of a SETTINGS frame with SETTINGS_ENABLE_PUSH set to 1 as
+      a connection error (Section 5.4.1) of type PROTOCOL_ERROR.
+
+      Values above the maximum flow-control window size of 2^31-1 MUST
+      be treated as a connection error (Section 5.4.1) of type
+      FLOW_CONTROL_ERROR.
+
+      The initial value is 2^14 (16,384) octets.  The value advertised
+      by an endpoint MUST be between this initial value and the maximum
+      allowed frame size (2^24-1 or 16,777,215 octets), inclusive.
+      Values outside this range MUST be treated as a connection error
+      (Section 5.4.1) of type PROTOCOL_ERROR.
+-/
+
 /-- §6.5.2: the value rules of each setting received by an endpoint with
 role `role`. -/
 def settingValueViolations (role : Role) (p : Setting) : List Violation :=
@@ -1218,16 +1997,63 @@ def settingValueViolations (role : Role) (p : Setting) : List Violation :=
 
 /-- The send rules, one constructor per rule. -/
 inductive SendRule where
+/- RFC 9113 §5.4.1, verbatim:
+
+   An endpoint that encounters a connection error SHOULD first send a
+   GOAWAY frame (Section 6.8) with the stream identifier of the last
+   stream that it successfully received from its peer.  The GOAWAY frame
+   includes an error code (Section 7) that indicates why the connection
+   is terminating.  After sending the GOAWAY frame for an error
+   condition, the endpoint MUST close the TCP connection.
+-/
+
   /-- §5.4.1: the connection is closed. -/
   | connectionClosed
+/- RFC 9113 §4.1, verbatim:
+
+   Length:  The length of the frame payload expressed as an unsigned
+      24-bit integer in units of octets.  Values greater than 2^14
+      (16,384) MUST NOT be sent unless the receiver has set a larger
+      value for SETTINGS_MAX_FRAME_SIZE.
+-/
+
   /-- §4.1, §4.2: payload larger than the peer's SETTINGS_MAX_FRAME_SIZE (or
   than 24 bits). -/
   | frameTooLarge
   /-- §5.1.1, §6.2, §6.3, §6.6, §6.8: a stream identifier field wider than 31
   bits. -/
   | streamIdRange
+/- RFC 9113 §6.1, verbatim:
+
+   Pad Length:  An 8-bit field containing the length of the frame
+      padding in units of octets.  This field is conditional and is only
+      present if the PADDED flag is set.
+-/
+
   /-- §6.1, §6.2, §6.6: Pad Length is 8 bits: at most 255 padding octets. -/
   | padLengthRange
+/- RFC 9113 §6.1, verbatim:
+
+   Padding:  Padding octets that contain no application semantic value.
+      Padding octets MUST be set to zero when sending.  A receiver is
+      not obligated to verify padding but MAY treat non-zero padding as
+      a connection error (Section 5.4.1) of type PROTOCOL_ERROR.
+-/
+/- RFC 9113 §6.2, verbatim:
+
+   Padding:  Padding octets that contain no application semantic value.
+      Padding octets MUST be set to zero when sending.  A receiver is
+      not obligated to verify padding but MAY treat non-zero padding as
+      a connection error (Section 5.4.1) of type PROTOCOL_ERROR.
+-/
+/- RFC 9113 §6.6, verbatim:
+
+   Padding:  Padding octets that contain no application semantic value.
+      Padding octets MUST be set to zero when sending.  A receiver is
+      not obligated to verify padding but MAY treat non-zero padding as
+      a connection error (Section 5.4.1) of type PROTOCOL_ERROR.
+-/
+
   /-- §6.1, §6.2, §6.6: "Padding octets MUST be set to zero when sending." -/
   | paddingNotZero
   /-- §6.2, §6.3: Weight is an unsigned 8-bit integer. -/
@@ -1235,30 +2061,132 @@ inductive SendRule where
   /-- Stream identifier 0 on a frame that must be associated with a stream
   (§6.1, §6.2, §6.3, §6.4, §6.6, §6.10). -/
   | streamIdZero
+/- RFC 9113 §4.3, verbatim:
+
+   Each field block is processed as a discrete unit.  Field blocks MUST
+   be transmitted as a contiguous sequence of frames, with no
+   interleaved frames of any other type or from any other stream.  The
+   last frame in a sequence of HEADERS or CONTINUATION frames has the
+   END_HEADERS flag set.  The last frame in a sequence of PUSH_PROMISE
+   or CONTINUATION frames has the END_HEADERS flag set.  This allows a
+   field block to be logically equivalent to a single frame.
+-/
+
   /-- §4.3: a frame other than CONTINUATION on the same stream inside a
   field block, or CONTINUATION outside one. -/
   | fieldBlockOrder
+/- RFC 9113 §5.1, verbatim:
+
+      An endpoint MUST NOT send frames other than PRIORITY on a closed
+      stream.  An endpoint MAY treat receipt of any other type of frame
+      on a closed stream as a connection error (Section 5.4.1) of type
+      STREAM_CLOSED, except as noted below.
+-/
+
   /-- §5.1: a frame type the stream's state does not allow sending. -/
   | stateForbids
+/- RFC 9113 §5.1.1, verbatim:
+
+   The identifier of a newly established stream MUST be numerically
+   greater than all streams that the initiating endpoint has opened or
+   reserved.  This governs streams that are opened using a HEADERS frame
+   and streams that are reserved using PUSH_PROMISE.  An endpoint that
+   receives an unexpected stream identifier MUST respond with a
+   connection error (Section 5.4.1) of type PROTOCOL_ERROR.
+-/
+
   /-- §5.1, §5.1.1: HEADERS on an idle stream other than a new client stream
   sent by the client (odd identifier, §5.1.1). -/
   | badNewStream
+/- RFC 9113 §6.8, verbatim:
+
+   Once the GOAWAY is sent, the sender will ignore frames sent on
+   streams initiated by the receiver if the stream has an identifier
+   higher than the included last stream identifier.  Receivers of a
+   GOAWAY frame MUST NOT open additional streams on the connection,
+   although a new connection can be established for new streams.
+-/
+
   /-- §6.8: opening a stream after receiving GOAWAY. -/
   | afterGoaway
+/- RFC 9113 §5.1.2, verbatim:
+
+   Endpoints MUST NOT exceed the limit set by their peer.  An endpoint
+   that receives a HEADERS frame that causes its advertised concurrent
+   stream limit to be exceeded MUST treat this as a stream error
+   (Section 5.4.2) of type PROTOCOL_ERROR or REFUSED_STREAM.  The choice
+   of error code determines whether the endpoint wishes to enable
+   automatic retry (see Section 8.7 for details).
+-/
+
   /-- §5.1.2: "Endpoints MUST NOT exceed the limit set by their peer." -/
   | concurrencyLimit
+/- RFC 9113 §6.9.1, verbatim:
+
+   Two flow-control windows are applicable: the stream flow-control
+   window and the connection flow-control window.  The sender MUST NOT
+   send a flow-controlled frame with a length that exceeds the space
+   available in either of the flow-control windows advertised by the
+   receiver.  Frames with zero length with the END_STREAM flag set (that
+   is, an empty DATA frame) MAY be sent if there is no available space
+   in either flow-control window.
+-/
+
   /-- §6.9.1: a flow-controlled frame longer than the space in either send
   window (except an empty DATA frame with END_STREAM). -/
   | flowControl
+/- RFC 9113 §8.4.1, verbatim:
+
+   PUSH_PROMISE frames MUST NOT be sent by the client.
+-/
+
   /-- §6.6, §8.4: PUSH_PROMISE from a client. -/
   | pushFromClient
+/- RFC 9113 §6.6, verbatim:
+
+   PUSH_PROMISE MUST NOT be sent if the SETTINGS_ENABLE_PUSH setting of
+   the peer endpoint is set to 0.  An endpoint that has set this setting
+   and has received acknowledgment MUST treat the receipt of a
+   PUSH_PROMISE frame as a connection error (Section 5.4.1) of type
+   PROTOCOL_ERROR.
+-/
+
   /-- §6.5.2, §6.6: PUSH_PROMISE when the peer set ENABLE_PUSH to 0. -/
   | pushDisabled
+/- RFC 9113 §6.6, verbatim:
+
+   PUSH_PROMISE frames MUST only be sent on a peer-initiated stream that
+   is in either the "open" or "half-closed (remote)" state.  The stream
+   identifier of a PUSH_PROMISE frame indicates the stream it is
+   associated with.  If the Stream Identifier field specifies the value
+   0x00, a recipient MUST respond with a connection error
+   (Section 5.4.1) of type PROTOCOL_ERROR.
+-/
+
   /-- §6.6: PUSH_PROMISE on a stream that is not a peer-initiated stream in
   open or half-closed (remote). -/
   | pushBadStream
+/- RFC 9113 §6.6, verbatim:
+
+   Promised Stream ID:  An unsigned 31-bit integer that identifies the
+      stream that is reserved by the PUSH_PROMISE.  The promised stream
+      identifier MUST be a valid choice for the next stream sent by the
+      sender (see "new stream identifier" in Section 5.1.1).
+-/
+
   /-- §6.6, §5.1.1: the Promised Stream ID is not an idle server stream. -/
   | pushBadPromisedId
+/- RFC 9113 §6.5, verbatim:
+
+   ACK (0x01):  When set, the ACK flag indicates that this frame
+      acknowledges receipt and application of the peer's SETTINGS frame.
+      When this bit is set, the frame payload of the SETTINGS frame MUST
+      be empty.  Receipt of a SETTINGS frame with the ACK flag set and a
+      length field value other than 0 MUST be treated as a connection
+      error (Section 5.4.1) of type FRAME_SIZE_ERROR.  For more
+      information, see Section 6.5.3 ("Settings Synchronization").
+-/
+
   /-- §6.5: SETTINGS with ACK and a nonempty payload, or an ACK with no
   SETTINGS frame to acknowledge. -/
   | settingsAck
@@ -1268,50 +2196,125 @@ inductive SendRule where
   /-- §6.5.2: a setting value the receiver must reject (ENABLE_PUSH not 0 or
   1, INITIAL_WINDOW_SIZE above 2^31-1, MAX_FRAME_SIZE out of range). -/
   | settingValue
+/- RFC 9113 §6.5.2, verbatim:
+
+      A server MUST NOT explicitly set this value to 1.  A server MAY
+      choose to omit this setting when it sends a SETTINGS frame, but if
+      a server does include a value, it MUST be 0.  A client MUST treat
+      receipt of a SETTINGS frame with SETTINGS_ENABLE_PUSH set to 1 as
+      a connection error (Section 5.4.1) of type PROTOCOL_ERROR.
+-/
+
   /-- §6.5.2: "A server MUST NOT explicitly set this value to 1." -/
   | serverEnablePush
   /-- §6.7: PING payload other than 8 octets. -/
   | pingLength
+/- RFC 9113 §6.7, verbatim:
+
+   Receivers of a PING frame that does not include an ACK flag MUST send
+   a PING frame with the ACK flag set in response, with an identical
+   frame payload.  PING responses SHOULD be given higher priority than
+   any other frame.
+-/
+
   /-- §6.7: a PING with ACK that does not answer a received PING with the
   identical payload. -/
   | pingAck
+/- RFC 9113 §6.8, verbatim:
+
+   An endpoint MAY send multiple GOAWAY frames if circumstances change.
+   For instance, an endpoint that sends GOAWAY with NO_ERROR during
+   graceful shutdown could subsequently encounter a condition that
+   requires immediate termination of the connection.  The last stream
+   identifier from the last GOAWAY frame received indicates which
+   streams could have been acted upon.  Endpoints MUST NOT increase the
+   value they send in the last stream identifier, since the peers might
+   already have retried unprocessed requests on another connection.
+-/
+
   /-- §6.8: "Endpoints MUST NOT increase the value they send in the last
   stream identifier." -/
   | goawayIncrease
   /-- §7: an error code wider than 32 bits. -/
   | errorCodeRange
+/- RFC 9113 §6.9, verbatim:
+
+   The Length, Type, Unused Flag(s), Reserved, and Stream Identifier
+   fields are described in Section 4.  The frame payload of a
+   WINDOW_UPDATE frame is one reserved bit plus an unsigned 31-bit
+   integer indicating the number of octets that the sender can transmit
+   in addition to the existing flow-control window.  The legal range for
+   the increment to the flow-control window is 1 to 2^31-1
+   (2,147,483,647) octets.
+-/
+
   /-- §6.9: increment outside 1 .. 2^31-1. -/
   | incrementRange
   /-- §4.1, §5.5: a frame of unknown type whose type code is a defined one,
   or whose fields are wider than 8 bits. -/
   | unknownRange
-  /-- §4.3.1: the first field block after an acknowledged table size
-  reduction does not start with a conformant Dynamic Table Size Update. -/
-  | missingTableSizeUpdate
-  /-- §4.3.1: a Dynamic Table Size Update declaring a size above the peer's
-  SETTINGS_HEADER_TABLE_SIZE in effect ("The HPACK encoder at that endpoint
-  can set the dynamic table to any size up to the maximum value set by the
-  decoder"). -/
-  | tableSizeAboveMax
+/- RFC 9113 §3.4, verbatim:
+
+   The server connection preface consists of a potentially empty
+   SETTINGS frame (Section 6.5) that MUST be the first frame the server
+   sends in the HTTP/2 connection.
+-/
+/- RFC 9113 §6.5, verbatim:
+
+   A SETTINGS frame MUST be sent by both endpoints at the start of a
+   connection and MAY be sent at any other time by either endpoint over
+   the lifetime of the connection.  Implementations MUST support all of
+   the settings defined by this specification.
+-/
+
   /-- §3.4, §6.5: the first frame an endpoint sends is not a SETTINGS frame
   without ACK ("This sequence MUST be followed by a SETTINGS frame"; the
   server's SETTINGS "MUST be the first frame the server sends"; "A SETTINGS
   frame MUST be sent by both endpoints at the start of a connection"). -/
   | prefaceFirst
+/- RFC 9113 §6.5.3, verbatim:
+
+   The values in the SETTINGS frame MUST be processed in the order they
+   appear, with no other frame processing between values.  Unsupported
+   settings MUST be ignored.  Once all values have been processed, the
+   recipient MUST immediately emit a SETTINGS frame with the ACK flag
+   set.  Upon receiving a SETTINGS frame with the ACK flag set, the
+   sender of the altered settings can rely on the values from the oldest
+   unacknowledged SETTINGS frame having been applied.
+-/
+
   /-- §6.5.3: "Once all values have been processed, the recipient MUST
   immediately emit a SETTINGS frame with the ACK flag set": another frame
   while an acknowledgement is owed. -/
   | settingsAckNotImmediate
+/- RFC 9113 §6.8, verbatim:
+
+   There is an inherent race condition between an endpoint starting new
+   streams and the remote peer sending a GOAWAY frame.  To deal with
+   this case, the GOAWAY contains the stream identifier of the last
+   peer-initiated stream that was or might be processed on the sending
+   endpoint in this connection.  For instance, if the server sends a
+   GOAWAY frame, the identified stream is the highest-numbered stream
+   initiated by the client.
+-/
+
   /-- §6.8: "The last stream identifier in the GOAWAY frame contains the
   highest-numbered stream identifier for which the sender of the GOAWAY frame
   might have taken some action on": a value below a peer stream this
   endpoint has actually processed at the application layer. -/
   | goawayBelowProcessed
+/- RFC 9113 §8.7, verbatim:
+
+   A server MUST NOT indicate that a stream has not been processed
+   unless it can guarantee that fact.  If frames that are on a stream
+   are passed to the application layer for any stream, then
+   REFUSED_STREAM MUST NOT be used for that stream, and a GOAWAY frame
+   MUST include a stream identifier that is greater than or equal to the
+   given stream identifier.
+-/
+
   /-- §7: REFUSED_STREAM means no application processing has occurred. -/
   | refusedAfterProcessing
-  /-- §4.3.1 and RFC 7541 §4.2: an encoder coalesces size changes into at
-  most two updates, signaling the smallest and final capacities. -/
-  | tableSizeUpdateOrder
   deriving DecidableEq, Repr
 
 /-- §6.1, §6.2, §6.6: padding rules on a frame to send. -/
@@ -1340,11 +2343,26 @@ def settingSendViolations (role : Role) (p : Setting) : List SendRule :=
    | _ => [])
 
 
+/- RFC 9113 §6.5, verbatim:
+
+   The SETTINGS frame affects connection state.  A badly formed or
+   incomplete SETTINGS frame MUST be treated as a connection error
+   (Section 5.4.1) of type PROTOCOL_ERROR.
+-/
+
 /-- §4.1, §6.5: a partial frame is not an error while more input can arrive.
 At end of input, a frame identifiable as SETTINGS must not be incomplete.
 Four octets suffice to identify its type even if its header is truncated. -/
 def incompleteSettings (trailing : Bytes) : Bool :=
   (splitFrame trailing).isNone && trailing.length ≥ 4 && trailing[3]? == some 4
+
+/- RFC 9113 §6.7, verbatim:
+
+   Receivers of a PING frame that does not include an ACK flag MUST send
+   a PING frame with the ACK flag set in response, with an identical
+   frame payload.  PING responses SHOULD be given higher priority than
+   any other frame.
+-/
 
 /-- §6.7: a PING without ACK, which owes a reply. -/
 def Frame.owesPingReply : Frame → Bool
@@ -1356,6 +2374,17 @@ def Frame.isPingReply : Frame → Bool
   | .ping true _ => true
   | _ => false
 
+/- RFC 9113 §6.5.3, verbatim:
+
+   The values in the SETTINGS frame MUST be processed in the order they
+   appear, with no other frame processing between values.  Unsupported
+   settings MUST be ignored.  Once all values have been processed, the
+   recipient MUST immediately emit a SETTINGS frame with the ACK flag
+   set.  Upon receiving a SETTINGS frame with the ACK flag set, the
+   sender of the altered settings can rely on the values from the oldest
+   unacknowledged SETTINGS frame having been applied.
+-/
+
 /-- §6.5.3: a SETTINGS frame without ACK, which owes an acknowledgement. -/
 def Frame.owesSettingsAck : Frame → Bool
   | .settings false _ => true
@@ -1366,16 +2395,13 @@ def Frame.isSettingsAck : Frame → Bool
   | .settings true _ => true
   | _ => false
 
-/-! ## Interface
+/-! ## Receiving frames (§4.1, §4.2, §5.4, §6)
 
-The frame codec as the HTTP/2 engine uses it. Below it is the TCP byte stream
-after the connection preface's client magic; above it is the engine, which
-keeps the connection state and applies every rule that depends on it
-(stream states, field block contiguity, windows, SETTINGS values). The codec
-reads one frame off the front of the received octets and writes one frame.
-It keeps no state between frames. -/
-
-namespace Interface
+What a receiver may report for the octets at the front of what it has received
+on the connection: a need for more octets, one complete frame with its meaning
+or a violation, or a frame rejected from its 9-octet header alone. The rules
+that depend on the connection state (stream states, field block contiguity,
+windows, SETTINGS values) are in `Http2Connection`. -/
 
 /-- The violations a reader may report for the complete frame with header `h`
 and payload `p` when the receiver's SETTINGS_MAX_FRAME_SIZE is `m`: a frame
@@ -1384,6 +2410,18 @@ depend only on the frame (`structuralViolations`). -/
 def frameViolations (m : Nat) (h : FrameHeader) (p : Bytes) : List Violation :=
   (if m < h.length then [sizeViolation .exceedsMaxFrameSize (FrameType.ofNat h.type) h.streamId]
    else []) ++ structuralViolations h p
+
+/- RFC 9113 §4.2, verbatim:
+
+   An endpoint MUST send an error code of FRAME_SIZE_ERROR if a frame
+   exceeds the size defined in SETTINGS_MAX_FRAME_SIZE, exceeds any
+   limit defined for the frame type, or is too small to contain
+   mandatory frame data.  A frame size error in a frame that could alter
+   the state of the entire connection MUST be treated as a connection
+   error (Section 5.4.1); this includes any frame carrying a field block
+   (Section 4.3) (that is, HEADERS, PUSH_PROMISE, and CONTINUATION), a
+   SETTINGS frame, and any frame with a stream identifier of 0.
+-/
 
 /-- §4.2, §5.4, §6: what a reader may report for a complete frame. Its meaning
 (`decodeFrame`), when the frame is within `m` and has the layout of its type.
@@ -1473,6 +2511,18 @@ inductive ReadResult where
   | frame (h : FrameHeader) (p : Bytes) (decoded : Except Violation Frame) (rest : Bytes)
   | early (h : FrameHeader) (v : Violation)
 
+/- RFC 9113 §5.2.2, verbatim:
+
+   Even with full awareness of the current bandwidth * delay product,
+   implementation of flow control can be difficult.  Endpoints MUST read
+   and process HTTP/2 frames from the TCP receive buffer as soon as data
+   is available.  Failure to read promptly could lead to a deadlock when
+   critical frames, such as WINDOW_UPDATE, are not read and acted upon.
+   Reading frames promptly does not expose endpoints to resource
+   exhaustion attacks, as HTTP/2 flow control limits resource
+   commitments.
+-/
+
 /-- §4.1, §4.2: the reader may wait while no complete frame starts the octets
 (`splitFrame`), and must not once one does; a complete frame is split off and
 decoded as `DecodeAllowed` permits. Once the 9-octet header is read, a frame
@@ -1486,46 +2536,23 @@ def ReadAllowed (m : Nat) (bs : Bytes) : ReadResult → Prop
       (v.scope ≠ .connection →
         ∀ w ∈ headerViolations m h, w.mandatory = true → w.scope ≠ .connection)
 
-/-- The codec (Rust `http2`):
-* `read m bs`: a `FrameParser` for the receiver's SETTINGS_MAX_FRAME_SIZE `m`,
-  given the received octets: the frame it reports, or `more` while it is not
-  full.
-* `write f`: `Frame::emitter` emitted to the end, or `none` when it refuses a
-  frame with a field out of range. -/
-structure Codec where
-  read : Nat → Bytes → ReadResult
-  write : Frame → Option Bytes
-
-/-- What a frame codec must prove: every read is one `ReadAllowed` permits, every
-frame written is `encode f` (§4.1, §6: reserved bits and unused flags unset),
-and every frame that `decodeFrame` gives back from its own encoding, with
-header fields in range, is written. -/
-structure Obligations (c : Codec) : Prop where
-  read : ∀ m bs, ReadAllowed m bs (c.read m bs)
-  writeSound : ∀ f bs, c.write f = some bs → bs = encode f
-  writeComplete : ∀ f, f.header.inRange = true → decodeFrame f.header f.payload = some f →
-    (c.write f).isSome = true
-
 /-- §6.3: a PRIORITY frame of four octets on stream 3 has exactly one violation,
 the stream error FRAME_SIZE_ERROR. -/
 example : frameViolations minMaxFrameSize ⟨4, 2, 0, false, 3⟩ [0, 0, 0, 0] =
     [⟨.priorityLength, .stream 3, .frameSizeError, true⟩] := by decide +kernel
 
-/-- §6.5: a codec that meets the obligations reads an empty SETTINGS frame as
-that frame, with nothing left. -/
-example (c : Codec) (h : Obligations c) :
-    c.read minMaxFrameSize (encode (.settings false [])) =
-      .frame ⟨0, 4, 0, false, 0⟩ [] (.ok (.settings false [])) [] := by
+/-- §4.1, §6.5: an empty SETTINGS frame is a complete frame, so the only
+report allowed on its octets is that frame, with nothing left. -/
+example (r : ReadResult) (h : ReadAllowed minMaxFrameSize (encode (.settings false [])) r) :
+    r = .frame ⟨0, 4, 0, false, 0⟩ [] (.ok (.settings false [])) [] := by
   have hs : splitFrame (encode (.settings false [])) = some (⟨0, 4, 0, false, 0⟩, [], []) := by
     decide +kernel
   have hd : decodeFrame ⟨0, 4, 0, false, 0⟩ [] = some (.settings false []) := by decide +kernel
   have hv : frameViolations minMaxFrameSize ⟨0, 4, 0, false, 0⟩ [] = [] := by decide +kernel
-  have hr := h.read minMaxFrameSize (encode (.settings false []))
-  generalize c.read minMaxFrameSize (encode (.settings false [])) = r at hr ⊢
   cases r with
-  | more => simp [ReadAllowed, hs] at hr
+  | more => simp [ReadAllowed, hs] at h
   | frame h' p d rest =>
-    obtain ⟨hsplit, hdec⟩ := hr
+    obtain ⟨hsplit, hdec⟩ := h
     rw [hs] at hsplit
     simp only [Option.some.injEq, Prod.mk.injEq] at hsplit
     obtain ⟨rfl, rfl, rfl⟩ := hsplit
@@ -1540,7 +2567,7 @@ example (c : Codec) (h : Obligations c) :
       rw [hv] at hmem
       cases hmem
   | early h' v =>
-    obtain ⟨⟨rest, hp⟩, hmem, -⟩ := hr
+    obtain ⟨⟨rest, hp⟩, hmem, -⟩ := h
     have hh : parseHeader (encode (.settings false [])) = some (⟨0, 4, 0, false, 0⟩, []) := by
       decide +kernel
     have he : headerViolations minMaxFrameSize ⟨0, 4, 0, false, 0⟩ = [] := by decide +kernel
@@ -1564,7 +2591,5 @@ example : ReadAllowed minMaxFrameSize (encodeHeader ⟨2 ^ 14 + 1, 1, 0, false, 
     (.early ⟨2 ^ 14 + 1, 1, 0, false, 1⟩
       ⟨.exceedsMaxFrameSize, .connection, .frameSizeError, true⟩) :=
   ⟨⟨[], by decide +kernel⟩, by decide +kernel, by decide +kernel⟩
-
-end Interface
 
 end Http2

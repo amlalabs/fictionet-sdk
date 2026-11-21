@@ -14,8 +14,8 @@ namespace IpSpec.Interface
 open FictionetSpec.Ip
 
 /-- The protocol body contract follows from the actual encoding operation. -/
-theorem encodeIcmp4_contract (codec : FictionetSpec.Ip.Interface.Codec)
-    (contract : FictionetSpec.Ip.Interface.Obligations codec)
+theorem encodeIcmp4_contract (codec : IpSpec.WireCodec)
+    (contract : IpSpec.WireObligations codec)
     (o : IcmpOutgoing) (x : Icmp4Message) (bytes : List UInt8)
     (message : o.message = .v4 x) (encoded : encodeIcmp codec o = some bytes) :
     Icmp4Encodes x bytes := by
@@ -23,8 +23,8 @@ theorem encodeIcmp4_contract (codec : FictionetSpec.Ip.Interface.Codec)
   exact contract.sendIcmp4.1 x bytes encoded
 
 /-- IPv6 checks the addresses before invoking the codec's pseudo-header encoder. -/
-theorem encodeIcmp6_contract (codec : FictionetSpec.Ip.Interface.Codec)
-    (contract : FictionetSpec.Ip.Interface.Obligations codec)
+theorem encodeIcmp6_contract (codec : IpSpec.WireCodec)
+    (contract : IpSpec.WireObligations codec)
     (o : IcmpOutgoing) (x : Icmp6Message) (bytes : List UInt8)
     (message : o.message = .v6 x) (encoded : encodeIcmp codec o = some bytes) :
     o.source.length = 16 ∧ o.destination.length = 16 ∧
@@ -107,8 +107,8 @@ theorem echo4_body_length (body data : List UInt8) (id sq : BitVec 16)
 
 /-- The complete encoded IPv4 Echo contract for requests without IP
 options. The full reflected-options case is proved separately below. -/
-theorem echo4_encoded_no_options (cfg : Config) (codec : FictionetSpec.Ip.Interface.Codec)
-    (contract : FictionetSpec.Ip.Interface.Obligations codec)
+theorem echo4_encoded_no_options (cfg : Config) (codec : IpSpec.WireCodec)
+    (contract : IpSpec.WireObligations codec)
     (queued sending : Machine) (c : Control) (request : Ipv4Datagram)
     (specific : List UInt8) (received : Received4 cfg c request specific)
     (code : BitVec 8) (id sq : BitVec 16) (data body bytes : List UInt8)
@@ -398,8 +398,8 @@ theorem echo6_source_valid (cfg : Config) (valid : cfg.Valid) (c : Control)
 Echo Reply contract for every IPv6 body. The body contract comes
 from the same codec call used by the pending-message operation. -/
 theorem echo6_encoded (cfg : Config) (valid : cfg.Valid) (cfg6 : Ipv6Config)
-    (codec : FictionetSpec.Ip.Interface.Codec)
-    (contract : FictionetSpec.Ip.Interface.Obligations codec)
+    (codec : IpSpec.WireCodec)
+    (contract : IpSpec.WireObligations codec)
     (queued sending : Machine) (c : Control) (source : List UInt8)
     (code : BitVec 8) (id sq : BitVec 16) (data body bytes : List UInt8)
     (destinationLength : c.destination.length = 16)
@@ -458,8 +458,8 @@ set_option maxHeartbeats 800000 in
 then encoded through the engine's operation and emitted as a datagram, is
 the protocol's Echo Reply. Header acceptance supplies all address facts. -/
 theorem received6_echo_encoded (cfg : Config) (valid : cfg.Valid) (cfg6 : Ipv6Config)
-    (codec : FictionetSpec.Ip.Interface.Codec)
-    (contract : FictionetSpec.Ip.Interface.Obligations codec)
+    (codec : IpSpec.WireCodec)
+    (contract : IpSpec.WireObligations codec)
     (queued sending : Machine) (p : List UInt8) (limit position : Nat)
     (fragmented : Bool) (specific : Option (List UInt8)) (effect : IcmpEffect)
     (o : IcmpOutgoing) (body bytes : List UInt8)

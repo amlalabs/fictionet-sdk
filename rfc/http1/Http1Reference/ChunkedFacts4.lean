@@ -180,8 +180,14 @@ def frameGo (lim : Option BodyLimits) : Nat → Bytes → Bytes → Frame
           | x :: y :: rest' =>
             if x == bCR && y == bLF then frameGo lim fuel c' rest' else .broken c' .badChunked
 
+/-- The content limit a reader applies: a server's, or none for a client. -/
+def limOf (server : Bool) (b : BodyLimits) : Option BodyLimits := if server then some b else none
+
+@[simp] theorem limOf_true (b : BodyLimits) : limOf true b = some b := rfl
+@[simp] theorem limOf_false (b : BodyLimits) : limOf false b = none := rfl
+
 theorem chunksGo_frame (server : Bool) (b : BodyLimits) : ∀ (f : Nat) (c s : Bytes),
-    chunksGo server b f c s = (frameGo (some b) f c s).fin server b
+    chunksGo server b f c s = (frameGo (limOf server b) f c s).fin server b
   | 0, _, _ => rfl
   | f + 1, c, s => by
     rw [chunksGo, frameGo]
@@ -200,13 +206,21 @@ theorem chunksGo_frame (server : Bool) (b : BodyLimits) : ∀ (f : Nat) (c s : B
         cases size == 0 with
         | true => rfl
         | false =>
+          have hlim : (server && decide (c.length + size > b.maxContent)) =
+              (match limOf server b with
+                | some b => decide (c.length + size > b.maxContent)
+                | none => false) := by
+            cases server <;> rfl
           have hov : ∀ (A : ChunkRun) (B : Frame), A = B.fin server b →
-              (if decide (c.length + size > b.maxContent) = true then
+              (if (server && decide (c.length + size > b.maxContent)) = true then
                 ChunkRun.broken c .contentTooLarge else A) =
-              Frame.fin server b (if decide (c.length + size > b.maxContent) = true then
+              Frame.fin server b (if (match limOf server b with
+                | some b => decide (c.length + size > b.maxContent)
+                | none => false) = true then
                 Frame.broken c .contentTooLarge else B) := by
             intro A B hAB
-            by_cases hd : decide (c.length + size > b.maxContent) = true <;>
+            rw [← hlim]
+            by_cases hd : (server && decide (c.length + size > b.maxContent)) = true <;>
               simp only [hd, ↓reduceIte] <;> first | rfl | exact hAB
           simp only [Bool.false_eq_true, ↓reduceIte]
           apply hov
@@ -342,7 +356,7 @@ theorem frameGo_fuel2 (lim : Option BodyLimits) : ∀ (f f' : Nat) (c s : Bytes)
 def fr (lim : Option BodyLimits) (c s : Bytes) : Frame := frameGo lim (s.length + 1) c s
 
 theorem chunkedRun_frame (server : Bool) (b : BodyLimits) (s : Bytes) :
-    chunkedRun server b s = (fr (some b) [] s).fin server b :=
+    chunkedRun server b s = (fr (limOf server b) [] s).fin server b :=
   chunksGo_frame server b _ _ _
 
 section
@@ -537,113 +551,7 @@ theorem line_completes {l : Bytes} {n : Nat} {e : List ChunkExt} (hl : Clean l)
   · obtain ⟨ext, d, hf⟩ := data_completes h (r := []) hl hp hz (Nat.zero_le _)
     exact ⟨ext, d, by simpa using hf⟩
 
-theorem ccp_data {l tail d : Bytes} {size : Nat} {e : List ChunkExt} (hl : Clean l)
-    (hp : parseChunkLine l = some (size, e)) (hz : size ≠ 0) (hpre : d <+: tail.take size) :
-    Interface.ChunkContentPrefix ch (l ++ bCR :: bLF :: tail) d := by
-  have := Interface.ChunkContentPrefix.data (ch := ch) (raw := l) (line := l) (tail := tail)
-    (content := d) (size := size) (exts := e) (clean_iff.mp hl).2
-    ((normCR_strict h).mpr ⟨(clean_iff.mp hl).1, rfl⟩) ((parseChunkLine_iff _ _ _).mp hp)
-    (Nat.pos_of_ne_zero hz) hpre
-  simpa [CRLF] using this
-
 /-! ## What the reader's answer says of the octets -/
-
-/-- What an answer of the reader, started after content `c`, says of `s`. -/
-def FrameOk (ch : Choices) (c s : Bytes) : Frame → Prop
-  | .trailer c' t => ∃ d, c' = c ++ d ∧ Framed ch s d t ∧ Interface.ChunkContentPrefix ch s d
-  | .more c' => ∃ d, c' = c ++ d ∧ Interface.ChunkContentPrefix ch s d ∧
-      ∃ ext d', Framed ch (s ++ ext) d' [bCR, bLF]
-  | .broken c' e => e = .badChunked ∧ ∃ d, c' = c ++ d ∧ Interface.ChunkContentPrefix ch s d
-
-omit h in
-theorem frameOk_cons {part r c : Bytes} {ck : Chunk} (hc : RecvChunk ch part ck) {F : Frame}
-    (hF : FrameOk ch (c ++ ck.data) r F) : FrameOk ch c (part ++ r) F := by
-  cases F with
-  | trailer c' t =>
-    obtain ⟨d, rfl, hf, hpre⟩ := hF
-    exact ⟨ck.data ++ d, by simp, framed_cons hc hf, .chunk hc hpre⟩
-  | more c' =>
-    obtain ⟨d, rfl, hpre, ext, d', hf⟩ := hF
-    exact ⟨ck.data ++ d, by simp, .chunk hc hpre, ext, ck.data ++ d', by
-      rw [List.append_assoc]; exact framed_cons hc hf⟩
-  | broken c' e =>
-    obtain ⟨he, d, rfl, hpre⟩ := hF
-    exact ⟨he, ck.data ++ d, by simp, .chunk hc hpre⟩
-
-theorem frame_ok : ∀ (n : Nat) (s c : Bytes), s.length ≤ n → FrameOk ch c s (fr none c s)
-  | n, s, c, hn => by
-    obtain ⟨l, hl, hs⟩ := size_cases s
-    rcases hs with rfl | rfl | ⟨r, rfl⟩ | ⟨r, rfl⟩ | ⟨y, r, hy, rfl⟩
-    · rw [fr_unf none c hl]
-      split
-      · rename_i hb
-        obtain ⟨x, m, es, hx⟩ := (chunkLinePrefixB_iff _).mp hb
-        obtain ⟨ext, d, hf⟩ := line_completes h (clean_of_sizeLine hx)
-          ((parseChunkLine_iff _ _ _).mpr hx)
-        exact ⟨[], by simp, .empty _, x ++ bCR :: bLF :: ext, d, by simpa using hf⟩
-      · exact ⟨rfl, [], by simp, .empty _⟩
-    · rw [fr_unfcr none c hl]
-      split
-      · rename_i hb
-        obtain ⟨p, hp⟩ := Option.isSome_iff_exists.mp hb
-        obtain ⟨m, es⟩ := p
-        obtain ⟨ext, d, hf⟩ := line_completes h hl hp
-        exact ⟨[], by simp, .empty _, bLF :: ext, d, by simpa using hf⟩
-      · exact ⟨rfl, [], by simp, .empty _⟩
-    · cases hp : parseChunkLine l with
-      | none =>
-        rw [fr_none none c hl hp]
-        exact ⟨rfl, [], by simp, .empty _⟩
-      | some p =>
-        obtain ⟨size, e⟩ := p
-        by_cases hz : size = 0
-        · subst hz
-          rw [fr_last none c hl hp]
-          exact ⟨[], by simp, framed_last h hl hp r, .empty _⟩
-        · rcases data_cases r size with hr | ⟨d, x, rfl, hd⟩ | ⟨d, x, y', r', rfl, hd⟩
-          · rw [fr_short none c hl hp hz rfl hr]
-            obtain ⟨ext, d', hf⟩ := data_completes h hl hp hz hr
-            exact ⟨r, rfl, ccp_data h hl hp hz (by rw [List.take_of_length_le hr]; exact List.prefix_refl _),
-              ext, d', hf⟩
-          · have hpre : d <+: (d ++ [x]).take size := by
-              rw [List.take_left' hd]
-              exact List.prefix_refl _
-            rw [fr_cr none c hl hp hz rfl hd]
-            split
-            · rename_i hx
-              have hx : x = bCR := eq_of_beq hx
-              subst hx
-              have hne : d ≠ [] := by
-                intro e0; rw [e0] at hd; exact hz hd.symm
-              have hc := recvChunk_mk h hl (d := d) (e := e) (by rw [hd]; exact hp) hne
-              have := framed_cons hc (framed_zero h [bCR, bLF])
-              exact ⟨d, rfl, ccp_data h hl hp hz hpre,
-                bLF :: bZero :: bCR :: bLF :: [bCR, bLF], _, by simpa using this⟩
-            · exact ⟨rfl, d, rfl, ccp_data h hl hp hz hpre⟩
-          · have hpre : d <+: (d ++ x :: y' :: r').take size := by
-              rw [List.take_left' hd]
-              exact List.prefix_refl _
-            by_cases hxy : (x == bCR && y' == bLF) = true
-            · obtain ⟨rfl, rfl⟩ : x = bCR ∧ y' = bLF := by simpa using hxy
-              rw [fr_chunk none c hl hp hz rfl hd]
-              have hne : d ≠ [] := by
-                intro e0; rw [e0] at hd; exact hz hd.symm
-              have hc := recvChunk_mk h hl (d := d) (e := e) (by rw [hd]; exact hp) hne
-              cases n with
-              | zero => simp at hn
-              | succ n =>
-                have hr' : r'.length ≤ n := by
-                  simp only [List.length_append, List.length_cons] at hn
-                  omega
-                have := frameOk_cons hc (frame_ok n r' (c ++ d) hr')
-                simpa using this
-            · have hxy : (x == bCR && y' == bLF) = false := by simpa using hxy
-              rw [fr_bad_end none c hl hp hz rfl hd hxy]
-              exact ⟨rfl, d, rfl, ccp_data h hl hp hz hpre⟩
-    · rw [fr_bad_lf none c hl]
-      exact ⟨rfl, [], by simp, .empty _⟩
-    · rw [fr_bad_cr none c hl hy]
-      exact ⟨rfl, [], by simp, .empty _⟩
 
 /-! ## The content limit -/
 

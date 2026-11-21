@@ -1,6 +1,8 @@
 import Lake
 open Lake DSL
 
+require timersSpec from "../../core/verification/timers-spec"
+require protoTcpSpec from "../tcp"
 require aeneas from (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean"))
 
 package dnsSpec where
@@ -11,3 +13,28 @@ package dnsSpec where
 @[default_target] lean_lib DnsWork
 
 @[default_target] lean_lib DnsObserved
+
+@[default_target] lean_lib DnsResolver
+
+@[default_target] lean_lib DnsRun
+
+@[default_target] lean_lib DnsEncode
+
+-- Mathlib, for the proofs below.
+@[default_target] lean_lib DnsMathlib
+
+@[default_target] lean_lib DnsSatisfiable
+
+@[default_target] lean_lib DnsDoNothing
+
+@[default_target] lean_lib DnsLiveness
+
+@[default_target] lean_lib DnsWire
+
+@[default_target] lean_lib DnsProfiles
+
+@[default_target] lean_lib DnsSpelling
+
+@[default_target] lean_lib DnsDecodedNames
+
+@[default_target] lean_lib DnsRoles

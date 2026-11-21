@@ -6,9 +6,11 @@ public import StructuredFields.Bare
 
 namespace StructuredFields
 
+/- States no RFC rule: proof helper: every character is ASCII. -/
 private def Ascii (wire : List Char) : Prop :=
   ∀ c ∈ wire, c.toNat < 128
 
+/- States no RFC rule: proof helper: an ASCII prefix was consumed. -/
 private def AsciiPrefix (input suffix : List Char) : Prop :=
   ∃ consumed, input = consumed ++ suffix ∧ Ascii consumed
 

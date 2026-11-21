@@ -329,7 +329,7 @@ does not contain: the Rust neither calls a codec on its receive path nor
 runs an IPsec service (it hands `Output::Ipsec` up). -/
 noncomputable def engineOf (c : config.Config)
     (lower : IpSpec.Message → Option (engine.Message B))
-    (codec : FictionetSpec.Ip.Interface.Codec) (security : IpSpec.Interface.Security) :
+    (codec : IpSpec.WireCodec) (security : IpSpec.Interface.Security) :
     IpSpec.Interface.Engine (engine.Ip B Q S F H × IpSpec.Machine) where
   supports cfg := cfg = conf c Q S F H ∧ Q.val ≤ endRow ∧ S.val ≤ endRow ∧ F.val ≤ endRow
   clock now := now < 2 ^ 64

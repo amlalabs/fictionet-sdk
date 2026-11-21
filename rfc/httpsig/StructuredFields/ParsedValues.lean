@@ -6,6 +6,7 @@ public import StructuredFields.Collections
 
 namespace StructuredFields
 
+/- States no RFC rule: proof helper: a value the serializer accepts. -/
 private def Encodable {α : Type} (emit : α → Option (List Char)) (value : α) : Prop :=
   ∃ wire, emit value = some wire
 
@@ -115,6 +116,7 @@ private theorem mapM_encodable {α : Type} (emit : α → Option (List Char))
     obtain ⟨rest, wroteRest⟩ := ih (fun child mem => valid child (by simp [mem]))
     exact ⟨first :: rest, by simp [List.mapM_cons, wroteFirst, wroteRest]⟩
 
+/- States no RFC rule: proof helper: an ordered map the serializer accepts. -/
 private def MapEncodable {α : Type} (emit : Key × α → Option (List Char))
     (entries : OrderedMap α) : Prop :=
   (entries.map Prod.fst).Nodup ∧ ∀ entry ∈ entries, Encodable emit entry

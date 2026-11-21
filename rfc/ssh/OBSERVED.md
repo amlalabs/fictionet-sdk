@@ -3,11 +3,9 @@
 Real SSH traffic, checked against the SSH protocol spec, shows public servers
 departing from an RFC 4253 requirement. Each entry below states what a real
 peer does next to the RFC rule it breaks. The protocol spec keeps the RFC
-rule as written, and the engine core stays strict. `SshObserved.lean` names
-each departure as an `Ssh.Observed.Relaxation` and states the identification
-rules with exactly that clause weakened; the protocol spec, the engine spec
-and the engine never import it. A client lane that must reach these servers
-composes it.
+rule as written. `SshObserved.lean` names each departure as an
+`Ssh.Observed.Relaxation` and states the identification rules with exactly
+that clause weakened; the protocol spec never imports it.
 
 The traces are in `specs/tracecheck/SshTrace/Real/<Peer>.lean`: key
 exchanges recorded by `specs/tracecheck/tools/ssh_capture.py` with an

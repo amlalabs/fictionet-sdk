@@ -14,7 +14,6 @@ end of the value leaves nothing: the field line's value is trimmed.
 
 namespace Http1Spec.Ref
 
-open Interface
 
 set_option autoImplicit false
 

@@ -24,10 +24,12 @@ replaces the old ban on repeated options. Sender deviations remain distinct from
 | 2131 §3, Table 1 | Cookie and message type distinguish DHCP; direction agrees with op | `cookie`, `decode`, `Deviation.opMismatch` |
 | 2131 §3.1 step 3 | Selecting REQUEST carries selected server and offered address, same secs and broadcast destination as DISCOVER | `ClientSendMust`, `ClientDestOk` |
 | 2131 §3.1 step 5, §3.2 step 3, §4.4.1 | Address conflict sends DECLINE and restarts configuration | `ClientStep.ackDecline` |
+| 2131 §3.1 step 5, §3.2 step 3, §4.4.5, Figure 5 | After DECLINE, DHCPNAK, lease expiry or unanswered retransmissions, the client restarts from INIT | `ClientRestartMust`, `ClientLiveRunOk` |
 | 2131 §3.2 step 1 | Reboot REQUEST leaves ciaddr zero | `ClientSend.ciaddr`, `ClientSendMust` |
 | 2131 §3.2 step 3, §4.1, §4.3.2 | Direct NAK goes to IP 0xffffffff, at the link broadcast address when the BROADCAST bit is set, else there or at 'chaddr'; relayed NAK goes to giaddr | `ReplyDestOk` |
 | 2131 §3.4 | INFORM processing does not consult an existing lease | `ServerConfig.later`, `ServerImplOk` |
 | 2131 §3.5, §4.3.2, §4.4.1 | Retain the DISCOVER parameter request list in subsequent permitted messages | `ClientSessionMust` |
+| 2131 §3.6 | A client with several interfaces runs DHCP through each one independently | `InterfacesMust` |
 | 2131 §4.1 | Accept every own server address as identifying this server | `ServerStep`, `ServerSendMust` |
 | 2131 §4.1 | Select a server identifier known reachable from the client | `ServerStepOk` |
 | 2131 §4.1 | Client unicasts use the server identifier | `ClientDestOk` |
@@ -157,8 +159,9 @@ comes from. Where an update changes RFC 2131, the update wins.
   event-driven implementation contract; `ClientRunsOk` is the separate
   finite-trace safety contract. Unanswered initialization unicasts must
   fall back to broadcast after some finite number of retries (§4.4.4).
-* INTERFACE, at the end (`Interface`): the codec as the engine uses it,
-  and `CodecObligations`, what a codec implementation proves.
+* ENCODING, at the end: the size limit of a reply (RFC 2131 §2, RFC 2132
+  §9.10) and the encoding recommendations of RFC 2132 §§2 and 3.2 and RFC
+  3396 §4, with proofs that they can be met together with the MUSTs.
 
 ## Readings where the RFC text is loose or self-contradictory
 
@@ -371,98 +374,371 @@ namespace Dhcp
 
 /-! ## Part 0: octets and numbers -/
 
+/- RFC text (verbatim):
+  None: this definition states no RFC rule (octet list type).
+-/
 abbrev Bytes := List UInt8
 
+/- RFC text (verbatim):
+RFC 2132 2:
+  All multi-octet quantities are in network byte-order.
+-/
 /-- An IPv4 address, as the 32-bit big-endian number on the wire. -/
 abbrev IPv4 := UInt32
 
+/- RFC text (verbatim):
+RFC 2132 2:
+  All multi-octet quantities are in network byte-order.
+-/
 /-- RFC 2132 §2: "All multi-octet quantities are in network byte-order."
 The big-endian number is the shared prelude's `Wire.beNat`. -/
 def be16 (a b : UInt8) : UInt16 := UInt16.ofNat (Wire.beNat ([a, b].map (⟨·.toBitVec⟩)))
 
+/- RFC text (verbatim):
+RFC 2132 2:
+  All multi-octet quantities are in network byte-order.
+-/
 def be32 (a b c d : UInt8) : UInt32 :=
   UInt32.ofNat (Wire.beNat ([a, b, c, d].map (⟨·.toBitVec⟩)))
 
+/- RFC text (verbatim):
+  None: this definition states no RFC rule (octet accessor).
+-/
 /-- Octets `off .. off+len-1` of `b`. -/
 def slice (b : Bytes) (off len : Nat) : Bytes := (b.drop off).take len
 
+/- RFC text (verbatim):
+  None: this definition states no RFC rule (octet accessor).
+-/
 def byteAt (b : Bytes) (i : Nat) : UInt8 := b.getD i 0
 
+/- RFC text (verbatim):
+RFC 2132 2:
+  All multi-octet quantities are in network byte-order.
+-/
 def word32 (b : Bytes) (off : Nat) : UInt32 :=
   be32 (byteAt b off) (byteAt b (off + 1)) (byteAt b (off + 2)) (byteAt b (off + 3))
 
+/- RFC text (verbatim):
+RFC 2132 2:
+  All multi-octet quantities are in network byte-order.
+
+  Many options supply one or more 32-bit IP address.  Use of IP
+  addresses rather than fully-qualified Domain Names (FQDNs) may make
+  future renumbering of IP hosts more difficult.  Use of these
+  addresses is discouraged at sites that may require renumbering.
+-/
 /-- Consecutive 4-octet addresses; used only on lengths that are multiples of 4. -/
 def addrsOf : Bytes → List IPv4
   | a :: b :: c :: d :: rest => be32 a b c d :: addrsOf rest
   | _ => []
 
+/- RFC text (verbatim):
+RFC 2132 4.3:
+  This option specifies policy filters for non-local source routing.
+  The filters consist of a list of IP addresses and masks which specify
+  destination/mask pairs with which to filter incoming source routes.
+
+RFC 2132 5.8:
+  The routes consist of a list of IP address pairs.  The first address
+  is the destination address, and the second address is the router for
+  the destination.
+-/
 def pairsOf : List IPv4 → List (IPv4 × IPv4)
   | x :: y :: rest => (x, y) :: pairsOf rest
   | _ => []
 
+/- RFC text (verbatim):
+RFC 2132 4.7:
+  This option specifies a table of MTU sizes to use when performing
+  Path MTU Discovery as defined in RFC 1191.  The table is formatted as
+  a list of 16-bit unsigned integers, ordered from smallest to largest.
+  The minimum MTU value cannot be smaller than 68.
+-/
 def u16sOf : Bytes → List UInt16
   | a :: b :: rest => be16 a b :: u16sOf rest
   | _ => []
 
+/- RFC text (verbatim):
+RFC 2132 2:
+  DHCP options have the same format as the BOOTP 'vendor extensions'
+  defined in RFC 1497 [2].  Options may be fixed length or variable
+  length.  All options begin with a tag octet, which uniquely
+  identifies the option.  Fixed-length options without data consist of
+  only a tag octet.  Only options 0 and 255 are fixed length.  All
+  other options are variable-length with a length octet following the
+  tag octet.  The value of the length octet does not include the two
+  octets specifying the tag and length.  The length octet is followed
+  by "length" octets of data.  Options containing NVT ASCII data SHOULD
+  NOT include a trailing NULL; however, the receiver of such options
+  MUST be prepared to delete trailing nulls if they exist.  The
+  receiver MUST NOT require that a trailing null be included in the
+  data.  In the case of some variable-length options the length field
+  is a constant but must still be specified.
+-/
 /-- RFC 2132 §2: NVT ASCII receivers "MUST be prepared to delete trailing
 nulls if they exist" and "MUST NOT require that a trailing null be
 included". -/
 def stripTrailingNul (s : Bytes) : Bytes := ((s.reverse).dropWhile (· == 0)).reverse
 
+/- RFC text (verbatim):
+RFC 2132 4.7:
+  This option specifies a table of MTU sizes to use when performing
+  Path MTU Discovery as defined in RFC 1191.  The table is formatted as
+  a list of 16-bit unsigned integers, ordered from smallest to largest.
+  The minimum MTU value cannot be smaller than 68.
+-/
 def sortedNondecreasing : List UInt16 → Bool
   | x :: y :: rest => x.toNat ≤ y.toNat && sortedNondecreasing (y :: rest)
   | _ => true
 
 /-! ## Part 1: the wire format -/
 
-/-- RFC 2131 Table 1, 'op': 1 = BOOTREQUEST, 2 = BOOTREPLY. -/
+/- RFC text (verbatim):
+RFC 2131 2:
+  op            1  Message op code / message type.
+                   1 = BOOTREQUEST, 2 = BOOTREPLY
+  htype         1  Hardware address type, see ARP section in "Assigned
+                   Numbers" RFC; e.g., '1' = 10mb ethernet.
+  hlen          1  Hardware address length (e.g.  '6' for 10mb
+                   ethernet).
+  hops          1  Client sets to zero, optionally used by relay agents
+                   when booting via a relay agent.
+  xid           4  Transaction ID, a random number chosen by the
+                   client, used by the client and server to associate
+                   messages and responses between a client and a
+                   server.
+  secs          2  Filled in by client, seconds elapsed since client
+                   began address acquisition or renewal process.
+  flags         2  Flags (see figure 2).
+  ciaddr        4  Client IP address; only filled in if client is in
+                   BOUND, RENEW or REBINDING state and can respond
+                   to ARP requests.
+  yiaddr        4  'your' (client) IP address.
+  siaddr        4  IP address of next server to use in bootstrap;
+                   returned in DHCPOFFER, DHCPACK by server.
+  giaddr        4  Relay agent IP address, used in booting via a
+                   relay agent.
+  chaddr       16  Client hardware address.
+  sname        64  Optional server host name, null terminated string.
+  file        128  Boot file name, null terminated string; "generic"
+                   name or null in DHCPDISCOVER, fully qualified
+                   directory-path name in DHCPOFFER.
+  options     var  Optional parameters field.  See the options
+                   documents for a list of defined options.
+-/
+/-- RFC 2131 Table 1: "op 1 Message op code / message type. 1 =
+BOOTREQUEST, 2 = BOOTREPLY". -/
 inductive Op
   | bootRequest
   | bootReply
   deriving DecidableEq, Repr
 
-/-- RFC 2132 §9.6 values 1 to 8. -/
+/- RFC text (verbatim):
+RFC 2132 9.6:
+  This option is used to convey the type of the DHCP message.  The code
+  for this option is 53, and its length is 1.  Legal values for this
+  option are:
+
+  Value   Message Type
+  -----   ------------
+    1     DHCPDISCOVER
+    2     DHCPOFFER
+    3     DHCPREQUEST
+    4     DHCPDECLINE
+    5     DHCPACK
+    6     DHCPNAK
+    7     DHCPRELEASE
+    8     DHCPINFORM
+-/
+/-- RFC 2132 §9.6: "This option is used to convey the type of the DHCP
+message. The code for this option is 53, and its length is 1. Legal
+values for this option are:
+
+        Value   Message Type
+        -----   ------------
+          1     DHCPDISCOVER
+          2     DHCPOFFER
+          3     DHCPREQUEST
+          4     DHCPDECLINE
+          5     DHCPACK
+          6     DHCPNAK
+          7     DHCPRELEASE
+          8     DHCPINFORM" -/
 inductive MessageType
   | discover | offer | request | decline | ack | nak | release | inform
   deriving DecidableEq, Repr
 
+/- RFC text (verbatim):
+RFC 2132 9.6:
+  This option is used to convey the type of the DHCP message.  The code
+  for this option is 53, and its length is 1.  Legal values for this
+  option are:
+
+  Value   Message Type
+  -----   ------------
+    1     DHCPDISCOVER
+    2     DHCPOFFER
+    3     DHCPREQUEST
+    4     DHCPDECLINE
+    5     DHCPACK
+    6     DHCPNAK
+    7     DHCPRELEASE
+    8     DHCPINFORM
+-/
 def MessageType.code : MessageType → UInt8
   | .discover => 1 | .offer => 2 | .request => 3 | .decline => 4
   | .ack => 5 | .nak => 6 | .release => 7 | .inform => 8
 
+/- RFC text (verbatim):
+RFC 2132 9.6:
+  This option is used to convey the type of the DHCP message.  The code
+  for this option is 53, and its length is 1.  Legal values for this
+  option are:
+
+  Value   Message Type
+  -----   ------------
+    1     DHCPDISCOVER
+    2     DHCPOFFER
+    3     DHCPREQUEST
+    4     DHCPDECLINE
+    5     DHCPACK
+    6     DHCPNAK
+    7     DHCPRELEASE
+    8     DHCPINFORM
+-/
 def MessageType.ofCode (n : Nat) : Option MessageType :=
   match n with
   | 1 => some .discover | 2 => some .offer | 3 => some .request | 4 => some .decline
   | 5 => some .ack | 6 => some .nak | 7 => some .release | 8 => some .inform
   | _ => none
 
-/-- RFC 2132 §9.3: 1 = 'file' holds options, 2 = 'sname', 3 = both. -/
+/- RFC text (verbatim):
+RFC 2132 9.3:
+  The code for this option is 52, and its length is 1.  Legal values
+  for this option are:
+
+  Value   Meaning
+  -----   --------
+    1     the 'file' field is used to hold options
+    2     the 'sname' field is used to hold options
+    3     both fields are used to hold options
+-/
+/-- RFC 2132 §9.3: "The code for this option is 52, and its length is 1.
+Legal values for this option are:
+
+        Value   Meaning
+        -----   --------
+          1     the 'file' field is used to hold options
+          2     the 'sname' field is used to hold options
+          3     both fields are used to hold options" -/
 inductive Overload
   | file | sname | both
   deriving DecidableEq, Repr
 
+/- RFC text (verbatim):
+RFC 2132 9.3:
+  Value   Meaning
+  -----   --------
+    1     the 'file' field is used to hold options
+    2     the 'sname' field is used to hold options
+    3     both fields are used to hold options
+-/
 def Overload.usesFile : Overload → Bool
   | .file | .both => true
   | .sname => false
 
+/- RFC text (verbatim):
+RFC 2132 9.3:
+  Value   Meaning
+  -----   --------
+    1     the 'file' field is used to hold options
+    2     the 'sname' field is used to hold options
+    3     both fields are used to hold options
+-/
 def Overload.usesSname : Overload → Bool
   | .sname | .both => true
   | .file => false
 
-/-- RFC 2132 §8.7: B-node, P-node, M-node, H-node. -/
+/- RFC text (verbatim):
+RFC 2132 8.7:
+  The NetBIOS node type option allows NetBIOS over TCP/IP clients which
+  are configurable to be configured as described in RFC 1001/1002.  The
+  value is specified as a single octet which identifies the client type
+  as follows:
+
+     Value         Node Type
+     -----         ---------
+     0x1           B-node
+     0x2           P-node
+     0x4           M-node
+     0x8           H-node
+  In the above chart, the notation '0x' indicates a number in base-16
+  (hexadecimal).
+-/
+/-- RFC 2132 §8.7: "The value is specified as a single octet which
+identifies the client type as follows:
+
+   Value         Node Type
+   -----         ---------
+   0x1           B-node
+   0x2           P-node
+   0x4           M-node
+   0x8           H-node" -/
 inductive NodeType
   | b | p | m | h
   deriving DecidableEq, Repr
 
-/-- RFC 2131 §3.3: times are seconds; 0xffffffff is "infinity". -/
+/- RFC text (verbatim):
+RFC 2131 3.3:
+  A client acquires a lease for a network address for a fixed period of
+  time (which may be infinite).  Throughout the protocol, times are to
+  be represented in units of seconds.  The time value of 0xffffffff is
+  reserved to represent "infinity".
+-/
+/-- RFC 2131 §3.3: "Throughout the protocol, times are to be represented
+in units of seconds. The time value of 0xffffffff is reserved to
+represent "infinity"." -/
 inductive Duration
   | seconds (n : Nat)
   | infinity
   deriving DecidableEq, Repr
 
+/- RFC text (verbatim):
+RFC 2131 3.3:
+  A client acquires a lease for a network address for a fixed period of
+  time (which may be infinite).  Throughout the protocol, times are to
+  be represented in units of seconds.  The time value of 0xffffffff is
+  reserved to represent "infinity".
+
+RFC 2132 9.2:
+  The time is in units of seconds, and is specified as a 32-bit
+  unsigned integer.
+-/
 def Duration.ofWord (w : UInt32) : Duration :=
   if w = 0xFFFFFFFF then .infinity else .seconds w.toNat
 
+/- RFC text (verbatim):
+RFC 2132 2:
+  DHCP options have the same format as the BOOTP 'vendor extensions'
+  defined in RFC 1497 [2].  Options may be fixed length or variable
+  length.  All options begin with a tag octet, which uniquely
+  identifies the option.  Fixed-length options without data consist of
+  only a tag octet.  Only options 0 and 255 are fixed length.  All
+  other options are variable-length with a length octet following the
+  tag octet.  The value of the length octet does not include the two
+  octets specifying the tag and length.  The length octet is followed
+  by "length" octets of data.  Options containing NVT ASCII data SHOULD
+  NOT include a trailing NULL; however, the receiver of such options
+  MUST be prepared to delete trailing nulls if they exist.  The
+  receiver MUST NOT require that a trailing null be included in the
+  data.  In the case of some variable-length options the length field
+  is a constant but must still be specified.
+
+  Many of these options have their default values specified in other
+  documents.  In particular, RFC 1122 [4] specifies default values for
+  most IP and TCP configuration parameters.
+-/
 /-- The typed value of an option. -/
 inductive Value
   | addr (a : IPv4)
@@ -484,6 +760,44 @@ inductive Value
   | codes (l : List UInt8)
   deriving DecidableEq, Repr
 
+/- RFC text (verbatim):
+RFC 2132 2:
+  DHCP options have the same format as the BOOTP 'vendor extensions'
+  defined in RFC 1497 [2].  Options may be fixed length or variable
+  length.  All options begin with a tag octet, which uniquely
+  identifies the option.  Fixed-length options without data consist of
+  only a tag octet.  Only options 0 and 255 are fixed length.  All
+  other options are variable-length with a length octet following the
+  tag octet.  The value of the length octet does not include the two
+  octets specifying the tag and length.  The length octet is followed
+  by "length" octets of data.  Options containing NVT ASCII data SHOULD
+  NOT include a trailing NULL; however, the receiver of such options
+  MUST be prepared to delete trailing nulls if they exist.  The
+  receiver MUST NOT require that a trailing null be included in the
+  data.  In the case of some variable-length options the length field
+  is a constant but must still be specified.
+
+RFC 2132 3.14:
+  This option specifies the name of the client.  The name may or may
+  not be qualified with the local domain name (see section 3.17 for the
+  preferred way to retrieve the domain name).  See RFC 1035 for
+  character set restrictions.
+
+RFC 2132 4.1:
+  This option specifies whether the client should configure its IP
+  layer for packet forwarding.  A value of 0 means disable IP
+  forwarding, and a value of 1 means enable IP forwarding.
+
+RFC 2132 4.7:
+  This option specifies a table of MTU sizes to use when performing
+  Path MTU Discovery as defined in RFC 1191.  The table is formatted as
+  a list of 16-bit unsigned integers, ordered from smallest to largest.
+  The minimum MTU value cannot be smaller than 68.
+
+RFC 2132 5.8:
+  The default route (0.0.0.0) is an illegal destination for a static
+  route.  See section 3.5 for information about the router option.
+-/
 /-- The length rule and value rule of an option (RFC 2132 §3 to §9). -/
 inductive Kind
   /-- Exactly one address: length 4. -/
@@ -528,66 +842,509 @@ inductive Kind
   | netbiosScope
   deriving DecidableEq, Repr
 
+/- RFC text (verbatim):
+RFC 2132 2:
+  DHCP options have the same format as the BOOTP 'vendor extensions'
+  defined in RFC 1497 [2].  Options may be fixed length or variable
+  length.  All options begin with a tag octet, which uniquely
+  identifies the option.  Fixed-length options without data consist of
+  only a tag octet.  Only options 0 and 255 are fixed length.  All
+  other options are variable-length with a length octet following the
+  tag octet.  The value of the length octet does not include the two
+  octets specifying the tag and length.  The length octet is followed
+  by "length" octets of data.  Options containing NVT ASCII data SHOULD
+  NOT include a trailing NULL; however, the receiver of such options
+  MUST be prepared to delete trailing nulls if they exist.  The
+  receiver MUST NOT require that a trailing null be included in the
+  data.  In the case of some variable-length options the length field
+  is a constant but must still be specified.
+
+  Any options defined subsequent to this document MUST contain a length
+  octet even if the length is fixed or zero.
+
+  Option codes 128 to 254 (decimal) are reserved for site-specific
+  options.
+
+RFC 2132 3.1:
+  The code for the pad option is 0, and its length is 1 octet.
+
+RFC 2132 3.2:
+  The code for the end option is 255, and its length is 1 octet.
+
+RFC 2132 3.3:
+  The code for the subnet mask option is 1, and its length is 4 octets.
+
+RFC 2132 3.4:
+  The code for the time offset option is 2, and its length is 4 octets.
+
+RFC 2132 3.5:
+  The code for the router option is 3.  The minimum length for the
+  router option is 4 octets, and the length MUST always be a multiple
+  of 4.
+
+RFC 2132 3.6:
+  The code for the time server option is 4.  The minimum length for
+  this option is 4 octets, and the length MUST always be a multiple of
+  4.
+
+RFC 2132 3.7:
+  The code for the name server option is 5.  The minimum length for
+  this option is 4 octets, and the length MUST always be a multiple of
+  4.
+
+RFC 2132 3.8:
+  The code for the domain name server option is 6.  The minimum length
+  for this option is 4 octets, and the length MUST always be a multiple
+  of 4.
+
+RFC 2132 3.9:
+  The code for the log server option is 7.  The minimum length for this
+  option is 4 octets, and the length MUST always be a multiple of 4.
+
+RFC 2132 3.10:
+  The code for the log server option is 8.  The minimum length for this
+  option is 4 octets, and the length MUST always be a multiple of 4.
+
+RFC 2132 3.11:
+  The code for the LPR server option is 9.  The minimum length for this
+  option is 4 octets, and the length MUST always be a multiple of 4.
+
+RFC 2132 3.12:
+  The code for the Impress server option is 10.  The minimum length for
+  this option is 4 octets, and the length MUST always be a multiple of
+  4.
+
+RFC 2132 3.13:
+  The code for this option is 11.  The minimum length for this option
+  is 4 octets, and the length MUST always be a multiple of 4.
+
+RFC 2132 3.14:
+  The code for this option is 12, and its minimum length is 1.
+
+RFC 2132 3.15:
+  This option specifies the length in 512-octet blocks of the default
+  boot image for the client.  The file length is specified as an
+  unsigned 16-bit integer.
+
+  The code for this option is 13, and its length is 2.
+
+RFC 2132 3.16:
+  The code for this option is 14.  Its minimum length is 1.
+
+RFC 2132 3.17:
+  The code for this option is 15.  Its minimum length is 1.
+
+RFC 2132 3.18:
+  The code for this option is 16 and its length is 4.
+
+RFC 2132 3.19:
+  The code for this option is 17.  Its minimum length is 1.
+
+RFC 2132 3.20:
+  The code for this option is 18.  Its minimum length is 1.
+
+RFC 2132 4.1:
+  The code for this option is 19, and its length is 1.
+
+RFC 2132 4.2:
+  The code for this option is 20, and its length is 1.
+
+RFC 2132 4.3:
+  The code for this option is 21.  The minimum length of this option is
+  8, and the length MUST be a multiple of 8.
+
+RFC 2132 4.4:
+  This option specifies the maximum size datagram that the client
+  should be prepared to reassemble.  The size is specified as a 16-bit
+  unsigned integer.  The minimum value legal value is 576.
+
+  The code for this option is 22, and its length is 2.
+
+RFC 2132 4.5:
+  This option specifies the default time-to-live that the client should
+  use on outgoing datagrams.  The TTL is specified as an octet with a
+  value between 1 and 255.
+
+  The code for this option is 23, and its length is 1.
+
+RFC 2132 4.6:
+  The code for this option is 24, and its length is 4.
+
+RFC 2132 4.7:
+  This option specifies a table of MTU sizes to use when performing
+  Path MTU Discovery as defined in RFC 1191.  The table is formatted as
+  a list of 16-bit unsigned integers, ordered from smallest to largest.
+  The minimum MTU value cannot be smaller than 68.
+
+  The code for this option is 25.  Its minimum length is 2, and the
+  length MUST be a multiple of 2.
+
+RFC 2132 5.1:
+  This option specifies the MTU to use on this interface.  The MTU is
+  specified as a 16-bit unsigned integer.  The minimum legal value for
+  the MTU is 68.
+
+  The code for this option is 26, and its length is 2.
+
+RFC 2132 5.2:
+  The code for this option is 27, and its length is 1.
+
+RFC 2132 5.3:
+  This option specifies the broadcast address in use on the client's
+  subnet.  Legal values for broadcast addresses are specified in
+  section 3.2.1.3 of [4].
+
+  The code for this option is 28, and its length is 4.
+
+RFC 2132 5.4:
+  The code for this option is 29, and its length is 1.
+
+RFC 2132 5.5:
+  The code for this option is 30, and its length is 1.
+
+RFC 2132 5.6:
+  The code for this option is 31, and its length is 1.
+
+RFC 2132 5.7:
+  The code for this option is 32, and its length is 4.
+
+RFC 2132 5.8:
+  The code for this option is 33.  The minimum length of this option is
+  8, and the length MUST be a multiple of 8.
+
+RFC 2132 6.1:
+  The code for this option is 34, and its length is 1.
+
+RFC 2132 6.2:
+  The code for this option is 35, and its length is 4.
+
+RFC 2132 6.3:
+  The code for this option is 36, and its length is 1.
+
+RFC 2132 7.1:
+  This option specifies the default TTL that the client should use when
+  sending TCP segments.  The value is represented as an 8-bit unsigned
+  integer.  The minimum value is 1.
+
+  The code for this option is 37, and its length is 1.
+
+RFC 2132 7.2:
+  The code for this option is 38, and its length is 4.
+
+RFC 2132 7.3:
+  The code for this option is 39, and its length is 1.
+
+RFC 2132 8.1:
+  The code for this option is 40.  Its minimum length is 1.
+
+RFC 2132 8.2:
+  The code for this option is 41.  Its minimum length is 4, and the
+  length MUST be a multiple of 4.
+
+RFC 2132 8.3:
+  The code for this option is 42.  Its minimum length is 4, and the
+  length MUST be a multiple of 4.
+
+RFC 2132 8.4:
+  The code for this option is 43 and its minimum length is 1.
+
+RFC 2132 8.5:
+  The code for this option is 44.  The minimum length of the option is
+  4 octets, and the length must always be a multiple of 4.
+
+RFC 2132 8.6:
+  The NetBIOS datagram distribution server (NBDD) option specifies a
+  list of RFC 1001/1002 NBDD servers listed in order of preference. The
+  code for this option is 45.  The minimum length of the option is 4
+  octets, and the length must always be a multiple of 4.
+
+RFC 2132 8.7:
+  The code for this option is 46.  The length of this option is always
+  1.
+
+RFC 2132 8.8:
+  The code for this option is 47.  The minimum length of this option is
+  1.
+
+RFC 2132 8.9:
+  The code for this option is 48.  The minimum length of this option is
+  4 octets, and the length MUST be a multiple of 4.
+
+RFC 2132 8.10:
+  The code for the this option is 49. The minimum length of this option
+  is 4, and the length MUST be a multiple of 4.
+
+RFC 2132 8.11:
+  The code for this option is 64.  Its minimum length is 1.
+
+RFC 2132 8.12:
+  The code for this option is 65.  Its minimum length is 4, and the
+  length MUST be a multiple of 4.
+
+RFC 2132 8.13:
+  The code for this option is 68.  Its minimum length is 0 (indicating
+  no home agents are available) and the length MUST be a multiple of 4.
+  It is expected that the usual length will be four octets, containing
+  a single home agent's address.
+
+RFC 2132 8.14:
+  The code for the SMTP server option is 69.  The minimum length for
+  this option is 4 octets, and the length MUST always be a multiple of
+  4.
+
+RFC 2132 8.15:
+  The code for the POP3 server option is 70.  The minimum length for
+  this option is 4 octets, and the length MUST always be a multiple of
+  4.
+
+RFC 2132 8.16:
+  The code for the NNTP server option is 71. The minimum length for
+  this option is 4 octets, and the length MUST always be a multiple of
+  4.
+
+RFC 2132 8.17:
+  The code for the WWW server option is 72.  The minimum length for
+  this option is 4 octets, and the length MUST always be a multiple of
+  4.
+
+RFC 2132 8.18:
+  The code for the Finger server option is 73.  The minimum length for
+  this option is 4 octets, and the length MUST always be a multiple of
+  4.
+
+RFC 2132 8.19:
+  The code for the IRC server option is 74.  The minimum length for
+  this option is 4 octets, and the length MUST always be a multiple of
+  4.
+
+RFC 2132 8.20:
+  The code for the StreetTalk server option is 75.  The minimum length
+  for this option is 4 octets, and the length MUST always be a multiple
+  of 4.
+
+RFC 2132 8.21:
+  The code for the StreetTalk Directory Assistance server option is 76.
+  The minimum length for this option is 4 octets, and the length MUST
+  always be a multiple of 4.
+
+RFC 2132 9.1:
+  The code for this option is 50, and its length is 4.
+
+RFC 2132 9.2:
+  The code for this option is 51, and its length is 4.
+
+RFC 2132 9.3:
+  The code for this option is 52, and its length is 1.  Legal values
+  for this option are:
+
+RFC 2132 9.4:
+  The code for this option is 66, and its minimum length is 1.
+
+RFC 2132 9.5:
+  The code for this option is 67, and its minimum length is 1.
+
+RFC 2132 9.6:
+  This option is used to convey the type of the DHCP message.  The code
+  for this option is 53, and its length is 1.  Legal values for this
+  option are:
+
+RFC 2132 9.7:
+  The code for this option is 54, and its length is 4.
+
+RFC 2132 9.8:
+  The code for this option is 55.  Its minimum length is 1.
+
+RFC 2132 9.9:
+  The code for this option is 56 and its minimum length is 1.
+
+RFC 2132 9.10:
+  The code for this option is 57, and its length is 2.  The minimum
+  legal value is 576 octets.
+
+RFC 2132 9.11:
+  The code for this option is 58, and its length is 4.
+
+RFC 2132 9.12:
+  The code for this option is 59, and its length is 4.
+
+RFC 2132 9.13:
+  The code for this option is 60, and its minimum length is 1.
+
+RFC 2132 9.14:
+  The code for this option is 61, and its minimum length is 2.
+-/
 /-- The rule of each option code defined in RFC 2132. Codes 0 (pad) and 255
 (end) are not tag-length-value options (§2). Codes 128 to 254 are
 site-specific (§2): opaque, no length rule. Codes RFC 2132 does not define
-have no rule. -/
+have no rule. RFC 2132 §2: "Options may be fixed length or variable
+length. All options begin with a tag octet, which uniquely identifies the
+option. Fixed-length options without data consist of only a tag octet.
+Only options 0 and 255 are fixed length. All other options are
+variable-length with a length octet following the tag octet. The value of
+the length octet does not include the two octets specifying the tag and
+length." Each code's length rule is quoted at its case; value rules are
+quoted at `Kind.decode`. -/
 def kindOf (c : UInt8) : Option Kind :=
   match c.toNat with
-  | 1 => some .addr                        -- §3.3 subnet mask
-  | 2 => some .i32                         -- §3.4 time offset
-  | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 => some (.addrs 4)  -- §3.5 to §3.13
-  | 12 => some .hostName                   -- §3.14 host name
-  | 13 => some (.u16Min 0)                 -- §3.15 boot file size
-  | 14 => some (.text true)                -- §3.16 merit dump file
-  | 15 => some (.text false)               -- §3.17 domain name
-  | 16 => some .addr                       -- §3.18 swap server
-  | 17 => some (.text true)                -- §3.19 root path
-  | 18 => some (.text false)               -- §3.20 extensions path
-  | 19 | 20 => some .flag                  -- §4.1, §4.2
-  | 21 => some .addrMaskPairs              -- §4.3 policy filter
-  | 22 => some (.u16Min 576)               -- §4.4 max datagram reassembly size
-  | 23 => some (.u8Min 1)                  -- §4.5 default IP TTL, 1 to 255
-  | 24 => some .u32                        -- §4.6 path MTU aging timeout
-  | 25 => some .plateau                    -- §4.7 path MTU plateau table
-  | 26 => some (.u16Min 68)                -- §5.1 interface MTU
-  | 27 => some .flag                       -- §5.2 all subnets are local
-  | 28 => some .addr                       -- §5.3 broadcast address
-  | 29 | 30 | 31 => some .flag             -- §5.4 to §5.6
-  | 32 => some .addr                       -- §5.7 router solicitation address
-  | 33 => some .staticRoutes               -- §5.8 static route
-  | 34 => some .flag                       -- §6.1 trailer encapsulation
-  | 35 => some .u32                        -- §6.2 ARP cache timeout
-  | 36 => some .flag                       -- §6.3 ethernet encapsulation
-  | 37 => some (.u8Min 1)                  -- §7.1 TCP default TTL
-  | 38 => some .u32                        -- §7.2 TCP keepalive interval
-  | 39 => some .flag                       -- §7.3 TCP keepalive garbage
-  | 40 => some (.text true)                -- §8.1 NIS domain
-  | 41 | 42 => some (.addrs 4)             -- §8.2 NIS servers, §8.3 NTP servers
-  | 43 => some (.opaque 1)                 -- §8.4 vendor specific information
-  | 44 | 45 => some (.addrs 4)             -- §8.5, §8.6 NetBIOS NBNS, NBDD
-  | 46 => some .nodeType                   -- §8.7 NetBIOS node type
-  | 47 => some .netbiosScope               -- §8.8 NetBIOS scope
-  | 48 | 49 => some (.addrs 4)             -- §8.9, §8.10 X font, X display manager
-  | 50 => some .addr                       -- §9.1 requested IP address
-  | 51 => some .duration                   -- §9.2 IP address lease time
-  | 52 => some .overload                   -- §9.3 option overload
-  | 53 => some .messageType                -- §9.6 DHCP message type
-  | 54 => some .addr                       -- §9.7 server identifier
-  | 55 => some .codes                      -- §9.8 parameter request list
-  | 56 => some (.text true)                -- §9.9 message
-  | 57 => some (.u16Min 576)               -- §9.10 maximum DHCP message size
-  | 58 | 59 => some .duration              -- §9.11 T1, §9.12 T2
-  | 60 => some (.opaque 1)                 -- §9.13 vendor class identifier
-  | 61 => some .clientId                   -- §9.14 client identifier
-  | 64 => some (.text true)                -- §8.11 NIS+ domain
-  | 65 => some (.addrs 4)                  -- §8.12 NIS+ servers
-  | 66 => some (.text false)               -- §9.4 TFTP server name
-  | 67 => some (.text false)               -- §9.5 bootfile name
-  | 68 => some (.addrs 0)                  -- §8.13 mobile IP home agent, min 0
-  | 69 | 70 | 71 | 72 | 73 | 74 | 75 | 76 => some (.addrs 4)  -- §8.14 to §8.21
+  -- §3.3 "The code for the subnet mask option is 1, and its length is 4 octets."
+  | 1 => some .addr
+  -- §3.4 "The code for the time offset option is 2, and its length is 4 octets."
+  | 2 => some .i32
+  -- §3.5 to §3.13, codes 3 to 11: "The minimum length for this option is 4
+  -- octets, and the length MUST always be a multiple of 4."
+  | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 => some (.addrs 4)
+  -- §3.14 "The code for this option is 12, and its minimum length is 1."
+  | 12 => some .hostName
+  -- §3.15 "The file length is specified as an unsigned 16-bit integer."
+  -- "The code for this option is 13, and its length is 2."
+  | 13 => some (.u16Min 0)
+  -- §3.16 "The code for this option is 14. Its minimum length is 1."
+  | 14 => some (.text true)
+  -- §3.17 "The code for this option is 15. Its minimum length is 1."
+  | 15 => some (.text false)
+  -- §3.18 "The code for this option is 16 and its length is 4."
+  | 16 => some .addr
+  -- §3.19 "The code for this option is 17. Its minimum length is 1."
+  | 17 => some (.text true)
+  -- §3.20 "The code for this option is 18. Its minimum length is 1."
+  | 18 => some (.text false)
+  -- §4.1 "The code for this option is 19, and its length is 1."
+  -- §4.2 "The code for this option is 20, and its length is 1."
+  | 19 | 20 => some .flag
+  -- §4.3 "The code for this option is 21. The minimum length of this option
+  -- is 8, and the length MUST be a multiple of 8."
+  | 21 => some .addrMaskPairs
+  -- §4.4 "The minimum value legal value is 576. The code for this option is
+  -- 22, and its length is 2."
+  | 22 => some (.u16Min 576)
+  -- §4.5 "The TTL is specified as an octet with a value between 1 and 255.
+  -- The code for this option is 23, and its length is 1."
+  | 23 => some (.u8Min 1)
+  -- §4.6 "The code for this option is 24, and its length is 4."
+  | 24 => some .u32
+  -- §4.7 "The minimum MTU value cannot be smaller than 68. The code for this
+  -- option is 25. Its minimum length is 2, and the length MUST be a multiple
+  -- of 2."
+  | 25 => some .plateau
+  -- §5.1 "The minimum legal value for the MTU is 68. The code for this
+  -- option is 26, and its length is 2."
+  | 26 => some (.u16Min 68)
+  -- §5.2 "The code for this option is 27, and its length is 1."
+  | 27 => some .flag
+  -- §5.3 "Legal values for broadcast addresses are specified in section
+  -- 3.2.1.3 of [4]. The code for this option is 28, and its length is 4."
+  | 28 => some .addr
+  -- §5.4, §5.5, §5.6 "The code for this option is 29, and its length is 1."
+  -- "The code for this option is 30, and its length is 1." "The code for
+  -- this option is 31, and its length is 1."
+  | 29 | 30 | 31 => some .flag
+  -- §5.7 "The code for this option is 32, and its length is 4."
+  | 32 => some .addr
+  -- §5.8 "The code for this option is 33. The minimum length of this option
+  -- is 8, and the length MUST be a multiple of 8."
+  | 33 => some .staticRoutes
+  -- §6.1 "The code for this option is 34, and its length is 1."
+  | 34 => some .flag
+  -- §6.2 "The code for this option is 35, and its length is 4."
+  | 35 => some .u32
+  -- §6.3 "The code for this option is 36, and its length is 1."
+  | 36 => some .flag
+  -- §7.1 "The value is represented as an 8-bit unsigned integer. The
+  -- minimum value is 1. The code for this option is 37, and its length is 1."
+  | 37 => some (.u8Min 1)
+  -- §7.2 "The code for this option is 38, and its length is 4."
+  | 38 => some .u32
+  -- §7.3 "The code for this option is 39, and its length is 1."
+  | 39 => some .flag
+  -- §8.1 "The code for this option is 40. Its minimum length is 1."
+  | 40 => some (.text true)
+  -- §8.2, §8.3 "The code for this option is 41. Its minimum length is 4, and
+  -- the length MUST be a multiple of 4." "The code for this option is 42.
+  -- Its minimum length is 4, and the length MUST be a multiple of 4."
+  | 41 | 42 => some (.addrs 4)
+  -- §8.4 "The code for this option is 43 and its minimum length is 1."
+  | 43 => some (.opaque 1)
+  -- §8.5, §8.6 "The minimum length of the option is 4 octets, and the
+  -- length must always be a multiple of 4."
+  | 44 | 45 => some (.addrs 4)
+  -- §8.7 "The code for this option is 46. The length of this option is
+  -- always 1."
+  | 46 => some .nodeType
+  -- §8.8 "The code for this option is 47. The minimum length of this option
+  -- is 1."
+  | 47 => some .netbiosScope
+  -- §8.9 "The code for this option is 48. The minimum length of this option
+  -- is 4 octets, and the length MUST be a multiple of 4." §8.10 "The code
+  -- for the this option is 49. The minimum length of this option is 4, and
+  -- the length MUST be a multiple of 4."
+  | 48 | 49 => some (.addrs 4)
+  -- §9.1 "The code for this option is 50, and its length is 4."
+  | 50 => some .addr
+  -- §9.2 "The code for this option is 51, and its length is 4."
+  | 51 => some .duration
+  -- §9.3 "The code for this option is 52, and its length is 1."
+  | 52 => some .overload
+  -- §9.6 "The code for this option is 53, and its length is 1."
+  | 53 => some .messageType
+  -- §9.7 "The code for this option is 54, and its length is 4."
+  | 54 => some .addr
+  -- §9.8 "The code for this option is 55. Its minimum length is 1."
+  | 55 => some .codes
+  -- §9.9 "The code for this option is 56 and its minimum length is 1."
+  | 56 => some (.text true)
+  -- §9.10 "The code for this option is 57, and its length is 2. The
+  -- minimum legal value is 576 octets."
+  | 57 => some (.u16Min 576)
+  -- §9.11, §9.12 "The code for this option is 58, and its length is 4."
+  -- "The code for this option is 59, and its length is 4."
+  | 58 | 59 => some .duration
+  -- §9.13 "The code for this option is 60, and its minimum length is 1."
+  | 60 => some (.opaque 1)
+  -- §9.14 "The code for this option is 61, and its minimum length is 2."
+  | 61 => some .clientId
+  -- §8.11 "The code for this option is 64. Its minimum length is 1."
+  | 64 => some (.text true)
+  -- §8.12 "The code for this option is 65. Its minimum length is 4, and the
+  -- length MUST be a multiple of 4."
+  | 65 => some (.addrs 4)
+  -- §9.4 "The code for this option is 66, and its minimum length is 1."
+  | 66 => some (.text false)
+  -- §9.5 "The code for this option is 67, and its minimum length is 1."
+  | 67 => some (.text false)
+  -- §8.13 "The code for this option is 68. Its minimum length is 0
+  -- (indicating no home agents are available) and the length MUST be a
+  -- multiple of 4."
+  | 68 => some (.addrs 0)
+  -- §8.14 to §8.21, codes 69 to 76: "The minimum length for this option is
+  -- 4 octets, and the length MUST always be a multiple of 4."
+  | 69 | 70 | 71 | 72 | 73 | 74 | 75 | 76 => some (.addrs 4)
+  -- §2 "Option codes 128 to 254 (decimal) are reserved for site-specific
+  -- options."
   | n => if 128 ≤ n ∧ n ≤ 254 then some (.opaque 0) else none
 
+/- RFC text (verbatim):
+RFC 2132 2:
+  DHCP options have the same format as the BOOTP 'vendor extensions'
+  defined in RFC 1497 [2].  Options may be fixed length or variable
+  length.  All options begin with a tag octet, which uniquely
+  identifies the option.  Fixed-length options without data consist of
+  only a tag octet.  Only options 0 and 255 are fixed length.  All
+  other options are variable-length with a length octet following the
+  tag octet.  The value of the length octet does not include the two
+  octets specifying the tag and length.  The length octet is followed
+  by "length" octets of data.  Options containing NVT ASCII data SHOULD
+  NOT include a trailing NULL; however, the receiver of such options
+  MUST be prepared to delete trailing nulls if they exist.  The
+  receiver MUST NOT require that a trailing null be included in the
+  data.  In the case of some variable-length options the length field
+  is a constant but must still be specified.
+
+RFC 3396 7:
+  When a decoding agent is scanning an incoming DHCP packet's option
+  buffer and finds two or more options with the same option code, it
+  MUST consider them to be split portions of an option as described in
+  the preceding section.
+-/
 /-- The length rule on the reassembled value (RFC 2132 §3 to §9,
 RFC 3396 §7); a portion's length octet only bounds that portion. -/
 def Kind.lengthOk : Kind → Nat → Bool
@@ -614,14 +1371,36 @@ def Kind.lengthOk : Kind → Nat → Bool
 
 /-! ### RFC 1035 §2.3.1 character set (for RFC 2132 §3.14) -/
 
+/- RFC text (verbatim):
+RFC 1035 2.3.1:
+  <letter> ::= any one of the 52 alphabetic characters A through Z in
+  upper case and a through z in lower case
+-/
 /-- `<letter>`: "any one of the 52 alphabetic characters A through Z in
 upper case and a through z in lower case". -/
 def isLetter (x : UInt8) : Bool :=
   (65 ≤ x.toNat && x.toNat ≤ 90) || (97 ≤ x.toNat && x.toNat ≤ 122)
 
+/- RFC text (verbatim):
+RFC 1035 2.3.1:
+  <digit> ::= any one of the ten digits 0 through 9
+-/
 /-- `<digit>`: "any one of the ten digits 0 through 9". -/
 def isDigit (x : UInt8) : Bool := 48 ≤ x.toNat && x.toNat ≤ 57
 
+/- RFC text (verbatim):
+RFC 2132 3.14:
+  This option specifies the name of the client.  The name may or may
+  not be qualified with the local domain name (see section 3.17 for the
+  preferred way to retrieve the domain name).  See RFC 1035 for
+  character set restrictions.
+
+RFC 1035 2.3.1:
+  However, when assigning a domain name for an object, the prudent user
+  will select a name which satisfies both the rules of the domain system
+  and any existing rules for the object, whether these rules are published
+  or implied by existing programs.
+-/
 /-- RFC 2132 §3.14 "See RFC 1035 for character set restrictions": the
 characters of the RFC 1035 §2.3.1 preferred syntax, letters, digits,
 hyphen (45) and the label separator '.' (46). Only the character set is a
@@ -631,6 +1410,29 @@ RFC 2132 points to it for the character set alone. -/
 def hostNameCharsOk (s : Bytes) : Bool :=
   s.all (fun x => isLetter x || isDigit x || x == 45 || x == 46)
 
+/- RFC text (verbatim):
+RFC 2132 8.8:
+  The NetBIOS scope option specifies the NetBIOS over TCP/IP scope
+  parameter for the client as specified in RFC 1001/1002. See [19],
+  [20], and [8] for character-set restrictions.
+
+  The code for this option is 47.  The minimum length of this option is
+  1.
+
+RFC 1001 9:
+  Each NetBIOS scope has a "scope identifier".  This identifier is a
+  character string meeting the requirements of the domain name system
+  for domain names.
+
+RFC 1001 11.1.1:
+  Second, a scope identifier is appended to each NetBIOS name.  This
+  identifier meets the restricted character set of the domain system
+  and has a leading period.  This makes the NetBIOS name, in
+  conjunction with its scope identifier, a valid domain system name.
+
+RFC 1035 2.3.4:
+  labels          63 octets or less
+-/
 /-- RFC 1001 §9 and §14.1, referenced by RFC 2132 §8.8: the scope is a
 domain name without a leading dot. RFC 1035 §2.3.4 limits labels to 63
 octets and the complete encoded name to 255. The NetBIOS name contributes
@@ -645,6 +1447,79 @@ def netbiosScopeOk (s : Bytes) : Bool :=
   hostNameCharsOk s && labelsOk s &&
     (s.isEmpty || s.length + 35 - (if s.getLast? == some 46 then 1 else 0) ≤ 255)
 
+/- RFC text (verbatim):
+RFC 2131 4.1:
+  If the options in a DHCP message extend into the 'sname' and 'file'
+  fields, the 'option overload' option MUST appear in the 'options'
+  field, with value 1, 2 or 3, as specified in RFC 1533.  If the
+  'option overload' option is present in the 'options' field, the
+  options in the 'options' field MUST be terminated by an 'end' option,
+  and MAY contain one or more 'pad' options to fill the options field.
+  The options in the 'sname' and 'file' fields (if in use as indicated
+  by the 'options overload' option) MUST begin with the first octet of
+  the field, MUST be terminated by an 'end' option, and MUST be
+  followed by 'pad' options to fill the remainder of the field.  Any
+  individual option in the 'options', 'sname' and 'file' fields MUST be
+  entirely contained in that field.  The options in the 'options' field
+  MUST be interpreted first, so that any 'option overload' options may
+  be interpreted.  The 'file' field MUST be interpreted next (if the
+  'option overload' option indicates that the 'file' field contains
+  DHCP options), followed by the 'sname' field.
+
+RFC 2132 2:
+  DHCP options have the same format as the BOOTP 'vendor extensions'
+  defined in RFC 1497 [2].  Options may be fixed length or variable
+  length.  All options begin with a tag octet, which uniquely
+  identifies the option.  Fixed-length options without data consist of
+  only a tag octet.  Only options 0 and 255 are fixed length.  All
+  other options are variable-length with a length octet following the
+  tag octet.  The value of the length octet does not include the two
+  octets specifying the tag and length.  The length octet is followed
+  by "length" octets of data.  Options containing NVT ASCII data SHOULD
+  NOT include a trailing NULL; however, the receiver of such options
+  MUST be prepared to delete trailing nulls if they exist.  The
+  receiver MUST NOT require that a trailing null be included in the
+  data.  In the case of some variable-length options the length field
+  is a constant but must still be specified.
+
+RFC 2132 3.4:
+  The time offset field specifies the offset of the client's subnet in
+  seconds from Coordinated Universal Time (UTC).  The offset is
+  expressed as a two's complement 32-bit integer.  A positive offset
+  indicates a location east of the zero meridian and a negative offset
+  indicates a location west of the zero meridian.
+
+RFC 2132 3.16:
+  This option specifies the path-name of a file to which the client's
+  core image should be dumped in the event the client crashes.  The
+  path is formatted as a character string consisting of characters from
+  the NVT ASCII character set.
+
+RFC 2132 4.1:
+  This option specifies whether the client should configure its IP
+  layer for packet forwarding.  A value of 0 means disable IP
+  forwarding, and a value of 1 means enable IP forwarding.
+
+RFC 2132 4.7:
+  This option specifies a table of MTU sizes to use when performing
+  Path MTU Discovery as defined in RFC 1191.  The table is formatted as
+  a list of 16-bit unsigned integers, ordered from smallest to largest.
+  The minimum MTU value cannot be smaller than 68.
+
+RFC 2132 5.8:
+  The routes consist of a list of IP address pairs.  The first address
+  is the destination address, and the second address is the router for
+  the destination.
+
+  The default route (0.0.0.0) is an illegal destination for a static
+  route.  See section 3.5 for information about the router option.
+
+RFC 2132 9.8:
+  This option is used by a DHCP client to request values for specified
+  configuration parameters.  The list of requested parameters is
+  specified as n octets, where each octet is a valid DHCP option code
+  as defined in this document.
+-/
 /-- The typed value of a (joined) option value, or `none` if it breaks the
 option's length rule or value rule. -/
 def Kind.decode (k : Kind) (v : Bytes) : Option Value :=
@@ -653,9 +1528,13 @@ def Kind.decode (k : Kind) (v : Bytes) : Option Value :=
   | .addr => some (.addr (word32 v 0))
   | .addrs _ => some (.addrs (addrsOf v))
   | .addrMaskPairs => some (.addrPairs (pairsOf (addrsOf v)))
+  -- §5.8: "The first address is the destination address, and the second
+  -- address is the router for the destination. The default route
+  -- (0.0.0.0) is an illegal destination for a static route."
   | .staticRoutes =>
     let ps := pairsOf (addrsOf v)
     if ps.all (fun p => p.1 != 0) then some (.addrPairs ps) else none
+  -- §3.4: "The offset is expressed as a two's complement 32-bit integer."
   | .i32 =>
     let w := (word32 v 0).toNat
     some (.i32 (if w < 2 ^ 31 then (w : Int) else (w : Int) - 2 ^ 32))
@@ -667,15 +1546,26 @@ def Kind.decode (k : Kind) (v : Bytes) : Option Value :=
   | .u8Min lo =>
     let x := byteAt v 0
     if lo ≤ x.toNat then some (.u8 x) else none
+  -- §4.1, for example: "A value of 0 means disable IP forwarding, and a
+  -- value of 1 means enable IP forwarding." Every one-octet switch option
+  -- of RFC 2132 defines the values 0 and 1 only.
   | .flag =>
     match (byteAt v 0).toNat with
     | 0 => some (.flag false)
     | 1 => some (.flag true)
     | _ => none
+  -- §3.16, for example: "The path is formatted as a character string
+  -- consisting of characters from the NVT ASCII character set." §2:
+  -- "Options containing NVT ASCII data SHOULD NOT include a trailing NULL;
+  -- however, the receiver of such options MUST be prepared to delete
+  -- trailing nulls if they exist."
   | .text nvt =>
     if nvt && !(v.all (fun x => x.toNat < 128)) then none
     else some (.text (stripTrailingNul v))
   | .opaque _ => some (.opaque v)
+  -- §4.7: "The table is formatted as a list of 16-bit unsigned integers,
+  -- ordered from smallest to largest. The minimum MTU value cannot be
+  -- smaller than 68."
   | .plateau =>
     let l := u16sOf v
     if l.all (fun x => 68 ≤ x.toNat) && sortedNondecreasing l then some (.u16s l) else none
@@ -712,6 +1602,15 @@ other option is tag, length octet, then that many data octets. RFC 2131
 §4.1: "Any individual option in the 'options', 'sname' and 'file' fields
 MUST be entirely contained in that field." -/
 
+/- RFC text (verbatim):
+RFC 2131 4.1:
+  DHCP clients and servers both construct DHCP messages by filling in
+  fields in the fixed format section of the message and appending
+  tagged data items in the variable length option area.  The options
+  area includes first a four-octet 'magic cookie' (which was described
+  in section 3), followed by the options.  The last option must always
+  be the 'end' option.
+-/
 inductive ScanStop
   /-- An 'end' option was found; the octets after it. -/
   | ended (rest : Bytes)
@@ -721,11 +1620,37 @@ inductive ScanStop
   | overrun
   deriving DecidableEq, Repr
 
+/- RFC text (verbatim):
+RFC 2132 3.1:
+  The pad option can be used to cause subsequent fields to align on
+  word boundaries.
+
+RFC 2132 3.2:
+  The end option marks the end of valid information in the vendor
+  field.  Subsequent octets should be filled with pad options.
+-/
 structure ScanResult where
   /-- The options found, in order, pads dropped: (code, data). -/
   insts : List (UInt8 × Bytes)
   stop : ScanStop
 
+/- RFC text (verbatim):
+RFC 2132 2:
+  DHCP options have the same format as the BOOTP 'vendor extensions'
+  defined in RFC 1497 [2].  Options may be fixed length or variable
+  length.  All options begin with a tag octet, which uniquely
+  identifies the option.  Fixed-length options without data consist of
+  only a tag octet.  Only options 0 and 255 are fixed length.  All
+  other options are variable-length with a length octet following the
+  tag octet.  The value of the length octet does not include the two
+  octets specifying the tag and length.  The length octet is followed
+  by "length" octets of data.  Options containing NVT ASCII data SHOULD
+  NOT include a trailing NULL; however, the receiver of such options
+  MUST be prepared to delete trailing nulls if they exist.  The
+  receiver MUST NOT require that a trailing null be included in the
+  data.  In the case of some variable-length options the length field
+  is a constant but must still be specified.
+-/
 /-- Check only the advertised prefix, rather than measuring the entire
 remaining area for every option. RFC 2132 section 2 gives the length in
 one octet; no suffix beyond that value needs to be visited. -/
@@ -736,6 +1661,42 @@ def hasPrefix (n : Nat) (b : Bytes) : Bool := (b.take n).length == n
   simp only [hasPrefix, beq_iff_eq, List.length_take]
   omega
 
+/- RFC text (verbatim):
+RFC 2132 2:
+  DHCP options have the same format as the BOOTP 'vendor extensions'
+  defined in RFC 1497 [2].  Options may be fixed length or variable
+  length.  All options begin with a tag octet, which uniquely
+  identifies the option.  Fixed-length options without data consist of
+  only a tag octet.  Only options 0 and 255 are fixed length.  All
+  other options are variable-length with a length octet following the
+  tag octet.  The value of the length octet does not include the two
+  octets specifying the tag and length.  The length octet is followed
+  by "length" octets of data.  Options containing NVT ASCII data SHOULD
+  NOT include a trailing NULL; however, the receiver of such options
+  MUST be prepared to delete trailing nulls if they exist.  The
+  receiver MUST NOT require that a trailing null be included in the
+  data.  In the case of some variable-length options the length field
+  is a constant but must still be specified.
+
+  Any options defined subsequent to this document MUST contain a length
+  octet even if the length is fixed or zero.
+
+RFC 2132 3.1:
+  The pad option can be used to cause subsequent fields to align on
+  word boundaries.
+
+RFC 2132 3.2:
+  The end option marks the end of valid information in the vendor
+  field.  Subsequent octets should be filled with pad options.
+
+RFC 2131 4.1:
+  DHCP clients and servers both construct DHCP messages by filling in
+  fields in the fixed format section of the message and appending
+  tagged data items in the variable length option area.  The options
+  area includes first a four-octet 'magic cookie' (which was described
+  in section 3), followed by the options.  The last option must always
+  be the 'end' option.
+-/
 def scan (b : Bytes) : ScanResult :=
   match b with
   | [] => ⟨[], .unterminated⟩
@@ -755,6 +1716,67 @@ decreasing_by
   all_goals simp_wf
   all_goals omega
 
+/- RFC text (verbatim):
+RFC 2131 4.1:
+  The values to be passed in an 'option' tag may be too long to fit in
+  the 255 octets available to a single option (e.g., a list of routers
+  in a 'router' option [21]).  Options may appear only once, unless
+  otherwise specified in the options document.  The client concatenates
+  the values of multiple instances of the same option into a single
+  parameter list for configuration.
+
+RFC 3396 1:
+  This document updates RFC 2131 [3] by clarifying the rules for option
+  concatenation specified in section 4.1.  It is expected that the
+  reader will be familiar with this portion of RFC 2131.  The text in
+  section 4.1 that reads "Options may appear only once, unless
+  otherwise specified in the options document."  should be considered
+  as deleted.
+
+  We specify here the ordering that MUST be used by DHCP protocol
+  agents when sending options with more than 255 bytes.  This method
+  also MUST be used for splitting options that are shorter than 255
+  bytes, if for some reason the encoding agent needs to do so.  DHCP
+  protocol agents MUST use this method whenever they receive a DHCP
+  packet containing more than one occurrence of a certain type of
+  option.
+
+RFC 3396 4:
+  This specification also applies in any case where a DHCP protocol
+  agent has received a DHCP packet that contains more than one instance
+  of an option of a given type.  In this case, the agent MUST
+  concatenate these separate instances of the same option in the way
+  that we specify here.
+
+  Some implementors may find it easiest to only split concatenation-
+  requiring options, and never split non-concatenation-requiring
+  options.  This is permissible.  However, an implementation which
+  supports any concatenation-requiring option MUST be capable of
+  concatenating received options for both concatenation-requiring and
+  non-concatenation-requiring options.
+
+  No restrictions apply to option concatenation when a DHCP agent
+  receives a DHCP message.  Any DHCP protocol agent that implements the
+  mechanisms described in this document can assume that when it
+  receives two options of the same type, it should concatenate them.
+
+RFC 3396 7:
+  When a decoding agent is scanning an incoming DHCP packet's option
+  buffer and finds two or more options with the same option code, it
+  MUST consider them to be split portions of an option as described in
+  the preceding section.
+
+  In the case that a decoding agent finds a split option, it MUST treat
+  the contents of that option as a single option, and the contents MUST
+  be reassembled in the order that was described above under encoding
+  agent behavior.
+
+  There is no semantic meaning to where an option is split - the
+  encoding agent is free to split the option at any point, and the
+  decoding agent MUST reassemble the split option parts into a single
+  object, and MUST NOT treat each split portion of the option as a
+  separate object.
+-/
 /-- RFC 2131 §4.1: "The client concatenates the values of multiple instances
 of the same option into a single parameter list"; RFC 3396 §7: two or more
 options with one code are "split portions of an option", and "the contents
@@ -768,11 +1790,63 @@ def collect (insts : List (UInt8 × Bytes)) (c : UInt8) : Option Bytes :=
 
 /-! ### The decoded message -/
 
+/- RFC text (verbatim):
+RFC 2131 4.1:
+  If the options in a DHCP message extend into the 'sname' and 'file'
+  fields, the 'option overload' option MUST appear in the 'options'
+  field, with value 1, 2 or 3, as specified in RFC 1533.  If the
+  'option overload' option is present in the 'options' field, the
+  options in the 'options' field MUST be terminated by an 'end' option,
+  and MAY contain one or more 'pad' options to fill the options field.
+  The options in the 'sname' and 'file' fields (if in use as indicated
+  by the 'options overload' option) MUST begin with the first octet of
+  the field, MUST be terminated by an 'end' option, and MUST be
+  followed by 'pad' options to fill the remainder of the field.  Any
+  individual option in the 'options', 'sname' and 'file' fields MUST be
+  entirely contained in that field.  The options in the 'options' field
+  MUST be interpreted first, so that any 'option overload' options may
+  be interpreted.  The 'file' field MUST be interpreted next (if the
+  'option overload' option indicates that the 'file' field contains
+  DHCP options), followed by the 'sname' field.
+-/
 /-- Which option area. -/
 inductive Area
   | options | file | sname
   deriving DecidableEq, Repr
 
+/- RFC text (verbatim):
+RFC 2131 2:
+  op            1  Message op code / message type.
+                   1 = BOOTREQUEST, 2 = BOOTREPLY
+  htype         1  Hardware address type, see ARP section in "Assigned
+                   Numbers" RFC; e.g., '1' = 10mb ethernet.
+  hlen          1  Hardware address length (e.g.  '6' for 10mb
+                   ethernet).
+  hops          1  Client sets to zero, optionally used by relay agents
+                   when booting via a relay agent.
+  xid           4  Transaction ID, a random number chosen by the
+                   client, used by the client and server to associate
+                   messages and responses between a client and a
+                   server.
+  secs          2  Filled in by client, seconds elapsed since client
+                   began address acquisition or renewal process.
+  flags         2  Flags (see figure 2).
+  ciaddr        4  Client IP address; only filled in if client is in
+                   BOUND, RENEW or REBINDING state and can respond
+                   to ARP requests.
+  yiaddr        4  'your' (client) IP address.
+  siaddr        4  IP address of next server to use in bootstrap;
+                   returned in DHCPOFFER, DHCPACK by server.
+  giaddr        4  Relay agent IP address, used in booting via a
+                   relay agent.
+  chaddr       16  Client hardware address.
+  sname        64  Optional server host name, null terminated string.
+  file        128  Boot file name, null terminated string; "generic"
+                   name or null in DHCPDISCOVER, fully qualified
+                   directory-path name in DHCPOFFER.
+  options     var  Optional parameters field.  See the options
+                   documents for a list of defined options.
+-/
 /-- What the 'sname' or 'file' header field means. -/
 inductive FieldContent
   /-- Not overloaded: the "null terminated string" (RFC 2131 Table 1), i.e.
@@ -783,6 +1857,53 @@ inductive FieldContent
   | options
   deriving DecidableEq, Repr
 
+/- RFC text (verbatim):
+RFC 2131 2:
+  FIELD      OCTETS       DESCRIPTION
+  -----      ------       -----------
+
+  op            1  Message op code / message type.
+                   1 = BOOTREQUEST, 2 = BOOTREPLY
+  htype         1  Hardware address type, see ARP section in "Assigned
+                   Numbers" RFC; e.g., '1' = 10mb ethernet.
+  hlen          1  Hardware address length (e.g.  '6' for 10mb
+                   ethernet).
+  hops          1  Client sets to zero, optionally used by relay agents
+                   when booting via a relay agent.
+  xid           4  Transaction ID, a random number chosen by the
+                   client, used by the client and server to associate
+                   messages and responses between a client and a
+                   server.
+  secs          2  Filled in by client, seconds elapsed since client
+                   began address acquisition or renewal process.
+  flags         2  Flags (see figure 2).
+  ciaddr        4  Client IP address; only filled in if client is in
+                   BOUND, RENEW or REBINDING state and can respond
+                   to ARP requests.
+  yiaddr        4  'your' (client) IP address.
+  siaddr        4  IP address of next server to use in bootstrap;
+                   returned in DHCPOFFER, DHCPACK by server.
+  giaddr        4  Relay agent IP address, used in booting via a
+                   relay agent.
+  chaddr       16  Client hardware address.
+  sname        64  Optional server host name, null terminated string.
+  file        128  Boot file name, null terminated string; "generic"
+                   name or null in DHCPDISCOVER, fully qualified
+                   directory-path name in DHCPOFFER.
+  options     var  Optional parameters field.  See the options
+                   documents for a list of defined options.
+
+  To work around some clients that cannot accept IP unicast datagrams
+  before the TCP/IP software is configured as discussed in the previous
+  paragraph, DHCP uses the 'flags' field [21].  The leftmost bit is
+  defined as the BROADCAST (B) flag.  The semantics of this flag are
+  discussed in section 4.1 of this document.  The remaining bits of the
+  flags field are reserved for future use.  They MUST be set to zero by
+  clients and ignored by servers and relay agents.  Figure 2 gives the
+  format of the 'flags' field.
+
+  MBZ:  MUST BE ZERO (reserved for future use)
+-/
 /-- The meaning of a DHCP message: every header field (RFC 2131 Figure 1,
 Table 1, Figure 2) and the joined value of every option. -/
 structure Message where
@@ -809,53 +1930,181 @@ structure Message where
   (options field, then 'file', then 'sname'). Never defined at 0 or 255. -/
   opts : UInt8 → Option Bytes
 
+/- RFC text (verbatim):
+RFC 2131 2:
+  op            1  Message op code / message type.
+                   1 = BOOTREQUEST, 2 = BOOTREPLY
+  htype         1  Hardware address type, see ARP section in "Assigned
+                   Numbers" RFC; e.g., '1' = 10mb ethernet.
+  hlen          1  Hardware address length (e.g.  '6' for 10mb
+                   ethernet).
+  hops          1  Client sets to zero, optionally used by relay agents
+                   when booting via a relay agent.
+  xid           4  Transaction ID, a random number chosen by the
+                   client, used by the client and server to associate
+                   messages and responses between a client and a
+                   server.
+  secs          2  Filled in by client, seconds elapsed since client
+                   began address acquisition or renewal process.
+  flags         2  Flags (see figure 2).
+  ciaddr        4  Client IP address; only filled in if client is in
+                   BOUND, RENEW or REBINDING state and can respond
+                   to ARP requests.
+  yiaddr        4  'your' (client) IP address.
+  siaddr        4  IP address of next server to use in bootstrap;
+                   returned in DHCPOFFER, DHCPACK by server.
+  giaddr        4  Relay agent IP address, used in booting via a
+                   relay agent.
+  chaddr       16  Client hardware address.
+  sname        64  Optional server host name, null terminated string.
+  file        128  Boot file name, null terminated string; "generic"
+                   name or null in DHCPDISCOVER, fully qualified
+                   directory-path name in DHCPOFFER.
+  options     var  Optional parameters field.  See the options
+                   documents for a list of defined options.
+-/
 /-- The client hardware address: the first 'hlen' octets of 'chaddr'. -/
 def Message.hwAddr (m : Message) : Bytes := m.chaddr.take m.hlen.toNat
 
+/- RFC text (verbatim):
+  None: this definition states no RFC rule (option accessor).
+-/
 def Message.has (m : Message) (c : UInt8) : Bool := (m.opts c).isSome
 
+/- RFC text (verbatim):
+RFC 2132 2:
+  DHCP options have the same format as the BOOTP 'vendor extensions'
+  defined in RFC 1497 [2].  Options may be fixed length or variable
+  length.  All options begin with a tag octet, which uniquely
+  identifies the option.  Fixed-length options without data consist of
+  only a tag octet.  Only options 0 and 255 are fixed length.  All
+  other options are variable-length with a length octet following the
+  tag octet.  The value of the length octet does not include the two
+  octets specifying the tag and length.  The length octet is followed
+  by "length" octets of data.  Options containing NVT ASCII data SHOULD
+  NOT include a trailing NULL; however, the receiver of such options
+  MUST be prepared to delete trailing nulls if they exist.  The
+  receiver MUST NOT require that a trailing null be included in the
+  data.  In the case of some variable-length options the length field
+  is a constant but must still be specified.
+-/
 /-- The typed value of option `c`, if present and valid. -/
 def Message.value (m : Message) (c : UInt8) : Option Value :=
   match m.opts c, kindOf c with
   | some v, some k => k.decode v
   | _, _ => none
 
+/- RFC text (verbatim):
+RFC 2132 9.6:
+  This option is used to convey the type of the DHCP message.  The code
+  for this option is 53, and its length is 1.  Legal values for this
+  option are:
+-/
 def Message.msgType (m : Message) : Option MessageType :=
   match m.value 53 with
   | some (.messageType t) => some t
   | _ => none
 
+/- RFC text (verbatim):
+  None: this definition states no RFC rule (option accessor).
+-/
 def Message.addrOpt (m : Message) (c : UInt8) : Option IPv4 :=
   match m.value c with
   | some (.addr a) => some a
   | _ => none
 
+/- RFC text (verbatim):
+  None: this definition states no RFC rule (option accessor).
+-/
 def Message.durationOpt (m : Message) (c : UInt8) : Option Duration :=
   match m.value c with
   | some (.duration d) => some d
   | _ => none
 
+/- RFC text (verbatim):
+  None: this definition states no RFC rule (option accessor).
+-/
 def Message.u16Opt (m : Message) (c : UInt8) : Option UInt16 :=
   match m.value c with
   | some (.u16 x) => some x
   | _ => none
 
+/- RFC text (verbatim):
+RFC 2132 9.8:
+  This option is used by a DHCP client to request values for specified
+  configuration parameters.  The list of requested parameters is
+  specified as n octets, where each octet is a valid DHCP option code
+  as defined in this document.
+-/
 /-- RFC 2132 §9.8: the requested codes, the octets of option 55 (whether or
 not each is a code RFC 2132 defines). -/
 def Message.prl (m : Message) : Option (List UInt8) := m.opts 55
 
+/- RFC text (verbatim):
+RFC 2132 9.8:
+  This option is used by a DHCP client to request values for specified
+  configuration parameters.  The list of requested parameters is
+  specified as n octets, where each octet is a valid DHCP option code
+  as defined in this document.
+-/
 /-- Whether the message requests code `c` in its 'parameter request
 list'. -/
 def Message.requests (m : Message) (c : UInt8) : Bool := (m.prl.getD []).contains c
 
+/- RFC text (verbatim):
+RFC 2132 9.7:
+  This option is used in DHCPOFFER and DHCPREQUEST messages, and may
+  optionally be included in the DHCPACK and DHCPNAK messages.  DHCP
+  servers include this option in the DHCPOFFER in order to allow the
+  client to distinguish between lease offers.  DHCP clients use the
+  contents of the 'server identifier' field as the destination address
+  for any DHCP messages unicast to the DHCP server.  DHCP clients also
+  indicate which of several lease offers is being accepted by including
+  this option in a DHCPREQUEST message.
+-/
 /-- RFC 2132 §9.7. -/
 def Message.serverId (m : Message) : Option IPv4 := m.addrOpt 54
 
+/- RFC text (verbatim):
+RFC 2132 9.1:
+  This option is used in a client request (DHCPDISCOVER) to allow the
+  client to request that a particular IP address be assigned.
+-/
 /-- RFC 2132 §9.1. -/
 def Message.requestedIp (m : Message) : Option IPv4 := m.addrOpt 50
 
 /-! ### Reject reasons and deviations -/
 
+/- RFC text (verbatim):
+RFC 2131 3:
+  Several options have been defined so far.  One particular option -
+  the "DHCP message type" option - must be included in every DHCP
+  message.  This option defines the "type" of the DHCP message.
+  Additional options may be allowed, required, or not allowed,
+  depending on the DHCP message type.
+
+RFC 2131 4.1:
+  If the options in a DHCP message extend into the 'sname' and 'file'
+  fields, the 'option overload' option MUST appear in the 'options'
+  field, with value 1, 2 or 3, as specified in RFC 1533.  If the
+  'option overload' option is present in the 'options' field, the
+  options in the 'options' field MUST be terminated by an 'end' option,
+  and MAY contain one or more 'pad' options to fill the options field.
+  The options in the 'sname' and 'file' fields (if in use as indicated
+  by the 'options overload' option) MUST begin with the first octet of
+  the field, MUST be terminated by an 'end' option, and MUST be
+  followed by 'pad' options to fill the remainder of the field.  Any
+  individual option in the 'options', 'sname' and 'file' fields MUST be
+  entirely contained in that field.  The options in the 'options' field
+  MUST be interpreted first, so that any 'option overload' options may
+  be interpreted.  The 'file' field MUST be interpreted next (if the
+  'option overload' option indicates that the 'file' field contains
+  DHCP options), followed by the 'sname' field.
+
+RFC 2132 9.3:
+  The code for this option is 52, and its length is 1.  Legal values
+  for this option are:
+-/
 /-- Inputs the RFCs give no reading. -/
 inductive Reject
   /-- Shorter than the 236-octet fixed header plus the 4-octet magic cookie
@@ -890,6 +2139,51 @@ inductive Reject
   | badMessageType
   deriving DecidableEq, Repr
 
+/- RFC text (verbatim):
+RFC 2131 2:
+  To work around some clients that cannot accept IP unicast datagrams
+  before the TCP/IP software is configured as discussed in the previous
+  paragraph, DHCP uses the 'flags' field [21].  The leftmost bit is
+  defined as the BROADCAST (B) flag.  The semantics of this flag are
+  discussed in section 4.1 of this document.  The remaining bits of the
+  flags field are reserved for future use.  They MUST be set to zero by
+  clients and ignored by servers and relay agents.  Figure 2 gives the
+  format of the 'flags' field.
+
+RFC 2131 4.1:
+  DHCP clients and servers both construct DHCP messages by filling in
+  fields in the fixed format section of the message and appending
+  tagged data items in the variable length option area.  The options
+  area includes first a four-octet 'magic cookie' (which was described
+  in section 3), followed by the options.  The last option must always
+  be the 'end' option.
+
+  If the options in a DHCP message extend into the 'sname' and 'file'
+  fields, the 'option overload' option MUST appear in the 'options'
+  field, with value 1, 2 or 3, as specified in RFC 1533.  If the
+  'option overload' option is present in the 'options' field, the
+  options in the 'options' field MUST be terminated by an 'end' option,
+  and MAY contain one or more 'pad' options to fill the options field.
+  The options in the 'sname' and 'file' fields (if in use as indicated
+  by the 'options overload' option) MUST begin with the first octet of
+  the field, MUST be terminated by an 'end' option, and MUST be
+  followed by 'pad' options to fill the remainder of the field.  Any
+  individual option in the 'options', 'sname' and 'file' fields MUST be
+  entirely contained in that field.  The options in the 'options' field
+  MUST be interpreted first, so that any 'option overload' options may
+  be interpreted.  The 'file' field MUST be interpreted next (if the
+  'option overload' option indicates that the 'file' field contains
+  DHCP options), followed by the 'sname' field.
+
+RFC 3396 6:
+  Options can be split on any octet boundary.  No split portion of an
+  option that has been split can contain more than 255 octets.  The
+  split portions of the option MUST be stored in the aggregate option
+  buffer in sequential order - the first split portion MUST be stored
+  first in the aggregate option buffer, then the second portion, and so
+  on.  The encoding agent MUST NOT attempt to specify any semantic
+  information based on how the option is split.
+-/
 /-- Sender rules a readable input breaks. (The MBZ bits of 'flags' are not
 one: "They MUST be set to zero by clients and ignored by servers and relay
 agents" (RFC 2131 §2), so a receiver may not reject on them; the client
@@ -915,14 +2209,143 @@ inductive Deviation
   | opMismatch
   deriving DecidableEq, Repr
 
-/-- RFC 2131 §3: the magic cookie. -/
+/- RFC text (verbatim):
+RFC 2131 3:
+  The first four octets of the 'options' field of the DHCP message
+  contain the (decimal) values 99, 130, 83 and 99, respectively (this
+  is the same magic cookie as is defined in RFC 1497 [17]).  The
+  remainder of the 'options' field consists of a list of tagged
+  parameters that are called "options".  All of the "vendor extensions"
+  listed in RFC 1497 are also DHCP options.  RFC 1533 gives the
+  complete set of options defined for use with DHCP.
+-/
+/-- RFC 2131 §3: "The first four octets of the 'options' field of the DHCP
+message contain the (decimal) values 99, 130, 83 and 99, respectively
+(this is the same magic cookie as is defined in RFC 1497 [17])." -/
 def cookie : Bytes := [99, 130, 83, 99]
 
+/- RFC text (verbatim):
+RFC 2131 2:
+  Figure 1 gives the format of a DHCP message and table 1 describes
+  each of the fields in the DHCP message.  The numbers in parentheses
+  indicate the size of each field in octets.  The names for the fields
+  given in the figure will be used throughout this document to refer to
+  the fields in DHCP messages.
+
+  op            1  Message op code / message type.
+                   1 = BOOTREQUEST, 2 = BOOTREPLY
+  htype         1  Hardware address type, see ARP section in "Assigned
+                   Numbers" RFC; e.g., '1' = 10mb ethernet.
+  hlen          1  Hardware address length (e.g.  '6' for 10mb
+                   ethernet).
+  hops          1  Client sets to zero, optionally used by relay agents
+                   when booting via a relay agent.
+  xid           4  Transaction ID, a random number chosen by the
+                   client, used by the client and server to associate
+                   messages and responses between a client and a
+                   server.
+  secs          2  Filled in by client, seconds elapsed since client
+                   began address acquisition or renewal process.
+  flags         2  Flags (see figure 2).
+  ciaddr        4  Client IP address; only filled in if client is in
+                   BOUND, RENEW or REBINDING state and can respond
+                   to ARP requests.
+  yiaddr        4  'your' (client) IP address.
+  siaddr        4  IP address of next server to use in bootstrap;
+                   returned in DHCPOFFER, DHCPACK by server.
+  giaddr        4  Relay agent IP address, used in booting via a
+                   relay agent.
+  chaddr       16  Client hardware address.
+  sname        64  Optional server host name, null terminated string.
+  file        128  Boot file name, null terminated string; "generic"
+                   name or null in DHCPDISCOVER, fully qualified
+                   directory-path name in DHCPOFFER.
+  options     var  Optional parameters field.  See the options
+                   documents for a list of defined options.
+-/
 /-- The fixed header is 236 octets; the options field starts at 236. -/
 def optionsOffset : Nat := 236
+/- RFC text (verbatim):
+RFC 2131 2:
+  op            1  Message op code / message type.
+                   1 = BOOTREQUEST, 2 = BOOTREPLY
+  htype         1  Hardware address type, see ARP section in "Assigned
+                   Numbers" RFC; e.g., '1' = 10mb ethernet.
+  hlen          1  Hardware address length (e.g.  '6' for 10mb
+                   ethernet).
+  hops          1  Client sets to zero, optionally used by relay agents
+                   when booting via a relay agent.
+  xid           4  Transaction ID, a random number chosen by the
+                   client, used by the client and server to associate
+                   messages and responses between a client and a
+                   server.
+  secs          2  Filled in by client, seconds elapsed since client
+                   began address acquisition or renewal process.
+  flags         2  Flags (see figure 2).
+  ciaddr        4  Client IP address; only filled in if client is in
+                   BOUND, RENEW or REBINDING state and can respond
+                   to ARP requests.
+  yiaddr        4  'your' (client) IP address.
+  siaddr        4  IP address of next server to use in bootstrap;
+                   returned in DHCPOFFER, DHCPACK by server.
+  giaddr        4  Relay agent IP address, used in booting via a
+                   relay agent.
+  chaddr       16  Client hardware address.
+  sname        64  Optional server host name, null terminated string.
+  file        128  Boot file name, null terminated string; "generic"
+                   name or null in DHCPDISCOVER, fully qualified
+                   directory-path name in DHCPOFFER.
+  options     var  Optional parameters field.  See the options
+                   documents for a list of defined options.
+-/
 def snameOffset : Nat := 44
+/- RFC text (verbatim):
+RFC 2131 2:
+  op            1  Message op code / message type.
+                   1 = BOOTREQUEST, 2 = BOOTREPLY
+  htype         1  Hardware address type, see ARP section in "Assigned
+                   Numbers" RFC; e.g., '1' = 10mb ethernet.
+  hlen          1  Hardware address length (e.g.  '6' for 10mb
+                   ethernet).
+  hops          1  Client sets to zero, optionally used by relay agents
+                   when booting via a relay agent.
+  xid           4  Transaction ID, a random number chosen by the
+                   client, used by the client and server to associate
+                   messages and responses between a client and a
+                   server.
+  secs          2  Filled in by client, seconds elapsed since client
+                   began address acquisition or renewal process.
+  flags         2  Flags (see figure 2).
+  ciaddr        4  Client IP address; only filled in if client is in
+                   BOUND, RENEW or REBINDING state and can respond
+                   to ARP requests.
+  yiaddr        4  'your' (client) IP address.
+  siaddr        4  IP address of next server to use in bootstrap;
+                   returned in DHCPOFFER, DHCPACK by server.
+  giaddr        4  Relay agent IP address, used in booting via a
+                   relay agent.
+  chaddr       16  Client hardware address.
+  sname        64  Optional server host name, null terminated string.
+  file        128  Boot file name, null terminated string; "generic"
+                   name or null in DHCPDISCOVER, fully qualified
+                   directory-path name in DHCPOFFER.
+  options     var  Optional parameters field.  See the options
+                   documents for a list of defined options.
+-/
 def fileOffset : Nat := 108
 
+/- RFC text (verbatim):
+RFC 2132 9.3:
+  If this option is present, the client interprets the specified
+  additional fields after it concludes interpretation of the standard
+  option fields.
+
+  Value   Meaning
+  -----   --------
+    1     the 'file' field is used to hold options
+    2     the 'sname' field is used to hold options
+    3     both fields are used to hold options
+-/
 def overloadOf (insts : List (UInt8 × Bytes)) : Except Unit (Option Overload) :=
   match collect insts 52 with
   | none => .ok none
@@ -931,13 +2354,67 @@ def overloadOf (insts : List (UInt8 × Bytes)) : Except Unit (Option Overload) :
     | some (.overload o) => .ok (some o)
     | _ => .error ()
 
+/- RFC text (verbatim):
+RFC 2132 9.3:
+  Value   Meaning
+  -----   --------
+    1     the 'file' field is used to hold options
+    2     the 'sname' field is used to hold options
+    3     both fields are used to hold options
+-/
 def usesFile (o : Option Overload) : Bool := (o.map Overload.usesFile).getD false
+/- RFC text (verbatim):
+RFC 2132 9.3:
+  Value   Meaning
+  -----   --------
+    1     the 'file' field is used to hold options
+    2     the 'sname' field is used to hold options
+    3     both fields are used to hold options
+-/
 def usesSname (o : Option Overload) : Bool := (o.map Overload.usesSname).getD false
 
+/- RFC text (verbatim):
+RFC 2131 4.1:
+  If the options in a DHCP message extend into the 'sname' and 'file'
+  fields, the 'option overload' option MUST appear in the 'options'
+  field, with value 1, 2 or 3, as specified in RFC 1533.  If the
+  'option overload' option is present in the 'options' field, the
+  options in the 'options' field MUST be terminated by an 'end' option,
+  and MAY contain one or more 'pad' options to fill the options field.
+  The options in the 'sname' and 'file' fields (if in use as indicated
+  by the 'options overload' option) MUST begin with the first octet of
+  the field, MUST be terminated by an 'end' option, and MUST be
+  followed by 'pad' options to fill the remainder of the field.  Any
+  individual option in the 'options', 'sname' and 'file' fields MUST be
+  entirely contained in that field.  The options in the 'options' field
+  MUST be interpreted first, so that any 'option overload' options may
+  be interpreted.  The 'file' field MUST be interpreted next (if the
+  'option overload' option indicates that the 'file' field contains
+  DHCP options), followed by the 'sname' field.
+-/
 structure AreaScan where
   insts : List (UInt8 × Bytes)
   devs : List Deviation
 
+/- RFC text (verbatim):
+RFC 2131 4.1:
+  If the options in a DHCP message extend into the 'sname' and 'file'
+  fields, the 'option overload' option MUST appear in the 'options'
+  field, with value 1, 2 or 3, as specified in RFC 1533.  If the
+  'option overload' option is present in the 'options' field, the
+  options in the 'options' field MUST be terminated by an 'end' option,
+  and MAY contain one or more 'pad' options to fill the options field.
+  The options in the 'sname' and 'file' fields (if in use as indicated
+  by the 'options overload' option) MUST begin with the first octet of
+  the field, MUST be terminated by an 'end' option, and MUST be
+  followed by 'pad' options to fill the remainder of the field.  Any
+  individual option in the 'options', 'sname' and 'file' fields MUST be
+  entirely contained in that field.  The options in the 'options' field
+  MUST be interpreted first, so that any 'option overload' options may
+  be interpreted.  The 'file' field MUST be interpreted next (if the
+  'option overload' option indicates that the 'file' field contains
+  DHCP options), followed by the 'sname' field.
+-/
 /-- An overloaded 'file' or 'sname' field (RFC 2131 §4.1): options "MUST
 begin with the first octet of the field, MUST be terminated by an 'end'
 option, and MUST be followed by 'pad' options". -/
@@ -948,12 +2425,69 @@ def scanOverloaded (a : Area) (overrun : Reject) (bytes : Bytes) : Except Reject
   | .unterminated => .ok ⟨r.insts, [.unterminated a]⟩
   | .ended rest => .ok ⟨r.insts, if rest.all (· == 0) then [] else [.trailing a]⟩
 
+/- RFC text (verbatim):
+RFC 2131 2:
+  op            1  Message op code / message type.
+                   1 = BOOTREQUEST, 2 = BOOTREPLY
+  htype         1  Hardware address type, see ARP section in "Assigned
+                   Numbers" RFC; e.g., '1' = 10mb ethernet.
+  hlen          1  Hardware address length (e.g.  '6' for 10mb
+                   ethernet).
+  hops          1  Client sets to zero, optionally used by relay agents
+                   when booting via a relay agent.
+  xid           4  Transaction ID, a random number chosen by the
+                   client, used by the client and server to associate
+                   messages and responses between a client and a
+                   server.
+  secs          2  Filled in by client, seconds elapsed since client
+                   began address acquisition or renewal process.
+  flags         2  Flags (see figure 2).
+  ciaddr        4  Client IP address; only filled in if client is in
+                   BOUND, RENEW or REBINDING state and can respond
+                   to ARP requests.
+  yiaddr        4  'your' (client) IP address.
+  siaddr        4  IP address of next server to use in bootstrap;
+                   returned in DHCPOFFER, DHCPACK by server.
+  giaddr        4  Relay agent IP address, used in booting via a
+                   relay agent.
+  chaddr       16  Client hardware address.
+  sname        64  Optional server host name, null terminated string.
+  file        128  Boot file name, null terminated string; "generic"
+                   name or null in DHCPDISCOVER, fully qualified
+                   directory-path name in DHCPOFFER.
+  options     var  Optional parameters field.  See the options
+                   documents for a list of defined options.
+-/
 def textField (a : Area) (raw : Bytes) : FieldContent × List Deviation :=
   (.text (raw.takeWhile (· != 0)), if raw.any (· == 0) then [] else [.textUnterminated a])
 
+/- RFC text (verbatim):
+RFC 2132 2:
+  DHCP options have the same format as the BOOTP 'vendor extensions'
+  defined in RFC 1497 [2].  Options may be fixed length or variable
+  length.  All options begin with a tag octet, which uniquely
+  identifies the option.  Fixed-length options without data consist of
+  only a tag octet.  Only options 0 and 255 are fixed length.  All
+  other options are variable-length with a length octet following the
+  tag octet.  The value of the length octet does not include the two
+  octets specifying the tag and length.  The length octet is followed
+  by "length" octets of data.  Options containing NVT ASCII data SHOULD
+  NOT include a trailing NULL; however, the receiver of such options
+  MUST be prepared to delete trailing nulls if they exist.  The
+  receiver MUST NOT require that a trailing null be included in the
+  data.  In the case of some variable-length options the length field
+  is a constant but must still be specified.
+-/
 /-- All option codes that can carry a value (1 to 254). -/
 def allCodes : List UInt8 := (List.range 254).map (fun i => UInt8.ofNat (i + 1))
 
+/- RFC text (verbatim):
+RFC 3396 7:
+  When a decoding agent is scanning an incoming DHCP packet's option
+  buffer and finds two or more options with the same option code, it
+  MUST consider them to be split portions of an option as described in
+  the preceding section.
+-/
 /-- The option-level deviations of an instance list (RFC 2132 §3 to §9 on
 the joined value of each code, RFC 3396 §7). -/
 def optionDeviations (insts : List (UInt8 × Bytes)) : List Deviation :=
@@ -962,6 +2496,10 @@ def optionDeviations (insts : List (UInt8 × Bytes)) : List Deviation :=
     | some v, some k => if (k.decode v).isSome then none else some (Deviation.badValue c)
     | _, _ => none
 
+/- RFC text (verbatim):
+RFC 2131 3.1:
+  DHCPDISCOVER -  Client broadcast to locate available servers.
+-/
 /-- RFC 2131 §3: the message types a client sends. -/
 def MessageType.fromClient : MessageType → Bool
   | .discover | .request | .decline | .release | .inform => true
@@ -969,6 +2507,18 @@ def MessageType.fromClient : MessageType → Bool
 
 /-! ### Legal broadcast addresses (RFC 2132 §5.3, RFC 1122 §3.2.1.3) -/
 
+/- RFC text (verbatim):
+RFC 791 2.3:
+  Addresses are fixed length of four octets (32 bits).  An address
+  begins with a network number, followed by local address (called the
+  "rest" field).  There are three formats or classes of internet
+  addresses:  in class a, the high order bit is zero, the next 7 bits
+  are the network, and the last 24 bits are the local address; in
+  class b, the high order two bits are one-zero, the next 14 bits are
+  the network and the last 16 bits are the local address; in class c,
+  the high order three bits are one-one-zero, the next 21 bits are the
+  network and the last 8 bits are the local address.
+-/
 /-- The class network mask of a class A, B or C address; `none` for class D
 and E (RFC 1122 §3.2.1.3). -/
 def classMask (a : IPv4) : Option IPv4 :=
@@ -977,12 +2527,35 @@ def classMask (a : IPv4) : Option IPv4 :=
   else if a < 0xE0000000 then some 0xFFFFFF00
   else none
 
+/- RFC text (verbatim):
+RFC 791 2.3:
+  Addresses are fixed length of four octets (32 bits).  An address
+  begins with a network number, followed by local address (called the
+  "rest" field).  There are three formats or classes of internet
+  addresses:  in class a, the high order bit is zero, the next 7 bits
+  are the network, and the last 24 bits are the local address; in
+  class b, the high order two bits are one-zero, the next 14 bits are
+  the network and the last 16 bits are the local address; in class c,
+  the high order three bits are one-one-zero, the next 21 bits are the
+  network and the last 8 bits are the local address.
+-/
 /-- The class bits (leading 0, 10, 110) inside the class mask. -/
 def classBits (a : IPv4) : IPv4 :=
   if a < 0x80000000 then 0x80000000
   else if a < 0xC0000000 then 0xC0000000
   else 0xE0000000
 
+/- RFC text (verbatim):
+RFC 1122 3.2.1.3:
+  Internal host loopback address.  Addresses of this form
+  MUST NOT appear outside a host.
+
+  IP addresses are not permitted to have the value 0 or -1 for
+  any of the <Host-number>, <Network-number>, or <Subnet-
+  number> fields (except in the special cases listed above).
+  This implies that each of these fields will be at least two
+  bits long.
+-/
 /-- RFC 1122 §3.2.1.3: the legal broadcast addresses are (c) {-1, -1},
 (d) {<Network-number>, -1}, (e) {<Network-number>, <Subnet-number>, -1}
 and (f) {<Network-number>, -1, -1}; "IP addresses are not permitted to
@@ -1020,6 +2593,12 @@ def legalBroadcast (mask : Option IPv4) (a : IPv4) : Bool :=
         let two := low &&& (low - 1)
         low != ~~~cm && (two &&& (two - 1)) != 0)
 
+/- RFC text (verbatim):
+RFC 1122 3.2.1.3:
+  When a host sends any datagram, the IP source address MUST
+  be one of its own IP addresses (but not a broadcast or
+  multicast address).
+-/
 /-- Value rules that depend on two options of one message: the broadcast
 address (option 28) is legal for the subnet mask (option 1). -/
 def crossDeviations (insts : List (UInt8 × Bytes)) : List Deviation :=
@@ -1042,6 +2621,35 @@ address: the client sends from it (RFC 2131 §4.4.5), and RFC 1122
 be one of its own IP addresses (but not a broadcast or multicast
 address)". -/
 
+/- RFC text (verbatim):
+RFC 1122 3.2.1.3:
+  There are now five classes of IP addresses: Class A through
+  Class E.  Class D addresses are used for IP multicasting
+  [IP:4], while Class E addresses are reserved for
+  experimental use.
+
+  (a)  { 0, 0 }
+
+  This host on this network.  MUST NOT be sent, except as
+  a source address as part of an initialization procedure
+  by which the host learns its own IP address.
+
+  (b)  { 0, <Host-number> }
+
+  Specified host on this network.  It MUST NOT be sent,
+  except as a source address as part of an initialization
+  procedure by which the host learns its full IP address.
+
+  (c)  { -1, -1 }
+
+  Limited broadcast.  It MUST NOT be used as a source
+  address.
+
+  (g)  { 127, <any> }
+
+  Internal host loopback address.  Addresses of this form
+  MUST NOT appear outside a host.
+-/
 /-- RFC 1122 §3.2.1.3: an address a host may take as its own, before any
 mask is known. "(a) { 0, 0 } This host on this network. MUST NOT be sent,
 except as a source address as part of an initialization procedure by which
@@ -1057,6 +2665,30 @@ for experimental use." So 0/8, 127/8 and 224/3 (which holds
 def hostAddress (a : IPv4) : Bool :=
   (a >>> 24) != 0 && (a >>> 24) != 127 && (a >>> 28) < 14
 
+/- RFC text (verbatim):
+RFC 1122 3.2.1.3:
+  (d)  { <Network-number>, -1 }
+
+  Directed broadcast to the specified network.  It MUST
+  NOT be used as a source address.
+
+  (e)  { <Network-number>, <Subnet-number>, -1 }
+
+  Directed broadcast to the specified subnet.  It MUST
+  NOT be used as a source address.
+
+  IP addresses are not permitted to have the value 0 or -1 for
+  any of the <Host-number>, <Network-number>, or <Subnet-
+  number> fields (except in the special cases listed above).
+  This implies that each of these fields will be at least two
+  bits long.
+
+RFC 3021 2.1:
+  These addresses have historically been associated with network and
+  broadcast addresses (see Section 2.2).  In a point-to-point link with
+  a 31-bit subnet mask, the two addresses above MUST be interpreted as
+  host addresses.
+-/
 /-- RFC 1122 §3.2.1.3: under `mask`, the host number of `a` is all ones,
 "(d) { <Network-number>, -1 } Directed broadcast to the specified network.
 It MUST NOT be used as a source address", "(e) { <Network-number>,
@@ -1072,6 +2704,26 @@ def reservedHost (a mask : IPv4) : Bool :=
   let host := ~~~mask
   host != 0 && (host &&& (host - 1)) != 0 && ((a &&& host) == host || (a &&& host) == 0)
 
+/- RFC text (verbatim):
+RFC 4632 3.1:
+  In the simplest sense, the change from Class A/B/C network numbers to
+  classless prefixes is to make explicit which bits in a 32-bit IPv4
+  address are interpreted as the network number (or prefix) associated
+  with a site and which are the used to number individual end systems
+  within the site.  In CIDR notation, a prefix is shown as a 4-octet
+  quantity, just like a traditional IPv4 address or network number,
+  followed by the "/" (slash) character, followed by a decimal value
+  between 0 and 32 that describes the number of significant bits.
+
+RFC 1812 4.2.2.11:
+  DISCUSSION
+     Previous versions of this document also noted that subnet numbers
+     must be neither 0 nor -1, and must be at least two bits in length.
+     In a CIDR world, the subnet number is clearly an extension of the
+     network prefix and cannot be interpreted without the remainder of
+     the prefix.  This restriction of subnet numbers is therefore
+     meaningless in view of CIDR and may be safely ignored.
+-/
 /-- The same sentence of RFC 1122 §3.2.1.3 on the network number: it is
 neither 0 nor -1. The mask names the network number: "the change from
 Class A/B/C network numbers to classless prefixes is to make explicit
@@ -1085,11 +2737,31 @@ meaningless in view of CIDR and may be safely ignored" (RFC 1812
 def reservedNetwork (a mask : IPv4) : Bool :=
   (a &&& mask) == 0 || (a &&& mask) == mask
 
+/- RFC text (verbatim):
+RFC 1122 3.2.2.9:
+  Getting no reply to its Address Mask Request messages,
+  a host will assume there is no agent and use an
+  unsubnetted mask, but the agent may be only temporarily
+  unreachable.  An agent will broadcast an unsolicited
+  Address Mask Reply whenever it initializes, in order to
+  update the masks of all hosts that have initialized in
+  the meantime.
+-/
 /-- RFC 1122 §3.2.2.9: a host that is given no address mask will "use an
 unsubnetted mask", the mask of the address's class. Class D and E
 addresses have none; they are not host addresses. -/
 def unsubnettedMask (a : IPv4) : IPv4 := (classMask a).getD 0xFFFFFFFF
 
+/- RFC text (verbatim):
+RFC 1122 3.2.2.9:
+  Getting no reply to its Address Mask Request messages,
+  a host will assume there is no agent and use an
+  unsubnetted mask, but the agent may be only temporarily
+  unreachable.  An agent will broadcast an unsolicited
+  Address Mask Reply whenever it initializes, in order to
+  update the masks of all hosts that have initialized in
+  the meantime.
+-/
 /-- RFC 1122 §3.2.1.3: an address a server may give a client. `mask` is
 the subnet mask in the same message (option 1, RFC 2132 §3.3); without it
 the address is judged under its unsubnetted mask. -/
@@ -1097,6 +2769,16 @@ def usableAddress (a : IPv4) (mask : Option IPv4) : Bool :=
   let m := mask.getD (unsubnettedMask a)
   hostAddress a && !reservedHost a m && !reservedNetwork a m
 
+/- RFC text (verbatim):
+RFC 2131 3:
+  The first four octets of the 'options' field of the DHCP message
+  contain the (decimal) values 99, 130, 83 and 99, respectively (this
+  is the same magic cookie as is defined in RFC 1497 [17]).  The
+  remainder of the 'options' field consists of a list of tagged
+  parameters that are called "options".  All of the "vendor extensions"
+  listed in RFC 1497 are also DHCP options.  RFC 1533 gives the
+  complete set of options defined for use with DHCP.
+-/
 /-- The reading of a datagram. -/
 structure Reading where
   msg : Message
@@ -1104,6 +2786,22 @@ structure Reading where
   instances : List (UInt8 × Bytes)
   deviations : List Deviation
 
+/- RFC text (verbatim):
+RFC 2132 3.2:
+  The end option marks the end of valid information in the vendor
+  field.  Subsequent octets should be filled with pad options.
+
+RFC 3396 5:
+  To simplify this discussion, we will talk about an aggregate option
+  buffer, which will be the aggregate of the three buffers.  This is a
+  logical aggregation - the buffers MUST appear in the locations in the
+  DHCP packet described in RFC 2131 [3].
+
+  The encoding agent is free to choose to use either or both the sname
+  field and file field.  If the encoding agent does not choose to use
+  either or both of these two fields, then they MUST NOT be considered
+  part of the aggregate option buffer in that case.
+-/
 /-- The reading RFC 2131 and RFC 2132 give a DHCP message `b` (the UDP
 payload). -/
 def decode (b : Bytes) : Except Reject Reading := do
@@ -1178,14 +2876,72 @@ def decode (b : Bytes) : Except Reject Reading := do
 Each reason is stated on its own, needing only the data it depends on, so
 a decoder may check the rules in any order the data allows. -/
 
+/- RFC text (verbatim):
+RFC 2131 3:
+  The first four octets of the 'options' field of the DHCP message
+  contain the (decimal) values 99, 130, 83 and 99, respectively (this
+  is the same magic cookie as is defined in RFC 1497 [17]).  The
+  remainder of the 'options' field consists of a list of tagged
+  parameters that are called "options".  All of the "vendor extensions"
+  listed in RFC 1497 are also DHCP options.  RFC 1533 gives the
+  complete set of options defined for use with DHCP.
+-/
 def lenOk (b : Bytes) : Prop := optionsOffset + 4 ≤ b.length
+/- RFC text (verbatim):
+RFC 2131 3:
+  The first four octets of the 'options' field of the DHCP message
+  contain the (decimal) values 99, 130, 83 and 99, respectively (this
+  is the same magic cookie as is defined in RFC 1497 [17]).  The
+  remainder of the 'options' field consists of a list of tagged
+  parameters that are called "options".  All of the "vendor extensions"
+  listed in RFC 1497 are also DHCP options.  RFC 1533 gives the
+  complete set of options defined for use with DHCP.
+-/
 def optScan (b : Bytes) : ScanResult := scan (b.drop (optionsOffset + 4))
 
+/- RFC text (verbatim):
+RFC 2131 4.1:
+  If the options in a DHCP message extend into the 'sname' and 'file'
+  fields, the 'option overload' option MUST appear in the 'options'
+  field, with value 1, 2 or 3, as specified in RFC 1533.  If the
+  'option overload' option is present in the 'options' field, the
+  options in the 'options' field MUST be terminated by an 'end' option,
+  and MAY contain one or more 'pad' options to fill the options field.
+  The options in the 'sname' and 'file' fields (if in use as indicated
+  by the 'options overload' option) MUST begin with the first octet of
+  the field, MUST be terminated by an 'end' option, and MUST be
+  followed by 'pad' options to fill the remainder of the field.  Any
+  individual option in the 'options', 'sname' and 'file' fields MUST be
+  entirely contained in that field.  The options in the 'options' field
+  MUST be interpreted first, so that any 'option overload' options may
+  be interpreted.  The 'file' field MUST be interpreted next (if the
+  'option overload' option indicates that the 'file' field contains
+  DHCP options), followed by the 'sname' field.
+-/
 /-- The overload mode, when the options field scans without overrun and its
 option 52 is valid. -/
 def OverloadIs (b : Bytes) (o : Option Overload) : Prop :=
   lenOk b ∧ (optScan b).stop ≠ .overrun ∧ overloadOf (optScan b).insts = .ok o
 
+/- RFC text (verbatim):
+RFC 2131 4.1:
+  If the options in a DHCP message extend into the 'sname' and 'file'
+  fields, the 'option overload' option MUST appear in the 'options'
+  field, with value 1, 2 or 3, as specified in RFC 1533.  If the
+  'option overload' option is present in the 'options' field, the
+  options in the 'options' field MUST be terminated by an 'end' option,
+  and MAY contain one or more 'pad' options to fill the options field.
+  The options in the 'sname' and 'file' fields (if in use as indicated
+  by the 'options overload' option) MUST begin with the first octet of
+  the field, MUST be terminated by an 'end' option, and MUST be
+  followed by 'pad' options to fill the remainder of the field.  Any
+  individual option in the 'options', 'sname' and 'file' fields MUST be
+  entirely contained in that field.  The options in the 'options' field
+  MUST be interpreted first, so that any 'option overload' options may
+  be interpreted.  The 'file' field MUST be interpreted next (if the
+  'option overload' option indicates that the 'file' field contains
+  DHCP options), followed by the 'sname' field.
+-/
 /-- The instances of the overloaded fields, when they scan without overrun. -/
 def ExtraInsts (b : Bytes) (fi si : List (UInt8 × Bytes)) : Prop :=
   ∃ o, OverloadIs b o ∧
@@ -1194,6 +2950,9 @@ def ExtraInsts (b : Bytes) (fi si : List (UInt8 × Bytes)) : Prop :=
     (if usesSname o then (∃ s, scanOverloaded .sname .snameOverrun (slice b snameOffset 64) = .ok s
         ∧ s.insts = si) else si = [])
 
+/- RFC text (verbatim):
+  None: this definition states no RFC rule (the rejection reasons of `Reject`, each quoted there).
+-/
 def Violates (b : Bytes) : Reject → Prop
   | .tooShort => ¬ lenOk b
   | .tooLong => 65507 < b.length
@@ -1213,15 +2972,59 @@ def Violates (b : Bytes) : Reject → Prop
   | .badMessageType => ∃ fi si v, ExtraInsts b fi si ∧
       collect ((optScan b).insts ++ fi ++ si) 53 = some v ∧ Kind.messageType.decode v = none
 
+/- RFC text (verbatim):
+  None: this definition states no RFC rule (every format rule at once, each quoted at its definition).
+-/
 /-- `b` obeys every format rule and means `m`. -/
 def Conforms (b : Bytes) (m : Message) : Prop :=
   ∃ rd, decode b = .ok rd ∧ rd.msg = m ∧ rd.deviations = []
 
+/- RFC text (verbatim):
+  None: this definition states no RFC rule (error carrier for `DecoderCorrect`).
+-/
 /-- The error a decoder reports. -/
 inductive DecodeError
   | reject (r : Reject)
   | deviation (d : Deviation)
 
+/- RFC text (verbatim):
+RFC 2131 3:
+  Several options have been defined so far.  One particular option -
+  the "DHCP message type" option - must be included in every DHCP
+  message.  This option defines the "type" of the DHCP message.
+  Additional options may be allowed, required, or not allowed,
+  depending on the DHCP message type.
+
+RFC 2131 4.1:
+  If the options in a DHCP message extend into the 'sname' and 'file'
+  fields, the 'option overload' option MUST appear in the 'options'
+  field, with value 1, 2 or 3, as specified in RFC 1533.  If the
+  'option overload' option is present in the 'options' field, the
+  options in the 'options' field MUST be terminated by an 'end' option,
+  and MAY contain one or more 'pad' options to fill the options field.
+  The options in the 'sname' and 'file' fields (if in use as indicated
+  by the 'options overload' option) MUST begin with the first octet of
+  the field, MUST be terminated by an 'end' option, and MUST be
+  followed by 'pad' options to fill the remainder of the field.  Any
+  individual option in the 'options', 'sname' and 'file' fields MUST be
+  entirely contained in that field.  The options in the 'options' field
+  MUST be interpreted first, so that any 'option overload' options may
+  be interpreted.  The 'file' field MUST be interpreted next (if the
+  'option overload' option indicates that the 'file' field contains
+  DHCP options), followed by the 'sname' field.
+
+RFC 2132 9.6:
+  Value   Message Type
+  -----   ------------
+    1     DHCPDISCOVER
+    2     DHCPOFFER
+    3     DHCPREQUEST
+    4     DHCPDECLINE
+    5     DHCPACK
+    6     DHCPNAK
+    7     DHCPRELEASE
+    8     DHCPINFORM
+-/
 /-- The decoder contract (Part 1). Accept only with the RFC reading; reject
 an unreadable input naming a rule it breaks; reject a readable one only
 for a deviation it has. A conforming input is therefore always accepted. -/
@@ -1231,6 +3034,59 @@ def DecoderCorrect (dec : Bytes → Except DecodeError Message) : Prop :=
     | .error (.reject r) => (∀ rd, decode b ≠ .ok rd) ∧ Violates b r
     | .error (.deviation d) => ∃ rd, decode b = .ok rd ∧ d ∈ rd.deviations
 
+/- RFC text (verbatim):
+RFC 3396 1:
+  We specify here the ordering that MUST be used by DHCP protocol
+  agents when sending options with more than 255 bytes.  This method
+  also MUST be used for splitting options that are shorter than 255
+  bytes, if for some reason the encoding agent needs to do so.  DHCP
+  protocol agents MUST use this method whenever they receive a DHCP
+  packet containing more than one occurrence of a certain type of
+  option.
+
+RFC 3396 4:
+  This specification applies when a DHCP agent is encoding a packet
+  containing options, where some of those options must be broken into
+  parts.  This need can occur for two reasons.  First, it can occur
+  because the value of an option that needs to be sent is longer than
+  255 bytes.  In this case, the encoding agent MUST follow the
+  algorithm specified here.  It can also occur because there is not
+  sufficient space in the current output buffer to store the option,
+  but there is space for part of the option, and there is space in
+  another output buffer for the rest.  In this case, the encoding agent
+  MUST either use this algorithm or not send the option at all.
+
+RFC 3396 5:
+  To further complicate matters, an option that doesn't fit into one
+  field can't overlap the boundary into another field - the encoding
+  agent must instead break the option into two parts and store one part
+  in each buffer.
+
+  Options MUST NOT be stored in the aggregate option buffer in such a
+  way that they cross either boundary between the three fields in the
+  aggregate buffer.
+
+  The encoding agent is free to choose to use either or both the sname
+  field and file field.  If the encoding agent does not choose to use
+  either or both of these two fields, then they MUST NOT be considered
+  part of the aggregate option buffer in that case.
+
+RFC 3396 6:
+  Options can be split on any octet boundary.  No split portion of an
+  option that has been split can contain more than 255 octets.  The
+  split portions of the option MUST be stored in the aggregate option
+  buffer in sequential order - the first split portion MUST be stored
+  first in the aggregate option buffer, then the second portion, and so
+  on.  The encoding agent MUST NOT attempt to specify any semantic
+  information based on how the option is split.
+
+  Each split portion of an option MUST be stored in the aggregate
+  option buffer as if it were a normal variable-length option as
+  described in RFC 2132 [4].  The length fields of each split portion
+  of the option MUST add up to the total length of the option data.
+  For any given option being split, the option code field in each split
+  portion MUST be the same.
+-/
 /-- The encoder contract (Part 1): whatever an encoder emits for `m`
 conforms and means `m`, and every message that has a conforming encoding
 gets one. The free choices are the ones the format leaves open: option
@@ -1245,6 +3101,25 @@ def EncoderCorrect (enc : Message → Option Bytes) : Prop :=
   (∀ m b, enc m = some b → Conforms b m) ∧
   (∀ m, (∃ b, Conforms b m) → (enc m).isSome)
 
+/- RFC text (verbatim):
+RFC 3396 4:
+  This option updates the Dynamic Host Configuration Protocol [3] and
+  DHCP Options and BOOTP vendor extensions [4] documents.  However,
+  because many currently-deployed DHCP protocol agents do not implement
+  option concatenation, DHCP protocol agents should be careful not to
+  transmit split options unless either it will not matter if the
+  recipient cannot correctly reassemble the options, or it is certain
+  that the recipient implements concatenation.
+
+  A DHCP protocol agent SHOULD NOT split an option as described in this
+  document unless it has no choice, or it knows that its peer can
+  properly handle split options.  A peer is assumed to properly handle
+  split options if it has provided or requested at least one
+  concatenation-requiring option.  Alternatively, the administrator of
+  the agent generating the option can specifically configure the agent
+  to assume that the recipient can correctly concatenate options split
+  as described in this document.
+-/
 /-- RFC 2132 §2 and §3.2, recommendations on an encoding: octets after the
 options field's 'end' are pads, and NVT ASCII options carry no trailing
 NUL. RFC 3396 §4: "A DHCP protocol agent SHOULD NOT split an option as
@@ -1263,21 +3138,173 @@ def EncodingShould (peerSplits : Bool) (limit : Nat) (b : Bytes) : Prop :=
 
 /-! ## Part 2: what each message must carry -/
 
+/- RFC text (verbatim):
+RFC 2119 1:
+  1. MUST   This word, or the terms "REQUIRED" or "SHALL", mean that the
+     definition is an absolute requirement of the specification.
+
+RFC 2119 2:
+  2. MUST NOT   This phrase, or the phrase "SHALL NOT", mean that the
+     definition is an absolute prohibition of the specification.
+
+RFC 2119 3:
+  3. SHOULD   This word, or the adjective "RECOMMENDED", mean that there
+     may exist valid reasons in particular circumstances to ignore a
+     particular item, but the full implications must be understood and
+     carefully weighed before choosing a different course.
+
+RFC 2119 4:
+  4. SHOULD NOT   This phrase, or the phrase "NOT RECOMMENDED" mean that
+     there may exist valid reasons in particular circumstances when the
+     particular behavior is acceptable or even useful, but the full
+     implications should be understood and the case carefully weighed
+     before implementing any behavior described with this label.
+
+RFC 2119 5:
+  5. MAY   This word, or the adjective "OPTIONAL", mean that an item is
+     truly optional.  One vendor may choose to include the item because a
+     particular marketplace requires it or because the vendor feels that
+     it enhances the product while another vendor may omit the same item.
+     An implementation which does not include a particular option MUST be
+     prepared to interoperate with another implementation which does
+     include the option, though perhaps with reduced functionality. In the
+     same vein an implementation which does include a particular option
+     MUST be prepared to interoperate with another implementation which
+     does not include the option (except, of course, for the feature the
+     option provides.)
+
+RFC 2131 ?:
+  1.  Introduction. . . . . . . . . . . . . . . . . . . . . . . . .  2
+  1.1 Changes to RFC1541. . . . . . . . . . . . . . . . . . . . . .  3
+  1.2 Related Work. . . . . . . . . . . . . . . . . . . . . . . . .  4
+  1.3 Problem definition and issues . . . . . . . . . . . . . . . .  4
+  1.4 Requirements. . . . . . . . . . . . . . . . . . . . . . . . .  5
+  1.5 Terminology . . . . . . . . . . . . . . . . . . . . . . . . .  6
+  1.6 Design goals. . . . . . . . . . . . . . . . . . . . . . . . .  6
+  2.  Protocol Summary. . . . . . . . . . . . . . . . . . . . . . .  8
+  2.1 Configuration parameters repository . . . . . . . . . . . . . 11
+  2.2 Dynamic allocation of network addresses . . . . . . . . . . . 12
+  3.  The Client-Server Protocol. . . . . . . . . . . . . . . . . . 13
+  3.1 Client-server interaction - allocating a network address. . . 13
+
+RFC 2131 1.4:
+  Throughout this document, the words that are used to define the
+  significance of particular requirements are capitalized.  These words
+  are:
+
+  This word or the adjective "REQUIRED" means that the
+  item is an absolute requirement of this specification.
+
+  o "MUST NOT"
+
+  This phrase means that the item is an absolute prohibition
+  of this specification.
+
+  This word or the adjective "RECOMMENDED" means that there
+  may exist valid reasons in particular circumstances to ignore
+  this item, but the full implications should be understood and
+  the case carefully weighed before choosing a different course.
+
+  o "SHOULD NOT"
+
+  This phrase means that there may exist valid reasons in
+  particular circumstances when the listed behavior is acceptable
+  or even useful, but the full implications should be understood
+  and the case carefully weighed before implementing any behavior
+  described with this label.
+
+  This word or the adjective "OPTIONAL" means that this item is
+  truly optional.  One vendor may choose to include the item
+  because a particular marketplace requires it or because it
+  enhances the product, for example; another vendor may omit the
+  same item.
+-/
 /-- A requirement level from the tables of RFC 2131 §4.3 and §4.4. -/
 inductive Req
   | must | mustNot | may | should | shouldNot
   deriving DecidableEq, Repr
 
+/- RFC text (verbatim):
+RFC 2119 1:
+  1. MUST   This word, or the terms "REQUIRED" or "SHALL", mean that the
+     definition is an absolute requirement of the specification.
+
+RFC 2119 2:
+  2. MUST NOT   This phrase, or the phrase "SHALL NOT", mean that the
+     definition is an absolute prohibition of the specification.
+-/
 def Req.mustHold : Req → Bool → Prop
   | .must, p => p = true
   | .mustNot, p => p = false
   | _, _ => True
 
+/- RFC text (verbatim):
+RFC 2119 3:
+  3. SHOULD   This word, or the adjective "RECOMMENDED", mean that there
+     may exist valid reasons in particular circumstances to ignore a
+     particular item, but the full implications must be understood and
+     carefully weighed before choosing a different course.
+
+RFC 2119 4:
+  4. SHOULD NOT   This phrase, or the phrase "NOT RECOMMENDED" mean that
+     there may exist valid reasons in particular circumstances when the
+     particular behavior is acceptable or even useful, but the full
+     implications should be understood and the case carefully weighed
+     before implementing any behavior described with this label.
+-/
 def Req.shouldHold : Req → Bool → Prop
   | .should, p => p = true
   | .shouldNot, p => p = false
   | r, p => r.mustHold p
 
+/- RFC text (verbatim):
+RFC 2131 4.3.6:
+  ---------------------------------------------------------------------
+  |              |INIT-REBOOT  |SELECTING    |RENEWING     |REBINDING |
+  ---------------------------------------------------------------------
+  |broad/unicast |broadcast    |broadcast    |unicast      |broadcast |
+  |server-ip     |MUST NOT     |MUST         |MUST NOT     |MUST NOT  |
+  |requested-ip  |MUST         |MUST         |MUST NOT     |MUST NOT  |
+  |ciaddr        |zero         |zero         |IP address   |IP address|
+  ---------------------------------------------------------------------
+
+RFC 2131 4.4.1:
+  Field      DHCPDISCOVER          DHCPREQUEST           DHCPDECLINE,
+             DHCPINFORM                                  DHCPRELEASE
+  -----      ------------          -----------           -----------
+  'op'       BOOTREQUEST           BOOTREQUEST           BOOTREQUEST
+  'htype'    (From "Assigned Numbers" RFC)
+  'hlen'     (Hardware address length in octets)
+  'hops'     0                     0                     0
+  'xid'      selected by client    'xid' from server     selected by
+                                   DHCPOFFER message     client
+  'secs'     0 or seconds since    0 or seconds since    0
+             DHCP process started  DHCP process started
+  'flags'    Set 'BROADCAST'       Set 'BROADCAST'       0
+             flag if client        flag if client
+             requires broadcast    requires broadcast
+             reply                 reply
+  'ciaddr'   0 (DHCPDISCOVER)      0 or client's         0 (DHCPDECLINE)
+             client's              network address       client's network
+             network address       (BOUND/RENEW/REBIND)  address
+             (DHCPINFORM)                                (DHCPRELEASE)
+  'yiaddr'   0                     0                     0
+  'siaddr'   0                     0                     0
+  'giaddr'   0                     0                     0
+  'chaddr'   client's hardware     client's hardware     client's hardware
+             address               address               address
+  'sname'    options, if           options, if           (unused)
+             indicated in          indicated in
+             'sname/file'          'sname/file'
+             option; otherwise     option; otherwise
+             unused                unused
+  'file'     options, if           options, if           (unused)
+             indicated in          indicated in
+             'sname/file'          'sname/file'
+             option; otherwise     option; otherwise
+             unused                unused
+  'options'  options               options               (unused)
+-/
 /-- A message a client sends, with the data its rules refer to
 (RFC 2131 §4.3.2 Table 4, §4.4 Table 5). -/
 inductive ClientSend
@@ -1303,6 +3330,38 @@ inductive ClientSend
   /-- §3.1 step 6, §4.4.6. -/
   | release (addr server : IPv4)
 
+/- RFC text (verbatim):
+RFC 2131 4.4.1:
+  Option                     DHCPDISCOVER  DHCPREQUEST      DHCPDECLINE,
+                             DHCPINFORM                     DHCPRELEASE
+  ------                     ------------  -----------      -----------
+  Requested IP address       MAY           MUST (in         MUST
+                             (DISCOVER)    SELECTING or     (DHCPDECLINE),
+                             MUST NOT      INIT-REBOOT)     MUST NOT
+                             (INFORM)      MUST NOT (in     (DHCPRELEASE)
+                                           BOUND or
+                                           RENEWING)
+  IP address lease time      MAY           MAY              MUST NOT
+                             (DISCOVER)
+                             MUST NOT
+                             (INFORM)
+  Use 'file'/'sname' fields  MAY           MAY              MAY
+  DHCP message type          DHCPDISCOVER/ DHCPREQUEST      DHCPDECLINE/
+                             DHCPINFORM                     DHCPRELEASE
+  Client identifier          MAY           MAY              MAY
+  Vendor class identifier    MAY           MAY              MUST NOT
+  Server identifier          MUST NOT      MUST (after      MUST
+                                           SELECTING)
+                                           MUST NOT (after
+                                           INIT-REBOOT,
+                                           BOUND, RENEWING
+                                           or REBINDING)
+  Parameter request list     MAY           MAY              MUST NOT
+  Maximum message size       MAY           MAY              MUST NOT
+  Message                    SHOULD NOT    SHOULD NOT       SHOULD
+  Site-specific              MAY           MAY              MUST NOT
+  All others                 MAY           MAY              MUST NOT
+-/
 def ClientSend.type : ClientSend → MessageType
   | .discover _ => .discover
   | .inform _ => .inform
@@ -1310,10 +3369,96 @@ def ClientSend.type : ClientSend → MessageType
   | .decline .. => .decline
   | .release .. => .release
 
+/- RFC text (verbatim):
+RFC 2131 4.4.1:
+  Field      DHCPDISCOVER          DHCPREQUEST           DHCPDECLINE,
+             DHCPINFORM                                  DHCPRELEASE
+  -----      ------------          -----------           -----------
+  'op'       BOOTREQUEST           BOOTREQUEST           BOOTREQUEST
+  'htype'    (From "Assigned Numbers" RFC)
+  'hlen'     (Hardware address length in octets)
+  'hops'     0                     0                     0
+  'xid'      selected by client    'xid' from server     selected by
+                                   DHCPOFFER message     client
+  'secs'     0 or seconds since    0 or seconds since    0
+             DHCP process started  DHCP process started
+  'flags'    Set 'BROADCAST'       Set 'BROADCAST'       0
+             flag if client        flag if client
+             requires broadcast    requires broadcast
+             reply                 reply
+  'ciaddr'   0 (DHCPDISCOVER)      0 or client's         0 (DHCPDECLINE)
+             client's              network address       client's network
+             network address       (BOUND/RENEW/REBIND)  address
+             (DHCPINFORM)                                (DHCPRELEASE)
+  'yiaddr'   0                     0                     0
+  'siaddr'   0                     0                     0
+  'giaddr'   0                     0                     0
+  'chaddr'   client's hardware     client's hardware     client's hardware
+             address               address               address
+  'sname'    options, if           options, if           (unused)
+             indicated in          indicated in
+             'sname/file'          'sname/file'
+             option; otherwise     option; otherwise
+             unused                unused
+  'file'     options, if           options, if           (unused)
+             indicated in          indicated in
+             'sname/file'          'sname/file'
+             option; otherwise     option; otherwise
+             unused                unused
+  'options'  options               options               (unused)
+-/
 def ClientSend.declineOrRelease : ClientSend → Bool
   | .decline .. | .release .. => true
   | _ => false
 
+/- RFC text (verbatim):
+RFC 2131 4.3.6:
+  ---------------------------------------------------------------------
+  |              |INIT-REBOOT  |SELECTING    |RENEWING     |REBINDING |
+  ---------------------------------------------------------------------
+  |broad/unicast |broadcast    |broadcast    |unicast      |broadcast |
+  |server-ip     |MUST NOT     |MUST         |MUST NOT     |MUST NOT  |
+  |requested-ip  |MUST         |MUST         |MUST NOT     |MUST NOT  |
+  |ciaddr        |zero         |zero         |IP address   |IP address|
+  ---------------------------------------------------------------------
+
+RFC 2131 4.4.1:
+  Field      DHCPDISCOVER          DHCPREQUEST           DHCPDECLINE,
+             DHCPINFORM                                  DHCPRELEASE
+  -----      ------------          -----------           -----------
+  'op'       BOOTREQUEST           BOOTREQUEST           BOOTREQUEST
+  'htype'    (From "Assigned Numbers" RFC)
+  'hlen'     (Hardware address length in octets)
+  'hops'     0                     0                     0
+  'xid'      selected by client    'xid' from server     selected by
+                                   DHCPOFFER message     client
+  'secs'     0 or seconds since    0 or seconds since    0
+             DHCP process started  DHCP process started
+  'flags'    Set 'BROADCAST'       Set 'BROADCAST'       0
+             flag if client        flag if client
+             requires broadcast    requires broadcast
+             reply                 reply
+  'ciaddr'   0 (DHCPDISCOVER)      0 or client's         0 (DHCPDECLINE)
+             client's              network address       client's network
+             network address       (BOUND/RENEW/REBIND)  address
+             (DHCPINFORM)                                (DHCPRELEASE)
+  'yiaddr'   0                     0                     0
+  'siaddr'   0                     0                     0
+  'giaddr'   0                     0                     0
+  'chaddr'   client's hardware     client's hardware     client's hardware
+             address               address               address
+  'sname'    options, if           options, if           (unused)
+             indicated in          indicated in
+             'sname/file'          'sname/file'
+             option; otherwise     option; otherwise
+             unused                unused
+  'file'     options, if           options, if           (unused)
+             indicated in          indicated in
+             'sname/file'          'sname/file'
+             option; otherwise     option; otherwise
+             unused                unused
+  'options'  options               options               (unused)
+-/
 /-- RFC 2131 Table 5 'ciaddr', Table 4. -/
 def ClientSend.ciaddr : ClientSend → IPv4
   | .discover _ => 0
@@ -1325,6 +3470,55 @@ def ClientSend.ciaddr : ClientSend → IPv4
   | .decline .. => 0
   | .release a _ => a
 
+/- RFC text (verbatim):
+RFC 2131 3.1:
+  1. The client broadcasts a DHCPDISCOVER message on its local physical
+     subnet.  The DHCPDISCOVER message MAY include options that suggest
+     values for the network address and lease duration.  BOOTP relay
+     agents may pass the message on to DHCP servers not on the same
+     physical subnet.
+
+RFC 2131 4.3.6:
+  ---------------------------------------------------------------------
+  |              |INIT-REBOOT  |SELECTING    |RENEWING     |REBINDING |
+  ---------------------------------------------------------------------
+  |broad/unicast |broadcast    |broadcast    |unicast      |broadcast |
+  |server-ip     |MUST NOT     |MUST         |MUST NOT     |MUST NOT  |
+  |requested-ip  |MUST         |MUST         |MUST NOT     |MUST NOT  |
+  |ciaddr        |zero         |zero         |IP address   |IP address|
+  ---------------------------------------------------------------------
+
+RFC 2131 4.4.1:
+  Option                     DHCPDISCOVER  DHCPREQUEST      DHCPDECLINE,
+                             DHCPINFORM                     DHCPRELEASE
+  ------                     ------------  -----------      -----------
+  Requested IP address       MAY           MUST (in         MUST
+                             (DISCOVER)    SELECTING or     (DHCPDECLINE),
+                             MUST NOT      INIT-REBOOT)     MUST NOT
+                             (INFORM)      MUST NOT (in     (DHCPRELEASE)
+                                           BOUND or
+                                           RENEWING)
+  IP address lease time      MAY           MAY              MUST NOT
+                             (DISCOVER)
+                             MUST NOT
+                             (INFORM)
+  Use 'file'/'sname' fields  MAY           MAY              MAY
+  DHCP message type          DHCPDISCOVER/ DHCPREQUEST      DHCPDECLINE/
+                             DHCPINFORM                     DHCPRELEASE
+  Client identifier          MAY           MAY              MAY
+  Vendor class identifier    MAY           MAY              MUST NOT
+  Server identifier          MUST NOT      MUST (after      MUST
+                                           SELECTING)
+                                           MUST NOT (after
+                                           INIT-REBOOT,
+                                           BOUND, RENEWING
+                                           or REBINDING)
+  Parameter request list     MAY           MAY              MUST NOT
+  Maximum message size       MAY           MAY              MUST NOT
+  Message                    SHOULD NOT    SHOULD NOT       SHOULD
+  Site-specific              MAY           MAY              MUST NOT
+  All others                 MAY           MAY              MUST NOT
+-/
 /-- RFC 2131 Table 5 (options), with Table 4 for the DHCPREQUEST states.
 Codes 128 to 254 are the "Site-specific" row; codes not listed are "All
 others". -/
@@ -1358,6 +3552,49 @@ def clientOptionRule (s : ClientSend) (c : UInt8) : Req :=
   | 61 => .may
   | _ => if dr then .mustNot else .may
 
+/- RFC text (verbatim):
+RFC 2131 2:
+  MBZ:  MUST BE ZERO (reserved for future use)
+
+RFC 2131 3.2:
+  1. The client broadcasts a DHCPREQUEST message on its local subnet.
+     The message includes the client's network address in the
+     'requested IP address' option. As the client has not received its
+     network address, it MUST NOT fill in the 'ciaddr' field. BOOTP
+     relay agents pass the message on to DHCP servers not on the same
+     subnet.  If the client used a 'client identifier' to obtain its
+     address, the client MUST use the same 'client identifier' in the
+     DHCPREQUEST message.
+
+RFC 2131 4.3.2:
+  Client inserts the address of the selected server in 'server
+  identifier', 'ciaddr' MUST be zero, 'requested IP address' MUST be
+  filled in with the yiaddr value from the chosen DHCPOFFER.
+
+  'server identifier' MUST NOT be filled in, 'requested IP address'
+  option MUST NOT be filled in, 'ciaddr' MUST be filled in with
+  client's IP address. In this situation, the client is completely
+  configured, and is trying to extend its lease. This message will
+  be unicast, so no relay agents will be involved in its
+  transmission.  Because 'giaddr' is therefore not filled in, the
+  DHCP server will trust the value in 'ciaddr', and use it when
+  replying to the client.
+
+RFC 2131 4.4.1:
+  The client begins in INIT state and forms a DHCPDISCOVER message.
+  The client SHOULD wait a random time between one and ten seconds to
+  desynchronize the use of DHCP at startup.  The client sets 'ciaddr'
+  to 0x00000000.  The client MAY request specific parameters by
+  including the 'parameter request list' option.  The client MAY
+  suggest a network address and/or lease time by including the
+  'requested IP address' and 'IP address lease time' options.  The
+  client MUST include its hardware address in the 'chaddr' field, if
+  necessary for delivery of DHCP reply messages.  The client MAY
+  include a different unique identifier in the 'client identifier'
+  option, as discussed in section 4.2.  If the client included a list
+  of requested parameters in a DHCPDISCOVER message, it MUST include
+  that list in all subsequent messages.
+-/
 /-- The MUSTs on a message a client sends, as the allowed set. `hw` is the
 client's hardware address and `htype` its type (Table 5 'chaddr', 'htype',
 'hlen'; §4.4.1 "MUST include its hardware address in the 'chaddr'
@@ -1386,6 +3623,36 @@ def ClientSendMust (htype : UInt8) (hw : Bytes) (s : ClientSend) (m : Message) :
      m.serverId = some srv ∧ m.secs = 0 ∧ m.broadcast = false
    | _ => True)
 
+/- RFC text (verbatim):
+RFC 2131 3.5:
+  The client SHOULD include the 'maximum DHCP message size' option to
+  let the server know how large the server may make its DHCP messages.
+  The parameters returned to a client may still exceed the space
+  allocated to options in a DHCP message.  In this case, two additional
+  options flags (which must appear in the 'options' field of the
+  message) indicate that the 'file' and 'sname' fields are to be used
+  for options.
+
+RFC 2131 4.1:
+  A client that cannot receive unicast IP datagrams until its protocol
+  software has been configured with an IP address SHOULD set the
+  BROADCAST bit in the 'flags' field to 1 in any DHCPDISCOVER or
+  DHCPREQUEST messages that client sends.  The BROADCAST bit will
+  provide a hint to the DHCP server and BOOTP relay agent to broadcast
+  any messages to the client on the client's subnet.  A client that can
+  receive unicast IP datagrams before its protocol software has been
+  configured SHOULD clear the BROADCAST bit to 0.  The BOOTP
+  clarifications document discusses the ramifications of the use of the
+  BROADCAST bit [21].
+
+RFC 2131 4.4.3:
+  The client sends a DHCPINFORM message. The client may request
+  specific configuration parameters by including the 'parameter request
+  list' option. The client generates and records a random transaction
+  identifier and inserts that identifier into the 'xid' field. The
+  client places its own network address in the 'ciaddr' field. The
+  client SHOULD NOT request lease time parameters.
+-/
 /-- RFC 2131 SHOULDs on client messages: BROADCAST bit when the client
 cannot receive unicast before configuration (§4.1, Table 5); 'message'
 option per Table 5; 'maximum DHCP message size' in DHCPDISCOVER and
@@ -1397,6 +3664,13 @@ def ClientSendShould (needsBroadcast : Bool) (s : ClientSend) (m : Message) : Pr
   -- §4.4.3: "The client SHOULD NOT request lease time parameters."
   (s.type = .inform → ∀ l, m.prl = some l → ¬ (51 ∈ l ∨ 58 ∈ l ∨ 59 ∈ l))
 
+/- RFC text (verbatim):
+RFC 2131 4.2:
+  DHCP clients are free to use any strategy in selecting a DHCP server
+  among those from which the client receives a DHCPOFFER message.  The
+  client implementation of DHCP SHOULD provide a mechanism for the user
+  to select directly the 'vendor class identifier' values.
+-/
 /-- RFC 2131 §4.2: "The client implementation of DHCP SHOULD provide a
 mechanism for the user to select directly the 'vendor class identifier'
 values." `selected` is the user's selection; a message that may carry the
@@ -1405,6 +3679,16 @@ exactly it. -/
 def VendorClassShould (selected : Option Bytes) (s : ClientSend) (m : Message) : Prop :=
   s.declineOrRelease = false → m.opts 60 = selected
 
+/- RFC text (verbatim):
+RFC 2132 9.14:
+  The client identifier MAY consist of type-value pairs similar to the
+  'htype'/'chaddr' fields defined in [3]. For instance, it MAY consist
+  of a hardware type and hardware address. In this case the type field
+  SHOULD be one of the ARP hardware types defined in STD2 [22].  A
+  hardware type of 0 (zero) should be used when the value field
+  contains an identifier other than a hardware address (e.g. a fully
+  qualified domain name).
+-/
 /-- RFC 2132 §9.14 on a 'client identifier' made of a type and a value:
 "the type field SHOULD be one of the ARP hardware types defined in STD2
 [22]. A hardware type of 0 (zero) should be used when the value field
@@ -1415,6 +3699,71 @@ def ClientIdTypeShould (arpType : UInt8 → Bool) (hardware : Bool) (id : Bytes)
   | type :: _ => if hardware then type ≠ 0 ∧ arpType type = true else type = 0
   | [] => True
 
+/- RFC text (verbatim):
+RFC 2131 3.1:
+  6. The client may choose to relinquish its lease on a network address
+     by sending a DHCPRELEASE message to the server.  The client
+     identifies the lease to be released with its 'client identifier',
+     or 'chaddr' and network address in the DHCPRELEASE message. If the
+     client used a 'client identifier' when it obtained the lease, it
+     MUST use the same 'client identifier' in the DHCPRELEASE message.
+
+RFC 2131 3.2:
+  1. The client broadcasts a DHCPREQUEST message on its local subnet.
+     The message includes the client's network address in the
+     'requested IP address' option. As the client has not received its
+     network address, it MUST NOT fill in the 'ciaddr' field. BOOTP
+     relay agents pass the message on to DHCP servers not on the same
+     subnet.  If the client used a 'client identifier' to obtain its
+     address, the client MUST use the same 'client identifier' in the
+     DHCPREQUEST message.
+
+RFC 2131 3.5:
+  Not all clients require initialization of all parameters listed in
+  Appendix A.  Two techniques are used to reduce the number of
+  parameters transmitted from the server to the client.  First, most of
+  the parameters have defaults defined in the Host Requirements RFCs;
+  if the client receives no parameters from the server that override
+  the defaults, a client uses those default values.  Second, in its
+  initial DHCPDISCOVER or DHCPREQUEST message, a client may provide the
+  server with a list of specific parameters the client is interested
+  in.  If the client includes a list of parameters in a DHCPDISCOVER
+  message, it MUST include that list in any subsequent DHCPREQUEST
+  messages.
+
+RFC 2131 4.2:
+  A DHCP server needs to use some unique identifier to associate a
+  client with its lease.  The client MAY choose to explicitly provide
+  the identifier through the 'client identifier' option.  If the client
+  supplies a 'client identifier', the client MUST use the same 'client
+  identifier' in all subsequent messages, and the server MUST use that
+  identifier to identify the client.  If the client does not provide a
+  'client identifier' option, the server MUST use the contents of the
+  'chaddr' field to identify the client. It is crucial for a DHCP
+  client to use an identifier unique within the subnet to which the
+  client is attached in the 'client identifier' option.  Use of
+  'chaddr' as the client's unique identifier may cause unexpected
+  results, as that identifier may be associated with a hardware
+  interface that could be moved to a new client.  Some sites may choose
+  to use a manufacturer's serial number as the 'client identifier', to
+  avoid unexpected changes in a clients network address due to transfer
+  of hardware interfaces among computers.  Sites may also choose to use
+  a DNS name as the 'client identifier', causing address leases to be
+  associated with the DNS name rather than a specific hardware box.
+
+RFC 2131 4.3.2:
+  A DHCPREQUEST message may come from a client responding to a
+  DHCPOFFER message from a server, from a client verifying a previously
+  allocated IP address or from a client extending the lease on a
+  network address.  If the DHCPREQUEST message contains a 'server
+  identifier' option, the message is in response to a DHCPOFFER
+  message.  Otherwise, the message is a request to verify or extend an
+  existing lease.  If the client uses a 'client identifier' in a
+  DHCPREQUEST message, it MUST use that same 'client identifier' in all
+  subsequent messages. If the client included a list of requested
+  parameters in a DHCPDISCOVER message, it MUST include that list in
+  all subsequent messages.
+-/
 /-- Rules across all messages one client sends, in order (RFC 2131 §2,
 §3.1 step 6, §3.2 step 1, §4.2, §4.3.2): once a 'client identifier' is
 used, every later message carries the same one; once a DHCPDISCOVER
@@ -1429,6 +3778,39 @@ def ClientSessionMust (msgs : List Message) : Prop :=
       b.msgType = some .discover ∨ b.msgType = some .request ∨ b.msgType = some .inform →
       b.opts 55 = some l)
 
+/- RFC text (verbatim):
+RFC 2131 4.3.1:
+  Field      DHCPOFFER            DHCPACK             DHCPNAK
+  -----      ---------            -------             -------
+  'op'       BOOTREPLY            BOOTREPLY           BOOTREPLY
+  'htype'    (From "Assigned Numbers" RFC)
+  'hlen'     (Hardware address length in octets)
+  'hops'     0                    0                   0
+  'xid'      'xid' from client    'xid' from client   'xid' from client
+             DHCPDISCOVER         DHCPREQUEST         DHCPREQUEST
+             message              message             message
+  'secs'     0                    0                   0
+  'ciaddr'   0                    'ciaddr' from       0
+                                  DHCPREQUEST or 0
+  'yiaddr'   IP address offered   IP address          0
+             to client            assigned to client
+  'siaddr'   IP address of next   IP address of next  0
+             bootstrap server     bootstrap server
+  'flags'    'flags' from         'flags' from        'flags' from
+             client DHCPDISCOVER  client DHCPREQUEST  client DHCPREQUEST
+             message              message             message
+  'giaddr'   'giaddr' from        'giaddr' from       'giaddr' from
+             client DHCPDISCOVER  client DHCPREQUEST  client DHCPREQUEST
+             message              message             message
+  'chaddr'   'chaddr' from        'chaddr' from       'chaddr' from
+             client DHCPDISCOVER  client DHCPREQUEST  client DHCPREQUEST
+             message              message             message
+  'sname'    Server host name     Server host name    (unused)
+             or options           or options
+  'file'     Client boot file     Client boot file    (unused)
+             name or options      name or options
+  'options'  options              options
+-/
 /-- A message a server sends, with the client message it answers. -/
 inductive ServerSend
   | offer (req : Message)
@@ -1436,20 +3818,153 @@ inductive ServerSend
   | ackInform (req : Message)
   | nak (req : Message)
 
+/- RFC text (verbatim):
+RFC 2131 4.3.1:
+  Field      DHCPOFFER            DHCPACK             DHCPNAK
+  -----      ---------            -------             -------
+  'op'       BOOTREPLY            BOOTREPLY           BOOTREPLY
+  'htype'    (From "Assigned Numbers" RFC)
+  'hlen'     (Hardware address length in octets)
+  'hops'     0                    0                   0
+  'xid'      'xid' from client    'xid' from client   'xid' from client
+             DHCPDISCOVER         DHCPREQUEST         DHCPREQUEST
+             message              message             message
+  'secs'     0                    0                   0
+  'ciaddr'   0                    'ciaddr' from       0
+                                  DHCPREQUEST or 0
+  'yiaddr'   IP address offered   IP address          0
+             to client            assigned to client
+  'siaddr'   IP address of next   IP address of next  0
+             bootstrap server     bootstrap server
+  'flags'    'flags' from         'flags' from        'flags' from
+             client DHCPDISCOVER  client DHCPREQUEST  client DHCPREQUEST
+             message              message             message
+  'giaddr'   'giaddr' from        'giaddr' from       'giaddr' from
+             client DHCPDISCOVER  client DHCPREQUEST  client DHCPREQUEST
+             message              message             message
+  'chaddr'   'chaddr' from        'chaddr' from       'chaddr' from
+             client DHCPDISCOVER  client DHCPREQUEST  client DHCPREQUEST
+             message              message             message
+  'sname'    Server host name     Server host name    (unused)
+             or options           or options
+  'file'     Client boot file     Client boot file    (unused)
+             name or options      name or options
+  'options'  options              options
+-/
 def ServerSend.req : ServerSend → Message
   | .offer r | .ackRequest r | .ackInform r | .nak r => r
 
+/- RFC text (verbatim):
+RFC 2131 4.3.1:
+  Field      DHCPOFFER            DHCPACK             DHCPNAK
+  -----      ---------            -------             -------
+  'op'       BOOTREPLY            BOOTREPLY           BOOTREPLY
+  'htype'    (From "Assigned Numbers" RFC)
+  'hlen'     (Hardware address length in octets)
+  'hops'     0                    0                   0
+  'xid'      'xid' from client    'xid' from client   'xid' from client
+             DHCPDISCOVER         DHCPREQUEST         DHCPREQUEST
+             message              message             message
+  'secs'     0                    0                   0
+  'ciaddr'   0                    'ciaddr' from       0
+                                  DHCPREQUEST or 0
+  'yiaddr'   IP address offered   IP address          0
+             to client            assigned to client
+  'siaddr'   IP address of next   IP address of next  0
+             bootstrap server     bootstrap server
+  'flags'    'flags' from         'flags' from        'flags' from
+             client DHCPDISCOVER  client DHCPREQUEST  client DHCPREQUEST
+             message              message             message
+  'giaddr'   'giaddr' from        'giaddr' from       'giaddr' from
+             client DHCPDISCOVER  client DHCPREQUEST  client DHCPREQUEST
+             message              message             message
+  'chaddr'   'chaddr' from        'chaddr' from       'chaddr' from
+             client DHCPDISCOVER  client DHCPREQUEST  client DHCPREQUEST
+             message              message             message
+  'sname'    Server host name     Server host name    (unused)
+             or options           or options
+  'file'     Client boot file     Client boot file    (unused)
+             name or options      name or options
+  'options'  options              options
+-/
 def ServerSend.type : ServerSend → MessageType
   | .offer _ => .offer
   | .ackRequest _ | .ackInform _ => .ack
   | .nak _ => .nak
 
+/- RFC text (verbatim):
+RFC 2131 4.3.1:
+  Field      DHCPOFFER            DHCPACK             DHCPNAK
+  -----      ---------            -------             -------
+  'op'       BOOTREPLY            BOOTREPLY           BOOTREPLY
+  'htype'    (From "Assigned Numbers" RFC)
+  'hlen'     (Hardware address length in octets)
+  'hops'     0                    0                   0
+  'xid'      'xid' from client    'xid' from client   'xid' from client
+             DHCPDISCOVER         DHCPREQUEST         DHCPREQUEST
+             message              message             message
+  'secs'     0                    0                   0
+  'ciaddr'   0                    'ciaddr' from       0
+                                  DHCPREQUEST or 0
+  'yiaddr'   IP address offered   IP address          0
+             to client            assigned to client
+  'siaddr'   IP address of next   IP address of next  0
+             bootstrap server     bootstrap server
+  'flags'    'flags' from         'flags' from        'flags' from
+             client DHCPDISCOVER  client DHCPREQUEST  client DHCPREQUEST
+             message              message             message
+  'giaddr'   'giaddr' from        'giaddr' from       'giaddr' from
+             client DHCPDISCOVER  client DHCPREQUEST  client DHCPREQUEST
+             message              message             message
+  'chaddr'   'chaddr' from        'chaddr' from       'chaddr' from
+             client DHCPDISCOVER  client DHCPREQUEST  client DHCPREQUEST
+             message              message             message
+  'sname'    Server host name     Server host name    (unused)
+             or options           or options
+  'file'     Client boot file     Client boot file    (unused)
+             name or options      name or options
+  'options'  options              options
+
+RFC 2131 4.3.5:
+  The server responds to a DHCPINFORM message by sending a DHCPACK
+  message directly to the address given in the 'ciaddr' field of the
+  DHCPINFORM message.  The server MUST NOT send a lease expiration time
+  to the client and SHOULD NOT fill in 'yiaddr'.  The server includes
+  other parameters in the DHCPACK message as defined in section 4.3.1.
+-/
 /-- The client message type each reply answers (Table 3 'xid' row, §4.3.5). -/
 def ServerSend.reqType : ServerSend → MessageType
   | .offer _ => .discover
   | .ackRequest _ | .nak _ => .request
   | .ackInform _ => .inform
 
+/- RFC text (verbatim):
+RFC 2131 3.4:
+  If a client has obtained a network address through some other means
+  (e.g., manual configuration), it may use a DHCPINFORM request message
+  to obtain other local configuration parameters.  Servers receiving a
+  DHCPINFORM message construct a DHCPACK message with any local
+  configuration parameters appropriate for the client without:
+  allocating a new address, checking for an existing binding, filling
+  in 'yiaddr' or including lease time parameters.  The servers SHOULD
+  unicast the DHCPACK reply to the address given in the 'ciaddr' field
+  of the DHCPINFORM message.
+
+RFC 2131 4.3.5:
+  The server responds to a DHCPINFORM message by sending a DHCPACK
+  message directly to the address given in the 'ciaddr' field of the
+  DHCPINFORM message.  The server MUST NOT send a lease expiration time
+  to the client and SHOULD NOT fill in 'yiaddr'.  The server includes
+  other parameters in the DHCPACK message as defined in section 4.3.1.
+
+RFC 6842 3:
+  Option                    DHCPOFFER    DHCPACK            DHCPNAK
+  ------                    ---------    -------            -------
+  Client identifier (if     MUST         MUST               MUST
+    sent by client)
+  Client identifier (if     MUST NOT     MUST NOT           MUST NOT
+    not sent by client)
+-/
 /-- RFC 2131 Table 3 (options), with the 'client identifier' row of RFC 6842
 §3. For a DHCPACK to a DHCPINFORM, §4.3.5 "The
 server MUST NOT send a lease expiration time" (51) and §3.4 "without ...
@@ -1480,16 +3995,94 @@ def serverOptionRule (s : ServerSend) (c : UInt8) : Req :=
   | 61 => if s.req.has 61 then .must else .mustNot
   | _ => if isNak then .mustNot else .may
 
+/- RFC text (verbatim):
+RFC 2131 4.3.6:
+  ---------------------------------------------------------------------
+  |              |INIT-REBOOT  |SELECTING    |RENEWING     |REBINDING |
+  ---------------------------------------------------------------------
+  |broad/unicast |broadcast    |broadcast    |unicast      |broadcast |
+  |server-ip     |MUST NOT     |MUST         |MUST NOT     |MUST NOT  |
+  |requested-ip  |MUST         |MUST         |MUST NOT     |MUST NOT  |
+  |ciaddr        |zero         |zero         |IP address   |IP address|
+  ---------------------------------------------------------------------
+-/
 /-- A DHCPREQUEST from INIT-REBOOT (Table 4: no server identifier,
 requested IP present, 'ciaddr' zero). -/
 def Message.isInitRebootRequest (m : Message) : Bool :=
   m.msgType == some .request && !m.has 54 && m.has 50 && m.ciaddr == 0
 
+/- RFC text (verbatim):
+RFC 2131 4.3.6:
+  ---------------------------------------------------------------------
+  |              |INIT-REBOOT  |SELECTING    |RENEWING     |REBINDING |
+  ---------------------------------------------------------------------
+  |broad/unicast |broadcast    |broadcast    |unicast      |broadcast |
+  |server-ip     |MUST NOT     |MUST         |MUST NOT     |MUST NOT  |
+  |requested-ip  |MUST         |MUST         |MUST NOT     |MUST NOT  |
+  |ciaddr        |zero         |zero         |IP address   |IP address|
+  ---------------------------------------------------------------------
+-/
 /-- The address a DHCPREQUEST asks for (Table 4): 'ciaddr' in RENEWING and
 REBINDING, else the 'requested IP address' (SELECTING, INIT-REBOOT). -/
 def Message.requestAddr (m : Message) : Option IPv4 :=
   if m.ciaddr ≠ 0 then some m.ciaddr else m.requestedIp
 
+/- RFC text (verbatim):
+RFC 2131 2:
+  DHCP clarifies the interpretation of the 'siaddr' field as the
+  address of the server to use in the next step of the client's
+  bootstrap process.  A DHCP server may return its own address in the
+  'siaddr' field, if the server is prepared to supply the next
+  bootstrap service (e.g., delivery of an operating system executable
+  image).  A DHCP server always returns its own address in the 'server
+  identifier' option.
+
+  To work around some clients that cannot accept IP unicast datagrams
+  before the TCP/IP software is configured as discussed in the previous
+  paragraph, DHCP uses the 'flags' field [21].  The leftmost bit is
+  defined as the BROADCAST (B) flag.  The semantics of this flag are
+  discussed in section 4.1 of this document.  The remaining bits of the
+  flags field are reserved for future use.  They MUST be set to zero by
+  clients and ignored by servers and relay agents.  Figure 2 gives the
+  format of the 'flags' field.
+
+RFC 2131 3.1:
+  4. The servers receive the DHCPREQUEST broadcast from the client.
+     Those servers not selected by the DHCPREQUEST message use the
+     message as notification that the client has declined that server's
+     offer.  The server selected in the DHCPREQUEST message commits the
+     binding for the client to persistent storage and responds with a
+     DHCPACK message containing the configuration parameters for the
+     requesting client.  The combination of 'client identifier' or
+     'chaddr' and assigned network address constitute a unique
+     identifier for the client's lease and are used by both the client
+     and server to identify a lease referred to in any DHCP messages.
+     Any configuration parameters in the DHCPACK message SHOULD NOT
+     conflict with those in the earlier DHCPOFFER message to which the
+     client is responding.  The server SHOULD NOT check the offered
+     network address at this point. The 'yiaddr' field in the DHCPACK
+     messages is filled in with the selected network address.
+
+RFC 2131 4.3.1:
+  The server MAY choose to return the 'vendor class identifier' used to
+  determine the parameters in the DHCPOFFER message to assist the
+  client in selecting which DHCPOFFER to accept.  The server inserts
+  the 'xid' field from the DHCPDISCOVER message into the 'xid' field of
+  the DHCPOFFER message and sends the DHCPOFFER message to the
+  requesting client.
+
+RFC 2131 4.3.2:
+  If 'giaddr' is set in the DHCPREQUEST message, the client is on a
+  different subnet.  The server MUST set the broadcast bit in the
+  DHCPNAK, so that the relay agent will broadcast the DHCPNAK to the
+  client, because the client may not have a correct network address
+  or subnet mask, and the client may not be answering ARP requests.
+
+RFC 6842 3:
+  If the 'client identifier' option is present in a message received
+  from a client, the server MUST return the 'client identifier' option,
+  unaltered, in its response message.
+-/
 /-- The MUSTs on a server reply (RFC 2131 Table 3, §4.1, §4.3), as the
 allowed set. `self` holds the server's own addresses: §4.1 "A DHCP server
 always returns its own address in the 'server identifier' option". -/
@@ -1529,12 +4122,50 @@ def ServerSendMust (self : IPv4 → Prop) (s : ServerSend) (m : Message) : Prop 
    | .offer _ | .ackRequest _ => (m.durationOpt 51).isSome
    | _ => True)
 
+/- RFC text (verbatim):
+RFC 2131 4.3.1:
+  Once the network address and lease have been determined, the server
+  constructs a DHCPOFFER message with the offered configuration
+  parameters.  It is important for all DHCP servers to return the same
+  parameters (with the possible exception of a newly allocated network
+  address) to ensure predictable client behavior regardless of which
+  server the client selects.  The configuration parameters MUST be
+  selected by applying the following rules in the order given below.
+  The network administrator is responsible for configuring multiple
+  DHCP servers to ensure uniform responses from those servers.  The
+  server MUST return to the client:
+
+RFC 2132 9.11:
+  This option specifies the time interval from address assignment until
+  the client transitions to the RENEWING state.
+
+RFC 2132 9.12:
+  This option specifies the time interval from address assignment until
+  the client transitions to the REBINDING state.
+-/
 /-- Option codes that are configuration parameters for the §4.3.1 rules:
 exclude message controls whose rules are Table 3, but include configurable
 renewal and rebinding intervals (RFC 2132 §9.11 and §9.12). -/
 def isConfigParam (c : UInt8) : Bool :=
   (!(50 ≤ c.toNat && c.toNat ≤ 61) || c == 58 || c == 59) && c != 0 && c != 255
 
+/- RFC text (verbatim):
+RFC 2131 3.3:
+  A client acquires a lease for a network address for a fixed period of
+  time (which may be infinite).  Throughout the protocol, times are to
+  be represented in units of seconds.  The time value of 0xffffffff is
+  reserved to represent "infinity".
+
+RFC 2131 4.4.5:
+  The client maintains two times, T1 and T2, that specify the times at
+  which the client tries to extend its lease on its network address.
+  T1 is the time at which the client enters the RENEWING state and
+  attempts to contact the server that originally issued the client's
+  network address.  T2 is the time at which the client enters the
+  REBINDING state and attempts to contact any server. T1 MUST be
+  earlier than T2, which, in turn, MUST be earlier than the time at
+  which the client's lease will expire.
+-/
 /-- RFC 2131 §3.3, §4.4.5: strict time order. Infinity is later than
 every finite time and is not earlier than itself. -/
 def durBefore : Duration → Duration → Bool
@@ -1543,15 +4174,47 @@ def durBefore : Duration → Duration → Bool
   | .infinity, .infinity => false
   | .infinity, .seconds _ => false
 
+/- RFC text (verbatim):
+RFC 2131 3.3:
+  A client acquires a lease for a network address for a fixed period of
+  time (which may be infinite).  Throughout the protocol, times are to
+  be represented in units of seconds.  The time value of 0xffffffff is
+  reserved to represent "infinity".
+-/
 def durLe : Duration → Duration → Bool
   | .seconds a, .seconds b => a ≤ b
   | _, .infinity => true
   | .infinity, .seconds _ => false
 
+/- RFC text (verbatim):
+RFC 2131 4.4.5:
+  Times T1 and T2 are configurable by the server through options.  T1
+  defaults to (0.5 * duration_of_lease).  T2 defaults to (0.875 *
+  duration_of_lease).  Times T1 and T2 SHOULD be chosen with some
+  random "fuzz" around a fixed value, to avoid synchronization of
+  client reacquisition.
+-/
 def Duration.scale (k : Nat) : Duration → Duration
   | .seconds n => .seconds (k * n)
   | .infinity => .infinity
 
+/- RFC text (verbatim):
+RFC 2131 4.4.5:
+  The client maintains two times, T1 and T2, that specify the times at
+  which the client tries to extend its lease on its network address.
+  T1 is the time at which the client enters the RENEWING state and
+  attempts to contact the server that originally issued the client's
+  network address.  T2 is the time at which the client enters the
+  REBINDING state and attempts to contact any server. T1 MUST be
+  earlier than T2, which, in turn, MUST be earlier than the time at
+  which the client's lease will expire.
+
+  Times T1 and T2 are configurable by the server through options.  T1
+  defaults to (0.5 * duration_of_lease).  T2 defaults to (0.875 *
+  duration_of_lease).  Times T1 and T2 SHOULD be chosen with some
+  random "fuzz" around a fixed value, to avoid synchronization of
+  client reacquisition.
+-/
 /-- RFC 2131 §4.4.5 on the times a server sends: "T1 MUST be earlier than
 T2, which, in turn, MUST be earlier than the time at which the client's
 lease will expire", where "T1 defaults to (0.5 * duration_of_lease). T2
@@ -1569,6 +4232,44 @@ def ServerTimesMust (m : Message) : Prop :=
   | none =>
     ∀ a b, t1 = some a → t2 = some b → durBefore a b = true
 
+/- RFC text (verbatim):
+RFC 2131 4.3.1:
+  Field      DHCPOFFER            DHCPACK             DHCPNAK
+  -----      ---------            -------             -------
+  'op'       BOOTREPLY            BOOTREPLY           BOOTREPLY
+  'htype'    (From "Assigned Numbers" RFC)
+  'hlen'     (Hardware address length in octets)
+  'hops'     0                    0                   0
+  'xid'      'xid' from client    'xid' from client   'xid' from client
+             DHCPDISCOVER         DHCPREQUEST         DHCPREQUEST
+             message              message             message
+  'secs'     0                    0                   0
+  'ciaddr'   0                    'ciaddr' from       0
+                                  DHCPREQUEST or 0
+  'yiaddr'   IP address offered   IP address          0
+             to client            assigned to client
+  'siaddr'   IP address of next   IP address of next  0
+             bootstrap server     bootstrap server
+  'flags'    'flags' from         'flags' from        'flags' from
+             client DHCPDISCOVER  client DHCPREQUEST  client DHCPREQUEST
+             message              message             message
+  'giaddr'   'giaddr' from        'giaddr' from       'giaddr' from
+             client DHCPDISCOVER  client DHCPREQUEST  client DHCPREQUEST
+             message              message             message
+  'chaddr'   'chaddr' from        'chaddr' from       'chaddr' from
+             client DHCPDISCOVER  client DHCPREQUEST  client DHCPREQUEST
+             message              message             message
+  'sname'    Server host name     Server host name    (unused)
+             or options           or options
+  'file'     Client boot file     Client boot file    (unused)
+             name or options      name or options
+  'options'  options              options
+
+RFC 1122 3.2.1.3:
+  When a host sends any datagram, the IP source address MUST
+  be one of its own IP addresses (but not a broadcast or
+  multicast address).
+-/
 /-- RFC 1122 §3.2.1.3 on the address a server gives: 'yiaddr' of a
 DHCPOFFER ("IP address offered to client", Table 3) and of a DHCPACK to a
 DHCPREQUEST ("IP address assigned to client") is an address a host may
@@ -1580,11 +4281,27 @@ def ServerAddressMust (s : ServerSend) (m : Message) : Prop :=
   | .offer _ | .ackRequest _ => usableAddress m.yiaddr (m.addrOpt 1) = true
   | .ackInform _ | .nak _ => True
 
+/- RFC text (verbatim):
+RFC 2131 2:
+  The 'options' field is now variable length. A DHCP client must be
+  prepared to receive DHCP messages with an 'options' field of at least
+  length 312 octets.  This requirement implies that a DHCP client must
+  be prepared to receive a message of up to 576 octets, the minimum IP
+  datagram size an IP host must be prepared to accept [3].  DHCP
+  clients may negotiate the use of larger DHCP messages through the
+  'maximum DHCP message size' option.  The options field may be further
+  extended into the 'file' and 'sname' fields.
+-/
 /-- The IPv4 header (20 octets, no IP options) and the UDP header (8
 octets) around a DHCP message. RFC 2131 §2 counts both in the "message of
 up to 576 octets, the minimum IP datagram size": 236 + 312 + 28 = 576. -/
 def ipUdpHeaders : Nat := 28
 
+/- RFC text (verbatim):
+RFC 2132 3.3:
+  If both the subnet mask and the router option are specified in a DHCP
+  reply, the subnet mask option MUST be first.
+-/
 /-- Byte-level MUSTs on a server reply: RFC 2132 §3.3 "If both the subnet
 mask and the router option are specified in a DHCP reply, the subnet mask
 option MUST be first". RFC 3396 §7 treats split portions as one option;
@@ -1604,16 +4321,67 @@ def ServerBytesMust (s : ServerSend) (b : Bytes) : Prop :=
    | some n => b.length + ipUdpHeaders ≤ n.toNat
    | none => b.length + ipUdpHeaders ≤ 576)
 
+/- RFC text (verbatim):
+RFC 2131 4.3.1:
+     -- The server MUST NOT return a value for that parameter,
+  The server MUST supply as many of the requested parameters as
+  possible and MUST omit any parameters it cannot provide.  The
+  server MUST include each requested parameter only once unless
+  explicitly allowed in the DHCP Options and BOOTP Vendor
+  Extensions document.
+-/
 /-- The number of codes in `cs` for which `m` carries the selected value. -/
 def carried (want : UInt8 → Option Bytes) (m : Message) (cs : List UInt8) : Nat :=
   (cs.filter (fun c => (want c).isSome && m.opts c == want c)).length
 
+/- RFC text (verbatim):
+RFC 2131 4.3.1:
+  Field      DHCPOFFER            DHCPACK             DHCPNAK
+  -----      ---------            -------             -------
+  'op'       BOOTREPLY            BOOTREPLY           BOOTREPLY
+  'htype'    (From "Assigned Numbers" RFC)
+  'hlen'     (Hardware address length in octets)
+  'hops'     0                    0                   0
+  'xid'      'xid' from client    'xid' from client   'xid' from client
+             DHCPDISCOVER         DHCPREQUEST         DHCPREQUEST
+             message              message             message
+  'secs'     0                    0                   0
+  'ciaddr'   0                    'ciaddr' from       0
+                                  DHCPREQUEST or 0
+  'yiaddr'   IP address offered   IP address          0
+             to client            assigned to client
+  'siaddr'   IP address of next   IP address of next  0
+             bootstrap server     bootstrap server
+  'flags'    'flags' from         'flags' from        'flags' from
+             client DHCPDISCOVER  client DHCPREQUEST  client DHCPREQUEST
+             message              message             message
+  'giaddr'   'giaddr' from        'giaddr' from       'giaddr' from
+             client DHCPDISCOVER  client DHCPREQUEST  client DHCPREQUEST
+             message              message             message
+  'chaddr'   'chaddr' from        'chaddr' from       'chaddr' from
+             client DHCPDISCOVER  client DHCPREQUEST  client DHCPREQUEST
+             message              message             message
+  'sname'    Server host name     Server host name    (unused)
+             or options           or options
+  'file'     Client boot file     Client boot file    (unused)
+             name or options      name or options
+  'options'  options              options
+-/
 /-- An alternative 'sname' or 'file' for the maximality rule: the same, or
 emptied (Table 3: "Server host name or options", "Client boot file name or
 options", MAY content), or used for options. -/
 def FieldContent.altOf (orig alt : FieldContent) : Prop :=
   alt = orig ∨ alt = .text [] ∨ alt = .options
 
+/- RFC text (verbatim):
+RFC 2131 4.3.1:
+     -- The server MUST NOT return a value for that parameter,
+  The server MUST supply as many of the requested parameters as
+  possible and MUST omit any parameters it cannot provide.  The
+  server MUST include each requested parameter only once unless
+  explicitly allowed in the DHCP Options and BOOTP Vendor
+  Extensions document.
+-/
 /-- RFC 2131 §4.3.1 (and §4.3.5 for DHCPINFORM): the parameters a server
 returns. `want c` is the value the §4.3.1 rules select for code `c` (see
 `ServerConfig.SelectOk`), `none` when no rule supplies one. A requested
@@ -1654,6 +4422,31 @@ def ServerParamsMust (self : IPv4 → Prop) (want : UInt8 → Option Bytes) (s :
       (carried want m' requested = carried want m requested →
         carried want m' allCodes ≤ carried want m allCodes))
 
+/- RFC text (verbatim):
+RFC 2131 3.1:
+  4. The servers receive the DHCPREQUEST broadcast from the client.
+     Those servers not selected by the DHCPREQUEST message use the
+     message as notification that the client has declined that server's
+     offer.  The server selected in the DHCPREQUEST message commits the
+     binding for the client to persistent storage and responds with a
+     DHCPACK message containing the configuration parameters for the
+     requesting client.  The combination of 'client identifier' or
+     'chaddr' and assigned network address constitute a unique
+     identifier for the client's lease and are used by both the client
+     and server to identify a lease referred to in any DHCP messages.
+     Any configuration parameters in the DHCPACK message SHOULD NOT
+     conflict with those in the earlier DHCPOFFER message to which the
+     client is responding.  The server SHOULD NOT check the offered
+     network address at this point. The 'yiaddr' field in the DHCPACK
+     messages is filled in with the selected network address.
+
+RFC 2131 4.4.5:
+  A client MAY choose to renew or extend its lease prior to T1.  The
+  server MAY choose to extend the client's lease according to policy
+  set by the network administrator.  The server SHOULD return T1 and
+  T2, and their values SHOULD be adjusted from their original values to
+  take account of the time remaining on the lease.
+-/
 /-- RFC 2131 SHOULDs on server replies: 'message' option (Table 3); no
 'yiaddr' in DHCPACK to DHCPINFORM (§4.3.5); a DHCPACK's parameters do not
 conflict with the DHCPOFFER it follows (§3.1 step 4, §4.3.2); §4.4.5 "The
@@ -1669,15 +4462,141 @@ def ServerSendShould (s : ServerSend) (priorOffer : Option Message) (m : Message
    | .offer _ | .ackRequest _ => m.has 58 = true ∧ m.has 59 = true
    | _ => True)
 
+/- RFC text (verbatim):
+RFC 2132 3.5:
+  The router option specifies a list of IP addresses for routers on the
+  client's subnet.  Routers SHOULD be listed in order of preference.
+-/
 /-- The address-list options RFC 2132 asks to be "listed in order of
 preference": router (§3.5), time, name, domain name, log, cookie, LPR,
 Impress and resource location servers (§3.6 to §3.13), NIS and NTP servers
-(§8.2, §8.3), X font servers and display managers (§8.9, §8.10), NIS+
-servers (§8.12), Mobile IP home agents (§8.13), and SMTP, POP3, NNTP, WWW,
-Finger, IRC, StreetTalk and STDA servers (§8.14 to §8.21). -/
+(§8.2, §8.3), NetBIOS name servers and datagram distribution servers
+(§8.5, §8.6: "listed in order of preference"), X font servers and display
+managers (§8.9, §8.10), NIS+ servers (§8.12), Mobile IP home agents
+(§8.13), and SMTP, POP3, NNTP, WWW, Finger, IRC, StreetTalk and STDA
+servers (§8.14 to §8.21). -/
 def preferenceListed : List UInt8 :=
-  [3, 4, 5, 6, 7, 8, 9, 10, 11, 41, 42, 48, 49, 65, 68, 69, 70, 71, 72, 73, 74, 75, 76]
+  [3, 4, 5, 6, 7, 8, 9, 10, 11, 41, 42, 44, 45, 48, 49, 65, 68, 69, 70, 71, 72, 73, 74, 75,
+    76]
 
+/- RFC text (verbatim):
+RFC 2132 3.5:
+  The router option specifies a list of IP addresses for routers on the
+  client's subnet.  Routers SHOULD be listed in order of preference.
+
+RFC 2132 3.6:
+  The time server option specifies a list of RFC 868 [6] time servers
+  available to the client.  Servers SHOULD be listed in order of
+  preference.
+
+RFC 2132 3.7:
+  The name server option specifies a list of IEN 116 [7] name servers
+  available to the client.  Servers SHOULD be listed in order of
+  preference.
+
+RFC 2132 3.8:
+  The domain name server option specifies a list of Domain Name System
+  (STD 13, RFC 1035 [8]) name servers available to the client.  Servers
+  SHOULD be listed in order of preference.
+
+RFC 2132 3.9:
+  The log server option specifies a list of MIT-LCS UDP log servers
+  available to the client.  Servers SHOULD be listed in order of
+  preference.
+
+RFC 2132 3.10:
+  The cookie server option specifies a list of RFC 865 [9] cookie
+  servers available to the client.  Servers SHOULD be listed in order
+  of preference.
+
+RFC 2132 3.11:
+  The LPR server option specifies a list of RFC 1179 [10] line printer
+  servers available to the client.  Servers SHOULD be listed in order
+  of preference.
+
+RFC 2132 3.12:
+  The Impress server option specifies a list of Imagen Impress servers
+  available to the client.  Servers SHOULD be listed in order of
+  preference.
+
+RFC 2132 3.13:
+  This option specifies a list of RFC 887 [11] Resource Location
+  servers available to the client.  Servers SHOULD be listed in order
+  of preference.
+
+RFC 2132 5.8:
+  This option specifies a list of static routes that the client should
+  install in its routing cache.  If multiple routes to the same
+  destination are specified, they are listed in descending order of
+  priority.
+
+RFC 2132 8.2:
+  This option specifies a list of IP addresses indicating NIS servers
+  available to the client.  Servers SHOULD be listed in order of
+  preference.
+
+RFC 2132 8.3:
+  This option specifies a list of IP addresses indicating NTP [18]
+  servers available to the client.  Servers SHOULD be listed in order
+  of preference.
+
+RFC 2132 8.5:
+  The NetBIOS name server (NBNS) option specifies a list of RFC
+  1001/1002 [19] [20] NBNS name servers listed in order of preference.
+
+RFC 2132 8.6:
+  The NetBIOS datagram distribution server (NBDD) option specifies a
+  list of RFC 1001/1002 NBDD servers listed in order of preference. The
+  code for this option is 45.  The minimum length of the option is 4
+  octets, and the length must always be a multiple of 4.
+
+RFC 2132 8.9:
+  This option specifies a list of X Window System [21] Font servers
+  available to the client. Servers SHOULD be listed in order of
+  preference.
+
+RFC 2132 8.10:
+  Addresses SHOULD be listed in order of preference.
+
+RFC 2132 8.13:
+  This option specifies a list of IP addresses indicating mobile IP
+  home agents available to the client.  Agents SHOULD be listed in
+  order of preference.
+
+RFC 2132 8.14:
+  The SMTP server option specifies a list of SMTP servers available to
+  the client.  Servers SHOULD be listed in order of preference.
+
+RFC 2132 8.15:
+  The POP3 server option specifies a list of POP3 available to the
+  client.  Servers SHOULD be listed in order of preference.
+
+RFC 2132 8.16:
+  The NNTP server option specifies a list of NNTP available to the
+  client.  Servers SHOULD be listed in order of preference.
+
+RFC 2132 8.17:
+  The WWW server option specifies a list of WWW available to the
+  client.  Servers SHOULD be listed in order of preference.
+
+RFC 2132 8.18:
+  The Finger server option specifies a list of Finger available to the
+  client.  Servers SHOULD be listed in order of preference.
+
+RFC 2132 8.19:
+  The IRC server option specifies a list of IRC available to the
+  client.  Servers SHOULD be listed in order of preference.
+
+RFC 2132 8.20:
+  The StreetTalk server option specifies a list of StreetTalk servers
+  available to the client.  Servers SHOULD be listed in order of
+  preference.
+
+RFC 2132 8.21:
+  The StreetTalk Directory Assistance (STDA) server option specifies a
+  list of STDA servers available to the client.  Servers SHOULD be
+  listed in order of preference.
+-/
 /-- RFC 2132 §3.5 "Routers SHOULD be listed in order of preference", and
 the same sentence for each option of `preferenceListed`. `preference c` is
 the order the administrator prefers the addresses of option `c` in; the
@@ -1685,6 +4604,35 @@ list a reply carries keeps that order. -/
 def PreferenceOrderShould (preference : UInt8 → List IPv4) (m : Message) : Prop :=
   ∀ c ∈ preferenceListed, ∀ l, m.value c = some (.addrs l) → l.Sublist (preference c)
 
+/- RFC text (verbatim):
+RFC 2132 5.8:
+  This option specifies a list of static routes that the client should
+  install in its routing cache.  If multiple routes to the same
+  destination are specified, they are listed in descending order of
+  priority.
+-/
+/-- RFC 2132 §5.8: "If multiple routes to the same destination are
+specified, they are listed in descending order of priority." `priority`
+is the administrator's list of (destination, router) routes, highest
+priority first; for each destination, the routes option 33 carries keep
+that order. -/
+def StaticRouteOrderShould (priority : List (IPv4 × IPv4)) (m : Message) : Prop :=
+  ∀ l, m.value 33 = some (.addrPairs l) →
+    ∀ d, (l.filter (·.1 == d)).Sublist (priority.filter (·.1 == d))
+
+/- RFC text (verbatim):
+RFC 2132 9.13:
+  This option is used by DHCP clients to optionally identify the vendor
+  type and configuration of a DHCP client.  The information is a string
+  of n octets, interpreted by servers.  Vendors may choose to define
+  specific vendor class identifiers to convey particular configuration
+  or other identification information about a client.  For example, the
+  identifier may encode the client's hardware configuration.  Servers
+  not equipped to interpret the class-specific information sent by a
+  client MUST ignore it (although it may be reported). Servers that
+  respond SHOULD only use option 43 to return the vendor-specific
+  information to the client.
+-/
 /-- RFC 2132 §9.13: "Servers that respond SHOULD only use option 43 to
 return the vendor-specific information to the client." `vendorSpecific c`
 says the server uses option `c` of this reply for information specific to
@@ -1692,6 +4640,42 @@ the client's vendor class. -/
 def VendorReplyShould (vendorSpecific : UInt8 → Bool) (m : Message) : Prop :=
   ∀ c, vendorSpecific c = true → m.has c = true → c = 43
 
+/- RFC text (verbatim):
+RFC 2132 8.4:
+  If a vendor potentially encodes more than one item of information in
+  this option, then the vendor SHOULD encode the option using
+  "Encapsulated vendor-specific options" as described below:
+
+  The Encapsulated vendor-specific options field SHOULD be encoded as a
+  sequence of code/length/value fields of identical syntax to the DHCP
+  options field with the following exceptions:
+
+  1) There SHOULD NOT be a "magic cookie" field in the encapsulated
+     vendor-specific extensions field.
+
+  2) Codes other than 0 or 255 MAY be redefined by the vendor within
+     the encapsulated vendor-specific extensions field, but SHOULD
+     conform to the tag-length-value syntax defined in section 2.
+-/
+/-- RFC 2132 §8.4: "If a vendor potentially encodes more than one item of
+information in this option, then the vendor SHOULD encode the option using
+"Encapsulated vendor-specific options"": a sequence of code/length/value
+fields "of identical syntax to the DHCP options field", with "There SHOULD
+NOT be a "magic cookie" field", and codes other than 0 and 255, which "MAY
+be redefined by the vendor", that "SHOULD conform to the tag-length-value
+syntax defined in section 2". `multiple`: the vendor encodes more than one
+item in option 43. The value then scans as an options field with no option
+running past its end, and does not begin with the magic cookie. -/
+def VendorEncapsulationShould (multiple : Bool) (m : Message) : Prop :=
+  multiple = true → ∀ v, m.opts 43 = some v → (scan v).stop ≠ .overrun ∧ v.take 4 ≠ cookie
+
+/- RFC text (verbatim):
+RFC 2132 9.8:
+  The client MAY list the options in order of preference.  The DHCP
+  server is not required to return the options in the requested order,
+  but MUST try to insert the requested options in the order requested
+  by the client.
+-/
 /-- The requested options of a datagram, in the order they appear, are in
 the order of the client's 'parameter request list' `l` (RFC 2132 §9.8). An
 option split into portions (RFC 3396) counts at its first portion. -/
@@ -1700,6 +4684,13 @@ def InRequestedOrder (l : List UInt8) (b : Bytes) : Prop :=
     let sent := ((rd.instances.map (·.1)).filter (fun c => l.contains c)).eraseDups
     sent = (l.filter (fun c => sent.contains c)).eraseDups
 
+/- RFC text (verbatim):
+RFC 2132 9.8:
+  The client MAY list the options in order of preference.  The DHCP
+  server is not required to return the options in the requested order,
+  but MUST try to insert the requested options in the order requested
+  by the client.
+-/
 /-- RFC 2132 §9.8: "The DHCP server is not required to return the options
 in the requested order, but MUST try to insert the requested options in
 the order requested by the client." The server may fall back on another
@@ -1713,12 +4704,65 @@ def ServerOrderMust (s : ServerSend) (m : Message) (b : Bytes) : Prop :=
 
 /-! ## Part 3: where messages go -/
 
+/- RFC text (verbatim):
+RFC 2131 4.1:
+  DHCP uses UDP as its transport protocol.  DHCP messages from a client
+  to a server are sent to the 'DHCP server' port (67), and DHCP
+  messages from a server to a client are sent to the 'DHCP client' port
+  (68). A server with multiple network address (e.g., a multi-homed
+  host) MAY use any of its network addresses in outgoing DHCP messages.
+-/
 /-- RFC 2131 §4.1: client to server messages go to UDP port 67. -/
 def serverPort : Nat := 67
+/- RFC text (verbatim):
+RFC 2131 4.1:
+  DHCP uses UDP as its transport protocol.  DHCP messages from a client
+  to a server are sent to the 'DHCP server' port (67), and DHCP
+  messages from a server to a client are sent to the 'DHCP client' port
+  (68). A server with multiple network address (e.g., a multi-homed
+  host) MAY use any of its network addresses in outgoing DHCP messages.
+-/
 /-- RFC 2131 §4.1: server to client messages go to UDP port 68. -/
 def clientPort : Nat := 68
+/- RFC text (verbatim):
+RFC 1122 3.2.1.3:
+  (c)  { -1, -1 }
+
+  Limited broadcast.  It MUST NOT be used as a source
+  address.
+
+RFC 2131 4.1:
+  If the 'giaddr' field in a DHCP message from a client is non-zero,
+  the server sends any return messages to the 'DHCP server' port on the
+  BOOTP relay agent whose address appears in 'giaddr'. If the 'giaddr'
+  field is zero and the 'ciaddr' field is nonzero, then the server
+  unicasts DHCPOFFER and DHCPACK messages to the address in 'ciaddr'.
+  If 'giaddr' is zero and 'ciaddr' is zero, and the broadcast bit is
+  set, then the server broadcasts DHCPOFFER and DHCPACK messages to
+  0xffffffff. If the broadcast bit is not set and 'giaddr' is zero and
+  'ciaddr' is zero, then the server unicasts DHCPOFFER and DHCPACK
+  messages to the client's hardware address and 'yiaddr' address.  In
+  all cases, when 'giaddr' is zero, the server broadcasts any DHCPNAK
+  messages to 0xffffffff.
+-/
 def limitedBroadcast : IPv4 := 0xFFFFFFFF
 
+/- RFC text (verbatim):
+RFC 2131 4.1:
+  A server or relay agent sending or relaying a DHCP message directly
+  to a DHCP client (i.e., not to a relay agent specified in the
+  'giaddr' field) SHOULD examine the BROADCAST bit in the 'flags'
+  field.  If this bit is set to 1, the DHCP message SHOULD be sent as
+  an IP broadcast using an IP broadcast address (preferably 0xffffffff)
+  as the IP destination address and the link-layer broadcast address as
+  the link-layer destination address.  If the BROADCAST bit is cleared
+  to 0, the message SHOULD be sent as an IP unicast to the IP address
+  specified in the 'yiaddr' field and the link-layer address specified
+  in the 'chaddr' field.  If unicasting is not possible, the message
+  MAY be sent as an IP broadcast using an IP broadcast address
+  (preferably 0xffffffff) as the IP destination address and the link-
+  layer broadcast address as the link-layer destination address.
+-/
 /-- An IP datagram's addressing. `linkBroadcast`: sent to the link-layer
 broadcast address; otherwise to `linkDst` when given. -/
 structure Dest where
@@ -1730,12 +4774,105 @@ structure Dest where
   /-- RFC 791 §3.1: the actual IPv4 header length, including options. -/
   ipHeaderLength : Nat := 20
 
+/- RFC text (verbatim):
+RFC 791 3.1:
+  Internet Header Length is the length of the internet header in 32
+  bit words, and thus points to the beginning of the data.  Note that
+  the minimum value for a correct header is 5.
+
+  Total Length is the length of the datagram, measured in octets,
+  including internet header and data.  This field allows the length of
+  a datagram to be up to 65,535 octets.  Such long datagrams are
+  impractical for most hosts and networks.  All hosts must be prepared
+  to accept datagrams of up to 576 octets (whether they arrive whole
+  or in fragments).  It is recommended that hosts only send datagrams
+  larger than 576 octets if they have assurance that the destination
+  is prepared to accept the larger datagrams.
+
+RFC 768 ?:
+  Length  is the length  in octets  of this user datagram  including  this
+  header  and the data.   (This  means  the minimum value of the length is
+  eight.)
+-/
 /-- RFC 2131 §4.1, RFC 791 §3.1 and RFC 768: a DHCP payload fits its
 actual IPv4 datagram. The four-bit IHL counts 32-bit words. -/
 def DatagramSizeOk (b : Bytes) (d : Dest) : Prop :=
   20 ≤ d.ipHeaderLength ∧ d.ipHeaderLength ≤ 60 ∧ d.ipHeaderLength % 4 = 0 ∧
     b.length + d.ipHeaderLength + 8 ≤ 65535
 
+/- RFC text (verbatim):
+RFC 2131 3.1:
+                  v               v               v
+                  |               |               |
+                  |     Begins initialization     |
+                  |               |               |
+                  | _____________/|\____________  |
+                  |/DHCPDISCOVER | DHCPDISCOVER  \|
+                  |               |               |
+              Determines          |          Determines
+             configuration        |         configuration
+                  |               |               |
+                  |\             |  ____________/ |
+                  | \________    | /DHCPOFFER     |
+                  | DHCPOFFER\   |/               |
+                  |           \  |                |
+                  |       Collects replies        |
+                  |             \|                |
+                  |     Selects configuration     |
+                  |               |               |
+                  | _____________/|\____________  |
+                  |/ DHCPREQUEST  |  DHCPREQUEST\ |
+                  |               |               |
+                  |               |     Commits configuration
+                  |               |               |
+                  |               | _____________/|
+                  |               |/ DHCPACK      |
+                  |               |               |
+                  |    Initialization complete    |
+                  |               |               |
+                  .               .               .
+                  .               .               .
+                  |               |               |
+                  |      Graceful shutdown        |
+                  |               |               |
+                  |               |\ ____________ |
+                  |               | DHCPRELEASE  \|
+                  |               |               |
+                  |               |        Discards lease
+                  |               |               |
+                  v               v               v
+     Figure 3: Timeline diagram of messages exchanged between DHCP
+               client and servers when allocating a new network address
+  3. The client receives one or more DHCPOFFER messages from one or more
+     servers.  The client may choose to wait for multiple responses.
+     The client chooses one server from which to request configuration
+     parameters, based on the configuration parameters offered in the
+     DHCPOFFER messages.  The client broadcasts a DHCPREQUEST message
+     that MUST include the 'server identifier' option to indicate which
+     server it has selected, and that MAY include other options
+     specifying desired configuration values.  The 'requested IP
+     address' option MUST be set to the value of 'yiaddr' in the
+     DHCPOFFER message from the server.  This DHCPREQUEST message is
+     broadcast and relayed through DHCP/BOOTP relay agents.  To help
+     ensure that any BOOTP relay agents forward the DHCPREQUEST message
+     to the same set of DHCP servers that received the original
+     DHCPDISCOVER message, the DHCPREQUEST message MUST use the same
+     value in the DHCP message header's 'secs' field and be sent to the
+     same IP broadcast address as the original DHCPDISCOVER message.
+     The client times out and retransmits the DHCPDISCOVER message if
+     the client receives no DHCPOFFER messages.
+
+RFC 2131 4.1:
+  DHCP messages broadcast by a client prior to that client obtaining
+  its IP address must have the source address field in the IP header
+  set to 0.
+
+RFC 2131 4.4.3:
+  The client then unicasts the DHCPINFORM to the DHCP server if it
+  knows the server's address, otherwise it broadcasts the message to
+  the limited (all 1s) broadcast address.  DHCPINFORM messages MUST be
+  directed to the 'DHCP server' UDP port.
+-/
 /-- Client message addressing (RFC 2131 §3.1 step 3, §4.1, §4.3.2, §4.4.1
 to §4.4.4). `known` is a DHCP server address the client knows, if any.
 "DHCP messages broadcast by a client prior to that client obtaining its IP
@@ -1758,6 +4895,72 @@ def ClientDestOk (s : ClientSend) (known : Option IPv4) (d : Dest) : Prop :=
   | .release a srv => d.dstIp = srv ∧ d.srcIp = some a
   | .inform a => (bcast ∨ toKnown) ∧ d.srcIp = some a
 
+/- RFC text (verbatim):
+RFC 2131 3.2:
+  If 'giaddr' is 0x0 in the DHCPREQUEST message, the client is on
+  the same subnet as the server.  The server MUST
+  broadcast the DHCPNAK message to the 0xffffffff broadcast address
+  because the client may not have a correct network address or subnet
+  mask, and the client may not be answering ARP requests.
+  Otherwise, the server MUST send the DHCPNAK message to the IP
+  address of the BOOTP relay agent, as recorded in 'giaddr'.  The
+  relay agent will, in turn, forward the message directly to the
+  client's hardware address, so that the DHCPNAK can be delivered even
+  if the client has moved to a new network.
+
+RFC 2131 4.1:
+  If the 'giaddr' field in a DHCP message from a client is non-zero,
+  the server sends any return messages to the 'DHCP server' port on the
+  BOOTP relay agent whose address appears in 'giaddr'. If the 'giaddr'
+  field is zero and the 'ciaddr' field is nonzero, then the server
+  unicasts DHCPOFFER and DHCPACK messages to the address in 'ciaddr'.
+  If 'giaddr' is zero and 'ciaddr' is zero, and the broadcast bit is
+  set, then the server broadcasts DHCPOFFER and DHCPACK messages to
+  0xffffffff. If the broadcast bit is not set and 'giaddr' is zero and
+  'ciaddr' is zero, then the server unicasts DHCPOFFER and DHCPACK
+  messages to the client's hardware address and 'yiaddr' address.  In
+  all cases, when 'giaddr' is zero, the server broadcasts any DHCPNAK
+  messages to 0xffffffff.
+
+  A server or relay agent sending or relaying a DHCP message directly
+  to a DHCP client (i.e., not to a relay agent specified in the
+  'giaddr' field) SHOULD examine the BROADCAST bit in the 'flags'
+  field.  If this bit is set to 1, the DHCP message SHOULD be sent as
+  an IP broadcast using an IP broadcast address (preferably 0xffffffff)
+  as the IP destination address and the link-layer broadcast address as
+  the link-layer destination address.  If the BROADCAST bit is cleared
+  to 0, the message SHOULD be sent as an IP unicast to the IP address
+  specified in the 'yiaddr' field and the link-layer address specified
+  in the 'chaddr' field.  If unicasting is not possible, the message
+  MAY be sent as an IP broadcast using an IP broadcast address
+  (preferably 0xffffffff) as the IP destination address and the link-
+  layer broadcast address as the link-layer destination address.
+
+RFC 2131 4.3.2:
+  If 'giaddr' is 0x0 in the DHCPREQUEST message, the client is on
+  the same subnet as the server.  The server MUST broadcast the
+  DHCPNAK message to the 0xffffffff broadcast address because the
+  client may not have a correct network address or subnet mask, and
+  the client may not be answering ARP requests.
+
+  If 'giaddr' is set in the DHCPREQUEST message, the client is on a
+  different subnet.  The server MUST set the broadcast bit in the
+  DHCPNAK, so that the relay agent will broadcast the DHCPNAK to the
+  client, because the client may not have a correct network address
+  or subnet mask, and the client may not be answering ARP requests.
+
+RFC 2131 4.3.5:
+  The server responds to a DHCPINFORM message by sending a DHCPACK
+  message directly to the address given in the 'ciaddr' field of the
+  DHCPINFORM message.  The server MUST NOT send a lease expiration time
+  to the client and SHOULD NOT fill in 'yiaddr'.  The server includes
+  other parameters in the DHCPACK message as defined in section 4.3.1.
+
+RFC 1122 3.2.1.3:
+  This host on this network.  MUST NOT be sent, except as
+  a source address as part of an initialization procedure
+  by which the host learns its own IP address.
+-/
 /-- Server reply addressing (RFC 2131 §4.1, §3.2 step 2, §4.3.2, §4.3.5).
 The INFORM-specific direct unicast rule (§3.4, §4.3.5) overrides the
 general giaddr rule; the request's broadcast flag does not change it.
@@ -1814,7 +5017,7 @@ RFC 3396 section 8 gives the concrete bootfile name and both encodings
 below. The other RFCs give field diagrams and behavioral examples rather
 than complete packet captures. The remaining fixtures instantiate those
 diagrams and exercise their stated boundaries. They are specification
-checks, independent of any Rust translation.
+checks.
 
 Reject unreadable packets with a short header, wrong cookie, missing or
 invalid message type, overflowing option, invalid overload or hardware
@@ -1824,12 +5027,81 @@ unterminated options) are checked separately, not promoted to rejections.
 
 namespace Examples
 
+/- RFC text (verbatim):
+RFC 3396 8:
+  Consider an option, Bootfile name (option code 67), with a value of
+  "/diskless/foo".  Normally, this would be encoded as a single option,
+  as follows:
+
+  +----+----+---+---+---+---+---+---+---+---+---+---+---+---+---+
+  | 67 | 13 | / | d | i | s | k | l | e | s | s | / | f | o | o |
+  +----+----+---+---+---+---+---+---+---+---+---+---+---+---+---+
+
+  If an encoding agent needed to split the option in order to fit it
+  into the option buffer, it could encode it as two separate options,
+  as follows, and store it in the aggregate option buffer in the
+  following sequence:
+
+  +----+---+---+---+---+---+---+---+---+
+  | 67 | 7 | / | d | i | s | k | l | e |
+  +----+---+---+---+---+---+---+---+---+
+
+  +----+---+---+---+---+---+---+---+
+  | 67 | 6 | s | s | / | f | o | o |
+  +----+---+---+---+---+---+---+---+
+-/
 private def bootfile : Bytes :=
   [47, 100, 105, 115, 107, 108, 101, 115, 115, 47, 102, 111, 111]
 
+/- RFC text (verbatim):
+RFC 3396 8:
+  Consider an option, Bootfile name (option code 67), with a value of
+  "/diskless/foo".  Normally, this would be encoded as a single option,
+  as follows:
+
+  +----+----+---+---+---+---+---+---+---+---+---+---+---+---+---+
+  | 67 | 13 | / | d | i | s | k | l | e | s | s | / | f | o | o |
+  +----+----+---+---+---+---+---+---+---+---+---+---+---+---+---+
+
+  If an encoding agent needed to split the option in order to fit it
+  into the option buffer, it could encode it as two separate options,
+  as follows, and store it in the aggregate option buffer in the
+  following sequence:
+
+  +----+---+---+---+---+---+---+---+---+
+  | 67 | 7 | / | d | i | s | k | l | e |
+  +----+---+---+---+---+---+---+---+---+
+
+  +----+---+---+---+---+---+---+---+
+  | 67 | 6 | s | s | / | f | o | o |
+  +----+---+---+---+---+---+---+---+
+-/
 private def wholeBootfile : Bytes :=
   [67, 13, 47, 100, 105, 115, 107, 108, 101, 115, 115, 47, 102, 111, 111]
 
+/- RFC text (verbatim):
+RFC 3396 8:
+  Consider an option, Bootfile name (option code 67), with a value of
+  "/diskless/foo".  Normally, this would be encoded as a single option,
+  as follows:
+
+  +----+----+---+---+---+---+---+---+---+---+---+---+---+---+---+
+  | 67 | 13 | / | d | i | s | k | l | e | s | s | / | f | o | o |
+  +----+----+---+---+---+---+---+---+---+---+---+---+---+---+---+
+
+  If an encoding agent needed to split the option in order to fit it
+  into the option buffer, it could encode it as two separate options,
+  as follows, and store it in the aggregate option buffer in the
+  following sequence:
+
+  +----+---+---+---+---+---+---+---+---+
+  | 67 | 7 | / | d | i | s | k | l | e |
+  +----+---+---+---+---+---+---+---+---+
+
+  +----+---+---+---+---+---+---+---+
+  | 67 | 6 | s | s | / | f | o | o |
+  +----+---+---+---+---+---+---+---+
+-/
 private def splitBootfile : Bytes :=
   [67, 7, 47, 100, 105, 115, 107, 108, 101,
    67, 6, 115, 115, 47, 102, 111, 111]
@@ -1845,13 +5117,22 @@ example : ((collect (scan splitBootfile).insts 67).bind (Kind.decode (.text fals
     some (.text bootfile) := by decide +kernel
 
 -- RFC 2131 Figure 1, Table 1: Ethernet htype 1, hlen 6, 16-byte chaddr.
+/- RFC text (verbatim):
+  None: this definition states no RFC rule (test value).
+-/
 def ethernetHeader : Bytes :=
   [1, 1, 6, 0, 0x12, 0x34, 0x56, 0x78, 0, 0, 128, 0] ++
   List.replicate 16 0 ++ [2, 0, 0, 0, 0, 1] ++ List.replicate 10 0
 
+/- RFC text (verbatim):
+  None: this definition states no RFC rule (test value).
+-/
 def packet (options : Bytes) : Bytes :=
   ethernetHeader ++ List.replicate 192 0 ++ cookie ++ options
 
+/- RFC text (verbatim):
+  None: this definition states no RFC rule (test value).
+-/
 def discover : Bytes := packet [53, 1, 1, 255]
 
 example : (decode discover).map (fun r =>
@@ -1866,6 +5147,29 @@ example : (decode (packet ([53, 1, 1] ++ splitBootfile ++ [255]))).map
 
 -- RFC 3396 sections 5 and 6: physical sname/file/options order differs
 -- from interpretation order. Split the same example across all three.
+/- RFC text (verbatim):
+RFC 3396 8:
+  Consider an option, Bootfile name (option code 67), with a value of
+  "/diskless/foo".  Normally, this would be encoded as a single option,
+  as follows:
+
+  +----+----+---+---+---+---+---+---+---+---+---+---+---+---+---+
+  | 67 | 13 | / | d | i | s | k | l | e | s | s | / | f | o | o |
+  +----+----+---+---+---+---+---+---+---+---+---+---+---+---+---+
+
+  If an encoding agent needed to split the option in order to fit it
+  into the option buffer, it could encode it as two separate options,
+  as follows, and store it in the aggregate option buffer in the
+  following sequence:
+
+  +----+---+---+---+---+---+---+---+---+
+  | 67 | 7 | / | d | i | s | k | l | e |
+  +----+---+---+---+---+---+---+---+---+
+
+  +----+---+---+---+---+---+---+---+
+  | 67 | 6 | s | s | / | f | o | o |
+  +----+---+---+---+---+---+---+---+
+-/
 private def overloadedBootfile : Bytes :=
   ethernetHeader ++
   ([67, 6, 115, 115, 47, 102, 111, 111, 255] ++ List.replicate 55 0) ++
@@ -1910,6 +5214,22 @@ example : (decode (packet [53, 1, 1])).map (·.deviations) =
 
 -- RFC 2131 Figure 3 and section 4.4.1: a concrete INIT-to-SELECTING run
 -- sends a conforming DISCOVER to the broadcast address on server port 67.
+/- RFC text (verbatim):
+RFC 2131 2:
+  DHCP defines a new 'client identifier' option that is used to pass an
+  explicit client identifier to a DHCP server.  This change eliminates
+  the overloading of the 'chaddr' field in BOOTP messages, where
+  'chaddr' is used both as a hardware address for transmission of BOOTP
+  reply messages and as a client identifier.  The 'client identifier'
+  is an opaque key, not to be interpreted by the server; for example,
+  the 'client identifier' may contain a hardware address, identical to
+  the contents of the 'chaddr' field, or it may contain another type of
+  identifier, such as a DNS name.  The 'client identifier' chosen by a
+  DHCP client MUST be unique to that client within the subnet to which
+  the client is attached. If the client uses a 'client identifier' in
+  one message, it MUST use that same identifier in all subsequent
+  messages, to ensure that all servers correctly identify the client.
+-/
 def discoverMessage : Message := {
   op := .bootRequest
   htype := 1
@@ -1930,9 +5250,15 @@ def discoverMessage : Message := {
 
 -- RFC 2131 sections 4.3.2 and 4.4.1: the DISCOVER's list goes in "all
 -- subsequent messages", INFORM included; an INFORM that drops code 51 fails.
+/- RFC text (verbatim):
+  None: this definition states no RFC rule (test value).
+-/
 private def retentionDiscover : Message :=
   { discoverMessage with opts := collect [(53, [1]), (55, [1, 51])] }
 
+/- RFC text (verbatim):
+  None: this definition states no RFC rule (test value).
+-/
 private def filteredInform : Message :=
   { discoverMessage with
     ciaddr := 0xc000020a
@@ -1949,11 +5275,17 @@ example : ¬ ClientSessionMust [retentionDiscover, filteredInform] := by
 -- request has the BROADCAST bit clear, its frame goes to the link broadcast
 -- address or to 'chaddr', and a frame to any other link address is refused.
 -- When the bit is set, only the link broadcast address is allowed.
+/- RFC text (verbatim):
+  None: this definition states no RFC rule (test value).
+-/
 private def rebootRequest (bit : Bool) : Message :=
   { discoverMessage with
     broadcast := bit
     opts := collect [(53, [3]), (50, [192, 0, 2, 100])] }
 
+/- RFC text (verbatim):
+  None: this definition states no RFC rule (test value).
+-/
 private def nakFrame (linkBroadcast : Bool) (linkDst : Option Bytes) : Dest :=
   ⟨some 0xc0000201, limitedBroadcast, clientPort, linkBroadcast, linkDst, 20⟩
 
@@ -1983,59 +5315,37 @@ example : ¬ ReplyDestOk (fun _ _ => true) (.nak (rebootRequest true)) discoverM
 
 end Examples
 
-/-! ## INTERFACE
+/-! ## ENCODING
 
-The codec as the DHCP engine (`engines/dhcp/verification`) uses it. Every
-obligation is stated with the predicates above; no rule is restated here.
+The size limit of a reply, and the encoding recommendations, each stated
+against the encodings that meet the MUSTs: pads after 'end' (RFC 2132
+§3.2), no trailing NUL in NVT ASCII options (RFC 2132 §2), and an option
+split only when the sender has no choice (RFC 3396 §4). The proofs at the
+end show they can be met together with the MUSTs. -/
 
-* Below: UDP over IPv4 (RFC 2131 §4.1; RFC 768; RFC 791 §3.1). It hands up
-  the payload of each datagram that arrives on the receiver's DHCP port
-  (`clientPort` at a client, `serverPort` at a server), and it sends each
-  `Outgoing` payload as its `Dest` says: IP source and destination, UDP
-  destination port, link broadcast or a link destination, and an IP header
-  of `ipHeaderLength` octets.
-* Above: the engine. It reads decoded `Message`s and hands the codec the
-  messages it sends.
-* Decoder: reads one UDP payload as a whole into a `Message`, or rejects
-  it with a `DecodeError`. Rust: `Message::parser()` stepped over the
-  payload.
-* Encoder: writes a `Message` as a UDP payload. A client send is written
-  within a size limit; a server reply within the limit of the request it
-  answers, trying that request's option order. Each call returns the
-  payload or refuses (`none`). Rust: `Message::emitter` over the fixed
-  header and the option area.
-* Configuration: none beyond the arguments of each call. The codec keeps
-  no state between datagrams.
+/- RFC text (verbatim):
+RFC 2131 2:
+  The 'options' field is now variable length. A DHCP client must be
+  prepared to receive DHCP messages with an 'options' field of at least
+  length 312 octets.  This requirement implies that a DHCP client must
+  be prepared to receive a message of up to 576 octets, the minimum IP
+  datagram size an IP host must be prepared to accept [3].  DHCP
+  clients may negotiate the use of larger DHCP messages through the
+  'maximum DHCP message size' option.  The options field may be further
+  extended into the 'file' and 'sname' fields.
 
-`CodecObligations`, at the end, is what a codec implementation proves.
+RFC 2132 9.10:
+  This option specifies the maximum length DHCP message that it is
+  willing to accept.  The length is specified as an unsigned 16-bit
+  integer.  A client may use the maximum DHCP message size option in
+  DHCPDISCOVER or DHCPREQUEST messages, but should not use the option
+  in DHCPDECLINE messages.
 -/
-
-namespace Interface
-
-/-- A decoder: one UDP payload, read as a whole (the type
-`DecoderCorrect` takes). -/
-abbrev Decoder := Bytes → Except DecodeError Message
-
-/-- An encoder. Each call returns the UDP payload, or `none` when it
-writes nothing. -/
-structure Encoder where
-  /-- A message in at most `limit` octets. `peerSplits`: the peer is known
-  to handle split options (RFC 3396 §4). -/
-  encode : (limit : Nat) → (peerSplits : Bool) → Message → Option Bytes
-  /-- A server reply of kind `s` (which names the request it answers). -/
-  reply : (s : ServerSend) → (peerSplits : Bool) → Message → Option Bytes
-
 /-- The largest DHCP message for a reply to `s`: the request's 'maximum
 DHCP message size' (RFC 2132 §9.10), else the 576 octets of RFC 2131 §2,
 less the IP and UDP headers. This is the limit of `ServerBytesMust`. -/
 def replyLimit (s : ServerSend) : Nat :=
   ((s.req.u16Opt 57).map UInt16.toNat).getD 576 - ipUdpHeaders
-
-/-- A datagram the codec hands the UDP/IPv4 layer: the payload and its
-addressing. -/
-structure Outgoing where
-  payload : Bytes
-  dest : Dest
 
 /-- A payload the RFCs give a reading is a UDP payload over IPv4: at most
 65507 octets (`Reject.tooLong`). -/
@@ -2060,24 +5370,67 @@ theorem datagramSize_of_conforms {b : Bytes} {m : Message} (d : Dest)
   unfold DatagramSizeOk
   omega
 
+/- RFC text (verbatim):
+RFC 2132 3.2:
+  The end option marks the end of valid information in the vendor
+  field.  Subsequent octets should be filled with pad options.
+-/
 /-- RFC 2132 §3.2: the octets after the options field's 'end' are pads (the
 first clause of `EncodingShould`). -/
 def PadsAfterEnd (b : Bytes) : Prop :=
   ∀ rest, (optScan b).stop = .ended rest → rest.all (· == 0)
 
+/- RFC text (verbatim):
+RFC 2132 2:
+  DHCP options have the same format as the BOOTP 'vendor extensions'
+  defined in RFC 1497 [2].  Options may be fixed length or variable
+  length.  All options begin with a tag octet, which uniquely
+  identifies the option.  Fixed-length options without data consist of
+  only a tag octet.  Only options 0 and 255 are fixed length.  All
+  other options are variable-length with a length octet following the
+  tag octet.  The value of the length octet does not include the two
+  octets specifying the tag and length.  The length octet is followed
+  by "length" octets of data.  Options containing NVT ASCII data SHOULD
+  NOT include a trailing NULL; however, the receiver of such options
+  MUST be prepared to delete trailing nulls if they exist.  The
+  receiver MUST NOT require that a trailing null be included in the
+  data.  In the case of some variable-length options the length field
+  is a constant but must still be specified.
+-/
 /-- RFC 2132 §2: "Options containing NVT ASCII data SHOULD NOT include a
 trailing NULL" (the second clause of `EncodingShould`). This is a
 property of the message alone: every conforming encoding of `m` carries
-the same values, so the codec can neither meet it nor break it. The
-engine side meets it when it builds the wire message (`ClientWire` and
-`ReplyWire` in the engine spec). -/
+the same values, so the choice of encoding can neither meet it nor break
+it. -/
 def TextNulFree (m : Message) : Prop :=
   ∀ c v, kindOf c = some (.text true) → m.opts c = some v → v.getLast? ≠ some 0
 
+/- RFC text (verbatim):
+RFC 3396 4:
+  A DHCP protocol agent SHOULD NOT split an option as described in this
+  document unless it has no choice, or it knows that its peer can
+  properly handle split options.  A peer is assumed to properly handle
+  split options if it has provided or requested at least one
+  concatenation-requiring option.  Alternatively, the administrator of
+  the agent generating the option can specifically configure the agent
+  to assume that the recipient can correctly concatenate options split
+  as described in this document.
+-/
 /-- `b` holds option `c` in at most one instance. -/
 def Whole (b : Bytes) (c : UInt8) : Prop :=
   ∀ rd, decode b = .ok rd → (rd.instances.filter (fun p => p.1 == c)).length ≤ 1
 
+/- RFC text (verbatim):
+RFC 3396 4:
+  A DHCP protocol agent SHOULD NOT split an option as described in this
+  document unless it has no choice, or it knows that its peer can
+  properly handle split options.  A peer is assumed to properly handle
+  split options if it has provided or requested at least one
+  concatenation-requiring option.  Alternatively, the administrator of
+  the agent generating the option can specifically configure the agent
+  to assume that the recipient can correctly concatenate options split
+  as described in this document.
+-/
 /-- RFC 3396 §4, for each option on its own: "SHOULD NOT split an option
 ... unless it has no choice, or it knows that its peer can properly
 handle split options". Unless the peer handles splits, `b` splits an
@@ -2089,15 +5442,24 @@ def SplitsOnlyForced (ok : Bytes → Prop) (peerSplits : Bool) (b : Bytes) : Pro
   peerSplits = false → ∀ c, ¬ Whole b c →
     ¬ ∃ b', ok b' ∧ Whole b' c ∧ ∀ d, Whole b d → Whole b' d
 
+/- RFC text (verbatim):
+  None: this definition states no RFC rule (conformance and size, quoted at `Conforms` and `replyLimit`).
+-/
 /-- The encodings of a send of `m` within `limit`: conforming and fitting. -/
 def EncodeOk (limit : Nat) (m : Message) (b : Bytes) : Prop :=
   Conforms b m ∧ b.length ≤ limit
 
+/- RFC text (verbatim):
+  None: this definition states no RFC rule (conjunction of `Conforms`, `ServerBytesMust` and `ServerOrderMust`, each quoted at its definition).
+-/
 /-- The encodings of a reply `m` of kind `s`: conforming and meeting every
 reply MUST. -/
 def ReplyOk (s : ServerSend) (m : Message) (b : Bytes) : Prop :=
   Conforms b m ∧ ServerBytesMust s b ∧ ServerOrderMust s m b
 
+/- RFC text (verbatim):
+  None: this definition states no RFC rule (counting helper for proofs).
+-/
 /-- The number of option codes `b` keeps whole. -/
 private noncomputable def wholeCount (b : Bytes) : Nat :=
   ((List.range 256).filter
@@ -2224,8 +5586,8 @@ Zeroing the octets after the options field's 'end' keeps the reading
 (`padOptions_decode`): they lie outside every scan (RFC 2132 §3.2), and
 'sname' and 'file' sit in the fixed header. So padding the encoding that
 `exists_splitsOnlyForced` picks meets the pad and the split clauses at
-once, and `modelEncoder` meets every encoder field of `CodecObligations`
-(`modelEncoder_obligations`). -/
+once (`exists_padded`), and a reply that meets the byte MUSTs has an
+encoding that meets RFC 2132 §9.8 too (`exists_replyOk`). -/
 
 /-- One step of `scan`. -/
 private theorem scan_cons (c : UInt8) (rest : Bytes) :
@@ -2312,7 +5674,7 @@ theorem scan_ended : ∀ (n : Nat) (x : Bytes), x.length ≤ n →
 /-- Two payloads of one length, with the same fixed header and cookie
 (the first 240 octets), whose options fields scan to the same options
 and both stop at 'end', have the same reading. -/
-theorem decode_congr {b b' : Bytes} {i : List (UInt8 × Bytes)} {r r' : Bytes}
+theorem decode_congr_scan {b b' : Bytes} {i : List (UInt8 × Bytes)} {r r' : Bytes}
     (hlen : b'.length = b.length) (hhd : b'.take 240 = b.take 240)
     (hst : scan (b.drop 240) = ⟨i, .ended r⟩)
     (hst' : scan (b'.drop 240) = ⟨i, .ended r'⟩) :
@@ -2344,6 +5706,11 @@ theorem decode_congr {b b' : Bytes} {i : List (UInt8 × Bytes)} {r r' : Bytes}
     hW 4 (by omega), hW 12 (by omega), hW 16 (by omega), hW 20 (by omega), hW 24 (by omega),
     hS 236 4 (by omega), hS 108 128 (by omega), hS 44 64 (by omega), hS 28 16 (by omega)]
 
+/- RFC text (verbatim):
+RFC 2132 3.2:
+  The end option marks the end of valid information in the vendor
+  field.  Subsequent octets should be filled with pad options.
+-/
 /-- `b` with the octets after the options field's 'end' set to pad (0). -/
 def padOptions (b : Bytes) : Bytes :=
   match (optScan b).stop with
@@ -2386,7 +5753,7 @@ theorem padOptions_ended {b rest : Bytes} (h : (optScan b).stop = .ended rest) :
   have hs' : scan ((padOptions b).drop 240) =
       ⟨(optScan b).insts, .ended (List.replicate rest.length 0)⟩ := by
     rw [hdr, hp']
-  refine ⟨decode_congr hlen hhd hs hs', hlen, ?_⟩
+  refine ⟨decode_congr_scan hlen hhd hs hs', hlen, ?_⟩
   show (scan ((padOptions b).drop 240)).stop = _
   rw [hs']
 
@@ -2453,142 +5820,5 @@ theorem exists_replyOk {s : ServerSend} {m : Message}
     exact absurd hio hn
   · obtain ⟨b, hc, hbm⟩ := h
     exact ⟨b, hc, hbm, fun l hl _ ⟨b', hc', hbm', hio⟩ => hin ⟨l, b', hl, hc', hbm', hio⟩⟩
-
-open Classical in
-/-- A model of the encoder fields of `CodecObligations`: for each call,
-a padded encoding that splits only what it must, among those meeting the
-MUSTs. It shows the fields can be met together. It is not an
-implementation. -/
-noncomputable def modelEncoder : Encoder where
-  encode limit peer m :=
-    if h : ∃ b, EncodeOk limit m b then
-      some (Classical.choose (exists_padded peer (fun _ hb => padOptions_encodeOk.2 hb) h))
-    else none
-  reply s peer m :=
-    if h : ∃ b, ReplyOk s m b then
-      some (Classical.choose (exists_padded peer (fun _ hb => padOptions_replyOk.2 hb) h))
-    else none
-
-theorem modelEncoder_encode {limit : Nat} {peer : Bool} {m : Message} {b : Bytes}
-    (he : modelEncoder.encode limit peer m = some b) :
-    EncodeOk limit m b ∧ PadsAfterEnd b ∧ SplitsOnlyForced (EncodeOk limit m) peer b := by
-  simp only [modelEncoder] at he
-  split at he
-  · rename_i hx
-    cases he
-    exact Classical.choose_spec
-      (exists_padded (ok := EncodeOk limit m) peer (fun _ hb => padOptions_encodeOk.2 hb) hx)
-  · cases he
-
-theorem modelEncoder_reply {s : ServerSend} {peer : Bool} {m : Message} {b : Bytes}
-    (he : modelEncoder.reply s peer m = some b) :
-    ReplyOk s m b ∧ PadsAfterEnd b ∧ SplitsOnlyForced (ReplyOk s m) peer b := by
-  simp only [modelEncoder] at he
-  split at he
-  · rename_i hx
-    cases he
-    exact Classical.choose_spec
-      (exists_padded (ok := ReplyOk s m) peer (fun _ hb => padOptions_replyOk.2 hb) hx)
-  · cases he
-
-/-- What a codec implementation proves.
-
-The `encode` and `reply` fields pair a sound direction (what is written
-conforms and meets the byte MUSTs) with a complete one (a message that
-has such an encoding gets one), so refusing everything does not meet
-them. The recommendations are stated one by one, each against the
-encodings that meet the MUSTs (`EncodeOk`, `ReplyOk`): pads after 'end'
-whenever some such encoding has them, and each option split only when
-the encoder has no choice for it (`SplitsOnlyForced`). No clause depends
-on another, so one that cannot be met leaves the others in force. The
-NUL clause of `EncodingShould` is a property of the message
-(`TextNulFree`), met by the engine side. All the encoder fields can be
-met at once (`modelEncoder_obligations`). -/
-structure CodecObligations (dec : Decoder) (enc : Encoder) : Prop where
-  /-- Part 1: accept with the RFC reading, reject naming a rule broken. -/
-  decoder : DecoderCorrect dec
-  /-- A payload written for `m` conforms, means `m` and fits the limit. -/
-  encodeSound : ∀ limit peer m b, enc.encode limit peer m = some b →
-    Conforms b m ∧ b.length ≤ limit
-  /-- A message with a conforming encoding within the limit gets one. -/
-  encodeComplete : ∀ limit peer m, (∃ b, Conforms b m ∧ b.length ≤ limit) →
-    (enc.encode limit peer m).isSome
-  /-- RFC 2132 §3.2 (SHOULD): pads after 'end' when some encoding within the
-  limit has them. -/
-  encodePads : ∀ limit peer m b, enc.encode limit peer m = some b →
-    (∃ b', EncodeOk limit m b' ∧ PadsAfterEnd b') → PadsAfterEnd b
-  /-- RFC 3396 §4 (SHOULD NOT), per option: a split only when the encoder
-  has no choice for that option. -/
-  encodeSplits : ∀ limit peer m b, enc.encode limit peer m = some b →
-    SplitsOnlyForced (EncodeOk limit m) peer b
-  /-- A reply conforms, fits the client's limit with the subnet mask before
-  the router, and tries the requested order. -/
-  replySound : ∀ s peer m b, enc.reply s peer m = some b →
-    Conforms b m ∧ ServerBytesMust s b ∧ ServerOrderMust s m b
-  /-- A reply with a conforming encoding that meets the byte MUSTs gets
-  one. -/
-  replyComplete : ∀ s peer m, (∃ b, Conforms b m ∧ ServerBytesMust s b) →
-    (enc.reply s peer m).isSome
-  /-- RFC 2132 §2 on a reply: pads after 'end' when some encoding that
-  meets every reply MUST has them. -/
-  replyPads : ∀ s peer m b, enc.reply s peer m = some b →
-    (∃ b', ReplyOk s m b' ∧ PadsAfterEnd b') → PadsAfterEnd b
-  /-- RFC 3396 §4 on a reply, per option, among the encodings that meet
-  every reply MUST. -/
-  replySplits : ∀ s peer m b, enc.reply s peer m = some b →
-    SplitsOnlyForced (ReplyOk s m) peer b
-
-/-- The combined form for a send: if an encoding within the limit meets
-all of `EncodingShould`, so does the one written. -/
-theorem CodecObligations.encodeRecommended {dec : Decoder} {enc : Encoder}
-    (h : CodecObligations dec enc) {limit : Nat} {peer : Bool} {m : Message} {b : Bytes}
-    (he : enc.encode limit peer m = some b)
-    (h' : ∃ b', EncodeOk limit m b' ∧ EncodingShould peer limit b') :
-    EncodingShould peer limit b :=
-  encodingShould_of (fun _ hx => hx) (h.encodeSound _ _ _ _ he) (h.encodePads _ _ _ _ he)
-    (h.encodeSplits _ _ _ _ he) h'
-
-/-- The combined form for a reply: if an encoding that meets every reply
-MUST meets all of `EncodingShould`, so does the one written. -/
-theorem CodecObligations.replyRecommended {dec : Decoder} {enc : Encoder}
-    (h : CodecObligations dec enc) {s : ServerSend} {peer : Bool} {m : Message} {b : Bytes}
-    (he : enc.reply s peer m = some b)
-    (h' : ∃ b', ReplyOk s m b' ∧ EncodingShould peer (replyLimit s) b') :
-    EncodingShould peer (replyLimit s) b :=
-  encodingShould_of (fun _ hx => ReplyOk.encodeOk hx) (h.replySound _ _ _ _ he)
-    (h.replyPads _ _ _ _ he) (h.replySplits _ _ _ _ he) h'
-
-/-- With the largest limit, the encoder meets the Part 1 contract
-`EncoderCorrect`. -/
-theorem CodecObligations.encoderCorrect {dec : Decoder} {enc : Encoder}
-    (h : CodecObligations dec enc) (peer : Bool) :
-    EncoderCorrect (enc.encode 65507 peer) := by
-  refine ⟨fun m b he => (h.encodeSound _ _ _ _ he).1, fun m ⟨b, hb⟩ => ?_⟩
-  obtain ⟨rd, hdec, _, _⟩ := hb
-  exact h.encodeComplete _ _ _ ⟨b, ⟨rd, hdec, by assumption, by assumption⟩, decode_length hdec⟩
-
-/-- The obligations can be met together: with any decoder that meets
-Part 1, `modelEncoder` meets every field, so the pad and split
-recommendations never conflict with `encodeComplete` or `replyComplete`. -/
-theorem modelEncoder_obligations (dec : Decoder) (h : DecoderCorrect dec) :
-    CodecObligations dec modelEncoder := by
-  refine ⟨h, fun _ _ _ _ he => (modelEncoder_encode he).1, ?_,
-    fun _ _ _ _ he _ => (modelEncoder_encode he).2.1,
-    fun _ _ _ _ he => (modelEncoder_encode he).2.2,
-    fun _ _ _ _ he => (modelEncoder_reply he).1, ?_,
-    fun _ _ _ _ he _ => (modelEncoder_reply he).2.1,
-    fun _ _ _ _ he => (modelEncoder_reply he).2.2⟩
-  · intro limit peer m hx
-    simp only [modelEncoder]
-    split
-    · rfl
-    · rename_i hn; exact absurd hx hn
-  · intro s peer m hx
-    simp only [modelEncoder]
-    split
-    · rfl
-    · rename_i hn; exact absurd (exists_replyOk hx) hn
-
-end Interface
 
 end Dhcp

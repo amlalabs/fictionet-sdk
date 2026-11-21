@@ -2,11 +2,11 @@ import Http1Reference.Version
 import Http1Reference.FieldSection
 
 /-!
-# Facts the server decoder's head theorems rest on (RFC 9112 2.2, 3)
+# Facts about request heads (RFC 9112 2.2, 3)
 
 Lists only: where the first SP or the first CRLF of some octets is, what the
 head scanner returns once more octets follow an unfinished head, and the shape
-of a request-line that reads as three words. `Server.lean` imports this file.
+of a request-line that reads as three words.
 -/
 
 namespace Http1Spec.Ref

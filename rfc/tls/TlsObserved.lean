@@ -12,19 +12,52 @@ exactly the clauses of the relaxations in `allowed` weakened, and
 `ObservedOk []` is the RFC relation (`traceObservedOk_nil`,
 `sentRecordsObservedOk_nil`).
 
-The protocol spec, the engine spec and the engines never import this file.
+The protocol spec never imports this file.
 -/
 
 namespace TlsObserved
 
 open Tls
 
+/- RFC text (verbatim):
+RFC 8446 6.1:
+   Each party MUST send a "close_notify" alert before closing its write
+   side of the connection, unless it has already sent some error alert.
+
+RFC 8446 6:
+   TLS provides an Alert content type to indicate closure information
+   and errors.  Like other messages, alert messages are encrypted as
+   specified by the current connection state.
+
+RFC 8446 Appendix A.1:
+   Note that with the transitions as shown above, clients may send
+   alerts that derive from post-ServerHello messages in the clear or
+   with the early data keys.  If clients need to send such alerts, they
+   SHOULD first rekey to the handshake keys if possible.
+-/
 /-- A departure from RFC 8446 seen in real traffic. -/
 inductive Relaxation where
+  /- RFC text (verbatim):
+  RFC 8446 6.1:
+     Each party MUST send a "close_notify" alert before closing its write
+     side of the connection, unless it has already sent some error alert.
+  -/
   /-- RFC 8446 6.1: "Each party MUST send a "close_notify" alert before
   closing its write side of the connection, unless it has already sent some
   error alert." The peer closes its write side without either. -/
   | closeWithoutNotify
+  /- RFC text (verbatim):
+  RFC 8446 6:
+     TLS provides an Alert content type to indicate closure information
+     and errors.  Like other messages, alert messages are encrypted as
+     specified by the current connection state.
+
+  RFC 8446 Appendix A.1:
+     Note that with the transitions as shown above, clients may send
+     alerts that derive from post-ServerHello messages in the clear or
+     with the early data keys.  If clients need to send such alerts, they
+     SHOULD first rekey to the handshake keys if possible.
+  -/
   /-- RFC 8446 6: "alert messages are encrypted as specified by the current
   connection state." A client alert sent after the ServerHello and before
   the client's Finished goes out unprotected instead of under the client's
@@ -34,6 +67,11 @@ inductive Relaxation where
 
 /-! ## Connection events (`Tls.TraceOk`) -/
 
+/- RFC text (verbatim):
+RFC 8446 6.1:
+   Each party MUST send a "close_notify" alert before closing its write
+   side of the connection, unless it has already sent some error alert.
+-/
 /-- `Tls.TraceOk` with the §6.1 closing clause dropped when
 `closeWithoutNotify` is allowed. Every other clause is `TraceOk`'s, word for
 word (`traceObservedOk_nil` checks it). -/
@@ -66,6 +104,7 @@ def TraceObservedOk (allowed : List Relaxation) (earlyDataOffered : Bool)
     (earlyDataOffered = true ∧
       (∃ i, i < j ∧ tr[i]? = some (.sendHandshake HsType.clientHello none)) ∧
       (∀ i, i < j → tr[i]? ≠ some (.sendHandshake HsType.endOfEarlyData none)) ∧
+      (∀ i, i < j → tr[i]? ≠ some (.recvHandshake HsType.finished none)) ∧
       (∀ i, i < j → tr[i]? ≠ some .recvRetry))) ∧
   (∀ m : UInt32, maxEarlyData = some m → earlyAppDataBytes tr ≤ m.toNat) ∧
   (∀ (j : Nat) (r : Option UInt8), tr[j]? = some (.sendHandshake HsType.keyUpdate r) →
@@ -94,6 +133,18 @@ theorem TraceObservedOk.mono {allowed more : List Relaxation} (sub : allowed ⊆
 
 /-! ## Sent records (`Tls.SentRecordsWitnessOk`) -/
 
+/- RFC text (verbatim):
+RFC 8446 6:
+   TLS provides an Alert content type to indicate closure information
+   and errors.  Like other messages, alert messages are encrypted as
+   specified by the current connection state.
+
+RFC 8446 Appendix A.1:
+   Note that with the transitions as shown above, clients may send
+   alerts that derive from post-ServerHello messages in the clear or
+   with the early data keys.  If clients need to send such alerts, they
+   SHOULD first rekey to the handshake keys if possible.
+-/
 /-- A client alert written before the client's Finished, unprotected:
 what `plaintextHandshakeAlert` allows besides `Tls.RecordKeyOk`. -/
 def PlaintextHandshakeAlert (fromServer : Bool) (tr : List SendEv) (j : Nat)
@@ -101,6 +152,18 @@ def PlaintextHandshakeAlert (fromServer : Bool) (tr : List SendEv) (j : Nat)
   fromServer = false ∧ c = .alert ∧ key = .plaintext ∧
     ¬ SentBefore tr j (.msg HsType.finished)
 
+/- RFC text (verbatim):
+RFC 8446 6:
+   TLS provides an Alert content type to indicate closure information
+   and errors.  Like other messages, alert messages are encrypted as
+   specified by the current connection state.
+
+RFC 8446 Appendix A.1:
+   Note that with the transitions as shown above, clients may send
+   alerts that derive from post-ServerHello messages in the clear or
+   with the early data keys.  If clients need to send such alerts, they
+   SHOULD first rekey to the handshake keys if possible.
+-/
 /-- `Tls.RecordKeyOk`, and with `plaintextHandshakeAlert` allowed also an
 unprotected client alert before the client's Finished. -/
 def RecordKeyObservedOk (allowed : List Relaxation) (fromServer earlyOffered : Bool)
@@ -114,6 +177,18 @@ theorem recordKeyObservedOk_nil (fromServer earlyOffered : Bool) (tr : List Send
       RecordKeyOk fromServer earlyOffered tr j key c := by
   simp [RecordKeyObservedOk]
 
+/- RFC text (verbatim):
+RFC 8446 6:
+   TLS provides an Alert content type to indicate closure information
+   and errors.  Like other messages, alert messages are encrypted as
+   specified by the current connection state.
+
+RFC 8446 Appendix A.1:
+   Note that with the transitions as shown above, clients may send
+   alerts that derive from post-ServerHello messages in the clear or
+   with the early data keys.  If clients need to send such alerts, they
+   SHOULD first rekey to the handshake keys if possible.
+-/
 /-- `Tls.SentRecordsWitnessOk` with `RecordKeyObservedOk` for the key rule.
 Every other clause is `SentRecordsWitnessOk`'s (`sentRecordsObservedOk_nil`
 checks it). -/

@@ -508,7 +508,7 @@ private theorem newAt_exists {Draft : Type} {Q S F H : Usize} {inst : buffer.Buf
 theorem reachable_inv {Draft : Type} {Q S F H : Usize} {inst : buffer.Buffer B Draft}
     (steps : Steps bytes inst (Q := Q) (S := S) (F := F) (H := H))
     {lower : IpSpec.Message → Option (engine.Message B)} (faithful : Faithful bytes lower)
-    (c : config.Config) (codec : FictionetSpec.Ip.Interface.Codec)
+    (c : config.Config) (codec : IpSpec.WireCodec)
     (security : IpSpec.Interface.Security) {cfg : IpSpec.Config}
     {st : engine.Ip B Q S F H × IpSpec.Machine}
     (reachable : (engineOf bytes inst c lower codec security).Reachable cfg st) :
@@ -533,9 +533,9 @@ and the IPsec service). -/
 theorem obligations_of_steps {Draft : Type} {Q S F H : Usize} {inst : buffer.Buffer B Draft}
     (steps : Steps bytes inst (Q := Q) (S := S) (F := F) (H := H))
     {lower : IpSpec.Message → Option (engine.Message B)} (faithful : Faithful bytes lower)
-    (c : config.Config) {codec : FictionetSpec.Ip.Interface.Codec}
+    (c : config.Config) {codec : IpSpec.WireCodec}
     {security : IpSpec.Interface.Security}
-    (codecMeets : FictionetSpec.Ip.Interface.Obligations codec)
+    (codecMeets : IpSpec.WireObligations codec)
     (securityMeets : IpSpec.IpsecServiceContract security.crypto security.install
       security.receive security.send) :
     IpSpec.Interface.Obligations
@@ -673,9 +673,9 @@ an admitted spec step to a reachable state, and it takes every message in
 its domain that the spec admits. -/
 theorem refines_of_steps (steps : Steps bytes inst (Q := Q) (S := S) (F := F) (H := H))
     {lower : IpSpec.Message → Option (engine.Message B)} (faithful : Faithful bytes lower)
-    (c : config.Config) {codec : FictionetSpec.Ip.Interface.Codec}
+    (c : config.Config) {codec : IpSpec.WireCodec}
     {security : IpSpec.Interface.Security}
-    (codecMeets : FictionetSpec.Ip.Interface.Obligations codec)
+    (codecMeets : IpSpec.WireObligations codec)
     (securityMeets : IpSpec.IpsecServiceContract security.crypto security.install
       security.receive security.send)
     (valid : (conf c Q S F H).Valid)
@@ -697,7 +697,7 @@ machine fits the budget and every table's rows. The Rust tables are fixed
 arrays of `Q`, `S`, `F` and `H` rows. -/
 theorem storage_bound_of_steps (steps : Steps bytes inst (Q := Q) (S := S) (F := F) (H := H))
     {lower : IpSpec.Message → Option (engine.Message B)} (faithful : Faithful bytes lower)
-    (c : config.Config) (codec : FictionetSpec.Ip.Interface.Codec)
+    (c : config.Config) (codec : IpSpec.WireCodec)
     (security : IpSpec.Interface.Security) {cfg : IpSpec.Config}
     {st : engine.Ip B Q S F H × IpSpec.Machine}
     (reachable : (engineOf bytes inst c lower codec security).Reachable cfg st) :
@@ -717,9 +717,9 @@ over its head; every link input it can be handed is taken, by the ordinary
 rule or by the congestion drop. -/
 theorem no_deadlock_of_steps (steps : Steps bytes inst (Q := Q) (S := S) (F := F) (H := H))
     {lower : IpSpec.Message → Option (engine.Message B)} (faithful : Faithful bytes lower)
-    (c : config.Config) {codec : FictionetSpec.Ip.Interface.Codec}
+    (c : config.Config) {codec : IpSpec.WireCodec}
     {security : IpSpec.Interface.Security}
-    (codecMeets : FictionetSpec.Ip.Interface.Obligations codec)
+    (codecMeets : IpSpec.WireObligations codec)
     (securityMeets : IpSpec.IpsecServiceContract security.crypto security.install
       security.receive security.send)
     {cfg : IpSpec.Config} {st : engine.Ip B Q S F H × IpSpec.Machine}

@@ -144,8 +144,8 @@ Each protocol has the same four parts.
    "options not used by this message are ignored"). RFC 826's reception
    algorithm updates a translation table, so it is in `LinkHostRules` (`Arp.receive`).
 
-`Interface`, at the end, is the codec the engine calls: its calls and the
-obligations an implementation proves.
+The totality of the receive relations, at the end, says every frame and
+every ND message has a permitted result.
 
 Byte strings are `List UInt8`; multi-octet numbers are big-endian ("high
 byte first", RFC 826; IEEE 802.3 clause 3.2.6 for Length/Type) and read as
@@ -182,8 +182,8 @@ The C-tag obligations are stated at these definitions:
 
 * The physical layer (preamble, start frame delimiter, inter-packet gap,
   carrier extension, collisions, the half-duplex slot time): it sits below
-  the frame boundary. A Fictionet link carries whole frames, so the frame
-  starts at the destination address. The receive check that frames shorter
+  the frame boundary. The frames here start at the destination address, as a
+  host interface hands them over (Scope above). The receive check that frames shorter
   than minFrameSize are discarded, which is what collision fragments become,
   is kept.
 * Inner encapsulation semantics of provider S-tags, further stacked tags
@@ -192,8 +192,8 @@ The C-tag obligations are stated at these definitions:
   FCS, and their payload is preserved (IEEE 802.3 clause 3.2.7).
 * Contents of MAC Control frames (EtherType 0x8808, PAUSE and PFC, IEEE
   802.3 clause 31 and annexes 31B and 31D): link flow control between the
-  two ends of one cable, handled by the interface hardware. A Fictionet link
-  has no cable. They decode as an opaque EtherType payload.
+  two ends of one cable, handled by the interface hardware below the frames
+  a host interface hands over. They decode as an opaque EtherType payload.
 * Sending RFC 1042 packets, and LLC contents other than RFC 1042's: a host
   "MAY be able to send packets using RFC-1042 encapsulation" (RFC 1122
   section 2.3.3) and this one sends RFC 894 only, the required default.
@@ -218,7 +218,7 @@ The C-tag obligations are stated at these definitions:
   (neighbor cache states and timers, router and prefix lists, default router
   selection, randomized timers, what a received option changes in host
   state, such as copying an MTU value into LinkMTU): these relate messages to a
-  node's state over time, which is the job of the ND engine's spec. This
+  node's state over time, and a host's are stated in `LinkNdHost`. This
   file states section 4's wire and option semantics and the cited validation
   and sending rules using fixed environmental facts (the node's role, the
   interface's valid and tentative addresses and those under Duplicate Address Detection, the
@@ -228,17 +228,20 @@ The C-tag obligations are stated at these definitions:
   link-layer address, the addresses a node proxies for, and a manually
   configured MTU). These facts describe the actual interface and events;
   they are not choices an encoder may invent. Establishing that a packet
-  was received or forwarded and that a selected next hop is better is an
-  engine trace obligation, not a Boolean witness in this message relation.
+  was received or forwarded and that a selected next hop is better is a fact
+  about the node's own events (`Cause`), not a Boolean witness in this
+  message relation.
   The on-link effects of L-clear and absent options, and preservation of
   router routing tables on Redirect reception, are stated in
   `LinkHostRules` (`Nd.OnLinkEffects`, `Nd.ReceivesWithRoutes`).
   That includes section 6.3.4's rule that a host ignores
   an on-link Prefix Information option for the link-local prefix, and the
   range an MTU option's value must be in to be used (section 6.3.4 and RFC
-  2464 section 2). Section 6.2.6's random delay and rate limit for Router
-  Advertisements and section 7.2.4's anycast delay are timer rules and
-  belong there too; the destinations 6.2.6 allows for a solicited Router
+  2464 section 2). Section 6.2.6's random delay and rate limits for Router
+  Advertisements and section 7.2.4's anycast delay are timing rules, stated
+  over send times in `LinkNdHost` (`Nd.Host.SolicitedRaDelay`,
+  `Nd.Host.MulticastRaSpacing`, `Nd.Host.UnsolicitedRaSpacing`,
+  `Nd.Host.AnycastNaDelayRecommended`); the destinations 6.2.6 allows for a solicited Router
   Advertisement and the 6.2.1 ranges of MaxRtrAdvInterval and
   MinRtrAdvInterval are stated here.
 * Options defined in other RFCs (RDNSS, route information, nonce, SEND
@@ -294,6 +297,12 @@ def slice (b : Bytes) (i n : Nat) : Bytes := (b.drop i).take n
 
 /-! ## Part 1. Ethernet frames (IEEE 802.3 clause 3, IEEE 802.1Q clause 9) -/
 
+-- IEEE 802.3 and IEEE 802.1Q are not held as text here (they are not
+-- free): their rules below are stated from the clauses they cite, without
+-- a verbatim copy. The RFC rules on Ethernet frames (RFC 894, RFC 1042 by
+-- way of RFC 1122 section 2.3.3, RFC 2464, RFC 7042) are copied verbatim
+-- where they are stated.
+
 namespace Eth
 
 /-- A 48-bit MAC address, in the order its octets appear in the frame
@@ -341,6 +350,47 @@ def FrameLimit.withoutFcs : FrameLimit → Nat
   | .basic => 1514
   | .qTagged => 1518
   | .envelope => 1996
+
+-- RFC 7042 Appendix B, verbatim:
+--
+-- Appendix B.  Ethertypes
+--
+--    This appendix lists some Ethertypes specified for IETF protocols or
+--    by IEEE 802 as known at the time of publication.  A more up-to-date
+--    list may be available on the IANA web site, currently at [IANA].  The
+--    IEEE Registration Authority page of Ethertypes,
+--    http://standards.ieee.org/regauth/ethertype/eth.txt, may also be
+--    useful.  See Section 3 above.
+--
+-- B.1.  Some Ethertypes Specified by the IETF
+--
+--    0x0800  Internet Protocol Version 4 (IPv4)
+--    0x0806  Address Resolution Protocol (ARP)
+--    0x0808  Frame Relay ARP
+--    0x22F3  TRILL
+--    0x22F4  L2-IS-IS
+--    0x8035  Reverse Address Resolution Protocol (RARP)
+--    0x86DD  Internet Protocol Version 6 (IPv6)
+--    0x880B  Point-to-Point Protocol (PPP)
+--    0x880C  General Switch Management Protocol (GSMP)
+--    0x8847  MPLS
+--    0x8848  MPLS with upstream-assigned label
+--    0x8861  Multicast Channel Allocation Protocol (MCAP)
+--    0x8863  PPP over Ethernet (PPPoE) Discovery Stage
+--    0x8864  PPP over Ethernet (PPPoE) Session Stage
+--    0x893B  TRILL Fine Grained Labeling (FGL)
+--    0x8946  TRILL RBridge Channel
+--
+-- B.2.  Some IEEE 802 Ethertypes
+--
+--    0x8100  IEEE Std 802.1Q   - Customer VLAN Tag Type (C-Tag, formerly
+--                                 called the Q-Tag) (initially Wellfleet)
+--    0x8808  IEEE Std 802.3    - Ethernet Passive Optical Network (EPON)
+--    0x888E  IEEE Std 802.1X   - Port-based network access control
+--    0x88A8  IEEE Std 802.1Q   - Service VLAN tag identifier (S-Tag)
+--    0x88B5  IEEE Std 802      - Local Experimental Ethertype
+--    0x88B6  IEEE Std 802      - Local Experimental Ethertype
+
 
 /-- EtherTypes named here (RFC 894, RFC 826, RFC 2464 section 3, RFC 7042
 section 3 and appendix B). -/
@@ -477,6 +527,77 @@ capacity and maximum-length enforcement choices of IEEE 802.3 clauses
 as undefined, rather than assigned an invented protocol meaning (4.2.9). -/
 def Receives (b : Bytes) (out : Except Error Frame) : Prop :=
   ∃ limit enforceLimit, decodeFor limit enforceLimit b = out
+
+-- RFC 1122 section 2.3.3, verbatim:
+--
+--       2.3.3  Ethernet and IEEE 802 Encapsulation
+--
+--          The IP encapsulation for Ethernets is described in RFC-894
+--          [LINK:3], while RFC-1042 [LINK:4] describes the IP
+--          encapsulation for IEEE 802 networks.  RFC-1042 elaborates and
+--          replaces the discussion in Section 3.4 of [INTRO:2].
+--
+--          Every Internet host connected to a 10Mbps Ethernet cable:
+--
+--          o    MUST be able to send and receive packets using RFC-894
+--               encapsulation;
+--
+--          o    SHOULD be able to receive RFC-1042 packets, intermixed
+--               with RFC-894 packets; and
+--
+--          o    MAY be able to send packets using RFC-1042 encapsulation.
+--
+--          An Internet host that implements sending both the RFC-894 and
+--          the RFC-1042 encapsulations MUST provide a configuration switch
+--          to select which is sent, and this switch MUST default to RFC-
+--          894.
+--
+-- RFC1122                        LINK LAYER                   October 1989
+--
+--          Note that the standard IP encapsulation in RFC-1042 does not
+--          use the protocol id value (K1=6) that IEEE reserved for IP;
+--          instead, it uses a value (K1=170) that implies an extension
+--          (the "SNAP") which can be used to hold the Ether-Type field.
+--          An Internet system MUST NOT send 802 packets using K1=6.
+--
+--          Address translation from Internet addresses to link-layer
+--          addresses on Ethernet and IEEE 802 networks MUST be managed by
+--          the Address Resolution Protocol (ARP).
+--
+--          The MTU for an Ethernet is 1500 and for 802.3 is 1492.
+--
+--          DISCUSSION:
+--               The IEEE 802.3 specification provides for operation over a
+--               10Mbps Ethernet cable, in which case Ethernet and IEEE
+--               802.3 frames can be physically intermixed.  A receiver can
+--               distinguish Ethernet and 802.3 frames by the value of the
+--               802.3 Length field; this two-octet field coincides in the
+--               header with the Ether-Type field of an Ethernet frame.  In
+--               particular, the 802.3 Length field must be less than or
+--               equal to 1500, while all valid Ether-Type values are
+--               greater than 1500.
+--
+--               Another compatibility problem arises with link-layer
+--               broadcasts.  A broadcast sent with one framing will not be
+--               seen by hosts that can receive only the other framing.
+--
+--               The provisions of this section were designed to provide
+--               direct interoperation between 894-capable and 1042-capable
+--               systems on the same cable, to the maximum extent possible.
+--               It is intended to support the present situation where
+--               894-only systems predominate, while providing an easy
+--               transition to a possible future in which 1042-capable
+--               systems become common.
+--
+--               Note that 894-only systems cannot interoperate directly
+--               with 1042-only systems.  If the two system types are set
+--               up as two different logical networks on the same cable,
+--               they can communicate only through an IP gateway.
+--               Furthermore, it is not useful or even possible for a
+--               dual-format host to discover automatically which format to
+--               send, because of the problem of link-layer broadcasts.
+--
+
 
 /-! ### RFC 1042 packets in length frames (RFC 1122 section 2.3.3) -/
 
@@ -701,6 +822,69 @@ theorem encodesFor_envelope (r : Request) (b : Bytes) :
 def ZeroPadded (r : Request) (b : Bytes) : Prop :=
   ∃ pad : Bytes, (∀ x ∈ pad, x = 0) ∧ b = header r ++ r.body.data ++ pad
 
+-- RFC 894, Frame Format and Address Mappings, verbatim:
+--
+-- Frame Format
+--
+--    IP datagrams are transmitted in standard Ethernet frames.  The type
+--    field of the Ethernet frame must contain the value hexadecimal 0800.
+--    The data field contains the IP header followed immediately by the IP
+--    data.
+--
+--    The minimum length of the data field of a packet sent over an
+--    Ethernet is 46 octets.  If necessary, the data field should be padded
+--    (with octets of zero) to meet the Ethernet minimum frame size.  This
+--    padding is not part of the IP packet and is not included in the total
+--    length field of the IP header.
+--
+--    The minimum length of the data field of a packet sent over an
+--    Ethernet is 1500 octets, thus the maximum length of an IP datagram
+--    sent over an Ethernet is 1500 octets.  Implementations are encouraged
+--    to support full-length packets.  Gateway implementations MUST be
+--    prepared to accept full-length packets and fragment them if
+--    necessary.  If a system cannot receive full-length packets, it should
+--    take steps to discourage others from sending them, such as using the
+--    TCP Maximum Segment Size option [4].
+--
+--    Note:  Datagrams on the Ethernet may be longer than the general
+--    Internet default maximum packet size of 576 octets.  Hosts connected
+--    to an Ethernet should keep this in mind when sending datagrams to
+--    hosts not on the same Ethernet.  It may be appropriate to send
+--    smaller datagrams to avoid unnecessary fragmentation at intermediate
+--    gateways.  Please see [4] for further information on this point.
+--
+-- Address Mappings
+--
+--    The mapping of 32-bit Internet addresses to 48-bit Ethernet addresses
+--    can be done several ways.  A static table could be used, or a dynamic
+--    discovery procedure could be used.
+--
+--    Static Table
+--
+--       Each host could be provided with a table of all other hosts on the
+--       local network with both their Ethernet and Internet addresses.
+--
+--    Dynamic Discovery
+--
+--       Mappings between 32-bit Internet addresses and 48-bit Ethernet
+--       addresses could be accomplished through the Address Resolution
+--       Protocol (ARP) [5].  Internet addresses are assigned arbitrarily
+--       on some Internet network.  Each host's implementation must know
+--       its own Internet address and respond to Ethernet Address
+--       Resolution packets appropriately.  It should also use ARP to
+--       translate Internet addresses to Ethernet addresses when needed.
+--
+--    Broadcast Address
+--
+--       The broadcast Internet address (the address on that network with a
+--       host part of all binary ones) should be mapped to the broadcast
+--       Ethernet address (of all binary ones, FF-FF-FF-FF-FF-FF hex).
+--
+--    The use of the ARP dynamic discovery procedure is strongly
+--    recommended.
+--
+
+
 /-- RFC 894, Frame Format: an IP datagram in an Ethernet frame. "The type
 field of the Ethernet frame must contain the value hexadecimal 0800." "If
 necessary, the data field should be padded (with octets of zero) to meet
@@ -742,6 +926,47 @@ example (r : Request) (b : Bytes) (t : Tci) (h : r.tag = some t)
   exact ok.2.2.2.2.2.1 t h bad
 
 end Eth
+
+-- RFC 826, Packet format, verbatim:
+--
+-- Packet format:
+-- --------------
+--
+-- To communicate mappings from <protocol, address> pairs to 48.bit
+-- Ethernet addresses, a packet format that embodies the Address
+-- Resolution protocol is needed.  The format of the packet follows.
+--
+--     Ethernet transmission layer (not necessarily accessible to
+-- 	 the user):
+-- 	48.bit: Ethernet address of destination
+-- 	48.bit: Ethernet address of sender
+-- 	16.bit: Protocol type = ether_type$ADDRESS_RESOLUTION
+--     Ethernet packet data:
+-- 	16.bit: (ar$hrd) Hardware address space (e.g., Ethernet,
+-- 			 Packet Radio Net.)
+-- 	16.bit: (ar$pro) Protocol address space.  For Ethernet
+-- 			 hardware, this is from the set of type
+-- 			 fields ether_typ$<protocol>.
+-- 	 8.bit: (ar$hln) byte length of each hardware address
+-- 	 8.bit: (ar$pln) byte length of each protocol address
+-- 	16.bit: (ar$op)  opcode (ares_op$REQUEST | ares_op$REPLY)
+-- 	nbytes: (ar$sha) Hardware address of sender of this
+-- 			 packet, n from the ar$hln field.
+-- 	mbytes: (ar$spa) Protocol address of sender of this
+-- 			 packet, m from the ar$pln field.
+-- 	nbytes: (ar$tha) Hardware address of target of this
+-- 			 packet (if known).
+-- 	mbytes: (ar$tpa) Protocol address of target.
+--
+
+-- RFC 826, Related issue, verbatim:
+--
+-- Related issue:
+-- ---------------
+--
+-- It may be desirable to have table aging and/or timeouts.  The
+-- implementation of these is outside the scope of this protocol.
+
 
 /-! ## Part 2. ARP (RFC 826) -/
 
@@ -848,6 +1073,228 @@ end Arp
 /-! ## Part 3. Neighbor Discovery (RFC 4861 section 4) -/
 
 namespace Nd
+-- RFC 4291 section 2.5.2, verbatim:
+--
+-- 2.5.2.  The Unspecified Address
+--
+--    The address 0:0:0:0:0:0:0:0 is called the unspecified address.  It
+--    must never be assigned to any node.  It indicates the absence of an
+--    address.  One example of its use is in the Source Address field of
+--    any IPv6 packets sent by an initializing host before it has learned
+--    its own address.
+--
+--    The unspecified address must not be used as the destination address
+--    of IPv6 packets or in IPv6 Routing headers.  An IPv6 packet with a
+--    source address of unspecified must never be forwarded by an IPv6
+--    router.
+--
+
+-- RFC 4291 section 2.5.6, verbatim:
+--
+-- 2.5.6.  Link-Local IPv6 Unicast Addresses
+--
+--    Link-Local addresses are for use on a single link.  Link-Local
+--    addresses have the following format:
+--
+--    |   10     |
+--    |  bits    |         54 bits         |          64 bits           |
+--    +----------+-------------------------+----------------------------+
+--    |1111111010|           0             |       interface ID         |
+--    +----------+-------------------------+----------------------------+
+--
+--    Link-Local addresses are designed to be used for addressing on a
+--    single link for purposes such as automatic address configuration,
+--    neighbor discovery, or when no routers are present.
+--
+--    Routers must not forward any packets with Link-Local source or
+--    destination addresses to other links.
+--
+
+-- RFC 4291 sections 2.7 and 2.7.1, verbatim:
+--
+-- 2.7.  Multicast Addresses
+--
+--    An IPv6 multicast address is an identifier for a group of interfaces
+--    (typically on different nodes).  An interface may belong to any
+--    number of multicast groups.  Multicast addresses have the following
+--    format:
+--
+--    |   8    |  4 |  4 |                  112 bits                   |
+--    +------ -+----+----+---------------------------------------------+
+--    |11111111|flgs|scop|                  group ID                   |
+--    +--------+----+----+---------------------------------------------+
+--
+--       binary 11111111 at the start of the address identifies the address
+--       as being a multicast address.
+--
+--                                     +-+-+-+-+
+--       flgs is a set of 4 flags:     |0|R|P|T|
+--                                     +-+-+-+-+
+--
+--          The high-order flag is reserved, and must be initialized to 0.
+--
+--          T = 0 indicates a permanently-assigned ("well-known") multicast
+--          address, assigned by the Internet Assigned Numbers Authority
+--          (IANA).
+--
+--          T = 1 indicates a non-permanently-assigned ("transient" or
+--          "dynamically" assigned) multicast address.
+--
+--          The P flag's definition and usage can be found in [RFC3306].
+--
+--          The R flag's definition and usage can be found in [RFC3956].
+--
+--       scop is a 4-bit multicast scope value used to limit the scope of
+--       the multicast group.  The values are as follows:
+--
+--          0  reserved
+--          1  Interface-Local scope
+--          2  Link-Local scope
+--          3  reserved
+--          4  Admin-Local scope
+--          5  Site-Local scope
+--          6  (unassigned)
+--          7  (unassigned)
+--          8  Organization-Local scope
+--          9  (unassigned)
+--          A  (unassigned)
+--          B  (unassigned)
+--          C  (unassigned)
+--          D  (unassigned)
+--          E  Global scope
+--          F  reserved
+--
+--          Interface-Local scope spans only a single interface on a node
+--          and is useful only for loopback transmission of multicast.
+--
+--          Link-Local multicast scope spans the same topological region as
+--          the corresponding unicast scope.
+--
+--          Admin-Local scope is the smallest scope that must be
+--          administratively configured, i.e., not automatically derived
+--          from physical connectivity or other, non-multicast-related
+--          configuration.
+--
+--          Site-Local scope is intended to span a single site.
+--
+--          Organization-Local scope is intended to span multiple sites
+--          belonging to a single organization.
+--
+--          scopes labeled "(unassigned)" are available for administrators
+--          to define additional multicast regions.
+--
+--       group ID identifies the multicast group, either permanent or
+--       transient, within the given scope.  Additional definitions of the
+--       multicast group ID field structure are provided in [RFC3306].
+--
+--    The "meaning" of a permanently-assigned multicast address is
+--    independent of the scope value.  For example, if the "NTP servers
+--    group" is assigned a permanent multicast address with a group ID of
+--    101 (hex), then
+--
+--       FF01:0:0:0:0:0:0:101 means all NTP servers on the same interface
+--       (i.e., the same node) as the sender.
+--
+--       FF02:0:0:0:0:0:0:101 means all NTP servers on the same link as the
+--       sender.
+--
+--       FF05:0:0:0:0:0:0:101 means all NTP servers in the same site as the
+--       sender.
+--
+--       FF0E:0:0:0:0:0:0:101 means all NTP servers in the Internet.
+--
+--    Non-permanently-assigned multicast addresses are meaningful only
+--    within a given scope.  For example, a group identified by the non-
+--    permanent, site-local multicast address FF15:0:0:0:0:0:0:101 at one
+--    site bears no relationship to a group using the same address at a
+--    different site, nor to a non-permanent group using the same group ID
+--    with a different scope, nor to a permanent group with the same group
+--    ID.
+--
+--    Multicast addresses must not be used as source addresses in IPv6
+--    packets or appear in any Routing header.
+--
+--    Routers must not forward any multicast packets beyond of the scope
+--    indicated by the scop field in the destination multicast address.
+--
+--    Nodes must not originate a packet to a multicast address whose scop
+--    field contains the reserved value 0; if such a packet is received, it
+--    must be silently dropped.  Nodes should not originate a packet to a
+--    multicast address whose scop field contains the reserved value F; if
+--    such a packet is sent or received, it must be treated the same as
+--    packets destined to a global (scop E) multicast address.
+--
+-- 2.7.1.  Pre-Defined Multicast Addresses
+--
+--    The following well-known multicast addresses are pre-defined.  The
+--    group IDs defined in this section are defined for explicit scope
+--    values.
+--
+--    Use of these group IDs for any other scope values, with the T flag
+--    equal to 0, is not allowed.
+--
+--       Reserved Multicast Addresses:   FF00:0:0:0:0:0:0:0
+--                                       FF01:0:0:0:0:0:0:0
+--                                       FF02:0:0:0:0:0:0:0
+--                                       FF03:0:0:0:0:0:0:0
+--                                       FF04:0:0:0:0:0:0:0
+--                                       FF05:0:0:0:0:0:0:0
+--                                       FF06:0:0:0:0:0:0:0
+--                                       FF07:0:0:0:0:0:0:0
+--                                       FF08:0:0:0:0:0:0:0
+--                                       FF09:0:0:0:0:0:0:0
+--                                       FF0A:0:0:0:0:0:0:0
+--                                       FF0B:0:0:0:0:0:0:0
+--                                       FF0C:0:0:0:0:0:0:0
+--                                       FF0D:0:0:0:0:0:0:0
+--                                       FF0E:0:0:0:0:0:0:0
+--                                       FF0F:0:0:0:0:0:0:0
+--
+--    The above multicast addresses are reserved and shall never be
+--    assigned to any multicast group.
+--
+--       All Nodes Addresses:    FF01:0:0:0:0:0:0:1
+--                               FF02:0:0:0:0:0:0:1
+--
+--    The above multicast addresses identify the group of all IPv6 nodes,
+--    within scope 1 (interface-local) or 2 (link-local).
+--
+--       All Routers Addresses:   FF01:0:0:0:0:0:0:2
+--                                FF02:0:0:0:0:0:0:2
+--                                FF05:0:0:0:0:0:0:2
+--
+--    The above multicast addresses identify the group of all IPv6 routers,
+--    within scope 1 (interface-local), 2 (link-local), or 5 (site-local).
+--
+--       Solicited-Node Address:  FF02:0:0:0:0:1:FFXX:XXXX
+--
+--    Solicited-Node multicast address are computed as a function of a
+--    node's unicast and anycast addresses.  A Solicited-Node multicast
+--    address is formed by taking the low-order 24 bits of an address
+--    (unicast or anycast) and appending those bits to the prefix
+--    FF02:0:0:0:0:1:FF00::/104 resulting in a multicast address in the
+--    range
+--
+--          FF02:0:0:0:0:1:FF00:0000
+--
+--    to
+--
+--          FF02:0:0:0:0:1:FFFF:FFFF
+--
+--    For example, the Solicited-Node multicast address corresponding to
+--    the IPv6 address 4037::01:800:200E:8C6C is FF02::1:FF0E:8C6C.  IPv6
+--    addresses that differ only in the high-order bits (e.g., due to
+--    multiple high-order prefixes associated with different aggregations)
+--    will map to the same Solicited-Node address, thereby reducing the
+--    number of multicast addresses a node must join.
+--
+--    A node is required to compute and join (on the appropriate interface)
+--    the associated Solicited-Node multicast addresses for all unicast and
+--    anycast addresses that have been configured for the node's interfaces
+--    (manually or automatically).
+--
+
+
 
 /-- An IPv6 address. -/
 abbrev Ip6 := Vector UInt8 16
@@ -913,6 +1360,261 @@ def Kind.fixedLen : Kind → Nat
   | .neighborAdvertisement => 24
   | .redirect => 40
 
+-- RFC 4861 sections 4.6 to 4.6.4, verbatim:
+--
+-- 4.6.  Option Formats
+--
+--    Neighbor Discovery messages include zero or more options, some of
+--    which may appear multiple times in the same message.  Options should
+--    be padded when necessary to ensure that they end on their natural
+--    64-bit boundaries.  All options are of the form:
+--
+--         0                   1                   2                   3
+--         0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1
+--        +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+--        |     Type      |    Length     |              ...              |
+--        +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+--        ~                              ...                              ~
+--        +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+--
+--    Fields:
+--
+--       Type           8-bit identifier of the type of option.  The
+--                      options defined in this document are:
+--
+--                            Option Name                             Type
+--
+--                         Source Link-Layer Address                    1
+--                         Target Link-Layer Address                    2
+--                         Prefix Information                           3
+--                         Redirected Header                            4
+--                         MTU                                          5
+--
+--       Length         8-bit unsigned integer.  The length of the option
+--                      (including the type and length fields) in units of
+--                      8 octets.  The value 0 is invalid.  Nodes MUST
+--                      silently discard an ND packet that contains an
+--                      option with length zero.
+--
+-- 4.6.1.  Source/Target Link-layer Address
+--
+--       0                   1                   2                   3
+--       0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1
+--      +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+--      |     Type      |    Length     |    Link-Layer Address ...
+--      +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+--
+--    Fields:
+--
+--       Type
+--                      1 for Source Link-layer Address
+--                      2 for Target Link-layer Address
+--
+--       Length         The length of the option (including the type and
+--                      length fields) in units of 8 octets.  For example,
+--                      the length for IEEE 802 addresses is 1
+--                      [IPv6-ETHER].
+--
+--       Link-Layer Address
+--                      The variable length link-layer address.
+--
+--                      The content and format of this field (including
+--                      byte and bit ordering) is expected to be specified
+--                      in specific documents that describe how IPv6
+--                      operates over different link layers.  For instance,
+--                      [IPv6-ETHER].
+--
+--    Description
+--                      The Source Link-Layer Address option contains the
+--                      link-layer address of the sender of the packet.  It
+--                      is used in the Neighbor Solicitation, Router
+--                      Solicitation, and Router Advertisement packets.
+--
+--                      The Target Link-Layer Address option contains the
+--                      link-layer address of the target.  It is used in
+--                      Neighbor Advertisement and Redirect packets.
+--
+--                      These options MUST be silently ignored for other
+--                      Neighbor Discovery messages.
+--
+-- 4.6.2.  Prefix Information
+--
+--        0                   1                   2                   3
+--        0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1
+--       +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+--       |     Type      |    Length     | Prefix Length |L|A| Reserved1 |
+--       +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+--       |                         Valid Lifetime                        |
+--       +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+--       |                       Preferred Lifetime                      |
+--       +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+--       |                           Reserved2                           |
+--       +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+--       |                                                               |
+--       +                                                               +
+--       |                                                               |
+--       +                            Prefix                             +
+--       |                                                               |
+--       +                                                               +
+--       |                                                               |
+--       +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+--
+--    Fields:
+--
+--       Type           3
+--
+--       Length         4
+--
+--       Prefix Length  8-bit unsigned integer.  The number of leading bits
+--                      in the Prefix that are valid.  The value ranges
+--                      from 0 to 128.  The prefix length field provides
+--                      necessary information for on-link determination
+--                      (when combined with the L flag in the prefix
+--                      information option).  It also assists with address
+--                      autoconfiguration as specified in [ADDRCONF], for
+--                      which there may be more restrictions on the prefix
+--                      length.
+--
+--       L              1-bit on-link flag.  When set, indicates that this
+--                      prefix can be used for on-link determination.  When
+--                      not set the advertisement makes no statement about
+--                      on-link or off-link properties of the prefix.  In
+--                      other words, if the L flag is not set a host MUST
+--                      NOT conclude that an address derived from the
+--                      prefix is off-link.  That is, it MUST NOT update a
+--                      previous indication that the address is on-link.
+--
+--       A              1-bit autonomous address-configuration flag.  When
+--                      set indicates that this prefix can be used for
+--                      stateless address configuration as specified in
+--                      [ADDRCONF].
+--
+--       Reserved1      6-bit unused field.  It MUST be initialized to zero
+--                      by the sender and MUST be ignored by the receiver.
+--
+--       Valid Lifetime
+--                      32-bit unsigned integer.  The length of time in
+--                      seconds (relative to the time the packet is sent)
+--                      that the prefix is valid for the purpose of on-link
+--                      determination.  A value of all one bits
+--                      (0xffffffff) represents infinity.  The Valid
+--                      Lifetime is also used by [ADDRCONF].
+--
+--       Preferred Lifetime
+--                      32-bit unsigned integer.  The length of time in
+--                      seconds (relative to the time the packet is sent)
+--                      that addresses generated from the prefix via
+--                      stateless address autoconfiguration remain
+--                      preferred [ADDRCONF].  A value of all one bits
+--                      (0xffffffff) represents infinity.  See [ADDRCONF].
+--
+--                      Note that the value of this field MUST NOT exceed
+--                      the Valid Lifetime field to avoid preferring
+--                      addresses that are no longer valid.
+--
+--       Reserved2      This field is unused.  It MUST be initialized to
+--                      zero by the sender and MUST be ignored by the
+--                      receiver.
+--
+--       Prefix         An IP address or a prefix of an IP address.  The
+--                      Prefix Length field contains the number of valid
+--                      leading bits in the prefix.  The bits in the prefix
+--                      after the prefix length are reserved and MUST be
+--                      initialized to zero by the sender and ignored by
+--                      the receiver.  A router SHOULD NOT send a prefix
+--                      option for the link-local prefix and a host SHOULD
+--                      ignore such a prefix option.
+--
+--    Description
+--                      The Prefix Information option provide hosts with
+--                      on-link prefixes and prefixes for Address
+--                      Autoconfiguration.  The Prefix Information option
+--                      appears in Router Advertisement packets and MUST be
+--                      silently ignored for other messages.
+--
+-- 4.6.3.  Redirected Header
+--
+--        0                   1                   2                   3
+--        0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1
+--       +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+--       |     Type      |    Length     |            Reserved           |
+--       +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+--       |                           Reserved                            |
+--       +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+--       |                                                               |
+--       ~                       IP header + data                        ~
+--       |                                                               |
+--       +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+--
+--    Fields:
+--
+--       Type           4
+--
+--       Length         The length of the option in units of 8 octets.
+--
+--       Reserved       These fields are unused.  They MUST be initialized
+--                      to zero by the sender and MUST be ignored by the
+--                      receiver.
+--
+--       IP header + data
+--                      The original packet truncated to ensure that the
+--                      size of the redirect message does not exceed the
+--                      minimum MTU required to support IPv6 as specified
+--                      in [IPv6].
+--
+--    Description
+--                      The Redirected Header option is used in Redirect
+--                      messages and contains all or part of the packet
+--                      that is being redirected.
+--
+--                      This option MUST be silently ignored for other
+--                      Neighbor Discovery messages.
+--
+-- 4.6.4.  MTU
+--
+--        0                   1                   2                   3
+--        0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1
+--       +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+--       |     Type      |    Length     |           Reserved            |
+--       +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+--       |                              MTU                              |
+--       +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+--
+--    Fields:
+--
+--       Type           5
+--
+--       Length         1
+--
+--       Reserved       This field is unused.  It MUST be initialized to
+--                      zero by the sender and MUST be ignored by the
+--                      receiver.
+--
+--       MTU            32-bit unsigned integer.  The recommended MTU for
+--                      the link.
+--
+--    Description
+--                      The MTU option is used in Router Advertisement
+--                      messages to ensure that all nodes on a link use the
+--                      same MTU value in those cases where the link MTU is
+--                      not well known.
+--
+--                      This option MUST be silently ignored for other
+--                      Neighbor Discovery messages.
+--
+--                      In configurations in which heterogeneous
+--                      technologies are bridged together, the maximum
+--                      supported MTU may differ from one segment to
+--                      another.  If the bridges do not generate ICMP
+--                      Packet Too Big messages, communicating nodes will
+--                      be unable to use Path MTU to dynamically determine
+--                      the appropriate MTU on a per-neighbor basis.  In
+--                      such cases, routers can be configured to use the
+--                      MTU option to specify the maximum MTU value that is
+--                      supported by all segments.
+--
+
+
 /-! ### Options (section 4.6) -/
 
 /-- An option as framed: Type, Length in units of 8 octets (including the
@@ -959,7 +1661,7 @@ def scanOptions (b : Bytes) : List RawOption × Option OptionError :=
   (scanOptionsAux b.length b).1
 
 /-- Cost of this scanner, including its single initial length traversal.
-This is a traversal measure, not a claim about translated Rust instructions. -/
+This is a traversal measure of this scanner. -/
 def scanOptionsWork (b : Bytes) : Nat := b.length + (scanOptionsAux b.length b).2
 
 /-- The linear scanner implements the same RFC framing rule, including
@@ -1135,6 +1837,463 @@ def Kind.uses : Kind → List Nat
   | .neighborAdvertisement => [optTargetLinkAddr]
   | .redirect => [optTargetLinkAddr, optRedirectedHeader]
 
+-- RFC 4861 sections 4 to 4.5, verbatim:
+--
+-- 4.  Message Formats
+--
+--    This section introduces message formats for all messages used in this
+--    specification.
+--
+-- 4.1.  Router Solicitation Message Format
+--
+--    Hosts send Router Solicitations in order to prompt routers to
+--    generate Router Advertisements quickly.
+--
+--       0                   1                   2                   3
+--       0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1
+--      +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+--      |     Type      |     Code      |          Checksum             |
+--      +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+--      |                            Reserved                           |
+--      +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+--      |   Options ...
+--      +-+-+-+-+-+-+-+-+-+-+-+-
+--
+--    IP Fields:
+--
+--       Source Address
+--                      An IP address assigned to the sending interface, or
+--                      the unspecified address if no address is assigned
+--                      to the sending interface.
+--
+--       Destination Address
+--                      Typically the all-routers multicast address.
+--
+--       Hop Limit      255
+--
+--    ICMP Fields:
+--
+--       Type           133
+--
+--       Code           0
+--
+--       Checksum       The ICMP checksum.  See [ICMPv6].
+--
+--       Reserved       This field is unused.  It MUST be initialized to
+--                      zero by the sender and MUST be ignored by the
+--                      receiver.
+--    Valid Options:
+--
+--       Source link-layer address The link-layer address of the sender, if
+--                      known.  MUST NOT be included if the Source Address
+--                      is the unspecified address.  Otherwise, it SHOULD
+--                      be included on link layers that have addresses.
+--
+--       Future versions of this protocol may define new option types.
+--       Receivers MUST silently ignore any options they do not recognize
+--       and continue processing the message.
+--
+-- 4.2.  Router Advertisement Message Format
+--
+--    Routers send out Router Advertisement messages periodically, or in
+--    response to Router Solicitations.
+--
+--       0                   1                   2                   3
+--       0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1
+--      +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+--      |     Type      |     Code      |          Checksum             |
+--      +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+--      | Cur Hop Limit |M|O|  Reserved |       Router Lifetime         |
+--      +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+--      |                         Reachable Time                        |
+--      +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+--      |                          Retrans Timer                        |
+--      +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+--      |   Options ...
+--      +-+-+-+-+-+-+-+-+-+-+-+-
+--
+--    IP Fields:
+--
+--       Source Address
+--                      MUST be the link-local address assigned to the
+--                      interface from which this message is sent.
+--
+--       Destination Address
+--                      Typically the Source Address of an invoking Router
+--                      Solicitation or the all-nodes multicast address.
+--
+--       Hop Limit      255
+--
+--    ICMP Fields:
+--
+--       Type           134
+--
+--       Code           0
+--
+--       Checksum       The ICMP checksum.  See [ICMPv6].
+--
+--       Cur Hop Limit  8-bit unsigned integer.  The default value that
+--                      should be placed in the Hop Count field of the IP
+--                      header for outgoing IP packets.  A value of zero
+--                      means unspecified (by this router).
+--
+--       M              1-bit "Managed address configuration" flag.  When
+--                      set, it indicates that addresses are available via
+--                      Dynamic Host Configuration Protocol [DHCPv6].
+--
+--                      If the M flag is set, the O flag is redundant and
+--                      can be ignored because DHCPv6 will return all
+--                      available configuration information.
+--
+--       O              1-bit "Other configuration" flag.  When set, it
+--                      indicates that other configuration information is
+--                      available via DHCPv6.  Examples of such information
+--                      are DNS-related information or information on other
+--                      servers within the network.
+--
+--         Note: If neither M nor O flags are set, this indicates that no
+--         information is available via DHCPv6.
+--
+--       Reserved       A 6-bit unused field.  It MUST be initialized to
+--                      zero by the sender and MUST be ignored by the
+--                      receiver.
+--
+--       Router Lifetime
+--                      16-bit unsigned integer.  The lifetime associated
+--                      with the default router in units of seconds.  The
+--                      field can contain values up to 65535 and receivers
+--                      should handle any value, while the sending rules in
+--                      Section 6 limit the lifetime to 9000 seconds.  A
+--                      Lifetime of 0 indicates that the router is not a
+--                      default router and SHOULD NOT appear on the default
+--
+--                      router list.  The Router Lifetime applies only to
+--                      the router's usefulness as a default router; it
+--                      does not apply to information contained in other
+--                      message fields or options.  Options that need time
+--                      limits for their information include their own
+--                      lifetime fields.
+--
+--       Reachable Time 32-bit unsigned integer.  The time, in
+--                      milliseconds, that a node assumes a neighbor is
+--                      reachable after having received a reachability
+--                      confirmation.  Used by the Neighbor Unreachability
+--                      Detection algorithm (see Section 7.3).  A value of
+--                      zero means unspecified (by this router).
+--
+--       Retrans Timer  32-bit unsigned integer.  The time, in
+--                      milliseconds, between retransmitted Neighbor
+--                      Solicitation messages.  Used by address resolution
+--                      and the Neighbor Unreachability Detection algorithm
+--                      (see Sections 7.2 and 7.3).  A value of zero means
+--                      unspecified (by this router).
+--
+--    Possible options:
+--
+--       Source link-layer address
+--                      The link-layer address of the interface from which
+--                      the Router Advertisement is sent.  Only used on
+--                      link layers that have addresses.  A router MAY omit
+--                      this option in order to enable inbound load sharing
+--                      across multiple link-layer addresses.
+--
+--       MTU            SHOULD be sent on links that have a variable MTU
+--                      (as specified in the document that describes how to
+--                      run IP over the particular link type).  MAY be sent
+--                      on other links.
+--
+--       Prefix Information
+--                      These options specify the prefixes that are on-link
+--                      and/or are used for stateless address
+--                      autoconfiguration.  A router SHOULD include all its
+--                      on-link prefixes (except the link-local prefix) so
+--                      that multihomed hosts have complete prefix
+--                      information about on-link destinations for the
+--                      links to which they attach.  If complete
+--                      information is lacking, a host with multiple
+--                      interfaces may not be able to choose the correct
+--                      outgoing interface when sending traffic to its
+--                      neighbors.
+--
+--       Future versions of this protocol may define new option types.
+--       Receivers MUST silently ignore any options they do not recognize
+--       and continue processing the message.
+--
+-- 4.3.  Neighbor Solicitation Message Format
+--
+--    Nodes send Neighbor Solicitations to request the link-layer address
+--    of a target node while also providing their own link-layer address to
+--    the target.  Neighbor Solicitations are multicast when the node needs
+--    to resolve an address and unicast when the node seeks to verify the
+--    reachability of a neighbor.
+--
+--       0                   1                   2                   3
+--       0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1
+--      +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+--      |     Type      |     Code      |          Checksum             |
+--      +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+--      |                           Reserved                            |
+--      +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+--      |                                                               |
+--      +                                                               +
+--      |                                                               |
+--      +                       Target Address                          +
+--      |                                                               |
+--      +                                                               +
+--      |                                                               |
+--      +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+--      |   Options ...
+--      +-+-+-+-+-+-+-+-+-+-+-+-
+--
+--     IP Fields:
+--
+--       Source Address
+--                      Either an address assigned to the interface from
+--                      which this message is sent or (if Duplicate Address
+--                      Detection is in progress [ADDRCONF]) the
+--                      unspecified address.
+--       Destination Address
+--                      Either the solicited-node multicast address
+--                      corresponding to the target address, or the target
+--                      address.
+--       Hop Limit      255
+--
+--    ICMP Fields:
+--
+--       Type           135
+--
+--       Code           0
+--
+--       Checksum       The ICMP checksum.  See [ICMPv6].
+--
+--       Reserved       This field is unused.  It MUST be initialized to
+--                      zero by the sender and MUST be ignored by the
+--                      receiver.
+--
+--       Target Address The IP address of the target of the solicitation.
+--                      It MUST NOT be a multicast address.
+--
+--    Possible options:
+--
+--       Source link-layer address
+--                      The link-layer address for the sender.  MUST NOT be
+--                      included when the source IP address is the
+--                      unspecified address.  Otherwise, on link layers
+--                      that have addresses this option MUST be included in
+--                      multicast solicitations and SHOULD be included in
+--                      unicast solicitations.
+--
+--       Future versions of this protocol may define new option types.
+--       Receivers MUST silently ignore any options they do not recognize
+--       and continue processing the message.
+--
+-- 4.4.  Neighbor Advertisement Message Format
+--
+--    A node sends Neighbor Advertisements in response to Neighbor
+--    Solicitations and sends unsolicited Neighbor Advertisements in order
+--    to (unreliably) propagate new information quickly.
+--
+--        0                   1                   2                   3
+--        0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1
+--       +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+--       |     Type      |     Code      |          Checksum             |
+--       +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+--       |R|S|O|                     Reserved                            |
+--       +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+--       |                                                               |
+--       +                                                               +
+--       |                                                               |
+--       +                       Target Address                          +
+--       |                                                               |
+--       +                                                               +
+--       |                                                               |
+--       +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+--       |   Options ...
+--       +-+-+-+-+-+-+-+-+-+-+-+-
+--
+--    IP Fields:
+--
+--       Source Address
+--                      An address assigned to the interface from which the
+--                      advertisement is sent.
+--       Destination Address
+--                      For solicited advertisements, the Source Address of
+--                      an invoking Neighbor Solicitation or, if the
+--                      solicitation's Source Address is the unspecified
+--                      address, the all-nodes multicast address.
+--
+--                      For unsolicited advertisements typically the all-
+--                      nodes multicast address.
+--
+--       Hop Limit      255
+--
+--    ICMP Fields:
+--
+--       Type           136
+--
+--       Code           0
+--
+--       Checksum       The ICMP checksum.  See [ICMPv6].
+--
+--       R              Router flag.  When set, the R-bit indicates that
+--                      the sender is a router.  The R-bit is used by
+--                      Neighbor Unreachability Detection to detect a
+--                      router that changes to a host.
+--
+--       S              Solicited flag.  When set, the S-bit indicates that
+--                      the advertisement was sent in response to a
+--                      Neighbor Solicitation from the Destination address.
+--                      The S-bit is used as a reachability confirmation
+--                      for Neighbor Unreachability Detection.  It MUST NOT
+--                      be set in multicast advertisements or in
+--                      unsolicited unicast advertisements.
+--
+--       O              Override flag.  When set, the O-bit indicates that
+--                      the advertisement should override an existing cache
+--                      entry and update the cached link-layer address.
+--                      When it is not set the advertisement will not
+--                      update a cached link-layer address though it will
+--                      update an existing Neighbor Cache entry for which
+--                      no link-layer address is known.  It SHOULD NOT be
+--                      set in solicited advertisements for anycast
+--                      addresses and in solicited proxy advertisements.
+--                      It SHOULD be set in other solicited advertisements
+--                      and in unsolicited advertisements.
+--
+--       Reserved       29-bit unused field.  It MUST be initialized to
+--                      zero by the sender and MUST be ignored by the
+--                      receiver.
+--
+--       Target Address
+--                      For solicited advertisements, the Target Address
+--                      field in the Neighbor Solicitation message that
+--                      prompted this advertisement.  For an unsolicited
+--                      advertisement, the address whose link-layer address
+--                      has changed.  The Target Address MUST NOT be a
+--                      multicast address.
+--
+--    Possible options:
+--
+--       Target link-layer address
+--                      The link-layer address for the target, i.e., the
+--                      sender of the advertisement.  This option MUST be
+--                      included on link layers that have addresses when
+--                      responding to multicast solicitations.  When
+--                      responding to a unicast Neighbor Solicitation this
+--                      option SHOULD be included.
+--
+--                      The option MUST be included for multicast
+--                      solicitations in order to avoid infinite Neighbor
+--                      Solicitation "recursion" when the peer node does
+--                      not have a cache entry to return a Neighbor
+--                      Advertisements message.  When responding to unicast
+--                      solicitations, the option can be omitted since the
+--                      sender of the solicitation has the correct link-
+--                      layer address; otherwise, it would not be able to
+--                      send the unicast solicitation in the first place.
+--                      However, including the link-layer address in this
+--                      case adds little overhead and eliminates a
+--                      potential race condition where the sender deletes
+--                      the cached link-layer address prior to receiving a
+--                      response to a previous solicitation.
+--
+--       Future versions of this protocol may define new option types.
+--       Receivers MUST silently ignore any options they do not recognize
+--       and continue processing the message.
+--
+-- 4.5.  Redirect Message Format
+--
+--    Routers send Redirect packets to inform a host of a better first-hop
+--    node on the path to a destination.  Hosts can be redirected to a
+--    better first-hop router but can also be informed by a redirect that
+--    the destination is in fact a neighbor.  The latter is accomplished by
+--    setting the ICMP Target Address equal to the ICMP Destination
+--    Address.
+--
+--        0                   1                   2                   3
+--        0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1
+--       +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+--       |     Type      |     Code      |          Checksum             |
+--       +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+--       |                           Reserved                            |
+--       +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+--       |                                                               |
+--       +                                                               +
+--       |                                                               |
+--       +                       Target Address                          +
+--       |                                                               |
+--       +                                                               +
+--       |                                                               |
+--       +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+--       |                                                               |
+--       +                                                               +
+--       |                                                               |
+--       +                     Destination Address                       +
+--       |                                                               |
+--       +                                                               +
+--       |                                                               |
+--       +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+--       |   Options ...
+--       +-+-+-+-+-+-+-+-+-+-+-+-
+--
+--    IP Fields:
+--
+--       Source Address
+--                      MUST be the link-local address assigned to the
+--                      interface from which this message is sent.
+--
+--      Destination Address
+--                      The Source Address of the packet that triggered the
+--                      redirect.
+--
+--       Hop Limit      255
+--
+--    ICMP Fields:
+--
+--       Type           137
+--
+--       Code           0
+--
+--       Checksum       The ICMP checksum.  See [ICMPv6].
+--
+--       Reserved       This field is unused.  It MUST be initialized to
+--                      zero by the sender and MUST be ignored by the
+--                      receiver.
+--
+--       Target Address
+--                      An IP address that is a better first hop to use for
+--                      the ICMP Destination Address.  When the target is
+--                      the actual endpoint of communication, i.e., the
+--                      destination is a neighbor, the Target Address field
+--                      MUST contain the same value as the ICMP Destination
+--                      Address field.  Otherwise, the target is a better
+--                      first-hop router and the Target Address MUST be the
+--                      router's link-local address so that hosts can
+--                      uniquely identify routers.
+--
+--       Destination Address
+--                      The IP address of the destination that is
+--                      redirected to the target.
+--
+--    Possible options:
+--
+--       Target link-layer address
+--                      The link-layer address for the target.  It SHOULD
+--                      be included (if known).  Note that on NBMA links,
+--                      hosts may rely on the presence of the Target Link-
+--                      Layer Address option in Redirect messages as the
+--                      means for determining the link-layer addresses of
+--                      neighbors.  In such cases, the option MUST be
+--                      included in Redirect messages.
+--
+--       Redirected Header
+--                      As much as possible of the IP packet that triggered
+--                      the sending of the Redirect without making the
+--                      redirect packet exceed the minimum MTU specified in
+--                      [IPv6].
+--
+
+
 /-! ### Messages (sections 4.1 to 4.5) -/
 
 /-- The fixed part of each message, with its meaning. Reserved fields are
@@ -1181,6 +2340,104 @@ def bodyOf (k : Kind) (b : Bytes) : Body :=
       (ip6At b 8)
   | .redirect => .redirect (ip6At b 8) (ip6At b 24)
 
+-- RFC 4443 section 2.3, verbatim:
+--
+-- 2.3.  Message Checksum Calculation
+--
+--    The checksum is the 16-bit one's complement of the one's complement
+--    sum of the entire ICMPv6 message, starting with the ICMPv6 message
+--    type field, and prepended with a "pseudo-header" of IPv6 header
+--    fields, as specified in [IPv6, Section 8.1].  The Next Header value
+--    used in the pseudo-header is 58.  (The inclusion of a pseudo-header
+--    in the ICMPv6 checksum is a change from IPv4; see [IPv6] for the
+--    rationale for this change.)
+--
+--    For computing the checksum, the checksum field is first set to zero.
+--
+
+-- RFC 8200 section 8.1, verbatim:
+--
+-- 8.1.  Upper-Layer Checksums
+--
+--    Any transport or other upper-layer protocol that includes the
+--    addresses from the IP header in its checksum computation must be
+--    modified for use over IPv6, to include the 128-bit IPv6 addresses
+--    instead of 32-bit IPv4 addresses.  In particular, the following
+--    illustration shows the TCP and UDP "pseudo-header" for IPv6:
+--
+--    +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+--    |                                                               |
+--    +                                                               +
+--    |                                                               |
+--    +                         Source Address                        +
+--    |                                                               |
+--    +                                                               +
+--    |                                                               |
+--    +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+--    |                                                               |
+--    +                                                               +
+--    |                                                               |
+--    +                      Destination Address                      +
+--    |                                                               |
+--    +                                                               +
+--    |                                                               |
+--    +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+--    |                   Upper-Layer Packet Length                   |
+--    +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+--    |                      zero                     |  Next Header  |
+--    +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+--
+--       o  If the IPv6 packet contains a Routing header, the Destination
+--          Address used in the pseudo-header is that of the final
+--          destination.  At the originating node, that address will be in
+--          the last element of the Routing header; at the recipient(s),
+--          that address will be in the Destination Address field of the
+--          IPv6 header.
+--
+--       o  The Next Header value in the pseudo-header identifies the
+--          upper-layer protocol (e.g., 6 for TCP or 17 for UDP).  It will
+--          differ from the Next Header value in the IPv6 header if there
+--          are extension headers between the IPv6 header and the upper-
+--          layer header.
+--
+--       o  The Upper-Layer Packet Length in the pseudo-header is the
+--          length of the upper-layer header and data (e.g., TCP header
+--          plus TCP data).  Some upper-layer protocols carry their own
+--          length information (e.g., the Length field in the UDP header);
+--          for such protocols, that is the length used in the pseudo-
+--          header.  Other protocols (such as TCP) do not carry their own
+--          length information, in which case the length used in the
+--          pseudo-header is the Payload Length from the IPv6 header, minus
+--          the length of any extension headers present between the IPv6
+--          header and the upper-layer header.
+--
+--       o  Unlike IPv4, the default behavior when UDP packets are
+--          originated by an IPv6 node is that the UDP checksum is not
+--          optional.  That is, whenever originating a UDP packet, an IPv6
+--          node must compute a UDP checksum over the packet and the
+--          pseudo-header, and, if that computation yields a result of
+--          zero, it must be changed to hex FFFF for placement in the UDP
+--          header.  IPv6 receivers must discard UDP packets containing a
+--          zero checksum and should log the error.
+--
+--       o  As an exception to the default behavior, protocols that use UDP
+--          as a tunnel encapsulation may enable zero-checksum mode for a
+--          specific port (or set of ports) for sending and/or receiving.
+--          Any node implementing zero-checksum mode must follow the
+--          requirements specified in "Applicability Statement for the Use
+--          of IPv6 UDP Datagrams with Zero Checksums" [RFC6936].
+--
+--    The IPv6 version of ICMP [RFC4443] includes the above pseudo-header
+--    in its checksum computation; this is a change from the IPv4 version
+--    of ICMP, which does not include a pseudo-header in its checksum.  The
+--    reason for the change is to protect ICMP from misdelivery or
+--    corruption of those fields of the IPv6 header on which it depends,
+--    which, unlike IPv4, are not covered by an internet-layer checksum.
+--    The Next Header field in the pseudo-header for ICMP contains the
+--    value 58, which identifies the IPv6 version of ICMP.
+--
+
+
 /-! ### The ICMPv6 checksum (RFC 4443 section 2.3, RFC 8200 section 8.1) -/
 
 /-- The one's complement sum of the 16-bit words (RFC 1071, `Wire.onesSum`). -/
@@ -1226,6 +2483,521 @@ With extensions, the validated Routing header may name a final destination
 different from the current IPv6 header destination. -/
 def IpFields.pseudoDestination (ip : IpFields) : Ip6 :=
   if ip.extensionHeaders.isEmpty then ip.dst else ip.checksumDestination.getD ip.dst
+
+-- RFC 8200 sections 4 and 4.1, verbatim:
+--
+-- 4.  IPv6 Extension Headers
+--
+--    In IPv6, optional internet-layer information is encoded in separate
+--    headers that may be placed between the IPv6 header and the upper-
+--    layer header in a packet.  There is a small number of such extension
+--    headers, each one identified by a distinct Next Header value.
+--
+--    Extension headers are numbered from IANA IP Protocol Numbers
+--    [IANA-PN], the same values used for IPv4 and IPv6.  When processing a
+--    sequence of Next Header values in a packet, the first one that is not
+--    an extension header [IANA-EH] indicates that the next item in the
+--    packet is the corresponding upper-layer header.  A special "No Next
+--    Header" value is used if there is no upper-layer header.
+--
+--    As illustrated in these examples, an IPv6 packet may carry zero, one,
+--    or more extension headers, each identified by the Next Header field
+--    of the preceding header:
+--
+--    +---------------+------------------------
+--    |  IPv6 header  | TCP header + data
+--    |               |
+--    | Next Header = |
+--    |      TCP      |
+--    +---------------+------------------------
+--
+--    +---------------+----------------+------------------------
+--    |  IPv6 header  | Routing header | TCP header + data
+--    |               |                |
+--    | Next Header = |  Next Header = |
+--    |    Routing    |      TCP       |
+--    +---------------+----------------+------------------------
+--
+--    +---------------+----------------+-----------------+-----------------
+--    |  IPv6 header  | Routing header | Fragment header | fragment of TCP
+--    |               |                |                 |  header + data
+--    | Next Header = |  Next Header = |  Next Header =  |
+--    |    Routing    |    Fragment    |       TCP       |
+--    +---------------+----------------+-----------------+-----------------
+--
+--    Extension headers (except for the Hop-by-Hop Options header) are not
+--    processed, inserted, or deleted by any node along a packet's delivery
+--    path, until the packet reaches the node (or each of the set of nodes,
+--    in the case of multicast) identified in the Destination Address field
+--    of the IPv6 header.
+--
+--    The Hop-by-Hop Options header is not inserted or deleted, but may be
+--    examined or processed by any node along a packet's delivery path,
+--    until the packet reaches the node (or each of the set of nodes, in
+--    the case of multicast) identified in the Destination Address field of
+--    the IPv6 header.  The Hop-by-Hop Options header, when present, must
+--    immediately follow the IPv6 header.  Its presence is indicated by the
+--    value zero in the Next Header field of the IPv6 header.
+--
+--    NOTE: While [RFC2460] required that all nodes must examine and
+--    process the Hop-by-Hop Options header, it is now expected that nodes
+--    along a packet's delivery path only examine and process the
+--    Hop-by-Hop Options header if explicitly configured to do so.
+--
+--    At the destination node, normal demultiplexing on the Next Header
+--    field of the IPv6 header invokes the module to process the first
+--    extension header, or the upper-layer header if no extension header is
+--    present.  The contents and semantics of each extension header
+--    determine whether or not to proceed to the next header.  Therefore,
+--    extension headers must be processed strictly in the order they appear
+--    in the packet; a receiver must not, for example, scan through a
+--    packet looking for a particular kind of extension header and process
+--    that header prior to processing all preceding ones.
+--
+--    If, as a result of processing a header, the destination node is
+--    required to proceed to the next header but the Next Header value in
+--    the current header is unrecognized by the node, it should discard the
+--    packet and send an ICMP Parameter Problem message to the source of
+--    the packet, with an ICMP Code value of 1 ("unrecognized Next Header
+--    type encountered") and the ICMP Pointer field containing the offset
+--    of the unrecognized value within the original packet.  The same
+--    action should be taken if a node encounters a Next Header value of
+--    zero in any header other than an IPv6 header.
+--
+--    Each extension header is an integer multiple of 8 octets long, in
+--    order to retain 8-octet alignment for subsequent headers.  Multi-
+--    octet fields within each extension header are aligned on their
+--    natural boundaries, i.e., fields of width n octets are placed at an
+--    integer multiple of n octets from the start of the header, for n = 1,
+--    2, 4, or 8.
+--
+--    A full implementation of IPv6 includes implementation of the
+--    following extension headers:
+--
+--       Hop-by-Hop Options
+--       Fragment
+--       Destination Options
+--       Routing
+--       Authentication
+--       Encapsulating Security Payload
+--
+--    The first four are specified in this document; the last two are
+--    specified in [RFC4302] and [RFC4303], respectively.  The current list
+--    of IPv6 extension headers can be found at [IANA-EH].
+--
+-- 4.1.  Extension Header Order
+--
+--    When more than one extension header is used in the same packet, it is
+--    recommended that those headers appear in the following order:
+--
+--       IPv6 header
+--       Hop-by-Hop Options header
+--       Destination Options header (note 1)
+--       Routing header
+--       Fragment header
+--       Authentication header (note 2)
+--       Encapsulating Security Payload header (note 2)
+--       Destination Options header (note 3)
+--       Upper-Layer header
+--
+--       note 1: for options to be processed by the first destination that
+--               appears in the IPv6 Destination Address field plus
+--               subsequent destinations listed in the Routing header.
+--
+--       note 2: additional recommendations regarding the relative order of
+--               the Authentication and Encapsulating Security Payload
+--               headers are given in [RFC4303].
+--
+--       note 3: for options to be processed only by the final destination
+--               of the packet.
+--
+--    Each extension header should occur at most once, except for the
+--    Destination Options header, which should occur at most twice (once
+--    before a Routing header and once before the upper-layer header).
+--
+--    If the upper-layer header is another IPv6 header (in the case of IPv6
+--    being tunneled over or encapsulated in IPv6), it may be followed by
+--    its own extension headers, which are separately subject to the same
+--    ordering recommendations.
+--
+--    If and when other extension headers are defined, their ordering
+--    constraints relative to the above listed headers must be specified.
+--
+--    IPv6 nodes must accept and attempt to process extension headers in
+--    any order and occurring any number of times in the same packet,
+--    except for the Hop-by-Hop Options header, which is restricted to
+--    appear immediately after an IPv6 header only.  Nonetheless, it is
+--    strongly advised that sources of IPv6 packets adhere to the above
+--    recommended order until and unless subsequent specifications revise
+--    that recommendation.
+--
+
+-- RFC 8200 section 4.4, verbatim:
+--
+-- 4.4.  Routing Header
+--
+--    The Routing header is used by an IPv6 source to list one or more
+--    intermediate nodes to be "visited" on the way to a packet's
+--    destination.  This function is very similar to IPv4's Loose Source
+--    and Record Route option.  The Routing header is identified by a Next
+--    Header value of 43 in the immediately preceding header and has the
+--    following format:
+--
+--     +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+--     |  Next Header  |  Hdr Ext Len  |  Routing Type | Segments Left |
+--     +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+--     |                                                               |
+--     .                                                               .
+--     .                       type-specific data                      .
+--     .                                                               .
+--     |                                                               |
+--     +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+--
+--       Next Header         8-bit selector.  Identifies the type of header
+--                           immediately following the Routing header.
+--                           Uses the same values as the IPv4 Protocol
+--                           field [IANA-PN].
+--
+--       Hdr Ext Len         8-bit unsigned integer.  Length of the Routing
+--                           header in 8-octet units, not including the
+--                           first 8 octets.
+--
+--       Routing Type        8-bit identifier of a particular Routing
+--                           header variant.
+--
+--       Segments Left       8-bit unsigned integer.  Number of route
+--                           segments remaining, i.e., number of explicitly
+--                           listed intermediate nodes still to be visited
+--                           before reaching the final destination.
+--
+--       type-specific data  Variable-length field, of format determined by
+--                           the Routing Type, and of length such that the
+--                           complete Routing header is an integer multiple
+--                           of 8 octets long.
+--
+--    If, while processing a received packet, a node encounters a Routing
+--    header with an unrecognized Routing Type value, the required behavior
+--    of the node depends on the value of the Segments Left field, as
+--    follows:
+--
+--       If Segments Left is zero, the node must ignore the Routing header
+--       and proceed to process the next header in the packet, whose type
+--       is identified by the Next Header field in the Routing header.
+--
+--       If Segments Left is non-zero, the node must discard the packet and
+--       send an ICMP Parameter Problem, Code 0, message to the packet's
+--       Source Address, pointing to the unrecognized Routing Type.
+--
+--    If, after processing a Routing header of a received packet, an
+--    intermediate node determines that the packet is to be forwarded onto
+--    a link whose link MTU is less than the size of the packet, the node
+--    must discard the packet and send an ICMP Packet Too Big message to
+--    the packet's Source Address.
+--
+--    The currently defined IPv6 Routing Headers and their status can be
+--    found at [IANA-RH].  Allocation guidelines for IPv6 Routing Headers
+--    can be found in [RFC5871].
+--
+
+-- RFC 8200 section 4.7, verbatim:
+--
+-- 4.7.  No Next Header
+--
+--    The value 59 in the Next Header field of an IPv6 header or any
+--    extension header indicates that there is nothing following that
+--    header.  If the Payload Length field of the IPv6 header indicates the
+--    presence of octets past the end of a header whose Next Header field
+--    contains 59, those octets must be ignored and passed on unchanged if
+--    the packet is forwarded.
+--
+
+-- RFC 6980 section 5, verbatim:
+--
+-- 5.  Specification
+--
+--    Nodes MUST NOT employ IPv6 fragmentation for sending any of the
+--    following Neighbor Discovery and SEcure Neighbor Discovery messages:
+--
+--    o  Neighbor Solicitation
+--
+--    o  Neighbor Advertisement
+--
+--    o  Router Solicitation
+--
+--    o  Router Advertisement
+--
+--    o  Redirect
+--
+--    o  Certification Path Solicitation
+--
+--    Nodes SHOULD NOT employ IPv6 fragmentation for sending the following
+--    messages (see Section 6.4.2 of [RFC3971]):
+--
+--    o  Certification Path Advertisement
+--
+--    Nodes MUST silently ignore the following Neighbor Discovery and
+--    SEcure Neighbor Discovery messages if the packets carrying them
+--    include an IPv6 Fragmentation Header:
+--
+--    o  Neighbor Solicitation
+--
+--    o  Neighbor Advertisement
+--
+--    o  Router Solicitation
+--
+--    o  Router Advertisement
+--
+--    o  Redirect
+--
+--    o  Certification Path Solicitation
+--
+--    Nodes SHOULD normally process the following messages when the packets
+--    carrying them include an IPv6 Fragmentation Header:
+--
+--    o  Certification Path Advertisement
+--
+--    SEND nodes SHOULD NOT employ keys that would result in fragmented CPA
+--    messages.
+--
+
+-- RFC 5095 section 3, verbatim:
+--
+-- 3.  Deprecation of RH0
+--
+--    An IPv6 node that receives a packet with a destination address
+--    assigned to it and that contains an RH0 extension header MUST NOT
+--    execute the algorithm specified in the latter part of Section 4.4 of
+--    [RFC2460] for RH0.  Instead, such packets MUST be processed according
+--    to the behaviour specified in Section 4.4 of [RFC2460] for a datagram
+--    that includes an unrecognised Routing Type value, namely:
+--
+--       If Segments Left is zero, the node must ignore the Routing header
+--       and proceed to process the next header in the packet, whose type
+--       is identified by the Next Header field in the Routing header.
+--
+--       If Segments Left is non-zero, the node must discard the packet and
+--       send an ICMP Parameter Problem, Code 0, message to the packet's
+--       Source Address, pointing to the unrecognized Routing Type.
+--
+--    IPv6 implementations are no longer required to implement RH0 in any
+--    way.
+--
+
+-- RFC 4302 section 3.4.4, verbatim:
+--
+-- 3.4.4.  Integrity Check Value Verification
+--
+--    The receiver computes the ICV over the appropriate fields of the
+--    packet, using the specified integrity algorithm, and verifies that it
+--    is the same as the ICV included in the ICV field of the packet.
+--    Details of the computation are provided below.
+--
+--    If the computed and received ICVs match, then the datagram is valid,
+--    and it is accepted.  If the test fails, then the receiver MUST
+--    discard the received IP datagram as invalid.  This is an auditable
+--    event.  The audit log entry SHOULD include the SPI value, date/time
+--    received, Source Address, Destination Address, and (in IPv6) the Flow
+--    ID.
+--
+--    Implementation Note:
+--
+--       Implementations can use any set of steps that results in the same
+--       result as the following set of steps.  Begin by saving the ICV
+--       value and replacing it (but not any ICV field padding) with zero.
+--       Zero all other fields that may have been modified during transit.
+--       (See Section 3.3.3.1, "Handling Mutable Fields", for a discussion
+--       of which fields are zeroed before performing the ICV calculation.)
+--
+--       If the ESN option is elected for this SA, append the high-order 32
+--       bits of the ESN after the end of the packet.  Check the overall
+--       length of the packet (as described above), and if it requires
+--       implicit padding based on the requirements of the integrity
+--       algorithm, append zero-filled bytes to the end of the packet
+--       (after the ESN if present) as required.  Perform the ICV
+--       computation and compare the result with the saved value, using the
+--       comparison rules defined by the algorithm specification.  (For
+--       example, if a digital signature and one-way hash are used for the
+--       ICV computation, the matching process is more complex.)
+--
+
+-- RFC 4303 section 3.4.4, verbatim:
+--
+-- 3.4.4.  Integrity Check Value Verification
+--
+--    As with outbound processing, there are several options for inbound
+--    processing, based on features of the algorithms employed.
+--
+-- 3.4.4.1.  Separate Confidentiality and Integrity Algorithms
+--
+--    If separate confidentiality and integrity algorithms are employed
+--    processing proceeds as follows:
+--
+--          1. If integrity has been selected, the receiver computes the
+--             ICV over the ESP packet minus the ICV, using the specified
+--             integrity algorithm and verifies that it is the same as the
+--             ICV carried in the packet.  Details of the computation are
+--             provided below.
+--
+--             If the computed and received ICVs match, then the datagram
+--             is valid, and it is accepted.  If the test fails, then the
+--             receiver MUST discard the received IP datagram as invalid;
+--             this is an auditable event.  The log data SHOULD include the
+--             SPI value, date/time received, Source Address, Destination
+--             Address, the Sequence Number, and (for IPv6) the cleartext
+--             Flow ID.
+--
+--             Implementation Note:
+--
+--             Implementations can use any set of steps that results in the
+--             same result as the following set of steps.  Begin by
+--             removing and saving the ICV field.  Next check the overall
+--             length of the ESP packet minus the ICV field.  If implicit
+--             padding is required, based on the block size of the
+--             integrity algorithm, append zero-filled bytes to the end of
+--             the ESP packet directly after the Next Header field, or
+--             after the high-order 32 bits of the sequence number if ESN
+--             is selected.  Perform the ICV computation and compare the
+--             result with the saved value, using the comparison rules
+--             defined by the algorithm specification.
+--
+--          2. The receiver decrypts the ESP Payload Data, Padding, Pad
+--             Length, and Next Header using the key, encryption algorithm,
+--             algorithm mode, and cryptographic synchronization data (if
+--             any), indicated by the SA.  As in Section 3.3.2, we speak
+--             here in terms of encryption always being applied because of
+--
+--             the formatting implications.  This is done with the
+--             understanding that "no confidentiality" is offered by using
+--             the NULL encryption algorithm (RFC 2410).
+--
+--                  - If explicit cryptographic synchronization data, e.g.,
+--                    an IV, is indicated, it is taken from the Payload
+--                    field and input to the decryption algorithm as per
+--                    the algorithm specification.
+--
+--                  - If implicit cryptographic synchronization data is
+--                    indicated, a local version of the IV is constructed
+--                    and input to the decryption algorithm as per the
+--                    algorithm specification.
+--
+--          3. The receiver processes any Padding as specified in the
+--             encryption algorithm specification.  If the default padding
+--             scheme (see Section 2.4) has been employed, the receiver
+--             SHOULD inspect the Padding field before removing the padding
+--             prior to passing the decrypted data to the next layer.
+--
+--          4. The receiver checks the Next Header field.  If the value is
+--             "59" (no next header), the (dummy) packet is discarded
+--             without further processing.
+--
+--          5. The receiver reconstructs the original IP datagram from:
+--
+--                  - for transport mode -- outer IP header plus the
+--                    original next layer protocol information in the ESP
+--                    Payload field
+--                  - for tunnel mode -- the entire IP datagram in the ESP
+--                    Payload field.
+--
+--             The exact steps for reconstructing the original datagram
+--             depend on the mode (transport or tunnel) and are described
+--             in the Security Architecture document.  At a minimum, in an
+--             IPv6 context, the receiver SHOULD ensure that the decrypted
+--             data is 8-byte aligned, to facilitate processing by the
+--             protocol identified in the Next Header field.  This
+--             processing "discards" any (optional) TFC padding that has
+--             been added for traffic flow confidentiality.  (If present,
+--             this will have been inserted after the IP datagram (or
+--             transport-layer frame) and before the Padding field (see
+--             Section 2.4).)
+--
+--    If integrity checking and encryption are performed in parallel,
+--    integrity checking MUST be completed before the decrypted packet is
+--    passed on for further processing.  This order of processing
+--    facilitates rapid detection and rejection of replayed or bogus
+--
+--    packets by the receiver, prior to decrypting the packet, hence
+--    potentially reducing the impact of denial of service attacks.
+--
+--    Note: If the receiver performs decryption in parallel with integrity
+--    checking, care must be taken to avoid possible race conditions with
+--    regard to packet access and extraction of the decrypted packet.
+--
+-- 3.4.4.2.  Combined Confidentiality and Integrity Algorithms
+--
+--    If a combined confidentiality and integrity algorithm is employed,
+--    then the receiver proceeds as follows:
+--
+--          1. Decrypts and integrity checks the ESP Payload Data, Padding,
+--             Pad Length, and Next Header, using the key, algorithm,
+--             algorithm mode, and cryptographic synchronization data (if
+--             any), indicated by the SA.  The SPI from the ESP header, and
+--             the (receiver) packet counter value (adjusted as required
+--             from the processing described in Section 3.4.3) are inputs
+--             to this algorithm, as they are required for the integrity
+--             check.
+--
+--                  - If explicit cryptographic synchronization data, e.g.,
+--                    an IV, is indicated, it is taken from the Payload
+--                    field and input to the decryption algorithm as per
+--                    the algorithm specification.
+--
+--                  - If implicit cryptographic synchronization data, e.g.,
+--                    an IV, is indicated, a local version of the IV is
+--                    constructed and input to the decryption algorithm as
+--                    per the algorithm specification.
+--
+--          2. If the integrity check performed by the combined mode
+--             algorithm fails, the receiver MUST discard the received IP
+--             datagram as invalid; this is an auditable event.  The log
+--             data SHOULD include the SPI value, date/time received,
+--             Source Address, Destination Address, the Sequence Number,
+--             and (in IPv6) the cleartext Flow ID.
+--
+--          3. Process any Padding as specified in the encryption algorithm
+--             specification, if the algorithm has not already done so.
+--
+--          4. The receiver checks the Next Header field.  If the value is
+--             "59" (no next header), the (dummy) packet is discarded
+--             without further processing.
+--
+--          5. Extract the original IP datagram (tunnel mode) or
+--             transport-layer frame (transport mode) from the ESP Payload
+--             Data field.  This implicitly discards any (optional) padding
+--
+--             that has been added for traffic flow confidentiality.  (If
+--             present, the TFC padding will have been inserted after the
+--             IP payload and before the Padding field (see Section 2.4).)
+--
+
+-- RFC 4861 section 11.2, verbatim:
+--
+-- 11.2.  Securing Neighbor Discovery Messages
+--
+--    The protocol reduces the exposure to the above threats in the absence
+--    of authentication by ignoring ND packets received from off-link
+--    senders.  The Hop Limit field of all received packets is verified to
+--    contain 255, the maximum legal value.  Because routers decrement the
+--    Hop Limit on all packets they forward, received packets containing a
+--    Hop Limit of 255 must have originated from a neighbor.
+--
+--    Cryptographic security mechanisms for Neighbor Discovery are outside
+--    the scope of this document and are defined in [SEND].  Alternatively,
+--    IPsec can be used for IP layer authentication [IPv6-SA].  The use of
+--    the Internet Key Exchange (IKE) is not suited for creating dynamic
+--    security associations that can be used to secure address resolution
+--    or neighbor solicitation messages as documented in [ICMPIKE].
+--
+--    In some cases, it may be acceptable to use statically configured
+--    security associations with either [IPv6-AUTH] or [IPv6-ESP] to secure
+--    Neighbor Discovery messages.  However, it is important to note that
+--    statically configured security associations are not scalable
+--    (especially when considering multicast links) and are therefore
+--    limited to small networks with known hosts.  In any case, if either
+--    [IPv6-AUTH] or [IPv6-ESP] is used, ND packets MUST be verified for
+--    the purpose of authentication.  Packets that fail authentication
+--    checks MUST be silently discarded.
+--
+
 
 /-! ### IPv6 byte composition
 
@@ -1392,6 +3164,238 @@ def checksumFor (ip : IpFields) (icmp : Bytes) : Nat :=
   let zeroed := icmp.take 2 ++ [0, 0] ++ icmp.drop 4
   0xFFFF - onesSum (pseudoHeader ip.src ip.pseudoDestination icmp.length ++ zeroed)
 
+-- RFC 4861 sections 6.1.1 and 6.1.2, verbatim:
+--
+-- 6.1.1.  Validation of Router Solicitation Messages
+--
+--    Hosts MUST silently discard any received Router Solicitation
+--    Messages.
+--
+--    A router MUST silently discard any received Router Solicitation
+--    messages that do not satisfy all of the following validity checks:
+--
+--       - The IP Hop Limit field has a value of 255, i.e., the packet
+--         could not possibly have been forwarded by a router.
+--
+--       - ICMP Checksum is valid.
+--
+--       - ICMP Code is 0.
+--
+--       - ICMP length (derived from the IP length) is 8 or more octets.
+--
+--       - All included options have a length that is greater than zero.
+--
+--       - If the IP source address is the unspecified address, there is no
+--         source link-layer address option in the message.
+--
+--    The contents of the Reserved field, and of any unrecognized options,
+--    MUST be ignored.  Future, backward-compatible changes to the protocol
+--    may specify the contents of the Reserved field or add new options;
+--    backward-incompatible changes may use different Code values.
+--
+--    The contents of any defined options that are not specified to be used
+--    with Router Solicitation messages MUST be ignored and the packet
+--    processed as normal.  The only defined option that may appear is the
+--    Source Link-Layer Address option.
+--
+--    A solicitation that passes the validity checks is called a "valid
+--    solicitation".
+--
+-- 6.1.2.  Validation of Router Advertisement Messages
+--
+--    A node MUST silently discard any received Router Advertisement
+--    messages that do not satisfy all of the following validity checks:
+--
+--       - IP Source Address is a link-local address.  Routers must use
+--         their link-local address as the source for Router Advertisement
+--         and Redirect messages so that hosts can uniquely identify
+--         routers.
+--
+--       - The IP Hop Limit field has a value of 255, i.e., the packet
+--         could not possibly have been forwarded by a router.
+--
+--       - ICMP Checksum is valid.
+--
+--       - ICMP Code is 0.
+--
+--       - ICMP length (derived from the IP length) is 16 or more octets.
+--
+--       - All included options have a length that is greater than zero.
+--
+--    The contents of the Reserved field, and of any unrecognized options,
+--    MUST be ignored.  Future, backward-compatible changes to the protocol
+--    may specify the contents of the Reserved field or add new options;
+--    backward-incompatible changes may use different Code values.
+--
+--    The contents of any defined options that are not specified to be used
+--    with Router Advertisement messages MUST be ignored and the packet
+--    processed as normal.  The only defined options that may appear are
+--    the Source Link-Layer Address, Prefix Information and MTU options.
+--
+--    An advertisement that passes the validity checks is called a "valid
+--    advertisement".
+--
+-- 6.2.  Router Specification
+--
+
+-- RFC 4861 sections 7 and 7.1, verbatim:
+--
+-- 7.  Address Resolution and Neighbor Unreachability Detection
+--
+--    This section describes the functions related to Neighbor Solicitation
+--    and Neighbor Advertisement messages and includes descriptions of
+--    address resolution and the Neighbor Unreachability Detection
+--    algorithm.
+--
+--    Neighbor Solicitation and Advertisement messages are also used for
+--    Duplicate Address Detection as specified by [ADDRCONF].  In
+--    particular, Duplicate Address Detection sends Neighbor Solicitation
+--    messages with an unspecified source address targeting its own
+--    "tentative" address.  Such messages trigger nodes already using the
+--    address to respond with a multicast Neighbor Advertisement indicating
+--    that the address is in use.
+--
+-- 7.1.  Message Validation
+--
+-- 7.1.1.  Validation of Neighbor Solicitations
+--
+--    A node MUST silently discard any received Neighbor Solicitation
+--    messages that do not satisfy all of the following validity checks:
+--
+--       - The IP Hop Limit field has a value of 255, i.e., the packet
+--         could not possibly have been forwarded by a router.
+--
+--       - ICMP Checksum is valid.
+--
+--       - ICMP Code is 0.
+--
+--       - ICMP length (derived from the IP length) is 24 or more octets.
+--
+--       - Target Address is not a multicast address.
+--
+--       - All included options have a length that is greater than zero.
+--
+--       - If the IP source address is the unspecified address, the IP
+--         destination address is a solicited-node multicast address.
+--
+--       - If the IP source address is the unspecified address, there is no
+--         source link-layer address option in the message.
+--
+--    The contents of the Reserved field, and of any unrecognized options,
+--    MUST be ignored.  Future, backward-compatible changes to the protocol
+--    may specify the contents of the Reserved field or add new options;
+--    backward-incompatible changes may use different Code values.
+--
+--    The contents of any defined options that are not specified to be used
+--    with Neighbor Solicitation messages MUST be ignored and the packet
+--    processed as normal.  The only defined option that may appear is the
+--    Source Link-Layer Address option.
+--
+--    A Neighbor Solicitation that passes the validity checks is called a
+--    "valid solicitation".
+--
+-- 7.1.2.  Validation of Neighbor Advertisements
+--
+--    A node MUST silently discard any received Neighbor Advertisement
+--    messages that do not satisfy all of the following validity checks:
+--
+--       - The IP Hop Limit field has a value of 255, i.e., the packet
+--         could not possibly have been forwarded by a router.
+--
+--       - ICMP Checksum is valid.
+--
+--       - ICMP Code is 0.
+--
+--       - ICMP length (derived from the IP length) is 24 or more octets.
+--
+--       - Target Address is not a multicast address.
+--
+--       - If the IP Destination Address is a multicast address the
+--         Solicited flag is zero.
+--
+--       - All included options have a length that is greater than zero.
+--
+--    The contents of the Reserved field, and of any unrecognized options,
+--    MUST be ignored.  Future, backward-compatible changes to the protocol
+--    may specify the contents of the Reserved field or add new options;
+--    backward-incompatible changes may use different Code values.
+--
+--    The contents of any defined options that are not specified to be used
+--    with Neighbor Advertisement messages MUST be ignored and the packet
+--    processed as normal.  The only defined option that may appear is the
+--    Target Link-Layer Address option.
+--
+--    A Neighbor Advertisements that passes the validity checks is called a
+--    "valid advertisement".
+--
+
+-- RFC 4861 section 7.2.3, verbatim:
+--
+-- 7.2.3.  Receipt of Neighbor Solicitations
+--
+--    A valid Neighbor Solicitation that does not meet any of the following
+--    requirements MUST be silently discarded:
+--
+--     - The Target Address is a "valid" unicast or anycast address
+--       assigned to the receiving interface [ADDRCONF],
+--
+--     - The Target Address is a unicast or anycast address for which the
+--       node is offering proxy service, or
+--
+
+-- RFC 4861 section 8.1, verbatim:
+--
+-- 8.1.  Validation of Redirect Messages
+--
+--    A host MUST silently discard any received Redirect message that does
+--    not satisfy all of the following validity checks:
+--
+--       - IP Source Address is a link-local address.  Routers must use
+--         their link-local address as the source for Router Advertisement
+--         and Redirect messages so that hosts can uniquely identify
+--         routers.
+--
+--       - The IP Hop Limit field has a value of 255, i.e., the packet
+--         could not possibly have been forwarded by a router.
+--
+--       - ICMP Checksum is valid.
+--
+--       - ICMP Code is 0.
+--
+--       - ICMP length (derived from the IP length) is 40 or more octets.
+--
+--       - The IP source address of the Redirect is the same as the current
+--         first-hop router for the specified ICMP Destination Address.
+--
+--       - The ICMP Destination Address field in the redirect message does
+--         not contain a multicast address.
+--
+--       - The ICMP Target Address is either a link-local address (when
+--         redirected to a router) or the same as the ICMP Destination
+--         Address (when redirected to the on-link destination).
+--
+--       - All included options have a length that is greater than zero.
+--
+--    The contents of the Reserved field, and of any unrecognized options,
+--    MUST be ignored.  Future, backward-compatible changes to the protocol
+--    may specify the contents of the Reserved field or add new options;
+--    backward-incompatible changes may use different Code values.
+--
+--    The contents of any defined options that are not specified to be used
+--    with Redirect messages MUST be ignored and the packet processed as
+--    normal.  The only defined options that may appear are the Target
+--    Link-Layer Address option and the Redirected Header option.
+--
+--    A host MUST NOT consider a redirect invalid just because the Target
+--    Address of the redirect is not covered under one of the link's
+--    prefixes.  Part of the semantics of the Redirect message is that the
+--    Target Address is on-link.
+--
+--    A redirect that passes the validity checks is called a "valid
+--    redirect".
+--
+
+
 /-! ### Receive validity (sections 6.1, 7.1, 8.1) -/
 
 /-- Reasons a received ND message is silently discarded. -/
@@ -1460,7 +3464,7 @@ structure Receiver where
   /-- The "tentative" addresses of the receiving interface on which
   Duplicate Address Detection is being performed (7.2.3). A Neighbor
   Solicitation for one of them "should be processed as described in
-  [ADDRCONF]", which the ND engine's spec states. -/
+  [ADDRCONF]", which `LinkNdHost` states (`Nd.Host.dadOnNs`). -/
   tentative : Ip6 → Bool
   /-- The manually configured MTU of the receiving Ethernet interface, if
   one is set (RFC 2464 section 2: an MTU option "larger than a manually
@@ -1685,12 +3689,906 @@ def Receives (rx : Receiver) (ip : IpFields) (icmp : Bytes) (out : Outcome) : Pr
             (used.filter fun o => !unusableOnEthernet o && !mustIgnore rx o && !ign o))
       ∨ (bad ∧ out = .discard)
 
+-- RFC 4861 sections 6.2.1 to 6.2.8, verbatim:
+--
+-- 6.2.1.  Router Configuration Variables
+--
+--    A router MUST allow for the following conceptual variables to be
+--    configured by system management.  The specific variable names are
+--    used for demonstration purposes only, and an implementation is not
+--    required to have them, so long as its external behavior is consistent
+--    with that described in this document.  Default values are specified
+--    to simplify configuration in common cases.
+--
+--    The default values for some of the variables listed below may be
+--    overridden by specific documents that describe how IPv6 operates over
+--    different link layers.  This rule simplifies the configuration of
+--    Neighbor Discovery over link types with widely differing performance
+--    characteristics.
+--
+--    For each interface:
+--
+--       IsRouter       A flag indicating whether routing is enabled on
+--                      this interface.  Enabling routing on the interface
+--                      would imply that a router can forward packets to or
+--                      from the interface.
+--
+--                      Default: FALSE
+--
+--       AdvSendAdvertisements
+--                      A flag indicating whether or not the router sends
+--                      periodic Router Advertisements and responds to
+--                      Router Solicitations.
+--
+--                      Default: FALSE
+--
+--                      Note that AdvSendAdvertisements MUST be FALSE by
+--                      default so that a node will not accidentally start
+--                      acting as a router unless it is explicitly
+--                      configured by system management to send Router
+--                      Advertisements.
+--
+--       MaxRtrAdvInterval
+--                      The maximum time allowed between sending
+--                      unsolicited multicast Router Advertisements from
+--                      the interface, in seconds.  MUST be no less than 4
+--                      seconds and no greater than 1800 seconds.
+--
+--                      Default: 600 seconds
+--
+--       MinRtrAdvInterval
+--                      The minimum time allowed between sending
+--                      unsolicited multicast Router Advertisements from
+--                      the interface, in seconds.  MUST be no less than 3
+--                      seconds and no greater than .75 *
+--                      MaxRtrAdvInterval.
+--
+--                      Default: 0.33 * MaxRtrAdvInterval If
+--                      MaxRtrAdvInterval >= 9 seconds; otherwise, the
+--                      Default is MaxRtrAdvInterval.
+--
+--       AdvManagedFlag
+--                      The TRUE/FALSE value to be placed in the "Managed
+--                      address configuration" flag field in the Router
+--                      Advertisement.  See [ADDRCONF].
+--
+--                      Default: FALSE
+--
+--       AdvOtherConfigFlag
+--                      The TRUE/FALSE value to be placed in the "Other
+--                      configuration" flag field in the Router
+--                      Advertisement.  See [ADDRCONF].
+--
+--                      Default: FALSE
+--
+--       AdvLinkMTU     The value to be placed in MTU options sent by the
+--                      router.  A value of zero indicates that no MTU
+--                      options are sent.
+--
+--                      Default: 0
+--
+--       AdvReachableTime
+--                      The value to be placed in the Reachable Time field
+--                      in the Router Advertisement messages sent by the
+--                      router.  The value zero means unspecified (by this
+--                      router).  MUST be no greater than 3,600,000
+--                      milliseconds (1 hour).
+--
+--                      Default: 0
+--
+--       AdvRetransTimer The value to be placed in the Retrans Timer field
+--                      in the Router Advertisement messages sent by the
+--                      router.  The value zero means unspecified (by this
+--                      router).
+--
+--                      Default: 0
+--
+--       AdvCurHopLimit
+--                      The default value to be placed in the Cur Hop Limit
+--                      field in the Router Advertisement messages sent by
+--                      the router.  The value should be set to the current
+--                      diameter of the Internet.  The value zero means
+--                      unspecified (by this router).
+--
+--                      Default:  The value specified in the "Assigned
+--                      Numbers" [ASSIGNED] that was in effect at the time
+--                      of implementation.
+--
+--       AdvDefaultLifetime
+--                      The value to be placed in the Router Lifetime field
+--                      of Router Advertisements sent from the interface,
+--                      in seconds.  MUST be either zero or between
+--                      MaxRtrAdvInterval and 9000 seconds.  A value of
+--                      zero indicates that the router is not to be used as
+--                      a default router.  These limits may be overridden
+--                      by specific documents that describe how IPv6
+--                      operates over different link layers.  For instance,
+--                      in a point-to-point link the peers may have enough
+--                      information about the number and status of devices
+--                      at the other end so that advertisements are needed
+--                      less frequently.
+--
+--                      Default: 3 * MaxRtrAdvInterval
+--
+--       AdvPrefixList
+--                      A list of prefixes to be placed in Prefix
+--                      Information options in Router Advertisement
+--                      messages sent from the interface.
+--
+--                      Default: all prefixes that the router advertises
+--                      via routing protocols as being on-link for the
+--                      interface from which the advertisement is sent.
+--                      The link-local prefix SHOULD NOT be included in the
+--                      list of advertised prefixes.
+--
+--                      Each prefix has an associated:
+--
+--                         AdvValidLifetime
+--                              The value to be placed in the Valid
+--                              Lifetime in the Prefix Information option,
+--                              in seconds.  The designated value of all
+--                              1's (0xffffffff) represents infinity.
+--                              Implementations MAY allow AdvValidLifetime
+--                              to be specified in two ways:
+--
+--                                - a time that decrements in real time,
+--                                  that is, one that will result in a
+--                                  Lifetime of zero at the specified time
+--                                  in the future, or
+--
+--                                - a fixed time that stays the same in
+--                                  consecutive advertisements.
+--
+--                              Default: 2592000 seconds (30 days), fixed
+--                              (i.e., stays the same in consecutive
+--                              advertisements).
+--
+--                         AdvOnLinkFlag
+--                              The value to be placed in the on-link flag
+--                              ("L-bit") field in the Prefix Information
+--                              option.
+--
+--                              Default: TRUE
+--
+--                    Stateless address configuration [ADDRCONF] defines
+--                    additional information associated with each of the
+--                    prefixes:
+--
+--                         AdvPreferredLifetime
+--                              The value to be placed in the Preferred
+--                              Lifetime in the Prefix Information option,
+--                              in seconds.  The designated value of all
+--                              1's (0xffffffff) represents infinity.  See
+--                              [ADDRCONF] for details on how this value is
+--                              used.  Implementations MAY allow
+--                              AdvPreferredLifetime to be specified in two
+--                              ways:
+--
+--                                - a time that decrements in real time,
+--                                  that is, one that will result in a
+--                                  Lifetime of zero at a specified time in
+--                                  the future, or
+--
+--                                - a fixed time that stays the same in
+--                                  consecutive advertisements.
+--
+--                              Default: 604800 seconds (7 days), fixed
+--                              (i.e., stays the same in consecutive
+--                              advertisements).  This value MUST NOT be
+--                              larger than AdvValidLifetime.
+--
+--                         AdvAutonomousFlag
+--                              The value to be placed in the Autonomous
+--                              Flag field in the Prefix Information
+--                              option.  See [ADDRCONF].
+--
+--                              Default: TRUE
+--
+--    The above variables contain information that is placed in outgoing
+--    Router Advertisement messages.  Hosts use the received information to
+--    initialize a set of analogous variables that control their external
+--    behavior (see Section 6.3.2).  Some of these host variables (e.g.,
+--    CurHopLimit, RetransTimer, and ReachableTime) apply to all nodes
+--    including routers.  In practice, these variables may not actually be
+--    present on routers, since their contents can be derived from the
+--
+--    variables described above.  However, external router behavior MUST be
+--    the same as host behavior with respect to these variables.  In
+--    particular, this includes the occasional randomization of the
+--    ReachableTime value as described in Section 6.3.2.
+--
+--    Protocol constants are defined in Section 10.
+--
+-- 6.2.2.  Becoming an Advertising Interface
+--
+--    The term "advertising interface" refers to any functioning and
+--    enabled interface that has at least one unicast IP address assigned
+--    to it and whose corresponding AdvSendAdvertisements flag is TRUE.  A
+--    router MUST NOT send Router Advertisements out any interface that is
+--    not an advertising interface.
+--
+--    An interface may become an advertising interface at times other than
+--    system startup.  For example:
+--
+--       - changing the AdvSendAdvertisements flag on an enabled interface
+--         from FALSE to TRUE, or
+--
+--       - administratively enabling the interface, if it had been
+--         administratively disabled, and its AdvSendAdvertisements flag is
+--         TRUE, or
+--
+--       - enabling IP forwarding capability (i.e., changing the system
+--         from being a host to being a router), when the interface's
+--         AdvSendAdvertisements flag is TRUE.
+--
+--    A router MUST join the all-routers multicast address on an
+--    advertising interface.  Routers respond to Router Solicitations sent
+--    to the all-routers address and verify the consistency of Router
+--    Advertisements sent by neighboring routers.
+--
+-- 6.2.3.  Router Advertisement Message Content
+--
+--    A router sends periodic as well as solicited Router Advertisements
+--    out its advertising interfaces.  Outgoing Router Advertisements are
+--    filled with the following values consistent with the message format
+--    given in Section 4.2:
+--
+--       - In the Router Lifetime field: the interface's configured
+--         AdvDefaultLifetime.
+--
+--       - In the M and O flags: the interface's configured AdvManagedFlag
+--         and AdvOtherConfigFlag, respectively.
+--
+--       - In the Cur Hop Limit field: the interface's configured
+--         CurHopLimit.
+--
+--       - In the Reachable Time field: the interface's configured
+--         AdvReachableTime.
+--
+--       - In the Retrans Timer field: the interface's configured
+--         AdvRetransTimer.
+--
+--       - In the options:
+--
+--            o Source Link-Layer Address option: link-layer address of the
+--              sending interface.  This option MAY be omitted to
+--              facilitate in-bound load balancing over replicated
+--              interfaces.
+--
+--            o MTU option: the interface's configured AdvLinkMTU value if
+--              the value is non-zero.  If AdvLinkMTU is zero, the MTU
+--              option is not sent.
+--
+--            o Prefix Information options: one Prefix Information option
+--              for each prefix listed in AdvPrefixList with the option
+--              fields set from the information in the AdvPrefixList entry
+--              as follows:
+--
+--                 - In the "on-link" flag: the entry's AdvOnLinkFlag.
+--
+--                 - In the Valid Lifetime field: the entry's
+--                   AdvValidLifetime.
+--
+--                 - In the "Autonomous address configuration" flag: the
+--                   entry's AdvAutonomousFlag.
+--
+--                 - In the Preferred Lifetime field: the entry's
+--                   AdvPreferredLifetime.
+--
+--    A router might want to send Router Advertisements without advertising
+--    itself as a default router.  For instance, a router might advertise
+--    prefixes for stateless address autoconfiguration while not wishing to
+--    forward packets.  Such a router sets the Router Lifetime field in
+--    outgoing advertisements to zero.
+--
+--    A router MAY choose not to include some or all options when sending
+--    unsolicited Router Advertisements.  For example, if prefix lifetimes
+--    are much longer than AdvDefaultLifetime, including them every few
+--    advertisements may be sufficient.  However, when responding to a
+--    Router Solicitation or while sending the first few initial
+--
+--    unsolicited advertisements, a router SHOULD include all options so
+--    that all information (e.g., prefixes) is propagated quickly during
+--    system initialization.
+--
+--    If including all options causes the size of an advertisement to
+--    exceed the link MTU, multiple advertisements can be sent, each
+--    containing a subset of the options.
+--
+-- 6.2.4.  Sending Unsolicited Router Advertisements
+--
+--    A host MUST NOT send Router Advertisement messages at any time.
+--
+--    Unsolicited Router Advertisements are not strictly periodic: the
+--    interval between subsequent transmissions is randomized to reduce the
+--    probability of synchronization with the advertisements from other
+--    routers on the same link [SYNC].  Each advertising interface has its
+--    own timer.  Whenever a multicast advertisement is sent from an
+--    interface, the timer is reset to a uniformly distributed random value
+--    between the interface's configured MinRtrAdvInterval and
+--    MaxRtrAdvInterval; expiration of the timer causes the next
+--    advertisement to be sent and a new random value to be chosen.
+--
+--    For the first few advertisements (up to
+--    MAX_INITIAL_RTR_ADVERTISEMENTS) sent from an interface when it
+--    becomes an advertising interface, if the randomly chosen interval is
+--    greater than MAX_INITIAL_RTR_ADVERT_INTERVAL, the timer SHOULD be set
+--    to MAX_INITIAL_RTR_ADVERT_INTERVAL instead.  Using a smaller interval
+--    for the initial advertisements increases the likelihood of a router
+--    being discovered quickly when it first becomes available, in the
+--    presence of possible packet loss.
+--
+--    The information contained in Router Advertisements may change through
+--    actions of system management.  For instance, the lifetime of
+--    advertised prefixes may change, new prefixes could be added, a router
+--    could cease to be a router (i.e., switch from being a router to being
+--    a host), etc.  In such cases, the router MAY transmit up to
+--    MAX_INITIAL_RTR_ADVERTISEMENTS unsolicited advertisements, using the
+--    same rules as when an interface becomes an advertising interface.
+--
+-- 6.2.5.  Ceasing To Be an Advertising Interface
+--
+--    An interface may cease to be an advertising interface, through
+--    actions of system management such as:
+--
+--       - changing the AdvSendAdvertisements flag of an enabled interface
+--         from TRUE to FALSE, or
+--
+--       - administratively disabling the interface, or
+--
+--       - shutting down the system.
+--
+--    In such cases, the router SHOULD transmit one or more (but not more
+--    than MAX_FINAL_RTR_ADVERTISEMENTS) final multicast Router
+--    Advertisements on the interface with a Router Lifetime field of zero.
+--    In the case of a router becoming a host, the system SHOULD also
+--    depart from the all-routers IP multicast group on all interfaces on
+--    which the router supports IP multicast (whether or not they had been
+--    advertising interfaces).  In addition, the host MUST ensure that
+--    subsequent Neighbor Advertisement messages sent from the interface
+--    have the Router flag set to zero.
+--
+--    Note that system management may disable a router's IP forwarding
+--    capability (i.e., changing the system from being a router to being a
+--    host), a step that does not necessarily imply that the router's
+--    interfaces stop being advertising interfaces.  In such cases,
+--    subsequent Router Advertisements MUST set the Router Lifetime field
+--    to zero.
+--
+-- 6.2.6.  Processing Router Solicitations
+--
+--    A host MUST silently discard any received Router Solicitation
+--    messages.
+--
+--    In addition to sending periodic, unsolicited advertisements, a router
+--    sends advertisements in response to valid solicitations received on
+--    an advertising interface.  A router MAY choose to unicast the
+--    response directly to the soliciting host's address (if the
+--    solicitation's source address is not the unspecified address), but
+--    the usual case is to multicast the response to the all-nodes group.
+--    In the latter case, the interface's interval timer is reset to a new
+--    random value, as if an unsolicited advertisement had just been sent
+--    (see Section 6.2.4).
+--
+--    In all cases, Router Advertisements sent in response to a Router
+--    Solicitation MUST be delayed by a random time between 0 and
+--    MAX_RA_DELAY_TIME seconds. (If a single advertisement is sent in
+--    response to multiple solicitations, the delay is relative to the
+--    first solicitation.)  In addition, consecutive Router Advertisements
+--    sent to the all-nodes multicast address MUST be rate limited to no
+--    more than one advertisement every MIN_DELAY_BETWEEN_RAS seconds.
+--
+--    A router might process Router Solicitations as follows:
+--
+--     - Upon receipt of a Router Solicitation, compute a random delay
+--       within the range 0 through MAX_RA_DELAY_TIME.  If the computed
+--       value corresponds to a time later than the time the next multicast
+--       Router Advertisement is scheduled to be sent, ignore the random
+--       delay and send the advertisement at the already-scheduled time.
+--
+--     - If the router sent a multicast Router Advertisement (solicited or
+--       unsolicited) within the last MIN_DELAY_BETWEEN_RAS seconds,
+--       schedule the advertisement to be sent at a time corresponding to
+--       MIN_DELAY_BETWEEN_RAS plus the random value after the previous
+--       advertisement was sent.  This ensures that the multicast Router
+--       Advertisements are rate limited.
+--
+--     - Otherwise, schedule the sending of a Router Advertisement at the
+--       time given by the random value.
+--
+--    Note that a router is permitted to send multicast Router
+--    Advertisements more frequently than indicated by the
+--    MinRtrAdvInterval configuration variable so long as the more frequent
+--    advertisements are responses to Router Solicitations.  In all cases,
+--    however, unsolicited multicast advertisements MUST NOT be sent more
+--    frequently than indicated by MinRtrAdvInterval.
+--
+--    Router Solicitations in which the Source Address is the unspecified
+--    address MUST NOT update the router's Neighbor Cache; solicitations
+--    with a proper source address update the Neighbor Cache as follows.
+--    If the router already has a Neighbor Cache entry for the
+--    solicitation's sender, the solicitation contains a Source Link-Layer
+--    Address option, and the received link-layer address differs from that
+--    already in the cache, then the link-layer address SHOULD be updated
+--    in the appropriate Neighbor Cache entry, and its reachability state
+--    MUST also be set to STALE.  If there is no existing Neighbor Cache
+--    entry for the solicitation's sender, the router creates one, installs
+--    the link- layer address and sets its reachability state to STALE as
+--    specified in Section 7.3.3.  If there is no existing Neighbor Cache
+--    entry and no Source Link-Layer Address option was present in the
+--    solicitation, the router may respond with either a multicast or a
+--    unicast router advertisement.  Whether or not a Source Link-Layer
+--    Address option is provided, if a Neighbor Cache entry for the
+--    solicitation's sender exists (or is created) the entry's IsRouter
+--    flag MUST be set to FALSE.
+--
+-- 6.2.7.  Router Advertisement Consistency
+--
+--    Routers SHOULD inspect valid Router Advertisements sent by other
+--    routers and verify that the routers are advertising consistent
+--    information on a link.  Detected inconsistencies indicate that one or
+--    more routers might be misconfigured and SHOULD be logged to system or
+--    network management.  The minimum set of information to check
+--    includes:
+--
+--     - Cur Hop Limit values (except for the unspecified value of zero
+--       other inconsistencies SHOULD be logged to system network
+--       management).
+--
+--     - Values of the M or O flags.
+--
+--     - Reachable Time values (except for the unspecified value of zero).
+--
+--     - Retrans Timer values (except for the unspecified value of zero).
+--
+--     - Values in the MTU options.
+--
+--     - Preferred and Valid Lifetimes for the same prefix.  If
+--       AdvPreferredLifetime and/or AdvValidLifetime decrement in real
+--       time as specified in Section 6.2.1 then the comparison of the
+--       lifetimes cannot compare the content of the fields in the Router
+--       Advertisement, but must instead compare the time at which the
+--       prefix will become deprecated and invalidated, respectively.  Due
+--       to link propagation delays and potentially poorly synchronized
+--       clocks between the routers such comparison SHOULD allow some time
+--       skew.
+--
+--    Note that it is not an error for different routers to advertise
+--    different sets of prefixes.  Also, some routers might leave some
+--    fields as unspecified, i.e., with the value zero, while other routers
+--    specify values.  The logging of errors SHOULD be restricted to
+--    conflicting information that causes hosts to switch from one value to
+--    another with each received advertisement.
+--
+--    Any other action on reception of Router Advertisement messages by a
+--    router is beyond the scope of this document.
+--
+-- 6.2.8.  Link-local Address Change
+--
+--    The link-local address on a router should rarely change, if ever.
+--    Nodes receiving Neighbor Discovery messages use the source address to
+--    identify the sender.  If multiple packets from the same router
+--    contain different source addresses, nodes will assume they come from
+--    different routers, leading to undesirable behavior.  For example, a
+--
+--    node will ignore Redirect messages that are believed to have been
+--    sent by a router other than the current first-hop router.  Thus, the
+--    source address used in Router Advertisements sent by a particular
+--    router must be identical to the target address in a Redirect message
+--    when redirecting to that router.
+--
+--    Using the link-local address to uniquely identify routers on the link
+--    has the benefit that the address a router is known by should not
+--    change when a site renumbers.
+--
+--    If a router changes the link-local address for one of its interfaces,
+--    it SHOULD inform hosts of this change.  The router SHOULD multicast a
+--    few Router Advertisements from the old link-local address with the
+--    Router Lifetime field set to zero and also multicast a few Router
+--    Advertisements from the new link-local address.  The overall effect
+--    should be the same as if one interface ceases being an advertising
+--    interface, and a different one starts being an advertising interface.
+--
+
+-- RFC 8319 sections 3 and 4, verbatim:
+--
+-- 3.  Relationship between AdvDefaultLifetime and MaxRtrAdvInterval
+--
+--    MaxRtrAdvInterval is an upper bound on the time between which two
+--    successive Router Advertisement messages are sent.  Therefore, one
+--    might reason about the relationship between these two values in terms
+--    of a ratio K = AdvDefaultLifetime / MaxRtrAdvInterval, which
+--    expresses how many Router Advertisements are guaranteed to be sent
+--    before the router lifetime expires.
+--
+--    Assuming unicast Solicited Router Advertisements or a perfectly
+--    stable network, on a theoretically perfect link with no losses, it
+--    would be sufficient to have K just above 1, so that the sent Router
+--    Advertisement refreshes the router entry just before it expires.  On
+--    the real links that allow for some loss, one would need to use K > 2
+--    in order to minimize the chances of a single Router Advertisement
+--    loss causing a loss of the router entry.
+--
+--    The exact calculation will depend on the packet loss probability.  An
+--    example: if we take a ballpark value of 1% probability of a packet
+--    loss, then K = 2 will give 0.01% chance of an outage due to a packet
+--    loss, K = 3 will give 0.0001% chance of an outage, and so forth.  To
+--    reverse the numbers, with these parameters, K ~= 1 gives 99%
+--    reliability, K ~= 2 gives 99.99% reliability, and K ~= 3 gives
+--    99.9999% reliability -- which should be good enough for a lot of
+--    scenarios.
+--
+--    In a network with higher packet loss probabilities or if higher
+--    reliability is desired, the K might be chosen to be even higher.  On
+--    the other hand, some of the data link layers provide reliable
+--    delivery at Layer 2, so there one might even consider using the
+--    "theoretical" value of K just above 1.  Since the choice of these two
+--    parameters does not impact interoperability per se, this document
+--    does not impose any specific constraints on their values other than
+--    providing the guidelines in this section.  Therefore, each individual
+--    link can optimize according to its use case.
+--
+--    Also, AdvDefaultLifetime MUST be set to a value greater than or equal
+--    to the selected MaxRtrAdvInterval.  Otherwise, a router lifetime is
+--    guaranteed to expire before the new Router Advertisement has a chance
+--    to be sent, thereby creating an outage.
+--
+-- 4.  Updates to RFC 4861
+--
+--    This document updates Sections 4.2 and 6.2.1 of [RFC4861] to change
+--    the following router configuration variables.
+--
+--    In Section 4.2, inside the paragraph that defines Router Lifetime,
+--    change 9000 to 65535 seconds.
+--
+--    In Section 6.2.1, inside the paragraph that defines
+--    MaxRtrAdvInterval, change 1800 to 65535 seconds.
+--
+--    In Section 6.2.1, inside the paragraph that defines
+--    AdvDefaultLifetime, change 9000 to 65535 seconds.
+--
+--    As explained in Section 3, the probability of packet loss must be
+--    considered when choosing the relationship between MaxRtrAdvInterval
+--    and AdvDefaultLifetime.
+--
+-- 5.  Host Behavior
+--
+--    Legacy hosts on a link with updated routers may have issues with a
+--    Router Lifetime of more than 9000 seconds.  In the few
+--    implementations we have tested with general-purpose operating
+--    systems, there does not seem to be any issue with setting this field
+--    to more than 9000, but there might be implementations that
+--    incorrectly reject such RAs (since RFC 4861 requires receivers to
+--    handle any value).
+--
+
+-- RFC 4861 section 7.2.4, verbatim:
+--
+-- 7.2.4.  Sending Solicited Neighbor Advertisements
+--
+--    A node sends a Neighbor Advertisement in response to a valid Neighbor
+--    Solicitation targeting one of the node's assigned addresses.  The
+--    Target Address of the advertisement is copied from the Target Address
+--    of the solicitation.  If the solicitation's IP Destination Address is
+--    not a multicast address, the Target Link-Layer Address option MAY be
+--    omitted; the neighboring node's cached value must already be current
+--    in order for the solicitation to have been received.  If the
+--    solicitation's IP Destination Address is a multicast address, the
+--    Target Link-Layer option MUST be included in the advertisement.
+--    Furthermore, if the node is a router, it MUST set the Router flag to
+--    one; otherwise, it MUST set the flag to zero.
+--
+--    If the Target Address is either an anycast address or a unicast
+--    address for which the node is providing proxy service, or the Target
+--    Link-Layer Address option is not included, the Override flag SHOULD
+--    be set to zero.  Otherwise, the Override flag SHOULD be set to one.
+--    Proper setting of the Override flag ensures that nodes give
+--    preference to non-proxy advertisements, even when received after
+--    proxy advertisements, and also ensures that the first advertisement
+--    for an anycast address "wins".
+--
+--    If the source of the solicitation is the unspecified address, the
+--    node MUST set the Solicited flag to zero and multicast the
+--    advertisement to the all-nodes address.  Otherwise, the node MUST set
+--    the Solicited flag to one and unicast the advertisement to the Source
+--    Address of the solicitation.
+--
+--    If the Target Address is an anycast address, the sender SHOULD delay
+--    sending a response for a random time between 0 and
+--    MAX_ANYCAST_DELAY_TIME seconds.
+--
+--    Because unicast Neighbor Solicitations are not required to include a
+--    Source Link-Layer Address, it is possible that a node sending a
+--    solicited Neighbor Advertisement does not have a corresponding link-
+--    layer address for its neighbor in its Neighbor Cache.  In such
+--    situations, a node will first have to use Neighbor Discovery to
+--    determine the link-layer address of its neighbor (i.e., send out a
+--    multicast Neighbor Solicitation).
+--
+
+-- RFC 4861 sections 7.2.6 to 7.2.8, verbatim:
+--
+-- 7.2.6.  Sending Unsolicited Neighbor Advertisements
+--
+--    In some cases, a node may be able to determine that its link-layer
+--    address has changed (e.g., hot-swap of an interface card) and may
+--    wish to inform its neighbors of the new link-layer address quickly.
+--    In such cases, a node MAY send up to MAX_NEIGHBOR_ADVERTISEMENT
+--    unsolicited Neighbor Advertisement messages to the all-nodes
+--    multicast address.  These advertisements MUST be separated by at
+--    least RetransTimer seconds.
+--
+--    The Target Address field in the unsolicited advertisement is set to
+--    an IP address of the interface, and the Target Link-Layer Address
+--    option is filled with the new link-layer address.  The Solicited flag
+--    MUST be set to zero, in order to avoid confusing the Neighbor
+--    Unreachability Detection algorithm.  If the node is a router, it MUST
+--    set the Router flag to one; otherwise, it MUST set it to zero.  The
+--    Override flag MAY be set to either zero or one.  In either case,
+--    neighboring nodes will immediately change the state of their Neighbor
+--    Cache entries for the Target Address to STALE, prompting them to
+--    verify the path for reachability.  If the Override flag is set to
+--    one, neighboring nodes will install the new link-layer address in
+--    their caches.  Otherwise, they will ignore the new link-layer
+--    address, choosing instead to probe the cached address.
+--
+--    A node that has multiple IP addresses assigned to an interface MAY
+--    multicast a separate Neighbor Advertisement for each address.  In
+--    such a case, the node SHOULD introduce a small delay between the
+--    sending of each advertisement to reduce the probability of the
+--    advertisements being lost due to congestion.
+--
+--    A proxy MAY multicast Neighbor Advertisements when its link-layer
+--    address changes or when it is configured (by system management or
+--    other mechanisms) to proxy for an address.  If there are multiple
+--    nodes that are providing proxy services for the same set of
+--    addresses, the proxies should provide a mechanism that prevents
+--    multiple proxies from multicasting advertisements for any one
+--    address, in order to reduce the risk of excessive multicast traffic.
+--    This is a requirement on other protocols that need to use proxies for
+--    Neighbor Advertisements.  An example of a node that performs proxy
+--    advertisements is the Home Agent specified in [MIPv6].
+--
+--    Also, a node belonging to an anycast address MAY multicast
+--    unsolicited Neighbor Advertisements for the anycast address when the
+--    node's link-layer address changes.
+--
+--    Note that because unsolicited Neighbor Advertisements do not reliably
+--    update caches in all nodes (the advertisements might not be received
+--    by all nodes), they should only be viewed as a performance
+--    optimization to quickly update the caches in most neighbors.  The
+--    Neighbor Unreachability Detection algorithm ensures that all nodes
+--    obtain a reachable link-layer address, though the delay may be
+--    slightly longer.
+--
+-- 7.2.7.  Anycast Neighbor Advertisements
+--
+--    From the perspective of Neighbor Discovery, anycast addresses are
+--    treated just like unicast addresses in most cases.  Because an
+--    anycast address is syntactically the same as a unicast address, nodes
+--    performing address resolution or Neighbor Unreachability Detection on
+--    an anycast address treat it as if it were a unicast address.  No
+--    special processing takes place.
+--
+--    Nodes that have an anycast address assigned to an interface treat
+--    them exactly the same as if they were unicast addresses with two
+--    exceptions.  First, Neighbor Advertisements sent in response to a
+--    Neighbor Solicitation SHOULD be delayed by a random time between 0
+--    and MAX_ANYCAST_DELAY_TIME to reduce the probability of network
+--    congestion.  Second, the Override flag in Neighbor Advertisements
+--    SHOULD be set to 0, so that when multiple advertisements are
+--    received, the first received advertisement is used rather than the
+--    most recently received advertisement.
+--
+--    As with unicast addresses, Neighbor Unreachability Detection ensures
+--    that a node quickly detects when the current binding for an anycast
+--    address becomes invalid.
+--
+-- 7.2.8.  Proxy Neighbor Advertisements
+--
+--    Under limited circumstances, a router MAY proxy for one or more other
+--    nodes, that is, through Neighbor Advertisements indicate that it is
+--    willing to accept packets not explicitly addressed to itself.  For
+--    example, a router might accept packets on behalf of a mobile node
+--    that has moved off-link.  The mechanisms used by proxy are
+--    essentially the same as the mechanisms used with anycast addresses.
+--
+--    A proxy MUST join the solicited-node multicast address(es) that
+--    correspond to the IP address(es) assigned to the node for which it is
+--    proxying.  This SHOULD be done using a multicast listener discovery
+--    protocol such as [MLD] or [MLDv2].
+--
+--    All solicited proxy Neighbor Advertisement messages MUST have the
+--    Override flag set to zero.  This ensures that if the node itself is
+--    present on the link, its Neighbor Advertisement (with the Override
+--    flag set to one) will take precedence of any advertisement received
+--    from a proxy.  A proxy MAY send unsolicited advertisements with the
+--    Override flag set to one as specified in Section 7.2.6, but doing so
+--    may cause the proxy advertisement to override a valid entry created
+--    by the node itself.
+--
+--    Finally, when sending a proxy advertisement in response to a Neighbor
+--    Solicitation, the sender should delay its response by a random time
+--    between 0 and MAX_ANYCAST_DELAY_TIME seconds to avoid collisions due
+--    to multiple responses sent by several proxies.  However, in some
+--    cases (e.g., Mobile IPv6) where only one proxy is present, such delay
+--    is not necessary.
+--
+
+-- RFC 4861 sections 8.2, 8.3 and 9, verbatim:
+--
+-- 8.2.  Router Specification
+--
+--    A router SHOULD send a redirect message, subject to rate limiting,
+--    whenever it forwards a packet that is not explicitly addressed to
+--    itself (i.e., a packet that is not source routed through the router)
+--    in which:
+--
+--       - the Source Address field of the packet identifies a neighbor,
+--         and
+--
+--       - the router determines (by means outside the scope of this
+--         specification) that a better first-hop node resides on the same
+--         link as the sending node for the Destination Address of the
+--         packet being forwarded, and
+--
+--       - the Destination Address of the packet is not a multicast
+--         address.
+--
+--    The transmitted redirect packet contains, consistent with the message
+--    format given in Section 4.5:
+--
+--       - In the Target Address field: the address to which subsequent
+--         packets for the destination should be sent.  If the target is a
+--         router, that router's link-local address MUST be used.  If the
+--         target is a host, the target address field MUST be set to the
+--         same value as the Destination Address field.
+--
+--       - In the Destination Address field: the destination address of the
+--         invoking IP packet.
+--
+--       - In the options:
+--
+--            o Target Link-Layer Address option: link-layer address of the
+--              target, if known.
+--
+--            o Redirected Header: as much of the forwarded packet as can
+--              fit without the redirect packet exceeding the minimum MTU
+--              required to support IPv6 as specified in [IPv6].
+--
+--    A router MUST limit the rate at which Redirect messages are sent, in
+--    order to limit the bandwidth and processing costs incurred by the
+--    Redirect messages when the source does not correctly respond to the
+--    Redirects, or the source chooses to ignore unauthenticated Redirect
+--    messages.  More details on the rate-limiting of ICMP error messages
+--    can be found in [ICMPv6].
+--
+--    A router MUST NOT update its routing tables upon receipt of a
+--    Redirect.
+--
+-- 8.3.  Host Specification
+--
+--    A host receiving a valid redirect SHOULD update its Destination Cache
+--    accordingly so that subsequent traffic goes to the specified target.
+--    If no Destination Cache entry exists for the destination, an
+--    implementation SHOULD create such an entry.
+--
+--    If the redirect contains a Target Link-Layer Address option, the host
+--    either creates or updates the Neighbor Cache entry for the target.
+--    In both cases, the cached link-layer address is copied from the
+--    Target Link-Layer Address option.  If a Neighbor Cache entry is
+--    created for the target, its reachability state MUST be set to STALE
+--    as specified in Section 7.3.3.  If a cache entry already existed and
+--    it is updated with a different link-layer address, its reachability
+--    state MUST also be set to STALE.  If the link-layer address is the
+--    same as that already in the cache, the cache entry's state remains
+--    unchanged.
+--
+--    If the Target and Destination Addresses are the same, the host MUST
+--    treat the Target as on-link.  If the Target Address is not the same
+--    as the Destination Address, the host MUST set IsRouter to TRUE for
+--    the target.  If the Target and Destination Addresses are the same,
+--    however, one cannot reliably determine whether the Target Address is
+--    a router.  Consequently, newly created Neighbor Cache entries should
+--    set the IsRouter flag to FALSE, while existing cache entries should
+--    leave the flag unchanged.  If the Target is a router, subsequent
+--    Neighbor Advertisement or Router Advertisement messages will update
+--    IsRouter accordingly.
+--
+--    Redirect messages apply to all flows that are being sent to a given
+--    destination.  That is, upon receipt of a Redirect for a Destination
+--    Address, all Destination Cache entries to that address should be
+--    updated to use the specified next-hop, regardless of the contents of
+--    the Flow Label field that appears in the Redirected Header option.
+--
+--    A host MUST NOT send Redirect messages.
+--
+-- 9.  Extensibility - Option Processing
+--
+--    Options provide a mechanism for encoding variable length fields,
+--    fields that may appear multiple times in the same packet, or
+--    information that may not appear in all packets.  Options can also be
+--    used to add additional functionality to future versions of ND.
+--
+--    In order to ensure that future extensions properly coexist with
+--    current implementations, all nodes MUST silently ignore any options
+--    they do not recognize in received ND packets and continue processing
+--    the packet.  All options specified in this document MUST be
+--
+--    recognized.  A node MUST NOT ignore valid options just because the ND
+--    message contains unrecognized ones.
+--
+--    The current set of options is defined in such a way that receivers
+--    can process multiple options in the same packet independently of each
+--    other.  In order to maintain these properties, future options SHOULD
+--    follow the simple rule:
+--
+--       The option MUST NOT depend on the presence or absence of any other
+--       options.  The semantics of an option should depend only on the
+--       information in the fixed part of the ND packet and on the
+--       information contained in the option itself.
+--
+--    Adhering to the above rule has the following benefits:
+--
+--      1) Receivers can process options independently of one another.  For
+--         example, an implementation can choose to process the Prefix
+--         Information option contained in a Router Advertisement message
+--         in a user-space process while the link-layer address option in
+--         the same message is processed by routines in the kernel.
+--
+--      2) Should the number of options cause a packet to exceed a link's
+--         MTU, multiple packets can carry subsets of the options without
+--         any change in semantics.
+--
+--      3) Senders MAY send a subset of options in different packets.  For
+--         instance, if a prefix's Valid and Preferred Lifetime are high
+--         enough, it might not be necessary to include the Prefix
+--         Information option in every Router Advertisement.  In addition,
+--         different routers might send different sets of options.  Thus, a
+--         receiver MUST NOT associate any action with the absence of an
+--         option in a particular packet.  This protocol specifies that
+--         receivers should only act on the expiration of timers and on the
+--         information that is received in the packets.
+--
+--    Options in Neighbor Discovery packets can appear in any order;
+--    receivers MUST be prepared to process them independently of their
+--    order.  There can also be multiple instances of the same option in a
+--    message (e.g., Prefix Information options).
+--
+--    If the number of included options in a Router Advertisement causes
+--    the advertisement's size to exceed the link MTU, the router can send
+--    multiple separate advertisements, each containing a subset of the
+--    options.
+--
+--    The amount of data to include in the Redirected Header option MUST be
+--    limited so that the entire redirect packet does not exceed the
+--    minimum MTU required to support IPv6 as specified in [IPv6].
+--
+--    All options are a multiple of 8 octets of length, ensuring
+--    appropriate alignment without any "pad" options.  The fields in the
+--    options (as well as the fields in ND packets) are defined to align on
+--    their natural boundaries (e.g., a 16-bit field is aligned on a 16-bit
+--    boundary) with the exception of the 128-bit IP addresses/prefixes,
+--    which are aligned on a 64-bit boundary.  The link-layer address field
+--    contains an uninterpreted octet string; it is aligned on an 8-bit
+--    boundary.
+--
+--    The size of an ND packet including the IP header is limited to the
+--    link MTU.  When adding options to an ND packet, a node MUST NOT
+--    exceed the link MTU.
+--
+--    Future versions of this protocol may define new option types.
+--    Receivers MUST silently ignore any options they do not recognize and
+--    continue processing the message.
+--
+
+
 /-! ### Sending (sections 4.1 to 4.6, 6.2.1, 6.2.4, 9; RFC 2464 section 6) -/
 
 /-- The interface's actual advertisement state (RFC 4861 sections 6.2.2
 and 6.2.5). A former router may continue advertising after forwarding is
-disabled, but only with Router Lifetime zero. The engine establishes this
-state from interface configuration and the forwarding transition. -/
+disabled, but only with Router Lifetime zero. This state comes from the
+interface's configuration and its forwarding transition. -/
 inductive AdvertisementState where
   | disabled
   | advertisingRouter
@@ -1752,8 +4650,8 @@ inductive RedirectHop where
   | router (linkLocal : Ip6)
 deriving DecidableEq, Repr
 
-/-- The actual event supplied by the surrounding engine (RFC 4861
-sections 6.2.6, 7.2.4 and 8.2). The caller must establish its occurrence
+/-- The actual event that causes a message (RFC 4861 sections 6.2.6, 7.2.4
+and 8.2). The caller must establish its occurrence
 from reception or forwarding; it is not an existential encoder choice.
 Packet checks below constrain its concrete bytes and reply fields. -/
 inductive Cause where
@@ -2084,6 +4982,162 @@ def Recommended (cause : Cause) (anycastOrProxy : Bool) (body : Body)
     match cause with
     | .redirects _ _ (some _) => has optTargetLinkAddr
     | _ => True
+
+-- RFC 2464 sections 2 to 7, verbatim:
+--
+-- 2.  Maximum Transmission Unit
+--
+--    The default MTU size for IPv6 [IPV6] packets on an Ethernet is 1500
+--    octets.  This size may be reduced by a Router Advertisement [DISC]
+--    containing an MTU option which specifies a smaller MTU, or by manual
+--    configuration of each node.  If a Router Advertisement received on an
+--    Ethernet interface has an MTU option specifying an MTU larger than
+--    1500, or larger than a manually configured value, that MTU option may
+--    be logged to system management but must be otherwise ignored.
+--
+--    For purposes of this document, information received from DHCP is
+--    considered "manually configured" and the term Ethernet includes
+--    CSMA/CD and full-duplex subnetworks based on ISO/IEC 8802-3, with
+--    various data rates.
+--
+-- 3.  Frame Format
+--
+--    IPv6 packets are transmitted in standard Ethernet frames.  The
+--    Ethernet header contains the Destination and Source Ethernet
+--    addresses and the Ethernet type code, which must contain the value
+--    86DD hexadecimal.  The data field contains the IPv6 header followed
+--    immediately by the payload, and possibly padding octets to meet the
+--    minimum frame size for the Ethernet link.
+--
+--                      0                   1
+--                      0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5
+--                     +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+--                     |          Destination          |
+--                     +-                             -+
+--                     |            Ethernet           |
+--                     +-                             -+
+--                     |            Address            |
+--                     +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+--                     |             Source            |
+--                     +-                             -+
+--                     |            Ethernet           |
+--                     +-                             -+
+--                     |            Address            |
+--                     +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+--                     |1 0 0 0 0 1 1 0 1 1 0 1 1 1 0 1|
+--                     +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+--                     |             IPv6              |
+--                     +-                             -+
+--                     |            header             |
+--                     +-                             -+
+--                     |             and               |
+--                     +-                             -+
+--                     /            payload ...        /
+--                     +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+--
+--                     (Each tic mark represents one bit.)
+--
+-- 4.  Stateless Autoconfiguration
+--
+--    The Interface Identifier [AARCH] for an Ethernet interface is based
+--    on the EUI-64 identifier [EUI64] derived from the interface's built-
+--    in 48-bit IEEE 802 address.  The EUI-64 is formed as follows.
+--    (Canonical bit order is assumed throughout.)
+--
+--    The OUI of the Ethernet address (the first three octets) becomes the
+--    company_id of the EUI-64 (the first three octets).  The fourth and
+--    fifth octets of the EUI are set to the fixed value FFFE hexadecimal.
+--    The last three octets of the Ethernet address become the last three
+--    octets of the EUI-64.
+--
+--    The Interface Identifier is then formed from the EUI-64 by
+--    complementing the "Universal/Local" (U/L) bit, which is the next-to-
+--    lowest order bit of the first octet of the EUI-64.  Complementing
+--    this bit will generally change a 0 value to a 1, since an interface's
+--    built-in address is expected to be from a universally administered
+--    address space and hence have a globally unique value.  A universally
+--    administered IEEE 802 address or an EUI-64 is signified by a 0 in the
+--    U/L bit position, while a globally unique IPv6 Interface Identifier
+--    is signified by a 1 in the corresponding position.  For further
+--    discussion on this point, see [AARCH].
+--
+--    For example, the Interface Identifier for an Ethernet interface whose
+--    built-in address is, in hexadecimal,
+--
+--                              34-56-78-9A-BC-DE
+--
+--    would be
+--
+--                          36-56-78-FF-FE-9A-BC-DE.
+--
+--    A different MAC address set manually or by software should not be
+--    used to derive the Interface Identifier.  If such a MAC address must
+--    be used, its global uniqueness property should be reflected in the
+--    value of the U/L bit.
+--
+--    An IPv6 address prefix used for stateless autoconfiguration [ACONF]
+--    of an Ethernet interface must have a length of 64 bits.
+--
+-- 5.  Link-Local Addresses
+--
+--    The IPv6 link-local address [AARCH] for an Ethernet interface is
+--    formed by appending the Interface Identifier, as defined above, to
+--    the prefix FE80::/64.
+--
+--        10 bits            54 bits                  64 bits
+--      +----------+-----------------------+----------------------------+
+--      |1111111010|         (zeros)       |    Interface Identifier    |
+--      +----------+-----------------------+----------------------------+
+--
+-- 6.  Address Mapping -- Unicast
+--
+--    The procedure for mapping IPv6 unicast addresses into Ethernet link-
+--    layer addresses is described in [DISC].  The Source/Target Link-layer
+--    Address option has the following form when the link layer is
+--    Ethernet.
+--
+--                     0                   1
+--                     0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5
+--                    +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+--                    |     Type      |    Length     |
+--                    +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+--                    |                               |
+--                    +-          Ethernet           -+
+--                    |                               |
+--                    +-           Address           -+
+--                    |                               |
+--                    +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+--
+--    Option fields:
+--
+--    Type        1 for Source Link-layer address.
+--                2 for Target Link-layer address.
+--
+--    Length      1 (in units of 8 octets).
+--
+--    Ethernet Address
+--                The 48 bit Ethernet IEEE 802 address, in canonical bit
+--                order.  This is the address the interface currently
+--                responds to, and may be different from the built-in
+--                address used to derive the Interface Identifier.
+--
+-- 7.  Address Mapping -- Multicast
+--
+--    An IPv6 packet with a multicast destination address DST, consisting
+--    of the sixteen octets DST[1] through DST[16], is transmitted to the
+--    Ethernet multicast address whose first two octets are the value 3333
+--    hexadecimal and whose last four octets are the last four octets of
+--    DST.
+--
+--                   +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+--                   |0 0 1 1 0 0 1 1|0 0 1 1 0 0 1 1|
+--                   +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+--                   |   DST[13]     |   DST[14]     |
+--                   +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+--                   |   DST[15]     |   DST[16]     |
+--                   +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+--
+
 
 /-! ### On Ethernet (RFC 2464 sections 3 and 7) -/
 
@@ -2470,41 +5524,12 @@ example : ¬ Nd.Encodes (advertiser 65536) .none (.ra (some 64) false false 6553
 
 end Examples
 
-/-! ## Interface: the codec as the engine uses it
+/-! ## Every frame and every ND message has a permitted result
 
-Below the codec is the Fictionet link, which carries whole frames from the
-destination address to the end of the pad (Scope above). Above it is the
-link engine (`LinkEngineSpec`), whose adapter calls the codec. A codec is
-six calls (`Codec`). Each decoder returns one of the results Parts 1 to 3
-allow, and each encoder returns bytes the matching `Encodes` relation
-allows, and returns some whenever such bytes exist. `CodecObligations`, at
-the end, is what a codec implementation proves.
-
-The choices the relations leave open stay open: the frame capacity and
-maximum-size enforcement on receive (`Eth.Receives`), pad contents and
-ARP's request target hardware address on send, and the options a host may
-ignore (`Nd.mayIgnore`). The ND calls work on the ICMPv6 message with its
-IP fields; `ndInEthernet` composes them with an Ethernet frame. -/
-
-namespace Interface
-
-/-- A codec's calls. Rust: the Ethernet, ARP and Neighbor Discovery
-encode and decode functions the engine's adapter calls. -/
-structure Codec where
-  /-- Decode a frame without FCS, from destination address to pad. -/
-  ethDecode : Bytes → Except Eth.Error Eth.Frame
-  /-- Encode a frame request, pad included; `none` when nothing encodes it. -/
-  ethEncode : Eth.Request → Option Bytes
-  /-- Decode an ARP packet from a frame's client data, pad included. -/
-  arpDecode : Bytes → Except Arp.Error Arp.Packet
-  /-- Encode an ARP packet; `none` when it is not well formed. -/
-  arpEncode : Arp.Packet → Option Bytes
-  /-- Receive one ICMPv6 message with its IP fields, for the receiver's view. -/
-  ndReceive : Nd.Receiver → Nd.IpFields → Bytes → Nd.Outcome
-  /-- Write the ICMPv6 octets of an ND message, checksum included, for the
-  sender's view, the event that causes it, its fixed part, its options in
-  order and its IP fields; `none` when nothing encodes it. -/
-  ndEncode : Nd.Sender → Nd.Cause → Nd.Body → List Nd.RawOption → Nd.IpFields → Option Bytes
+The receive relations of Parts 1 and 3 leave no input without an allowed
+result. The choices they leave open stay open: the frame capacity and
+maximum-size enforcement on receive (`Eth.Receives`), and the options a host
+may ignore (`Nd.mayIgnore`). -/
 
 /-- Every frame has a permitted receive result: the envelope capacity with
 the maximum enforced is one choice (IEEE 802.3 clauses 3.2.7, 4.2.4.2.1). -/
@@ -2512,7 +5537,7 @@ theorem eth_receives_total (b : Bytes) : ∃ out, Eth.Receives b out :=
   ⟨_, .envelope, true, rfl⟩
 
 /-- Every ICMPv6 message has a permitted ND outcome for a well-formed
-receiver, so `CodecObligations.ndReceive` can be met. -/
+receiver. -/
 theorem nd_receives_total {rx : Nd.Receiver} (hrx : rx.WellFormed) (ip : Nd.IpFields)
     (icmp : Bytes) : ∃ out, Nd.Receives rx ip icmp out := by
   by_cases hr : rx.role = .router ∧ byteAt icmp 0 = Nd.Kind.redirect.type
@@ -2532,25 +5557,6 @@ theorem nd_receives_total {rx : Nd.Receiver} (hrx : rx.WellFormed) (ip : Nd.IpFi
       · exact absurd ‹_› hr
       · exact Or.inl ⟨hv, rfl⟩
 
-/-- A decoded frame of type 0x0806 carries the ARP packet the codec reads
-from its data (RFC 826 Packet format). -/
-theorem arp_ofFrame {c : Codec} (h : ∀ b, c.arpDecode b = Arp.decode b) {f : Eth.Frame}
-    {d : Bytes} (hf : f.payload = .typed Eth.etherTypeArp d) :
-    Arp.ofFrame f = some (c.arpDecode d) := by
-  simp [Arp.ofFrame, Eth.Frame.client, hf, h]
-
-/-- An ND outcome the codec computes for the ICMPv6 message an Ethernet
-frame carries is a permitted outcome for the frame (RFC 2464 section 3;
-RFC 8200 sections 3 and 4). -/
-theorem ndInEthernet {c : Codec}
-    (h : ∀ rx ip icmp, rx.WellFormed → Nd.Receives rx ip icmp (c.ndReceive rx ip icmp))
-    {rx : Nd.Receiver} (hrx : rx.WellFormed) {layer : Nd.Ipv6Layer} {wire data icmp : Bytes}
-    {f : Eth.Frame} {ip : Nd.IpFields} (he : Eth.Receives wire (.ok f))
-    (hp : f.payload = .typed Eth.etherTypeIPv6 data)
-    (hb : Nd.Ipv6PacketMatches layer false ip icmp (data.take (40 + be16At data 4))) :
-    Nd.ReceivesInEthernet rx wire (c.ndReceive rx ip icmp) layer :=
-  ⟨f, data, he, hp, Or.inl ⟨ip, icmp, hb, h rx ip icmp hrx⟩⟩
-
 /-! ### Checks
 
 RFC 826's request from X, broadcast in an Ethernet frame padded to the
@@ -2565,33 +5571,5 @@ set_option maxRecDepth 8192 in
 example : ∃ f, (∀ limit enforce, Eth.decodeFor limit enforce requestFrame = .ok f)
     ∧ f.dst = Eth.broadcast ∧ Arp.ofFrame f = some (.ok Examples.arpRequest) :=
   ⟨_, fun limit enforce => by cases limit <;> cases enforce <;> rfl, rfl, rfl⟩
-
-/-! ### Obligations -/
-
-/-- What a codec implementation proves. -/
-structure CodecObligations (c : Codec) : Prop where
-  /-- Every frame decodes to a permitted result (Part 1). -/
-  ethDecode : ∀ b, Eth.Receives b (c.ethDecode b)
-  /-- An encoded frame is one `Eth.Encodes` allows. -/
-  ethEncodeSound : ∀ r b, c.ethEncode r = some b → Eth.Encodes r b
-  /-- A request that some frame encodes is encoded. -/
-  ethEncodeComplete : ∀ r, (∃ b, Eth.Encodes r b) → ∃ b, c.ethEncode r = some b
-  /-- ARP decoding is RFC 826's (Part 2). -/
-  arpDecode : ∀ b, c.arpDecode b = Arp.decode b
-  /-- An encoded ARP packet is exactly its fields. -/
-  arpEncodeSound : ∀ p b, c.arpEncode p = some b → Arp.Encodes p b
-  /-- A well-formed packet is encoded. -/
-  arpEncodeComplete : ∀ p, Arp.WellFormed p → ∃ b, c.arpEncode p = some b
-  /-- For a well-formed receiver, every ND message gets a permitted outcome
-  (Part 3). -/
-  ndReceive : ∀ rx ip icmp, rx.WellFormed → Nd.Receives rx ip icmp (c.ndReceive rx ip icmp)
-  /-- Encoded ND octets are ones `Nd.Encodes` allows. -/
-  ndEncodeSound : ∀ s cause body opts ip icmp,
-    c.ndEncode s cause body opts ip = some icmp → Nd.Encodes s cause body opts ip icmp
-  /-- A message that some octets encode is encoded. -/
-  ndEncodeComplete : ∀ s cause body opts ip,
-    (∃ icmp, Nd.Encodes s cause body opts ip icmp) → ∃ icmp, c.ndEncode s cause body opts ip = some icmp
-
-end Interface
 
 end Link

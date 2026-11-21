@@ -1,0 +1,465 @@
+import DnsResolver
+
+/-!
+# What DNS endpoints must do over a run
+
+`DnsProtoSpec` and `DnsResolver` state what each message must be: a reply
+"MUST" carry this, a query "MUST NOT" carry that. Some RFC sentences instead
+require an endpoint to act: to return a reply, to take up a pipelined query,
+to query again, to give up and return a soft error, to cache a negative
+answer. Stated only over a message the endpoint chose to send, those
+obligations hold for an endpoint that never sends anything. This file states
+them over runs: what a responder received and sent back, and what a
+requestor sent, received and returned for one lookup.
+
+Every rule that constrains a message enters as the `DnsProtoSpec` or
+`DnsResolver` definition that states it; the new rules are the ones that
+require an act, each with its RFC sentence above it.
+-/
+
+namespace Dns.Run
+
+open Dns.Resolver
+
+/-! ## Responders -/
+
+/-- The size of the channel a response to the query `q` goes out on (RFC
+1035 4.2.1 and 4.2.2, RFC 6891 6.2.3-6.2.5): the query's UDP limit, or the
+largest message a TCP frame carries. -/
+def channelLimit (on : Transport) (q : Message) : Nat :=
+  match on with
+  | .udp => udpResponseLimit q
+  | .tcp _ => tcpMessageLimit
+
+/-- One DNS message a responder received and the reply it sent for it, if
+any. `query` is the octets received: a UDP datagram's payload, or one
+complete frame's body on the TCP connection `on` names (RFC 1035 4.2.2,
+`deframe`). `src` and `dst` are the endpoints the query came from and went
+to. `reply` is the reply's source and destination and its octets (on TCP,
+the body of the frame written back on the same connection). -/
+structure Served where
+  on : Transport
+  src : Endpoint
+  dst : Endpoint
+  query : Bytes
+  reply : Option (Endpoint × Endpoint × Bytes)
+
+/-- What a responder is: the receiver profile it decodes with
+(`ReceiverDecodes`), the RRs it vouches for (`AuthenticByPolicy`;
+`fun _ => False` for a server that validates nothing), the source addresses
+it may reply from and its own addresses (`UdpReplyAddressing`). -/
+structure Responder where
+  opq : Bool
+  authentic : RR → Prop
+  permitted : Bytes → Prop
+  addresses : List Bytes
+
+/- RFC text (verbatim):
+RFC 6891 6.1.1:
+  The OPT RR MAY be placed anywhere within the additional data section.
+  When an OPT RR is included within any DNS message, it MUST be the
+  only OPT RR in that message.  If a query message with more than one
+  OPT RR is received, a FORMERR (RCODE=1) MUST be returned.  The
+  placement flexibility for the OPT RR does not override the need for
+  the TSIG or SIG(0) RRs to be the last in the additional section
+  whenever they are present.
+
+RFC 6891 7:
+  If there is a problem with processing the OPT record itself, such as
+  an option value that is badly formatted or that includes out-of-range
+  values, a FORMERR MUST be returned.  If this occurs, the response
+  MUST include an OPT record.  This is intended to allow the requestor
+  to distinguish between servers that do not implement EDNS and format
+  errors within EDNS.
+
+RFC 6891 6.1.3:
+  VERSION
+     Indicates the implementation level of the setter.  Full
+     conformance with this specification is indicated by version '0'.
+     Requestors are encouraged to set this to the lowest implemented
+     level capable of expressing a transaction, to minimise the
+     responder and network load of discovering the greatest common
+     implementation level between requestor and responder.  A
+     requestor's version numbering strategy MAY ideally be a run-time
+     configuration option.
+     If a responder does not implement the VERSION level of the
+     request, then it MUST respond with RCODE=BADVERS.  All responses
+     MUST be limited in format to the VERSION level of the request, but
+     the VERSION of each response SHOULD be the highest implementation
+     level of the responder.  In this way, a requestor will learn the
+     implementation level of a responder as a side effect of every
+     response, including error responses and including RCODE=BADVERS.
+
+RFC 2181 4.1:
+  Most, if not all, DNS clients, expect the address from which a reply
+  is received to be the same address as that to which the query
+  eliciting the reply was sent.  This is true for servers acting as
+  clients for the purposes of recursion, resolvers, and other clients.
+  This is an important part of the clients' defence against forged
+  responses: Where the source address of a reply differs from the
+  destination address of the query, the reply is rejected or the
+  reply is processed as if it came from a different server than the
+  query was sent to.
+
+RFC 7766 5:
+  It is also RECOMMENDED that the server
+  send responses using the same transport as the query arrived on, and
+  in the case of TCP using the same connection.
+-/
+/-- The obligations on one served query, for a responder that implements
+EDNS version 0 (RFC 6891 6.1.3: version 0 is full conformance).
+* RFC 6891 6.1.1 and 7: when the received octets carry more than one OPT
+  record, or an OPT record with a problem in itself (`MustReplyFormErr`), "a
+  FORMERR MUST be returned": a reply is sent.
+* RFC 6891 6.1.3: a decoded query whose OPT asks for a VERSION this
+  responder does not implement (anything but 0) gets a reply: "it MUST
+  respond with RCODE=BADVERS". Which RCODE that reply carries is
+  `ResponseTo` (BADVERS, or FORMERR first for RFC 9619 section 4).
+* Every reply sent is one the per-message rules allow: to octets that do
+  not decode, a `FormErrReply`; to a decoded query, a `Truncation` on the
+  channel the query came on (which includes `ResponseTo`, `Encodes` and the
+  size limit) and the AD rule (`AdResponseRule`, RFC 4035 3.1.6, 3.2.3).
+* Addressing: a UDP reply follows `UdpReplyAddressing` (RFC 2181 4.1,
+  4.2); a TCP reply goes back on the query's connection, between the same
+  two endpoints (RFC 7766 5 and 6.2.4, `ResponseTransportOk`: a `Served`
+  carries one transport for the query and its reply). -/
+def ServedOk (p : Responder) (s : Served) : Prop :=
+  (MustReplyFormErr p.opq s.query → s.reply.isSome) ∧
+  (∀ q, decodeWith p.opq s.query = .ok q → q.header.qr = false →
+    (∃ o, q.opt? = some o ∧ o.version.val ≠ 0) → s.reply.isSome) ∧
+  ∀ rs rd rb, s.reply = some (rs, rd, rb) →
+    (s.on = .udp → UdpReplyAddressing p.permitted p.addresses s.src s.dst rs rd) ∧
+    (∀ c, s.on = .tcp c → rs = s.dst ∧ rd = s.src) ∧
+    (∀ err, decodeWith p.opq s.query = .error err →
+      ∃ r, Encodes r rb ∧ FormErrReply p.opq s.query r) ∧
+    (∀ q, decodeWith p.opq s.query = .ok q →
+      ∃ full fb r, Truncation (channelLimit s.on q) q full fb r rb ∧ AdResponseRule p.authentic r)
+
+/-- A responder's run: the queries it served, in order, and everything it
+received on each TCP connection (connection number and octets). -/
+structure ResponderRun where
+  served : List Served
+  streams : List (Nat × Bytes)
+
+/-- The queries served on the TCP connection `c`, in order. -/
+def ResponderRun.onConnection (run : ResponderRun) (c : Nat) : List Bytes :=
+  (run.served.filter fun s => s.on == .tcp c).map Served.query
+
+/- RFC text (verbatim):
+RFC 7766 6.2.1.1:
+  DNS servers (especially recursive) MUST expect to receive pipelined
+  queries.  The server SHOULD process TCP queries concurrently, just as
+  it would for UDP.  The server SHOULD answer all pipelined queries,
+  even if they are received in quick succession.  The handling of
+  responses to pipelined queries is covered in Section 7.
+
+RFC 1035 4.2.2:
+  The
+  message is prefixed with a two byte length field which gives the message
+  length, excluding the two byte length field.  This length field allows
+  the low-level processing to assemble a complete message before beginning
+  to parse it.
+-/
+/-- What a responder's run must do with its TCP connections, whichever kind of
+responder it is:
+* RFC 7766 6.2.1.1, "MUST expect to receive pipelined queries": the queries
+  served on a TCP connection are exactly the complete frames received on it,
+  in order (`PipelinedQueriesHandled`), so none is left untaken because an
+  earlier one came first;
+* each connection appears once, and every TCP query was received on one. -/
+abbrev ResponderRun.StreamsHandled (run : ResponderRun) : Prop :=
+  (∀ c s, (c, s) ∈ run.streams → PipelinedQueriesHandled s (run.onConnection c)) ∧
+  (run.streams.map Prod.fst).Nodup ∧
+  (∀ s ∈ run.served, ∀ c, s.on = .tcp c → c ∈ run.streams.map Prod.fst)
+
+/-- A responder's run meets the rules: every served query meets `ServedOk`,
+and its TCP connections are handled (`ResponderRun.StreamsHandled`). -/
+def ResponderRunOk (p : Responder) (run : ResponderRun) : Prop :=
+  (∀ s ∈ run.served, ServedOk p s) ∧ run.StreamsHandled
+
+/-! ## Responders that do not implement EDNS -/
+
+/- RFC text (verbatim):
+RFC 6891 7:
+  Lack of presence of an OPT record in a request MUST be taken as an
+  indication that the requestor does not implement any part of this
+  specification and that the responder MUST NOT include an OPT record
+  in its response.
+
+  Extended agents MUST be prepared for handling interactions with
+  unextended clients in the face of new protocol elements and fall back
+  gracefully to unextended DNS when needed.
+
+  Responders that choose not to implement the protocol extensions
+  defined in this document MUST respond with a return code (RCODE) of
+  FORMERR to messages containing an OPT record in the additional
+  section and MUST NOT include an OPT record in the response.
+
+RFC 1035 4.1.1:
+  ID              A 16 bit identifier assigned by the program that
+                  generates any kind of query.  This identifier is copied
+                  the corresponding reply and can be used by the requester
+                  to match up replies to outstanding queries.
+
+RFC 2181 4.1:
+  Most, if not all, DNS clients, expect the address from which a reply
+  is received to be the same address as that to which the query
+  eliciting the reply was sent.
+-/
+/-- The obligations on one served query, for a responder that does not
+implement EDNS (RFC 6891 7: "Responders that choose not to implement the
+protocol extensions defined in this document MUST respond with a return code
+(RCODE) of FORMERR to messages containing an OPT record ... and MUST NOT
+include an OPT record in the response").
+* A query (12 header octets, QR 0) whose octets carry an OPT record
+  (`optScan`, as `MustReplyFormErr` reads them) gets a reply: "MUST
+  respond".
+* That reply is FORMERR without an OPT record: for a query that decoded, a
+  `NonEdnsResponse` to it; for octets that did not, the header fields RFC
+  1035 4.1.1 copies (ID, OPCODE, RD), QR set, RCODE FORMERR, no OPT, the
+  question section echoed where it decoded (RFC 1034 6.2.1,
+  `ResponseQuestions`, as `FormErrReply` reads it), and what it sends is an
+  encoding the sender rules allow (`Encodes`).
+* A decoded query without OPT is answered as any responder answers it (a
+  `Truncation` on its channel, which includes `ResponseTo`, and the AD rule),
+  as in `ServedOk`; with no OPT in the query, `ResponseTo` keeps OPT out of
+  the reply.
+* Addressing as in `ServedOk` (RFC 2181 4.1, 4.2; RFC 7766 5, 6.2.4). -/
+def NonEdnsServedOk (p : Responder) (s : Served) : Prop :=
+  (12 ≤ s.query.length → octet s.query 2 / 128 = 0 → 1 ≤ (optScan p.opq s.query).count →
+    s.reply.isSome) ∧
+  ∀ rs rd rb, s.reply = some (rs, rd, rb) →
+    (s.on = .udp → UdpReplyAddressing p.permitted p.addresses s.src s.dst rs rd) ∧
+    (∀ c, s.on = .tcp c → rs = s.dst ∧ rd = s.src) ∧
+    (1 ≤ (optScan p.opq s.query).count → ∃ r, Encodes r rb ∧
+      (∀ q, decodeWith p.opq s.query = .ok q → NonEdnsResponse q r) ∧
+      ((∃ err, decodeWith p.opq s.query = .error err) →
+        r.header.qr = true ∧ r.header.id.val = be16 s.query 0 ∧
+        r.header.opcode.val = octet s.query 2 / 8 % 16 ∧
+        r.header.rd = (octet s.query 2 % 2 == 1) ∧ r.rcode = Rcode.formErr ∧ r.opt? = none ∧
+        ∀ qs, receivedQuestions s.query = some qs →
+          ResponseQuestions r.header.opcode r.rcode qs r.question)) ∧
+    (∀ q, decodeWith p.opq s.query = .ok q → q.opt? = none →
+      ∃ full fb r, Truncation (channelLimit s.on q) q full fb r rb ∧ AdResponseRule p.authentic r)
+
+/-- The run of a responder that does not implement EDNS meets the rules:
+every served query meets `NonEdnsServedOk`, and its TCP connections are
+handled (`ResponderRun.StreamsHandled`). -/
+def NonEdnsResponderRunOk (p : Responder) (run : ResponderRun) : Prop :=
+  (∀ s ∈ run.served, NonEdnsServedOk p s) ∧ run.StreamsHandled
+
+/-! ## Requestors -/
+
+/-- What a requestor's log of one lookup records: a message it sent or
+received, with the transport and the endpoints it went from and to. -/
+inductive Event where
+  | sent (on : Transport) (src dst : Endpoint) (b : Bytes)
+  | received (on : Transport) (src dst : Endpoint) (b : Bytes)
+
+/-- Whether an event is a transmission. -/
+def Event.isSent : Event → Bool
+  | .sent .. => true
+  | .received .. => false
+
+/-- One lookup of the question `question`, from first transmission to the
+result: the whole log of what the requestor sent and received for it, in
+order; which received reply it used (`used`, an index into `log`); what it
+returned to its client; and its positive and negative caches before and
+after (RFC 2181 5.4, RFC 2308 5), at the time `now` it used the reply. -/
+structure Lookup where
+  question : Question
+  log : List Event
+  used : Option Nat
+  result : Option Result
+  now : Nat
+  cache : List CacheEntry × List CacheEntry
+  negative : List NegativeEntry × List NegativeEntry
+
+/-- What a requestor is: its receiver profile, its request limits
+(`RequestLimits`), whether it treats its servers as configured sources
+(`AuthoritativeSource`), the responder payload size it has learned, if any
+(`UdpRequestFits`), and whether it caches at all. -/
+structure Requestor where
+  opq : Bool
+  limits : RequestLimits
+  configured : Bool
+  learnedPayload : Option Nat
+  caching : Bool
+
+/-- The query sent at index `i` of the log, decoded, with its transport and
+endpoints. -/
+def Lookup.queryAt (l : Lookup) (i : Nat) : Option (Transport × Endpoint × Endpoint × Message) :=
+  match l.log[i]? with
+  | some (.sent on src dst b) =>
+    match decode b with
+    | .ok q => some (on, src, dst, q)
+    | .error _ => none
+  | _ => none
+
+/-- The reply received at index `i` of the log, decoded by the requestor's
+profile, with its transport and endpoints. -/
+def Lookup.replyAt (opq : Bool) (l : Lookup) (i : Nat) :
+    Option (Transport × Endpoint × Endpoint × Message) :=
+  match l.log[i]? with
+  | some (.received on src dst b) =>
+    match decodeWith opq b with
+    | .ok r => some (on, src, dst, r)
+    | .error _ => none
+  | _ => none
+
+/-- The reply at index `i` answers the query sent at index `j`: it came
+earlier, on the same transport, and matches it as RFC 5452 9.1 requires
+(`ResolverResponseMatches`). -/
+def Lookup.Answers (opq : Bool) (l : Lookup) (i j : Nat) (q r : Message) : Prop :=
+  j < i ∧ ∃ on qs qd rs rd, l.queryAt j = some (on, qs, qd, q) ∧
+    l.replyAt opq i = some (on, rs, rd, r) ∧ ResolverResponseMatches qs qd rs rd q r
+
+/-- The channel limit of the first query sent after index `i`, if any: where
+the requestor asked again (RFC 2181 9). -/
+def Lookup.requeryLimit (l : Lookup) (i : Nat) : Option Nat :=
+  ((List.range l.log.length).filter (i < ·)).findSome? fun k =>
+    (l.queryAt k).map fun (on, _, _, q) => channelLimit on q
+
+/-- The reply the lookup used, decoded. -/
+def Lookup.usedReply (opq : Bool) (l : Lookup) : Option Message :=
+  l.used.bind fun i => (l.replyAt opq i).map fun (_, _, _, r) => r
+
+/-- The number of transmissions in the log. -/
+def Lookup.transmissions (l : Lookup) : Nat := (l.log.filter Event.isSent).length
+
+/-- How many times the log sends the octets `b` to `dst` on `on`: the
+transmissions of one query to one server address. -/
+def Lookup.sendsOf (l : Lookup) (on : Transport) (dst : Endpoint) (b : Bytes) : Nat :=
+  (l.log.filter fun
+    | .sent on' _ dst' b' => on' == on && dst' == dst && b' == b
+    | .received .. => false).length
+
+/- RFC text (verbatim):
+RFC 2181 9:
+  Where TC is set, the partial RRSet that would not completely fit may
+  be left in the response.  When a DNS client receives a reply with TC
+  set, it should ignore that response, and query again, using a
+  mechanism, such as a TCP connection, that will permit larger replies.
+
+RFC 2181 3:
+  Anywhere that this memo suggests that some action should be carried
+  out, or must be carried out, or that some behaviour is acceptable, or
+  not, that is to be considered as a fundamental aspect of this
+  specification, regardless of the specific words used.  If some
+  behaviour or action is truly optional, that will be clearly specified
+  by the text.
+
+RFC 1035 7.1:
+  The amount of work which a resolver will do in response to a
+  client request must be limited to guard against errors in the
+  database, such as circular CNAME references, and operational
+  problems, such as network partition which prevents the
+  resolver from accessing the name servers it needs.  While
+  local limits on the number of times a resolver will retransmit
+  a particular query to a particular name server address are
+  essential, the resolver should have a global per-request
+  counter to limit work on a single request.  The counter should
+  be set to some initial value and decremented whenever the
+  resolver performs any action (retransmission timeout,
+  retransmission, etc.)  If the counter passes zero, the request
+  is terminated with a temporary error.
+
+RFC 1123 6.1.3.3:
+  (1)  The resolver MUST implement retransmission controls to
+       insure that it does not waste communication bandwidth,
+       and MUST impose finite bounds on the resources consumed
+       to respond to a single request.  See [DNS:2] pages 43-
+       44 for specific recommendations.
+
+  (2)  After a query has been retransmitted several times
+       without a response, an implementation MUST give up and
+       return a soft error to the application.
+
+RFC 1034 5.2.3:
+  In any case, the resolver should not
+  return a temporary failure to an application if the information is
+  available; it is essential that this
+  sort of condition should not be signalled as a name or data not present
+  error to applications.
+
+RFC 5452 9.1:
+  A resolver implementation MUST match responses to all of the
+  following attributes of the query:
+
+  o  Source address against query destination address
+
+  o  Destination address against query source address
+
+  o  Destination port against query source port
+
+  o  Query ID
+
+  o  Query name
+
+  o  Query class and type
+
+  before applying DNS trustworthiness rules (see Section 5.4.1 of
+  [RFC2181]).
+
+  A mismatch and the response MUST be considered invalid.
+
+RFC 2308 8:
+  Negative caching in resolvers is no-longer optional, if a resolver
+  caches anything it must also cache negative answers.
+
+  Non-authoritative negative answers MAY be cached.
+
+  The SOA record from the authority section MUST be cached.  Name error
+  indications must be cached against the tuple <query name, QCLASS>.
+  No data indications must be cached against <query name, QTYPE,
+  QCLASS> tuple.
+-/
+/-- The obligations on one complete lookup.
+* Every query sent is one the stack may send: `Encodes` with
+  `QuerySenderRules`, for this lookup's question, to port 53
+  (`QueryAddressing`), from a port of `QueryPortRange`, never AXFR over UDP
+  (`AxfrQueryTransportOk`), within the UDP request size
+  (`UdpRequestFits`).
+* RFC 5452 9.1: the reply used answers an earlier query of the lookup
+  (`Lookup.Answers`); a mismatch is never used.
+* RFC 2181 9 (a requirement, RFC 2181 3): a reply with TC set that answers a
+  query of the lookup is not used, and the requestor queries again on a
+  channel that permits larger replies (`TcReplyHandling`, with the limit of
+  the next query in the log); unless the request has used all its work,
+  in which case RFC 1035 7.1 terminates it "with a temporary error".
+* RFC 1035 7.1 and RFC 1123 6.1.3.3 (1): every transmission is an action
+  that uses work, and the work is bounded (`RequestLimits.work`); "local
+  limits on the number of times a resolver will retransmit a particular
+  query to a particular name server address": each query goes to each
+  address at most the original time and the retries of `RequestLimits`
+  (RFC 1123 (2): "retransmitted several times").
+* RFC 1123 6.1.3.3 (2) and RFC 1035 7.1: a lookup that sent a query and used
+  no reply ends with a soft error (`Result.temporaryFailure`), and RFC 1034
+  5.2.3: what it returns never presents that failure as absent data
+  (`TemporaryFailureNotAbsence`).
+* RFC 2181 5.4, RFC 2308 5 and 8: the used reply updates the caches
+  (`CacheUpdate`, `NegativeCacheUpdate`, with `caches` true for a requestor
+  that caches at all); an unused reply changes neither. A requestor that
+  does not cache holds nothing. -/
+def LookupOk (p : Requestor) (l : Lookup) : Prop :=
+  (∀ (i : Nat) on src dst b, l.log[i]? = some (Event.sent on src dst b) →
+    ∃ q, Encodes q b ∧ QuerySenderRules q ∧ q.question = [l.question] ∧
+      QueryAddressing dst ∧ QueryPortRange src.port ∧ AxfrQueryTransportOk q on ∧
+      (on = .udp → UdpRequestFits p.learnedPayload b)) ∧
+  (∀ i, l.used = some i → ∃ j q r, l.Answers p.opq i j q r) ∧
+  (∀ i j q r, l.Answers p.opq i j q r → r.header.tc = true →
+    ∃ on, (∃ qs qd, l.queryAt j = some (on, qs, qd, q)) ∧
+      (TcReplyHandling r (channelLimit on q) (l.used == some i) (l.requeryLimit i) ∨
+        (l.transmissions = p.limits.work ∧ l.used ≠ some i ∧
+          l.result = some .temporaryFailure))) ∧
+  l.transmissions ≤ p.limits.work ∧
+  (∀ on dst b, l.sendsOf on dst b ≤ 1 + p.limits.retries) ∧
+  (0 < l.transmissions → l.used = none → l.result = some .temporaryFailure) ∧
+  (∀ res, l.result = some res → TemporaryFailureNotAbsence (l.usedReply p.opq) res) ∧
+  (∀ i, l.used = some i → ∀ j q r, l.Answers p.opq i j q r →
+    CacheUpdate p.configured l.now l.cache.1 r l.cache.2 ∧
+    NegativeCacheUpdate p.caching l.now l.negative.1 q r l.negative.2) ∧
+  (l.used = none → l.cache.2 = l.cache.1 ∧ l.negative.2 = l.negative.1) ∧
+  (p.caching = false → l.cache.2 = [] ∧ l.negative.2 = [])
+
+end Dns.Run

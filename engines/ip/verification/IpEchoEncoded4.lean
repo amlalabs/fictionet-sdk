@@ -9,7 +9,7 @@ set_option maxRecDepth 4096 in
 /-- Every option and route premise of the encoded Echo contract follows from
 the received wire packet and the actual reply construction. -/
 theorem received4_echo_encoded (cfg : Config) (valid : cfg.Valid)
-    (codec : FictionetSpec.Ip.Interface.Codec) (contract : FictionetSpec.Ip.Interface.Obligations codec)
+    (codec : IpSpec.WireCodec) (contract : IpSpec.WireObligations codec)
     (queued sending : Machine) (ttl : Ttl.Valid queued)
     (receivedAt : Nat) (p : Bytes) (link : LinkCast) (specific : Bytes)
     (wellFormed : WellFormed4 p) (addressed : Addressed4 cfg p link) (clean : Clean4 p)
@@ -58,7 +58,7 @@ theorem received4_echo_encoded (cfg : Config) (valid : cfg.Valid)
 
 /-- The wire contract quantified over each accepted received Echo request and
 the concrete ICMP/IP encoding and route selected for its generated response. -/
-def Echo4WireContract (cfg : Config) (codec : FictionetSpec.Ip.Interface.Codec)
+def Echo4WireContract (cfg : Config) (codec : IpSpec.WireCodec)
     (queued sending : Machine) : Prop :=
   ∀ (receivedAt : Nat) (p : Bytes) (link : LinkCast) (specific : Bytes),
     WellFormed4 p → Addressed4 cfg p link → Clean4 p →

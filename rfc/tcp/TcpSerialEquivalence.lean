@@ -78,7 +78,7 @@ theorem lt32_eq : Before.lt32 = lt32 := by
       rw [UInt32.toNat_inj.mp he, UInt32.sub_self]
     simp [he, this]
   · rw [ite_eq_right he, ← Bool.decide_and, decide_eq_decide]
-    split_ifs <;> simp <;> omega
+    split <;> (try split) <;> simp <;> omega
 
 theorem le32_eq : Before.le32 = le32 := by
   funext s t
@@ -108,7 +108,7 @@ theorem le32_classify (s t : UInt32) :
       by_cases he : s.toNat = t.toNat
       · exact UInt32.toNat_inj.mp he
       · rw [ite_eq_right he] at h
-        split_ifs at h <;> simp at h
+        split at h <;> (try split at h) <;> simp at h
     · intro h
       simp [h]
   by_cases he : s = t

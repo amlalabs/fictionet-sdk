@@ -4,10 +4,15 @@ import StructuredFields
 
 namespace StructuredFields
 
+/- States no RFC rule: test helper: parses a field value written as a string. -/
 private def read (kind : Kind) (wire : String) : Option Field := parse kind wire.toList
+/- States no RFC rule: test helper: an Item with no parameters. -/
 private def plain (value : Bare) : Item := ⟨value, []⟩
+/- States no RFC rule: test helper: a Token bare item. -/
 private def tok (value : String) : Bare := .token value.toList
+/- States no RFC rule: test helper: one parameter. -/
 private def param (key : String) (value : Bare) : Key × Bare := (key.toList, value)
+/- States no RFC rule: test helper: one dictionary member. -/
 private def entryItem (key : String) (value : Bare) : Key × Member := (key.toList, .item (plain value))
 
 theorem listExample : read .list "sugar, tea, rum" =
@@ -104,6 +109,7 @@ theorem combinesOneLocation :
       ⟨.header, "EXAMPLE-DICT".toList, "bar=2".toUTF8.data.toList⟩]) =
     some (.dictionary [entryItem "foo" (.integer 1), entryItem "bar" (.integer 2)]) := by decide +kernel
 
+/- States no RFC rule: test value: the RFC 9651 4.2 Example-String field split over two lines. -/
 private def splitString : List FieldLine :=
   [⟨.header, "example-string".toList, "\"foo".toUTF8.data.toList⟩,
    ⟨.header, "example-string".toList, "bar\"".toUTF8.data.toList⟩]

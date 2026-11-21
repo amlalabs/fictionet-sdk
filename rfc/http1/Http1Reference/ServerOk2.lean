@@ -1,18 +1,18 @@
-import Http1Reference.ServerOk1
+import Http1Reference.Server
 
 /-!
-# Server reports: which request errors apply to a head
+# Which request errors apply to a head
 
-Step 2 of the proof of `ServerOk.lean`. For a strict server and octets whose
-head is complete (`headOf … = .complete start fls ah`), each `RequestErrorAt … e`
-that the head decides is the matching check of `judgeHead`. For octets whose
-head is unfinished, the errors with a required status are the three that
-`requestOpen` checks there.
+For a strict server and octets whose head is complete
+(`headOf … = .complete start fls ah`), each `RequestErrorAt … e` that the head
+decides is the matching decision of `Server.lean`, and with none of them no
+mandatory error applies (`noMandatory_complete`). For octets whose head is
+unfinished, the errors with a required status are the three decided there.
 -/
 
 namespace Http1Spec.Ref
 
-open Interface HeadFacts
+open HeadFacts
 
 set_option autoImplicit false
 
@@ -56,7 +56,7 @@ theorem not_hostOk {v : Version} {fs : List Field} (h : ¬ HostOk v fs) : hostOk
 
 section Complete
 
-variable {ch : Choices} {input start : Bytes} {fls : List Bytes} {ah : Bytes}
+variable {tctx : TargetContext} {ch : Choices} {input start : Bytes} {fls : List Bytes} {ah : Bytes}
 
 theorem headSplitAny_complete (hS : StrictServer ch)
     (hc : headOf ch true input = .complete start fls ah) {s' : Bytes} {f' : List Bytes}
@@ -110,7 +110,7 @@ theorem inevitably_complete (hS : StrictServer ch)
 theorem target_complete (hS : StrictServer ch)
     (hc : headOf ch true input = .complete start fls ah) (lim : Limits) (hpos : 0 < lim.maxTarget)
     (u : TransferCoding → Bool) (conn : ConnEnd) :
-    RequestErrorAt lim ch u input conn .targetTooLong ↔ targetLongB lim.maxTarget start = true := by
+    RequestErrorAt lim ch u tctx input conn .targetTooLong ↔ targetLongB lim.maxTarget start = true := by
   rw [← targetTooLongB_iff_of_pos lim ch hS u input conn hpos]
   unfold targetTooLongB
   rw [hc]
@@ -118,7 +118,7 @@ theorem target_complete (hS : StrictServer ch)
 theorem ws_complete (hS : StrictServer ch)
     (hc : headOf ch true input = .complete start fls ah) (lim : Limits)
     (u : TransferCoding → Bool) (conn : ConnEnd) :
-    RequestErrorAt lim ch u input conn .wsBeforeColon ↔
+    RequestErrorAt lim ch u tctx input conn .wsBeforeColon ↔
       (!start.isEmpty && fls.any wsColonLine) = true := by
   rw [← wsBeforeColonB_iff lim ch hS u input conn]
   unfold wsBeforeColonB
@@ -133,7 +133,7 @@ theorem fold_complete (hS : StrictServer ch)
 
 theorem large_iff (hS : StrictServer ch) (lim : Limits) (u : TransferCoding → Bool)
     (inp : Bytes) (conn : ConnEnd) :
-    RequestErrorAt lim ch u inp conn .headerTooLarge ↔ headerTooLargeB lim ch inp = true :=
+    RequestErrorAt lim ch u tctx inp conn .headerTooLarge ↔ headerTooLargeB lim ch inp = true :=
   (headerTooLargeB_iff lim ch hS.lf hS.cr hS.ws hS.fold hS.nul hS.ctl inp).symm
 
 theorem badRL_complete (hS : StrictServer ch)
@@ -164,7 +164,7 @@ theorem malformed_intro (hS : StrictServer ch)
     (hws : (!start.isEmpty && fls.any wsColonLine) = false)
     (hfold : (!start.isEmpty && hasFoldB fls) = false)
     (hrl : (parseRequestLine start).isNone = false) :
-    RequestErrorAt lim ch u input conn .malformed := by
+    RequestErrorAt lim ch u tctx input conn .malformed := by
   refine ⟨?_, ?_, ?_, ?_⟩
   · rintro ⟨ext, rl, fs, ah', h⟩
     have h' := (headDecodes_complete hS (headOf_complete_append ch true input ext start fls ah hc)
@@ -172,7 +172,7 @@ theorem malformed_intro (hS : StrictServer ch)
     rw [hd] at h'
     cases h'.2
   · intro h
-    have h' := (ws_complete hS hc lim u conn).mp h
+    have h' := (ws_complete (tctx := tctx) hS hc lim u conn).mp h
     rw [hws] at h'
     cases h'
   · rintro ⟨_, h⟩
@@ -189,7 +189,7 @@ their name. -/
 theorem required_complete (hS : StrictServer ch)
     (hc : headOf ch true input = .complete start fls ah) (lim : Limits) (hpos : 0 < lim.maxTarget)
     (u : TransferCoding → Bool) (conn : ConnEnd) {e : RequestError}
-    (he : RequestErrorAt lim ch u input conn e) (hr : ErrorHasRequiredStatus e = true) :
+    (he : RequestErrorAt lim ch u tctx input conn e) (hr : ErrorHasRequiredStatus e = true) :
     targetLongB lim.maxTarget start = true ∨
     (!start.isEmpty && fls.any wsColonLine) = true ∨
     (!start.isEmpty && hasFoldB fls) = true ∨
@@ -242,9 +242,11 @@ theorem noMandatory_complete (hS : StrictServer ch)
     (h5 : headerTooLargeB lim ch input = false)
     (h6 : ∀ h p, rl.target = .authority h p → connectPortValidB p = true)
     (h7 : ∀ a, rl.target = .absolute a → httpHostOkB a = true)
+    (hm : misdirectedB tctx rl fs = false)
     (hb : ∀ others, kind = .chunked others →
-      ¬ TrailerFold ch ah ∧ ¬ TrailerOver lim ch ah ∧ ¬ ChunkedBroken ch false ah) :
-    ¬ ∃ e, RequestErrorAt lim ch u input conn e ∧ ErrorOptional e = false := by
+      ¬ TrailerFold ch ah ∧ ¬ TrailerOver lim ch ah ∧ ¬ ChunkedBroken ch false ah ∧
+        ¬ ∃ n, ChunkExtReceived ch ah n ∧ n > lim.maxChunkExt) :
+    ¬ ∃ e, RequestErrorAt lim ch u tctx input conn e ∧ ErrorOptional e = false := by
   rintro ⟨e, he, ho⟩
   by_cases hr : ErrorHasRequiredStatus e = true
   · rcases required_complete hS hc lim hpos u conn he hr with h | h | h | ⟨_, h⟩ | ⟨rl', fs', hd', h⟩
@@ -260,7 +262,7 @@ theorem noMandatory_complete (hS : StrictServer ch)
       · rw [hf] at h; cases h
       · rw [hf] at h
         simp only [Except.ok.injEq] at h
-        obtain ⟨n1, n2, _⟩ := hb others h
+        obtain ⟨n1, n2, _, _⟩ := hb others h
         rcases h' with h' | ⟨_, h'⟩
         · exact n1 h'
         · exact n2 h'
@@ -286,7 +288,19 @@ theorem noMandatory_complete (hS : StrictServer ch)
       rw [hf] at this
       simp only [Except.ok.injEq] at this
       rw [foldAllowed_false hS] at hbr
-      exact (hb others this.symm).2.2 hbr
+      exact (hb others this.symm).2.2.1 hbr
+    | chunkExtTooLarge =>
+      obtain ⟨rl', fs', ah', others, n, hd', hfr, hx, hn⟩ := he
+      obtain ⟨_, rfl, rfl⟩ := decodes_inj hS hc hd hd'
+      have := (framingF_iff _ _ _).mp hfr
+      rw [hf] at this
+      simp only [Except.ok.injEq] at this
+      exact (hb others this.symm).2.2.2 ⟨n, hx, hn⟩
+    | misdirected =>
+      obtain ⟨rl', fs', ah', hd', hmis⟩ := he
+      obtain ⟨rfl, rfl, _⟩ := decodes_inj hS hc hd hd'
+      rw [(misdirectedB_iff _ _ _).mpr hmis] at hm
+      cases hm
     | badRequestLine =>
       have := (badRL_complete hS hc).mp he
       rw [(decodeHead_some hd).1] at this
@@ -315,10 +329,11 @@ theorem not_headComplete_unfinished {ch : Choices} {input : Bytes} (hS : StrictS
 
 /-- The errors with a required status that apply to octets with an unfinished
 head are the three `requestOpen` checks there. -/
-theorem required_unfinished {ch : Choices} {input : Bytes} (hS : StrictServer ch)
+theorem required_unfinished {tctx : TargetContext} {ch : Choices} {input : Bytes}
+    (hS : StrictServer ch)
     (hu : ∀ s f a, headOf ch true input ≠ .complete s f a) (lim : Limits) (hpos : 0 < lim.maxTarget)
     (u : TransferCoding → Bool) (conn : ConnEnd) {e : RequestError}
-    (he : RequestErrorAt lim ch u input conn e) (hr : ErrorHasRequiredStatus e = true) :
+    (he : RequestErrorAt lim ch u tctx input conn e) (hr : ErrorHasRequiredStatus e = true) :
     (e = .targetTooLong ∧ targetTooLongB lim ch input = true) ∨
     (e = .wsBeforeColon ∧ wsBeforeColonB ch input = true) ∨
     (e = .headerTooLarge ∧ headerTooLargeB lim ch input = true) := by

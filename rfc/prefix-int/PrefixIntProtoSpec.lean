@@ -84,6 +84,92 @@ namespace PrefixInt
 
 /-! ## Octets and the prefix -/
 
+/- RFC 7541 §5.1, verbatim:
+
+   Integers are used to represent name indexes, header field indexes, or
+   string lengths.  An integer representation can start anywhere within
+   an octet.  To allow for optimized processing, an integer
+   representation always finishes at the end of an octet.
+
+   An integer is represented in two parts: a prefix that fills the
+   current octet and an optional list of octets that are used if the
+   integer value does not fit within the prefix.  The number of bits of
+   the prefix (called N) is a parameter of the integer representation.
+
+   If the integer value is small enough, i.e., strictly less than 2^N-1,
+   it is encoded within the N-bit prefix.
+
+     0   1   2   3   4   5   6   7
+   +---+---+---+---+---+---+---+---+
+   | ? | ? | ? |       Value       |
+   +---+---+---+-------------------+
+
+    Figure 2: Integer Value Encoded within the Prefix (Shown for N = 5)
+
+   Otherwise, all the bits of the prefix are set to 1, and the value,
+   decreased by 2^N-1, is encoded using a list of one or more octets.
+   The most significant bit of each octet is used as a continuation
+   flag: its value is set to 1 except for the last octet in the list.
+   The remaining bits of the octets are used to encode the decreased
+   value.
+
+     0   1   2   3   4   5   6   7
+   +---+---+---+---+---+---+---+---+
+   | ? | ? | ? | 1   1   1   1   1 |
+   +---+---+---+-------------------+
+   | 1 |    Value-(2^N-1) LSB      |
+   +---+---------------------------+
+                  ...
+   +---+---------------------------+
+   | 0 |    Value-(2^N-1) MSB      |
+   +---+---------------------------+
+
+    Figure 3: Integer Value Encoded after the Prefix (Shown for N = 5)
+
+   Decoding the integer value from the list of octets starts by
+   reversing the order of the octets in the list.  Then, for each octet,
+   its most significant bit is removed.  The remaining bits of the
+   octets are concatenated, and the resulting value is increased by
+   2^N-1 to obtain the integer value.
+
+   The prefix size, N, is always between 1 and 8 bits.  An integer
+   starting at an octet boundary will have an 8-bit prefix.
+
+   Pseudocode to represent an integer I is as follows:
+
+   if I < 2^N - 1, encode I on N bits
+   else
+       encode (2^N - 1) on N bits
+       I = I - (2^N - 1)
+       while I >= 128
+            encode (I % 128 + 128) on 8 bits
+            I = I / 128
+       encode I on 8 bits
+   Pseudocode to decode an integer I is as follows:
+
+   decode I from the next N bits
+   if I < 2^N - 1, return I
+   else
+       M = 0
+       repeat
+           B = next octet
+           I = I + (B & 127) * 2^M
+           M = M + 7
+       while B & 128 == 128
+       return I
+
+   Examples illustrating the encoding of integers are available in
+   Appendix C.1.
+
+   This integer representation allows for values of indefinite size.  It
+   is also possible for an encoder to send a large number of zero
+   values, which can waste octets and could be used to overflow integer
+   values.  Integer encodings that exceed implementation limits -- in
+   value or octet length -- MUST be treated as decoding errors.
+   Different limits can be set for each of the different uses of
+   integers, based on implementation constraints.
+-/
+
 /-- RFC 7541 Section 5.1: "The prefix size, N, is always between 1 and 8
 bits. An integer starting at an octet boundary will have an 8-bit prefix." -/
 structure PrefixSize where
@@ -133,6 +219,60 @@ def contValue : List UInt8 → Nat
 
 /-! ## Valid representations -/
 
+/- RFC 7541 §5.1, verbatim:
+
+   If the integer value is small enough, i.e., strictly less than 2^N-1,
+   it is encoded within the N-bit prefix.
+
+     0   1   2   3   4   5   6   7
+   +---+---+---+---+---+---+---+---+
+   | ? | ? | ? |       Value       |
+   +---+---+---+-------------------+
+
+    Figure 2: Integer Value Encoded within the Prefix (Shown for N = 5)
+
+   Otherwise, all the bits of the prefix are set to 1, and the value,
+   decreased by 2^N-1, is encoded using a list of one or more octets.
+   The most significant bit of each octet is used as a continuation
+   flag: its value is set to 1 except for the last octet in the list.
+   The remaining bits of the octets are used to encode the decreased
+   value.
+
+     0   1   2   3   4   5   6   7
+   +---+---+---+---+---+---+---+---+
+   | ? | ? | ? | 1   1   1   1   1 |
+   +---+---+---+-------------------+
+   | 1 |    Value-(2^N-1) LSB      |
+   +---+---------------------------+
+                  ...
+   +---+---------------------------+
+   | 0 |    Value-(2^N-1) MSB      |
+   +---+---------------------------+
+
+    Figure 3: Integer Value Encoded after the Prefix (Shown for N = 5)
+
+   Decoding the integer value from the list of octets starts by
+   reversing the order of the octets in the list.  Then, for each octet,
+   its most significant bit is removed.  The remaining bits of the
+   octets are concatenated, and the resulting value is increased by
+   2^N-1 to obtain the integer value.
+
+   The prefix size, N, is always between 1 and 8 bits.  An integer
+   starting at an octet boundary will have an 8-bit prefix.
+
+   Pseudocode to represent an integer I is as follows:
+
+   if I < 2^N - 1, encode I on N bits
+   else
+       encode (2^N - 1) on N bits
+       I = I - (2^N - 1)
+       while I >= 128
+            encode (I % 128 + 128) on 8 bits
+            I = I / 128
+       encode I on 8 bits
+   Pseudocode to decode an integer I is as follows:
+-/
+
 /-- RFC 7541 Section 5.1: `Represents N rep v` holds when the octet string
 `rep` is exactly one integer representation with prefix size `N` and value
 `v`. The flag bits of the first octet may be anything; they do not change
@@ -149,6 +289,17 @@ inductive Represents (N : PrefixSize) : List UInt8 → Nat → Prop
       (hc : isContList cs = true) :
       Represents N (b :: cs) (N.maxPrefix + contValue cs)
 
+/- RFC 7541 §5.1, verbatim:
+
+   This integer representation allows for values of indefinite size.  It
+   is also possible for an encoder to send a large number of zero
+   values, which can waste octets and could be used to overflow integer
+   values.  Integer encodings that exceed implementation limits -- in
+   value or octet length -- MUST be treated as decoding errors.
+   Different limits can be set for each of the different uses of
+   integers, based on implementation constraints.
+-/
+
 /-- Minimal form: the representation carries no trailing zero groups. A
 representation of one or two octets is always minimal; a longer one is
 minimal when its last octet is not 0x00. The RFC's encoding pseudocode
@@ -163,6 +314,92 @@ def IsMinimal (rep : List UInt8) : Prop :=
 /-- The flag bits a caller hands the encoder must fit in the `8 - N` bits
 above the prefix (Section 5.1, Figure 2 and Figure 3). -/
 def FlagsFit (N : PrefixSize) (flags : Nat) : Prop := flags < 2 ^ (8 - N.n)
+
+/- RFC 7541 §5.1, verbatim:
+
+   Integers are used to represent name indexes, header field indexes, or
+   string lengths.  An integer representation can start anywhere within
+   an octet.  To allow for optimized processing, an integer
+   representation always finishes at the end of an octet.
+
+   An integer is represented in two parts: a prefix that fills the
+   current octet and an optional list of octets that are used if the
+   integer value does not fit within the prefix.  The number of bits of
+   the prefix (called N) is a parameter of the integer representation.
+
+   If the integer value is small enough, i.e., strictly less than 2^N-1,
+   it is encoded within the N-bit prefix.
+
+     0   1   2   3   4   5   6   7
+   +---+---+---+---+---+---+---+---+
+   | ? | ? | ? |       Value       |
+   +---+---+---+-------------------+
+
+    Figure 2: Integer Value Encoded within the Prefix (Shown for N = 5)
+
+   Otherwise, all the bits of the prefix are set to 1, and the value,
+   decreased by 2^N-1, is encoded using a list of one or more octets.
+   The most significant bit of each octet is used as a continuation
+   flag: its value is set to 1 except for the last octet in the list.
+   The remaining bits of the octets are used to encode the decreased
+   value.
+
+     0   1   2   3   4   5   6   7
+   +---+---+---+---+---+---+---+---+
+   | ? | ? | ? | 1   1   1   1   1 |
+   +---+---+---+-------------------+
+   | 1 |    Value-(2^N-1) LSB      |
+   +---+---------------------------+
+                  ...
+   +---+---------------------------+
+   | 0 |    Value-(2^N-1) MSB      |
+   +---+---------------------------+
+
+    Figure 3: Integer Value Encoded after the Prefix (Shown for N = 5)
+
+   Decoding the integer value from the list of octets starts by
+   reversing the order of the octets in the list.  Then, for each octet,
+   its most significant bit is removed.  The remaining bits of the
+   octets are concatenated, and the resulting value is increased by
+   2^N-1 to obtain the integer value.
+
+   The prefix size, N, is always between 1 and 8 bits.  An integer
+   starting at an octet boundary will have an 8-bit prefix.
+
+   Pseudocode to represent an integer I is as follows:
+
+   if I < 2^N - 1, encode I on N bits
+   else
+       encode (2^N - 1) on N bits
+       I = I - (2^N - 1)
+       while I >= 128
+            encode (I % 128 + 128) on 8 bits
+            I = I / 128
+       encode I on 8 bits
+   Pseudocode to decode an integer I is as follows:
+
+   decode I from the next N bits
+   if I < 2^N - 1, return I
+   else
+       M = 0
+       repeat
+           B = next octet
+           I = I + (B & 127) * 2^M
+           M = M + 7
+       while B & 128 == 128
+       return I
+
+   Examples illustrating the encoding of integers are available in
+   Appendix C.1.
+
+   This integer representation allows for values of indefinite size.  It
+   is also possible for an encoder to send a large number of zero
+   values, which can waste octets and could be used to overflow integer
+   values.  Integer encodings that exceed implementation limits -- in
+   value or octet length -- MUST be treated as decoding errors.
+   Different limits can be set for each of the different uses of
+   integers, based on implementation constraints.
+-/
 
 /-- RFC 7541 Section 5.1, encoder rule. An encoder asked for value `v`, with
 prefix size `N` and the enclosing representation's flag bits `flags`, may
@@ -191,6 +428,21 @@ def contEncodeFuel : Nat → Nat → List UInt8
 
 def contEncode (i : Nat) : List UInt8 := contEncodeFuel i i
 
+/- RFC 7541 §5.1, verbatim:
+
+   Pseudocode to represent an integer I is as follows:
+
+   if I < 2^N - 1, encode I on N bits
+   else
+       encode (2^N - 1) on N bits
+       I = I - (2^N - 1)
+       while I >= 128
+            encode (I % 128 + 128) on 8 bits
+            I = I / 128
+       encode I on 8 bits
+   Pseudocode to decode an integer I is as follows:
+-/
+
 /-- RFC 7541 Section 5.1 encoding pseudocode:
 ```
 if I < 2^N - 1, encode I on N bits
@@ -205,6 +457,24 @@ def rfcEncode (N : PrefixSize) (flags v : Nat) : List UInt8 :=
   else UInt8.ofNat (flags * 2 ^ N.n + N.maxPrefix) :: contEncode (v - N.maxPrefix)
 
 /-! ## Decoder -/
+
+/- RFC 7541 §5.1, verbatim:
+
+   This integer representation allows for values of indefinite size.  It
+   is also possible for an encoder to send a large number of zero
+   values, which can waste octets and could be used to overflow integer
+   values.  Integer encodings that exceed implementation limits -- in
+   value or octet length -- MUST be treated as decoding errors.
+   Different limits can be set for each of the different uses of
+   integers, based on implementation constraints.
+-/
+/- RFC 7541 §7.4, verbatim:
+
+   An implementation has to set a limit for the values it accepts for
+   integers, as well as for the encoded length (see Section 5.1).  In
+   the same way, it has to set a limit to the length it accepts for
+   string literals (see Section 5.2).
+-/
 
 /-- RFC 7541 Section 5.1 and Section 7.4: the limits an implementation sets
 for one use of an integer: the largest value it accepts and the largest
@@ -233,6 +503,38 @@ inductive Outcome where
 /-- The input begins with a complete representation. -/
 def HasRep (N : PrefixSize) (input : List UInt8) : Prop :=
   ∃ rep v rest, input = rep ++ rest ∧ Represents N rep v
+
+/- RFC 7541 §5.1, verbatim:
+
+   if I < 2^N - 1, encode I on N bits
+   else
+       encode (2^N - 1) on N bits
+       I = I - (2^N - 1)
+       while I >= 128
+            encode (I % 128 + 128) on 8 bits
+            I = I / 128
+       encode I on 8 bits
+   Pseudocode to decode an integer I is as follows:
+
+   decode I from the next N bits
+   if I < 2^N - 1, return I
+   else
+       M = 0
+       repeat
+           B = next octet
+           I = I + (B & 127) * 2^M
+           M = M + 7
+       while B & 128 == 128
+       return I
+
+   This integer representation allows for values of indefinite size.  It
+   is also possible for an encoder to send a large number of zero
+   values, which can waste octets and could be used to overflow integer
+   values.  Integer encodings that exceed implementation limits -- in
+   value or octet length -- MUST be treated as decoding errors.
+   Different limits can be set for each of the different uses of
+   integers, based on implementation constraints.
+-/
 
 /-- RFC 7541 Section 5.1 and Section 7.4, decoder rule. Given the octets
 `input` that start at an integer with prefix size `N`, under limits `L`, the
@@ -817,124 +1119,5 @@ example (o : Outcome) (L : Limits) (hL : L.maxOctets = 3)
   intro ext v _ hw
   have := hw.2
   simp [hL] at this
-
-/-! ## Interface
-
-The integer codec as the HPACK and QPACK layers use it. Below it is a run of
-octets; above it is the representation that holds the integer.
-
-The reader is the Rust `Integer`: built for a prefix size and limits, it takes
-one octet at a time until it has decided (`full`), then reports. The writer is
-the Rust `PutInteger`: built for a prefix size, the enclosing representation's
-flag bits in place above the prefix, and a value, it writes the
-representation. The Rust integers are `u64` and `usize`, so the obligations
-hold for values and limits up to the bounds the implementation names. -/
-
-namespace Interface
-
-/-- The reader (Rust `Integer`): `start N L` is `Integer::with_limits N
-L.maxValue L.maxOctets`, `byte` takes one octet, `full` says the integer or
-the error is decided, and `result` is what `next` reports, `needMore` while
-nothing is decided. -/
-structure Reader (σ : Type) where
-  start : PrefixSize → Limits → σ
-  byte : σ → UInt8 → σ
-  full : σ → Bool
-  result : σ → Outcome
-
-/-- The reader fed `input` one octet at a time, stopping once it is full: its
-state and the number of octets it took (Rust `Bytewise::run`). -/
-def Reader.feed {σ : Type} (r : Reader σ) : σ → List UInt8 → σ × Nat
-  | s, [] => (s, 0)
-  | s, b :: bs =>
-    if r.full s then (s, 0)
-    else
-      let t := r.feed (r.byte s b) bs
-      (t.1, t.2 + 1)
-
-/-- Feeding two runs in turn is feeding their concatenation: the obligations
-below, stated for one run, cover input that arrives in pieces. -/
-theorem Reader.feed_append {σ : Type} (r : Reader σ) :
-    ∀ (s : σ) (a b : List UInt8),
-      r.feed s (a ++ b) = ((r.feed (r.feed s a).1 b).1, (r.feed s a).2 + (r.feed (r.feed s a).1 b).2)
-  | s, [], b => by simp [Reader.feed]
-  | s, x :: a, b => by
-    by_cases hf : r.full s = true
-    · cases b with
-      | nil => simp [Reader.feed, hf]
-      | cons y b => simp [Reader.feed, hf]
-    · have ih := Reader.feed_append r (r.byte s x) a b
-      simp only [List.cons_append, Reader.feed, hf, Bool.false_eq_true, ↓reduceIte] at ih ⊢
-      rw [ih]
-      simp only [Prod.mk.injEq, true_and]
-      omega
-
-/-- RFC 7541 Section 5.1 and Section 7.4, for the reader. For every prefix size
-and limits within the implementation's bounds and every input: what the reader
-reports after taking octets until it is full is the outcome `DecoderMust`
-requires, and it took exactly the octets of the representation it reports.
-It is full exactly when it reports something other than `needMore`. -/
-structure ReaderObligations {σ : Type} (r : Reader σ) (valueBound octetBound : Nat) : Prop where
-  decode : ∀ N L input, L.maxValue ≤ valueBound → L.maxOctets ≤ octetBound →
-    DecoderMust N L input (r.result (r.feed (r.start N L) input).1)
-  used : ∀ N L input v used, L.maxValue ≤ valueBound → L.maxOctets ≤ octetBound →
-    r.result (r.feed (r.start N L) input).1 = .value v used →
-    (r.feed (r.start N L) input).2 = used
-  full : ∀ N L input, L.maxValue ≤ valueBound → L.maxOctets ≤ octetBound →
-    (r.full (r.feed (r.start N L) input).1 = true ↔
-      r.result (r.feed (r.start N L) input).1 ≠ .needMore)
-
-/-- The writer (Rust `PutInteger`): `encode N flags v` is `PutInteger::new N
-flags v` emitted to the end, or `none` for its `Flags` error; `flags` are the
-enclosing representation's bits in place above the prefix. `size N v` is
-`PutInteger::size N v`, the length the caller reserves. -/
-structure Writer where
-  encode : PrefixSize → UInt8 → Nat → Option (List UInt8)
-  size : PrefixSize → Nat → Nat
-
-/-- RFC 7541 Section 5.1, for the writer: flag bits that overlap the prefix are
-refused; otherwise it writes a representation `EncoderMay` allows for the
-value with those flag bits above the prefix, of the length `size` gave. -/
-structure WriterObligations (w : Writer) (valueBound : Nat) : Prop where
-  flags : ∀ N flags v, flags.toNat % 2 ^ N.n ≠ 0 → w.encode N flags v = none
-  encode : ∀ N flags v, flags.toNat % 2 ^ N.n = 0 → v ≤ valueBound →
-    ∃ out, w.encode N flags v = some out ∧ EncoderMay N (flags.toNat / 2 ^ N.n) v out
-  size : ∀ N flags v out, w.encode N flags v = some out → out.length = w.size N v
-
-private theorem rfcEncode_length (N : PrefixSize) (f g v : Nat) :
-    (rfcEncode N f v).length = (rfcEncode N g v).length := by
-  unfold rfcEncode
-  by_cases hv : v < N.maxPrefix <;> simp [hv]
-
-/-- The RFC's encoding pseudocode, as a writer. -/
-def rfcWriter : Writer where
-  encode N flags v := if flags.toNat % 2 ^ N.n = 0 then some (rfcEncode N (flags.toNat / 2 ^ N.n) v) else none
-  size N v := (rfcEncode N 0 v).length
-
-/-- The writer obligations can be met: the RFC's pseudocode meets them for every
-value. -/
-theorem rfcWriter_obligations (valueBound : Nat) : WriterObligations rfcWriter valueBound where
-  flags N flags v h := by simp [rfcWriter, h]
-  encode N flags v h _ := by
-    refine ⟨_, by simp [rfcWriter, h], (rfcEncode_allowed N _ v ?_).1⟩
-    unfold FlagsFit
-    have hf : flags.toNat < 2 ^ 8 := flags.toNat_lt
-    have h8 : 2 ^ 8 = 2 ^ N.n * 2 ^ (8 - N.n) := by
-      rw [← Nat.pow_add]; congr 1; have := N.le_eight; omega
-    rw [Nat.div_lt_iff_lt_mul (Nat.two_pow_pos _), Nat.mul_comm, ← h8]
-    exact hf
-  size N flags v out h := by
-    by_cases hz : flags.toNat % 2 ^ N.n = 0
-    · simp only [rfcWriter, hz, ↓reduceIte, Option.some.injEq] at h
-      rw [← h]; exact rfcEncode_length N _ 0 v
-    · simp [rfcWriter, hz] at h
-
-/-- What an integer codec must prove, for the Rust bounds `valueBound`
-(`u64::MAX`) and `octetBound` (`usize::MAX`). -/
-structure Obligations {σ : Type} (r : Reader σ) (w : Writer) (valueBound octetBound : Nat) : Prop where
-  reader : ReaderObligations r valueBound octetBound
-  writer : WriterObligations w valueBound
-
-end Interface
 
 end PrefixInt

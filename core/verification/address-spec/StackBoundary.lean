@@ -127,6 +127,33 @@ structure Datagram (Address Octet : Type) (Specific : Type := Address) where
   directedBroadcast : Bool
   deriving DecidableEq
 
+/-- What IP knows of a datagram it hands up beyond its header, from the
+host's address masks and the interface it arrived on (RFC 1122 3.2.1.3).
+* `interfaceAddresses`: each "IP address assigned to the physical interface
+  on which the datagram arrived" (RFC 1122 3.2.1.3).
+* `link`: how the link frame carrying it was addressed (RFC 1122 2.4, 3.2.2
+  "a datagram sent as a link-layer broadcast"; RFC 4443 2.4 (e.4), (e.5)).
+* `sourceDirectedBroadcast`: the IPv4 source is a directed broadcast address,
+  forms (d), (e) and (f) of RFC 1122 3.2.1.3: "It MUST NOT be used as a
+  source address."
+* `fromOutside`: it arrived on a network interface, not from inside the
+  host (RFC 1122 3.2.1.3 (g); RFC 4291 2.5.3).
+* `sourceAnycast`: the IPv6 source is "an address known by the ICMP message
+  originator to be an IPv6 anycast address" (RFC 4443 2.4 (e.6)). -/
+structure AddressFacts (Address : Type) where
+  interfaceAddresses : List Address
+  link : LinkCast
+  sourceDirectedBroadcast : Bool
+  fromOutside : Bool
+  sourceAnycast : Bool
+  deriving DecidableEq
+
+/-- A datagram IP hands a transport: the RECV parameters (`Datagram`) and
+what IP knows of its addresses (`AddressFacts`). IP's receive rules give it
+and a transport's rules take it, so both are stated over this one record. -/
+structure Received (Address Octet : Type) (Specific : Type := Address)
+    extends Datagram Address Octet Specific, AddressFacts Address
+
 /-- The decoded segment-facing metadata. The segment's codec owns its
 validity; the transport owns its connection and batch handling. -/
 structure Arrival (Segment : Type) where

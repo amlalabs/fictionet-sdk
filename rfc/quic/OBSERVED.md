@@ -7,10 +7,9 @@ with the client's keys and checked by `specs/tracecheck/QuicTrace` and
 behavior, the RFC sentence and the captures.
 
 These are entries only. None is a relaxation: there is no Lean Observed
-relation for QUIC. aioquic is the capture client, not a peer our endpoint has
-to tolerate, and the QUIC trace relation has no path model a migration
-relaxation could weaken. The protocol spec (`QuicProtoSpec.lean`) states the
-RFC as written; the engine and its spec never depart from it for these.
+relation for QUIC. aioquic is the capture client, not a server peer, and the
+QUIC trace relation has no path model a migration relaxation could weaken.
+The protocol spec (`QuicProtoSpec.lean`) states the RFC as written.
 
 ## aioquic 1.2.0 seals a version 2 Initial with version 1 keys
 

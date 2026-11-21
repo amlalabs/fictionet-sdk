@@ -2,23 +2,20 @@ import Http1Reference.ClientOk2
 import Http1Reference.ClientOk3
 
 /-!
-# The spec's client outcomes for a head the function decodes
+# The client outcomes of `ClientAllowedUnder`, one at a time
 
-Building blocks for `responseOpen_ok` and `responseEnd_ok` of `ClientOk.lean`:
-identity delivery, what follows a response, each alternative of
-`ClientAllowedUnder`, and, for a head the function decodes and frames
-(`Decoded`), that every other decoding of it frames the body the same way.
+Identity delivery, what follows a response, and each alternative of
+`ClientAllowedUnder` from its premises.
 -/
 
 namespace Http1Spec.Ref
 
-open Interface
 
 set_option autoImplicit false
 
 namespace ClientFacts
 
-/-- The parts of `StrictClient` the report proofs use. -/
+/-- The parts of `StrictClient` the lemmas below use. -/
 structure Profile (ch : Choices) : Prop where
   lines : StrictLines ch
   lenient : ch.lenientStartLine = false
@@ -174,13 +171,13 @@ theorem afterOk_switched (ch : Choices) (sl : StatusLine) (fs : List Field) (r :
 
 section Allowed
 
-variable {ch : Choices} {known : Nat → Bool} {cl : ClientFieldLimit} {defs : FieldDefs}
+variable {lim : Limits} {ch : Choices} {known : Nat → Bool} {cl : ClientFieldLimit} {defs : FieldDefs}
   {method : Bytes} {rf : List Field} {input : Bytes} {conn : ConnEnd}
 
 theorem allowed_response (h1 : ch.obsFold = .replaceWithSP) (h2 : ch.emptyLinesBeforeRequest = 0)
     {r d : Response} {a : After} {t : Nat} (hr : RecvResponse ch method input conn r a)
     (hd : DeliversResponse cl defs method rf r d) (ht : StatusTreatment known r.status t) :
-    ClientAllowedUnder ch known cl defs method rf input conn (.response d t a) := by
+    ClientAllowedUnder lim ch known cl defs method rf input conn (.response d t a) := by
   unfold ClientAllowedUnder
   exact ⟨h1, h2, Or.inl ⟨r, a, d, t, hr, rfl, hd, ht⟩⟩
 
@@ -189,16 +186,17 @@ theorem allowed_abort (h1 : ch.obsFold = .replaceWithSP) (h2 : ch.emptyLinesBefo
       Framing ch ⟨false, method, sl.code, fs⟩ (.error e))
     (hnb : ¬ ∃ sl fs ah others, respHeadDecodes ch input sl fs ah ∧
       Framing ch ⟨false, method, sl.code, fs⟩ (.ok (.chunked others)) ∧ ChunkedBroken ch true ah)
-    (hc : conn = .open ∨ ∃ r a, RecvResponse ch method input conn r a) :
-    ClientAllowedUnder ch known cl defs method rf input conn .abort := by
+    (hc : conn = .open ∨ ∃ r a, RecvResponse ch method input conn r a)
+    (hw : ¬ ((∃ r a, RecvResponse ch method input conn r a) ∧ ResponseWithin lim ch method input)) :
+    ClientAllowedUnder lim ch known cl defs method rf input conn .abort := by
   unfold ClientAllowedUnder
-  exact ⟨h1, h2, Or.inr (Or.inl ⟨rfl, hne, hnb, hc⟩)⟩
+  exact ⟨h1, h2, Or.inr (Or.inl ⟨rfl, hne, hnb, hc, hw⟩)⟩
 
 theorem allowed_discard_framing (h1 : ch.obsFold = .replaceWithSP)
     (h2 : ch.emptyLinesBeforeRequest = 0) {sl : StatusLine} {fs : List Field} {ah : Bytes}
     {e : FramingError} (hd : respHeadDecodes ch input sl fs ah)
     (hF : Framing ch ⟨false, method, sl.code, fs⟩ (.error e)) :
-    ClientAllowedUnder ch known cl defs method rf input conn .discard := by
+    ClientAllowedUnder lim ch known cl defs method rf input conn .discard := by
   unfold ClientAllowedUnder
   exact ⟨h1, h2, Or.inr (Or.inr (Or.inl ⟨sl, fs, ah, e, hd, hF, rfl⟩))⟩
 
@@ -207,7 +205,7 @@ theorem allowed_incomplete_broken (h1 : ch.obsFold = .replaceWithSP)
     {others : List TransferCoding} (hd : respHeadDecodes ch input sl fs ah)
     (hF : Framing ch ⟨false, method, sl.code, fs⟩ (.ok (.chunked others)))
     (hb : ChunkedBroken ch true ah) :
-    ClientAllowedUnder ch known cl defs method rf input conn .incomplete := by
+    ClientAllowedUnder lim ch known cl defs method rf input conn .incomplete := by
   unfold ClientAllowedUnder
   exact ⟨h1, h2, Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨sl, fs, ah, others, hd, hF, hb, rfl⟩))))⟩
 
@@ -215,7 +213,7 @@ theorem allowed_discard_malformed (h1 : ch.obsFold = .replaceWithSP)
     (h2 : ch.emptyLinesBeforeRequest = 0)
     (hc : ClientAllowedUnder.headCompleteResp ch input)
     (hn : ¬ ∃ sl fs ah, respHeadDecodes ch input sl fs ah) :
-    ClientAllowedUnder ch known cl defs method rf input conn .discard := by
+    ClientAllowedUnder lim ch known cl defs method rf input conn .discard := by
   unfold ClientAllowedUnder
   exact ⟨h1, h2, Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨hc, hn, rfl⟩)))))⟩
 
@@ -226,7 +224,7 @@ theorem allowed_incomplete_closed (h1 : ch.obsFold = .replaceWithSP)
       Framing ch ⟨false, method, sl.code, fs⟩ (.error e))
     (hd : ClientAllowedUnder.headCompleteResp ch input →
       ∃ sl fs ah, respHeadDecodes ch input sl fs ah) :
-    ClientAllowedUnder ch known cl defs method rf input conn .incomplete := by
+    ClientAllowedUnder lim ch known cl defs method rf input conn .incomplete := by
   unfold ClientAllowedUnder
   exact ⟨h1, h2,
     Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨hc, hnr, hne, hd, rfl⟩))))))⟩
@@ -239,7 +237,7 @@ theorem allowed_wait (h1 : ch.obsFold = .replaceWithSP) (h2 : ch.emptyLinesBefor
       Framing ch ⟨false, method, sl.code, fs⟩ (.error e))
     (hd : ClientAllowedUnder.headCompleteResp ch input →
       ∃ sl fs ah, respHeadDecodes ch input sl fs ah) :
-    ClientAllowedUnder ch known cl defs method rf input conn .wait := by
+    ClientAllowedUnder lim ch known cl defs method rf input conn .wait := by
   unfold ClientAllowedUnder
   exact ⟨h1, h2,
     Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨hc, hnr, hnb, hne, hd, rfl⟩))))))⟩
@@ -248,158 +246,16 @@ end Allowed
 
 /-! ## A head the function decodes and frames -/
 
-/-- The octets `p` hold a complete head that the function decodes and frames. -/
-structure Decoded (cfg : DecoderConfig) (method p start : Bytes) (fls : List Bytes) (ah : Bytes)
-    (sl : StatusLine) (fs : List Field) (kind : BodyKind) : Prop where
-  prof : Profile cfg.choices
-  hh : headOf cfg.choices false p = .complete start fls ah
-  hs : parseStatusLine start = some sl
-  hf : parseFieldsFold fls = some fs
-  hk : framingF cfg.choices ⟨false, method, sl.code, fs⟩ = .ok kind
-
 section Decoded
 
-variable {cfg : DecoderConfig} {method p start : Bytes} {fls : List Bytes} {ah : Bytes}
+variable {method p start : Bytes} {fls : List Bytes} {ah : Bytes}
   {sl : StatusLine} {fs : List Field} {kind : BodyKind}
-
-theorem Decoded.decodes (d : Decoded cfg method p start fls ah sl fs kind) :
-    respHeadDecodes cfg.choices p sl fs ah :=
-  respHeadDecodes_of' cfg.choices d.prof.lines d.prof.lenient p start fls ah sl fs d.hh d.hs d.hf
-
-theorem Decoded.framing (d : Decoded cfg method p start fls ah sl fs kind) :
-    Framing cfg.choices ⟨false, method, sl.code, fs⟩ (.ok kind) :=
-  (framingF_iff _ _ _).mpr d.hk.symm
-
-theorem Decoded.headComplete (d : Decoded cfg method p start fls ah sl fs kind) :
-    ClientAllowedUnder.headCompleteResp cfg.choices p →
-      ∃ sl fs ah, respHeadDecodes cfg.choices p sl fs ah :=
-  fun _ => ⟨sl, fs, ah, d.decodes⟩
-
-/-- Every decoding of the head has the function's status-line and octets after
-the head, and fields that agree with the function's. -/
-theorem Decoded.other (d : Decoded cfg method p start fls ah sl fs kind) {sl' : StatusLine}
-    {fs' : List Field} {ah' : Bytes} (h : respHeadDecodes cfg.choices p sl' fs' ah') :
-    sl' = sl ∧ ah' = ah ∧ FoldAgree fs fs' := by
-  obtain ⟨e1, e2, start', fls', -, -, f1, f2⟩ :=
-    respHeadDecodes_same cfg.choices d.prof.lines d.prof.lenient p sl sl' fs fs' ah ah' d.decodes h
-  exact ⟨e1, e2, recvFieldSection_agree cfg.choices d.prof.lines fls' fs fs' f1 f2⟩
-
-/-- No decoding of the head has a framing error. -/
-theorem Decoded.no_error (d : Decoded cfg method p start fls ah sl fs kind) :
-    ¬ ∃ sl' fs' ah' e, respHeadDecodes cfg.choices p sl' fs' ah' ∧
-      Framing cfg.choices ⟨false, method, sl'.code, fs'⟩ (.error e) := by
-  rintro ⟨sl', fs', ah', e, hd, hF⟩
-  obtain ⟨e1, -, ha⟩ := d.other hd
-  subst e1
-  have h1 := (framingF_iff _ _ _).mp hF
-  have h2 := framingF_shape cfg.choices method sl'.code ha
-  rw [d.hk, ← h1] at h2
-  cases h2
-
-/-- Every decoding of the head frames the body with a kind of the function's
-shape. -/
-theorem Decoded.kinds (d : Decoded cfg method p start fls ah sl fs kind) {sl' : StatusLine}
-    {fs' : List Field} {ah' : Bytes} {k' : BodyKind}
-    (hd : respHeadDecodes cfg.choices p sl' fs' ah')
-    (hF : Framing cfg.choices ⟨false, method, sl'.code, fs'⟩ (.ok k')) :
-    ah' = ah ∧ kindShape kind = kindShape k' := by
-  obtain ⟨e1, e2, ha⟩ := d.other hd
-  subst e1
-  have h1 := (framingF_iff _ _ _).mp hF
-  have h2 := framingF_shape cfg.choices method sl'.code ha
-  rw [d.hk, ← h1] at h2
-  simp only [resShape, Except.ok.injEq] at h2
-  exact ⟨e2, h2⟩
-
-/-- No decoding of the head has a chunked body that is broken, unless the
-function's has. -/
-theorem Decoded.no_broken (d : Decoded cfg method p start fls ah sl fs kind)
-    (hnb : (∃ o, kind = .chunked o) → ¬ ChunkedBroken cfg.choices true ah) :
-    ¬ ∃ sl' fs' ah' others, respHeadDecodes cfg.choices p sl' fs' ah' ∧
-      Framing cfg.choices ⟨false, method, sl'.code, fs'⟩ (.ok (.chunked others)) ∧
-      ChunkedBroken cfg.choices true ah' := by
-  rintro ⟨sl', fs', ah', o, hd, hF, hb⟩
-  obtain ⟨e, hsh⟩ := d.kinds hd hF
-  subst e
-  refine hnb ?_ hb
-  cases kind <;> simp [kindShape] at hsh
-  exact ⟨_, rfl⟩
-
-/-- No response is complete on the octets when no kind of the function's shape
-reads a body from the octets after the head. -/
-theorem Decoded.no_recv (d : Decoded cfg method p start fls ah sl fs kind) (conn : ConnEnd)
-    (hno : ∀ k', kindShape kind = kindShape k' → ∀ c t next tlen,
-      ¬ ReadBody cfg.choices true conn k' ah c t next tlen) :
-    ¬ ∃ r a, RecvResponse cfg.choices method p conn r a := by
-  rintro ⟨r, a, start', fls', ah', sl', k', next, hsplit, hsl, hfs, -, -, -, hF, ⟨tlen, hrb⟩, -, -⟩
-  have hd : respHeadDecodes cfg.choices p sl' r.headers ah' := ⟨start', fls', hsplit, hsl, hfs⟩
-  obtain ⟨e, hsh⟩ := d.kinds hd hF
-  subst e
-  exact hno k' hsh _ _ _ _ hrb
-
-/-- The function's decoding, with a body read from the octets after the head,
-is a complete response. -/
-theorem Decoded.recv (d : Decoded cfg method p start fls ah sl fs kind) (conn : ConnEnd)
-    {content : Bytes} {trailers : List Field} {next : Option Bytes} {tlen : Nat} {a : After}
-    (hrb : ReadBody cfg.choices true conn kind ah content trailers next tlen)
-    (ha : AfterOk cfg.choices sl fs kind next a) :
-    RecvResponse cfg.choices method p conn
-      ⟨sl.version, sl.code, sl.reason, fs, content, respCodingsOf kind, trailers⟩ a := by
-  obtain ⟨start', fls', hsplit, hsl, hfs⟩ := d.decodes
-  exact ⟨start', fls', ah, sl, kind, next, hsplit, hsl, hfs, rfl, rfl, rfl, d.framing,
-    ⟨tlen, hrb⟩, rfl, ha⟩
 
 theorem fieldsSafe_append {defs : FieldDefs} {a b : List Field} (ha : FieldsSafe defs a)
     (hb : FieldsSafe defs b) : FieldsSafe defs (a ++ b) :=
   fun f hf => (List.mem_append.mp hf).elim (ha f) (hb f)
 
 theorem fieldsSafe_nil (defs : FieldDefs) : FieldsSafe defs [] := fun _ hf => by cases hf
-
-/-- The complete response is one the client may deliver as it is. -/
-theorem Decoded.clientOk_response (d : Decoded cfg method p start fls ah sl fs kind)
-    (rf : List Field) (conn : ConnEnd)
-    {content : Bytes} {trailers : List Field} {next : Option Bytes} {tlen : Nat} {a : After}
-    (hrb : ReadBody cfg.choices true conn kind ah content trailers next tlen)
-    (ha : AfterOk cfg.choices sl fs kind next a) (hsafe : FieldsSafe cfg.defs trailers) :
-    ∃ t, ClientOk cfg method rf p conn
-      (.response ⟨sl.version, sl.code, sl.reason, fs, content, respCodingsOf kind, trailers⟩ t a) :=
-  ⟨if cfg.knownStatus sl.code then sl.code else sl.code / 100 * 100,
-    allowed_response d.prof.fold d.prof.noRequestLines (d.recv conn hrb ha)
-      (deliversResponse_refl _ _ _ _ _
-        (fieldsSafe_append (parseFieldsFold_safe cfg.defs fls fs d.hf) hsafe)
-        (no_cl_normalization cfg.choices d.prof.repeated method sl.code fs kind d.framing))
-      (fun _ => rfl)⟩
-
-/-- The head the function delivers is one the spec allows. -/
-theorem Decoded.headOk (d : Decoded cfg method p start fls ah sl fs kind) (rf : List Field) :
-    ResponseHeadOk cfg method rf p (deliverResponse sl fs kind) kind :=
-  ⟨sl, fs, ah, d.decodes, d.framing,
-    deliversResponse_refl _ _ _ _ _
-      (fieldsSafe_append (parseFieldsFold_safe cfg.defs fls fs d.hf) (fieldsSafe_nil _))
-      (no_cl_normalization cfg.choices d.prof.repeated method sl.code fs kind d.framing)⟩
-
-/-- Content the function reports is content of the body. -/
-theorem Decoded.contentPrefix (d : Decoded cfg method p start fls ah sl fs kind) {c : Bytes}
-    (h : BodyContentPrefix cfg.choices kind ah c) : ResponseContentPrefix cfg method p kind c :=
-  ⟨sl, fs, ah, d.decodes, d.framing, h⟩
-
-/-- The client may wait: no response is complete, and the body is not broken. -/
-theorem Decoded.clientOk_wait (d : Decoded cfg method p start fls ah sl fs kind) (rf : List Field)
-    (hno : ∀ k', kindShape kind = kindShape k' → ∀ c t next tlen,
-      ¬ ReadBody cfg.choices true .open k' ah c t next tlen)
-    (hnb : (∃ o, kind = .chunked o) → ¬ ChunkedBroken cfg.choices true ah) :
-    ClientOk cfg method rf p .open .wait :=
-  allowed_wait d.prof.fold d.prof.noRequestLines rfl (d.no_recv .open hno) (d.no_broken hnb)
-    d.no_error d.headComplete
-
-/-- The stream ended before the response was complete: incomplete. -/
-theorem Decoded.clientOk_incomplete (d : Decoded cfg method p start fls ah sl fs kind)
-    (rf : List Field) (conn : ConnEnd) (hc : conn ≠ .open)
-    (hno : ∀ k', kindShape kind = kindShape k' → ∀ c t next tlen,
-      ¬ ReadBody cfg.choices true conn k' ah c t next tlen) :
-    ClientOk cfg method rf p conn .incomplete :=
-  allowed_incomplete_closed d.prof.fold d.prof.noRequestLines hc (d.no_recv conn hno) d.no_error
-    d.headComplete
 
 end Decoded
 

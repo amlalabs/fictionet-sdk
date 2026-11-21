@@ -16,6 +16,30 @@ namespace Dhcp
 
 /-! ### Server -/
 
+/- RFC text (verbatim):
+RFC 2131 4.2:
+  A DHCP server needs to use some unique identifier to associate a
+  client with its lease.  The client MAY choose to explicitly provide
+  the identifier through the 'client identifier' option.  If the client
+  supplies a 'client identifier', the client MUST use the same 'client
+  identifier' in all subsequent messages, and the server MUST use that
+  identifier to identify the client.  If the client does not provide a
+  'client identifier' option, the server MUST use the contents of the
+  'chaddr' field to identify the client. It is crucial for a DHCP
+  client to use an identifier unique within the subnet to which the
+  client is attached in the 'client identifier' option.  Use of
+  'chaddr' as the client's unique identifier may cause unexpected
+  results, as that identifier may be associated with a hardware
+  interface that could be moved to a new client.  Some sites may choose
+  to use a manufacturer's serial number as the 'client identifier', to
+  avoid unexpected changes in a clients network address due to transfer
+  of hardware interfaces among computers.  Sites may also choose to use
+  a DNS name as the 'client identifier', causing address leases to be
+  associated with the DNS name rather than a specific hardware box.
+
+RFC 2132 9.14:
+  Identifiers SHOULD be treated as opaque objects by DHCP servers.
+-/
 /-- RFC 2131 §4.2: the client is identified by its 'client identifier' if
 present, else by the contents of 'chaddr'. -/
 inductive ClientKey
@@ -25,11 +49,39 @@ inductive ClientKey
   | scoped (subnet : IPv4) (client : ClientKey)
   deriving DecidableEq
 
+/- RFC text (verbatim):
+RFC 2131 4.2:
+  A DHCP server needs to use some unique identifier to associate a
+  client with its lease.  The client MAY choose to explicitly provide
+  the identifier through the 'client identifier' option.  If the client
+  supplies a 'client identifier', the client MUST use the same 'client
+  identifier' in all subsequent messages, and the server MUST use that
+  identifier to identify the client.  If the client does not provide a
+  'client identifier' option, the server MUST use the contents of the
+  'chaddr' field to identify the client. It is crucial for a DHCP
+  client to use an identifier unique within the subnet to which the
+  client is attached in the 'client identifier' option.  Use of
+  'chaddr' as the client's unique identifier may cause unexpected
+  results, as that identifier may be associated with a hardware
+  interface that could be moved to a new client.  Some sites may choose
+  to use a manufacturer's serial number as the 'client identifier', to
+  avoid unexpected changes in a clients network address due to transfer
+  of hardware interfaces among computers.  Sites may also choose to use
+  a DNS name as the 'client identifier', causing address leases to be
+  associated with the DNS name rather than a specific hardware box.
+-/
 def Message.key (m : Message) : ClientKey :=
   match m.opts 61 with
   | some id => .clientId id
   | none => .hw m.htype m.hwAddr
 
+/- RFC text (verbatim):
+RFC 2131 3.3:
+  A client acquires a lease for a network address for a fixed period of
+  time (which may be infinite).  Throughout the protocol, times are to
+  be represented in units of seconds.  The time value of 0xffffffff is
+  reserved to represent "infinity".
+-/
 /-- Ordered moments on one clock; `none` is never (infinity). Server
 database moments are seconds; client state moments below are milliseconds. -/
 def ltT : Option Nat → Option Nat → Bool
@@ -37,12 +89,33 @@ def ltT : Option Nat → Option Nat → Bool
   | some _, none => true
   | none, _ => false
 
+/- RFC text (verbatim):
+RFC 2131 3.3:
+  As clients and servers may not have synchronized clocks, times are
+  represented in DHCP messages as relative times, to be interpreted
+  with respect to the client's local clock.  Representing relative
+  times in units of seconds in an unsigned 32 bit word gives a range of
+  relative times from 0 to approximately 100 years, which is sufficient
+  for the relative times to be measured using DHCP.
+-/
 /-- The time from `now` to the moment `t`, as a message carries it
 (§3.3: "times are represented in DHCP messages as relative times"). -/
 def relTo (now : Nat) : Option Nat → Duration
   | some t => .seconds (t - now)
   | none => .infinity
 
+/- RFC text (verbatim):
+RFC 2131 4.3.1:
+  o The client's previous address as recorded in the client's (now
+    expired or released) binding, if that address is in the server's
+    pool of available addresses and not already allocated, ELSE
+
+RFC 2131 4.3.4:
+  Upon receipt of a DHCPRELEASE message, the server marks the network
+  address as not allocated.  The server SHOULD retain a record of the
+  client's initialization parameters for possible reuse in response to
+  subsequent requests from the client.
+-/
 /-- A binding (RFC 2131 §2.1, §4.3): the client's address, the expiry and
 T1 and T2 the server committed (moments on the server's clock, `none` =
 infinity), the configuration parameters recorded for the client, and
@@ -58,6 +131,13 @@ structure Binding where
   params : UInt8 → Option Bytes
   released : Bool
 
+/- RFC text (verbatim):
+RFC 2131 4.3.1:
+  While not required for correct operation of DHCP, the server SHOULD
+  NOT reuse the selected network address before the client responds to
+  the server's DHCPOFFER message.  The server may choose to record the
+  address as offered to the client.
+-/
 /-- The server's binding database (RFC 2131 §2.1, §4). -/
 structure ServerDb where
   binding : ClientKey → Option Binding
@@ -67,6 +147,22 @@ structure ServerDb where
   the client": the client an address is on record as offered to. -/
   offered : IPv4 → Option ClientKey
 
+/- RFC text (verbatim):
+RFC 2131 4.3.2:
+  Note that the client may choose to collect several DHCPOFFER
+  messages and select the "best" offer.  The client indicates its
+  selection by identifying the offering server in the DHCPREQUEST
+  message.  If the client receives no acceptable offers, the client
+  may choose to try another DHCPDISCOVER message.  Therefore, the
+  servers may not receive a specific DHCPREQUEST from which they can
+  decide whether or not the client has accepted the offer.  Because
+  the servers have not committed any network address assignments on
+  the basis of a DHCPOFFER, servers are free to reuse offered
+  network addresses in response to subsequent requests.  As an
+  implementation detail, servers SHOULD NOT reuse offered addresses
+  and may use an implementation-specific timeout mechanism to decide
+  when to reuse an offered address.
+-/
 /-- The step leaves bindings and unavailable addresses as they were. The
 record of offers is the server's own bookkeeping: "servers have not
 committed any network address assignments on the basis of a DHCPOFFER" and
@@ -75,6 +171,11 @@ reuse an offered address" (§4.3.2), so the MUSTs leave it free. -/
 def ServerDb.sameLeases (db db' : ServerDb) : Prop :=
   db'.binding = db.binding ∧ db'.unavailable = db.unavailable
 
+/- RFC text (verbatim):
+RFC 2131 4.3.1:
+  o The client's current address as recorded in the client's current
+    binding, ELSE
+-/
 /-- The client's current binding at `now`: recorded, not released, not
 expired. -/
 def ServerDb.active (db : ServerDb) (now : Nat) (k : ClientKey) : Option Binding :=
@@ -82,6 +183,12 @@ def ServerDb.active (db : ServerDb) (now : Nat) (k : ClientKey) : Option Binding
   | some b => if !b.released && ltT (some now) b.expiry then some b else none
   | none => none
 
+/- RFC text (verbatim):
+RFC 2131 4.3.1:
+  o The client's previous address as recorded in the client's (now
+    expired or released) binding, if that address is in the server's
+    pool of available addresses and not already allocated, ELSE
+-/
 /-- §4.3.1: "The client's previous address as recorded in the client's (now
 expired or released) binding". -/
 def ServerDb.previous (db : ServerDb) (now : Nat) (k : ClientKey) : Option IPv4 :=
@@ -89,6 +196,11 @@ def ServerDb.previous (db : ServerDb) (now : Nat) (k : ClientKey) : Option IPv4 
   | some b, none => some b.addr
   | _, _ => none
 
+/- RFC text (verbatim):
+RFC 2131 1.6:
+  o Guarantee that any specific network address will not be in
+    use by more than one DHCP client at a time,
+-/
 /-- An address may be given to `k` at `now`: not marked unavailable
 (§4.3.3) and not allocated to another client by a current binding (§1.6:
 "Guarantee that any specific network address will not be in use by more
@@ -96,6 +208,43 @@ than one DHCP client at a time"; an expired lease frees its address). -/
 def ServerDb.mayGive (db : ServerDb) (now : Nat) (k : ClientKey) (a : IPv4) : Prop :=
   ¬ db.unavailable a ∧ ∀ k', k' ≠ k → ∀ b, db.active now k' = some b → b.addr ≠ a
 
+/- RFC text (verbatim):
+RFC 2131 4.3.1:
+  o The client's previous address as recorded in the client's (now
+    expired or released) binding, if that address is in the server's
+    pool of available addresses and not already allocated, ELSE
+
+  o IF the client has not requested a specific lease in the
+    DHCPDISCOVER message and the client does not have an assigned
+    network address, the server assigns a locally configured default
+    lease time, ELSE
+
+  -- IF the server has been explicitly configured with a default
+     value for the parameter, the server MUST include that value
+     in an appropriate option in the 'option' field, ELSE
+
+  o Any parameters specific to this client (as identified by
+    the contents of 'chaddr' or 'client identifier' in the DHCPDISCOVER
+    or DHCPREQUEST message), e.g., as configured by the network
+    administrator,
+
+  o Any parameters specific to this client's class (as identified
+    by the contents of the 'vendor class identifier'
+    option in the DHCPDISCOVER or DHCPREQUEST message),
+    e.g., as configured by the network administrator; the parameters
+    MUST be identified by an exact match between the client's vendor
+    class identifiers and the client's classes identified in the
+    server,
+
+  o Parameters with non-default values on the client's subnet.
+
+RFC 2131 4.3.2:
+  The DHCPREQUEST from a REBINDING client is intended to accommodate
+  sites that have multiple DHCP servers and a mechanism for
+  maintaining consistency among leases managed by multiple servers.
+  A DHCP server MAY extend a client's lease only if it has local
+  administrative authority to do so.
+-/
 /-- What a server is configured with (RFC 2131 §4.3.1). `netOf` locates
 the client's network and `subnetOf` converts that address to the canonical
 subnet used by binding, parameter and address-pool lookups. -/
@@ -148,6 +297,14 @@ structure ServerConfig where
   authority" to extend. -/
   authority : IPv4 → Prop
 
+/- RFC text (verbatim):
+RFC 2131 4.3.1:
+  -- IF the server recognizes the parameter as a parameter
+     defined in the Host Requirements Document, the server MUST
+     include the default value for that parameter as given in the
+     Host Requirements Document in an appropriate option in the
+     'option' field, ELSE
+-/
 /-- RFC 2131 §4.3.1: only recognized parameters with an actual default
 given by the Host Requirements Document qualify. Bounds and host-specific
 values are not invented defaults; use `explicit` for configured values.
@@ -158,6 +315,20 @@ def ServerConfig.hostReq (cfg : ServerConfig) (net : IPv4) (code : UInt8) : Opti
       (cfg.subnetMask (cfg.subnetOf net)) code.toNat).map (·.bytes)
   else none
 
+/- RFC text (verbatim):
+RFC 2131 4.3.1:
+  o A new address allocated from the server's pool of available
+    addresses; the address is selected based on the subnet from which
+    the message was received (if 'giaddr' is 0) or on the address of
+    the relay agent that forwarded the message ('giaddr' when not 0).
+
+RFC 2131 4.3.5:
+  The server responds to a DHCPINFORM message by sending a DHCPACK
+  message directly to the address given in the 'ciaddr' field of the
+  DHCPINFORM message.  The server MUST NOT send a lease expiration time
+  to the client and SHOULD NOT fill in 'yiaddr'.  The server includes
+  other parameters in the DHCPACK message as defined in section 4.3.1.
+-/
 /-- Sections 3.4 and 4.3.5: an INFORM client's configured address locates
 the subnet whose parameters it requests, including relayed INFORM.
 Section 4.3.1 uses giaddr or the receiving interface for allocation;
@@ -167,6 +338,17 @@ def netOf (req : Message) (rxIface : IPv4) : IPv4 :=
   else if req.giaddr ≠ 0 then req.giaddr
   else if req.ciaddr ≠ 0 then req.ciaddr else rxIface
 
+/- RFC text (verbatim):
+RFC 2131 4.3.2:
+  Determining whether a client in the INIT-REBOOT state is on the
+  correct network is done by examining the contents of 'giaddr', the
+  'requested IP address' option, and a database lookup. If the DHCP
+  server detects that the client is on the wrong net (i.e., the
+  result of applying the local subnet mask or remote subnet mask (if
+  'giaddr' is not zero) to 'requested IP address' option value
+  doesn't match reality), then the server SHOULD send a DHCPNAK
+  message to the client.
+-/
 /-- RFC 2131 §4.3.2 and §3.4: the observed arrival network, independent
 of the address the client claims. It is used for consistency checks on
 relayed or local broadcast requests, not to locate a routed unicast's
@@ -174,15 +356,85 @@ client subnet. -/
 def arrivalNetOf (req : Message) (rxIface : IPv4) : IPv4 :=
   if req.giaddr ≠ 0 then req.giaddr else rxIface
 
+/- RFC text (verbatim):
+RFC 2131 4.3.2:
+  Determining whether a client in the INIT-REBOOT state is on the
+  correct network is done by examining the contents of 'giaddr', the
+  'requested IP address' option, and a database lookup. If the DHCP
+  server detects that the client is on the wrong net (i.e., the
+  result of applying the local subnet mask or remote subnet mask (if
+  'giaddr' is not zero) to 'requested IP address' option value
+  doesn't match reality), then the server SHOULD send a DHCPNAK
+  message to the client.
+-/
 /-- RFC 2131 §4.3.2: test the local or remote subnet mask. -/
 def ServerConfig.onSubnet (cfg : ServerConfig) (net addr : IPv4) : Prop :=
   cfg.subnetOf net = cfg.subnetOf addr
 
+/- RFC text (verbatim):
+RFC 2131 4.2:
+  A DHCP server needs to use some unique identifier to associate a
+  client with its lease.  The client MAY choose to explicitly provide
+  the identifier through the 'client identifier' option.  If the client
+  supplies a 'client identifier', the client MUST use the same 'client
+  identifier' in all subsequent messages, and the server MUST use that
+  identifier to identify the client.  If the client does not provide a
+  'client identifier' option, the server MUST use the contents of the
+  'chaddr' field to identify the client. It is crucial for a DHCP
+  client to use an identifier unique within the subnet to which the
+  client is attached in the 'client identifier' option.  Use of
+  'chaddr' as the client's unique identifier may cause unexpected
+  results, as that identifier may be associated with a hardware
+  interface that could be moved to a new client.  Some sites may choose
+  to use a manufacturer's serial number as the 'client identifier', to
+  avoid unexpected changes in a clients network address due to transfer
+  of hardware interfaces among computers.  Sites may also choose to use
+  a DNS name as the 'client identifier', causing address leases to be
+  associated with the DNS name rather than a specific hardware box.
+-/
 /-- RFC 2131 §2.1 and §4.2: the subnet and the opaque client identity
 together identify a binding. -/
 def ServerConfig.key (cfg : ServerConfig) (req : Message) (rxIface : IPv4) : ClientKey :=
   .scoped (cfg.subnetOf (netOf req rxIface)) req.key
 
+/- RFC text (verbatim):
+RFC 2131 3.4:
+  The server SHOULD check the network address in a DHCPINFORM message
+  for consistency, but MUST NOT check for an existing lease.  The
+  server forms a DHCPACK message containing the configuration
+  parameters for the requesting client and sends the DHCPACK message
+  directly to the client.
+
+RFC 2131 4.3.1:
+  Once the network address and lease have been determined, the server
+  constructs a DHCPOFFER message with the offered configuration
+  parameters.  It is important for all DHCP servers to return the same
+  parameters (with the possible exception of a newly allocated network
+  address) to ensure predictable client behavior regardless of which
+  server the client selects.  The configuration parameters MUST be
+  selected by applying the following rules in the order given below.
+  The network administrator is responsible for configuring multiple
+  DHCP servers to ensure uniform responses from those servers.  The
+  server MUST return to the client:
+
+  o Any parameters from the existing binding that differ from the Host
+    Requirements Document defaults,
+
+  o Any parameters specific to this client (as identified by
+    the contents of 'chaddr' or 'client identifier' in the DHCPDISCOVER
+    or DHCPREQUEST message), e.g., as configured by the network
+    administrator,
+
+  o Any parameters specific to this client's class (as identified
+    by the contents of the 'vendor class identifier'
+    option in the DHCPDISCOVER or DHCPREQUEST message),
+    e.g., as configured by the network administrator; the parameters
+    MUST be identified by an exact match between the client's vendor
+    class identifiers and the client's classes identified in the
+    server,
+
+  o Parameters with non-default values on the client's subnet.
+-/
 /-- RFC 2131 §4.3.1, the rules after the requested parameters, "in the
 order given": "Any parameters from the existing binding that differ from
 the Host Requirements Document defaults", "Any parameters specific to this
@@ -204,6 +456,61 @@ def ServerConfig.later (cfg : ServerConfig) (binding : Option Binding) (net : IP
   let fromSubnet := differs (cfg.perSubnet (cfg.subnetOf net) c)
   fromBinding <|> fromClient <|> fromClass <|> fromSubnet
 
+/- RFC text (verbatim):
+RFC 2131 4.3.1:
+  Once the network address and lease have been determined, the server
+  constructs a DHCPOFFER message with the offered configuration
+  parameters.  It is important for all DHCP servers to return the same
+  parameters (with the possible exception of a newly allocated network
+  address) to ensure predictable client behavior regardless of which
+  server the client selects.  The configuration parameters MUST be
+  selected by applying the following rules in the order given below.
+  The network administrator is responsible for configuring multiple
+  DHCP servers to ensure uniform responses from those servers.  The
+  server MUST return to the client:
+
+  o The client's network address, as determined by the rules given
+    earlier in this section,
+
+  o The expiration time for the client's lease, as determined by the
+    rules given earlier in this section,
+
+  o Parameters requested by the client, according to the following
+    rules:
+
+  -- IF the server has been explicitly configured with a default
+     value for the parameter, the server MUST include that value
+     in an appropriate option in the 'option' field, ELSE
+
+  -- IF the server recognizes the parameter as a parameter
+     defined in the Host Requirements Document, the server MUST
+     include the default value for that parameter as given in the
+     Host Requirements Document in an appropriate option in the
+     'option' field, ELSE
+
+     -- The server MUST NOT return a value for that parameter,
+  The server MUST supply as many of the requested parameters as
+  possible and MUST omit any parameters it cannot provide.  The
+  server MUST include each requested parameter only once unless
+  explicitly allowed in the DHCP Options and BOOTP Vendor
+  Extensions document.
+
+  o Any parameters from the existing binding that differ from the Host
+    Requirements Document defaults,
+
+  o Any parameters specific to this client (as identified by
+    the contents of 'chaddr' or 'client identifier' in the DHCPDISCOVER
+    or DHCPREQUEST message), e.g., as configured by the network
+    administrator,
+
+  o Any parameters specific to this client's class (as identified
+    by the contents of the 'vendor class identifier'
+    option in the DHCPDISCOVER or DHCPREQUEST message),
+    e.g., as configured by the network administrator; the parameters
+    MUST be identified by an exact match between the client's vendor
+    class identifiers and the client's classes identified in the
+    server,
+-/
 /-- RFC 2131 §4.3.1: apply the rules in the stated order. A requested
 parameter takes the explicit default, otherwise the recognized Host
 Requirements default, otherwise no value. Later rules cannot override
@@ -215,11 +522,92 @@ def ServerConfig.choices (cfg : ServerConfig) (binding : Option Binding) (net : 
     [cfg.explicit c <|> cfg.hostReq net c]
   else [cfg.later binding net req c]
 
+/- RFC text (verbatim):
+RFC 2131 4.3.1:
+  Once the network address and lease have been determined, the server
+  constructs a DHCPOFFER message with the offered configuration
+  parameters.  It is important for all DHCP servers to return the same
+  parameters (with the possible exception of a newly allocated network
+  address) to ensure predictable client behavior regardless of which
+  server the client selects.  The configuration parameters MUST be
+  selected by applying the following rules in the order given below.
+  The network administrator is responsible for configuring multiple
+  DHCP servers to ensure uniform responses from those servers.  The
+  server MUST return to the client:
+
+  o The client's network address, as determined by the rules given
+    earlier in this section,
+
+  o The expiration time for the client's lease, as determined by the
+    rules given earlier in this section,
+
+  o Parameters requested by the client, according to the following
+    rules:
+
+  -- IF the server has been explicitly configured with a default
+     value for the parameter, the server MUST include that value
+     in an appropriate option in the 'option' field, ELSE
+
+  -- IF the server recognizes the parameter as a parameter
+     defined in the Host Requirements Document, the server MUST
+     include the default value for that parameter as given in the
+     Host Requirements Document in an appropriate option in the
+     'option' field, ELSE
+
+     -- The server MUST NOT return a value for that parameter,
+  The server MUST supply as many of the requested parameters as
+  possible and MUST omit any parameters it cannot provide.  The
+  server MUST include each requested parameter only once unless
+  explicitly allowed in the DHCP Options and BOOTP Vendor
+  Extensions document.
+
+  o Any parameters from the existing binding that differ from the Host
+    Requirements Document defaults,
+
+  o Any parameters specific to this client (as identified by
+    the contents of 'chaddr' or 'client identifier' in the DHCPDISCOVER
+    or DHCPREQUEST message), e.g., as configured by the network
+    administrator,
+
+  o Any parameters specific to this client's class (as identified
+    by the contents of the 'vendor class identifier'
+    option in the DHCPDISCOVER or DHCPREQUEST message),
+    e.g., as configured by the network administrator; the parameters
+    MUST be identified by an exact match between the client's vendor
+    class identifiers and the client's classes identified in the
+    server,
+-/
 /-- A selection `want` of every parameter's value obeys §4.3.1. -/
 def ServerConfig.SelectOk (cfg : ServerConfig) (binding : Option Binding) (net : IPv4)
     (req : Message) (want : UInt8 → Option Bytes) : Prop :=
   ∀ c, want c ∈ cfg.choices binding net req c
 
+/- RFC text (verbatim):
+RFC 2131 3.3:
+  The algorithm for lease duration interpretation given in the previous
+  paragraph assumes that client and server clocks are stable relative
+  to each other.  If there is drift between the two clocks, the server
+  may consider the lease expired before the client does.  To
+  compensate, the server may return a shorter lease duration to the
+  client than the server commits to its local database of client
+  information.
+
+RFC 2131 4.3.1:
+  The server must also choose an expiration time for the lease, as
+  follows:
+
+  o IF the client has not requested a specific lease in the
+    DHCPDISCOVER message and the client already has an assigned network
+    address, the server returns the lease expiration time previously
+    assigned to that address (note that the client must explicitly
+    request a specific lease to extend the expiration time on a
+    previously assigned address), ELSE
+
+  o IF the client has not requested a specific lease in the
+    DHCPDISCOVER message and the client does not have an assigned
+    network address, the server assigns a locally configured default
+    lease time, ELSE
+-/
 /-- RFC 2131 §4.3.1, the lease expiration in a DHCPOFFER: with no lease
 requested and a current address, "the lease expiration time previously
 assigned to that address"; with no lease requested and no address, "a
@@ -234,6 +622,31 @@ def OfferLeaseMust (cfg : ServerConfig) (db : ServerDb) (now : Nat) (rxIface : I
       | some b => durLe d (relTo now b.expiry) = true
       | none => durLe d cfg.defaultLease = true)
 
+/- RFC text (verbatim):
+RFC 2131 3.1:
+  4. The servers receive the DHCPREQUEST broadcast from the client.
+     Those servers not selected by the DHCPREQUEST message use the
+     message as notification that the client has declined that server's
+     offer.  The server selected in the DHCPREQUEST message commits the
+     binding for the client to persistent storage and responds with a
+     DHCPACK message containing the configuration parameters for the
+     requesting client.  The combination of 'client identifier' or
+     'chaddr' and assigned network address constitute a unique
+     identifier for the client's lease and are used by both the client
+     and server to identify a lease referred to in any DHCP messages.
+     Any configuration parameters in the DHCPACK message SHOULD NOT
+     conflict with those in the earlier DHCPOFFER message to which the
+     client is responding.  The server SHOULD NOT check the offered
+     network address at this point. The 'yiaddr' field in the DHCPACK
+     messages is filled in with the selected network address.
+
+RFC 2131 4.3.2:
+  The DHCPREQUEST from a REBINDING client is intended to accommodate
+  sites that have multiple DHCP servers and a mechanism for
+  maintaining consistency among leases managed by multiple servers.
+  A DHCP server MAY extend a client's lease only if it has local
+  administrative authority to do so.
+-/
 /-- A DHCPACK to a DHCPREQUEST commits the binding (§3.1 step 4: "commits
 the binding for the client to persistent storage"): the acknowledged
 address may be given to the client, the new binding holds it unexpired,
@@ -256,6 +669,9 @@ def AckCommits (cfg : ServerConfig) (db db' : ServerDb) (now : Nat) (rxIface : I
   (∀ k', k' ≠ k → db'.binding k' = db.binding k' ∨
     (db.active now k' = none ∧ db'.binding k' = none))
 
+/- RFC text (verbatim):
+  None: this definition states no RFC rule (conjunction of the reply rules, each quoted at its definition).
+-/
 /-- All server MUSTs on one reply datagram, with `want` the §4.3.1
 selection. -/
 def ServerEncodeMust (self : IPv4 → Prop) (want : UInt8 → Option Bytes)
@@ -264,6 +680,9 @@ def ServerEncodeMust (self : IPv4 → Prop) (want : UInt8 → Option Bytes)
     ServerParamsMust self want s m ∧ ServerBytesMust s b ∧ ServerOrderMust s m b ∧
     ServerAddressMust s m
 
+/- RFC text (verbatim):
+  None: this definition states no RFC rule (conjunction of the reply rules, each quoted at its definition).
+-/
 /-- The complete contract for an actual reply, including selected
 parameters, routing, size, source ownership and server reachability.
 An INFORM intentionally has no existing-binding input to selection. -/
@@ -281,6 +700,77 @@ def ServerReplyOk (self : IPv4 → Prop) (cfg : ServerConfig) (rxIface : IPv4)
     (∃ a, x.2.2.2.srcIp = some a ∧ self a) ∧
     (∃ a, x.2.1.serverId = some a ∧ cfg.reachable (cfg.subnetOf (netOf req rxIface)) a)
 
+/- RFC text (verbatim):
+RFC 2131 3.4:
+  The server SHOULD check the network address in a DHCPINFORM message
+  for consistency, but MUST NOT check for an existing lease.  The
+  server forms a DHCPACK message containing the configuration
+  parameters for the requesting client and sends the DHCPACK message
+  directly to the client.
+
+RFC 2131 4.2:
+  DHCP servers are not required to respond to every DHCPDISCOVER and
+  DHCPREQUEST message they receive.  For example, a network
+  administrator, to retain stringent control over the clients attached
+  to the network, may choose to configure DHCP servers to respond only
+  to clients that have been previously registered through some external
+  mechanism.  The DHCP specification describes only the interactions
+  between clients and servers when the clients and servers choose to
+  interact; it is beyond the scope of the DHCP specification to
+  describe all of the administrative controls that system
+  administrators might want to use.  Specific DHCP server
+  implementations may incorporate any controls or policies desired by a
+  network administrator.
+
+RFC 2131 4.3.1:
+  As described in section 4.2, a server MAY, for administrative
+  reasons, assign an address other than the one requested, or may
+  refuse to allocate an address to a particular client even though free
+  addresses are available.
+
+RFC 2131 4.3.2:
+  Note that the client may choose to collect several DHCPOFFER
+  messages and select the "best" offer.  The client indicates its
+  selection by identifying the offering server in the DHCPREQUEST
+  message.  If the client receives no acceptable offers, the client
+  may choose to try another DHCPDISCOVER message.  Therefore, the
+  servers may not receive a specific DHCPREQUEST from which they can
+  decide whether or not the client has accepted the offer.  Because
+  the servers have not committed any network address assignments on
+  the basis of a DHCPOFFER, servers are free to reuse offered
+  network addresses in response to subsequent requests.  As an
+  implementation detail, servers SHOULD NOT reuse offered addresses
+  and may use an implementation-specific timeout mechanism to decide
+  when to reuse an offered address.
+
+  If the network is correct, then the DHCP server should check if
+  the client's notion of its IP address is correct. If not, then the
+  server SHOULD send a DHCPNAK message to the client. If the DHCP
+  server has no record of this client, then it MUST remain silent,
+  and MAY output a warning to the network administrator. This
+  behavior is necessary for peaceful coexistence of non-
+  communicating DHCP servers on the same wire.
+
+RFC 2131 4.3.3:
+  If the server receives a DHCPDECLINE message, the client has
+  discovered through some other means that the suggested network
+  address is already in use.  The server MUST mark the network address
+  as not available and SHOULD notify the local system administrator of
+  a possible configuration problem.
+
+RFC 2131 4.3.4:
+  Upon receipt of a DHCPRELEASE message, the server marks the network
+  address as not allocated.  The server SHOULD retain a record of the
+  client's initialization parameters for possible reuse in response to
+  subsequent requests from the client.
+
+RFC 2131 4.3.5:
+  The server responds to a DHCPINFORM message by sending a DHCPACK
+  message directly to the address given in the 'ciaddr' field of the
+  DHCPINFORM message.  The server MUST NOT send a lease expiration time
+  to the client and SHOULD NOT fill in 'yiaddr'.  The server includes
+  other parameters in the DHCPACK message as defined in section 4.3.1.
+-/
 /-- One server step at time `now` on receiving `req` on the interface with
 address `rxIface` (RFC 2131 §3.1, §3.2, §3.4, §4.2, §4.3): the reply it
 may send (or none) and the new database. Servers "are not required to
@@ -361,6 +851,9 @@ def ServerStep (self : IPv4 → Prop) (cfg : ServerConfig) (now : Nat) (rxIface 
     -- DHCPRELEASE and DHCPINFORM from clients only.
     reply = none ∧ db.sameLeases db'
 
+/- RFC text (verbatim):
+  None: this definition states no RFC rule (conjunction of `ServerStep` and `ServerReplyOk`, each quoted at its definition).
+-/
 /-- A whole server step is correct when the step is allowed and its reply
 (message, datagram and addressing) meets every MUST. -/
 def ServerStepOk (self : IPv4 → Prop) (cfg : ServerConfig) (now : Nat) (rxIface : IPv4)
@@ -369,6 +862,41 @@ def ServerStepOk (self : IPv4 → Prop) (cfg : ServerConfig) (now : Nat) (rxIfac
   ServerStep self cfg now rxIface db req (reply.map fun x => (x.1, x.2.1)) db' ∧
   ∀ x, reply = some x → ServerReplyOk self cfg rxIface db req x
 
+/- RFC text (verbatim):
+RFC 2131 2:
+  To work around some clients that cannot accept IP unicast datagrams
+  before the TCP/IP software is configured as discussed in the previous
+  paragraph, DHCP uses the 'flags' field [21].  The leftmost bit is
+  defined as the BROADCAST (B) flag.  The semantics of this flag are
+  discussed in section 4.1 of this document.  The remaining bits of the
+  flags field are reserved for future use.  They MUST be set to zero by
+  clients and ignored by servers and relay agents.  Figure 2 gives the
+  format of the 'flags' field.
+
+RFC 2132 8.4:
+  This option is used by clients and servers to exchange vendor-
+  specific information.  The information is an opaque object of n
+  octets, presumably interpreted by vendor-specific code on the clients
+  and servers.  The definition of this information is vendor specific.
+  The vendor is indicated in the vendor class identifier option.
+  Servers not equipped to interpret the vendor-specific information
+  sent by a client MUST ignore it (although it may be reported).
+  Clients which do not receive desired vendor-specific information
+  SHOULD make an attempt to operate without it, although they may do so
+  (and announce they are doing so) in a degraded mode.
+
+RFC 2132 9.13:
+  This option is used by DHCP clients to optionally identify the vendor
+  type and configuration of a DHCP client.  The information is a string
+  of n octets, interpreted by servers.  Vendors may choose to define
+  specific vendor class identifiers to convey particular configuration
+  or other identification information about a client.  For example, the
+  identifier may encode the client's hardware configuration.  Servers
+  not equipped to interpret the class-specific information sent by a
+  client MUST ignore it (although it may be reported). Servers that
+  respond SHOULD only use option 43 to return the vendor-specific
+  information to the client.
+-/
 /-- RFC 2131 §2 and RFC 2132 §8.4, §9.13: fields the server must ignore
 cannot influence its decision. Reserved flags are still copied to replies
 as Table 3 requires. Vendor data and class identifiers are ignored when
@@ -379,6 +907,39 @@ def ServerConfig.effectiveRequest (cfg : ServerConfig) (req : Message) : Message
   { req with reservedFlags := 0, opts := fun c =>
       if (c == 43 && !vendor) || (c == 60 && !cls) then none else req.opts c }
 
+/- RFC text (verbatim):
+RFC 2131 4.3.1:
+  Field      DHCPOFFER            DHCPACK             DHCPNAK
+  -----      ---------            -------             -------
+  'op'       BOOTREPLY            BOOTREPLY           BOOTREPLY
+  'htype'    (From "Assigned Numbers" RFC)
+  'hlen'     (Hardware address length in octets)
+  'hops'     0                    0                   0
+  'xid'      'xid' from client    'xid' from client   'xid' from client
+             DHCPDISCOVER         DHCPREQUEST         DHCPREQUEST
+             message              message             message
+  'secs'     0                    0                   0
+  'ciaddr'   0                    'ciaddr' from       0
+                                  DHCPREQUEST or 0
+  'yiaddr'   IP address offered   IP address          0
+             to client            assigned to client
+  'siaddr'   IP address of next   IP address of next  0
+             bootstrap server     bootstrap server
+  'flags'    'flags' from         'flags' from        'flags' from
+             client DHCPDISCOVER  client DHCPREQUEST  client DHCPREQUEST
+             message              message             message
+  'giaddr'   'giaddr' from        'giaddr' from       'giaddr' from
+             client DHCPDISCOVER  client DHCPREQUEST  client DHCPREQUEST
+             message              message             message
+  'chaddr'   'chaddr' from        'chaddr' from       'chaddr' from
+             client DHCPDISCOVER  client DHCPREQUEST  client DHCPREQUEST
+             message              message             message
+  'sname'    Server host name     Server host name    (unused)
+             or options           or options
+  'file'     Client boot file     Client boot file    (unused)
+             name or options      name or options
+  'options'  options              options
+-/
 /-- RFC 2131 Table 3: compare reply decisions after removing the copied
 reserved bits and the embedded request. Padding and option splitting are
 encoding choices, so the comparison is on decoded messages and routing. -/
@@ -386,6 +947,74 @@ def serverReplyMeaning (out : Option (ServerSend × Message × Bytes × Dest)) :
     Option (Message × Dest) :=
   out.map (fun x => ({ x.2.1 with reservedFlags := 0 }, x.2.2.2))
 
+/- RFC text (verbatim):
+RFC 2131 4.4.1:
+  Field      DHCPDISCOVER          DHCPREQUEST           DHCPDECLINE,
+             DHCPINFORM                                  DHCPRELEASE
+  -----      ------------          -----------           -----------
+  'op'       BOOTREQUEST           BOOTREQUEST           BOOTREQUEST
+  'htype'    (From "Assigned Numbers" RFC)
+  'hlen'     (Hardware address length in octets)
+  'hops'     0                     0                     0
+  'xid'      selected by client    'xid' from server     selected by
+                                   DHCPOFFER message     client
+  'secs'     0 or seconds since    0 or seconds since    0
+             DHCP process started  DHCP process started
+  'flags'    Set 'BROADCAST'       Set 'BROADCAST'       0
+             flag if client        flag if client
+             requires broadcast    requires broadcast
+             reply                 reply
+  'ciaddr'   0 (DHCPDISCOVER)      0 or client's         0 (DHCPDECLINE)
+             client's              network address       client's network
+             network address       (BOUND/RENEW/REBIND)  address
+             (DHCPINFORM)                                (DHCPRELEASE)
+  'yiaddr'   0                     0                     0
+  'siaddr'   0                     0                     0
+  'giaddr'   0                     0                     0
+  'chaddr'   client's hardware     client's hardware     client's hardware
+             address               address               address
+  'sname'    options, if           options, if           (unused)
+             indicated in          indicated in
+             'sname/file'          'sname/file'
+             option; otherwise     option; otherwise
+             unused                unused
+  'file'     options, if           options, if           (unused)
+             indicated in          indicated in
+             'sname/file'          'sname/file'
+             option; otherwise     option; otherwise
+             unused                unused
+  'options'  options               options               (unused)
+
+  Option                     DHCPDISCOVER  DHCPREQUEST      DHCPDECLINE,
+                             DHCPINFORM                     DHCPRELEASE
+  ------                     ------------  -----------      -----------
+  Requested IP address       MAY           MUST (in         MUST
+                             (DISCOVER)    SELECTING or     (DHCPDECLINE),
+                             MUST NOT      INIT-REBOOT)     MUST NOT
+                             (INFORM)      MUST NOT (in     (DHCPRELEASE)
+                                           BOUND or
+                                           RENEWING)
+  IP address lease time      MAY           MAY              MUST NOT
+                             (DISCOVER)
+                             MUST NOT
+                             (INFORM)
+  Use 'file'/'sname' fields  MAY           MAY              MAY
+  DHCP message type          DHCPDISCOVER/ DHCPREQUEST      DHCPDECLINE/
+                             DHCPINFORM                     DHCPRELEASE
+  Client identifier          MAY           MAY              MAY
+  Vendor class identifier    MAY           MAY              MUST NOT
+  Server identifier          MUST NOT      MUST (after      MUST
+                                           SELECTING)
+                                           MUST NOT (after
+                                           INIT-REBOOT,
+                                           BOUND, RENEWING
+                                           or REBINDING)
+  Parameter request list     MAY           MAY              MUST NOT
+  Maximum message size       MAY           MAY              MUST NOT
+  Message                    SHOULD NOT    SHOULD NOT       SHOULD
+  Site-specific              MAY           MAY              MUST NOT
+  All others                 MAY           MAY              MUST NOT
+-/
 /-- RFC 2131 §2, §3 and Table 5: a client request that breaks no client
 rule, allowing the relay to change hops and giaddr and allowing reserved
 flags that the server is required to ignore. The server contract does not
@@ -396,6 +1025,41 @@ def ServerRequestOk (req : Message) : Prop :=
     ClientSendMust req.htype req.hwAddr intent
       { req with hops := 0, giaddr := 0, reservedFlags := 0 }
 
+/- RFC text (verbatim):
+RFC 2131 2:
+  To work around some clients that cannot accept IP unicast datagrams
+  before the TCP/IP software is configured as discussed in the previous
+  paragraph, DHCP uses the 'flags' field [21].  The leftmost bit is
+  defined as the BROADCAST (B) flag.  The semantics of this flag are
+  discussed in section 4.1 of this document.  The remaining bits of the
+  flags field are reserved for future use.  They MUST be set to zero by
+  clients and ignored by servers and relay agents.  Figure 2 gives the
+  format of the 'flags' field.
+
+                                    1 1 1 1 1 1
+                0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5
+                +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+                |B|             MBZ             |
+                +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+
+                B:  BROADCAST flag
+
+                MBZ:  MUST BE ZERO (reserved for future use)
+
+                Figure 2:  Format of the 'flags' field
+
+RFC 2131 4.3.3:
+  If the server receives a DHCPDECLINE message, the client has
+  discovered through some other means that the suggested network
+  address is already in use.  The server MUST mark the network address
+  as not available and SHOULD notify the local system administrator of
+  a possible configuration problem.
+
+RFC 2131 4.3.5:
+  The server responds to a DHCPINFORM message by sending a DHCPACK
+  message directly to the address given in the 'ciaddr' field of the
+  DHCPINFORM message.
+-/
 /-- RFC 2131 §2, §3.4, §4.3.5 and RFC 2132 §8.4, §9.13: a server
 implementation, with its explicit internal/random state `σ`, obeys each
 step contract, for every message its decoder hands it. The server rules
@@ -408,23 +1072,65 @@ exists for; what it does send or record obeys every rule. For the same
 state, ignored input fields cannot change its reply or lease updates.
 DHCPINFORM replies cannot depend on any existing binding, even indirectly
 through optional parameters or whether to answer. This relational
-obligation cannot be expressed by checking a single output alone. -/
+obligation cannot be expressed by checking a single output alone.
+
+The rules bind the server on what it receives, a message read from a
+datagram (`decode`): "If the server receives", "The server responds to a
+DHCPINFORM message". A `Message` value no datagram reads as (reserved
+'flags' bits at or above 2^15, where Figure 2 has 15 of them) is never
+received. The server has some state to be in (`Nonempty σ`). -/
 def ServerImplOk {σ : Type} (self : IPv4 → Prop) (cfg : ServerConfig)
     (step : σ → Nat → IPv4 → ServerDb → Message →
       Option (ServerSend × Message × Bytes × Dest) × ServerDb) : Prop :=
-  (∀ st now iface db req,
+  Nonempty σ ∧
+  (∀ st now iface db req, (∃ b rd, decode b = .ok rd ∧ rd.msg = req) →
     let out := step st now iface db req
     ServerStepOk self cfg now iface db req out.1 out.2) ∧
-  (∀ st now iface db a b,
+  (∀ st now iface db a b, (∃ p rd, decode p = .ok rd ∧ rd.msg = a) →
+    (∃ p rd, decode p = .ok rd ∧ rd.msg = b) →
     cfg.effectiveRequest a = cfg.effectiveRequest b →
     let x := step st now iface db a
     let y := step st now iface db b
     serverReplyMeaning x.1 = serverReplyMeaning y.1 ∧
       x.2.binding = y.2.binding ∧ x.2.unavailable = y.2.unavailable) ∧
-  (∀ st now iface db db' req, req.msgType = some .inform →
+  (∀ st now iface db db' req, (∃ b rd, decode b = .ok rd ∧ rd.msg = req) →
+    req.msgType = some .inform →
     serverReplyMeaning (step st now iface db req).1 =
       serverReplyMeaning (step st now iface db' req).1)
 
+/- RFC text (verbatim):
+RFC 2131 4.2:
+  A DHCP server needs to use some unique identifier to associate a
+  client with its lease.  The client MAY choose to explicitly provide
+  the identifier through the 'client identifier' option.  If the client
+  supplies a 'client identifier', the client MUST use the same 'client
+  identifier' in all subsequent messages, and the server MUST use that
+  identifier to identify the client.  If the client does not provide a
+  'client identifier' option, the server MUST use the contents of the
+  'chaddr' field to identify the client. It is crucial for a DHCP
+  client to use an identifier unique within the subnet to which the
+  client is attached in the 'client identifier' option.  Use of
+  'chaddr' as the client's unique identifier may cause unexpected
+  results, as that identifier may be associated with a hardware
+  interface that could be moved to a new client.  Some sites may choose
+  to use a manufacturer's serial number as the 'client identifier', to
+  avoid unexpected changes in a clients network address due to transfer
+  of hardware interfaces among computers.  Sites may also choose to use
+  a DNS name as the 'client identifier', causing address leases to be
+  associated with the DNS name rather than a specific hardware box.
+
+RFC 2132 9.14:
+  This option is used by DHCP clients to specify their unique
+  identifier.  DHCP servers use this value to index their database of
+  address bindings.  This value is expected to be unique for all
+  clients in an administrative domain.
+
+  For correct identification of clients, each client's client-
+  identifier MUST be unique among the client-identifiers used on the
+  subnet to which the client is attached.  Vendors and system
+  administrators are responsible for choosing client-identifiers that
+  meet this requirement for uniqueness.
+-/
 /-- RFC 2131 §2 and RFC 2132 §9.14: client identifiers assigned to
 different interfaces on one subnet must be distinct. This is an
 obligation on the actual population and its administrative assignment,
@@ -432,20 +1138,77 @@ not a requirement that a client discover other clients' identifiers. -/
 def ClientIdentifiersMust {ι : Type} (subnet : ι → IPv4) (id : ι → Option Bytes) : Prop :=
   ∀ a b v, subnet a = subnet b → id a = some v → id b = some v → a = b
 
+/- RFC text (verbatim):
+RFC 2131 2.2:
+  In some environments it will be necessary to reassign network
+  addresses due to exhaustion of available addresses.  In such
+  environments, the allocation mechanism will reuse addresses whose
+  lease has expired.  The server should use whatever information is
+  available in the configuration information repository to choose an
+  address to reuse.  For example, the server may choose the least
+  recently assigned address.  As a consistency check, the allocating
+  server SHOULD probe the reused address before allocating the address,
+  e.g., with an ICMP echo request, and the client SHOULD probe the
+  newly received address, e.g., with ARP.
+
+RFC 2131 3.1:
+  5. The client receives the DHCPACK message with configuration
+     parameters.  The client SHOULD perform a final check on the
+     parameters (e.g., ARP for allocated network address), and notes the
+     duration of the lease specified in the DHCPACK message.  At this
+     point, the client is configured.  If the client detects that the
+     address is already in use (e.g., through the use of ARP), the
+     client MUST send a DHCPDECLINE message to the server and restarts
+     the configuration process.  The client SHOULD wait a minimum of ten
+     seconds before restarting the configuration process to avoid
+     excessive network traffic in case of looping.
+-/
 /-- RFC 2131 §4.4.1: when probing a proposed address with ARP before
 configuration, use the client's hardware address and a zero sender IP.
 The result of that external probe is the client's `inUse` input. -/
 def ClientArpProbeMust (hw senderHw : Bytes) (senderIp : IPv4) : Prop :=
   senderHw = hw ∧ senderIp = 0
 
-/-- RFC 2131 §4.3.1: the new address "SHOULD be chosen as follows: The
-client's current address as recorded in the client's current binding,
-ELSE The client's previous address as recorded in the client's (now
-expired or released) binding, if that address is in the server's pool of
-available addresses and not already allocated, ELSE The address requested
-in the 'Requested IP Address' option, if that address is valid and not
-already allocated, ELSE A new address allocated from the server's pool of
-available addresses" on the request's subnet. -/
+/- RFC text (verbatim):
+RFC 2131 4.3.1:
+  When a server receives a DHCPDISCOVER message from a client, the
+  server chooses a network address for the requesting client.  If no
+  address is available, the server may choose to report the problem to
+  the system administrator. If an address is available, the new address
+  SHOULD be chosen as follows:
+
+  o The client's current address as recorded in the client's current
+    binding, ELSE
+
+  o The client's previous address as recorded in the client's (now
+    expired or released) binding, if that address is in the server's
+    pool of available addresses and not already allocated, ELSE
+
+  o The address requested in the 'Requested IP Address' option, if that
+    address is valid and not already allocated, ELSE
+
+  o A new address allocated from the server's pool of available
+    addresses; the address is selected based on the subnet from which
+    the message was received (if 'giaddr' is 0) or on the address of
+    the relay agent that forwarded the message ('giaddr' when not 0).
+-/
+/-- RFC 2131 §4.3.1: "If an address is available, the new address
+SHOULD be chosen as follows:
+
+   o The client's current address as recorded in the client's current
+     binding, ELSE
+
+   o The client's previous address as recorded in the client's (now
+     expired or released) binding, if that address is in the server's
+     pool of available addresses and not already allocated, ELSE
+
+   o The address requested in the 'Requested IP Address' option, if that
+     address is valid and not already allocated, ELSE
+
+   o A new address allocated from the server's pool of available
+     addresses; the address is selected based on the subnet from which
+     the message was received (if 'giaddr' is 0) or on the address of
+     the relay agent that forwarded the message ('giaddr' when not 0)." -/
 def OfferAddrShould (cfg : ServerConfig) (db : ServerDb) (now : Nat) (net : IPv4)
     (req : Message) (a : IPv4) : Prop :=
   let k := ClientKey.scoped (cfg.subnetOf net) req.key
@@ -457,8 +1220,117 @@ def OfferAddrShould (cfg : ServerConfig) (db : ServerDb) (now : Nat) (net : IPv4
   (db.active now k = none → prevUnusable → ∀ r, req.requestedIp = some r → usable r → a = r) ∧
   (db.active now k = none → prevUnusable → reqUnusable → cfg.pool (cfg.subnetOf net) a)
 
-/-- RFC 2131 SHOULDs on a server step: `rxSrc` and `rxDst` are the actual
-received IP addresses, distinguishing routed unicast from local broadcast.
+/- RFC text (verbatim):
+RFC 2131 3.1:
+  If the selected server is unable to satisfy the DHCPREQUEST message
+  (e.g., the requested network address has been allocated), the
+  server SHOULD respond with a DHCPNAK message.
+
+RFC 2131 3.2:
+  Figure 4: Timeline diagram of messages exchanged between DHCP
+            client and servers when reusing a previously allocated
+            network address
+   If the client's request is invalid (e.g., the client has moved
+   to a new subnet), servers SHOULD respond with a DHCPNAK message to
+   the client. Servers SHOULD NOT respond if their information is not
+   guaranteed to be accurate.  For example, a server that identifies a
+   request for an expired binding that is owned by another server SHOULD
+   NOT respond with a DHCPNAK unless the servers are using an explicit
+   mechanism to maintain coherency among the servers.
+
+RFC 2131 3.4:
+  The server SHOULD check the network address in a DHCPINFORM message
+  for consistency, but MUST NOT check for an existing lease.  The
+  server forms a DHCPACK message containing the configuration
+  parameters for the requesting client and sends the DHCPACK message
+  directly to the client.
+
+RFC 2131 3.5:
+  If a server receives a DHCPREQUEST message with an invalid 'requested
+  IP address', the server SHOULD respond to the client with a DHCPNAK
+  message and may choose to report the problem to the system
+  administrator.  The server may include an error message in the
+  'message' option.
+
+RFC 2131 4.1:
+  The 'server identifier' field is used both to identify a DHCP server
+  in a DHCP message and as a destination address from clients to
+  servers.  A server with multiple network addresses MUST be prepared
+  to to accept any of its network addresses as identifying that server
+  in a DHCP message.  To accommodate potentially incomplete network
+  connectivity, a server MUST choose an address as a 'server
+  identifier' that, to the best of the server's knowledge, is reachable
+  from the client.  For example, if the DHCP server and the DHCP client
+  are connected to the same subnet (i.e., the 'giaddr' field in the
+  message from the client is zero), the server SHOULD select the IP
+  address the server is using for communication on that subnet as the
+  'server identifier'.  If the server is using multiple IP addresses on
+  that subnet, any such address may be used.  If the server has
+  received a message through a DHCP relay agent, the server SHOULD
+  choose an address from the interface on which the message was
+  recieved as the 'server identifier' (unless the server has other,
+  better information on which to make its choice).  DHCP clients MUST
+  use the IP address provided in the 'server identifier' option for any
+  unicast requests to the DHCP server.
+
+RFC 2131 4.3.1:
+  While not required for correct operation of DHCP, the server SHOULD
+  NOT reuse the selected network address before the client responds to
+  the server's DHCPOFFER message.  The server may choose to record the
+  address as offered to the client.
+
+RFC 2131 4.3.2:
+  Note that the client may choose to collect several DHCPOFFER
+  messages and select the "best" offer.  The client indicates its
+  selection by identifying the offering server in the DHCPREQUEST
+  message.  If the client receives no acceptable offers, the client
+  may choose to try another DHCPDISCOVER message.  Therefore, the
+  servers may not receive a specific DHCPREQUEST from which they can
+  decide whether or not the client has accepted the offer.  Because
+  the servers have not committed any network address assignments on
+  the basis of a DHCPOFFER, servers are free to reuse offered
+  network addresses in response to subsequent requests.  As an
+  implementation detail, servers SHOULD NOT reuse offered addresses
+  and may use an implementation-specific timeout mechanism to decide
+  when to reuse an offered address.
+
+  'server identifier' MUST NOT be filled in, 'requested IP address'
+  option MUST be filled in with client's notion of its previously
+  assigned address. 'ciaddr' MUST be zero. The client is seeking to
+  verify a previously allocated, cached configuration. Server SHOULD
+  send a DHCPNAK message to the client if the 'requested IP address'
+  is incorrect, or is on the wrong network.
+
+  If the network is correct, then the DHCP server should check if
+  the client's notion of its IP address is correct. If not, then the
+  server SHOULD send a DHCPNAK message to the client. If the DHCP
+  server has no record of this client, then it MUST remain silent,
+  and MAY output a warning to the network administrator. This
+  behavior is necessary for peaceful coexistence of non-
+  communicating DHCP servers on the same wire.
+
+  A client MAY choose to renew or extend its lease prior to T1.  The
+  server may choose not to extend the lease (as a policy decision by
+  the network administrator), but should return a DHCPACK message
+  regardless.
+
+  'server identifier' MUST NOT be filled in, 'requested IP address'
+  option MUST NOT be filled in, 'ciaddr' MUST be filled in with
+  client's IP address. In this situation, the client is completely
+  configured, and is trying to extend its lease. This message MUST
+  be broadcast to the 0xffffffff IP broadcast address.  The DHCP
+  server SHOULD check 'ciaddr' for correctness before replying to
+  the DHCPREQUEST.
+
+RFC 2131 4.4.5:
+  A client MAY choose to renew or extend its lease prior to T1.  The
+  server MAY choose to extend the client's lease according to policy
+  set by the network administrator.  The server SHOULD return T1 and
+  T2, and their values SHOULD be adjusted from their original values to
+  take account of the time remaining on the lease.
+-/
+/-- RFC 2131 SHOULDs on a server step: `rxDst` is the actual received IP
+destination, distinguishing routed unicast from local broadcast.
 The address choice of §4.3.1; T1 and
 T2 "adjusted from their original values to take account of the time
 remaining on the lease" (§4.4.5): they name the same moments as the
@@ -476,9 +1348,12 @@ client responds to the server's DHCPOFFER message" (§4.3.1) and "servers
 SHOULD NOT reuse offered addresses" (§4.3.2): an offer is recorded, and an
 address on record as offered to another client is not offered or
 acknowledged; "The server SHOULD check the network address in a
-DHCPINFORM message for consistency" (§3.4). -/
+DHCPINFORM message for consistency" (§3.4): `checked a` says the server
+checks the address `a` of a DHCPINFORM for consistency. §3.4 does not say
+what the check compares or what the server does with its result, so the
+rule is the check alone. -/
 def ServerStepShould (self : IPv4 → Prop) (cfg : ServerConfig) (now : Nat) (rxIface : IPv4)
-    (rxSrc rxDst : IPv4)
+    (rxDst : IPv4) (checked : IPv4 → Prop)
     (db : ServerDb) (req : Message) (reply : Option (ServerSend × Message)) (db' : ServerDb) :
     Prop :=
   let k := cfg.key req rxIface
@@ -504,20 +1379,99 @@ def ServerStepShould (self : IPv4 → Prop) (cfg : ServerConfig) (now : Nat) (rx
   (∀ m, reply = some (.offer req, m) → db'.offered m.yiaddr = some k) ∧
   (∀ m k', (reply = some (.offer req, m) ∨ reply = some (.ackRequest req, m)) →
     db.offered m.yiaddr = some k' → k' = k) ∧
-  (∀ m, reply = some (.ackInform req, m) → req.ciaddr ≠ 0 ∧
-    (if req.giaddr ≠ 0 ∨ rxDst = limitedBroadcast
-     then cfg.onSubnet (arrivalNetOf req rxIface) req.ciaddr
-     else req.ciaddr = rxSrc)) ∧
+  (req.op = .bootRequest → req.msgType = some .inform → checked req.ciaddr) ∧
   (req.msgType = some .release → ∀ b, db.binding k = some b → b.addr = req.ciaddr →
     db'.binding k = some { b with released := true })
 
 /-! ### Client (RFC 2131 Figure 5, §3.1, §3.2, §4.4) -/
 
+-- RFC text (verbatim):
+-- RFC 2131 4.4:
+--   Figure 5 gives a state-transition diagram for a DHCP client.  A
+--   client can receive the following messages from a server:
+--
+--   o DHCPOFFER
+--
+--   o DHCPACK
+--
+--   o DHCPNAK
+--
+--   The DHCPINFORM message is not shown in figure 5.  A client simply
+--   sends the DHCPINFORM and waits for DHCPACK messages.  Once the client
+--   has selected its parameters, it has completed the configuration
+--   process.
+--
+--   Table 5 gives the use of the fields and options in a DHCP message by
+--   a client.  The remainder of this section describes the action of the
+--   DHCP client for each possible incoming message.  The description in
+--   the following section corresponds to the full configuration procedure
+--   previously described in section 3.1, and the text in the subsequent
+--   section corresponds to the abbreviated configuration procedure
+--   described in section 3.2.
+--
+--    --------                               -------
+--   |        | +-------------------------->|       |<-------------------+
+--   | INIT-  | |     +-------------------->| INIT  |                    |
+--   | REBOOT |DHCPNAK/         +---------->|       |<---+               |
+--   |        |Restart|         |            -------     |               |
+--    --------  |  DHCPNAK/     |               |                        |
+--       |      Discard offer   |      -/Send DHCPDISCOVER               |
+--   -/Send DHCPREQUEST         |               |                        |
+--       |      |     |      DHCPACK            v        |               |
+--    -----------     |   (not accept.)/   -----------   |               |
+--   |           |    |  Send DHCPDECLINE |           |                  |
+--   | REBOOTING |    |         |         | SELECTING |<----+            |
+--   |           |    |        /          |           |     |DHCPOFFER/  |
+--    -----------     |       /            -----------   |  |Collect     |
+--       |            |      /                  |   |       |  replies   |
+--   DHCPACK/         |     /  +----------------+   +-------+            |
+--   Record lease, set|    |   v   Select offer/                         |
+--   timers T1, T2   ------------  send DHCPREQUEST      |               |
+--       |   +----->|            |             DHCPNAK, Lease expired/   |
+--       |   |      | REQUESTING |                  Halt network         |
+--       DHCPOFFER/ |            |                       |               |
+--       Discard     ------------                        |               |
+--       |   |        |        |                   -----------           |
+--       |   +--------+     DHCPACK/              |           |          |
+--       |              Record lease, set    -----| REBINDING |          |
+--       |                timers T1, T2     /     |           |          |
+--       |                     |        DHCPACK/   -----------           |
+--       |                     v     Record lease, set   ^               |
+--       +----------------> -------      /timers T1,T2   |               |
+--                  +----->|       |<---+                |               |
+--                  |      | BOUND |<---+                |               |
+--     DHCPOFFER, DHCPACK, |       |    |            T2 expires/   DHCPNAK/
+--      DHCPNAK/Discard     -------     |             Broadcast  Halt network
+--                  |       | |         |            DHCPREQUEST         |
+--                  +-------+ |        DHCPACK/          |               |
+--                       T1 expires/   Record lease, set |               |
+--                    Send DHCPREQUEST timers T1, T2     |               |
+--                    to leasing server |                |               |
+--                            |   ----------             |               |
+--                            |  |          |------------+               |
+--                            +->| RENEWING |                            |
+--                               |          |----------------------------+
+--                                ----------
+--             Figure 5:  State-transition diagram for DHCP clients
 inductive ClientPhase
   | init | selecting | requesting | initReboot | rebooting | bound | renewing | rebinding
   | informing | informed
   deriving DecidableEq, Repr
 
+/- RFC text (verbatim):
+RFC 2131 4.4.5:
+  The client maintains two times, T1 and T2, that specify the times at
+  which the client tries to extend its lease on its network address.
+  T1 is the time at which the client enters the RENEWING state and
+  attempts to contact the server that originally issued the client's
+  network address.  T2 is the time at which the client enters the
+  REBINDING state and attempts to contact any server. T1 MUST be
+  earlier than T2, which, in turn, MUST be earlier than the time at
+  which the client's lease will expire.
+
+  To avoid the need for synchronized clocks, T1 and T2 are expressed in
+  options as relative times [2].
+-/
 /-- A lease as the client records it; times are milliseconds on the
 client's clock (`ltT`). RFC 2131 section 4.4.5 permits fractional-second
 default T1 and T2 even though lease options are integral wire seconds. -/
@@ -528,12 +1482,38 @@ structure Lease where
   t2 : Option Nat
   expiry : Option Nat
 
+/- RFC text (verbatim):
+RFC 2131 3.2:
+  If the client receives a DHCPNAK message, it cannot reuse its
+  remembered network address.  It must instead request a new
+  address by restarting the configuration process, this time
+  using the (non-abbreviated) procedure described in section
+  3.1.  This action also corresponds to the client moving to
+  the INIT state in the DHCP state diagram.
+
+RFC 2131 4.4.1:
+  The client generates and records a random transaction identifier and
+  inserts that identifier into the 'xid' field.  The client records its
+  own local time for later use in computing the lease expiration.  The
+  client then broadcasts the DHCPDISCOVER on the local hardware
+  broadcast address to the 0xffffffff IP broadcast address and 'DHCP
+  server' UDP port.
+
+RFC 6842 3:
+  When a client receives a DHCP message containing a 'client
+  identifier' option, the client MUST compare that client identifier to
+  the one it is configured to send.  If the two client identifiers do
+  not match, the client MUST silently discard the message.
+-/
 structure ClientState where
   phase : ClientPhase
   /-- 'xid' of the request now outstanding. -/
   xid : UInt32
-  /-- When the request the lease will count from was sent (§4.4.1, §4.4.2,
-  §4.4.5). -/
+  /-- The local time the lease will count from: recorded at the DHCPDISCOVER
+  and kept through SELECTING and REQUESTING (§4.4.1 "The client records its
+  own local time for later use in computing the lease expiration"), at the
+  INIT-REBOOT DHCPREQUEST (§4.4.2), and at the DHCPREQUEST of RENEWING and
+  REBINDING (§4.4.5). -/
   sentAt : Nat
   /-- Table 5: the beginning of the current DHCP initialization or renewal
   process, used by the elapsed 'secs' field. -/
@@ -574,6 +1554,16 @@ structure ClientState where
   the list when that procedure gives it to the client again. -/
   noReuse : List IPv4
 
+/- RFC text (verbatim):
+RFC 2131 4.4.4:
+  When the DHCP client knows the address of a DHCP server, in either
+  INIT or REBOOTING state, the client may use that address in the
+  DHCPDISCOVER or DHCPREQUEST rather than the IP broadcast address.
+  The client may also use unicast to send DHCPINFORM messages to a
+  known DHCP server.  If the client receives no response to DHCP
+  messages sent to the IP address of a known DHCP server, the DHCP
+  client reverts to using the IP broadcast address.
+-/
 /-- §4.4.4: an unanswered exchange may keep unicasting only while its
 finite retry budget remains. Once broadcast is used, subsequent retries
 continue to use it. The budget decreases in each retransmission step. -/
@@ -581,11 +1571,44 @@ def ClientState.fallbackDestOk (s : ClientState) (dst : IPv4) : Prop :=
   dst = limitedBroadcast ∨
     (dst = s.lastDst ∧ dst ≠ limitedBroadcast ∧ 0 < s.unicastLeft)
 
+/- RFC text (verbatim):
+RFC 2131 4.4.5:
+  The client maintains two times, T1 and T2, that specify the times at
+  which the client tries to extend its lease on its network address.
+  T1 is the time at which the client enters the RENEWING state and
+  attempts to contact the server that originally issued the client's
+  network address.  T2 is the time at which the client enters the
+  REBINDING state and attempts to contact any server. T1 MUST be
+  earlier than T2, which, in turn, MUST be earlier than the time at
+  which the client's lease will expire.
+-/
 /-- §4.4.5: "T1 MUST be earlier than T2, which, in turn, MUST be earlier
 than the time at which the client's lease will expire." -/
 def LeaseTimesOk (t1 t2 expiry : Option Nat) : Prop :=
   (ltT t1 t2 ∧ ltT t2 expiry) ∨ (expiry = none ∧ t1 = none ∧ t2 = none)
 
+/- RFC text (verbatim):
+RFC 2131 4.1:
+  The 'server identifier' field is used both to identify a DHCP server
+  in a DHCP message and as a destination address from clients to
+  servers.  A server with multiple network addresses MUST be prepared
+  to to accept any of its network addresses as identifying that server
+  in a DHCP message.  To accommodate potentially incomplete network
+  connectivity, a server MUST choose an address as a 'server
+  identifier' that, to the best of the server's knowledge, is reachable
+  from the client.  For example, if the DHCP server and the DHCP client
+  are connected to the same subnet (i.e., the 'giaddr' field in the
+  message from the client is zero), the server SHOULD select the IP
+  address the server is using for communication on that subnet as the
+  'server identifier'.  If the server is using multiple IP addresses on
+  that subnet, any such address may be used.  If the server has
+  received a message through a DHCP relay agent, the server SHOULD
+  choose an address from the interface on which the message was
+  recieved as the 'server identifier' (unless the server has other,
+  better information on which to make its choice).  DHCP clients MUST
+  use the IP address provided in the 'server identifier' option for any
+  unicast requests to the DHCP server.
+-/
 /-- A lease the client may record from DHCPACK `ack` to a request sent at
 `sentAt` (§3.3, §4.4.1, §4.4.2, §4.4.5): expiry = send time + lease time;
 client moments are milliseconds, wire durations are seconds.
@@ -612,9 +1635,20 @@ def LeaseFrom (sentAt : Nat) (ack : Message) (l : Lease) : Prop :=
     l.t2 = (match d with | .seconds n => some (sentAt + 1000 * n) | .infinity => none)) ∧
   LeaseTimesOk l.t1 l.t2 l.expiry
 
-/-- §4.4.5: "T1 defaults to (0.5 * duration_of_lease). T2 defaults to
-(0.875 * duration_of_lease)", server values when given; SHOULD be chosen
-"with some random fuzz around a fixed value" (stated as within `fuzz`). -/
+/- RFC text (verbatim):
+RFC 2131 4.4.5:
+  Times T1 and T2 are configurable by the server through options.  T1
+  defaults to (0.5 * duration_of_lease).  T2 defaults to (0.875 *
+  duration_of_lease).  Times T1 and T2 SHOULD be chosen with some
+  random "fuzz" around a fixed value, to avoid synchronization of
+  client reacquisition.
+-/
+/-- §4.4.5: "Times T1 and T2 are configurable by the server through
+options. T1 defaults to (0.5 * duration_of_lease). T2 defaults to
+(0.875 * duration_of_lease). Times T1 and T2 SHOULD be chosen with some
+random "fuzz" around a fixed value, to avoid synchronization of client
+reacquisition." Server values when given; the fuzz is stated as within
+`fuzz`. -/
 def LeaseTimesShould (fuzz sentAt : Nat) (ack : Message) (l : Lease) : Prop :=
   match ack.durationOpt 51 with
   | some (.seconds n) =>
@@ -624,6 +1658,23 @@ def LeaseTimesShould (fuzz sentAt : Nat) (ack : Message) (l : Lease) : Prop :=
     (∃ x, l.t2 = some x ∧ sentAt + base2 ≤ x + fuzz ∧ x ≤ sentAt + base2 + fuzz)
   | _ => True
 
+/- RFC text (verbatim):
+RFC 6842 2:
+  The problem may get aggravated when a client receives a response from
+  the server without 'client identifier' and with the 'chaddr' value
+  set to zero, as it cannot guarantee that the response is intended for
+  it.  This is due to the fact that even though the 'xid' field is
+  present to map responses with requests, this field alone cannot
+  guarantee that a particular response is for a particular client, as
+  'xid' values generated by multiple clients within a subnet need not
+  be unique.
+
+RFC 6842 3:
+  When a client receives a DHCP message containing a 'client
+  identifier' option, the client MUST compare that client identifier to
+  the one it is configured to send.  If the two client identifiers do
+  not match, the client MUST silently discard the message.
+-/
 /-- Messages the client is waiting for: BOOTREPLY with the outstanding
 'xid' (§4.4.1, §4.4.2, §4.4.3, §4.4.5) that names this client. A reply
 names its client as §4.2 identifies clients: by the 'client identifier'
@@ -643,6 +1694,29 @@ def ClientState.matches (s : ClientState) (m : Message) : Prop :=
     | some id => s.clientId = some id
     | none => m.htype = s.htype ∧ m.hwAddr = s.hw
 
+/- RFC text (verbatim):
+RFC 2131 4.4.1:
+  If the parameters are acceptable, the client records the address of
+  the server that supplied the parameters from the 'server identifier'
+  field and sends that address in the 'server identifier' field of a
+  DHCPREQUEST broadcast message.  Once the DHCPACK message from the
+  server arrives, the client is initialized and moves to BOUND state.
+  The DHCPREQUEST message contains the same 'xid' as the DHCPOFFER
+  message.  The client records the lease expiration time as the sum of
+  the time at which the original request was sent and the duration of
+  the lease from the DHCPACK message.    The client SHOULD perform a
+  check on the suggested address to ensure that the address is not
+  already in use.  For example, if the client is on a network that
+  supports ARP, the client may issue an ARP request for the suggested
+  request.  When broadcasting an ARP request for the suggested address,
+  the client must fill in its own hardware address as the sender's
+  hardware address, and 0 as the sender's IP address, to avoid
+  confusing ARP caches in other hosts on the same subnet.  If the
+  network address appears to be in use, the client MUST send a
+  DHCPDECLINE message to the server. The client SHOULD broadcast an ARP
+  reply to announce the client's new IP address and clear any outdated
+  ARP cache entries in hosts on the client's subnet.
+-/
 /-- A DHCPOFFER the client can select: it names its server (Table 3:
 'server identifier' MUST; §4.4.1, the client "records the address of the
 server that supplied the parameters from the 'server identifier' field")
@@ -652,6 +1726,17 @@ the client would put it in the 'requested IP address' option, §3.1 step
 def selectableOffer (m : Message) : Prop :=
   m.msgType = some .offer ∧ m.serverId.isSome = true ∧ hostAddress m.yiaddr = true
 
+/- RFC text (verbatim):
+RFC 2131 4.3.6:
+  ---------------------------------------------------------------------
+  |              |INIT-REBOOT  |SELECTING    |RENEWING     |REBINDING |
+  ---------------------------------------------------------------------
+  |broad/unicast |broadcast    |broadcast    |unicast      |broadcast |
+  |server-ip     |MUST NOT     |MUST         |MUST NOT     |MUST NOT  |
+  |requested-ip  |MUST         |MUST         |MUST NOT     |MUST NOT  |
+  |ciaddr        |zero         |zero         |IP address   |IP address|
+  ---------------------------------------------------------------------
+-/
 /-- The address the outstanding DHCPREQUEST asks for (Table 4): the chosen
 offer's 'yiaddr' in REQUESTING, the remembered address in REBOOTING, the
 leased address in RENEWING and REBINDING. -/
@@ -662,8 +1747,34 @@ def ClientState.requested (s : ClientState) : Option IPv4 :=
   | .renewing | .rebinding => s.lease.map (·.addr)
   | _ => none
 
+/- RFC text (verbatim):
+RFC 2131 3.1:
+  4. The servers receive the DHCPREQUEST broadcast from the client.
+     Those servers not selected by the DHCPREQUEST message use the
+     message as notification that the client has declined that server's
+     offer.  The server selected in the DHCPREQUEST message commits the
+     binding for the client to persistent storage and responds with a
+     DHCPACK message containing the configuration parameters for the
+     requesting client.  The combination of 'client identifier' or
+     'chaddr' and assigned network address constitute a unique
+     identifier for the client's lease and are used by both the client
+     and server to identify a lease referred to in any DHCP messages.
+     Any configuration parameters in the DHCPACK message SHOULD NOT
+     conflict with those in the earlier DHCPOFFER message to which the
+     client is responding.  The server SHOULD NOT check the offered
+     network address at this point. The 'yiaddr' field in the DHCPACK
+     messages is filled in with the selected network address.
+
+RFC 2131 4.1:
+  DHCP uses UDP as its transport protocol.  DHCP messages from a client
+  to a server are sent to the 'DHCP server' port (67), and DHCP
+  messages from a server to a client are sent to the 'DHCP client' port
+  (68). A server with multiple network address (e.g., a multi-homed
+  host) MAY use any of its network addresses in outgoing DHCP messages.
+-/
 /-- The lease a DHCPACK gives for the outstanding DHCPREQUEST, timed from
-that request (`LeaseFrom`). §3.1 step 4: "The 'yiaddr' field in the
+`sentAt` (`LeaseFrom`): the DHCPDISCOVER's recorded time after SELECTING,
+the DHCPREQUEST's otherwise. §3.1 step 4: "The 'yiaddr' field in the
 DHCPACK messages is filled in with the selected network address", so a
 DHCPACK for another address does not answer the request. Its 'server
 identifier' may be any address of the server: "A server with multiple
@@ -672,6 +1783,74 @@ addresses in outgoing DHCP messages" (§4.1). -/
 def ClientState.LeaseOf (s : ClientState) (ack : Message) (l : Lease) : Prop :=
   LeaseFrom s.sentAt ack l ∧ s.requested = some l.addr
 
+-- RFC text (verbatim):
+-- RFC 2131 4.4:
+--   Figure 5 gives a state-transition diagram for a DHCP client.  A
+--   client can receive the following messages from a server:
+--
+--   o DHCPOFFER
+--
+--   o DHCPACK
+--
+--   o DHCPNAK
+--
+--   The DHCPINFORM message is not shown in figure 5.  A client simply
+--   sends the DHCPINFORM and waits for DHCPACK messages.  Once the client
+--   has selected its parameters, it has completed the configuration
+--   process.
+--
+--   Table 5 gives the use of the fields and options in a DHCP message by
+--   a client.  The remainder of this section describes the action of the
+--   DHCP client for each possible incoming message.  The description in
+--   the following section corresponds to the full configuration procedure
+--   previously described in section 3.1, and the text in the subsequent
+--   section corresponds to the abbreviated configuration procedure
+--   described in section 3.2.
+--
+--    --------                               -------
+--   |        | +-------------------------->|       |<-------------------+
+--   | INIT-  | |     +-------------------->| INIT  |                    |
+--   | REBOOT |DHCPNAK/         +---------->|       |<---+               |
+--   |        |Restart|         |            -------     |               |
+--    --------  |  DHCPNAK/     |               |                        |
+--       |      Discard offer   |      -/Send DHCPDISCOVER               |
+--   -/Send DHCPREQUEST         |               |                        |
+--       |      |     |      DHCPACK            v        |               |
+--    -----------     |   (not accept.)/   -----------   |               |
+--   |           |    |  Send DHCPDECLINE |           |                  |
+--   | REBOOTING |    |         |         | SELECTING |<----+            |
+--   |           |    |        /          |           |     |DHCPOFFER/  |
+--    -----------     |       /            -----------   |  |Collect     |
+--       |            |      /                  |   |       |  replies   |
+--   DHCPACK/         |     /  +----------------+   +-------+            |
+--   Record lease, set|    |   v   Select offer/                         |
+--   timers T1, T2   ------------  send DHCPREQUEST      |               |
+--       |   +----->|            |             DHCPNAK, Lease expired/   |
+--       |   |      | REQUESTING |                  Halt network         |
+--       DHCPOFFER/ |            |                       |               |
+--       Discard     ------------                        |               |
+--       |   |        |        |                   -----------           |
+--       |   +--------+     DHCPACK/              |           |          |
+--       |              Record lease, set    -----| REBINDING |          |
+--       |                timers T1, T2     /     |           |          |
+--       |                     |        DHCPACK/   -----------           |
+--       |                     v     Record lease, set   ^               |
+--       +----------------> -------      /timers T1,T2   |               |
+--                  +----->|       |<---+                |               |
+--                  |      | BOUND |<---+                |               |
+--     DHCPOFFER, DHCPACK, |       |    |            T2 expires/   DHCPNAK/
+--      DHCPNAK/Discard     -------     |             Broadcast  Halt network
+--                  |       | |         |            DHCPREQUEST         |
+--                  +-------+ |        DHCPACK/          |               |
+--                       T1 expires/   Record lease, set |               |
+--                    Send DHCPREQUEST timers T1, T2     |               |
+--                    to leasing server |                |               |
+--                            |   ----------             |               |
+--                            |  |          |------------+               |
+--                            +->| RENEWING |                            |
+--                               |          |----------------------------+
+--                                ----------
+--             Figure 5:  State-transition diagram for DHCP clients
 inductive ClientEvent
   /-- Start, or restart from INIT, with no remembered lease (INIT) or
   with one (INIT-REBOOT). -/
@@ -691,15 +1870,194 @@ inductive ClientEvent
   | giveUp (now : Nat)
   | release (now : Nat)
 
+/- RFC text (verbatim):
+  None: this definition states no RFC rule (event accessor).
+-/
 /-- The time an event happens, on the client's clock. -/
 def ClientEvent.time : ClientEvent → Nat
   | .boot _ t | .startInform _ t | .recv _ _ t | .select _ t | .timeT1 t | .timeT2 t
   | .expire t | .retransmit t | .giveUp t | .release t => t
 
+/- RFC text (verbatim):
+  None: this definition states no RFC rule (event accessor).
+-/
 def ClientEvent.isRetransmit : ClientEvent → Bool
   | .retransmit _ => true
   | _ => false
 
+-- RFC text (verbatim):
+-- RFC 2131 3.1:
+--   5. The client receives the DHCPACK message with configuration
+--      parameters.  The client SHOULD perform a final check on the
+--      parameters (e.g., ARP for allocated network address), and notes the
+--      duration of the lease specified in the DHCPACK message.  At this
+--      point, the client is configured.  If the client detects that the
+--      address is already in use (e.g., through the use of ARP), the
+--      client MUST send a DHCPDECLINE message to the server and restarts
+--      the configuration process.  The client SHOULD wait a minimum of ten
+--      seconds before restarting the configuration process to avoid
+--      excessive network traffic in case of looping.
+--
+--   The client times out and retransmits the DHCPREQUEST message if the
+--   client receives neither a DHCPACK or a DHCPNAK message.  The client
+--   retransmits the DHCPREQUEST according to the retransmission
+--   algorithm in section 4.1.  The client should choose to retransmit
+--   the DHCPREQUEST enough times to give adequate probability of
+--   contacting the server without causing the client (and the user of
+--   that client) to wait overly long before giving up; e.g., a client
+--   retransmitting as described in section 4.1 might retransmit the
+--   DHCPREQUEST message four times, for a total delay of 60 seconds,
+--   before restarting the initialization procedure.  If the client
+--   receives neither a DHCPACK or a DHCPNAK message after employing the
+--   retransmission algorithm, the client reverts to INIT state and
+--   restarts the initialization process.  The client SHOULD notify the
+--   user that the initialization process has failed and is restarting.
+--
+-- RFC 2131 3.2:
+--   If the client detects that the IP address in the DHCPACK message
+--   is already in use, the client MUST send a DHCPDECLINE message to the
+--   server and restarts the configuration process by requesting a
+--   new network address.  This action corresponds to the client
+--   moving to the INIT state in the DHCP state diagram, which is
+--   described in section 4.4.
+--
+--   The client times out and retransmits the DHCPREQUEST message if
+--   the client receives neither a DHCPACK nor a DHCPNAK message.  The
+--   client retransmits the DHCPREQUEST according to the retransmission
+--   algorithm in section 4.1.  The client should choose to retransmit
+--   the DHCPREQUEST enough times to give adequate probability of
+--   contacting the server without causing the client (and the user of
+--   that client) to wait overly long before giving up; e.g., a client
+--   retransmitting as described in section 4.1 might retransmit the
+--   DHCPREQUEST message four times, for a total delay of 60 seconds,
+--   before restarting the initialization procedure.  If the client
+--   receives neither a DHCPACK or a DHCPNAK message after employing
+--   the retransmission algorithm, the client MAY choose to use the
+--   previously allocated network address and configuration parameters
+--   for the remainder of the unexpired lease.  This corresponds to
+--   moving to BOUND state in the client state transition diagram shown
+--   in figure 5.
+--
+-- RFC 2131 4.3.2:
+--   A client MAY choose to renew or extend its lease prior to T1.  The
+--   server may choose not to extend the lease (as a policy decision by
+--   the network administrator), but should return a DHCPACK message
+--   regardless.
+--
+-- RFC 2131 4.4:
+--    --------                               -------
+--   |        | +-------------------------->|       |<-------------------+
+--   | INIT-  | |     +-------------------->| INIT  |                    |
+--   | REBOOT |DHCPNAK/         +---------->|       |<---+               |
+--   |        |Restart|         |            -------     |               |
+--    --------  |  DHCPNAK/     |               |                        |
+--       |      Discard offer   |      -/Send DHCPDISCOVER               |
+--   -/Send DHCPREQUEST         |               |                        |
+--       |      |     |      DHCPACK            v        |               |
+--    -----------     |   (not accept.)/   -----------   |               |
+--   |           |    |  Send DHCPDECLINE |           |                  |
+--   | REBOOTING |    |         |         | SELECTING |<----+            |
+--   |           |    |        /          |           |     |DHCPOFFER/  |
+--    -----------     |       /            -----------   |  |Collect     |
+--       |            |      /                  |   |       |  replies   |
+--   DHCPACK/         |     /  +----------------+   +-------+            |
+--   Record lease, set|    |   v   Select offer/                         |
+--   timers T1, T2   ------------  send DHCPREQUEST      |               |
+--       |   +----->|            |             DHCPNAK, Lease expired/   |
+--       |   |      | REQUESTING |                  Halt network         |
+--       DHCPOFFER/ |            |                       |               |
+--       Discard     ------------                        |               |
+--       |   |        |        |                   -----------           |
+--       |   +--------+     DHCPACK/              |           |          |
+--       |              Record lease, set    -----| REBINDING |          |
+--       |                timers T1, T2     /     |           |          |
+--       |                     |        DHCPACK/   -----------           |
+--       |                     v     Record lease, set   ^               |
+--       +----------------> -------      /timers T1,T2   |               |
+--                  +----->|       |<---+                |               |
+--                  |      | BOUND |<---+                |               |
+--     DHCPOFFER, DHCPACK, |       |    |            T2 expires/   DHCPNAK/
+--      DHCPNAK/Discard     -------     |             Broadcast  Halt network
+--                  |       | |         |            DHCPREQUEST         |
+--                  +-------+ |        DHCPACK/          |               |
+--                       T1 expires/   Record lease, set |               |
+--                    Send DHCPREQUEST timers T1, T2     |               |
+--                    to leasing server |                |               |
+--                            |   ----------             |               |
+--                            |  |          |------------+               |
+--                            +->| RENEWING |                            |
+--                               |          |----------------------------+
+--                                ----------
+--             Figure 5:  State-transition diagram for DHCP clients
+--
+-- RFC 2131 4.4.1:
+--   The client generates and records a random transaction identifier and
+--   inserts that identifier into the 'xid' field.  The client records its
+--   own local time for later use in computing the lease expiration.  The
+--   client then broadcasts the DHCPDISCOVER on the local hardware
+--   broadcast address to the 0xffffffff IP broadcast address and 'DHCP
+--   server' UDP port.
+--
+--   If the 'xid' of an arriving DHCPOFFER message does not match the
+--   'xid' of the most recent DHCPDISCOVER message, the DHCPOFFER message
+--   must be silently discarded.  Any arriving DHCPACK messages must be
+--   silently discarded.
+--
+--   If the parameters are acceptable, the client records the address of
+--   the server that supplied the parameters from the 'server identifier'
+--   field and sends that address in the 'server identifier' field of a
+--   DHCPREQUEST broadcast message.  Once the DHCPACK message from the
+--   server arrives, the client is initialized and moves to BOUND state.
+--   The DHCPREQUEST message contains the same 'xid' as the DHCPOFFER
+--   message.  The client records the lease expiration time as the sum of
+--   the time at which the original request was sent and the duration of
+--   the lease from the DHCPACK message.    The client SHOULD perform a
+--   check on the suggested address to ensure that the address is not
+--   already in use.  For example, if the client is on a network that
+--   supports ARP, the client may issue an ARP request for the suggested
+--   request.  When broadcasting an ARP request for the suggested address,
+--   the client must fill in its own hardware address as the sender's
+--   hardware address, and 0 as the sender's IP address, to avoid
+--   confusing ARP caches in other hosts on the same subnet.  If the
+--   network address appears to be in use, the client MUST send a
+--   DHCPDECLINE message to the server. The client SHOULD broadcast an ARP
+--   reply to announce the client's new IP address and clear any outdated
+--   ARP cache entries in hosts on the client's subnet.
+--
+-- RFC 2131 4.4.3:
+--   If the client does not receive a DHCPACK within a reasonable period
+--   of time (60 seconds or 4 tries if using timeout suggested in section
+--   4.1), then it SHOULD display a message informing the user of the
+--   problem, and then SHOULD begin network processing using suitable
+--   defaults as per Appendix A.
+--
+-- RFC 2131 4.4.4:
+--   When the DHCP client knows the address of a DHCP server, in either
+--   INIT or REBOOTING state, the client may use that address in the
+--   DHCPDISCOVER or DHCPREQUEST rather than the IP broadcast address.
+--   The client may also use unicast to send DHCPINFORM messages to a
+--   known DHCP server.  If the client receives no response to DHCP
+--   messages sent to the IP address of a known DHCP server, the DHCP
+--   client reverts to using the IP broadcast address.
+--
+-- RFC 2131 4.4.5:
+--   Any DHCPACK messages that arrive with an 'xid' that does not match
+--   the 'xid' of the client's DHCPREQUEST message are silently discarded.
+--   When the client receives a DHCPACK from the server, the client
+--   computes the lease expiration time as the sum of the time at which
+--   the client sent the DHCPREQUEST message and the duration of the lease
+--   in the DHCPACK message.  The client has successfully reacquired its
+--   network address, returns to BOUND state and may continue network
+--   processing.
+--
+--   If the lease expires before the client receives a DHCPACK, the client
+--   moves to INIT state, MUST immediately stop any other network
+--   processing and requests network initialization parameters as if the
+--   client were uninitialized.  If the client then receives a DHCPACK
+--   allocating that client its previous network address, the client
+--   SHOULD continue network processing.  If the client is given a new
+--   network address, it MUST NOT continue using the previous network
+--   address and SHOULD notify the local users of the problem.
 /-- One client step: from `s` on event `e` to `s'`, sending `out` (each a
 message with the data its rules refer to). Every sent message must also
 satisfy `ClientSendMust` and `ClientDestOk`. `hw` and `htype` identify the
@@ -747,13 +2105,16 @@ inductive ClientStep : ClientState → ClientEvent → ClientState → List (Cli
       ClientStep s (.recv m u now) s []
   /-- SELECTING: pick an offer carrying a server identifier and broadcast
   the DHCPREQUEST, go to REQUESTING (§3.1 step 3, §4.4.1). The lease counts
-  from this DHCPREQUEST: "the sum of the time at which the original request
-  was sent and the duration of the lease" (§4.4.1), "the time at which the
-  client sent the DHCPREQUEST message" (§4.4.2, §4.4.5). -/
+  from the time the client recorded at the DHCPDISCOVER (`sentAt`, set by
+  `discover`), as §4.4.1 says: "The client records its own local time for
+  later use in computing the lease expiration", and "The client records the
+  lease expiration time as the sum of the time at which the original
+  request was sent and the duration of the lease from the DHCPACK message".
+  The DHCPREQUEST does not move it. -/
   | select (s : ClientState) (o : Message) (now : Nat) (budget : Nat) (m : Message) :
       s.phase = .selecting → o ∈ s.offers → selectableOffer o →
       ClientStep s (.select o now)
-        { s with phase := .requesting, chosen := some o, xid := m.xid, sentAt := now,
+        { s with phase := .requesting, chosen := some o, xid := m.xid,
                  unicastLeft := budget, lastDst := s.discoverDst,
                  broadcastTried := s.discoverDst == limitedBroadcast }
         [(.requestSelecting o s.discoverSecs s.discoverDst false, m)]
@@ -926,11 +2287,49 @@ inductive ClientStep : ClientState → ClientEvent → ClientState → List (Cli
       ClientStep s (.release now) { s with phase := .init, lease := none, chosen := none }
         [(.release l.addr l.server, m)]
 
+/- RFC text (verbatim):
+RFC 2131 4.4.5:
+  At time T1 the client moves to RENEWING state and sends (via unicast)
+  a DHCPREQUEST message to the server to extend its lease.  The client
+  sets the 'ciaddr' field in the DHCPREQUEST to its current network
+  address. The client records the local time at which the DHCPREQUEST
+  message is sent for computation of the lease expiration time.  The
+  client MUST NOT include a 'server identifier' in the DHCPREQUEST
+  message.
+
+  If the lease expires before the client receives a DHCPACK, the client
+  moves to INIT state, MUST immediately stop any other network
+  processing and requests network initialization parameters as if the
+  client were uninitialized.  If the client then receives a DHCPACK
+  allocating that client its previous network address, the client
+  SHOULD continue network processing.  If the client is given a new
+  network address, it MUST NOT continue using the previous network
+  address and SHOULD notify the local users of the problem.
+-/
 /-- The client may use its leased address only in BOUND, RENEWING and
 REBINDING (§3.7, §4.4.5). -/
 def ClientState.usesAddress (s : ClientState) : Bool :=
   s.phase == .bound || s.phase == .renewing || s.phase == .rebinding
 
+/- RFC text (verbatim):
+RFC 2131 3.7:
+  If a client has knowledge of a previous network address and is unable
+  to contact a local DHCP server, the client may continue to use the
+  previous network address until the lease for that address expires.
+  If the lease expires before the client can contact a DHCP server, the
+  client must immediately discontinue use of the previous network
+  address and may inform local users of the problem.
+
+RFC 2131 4.4.5:
+  If the lease expires before the client receives a DHCPACK, the client
+  moves to INIT state, MUST immediately stop any other network
+  processing and requests network initialization parameters as if the
+  client were uninitialized.  If the client then receives a DHCPACK
+  allocating that client its previous network address, the client
+  SHOULD continue network processing.  If the client is given a new
+  network address, it MUST NOT continue using the previous network
+  address and SHOULD notify the local users of the problem.
+-/
 /-- §4.4.5: "If the lease expires before the client receives a DHCPACK,
 the client moves to INIT state, MUST immediately stop any other network
 processing"; §3.7: "the client must immediately discontinue use of the
@@ -941,6 +2340,31 @@ def ClientExpiryMust (s : ClientState) (e : ClientEvent) : Prop :=
   ∀ l x, s.usesAddress = true → s.lease = some l → l.expiry = some x → x ≤ e.time →
     e = .expire e.time
 
+/- RFC text (verbatim):
+RFC 2131 4.4.5:
+  At time T1 the client moves to RENEWING state and sends (via unicast)
+  a DHCPREQUEST message to the server to extend its lease.  The client
+  sets the 'ciaddr' field in the DHCPREQUEST to its current network
+  address. The client records the local time at which the DHCPREQUEST
+  message is sent for computation of the lease expiration time.  The
+  client MUST NOT include a 'server identifier' in the DHCPREQUEST
+  message.
+
+  If no DHCPACK arrives before time T2, the client moves to REBINDING
+  state and sends (via broadcast) a DHCPREQUEST message to extend its
+  lease.  The client sets the 'ciaddr' field in the DHCPREQUEST to its
+  current network address.  The client MUST NOT include a 'server
+  identifier' in the DHCPREQUEST message.
+
+  If the lease expires before the client receives a DHCPACK, the client
+  moves to INIT state, MUST immediately stop any other network
+  processing and requests network initialization parameters as if the
+  client were uninitialized.  If the client then receives a DHCPACK
+  allocating that client its previous network address, the client
+  SHOULD continue network processing.  If the client is given a new
+  network address, it MUST NOT continue using the previous network
+  address and SHOULD notify the local users of the problem.
+-/
 /-- §4.4.5: a run cannot skip T1 or T2 and continue in the earlier phase.
 An already expired lease takes priority. `ClientRunOk` fixes the transition
 time from the preceding observation; a newly received lease can have T1
@@ -951,6 +2375,9 @@ def ClientTimersMust (s : ClientState) (e : ClientEvent) (s' : ClientState) : Pr
   (∀ l t, s.phase = .renewing → s.lease = some l → ltT (some e.time) l.expiry = true →
     l.t2 = some t → t ≤ e.time → s'.phase ≠ .renewing)
 
+/- RFC text (verbatim):
+  None: this definition states no RFC rule (conjunction of `ClientStep`, `ClientExpiryMust`, `ClientSendMust` and `ClientDestOk`, each quoted at its definition).
+-/
 /-- A whole client step is correct when the step is allowed, the state
 holds the interface's own hardware type and address, it obeys the
 expiry rule, and every message it sends meets its MUSTs and addressing
@@ -973,6 +2400,26 @@ def ClientStepOk (htype : UInt8) (hw : Bytes) (known : Option IPv4)
      | .requestSelecting .. => True
      | _ => x.2.1.secs = 0 ∨ x.2.1.secs.toNat = (e.time - s'.processStartedAt) / 1000)
 
+/- RFC text (verbatim):
+RFC 2131 4.1:
+  DHCP clients are responsible for all message retransmission.  The
+  client MUST adopt a retransmission strategy that incorporates a
+  randomized exponential backoff algorithm to determine the delay
+  between retransmissions.  The delay between retransmissions SHOULD be
+  chosen to allow sufficient time for replies from the server to be
+  delivered based on the characteristics of the internetwork between
+  the client and the server.  For example, in a 10Mb/sec Ethernet
+  internetwork, the delay before the first retransmission SHOULD be 4
+  seconds randomized by the value of a uniform random number chosen
+  from the range -1 to +1.  Clients with clocks that provide resolution
+  granularity of less than one second may choose a non-integer
+  randomization value.  The delay before the next retransmission SHOULD
+  be 8 seconds randomized by the value of a uniform number chosen from
+  the range -1 to +1.  The retransmission delay SHOULD be doubled with
+  subsequent retransmissions up to a maximum of 64 seconds.  The client
+  MAY provide an indication of retransmission attempts to the user as
+  an indication of the progress of the configuration process.
+-/
 /-- §4.1 retransmission recommendation: delay before retransmission `k`
 (0-based) is 4 s doubled each time up to 64 s, randomized by ±1 s;
 §4.4.5: in RENEWING and REBINDING, wait half the remaining time to T2 or
@@ -981,9 +2428,26 @@ def BackoffShould (k : Nat) (delay : Nat) : Prop :=
   let base := min (4000 * 2 ^ k) 64000
   base ≤ delay + 1000 ∧ delay ≤ base + 1000
 
+/- RFC text (verbatim):
+RFC 2131 4.4.5:
+  In both RENEWING and REBINDING states, if the client receives no
+  response to its DHCPREQUEST message, the client SHOULD wait one-half
+  of the remaining time until T2 (in RENEWING state) and one-half of
+  the remaining lease time (in REBINDING state), down to a minimum of
+  60 seconds, before retransmitting the DHCPREQUEST message.
+-/
 def RenewWaitShould (now target : Nat) (delay : Nat) : Prop :=
   delay = max ((target - now) / 2) 60000
 
+/- RFC text (verbatim):
+RFC 2131 4.4.1:
+  The client generates and records a random transaction identifier and
+  inserts that identifier into the 'xid' field.  The client records its
+  own local time for later use in computing the lease expiration.  The
+  client then broadcasts the DHCPDISCOVER on the local hardware
+  broadcast address to the 0xffffffff IP broadcast address and 'DHCP
+  server' UDP port.
+-/
 /-- The random words a client draws, uniform 32-bit values from its random
 source: `xid i` for the message sent in step `i` of a run (§4.4.1 "The
 client generates and records a random transaction identifier"), and
@@ -993,16 +2457,76 @@ structure RandomSource where
   xid : Nat → UInt32
   jitter : Nat → Nat → UInt32
 
+/- RFC text (verbatim):
+RFC 2131 4.1:
+  DHCP clients are responsible for all message retransmission.  The
+  client MUST adopt a retransmission strategy that incorporates a
+  randomized exponential backoff algorithm to determine the delay
+  between retransmissions.  The delay between retransmissions SHOULD be
+  chosen to allow sufficient time for replies from the server to be
+  delivered based on the characteristics of the internetwork between
+  the client and the server.  For example, in a 10Mb/sec Ethernet
+  internetwork, the delay before the first retransmission SHOULD be 4
+  seconds randomized by the value of a uniform random number chosen
+  from the range -1 to +1.  Clients with clocks that provide resolution
+  granularity of less than one second may choose a non-integer
+  randomization value.  The delay before the next retransmission SHOULD
+  be 8 seconds randomized by the value of a uniform number chosen from
+  the range -1 to +1.  The retransmission delay SHOULD be doubled with
+  subsequent retransmissions up to a maximum of 64 seconds.  The client
+  MAY provide an indication of retransmission attempts to the user as
+  an indication of the progress of the configuration process.
+-/
 /-- A retransmission strategy: the delay in milliseconds before retransmission
 `k` (0-based), given the random word drawn for it. -/
 abbrev Backoff := Nat → UInt32 → Nat
 
+/- RFC text (verbatim):
+RFC 2131 4.1:
+  DHCP clients are responsible for all message retransmission.  The
+  client MUST adopt a retransmission strategy that incorporates a
+  randomized exponential backoff algorithm to determine the delay
+  between retransmissions.  The delay between retransmissions SHOULD be
+  chosen to allow sufficient time for replies from the server to be
+  delivered based on the characteristics of the internetwork between
+  the client and the server.  For example, in a 10Mb/sec Ethernet
+  internetwork, the delay before the first retransmission SHOULD be 4
+  seconds randomized by the value of a uniform random number chosen
+  from the range -1 to +1.  Clients with clocks that provide resolution
+  granularity of less than one second may choose a non-integer
+  randomization value.  The delay before the next retransmission SHOULD
+  be 8 seconds randomized by the value of a uniform number chosen from
+  the range -1 to +1.  The retransmission delay SHOULD be doubled with
+  subsequent retransmissions up to a maximum of 64 seconds.  The client
+  MAY provide an indication of retransmission attempts to the user as
+  an indication of the progress of the configuration process.
+-/
 /-- The sum of a stage's millisecond delays over all possible words. Dividing by
 2^32 gives its expected delay for the uniform source of §4.1. This is a
 mathematical finite sum, not a sampling approximation. -/
 def backoffMass (pol : Backoff) (k : Nat) : Nat :=
   (List.range (2 ^ 32)).foldl (fun total w => total + pol k (UInt32.ofNat w)) 0
 
+/- RFC text (verbatim):
+RFC 2131 4.1:
+  DHCP clients are responsible for all message retransmission.  The
+  client MUST adopt a retransmission strategy that incorporates a
+  randomized exponential backoff algorithm to determine the delay
+  between retransmissions.  The delay between retransmissions SHOULD be
+  chosen to allow sufficient time for replies from the server to be
+  delivered based on the characteristics of the internetwork between
+  the client and the server.  For example, in a 10Mb/sec Ethernet
+  internetwork, the delay before the first retransmission SHOULD be 4
+  seconds randomized by the value of a uniform random number chosen
+  from the range -1 to +1.  Clients with clocks that provide resolution
+  granularity of less than one second may choose a non-integer
+  randomization value.  The delay before the next retransmission SHOULD
+  be 8 seconds randomized by the value of a uniform number chosen from
+  the range -1 to +1.  The retransmission delay SHOULD be doubled with
+  subsequent retransmissions up to a maximum of 64 seconds.  The client
+  MAY provide an indication of retransmission attempts to the user as
+  an indication of the progress of the configuration process.
+-/
 /-- §4.1 randomized exponential backoff, interpreted through expected
 delays: their finite sums follow a fixed ratio greater than one, optionally
 capped, within one second of rounding. The sums strictly increase whenever
@@ -1022,6 +2546,18 @@ def BackoffMust (pol : Backoff) : Prop :=
     (∀ k, target k < target (k + 1) → backoffMass pol k < backoffMass pol (k + 1)) ∧
     ∀ k, ∃ w w', pol k w ≠ pol k w'
 
+/- RFC text (verbatim):
+RFC 2131 4.1:
+  The 'xid' field is used by the client to match incoming DHCP messages
+  with pending requests.  A DHCP client MUST choose 'xid's in such a
+  way as to minimize the chance of using an 'xid' identical to one used
+  by another client. For example, a client may choose a different,
+  random initial 'xid' each time the client is rebooted, and
+  subsequently use sequential 'xid's until the next reboot.  Selecting
+  a new 'xid' for each retransmission is an implementation decision.  A
+  client may choose to reuse the same 'xid' or select a new 'xid' for
+  each retransmitted message.
+-/
 /-- §4.1: 'xid's chosen "to minimize the chance of using an 'xid' identical
 to one used by another client": a picked 'xid' is `xidOf` of a uniform
 random word, and a one-to-one `xidOf` keeps it uniform over all 2^32
@@ -1029,10 +2565,43 @@ values. -/
 def XidMapMust (xidOf : UInt32 → UInt32) : Prop :=
   ∀ a b, xidOf a = xidOf b → a = b
 
+/- RFC text (verbatim):
+RFC 2131 4.1:
+  DHCP clients are responsible for all message retransmission.  The
+  client MUST adopt a retransmission strategy that incorporates a
+  randomized exponential backoff algorithm to determine the delay
+  between retransmissions.  The delay between retransmissions SHOULD be
+  chosen to allow sufficient time for replies from the server to be
+  delivered based on the characteristics of the internetwork between
+  the client and the server.  For example, in a 10Mb/sec Ethernet
+  internetwork, the delay before the first retransmission SHOULD be 4
+  seconds randomized by the value of a uniform random number chosen
+  from the range -1 to +1.  Clients with clocks that provide resolution
+  granularity of less than one second may choose a non-integer
+  randomization value.  The delay before the next retransmission SHOULD
+  be 8 seconds randomized by the value of a uniform number chosen from
+  the range -1 to +1.  The retransmission delay SHOULD be doubled with
+  subsequent retransmissions up to a maximum of 64 seconds.  The client
+  MAY provide an indication of retransmission attempts to the user as
+  an indication of the progress of the configuration process.
+
+  The 'xid' field is used by the client to match incoming DHCP messages
+  with pending requests.  A DHCP client MUST choose 'xid's in such a
+  way as to minimize the chance of using an 'xid' identical to one used
+  by another client. For example, a client may choose a different,
+  random initial 'xid' each time the client is rebooted, and
+  subsequently use sequential 'xid's until the next reboot.  Selecting
+  a new 'xid' for each retransmission is an implementation decision.  A
+  client may choose to reuse the same 'xid' or select a new 'xid' for
+  each retransmitted message.
+-/
 /-- The randomness MUSTs on a client's strategy. -/
 def ClientRandomMust (pol : Backoff) (xidOf : UInt32 → UInt32) : Prop :=
   BackoffMust pol ∧ XidMapMust xidOf
 
+/- RFC text (verbatim):
+  None: this definition states no RFC rule (trace record type).
+-/
 /-- One step of a client's run: state, event, next state, and the datagrams
 sent. -/
 structure ClientRunStep where
@@ -1041,6 +2610,26 @@ structure ClientRunStep where
   s' : ClientState
   out : List (ClientSend × Message × Bytes × Dest)
 
+/- RFC text (verbatim):
+RFC 2131 4.1:
+  DHCP clients are responsible for all message retransmission.  The
+  client MUST adopt a retransmission strategy that incorporates a
+  randomized exponential backoff algorithm to determine the delay
+  between retransmissions.  The delay between retransmissions SHOULD be
+  chosen to allow sufficient time for replies from the server to be
+  delivered based on the characteristics of the internetwork between
+  the client and the server.  For example, in a 10Mb/sec Ethernet
+  internetwork, the delay before the first retransmission SHOULD be 4
+  seconds randomized by the value of a uniform random number chosen
+  from the range -1 to +1.  Clients with clocks that provide resolution
+  granularity of less than one second may choose a non-integer
+  randomization value.  The delay before the next retransmission SHOULD
+  be 8 seconds randomized by the value of a uniform number chosen from
+  the range -1 to +1.  The retransmission delay SHOULD be doubled with
+  subsequent retransmissions up to a maximum of 64 seconds.  The client
+  MAY provide an indication of retransmission attempts to the user as
+  an indication of the progress of the configuration process.
+-/
 /-- Retransmission times before the next phase change or other send.
 `ClientRetryDeadlineMust` additionally checks intervening observations
 and ends an unanswered interval when a response arrives. -/
@@ -1049,16 +2638,97 @@ def retransmitTimes (rest : List ClientRunStep) : List Nat :=
       r.e.isRetransmit || (r.s'.phase == r.s.phase && r.out.isEmpty)).filter
     (fun r => r.e.isRetransmit)).map (fun r => r.e.time)
 
+/- RFC text (verbatim):
+  None: this definition states no RFC rule (list helper).
+-/
 /-- The gaps between consecutive recorded times. -/
 def gaps : List Nat → List Nat
   | a :: b :: rest => (b - a) :: gaps (b :: rest)
   | _ => []
 
+/- RFC text (verbatim):
+RFC 2131 4.4.1:
+  The client begins in INIT state and forms a DHCPDISCOVER message.
+  The client SHOULD wait a random time between one and ten seconds to
+  desynchronize the use of DHCP at startup.  The client sets 'ciaddr'
+  to 0x00000000.  The client MAY request specific parameters by
+  including the 'parameter request list' option.  The client MAY
+  suggest a network address and/or lease time by including the
+  'requested IP address' and 'IP address lease time' options.  The
+  client MUST include its hardware address in the 'chaddr' field, if
+  necessary for delivery of DHCP reply messages.  The client MAY
+  include a different unique identifier in the 'client identifier'
+  option, as discussed in section 4.2.  If the client included a list
+  of requested parameters in a DHCPDISCOVER message, it MUST include
+  that list in all subsequent messages.
+
+RFC 2131 4.4.2:
+  The client begins in INIT-REBOOT state and sends a DHCPREQUEST
+  message.  The client MUST insert its known network address as a
+  'requested IP address' option in the DHCPREQUEST message.  The client
+  may request specific configuration parameters by including the
+  'parameter request list' option.  The client generates and records a
+  random transaction identifier and inserts that identifier into the
+  'xid' field.  The client records its own local time for later use in
+  computing the lease expiration.  The client MUST NOT include a
+  'server identifier' in the DHCPREQUEST message.  The client then
+  broadcasts the DHCPREQUEST on the local hardware broadcast address to
+  the 'DHCP server' UDP port.
+-/
 /-- A start or restart of the client (INIT, INIT-REBOOT, §4.4.3). -/
 def ClientEvent.isStart : ClientEvent → Bool
   | .boot .. | .startInform .. => true
   | _ => false
 
+/- RFC text (verbatim):
+RFC 2131 4.1:
+  The 'xid' field is used by the client to match incoming DHCP messages
+  with pending requests.  A DHCP client MUST choose 'xid's in such a
+  way as to minimize the chance of using an 'xid' identical to one used
+  by another client. For example, a client may choose a different,
+  random initial 'xid' each time the client is rebooted, and
+  subsequently use sequential 'xid's until the next reboot.  Selecting
+  a new 'xid' for each retransmission is an implementation decision.  A
+  client may choose to reuse the same 'xid' or select a new 'xid' for
+  each retransmitted message.
+
+RFC 2131 4.4.1:
+  Field      DHCPDISCOVER          DHCPREQUEST           DHCPDECLINE,
+             DHCPINFORM                                  DHCPRELEASE
+  -----      ------------          -----------           -----------
+  'op'       BOOTREQUEST           BOOTREQUEST           BOOTREQUEST
+  'htype'    (From "Assigned Numbers" RFC)
+  'hlen'     (Hardware address length in octets)
+  'hops'     0                     0                     0
+  'xid'      selected by client    'xid' from server     selected by
+                                   DHCPOFFER message     client
+  'secs'     0 or seconds since    0 or seconds since    0
+             DHCP process started  DHCP process started
+  'flags'    Set 'BROADCAST'       Set 'BROADCAST'       0
+             flag if client        flag if client
+             requires broadcast    requires broadcast
+             reply                 reply
+  'ciaddr'   0 (DHCPDISCOVER)      0 or client's         0 (DHCPDECLINE)
+             client's              network address       client's network
+             network address       (BOUND/RENEW/REBIND)  address
+             (DHCPINFORM)                                (DHCPRELEASE)
+  'yiaddr'   0                     0                     0
+  'siaddr'   0                     0                     0
+  'giaddr'   0                     0                     0
+  'chaddr'   client's hardware     client's hardware     client's hardware
+             address               address               address
+  'sname'    options, if           options, if           (unused)
+             indicated in          indicated in
+             'sname/file'          'sname/file'
+             option; otherwise     option; otherwise
+             unused                unused
+  'file'     options, if           options, if           (unused)
+             indicated in          indicated in
+             'sname/file'          'sname/file'
+             option; otherwise     option; otherwise
+             unused                unused
+  'options'  options               options               (unused)
+-/
 /-- Messages whose 'xid' the client picks: all but the first DHCPREQUEST
 in SELECTING, which carries the DHCPOFFER's (§4.4.1, Table 5 "'xid' from
 server"). A retransmission may pick another identifier (§4.1). -/
@@ -1066,6 +2736,26 @@ def ClientSend.picksXid : ClientSend → Bool
   | .requestSelecting _ _ _ retry => retry
   | _ => true
 
+/- RFC text (verbatim):
+RFC 2131 4.1:
+  DHCP clients are responsible for all message retransmission.  The
+  client MUST adopt a retransmission strategy that incorporates a
+  randomized exponential backoff algorithm to determine the delay
+  between retransmissions.  The delay between retransmissions SHOULD be
+  chosen to allow sufficient time for replies from the server to be
+  delivered based on the characteristics of the internetwork between
+  the client and the server.  For example, in a 10Mb/sec Ethernet
+  internetwork, the delay before the first retransmission SHOULD be 4
+  seconds randomized by the value of a uniform random number chosen
+  from the range -1 to +1.  Clients with clocks that provide resolution
+  granularity of less than one second may choose a non-integer
+  randomization value.  The delay before the next retransmission SHOULD
+  be 8 seconds randomized by the value of a uniform number chosen from
+  the range -1 to +1.  The retransmission delay SHOULD be doubled with
+  subsequent retransmissions up to a maximum of 64 seconds.  The client
+  MAY provide an indication of retransmission attempts to the user as
+  an indication of the progress of the configuration process.
+-/
 /-- §3.1, §3.2 and §4.4.3: phases that can have an outstanding
 initialization request. Whether one is still unanswered is determined by
 `clientRetryContext`; retaining older offers does not answer a new send.
@@ -1074,6 +2764,26 @@ def ClientState.retryWaiting (s : ClientState) : Bool :=
   s.phase == .selecting || s.phase == .requesting ||
     s.phase == .rebooting || s.phase == .informing
 
+/- RFC text (verbatim):
+RFC 2131 4.1:
+  DHCP clients are responsible for all message retransmission.  The
+  client MUST adopt a retransmission strategy that incorporates a
+  randomized exponential backoff algorithm to determine the delay
+  between retransmissions.  The delay between retransmissions SHOULD be
+  chosen to allow sufficient time for replies from the server to be
+  delivered based on the characteristics of the internetwork between
+  the client and the server.  For example, in a 10Mb/sec Ethernet
+  internetwork, the delay before the first retransmission SHOULD be 4
+  seconds randomized by the value of a uniform random number chosen
+  from the range -1 to +1.  Clients with clocks that provide resolution
+  granularity of less than one second may choose a non-integer
+  randomization value.  The delay before the next retransmission SHOULD
+  be 8 seconds randomized by the value of a uniform number chosen from
+  the range -1 to +1.  The retransmission delay SHOULD be doubled with
+  subsequent retransmissions up to a maximum of 64 seconds.  The client
+  MAY provide an indication of retransmission attempts to the user as
+  an indication of the progress of the configuration process.
+-/
 /-- The outstanding unanswered exchange (§4.1): its initial send's run
 index, the number of retries already sent, and its last send time.
 Unrelated receives preserve this context; a response or a new exchange
@@ -1091,6 +2801,26 @@ def clientRetryContext (pre : List ClientRunStep) : Option (Nat × Nat × Nat) :
       | none => some (entry.2, 0, r.e.time)
     else some (entry.2, 0, r.e.time)) none
 
+/- RFC text (verbatim):
+RFC 2131 4.1:
+  DHCP clients are responsible for all message retransmission.  The
+  client MUST adopt a retransmission strategy that incorporates a
+  randomized exponential backoff algorithm to determine the delay
+  between retransmissions.  The delay between retransmissions SHOULD be
+  chosen to allow sufficient time for replies from the server to be
+  delivered based on the characteristics of the internetwork between
+  the client and the server.  For example, in a 10Mb/sec Ethernet
+  internetwork, the delay before the first retransmission SHOULD be 4
+  seconds randomized by the value of a uniform random number chosen
+  from the range -1 to +1.  Clients with clocks that provide resolution
+  granularity of less than one second may choose a non-integer
+  randomization value.  The delay before the next retransmission SHOULD
+  be 8 seconds randomized by the value of a uniform number chosen from
+  the range -1 to +1.  The retransmission delay SHOULD be doubled with
+  subsequent retransmissions up to a maximum of 64 seconds.  The client
+  MAY provide an indication of retransmission attempts to the user as
+  an indication of the progress of the configuration process.
+-/
 /-- §4.1 and §3.1/§3.2 timeout behavior: unrelated incoming packets cannot
 postpone the next randomized retransmission deadline. At the deadline the
 client retries, obtains a response, restarts externally, or leaves the
@@ -1110,6 +2840,31 @@ def ClientRetryDeadlineMust (src : RandomSource) (pol : Backoff)
         r.s'.retryWaiting = false ∨ r.s'.phase ≠ r.s.phase ∨
         (r.s.phase = .selecting ∧ r.s.offers.length < r.s'.offers.length))
 
+/- RFC text (verbatim):
+RFC 2131 4.4.5:
+  At time T1 the client moves to RENEWING state and sends (via unicast)
+  a DHCPREQUEST message to the server to extend its lease.  The client
+  sets the 'ciaddr' field in the DHCPREQUEST to its current network
+  address. The client records the local time at which the DHCPREQUEST
+  message is sent for computation of the lease expiration time.  The
+  client MUST NOT include a 'server identifier' in the DHCPREQUEST
+  message.
+
+  If no DHCPACK arrives before time T2, the client moves to REBINDING
+  state and sends (via broadcast) a DHCPREQUEST message to extend its
+  lease.  The client sets the 'ciaddr' field in the DHCPREQUEST to its
+  current network address.  The client MUST NOT include a 'server
+  identifier' in the DHCPREQUEST message.
+
+  If the lease expires before the client receives a DHCPACK, the client
+  moves to INIT state, MUST immediately stop any other network
+  processing and requests network initialization parameters as if the
+  client were uninitialized.  If the client then receives a DHCPACK
+  allocating that client its previous network address, the client
+  SHOULD continue network processing.  If the client is given a new
+  network address, it MUST NOT continue using the previous network
+  address and SHOULD notify the local users of the problem.
+-/
 /-- §4.4.5 deadlines in a run: the next event may precede the pending
 deadline, or occur at it; a deadline already past when the state was
 entered is handled at that same time. Later observations therefore cannot
@@ -1120,6 +2875,18 @@ def ClientDeadlineMust (previousTime : Nat) (r : ClientRunStep) : Prop :=
     (∀ t, r.s.phase = .renewing → l.t2 = some t → r.e.time ≤ max previousTime t) ∧
     (∀ t, r.s.usesAddress = true → l.expiry = some t → r.e.time ≤ max previousTime t)
 
+/- RFC text (verbatim):
+RFC 2131 4.1:
+  The 'xid' field is used by the client to match incoming DHCP messages
+  with pending requests.  A DHCP client MUST choose 'xid's in such a
+  way as to minimize the chance of using an 'xid' identical to one used
+  by another client. For example, a client may choose a different,
+  random initial 'xid' each time the client is rebooted, and
+  subsequently use sequential 'xid's until the next reboot.  Selecting
+  a new 'xid' for each retransmission is an implementation decision.  A
+  client may choose to reuse the same 'xid' or select a new 'xid' for
+  each retransmitted message.
+-/
 /-- The last 'xid' the client picked since it last started, after the
 steps `pre`. -/
 def lastXid (pre : List ClientRunStep) : Option UInt32 :=
@@ -1129,6 +2896,18 @@ def lastXid (pre : List ClientRunStep) : Option UInt32 :=
         (if r.e.isStart then none else acc))
     none
 
+/- RFC text (verbatim):
+RFC 2131 4.1:
+  The 'xid' field is used by the client to match incoming DHCP messages
+  with pending requests.  A DHCP client MUST choose 'xid's in such a
+  way as to minimize the chance of using an 'xid' identical to one used
+  by another client. For example, a client may choose a different,
+  random initial 'xid' each time the client is rebooted, and
+  subsequently use sequential 'xid's until the next reboot.  Selecting
+  a new 'xid' for each retransmission is an implementation decision.  A
+  client may choose to reuse the same 'xid' or select a new 'xid' for
+  each retransmitted message.
+-/
 /-- §4.1 and §4.4.1 to §4.4.3 on the 'xid' of each message the client
 picks one for, in a step with random word `w` and last picked 'xid'
 `last`: a random 'xid' (`xidOf w`); or, after the first since the client
@@ -1144,6 +2923,14 @@ def XidMust (xidOf : UInt32 → UInt32) (w : UInt32) (last : Option UInt32)
     (r.e.isStart = false ∧ ∃ p, last = some p ∧ x.2.1.xid = p + 1) ∨
     (r.e.isRetransmit = true ∧ x.2.1.xid = r.s.xid)
 
+/- RFC text (verbatim):
+RFC 2131 4.4.5:
+  In both RENEWING and REBINDING states, if the client receives no
+  response to its DHCPREQUEST message, the client SHOULD wait one-half
+  of the remaining time until T2 (in RENEWING state) and one-half of
+  the remaining lease time (in REBINDING state), down to a minimum of
+  60 seconds, before retransmitting the DHCPREQUEST message.
+-/
 /-- A client run on random source `src`, with retransmission strategy `pol`
 and 'xid' map `xidOf`, is correct (RFC 2131 Figure 5, §4.1, §4.4.5): each
 step starts where the one before ended, each step is correct
@@ -1168,6 +2955,9 @@ def ClientRunOk (htype : UInt8) (hw : Bytes) (known : Option IPv4)
   (∀ i (h : i < run.length), XidMust xidOf (src.xid i) (lastXid (run.take i)) run[i]) ∧
   (∀ i (h : i < run.length), ClientRetryDeadlineMust src pol (run.take i) run[i])
 
+/- RFC text (verbatim):
+  None: this definition states no RFC rule (conjunction of `ClientRandomMust` and `ClientRunOk`, each quoted at its definition).
+-/
 /-- Trace correctness for a client with a retransmission strategy and
 'xid' map (§4.1): each run produced on a source obeys that source and the
 protocol rules. The source represents external random draws; uniformity,
@@ -1178,6 +2968,9 @@ def ClientRunsOk (htype : UInt8) (hw : Bytes) (known : Option IPv4)
   ∃ pol xidOf, ClientRandomMust pol xidOf ∧
     ∀ src run, runs src run → ClientRunOk htype hw known src pol xidOf run
 
+/- RFC text (verbatim):
+  None: this definition states no RFC rule (`ClientRunOk` from a fixed initial state, quoted at its definition).
+-/
 /-- A finite protocol prefix with the actual configured initial state,
 fixed independently of the random source (§4.4.1 to §4.4.3). -/
 def ClientPrefixOk (htype : UInt8) (hw : Bytes) (known : Option IPv4)
@@ -1186,6 +2979,202 @@ def ClientPrefixOk (htype : UInt8) (hw : Bytes) (known : Option IPv4)
   (∀ r, run.head? = some r → r.s = initial) ∧
   ClientRunOk htype hw known src pol xidOf run
 
+-- RFC text (verbatim):
+-- RFC 2131 3.1:
+--   5. The client receives the DHCPACK message with configuration
+--      parameters.  The client SHOULD perform a final check on the
+--      parameters (e.g., ARP for allocated network address), and notes the
+--      duration of the lease specified in the DHCPACK message.  At this
+--      point, the client is configured.  If the client detects that the
+--      address is already in use (e.g., through the use of ARP), the
+--      client MUST send a DHCPDECLINE message to the server and restarts
+--      the configuration process.  The client SHOULD wait a minimum of ten
+--      seconds before restarting the configuration process to avoid
+--      excessive network traffic in case of looping.
+--
+--      If the client receives a DHCPNAK message, the client restarts the
+--      configuration process.
+--
+--      The client times out and retransmits the DHCPREQUEST message if the
+--      client receives neither a DHCPACK or a DHCPNAK message.  The client
+--      retransmits the DHCPREQUEST according to the retransmission
+--      algorithm in section 4.1.  The client should choose to retransmit
+--      the DHCPREQUEST enough times to give adequate probability of
+--      contacting the server without causing the client (and the user of
+--      that client) to wait overly long before giving up; e.g., a client
+--      retransmitting as described in section 4.1 might retransmit the
+--      DHCPREQUEST message four times, for a total delay of 60 seconds,
+--      before restarting the initialization procedure.  If the client
+--      receives neither a DHCPACK or a DHCPNAK message after employing the
+--      retransmission algorithm, the client reverts to INIT state and
+--      restarts the initialization process.  The client SHOULD notify the
+--      user that the initialization process has failed and is restarting.
+--
+--   6. The client may choose to relinquish its lease on a network address
+--      by sending a DHCPRELEASE message to the server.
+--
+-- RFC 2131 3.2:
+--       If the client detects that the IP address in the DHCPACK message
+--       is already in use, the client MUST send a DHCPDECLINE message to the
+--       server and restarts the configuration process by requesting a
+--       new network address.  This action corresponds to the client
+--       moving to the INIT state in the DHCP state diagram, which is
+--       described in section 4.4.
+--
+--       If the client receives a DHCPNAK message, it cannot reuse its
+--       remembered network address.  It must instead request a new
+--       address by restarting the configuration process, this time
+--       using the (non-abbreviated) procedure described in section
+--       3.1.  This action also corresponds to the client moving to
+--       the INIT state in the DHCP state diagram.
+--
+-- RFC 2131 4.4.5:
+--   If the lease expires before the client receives a DHCPACK, the client
+--   moves to INIT state, MUST immediately stop any other network
+--   processing and requests network initialization parameters as if the
+--   client were uninitialized.
+--
+-- RFC 2131 4.4:
+--    --------                               -------
+--   |        | +-------------------------->|       |<-------------------+
+--   | INIT-  | |     +-------------------->| INIT  |                    |
+--   | REBOOT |DHCPNAK/         +---------->|       |<---+               |
+--   |        |Restart|         |            -------     |               |
+--    --------  |  DHCPNAK/     |               |                        |
+--       |      Discard offer   |      -/Send DHCPDISCOVER               |
+--   -/Send DHCPREQUEST         |               |                        |
+--       |      |     |      DHCPACK            v        |               |
+--    -----------     |   (not accept.)/   -----------   |               |
+--   |           |    |  Send DHCPDECLINE |           |                  |
+--   | REBOOTING |    |         |         | SELECTING |<----+            |
+--   |           |    |        /          |           |     |DHCPOFFER/  |
+--    -----------     |       /            -----------   |  |Collect     |
+--       |            |      /                  |   |       |  replies   |
+--   DHCPACK/         |     /  +----------------+   +-------+            |
+--   Record lease, set|    |   v   Select offer/                         |
+--   timers T1, T2   ------------  send DHCPREQUEST      |               |
+--       |   +----->|            |             DHCPNAK, Lease expired/   |
+--       |   |      | REQUESTING |                  Halt network         |
+--       DHCPOFFER/ |            |                       |               |
+--       Discard     ------------                        |               |
+--       |   |        |        |                   -----------           |
+--       |   +--------+     DHCPACK/              |           |          |
+--       |              Record lease, set    -----| REBINDING |          |
+--       |                timers T1, T2     /     |           |          |
+--       |                     |        DHCPACK/   -----------           |
+--       |                     v     Record lease, set   ^               |
+--       +----------------> -------      /timers T1,T2   |               |
+--                  +----->|       |<---+                |               |
+--                  |      | BOUND |<---+                |               |
+--     DHCPOFFER, DHCPACK, |       |    |            T2 expires/   DHCPNAK/
+--      DHCPNAK/Discard     -------     |             Broadcast  Halt network
+--                  |       | |         |            DHCPREQUEST         |
+--                  +-------+ |        DHCPACK/          |               |
+--                       T1 expires/   Record lease, set |               |
+--                    Send DHCPREQUEST timers T1, T2     |               |
+--                    to leasing server |                |               |
+--                            |   ----------             |               |
+--                            |  |          |------------+               |
+--                            +->| RENEWING |                            |
+--                               |          |----------------------------+
+--                                ----------
+--             Figure 5:  State-transition diagram for DHCP clients
+/-- RFC 2131 §3.1 step 5, §3.2 step 3, §4.4.5 and Figure 5: a client that
+falls back to INIT restarts. After an address conflict (DHCPDECLINE sent), a
+DHCPNAK, an expired lease, or an ACK for an expired lease, it "restarts the
+configuration process by requesting a new network address" with the full
+procedure, "as if the client were uninitialized": a later start with no
+remembered lease (`ClientStep.discover`). After retransmissions go
+unanswered it "reverts to INIT state and restarts the initialization
+process": a later start. A client that released its lease (§3.1 step 6,
+"The client may choose to relinquish its lease") is not required to
+restart. The RFC gives no bound on when the restart comes, only that it
+comes ("The client SHOULD wait a minimum of ten seconds",
+`DeclineRestartShould`), so the rule is stated over an infinite run. -/
+def ClientRestartMust (run : Nat → ClientRunStep) : Prop :=
+  ∀ i, (run i).s.phase ≠ .init → (run i).s'.phase = .init → (∀ t, (run i).e ≠ .release t) →
+    ∃ j, i < j ∧ ∃ rl t, (run j).e = .boot rl t ∧ ((∀ t', (run i).e ≠ .giveUp t') → rl = none)
+
+/- RFC text (verbatim):
+  None: this definition states no RFC rule (conjunction of `ClientRunOk` on every finite prefix and `ClientRestartMust`, each quoted at its definition).
+-/
+/-- An infinite client run is correct: each finite prefix is a correct run
+(`ClientRunOk`), and the client restarts after falling back to INIT
+(`ClientRestartMust`). -/
+def ClientLiveRunOk (htype : UInt8) (hw : Bytes) (known : Option IPv4)
+    (src : RandomSource) (pol : Backoff) (xidOf : UInt32 → UInt32)
+    (run : Nat → ClientRunStep) : Prop :=
+  (∀ n, ClientRunOk htype hw known src pol xidOf ((List.range n).map run)) ∧
+    ClientRestartMust run
+
+-- RFC text (verbatim):
+-- RFC 2131 4.4:
+--   Figure 5 gives a state-transition diagram for a DHCP client.  A
+--   client can receive the following messages from a server:
+--
+--   o DHCPOFFER
+--
+--   o DHCPACK
+--
+--   o DHCPNAK
+--
+--   The DHCPINFORM message is not shown in figure 5.  A client simply
+--   sends the DHCPINFORM and waits for DHCPACK messages.  Once the client
+--   has selected its parameters, it has completed the configuration
+--   process.
+--
+--   Table 5 gives the use of the fields and options in a DHCP message by
+--   a client.  The remainder of this section describes the action of the
+--   DHCP client for each possible incoming message.  The description in
+--   the following section corresponds to the full configuration procedure
+--   previously described in section 3.1, and the text in the subsequent
+--   section corresponds to the abbreviated configuration procedure
+--   described in section 3.2.
+--
+--    --------                               -------
+--   |        | +-------------------------->|       |<-------------------+
+--   | INIT-  | |     +-------------------->| INIT  |                    |
+--   | REBOOT |DHCPNAK/         +---------->|       |<---+               |
+--   |        |Restart|         |            -------     |               |
+--    --------  |  DHCPNAK/     |               |                        |
+--       |      Discard offer   |      -/Send DHCPDISCOVER               |
+--   -/Send DHCPREQUEST         |               |                        |
+--       |      |     |      DHCPACK            v        |               |
+--    -----------     |   (not accept.)/   -----------   |               |
+--   |           |    |  Send DHCPDECLINE |           |                  |
+--   | REBOOTING |    |         |         | SELECTING |<----+            |
+--   |           |    |        /          |           |     |DHCPOFFER/  |
+--    -----------     |       /            -----------   |  |Collect     |
+--       |            |      /                  |   |       |  replies   |
+--   DHCPACK/         |     /  +----------------+   +-------+            |
+--   Record lease, set|    |   v   Select offer/                         |
+--   timers T1, T2   ------------  send DHCPREQUEST      |               |
+--       |   +----->|            |             DHCPNAK, Lease expired/   |
+--       |   |      | REQUESTING |                  Halt network         |
+--       DHCPOFFER/ |            |                       |               |
+--       Discard     ------------                        |               |
+--       |   |        |        |                   -----------           |
+--       |   +--------+     DHCPACK/              |           |          |
+--       |              Record lease, set    -----| REBINDING |          |
+--       |                timers T1, T2     /     |           |          |
+--       |                     |        DHCPACK/   -----------           |
+--       |                     v     Record lease, set   ^               |
+--       +----------------> -------      /timers T1,T2   |               |
+--                  +----->|       |<---+                |               |
+--                  |      | BOUND |<---+                |               |
+--     DHCPOFFER, DHCPACK, |       |    |            T2 expires/   DHCPNAK/
+--      DHCPNAK/Discard     -------     |             Broadcast  Halt network
+--                  |       | |         |            DHCPREQUEST         |
+--                  +-------+ |        DHCPACK/          |               |
+--                       T1 expires/   Record lease, set |               |
+--                    Send DHCPREQUEST timers T1, T2     |               |
+--                    to leasing server |                |               |
+--                            |   ----------             |               |
+--                            |  |          |------------+               |
+--                            +->| RENEWING |                            |
+--                               |          |----------------------------+
+--                                ----------
+--             Figure 5:  State-transition diagram for DHCP clients
 /-- A total event-driven client implementation (§4.4): on every valid
 history and every enabled event, it returns a valid next step. The initial
 configuration is fixed for all random sources. Unlike a predicate selecting
@@ -1205,17 +3194,54 @@ def ClientImplOk (htype : UInt8) (hw : Bytes) (known : Option IPv4)
       r.e = e ∧ r.s = ((pre.getLast?).map (·.s')).getD initial ∧
         ClientPrefixOk htype hw known initial src pol xidOf (pre ++ [r])
 
+/- RFC text (verbatim):
+RFC 2131 3.1:
+  5. The client receives the DHCPACK message with configuration
+     parameters.  The client SHOULD perform a final check on the
+     parameters (e.g., ARP for allocated network address), and notes the
+     duration of the lease specified in the DHCPACK message.  At this
+     point, the client is configured.  If the client detects that the
+     address is already in use (e.g., through the use of ARP), the
+     client MUST send a DHCPDECLINE message to the server and restarts
+     the configuration process.  The client SHOULD wait a minimum of ten
+     seconds before restarting the configuration process to avoid
+     excessive network traffic in case of looping.
+-/
 /-- §3.1 step 5: after sending a DHCPDECLINE, "The client SHOULD wait a
 minimum of ten seconds before restarting the configuration process". -/
 def DeclineRestartShould (declineAt restartAt : Nat) : Prop :=
   declineAt + 10000 ≤ restartAt
 
+/- RFC text (verbatim):
+RFC 2131 4.4.1:
+  The client begins in INIT state and forms a DHCPDISCOVER message.
+  The client SHOULD wait a random time between one and ten seconds to
+  desynchronize the use of DHCP at startup.  The client sets 'ciaddr'
+  to 0x00000000.  The client MAY request specific parameters by
+  including the 'parameter request list' option.  The client MAY
+  suggest a network address and/or lease time by including the
+  'requested IP address' and 'IP address lease time' options.  The
+  client MUST include its hardware address in the 'chaddr' field, if
+  necessary for delivery of DHCP reply messages.  The client MAY
+  include a different unique identifier in the 'client identifier'
+  option, as discussed in section 4.2.  If the client included a list
+  of requested parameters in a DHCPDISCOVER message, it MUST include
+  that list in all subsequent messages.
+-/
 /-- §4.4.1: "The client SHOULD wait a random time between one and ten
 seconds to desynchronize the use of DHCP at startup": the first
 DHCPDISCOVER goes out between 1 and 10 seconds after the start. -/
 def StartDelayShould (startAt firstDiscoverAt : Nat) : Prop :=
   startAt + 1000 ≤ firstDiscoverAt ∧ firstDiscoverAt ≤ startAt + 10000
 
+/- RFC text (verbatim):
+RFC 2131 4.4.3:
+  If the client does not receive a DHCPACK within a reasonable period
+  of time (60 seconds or 4 tries if using timeout suggested in section
+  4.1), then it SHOULD display a message informing the user of the
+  problem, and then SHOULD begin network processing using suitable
+  defaults as per Appendix A.
+-/
 /-- §4.4.3: "If the client does not receive a DHCPACK within a reasonable
 period of time (60 seconds or 4 tries if using timeout suggested in
 section 4.1), then it ... SHOULD begin network processing using suitable
@@ -1224,6 +3250,41 @@ sent `tries` times, the client SHOULD take `ClientStep.informGiveUp`. -/
 def InformGiveUpDue (sentAt now tries : Nat) : Prop :=
   sentAt + 60000 ≤ now ∨ 4 ≤ tries
 
+/- RFC text (verbatim):
+RFC 2131 3.1:
+  5. The client receives the DHCPACK message with configuration
+     parameters.  The client SHOULD perform a final check on the
+     parameters (e.g., ARP for allocated network address), and notes the
+     duration of the lease specified in the DHCPACK message.  At this
+     point, the client is configured.  If the client detects that the
+     address is already in use (e.g., through the use of ARP), the
+     client MUST send a DHCPDECLINE message to the server and restarts
+     the configuration process.  The client SHOULD wait a minimum of ten
+     seconds before restarting the configuration process to avoid
+     excessive network traffic in case of looping.
+
+RFC 2131 4.4.1:
+  If the parameters are acceptable, the client records the address of
+  the server that supplied the parameters from the 'server identifier'
+  field and sends that address in the 'server identifier' field of a
+  DHCPREQUEST broadcast message.  Once the DHCPACK message from the
+  server arrives, the client is initialized and moves to BOUND state.
+  The DHCPREQUEST message contains the same 'xid' as the DHCPOFFER
+  message.  The client records the lease expiration time as the sum of
+  the time at which the original request was sent and the duration of
+  the lease from the DHCPACK message.    The client SHOULD perform a
+  check on the suggested address to ensure that the address is not
+  already in use.  For example, if the client is on a network that
+  supports ARP, the client may issue an ARP request for the suggested
+  request.  When broadcasting an ARP request for the suggested address,
+  the client must fill in its own hardware address as the sender's
+  hardware address, and 0 as the sender's IP address, to avoid
+  confusing ARP caches in other hosts on the same subnet.  If the
+  network address appears to be in use, the client MUST send a
+  DHCPDECLINE message to the server. The client SHOULD broadcast an ARP
+  reply to announce the client's new IP address and clear any outdated
+  ARP cache entries in hosts on the client's subnet.
+-/
 /-- §3.1 step 5: "The client SHOULD perform a final check on the
 parameters (e.g., ARP for allocated network address)"; §4.4.1: "The client
 SHOULD perform a check on the suggested address to ensure that the address
@@ -1236,6 +3297,29 @@ def ClientCheckShould (checked : IPv4 → Prop) (s : ClientState) (e : ClientEve
   ∀ m u now l, e = .recv m u now → (s.phase = .requesting ∨ s.phase = .rebooting) →
     s'.phase = .bound → s'.lease = some l → checked l.addr
 
+/- RFC text (verbatim):
+RFC 2131 4.4.1:
+  If the parameters are acceptable, the client records the address of
+  the server that supplied the parameters from the 'server identifier'
+  field and sends that address in the 'server identifier' field of a
+  DHCPREQUEST broadcast message.  Once the DHCPACK message from the
+  server arrives, the client is initialized and moves to BOUND state.
+  The DHCPREQUEST message contains the same 'xid' as the DHCPOFFER
+  message.  The client records the lease expiration time as the sum of
+  the time at which the original request was sent and the duration of
+  the lease from the DHCPACK message.    The client SHOULD perform a
+  check on the suggested address to ensure that the address is not
+  already in use.  For example, if the client is on a network that
+  supports ARP, the client may issue an ARP request for the suggested
+  request.  When broadcasting an ARP request for the suggested address,
+  the client must fill in its own hardware address as the sender's
+  hardware address, and 0 as the sender's IP address, to avoid
+  confusing ARP caches in other hosts on the same subnet.  If the
+  network address appears to be in use, the client MUST send a
+  DHCPDECLINE message to the server. The client SHOULD broadcast an ARP
+  reply to announce the client's new IP address and clear any outdated
+  ARP cache entries in hosts on the client's subnet.
+-/
 /-- §4.4.1: "The client SHOULD broadcast an ARP reply to announce the
 client's new IP address and clear any outdated ARP cache entries in hosts
 on the client's subnet." `announced a`: the step broadcasts that ARP reply
@@ -1245,6 +3329,21 @@ def ClientAnnounceShould (announced : IPv4 → Prop) (s : ClientState) (e : Clie
   ∀ m u now l, e = .recv m u now → (s.phase = .requesting ∨ s.phase = .rebooting) →
     s'.phase = .bound → s'.lease = some l → announced l.addr
 
+/- RFC text (verbatim):
+RFC 2131 3.1:
+  2. Each server may respond with a DHCPOFFER message that includes an
+     available network address in the 'yiaddr' field (and other
+     configuration parameters in DHCP options).  Servers need not
+     reserve the offered network address, although the protocol will
+     work more efficiently if the server avoids allocating the offered
+     network address to another client.  When allocating a new address,
+     servers SHOULD check that the offered network address is not
+     already in use; e.g., the server may probe the offered address
+     with an ICMP Echo Request.  Servers SHOULD be implemented so that
+     network administrators MAY choose to disable probes of newly
+     allocated addresses.  The server transmits the DHCPOFFER message
+     to the client, using the BOOTP relay agent if necessary.
+-/
 /-- §3.1 step 2: "When allocating a new address, servers SHOULD check that
 the offered network address is not already in use; e.g., the server may
 probe the offered address with an ICMP Echo Request. Servers SHOULD be
@@ -1259,6 +3358,30 @@ def OfferProbeShould (cfg : ServerConfig) (db : ServerDb) (now : Nat) (rxIface :
     (∀ b, db.active now (cfg.key req rxIface) = some b → b.addr ≠ m.yiaddr) →
     probedFree m.yiaddr
 
+/- RFC text (verbatim):
+RFC 2131 3.1:
+  4. The servers receive the DHCPREQUEST broadcast from the client.
+     Those servers not selected by the DHCPREQUEST message use the
+     message as notification that the client has declined that server's
+     offer.  The server selected in the DHCPREQUEST message commits the
+     binding for the client to persistent storage and responds with a
+     DHCPACK message containing the configuration parameters for the
+     requesting client.  The combination of 'client identifier' or
+     'chaddr' and assigned network address constitute a unique
+     identifier for the client's lease and are used by both the client
+     and server to identify a lease referred to in any DHCP messages.
+     Any configuration parameters in the DHCPACK message SHOULD NOT
+     conflict with those in the earlier DHCPOFFER message to which the
+     client is responding.  The server SHOULD NOT check the offered
+     network address at this point. The 'yiaddr' field in the DHCPACK
+     messages is filled in with the selected network address.
+
+RFC 2131 3.2:
+  2. Servers with knowledge of the client's configuration parameters
+     respond with a DHCPACK message to the client.  Servers SHOULD NOT
+     check that the client's network address is already in use; the
+     client may respond to ICMP Echo Request messages at this point.
+-/
 /-- §3.1 step 4, on the DHCPREQUEST that selects the server: "The server
 SHOULD NOT check the offered network address at this point." §3.2 step 2,
 on the DHCPREQUEST from INIT-REBOOT: "Servers SHOULD NOT check that the
@@ -1268,12 +3391,196 @@ while handling `req`. -/
 def RequestProbeShould (probed : IPv4 → Prop) (req : Message) : Prop :=
   req.msgType = some .request → ∀ a, req.requestAddr = some a → ¬ probed a
 
+/- RFC text (verbatim):
+RFC 2131 4.3.3:
+  If the server receives a DHCPDECLINE message, the client has
+  discovered through some other means that the suggested network
+  address is already in use.  The server MUST mark the network address
+  as not available and SHOULD notify the local system administrator of
+  a possible configuration problem.
+-/
 /-- §4.3.3, on a DHCPDECLINE: the server "SHOULD notify the local system
 administrator of a possible configuration problem". `notified a`: the
 server reports the declined address `a` to the administrator. -/
 def DeclineNoticeShould (notified : IPv4 → Prop) (req : Message) : Prop :=
   req.op = .bootRequest → req.msgType = some .decline →
     ∀ a, req.requestedIp = some a → notified a
+
+/- RFC text (verbatim):
+RFC 2131 3.1:
+  A server MAY choose to mark addresses offered to clients in
+  DHCPOFFER messages as unavailable.  The server SHOULD mark an
+  address offered to a client in a DHCPOFFER message as available if
+  the server receives no DHCPREQUEST message from that client.
+
+RFC 2131 4.3.2:
+  Note that the client may choose to collect several DHCPOFFER
+  messages and select the "best" offer.  The client indicates its
+  selection by identifying the offering server in the DHCPREQUEST
+  message.  If the client receives no acceptable offers, the client
+  may choose to try another DHCPDISCOVER message.  Therefore, the
+  servers may not receive a specific DHCPREQUEST from which they can
+  decide whether or not the client has accepted the offer.  Because
+  the servers have not committed any network address assignments on
+  the basis of a DHCPOFFER, servers are free to reuse offered
+  network addresses in response to subsequent requests.  As an
+  implementation detail, servers SHOULD NOT reuse offered addresses
+  and may use an implementation-specific timeout mechanism to decide
+  when to reuse an offered address.
+-/
+/-- §3.1 step 2: "The server SHOULD mark an address offered to a client in a
+DHCPOFFER message as available if the server receives no DHCPREQUEST
+message from that client." When is the server's: it "may use an
+implementation-specific timeout mechanism to decide when to reuse an
+offered address" (§4.3.2). `timedOut a`: that timeout has run for the
+offer of `a` with no DHCPREQUEST from the client it was offered to. After
+the step the address is no longer on record as offered, so it is
+available again (`ServerStepShould` keeps an address on record as offered
+to one client from being offered to another). -/
+def OfferReclaimShould (timedOut : IPv4 → Prop) (db' : ServerDb) : Prop :=
+  ∀ a, timedOut a → db'.offered a = none
+
+/- RFC text (verbatim):
+RFC 2131 3.2:
+  Figure 4: Timeline diagram of messages exchanged between DHCP
+            client and servers when reusing a previously allocated
+            network address
+   If the client's request is invalid (e.g., the client has moved
+   to a new subnet), servers SHOULD respond with a DHCPNAK message to
+   the client. Servers SHOULD NOT respond if their information is not
+   guaranteed to be accurate.  For example, a server that identifies a
+   request for an expired binding that is owned by another server SHOULD
+   NOT respond with a DHCPNAK unless the servers are using an explicit
+   mechanism to maintain coherency among the servers.
+-/
+/-- §3.2 step 2: "Servers SHOULD NOT respond if their information is not
+guaranteed to be accurate. For example, a server that identifies a request
+for an expired binding that is owned by another server SHOULD NOT respond
+with a DHCPNAK unless the servers are using an explicit mechanism to
+maintain coherency among the servers." The paragraph's first sentence, the
+DHCPNAK to an invalid request, is in `ServerStepShould`. The rule is on
+the DHCPREQUEST of §3.2, which reuses a previously allocated address and
+carries no 'server identifier'. `accurate k`: the server's information
+about client `k` is guaranteed accurate (an explicit coherency mechanism
+among the servers makes it so). -/
+def ServerAccuracyShould (cfg : ServerConfig) (accurate : ClientKey → Prop) (rxIface : IPv4)
+    (req : Message) (reply : Option (ServerSend × Message)) : Prop :=
+  req.op = .bootRequest → req.msgType = some .request → req.has 54 = false →
+    ¬ accurate (cfg.key req rxIface) → reply = none
+
+/- RFC text (verbatim):
+RFC 2131 2:
+  In the case of a client using DHCP for initial configuration (before
+  the client's TCP/IP software has been completely configured), DHCP
+  requires creative use of the client's TCP/IP software and liberal
+  interpretation of RFC 1122.  The TCP/IP software SHOULD accept and
+  forward to the IP layer any IP packets delivered to the client's
+  hardware address before the IP address is configured; DHCP servers
+  and BOOTP relay agents may not be able to deliver DHCP messages to
+  clients that cannot accept hardware unicast datagrams before the
+  TCP/IP software is configured.
+-/
+/-- §2: "The TCP/IP software SHOULD accept and forward to the IP layer any
+IP packets delivered to the client's hardware address before the IP
+address is configured". `delivered p`: packet `p` reached the client's
+hardware address before its IP address is configured; `forwarded p`: the
+client's TCP/IP software handed `p` to the IP layer. -/
+def UnconfiguredReceiveShould {π : Type} (delivered forwarded : π → Prop) : Prop :=
+  ∀ p, delivered p → forwarded p
+
+/- RFC text (verbatim):
+RFC 2131 3.1:
+  The client times out and retransmits the DHCPREQUEST message if the
+  client receives neither a DHCPACK or a DHCPNAK message.  The client
+  retransmits the DHCPREQUEST according to the retransmission
+  algorithm in section 4.1.  The client should choose to retransmit
+  the DHCPREQUEST enough times to give adequate probability of
+  contacting the server without causing the client (and the user of
+  that client) to wait overly long before giving up; e.g., a client
+  retransmitting as described in section 4.1 might retransmit the
+  DHCPREQUEST message four times, for a total delay of 60 seconds,
+  before restarting the initialization procedure.  If the client
+  receives neither a DHCPACK or a DHCPNAK message after employing the
+  retransmission algorithm, the client reverts to INIT state and
+  restarts the initialization process.  The client SHOULD notify the
+  user that the initialization process has failed and is restarting.
+-/
+/-- §3.1 step 5: "If the client receives neither a DHCPACK or a DHCPNAK
+message after employing the retransmission algorithm, the client reverts
+to INIT state and restarts the initialization process. The client SHOULD
+notify the user that the initialization process has failed and is
+restarting." `notified`: the step tells the user. -/
+def RestartNoticeShould (notified : Prop) (s : ClientState) (e : ClientEvent)
+    (s' : ClientState) : Prop :=
+  ∀ now, e = .giveUp now → s.phase = .requesting → s'.phase = .init → notified
+
+/- RFC text (verbatim):
+RFC 2131 3.1:
+  4. The servers receive the DHCPREQUEST broadcast from the client.
+     Those servers not selected by the DHCPREQUEST message use the
+     message as notification that the client has declined that server's
+     offer.  The server selected in the DHCPREQUEST message commits the
+     binding for the client to persistent storage and responds with a
+     DHCPACK message containing the configuration parameters for the
+     requesting client.  The combination of 'client identifier' or
+     'chaddr' and assigned network address constitute a unique
+     identifier for the client's lease and are used by both the client
+     and server to identify a lease referred to in any DHCP messages.
+     Any configuration parameters in the DHCPACK message SHOULD NOT
+     conflict with those in the earlier DHCPOFFER message to which the
+     client is responding.  The server SHOULD NOT check the offered
+     network address at this point. The 'yiaddr' field in the DHCPACK
+     messages is filled in with the selected network address.
+
+RFC 2131 4.3.2:
+  Any configuration parameters in the DHCPACK message SHOULD NOT
+  conflict with those in the earlier DHCPOFFER message to which the
+  client is responding.  The client SHOULD use the parameters in the
+  DHCPACK message for configuration.
+-/
+/-- §4.3.2: "The client SHOULD use the parameters in the DHCPACK message
+for configuration." `configuredWith m`: the client configures itself with
+the parameters of DHCPACK `m`. The rule applies to a step that takes a
+lease from a DHCPACK (`ClientStep.ackBound`, `ClientStep.reacquire`). -/
+def AckParametersShould (configuredWith : Message → Prop) (s : ClientState) (e : ClientEvent)
+    (s' : ClientState) : Prop :=
+  ∀ m now, e = .recv m false now → s'.phase = .bound → s.phase ≠ .bound → s'.lease ≠ none →
+    m.msgType = some .ack → configuredWith m
+
+/- RFC text (verbatim):
+RFC 2131 3.6:
+  A client with multiple network interfaces must use DHCP through each
+  interface independently to obtain configuration information
+  parameters for those separate interfaces.
+-/
+/-- §3.6: "A client with multiple network interfaces must use DHCP through
+each interface independently to obtain configuration information
+parameters for those separate interfaces." A host with interfaces `ι`
+runs one client per interface, with that interface's hardware type and
+address, each a client of `ClientImplOk`. Each client's step sees only its
+own run, so no interface's configuration depends on another's. -/
+def InterfacesMust {ι : Type} (htype : ι → UInt8) (hw : ι → Bytes) (known : ι → Option IPv4)
+    (initial : ι → ClientState)
+    (step : ι → RandomSource → List ClientRunStep → ClientEvent → ClientRunStep) : Prop :=
+  ∀ i, ClientImplOk (htype i) (hw i) (known i) (initial i) (step i)
+
+/- RFC text (verbatim):
+RFC 2131 3.7:
+  A client SHOULD use DHCP to reacquire or verify its IP address and
+  network parameters whenever the local network parameters may have
+  changed; e.g., at system boot time or after a disconnection from the
+  local network, as the local network configuration may change without
+  the client's or user's knowledge.
+-/
+/-- §3.7: "A client SHOULD use DHCP to reacquire or verify its IP address
+and network parameters whenever the local network parameters may have
+changed; e.g., at system boot time or after a disconnection from the local
+network, as the local network configuration may change without the
+client's or user's knowledge." `changed t`: at time `t` the local network
+parameters may have changed. A later step of the run starts DHCP again
+(INIT, INIT-REBOOT or DHCPINFORM, `ClientEvent.isStart`). -/
+def ReacquireShould (changed : Nat → Prop) (run : List ClientRunStep) : Prop :=
+  ∀ t, changed t → ∃ r ∈ run, t ≤ r.e.time ∧ r.e.isStart = true
 
 namespace Examples
 
@@ -1287,6 +3594,9 @@ example : BackoffShould 4 64000 ∧ BackoffShould 5 64000 := by
 example : ¬ BackoffShould 0 2000 ∧ ¬ BackoffShould 1 10000 := by
   unfold BackoffShould; decide
 
+/- RFC text (verbatim):
+  None: this definition states no RFC rule (test value).
+-/
 private def initial : ClientState := {
   phase := .init
   xid := 0
@@ -1307,12 +3617,21 @@ private def initial : ClientState := {
   hw := [2, 0, 0, 0, 0, 1]
   noReuse := [] }
 
+/- RFC text (verbatim):
+  None: this definition states no RFC rule (test value).
+-/
 private def started : ClientState :=
   { initial with phase := .selecting, xid := 0x12345678, broadcastTried := true }
 
+/- RFC text (verbatim):
+  None: this definition states no RFC rule (test value).
+-/
 private def broadcastDest : Dest :=
   ⟨some 0, limitedBroadcast, 67, true, none, 20⟩
 
+/- RFC text (verbatim):
+  None: this definition states no RFC rule (test value).
+-/
 private def discoveryRun : List ClientRunStep := [{
   s := initial
   e := .boot none 0
@@ -1368,6 +3687,9 @@ example : ClientRunOk 1 [2, 0, 0, 0, 0, 1] none
 
 -- The same named run with its initial state incorrectly marked BOUND
 -- violates the run contract before it can authorize any address use.
+/- RFC text (verbatim):
+  None: this definition states no RFC rule (test value).
+-/
 private def badDiscoveryRun : List ClientRunStep :=
   discoveryRun.map (fun step => { step with s := { initial with phase := .bound } })
 

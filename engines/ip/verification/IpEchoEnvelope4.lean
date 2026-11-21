@@ -7,8 +7,8 @@ open FictionetSpec.Ip
 
 /-- Join the actual ICMP encoder and IP emission to the complete Echo
 contract. The reception wrapper derives the option and return-route facts. -/
-theorem echo4_encoded_envelope (cfg : Config) (codec : FictionetSpec.Ip.Interface.Codec)
-    (contract : FictionetSpec.Ip.Interface.Obligations codec)
+theorem echo4_encoded_envelope (cfg : Config) (codec : IpSpec.WireCodec)
+    (contract : IpSpec.WireObligations codec)
     (queued sending : Machine) (c : Control) (request : Ipv4Datagram)
     (specific : List UInt8) (received : Received4 cfg c request specific)
     (code : BitVec 8) (id sq : BitVec 16) (data body bytes : List UInt8)

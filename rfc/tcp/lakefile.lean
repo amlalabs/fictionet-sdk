@@ -2,8 +2,8 @@ import Lake
 open Lake DSL
 
 require aeneas from (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean"))
-require entropySpec from "../../../../core/verification/entropy-spec"
-require serialArithmeticSpec from "../../../../core/verification/serial-spec"
+require serialArithmeticSpec from "../../core/verification/serial-spec"
+require addressesRoutesSpec from "../../core/verification/address-spec"
 
 package protoTcpSpec where
   packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
@@ -17,3 +17,26 @@ package protoTcpSpec where
 -- The modular comparisons as they were before they used the shared serial
 -- arithmetic, and their equivalence with it. Nothing imports it.
 @[default_target] lean_lib TcpSerialEquivalence
+
+-- The endpoint rules: timers, congestion control, the application and IP
+-- interfaces, over the endpoint log.
+@[default_target] lean_lib TcpEndpoint where
+  roots := #[`TcpProtoSpec.Endpoint]
+
+-- Properties of the spec by itself: decidability of the rules on
+-- a concrete log, the wire format and its round trip, satisfiability by a working connection,
+-- zero-window probing (MUST-35, MUST-36), never stuck, MUST-40 liveness, the
+-- liveness of owed replies, the two-endpoint liveness of the active open, the
+-- endpoint rules satisfiable by a connection with its application, SND.NXT
+-- and the sequence number of every octet sent, counted from the ISS, and
+-- retransmission on endless runs; the passive peer's log of the same connection;
+-- the deletions of LAST-ACK and TIME-WAIT made; a passive open that the zero-window
+-- allowance, a SHOULD, leaves incomplete; the passive side's endpoint rules satisfiable;
+-- the application's calls carried out on endless runs.
+@[default_target] lean_lib TcpProperties where
+  roots := #[`TcpProtoSpec.Mathlib, `TcpProtoSpec.Decide, `TcpProtoSpec.Wire, `TcpProtoSpec.Satisfiable,
+    `TcpProtoSpec.ZeroWindow, `TcpProtoSpec.Progress, `TcpProtoSpec.EndpointSatisfiable,
+    `TcpProtoSpec.WireRoundTrip, `TcpProtoSpec.ResetProgress, `TcpProtoSpec.Replies,
+    `TcpProtoSpec.Handshake, `TcpProtoSpec.HandshakeRun, `TcpProtoSpec.SendStream,
+    `TcpProtoSpec.Retransmission, `TcpProtoSpec.PeerLog, `TcpProtoSpec.Deletion, `TcpProtoSpec.PassiveStall,
+    `TcpProtoSpec.PeerEndpoint, `TcpProtoSpec.CallsInRun]

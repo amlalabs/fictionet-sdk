@@ -9,7 +9,7 @@ require protoHpack from "../../../protocols/hpack/verification"
 require protoHttp2Spec from "../../../rfc/http2"
 require byteStreamSpec from "../../../core/verification/byte-stream-spec"
 require admissionSpec from "../../../core/verification/admission-spec"
-require httpSemanticsSpec from "../../../specs/http-semantics"
+require httpSemanticsSpec from "../../../rfc/http-semantics"
 
 package http2Spec where
   packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"

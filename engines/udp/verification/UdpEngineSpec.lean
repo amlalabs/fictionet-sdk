@@ -1,4 +1,5 @@
 import UdpProtoSpec
+import UdpHostSpec
 import StackBoundary
 
 namespace UdpSpec
@@ -8,41 +9,18 @@ namespace UdpSpec
 What a correct UDP engine must do, stated from the RFC text. The engine sits
 between one IP layer (below) and the applications on one host (above).
 
-## MUST and MUST NOT index
+## Where the RFC rules are
 
-Every mandatory requirement on a UDP host in scope, including the lowercase
-"must" of RFC 8200 8.1 and RFC 1122 4.1.3.6 and the mandatory statements of
-RFC 768, which predates the keywords. Names are in `UdpSpec` unless prefixed
-with `Udp` (the protocol spec) or `FictionetSpec.Ip` (the IP protocol spec).
-The scope and the exclusions below ("Left out") still apply: tunnel
-zero-checksum mode (RFC 6936) is not supported, so its requirements bind the
-protocol spec only.
-
-| RFC section | Mandatory requirement | Definition stating it |
-| --- | --- | --- |
-| 768 Format, Fields | Header of four 16-bit fields, most significant octet first: source port, destination port, Length, checksum | `header` (`Udp.parseHeader`), `Header` (`Udp.Header`), `word` (`Udp.be16`), `octets`, `datagramFor` |
-| 768 Fields | Length counts header and data, at least eight, within the octets received | `validate` (`DropReason.badLength`), `validated_length`, `received` |
-| 768 Fields; 9293 3.1 | Checksum over the pseudo-header (addresses, zero, protocol 17, UDP Length), header and data padded to 16 bits, with the field taken as zero | `pseudoSum`, `words`, `sumChecks`, `datagramFor` |
-| 768 Fields; 8200 8.1 | A computed zero checksum is transmitted as all ones; zero means none was sent | `datagramFor` (`65535 - sum % 65535` is never 0), `validate` |
-| 768 Fields, User Interface | Source port is the sending process's port; a send gives data, ports and addresses; receive ports are created; a receive gives data, source port and address | `Send`, `Send.binding`, `Command.bind`, `BindResult`, `Received`, `userOutput` |
-| 768 Fields | Destination port has meaning within its destination address: demultiplex by address and port | `lookup`, `Binding`, `receive` |
-| 1122 4.1.3.2 | Pass received IP options to the application unchanged | `received` (`options := p.options`), `Received.options`, `delivery_names_destination` |
-| 1122 4.1.3.2 | The application can give IP options for a send; UDP passes them to IP | `Send.options`, `outgoing`, `Outgoing.options` |
-| 1122 4.1.3.3; 3.4 | Pass every ICMP error received from IP to the application, with the original header and every quoted octet; none is discarded for want of room: while a binding holds `reportCapacity` unread reports, UDP takes no further input from IP (`ipRoom`) | `IcmpError`, `IcmpReport`, `receiveIcmp`, `Delivery.icmpError`, `State.reportCapacity`, `reportsFull`, `ipRoom`, `icmp_passed_up`, `icmp_reaches_sender`, `full_reports_hold_input` |
-| 6633 5 | Silently discard received ICMP Source Quench | `sourceQuench`, `receiveIcmp`, `DropReason.sourceQuench`, `source_quench_discarded` |
-| 1122 4.1.3.4 | Generate and validate checksums | `datagramFor`, `validate`, `sumChecks` |
-| 1122 4.1.3.4 | Checksumming defaults to on | `Send.checksum` (default `true`) |
-| 1122 4.1.3.4 | Silently discard a datagram whose checksum is nonzero and invalid | `validate` (`DropReason.badChecksum`), `bad_checksum_silent` |
-| 1122 4.1.3.5 | Pass the specific-destination address up | `Datagram.specificDestination`, `received`, `Received.specificDestination`, `delivery_names_destination` |
-| 1122 4.1.3.5 | The application can name the source address or leave it unspecified | `Send.source`, `namedSource`, `chooseSource` |
-| 1122 4.1.3.6 | Discard a datagram from an invalid source (broadcast, multicast), by UDP or by IP | UDP: `invalidSource`, `validate` (`DropReason.invalidSource`), `invalid_source_dropped`, `invalid_source_never_accepted`; IP, for directed broadcast and outside loopback: `FromIp` (its `invalid`); both: `delivered_source_valid` |
-| 1122 4.1.3.6 | The source address of a sent datagram is one of the host's | `chooseSource` (`SendError.sourceNotLocal`), `SourceSound`, `send_source_local` |
-| 1122 4.1.4; 3.4 | Full IP service interface: GET_SRCADDR, GET_MAXSIZES, ADVISE_DELIVPROB, RECV_ICMP | `Command.sourceAddress`, `querySource`, `Command.maxSizes`, `queryMaxSizes`, `maxPayload`, `Command.advise`, `IpOutput.advise`, `Delivery.icmpError` |
-| 1122 4.1.4 | The application sets TTL, TOS and IP options; they go to IP unchanged | `Send.ttl`, `Send.tos`, `Send.options`, `outgoing`, `Outgoing` |
-| 1122 3.2.2 | No ICMP error (Port Unreachable) for a datagram to a broadcast or multicast address, or where IP forbids one | `broadcastOrMulticast`, `Datagram.directedBroadcast`, `Datagram.replyAllowed`, `unreachable`, `no_unreachable_for_group`, `no_unreachable_when_forbidden` |
-| 8200 8.1 | IPv6 pseudo-header: 128-bit addresses, final destination, UDP Length, next header 17 | `pseudoSum`, `Address` |
-| 8200 8.1 | An IPv6 sender always computes the checksum | `sendResult` (`SendError.checksumRequired`), `datagramFor` |
-| 8200 8.1 | An IPv6 receiver discards a zero checksum, and logs it (SHOULD) under its own count whatever else is wrong with the datagram | `validate` (`DropReason.ipv6ZeroChecksum`), `zeroChecksumField`, `ipv6_zero_checksum_dropped`, `validate_ipv6_zero_iff` |
+The RFC rules are not in this file. They are stated, with the RFC text, in
+`rfc/udp`: `UdpProtoSpec` (`Udp`) for one datagram on the wire, and
+`UdpHostSpec` (`Udp.Host`) for the host behavior of RFC 768, RFC 1122 4.1,
+3.2.1.3, 3.2.2, 3.3.3 and 3.4, RFC 6633 5, RFC 4443 2.4 and RFC 8085 5.1.
+The address classifications, the Source Quench test, the length limits and
+the GET_SRCADDR rule that this engine uses are those definitions, applied to
+this engine's octets (`Address.toHost`, `toU`). This file is the engine: its
+state, its settings, the choices the RFCs leave open, and its algorithms
+(`validate`, `receive`, `receiveIcmp`, `sendResult`, `datagramFor`), which
+must refine the rules in `rfc/udp`.
 
 ## What the IP layer supplies (environment)
 
@@ -190,28 +168,58 @@ def Address.isV4 : Address → Bool
 
 def sameFamily (a b : Address) : Bool := a.isV4 == b.isV4
 
-/-- A multicast or limited-broadcast address: IPv4 Class D (RFC 1122 3.2.1.3)
-and 255.255.255.255 (case (c)), IPv6 ff00::/8 (RFC 4291 2.7). -/
-def groupDestination : Address → Bool
-  | .v4 o _ =>
-      (match o.head? with
-       | some first => 224 ≤ first.val && first.val ≤ 239
-       | none => false) ||
-      o.all (fun x => x.val == 255)
-  | .v6 o _ =>
-      match o.head? with
-      | some first => first.val == 255
-      | none => false
-
-/-- RFC 1122 4.1.3.6: a source "(e.g., a broadcast or multicast address) must be
-discarded by UDP or by the IP layer". These are the invalid sources UDP can
-recognize from the address alone. -/
-def invalidSource (a : Address) : Bool := groupDestination a
-
 /-- An octet as the protocol spec's (`Udp.Bytes`). -/
 def toU (o : Octet) : UInt8 := ⟨BitVec.ofFin o⟩
 
 theorem toU_toNat (o : Octet) : (toU o).toNat = o.val := rfl
+
+/-- The address as the RFC host spec's (`Udp.Host.Address`). -/
+def Address.toHost : Address → Udp.Host.Address
+  | .v4 o h => .v4 (o.map toU) (by simp [h])
+  | .v6 o h => .v6 (o.map toU) (by simp [h])
+
+/-- A multicast or limited-broadcast address (`Udp.Host.Address.groupAddress`:
+RFC 1122 3.2.1.3 Class D and (c), RFC 4291 2.7). -/
+def groupDestination (a : Address) : Bool := a.toHost.groupAddress
+
+set_option linter.unusedSimpArgs false in
+/-- `groupDestination` read in this engine's octets: IPv4 Class D or all
+ones, IPv6 first octet 255. -/
+theorem groupDestination_eq (a : Address) : groupDestination a =
+    match a with
+    | .v4 o _ =>
+        (match o.head? with
+         | some first => 224 ≤ first.val && first.val ≤ 239
+         | none => false) ||
+        o.all (fun x => x.val == 255)
+    | .v6 o _ =>
+        match o.head? with
+        | some first => first.val == 255
+        | none => false := by
+  have all_map : ∀ l : List Octet,
+      (l.map toU).all (fun x => x.toNat == 255) = l.all (fun x => x.val == 255) := by
+    intro l
+    induction l with
+    | nil => rfl
+    | cons x t ih => simp only [List.map_cons, List.all_cons, ih, toU_toNat]
+  cases a with
+  | v4 o h =>
+    simp only [groupDestination, Address.toHost, Udp.Host.Address.groupAddress,
+      Udp.Host.Address.multicast, Udp.Host.Address.limitedBroadcast, all_map, List.head?_map]
+    cases o.head? <;> rfl
+  | v6 o h =>
+    simp only [groupDestination, Address.toHost, Udp.Host.Address.groupAddress,
+      Udp.Host.Address.multicast, Udp.Host.Address.limitedBroadcast, List.head?_map, Bool.or_false]
+    cases o.head? <;> rfl
+
+/-- The invalid sources UDP recognizes from the address alone
+(`Udp.Host.addressInvalidAsSource`, RFC 1122 4.1.3.6). IP recognizes the rest
+(`FromIp`, `Udp.Host.InvalidSource`). -/
+def invalidSource (a : Address) : Bool := Udp.Host.addressInvalidAsSource a.toHost
+
+/-- The invalid sources UDP recognizes from the address alone are the group
+addresses (`Udp.Host.addressInvalidAsSource`). -/
+theorem invalidSource_eq (a : Address) : invalidSource a = groupDestination a := rfl
 
 /-- A 16-bit field, high octet first, read as the protocol spec reads it. -/
 def word (high low : Octet) : Nat := Udp.be16 (toU high) (toU low)
@@ -630,24 +638,20 @@ structure IpServices where
   source : Address → Octet → Option Address
   maxSizes : Address → Address → Octet → Nat × Nat
 
-/-- Environment: GET_SRCADDR answers one of this host's addresses of the
-remote's family (RFC 1122 4.1.3.6: the source "MUST be (one of) the IP
-address(es) of the host"). -/
+/-- Environment: GET_SRCADDR answers as `Udp.Host.SourceAnswerOk` requires
+(RFC 1122 4.1.3.6, 3.3.4.3). -/
 def SourceSound (ip : IpServices) (addresses : List Address) : Prop :=
-  ∀ remote tos a, ip.source remote tos = some a → a ∈ addresses ∧ sameFamily a remote = true
+  ∀ remote tos a, ip.source remote tos = some a →
+    Udp.Host.SourceAnswerOk sameFamily addresses remote a
 
-/-- The largest UDP Length IP can carry with `optionOctets` octets of IP
-options or IPv6 extension headers. RFC 791 3.1: IPv4 Total Length is 16 bits,
-"including internet header and data", and the header is 20 octets plus
-options. RFC 8200 3: IPv6 Payload Length is 16 bits and "any extension
-headers ... are considered part of the payload". The UDP Length field is 16
-bits too (RFC 768 Fields), which neither bound exceeds. -/
-def lengthLimit (v4 : Bool) (optionOctets : Nat) : Nat :=
-  (if v4 then 65535 - 20 else 65535) - optionOctets
+-- The IP length-field limit (RFC 791 3.1, RFC 8200 3) is `Udp.Host.lengthLimit`.
+export Udp.Host (lengthLimit)
 
-/-- RFC 1122 4.1.4: GET_MAXSIZES gives "the effective maximum UDP maximum
-datagram size". In payload octets: IP's message size, capped by the length
-fields, less the 8-octet UDP header. -/
+/-- Engine choice: GET_MAXSIZES is answered in UDP data octets, IP's message
+size capped by the length fields, less the 8-octet UDP header. RFC 1122 4.1.4:
+"GET_MAXSIZES() can be used to learn the effective maximum UDP maximum
+datagram size". `Udp.Host.QueryAllowed` hands on IP's MMS_R and MMS_S
+themselves. -/
 def maxPayload (v4 : Bool) (messageSize : Nat) : Nat :=
   min messageSize (lengthLimit v4 0) - 8
 
@@ -851,10 +855,8 @@ def receive (s : State) (p : Datagram) : State :=
       else release (enqueue s b (.datagram r))
     | none => unreachable s p
 
-/-- ICMPv4 Source Quench: type 4 (RFC 792) in a message IP received over
-IPv4. ICMPv6 has no Source Quench; its type 4 is Parameter Problem (RFC 4443
-3.4), which is passed up. -/
-def sourceQuench (e : IcmpError) : Bool := e.sender.isV4 && e.type.val == 4
+/-- ICMPv4 Source Quench (`Udp.Host.sourceQuench`, RFC 6633 5). -/
+def sourceQuench (e : IcmpError) : Bool := Udp.Host.sourceQuench e.sender.isV4 (toU e.type)
 
 /-- RFC 1122 4.1.3.3: pass ICMP errors to the sending application, identified
 by the original source address and port. The error is queued whole, behind
@@ -2657,6 +2659,37 @@ theorem obligations_satisfiable : ∃ impl : Engine State, Obligations impl := b
     · cases h
   · intro st a _ _
     exact Classical.choose_spec (Classical.choose_spec (transition_total st a))
+
+/-! ## The wire codec
+
+The header codec this engine calls, and the datagram layer built on it, with
+what an implementation of both must prove against the wire rules of
+`rfc/udp` (`Udp.Receive`, `Udp.ReceiveRecommended`, `Udp.Encodes`). -/
+
+/-- The header codec and the datagram layer built on it. `receive` decides one
+received payload; `send` builds one datagram, or refuses it. -/
+structure WireCodec where
+  decodeHeader : Udp.Bytes → Except Udp.RecvError Udp.Header
+  encodeHeader : Udp.Header → Option Udp.Bytes
+  receive : Udp.RecvCtx → Udp.Bytes → Udp.Outcome
+  send : Udp.SendCtx → Udp.Datagram → Option Udp.Bytes
+
+/-- What an implementation of the UDP wire layer must prove.
+* `decodeHeader`: the read is `Udp.decodeHeader` on every input.
+* `encodeHeaderSound`, `encodeHeaderComplete`: the write gives
+  `Udp.headerBytes` for exactly the writable headers.
+* `receive`: every received payload gets an outcome `Udp.Receive` allows,
+  with the zero-checksum logging the RFCs recommend
+  (`Udp.ReceiveRecommended`), given IP's facts (`Udp.IpDelivery`).
+* `sendSound`, `sendComplete`: `send` gives only allowed encodings, and gives
+  one whenever one exists (`Udp.encodes_iff_fits`). -/
+structure WireObligations (c : WireCodec) : Prop where
+  decodeHeader : ∀ b, c.decodeHeader b = Udp.decodeHeader b
+  encodeHeaderSound : ∀ h out, c.encodeHeader h = some out → h.Writable ∧ out = Udp.headerBytes h
+  encodeHeaderComplete : ∀ h, h.Writable → c.encodeHeader h = some (Udp.headerBytes h)
+  receive : ∀ ctx b, Udp.IpDelivery ctx → Udp.ReceiveRecommended ctx b (c.receive ctx b)
+  sendSound : ∀ ctx d out, c.send ctx d = some out → Udp.Encodes ctx d out
+  sendComplete : ∀ ctx d, d.Fits → (c.send ctx d).isSome = true
 
 /-- The interface's IP facts on the example: a unicast datagram names its
 header destination, and a datagram to group 224.0.0.1 names the receiving

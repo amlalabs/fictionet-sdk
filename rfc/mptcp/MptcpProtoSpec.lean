@@ -5,9 +5,7 @@ import WirePrelude
 
 RFC 8684 option codecs, wire values, authentication and checksums.
 Connection state, negotiation histories and their MUST table are in
-MptcpProtocolRules in the engine package. The codec as the
-engine uses it, and what a codec implementation proves, is `Interface` at
-the end.
+MptcpProtocolRules, beside this file.
 
 ## MUST table
 
@@ -84,6 +82,18 @@ def H0 : State :=
 
 def rotr (x : UInt32) (n : UInt32) : UInt32 := (x >>> n) ||| (x <<< (32 - n))
 
+/- RFC 6234 §4, verbatim:
+
+   The hash functions specified herein are used to compute a message
+   digest for a message or data file that is provided as input.  The
+   message or data file should be considered to be a bit string.  The
+   length of the message is the number of bits in the message (the empty
+   message has length 0).  If the number of bits in a message is a
+   multiple of 8, for compactness we can represent the message in hex.
+   The purpose of message padding is to make the total length of a
+   padded message a multiple of 512 for SHA-224 and SHA-256 or a
+   multiple of 1024 for SHA-384 and SHA-512.
+-/
 /-- RFC 6234 §4.1: append 0x80, zeros, and the 64-bit message length in bits,
 so the padded length is a multiple of 64 octets. -/
 def pad (msg : Bytes) : Bytes :=
@@ -122,12 +132,28 @@ def compress (s : State) (block : Bytes) : State :=
 
 end Sha256
 
+/- RFC 6234 §6.2, verbatim:
+
+   SHA-224 and SHA-256 perform identical processing on message blocks
+   and differ only in how H(0) is initialized and how they produce their
+   final output.  They may be used to hash a message, M, having a length
+   of L bits, where 0 <= L < 2^64.  The algorithm uses (1) a message
+   schedule of sixty-four 32-bit words, (2) eight working variables of
+   32 bits each, and (3) a hash value of eight 32-bit words.
+-/
 /-- SHA-256 digest (32 octets) of a message. -/
 def sha256 (msg : Bytes) : Bytes :=
   let p := Sha256.pad msg
   let s := (Sha256.blocks p.length p).foldl Sha256.compress Sha256.H0
   be32 s.a ++ be32 s.b ++ be32 s.c ++ be32 s.d ++ be32 s.e ++ be32 s.f ++ be32 s.g ++ be32 s.h
 
+/- RFC 2104 §2, verbatim:
+
+   We define two fixed and different strings ipad and opad as follows
+   (the 'i' and 'o' are mnemonics for inner and outer):
+
+                    H(K XOR opad, H(K XOR ipad, text))
+-/
 /-- HMAC-SHA256 (RFC 2104 §2, block size B = 64). -/
 def hmacSha256 (key msg : Bytes) : Bytes :=
   let k := if key.length > 64 then sha256 key else key
@@ -153,9 +179,38 @@ def hexOf (bs : Bytes) : String :=
 
 /-! ## Option framing (RFC 8684 §3, §7.1, §7.2) -/
 
+/- RFC 8684 §1, verbatim:
+
+   Multipath TCP (MPTCP) is a set of extensions to regular TCP [RFC0793]
+   to provide a Multipath TCP service [RFC6182], which enables a
+   transport connection to operate across multiple paths simultaneously.
+   This document presents the protocol changes required to add multipath
+   capability to TCP -- specifically, those for signaling and setting up
+   multiple paths ("subflows"), managing these subflows, reassembly of
+   data, and termination of sessions.  This is not the only information
+   required to create a Multipath TCP implementation, however.  This
+   document is complemented by three others:
+-/
+/- RFC 8684 §7.1, verbatim:
+
+   IANA has updated the "TCP Option Kind Numbers" registry to point to
+   this document for Multipath TCP, as shown in Table 1:
+-/
 /-- §7.1: the TCP option kind assigned to MPTCP. -/
 def mptcpKind : Nat := 30
 
+/- RFC 8684 §7.2, verbatim:
+
+   The 4-bit MPTCP subtype in the "MPTCP Option Subtypes" subregistry
+   under the "Transmission Control Protocol (TCP) Parameters" registry
+   was defined in [RFC6824].  Since [RFC6824] is an Experimental RFC and
+   not a Standards Track RFC, and since no further entries have occurred
+   beyond those pointing to [RFC6824], IANA has replaced the existing
+   registry with the contents of Table 2 and with the following
+   explanatory note.
+
+                      Table 2: MPTCP Option Subtypes
+-/
 /-- §7.2 subtype values. 0x9 through 0xe are unassigned; 0xf is
 MP_EXPERIMENTAL, reserved for private use. -/
 def stCapable : Nat := 0x0
@@ -169,6 +224,13 @@ def stFastClose : Nat := 0x7
 def stTcpRst : Nat := 0x8
 def stExperimental : Nat := 0xf
 
+/- RFC 8684 §3.1, verbatim:
+
+   The contents of the option are determined by the SYN and ACK flags of
+   the packet, along with the option's Length field.  In Figure 4,
+   "Sender" and "Receiver" refer to the sender or receiver of the TCP
+   packet (which can be either host).
+-/
 /-- The TCP header flags of the segment that carries the option. MP_CAPABLE
 (§3.1) and MP_JOIN (§3.2) have different forms on SYN, SYN/ACK and ACK. -/
 structure SegFlags where
@@ -179,6 +241,41 @@ structure SegFlags where
 
 /-! ## Decoded option values -/
 
+/- RFC 8684 §3.1, verbatim:
+
+                          1                   2                   3
+      0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1
+     +---------------+---------------+-------+-------+---------------+
+     |     Kind      |    Length     |Subtype|Version|A|B|C|D|E|F|G|H|
+     +---------------+---------------+-------+-------+---------------+
+     |                   Option Sender's Key (64 bits)               |
+     |                      (if option Length > 4)                   |
+     |                                                               |
+     +---------------------------------------------------------------+
+     |                  Option Receiver's Key (64 bits)              |
+     |                      (if option Length > 12)                  |
+     |                                                               |
+     +-------------------------------+-------------------------------+
+     |  Data-Level Length (16 bits)  |  Checksum (16 bits, optional) |
+     +-------------------------------+-------------------------------+
+
+   A:            The leftmost bit, labeled "A", SHOULD be set to 1 to
+                 indicate "Checksum required", unless the system
+                 administrator has decided that checksums are not
+                 required (for example, if the environment is controlled
+                 and no middleboxes exist that might adjust the
+                 payload).
+
+   C:            The third bit, labeled "C", is set to 1 to indicate
+                 that the sender of this option will not accept
+                 additional MPTCP subflows to the source address and
+                 port, and therefore the receiver MUST NOT try to open
+                 any additional subflows toward this address and port.
+                 This improves efficiency in situations where the sender
+                 knows a restriction is in place -- for example, if the
+                 sender is behind a strict NAT or operating behind a
+                 legacy Layer 4 load balancer.
+-/
 /-- MP_CAPABLE v1 flags (RFC 8684 §3.1, Table 3). Bit "B" is not a field: a
 decoded option always has B = 0 (B = 1 is `capableExtensibility`). -/
 structure FlagsV1 where
@@ -191,6 +288,22 @@ structure FlagsV1 where
   crypto : Nat := 1
   deriving DecidableEq, Repr
 
+/- RFC 6824 §3.1, verbatim:
+
+                           1                   2                   3
+       0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1
+      +---------------+---------------+-------+-------+---------------+
+      |     Kind      |    Length     |Subtype|Version|A|B|C|D|E|F|G|H|
+      +---------------+---------------+-------+-------+---------------+
+      |                   Option Sender's Key (64 bits)               |
+      |                                                               |
+      |                                                               |
+      +---------------------------------------------------------------+
+      |                  Option Receiver's Key (64 bits)              |
+      |                     (if option Length == 20)                  |
+      |                                                               |
+      +---------------------------------------------------------------+
+-/
 /-- MP_CAPABLE v0 flags (RFC 6824 §3.1). Bits "C" through "H" are the crypto
 bits in v0, "H" (HMAC-SHA1) being bit 0. -/
 structure FlagsV0 where
@@ -198,6 +311,35 @@ structure FlagsV0 where
   crypto : Nat
   deriving DecidableEq, Repr
 
+/- RFC 8684 §3.1, verbatim:
+
+                          1                   2                   3
+      0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1
+     +---------------+---------------+-------+-------+---------------+
+     |     Kind      |    Length     |Subtype|Version|A|B|C|D|E|F|G|H|
+     +---------------+---------------+-------+-------+---------------+
+     |                   Option Sender's Key (64 bits)               |
+     |                      (if option Length > 4)                   |
+     |                                                               |
+     +---------------------------------------------------------------+
+     |                  Option Receiver's Key (64 bits)              |
+     |                      (if option Length > 12)                  |
+     |                                                               |
+     +-------------------------------+-------------------------------+
+     |  Data-Level Length (16 bits)  |  Checksum (16 bits, optional) |
+     +-------------------------------+-------------------------------+
+
+              Figure 4: Multipath Capable (MP_CAPABLE) Option
+
+   *  SYN (A->B): only the first 4 octets (Length = 4).
+
+   *  SYN/ACK (B->A): B's key for this connection (Length = 12).
+
+   *  ACK (no data) (A->B): A's key followed by B's key (Length = 20).
+
+   *  ACK (with first data) (A->B): A's key followed by B's key followed
+      by Data-Level Length, and optional Checksum (Length = 22 or 24).
+-/
 /-- The forms of MP_CAPABLE. "Sender" and "receiver" are the sender and
 receiver of the segment (§3.1). -/
 inductive Capable where
@@ -220,6 +362,12 @@ inductive Capable where
   | ackV0 (flags : FlagsV0) (senderKey receiverKey : UInt64)
   deriving DecidableEq, Repr
 
+/- RFC 8684 §3.3, verbatim:
+
+   *  a = Data ACK is 8 octets (if not set, Data ACK is 4 octets)
+
+   *  m = Data Sequence Number is 8 octets (if not set, DSN is 4 octets)
+-/
 /-- A sequence number field that is either 4 or 8 octets on the wire
 (§3.3: flags "a" and "m"). -/
 inductive SeqField where
@@ -227,6 +375,25 @@ inductive SeqField where
   | long (v : UInt64)
   deriving DecidableEq, Repr
 
+/- RFC 8684 §3.3, verbatim:
+
+                          1                   2                   3
+      0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1
+     +---------------+---------------+-------+----------------------+
+     |     Kind      |    Length     |Subtype| (reserved) |F|m|M|a|A|
+     +---------------+---------------+-------+----------------------+
+     |           Data ACK (4 or 8 octets, depending on flags)       |
+     +--------------------------------------------------------------+
+     |   Data Sequence Number (4 or 8 octets, depending on flags)   |
+     +--------------------------------------------------------------+
+     |              Subflow Sequence Number (4 octets)              |
+     +-------------------------------+------------------------------+
+     |  Data-Level Length (2 octets) |      Checksum (2 octets)     |
+     +-------------------------------+------------------------------+
+
+   *  M = Data Sequence Number (DSN), Subflow Sequence Number (SSN),
+      Data-Level Length, and Checksum (if negotiated) present
+-/
 /-- §3.3.1: the Data Sequence Mapping part of DSS. -/
 structure Mapping where
   dsn : SeqField
@@ -238,6 +405,37 @@ structure Mapping where
   checksum : Option UInt16
   deriving DecidableEq, Repr
 
+/- RFC 8684 §3.3, verbatim:
+
+                          1                   2                   3
+      0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1
+     +---------------+---------------+-------+----------------------+
+     |     Kind      |    Length     |Subtype| (reserved) |F|m|M|a|A|
+     +---------------+---------------+-------+----------------------+
+     |           Data ACK (4 or 8 octets, depending on flags)       |
+     +--------------------------------------------------------------+
+     |   Data Sequence Number (4 or 8 octets, depending on flags)   |
+     +--------------------------------------------------------------+
+     |              Subflow Sequence Number (4 octets)              |
+     +-------------------------------+------------------------------+
+     |  Data-Level Length (2 octets) |      Checksum (2 octets)     |
+     +-------------------------------+------------------------------+
+
+                Figure 9: Data Sequence Signal (DSS) Option
+
+   *  A = Data ACK present
+
+   The "F" flag indicates "Data FIN".  If present, this means that this
+   mapping covers the final data from the sender.  This is the
+   connection-level equivalent of the FIN flag in single-path TCP.  A
+   connection is not closed unless there has been a Data FIN exchange,
+   an MP_FASTCLOSE (Section 3.5) message, or an implementation-specific
+   connection-level send timeout.  The purpose of the Data FIN and the
+   interactions between this flag, the subflow-level FIN flag, and the
+   Data Sequence Mapping are described in Section 3.3.3.  The remaining
+   reserved bits MUST be set to 0 by an implementation of this
+   specification.
+-/
 /-- §3.3, Figure 9. -/
 structure Dss where
   dataAck : Option SeqField := none
@@ -246,6 +444,22 @@ structure Dss where
   dataFin : Bool := false
   deriving DecidableEq, Repr
 
+/- RFC 8684 §3.4.1, verbatim:
+
+                          1                   2                   3
+      0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1
+     +---------------+---------------+-------+-------+---------------+
+     |     Kind      |     Length    |Subtype|(rsv)|E|  Address ID   |
+     +---------------+---------------+-------+-------+---------------+
+     |           Address (IPv4: 4 octets / IPv6: 16 octets)          |
+     +-------------------------------+-------------------------------+
+     |   Port (2 octets, optional)   |                               |
+     +-------------------------------+                               |
+     |                Truncated HMAC (8 octets, if E=0)              |
+     |                               +-------------------------------+
+     |                               |
+     +-------------------------------+
+-/
 /-- §3.4.1: IPv4 (4 octets) or IPv6 (16 octets), told apart by the length. -/
 inductive IpAddr where
   | v4 (octets : Bytes)
@@ -256,11 +470,45 @@ def IpAddr.bytes : IpAddr → Bytes
   | .v4 o => o
   | .v6 o => o
 
+/- RFC 8684 §3.4.1, verbatim:
+
+                          1                   2                   3
+      0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1
+     +---------------+---------------+-------+-------+---------------+
+     |     Kind      |     Length    |Subtype|(rsv)|E|  Address ID   |
+     +---------------+---------------+-------+-------+---------------+
+     |           Address (IPv4: 4 octets / IPv6: 16 octets)          |
+     +-------------------------------+-------------------------------+
+     |   Port (2 octets, optional)   |                               |
+     +-------------------------------+                               |
+     |                Truncated HMAC (8 octets, if E=0)              |
+     |                               +-------------------------------+
+     |                               |
+     +-------------------------------+
+-/
 /-- RFC 8684 section 3.4.1: the address family determines its wire length. -/
 def IpAddr.Valid : IpAddr → Prop
   | .v4 o => o.length = 4
   | .v6 o => o.length = 16
 
+/- RFC 8684 §3.4.1, verbatim:
+
+                          1                   2                   3
+      0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1
+     +---------------+---------------+-------+-------+---------------+
+     |     Kind      |     Length    |Subtype|(rsv)|E|  Address ID   |
+     +---------------+---------------+-------+-------+---------------+
+     |           Address (IPv4: 4 octets / IPv6: 16 octets)          |
+     +-------------------------------+-------------------------------+
+     |   Port (2 octets, optional)   |                               |
+     +-------------------------------+                               |
+     |                Truncated HMAC (8 octets, if E=0)              |
+     |                               +-------------------------------+
+     |                               |
+     +-------------------------------+
+
+                  Figure 12: Add Address (ADD_ADDR) Option
+-/
 /-- §3.4.1, Figure 12. -/
 structure AddAddr where
   /-- Flag "E": this is the echo of a received ADD_ADDR. -/
@@ -272,6 +520,56 @@ structure AddAddr where
   truncHmac : Option UInt64 := none
   deriving DecidableEq, Repr
 
+/- RFC 8684 §3.6, verbatim:
+
+   "Reason" is an 8-bit field that indicates the reason code for the
+   termination of the subflow.  The following codes are defined in this
+   document:
+
+   *  Unspecified error (code 0x00).  This is the default error; it
+      implies that the subflow is no longer available.  The presence of
+      this option shows that the RST was generated by an MPTCP-aware
+      device.
+
+   *  MPTCP-specific error (code 0x01).  An error has been detected in
+      the processing of MPTCP options.  This is the usual reason code to
+      return in the cases where a RST is being sent to close a subflow
+      because of an invalid response.
+
+   *  Lack of resources (code 0x02).  This code indicates that the
+      sending host does not have enough resources to support the
+      terminated subflow.
+
+   *  Administratively prohibited (code 0x03).  This code indicates that
+      the requested subflow is prohibited by the policies of the sending
+      host.
+
+   *  Too much outstanding data (code 0x04).  This code indicates that
+      there is an excessive amount of data that needs to be transmitted
+      over the terminated subflow while having already been acknowledged
+      over one or more other subflows.  This may occur if a path has
+      been unavailable for a short period and it is more efficient to
+      reset and start again than it is to retransmit the queued data.
+
+   *  Unacceptable performance (code 0x05).  This code indicates that
+      the performance of this subflow was too low compared to the other
+      subflows of this Multipath TCP connection.
+
+   *  Middlebox interference (code 0x06).  Middlebox interference has
+      been detected over this subflow, making MPTCP signaling invalid.
+      For example, this may be sent if the checksum does not validate.
+-/
+/- RFC 8684 §7.4, verbatim:
+
+   IANA has created a further subregistry, "MPTCP MP_TCPRST Reason
+   Codes" under the "Transmission Control Protocol (TCP) Parameters"
+   registry, based on the reason code in the MP_TCPRST (Section 3.6)
+   message.  Initial values for this registry are given in Table 4;
+   future assignments are to be defined by Specification Required as
+   defined by [RFC8126].  Assignments consist of the value of the code,
+   a short description of its meaning, and a reference to its
+   specification.  The maximum value is 0xff.
+-/
 /-- §3.6 and §7.4 (Table 4). The registry runs to 0xff; codes this RFC does
 not define are carried as `other`. -/
 inductive TcpRstReason where
@@ -306,6 +604,15 @@ def TcpRstReason.code : TcpRstReason → UInt8
   | .middleboxInterference => 6
   | .other c => c
 
+/- RFC 8684 §3, verbatim:
+
+   Throughout this document, when reference is made to an MPTCP option
+   by symbolic name, such as "MP_CAPABLE", this refers to a TCP option
+   with the single MPTCP option type, and with the subtype value of the
+   symbolic name as defined in Section 7.  This subtype is a 4-bit field
+   -- the first 4 bits of the option payload, as shown in Figure 3.  The
+   MPTCP messages are defined in the following sections.
+-/
 /-- Every MPTCP option this spec decodes. -/
 inductive MptcpOption where
   | capable (c : Capable)
@@ -385,6 +692,33 @@ def flagsV1 (fl : UInt8) : FlagsV1 :=
 def flagsV0 (fl : UInt8) : FlagsV0 :=
   { checksumRequired := bit fl 7, crypto := fl.toNat % 64 }
 
+/- RFC 8684 §3.1, verbatim:
+
+                          1                   2                   3
+      0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1
+     +---------------+---------------+-------+-------+---------------+
+     |     Kind      |    Length     |Subtype|Version|A|B|C|D|E|F|G|H|
+     +---------------+---------------+-------+-------+---------------+
+     |                   Option Sender's Key (64 bits)               |
+     |                      (if option Length > 4)                   |
+     |                                                               |
+     +---------------------------------------------------------------+
+     |                  Option Receiver's Key (64 bits)              |
+     |                      (if option Length > 12)                  |
+     |                                                               |
+     +-------------------------------+-------------------------------+
+     |  Data-Level Length (16 bits)  |  Checksum (16 bits, optional) |
+     +-------------------------------+-------------------------------+
+
+   *  SYN (A->B): only the first 4 octets (Length = 4).
+
+   *  ACK (with first data) (A->B): A's key followed by B's key followed
+      by Data-Level Length, and optional Checksum (Length = 22 or 24).
+
+   A crypto algorithm MUST be specified.  If flag bits "D" through "H"
+   are all 0, the MP_CAPABLE option MUST be treated as invalid and
+   ignored (that is, it must be treated as a regular TCP handshake).
+-/
 /-- MP_CAPABLE (subtype 0x0). `version` is the low nibble of the subtype octet,
 `rest` the octets after it (the flags octet first). Lengths: RFC 8684 §3.1
 (v1: SYN 4, SYN/ACK 12, ACK 20, ACK with data 22 or 24) and RFC 6824 §3.1
@@ -427,6 +761,34 @@ def decodeCapable (ctx : SegFlags) (version : Nat) (rest : Bytes) :
           (u16 ((body.drop 16).take 2)) (some (u16 ((body.drop 18).take 2)))))
       else .error .capableBadLength
 
+/- RFC 8684 §3.2, verbatim:
+
+        Figure 5: Join Connection (MP_JOIN) Option (for Initial SYN)
+
+   The MP_JOIN option on packets with the SYN flag set also includes
+   4 bits of flags, 3 of which are currently reserved and MUST be set to
+   0 by the sender.  The final bit, labeled "B", indicates whether the
+   sender of this option (1) wishes this subflow to be used as a backup
+   path (B=1) in the event of failure of other paths or (2) wants the
+   subflow to be used as part of the connection immediately.  By setting
+   B=1, the sender of the option is requesting that the other host only
+   send data on this subflow if there are no available subflows where
+   B=0.  Subflow policy is discussed in more detail in Section 3.3.8.
+
+    Figure 6: Join Connection (MP_JOIN) Option (for Responding SYN/ACK)
+
+                          1                   2                   3
+      0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1
+     +---------------+---------------+-------+-----------------------+
+     |     Kind      |  Length = 24  |Subtype|      (reserved)       |
+     +---------------+---------------+-------+-----------------------+
+     |                                                               |
+     |                                                               |
+     |              Sender's Truncated HMAC (160 bits)               |
+     |                                                               |
+     |                                                               |
+     +---------------------------------------------------------------+
+-/
 /-- MP_JOIN (subtype 0x1), §3.2. `lo` is the low nibble of the subtype octet:
 on SYN and SYN/ACK it is (rsv,rsv,rsv,B); on the ACK it starts the 12
 reserved bits. -/
@@ -454,6 +816,38 @@ def decodeJoin (ctx : SegFlags) (lo : Nat) (rest : Bytes) : Except DecodeError M
 def seqField (wide : Bool) (bs : Bytes) : SeqField :=
   if wide then .long (u64 bs) else .short (u32 bs)
 
+/- RFC 8684 §3.3, verbatim:
+
+                          1                   2                   3
+      0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1
+     +---------------+---------------+-------+----------------------+
+     |     Kind      |    Length     |Subtype| (reserved) |F|m|M|a|A|
+     +---------------+---------------+-------+----------------------+
+     |           Data ACK (4 or 8 octets, depending on flags)       |
+     +--------------------------------------------------------------+
+     |   Data Sequence Number (4 or 8 octets, depending on flags)   |
+     +--------------------------------------------------------------+
+     |              Subflow Sequence Number (4 octets)              |
+     +-------------------------------+------------------------------+
+     |  Data-Level Length (2 octets) |      Checksum (2 octets)     |
+     +-------------------------------+------------------------------+
+
+   The flags "a" and "m" only have meaning if the corresponding "A" or
+   "M" flags are set; otherwise, they will be ignored.  The maximum
+   length of this option, with all flags set, is 28 octets.
+
+   Note that the checksum is only present in this option if the use of
+   MPTCP checksumming has been negotiated at the MP_CAPABLE handshake
+   (see Section 3.1).  The presence of the checksum can be inferred from
+   the length of the option.  If a checksum is present but its use had
+   not been negotiated in the MP_CAPABLE handshake, the receiver MUST
+   close the subflow with a RST, as it is not behaving as negotiated.
+   If a checksum is not present when its use has been negotiated, the
+   receiver MUST close the subflow with a RST, as it is considered
+   broken.  In both cases, this RST SHOULD be accompanied by an
+   MP_TCPRST option (Section 3.6) with the reason code for an "MPTCP-
+   specific error".
+-/
 /-- DSS (subtype 0x2), §3.3 Figure 9. The flag octet is (rsv,rsv,rsv,F,m,M,a,A).
 "a" and "m" only have meaning when "A" or "M" is set; otherwise they are
 ignored. The checksum's presence is inferred from the length. Maximum length
@@ -488,6 +882,27 @@ def decodeDss (rest : Bytes) : Except DecodeError MptcpOption :=
       .ok (.dss { dataAck := ack, mapping := none, dataFin := fF })
     else .error .dssBadLength
 
+/- RFC 8684 §3.4.1, verbatim:
+
+                          1                   2                   3
+      0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1
+     +---------------+---------------+-------+-------+---------------+
+     |     Kind      |     Length    |Subtype|(rsv)|E|  Address ID   |
+     +---------------+---------------+-------+-------+---------------+
+     |           Address (IPv4: 4 octets / IPv6: 16 octets)          |
+     +-------------------------------+-------------------------------+
+     |   Port (2 octets, optional)   |                               |
+     +-------------------------------+                               |
+     |                Truncated HMAC (8 octets, if E=0)              |
+     |                               +-------------------------------+
+     |                               |
+     +-------------------------------+
+
+   A set of four flags is present after the subtype and before the
+   Address ID.  Only the rightmost bit -- labeled "E" -- is assigned in
+   this specification.  The other bits are currently unassigned; they
+   MUST be set to 0 by a sender and MUST be ignored by the receiver.
+-/
 /-- ADD_ADDR (subtype 0x3), §3.4.1 Figure 12. `lo` = (rsv,rsv,rsv,E). The
 unassigned bits MUST be ignored by the receiver. Address (4 or 16), optional
 port (2), and the truncated HMAC (8) iff E = 0. -/
@@ -509,6 +924,25 @@ def decodeAddAddr (lo : Nat) (rest : Bytes) : Except DecodeError MptcpOption :=
       else if ap.length = 18 then .ok (mk (.v6 (ap.take 16)) (some (u16 (ap.drop 16))))
       else .error .addAddrBadLength
 
+/- RFC 8684 §3, verbatim:
+
+   All MPTCP operations are signaled using optional TCP header fields.
+   A single TCP option number ("Kind") has been assigned by IANA for
+   MPTCP (see Section 7), and then individual messages will be
+   determined by a "subtype", the values of which are also stored in an
+   IANA registry (and are also listed in Section 7).  As with all TCP
+   options, the Length field is specified in bytes and includes the
+   2 bytes of Kind and Length.
+
+                          1                   2                   3
+      0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1
+     +---------------+---------------+-------+-----------------------+
+     |     Kind      |    Length     |Subtype|                       |
+     +---------------+---------------+-------+                       |
+     |                     Subtype-specific data                     |
+     |                       (variable length)                       |
+     +---------------------------------------------------------------+
+-/
 /-- Decode one MPTCP option: `opt` is the whole TCP option, Kind and Length
 included (§3, Figure 3). -/
 def decode (ctx : SegFlags) (opt : Bytes) : Except DecodeError MptcpOption :=
@@ -546,12 +980,42 @@ def decode (ctx : SegFlags) (opt : Bytes) : Except DecodeError MptcpOption :=
       else .error (.unassignedSubtype st)
   | _ => .error .tooShort
 
+/- RFC 8684 §3, verbatim:
+
+   All MPTCP operations are signaled using optional TCP header fields.
+   A single TCP option number ("Kind") has been assigned by IANA for
+   MPTCP (see Section 7), and then individual messages will be
+   determined by a "subtype", the values of which are also stored in an
+   IANA registry (and are also listed in Section 7).  As with all TCP
+   options, the Length field is specified in bytes and includes the
+   2 bytes of Kind and Length.
+-/
 /-- The byte strings that are valid MPTCP options on a segment with these
 flags. -/
 def Valid (ctx : SegFlags) (opt : Bytes) : Prop := ∃ m, decode ctx opt = .ok m
 
 /-! ## Sender obligations on the wire -/
 
+/- RFC 8684 §3.1, verbatim:
+
+   B:            The second bit, labeled "B", is an extensibility flag.
+                 It MUST be set to 0 for current implementations.  This
+                 flag will be used for an extensibility mechanism in a
+                 future specification, and the impact of this flag will
+                 be defined at a later date.  It is expected, but not
+                 mandated, that this flag would be used as part of an
+                 alternative security mechanism that does not require a
+                 full version upgrade of the protocol but does require
+                 redefining some elements of the handshake.  If
+                 receiving a message with the "B" flag set to 1 and this
+                 is not understood, then the MP_CAPABLE in this SYN MUST
+                 be silently ignored, which triggers a fallback to
+                 regular TCP; the sender is expected to retry with a
+                 format compatible with this legacy specification.  Note
+                 that the length of the MP_CAPABLE option, and the
+                 meanings of bits "D" through "H", may be altered by
+                 setting B=1.
+-/
 /-- Reserved bits the RFC says a sender MUST set to 0. `opt` is the whole
 option.
 
@@ -576,9 +1040,18 @@ def senderReservedZero (ctx : SegFlags) (opt : Bytes) : Prop :=
     (st = stTcpRst → lo / 2 = 0)
   | _ => True
 
+/- RFC 6824 §3.1, verbatim:
+
+   C through H:  The remaining bits, labeled "C" through "H", are used
+      for crypto algorithm negotiation.  Currently only the rightmost
+      bit, labeled "H", is assigned.  Bit "H" indicates the use of HMAC-
+      SHA1 (as defined in Section 3.2).  An implementation that only
+      supports this method MUST set bit "H" to 1, and bits "C" through
+      "G" to 0.
+-/
 /-- MP_CAPABLE sender rules on the flag octet (§3.1): this specification
-defines only "H" (HMAC-SHA256), and "an implementation that only supports
-this method MUST set bit H to 1 and bits D through G to 0"; the responder
+defines only "H" (HMAC-SHA256), and "An implementation that only supports
+this method MUST set bit 'H' to 1 and bits 'D' through 'G' to 0"; the responder
 "responds with only 1 bit set", which for this specification is H; the
 version field is 1 for this specification. The v0 key forms use HMAC-SHA1
 and crypto bit H alone (RFC 6824 §3.1). Host negotiation below remains v1. -/
@@ -589,6 +1062,26 @@ def capableSenderOk : Capable → Prop
   | .ackDataV1 f _ _ _ _ => f.crypto = 1
   | .synV0 f _ | .synAckV0 f _ | .ackV0 f _ _ => f.crypto = 1
 
+/- RFC 8684 §3.1, verbatim:
+
+   B:            The second bit, labeled "B", is an extensibility flag.
+                 It MUST be set to 0 for current implementations.  This
+                 flag will be used for an extensibility mechanism in a
+                 future specification, and the impact of this flag will
+                 be defined at a later date.  It is expected, but not
+                 mandated, that this flag would be used as part of an
+                 alternative security mechanism that does not require a
+                 full version upgrade of the protocol but does require
+                 redefining some elements of the handshake.  If
+                 receiving a message with the "B" flag set to 1 and this
+                 is not understood, then the MP_CAPABLE in this SYN MUST
+                 be silently ignored, which triggers a fallback to
+                 regular TCP; the sender is expected to retry with a
+                 format compatible with this legacy specification.  Note
+                 that the length of the MP_CAPABLE option, and the
+                 meanings of bits "D" through "H", may be altered by
+                 setting B=1.
+-/
 /-- RFC 8684 §3.1, §3.3.3 and RFC 6824 §3.1: sender value restrictions
 independent of negotiated connection state. -/
 def senderValueOk : MptcpOption → Prop
@@ -596,6 +1089,13 @@ def senderValueOk : MptcpOption → Prop
   | .dss d => d.dataFin = true → ∃ m, d.mapping = some m ∧ m.dataLevelLength ≠ 0
   | _ => True
 
+/- RFC 8684 §3.1, verbatim:
+
+   The contents of the option are determined by the SYN and ACK flags of
+   the packet, along with the option's Length field.  In Figure 4,
+   "Sender" and "Receiver" refer to the sender or receiver of the TCP
+   packet (which can be either host).
+-/
 /-- RFC 8684 §3.1, §3.2, §3.5 to §3.7: segment flags required by the
 handshake, reset and failure option forms, independently of connection state. -/
 def senderSegmentOk (ctx : SegFlags) : MptcpOption → Prop
@@ -604,6 +1104,19 @@ def senderSegmentOk (ctx : SegFlags) : MptcpOption → Prop
   | .fastClose _ | .fail _ => ctx.syn = false ∧ (ctx.ack = true ∨ ctx.rst = true)
   | _ => True
 
+/- RFC 8684 §3.3, verbatim:
+
+   The "F" flag indicates "Data FIN".  If present, this means that this
+   mapping covers the final data from the sender.  This is the
+   connection-level equivalent of the FIN flag in single-path TCP.  A
+   connection is not closed unless there has been a Data FIN exchange,
+   an MP_FASTCLOSE (Section 3.5) message, or an implementation-specific
+   connection-level send timeout.  The purpose of the Data FIN and the
+   interactions between this flag, the subflow-level FIN flag, and the
+   Data Sequence Mapping are described in Section 3.3.3.  The remaining
+   reserved bits MUST be set to 0 by an implementation of this
+   specification.
+-/
 /-- What a sender may emit for option value `m` on a segment with flags
 `ctx`: any byte string that decodes to `m` and keeps the sender rules. The
 choices left open are exactly the RFC's: reserved bits with no sender rule,
@@ -611,6 +1124,34 @@ and "a" / "m" when "A" / "M" is clear. -/
 def Encodes (ctx : SegFlags) (m : MptcpOption) (opt : Bytes) : Prop :=
   decode ctx opt = .ok m ∧ senderReservedZero ctx opt ∧ senderValueOk m ∧ senderSegmentOk ctx m
 
+/- RFC 8684 §3, verbatim:
+
+   The remaining options, however, are signals that do not need to be on
+   a specific packet, such as those for signaling additional addresses.
+   While an implementation may desire to send MPTCP options as soon as
+   possible, it may not be possible to combine all desired options (both
+   those for MPTCP and for regular TCP, such as SACK (selective
+   acknowledgment) [RFC2018]) on a single packet.  Therefore, an
+   implementation may choose to send duplicate ACKs containing the
+   additional signaling information.  This changes the semantics of a
+   duplicate ACK; these are usually only sent as a signal of a lost
+   segment [RFC5681] in regular TCP.  Therefore, an MPTCP implementation
+   receiving a duplicate ACK that contains an MPTCP option MUST NOT
+   treat it as a signal of congestion.  Additionally, an MPTCP
+   implementation SHOULD NOT send more than two duplicate ACKs in a row
+   for the purposes of sending MPTCP options alone, in order to ensure
+   that no middleboxes misinterpret this as a sign of congestion.
+-/
+/- RFC 9293 §3.1, verbatim:
+
+     The number of 32-bit words in the TCP header.  This indicates where
+     the data begins.  The TCP header (even one including options) is an
+     integer multiple of 32 bits long.
+
+   Options:  [TCP Option]; size(Options) == (DOffset-5)*32; present only
+     when DOffset > 5.  Note that this size expression also includes any
+     padding trailing the actual options present.
+-/
 /-- RFC 8684 §3: multiple options compete with regular TCP options for header
 space. RFC 9293 §3.1 permits at most 40 option octets including padding.
 The RFC specifies no generic ordering or uniqueness restriction on MPTCP
@@ -621,6 +1162,15 @@ def EncodesOptions (ctx : SegFlags) (values : List MptcpOption) (wire : List Byt
     (wire.map List.length).sum + otherOptionsAndPadding.length ≤ 40 ∧
     ((wire.map List.length).sum + otherOptionsAndPadding.length) % 4 = 0
 
+/- RFC 8684 §3.4.2, verbatim:
+
+                        1                   2                   3
+    0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1
+   +---------------+---------------+-------+-------+---------------+
+   |     Kind      |Length = 3 + n |Subtype|(resvd)|   Address ID  | ...
+   +---------------+---------------+-------+-------+---------------+
+                              (followed by n-1 Address IDs, if required)
+-/
 /-- RFC 8684 section 3.4.2: every admitted identifier list has an encoding
 within the TCP option limit, with no identifier silently discarded. -/
 theorem removeAddr_encodes (ctx : SegFlags) (ids : Bytes) (nonempty : ids ≠ [])
@@ -635,27 +1185,105 @@ theorem removeAddr_encodes (ctx : SegFlags) (ids : Bytes) (nonempty : ids ≠ []
 
 /-! ## Keys, tokens and IDSNs (§3.1) -/
 
+/- RFC 8684 §3.1, verbatim:
+
+   The selection of the authentication algorithm also impacts the
+   algorithm used to generate the token and the IDSN.  In this
+   specification, with only the SHA-256 algorithm (bit "H") specified
+   and selected, the token MUST be a truncated (most significant
+   32 bits) SHA-256 hash [RFC6234] of the key.  A different, 64-bit
+   truncation (the least significant 64 bits) of the SHA-256 hash of the
+   key MUST be used as the IDSN.  Note that the key MUST be hashed in
+   network byte order.  Also note that the "least significant" bits MUST
+   be the rightmost bits of the SHA-256 digest, as per [RFC6234].
+   Future specifications of the use of the crypto bits may choose to
+   specify different algorithms for token and IDSN generation.
+-/
 /-- §3.1: with HMAC-SHA256 selected, the token MUST be the most significant
 32 bits of SHA-256 of the key, the key hashed in network byte order. -/
 def token (key : UInt64) : UInt32 := u32 ((sha256 (be64 key)).take 4)
 
+/- RFC 8684 §3.1, verbatim:
+
+   The IDSN on an MPTCP connection is generated from the key.  The
+   algorithm for IDSN generation is also determined from the negotiated
+   authentication algorithm.  In this specification, with only the
+   SHA-256 algorithm specified and selected, the IDSN of a host MUST be
+   the least significant 64 bits of the SHA-256 hash of its key, i.e.,
+   IDSN-A = Hash(Key-A) and IDSN-B = Hash(Key-B).  This deterministic
+   generation of the IDSN allows a receiver to ensure that there are no
+   gaps in sequence space at the start of the connection.  The SYN with
+   MP_CAPABLE occupies the first octet of data sequence space, although
+   this does not need to be acknowledged at the connection level until
+   the first data is sent (see Section 3.3).
+-/
 /-- §3.1, §3.3.1: the IDSN MUST be the least significant (rightmost) 64 bits
 of SHA-256 of the key. -/
 def idsn (key : UInt64) : UInt64 := u64 ((sha256 (be64 key)).drop 24)
 
+/- RFC 8684 §3.2, verbatim:
+
+   The key for the HMAC algorithm, in the case of the message
+   transmitted by Host A, will be Key-A followed by Key-B; and in the
+   case of Host B, Key-B followed by Key-A.  These are the keys that
+   were exchanged in the original MP_CAPABLE handshake.  The "message"
+   for the HMAC algorithm in each case is the concatenations of random
+   numbers for each host (denoted by R): for Host A, R-A followed by
+   R-B; and for Host B, R-B followed by R-A.
+-/
 /-- §3.2: HMAC with key (own key ++ peer key) over (own nonce ++ peer nonce).
 HMAC-A = HMAC(Key-A + Key-B, R-A + R-B); HMAC-B = HMAC(Key-B + Key-A, R-B + R-A). -/
 def joinHmac (ownKey peerKey : UInt64) (ownNonce peerNonce : UInt32) : Bytes :=
   hmacSha256 (be64 ownKey ++ be64 peerKey) (be32 ownNonce ++ be32 peerNonce)
 
+/- RFC 8684 §3.2, verbatim:
+
+   An HMAC is sent by both hosts -- by the initiator (Host A) in the
+   third packet (the ACK) and by the responder (Host B) in the second
+   packet (the SYN/ACK).  Doing the HMAC exchange at this stage allows
+   both hosts to have first exchanged random data (in the first two SYN
+   packets) that is used as the "message".  This specification defines
+   that HMAC as defined in [RFC2104] is used, along with the SHA-256
+   hash algorithm [RFC6234], and that the output is truncated to the
+   leftmost 160 bits (20 octets).  Due to option space limitations, the
+   HMAC included in the SYN/ACK is truncated to the leftmost 64 bits,
+   but this is acceptable, since random numbers are used; thus, an
+   attacker only has one chance to correctly guess the HMAC that matches
+   the random number previously sent by the peer (if the HMAC is
+   incorrect, the TCP connection is closed, so a new MP_JOIN negotiation
+   with a new random number is required).
+-/
 /-- §3.2: the SYN/ACK carries the leftmost 64 bits of HMAC-B. -/
 def joinSynAckHmac (keyB keyA : UInt64) (nonceB nonceA : UInt32) : UInt64 :=
   u64 ((joinHmac keyB keyA nonceB nonceA).take 8)
 
+/- RFC 8684 §3.2, verbatim:
+
+   An HMAC is sent by both hosts -- by the initiator (Host A) in the
+   third packet (the ACK) and by the responder (Host B) in the second
+   packet (the SYN/ACK).  Doing the HMAC exchange at this stage allows
+   both hosts to have first exchanged random data (in the first two SYN
+   packets) that is used as the "message".  This specification defines
+   that HMAC as defined in [RFC2104] is used, along with the SHA-256
+   hash algorithm [RFC6234], and that the output is truncated to the
+   leftmost 160 bits (20 octets).  Due to option space limitations, the
+   HMAC included in the SYN/ACK is truncated to the leftmost 64 bits,
+   but this is acceptable, since random numbers are used; thus, an
+   attacker only has one chance to correctly guess the HMAC that matches
+   the random number previously sent by the peer (if the HMAC is
+   incorrect, the TCP connection is closed, so a new MP_JOIN negotiation
+   with a new random number is required).
+-/
 /-- §3.2: the ACK carries the leftmost 160 bits (20 octets) of HMAC-A. -/
 def joinAckHmac (keyA keyB : UInt64) (nonceA nonceB : UInt32) : Bytes :=
   (joinHmac keyA keyB nonceA nonceB).take 20
 
+/- RFC 8684 §1.3, verbatim:
+
+   Subflow:  A flow of TCP segments operating over an individual path,
+      which forms part of a larger MPTCP connection.  A subflow is
+      started and terminated similarly to a regular TCP connection.
+-/
 /-- RFC 8684 §3.2: TCP's five-tuple, with the protocol fixed to TCP. -/
 structure SubflowTuple where
   localAddress : IpAddr
@@ -666,6 +1294,18 @@ structure SubflowTuple where
 
 /-! ## DSS (§3.3) -/
 
+/- RFC 8684 §3.3.3, verbatim:
+
+   The DATA_FIN is signaled by setting the "F" flag in the DSS option
+   (Figure 9) to 1.  A DATA_FIN occupies 1 octet (the final octet) of
+   the connection-level sequence space.  Note that the DATA_FIN is
+   included in the Data-Level Length but not at the subflow level: for
+   example, a segment with a DSN value of 80 and a Data-Level Length of
+   11, with DATA_FIN set, would map 10 octets from the subflow into data
+   sequence space 80-89, and the DATA_FIN would be DSN 90; therefore,
+   this segment, including DATA_FIN, would be acknowledged with a
+   DATA_ACK of 91.
+-/
 /-- The octets of subflow data a mapping covers: the Data-Level Length minus
 the DATA_FIN octet, which is in the Data-Level Length but not at the subflow
 level (§3.3.3). -/
@@ -680,22 +1320,85 @@ def SeqField.low32 : SeqField → Nat
   | .short v => v.toNat
   | .long v => v.toNat % 2 ^ 32
 
+/- RFC 9293 §3.1, verbatim:
+
+     The checksum field is the 16-bit ones' complement of the ones'
+     complement sum of all 16-bit words in the header and text.  The
+     checksum computation needs to ensure the 16-bit alignment of the
+     data being summed.  If a segment contains an odd number of header
+     and text octets, alignment can be achieved by padding the last
+     octet with zeros on its right to form a 16-bit word for checksum
+     purposes.  The pad is not transmitted as part of the segment.
+     While computing the checksum, the checksum field itself is replaced
+     with zeros.
+-/
 /-- Ones'-complement sum of 16-bit big-endian words, an odd final octet padded
 with zero (RFC 793 checksum arithmetic). The result is < 2^16. -/
 def onesSum (bs : Bytes) : Nat :=
   let n := (Wire.words16 (bs.map (fun b => ⟨b.toBitVec⟩))).sum
   if n = 0 then 0 else (n - 1) % 65535 + 1
 
+/- RFC 8684 §3.3.1, verbatim:
+
+                          1                   2                   3
+      0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1
+     +--------------------------------------------------------------+
+     |                                                              |
+     |                Data Sequence Number (8 octets)               |
+     |                                                              |
+     +--------------------------------------------------------------+
+     |              Subflow Sequence Number (4 octets)              |
+     +-------------------------------+------------------------------+
+     |  Data-Level Length (2 octets) |        Zeros (2 octets)      |
+     +-------------------------------+------------------------------+
+
+                 Figure 10: Pseudo-Header for DSS Checksum
+
+   Note that the data sequence number used in the pseudo-header is
+   always the 64-bit value, irrespective of what length is used in the
+   DSS option itself.  The standard TCP checksum algorithm has been
+   chosen, since it will be calculated anyway for the TCP subflow, and
+   if calculated first over the data before adding the pseudo-headers,
+   it only needs to be calculated once.  Furthermore, since the TCP
+   checksum is additive, the checksum for a DSN_MAP can be constructed
+   by simply adding together the checksums for the data of each
+   constituent TCP segment and adding the checksum for the DSS
+   pseudo-header.
+-/
 /-- §3.3.1 Figure 10: the pseudo-header, the DSN always as 64 bits. -/
 def pseudoHeader (dsn64 : UInt64) (ssn : UInt32) (dll : UInt16) : Bytes :=
   be64 dsn64 ++ be32 ssn ++ be16 dll ++ [0, 0]
 
+/- RFC 8684 §3.3.1, verbatim:
+
+   The checksum algorithm used is the standard TCP checksum [RFC0793],
+   operating over the data covered by this mapping, along with a
+   pseudo-header as shown in Figure 10.
+-/
+/- RFC 9293 §3.1, verbatim:
+
+     The checksum field is the 16-bit ones' complement of the ones'
+     complement sum of all 16-bit words in the header and text.  The
+     checksum computation needs to ensure the 16-bit alignment of the
+     data being summed.  If a segment contains an odd number of header
+     and text octets, alignment can be achieved by padding the last
+     octet with zeros on its right to form a 16-bit word for checksum
+     purposes.  The pad is not transmitted as part of the segment.
+     While computing the checksum, the checksum field itself is replaced
+     with zeros.
+-/
 /-- §3.3.1: the DSS checksum is the standard TCP checksum (ones' complement of
 the ones'-complement sum) over the pseudo-header and the data the mapping
 covers. -/
 def dssChecksum (dsn64 : UInt64) (ssn : UInt32) (dll : UInt16) (data : Bytes) : UInt16 :=
   UInt16.ofNat (65535 - onesSum (pseudoHeader dsn64 ssn dll ++ data))
 
+/- RFC 8684 §3.3.1, verbatim:
+
+   The checksum algorithm used is the standard TCP checksum [RFC0793],
+   operating over the data covered by this mapping, along with a
+   pseudo-header as shown in Figure 10.
+-/
 /-- RFC 8684 §3.3.1: a receiver's checksum test is the ones'-complement sum
 over pseudo-header, checksum and data. The checksum is an aligned 16-bit word;
 only the final data octet is padded when the payload has odd length.
@@ -714,6 +1417,15 @@ instance (dsn64 : UInt64) (ssn : UInt32) (dll : UInt16) (data : Bytes) (cs : UIn
 #guard decide (dssChecksumValid 0 1 2 [0x12, 0x34] (dssChecksum 0 1 2 [0x12, 0x34]))
 #guard !decide (dssChecksumValid 0 1 1 [0x13] (dssChecksum 0 1 1 [0x12]))
 
+/- RFC 8684 §3.2, verbatim:
+
+   If the token is accepted at Host B but the HMAC returned to Host A
+   does not match the one expected, Host A MUST close the subflow with a
+   TCP RST.  In this and all subsequent cases of sending a RST as
+   described in this section, the sender SHOULD send an MP_TCPRST option
+   (Section 3.6) on this RST packet with the reason code for an "MPTCP-
+   specific error".
+-/
 /-- §3.3: a checksum present without having been negotiated, or absent when
 negotiated: the receiver MUST close the subflow with a RST (an MP_TCPRST
 "MPTCP-specific error" is a SHOULD). Applies equally to MP_CAPABLE data parameters,
@@ -722,6 +1434,28 @@ consistent with the negotiation. -/
 def checksumPresenceOk (negotiated : Bool) (m : Mapping) : Bool :=
   m.checksum.isSome == negotiated
 
+/- RFC 8684 §3.4.1, verbatim:
+
+   The Truncated HMAC parameter present in this option is the rightmost
+   64 bits of an HMAC, negotiated and calculated in the same way as for
+   MP_JOIN as described in Section 3.2.  For this specification of
+   MPTCP, as there is only one hash algorithm option specified, this
+   will be HMAC as defined in [RFC2104], using the SHA-256 hash
+   algorithm [RFC6234].  In the same way as for MP_JOIN, the key for the
+   HMAC algorithm, in the case of the message transmitted by Host A,
+   will be Key-A followed by Key-B, and in the case of Host B, Key-B
+   followed by Key-A.  These are the keys that were exchanged in the
+   original MP_CAPABLE handshake.  The message for the HMAC is the
+   Address ID, IP address, and port that precede the HMAC in the
+   ADD_ADDR option.  If the port is not present in the ADD_ADDR option,
+   the HMAC message will nevertheless include 2 octets of value zero.
+   The rationale for the HMAC is to prevent unauthorized entities from
+   injecting ADD_ADDR signals in an attempt to hijack a connection.
+   Note that, additionally, the presence of this HMAC prevents the
+   address from being changed in flight unless the key is known by an
+   intermediary.  If a host receives an ADD_ADDR option for which it
+   cannot validate the HMAC, it SHOULD silently ignore the option.
+-/
 /-- §3.4.1: the ADD_ADDR HMAC is the rightmost 64 bits of HMAC-SHA256 with key
 (sender's key ++ receiver's key) over Address ID, address and port; with no
 port, the message still has 2 zero octets. -/
@@ -736,8 +1470,8 @@ namespace Examples
 private def noChecksum : FlagsV1 := ⟨false, false, 1⟩
 
 -- RFC 8684 section 3.3.3: DSN 80, length 11 with DATA_FIN. Figure 9
--- carries a full DSN and no checksum here. MptcpEngineSpec checks the
--- resulting FIN and Data ACK numbers.
+-- carries a full DSN and no checksum here. The resulting DATA_FIN and Data
+-- ACK numbers are `dataFinDsn` and `dataFinAck` in MptcpProtocolRules.
 private def finMapping : Mapping := ⟨.long 80, 1, 11, none⟩
 
 example : decode ⟨false, true, false⟩
@@ -768,59 +1502,18 @@ example : ¬ dssChecksumValid 0 1 1 [0x13] (dssChecksum 0 1 1 [0x12]) := by deci
 
 end Examples
 
-/-! ## Interface
+/-! ## An option fits the option area -/
 
-The codec as the engine uses it. Below it is the TCP option area of one
-segment (RFC 9293 §3.1 framing; RFC 8684 §3 places every MPTCP option
-there as kind 30). Above it is the MPTCP engine, which reads decoded
-`MptcpOption` values and hands back values to write. The codec reads and
-writes one option at a time and needs the segment's SYN, ACK and RST
-flags, because MP_CAPABLE and MP_JOIN have a different form on each
-handshake leg (§3.1, §3.2). Checksums and HMACs are fields the codec
-carries; the engine computes them with the primitives in `Crypto`. -/
-namespace Interface
+/- RFC 9293 §3.1, verbatim:
 
-/-- A decoder: one whole TCP option, Kind and Length included, on a segment
-with flags `ctx`. -/
-abbrev Decoder := SegFlags → Bytes → Except DecodeError MptcpOption
+     The number of 32-bit words in the TCP header.  This indicates where
+     the data begins.  The TCP header (even one including options) is an
+     integer multiple of 32 bits long.
 
-/-- An encoder: the option for value `m` on a segment with flags `ctx`, or
-`none` when it writes nothing. -/
-abbrev Encoder := SegFlags → MptcpOption → Option Bytes
-
-/-- The options for `values`, in order, written by `enc`. -/
-def encodeAll (enc : Encoder) (ctx : SegFlags) (values : List MptcpOption) :
-    Option (List Bytes) :=
-  values.mapM (enc ctx)
-
-/-- What a codec implementation proves.
-
-The decoder is `decode`, rejections included: the engine's reaction to a
-rejected MP_CAPABLE depends on which rule it breaks
-(`MptcpProtocolRules.CapableErrorReaction`). The encoder pairs a
-sound direction (what it writes meets every sender rule, `Encodes`) with a
-complete one (a value that has such an encoding gets one), so writing
-nothing for everything does not meet it. -/
-structure CodecObligations (dec : Decoder) (enc : Encoder) : Prop where
-  /-- §3, §3.1 to §3.7: every option is read as `decode` reads it. -/
-  decoder : ∀ ctx b, dec ctx b = decode ctx b
-  /-- An option written for `m` decodes to `m` and keeps the sender rules. -/
-  encodeSound : ∀ ctx m b, enc ctx m = some b → Encodes ctx m b
-  /-- A value with an encoding that keeps the sender rules gets one. -/
-  encodeComplete : ∀ ctx m, (∃ b, Encodes ctx m b) → (enc ctx m).isSome
-
-/-- The hash primitives the engine computes tokens, IDSNs and HMACs with
-(RFC 8684 §3.1, §3.2, §3.4.1; RFC 6234; RFC 2104). -/
-structure Crypto where
-  sha256 : Bytes → Bytes
-  hmacSha256 : (key msg : Bytes) → Bytes
-
-/-- What an implementation of the primitives proves: they are SHA-256 and
-HMAC-SHA256. -/
-structure CryptoObligations (c : Crypto) : Prop where
-  sha256 : ∀ msg, c.sha256 msg = MptcpSpec.sha256 msg
-  hmacSha256 : ∀ key msg, c.hmacSha256 key msg = MptcpSpec.hmacSha256 key msg
-
+   Options:  [TCP Option]; size(Options) == (DOffset-5)*32; present only
+     when DOffset > 5.  Note that this size expression also includes any
+     padding trailing the actual options present.
+-/
 /-- An accepted option fits the TCP option area: at most 40 octets
 (RFC 9293 §3.1, `DecodeError.optionTooLong`). -/
 theorem decode_length {ctx : SegFlags} {b : Bytes} {m : MptcpOption}
@@ -838,59 +1531,6 @@ theorem decode_length {ctx : SegFlags} {b : Bytes} {m : MptcpOption}
     · rw [ite_eq_left_of_eq_true _ _ (eq_true h3)] at h; cases h
     omega
   next => cases h
-
-/-- What the encoder writes, the decoder reads back as the same value. -/
-theorem CodecObligations.roundTrip {dec : Decoder} {enc : Encoder}
-    (h : CodecObligations dec enc) {ctx : SegFlags} {m : MptcpOption} {b : Bytes}
-    (he : enc ctx m = some b) : dec ctx b = .ok m := by
-  rw [h.decoder]
-  exact (h.encodeSound _ _ _ he).1
-
-/-- Each option `encodeAll` writes is an encoding of its value, in order. -/
-theorem CodecObligations.encodeAll_each {dec : Decoder} {enc : Encoder}
-    (h : CodecObligations dec enc) {ctx : SegFlags} :
-    ∀ {values : List MptcpOption} {wire : List Bytes}, encodeAll enc ctx values = some wire →
-      values.length = wire.length ∧ ∀ p ∈ values.zip wire, Encodes ctx p.1 p.2 := by
-  intro values
-  induction values with
-  | nil => intro ws hw; simp [encodeAll] at hw; subst hw; simp
-  | cons v vs ih =>
-    intro ws hw
-    simp only [encodeAll, List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff,
-      Option.pure_def, Option.some.injEq] at hw
-    obtain ⟨b, hb, bs, hbs, rfl⟩ := hw
-    obtain ⟨hl, hz⟩ := ih hbs
-    refine ⟨by simp [hl], ?_⟩
-    intro p hp
-    simp only [List.zip_cons_cons, List.mem_cons] at hp
-    rcases hp with rfl | hp
-    · exact h.encodeSound _ _ _ hb
-    · exact hz p hp
-
-/-- Options written one by one meet `EncodesOptions` once the segment's other
-options and padding fit beside them. -/
-theorem CodecObligations.encodeAll_sound {dec : Decoder} {enc : Encoder}
-    (h : CodecObligations dec enc) {ctx : SegFlags} {values : List MptcpOption}
-    {wire : List Bytes} {other : Bytes} (he : encodeAll enc ctx values = some wire)
-    (hfit : (wire.map List.length).sum + other.length ≤ 40)
-    (hpad : ((wire.map List.length).sum + other.length) % 4 = 0) :
-    EncodesOptions ctx values wire other := by
-  obtain ⟨hl, hz⟩ := h.encodeAll_each he
-  exact ⟨hl, hz, hfit, hpad⟩
-
-/-- When every value has an encoding, `encodeAll` writes them all. -/
-theorem CodecObligations.encodeAll_complete {dec : Decoder} {enc : Encoder}
-    (h : CodecObligations dec enc) {ctx : SegFlags} {values : List MptcpOption}
-    (hv : ∀ m ∈ values, ∃ b, Encodes ctx m b) : (encodeAll enc ctx values).isSome := by
-  unfold encodeAll
-  induction values with
-  | nil => rfl
-  | cons v vs ih =>
-    obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp
-      (h.encodeComplete ctx v (hv v List.mem_cons_self))
-    obtain ⟨bs, hbs⟩ := Option.isSome_iff_exists.mp
-      (ih fun m hm => hv m (List.mem_cons_of_mem _ hm))
-    simp [List.mapM_cons, hb, hbs]
 
 namespace Examples
 
@@ -914,13 +1554,5 @@ example : ¬ Encodes ⟨false, true, false⟩ (.dss { dataFin := true }) [30, 4,
   simp [senderValueOk] at hv
 
 end Examples
-
-/-- The protocol implementation's complete interface contract: exact wire
-decoding, sound and complete encoding, and the cryptographic primitives used
-by the engine. The component contracts remain available to their callers. -/
-structure Obligations (dec : Decoder) (enc : Encoder) (crypto : Crypto) : Prop
-    extends CodecObligations dec enc, CryptoObligations crypto
-
-end Interface
 
 end MptcpSpec

@@ -30,7 +30,7 @@ set_option maxHeartbeats 800000 in
 set_option maxRecDepth 4096 in
 /-- Select the real Echo action, then join its actual codec output and
 emitted datagram to the full protocol EchoReplyFor relation. -/
-theorem received4_action_encoded (cfg : Config) (codec : FictionetSpec.Ip.Interface.Codec)
+theorem received4_action_encoded (cfg : Config) (codec : IpSpec.WireCodec)
     (queued sending : Machine) (wire : Echo4WireContract cfg codec queued sending)
     (receivedAt : Nat) (p : Bytes) (link : LinkCast) (specific : Bytes)
     (wellFormed : WellFormed4 p) (addressed : Addressed4 cfg p link) (clean : Clean4 p)

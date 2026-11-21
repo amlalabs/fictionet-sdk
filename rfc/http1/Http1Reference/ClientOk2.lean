@@ -3,14 +3,12 @@ import Http1Reference.Client
 /-!
 # The response head a strict client decodes
 
-Helpers for `respHeadDecodes_of` and `respHeadDecodes_iff` of `ClientOk.lean`:
-the spec's `respHeadDecodes` in terms of `headOf`, `parseStatusLine` and
+The spec's `respHeadDecodes` in terms of `headOf`, `parseStatusLine` and
 `parseFieldsFold`. The hypotheses are the parts of `StrictClient` they need.
 -/
 
 namespace Http1Spec.Ref
 
-open Interface
 
 set_option autoImplicit false
 

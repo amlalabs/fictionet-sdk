@@ -505,8 +505,7 @@ theorem startsWs_dropWhile (l : Bytes) : startsWs (l.dropWhile isWsp) = false :=
   | nil => rfl
   | cons x r => exact dropWhile_head isWsp l x r h
 
-/-- Right trimming removes whitespace. Copied from the engine package's
-`HeadParse.dropWsRight_split`. -/
+/-- Right trimming removes whitespace. -/
 theorem dropWsRight_split (l : Bytes) : ∃ W, l = dropWsRight l ++ W ∧ W.all isWsp = true := by
   refine ⟨(l.reverse.takeWhile isWsp).reverse, ?_, ?_⟩
   · unfold dropWsRight

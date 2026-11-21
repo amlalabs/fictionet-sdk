@@ -31,6 +31,7 @@ theorem State.designate_graphic (st : State) (kind : Kind) (graphic : kind.isGra
       simp only [State.designate, State.g, List.find?_cons, ij, ji, Bool.false_eq_true, ↓reduceIte]
       rw [find_without_element _ i j same]
 
+/- States no RFC rule: work bound or proof helper about the spec functions. -/
 def State.Within (allowed : List Nat) (st : State) : Prop :=
   (st.graphics.map (·.1)).Nodup ∧ (st.graphics.map (·.1)) ⊆ allowed
 
@@ -59,11 +60,13 @@ theorem State.designate_within {allowed : List Nat} {st : State} (within : st.Wi
            · exact configured
            · exact bounded member⟩
 
+/- States no RFC rule: work bound or proof helper about the spec functions. -/
 def Register.elements (reg : Register) : List Nat := 0 :: reg.designations.map (·.element)
 
 theorem initial_within (reg : Register) (T : StringType) : T.initial.Within reg.elements := by
   simp [StringType.initial, State.Within, Register.elements]
 
+/- States no RFC rule: work bound or proof helper about the spec functions. -/
 /-- The state updates the reader uses: designation and invocation. A
 designation comes from the configured register, even when input repeats it. -/
 inductive StateTransition (reg : Register) : State → State → Prop where
@@ -88,6 +91,7 @@ theorem stateTransition_within {reg : Register} {before after : State}
       (List.mem_cons_of_mem _ (List.mem_map.mpr ⟨d, configured, rfl⟩))
   | invoke element => exact within
 
+/- States no RFC rule: work bound or proof helper about the spec functions. -/
 inductive StateRun (reg : Register) (T : StringType) : State → Prop where
   | initial : StateRun reg T T.initial
   | step {before after : State} : StateRun reg T before → StateTransition reg before after →
@@ -104,6 +108,7 @@ theorem stateRun_bound {reg : Register} {T : StringType} {st : State}
 
 namespace Work
 
+/- States no RFC rule: work bound or proof helper about the spec functions. -/
 def lookup (rows : List (Nat × Nat)) (element : Nat) : Nat :=
   match rows with
   | [] => 1
@@ -115,6 +120,7 @@ theorem lookup_bound (rows : List (Nat × Nat)) (element : Nat) :
   | nil => exact Nat.le_refl _
   | cons row rest ih => simp only [lookup, List.length_cons]; split <;> omega
 
+/- States no RFC rule: work bound or proof helper about the spec functions. -/
 def designate (st : State) (kind : Kind) : Nat :=
   if kind.isGraphic then st.graphics.length + 2 else 1
 

@@ -17,6 +17,37 @@ public section
 
 namespace JsonProtoSpec.Base64
 
+/- RFC text (verbatim):
+RFC 4648 5:
+     This encoding may be referred to as "base64url".  This encoding
+     should not be regarded as the same as the "base64" encoding and
+     should not be referred to as only "base64".  Unless clarified
+     otherwise, "base64" refers to the base 64 in the previous section.
+
+     This encoding is technically identical to the previous one, except
+     for the 62:nd and 63:rd alphabet character, as indicated in Table 2.
+
+           Table 2: The "URL and Filename safe" Base 64 Alphabet
+
+       Value Encoding  Value Encoding  Value Encoding  Value Encoding
+           0 A            17 R            34 i            51 z
+           1 B            18 S            35 j            52 0
+           2 C            19 T            36 k            53 1
+           3 D            20 U            37 l            54 2
+           4 E            21 V            38 m            55 3
+           5 F            22 W            39 n            56 4
+           6 G            23 X            40 o            57 5
+           7 H            24 Y            41 p            58 6
+           8 I            25 Z            42 q            59 7
+           9 J            26 a            43 r            60 8
+          10 K            27 b            44 s            61 9
+          11 L            28 c            45 t            62 - (minus)
+          12 M            29 d            46 u            63 _
+          13 N            30 e            47 v           (underline)
+          14 O            31 f            48 w
+          15 P            32 g            49 x
+          16 Q            33 h            50 y         (pad) =
+-/
 /-- RFC 4648 §5 maps sextets to ASCII in this order. -/
 def symbol (digit : Nat) : Nat :=
   if digit < 26 then 65 + digit
@@ -24,6 +55,35 @@ def symbol (digit : Nat) : Nat :=
   else if digit < 62 then 48 + (digit - 52)
   else if digit = 62 then 45 else 95
 
+/- RFC text (verbatim):
+RFC 4648 3.3:
+     Implementations MUST reject the encoded data if it contains
+     characters outside the base alphabet when interpreting base-encoded
+     data, unless the specification referring to this document explicitly
+     states otherwise.  Such specifications may instead state, as MIME
+
+RFC 4648 5:
+           Table 2: The "URL and Filename safe" Base 64 Alphabet
+
+       Value Encoding  Value Encoding  Value Encoding  Value Encoding
+           0 A            17 R            34 i            51 z
+           1 B            18 S            35 j            52 0
+           2 C            19 T            36 k            53 1
+           3 D            20 U            37 l            54 2
+           4 E            21 V            38 m            55 3
+           5 F            22 W            39 n            56 4
+           6 G            23 X            40 o            57 5
+           7 H            24 Y            41 p            58 6
+           8 I            25 Z            42 q            59 7
+           9 J            26 a            43 r            60 8
+          10 K            27 b            44 s            61 9
+          11 L            28 c            45 t            62 - (minus)
+          12 M            29 d            46 u            63 _
+          13 N            30 e            47 v           (underline)
+          14 O            31 f            48 w
+          15 P            32 g            49 x
+          16 Q            33 h            50 y         (pad) =
+-/
 /-- Only the URL-safe alphabet is accepted. -/
 def digit (byte : Nat) : Option Nat :=
   if 65 ≤ byte ∧ byte ≤ 90 then some (byte - 65)
@@ -50,6 +110,45 @@ theorem symbol_of_digit {byte d : Nat} (h : digit byte = some d) :
   all_goals unfold symbol
   all_goals repeat' first | split | omega
 
+/- RFC text (verbatim):
+RFC 7515 2:
+     Base64url Encoding
+        Base64 encoding using the URL- and filename-safe character set
+        defined in Section 5 of RFC 4648 [RFC4648], with all trailing '='
+        characters omitted (as permitted by Section 3.2) and without the
+        inclusion of any line breaks, whitespace, or other additional
+        characters.  Note that the base64url encoding of the empty octet
+        sequence is the empty string.  (See Appendix C for notes on
+        implementing base64url encoding without padding.)
+
+RFC 4648 4:
+     The encoding process represents 24-bit groups of input bits as output
+     strings of 4 encoded characters.  Proceeding from left to right, a
+     24-bit input group is formed by concatenating 3 8-bit input groups.
+     These 24 bits are then treated as 4 concatenated 6-bit groups, each
+     of which is translated into a single character in the base 64
+     alphabet.
+
+     Each 6-bit group is used as an index into an array of 64 printable
+     characters.  The character referenced by the index is placed in the
+     output string.
+
+RFC 4648 4:
+     Special processing is performed if fewer than 24 bits are available
+     at the end of the data being encoded.  A full encoding quantum is
+     always completed at the end of a quantity.  When fewer than 24 input
+     bits are available in an input group, bits with value zero are added
+     (on the right) to form an integral number of 6-bit groups.  Padding
+
+RFC 4648 3.5:
+     The padding step in base 64 and base 32 encoding can, if improperly
+     implemented, lead to non-significant alterations of the encoded data.
+     For example, if the input is only one octet for a base 64 encoding,
+     then all six bits of the first symbol are used, but only the first
+     two bits of the next symbol are used.  These pad bits MUST be set to
+     zero by conforming encoders, which is described in the descriptions
+     on padding below.  If this property do not hold, there is no
+-/
 /-- Unpadded base64url over octet values, written as natural numbers for the
 arithmetic that splits and recombines bits. -/
 def encode : List Nat → List Nat
@@ -60,6 +159,35 @@ def encode : List Nat → List Nat
       symbol (a / 4) :: symbol (a % 4 * 16 + b / 16) ::
       symbol (b % 16 * 4 + c / 64) :: symbol (c % 64) :: encode tail
 
+/- RFC text (verbatim):
+RFC 4648 3.5:
+     The padding step in base 64 and base 32 encoding can, if improperly
+     implemented, lead to non-significant alterations of the encoded data.
+     For example, if the input is only one octet for a base 64 encoding,
+     then all six bits of the first symbol are used, but only the first
+     two bits of the next symbol are used.  These pad bits MUST be set to
+     zero by conforming encoders, which is described in the descriptions
+     on padding below.  If this property do not hold, there is no
+     canonical representation of base-encoded data, and multiple base-
+     encoded strings can be decoded to the same binary data.  If this
+     property (and others discussed in this document) holds, a canonical
+     encoding is guaranteed.
+
+     In some environments, the alteration is critical and therefore
+     decoders MAY chose to reject an encoding if the pad bits have not
+     been set to zero.  The specification referring to this may mandate a
+     specific behaviour.
+
+RFC 7515 2:
+     Base64url Encoding
+        Base64 encoding using the URL- and filename-safe character set
+        defined in Section 5 of RFC 4648 [RFC4648], with all trailing '='
+        characters omitted (as permitted by Section 3.2) and without the
+        inclusion of any line breaks, whitespace, or other additional
+        characters.  Note that the base64url encoding of the empty octet
+        sequence is the empty string.  (See Appendix C for notes on
+        implementing base64url encoding without padding.)
+-/
 /-- Decode sextets in groups of four. An incomplete group may contain two or
 three sextets, but its unused low bits must be zero (RFC 4648 §3.5). -/
 def unpack : List Nat → Option (List Nat)
@@ -72,6 +200,28 @@ def unpack : List Nat → Option (List Nat)
       let rest ← unpack tail
       some ((p * 4 + q / 16) :: (q % 16 * 16 + r / 4) :: (r % 4 * 64 + s) :: rest)
 
+/- RFC text (verbatim):
+RFC 7515 2:
+     Base64url Encoding
+        Base64 encoding using the URL- and filename-safe character set
+        defined in Section 5 of RFC 4648 [RFC4648], with all trailing '='
+        characters omitted (as permitted by Section 3.2) and without the
+        inclusion of any line breaks, whitespace, or other additional
+        characters.  Note that the base64url encoding of the empty octet
+        sequence is the empty string.  (See Appendix C for notes on
+        implementing base64url encoding without padding.)
+
+RFC 4648 3.3:
+     Implementations MUST reject the encoded data if it contains
+     characters outside the base alphabet when interpreting base-encoded
+     data, unless the specification referring to this document explicitly
+     states otherwise.  Such specifications may instead state, as MIME
+
+RFC 7515 5.2:
+     2.  Base64url-decode the encoded representation of the JWS Protected
+         Header, following the restriction that no line breaks,
+         whitespace, or other additional characters have been used.
+-/
 /-- RFC 7515 §2 excludes padding and every character outside the alphabet. -/
 def decode (text : List Nat) : Option (List Nat) := do
   let digits ← text.mapM digit
@@ -241,5 +391,70 @@ theorem decode_length {text raw : List Nat} (h : decode text = some raw) :
   have size := encode_length raw
   rw [(decode_sound h).2] at size
   omega
+
+/- RFC text (verbatim):
+RFC 4648 3.5:
+     In some environments, the alteration is critical and therefore
+     decoders MAY chose to reject an encoding if the pad bits have not
+     been set to zero.  The specification referring to this may mandate a
+     specific behaviour.
+-/
+/-- The two decoder choices RFC 4648 §3.5 allows for nonzero pad bits:
+"decoders MAY chose to reject an encoding if the pad bits have not been set
+to zero". `decode` is the decoder that rejects. -/
+inductive PadBits where
+  | reject
+  | ignore
+  deriving DecidableEq, Repr
+
+/- RFC text (verbatim):
+RFC 4648 3.5:
+     In some environments, the alteration is critical and therefore
+     decoders MAY chose to reject an encoding if the pad bits have not
+     been set to zero.  The specification referring to this may mandate a
+     specific behaviour.
+-/
+/-- `unpack` for a decoder that ignores the unused low bits of a final
+group of two or three symbols. -/
+def unpackIgnoring : List Nat → Option (List Nat)
+  | [] => some []
+  | [_] => none
+  | [p, q] => some [p * 4 + q / 16]
+  | [p, q, r] => some [p * 4 + q / 16, q % 16 * 16 + r / 4]
+  | p :: q :: r :: s :: tail => do
+      let rest ← unpackIgnoring tail
+      some ((p * 4 + q / 16) :: (q % 16 * 16 + r / 4) :: (r % 4 * 64 + s) :: rest)
+
+/- RFC text (verbatim):
+RFC 4648 3.5:
+     In some environments, the alteration is critical and therefore
+     decoders MAY chose to reject an encoding if the pad bits have not
+     been set to zero.  The specification referring to this may mandate a
+     specific behaviour.
+
+RFC 4648 3.3:
+     Implementations MUST reject the encoded data if it contains
+     characters outside the base alphabet when interpreting base-encoded
+     data, unless the specification referring to this document explicitly
+     states otherwise.  Such specifications may instead state, as MIME
+
+RFC 7515 2:
+     Base64url Encoding
+        Base64 encoding using the URL- and filename-safe character set
+        defined in Section 5 of RFC 4648 [RFC4648], with all trailing '='
+        characters omitted (as permitted by Section 3.2) and without the
+        inclusion of any line breaks, whitespace, or other additional
+        characters.  Note that the base64url encoding of the empty octet
+        sequence is the empty string.  (See Appendix C for notes on
+        implementing base64url encoding without padding.)
+-/
+/-- Unpadded base64url decoding (RFC 7515 §2) under either choice of
+RFC 4648 §3.5. Both refuse every character outside the alphabet
+(RFC 4648 §3.3). -/
+def decodeWith : PadBits → List Nat → Option (List Nat)
+  | .reject, text => decode text
+  | .ignore, text => do
+      let digits ← text.mapM digit
+      unpackIgnoring digits
 
 end JsonProtoSpec.Base64

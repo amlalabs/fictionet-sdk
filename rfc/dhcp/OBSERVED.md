@@ -5,8 +5,7 @@ implementations departing from RFC requirements. Each entry below states what
 a real peer does next to the RFC rule it breaks. The protocol spec keeps the
 RFC rule as written. `DhcpObserved.lean` names each departure as a
 `Dhcp.Observed.Relaxation` and states the sender rules with exactly that
-clause weakened; the protocol spec, the engine spec and the engine never
-import it.
+clause weakened; the protocol spec never imports it.
 
 The sessions are in `specs/tracecheck/DhcpTrace/Real/<Server>.lean`,
 captured on a veth pair by `specs/tracecheck/tools/dhcp_capture.py` (servers

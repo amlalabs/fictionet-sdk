@@ -1,5 +1,5 @@
-import EntropySpec
 import SerialArithmetic
+import StackBoundary
 
 /-!
 # TCP segment format and options, specified from the RFCs
@@ -25,7 +25,7 @@ explicitly; naming a service does not prove its implementation.
 | 9293 §3.2 | Send MSS only during synchronization | `SendRules` |
 | 9293 §3.4 | Process RST and URG even with an empty receive window, for a segment that begins at RCV.NXT | `InWindowOk`, `ActionOk`, `SyncedActionOk` |
 | 9293 §3.4.1 | Select ISNs using a 32-bit clock that counts once every 4 microseconds and takes more than an MSL to cycle | `IsnClockOk`, `IsnClockOk.no_cycle_in_msl`, `SendOk` |
-| 9293 §3.4.1; 6528 §3 | F() of the ISN is not computable from outside (MUST-9) | `IsnKeyedOk`, required by `ValidTrace` when a SYN is sent; `SendOk` puts F() in the ISN. `IsnClockIndependent` makes the timer independent of the seed. For every seed, `LocalConfig.isnOffset` is `EntropySpec.isnHash` over `isnGenerator` (ChaCha20), keyed by `IsnKeyDrawn`. `EntropySpec.Separate` constrains draws only in the supplied model `E`. OPEN: no predicate binds `E` to an implementation's entropy stream, so separation from its actual other draws is not enforced. Secrecy also assumes ChaCha20 is a PRF and the world keeps the seed secret |
+| 9293 §3.4.1; 6528 §3 | F() of the ISN is not computable from outside (MUST-9) | `IsnKeyedOk`, required by `ValidTrace` when a SYN is sent; `SendOk` puts F() in the ISN. F() is `LocalConfig.isnOffset` of the configuration for the secret (`cfgOf secret`): it is not the same for every secret, and the timer M is (`IsnClockIndependent`). Which PRF and which secret are this side's choice (RFC 6528 §3) |
 | 9293 §3.5 | Support crossed opens and remember open origin | `crossingSyns`, `ActionOk`, `passiveOpen` |
 | 9293 §3.6 | Retain active-close state for twice the segment lifetime, restarted by the peer's retransmitted FIN | `CloseOk`, `timeWait`, `twAnchor`, `restartsTimeWait` |
 | 9293 §3.6 | Reopen from TIME-WAIT only with a larger ISN, returning to TIME-WAIT on an old duplicate SYN (MAY-2) | `ReopenOk`, `ReopenIsnOk` |
@@ -39,8 +39,11 @@ explicitly; naming a service does not prove its implementation.
 | 9293 §3.8.6.1 | Support zero-window probes, one octet at SND.UNA | `isProbe`, `DataWindowOk` |
 | 9293 §3.8.6.3 | Acknowledge within the half-second limit | `AckDeadlinesOk`, `ackDelayMs` |
 | 5681 §4.2 | At most one ACK for each arriving segment, window updates apart | `AckCountOk`, `bareAck`, `windowUpdate` |
-| 9293 §3.9.2.3 | Silently discard a SYN addressed to a broadcast or multicast address, or from an invalid source | `Addressing.discardsSyn`, `RecvOk`, `ClosedOk`, `ListenOk` |
+| 9293 §3.9.2.3 | Silently discard a SYN addressed to a broadcast or multicast address, or from an invalid source | `discardsSyn`, `RecvOk`, `ClosedOk`, `ListenOk` |
 | 9293 §3.10.7.4 | Aggregate queued reception before replying | `owedStep`, `demandedReply` |
+| 9293 §§3.10.7.2–3.10.7.4 | Send the replies segment processing forms, in an endless run too | `owedReplies`, `ValidFinishedTrace`, `RepliesSent` |
+| 9293 §3.10.5 | After this side's own reset (ABORT), delete the connection | `pendingAbort`, `EventOk`, `CloseOk` |
+| 9293 §3.10.7.4, §3.10.8 | In LAST-ACK, once this side's FIN is acknowledged, delete the connection; in TIME-WAIT, delete it when the time-wait timeout expires; a finished log is not left in either | `EventOk`, `ValidFinishedTrace`, `CloseOk` |
 | 9293 §3.10.7.4; 5961 §3.2 | With reset mitigation, exact RST resets; nonexact RST in the current window challenges and stops; other RSTs are silently dropped | `rstInCurrentWindow`, `SyncedActionOk`, `ActionOk`, `ReplyOk` |
 | 9293 §3.10.7.4 | SYN challenges stop further processing | `SyncedActionOk`, `ReplyOk` |
 | 9293 §3.10.7.4; 5961 §7 | A challenge ACK is sent unless the ACK throttling mechanism withholds it; the segment is dropped either way | `ChallengeOk`, `LocalConfig.ackThrottle` |
@@ -70,7 +73,7 @@ explicitly; naming a service does not prove its implementation.
 | 7323 §5.3 | Check timestamps on arrival, including queued data | `RecvOk`, `receivePositions` |
 | 7323 §5.4 | Tick before half the sequence space is consumed | `TsClockOk` |
 | 7323 §5.4 | Timestamp wrap takes longer than segment lifetime | `TsClockOk` |
-| 7323 §5.7 | Supply path discovery whenever PAWS is used | `PathMtuSendOk`, `pathLimit`; `TcpEngineSpec`'s `TcpSpec.PathMtuIntegrated` |
+| 7323 §5.7 | Supply path discovery whenever PAWS is used | `PathMtuSendOk`, `pathLimit`, `Event.pathMtuReduced`, `Event.pathMtuConfirmed` |
 | 2018 §2 | Send SACK permission only with SYN | `SendRules` |
 | 2018 §4 | Send SACK only after peer permission | `SendRules` |
 | 2018 §4 | First block covers the triggering arrival unless ACK advanced | `SackOptionOk` |
@@ -108,7 +111,8 @@ of any implementation, so it can judge one.
   MUST-62), and when a sender must set URG.
 * RFC 9293 §3.8.4: a keep-alive uses the preceding sequence position and
   carries no data or one compatibility octet. That octet is not new stream
-  data; the engine enforces idle time and absence of outstanding data.
+  data; idle time and absence of outstanding data are `KeepAliveOk` in
+  `TcpProtoSpec.Endpoint`.
 * RFC 9293 §3.10.7.4 (Table 6): the segment acceptability test, which
   RFC 7323 §2.4 rule 1 and PAWS rule R2 are stated over, and the RCV.WND = 0
   allowance for control fields.
@@ -169,62 +173,53 @@ One log is one connection; segments that match no connection, or reach a
 listening socket without opening one, are judged by `ClosedOk` and
 `ListenOk`.
 
-## Engine obligations and lower-layer services
+## Endpoint rules and lower-layer services
 
-* Required endpoint behavior is stated in
-  `engines/tcp/verification/TcpEngineSpec.lean`, rather than waived by this codec:
-  retransmission timing (RFC 9293 §3.8.1, RFC 6298), the R1 and R2
-  retransmission thresholds (§3.8.3), keep-alives (§3.8.4), Nagle and the
-  sender's SWS avoidance (§3.7.4, §3.8.6.2.1), the receiver's SWS avoidance
-  rule for how RCV.WND grows against its buffer (§3.8.6.2.2), zero-window
-  probe timing (§3.8.6.1), congestion control (RFC 5681), and the user
-  interface (§3.9). The engine definitions `sampleRtt`, `takeSample`,
-  `takeTimestampSample`, `retransmitHead`, `poll`, `finalize` and
-  `TimerAdvance` state RFC 6298 §§2–5 and RFC 9293 §§3.8.1–3.8.3;
-  `keepAliveEligible` and `sendKeepAlive` state §3.8.4;
-  `persisting` and `zeroWindowProbe` state §3.8.6.1;
-  `mayDispatch`, `dispatch`, `receiveWindow` and `deliver` state
-  §§3.7.4 and 3.8.6.2. Here RCV.WND
+* The endpoint rules that speak of more than the segments are stated in
+  `TcpProtoSpec.Endpoint` (TcpProtoSpec/Endpoint.lean), over the endpoint
+  log `Entry`, whose protocol log is this one: retransmission timing and
+  Karn sampling (RFC 9293 §3.8.1, RFC 6298), the R1 and R2 retransmission
+  thresholds (§3.8.3), keep-alives (§3.8.4), Nagle and the sender's SWS
+  avoidance (§3.7.4, §3.8.6.2.1), the receiver's SWS avoidance rule for how
+  RCV.WND grows against its buffer (§3.8.6.2.2), zero-window probe timing
+  (§3.8.6.1), congestion control (RFC 5681), TIME-WAIT reuse (RFC 6191 §2),
+  quiet time (§3.4.3), and the application and IP interfaces (§3.9). Here RCV.WND
   and the congestion window reductions are inputs; in particular RFC 3168
   §6.1.2 on how the congestion window reacts to ECE is congestion control,
   and the reductions appear in the log as `Event.cwndReduced`, which the CWR
   rule is stated over. A deletion for a timeout is allowed except in
   TIME-WAIT.
-* The engine's `sampleRtt` uses RFC 6298 §2's recommended weights; the
-  mandatory estimator, Karn sampling and timer backoff are engine duties,
-  including RFC 6298 §3's sampling frequency. RTT samples used to update the averaged RTT are observed on each
+* The estimator, Karn sampling, the sampling frequency and the timer
+  backoff of RFC 6298 are `TcpProtoSpec.Endpoint`'s (`rtoAfter`,
+  `RttSamplesOk`, `RttPerRttOk`, `RetransmitTimingOk`), and so is the
+  retransmission itself (RFC 9293 §3.10.8, RFC 6298 §5.4): on a complete log
+  after each expiry (`RetransmittedOnExpiry`), on an endless run whenever
+  SND.UNA is outstanding (`RetransmittedInRun`). RTT samples used to update the averaged RTT are observed on each
   arrival and constrained by the RTTM rule (`RttmOk`), independently of RTO.
   An <RST> cannot update TS.Recent or provide an RTT sample (§5.2).
 * MUST-9 (F() of the ISN "MUST NOT be computable from the outside"): RFC
-  6528 §3 describes F() as a keyed pseudorandom function. `IsnKeyedOk`
-  requires, for every seed the world may create the engine from,
-  `LocalConfig.isnOffset` to be the shared entropy spec's
-  `EntropySpec.isnHash`, the keyed pseudorandom function `prf` over
-  ChaCha20 (`isnGenerator`), under the key `IsnKeyDrawn` names: in every
-  state the supplied entropy model `E` reaches, the bytes of that seed's keystream at its
-  `Secret.isnKey` window, a window no other draw uses (the key clauses of
-  `EntropySpec.IsnObligations`). An F() fixed in advance fails it, as does
-  a key fixed in advance such as the public zero seed (both checked below).
-  `IsnClockIndependent` keeps the timer independent of the secret seed.
-  OPEN: no predicate connects `E` to the implementation's entropy stream;
-  separation from that implementation's other draws is not enforced.
-  That an observer cannot compute F() also rests on ChaCha20 being a
-  pseudorandom function and on the world keeping the seed from the
-  observer; this spec states neither as a theorem.
+  6528 §3 describes F() as a pseudorandom function of the connection's
+  identifying parameters and a secret key, and leaves the function (it
+  suggests MD5) and the secret to the implementation. The rules here take
+  this side's configuration as a function of its secret (`cfgOf`), so F()
+  is `(cfgOf secret).isnOffset`. `IsnKeyedOk` requires that F() is not the
+  same for every secret, so an F() fixed in advance fails it, and that the
+  timer M is the same for every secret (`IsnClockIndependent`), so a timer
+  that cancels F() fails it (both checked below). That an observer cannot
+  compute F() further rests on the chosen function being pseudorandom and
+  on the secret being kept from the observer (RFC 6528 §§3 and 4).
   RFC 6528 §4: "If random numbers are used as the sole source of the
   secret, they MUST be chosen in accordance with the recommendations given
-  in [RFC4086]." The creation seed is the sole source of the key here, so
-  the world that creates the engine must choose the seed that way. OPEN: a
-  log shows one seed, not how it was chosen, so no predicate here states it.
+  in [RFC4086]." A log shows one secret, not how it was chosen, so this is
+  a requirement on the secret this side is given.
 * The IP security/compartment checks of §3.10.7.2-§3.10.7.4 are conditional
   on a labelled-IP service (§3.1 and Appendix A.1). This ordinary unlabelled
-  endpoint has no security compartments; the engine's IP interface states
-  that service choice.
+  endpoint has no security compartments (RFC 9293 Appendix A.1.2: they "can
+  be ignored for non-MLS implementations").
 * RFC 9293 §3.6's optional TIME-WAIT reuse and RFC 6191 §2 relate two
-  incarnations. The engine's `canReopen` checks the timestamp/sequence
-  cases, and `enqueue` retains the previous TIME-WAIT state until the new
-  handshake succeeds, restoring it if the SYN proves an old duplicate.
-  `ReopenOk` states both conditions of MAY-2 over the two incarnations' logs.
+  incarnations. `ReopenOk` states both conditions of MAY-2 over the two
+  incarnations' logs; the RFC 6191 §2 cases (SHLD-4) are
+  `TcpProtoSpec.TimeWaitReuseOk`.
 * The state-specific details that do not change what goes on the wire: the
   signals to the user, the URG bookkeeping RCV.UP, and the processing order
   of queued segments beyond MUST-58 and MUST-59 (one ACK may answer them
@@ -252,8 +247,8 @@ listening socket without opening one, are judged by `ClosedOk` and
   never sends D-SACK conforms, and D-SACK blocks received decode as SACK
   blocks, since the format is the same.
 * TCP Fast Open (RFC 7413), MPTCP (RFC 8684), TCP-AO (RFC 5925), experimental
-  options (RFC 6994): separate extensions not enabled in this profile.
-  Here they are options with a length field that the
+  options (RFC 6994): separate extensions, each with its own RFC, that a TCP
+  need not implement. Here they are options with a length field that the
   receiver ignores (MUST-6), and they decode as `TcpOption.unknown` with
   their bytes kept.
 * IPv6 jumbograms (RFC 2675): opt-in at the IP layer; without them the IPv6
@@ -266,16 +261,12 @@ listening socket without opening one, are judged by `ClosedOk` and
   establish that the IP layer implements discovery and faithfully supplies
   these observations, including every validated reduction; an arbitrary
   MMS_S value or omission of such observations does not establish that claim.
-  The engine requests discovery in `startSyn` and `receiveIcmp`, forwards
-  cumulative delivery feedback in `receiveAck`, obeys updates in
-  `updatePath`, bounds retransmissions in `retransmitHead`, and marks
-  explicit nonfragmenting discovery probes in `stepCore` and `enqueue`.
-  `PathMtuIntegrated` and `HostPathMtuIntegrated` require agreement with the
-  complete independent discovery feed, including every reduction. Larger
+  The log's `pathMtuReduced` and `pathMtuConfirmed` entries are that feed,
+  including every reduction. Larger
   test packets consume a specific `pathProbeRequested` authorization;
   neither sending a probe nor logging its request confirms a larger PMTU.
-  The engine's service bounds include the fixed IP header; this codec's
-  transport limits exclude it, so integration subtracts that header once.
+  The IP path-MTU values include the fixed IP header; the segment limits
+  here exclude it, so the header is subtracted once (`maxSegmentLen`).
   RFC 9293 §3.7.2 assigns discovery jointly to TCP, IP and ICMP; the IP
   service is required, rather than an endpoint exclusion.
 * RFC 7323 Appendix A (option layout) is a recommendation, not a rule, so
@@ -322,6 +313,46 @@ def inRange32 (lo : UInt32) (n : Nat) (x : UInt32) : Bool :=
 
 /-! ## Control bits (RFC 9293 §3.1) -/
 
+/- RFC 9293 §3.1, verbatim:
+
+  Control bits:  The control bits are also known as "flags".
+    Assignment is managed by IANA from the "TCP Header Flags" registry
+    [62].  The currently assigned control bits are CWR, ECE, URG, ACK,
+    PSH, RST, SYN, and FIN.
+
+    CWR:  1 bit
+
+        Congestion Window Reduced (see [6]).
+
+    ECE:  1 bit
+
+        ECN-Echo (see [6]).
+
+    URG:  1 bit
+
+        Urgent pointer field is significant.
+
+    ACK:  1 bit
+
+        Acknowledgment field is significant.
+
+    PSH:  1 bit
+
+        Push function (see the Send Call description in Section 3.9.1).
+
+    RST:  1 bit
+
+        Reset the connection.
+
+    SYN:  1 bit
+
+        Synchronize sequence numbers.
+
+    FIN:  1 bit
+
+        No more data from sender.
+-/
+
 /-- The eight control bits, in header order from the most significant bit of
 octet 13: CWR, ECE, URG, ACK, PSH, RST, SYN, FIN. -/
 structure Flags where
@@ -341,6 +372,158 @@ def Flags.ofNat (b : Nat) : Flags :=
     psh := b.testBit 3, rst := b.testBit 2, syn := b.testBit 1, fin := b.testBit 0 }
 
 /-! ## The header (RFC 9293 §3.1, Figure 1) -/
+
+/- RFC 9293 §3.1, verbatim:
+
+  Source Port:  16 bits
+
+    The source port number.
+
+  Destination Port:  16 bits
+
+    The destination port number.
+
+  Sequence Number:  32 bits
+
+    The sequence number of the first data octet in this segment (except
+    when the SYN flag is set).  If SYN is set, the sequence number is
+    the initial sequence number (ISN) and the first data octet is
+    ISN+1.
+
+  Acknowledgment Number:  32 bits
+
+    If the ACK control bit is set, this field contains the value of the
+    next sequence number the sender of the segment is expecting to
+    receive.  Once a connection is established, this is always sent.
+
+  Data Offset (DOffset):  4 bits
+
+    The number of 32-bit words in the TCP header.  This indicates where
+    the data begins.  The TCP header (even one including options) is an
+    integer multiple of 32 bits long.
+
+  Reserved (Rsrvd):  4 bits
+
+    A set of control bits reserved for future use.  Must be zero in
+    generated segments and must be ignored in received segments if the
+    corresponding future features are not implemented by the sending or
+    receiving host.
+
+  Control bits:  The control bits are also known as "flags".
+    Assignment is managed by IANA from the "TCP Header Flags" registry
+    [62].  The currently assigned control bits are CWR, ECE, URG, ACK,
+    PSH, RST, SYN, and FIN.
+
+    CWR:  1 bit
+
+        Congestion Window Reduced (see [6]).
+
+    ECE:  1 bit
+
+        ECN-Echo (see [6]).
+
+    URG:  1 bit
+
+        Urgent pointer field is significant.
+
+    ACK:  1 bit
+
+        Acknowledgment field is significant.
+
+    PSH:  1 bit
+
+        Push function (see the Send Call description in Section 3.9.1).
+
+    RST:  1 bit
+
+        Reset the connection.
+
+    SYN:  1 bit
+
+        Synchronize sequence numbers.
+
+    FIN:  1 bit
+
+        No more data from sender.
+
+  Window:  16 bits
+
+    The number of data octets beginning with the one indicated in the
+    acknowledgment field that the sender of this segment is willing to
+    accept.  The value is shifted when the window scaling extension is
+    used [47].
+
+    The window size MUST be treated as an unsigned number, or else
+    large window sizes will appear like negative windows and TCP will
+    not work (MUST-1).  It is RECOMMENDED that implementations will
+    reserve 32-bit fields for the send and receive window sizes in the
+    connection record and do all window computations with 32 bits (REC-
+    1).
+
+  Checksum:  16 bits
+
+    The checksum field is the 16-bit ones' complement of the ones'
+    complement sum of all 16-bit words in the header and text.  The
+    checksum computation needs to ensure the 16-bit alignment of the
+    data being summed.  If a segment contains an odd number of header
+    and text octets, alignment can be achieved by padding the last
+    octet with zeros on its right to form a 16-bit word for checksum
+    purposes.  The pad is not transmitted as part of the segment.
+    While computing the checksum, the checksum field itself is replaced
+    with zeros.
+
+    The checksum also covers a pseudo-header (Figure 2) conceptually
+    prefixed to the TCP header.  The pseudo-header is 96 bits for IPv4
+    and 320 bits for IPv6.  Including the pseudo-header in the checksum
+    gives the TCP connection protection against misrouted segments.
+    This information is carried in IP headers and is transferred across
+    the TCP/network interface in the arguments or results of calls by
+    the TCP implementation on the IP layer.
+
+                    +--------+--------+--------+--------+
+                    |           Source Address          |
+                    +--------+--------+--------+--------+
+                    |         Destination Address       |
+                    +--------+--------+--------+--------+
+                    |  zero  |  PTCL  |    TCP Length   |
+                    +--------+--------+--------+--------+
+
+                        Figure 2: IPv4 Pseudo-header
+
+    Pseudo-header components for IPv4:
+      Source Address:  the IPv4 source address in network byte order
+
+      Destination Address:  the IPv4 destination address in network
+         byte order
+
+      zero:  bits set to zero
+
+      PTCL:  the protocol number from the IP header
+
+      TCP Length:  the TCP header length plus the data length in octets
+         (this is not an explicitly transmitted quantity but is
+         computed), and it does not count the 12 octets of the pseudo-
+         header.
+
+    For IPv6, the pseudo-header is defined in Section 8.1 of RFC 8200
+    [13] and contains the IPv6 Source Address and Destination Address,
+    an Upper-Layer Packet Length (a 32-bit value otherwise equivalent
+    to TCP Length in the IPv4 pseudo-header), three bytes of zero
+    padding, and a Next Header value, which differs from the IPv6
+    header value if there are extension headers present between IPv6
+    and TCP.
+
+    The TCP checksum is never optional.  The sender MUST generate it
+    (MUST-2) and the receiver MUST check it (MUST-3).
+
+  Urgent Pointer:  16 bits
+
+    This field communicates the current value of the urgent pointer as
+    a positive offset from the sequence number in this segment.  The
+    urgent pointer points to the sequence number of the octet following
+    the urgent data.  This field is only to be interpreted in segments
+    with the URG control bit set.
+-/
 
 /-- Every field of the fixed header, as decoded. `reserved` is kept as
 received: the receiver ignores it (§3.1 "must be ignored in received
@@ -378,8 +561,24 @@ def parseHeader (bs : Bytes) : Header :=
     checksum := UInt16.ofNat (be16At bs 16)
     urgent := UInt16.ofNat (be16At bs 18) }
 
+/- RFC 9293 §3.1, verbatim:
+
+  Data Offset (DOffset):  4 bits
+
+    The number of 32-bit words in the TCP header.  This indicates where
+    the data begins.  The TCP header (even one including options) is an
+    integer multiple of 32 bits long.
+-/
+
 /-- Header length in octets given by the Data Offset (§3.1: words of 32 bits). -/
 def headerLen (bs : Bytes) : Nat := 4 * (byteAt bs 12 / 16)
+
+/- RFC 9293 §3.1, verbatim:
+
+  Options:  [TCP Option]; size(Options) == (DOffset-5)*32; present only
+    when DOffset > 5.  Note that this size expression also includes any
+    padding trailing the actual options present.
+-/
 
 /-- The option area: octets 20 up to the header length. §3.1:
 `size(Options) == (DOffset-5)*32`, padding after EOL included. -/
@@ -397,6 +596,14 @@ inductive Network where
   | ipv6 (src dst : BitVec 128)
 deriving DecidableEq, Repr
 
+/- RFC 9293 §3.1, verbatim:
+
+  TCP Length:  the TCP header length plus the data length in octets
+     (this is not an explicitly transmitted quantity but is
+     computed), and it does not count the 12 octets of the pseudo-
+     header.
+-/
+
 /-- The largest segment the IP layer can carry. IPv4: Total Length is 16 bits
 and counts the IP header, which is at least 20 octets (RFC 791 §3.1), so a
 segment has at most 65515 octets; this also keeps the 16-bit TCP Length of
@@ -405,6 +612,19 @@ and counts any extension headers (RFC 8200 §3), so at most 65535. -/
 def maxSegmentLen : Network → Nat
   | .ipv4 _ _ => 65535 - 20
   | .ipv6 _ _ => 65535
+
+/- RFC 9293 §3.1, verbatim:
+
+  The checksum field is the 16-bit ones' complement of the ones'
+  complement sum of all 16-bit words in the header and text.  The
+  checksum computation needs to ensure the 16-bit alignment of the
+  data being summed.  If a segment contains an odd number of header
+  and text octets, alignment can be achieved by padding the last
+  octet with zeros on its right to form a 16-bit word for checksum
+  purposes.  The pad is not transmitted as part of the segment.
+  While computing the checksum, the checksum field itself is replaced
+  with zeros.
+-/
 
 /-- 16-bit words of `bs`; an odd final octet is padded on its right with zero
 for checksum purposes only. -/
@@ -432,6 +652,50 @@ def onesEq (a b : Nat) : Bool := a == b || (a == 0 && b == 65535) || (a == 65535
 the Next Header of the IPv6 pseudo-header. -/
 def protocolTcp : UInt8 := 6
 
+/- RFC 9293 §3.1, verbatim:
+
+  The checksum also covers a pseudo-header (Figure 2) conceptually
+  prefixed to the TCP header.  The pseudo-header is 96 bits for IPv4
+  and 320 bits for IPv6.  Including the pseudo-header in the checksum
+  gives the TCP connection protection against misrouted segments.
+  This information is carried in IP headers and is transferred across
+  the TCP/network interface in the arguments or results of calls by
+  the TCP implementation on the IP layer.
+
+                  +--------+--------+--------+--------+
+                  |           Source Address          |
+                  +--------+--------+--------+--------+
+                  |         Destination Address       |
+                  +--------+--------+--------+--------+
+                  |  zero  |  PTCL  |    TCP Length   |
+                  +--------+--------+--------+--------+
+
+                      Figure 2: IPv4 Pseudo-header
+
+  Pseudo-header components for IPv4:
+    Source Address:  the IPv4 source address in network byte order
+
+    Destination Address:  the IPv4 destination address in network
+       byte order
+
+    zero:  bits set to zero
+
+    PTCL:  the protocol number from the IP header
+
+    TCP Length:  the TCP header length plus the data length in octets
+       (this is not an explicitly transmitted quantity but is
+       computed), and it does not count the 12 octets of the pseudo-
+       header.
+
+  For IPv6, the pseudo-header is defined in Section 8.1 of RFC 8200
+  [13] and contains the IPv6 Source Address and Destination Address,
+  an Upper-Layer Packet Length (a 32-bit value otherwise equivalent
+  to TCP Length in the IPv4 pseudo-header), three bytes of zero
+  padding, and a Next Header value, which differs from the IPv6
+  header value if there are extension headers present between IPv6
+  and TCP.
+-/
+
 /-- The pseudo-header for a segment of `tcpLen` octets (`tcpLen` at most
 `maxSegmentLen`, which `decode` checks first).
 IPv4 (§3.1, Figure 2): source, destination, zero, PTCL, 16-bit TCP Length.
@@ -445,11 +709,30 @@ def pseudoHeader : Network → Nat → Bytes
 as §3.1 requires while computing the checksum. -/
 def zeroChecksumField (bs : Bytes) : Bytes := (bs.set 16 0).set 17 0
 
+/- RFC 9293 §3.1, verbatim:
+
+  The checksum field is the 16-bit ones' complement of the ones'
+  complement sum of all 16-bit words in the header and text.  The
+  checksum computation needs to ensure the 16-bit alignment of the
+  data being summed.  If a segment contains an odd number of header
+  and text octets, alignment can be achieved by padding the last
+  octet with zeros on its right to form a 16-bit word for checksum
+  purposes.  The pad is not transmitted as part of the segment.
+  While computing the checksum, the checksum field itself is replaced
+  with zeros.
+-/
+
 /-- The checksum a segment must carry: the 16-bit ones' complement of the
 ones' complement sum of all 16-bit words of the pseudo-header, header and
 data, with the checksum field taken as zero (§3.1). -/
 def computedChecksum (net : Network) (bs : Bytes) : Nat :=
   onesComplement (onesSum (words16 (pseudoHeader net bs.length ++ zeroChecksumField bs)))
+
+/- RFC 9293 §3.1, verbatim:
+
+  The TCP checksum is never optional.  The sender MUST generate it
+  (MUST-2) and the receiver MUST check it (MUST-3).
+-/
 
 /-- The checksum field holds the computed checksum as a ones' complement
 number (MUST-2, MUST-3). -/
@@ -467,12 +750,155 @@ def kindSackPermitted : UInt8 := 4
 def kindSack : UInt8 := 5
 def kindTimestamps : UInt8 := 8
 
+/- RFC 2018 §3, verbatim:
+
+  Each contiguous block of data queued at the data receiver is defined
+  in the SACK option by two 32-bit unsigned integers in network byte
+  order:
+
+  *    Left Edge of Block
+
+       This is the first sequence number of this block.
+
+  *    Right Edge of Block
+
+       This is the sequence number immediately following the last
+       sequence number of this block.
+
+  Each block represents received bytes of data that are contiguous and
+  isolated; that is, the bytes just below the block, (Left Edge of
+  Block - 1), and just above the block, (Right Edge of Block), have not
+  been received.
+-/
+
 /-- A SACK block: Left Edge, the first sequence number of the block, and
 Right Edge, the sequence number just after its last octet (RFC 2018 §3). -/
 structure SackBlock where
   left : UInt32
   right : UInt32
 deriving DecidableEq, Repr
+
+/- RFC 9293 §3.1, verbatim:
+
+  A given TCP implementation can support any currently defined
+  options, but the following options MUST be supported (MUST-4 --
+  note Maximum Segment Size Option support is also part of MUST-14 in
+  Section 3.7.1):
+
+            +======+========+============================+
+            | Kind | Length | Meaning                    |
+            +======+========+============================+
+            | 0    | -      | End of Option List Option. |
+            +------+--------+----------------------------+
+            | 1    | -      | No-Operation.              |
+            +------+--------+----------------------------+
+            | 2    | 4      | Maximum Segment Size.      |
+            +------+--------+----------------------------+
+
+                    Table 1: Mandatory Option Set
+
+  These options are specified in detail in Section 3.2.
+-/
+
+/- RFC 9293 §3.2, verbatim:
+
+  3.2.  Specific Option Definitions
+
+     A TCP Option, in the mandatory option set, is one of an End of Option
+     List Option, a No-Operation Option, or a Maximum Segment Size Option.
+
+     An End of Option List Option is formatted as follows:
+
+         0
+         0 1 2 3 4 5 6 7
+        +-+-+-+-+-+-+-+-+
+        |       0       |
+        +-+-+-+-+-+-+-+-+
+
+     where:
+
+     Kind:  1 byte; Kind == 0.
+
+       This option code indicates the end of the option list.  This might
+       not coincide with the end of the TCP header according to the Data
+       Offset field.  This is used at the end of all options, not the end
+       of each option, and need only be used if the end of the options
+       would not otherwise coincide with the end of the TCP header.
+
+     A No-Operation Option is formatted as follows:
+
+         0
+         0 1 2 3 4 5 6 7
+        +-+-+-+-+-+-+-+-+
+        |       1       |
+        +-+-+-+-+-+-+-+-+
+
+     where:
+
+     Kind:  1 byte; Kind == 1.
+
+       This option code can be used between options, for example, to align
+       the beginning of a subsequent option on a word boundary.  There is
+       no guarantee that senders will use this option, so receivers MUST
+       be prepared to process options even if they do not begin on a word
+       boundary (MUST-64).
+
+     A Maximum Segment Size Option is formatted as follows:
+
+         0                   1                   2                   3
+         0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1
+        +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+        |       2       |     Length    |   Maximum Segment Size (MSS)  |
+        +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+
+     where:
+
+     Kind:  1 byte; Kind == 2.
+
+       If this option is present, then it communicates the maximum receive
+       segment size at the TCP endpoint that sends this segment.  This
+       value is limited by the IP reassembly limit.  This field may be
+       sent in the initial connection request (i.e., in segments with the
+       SYN control bit set) and MUST NOT be sent in other segments (MUST-
+       65).  If this option is not used, any segment size is allowed.  A
+       more complete description of this option is provided in
+       Section 3.7.1.
+
+     Length:  1 byte; Length == 4.
+
+       Length of the option in bytes.
+
+     Maximum Segment Size (MSS):  2 bytes.
+
+       The maximum receive segment size at the TCP endpoint that sends
+       this segment.
+-/
+
+/- RFC 7323 §2.2, verbatim:
+
+  TCP Window Scale option (WSopt):
+
+  Kind: 3
+
+  Length: 3 bytes
+-/
+
+/- RFC 7323 §3.2, verbatim:
+
+  Kind: 8
+
+  Length: 10 bytes
+-/
+
+/- RFC 2018 §2, verbatim:
+
+  TCP Sack-Permitted Option:
+
+  Kind: 4
+
+  +---------+---------+
+  | Kind=4  | Length=2|
+-/
 
 /-- A decoded option. EOL and NOP are layout and carry no meaning, so they do
 not appear in the decoded list. -/
@@ -493,6 +919,33 @@ inductive TcpOption where
   ignores it without error (MUST-6). `data` is the option-data octets. -/
   | unknown (kind : UInt8) (data : Bytes)
 deriving DecidableEq, Repr
+
+/- RFC 9293 §3.1, verbatim:
+
+  Options may occupy space at the end of the TCP header and are a
+  multiple of 8 bits in length.  All options are included in the
+  checksum.  An option may begin on any octet boundary.  There are
+  two cases for the format of an option:
+
+  Case 1:  A single octet of option-kind.
+
+  Case 2:  An octet of option-kind (Kind), an octet of option-length,
+     and the actual option-data octets.
+
+  The option-length counts the two octets of option-kind and option-
+  length as well as the option-data octets.
+-/
+
+/- RFC 9293 §3.1, verbatim:
+
+  A TCP implementation MUST (MUST-6) ignore without error any TCP
+  Option it does not implement, assuming that the option has a length
+  field.  All TCP Options except End of Option List Option (EOL) and
+  No-Operation (NOP) MUST have length fields, including all future
+  options (MUST-68).  TCP implementations MUST be prepared to handle
+  an illegal option length (e.g., zero); a suggested procedure is to
+  reset the connection and log the error cause (MUST-7).
+-/
 
 /-- The option-length rule of the kinds with a defined format: MSS is 4
 (RFC 9293 §3.2), Window Scale is 3 (RFC 7323 §2.2), SACK-Permitted is 2
@@ -522,6 +975,16 @@ def sackBlocks : Bytes → List SackBlock
     { left := UInt32.ofNat (be32At [a0, a1, a2, a3] 0),
       right := UInt32.ofNat (be32At [b0, b1, b2, b3] 0) } :: sackBlocks rest
   | _ => []
+
+/- RFC 9293 §3.1, verbatim:
+
+  A TCP implementation MUST be able to receive a TCP Option in any
+  segment (MUST-5).
+
+  A TCP implementation MUST (MUST-6) ignore without error any TCP
+  Option it does not implement, assuming that the option has a length
+  field.  All TCP Options except End of Option List Option (EOL) and
+-/
 
 /-- The meaning of one framed option whose option-data is `data` (the
 option-length already checked against `lengthRule`). -/
@@ -555,6 +1018,46 @@ inductive DecodeError where
   | nonZeroPadding
 deriving DecidableEq, Repr
 
+/- RFC 9293 §3.1, verbatim:
+
+  Options may occupy space at the end of the TCP header and are a
+  multiple of 8 bits in length.  All options are included in the
+  checksum.  An option may begin on any octet boundary.  There are
+  two cases for the format of an option:
+
+  Case 1:  A single octet of option-kind.
+
+  Case 2:  An octet of option-kind (Kind), an octet of option-length,
+     and the actual option-data octets.
+
+  The option-length counts the two octets of option-kind and option-
+  length as well as the option-data octets.
+
+  Note that the list of options may be shorter than the Data Offset
+  field might imply.  The content of the header beyond the End of
+  Option List Option MUST be header padding of zeros (MUST-69).
+-/
+
+/- RFC 9293 §3.1, verbatim:
+
+  A TCP implementation MUST (MUST-6) ignore without error any TCP
+  Option it does not implement, assuming that the option has a length
+  field.  All TCP Options except End of Option List Option (EOL) and
+  No-Operation (NOP) MUST have length fields, including all future
+  options (MUST-68).  TCP implementations MUST be prepared to handle
+  an illegal option length (e.g., zero); a suggested procedure is to
+  reset the connection and log the error cause (MUST-7).
+-/
+
+/- RFC 9293 §3.2, verbatim:
+
+  This option code can be used between options, for example, to align
+  the beginning of a subsequent option on a word boundary.  There is
+  no guarantee that senders will use this option, so receivers MUST
+  be prepared to process options even if they do not begin on a word
+  boundary (MUST-64).
+-/
+
 /-- Strict decoding of the option area: exactly the byte strings §3.1 and §3.2
 allow, with the first error in option order.
 
@@ -587,6 +1090,17 @@ termination_by bs => bs.length
 decreasing_by
   all_goals simp_wf
   all_goals omega
+
+/- RFC 9293 §3.1, verbatim:
+
+  A TCP implementation MUST (MUST-6) ignore without error any TCP
+  Option it does not implement, assuming that the option has a length
+  field.  All TCP Options except End of Option List Option (EOL) and
+  No-Operation (NOP) MUST have length fields, including all future
+  options (MUST-68).  TCP implementations MUST be prepared to handle
+  an illegal option length (e.g., zero); a suggested procedure is to
+  reset the connection and log the error cause (MUST-7).
+-/
 
 /-- Option lists a receiver may take from an option area, including the
 latitude the RFC leaves it (RFC 9293 §3.1: implementations "MUST be prepared
@@ -672,6 +1186,18 @@ inductive RxOutcome where
   | reset (e : DecodeError)
 deriving DecidableEq, Repr
 
+/- RFC 9293 §3.1, verbatim:
+
+  The TCP checksum is never optional.  The sender MUST generate it
+  (MUST-2) and the receiver MUST check it (MUST-3).
+-/
+
+/- RFC 9293 §3.1, verbatim:
+
+  A TCP implementation MUST be able to receive a TCP Option in any
+  segment (MUST-5).
+-/
+
 /-- The outcomes allowed for octets `bs` arriving over `net`.
 
 * Accept only with a sound header and a checksum that passes (MUST-3), with
@@ -693,6 +1219,19 @@ def Received (net : Network) (bs : Bytes) : RxOutcome → Prop
   | .drop e => HasError net bs e
   | .reset e => (∃ k, e = .illegalOptionLength k) ∧ HasError net bs e
 
+/- RFC 9293 §3.1, verbatim:
+
+  The TCP checksum is never optional.  The sender MUST generate it
+  (MUST-2) and the receiver MUST check it (MUST-3).
+-/
+
+/- RFC 9293 §3.1, verbatim:
+
+  Note that the list of options may be shorter than the Data Offset
+  field might imply.  The content of the header beyond the End of
+  Option List Option MUST be header padding of zeros (MUST-69).
+-/
+
 /-- Octets `bs` are a correctly generated segment `seg` over `net`: they
 decode strictly to `seg` (so the length fits the IP layer and the padding
 after EOL is zero, MUST-69), the reserved bits are zero (§3.1 "Must be zero
@@ -712,6 +1251,15 @@ def Encodes (net : Network) (seg : Segment) (bs : Bytes) : Prop :=
 def Segment.ackNumber? (s : Segment) : Option UInt32 :=
   if s.header.flags.ack then some s.header.ack else none
 
+/- RFC 9293 §3.8.5, verbatim:
+
+  The method employs an urgent field that is carried in all segments
+  transmitted.  The URG control flag indicates that the urgent field is
+  meaningful and must be added to the segment sequence number to yield
+  the urgent pointer.  The absence of this flag indicates that there is
+  no urgent data outstanding.
+-/
+
 /-- The urgent pointer is interpreted only when URG is set; it is the urgent
 field added to the segment sequence number, and points to the octet after
 the urgent data (§3.1, §3.8.5, MUST-62). -/
@@ -722,6 +1270,12 @@ def Segment.urgentPointer? (s : Segment) : Option UInt32 :=
 when SYN is set (§3.1 "Sequence Number"). -/
 def Segment.firstDataSeq (s : Segment) : UInt32 :=
   if s.header.flags.syn then s.header.seq + 1 else s.header.seq
+
+/- RFC 9293 §3.4, verbatim:
+
+  SEG.LEN = the number of octets occupied by the data in the segment
+  (counting SYN and FIN)
+-/
 
 /-- SEG.LEN: octets of data plus one for SYN and one for FIN (§3.4). -/
 def Segment.segLen (s : Segment) : Nat :=
@@ -765,6 +1319,40 @@ def OptionChoice {α : Type} (vs : List α) (chosen : Option α) : Prop :=
 
 /-! ## Segment acceptability (RFC 9293 §3.10.7.4, Table 6) -/
 
+/- RFC 9293 §3.4, verbatim:
+
+  Actually, it is a little more complicated than this.  Due to zero
+  windows and zero-length segments, we have four cases for the
+  acceptability of an incoming segment:
+
+      +=========+=========+======================================+
+      | Segment | Receive | Test                                 |
+      | Length  | Window  |                                      |
+      +=========+=========+======================================+
+      | 0       | 0       | SEG.SEQ = RCV.NXT                    |
+      +---------+---------+--------------------------------------+
+      | 0       | >0      | RCV.NXT =< SEG.SEQ < RCV.NXT+RCV.WND |
+      +---------+---------+--------------------------------------+
+      | >0      | 0       | not acceptable                       |
+      +---------+---------+--------------------------------------+
+      | >0      | >0      | RCV.NXT =< SEG.SEQ < RCV.NXT+RCV.WND |
+      |         |         |                                      |
+      |         |         | or                                   |
+      |         |         |                                      |
+      |         |         | RCV.NXT =< SEG.SEQ+SEG.LEN-1 <       |
+      |         |         | RCV.NXT+RCV.WND                      |
+      +---------+---------+--------------------------------------+
+
+                  Table 5: Segment Acceptability Tests
+
+  Note that when the receive window is zero no segments should be
+  acceptable except ACK segments.  Thus, it is possible for a TCP
+  implementation to maintain a zero receive window while transmitting
+  data and receiving ACKs.  A TCP receiver MUST process the RST and URG
+  fields of all incoming segments, even when the receive window is zero
+  (MUST-66).
+-/
+
 /-- The four cases of Table 6, for a receiver with RCV.NXT = `rcvNxt` and
 RCV.WND = `rcvWnd` octets. -/
 def acceptable (rcvNxt : UInt32) (rcvWnd : Nat) (s : Segment) : Bool :=
@@ -794,6 +1382,46 @@ def remainingWindow (n : UInt32) (w : UInt32 × Nat) : Option (UInt32 × Nat) :=
     if used < w.2 then some (n, w.2 - used) else none
   else some w
 
+/- RFC 7323 §2.4, verbatim:
+
+  1)  The receiver MUST honor, as in window, any segment that would
+      have been in window for any <ACK> sent by the receiver.
+-/
+
+/- RFC 9293 §3.4, verbatim:
+
+  Actually, it is a little more complicated than this.  Due to zero
+  windows and zero-length segments, we have four cases for the
+  acceptability of an incoming segment:
+
+      +=========+=========+======================================+
+      | Segment | Receive | Test                                 |
+      | Length  | Window  |                                      |
+      +=========+=========+======================================+
+      | 0       | 0       | SEG.SEQ = RCV.NXT                    |
+      +---------+---------+--------------------------------------+
+      | 0       | >0      | RCV.NXT =< SEG.SEQ < RCV.NXT+RCV.WND |
+      +---------+---------+--------------------------------------+
+      | >0      | 0       | not acceptable                       |
+      +---------+---------+--------------------------------------+
+      | >0      | >0      | RCV.NXT =< SEG.SEQ < RCV.NXT+RCV.WND |
+      |         |         |                                      |
+      |         |         | or                                   |
+      |         |         |                                      |
+      |         |         | RCV.NXT =< SEG.SEQ+SEG.LEN-1 <       |
+      |         |         | RCV.NXT+RCV.WND                      |
+      +---------+---------+--------------------------------------+
+
+                  Table 5: Segment Acceptability Tests
+
+  Note that when the receive window is zero no segments should be
+  acceptable except ACK segments.  Thus, it is possible for a TCP
+  implementation to maintain a zero receive window while transmitting
+  data and receiving ACKs.  A TCP receiver MUST process the RST and URG
+  fields of all incoming segments, even when the receive window is zero
+  (MUST-66).
+-/
+
 /-- The "in window" verdict a receiver may give a segment.
 
 * RFC 7323 §2.4 rule 1: "The receiver MUST honor, as in window, any segment
@@ -810,6 +1438,79 @@ def InWindowOk (rw : RcvWindow) (s : Segment) (inWindow : Bool) : Prop :=
     (acceptable rw.rcvNxt rw.rcvWnd s = true ∨
       ∃ p ∈ rw.sentAcks, ∃ w, remainingWindow rw.rcvNxt p = some w ∧
         acceptable w.1 w.2 s = true)
+
+/- RFC 5961 §3.2, verbatim:
+
+  3.2.  Mitigation
+
+     [RFC0793] currently requires handling of a segment with the RST bit
+     when in a synchronized state to be processed as follows:
+
+     1) If the RST bit is set and the sequence number is outside the
+        current receive window (SEG.SEQ <= RCV.NXT || SEG.SEQ > RCV.NXT+
+        RCV.WND), silently drop the segment.
+
+     2) If the RST bit is set and the sequence number is acceptable, i.e.,
+        (RCV.NXT <= SEG.SEQ < RCV.NXT+RCV.WND), then reset the connection.
+
+     Instead, implementations SHOULD implement the following steps in
+     place of those specified in [RFC0793] (as listed above).
+
+     1) If the RST bit is set and the sequence number is outside the
+        current receive window, silently drop the segment.
+
+     2) If the RST bit is set and the sequence number exactly matches the
+        next expected sequence number (RCV.NXT), then TCP MUST reset the
+        connection.
+
+     3) If the RST bit is set and the sequence number does not exactly
+        match the next expected sequence value, yet is within the current
+        receive window (RCV.NXT < SEG.SEQ < RCV.NXT+RCV.WND), TCP MUST
+        send an acknowledgment (challenge ACK):
+
+        <SEQ=SND.NXT><ACK=RCV.NXT><CTL=ACK>
+
+        After sending the challenge ACK, TCP MUST drop the unacceptable
+        segment and stop processing the incoming packet further.  Further
+        segments destined to this connection will be processed as normal.
+
+     The modified RST segment processing would thus become:
+
+     In all states except SYN-SENT, all reset (RST) segments are validated
+     by checking their SEQ-fields [sequence numbers].  A reset is valid if
+     its sequence number exactly matches the next expected sequence
+     number.  If the RST arrives and its sequence number field does NOT
+     match the next expected sequence number but is within the window,
+     then the receiver should generate an ACK.  In all other cases, where
+     the SEQ-field does not match and is outside the window, the receiver
+     MUST silently discard the segment.
+
+     In the SYN-SENT state (a RST received in response to an initial SYN),
+     the RST is acceptable if the ACK field acknowledges the SYN.  In all
+     other cases the receiver MUST silently discard the segment.
+
+     With the above slight change to the TCP state machine, it becomes
+     much harder for an attacker to generate an acceptable reset segment.
+
+     In cases where the remote peer did generate a RST, but it fails to
+     meet the above criteria (the RST sequence number was within the
+     window but NOT the exact expected sequence number), when the
+     challenge ACK is sent back, it will no longer have the transmission
+     control block (TCB) related to this connection and hence as per
+     [RFC0793], the remote peer will send a second RST back.  The sequence
+     number of the second RST is derived from the acknowledgment number of
+     the incoming ACK.  This second RST, if it reaches the sender, will
+     cause the connection to be aborted since the sequence number would
+     now be an exact match.
+
+     A valid RST received out of order would still generate a challenge
+     ACK in response.  If this RST happens to be a genuine one, the other
+     end would send an RST with an exact sequence number match that would
+     cause the connection to be dropped.
+
+     Note that the above mitigation may cause a non-amplification ACK
+     exchange.  This concern is discussed in Section 10.
+-/
 
 /-- RFC 5961 section 3.2 and RFC 9293 section 3.10.7.4, second check:
     reset mitigation validates the sequence number against the current
@@ -834,34 +1535,76 @@ def Network.version : Network → IpVersion
 /-- This side's address (`src`) is a multicast address or the IPv4 limited
 broadcast address: 224.0.0.0/4 and 255.255.255.255 (RFC 1122 §3.2.1.3),
 ff00::/8 (RFC 4291 §2.7). A directed broadcast address cannot be told from
-the address alone; IP reports it (`LocalConfig.localBroadcast`). -/
+the address alone; IP reports it with each segment
+(`StackBoundary.Arrival.broadcastDestination`). -/
 def Network.localGroup : Network → Bool
   | .ipv4 src _ =>
     decide ((0xE0000000 ≤ src.toNat ∧ src.toNat < 0xF0000000) ∨ src.toNat = 0xFFFFFFFF)
   | .ipv6 src _ => decide (src.toNat / 2 ^ 120 = 0xFF)
 
-/-- What IP knows about the addresses of an arriving segment (RFC 9293
-§3.9.2.3, RFC 1122 §3.2.1.3). -/
-structure Addressing where
-  /-- It was addressed to a broadcast or multicast address. -/
-  toGroup : Bool
-  /-- Its source address is invalid. -/
-  sourceInvalid : Bool
-deriving DecidableEq, Repr
+/-- What IP hands up with an arriving segment: the shared boundary record
+`StackBoundary.Arrival` (RFC 9293 §§3.1, 3.9.2). IP's verdicts on its
+addresses (RFC 9293 §3.9.2.3, RFC 1122 §3.2.1.3): `broadcastDestination`,
+it was addressed to a broadcast or multicast address; `sourceValid`, its
+source address is valid. `ce`: the IP header carried the CE codepoint (RFC
+3168 §5). `returnRoute`: the return route of a completed IP Source Route
+option (RFC 9293 §3.9.2.1). -/
+abbrev Arrival := StackBoundary.Arrival Segment
+
+/- RFC 9293 §3.9.2.3, verbatim:
+
+  3.9.2.3.  Source Address Validation
+
+     RFC 1122 requires addresses to be validated in incoming SYN packets:
+
+     |  An incoming SYN with an invalid source address MUST be ignored
+     |  either by TCP or by the IP layer [(MUST-63)] (see
+     |  Section 3.2.1.3).
+     |
+     |  A TCP implementation MUST silently discard an incoming SYN segment
+     |  that is addressed to a broadcast or multicast address [(MUST-57)].
+
+     This prevents connection state and replies from being erroneously
+     generated, and implementers should note that this guidance is
+     applicable to all incoming segments, not just SYNs, as specifically
+     indicated in RFC 1122.
+-/
 
 /-- RFC 9293 §3.9.2.3: "An incoming SYN with an invalid source address MUST
 be ignored either by TCP or by the IP layer (MUST-63)"; "A TCP
 implementation MUST silently discard an incoming SYN segment that is
 addressed to a broadcast or multicast address (MUST-57)". Such a SYN that
-reaches TCP gets no reply and changes nothing. -/
-def Addressing.discardsSyn (e : Addressing) (s : Segment) : Bool :=
-  s.header.flags.syn && (e.toGroup || e.sourceInvalid)
+reaches TCP gets no reply and changes nothing. IP's verdicts come with the
+segment (`Arrival`). -/
+def discardsSyn (e : Arrival) : Bool :=
+  e.segment.header.flags.syn && (e.broadcastDestination || !e.sourceValid)
+
+/- RFC 9293 §3.7.1, verbatim:
+
+  If an MSS Option is not received at connection setup, TCP
+  implementations MUST assume a default send MSS of 536 (576 - 40) for
+  IPv4 or 1220 (1280 - 60) for IPv6 (MUST-15).
+-/
 
 /-- Default send MSS when the peer sent no MSS option at connection setup:
 536 for IPv4, 1220 for IPv6 (MUST-15). -/
 def defaultSendMss : IpVersion → Nat
   | .v4 => 536
   | .v6 => 1220
+
+/- RFC 9293 §3.7.1, verbatim:
+
+  TCP endpoints MUST implement both sending and receiving the MSS
+  Option (MUST-14).
+
+  TCP implementations SHOULD send an MSS Option in every SYN segment
+  when its receive MSS differs from the default 536 for IPv4 or 1220
+  for IPv6 (SHLD-5), and MAY send it always (MAY-3).
+
+  If an MSS Option is not received at connection setup, TCP
+  implementations MUST assume a default send MSS of 536 (576 - 40) for
+  IPv4 or 1220 (1280 - 60) for IPv6 (MUST-15).
+-/
 
 /-- SendMSS from the peer's SYN segment (MUST-14, MUST-15). An MSS option in a
 segment without SYN is not part of setup. -/
@@ -871,10 +1614,150 @@ def SendMss (v : IpVersion) (peerSyn : Segment) (m : Nat) : Prop :=
   | [] => m = defaultSendMss v
   | vs => m ∈ vs
 
+/- RFC 9293 §3.7.1, verbatim:
+
+  3.7.1.  Maximum Segment Size Option
+
+     TCP endpoints MUST implement both sending and receiving the MSS
+     Option (MUST-14).
+
+     TCP implementations SHOULD send an MSS Option in every SYN segment
+     when its receive MSS differs from the default 536 for IPv4 or 1220
+     for IPv6 (SHLD-5), and MAY send it always (MAY-3).
+
+     If an MSS Option is not received at connection setup, TCP
+     implementations MUST assume a default send MSS of 536 (576 - 40) for
+     IPv4 or 1220 (1280 - 60) for IPv6 (MUST-15).
+
+     The maximum size of a segment that a TCP endpoint really sends, the
+     "effective send MSS", MUST be the smaller (MUST-16) of the send MSS
+     (that reflects the available reassembly buffer size at the remote
+     host, the EMTU_R [19]) and the largest transmission size permitted by
+     the IP layer (EMTU_S [19]):
+
+     Eff.snd.MSS = min(SendMSS+20, MMS_S) - TCPhdrsize - IPoptionsize
+
+     where:
+
+     *  SendMSS is the MSS value received from the remote host, or the
+        default 536 for IPv4 or 1220 for IPv6, if no MSS Option is
+        received.
+
+     *  MMS_S is the maximum size for a transport-layer message that TCP
+        may send.
+
+     *  TCPhdrsize is the size of the fixed TCP header and any options.
+        This is 20 in the (rare) case that no options are present but may
+        be larger if TCP Options are to be sent.  Note that some options
+        might not be included on all segments, but that for each segment
+        sent, the sender should adjust the data length accordingly, within
+        the Eff.snd.MSS.
+
+     *  IPoptionsize is the size of any IPv4 options or IPv6 extension
+        headers associated with a TCP connection.  Note that some options
+        or extension headers might not be included on all packets, but
+        that for each segment sent, the sender should adjust the data
+        length accordingly, within the Eff.snd.MSS.
+
+     The MSS value to be sent in an MSS Option should be equal to the
+     effective MTU minus the fixed IP and TCP headers.  By ignoring both
+     IP and TCP Options when calculating the value for the MSS Option, if
+     there are any IP or TCP Options to be sent in a packet, then the
+     sender must decrease the size of the TCP data accordingly.  RFC 6691
+     [43] discusses this in greater detail.
+
+     The MSS value to be sent in an MSS Option must be less than or equal
+     to:
+
+        MMS_R - 20
+
+     where MMS_R is the maximum size for a transport-layer message that
+     can be received (and reassembled at the IP layer) (MUST-67).  TCP
+     obtains MMS_R and MMS_S from the IP layer; see the generic call
+     GET_MAXSIZES in Section 3.4 of RFC 1122.  These are defined in terms
+     of their IP MTU equivalents, EMTU_R and EMTU_S [19].
+
+     When TCP is used in a situation where either the IP or TCP headers
+     are not fixed, the sender must reduce the amount of TCP data in any
+     given packet by the number of octets used by the IP and TCP options.
+     This has been a point of confusion historically, as explained in RFC
+     6691, Section 3.1.
+-/
+
 /-- Eff.snd.MSS = min(SendMSS+20, MMS_S) - TCPhdrsize - IPoptionsize
 (MUST-16). -/
 def effSndMss (sendMss mmsS tcpHdrSize ipOptionSize : Nat) : Nat :=
   min (sendMss + 20) mmsS - tcpHdrSize - ipOptionSize
+
+/- RFC 9293 §3.7.1, verbatim:
+
+  3.7.1.  Maximum Segment Size Option
+
+     TCP endpoints MUST implement both sending and receiving the MSS
+     Option (MUST-14).
+
+     TCP implementations SHOULD send an MSS Option in every SYN segment
+     when its receive MSS differs from the default 536 for IPv4 or 1220
+     for IPv6 (SHLD-5), and MAY send it always (MAY-3).
+
+     If an MSS Option is not received at connection setup, TCP
+     implementations MUST assume a default send MSS of 536 (576 - 40) for
+     IPv4 or 1220 (1280 - 60) for IPv6 (MUST-15).
+
+     The maximum size of a segment that a TCP endpoint really sends, the
+     "effective send MSS", MUST be the smaller (MUST-16) of the send MSS
+     (that reflects the available reassembly buffer size at the remote
+     host, the EMTU_R [19]) and the largest transmission size permitted by
+     the IP layer (EMTU_S [19]):
+
+     Eff.snd.MSS = min(SendMSS+20, MMS_S) - TCPhdrsize - IPoptionsize
+
+     where:
+
+     *  SendMSS is the MSS value received from the remote host, or the
+        default 536 for IPv4 or 1220 for IPv6, if no MSS Option is
+        received.
+
+     *  MMS_S is the maximum size for a transport-layer message that TCP
+        may send.
+
+     *  TCPhdrsize is the size of the fixed TCP header and any options.
+        This is 20 in the (rare) case that no options are present but may
+        be larger if TCP Options are to be sent.  Note that some options
+        might not be included on all segments, but that for each segment
+        sent, the sender should adjust the data length accordingly, within
+        the Eff.snd.MSS.
+
+     *  IPoptionsize is the size of any IPv4 options or IPv6 extension
+        headers associated with a TCP connection.  Note that some options
+        or extension headers might not be included on all packets, but
+        that for each segment sent, the sender should adjust the data
+        length accordingly, within the Eff.snd.MSS.
+
+     The MSS value to be sent in an MSS Option should be equal to the
+     effective MTU minus the fixed IP and TCP headers.  By ignoring both
+     IP and TCP Options when calculating the value for the MSS Option, if
+     there are any IP or TCP Options to be sent in a packet, then the
+     sender must decrease the size of the TCP data accordingly.  RFC 6691
+     [43] discusses this in greater detail.
+
+     The MSS value to be sent in an MSS Option must be less than or equal
+     to:
+
+        MMS_R - 20
+
+     where MMS_R is the maximum size for a transport-layer message that
+     can be received (and reassembled at the IP layer) (MUST-67).  TCP
+     obtains MMS_R and MMS_S from the IP layer; see the generic call
+     GET_MAXSIZES in Section 3.4 of RFC 1122.  These are defined in terms
+     of their IP MTU equivalents, EMTU_R and EMTU_S [19].
+
+     When TCP is used in a situation where either the IP or TCP headers
+     are not fixed, the sender must reduce the amount of TCP data in any
+     given packet by the number of octets used by the IP and TCP options.
+     This has been a point of confusion historically, as explained in RFC
+     6691, Section 3.1.
+-/
 
 /-- A segment's data fits the effective send MSS (MUST-16). TCPhdrsize is the
 segment's own header, fixed part and options (§3.7.1: "for each segment sent,
@@ -887,8 +1770,32 @@ def SegmentSizeOk (sendMss mmsS ipOptionSize : Nat) (s : Segment) : Prop :=
 /-- The largest shift count (RFC 7323 §2.2, §2.3). -/
 def maxShift : Nat := 14
 
+/- RFC 7323 §2.3, verbatim:
+
+  window is guaranteed to be < 2^30 if S <= 14.  Thus, the shift count
+  MUST be limited to 14 (which allows windows of 2^30 = 1 GiB).  If a
+  Window Scale option is received with a shift.cnt value larger than
+  14, the TCP SHOULD log the error but MUST use 14 instead of the
+  specified value.  This is safe as a sender can always choose to only
+-/
+
 /-- A received shift.cnt above 14 MUST be used as 14 (RFC 7323 §2.3). -/
 def effectiveShift (shiftCnt : Nat) : Nat := min shiftCnt maxShift
+
+/- RFC 7323 §2.2, verbatim:
+
+  The window field in a segment where the SYN bit is set (i.e., a <SYN>
+  or <SYN,ACK>) MUST NOT be scaled.
+-/
+
+/- RFC 7323 §2.3, verbatim:
+
+  o  The window field (SEG.WND) in the header of every incoming
+     segment, with the exception of <SYN> segments, MUST be left-
+     shifted by Snd.Wind.Shift bits before updating SND.WND:
+
+                   SND.WND = SEG.WND << Snd.Wind.Shift
+-/
 
 /-- The send window a received segment offers: the window field unscaled in
 a SYN segment, otherwise shifted left by Snd.Wind.Shift (RFC 7323 §2.2,
@@ -897,6 +1804,18 @@ def peerWindow (s : Segment) (sndShift : Nat) : Nat :=
   if s.isSyn then s.header.window.toNat else s.header.window.toNat * 2 ^ sndShift
 
 /-! ## Timestamps (RFC 7323 §3, §4, §5) -/
+
+/- RFC 7323 §3.2, verbatim:
+
+  The TSecr field is valid if the ACK bit is set in the TCP header.  If
+  the ACK bit is not set in the outgoing TCP header, the sender of that
+  segment SHOULD set the TSecr field to zero.  When the ACK bit is set
+  in an outgoing segment, the sender MUST echo a recently received
+  TSval sent by the remote TCP in the TSval field of a Timestamps
+  option.  The exact rules on which TSval MUST be echoed are given in
+  Section 4.3.  When the ACK bit is not set, the receiver MUST ignore
+  the value of the TSecr field.
+-/
 
 /-- TSecr is valid only if ACK is set; otherwise the receiver MUST ignore it
 (RFC 7323 §3.2). -/
@@ -919,8 +1838,54 @@ structure TsConn where
   lastRecordMs : Nat
 deriving DecidableEq, Repr
 
+/- RFC 7323 §5.5, verbatim:
+
+  5.5.  Outdated Timestamps
+
+     If a connection remains idle long enough for the timestamp clock of
+     the other TCP to wrap its sign bit, then the value saved in TS.Recent
+     will become too old; as a result, the PAWS mechanism will cause all
+     subsequent segments to be rejected, freezing the connection (until
+     the timestamp clock wraps its sign bit again).
+
+     With the chosen range of timestamp clock frequencies (1 sec to 1 ms),
+     the time to wrap the sign bit will be between 24.8 days and 24800
+     days.  A TCP connection that is idle for more than 24 days and then
+     comes to life is exceedingly unusual.  However, it is undesirable in
+     principle to place any limitation on TCP connection lifetimes.
+
+     We therefore require that an implementation of PAWS include a
+     mechanism to "invalidate" the TS.Recent value when a connection is
+     idle for more than 24 days.  (An alternative solution to the problem
+     of outdated timestamps would be to send keep-alive segments at a very
+     low rate, but still more often than the wrap-around time for
+     timestamps, e.g., once a day.  This would impose negligible overhead.
+     However, the TCP specification has never included keep-alives, so the
+     solution based upon invalidation was chosen.)
+
+     Note that a TCP does not know the frequency, and therefore the wrap-
+     around time, of the other TCP, so it must assume the worst.  The
+     validity of TS.Recent needs to be checked only if the basic PAWS
+     timestamp check fails, i.e., only if SEG.TSval < TS.Recent.  If
+     TS.Recent is found to be invalid, then the segment is accepted,
+     regardless of the failure of the timestamp check, and rule R3 updates
+     TS.Recent with the TSval from the new segment.
+
+     To detect how long the connection has been idle, the TCP MAY update a
+     clock or timestamp value associated with the connection whenever
+     TS.Recent is updated, for example.  The details will be
+     implementation dependent.
+-/
+
 /-- 24 days in milliseconds (RFC 7323 §5.5). -/
 def tsIdleLimitMs : Nat := 24 * 24 * 60 * 60 * 1000
+
+/- RFC 7323 §3.2, verbatim:
+
+  If a TSopt is received on a connection where TSopt was not negotiated
+  in the initial three-way handshake, the TSopt MUST be ignored and the
+  packet processed normally.
+-/
 
 /-- The TSval PAWS uses for a segment: when TSopt was negotiated, one of its
 Timestamps options, or none if it has none; none otherwise, since a TSopt on
@@ -947,12 +1912,290 @@ inductive PawsVerdict where
   | dropMissingTs
 deriving DecidableEq, Repr
 
+/- RFC 7323 §4.3, verbatim:
+
+  (1)  The connection state is augmented with two 32-bit slots:
+
+       TS.Recent holds a timestamp to be echoed in TSecr whenever a
+       segment is sent, and Last.ACK.sent holds the ACK field from the
+       last segment sent.  Last.ACK.sent will equal RCV.NXT except when
+       <ACK>s have been delayed.
+
+  (2)  If:
+
+           SEG.TSval >= TS.Recent and SEG.SEQ <= Last.ACK.sent
+
+       then SEG.TSval is copied to TS.Recent; otherwise, it is ignored.
+
+  (3)  When a TSopt is sent, its TSecr field is set to the current
+       TS.Recent value.
+-/
+
+/- RFC 7323 §5.3, verbatim:
+
+  5.3.  Basic PAWS Algorithm
+
+     If the PAWS algorithm is used, the following processing MUST be
+     performed on all incoming segments for a synchronized connection.
+     Also, PAWS processing MUST take precedence over the regular TCP
+     acceptability check (Section 3.3 in [RFC0793]), which is performed
+     after verification of the received Timestamps option:
+
+     R1)  If there is a Timestamps option in the arriving segment,
+          SEG.TSval < TS.Recent, TS.Recent is valid (see later
+          discussion), and if the RST bit is not set, then treat the
+          arriving segment as not acceptable:
+
+             Send an acknowledgment in reply as specified in Section 3.9
+             of [RFC0793], page 69, and drop the segment.
+
+             Note: it is necessary to send an <ACK> segment in order to
+             retain TCP's mechanisms for detecting and recovering from
+             half-open connections.  For an example, see Figure 10 of
+             [RFC0793].
+
+     R2)  If the segment is outside the window, reject it (normal TCP
+          processing).
+
+     R3)  If an arriving segment satisfies SEG.TSval >= TS.Recent and
+          SEG.SEQ <= Last.ACK.sent (see Section 4.3), then record its
+          timestamp in TS.Recent.
+
+     R4)  If an arriving segment is in sequence (i.e., at the left window
+          edge), then accept it normally.
+
+     R5)  Otherwise, treat the segment as a normal in-window,
+          out-of-sequence TCP segment (e.g., queue it for later delivery
+          to the user).
+
+     Steps R2, R4, and R5 are the normal TCP processing steps specified by
+     [RFC0793].
+
+     It is important to note that the timestamp MUST be checked only when
+     a segment first arrives at the receiver, regardless of whether it is
+     in sequence or it must be queued for later delivery.
+
+     Consider the following example.
+
+        Suppose the segment sequence: A.1, B.1, C.1, ..., Z.1 has been
+        sent, where the letter indicates the sequence number and the digit
+        represents the timestamp.  Suppose also that segment B.1 has been
+        lost.  The timestamp in TS.Recent is 1 (from A.1), so C.1, ...,
+        Z.1 are considered acceptable and are queued.  When B is
+        retransmitted as segment B.2 (using the latest timestamp), it
+        fills the hole and causes all the segments through Z to be
+        acknowledged and passed to the user.  The timestamps of the queued
+        segments are *not* inspected again at this time, since they have
+        already been accepted.  When B.2 is accepted, TS.Recent is set to
+        2.
+
+     This rule allows reasonable performance under loss.  A full window of
+     data is in transit at all times, and after a loss a full window less
+     one segment will show up out of sequence to be queued at the receiver
+     (e.g., up to ~2^30 bytes of data); the Timestamps option must not
+     result in discarding this data.
+
+     In certain unlikely circumstances, the algorithm of rules R1-R5 could
+     lead to discarding some segments unnecessarily, as shown in the
+     following example:
+
+        Suppose again that segments: A.1, B.1, C.1, ..., Z.1 have been
+        sent in sequence and that segment B.1 has been lost.  Furthermore,
+        suppose delivery of some of C.1, ... Z.1 is delayed until *after*
+        the retransmission B.2 arrives at the receiver.  These delayed
+        segments will be discarded unnecessarily when they do arrive,
+        since their timestamps are now out of date.
+
+     This case is very unlikely to occur.  If the retransmission was
+     triggered by a timeout, some of the segments C.1, ... Z.1 must have
+     been delayed longer than the RTO time.  This is presumably an
+     unlikely event, or there would be many spurious timeouts and
+     retransmissions.  If B's retransmission was triggered by the "Fast
+     Retransmit" algorithm, i.e., by duplicate <ACK>s, then the queued
+     segments that caused these <ACK>s must have been received already.
+
+     Even if a segment were delayed past the RTO, the Fast Retransmit
+     mechanism [Jacobson90c] will cause the delayed segments to be
+     retransmitted at the same time as B.2, avoiding an extra RTT and,
+     therefore, causing a very small performance penalty.
+
+     We know of no case with a significant probability of occurrence in
+     which timestamps will cause performance degradation by unnecessarily
+     discarding segments.
+-/
+
 /-- R3 applies: the segment's TSval is recorded in TS.Recent. -/
 def pawsRecords (st : TsState) (s : Segment) (tsVal : Option UInt32) (inWindow : Bool) : Bool :=
   !s.header.flags.rst &&
   match tsVal with
   | none => false
   | some v => (!st.tsRecentValid || le32 st.tsRecent v) && inWindow && le32 s.header.seq st.lastAckSent
+
+/- RFC 7323 §5.3, verbatim:
+
+  5.3.  Basic PAWS Algorithm
+
+     If the PAWS algorithm is used, the following processing MUST be
+     performed on all incoming segments for a synchronized connection.
+     Also, PAWS processing MUST take precedence over the regular TCP
+     acceptability check (Section 3.3 in [RFC0793]), which is performed
+     after verification of the received Timestamps option:
+
+     R1)  If there is a Timestamps option in the arriving segment,
+          SEG.TSval < TS.Recent, TS.Recent is valid (see later
+          discussion), and if the RST bit is not set, then treat the
+          arriving segment as not acceptable:
+
+             Send an acknowledgment in reply as specified in Section 3.9
+             of [RFC0793], page 69, and drop the segment.
+
+             Note: it is necessary to send an <ACK> segment in order to
+             retain TCP's mechanisms for detecting and recovering from
+             half-open connections.  For an example, see Figure 10 of
+             [RFC0793].
+
+     R2)  If the segment is outside the window, reject it (normal TCP
+          processing).
+
+     R3)  If an arriving segment satisfies SEG.TSval >= TS.Recent and
+          SEG.SEQ <= Last.ACK.sent (see Section 4.3), then record its
+          timestamp in TS.Recent.
+
+     R4)  If an arriving segment is in sequence (i.e., at the left window
+          edge), then accept it normally.
+
+     R5)  Otherwise, treat the segment as a normal in-window,
+          out-of-sequence TCP segment (e.g., queue it for later delivery
+          to the user).
+
+     Steps R2, R4, and R5 are the normal TCP processing steps specified by
+     [RFC0793].
+
+     It is important to note that the timestamp MUST be checked only when
+     a segment first arrives at the receiver, regardless of whether it is
+     in sequence or it must be queued for later delivery.
+
+     Consider the following example.
+
+        Suppose the segment sequence: A.1, B.1, C.1, ..., Z.1 has been
+        sent, where the letter indicates the sequence number and the digit
+        represents the timestamp.  Suppose also that segment B.1 has been
+        lost.  The timestamp in TS.Recent is 1 (from A.1), so C.1, ...,
+        Z.1 are considered acceptable and are queued.  When B is
+        retransmitted as segment B.2 (using the latest timestamp), it
+        fills the hole and causes all the segments through Z to be
+        acknowledged and passed to the user.  The timestamps of the queued
+        segments are *not* inspected again at this time, since they have
+        already been accepted.  When B.2 is accepted, TS.Recent is set to
+        2.
+
+     This rule allows reasonable performance under loss.  A full window of
+     data is in transit at all times, and after a loss a full window less
+     one segment will show up out of sequence to be queued at the receiver
+     (e.g., up to ~2^30 bytes of data); the Timestamps option must not
+     result in discarding this data.
+
+     In certain unlikely circumstances, the algorithm of rules R1-R5 could
+     lead to discarding some segments unnecessarily, as shown in the
+     following example:
+
+        Suppose again that segments: A.1, B.1, C.1, ..., Z.1 have been
+        sent in sequence and that segment B.1 has been lost.  Furthermore,
+        suppose delivery of some of C.1, ... Z.1 is delayed until *after*
+        the retransmission B.2 arrives at the receiver.  These delayed
+        segments will be discarded unnecessarily when they do arrive,
+        since their timestamps are now out of date.
+
+     This case is very unlikely to occur.  If the retransmission was
+     triggered by a timeout, some of the segments C.1, ... Z.1 must have
+     been delayed longer than the RTO time.  This is presumably an
+     unlikely event, or there would be many spurious timeouts and
+     retransmissions.  If B's retransmission was triggered by the "Fast
+     Retransmit" algorithm, i.e., by duplicate <ACK>s, then the queued
+     segments that caused these <ACK>s must have been received already.
+
+     Even if a segment were delayed past the RTO, the Fast Retransmit
+     mechanism [Jacobson90c] will cause the delayed segments to be
+     retransmitted at the same time as B.2, avoiding an extra RTT and,
+     therefore, causing a very small performance penalty.
+
+     We know of no case with a significant probability of occurrence in
+     which timestamps will cause performance degradation by unnecessarily
+     discarding segments.
+-/
+
+/- RFC 7323 §5.2, verbatim:
+
+  5.2.  The PAWS Mechanism
+
+     PAWS uses the TCP Timestamps option described earlier and assumes
+     that every received TCP segment (including data and <ACK> segments)
+     contains a timestamp SEG.TSval whose values are monotonically non-
+     decreasing in time.  The basic idea is that a segment can be
+     discarded as an old duplicate if it is received with a timestamp
+     SEG.TSval less than some timestamps recently received on this
+     connection.
+
+     In the PAWS mechanism, the "timestamps" are 32-bit unsigned integers
+     in a modular 32-bit space.  Thus, "less than" is defined the same way
+     it is for TCP sequence numbers, and the same implementation
+     techniques apply.  If s and t are timestamp values,
+
+                         s < t  if 0 < (t - s) < 2^31,
+
+     computed in unsigned 32-bit arithmetic.
+
+     The choice of incoming timestamps to be saved for this comparison
+     MUST guarantee a value that is monotonically non-decreasing.  For
+     example, an implementation might save the timestamp from the segment
+     that last advanced the left edge of the receive window, i.e., the
+     most recent in-sequence segment.  For simplicity, the value TS.Recent
+     introduced in Section 4.3 is used instead, as using a common value
+     for both PAWS and RTTM simplifies the implementation.  As Section 4.3
+     explained, TS.Recent differs from the timestamp from the last in-
+     sequence segment only in the case of delayed <ACK>s, and therefore by
+     less than one window.  Either choice will, therefore, protect against
+     sequence number wrap-around.
+
+     PAWS submits all incoming segments to the same test, and therefore
+     protects against duplicate <ACK> segments as well as data segments.
+     (An alternative non-symmetric algorithm would protect against old
+     duplicate <ACK>s: the sender of data would reject incoming <ACK>
+     segments whose TSecr values were less than the TSecr saved from the
+
+     last segment whose ACK field advanced the left edge of the send
+     window.  This algorithm was deemed to lack economy of mechanism and
+     symmetry.)
+
+     TSval timestamps sent on <SYN> and <SYN,ACK> segments are used to
+     initialize PAWS.  PAWS protects against old duplicate non-<SYN>
+     segments and duplicate <SYN> segments received while there is a
+     synchronized connection.  Duplicate <SYN> and <SYN,ACK> segments
+     received when there is no connection will be discarded by the normal
+     3-way handshake and sequence number checks of TCP.
+
+     [RFC1323] recommended that <RST> segments NOT carry timestamps and
+     that they be acceptable regardless of their timestamp.  At that time,
+     the thinking was that old duplicate <RST> segments should be
+     exceedingly unlikely, and their cleanup function should take
+     precedence over timestamps.  More recently, discussions about various
+     blind attacks on TCP connections have raised the suggestion that if
+     the Timestamps option is present, SEG.TSecr could be used to provide
+     stricter acceptance tests for <RST> segments.
+
+     While still under discussion, to enable research into this area it is
+     now RECOMMENDED that when generating an <RST>, if the segment causing
+     the <RST> to be generated contains a Timestamps option, the <RST>
+     should also contain a Timestamps option.  In the <RST> segment,
+     SEG.TSecr SHOULD be set to SEG.TSval from the incoming segment and
+     SEG.TSval SHOULD be set to zero.  If an <RST> is being generated
+     because of a user abort, and Snd.TS.OK is set, then a Timestamps
+     option SHOULD be included in the <RST>.  When an <RST> segment is
+     received, it MUST NOT be subjected to the PAWS check by verifying an
+     acceptable value in SEG.TSval, and information from the Timestamps
+     option MUST NOT be used to update connection state information.
+     SEG.TSecr MAY be used to provide stricter <RST> acceptance checks.
+-/
 
 /-- Basic PAWS on a synchronized connection, run once when the segment first
 arrives (RFC 7323 §5.3), before the regular acceptability check.
@@ -988,6 +2231,15 @@ structure TsClock where
 
 def TsClock.value (c : TsClock) (t : Nat) : UInt32 := UInt32.ofNat (c.offset + c.ticks t)
 
+/- RFC 7323 §4.1, verbatim:
+
+  (RTT) of virtually every packet acknowledged.  The RTTM mechanism
+  requires a Timestamps option in every measured segment, with a TSval
+  that is obtained from a (virtual) "timestamp clock".  Values of this
+  clock MUST be at least approximately proportional to real time, in
+  order to measure actual RTT.
+-/
+
 /-- RFC 7323 §4.1: "Values of this clock MUST be at least approximately
 proportional to real time". The RFC does not quantify "approximately", so the
 tolerance is a parameter below one million parts per million that a statement
@@ -1005,9 +2257,94 @@ def TsClockProportional (c : TsClock) (tolPpm : Nat) : Prop :=
       dTicks * den * 1000000 ≤ dt * num * 1000000 + den * 1000000 + tolPpm * dt * num ∧
       dt * num * 1000000 ≤ dTicks * den * 1000000 + den * 1000000 + tolPpm * dt * num
 
+/- RFC 9293 §3.4.2, verbatim:
+
+  For this specification the MSL is taken to be 2 minutes.  This is an
+  engineering choice, and may be changed if experience indicates it is
+  desirable to do so.  Note that if a TCP endpoint is reinitialized in
+-/
+
 /-- MSL, 2 minutes (RFC 9293 §3.4.1: "For this specification the MSL is
 taken to be 2 minutes"), in ms. -/
 def mslMs : Nat := 2 * 60 * 1000
+
+/- RFC 7323 §5.4, verbatim:
+
+  5.4.  Timestamp Clock
+
+     It is important to understand that the PAWS algorithm does not
+     require clock synchronization between the sender and receiver.  The
+     sender's timestamp clock is used as a source of monotonic non-
+     decreasing values to stamp the segments.  The receiver treats the
+     timestamp value as simply a monotonically non-decreasing serial
+     number, without any connection to time.  From the receiver's
+     viewpoint, the timestamp is acting as a logical extension of the
+     high-order bits of the sequence number.
+
+     The receiver algorithm does place some requirements on the frequency
+     of the timestamp clock.
+
+     (a)  The timestamp clock must not be "too slow".
+
+          It MUST tick at least once for each 2^31 bytes sent.  In fact,
+          in order to be useful to the sender for round-trip timing, the
+          clock SHOULD tick at least once per window's worth of data, and
+          even with the window extension defined in Section 2.2, 2^31
+          bytes must be at least two windows.
+
+          To make this more quantitative, any clock faster than 1 tick/sec
+          will reject old duplicate segments for link speeds of ~8 Gbps.
+          A 1 ms timestamp clock will work at link speeds up to 8 Tbps
+          (8*10^12) bps!
+
+     (b)  The timestamp clock must not be "too fast".
+
+          The recycling time of the timestamp clock MUST be greater than
+          MSL seconds.  Since the clock (timestamp) is 32 bits and the
+          worst-case MSL is 255 seconds, the maximum acceptable clock
+          frequency is one tick every 59 ns.
+
+          However, it is desirable to establish a much longer recycle
+          period, in order to handle outdated timestamps on idle
+          connections (see Section 5.5), and to relax the MSL requirement
+          for preventing sequence number wrap-around.  With a 1 ms
+          timestamp clock, the 32-bit timestamp will wrap its sign bit in
+          24.8 days.  Thus, it will reject old duplicates on the same
+          connection if MSL is 24.8 days or less.  This appears to be a
+          very safe figure; an MSL of 24.8 days or longer can probably be
+          assumed in the Internet without requiring precise MSL
+          enforcement.
+
+     Based upon these considerations, we choose a timestamp clock
+     frequency in the range 1 ms to 1 sec per tick.  This range also
+     matches the requirements of the RTTM mechanism, which does not need
+     much more resolution than the granularity of the retransmit timer,
+     e.g., tens or hundreds of milliseconds.
+
+     The PAWS mechanism also puts a strong monotonicity requirement on the
+     sender's timestamp clock.  The method of implementation of the
+     timestamp clock to meet this requirement depends upon the system
+     hardware and software.
+
+     o  Some hosts have a hardware clock that is guaranteed to be
+        monotonic between hardware resets.
+
+     o  A clock interrupt may be used to simply increment a binary integer
+        by 1 periodically.
+
+     o  The timestamp clock may be derived from a system clock that is
+        subject to being abruptly changed by adding a variable offset
+        value.  This offset is initialized to zero.  When a new timestamp
+        clock value is needed, the offset can be adjusted as necessary to
+        make the new value equal to or larger than the previous value
+        (which was saved for this purpose).
+
+     o  A random offset may be added to the timestamp clock on a per-
+        connection basis.  See [RFC6528], Section 3, on randomizing the
+        initial sequence number (ISN).  The same function with a different
+        secret key can be used to generate the per-connection timestamp
+        offset.
+-/
 
 /-- RFC 7323 §4.1 and §5.4: the clock is approximately proportional to real
 time (within `tolPpm`); monotonic non-decreasing (§5.4 "a strong monotonicity
@@ -1054,12 +2391,50 @@ structure SackState where
   held : UInt32 → Bool
   trigger : Option AckTrigger
 
+/- RFC 2018 §4, verbatim:
+
+  * The first SACK block (i.e., the one immediately following the
+  kind and length fields in the option) MUST specify the contiguous
+  block of data containing the segment which triggered this ACK,
+  unless that segment advanced the Acknowledgment Number field in
+  the header.  This assures that the ACK with the SACK option
+-/
+
+/- RFC 2018 §8, verbatim:
+
+  The data receiver MAY elect not to keep data which it has reported in
+  a SACK option.  In this case, the receiver SACK generation is
+  additionally qualified:
+
+     * The first SACK block MUST reflect the newest segment.  Even if
+     the newest segment is going to be discarded and the receiver has
+     already discarded adjacent segments, the first SACK block MUST
+     report, at a minimum, the left and right edges of the newest
+     segment.
+-/
+
 /-- Octet `x` belongs to the newest segment, which did not advance the
 Acknowledgment Number. -/
 def SackState.newest (st : SackState) (x : UInt32) : Bool :=
   match st.trigger with
   | some tr => !tr.advancedAck && inRange32 tr.firstSeq tr.len x
   | none => false
+
+/- RFC 2018 §8, verbatim:
+
+  The data receiver MAY elect not to keep data which it has reported in
+  a SACK option.  In this case, the receiver SACK generation is
+  additionally qualified:
+
+     * The first SACK block MUST reflect the newest segment.  Even if
+     the newest segment is going to be discarded and the receiver has
+     already discarded adjacent segments, the first SACK block MUST
+     report, at a minimum, the left and right edges of the newest
+     segment.
+
+     * Except for the newest segment, all SACK blocks MUST NOT report
+     any old data which is no longer actually held by the receiver.
+-/
 
 /-- Octet `x` may be reported: it is held, or it belongs to the newest
 segment. RFC 2018 §8 lets the receiver discard queued data, and then: "Even
@@ -1069,6 +2444,45 @@ report, at a minimum, the left and right edges of the newest segment", and
 which is no longer actually held by the receiver". Without discarding, the
 newest segment is held and this is `held`. -/
 def SackState.reported (st : SackState) (x : UInt32) : Bool := st.held x || st.newest x
+
+/- RFC 2018 §3, verbatim:
+
+  Each contiguous block of data queued at the data receiver is defined
+  in the SACK option by two 32-bit unsigned integers in network byte
+  order:
+
+  *    Left Edge of Block
+
+       This is the first sequence number of this block.
+-/
+
+/- RFC 2018 §8, verbatim:
+
+  8.  Data Receiver Reneging
+
+     Note that the data receiver is permitted to discard data in its queue
+     that has not been acknowledged to the data sender, even if the data
+     has already been reported in a SACK option.  Such discarding of
+     SACKed packets is discouraged, but may be used if the receiver runs
+     out of buffer space.
+
+     The data receiver MAY elect not to keep data which it has reported in
+     a SACK option.  In this case, the receiver SACK generation is
+     additionally qualified:
+
+        * The first SACK block MUST reflect the newest segment.  Even if
+        the newest segment is going to be discarded and the receiver has
+        already discarded adjacent segments, the first SACK block MUST
+        report, at a minimum, the left and right edges of the newest
+        segment.
+
+        * Except for the newest segment, all SACK blocks MUST NOT report
+        any old data which is no longer actually held by the receiver.
+
+     Since the data receiver may later discard data reported in a SACK
+     option, the sender MUST NOT discard data before it is acknowledged by
+     the Acknowledgment Number field in the TCP header.
+-/
 
 /-- One reported block (RFC 2018 §3): it is non-empty, lies above the
 Acknowledgment Number ("non-contiguous blocks of data that have been received
@@ -1080,6 +2494,61 @@ def SackBlockOk (st : SackState) (ack : UInt32) (b : SackBlock) : Prop :=
   lt32 b.left b.right = true ∧ lt32 ack b.left = true ∧
   (∀ x : UInt32, inRange32 b.left (b.right - b.left).toNat x = true → st.reported x = true) ∧
   st.reported (b.left - 1) = false ∧ st.reported b.right = false
+
+/- RFC 2018 §4, verbatim:
+
+  4.  Generating Sack Options: Data Receiver Behavior
+
+     If the data receiver has received a SACK-Permitted option on the SYN
+     for this connection, the data receiver MAY elect to generate SACK
+     options as described below.  If the data receiver generates SACK
+     options under any circumstance, it SHOULD generate them under all
+     permitted circumstances.  If the data receiver has not received a
+     SACK-Permitted option for a given connection, it MUST NOT send SACK
+     options on that connection.
+
+     If sent at all, SACK options SHOULD be included in all ACKs which do
+     not ACK the highest sequence number in the data receiver's queue.  In
+     this situation the network has lost or mis-ordered data, such that
+     the receiver holds non-contiguous data in its queue.  RFC 1122,
+     Section 4.2.2.21, discusses the reasons for the receiver to send ACKs
+     in response to additional segments received in this state.  The
+     receiver SHOULD send an ACK for every valid segment that arrives
+     containing new data, and each of these "duplicate" ACKs SHOULD bear a
+     SACK option.
+
+     If the data receiver chooses to send a SACK option, the following
+     rules apply:
+
+        * The first SACK block (i.e., the one immediately following the
+        kind and length fields in the option) MUST specify the contiguous
+        block of data containing the segment which triggered this ACK,
+        unless that segment advanced the Acknowledgment Number field in
+        the header.  This assures that the ACK with the SACK option
+        reflects the most recent change in the data receiver's buffer
+        queue.
+
+        * The data receiver SHOULD include as many distinct SACK blocks as
+        possible in the SACK option.  Note that the maximum available
+        option space may not be sufficient to report all blocks present in
+        the receiver's queue.
+
+        * The SACK option SHOULD be filled out by repeating the most
+        recently reported SACK blocks (based on first SACK blocks in
+        previous SACK options) that are not subsets of a SACK block
+        already included in the SACK option being constructed.  This
+        assures that in normal operation, any segment remaining part of a
+        non-contiguous block of data held by the data receiver is reported
+        in at least three successive SACK options, even for large-window
+        TCP implementations [RFC1323]).  After the first SACK block, the
+        following SACK blocks in the SACK option may be listed in
+        arbitrary order.
+
+     It is very important that the SACK option always reports the block
+     containing the most recently received segment, because this provides
+     the sender with the most up-to-date information about the state of
+     the network and the data receiver's queue.
+-/
 
 /-- The blocks of one SACK option (RFC 2018 §4, §8): every block meets
 `SackBlockOk`, and the first one "MUST specify the contiguous block of data
@@ -1110,12 +2579,91 @@ def Segment.isEcnSetupSyn (s : Segment) : Bool :=
 def Segment.isEcnSetupSynAck (s : Segment) : Bool :=
   s.isSynAck && s.header.flags.ece && !s.header.flags.cwr
 
+/- RFC 3168 §6.1.1, verbatim:
+
+  the responding host as Host B.  We call a SYN packet with the ECE and
+  CWR flags set an "ECN-setup SYN packet", and we call a SYN packet
+  with at least one of the ECE and CWR flags not set a "non-ECN-setup
+  SYN packet".  Similarly, we call a SYN-ACK packet with only the ECE
+  flag set but the CWR flag not set an "ECN-setup SYN-ACK packet", and
+  we call a SYN-ACK packet with any other configuration of the ECE and
+  CWR flags a "non-ECN-setup SYN-ACK packet".
+-/
+
 def Segment.isEcnSetup (s : Segment) : Bool := s.isEcnSetupSyn || s.isEcnSetupSynAck
+
+/- RFC 3168 §6.1.1, verbatim:
+
+  the responding host as Host B.  We call a SYN packet with the ECE and
+  CWR flags set an "ECN-setup SYN packet", and we call a SYN packet
+  with at least one of the ECE and CWR flags not set a "non-ECN-setup
+  SYN packet".  Similarly, we call a SYN-ACK packet with only the ECE
+  flag set but the CWR flag not set an "ECN-setup SYN-ACK packet", and
+  we call a SYN-ACK packet with any other configuration of the ECE and
+  CWR flags a "non-ECN-setup SYN-ACK packet".
+-/
 
 /-- A SYN or <SYN,ACK> that is not ECN-setup. -/
 def Segment.isNonEcnSetup (s : Segment) : Bool := s.isSyn && !s.isEcnSetup
 
 /-! ## Replies fixed by the RFC (RFC 9293 §3.5.2, §3.10.7) -/
+
+/- RFC 9293 §3.5.2, verbatim:
+
+  3.5.2.  Reset Generation
+
+     A TCP user or application can issue a reset on a connection at any
+     time, though reset events are also generated by the protocol itself
+     when various error conditions occur, as described below.  The side of
+     a connection issuing a reset should enter the TIME-WAIT state, as
+     this generally helps to reduce the load on busy servers for reasons
+     described in [70].
+
+     As a general rule, reset (RST) is sent whenever a segment arrives
+     that apparently is not intended for the current connection.  A reset
+     must not be sent if it is not clear that this is the case.
+
+     There are three groups of states:
+
+     1.  If the connection does not exist (CLOSED), then a reset is sent
+         in response to any incoming segment except another reset.  A SYN
+         segment that does not match an existing connection is rejected by
+         this means.
+
+         If the incoming segment has the ACK bit set, the reset takes its
+         sequence number from the ACK field of the segment; otherwise, the
+         reset has sequence number zero and the ACK field is set to the
+         sum of the sequence number and segment length of the incoming
+         segment.  The connection remains in the CLOSED state.
+
+     2.  If the connection is in any non-synchronized state (LISTEN, SYN-
+         SENT, SYN-RECEIVED), and the incoming segment acknowledges
+         something not yet sent (the segment carries an unacceptable ACK),
+         or if an incoming segment has a security level or compartment
+         (Appendix A.1) that does not exactly match the level and
+         compartment requested for the connection, a reset is sent.
+
+         If the incoming segment has an ACK field, the reset takes its
+         sequence number from the ACK field of the segment; otherwise, the
+         reset has sequence number zero and the ACK field is set to the
+         sum of the sequence number and segment length of the incoming
+         segment.  The connection remains in the same state.
+
+     3.  If the connection is in a synchronized state (ESTABLISHED, FIN-
+         WAIT-1, FIN-WAIT-2, CLOSE-WAIT, CLOSING, LAST-ACK, TIME-WAIT),
+         any unacceptable segment (out-of-window sequence number or
+         unacceptable acknowledgment number) must be responded to with an
+         empty acknowledgment segment (without any user data) containing
+         the current send sequence number and an acknowledgment indicating
+         the next sequence number expected to be received, and the
+         connection remains in the same state.
+
+         If an incoming segment has a security level or compartment that
+         does not exactly match the level and compartment requested for
+         the connection, a reset is sent and the connection goes to the
+         CLOSED state.  The reset takes its sequence number from the ACK
+         field of the incoming segment.
+-/
 
 /-- `r` is the reset §3.5.2 prescribes for the offending segment `s`
 ("If the incoming segment has the ACK bit set, the reset takes its sequence
@@ -1135,16 +2683,44 @@ def RstFormOk (s r : Segment) : Prop :=
     r.header.flags.ack = true ∧ r.header.seq = 0 ∧
     r.header.ack = s.header.seq + UInt32.ofNat s.segLen
 
+instance (s r : Segment) : Decidable (RstFormOk s r) := by
+  unfold RstFormOk
+  infer_instance
+
+/- RFC 9293 §3.10.7.1, verbatim:
+
+  3.10.7.1.  CLOSED STATE
+
+     If the state is CLOSED (i.e., TCB does not exist), then
+
+        all data in the incoming segment is discarded.  An incoming
+        segment containing a RST is discarded.  An incoming segment not
+        containing a RST causes a RST to be sent in response.  The
+        acknowledgment and sequence field values are selected to make the
+        reset sequence acceptable to the TCP endpoint that sent the
+        offending segment.
+
+        If the ACK bit is off, sequence number zero is used,
+
+           <SEQ=0><ACK=SEG.SEQ+SEG.LEN><CTL=RST,ACK>
+
+        If the ACK bit is on,
+
+           <SEQ=SEG.ACK><CTL=RST>
+
+        Return.
+-/
+
 /-- CLOSED state (§3.10.7.1): a segment that matches no connection ("If the
 state is CLOSED (i.e., TCB does not exist)"). An <RST> is discarded; any
 other segment is answered with the reset of `RstFormOk`, except a SYN the
-address rules of §3.9.2.3 silence (`Addressing.discardsSyn`). `reply` is
+address rules of §3.9.2.3 silence (`discardsSyn`). `reply` is
 the segment sent in response, if any. A SYN for which a host has no
 listening TCB to give, because none was opened or because it admits no more
 connections, is in this state: it matches no TCB. -/
-def ClosedOk (from_ : Addressing) (s : Segment) (reply : Option Segment) : Prop :=
-  if from_.discardsSyn s || s.header.flags.rst then reply = none
-  else ∃ r, reply = some r ∧ RstFormOk s r
+def ClosedOk (e : Arrival) (reply : Option Segment) : Prop :=
+  if discardsSyn e || e.segment.header.flags.rst then reply = none
+  else ∃ r, reply = some r ∧ RstFormOk e.segment r
 
 /-- What a listening socket does with an arriving segment (§3.10.7.2). -/
 inductive ListenOutcome where
@@ -1157,21 +2733,77 @@ inductive ListenOutcome where
   | opens
 deriving DecidableEq, Repr
 
+/- RFC 9293 §3.10.7.2, verbatim:
+
+  3.10.7.2.  LISTEN STATE
+
+     If the state is LISTEN, then
+
+        First, check for a RST:
+
+        -  An incoming RST segment could not be valid since it could not
+           have been sent in response to anything sent by this incarnation
+           of the connection.  An incoming RST should be ignored.  Return.
+
+        Second, check for an ACK:
+
+        -  Any acknowledgment is bad if it arrives on a connection still
+           in the LISTEN state.  An acceptable reset segment should be
+           formed for any arriving ACK-bearing segment.  The RST should be
+           formatted as follows:
+
+              <SEQ=SEG.ACK><CTL=RST>
+
+        -  Return.
+
+        Third, check for a SYN:
+
+        -  If the SYN bit is set, check the security.  If the security/
+           compartment on the incoming segment does not exactly match the
+           security/compartment in the TCB, then send a reset and return.
+
+              <SEQ=0><ACK=SEG.SEQ+SEG.LEN><CTL=RST,ACK>
+
+        -  Set RCV.NXT to SEG.SEQ+1, IRS is set to SEG.SEQ, and any other
+           control or text should be queued for processing later.  ISS
+           should be selected and a SYN segment sent of the form:
+
+              <SEQ=ISS><ACK=RCV.NXT><CTL=SYN,ACK>
+
+        -  SND.NXT is set to ISS+1 and SND.UNA to ISS.  The connection
+           state should be changed to SYN-RECEIVED.  Note that any other
+           incoming control or data (combined with SYN) will be processed
+           in the SYN-RECEIVED state, but processing of SYN and ACK should
+           not be repeated.  If the listen was not fully specified (i.e.,
+           the remote socket was not fully specified), then the
+           unspecified fields should be filled in now.
+
+        Fourth, other data or control:
+
+        -  This should not be reached.  Drop the segment and return.  Any
+           other control or data-bearing segment (not containing SYN) must
+           have an ACK and thus would have been discarded by the ACK
+           processing in the second step, unless it was first discarded by
+           RST checking in the first step.
+-/
+
 /-- LISTEN (§3.10.7.2): "An incoming RST should be ignored"; "An acceptable
 reset segment should be formed for any arriving ACK-bearing segment",
 `<SEQ=SEG.ACK><CTL=RST>`; a SYN opens a connection; anything else is dropped
 ("Drop the segment and return"). A SYN the address rules of §3.9.2.3
-silence is ignored before these checks (`Addressing.discardsSyn`). -/
-def ListenOk (from_ : Addressing) (s : Segment) : ListenOutcome → Prop
+silence is ignored before these checks (`discardsSyn`). -/
+def ListenOk (e : Arrival) : ListenOutcome → Prop
   | .ignore =>
-      from_.discardsSyn s = true ∨ s.header.flags.rst = true ∨
-      (s.header.flags.rst = false ∧ s.header.flags.ack = false ∧ s.header.flags.syn = false)
+      discardsSyn e = true ∨ e.segment.header.flags.rst = true ∨
+      (e.segment.header.flags.rst = false ∧ e.segment.header.flags.ack = false ∧
+        e.segment.header.flags.syn = false)
   | .reply r =>
-      from_.discardsSyn s = false ∧
-      s.header.flags.rst = false ∧ s.header.flags.ack = true ∧ RstFormOk s r
+      discardsSyn e = false ∧
+      e.segment.header.flags.rst = false ∧ e.segment.header.flags.ack = true ∧ RstFormOk e.segment r
   | .opens =>
-      from_.discardsSyn s = false ∧
-      s.header.flags.rst = false ∧ s.header.flags.ack = false ∧ s.header.flags.syn = true
+      discardsSyn e = false ∧
+      e.segment.header.flags.rst = false ∧ e.segment.header.flags.ack = false ∧
+        e.segment.header.flags.syn = true
 
 /-- A reply a received segment owes, sent as the next segment. -/
 inductive Reply where
@@ -1298,18 +2930,48 @@ structure Tx where
 
 /-- A segment that arrived at time `t` and that the receiver accepted as a
 segment (`Received net bytes (.accept seg)`; dropped or reset octets leave
-no entry): whether the IP header carried CE (RFC 3168 §5), and the
-receiver's decision. -/
+no entry): what IP handed up with it (`arrival`: the segment, IP's address
+verdicts, whether the IP header carried CE (RFC 3168 §5), the return route),
+and the receiver's decision. -/
 structure Rx where
   t : Nat
   bytes : Bytes
-  seg : Segment
-  ce : Bool
+  arrival : Arrival
   d : RxDecision
+
+/-- The segment the octets decode as. -/
+abbrev Rx.seg (x : Rx) : Segment := x.arrival.segment
+
+/-- The IP header carried the CE codepoint (RFC 3168 §5). -/
+abbrev Rx.ce (x : Rx) : Bool := x.arrival.ce
 
 /-- The segment's data and FIN were taken: in window, kept by PAWS, and
 processed. -/
 def Rx.taken (r : Rx) : Bool := r.d.verdict == .accept && r.d.action == .process
+
+/- RFC 9293 §3.10.8, verbatim:
+
+  3.10.8.  Timeouts
+
+     USER TIMEOUT
+
+     *  For any state if the user timeout expires, flush all queues,
+        signal the user "error: connection aborted due to user timeout" in
+        general and for any outstanding calls, delete the TCB, enter the
+        CLOSED state, and return.
+
+     RETRANSMISSION TIMEOUT
+
+     *  For any state if the retransmission timeout expires on a segment
+        in the retransmission queue, send the segment at the front of the
+        retransmission queue again, reinitialize the retransmission timer,
+        and return.
+
+     TIME-WAIT TIMEOUT
+
+     *  If the time-wait timeout expires on a connection, delete the TCB,
+        enter the CLOSED state, and return.
+-/
 
 /-- Why this side deleted the connection (RFC 9293 §3.10.5, §3.10.7.4,
 §3.10.8). -/
@@ -1493,6 +3155,111 @@ structure Agreed where
   pawsEnabled : Bool := true
 deriving DecidableEq, Repr
 
+/- RFC 7323 §2.2, verbatim:
+
+  This option is an offer, not a promise; both sides MUST send Window
+  Scale options in their <SYN> segments to enable window scaling in
+  either direction.  If window scaling is enabled, then the TCP that
+-/
+
+/- RFC 7323 §2.3, verbatim:
+
+  o  If a TCP receives a <SYN> segment containing a Window Scale
+     option, it SHOULD send its own Window Scale option in the
+     <SYN,ACK> segment.
+
+  o  The Window Scale option MUST be sent with shift.cnt = R, where R
+     is the value that the TCP would like to use for its receive
+     window.
+
+  o  Upon receiving a <SYN> segment with a Window Scale option
+     containing shift.cnt = S, a TCP MUST set Snd.Wind.Shift to S and
+     MUST set Rcv.Wind.Shift to R; otherwise, it MUST set both
+     Snd.Wind.Shift and Rcv.Wind.Shift to zero.
+-/
+
+/- RFC 7323 §3.2, verbatim:
+
+  A TCP MAY send the TSopt in an initial <SYN> segment (i.e., segment
+  containing a SYN bit and no ACK bit), and MAY send a TSopt in
+  <SYN,ACK> only if it received a TSopt in the initial <SYN> segment
+  for the connection.
+
+  Once TSopt has been successfully negotiated, that is both <SYN> and
+  <SYN,ACK> contain TSopt, the TSopt MUST be sent in every non-<RST>
+  segment for the duration of the connection, and SHOULD be sent in an
+-/
+
+/- RFC 9293 §3.7.1, verbatim:
+
+  3.7.1.  Maximum Segment Size Option
+
+     TCP endpoints MUST implement both sending and receiving the MSS
+     Option (MUST-14).
+
+     TCP implementations SHOULD send an MSS Option in every SYN segment
+     when its receive MSS differs from the default 536 for IPv4 or 1220
+     for IPv6 (SHLD-5), and MAY send it always (MAY-3).
+
+     If an MSS Option is not received at connection setup, TCP
+     implementations MUST assume a default send MSS of 536 (576 - 40) for
+     IPv4 or 1220 (1280 - 60) for IPv6 (MUST-15).
+
+     The maximum size of a segment that a TCP endpoint really sends, the
+     "effective send MSS", MUST be the smaller (MUST-16) of the send MSS
+     (that reflects the available reassembly buffer size at the remote
+     host, the EMTU_R [19]) and the largest transmission size permitted by
+     the IP layer (EMTU_S [19]):
+
+     Eff.snd.MSS = min(SendMSS+20, MMS_S) - TCPhdrsize - IPoptionsize
+
+     where:
+
+     *  SendMSS is the MSS value received from the remote host, or the
+        default 536 for IPv4 or 1220 for IPv6, if no MSS Option is
+        received.
+
+     *  MMS_S is the maximum size for a transport-layer message that TCP
+        may send.
+
+     *  TCPhdrsize is the size of the fixed TCP header and any options.
+        This is 20 in the (rare) case that no options are present but may
+        be larger if TCP Options are to be sent.  Note that some options
+        might not be included on all segments, but that for each segment
+        sent, the sender should adjust the data length accordingly, within
+        the Eff.snd.MSS.
+
+     *  IPoptionsize is the size of any IPv4 options or IPv6 extension
+        headers associated with a TCP connection.  Note that some options
+        or extension headers might not be included on all packets, but
+        that for each segment sent, the sender should adjust the data
+        length accordingly, within the Eff.snd.MSS.
+
+     The MSS value to be sent in an MSS Option should be equal to the
+     effective MTU minus the fixed IP and TCP headers.  By ignoring both
+     IP and TCP Options when calculating the value for the MSS Option, if
+     there are any IP or TCP Options to be sent in a packet, then the
+     sender must decrease the size of the TCP data accordingly.  RFC 6691
+     [43] discusses this in greater detail.
+
+     The MSS value to be sent in an MSS Option must be less than or equal
+     to:
+
+        MMS_R - 20
+
+     where MMS_R is the maximum size for a transport-layer message that
+     can be received (and reassembled at the IP layer) (MUST-67).  TCP
+     obtains MMS_R and MMS_S from the IP layer; see the generic call
+     GET_MAXSIZES in Section 3.4 of RFC 1122.  These are defined in terms
+     of their IP MTU equivalents, EMTU_R and EMTU_S [19].
+
+     When TCP is used in a situation where either the IP or TCP headers
+     are not fixed, the sender must reduce the amount of TCP data in any
+     given packet by the number of octets used by the IP and TCP options.
+     This has been a point of confusion historically, as explained in RFC
+     6691, Section 3.1.
+-/
+
 /-- The values the log allows.
 
 * SendMSS from the peer's SYN segment (MUST-14, MUST-15).
@@ -1597,18 +3364,60 @@ structure LocalConfig where
   challenge ACK of the second or fourth check may be withheld
   (`ChallengeOk`). -/
   ackThrottle : Bool := false
-  /-- IP's verdict that this side's address in `Network` is a broadcast
-  address of the interface (RFC 1122 §3.2.1.3). A directed broadcast address
-  takes the interface's knowledge, so IP supplies it. -/
-  localBroadcast : Bool := false
-  /-- IP's verdict that the remote address in `Network` is invalid as a
-  source address (RFC 1122 §3.2.1.3). -/
-  remoteSourceInvalid : Bool := false
 
-/-- The addresses of every segment arriving on the connection of `net`:
-each is addressed to this side's address and comes from the remote one. -/
-def LocalConfig.addressing (cfg : LocalConfig) (net : Network) : Addressing :=
-  { toGroup := net.localGroup || cfg.localBroadcast, sourceInvalid := cfg.remoteSourceInvalid }
+/- RFC 7323 §5.7, verbatim:
+
+  5.7.  IP Fragmentation
+
+     At high data rates, the protection against old segments provided by
+     PAWS can be circumvented by errors in IP fragment reassembly (see
+     [RFC4963]).  The only way to protect against incorrect IP fragment
+     reassembly is to not allow the segments to be fragmented.  This is
+     done by setting the Don't Fragment (DF) bit in the IP header.
+
+     Setting the DF bit implies the use of Path MTU Discovery as described
+     in [RFC1191], [RFC1981], and [RFC4821]; thus, any TCP implementation
+     that implements PAWS MUST also implement Path MTU Discovery.
+-/
+
+/- RFC 9293 §3.7.2, verbatim:
+
+  3.7.2.  Path MTU Discovery
+
+     A TCP implementation may be aware of the MTU on directly connected
+     links, but will rarely have insight about MTUs across an entire
+     network path.  For IPv4, RFC 1122 recommends an IP-layer default
+     effective MTU of less than or equal to 576 for destinations not
+     directly connected, and for IPv6 this would be 1280.  Using these
+     fixed values limits TCP connection performance and efficiency.
+     Instead, implementation of Path MTU Discovery (PMTUD) and
+     Packetization Layer Path MTU Discovery (PLPMTUD) is strongly
+     recommended in order for TCP to improve segmentation decisions.  Both
+     PMTUD and PLPMTUD help TCP choose segment sizes that avoid both on-
+     path (for IPv4) and source fragmentation (IPv4 and IPv6).
+
+     PMTUD for IPv4 [2] or IPv6 [14] is implemented in conjunction between
+     TCP, IP, and ICMP.  It relies both on avoiding source fragmentation
+     and setting the IPv4 DF (don't fragment) flag, the latter to inhibit
+     on-path fragmentation.  It relies on ICMP errors from routers along
+     the path whenever a segment is too large to traverse a link.  Several
+     adjustments to a TCP implementation with PMTUD are described in RFC
+     2923 in order to deal with problems experienced in practice [27].
+     PLPMTUD [31] is a Standards Track improvement to PMTUD that relaxes
+     the requirement for ICMP support across a path, and improves
+     performance in cases where ICMP is not consistently conveyed, but
+     still tries to avoid source fragmentation.  The mechanisms in all
+     four of these RFCs are recommended to be included in TCP
+     implementations.
+
+     The TCP MSS Option specifies an upper bound for the size of packets
+     that can be received (see [43]).  Hence, setting the value in the MSS
+     Option too small can impact the ability for PMTUD or PLPMTUD to find
+     a larger path MTU.  RFC 1191 discusses this implication of many older
+     TCP implementations setting the TCP MSS to 536 (corresponding to the
+     IPv4 576 byte default MTU) for non-local destinations, rather than
+     deriving it from the MTUs of connected interfaces as recommended.
+-/
 
 /-- The TCP size currently allowed by IP path discovery (RFC 7323 §5.7).
 Validated reductions lower the bound; a subsequently confirmed path limit
@@ -1619,6 +3428,21 @@ def pathLimit (cfg : LocalConfig) (p : List Event) : Nat :=
     | .pathMtuReduced _ n => min limit n
     | .pathMtuConfirmed _ n => min cfg.initialPathLimit n
     | _ => limit) cfg.initialPathLimit
+
+/- RFC 7323 §5.7, verbatim:
+
+  5.7.  IP Fragmentation
+
+     At high data rates, the protection against old segments provided by
+     PAWS can be circumvented by errors in IP fragment reassembly (see
+     [RFC4963]).  The only way to protect against incorrect IP fragment
+     reassembly is to not allow the segments to be fragmented.  This is
+     done by setting the Don't Fragment (DF) bit in the IP header.
+
+     Setting the DF bit implies the use of Path MTU Discovery as described
+     in [RFC1191], [RFC1981], and [RFC4821]; thus, any TCP implementation
+     that implements PAWS MUST also implement Path MTU Discovery.
+-/
 
 /-- RFC 7323 §5.7 requires PAWS to use path-MTU discovery and prevent IP
 fragmentation. The TCP must obey the current actual discovery result, and
@@ -1641,6 +3465,25 @@ def PathMtuSendOk (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Tx) : P
 /-- The ISN clock's rate: §3.4.1 "M is the 4 microsecond timer", 250 counts
 per ms. -/
 def isnCountsPerMs : Nat := 250
+
+/- RFC 9293 §3.4.1, verbatim:
+
+  TCP initial sequence numbers are generated from a number sequence
+  that monotonically increases until it wraps, known loosely as a
+  "clock".  This clock is a 32-bit counter that typically increments at
+  least once every roughly 4 microseconds, although it is neither
+  assumed to be realtime nor precise, and need not persist across
+  reboots.  The clock component is intended to ensure that with a
+  Maximum Segment Lifetime (MSL), generated ISNs will be unique since
+  it cycles approximately every 4.55 hours, which is much longer than
+  the MSL.  Please note that for modern networks that support high data
+  rates where the connection might start and quickly advance sequence
+  numbers to overlap within the MSL, it is recommended to implement the
+  Timestamp Option as mentioned later in Section 3.4.3.
+
+  A TCP implementation MUST use the above type of "clock" for clock-
+  driven selection of initial sequence numbers (MUST-8), and SHOULD
+-/
 
 /-- MUST-8, "MUST use the above type of 'clock'": "a number sequence that
 monotonically increases until it wraps", "a 32-bit counter that typically
@@ -1693,70 +3536,218 @@ theorem isnClockOk_exact (origin : Nat) : IsnClockOk (fun t => t * 250 + origin)
   simp only [isnCountsPerMs, counts]
   constructor <;> omega
 
-/-- §3.4.1: (localip, localport, remoteip, remoteport), the input of F() in
-the shared entropy spec's form. The `Network` names this side's address
-first (`src`), as in the segments it sends; addresses are the octets IP
-carries, most significant first. -/
-def isnInput (net : Network) (localPort remotePort : UInt16) : EntropySpec.SocketPair :=
-  match net with
-  | .ipv4 src dst =>
-    { localAddress := Wire.beBytes 4 src.toNat, localPort := localPort.toNat,
-      remoteAddress := Wire.beBytes 4 dst.toNat, remotePort := remotePort.toNat }
-  | .ipv6 src dst =>
-    { localAddress := Wire.beBytes 16 src.toNat, localPort := localPort.toNat,
-      remoteAddress := Wire.beBytes 16 dst.toNat, remotePort := remotePort.toNat }
+/- RFC 6528 §3, verbatim:
 
-/-- RFC 6528 section 3: F() is a pseudorandom function. The shared entropy
-    spec's `prf` is one when its generator is, so this spec fixes the
-    generator to ChaCha20 (`EntropySpec.Generator.chacha20`, the entropy
-    spec's default and core's stream). A generator left as a parameter would
-    admit a block function that ignores its seed, and then F() is
-    computable from the outside. -/
-abbrev isnGenerator : EntropySpec.Generator := EntropySpec.Generator.chacha20
+  3.  Proposed Initial Sequence Number Generation Algorithm
 
-/-- RFC 9293 section 3.4.1 (MUST-9) and RFC 6528 section 3: "F() MUST NOT be
-    computable from the outside", so its secretkey is not a value fixed in
-    advance but a secret draw. `E` is a supplied entropy model; this
-    predicate does not bind it to an implementation's entropy stream.
-    `seed` is the secret creation seed. In every state `E` reaches, `key`
-    is the 32 bytes of `seed`'s ChaCha20 keystream at the engine's
-    `Secret.isnKey` window, and that window shares no byte with any other
-    draw (`EntropySpec.Separate`). These are the key clauses of
-    `EntropySpec.IsnObligations` (`separate`, `iss_spec`) for
-    `isnGenerator`. -/
-def IsnKeyDrawn (E : EntropySpec.Engine) (seed key : EntropySpec.Seed) : Prop :=
-  EntropySpec.Separate isnGenerator E ∧
-    ∀ e, E.Reachable seed e → ∃ q, E.window e (.secret .isnKey) = some q ∧
-      key = EntropySpec.keyAt isnGenerator seed q
+     TCP SHOULD generate its Initial Sequence Numbers with the expression:
+
+        ISN = M + F(localip, localport, remoteip, remoteport, secretkey)
+
+     where M is the 4 microsecond timer, and F() is a pseudorandom
+     function (PRF) of the connection-id.  F() MUST NOT be computable from
+     the outside, or an attacker could still guess at sequence numbers
+     from the ISN used for some other connection.  The PRF could be
+     implemented as a cryptographic hash of the concatenation of the
+     connection-id and some secret data; MD5 [RFC1321] would be a good
+     choice for the hash function.
+
+     The result of F() is no more secure than the secret key.  If an
+     attacker is aware of which cryptographic hash function is being used
+     by the victim (which we should expect), and the attacker can obtain
+     enough material (i.e., ISNs selected by the victim), the attacker may
+     simply search the entire secret-key space to find matches.  To
+     protect against this, the secret key should be of a reasonable
+     length.  Key lengths of 128 bits should be adequate.  The secret key
+     can either be a true random number [RFC4086] or some per-host secret.
+     A possible mechanism for protecting the secret key would be to change
+     it on occasion.  For example, the secret key could be changed
+     whenever one of the following events occur:
+
+     o  The system is being bootstrapped (e.g., the secret key could be a
+        combination of some secret and the boot time of the machine).
+
+     o  Some predefined/random time has expired.
+
+     o  The secret key has been used sufficiently often that it should be
+        regarded as insecure at that point.
+
+     Note that changing the secret would change the ISN space used for
+     reincarnated connections, and thus could cause the 4.4BSD heuristics
+     to fail; to maintain safety, either dead connection state could be
+     kept or a quiet time observed for two maximum segment lifetimes
+     before such a change.
+
+     It should be noted that while there have been concerns about the
+     security properties of MD5 [RFC6151], the algorithm specified in this
+     document simply aims at reducing the chances of an off-path attacker
+     guessing the ISN of a new connection, and thus in our threat model it
+     is not worth the effort for an attacker to try to learn the secret
+     key.  Since MD5 is faster than other "stronger" alternatives, and is
+     used in virtually all existing implementations of this algorithm, we
+     consider that use of MD5 in the specified algorithm is acceptable.
+     However, implementations should consider the trade-offs involved in
+     using functions with stronger security properties, and employ them if
+     it is deemed appropriate.
+-/
+
+/- RFC 9293 §3.4.1, verbatim:
+
+  ISN = M + F(localip, localport, remoteip, remoteport, secretkey)
+
+  where M is the 4 microsecond timer, and F() is a pseudorandom
+  function (PRF) of the connection's identifying parameters ("localip,
+  localport, remoteip, remoteport") and a secret key ("secretkey")
+  (SHLD-1).  F() MUST NOT be computable from the outside (MUST-9), or
+-/
 
 /-- RFC 9293 section 3.4.1 and RFC 6528 section 3: in ISN = M + F(), M is
-    the timer and F() takes the secret key. The timer is the same for every
-    seed. Otherwise a timer origin that subtracts F() could make the wire
+    the timer and F() takes the secret key. `cfgOf secret` is this side's
+    configuration for the secret `secret`. The timer is the same for every
+    secret. Otherwise a timer origin that subtracts F() could make the wire
     ISN public while F() has the keyed form. -/
-def IsnClockIndependent (cfgOf : EntropySpec.Seed → LocalConfig) : Prop :=
-  ∀ seed₁ seed₂, (cfgOf seed₁).isnClock = (cfgOf seed₂).isnClock
+def IsnClockIndependent {Secret : Type} (cfgOf : Secret → LocalConfig) : Prop :=
+  ∀ secret₁ secret₂, (cfgOf secret₁).isnClock = (cfgOf secret₂).isnClock
 
-/-- RFC 9293 section 3.4.1 (MUST-9) and RFC 6528 section 3: `cfgOf seed` is
-    this side's configuration for secret creation seed `seed`.
-    `IsnClockIndependent` keeps its timer independent of the seed.
-    For every seed, F() (`isnOffset`) is the shared
-    entropy specification's keyed PRF of the socket pair
-    (`EntropySpec.isnHash` over `isnGenerator`) under the key the supplied
-    entropy model `E` drew from that seed (`IsnKeyDrawn`), as `EntropySpec.IsnObligations.iss_spec`
-    requires for every seed. So F() cannot be fixed in advance: a
-    configuration whose F() is the same for every seed fails (checked
-    below). Binding `E` to the implementation's stream remains open.
-    That an observer cannot compute F() also rests on two facts this
-    spec does not prove: ChaCha20 is a pseudorandom function (a published
-    cryptographic assumption), and the world keeps the seed from the
-    observer. -/
-def IsnKeyedOk (E : EntropySpec.Engine) (cfgOf : EntropySpec.Seed → LocalConfig) : Prop :=
-  IsnClockIndependent cfgOf ∧
-  ∀ seed, ∃ key : EntropySpec.Seed, IsnKeyDrawn E seed key ∧ ∀ net localPort remotePort,
-    (cfgOf seed).isnOffset net localPort remotePort =
-      EntropySpec.isnHash isnGenerator key (isnInput net localPort remotePort)
+/- RFC 9293 §3.4.1, verbatim:
+
+  ISN = M + F(localip, localport, remoteip, remoteport, secretkey)
+
+  where M is the 4 microsecond timer, and F() is a pseudorandom
+  function (PRF) of the connection's identifying parameters ("localip,
+  localport, remoteip, remoteport") and a secret key ("secretkey")
+  (SHLD-1).  F() MUST NOT be computable from the outside (MUST-9), or
+  an attacker could still guess at sequence numbers from the ISN used
+  for some other connection.  The PRF could be implemented as a
+  cryptographic hash of the concatenation of the TCP connection
+  parameters and some secret data.  For discussion of the selection of
+  a specific hash algorithm and management of the secret key data,
+  please see Section 3 of [42].
+-/
+
+/- RFC 6528 §3, verbatim:
+
+  3.  Proposed Initial Sequence Number Generation Algorithm
+
+     TCP SHOULD generate its Initial Sequence Numbers with the expression:
+
+        ISN = M + F(localip, localport, remoteip, remoteport, secretkey)
+
+     where M is the 4 microsecond timer, and F() is a pseudorandom
+     function (PRF) of the connection-id.  F() MUST NOT be computable from
+     the outside, or an attacker could still guess at sequence numbers
+     from the ISN used for some other connection.  The PRF could be
+     implemented as a cryptographic hash of the concatenation of the
+     connection-id and some secret data; MD5 [RFC1321] would be a good
+     choice for the hash function.
+
+     The result of F() is no more secure than the secret key.  If an
+     attacker is aware of which cryptographic hash function is being used
+     by the victim (which we should expect), and the attacker can obtain
+     enough material (i.e., ISNs selected by the victim), the attacker may
+     simply search the entire secret-key space to find matches.  To
+     protect against this, the secret key should be of a reasonable
+     length.  Key lengths of 128 bits should be adequate.  The secret key
+     can either be a true random number [RFC4086] or some per-host secret.
+     A possible mechanism for protecting the secret key would be to change
+     it on occasion.  For example, the secret key could be changed
+     whenever one of the following events occur:
+
+     o  The system is being bootstrapped (e.g., the secret key could be a
+        combination of some secret and the boot time of the machine).
+
+     o  Some predefined/random time has expired.
+
+     o  The secret key has been used sufficiently often that it should be
+        regarded as insecure at that point.
+
+     Note that changing the secret would change the ISN space used for
+     reincarnated connections, and thus could cause the 4.4BSD heuristics
+     to fail; to maintain safety, either dead connection state could be
+     kept or a quiet time observed for two maximum segment lifetimes
+     before such a change.
+
+     It should be noted that while there have been concerns about the
+     security properties of MD5 [RFC6151], the algorithm specified in this
+     document simply aims at reducing the chances of an off-path attacker
+     guessing the ISN of a new connection, and thus in our threat model it
+     is not worth the effort for an attacker to try to learn the secret
+     key.  Since MD5 is faster than other "stronger" alternatives, and is
+     used in virtually all existing implementations of this algorithm, we
+     consider that use of MD5 in the specified algorithm is acceptable.
+     However, implementations should consider the trade-offs involved in
+     using functions with stronger security properties, and employ them if
+     it is deemed appropriate.
+-/
+
+/- RFC 6528 §4, verbatim:
+
+  4.  Security Considerations
+
+     Good sequence numbers are not a replacement for cryptographic
+     authentication, such as that provided by IPsec [RFC4301] or the TCP
+     Authentication Option (TCP-AO) [RFC5925].  At best, they are a
+     palliative measure.
+
+     If random numbers are used as the sole source of the secret, they
+     MUST be chosen in accordance with the recommendations given in
+     [RFC4086].
+
+     A security consideration that should be made about the algorithm
+     proposed in this document is that it might allow an attacker to count
+     the number of systems behind a Network Address Translator (NAT)
+     [RFC3022].  Depending on the ISN generators implemented by each of
+     the systems behind the NAT, an attacker might be able to count the
+     number of systems behind a NAT by establishing a number of TCP
+     connections (using the public address of the NAT) and identifying the
+     number of different sequence number "spaces".  [Gont2009] discusses
+     how this and other information leakages at NATs could be mitigated.
+
+     An eavesdropper who can observe the initial messages for a connection
+     can determine its sequence number state, and may still be able to
+     launch sequence number guessing attacks by impersonating that
+     connection.  However, such an eavesdropper can also hijack existing
+     connections [Joncheray1995], so the incremental threat is not that
+     high.  Still, since the offset between a fake connection and a given
+     real connection will be more or less constant for the lifetime of the
+     secret, it is important to ensure that attackers can never capture
+
+     such packets.  Typical attacks that could disclose them include both
+     eavesdropping and the variety of routing attacks discussed in
+     [Bellovin1989].
+
+     Off-path attacks against TCP connections require the attacker to
+     guess or know the four-tuple (localip, localport, remoteip,
+     remoteport) that identifies the target connection.  TCP port number
+     randomization [RFC6056] reduces the chances of an attacker of
+     guessing such a four-tuple by obfuscating the selection of TCP
+     ephemeral ports, therefore contributing to the mitigation of such
+     attacks.  [RFC6056] provides advice on the selection of TCP ephemeral
+     ports, such that the overall protection of TCP connections against
+     off-path attacks is improved.
+
+     [CPNI-TCP] contains a discussion of all the currently known attacks
+     that require an attacker to know or be able to guess the TCP sequence
+     numbers in use by the target connection.
+-/
+
+/-- RFC 9293 section 3.4.1 (MUST-9) and RFC 6528 section 3: `cfgOf secret`
+    is this side's configuration for the secret `secret`, and F() is its
+    `isnOffset`. "F() MUST NOT be computable from the outside": F() is not
+    the same for every secret, so it is not fixed in advance; and the timer
+    M is the same for every secret (`IsnClockIndependent`), so it cannot
+    cancel F(). Which pseudorandom function F() is, and which secret, are
+    this side's choice (RFC 6528 section 3). -/
+def IsnKeyedOk {Secret : Type} (cfgOf : Secret → LocalConfig) : Prop :=
+  IsnClockIndependent cfgOf ∧ ∃ secret₁ secret₂, (cfgOf secret₁).isnOffset ≠ (cfgOf secret₂).isnOffset
 
 /-! ## Values computed from the log -/
+
+/- RFC 7323 §2.4, verbatim:
+
+  1)  The receiver MUST honor, as in window, any segment that would
+      have been in window for any <ACK> sent by the receiver.
+-/
 
 /-- Unconsumed (ACK field, window in octets) of <ACK>s this side sent: the window
 field shifted by the Rcv.Wind.Shift in force, unscaled in a SYN segment
@@ -1775,6 +3766,25 @@ def sentAcks (a : Agreed) (tr : List Event) : List (UInt32 × Nat) :=
       if (peerSyn pe.1).isSome then windows.filterMap (remainingWindow r.d.rcvNxt)
       else windows
     | _ => windows) []
+
+/- RFC 7323 §4.3, verbatim:
+
+  (1)  The connection state is augmented with two 32-bit slots:
+
+       TS.Recent holds a timestamp to be echoed in TSecr whenever a
+       segment is sent, and Last.ACK.sent holds the ACK field from the
+       last segment sent.  Last.ACK.sent will equal RCV.NXT except when
+       <ACK>s have been delayed.
+
+  (2)  If:
+
+           SEG.TSval >= TS.Recent and SEG.SEQ <= Last.ACK.sent
+
+       then SEG.TSval is copied to TS.Recent; otherwise, it is ignored.
+
+  (3)  When a TSopt is sent, its TSecr field is set to the current
+       TS.Recent value.
+-/
 
 /-- Last.ACK.sent: "the ACK field from the last segment sent" (RFC 7323 §4.3
 rule 1), if one carried ACK. -/
@@ -1804,13 +3814,48 @@ deriving DecidableEq, Repr
 
 def SndState.init : SndState := { iss := none, nxt := 0, una := 0, wnd := none, maxWnd := 0 }
 
+/- RFC 9293 §3.8.4, verbatim:
+
+  To confirm that an idle connection is still active, these
+  implementations send a probe segment designed to elicit a response
+  from the TCP peer.  Such a segment generally contains SEG.SEQ =
+  SND.NXT-1 and may or may not contain one garbage octet of data.  If
+-/
+
 /-- RFC 9293 §3.8.4: a keep-alive probes the preceding sequence position
     with zero or one garbage octet. It cannot extend or rewrite the stream.
-    Idle scheduling and queued application data are engine obligations. -/
+    Idle scheduling is `KeepAliveOk` (`TcpProtoSpec.Endpoint`). -/
 def keepAliveForm (st : SndState) (s : Segment) : Bool :=
   st.synAcked && st.una == st.nxt && s.header.flags.ack &&
     !s.header.flags.syn && !s.header.flags.fin && !s.header.flags.rst &&
     s.header.seq == st.nxt - 1 && decide (s.data.length ≤ 1)
+
+/- RFC 9293 §3.10.7.4, verbatim:
+
+  +  If SND.UNA < SEG.ACK =< SND.NXT, then set SND.UNA <-
+     SEG.ACK.  Any segments on the retransmission queue that
+     are thereby entirely acknowledged are removed.  Users
+     should receive positive acknowledgments for buffers that
+     have been SENT and fully acknowledged (i.e., SEND buffer
+     should be returned with "ok" response).  If the ACK is a
+     duplicate (SEG.ACK =< SND.UNA), it can be ignored.  If
+     the ACK acks something not yet sent (SEG.ACK > SND.NXT),
+     then send an ACK, drop the segment, and return.
+
+  +  If SND.UNA =< SEG.ACK =< SND.NXT, the send window should
+     be updated.  If (SND.WL1 < SEG.SEQ or (SND.WL1 = SEG.SEQ
+     and SND.WL2 =< SEG.ACK)), set SND.WND <- SEG.WND, set
+     SND.WL1 <- SEG.SEQ, and set SND.WL2 <- SEG.ACK.
+-/
+
+/- RFC 9293 §3.10.7.3, verbatim:
+
+  -  If the SYN bit is on and the security/compartment is
+     acceptable, then RCV.NXT is set to SEG.SEQ+1, IRS is set to
+     SEG.SEQ.  SND.UNA should be advanced to equal SEG.ACK (if there
+     is an ACK), and any segments on the retransmission queue that
+     are thereby acknowledged should be removed.
+-/
 
 /-- One log entry's effect on the send variables.
 
@@ -1855,6 +3900,23 @@ def sndStep (a : Agreed) (st : SndState) (pe : List Event × Event) : SndState :
 def sndState (a : Agreed) (tr : List Event) : SndState :=
   (withPrefix tr).foldl (sndStep a) SndState.init
 
+/- RFC 7323 §4.1, verbatim:
+
+  RTTM Rule: A TSecr value received in a segment MAY be used to update
+             the averaged RTT measurement only if the segment advances
+             the left edge of the send window, i.e., SND.UNA is
+             increased.
+-/
+
+/- RFC 7323 §5.2, verbatim:
+
+  option SHOULD be included in the <RST>.  When an <RST> segment is
+  received, it MUST NOT be subjected to the PAWS check by verifying an
+  acceptable value in SEG.TSval, and information from the Timestamps
+  option MUST NOT be used to update connection state information.
+  SEG.TSecr MAY be used to provide stricter <RST> acceptance checks.
+-/
+
 /-- RFC 7323 §4.1 RTTM rule: a received TSecr may update the averaged RTT
 only when this segment advances SND.UNA. The sample is the current timestamp
 clock minus the echoed timestamp, in the same modular clock space. ACK must
@@ -1869,6 +3931,30 @@ def RttmOk (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx) : Prop :=
     x.seg.header.flags.rst = false ∧ tsOkNow a (p ++ [.received x]) = true ∧
     lt32 (sndState a p).una (sndState a (p ++ [.received x])).una = true ∧
     ∃ q ∈ x.seg.tsValues, x.d.tsVal = some q.1 ∧ sample = cfg.clock.value x.t - q.2
+
+/- RFC 9293 §3.8.6, verbatim:
+
+  A TCP receiver SHOULD NOT shrink the window, i.e., move the right
+  window edge to the left (SHLD-14).  However, a sending TCP peer MUST
+  be robust against window shrinking, which may cause the "usable
+  window" (see Section 3.8.6.2.1) to become negative (MUST-34).
+
+  If this happens, the sender SHOULD NOT send new data (SHLD-15), but
+  SHOULD retransmit normally the old unacknowledged data between
+  SND.UNA and SND.UNA+SND.WND (SHLD-16).  The sender MAY also
+  retransmit old data beyond SND.UNA+SND.WND (MAY-7), but SHOULD NOT
+  time out the connection if data beyond the right window edge is not
+  acknowledged (SHLD-17).  If the window shrinks to zero, the TCP
+  implementation MUST probe it in the standard way (described below)
+  (MUST-35).
+-/
+
+/- RFC 9293 §3.8.6.2.1, verbatim:
+
+  The "usable window" is:
+
+     U = SND.UNA + SND.WND - SND.NXT
+-/
 
 /-- SND.UNA and SND.WND: the base and size of the send window (RFC 7323
 §2.4 rules 3 and 5, "the window announced by the most recent <ACK>", kept
@@ -1901,6 +3987,49 @@ inductive Phase where
   | synchronized
 deriving DecidableEq, Repr
 
+/- RFC 9293 §3.3.2, verbatim:
+
+  LISTEN -  represents waiting for a connection request from any remote
+     TCP peer and port.
+
+  SYN-SENT -  represents waiting for a matching connection request
+     after having sent a connection request.
+
+  SYN-RECEIVED -  represents waiting for a confirming connection
+     request acknowledgment after having both received and sent a
+     connection request.
+
+  ESTABLISHED -  represents an open connection, data received can be
+     delivered to the user.  The normal state for the data transfer
+     phase of the connection.
+
+  FIN-WAIT-1 -  represents waiting for a connection termination request
+     from the remote TCP peer, or an acknowledgment of the connection
+     termination request previously sent.
+
+  FIN-WAIT-2 -  represents waiting for a connection termination request
+     from the remote TCP peer.
+
+  CLOSE-WAIT -  represents waiting for a connection termination request
+     from the local user.
+
+  CLOSING -  represents waiting for a connection termination request
+     acknowledgment from the remote TCP peer.
+
+  LAST-ACK -  represents waiting for an acknowledgment of the
+     connection termination request previously sent to the remote TCP
+     peer (this termination request sent to the remote TCP peer already
+     included an acknowledgment of the termination request sent from
+     the remote TCP peer).
+
+  TIME-WAIT -  represents waiting for enough time to pass to be sure
+     the remote TCP peer received the acknowledgment of its connection
+     termination request and to avoid new connections being impacted by
+     delayed segments from previous connections.
+
+  CLOSED -  represents no connection state at all.
+-/
+
 def phase (a : Agreed) (tr : List Event) : Phase :=
   if established a tr then .synchronized
   else if (peerSyn tr).isSome then .synReceived
@@ -1932,6 +4061,21 @@ def consumePositions : Nat → UInt32 → List UInt32 → UInt32
   | fuel + 1, n, qs =>
       if qs.contains n then consumePositions fuel (n + 1) qs else n
 
+/- RFC 7323 §2.4, verbatim:
+
+  1)  The receiver MUST honor, as in window, any segment that would
+      have been in window for any <ACK> sent by the receiver.
+-/
+
+/- RFC 9293 §3.10.7.4, verbatim:
+
+  o  Segments are processed in sequence.  Initial tests on
+     arrival are used to discard old duplicates, but further
+     processing is done in SEG.SEQ order.  If a segment's
+     contents straddle the boundary between old and new, only the
+     new parts are processed.
+-/
+
 /-- Trim sequence positions to the current receive window or the still
 unconsumed part of an earlier advertised window (RFC 9293 §3.10.7.4 first
 step; RFC 7323 §2.4 rule 1). -/
@@ -1942,6 +4086,58 @@ def receivePositions (a : Agreed) (p : List Event) (r : Rx) : List UInt32 :=
       else le32 r.d.rcvNxt y &&
         (inRange32 r.d.rcvNxt r.d.rcvWnd y ||
           (sentAcks a p).any (fun w => inRange32 w.1 w.2 y))
+
+/- RFC 9293 §3.10.7.4, verbatim:
+
+  Seventh, process the segment text:
+
+  -  ESTABLISHED STATE
+
+  -  FIN-WAIT-1 STATE
+
+  -  FIN-WAIT-2 STATE
+
+     o  Once in the ESTABLISHED state, it is possible to deliver
+        segment data to user RECEIVE buffers.  Data from segments
+        can be moved into buffers until either the buffer is full or
+        the segment is empty.  If the segment empties and carries a
+        PUSH flag, then the user is informed, when the buffer is
+        returned, that a PUSH has been received.
+
+     o  When the TCP endpoint takes responsibility for delivering
+        the data to the user, it must also acknowledge the receipt
+        of the data.
+
+     o  Once the TCP endpoint takes responsibility for the data, it
+        advances RCV.NXT over the data accepted, and adjusts RCV.WND
+        as appropriate to the current buffer availability.  The
+        total of RCV.NXT and RCV.WND should not be reduced.
+
+     o  A TCP implementation MAY send an ACK segment acknowledging
+        RCV.NXT when a valid segment arrives that is in the window
+        but not at the left window edge (MAY-13).
+
+     o  Please note the window management suggestions in
+        Section 3.8.
+
+     o  Send an acknowledgment of the form:
+
+        <SEQ=SND.NXT><ACK=RCV.NXT><CTL=ACK>
+
+     o  This acknowledgment should be piggybacked on a segment being
+        transmitted if possible without incurring undue delay.
+
+  -  CLOSE-WAIT STATE
+
+  -  CLOSING STATE
+
+  -  LAST-ACK STATE
+
+  -  TIME-WAIT STATE
+
+     o  This should not occur since a FIN has been received from the
+        remote side.  Ignore the segment text.
+-/
 
 /-- The receive state before optional out-of-order discarding. Data on a
 passive SYN remains queued until the handshake completes; in-order data
@@ -1982,6 +4178,22 @@ def receiveStep (a : Agreed) (st : Option ReceiveState) (pe : List Event × Even
 (RFC 9293 §3.10.7.4; RFC 7323 §5.3). -/
 def receiveState (a : Agreed) (p : List Event) : Option ReceiveState :=
   (withPrefix p).foldl (receiveStep a) none
+
+/- RFC 9293 §3.10.7.4, verbatim:
+
+  if the segment then begins at RCV.NXT.  Segments with higher
+  beginning sequence numbers SHOULD be held for later
+  processing (SHLD-31).
+-/
+
+/- RFC 2018 §8, verbatim:
+
+  Note that the data receiver is permitted to discard data in its queue
+  that has not been acknowledged to the data sender, even if the data
+  has already been reported in a SACK option.  Such discarding of
+  SACKed packets is discouraged, but may be used if the receiver runs
+  out of buffer space.
+-/
 
 /-- Queue choices cannot invent bytes, retain consumed positions, or undo
 the mandatory in-order advance (RFC 9293 §3.10.7.4; RFC 2018 §8). -/
@@ -2030,19 +4242,56 @@ def activeClose (a : Agreed) (tr : List Event) : Bool :=
   | some pe => (peerFinSeq a pe.1).isNone
   | none => false
 
+/- RFC 9293 §3.3.2, verbatim:
+
+  TIME-WAIT -  represents waiting for enough time to pass to be sure
+     the remote TCP peer received the acknowledgment of its connection
+     termination request and to avoid new connections being impacted by
+     delayed segments from previous connections.
+-/
+
 /-- TIME-WAIT: closed first, this side's FIN acknowledged, the peer's FIN
 taken (§3.10.7.4 fifth and eighth checks). -/
 def timeWait (a : Agreed) (tr : List Event) : Bool :=
   activeClose a tr && ourFinAcked a tr && (peerFinSeq a tr).isSome
+
+/- RFC 9293 §3.3.2, verbatim:
+
+  CLOSING -  represents waiting for a connection termination request
+     acknowledgment from the remote TCP peer.
+-/
 
 /-- CLOSING: closed first, the peer's FIN taken, this side's FIN not yet
 acknowledged. -/
 def closing (a : Agreed) (tr : List Event) : Bool :=
   activeClose a tr && (peerFinSeq a tr).isSome && !ourFinAcked a tr
 
+/- RFC 9293 §3.3.2, verbatim:
+
+  LAST-ACK -  represents waiting for an acknowledgment of the
+     connection termination request previously sent to the remote TCP
+     peer (this termination request sent to the remote TCP peer already
+     included an acknowledgment of the termination request sent from
+     the remote TCP peer).
+-/
+
 /-- LAST-ACK: the peer's FIN taken first, then this side's FIN sent. -/
 def lastAck (a : Agreed) (tr : List Event) : Bool :=
   !activeClose a tr && (ourFinSeq tr).isSome && (peerFinSeq a tr).isSome
+
+/- RFC 9293 §3.10.7.4, verbatim:
+
+     +  The only thing that can arrive in this state is an
+        acknowledgment of our FIN.  If our FIN is now
+        acknowledged, delete the TCB, enter the CLOSED state, and
+        return.
+
+  o  TIME-WAIT STATE
+
+     +  The only thing that can arrive in this state is a
+        retransmission of the remote FIN.  Acknowledge it, and
+        restart the 2 MSL timeout.
+-/
 
 /-- A segment arriving in TIME-WAIT, after the log `p`, restarts the 2 MSL
 timer (§3.10.7.4).
@@ -2062,6 +4311,12 @@ def restartsTimeWait (a : Agreed) (p : List Event) (r : Rx) : Bool :=
   (r.d.action == .process ||
     (r.d.action == .replyAck && !r.seg.header.flags.syn && r.d.verdict != .rejectSendAck &&
       peerFinSeq a p == some (finSeqOf r.seg)))
+
+/- RFC 9293 §3.6.1, verbatim:
+
+  When a connection is closed actively, it MUST linger in the TIME-WAIT
+  state for a time 2xMSL (Maximum Segment Lifetime) (MUST-13).
+-/
 
 /-- When the time-wait timer was last started: on entering TIME-WAIT, and
 again on each arriving FIN, the retransmission of the peer's FIN included
@@ -2087,6 +4342,13 @@ structure SentOctet where
   /-- End of the segment retaining this byte. A partial ACK does not
   require repackaging the retransmission queue (RFC 9293 §3.8). -/
   keepUntil : UInt32
+
+/- RFC 2018 §8, verbatim:
+
+  Since the data receiver may later discard data reported in a SACK
+  option, the sender MUST NOT discard data before it is acknowledged by
+  the Acknowledgment Number field in the TCP header.
+-/
 
 /-- Outstanding data, updated from sends and advancing ACKs. The original
 window test covers the whole segment (RFC 7323 §2.4 rule 4). -/
@@ -2125,15 +4387,101 @@ def sentBefore (a : Agreed) (tr : List Event) (y : UInt32) : Bool :=
 def sendCount (a : Agreed) (tr : List Event) (y : UInt32) : Nat :=
   ((sentOctets a tr).find? (fun h => h.seq == y)).map (·.count) |>.getD 0
 
+/- RFC 7323 §2.4, verbatim:
+
+  4)  On first retransmission, or if the sequence number is out of
+      window by less than 2^Rcv.Wind.Shift, then do normal
+      retransmission(s) without regard to the receiver window as long
+      as the original segment was in window when it was sent.
+-/
+
 /-- The original segment was wholly in window (RFC 7323 §2.4 rule 4). -/
 def OrigInWindow (a : Agreed) (tr : List Event) (y : UInt32) : Prop :=
   ∃ h ∈ sentOctets a tr, h.seq = y ∧ h.originalInWindow = true
+
+/- RFC 7323 §2.4, verbatim:
+
+  3)  The initial transmission MUST be within the window announced by
+      the most recent <ACK>.
+-/
+
+/- RFC 3168 §6.1.5, verbatim:
+
+  This document specifies ECN-capable TCP implementations MUST NOT set
+  either ECT codepoint (ECT(0) or ECT(1)) in the IP header for
+  retransmitted data packets, and that the TCP data receiver SHOULD
+  ignore the ECN field on arriving data packets that are outside of the
+  receiver's current window.  This is for greater security against
+  denial-of-service attacks, as well as for robustness of the ECN
+  congestion indication with packets that are dropped later in the
+  network.
+
+  First, we note that if the TCP sender were to set an ECT codepoint on
+  a retransmitted packet, then if an unnecessarily-retransmitted packet
+  was later dropped in the network, the end nodes would never receive
+  the indication of congestion from the router setting the CE
+  codepoint.  Thus, setting an ECT codepoint on retransmitted data
+  packets is not consistent with the robust delivery of the congestion
+  indication even for packets that are later dropped in the network.
+
+  In addition, an attacker capable of spoofing the IP source address of
+  the TCP sender could send data packets with arbitrary sequence
+  numbers, with the CE codepoint set in the IP header.  On receiving
+  this spoofed data packet, the TCP data receiver would determine that
+  the data does not lie in the current receive window, and return a
+  duplicate acknowledgement.  We define an out-of-window packet at the
+  TCP data receiver as a data packet that lies outside the receiver's
+  current window.  On receiving an out-of-window packet, the TCP data
+  receiver has to decide whether or not to treat the CE codepoint in
+  the packet header as a valid indication of congestion, and therefore
+  whether to return ECN-Echo indications to the TCP data sender.  If
+  the TCP data receiver ignored the CE codepoint in an out-of-window
+  packet, then the TCP data sender would not receive this possibly-
+  legitimate indication of congestion from the network, resulting in a
+  violation of end-to-end congestion control.  On the other hand, if
+  the TCP data receiver honors the CE indication in the out-of-window
+  packet, and reports the indication of congestion to the TCP data
+  sender, then the malicious node that created the spoofed, out-of-
+  window packet has successfully "attacked" the TCP connection by
+  forcing the data sender to unnecessarily reduce (halve) its
+  congestion window.  To prevent such a denial-of-service attack, we
+  specify that a legitimate TCP data sender MUST NOT set an ECT
+  codepoint on retransmitted data packets, and that the TCP data
+  receiver SHOULD ignore the CE codepoint on out-of-window packets.
+
+  One drawback of not setting ECT(0) or ECT(1) on retransmitted packets
+  is that it denies ECN protection for retransmitted packets.  However,
+-/
 
 /-- An initial transmission in the current sequence cycle
 (RFC 7323 §2.4 rule 3; RFC 3168 §6.1.2). -/
 def newData (a : Agreed) (tr : List Event) (s : Segment) : Bool :=
   !s.header.flags.rst && !keepAliveForm (sndState a tr) s &&
   (List.range s.data.length).any fun i => !sentBefore a tr (s.firstDataSeq + UInt32.ofNat i)
+
+/- RFC 9293 §3.8.6.1, verbatim:
+
+  The sending TCP peer must regularly transmit at least one octet of
+  new data (if available), or retransmit to the receiving TCP peer even
+  if the send window is zero, in order to "probe" the window.  This
+  retransmission is essential to guarantee that when either TCP peer
+  has a zero window the reopening of the window will be reliably
+  reported to the other.  This is referred to as Zero-Window Probing
+  (ZWP) in other documents.
+
+  Probing of zero (offered) windows MUST be supported (MUST-36).
+-/
+
+/- RFC 3168 §6.1.6, verbatim:
+
+  When the TCP data receiver advertises a zero window, the TCP data
+  sender sends window probes to determine if the receiver's window has
+  increased.  Window probe packets do not contain any user data except
+  for the sequence number, which is a byte.  If a window probe packet
+  is dropped in the network, this loss is not detected by the receiver.
+  Therefore, the TCP data sender MUST NOT set either an ECT codepoint
+  or the CWR bit on window probe packets.
+-/
 
 /-- A window probe (RFC 9293 §3.8.6.1, RFC 3168 §6.1.6): data sent while the
 peer's window is zero. -/
@@ -2142,6 +4490,15 @@ def isProbe (a : Agreed) (tr : List Event) (s : Segment) : Bool :=
   match peerAckWindow a tr with
   | some (_, w) => w == 0
   | none => false
+
+/- RFC 9293 §3.1, verbatim:
+
+  Acknowledgment Number:  32 bits
+
+    If the ACK control bit is set, this field contains the value of the
+    next sequence number the sender of the segment is expecting to
+    receive.  Once a connection is established, this is always sent.
+-/
 
 /-- The ACK field and receive decisions carry the actual next expected
 sequence position, not an arbitrary covered prefix (RFC 9293 §3.1,
@@ -2174,6 +4531,16 @@ def lastRxTsVals (tr : List Event) : List UInt32 :=
 
 /-! ### The timestamp state over the log -/
 
+/- RFC 7323 §5.2, verbatim:
+
+  TSval timestamps sent on <SYN> and <SYN,ACK> segments are used to
+  initialize PAWS.  PAWS protects against old duplicate non-<SYN>
+  segments and duplicate <SYN> segments received while there is a
+  synchronized connection.  Duplicate <SYN> and <SYN,ACK> segments
+  received when there is no connection will be discarded by the normal
+  3-way handshake and sequence number checks of TCP.
+-/
+
 /-- TS.Recent at the end of the handshake (RFC 7323 §5.2: "TSval timestamps
 sent on <SYN> and <SYN,ACK> segments are used to initialize PAWS"; Appendix
 D: on the peer's <SYN> or <SYN,ACK> "save SEG.TSval in the variable
@@ -2182,6 +4549,99 @@ def tsInitFrom (x : Rx) : Option TsConn :=
   x.d.tsVal.map fun v =>
     { st := { tsRecent := v, tsRecentValid := true, lastAckSent := x.seg.header.seq + 1 },
       lastSegmentMs := x.t, lastRecordMs := x.t }
+
+/- RFC 7323 §5.3, verbatim:
+
+  5.3.  Basic PAWS Algorithm
+
+     If the PAWS algorithm is used, the following processing MUST be
+     performed on all incoming segments for a synchronized connection.
+     Also, PAWS processing MUST take precedence over the regular TCP
+     acceptability check (Section 3.3 in [RFC0793]), which is performed
+     after verification of the received Timestamps option:
+
+     R1)  If there is a Timestamps option in the arriving segment,
+          SEG.TSval < TS.Recent, TS.Recent is valid (see later
+          discussion), and if the RST bit is not set, then treat the
+          arriving segment as not acceptable:
+
+             Send an acknowledgment in reply as specified in Section 3.9
+             of [RFC0793], page 69, and drop the segment.
+
+             Note: it is necessary to send an <ACK> segment in order to
+             retain TCP's mechanisms for detecting and recovering from
+             half-open connections.  For an example, see Figure 10 of
+             [RFC0793].
+
+     R2)  If the segment is outside the window, reject it (normal TCP
+          processing).
+
+     R3)  If an arriving segment satisfies SEG.TSval >= TS.Recent and
+          SEG.SEQ <= Last.ACK.sent (see Section 4.3), then record its
+          timestamp in TS.Recent.
+
+     R4)  If an arriving segment is in sequence (i.e., at the left window
+          edge), then accept it normally.
+
+     R5)  Otherwise, treat the segment as a normal in-window,
+          out-of-sequence TCP segment (e.g., queue it for later delivery
+          to the user).
+
+     Steps R2, R4, and R5 are the normal TCP processing steps specified by
+     [RFC0793].
+
+     It is important to note that the timestamp MUST be checked only when
+     a segment first arrives at the receiver, regardless of whether it is
+     in sequence or it must be queued for later delivery.
+
+     Consider the following example.
+
+        Suppose the segment sequence: A.1, B.1, C.1, ..., Z.1 has been
+        sent, where the letter indicates the sequence number and the digit
+        represents the timestamp.  Suppose also that segment B.1 has been
+        lost.  The timestamp in TS.Recent is 1 (from A.1), so C.1, ...,
+        Z.1 are considered acceptable and are queued.  When B is
+        retransmitted as segment B.2 (using the latest timestamp), it
+        fills the hole and causes all the segments through Z to be
+        acknowledged and passed to the user.  The timestamps of the queued
+        segments are *not* inspected again at this time, since they have
+        already been accepted.  When B.2 is accepted, TS.Recent is set to
+        2.
+
+     This rule allows reasonable performance under loss.  A full window of
+     data is in transit at all times, and after a loss a full window less
+     one segment will show up out of sequence to be queued at the receiver
+     (e.g., up to ~2^30 bytes of data); the Timestamps option must not
+     result in discarding this data.
+
+     In certain unlikely circumstances, the algorithm of rules R1-R5 could
+     lead to discarding some segments unnecessarily, as shown in the
+     following example:
+
+        Suppose again that segments: A.1, B.1, C.1, ..., Z.1 have been
+        sent in sequence and that segment B.1 has been lost.  Furthermore,
+        suppose delivery of some of C.1, ... Z.1 is delayed until *after*
+        the retransmission B.2 arrives at the receiver.  These delayed
+        segments will be discarded unnecessarily when they do arrive,
+        since their timestamps are now out of date.
+
+     This case is very unlikely to occur.  If the retransmission was
+     triggered by a timeout, some of the segments C.1, ... Z.1 must have
+     been delayed longer than the RTO time.  This is presumably an
+     unlikely event, or there would be many spurious timeouts and
+     retransmissions.  If B's retransmission was triggered by the "Fast
+     Retransmit" algorithm, i.e., by duplicate <ACK>s, then the queued
+     segments that caused these <ACK>s must have been received already.
+
+     Even if a segment were delayed past the RTO, the Fast Retransmit
+     mechanism [Jacobson90c] will cause the delayed segments to be
+     retransmitted at the same time as B.2, avoiding an extra RTT and,
+     therefore, causing a very small performance penalty.
+
+     We know of no case with a significant probability of occurrence in
+     which timestamps will cause performance degradation by unnecessarily
+     discarding segments.
+-/
 
 /-- What an arriving segment does to the timestamp state `c` after the log
 `p`, and the verdict.
@@ -2236,6 +4696,45 @@ segments that actually arrived, by the handshake and by R3. -/
 def tsState (a : Agreed) (tr : List Event) : Option TsConn :=
   (withPrefix tr).foldl (tsStep a) none
 
+/- RFC 7323 §5.5, verbatim:
+
+  5.5.  Outdated Timestamps
+
+     If a connection remains idle long enough for the timestamp clock of
+     the other TCP to wrap its sign bit, then the value saved in TS.Recent
+     will become too old; as a result, the PAWS mechanism will cause all
+     subsequent segments to be rejected, freezing the connection (until
+     the timestamp clock wraps its sign bit again).
+
+     With the chosen range of timestamp clock frequencies (1 sec to 1 ms),
+     the time to wrap the sign bit will be between 24.8 days and 24800
+     days.  A TCP connection that is idle for more than 24 days and then
+     comes to life is exceedingly unusual.  However, it is undesirable in
+     principle to place any limitation on TCP connection lifetimes.
+
+     We therefore require that an implementation of PAWS include a
+     mechanism to "invalidate" the TS.Recent value when a connection is
+     idle for more than 24 days.  (An alternative solution to the problem
+     of outdated timestamps would be to send keep-alive segments at a very
+     low rate, but still more often than the wrap-around time for
+     timestamps, e.g., once a day.  This would impose negligible overhead.
+     However, the TCP specification has never included keep-alives, so the
+     solution based upon invalidation was chosen.)
+
+     Note that a TCP does not know the frequency, and therefore the wrap-
+     around time, of the other TCP, so it must assume the worst.  The
+     validity of TS.Recent needs to be checked only if the basic PAWS
+     timestamp check fails, i.e., only if SEG.TSval < TS.Recent.  If
+     TS.Recent is found to be invalid, then the segment is accepted,
+     regardless of the failure of the timestamp check, and rule R3 updates
+     TS.Recent with the TSval from the new segment.
+
+     To detect how long the connection has been idle, the TCP MAY update a
+     clock or timestamp value associated with the connection whenever
+     TS.Recent is updated, for example.  The details will be
+     implementation dependent.
+-/
+
 /-- The invalidation choice (RFC 7323 §5.5), bounded on both sides:
 
 * when the timestamp check fails, it MUST happen if the connection has
@@ -2260,6 +4759,19 @@ def InvalidateOk (a : Agreed) (p : List Event) (x : Rx) : Prop :=
     else x.d.invalidate = false
   | none => x.d.invalidate = false
 
+/- RFC 7323 §3.2, verbatim:
+
+  Once TSopt has been successfully negotiated, that is both <SYN> and
+  <SYN,ACK> contain TSopt, the TSopt MUST be sent in every non-<RST>
+  segment for the duration of the connection, and SHOULD be sent in an
+  <RST> segment (see Section 5.2 for details).  The TCP SHOULD remember
+  this state by setting a flag, referred to as Snd.TS.OK, to one.  If a
+
+  non-<RST> segment is received without a TSopt, a TCP SHOULD silently
+  drop the segment.  A TCP MUST NOT abort a TCP connection because any
+  segment lacks an expected TSopt.
+-/
+
 /-- A non-<RST> segment without a Timestamps option on a synchronized
 connection with Snd.TS.OK: RFC 7323 §3.2 "If a non-<RST> segment is received
 without a TSopt, a TCP SHOULD silently drop the segment". -/
@@ -2267,6 +4779,47 @@ def missingTs (a : Agreed) (p : List Event) (x : Rx) : Bool :=
   synced a p && tsOkNow a p && !x.seg.header.flags.rst && x.seg.tsValues.isEmpty
 
 /-! ### The ECN state over the log -/
+
+/- RFC 3168 §6.1.3, verbatim:
+
+  6.1.3.  The TCP Receiver
+
+     When TCP receives a CE data packet at the destination end-system, the
+     TCP data receiver sets the ECN-Echo flag in the TCP header of the
+     subsequent ACK packet.  If there is any ACK withholding implemented,
+     as in current "delayed-ACK" TCP implementations where the TCP
+     receiver can send an ACK for two arriving data packets, then the
+     ECN-Echo flag in the ACK packet will be set to '1' if the CE
+     codepoint is set in any of the data packets being acknowledged.  That
+     is, if any of the received data packets are CE packets, then the
+     returning ACK has the ECN-Echo flag set.
+
+     To provide robustness against the possibility of a dropped ACK packet
+     carrying an ECN-Echo flag, the TCP receiver sets the ECN-Echo flag in
+     a series of ACK packets sent subsequently.  The TCP receiver uses the
+     CWR flag received from the TCP sender to determine when to stop
+     setting the ECN-Echo flag.
+
+     After a TCP receiver sends an ACK packet with the ECN-Echo bit set,
+     that TCP receiver continues to set the ECN-Echo flag in all the ACK
+     packets it sends (whether they acknowledge CE data packets or non-CE
+
+     data packets) until it receives a CWR packet (a packet with the CWR
+     flag set).  After the receipt of the CWR packet, acknowledgments for
+     subsequent non-CE data packets do not have the ECN-Echo flag set. If
+     another CE packet is received by the data receiver, the receiver
+     would once again send ACK packets with the ECN-Echo flag set.  While
+     the receipt of a CWR packet does not guarantee that the data sender
+     received the ECN-Echo message, this does suggest that the data sender
+     reduced its congestion window at some point *after* it sent the data
+     packet for which the CE codepoint was set.
+
+     We have already specified that a TCP sender is not required to reduce
+     its congestion window more than once per window of data.  Some care
+     is required if the TCP sender is to avoid unnecessary reductions of
+     the congestion window when a window of data includes both dropped
+     packets and (marked) CE packets.  This is illustrated in [Floyd98].
+-/
 
 /-- ECN-Echo is on (RFC 3168 §6.1.3): a CE mark taken as congestion turns it
 on, and "continues to set the ECN-Echo flag in all the ACK packets it sends
@@ -2279,6 +4832,16 @@ def eceOn (tr : List Event) : Bool :=
     else if r.seg.header.flags.cwr && r.d.action == .process then false
     else on) false
 
+/- RFC 3168 §6.1.1, verbatim:
+
+  * If a host has sent at least one ECN-setup SYN or ECN-setup SYN-
+    ACK packet, and has received no non-ECN-setup SYN or non-ECN-
+    setup SYN-ACK packet, then if that host receives TCP data
+    packets with ECT and CE codepoints set in the IP header, then
+    that host MUST process these packets as specified for an ECN-
+    capable connection.
+-/
+
 /-- RFC 3168 §6.1.1: "If a host has sent at least one ECN-setup SYN or
 ECN-setup SYN-ACK packet, and has received no non-ECN-setup SYN or
 non-ECN-setup SYN-ACK packet, then if that host receives TCP data packets
@@ -2286,6 +4849,34 @@ with ECT and CE codepoints set in the IP header, then that host MUST process
 these packets as specified for an ECN-capable connection." -/
 def ecnRequired (tr : List Event) : Bool :=
   (txs tr).any (·.seg.isEcnSetup) && !(rxs tr).any (·.seg.isNonEcnSetup)
+
+/- RFC 3168 §6.1.1, verbatim:
+
+  * A host MUST NOT set ECT on data packets unless it has sent at
+    least one ECN-setup SYN or ECN-setup SYN-ACK packet, and has
+    received at least one ECN-setup SYN or ECN-setup SYN-ACK packet,
+    and has sent no non-ECN-setup SYN or non-ECN-setup SYN-ACK
+    packet.  If a host has received at least one non-ECN-setup SYN
+    or non-ECN-setup SYN-ACK packet, then it SHOULD NOT set ECT on
+    data packets.
+
+  * If a host ever sets the ECT codepoint on a data packet, then
+    that host MUST correctly set/clear the CWR TCP bit on all
+    subsequent packets in the connection.
+
+  * If a host has sent at least one ECN-setup SYN or ECN-setup SYN-
+    ACK packet, and has received no non-ECN-setup SYN or non-ECN-
+    setup SYN-ACK packet, then if that host receives TCP data
+    packets with ECT and CE codepoints set in the IP header, then
+    that host MUST process these packets as specified for an ECN-
+    capable connection.
+
+  * A host that is not willing to use ECN on a TCP connection SHOULD
+    clear both the ECE and CWR flags in all non-ECN-setup SYN and/or
+    SYN-ACK packets that it sends to indicate this unwillingness.
+    Receivers MUST correctly handle all forms of the non-ECN-setup
+    SYN and SYN-ACK packets.
+-/
 
 /-- RFC 3168 §6.1.1: "A host MUST NOT set ECT on data packets unless it has
 sent at least one ECN-setup SYN or ECN-setup SYN-ACK packet, and has received
@@ -2297,6 +4888,29 @@ def ecnMayMark (tr : List Event) : Bool :=
 
 /-- ECT was set on an earlier sent segment. -/
 def ectEver (tr : List Event) : Bool := (txs tr).any (·.ect)
+
+/- RFC 3168 §6.1.2, verbatim:
+
+  When an ECN-Capable TCP sender reduces its congestion window for any
+  reason (because of a retransmit timeout, a Fast Retransmit, or in
+  response to an ECN Notification), the TCP sender sets the CWR flag in
+  the TCP header of the first new data packet sent after the window
+  reduction.  If that data packet is dropped in the network, then the
+
+  sending TCP will have to reduce the congestion window again and
+  retransmit the dropped packet.
+
+  We ensure that the "Congestion Window Reduced" information is
+  reliably delivered to the TCP receiver.  This comes about from the
+  fact that if the new data packet carrying the CWR flag is dropped,
+  then the TCP sender will have to again reduce its congestion window,
+  and send another new data packet with the CWR flag set.  Thus, the
+  CWR bit in the TCP header SHOULD NOT be set on retransmitted packets.
+
+  When the TCP data sender is ready to set the CWR bit after reducing
+  the congestion window, it SHOULD set the CWR bit only on the first
+  new data packet that it transmits.
+-/
 
 /-- A congestion window reduction has not yet been followed by a new data
 segment (not a window probe), so the next one must carry CWR (RFC 3168
@@ -2312,6 +4926,43 @@ def cwrPending (a : Agreed) (tr : List Event) : Bool :=
 
 /-! ## Receiving rules -/
 
+/- RFC 9293 §3.10.7.4, verbatim:
+
+  o  If the SYN bit is set in these synchronized states, it may
+     be either a legitimate new connection attempt (e.g., in the
+     case of TIME-WAIT), an error where the connection should be
+     reset, or the result of an attack attempt, as described in
+     RFC 5961 [9].  For the TIME-WAIT state, new connections can
+     be accepted if the Timestamp Option is used and meets
+     expectations (per [40]).  For all other cases, RFC 5961
+     provides a mitigation with applicability to some situations,
+     though there are also alternatives that offer cryptographic
+     protection (see Section 7).  RFC 5961 recommends that in
+     these synchronized states, if the SYN bit is set,
+     irrespective of the sequence number, TCP endpoints MUST send
+     a "challenge ACK" to the remote peer:
+
+     <SEQ=SND.NXT><ACK=RCV.NXT><CTL=ACK>
+
+  o  After sending the acknowledgment, TCP implementations MUST
+     drop the unacceptable segment and stop processing further.
+     Note that RFC 5961 and Errata ID 4772 [99] contain
+     additional ACK throttling notes for an implementation.
+
+  o  For implementations that do not follow RFC 5961, the
+     original behavior described in RFC 793 follows in this
+     paragraph.  If the SYN is in the window it is an error: send
+     a reset, any outstanding RECEIVEs and SEND should receive
+     "reset" responses, all segment queues should be flushed, the
+     user should also receive an unsolicited general "connection
+     reset" signal, enter the CLOSED state, delete the TCB, and
+     return.
+
+  o  If the SYN is not in the window, this step would not be
+     reached and an ACK would have been sent in the first step
+     (sequence number check).
+-/
+
 /-- RFC 9293 §3.10.7.4, first and fourth checks: the SYN of an arriving
 segment occupies its first sequence position, and it reaches the fourth
 check only when that position is in the current receive window or in the
@@ -2325,15 +4976,162 @@ def synInWindow (a : Agreed) (p : List Event) (x : Rx) : Bool :=
       | some r => inRange32 r.1 r.2 x.seg.header.seq
       | none => false
 
+/- RFC 5961 §7, verbatim:
+
+  7.  ACK Throttling
+
+     In order to alleviate multiple RSTs/SYNs from triggering multiple
+     challenge ACKs, an ACK throttling mechanism is suggested as follows:
+
+     1) The system administrator can configure the number of challenge
+        ACKs that can be sent out in a given interval.  For example, in
+        any 5 second window, no more than 10 challenge ACKs should be
+        sent.
+
+     2) The values for both the time and number of ACKs SHOULD be tunable
+        by the system administrator to accommodate different perceived
+        levels of threat and/or system resources.
+
+     It should be noted that these numbers are empirical in nature and
+     have been obtained from the RST throttling mechanisms existing in
+     some implementations.  Also, note that no timer is needed to
+     implement the above mechanism, instead a timestamp and a counter can
+     be used.
+
+     An implementation SHOULD include an ACK throttling mechanism to be
+     conservative.  While we have not encountered a case where the lack of
+     ACK throttling can be exploited, as a fail-safe mechanism we
+     recommend its use.  An implementation may take an excessive number of
+     invocations of the throttling mechanism as an indication that network
+     conditions are unusual or hostile.
+
+     An administrator who is more concerned about protecting his bandwidth
+     and CPU utilization may set smaller ACK throttling values whereas an
+     administrator who is more interested in faster cleanup of stale
+     connections (i.e., concerned about excess TCP state) may decide to
+     set a higher value thus allowing more RST's to be processed in any
+     given time period.
+
+     The time limit SHOULD be tunable to help timeout brute force attacks
+     faster than a potential legitimate flood of RSTs.
+-/
+
 /-- RFC 5961 §7 and RFC 9293 §3.10.7.4, second and fourth checks ("Note
 that RFC 5961 and Errata ID 4772 contain additional considerations for ACK
 throttling in an implementation"): a challenge ACK is sent, or, on a stack
 with the ACK throttling mechanism ("An implementation SHOULD include an ACK
 throttling mechanism"), withheld, and the segment is dropped either way.
-How many challenge ACKs go out in an interval is the engine's rule
-(`TcpSpec.challenge`); here a throttled challenge is the silent drop. -/
+How many challenge ACKs go out in an interval the RFC leaves to the
+implementation; here a throttled challenge is the silent drop. -/
 def ChallengeOk (cfg : LocalConfig) (act : RxAction) : Prop :=
   act = .replyAck ∨ (cfg.ackThrottle = true ∧ act = .dropSilent)
+
+/- RFC 9293 §3.10.7.4, verbatim:
+
+  Fifth, check the ACK field:
+
+  -  if the ACK bit is off, drop the segment and return
+
+  -  if the ACK bit is on,
+
+     o  RFC 5961 [9], Section 5 describes a potential blind data
+        injection attack, and mitigation that implementations MAY
+        choose to include (MAY-12).  TCP stacks that implement RFC
+        5961 MUST add an input check that the ACK value is
+        acceptable only if it is in the range of ((SND.UNA -
+        MAX.SND.WND) =< SEG.ACK =< SND.NXT).  All incoming segments
+        whose ACK value doesn't satisfy the above condition MUST be
+        discarded and an ACK sent back.  The new state variable
+        MAX.SND.WND is defined as the largest window that the local
+        sender has ever received from its peer (subject to window
+        scaling) or may be hard-coded to a maximum permissible
+        window value.  When the ACK value is acceptable, the per-
+        state processing below applies:
+
+     o  SYN-RECEIVED STATE
+
+        +  If SND.UNA < SEG.ACK =< SND.NXT, then enter ESTABLISHED
+           state and continue processing with the variables below
+           set to:
+
+              SND.WND <- SEG.WND
+
+              SND.WL1 <- SEG.SEQ
+
+              SND.WL2 <- SEG.ACK
+
+        +  If the segment acknowledgment is not acceptable, form a
+           reset segment
+
+              <SEQ=SEG.ACK><CTL=RST>
+
+        +  and send it.
+
+     o  ESTABLISHED STATE
+
+        +  If SND.UNA < SEG.ACK =< SND.NXT, then set SND.UNA <-
+           SEG.ACK.  Any segments on the retransmission queue that
+           are thereby entirely acknowledged are removed.  Users
+           should receive positive acknowledgments for buffers that
+           have been SENT and fully acknowledged (i.e., SEND buffer
+           should be returned with "ok" response).  If the ACK is a
+           duplicate (SEG.ACK =< SND.UNA), it can be ignored.  If
+           the ACK acks something not yet sent (SEG.ACK > SND.NXT),
+           then send an ACK, drop the segment, and return.
+
+        +  If SND.UNA =< SEG.ACK =< SND.NXT, the send window should
+           be updated.  If (SND.WL1 < SEG.SEQ or (SND.WL1 = SEG.SEQ
+           and SND.WL2 =< SEG.ACK)), set SND.WND <- SEG.WND, set
+           SND.WL1 <- SEG.SEQ, and set SND.WL2 <- SEG.ACK.
+-/
+
+/- RFC 5961 §5.2, verbatim:
+
+  5.2.  Mitigation
+
+     All TCP stacks MAY implement the following mitigation.  TCP stacks
+     that implement this mitigation MUST add an additional input check to
+     any incoming segment.  The ACK value is considered acceptable only if
+     it is in the range of ((SND.UNA - MAX.SND.WND) <= SEG.ACK <=
+     SND.NXT).  All incoming segments whose ACK value doesn't satisfy the
+     above condition MUST be discarded and an ACK sent back.  It needs to
+     be noted that RFC 793 on page 72 (fifth check) says: "If the ACK is a
+     duplicate (SEG.ACK < SND.UNA), it can be ignored.  If the ACK
+     acknowledges something not yet sent (SEG.ACK > SND.NXT) then send an
+     ACK, drop the segment, and return".  The "ignored" above implies that
+     the processing of the incoming data segment continues, which means
+     the ACK value is treated as acceptable.  This mitigation makes the
+     ACK check more stringent since any ACK < SND.UNA wouldn't be
+     accepted, instead only ACKs that are in the range ((SND.UNA -
+     MAX.SND.WND) <= SEG.ACK <= SND.NXT) get through.
+
+     A new state variable MAX.SND.WND is defined as the largest window
+     that the local sender has ever received from its peer.  This window
+     may be scaled to a value larger than 65,535 bytes ([RFC1323]).  This
+     small check will reduce the vulnerability to an attacker guessing a
+
+     valid sequence number, since, not only one must guess the in-window
+     sequence number, but also guess a proper ACK value within a scoped
+     range.  This mitigation reduces, but does not eliminate, the ability
+     to generate false segments.  It does however reduce the probability
+     that invalid data will be injected.
+
+     Implementations can also chose to hard code the MAX.SND.WND value to
+     the maximum permissible window size, i.e., 65535 in the absence of
+     window scaling.  In the presence of the window scaling option, the
+     value becomes (MAX.SND.WND << Snd.Wind.Scale).
+
+     This mitigation also helps in improving robustness on accepting
+     spoofed FIN segments (FIN attacks).  Among other things, this
+     mitigation requires that the attacker also needs to get the
+     acknowledgment number to fall in the range mentioned above in order
+     to successfully spoof a FIN segment leading to the closure of the
+     connection.  Thus, this mitigation greatly improves the robustness to
+     spoofed FIN segments.
+
+     Note that the above mitigation may cause a non-amplification ACK
+     exchange.  This concern is discussed in Section 10.
+-/
 
 /-- RFC 9293 §3.10.7.4, fifth check: classify an ACK in sequence space.
 Each comparison uses its own wire endpoint. Lifting the ACK relative to
@@ -2348,6 +5146,275 @@ def ackAction (mitigation synReceived : Bool) (una nxt : UInt32) (maxWindow : Na
     if lt32 una ack = true ∧ le32 ack nxt = true then .process else .replyRst
   else if lt32 nxt ack = true then .replyAck
   else .process
+
+/- RFC 9293 §3.10.7.4, verbatim:
+
+  Second, check the RST bit:
+
+  -  RFC 5961 [9], Section 3 describes a potential blind reset
+     attack and optional mitigation approach.  This does not provide
+     a cryptographic protection (e.g., as in IPsec or TCP-AO) but
+     can be applicable in situations described in RFC 5961.  For
+     stacks implementing the protection described in RFC 5961, the
+     three checks below apply; otherwise, processing for these
+     states is indicated further below.
+
+     1)  If the RST bit is set and the sequence number is outside
+         the current receive window, silently drop the segment.
+
+     2)  If the RST bit is set and the sequence number exactly
+         matches the next expected sequence number (RCV.NXT), then
+         TCP endpoints MUST reset the connection in the manner
+         prescribed below according to the connection state.
+
+     3)  If the RST bit is set and the sequence number does not
+         exactly match the next expected sequence value, yet is
+         within the current receive window, TCP endpoints MUST send
+         an acknowledgment (challenge ACK):
+
+         <SEQ=SND.NXT><ACK=RCV.NXT><CTL=ACK>
+
+         After sending the challenge ACK, TCP endpoints MUST drop
+         the unacceptable segment and stop processing the incoming
+         packet further.  Note that RFC 5961 and Errata ID 4772 [99]
+         contain additional considerations for ACK throttling in an
+         implementation.
+
+  -  SYN-RECEIVED STATE
+
+     o  If the RST bit is set,
+
+        +  If this connection was initiated with a passive OPEN
+           (i.e., came from the LISTEN state), then return this
+           connection to LISTEN state and return.  The user need not
+           be informed.  If this connection was initiated with an
+           active OPEN (i.e., came from SYN-SENT state), then the
+           connection was refused; signal the user "connection
+           refused".  In either case, the retransmission queue
+           should be flushed.  And in the active OPEN case, enter
+           the CLOSED state and delete the TCB, and return.
+
+  -  ESTABLISHED STATE
+
+  -  FIN-WAIT-1 STATE
+
+  -  FIN-WAIT-2 STATE
+
+  -  CLOSE-WAIT STATE
+
+     o  If the RST bit is set, then any outstanding RECEIVEs and
+        SEND should receive "reset" responses.  All segment queues
+        should be flushed.  Users should also receive an unsolicited
+        general "connection reset" signal.  Enter the CLOSED state,
+        delete the TCB, and return.
+
+  -  CLOSING STATE
+
+  -  LAST-ACK STATE
+
+  -  TIME-WAIT STATE
+
+     o  If the RST bit is set, then enter the CLOSED state, delete
+        the TCB, and return.
+-/
+
+/- RFC 9293 §3.10.7.4, verbatim:
+
+  Fourth, check the SYN bit:
+
+  -  SYN-RECEIVED STATE
+
+     o  If the connection was initiated with a passive OPEN, then
+        return this connection to the LISTEN state and return.
+        Otherwise, handle per the directions for synchronized states
+        below.
+
+  -  ESTABLISHED STATE
+
+  -  FIN-WAIT-1 STATE
+
+  -  FIN-WAIT-2 STATE
+
+  -  CLOSE-WAIT STATE
+
+  -  CLOSING STATE
+
+  -  LAST-ACK STATE
+
+  -  TIME-WAIT STATE
+
+     o  If the SYN bit is set in these synchronized states, it may
+        be either a legitimate new connection attempt (e.g., in the
+        case of TIME-WAIT), an error where the connection should be
+        reset, or the result of an attack attempt, as described in
+        RFC 5961 [9].  For the TIME-WAIT state, new connections can
+        be accepted if the Timestamp Option is used and meets
+        expectations (per [40]).  For all other cases, RFC 5961
+        provides a mitigation with applicability to some situations,
+        though there are also alternatives that offer cryptographic
+        protection (see Section 7).  RFC 5961 recommends that in
+        these synchronized states, if the SYN bit is set,
+        irrespective of the sequence number, TCP endpoints MUST send
+        a "challenge ACK" to the remote peer:
+
+        <SEQ=SND.NXT><ACK=RCV.NXT><CTL=ACK>
+
+     o  After sending the acknowledgment, TCP implementations MUST
+        drop the unacceptable segment and stop processing further.
+        Note that RFC 5961 and Errata ID 4772 [99] contain
+        additional ACK throttling notes for an implementation.
+
+     o  For implementations that do not follow RFC 5961, the
+        original behavior described in RFC 793 follows in this
+        paragraph.  If the SYN is in the window it is an error: send
+        a reset, any outstanding RECEIVEs and SEND should receive
+        "reset" responses, all segment queues should be flushed, the
+        user should also receive an unsolicited general "connection
+        reset" signal, enter the CLOSED state, delete the TCB, and
+        return.
+
+     o  If the SYN is not in the window, this step would not be
+        reached and an ACK would have been sent in the first step
+        (sequence number check).
+-/
+
+/- RFC 5961 §3.2, verbatim:
+
+  3.2.  Mitigation
+
+     [RFC0793] currently requires handling of a segment with the RST bit
+     when in a synchronized state to be processed as follows:
+
+     1) If the RST bit is set and the sequence number is outside the
+        current receive window (SEG.SEQ <= RCV.NXT || SEG.SEQ > RCV.NXT+
+        RCV.WND), silently drop the segment.
+
+     2) If the RST bit is set and the sequence number is acceptable, i.e.,
+        (RCV.NXT <= SEG.SEQ < RCV.NXT+RCV.WND), then reset the connection.
+
+     Instead, implementations SHOULD implement the following steps in
+     place of those specified in [RFC0793] (as listed above).
+
+     1) If the RST bit is set and the sequence number is outside the
+        current receive window, silently drop the segment.
+
+     2) If the RST bit is set and the sequence number exactly matches the
+        next expected sequence number (RCV.NXT), then TCP MUST reset the
+        connection.
+
+     3) If the RST bit is set and the sequence number does not exactly
+        match the next expected sequence value, yet is within the current
+        receive window (RCV.NXT < SEG.SEQ < RCV.NXT+RCV.WND), TCP MUST
+        send an acknowledgment (challenge ACK):
+
+        <SEQ=SND.NXT><ACK=RCV.NXT><CTL=ACK>
+
+        After sending the challenge ACK, TCP MUST drop the unacceptable
+        segment and stop processing the incoming packet further.  Further
+        segments destined to this connection will be processed as normal.
+
+     The modified RST segment processing would thus become:
+
+     In all states except SYN-SENT, all reset (RST) segments are validated
+     by checking their SEQ-fields [sequence numbers].  A reset is valid if
+     its sequence number exactly matches the next expected sequence
+     number.  If the RST arrives and its sequence number field does NOT
+     match the next expected sequence number but is within the window,
+     then the receiver should generate an ACK.  In all other cases, where
+     the SEQ-field does not match and is outside the window, the receiver
+     MUST silently discard the segment.
+
+     In the SYN-SENT state (a RST received in response to an initial SYN),
+     the RST is acceptable if the ACK field acknowledges the SYN.  In all
+     other cases the receiver MUST silently discard the segment.
+
+     With the above slight change to the TCP state machine, it becomes
+     much harder for an attacker to generate an acceptable reset segment.
+
+     In cases where the remote peer did generate a RST, but it fails to
+     meet the above criteria (the RST sequence number was within the
+     window but NOT the exact expected sequence number), when the
+     challenge ACK is sent back, it will no longer have the transmission
+     control block (TCB) related to this connection and hence as per
+     [RFC0793], the remote peer will send a second RST back.  The sequence
+     number of the second RST is derived from the acknowledgment number of
+     the incoming ACK.  This second RST, if it reaches the sender, will
+     cause the connection to be aborted since the sequence number would
+     now be an exact match.
+
+     A valid RST received out of order would still generate a challenge
+     ACK in response.  If this RST happens to be a genuine one, the other
+     end would send an RST with an exact sequence number match that would
+     cause the connection to be dropped.
+
+     Note that the above mitigation may cause a non-amplification ACK
+     exchange.  This concern is discussed in Section 10.
+-/
+
+/- RFC 5961 §4.2, verbatim:
+
+  4.2.  Mitigation
+
+     [RFC0793] currently requires handling of a segment with the SYN bit
+     set in the synchronized state to be as follows:
+
+     1) If the SYN bit is set and the sequence number is outside the
+        expected window, send an ACK back to the sender.
+
+     2) If the SYN bit is set and the sequence number is acceptable, i.e.,
+        (RCV.NXT <= SEG.SEQ < RCV.NXT+RCV.WND), then send a RST segment to
+        the sender.
+
+     Instead, the handling of the SYN in the synchronized state SHOULD be
+     performed as follows:
+
+     1) If the SYN bit is set, irrespective of the sequence number, TCP
+        MUST send an ACK (also referred to as challenge ACK) to the remote
+        peer:
+
+        <SEQ=SND.NXT><ACK=RCV.NXT><CTL=ACK>
+
+        After sending the acknowledgment, TCP MUST drop the unacceptable
+        segment and stop processing further.
+
+     By sending an ACK, the remote peer is challenged to confirm the loss
+     of the previous connection and the request to start a new connection.
+     A legitimate peer, after restart, would not have a TCB in the
+     synchronized state.  Thus, when the ACK arrives, the peer should send
+     a RST segment back with the sequence number derived from the ACK
+     field that caused the RST.
+
+     This RST will confirm that the remote peer has indeed closed the
+     previous connection.  Upon receipt of a valid RST, the local TCP
+     endpoint MUST terminate its connection.  The local TCP endpoint
+     should then rely on SYN retransmission from the remote end to
+     re-establish the connection.
+
+     A spoofed SYN, on the other hand, will then have generated an
+     additional ACK that the peer will discard as a duplicate ACK and will
+     not affect the established connection.
+
+     Note that this mitigation does leave one corner case un-handled,
+     which will prevent the reset of a connection when it should be reset
+     (i.e., it is a non-spoofed SYN wherein a peer really did restart).
+     This problem occurs when the restarting host chooses the exact same
+     IP address and port number that it was using prior to its restart.
+     By chance, the restarted host must also choose an initial sequence
+     number of exactly (RCV.NXT - 1) of the remote peer that is still in
+     the established state.  Such a case would cause the receiver to
+     generate a "challenge" ACK as described above.  But since the ACK
+     would be within the outgoing connections window, the inbound ACK
+     would be acceptable, and the sender of the SYN will do nothing with
+     the response ACK.  This sequence will continue as the SYN sender
+     continually times out and retransmits the SYN until such time as the
+     connection attempt fails.
+
+     This corner case is a result of the [RFC0793] specification and is
+     not introduced by these new requirements.
+
+     Note that the above mitigation may cause a non-amplification ACK
+     exchange.  This concern is discussed in Section 10.
+-/
 
 /-- The actions §3.10.7.4 allows, in SYN-RECEIVED and the synchronized
 states, for a segment that passed the sequence number check (or that the
@@ -2400,6 +5467,15 @@ def SyncedActionOk (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx)
     act = ackAction cfg.rfc5961Ack (phase a p == .synReceived) st.una st.nxt
       (cfg.maxSndWndCap.getD st.maxWnd) s.header.ack
 
+/- RFC 7323 §5.2, verbatim:
+
+  option SHOULD be included in the <RST>.  When an <RST> segment is
+  received, it MUST NOT be subjected to the PAWS check by verifying an
+  acceptable value in SEG.TSval, and information from the Timestamps
+  option MUST NOT be used to update connection state information.
+  SEG.TSecr MAY be used to provide stricter <RST> acceptance checks.
+-/
+
 /-- RFC 7323 §5.2 permits stricter RST acceptance using TSecr. This
 locally fixed policy depends only on timestamps actually sent and the
 selected incoming echo. A segment without TSopt has no echo to check.
@@ -2414,6 +5490,231 @@ def rstEchoAccepted (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx) :
     match x.d.rstEcho with
     | none => true
     | some echo => cfg.rstEchoCheck ((txs p).flatMap fun t => t.seg.tsValues.map (·.1)) echo
+
+/- RFC 9293 §3.10.7.3, verbatim:
+
+  3.10.7.3.  SYN-SENT STATE
+
+     If the state is SYN-SENT, then
+
+        First, check the ACK bit:
+
+        -  If the ACK bit is set,
+
+           o  If SEG.ACK =< ISS or SEG.ACK > SND.NXT, send a reset (unless
+              the RST bit is set, if so drop the segment and return)
+
+                 <SEQ=SEG.ACK><CTL=RST>
+
+           o  and discard the segment.  Return.
+
+           o  If SND.UNA < SEG.ACK =< SND.NXT, then the ACK is acceptable.
+              Some deployed TCP code has used the check SEG.ACK == SND.NXT
+              (using "==" rather than "=<"), but this is not appropriate
+              when the stack is capable of sending data on the SYN because
+              the TCP peer may not accept and acknowledge all of the data
+              on the SYN.
+
+        Second, check the RST bit:
+
+        -  If the RST bit is set,
+
+           o  A potential blind reset attack is described in RFC 5961 [9].
+              The mitigation described in that document has specific
+              applicability explained therein, and is not a substitute for
+              cryptographic protection (e.g., IPsec or TCP-AO).  A TCP
+              implementation that supports the mitigation described in RFC
+              5961 SHOULD first check that the sequence number exactly
+              matches RCV.NXT prior to executing the action in the next
+              paragraph.
+
+           o  If the ACK was acceptable, then signal to the user "error:
+              connection reset", drop the segment, enter CLOSED state,
+              delete TCB, and return.  Otherwise (no ACK), drop the
+              segment and return.
+
+        Third, check the security:
+
+        -  If the security/compartment in the segment does not exactly
+           match the security/compartment in the TCB, send a reset:
+
+           o  If there is an ACK,
+
+                 <SEQ=SEG.ACK><CTL=RST>
+
+           o  Otherwise,
+
+                 <SEQ=0><ACK=SEG.SEQ+SEG.LEN><CTL=RST,ACK>
+
+        -  If a reset was sent, discard the segment and return.
+
+        Fourth, check the SYN bit:
+
+        -  This step should be reached only if the ACK is ok, or there is
+           no ACK, and the segment did not contain a RST.
+
+        -  If the SYN bit is on and the security/compartment is
+           acceptable, then RCV.NXT is set to SEG.SEQ+1, IRS is set to
+           SEG.SEQ.  SND.UNA should be advanced to equal SEG.ACK (if there
+           is an ACK), and any segments on the retransmission queue that
+           are thereby acknowledged should be removed.
+
+        -  If SND.UNA > ISS (our SYN has been ACKed), change the
+           connection state to ESTABLISHED, form an ACK segment
+
+              <SEQ=SND.NXT><ACK=RCV.NXT><CTL=ACK>
+
+        -  and send it.  Data or controls that were queued for
+           transmission MAY be included.  Some TCP implementations
+           suppress sending this segment when the received segment
+           contains data that will anyways generate an acknowledgment in
+           the later processing steps, saving this extra acknowledgment of
+           the SYN from being sent.  If there are other controls or text
+           in the segment, then continue processing at the sixth step
+           under Section 3.10.7.4 where the URG bit is checked; otherwise,
+           return.
+
+        -  Otherwise, enter SYN-RECEIVED, form a SYN,ACK segment
+
+              <SEQ=ISS><ACK=RCV.NXT><CTL=SYN,ACK>
+
+        -  and send it.  Set the variables:
+
+              SND.WND <- SEG.WND
+
+              SND.WL1 <- SEG.SEQ
+
+              SND.WL2 <- SEG.ACK
+
+           If there are other controls or text in the segment, queue them
+           for processing after the ESTABLISHED state has been reached,
+           return.
+
+        -  Note that it is legal to send and receive application data on
+           SYN segments (this is the "text in the segment" mentioned
+           above).  There has been significant misinformation and
+           misunderstanding of this topic historically.  Some firewalls
+           and security devices consider this suspicious.  However, the
+           capability was used in T/TCP [21] and is used in TCP Fast Open
+           (TFO) [48], so is important for implementations and network
+           devices to permit.
+
+        Fifth, if neither of the SYN or RST bits is set, then drop the
+        segment and return.
+-/
+
+/- RFC 9293 §3.10.7.4, verbatim:
+
+  First, check sequence number:
+
+  -  SYN-RECEIVED STATE
+
+  -  ESTABLISHED STATE
+
+  -  FIN-WAIT-1 STATE
+
+  -  FIN-WAIT-2 STATE
+
+  -  CLOSE-WAIT STATE
+
+  -  CLOSING STATE
+
+  -  LAST-ACK STATE
+
+  -  TIME-WAIT STATE
+
+     o  Segments are processed in sequence.  Initial tests on
+        arrival are used to discard old duplicates, but further
+        processing is done in SEG.SEQ order.  If a segment's
+        contents straddle the boundary between old and new, only the
+        new parts are processed.
+
+     o  In general, the processing of received segments MUST be
+        implemented to aggregate ACK segments whenever possible
+        (MUST-58).  For example, if the TCP endpoint is processing a
+        series of queued segments, it MUST process them all before
+        sending any ACK segments (MUST-59).
+
+     o  There are four cases for the acceptability test for an
+        incoming segment:
+
+        +=========+=========+======================================+
+        | Segment | Receive | Test                                 |
+        | Length  | Window  |                                      |
+        +=========+=========+======================================+
+        | 0       | 0       | SEG.SEQ = RCV.NXT                    |
+        +---------+---------+--------------------------------------+
+        | 0       | >0      | RCV.NXT =< SEG.SEQ <                 |
+        |         |         | RCV.NXT+RCV.WND                      |
+        +---------+---------+--------------------------------------+
+        | >0      | 0       | not acceptable                       |
+        +---------+---------+--------------------------------------+
+        | >0      | >0      | RCV.NXT =< SEG.SEQ <                 |
+        |         |         | RCV.NXT+RCV.WND                      |
+        |         |         |                                      |
+        |         |         | or                                   |
+        |         |         |                                      |
+        |         |         | RCV.NXT =< SEG.SEQ+SEG.LEN-1         |
+        |         |         | < RCV.NXT+RCV.WND                    |
+        +---------+---------+--------------------------------------+
+
+                    Table 6: Segment Acceptability Tests
+
+     o  In implementing sequence number validation as described
+        here, please note Appendix A.2.
+
+     o  If the RCV.WND is zero, no segments will be acceptable, but
+        special allowance should be made to accept valid ACKs, URGs,
+        and RSTs.
+
+     o  If an incoming segment is not acceptable, an acknowledgment
+        should be sent in reply (unless the RST bit is set, if so
+        drop the segment and return):
+
+        <SEQ=SND.NXT><ACK=RCV.NXT><CTL=ACK>
+
+     o  After sending the acknowledgment, drop the unacceptable
+        segment and return.
+
+     o  Note that for the TIME-WAIT state, there is an improved
+        algorithm described in [40] for handling incoming SYN
+        segments that utilizes timestamps rather than relying on the
+        sequence number check described here.  When the improved
+        algorithm is implemented, the logic above is not applicable
+        for incoming SYN segments with Timestamp Options, received
+        on a connection in the TIME-WAIT state.
+
+     o  In the following it is assumed that the segment is the
+        idealized segment that begins at RCV.NXT and does not exceed
+        the window.  One could tailor actual segments to fit this
+        assumption by trimming off any portions that lie outside the
+        window (including SYN and FIN) and only processing further
+        if the segment then begins at RCV.NXT.  Segments with higher
+        beginning sequence numbers SHOULD be held for later
+        processing (SHLD-31).
+-/
+
+/- RFC 9293 §3.6.1, verbatim:
+
+  When a connection is closed actively, it MUST linger in the TIME-WAIT
+  state for a time 2xMSL (Maximum Segment Lifetime) (MUST-13).
+  However, it MAY accept a new SYN from the remote TCP endpoint to
+  reopen the connection directly from TIME-WAIT state (MAY-2), if it:
+
+  (1)  assigns its initial sequence number for the new connection to be
+       larger than the largest sequence number it used on the previous
+       connection incarnation, and
+
+  (2)  returns to TIME-WAIT state if the SYN turns out to be an old
+       duplicate.
+
+  When the TCP Timestamp Options are available, an improved algorithm
+  is described in [40] in order to support higher connection
+  establishment rates.  This algorithm for reducing TIME-WAIT is a Best
+  Current Practice that SHOULD be implemented since Timestamp Options
+  are commonly used, and using them to reduce TIME-WAIT provides
+  benefits for busy Internet servers (SHLD-4).
+-/
 
 /-- The action taken on an arriving segment is allowed.
 
@@ -2485,6 +5786,37 @@ def ActionOk (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx) : Prop :
          (x.d.rcvWnd = 0 ∧ f.syn = false ∧ s.header.seq = x.d.rcvNxt ∧
            SyncedActionOk cfg a p x x.d.action))
 
+/- RFC 9293 §3.10.7.2, verbatim:
+
+  -  Set RCV.NXT to SEG.SEQ+1, IRS is set to SEG.SEQ, and any other
+     control or text should be queued for processing later.  ISS
+     should be selected and a SYN segment sent of the form:
+
+        <SEQ=ISS><ACK=RCV.NXT><CTL=SYN,ACK>
+-/
+
+/- RFC 9293 §3.10.7.3, verbatim:
+
+  -  If SND.UNA > ISS (our SYN has been ACKed), change the
+     connection state to ESTABLISHED, form an ACK segment
+
+        <SEQ=SND.NXT><ACK=RCV.NXT><CTL=ACK>
+
+  -  and send it.  Data or controls that were queued for
+     transmission MAY be included.  Some TCP implementations
+     suppress sending this segment when the received segment
+     contains data that will anyways generate an acknowledgment in
+     the later processing steps, saving this extra acknowledgment of
+     the SYN from being sent.  If there are other controls or text
+     in the segment, then continue processing at the sixth step
+     under Section 3.10.7.4 where the URG bit is checked; otherwise,
+     return.
+
+  -  Otherwise, enter SYN-RECEIVED, form a SYN,ACK segment
+
+        <SEQ=ISS><ACK=RCV.NXT><CTL=SYN,ACK>
+-/
+
 /-- The reply an arriving segment owes, if any: the ACK or reset its action
 names, and on processing a SYN the <SYN,ACK> (§3.10.7.2, §3.10.7.3 "enter
 SYN-RECEIVED, form a SYN,ACK segment ... and send it") or, when it
@@ -2507,15 +5839,38 @@ def demandedReply (a : Agreed) (p : List Event) (x : Rx) : Option Reply :=
     | _ => none
   | _ => none
 
+/- RFC 9293 §3.10.7.4, verbatim:
+
+  o  In general, the processing of received segments MUST be
+     implemented to aggregate ACK segments whenever possible
+     (MUST-58).  For example, if the TCP endpoint is processing a
+     series of queued segments, it MUST process them all before
+     sending any ACK segments (MUST-59).
+-/
+
+/- RFC 9293 §3.10.7.4, verbatim:
+
+         o  For implementations that do not follow RFC 5961, the
+            original behavior described in RFC 793 follows in this
+            paragraph.  If the SYN is in the window it is an error: send
+            a reset, any outstanding RECEIVEs and SEND should receive
+            "reset" responses, all segment queues should be flushed, the
+            user should also receive an unsolicited general "connection
+            reset" signal, enter the CLOSED state, delete the TCB, and
+            return.
+-/
+
 /-- One entry's effect on the owed replies. A sent segment discharges the
 first one; an ACK also discharges every other owed ACK, since one ACK
 answers them all (MUST-58, MUST-59: "it MUST process them all before sending
-any ACK segments"). -/
+any ACK segments"). The reset of `rstClose` flushes the replies owed before
+it: §3.10.7.4 "send a reset, ... all segment queues should be flushed, ...
+enter the CLOSED state", so that reset is the one reply still owed. -/
 def owedStep (a : Agreed) (o : List Reply) (pe : List Event × Event) : List Reply :=
   match pe.2 with
   | .received x =>
     match demandedReply a pe.1 x with
-    | some r => o ++ [r]
+    | some r => if x.d.action == .rstClose then [r] else o ++ [r]
     | none => o
   | .sent _ =>
     match o with
@@ -2527,6 +5882,15 @@ def owedStep (a : Agreed) (o : List Reply) (pe : List Event × Event) : List Rep
 /-- The replies owed after the log, oldest first. -/
 def owedReplies (a : Agreed) (tr : List Event) : List Reply :=
   (withPrefix tr).foldl (owedStep a) []
+
+/- RFC 9293 §3.10.7.4, verbatim:
+
+  o  If an incoming segment is not acceptable, an acknowledgment
+     should be sent in reply (unless the RST bit is set, if so
+     drop the segment and return):
+
+     <SEQ=SND.NXT><ACK=RCV.NXT><CTL=ACK>
+-/
 
 /-- A sent segment is the reply `r` after the log `p`, with every field the
 RFC fixes. -/
@@ -2567,6 +5931,57 @@ def ended (tr : List Event) : Bool :=
     | .sent _ => awaitingRstClose pe.1
     | .cwndReduced _ | .pathMtuReduced _ _ | .pathMtuConfirmed _ _ | .pathProbeRequested _ _ _ => false
 
+/- RFC 9293 §3.10.5, verbatim:
+
+  3.10.5.  ABORT Call
+
+     CLOSED STATE (i.e., TCB does not exist)
+
+     *  If the user should not have access to such a connection, return
+        "error: connection illegal for this process".
+
+     *  Otherwise, return "error: connection does not exist".
+
+     LISTEN STATE
+
+     *  Any outstanding RECEIVEs should be returned with "error:
+        connection reset" responses.  Delete TCB, enter CLOSED state, and
+        return.
+
+     SYN-SENT STATE
+
+     *  All queued SENDs and RECEIVEs should be given "connection reset"
+        notification.  Delete the TCB, enter CLOSED state, and return.
+
+     SYN-RECEIVED STATE
+
+     ESTABLISHED STATE
+
+     FIN-WAIT-1 STATE
+
+     FIN-WAIT-2 STATE
+
+     CLOSE-WAIT STATE
+
+     *  Send a reset segment:
+
+        <SEQ=SND.NXT><CTL=RST>
+
+     *  All queued SENDs and RECEIVEs should be given "connection reset"
+        notification; all segments queued for transmission (except for the
+        RST formed above) or retransmission should be flushed.  Delete the
+        TCB, enter CLOSED state, and return.
+
+     CLOSING STATE
+
+     LAST-ACK STATE
+
+     TIME-WAIT STATE
+
+     *  Respond with "ok" and delete the TCB, enter CLOSED state, and
+        return.
+-/
+
 /-- This side may reset the connection itself, with
 `<SEQ=SND.NXT><CTL=RST>`: in SYN-RECEIVED, ESTABLISHED, FIN-WAIT-1,
 FIN-WAIT-2 and CLOSE-WAIT (§3.10.5 ABORT); in CLOSING, LAST-ACK and
@@ -2575,15 +5990,82 @@ def abortMayRst (a : Agreed) (p : List Event) : Bool :=
   synced a p && !closing a p && !lastAck a p && !timeWait a p
 
 /-- The last entry is an <RST> this side sent of its own accord, not as an
-owed reply, so the connection must now be deleted (§3.10.5). -/
+owed reply, so the connection must now be deleted (§3.10.5: "Send a reset
+segment ... Delete the TCB, enter CLOSED state, and return"). An <RST> is
+the owed reply only when the oldest reply owed is a reset and the <RST> has
+the form `RstFormOk` gives that reset; any other <RST> is this side's own,
+also while a reply is owed, which §3.10.5 flushes ("all segments queued for
+transmission (except for the RST formed above) ... should be flushed"). -/
 def pendingAbort (a : Agreed) (p : List Event) : Bool :=
   match p.getLast? with
   | some (.sent t) =>
     t.seg.header.flags.rst &&
     !(match owedReplies a p.dropLast with
-      | .rst _ :: _ => true
+      | .rst o :: _ => decide (RstFormOk o t.seg)
       | _ => false)
   | _ => false
+
+/- RFC 7323 §5.3, verbatim:
+
+  R1)  If there is a Timestamps option in the arriving segment,
+       SEG.TSval < TS.Recent, TS.Recent is valid (see later
+       discussion), and if the RST bit is not set, then treat the
+       arriving segment as not acceptable:
+
+          Send an acknowledgment in reply as specified in Section 3.9
+          of [RFC0793], page 69, and drop the segment.
+
+          Note: it is necessary to send an <ACK> segment in order to
+          retain TCP's mechanisms for detecting and recovering from
+          half-open connections.  For an example, see Figure 10 of
+          [RFC0793].
+
+  R2)  If the segment is outside the window, reject it (normal TCP
+       processing).
+
+  R3)  If an arriving segment satisfies SEG.TSval >= TS.Recent and
+-/
+
+/- RFC 3168 §6.1.3, verbatim:
+
+  6.1.3.  The TCP Receiver
+
+     When TCP receives a CE data packet at the destination end-system, the
+     TCP data receiver sets the ECN-Echo flag in the TCP header of the
+     subsequent ACK packet.  If there is any ACK withholding implemented,
+     as in current "delayed-ACK" TCP implementations where the TCP
+     receiver can send an ACK for two arriving data packets, then the
+     ECN-Echo flag in the ACK packet will be set to '1' if the CE
+     codepoint is set in any of the data packets being acknowledged.  That
+     is, if any of the received data packets are CE packets, then the
+     returning ACK has the ECN-Echo flag set.
+
+     To provide robustness against the possibility of a dropped ACK packet
+     carrying an ECN-Echo flag, the TCP receiver sets the ECN-Echo flag in
+     a series of ACK packets sent subsequently.  The TCP receiver uses the
+     CWR flag received from the TCP sender to determine when to stop
+     setting the ECN-Echo flag.
+
+     After a TCP receiver sends an ACK packet with the ECN-Echo bit set,
+     that TCP receiver continues to set the ECN-Echo flag in all the ACK
+     packets it sends (whether they acknowledge CE data packets or non-CE
+
+     data packets) until it receives a CWR packet (a packet with the CWR
+     flag set).  After the receipt of the CWR packet, acknowledgments for
+     subsequent non-CE data packets do not have the ECN-Echo flag set. If
+     another CE packet is received by the data receiver, the receiver
+     would once again send ACK packets with the ECN-Echo flag set.  While
+     the receipt of a CWR packet does not guarantee that the data sender
+     received the ECN-Echo message, this does suggest that the data sender
+     reduced its congestion window at some point *after* it sent the data
+     packet for which the CE codepoint was set.
+
+     We have already specified that a TCP sender is not required to reduce
+     its congestion window more than once per window of data.  Some care
+     is required if the TCP sender is to avoid unnecessary reductions of
+     the congestion window when a window of data includes both dropped
+     packets and (marked) CE packets.  This is illustrated in [Floyd98].
+-/
 
 /-- The decision on an arriving segment `x` after the log `p` is allowed.
 
@@ -2596,9 +6078,10 @@ def pendingAbort (a : Agreed) (p : List Event) : Bool :=
   acceptance policy (§5.2); its TSval never controls that policy or PAWS.
 * The action meets `ActionOk`; an RTT sample meets `RttmOk`. A SYN the
   address rules silence is dropped with no reply instead (§3.9.2.3,
-  MUST-57, MUST-63, `Addressing.discardsSyn`): on a connection whose local
-  address is a broadcast or multicast address, or whose remote address is
-  invalid as a source, no SYN is ever processed.
+  MUST-57, MUST-63, `discardsSyn`): a SYN IP reports as addressed to a
+  broadcast or multicast address or from a source invalid as a source
+  (`Arrival`), or on a connection whose local address TCP recognizes as a
+  multicast or limited broadcast address (`Network.localGroup`).
 * In SYN-RECEIVED and the synchronized states: the window verdict meets
   `InWindowOk` against RCV.NXT, RCV.WND and every <ACK> this side sent
   (RFC 7323 §2.4 rule 1, RFC 9293 Table 6); RCV.NXT is one the log allows
@@ -2620,7 +6103,8 @@ def RecvOk (net : Network) (cfg : LocalConfig) (a : Agreed) (p : List Event) (x 
     (x.d.verdict = .dropMissingTs ∧ missingTs a p x = true)) ∧
   InvalidateOk a p x ∧ ReceiveQueueOk a p x ∧
   RttmOk cfg a p x ∧
-  (if (cfg.addressing net).discardsSyn x.seg then x.d.action = .dropSilent
+  (if discardsSyn x.arrival || (x.seg.header.flags.syn && net.localGroup) then
+    x.d.action = .dropSilent
    else ActionOk cfg a p x) ∧
   (x.d.ceHonored = true → x.ce = true ∧ sy = true) ∧
   (sy = false → x.d.inWindow = x.seg.isSyn) ∧
@@ -2639,6 +6123,59 @@ def peerInitialSynHas (tr : List Event) (p : Segment → Bool) : Bool :=
   match peerInitialSyn tr with
   | some s => p s
   | none => false
+
+/- RFC 7323 §2.4, verbatim:
+
+  2.4.  Addressing Window Retraction
+
+     When a non-zero scale factor is in use, there are instances when a
+     retracted window can be offered -- see Appendix F for a detailed
+     example.  The end of the window will be on a boundary based on the
+     granularity of the scale factor being used.  If the sequence number
+     is then updated by a number of bytes smaller than that granularity,
+     the TCP will have to either advertise a new window that is beyond
+     what it previously advertised (and perhaps beyond the buffer) or will
+     have to advertise a smaller window, which will cause the TCP window
+     to shrink.  Implementations MUST ensure that they handle a shrinking
+     window, as specified in Section 4.2.2.16 of [RFC1122].
+
+     For the receiver, this implies that:
+
+     1)  The receiver MUST honor, as in window, any segment that would
+         have been in window for any <ACK> sent by the receiver.
+
+     2)  When window scaling is in effect, the receiver SHOULD track the
+         actual maximum window sequence number (which is likely to be
+         greater than the window announced by the most recent <ACK>, if
+         more than one segment has arrived since the application consumed
+         any data in the receive buffer).
+
+     On the sender side:
+
+     3)  The initial transmission MUST be within the window announced by
+         the most recent <ACK>.
+
+     4)  On first retransmission, or if the sequence number is out of
+         window by less than 2^Rcv.Wind.Shift, then do normal
+         retransmission(s) without regard to the receiver window as long
+         as the original segment was in window when it was sent.
+
+     5)  Subsequent retransmissions MAY only be sent if they are within
+         the window announced by the most recent <ACK>.
+-/
+
+/- RFC 9293 §3.8.6.1, verbatim:
+
+  The sending TCP peer must regularly transmit at least one octet of
+  new data (if available), or retransmit to the receiving TCP peer even
+  if the send window is zero, in order to "probe" the window.  This
+  retransmission is essential to guarantee that when either TCP peer
+  has a zero window the reopening of the window will be reliably
+  reported to the other.  This is referred to as Zero-Window Probing
+  (ZWP) in other documents.
+
+  Probing of zero (offered) windows MUST be supported (MUST-36).
+-/
 
 /-- Every data octet of `s` is within the peer's window (RFC 7323 §2.4):
 
@@ -2677,6 +6214,14 @@ def DataWindowOk (a : Agreed) (p : List Event) (s : Segment) : Prop :=
       (sentBefore a p y = true ∧ OrigInWindow a p y ∧
         (sendCount a p y = 1 ∨ distance < 2 ^ sndShiftNow a p))
 
+/- RFC 9293 §3.4, verbatim:
+
+  duplicate detection in the presence of retransmission.  The numbering
+  scheme of octets within a segment is as follows: the first data octet
+  immediately following the header is the lowest numbered, and the
+  following octets are numbered consecutively.
+-/
+
 /-- Retransmissions preserve their data, new data extends SND.NXT, and FIN
 fixes the end of the byte stream (RFC 9293 §3.1, §3.4, §3.6).
 Reset diagnostic text is not stream data (§3.5.3).
@@ -2698,14 +6243,142 @@ def SendSequenceOk (a : Agreed) (p : List Event) (s : Segment) : Prop :=
     | some f => finSeqOf s = f
     | none => le32 (sndState a p).nxt (finSeqOf s) = true)
 
+/- RFC 9293 §3.2, verbatim:
+
+  value is limited by the IP reassembly limit.  This field may be
+  sent in the initial connection request (i.e., in segments with the
+  SYN control bit set) and MUST NOT be sent in other segments (MUST-
+  65).  If this option is not used, any segment size is allowed.  A
+-/
+
+/- RFC 9293 §3.7.1, verbatim:
+
+  The MSS value to be sent in an MSS Option should be equal to the
+  effective MTU minus the fixed IP and TCP headers.  By ignoring both
+  IP and TCP Options when calculating the value for the MSS Option, if
+  there are any IP or TCP Options to be sent in a packet, then the
+  sender must decrease the size of the TCP data accordingly.  RFC 6691
+  [43] discusses this in greater detail.
+
+  The MSS value to be sent in an MSS Option must be less than or equal
+  to:
+
+     MMS_R - 20
+
+  where MMS_R is the maximum size for a transport-layer message that
+  can be received (and reassembled at the IP layer) (MUST-67).  TCP
+-/
+
+/- RFC 7323 §2.3, verbatim:
+
+  o  If a TCP receives a <SYN> segment containing a Window Scale
+     option, it SHOULD send its own Window Scale option in the
+     <SYN,ACK> segment.
+
+  o  The Window Scale option MUST be sent with shift.cnt = R, where R
+     is the value that the TCP would like to use for its receive
+     window.
+
+  o  Upon receiving a <SYN> segment with a Window Scale option
+     containing shift.cnt = S, a TCP MUST set Snd.Wind.Shift to S and
+     MUST set Rcv.Wind.Shift to R; otherwise, it MUST set both
+     Snd.Wind.Shift and Rcv.Wind.Shift to zero.
+-/
+
+/- RFC 7323 §3.2, verbatim:
+
+  A TCP MAY send the TSopt in an initial <SYN> segment (i.e., segment
+  containing a SYN bit and no ACK bit), and MAY send a TSopt in
+  <SYN,ACK> only if it received a TSopt in the initial <SYN> segment
+  for the connection.
+-/
+
+/- RFC 2018 §2, verbatim:
+
+  This two-byte option may be sent in a SYN by a TCP that has been
+  extended to receive (and presumably process) the SACK option once the
+  connection has opened.  It MUST NOT be sent on non-SYN segments.
+-/
+
+/- RFC 2018 §4, verbatim:
+
+  permitted circumstances.  If the data receiver has not received a
+  SACK-Permitted option for a given connection, it MUST NOT send SACK
+  options on that connection.
+-/
+
+/- RFC 9293 §3.8.5, verbatim:
+
+  The urgent pointer MUST point to the sequence number of the octet
+  following the urgent data (MUST-62).
+-/
+
+/- RFC 3168 §6.1.1, verbatim:
+
+  * If a host has received an ECN-setup SYN packet, then it MAY send
+    an ECN-setup SYN-ACK packet.  Otherwise, it MUST NOT send an
+-/
+
+/- RFC 3168 §6.1.4, verbatim:
+
+  6.1.4.  Congestion on the ACK-path
+
+     For the current generation of TCP congestion control algorithms, pure
+     acknowledgement packets (e.g., packets that do not contain any
+     accompanying data) MUST be sent with the not-ECT codepoint.  Current
+     TCP receivers have no mechanisms for reducing traffic on the ACK-path
+     in response to congestion notification.  Mechanisms for responding to
+     congestion on the ACK-path are areas for current and future research.
+     (One simple possibility would be for the sender to reduce its
+     congestion window when it receives a pure ACK packet with the CE
+     codepoint set). For current TCP implementations, a single dropped ACK
+     generally has only a very small effect on the TCP's sending rate.
+-/
+
+/- RFC 3168 §6.1.6, verbatim:
+
+  When the TCP data receiver advertises a zero window, the TCP data
+  sender sends window probes to determine if the receiver's window has
+  increased.  Window probe packets do not contain any user data except
+  for the sequence number, which is a byte.  If a window probe packet
+  is dropped in the network, this loss is not detected by the receiver.
+  Therefore, the TCP data sender MUST NOT set either an ECT codepoint
+  or the CWR bit on window probe packets.
+-/
+
+/- RFC 9293 §3.10.5, verbatim:
+
+     SYN-RECEIVED STATE
+
+     ESTABLISHED STATE
+
+     FIN-WAIT-1 STATE
+
+     FIN-WAIT-2 STATE
+
+     CLOSE-WAIT STATE
+
+     *  Send a reset segment:
+
+        <SEQ=SND.NXT><CTL=RST>
+
+     *  All queued SENDs and RECEIVEs should be given "connection reset"
+        notification; all segments queued for transmission (except for the
+        RST formed above) or retransmission should be flushed.  Delete the
+        TCB, enter CLOSED state, and return.
+-/
+
 /-- The rules a generated segment `x` must meet after the log `p`, beyond its
 encoding.
 
 * Replies (RFC 9293 §3.5.2, §3.10.7): while a reply is owed, the segment is
-  that reply (`ReplyOk`). Otherwise an <RST> is only this side's own reset,
-  `<SEQ=SND.NXT><CTL=RST>`, where ABORT sends one (§3.10.5), and the
-  connection is then deleted (`EventOk`); "A reset must not be sent if it
-  is not clear that this is the case" (§3.5.2).
+  that reply (`ReplyOk`), or this side's own reset: the application may
+  ABORT at any time, and §3.10.5 sends "<SEQ=SND.NXT><CTL=RST>" and has
+  "all segments queued for transmission (except for the RST formed above)
+  or retransmission ... flushed", the owed reply among them. Otherwise an
+  <RST> is only this side's own reset, `<SEQ=SND.NXT><CTL=RST>`, where ABORT
+  sends one (§3.10.5), and the connection is then deleted (`EventOk`); "A
+  reset must not be sent if it is not clear that this is the case" (§3.5.2).
 * SYN segments: every SYN carries ISS; an initial <SYN> only before the
   peer's SYN is processed; a <SYN,ACK> only in SYN-RECEIVED, with ACK =
   IRS+1 = RCV.NXT (§3.10.7.2, §3.10.7.3).
@@ -2765,7 +6438,8 @@ def SendRules (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Tx) : Prop 
   SendSequenceOk a p s ∧
   (f.rst = true → f.fin = false ∧ f.urg = false ∧ f.psh = false) ∧
   (match owedReplies a p with
-   | r :: _ => ReplyOk a p s r
+   | r :: _ => ReplyOk a p s r ∨
+     (f.rst = true ∧ abortMayRst a p = true ∧ s.header.seq = st.nxt ∧ f.ack = false ∧ f.syn = false)
    | [] =>
      f.rst = true →
        abortMayRst a p = true ∧ s.header.seq = st.nxt ∧ f.ack = false ∧ f.syn = false) ∧
@@ -2820,6 +6494,86 @@ def SendRules (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Tx) : Prop 
       (f.ece = true → eceOn p = true) ∧
       (ecnRequired p = true → eceOn p = true → f.ece = true))
 
+/- RFC 9293 §3.4.1, verbatim:
+
+  ISN = M + F(localip, localport, remoteip, remoteport, secretkey)
+
+  where M is the 4 microsecond timer, and F() is a pseudorandom
+  function (PRF) of the connection's identifying parameters ("localip,
+  localport, remoteip, remoteport") and a secret key ("secretkey")
+  (SHLD-1).  F() MUST NOT be computable from the outside (MUST-9), or
+-/
+
+/- RFC 9293 §3.7.1, verbatim:
+
+  3.7.1.  Maximum Segment Size Option
+
+     TCP endpoints MUST implement both sending and receiving the MSS
+     Option (MUST-14).
+
+     TCP implementations SHOULD send an MSS Option in every SYN segment
+     when its receive MSS differs from the default 536 for IPv4 or 1220
+     for IPv6 (SHLD-5), and MAY send it always (MAY-3).
+
+     If an MSS Option is not received at connection setup, TCP
+     implementations MUST assume a default send MSS of 536 (576 - 40) for
+     IPv4 or 1220 (1280 - 60) for IPv6 (MUST-15).
+
+     The maximum size of a segment that a TCP endpoint really sends, the
+     "effective send MSS", MUST be the smaller (MUST-16) of the send MSS
+     (that reflects the available reassembly buffer size at the remote
+     host, the EMTU_R [19]) and the largest transmission size permitted by
+     the IP layer (EMTU_S [19]):
+
+     Eff.snd.MSS = min(SendMSS+20, MMS_S) - TCPhdrsize - IPoptionsize
+
+     where:
+
+     *  SendMSS is the MSS value received from the remote host, or the
+        default 536 for IPv4 or 1220 for IPv6, if no MSS Option is
+        received.
+
+     *  MMS_S is the maximum size for a transport-layer message that TCP
+        may send.
+
+     *  TCPhdrsize is the size of the fixed TCP header and any options.
+        This is 20 in the (rare) case that no options are present but may
+        be larger if TCP Options are to be sent.  Note that some options
+        might not be included on all segments, but that for each segment
+        sent, the sender should adjust the data length accordingly, within
+        the Eff.snd.MSS.
+
+     *  IPoptionsize is the size of any IPv4 options or IPv6 extension
+        headers associated with a TCP connection.  Note that some options
+        or extension headers might not be included on all packets, but
+        that for each segment sent, the sender should adjust the data
+        length accordingly, within the Eff.snd.MSS.
+
+     The MSS value to be sent in an MSS Option should be equal to the
+     effective MTU minus the fixed IP and TCP headers.  By ignoring both
+     IP and TCP Options when calculating the value for the MSS Option, if
+     there are any IP or TCP Options to be sent in a packet, then the
+     sender must decrease the size of the TCP data accordingly.  RFC 6691
+     [43] discusses this in greater detail.
+
+     The MSS value to be sent in an MSS Option must be less than or equal
+     to:
+
+        MMS_R - 20
+
+     where MMS_R is the maximum size for a transport-layer message that
+     can be received (and reassembled at the IP layer) (MUST-67).  TCP
+     obtains MMS_R and MMS_S from the IP layer; see the generic call
+     GET_MAXSIZES in Section 3.4 of RFC 1122.  These are defined in terms
+     of their IP MTU equivalents, EMTU_R and EMTU_S [19].
+
+     When TCP is used in a situation where either the IP or TCP headers
+     are not fixed, the sender must reduce the amount of TCP data in any
+     given packet by the number of octets used by the IP and TCP options.
+     This has been a point of confusion historically, as explained in RFC
+     6691, Section 3.1.
+-/
+
 /-- A sent segment is correct after the log `p`: correctly encoded, within the
 sending rules, its data within the effective send MSS (MUST-16), and the
 first SYN carrying the ISN the ISN clock gives at that time plus the
@@ -2834,6 +6588,87 @@ def SendOk (net : Network) (cfg : LocalConfig) (a : Agreed) (p : List Event) (x 
   (x.seg.header.flags.syn = true → (sndState a p).iss = none →
     x.seg.header.seq =
       UInt32.ofNat (cfg.isnClock x.t + cfg.isnOffset net x.seg.header.srcPort x.seg.header.dstPort))
+
+/- RFC 9293 §3.10.5, verbatim:
+
+  3.10.5.  ABORT Call
+
+     CLOSED STATE (i.e., TCB does not exist)
+
+     *  If the user should not have access to such a connection, return
+        "error: connection illegal for this process".
+
+     *  Otherwise, return "error: connection does not exist".
+
+     LISTEN STATE
+
+     *  Any outstanding RECEIVEs should be returned with "error:
+        connection reset" responses.  Delete TCB, enter CLOSED state, and
+        return.
+
+     SYN-SENT STATE
+
+     *  All queued SENDs and RECEIVEs should be given "connection reset"
+        notification.  Delete the TCB, enter CLOSED state, and return.
+
+     SYN-RECEIVED STATE
+
+     ESTABLISHED STATE
+
+     FIN-WAIT-1 STATE
+
+     FIN-WAIT-2 STATE
+
+     CLOSE-WAIT STATE
+
+     *  Send a reset segment:
+
+        <SEQ=SND.NXT><CTL=RST>
+
+     *  All queued SENDs and RECEIVEs should be given "connection reset"
+        notification; all segments queued for transmission (except for the
+        RST formed above) or retransmission should be flushed.  Delete the
+        TCB, enter CLOSED state, and return.
+
+     CLOSING STATE
+
+     LAST-ACK STATE
+
+     TIME-WAIT STATE
+
+     *  Respond with "ok" and delete the TCB, enter CLOSED state, and
+        return.
+-/
+
+/- RFC 9293 §3.10.8, verbatim:
+
+  3.10.8.  Timeouts
+
+     USER TIMEOUT
+
+     *  For any state if the user timeout expires, flush all queues,
+        signal the user "error: connection aborted due to user timeout" in
+        general and for any outstanding calls, delete the TCB, enter the
+        CLOSED state, and return.
+
+     RETRANSMISSION TIMEOUT
+
+     *  For any state if the retransmission timeout expires on a segment
+        in the retransmission queue, send the segment at the front of the
+        retransmission queue again, reinitialize the retransmission timer,
+        and return.
+
+     TIME-WAIT TIMEOUT
+
+     *  If the time-wait timeout expires on a connection, delete the TCB,
+        enter the CLOSED state, and return.
+-/
+
+/- RFC 9293 §3.6.1, verbatim:
+
+  When a connection is closed actively, it MUST linger in the TIME-WAIT
+  state for a time 2xMSL (Maximum Segment Lifetime) (MUST-13).
+-/
 
 /-- Deleting the connection is allowed (§3.10.5, §3.10.7.4, §3.10.8).
 
@@ -2851,15 +6686,47 @@ def CloseOk (a : Agreed) (p : List Event) (t : Nat) : CloseCause → Prop
   | .finished => lastAck a p = true ∧ ourFinAcked a p = true
   | .timeWaitDone => timeWait a p = true ∧ twAnchor a p + 2 * mslMs ≤ t
 
+/- RFC 9293 §3.10.7.4, verbatim:
+
+         o  LAST-ACK STATE
+
+            +  The only thing that can arrive in this state is an
+               acknowledgment of our FIN.  If our FIN is now
+               acknowledged, delete the TCB, enter the CLOSED state, and
+               return.
+-/
+
+/- RFC 9293 §3.10.8, verbatim:
+
+   TIME-WAIT TIMEOUT
+
+   *  If the time-wait timeout expires on a connection, delete the TCB,
+      enter the CLOSED state, and return.
+-/
+
 /-- One log entry is correct after the entries before it, and the agreed
 values are allowed by the log up to it. Nothing follows the end of the
 connection; the reset that `rstClose` owes comes right after it; this side's
-own reset is followed by deleting the connection. -/
+own reset is followed by deleting the connection.
+
+Two deletions are not choices but steps of the RFC's processing, so the
+entry after them is the deletion:
+
+* LAST-ACK: once this side's FIN is acknowledged, "delete the TCB, enter
+  the CLOSED state, and return" (§3.10.7.4); the next entry deletes the
+  connection (`CloseCause.finished`).
+* TIME-WAIT: "If the time-wait timeout expires on a connection, delete the
+  TCB" (§3.10.8). The timer runs 2 MSL from its last start (`twAnchor`,
+  MUST-13), so an entry at or after that time is the deletion
+  (`CloseCause.timeWaitDone`). -/
 def EventOk (net : Network) (cfg : LocalConfig) (a : Agreed) (pe : List Event × Event) : Prop :=
   AgreedOk net.version cfg.rcvShiftWanted (pe.1 ++ [pe.2]) a ∧
   ended pe.1 = false ∧
   (awaitingRstClose pe.1 = true → ∃ x, pe.2 = .sent x) ∧
   (pendingAbort a pe.1 = true → ∃ t, pe.2 = .closed t .abort) ∧
+  (lastAck a pe.1 = true → ourFinAcked a pe.1 = true → ∃ t, pe.2 = .closed t .finished) ∧
+  (timeWait a pe.1 = true → twAnchor a pe.1 + 2 * mslMs ≤ pe.2.time →
+    ∃ t, pe.2 = .closed t .timeWaitDone) ∧
   match pe.2 with
   | .sent x => SendOk net cfg a pe.1 x
   | .received x => RecvOk net cfg a pe.1 x
@@ -2875,9 +6742,30 @@ def EventOk (net : Network) (cfg : LocalConfig) (a : Agreed) (pe : List Event ×
 def bytesSent (tr : List Event) (t : Nat) : Nat :=
   (((txs tr).filter (·.t ≤ t)).map (·.seg.data.length)).sum
 
+/- RFC 9293 §3.8.6.3, verbatim:
+
+  A TCP endpoint SHOULD implement a delayed ACK (SHLD-18), but an ACK
+  should not be excessively delayed; in particular, the delay MUST be
+  less than 0.5 seconds (MUST-40).  An ACK SHOULD be generated for at
+-/
+
 /-- The ACK delay limit: "the delay MUST be less than 0.5 seconds"
 (MUST-40, §3.8.6.3), in ms. -/
 def ackDelayMs : Nat := 500
+
+/- RFC 9293 §3.10.7.4, verbatim:
+
+  o  When the TCP endpoint takes responsibility for delivering
+     the data to the user, it must also acknowledge the receipt
+     of the data.
+-/
+
+/- RFC 9293 §3.8.6.3, verbatim:
+
+  A TCP endpoint SHOULD implement a delayed ACK (SHLD-18), but an ACK
+  should not be excessively delayed; in particular, the delay MUST be
+  less than 0.5 seconds (MUST-40).  An ACK SHOULD be generated for at
+-/
 
 /-- An arrival that advances RCV.NXT over accepted data or FIN requires an
 ACK (RFC 9293 §3.10.7.4 seventh and eighth steps). This includes overlapping
@@ -2900,6 +6788,23 @@ def acksRx (a : Agreed) (p : List Event) (x : Rx) (t : Tx) : Bool :=
   | none => false
   | some q => le32 q.next t.seg.header.ack
 
+/- RFC 9293 §3.8.6.3, verbatim:
+
+  A TCP endpoint SHOULD implement a delayed ACK (SHLD-18), but an ACK
+  should not be excessively delayed; in particular, the delay MUST be
+  less than 0.5 seconds (MUST-40).  An ACK SHOULD be generated for at
+-/
+
+/- RFC 5681 §4.2, verbatim:
+
+  The delayed ACK algorithm specified in [RFC1122] SHOULD be used by a
+  TCP receiver.  When using delayed ACKs, a TCP receiver MUST NOT
+  excessively delay acknowledgments.  Specifically, an ACK SHOULD be
+  generated for at least every second full-sized segment, and MUST be
+  generated within 500 ms of the arrival of the first unacknowledged
+  packet.
+-/
+
 /-- MUST-40 over the log: no entry comes 500 ms or more after a segment that
 must be acknowledged unless an ACK for it went out within the 500 ms. -/
 def AckDeadlinesOk (a : Agreed) (tr : List Event) : Prop :=
@@ -2918,6 +6823,13 @@ def bareAck (a : Agreed) (p : List Event) (s : Segment) : Bool :=
   s.header.flags.ack && !s.header.flags.syn && !s.header.flags.fin && !s.header.flags.rst &&
   s.data.isEmpty && !keepAliveForm (sndState a p) s
 
+/- RFC 5681 §4.2, verbatim:
+
+  A TCP receiver MUST NOT generate more than one ACK for every incoming
+  segment, other than to update the offered window as the receiving
+  application consumes new data (see [RFC813] and page 42 of [RFC793]).
+-/
+
 /-- A sent <ACK> updates the offered window: it announces a window whose
 right edge lies beyond every edge announced before. -/
 def windowUpdate (a : Agreed) (p : List Event) (s : Segment) : Bool :=
@@ -2934,6 +6846,13 @@ def acksSpent (a : Agreed) (tr : List Event) : Nat :=
     | .sent t => bareAck a pe.1 t.seg && !windowUpdate a pe.1 t.seg
     | _ => false).length
 
+/- RFC 5681 §4.2, verbatim:
+
+  A TCP receiver MUST NOT generate more than one ACK for every incoming
+  segment, other than to update the offered window as the receiving
+  application consumes new data (see [RFC813] and page 42 of [RFC793]).
+-/
+
 /-- RFC 5681 §4.2: "A TCP receiver MUST NOT generate more than one ACK for
 every incoming segment, other than to update the offered window as the
 receiving application consumes new data". Up to every point of the log, the
@@ -2941,6 +6860,17 @@ bare ACKs sent that are not window updates are no more than the segments
 received. -/
 def AckCountOk (a : Agreed) (tr : List Event) : Prop :=
   ∀ n, acksSpent a (tr.take n) ≤ (rxs (tr.take n)).length
+
+/- RFC 9293 §3.1, verbatim:
+
+  Source Port:  16 bits
+
+    The source port number.
+
+  Destination Port:  16 bits
+
+    The destination port number.
+-/
 
 /-- The port pair is fixed for one connection, reversing direction for
 received segments (RFC 9293 §3.1, §3.3.1). The network addresses are the
@@ -2956,51 +6886,145 @@ def ConnectionPortsOk (tr : List Event) : Prop :=
 /-- A correct log: times in order, a timestamp clock that meets RFC 7323
 §4.1 and §5.4 within `tolPpm` when timestamps are actually sent, an ISN
 clock and offset meeting RFC 9293 §3.4.1 when a SYN is sent (MUST-8,
-`IsnClockOk`; MUST-9, `IsnKeyedOk`: for every creation seed, F() is keyed
-by what the supplied entropy model `E` draws from it, and the timer is
-independent of the seed), the ACK deadline, at most one ACK for each
-arrival (`AckCountOk`), and every entry
-correct after the ones before it. The log is of the engine created from
-`seed`, so this side's configuration is `cfgOf seed`. Unused clocks add no
-rule. -/
-def ValidTrace (E : EntropySpec.Engine) (cfgOf : EntropySpec.Seed → LocalConfig)
-    (seed : EntropySpec.Seed) (net : Network) (tolPpm : Nat)
+`IsnClockOk`; MUST-9, `IsnKeyedOk`: F() is not the same for every secret,
+and the timer is independent of the secret), the ACK deadline, at most one
+ACK for each arrival (`AckCountOk`), and every entry correct after the ones
+before it. The log is of this side with secret `secret`, so its
+configuration is `cfgOf secret`. Unused clocks add no rule. -/
+def ValidTrace {Secret : Type} (cfgOf : Secret → LocalConfig)
+    (secret : Secret) (net : Network) (tolPpm : Nat)
     (a : Agreed) (tr : List Event) : Prop :=
-  ConnectionPortsOk tr ∧ fixedHeaderLen ≤ (cfgOf seed).mmsR ∧ (cfgOf seed).mmsR ≤ maxSegmentLen net ∧
-  (∀ cap, (cfgOf seed).maxSndWndCap = some cap →
+  ConnectionPortsOk tr ∧ fixedHeaderLen ≤ (cfgOf secret).mmsR ∧ (cfgOf secret).mmsR ≤ maxSegmentLen net ∧
+  (∀ cap, (cfgOf secret).maxSndWndCap = some cap →
     (sndState a tr).maxWnd ≤ cap ∧ cap ≤ 65535 * 2 ^ maxShift) ∧
-  fixedHeaderLen ≤ (cfgOf seed).initialPathLimit ∧ (cfgOf seed).initialPathLimit ≤ maxSegmentLen net ∧
+  fixedHeaderLen ≤ (cfgOf secret).initialPathLimit ∧ (cfgOf secret).initialPathLimit ≤ maxSegmentLen net ∧
   TimesOk tr ∧
   ((txs tr).any (fun t => t.seg.tsValues.any (fun q => !t.seg.header.flags.rst || q.1 != 0)) = true →
-    TsClockOk (cfgOf seed).clock tolPpm (bytesSent tr) mslMs) ∧
-  (!(ourSyns tr).isEmpty = true → IsnClockOk (cfgOf seed).isnClock tolPpm ∧ IsnKeyedOk E cfgOf) ∧
+    TsClockOk (cfgOf secret).clock tolPpm (bytesSent tr) mslMs) ∧
+  (!(ourSyns tr).isEmpty = true → IsnClockOk (cfgOf secret).isnClock tolPpm ∧ IsnKeyedOk cfgOf) ∧
   AckDeadlinesOk a tr ∧ AckCountOk a tr ∧
-  ∀ pe ∈ withPrefix tr, EventOk net (cfgOf seed) a pe
+  ∀ pe ∈ withPrefix tr, EventOk net (cfgOf secret) a pe
 
 /-- A segment fit to send after the log `tr`: the log with it appended is
 correct. -/
-def ValidOutgoing (E : EntropySpec.Engine) (cfgOf : EntropySpec.Seed → LocalConfig)
-    (seed : EntropySpec.Seed) (net : Network) (tolPpm : Nat)
+def ValidOutgoing {Secret : Type} (cfgOf : Secret → LocalConfig)
+    (secret : Secret) (net : Network) (tolPpm : Nat)
     (a : Agreed) (tr : List Event) (x : Tx) : Prop :=
-  ValidTrace E cfgOf seed net tolPpm a (tr ++ [.sent x])
+  ValidTrace cfgOf secret net tolPpm a (tr ++ [.sent x])
 
 /-- A complete log, with nothing left to do: correct, no reply still owed,
 no reset of this side's own still waiting for the connection to be deleted,
-and every segment that needed an ACK acknowledged within 500 ms or the
-connection over within that time. -/
-def ValidFinishedTrace (E : EntropySpec.Engine) (cfgOf : EntropySpec.Seed → LocalConfig)
-    (seed : EntropySpec.Seed) (net : Network) (tolPpm : Nat)
+every segment that needed an ACK acknowledged within 500 ms or the
+connection over within that time, and no deletion still to come: a
+connection in LAST-ACK whose FIN is acknowledged, or in TIME-WAIT, has
+been deleted ("delete the TCB, enter the CLOSED state", §3.10.7.4 LAST-ACK;
+"If the time-wait timeout expires on a connection, delete the TCB",
+§3.10.8). -/
+def ValidFinishedTrace {Secret : Type} (cfgOf : Secret → LocalConfig)
+    (secret : Secret) (net : Network) (tolPpm : Nat)
     (a : Agreed) (tr : List Event) : Prop :=
-  ValidTrace E cfgOf seed net tolPpm a tr ∧ owedReplies a tr = [] ∧ pendingAbort a tr = false ∧
-  ∀ i r, tr[i]? = some (.received r) → needsAck a (tr.take i) r = true →
+  ValidTrace cfgOf secret net tolPpm a tr ∧ owedReplies a tr = [] ∧ pendingAbort a tr = false ∧
+  (∀ i r, tr[i]? = some (.received r) → needsAck a (tr.take i) r = true →
     (∃ k t, i < k ∧ tr[k]? = some (.sent t) ∧ t.t < r.t + ackDelayMs ∧ acksRx a (tr.take i) r t = true) ∨
-    (∃ k e, i < k ∧ tr[k]? = some e ∧ e.time < r.t + ackDelayMs ∧ ended (tr.take (k + 1)) = true)
+    (∃ k e, i < k ∧ tr[k]? = some e ∧ e.time < r.t + ackDelayMs ∧ ended (tr.take (k + 1)) = true)) ∧
+  (((lastAck a tr && ourFinAcked a tr) || timeWait a tr) = true → ended tr = true)
+
+/- RFC 9293 §3.10.7.2, verbatim:
+
+      -  Set RCV.NXT to SEG.SEQ+1, IRS is set to SEG.SEQ, and any other
+         control or text should be queued for processing later.  ISS
+         should be selected and a SYN segment sent of the form:
+
+            <SEQ=ISS><ACK=RCV.NXT><CTL=SYN,ACK>
+-/
+
+/- RFC 9293 §3.10.7.3, verbatim:
+
+         o  If SEG.ACK =< ISS or SEG.ACK > SND.NXT, send a reset (unless
+            the RST bit is set, if so drop the segment and return)
+
+               <SEQ=SEG.ACK><CTL=RST>
+
+      -  If SND.UNA > ISS (our SYN has been ACKed), change the
+         connection state to ESTABLISHED, form an ACK segment
+
+            <SEQ=SND.NXT><ACK=RCV.NXT><CTL=ACK>
+
+      -  and send it.
+
+      -  Otherwise, enter SYN-RECEIVED, form a SYN,ACK segment
+
+            <SEQ=ISS><ACK=RCV.NXT><CTL=SYN,ACK>
+
+      -  and send it.
+-/
+
+/- RFC 9293 §3.10.7.4, verbatim:
+
+      -  If an incoming segment is not acceptable, an acknowledgment
+         should be sent in reply (unless the RST bit is set, if so
+         drop the segment and return):
+
+            <SEQ=SND.NXT><ACK=RCV.NXT><CTL=ACK>
+-/
+
+/-- The replies of §3.10.7 (`owedReplies`) over an endless run `r` of this
+side (`r n` its n-th entry): the segment processing above forms each one
+"and send[s] it", so whenever a reply is owed, a segment is sent later, or
+the connection ends. `EventOk` makes that segment the oldest reply owed
+(`SendRules`), or this side's own reset of §3.10.5, which the deletion of
+the connection must follow (`pendingAbort`). A complete log meets the same
+obligation by owing nothing at its end (`ValidFinishedTrace`). A run whose
+clock stops is not a run of the endpoint, so the premise asks that time
+grows without bound. -/
+def RepliesSent (a : Agreed) (r : Nat → Event) : Prop :=
+  let pre (n : Nat) : List Event := (List.range n).map r
+  (∀ t, ∃ n, t ≤ (r n).time) →
+  ∀ n, owedReplies a (pre n) ≠ [] →
+    (∃ k x, n ≤ k ∧ r k = .sent x) ∨ (∃ k, n ≤ k ∧ ended (pre k) = true)
+
+/- RFC 9293 §3.6.1, verbatim:
+
+  When a connection is closed actively, it MUST linger in the TIME-WAIT
+  state for a time 2xMSL (Maximum Segment Lifetime) (MUST-13).
+  However, it MAY accept a new SYN from the remote TCP endpoint to
+  reopen the connection directly from TIME-WAIT state (MAY-2), if it:
+
+  (1)  assigns its initial sequence number for the new connection to be
+       larger than the largest sequence number it used on the previous
+       connection incarnation, and
+
+  (2)  returns to TIME-WAIT state if the SYN turns out to be an old
+       duplicate.
+-/
 
 /-- MAY-2 condition (1): a connection reopened from TIME-WAIT "assigns its
 initial sequence number for the new connection to be larger than the
 largest sequence number it used on the previous connection incarnation". -/
 def ReopenIsnOk (a : Agreed) (old : List Event) (newIss : UInt32) : Prop :=
   lt32 ((sndState a old).nxt - 1) newIss = true
+
+/- RFC 9293 §3.6.1, verbatim:
+
+  When a connection is closed actively, it MUST linger in the TIME-WAIT
+  state for a time 2xMSL (Maximum Segment Lifetime) (MUST-13).
+  However, it MAY accept a new SYN from the remote TCP endpoint to
+  reopen the connection directly from TIME-WAIT state (MAY-2), if it:
+
+  (1)  assigns its initial sequence number for the new connection to be
+       larger than the largest sequence number it used on the previous
+       connection incarnation, and
+
+  (2)  returns to TIME-WAIT state if the SYN turns out to be an old
+       duplicate.
+
+  When the TCP Timestamp Options are available, an improved algorithm
+  is described in [40] in order to support higher connection
+  establishment rates.  This algorithm for reducing TIME-WAIT is a Best
+  Current Practice that SHOULD be implemented since Timestamp Options
+  are commonly used, and using them to reduce TIME-WAIT provides
+  benefits for busy Internet servers (SHLD-4).
+-/
 
 /-- MAY-2 over the two incarnations (RFC 9293 §3.6): a connection "MAY
 accept a new SYN from the remote TCP endpoint to reopen the connection
@@ -3023,16 +7047,16 @@ on the same connection once `opened` has ended.
   continues `old` as if the SYN had not arrived, so the 2 MSL of MUST-13
   still run from the old timer (`CloseOk`, `twAnchor`), and a
   retransmitted FIN is still acknowledged. -/
-def ReopenOk (E : EntropySpec.Engine) (cfgOf : EntropySpec.Seed → LocalConfig)
-    (seed : EntropySpec.Seed) (net : Network) (tolPpm : Nat)
+def ReopenOk {Secret : Type} (cfgOf : Secret → LocalConfig)
+    (secret : Secret) (net : Network) (tolPpm : Nat)
     (aOld : Agreed) (old : List Event) (aNew : Agreed) (opened rest : List Event) : Prop :=
-  ValidTrace E cfgOf seed net tolPpm aOld old ∧
-  ValidTrace E cfgOf seed net tolPpm aNew opened ∧
+  ValidTrace cfgOf secret net tolPpm aOld old ∧
+  ValidTrace cfgOf secret net tolPpm aNew opened ∧
   (∃ x y tail, old.getLast? = some (.received x) ∧ x.d.action = .reopen ∧
     opened = .received y :: tail ∧ y.t = x.t ∧ y.bytes = x.bytes ∧ y.seg = x.seg) ∧
   (∀ iss, (sndState aNew opened).iss = some iss → ReopenIsnOk aOld old iss) ∧
   ((∃ z, opened.getLast? = some (.received z) ∧ z.d.action = .toListen) →
-    ValidTrace E cfgOf seed net tolPpm aOld (old.dropLast ++ rest) ∧
+    ValidTrace cfgOf secret net tolPpm aOld (old.dropLast ++ rest) ∧
     ∀ last, opened.getLast? = some last → ∀ e ∈ rest, last.time ≤ e.time)
 
 /-! ## Recommended behavior: the SHOULD rules
@@ -3040,8 +7064,23 @@ def ReopenOk (E : EntropySpec.Engine) (cfgOf : EntropySpec.Seed → LocalConfig)
 `ValidTrace` holds the MUST and MUST NOT rules. The rules below are the
 SHOULD and SHOULD NOT rules of the same sections that it leaves out; RFC
 2119 lets an implementation depart from them only for a reason it has
-weighed. `RecommendedTrace` is a log that follows them all. The engine spec
-requires its endpoint to follow them. -/
+weighed. `RecommendedTrace` is a log that follows them all. -/
+
+/- RFC 9293 §3.8.6, verbatim:
+
+  A TCP receiver SHOULD NOT shrink the window, i.e., move the right
+  window edge to the left (SHLD-14).  However, a sending TCP peer MUST
+  be robust against window shrinking, which may cause the "usable
+  window" (see Section 3.8.6.2.1) to become negative (MUST-34).
+-/
+
+/- RFC 9293 §3.10.7.4, verbatim:
+
+  o  Once the TCP endpoint takes responsibility for the data, it
+     advances RCV.NXT over the data accepted, and adjusts RCV.WND
+     as appropriate to the current buffer availability.  The
+     total of RCV.NXT and RCV.WND should not be reduced.
+-/
 
 /-- SHLD-14 (RFC 9293 §3.8.6): "A TCP receiver SHOULD NOT shrink the window,
 i.e., move the right window edge to the left"; §3.10.7.4 seventh check: "The
@@ -3052,6 +7091,13 @@ def WindowKeptOk (a : Agreed) (p : List Event) (x : Tx) : Prop :=
   x.seg.header.flags.ack = true → x.seg.header.flags.rst = false →
   ∀ w ∈ sentAcks a p, ∀ r, remainingWindow x.seg.header.ack w = some r →
     r.1 = x.seg.header.ack → r.2 ≤ announcedWindow a p x.seg
+
+/- RFC 3168 §6.1.1, verbatim:
+
+  packet.  If a host has received at least one non-ECN-setup SYN
+  or non-ECN-setup SYN-ACK packet, then it SHOULD NOT set ECT on
+  data packets.
+-/
 
 /-- RFC 3168 §6.1.1: "If a host has received at least one non-ECN-setup SYN
 or non-ECN-setup SYN-ACK packet, then it SHOULD NOT set ECT on data
@@ -3072,6 +7118,40 @@ def SackBlock.within (f b : SackBlock) : Bool :=
 blocks in previous SACK options)"). -/
 def sackFirsts (p : List Event) : List SackBlock :=
   (txs p).reverse.filterMap fun t => t.seg.sackValues.head?.bind (·.head?)
+
+/- RFC 2018 §4, verbatim:
+
+  If sent at all, SACK options SHOULD be included in all ACKs which do
+  not ACK the highest sequence number in the data receiver's queue.  In
+  this situation the network has lost or mis-ordered data, such that
+  the receiver holds non-contiguous data in its queue.  RFC 1122,
+  Section 4.2.2.21, discusses the reasons for the receiver to send ACKs
+  in response to additional segments received in this state.  The
+  receiver SHOULD send an ACK for every valid segment that arrives
+  containing new data, and each of these "duplicate" ACKs SHOULD bear a
+  SACK option.
+
+  If the data receiver chooses to send a SACK option, the following
+  rules apply:
+
+     * The first SACK block (i.e., the one immediately following the
+     kind and length fields in the option) MUST specify the contiguous
+     block of data containing the segment which triggered this ACK,
+     unless that segment advanced the Acknowledgment Number field in
+     the header.  This assures that the ACK with the SACK option
+     reflects the most recent change in the data receiver's buffer
+     queue.
+
+     * The data receiver SHOULD include as many distinct SACK blocks as
+     possible in the SACK option.  Note that the maximum available
+     option space may not be sufficient to report all blocks present in
+     the receiver's queue.
+
+     * The SACK option SHOULD be filled out by repeating the most
+     recently reported SACK blocks (based on first SACK blocks in
+     previous SACK options) that are not subsets of a SACK block
+     already included in the SACK option being constructed.  This
+-/
 
 /-- The SHOULD rules of RFC 2018 §4 for a data receiver that sends SACK
 options (`sendsSack`: "If the data receiver generates SACK options under any
@@ -3104,6 +7184,15 @@ def SackFullOk (a : Agreed) (sendsSack : Bool) (p : List Event) (x : Tx) : Prop 
     ∀ c, SackBlockOk st s.header.ack c → c ∉ bs → ∀ b ∈ bs.tail,
       ∀ i, recent c = some i → ∃ j, recent b = some j ∧ j ≤ i
 
+/- RFC 9293 §3.8.6.3, verbatim:
+
+  less than 0.5 seconds (MUST-40).  An ACK SHOULD be generated for at
+  least every second full-sized segment or 2*RMSS bytes of new data
+  (where RMSS is the MSS specified by the TCP endpoint receiving the
+  segments to be acknowledged, or the default value if not specified)
+  (SHLD-19).  Excessive delays on ACKs can disturb the round-trip
+-/
+
 /-- RMSS: "the MSS specified by the TCP endpoint receiving the segments to
 be acknowledged, or the default value if not specified" (SHLD-19): the MSS
 option of this side's first SYN segment, else the default. -/
@@ -3111,6 +7200,26 @@ def rmss (v : IpVersion) (tr : List Event) : Nat :=
   match (ourSyns tr).head? with
   | some s => s.mssValues.headD (defaultSendMss v)
   | none => defaultSendMss v
+
+/- RFC 5681 §4.2, verbatim:
+
+  Out-of-order data segments SHOULD be acknowledged immediately, in
+  order to accelerate loss recovery.  To trigger the fast retransmit
+  algorithm, the receiver SHOULD send an immediate duplicate ACK when
+  it receives a data segment above a gap in the sequence space.  To
+  provide feedback to senders recovering from losses, the receiver
+  SHOULD send an immediate ACK when it receives a data segment that
+  fills in all or part of a gap in the sequence space.
+-/
+
+/- RFC 9293 §3.8.6.3, verbatim:
+
+  less than 0.5 seconds (MUST-40).  An ACK SHOULD be generated for at
+  least every second full-sized segment or 2*RMSS bytes of new data
+  (where RMSS is the MSS specified by the TCP endpoint receiving the
+  segments to be acknowledged, or the default value if not specified)
+  (SHLD-19).  Excessive delays on ACKs can disturb the round-trip
+-/
 
 /-- An arrival that SHOULD be acknowledged at once.
 
@@ -3132,6 +7241,26 @@ def ackNow (v : IpVersion) (a : Agreed) (p : List Event) (x : Rx) : Bool :=
     let acked := (lastRcvNxtSent p).getD q.next
     gapBefore || !q.queued.isEmpty || decide (2 * rmss v p ≤ (q.next - acked).toNat)
 
+/- RFC 5681 §4.2, verbatim:
+
+  Out-of-order data segments SHOULD be acknowledged immediately, in
+  order to accelerate loss recovery.  To trigger the fast retransmit
+  algorithm, the receiver SHOULD send an immediate duplicate ACK when
+  it receives a data segment above a gap in the sequence space.  To
+  provide feedback to senders recovering from losses, the receiver
+  SHOULD send an immediate ACK when it receives a data segment that
+  fills in all or part of a gap in the sequence space.
+-/
+
+/- RFC 9293 §3.10.7.4, verbatim:
+
+  o  In general, the processing of received segments MUST be
+     implemented to aggregate ACK segments whenever possible
+     (MUST-58).  For example, if the TCP endpoint is processing a
+     series of queued segments, it MUST process them all before
+     sending any ACK segments (MUST-59).
+-/
+
 /-- The arrivals of `ackNow` are acknowledged at once: after such an
 arrival, the first entry that is not another arrival (MUST-58 and MUST-59
 let queued arrivals be processed first) is a sent segment that acknowledges
@@ -3144,10 +7273,10 @@ def AckPromptOk (v : IpVersion) (a : Agreed) (tr : List Event) : Prop :=
 
 /-- A log that follows the MUST rules (`ValidTrace`) and the SHOULD rules
 above. -/
-def RecommendedTrace (E : EntropySpec.Engine) (cfgOf : EntropySpec.Seed → LocalConfig)
-    (seed : EntropySpec.Seed) (net : Network) (tolPpm : Nat)
+def RecommendedTrace {Secret : Type} (cfgOf : Secret → LocalConfig)
+    (secret : Secret) (net : Network) (tolPpm : Nat)
     (a : Agreed) (tr : List Event) : Prop :=
-  ValidTrace E cfgOf seed net tolPpm a tr ∧
+  ValidTrace cfgOf secret net tolPpm a tr ∧
   AckPromptOk net.version a tr ∧
   ∀ pe ∈ withPrefix tr,
     match pe.2 with
@@ -3163,7 +7292,7 @@ A SYN from 10.0.0.1:12345 to 10.0.0.2:80, seq 1000, window 64240, with
 MSS 1460, SACK-Permitted, Timestamps (1, 0), NOP and Window Scale 7. The
 checksum 0x049b was computed outside Lean with the RFC 1071 algorithm. -/
 
-private def exNet : Network := .ipv4 0x0a000001#32 0x0a000002#32
+def exNet : Network := .ipv4 0x0a000001#32 0x0a000002#32
 
 private def res {ε α : Type} : Except ε α → Sum ε α
   | .error e => .inl e
@@ -3227,7 +7356,8 @@ private def exTx (s : Segment) : Tx :=
              sndUp := none, held := fun _ => false } }
 
 private def exRx (s : Segment) (n : UInt32) (queued : List UInt32 := []) : Rx :=
-  { t := 0, bytes := [], seg := { s with header := { s.header with srcPort := 80, dstPort := 12345 } }, ce := false,
+  { t := 0, bytes := [],
+    arrival := { segment := { s with header := { s.header with srcPort := 80, dstPort := 12345 } } },
     d := { rcvNxt := n, rcvWnd := 10, inWindow := true, tsVal := none,
            invalidate := false, verdict := .accept, action := .process,
            ceHonored := false, queued := queued } }
@@ -3355,11 +7485,11 @@ private def exCrossResponse : Rx :=
 #guard ((tsState exCrossAgreed (exCrossOpen ++ [.received exCrossResponse])).map
   (·.st.tsRecent)) == some 20
 #guard !crossingSynAck exCrossOpen
-  { exCrossResponse with seg := { exCrossResponse.seg with
-    header := { exCrossResponse.seg.header with ack := 1002 } } }
+  { exCrossResponse with arrival := { exCrossResponse.arrival with segment :=
+    { exCrossResponse.seg with header := { exCrossResponse.seg.header with ack := 1002 } } } }
 #guard !tsOkNow exCrossAgreed (exCrossOpen ++ [.received
-  { exCrossResponse with seg := { exCrossResponse.seg with
-    header := { exCrossResponse.seg.header with ack := 1002 } } }])
+  { exCrossResponse with arrival := { exCrossResponse.arrival with segment :=
+    { exCrossResponse.seg with header := { exCrossResponse.seg.header with ack := 1002 } } } }])
 
 -- A permitted crossed SYNACK can complete window-scale negotiation.
 private def exCrossWindowAgreed : Agreed :=
@@ -3376,214 +7506,106 @@ private def exCrossWindowReply : Tx :=
 #guard sndShiftNow exCrossWindowAgreed
   (exCrossWindowOpen ++ [.sent exCrossWindowReply]) == 7
 #guard !crossingOptionsSettled (exCrossWindowOpen ++ [.received
-  { exCrossResponse with seg := { exCrossResponse.seg with options := [] } }])
+  { exCrossResponse with arrival := { exCrossResponse.arrival with segment :=
+    { exCrossResponse.seg with options := [] } } }])
 
 -- RFC 9293 §3.1 accepts arbitrary option alignment and unknown options.
 #guard res (parseOptions [30, 2, 3, 3, 14, 3, 3, 0]) =
   .inr [.unknown 30 [], .windowScale 14, .windowScale 0]
 
-/-- The smallest engine that draws an ISN key: its state is the seed it was
-    created with, it never moves, its stream stands after the 32 bytes it
-    drew at creation, and its only window is `Secret.isnKey` at position 0. -/
-private def exIsnEngine : EntropySpec.Engine where
-  State := EntropySpec.Seed
-  Key := Unit
-  create := id
-  Next _ _ := False
-  stream s := ⟨s, 32⟩
-  row _ _ := none
-  window _ u := match u with
-    | .secret .isnKey => some 0
-    | _ => none
-
-private theorem exIsnEngine_separate (G : EntropySpec.Generator) :
-    EntropySpec.Separate G exIsnEngine where
-  create_stream _ := rfl
-  stream_bounded _ _ _ := by
-    show 32 ≤ EntropySpec.keystreamLength
-    unfold EntropySpec.keystreamLength
-    omega
-  row_bounded _ _ _ _ _ h := by simp [exIsnEngine] at h
-  stream_forward _ _ _ _ hn := (hn : False).elim
-  row_fork _ _ _ _ _ h := by simp [exIsnEngine] at h
-  window_none_of_row_none _ _ _ _ _ := rfl
-  behind _ _ u p _ h := by
-    rcases u with _ | (_ | _ | _ | _ | _ | _) <;> simp [exIsnEngine] at h
-    subst h
-    show 0 + 32 ≤ 32
-    omega
-  apart _ _ u v p q _ huv hu hv := by
-    exfalso
-    apply huv
-    rcases u with _ | (_ | _ | _ | _ | _ | _) <;> simp [exIsnEngine] at hu
-    rcases v with _ | (_ | _ | _ | _ | _ | _) <;> simp [exIsnEngine] at hv
-    rfl
-  window_fresh _ _ _ _ _ _ hn _ := (hn : False).elim
-  row_forward _ _ _ _ _ _ _ hn _ _ _ := (hn : False).elim
-
-/-- RFC 9293 §3.4.1 (MUST-9): the ISN key of the engine created from any
-    seed is that seed's keystream at the engine's `Secret.isnKey` window. -/
-private theorem exIsnKeyDrawn (seed : EntropySpec.Seed) :
-    IsnKeyDrawn exIsnEngine seed (EntropySpec.keyAt isnGenerator seed 0) :=
-  ⟨exIsnEngine_separate _, fun _ _ => ⟨0, rfl, rfl⟩⟩
-
-/-- The only key `exIsnEngine` draws from a seed. -/
-private theorem exIsnKey_eq {seed key : EntropySpec.Seed} (h : IsnKeyDrawn exIsnEngine seed key) :
-    key = EntropySpec.keyAt isnGenerator seed 0 := by
-  obtain ⟨q, hq, hkey⟩ := h.2 _ .create
-  have hq0 : q = 0 := by simpa [exIsnEngine] using hq.symm
-  subst hq0
-  exact hkey
-
-/-- RFC 9293 §3.4.1 (MUST-9): a key fixed in advance is not the engine's draw.
-    The public zero seed is not the key drawn from it: the drawn key starts
-    with byte 0x76, the first byte of RFC 8439 A.1 test vector 1. -/
-example : ¬IsnKeyDrawn exIsnEngine EntropySpec.Examples.zeroSeed EntropySpec.Examples.zeroSeed := by
-  intro h
-  have hkey := exIsnKey_eq h
-  have first : ((EntropySpec.keyAt isnGenerator
-      EntropySpec.Examples.zeroSeed 0).bytes.take 1).map (·.val) = [0x76] := by
-    decide +kernel
-  rw [← hkey] at first
-  exact absurd first (by decide)
-
-/-- RFC 9293 §3.4.1 (MUST-9): an engine that never draws the ISN key meets
-    `IsnKeyDrawn` for no key at all. -/
-example (key : EntropySpec.Seed) :
-    ¬IsnKeyDrawn { exIsnEngine with window := fun _ _ => none }
-      EntropySpec.Examples.zeroSeed key := by
-  intro ⟨_, h⟩
-  obtain ⟨q, hq, _⟩ := h _ .create
-  cases hq
-
 -- A concrete wire SYN satisfies the complete trace contract.
-@[irreducible] private def exWireOffset (seed : EntropySpec.Seed) (net : Network) (lp rp : UInt16) :
-    Nat :=
-  EntropySpec.isnHash isnGenerator (EntropySpec.keyAt isnGenerator seed 0) (isnInput net lp rp)
 
-/-- Pick the timer's origin so this example retains wire ISN 1000. The
-    offset is the actual keyed PRF under the key `exIsnEngine` draws from
-    the zero seed. The timer still advances by 250 counts per millisecond. -/
-private def exWireConfig : LocalConfig :=
+/-- F() for the checks below: the secret is a number, and F() is that number
+    below 2^32. It is not a pseudorandom function; the checks need only that
+    F() changes with the secret. -/
+@[irreducible] def exWireOffset (secret : Nat) (_net : Network) (_lp _rp : UInt16) : Nat :=
+  secret % 2 ^ 32
+
+/-- Pick the timer's origin so this example retains wire ISN 1000 for the
+    secret 0. The timer still advances by 250 counts per millisecond. -/
+def exWireConfig : LocalConfig :=
   { initialPathLimit := 1500, mmsR := 1500, rcvShiftWanted := 7,
     clock := { ticks := fun t => t, offset := 0 },
-    isnClock := fun t => t * 250 +
-      (2 ^ 32 + 750 - exWireOffset EntropySpec.Examples.zeroSeed exNet 12345 80),
-    isnOffset := exWireOffset EntropySpec.Examples.zeroSeed,
+    isnClock := fun t => t * 250 + (2 ^ 32 + 750 - exWireOffset 0 exNet 12345 80),
+    isnOffset := exWireOffset 0,
     rfc5961Rst := false, rfc5961Syn := false, rfc5961Ack := false,
     maxSndWndCap := none }
 
-/-- One public timer for every seed; only F() changes with the seed. -/
-private def exWireCfgOf (seed : EntropySpec.Seed) : LocalConfig :=
-  { exWireConfig with isnOffset := exWireOffset seed }
+/-- One public timer for every secret; only F() changes with the secret. -/
+def exWireCfgOf (secret : Nat) : LocalConfig :=
+  { exWireConfig with isnOffset := exWireOffset secret }
 
-private theorem exWireCfgOf_zero : exWireCfgOf EntropySpec.Examples.zeroSeed = exWireConfig := rfl
+theorem exWireCfgOf_zero : exWireCfgOf 0 = exWireConfig := rfl
 
-private theorem exWireKeyed : IsnKeyedOk exIsnEngine exWireCfgOf :=
-  ⟨fun _ _ => rfl, fun seed => ⟨_, exIsnKeyDrawn seed, fun net lp rp => by
-    show exWireOffset seed net lp rp = _
-    unfold exWireOffset
-    rfl⟩⟩
+theorem exWireOffset_differ : exWireOffset 0 exNet 12345 80 ≠ exWireOffset 1 exNet 12345 80 := by
+  unfold exWireOffset
+  decide
 
-/-- A second public seed: 31 zero bytes, then 1. -/
-private def exOtherSeed : EntropySpec.Seed :=
-  ⟨List.replicate 31 (Wire.byte 0) ++ [Wire.byte 1], by simp⟩
+theorem exWireKeyed : IsnKeyedOk exWireCfgOf :=
+  ⟨fun _ _ => rfl, 0, 1, fun h => exWireOffset_differ (congrFun (congrFun (congrFun h exNet) 12345) 80)⟩
 
-/-- RFC 9293 §3.4.1 (MUST-9): `IsnKeyedOk` rejects an F() fixed in advance.
-    Here every seed gets the zero seed's F(), which is the right F() for the
-    zero seed. The PRF under the keys drawn from the zero seed and from
-    `exOtherSeed` differs at the example's socket pair, so no single F()
-    meets both. -/
-private theorem exIsnHash_differ :
-    EntropySpec.isnHash isnGenerator (EntropySpec.keyAt isnGenerator EntropySpec.Examples.zeroSeed 0)
-        { localAddress := [Wire.byte 10, Wire.byte 0, Wire.byte 0, Wire.byte 1], localPort := 12345,
-          remoteAddress := [Wire.byte 10, Wire.byte 0, Wire.byte 0, Wire.byte 2], remotePort := 80 } ≠
-      EntropySpec.isnHash isnGenerator (EntropySpec.keyAt isnGenerator exOtherSeed 0)
-        { localAddress := [Wire.byte 10, Wire.byte 0, Wire.byte 0, Wire.byte 1], localPort := 12345,
-          remoteAddress := [Wire.byte 10, Wire.byte 0, Wire.byte 0, Wire.byte 2], remotePort := 80 } := by
-  decide +kernel
+/-- RFC 9293 §3.4.1 (MUST-9): `IsnKeyedOk` rejects an F() fixed in advance:
+    every secret gets the secret 0's F(). -/
+example : ¬IsnKeyedOk (fun (_ : Nat) => exWireConfig) := by
+  rintro ⟨_, _, _, h⟩
+  exact h rfl
 
-private theorem exIsnInput :
-    isnInput exNet 12345 80 =
-      { localAddress := [Wire.byte 10, Wire.byte 0, Wire.byte 0, Wire.byte 1], localPort := 12345,
-        remoteAddress := [Wire.byte 10, Wire.byte 0, Wire.byte 0, Wire.byte 2], remotePort := 80 } :=
-  rfl
+theorem exWireOffset_lt (secret : Nat) : exWireOffset secret exNet 12345 80 < 2 ^ 32 := by
+  unfold exWireOffset
+  exact Nat.mod_lt _ (by decide)
 
-example : ¬IsnKeyedOk exIsnEngine (fun _ => exWireConfig) := by
-  intro ⟨_, h⟩
-  obtain ⟨k0, h0, f0⟩ := h EntropySpec.Examples.zeroSeed
-  obtain ⟨k1, h1, f1⟩ := h exOtherSeed
-  have e0 := f0 exNet 12345 80
-  have e1 := f1 exNet 12345 80
-  rw [exIsnKey_eq h0, exIsnInput] at e0
-  rw [exIsnKey_eq h1, exIsnInput] at e1
-  exact exIsnHash_differ (e0.symm.trans e1)
-
-private theorem exWireOffset_lt (seed : EntropySpec.Seed) : exWireOffset seed exNet 12345 80 < 2 ^ 32 := by
-  unfold exWireOffset EntropySpec.isnHash
-  have h := Wire.leNat_lt ((EntropySpec.prf isnGenerator
-    (EntropySpec.keyAt isnGenerator seed 0) (isnInput exNet 12345 80).encode).bytes.take 4)
-  simp only [List.length_take, EntropySpec.Seed.length_eq,
-    Nat.min_eq_left (by decide : 4 ≤ 32)] at h
-  rw [show (256 : Nat) ^ 4 = 2 ^ 32 by decide] at h
-  exact h
-
-/-- The former configuration: the timer subtracts each seed's own F(). -/
-private def exCancelCfgOf (seed : EntropySpec.Seed) : LocalConfig :=
+/-- The former configuration: the timer subtracts each secret's own F(). -/
+def exCancelCfgOf (secret : Nat) : LocalConfig :=
   { exWireConfig with
-    isnClock := fun t => t * 250 + (2 ^ 32 + 750 - exWireOffset seed exNet 12345 80),
-    isnOffset := exWireOffset seed }
+    isnClock := fun t => t * 250 + (2 ^ 32 + 750 - exWireOffset secret exNet 12345 80),
+    isnOffset := exWireOffset secret }
 
 /-- RFC 9293 section 3.4.1: the cancelling timer still passes the clock
-    rate check and makes the ISN public for every seed and time. -/
-private theorem cancellingClock_public (seed : EntropySpec.Seed) :
-    IsnClockOk (exCancelCfgOf seed).isnClock 0 ∧
-    ∀ t, UInt32.ofNat ((exCancelCfgOf seed).isnClock t +
-      (exCancelCfgOf seed).isnOffset exNet 12345 80) = UInt32.ofNat (t * 250 + 750) := by
+    rate check and makes the ISN public for every secret and time. -/
+private theorem cancellingClock_public (secret : Nat) :
+    IsnClockOk (exCancelCfgOf secret).isnClock 0 ∧
+    ∀ t, UInt32.ofNat ((exCancelCfgOf secret).isnClock t +
+      (exCancelCfgOf secret).isnOffset exNet 12345 80) = UInt32.ofNat (t * 250 + 750) := by
   constructor
   · exact isnClockOk_exact _
   · intro t
-    have bound := exWireOffset_lt seed
-    change UInt32.ofNat (t * 250 + (2 ^ 32 + 750 - exWireOffset seed exNet 12345 80) +
-      exWireOffset seed exNet 12345 80) = _
-    rw [show t * 250 + (2 ^ 32 + 750 - exWireOffset seed exNet 12345 80) +
-      exWireOffset seed exNet 12345 80 = 2 ^ 32 + (t * 250 + 750) by omega]
+    have bound := exWireOffset_lt secret
+    change UInt32.ofNat (t * 250 + (2 ^ 32 + 750 - exWireOffset secret exNet 12345 80) +
+      exWireOffset secret exNet 12345 80) = _
+    rw [show t * 250 + (2 ^ 32 + 750 - exWireOffset secret exNet 12345 80) +
+      exWireOffset secret exNet 12345 80 = 2 ^ 32 + (t * 250 + 750) by omega]
     simp [UInt32.ofNat_add]
 
 /-- RFC 9293 section 3.4.1: the keyed obligation rejects that cancelling
     timer, because M must be independent of the secret. -/
-private theorem cancellingClock_rejected : ¬IsnKeyedOk exIsnEngine exCancelCfgOf := by
+private theorem cancellingClock_rejected : ¬IsnKeyedOk exCancelCfgOf := by
   intro ⟨hsame, _⟩
-  have hc := congrArg (fun clk : Nat → Nat => clk 0)
-    (hsame EntropySpec.Examples.zeroSeed exOtherSeed)
+  have hc := congrArg (fun clk : Nat → Nat => clk 0) (hsame 0 1)
   dsimp only [exCancelCfgOf] at hc
-  have h0 := exWireOffset_lt EntropySpec.Examples.zeroSeed
-  have h1 := exWireOffset_lt exOtherSeed
-  have heq : exWireOffset EntropySpec.Examples.zeroSeed exNet 12345 80 =
-      exWireOffset exOtherSeed exNet 12345 80 := by omega
-  unfold exWireOffset at heq
-  rw [exIsnInput] at heq
-  exact exIsnHash_differ heq
+  have h0 := exWireOffset_lt 0
+  have h1 := exWireOffset_lt 1
+  have heq : exWireOffset 0 exNet 12345 80 = exWireOffset 1 exNet 12345 80 := by omega
+  exact exWireOffset_differ heq
 
 #print axioms cancellingClock_public
 #print axioms cancellingClock_rejected
 
-private def exWireSend : Tx :=
+def exWireSend : Tx :=
   { t := 1, bytes := exSyn,
     seg := { header := parseHeader exSyn, options := [.mss 1460, .sackPermitted, .timestamps 1 0, .windowScale 7], data := [] },
     ect := false,
     loc := { rcvWnd := 64240, mmsS := 1500, ipOptionSize := 0,
              sndUp := none, held := fun _ => false } }
-private def exWireAgreed : Agreed :=
+def exWireAgreed : Agreed :=
   { sendMss := 536, rcvShift := 0, sndShift := 0, tsOk := false }
 
-private theorem exWireIsn :
+theorem exWireIsn :
     UInt32.ofNat (exWireConfig.isnClock 1 + exWireConfig.isnOffset exNet 12345 80) = 1000 := by
-  have bound := exWireOffset_lt EntropySpec.Examples.zeroSeed
-  change UInt32.ofNat (250 + (2 ^ 32 + 750 - exWireOffset EntropySpec.Examples.zeroSeed exNet 12345 80) +
-    exWireOffset EntropySpec.Examples.zeroSeed exNet 12345 80) = 1000
-  rw [show 250 + (2 ^ 32 + 750 - exWireOffset EntropySpec.Examples.zeroSeed exNet 12345 80) +
-    exWireOffset EntropySpec.Examples.zeroSeed exNet 12345 80 = 2 ^ 32 + 1000 by omega]
+  have bound := exWireOffset_lt 0
+  change UInt32.ofNat (250 + (2 ^ 32 + 750 - exWireOffset 0 exNet 12345 80) +
+    exWireOffset 0 exNet 12345 80) = 1000
+  rw [show 250 + (2 ^ 32 + 750 - exWireOffset 0 exNet 12345 80) +
+    exWireOffset 0 exNet 12345 80 = 2 ^ 32 + 1000 by omega]
   decide
 
 /-- RFC 7323 §5.7 and RFC 9293 §3.7.2: a larger probe consumes a specific
@@ -3602,8 +7624,8 @@ example :
   simp only [PathMtuSendOk]
   decide +kernel
 
-private theorem wireSynTrace :
-    ValidTrace exIsnEngine exWireCfgOf EntropySpec.Examples.zeroSeed exNet 0 exWireAgreed
+theorem wireSynTrace :
+    ValidTrace exWireCfgOf 0 exNet 0 exWireAgreed
       [.sent exWireSend] := by
   have hprop : TsClockProportional exWireConfig.clock 0 := by
     refine ⟨by decide, 1, 1, by decide, by decide, by decide, by decide, ?_⟩
@@ -3629,7 +7651,7 @@ private theorem wireSynTrace :
     · intro t₁ t₂ h ht
       dsimp [exWireConfig, mslMs] at *
       omega
-  have hisn : IsnClockOk exWireConfig.isnClock 0 ∧ IsnKeyedOk exIsnEngine exWireCfgOf := by
+  have hisn : IsnClockOk exWireConfig.isnClock 0 ∧ IsnKeyedOk exWireCfgOf := by
     exact ⟨isnClockOk_exact _, exWireKeyed⟩
   have hencode : Encodes exNet exWireSend.seg exWireSend.bytes := by
     unfold Encodes
@@ -3678,24 +7700,24 @@ private theorem wireSynTrace :
     subst pe
     simp [EventOk, AgreedOk, peerSyn, handshakeSeen, rxs, Event.rx?,
       ended, withPrefix, withPrefixAux, awaitingRstClose, lastRxTx,
-      pendingAbort]
+      pendingAbort, lastAck, timeWait, ourFinSeq, txs, activeClose]
     exact hsend
 
-private def corruptSynTrace : List Event :=
+def corruptSynTrace : List Event :=
   [.sent { exWireSend with bytes := exSyn.set 39 6 }]
 
 /-- The named sound wire trace is accepted; checksum corruption invalidates its send. -/
 example :
-    ValidTrace exIsnEngine exWireCfgOf EntropySpec.Examples.zeroSeed exNet 0 exWireAgreed
+    ValidTrace exWireCfgOf 0 exNet 0 exWireAgreed
         [.sent exWireSend] ∧
-      ¬ValidTrace exIsnEngine exWireCfgOf EntropySpec.Examples.zeroSeed exNet 0 exWireAgreed
+      ¬ValidTrace exWireCfgOf 0 exNet 0 exWireAgreed
         corruptSynTrace := by
   refine ⟨wireSynTrace, ?_⟩
   intro invalid
   have event := invalid.2.2.2.2.2.2.2.2.2.2.2
     ([], Event.sent { exWireSend with bytes := exSyn.set 39 6 })
     (by simp [corruptSynTrace, withPrefix, withPrefixAux])
-  have encoding := event.2.2.2.2.1
+  have encoding := event.2.2.2.2.2.2.1
   have checksum := encoding.2.2
   have corrupted : (parseHeader (exSyn.set 39 6)).checksum.toNat ≠
       computedChecksum exNet (exSyn.set 39 6) := by decide +kernel
@@ -3703,8 +7725,7 @@ example :
 
 /-! ## RFC examples and rejection inputs
 
-The SACK edges are the values in RFC 2018 section 7. Stateful generation
-of those blocks is checked in the engine. These checks exercise wire
+The SACK edges are the values in RFC 2018 section 7. These checks exercise wire
 interpretation, including the recommended alignment in RFC 7323 appendix A.
 -/
 

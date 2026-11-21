@@ -3,13 +3,14 @@ import Http1Reference.Te
 import Http1Reference.Expect
 import Http1Reference.Date
 import Http1Reference.FieldValue
+import Http1Reference.ContentRange
 
 /-!
 # Deciding what a sender may generate (RFC 9110 2.2, 5.3, 5.6, 7.6.1, 7.8)
 
 The spec's sender rules (`RequestSendOk`, `ResponseSendOk`) are propositions over
-a message's fields. The encoder refuses exactly what breaks them, so each rule
-that looks at the fields is decided here by a function.
+a message's fields. Each rule that looks at the fields is decided here by a
+function, tied to the rule by an `_iff` theorem.
 -/
 
 namespace Http1Spec.Ref
@@ -29,7 +30,7 @@ theorem sendFieldB_iff (f : Field) : sendFieldB f = true ↔ token f.name ∧ fi
   rw [Bool.and_eq_true, tokenB_iff, fieldValueB_iff]
 
 theorem sendFields_canonical (fs : List Field) (h : fs.all sendFieldB = true) :
-    SendFields (fieldLinesOf fs) fs := by
+    SendFields FieldLine (fieldLinesOf fs) fs := by
   induction fs with
   | nil => exact .nil
   | cons f fs ih =>
@@ -40,7 +41,7 @@ theorem sendFields_canonical (fs : List Field) (h : fs.all sendFieldB = true) :
 /-- Some lines are a sender's lines for these fields exactly when each field
 passes the check, and then the lines of `fieldLinesOf` are such lines. -/
 theorem sendFields_iff (fs : List Field) :
-    (∃ lines, SendFields lines fs) ↔ fs.all sendFieldB = true := by
+    (∃ lines, SendFields FieldLine lines fs) ↔ fs.all sendFieldB = true := by
   constructor
   · intro ⟨lines, h⟩
     unfold SendFields at h
@@ -65,6 +66,8 @@ def knownFieldB (f : Field) : Bool :=
   (!ciEq f.name (str "Trailer") || senderTokenListB f.value) &&
   (!ciEq f.name (str "Date") || (parseImfFixdate f.value).isSome) &&
   (!ciEq f.name (str "Expect") || senderExpectB f.value) &&
+  (!ciEq f.name (str "Allow") || senderTokenListB f.value) &&
+  (!ciEq f.name (str "Content-Range") || contentRangeB f.value) &&
   !ciEq f.name (str "Close")
 
 /-- A property of every value of the lines named `n` is a property of every
@@ -134,6 +137,9 @@ theorem knownFieldB_iff (f : Field) :
       (ciEq f.name (str "Trailer") = true → ∃ es, SenderList fieldName f.value es) ∧
       (ciEq f.name (str "Date") = true → ∃ d, ImfFixdate f.value d) ∧
       (ciEq f.name (str "Expect") = true → ∃ es, SenderList expectation f.value es) ∧
+      (ciEq f.name (str "Allow") = true → ∃ es, SenderList token f.value es) ∧
+      (ciEq f.name (str "Content-Range") = true →
+        ∃ cr, ContentRangeValue f.value cr ∧ cr.Valid) ∧
       ciEq f.name (str "Close") = false := by
   unfold knownFieldB
   simp only [Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true', and_assoc]
@@ -146,7 +152,9 @@ theorem knownFieldB_iff (f : Field) :
     (and_congr (guard_iff (senderUpgradeB_iff _))
     (and_congr (guard_iff (senderTokenListB_iff _))
     (and_congr (guard_iff (isSome_iff (parseImfFixdate_iff _)))
-    (and_congr (guard_iff (senderExpectB_iff _)) Iff.rfl)))))))))
+    (and_congr (guard_iff (senderExpectB_iff _))
+    (and_congr (guard_iff (senderTokenListB_iff _))
+    (and_congr (guard_iff (contentRangeB_iff _)) Iff.rfl)))))))))))
 
 theorem knownFields_iff (fs : List Field) :
     fs.all knownFieldB = true ↔ KnownFieldsGrammar fs := by
@@ -164,8 +172,10 @@ theorem knownFields_iff (fs : List Field) :
       (forall_valuesOf _ _ _).mpr fun f hf => (h' f hf).2.2.2.2.2.2.2.1,
       (forall_valuesOf _ _ _).mpr fun f hf => (h' f hf).2.2.2.2.2.2.2.2.1,
       (forall_valuesOf _ _ _).mpr fun f hf => (h' f hf).2.2.2.2.2.2.2.2.2.1,
-      (countOf_zero _ _).mpr fun f hf => (h' f hf).2.2.2.2.2.2.2.2.2.2⟩
-  · intro ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11⟩
+      (forall_valuesOf _ _ _).mpr fun f hf => (h' f hf).2.2.2.2.2.2.2.2.2.2.1,
+      (forall_valuesOf _ _ _).mpr fun f hf => (h' f hf).2.2.2.2.2.2.2.2.2.2.2.1,
+      (countOf_zero _ _).mpr fun f hf => (h' f hf).2.2.2.2.2.2.2.2.2.2.2.2⟩
+  · intro ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13⟩
     apply List.all_eq_true.mpr
     intro f hf
     exact (knownFieldB_iff f).mpr ⟨(forall_valuesOf _ _ _).mp h1 f hf,
@@ -173,7 +183,8 @@ theorem knownFields_iff (fs : List Field) :
       (forall_valuesOf _ _ _).mp h4 f hf, (forall_valuesOf _ _ _).mp h5 f hf,
       (forall_valuesOf _ _ _).mp h6 f hf, (forall_valuesOf _ _ _).mp h7 f hf,
       (forall_valuesOf _ _ _).mp h8 f hf, (forall_valuesOf _ _ _).mp h9 f hf,
-      (forall_valuesOf _ _ _).mp h10 f hf, (countOf_zero _ _).mp h11 f hf⟩
+      (forall_valuesOf _ _ _).mp h10 f hf, (forall_valuesOf _ _ _).mp h11 f hf,
+      (forall_valuesOf _ _ _).mp h12 f hf, (countOf_zero _ _).mp h13 f hf⟩
 
 /-- RFC 9110 5.3: no field name on several lines unless the field is list-based
 or is Set-Cookie. -/

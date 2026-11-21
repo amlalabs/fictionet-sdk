@@ -9,6 +9,7 @@ The potential pays for copying a combining run when it is flushed. -/
 namespace Charsets
 namespace OrderingBuckets
 
+/- States no RFC rule: work bound or proof helper about the spec functions. -/
 def putWork (c : Nat) : Buckets → Nat
   | [] => 1
   | (key, _) :: rest =>
@@ -34,10 +35,12 @@ theorem put_length {ceiling : Nat} {buckets : Buckets} (valid : Valid ceiling bu
   have same := put_view valid c positive bounded [] (by intro a rest h; cases h)
   simpa only [List.append_nil, insertOrdered_length] using congrArg List.length same
 
+/- States no RFC rule: work bound or proof helper about the spec functions. -/
 def stepWork (st : State) (c : Nat) : Nat :=
   if combiningClass c = 0 then 2 * (view st.buckets).length + st.buckets.length + 10
   else putWork c st.buckets + 10
 
+/- States no RFC rule: work bound or proof helper about the spec functions. -/
 def potential (st : State) : Nat := 2 * (view st.buckets).length
 
 theorem step_amortized (st : State) (valid : st.Valid) (c : Nat) :
@@ -52,6 +55,7 @@ theorem step_amortized (st : State) (valid : st.Valid) (c : Nat) :
     simp only [stepWork, step, starter, ↓reduceIte, potential, size]
     omega
 
+/- States no RFC rule: work bound or proof helper about the spec functions. -/
 def runWork (st : State) : List Nat → Nat
   | [] => 0
   | c :: rest => stepWork st c + runWork (step st c) rest
@@ -76,6 +80,7 @@ theorem run_length (st : State) (valid : st.Valid) (chars : List Nat) :
     rw [ih _ next.2, next.1, insertOrdered_length]
     omega
 
+/- States no RFC rule: work bound or proof helper about the spec functions. -/
 /-- Includes the final bucket flattening, append and reversal. -/
 def work (chars : List Nat) : Nat :=
   let final := chars.foldl step {}
@@ -95,8 +100,10 @@ end OrderingBuckets
 
 namespace CompositionWork
 
+/- States no RFC rule: work bound or proof helper about the spec functions. -/
 def potential (st : ComposingCached) : Nat := 2 * st.value.after.length
 
+/- States no RFC rule: work bound or proof helper about the spec functions. -/
 def step (st : ComposingCached) (c : Nat) : Nat :=
   let combined := match st.value.starter with
     | some l => if st.blocking.blocks c then none else composePair l c
@@ -120,6 +127,7 @@ theorem step_amortized (st : ComposingCached) (c : Nat) :
       | none =>
         cases hc : isStarter c <;> simp [step, potential, composeCachedStep, hs, hb, hp, hc] <;> omega
 
+/- States no RFC rule: work bound or proof helper about the spec functions. -/
 def run (st : ComposingCached) : List Nat → Nat
   | [] => 0
   | c :: rest => step st c + run (composeCachedStep st c) rest
@@ -135,6 +143,7 @@ theorem run_amortized (st : ComposingCached) (chars : List Nat) :
     simp only [run, List.foldl_cons, List.length_cons] at *
     omega
 
+/- States no RFC rule: work bound or proof helper about the spec functions. -/
 def size (st : ComposingCached) : Nat :=
   st.value.before.length + st.value.starter.toList.length + st.value.after.length
 
@@ -158,8 +167,10 @@ theorem run_size (st : ComposingCached) (chars : List Nat) :
     simp only [List.foldl_cons, List.length_cons]
     omega
 
+/- States no RFC rule: work bound or proof helper about the spec functions. -/
 def initial : ComposingCached := ⟨⟨[], none, []⟩, {}⟩
 
+/- States no RFC rule: work bound or proof helper about the spec functions. -/
 /-- The last reversal and append visit at most the retained characters
 twice. A combining run is charged once when flushed, never per later mark. -/
 def work (chars : List Nat) : Nat :=
@@ -208,6 +219,7 @@ theorem decompose_length (chars : List Nat) : (decompose chars).length ≤ 5832 
   unfold decompose
   omega
 
+/- States no RFC rule: work bound or proof helper about the spec functions. -/
 def pass : List Nat → Nat
   | [] => 0
   | c :: rest => 20 + (decomposeStep c).length + pass rest
@@ -220,6 +232,7 @@ theorem pass_bound (chars : List Nat) : pass chars ≤ 38 * chars.length := by
     simp only [pass, List.length_cons]
     omega
 
+/- States no RFC rule: work bound or proof helper about the spec functions. -/
 def decompose (chars : List Nat) : Nat :=
   pass chars + pass (chars.flatMap decomposeStep) +
     pass ((chars.flatMap decomposeStep).flatMap decomposeStep)
@@ -238,6 +251,7 @@ theorem reorder_length (chars : List Nat) : (reorder chars).length = chars.lengt
   simpa only [reorder, List.length_reverse, OrderingBuckets.State.view, OrderingBuckets.view,
     List.flatMap_nil, List.nil_append, List.length_nil, Nat.zero_add] using length
 
+/- States no RFC rule: work bound or proof helper about the spec functions. -/
 def work (chars : List Nat) : Nat :=
   decompose chars + OrderingBuckets.work (Charsets.decompose chars) +
     CompositionWork.work (reorder (Charsets.decompose chars))
@@ -254,8 +268,9 @@ theorem work_bound (chars : List Nat) : work chars ≤ 1908434 * chars.length + 
   unfold work
   omega
 
+/- States no RFC rule: work bound or proof helper about the spec functions. -/
 /-- The cost-labelled execution retains exactly the RFC 4518/UAX #15
-normalization value. Work is about this executable model, not Rust. -/
+normalization value. Work is counted over this executable model. -/
 def Transition (input output : List Nat) (cost : Nat) : Prop :=
   output = nfkc input ∧ cost = work input
 

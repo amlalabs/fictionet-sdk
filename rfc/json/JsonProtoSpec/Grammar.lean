@@ -9,6 +9,22 @@ namespace JsonProtoSpec
 /-! JSON's structural grammar over lexical tokens. Objects retain their source
 order so that order and duplicate checks can be stated independently of syntax. -/
 
+/- RFC text (verbatim):
+RFC 8259 6:
+     The representation of numbers is similar to that used in most
+     programming languages.  A number is represented in base 10 using
+     decimal digits.  It contains an integer component that may be
+     prefixed with an optional minus sign, which may be followed by a
+     fraction part and/or an exponent part.  Leading zeros are not
+     allowed.
+
+RFC 8259 9:
+     An implementation may set limits on the size of texts that it
+     accepts.  An implementation may set limits on the maximum depth of
+     nesting.  An implementation may set limits on the range and precision
+     of numbers.  An implementation may set limits on the length and
+     character contents of strings.
+-/
 /-- A nonzero decimal denotes the signed coefficient times ten to the scale.
 The lexer supplies a coefficient with no trailing zero. -/
 inductive Decimal where
@@ -16,6 +32,26 @@ inductive Decimal where
   | nonzero (negative : Bool) (coefficient : Nat) (scale : Int)
   deriving Repr, DecidableEq
 
+/- RFC text (verbatim):
+RFC 8259 3:
+     A JSON value MUST be an object, array, number, or string, or one of
+     the following three literal names:
+
+        false
+        null
+        true
+
+     The literal names MUST be lowercase.  No other literal names are
+     allowed.
+
+        value = false / null / true / object / array / number / string
+
+        false = %x66.61.6c.73.65   ; false
+
+        null  = %x6e.75.6c.6c      ; null
+
+        true  = %x74.72.75.65      ; true
+-/
 inductive ValueOf (Text Number : Type) where
   | null
   | boolean (value : Bool)
@@ -25,6 +61,33 @@ inductive ValueOf (Text Number : Type) where
   | object (members : List (Text × ValueOf Text Number))
   deriving Repr
 
+/- RFC text (verbatim):
+RFC 8259 2:
+     A JSON text is a sequence of tokens.  The set of tokens includes six
+     structural characters, strings, numbers, and three literal names.
+
+     A JSON text is a serialized value.  Note that certain previous
+     specifications of JSON constrained a JSON text to be an object or an
+     array.  Implementations that generate only objects or arrays where a
+     JSON text is called for will be interoperable in the sense that all
+     implementations will accept these as conforming JSON texts.
+
+        JSON-text = ws value ws
+
+     These are the six structural characters:
+
+        begin-array     = ws %x5B ws  ; [ left square bracket
+
+        begin-object    = ws %x7B ws  ; { left curly bracket
+
+        end-array       = ws %x5D ws  ; ] right square bracket
+
+        end-object      = ws %x7D ws  ; } right curly bracket
+
+        name-separator  = ws %x3A ws  ; : colon
+
+        value-separator = ws %x2C ws  ; , comma
+-/
 inductive TokenOf (Text Number : Type) where
   | null
   | boolean (value : Bool)
@@ -33,9 +96,7 @@ inductive TokenOf (Text Number : Type) where
   | leftBracket | rightBracket | leftBrace | rightBrace | colon | comma
   deriving Repr, DecidableEq
 
-abbrev Value := ValueOf (List Char) Decimal
-abbrev Token := TokenOf (List Char) Decimal
-
+/- States no RFC rule: names the grammar's nonterminals for ReadsOf. -/
 inductive Phrase where
   | value
   | items
@@ -43,13 +104,54 @@ inductive Phrase where
   | members
   | afterMember
 
+/- States no RFC rule: the result type of each nonterminal of ReadsOf. -/
 abbrev MeaningOf (Text Number : Type) : Phrase → Type
   | .value => ValueOf Text Number
   | .items | .afterItem => List (ValueOf Text Number)
   | .members | .afterMember => List (Text × ValueOf Text Number)
 
+/- States no RFC rule: MeaningOf for decoded strings. -/
 abbrev Meaning := MeaningOf (List Char) Decimal
 
+/- RFC text (verbatim):
+RFC 8259 2:
+        JSON-text = ws value ws
+
+     These are the six structural characters:
+
+        begin-array     = ws %x5B ws  ; [ left square bracket
+
+        begin-object    = ws %x7B ws  ; { left curly bracket
+
+        end-array       = ws %x5D ws  ; ] right square bracket
+
+        end-object      = ws %x7D ws  ; } right curly bracket
+
+        name-separator  = ws %x3A ws  ; : colon
+
+        value-separator = ws %x2C ws  ; , comma
+
+RFC 8259 3:
+        value = false / null / true / object / array / number / string
+
+RFC 8259 4:
+     An object structure is represented as a pair of curly brackets
+     surrounding zero or more name/value pairs (or members).  A name is a
+     string.  A single colon comes after each name, separating the name
+     from the value.  A single comma separates a value from a following
+     name.  The names within an object SHOULD be unique.
+
+        object = begin-object [ member *( value-separator member ) ]
+                 end-object
+
+        member = string name-separator value
+
+RFC 8259 5:
+     An array structure is represented as square brackets surrounding zero
+     or more values (or elements).  Elements are separated by commas.
+
+     array = begin-array [ value *( value-separator value ) ] end-array
+-/
 /-- The token grammar has an explicit remainder. The list productions consume
 the closing delimiter, and the productions after a comma require another entry.
 Each firing adds one to the work index. -/
@@ -79,11 +181,23 @@ inductive ReadsOf {Text Number : Type} :
       ReadsOf .afterMember (.comma :: .string name :: .colon :: input)
         ((name, value) :: members) tail (work + extra + 1)
 
+/- RFC text (verbatim):
+RFC 8259 2:
+     A JSON text is a serialized value.  Note that certain previous
+     specifications of JSON constrained a JSON text to be an object or an
+     array.  Implementations that generate only objects or arrays where a
+     JSON text is called for will be interoperable in the sense that all
+     implementations will accept these as conforming JSON texts.
+
+        JSON-text = ws value ws
+-/
 /-- A single complete JSON value, with no unconsumed token. -/
 def DocumentOf (tokens : List (TokenOf Text Number)) (value : ValueOf Text Number) : Prop :=
   ∃ work, ReadsOf .value tokens value [] work
 
+/- States no RFC rule: ReadsOf for decoded strings. -/
 abbrev Reads := @ReadsOf (List Char) Decimal
+/- States no RFC rule: DocumentOf for decoded strings. -/
 abbrev Document := @DocumentOf (List Char) Decimal
 
 theorem value_cannot_start_at_close :

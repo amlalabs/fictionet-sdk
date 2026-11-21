@@ -4,18 +4,15 @@ open Lake DSL
 require aeneas from (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean"))
 require protoQpackSpec from "../qpack"
 require wirePrelude from "../../codec/verification/prelude"
-require httpSemanticsSpec from "../../specs/http-semantics"
+require httpSemanticsSpec from "../../rfc/http-semantics"
+-- Only for the agreement with QUIC (Http3Properties.Agreement).
 
 package protoHttp3Spec where
   packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
 
 @[default_target] lean_lib Http3ProtoSpec
-@[default_target] lean_lib Http3Streaming
-@[default_target] lean_lib Http3Payload
-@[default_target] lean_lib Http3Writing
 @[default_target] lean_lib Http3Fields
 @[default_target] lean_lib Http3Message
-@[default_target] lean_lib Http3MessageStream
 -- The stateful rules of RFC 9114: the connection and stream relation
 -- (`step`, `streamStep`, `controlFrame`, `msgFrame`), the sender rules
 -- (`Can*`), and section 9a, the SHOULD rules and the rules whose facts come
@@ -30,6 +27,10 @@ package protoHttp3Spec where
 @[default_target] lean_lib Http3PushBufferingRules
 -- A client declining a promised push (sections 4.6 and 7.2.3).
 @[default_target] lean_lib Http3PushCancellationRules
--- The varint definitions the shared WireVarint replaced, kept as they were,
--- and their equivalence with the shared ones.
-@[default_target] lean_lib Http3VarintEquivalence
+-- Where HTTP/3 meets QPACK: the field lines HTTP/3 reads are the ones the
+-- QPACK decoder emitted, and QPACK abandons a stream only after its reset or
+-- abort (RFC 9114 sections 4.2, 7.2.2, 7.2.5; RFC 9204 sections 2.2, 2.2.2.2).
+
+-- Properties of the spec by itself: satisfiability, the wire format, progress
+-- and liveness, and agreement with the specs below it (QPACK, QUIC).
+@[default_target] lean_lib Http3Properties

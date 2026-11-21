@@ -9,7 +9,6 @@ response head differ only in the length of runs of SP in the field values.
 
 namespace Http1Spec.Ref
 
-open Interface
 
 set_option autoImplicit false
 

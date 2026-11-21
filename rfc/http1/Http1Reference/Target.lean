@@ -939,14 +939,14 @@ theorem parseTarget_iff (method s : Bytes) (t : Target) :
     parseTarget method s = some t ↔ t.Valid ∧ t.fitsMethod method ∧ t.render = s :=
   ⟨parseTarget_sound, fun ⟨hv, hf, he⟩ => he ▸ parseTarget_complete hv hf⟩
 
-/-! ## A valid target holds no SP and no CR, and is not empty -/
+/-! ## A valid target holds no SP, no CR and no LF, and is not empty -/
 
-theorem avoids_ws (b : Byte) (hb : b = bSP ∨ b = bCR) :
+theorem avoids_ws (b : Byte) (hb : b = bSP ∨ b = bCR ∨ b = bLF) :
     Avoids b absolutePath ∧ Avoids b query ∧ Avoids b host ∧ Avoids b port ∧ Avoids b scheme ∧
       Avoids b userinfo ∧ Avoids b pathAbempty ∧ Avoids b pathAbsolute ∧ Avoids b pathRootless := by
-  rcases hb with rfl | rfl <;> refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> avoids_rule
+  rcases hb with rfl | rfl | rfl <;> refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> avoids_rule
 
-theorem queryTail_avoids {b : Byte} (hb : b = bSP ∨ b = bCR) {q : Option Bytes}
+theorem queryTail_avoids {b : Byte} (hb : b = bSP ∨ b = bCR ∨ b = bLF) {q : Option Bytes}
     (hq : ∀ x, q = some x → query x) : b ∉ queryTail q := by
   intro hm
   cases q with
@@ -954,10 +954,10 @@ theorem queryTail_avoids {b : Byte} (hb : b = bSP ∨ b = bCR) {q : Option Bytes
   | some w =>
     have hm' : b ∈ bQuestion :: w := hm
     rcases List.mem_cons.mp hm' with h | h
-    · rcases hb with rfl | rfl <;> exact absurd h (by decide)
+    · rcases hb with rfl | rfl | rfl <;> exact absurd h (by decide)
     · exact (avoids_ws b hb).2.1 w (hq w rfl) h
 
-theorem portTail_avoids {b : Byte} (hb : b = bSP ∨ b = bCR) {p : Option Bytes}
+theorem portTail_avoids {b : Byte} (hb : b = bSP ∨ b = bCR ∨ b = bLF) {p : Option Bytes}
     (hp : ∀ x, p = some x → port x) : b ∉ portTail p := by
   intro hm
   cases p with
@@ -965,10 +965,10 @@ theorem portTail_avoids {b : Byte} (hb : b = bSP ∨ b = bCR) {p : Option Bytes}
   | some w =>
     have hm' : b ∈ bColon :: w := hm
     rcases List.mem_cons.mp hm' with h | h
-    · rcases hb with rfl | rfl <;> exact absurd h (by decide)
+    · rcases hb with rfl | rfl | rfl <;> exact absurd h (by decide)
     · exact (avoids_ws b hb).2.2.2.1 w (hp w rfl) h
 
-theorem authority_render_avoids {b : Byte} (hb : b = bSP ∨ b = bCR) {a : Authority}
+theorem authority_render_avoids {b : Byte} (hb : b = bSP ∨ b = bCR ∨ b = bLF) {a : Authority}
     (ha : a.Valid) : b ∉ a.render := by
   obtain ⟨uo, h, p⟩ := a
   obtain ⟨hu, hh, hp⟩ := ha
@@ -982,11 +982,11 @@ theorem authority_render_avoids {b : Byte} (hb : b = bSP ∨ b = bCR) {a : Autho
         have hm' : b ∈ u ++ [bAt] := hm
         rcases List.mem_append.mp hm' with h1 | h1
         · exact (avoids_ws b hb).2.2.2.2.2.1 u (hu u rfl) h1
-        · rcases hb with rfl | rfl <;> exact absurd h1 (by decide)
+        · rcases hb with rfl | rfl | rfl <;> exact absurd h1 (by decide)
     · exact (avoids_ws b hb).2.2.1 h hh hm
   · exact portTail_avoids hb hp hm
 
-theorem target_render_avoids {b : Byte} (hb : b = bSP ∨ b = bCR) (t : Target) (hv : t.Valid) :
+theorem target_render_avoids {b : Byte} (hb : b = bSP ∨ b = bCR ∨ b = bLF) (t : Target) (hv : t.Valid) :
     b ∉ t.render := by
   obtain ⟨aAP, aQ, aH, aP, aS, aU, aAE, aAB, aRL⟩ := avoids_ws b hb
   cases t with
@@ -1004,12 +1004,12 @@ theorem target_render_avoids {b : Byte} (hb : b = bSP ∨ b = bCR) (t : Target) 
     rcases List.mem_append.mp hm' with h1 | h1
     · rcases List.mem_append.mp h1 with h2 | h2
       · exact aH h hv'.1 h2
-      · rcases hb with rfl | rfl <;> exact absurd h2 (by decide)
+      · rcases hb with rfl | rfl | rfl <;> exact absurd h2 (by decide)
     · exact aP p hv'.2 h1
   | asterisk =>
     intro hm
     have hm' : b ∈ [bStar] := hm
-    rcases hb with rfl | rfl <;> exact absurd hm' (by decide)
+    rcases hb with rfl | rfl | rfl <;> exact absurd hm' (by decide)
   | absolute u =>
     have hv' : u.Valid := hv
     obtain ⟨sch, auth, p, q⟩ := u
@@ -1020,16 +1020,16 @@ theorem target_render_avoids {b : Byte} (hb : b = bSP ∨ b = bCR) (t : Target) 
     rcases List.mem_append.mp hm with h1 | h1
     · exact aS sch hs h1
     · rcases List.mem_cons.mp h1 with h2 | h2
-      · rcases hb with rfl | rfl <;> exact absurd h2 (by decide)
+      · rcases hb with rfl | rfl | rfl <;> exact absurd h2 (by decide)
       · rcases List.mem_append.mp h2 with h3 | h3
         · cases auth with
           | none => simp at h3
           | some a =>
             have h3' : b ∈ bSlash :: bSlash :: a.render := h3
             rcases List.mem_cons.mp h3' with h4 | h4
-            · rcases hb with rfl | rfl <;> exact absurd h4 (by decide)
+            · rcases hb with rfl | rfl | rfl <;> exact absurd h4 (by decide)
             · rcases List.mem_cons.mp h4 with h5 | h5
-              · rcases hb with rfl | rfl <;> exact absurd h5 (by decide)
+              · rcases hb with rfl | rfl | rfl <;> exact absurd h5 (by decide)
               · exact authority_render_avoids hb hpa.1 h5
         · rcases List.mem_append.mp h3 with h4 | h4
           · cases auth with
@@ -1183,7 +1183,7 @@ theorem parseRequestLine_iff (raw : Bytes) (rl : RequestLine) :
     have hw := (parseRequestWords_iff (m ++ [bSP] ++ tg.render ++ [bSP] ++ v.render) m
       tg.render v).mpr ⟨hm, target_render_ne tg htv, hvv,
         all_ne_of_not_mem (target_render_avoids (Or.inl rfl) tg htv),
-        target_render_avoids (Or.inr rfl) tg htv, rfl⟩
+        target_render_avoids (Or.inr (Or.inl rfl)) tg htv, rfl⟩
     show parseRequestLine (m ++ [bSP] ++ tg.render ++ [bSP] ++ v.render) = _
     simp only [parseRequestLine, hw, parseTarget_complete htv hf, Option.map_some]
 
@@ -1223,7 +1223,7 @@ theorem words_no_cr {m t : Bytes} {v : Version} (hm : token m) (ht : bCR ∉ t) 
 theorem requestLine_no_cr {rl : RequestLine} (hv : rl.Valid) : bCR ∉ rl.render := by
   obtain ⟨m, tg, v⟩ := rl
   obtain ⟨hm, htv, hvv, _⟩ := hv
-  exact words_no_cr hm (target_render_avoids (Or.inr rfl) tg htv) hvv
+  exact words_no_cr hm (target_render_avoids (Or.inr (Or.inl rfl)) tg htv) hvv
 
 /-- Under strict start-line parsing the spec's relations are these functions. -/
 theorem recvRequestLine_iff (ch : Choices) (hcr : ch.bareCR = .reject)

@@ -8,8 +8,9 @@ in scope, including the lowercase "must" of RFC 8200 8.1 and RFC 1122
 4.1.3.4 and 4.1.3.6 and the mandatory statements of RFC 768, which
 predates the keywords. Names are in `Udp`. Requirements on the port
 table, ICMP and the application interface (RFC 1122 4.1.3.1 to 4.1.3.3,
-4.1.4; RFC 6633 5) are behavior, indexed in the engine spec's table
-(`UdpSpec`). The exclusions listed under "Left out" below still apply.
+4.1.4; RFC 6633 5) are host behavior, stated and indexed in
+`UdpHostSpec` (`Udp.Host`). The exclusions listed under "Left out" below
+still apply.
 
 | RFC section | Mandatory requirement | Definition stating it |
 | --- | --- | --- |
@@ -46,7 +47,7 @@ it refines.
 
 | RFC section | Recommendation | Definition stating it |
 | --- | --- | --- |
-| 8200 8.1; 6936 4 item 8 | Log the discard of an IPv6 zero checksum on a port not enabled for it | `ReceiveRecommended`, `Outcome.reject` (`zeroChecksumLogged`), `Obligations.receive` |
+| 8200 8.1; 6936 4 item 8 | Log the discard of an IPv6 zero checksum on a port not enabled for it | `ReceiveRecommended`, `Outcome.reject` (`zeroChecksumLogged`) |
 | 6936 4 item 9 | Identify zero-checksum discards apart from the standard log | `ReceiveRecommended`, `Outcome.reject` (`logged`) |
 | 6936 4 item 2 | By default, no port sends zero checksums | `noTunnelPorts`, `SendCtx.tunnelPorts` |
 | 6936 5 items 2, 6, 7 | The transported protocol has an integrity mechanism and sends keepalives with a zero checksum, and with a calculated one where it can fall back | `TunnelRecommendations` |
@@ -91,14 +92,15 @@ Left out, with the reason for each:
 * ICMP Port Unreachable on a datagram to a closed port (RFC 1122
   4.1.3.1, a SHOULD) and the passing of ICMP errors and IP options to
   the application (RFC 1122 4.1.3.2, 4.1.3.3). These are behavior of
-  the port table and the ICMP module, not the UDP wire format.
+  the port table and the ICMP module, not the UDP wire format; they are
+  stated in `UdpHostSpec`.
 * The classification of source addresses as invalid (broadcast,
   multicast; RFC 1122 4.1.3.6 by way of 3.2.1.3) and the rule that a
-  sender's source address is one of its own (RFC 1122 4.1.3.6). The
-  classification belongs to the IP address rules, and RFC 1122 lets the
-  IP layer enforce it. The spec takes the classification as an input
-  (`RecvCtx.sourceInvalid`) and states the UDP rule: such a datagram is
-  not delivered.
+  sender's source address is one of its own (RFC 1122 4.1.3.6). Here the
+  classification is an input (`RecvCtx.sourceInvalid`) and the UDP rule is
+  stated: such a datagram is not delivered. `UdpHostSpec` states the
+  classification (`Udp.Host.InvalidSource`, which `Udp.Host.IpDatagram.ctx`
+  puts in this input) and the source rule (`Udp.Host.SourceOk`).
 * Middlebox forwarding and state (RFC 6936 section 5 items 8 through 10).
   These bind a middlebox on the path, not the UDP of a sending or receiving
   node: "A middlebox implementation MUST allow forwarding", "A middlebox MAY
@@ -127,6 +129,207 @@ RFC 768's Introduction promises neither delivery nor duplicate protection
 nor ordering. The receive relation is stateless: independently delivered
 copies and permutations are processed by the same rules. IP reassembly,
 IP envelope size limits, and dispatch of protocol 17 precede this boundary.
+-/
+
+/-! ## RFC text
+
+The text of the RFCs this spec states, copied from the RFC files. RFC 1122,
+RFC 6633 and RFC 4443 text is quoted beside each rule in `UdpHostSpec`; RFC 6936
+and RFC 8085 sentences are quoted beside each rule below.
+
+### RFC 768, User Datagram Protocol (Introduction to Protocol Number)
+
+```
+Introduction
+------------
+
+This User Datagram  Protocol  (UDP)  is  defined  to  make  available  a
+datagram   mode  of  packet-switched   computer   communication  in  the
+environment  of  an  interconnected  set  of  computer  networks.   This
+protocol  assumes  that the Internet  Protocol  (IP)  [1] is used as the
+underlying protocol.
+
+This protocol  provides  a procedure  for application  programs  to send
+messages  to other programs  with a minimum  of protocol mechanism.  The
+protocol  is transaction oriented, and delivery and duplicate protection
+are not guaranteed.  Applications requiring ordered reliable delivery of
+streams of data should use the Transmission Control Protocol (TCP) [2].
+
+Format
+------
+
+                  0      7 8     15 16    23 24    31
+                 +--------+--------+--------+--------+
+                 |     Source      |   Destination   |
+                 |      Port       |      Port       |
+                 +--------+--------+--------+--------+
+                 |                 |                 |
+                 |     Length      |    Checksum     |
+                 +--------+--------+--------+--------+
+                 |
+                 |          data octets ...
+                 +---------------- ...
+
+                      User Datagram Header Format
+
+Fields
+------
+
+Source Port is an optional field, when meaningful, it indicates the port
+of the sending  process,  and may be assumed  to be the port  to which a
+reply should  be addressed  in the absence of any other information.  If
+not used, a value of zero is inserted.
+
+Destination  Port has a meaning  within  the  context  of  a  particular
+internet destination address.
+
+Length  is the length  in octets  of this user datagram  including  this
+header  and the data.   (This  means  the minimum value of the length is
+eight.)
+
+Checksum is the 16-bit one's complement of the one's complement sum of a
+pseudo header of information from the IP header, the UDP header, and the
+data,  padded  with zero octets  at the end (if  necessary)  to  make  a
+multiple of two octets.
+
+The pseudo  header  conceptually prefixed to the UDP header contains the
+source  address,  the destination  address,  the protocol,  and the  UDP
+length.   This information gives protection against misrouted datagrams.
+This checksum procedure is the same as is used in TCP.
+
+                  0      7 8     15 16    23 24    31
+                 +--------+--------+--------+--------+
+                 |          source address           |
+                 +--------+--------+--------+--------+
+                 |        destination address        |
+                 +--------+--------+--------+--------+
+                 |  zero  |protocol|   UDP length    |
+                 +--------+--------+--------+--------+
+
+If the computed  checksum  is zero,  it is transmitted  as all ones (the
+equivalent  in one's complement  arithmetic).   An all zero  transmitted
+checksum  value means that the transmitter  generated  no checksum  (for
+debugging or for higher level protocols that don't care).
+
+User Interface
+--------------
+
+A user interface should allow
+
+  the creation of new receive ports,
+
+  receive  operations  on the receive  ports that return the data octets
+  and an indication of source port and source address,
+
+  and an operation  that allows  a datagram  to be sent,  specifying the
+  data, source and destination ports and addresses to be sent.
+
+IP Interface
+-------------
+
+The UDP module  must be able to determine  the  source  and  destination
+internet addresses and the protocol field from the internet header.  One
+possible  UDP/IP  interface  would return  the whole  internet  datagram
+including all of the internet header in response to a receive operation.
+Such an interface  would  also allow  the UDP to pass  a  full  internet
+datagram  complete  with header  to the IP to send.  The IP would verify
+certain fields for consistency and compute the internet header checksum.
+
+Protocol Application
+--------------------
+
+The major uses of this protocol is the Internet Name Server [3], and the
+Trivial File Transfer [4].
+
+Protocol Number
+---------------
+
+This is protocol  17 (21 octal)  when used  in  the  Internet  Protocol.
+Other protocol numbers are listed in [5].
+```
+
+### RFC 8200, section 8.1
+
+```
+8.1.  Upper-Layer Checksums
+
+   Any transport or other upper-layer protocol that includes the
+   addresses from the IP header in its checksum computation must be
+   modified for use over IPv6, to include the 128-bit IPv6 addresses
+   instead of 32-bit IPv4 addresses.  In particular, the following
+   illustration shows the TCP and UDP "pseudo-header" for IPv6:
+
+   +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+   |                                                               |
+   +                                                               +
+   |                                                               |
+   +                         Source Address                        +
+   |                                                               |
+   +                                                               +
+   |                                                               |
+   +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+   |                                                               |
+   +                                                               +
+   |                                                               |
+   +                      Destination Address                      +
+   |                                                               |
+   +                                                               +
+   |                                                               |
+   +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+   |                   Upper-Layer Packet Length                   |
+   +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+   |                      zero                     |  Next Header  |
+   +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+
+      o  If the IPv6 packet contains a Routing header, the Destination
+         Address used in the pseudo-header is that of the final
+         destination.  At the originating node, that address will be in
+         the last element of the Routing header; at the recipient(s),
+         that address will be in the Destination Address field of the
+         IPv6 header.
+
+      o  The Next Header value in the pseudo-header identifies the
+         upper-layer protocol (e.g., 6 for TCP or 17 for UDP).  It will
+         differ from the Next Header value in the IPv6 header if there
+         are extension headers between the IPv6 header and the upper-
+         layer header.
+
+      o  The Upper-Layer Packet Length in the pseudo-header is the
+         length of the upper-layer header and data (e.g., TCP header
+         plus TCP data).  Some upper-layer protocols carry their own
+         length information (e.g., the Length field in the UDP header);
+         for such protocols, that is the length used in the pseudo-
+         header.  Other protocols (such as TCP) do not carry their own
+         length information, in which case the length used in the
+         pseudo-header is the Payload Length from the IPv6 header, minus
+         the length of any extension headers present between the IPv6
+         header and the upper-layer header.
+
+      o  Unlike IPv4, the default behavior when UDP packets are
+         originated by an IPv6 node is that the UDP checksum is not
+         optional.  That is, whenever originating a UDP packet, an IPv6
+         node must compute a UDP checksum over the packet and the
+         pseudo-header, and, if that computation yields a result of
+         zero, it must be changed to hex FFFF for placement in the UDP
+         header.  IPv6 receivers must discard UDP packets containing a
+         zero checksum and should log the error.
+
+      o  As an exception to the default behavior, protocols that use UDP
+         as a tunnel encapsulation may enable zero-checksum mode for a
+         specific port (or set of ports) for sending and/or receiving.
+         Any node implementing zero-checksum mode must follow the
+         requirements specified in "Applicability Statement for the Use
+         of IPv6 UDP Datagrams with Zero Checksums" [RFC6936].
+
+   The IPv6 version of ICMP [RFC4443] includes the above pseudo-header
+   in its checksum computation; this is a change from the IPv4 version
+   of ICMP, which does not include a pseudo-header in its checksum.  The
+   reason for the change is to protect ICMP from misdelivery or
+   corruption of those fields of the IPv6 header on which it depends,
+   which, unlike IPv4, are not covered by an internet-layer checksum.
+   The Next Header field in the pseudo-header for ICMP contains the
+   value 58, which identifies the IPv6 version of ICMP.
+```
 -/
 
 namespace Udp
@@ -428,8 +631,9 @@ structure Delivered where
   not checked (RFC 768). -/
   checksummed : Bool
   /-- The IP layer's specific destination, distinct from the wire
-  multicast/broadcast destination (RFC 1122 3.2.1.3 and 4.1.3.5). -/
-  specificDestination : Bytes := addrs.dst
+  multicast/broadcast destination (RFC 1122 3.2.1.3 and 4.1.3.5); none
+  when the arrival interface has no address (`SpecificDestinationValid`). -/
+  specificDestination : Option Bytes := some addrs.dst
 
 /-! ## Receiving -/
 
@@ -454,9 +658,10 @@ structure RecvCtx where
   tunnelPorts : TunnelPorts := noTunnelPorts
   /-- Specific-destination address returned by IP: for unicast the
   header destination; for IPv4 multicast/broadcast an address assigned
-  to the incoming physical interface (RFC 1122 3.2.1.3, 4.1.3.5).
+  to the incoming physical interface, or none when no address is assigned
+  to it (RFC 1122 3.2.1.3, 4.1.3.5; `SpecificDestinationValid`).
   This is an IP-interface fact, not an address used in the checksum. -/
-  specificDestination : Bytes := addrs.dst
+  specificDestination : Option Bytes := some addrs.dst
   /-- Addresses assigned to the incoming physical interface, supplied
   by IP for IPv4 group delivery (RFC 1122 3.2.1.3). -/
   interfaceAddresses : List Bytes := []
@@ -469,15 +674,34 @@ structure RecvCtx where
 IPv4 group destinations select an assigned incoming-interface address;
 unicast uses the header destination (RFC 1122 3.2.1.3 and 4.1.3.5).
 IPv6 specific-destination conventions are outside RFC 1122; preserve
-the received IPv6 destination (RFC 768, IP Interface; RFC 8200 8.1). -/
+the received IPv6 destination (RFC 768, IP Interface; RFC 8200 8.1).
+
+RFC 1122 3.2.1.3: "The specific-destination address is defined to be the
+destination address in the IP header unless the header contains a broadcast
+or multicast address, in which case the specific-destination is an IP
+address assigned to the physical interface on which the datagram arrived."
+
+A host that has no address yet still receives broadcasts: it is destined for
+the host when its destination is "an IP broadcast address valid for the
+connected network" (RFC 1122 3.2.1.3), and a host learning its address
+receives its answers that way. RFC 2131 2: "In the case of a client using
+DHCP for initial configuration (before the client's TCP/IP software has been
+completely configured), DHCP requires creative use of the client's TCP/IP
+software and liberal interpretation of RFC 1122. The TCP/IP software SHOULD
+accept and forward to the IP layer any IP packets delivered to the client's
+hardware address before the IP address is configured". When no address is
+assigned to the physical interface, the definition above names no address, so
+there is no specific destination to pass (`none`). A group destination has
+none exactly then. -/
 def SpecificDestinationValid (ctx : RecvCtx) : Prop :=
   match ctx.addrs with
   | .v4 _ dst _ _ =>
       if ctx.destinationIsBroadcast = true ∨ dst = [255, 255, 255, 255] ∨
           (224 ≤ (dst.headD 0).toNat ∧ (dst.headD 0).toNat < 240) then
-        ctx.specificDestination.length = 4 ∧ ctx.specificDestination ∈ ctx.interfaceAddresses
-      else ctx.specificDestination = dst
-  | .v6 _ dst _ _ => ctx.specificDestination = dst
+        (∃ sd, ctx.specificDestination = some sd ∧ sd.length = 4 ∧ sd ∈ ctx.interfaceAddresses) ∨
+          (ctx.specificDestination = none ∧ ctx.interfaceAddresses = [])
+      else ctx.specificDestination = some dst
+  | .v6 _ dst _ _ => ctx.specificDestination = some dst
 
 /-- RFC 1122 4.1.3.4 permits an IPv4 application to refuse absent
 checksums. IPv6 reception is selected per port instead: an enabled
@@ -1125,19 +1349,33 @@ private def exMulticastAddrs : IpAddrs := .v4 exSrc [224, 0, 0, 1] rfl rfl
 
 private def exMulticastCtx : RecvCtx :=
   { addrs := exMulticastAddrs, sourceInvalid := false,
-    specificDestination := exSrc, interfaceAddresses := [exSrc] }
+    specificDestination := some exSrc, interfaceAddresses := [exSrc] }
 
 example : Receive exMulticastCtx (layout exDatagram 0)
-    (.accept (Delivered.mk (some 1234) 53 [97, 98, 99] exMulticastAddrs false exSrc)) :=
+    (.accept (Delivered.mk (some 1234) 53 [97, 98, 99] exMulticastAddrs false (some exSrc))) :=
   ⟨⟨1234, 53, 11, 0⟩, by decide, ⟨by decide, by decide⟩, rfl,
     Or.inr ⟨rfl, Or.inl rfl, Or.inl rfl, rfl, rfl⟩, rfl, rfl, by decide, rfl, rfl,
-    ⟨rfl, by simp [exMulticastCtx]⟩⟩
+    Or.inl ⟨exSrc, rfl, rfl, by simp [exMulticastCtx]⟩⟩
 
 example : ¬ SpecificDestinationValid
-    { exMulticastCtx with specificDestination := [224, 0, 0, 1] } := by
-  intro h
-  have hm := h.2
-  simp [exMulticastCtx, exSrc] at hm
+    { exMulticastCtx with specificDestination := some [224, 0, 0, 1] } := by
+  rintro (⟨sd, hsd, _, hm⟩ | ⟨h, _⟩)
+  · cases hsd
+    simp [exMulticastCtx, exSrc] at hm
+  · cases h
+
+/-- A broadcast to a host whose arrival interface has no address yet has no
+specific destination, and it is still acceptable (RFC 1122 3.2.1.3; RFC 2131
+2). -/
+example : Receive
+    { addrs := .v4 exSrc [255, 255, 255, 255] rfl rfl, sourceInvalid := false,
+      specificDestination := none }
+    (layout exDatagram 0)
+    (.accept (Delivered.mk (some 1234) 53 [97, 98, 99]
+      (.v4 exSrc [255, 255, 255, 255] rfl rfl) false none)) :=
+  ⟨⟨1234, 53, 11, 0⟩, by decide, ⟨by decide, by decide⟩, rfl,
+    Or.inr ⟨rfl, Or.inl rfl, Or.inl rfl, rfl, rfl⟩, rfl, rfl, by decide, rfl, rfl,
+    Or.inr ⟨rfl, rfl⟩⟩
 
 /-! ## RFC 8200 8.1 figure, RFC 768 Length, RFC 1122 4.1.3.6 -/
 
@@ -1178,20 +1416,15 @@ example : Receive { addrs := exAddrs, sourceInvalid := true } (layout exDatagram
     (.reject .invalidSource false false) :=
   rejectWithoutLogs rfl
 
-/-! ## Interface
+/-! ## The header octets, and what IP supplies
 
-UDP as the engine uses it. Below is IP. On receipt it hands up the payload
-of a protocol-17 packet, reassembled and after any IPv6 extension headers,
-with the facts in `RecvCtx` (RFC 768, IP Interface). On sending it takes a
-datagram's octets with the facts in `SendCtx`. Above is the engine, which
-gets a `Delivered` or a rejection reason, and gives a `Datagram` to send.
-
-Two layers implement this. The header codec reads and writes the eight
-header octets (`decodeHeader`, `headerBytes`). The datagram layer, built on
-it, decides a whole receive (`Receive`) and builds a whole datagram
-(`Encodes`), checksum included. `Obligations` lists what an implementation
-of both must prove. These definitions combine the rules above and add no
-requirement. -/
+RFC 768, IP Interface: from IP, UDP takes the payload of a protocol-17
+packet, with the source and destination addresses and the protocol field
+(`RecvCtx`); to IP, it gives a datagram's octets with the addresses
+(`SendCtx`). This section reads and writes the eight header octets of
+RFC 768 Format (`decodeHeader`, `headerBytes`) and relates them to the
+receive rule (`Receive`) and the sending rule (`Encodes`) above. These
+definitions combine the rules above and add no requirement. -/
 
 /-- What IP must supply with a received payload: a specific destination that
 agrees with the interface the datagram came in on (RFC 1122 3.2.1.3 and
@@ -1199,7 +1432,7 @@ agrees with the interface the datagram came in on (RFC 1122 3.2.1.3 and
 gives it. -/
 def IpDelivery (ctx : RecvCtx) : Prop := SpecificDestinationValid ctx
 
-/-- The header codec's read: the header of the first eight octets, or the
+/-- Reading the header: the header of the first eight octets, or the
 rejection the RFCs give when there is none (RFC 768 Format: fewer than eight
 octets) or its Length is below eight (RFC 768 Fields). -/
 def decodeHeader (b : Bytes) : Except RecvError Header :=
@@ -1212,7 +1445,7 @@ first (RFC 768 Format). -/
 def headerBytes (h : Header) : Bytes :=
   beBytes 2 h.srcPort ++ beBytes 2 h.dstPort ++ beBytes 2 h.length ++ beBytes 2 h.checksum
 
-/-- A header the codec can write: each field fits its 16 bits and Length is
+/-- A header that can be written: each field fits its 16 bits and Length is
 at least eight (RFC 768 Format and Fields). -/
 def Header.Writable (h : Header) : Prop :=
   h.srcPort < 65536 ∧ h.dstPort < 65536 ∧ headerLen ≤ h.length ∧ h.length < 65536 ∧
@@ -1263,8 +1496,7 @@ theorem decodeHeader_headerBytes (h : Header) (hw : h.Writable) (rest : Bytes) :
   simp only [decodeHeader, parseHeader_headerBytes h hw rest]
   simp only [Nat.not_lt.mpr hw.2.2.1, ↓reduceIte]
 
-/-- The header codec's read finds exactly the headers the receive rules
-accept. -/
+/-- Reading the header finds exactly the headers the receive rules accept. -/
 theorem decodeHeader_ok (b : Bytes) (h : Header) :
     decodeHeader b = .ok h ↔ parseHeader b = some h ∧ headerLen ≤ h.length := by
   unfold decodeHeader
@@ -1282,8 +1514,8 @@ theorem decodeHeader_ok (b : Bytes) (h : Header) :
       · intro e; cases e; exact ⟨rfl, by omega⟩
       · rintro ⟨e, -⟩; cases e; rfl
 
-/-- Each refusal of the header codec's read is a rejection the receive rules
-allow, whatever the context. -/
+/-- Each refusal of the header read is a rejection the receive rules allow,
+whatever the context. -/
 theorem decodeHeader_rejects (b : Bytes) (e : RecvError) (he : decodeHeader b = .error e)
     (ctx : RecvCtx) : RejectAllowed ctx b e := by
   unfold decodeHeader at he
@@ -1333,68 +1565,9 @@ theorem encodes_decodes (ctx : SendCtx) (d : Datagram) (out : Bytes) (he : Encod
   · simp only [datagramData, datagramBytes]
     rw [← hlen, List.take_length, layout_eq, List.drop_left' (length_headerBytes _)]
 
-/-- The header codec as the engine calls it, and the datagram layer built on
-it. `receive` decides one received payload; `send` builds one datagram, or
-refuses it. -/
-structure Codec where
-  decodeHeader : Bytes → Except RecvError Header
-  encodeHeader : Header → Option Bytes
-  receive : RecvCtx → Bytes → Outcome
-  send : SendCtx → Datagram → Option Bytes
-
-/-- What an implementation of the UDP wire layer must prove. The spec side
-owns this structure; provers do not edit it.
-* `decodeHeader`: the read is `decodeHeader` on every input.
-* `encodeHeaderSound`, `encodeHeaderComplete`: the write gives `headerBytes`
-  for exactly the writable headers.
-* `receive`: every received payload gets an outcome `Receive` allows, with
-  the zero-checksum logging the RFCs recommend (`ReceiveRecommended`), given
-  IP's facts (`IpDelivery`). `receiveRecommended_total` shows one always
-  exists.
-* `sendSound`, `sendComplete`: `send` gives only allowed encodings, and gives
-  one whenever one exists (`encodes_iff_fits`: whenever the datagram fits). -/
-structure Obligations (c : Codec) : Prop where
-  decodeHeader : ∀ b, c.decodeHeader b = decodeHeader b
-  encodeHeaderSound : ∀ h out, c.encodeHeader h = some out → h.Writable ∧ out = headerBytes h
-  encodeHeaderComplete : ∀ h, h.Writable → c.encodeHeader h = some (headerBytes h)
-  receive : ∀ ctx b, IpDelivery ctx → ReceiveRecommended ctx b (c.receive ctx b)
-  sendSound : ∀ ctx d out, c.send ctx d = some out → Encodes ctx d out
-  sendComplete : ∀ ctx d, d.Fits → (c.send ctx d).isSome = true
-
-/-- The obligations can be met together: a codec built from the rules
-themselves meets them. -/
-theorem obligations_satisfiable : ∃ c, Obligations c := by
-  classical
-  refine ⟨{ decodeHeader := decodeHeader
-            encodeHeader := fun h => if h.Writable then some (headerBytes h) else none
-            receive := fun ctx b =>
-              if hi : IpDelivery ctx then Classical.choose (receiveRecommended_total ctx b hi)
-              else .reject .invalidSource false false
-            send := fun ctx d =>
-              if d.Fits then
-                some (layout d (transmittedChecksum (computedChecksum ctx.checksumAddrs (layout d 0))))
-              else none }, fun _ => rfl, ?_, ?_, ?_, ?_, ?_⟩
-  · intro h out he
-    dsimp only at he
-    split at he
-    · rename_i hw; cases he; exact ⟨hw, rfl⟩
-    · cases he
-  · intro h hw
-    simp [hw]
-  · intro ctx b hi
-    simp only [hi, ↓reduceDIte]
-    exact Classical.choose_spec (receiveRecommended_total ctx b hi)
-  · intro ctx d out he
-    dsimp only at he
-    split at he
-    · rename_i hf; cases he; exact ⟨hf.1, hf.2.1, hf.2.2, _, rfl, Or.inl rfl⟩
-    · cases he
-  · intro ctx d hf
-    simp [hf]
-
 -- Reading the fields takes more unfolding than the default depth allows.
 set_option maxRecDepth 4096 in
-/-- The worked datagram's header reads back through the codec's read, and a
+/-- The worked datagram's header reads back, and a
 Length of seven is refused as RFC 768 Fields requires. -/
 example : decodeHeader (layout exDatagram 0x4A37) = .ok ⟨1234, 53, 11, 0x4A37⟩ := by rfl
 

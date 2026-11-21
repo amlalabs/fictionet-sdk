@@ -44,6 +44,37 @@ theorem iso646_composePair {a b : Nat} (ha : a < 0x80) (hb : b < 0x80) :
     (List.mem_range.2 hb)
   simpa using this
 
+/- RFC text (verbatim):
+RFC 4518 2.2:
+  2.2.  Map
+
+     SOFT HYPHEN (U+00AD) and MONGOLIAN TODO SOFT HYPHEN (U+1806) code
+     points are mapped to nothing.  COMBINING GRAPHEME JOINER (U+034F) and
+     VARIATION SELECTORs (U+180B-180D, FF00-FE0F) code points are also
+     mapped to nothing.  The OBJECT REPLACEMENT CHARACTER (U+FFFC) is
+     mapped to nothing.
+
+     CHARACTER TABULATION (U+0009), LINE FEED (LF) (U+000A), LINE
+     TABULATION (U+000B), FORM FEED (FF) (U+000C), CARRIAGE RETURN (CR)
+     (U+000D), and NEXT LINE (NEL) (U+0085) are mapped to SPACE (U+0020).
+
+     All other control code (e.g., Cc) points or code points with a
+     control function (e.g., Cf) are mapped to nothing.  The following is
+     a complete list of these code points: U+0000-0008, 000E-001F, 007F-
+     0084, 0086-009F, 06DD, 070F, 180E, 200C-200F, 202A-202E, 2060-2063,
+     206A-206F, FEFF, FFF9-FFFB, 1D173-1D17A, E0001, E0020-E007F.
+
+     ZERO WIDTH SPACE (U+200B) is mapped to nothing.  All other code
+     points with Separator (space, line, or paragraph) property (e.g., Zs,
+     Zl, or Zp) are mapped to SPACE (U+0020).  The following is a complete
+     list of these code points: U+0020, 00A0, 1680, 2000-200A, 2028-2029,
+     202F, 205F, 3000.
+
+     For case ignore, numeric, and stored prefix string matching rules,
+     characters are case folded per B.2 of [RFC3454].
+
+     The output is the mapped string.
+-/
 /-- An ISO 646 code point that the Map step leaves as it is. -/
 def MapFixed (fold : Bool) (c : Nat) : Prop := c < 0x80 ∧ mapChar fold c = [c]
 
@@ -157,9 +188,11 @@ theorem unflagged_flagged (p : Nat → Bool) (s : List Nat)
     unflagged (flagged p s) = s.filter fun c => !p c := by
   rw [flagged_no_marks p s h, unflagged_map]
 
+/- States no RFC rule: proof helper: runs between SPACEs of an ASCII string. -/
 /-- The runs between SPACEs of a string without combining marks. -/
 def spaceRuns (s : List Nat) : List (List Nat) := runs (s.map fun c => (c, c == 0x20))
 
+/- States no RFC rule: proof helper: words of an ASCII string. -/
 /-- Its words: the runs that are not empty. -/
 def spaceWords (s : List Nat) : List (List Nat) :=
   (spaceRuns s).filter fun run => !run.isEmpty

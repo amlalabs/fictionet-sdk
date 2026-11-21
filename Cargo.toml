@@ -13,7 +13,6 @@ members = [
     "protocols/*",
     "crypto",
     "fictionet",
-    "smoltcp",
     "engines",
     "engines/udp",
     "engines/link",
@@ -27,7 +26,6 @@ members = [
     "engines/dns",
     "engines/ssh",
     "engines/dhcp",
-    "engines/tls-engine",
 ]
 resolver = "3"
 

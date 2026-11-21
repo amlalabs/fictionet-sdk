@@ -1,0 +1,1115 @@
+import IpHostRules
+
+/-!
+# Routing, Path MTU and the transport interface at a host
+
+The rules RFC 1122, RFC 1191 and RFC 8201 give for what an IPv4 host or IPv6
+node keeps in order to send:
+
+* its route cache and default gateways, and how it picks a first hop (RFC 1122
+  3.3.1.1-3.3.1.6; RFC 4861 5.2 for the IPv6 next hop);
+* what changes them: Redirects (RFC 1122 3.2.2.2, 3.3.1.2), advice from other
+  layers (RFC 1122 3.3.1.4, 3.4), and not Destination Unreachable codes 0, 1
+  and 5 (RFC 1122 3.2.2.1);
+* its Path MTU estimates and when they may fall or rise (RFC 1191 3, 6.2, 6.3;
+  RFC 8201 1, 3, 4, 5.2, 5.3, 5.4);
+* what a transport's SEND puts on the wire (RFC 1122 3.2.1.6, 3.2.1.7, 3.2.1.8,
+  3.3.3, 3.4; RFC 1191 3.1), what GET_MAXSIZES reports (RFC 1122 3.3.2, 3.3.3,
+  3.4) and the configurable TTL (RFC 1122 3.2.1.7);
+* that AH and ESP see no fragment (RFC 4302 3.4.1, RFC 4303 3.4.1;
+  `IpsecUnfragmented` in `IpHostRules`).
+
+Each rule relates the host's state before an event to its state after it. The
+state is the conceptual model RFC 1122 3.3.1 and RFC 1191 6.2 describe: route
+cache entries, the gateways found to have failed, the gateways with a positive
+indication, and per-path PMTU estimates with the times of the last Too Big
+message and the last increase. Times are in milliseconds. The state is a model
+for stating the rules, not a data structure a host must use.
+-/
+
+namespace FictionetSpec.Ip.Host
+
+open FictionetSpec.Ip (Ipv4Datagram Ipv4Encodes Ipv4Fragmentation Ipv4HostMaySend Ipv4Option
+  Ipv4OriginatedOptions frameIpv4Options interpretAll)
+
+/-! ## Paths and the route cache (RFC 1122 3.3.1.2, 3.3.1.3; RFC 1191 6.2; RFC 8201 5.2) -/
+
+/- RFC text (verbatim):
+RFC 1122 3.3.1.3:
+  Each route cache entry needs to include the following
+  fields:
+
+  (1)  Local IP address (for a multihomed host)
+
+  (2)  Destination IP address
+
+  (3)  Type(s)-of-Service
+
+  (4)  Next-hop gateway IP address
+
+  Field (2) MAY be the full IP address of the destination
+  host, or only the destination network number.  Field (3),
+  the TOS, SHOULD be included.
+
+RFC 1191 6.2:
+  In general, the IP layer should associate each PMTU value that it has
+  learned with a specific path.  A path is identified by a source
+  address, a destination address and an IP type-of-service.
+
+RFC 8201 5.2:
+  Rather, a node must associate a PMTU value with some local
+  representation of a path.  It is left to the implementation to select
+  the local representation of a path.
+-/
+/-- A path as RFC 1191 6.2 identifies one (source address, destination address
+and type of service), which is also the key of a route cache entry (RFC 1122
+3.3.1.3 fields (1) to (3)). Field (2) is the full destination address: RFC 1122
+3.3.1.3 allows it, and RFC 1122 3.3.1.2 has Redirects update "the cache entry
+for the destination host (only)". For IPv6, RFC 8201 5.2 leaves "the local
+representation of a path" to the implementation; `tos` is then the Traffic
+Class. -/
+structure PathKey where
+  ipv6 : Bool
+  source : List UInt8
+  destination : List UInt8
+  tos : Nat
+  deriving DecidableEq
+
+/- RFC text (verbatim):
+RFC 1122 3.3.1.2:
+  To efficiently route a series of datagrams to the same
+  destination, the source host MUST keep a "route cache" of
+  mappings to next-hop gateways.
+
+RFC 1122 3.3.1.3:
+  (4)  Next-hop gateway IP address
+-/
+/-- A route cache entry: the path and its next-hop gateway (RFC 1122 3.3.1.3
+field (4)). -/
+structure RouteEntry where
+  key : PathKey
+  gateway : List UInt8
+  deriving DecidableEq
+
+/- RFC text (verbatim):
+RFC 1191 6.3:
+  One approach to implementing PMTU aging is to add a timestamp field
+  to the routing table entry.  This field is initialized to a
+  "reserved" value, indicating that the PMTU has never been changed.
+  Whenever the PMTU is decreased in response to a Datagram Too Big
+  message, the timestamp is set to the current time.
+
+RFC 1191 3:
+  An attempt to
+  detect an increase (by sending a datagram larger than the current
+  estimate) MUST NOT be done less than 5 minutes after a Datagram Too
+  Big message has been received for the given destination, or less than
+  1 minute after a previous, successful attempted increase.
+-/
+/-- A path's PMTU estimate, with the time a Too Big message was last received
+for it and the time the estimate was last raised (`none`: never). RFC 1191 3
+times increase attempts from both. -/
+structure PathEntry where
+  key : PathKey
+  pmtu : Nat
+  tooBigAt : Option Nat
+  increasedAt : Option Nat
+  deriving DecidableEq
+
+/- RFC text (verbatim):
+RFC 1122 3.3.1.4:
+  The IP layer MUST be able to detect the failure of a "next-
+  hop" gateway that is listed in its route cache and to choose
+  an alternate gateway (see Section 3.3.1.5).
+
+RFC 1122 3.3.1.4:
+  *    Even when it is the only effective way to verify a
+       gateway's status, pinging MUST be used only when
+       traffic is being sent to the gateway and when there is
+       no other positive indication to suggest that the
+       gateway is functioning.
+-/
+/-- What a host keeps for sending: the route cache (RFC 1122 3.3.1.2), the
+gateways it has found to have failed (RFC 1122 3.3.1.4), the gateways with a
+positive indication that they are functioning (RFC 1122 3.3.1.4), and its Path
+MTU estimates (RFC 1191 6.2; RFC 8201 5.2). The default gateways are part of
+the configuration (`HostConfig.gateways4`, `HostConfig.gateways6`). -/
+structure HostPaths where
+  routes : List RouteEntry
+  failed : List (List UInt8)
+  positive : List (List UInt8)
+  paths : List PathEntry
+
+/- RFC text (verbatim):
+RFC 1191 6.3:
+  This field is initialized to a
+  "reserved" value, indicating that the PMTU has never been changed.
+-/
+/-- A host that has not sent yet: no route cache entries, no gateway known to
+have failed or to work, and no PMTU learned. -/
+def HostPaths.Initial (st : HostPaths) : Prop :=
+  st.routes = [] ∧ st.failed = [] ∧ st.positive = [] ∧ st.paths = []
+
+/- RFC text (verbatim):
+  None: this definition states no RFC rule (lookup of a route cache entry, no RFC rule).
+-/
+/-- The route cache entry for a path. -/
+def HostPaths.route (st : HostPaths) (k : PathKey) : Option RouteEntry :=
+  st.routes.find? (fun e => decide (e.key = k))
+
+/- RFC text (verbatim):
+  None: this definition states no RFC rule (lookup of a path entry, no RFC rule).
+-/
+/-- The PMTU record for a path. -/
+def HostPaths.pathOf (st : HostPaths) (k : PathKey) : Option PathEntry :=
+  st.paths.find? (fun e => decide (e.key = k))
+
+/- RFC text (verbatim):
+RFC 1191 6.2:
+  The PMTU fields in these route
+  entries should be initialized to be the MTU of the associated
+  first-hop data link, and must never be changed by the PMTU Discovery
+  process.
+
+RFC 8201 5.2:
+  Initially, the PMTU value for a path is assumed to be the (known) MTU
+  of the first-hop link.
+-/
+/-- The MTU of the first-hop link: one interface per family (`HostConfig`). -/
+def firstHopMtu (cfg : HostConfig) (ipv6 : Bool) : Nat := if ipv6 then cfg.mtu6 else cfg.mtu4
+
+/- RFC text (verbatim):
+  None: this definition states no RFC rule (whether the family does Path MTU Discovery, a configuration lookup).
+-/
+def discovers (cfg : HostConfig) (ipv6 : Bool) : Bool :=
+  if ipv6 then cfg.discover6 else cfg.discover4
+
+/- RFC text (verbatim):
+RFC 1122 3.3.1.2:
+  When there is no route cache entry for the destination host
+  address (and the destination is not on the connected
+  network), the IP layer MUST pick a gateway from its list of
+  "default" gateways.  The IP layer MUST support multiple
+  default gateways.
+
+RFC 4861 5.2:
+  Next-hop determination for a given unicast destination operates as
+  follows.  The sender performs a longest prefix match against the
+  Prefix List to determine whether the packet's destination is on- or
+  off-link.  If the destination is on-link, the next-hop address is the
+  same as the packet's destination address.  Otherwise, the sender
+  selects a router from the Default Router List (following the rules
+  described in Section 6.3.6).
+-/
+/-- The default gateways of a family: RFC 1122 3.3.1.2 for IPv4, the Default
+Router List of RFC 4861 5.2 for IPv6. -/
+def defaultGateways (cfg : HostConfig) (ipv6 : Bool) : List (List UInt8) :=
+  if ipv6 then cfg.gateways6 else cfg.gateways4
+
+/- RFC text (verbatim):
+RFC 1191 6.2:
+  Until a Datagram Too Big message is received, the
+  PMTU associated with the initially-chosen route is presumed to be
+  accurate.
+
+RFC 8201 3:
+  The basic idea is that a source node initially assumes that
+  the PMTU of a path is the (known) MTU of the first hop in the path.
+-/
+/-- The PMTU estimate of a path: the one learned, else the first-hop MTU (RFC
+1191 6.2; RFC 8201 3, 5.2; `Ipv6InitialPmtu`). -/
+def HostPaths.estimate (cfg : HostConfig) (st : HostPaths) (k : PathKey) : Nat :=
+  match st.pathOf k with
+  | some e => e.pmtu
+  | none => firstHopMtu cfg k.ipv6
+
+/- RFC text (verbatim):
+RFC 1122 3.3.3:
+  We designate by EMTU_S ("Effective MTU for sending") the
+  maximum IP datagram size that may be sent, for a particular
+  combination of IP source and destination addresses and perhaps
+  TOS.
+
+RFC 1122 3.3.3:
+  If no local fragmentation
+  is performed, the value of MMS_S will be:
+
+     MMS_S = EMTU_S - <IP header size>
+
+  and EMTU_S must be less than or equal to the MTU of the
+  network interface corresponding to the source address of the
+  datagram.
+
+RFC 8201 1:
+  Nodes not implementing Path MTU Discovery must use the IPv6 minimum
+  link MTU defined in [RFC8200] as the maximum packet size.
+
+RFC 8201 5.4:
+  A packetization layer (e.g., TCP) must use the PMTU for the path(s)
+  in use by a connection; it should not send segments that would result
+  in packets larger than the PMTU, except to probe during PMTU
+  Discovery (this probe packet must not be fragmented to the PMTU).
+-/
+/-- EMTU_S for a path: the largest packet that may go on the wire for it.
+With Path MTU Discovery it is the PMTU estimate. Without it, an IPv4 host
+sends at most the interface MTU (RFC 1122 3.3.3; the SHOULD of 576 octets off
+the connected network is `Ipv4OffNetSizeRecommended`), and an IPv6 node at
+most 1280 octets (RFC 8201 1). -/
+def HostPaths.sendLimit (cfg : HostConfig) (st : HostPaths) (k : PathKey) : Nat :=
+  if discovers cfg k.ipv6 then st.estimate cfg k else if k.ipv6 then 1280 else cfg.mtu4
+
+/- RFC text (verbatim):
+RFC 1122 3.3.3:
+  In the absence of actual knowledge of the
+  minimum MTU along the path, the IP layer SHOULD use
+  EMTU_S <= 576 whenever the destination address is not on a
+  connected network, and otherwise use the connected network's
+  MTU.
+-/
+/-- RFC 1122 3.3.3, a SHOULD for a host without Path MTU Discovery: a datagram
+of `size` octets to a destination off the connected networks is at most 576
+octets. -/
+def Ipv4OffNetSizeRecommended (cfg : HostConfig) (source destination : List UInt8)
+    (size : Nat) : Prop :=
+  cfg.discover4 = false → connected4 cfg source destination = false → size ≤ 576
+
+/-! ## The first hop (RFC 1122 3.3.1.1-3.3.1.5; RFC 4861 5.2) -/
+
+/- RFC text (verbatim):
+RFC 1122 3.3.1.5:
+  If the failed gateway is not the current default, the IP
+  layer can immediately switch to a default gateway.  If it is
+  the current default that failed, the IP layer MUST select a
+  different default gateway (assuming more than one default is
+  known) for the failed route and for establishing new routes.
+-/
+/-- An IPv4 gateway the host must stop using: it has been found to have failed
+and a default gateway not found to have failed is known (RFC 1122 3.3.1.4,
+3.3.1.5). For IPv6 the reachability of routers is Neighbor Discovery's (RFC
+4861 6.3.6, 7.3), which keeps the Default Router List. -/
+def Replaceable (cfg : HostConfig) (st : HostPaths) (ipv6 : Bool) (g : List UInt8) : Prop :=
+  ipv6 = false ∧ g ∈ st.failed ∧ ∃ d ∈ cfg.gateways4, d ∉ st.failed
+
+/- RFC text (verbatim):
+RFC 1122 3.3.1:
+  The IP layer chooses the correct next hop for each datagram it
+  sends.  If the destination is on a connected network, the
+  datagram is sent directly to the destination host; otherwise,
+  it has to be routed to a gateway on a connected network.
+
+RFC 1122 3.3.1.1:
+  (c)  If not, then the destination is accessible only through
+       a gateway.  Selection of a gateway is described below
+       (3.3.1.2).
+
+RFC 1122 3.3.1.1:
+  The host IP layer MUST operate correctly in a minimal
+  network environment, and in particular, when there are no
+  gateways.  For example, if the IP layer of a host insists on
+  finding at least one gateway to initialize, the host will be
+  unable to operate on a single isolated broadcast net.
+
+RFC 1122 3.3.1.2:
+  (a)  If the route cache contains no information for a
+       particular destination, the host chooses a "default"
+       gateway and sends the datagram to it.  It also builds a
+       corresponding Route Cache entry.
+
+RFC 1122 3.3.1.2:
+  When there is no route cache entry for the destination host
+  address (and the destination is not on the connected
+  network), the IP layer MUST pick a gateway from its list of
+  "default" gateways.  The IP layer MUST support multiple
+  default gateways.
+
+RFC 1122 3.3.1.4:
+  The IP layer MUST be able to detect the failure of a "next-
+  hop" gateway that is listed in its route cache and to choose
+  an alternate gateway (see Section 3.3.1.5).
+
+RFC 1122 3.3.1.5:
+  If the failed gateway is not the current default, the IP
+  layer can immediately switch to a default gateway.  If it is
+  the current default that failed, the IP layer MUST select a
+  different default gateway (assuming more than one default is
+  known) for the failed route and for establishing new routes.
+
+RFC 4861 5.2:
+  Next-hop determination for a given unicast destination operates as
+  follows.  The sender performs a longest prefix match against the
+  Prefix List to determine whether the packet's destination is on- or
+  off-link.  If the destination is on-link, the next-hop address is the
+  same as the packet's destination address.  Otherwise, the sender
+  selects a router from the Default Router List (following the rules
+  described in Section 6.3.6).
+-/
+/-- The first hops a host may send a datagram on path `k` to.
+
+* A destination on a connected network (`direct`, RFC 1122 3.3.1.1; RFC 4861
+  5.2) is its own first hop, with or without gateways (RFC 1122 3.3.1.1: the IP
+  layer "MUST operate correctly ... when there are no gateways").
+* Otherwise the gateway of the path's route cache entry (RFC 1122 3.3.1.2),
+  unless that gateway has failed and a working default is known (RFC 1122
+  3.3.1.4, 3.3.1.5).
+* Otherwise a default gateway (RFC 1122 3.3.1.2: "MUST pick a gateway from its
+  list of 'default' gateways"; RFC 4861 5.2: "selects a router from the Default
+  Router List"), one that has not failed when a working one is known (RFC 1122
+  3.3.1.5). Which one is the host's choice (RFC 1122 3.3.1.5 IMPLEMENTATION:
+  round robin or priority order).
+
+With no entry and no default gateway, a destination off the connected networks
+has no first hop. -/
+inductive FirstHop (cfg : HostConfig) (st : HostPaths) (k : PathKey) : List UInt8 → Prop where
+  | onLink (here : direct cfg k.ipv6 k.source k.destination = true) :
+      FirstHop cfg st k k.destination
+  | cached (e : RouteEntry) (remote : direct cfg k.ipv6 k.source k.destination = false)
+      (found : st.route k = some e) (usable : ¬ Replaceable cfg st k.ipv6 e.gateway) :
+      FirstHop cfg st k e.gateway
+  | byDefault (g : List UInt8) (remote : direct cfg k.ipv6 k.source k.destination = false)
+      (noEntry : ∀ e, st.route k = some e → Replaceable cfg st k.ipv6 e.gateway)
+      (listed : g ∈ defaultGateways cfg k.ipv6) (usable : ¬ Replaceable cfg st k.ipv6 g) :
+      FirstHop cfg st k g
+
+/- RFC text (verbatim):
+RFC 1122 3.3.1.2:
+  (a)  If the route cache contains no information for a
+       particular destination, the host chooses a "default"
+       gateway and sends the datagram to it.  It also builds a
+       corresponding Route Cache entry.
+
+RFC 1122 3.3.1.5:
+  If it is
+  the current default that failed, the IP layer MUST select a
+  different default gateway (assuming more than one default is
+  known) for the failed route and for establishing new routes.
+
+RFC 1122 3.3.1.3:
+  A route cache entry may also include control
+  information used to choose an entry for replacement.
+-/
+/-- The route cache after a datagram on path `k` went to first hop `hop`: a
+destination off the connected networks has an entry for the path with that
+gateway (RFC 1122 3.3.1.2 (a): "It also builds a corresponding Route Cache
+entry"; 3.3.1.5: the new default is selected "for the failed route"). Entries
+may be replaced (RFC 1122 3.3.1.3 IMPLEMENTATION), so the cache after holds
+only entries it held before and this one. Nothing else changes. -/
+def CacheAfterSend (cfg : HostConfig) (st : HostPaths) (k : PathKey) (hop : List UInt8)
+    (st' : HostPaths) : Prop :=
+  st'.failed = st.failed ∧ st'.positive = st.positive ∧ st'.paths = st.paths ∧
+  (∀ e ∈ st'.routes, e ∈ st.routes ∨ e = ⟨k, hop⟩) ∧
+  (direct cfg k.ipv6 k.source k.destination = false → st'.route k = some ⟨k, hop⟩)
+
+/-! ## Redirects, advice and Destination Unreachable (RFC 1122 3.2.2.1, 3.2.2.2, 3.3.1.4) -/
+
+/- RFC text (verbatim):
+RFC 1122 3.2.2.2:
+  A Redirect message SHOULD be silently discarded if the new
+  gateway address it specifies is not on the same connected
+  (sub-) net through which the Redirect arrived [INTRO:2,
+  Appendix A], or if the source of the Redirect is not the
+  current first-hop gateway for the specified destination (see
+  Section 3.3.1).
+-/
+/-- The conditions under which RFC 1122 3.2.2.2 does not ask an IPv4 host to
+discard a Redirect from `sender` naming gateway `g` for the datagram whose
+header it quotes (path `k`): `g` is on a connected (sub-)net of the host (one
+interface, so the one the Redirect arrived through), and `sender` is a current
+first-hop gateway for the destination. -/
+def RedirectAcceptable4 (cfg : HostConfig) (st : HostPaths) (sender : List UInt8) (k : PathKey)
+    (g : List UInt8) : Prop :=
+  k.ipv6 = false ∧ (∃ a, cfg.local4 a = true ∧ sameNet4 cfg a g = true) ∧
+    direct cfg false k.source k.destination = false ∧ FirstHop cfg st k sender
+
+/- RFC text (verbatim):
+RFC 1122 3.3.1.2:
+  (c)  When it receives a Redirect, the host updates the
+       next-hop gateway in the appropriate route cache entry,
+       so later datagrams to the same destination will go
+       directly to the best gateway.
+
+RFC 1122 3.3.1.2:
+  Since the subnet mask appropriate to the destination address
+  is generally not known, a Network Redirect message SHOULD be
+  treated identically to a Host Redirect message; i.e., the
+  cache entry for the destination host (only) would be updated
+  (or created, if an entry for that host did not exist) for
+  the new gateway.
+
+RFC 1122 3.3.1.4:
+  o    An ICMP Redirect message from a particular gateway
+       should be used as positive advice about that gateway.
+-/
+/-- A Redirect from `sender` processed: the route cache entry of the quoted
+datagram's path `k` names the new gateway `g`, created if there was none (RFC
+1122 3.3.1.2 (c)); the entry is for the destination host, whether the Redirect
+was a Host or a Network Redirect (3.3.1.2). Other entries may be replaced
+(3.3.1.3 IMPLEMENTATION). The Redirect may count as positive advice about its
+sender (3.3.1.4 DISCUSSION). Failures and PMTU estimates do not change. -/
+def Redirected (st : HostPaths) (sender : List UInt8) (k : PathKey) (g : List UInt8)
+    (st' : HostPaths) : Prop :=
+  st'.route k = some ⟨k, g⟩ ∧ (∀ e ∈ st'.routes, e ∈ st.routes ∨ e = ⟨k, g⟩) ∧
+    st'.failed = st.failed ∧ st'.paths = st.paths ∧
+    (st'.positive = st.positive ∨ st'.positive = sender :: st.positive)
+
+/- RFC text (verbatim):
+RFC 1122 3.2.2.2:
+  A host receiving a Redirect message MUST update its routing
+  information accordingly.  Every host MUST be prepared to
+  accept both Host and Network Redirects and to process them
+  as described in Section 3.3.1.2 below.
+
+RFC 1122 3.2.2.2:
+  A Redirect message SHOULD be silently discarded if the new
+  gateway address it specifies is not on the same connected
+  (sub-) net through which the Redirect arrived [INTRO:2,
+  Appendix A], or if the source of the Redirect is not the
+  current first-hop gateway for the specified destination (see
+  Section 3.3.1).
+-/
+/-- The routing state after an IPv4 host receives a Redirect (code 0 to 3,
+Host or Network) from `sender`, naming gateway `g`, for the datagram whose
+header it quotes (path `k`). An acceptable Redirect "MUST update its routing
+information" (RFC 1122 3.2.2.2). Another "SHOULD be silently discarded": it is
+discarded, or processed as the SHOULD allows (`RedirectDiscardsUnacceptable`
+is the SHOULD). The message itself is `Icmp4AllowedAction`'s `.updateRoute`
+or `.discard`. -/
+def RedirectReceived4 (cfg : HostConfig) (st : HostPaths) (sender : List UInt8) (k : PathKey)
+    (g : List UInt8) (st' : HostPaths) : Prop :=
+  (RedirectAcceptable4 cfg st sender k g → Redirected st sender k g st') ∧
+  (¬ RedirectAcceptable4 cfg st sender k g → st' = st ∨ Redirected st sender k g st')
+
+/- RFC text (verbatim):
+RFC 1122 3.2.2.2:
+  A Redirect message SHOULD be silently discarded if the new
+  gateway address it specifies is not on the same connected
+  (sub-) net through which the Redirect arrived [INTRO:2,
+  Appendix A], or if the source of the Redirect is not the
+  current first-hop gateway for the specified destination (see
+  Section 3.3.1).
+-/
+/-- RFC 1122 3.2.2.2, the SHOULD: a Redirect that is not acceptable changes
+nothing. -/
+def RedirectDiscardsUnacceptable (cfg : HostConfig) (st : HostPaths) (sender : List UInt8)
+    (k : PathKey) (g : List UInt8) (st' : HostPaths) : Prop :=
+  ¬ RedirectAcceptable4 cfg st sender k g → st' = st
+
+/- RFC text (verbatim):
+RFC 1122 3.4:
+  *    Advice on Delivery Success
+
+            ADVISE_DELIVPROB(sense, local, remote, TOS)
+
+       Here the parameter sense is a 1-bit flag indicating whether
+       positive or negative advice is being given; see the
+       discussion in Section 3.3.1.4. The other parameters were
+       defined earlier.
+-/
+/-- The sense of ADVISE_DELIVPROB (RFC 1122 3.4). -/
+inductive Advice where
+  | positive
+  | negative
+  deriving DecidableEq
+
+/- RFC text (verbatim):
+RFC 1122 3.3.1.4:
+  *    To avoid pinging, the layers above and/or below the
+       Internet layer SHOULD be able to give "advice" on the
+       status of route cache entries when either positive
+       (gateway OK) or negative (gateway dead) information is
+       available.
+
+RFC 1122 3.3.1.4:
+  The IP layer MUST be able to detect the failure of a "next-
+  hop" gateway that is listed in its route cache and to choose
+  an alternate gateway (see Section 3.3.1.5).
+-/
+/-- Advice about IPv4 gateway `g`: negative advice ("gateway dead") marks it
+as failed and takes away its positive indication; positive advice ("gateway
+OK") marks it as functioning and no longer failed (RFC 1122 3.3.1.4). Advice is
+how the host detects a failed gateway, which RFC 1122 3.3.1.4 requires ("MUST
+be able to detect") and calls "the preferred approach to dead gateway
+detection". -/
+def GatewayAdvice (st : HostPaths) (sense : Advice) (g : List UInt8) (st' : HostPaths) : Prop :=
+  st'.routes = st.routes ∧ st'.paths = st.paths ∧
+  match sense with
+  | .negative => st'.failed = g :: st.failed ∧ st'.positive = st.positive.filter (· != g)
+  | .positive => st'.failed = st.failed.filter (· != g) ∧ st'.positive = g :: st.positive
+
+/- RFC text (verbatim):
+RFC 1122 3.4:
+  *    Advice on Delivery Success
+
+            ADVISE_DELIVPROB(sense, local, remote, TOS)
+
+       Here the parameter sense is a 1-bit flag indicating whether
+       positive or negative advice is being given; see the
+       discussion in Section 3.3.1.4. The other parameters were
+       defined earlier.
+
+RFC 1122 3.3.1.4:
+  *    To avoid pinging, the layers above and/or below the
+       Internet layer SHOULD be able to give "advice" on the
+       status of route cache entries when either positive
+       (gateway OK) or negative (gateway dead) information is
+       available.
+-/
+/-- ADVISE_DELIVPROB(sense, local, remote, TOS) on path `k` (RFC 1122 3.4): the
+advice is about the gateway of the path's route cache entry. For a destination
+on a connected network, or a path with no entry, no gateway is concerned and
+nothing changes. IPv6 router reachability is Neighbor Discovery's (RFC 4861
+7.3), so IPv6 advice changes nothing here either. -/
+def AdviceReceived (cfg : HostConfig) (st : HostPaths) (sense : Advice) (k : PathKey)
+    (st' : HostPaths) : Prop :=
+  match k.ipv6, direct cfg false k.source k.destination, st.route k with
+  | false, false, some e => GatewayAdvice st sense e.gateway st'
+  | _, _, _ => st' = st
+
+/- RFC text (verbatim):
+RFC 1122 3.3.1.4:
+  o    Link-layer information that reliably detects and
+       reports host failures (e.g., ARPANET Destination
+       Dead messages) should be used as negative advice.
+
+  o    Failure to ARP or to re-validate ARP mappings may
+       be used as negative advice for the corresponding
+       IP address.
+-/
+/-- A transmission through next hop `f.nextHop` failed at the link (RFC 1122
+3.3.1.4 DISCUSSION): when that hop is an IPv4 gateway (not the destination
+itself), it may be taken as negative advice about it. -/
+def LinkFailureReceived (st : HostPaths) (f : StackBoundary.LinkFailure) (st' : HostPaths) :
+    Prop :=
+  st' = st ∨ (f.ipv6 = false ∧ f.nextHop ≠ f.destination ∧ GatewayAdvice st .negative f.nextHop st')
+
+/- RFC text (verbatim):
+RFC 1122 3.3.1.4:
+  *    Active probes such as "pinging" (i.e., using an ICMP
+       Echo Request/Reply exchange) are expensive and scale
+       poorly.  In particular, hosts MUST NOT actively check
+       the status of a first-hop gateway by simply pinging the
+       gateway continuously.
+
+  *    Even when it is the only effective way to verify a
+       gateway's status, pinging MUST be used only when
+       traffic is being sent to the gateway and when there is
+       no other positive indication to suggest that the
+       gateway is functioning.
+-/
+/-- RFC 1122 3.3.1.4: the IP layer may send an Echo Request of its own to
+first-hop gateway `g` only while it is sending traffic to `g`
+(`sendingTo`) and has no positive indication that `g` is functioning. -/
+def GatewayPingAllowed (st : HostPaths) (g : List UInt8) (sendingTo : Bool) : Prop :=
+  sendingTo = true ∧ g ∉ st.positive
+
+/- RFC text (verbatim):
+RFC 1122 3.2.2.1:
+  A Destination Unreachable message that is received with code
+  0 (Net), 1 (Host), or 5 (Bad Source Route) may result from a
+  routing transient and MUST therefore be interpreted as only
+  a hint, not proof, that the specified destination is
+  unreachable [IP:11].  For example, it MUST NOT be used as
+  proof of a dead gateway (see Section 3.3.1).
+
+RFC 1122 3.2.2.1:
+  A Destination Unreachable message that is received MUST be
+  reported to the transport layer.  The transport layer SHOULD
+  use the information appropriately; for example, see Sections
+  4.1.3.3, 4.2.3.9, and 4.2.4 below.
+-/
+/-- The routing state after an IPv4 Destination Unreachable with `code`
+arrives. Code 4 (fragmentation needed and DF set) is a Datagram Too Big
+(`TooBigReceived4`). Every other code leaves the routing state as it is: the
+message is reported to the transport (RFC 1122 3.2.2.1; `Icmp4AllowedAction`),
+which may give advice (`AdviceReceived`), and codes 0, 1 and 5 are "only a
+hint, not proof" and "MUST NOT be used as proof of a dead gateway". The route
+cache changes only by sending (RFC 1122 3.3.1.2 (a)), Redirects (3.3.1.2 (c))
+and advice (3.3.1.4). -/
+def UnreachableReceived4 (code : Nat) (st st' : HostPaths) : Prop :=
+  code ≠ 4 → st' = st
+
+/-! ## Path MTU estimates (RFC 1191 3, 6.2, 6.3; RFC 8201 4, 5.2, 5.3) -/
+
+/- RFC text (verbatim):
+RFC 1191 3:
+  An attempt to
+  detect an increase (by sending a datagram larger than the current
+  estimate) MUST NOT be done less than 5 minutes after a Datagram Too
+  Big message has been received for the given destination, or less than
+  1 minute after a previous, successful attempted increase.
+-/
+/-- The time of the last Datagram Too Big received for any IPv4 path to
+`destination` (RFC 1191 3 counts "for the given destination"). -/
+def HostPaths.lastTooBig4 (st : HostPaths) (destination : List UInt8) : Option Nat :=
+  (st.paths.filterMap (fun e =>
+    if !e.key.ipv6 && e.key.destination == destination && st.pathOf e.key == some e then
+      e.tooBigAt
+    else none)).max?
+
+/- RFC text (verbatim):
+RFC 1191 3:
+  Hosts MAY detect increases in Path MTU, but because
+  doing so requires sending datagrams larger than the current estimated
+  PMTU, and because the likelihood is that the PMTU will not have
+  increased, this MUST be done at infrequent intervals.  An attempt to
+  detect an increase (by sending a datagram larger than the current
+  estimate) MUST NOT be done less than 5 minutes after a Datagram Too
+  Big message has been received for the given destination, or less than
+  1 minute after a previous, successful attempted increase.
+
+RFC 8201 4:
+  Nodes may detect increases in PMTU, but because doing so requires
+  sending packets larger than the current estimated PMTU, and because
+  the likelihood is that the PMTU will not have increased, this must be
+  done at infrequent intervals.  An attempt to detect an increase (by
+  sending a packet larger than the current estimate) must not be done
+  less than 5 minutes after a Packet Too Big message has been received
+  for the given path.
+-/
+/-- Whether path `k` may try a larger PMTU at time `now`: RFC 1191 3 for IPv4
+(`Ipv4PmtuIncreaseAllowed`), RFC 8201 4 for IPv6 (`Ipv6PmtuIncreaseAllowed`).
+A raised estimate is a successful increase; a probe that is answered by a Too
+Big restarts the five-minute wait. -/
+def IncreaseAllowed (st : HostPaths) (now : Nat) (k : PathKey) : Prop :=
+  if k.ipv6 then Ipv6PmtuIncreaseAllowed now ((st.pathOf k).bind PathEntry.tooBigAt)
+  else Ipv4PmtuIncreaseAllowed now (st.lastTooBig4 k.destination)
+    ((st.pathOf k).bind PathEntry.increasedAt)
+
+/- RFC text (verbatim):
+  None: this definition states no RFC rule (one path's record replaced, everything else kept).
+-/
+/-- The state after path `e.key`'s record becomes `e`: every other path, the
+route cache, the failures and the positive indications are as before. -/
+def PathUpdated (st : HostPaths) (e : PathEntry) (st' : HostPaths) : Prop :=
+  st'.pathOf e.key = some e ∧ (∀ k, k ≠ e.key → st'.pathOf k = st.pathOf k) ∧
+    st'.routes = st.routes ∧ st'.failed = st.failed ∧ st'.positive = st.positive
+
+/- RFC text (verbatim):
+RFC 1191 3:
+  When a host receives a Datagram Too Big message, it MUST reduce its
+  estimate of the PMTU for the relevant path, based on the value of the
+  Next-Hop MTU field in the message (see section 4).
+
+RFC 1191 3:
+  Hosts MUST be able to deal with Datagram Too Big messages that do not
+  include the next-hop MTU, since it is not feasible to upgrade all the
+  routers in the Internet in any finite time.  A Datagram Too Big
+  message from an unmodified router can be recognized by the presence
+  of a zero in the (newly-defined) Next-Hop MTU field.
+
+RFC 1191 6.2:
+  When a Datagram Too Big message is received, the ICMP layer
+  determines a new estimate for the Path MTU (either from a non-zero
+  Next-Hop MTU value in the packet, or using the method described in
+  section 5).
+
+RFC 1191 6.3:
+  Whenever the PMTU is decreased in response to a Datagram Too Big
+  message, the timestamp is set to the current time.
+-/
+/-- The state after an IPv4 host with Path MTU Discovery receives, at `now`, a
+Datagram Too Big (Destination Unreachable code 4) with Next-Hop MTU
+`reported`, quoting a datagram of path `k` with Total Length `quotedTotal` and
+header length `quotedHeader` octets. The path's estimate becomes one that
+`Ipv4PmtuAfterTooBig` allows (reduced, never raised, never below 68), and with
+no Next-Hop MTU (zero) the one the host's search gives (`HostConfig.oldMtu`,
+RFC 1191 5). The time is recorded for the five-minute rule. A host without
+discovery keeps its state. -/
+def TooBigReceived4 (cfg : HostConfig) (st : HostPaths) (now : Nat) (k : PathKey)
+    (reported quotedTotal quotedHeader : Nat) (st' : HostPaths) : Prop :=
+  if k.ipv6 = false ∧ cfg.discover4 = true then
+    ∃ after, Ipv4PmtuAfterTooBig (st.estimate cfg k) reported after ∧
+      (reported = 0 → after = cfg.oldMtu (st.estimate cfg k) quotedTotal quotedHeader) ∧
+      PathUpdated st ⟨k, after, some now, (st.pathOf k).bind PathEntry.increasedAt⟩ st'
+  else st' = st
+
+/- RFC text (verbatim):
+RFC 8201 4:
+  If a node receives a Packet Too Big message reporting a next-hop MTU
+  that is less than the IPv6 minimum link MTU, it must discard it.  A
+  node must not reduce its estimate of the Path MTU below the IPv6
+  minimum link MTU on receipt of a Packet Too Big message.
+
+RFC 8201 4:
+  When a node receives a Packet Too Big message, it must reduce its
+  estimate of the PMTU for the relevant path, based on the value of the
+  MTU field in the message.
+
+RFC 8201 4:
+  Nodes should appropriately validate the payload of ICMPv6 PTB
+  messages to ensure these are received in response to transmitted
+  traffic (i.e., a reported error condition that corresponds to an IPv6
+  packet actually sent by the application) per [ICMPv6].
+
+RFC 8201 5.2:
+  The node then uses the value in the MTU field in the Packet Too Big
+  message as a tentative PMTU value or the IPv6 minimum link MTU if
+  that is larger, and compares the tentative PMTU to the existing PMTU.
+  If the tentative PMTU is less than the existing PMTU estimate, the
+  tentative PMTU replaces the existing PMTU as the PMTU value for the
+  path.
+-/
+/-- The state after an IPv6 node with Path MTU Discovery receives, at `now`, a
+Packet Too Big reporting MTU `reported` about a packet of path `k`. A report
+below 1280 octets is discarded (RFC 8201 4). Otherwise the path's estimate
+becomes one `Ipv6PmtuAfterTooBig` allows (reduced, never raised, never below
+1280) and the time is recorded. A message whose quote matches no packet this
+node sent (`sentByThisNode = false`) may be discarded, as the SHOULD to
+validate allows. A node without discovery keeps its state. -/
+def TooBigReceived6 (cfg : HostConfig) (st : HostPaths) (now : Nat) (k : PathKey)
+    (reported : Nat) (sentByThisNode : Bool) (st' : HostPaths) : Prop :=
+  if k.ipv6 = true ∧ cfg.discover6 = true ∧ 1280 ≤ reported then
+    (sentByThisNode = false ∧ st' = st) ∨
+      ∃ after, Ipv6PmtuAfterTooBig (st.estimate cfg k) reported after ∧
+        PathUpdated st ⟨k, after, some now, (st.pathOf k).bind PathEntry.increasedAt⟩ st'
+  else st' = st
+
+/-- RFC 1191 3: "A host MUST not increase its estimate of the Path MTU in
+response to the contents of a Datagram Too Big message." -/
+theorem tooBigReceived4_not_raised {cfg : HostConfig} {st st' : HostPaths} {now : Nat}
+    {k : PathKey} {reported total header : Nat}
+    (h : TooBigReceived4 cfg st now k reported total header st') :
+    st'.estimate cfg k ≤ st.estimate cfg k := by
+  unfold TooBigReceived4 at h
+  split at h
+  · obtain ⟨after, rule, _, updated, _⟩ := h
+    simp only [HostPaths.estimate, updated]
+    exact rule.1
+  · rw [h]
+
+/-- RFC 8201 4: "A node must not increase its estimate of the Path MTU in
+response to the contents of a Packet Too Big message." -/
+theorem tooBigReceived6_not_raised {cfg : HostConfig} {st st' : HostPaths} {now : Nat}
+    {k : PathKey} {reported : Nat} {sent : Bool}
+    (h : TooBigReceived6 cfg st now k reported sent st') :
+    st'.estimate cfg k ≤ st.estimate cfg k := by
+  unfold TooBigReceived6 at h
+  split at h
+  · rename_i c
+    rcases h with ⟨_, same⟩ | ⟨after, rule, updated, _⟩
+    · rw [same]
+    · simp only [HostPaths.estimate, updated]
+      unfold Ipv6PmtuAfterTooBig at rule
+      simp only [Nat.not_lt.mpr c.2.2, ↓reduceIte] at rule
+      exact rule.1
+  · rw [h]
+
+/-- RFC 1122 3.3.1.1: the IP layer "MUST operate correctly ... when there are
+no gateways": a destination on a connected network has a first hop whatever
+the route cache and the default gateways. -/
+theorem firstHop_onLink {cfg : HostConfig} {st : HostPaths} {k : PathKey}
+    (here : direct cfg k.ipv6 k.source k.destination = true) :
+    FirstHop cfg st k k.destination :=
+  .onLink here
+
+/- RFC text (verbatim):
+RFC 1191 6.3:
+  No
+  such mechanism exists for realizing that a stale PMTU value is too
+  small, so an implementation should "age" cached values.  When a PMTU
+  value has not been decreased for a while (on the order of 10
+  minutes), the PMTU estimate should be set to the first-hop data-link
+  MTU, and the packetization layers should be notified of the change.
+  This will cause the complete PMTU Discovery process to take place
+  again.
+
+RFC 8201 5.3:
+  No such mechanism exists for realizing that a stale PMTU value is too
+  small, so an implementation should "age" cached values.  When a PMTU
+  value has not been decreased for a while (on the order of 10
+  minutes), it should probe to find if a larger PMTU is supported.
+
+RFC 1191 3:
+  An attempt to
+  detect an increase (by sending a datagram larger than the current
+  estimate) MUST NOT be done less than 5 minutes after a Datagram Too
+  Big message has been received for the given destination, or less than
+  1 minute after a previous, successful attempted increase.
+-/
+/-- The state after path `k`'s estimate is raised to `pmtu` at `now` (aging,
+RFC 1191 6.3, RFC 8201 5.3, or a successful probe): only with discovery, only
+when `IncreaseAllowed` (RFC 1191 3; RFC 8201 4), and never past the first-hop
+MTU. The time is recorded for the one-minute rule. -/
+def PmtuRaised (cfg : HostConfig) (st : HostPaths) (now : Nat) (k : PathKey) (pmtu : Nat)
+    (st' : HostPaths) : Prop :=
+  discovers cfg k.ipv6 = true ∧ IncreaseAllowed st now k ∧ st.estimate cfg k < pmtu ∧
+    pmtu ≤ firstHopMtu cfg k.ipv6 ∧
+    PathUpdated st ⟨k, pmtu, (st.pathOf k).bind PathEntry.tooBigAt, some now⟩ st'
+
+/- RFC text (verbatim):
+RFC 1191 6.3:
+  PMTU estimates may disappear from the routing table if the per-host
+  routes are removed; this can happen in response to an ICMP Redirect
+  message, or because certain routing-table daemons delete old routes
+  after several minutes.
+-/
+/-- The state after path `k`'s record is dropped at `now` (RFC 1191 6.3). Its
+estimate returns to the first-hop MTU, an increase, so only when
+`IncreaseAllowed`. -/
+def PathForgotten (st : HostPaths) (now : Nat) (k : PathKey) (st' : HostPaths) : Prop :=
+  IncreaseAllowed st now k ∧ st'.pathOf k = none ∧
+    (∀ k', k' ≠ k → st'.pathOf k' = st.pathOf k') ∧
+    st'.routes = st.routes ∧ st'.failed = st.failed ∧ st'.positive = st.positive
+
+/-! ## SEND, GET_MAXSIZES and the default TTL (RFC 1122 3.2.1.6-3.2.1.8, 3.3.2, 3.3.3, 3.4) -/
+
+/- RFC text (verbatim):
+RFC 1122 3.4:
+  *    Send Datagram
+
+            SEND(src, dst, prot, TOS, TTL, BufPTR, len, Id, DF, opt
+                 => result )
+
+       where the parameters are defined in RFC-791.  Passing an Id
+       parameter is optional; see Section 3.2.1.5.
+-/
+/-- The path of a SEND request. -/
+def sendKey (req : Send) : PathKey := ⟨req.ipv6, req.source, req.destination, req.tos⟩
+
+/- RFC text (verbatim):
+RFC 1122 3.2.1.8:
+  There MUST be a means for the transport layer to specify IP
+  options to be included in transmitted IP datagrams (see
+  Section 3.4).
+-/
+/-- The IPv4 options a transport supplies, as octets of an options area, read
+with the protocol spec's framing and sender rules; `none` when they do not
+frame or break a sender rule. -/
+def requestOptions4 (o : List UInt8) : Option (List Ipv4Option) :=
+  let f := frameIpv4Options 20 o
+  match f.error, interpretAll f.items true with
+  | none, .ok opts => some (opts.map Prod.snd)
+  | _, _ => none
+
+/- RFC text (verbatim):
+RFC 1122 3.2.1.6:
+  The IP layer MUST provide a means for the transport layer to
+  set the TOS field of every datagram that is sent; the
+  default is all zero bits.
+
+RFC 1122 3.2.1.7:
+  The IP layer MUST provide a means for the transport layer to
+  set the TTL field of every datagram that is sent.  When a
+  fixed TTL value is used, it MUST be configurable.
+
+RFC 1122 3.2.1.8:
+  There MUST be a means for the transport layer to specify IP
+  options to be included in transmitted IP datagrams (see
+  Section 3.4).
+
+RFC 1122 3.4:
+  The interface between the IP layer and the transport layer MUST
+  provide full access to all the mechanisms of the IP layer,
+  including options, Type-of-Service, and Time-to-Live.
+
+RFC 1191 6.1:
+  The packetization layers must still be able to respond to
+  changes in the Path MTU, by changing the size of the datagrams they
+  send, and must also be able to specify that datagrams are sent with
+  the DF bit set.
+-/
+/-- The IPv4 datagram a host builds for SEND request `req`, before any
+fragmentation: the source, destination and protocol asked for, the TOS octet
+the transport set (RFC 1122 3.2.1.6), its TTL or else the configured default
+(3.2.1.7), its DF bit (RFC 1191 6.1), its options with the originating host's
+timestamp step (3.2.1.8; `Ipv4OriginatedOptions`) and its data, whole (offset
+zero, no More Fragments). The datagram encodes (`Ipv4Encodes`) and obeys the
+host send rules (`Ipv4HostMaySend`: TTL not zero, an allowed source, no loopback
+address leaving the host). The Identification is the host's choice, under
+`Ipv4IdentificationUnique`. -/
+def Ipv4Built (cfg : HostConfig) (clockMs : Nat) (req : Send) (d : Ipv4Datagram) : Prop :=
+  req.ipv6 = false ∧ req.source.length = 4 ∧ req.destination.length = 4 ∧
+    d.header.src = addr4 req.source ∧ d.header.dst = addr4 req.destination ∧
+    d.header.protocol.toNat = req.protocol ∧ d.header.tos.toNat = req.tos ∧
+    d.header.ttl.toNat = req.hopLimit.getD cfg.defaultTtl ∧
+    d.header.df = req.dontFragment ∧ d.header.mf = false ∧ d.header.fragmentOffset.toNat = 0 ∧
+    d.payload = req.payload ∧
+    (∃ supplied time, requestOptions4 req.options = some supplied ∧
+      Ipv4OriginatedOptions (addr4 req.source) clockMs time supplied d.header.options) ∧
+    (∃ b, Ipv4Encodes d b) ∧
+    Ipv4HostMaySend (hostAddresses cfg) req.initializing (!loopback4 req.destination) false d
+
+/- RFC text (verbatim):
+RFC 1191 3.1:
+  A host doing PMTU Discovery must obey the rule that it not send IP
+  datagrams larger than 576 octets unless it has permission from the
+  receiver.
+-/
+/-- Datagram `d` built for `req` can go to first hop `hop`, leaving routing
+state `st'`: it is `Ipv4Built`, `hop` is a `FirstHop` of its path and the route
+cache records it (`CacheAfterSend`), and with Path MTU Discovery it is at most
+576 octets unless the receiver allows more (`Send.receiverLimit`; RFC 1191
+3.1). -/
+def Ipv4Sendable (cfg : HostConfig) (st : HostPaths) (clockMs : Nat) (req : Send)
+    (hop : List UInt8) (d : Ipv4Datagram) (st' : HostPaths) : Prop :=
+  Ipv4Built cfg clockMs req d ∧ FirstHop cfg st (sendKey req) hop ∧
+    CacheAfterSend cfg st (sendKey req) hop st' ∧
+    (cfg.discover4 = true → d.header.totalLength.toNat ≤ req.receiverLimit.getD 576)
+
+/- RFC text (verbatim):
+RFC 1122 3.4:
+  *    Send Datagram
+
+            SEND(src, dst, prot, TOS, TTL, BufPTR, len, Id, DF, opt
+                 => result )
+-/
+/-- The result of SEND: datagrams on the wire to a first hop, or a refusal. -/
+inductive Ipv4SendResult where
+  | sent (hop : List UInt8) (wire : List Ipv4Datagram)
+  | refused
+
+/- RFC text (verbatim):
+RFC 1122 3.3.3:
+  Optionally, the IP layer MAY implement a mechanism to fragment
+  outgoing datagrams intentionally.
+
+RFC 1122 3.3.3:
+  A host that does not implement local fragmentation MUST ensure
+  that the transport layer (for TCP) or the application layer
+  (for UDP) obtains MMS_S from the IP layer and does not send a
+  datagram exceeding MMS_S in size.
+
+RFC 1191 3:
+  We do require that after receiving a Datagram Too Big message, a host
+  MUST attempt to avoid eliciting more such messages in the near
+  future.  The host may either reduce the size of the datagrams it is
+  sending along the path, or cease setting the Don't Fragment bit in
+  the headers of those datagrams.
+
+RFC 1191 3:
+  An attempt to
+  detect an increase (by sending a datagram larger than the current
+  estimate) MUST NOT be done less than 5 minutes after a Datagram Too
+  Big message has been received for the given destination, or less than
+  1 minute after a previous, successful attempted increase.
+
+RFC 791 3.2:
+  If the Don't Fragment flag (DF) bit is set, then internet
+  fragmentation of this datagram is NOT permitted, although it may be
+  discarded.
+-/
+/-- An IPv4 host's answer at `now` to SEND request `req`, and its routing
+state after.
+
+* Sent whole: the datagram fits EMTU_S for its path (`HostPaths.sendLimit`).
+* Sent whole and larger, with DF set: an attempt to detect a PMTU increase,
+  only with discovery, within the link MTU and when `IncreaseAllowed` (RFC 1191
+  3).
+* Fragmented locally (RFC 1122 3.3.3, a MAY): DF clear and every fragment fits
+  EMTU_S (`Ipv4Fragmentation`).
+* Refused, with nothing changed, only when no datagram for the request could be
+  sent whole: the request breaks a send rule, has no first hop, or is larger
+  than EMTU_S (with DF set, or at a host that does not fragment). -/
+def Ipv4Send (cfg : HostConfig) (st : HostPaths) (now clockMs : Nat) (req : Send) :
+    Ipv4SendResult → HostPaths → Prop
+  | .sent hop wire, st' => ∃ d, Ipv4Sendable cfg st clockMs req hop d st' ∧
+      ((d.header.totalLength.toNat ≤ st.sendLimit cfg (sendKey req) ∧ wire = [d]) ∨
+       (cfg.discover4 = true ∧ d.header.df = true ∧
+         st.sendLimit cfg (sendKey req) < d.header.totalLength.toNat ∧
+         d.header.totalLength.toNat ≤ cfg.mtu4 ∧ IncreaseAllowed st now (sendKey req) ∧
+         wire = [d]) ∨
+       (st.sendLimit cfg (sendKey req) < d.header.totalLength.toNat ∧
+         Ipv4Fragmentation (st.sendLimit cfg (sendKey req)) d wire))
+  | .refused, st' => st' = st ∧
+      ¬ ∃ hop d st'', Ipv4Sendable cfg st clockMs req hop d st'' ∧
+        d.header.totalLength.toNat ≤ st.sendLimit cfg (sendKey req)
+
+/- RFC text (verbatim):
+RFC 8201 1:
+  Nodes not implementing Path MTU Discovery must use the IPv6 minimum
+  link MTU defined in [RFC8200] as the maximum packet size.
+
+RFC 8201 5.4:
+  A packetization layer (e.g., TCP) must use the PMTU for the path(s)
+  in use by a connection; it should not send segments that would result
+  in packets larger than the PMTU, except to probe during PMTU
+  Discovery (this probe packet must not be fragmented to the PMTU).
+
+RFC 8201 4:
+  An attempt to detect an increase (by
+  sending a packet larger than the current estimate) must not be done
+  less than 5 minutes after a Packet Too Big message has been received
+  for the given path.
+-/
+/-- An IPv6 packet of `size` octets that a node sends on path `k` at `now`
+fits EMTU_S (`HostPaths.sendLimit`: the PMTU estimate, or 1280 without
+discovery, RFC 8201 1), or is a probe for a larger PMTU: with discovery, within
+the link MTU, unfragmented and when `IncreaseAllowed` (RFC 8201 4, 5.4). -/
+def Ipv6PacketSizeAllowed (cfg : HostConfig) (st : HostPaths) (now : Nat) (k : PathKey)
+    (size : Nat) : Prop :=
+  size ≤ st.sendLimit cfg k ∨
+    (cfg.discover6 = true ∧ size ≤ cfg.mtu6 ∧ IncreaseAllowed st now k)
+
+/- RFC text (verbatim):
+RFC 1122 3.3.2:
+  There MUST be a mechanism by which the transport layer can
+  learn MMS_R, the maximum message size that can be received and
+  reassembled in an IP datagram (see GET_MAXSIZES calls in
+  Section 3.4).  If EMTU_R is not indefinite, then the value of
+  MMS_R is given by:
+
+     MMS_R = EMTU_R - 20
+
+  since 20 is the minimum size of an IP header.
+
+RFC 1122 3.3.3:
+  A host MUST implement a mechanism to allow the transport layer
+  to learn MMS_S, the maximum transport-layer message size that
+  may be sent for a given {source, destination, TOS} triplet (see
+  GET_MAXSIZES call in Section 3.4).  If no local fragmentation
+  is performed, the value of MMS_S will be:
+
+     MMS_S = EMTU_S - <IP header size>
+
+  and EMTU_S must be less than or equal to the MTU of the
+  network interface corresponding to the source address of the
+  datagram.
+
+RFC 1122 3.4:
+  *    Find Maximum Datagram Sizes
+
+            GET_MAXSIZES(local, remote, TOS) -> MMS_R, MMS_S
+
+            MMS_R = maximum receive transport-message size.
+            MMS_S = maximum send transport-message size.
+           (local, remote, TOS defined above)
+
+       See Sections 3.3.2 and 3.3.3.
+
+RFC 1191 6.1:
+  To support this layering, packetization layers require an extension
+  of the IP service interface defined in [1]:
+
+     A way to learn of changes in the value of MMS_S, the "maximum
+     send transport-message size", which is derived from the Path
+     MTU by subtracting the minimum IP header size.
+-/
+/-- GET_MAXSIZES(local, remote, TOS) for IPv4 path `k` answers `mmsR` and
+`mmsS`: MMS_R = EMTU_R - 20 (RFC 1122 3.3.2), and MMS_S = EMTU_S - 20 (RFC 1122
+3.3.3; with discovery EMTU_S is the PMTU estimate, RFC 1191 6.1) at a host
+that does not fragment locally. A host that does (`localFragmentation`) may
+report more, up to the largest datagram, 65535 octets. -/
+def MaxSizes4 (cfg : HostConfig) (st : HostPaths) (k : PathKey) (localFragmentation : Bool)
+    (mmsR mmsS : Nat) : Prop :=
+  k.ipv6 = false ∧ mmsR + 20 = cfg.emtu4 ∧
+    if localFragmentation then st.sendLimit cfg k ≤ mmsS + 20 ∧ mmsS + 20 ≤ 65535
+    else mmsS + 20 = st.sendLimit cfg k
+
+/- RFC text (verbatim):
+RFC 1122 3.2.1.7:
+  The IP layer MUST provide a means for the transport layer to
+  set the TTL field of every datagram that is sent.  When a
+  fixed TTL value is used, it MUST be configurable.  The
+  current suggested value will be published in the "Assigned
+  Numbers" RFC.
+
+RFC 1122 3.2.1.7:
+  A host MUST NOT send a datagram with a Time-to-Live (TTL)
+  value of zero.
+-/
+/-- Configuring the fixed TTL a SEND without its own TTL uses (RFC 1122
+3.2.1.7): any value from 1 to 255 is taken; zero, which no datagram may carry,
+and values that do not fit the 8-bit field leave the configuration as it was. -/
+def DefaultTtlSet (cfg : HostConfig) (ttl : Nat) (cfg' : HostConfig) : Prop :=
+  if 0 < ttl ∧ ttl ≤ 255 then cfg' = { cfg with defaultTtl := ttl } else cfg' = cfg
+
+end FictionetSpec.Ip.Host

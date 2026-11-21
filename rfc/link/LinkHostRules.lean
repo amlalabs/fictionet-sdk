@@ -1,4 +1,5 @@
 import LinkProtoSpec
+import StackBoundary
 
 /-
 # Link layer: station rules from the standards
@@ -26,6 +27,12 @@ a disabled interface does. Names are relative to `Link`.
 | RFC 4861 7.2.2; RFC 4291 2.5.2 | Address resolution is never performed on a multicast address, and the unspecified address is no neighbor's | `Nd.unspecified`, `Nd.resolvableHop` |
 | RFC 4861 11.2; RFC 4862 5.5.3; RFC 8200 4; RFC 4302 3.4; RFC 4303 3.4 | A received ND packet is authenticated exactly when the security provider opened AH or ESP protection in its actual Next Header chain | `Nd.Opened` |
 | RFC 4862 5.4.5 | An interface whose IP operation is disabled sends no IP packet and silently drops every IP packet received | `Nd.IpDisabled` |
+| RFC 1122 2.3.3, 2.4; RFC 894; RFC 2464 3 | A received RFC 894 frame of type 0800 goes to IP as IPv4, and one of type 86DD as IPv6, with its data whole; the receive interface to IP carries whether the frame was addressed to a link-layer broadcast address | `Eth.cast`, `Eth.HandsUp` (`StackBoundary.IpInput`) |
+| RFC 826, Packet Generation; RFC 894; RFC 1122 2.3.3, 2.4 | An IPv4 datagram IP sends goes out in an RFC 894 frame to the hardware address the table gives its next hop, or the station broadcasts the ARP request for the next hop; no unreachable report | `Eth.SendsIpv4` |
+
+| Standard section | SHOULD | Definition |
+| --- | --- | --- |
+| RFC 1122 2.3.3 | Receive RFC 1042 packets intermixed with RFC 894 packets: an IPv4 datagram in an RFC 1042 packet goes to IP too | `Eth.HandsUpRecommended` |
 -/
 
 namespace Link
@@ -234,6 +241,197 @@ def EthReplyEncodes (st : Station) (chk : OptionalChecks) (tbl tbl' : Table)
 
 end Arp
 
+/-! ## What the link hands IP (RFC 1122 2.3.3, 2.4; RFC 894; RFC 2464)
+
+What crosses from the link to IP is the shared boundary record
+`StackBoundary.IpInput`: the octets for IP and how the frame was addressed.
+
+RFC 1122 section 2.4, verbatim:
+
+      The packet receive interface between the IP layer and the link
+      layer MUST include a flag to indicate whether the incoming packet
+      was addressed to a link-layer broadcast address.
+
+RFC 1122 section 2.3.3, verbatim:
+
+         Every Internet host connected to a 10Mbps Ethernet cable:
+
+         o    MUST be able to send and receive packets using RFC-894
+              encapsulation;
+
+         o    SHOULD be able to receive RFC-1042 packets, intermixed
+              with RFC-894 packets; and
+
+RFC 894, Frame Format, verbatim:
+
+   IP datagrams are transmitted in standard Ethernet frames.  The type
+   field of the Ethernet frame must contain the value hexadecimal 0800.
+   The data field contains the IP header followed immediately by the IP
+   data.
+
+   The minimum length of the data field of a packet sent over an
+   Ethernet is 46 octets.  If necessary, the data field should be padded
+   (with octets of zero) to meet the Ethernet minimum frame size.  This
+   padding is not part of the IP packet and is not included in the total
+   length field of the IP header.
+
+RFC 2464 section 3, verbatim:
+
+   IPv6 packets are transmitted in standard Ethernet frames.  The
+   Ethernet header contains the Destination and Source Ethernet
+   addresses and the Ethernet type code, which must contain the value
+   86DD hexadecimal.  The data field contains the IPv6 header followed
+   immediately by the payload, and possibly padding octets to meet the
+   minimum frame size for the Ethernet link.
+-/
+
+namespace Eth
+
+/-- How a received frame was addressed, the flag RFC 1122 section 2.4 puts
+in the receive interface to IP: to the broadcast address (all ones, `broadcast`),
+to another group address (`isGroup`), or to an individual address. -/
+def cast (dst : Mac) : StackBoundary.LinkCast :=
+  if dst = broadcast then .broadcast
+  else if isGroup dst then .multicast
+  else .unicast
+
+/-- What the link hands IP for a received frame, when it hands IP anything.
+A type frame of type 0800 carries an IPv4 datagram and one of type 86DD an
+IPv6 packet (RFC 894; RFC 2464 section 3); IP gets the frame's data whole,
+pad included, since the pad "is not part of the IP packet and is not
+included in the total length field of the IP header" and only IP can tell
+it apart (`Frame.client`). The IPv4 input carries the destination's class;
+the IPv6 input whether it was addressed to a group address, broadcast
+included (RFC 1122 section 2.4; RFC 4443 2.4 (e.4), (e.5) treat link
+multicast and link broadcast alike). An RFC 1042 packet holding an IPv4
+datagram (`snapClient`) is one a host "SHOULD be able to receive" (RFC 1122
+section 2.3.3): it may go to IP, as the same input. Nothing else is an IP
+packet, and nothing else goes to IP. -/
+def HandsUp (f : Frame) (out : Option (StackBoundary.IpInput Bytes)) : Prop :=
+  match f.payload with
+  | .typed etherType data =>
+    if etherType = etherTypeIPv4 then out = some (.ipv4 data (cast f.dst))
+    else if etherType = etherTypeIPv6 then out = some (.ipv6 data (isGroup f.dst))
+    else out = none
+  | .llc llc =>
+    match snapClient llc with
+    | some (etherType, data) =>
+      if etherType = etherTypeIPv4 then out = some (.ipv4 data (cast f.dst)) ∨ out = none
+      else out = none
+    | none => out = none
+
+/-- The allowed hand-ups with the SHOULD of RFC 1122 section 2.3.3: an
+RFC 1042 packet holding an IPv4 datagram goes to IP. -/
+def HandsUpRecommended (f : Frame) (out : Option (StackBoundary.IpInput Bytes)) : Prop :=
+  HandsUp f out ∧
+  ∀ llc data, f.payload = .llc llc → snapClient llc = some (etherTypeIPv4, data) →
+    out = some (.ipv4 data (cast f.dst))
+
+/-- Every frame has exactly one recommended hand-up. -/
+theorem handsUpRecommended_unique {f : Frame} {a b : Option (StackBoundary.IpInput Bytes)}
+    (ha : HandsUpRecommended f a) (hb : HandsUpRecommended f b) : a = b := by
+  obtain ⟨ha, ra⟩ := ha
+  obtain ⟨hb, rb⟩ := hb
+  unfold HandsUp at ha hb
+  cases hp : f.payload with
+  | typed etherType data =>
+    rw [hp] at ha hb
+    dsimp only at ha hb
+    by_cases h4 : etherType = etherTypeIPv4
+    · simp only [h4, ↓reduceIte] at ha hb; rw [ha, hb]
+    · simp only [h4, ↓reduceIte] at ha hb
+      by_cases h6 : etherType = etherTypeIPv6
+      · simp only [h6, ↓reduceIte] at ha hb; rw [ha, hb]
+      · simp only [h6, ↓reduceIte] at ha hb; rw [ha, hb]
+  | llc llc =>
+    rw [hp] at ha hb
+    dsimp only at ha hb
+    cases hs : snapClient llc with
+    | none => rw [hs] at ha hb; rw [ha, hb]
+    | some client =>
+      obtain ⟨etherType, data⟩ := client
+      rw [hs] at ha hb
+      dsimp only at ha hb
+      by_cases h4 : etherType = etherTypeIPv4
+      · subst h4
+        rw [ra llc data hp hs, rb llc data hp hs]
+      · simp only [h4, ↓reduceIte] at ha hb; rw [ha, hb]
+
+/-! ## What the link does with what IP sends (RFC 826, RFC 894; RFC 1122 2.3.2, 2.4)
+
+What crosses from IP to the link is an IPv4 datagram and the next hop IP
+chose for it (`StackBoundary.Frame`).
+
+RFC 826, Packet Generation (quoted in full at `Arp`), verbatim:
+
+   The Address Resolution module
+   tries to find this pair in a table.  If it finds the pair, it
+   gives the corresponding 48.bit Ethernet address back to the
+   caller (hardware driver) which then transmits the packet.  If it
+   does not, it probably informs the caller that it is throwing the
+   packet away (on the assumption the packet will be retransmitted
+   by a higher network layer), and generates an Ethernet packet with
+   a type field of ether_type$ADDRESS_RESOLUTION.
+
+RFC 894, Frame Format (quoted in full at `Ipv4Encodes`), verbatim:
+
+   IP datagrams are transmitted in standard Ethernet frames.  The type
+   field of the Ethernet frame must contain the value hexadecimal 0800.
+
+RFC 894, Broadcast Address, verbatim:
+
+      The broadcast Internet address (the address on that network with a
+      host part of all binary ones) should be mapped to the broadcast
+      Ethernet address (of all binary ones, FF-FF-FF-FF-FF-FF hex).
+
+RFC 1122 section 2.3.3, verbatim:
+
+            o    MUST be able to send and receive packets using RFC-894
+                 encapsulation;
+
+RFC 1122 section 2.3.2.2, verbatim:
+
+            The link layer SHOULD save (rather than discard) at least
+            one (the latest) packet of each set of packets destined to
+            the same unresolved IP address, and transmit the saved
+            packet when the address has been resolved.
+
+RFC 1122 section 2.4, verbatim:
+
+      The link layer MUST NOT report a Destination Unreachable error to
+      IP solely because there is no ARP cache entry for a destination.
+-/
+
+/-- What the link does with an IPv4 datagram IP gives it: send it in a
+frame (`frame`), or, with no translation for the next hop, send the ARP
+request for it (`request`); the datagram then is not sent ("it probably
+informs the caller that it is throwing the packet away"). Neither is a
+report to IP (RFC 1122 2.4). -/
+inductive Ipv4Sent where
+  | frame (wire : Bytes)
+  | request (wire : Bytes)
+deriving DecidableEq, Repr
+
+/-- The outcomes RFC 826 and RFC 894 allow an Ethernet station for an IPv4
+datagram `datagram` IP sends to the next hop `nextHop`.
+* A frame: an RFC 894 frame of the datagram (`Ipv4Encodes`, type 0800, zero
+  pad), from the station's own address, to the Ethernet address the
+  translation table gives the pair <0800, next hop> ("If it finds the pair,
+  it gives the corresponding 48.bit Ethernet address back to the caller
+  (hardware driver) which then transmits the packet"), or, for the limited
+  broadcast address 255.255.255.255, whose host part is all ones under any
+  mask, to the broadcast Ethernet address (RFC 894: "should be mapped").
+* A request: the pair is not in the table, and the station broadcasts the
+  ARP request for it (`Arp.EthRequestEncodes`). -/
+def SendsIpv4 (st : Arp.Station) (tbl : Arp.Table) (nextHop datagram : Bytes) : Ipv4Sent → Prop
+  | .frame wire => st.hrd = Arp.hrdEthernet ∧ ∃ dst src : Mac, src.toList = st.hw ∧
+      (Arp.Resolves st tbl etherTypeIPv4 nextHop (.inl dst.toList) ∨
+        (nextHop = [255, 255, 255, 255] ∧ dst = broadcast)) ∧
+      Ipv4Encodes dst src none datagram wire
+  | .request wire => ∃ p r, Arp.EthRequestEncodes st tbl etherTypeIPv4 nextHop p r wire
+
+end Eth
+
 /-! ## RFC 4861 reception effects on on-link and routing state -/
 
 namespace Nd
@@ -345,6 +543,122 @@ def unspecified : Ip6 := Vector.replicate 16 0
 /-- RFC 4861 section 5.2 on-link prefix matching. -/
 def matchesPrefix (a p : Ip6) (len : Nat) : Bool := maskPrefix a len == maskPrefix p len
 
+-- RFC 4861 section 4.6.2, verbatim:
+--
+-- 4.6.2.  Prefix Information
+--
+--        0                   1                   2                   3
+--        0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1
+--       +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+--       |     Type      |    Length     | Prefix Length |L|A| Reserved1 |
+--       +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+--       |                         Valid Lifetime                        |
+--       +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+--       |                       Preferred Lifetime                      |
+--       +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+--       |                           Reserved2                           |
+--       +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+--       |                                                               |
+--       +                                                               +
+--       |                                                               |
+--       +                            Prefix                             +
+--       |                                                               |
+--       +                                                               +
+--       |                                                               |
+--       +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+--
+--    Fields:
+--
+--       Type           3
+--
+--       Length         4
+--
+--       Prefix Length  8-bit unsigned integer.  The number of leading bits
+--                      in the Prefix that are valid.  The value ranges
+--                      from 0 to 128.  The prefix length field provides
+--                      necessary information for on-link determination
+--                      (when combined with the L flag in the prefix
+--                      information option).  It also assists with address
+--                      autoconfiguration as specified in [ADDRCONF], for
+--                      which there may be more restrictions on the prefix
+--                      length.
+--
+--       L              1-bit on-link flag.  When set, indicates that this
+--                      prefix can be used for on-link determination.  When
+--                      not set the advertisement makes no statement about
+--                      on-link or off-link properties of the prefix.  In
+--                      other words, if the L flag is not set a host MUST
+--                      NOT conclude that an address derived from the
+--                      prefix is off-link.  That is, it MUST NOT update a
+--                      previous indication that the address is on-link.
+--
+--       A              1-bit autonomous address-configuration flag.  When
+--                      set indicates that this prefix can be used for
+--                      stateless address configuration as specified in
+--                      [ADDRCONF].
+--
+--       Reserved1      6-bit unused field.  It MUST be initialized to zero
+--                      by the sender and MUST be ignored by the receiver.
+--
+--       Valid Lifetime
+--                      32-bit unsigned integer.  The length of time in
+--                      seconds (relative to the time the packet is sent)
+--                      that the prefix is valid for the purpose of on-link
+--                      determination.  A value of all one bits
+--                      (0xffffffff) represents infinity.  The Valid
+--                      Lifetime is also used by [ADDRCONF].
+--
+--       Preferred Lifetime
+--                      32-bit unsigned integer.  The length of time in
+--                      seconds (relative to the time the packet is sent)
+--                      that addresses generated from the prefix via
+--                      stateless address autoconfiguration remain
+--                      preferred [ADDRCONF].  A value of all one bits
+--                      (0xffffffff) represents infinity.  See [ADDRCONF].
+--
+--                      Note that the value of this field MUST NOT exceed
+--                      the Valid Lifetime field to avoid preferring
+--                      addresses that are no longer valid.
+--
+--       Reserved2      This field is unused.  It MUST be initialized to
+--                      zero by the sender and MUST be ignored by the
+--                      receiver.
+--
+--       Prefix         An IP address or a prefix of an IP address.  The
+--                      Prefix Length field contains the number of valid
+--                      leading bits in the prefix.  The bits in the prefix
+--                      after the prefix length are reserved and MUST be
+--                      initialized to zero by the sender and ignored by
+--                      the receiver.  A router SHOULD NOT send a prefix
+--                      option for the link-local prefix and a host SHOULD
+--                      ignore such a prefix option.
+--
+--    Description
+--                      The Prefix Information option provide hosts with
+--                      on-link prefixes and prefixes for Address
+--                      Autoconfiguration.  The Prefix Information option
+--                      appears in Router Advertisement packets and MUST be
+--                      silently ignored for other messages.
+--
+
+-- RFC 4861 section 6.3.5, verbatim:
+--
+-- 6.3.5.  Timing out Prefixes and Default Routers
+--
+--    Whenever the invalidation timer expires for a Prefix List entry, that
+--    entry is discarded.  No existing Destination Cache entries need be
+--    updated, however.  Should a reachability problem arise with an
+--    existing Neighbor Cache entry, Neighbor Unreachability Detection will
+--    perform any needed recovery.
+--
+--    Whenever the Lifetime of an entry in the Default Router List expires,
+--    that entry is discarded.  When removing a router from the Default
+--    Router list, the node MUST update the Destination Cache in such a way
+--    that all entries using the router perform next-hop determination
+--    again rather than continue sending traffic to the (deleted) router.
+--
+
+
 /-- RFC 4861 section 4.6.2 expiry, with none meaning infinity. -/
 abbrev Expiry := Option Nat
 
@@ -443,6 +757,112 @@ resolution is never performed on multicast addresses" (RFC 4861 section
 multicast destination needs no resolution (RFC 2464 section 7). -/
 def resolvableHop (destination hop : Ip6) : Bool :=
   isMulticast destination || !(isMulticast hop || hop == unspecified)
+
+-- RFC 4861 section 11.2, verbatim:
+--
+-- 11.2.  Securing Neighbor Discovery Messages
+--
+--    The protocol reduces the exposure to the above threats in the absence
+--    of authentication by ignoring ND packets received from off-link
+--    senders.  The Hop Limit field of all received packets is verified to
+--    contain 255, the maximum legal value.  Because routers decrement the
+--    Hop Limit on all packets they forward, received packets containing a
+--    Hop Limit of 255 must have originated from a neighbor.
+--
+--    Cryptographic security mechanisms for Neighbor Discovery are outside
+--    the scope of this document and are defined in [SEND].  Alternatively,
+--    IPsec can be used for IP layer authentication [IPv6-SA].  The use of
+--    the Internet Key Exchange (IKE) is not suited for creating dynamic
+--    security associations that can be used to secure address resolution
+--    or neighbor solicitation messages as documented in [ICMPIKE].
+--
+--    In some cases, it may be acceptable to use statically configured
+--    security associations with either [IPv6-AUTH] or [IPv6-ESP] to secure
+--    Neighbor Discovery messages.  However, it is important to note that
+--    statically configured security associations are not scalable
+--    (especially when considering multicast links) and are therefore
+--    limited to small networks with known hosts.  In any case, if either
+--    [IPv6-AUTH] or [IPv6-ESP] is used, ND packets MUST be verified for
+--    the purpose of authentication.  Packets that fail authentication
+--    checks MUST be silently discarded.
+--
+
+-- RFC 8200 section 4, verbatim:
+--
+-- 4.  IPv6 Extension Headers
+--
+--    In IPv6, optional internet-layer information is encoded in separate
+--    headers that may be placed between the IPv6 header and the upper-
+--    layer header in a packet.  There is a small number of such extension
+--    headers, each one identified by a distinct Next Header value.
+--
+--    Extension headers are numbered from IANA IP Protocol Numbers
+--    [IANA-PN], the same values used for IPv4 and IPv6.  When processing a
+--    sequence of Next Header values in a packet, the first one that is not
+--    an extension header [IANA-EH] indicates that the next item in the
+--    packet is the corresponding upper-layer header.  A special "No Next
+--    Header" value is used if there is no upper-layer header.
+--
+--    As illustrated in these examples, an IPv6 packet may carry zero, one,
+--    or more extension headers, each identified by the Next Header field
+--    of the preceding header:
+--
+--    +---------------+------------------------
+--    |  IPv6 header  | TCP header + data
+--    |               |
+--    | Next Header = |
+--    |      TCP      |
+--    +---------------+------------------------
+--
+--    +---------------+----------------+------------------------
+--    |  IPv6 header  | Routing header | TCP header + data
+--    |               |                |
+--    | Next Header = |  Next Header = |
+--    |    Routing    |      TCP       |
+--    +---------------+----------------+------------------------
+--
+--    +---------------+----------------+-----------------+-----------------
+--    |  IPv6 header  | Routing header | Fragment header | fragment of TCP
+--    |               |                |                 |  header + data
+--    | Next Header = |  Next Header = |  Next Header =  |
+
+-- RFC 4302 section 3.4.4, verbatim:
+--
+-- 3.4.4.  Integrity Check Value Verification
+--
+--    The receiver computes the ICV over the appropriate fields of the
+--    packet, using the specified integrity algorithm, and verifies that it
+--    is the same as the ICV included in the ICV field of the packet.
+--    Details of the computation are provided below.
+--
+--    If the computed and received ICVs match, then the datagram is valid,
+--    and it is accepted.  If the test fails, then the receiver MUST
+--    discard the received IP datagram as invalid.  This is an auditable
+--    event.  The audit log entry SHOULD include the SPI value, date/time
+--    received, Source Address, Destination Address, and (in IPv6) the Flow
+--    ID.
+--
+--    Implementation Note:
+--
+--       Implementations can use any set of steps that results in the same
+--       result as the following set of steps.  Begin by saving the ICV
+--       value and replacing it (but not any ICV field padding) with zero.
+--       Zero all other fields that may have been modified during transit.
+--       (See Section 3.3.3.1, "Handling Mutable Fields", for a discussion
+--       of which fields are zeroed before performing the ICV calculation.)
+--
+--       If the ESN option is elected for this SA, append the high-order 32
+--       bits of the ESN after the end of the packet.  Check the overall
+--       length of the packet (as described above), and if it requires
+--       implicit padding based on the requirements of the integrity
+--       algorithm, append zero-filled bytes to the end of the packet
+--       (after the ESN if present) as required.  Perform the ICV
+--       computation and compare the result with the saved value, using the
+--       comparison rules defined by the algorithm specification.  (For
+--       example, if a digital signature and one-way hash are used for the
+--       ICV computation, the matching process is more complex.)
+--
+
 
 /-- Authentication belongs to the actual Next Header chain, including
 protection nested inside ESP (RFC 8200 section 4; RFC 4302 section 3.4;
@@ -588,11 +1008,13 @@ operation, the node will then:
   processing a packet with a Routing header)."
 IP is IPv6 ("as specified in Section 2, "IP" means "IPv6" in the above
 description"). `sends` holds of the IPv6 packets the node sends from the
-interface, `delivers` of the received ones it passes up, and `forwards` of
-those it forwards to the interface. -/
-structure IpDisabled (sends delivers forwards : Bytes → Prop) : Prop where
+interface, `delivers` of what the link hands IP from the interface
+(`StackBoundary.IpInput`, as `Eth.HandsUp` states it), and `forwards` of the
+IPv6 packets it forwards to the interface. -/
+structure IpDisabled (sends : Bytes → Prop) (delivers : StackBoundary.IpInput Bytes → Prop)
+    (forwards : Bytes → Prop) : Prop where
   noSend : ∀ p, ¬ sends p
-  noDelivery : ∀ p, ¬ delivers p
+  noDelivery : ∀ p group, ¬ delivers (.ipv6 p group)
   noForward : ∀ p, ¬ forwards p
 
 end Nd

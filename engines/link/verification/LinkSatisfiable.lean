@@ -5,7 +5,7 @@ set_option autoImplicit false
 /-! # The link obligations can all hold at once
 
 A plain Lean model of a link stack that meets the protocol's codec
-obligations (`Link.Interface.CodecObligations`) and every field of the
+obligations (`LinkEngineSpec.Interface.CodecObligations`) and every field of the
 engine's `LinkEngineSpec.Interface.Obligations` together, for every IPv6
 provider `layer`. It imports no translation.
 
@@ -47,7 +47,7 @@ open Link.Nd (Ipv6Layer Cause)
 
 open Classical in
 /-- A codec for the protocol's calls. -/
-noncomputable def codec : Link.Interface.Codec where
+noncomputable def codec : Codec where
   ethDecode := Link.Eth.decode
   ethEncode r := if h : ∃ b, Link.Eth.Encodes r b then some (Classical.choose h) else none
   arpDecode := Link.Arp.decode
@@ -59,7 +59,7 @@ noncomputable def codec : Link.Interface.Codec where
     else none
 
 /-- The codec meets every codec obligation. -/
-theorem codec_obligations : Link.Interface.CodecObligations codec where
+theorem codec_obligations : CodecObligations codec where
   ethDecode b := ⟨.envelope, true, rfl⟩
   ethEncodeSound r b h := by
     simp only [codec] at h
@@ -81,7 +81,7 @@ theorem codec_obligations : Link.Interface.CodecObligations codec where
     simp only [codec, ite_eq_left h]
     exact ⟨_, rfl⟩
   ndReceive rx ip icmp hrx := by
-    have h := Link.Interface.nd_receives_total hrx ip icmp
+    have h := Link.nd_receives_total hrx ip icmp
     simp only [codec, dite_eq_left h]
     exact Classical.choose_spec h
   ndEncodeSound s cause body opts ip icmp h := by
@@ -224,8 +224,8 @@ theorem engine_obligations (layer : Ipv6Layer) : Obligations layer (engine layer
 /-- The protocol's codec obligations and every engine obligation hold
 together, for every IPv6 provider. -/
 theorem satisfiable :
-    ∃ (c : Link.Interface.Codec) (σ : Type) (impl : Ipv6Layer → Engine σ),
-      Link.Interface.CodecObligations c ∧ ∀ layer, Obligations layer (impl layer) :=
+    ∃ (c : Codec) (σ : Type) (impl : Ipv6Layer → Engine σ),
+      CodecObligations c ∧ ∀ layer, Obligations layer (impl layer) :=
   ⟨codec, State, engine, codec_obligations, engine_obligations⟩
 
 #print axioms satisfiable

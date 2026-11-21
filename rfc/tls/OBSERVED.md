@@ -6,8 +6,8 @@ against `TlsProtoSpec.lean` by `specs/tracecheck/TlsTrace`, shows these
 implementations departing from an RFC requirement. Each entry is a named
 relaxation in `TlsObserved.lean`: `ObservedOk allowed` is the RFC relation
 with exactly the clauses of the relaxations in `allowed` weakened, and
-`ObservedOk []` is the RFC relation. The protocol spec, the engine spec and
-the engines never import that file.
+`ObservedOk []` is the RFC relation. The protocol spec never imports that
+file.
 
 Each affected trace keeps its RFC rejection (`<trace>_verdict` and
 `<trace>_failures` in `specs/tracecheck/TlsTrace/Traces/Public/`) and has a

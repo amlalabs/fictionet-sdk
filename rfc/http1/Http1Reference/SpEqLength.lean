@@ -7,7 +7,6 @@ import Http1Reference.SpEqCodingFacts
 
 namespace Http1Spec.Ref
 
-open Interface
 
 set_option autoImplicit false
 
