@@ -1,0 +1,195 @@
+import RfcAcceptance
+import Http1RfcRefute
+import Http1RfcEncodeWitness
+
+/-! # HTTP/1.1: the RFC acceptance test
+
+The top theorems of `protocols/http1/verification`, each checked by
+`#rfc_acceptance` against `rfc/http1` (`Http1ProtoSpec`): the witness that
+meets its hypotheses (from `Http1RfcChunkWitness`, `Http1RfcStartWitness`,
+`Http1RfcEncodeWitness`), and the refutation with one translated function
+broken (`Http1RfcRefute`, `Http1RfcEncodeWitness`). `#rfc_coverage` lists
+the rules of `Http1ProtoSpec` the codec is responsible for, each with its
+theorem or "not covered". -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_proto_http1 fictionet_codec
+open Http1Spec Http1Rfc
+
+/-! ## The chunk-size line (RFC 9112 7.1, 7.1.1, 2.2) -/
+
+#rfc_acceptance chunk_line_bytes_decode
+  (witness := by
+    obtain ⟨s, hs, s1, h1, hn⟩ := Witness.zeroLine_read 16#u64
+    exact ⟨strictChoices, 16#u64, s, s1, _, hs, Witness.zeroLine, h1, _, hn, trivial⟩)
+  (mutant http1.chunk_line.ChunkLine.Insts.Fictionet_coreSourceResultFedChunkSizeChunkLineError.next :=
+    fun s => ok (some (.Ok (.Last (.Exact 0#u64))), s))
+  (refutes := fun claim => Witness.decode_refuted claim)
+  (pin := 2613173179170723890)
+
+#rfc_acceptance chunk_line_bytes_refuse
+  (witness := by
+    obtain ⟨s, hs, s1, h1, hn⟩ := Witness.notLine_read 16#u64
+    exact ⟨strictChoices, 16#u64, s, s1, _, hs, Witness.notLine, h1, _, hn, trivial⟩)
+  (mutant http1.chunk_line.ChunkLine.Insts.Fictionet_coreSourceResultFedChunkSizeChunkLineError.next :=
+    fun s => ok (some (.Err .Malformed), s))
+  (refutes := fun claim => Witness.refuse_refuted claim)
+  (pin := 1662852915172864308)
+
+#rfc_acceptance chunk_line_bytes_complete
+  (witness := by
+    obtain ⟨s, hs, -⟩ := Witness.fresh 16#u64
+    obtain ⟨h1, h2, h3, h4⟩ := Witness.zeroLine_rfc
+    exact ⟨strictChoices, 16#u64, s, hs, Witness.zeroLine, _, _, _, _, _, h1, h2, h3, h4, trivial⟩)
+  (mutant http1.chunk_line.ChunkLine.Insts.Fictionet_coreSourceResultFedChunkSizeChunkLineError.next :=
+    fun s => ok (none, s))
+  (refutes := fun claim => Witness.complete_refuted claim)
+  (pin := 3775872962519159058)
+
+#rfc_acceptance chunk_size_line_encode
+  (witness := by
+    obtain ⟨len, out', h⟩ := Witness.room_writes
+    exact ⟨Witness.room, 0#u64, len, out', h, trivial⟩)
+  (mutant http1.encoder.chunk_size_line := fun out _ => ok (some 0#usize, out))
+  (refutes := fun claim => Witness.encode_refuted claim)
+  (pin := 1977634695139134848)
+
+#rfc_acceptance chunk_size_line_last
+  (witness := by
+    obtain ⟨len, out', h⟩ := Witness.room_writes
+    exact ⟨Witness.room, len, out', h, trivial⟩)
+  (mutant http1.encoder.chunk_size_line := fun out _ => ok (some 0#usize, out))
+  (refutes := fun claim => Witness.last_refuted claim)
+
+#rfc_acceptance chunk_size_line_bytes_round_trip
+  (witness := by
+    obtain ⟨len, out', h⟩ := Witness.room_writes
+    obtain ⟨s, hs, -⟩ := Witness.fresh 16#u64
+    exact ⟨Witness.room, 0#u64, len, out', h, strictChoices, 16#u64, s, hs,
+      out'.val.take len.val, List.prefix_refl _, trivial⟩)
+  (mutant http1.chunk_line.ChunkLine.Insts.Fictionet_coreSourceResultFedChunkSizeChunkLineError.next :=
+    fun s => ok (none, s))
+  (refutes := fun claim => Witness.round_trip_refuted claim)
+  (pin := 10136760341984618270)
+
+/-! ## Start-lines and field grammars (RFC 9112 3, 4; RFC 9110 7.2, 7.8, 8.3.1) -/
+
+#rfc_acceptance request_line_rfc
+  (witness := ⟨Witness.getLine, false, trivial⟩)
+  (mutant http1.start.request_line := fun l c => do
+    let r ← http1.start.request_line l c
+    ok { r with valid := !r.valid })
+  (refutes := fun claim => Witness.request_line_refuted claim)
+  (pin := 5174084771962988936)
+
+#rfc_acceptance request_line_recv
+  (witness := ⟨Witness.getLine, false, strictChoices, by decide, by decide, trivial⟩)
+  (mutant http1.start.request_line := fun l c => do
+    let r ← http1.start.request_line l c
+    ok { r with valid := !r.valid })
+  (refutes := fun claim => Witness.request_line_recv_refuted claim)
+
+#rfc_acceptance status_line_recv
+  (witness := ⟨Witness.okLine, true, Witness.okLine_clean, strictChoices, by decide, by decide,
+    trivial⟩)
+  (mutant http1.start.status_line := fun _ _ => ok none)
+  (refutes := fun claim => Witness.status_line_recv_refuted claim)
+
+#rfc_acceptance status_line_rfc
+  (witness := ⟨Witness.okLine, true, Witness.okLine_clean, trivial⟩)
+  (mutant http1.start.status_line := fun _ _ => ok none)
+  (refutes := fun claim => Witness.status_line_refuted claim)
+  (pin := 2910282507031014634)
+
+#rfc_acceptance host_value_rfc
+  (witness := ⟨Witness.hostA, 0#usize, 1#usize, by decide,
+    by rw [Witness.hostA, Witness.slice_val]; decide, trivial⟩)
+  (mutant http1.uri.host_value := fun _ _ _ => ok false)
+  (refutes := fun claim => Witness.host_value_refuted claim)
+  (pin := 10225481760371590340)
+
+#rfc_acceptance media_type_rfc
+  (witness := ⟨Witness.textPlain, trivial⟩)
+  (mutant http1.send.media_type := fun _ => ok false)
+  (refutes := fun claim => Witness.media_type_refuted claim)
+  (pin := 16407775952751337391)
+
+#rfc_acceptance protocol_matches_rfc
+  (witness := ⟨Witness.h2, Witness.h2, Witness.h2_protocol, Witness.h2_protocol, trivial⟩)
+  (mutant http1.send.protocol_matches := fun _ _ => ok false)
+  (refutes := fun claim => Witness.protocol_matches_refuted claim)
+  (pin := 7585557707309635668)
+
+/-! ## The encoder's head (RFC 9112 4, 5; RFC 9110 5.6.3) -/
+
+#rfc_acceptance status_line_encode
+  (witness := by
+    obtain ⟨e, hst, e', o, h, -⟩ := Witness.writes_status
+    exact ⟨http1.send.Known, 4#usize, Witness.KnownInst, e, hst, Witness.room64, Witness.v11,
+      200#u16, Witness.reasonOK, ⟨rfl, Or.inl rfl⟩, by decide, e', o, h, trivial⟩)
+  (mutant http1.encoder.Encoder.status_line := fun _ e out _ _ _ =>
+    ok (.Ok (), { e with filled := 0#usize }, out))
+  (refutes := fun claim => Witness.status_line_encode_refuted claim)
+  (pin := 16466695820921102702)
+
+#rfc_acceptance field_encode
+  (witness := by
+    obtain ⟨e, hst, out, e', o, h⟩ := Witness.writes_field
+    exact ⟨http1.send.Known, 4#usize, Witness.KnownInst, e, Or.inl hst, out, Witness.hostA,
+      Witness.valueB, e', o, h, trivial⟩)
+  (mutant http1.encoder.Encoder.field := fun _ e out _ _ => ok (.Ok (), e, out))
+  (refutes := fun claim => Witness.field_encode_refuted claim)
+  (pin := 321634093590403196)
+
+/-! ## Coverage of `Http1ProtoSpec`
+
+The rules the codec is responsible for: what a recipient reads (the grammar
+of each element, then the head, the body and the message), what it must
+refuse, and what a sender generates. -/
+
+#rfc_coverage (spec := Http1ProtoSpec)
+  Http1Spec.ChunkSizeLine => chunk_line_bytes_decode
+  Http1Spec.ChunkSizeLine => chunk_line_bytes_refuse
+  Http1Spec.ChunkSizeLine => chunk_line_bytes_complete
+  Http1Spec.ChunkSizeLine => chunk_size_line_encode
+  Http1Spec.NormCR => chunk_line_bytes_decode
+  Http1Spec.NormCR => chunk_line_bytes_complete
+  Http1Spec.RequestLine.Valid => request_line_rfc
+  Http1Spec.StatusLine.Valid => status_line_rfc
+  Http1Spec.StatusLine.Valid => status_line_encode
+  Http1Spec.hostValue => host_value_rfc
+  Http1Spec.mediaType => media_type_rfc
+  Http1Spec.ProtocolMatches => protocol_matches_rfc
+  Http1Spec.FieldLine => field_encode
+  Http1Spec.FieldLineSpare => field_encode
+  Http1Spec.LastChunkLine => chunk_size_line_last
+  Http1Spec.ChunkStrict => not covered
+  Http1Spec.ChunkedStrict => not covered
+  Http1Spec.RecvChunk => not covered
+  Http1Spec.RecvChunked => not covered
+  Http1Spec.ChunkedBroken => not covered
+  Http1Spec.ChunkExtReceived => not covered
+  Http1Spec.RecvRequestLine => request_line_recv
+  Http1Spec.RecvStatusLine => status_line_recv
+  Http1Spec.RecvFieldLine => not covered
+  Http1Spec.RecvFieldValue => not covered
+  Http1Spec.RecvFieldSection => not covered
+  Http1Spec.HeadSplit => not covered
+  Http1Spec.headDecodes => not covered
+  Http1Spec.headFrames => not covered
+  Http1Spec.ContentLength => not covered
+  Http1Spec.TransferEncodingValue => not covered
+  Http1Spec.Framing => not covered
+  Http1Spec.HostOk => not covered
+  Http1Spec.ReadBody => not covered
+  Http1Spec.RecvRequest => not covered
+  Http1Spec.RecvResponse => not covered
+  Http1Spec.RequestErrorAt => not covered
+  Http1Spec.ServerAllowed => not covered
+  Http1Spec.ServerConforms => not covered
+  Http1Spec.ClientAllowed => not covered
+  Http1Spec.ClientConforms => not covered
+  Http1Spec.SendFields => not covered
+  Http1Spec.SendBody => not covered
+  Http1Spec.RequestSendOk => not covered
+  Http1Spec.ResponseSendOk => not covered

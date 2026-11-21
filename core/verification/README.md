@@ -115,6 +115,11 @@ and every Lean package that requires it.
   `Link.handsUp_refines`: a worked engine spec, the link's receive path,
   refines `Eth.HandsUp`; `Link.nothing_not_receive`: the engine spec that
   does nothing does not.
+- `rfc-acceptance/`: the RFC acceptance test (`RfcAcceptance.lean`), a
+  package that reads only Lean, and `acceptance.sh`, which runs a package's
+  `Acceptance.lean`. `Acceptance.lean` here holds its examples on the
+  translated `serial.modulus` against `serial-spec`. See "The RFC
+  acceptance test" below.
 - `Timers.lean`: one theorem per translated function of `core/src/timers.rs`
   and `timers_refines`: for every row count `N` and capacity `C` a `usize`
   holds, the translated `TimerTable<N, C>` meets
@@ -131,3 +136,116 @@ and every Lean package that requires it.
   (`chacha20_block_spec`), so `chacha20_stream_obligations`, the theorem for
   `Stream::new`, has no hypothesis. `EntropyFacts.lean` holds the spec-only
   lemmas it uses and reads no translation.
+
+## The RFC acceptance test
+
+A package's top theorems pass the RFC acceptance test only if they state
+that the translated Rust meets the RFC spec. Each package that claims this
+keeps an `Acceptance.lean` in its folder (`protocols/<p>/verification`,
+later `engines/<p>/verification`), next to its `lakefile.lean`. It is no
+Lake target: once `lake build --wfail` passes, the modules it imports are
+built and it is checked with `lean -DwarningAsError=true`. The lane and
+candidate scripts (`lane-lake.sh`, `aws-lake.sh`, through
+`rfc-acceptance/acceptance.sh`) and `cargo xtask verify` do this for every
+package that has one. Any message it prints that is an error or a warning
+fails the package.
+
+### Writing one
+
+1. Leave the package's `lakefile.lean` as it is. The test is no Lake
+   dependency: the scripts build `core/verification/rfc-acceptance` on its
+   own and add its output to the search path, so no manifest changes.
+   To run the file by hand, from the package's folder after
+   `lake build --wfail`:
+   `bash <sdk>/core/verification/rfc-acceptance/acceptance.sh`.
+2. Write `Acceptance.lean`: `import RfcAcceptance`, the modules holding the
+   top theorems, then one `#rfc_acceptance` per top theorem and one
+   `#rfc_coverage`:
+
+   ```lean
+   import RfcAcceptance
+   import UdpHeader
+
+   open Aeneas Aeneas.Std Result fictionet_proto_udp
+
+   #rfc_acceptance header_rfc
+     (witness := trivial)
+     (mutant udp.Header.parse := fun _ => ok (.Err .Short))
+     (refutes := fun claim => by ...)
+     (pin := 0)
+
+   #rfc_coverage (spec := UdpProtoSpec)
+     Udp.decodeHeader => header_rfc
+     Udp.headerBytes => header_rfc
+     Udp.AcceptAllowed => not covered
+   ```
+
+`#rfc_acceptance t (witness := w) (mutant f := m) (refutes := r) (pin := n)` refuses
+`t`, with the number and the reason of the check it fails, unless:
+
+1. **It is about the real code.** The statement mentions a function (not a
+   structure projection) of the package's own Aeneas translation:
+   `<Module>` or `<Module>.Groups.*` in the package's folder, where
+   `<Module>` is the name `cargo xtask aeneas` gives the crate
+   (`fictionet-proto-udp` is `FictionetProtoUdp`).
+2. **It is against the RFC spec and nothing else.** Every constant of the
+   statement, hypotheses included, is from an RFC spec (a package under
+   `rfc/`, or one an `rfc/` package requires, such as
+   `codec/verification/prelude` or `core/verification/serial-spec`), a
+   generated translation (any crate's `<Module>`, `<Module>.Groups.*` or
+   `<Module>Pz`), Aeneas's library and the packages it ships, or Lean's
+   core. Definitions of `core/verification` itself (the `Refines` and
+   `RfcRefines` forms an engine theorem uses) are unfolded, checked the same
+   way, and named in the report. Anything else is refused: a definition in
+   the package's own folder, however it is named, is a restated copy of the
+   rules. Write the map between translated values and the RFC spec's values
+   inside the statement (a `fun`, a structure literal, a `match`), or as a
+   `local notation`, which leaves no constant behind. The statement must
+   mention at least one constant of an RFC spec.
+3. **It is not vacuous.** `w` proves that some values meet every
+   hypothesis: for `∀ (x : α) (h : P x), Q x` it proves
+   `∃ (x : α), ∃ (_ : P x), True`, so `⟨x₀, proof of P x₀, trivial⟩`. Take
+   `x₀` from the RFC's own examples where it has them. A statement with no
+   binders takes `trivial`.
+4. **It can fail.** `f` is a function of check 1 named in the statement,
+   `m` a mutant of it of the same type (a decoder that always errors, or
+   flips one bit of one field), and `r` proves the statement false with `m`
+   in place of `f`. The goal is `¬ statement[m/f]`; `r` usually applies the
+   claim to one RFC example on which `m` is wrong.
+   A function with universe parameters (a generic `K : Type _` of the
+   Rust) is taken at the universes the statement uses it at; the statement
+   must use it at one instantiation, and `m` has its type there.
+5. **It is proved honestly.** `t`, `w` and `r` rest only on `propext`,
+   `Classical.choice` and `Quot.sound` (no `sorry`, `admit`, `axiom`,
+   `native_decide` or `bv_decide`), and no hand-written module they depend
+   on, nor `Acceptance.lean`, raises `maxHeartbeats` or
+   `synthInstance.maxHeartbeats`. Generated translation modules are not
+   scanned for the setting, since Aeneas writes it into every group.
+
+`#rfc_coverage (spec := M₁, M₂) rule => t ...` lists, for each rule of the
+package's RFC spec that the codec is responsible for (decode, encode, the
+round trip, rejection of what the RFC forbids), the theorem that covers it,
+or `rule => not covered`. It fails unless each rule is a constant of an RFC
+spec, each theorem passed `#rfc_acceptance` earlier in the file, and each
+theorem's statement mentions its rule (directly or through RFC spec
+definitions). Its report gives every entry and lists, as "not listed", the
+proposition-valued definitions of `M₁, M₂` the listing leaves out, so a gap
+is never hidden. A `not covered` rule is reported, not refused.
+
+6. **The pin.** `n` is the hash of the statement and of the meaning of
+   everything it depends on outside the generated translation, Aeneas's
+   library and Lean's core: the RFC specs and core's forms. A definition
+   counts by its type and value, an inductive type by its type and its
+   constructors' types, a theorem by its statement only (a proof changes no
+   meaning). If an RFC spec, a core form or the statement changes under an
+   accepted theorem, the test fails until the pin is set to the new hash,
+   in a commit that says why. Write `(pin := 0)` the first time; the
+   refusal prints the hash to pin. The candidate runner lists every commit
+   that changes a pin, so a pin change is always seen by the owner.
+
+On success each command prints an info message; put it under
+`#guard_msgs` only where the file wants to pin it. While writing `w` and
+`r`, the elaborator's message in the refusal shows the goal.
+
+`Acceptance.lean` in this folder shows one theorem that passes and one
+refused for each of checks 1 to 5, one refused by a stale pin, and both outcomes of `#rfc_coverage`.

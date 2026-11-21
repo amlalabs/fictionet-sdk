@@ -1,4 +1,5 @@
 import ModbusProtoSpec
+import ModbusRoundTrip
 
 open Wire
 
@@ -310,24 +311,24 @@ theorem fields_complete (fc a q : Nat) (hfc : fc = 1 ∨ fc = 2 ∨ fc = 3 ∨ f
     fields fc a q = .ok (request fc a q) := by
   obtain ⟨bytes, h⟩ := h
   rcases hfc with rfl | rfl | rfl | rfl
-  · have hv := Modbus.Interface.decodeRequest_valid h (q := Spec.Request.readCoils a q) rfl
+  · have hv := Modbus.RoundTrip.decodeRequest_valid (q := .readCoils a q) h
     obtain ⟨⟨_, hmin, hmax⟩, haddr⟩ := hv
-    simp only [Spec.Request.staticAddressOk] at haddr
+    simp only [Modbus.Request.staticAddressOk, decide_eq_true_eq] at haddr
     simp [fields, show q ≠ 0 by omega, show ¬2000 < q by omega,
       show ¬65536 < a + q by omega]
-  · have hv := Modbus.Interface.decodeRequest_valid h (q := Spec.Request.readDiscreteInputs a q) rfl
+  · have hv := Modbus.RoundTrip.decodeRequest_valid (q := .readDiscreteInputs a q) h
     obtain ⟨⟨_, hmin, hmax⟩, haddr⟩ := hv
-    simp only [Spec.Request.staticAddressOk] at haddr
+    simp only [Modbus.Request.staticAddressOk, decide_eq_true_eq] at haddr
     simp [fields, show q ≠ 0 by omega, show ¬2000 < q by omega,
       show ¬65536 < a + q by omega]
-  · have hv := Modbus.Interface.decodeRequest_valid h (q := Spec.Request.readHoldingRegisters a q) rfl
+  · have hv := Modbus.RoundTrip.decodeRequest_valid (q := .readHoldingRegisters a q) h
     obtain ⟨⟨_, hmin, hmax⟩, haddr⟩ := hv
-    simp only [Spec.Request.staticAddressOk] at haddr
+    simp only [Modbus.Request.staticAddressOk, decide_eq_true_eq] at haddr
     simp [fields, show q ≠ 0 by omega, show ¬125 < q by omega,
       show ¬65536 < a + q by omega]
-  · have hv := Modbus.Interface.decodeRequest_valid h (q := Spec.Request.readInputRegisters a q) rfl
+  · have hv := Modbus.RoundTrip.decodeRequest_valid (q := .readInputRegisters a q) h
     obtain ⟨⟨_, hmin, hmax⟩, haddr⟩ := hv
-    simp only [Spec.Request.staticAddressOk] at haddr
+    simp only [Modbus.Request.staticAddressOk, decide_eq_true_eq] at haddr
     simp [fields, show q ≠ 0 by omega, show ¬125 < q by omega,
       show ¬65536 < a + q by omega]
 

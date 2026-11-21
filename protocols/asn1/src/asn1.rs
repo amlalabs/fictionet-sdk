@@ -9,7 +9,7 @@ use fictionet_codec::{Emit, Fed, Parse};
 use fictionet_core::{Piece, SM, Source, Time};
 
 /// Maximum encoded size accepted for one element, in bytes.
-pub const MAX_INPUT: usize = 1 << 20;
+pub const MAX_INPUT: usize = 1_048_576;
 /// Maximum nesting depth for constructed elements.
 pub const MAX_DEPTH: usize = 32;
 /// Maximum number of octets in the long form of a definite length.
@@ -282,16 +282,13 @@ impl Header {
                 } else {
                     let width = (usize::BITS - n.leading_zeros()).div_ceil(8);
                     put(&mut bytes, &mut used, 128 | width as u8)?;
+                    // n is at most MAX_INPUT, so it has at most three
+                    // octets and every shift below is under 24 bits.
                     let mut remaining = width;
-                    let mut result = Ok(());
-                    while remaining != 0 && result.is_ok() {
-                        remaining = remaining.saturating_sub(1);
-                        result = match n.checked_shr(remaining.saturating_mul(8)) {
-                            Some(byte) => put(&mut bytes, &mut used, byte as u8),
-                            None => Err(Error::Length),
-                        };
+                    while remaining != 0 {
+                        remaining -= 1;
+                        put(&mut bytes, &mut used, (n >> (remaining * 8)) as u8)?;
                     }
-                    result?;
                 }
             }
         }
@@ -347,7 +344,13 @@ impl GetHeader {
                     if n < 31 {
                         return Err(Error::Tag);
                     }
-                    self.tag.number = u32::try_from(n).map_err(|_| Error::Tag)?;
+                    // The base-128 reader stops at u32::MAX; the check keeps
+                    // the cast exact without TryFrom, which Aeneas leaves
+                    // opaque.
+                    if n > u128::from(u32::MAX) {
+                        return Err(Error::Tag);
+                    }
+                    self.tag.number = n as u32;
                     self.phase = 2;
                 }
                 Ok(None)
