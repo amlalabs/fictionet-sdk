@@ -21,11 +21,9 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_proto_x509
-/-- [core::num::{u8}::is_ascii_alphabetic]:
-    Source: '/rustc/library/core/src/num/mod.rs'
-    Name pattern: [core::num::{u8}::is_ascii_alphabetic]
-    Visibility: public -/
-@[rust_fun "core::num::{u8}::is_ascii_alphabetic"]
-axiom core.num.U8.is_ascii_alphabetic : Std.U8 → Result Bool
+/-- [fictionet_proto_x509::x509::pem_blank]:
+    Source: 'protocols/x509/src/x509.rs' -/
+def x509.pem_blank (byte : Std.U8) : Result Bool := do
+  ok ((((byte = 32#u8) || (byte = 9#u8)) || (byte = 11#u8)) || (byte = 12#u8))
 
 end fictionet_proto_x509
