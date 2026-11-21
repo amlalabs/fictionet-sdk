@@ -51,10 +51,11 @@ theorem free_after {e : TcpSpec.Engine} (c : TcpSpec.Choice) (time : TcpSpec.Tic
     (TcpSpec.enqueue e (TcpSpec.step e.tcb c time ev)).Free n m := by
   have bound := TcpSpec.effects_bound e.tcb c time ev
   have lengths := TcpSpec.enqueue_lengths e (TcpSpec.step e.tcb c time ev)
+  have ipLe := TcpSpec.enqueue_ip_le e (TcpSpec.step e.tcb c time ev)
   have caps := TcpSpec.enqueue_capacity e (TcpSpec.step e.tcb c time ev)
   have tcb := TcpSpec.enqueue_tcb_clear e (TcpSpec.step e.tcb c time ev) clear
   unfold TcpSpec.Engine.Free at free ⊢
-  rw [tcb, lengths.1, lengths.2, caps.1, caps.2.1, caps.2.2]
+  rw [tcb, lengths.2, caps.1, caps.2.1, caps.2.2]
   omega
 
 /-- The premises `CommandEventAt` takes beside the relation, at one state,

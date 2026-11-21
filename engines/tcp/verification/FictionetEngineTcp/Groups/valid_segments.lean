@@ -130,7 +130,7 @@ def TcpConnection.new
         send.Scoreboard.new coreconvertAsRefVSliceU64Inst
           coreconvertAsMutVSliceU64Inst board
       let q ← fictionet_core.queue.Queue.new (types.IpOutput B) IPQ
-      let q1 ← fictionet_core.queue.Queue.new (types.Notice B R) USERQ
+      let q1 ← fictionet_core.queue.Queue.new (types.Notice R) USERQ
       let a ←
         core.array.from_fn 25#usize
           (TcpConnection.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionFx
@@ -162,6 +162,7 @@ def TcpConnection.new
           releasing := 0#usize,
           retained_syn := none,
           previous_time_wait := none,
+          pinned := none,
           services,
           choice :=
             {

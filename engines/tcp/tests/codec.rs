@@ -11,7 +11,7 @@ use std::vec::Vec;
 
 use fictionet_core::{Down, Holds, SM, Source, Stack, Time, Up};
 use fictionet_engine_tcp::codec::{Codec, Connection, FromIp, Pair, ToIp};
-use fictionet_engine_tcp::{Below, Command, IpOutput, Notice, State};
+use fictionet_engine_tcp::{Below, Command, IpOutput, State};
 use fictionet_interface_datagrams::Arrival;
 use fictionet_proto_tcp::segment::Network;
 use support::*;
@@ -114,13 +114,12 @@ fn notices(side: &mut Side) -> Vec<Told> {
     out
 }
 
-fn data(told: &[Told]) -> Vec<u8> {
-    let mut out = Vec::new();
-    for notice in told {
-        if let Notice::Data(octets) = notice {
-            out.extend_from_slice(octets.bytes());
-        }
-    }
+/// The octets the side's connection has received and not yet consumed,
+/// read in place.
+fn data(side: &Side) -> Vec<u8> {
+    let (first, second) = side.upper().readable();
+    let mut out = first.to_vec();
+    out.extend_from_slice(second);
     out
 }
 
@@ -175,7 +174,8 @@ fn a_handshake_and_a_transfer_cross_as_octets() {
     assert_eq!(&segments[0][0..4], &[0x0f, 0xa0, 0, 80]);
     assert_eq!(segments[0][12] >> 4, 5);
     deliver(&mut server, 10, segments);
-    assert_eq!(data(&notices(&mut server)), b"hello over the wire");
+    let _ = notices(&mut server);
+    assert_eq!(data(&server), b"hello over the wire");
 }
 
 #[test]
@@ -193,7 +193,8 @@ fn a_corrupted_segment_is_dropped() {
     let last = segments[0].len() - 1;
     segments[0][last] ^= 0x40;
     deliver(&mut server, 10, segments);
-    assert!(data(&notices(&mut server)).is_empty());
+    let _ = notices(&mut server);
+    assert!(data(&server).is_empty());
     assert!(
         wire(&mut server, 10).is_empty(),
         "nothing answers a dropped segment"

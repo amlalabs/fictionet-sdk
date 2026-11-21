@@ -97,13 +97,16 @@ theorem write_output_fits {limits : Limits} {engine : Engine} {span : Range}
   have taken := step_write_taken room.1 valid choice urgent
   have tcb := enqueue_tcb_sameState engine _ taken.2.2.2.2.1
   have lengths := enqueue_lengths engine (step engine.tcb choice engine.tcb.now (.write span urgent))
+  have ipLe := enqueue_ip_le engine (step engine.tcb choice engine.tcb.now (.write span urgent))
   have capacities := enqueue_capacity engine (step engine.tcb choice engine.tcb.now (.write span urgent))
-  rw [taken.2.2.2.2.2.2.2] at lengths
-  simp only [ipCount, userCount, List.map_nil, List.sum_nil, Nat.add_zero] at lengths
+  rw [taken.2.2.2.2.2.2.2] at lengths ipLe
+  simp only [ipCount, userCount, List.map_nil, List.sum_nil, Nat.add_zero] at lengths ipLe
   unfold Engine.Fits
-  rw [tcb, taken.2.2.2.2.2.1, taken.2.2.2.2.2.2.1, lengths.1, lengths.2,
+  rw [tcb, taken.2.2.2.2.2.1, taken.2.2.2.2.2.2.1, lengths.2,
     capacities.1, capacities.2.1, capacities.2.2]
-  exact room.2.1
+  have fits := room.2.1
+  unfold Engine.Fits at fits
+  constructor <;> omega
 
 /-- The owned write uses the existing public EngineStep, including its
 allowed-choice, reception-batch and output-capacity rules. -/

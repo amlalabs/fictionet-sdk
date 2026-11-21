@@ -488,6 +488,9 @@ theorem step_synReceived_nl (t : Tcb) (c : Choice) (time : Tick) (e : Event)
     | dispatch n => exact dispatch_nl _ _ _ nl
     | poll => exact poll_nl _ _ nl
     | finishBatch => simp only [stepCore]; rw [holdAcks_state]; exact nl
+    | consumed n =>
+      simp only [stepCore, quiet, consume]
+      keep_state
     | deliver =>
       simp only [stepCore, quiet, deliver]
       keep_state

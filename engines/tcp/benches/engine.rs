@@ -22,7 +22,6 @@
 //! system calls, so no counter runs in the pair divan times. The replay
 //! runs only under `cargo bench`.
 
-use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 use std::sync::Mutex;
@@ -44,7 +43,7 @@ fn main() {
         size_of::<Arrival<Buf>>(),
         size_of::<Below<Buf>>(),
         size_of::<IpOutput<Buf>>(),
-        size_of::<Notice<Buf, Bytes>>(),
+        size_of::<Notice<Bytes>>(),
     );
     fictionet_bench_support::main();
     let rows = ENGINE_ROWS
@@ -93,13 +92,8 @@ impl AsMut<[u8]> for Buf {
     }
 }
 
-/// Buffers the application has finished with, by length. The engine's
-/// buffers come from here, so steady state allocates little.
-type Pool = Rc<RefCell<Vec<Rc<[u8]>>>>;
-
 struct World {
     iss: u32,
-    pool: Pool,
 }
 
 impl Services<Buf> for World {
@@ -107,14 +101,6 @@ impl Services<Buf> for World {
         self.iss.wrapping_add((now as u32).wrapping_mul(250))
     }
     fn buffer(&mut self, len: usize) -> Buf {
-        let mut pool = self.pool.borrow_mut();
-        let mut i = 0;
-        while i < pool.len() {
-            if pool[i].len() == len {
-                return Buf(pool.swap_remove(i));
-            }
-            i += 1;
-        }
         Buf(Rc::from(vec![0u8; len]))
     }
     fn option_octets(&self, _route: &Option<Route>) -> u32 {
@@ -220,17 +206,12 @@ struct Pair {
     ba: Feed<Up<Below<Buf>>>,
     commands: Feed<Down<Command<Buf, Bytes>>>,
     delivered: u64,
-    pool: Pool,
     meter: Meter,
 }
 
 impl Pair {
     fn new(a: Config, b: Config, meter: Meter) -> Self {
-        let pool: Pool = Rc::new(RefCell::new(Vec::new()));
-        let world = |iss| World {
-            iss,
-            pool: pool.clone(),
-        };
+        let world = |iss| World { iss };
         let a = engine(a, world(1000));
         let b = engine(b, world(2_000_000));
         let mut pair = Pair {
@@ -241,7 +222,6 @@ impl Pair {
             ba: Feed(VecDeque::new()),
             commands: Feed(VecDeque::new()),
             delivered: 0,
-            pool,
             meter,
         };
         pair.command_b(Command::PassiveOpen {
@@ -310,21 +290,24 @@ impl Pair {
         }
     }
 
-    /// Reads the notices; each delivered buffer goes back to the pool once
-    /// read.
-    fn drain_notices(meter: &mut Meter, engine: &mut Engine, pool: &Pool) -> u64 {
-        let mut octets = 0;
-        while let Some(Up(notice)) =
-            meter.engine(|| Source::<Up<Notice<Buf, Bytes>>>::next(&mut *engine))
-        {
-            if let Notice::Data(Octets::Range(piece)) = notice {
-                octets += piece.len() as u64;
-                let buffer = piece.buffer().0.clone();
-                drop(piece);
-                pool.borrow_mut().push(buffer);
+    /// The application takes every ready octet where it lies (it only
+    /// counts them) and consumes them, when the engine takes commands; then
+    /// the notices are read. Gives the octets consumed.
+    fn drain_notices(meter: &mut Meter, engine: &mut Engine, now: Time) -> u64 {
+        let ready = meter.engine(|| engine.ready());
+        let mut consumed = 0;
+        if ready > 0 {
+            let mut feed = Feed(VecDeque::from([Down(Command::Consumed(ready))]));
+            meter.engine(|| SM::<Down<Command<Buf, Bytes>>>::step(&mut *engine, now, &mut feed));
+            if feed.0.is_empty() {
+                consumed = ready;
             }
         }
-        octets
+        while meter
+            .engine(|| Source::<Up<Notice<Bytes>>>::next(&mut *engine))
+            .is_some()
+        {}
+        consumed
     }
 
     /// B takes what is in its feed; its outputs go to A, or are lost.
@@ -335,7 +318,6 @@ impl Pair {
             Time(self.now),
             &mut self.ab,
             &mut self.ba,
-            &self.pool,
         );
         if lose_outputs {
             self.ba.0.clear();
@@ -350,7 +332,6 @@ impl Pair {
             Time(self.now),
             &mut self.ba,
             &mut self.ab,
-            &self.pool,
         );
     }
 
@@ -363,14 +344,13 @@ impl Pair {
         now: Time,
         feed: &mut Feed<Up<Below<Buf>>>,
         out: &mut Feed<Up<Below<Buf>>>,
-        pool: &Pool,
     ) -> u64 {
         Self::batch(feed);
         let mut delivered = 0;
         loop {
             let left = feed.0.len();
             meter.engine(|| SM::<Up<Below<Buf>>>::step(&mut *engine, now, &mut *feed));
-            delivered += Self::drain_notices(meter, engine, pool);
+            delivered += Self::drain_notices(meter, engine, now);
             Self::carry(meter, engine, out);
             if feed.0.is_empty() {
                 return delivered;

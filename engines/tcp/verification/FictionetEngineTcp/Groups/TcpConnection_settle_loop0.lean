@@ -5,10 +5,10 @@ public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.TcpConnection_free
 public import FictionetEngineTcp.Groups.send_SentRing_impl_len
-public import FictionetEngineTcp.Groups.receive_Window_impl_ready
+public import FictionetEngineTcp.Groups.TcpConnection_deliverable
 public import FictionetEngineTcp.Groups.receive_Window_impl_runs
-public import FictionetEngineTcp.Groups.receive_Window_readable
-public import FictionetEngineTcp.Groups.send_copy_out
+public import FictionetEngineTcp.Groups.rules_TcpConnection_deliver
+public import FictionetEngineTcp.Groups.rules_TcpConnection_emit
 public import FictionetEngineTcp.Groups.rules_HOLD_KEEP
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

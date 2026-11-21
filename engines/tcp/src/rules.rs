@@ -25,7 +25,7 @@ use crate::types::{
 /// One effect of a step (`TcpSpec.Effect`), before it is queued.
 pub enum Fx<B, R> {
     Segment(Segment<B>),
-    Notice(Notice<B, R>),
+    Notice(Notice<R>),
     NegativeAdvice,
     PathDiscovery,
     PathAck(u32),
@@ -251,7 +251,7 @@ impl<
     }
 
     #[inline(always)]
-    fn tell(&mut self, notice: Notice<B, R>) {
+    fn tell(&mut self, notice: Notice<R>) {
         self.push_fx(Fx::Notice(notice));
     }
 
@@ -408,10 +408,71 @@ impl<
             bits |= flags::PSH;
         }
         let seq = wire(s.start);
-        let payload = self
-            .send_buffer
-            .span(s.text_start(), s.len, &mut self.services);
+        // The text stays in the send buffer; the segment names it.
+        let payload = if s.len == 0 {
+            Payload::empty()
+        } else {
+            let start = s.text_start();
+            self.pinned = match self.pinned {
+                Some(low) => Some(min64(low, start)),
+                None => Some(start),
+            };
+            Payload::Sent { start, len: s.len }
+        };
         message(seq, ack, bits, urgent, window, options, payload)
+    }
+
+    // ---- Sent segments' text in the send buffer.
+
+    /// Every sent segment's payload that names the send buffer, in the IP
+    /// queue, the deferred segments and the effects under way, gets its
+    /// own copy of its octets, and nothing is pinned. Run before octets a
+    /// payload may name leave the buffer or its positions move.
+    pub(crate) fn own_sent(&mut self) {
+        let mut i = 0;
+        while i < self.ip.len() {
+            if let Some(IpOutput::Send(out)) = self.ip.get_mut(i) {
+                crate::send::own(
+                    &self.send_buffer,
+                    &mut self.services,
+                    &mut out.segment.payload,
+                );
+            }
+            i += 1;
+        }
+        let mut k = 0;
+        while k < self.deferred_len {
+            if let Some(p) = &mut self.deferred[k] {
+                crate::send::own(&self.send_buffer, &mut self.services, &mut p.payload);
+            }
+            k += 1;
+        }
+        let mut j = 0;
+        while j < self.fx_len {
+            if let Some(Fx::Segment(p)) = &mut self.fx[j] {
+                crate::send::own(&self.send_buffer, &mut self.services, &mut p.payload);
+            }
+            j += 1;
+        }
+        self.pinned = None;
+    }
+
+    /// `own_sent` when a payload may name a position below `position`,
+    /// before the octets below it leave the buffer.
+    fn own_below(&mut self, position: u64) {
+        if let Some(low) = self.pinned {
+            if low < position {
+                self.own_sent();
+            }
+        }
+    }
+
+    /// `own_sent` when anything is pinned, before the buffer's positions
+    /// move or it goes back.
+    fn own_pinned(&mut self) {
+        if self.pinned.is_some() {
+            self.own_sent();
+        }
     }
 
     // ---- Whole-connection changes.
@@ -454,6 +515,7 @@ impl<
         t.ecn_active = false;
         t.ecn_blocked_until = None;
         self.unsent = 0;
+        self.own_pinned();
         self.send_buffer.reset(0);
         self.sent.clear();
         self.peer.clear();
@@ -538,6 +600,7 @@ impl<
             self.window.reset(RECEIVE_BASE);
         }
         self.peer.clear();
+        self.own_pinned();
         self.send_buffer.rebase(iss + 1);
         let s = Sent {
             start: iss,
@@ -1118,6 +1181,7 @@ impl<
         self.tcb.snd_una = ack;
         self.peer.remove(una, ack);
         self.sent.acknowledge(ack);
+        self.own_below(ack);
         self.send_buffer.release(ack);
         self.tcb.snd_up = match self.tcb.snd_up {
             Some(up) => {
@@ -1632,6 +1696,7 @@ impl<
                 self.unsent = 0;
                 self.sent.clear();
                 self.peer.clear();
+                self.own_pinned();
                 self.send_buffer.reset(old.tcb.snd_next);
                 self.window.resume(old.start, old.ready);
                 self.retained_syn = None;
@@ -2127,34 +2192,32 @@ impl<
         }
     }
 
-    /// RFC 9293 sections 3.8.6.2.2, 3.8.5 and 3.10.3 (`TcpSpec.deliver`).
-    pub(crate) fn deliver(&mut self) {
+    /// RFC 9293 sections 3.8.6.2.2, 3.8.5 and 3.9.1.3 (`TcpSpec.consume`):
+    /// the taker read the first `count` ready octets where they lie
+    /// (`TcpConnection::readable`) and took them. They leave the receive
+    /// buffer, RCV.USER shrinks by as many, and the receiver SWS rule
+    /// decides whether the right edge moves. The taker is told when urgent
+    /// data lies beyond what it took. RFC 5681 section 4.2: "A TCP receiver
+    /// MUST NOT generate more than one ACK for every incoming segment,
+    /// other than to update the offered window as the receiving
+    /// application consumes new data": the ACK goes out only when the
+    /// window field it carries grows. A count past the ready octets takes
+    /// them all.
+    fn consume(&mut self, count: u64) {
         let ready = self.window.ready();
-        let count = min64(self.tcb.delivery_limit, ready);
-        if count == 0 {
-            if self.tcb.peer_fin & (ready == 0) & !self.tcb.end_sent {
-                self.tcb.end_sent = true;
-                self.tell(Notice::EndOfStream);
-            }
+        let taken = min64(count, ready);
+        if taken == 0 {
             return;
         }
-        let mut buffer = self.services.buffer(count as usize);
-        {
-            let (first, second) = self.window.readable(count);
-            let out = buffer.as_mut();
-            let wrote = crate::send::copy_into(out, 0, first, 0, first.len());
-            let _ = crate::send::copy_into(out, wrote, second, 0, second.len());
-        }
-        self.window.skip(count);
-        let rest = ready - count;
+        self.window.skip(taken);
+        let rest = ready - taken;
         let window = self.receive_window(rest);
-        let old_window = self.tcb.rcv_window;
+        let old_advertised = self.tcb.advertised();
         let fin = if self.tcb.peer_fin { 1 } else { 0 };
         let passed = self.tcb.rcv_next - fin - rest;
         let before = self.tcb.rcv_next - fin - ready;
-        self.tcb.delivered += count;
+        self.tcb.delivered += taken;
         self.tcb.rcv_window = window;
-        self.tell(Notice::Data(Octets::new(buffer)));
         if let Some(up) = self.tcb.rcv_up {
             if self.tcb.report_errors {
                 if passed < up {
@@ -2164,8 +2227,18 @@ impl<
                 }
             }
         }
-        if window > old_window {
+        if self.tcb.advertised() > old_advertised {
             self.emit_acknowledgment();
+        }
+    }
+
+    /// RFC 9293 section 3.10.3 (`TcpSpec.deliver`): once the peer's FIN is
+    /// taken and the taker has consumed every octet before it, the end of
+    /// the stream is told, once.
+    pub(crate) fn deliver(&mut self) {
+        if self.tcb.peer_fin & (self.window.ready() == 0) & !self.tcb.end_sent {
+            self.tcb.end_sent = true;
+            self.tell(Notice::EndOfStream);
         }
     }
 
@@ -2425,6 +2498,10 @@ impl<
             Command::Status => self.status(),
             Command::UrgentStatus => self.urgent_status(),
             Command::Recover => self.recover(),
+            Command::Consumed(count) => {
+                self.consume(count);
+                false
+            }
         }
     }
 
@@ -2482,6 +2559,7 @@ impl<
     /// its open brought go back to whoever handed them over.
     fn release_closed(&mut self) {
         if (self.tcb.state == State::Closed) & self.has_buffers() {
+            self.own_pinned();
             let incoming = self.window.detach();
             let outgoing = self.send_buffer.detach();
             self.peer.resize(0);
@@ -3083,14 +3161,74 @@ impl<
         } else {
             0
         };
-        let _ = self.ip.push(IpOutput::Send(Outgoing {
-            segment,
-            diffserv: self.tcb.diffserv,
-            ttl: self.tcb.ttl,
-            source_route: self.tcb.source_route,
-            ecn,
-            path_mtu_limit: limit as u32,
-        }));
+        let diffserv = self.tcb.diffserv;
+        let ttl = self.tcb.ttl;
+        let source_route = self.tcb.source_route;
+        // The request is written where it will sit, not built and moved in.
+        if self.replaces_queued_ack(&segment) {
+            let newest = self.ip.len() - 1;
+            match self.ip.get_mut(newest) {
+                Some(queued) => {
+                    *queued = IpOutput::Send(Outgoing {
+                        segment,
+                        diffserv,
+                        ttl,
+                        source_route,
+                        ecn,
+                        path_mtu_limit: limit as u32,
+                    })
+                }
+                None => {}
+            }
+            return;
+        }
+        match self.ip.back() {
+            Some(slot) => {
+                *slot = Some(IpOutput::Send(Outgoing {
+                    segment,
+                    diffserv,
+                    ttl,
+                    source_route,
+                    ecn,
+                    path_mtu_limit: limit as u32,
+                }));
+                self.ip.commit();
+            }
+            None => {}
+        }
+    }
+
+    /// RFC 9293 section 3.10.7.4 (MUST-58): "the processing of received
+    /// segments MUST be implemented to aggregate ACK segments whenever
+    /// possible". A bare ACK replaces the newest request for IP, not yet
+    /// taken, when that is a bare ACK with the same sequence and
+    /// acknowledgment numbers: the replacement carries the newer window
+    /// and timestamps, and acknowledges everything the replaced one did.
+    /// Only with no text held above a gap and no SACK block on either, so
+    /// RFC 5681 section 4.2's immediate duplicate ACK for text above a gap
+    /// is never one of the two (`TcpSpec.replacesQueuedAck`).
+    fn replaces_queued_ack(&self, p: &Segment<B>) -> bool {
+        let alone = (p.flags == flags::ACK)
+            & p.payload.is_empty()
+            & (p.options.sack_len == 0)
+            & (self.window.held() == 0);
+        if !alone {
+            return false;
+        }
+        let len = self.ip.len();
+        if len == 0 {
+            return false;
+        }
+        match self.ip.get(len - 1) {
+            Some(IpOutput::Send(q)) => {
+                (q.segment.flags == flags::ACK)
+                    & q.segment.payload.is_empty()
+                    & (q.segment.options.sack_len == 0)
+                    & (q.segment.seq == p.seq)
+                    & (q.segment.ack == p.ack)
+            }
+            _ => false,
+        }
     }
 
     /// RFC 1191 and RFC 8201 (`TcpSpec.enqueue`'s path MTU limit): the
