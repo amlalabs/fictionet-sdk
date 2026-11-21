@@ -35,30 +35,35 @@ theorem sequence_not_private0 (cs : List Asn1Spec.Node) :
   (mutant x509.accepts := fun _ _ _ => ok true)
   (refutes := fun claim => sequence_not_private0 _
     ((claim X509Spec.Path.Examples.leaf.cert private0).mp rfl))
+  (pin := 15272553019447427675)
 
 #rfc_acceptance X509Codec.tbs_certificate_tag_rfc
   (witness := ⟨X509Spec.Path.Examples.leaf.cert.tbsCertificate, private0, trivial⟩)
   (mutant x509.accepts := fun _ _ _ => ok true)
   (refutes := fun claim => sequence_not_private0 _
     ((claim X509Spec.Path.Examples.leaf.cert.tbsCertificate private0).mp rfl))
+  (pin := 10371971389513227426)
 
 #rfc_acceptance X509Codec.algorithm_identifier_tag_rfc
   (witness := ⟨X509Spec.Path.Examples.leaf.cert.signatureAlgorithm, private0, trivial⟩)
   (mutant x509.accepts := fun _ _ _ => ok true)
   (refutes := fun claim => sequence_not_private0 _
     ((claim X509Spec.Path.Examples.leaf.cert.signatureAlgorithm private0).mp rfl))
+  (pin := 2585194852280008825)
 
 #rfc_acceptance X509Codec.name_tag_rfc
   (witness := ⟨X509Spec.Path.Examples.leaf.cert.tbsCertificate.issuer, private0, trivial⟩)
   (mutant x509.accepts := fun _ _ _ => ok true)
   (refutes := fun claim => sequence_not_private0 _
     ((claim X509Spec.Path.Examples.leaf.cert.tbsCertificate.issuer private0).mp rfl))
+  (pin := 6902887489809302625)
 
 #rfc_acceptance X509Codec.validity_tag_rfc
   (witness := ⟨X509Spec.Path.Examples.leaf.cert.tbsCertificate.validity, private0, trivial⟩)
   (mutant x509.accepts := fun _ _ _ => ok true)
   (refutes := fun claim => sequence_not_private0 _
     ((claim X509Spec.Path.Examples.leaf.cert.tbsCertificate.validity private0).mp rfl))
+  (pin := 7145003401905388666)
 
 #rfc_acceptance X509Codec.public_key_info_tag_rfc
   (witness := ⟨X509Spec.Path.Examples.leaf.cert.tbsCertificate.subjectPublicKeyInfo, private0,
@@ -67,12 +72,14 @@ theorem sequence_not_private0 (cs : List Asn1Spec.Node) :
   (refutes := fun claim => sequence_not_private0 _
     ((claim X509Spec.Path.Examples.leaf.cert.tbsCertificate.subjectPublicKeyInfo private0).mp
       rfl))
+  (pin := 9311542725558035761)
 
 #rfc_acceptance X509Codec.extension_tag_rfc
   (witness := ⟨⟨X509Spec.oidCertificatePolicies, false, []⟩, private0, trivial⟩)
   (mutant x509.accepts := fun _ _ _ => ok true)
   (refutes := fun claim => sequence_not_private0 _
     ((claim ⟨X509Spec.oidCertificatePolicies, false, []⟩ private0).mp rfl))
+  (pin := 16095834270433691169)
 
 #rfc_coverage (spec := X509ProtoSpec)
   X509Spec.Certificate.der => X509Codec.certificate_tag_rfc
