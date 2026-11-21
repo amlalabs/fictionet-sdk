@@ -27,3 +27,9 @@ package protoSsh where
 @[default_target] lean_lib SshRfc
 
 @[default_target] lean_lib SshRfcCheck
+
+@[default_target] lean_lib SshNameFacts
+
+@[default_target] lean_lib SshTextFacts
+
+@[default_target] lean_lib SshCodec
