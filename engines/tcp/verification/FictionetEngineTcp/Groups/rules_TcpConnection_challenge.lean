@@ -19,6 +19,7 @@ public import FictionetEngineTcp.Groups.types_Payload_len
 public import FictionetEngineTcp.Groups.rules_has
 public import FictionetEngineTcp.Groups.rules_LONG
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
+public import FictionetEngineTcp.Groups.rules_TcpConnection_syn_awaited
 public import FictionetEngineTcp.Groups.rules_TcpConnection_acknowledgment
 public import FictionetEngineTcp.Groups.rules_TcpConnection_rcv_lift
 public import FictionetEngineTcp.Groups.rules_TcpConnection_enter_time_wait
@@ -167,8 +168,10 @@ def rules.TcpConnection.receive_synchronized
           else ok (false, self)
       else
         let b2 ←
-          types.State.Insts.CoreCmpPartialEqState.eq self.tcb.state
-            types.State.SynReceived
+          rules.TcpConnection.syn_awaited coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+            coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+            coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
         if syn && (¬ (b2 && self.tcb.passive))
         then
           let self1 ←
@@ -185,12 +188,21 @@ def rules.TcpConnection.receive_synchronized
           let i1 ← position + i
           if (b3 && fin) && (i1 = self.tcb.rcv_next)
           then
-            let self1 ←
-              rules.TcpConnection.update_recent coreconvertAsRefBSliceU8Inst
+            let b4 ←
+              rules.TcpConnection.acceptable coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst corecloneCloneInst
                 typesServicesInst coreconvertAsRefRSliceU8Inst
                 coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
                 coreconvertAsMutVSliceU64Inst self p
+            let self1 ←
+              if b4
+              then
+                rules.TcpConnection.update_recent coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                  typesServicesInst coreconvertAsRefRSliceU8Inst
+                  coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
+                  coreconvertAsMutVSliceU64Inst self p
+              else ok self
             let self2 ←
               rules.TcpConnection.enter_time_wait coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst corecloneCloneInst
@@ -240,12 +252,15 @@ def rules.TcpConnection.receive_synchronized
                 ok (false, self1)
               else
                 let self1 ←
-                  rules.TcpConnection.update_recent
-                    coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-                    corecloneCloneInst typesServicesInst
-                    coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-                    coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
-                    self p
+                  if acceptable
+                  then
+                    rules.TcpConnection.update_recent
+                      coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+                      corecloneCloneInst typesServicesInst
+                      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+                      coreconvertAsRefVSliceU64Inst
+                      coreconvertAsMutVSliceU64Inst self p
+                  else ok self
                 let self2 ←
                   if self.tcb.ecn_active && (¬ syn)
                   then
