@@ -25,23 +25,28 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- Trait implementation: [fictionet_engine_tcp::{impl fictionet_core::SM<fictionet_core::stack::Down<fictionet_engine_tcp::types::Command<B>>> for fictionet_engine_tcp::TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}]
+/-- Trait implementation: [fictionet_engine_tcp::{impl fictionet_core::SM<fictionet_core::stack::Down<fictionet_engine_tcp::types::Command<B, R>>> for fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}]
     Source: 'engines/tcp/src/lib.rs' -/
 @[reducible]
 def TcpConnection.Insts.Fictionet_coreSMDownCommand {B : Type _} {S : Type _}
-  (SLOTS : Std.Usize) (SENT : Std.Usize) (SACK_WORDS : Std.Usize) (RECV :
-  Std.Usize) (RECV_WORDS : Std.Usize) (IPQ : Std.Usize) (USERQ : Std.Usize)
-  (DEFER : Std.Usize) (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B
-  (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
-  Std.U8)) (corecloneCloneInst : core.clone.Clone B) (typesServicesInst :
-  types.Services S B) : fictionet_core.SM (TcpConnection B S SLOTS SENT
-  SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (fictionet_core.stack.Down
-  (types.Command B)) := {
+  {R : Type _} {V : Type _} (SENT : Std.Usize) (IPQ : Std.Usize) (USERQ :
+  Std.Usize) (DEFER : Std.Usize) (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
+  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (typesServicesInst : types.Services S B) (coreconvertAsRefRSliceU8Inst :
+  core.convert.AsRef R (Slice Std.U8)) (coreconvertAsMutRSliceU8Inst :
+  core.convert.AsMut R (Slice Std.U8)) (coreconvertAsRefVSliceU64Inst :
+  core.convert.AsRef V (Slice Std.U64)) (coreconvertAsMutVSliceU64Inst :
+  core.convert.AsMut V (Slice Std.U64)) : fictionet_core.SM (TcpConnection B S
+  R V SENT IPQ USERQ DEFER) (fictionet_core.stack.Down (types.Command B R))
+  := {
   step := fun {I : Type} (fictionet_coreSourcePDownCommandInst :
-    fictionet_core.Source I (fictionet_core.stack.Down (types.Command B))) =>
+    fictionet_core.Source I (fictionet_core.stack.Down (types.Command B R))) =>
     TcpConnection.Insts.Fictionet_coreSMDownCommand.step
     coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-    corecloneCloneInst typesServicesInst fictionet_coreSourcePDownCommandInst
+    corecloneCloneInst typesServicesInst coreconvertAsRefRSliceU8Inst
+    coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
+    coreconvertAsMutVSliceU64Inst fictionet_coreSourcePDownCommandInst
 }
 
 end fictionet_engine_tcp

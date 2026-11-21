@@ -20,15 +20,18 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::receive::{fictionet_engine_tcp::receive::Window<N, WORDS>}::affected]:
+/-- [fictionet_engine_tcp::receive::{fictionet_engine_tcp::receive::Window<R, V>}::affected]:
     Source: 'engines/tcp/src/receive.rs' -/
 def receive.Window.affected
-  (N : Std.Usize) (WORDS : Std.Usize) (low : Std.U64) (high : Std.U64) :
+  {R : Type _} {V : Type _} (coreconvertAsRefRSliceU8Inst : core.convert.AsRef
+  R (Slice Std.U8)) (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice
+  Std.U8)) (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice
+  Std.U64)) (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice
+  Std.U64)) (self : receive.Window R V) (low : Std.U64) (high : Std.U64) :
   Result Std.U64
   := do
   let i ← high + 1#u64
-  let i1 ← lift (UScalar.cast .U64 N)
-  let i2 ← low + i1
-  control.min64 i i2
+  let i1 ← low + self.size
+  control.min64 i i1
 
 end fictionet_engine_tcp

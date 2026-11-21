@@ -43,8 +43,8 @@ use fictionet_core::net::Address;
 use fictionet_core::{Matches, Piece, SM, Source, Stream, Table, Time};
 use fictionet_engine_tcp::host::index::Hashed;
 use fictionet_engine_tcp::host::{
-    Answer, Command, Config, Front, Incoming, Ip, IpInput, IpOutput as Output, Settings, Socket,
-    SocketPair, Tcp, World,
+    Answer, Command, Config, Front, Incoming, Ip, IpInput, IpOutput as Output, Memory, Settings,
+    Socket, SocketPair, Tcp, World,
 };
 use fictionet_engine_tcp::{
     Arrival, Command as Call, IpOutput, Notice, Options, Payload, Route, SackBlock, Segment,
@@ -169,6 +169,25 @@ impl AsMut<[u8]> for Buf {
 #[derive(Clone)]
 struct Recycling;
 
+/// The receive and send buffers an open hands over, and the bitmap words.
+type Bytes = Box<[u8]>;
+type Words = Box<[u64]>;
+
+impl Memory<Bytes, Words> for Recycling {
+    fn buffers(&mut self) -> (Bytes, Bytes) {
+        (
+            vec![0; 4096].into_boxed_slice(),
+            vec![0; 4096].into_boxed_slice(),
+        )
+    }
+    fn bitmaps(&mut self) -> (Words, Words) {
+        (
+            vec![0; 64].into_boxed_slice(),
+            vec![0; 65].into_boxed_slice(),
+        )
+    }
+}
+
 impl World<Buf> for Recycling {
     fn buffer(&mut self, len: usize) -> Buf {
         Buf(Pooled::take(len))
@@ -196,7 +215,7 @@ impl Ip for Net {
 }
 
 type Host<const M: usize, const H: usize> =
-    Tcp<Net, Buf, 1, M, Recycling, H, 4, 16, 65, 4096, 64, 48, 32, 48>;
+    Tcp<Net, Buf, Bytes, Words, 1, M, Recycling, H, 16, 48, 32, 48>;
 
 /// How a segment crosses from one host to the other.
 trait Wire {
@@ -330,8 +349,6 @@ struct Pair<const M: usize, const H: usize, W: Wire> {
 fn host<const M: usize, const H: usize>(address: Address, seed: u8) -> Box<Host<M, H>> {
     let settings = Settings {
         config: fictionet_engine_tcp::Config {
-            send_capacity: 4096,
-            receive_capacity: 4096,
             nagle: false,
             timestamps_enabled: false,
             sack_enabled: false,
@@ -355,10 +372,10 @@ fn host<const M: usize, const H: usize>(address: Address, seed: u8) -> Box<Host<
 fn command<const M: usize, const H: usize>(
     h: &mut Host<M, H>,
     now: u64,
-    c: Command<Buf>,
+    c: Command<Buf, Bytes>,
 ) -> Answer {
     let mut one = One(Some(c));
-    let _ = SM::<Command<Buf>>::step(h, Time(now), &mut one);
+    let _ = SM::<Command<Buf, Bytes>>::step(h, Time(now), &mut one);
     Source::<Answer>::next(h).expect("an answer")
 }
 

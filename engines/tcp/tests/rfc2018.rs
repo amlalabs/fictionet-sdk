@@ -13,12 +13,14 @@ use support::*;
 
 fn reports_with_holes(stamps: bool) {
     let mut c = active(
-        Config {
-            sack_enabled: true,
-            timestamps_enabled: stamps,
-            receive_capacity: 64,
-            ..plain()
-        },
+        with_receive(
+            Config {
+                sack_enabled: true,
+                timestamps_enabled: stamps,
+                ..plain()
+            },
+            64,
+        ),
         1000,
         5000,
         Options {

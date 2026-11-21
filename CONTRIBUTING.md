@@ -44,6 +44,7 @@ translating the fix with the pinned Charon and Aeneas:
 | `redundant_closure`, `redundant_closure_for_method_calls` | a function path in place of a closure | fails: a function item as `FnOnce` is unimplemented |
 | `manual_map` (only where the closure returns a borrow, or maps a borrowed item to its copy or clone) | `Option::map` returning a borrow; then `Option::copied` or `Option::clone` | fails, or axioms; with an owned result it translates: fix those |
 | `needless_bitwise_bool` | `&&` and `\|\|` | before an early return, the rest of the function is copied once per operand |
+| `mem_replace_option_with_some` | `Option::replace` | an axiom |
 
 These fixes translate, so fix them: `const fn`, `#[must_use]`, `Self`,
 `From` between integers (`cast_lossless`; in a `const fn` keep `as`, which

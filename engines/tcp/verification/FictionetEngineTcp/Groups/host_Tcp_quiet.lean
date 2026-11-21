@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.Time
 public import FictionetCore.Groups.endpoints_Ip
 public import FictionetCore.Groups.net_header_Address
+public import FictionetEngineTcp.Groups.host_Memory
 public import FictionetEngineTcp.Groups.host_World
 public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.host_DropReason
@@ -33,44 +34,54 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, B, W, N, M, H, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::quiet]:
+/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, B, R, V, W, N, M, H, SENT, IPQ, USERQ, DEFER>}::quiet]:
     Source: 'engines/tcp/src/host/mod.rs' -/
 def host.Tcp.quiet
-  {P : Type _} {B : Type _} {W : Type _} {N : Std.Usize} {M : Std.Usize} {H :
-  Std.Usize} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS : Std.Usize}
-  {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize} {USERQ :
-  Std.Usize} {DEFER : Std.Usize} (fictionet_coreendpointsIpInst :
-  fictionet_core.endpoints.Ip P) (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
-  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
-  B) (WorldInst : host.World W B)
-  (self : host.Tcp P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
-  DEFER) (now : fictionet_core.Time) :
+  {P : Type _} {B : Type _} {R : Type _} {V : Type _} {W : Type _} {N :
+  Std.Usize} {M : Std.Usize} {H : Std.Usize} {SENT : Std.Usize} {IPQ :
+  Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
+  (fictionet_coreendpointsIpInst : fictionet_core.endpoints.Ip P)
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (corecloneCloneInst : core.clone.Clone B) (coreconvertAsRefRSliceU8Inst :
+  core.convert.AsRef R (Slice Std.U8)) (coreconvertAsMutRSliceU8Inst :
+  core.convert.AsMut R (Slice Std.U8)) (coreconvertAsRefVSliceU64Inst :
+  core.convert.AsRef V (Slice Std.U64)) (coreconvertAsMutVSliceU64Inst :
+  core.convert.AsMut V (Slice Std.U64)) (WorldInst : host.World W B)
+  (MemoryInst : host.Memory W R V)
+  (self : host.Tcp P B R V W N M H SENT IPQ USERQ DEFER)
+  (now : fictionet_core.Time) :
   Result Bool
   := do
   match self.quiet_until with
   | none => ok false
   | some «until» => ok (now < «until»)
 
-/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, B, W, N, M, H, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::receive]:
+/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, B, R, V, W, N, M, H, SENT, IPQ, USERQ, DEFER>}::receive]:
     Source: 'engines/tcp/src/host/mod.rs' -/
 def host.Tcp.receive
-  {P : Type _} {B : Type _} {W : Type _} {N : Std.Usize} {M : Std.Usize} {H :
-  Std.Usize} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS : Std.Usize}
-  {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize} {USERQ :
-  Std.Usize} {DEFER : Std.Usize} (fictionet_coreendpointsIpInst :
-  fictionet_core.endpoints.Ip P) (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
-  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
-  B) (WorldInst : host.World W B)
-  (self : host.Tcp P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
-  DEFER) (now : fictionet_core.Time) (incoming : host.Incoming B) :
-  Result (host.Tcp P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
-    DEFER)
+  {P : Type _} {B : Type _} {R : Type _} {V : Type _} {W : Type _} {N :
+  Std.Usize} {M : Std.Usize} {H : Std.Usize} {SENT : Std.Usize} {IPQ :
+  Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
+  (fictionet_coreendpointsIpInst : fictionet_core.endpoints.Ip P)
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (corecloneCloneInst : core.clone.Clone B) (coreconvertAsRefRSliceU8Inst :
+  core.convert.AsRef R (Slice Std.U8)) (coreconvertAsMutRSliceU8Inst :
+  core.convert.AsMut R (Slice Std.U8)) (coreconvertAsRefVSliceU64Inst :
+  core.convert.AsRef V (Slice Std.U64)) (coreconvertAsMutVSliceU64Inst :
+  core.convert.AsMut V (Slice Std.U64)) (WorldInst : host.World W B)
+  (MemoryInst : host.Memory W R V)
+  (self : host.Tcp P B R V W N M H SENT IPQ USERQ DEFER)
+  (now : fictionet_core.Time) (incoming : host.Incoming B) :
+  Result (host.Tcp P B R V W N M H SENT IPQ USERQ DEFER)
   := do
   let b ←
     host.Tcp.quiet fictionet_coreendpointsIpInst coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst WorldInst self now
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst
+      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst WorldInst
+      MemoryInst self now
   if b
   then ok self
   else
@@ -90,43 +101,62 @@ def host.Tcp.receive
         let (o, self1) ←
           host.Tcp.find fictionet_coreendpointsIpInst
             coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-            corecloneCloneInst WorldInst self pair
+            corecloneCloneInst coreconvertAsRefRSliceU8Inst
+            coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
+            coreconvertAsMutVSliceU64Inst WorldInst MemoryInst self pair
         match o with
         | none =>
           let o1 ←
             host.Tcp.listener_for fictionet_coreendpointsIpInst
               coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-              corecloneCloneInst WorldInst self1 incoming.destination
-              incoming.destination_port
+              corecloneCloneInst coreconvertAsRefRSliceU8Inst
+              coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
+              coreconvertAsMutVSliceU64Inst WorldInst MemoryInst self1
+              incoming.destination incoming.destination_port
           match o1 with
           | none =>
             host.Tcp.closed fictionet_coreendpointsIpInst
               coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-              corecloneCloneInst WorldInst self1 { incoming with arrival := a }
+              corecloneCloneInst coreconvertAsRefRSliceU8Inst
+              coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
+              coreconvertAsMutVSliceU64Inst WorldInst MemoryInst self1
+              { incoming with arrival := a }
           | some «at» =>
             host.Tcp.listen_segment fictionet_coreendpointsIpInst
               coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-              corecloneCloneInst WorldInst self1 now «at»
-              { incoming with arrival := a }
+              corecloneCloneInst coreconvertAsRefRSliceU8Inst
+              coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
+              coreconvertAsMutVSliceU64Inst WorldInst MemoryInst self1 now
+              «at» { incoming with arrival := a }
         | some «at» =>
           let (b4, self2) ←
             host.Tcp.below fictionet_coreendpointsIpInst
               coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-              corecloneCloneInst WorldInst self1 «at» now
-              (types.Below.Segment a)
+              corecloneCloneInst coreconvertAsRefRSliceU8Inst
+              coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
+              coreconvertAsMutVSliceU64Inst WorldInst MemoryInst self1 «at»
+              now (types.Below.Segment a)
           if b4
           then ok self2
           else
             host.Tcp.drop fictionet_coreendpointsIpInst
               coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-              corecloneCloneInst WorldInst self2 host.DropReason.Full
+              corecloneCloneInst coreconvertAsRefRSliceU8Inst
+              coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
+              coreconvertAsMutVSliceU64Inst WorldInst MemoryInst self2
+              host.DropReason.Full
       else
         host.Tcp.drop fictionet_coreendpointsIpInst
           coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-          corecloneCloneInst WorldInst self host.DropReason.Invalid
+          corecloneCloneInst coreconvertAsRefRSliceU8Inst
+          coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
+          coreconvertAsMutVSliceU64Inst WorldInst MemoryInst self
+          host.DropReason.Invalid
     else
       host.Tcp.drop fictionet_coreendpointsIpInst coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst WorldInst self
-        host.DropReason.NotLocal
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst
+        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst WorldInst
+        MemoryInst self host.DropReason.NotLocal
 
 end fictionet_engine_tcp

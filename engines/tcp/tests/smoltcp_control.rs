@@ -36,26 +36,28 @@ fn stream(packets: &[Segment<Buf>], start: u32, ack: u32, expected: &[u8]) {
     assert_eq!(bytes, expected);
 }
 
-fn listening(config: Config) -> Host {
+fn listening(config: impl Into<Setup>) -> Host {
     let mut h = Host::new(config, ISS);
-    assert!(h.command(Command::PassiveOpen));
+    assert!(h.command(h.passive_open()));
     assert_eq!(h.tcp.state(), State::Listen);
     h.sent();
     h
 }
 
-fn syn_sent(config: Config) -> Host {
+fn syn_sent(config: impl Into<Setup>) -> Host {
+    let config: Setup = config.into();
     let mut h = Host::new(config, ISS);
-    assert!(h.command(Command::ActiveOpen {
-        broadcast_remote: false
-    }));
+    assert!(h.command(h.active_open()));
     assert_eq!(h.tcp.state(), State::SynSent);
     let syn = packet(&mut h, flags::SYN, ISS, 0);
-    assert_eq!(syn.options.window_scale.is_some(), config.scale_enabled);
+    assert_eq!(
+        syn.options.window_scale.is_some(),
+        config.config.scale_enabled
+    );
     h
 }
 
-fn syn_received(config: Config) -> Host {
+fn syn_received(config: impl Into<Setup>) -> Host {
     let mut h = listening(config);
     assert!(h.arrive(segment(PEER, 0, flags::SYN, 65535, &[])));
     assert_eq!(h.tcp.state(), State::SynReceived);
@@ -63,11 +65,11 @@ fn syn_received(config: Config) -> Host {
     h
 }
 
-fn established(config: Config) -> Host {
+fn established(config: impl Into<Setup>) -> Host {
     active(config, ISS, PEER, Options::absent()).host
 }
 
-fn fin_wait_one(config: Config) -> Host {
+fn fin_wait_one(config: impl Into<Setup>) -> Host {
     let mut h = established(config);
     assert!(h.command(Command::Close));
     assert_eq!(h.tcp.state(), State::FinWaitOne);
@@ -75,7 +77,7 @@ fn fin_wait_one(config: Config) -> Host {
     h
 }
 
-fn fin_wait_two(config: Config) -> Host {
+fn fin_wait_two(config: impl Into<Setup>) -> Host {
     let mut h = fin_wait_one(config);
     assert!(h.arrive(segment(PEER + 1, ISS + 2, flags::ACK, 65535, &[])));
     assert_eq!(h.tcp.state(), State::FinWaitTwo);
@@ -211,13 +213,13 @@ fn listen_sanity() {
 #[test]
 fn listen_twice() {
     let mut h = listening(plain());
-    assert!(h.command(Command::PassiveOpen));
+    assert!(h.command(h.passive_open()));
     assert_eq!(h.tcp.state(), State::Listen);
     h.sent();
     assert!(h.arrive(segment(PEER, 0, flags::SYN, 65535, &[])));
     packet(&mut h, flags::SYN | flags::ACK, ISS, PEER + 1);
     h.told();
-    assert!(h.command(Command::PassiveOpen));
+    assert!(h.command(h.passive_open()));
     assert_eq!(h.tcp.state(), State::SynReceived);
     assert!(h.was_told(|n| matches!(n, Notice::Error(Error::Exists))));
 }
@@ -361,9 +363,7 @@ fn connect() {
 fn connect_twice() {
     let mut h = syn_sent(plain());
     h.told();
-    assert!(h.command(Command::ActiveOpen {
-        broadcast_remote: false
-    }));
+    assert!(h.command(h.active_open()));
     assert_eq!(h.tcp.state(), State::SynSent);
     h.sent();
     assert!(h.was_told(|n| matches!(n, Notice::Error(Error::Exists))));
@@ -552,9 +552,7 @@ fn established_rst_bad_seq() {
 /// smoltcp `test_bad_seq_rst_dropped_silently`; RFC 5961 section 3.2.
 #[test]
 fn bad_seq_rst_dropped_silently() {
-    let mut config = plain();
-    config.receive_capacity = 64;
-    let mut h = established(config);
+    let mut h = established(with_receive(plain(), 64));
     for bytes in [&b""[..], &b"abcdef"[..]] {
         assert!(h.arrive(segment(
             PEER + 257,
@@ -744,9 +742,7 @@ fn time_wait_timeout() {
 /// smoltcp `test_time_wait_no_window_update`; RFC 9293 section 3.10.7.4.
 #[test]
 fn time_wait_no_window_update() {
-    let mut config = plain();
-    config.receive_capacity = 8;
-    let mut h = fin_wait_two(config);
+    let mut h = fin_wait_two(with_receive(plain(), 8));
     assert!(h.arrive(segment(
         PEER + 1,
         ISS + 2,
@@ -1545,9 +1541,7 @@ fn syn_sent_sack_option() {
             ..plain()
         };
         let mut h = Host::new(config, ISS);
-        assert!(h.command(Command::ActiveOpen {
-            broadcast_remote: false
-        }));
+        assert!(h.command(h.active_open()));
         assert!(packet(&mut h, flags::SYN, ISS, 0).options.sack_permitted);
         let mut reply = segment(PEER, ISS + 1, flags::SYN | flags::ACK, 65535, &[]);
         reply.options.sack_permitted = offered;
@@ -1573,22 +1567,22 @@ fn syn_sent_sack_option() {
 
 fn syn_window_buffers(passive_open: bool) {
     for capacity in [64, 128, 1024, 65535, 65536] {
-        let config = Config {
-            receive_capacity: capacity,
-            scale_enabled: true,
-            offered_scale: 1,
-            ..plain()
-        };
+        let config = with_receive(
+            Config {
+                scale_enabled: true,
+                offered_scale: 1,
+                ..plain()
+            },
+            capacity as usize,
+        );
         let mut h = Host::new(config, ISS);
         if passive_open {
-            assert!(h.command(Command::PassiveOpen));
+            assert!(h.command(h.passive_open()));
             let mut syn = segment(PEER, 0, flags::SYN, 12345, &[]);
             syn.options.window_scale = Some(2);
             assert!(h.arrive(syn));
         } else {
-            assert!(h.command(Command::ActiveOpen {
-                broadcast_remote: false
-            }));
+            assert!(h.command(h.active_open()));
         }
         let syn = h.sent();
         let syn = syn.iter().find(|p| has(p, flags::SYN)).expect("SYN sent");
@@ -1685,10 +1679,8 @@ fn listen() {
 fn three_way_handshake() {
     let mut a = Host::new(plain(), ISS);
     let mut b = Host::new(plain(), PEER);
-    assert!(b.command(Command::PassiveOpen));
-    assert!(a.command(Command::ActiveOpen {
-        broadcast_remote: false
-    }));
+    assert!(b.command(b.passive_open()));
+    assert!(a.command(a.active_open()));
     for p in a.sent() {
         assert!(b.arrive(p));
     }
@@ -1762,9 +1754,7 @@ fn mutual_close_with_data_2() {
 #[test]
 fn set_hop_limit() {
     let mut h = Host::new(Config { ttl: 42, ..plain() }, ISS);
-    assert!(h.command(Command::ActiveOpen {
-        broadcast_remote: false
-    }));
+    assert!(h.command(h.active_open()));
     let syn = h.outgoing();
     assert!(
         syn.iter()
@@ -1779,9 +1769,7 @@ fn set_hop_limit() {
     assert!(h.command(Command::Abort));
     h.outgoing();
     assert_eq!(h.tcp.state(), State::Closed);
-    assert!(h.command(Command::ActiveOpen {
-        broadcast_remote: false
-    }));
+    assert!(h.command(h.active_open()));
     let reopened = h.outgoing();
     assert!(reopened.iter().any(|p| has(&p.segment, flags::SYN)));
     assert!(reopened.iter().all(|p| p.ttl == 51));
@@ -1802,16 +1790,14 @@ fn timestamps_disabled(passive_open: bool, local: bool, remote: bool) {
     };
     let mut h = Host::new(config, ISS);
     if passive_open {
-        assert!(h.command(Command::PassiveOpen));
+        assert!(h.command(h.passive_open()));
         let mut syn = segment(PEER, 0, flags::SYN, 65535, &[]);
         syn.options = options;
         assert!(h.arrive(syn));
         assert!(h.sent().iter().all(|p| p.options.timestamps.is_none()));
         assert!(h.arrive(segment(PEER + 1, ISS + 1, flags::ACK, 65535, &[])));
     } else {
-        assert!(h.command(Command::ActiveOpen {
-            broadcast_remote: false
-        }));
+        assert!(h.command(h.active_open()));
         assert!(
             h.sent()
                 .iter()
@@ -1885,9 +1871,7 @@ fn rtt_estimator() {
             },
             ISS,
         );
-        assert!(h.command(Command::ActiveOpen {
-            broadcast_remote: false
-        }));
+        assert!(h.command(h.active_open()));
         h.sent();
         h.advance(sample);
         assert!(h.arrive(segment(PEER, ISS + 1, flags::SYN | flags::ACK, 65535, &[])));
@@ -1935,11 +1919,13 @@ fn rtt_estimator() {
 /// challenge ACKs obey the configured quota (RFC 5961 sections 4.2 and 7).
 #[test]
 fn bad_seq_syn_with_data_rate_limited() {
-    let mut h = established(Config {
-        receive_capacity: 64,
-        challenge_limit: 1,
-        ..plain()
-    });
+    let mut h = established(with_receive(
+        Config {
+            challenge_limit: 1,
+            ..plain()
+        },
+        64,
+    ));
     let syn = segment(
         PEER + 257,
         ISS + 1,
@@ -1972,6 +1958,8 @@ fn syn_paused_ack() {
     assert!(h.command(Command::Request {
         syn: arrival(segment(PEER, 0, flags::SYN, 65535, &[]), false),
         wait: 1000,
+        receive: vec![0; 65535],
+        send: vec![0; 65535],
     }));
     assert_eq!(h.tcp.state(), State::Pending);
     assert!(h.was_told(|n| matches!(n, Notice::Request)));

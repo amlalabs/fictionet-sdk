@@ -189,12 +189,12 @@ impl fmt::Display for Case {
 }
 
 fn main() {
-    // The engine owns a gather ring, receive ring, receive bitmap and SACK
-    // bitmap. Include application TX backing too, even though ranges can
-    // borrow it. Queue and connection descriptors are already in size_of.
+    // The engine's object and its two bitmaps, and the receive and send
+    // buffers its open hands over. Queue and connection descriptors are
+    // already in size_of.
     println!(
-        "connection bytes: fictionet {} = object {} + gather {} + receive 65536 + receive bitmap 8192 + SACK bitmap 8320 + application TX {}; smoltcp {} = object {} + RX {} + TX {}. Allocator headers, shared interface, wire queues and test output excluded.",
-        size_of::<Engine>() + CAPACITY * 2 + 65536 + 8192 + 8320,
+        "connection bytes: fictionet {} = object {} + receive {} + send {} + receive bitmap 8192 + SACK bitmap 8320; smoltcp {} = object {} + RX {} + TX {}. Allocator headers, shared interface, wire queues and test output excluded.",
+        size_of::<Engine>() + CAPACITY * 2 + 8192 + 8320,
         size_of::<Engine>(),
         CAPACITY,
         CAPACITY,
@@ -272,7 +272,22 @@ impl Services<Buf> for World {
         0
     }
 }
-type Engine = TcpConnection<Buf, World, 64, 256, 1040, 65536, 1024, 128, 64, 128>;
+/// The receive and send buffers an open hands over, and the bitmap words.
+type Bytes = Box<[u8]>;
+type Words = Box<[u64]>;
+type Engine = TcpConnection<Buf, World, Bytes, Words, 256, 128, 64, 128>;
+
+/// An engine with bitmaps for 65536 octets received and 66558 sent.
+fn engine(config: Config, world: World) -> Box<Engine> {
+    let held = vec![0u64; 1024].into_boxed_slice();
+    let board = vec![0u64; 1040].into_boxed_slice();
+    Box::new(Engine::new(config, world, held, board).unwrap())
+}
+
+/// A buffer of `CAPACITY` octets for an open.
+fn buffer() -> Bytes {
+    vec![0u8; CAPACITY].into_boxed_slice()
+}
 struct Feed<T>(Option<T>);
 impl<T> Source<T> for Feed<T> {
     fn next(&mut self) -> Option<T> {
@@ -621,6 +636,9 @@ struct Ours<const E: bool = false> {
     received: Vec<u8>,
     /// The arrivals of one step, reused (allocated in setup).
     batch: VecDeque<Up<Below<Buf>>>,
+    /// The four buffers the opens hand over, allocated in setup as
+    /// smoltcp's socket buffers are.
+    buffers: Vec<Bytes>,
 }
 
 /// An arrival as the link hands it to the engine.
@@ -705,9 +723,9 @@ fn in_engine<const E: bool, R>(call: impl FnOnce() -> R) -> R {
 }
 
 impl<const E: bool> Ours<E> {
-    fn command(engine: &mut Engine, now: u64, command: Command<Buf>) {
+    fn command(engine: &mut Engine, now: u64, command: Command<Buf, Bytes>) {
         let mut feed = Feed(Some(Down(command)));
-        in_engine::<E, _>(|| SM::<Down<Command<Buf>>>::step(engine, Time(now), &mut feed));
+        in_engine::<E, _>(|| SM::<Down<Command<Buf, Bytes>>>::step(engine, Time(now), &mut feed));
         assert!(feed.0.is_none());
     }
     /// Steps the engine again at once while it says work waits now
@@ -738,7 +756,9 @@ impl<const E: bool> Ours<E> {
                 link.push(encode(p.segment, client));
             }
         }
-        while let Some(Up(notice)) = in_engine::<E, _>(|| Source::<Up<Notice<Buf>>>::next(engine)) {
+        while let Some(Up(notice)) =
+            in_engine::<E, _>(|| Source::<Up<Notice<Buf, Bytes>>>::next(engine))
+        {
             match notice {
                 Notice::Data(bytes) => {
                     assert!(!client);
@@ -757,8 +777,6 @@ impl<const E: bool> Pair for Ours<E> {
             nagle: false,
             timestamps_enabled: false,
             offered_scale: 0,
-            send_capacity: CAPACITY as u64,
-            receive_capacity: CAPACITY as u64,
             ecn_enabled: false,
             // RFC 5961 section 5.2 (RFC 9293 MAY-12), which the OldAck row
             // times (smoltcp has no such check; that row runs on Fictionet alone).
@@ -766,23 +784,28 @@ impl<const E: bool> Pair for Ours<E> {
             ..Config::default()
         };
         Self {
-            a: Box::new(Engine::new(config, World(1000)).unwrap()),
-            b: Box::new(Engine::new(config, World(2_000_000)).unwrap()),
+            a: engine(config, World(1000)),
+            b: engine(config, World(2_000_000)),
             now: 0,
             link: Link::new(),
             received: Vec::with_capacity(capacity),
             batch: VecDeque::with_capacity(128),
+            buffers: vec![buffer(), buffer(), buffer(), buffer()],
         }
     }
     fn open(&mut self) {
-        Self::command(&mut self.b, self.now, Command::PassiveOpen);
-        Self::command(
-            &mut self.a,
-            self.now,
-            Command::ActiveOpen {
-                broadcast_remote: false,
-            },
-        );
+        let mut take = || self.buffers.pop().expect("a buffer for each open");
+        let passive = Command::PassiveOpen {
+            receive: take(),
+            send: take(),
+        };
+        let active = Command::ActiveOpen {
+            broadcast_remote: false,
+            receive: take(),
+            send: take(),
+        };
+        Self::command(&mut self.b, self.now, passive);
+        Self::command(&mut self.a, self.now, active);
     }
     fn established(&self) -> bool {
         self.a.state() == State::Established && self.b.state() == State::Established
@@ -1337,7 +1360,7 @@ fn prepare_control(case: Control) -> ControlInput {
                 packets += 1;
             }
         }
-        while let Some(Up(notice)) = Source::<Up<Notice<Buf>>>::next(&mut *p.a) {
+        while let Some(Up(notice)) = Source::<Up<Notice<Buf, Bytes>>>::next(&mut *p.a) {
             assert!(!matches!(notice, Notice::Error(_)));
         }
     }
@@ -1351,7 +1374,7 @@ fn prepare_control(case: Control) -> ControlInput {
     }
     assert_eq!(p.a.unsent(), u64::from(case.data));
     while let Some(Down(_)) = Source::<Down<IpOutput<Buf>>>::next(&mut *p.a) {}
-    while let Some(Up(notice)) = Source::<Up<Notice<Buf>>>::next(&mut *p.a) {
+    while let Some(Up(notice)) = Source::<Up<Notice<Buf, Bytes>>>::next(&mut *p.a) {
         assert!(!matches!(notice, Notice::Error(_)));
     }
     ControlInput {
@@ -1371,7 +1394,7 @@ fn exercise_control(input: &mut ControlInput, case: Control) {
             packets += 1;
         }
     }
-    while let Some(Up(notice)) = Source::<Up<Notice<Buf>>>::next(&mut *input.engine) {
+    while let Some(Up(notice)) = Source::<Up<Notice<Buf, Bytes>>>::next(&mut *input.engine) {
         assert!(!matches!(notice, Notice::Error(_)));
     }
     assert_eq!(packets, usize::from(case.data));

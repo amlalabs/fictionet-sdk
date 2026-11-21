@@ -5,7 +5,6 @@ public import FictionetEngineTcp.Groups.control_min64
 public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.receive_Window
-public import FictionetEngineTcp.Groups.receive_Window_next
 public import FictionetEngineTcp.Groups.types_Payload_bytes
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -24,66 +23,82 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::receive::{fictionet_engine_tcp::receive::Window<N, WORDS>}::append]:
+/-- [fictionet_engine_tcp::receive::{fictionet_engine_tcp::receive::Window<R, V>}::append]:
     Source: 'engines/tcp/src/receive.rs'
     Visibility: public -/
 def receive.Window.append
-  {N : Std.Usize} {WORDS : Std.Usize} (self : receive.Window N WORDS)
-  (data : Slice Std.U8) («from» : Std.Usize) (count : Std.U64) :
-  Result (receive.Window N WORDS)
+  {R : Type _} {V : Type _} (coreconvertAsRefRSliceU8Inst : core.convert.AsRef
+  R (Slice Std.U8)) (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice
+  Std.U8)) (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice
+  Std.U64)) (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice
+  Std.U64)) (self : receive.Window R V) (data : Slice Std.U8)
+  («from» : Std.Usize) (count : Std.U64) :
+  Result (receive.Window R V)
   := do
-  let i ← receive.Window.next self
-  let i1 ← lift (UScalar.cast .U64 N)
-  let i2 ← i % i1
-  let slot ← lift (UScalar.cast .Usize i2)
-  let total ← lift (UScalar.cast .Usize count)
-  let room ← N - slot
-  let first ← if total < room
-                then ok total
-                else ok room
-  let i3 ← slot + first
-  let (s, index_mut_back) ←
-    alloc.vec.Vec.index_mut (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)
-      self.bytes { start := slot, «end» := i3 }
-  let i4 ← «from» + first
-  let s1 ←
-    core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
-      Std.U8) data { start := «from», «end» := i4 }
-  let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
-  let v ←
-    if first < total
-    then
-      do
-      let rest ← total - first
-      let v1 := index_mut_back s2
-      let (s3, index_mut_back1) ←
-        alloc.vec.Vec.index_mut (core.slice.index.SliceIndexRangeUsizeSlice
-          Std.U8) v1 { start := 0#usize, «end» := rest }
-      let i5 ← «from» + total
-      let s4 ←
+  if self.size = 0#u64
+  then ok self
+  else
+    match self.bytes with
+    | none => ok self
+    | some buffer =>
+      let (bytes, as_mut_back) ← coreconvertAsMutRSliceU8Inst.as_mut buffer
+      let size ← lift (UScalar.cast .Usize self.size)
+      let i ← self.start + self.ready
+      let i1 ← i % self.size
+      let slot ← lift (UScalar.cast .Usize i1)
+      let total ← lift (UScalar.cast .Usize count)
+      let room ← size - slot
+      let first ← if total < room
+                    then ok total
+                    else ok room
+      let i2 ← slot + first
+      let (s, index_mut_back) ←
+        core.slice.index.Slice.index_mut
+          (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) bytes
+          { start := slot, «end» := i2 }
+      let i3 ← «from» + first
+      let s1 ←
         core.slice.index.Slice.index
           (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) data
-          { start := i4, «end» := i5 }
-      let s5 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 s4
-      ok (index_mut_back1 s5)
-    else ok (index_mut_back s2)
-  let i5 ← self.ready + count
-  ok { self with bytes := v, ready := i5 }
+          { start := «from», «end» := i3 }
+      let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
+      let bytes1 ←
+        if first < total
+        then
+          do
+          let rest ← total - first
+          let bytes2 := index_mut_back s2
+          let (s3, index_mut_back1) ←
+            core.slice.index.Slice.index_mut
+              (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) bytes2
+              { start := 0#usize, «end» := rest }
+          let i4 ← «from» + total
+          let s4 ←
+            core.slice.index.Slice.index
+              (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) data
+              { start := i3, «end» := i4 }
+          let s5 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 s4
+          ok (index_mut_back1 s5)
+        else ok (index_mut_back s2)
+      let i4 ← self.ready + count
+      let buffer1 := as_mut_back bytes1
+      ok { self with bytes := (some buffer1), ready := i4 }
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::append_text]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::append_text]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.append_text
-  {B : Type _} {S : Type _} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS
-  : Std.Usize} {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize}
-  {USERQ : Std.Usize} {DEFER : Std.Usize} (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
-  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
-  B) (typesServicesInst : types.Services S B)
-  (self : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
-  DEFER) (p : types.Segment B) (first : Std.U64) (low : Std.U64)
-  (high : Std.U64) (budget : Std.U64) :
-  Result (Std.U64 × (TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS
-    IPQ USERQ DEFER))
+  {B : Type _} {S : Type _} {R : Type _} {V : Type _} {SENT : Std.Usize} {IPQ :
+  Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (corecloneCloneInst : core.clone.Clone B) (typesServicesInst : types.Services
+  S B) (coreconvertAsRefRSliceU8Inst : core.convert.AsRef R (Slice Std.U8))
+  (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
+  (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
+  (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
+  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) (p : types.Segment B)
+  (first : Std.U64) (low : Std.U64) (high : Std.U64) (budget : Std.U64) :
+  Result (Std.U64 × (TcpConnection B S R V SENT IPQ USERQ DEFER))
   := do
   if low >= high
   then ok (0#u64, self)
@@ -93,7 +108,10 @@ def rules.TcpConnection.append_text
     let skip ← low - first
     let s ← types.Payload.bytes coreconvertAsRefBSliceU8Inst p.payload
     let i1 ← lift (UScalar.cast .Usize skip)
-    let w ← receive.Window.append self.window s i1 count
+    let w ←
+      receive.Window.append coreconvertAsRefRSliceU8Inst
+        coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
+        coreconvertAsMutVSliceU64Inst self.window s i1 count
     ok (count, { self with window := w })
 
 end fictionet_engine_tcp

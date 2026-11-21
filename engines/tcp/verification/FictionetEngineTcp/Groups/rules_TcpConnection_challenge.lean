@@ -18,8 +18,8 @@ public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.types_Payload_len
 public import FictionetEngineTcp.Groups.rules_has
 public import FictionetEngineTcp.Groups.rules_LONG
-public import FictionetEngineTcp.Groups.rules_TcpConnection_emit
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
+public import FictionetEngineTcp.Groups.rules_TcpConnection_emit
 public import FictionetEngineTcp.Groups.rules_TcpConnection_rcv_lift
 public import FictionetEngineTcp.Groups.rules_TcpConnection_enter_time_wait
 public import FictionetEngineTcp.Groups.types_Options_Insts_CoreCloneClone_clone
@@ -46,19 +46,20 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::challenge]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::challenge]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.challenge
-  {B : Type _} {S : Type _} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS
-  : Std.Usize} {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize}
-  {USERQ : Std.Usize} {DEFER : Std.Usize} (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
-  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
-  B) (typesServicesInst : types.Services S B)
-  (self : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
-  DEFER) :
-  Result (TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
-    DEFER)
+  {B : Type _} {S : Type _} {R : Type _} {V : Type _} {SENT : Std.Usize} {IPQ :
+  Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (corecloneCloneInst : core.clone.Clone B) (typesServicesInst : types.Services
+  S B) (coreconvertAsRefRSliceU8Inst : core.convert.AsRef R (Slice Std.U8))
+  (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
+  (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
+  (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
+  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) :
+  Result (TcpConnection B S R V SENT IPQ USERQ DEFER)
   := do
   let i ← control.sub0 self.tcb.now self.tcb.challenge_start
   let start ←
@@ -76,6 +77,8 @@ def rules.TcpConnection.challenge
     let i1 ← count + 1#u64
     rules.TcpConnection.emit_acknowledgment coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
       {
         self
           with
@@ -92,42 +95,50 @@ def rules.TcpConnection.challenge
             }
       }
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::receive_synchronized]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::receive_synchronized]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.receive_synchronized
-  {B : Type _} {S : Type _} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS
-  : Std.Usize} {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize}
-  {USERQ : Std.Usize} {DEFER : Std.Usize} (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
-  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
-  B) (typesServicesInst : types.Services S B)
-  (self : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
-  DEFER) (p : types.Segment B) (ce : Bool) :
-  Result (Bool × (TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ
-    USERQ DEFER))
+  {B : Type _} {S : Type _} {R : Type _} {V : Type _} {SENT : Std.Usize} {IPQ :
+  Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (corecloneCloneInst : core.clone.Clone B) (typesServicesInst : types.Services
+  S B) (coreconvertAsRefRSliceU8Inst : core.convert.AsRef R (Slice Std.U8))
+  (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
+  (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
+  (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
+  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) (p : types.Segment B)
+  (ce : Bool) :
+  Result (Bool × (TcpConnection B S R V SENT IPQ USERQ DEFER))
   := do
   let b ←
     rules.TcpConnection.missing_timestamp coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self p
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self p
   if b
   then ok (false, self)
   else
     let b1 ←
       rules.TcpConnection.paws_reject coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self
-        p
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self p
     if b1
     then
       let self1 ←
         rules.TcpConnection.emit_acknowledgment coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-          self
+          coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+          coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
       ok (false, self1)
     else
       let position ←
         rules.TcpConnection.rcv_lift coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-          self p.seq
+          coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+          coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
+          p.seq
       let rst ← rules.has p.flags fictionet_proto_tcp.tcp.flags.RST
       let syn ← rules.has p.flags fictionet_proto_tcp.tcp.flags.SYN
       let fin ← rules.has p.flags fictionet_proto_tcp.tcp.flags.FIN
@@ -138,7 +149,8 @@ def rules.TcpConnection.receive_synchronized
           let self1 ←
             rules.TcpConnection.receive_reset coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-              self
+              coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+              coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
           ok (false, self1)
         else
           let b2 ←
@@ -148,7 +160,9 @@ def rules.TcpConnection.receive_synchronized
             let self1 ←
               rules.TcpConnection.challenge coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                typesServicesInst self
+                typesServicesInst coreconvertAsRefRSliceU8Inst
+                coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
+                coreconvertAsMutVSliceU64Inst self
             ok (false, self1)
           else ok (false, self)
       else
@@ -160,7 +174,8 @@ def rules.TcpConnection.receive_synchronized
           let self1 ←
             rules.TcpConnection.challenge coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-              self
+              coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+              coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
           ok (false, self1)
         else
           let b3 ←
@@ -173,21 +188,30 @@ def rules.TcpConnection.receive_synchronized
             let self1 ←
               rules.TcpConnection.update_recent coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                typesServicesInst self p
+                typesServicesInst coreconvertAsRefRSliceU8Inst
+                coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
+                coreconvertAsMutVSliceU64Inst self p
             let self2 ←
               rules.TcpConnection.enter_time_wait coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                typesServicesInst self1
+                typesServicesInst coreconvertAsRefRSliceU8Inst
+                coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
+                coreconvertAsMutVSliceU64Inst self1
             let self3 ←
               rules.TcpConnection.emit_acknowledgment
                 coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-                corecloneCloneInst typesServicesInst self2
+                corecloneCloneInst typesServicesInst
+                coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+                coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
+                self2
             ok (false, self3)
           else
             let acceptable ←
               rules.TcpConnection.acceptable coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                typesServicesInst self p
+                typesServicesInst coreconvertAsRefRSliceU8Inst
+                coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
+                coreconvertAsMutVSliceU64Inst self p
             let b4 ← rules.has p.flags fictionet_proto_tcp.tcp.flags.ACK
             let b5 ← rules.has p.flags fictionet_proto_tcp.tcp.flags.URG
             if (¬ acceptable) && (¬ ((((self.tcb.rcv_window = 0#u64) &&
@@ -196,7 +220,10 @@ def rules.TcpConnection.receive_synchronized
               let self1 ←
                 rules.TcpConnection.emit_acknowledgment
                   coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-                  corecloneCloneInst typesServicesInst self
+                  corecloneCloneInst typesServicesInst
+                  coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+                  coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
+                  self
               ok (false, self1)
             else
               let i2 ← control.Tcb.honored_window self.tcb
@@ -206,13 +233,19 @@ def rules.TcpConnection.receive_synchronized
                 let self1 ←
                   rules.TcpConnection.return_to_listen
                     coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-                    corecloneCloneInst typesServicesInst self
+                    corecloneCloneInst typesServicesInst
+                    coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+                    coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
+                    self
                 ok (false, self1)
               else
                 let self1 ←
                   rules.TcpConnection.update_recent
                     coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-                    corecloneCloneInst typesServicesInst self p
+                    corecloneCloneInst typesServicesInst
+                    coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+                    coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
+                    self p
                 let self2 ←
                   if self.tcb.ecn_active && (¬ syn)
                   then
@@ -259,11 +292,16 @@ def rules.TcpConnection.receive_synchronized
                   let i9 ← control.wire i8
                   rules.TcpConnection.receive_accepted
                     coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-                    corecloneCloneInst typesServicesInst self2
-                    { trimmed with seq := i9, flags := i4, urgent := i7 }
+                    corecloneCloneInst typesServicesInst
+                    coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+                    coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
+                    self2 { trimmed with seq := i9, flags := i4, urgent := i7 }
                 else
                   rules.TcpConnection.receive_accepted
                     coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-                    corecloneCloneInst typesServicesInst self2 p
+                    corecloneCloneInst typesServicesInst
+                    coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+                    coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
+                    self2 p
 
 end fictionet_engine_tcp
