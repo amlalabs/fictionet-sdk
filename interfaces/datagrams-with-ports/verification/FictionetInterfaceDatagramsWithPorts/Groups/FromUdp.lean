@@ -37,7 +37,7 @@ inductive FromUdp (H : Type _) (B : Type _) (M : Type _) where
 | Reply :
   fictionet_interface_datagrams.Reply fictionet_core.net.header.Address →
   FromUdp H B M
-| Held : H → Held B → FromUdp H B M
+| Received : H → Option (Held B) → FromUdp H B M
 | Icmp :
   H →
   ReceivePort →

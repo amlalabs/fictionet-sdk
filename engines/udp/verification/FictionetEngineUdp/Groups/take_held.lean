@@ -2,7 +2,10 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.pool_Id
+public import FictionetCore.Groups.pool_Pool
+public import FictionetEngineUdp.Groups.kept_Facts
 public import FictionetEngineUdp.Groups.kept_Waiting
+public import FictionetEngineUdp.Groups.SourceFrom
 public import FictionetEngineUdp.Groups.Config
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -21,9 +24,32 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_udp
-/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<M, Clause0_Ip, Clause0_Link, Clause0_Packet, Clause0_Rows, Clause0_Entries, Clause0_Reports, Clause0_Sends, Clause0_Index, Clause0_Packets>}::make_ready]:
+/-- [fictionet_engine_udp::take_held]:
     Source: 'engines/udp/src/lib.rs' -/
-def Udp.make_ready
+def take_held
+  {B : Type _} {R : Type _} (fictionet_corepoolPoolRRowIdInst :
+  fictionet_core.pool.Pool R (kept.Row B) fictionet_core.pool.Id) (rows : R)
+  («at» : fictionet_core.pool.Id) :
+  Result (Bool × R)
+  := do
+  let (o, get_mut_back) ←
+    fictionet_corepoolPoolRRowIdInst.get_mut rows «at»
+  match o with
+  | none => let rows1 := get_mut_back none
+            ok (false, rows1)
+  | some row =>
+    match row.first with
+    | none => let rows1 := get_mut_back o
+              ok (false, rows1)
+    | some owed =>
+      let i ← lift (core.convert.num.FromUsizeU16.from owed.facts.length)
+      let i1 ← row.used - i
+      let rows1 := get_mut_back (some { row with used := i1 })
+      ok (true, rows1)
+
+/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<M, Clause0_Ip, Clause0_Link, Clause0_Packet, Clause0_Rows, Clause0_Entries, Clause0_Reports, Clause0_Sends, Clause0_Index, Clause0_Packets>}::receive_request]:
+    Source: 'engines/udp/src/lib.rs' -/
+def Udp.receive_request
   {M : Type _} {Clause0_Ip : Type _} {Clause0_Link : Type _} {Clause0_Packet :
   Type _} {Clause0_Rows : Type _} {Clause0_Entries : Type _} {Clause0_Reports :
   Type _} {Clause0_Sends : Type _} {Clause0_Index : Type _} {Clause0_Packets :
@@ -37,19 +63,11 @@ def Udp.make_ready
     Clause0_Entries Clause0_Reports Clause0_Sends Clause0_Index
     Clause0_Packets)
   := do
-  match self.ready_tail with
-  | none =>
-    ok { self with ready_head := (some «at»), ready_tail := (some «at») }
-  | some last =>
-    let (o, get_mut_back) ←
-      memoryMemoryInst.fictionet_corepoolPoolSelf_RowsRowIdInst.get_mut
-        self.rows last
-    match o with
-    | none =>
-      let t := get_mut_back none
-      ok { self with rows := t, ready_tail := (some «at») }
-    | some row =>
-      let t := get_mut_back (some { row with ready_next := (some «at») })
-      ok { self with rows := t, ready_tail := (some «at») }
+  let (b, t) ←
+    take_held memoryMemoryInst.fictionet_corepoolPoolSelf_RowsRowIdInst
+      self.rows «at»
+  if b
+  then ok { self with rows := t, answer := (some (Answer.Received «at»)) }
+  else ok { self with rows := t, answer := (some (Answer.NoneHeld «at»)) }
 
 end fictionet_engine_udp

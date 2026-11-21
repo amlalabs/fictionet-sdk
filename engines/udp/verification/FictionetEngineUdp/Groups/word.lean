@@ -4,7 +4,6 @@ public import Aeneas
 public import FictionetCore.Groups.net_header_Address
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
 public import FictionetInterfaceDatagrams.Groups.TransportError
-public import FictionetEngineUdp.Groups.kept_Owed
 public import FictionetEngineUdp.Groups.kept_Waiting
 public import FictionetEngineUdp.Groups.Config
 public import FictionetEngineUdp.Groups.DropReason
@@ -82,27 +81,6 @@ def Udp.receive_icmp
             remote_port
         match o1 with
         | none => Udp.drop memoryMemoryInst self DropReason.IcmpNoPort
-        | some «at» =>
-          let (r, t) ←
-            memoryMemoryInst.fictionet_corepoolPoolSelf_ReportsTransportErrorSelf_PacketIcmpMessageIdInst.take
-              self.reports e
-          match r with
-          | core.result.Result.Ok report =>
-            let (o2, self1) ←
-              Udp.push memoryMemoryInst { self with reports := t } «at»
-                (kept.Owed.Icmp report) 0#usize
-            match o2 with
-            | none => ok self1
-            | some o3 =>
-              match o3 with
-              | kept.Owed.Datagram _ _ _ _ _ _ _ _ _ => ok self1
-              | kept.Owed.Icmp report1 =>
-                let (_, t1) ←
-                  memoryMemoryInst.fictionet_corepoolPoolSelf_ReportsTransportErrorSelf_PacketIcmpMessageIdInst.give
-                    self1.reports report1
-                ok { self1 with reports := t1 }
-          | core.result.Result.Err _ =>
-            Udp.drop memoryMemoryInst { self with reports := t }
-              DropReason.Full
+        | some «at» => Udp.report memoryMemoryInst self «at» e
 
 end fictionet_engine_udp

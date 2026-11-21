@@ -2,11 +2,11 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.pool_Id
-public import FictionetEngineUdp.Groups.kept_Owed
+public import FictionetInterfaceDatagrams.Groups.IcmpMessage
+public import FictionetInterfaceDatagrams.Groups.TransportError
+public import FictionetEngineUdp.Groups.kept_Report
 public import FictionetEngineUdp.Groups.kept_Waiting
 public import FictionetEngineUdp.Groups.Config
-public import FictionetEngineUdp.Groups.set_entry_next
-public import FictionetEngineUdp.Groups.Udp_make_ready
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -66,9 +66,9 @@ def Udp.drop
   let a ← Array.update self.drops «at» i1
   ok { self with drops := a }
 
-/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<M, Clause0_Ip, Clause0_Link, Clause0_Packet, Clause0_Rows, Clause0_Entries, Clause0_Reports, Clause0_Sends, Clause0_Index, Clause0_Packets>}::push]:
+/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<M, Clause0_Ip, Clause0_Link, Clause0_Packet, Clause0_Rows, Clause0_Entries, Clause0_Reports, Clause0_Sends, Clause0_Index, Clause0_Packets>}::report]:
     Source: 'engines/udp/src/lib.rs' -/
-def Udp.push
+def Udp.report
   {M : Type _} {Clause0_Ip : Type _} {Clause0_Link : Type _} {Clause0_Packet :
   Type _} {Clause0_Rows : Type _} {Clause0_Entries : Type _} {Clause0_Reports :
   Type _} {Clause0_Sends : Type _} {Clause0_Index : Type _} {Clause0_Packets :
@@ -77,29 +77,71 @@ def Udp.push
   Clause0_Index Clause0_Packets)
   (self : Udp M Clause0_Ip Clause0_Link Clause0_Packet Clause0_Rows
   Clause0_Entries Clause0_Reports Clause0_Sends Clause0_Index Clause0_Packets)
-  («at» : fictionet_core.pool.Id) (owed : kept.Owed Clause0_Packet)
-  (octets : Std.Usize) :
-  Result ((Option (kept.Owed Clause0_Packet)) × (Udp M Clause0_Ip Clause0_Link
-    Clause0_Packet Clause0_Rows Clause0_Entries Clause0_Reports Clause0_Sends
-    Clause0_Index Clause0_Packets))
+  («at» : fictionet_core.pool.Id)
+  (e : fictionet_interface_datagrams.TransportError Clause0_Packet
+  fictionet_interface_datagrams.IcmpMessage) :
+  Result (Udp M Clause0_Ip Clause0_Link Clause0_Packet Clause0_Rows
+    Clause0_Entries Clause0_Reports Clause0_Sends Clause0_Index
+    Clause0_Packets)
   := do
-  let (r, t, t1) ←
-    enqueue memoryMemoryInst.fictionet_corepoolPoolSelf_RowsRowIdInst
-      memoryMemoryInst.fictionet_corepoolPoolSelf_EntriesEntryIdInst 
-      self.rows self.entries self.config «at» owed octets
-  match r with
-  | core.result.Result.Ok was_empty =>
-    if was_empty
+  let (o, get_mut_back) ←
+    memoryMemoryInst.fictionet_corepoolPoolSelf_RowsRowIdInst.get_mut 
+      self.rows «at»
+  match o with
+  | none =>
+    let t := get_mut_back none
+    Udp.drop memoryMemoryInst { self with rows := t } DropReason.Full
+  | some row =>
+    if row.reports >= self.config.report_capacity
     then
-      let self1 ←
-        Udp.make_ready memoryMemoryInst { self with rows := t, entries := t1 }
-          «at»
-      ok (none, self1)
-    else ok (none, { self with rows := t, entries := t1 })
-  | core.result.Result.Err owed1 =>
-    let self1 ←
-      Udp.drop memoryMemoryInst { self with rows := t, entries := t1 }
-        DropReason.Full
-    ok (some owed1, self1)
+      let t := get_mut_back o
+      Udp.drop memoryMemoryInst { self with rows := t } DropReason.Full
+    else
+      let (r, t) ←
+        memoryMemoryInst.fictionet_corepoolPoolSelf_ReportsReportIdInst.take
+          self.reports ({ e, row := «at», port := row.port, next := none } :
+          kept.Report Clause0_Packet)
+      match r with
+      | core.result.Result.Ok report =>
+        let i ← row.reports + 1#usize
+        match self.reports_tail with
+        | none =>
+          let t1 := get_mut_back (some { row with reports := i })
+          ok
+            {
+              self
+                with
+                rows := t1,
+                reports := t,
+                reports_head := (some report),
+                reports_tail := (some report)
+            }
+        | some last =>
+          let (o1, get_mut_back1) ←
+            memoryMemoryInst.fictionet_corepoolPoolSelf_ReportsReportIdInst.get_mut
+              t last
+          match o1 with
+          | none =>
+            let t1 := get_mut_back (some { row with reports := i })
+            let t2 := get_mut_back1 none
+            ok
+              {
+                self
+                  with
+                  rows := t1, reports := t2, reports_tail := (some report)
+              }
+          | some r1 =>
+            let t1 := get_mut_back (some { row with reports := i })
+            let t2 := get_mut_back1 (some { r1 with next := (some report) })
+            ok
+              {
+                self
+                  with
+                  rows := t1, reports := t2, reports_tail := (some report)
+              }
+      | core.result.Result.Err _ =>
+        let t1 := get_mut_back o
+        Udp.drop memoryMemoryInst { self with rows := t1, reports := t }
+          DropReason.Full
 
 end fictionet_engine_udp

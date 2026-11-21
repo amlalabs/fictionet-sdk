@@ -3,8 +3,10 @@ module
 public import Aeneas
 public import FictionetCore.Groups.pool_Id
 public import FictionetCore.Groups.pool_Pool
-public import FictionetEngineUdp.Groups.kept_Owed
+public import FictionetEngineUdp.Groups.kept_Facts
+public import FictionetEngineUdp.Groups.kept_Waiting
 public import FictionetEngineUdp.Groups.Config
+public import FictionetEngineUdp.Groups.DropReason
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -37,164 +39,70 @@ def set_entry_next
   | none => ok (get_mut_back none)
   | some e => ok (get_mut_back (some { e with next }))
 
-/-- [fictionet_engine_udp::enqueue]:
+/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<M, Clause0_Ip, Clause0_Link, Clause0_Packet, Clause0_Rows, Clause0_Entries, Clause0_Reports, Clause0_Sends, Clause0_Index, Clause0_Packets>}::push]:
     Source: 'engines/udp/src/lib.rs' -/
-def enqueue
-  {B : Type _} {R : Type _} {D : Type _} (fictionet_corepoolPoolRRowIdInst :
-  fictionet_core.pool.Pool R (kept.Row B) fictionet_core.pool.Id)
-  (fictionet_corepoolPoolDEntryIdInst : fictionet_core.pool.Pool D (kept.Entry
-  B) fictionet_core.pool.Id) (rows : R) (entries : D) (config : Config)
-  («at» : fictionet_core.pool.Id) (owed : kept.Owed B) (octets : Std.Usize) :
-  Result ((core.result.Result Bool (kept.Owed B)) × R × D)
+def Udp.push
+  {M : Type _} {Clause0_Ip : Type _} {Clause0_Link : Type _} {Clause0_Packet :
+  Type _} {Clause0_Rows : Type _} {Clause0_Entries : Type _} {Clause0_Reports :
+  Type _} {Clause0_Sends : Type _} {Clause0_Index : Type _} {Clause0_Packets :
+  Type _} (memoryMemoryInst : memory.Memory M Clause0_Ip Clause0_Link
+  Clause0_Packet Clause0_Rows Clause0_Entries Clause0_Reports Clause0_Sends
+  Clause0_Index Clause0_Packets)
+  (self : Udp M Clause0_Ip Clause0_Link Clause0_Packet Clause0_Rows
+  Clause0_Entries Clause0_Reports Clause0_Sends Clause0_Index Clause0_Packets)
+  («at» : fictionet_core.pool.Id) (data : Clause0_Packet)
+  (options : Clause0_Packet) (facts : kept.Facts) (octets : Std.Usize) :
+  Result (Udp M Clause0_Ip Clause0_Link Clause0_Packet Clause0_Rows
+    Clause0_Entries Clause0_Reports Clause0_Sends Clause0_Index
+    Clause0_Packets)
   := do
   let (o, get_mut_back) ←
-    fictionet_corepoolPoolRRowIdInst.get_mut rows «at»
+    memoryMemoryInst.fictionet_corepoolPoolSelf_RowsRowIdInst.get_mut 
+      self.rows «at»
   match o with
   | none =>
-    let rows1 := get_mut_back none
-    ok (core.result.Result.Err owed, rows1, entries)
+    let t := get_mut_back none
+    Udp.drop memoryMemoryInst { self with rows := t } DropReason.Full
   | some row =>
-    let report ←
-      match owed with
-      | kept.Owed.Datagram _ _ _ _ _ _ _ _ _ => ok false
-      | kept.Owed.Icmp _ => ok true
-    if report
+    let i ← self.config.receive_buffer - row.used
+    if i < octets
     then
-      if row.reports >= config.report_capacity
-      then
-        let rows1 := get_mut_back o
-        ok (core.result.Result.Err owed, rows1, entries)
-      else
-        let was_empty := core.option.Option.is_none row.first
-        if was_empty
-        then
-          let i ← row.used + octets
-          if report
-          then
-            let i1 ← row.reports + 1#usize
-            let rows1 :=
-              get_mut_back (some
-                {
-                  row
-                    with
-                    used := i,
-                    reports := i1,
-                    first := (some owed),
-                    ready_next := none
-                })
-            ok (core.result.Result.Ok was_empty, rows1, entries)
-          else
-            let rows1 :=
-              get_mut_back (some
-                { row with used := i, first := (some owed), ready_next := none
-                })
-            ok (core.result.Result.Ok was_empty, rows1, entries)
-        else
-          let (r, entries1) ←
-            fictionet_corepoolPoolDEntryIdInst.take entries
-              ({ owed, next := none } : kept.Entry B)
-          match r with
-          | core.result.Result.Ok entry =>
-            let (entries2, o1) ←
-              match row.tail with
-              | none => ok (entries1, some entry)
-              | some last =>
-                do
-                let entries3 ←
-                  set_entry_next fictionet_corepoolPoolDEntryIdInst entries1
-                    last (some entry)
-                ok (entries3, row.head)
-            let i ← row.used + octets
-            if report
-            then
-              let i1 ← row.reports + 1#usize
-              let rows1 :=
-                get_mut_back (some
-                  {
-                    row
-                      with
-                      used := i,
-                      reports := i1,
-                      head := o1,
-                      tail := (some entry)
-                  })
-              ok (core.result.Result.Ok was_empty, rows1, entries2)
-            else
-              let rows1 :=
-                get_mut_back (some
-                  { row with used := i, head := o1, tail := (some entry) })
-              ok (core.result.Result.Ok was_empty, rows1, entries2)
-          | core.result.Result.Err back =>
-            let rows1 := get_mut_back o
-            ok (core.result.Result.Err back.owed, rows1, entries1)
+      let t := get_mut_back o
+      Udp.drop memoryMemoryInst { self with rows := t } DropReason.Full
     else
-      let i ← config.receive_buffer - row.used
-      if i < octets
+      let b := core.option.Option.is_none row.first
+      if b
       then
-        let rows1 := get_mut_back o
-        ok (core.result.Result.Err owed, rows1, entries)
+        let i1 ← row.used + octets
+        let t :=
+          get_mut_back (some
+            { row with used := i1, first := (some { data, options, facts }) })
+        ok { self with rows := t }
       else
-        let was_empty := core.option.Option.is_none row.first
-        if was_empty
-        then
+        let (r, t) ←
+          memoryMemoryInst.fictionet_corepoolPoolSelf_EntriesEntryIdInst.take
+            self.entries ({ owed := { data, options, facts }, next := none } :
+            kept.Entry Clause0_Packet)
+        match r with
+        | core.result.Result.Ok entry =>
+          let (t1, o1) ←
+            match row.tail with
+            | none => ok (t, some entry)
+            | some last =>
+              do
+              let t2 ←
+                set_entry_next
+                  memoryMemoryInst.fictionet_corepoolPoolSelf_EntriesEntryIdInst
+                  t last (some entry)
+              ok (t2, row.head)
           let i1 ← row.used + octets
-          if report
-          then
-            let i2 ← row.reports + 1#usize
-            let rows1 :=
-              get_mut_back (some
-                {
-                  row
-                    with
-                    used := i1,
-                    reports := i2,
-                    first := (some owed),
-                    ready_next := none
-                })
-            ok (core.result.Result.Ok was_empty, rows1, entries)
-          else
-            let rows1 :=
-              get_mut_back (some
-                { row with used := i1, first := (some owed), ready_next := none
-                })
-            ok (core.result.Result.Ok was_empty, rows1, entries)
-        else
-          let (r, entries1) ←
-            fictionet_corepoolPoolDEntryIdInst.take entries
-              ({ owed, next := none } : kept.Entry B)
-          match r with
-          | core.result.Result.Ok entry =>
-            let (entries2, o1) ←
-              match row.tail with
-              | none => ok (entries1, some entry)
-              | some last =>
-                do
-                let entries3 ←
-                  set_entry_next fictionet_corepoolPoolDEntryIdInst entries1
-                    last (some entry)
-                ok (entries3, row.head)
-            let i1 ← row.used + octets
-            if report
-            then
-              let i2 ← row.reports + 1#usize
-              let rows1 :=
-                get_mut_back (some
-                  {
-                    row
-                      with
-                      used := i1,
-                      reports := i2,
-                      head := o1,
-                      tail := (some entry)
-                  })
-              ok (core.result.Result.Ok was_empty, rows1, entries2)
-            else
-              let rows1 :=
-                get_mut_back (some
-                  { row with used := i1, head := o1, tail := (some entry) })
-              ok (core.result.Result.Ok was_empty, rows1, entries2)
-          | core.result.Result.Err back =>
-            let rows1 := get_mut_back o
-            ok (core.result.Result.Err back.owed, rows1, entries1)
+          let t2 :=
+            get_mut_back (some
+              { row with used := i1, head := o1, tail := (some entry) })
+          ok { self with rows := t2, entries := t1 }
+        | core.result.Result.Err _ =>
+          let t1 := get_mut_back o
+          Udp.drop memoryMemoryInst { self with rows := t1, entries := t }
+            DropReason.Full
 
 end fictionet_engine_udp

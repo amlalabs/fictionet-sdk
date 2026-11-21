@@ -53,8 +53,8 @@ structure Udp (M : Type _) (Clause0_Ip : Type _) (Clause0_Link : Type _)
   packets : Clause0_Packets
   port_key : Array Std.U8 32#usize
   next_ephemeral : Std.U32
-  ready_head : Option fictionet_core.pool.Id
-  ready_tail : Option fictionet_core.pool.Id
+  reports_head : Option fictionet_core.pool.Id
+  reports_tail : Option fictionet_core.pool.Id
   sends_start : Std.Usize
   sends_held : Std.Usize
   sends_come : Std.Usize

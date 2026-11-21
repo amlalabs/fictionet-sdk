@@ -14,12 +14,12 @@ public import FictionetInterfaceDatagrams.Groups.Upward
 public import FictionetProtoUdp.Groups.udp_HEADER_LEN
 public import FictionetProtoUdp.Groups.udp_Header
 public import FictionetPz.Groups.byteorder_U16_get
-public import FictionetEngineUdp.Groups.kept_Owed
 public import FictionetEngineUdp.Groups.kept_Waiting
 public import FictionetEngineUdp.Groups.Config
 public import FictionetEngineUdp.Groups.DropReason
 public import FictionetEngineUdp.Groups.from_remote
 public import FictionetEngineUdp.Groups.word
+public import FictionetEngineUdp.Groups.set_entry_next
 public import FictionetEngineUdp.Groups.Udp_impl_unreachable
 public import FictionetEngineUdp.Groups.header
 public import FictionetEngineUdp.Groups.zero_checksum_field
@@ -157,12 +157,17 @@ def Udp.receive
       | none => Udp.drop memoryMemoryInst self DropReason.BadLength
       | some data =>
         let i2 ← fictionet_pz.byteorder.U16.get found.checksum
-        let (_, self1) ←
-          Udp.push memoryMemoryInst self «at» (kept.Owed.Datagram data
-            d.datagram.options d.datagram.source d.datagram.destination
-            d.datagram.specific_destination source_port i d.datagram.tos (i2 !=
-            0#u16)) length
-        ok self1
+        Udp.push memoryMemoryInst self «at» data d.datagram.options
+          {
+            source := d.datagram.source,
+            destination := d.datagram.destination,
+            specific := d.datagram.specific_destination,
+            src_port := source_port,
+            dst_port := i,
+            length := i1,
+            tos := d.datagram.tos,
+            checksummed := (i2 != 0#u16)
+          } length
   | core.result.Result.Err reason => Udp.drop memoryMemoryInst self reason
 
 /-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<M, Clause0_Ip, Clause0_Link, Clause0_Packet, Clause0_Rows, Clause0_Entries, Clause0_Reports, Clause0_Sends, Clause0_Index, Clause0_Packets>}::take_from_ip]:

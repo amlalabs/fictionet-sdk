@@ -382,7 +382,7 @@ pub enum StepResult<B, M> {
     Received(Option<Held<B>>),
 }
 
-/// A request to UDP from the layer above.
+/// A request to UDP from the layer above (`Udp.Host.Call`).
 ///
 /// A receive port is named by the handle UDP gave when it made it (`H`: an
 /// index into UDP's pool of receive ports and that slot's generation).
@@ -402,6 +402,14 @@ pub enum ToUdp<H, B> {
     /// `Udp.Event.query`: `GET_SRCADDR`, `GET_MAXSIZES` or
     /// `ADVISE_DELIVPROB` (RFC 1122 4.1.4).
     Query(Query<Address>),
+    /// `Udp.Event.receive`: a receive operation on the receive port with
+    /// this handle. RFC 768 User Interface: "receive operations on the
+    /// receive ports that return the data octets and an indication of source
+    /// port and source address"; RFC 1122 4.1.4 gives the application the
+    /// IP/transport interface's RECV (RFC 1122 3.4: "`RECV(BufPTR, prot =>
+    /// result, src, dst, SpecDest, TOS, len, opt)`"). A datagram goes up
+    /// only in answer to one.
+    Receive(H),
 }
 
 /// What UDP gives the layer above.
@@ -425,13 +433,14 @@ pub enum FromUdp<H, B, M> {
     Sent(SendOutcome<()>),
     /// `Udp.Result.reply`: the answer to a query.
     Reply(Reply<Address>),
-    /// A datagram held for the receive port with this handle
-    /// (`Udp.ArrivalResult.deliver`, `Udp.Held`).
-    Held {
+    /// `Udp.Result.received`: the answer to a receive request on the
+    /// receive port with this handle, the oldest datagram held for it
+    /// (`Udp.Held`), or none when none is held.
+    Received {
         /// The receive port's handle.
         handle: H,
-        /// The datagram.
-        held: Held<B>,
+        /// The datagram, if one was held.
+        held: Option<Held<B>>,
     },
     /// An ICMP error for the receive port with this handle
     /// (`Udp.IcmpResult.passedUp`).

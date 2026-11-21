@@ -21,23 +21,26 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_udp
+/-- [fictionet_engine_udp::kept::Facts]
+    Source: 'engines/udp/src/kept.rs'
+    Visibility: public -/
+structure kept.Facts where
+  source : fictionet_core.net.header.Address
+  destination : fictionet_core.net.header.Address
+  specific : Option fictionet_core.net.header.Address
+  src_port : Std.U16
+  dst_port : Std.U16
+  length : Std.U16
+  tos : Std.U8
+  checksummed : Bool
+
 /-- [fictionet_engine_udp::kept::Owed]
     Source: 'engines/udp/src/kept.rs'
     Visibility: public -/
-@[discriminant isize]
-inductive kept.Owed (B : Type _) where
-| Datagram :
-  B →
-  B →
-  fictionet_core.net.header.Address →
-  fictionet_core.net.header.Address →
-  Option fictionet_core.net.header.Address →
-  Std.U16 →
-  Std.U16 →
-  Std.U8 →
-  Bool →
-  kept.Owed B
-| Icmp : fictionet_core.pool.Id → kept.Owed B
+structure kept.Owed (B : Type _) where
+  data : B
+  options : B
+  facts : kept.Facts
 
 /-- [fictionet_engine_udp::kept::Row]
     Source: 'engines/udp/src/kept.rs'
@@ -50,7 +53,6 @@ structure kept.Row (B : Type _) where
   head : Option fictionet_core.pool.Id
   tail : Option fictionet_core.pool.Id
   bucket_next : Option fictionet_core.pool.Id
-  ready_next : Option fictionet_core.pool.Id
 
 /-- [fictionet_engine_udp::kept::{fictionet_engine_udp::kept::Row<B>}::new]:
     Source: 'engines/udp/src/kept.rs' -/
@@ -67,9 +69,29 @@ def kept.Row.new
       first := none,
       head := none,
       tail := none,
-      bucket_next := bucket_next1,
-      ready_next := none
+      bucket_next := bucket_next1
     }
+
+/-- [fictionet_engine_udp::kept::{impl core::clone::Clone for fictionet_engine_udp::kept::Facts}::clone]:
+    Source: 'engines/udp/src/kept.rs'
+    Visibility: public -/
+def kept.Facts.Insts.CoreCloneClone.clone
+  (self : kept.Facts) : Result kept.Facts := do
+  ok self
+
+/-- Trait implementation: [fictionet_engine_udp::kept::{impl core::clone::Clone for fictionet_engine_udp::kept::Facts}]
+    Source: 'engines/udp/src/kept.rs' -/
+@[reducible]
+def kept.Facts.Insts.CoreCloneClone : core.clone.Clone kept.Facts := {
+  clone := kept.Facts.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_engine_udp::kept::{impl core::marker::Copy for fictionet_engine_udp::kept::Facts}]
+    Source: 'engines/udp/src/kept.rs' -/
+@[reducible]
+def kept.Facts.Insts.CoreMarkerCopy : core.marker.Copy kept.Facts := {
+  cloneInst := kept.Facts.Insts.CoreCloneClone
+}
 
 /-- [fictionet_engine_udp::kept::Entry]
     Source: 'engines/udp/src/kept.rs'
