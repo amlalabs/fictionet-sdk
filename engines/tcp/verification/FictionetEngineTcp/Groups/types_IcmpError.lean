@@ -17,6 +17,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::types::IcmpError]
     Source: 'engines/tcp/src/types.rs'
@@ -25,6 +28,5 @@ structure types.IcmpError where
   ipv6 : Bool
   kind : Std.U8
   code : Std.U8
-  mtu : Option Std.U32
 
 end fictionet_engine_tcp

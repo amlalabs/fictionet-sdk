@@ -2,13 +2,13 @@
 module
 public import Aeneas
 public import FictionetEngineTcp.Groups.types_State
+public import FictionetEngineTcp.Groups.types_CallError
+public import FictionetEngineTcp.Groups.types_Report
 public import FictionetEngineTcp.Groups.types_Services
-public import FictionetEngineTcp.Groups.types_Error
 public import FictionetEngineTcp.Groups.receive_Window
-public import FictionetEngineTcp.Groups.receive_Window_impl_ready
 public import FictionetEngineTcp.Groups.rules_FX
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
-public import FictionetEngineTcp.Groups.rules_TcpConnection_fail
+public import FictionetEngineTcp.Groups.rules_TcpConnection_refuse
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -25,6 +25,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::status]:
     Source: 'engines/tcp/src/rules.rs' -/
@@ -39,31 +42,23 @@ def rules.TcpConnection.status
   (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
   (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
   (self : TcpConnection B S R V SENT IPQ USERQ DEFER) :
-  Result (Bool × (TcpConnection B S R V SENT IPQ USERQ DEFER))
+  Result (TcpConnection B S R V SENT IPQ USERQ DEFER)
   := do
   let b ←
     types.State.Insts.CoreCmpPartialEqState.eq self.tcb.state
       types.State.Closed
   if b
   then
-    let self1 ←
-      rules.TcpConnection.fail coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
-        types.Error.Nonexistent
-    ok (false, self1)
+    rules.TcpConnection.refuse coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
+      types.CallError.ConnectionDoesNotExist
   else
-    let receive_queued ←
-      receive.Window.impl.ready coreconvertAsRefRSliceU8Inst
-        coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
-        coreconvertAsMutVSliceU64Inst self.window
-    let self1 ←
-      rules.TcpConnection.tell coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
-        (types.Notice.Status self.tcb.state self.unsent receive_queued)
-    ok (false, self1)
+    rules.TcpConnection.report coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
+      (types.Report.Status self.tcb.state)
 
 end fictionet_engine_tcp

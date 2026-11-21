@@ -18,6 +18,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::valid_settings]:
     Source: 'engines/tcp/src/lib.rs' -/
@@ -28,7 +31,7 @@ def valid_settings (c : Config) : Result Bool := do
     if (c.challenge_limit = 0#u64) || (c.challenge_interval = 0#u64)
     then ok false
     else
-      if (c.offered_scale > 14#u8) || (c.diffserv >= 64#u8)
+      if c.offered_scale > 14#u8
       then ok false
       else
         if c.timer_slack >= 500#u64

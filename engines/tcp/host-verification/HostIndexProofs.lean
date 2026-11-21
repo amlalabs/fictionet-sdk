@@ -1,9 +1,31 @@
-module
+import HostIndex
 
-public import HostIndex
-import all Init.Data.Nat.Power2.Basic
+/-! # The TCP host's index refines a finite map
 
-@[expose] public section
+Proved over the translated Rust (`host.index.Index`), for any pool with
+the laws (`PoolProofs.Laws`) and any bucket memory read through a lawful
+`AsRef`/`AsMut` (`PoolProofs.Lawful`).
+
+`Inv lw model ix p` is `Holds` (`HostIndex`) of the index `ix`'s buckets
+and keys and the pool `p`'s model. Over it:
+
+* `new_spec`: `Index::new` over empty buckets is an index that holds
+  nothing, over any pool none of whose records is indexed.
+* `find_pair_spec`: `find_pair` returns the indexed record whose key is
+  `Pair pair`, and `none` when there is none.
+* `find_listening_spec`: `find_listening` returns an indexed record whose key
+  is exactly `Listen l` when there is one, else `none`.
+* `link_spec`: `link` of an unindexed live record adds exactly it and keeps
+  every other record's fields but its links; given that no indexed record
+  has its pair, the invariant holds after. `link_needs_unique`: without
+  that, it does not.
+* `unlink_spec`: `unlink` of an indexed record removes exactly it, keeps
+  every other record's fields but its links, and keeps the invariant.
+* `walk_spec`: `path_head`, then `on_path_from` and `path_after` in turn,
+  visit exactly the indexed connections on a path, each once.
+* `reaches_live`: every handle the index reaches, from a bucket or from an
+  indexed record's links, names a record the pool holds.
+-/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_engine_tcp
@@ -12,1136 +34,1159 @@ namespace TcpHostProofs
 
 open TableProofs (ok_of_spec)
 
-theorem array_read {α : Type} {n : Usize} (a : Array α n) (i : Usize)
-    (hi : i.val < n.val) :
-    Array.index_usize a i = ok (a.val[i.val]'(by simpa using hi)) := by
-  have hl : i.val < a.val.length := by simpa using hi
-  simp [Array.index_usize, List.getElem?_eq_getElem hl]
+theorem ite_t {α : Type} {c : Prop} [Decidable c] (h : c) (a b : α) :
+    (if c then a else b) = a := by simp [h]
 
-theorem array_write {α : Type} {n : Usize} (a : Array α n) (i : Usize) (x : α)
-    (hi : i.val < n.val) : Array.update a i x = ok (a.set i x) := by
-  have hl : i.val < a.val.length := by simpa using hi
-  simp [Array.update, Aeneas.Std.Array.set, List.getElem?_eq_getElem hl]
+theorem ite_f {α : Type} {c : Prop} [Decidable c] (h : ¬ c) (a b : α) :
+    (if c then a else b) = b := by simp [h]
 
-/-- All accesses in a SipHash round are inside its four words. -/
-theorem hash_round_total (v : Array U64 4#usize) :
-    ∃ v', host.index.round v = ok v' := by
-  unfold host.index.round
-  simp only [array_read (n := 4#usize) _ 0#usize (by simp),
-    array_read (n := 4#usize) _ 1#usize (by simp),
-    array_read (n := 4#usize) _ 2#usize (by simp),
-    array_read (n := 4#usize) _ 3#usize (by simp),
-    array_write (n := 4#usize) _ 0#usize _ (by simp),
-    array_write (n := 4#usize) _ 1#usize _ (by simp),
-    array_write (n := 4#usize) _ 2#usize _ (by simp),
-    array_write (n := 4#usize) _ 3#usize _ (by simp), lift, bind_ok]
-  exact ⟨_, rfl⟩
+section Rust
 
-/-- The message loop terminates after its remaining words. -/
-theorem hash_loop_total (message : Array U64 5#usize) :
-    ∀ (left : Nat) (v : Array U64 4#usize) (word : Usize),
-      word.val + left = 5 → ∃ v', host.index.hash_loop message v word = ok v' := by
-  intro left
-  induction left with
-  | zero =>
-    intro v word hw
-    have hn : ¬ word < 5#usize := by rw [UScalar.lt_equiv]; simp; omega
-    refine ⟨v, ?_⟩
-    rw [host.index.hash_loop.eq_def]
-    simp [hn]
-  | succ left ih =>
-    intro v word hw
-    have hy : word < 5#usize := by rw [UScalar.lt_equiv]; simp; omega
-    have hb : word.val < (5#usize).val := by simp; omega
-    obtain ⟨word', he, hv⟩ := ok_of_spec (Usize.add_spec (x := word) (y := 1#usize)
-      (by scalar_tac))
-    have hm : word.val < message.val.length := by simpa using hb
-    let v₁ := v.set 3#usize (v.val[3] ^^^ message.val[word.val])
-    obtain ⟨v₂, hr⟩ := hash_round_total v₁
-    let v₃ := v₂.set 0#usize (v₂.val[0] ^^^ message.val[word.val])
-    obtain ⟨v', ht⟩ := ih v₃ word' (by simp at hv; omega)
-    refine ⟨v', ?_⟩
-    rw [host.index.hash_loop.eq_def]
-    simp only [hy, ↓reduceIte, array_read _ _ hb,
-      array_read (n := 4#usize) _ 3#usize (by simp),
-      array_read (n := 4#usize) _ 0#usize (by simp),
-      array_write (n := 4#usize) _ 3#usize _ (by simp),
-      array_write (n := 4#usize) _ 0#usize _ (by simp), lift, bind_ok]
-    change (do let v₂ ← host.index.round v₁
-               let word' ← word + 1#usize
-               host.index.hash_loop message
-                 (v₂.set 0#usize (v₂.val[0] ^^^ message.val[word.val])) word') = ok v'
-    rw [hr, bind_ok, he, bind_ok]
-    exact ht
+variable {H X C P : Type} {cp : core.marker.Copy H}
+  {ar : core.convert.AsRef X (Slice (host.index.Bucket H))}
+  {am : core.convert.AsMut X (Slice (host.index.Bucket H))}
+  {pl : pool.Pool P (host.rows.Row C H) H}
+  {inv : P → Prop} {model : P → H → Option (host.rows.Row C H)} {issued : P → H → Prop}
 
-theorem shift_left_total {ty : UScalarTy} (x : UScalar ty) (n : I32)
-    (hn : 0 ≤ n.val ∧ n.val < ty.numBits) :
-    x <<< n = ok ⟨x.bv.shiftLeft n.toNat⟩ := by
-  change UScalar.shiftLeft_IScalar x n = _
-  have hb : n.toNat < ty.numBits := by scalar_tac
-  simp only [UScalar.shiftLeft_IScalar, hn.1, ↓reduceIte, UScalar.shiftLeft, hb]
+/-- The invariant of the index `ix` over the pool `p`. -/
+def Inv (lw : PoolProofs.Lawful ar am) (model : P → H → Option (host.rows.Row C H))
+    (ix : host.index.Index H X) (p : P) : Prop :=
+  ∃ s, Holds ix.k0 ix.k1 (Slice.len (lw.view ix.buckets)) (lw.view ix.buckets).val (model p) s
 
-theorem hash_words_total (a : net.header.Address) :
-    ∃ words, host.index.words a = ok words := by
-  cases a with
-  | V4 a => simp only [host.index.words, lift, bind_ok]; exact ⟨_, rfl⟩
-  | V6 a =>
-    simp only [host.index.words]
-    obtain ⟨v, hs, _⟩ := ok_of_spec (U128.ShiftRight_IScalar_spec a 64#i32 (by decide) (by decide))
-    simp only [hs, bind_ok, lift]
-    exact ⟨_, rfl⟩
+/-! ## The pieces of the index -/
 
-/-- Hash values are unrestricted; only successful evaluation is needed. -/
-theorem hash_total (k0 k1 : U64) (p : host.SocketPair) :
-    ∃ value, host.index.hash k0 k1 p = ok value := by
-  obtain ⟨⟨lh, ll, lf⟩, hl⟩ := hash_words_total p.local.address
-  obtain ⟨⟨rh, rl, rf⟩, hr⟩ := hash_words_total p.remote.address
-  have s16 (x : U64) : x <<< 16#i32 = ok ⟨x.bv.shiftLeft 16⟩ :=
-    shift_left_total x 16#i32 (by decide)
-  have s32 (x : U64) : x <<< 32#i32 = ok ⟨x.bv.shiftLeft 32⟩ :=
-    shift_left_total x 32#i32 (by decide)
-  have s33 (x : U64) : x <<< 33#i32 = ok ⟨x.bv.shiftLeft 33⟩ :=
-    shift_left_total x 33#i32 (by decide)
-  have s56 (x : U64) : x <<< 56#i32 = ok ⟨x.bv.shiftLeft 56⟩ :=
-    shift_left_total x 56#i32 (by decide)
-  let first := core.convert.num.FromU64U16.from p.local.port |||
-    (⟨(core.convert.num.FromU64U16.from p.remote.port).bv.shiftLeft 16⟩ : U64) |||
-    (⟨lf.bv.shiftLeft 32⟩ : U64) ||| (⟨rf.bv.shiftLeft 33⟩ : U64)
-  let message := Array.make 5#usize [first, lh, ll, rh, rl]
-  let initial := Array.make 4#usize [k0 ^^^ 8317987319222330741#u64,
-    k1 ^^^ 7237128888997146477#u64, k0 ^^^ 7816392313619706465#u64,
-    k1 ^^^ 8387220255154660723#u64]
-  let last : U64 := ⟨(40#u64).bv.shiftLeft 56⟩
-  obtain ⟨v, hv⟩ := hash_loop_total message 5 initial 0#usize (by simp)
-  simp only [host.index.hash, hl, hr, lift, bind_ok, s16, s32, s33, s56, Aeneas.Std.uncurry]
-  rw [hv, bind_ok]
-  simp only [array_read (n := 4#usize) _ 3#usize (by simp),
-    array_write (n := 4#usize) _ 3#usize _ (by simp), bind_ok]
-  obtain ⟨v₂, h₂⟩ := hash_round_total (v.set 3#usize (v.val[(3#usize).val] ^^^ last))
-  rw [h₂, bind_ok]
-  simp only [array_read (n := 4#usize) _ 0#usize (by simp),
-    array_read (n := 4#usize) _ 2#usize (by simp),
-    array_write (n := 4#usize) _ 0#usize _ (by simp),
-    array_write (n := 4#usize) _ 2#usize _ (by simp), bind_ok]
-  let v₃ := v₂.set 0#usize (v₂.val[(0#usize).val] ^^^ last)
-  obtain ⟨v₅, h₅⟩ := hash_round_total (v₃.set 2#usize (v₃.val[(2#usize).val] ^^^ 255#u64))
-  rw [h₅, bind_ok]
-  obtain ⟨v₆, h₆⟩ := hash_round_total v₅
-  rw [h₆, bind_ok]
-  obtain ⟨v₇, h₇⟩ := hash_round_total v₆
-  rw [h₇, bind_ok]
-  simp only [array_read (n := 4#usize) _ 1#usize (by simp), bind_ok]
-  exact ⟨_, rfl⟩
+theorem key_bucket_eq (lw : PoolProofs.Lawful ar am) (ix : host.index.Index H X)
+    (key : host.rows.Key) :
+    host.index.Index.key_bucket cp ar am ix key =
+      KB ix.k0 ix.k1 (Slice.len (lw.view ix.buckets)) key := by
+  cases key <;> simp only [host.index.Index.key_bucket, host.index.Index.bucket, KB, slotOf,
+    keyWords, lw.as_ref, bind_ok]
 
-/-- The hash is used only as an arbitrary, total function of its inputs. -/
-noncomputable def hashValue (k0 k1 : U64) (p : host.SocketPair) : U64 :=
-  Classical.choose (hash_total k0 k1 p)
+theorem path_bucket_eq (lw : PoolProofs.Lawful ar am) (ix : host.index.Index H X)
+    (lo re : net.header.Address) :
+    host.index.Index.path_bucket cp ar am ix lo re =
+      PB ix.k0 ix.k1 (Slice.len (lw.view ix.buckets)) lo re := by
+  simp only [host.index.Index.path_bucket, host.index.Index.bucket, PB, slotOf, lw.as_ref, bind_ok]
 
-theorem hashValue_spec (k0 k1 : U64) (p : host.SocketPair) :
-    host.index.hash k0 k1 p = ok (hashValue k0 k1 p) :=
-  Classical.choose_spec (hash_total k0 k1 p)
+/-- The head of one of a bucket's chains. -/
+def getCh : host.index.Chain → host.index.Bucket H → Option H
+  | .Keys, b => b.keys
+  | .Paths, b => b.paths
 
-/-- Forward cyclic distance in the slot array. -/
-def probeDistance (n start stop : Nat) : Nat :=
-  if start ≤ stop then stop - start else n + stop - start
+/-- A bucket with the head of one chain replaced. -/
+def setCh : host.index.Chain → host.index.Bucket H → Option H → host.index.Bucket H
+  | .Keys, b, h => { b with keys := h }
+  | .Paths, b, h => { b with paths := h }
 
-theorem probeDistance_lt {n start stop : Nat} (hs : start < n) (ht : stop < n) :
-    probeDistance n start stop < n := by
-  unfold probeDistance
-  split <;> omega
+theorem head_eq (lw : PoolProofs.Lawful ar am) (ix : host.index.Index H X) (b : Usize)
+    (ch : host.index.Chain) :
+    host.index.Index.head cp ar am ix b ch =
+      ok (((lw.view ix.buckets).val[b.val]?).bind (getCh ch)) := by
+  unfold host.index.Index.head
+  simp only [lw.as_ref, bind_ok, core.slice.Slice.get, core.slice.index.Usize.get,
+    Slice.getElem?_Usize_eq]
+  cases (lw.view ix.buckets).val[b.val]? with
+  | none => rfl
+  | some bk => cases ch <;> rfl
 
-@[simp] theorem probeDistance_self (n start : Nat) : probeDistance n start start = 0 := by
-  simp [probeDistance]
+theorem set_head_spec (lw : PoolProofs.Lawful ar am) (ix : host.index.Index H X) (b : Usize)
+    (ch : host.index.Chain) (hd : Option H) {bk : host.index.Bucket H}
+    (hbk : (lw.view ix.buckets).val[b.val]? = some bk) :
+    ∃ ix', host.index.Index.set_head cp ar am ix b ch hd = ok ix' ∧ ix'.k0 = ix.k0 ∧
+      ix'.k1 = ix.k1 ∧
+      (lw.view ix'.buckets).val = (lw.view ix.buckets).val.set b.val (setCh ch bk hd) := by
+  obtain ⟨back, hm, hb⟩ := lw.as_mut ix.buckets
+  have hv : ∀ x, (lw.view (back ((lw.view ix.buckets).set_opt b (some x)))).val =
+      (lw.view ix.buckets).val.set b.val x := by
+    intro x
+    rw [hb _ (by simp [Slice.set_opt, List.length_set_opt])]
+    simp [Slice.set_opt, PoolProofs.set_opt_some]
+  cases ch
+  · refine ⟨{ ix with buckets := back ((lw.view ix.buckets).set_opt b (some { bk with keys := hd })) },
+      ?_, rfl, rfl, hv _⟩
+    unfold host.index.Index.set_head
+    simp [hm, core.slice.Slice.get_mut, core.slice.index.Usize.get_mut, Slice.getElem?_Usize_eq, hbk]
+  · refine ⟨{ ix with buckets := back ((lw.view ix.buckets).set_opt b (some { bk with paths := hd })) },
+      ?_, rfl, rfl, hv _⟩
+    unfold host.index.Index.set_head
+    simp [hm, core.slice.Slice.get_mut, core.slice.index.Usize.get_mut, Slice.getElem?_Usize_eq, hbk]
 
-theorem probeDistance_eq_zero {n start stop : Nat} (hs : start < n) (_ht : stop < n) :
-    probeDistance n start stop = 0 ↔ start = stop := by
-  unfold probeDistance
-  split <;> omega
+theorem set_length {α : Type} (L : List α) (i : Nat) (a : α) : (L.set i a).length = L.length :=
+  List.length_set
 
-/-- Starting one slot later removes one remaining step, except at the home. -/
-theorem probeDistance_step {n start stop : Nat} (hs : start < n) (ht : stop < n)
-    (hne : start ≠ stop) :
-    probeDistance n ((start + 1) % n) stop + 1 = probeDistance n start stop := by
-  have hp : 0 < n := by omega
-  have hw : (start + 1) % n = if start + 1 = n then 0 else start + 1 := by
-    split
-    · simp_all
-    · rw [Nat.mod_eq_of_lt (by omega)]
-  rw [hw]
-  unfold probeDistance
-  split <;> split <;> split <;> omega
+/-! ## The pool, through its laws -/
 
-theorem probePath_step {n start stop i : Nat} (hs : start < n) (ht : stop < n)
-    (hi : i < n) (hne : start ≠ stop)
-    (hp : probeDistance n ((start + 1) % n) i <
-      probeDistance n ((start + 1) % n) stop) :
-    probeDistance n start i < probeDistance n start stop := by
-  have hw : (start + 1) % n = if start + 1 = n then 0 else start + 1 := by
-    split
-    · simp_all
-    · rw [Nat.mod_eq_of_lt (by omega)]
-  rw [hw] at hp
-  unfold probeDistance at hp ⊢
-  split at hp <;> split at hp <;> split at hp <;>
-    split <;> split <;> omega
+open Classical in
+/-- `m` with `h` mapped to `v`. -/
+noncomputable def upd {T : Type} (m : H → Option T) (h : H) (v : Option T) : H → Option T :=
+  fun h' => if h' = h then v else m h'
 
-/-- The entries held by the slots, in physical slot order. -/
-def held {H : Usize} (s : host.index.Hashed H) : Map := s.slots.val.filterMap id
+/-- `get_mut` of a live record, written back: the model changes at that
+record only. -/
+theorem gm_some (hl : PoolProofs.Laws pl inv model issued) {p : P} (hp : inv p) {h : H}
+    {u : host.rows.Row C H} (hu : model p h = some u) :
+    ∃ back, pl.get_mut p h = ok (some u, back) ∧
+      ∀ v, inv (back (some v)) ∧ model (back (some v)) = upd (model p) h (some v) := by
+  obtain ⟨back, hg, hb⟩ := hl.get_mut p h hp
+  refine ⟨back, by rw [hg, hu], fun v => ?_⟩
+  obtain ⟨hi, -, hm⟩ := hb (some v)
+  simp only [hu] at hm
+  obtain ⟨hself, hoth⟩ := hm
+  refine ⟨hi, funext fun h' => ?_⟩
+  by_cases e : h' = h
+  · subst e
+    simp [upd, hself]
+  · simp [upd, e, hoth h' e]
 
-/-- The home slot under this index's fixed key. -/
-noncomputable def homeSlot {H : Usize} (s : host.index.Hashed H)
-    (p : host.SocketPair) : Nat :=
-  (UScalar.cast .Usize (hashValue s.k0 s.k1 p)).val % H.val
+/-! ## Finding a record -/
 
-/-- Every slot before a held entry on its probe path is held. -/
-def ProbeInvariant {H : Usize} (s : host.index.Hashed H) : Prop :=
-  ∀ (j : Nat) (hj : j < H.val) (p : host.SocketPair) (r : Usize),
-    (s.slots.val[j]'(by simpa using hj)) = some (p, r) →
-    ∀ (i : Nat) (hi : i < H.val),
-      probeDistance H.val (homeSlot s p) i < probeDistance H.val (homeSlot s p) j →
-      (s.slots.val[i]'(by simpa using hi)) ≠ none
+/-- The key of a record. -/
+def keyOf (rows : H → Option (host.rows.Row C H)) (h : H) : Option host.rows.Key :=
+  (rows h).map (·.key)
 
-/-- Physical entries represent the map without prescribing their positions.
-The key belongs to the index and is preserved by its operations. -/
-structure HashedRel (H : Usize) (s : host.index.Hashed H) (m : Map) : Prop where
-  entries : (held s).Perm m
-  distinct : m.pairs.Nodup
-  capacity : m.length ≤ H.val / 2
-  probing : ProbeInvariant s
+theorem find_pair_loop_spec (hl : PoolProofs.Laws pl inv model issued) {p : P} (hp : inv p)
+    (pair : host.rows.SocketPair) :
+    ∀ (L : List H) (prev : Option H), Linked (chainOf (model p)) prev L →
+      host.index.Index.find_pair_loop pl L.head? p pair =
+        ok (L.find? (fun h => decide (keyOf (model p) h = some (.Pair pair))))
+  | [], _, _ => by
+    unfold host.index.Index.find_pair_loop
+    simp
+  | x :: t, _, ⟨l, hfx, _, hn, ht⟩ => by
+    unfold host.index.Index.find_pair_loop
+    simp only [chainOf] at hfx
+    cases hx : model p x with
+    | none => rw [hx] at hfx; simp at hfx
+    | some row =>
+      rw [hx] at hfx
+      simp only [Option.map_some, Option.some.injEq] at hfx
+      simp only [List.head?_cons, hl.get p x hp, hx, bind_ok, is_pair_spec, List.find?_cons,
+        keyOf, Option.map_some, Option.some.injEq]
+      by_cases hk : row.key = .Pair pair
+      · simp [hk]
+      · simp only [hk, decide_false, Bool.false_eq_true, ↓reduceIte]
+        rw [hfx, hn]
+        exact find_pair_loop_spec hl hp pair t (some x) ht
 
-theorem slot_mask (H : Usize) (pow : ∃ k, H.val = 2 ^ k) :
-    ∃ mask, H - 1#usize = ok mask ∧
-      ∀ x : Usize, (x &&& mask).val = x.val % H.val := by
-  have hp : 0 < H.val := Nat.pos_of_isPowerOfTwo (by simpa only [Nat.isPowerOfTwo] using pow)
-  obtain ⟨mask, hm, hv⟩ := ok_of_spec (Usize.sub_spec (x := H) (y := 1#usize)
-    (by simp; omega))
-  refine ⟨mask, hm, ?_⟩
-  intro x
-  obtain ⟨k, hk⟩ := pow
-  simp only [UScalar.val_and, hv]
-  simp [hk, Nat.and_two_pow_sub_one_eq_mod]
+theorem find_listening_loop_spec (hl : PoolProofs.Laws pl inv model issued) {p : P}
+    (hp : inv p) (lis : host.rows.Listening) :
+    ∀ (L : List H) (prev : Option H), Linked (chainOf (model p)) prev L →
+      host.index.Index.find_listening_loop pl L.head? p lis =
+        ok (L.find? (fun h => decide (keyOf (model p) h = some (.Listen lis))))
+  | [], _, _ => by
+    unfold host.index.Index.find_listening_loop
+    simp
+  | x :: t, _, ⟨l, hfx, _, hn, ht⟩ => by
+    unfold host.index.Index.find_listening_loop
+    simp only [chainOf] at hfx
+    cases hx : model p x with
+    | none => rw [hx] at hfx; simp at hfx
+    | some row =>
+      rw [hx] at hfx
+      simp only [Option.map_some, Option.some.injEq] at hfx
+      simp only [List.head?_cons, hl.get p x hp, hx, bind_ok, is_listening_spec,
+        List.find?_cons, keyOf, Option.map_some, Option.some.injEq]
+      by_cases hk : row.key = .Listen lis
+      · simp [hk]
+      · simp only [hk, decide_false, Bool.false_eq_true, ↓reduceIte]
+        rw [hfx, hn]
+        exact find_listening_loop_spec hl hp lis t (some x) ht
 
-theorem home_slot_spec {H : Usize} (pow : ∃ k, H.val = 2 ^ k)
-    (s : host.index.Hashed H) (p : host.SocketPair) :
-    ∃ pos, host.index.Hashed.home s p = ok pos ∧
-      pos.val = homeSlot s p ∧ pos.val < H.val := by
-  obtain ⟨mask, hm, hv⟩ := slot_mask H pow
-  refine ⟨UScalar.cast .Usize (hashValue s.k0 s.k1 p) &&& mask, ?_, ?_, ?_⟩
-  · simp only [host.index.Hashed.home, hashValue_spec, hm, lift, bind_ok]
-  · exact hv _
-  · rw [hv]
-    exact Nat.mod_lt _ (Nat.pos_of_isPowerOfTwo (by simpa only [Nat.isPowerOfTwo] using pow))
+/-- The key chain a key's record is in, read through the Rust. -/
+theorem key_chain (lw : PoolProofs.Lawful ar am) {ix : host.index.Index H X}
+    {rows : H → Option (host.rows.Row C H)} {s : Shape H}
+    (hH : Holds ix.k0 ix.k1 (Slice.len (lw.view ix.buckets)) (lw.view ix.buckets).val rows s)
+    (key : host.rows.Key) :
+    ∃ b : Usize, host.index.Index.key_bucket cp ar am ix key = ok b ∧
+      b.val = kbN ix.k0 ix.k1 (Slice.len (lw.view ix.buckets)) key ∧
+      host.index.Index.head cp ar am ix b .Keys =
+        ok (s.keys (kbN ix.k0 ix.k1 (Slice.len (lw.view ix.buckets)) key)).head? := by
+  obtain ⟨b, hKB, hbv, hblt⟩ := KB_kbN (k0 := ix.k0) (k1 := ix.k1) (key := key) hH.pos
+  have hbl : b.val < (lw.view ix.buckets).val.length := by rw [hH.len]; exact hblt
+  obtain ⟨bk, hbk⟩ : ∃ bk, (lw.view ix.buckets).val[b.val]? = some bk :=
+    ⟨_, List.getElem?_eq_getElem hbl⟩
+  have hhead := hH.keysHead (kbN ix.k0 ix.k1 (Slice.len (lw.view ix.buckets)) key) bk
+    (by rw [← hbv]; exact hbk)
+  refine ⟨b, by rw [key_bucket_eq lw, hKB], hbv, ?_⟩
+  rw [head_eq lw, hbk]
+  simp only [Option.bind_some, getCh, hhead]
 
-theorem after_slot_spec (H : Usize) (pow : ∃ k, H.val = 2 ^ k)
-    (pos : Usize) (ha : pos.val < H.val) :
-    ∃ next, host.index.Hashed.after H pos = ok next ∧
-      next.val = (pos.val + 1) % H.val ∧ next.val < H.val := by
-  obtain ⟨mask, hm, hv⟩ := slot_mask H pow
-  obtain ⟨next, hn, hnv⟩ := ok_of_spec (Usize.add_spec (x := pos) (y := 1#usize)
-    (by scalar_tac))
-  refine ⟨next &&& mask, ?_, ?_, ?_⟩
-  · simp [host.index.Hashed.after, hn, hm]
-  · simp [hv, hnv]
-  · rw [hv]
-    exact Nat.mod_lt _ (Nat.pos_of_isPowerOfTwo (by simpa only [Nat.isPowerOfTwo] using pow))
-
-theorem hashed_empty (H : Usize) (pow : ∃ k, H.val = 2 ^ k)
-    (rows : Usize) (k0 k1 : U64) (hr : rows.val ≤ H.val / 2) :
-    ∃ s, host.index.Hashed.empty H rows k0 k1 = ok (some s) ∧ HashedRel H s [] := by
-  obtain ⟨half, hd, hv⟩ := ok_of_spec (Usize.div_spec (x := H) (y := 2#usize) (by simp))
-  have hn : ¬ half < rows := by rw [UScalar.lt_equiv]; simp at hv; omega
-  have init := core.array.from_fn.spec H
-    (host.index.Hashed.empty.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionPairSocketPairUsize H) ()
-    (fun _ _ => True) (fun _ (o : Option (host.SocketPair × Usize)) => o = none) trivial
-    (fun i g _ _ => by
-      simp [host.index.Hashed.empty.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionPairSocketPairUsize.call_mut])
-  obtain ⟨a, ha, hav⟩ := ok_of_spec init
-  have empty : a.val = List.replicate H.val none := by
-    apply List.ext_getElem
-    · simp [a.property]
-    · intro j hj _
-      simp [hav j hj]
-  have same : a = Array.repeat H none := by
-    rw [Array.eq_iff]
-    simpa [Array.repeat] using empty
-  rw [same] at ha
-  let s : host.index.Hashed H := ⟨k0, k1, Array.repeat H none⟩
-  refine ⟨s, ?_, ?_⟩
-  · simp [host.index.Hashed.empty, core.num.Usize.is_power_of_two,
-      UScalar.is_power_of_two, show H.val.isPowerOfTwo by simpa only [Nat.isPowerOfTwo] using pow,
-      hd, show ¬ half.val < rows.val by simpa only [UScalar.lt_equiv] using hn, s, ha]
-  · constructor
-    · simp [held, s, Array.repeat]
-    · simp [Map.pairs]
-    · simp
-    · intro j hj p r he
-      simp [s, Array.repeat] at he
-
-/-- A search either returns a slot holding the pair, or establishes absence. -/
-def SearchResult {H : Usize} (s : host.index.Hashed H) (p : host.SocketPair) :
-    Option Usize → Prop
-  | none => ∀ (j : Nat) (hj : j < H.val) (r : Usize),
-      (s.slots.val[j]'(by simpa using hj)) ≠ some (p, r)
-  | some pos => ∃ hp : pos.val < H.val, ∃ r,
-      s.slots.val[pos.val]'(by simpa using hp) = some (p, r)
-
-/-- Every possible match lies on the remaining occupied probe path. -/
-def SearchPath {H : Usize} (s : host.index.Hashed H) (p : host.SocketPair)
-    (pos : Usize) (left : Nat) : Prop :=
-  ∀ (j : Nat) (hj : j < H.val) (r : Usize),
-    (s.slots.val[j]'(by simpa using hj)) = some (p, r) →
-      probeDistance H.val pos.val j < left ∧
-      ∀ (i : Nat) (hi : i < H.val),
-        probeDistance H.val pos.val i < probeDistance H.val pos.val j →
-        (s.slots.val[i]'(by simpa using hi)) ≠ none
-
-theorem slot_search_loop {H : Usize} (pow : ∃ k, H.val = 2 ^ k)
-    (s : host.index.Hashed H) (p : host.SocketPair) :
-    ∀ (left : Nat) (pos tries : Usize), pos.val < H.val →
-      tries.val + left = H.val → SearchPath s p pos left →
-      ∃ found, host.index.Hashed.slot_of_loop s p pos tries = ok found ∧
-        SearchResult s p found := by
-  intro left
-  induction left with
-  | zero =>
-    intro pos tries hp ht path
-    have hn : ¬ tries < H := by rw [UScalar.lt_equiv]; omega
-    refine ⟨none, ?_, ?_⟩
-    · rw [host.index.Hashed.slot_of_loop.eq_def]
-      simp [hn]
-    · intro j hj r he
-      have := (path j hj r he).1
-      omega
-  | succ left ih =>
-    intro pos tries hp ht path
-    have hy : tries < H := by rw [UScalar.lt_equiv]; omega
-    have hl : pos.val < s.slots.val.length := by simpa using hp
-    cases he : s.slots.val[pos.val] with
+/-- `find_pair` returns the indexed record whose key is `Pair pair`, and
+`none` when there is none. -/
+theorem find_pair_spec (hl : PoolProofs.Laws pl inv model issued)
+    (lw : PoolProofs.Lawful ar am) (ix : host.index.Index H X) (p : P) (hp : inv p)
+    (hI : Inv lw model ix p) (pair : host.rows.SocketPair) :
+    ∃ o, host.index.Index.find_pair cp ar am pl ix p pair = ok o ∧
+      ∀ h, o = some h ↔ IndexedAs (model p) h (.Pair pair) := by
+  obtain ⟨s, hH⟩ := hI
+  obtain ⟨b, hkb, -, hhd⟩ := key_chain (cp := cp) lw hH (.Pair pair)
+  have hloop := find_pair_loop_spec hl hp pair _ none (hH.keysLinked
+    (kbN ix.k0 ix.k1 (Slice.len (lw.view ix.buckets)) (.Pair pair)))
+  have heq : host.index.Index.find_pair cp ar am pl ix p pair =
+      ok ((s.keys (kbN ix.k0 ix.k1 (Slice.len (lw.view ix.buckets)) (.Pair pair))).find?
+        (fun h => decide (keyOf (model p) h = some (.Pair pair)))) := by
+    unfold host.index.Index.find_pair
+    rw [hkb, bind_ok, hhd, bind_ok]
+    exact hloop
+  refine ⟨_, heq, ?_⟩
+  · have fwd : ∀ h, (s.keys (kbN ix.k0 ix.k1 (Slice.len (lw.view ix.buckets)) (.Pair pair))).find?
+        (fun h => decide (keyOf (model p) h = some (.Pair pair))) = some h →
+        IndexedAs (model p) h (.Pair pair) := by
+      intro h e
+      have hm := List.mem_of_find?_eq_some e
+      have hpred : keyOf (model p) h = some (.Pair pair) := by
+        have := List.find?_some e
+        simpa using this
+      obtain ⟨x, hx, hi, -⟩ := (hH.keysMem _ h).mp hm
+      simp only [keyOf, hx, Option.map_some, Option.some.injEq] at hpred
+      exact ⟨x, hx, hi, hpred⟩
+    intro h
+    refine ⟨fwd h, ?_⟩
+    rintro ⟨x, hx, hi, hk⟩
+    have hm := (hH.keysMem (kbN ix.k0 ix.k1 (Slice.len (lw.view ix.buckets)) (.Pair pair)) h).mpr
+      ⟨x, hx, hi, by rw [hk]⟩
+    cases hf : (s.keys (kbN ix.k0 ix.k1 (Slice.len (lw.view ix.buckets)) (.Pair pair))).find?
+        (fun h => decide (keyOf (model p) h = some (.Pair pair))) with
     | none =>
-      refine ⟨none, ?_, ?_⟩
-      · rw [host.index.Hashed.slot_of_loop.eq_def]
-        simp only [hy, ↓reduceIte, array_read _ _ hp, he, bind_ok]
-      · intro j hj r hjr
-        obtain ⟨_, path'⟩ := path j hj r hjr
-        by_cases eq : pos.val = j
-        · subst j
-          rw [he] at hjr
-          cases hjr
-        · exact path' pos.val hp (by
-            have hd := probeDistance_eq_zero hp hj
-            have hd' : probeDistance H.val pos.val j ≠ 0 := by
-              intro hz; exact eq (hd.mp hz)
-            simp only [probeDistance_self]; omega) he
-    | some entry =>
-      obtain ⟨key, row⟩ := entry
-      by_cases eq : key = p
-      · subst key
-        refine ⟨some pos, ?_, hp, row, he⟩
-        rw [host.index.Hashed.slot_of_loop.eq_def]
-        simp only [hy, ↓reduceIte, array_read _ _ hp, he, bind_ok,
-          Aeneas.Std.uncurry, socket_pair_same_spec, decide_true]
-      · obtain ⟨next, hn, hnv, hnb⟩ := after_slot_spec H pow pos hp
-        obtain ⟨tries', htr, htv⟩ := ok_of_spec (Usize.add_spec
-          (x := tries) (y := 1#usize) (by scalar_tac))
-        have nextPath : SearchPath s p next left := by
-          intro j hj r hjr
-          have hne : pos.val ≠ j := by
-            intro hjp
-            subst j
-            rw [he] at hjr
-            exact eq (congrArg Prod.fst (Option.some.inj hjr))
-          obtain ⟨hd, paths⟩ := path j hj r hjr
-          have step := probeDistance_step hp hj hne
-          refine ⟨by rw [hnv]; omega, ?_⟩
-          intro i hi hpath
-          apply paths i hi
-          apply probePath_step hp hj hi hne
-          simpa only [hnv] using hpath
-        obtain ⟨found, hf, hs⟩ := ih next tries' hnb (by simp at htv; omega) nextPath
-        refine ⟨found, ?_, hs⟩
-        rw [host.index.Hashed.slot_of_loop.eq_def]
-        simp only [hy, ↓reduceIte, array_read _ _ hp, he, bind_ok,
-          Aeneas.Std.uncurry, socket_pair_same_spec, eq, decide_false, Bool.false_eq_true, hn, htr]
-        exact hf
+      exact absurd (by simp [keyOf, hx, hk]) (List.find?_eq_none.mp hf h hm)
+    | some h' =>
+      rw [hH.unique h' h pair (fwd h' hf) ⟨x, hx, hi, hk⟩]
 
-/-- Slot membership is exactly membership in the abstract map. -/
-theorem held_mem_iff {H : Usize} (s : host.index.Hashed H) (e : host.SocketPair × Usize) :
-    e ∈ held s ↔ ∃ (j : Nat) (hj : j < H.val),
-      (s.slots.val[j]'(by simpa using hj)) = some e := by
-  simp only [held, List.mem_filterMap]
+/-- `find_listening` returns an indexed record whose key is exactly
+`Listen lis` when there is one, else `none`. -/
+theorem find_listening_spec (hl : PoolProofs.Laws pl inv model issued)
+    (lw : PoolProofs.Lawful ar am) (ix : host.index.Index H X) (p : P) (hp : inv p)
+    (hI : Inv lw model ix p) (lis : host.rows.Listening) :
+    ∃ o, host.index.Index.find_listening cp ar am pl ix p lis = ok o ∧
+      (∀ h, o = some h → IndexedAs (model p) h (.Listen lis)) ∧
+      (o = none → ∀ h, ¬ IndexedAs (model p) h (.Listen lis)) := by
+  obtain ⟨s, hH⟩ := hI
+  obtain ⟨b, hkb, -, hhd⟩ := key_chain (cp := cp) lw hH (.Listen lis)
+  have hloop := find_listening_loop_spec hl hp lis _ none (hH.keysLinked
+    (kbN ix.k0 ix.k1 (Slice.len (lw.view ix.buckets)) (.Listen lis)))
+  have heq : host.index.Index.find_listening cp ar am pl ix p lis =
+      ok ((s.keys (kbN ix.k0 ix.k1 (Slice.len (lw.view ix.buckets)) (.Listen lis))).find?
+        (fun h => decide (keyOf (model p) h = some (.Listen lis)))) := by
+    unfold host.index.Index.find_listening
+    rw [hkb, bind_ok, hhd, bind_ok]
+    exact hloop
+  refine ⟨_, heq, ?_, ?_⟩
+  · intro h e
+    have hm := List.mem_of_find?_eq_some e
+    have hpred : keyOf (model p) h = some (.Listen lis) := by
+      have := List.find?_some e
+      simpa using this
+    obtain ⟨x, hx, hi, -⟩ := (hH.keysMem _ h).mp hm
+    simp only [keyOf, hx, Option.map_some, Option.some.injEq] at hpred
+    exact ⟨x, hx, hi, hpred⟩
+  · rintro hf h ⟨x, hx, hi, hk⟩
+    have hm := (hH.keysMem (kbN ix.k0 ix.k1 (Slice.len (lw.view ix.buckets)) (.Listen lis)) h).mpr
+      ⟨x, hx, hi, by rw [hk]⟩
+    exact absurd (by simp [keyOf, hx, hk]) (List.find?_eq_none.mp hf h hm)
+
+/-! ## Linking a record -/
+
+/-- The bucket of a key, and what it holds. -/
+theorem key_slot (lw : PoolProofs.Lawful ar am) {ix : host.index.Index H X}
+    {rows : H → Option (host.rows.Row C H)} {s : Shape H}
+    (hH : Holds ix.k0 ix.k1 (Slice.len (lw.view ix.buckets)) (lw.view ix.buckets).val rows s)
+    (key : host.rows.Key) :
+    ∃ (b : Usize) (bk : host.index.Bucket H),
+      host.index.Index.key_bucket cp ar am ix key = ok b ∧
+      b.val = kbN ix.k0 ix.k1 (Slice.len (lw.view ix.buckets)) key ∧
+      (lw.view ix.buckets).val[b.val]? = some bk ∧
+      bk.keys = (s.keys (kbN ix.k0 ix.k1 (Slice.len (lw.view ix.buckets)) key)).head? ∧
+      bk.paths = (s.paths b.val).head? := by
+  obtain ⟨b, hKB, hbv, hblt⟩ := KB_kbN (k0 := ix.k0) (k1 := ix.k1) (key := key) hH.pos
+  have hbl : b.val < (lw.view ix.buckets).val.length := by rw [hH.len]; exact hblt
+  obtain ⟨bk, hbk⟩ : ∃ bk, (lw.view ix.buckets).val[b.val]? = some bk :=
+    ⟨_, List.getElem?_eq_getElem hbl⟩
+  have hhead := hH.keysHead (kbN ix.k0 ix.k1 (Slice.len (lw.view ix.buckets)) key) bk
+    (by rw [← hbv]; exact hbk)
+  exact ⟨b, bk, by rw [key_bucket_eq lw, hKB], hbv, hbk, hhead, hH.pathsHead _ bk hbk⟩
+
+/-- The bucket of a path, and what it holds. -/
+theorem path_slot (lw : PoolProofs.Lawful ar am) {ix : host.index.Index H X}
+    {rows : H → Option (host.rows.Row C H)} {s : Shape H}
+    (hH : Holds ix.k0 ix.k1 (Slice.len (lw.view ix.buckets)) (lw.view ix.buckets).val rows s)
+    (lo re : net.header.Address) :
+    ∃ (c : Usize) (bk : host.index.Bucket H),
+      PB ix.k0 ix.k1 (Slice.len (lw.view ix.buckets)) lo re = ok c ∧
+      c.val = pbN ix.k0 ix.k1 (Slice.len (lw.view ix.buckets)) lo re ∧
+      (lw.view ix.buckets).val[c.val]? = some bk ∧
+      bk.keys = (s.keys c.val).head? ∧
+      bk.paths = (s.paths (pbN ix.k0 ix.k1 (Slice.len (lw.view ix.buckets)) lo re)).head? := by
+  obtain ⟨c, hPB, hcv, hclt⟩ := PB_pbN (k0 := ix.k0) (k1 := ix.k1) (lo := lo) (re := re) hH.pos
+  have hcl : c.val < (lw.view ix.buckets).val.length := by rw [hH.len]; exact hclt
+  obtain ⟨bk, hbk⟩ : ∃ bk, (lw.view ix.buckets).val[c.val]? = some bk :=
+    ⟨_, List.getElem?_eq_getElem hcl⟩
+  have hhead := hH.pathsHead (pbN ix.k0 ix.k1 (Slice.len (lw.view ix.buckets)) lo re) bk
+    (by rw [← hcv]; exact hbk)
+  exact ⟨c, bk, hPB, hcv, hbk, hH.keysHead _ bk hbk, hhead⟩
+
+open Classical in
+theorem link_path_spec (hl : PoolProofs.Laws pl inv model issued)
+    (lw : PoolProofs.Lawful ar am) (ix : host.index.Index H X) (p : P) (hp : inv p) {id : H}
+    {r1 : host.rows.Row C H} (hr1 : model p id = some r1) (pair : host.rows.SocketPair)
+    {cb : Usize}
+    (hcb : PB ix.k0 ix.k1 (Slice.len (lw.view ix.buckets)) pair.«local».address
+      pair.remote.address = ok cb)
+    {bk : host.index.Bucket H} (hbk : (lw.view ix.buckets).val[cb.val]? = some bk)
+    (hlive : ∀ f, bk.paths = some f → f ≠ id ∧ ∃ u, model p f = some u) :
+    ∃ ix' p', host.index.Index.link_path cp ar am pl ix p id pair = ok (ix', p') ∧ inv p' ∧
+      ix'.k0 = ix.k0 ∧ ix'.k1 = ix.k1 ∧
+      (lw.view ix'.buckets).val = (lw.view ix.buckets).val.set cb.val { bk with paths := some id } ∧
+      ∀ h, model p' h = if h = id then some { r1 with on_path := true, path := ⟨none, bk.paths⟩ }
+        else if bk.paths = some h then
+          (model p h).map (fun x => { x with path := { x.path with prev := some id } })
+        else model p h := by
+  obtain ⟨ix', hs, hk0, hk1, hv⟩ := set_head_spec (cp := cp) lw ix cb .Paths (some id) hbk
+  obtain ⟨back1, hg1, hb1⟩ := gm_some hl hp hr1
+  cases hph : bk.paths with
+  | none =>
+    obtain ⟨hi1, hm1⟩ := hb1 { r1 with on_path := true, path := ⟨none, none⟩ }
+    refine ⟨ix', _, ?_, hi1, hk0, hk1, by rw [hv]; rfl, fun h => ?_⟩
+    · unfold host.index.Index.link_path
+      simp [path_bucket_eq lw, hcb, head_eq lw, hbk, getCh, hph, hg1, hs]
+    · rw [hm1]
+      by_cases e : h = id <;> simp [upd, e]
+  | some f =>
+    obtain ⟨hfne, u, hu⟩ := hlive f hph
+    obtain ⟨hi1, hm1⟩ := hb1 { r1 with on_path := true, path := ⟨none, some f⟩ }
+    have hu1 : model (back1 (some { r1 with on_path := true, path := ⟨none, some f⟩ })) f =
+        some u := by
+      rw [hm1]
+      simp [upd, hfne, hu]
+    obtain ⟨back2, hg2, hb2⟩ := gm_some hl hi1 hu1
+    obtain ⟨hi2, hm2⟩ := hb2 { u with path := { u.path with prev := some id } }
+    refine ⟨ix', _, ?_, hi2, hk0, hk1, by rw [hv]; rfl, fun h => ?_⟩
+    · unfold host.index.Index.link_path
+      simp [path_bucket_eq lw, hcb, head_eq lw, hbk, getCh, hph, hg1, hg2, hs]
+    · rw [hm2, hm1]
+      by_cases e1 : h = f
+      · subst e1
+        simp [upd, hfne, hu]
+      · by_cases e2 : h = id
+        · subst e2
+          simp [upd, e1]
+        · simp [upd, e1, e2, Ne.symm e1]
+
+/-- A record's fields but its links. -/
+def body (x : host.rows.Row C H) : host.rows.Row C H :=
+  { x with chain := ⟨none, none⟩, path := ⟨none, none⟩ }
+
+/-- What `link` of the unindexed live record `id` (the record `r`) does,
+from the index `ix` over the pool `p` to `ix'` over `p'`: the same keys and
+number of buckets; exactly `id` added to the index under its key; every other
+record's fields but its links kept, and `id`'s too but `indexed` and
+`on_path`; and the invariant kept when no indexed record has `id`'s pair. -/
+def LinkPost (lw : PoolProofs.Lawful ar am) (model : P → H → Option (host.rows.Row C H))
+    (ix : host.index.Index H X) (p : P) (id : H) (r : host.rows.Row C H)
+    (ix' : host.index.Index H X) (p' : P) : Prop :=
+  ix'.k0 = ix.k0 ∧ ix'.k1 = ix.k1 ∧
+  (lw.view ix'.buckets).val.length = (lw.view ix.buckets).val.length ∧
+  (∀ h k, IndexedAs (model p') h k ↔ IndexedAs (model p) h k ∨ (h = id ∧ k = r.key)) ∧
+  (∀ h, h ≠ id → (model p' h).map body = (model p h).map body) ∧
+  (model p' id).map body =
+    some (body { r with indexed := true, on_path := (pathOfKey r.key).isSome }) ∧
+  ((∀ q, r.key = .Pair q → ∀ h, ¬ IndexedAs (model p) h (.Pair q)) → Inv lw model ix' p')
+
+theorem len_eq {α : Type} {a b : Slice α} (h : a.val.length = b.val.length) :
+    Slice.len a = Slice.len b := by
+  apply UScalar.eq_of_val_eq
+  simp only [Slice.len_val]
+  exact h
+
+/-- The link post-condition from the record and bucket effects. -/
+theorem link_finish (lw : PoolProofs.Lawful ar am) {ix ix' : host.index.Index H X} {p p' : P}
+    {s : Shape H}
+    (hH : Holds ix.k0 ix.k1 (Slice.len (lw.view ix.buckets)) (lw.view ix.buckets).val (model p) s)
+    {id : H} {r : host.rows.Row C H} (hr : model p id = some r) (hu : r.indexed = false)
+    (hk0 : ix'.k0 = ix.k0) (hk1 : ix'.k1 = ix.k1)
+    (hlen : (lw.view ix'.buckets).val.length = (lw.view ix.buckets).val.length)
+    (hid : model p' id = some { r with
+      indexed := true
+      chain := ⟨none, (s.keys (kbN ix.k0 ix.k1 (Slice.len (lw.view ix.buckets)) r.key)).head?⟩
+      on_path := (ptOf ix.k0 ix.k1 (Slice.len (lw.view ix.buckets)) r.key).isSome
+      path := match ptOf ix.k0 ix.k1 (Slice.len (lw.view ix.buckets)) r.key with
+        | some c => ⟨none, (s.paths c).head?⟩
+        | none => r.path })
+    (hother : ∀ h, h ≠ id → model p' h = (model p h).map (adjust id
+      (s.keys (kbN ix.k0 ix.k1 (Slice.len (lw.view ix.buckets)) r.key)).head?
+      ((ptOf ix.k0 ix.k1 (Slice.len (lw.view ix.buckets)) r.key).bind (fun c => (s.paths c).head?))
+      h))
+    (hBk : ∀ c, ((lw.view ix'.buckets).val[c]?).map (·.keys) =
+      if c = kbN ix.k0 ix.k1 (Slice.len (lw.view ix.buckets)) r.key then some (some id)
+      else ((lw.view ix.buckets).val[c]?).map (·.keys))
+    (hBp : ∀ c, ((lw.view ix'.buckets).val[c]?).map (·.paths) =
+      if ptOf ix.k0 ix.k1 (Slice.len (lw.view ix.buckets)) r.key = some c then some (some id)
+      else ((lw.view ix.buckets).val[c]?).map (·.paths)) :
+    LinkPost lw model ix p id r ix' p' := by
+  refine ⟨hk0, hk1, hlen, fun h k => link_indexed hr hu ?_ ⟨_, hid⟩ hother h k, ?_, ?_, ?_⟩
+  · intro x hx
+    rw [hid] at hx
+    cases hx
+    exact ⟨rfl, rfl⟩
+  · intro h hne
+    rw [hother h hne]
+    cases model p h <;> simp [body, adjust]
+  · rw [hid]
+    simp [body, ptOf]
+  · intro hq
+    refine ⟨linkShape s id (kbN ix.k0 ix.k1 (Slice.len (lw.view ix.buckets)) r.key)
+      (ptOf ix.k0 ix.k1 (Slice.len (lw.view ix.buckets)) r.key), ?_⟩
+    rw [hk0, hk1, len_eq hlen]
+    exact hH.link hr hu hq hid hother hlen hBk hBp
+
+theorem lt_of_getElem? {α : Type} {V : List α} {b : Nat} {x : α} (h : V[b]? = some x) :
+    b < V.length := by
+  by_contra hc
+  rw [List.getElem?_eq_none_iff.mpr (by omega)] at h
+  cases h
+
+/-- The buckets after `link` of a connection: its key bucket `b` and its path
+bucket `cb` point to it. -/
+theorem buckets_two {V : List (host.index.Bucket H)} {b cb : Nat} {kv pv : Option H}
+    {bk bk' : host.index.Bucket H} (hb : V[b]? = some bk) (hcb : cb < V.length)
+    (hbk' : (V.set b { bk with keys := kv })[cb]? = some bk') (c : Nat) :
+    (((V.set b { bk with keys := kv }).set cb { bk' with paths := pv })[c]?).map
+        (·.keys) = (if c = b then some kv else (V[c]?).map (·.keys)) ∧
+    (((V.set b { bk with keys := kv }).set cb { bk' with paths := pv })[c]?).map
+        (·.paths) = (if cb = c then some pv else (V[c]?).map (·.paths)) := by
+  have hbl := lt_of_getElem? hb
   constructor
-  · rintro ⟨o, ho, he⟩
-    obtain ⟨j, hj, hjo⟩ := List.getElem_of_mem ho
-    refine ⟨j, by simpa using hj, ?_⟩
-    simpa only [hjo, id_eq] using he
-  · rintro ⟨j, hj, he⟩
-    exact ⟨some e, he ▸ List.getElem_mem (by simpa using hj), rfl⟩
+  · rw [List.getElem?_set, List.length_set]
+    by_cases e1 : cb = c
+    · subst e1
+      rw [ite_t rfl, ite_t hcb]
+      simp only [Option.map_some]
+      rw [List.getElem?_set] at hbk'
+      by_cases e2 : b = cb
+      · subst e2
+        rw [ite_t rfl, ite_t hbl] at hbk'
+        cases hbk'
+        simp
+      · rw [ite_f e2] at hbk'
+        rw [ite_f (fun h => e2 h.symm), hbk']
+        rfl
+    · rw [ite_f e1, List.getElem?_set]
+      by_cases e2 : b = c
+      · subst e2
+        simp [hbl]
+      · rw [ite_f e2, ite_f (fun h => e2 h.symm)]
+  · rw [List.getElem?_set, List.length_set]
+    by_cases e1 : cb = c
+    · subst e1
+      simp [hcb]
+    · rw [ite_f e1, ite_f e1, List.getElem?_set]
+      by_cases e2 : b = c
+      · subst e2
+        obtain ⟨_, hbe⟩ := List.getElem?_eq_some_iff.mp hb
+        simp [hbl, hbe]
+      · rw [ite_f e2]
 
-theorem map_row_of_mem {m : Map} (hd : m.pairs.Nodup) {p : host.SocketPair} {r : Usize}
-    (hm : (p, r) ∈ m) : m.row p = some r := by
-  induction m with
-  | nil => cases hm
-  | cons e m ih =>
-    obtain ⟨q, v⟩ := e
-    simp only [Map.pairs, List.map_cons, List.nodup_cons] at hd
-    rcases List.mem_cons.mp hm with he | hm
-    · cases he
-      simp [Map.row]
-    · have hne : p ≠ q := by
-        intro h
-        apply hd.1
-        exact List.mem_map.mpr ⟨(p, r), hm, h⟩
-      simp only [Map.row, List.lookup_cons, beq_eq_false_iff_ne.mpr hne]
-      exact ih hd.2 hm
+/-- The buckets after `link` of a record in LISTEN: its key bucket `b`
+points to it. -/
+theorem buckets_one {V : List (host.index.Bucket H)} {b : Nat} {kv : Option H}
+    {bk : host.index.Bucket H} (hb : V[b]? = some bk) (c : Nat) :
+    ((V.set b { bk with keys := kv })[c]?).map (·.keys) =
+        (if c = b then some kv else (V[c]?).map (·.keys)) ∧
+    ((V.set b { bk with keys := kv })[c]?).map (·.paths) = (V[c]?).map (·.paths) := by
+  have hbl := lt_of_getElem? hb
+  rw [List.getElem?_set]
+  by_cases e : c = b
+  · subst e
+    obtain ⟨_, hbe⟩ := List.getElem?_eq_some_iff.mp hb
+    simp [hbl, hbe]
+  · have e' : ¬ b = c := fun h => e h.symm
+    simp [e, e']
 
-theorem map_row_none {m : Map} {p : host.SocketPair}
-    (hm : ∀ r, (p, r) ∉ m) : m.row p = none := by
-  apply List.lookup_eq_none_iff.mpr
-  intro e he
-  apply bne_iff_ne.mpr
-  intro hp
-  obtain ⟨q, r⟩ := e
-  change p = q at hp
-  subst q
-  exact hm r he
-
-theorem slot_search {H : Usize} (pow : ∃ k, H.val = 2 ^ k)
-    (s : host.index.Hashed H) (hprobe : ProbeInvariant s) (p : host.SocketPair) :
-    ∃ found, host.index.Hashed.slot_of s p = ok found ∧ SearchResult s p found := by
-  obtain ⟨pos, hp, hpv, hpb⟩ := home_slot_spec pow s p
-  have path : SearchPath s p pos H.val := by
-    intro j hj r he
-    refine ⟨probeDistance_lt hpb hj, ?_⟩
-    intro i hi hd
-    apply hprobe j hj p r he i hi
-    simpa only [hpv] using hd
-  obtain ⟨found, hf, hs⟩ := slot_search_loop pow s p H.val pos 0#usize hpb (by simp) path
-  exact ⟨found, by simp only [host.index.Hashed.slot_of, hp, bind_ok, hf], hs⟩
-
-theorem hashed_find {H : Usize} (pow : ∃ k, H.val = 2 ^ k)
-    (s : host.index.Hashed H) (m : Map) (rel : HashedRel H s m) (p : host.SocketPair) :
-    host.index.Hashed.find s p = ok (m.row p) := by
-  obtain ⟨found, hf, hs⟩ := slot_search pow s rel.probing p
-  cases found with
-  | none =>
-    have hm : m.row p = none := map_row_none (by
-      intro r he
-      obtain ⟨j, hj, he⟩ := (held_mem_iff s (p, r)).mp (rel.entries.mem_iff.mpr he)
-      exact hs j hj r he)
-    simp only [host.index.Hashed.find, hf, bind_ok, hm]
-  | some pos =>
-    obtain ⟨hp, r, he⟩ := hs
-    have hm : m.row p = some r := map_row_of_mem rel.distinct
-      (rel.entries.mem_iff.mp ((held_mem_iff s (p, r)).mpr ⟨pos.val, hp, he⟩))
-    simp only [host.index.Hashed.find, hf, bind_ok, array_read _ _ hp, he,
-      Aeneas.Std.uncurry, hm]
-
-/-- Insertion stops at an empty slot on the remaining probe path. -/
-theorem slot_insert_loop {H : Usize} (pow : ∃ k, H.val = 2 ^ k)
-    (s : host.index.Hashed H) (p : host.SocketPair) (r : Usize) :
-    ∀ (left : Nat) (pos tries : Usize), pos.val < H.val →
-      tries.val + left = H.val →
-      (∃ (j : Nat) (hj : j < H.val),
-        (s.slots.val[j]'(by simpa using hj)) = none ∧
-        probeDistance H.val pos.val j < left) →
-      ∃ (dest : Usize) (hd : dest.val < H.val),
-        (s.slots.val[dest.val]'(by simpa using hd)) = none ∧
-        probeDistance H.val pos.val dest.val < left ∧
-        (∀ (i : Nat) (hi : i < H.val),
-          probeDistance H.val pos.val i < probeDistance H.val pos.val dest.val →
-          (s.slots.val[i]'(by simpa using hi)) ≠ none) ∧
-        host.index.Hashed.insert_loop s p r pos tries =
-          ok (true, { s with slots := s.slots.set dest (some (p, r)) }) := by
-  intro left
-  induction left with
-  | zero =>
-    intro pos tries hp ht witness
-    obtain ⟨j, hj, he, hd⟩ := witness
-    omega
-  | succ left ih =>
-    intro pos tries hp ht witness
-    have hy : tries < H := by rw [UScalar.lt_equiv]; omega
-    have hl : pos.val < s.slots.val.length := by simpa using hp
-    cases he : s.slots.val[pos.val] with
+open Classical in
+/-- `link` of an unindexed live record: see `LinkPost`. -/
+theorem link_spec (hl : PoolProofs.Laws pl inv model issued) (lw : PoolProofs.Lawful ar am)
+    (ix : host.index.Index H X) (p : P) (hp : inv p) (hI : Inv lw model ix p) {id : H}
+    {r : host.rows.Row C H} (hr : model p id = some r) (hu : r.indexed = false) :
+    ∃ ix' p', host.index.Index.link cp ar am pl ix p id = ok (ix', p') ∧ inv p' ∧
+      LinkPost lw model ix p id r ix' p' := by
+  obtain ⟨s, hH⟩ := hI
+  have hon : r.on_path = false := by
+    have := hH.onPath id r hr
+    rw [hu] at this
+    simpa using this
+  have hidk := hH.notIndexed_keys hr hu
+  have hidp := hH.notIndexed_paths hr hu
+  obtain ⟨b, bk, hkb, hbv, hbk, hbkk, -⟩ := key_slot (cp := cp) lw hH r.key
+  obtain ⟨ix1, hs1, hk01, hk11, hv1⟩ := set_head_spec (cp := cp) lw ix b .Keys (some id) hbk
+  have hlen1 : (lw.view ix1.buckets).val.length = (lw.view ix.buckets).val.length := by
+    rw [hv1, List.length_set]
+  have hn1 : Slice.len (lw.view ix1.buckets) = Slice.len (lw.view ix.buckets) := len_eq hlen1
+  obtain ⟨back1, hg1, hb1⟩ := gm_some hl hp hr
+  have hlivek : ∀ f, (s.keys (kbN ix.k0 ix.k1 (Slice.len (lw.view ix.buckets)) r.key)).head? =
+      some f → f ≠ id ∧ ∃ u, model p f = some u := by
+    intro f hf
+    have hm := mem_of_head? hf
+    refine ⟨fun e => hidk _ (e ▸ hm), ?_⟩
+    obtain ⟨u, hu', -⟩ := (hH.keysMem _ f).mp hm
+    exact ⟨u, hu'⟩
+  -- The key chain: the record's own write, then the old head's.
+  have key_part : ∀ (kh : Option H),
+      (s.keys (kbN ix.k0 ix.k1 (Slice.len (lw.view ix.buckets)) r.key)).head? = kh →
+      ∃ p2, inv p2 ∧ (∀ h, model p2 h = if h = id then
+          some { r with indexed := true, chain := ⟨none, kh⟩ }
+        else if kh = some h then
+          (model p h).map (fun x => { x with chain := { x.chain with prev := some id } })
+        else model p h) ∧
+        (∀ q, r.key = .Pair q → host.index.Index.link cp ar am pl ix p id =
+          host.index.Index.link_path cp ar am pl ix1 p2 id q) ∧
+        (∀ l, r.key = .Listen l → host.index.Index.link cp ar am pl ix p id = ok (ix1, p2)) := by
+    intro kh hkh
+    obtain ⟨hi1, hm1⟩ := hb1 { r with indexed := true, chain := ⟨none, kh⟩ }
+    cases kh with
     | none =>
-      refine ⟨pos, hp, he, by simp, ?_, ?_⟩
-      · intro i hi hd
-        simp only [probeDistance_self] at hd
-        omega
-      · rw [host.index.Hashed.insert_loop.eq_def]
-        simp only [hy, ↓reduceIte, array_read _ _ hp, he, bind_ok,
-          core.option.Option.is_none, Option.isNone, array_write _ _ _ hp]
-    | some e =>
-      obtain ⟨next, hn, hnv, hnb⟩ := after_slot_spec H pow pos hp
-      obtain ⟨tries', htr, htv⟩ := ok_of_spec (Usize.add_spec
-        (x := tries) (y := 1#usize) (by scalar_tac))
-      obtain ⟨j, hj, he', hd⟩ := witness
-      have hne : pos.val ≠ j := by
-        intro h; subst j; rw [he] at he'; cases he'
-      have hstep := probeDistance_step hp hj hne
-      obtain ⟨dest, hdest, hempty, hdist, path, hcall⟩ := ih next tries' hnb
-        (by simp at htv; omega) ⟨j, hj, he', by rw [hnv]; omega⟩
-      have hdne : pos.val ≠ dest.val := by
-        intro h
-        have : some e = (none : Option (host.SocketPair × Usize)) := by
-          simpa only [← h, he] using hempty
-        cases this
-      have hdstep := probeDistance_step hp hdest hdne
-      refine ⟨dest, hdest, hempty, by rw [hnv] at hdist; omega, ?_, ?_⟩
-      · intro i hi hpath
-        by_cases hpi : pos.val = i
-        · subst i
-          simp only [he, ne_eq, reduceCtorEq, not_false_eq_true]
-        · apply path i hi
-          have histep := probeDistance_step hp hi hpi
-          rw [hnv]
-          rw [hnv] at hdist
-          omega
-      · rw [host.index.Hashed.insert_loop.eq_def]
-        simp only [hy, ↓reduceIte, array_read _ _ hp, he, bind_ok,
-          core.option.Option.is_none, Option.isNone, hn, htr]
-        exact hcall
-
-theorem fill_permutation {α : Type} (slots : List (Option α)) (j : Nat)
-    (hj : j < slots.length) (empty : slots[j] = none) (e : α) :
-    ((slots.set j (some e)).filterMap id).Perm (e :: slots.filterMap id) := by
-  induction slots generalizing j with
-  | nil => simp at hj
-  | cons o slots ih =>
-    cases j with
-    | zero =>
-      simp only [List.getElem_cons_zero] at empty
-      subst o
+      refine ⟨_, hi1, fun h => ?_, fun q hq => ?_, fun l hq => ?_⟩
+      · rw [hm1]
+        by_cases e : h = id <;> simp [upd, e]
+      all_goals
+        unfold host.index.Index.link
+        simp [hl.get p id hp, hr, hu, hkb, head_eq lw, hbk, getCh, hbkk, hkh, hg1, hs1]
+        simp [hq]
+    | some f =>
+      obtain ⟨hfne, u, hu'⟩ := hlivek f hkh
+      have hu1 : model (back1 (some { r with indexed := true, chain := ⟨none, some f⟩ })) f =
+          some u := by
+        rw [hm1]
+        simp [upd, hfne, hu']
+      obtain ⟨back2, hg2, hb2⟩ := gm_some hl hi1 hu1
+      obtain ⟨hi2, hm2⟩ := hb2 { u with chain := { u.chain with prev := some id } }
+      refine ⟨_, hi2, fun h => ?_, fun q hq => ?_, fun l hq => ?_⟩
+      · rw [hm2, hm1]
+        by_cases e1 : h = f
+        · subst e1
+          simp [upd, hfne, hu']
+        · by_cases e2 : h = id
+          · subst e2
+            simp [upd, e1]
+          · simp [upd, e1, e2, Ne.symm e1]
+      all_goals
+        unfold host.index.Index.link
+        simp [hl.get p id hp, hr, hu, hkb, head_eq lw, hbk, getCh, hbkk, hkh, hg1, hg2, hs1]
+        simp [hq]
+  obtain ⟨p2, hi2, hm2, hlinkP, hlinkL⟩ := key_part _ rfl
+  have hp2id : model p2 id = some { r with
+      indexed := true
+      chain := ⟨none, (s.keys (kbN ix.k0 ix.k1 (Slice.len (lw.view ix.buckets)) r.key)).head?⟩ } := by
+    rw [hm2]
+    simp
+  have hm2o : ∀ h, h ≠ id → model p2 h =
+      (model p h).map (adjust id
+        (s.keys (kbN ix.k0 ix.k1 (Slice.len (lw.view ix.buckets)) r.key)).head? none h) := by
+    intro h hne
+    rw [hm2]
+    by_cases e : (s.keys (kbN ix.k0 ix.k1 (Slice.len (lw.view ix.buckets)) r.key)).head? = some h
+    · rw [ite_f hne, ite_t e]
+      cases model p h <;> simp [adjust, e]
+    · rw [ite_f hne, ite_f e]
+      cases model p h <;> simp [adjust, e]
+  rw [hbv] at hbk hv1
+  cases hkey : r.key with
+  | Listen l =>
+    have hpt : ptOf ix.k0 ix.k1 (Slice.len (lw.view ix.buckets)) r.key = none := by
+      rw [hkey]; rfl
+    refine ⟨ix1, p2, hlinkL l hkey, hi2, ?_⟩
+    apply link_finish lw hH hr hu hk01 hk11 hlen1
+    · rw [hp2id, hpt]
+      simp [hon]
+    · intro h hne
+      rw [hm2o h hne, hpt]
+      rfl
+    · intro c
+      rw [hv1]
+      exact (buckets_one hbk c).1
+    · intro c
+      rw [hv1, hpt]
+      exact (buckets_one hbk c).2
+  | Pair q =>
+    obtain ⟨cb, bk2, hPB, hcv, hbk2, -, hbk2p⟩ := path_slot lw hH q.«local».address q.remote.address
+    have hpt : ptOf ix.k0 ix.k1 (Slice.len (lw.view ix.buckets)) r.key =
+        some (pbN ix.k0 ix.k1 (Slice.len (lw.view ix.buckets)) q.«local».address q.remote.address) := by
+      rw [hkey]; rfl
+    have hcbl : cb.val < (lw.view ix.buckets).val.length := lt_of_getElem? hbk2
+    obtain ⟨bk', hbk'⟩ : ∃ bk', (lw.view ix1.buckets).val[cb.val]? = some bk' :=
+      ⟨_, List.getElem?_eq_getElem (by rw [hlen1]; exact hcbl)⟩
+    have hbk'0 := hbk'
+    rw [hv1] at hbk'0
+    have hbk'p : bk'.paths = bk2.paths := by
+      have h1 := hbk'0
+      rw [List.getElem?_set] at h1
+      by_cases e : kbN ix.k0 ix.k1 (Slice.len (lw.view ix.buckets)) r.key = cb.val
+      · rw [ite_t e, ite_t (by rw [e]; exact hcbl)] at h1
+        have h2 := hbk
+        rw [e, hbk2] at h2
+        cases h2
+        cases h1
+        rfl
+      · rw [ite_f e, hbk2] at h1
+        cases h1
+        rfl
+    have hlivep : ∀ g, bk'.paths = some g → g ≠ id ∧ ∃ u, model p2 g = some u := by
+      intro g hg
+      rw [hbk'p, hbk2p] at hg
+      have hm := mem_of_head? hg
+      have hgne : g ≠ id := fun e => hidp _ (e ▸ hm)
+      obtain ⟨u, hu', -⟩ := (hH.pathsMem _ g).mp hm
+      refine ⟨hgne, adjust id (s.keys (kbN ix.k0 ix.k1 (Slice.len (lw.view ix.buckets)) r.key)).head?
+        none g u, ?_⟩
+      rw [hm2o g hgne, hu']
+      rfl
+    have hPB1 : PB ix1.k0 ix1.k1 (Slice.len (lw.view ix1.buckets)) q.«local».address
+        q.remote.address = ok cb := by
+      rw [hk01, hk11, hn1]
+      exact hPB
+    obtain ⟨ix', p', hlp, hi', hk0', hk1', hv', hm'⟩ :=
+      link_path_spec (cp := cp) hl lw ix1 p2 hi2 hp2id q hPB1 hbk' hlivep
+    refine ⟨ix', p', by rw [hlinkP q hkey, hlp], hi', ?_⟩
+    apply link_finish lw hH hr hu (by rw [hk0', hk01]) (by rw [hk1', hk11])
+      (by rw [hv', List.length_set, hlen1])
+    · rw [hm', ite_t rfl, hbk'p, hbk2p, hpt]
       simp
-    | succ j =>
-      have hjs : j < slots.length := by simpa using hj
-      have he : slots[j] = none := by simpa using empty
-      have hperm := ih j hjs he
-      cases o with
-      | none => simpa using hperm
-      | some x =>
-        simpa using (List.Perm.cons x hperm).trans (List.Perm.swap e x _)
+    · intro h hne
+      rw [hm', ite_f hne, hpt, Option.bind_some, hbk'p, hbk2p]
+      by_cases e : (s.paths (pbN ix.k0 ix.k1 (Slice.len (lw.view ix.buckets)) q.«local».address
+          q.remote.address)).head? = some h
+      · rw [ite_t e, hm2o h hne]
+        cases model p h <;> simp [adjust, e]
+      · rw [ite_f e, hm2o h hne]
+        cases model p h <;> simp [adjust, e]
+    · intro c
+      rw [hv', hv1]
+      exact (buckets_two hbk hcbl hbk'0 c).1
+    · intro c
+      rw [hv', hv1, hpt]
+      simp only [setCh]
+      rw [(buckets_two hbk hcbl hbk'0 c).2, ← hcv]
+      simp only [Option.some.injEq]
 
-theorem vacant_slot {H : Usize} (s : host.index.Hashed H)
-    (small : (held s).length < H.val) :
-    ∃ (j : Nat) (hj : j < H.val), (s.slots.val[j]'(by simpa using hj)) = none := by
-  by_contra hn
-  have full : ∀ o ∈ s.slots.val, (id o).isSome := by
-    intro o ho
-    obtain ⟨j, hj, he⟩ := List.getElem_of_mem ho
-    cases o with
-    | none => exact False.elim (hn ⟨j, by simpa using hj, he⟩)
-    | some e => rfl
-  have hlen := List.filterMap_length_eq_length.mpr full
-  have hs : s.slots.val.length = H.val := s.slots.property
-  change (s.slots.val.filterMap id).length < H.val at small
-  omega
+/-- `link` without the uniqueness of pairs breaks the invariant: if an
+indexed record already has the pair of the record linked, the index after it
+holds two records with that pair. -/
+theorem link_needs_unique (hl : PoolProofs.Laws pl inv model issued)
+    (lw : PoolProofs.Lawful ar am) (ix : host.index.Index H X) (p : P) (hp : inv p)
+    (hI : Inv lw model ix p) {id : H} {r : host.rows.Row C H} (hr : model p id = some r)
+    (hu : r.indexed = false) {q : host.rows.SocketPair} (hq : r.key = .Pair q) {h : H}
+    (hh : IndexedAs (model p) h (.Pair q)) :
+    ∃ ix' p', host.index.Index.link cp ar am pl ix p id = ok (ix', p') ∧
+      ¬ Inv lw model ix' p' := by
+  obtain ⟨ix', p', he, -, -, -, -, hind, -⟩ := link_spec (cp := cp) hl lw ix p hp hI hr hu
+  refine ⟨ix', p', he, ?_⟩
+  rintro ⟨s', hH'⟩
+  have h1 := (hind h (.Pair q)).mpr (Or.inl hh)
+  have h2 := (hind id (.Pair q)).mpr (Or.inr ⟨rfl, hq.symm⟩)
+  have := hH'.unique h id q h1 h2
+  subst this
+  obtain ⟨x, hx, hxi, -⟩ := hh
+  rw [hr] at hx
+  cases hx
+  rw [hu] at hxi
+  cases hxi
 
-theorem fill_relation {H : Usize} (s : host.index.Hashed H) (m : Map)
-    (rel : HashedRel H s m) (p : host.SocketPair) (r : Usize) (fresh : p ∉ m.pairs)
-    (room : m.length < H.val / 2) (dest : Usize) (hd : dest.val < H.val)
-    (empty : (s.slots.val[dest.val]'(by simpa using hd)) = none)
-    (path : ∀ (i : Nat) (hi : i < H.val),
-      probeDistance H.val (homeSlot s p) i < probeDistance H.val (homeSlot s p) dest.val →
-      (s.slots.val[i]'(by simpa using hi)) ≠ none) :
-    HashedRel H { s with slots := s.slots.set dest (some (p, r)) } ((p, r) :: m) := by
-  let s' : host.index.Hashed H := { s with slots := s.slots.set dest (some (p, r)) }
-  have hkeys (q : host.SocketPair) : homeSlot s' q = homeSlot s q := rfl
-  refine ⟨?_, ?_, by simp; omega, ?_⟩
-  · simpa only [held, Aeneas.Std.Array.set_val_eq] using
-      (fill_permutation s.slots.val dest.val (by simpa using hd) empty (p, r)).trans
-        (List.Perm.cons (p, r) rel.entries)
-  · simpa only [Map.pairs, List.map_cons, List.nodup_cons] using And.intro fresh rel.distinct
-  · intro j hj q v he i hi hpath
-    change s'.slots.val[j]'(by simpa using hj) = some (q, v) at he
-    change s'.slots.val[i]'(by simpa using hi) ≠ none
-    rw [hkeys] at hpath
-    have hi' : i < s.slots.val.length := by simpa using hi
-    have hj' : j < s.slots.val.length := by simpa using hj
-    change (s.slots.set dest (some (p, r))).val[j]'(by simpa using hj) = some (q, v) at he
-    change (s.slots.set dest (some (p, r))).val[i]'(by simpa using hi) ≠ none
-    simp only [Aeneas.Std.Array.set_val_eq, List.getElem_set] at he ⊢
-    by_cases hid : dest.val = i
-    · simp [hid]
-    · simp only [hid, ↓reduceIte]
-      by_cases hjd : dest.val = j
-      · simp only [hjd, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at he
-        obtain ⟨rfl, rfl⟩ := he
-        apply path i hi
-        simpa only [← hjd] using hpath
-      · simp only [hjd, ↓reduceIte] at he
-        exact rel.probing j hj q v he i hi hpath
+/-- `link` of a record that is not live, or is indexed already, changes
+nothing. -/
+theorem link_noop (hl : PoolProofs.Laws pl inv model issued) (ix : host.index.Index H X)
+    (p : P) (hp : inv p) (id : H) (hn : ∀ r, model p id = some r → r.indexed = true) :
+    host.index.Index.link cp ar am pl ix p id = ok (ix, p) := by
+  unfold host.index.Index.link
+  cases hr : model p id with
+  | none => simp only [hl.get p id hp, hr, bind_ok]
+  | some r => simp only [hl.get p id hp, hr, bind_ok, hn r hr, ↓reduceIte]
 
-theorem hashed_insert {H : Usize} (pow : ∃ k, H.val = 2 ^ k)
-    (s : host.index.Hashed H) (m : Map) (rel : HashedRel H s m)
-    (p : host.SocketPair) (r : Usize) (fresh : p ∉ m.pairs) (room : m.length < H.val / 2) :
-    ∃ s', host.index.Hashed.insert s p r = ok (true, s') ∧
-      HashedRel H s' ((p, r) :: m) := by
-  obtain ⟨pos, hp, hpv, hpb⟩ := home_slot_spec pow s p
-  have small : (held s).length < H.val := by
-    rw [rel.entries.length_eq]
-    omega
-  obtain ⟨j, hj, hempty⟩ := vacant_slot s small
-  obtain ⟨dest, hd, hdempty, _, path, hcall⟩ := slot_insert_loop pow s p r H.val pos 0#usize hpb
-    (by simp) ⟨j, hj, hempty, probeDistance_lt hpb hj⟩
-  refine ⟨{ s with slots := s.slots.set dest (some (p, r)) }, ?_, ?_⟩
-  · simp only [host.index.Hashed.insert, hp, bind_ok, hcall]
-  · apply fill_relation s m rel p r fresh room dest hd hdempty
-    simpa only [hpv] using path
+/-! ## Unlinking a record -/
 
-/-- A total observation of a slot, vacant outside the array. -/
-def slot {H : Usize} (s : host.index.Hashed H) (i : Nat) : Option (host.SocketPair × Usize) :=
-  s.slots.val.getD i none
-
-theorem slot_read {H : Usize} (s : host.index.Hashed H) (i : Nat) (hi : i < H.val) :
-    slot s i = (s.slots.val[i]'(by simpa using hi)) := by
-  simp [slot, List.getElem?_eq_getElem (by simpa using hi : i < s.slots.val.length)]
-
-theorem slot_write {H : Usize} (s : host.index.Hashed H) (pos : Usize)
-    (value : Option (host.SocketPair × Usize)) (i : Nat) (hi : i < H.val) :
-    slot { s with slots := s.slots.set pos value } i =
-      if pos.val = i then value else slot s i := by
-  rw [slot_read _ i hi, slot_read s i hi]
-  simp only [Aeneas.Std.Array.set_val_eq, List.getElem_set]
-
-theorem probeDistance_injective {n base i j : Nat} (hb : base < n) (hi : i < n) (hj : j < n) :
-    probeDistance n base i = probeDistance n base j ↔ i = j := by
-  unfold probeDistance
-  split <;> split <;> omega
-
-theorem probeDistance_rotate {n base pos : Nat} (hb : base < n) (hp : pos < n) :
-    probeDistance n base ((pos + 1) % n) = (probeDistance n base pos + 1) % n := by
-  have hn : 0 < n := by omega
-  have hpos : (pos + 1) % n = if pos + 1 = n then 0 else pos + 1 := by
-    split
-    · simp_all
-    · rw [Nat.mod_eq_of_lt (by omega)]
-  have hr := probeDistance_lt hb hp
-  have hdist : (probeDistance n base pos + 1) % n =
-      if probeDistance n base pos + 1 = n then 0 else probeDistance n base pos + 1 := by
-    split
-    · simp_all
-    · rw [Nat.mod_eq_of_lt (by omega)]
-  rw [hpos, hdist]
-  unfold probeDistance
-  split <;> split <;> split <;> split <;> omega
-
-/-- A path avoiding the empty base does not wrap in the order from that base. -/
-theorem probeDistance_avoids {n base home j : Nat} (hb : base < n)
-    (hh : home < n) (_hj : j < n) (hne : base ≠ j)
-    (avoid : ¬ probeDistance n home base < probeDistance n home j) :
-    0 < probeDistance n base home ∧
-      probeDistance n base home ≤ probeDistance n base j := by
-  unfold probeDistance at *
-  split at avoid <;> split at avoid <;> split <;> split <;> omega
-
-theorem probeDistance_order {n base home j i : Nat} (hb : base < n)
-    (hh : home < n) (hj : j < n) (hi : i < n)
-    (ordered : probeDistance n base home ≤ probeDistance n base j) :
-    probeDistance n home i < probeDistance n home j ↔
-      probeDistance n base home ≤ probeDistance n base i ∧
-      probeDistance n base i < probeDistance n base j := by
-  unfold probeDistance at *
-  split at ordered <;> split at ordered <;>
-    split <;> split <;> split <;> omega
-
-theorem probeDistance_gap {n base home hole pos : Nat} (hb : base < n)
-    (hh : home < n) (hhol : hole < n) (hp : pos < n)
-    (ordered : probeDistance n base home ≤ probeDistance n base pos)
-    (before : probeDistance n base hole < probeDistance n base pos) :
-    probeDistance n hole pos ≤ probeDistance n home pos ↔
-      probeDistance n base home ≤ probeDistance n base hole := by
-  unfold probeDistance at *
-  split at ordered <;> split at ordered <;>
-    split at before <;> split <;> split <;> omega
-
-/-- Masked machine subtraction is the forward cyclic distance. -/
-theorem masked_distance (H : Usize) (pow : ∃ k, H.val = 2 ^ k)
-    (mask : Usize) (mask_value : ∀ x : Usize, (x &&& mask).val = x.val % H.val)
-    (pos start : Usize) (hp : pos.val < H.val) (hs : start.val < H.val) :
-    (core.num.Usize.wrapping_sub pos start &&& mask).val =
-      probeDistance H.val start.val pos.val := by
-  have hbound := UScalar.hBounds H
-  obtain ⟨k, hk⟩ := pow
-  have hbits : k < UScalarTy.Usize.numBits :=
-    (Nat.pow_lt_pow_iff_right (by decide : 1 < 2)).mp (by simpa only [hk] using hbound)
-  have dvd : H.val ∣ UScalar.size .Usize := by
-    rw [hk, UScalar.size_def]
-    exact Nat.pow_dvd_pow 2 (by omega)
-  have hsize : H.val ≤ UScalar.size .Usize := by
-    rw [UScalar.size_def]
-    omega
-  have hz : UScalar.size .Usize % H.val = 0 := Nat.mod_eq_zero_of_dvd dvd
-  have hz' : (UScalar.size .Usize - H.val) % H.val = 0 := by
-    rw [← Nat.mod_eq_sub_mod hsize]
-    exact hz
-  rw [mask_value, core.num.Usize.wrapping_sub_val_eq, Nat.mod_mod_of_dvd _ dvd]
-  unfold probeDistance
-  split
-  · have he : pos.val + (UScalar.size .Usize - start.val) =
-        UScalar.size .Usize + (pos.val - start.val) := by omega
-    rw [he, Nat.add_mod, hz, Nat.zero_add, Nat.mod_mod, Nat.mod_eq_of_lt (by omega)]
-  · have he : pos.val + (UScalar.size .Usize - start.val) =
-        (UScalar.size .Usize - H.val) + (H.val + pos.val - start.val) := by omega
-    rw [he, Nat.add_mod, hz', Nat.zero_add, Nat.mod_mod, Nat.mod_eq_of_lt (by omega)]
-
-theorem home_slot_bound {H : Usize} (s : host.index.Hashed H) (p : host.SocketPair)
-    (positive : 0 < H.val) : homeSlot s p < H.val := Nat.mod_lt _ positive
-
-theorem ordered_probe {H : Usize} (s : host.index.Hashed H) (probe : ProbeInvariant s)
-    (base : Nat) (hb : base < H.val) (empty : slot s base = none)
-    (j : Nat) (hj : j < H.val) (p : host.SocketPair) (r : Usize)
-    (entry : slot s j = some (p, r)) :
-    0 < probeDistance H.val base (homeSlot s p) ∧
-      probeDistance H.val base (homeSlot s p) ≤ probeDistance H.val base j ∧
-      ∀ (i : Nat) (_hi : i < H.val),
-        probeDistance H.val base (homeSlot s p) ≤ probeDistance H.val base i →
-        probeDistance H.val base i < probeDistance H.val base j → slot s i ≠ none := by
-  have hh := home_slot_bound s p (by omega)
-  have hne : base ≠ j := by intro h; subst j; rw [empty] at entry; cases entry
-  have avoid : ¬ probeDistance H.val (homeSlot s p) base <
-      probeDistance H.val (homeSlot s p) j := by
-    intro h
-    apply probe j hj p r ((slot_read s j hj) ▸ entry) base hb h
-    exact (slot_read s base hb) ▸ empty
-  obtain ⟨positive, order⟩ := probeDistance_avoids hb hh hj hne avoid
-  refine ⟨positive, order, ?_⟩
-  intro i hi hlo hhi he
-  apply probe j hj p r ((slot_read s j hj) ▸ entry) i hi
-    ((probeDistance_order hb hh hj hi order).mpr ⟨hlo, hhi⟩)
-  exact (slot_read s i hi) ▸ he
-
-/-- Only the hole can interrupt a probe path, and only for entries still ahead. -/
-structure RepairInvariant {H : Usize} (s : host.index.Hashed H)
-    (base : Nat) (hole : Usize) (scan : Nat) : Prop where
-  base_bound : base < H.val
-  hole_bound : hole.val < H.val
-  base_empty : slot s base = none
-  hole_empty : slot s hole.val = none
-  hole_before : probeDistance H.val base hole.val < scan
-  scan_bound : scan ≤ H.val
-  paths : ∀ (j : Nat) (_hj : j < H.val) (p : host.SocketPair) (r : Usize),
-    slot s j = some (p, r) →
-      0 < probeDistance H.val base (homeSlot s p) ∧
-      probeDistance H.val base (homeSlot s p) ≤ probeDistance H.val base j ∧
-      ∀ (i : Nat) (_hi : i < H.val),
-        probeDistance H.val base (homeSlot s p) ≤ probeDistance H.val base i →
-        probeDistance H.val base i < probeDistance H.val base j →
-        slot s i ≠ none ∨ (i = hole.val ∧ scan ≤ probeDistance H.val base j)
-
-theorem repair_finished {H : Usize} (s : host.index.Hashed H) (base : Nat)
-    (hole : Usize) (scan : Nat) (repair : RepairInvariant s base hole scan)
-    (pos : Usize) (hp : pos.val < H.val)
-    (rank : probeDistance H.val base pos.val = scan % H.val) (empty : slot s pos.val = none) :
-    ProbeInvariant s := by
-  intro j hj p r entry i hi hpath
-  have entry' : slot s j = some (p, r) := (slot_read s j hj).symm ▸ entry
-  obtain ⟨_, order, paths⟩ := repair.paths j hj p r entry'
-  have hh := home_slot_bound s p (by have := repair.base_bound; omega)
-  obtain ⟨hlo, hhi⟩ := (probeDistance_order repair.base_bound hh hj hi order).mp hpath
-  rcases paths i hi hlo hhi with filled | ⟨rfl, ahead⟩
-  · simpa only [← slot_read s i hi] using filled
-  · have hjrank := probeDistance_lt repair.base_bound hj
-    have hscan : scan < H.val := by omega
-    rw [Nat.mod_eq_of_lt hscan] at rank
-    have hstart : probeDistance H.val base (homeSlot s p) ≤
-        probeDistance H.val base pos.val := by have := repair.hole_before; omega
-    by_cases eq : scan = probeDistance H.val base j
-    · have heq : pos.val = j :=
-        (probeDistance_injective repair.base_bound hp hj).mp (by omega)
-      have : slot s pos.val = some (p, r) := by simpa only [heq] using entry'
-      rw [empty] at this
-      cases this
-    · rcases paths pos.val hp hstart (by omega) with filled | ⟨same, _⟩
-      · exact False.elim (filled empty)
-      · have hrank : probeDistance H.val base pos.val =
-            probeDistance H.val base hole.val := by rw [same]
-        have := repair.hole_before
-        omega
-
-theorem repair_start {H : Usize} (s : host.index.Hashed H) (probe : ProbeInvariant s)
-    (base : Nat) (hb : base < H.val) (empty : slot s base = none)
-    (found : Usize) (hf : found.val < H.val) (p : host.SocketPair) (r : Usize)
-    (entry : slot s found.val = some (p, r)) :
-    RepairInvariant { s with slots := s.slots.set found none } base found
-      (probeDistance H.val base found.val + 1) := by
-  have hbase : found.val ≠ base := by intro h; rw [h, empty] at entry; cases entry
-  refine ⟨hb, hf, ?_, ?_, by omega, ?_, ?_⟩
-  · simpa only [slot_write _ _ _ _ hb, hbase, ↓reduceIte] using empty
-  · simp only [slot_write _ _ _ _ hf, ↓reduceIte]
-  · have := probeDistance_lt hb hf
-    omega
-  · intro j hj q v he
-    rw [slot_write _ _ _ _ hj] at he
-    by_cases hfj : found.val = j
-    · simp only [hfj, ↓reduceIte] at he
-      cases he
-    · simp only [hfj, ↓reduceIte] at he
-      obtain ⟨hpositive, horder, paths⟩ := ordered_probe s probe base hb empty j hj q v he
-      refine ⟨hpositive, horder, ?_⟩
-      intro i hi hlo hhi
-      rw [slot_write _ _ _ _ hi]
-      by_cases hfi : found.val = i
-      · subst i
-        exact Or.inr ⟨rfl, by omega⟩
-      · exact Or.inl (by simpa only [hfi, ↓reduceIte] using paths i hi hlo hhi)
-
-theorem repair_skip {H : Usize} (s : host.index.Hashed H) (base : Nat)
-    (hole : Usize) (scan : Nat) (repair : RepairInvariant s base hole scan)
-    (pos : Usize) (hp : pos.val < H.val) (rank : probeDistance H.val base pos.val = scan)
-    (scan_bound : scan < H.val) (p : host.SocketPair) (r : Usize)
-    (entry : slot s pos.val = some (p, r))
-    (skip : probeDistance H.val base hole.val < probeDistance H.val base (homeSlot s p)) :
-    RepairInvariant s base hole (scan + 1) := by
-  refine { repair with
-    hole_before := by have := repair.hole_before; omega
-    scan_bound := by omega
-    paths := ?_ }
-  intro j hj q v he
-  obtain ⟨positive, order, paths⟩ := repair.paths j hj q v he
-  refine ⟨positive, order, ?_⟩
-  intro i hi hlo hhi
-  rcases paths i hi hlo hhi with filled | ⟨rfl, ahead⟩
-  · exact Or.inl filled
-  · refine Or.inr ⟨rfl, ?_⟩
-    by_cases eq : probeDistance H.val base j = scan
-    · have same : j = pos.val :=
-        (probeDistance_injective repair.base_bound hj hp).mp (by omega)
-      rw [same, entry] at he
-      have keys : p = q := congrArg Prod.fst (Option.some.inj he)
-      subst q
-      omega
-    · omega
-
-theorem repair_move {H : Usize} (s : host.index.Hashed H) (base : Nat)
-    (hole : Usize) (scan : Nat) (repair : RepairInvariant s base hole scan)
-    (pos : Usize) (hp : pos.val < H.val) (rank : probeDistance H.val base pos.val = scan)
-    (scan_bound : scan < H.val) (p : host.SocketPair) (r : Usize)
-    (entry : slot s pos.val = some (p, r))
-    (move : probeDistance H.val base (homeSlot s p) ≤ probeDistance H.val base hole.val) :
-    RepairInvariant
-      { s with slots := (s.slots.set pos none).set hole (some (p, r)) }
-      base pos (scan + 1) := by
-  let s' : host.index.Hashed H :=
-    { s with slots := (s.slots.set pos none).set hole (some (p, r)) }
-  have hb := repair.base_bound
-  have hh := repair.hole_bound
-  have before := repair.hole_before
-  have hne : hole.val ≠ pos.val := by intro h; rw [h] at before; omega
-  have ehome := (repair.paths pos.val hp p r entry).1
-  have hholebase : hole.val ≠ base := by
-    intro h
-    rw [h, probeDistance_self] at move
-    omega
-  have hposbase : pos.val ≠ base := by
-    intro h
-    rw [h, repair.base_empty] at entry
-    cases entry
-  have writes (i : Nat) (hi : i < H.val) : slot s' i =
-      if hole.val = i then some (p, r) else if pos.val = i then none else slot s i := by
-    change slot { { s with slots := s.slots.set pos none } with
-      slots := (s.slots.set pos none).set hole (some (p, r)) } i = _
-    rw [slot_write _ _ _ _ hi, slot_write _ _ _ _ hi]
-  have homes (q : host.SocketPair) : homeSlot s' q = homeSlot s q := rfl
-  refine ⟨hb, hp, ?_, ?_, by omega, by omega, ?_⟩
-  · change slot s' base = none
-    simp only [writes base hb, hholebase, hposbase, ↓reduceIte, repair.base_empty]
-  · change slot s' pos.val = none
-    simp only [writes pos.val hp, hne, ↓reduceIte]
-  · intro j hj q v he
-    change slot s' j = some (q, v) at he
-    change 0 < probeDistance H.val base (homeSlot s' q) ∧
-      probeDistance H.val base (homeSlot s' q) ≤ probeDistance H.val base j ∧ _
-    rw [homes]
-    rw [writes j hj] at he
-    by_cases holej : hole.val = j
-    · simp only [holej, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at he
-      obtain ⟨rfl, rfl⟩ := he
-      refine ⟨ehome, by simpa only [← holej] using move, ?_⟩
-      intro i hi hlo hhi
-      change slot s' i ≠ none ∨ _
-      have holei : hole.val ≠ i := by intro h; rw [← h, ← holej] at hhi; omega
-      have posi : pos.val ≠ i := by
-        intro h
-        rw [← h, ← holej] at hhi
-        omega
-      have ipos : probeDistance H.val base i < probeDistance H.val base pos.val := by
-        rw [← holej] at hhi
-        omega
-      rcases (repair.paths pos.val hp p r entry).2.2 i hi hlo ipos with filled | ⟨same, _⟩
-      · exact Or.inl (by simpa only [writes i hi, holei, posi, ↓reduceIte] using filled)
-      · exact False.elim (holei same.symm)
-    · simp only [holej, ↓reduceIte] at he
-      by_cases posj : pos.val = j
-      · simp only [posj, ↓reduceIte] at he
-        cases he
-      · simp only [posj, ↓reduceIte] at he
-        obtain ⟨positive, order, paths⟩ := repair.paths j hj q v he
-        refine ⟨positive, order, ?_⟩
-        intro i hi hlo hhi
-        change slot s' i ≠ none ∨ _
-        by_cases holei : hole.val = i
-        · exact Or.inl (by simp only [writes i hi, holei, ↓reduceIte, ne_eq,
-            reduceCtorEq, not_false_eq_true])
-        · by_cases posi : pos.val = i
-          · exact Or.inr ⟨posi.symm, by rw [← posi] at hhi; omega⟩
-          · rcases paths i hi hlo hhi with filled | ⟨same, _⟩
-            · exact Or.inl (by simpa only [writes i hi, holei, posi, ↓reduceIte] using filled)
-            · exact False.elim (holei same.symm)
-
-theorem clear_permutation {α : Type} (slots : List (Option α)) (j : Nat) (e : α)
-    (hj : j < slots.length) (entry : slots[j] = some e) :
-    (e :: (slots.set j none).filterMap id).Perm (slots.filterMap id) := by
-  induction slots generalizing j with
-  | nil => simp at hj
-  | cons o slots ih =>
-    cases j with
-    | zero =>
-      simp only [List.getElem_cons_zero] at entry
-      subst o
-      simp
-    | succ j =>
-      have hjs : j < slots.length := by simpa using hj
-      have he : slots[j] = some e := by simpa using entry
-      have hperm := ih j hjs he
-      cases o with
-      | none => simpa using hperm
-      | some x =>
-        simpa using (List.Perm.swap x e ((slots.set j none).filterMap id)).trans
-          (List.Perm.cons x hperm)
-
-theorem shift_permutation {H : Usize} (s : host.index.Hashed H) (hole pos : Usize)
-    (hh : hole.val < H.val) (hp : pos.val < H.val) (hne : hole.val ≠ pos.val)
-    (empty : slot s hole.val = none) (entry : slot s pos.val = some (p, r)) :
-    (held { s with slots := (s.slots.set pos none).set hole (some (p, r)) }).Perm (held s) := by
-  let s₁ : host.index.Hashed H := { s with slots := s.slots.set pos none }
-  have hempty : slot s₁ hole.val = none := by
-    simpa only [s₁, slot_write _ _ _ _ hh, Ne.symm hne, ↓reduceIte] using empty
-  have fill := fill_permutation s₁.slots.val hole.val (by simpa using hh)
-    ((slot_read s₁ hole.val hh) ▸ hempty) (p, r)
-  have clear := clear_permutation s.slots.val pos.val (p, r) (by simpa using hp)
-    ((slot_read s pos.val hp) ▸ entry)
-  simp only [s₁, Aeneas.Std.Array.set_val_eq] at fill
-  simpa only [held, Aeneas.Std.Array.set_val_eq] using fill.trans clear
-
-theorem array_borrow {α : Type} {n : Usize} (a : Array α n) (i : Usize)
-    (hi : i.val < n.val) :
-    Array.index_mut_usize a i =
-      ok (a.val[i.val]'(by simpa using hi), fun x => a.set i x) := by
-  simp only [Array.index_mut_usize, Bind.bind, array_read a i hi, bind_ok]
-
-theorem bounded_increment (H x : Usize) (hx : x.val < H.val) :
-    ∃ y, x + 1#usize = ok y ∧ y.val = x.val + 1 := by
-  obtain ⟨y, hy, hv⟩ := ok_of_spec (Usize.add_spec (x := x) (y := 1#usize) (by scalar_tac))
-  exact ⟨y, hy, by simpa using hv⟩
-
-/-- Backward shifting preserves all entries and restores every probe path. -/
-theorem slot_remove_loop {H : Usize} (pow : ∃ k, H.val = 2 ^ k) :
-    ∀ (left : Nat) (s : host.index.Hashed H) (hole pos moved : Usize) (base scan : Nat),
-      RepairInvariant s base hole scan → pos.val < H.val →
-      probeDistance H.val base pos.val = scan % H.val → moved.val < scan →
-      moved.val + left = H.val →
-      ∃ a, host.index.Hashed.remove_loop s.k0 s.k1 s.slots hole pos moved = ok a ∧
-        (held { s with slots := a }).Perm (held s) ∧
-        ProbeInvariant { s with slots := a } := by
-  intro left
-  induction left with
-  | zero =>
-    intro s hole pos moved base scan repair hp rank hm ht
-    have := repair.scan_bound
-    omega
-  | succ left ih =>
-    intro s hole pos moved base scan repair hp rank hm ht
-    have hy : moved < H := by rw [UScalar.lt_equiv]; omega
-    cases entry : slot s pos.val with
-    | none =>
-      refine ⟨s.slots, ?_, List.Perm.refl _, ?_⟩
-      · rw [host.index.Hashed.remove_loop.eq_def]
-        simp only [hy, ↓reduceIte, array_read _ _ hp, ← slot_read s pos.val hp, entry, bind_ok]
-      · exact repair_finished s base hole scan repair pos hp rank entry
-    | some e =>
-      obtain ⟨p, r⟩ := e
-      have hb := repair.base_bound
-      have hh := repair.hole_bound
-      have hs : scan < H.val := by
-        by_contra hnot
-        have eq : scan = H.val := by have := repair.scan_bound; omega
-        have hz : probeDistance H.val base pos.val = 0 := by simpa only [eq, Nat.mod_self] using rank
-        have same : base = pos.val := (probeDistance_eq_zero hb hp).mp hz
-        have : slot s pos.val = none := by simpa only [same] using repair.base_empty
-        rw [this] at entry
-        cases entry
-      have rank' : probeDistance H.val base pos.val = scan := by
-        simpa only [Nat.mod_eq_of_lt hs] using rank
-      obtain ⟨start, hhome, hstart, hsb⟩ := home_slot_spec pow s p
-      obtain ⟨mask, hmask, maskval⟩ := slot_mask H pow
-      let distance := core.num.Usize.wrapping_sub pos start &&& mask
-      let gap := core.num.Usize.wrapping_sub pos hole &&& mask
-      have hdistance : distance.val = probeDistance H.val (homeSlot s p) pos.val := by
-        simpa only [distance, hstart] using masked_distance H pow mask maskval pos start hp hsb
-      have hgap : gap.val = probeDistance H.val hole.val pos.val :=
-        masked_distance H pow mask maskval pos hole hp hh
-      have order := (repair.paths pos.val hp p r entry).2.1
-      have hhomebound := home_slot_bound s p (by omega)
-      have before : probeDistance H.val base hole.val < probeDistance H.val base pos.val := by
-        have := repair.hole_before
-        omega
-      have condition : gap ≤ distance ↔
-          probeDistance H.val base (homeSlot s p) ≤ probeDistance H.val base hole.val := by
-        rw [UScalar.le_equiv, hgap, hdistance]
-        exact probeDistance_gap hb hhomebound hh hp order before
-      obtain ⟨next, hnext, hnval, hnb⟩ := after_slot_spec H pow pos hp
-      obtain ⟨moved', hmoved, hmval⟩ := bounded_increment H moved ((UScalar.lt_equiv _ _).mp hy)
-      have nextRank : probeDistance H.val base next.val = (scan + 1) % H.val := by
-        rw [hnval, probeDistance_rotate hb hp, rank']
-      have nextMoved : moved'.val < scan + 1 := by omega
-      have nextTries : moved'.val + left = H.val := by omega
-      by_cases move : probeDistance H.val base (homeSlot s p) ≤ probeDistance H.val base hole.val
-      · let shifted : host.index.Hashed H :=
-          { s with slots := (s.slots.set pos none).set hole (some (p, r)) }
-        have hrepair : RepairInvariant shifted base pos (scan + 1) :=
-          repair_move s base hole scan repair pos hp rank' hs p r entry move
-        obtain ⟨a, hcall, hperm, hprobe⟩ := ih shifted pos next moved' base (scan + 1)
-          hrepair hnb nextRank nextMoved nextTries
-        have hne : hole.val ≠ pos.val := by intro h; rw [h] at before; omega
-        refine ⟨a, ?_, hperm.trans (shift_permutation s hole pos hh hp hne repair.hole_empty entry), hprobe⟩
-        rw [host.index.Hashed.remove_loop.eq_def]
-        simp only [hy, ↓reduceIte, array_read _ _ hp, ← slot_read s pos.val hp, entry,
-          bind_ok, Aeneas.Std.uncurry, hhome, lift, hmask]
-        have cond : gap ≤ distance := condition.mpr move
-        simp only [gap, distance] at cond
-        simp only [cond, ↓reduceIte, array_borrow _ _ hp, ← slot_read s pos.val hp,
-          entry, bind_ok, Aeneas.Std.uncurry, core.option.Option.take,
-          array_write _ _ _ hh, hnext, hmoved]
-        exact hcall
-      · have hrepair := repair_skip s base hole scan repair pos hp rank' hs p r entry (by omega)
-        obtain ⟨a, hcall, hperm, hprobe⟩ := ih s hole next moved' base (scan + 1)
-          hrepair hnb nextRank nextMoved nextTries
-        refine ⟨a, ?_, hperm, hprobe⟩
-        rw [host.index.Hashed.remove_loop.eq_def]
-        simp only [hy, ↓reduceIte, array_read _ _ hp, ← slot_read s pos.val hp, entry,
-          bind_ok, Aeneas.Std.uncurry, hhome, lift, hmask]
-        have cond : ¬ gap ≤ distance := fun h => move (condition.mp h)
-        simp only [gap, distance] at cond
-        simp only [cond, ↓reduceIte, hnext, hmoved, bind_ok]
-        exact hcall
-
-theorem map_filter_distinct {m : Map} (distinct : m.pairs.Nodup) (p : host.SocketPair) :
-    (Map.pairs (m.filter (fun e => e.1 ≠ p))).Nodup := by
-  exact List.Nodup.sublist ((List.filter_sublist).map _) distinct
-
-theorem map_mem_of_row {m : Map} {p : host.SocketPair} {r : Usize}
-    (row : m.row p = some r) : (p, r) ∈ m := by
-  obtain ⟨before, after, eq, _⟩ := List.lookup_eq_some_iff.mp row
-  rw [eq]
-  simp
-
-theorem map_filter_row (m : Map) (distinct : m.pairs.Nodup) (p q : host.SocketPair) :
-    Map.row (m.filter (fun e => e.1 ≠ p)) q = if q = p then none else m.row q := by
-  have nd := map_filter_distinct distinct p
-  by_cases hqp : q = p
-  · subst q
-    rw [ite_eq_left rfl]
-    apply map_row_none
-    intro r hr
-    have := (List.mem_filter.mp hr).2
-    simp at this
-  · rw [ite_eq_right hqp]
-    cases row : m.row q with
-    | none =>
-      apply map_row_none
-      intro r hr
-      have hmem := (List.mem_filter.mp hr).1
-      have hs := map_row_of_mem distinct hmem
-      rw [row] at hs
-      cases hs
-    | some r =>
-      apply map_row_of_mem nd
-      exact List.mem_filter.mpr ⟨map_mem_of_row row, by simpa using hqp⟩
-
-theorem deletion_entries {H : Usize} (s : host.index.Hashed H) (m : Map)
-    (rel : HashedRel H s m) (found : Usize) (hf : found.val < H.val)
-    (p : host.SocketPair) (r : Usize) (entry : slot s found.val = some (p, r)) :
-    (held { s with slots := s.slots.set found none }).Perm
-      (m.filter (fun e => e.1 ≠ p)) := by
-  let cleared : host.index.Hashed H := { s with slots := s.slots.set found none }
-  have hclear : ((p, r) :: held cleared).Perm m := by
-    have perm := clear_permutation s.slots.val found.val (p, r) (by simpa using hf)
-      ((slot_read s found.val hf) ▸ entry)
-    have pc : ((p, r) :: held cleared).Perm (held s) := by
-      simpa only [held, cleared, Aeneas.Std.Array.set_val_eq] using perm
-    exact pc.trans rel.entries
-  have nd : (((p, r) :: held cleared).map Prod.fst).Nodup :=
-    (hclear.map Prod.fst).nodup_iff.mpr rel.distinct
-  have absent : p ∉ (held cleared).pairs := (List.nodup_cons.mp nd).1
-  have hfilter : (held cleared).filter (fun e => e.1 ≠ p) = held cleared := by
-    apply List.filter_eq_self.mpr
-    intro e he
-    apply decide_eq_true
-    intro eq
-    exact absent (List.mem_map.mpr ⟨e, he, eq⟩)
-  have filtered := hclear.filter (fun e => decide (e.1 ≠ p))
-  simpa only [List.filter_cons, ne_self_iff_false, decide_false, Bool.false_eq_true,
-    ↓reduceIte, hfilter] using filtered
-
-theorem hashed_remove {H : Usize} (pow : ∃ k, H.val = 2 ^ k)
-    (s : host.index.Hashed H) (m : Map) (rel : HashedRel H s m) (p : host.SocketPair) :
-    ∃ s' m', host.index.Hashed.remove s p = ok s' ∧ HashedRel H s' m' ∧
-      m'.pairs.Nodup ∧ (∀ q, m'.row q = if q = p then none else m.row q) ∧
-      m'.length = (m.filter (fun e => e.1 ≠ p)).length := by
-  obtain ⟨found, hf, search⟩ := slot_search pow s rel.probing p
-  have nd := map_filter_distinct rel.distinct p
-  have rows := map_filter_row m rel.distinct p
-  cases found with
+open Classical in
+theorem unlink_path_spec (hl : PoolProofs.Laws pl inv model issued)
+    (lw : PoolProofs.Lawful ar am) (ix : host.index.Index H X) (p : P) (hp : inv p)
+    (pair : host.rows.SocketPair) (links : host.rows.Links H) {cb : Usize}
+    (hcb : PB ix.k0 ix.k1 (Slice.len (lw.view ix.buckets)) pair.«local».address
+      pair.remote.address = ok cb)
+    {bk : host.index.Bucket H} (hbk : (lw.view ix.buckets).val[cb.val]? = some bk)
+    (nh : Option H) (hnh0 : links.prev = none → nh = links.next)
+    (hnh1 : ∀ a, links.prev = some a → bk.paths = nh)
+    (hprev : ∀ a, links.prev = some a → ∃ u, model p a = some u)
+    (hnext : ∀ c, links.next = some c → ∃ u, model p c = some u)
+    (hdiff : ∀ a, links.prev = some a → links.next ≠ some a) :
+    ∃ ix' p', host.index.Index.unlink_path cp ar am pl ix p pair links = ok (ix', p') ∧
+      inv p' ∧ ix'.k0 = ix.k0 ∧ ix'.k1 = ix.k1 ∧
+      (lw.view ix'.buckets).val = (lw.view ix.buckets).val.set cb.val { bk with paths := nh } ∧
+      ∀ h, model p' h = if links.prev = some h then
+          (model p h).map (fun x => { x with path := { x.path with next := links.next } })
+        else if links.next = some h then
+          (model p h).map (fun x => { x with path := { x.path with prev := links.prev } })
+        else model p h := by
+  obtain ⟨lp, ln⟩ := links
+  cases lp with
   | none =>
-    have hfilter : m.filter (fun e => e.1 ≠ p) = m := by
-      apply List.filter_eq_self.mpr
-      intro e he
-      apply decide_eq_true
-      intro eq
-      obtain ⟨q, r⟩ := e
-      change q = p at eq
-      subst q
-      obtain ⟨j, hj, entry⟩ := (held_mem_iff s (p, r)).mp (rel.entries.mem_iff.mpr he)
-      exact search j hj r entry
-    refine ⟨s, m.filter (fun e => e.1 ≠ p), ?_, hfilter.symm ▸ rel, nd, rows, rfl⟩
-    simp only [host.index.Hashed.remove, hf, bind_ok]
-  | some found =>
-    obtain ⟨hfound, r, entry⟩ := search
-    have entry' : slot s found.val = some (p, r) := (slot_read s found.val hfound).symm ▸ entry
-    have positive : 0 < H.val := by obtain ⟨k, hk⟩ := pow; rw [hk]; positivity
-    have small : (held s).length < H.val := by
-      rw [rel.entries.length_eq]
-      have := rel.capacity
-      omega
-    obtain ⟨base, hb, hbase⟩ := vacant_slot s small
-    have hbase' : slot s base = none := (slot_read s base hb).symm ▸ hbase
-    let cleared : host.index.Hashed H := { s with slots := s.slots.set found none }
-    have repair := repair_start s rel.probing base hb hbase' found hfound p r entry'
-    obtain ⟨pos, hpos, hpval, hpb⟩ := after_slot_spec H pow found hfound
-    have rank : probeDistance H.val base pos.val =
-        (probeDistance H.val base found.val + 1) % H.val := by
-      rw [hpval, probeDistance_rotate hb hfound]
-    obtain ⟨a, hcall, hperm, hprobe⟩ := slot_remove_loop pow H.val cleared found pos 0#usize base
-      (probeDistance H.val base found.val + 1) repair hpb rank (by simp) (by simp)
-    let result : host.index.Hashed H := { s with slots := a }
-    refine ⟨result, m.filter (fun e => e.1 ≠ p), ?_, ?_, nd, rows, rfl⟩
-    · simp only [host.index.Hashed.remove, hf, bind_ok, array_borrow _ _ hfound,
-        Aeneas.Std.uncurry, core.option.Option.take, hpos]
-      rw [hcall, bind_ok]
-    · refine ⟨hperm.trans (deletion_entries s m rel found hfound p r entry'), nd, ?_, hprobe⟩
-      exact (List.length_filter_le _ _).trans rel.capacity
+    have hnh : nh = ln := hnh0 rfl
+    subst nh
+    cases ln with
+    | none =>
+      obtain ⟨ix', hs, hk0, hk1, hv⟩ := set_head_spec (cp := cp) lw ix cb .Paths none hbk
+      refine ⟨ix', p, ?_, hp, hk0, hk1, by rw [hv]; rfl, fun h => by simp⟩
+      unfold host.index.Index.unlink_path
+      simp [path_bucket_eq lw, hcb, hs]
+    | some c =>
+      obtain ⟨ix', hs, hk0, hk1, hv⟩ := set_head_spec (cp := cp) lw ix cb .Paths (some c) hbk
+      obtain ⟨u, hu⟩ := hnext c rfl
+      obtain ⟨back, hg, hb⟩ := gm_some hl hp hu
+      obtain ⟨hi, hm⟩ := hb { u with path := { u.path with prev := none } }
+      refine ⟨ix', _, ?_, hi, hk0, hk1, by rw [hv]; rfl, fun h => ?_⟩
+      · unfold host.index.Index.unlink_path
+        simp [path_bucket_eq lw, hcb, hs, hg]
+      · rw [hm]
+        by_cases e : h = c
+        · subst e
+          simp [upd, hu]
+        · simp [upd, e, Ne.symm e]
+  | some a =>
+    have hnh := hnh1 a rfl
+    have hvsame : (lw.view ix.buckets).val.set cb.val { bk with paths := nh } =
+        (lw.view ix.buckets).val := by
+      rw [← hnh]
+      exact PoolProofs.set_same hbk
+    obtain ⟨u, hu⟩ := hprev a rfl
+    obtain ⟨back, hg, hb⟩ := gm_some hl hp hu
+    obtain ⟨hi, hm⟩ := hb { u with path := { u.path with next := ln } }
+    cases ln with
+    | none =>
+      refine ⟨ix, _, ?_, hi, rfl, rfl, hvsame.symm, fun h => ?_⟩
+      · unfold host.index.Index.unlink_path
+        simp [hg]
+      · rw [hm]
+        by_cases e : h = a
+        · subst e
+          simp [upd, hu]
+        · simp [upd, e, Ne.symm e]
+    | some c =>
+      have hca : c ≠ a := fun e => hdiff a rfl (by rw [e])
+      obtain ⟨w, hw⟩ := hnext c rfl
+      have hw1 : model (back (some { u with path := { u.path with next := some c } })) c =
+          some w := by
+        rw [hm]
+        simp [upd, hca, hw]
+      obtain ⟨back2, hg2, hb2⟩ := gm_some hl hi hw1
+      obtain ⟨hi2, hm2⟩ := hb2 { w with path := { w.path with prev := some a } }
+      refine ⟨ix, _, ?_, hi2, rfl, rfl, hvsame.symm, fun h => ?_⟩
+      · unfold host.index.Index.unlink_path
+        simp [hg, hg2]
+      · rw [hm2, hm]
+        by_cases e1 : h = c
+        · subst e1
+          simp [upd, Ne.symm hca, hw]
+        · by_cases e2 : h = a
+          · subst e2
+            simp [upd, e1, hu]
+          · simp [upd, e1, e2, Ne.symm e1, Ne.symm e2]
 
-/-- The host index implements the finite map through all four operations. -/
-theorem hashed_refines (H : Usize) (pow : ∃ k, H.val = 2 ^ k) :
-    Refines (host.index.Hashed.empty H) host.index.Hashed.find host.index.Hashed.insert
-      host.index.Hashed.remove (H.val / 2) (HashedRel H) where
-  empty := hashed_empty H pow
-  nodup := fun _ _ rel => rel.distinct
-  find := fun s m p rel => hashed_find pow s m rel p
-  insert := fun s m p r rel fresh room => hashed_insert pow s m rel p r fresh room
-  remove := fun s m p rel => hashed_remove pow s m rel p
+/-- What `unlink` of the indexed record `id` (the record `r`) does, from the
+index `ix` over the pool `p` to `ix'` over `p'`: the same keys and number of
+buckets; exactly `id` taken out of the index; every other record's fields
+but its links kept; `id` left with no links and not indexed; and the
+invariant kept. -/
+def UnlinkPost (lw : PoolProofs.Lawful ar am) (model : P → H → Option (host.rows.Row C H))
+    (ix : host.index.Index H X) (p : P) (id : H) (r : host.rows.Row C H)
+    (ix' : host.index.Index H X) (p' : P) : Prop :=
+  ix'.k0 = ix.k0 ∧ ix'.k1 = ix.k1 ∧
+  (lw.view ix'.buckets).val.length = (lw.view ix.buckets).val.length ∧
+  (∀ h k, IndexedAs (model p') h k ↔ IndexedAs (model p) h k ∧ h ≠ id) ∧
+  (∀ h, h ≠ id → (model p' h).map body = (model p h).map body) ∧
+  model p' id = some { r with
+    indexed := false, chain := ⟨none, none⟩, on_path := false, path := ⟨none, none⟩ } ∧
+  Inv lw model ix' p'
 
-#print axioms hashed_refines
+/-- The unlink post-condition from the record and bucket effects. -/
+theorem unlink_finish (lw : PoolProofs.Lawful ar am) {ix ix' : host.index.Index H X}
+    {p p' : P} {s : Shape H}
+    (hH : Holds ix.k0 ix.k1 (Slice.len (lw.view ix.buckets)) (lw.view ix.buckets).val (model p) s)
+    {id : H} {r : host.rows.Row C H} (hr : model p id = some r) {A Bk Ap Bp : List H}
+    (hk : s.keys (kbN ix.k0 ix.k1 (Slice.len (lw.view ix.buckets)) r.key) = A ++ id :: Bk)
+    (hp : ∀ c, ptOf ix.k0 ix.k1 (Slice.len (lw.view ix.buckets)) r.key = some c →
+      s.paths c = Ap ++ id :: Bp)
+    (hpn : ptOf ix.k0 ix.k1 (Slice.len (lw.view ix.buckets)) r.key = none → Ap = [] ∧ Bp = [])
+    (hk0 : ix'.k0 = ix.k0) (hk1 : ix'.k1 = ix.k1)
+    (hlen : (lw.view ix'.buckets).val.length = (lw.view ix.buckets).val.length)
+    (hid : model p' id = some { r with
+      indexed := false, chain := ⟨none, none⟩, on_path := false, path := ⟨none, none⟩ })
+    (hother : ∀ h, h ≠ id →
+      model p' h = (model p h).map (detach A.getLast? Bk.head? Ap.getLast? Bp.head? h))
+    (hBk : ∀ c, ((lw.view ix'.buckets).val[c]?).map (·.keys) =
+      if c = kbN ix.k0 ix.k1 (Slice.len (lw.view ix.buckets)) r.key then some (A ++ Bk).head?
+      else ((lw.view ix.buckets).val[c]?).map (·.keys))
+    (hBp : ∀ c, ((lw.view ix'.buckets).val[c]?).map (·.paths) =
+      if ptOf ix.k0 ix.k1 (Slice.len (lw.view ix.buckets)) r.key = some c then
+        some (Ap ++ Bp).head?
+      else ((lw.view ix.buckets).val[c]?).map (·.paths)) :
+    UnlinkPost lw model ix p id r ix' p' := by
+  refine ⟨hk0, hk1, hlen, fun h k => unlink_indexed ?_ hother h k, ?_, hid, ?_⟩
+  · intro x hx
+    rw [hid] at hx
+    cases hx
+    rfl
+  · intro h hne
+    rw [hother h hne]
+    cases model p h <;> simp [body, detach]
+  · refine ⟨unlinkShape s (kbN ix.k0 ix.k1 (Slice.len (lw.view ix.buckets)) r.key)
+      (ptOf ix.k0 ix.k1 (Slice.len (lw.view ix.buckets)) r.key) (A ++ Bk) (Ap ++ Bp), ?_⟩
+    rw [hk0, hk1, len_eq hlen]
+    exact hH.unlink hr hk hp hpn hid hother hlen hBk hBp
+
+theorem head_append_cons {A B : List H} {x : H} (h : A ≠ []) :
+    (A ++ x :: B).head? = (A ++ B).head? := by
+  cases A with
+  | nil => exact absurd rfl h
+  | cons a A => rfl
+
+theorem ne_nil_of_getLast? {A : List H} {a : H} (h : A.getLast? = some a) : A ≠ [] := by
+  rintro rfl
+  simp at h
+
+open Classical in
+/-- `unlink` of an indexed record: see `UnlinkPost`. -/
+theorem unlink_spec (hl : PoolProofs.Laws pl inv model issued) (lw : PoolProofs.Lawful ar am)
+    (ix : host.index.Index H X) (p : P) (hp : inv p) (hI : Inv lw model ix p) {id : H}
+    {r : host.rows.Row C H} (hr : model p id = some r) (hi : r.indexed = true) :
+    ∃ ix' p', host.index.Index.unlink cp ar am pl ix p id = ok (ix', p') ∧ inv p' ∧
+      UnlinkPost lw model ix p id r ix' p' := by
+  obtain ⟨s, hH⟩ := hI
+  obtain ⟨b, bk, hkb, hbv, hbk, hbkk, -⟩ := key_slot (cp := cp) lw hH r.key
+  have hmem : id ∈ s.keys (kbN ix.k0 ix.k1 (Slice.len (lw.view ix.buckets)) r.key) :=
+    (hH.keysMem _ id).mpr ⟨r, hr, hi, rfl⟩
+  obtain ⟨A, Bk, hk⟩ := List.append_of_mem hmem
+  have hL := hH.keysLinked (kbN ix.k0 ix.k1 (Slice.len (lw.view ix.buckets)) r.key)
+  rw [hk] at hL
+  obtain ⟨l, hl0, hlp, hln⟩ := Linked.split hL
+  simp only [chainOf, hr, Option.map_some, Option.some.injEq] at hl0
+  subst hl0
+  have hlp' : r.chain.prev = A.getLast? := by
+    rw [hlp]
+    cases A.getLast? <;> rfl
+  have hndk : (A ++ id :: Bk).Nodup := hk ▸ hH.keysNodup _
+  have hidB : id ∉ Bk := (List.nodup_cons.mp (List.nodup_append.mp hndk).2.1).1
+  have hliveL : ∀ a ∈ A ++ id :: Bk, ∃ u, model p a = some u := by
+    intro a ha
+    obtain ⟨x, hx⟩ := Linked.mem hL a ha
+    simp only [chainOf] at hx
+    cases hpa : model p a with
+    | none => rw [hpa] at hx; cases hx
+    | some u => exact ⟨u, rfl⟩
+  have hAid : ∀ a ∈ A, a ≠ id := fun a ha => (List.nodup_append.mp hndk).2.2 a ha id (by simp)
+  have hBid : ∀ a ∈ Bk, a ≠ id := fun a ha e => hidB (e ▸ ha)
+  have hAB : ∀ a, A.getLast? = some a → Bk.head? ≠ some a := by
+    intro a ha hb
+    exact (List.nodup_append.mp hndk).2.2 a (mem_of_getLast? ha) a
+      (List.mem_cons_of_mem _ (mem_of_head? hb)) rfl
+  have hon_pair : ∀ q, r.key = .Pair q → r.on_path = true := by
+    intro q hq
+    rw [hH.onPath id r hr, hi, hq]
+    rfl
+  have hon_listen : ∀ l, r.key = .Listen l → r.on_path = false := by
+    intro l hq
+    rw [hH.onPath id r hr, hi, hq]
+    rfl
+  obtain ⟨back0, hg0, hb0⟩ := gm_some hl hp hr
+  obtain ⟨hi0, hm0⟩ := hb0 { r with
+    indexed := false, chain := ⟨none, none⟩, on_path := false, path := ⟨none, none⟩ }
+  have key_part : ∃ ix1 p2, inv p2 ∧ ix1.k0 = ix.k0 ∧ ix1.k1 = ix.k1 ∧
+      (lw.view ix1.buckets).val =
+        (lw.view ix.buckets).val.set b.val { bk with keys := (A ++ Bk).head? } ∧
+      (∀ h, model p2 h = if h = id then some { r with
+          indexed := false, chain := ⟨none, none⟩, on_path := false, path := ⟨none, none⟩ }
+        else if A.getLast? = some h then
+          (model p h).map (fun x => { x with chain := { x.chain with next := Bk.head? } })
+        else if Bk.head? = some h then
+          (model p h).map (fun x => { x with chain := { x.chain with prev := A.getLast? } })
+        else model p h) ∧
+      (∀ q, r.key = .Pair q → host.index.Index.unlink cp ar am pl ix p id =
+        host.index.Index.unlink_path cp ar am pl ix1 p2 q r.path) ∧
+      (∀ l, r.key = .Listen l → host.index.Index.unlink cp ar am pl ix p id = ok (ix1, p2)) := by
+    cases hA : A.getLast? with
+    | none =>
+      have hA0 : A = [] := List.getLast?_eq_none_iff.mp hA
+      subst hA0
+      cases hB : Bk.head? with
+      | none =>
+        obtain ⟨ix1, hs, hk0, hk1, hv⟩ := set_head_spec (cp := cp) lw ix b .Keys none hbk
+        refine ⟨ix1, _, hi0, hk0, hk1, by rw [hv]; simp [setCh, hB], fun h => ?_,
+          fun q hq => ?_, fun l hq => ?_⟩
+        · rw [hm0]
+          by_cases e : h = id <;> simp [upd, e]
+        · unfold host.index.Index.unlink
+          simp [hg0, hi, hlp', hln, hB, hkb, hs, host.rows.Links.unlinked]
+          simp [hq, hon_pair q hq]
+        · unfold host.index.Index.unlink
+          simp [hg0, hi, hlp', hln, hB, hkb, hs, host.rows.Links.unlinked]
+          simp [hon_listen l hq]
+      | some c =>
+        obtain ⟨ix1, hs, hk0, hk1, hv⟩ := set_head_spec (cp := cp) lw ix b .Keys (some c) hbk
+        have hcm : c ∈ Bk := mem_of_head? hB
+        have hcne := hBid c hcm
+        obtain ⟨w, hw⟩ := hliveL c (by simp [hcm])
+        have hw1 : model (back0 (some { r with
+            indexed := false, chain := ⟨none, none⟩, on_path := false,
+            path := ⟨none, none⟩ })) c = some w := by
+          rw [hm0]
+          simp [upd, hcne, hw]
+        obtain ⟨back1, hg1, hb1⟩ := gm_some hl hi0 hw1
+        obtain ⟨hi1, hm1⟩ := hb1 { w with chain := { w.chain with prev := none } }
+        refine ⟨ix1, _, hi1, hk0, hk1, by rw [hv]; simp [setCh, hB], fun h => ?_,
+          fun q hq => ?_, fun l hq => ?_⟩
+        · rw [hm1, hm0]
+          by_cases e1 : h = c
+          · subst e1
+            simp [upd, hcne, hw]
+          · by_cases e2 : h = id
+            · subst e2
+              simp [upd, e1]
+            · simp [upd, e1, e2, Ne.symm e1]
+        · unfold host.index.Index.unlink
+          simp [hg0, hi, hlp', hln, hB, hkb, hs, host.rows.Links.unlinked, hg1]
+          simp [hq, hon_pair q hq]
+        · unfold host.index.Index.unlink
+          simp [hg0, hi, hlp', hln, hB, hkb, hs, host.rows.Links.unlinked, hg1]
+          simp [hon_listen l hq]
+    | some a =>
+      have hAne := ne_nil_of_getLast? hA
+      have hbkk' : bk.keys = (A ++ Bk).head? := by
+        rw [hbkk, hk, head_append_cons hAne]
+      have hsame : (lw.view ix.buckets).val.set b.val { bk with keys := (A ++ Bk).head? } =
+          (lw.view ix.buckets).val := by
+        rw [← hbkk']
+        exact PoolProofs.set_same hbk
+      have ham : a ∈ A := mem_of_getLast? hA
+      have hane := hAid a ham
+      obtain ⟨u, hu⟩ := hliveL a (by simp [ham])
+      have hu1 : model (back0 (some { r with
+          indexed := false, chain := ⟨none, none⟩, on_path := false,
+          path := ⟨none, none⟩ })) a = some u := by
+        rw [hm0]
+        simp [upd, hane, hu]
+      obtain ⟨back1, hg1, hb1⟩ := gm_some hl hi0 hu1
+      obtain ⟨hi1, hm1⟩ := hb1 { u with chain := { u.chain with next := Bk.head? } }
+      cases hB : Bk.head? with
+      | none =>
+        refine ⟨ix, _, hi1, rfl, rfl, hsame.symm, fun h => ?_, fun q hq => ?_, fun l hq => ?_⟩
+        · rw [hm1, hm0]
+          by_cases e1 : h = a
+          · subst e1
+            simp [upd, hane, hu, hB]
+          · by_cases e2 : h = id
+            · subst e2
+              simp [upd, e1]
+            · simp [upd, e1, e2, Ne.symm e1]
+        · unfold host.index.Index.unlink
+          simp [hg0, hi, hlp', hA, hln, hB, host.rows.Links.unlinked, hg1]
+          simp [hq, hon_pair q hq]
+        · unfold host.index.Index.unlink
+          simp [hg0, hi, hlp', hA, hln, hB, host.rows.Links.unlinked, hg1]
+          simp [hon_listen l hq]
+      | some c =>
+        have hcm : c ∈ Bk := mem_of_head? hB
+        have hcne := hBid c hcm
+        have hca : c ≠ a := fun e => hAB a hA (by rw [hB, e])
+        obtain ⟨w, hw⟩ := hliveL c (by simp [hcm])
+        simp only [hB] at hi1 hm1
+        have hw1 : model (back1 (some { u with chain := { u.chain with next := some c } })) c =
+            some w := by
+          rw [hm1, hm0]
+          simp [upd, hcne, hca, hw]
+        obtain ⟨back2, hg2, hb2⟩ := gm_some hl hi1 hw1
+        obtain ⟨hi2, hm2⟩ := hb2 { w with chain := { w.chain with prev := some a } }
+        refine ⟨ix, _, hi2, rfl, rfl, hsame.symm, fun h => ?_, fun q hq => ?_, fun l hq => ?_⟩
+        · rw [hm2, hm1, hm0]
+          by_cases e1 : h = c
+          · subst e1
+            simp [upd, hcne, Ne.symm hca, hw]
+          · by_cases e3 : h = a
+            · subst e3
+              simp [upd, e1, hane, hu]
+            · by_cases e2 : h = id
+              · subst e2
+                simp [upd, e1, e3]
+              · simp [upd, e1, e2, e3, Ne.symm e1, Ne.symm e3]
+        · unfold host.index.Index.unlink
+          simp [hg0, hi, hlp', hA, hln, hB, host.rows.Links.unlinked, hg1, hg2]
+          simp [hq, hon_pair q hq]
+        · unfold host.index.Index.unlink
+          simp [hg0, hi, hlp', hA, hln, hB, host.rows.Links.unlinked, hg1, hg2]
+          simp [hon_listen l hq]
+  obtain ⟨ix1, p2, hi2, hk01, hk11, hv1, hm2, hunP, hunL⟩ := key_part
+  have hlen1 : (lw.view ix1.buckets).val.length = (lw.view ix.buckets).val.length := by
+    rw [hv1, List.length_set]
+  have hn1 : Slice.len (lw.view ix1.buckets) = Slice.len (lw.view ix.buckets) := len_eq hlen1
+  have hm2id : model p2 id = some { r with
+      indexed := false, chain := ⟨none, none⟩, on_path := false, path := ⟨none, none⟩ } := by
+    rw [hm2]
+    simp
+  have hm2o : ∀ h, h ≠ id → model p2 h =
+      (model p h).map (detach A.getLast? Bk.head? none none h) := by
+    intro h hne
+    rw [hm2, ite_f hne]
+    by_cases e1 : A.getLast? = some h
+    · rw [ite_t e1]
+      cases model p h <;> simp [detach, e1]
+    · rw [ite_f e1]
+      by_cases e2 : Bk.head? = some h
+      · rw [ite_t e2]
+        cases model p h <;> simp [detach, e1, e2]
+      · rw [ite_f e2]
+        cases model p h <;> simp [detach, e1, e2]
+  rw [hbv] at hbk hv1
+  cases hkey : r.key with
+  | Listen l =>
+    have hpt : ptOf ix.k0 ix.k1 (Slice.len (lw.view ix.buckets)) r.key = none := by
+      rw [hkey]; rfl
+    refine ⟨ix1, p2, hunL l hkey, hi2, ?_⟩
+    apply unlink_finish lw hH hr (Ap := []) (Bp := []) hk (by rw [hpt]; simp)
+      (fun _ => ⟨rfl, rfl⟩) hk01 hk11 hlen1 hm2id
+    · intro h hne
+      rw [hm2o h hne]
+      rfl
+    · intro c
+      rw [hv1]
+      exact (buckets_one hbk c).1
+    · intro c
+      rw [hv1, hpt]
+      exact (buckets_one hbk c).2
+  | Pair q =>
+    have hpt : ptOf ix.k0 ix.k1 (Slice.len (lw.view ix.buckets)) r.key =
+        some (pbN ix.k0 ix.k1 (Slice.len (lw.view ix.buckets)) q.«local».address
+          q.remote.address) := by
+      rw [hkey]; rfl
+    have hmemp : id ∈ s.paths (pbN ix.k0 ix.k1 (Slice.len (lw.view ix.buckets))
+        q.«local».address q.remote.address) := (hH.pathsMem _ id).mpr ⟨r, hr, hi, hpt⟩
+    obtain ⟨Ap, Bp, hkp⟩ := List.append_of_mem hmemp
+    have hLp := hH.pathsLinked (pbN ix.k0 ix.k1 (Slice.len (lw.view ix.buckets))
+      q.«local».address q.remote.address)
+    rw [hkp] at hLp
+    obtain ⟨lp, hlp0, hlpp, hlpn⟩ := Linked.split hLp
+    simp only [pathOf, hr, Option.map_some, Option.some.injEq] at hlp0
+    subst hlp0
+    have hlpp' : r.path.prev = Ap.getLast? := by
+      rw [hlpp]
+      cases Ap.getLast? <;> rfl
+    have hndp : (Ap ++ id :: Bp).Nodup := hkp ▸ hH.pathsNodup _
+    have hidBp : id ∉ Bp := (List.nodup_cons.mp (List.nodup_append.mp hndp).2.1).1
+    have hlivep : ∀ a ∈ Ap ++ id :: Bp, ∃ u, model p a = some u := by
+      intro a ha
+      obtain ⟨x, hx⟩ := Linked.mem hLp a ha
+      simp only [pathOf] at hx
+      cases hpa : model p a with
+      | none => rw [hpa] at hx; cases hx
+      | some u => exact ⟨u, rfl⟩
+    have hApid : ∀ a ∈ Ap, a ≠ id := fun a ha =>
+      (List.nodup_append.mp hndp).2.2 a ha id (by simp)
+    have hBpid : ∀ a ∈ Bp, a ≠ id := fun a ha e => hidBp (e ▸ ha)
+    have hlive2 : ∀ a ∈ Ap ++ id :: Bp, a ≠ id → ∃ u, model p2 a = some u := by
+      intro a ha hne
+      obtain ⟨u, hu⟩ := hlivep a ha
+      exact ⟨_, by rw [hm2o a hne, hu]; rfl⟩
+    obtain ⟨cb, bk2, hPB, hcv, hbk2, -, hbk2p⟩ :=
+      path_slot lw hH q.«local».address q.remote.address
+    have hcbl : cb.val < (lw.view ix.buckets).val.length := lt_of_getElem? hbk2
+    obtain ⟨bk', hbk'⟩ : ∃ bk', (lw.view ix1.buckets).val[cb.val]? = some bk' :=
+      ⟨_, List.getElem?_eq_getElem (by rw [hlen1]; exact hcbl)⟩
+    have hbk'0 := hbk'
+    rw [hv1] at hbk'0
+    have hbk'p : bk'.paths = bk2.paths := by
+      have h1 := hbk'0
+      rw [List.getElem?_set] at h1
+      by_cases e : kbN ix.k0 ix.k1 (Slice.len (lw.view ix.buckets)) r.key = cb.val
+      · rw [ite_t e, ite_t (by rw [e]; exact hcbl)] at h1
+        have h2 := hbk
+        rw [e, hbk2] at h2
+        cases h2
+        cases h1
+        rfl
+      · rw [ite_f e, hbk2] at h1
+        cases h1
+        rfl
+    have hPB1 : PB ix1.k0 ix1.k1 (Slice.len (lw.view ix1.buckets)) q.«local».address
+        q.remote.address = ok cb := by
+      rw [hk01, hk11, hn1]
+      exact hPB
+    obtain ⟨ix', p', hup, hi', hk0', hk1', hv', hm'⟩ :=
+      unlink_path_spec (cp := cp) hl lw ix1 p2 hi2 q r.path hPB1 hbk' (Ap ++ Bp).head?
+        (fun h0 => by
+          rw [hlpp'] at h0
+          rw [List.getLast?_eq_none_iff.mp h0, hlpn]
+          rfl)
+        (fun a ha => by
+          rw [hlpp'] at ha
+          rw [hbk'p, hbk2p, hkp, head_append_cons (ne_nil_of_getLast? ha)])
+        (fun a ha => by
+          rw [hlpp'] at ha
+          have ham := mem_of_getLast? ha
+          exact hlive2 a (by simp [ham]) (hApid a ham))
+        (fun c hc => by
+          rw [hlpn] at hc
+          have hcm := mem_of_head? hc
+          exact hlive2 c (by simp [hcm]) (hBpid c hcm))
+        (fun a ha hc => by
+          rw [hlpp'] at ha
+          rw [hlpn] at hc
+          exact (List.nodup_append.mp hndp).2.2 a (mem_of_getLast? ha) a
+            (List.mem_cons_of_mem _ (mem_of_head? hc)) rfl)
+    refine ⟨ix', p', by rw [hunP q hkey, hup], hi', ?_⟩
+    apply unlink_finish lw hH hr hk
+      (fun c hc => by rw [hpt] at hc; cases hc; exact hkp)
+      (fun h0 => by rw [hpt] at h0; cases h0)
+      (by rw [hk0', hk01]) (by rw [hk1', hk11]) (by rw [hv', List.length_set, hlen1])
+    · rw [hm', hlpp', hlpn]
+      have h1 : Ap.getLast? ≠ some id := fun e => hApid id (mem_of_getLast? e) rfl
+      have h2 : Bp.head? ≠ some id := fun e => hidBp (mem_of_head? e)
+      rw [ite_f h1, ite_f h2, hm2id]
+    · intro h hne
+      rw [hm', hlpp', hlpn]
+      by_cases e1 : Ap.getLast? = some h
+      · rw [ite_t e1, hm2o h hne]
+        cases model p h <;> simp [detach, e1]
+      · rw [ite_f e1]
+        by_cases e2 : Bp.head? = some h
+        · rw [ite_t e2, hm2o h hne]
+          cases model p h <;> simp [detach, e1, e2]
+        · rw [ite_f e2, hm2o h hne]
+          cases model p h <;> simp [detach, e1, e2]
+    · intro c
+      rw [hv', hv1]
+      exact (buckets_two hbk hcbl hbk'0 c).1
+    · intro c
+      rw [hv', hv1, hpt]
+      rw [(buckets_two hbk hcbl hbk'0 c).2, ← hcv]
+      simp only [Option.some.injEq]
+
+/-- `unlink` of a record that is not live, or not indexed, changes nothing. -/
+theorem unlink_noop (hl : PoolProofs.Laws pl inv model issued) (ix : host.index.Index H X)
+    (p : P) (hp : inv p) (id : H) (hn : ∀ r, model p id = some r → r.indexed = false) :
+    ∃ p', host.index.Index.unlink cp ar am pl ix p id = ok (ix, p') ∧ inv p' ∧
+      model p' = model p := by
+  cases hr : model p id with
+  | none =>
+    obtain ⟨back, hg, hb⟩ := hl.get_mut p id hp
+    obtain ⟨hi, -, hm⟩ := hb none
+    simp only [hr] at hm
+    refine ⟨back none, ?_, hi, funext hm⟩
+    unfold host.index.Index.unlink
+    simp [hg, hr]
+  | some r =>
+    obtain ⟨back, hg, hb⟩ := gm_some hl hp hr
+    obtain ⟨hi, hm⟩ := hb r
+    refine ⟨back (some r), ?_, hi, ?_⟩
+    · unfold host.index.Index.unlink
+      simp [hg, hn r hr]
+    · rw [hm]
+      funext h
+      by_cases e : h = id
+      · subst e
+        simp [upd, hr]
+      · simp [upd, e]
+
+end Rust
 
 end TcpHostProofs

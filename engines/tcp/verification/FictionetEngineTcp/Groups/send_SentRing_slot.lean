@@ -3,10 +3,7 @@ module
 public import Aeneas
 public import FictionetEngineTcp.Groups.control_CYCLE
 public import FictionetEngineTcp.Groups.control_wire
-public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.send_Sent
-public import FictionetEngineTcp.Groups.receive_Window
-public import FictionetEngineTcp.Groups.send_Sent_EMPTY
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -23,6 +20,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SentRing<SENT>}::slot]:
     Source: 'engines/tcp/src/send.rs' -/
@@ -35,34 +35,34 @@ def send.SentRing.slot
   then self.head + j
   else j - room
 
-/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SentRing<SENT>}::scan_start]: loop 0:
+/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SentRing<SENT>}::scan_probe]: loop 0:
     Source: 'engines/tcp/src/send.rs' -/
 @[rust_loop]
-def send.SentRing.scan_start_loop
+def send.SentRing.scan_probe_loop
   {SENT : Std.Usize} (self : send.SentRing SENT) (seq : Std.U32)
   (j : Std.Usize) :
-  Result (Option Std.Usize)
+  Result Bool
   := do
   if j < self.len
   then
     let i ← send.SentRing.slot self j
-    let s ← Array.index_usize self.entries i
-    let i1 ← control.wire s.start
-    if i1 = seq
-    then ok (some j)
+    let entry ← Array.index_usize self.entries i
+    let i1 ← control.wire entry.start
+    if entry.probe && (i1 = seq)
+    then ok true
     else let j1 ← j + 1#usize
-         send.SentRing.scan_start_loop self seq j1
-  else ok none
+         send.SentRing.scan_probe_loop self seq j1
+  else ok false
 partial_fixpoint
 
-/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SentRing<SENT>}::scan_start]:
+/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SentRing<SENT>}::scan_probe]:
     Source: 'engines/tcp/src/send.rs' -/
 @[reducible]
-def send.SentRing.scan_start
+def send.SentRing.scan_probe
   {SENT : Std.Usize} (self : send.SentRing SENT) (seq : Std.U32) :
-  Result (Option Std.Usize)
+  Result Bool
   := do
-  send.SentRing.scan_start_loop self seq 0#usize
+  send.SentRing.scan_probe_loop self seq 0#usize
 
 /-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SentRing<SENT>}::find_distinct]: loop 0:
     Source: 'engines/tcp/src/send.rs' -/
@@ -121,56 +121,5 @@ def send.SentRing.starts_distinct
        let i3 ← control.CYCLE
        ok (i2 < i3)
   else ok false
-
-/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SentRing<SENT>}::find_start]:
-    Source: 'engines/tcp/src/send.rs'
-    Visibility: public -/
-def send.SentRing.find_start
-  {SENT : Std.Usize} (self : send.SentRing SENT) (seq : Std.U32) :
-  Result (Option Std.Usize)
-  := do
-  if self.len = 0#usize
-  then ok none
-  else
-    let b ← send.SentRing.starts_distinct self
-    if b
-    then send.SentRing.find_distinct self seq
-    else send.SentRing.scan_start self seq
-
-/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SentRing<SENT>}::get]:
-    Source: 'engines/tcp/src/send.rs'
-    Visibility: public -/
-def send.SentRing.get
-  {SENT : Std.Usize} (self : send.SentRing SENT) (j : Std.Usize) :
-  Result send.Sent
-  := do
-  if j < self.len
-  then let i ← send.SentRing.slot self j
-       Array.index_usize self.entries i
-  else ok send.Sent.EMPTY
-
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::path_limit]:
-    Source: 'engines/tcp/src/rules.rs' -/
-def rules.TcpConnection.path_limit
-  {B : Type _} {S : Type _} {R : Type _} {V : Type _} {SENT : Std.Usize} {IPQ :
-  Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (typesServicesInst : types.Services
-  S B) (coreconvertAsRefRSliceU8Inst : core.convert.AsRef R (Slice Std.U8))
-  (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
-  (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
-  (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
-  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) (seq : Std.U32) :
-  Result Std.U64
-  := do
-  let o ← send.SentRing.find_start self.sent seq
-  match o with
-  | none => ok self.tcb.path_mtu
-  | some j =>
-    let s ← send.SentRing.get self.sent j
-    match s.probe_mtu with
-    | none => ok self.tcb.path_mtu
-    | some mtu => ok mtu
 
 end fictionet_engine_tcp

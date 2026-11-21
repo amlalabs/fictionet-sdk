@@ -26,6 +26,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::rules::has]:
     Source: 'engines/tcp/src/rules.rs' -/
@@ -73,9 +76,7 @@ def rules.TcpConnection.carries_more
       let b1 ← rules.has s.flags fictionet_proto_tcp.tcp.flags.RST
       let b2 ← rules.bare_ack coreconvertAsRefBSliceU8Inst s
       ok ((b && (¬ b1)) && (¬ b2))
-    | rules.Fx.Notice _ => ok false
+    | rules.Fx.ToUser _ => ok false
     | rules.Fx.NegativeAdvice => ok false
-    | rules.Fx.PathDiscovery => ok false
-    | rules.Fx.PathAck _ => ok false
 
 end fictionet_engine_tcp

@@ -7,7 +7,7 @@
 //! Datagrams with network facts: what crosses between IP and the transports
 //! above it (TCP, UDP, ICMP).
 //!
-//! RFC 1122 3.4 fixes this interface: SEND, RECV, `GET_SRCADDR`,
+//! RFC 1122 3.4 fixes this interface: SEND and its result, RECV, `GET_SRCADDR`,
 //! `GET_MAXSIZES`, `ADVISE_DELIVPROB`, and the ICMP messages passed up. RFC 9293
 //! 3.9.2 says what TCP takes, and RFC 768 and RFC 1122 4.1 what UDP takes.
 //!
@@ -281,10 +281,11 @@ pub enum Query<A> {
         /// `tos`: the type of service.
         tos: u8,
     },
-    /// `advise`: `ADVISE_DELIVPROB(sense, local, remote, TOS)` (RFC 1122
-    /// 3.4). Positive advice from a transport is the upper-layer hint RFC
-    /// 4861 7.3.1 asks for: "In TCP, for example, receipt of a (new)
-    /// acknowledgment indicates that previously sent data reached the peer."
+    /// `advise`: `ADVISE_DELIVPROB(sense, local, remote, TOS)` (RFC 1122 3.4).
+    ///
+    /// Positive advice from a transport is the upper-layer hint RFC 4861 7.3.1
+    /// asks for: "In TCP, for example, receipt of a (new) acknowledgment
+    /// indicates that previously sent data reached the peer."
     Advise {
         /// `positive`: "the parameter sense is a 1-bit flag indicating
         /// whether positive or negative advice is being given" (RFC 1122
@@ -328,6 +329,73 @@ pub enum Reply<A> {
     },
 }
 
+/// Why IP refused a SEND, `StackBoundary.SendRefusal`.
+///
+/// RFC 791 3.3: "result = response OK = datagram sent ok Error = error in
+/// arguments or local network error".
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SendRefusal {
+    /// `arguments`: the request breaks one of IP's send rules.
+    Arguments,
+    /// `noRoute`: its destination has no first hop.
+    NoRoute,
+    /// `tooLarge`: the datagram is larger than IP may send whole and IP may
+    /// not fragment it.
+    TooLarge,
+}
+
+/// The result of a SEND, `StackBoundary.SendResult`, handed back to the
+/// transport that made it: one for each SEND, in the order of the SENDs.
+///
+/// RFC 1122 3.4: `SEND(src, dst, prot, TOS, TTL, BufPTR, len, Id, DF, opt =>
+/// result )`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SendResult {
+    /// `sent`: the datagram is on the wire.
+    Sent,
+    /// `refused`: IP refused it, for this reason.
+    Refused(SendRefusal),
+}
+
+/// A datagram a transport hands back to IP for IP to answer with an ICMP Port
+/// Unreachable, `StackBoundary.PortUnreachable`. IP builds the message.
+///
+/// "If a datagram arrives addressed to a UDP port for which there is no
+/// pending LISTEN call, UDP SHOULD send an ICMP Port Unreachable message" (RFC
+/// 1122 4.1.3.1).
+#[derive(Clone, Copy, Debug)]
+pub struct PortUnreachable<D> {
+    /// `datagram`: the datagram IP passed up.
+    pub datagram: D,
+}
+
+/// What IP passes up toward its transports, by protocol number,
+/// `StackBoundary.Upward`: the demux routes on `protocol`.
+///
+/// RFC 1122 3.2.2: "the IP protocol number MUST be extracted from the original
+/// header and used to select the appropriate transport protocol entity to
+/// handle the error."
+#[derive(Clone, Copy, Debug)]
+pub enum Upward<D, E> {
+    /// `transport`: a received datagram for the transport `protocol` names.
+    Transport {
+        /// `protocol`: the protocol field of its IP header.
+        protocol: u8,
+        /// `d`: the datagram.
+        d: D,
+    },
+    /// `error`: an ICMP error for the transport of the protocol named in the
+    /// quoted original header.
+    Error {
+        /// `protocol`: the protocol of the quoted original header.
+        protocol: u8,
+        /// `e`: the error.
+        e: E,
+    },
+    /// `none`: nothing goes up.
+    None,
+}
+
 // Clones written out as copies: a derived clone would call `Option`'s clone,
 // which Aeneas's library leaves as an axiom.
 
@@ -349,9 +417,22 @@ impl<B: Copy> Clone for IpSend<B> {
     }
 }
 
-impl<S: Copy, R: Copy> Clone for Arrival<S, R> {
+impl<S: Clone, R: Copy> Clone for Arrival<S, R> {
+    /// A clone of the segment with the same verdicts; the return route is
+    /// copied by a match, as `Option`'s clone is an axiom in Aeneas's
+    /// library.
     fn clone(&self) -> Self {
-        *self
+        Self {
+            segment: self.segment.clone(),
+            broadcast_destination: self.broadcast_destination,
+            source_valid: self.source_valid,
+            more: self.more,
+            ce: self.ce,
+            return_route: match &self.return_route {
+                Some(route) => Some(*route),
+                None => None,
+            },
+        }
     }
 }
 

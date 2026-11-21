@@ -9,8 +9,8 @@ public import FictionetEngineTcp.Groups.types_Payload_empty
 public import FictionetEngineTcp.Groups.control_wire
 public import FictionetEngineTcp.Groups.control_lift_seq
 public import FictionetEngineTcp.Groups.types_State
+public import FictionetEngineTcp.Groups.types_Report
 public import FictionetEngineTcp.Groups.types_Services
-public import FictionetEngineTcp.Groups.types_Error
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.rules_FX
 public import FictionetEngineTcp.Groups.rules_has
@@ -20,7 +20,6 @@ public import FictionetEngineTcp.Groups.rules_message
 public import FictionetEngineTcp.Groups.rules_TcpConnection_emit
 public import FictionetEngineTcp.Groups.send_Sent_after
 public import FictionetEngineTcp.Groups.rules_TcpConnection_flush
-public import FictionetEngineTcp.Groups.rules_TcpConnection_fail
 public import FictionetEngineTcp.Groups.rules_TcpConnection_acknowledgment
 public import FictionetEngineTcp.Groups.send_SentRing_acknowledge_loop
 public import FictionetEngineTcp.Groups.rules_TcpConnection_finish_handshake
@@ -42,6 +41,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::rules::reset_reply]:
@@ -131,18 +133,12 @@ def rules.TcpConnection.receive_syn_sent
             coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
             types.State.Closed
         let self2 ←
-          rules.TcpConnection.fail coreconvertAsRefBSliceU8Inst
+          rules.TcpConnection.report coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
             coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
             coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self1
-            types.Error.Reset
-        let self3 ←
-          rules.TcpConnection.tell coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-            coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-            coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self2
-            types.Notice.Reset
-        ok (false, self3)
+            types.Report.Aborted
+        ok (false, self2)
       else ok (false, self)
     else
       let b1 ← rules.has p.flags fictionet_proto_tcp.tcp.flags.SYN
@@ -192,26 +188,20 @@ def rules.TcpConnection.receive_syn_sent
                         },
                       sent := sr
                   }
-              let self4 ←
-                rules.TcpConnection.tell coreconvertAsRefBSliceU8Inst
-                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                  typesServicesInst coreconvertAsRefRSliceU8Inst
-                  coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
-                  coreconvertAsMutVSliceU64Inst self3 types.Notice.Established
-              let (_, self5) ←
+              let (_, self4) ←
                 rules.TcpConnection.receive_data coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst corecloneCloneInst
                   typesServicesInst coreconvertAsRefRSliceU8Inst
                   coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
-                  coreconvertAsMutVSliceU64Inst self4 syn
-              let self6 ←
+                  coreconvertAsMutVSliceU64Inst self3 syn
+              let self5 ←
                 rules.TcpConnection.emit_acknowledgment
                   coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
                   corecloneCloneInst typesServicesInst
                   coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
                   coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
-                  self5
-              ok (false, self6)
+                  self4
+              ok (false, self5)
           else
             let self2 ←
               rules.TcpConnection.retransmit_head coreconvertAsRefBSliceU8Inst

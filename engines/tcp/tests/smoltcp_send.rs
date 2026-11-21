@@ -4,7 +4,8 @@
 mod support;
 
 use fictionet_engine_tcp::{
-    Command, Config, Error, Notice, Options, SackBlock, Segment, State, Timestamps, flags,
+    CallError, Config, Options, Report, SackBlock, Segment, State, Timestamps, ToUser, UserCall,
+    flags,
 };
 use support::*;
 
@@ -21,9 +22,10 @@ fn connected(mss: u16, nagle: bool) -> Connected {
 }
 
 fn write(c: &mut Connected, bytes: &[u8]) -> Vec<Segment<Buf>> {
-    assert!(c.host.command(Command::Write {
+    assert!(c.host.command(UserCall::Send {
         data: octets(bytes),
-        urgent: false
+        urgent: false,
+        push: true,
     }));
     c.host.sent()
 }
@@ -280,7 +282,10 @@ fn established_tiny_mss_with_options_makes_progress() {
     assert!(out.iter().all(|p| p.payload.is_empty()));
     assert_eq!(c.host.tcp.unsent() + c.host.tcp.in_flight(), 6);
     assert_eq!(c.host.tcp.state(), State::Established);
-    assert!(!c.host.was_told(|n| matches!(n, Notice::Reset)));
+    assert!(
+        !c.host
+            .was_told(|n| matches!(n, ToUser::Report(Report::Aborted)))
+    );
     options_payload_bound(13, 1500);
 }
 
@@ -290,7 +295,7 @@ fn established_tiny_mss_with_options_makes_progress() {
 fn established_send_fin() {
     let mut c = connected(1000, false);
     let mut out = write(&mut c, b"abcdef");
-    assert!(c.host.command(Command::Close));
+    assert!(c.host.command(UserCall::Close));
     out.extend(c.host.sent());
     stream(&out, 100, b"abcdef");
     assert!(
@@ -327,7 +332,7 @@ fn data_retransmit_bursts() {
 fn data_retransmit_bursts_half_ack_close() {
     let mut c = connected(6, false);
     write(&mut c, b"abcdef012345");
-    assert!(c.host.command(Command::Close));
+    assert!(c.host.command(UserCall::Close));
     c.host.sent();
     ack(&mut c, 106, 6);
     c.host.advance(c.host.tcp.rto());
@@ -569,7 +574,7 @@ fn nagle_works_with_reduced_payload_from_options() {
 fn final_packet_in_stream_doesnt_wait_for_nagle() {
     let mut c = connected(6, true);
     let mut out = write(&mut c, b"abcdef0");
-    assert!(c.host.command(Command::Close));
+    assert!(c.host.command(UserCall::Close));
     out.extend(c.host.sent());
     let acknowledged = 100 + data(&out).len() as u32;
     out.extend(ack(&mut c, acknowledged, 65535));
@@ -701,10 +706,10 @@ fn probe_backoff(reply: bool) {
             assert_eq!(c.host.tcp.state(), State::Established);
         }
     }
-    assert!(
-        !c.host
-            .was_told(|n| matches!(n, Notice::Reset | Notice::Closed))
-    );
+    assert!(!c.host.was_told(|n| matches!(
+        n,
+        ToUser::Report(Report::Aborted) | ToUser::Report(Report::ClosedNormally)
+    )));
 }
 
 /// smoltcp `test_zero_window_probe_backoff_nack_reply`: nonadvancing
@@ -1133,7 +1138,7 @@ fn send_buffer_space_is_reusable() {
     }
     assert!(
         !c.host
-            .was_told(|n| matches!(n, Notice::Error(Error::Resources)))
+            .was_told(|n| matches!(n, ToUser::Refused(CallError::InsufficientResources)))
     );
 }
 
@@ -1144,40 +1149,42 @@ fn send_buffer_space_is_reusable() {
 #[test]
 fn zero_window_probes_survive_retry_horizon_then_deliver() {
     let mut a = Host::new(plain(), 99);
-    let mut b = Host::new(
-        Config {
-            hold_window: true,
-            ..plain()
-        },
-        5000,
-    );
+    let mut b = Host::new(with_receive(plain(), 1000), 5000);
+    // B's application reads nothing: its 1000-octet buffer fills and its
+    // window closes.
+    b.hold(true);
     assert!(b.command(b.passive_open()));
     assert!(a.command(a.active_open()));
     for p in a.sent() {
         assert!(b.arrive(p));
     }
-    let syn_ack = b.sent();
-    let syn_ack = syn_ack
-        .iter()
-        .find(|p| has(p, flags::SYN | flags::ACK))
-        .unwrap();
-    assert_eq!(syn_ack.window, 0);
-    let seq = syn_ack.ack;
-    assert!(a.arrive(syn_ack.clone()));
+    for p in b.sent() {
+        assert!(a.arrive(p));
+    }
     for p in a.sent() {
         assert!(b.arrive(p));
     }
-    assert_eq!(a.tcp.snd_wnd(), 0);
     assert_eq!(a.tcp.state(), State::Established);
     assert_eq!(b.tcp.state(), State::Established);
+    let bytes: Vec<u8> = (0..3000).map(|i| (i % 251) as u8).collect();
+    assert!(a.command(UserCall::Send {
+        data: octets(&bytes),
+        urgent: false,
+        push: true,
+    }));
+    for _ in 0..10 {
+        for p in a.sent() {
+            assert!(b.arrive(p));
+        }
+        for p in b.sent() {
+            assert!(a.arrive(p));
+        }
+    }
+    assert_eq!(a.tcp.snd_wnd(), 0, "the filled buffer closes the window");
+    assert_eq!(a.tcp.in_flight(), 0);
+    let seq = 99u32 + 1 + 1000;
     a.told();
     b.told();
-    b.sent();
-    let bytes: Vec<u8> = (0..3000).map(|i| (i % 251) as u8).collect();
-    assert!(a.command(Command::Write {
-        data: octets(&bytes),
-        urgent: false
-    }));
     let mut probes = 0;
     let mut answers = 0;
     for _ in 0..600 {
@@ -1190,7 +1197,7 @@ fn zero_window_probes_survive_retry_horizon_then_deliver() {
                 assert_eq!(p.seq, seq.wrapping_sub(1));
             } else {
                 assert_eq!(p.seq, seq);
-                assert!(bytes.starts_with(&text(&p.payload)));
+                assert!(bytes[1000..].starts_with(&text(&p.payload)));
             }
             probes += 1;
             assert!(b.arrive(p));
@@ -1210,7 +1217,7 @@ fn zero_window_probes_survive_retry_horizon_then_deliver() {
     assert!(b.read().is_empty());
     assert_eq!(a.tcp.state(), State::Established);
     assert_eq!(b.tcp.state(), State::Established);
-    assert!(b.command(Command::HoldWindow(false)));
+    b.hold(false);
     for _ in 0..2000 {
         a.advance(100);
         b.advance(100);

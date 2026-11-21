@@ -37,13 +37,16 @@ def layer.IpLayer.Insts.Fictionet_coreRoomDownRequest.room
 /-- Trait implementation: [fictionet_engine_ip::layer::{impl fictionet_core::Room<fictionet_core::stack::Down<fictionet_engine_ip::layer::Request<B>>> for fictionet_engine_ip::layer::IpLayer<B, Q, S, F, H>}]
     Source: 'engines/ip/src/layer.rs' -/
 @[reducible]
-def layer.IpLayer.Insts.Fictionet_coreRoomDownRequest {B : Type _}
+impl_def layer.IpLayer.Insts.Fictionet_coreRoomDownRequest {B : Type _}
   {Clause0_Draft : Type _} (Q : Std.Usize) (S : Std.Usize) (F : Std.Usize) (H :
   Std.Usize) (bufferBufferInst : buffer.Buffer B Clause0_Draft) :
   fictionet_core.Room (layer.IpLayer B Q S F H) (fictionet_core.stack.Down
   (layer.Request B)) := {
   room := layer.IpLayer.Insts.Fictionet_coreRoomDownRequest.room
     bufferBufferInst
+  room_for := fictionet_core.Room.room_for.default
+    (layer.IpLayer.Insts.Fictionet_coreRoomDownRequest Q S F H
+    bufferBufferInst)
 }
 
 end fictionet_engine_ip

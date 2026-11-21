@@ -2,14 +2,15 @@
 module
 public import Aeneas
 public import FictionetEngineTcp.Groups.control_min64
+public import FictionetEngineTcp.Groups.types_CallError
+public import FictionetEngineTcp.Groups.types_Report
 public import FictionetEngineTcp.Groups.types_Services
-public import FictionetEngineTcp.Groups.types_Error
 public import FictionetEngineTcp.Groups.receive_Window
-public import FictionetEngineTcp.Groups.receive_Window_clear_held_loop
 public import FictionetEngineTcp.Groups.rules_FX
 public import FictionetEngineTcp.Groups.send_Scoreboard_clear_loop
+public import FictionetEngineTcp.Groups.receive_Window_clear_held_loop
 public import FictionetEngineTcp.Groups.TcpConnection_has_buffers
-public import FictionetEngineTcp.Groups.rules_TcpConnection_fail
+public import FictionetEngineTcp.Groups.rules_TcpConnection_refuse
 public import FictionetEngineTcp.Groups.send_Scoreboard_capacity
 public import FictionetEngineTcp.Groups.send_SendBuffer_attach
 @[expose] public section
@@ -27,6 +28,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::receive::{fictionet_engine_tcp::receive::Window<R, V>}::fits]:
@@ -107,7 +111,7 @@ def rules.TcpConnection.take_buffers
         coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
         coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
         coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
-        (types.Notice.Released incoming outgoing)
+        (types.ToUser.Released incoming outgoing)
     ok (true, self1)
   else
     let s ← coreconvertAsRefRSliceU8Inst.as_ref incoming
@@ -140,13 +144,13 @@ def rules.TcpConnection.take_buffers
           coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
           coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
           coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
-          (types.Notice.Released incoming outgoing)
+          (types.ToUser.Released incoming outgoing)
       let self2 ←
-        rules.TcpConnection.fail coreconvertAsRefBSliceU8Inst
+        rules.TcpConnection.refuse coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
           coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
           coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self1
-          types.Error.Resources
+          types.CallError.InsufficientResources
       ok (false, self2)
     else
       let (_, w) ←
@@ -163,41 +167,22 @@ def rules.TcpConnection.take_buffers
       let s2 ←
         send.Scoreboard.resize coreconvertAsRefVSliceU64Inst
           coreconvertAsMutVSliceU64Inst self.peer i10
-      if self.tcb.hold_window
-      then
-        ok (true,
-          {
-            self
-              with
-              tcb :=
-                {
-                  self.tcb
-                    with
-                    rcv_window := 0#u64,
-                    send_capacity := send_size,
-                    receive_capacity := receive_size
-                },
-              send_buffer := sb,
-              window := w,
-              peer := s2
-          })
-      else
-        let i11 ← control.min64 receive_size 65535#u64
-        ok (true,
-          {
-            self
-              with
-              tcb :=
-                {
-                  self.tcb
-                    with
-                    rcv_window := i11,
-                    send_capacity := send_size,
-                    receive_capacity := receive_size
-                },
-              send_buffer := sb,
-              window := w,
-              peer := s2
-          })
+      let i11 ← control.min64 receive_size 65535#u64
+      ok (true,
+        {
+          self
+            with
+            tcb :=
+              {
+                self.tcb
+                  with
+                  rcv_window := i11,
+                  send_capacity := send_size,
+                  receive_capacity := receive_size
+              },
+            send_buffer := sb,
+            window := w,
+            peer := s2
+        })
 
 end fictionet_engine_tcp

@@ -242,9 +242,11 @@ def stack.example.Line.Insts.Fictionet_coreRoomUpU8.room
 /-- Trait implementation: [fictionet_core::stack::example::{impl fictionet_core::Room<fictionet_core::stack::Up<u8>> for fictionet_core::stack::example::Line}]
     Source: 'core/src/stack/example.rs' -/
 @[reducible]
-def stack.example.Line.Insts.Fictionet_coreRoomUpU8 : Room stack.example.Line
-  (stack.Up Std.U8) := {
+impl_def stack.example.Line.Insts.Fictionet_coreRoomUpU8 : Room
+  stack.example.Line (stack.Up Std.U8) := {
   room := stack.example.Line.Insts.Fictionet_coreRoomUpU8.room
+  room_for := Room.room_for.default
+    stack.example.Line.Insts.Fictionet_coreRoomUpU8
 }
 
 /-- [fictionet_core::stack::example::{impl fictionet_core::Room<fictionet_core::stack::Down<u8>> for fictionet_core::stack::example::Line}::room]:
@@ -257,9 +259,11 @@ def stack.example.Line.Insts.Fictionet_coreRoomDownU8.room
 /-- Trait implementation: [fictionet_core::stack::example::{impl fictionet_core::Room<fictionet_core::stack::Down<u8>> for fictionet_core::stack::example::Line}]
     Source: 'core/src/stack/example.rs' -/
 @[reducible]
-def stack.example.Line.Insts.Fictionet_coreRoomDownU8 : Room stack.example.Line
-  (stack.Down Std.U8) := {
+impl_def stack.example.Line.Insts.Fictionet_coreRoomDownU8 : Room
+  stack.example.Line (stack.Down Std.U8) := {
   room := stack.example.Line.Insts.Fictionet_coreRoomDownU8.room
+  room_for := Room.room_for.default
+    stack.example.Line.Insts.Fictionet_coreRoomDownU8
 }
 
 /-- [fictionet_core::stack::example::{impl fictionet_core::Holds<fictionet_core::stack::Up<usize>> for fictionet_core::stack::example::Line}::holds]:

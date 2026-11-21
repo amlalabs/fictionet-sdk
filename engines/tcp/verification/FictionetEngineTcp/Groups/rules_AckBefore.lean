@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineTcp.Groups.types_State
-public import FictionetEngineTcp.Groups.control_Tcb
+public import FictionetEngineTcp.Groups.types_Threshold
 public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.rules_TcpConnection_flush
@@ -22,6 +22,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::rules::AckBefore]
@@ -103,7 +106,6 @@ def rules.TcpConnection.ack_fin
   then
     match before.state with
     | types.State.Closed => ok self
-    | types.State.Pending => ok self
     | types.State.Listen => ok self
     | types.State.SynSent => ok self
     | types.State.SynReceived => ok self

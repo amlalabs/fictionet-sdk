@@ -24,6 +24,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::receive::{fictionet_engine_tcp::receive::Window<R, V>}::held]:
     Source: 'engines/tcp/src/receive.rs'
@@ -69,18 +72,15 @@ def rules.TcpConnection.replaces_queued_ack
       let o ← fictionet_core.queue.Queue.get self.ip i1
       match o with
       | none => ok false
-      | some io =>
-        match io with
-        | types.IpOutput.Send q =>
+      | some ti =>
+        match ti with
+        | types.ToIp.Segment q _ _ _ =>
           let b1 ←
-            types.Payload.is_empty coreconvertAsRefBSliceU8Inst
-              q.segment.payload
-          ok (((((q.segment.flags = fictionet_proto_tcp.tcp.flags.ACK) && b1)
-            && (q.segment.options.sack_len = 0#u8)) && (q.segment.seq = 
-            p.seq)) && (q.segment.ack = p.ack))
-        | types.IpOutput.NegativeAdvice => ok false
-        | types.IpOutput.DiscoverPath => ok false
-        | types.IpOutput.PathAck _ => ok false
+            types.Payload.is_empty coreconvertAsRefBSliceU8Inst q.payload
+          ok (((((q.flags = fictionet_proto_tcp.tcp.flags.ACK) && b1) &&
+            (q.options.sack_len = 0#u8)) && (q.seq = p.seq)) && (q.ack =
+            p.ack))
+        | types.ToIp.NegativeAdvice => ok false
   else ok false
 
 end fictionet_engine_tcp

@@ -11,6 +11,7 @@ use std::vec;
 use std::vec::Vec;
 
 use fictionet_core::byte_stream::octets::Octets;
+use fictionet_core::net::Address;
 use fictionet_core::{Down, SM, Source, Time, Up, Wake};
 
 use crate::*;
@@ -54,7 +55,7 @@ impl Services<Buf> for World {
 
 /// The receive and send buffers an open hands over.
 type Bytes = Vec<u8>;
-type Told = Notice<Bytes>;
+type Told = ToUser<Bytes>;
 type EngineOf<const N: usize> = TcpConnection<Buf, World, Bytes, Vec<u64>, N, 64, 64, 64>;
 type Engine = EngineOf<160>;
 
@@ -150,25 +151,28 @@ impl<const N: usize> Side<N> {
     }
 
     /// An active OPEN with fresh buffers of the side's sizes.
-    fn active_open(&self) -> Command<Buf, Bytes> {
-        Command::ActiveOpen {
-            broadcast_remote: false,
+    fn active_open(&self) -> UserCall<Buf, Bytes> {
+        UserCall::OpenActive {
+            local_address: Some(LOCAL),
+            remote_broadcast: false,
+            route: None,
             receive: vec![0; self.receive],
             send: vec![0; self.send],
         }
     }
 
     /// A passive OPEN with fresh buffers of the side's sizes.
-    fn passive_open(&self) -> Command<Buf, Bytes> {
-        Command::PassiveOpen {
+    fn passive_open(&self) -> UserCall<Buf, Bytes> {
+        UserCall::OpenPassive {
+            local_address: None,
             receive: vec![0; self.receive],
             send: vec![0; self.send],
         }
     }
 
-    fn command(&mut self, now: u64, command: Command<Buf, Bytes>) {
+    fn command(&mut self, now: u64, command: UserCall<Buf, Bytes>) {
         let mut feed = Feed(VecDeque::from([Down(command)]));
-        SM::<Down<Command<Buf, Bytes>>>::step(&mut *self.tcp, Time(now), &mut feed);
+        SM::<Down<UserCall<Buf, Bytes>>>::step(&mut *self.tcp, Time(now), &mut feed);
         assert!(feed.0.is_empty(), "the engine took the command");
         self.drain_notices();
     }
@@ -179,13 +183,13 @@ impl<const N: usize> Side<N> {
     fn drain_notices(&mut self) {
         loop {
             while let Some(Up(notice)) = Source::<Up<Told>>::next(&mut *self.tcp) {
-                if let Notice::EndOfStream = &notice {
+                if let ToUser::Report(Report::ConnectionClosing) = &notice {
                     self.eof = true;
                 }
                 self.notices.push(notice);
             }
             let ready = self.tcp.ready().min(self.read_piece);
-            if (ready == 0) || !fictionet_core::Room::<Down<Command<Buf, Bytes>>>::room(&*self.tcp)
+            if (ready == 0) || !fictionet_core::Room::<Down<UserCall<Buf, Bytes>>>::room(&*self.tcp)
             {
                 return;
             }
@@ -196,8 +200,8 @@ impl<const N: usize> Side<N> {
             self.read.extend_from_slice(&second[..take - from_first]);
             self.reads += 1;
             let now = self.tcp.now();
-            let mut feed = Feed(VecDeque::from([Down(Command::Consumed(ready))]));
-            SM::<Down<Command<Buf, Bytes>>>::step(&mut *self.tcp, Time(now), &mut feed);
+            let mut feed = Feed(VecDeque::from([Down(UserCall::Receive(ready))]));
+            SM::<Down<UserCall<Buf, Bytes>>>::step(&mut *self.tcp, Time(now), &mut feed);
             assert!(feed.0.is_empty(), "the engine took the command");
         }
     }
@@ -206,7 +210,7 @@ impl<const N: usize> Side<N> {
     /// the engine accepts them.
     fn write_some(&mut self, now: u64, piece: usize) {
         while !self.to_write.is_empty() {
-            if !fictionet_core::Room::<Down<Command<Buf, Bytes>>>::room(&*self.tcp) {
+            if !fictionet_core::Room::<Down<UserCall<Buf, Bytes>>>::room(&*self.tcp) {
                 return;
             }
             let n = piece.min(self.to_write.len());
@@ -219,9 +223,10 @@ impl<const N: usize> Side<N> {
             let data = Octets::new(Buf(Rc::from(bytes)));
             self.command(
                 now,
-                Command::Write {
+                UserCall::Send {
                     data,
                     urgent: false,
+                    push: true,
                 },
             );
         }
@@ -234,30 +239,39 @@ impl<const N: usize> Side<N> {
     /// Takes every request for IP; segments are returned in order.
     fn outputs(&mut self) -> Vec<Segment<Buf>> {
         let mut out = Vec::new();
-        while let Some(Down(output)) = Source::<Down<IpOutput<Buf>>>::next(&mut *self.tcp) {
-            if let IpOutput::Send(packet) = output {
-                if packet.segment.flags & flags::SYN != 0 {
-                    if let Some(mss) = packet.segment.options.mss {
+        while let Some(Down(output)) = Source::<Down<ToIp<Buf>>>::next(&mut *self.tcp) {
+            if let ToIp::Segment { segment, .. } = output {
+                if segment.flags & flags::SYN != 0 {
+                    if let Some(mss) = segment.options.mss {
                         self.peer_mss = mss as u64;
                     }
                 }
-                self.sent.push(packet.segment.clone());
-                out.push(packet.segment);
+                self.sent.push(segment.clone());
+                out.push(segment);
             }
         }
         out
     }
 }
 
-fn arrival(segment: Segment<Buf>, more: bool) -> Below<Buf> {
-    Below::Segment(Arrival {
-        segment,
-        broadcast_destination: false,
-        source_valid: true,
-        more,
-        ce: false,
-        return_route: None,
-    })
+/// The local address the tests' segments come to.
+const LOCAL: fictionet_core::net::Address = fictionet_core::net::Address::V4(0x0a00_0001);
+
+fn arrival(segment: Segment<Buf>, more: bool) -> FromIp<Buf> {
+    FromIp::Segment {
+        arrival: Arrival {
+            segment,
+            broadcast_destination: false,
+            source_valid: true,
+            more,
+            ce: false,
+            return_route: None,
+        },
+        more: RecvMore {
+            local_address: LOCAL,
+            ip_options: Payload::empty(),
+        },
+    }
 }
 
 /// Moves segments one way through the link.
@@ -295,15 +309,15 @@ fn deliver_to<const N: usize>(side: &mut Side<N>, now: u64, segments: Vec<Segmen
             .collect(),
     );
     while !feed.0.is_empty() {
-        SM::<Up<Below<Buf>>>::step(&mut *side.tcp, Time(now), &mut feed);
+        SM::<Up<FromIp<Buf>>>::step(&mut *side.tcp, Time(now), &mut feed);
         side.drain_notices();
         // Keep the IP queue moving while the batch is fed.
         if !feed.0.is_empty() {
             let _ = side.outputs();
         }
     }
-    let empty: &mut Feed<Up<Below<Buf>>> = &mut Feed(VecDeque::new());
-    SM::<Up<Below<Buf>>>::step(&mut *side.tcp, Time(now), empty);
+    let empty: &mut Feed<Up<FromIp<Buf>>> = &mut Feed(VecDeque::new());
+    SM::<Up<FromIp<Buf>>>::step(&mut *side.tcp, Time(now), empty);
     side.drain_notices();
 }
 
@@ -358,8 +372,8 @@ impl<const N: usize> Run<N> {
         deliver_to(&mut self.a, self.now, ba);
         self.now += advance;
         for side in [&mut self.a, &mut self.b] {
-            let mut empty: Feed<Up<Below<Buf>>> = Feed(VecDeque::new());
-            SM::<Up<Below<Buf>>>::step(&mut *side.tcp, Time(self.now), &mut empty);
+            let mut empty: Feed<Up<FromIp<Buf>>> = Feed(VecDeque::new());
+            SM::<Up<FromIp<Buf>>>::step(&mut *side.tcp, Time(self.now), &mut empty);
             side.drain_notices();
         }
     }
@@ -400,8 +414,6 @@ fn handshake_reaches_established_on_both_sides() {
         run.open();
         assert_eq!(run.a.tcp.state(), State::SynSent);
         assert!(run.until(10, 10, established));
-        assert!(run.a.told(|n| matches!(n, Notice::Established)));
-        assert!(run.b.told(|n| matches!(n, Notice::Established)));
     }
 }
 
@@ -447,7 +459,7 @@ fn written_octets_arrive_in_order_over_lossy_links() {
                 if !run.until(20_000, 50, established) {
                     // RFC 9293 section 3.8.3: the SYN's R2 passed.
                     assert!(link.loss > 0, "a lossless handshake completes");
-                    assert!(run.a.told(|n| matches!(n, Notice::Error(Error::Timeout))));
+                    assert!(run.a.told(|n| matches!(n, ToUser::Report(Report::Aborted))));
                     failures += 1;
                     continue;
                 }
@@ -485,14 +497,8 @@ fn written_octets_arrive_in_order_over_lossy_links() {
                 if ended {
                     // RFC 9293 section 3.8.3: retransmission gave up, and
                     // the application was told so.
-                    let failed = |side: &Side| {
-                        side.told(|n| {
-                            matches!(
-                                n,
-                                Notice::Error(Error::Timeout) | Notice::Error(Error::Reset)
-                            )
-                        })
-                    };
+                    let failed =
+                        |side: &Side| side.told(|n| matches!(n, ToUser::Report(Report::Aborted)));
                     assert!(link.loss > 0, "a lossless run does not fail");
                     assert!(failed(&run.a) || failed(&run.b), "a failure is reported");
                     failures += 1;
@@ -530,7 +536,7 @@ fn close_from_both_sides_ends_in_closed() {
         let now = run.now;
         run.a.write_some(now, 1000);
         let now = run.now;
-        run.a.command(now, Command::Close);
+        run.a.command(now, UserCall::Close);
         assert_eq!(run.a.tcp.state(), State::FinWaitOne);
         assert!(
             run.until(100_000, 50, |r| r.b.eof),
@@ -539,7 +545,7 @@ fn close_from_both_sides_ends_in_closed() {
         assert_eq!(run.b.read, run.a.written);
         assert_eq!(run.b.tcp.state(), State::CloseWait);
         let now = run.now;
-        run.b.command(now, Command::Close);
+        run.b.command(now, UserCall::Close);
         // B closes once its FIN is acknowledged. A waits in TIME-WAIT, unless
         // a reset ends it: a late duplicate reaching the closed B is
         // answered with one (RFC 9293 section 3.10.7.4).
@@ -547,17 +553,23 @@ fn close_from_both_sides_ends_in_closed() {
             r.b.tcp.state() == State::Closed
                 && matches!(r.a.tcp.state(), State::TimeWait | State::Closed)
         }));
-        assert!(run.b.told(|n| matches!(n, Notice::Closed)));
+        assert!(
+            run.b
+                .told(|n| matches!(n, ToUser::Report(Report::ClosedNormally)))
+        );
         if run.a.tcp.state() == State::TimeWait {
             // TIME-WAIT holds for twice the MSL, then the connection closes
             // normally.
             let entered = run.now;
             assert!(run.until(10, 100_000, |r| r.a.tcp.state() == State::Closed));
             assert!(run.now >= entered + 240_000 - 100_000);
-            assert!(run.a.told(|n| matches!(n, Notice::Closed)));
+            assert!(
+                run.a
+                    .told(|n| matches!(n, ToUser::Report(Report::ClosedNormally)))
+            );
         } else {
             // A reset ended it: an abort (RFC 9293 section 3.6, MUST-12).
-            assert!(run.a.told(|n| matches!(n, Notice::Reset)));
+            assert!(run.a.told(|n| matches!(n, ToUser::Report(Report::Aborted))));
         }
         assert_eq!(run.a.tcp.state(), State::Closed);
     }
@@ -576,16 +588,16 @@ fn urgent_status_after_an_ordinary_fin_reports_none() {
     let now = run.now;
     run.a.write_some(now, 300);
     let now = run.now;
-    run.a.command(now, Command::Close);
+    run.a.command(now, UserCall::Close);
     assert!(run.until(100, 10, |r| r.b.eof));
     assert_eq!(run.b.read, run.a.written);
     let first = run.b.notices.len();
     let now = run.now;
-    run.b.command(now, Command::UrgentStatus);
+    run.b.command(now, UserCall::UrgentQuery);
     let told: Vec<Option<u64>> = run.b.notices[first..]
         .iter()
         .map(|n| match n {
-            Notice::Urgent(left) => Some(*left),
+            ToUser::Report(Report::Urgent(left)) => Some(*left),
             _ => None,
         })
         .collect();
@@ -599,14 +611,14 @@ fn abort_resets_the_peer() {
     run.open();
     assert!(run.until(10, 10, established));
     let now = run.now;
-    run.a.command(now, Command::Abort);
+    run.a.command(now, UserCall::Abort);
     assert_eq!(run.a.tcp.state(), State::Closed);
-    assert!(run.a.told(|n| matches!(n, Notice::Reset)));
+    assert!(run.a.told(|n| matches!(n, ToUser::Report(Report::Aborted))));
     let rst = run.a.outputs();
     assert!(rst.iter().any(|s| s.flags & flags::RST != 0));
     deliver_to(&mut run.b, run.now, rst);
     assert_eq!(run.b.tcp.state(), State::Closed);
-    assert!(run.b.told(|n| matches!(n, Notice::Error(Error::Reset))));
+    assert!(run.b.told(|n| matches!(n, ToUser::Report(Report::Aborted))));
 }
 
 /// A FIN after text, consumed in pieces of 100 octets, then an abort: the flushed receive window starts at RCV.NXT, which counts the
@@ -622,7 +634,7 @@ fn a_flush_after_the_peer_fin_starts_the_window_at_rcv_next() {
     run.b.to_write = data(&mut rng, 300);
     let now = run.now;
     run.b.write_some(now, 300);
-    run.b.command(now, Command::Close);
+    run.b.command(now, UserCall::Close);
     assert!(run.until(100, 10, |r| r.a.eof), "A sees the end");
     assert_eq!(run.a.read, run.b.written);
     assert!(run.a.reads >= 3, "the application took the text in pieces");
@@ -630,13 +642,13 @@ fn a_flush_after_the_peer_fin_starts_the_window_at_rcv_next() {
         .a
         .notices
         .iter()
-        .filter(|n| matches!(n, Notice::EndOfStream))
+        .filter(|n| matches!(n, ToUser::Report(Report::ConnectionClosing)))
         .count();
     assert_eq!(ends, 1);
     assert_eq!(run.a.tcp.state(), State::CloseWait);
     assert_eq!(run.a.tcp.window.next() + 1, run.a.tcp.tcb.rcv_next);
     let now = run.now;
-    run.a.command(now, Command::Abort);
+    run.a.command(now, UserCall::Abort);
     assert_eq!(run.a.tcp.state(), State::Closed);
     assert_eq!(run.a.tcp.window.next(), run.a.tcp.tcb.rcv_next);
 }
@@ -649,63 +661,52 @@ fn writes_beyond_the_send_buffer_are_refused() {
     run.b.send = 4000;
     run.open();
     assert!(run.until(10, 10, established));
-    // Close B's window so nothing leaves A.
-    let now = run.now;
-    run.b.command(now, Command::HoldWindow(true));
     let now = run.now;
     let before = run.a.tcp.unsent() + run.a.tcp.in_flight();
     let data = Octets::new(Buf(Rc::from(vec![1u8; 5000])));
     run.a.command(
         now,
-        Command::Write {
+        UserCall::Send {
             data,
             urgent: false,
+            push: true,
         },
     );
-    assert!(run.a.told(|n| matches!(n, Notice::Error(Error::Resources))));
+    assert!(
+        run.a
+            .told(|n| matches!(n, ToUser::Refused(CallError::InsufficientResources)))
+    );
     assert_eq!(run.a.tcp.unsent() + run.a.tcp.in_flight(), before);
 }
 
 /// RFC 9293 section 3.8.6.1: count actual post-write probes and their ACKs
-/// past R2, then reopen the window. One-octet probes are this engine's
-/// choice; the RFC also permits larger probes.
+/// past R2, then reopen the window. The receiver closes its window by
+/// reading nothing until its buffer is full. One-octet probes are this
+/// engine's choice; the RFC also permits larger probes.
 #[test]
 fn zero_window_probes_keep_the_connection_and_text_flows_after() {
     let config = plain();
-    let mut run = Run::<160>::new(
-        config,
-        Config {
-            hold_window: true,
-            ..config
-        },
-        CLEAN,
-        8,
-    );
+    let mut run = Run::<160>::new(config, config, CLEAN, 8);
+    run.b.receive = 1000;
+    run.b.read_piece = 0;
     run.open();
     assert!(run.until(10, 10, established));
-    let syn_ack = run
-        .b
-        .sent
-        .iter()
-        .find(|p| p.flags & (flags::SYN | flags::ACK) == (flags::SYN | flags::ACK))
-        .unwrap();
-    assert_eq!(syn_ack.window, 0);
-    let seq = syn_ack.ack;
-    assert_eq!(run.a.tcp.snd_wnd(), 0);
-    let (a0, b0) = (run.a.sent.len(), run.b.sent.len());
     let mut rng = Rng(77);
     run.a.to_write = data(&mut rng, 3000);
     let now = run.now;
     run.a.write_some(now, 3000);
+    assert!(run.until(100, 100, |r| r.a.tcp.snd_wnd() == 0));
+    let seq = control::wire(run.a.tcp.tcb.snd_next);
+    let offset = run.a.tcp.tcb.snd_next - run.a.tcp.tcb.iss - 1;
+    let first = run.a.written[offset as usize];
+    let (a0, b0) = (run.a.sent.len(), run.b.sent.len());
     for _ in 0..600 {
         run.round(1000);
     }
     let probes = run.a.sent[a0..]
         .iter()
         .filter(|p| {
-            p.seq == seq
-                && p.payload.len() == 1
-                && p.payload.bytes().first() == run.a.written.first()
+            p.seq == seq && p.payload.len() == 1 && p.payload.bytes().first() == Some(&first)
         })
         .count();
     assert!(
@@ -720,8 +721,8 @@ fn zero_window_probes_keep_the_connection_and_text_flows_after() {
     assert!(run.b.read.is_empty());
     assert_eq!(run.a.tcp.state(), State::Established);
     assert_eq!(run.b.tcp.state(), State::Established);
-    let now = run.now;
-    run.b.command(now, Command::HoldWindow(false));
+    run.b.read_piece = u64::MAX;
+    run.b.drain_notices();
     assert!(run.until(2000, 100, |r| r.b.read.len() == 3000));
     assert_eq!(run.b.read, run.a.written);
 }
@@ -742,7 +743,7 @@ fn closed_engine_resets_a_syn() {
     assert_eq!(reply[0].ack, syn[0].seq.wrapping_add(1));
     deliver_to(&mut a, 0, reply);
     assert_eq!(a.tcp.state(), State::Closed);
-    assert!(a.told(|n| matches!(n, Notice::Error(Error::Reset))));
+    assert!(a.told(|n| matches!(n, ToUser::Report(Report::Aborted))));
 }
 
 /// Astra 19:07 must-fix 1: a reset from CLOSED to an ACK of `u32::MAX`
@@ -783,22 +784,19 @@ fn a_closed_reset_below_zero_starts_the_timestamp_clock_at_minus_one() {
     assert_eq!(closed.tcp.tcb.ts_clock_start, -1);
 }
 
-/// RFC 9293 sections 3.10.7.1 and 3.4.3: releasing a held window opens it,
-/// but a CLOSED engine sends no window update, before and after recovery.
+/// RFC 9293 sections 3.10.7.1 and 3.4.3: a RECEIVE on a CLOSED engine
+/// sends no window update, before and after the host lost its memory of
+/// sequence numbers.
 #[test]
-fn releasing_the_window_when_closed_sends_nothing() {
-    let held = Config {
-        hold_window: true,
-        ..plain()
-    };
-    let mut a = Side::<160>::new(engine(held, 5));
-    a.command(0, Command::HoldWindow(false));
-    assert!(a.told(|n| matches!(n, Notice::Ok)));
+fn receive_when_closed_sends_nothing() {
+    let mut a = Side::<160>::new(engine(plain(), 5));
+    a.command(0, UserCall::Receive(0));
     assert!(a.outputs().is_empty());
-    let mut b = Side::<160>::new(engine(held, 5));
-    b.command(0, Command::Recover);
+    let mut b = Side::<160>::new(engine(plain(), 5));
+    step_below(&mut b.tcp, 0, vec![FromIp::MemoryLost]);
+    b.drain_notices();
     b.outputs();
-    b.command(1, Command::HoldWindow(false));
+    b.command(1, UserCall::Receive(0));
     assert!(b.outputs().is_empty());
     assert_eq!(b.tcp.state(), State::Closed);
 }
@@ -817,12 +815,12 @@ fn unanswered_syn_backs_off_then_times_out() {
             times.push(now);
         }
         now += 100;
-        let mut empty: Feed<Up<Below<Buf>>> = Feed(VecDeque::new());
-        SM::<Up<Below<Buf>>>::step(&mut *a.tcp, Time(now), &mut empty);
+        let mut empty: Feed<Up<FromIp<Buf>>> = Feed(VecDeque::new());
+        SM::<Up<FromIp<Buf>>>::step(&mut *a.tcp, Time(now), &mut empty);
         a.drain_notices();
     }
     assert_eq!(a.tcp.state(), State::Closed);
-    assert!(a.told(|n| matches!(n, Notice::Error(Error::Timeout))));
+    assert!(a.told(|n| matches!(n, ToUser::Report(Report::Aborted))));
     assert!(times.len() >= 4);
     for pair in times.windows(3) {
         assert!(
@@ -844,11 +842,11 @@ fn wake_is_when_timer_work_comes() {
         .expect("the SYN's retransmission timer")
         .0;
     assert!(wake > 0);
-    let mut empty: Feed<Up<Below<Buf>>> = Feed(VecDeque::new());
-    let answer = SM::<Up<Below<Buf>>>::step(&mut *a.tcp, Time(wake - 1), &mut empty);
+    let mut empty: Feed<Up<FromIp<Buf>>> = Feed(VecDeque::new());
+    let answer = SM::<Up<FromIp<Buf>>>::step(&mut *a.tcp, Time(wake - 1), &mut empty);
     assert_eq!(answer, Some(Time(wake)));
     assert!(a.outputs().is_empty());
-    let answer = SM::<Up<Below<Buf>>>::step(&mut *a.tcp, Time(wake), &mut empty);
+    let answer = SM::<Up<FromIp<Buf>>>::step(&mut *a.tcp, Time(wake), &mut empty);
     assert_eq!(answer, Some(Time(wake)));
     assert!(!a.outputs().is_empty(), "the SYN is sent again");
 }
@@ -859,11 +857,19 @@ fn invalid_settings_are_refused() {
     let bad = [
         Config { r1: 2, ..plain() },
         Config {
-            r2: Some(50_000),
+            r2: Some(Threshold::Elapsed(50_000)),
             ..plain()
         },
         Config {
-            r2_syn: 100_000,
+            r2: Some(Threshold::Count(3)),
+            ..plain()
+        },
+        Config {
+            r2_syn: Some(Threshold::Elapsed(100_000)),
+            ..plain()
+        },
+        Config {
+            r2_syn: Some(Threshold::Count(4)),
             ..plain()
         },
         Config {
@@ -964,8 +970,8 @@ fn the_open_buffers_set_the_capacities() {
         let a = open(receive, send);
         assert_eq!(a.tcp.state(), State::Closed);
         assert!(!a.tcp.has_buffers());
-        assert!(a.told(|n| matches!(n, Notice::Error(Error::Resources))));
-        assert!(a.told(|n| matches!(n, Notice::Released { .. })));
+        assert!(a.told(|n| matches!(n, ToUser::Refused(CallError::InsufficientResources))));
+        assert!(a.told(|n| matches!(n, ToUser::Released { .. })));
     }
 }
 
@@ -983,18 +989,18 @@ fn the_buffers_come_back_on_close() {
     let back = a
         .notices
         .iter()
-        .filter(|n| matches!(n, Notice::Released { .. }))
+        .filter(|n| matches!(n, ToUser::Released { .. }))
         .count();
     assert_eq!(back, 1, "the second open's buffers");
     assert!(a.tcp.has_buffers());
-    a.command(0, Command::Abort);
+    a.command(0, UserCall::Abort);
     assert_eq!(a.tcp.state(), State::Closed);
     assert!(!a.tcp.has_buffers());
     let sizes: Vec<(usize, usize)> = a
         .notices
         .iter()
         .filter_map(|n| match n {
-            Notice::Released { receive, send } => Some((receive.len(), send.len())),
+            ToUser::Released { receive, send } => Some((receive.len(), send.len())),
             _ => None,
         })
         .collect();
@@ -1003,13 +1009,13 @@ fn the_buffers_come_back_on_close() {
     run.open();
     assert!(run.until(10, 10, established));
     let now = run.now;
-    run.a.command(now, Command::Close);
-    run.b.command(now, Command::Close);
+    run.a.command(now, UserCall::Close);
+    run.b.command(now, UserCall::Close);
     assert!(run.until(400, 1000, |run| {
         run.a.tcp.state() == State::Closed && run.b.tcp.state() == State::Closed
     }));
-    assert!(run.a.told(|n| matches!(n, Notice::Released { .. })));
-    assert!(run.b.told(|n| matches!(n, Notice::Released { .. })));
+    assert!(run.a.told(|n| matches!(n, ToUser::Released { .. })));
+    assert!(run.b.told(|n| matches!(n, ToUser::Released { .. })));
 }
 
 /// Out-of-order arrivals are held and reported in SACK blocks that lie
@@ -1119,7 +1125,7 @@ fn a_full_retransmission_queue_still_takes_acks() {
     // the engine still has room for what IP brings.
     assert_eq!(run.a.tcp.sent.len(), 4);
     assert!(run.a.tcp.unsent() > 0);
-    assert!(fictionet_core::Room::<Up<Below<Buf>>>::room(&*run.a.tcp));
+    assert!(fictionet_core::Room::<Up<FromIp<Buf>>>::room(&*run.a.tcp));
     for _ in 0..2_000 {
         let now = run.now;
         run.a.write_some(now, 1);
@@ -1219,14 +1225,14 @@ fn an_unsplit_retransmission_keeps_its_timestamp() {
     assert_eq!(first.len(), 1);
     assert_eq!(first[0].payload.len(), 100);
     // The path shrinks, so the retransmission carries less than the entry.
-    let mut feed = Feed(VecDeque::from([Up(Below::PathMtu(100))]));
-    SM::<Up<Below<Buf>>>::step(&mut *run.a.tcp, Time(run.now), &mut feed);
+    let mut feed = Feed(VecDeque::from([Up(FromIp::PathMtuReduced(80))]));
+    SM::<Up<FromIp<Buf>>>::step(&mut *run.a.tcp, Time(run.now), &mut feed);
     assert!(feed.0.is_empty());
     let mut resent = Vec::new();
     for _ in 0..100 {
         run.now += 100;
-        let mut empty: Feed<Up<Below<Buf>>> = Feed(VecDeque::new());
-        SM::<Up<Below<Buf>>>::step(&mut *run.a.tcp, Time(run.now), &mut empty);
+        let mut empty: Feed<Up<FromIp<Buf>>> = Feed(VecDeque::new());
+        SM::<Up<FromIp<Buf>>>::step(&mut *run.a.tcp, Time(run.now), &mut empty);
         resent = run.a.outputs();
         if !resent.is_empty() {
             break;
@@ -1245,8 +1251,8 @@ fn an_unsplit_retransmission_keeps_its_timestamp() {
             break;
         }
         run.now += 10;
-        let mut empty: Feed<Up<Below<Buf>>> = Feed(VecDeque::new());
-        SM::<Up<Below<Buf>>>::step(&mut *run.b.tcp, Time(run.now), &mut empty);
+        let mut empty: Feed<Up<FromIp<Buf>>> = Feed(VecDeque::new());
+        SM::<Up<FromIp<Buf>>>::step(&mut *run.b.tcp, Time(run.now), &mut empty);
     }
     assert!(!acks.is_empty(), "the peer acknowledges the part");
     let before = run.a.tcp.tcb.rtt.smoothed_rtt();
@@ -1283,8 +1289,8 @@ fn a_split_retransmission_leaves_the_old_stamp_on_the_tail_only() {
     let old = run.a.tcp.sent.front().expect("the entry");
     let stamp = old.ts.expect("the entry is stamped");
     // The path shrinks, so the retransmission carries less than the entry.
-    let mut feed = Feed(VecDeque::from([Up(Below::PathMtu(100))]));
-    SM::<Up<Below<Buf>>>::step(&mut *run.a.tcp, Time(run.now), &mut feed);
+    let mut feed = Feed(VecDeque::from([Up(FromIp::PathMtuReduced(80))]));
+    SM::<Up<FromIp<Buf>>>::step(&mut *run.a.tcp, Time(run.now), &mut feed);
     assert!(feed.0.is_empty());
     let due = run.a.tcp.tcb.deadline(control::RETRANSMIT).expect("armed");
     run.a.tcp.tcb.advance(due);
@@ -1335,16 +1341,16 @@ fn urgent_field_counts_from_a_start_below_zero() {
 // the last clause of `StepRefines`).
 
 fn room_below<const N: usize>(tcp: &EngineOf<N>) -> bool {
-    fictionet_core::Room::<Up<Below<Buf>>>::room(tcp)
+    fictionet_core::Room::<Up<FromIp<Buf>>>::room(tcp)
 }
 
 fn step_below<const N: usize>(
     tcp: &mut EngineOf<N>,
     now: u64,
-    inputs: Vec<Below<Buf>>,
+    inputs: Vec<FromIp<Buf>>,
 ) -> Option<Time> {
     let mut feed = Feed(inputs.into_iter().map(Up).collect());
-    SM::<Up<Below<Buf>>>::step(tcp, Time(now), &mut feed)
+    SM::<Up<FromIp<Buf>>>::step(tcp, Time(now), &mut feed)
 }
 
 /// Fills the queues with placeholders until one more would take the room
@@ -1354,9 +1360,10 @@ fn fill_to_the_edge<const N: usize>(tcp: &mut EngineOf<N>, ip: bool) {
     assert!(room_below(tcp));
     while room_below(tcp) {
         if ip {
-            assert!(tcp.ip.push(IpOutput::NegativeAdvice).is_ok());
+            assert!(tcp.ip.push(ToIp::NegativeAdvice).is_ok());
         } else {
-            assert!(tcp.user.push(Notice::Ok).is_ok());
+            let placeholder = ToUser::Report(Report::ClosedNormally);
+            assert!(tcp.user.push(placeholder).is_ok());
         }
     }
     if ip {
@@ -1396,11 +1403,12 @@ fn a_pull_makes_an_owed_send_due() {
     let bytes: Vec<u8> = data(&mut rng, 40 * 1460).into();
     run.a.written.extend_from_slice(&bytes);
     let now = run.now;
-    let mut feed = Feed(VecDeque::from([Down(Command::Write {
+    let mut feed = Feed(VecDeque::from([Down(UserCall::Send {
         data: Octets::new(Buf(Rc::from(bytes))),
         urgent: false,
+        push: true,
     })]));
-    let answer = SM::<Down<Command<Buf, Bytes>>>::step(&mut *run.a.tcp, Time(now), &mut feed);
+    let answer = SM::<Down<UserCall<Buf, Bytes>>>::step(&mut *run.a.tcp, Time(now), &mut feed);
     assert!(feed.0.is_empty(), "the engine took the write");
     assert_eq!(answer, Some(Time(now)));
     let waiting = run.a.tcp.unsent();
@@ -1436,14 +1444,14 @@ fn a_pull_makes_an_owed_send_due() {
 #[test]
 fn an_overdue_deadline_wakes_at_once() {
     let mut a = Side::<160>::new(engine(plain(), 5));
-    a.command(1_000, Command::SetUserTimeout(0));
+    a.command(1_000, UserCall::SetUserTimeout(Some(0)));
     assert_eq!(a.tcp.now(), 1_000);
     let wake = Wake::wake(&*a.tcp);
     let answer = step_below(&mut a.tcp, 999, Vec::new());
     assert_eq!(answer, Some(Time(999)), "the user timeout is polled");
     assert!(wake_had_come(wake, 999), "the wake had come: {wake:?}");
     a.drain_notices();
-    assert!(a.told(|n| matches!(n, Notice::Reset)));
+    assert!(a.told(|n| matches!(n, ToUser::Report(Report::Aborted))));
 }
 
 /// S2 and decision 1: a step at any time leaves the clock inside the
@@ -1458,11 +1466,11 @@ fn a_step_past_the_limit_keeps_the_clock_inside_the_domain() {
     assert!(!a.tcp.tcb.spent());
     assert_eq!(a.tcp.now(), control::LIMIT - 4 * control::CYCLE - 1);
     // A timer that is due is still serviced at the clock's last value.
-    a.command(u64::MAX, Command::SetUserTimeout(0));
+    a.command(u64::MAX, UserCall::SetUserTimeout(Some(0)));
     let answer = step_below(&mut a.tcp, u64::MAX, Vec::new());
     assert_eq!(answer, Some(Time(u64::MAX)));
     a.drain_notices();
-    assert!(a.told(|n| matches!(n, Notice::Reset)));
+    assert!(a.told(|n| matches!(n, ToUser::Report(Report::Aborted))));
     assert_eq!(a.tcp.now(), control::LIMIT - 4 * control::CYCLE - 1);
 }
 
@@ -1477,8 +1485,8 @@ fn a_due_timer_leaves_room_for_the_offered_input() {
     let due = Wake::wake(&*a.tcp).expect("the SYN's retransmission").0;
     fill_to_the_edge(&mut a.tcp, true);
     let queued = a.tcp.ip_queued();
-    let mut feed = Feed(VecDeque::from([Up(Below::PathMtu(1400))]));
-    let answer = SM::<Up<Below<Buf>>>::step(&mut *a.tcp, Time(due), &mut feed);
+    let mut feed = Feed(VecDeque::from([Up(FromIp::PathMtuReduced(1380))]));
+    let answer = SM::<Up<FromIp<Buf>>>::step(&mut *a.tcp, Time(due), &mut feed);
     assert_eq!(answer, Some(Time(due)));
     assert!(feed.0.is_empty(), "the offered input is taken");
     assert!(a.tcp.ip_queued() > queued, "the SYN is sent again");
@@ -1491,29 +1499,36 @@ fn a_due_timer_leaves_room_for_the_offered_input() {
 #[test]
 fn a_saturated_deadline_never_comes() {
     let mut a = Side::<160>::new(engine(plain(), 5));
-    a.command(1_000, Command::SetUserTimeout(u64::MAX));
+    a.command(1_000, UserCall::SetUserTimeout(Some(u64::MAX)));
     let stored = a.tcp.tcb.deadline(control::APPLICATION).expect("armed");
     assert_eq!(stored, control::FAR);
     assert!((stored as u128) < 1_000 + u64::MAX as u128);
     assert_eq!(Wake::wake(&*a.tcp), None, "the deadline never comes");
     step_below(&mut a.tcp, u64::MAX, Vec::new());
     a.drain_notices();
-    assert!(!a.told(|n| matches!(n, Notice::Reset)));
+    assert!(!a.told(|n| matches!(n, ToUser::Report(Report::Aborted))));
 }
 
-/// M8 (T0 03:46): the DSCP is six bits (RFC 2474 section 3). A value of
-/// 64 or more is refused and the connection keeps its DSCP.
+/// RFC 9293 section 3.9.1.9 (MUST-48): "The application layer MUST be
+/// able to specify the Differentiated Services field for segments that are
+/// sent on a connection": the value given is the one sent, and nothing is
+/// answered. The field is six bits (RFC 2474 section 3): 63 is a codepoint,
+/// 64 is none and cannot be given, so the connection never holds it.
 #[test]
 fn set_diffserv_takes_six_bits_only() {
+    assert_eq!(Dscp::new(64), None);
+    assert_eq!(Dscp::new(255), None);
     let mut a = Side::<160>::new(engine(plain(), 5));
-    a.command(0, Command::SetDiffserv(63));
-    a.drain_notices();
-    assert!(a.told(|n| matches!(n, Notice::Ok)));
+    let top = Dscp::new(63).expect("six bits");
+    a.command(0, UserCall::SetDiffserv(top));
     assert_eq!(a.tcp.diffserv(), 63);
-    a.command(1, Command::SetDiffserv(64));
-    a.drain_notices();
-    assert!(a.told(|n| matches!(n, Notice::Error(Error::Invalid))));
-    assert_eq!(a.tcp.diffserv(), 63, "the refused value is not taken");
+    assert!(a.notices.is_empty());
+    a.command(2, a.active_open());
+    let sent = a.tcp.ip_front();
+    assert!(matches!(
+        sent,
+        Some(ToIp::Segment { more, .. }) if more.diffserv == 63
+    ));
 }
 
 /// T7's overflow (T0 03:40): the head entry's transmission count is a
@@ -1554,7 +1569,7 @@ fn a_head_sent_near_the_limit_stops_the_engine() {
 fn work_stops_where_input_stops() {
     let near = control::HORIZON - control::CYCLE;
     let mut a = Side::<160>::new(engine(plain(), 5));
-    a.command(1_000, Command::SetUserTimeout(0));
+    a.command(1_000, UserCall::SetUserTimeout(Some(0)));
     a.drain_notices();
     a.tcp.tcb.delivered = near - 1;
     a.tcp.refresh_cached();
@@ -1565,10 +1580,13 @@ fn work_stops_where_input_stops() {
     assert!(a.tcp.tcb.spent());
     assert!(!room_below(&a.tcp), "at the limit no input is taken");
     assert_eq!(Wake::wake(&*a.tcp), None, "and no work of its own runs");
-    let answer = step_below(&mut a.tcp, 2_000, vec![Below::PathMtu(1400)]);
+    let answer = step_below(&mut a.tcp, 2_000, vec![FromIp::PathMtuReduced(1380)]);
     assert_eq!(answer, None, "the step does nothing");
     a.drain_notices();
-    assert!(!a.told(|n| matches!(n, Notice::Reset)), "the timer stays");
+    assert!(
+        !a.told(|n| matches!(n, ToUser::Report(Report::Aborted))),
+        "the timer stays"
+    );
 }
 
 /// The window's count of held runs is the number of runs a scan finds, and
@@ -1650,17 +1668,21 @@ fn trailing_zeros_counts_low_clear_bits() {
     }
 }
 
-/// The items that move through the queues stay small.
+/// The items that move through the queues stay small. A request for IP
+/// carries rfc/tcp's `SendMore`, whose local address (RFC 9293 section
+/// 3.9.1.1, MUST-44 and MUST-45) is core's `Address`: 32 octets, aligned
+/// to 16 for an IPv6 address, which brings the request to 112 octets past
+/// its segment.
 #[test]
 fn engine_and_items_are_small() {
     use core::mem::size_of;
     let engine = size_of::<Engine>();
     let segment = size_of::<Segment<Buf>>();
-    let output = size_of::<IpOutput<Buf>>();
+    let output = size_of::<ToIp<Buf>>();
     let fx = size_of::<rules::Fx<Buf, Bytes>>();
-    std::println!("TcpConnection {engine}, Segment {segment}, IpOutput {output}, Fx {fx}");
+    std::println!("TcpConnection {engine}, Segment {segment}, ToIp {output}, Fx {fx}");
     assert!(segment <= 256);
-    assert!(output <= segment + 64);
+    assert!(output <= segment + 112);
     assert!(fx <= segment + 64);
 }
 
@@ -1671,10 +1693,10 @@ fn a_in_time_wait() -> (Run<160>, u64) {
     run.open();
     assert!(run.until(10, 10, established));
     let now = run.now;
-    run.a.command(now, Command::Close);
+    run.a.command(now, UserCall::Close);
     assert!(run.until(10, 10, |r| r.b.tcp.state() == State::CloseWait));
     let now = run.now;
-    run.b.command(now, Command::Close);
+    run.b.command(now, UserCall::Close);
     assert!(run.until(10, 10, |r| r.a.tcp.state() == State::TimeWait
         && r.b.tcp.state() == State::Closed));
     let _ = run.a.outputs();
@@ -1760,9 +1782,10 @@ fn a_queued_segment_keeps_its_text_when_the_buffer_moves_on() {
     let now = run.now;
     run.a.command(
         now,
-        Command::Write {
+        UserCall::Send {
             data: Octets::new(Buf(Rc::from(first.clone()))),
             urgent: false,
+            push: true,
         },
     );
     let sent = run.a.outputs();
@@ -1774,7 +1797,7 @@ fn a_queued_segment_keeps_its_text_when_the_buffer_moves_on() {
     let later = now + run.a.tcp.rto() + 1;
     step_below(&mut run.a.tcp, later, Vec::new());
     let resent = match run.a.tcp.ip_front() {
-        Some(IpOutput::Send(out)) => out.segment.seq,
+        Some(ToIp::Segment { segment, .. }) => segment.seq,
         _ => panic!("a retransmission is queued"),
     };
     assert_eq!(
@@ -1788,14 +1811,15 @@ fn a_queued_segment_keeps_its_text_when_the_buffer_moves_on() {
         acks.into_iter().map(|s| arrival(s, false)).collect(),
     );
     let second: Vec<u8> = data(&mut rng, 1500).into();
-    let mut feed = Feed(VecDeque::from([Down(Command::Write {
+    let mut feed = Feed(VecDeque::from([Down(UserCall::Send {
         data: Octets::new(Buf(Rc::from(second))),
         urgent: false,
+        push: true,
     })]));
-    SM::<Down<Command<Buf, Bytes>>>::step(&mut *run.a.tcp, Time(later), &mut feed);
+    SM::<Down<UserCall<Buf, Bytes>>>::step(&mut *run.a.tcp, Time(later), &mut feed);
     assert!(feed.0.is_empty());
     match run.a.tcp.ip_front() {
-        Some(IpOutput::Send(out)) => assert_eq!(out.segment.seq, resent),
+        Some(ToIp::Segment { segment, .. }) => assert_eq!(segment.seq, resent),
         _ => panic!("the retransmission is still first"),
     }
     let (one, two) = run.a.tcp.ip_octets();
@@ -1844,8 +1868,11 @@ fn a_reset_in_time_wait_is_reported_as_an_abort() {
     step_below(&mut run.a.tcp, now + 5, vec![arrival(reset, false)]);
     run.a.drain_notices();
     assert_eq!(run.a.tcp.state(), State::Closed);
-    assert!(run.a.told(|n| matches!(n, Notice::Reset)));
-    assert!(!run.a.told(|n| matches!(n, Notice::Closed)));
+    assert!(run.a.told(|n| matches!(n, ToUser::Report(Report::Aborted))));
+    assert!(
+        !run.a
+            .told(|n| matches!(n, ToUser::Report(Report::ClosedNormally)))
+    );
 }
 
 /// `TcpProtoSpec.CloseOk`: in TIME-WAIT only the time-wait timer deletes
@@ -1859,22 +1886,23 @@ fn the_user_timeout_does_not_end_time_wait() {
         assert!(run.until(10, 10, established));
         let now = run.now;
         if !set_in_time_wait {
-            run.a.command(now, Command::SetUserTimeout(60_000));
+            run.a.command(now, UserCall::SetUserTimeout(Some(60_000)));
         }
-        run.a.command(now, Command::Close);
+        run.a.command(now, UserCall::Close);
         assert!(run.until(10, 10, |r| r.b.tcp.state() == State::CloseWait));
         let now = run.now;
-        run.b.command(now, Command::Close);
+        run.b.command(now, UserCall::Close);
         assert!(run.until(10, 10, |r| r.a.tcp.state() == State::TimeWait));
         let entered = run.now;
         if set_in_time_wait {
-            run.a.command(entered, Command::SetUserTimeout(1_000));
+            run.a
+                .command(entered, UserCall::SetUserTimeout(Some(1_000)));
         }
         run.a.notices.clear();
         step_below(&mut run.a.tcp, entered + 100_000, vec![]);
         run.a.drain_notices();
         assert_eq!(run.a.tcp.state(), State::TimeWait);
-        assert!(!run.a.told(|n| matches!(n, Notice::Error(Error::Timeout))));
+        assert!(!run.a.told(|n| matches!(n, ToUser::Report(Report::Aborted))));
     }
 }
 
@@ -1913,7 +1941,10 @@ fn an_expired_time_wait_is_deleted_before_the_next_input() {
     );
     run.a.drain_notices();
     assert_eq!(run.a.tcp.state(), State::Closed);
-    assert!(run.a.told(|n| matches!(n, Notice::Closed)));
+    assert!(
+        run.a
+            .told(|n| matches!(n, ToUser::Report(Report::ClosedNormally)))
+    );
 }
 
 /// RFC 7323 section 5.3 R3 (`TcpProtoSpec.pawsRecords`): TS.Recent is
@@ -1961,10 +1992,10 @@ fn a_retransmitted_fin_in_time_wait_records_no_timestamp() {
     run.open();
     assert!(run.until(10, 10, established));
     let now = run.now;
-    run.a.command(now, Command::Close);
+    run.a.command(now, UserCall::Close);
     assert!(run.until(10, 10, |r| r.b.tcp.state() == State::CloseWait));
     let now = run.now;
-    run.b.command(now, Command::Close);
+    run.b.command(now, UserCall::Close);
     assert!(run.until(10, 10, |r| r.a.tcp.state() == State::TimeWait));
     let _ = run.a.outputs();
     let a = &mut run.a.tcp;
@@ -1999,7 +2030,7 @@ fn b_closed_before_its_syn_is_acknowledged() -> Run<160> {
     let now = run.now;
     deliver_to(&mut run.b, now, syn);
     assert_eq!(run.b.tcp.state(), State::SynReceived);
-    run.b.command(now, Command::Close);
+    run.b.command(now, UserCall::Close);
     assert_eq!(run.b.tcp.state(), State::FinWaitOne);
     let _ = run.b.outputs();
     run
@@ -2120,6 +2151,49 @@ fn the_third_duplicate_ack_and_a_timeout_never_raise_cwnd() {
     assert!(timeout.cwnd <= c.cwnd);
 }
 
+/// Every request for IP the side holds, pulled by value.
+fn requests(side: &mut Side<160>) -> Vec<ToIp<Buf>> {
+    let mut out = Vec::new();
+    while let Some(Down(output)) = Source::<Down<ToIp<Buf>>>::next(&mut *side.tcp) {
+        out.push(output);
+    }
+    out
+}
+
+/// RFC 9293 section 3.9.1.1 (MUST-44): an active OPEN that names no local
+/// address sends its first SYN only once IP has selected one, and the SYN
+/// carries that address (`TcpProtoSpec.OpenOk`); a later selection does
+/// not change it (MUST-45, `TcpProtoSpec.LocalAddressOk`).
+#[test]
+fn the_first_syn_waits_for_the_local_address() {
+    let mut run = Run::<160>::new(plain(), plain(), CLEAN, 7);
+    let open = UserCall::OpenActive {
+        local_address: None,
+        remote_broadcast: false,
+        route: None,
+        receive: vec![0; run.a.receive],
+        send: vec![0; run.a.send],
+    };
+    run.a.command(0, open);
+    assert_eq!(run.a.tcp.state(), State::SynSent);
+    assert!(requests(&mut run.a).is_empty(), "no SYN before the source");
+    let chosen = Address::V4(0x0a00_0042);
+    step_below(&mut run.a.tcp, 1, vec![FromIp::SourceSelected(chosen)]);
+    let sent = requests(&mut run.a);
+    assert_eq!(sent.len(), 1);
+    let ToIp::Segment { segment, more, .. } = &sent[0] else {
+        panic!("a SYN")
+    };
+    assert_eq!(segment.flags, flags::SYN);
+    assert_eq!(more.local_address, chosen);
+    step_below(
+        &mut run.a.tcp,
+        2,
+        vec![FromIp::SourceSelected(Address::V4(0x0a00_0043))],
+    );
+    assert_eq!(run.a.tcp.local_address(), Some(chosen));
+}
+
 /// RFC 3168 section 6.1.2 with RFC 5681 (`TcpProtoSpec.CongestionStepOk`):
 /// an ECN-Echo only lowers cwnd and ssthresh, also when they are already
 /// below one segment and the halved values would be higher.
@@ -2188,7 +2262,7 @@ fn a_smaller_mss_never_raises_cwnd() {
     a.tcb.peer_mss = Some(0);
     a.tcb.congestion.cwnd = 0;
     let now = run.now;
-    step_below(a, now, vec![Below::PathMtu(1500)]);
+    step_below(a, now, vec![FromIp::PathMtuReduced(1480)]);
     assert_eq!(a.tcb.congestion.mss, 0);
     assert_eq!(a.tcb.congestion.cwnd, 0);
 }
@@ -2338,7 +2412,7 @@ fn a_zero_window_with_only_the_fin_left_is_probed_with_the_fin() {
     let now = run.now;
     step_below(&mut run.a.tcp, now, vec![arrival(shut, false)]);
     assert_eq!(run.a.tcp.snd_wnd(), 0);
-    run.a.command(now, Command::Close);
+    run.a.command(now, UserCall::Close);
     assert!(run.a.outputs().iter().all(|s| s.flags & flags::FIN == 0));
     let mut sent = Vec::new();
     for step in 1..=10u64 {
@@ -2409,9 +2483,10 @@ fn a_syn_sent_again_after_urgent_data_carries_the_pointer() {
     let bytes: Vec<u8> = vec![1; 10];
     a.command(
         0,
-        Command::Write {
+        UserCall::Send {
             data: Octets::new(Buf(Rc::from(bytes))),
             urgent: true,
+            push: false,
         },
     );
     let rto = a.tcp.rto();
@@ -2487,10 +2562,10 @@ fn a_close_in_listen_or_syn_sent_is_not_an_error() {
         };
         a.command(0, open);
         a.notices.clear();
-        a.command(1, Command::Close);
+        a.command(1, UserCall::Close);
         assert_eq!(a.tcp.state(), State::Closed);
-        assert!(!a.told(|n| matches!(n, Notice::Error(_))));
-        assert!(a.told(|n| matches!(n, Notice::Closed)));
+        assert!(!a.told(|n| matches!(n, ToUser::Refused(_))));
+        assert!(a.told(|n| matches!(n, ToUser::Report(Report::ClosedNormally))));
     }
 }
 
@@ -2506,13 +2581,13 @@ fn an_empty_urgent_send_is_not_an_error() {
     let now = run.now;
     run.a.command(
         now,
-        Command::Write {
+        UserCall::Send {
             data: Octets::new(Buf(Rc::from(Vec::<u8>::new()))),
             urgent: true,
+            push: true,
         },
     );
-    assert!(!run.a.told(|n| matches!(n, Notice::Error(_))));
-    assert!(run.a.told(|n| matches!(n, Notice::Ok)));
+    assert!(!run.a.told(|n| matches!(n, ToUser::Refused(_))));
     assert_eq!(run.a.tcp.tcb.snd_up, None);
 }
 
@@ -2531,11 +2606,10 @@ fn icmpv6_unreachable_codes_one_and_four_abort_nothing() {
             ipv6: true,
             kind: 1,
             code,
-            mtu: None,
         };
-        step_below(&mut run.a.tcp, now, vec![Below::Icmp(error)]);
+        step_below(&mut run.a.tcp, now, vec![FromIp::Icmp(error)]);
         run.a.drain_notices();
         assert_eq!(run.a.tcp.state(), State::Established);
-        assert!(run.a.told(|n| matches!(n, Notice::IcmpReport(_))));
+        assert!(run.a.told(|n| matches!(n, ToUser::Report(Report::Icmp(_)))));
     }
 }
