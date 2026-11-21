@@ -1,5 +1,5 @@
 module
-public import DhcpEngineSpec.Behavior
+public import DhcpBehavior
 public import AddressView
 public import TimersSpec.Backoff
 import all Batteries.Data.Except
@@ -2335,7 +2335,7 @@ sits an adapter, part of the engine implementation:
   engine `Message` has no 'op', so the adapter is where a message whose
   'op' does not match its type (RFC 2131 §3) is dropped, as
   `Dhcp.ServerStep` and `Dhcp.ClientState.matches`
-  (`DhcpEngineSpec/Behavior.lean`) require. A server also gets the address
+  (`rfc/dhcp/DhcpBehavior.lean`) require. A server also gets the address
   of the interface the datagram arrived on and the lower layer's direct
   unicast capability (`Inbound`).
 * Send: a `Send` becomes a wire message that means the engine message and
