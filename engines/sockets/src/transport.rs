@@ -2,11 +2,11 @@
 
 use fictionet_core::pool::{Id, Pool};
 
-use crate::{CallError, EventOf, Memory, Record, Sockets, TcpEventOf, Writing, sockets, streams};
+use crate::{CallError, Event, Memory, Record, Sockets, TcpEvent, Writing, sockets, streams};
 
 /// What TCP told of a stream, as the user is told it for `connection`:
 /// what it tells of the stream, and its room to write again.
-pub fn user_event<M: Memory>(connection: Id, event: TcpEventOf<M>) -> Option<EventOf<M>> {
+pub fn user_event<M: Memory>(connection: Id, event: TcpEvent<M>) -> Option<Event<M>> {
     match event {
         streams::Event::Stream { notice, .. } => {
             Some(sockets::Event::Stream { connection, notice })
@@ -42,7 +42,7 @@ impl<M: Memory> Sockets<M> {
 
     /// Whether the layer takes `item` now: what TCP tells of a connection
     /// the user has not accepted needs room in the pool of held things.
-    pub(crate) fn takes(&self, item: &TcpEventOf<M>) -> bool {
+    pub(crate) fn takes(&self, item: &TcpEvent<M>) -> bool {
         let slot = match item {
             streams::Event::Stream { slot, .. } | streams::Event::Writable { slot, .. } => *slot,
             _ => return true,
@@ -55,7 +55,7 @@ impl<M: Memory> Sockets<M> {
 
     /// Takes one item from below. What TCP tells of a slot goes to the
     /// record on that slot; a slot that maps to no record is no record's.
-    pub(crate) fn tcp_event(&mut self, item: TcpEventOf<M>) {
+    pub(crate) fn tcp_event(&mut self, item: TcpEvent<M>) {
         match item {
             streams::Event::Named { slot } => self.named(slot),
             streams::Event::Refused { receive, send } => {
@@ -191,7 +191,7 @@ impl<M: Memory> Sockets<M> {
     /// held for one it has not accepted, dropped for a released record
     /// (`Step.tcpEvent`, `Step.tcpEventWaiting`, `Step.tcpEventReleasing`,
     /// and the same for room to write).
-    fn tcp_report(&mut self, record: Id, event: TcpEventOf<M>) {
+    fn tcp_report(&mut self, record: Id, event: TcpEvent<M>) {
         match self.kind(record) {
             Kind::Connection => {
                 if let Some(up) = user_event::<M>(record, event) {

@@ -2,13 +2,12 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.pool_Id
-public import FictionetCore.Groups.pool_Pool
 public import FictionetCore.Groups.stack_Up
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
-public import FictionetInterfaceDatagrams.Groups.TransportError
 public import FictionetInterfaceDatagramsWithPorts.Groups.FromUdp
 public import FictionetProtoUdp.Groups.udp_HEADER_LEN
 public import FictionetEngineUdp.Groups.kept_Owed
+public import FictionetEngineUdp.Groups.kept_Waiting
 public import FictionetEngineUdp.Groups.ready_next
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -30,21 +29,22 @@ namespace fictionet_engine_udp
 /-- [fictionet_engine_udp::deliver]:
     Source: 'engines/udp/src/lib.rs' -/
 def deliver
-  {B : Type _} {R : Type _} {D : Type _} {E : Type _}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (fictionet_corepoolPoolRRowIdInst : fictionet_core.pool.Pool R (kept.Row B)
-  fictionet_core.pool.Id) (fictionet_corepoolPoolDEntryIdInst :
-  fictionet_core.pool.Pool D (kept.Entry B) fictionet_core.pool.Id)
-  (fictionet_corepoolPoolETransportErrorBIcmpMessageIdInst :
-  fictionet_core.pool.Pool E (fictionet_interface_datagrams.TransportError B
-  fictionet_interface_datagrams.IcmpMessage) fictionet_core.pool.Id) 
-  (rows : R) (entries : D) (reports : E) («at» : fictionet_core.pool.Id) :
+  {M : Type _} {Clause0_Ip : Type _} {Clause0_Link : Type _} {Clause0_Packet :
+  Type _} {Clause0_Rows : Type _} {Clause0_Entries : Type _} {Clause0_Reports :
+  Type _} {Clause0_Sends : Type _} {Clause0_Index : Type _} {Clause0_Packets :
+  Type _} (memoryMemoryInst : memory.Memory M Clause0_Ip Clause0_Link
+  Clause0_Packet Clause0_Rows Clause0_Entries Clause0_Reports Clause0_Sends
+  Clause0_Index Clause0_Packets) (rows : Clause0_Rows)
+  (entries : Clause0_Entries) (reports : Clause0_Reports)
+  («at» : fictionet_core.pool.Id) :
   Result ((Option (fictionet_core.stack.Up
-    (fictionet_interface_datagrams_with_ports.FromUdp fictionet_core.pool.Id B
-    fictionet_interface_datagrams.IcmpMessage))) × R × D × E)
+    (fictionet_interface_datagrams_with_ports.FromUdp fictionet_core.pool.Id
+    Clause0_Packet fictionet_interface_datagrams.IcmpMessage))) × Clause0_Rows
+    × Clause0_Entries × Clause0_Reports)
   := do
   let (o, get_mut_back) ←
-    fictionet_corepoolPoolRRowIdInst.get_mut rows «at»
+    memoryMemoryInst.fictionet_corepoolPoolSelf_RowsRowIdInst.get_mut rows
+      «at»
   match o with
   | none => let rows1 := get_mut_back none
             ok (none, rows1, entries, reports)
@@ -61,7 +61,8 @@ def deliver
         | some second =>
           do
           let (o6, entries2) ←
-            fictionet_corepoolPoolDEntryIdInst.give entries second
+            memoryMemoryInst.fictionet_corepoolPoolSelf_EntriesEntryIdInst.give
+              entries second
           match o6 with
           | none => ok (entries2, o2, none, row.tail)
           | some e =>
@@ -73,7 +74,9 @@ def deliver
       match owed with
       | kept.Owed.Datagram data options source destination specific src_port
         dst_port tos checksummed =>
-        let s ← coreconvertAsRefBSliceU8Inst.as_ref data
+        let s ←
+          memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst.as_ref
+            data
         let i := Slice.len s
         let i1 ← i + fictionet_proto_udp.udp.HEADER_LEN
         let i2 ← row.used - i1
@@ -137,8 +140,8 @@ def deliver
       | kept.Owed.Icmp report =>
         let i ← row.reports - 1#usize
         let (o6, reports1) ←
-          fictionet_corepoolPoolETransportErrorBIcmpMessageIdInst.give reports
-            report
+          memoryMemoryInst.fictionet_corepoolPoolSelf_ReportsTransportErrorSelf_PacketIcmpMessageIdInst.give
+            reports report
         match o6 with
         | none =>
           let rows1 :=

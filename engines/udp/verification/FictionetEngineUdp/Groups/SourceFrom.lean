@@ -23,6 +23,13 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_udp
+/-- [fictionet_engine_udp::SourceFrom]
+    Source: 'engines/udp/src/lib.rs' -/
+@[discriminant isize]
+inductive SourceFrom where
+| Application : SourceFrom
+| Udp : SourceFrom
+
 /-- [fictionet_engine_udp::Answer]
     Source: 'engines/udp/src/lib.rs' -/
 @[discriminant isize]
@@ -37,7 +44,7 @@ inductive Answer where
   fictionet_core.net.header.Address →
   Std.U8 →
   Option Std.U8 →
-  Bool →
+  SourceFrom →
   Answer
 | Refused : fictionet_interface_datagrams_with_ports.SendRefusal → Answer
 | Reply :

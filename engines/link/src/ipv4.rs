@@ -5,9 +5,10 @@
 
 use fictionet_core::net::Address;
 use fictionet_core::pool::{Id, Packet};
+use fictionet_interface_packets as packets;
 
 use crate::memory::Memory;
-use fictionet_interface_frames::{Frame, Payload};
+use fictionet_interface_frames::Payload;
 use fictionet_interface_packets::{IpInput, LinkCast};
 
 use crate::machine::{Ipv6, Link};
@@ -15,7 +16,7 @@ use crate::rows::{Arp, Body, Resolution, Waiting};
 use crate::setup::{ArpAging, Mac};
 use crate::table::Key;
 use crate::wire::{self, ARP, ArpPacket, BROADCAST, IPV4, IPV6};
-use crate::{ALL_NODES, ToIp, multicast_mac};
+use crate::{ALL_NODES, Frame, IpFrame, multicast_mac};
 
 /// RFC 1122 2.4's flag: how the frame was addressed (RFC 1812 3.2).
 const fn cast(dst: Mac) -> LinkCast {
@@ -61,7 +62,7 @@ impl<M: Memory> Link<M> {
     }
 
     /// A frame from the wire.
-    pub(crate) fn receive(&mut self, frame: Frame<M::Packet>) {
+    pub(crate) fn receive(&mut self, frame: Frame<M>) {
         if !self.addressed(frame.dst) {
             return;
         }
@@ -103,7 +104,7 @@ impl<M: Memory> Link<M> {
             self.receive_arp(data.as_ref());
         } else if ether_type == IPV4 {
             let link = cast(dst);
-            self.give_up(ToIp::Packet(IpInput::Ipv4 { bytes: data, link }));
+            self.give_up(packets::ToIp::Packet(IpInput::Ipv4 { bytes: data, link }));
         } else if ether_type == IPV6 {
             self.receive_ipv6(dst, data);
         }
@@ -121,7 +122,7 @@ impl<M: Memory> Link<M> {
             return;
         }
         let multicast = dst[0] & 1 != 0;
-        self.give_up(ToIp::Packet(IpInput::Ipv6 {
+        self.give_up(packets::ToIp::Packet(IpInput::Ipv6 {
             bytes: data,
             multicast,
         }));
@@ -141,7 +142,7 @@ impl<M: Memory> Link<M> {
     /// changes nothing on Ethernet (RFC 1122 3.2.1.6: RFC 795's link-layer
     /// mappings "SHOULD NOT be implemented"). A datagram that does not fit
     /// the link, or whose next hop is not of its version, is not sent.
-    pub(crate) fn send_ip(&mut self, frame: fictionet_interface_packets::Frame<M::Packet>) {
+    pub(crate) fn send_ip(&mut self, frame: IpFrame<M>) {
         let bytes = frame.bytes.as_ref();
         if bytes.is_empty() {
             return;
