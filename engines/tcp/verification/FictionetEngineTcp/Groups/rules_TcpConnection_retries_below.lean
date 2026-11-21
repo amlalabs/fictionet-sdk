@@ -7,6 +7,12 @@ public import FictionetEngineTcp.Groups.control_max64
 public import FictionetEngineTcp.Groups.control_bound_rto_wide
 public import FictionetEngineTcp.Groups.types_Threshold
 public import FictionetEngineTcp.Groups.Hold
+public import FictionetEngineTcp.Groups.types_KeepAlive
+public import FictionetEngineTcp.Groups.types_Dscp_value
+public import FictionetEngineTcp.Groups.rules_TcpConnection_refuse
+public import FictionetEngineTcp.Groups.receive_Window_fits
+public import FictionetEngineTcp.Groups.rules_TcpConnection_set_user_timeout
+public import FictionetEngineTcp.Groups.rules_TcpConnection_set_keep_alive
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -87,5 +93,97 @@ def rules.TcpConnection.set_r2_syn
             tcb :=
               { self.tcb with r2_syn := (some (types.Threshold.Elapsed i)) }
         })
+
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::change]:
+    Source: 'engines/tcp/src/rules.rs' -/
+def rules.TcpConnection.change
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
+  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
+  Clause0_Deferred)
+  (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
+  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
+  (changes : types.Changes) :
+  Result (Bool × (TcpConnection M Clause0_Packet Clause0_Packets
+    Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
+    Clause0_Deferred))
+  := do
+  let self1 ←
+    match changes.ttl with
+    | none => ok self
+    | some ttl => ok { self with tcb := { self.tcb with ttl } }
+  let self2 ←
+    match changes.diffserv with
+    | none => ok self1
+    | some value =>
+      do
+      let i ← types.Dscp.value value
+      ok { self1 with tcb := { self1.tcb with diffserv := i } }
+  let self3 ←
+    match changes.nagle with
+    | none => ok self2
+    | some on => ok { self2 with tcb := { self2.tcb with nagle := on } }
+  let (self4, refresh) ←
+    match changes.r2 with
+    | none => ok (self3, false)
+    | some r2 => ok ({ self3 with tcb := { self3.tcb with r2 } }, true)
+  let self5 ←
+    match changes.keep_alive with
+    | none => ok self4
+    | some keep =>
+      rules.TcpConnection.set_keep_alive memoryMemoryInst self4 keep.on
+        keep.idle_ms
+  let self6 ←
+    match changes.reports with
+    | none => ok self5
+    | some on =>
+      ok
+        {
+          self5
+            with
+            tcb :=
+              { self5.tcb with report_errors := on, report_delivery := on }
+        }
+  match changes.r2_syn with
+  | none => ok (refresh, self6)
+  | some r2 =>
+    let (b, self7) ← rules.TcpConnection.set_r2_syn memoryMemoryInst self6 r2
+    ok (refresh || b, self7)
+
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::listen]:
+    Source: 'engines/tcp/src/rules.rs' -/
+def rules.TcpConnection.listen
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
+  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
+  Clause0_Deferred)
+  (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
+  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
+  (endpoint : types.Endpoint) (receive : Clause0_Buffer)
+  (send : Clause0_Buffer) :
+  Result (Bool × (TcpConnection M Clause0_Packet Clause0_Packets
+    Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
+    Clause0_Deferred))
+  := do
+  let (refresh, self1) ←
+    rules.TcpConnection.change memoryMemoryInst self endpoint.options.changes
+  let (b, self2) ←
+    rules.TcpConnection.take_buffers memoryMemoryInst self1 receive send
+  let (self3, refresh1) ←
+    if b
+    then
+      do
+      let (b1, self4) ←
+        rules.TcpConnection.passive_open memoryMemoryInst self2 endpoint
+      ok (self4, refresh || b1)
+    else ok (self2, refresh)
+  let self4 ←
+    rules.TcpConnection.time_out memoryMemoryInst self3
+      endpoint.options.changes.timeout_ms
+  ok (refresh1, self4)
 
 end fictionet_engine_tcp

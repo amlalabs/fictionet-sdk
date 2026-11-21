@@ -25,9 +25,9 @@ use crate::memory::Memory;
 use crate::receive::Window;
 use crate::send::{Owed, Owing, SendBuffer, Sent, Text};
 use crate::types::{
-    CallError, Changes, Endpoint, IcmpError, MAX_SACK, Mptcp, OpenOptions, Options, Payload,
-    Report, SackBlock, Segment, SendParams, State, Threshold, Timestamps, flags, options_octets,
-    piece_of,
+    CallError, Changes, Endpoint, IcmpError, MAX_SACK, Mptcp, Options, Payload, Report, Route,
+    SackBlock, Segment, State, Threshold, Timestamps, flags, options_octets, piece_of,
+    route_options,
 };
 use crate::{
     Arrival, Call, Command, Event, IcmpMessage, Incoming, IpUp, Reply, TcpConnection,
@@ -659,10 +659,14 @@ impl<M: Memory> TcpConnection<M> {
         self.deferred_len = 0;
     }
 
-    /// RFC 9293 section 3.10.7.4 (`TcpSpec.returnToListen`).
+    /// RFC 9293 section 3.10.7.4 (`TcpSpec.returnToListen`). The
+    /// connection that went back ended (`TcpProtoSpec.ended`), and the
+    /// return route it saved was for its segments (MUST-53): the next one
+    /// starts with none. A passive connection has no route of the user's.
     fn return_to_listen(&mut self) {
         let t = &mut self.tcb;
         t.state = State::Listen;
+        t.source_route = None;
         t.peer_syns = 0;
         t.held_fin = None;
         t.keep_probes = 0;
@@ -1854,24 +1858,42 @@ impl<M: Memory> TcpConnection<M> {
         self.previous_time_wait = None;
     }
 
-    /// RFC 9293 sections 3.10.7.1 to 3.10.7.4 (`TcpSpec.receiveSegment`),
-    /// without TIME-WAIT reuse, which this engine does not choose. The ISS
-    /// is drawn only where it is used: a SYN in LISTEN.
+    /// RFC 9293 sections 3.10.7.1 to 3.10.7.4 (`TcpSpec.receiveSegment`).
+    /// The ISS is drawn only where it is used: a SYN in LISTEN, or a SYN
+    /// that may reopen a connection in TIME-WAIT.
+    ///
+    /// A SYN in TIME-WAIT that does not reopen it: RFC 9293 section
+    /// 3.10.7.4, "When the improved algorithm is implemented, the logic
+    /// above is not applicable for incoming SYN segments with Timestamp
+    /// Options, received on a connection in the TIME-WAIT state", so one
+    /// with a Timestamps option follows RFC 6191 section 2, "Otherwise,
+    /// silently drop the incoming SYN segment"; one without goes through
+    /// the synchronized-state checks like any other segment (a challenge
+    /// ACK, RFC 5961 section 4.2; `TcpProtoSpec.ActionOk`).
     fn receive_segment(&mut self, p: &mut Segment<M::Packet>, ce: bool) -> bool {
-        let f = p.flags;
-        if (self.tcb.state == State::TimeWait)
-            & has(f, flags::SYN)
-            & !has(f, flags::RST)
-            & !has(f, flags::ACK)
-        {
-            let iss = self.draw_iss();
-            if self.can_reopen(p, iss) {
-                self.flush(State::Listen);
-                self.take_syn(p);
-                self.start_syn(iss, true);
-            }
+        if self.time_wait_syn(p) {
+            return self.receive_time_wait_syn(p, ce);
+        }
+        self.receive_in_state(p, ce)
+    }
+
+    /// `receive_segment` for a SYN in TIME-WAIT (`time_wait_syn`).
+    fn receive_time_wait_syn(&mut self, p: &mut Segment<M::Packet>, ce: bool) -> bool {
+        let iss = self.draw_iss();
+        if self.can_reopen(p, iss) {
+            self.flush(State::Listen);
+            self.take_syn(p);
+            self.start_syn(iss, true);
             return false;
         }
+        if p.options.timestamps.is_some() {
+            return false;
+        }
+        self.receive_synchronized(p, ce)
+    }
+
+    /// `receive_segment` by state, TIME-WAIT reuse aside.
+    fn receive_in_state(&mut self, p: &mut Segment<M::Packet>, ce: bool) -> bool {
         match self.tcb.state {
             State::Closed => {
                 if let Some(reply) = reset_raw(p) {
@@ -1899,6 +1921,16 @@ impl<M: Memory> TcpConnection<M> {
             State::SynSent => self.receive_syn_sent(p),
             _ => self.receive_synchronized(p, ce),
         }
+    }
+
+    /// A segment with SYN and neither RST nor ACK, in TIME-WAIT: one that
+    /// may reopen the connection (RFC 9293 section 3.6, MAY-2).
+    fn time_wait_syn(&self, p: &Segment<M::Packet>) -> bool {
+        let f = p.flags;
+        if self.tcb.state != State::TimeWait {
+            return false;
+        }
+        has(f, flags::SYN) & !has(f, flags::RST) & !has(f, flags::ACK)
     }
 
     /// RFC 9293 section 3.6 (MAY-2) and RFC 6191 section 2
@@ -2739,6 +2771,7 @@ impl<M: Memory> TcpConnection<M> {
                 self.status();
                 false
             }
+            streams::Command::Set { settings, .. } => self.set(settings),
         }
     }
 
@@ -2748,10 +2781,10 @@ impl<M: Memory> TcpConnection<M> {
     fn call(&mut self, call: Call<M>) -> bool {
         match call {
             streams::Call::Send { mut data, params } => {
-                let refresh = self.send_changes(&params);
+                self.time_out(params.timeout_ms);
                 data.normalize_bounds();
                 self.write(&data, params.urgent, params.push);
-                refresh
+                false
             }
             streams::Call::Receive { count } => {
                 self.consume(count);
@@ -2768,14 +2801,13 @@ impl<M: Memory> TcpConnection<M> {
         }
     }
 
-    /// SEND's timeout (section 3.9.1.2: "If a timeout is specified, the
-    /// current user timeout for this connection is changed to the new
-    /// one"), then its other settings; whether the timers are to be
-    /// recomputed.
-    fn send_changes(&mut self, params: &SendParams) -> bool {
-        let changes = params.changes;
+    /// The connection's settings call (the many-streams interface's
+    /// `Set`): `changes`, its timeout among them. Whether the timers are to
+    /// be recomputed.
+    fn set(&mut self, changes: Changes) -> bool {
+        let refresh = self.change(changes);
         self.time_out(changes.timeout_ms);
-        self.change(changes)
+        refresh
     }
 
     /// Active OPEN (section 3.9.1.1): OPEN's settings first, so they hold
@@ -2783,7 +2815,7 @@ impl<M: Memory> TcpConnection<M> {
     /// starts with it.
     fn open(&mut self, endpoint: Endpoint, receive: M::Buffer, send: M::Buffer) -> bool {
         let options = endpoint.options;
-        let mut refresh = self.choose(options);
+        let mut refresh = self.change(options.changes);
         if self.take_buffers(receive, send) {
             refresh |= self.active_open(&endpoint);
         }
@@ -2794,7 +2826,7 @@ impl<M: Memory> TcpConnection<M> {
     /// Passive OPEN, as `open`.
     fn listen(&mut self, endpoint: Endpoint, receive: M::Buffer, send: M::Buffer) -> bool {
         let options = endpoint.options;
-        let mut refresh = self.choose(options);
+        let mut refresh = self.change(options.changes);
         if self.take_buffers(receive, send) {
             refresh |= self.passive_open(&endpoint);
         }
@@ -2802,28 +2834,16 @@ impl<M: Memory> TcpConnection<M> {
         refresh
     }
 
-    /// OPEN's settings but its timeout: the TTL (section 3.9.2, MUST-49),
-    /// R2 for the SYN (section 3.8.3, MUST-21 and MUST-23), and the
-    /// settings it changes (`change`). Whether the timers are to be
-    /// recomputed.
-    fn choose(&mut self, options: OpenOptions) -> bool {
-        if let Some(ttl) = options.ttl {
-            self.tcb.ttl = ttl;
-        }
-        let mut refresh = false;
-        if let Some(r2) = options.r2_syn {
-            refresh |= self.set_r2_syn(r2);
-        }
-        refresh |= self.change(options.changes);
-        refresh
-    }
-
     /// The settings of `changes` but the timeout (`Changes`): the
     /// Differentiated Services field (MUST-48), the Nagle algorithm
-    /// (MUST-17), R2 (MUST-21), keep-alives (MUST-24, MUST-27) and
-    /// ERROR_REPORTs (SHLD-20). Whether the timers are to be recomputed:
-    /// R2 changes the retransmission deadline.
+    /// (MUST-17), R2 (MUST-21), keep-alives (MUST-24, MUST-27),
+    /// ERROR_REPORTs (SHLD-20), the TTL (section 3.9.2, MUST-49) and R2 for
+    /// a SYN (section 3.8.3, MUST-21 and MUST-23). Whether the timers are to
+    /// be recomputed: R2 changes the retransmission deadline.
     fn change(&mut self, changes: Changes) -> bool {
+        if let Some(ttl) = changes.ttl {
+            self.tcb.ttl = ttl;
+        }
         if let Some(value) = changes.diffserv {
             self.tcb.diffserv = value.value();
         }
@@ -2841,6 +2861,9 @@ impl<M: Memory> TcpConnection<M> {
         if let Some(on) = changes.reports {
             self.tcb.report_errors = on;
             self.tcb.report_delivery = on;
+        }
+        if let Some(r2) = changes.r2_syn {
+            refresh |= self.set_r2_syn(r2);
         }
         refresh
     }
@@ -2934,12 +2957,12 @@ impl<M: Memory> TcpConnection<M> {
             self.refuse(CallError::RemoteSocketUnspecified);
             return false;
         };
-        if remote.address.is_group() {
+        if remote.address.is_group() | endpoint.remote_broadcast {
             // RFC 9293 section 3.9.1.1 (MUST-46): "MUST reject as an error a
             // local OPEN call for an invalid remote IP address (e.g., a
             // broadcast or multicast address)"; the call is not serviced
             // (`TcpProtoSpec.RefusedOk`). A directed broadcast needs IP's
-            // masks: the host refuses it before the OPEN reaches here.
+            // masks: the OPEN brings IP's verdict.
             self.refuse(CallError::InvalidRemote);
         } else if (self.tcb.state == State::Closed) | (self.tcb.state == State::Listen) {
             if let Some(address) = endpoint.address {
@@ -2948,10 +2971,7 @@ impl<M: Memory> TcpConnection<M> {
             self.tcb.local_port = endpoint.port;
             self.tcb.remote_address = Some(remote.address);
             self.tcb.remote_port = remote.port;
-            if let Some(r) = endpoint.route {
-                self.tcb.source_route = Some(r);
-                self.tcb.route_from_user = true;
-            }
+            self.open_route(endpoint.route);
             if self.tcb.local_address.is_none() {
                 // RFC 9293 section 3.9.1.1 (MUST-44): "the TCP
                 // implementation MUST ask the IP layer to select a local IP
@@ -2970,6 +2990,28 @@ impl<M: Memory> TcpConnection<M> {
         false
     }
 
+    /// RFC 9293 section 3.9.2.1: "An application MUST be able to specify a
+    /// source route when it actively opens a TCP connection (MUST-51), and
+    /// this MUST take precedence over a source route received in a datagram
+    /// (MUST-52)." From CLOSED the connection is new and has only the
+    /// OPEN's route; from LISTEN an OPEN without one keeps the return
+    /// route the connection saved (MUST-53).
+    fn open_route(&mut self, route: Option<Route>) {
+        let t = &mut self.tcb;
+        match route {
+            Some(r) => {
+                t.source_route = Some(r);
+                t.route_from_user = true;
+            }
+            None => {
+                if t.state == State::Closed {
+                    t.source_route = None;
+                    t.route_from_user = false;
+                }
+            }
+        }
+    }
+
     /// OPEN with the passive flag. RFC 9293 section 3.10.1: in LISTEN, "If
     /// the remote socket was not specified, then return 'error: remote
     /// socket unspecified'", and a passive OPEN specifies none; in SYN-SENT
@@ -2980,6 +3022,10 @@ impl<M: Memory> TcpConnection<M> {
                 self.tcb.state = State::Listen;
                 self.tcb.passive = true;
                 self.tcb.peer_syns = 0;
+                // A new connection: no route of an earlier one's
+                // (MUST-53).
+                self.tcb.source_route = None;
+                self.tcb.route_from_user = false;
                 if let Some(address) = endpoint.address {
                     self.tcb.local_address = Some(address);
                 }
@@ -3313,9 +3359,15 @@ impl<M: Memory> TcpConnection<M> {
             self.hold_acks(more);
             return false;
         }
+        // RFC 9293 section 3.9.2.1: "TCP implementations MUST save the
+        // return route and use it for all segments sent on this connection
+        // (MUST-53). If a different source route arrives in a later
+        // segment, the later definition SHOULD override the earlier one
+        // (SHLD-24)"; a segment without one leaves the saved route
+        // (`TcpProtoSpec.IpFieldsOk`). The user's route takes precedence
+        // (MUST-52).
         let t = &mut self.tcb;
-        let take_route = arrival.return_route.is_some() | (t.state == State::Listen);
-        if !t.route_from_user & take_route {
+        if !t.route_from_user & arrival.return_route.is_some() {
             t.source_route = arrival.return_route;
         }
         let mtu = self.tcb.path_mtu;
@@ -3582,6 +3634,9 @@ impl<M: Memory> TcpConnection<M> {
         let tos = (self.tcb.diffserv << 2) | ecn;
         let ttl = self.tcb.ttl;
         let limit = receiver_limit(self.tcb.ipv6, self.tcb.peer_mss);
+        let options = route_options(&self.tcb.source_route);
+        let rcv_buff = self.tcb.receive_capacity as u32;
+        let rcv_user = self.window.ready() as u32;
         if self.replaces_queued_ack(h, text) {
             // The bare ACK it replaces has no text: its packet stays.
             let newest = self.ip.len() - 1;
@@ -3594,6 +3649,9 @@ impl<M: Memory> TcpConnection<M> {
                 queued.source_port = source_port;
                 queued.destination_port = destination_port;
                 queued.tos = tos;
+                queued.options = options;
+                queued.rcv_buff = rcv_buff;
+                queued.rcv_user = rcv_user;
                 queued.ttl = ttl;
                 queued.receiver_limit = limit;
             }
@@ -3612,6 +3670,9 @@ impl<M: Memory> TcpConnection<M> {
             tos,
             ttl,
             receiver_limit: limit,
+            options,
+            rcv_buff,
+            rcv_user,
         };
         match self.ip.back() {
             Some(slot) => {

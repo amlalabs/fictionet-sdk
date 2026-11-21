@@ -7,7 +7,7 @@ public import FictionetInterfaceStreams.Groups.Call
 public import FictionetInterfaceStreams.Groups.Command
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.types_Mptcp_is_empty
-public import FictionetEngineTcp.Groups.types_KeepAlive
+public import FictionetEngineTcp.Groups.types_SendParams
 public import FictionetEngineTcp.Groups.host_rows_Line
 public import FictionetEngineTcp.Groups.TcpConnection_room_above
 public import FictionetEngineTcp.Groups.TcpConnection_send_end
@@ -129,6 +129,14 @@ def host.Tcp.above_stream
     | fictionet_interface_streams.Command.Stream _ call1 =>
       ok (some call1, self1)
     | fictionet_interface_streams.Command.Status _ =>
+      if b
+      then ok (none, self1)
+      else
+        let self2 ←
+          host.Tcp.give_options fictionet_coreendpointsIpInst MemoryInst self1
+            id mptcp start length
+        ok (none, self2)
+    | fictionet_interface_streams.Command.Set _ _ =>
       if b
       then ok (none, self1)
       else

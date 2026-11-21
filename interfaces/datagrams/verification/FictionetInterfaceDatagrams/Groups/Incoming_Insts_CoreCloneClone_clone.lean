@@ -19,17 +19,19 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_interface_datagrams
-/-- [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::Incoming<A, R>}::clone]:
+/-- [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::Incoming<A, R, O>}::clone]:
     Source: 'interfaces/datagrams/src/lib.rs'
     Visibility: public -/
 def Incoming.Insts.CoreCloneClone.clone
-  {A : Type _} {R : Type _} (corecloneCloneInst : core.clone.Clone A)
-  (corecloneCloneInst1 : core.clone.Clone R) (self : Incoming A R) :
-  Result (Incoming A R)
+  {A : Type _} {R : Type _} {O : Type _} (corecloneCloneInst : core.clone.Clone
+  A) (corecloneCloneInst1 : core.clone.Clone R) (corecloneCloneInst2 :
+  core.clone.Clone O) (self : Incoming A R O) :
+  Result (Incoming A R O)
   := do
   let t ← corecloneCloneInst.clone self.source
   let t1 ← corecloneCloneInst.clone self.destination
   let t2 ← corecloneCloneInst1.clone self.arrival
-  ok { source := t, destination := t1, arrival := t2 }
+  let t3 ← corecloneCloneInst2.clone self.options
+  ok { source := t, destination := t1, arrival := t2, options := t3 }
 
 end fictionet_interface_datagrams

@@ -84,6 +84,7 @@ pub type TcpCommand<M> = streams::Command<
     <M as Memory>::Buffer,
     <M as Memory>::Octets,
     <M as Memory>::Params,
+    <M as Memory>::Settings,
 >;
 /// TCP's many-streams event (`fictionet_interface_streams::Event`) in `M`'s
 /// types.
@@ -137,6 +138,8 @@ pub trait Memory {
     type Octets;
     /// SEND's other parameters.
     type Params;
+    /// A connection's settings (the many-streams interface's `Set`).
+    type Settings;
     /// TCP's answer to STATUS.
     type Info;
     /// TCP's reports.
@@ -160,7 +163,7 @@ pub trait Memory {
 /// interface's types, as [`Memory`] names them.
 #[allow(
     clippy::type_complexity,
-    reason = "A marker of the interface's ten types; it holds no value of any."
+    reason = "A marker of the interface's eleven types; it holds no value of any."
 )]
 pub struct Fixed<
     E,
@@ -168,6 +171,7 @@ pub struct Fixed<
     F,
     B,
     X,
+    T,
     I,
     G,
     C,
@@ -176,10 +180,10 @@ pub struct Fixed<
     const RECORDS: usize,
     const HELD: usize,
     const LINKS: usize,
->(PhantomData<(E, P, F, B, X, I, G, C, D, N)>);
+>(PhantomData<(E, P, F, B, X, T, I, G, C, D, N)>);
 
-impl<E, P, F, B, X, I, G, C, D, N, const RECORDS: usize, const HELD: usize, const LINKS: usize>
-    Memory for Fixed<E, P, F, B, X, I, G, C, D, N, RECORDS, HELD, LINKS>
+impl<E, P, F, B, X, T, I, G, C, D, N, const RECORDS: usize, const HELD: usize, const LINKS: usize>
+    Memory for Fixed<E, P, F, B, X, T, I, G, C, D, N, RECORDS, HELD, LINKS>
 where
     E: Endpoint + Copy,
     P: Clone,
@@ -189,6 +193,7 @@ where
     type Buffer = F;
     type Octets = B;
     type Params = X;
+    type Settings = T;
     type Info = I;
     type Report = G;
     type Error = C;

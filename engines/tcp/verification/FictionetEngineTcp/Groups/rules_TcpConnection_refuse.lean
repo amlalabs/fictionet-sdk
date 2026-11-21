@@ -7,10 +7,10 @@ public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.types_CallError
 public import FictionetEngineTcp.Groups.rules_Raw
 public import FictionetEngineTcp.Groups.Hold
+public import FictionetEngineTcp.Groups.types_KeepAlive
 public import FictionetEngineTcp.Groups.TcpConnection_state
 public import FictionetEngineTcp.Groups.rules_TcpConnection_tell
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
-public import FictionetEngineTcp.Groups.types_OpenOptions
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -104,6 +104,8 @@ def rules.TcpConnection.passive_open
                   state := types.State.Listen,
                   passive := true,
                   peer_syns := 0#u64,
+                  source_route := none,
+                  route_from_user := false,
                   local_port := endpoint.port
               }
         })
@@ -119,6 +121,8 @@ def rules.TcpConnection.passive_open
                   state := types.State.Listen,
                   passive := true,
                   peer_syns := 0#u64,
+                  source_route := none,
+                  route_from_user := false,
                   local_address := endpoint.address,
                   local_port := endpoint.port
               }
