@@ -7,15 +7,15 @@ public import HuffmanProtoSpec
 /-
 QPACK (RFC 9204), written from the RFC text alone.
 
-Stateful rules named below are in Http3EngineSpec.QpackState; their public
+Stateful rules named below are in QpackDecodeSpec.State; their public
 Qpack names are unchanged.
 
 MUST and MUST NOT requirements
 
 Sections are RFC 9204 unless another RFC is named. The exclusions below apply.
 These are names of specification rules, not implementation proof claims.
-The critical-stream lifecycle rules live in the engine module
-`Http3EngineSpec.QpackStreams`, under the same `Qpack` namespace.
+The critical-stream lifecycle rules live in
+`QpackDecodeSpec.Streams`, under the same `Qpack` namespace.
 
 | Section | Mandatory requirement | Definition |
 | --- | --- | --- |

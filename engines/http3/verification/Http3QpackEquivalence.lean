@@ -7,7 +7,7 @@ import Http3EngineSpec.EncoderTableOrder
 HTTP/3 had two models of the QPACK dynamic table (RFC 9204 section 3.2):
 the engine's `Http3Engine.Table`, oldest first with a stored absolute index
 on each entry, and the protocol state's `Qpack.DynTable`, newest first with
-absolute indices derived from positions. `Http3EngineSpec.QpackTable` now
+absolute indices derived from positions. `QpackDecodeSpec.Table` now
 has one: the engine table is the definition, and `Qpack.DynTable` is its
 positional view, whose operations are the engine table's seen through
 `Http3Engine.Refinement.tableView`. Eviction in both orders is core's

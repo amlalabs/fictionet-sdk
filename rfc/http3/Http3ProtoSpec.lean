@@ -8,7 +8,7 @@ import HttpSemantics
 
 ## MUST and MUST NOT requirements
 
-Stateful rules named below are in Http3EngineSpec.ProtocolState; their public
+Stateful rules named below are in Http3ProtocolState; their public
 Http3Spec names are unchanged.
 
 Sections below are RFC 9114 unless another RFC is named. Sender predicates and
