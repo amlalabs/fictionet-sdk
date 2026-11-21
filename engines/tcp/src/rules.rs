@@ -1200,10 +1200,13 @@ impl<
         if before.snd_una < before.congestion_end {
             self.tcb.congestion = c;
         } else {
+            // An ECN-Echo only lowers cwnd and ssthresh
+            // (`TcpProtoSpec.CongestionStepOk`): the halved values are
+            // taken only where they are lower.
             let threshold = max64(2 * c.mss, sub0(before.snd_next, before.snd_una) / 2);
             let mut reduced = c;
-            reduced.cwnd = max64(c.mss, c.cwnd / 2);
-            reduced.ssthresh = threshold;
+            reduced.cwnd = min64(c.cwnd, max64(c.mss, c.cwnd / 2));
+            reduced.ssthresh = min64(c.ssthresh, threshold);
             self.tcb.congestion = reduced;
             self.tcb.congestion_end = before.snd_next;
             self.tcb.cwr_pending = true;
@@ -1883,14 +1886,17 @@ impl<
         let right = t.snd_una + t.snd_window;
         let room = sub0(right, s.start);
         let ordinary = (s.transmissions == 1) | (sub0(s.end(), right) < (1u64 << t.send_scale));
+        // RFC 5681 section 2 (`TcpProtoSpec.CwndBoundOk`): no octet at or
+        // past SND.UNA + min(cwnd, rwnd), retransmissions included.
+        let allowed = sub0(t.snd_una + min64(t.snd_window, t.congestion.cwnd), s.start);
         let budget = if s.syn {
             s.length()
         } else if t.snd_window == 0 {
             1
         } else if ordinary {
-            self.payload_limit()
+            min64(allowed, self.payload_limit())
         } else {
-            min64(room, self.payload_limit())
+            min64(allowed, min64(room, self.payload_limit()))
         };
         let mut part = s;
         part.len = min64(budget, s.len);
@@ -2258,8 +2264,11 @@ impl<
         t.path_mtu = mtu;
         let old = t.congestion.mss;
         if mss < old {
+            // RFC 5681 section 3.1: reduced "by the ratio of the old segment
+            // size to the new", at least one octet, and never raised
+            // (`TcpProtoSpec.CongestionStepOk`), also from zero.
             let scaled = (t.congestion.cwnd as u128) * (mss as u128) / (max64(1, old) as u128);
-            t.congestion.cwnd = max64(1, scaled as u64);
+            t.congestion.cwnd = min64(t.congestion.cwnd, max64(1, scaled as u64));
         }
         t.congestion.mss = mss;
     }
