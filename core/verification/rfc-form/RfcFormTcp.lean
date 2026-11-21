@@ -1,13 +1,15 @@
 import RfcRefines
 import TcpProtoSpec.Endpoint
 
-/-! # `rfc/tcp` read as core's `Rfc`, for one connection
+/-! # `rfc/tcp` read as core's `Rfc`, for one TCP part
 
 `TcpProtoSpec.form` reads the endpoint rules of `rfc/tcp` as they are: a
-predicate on one connection's log. The RFC allows a log that is a correct
-endpoint log (`EndpointTrace`), and a log is finished when it is a complete
-one (`EndpointFinished`), for one value of what the handshake agreed
-(`Agreed`) and the configuration's other parameters.
+predicate on one connection's log, for one value of what the handshake
+agreed (`Agreed`) and the configuration's other parameters. A part's events
+are read as a sequence of such logs, one per incarnation of the connection,
+as `rfc/tcp` states them (`Reads`, below). The RFC allows the part's events
+when every connection log is a correct endpoint log (`EndpointTrace`), and
+they are finished when every one is a complete one (`EndpointFinished`).
 
 The endpoint log keeps no entry for octets the receiver drops ("dropped or
 reset octets leave no entry", `Rx`), and its reset entry keeps the octets
@@ -128,15 +130,139 @@ def Ev.time : Ev Message → Option Nat
   | .entry e => some e.time
   | .dropped t .. | .reset t .. => some t
 
-/-- The endpoint rules of `rfc/tcp` for one connection, as core reads an
-RFC spec. -/
+/-! ## One part, many connection logs
+
+`rfc/tcp` states one connection's log, and lets nothing follow its end
+(`ended`, `EventOk`). It states the connection's incarnations as separate
+logs: a deleted or reset connection's log ends; SYN-RECEIVED after a
+passive OPEN returns to LISTEN and "this connection's log ends"
+(`RxAction.toListen`); a SYN that reopens the connection from TIME-WAIT
+ends its log and opens the next one, and `ReopenOk` states the two (and the
+TIME-WAIT log again, when the reopened one goes back).
+
+So one TCP part is read as a sequence of connection logs (`Conn`), each
+checked by the endpoint rules of `rfc/tcp` with its own agreed values, and
+each after the first starting where the one before ended (`Follows`):
+
+* `fresh`: the one before was deleted or reset (the TCB is gone, §3.10.5,
+  §3.10.7, §3.10.8): it starts empty.
+* `listen`: the one before returned to LISTEN (§3.10.7.4 "return this
+  connection to LISTEN state"): it starts with the one before as it was in
+  LISTEN (`startPrefix`, the longest prefix whose `phase` is `start`).
+* `reopened`: the one before ended with a SYN taken with
+  `RxAction.reopen`: it starts with that arrival entered with its own
+  decision (`ReopenOk`: "`opened` starts with the same arrival").
+* `resumed`: the reopened one returned to LISTEN: it is the TIME-WAIT log
+  again, without the SYN, with its agreed values (`ReopenOk` (2): "`rest`
+  continues `old` as if the SYN had not arrived").
+
+`ReopenOk` holds of each reopened log, the log before it, and what the
+resumed log after it adds. No rule of `rfc/tcp` changes. -/
+
+/-- Where a connection log of the part starts. -/
+inductive Start where
+  | fresh
+  | listen
+  | reopened
+  | resumed
+deriving DecidableEq, Repr
+
+/-- One connection log of the part: where it starts, its agreed values,
+what it starts with from the log before (`carried`), and the part's own
+events in it (`own`). -/
+structure Conn (Message : Type) where
+  start : Start
+  agreed : Agreed
+  carried : List (Ev Message)
+  own : List (Ev Message)
+
+/-- The connection's endpoint log. -/
+def Conn.log (c : Conn Message) : List (Ev Message) := c.carried ++ c.own
+
+/-- Its protocol log. -/
+def Conn.proto (c : Conn Message) : List Event := proj (entries c.log)
+
+/-- The longest prefix of a connection log before this side sent or
+processed anything (`Phase.start`): the connection in LISTEN. -/
+def startPrefix (a : Agreed) (l : List (Ev Message)) : List (Ev Message) :=
+  l.take (((List.range (l.length + 1)).filter fun n =>
+    phase a (proj (entries (l.take n))) == .start).getLast?.getD 0)
+
+/-- Where the log after `c` starts, read off how `c` ended: its last
+protocol event. -/
+def nextStart (c : Conn Message) : Start :=
+  match c.proto.getLast? with
+  | some (.received x) =>
+    if x.d.action = .toListen then (if c.start = .reopened then .resumed else .listen)
+    else if x.d.action = .reopen then .reopened
+    else .fresh
+  | _ => .fresh
+
+/-- `d` follows `c` (and `before`, the log before `c`): `c` ended, and `d`
+starts where `c` ended. -/
+def Follows (before : Option (Conn Message)) (c d : Conn Message) : Prop :=
+  ended c.proto = true ∧ d.start = nextStart c ∧
+  match d.start with
+  | .fresh => d.carried = []
+  | .listen => d.carried = startPrefix c.agreed c.log
+  | .reopened => ∃ x y m, c.log.getLast? = some (.entry (.received x m)) ∧
+      d.carried = [.entry (.received y m)]
+  | .resumed => ∃ b, before = some b ∧ d.carried = b.log.dropLast ∧ d.agreed = b.agreed
+
+/-- Each log after the first follows the one before. -/
+def Linked (before : Option (Conn Message)) : List (Conn Message) → Prop
+  | c :: d :: rest => Follows before c d ∧ Linked (some c) (d :: rest)
+  | _ => True
+
+/-- What a resumed log adds, if the next log is one. -/
+def resumedOwn : List (Conn Message) → List (Ev Message)
+  | d :: _ => if d.start = .resumed then d.own else []
+  | [] => []
+
+/-- `ReopenOk` of each reopened log, the log before it, and what the log
+after it adds when it is the TIME-WAIT log resumed. -/
+def Reopens {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret) (net : Network)
+    (tolPpm : Nat) : List (Conn Message) → Prop
+  | b :: c :: rest =>
+    (c.start = .reopened → ReopenOk cfgOf secret net tolPpm b.agreed b.proto c.agreed c.proto
+      (proj (entries (resumedOwn rest)))) ∧ Reopens cfgOf secret net tolPpm (c :: rest)
+  | _ => True
+
+/-- A log whose duties the resumed log after the next carries: the next is
+reopened and the one after it resumes this one. -/
+def Superseded : List (Conn Message) → Prop
+  | d :: e :: _ => d.start = .reopened ∧ e.start = .resumed
+  | _ => False
+
+/-- `P` holds of every log not superseded. -/
+def AllLive (P : Conn Message → Prop) : List (Conn Message) → Prop
+  | [] => True
+  | c :: rest => (¬ Superseded rest → P c) ∧ AllLive P rest
+
+/-- The part's events `log` read as the connection logs `cs`: the first
+starts fresh, each later one follows the one before, the reopened ones meet
+`ReopenOk`, the part's events are the logs' own events in order, the events
+this reading adds meet `Ev.Ok`, and every connection log is a correct
+endpoint log for its agreed values. -/
+def Reads {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret) (net : Network)
+    (tolPpm : Nat) (cfg : EndpointConfig) (log : List (Ev Message)) (cs : List (Conn Message)) :
+    Prop :=
+  (∃ c rest, cs = c :: rest ∧ c.start = .fresh ∧ c.carried = []) ∧
+  Linked none cs ∧ Reopens cfgOf secret net tolPpm cs ∧
+  log = (cs.map Conn.own).flatten ∧
+  (∀ e ∈ log, e.Ok net) ∧
+  ∀ c ∈ cs, EndpointTrace cfgOf secret net tolPpm cfg c.agreed (entries c.log)
+
+/-- The endpoint rules of `rfc/tcp`, as core reads an RFC spec, for one TCP
+part: its events read as connection logs (`Reads`). The log is finished
+when every connection log is, except one whose duties the resumed log after
+it carries. -/
 def form {Secret : Type} (Message : Type) (cfgOf : Secret → LocalConfig) (secret : Secret)
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) :
     Rfc (Ev Message) (FromIp Message) ToUser UserCall ToIp where
-  Allowed log := (∀ e ∈ log, e.Ok net) ∧
-    ∃ a, EndpointTrace cfgOf secret net tolPpm cfg a (entries log)
-  Finished log := (∀ e ∈ log, e.Ok net) ∧
-    ∃ a, EndpointFinished cfgOf secret net tolPpm cfg a (entries log)
+  Allowed log := ∃ cs, Reads cfgOf secret net tolPpm cfg log cs
+  Finished log := ∃ cs, Reads cfgOf secret net tolPpm cfg log cs ∧
+    AllLive (fun c => EndpointFinished cfgOf secret net tolPpm cfg c.agreed (entries c.log)) cs
   below := Ev.below
   above := Ev.above
   up := Ev.up
@@ -148,7 +274,48 @@ theorem form_finished_allowed {Secret : Type} {cfgOf : Secret → LocalConfig} {
     {net : Network} {tolPpm : Nat} {cfg : EndpointConfig} {log : List (Ev Message)}
     (h : (form Message cfgOf secret net tolPpm cfg).Finished log) :
     (form Message cfgOf secret net tolPpm cfg).Allowed log := by
-  obtain ⟨ok, a, fin⟩ := h
-  exact ⟨ok, a, fin.1⟩
+  obtain ⟨cs, r, -⟩ := h
+  exact ⟨cs, r⟩
+
+/-- The empty log is allowed: one fresh connection log with nothing in it,
+when the configuration is valid and the empty log is a correct endpoint log. -/
+theorem form_allowed_nil {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+    {net : Network} {tolPpm : Nat} {cfg : EndpointConfig} (a : Agreed)
+    (h : EndpointTrace cfgOf secret net tolPpm cfg a ([] : List (Entry Message))) :
+    (form Message cfgOf secret net tolPpm cfg).Allowed [] := by
+  refine ⟨[⟨.fresh, a, [], []⟩], ⟨⟨_, [], rfl, rfl, rfl⟩, trivial, trivial, rfl,
+    fun _ he => by simp at he, fun c hc => ?_⟩⟩
+  simp only [List.mem_singleton] at hc
+  subst hc
+  exact h
+
+/-- A new connection log may start where one is deleted: after a log that
+ended other than by returning to LISTEN or reopening, the part may go on
+with a fresh log, which `rfc/tcp`'s one-log reading forbade. -/
+theorem reads_fresh {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+    {net : Network} {tolPpm : Nat} {cfg : EndpointConfig} {log : List (Ev Message)}
+    {c : Conn Message} (b : Agreed) (more : List (Ev Message))
+    (h : Reads cfgOf secret net tolPpm cfg log [c]) (over : ended c.proto = true)
+    (deleted : nextStart c = .fresh) (ok : ∀ e ∈ more, e.Ok net)
+    (trace : EndpointTrace cfgOf secret net tolPpm cfg b (entries more)) :
+    Reads cfgOf secret net tolPpm cfg (log ++ more) [c, ⟨.fresh, b, [], more⟩] := by
+  obtain ⟨⟨c', rest, hc, fresh, carried⟩, -, -, hlog, okLog, traces⟩ := h
+  simp only [List.cons.injEq] at hc
+  obtain ⟨rfl, rfl⟩ := hc
+  have linked : Linked none [c, (⟨.fresh, b, [], more⟩ : Conn Message)] :=
+    ⟨⟨over, deleted.symm, rfl⟩, trivial⟩
+  have reopens : Reopens cfgOf secret net tolPpm [c, (⟨.fresh, b, [], more⟩ : Conn Message)] :=
+    ⟨fun h => Start.noConfusion h, trivial⟩
+  refine ⟨⟨c, _, rfl, fresh, carried⟩, linked, reopens, ?_, ?_, ?_⟩
+  · simp [hlog]
+  · intro e he
+    rcases List.mem_append.mp he with he | he
+    · exact okLog e he
+    · exact ok e he
+  · intro d hd
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hd
+    rcases hd with rfl | rfl
+    · exact traces _ List.mem_cons_self
+    · simpa [Conn.log] using trace
 
 end TcpProtoSpec
