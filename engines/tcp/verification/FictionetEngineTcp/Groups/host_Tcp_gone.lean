@@ -10,11 +10,11 @@ public import FictionetInterfaceStreams.Groups.Notice
 public import FictionetEngineTcp.Groups.host_index_Bucket
 public import FictionetEngineTcp.Groups.host_rows_Links
 public import FictionetEngineTcp.Groups.types_CallError
-public import FictionetEngineTcp.Groups.host_upper_Info
+public import FictionetEngineTcp.Groups.host_upper_Status
 public import FictionetEngineTcp.Groups.host_upper_KeepAlive
 public import FictionetEngineTcp.Groups.host_rows_Line
 public import FictionetEngineTcp.Groups.host_Tcp_waits
-public import FictionetEngineTcp.Groups.host_upper_Changes_kept
+public import FictionetEngineTcp.Groups.host_Tcp_send_end
 public import FictionetEngineTcp.Groups.host_Tcp_live
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

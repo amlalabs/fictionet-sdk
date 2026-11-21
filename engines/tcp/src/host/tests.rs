@@ -10,8 +10,8 @@ use std::rc::Rc;
 use std::vec::Vec;
 
 use crate::{
-    Arrival, CallError, Dscp, Options, Payload, Report, Route, Segment, State, TcpConnection,
-    ToIp as Request, flags,
+    Arrival, CallError, Dscp, Mptcp, Options, Payload, Report, Route, Segment, State,
+    TcpConnection, ToIp as Request, flags,
 };
 use fictionet_core::byte_stream::octets::Octets;
 use fictionet_core::pool::{FreeList, Id, Slot};
@@ -127,6 +127,7 @@ enum Seen {
     Readable(u64),
     Writable(usize),
     Report(Report),
+    Mptcp(Vec<u8>),
     Refused(CallError),
     Closed { receive: Bytes, send: Bytes },
 }
@@ -201,6 +202,9 @@ impl Side {
                 streams::Event::Stream { slot, notice } => match notice {
                     streams::Notice::Readable { ready } => (slot, Seen::Readable(ready)),
                     streams::Notice::Report(Fact::Report(r)) => (slot, Seen::Report(r)),
+                    streams::Notice::Report(Fact::Mptcp(m)) => {
+                        (slot, Seen::Mptcp(m.octets().to_vec()))
+                    }
                     streams::Notice::Refused(e) => (slot, Seen::Refused(e)),
                 },
                 _ => panic!("an answer no command waited for"),
@@ -322,12 +326,17 @@ impl Side {
 
     fn sent(&mut self) -> Vec<Sent> {
         let mut out = Vec::new();
-        while let Some(IpOutput::Send { pair, request, .. }) =
-            Source::<IpOutput<Buf>>::next(&mut *self.host)
+        while let Some(IpOutput::Send {
+            pair,
+            request,
+            mptcp,
+            ..
+        }) = Source::<IpOutput<Buf>>::next(&mut *self.host)
         {
             out.push(Sent {
                 pair,
                 output: request,
+                mptcp,
             });
         }
         out
@@ -388,10 +397,12 @@ impl<T> Source<T> for Shown<T> {
     }
 }
 
-/// A request for IP, with its connection's pair.
+/// A request for IP, with its connection's pair and the MPTCP options it
+/// carries.
 struct Sent {
     pair: SocketPair,
     output: Request<Buf>,
+    mptcp: Mptcp,
 }
 
 fn arriving(sent: Sent) -> Option<IpInput<Buf>> {
@@ -411,6 +422,7 @@ fn arriving(sent: Sent) -> Option<IpInput<Buf>> {
                     return_route: None,
                 },
                 ip_options: Payload::empty(),
+                mptcp: sent.mptcp,
             },
         })),
         _ => None,
@@ -467,6 +479,7 @@ fn from(source: Address, port: u16, to: Address, to_port: u16, s: Segment<Buf>) 
                 return_route: None,
             },
             ip_options: Payload::empty(),
+            mptcp: Mptcp::empty(),
         },
     })
 }
@@ -1212,9 +1225,9 @@ fn a_slot_tells_opened_readable_writable_and_closed_in_order() {
     );
 }
 
-/// RFC 9293 section 3.9.1.5: STATUS is answered from the record's sockets
-/// and its connection's state and windows; a slot with no record is
-/// answered "error: connection does not exist".
+/// RFC 9293 section 3.9.1.5: STATUS is answered from the connection's
+/// state and windows; a slot with no record is answered "error: connection
+/// does not exist".
 #[test]
 fn status_is_answered_from_the_connection() {
     let mut a = Side::new(&[A], 42, 8);
@@ -1229,14 +1242,14 @@ fn status_is_answered_from_the_connection() {
         panic!("a STATUS answer");
     };
     assert_eq!(named, listening);
-    assert_eq!(info.local_address, Some(B));
-    assert_eq!(info.local_port, 80);
-    assert_eq!(info.remote, Some(pair.local));
-    assert_eq!(info.info.state, State::Established);
-    assert_eq!(info.info.ready, 4);
-    assert_eq!(info.info.unacknowledged, 0);
-    assert!(info.info.send_window > 0);
-    assert_eq!(info.info.receive_window, 8192 - 4);
+    assert_eq!(b.host.pair(&listening), Some(mirror(&pair)));
+    assert_eq!(info.state, State::Established);
+    assert_eq!(info.ready, 4);
+    assert_eq!(info.unacknowledged, 0);
+    assert!(info.send_window > 0);
+    assert_eq!(info.receive_window, 8192 - 4);
+    assert_eq!(info.urgent, 0);
+    assert_eq!(info.timeout_at, None);
     // A slot with no record.
     assert_eq!(a.call(3, slot, streams::Call::Abort), Ok(()));
     let _ = a.sent();
@@ -1347,4 +1360,183 @@ fn a_call_the_connection_refuses_comes_up_on_its_slot() {
             .iter()
             .any(|n| matches!(n, Seen::Refused(CallError::ConnectionClosing)))
     );
+}
+
+/// MPTCP option octets: one option of kind 30 (RFC 8684 section 3) with
+/// `data` after its kind and length.
+fn mptcp(data: &[u8]) -> Mptcp {
+    let mut octets = std::vec![30, u8::try_from(data.len() + 2).unwrap()];
+    octets.extend_from_slice(data);
+    Mptcp::new(&octets).expect("one whole option of kind 30")
+}
+
+/// Only whole options of kind 30, forty octets at most, are MPTCP
+/// options; the options of kind 30 in an option area are found among the
+/// others.
+#[test]
+fn mptcp_options_are_whole_options_of_kind_30() {
+    assert!(Mptcp::new(&[30, 3, 1, 30, 2]).is_some());
+    assert!(Mptcp::new(&[]).is_some_and(|m| m.is_empty()));
+    assert!(Mptcp::new(&[2, 4, 5, 180]).is_none(), "an MSS option");
+    assert!(
+        Mptcp::new(&[30, 4, 1]).is_none(),
+        "a length past the octets"
+    );
+    assert!(Mptcp::new(&[30, 1]).is_none(), "a length under two");
+    assert!(Mptcp::new(&[30]).is_none(), "no length");
+    assert!(Mptcp::new(&[30, 41]).is_none());
+    let mut long = std::vec![30, 40];
+    long.resize(40, 0);
+    assert!(Mptcp::new(&long).is_some());
+    long.push(0);
+    assert!(Mptcp::new(&long).is_none(), "over forty octets");
+    // MSS, NOP, kind 30, Timestamps, kind 30, End of Option List.
+    let area = [
+        2, 4, 5, 180, 1, 30, 4, 7, 8, 8, 10, 0, 0, 0, 1, 0, 0, 0, 2, 30, 3, 9, 0, 0,
+    ];
+    assert_eq!(Mptcp::of_area(&area).octets(), &[30, 4, 7, 8, 30, 3, 9]);
+    assert!(Mptcp::of_area(&[2, 4, 5, 180]).is_empty());
+}
+
+/// RFC 8684 section 3 on ordinary connections: OPEN's options ride on the
+/// SYN and the SYN,ACK; a SEND's on the segments that carry its first
+/// octet, until it is acknowledged; each segment's come up on its slot
+/// before what its octets make ready.
+#[test]
+fn mptcp_options_go_down_with_open_and_send_and_up_with_their_segment() {
+    let mut a = Side::new(&[A], 48, 8);
+    let mut b = Side::new(&[B], 49, 8);
+    let (receive, send_buffer) = buffers();
+    let mut options = OpenOptions::kept();
+    options.mptcp = mptcp(&[0x01, 0x81]);
+    let listening = b
+        .named(
+            0,
+            streams::Command::Listen {
+                endpoint: Endpoint {
+                    address: None,
+                    port: 80,
+                    remote: None,
+                    options,
+                },
+                receive,
+                send: send_buffer,
+            },
+        )
+        .expect("listening");
+    let (receive, send_buffer) = buffers();
+    let mut options = OpenOptions::kept();
+    options.mptcp = mptcp(&[0x00, 0x81]);
+    let slot = a
+        .named(
+            0,
+            streams::Command::Open {
+                endpoint: Endpoint {
+                    address: None,
+                    port: 0,
+                    remote: Some(SERVER),
+                    options,
+                },
+                receive,
+                send: send_buffer,
+            },
+        )
+        .expect("an open");
+    // The SYN carries the opener's options; they come up on the listener's
+    // slot.
+    let syn = a.sent();
+    assert_eq!(syn.len(), 1);
+    assert_eq!(syn[0].mptcp.octets(), &[30, 4, 0x00, 0x81]);
+    b.deliver(0, syn.into_iter().filter_map(arriving).collect());
+    assert!(
+        matches!(b.notices(listening).as_slice(), [Seen::Mptcp(m)] if m == &[30, 4, 0x00, 0x81])
+    );
+    // The SYN,ACK carries the listener's.
+    let syn_ack = b.sent();
+    assert_eq!(syn_ack.len(), 1);
+    assert_eq!(syn_ack[0].mptcp.octets(), &[30, 4, 0x01, 0x81]);
+    a.deliver(0, syn_ack.into_iter().filter_map(arriving).collect());
+    let seen = a.notices(slot);
+    assert!(
+        matches!(seen.as_slice(), [Seen::Opened(_), Seen::Mptcp(m)] if m == &[30, 4, 0x01, 0x81])
+    );
+    exchange(&mut a, &mut b, 0);
+    let _ = b.notices(listening);
+    // A SEND's options ride on the segment with its first octet, and come
+    // up before the octets they came with are ready.
+    let mut params = SendParams::flags(false, true);
+    params.mptcp = mptcp(&[0x20, 0x01, 0x02]);
+    let write = streams::Call::Send {
+        data: octets(b"mapped"),
+        params,
+    };
+    assert_eq!(a.call(1, slot, write), Ok(()));
+    let out = a.sent();
+    let with: Vec<&Sent> = out.iter().filter(|s| !s.mptcp.is_empty()).collect();
+    assert_eq!(with.len(), 1);
+    assert_eq!(with[0].mptcp.octets(), &[30, 5, 0x20, 0x01, 0x02]);
+    // Lost: the segment sent again carries them again.
+    drop(out);
+    a.deliver(2_000, Vec::new());
+    let again = a.sent();
+    assert!(!again.is_empty(), "a retransmission");
+    assert!(
+        again
+            .iter()
+            .all(|s| s.mptcp.octets() == [30, 5, 0x20, 0x01, 0x02])
+    );
+    b.deliver(2_000, again.into_iter().filter_map(arriving).collect());
+    assert!(matches!(
+        b.notices(listening).as_slice(),
+        [Seen::Mptcp(m), Seen::Readable(6)] if m == &[30, 5, 0x20, 0x01, 0x02]
+    ));
+    // Acknowledged: no segment carries them any more, and a SEND with
+    // options of its own is taken.
+    exchange(&mut a, &mut b, 2_000);
+    assert_eq!(a.call(2_001, slot, send(b"plain")), Ok(()));
+    assert!(a.sent().iter().all(|s| s.mptcp.is_empty()));
+    // A SEND of no octets: its options ride on the next segment.
+    let mut params = SendParams::flags(false, false);
+    params.mptcp = mptcp(&[0x30]);
+    let signal = streams::Call::Send {
+        data: octets(b""),
+        params,
+    };
+    exchange(&mut a, &mut b, 2_001);
+    assert_eq!(a.call(2_002, slot, signal), Ok(()));
+    assert_eq!(b.call(2_002, listening, send(b"reply")), Ok(()));
+    exchange(&mut a, &mut b, 2_002);
+    let seen = b.notices(listening);
+    assert_eq!(
+        seen.iter()
+            .filter(|n| matches!(n, Seen::Mptcp(m) if m == &[30, 3, 0x30]))
+            .count(),
+        1
+    );
+}
+
+/// A segment whose MPTCP options find its record still holding others not
+/// yet told is dropped, as a segment lost on the way.
+#[test]
+fn mptcp_options_not_yet_told_hold_back_the_next_segment_with_options() {
+    let mut b = Side::new(&[B], 50, 4);
+    let listening = b.listen(None, 80);
+    let syn = || {
+        let mut s = from(A, 3000, B, 80, peer(1000, None, flags::SYN, &[]));
+        if let IpInput::Segment(incoming) = &mut s {
+            incoming.arrival.mptcp = mptcp(&[0x00, 0x81]);
+        }
+        s
+    };
+    b.deliver(0, std::vec![syn()]);
+    assert_eq!(syn_acks(b.sent()), 1);
+    // The SYN again, before its options were told: dropped.
+    b.deliver(0, std::vec![syn()]);
+    assert_eq!(b.host.drops(DropReason::Full), 1);
+    assert!(b.sent().is_empty());
+    assert!(matches!(b.notices(listening).as_slice(), [Seen::Mptcp(_)]));
+    // Told: the next one is taken, and its options held.
+    b.deliver(0, std::vec![syn()]);
+    assert_eq!(b.host.drops(DropReason::Full), 1);
+    assert!(matches!(b.notices(listening).as_slice(), [Seen::Mptcp(_)]));
 }

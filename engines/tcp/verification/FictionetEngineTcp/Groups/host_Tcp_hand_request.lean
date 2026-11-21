@@ -6,10 +6,14 @@ public import FictionetCore.Groups.pool_Pool
 public import FictionetEngineTcp.Groups.host_index_Bucket
 public import FictionetEngineTcp.Groups.host_rows_Key
 public import FictionetEngineTcp.Groups.host_rows_Links
-public import FictionetEngineTcp.Groups.host_upper_Info
+public import FictionetEngineTcp.Groups.host_upper_Status
 public import FictionetEngineTcp.Groups.host_IpOutput
+public import FictionetEngineTcp.Groups.types_Mptcp_is_empty
+public import FictionetEngineTcp.Groups.host_Look
 public import FictionetEngineTcp.Groups.host_Hand
 public import FictionetEngineTcp.Groups.host_rows_Line
+public import FictionetEngineTcp.Groups.host_front_carries
+public import FictionetEngineTcp.Groups.types_Mptcp_empty
 public import FictionetEngineTcp.Groups.host_Tcp_leaving
 public import FictionetEngineTcp.Groups.host_Tcp_retire
 @[expose] public section
@@ -80,30 +84,51 @@ def host.Tcp.hand_request
               let t2 := get_mut_back (some { row1 with engine := t1 })
               ok (t2, out, false)
             | some d =>
-              let t2 := get_mut_back (some { row1 with engine := t1 })
-              ok (t2, some (host.IpOutput.Send pair d diffserv receiver_limit),
-                true)
+              let b ←
+                host.carries coreconvertAsRefBSliceU8Inst row1.mptcp_down
+                  row1.cover d
+              let (t2, m) ←
+                if b
+                then
+                  do
+                  let row2 ← host.spend { row1 with engine := t1 }
+                  let t3 := get_mut_back (some row2)
+                  ok (t3, row1.mptcp_down)
+                else
+                  do
+                  let mptcp ← types.Mptcp.empty
+                  let t3 := get_mut_back (some { row1 with engine := t1 })
+                  ok (t3, mptcp)
+              ok (t2, some (host.IpOutput.Send pair d diffserv receiver_limit
+                m), true)
           | host.Hand.Drop =>
             do
+            let b ←
+              host.front_carries coreconvertAsRefBSliceU8Inst ConnectionInst
+                row1
+            let row2 ← if b
+                         then host.spend row1
+                         else ok row1
             let held ←
               ConnectionInst.fictionet_coreHoldsSelfDownToIpInst.holds
-                row1.engine
+                row2.engine
             let t1 ←
               if held
               then
                 do
-                let t2 ← ConnectionInst.ip_discard row1.engine
-                ok (get_mut_back (some { row1 with engine := t2 }))
-              else ok (get_mut_back o1)
+                let t2 ← ConnectionInst.ip_discard row2.engine
+                ok (get_mut_back (some { row2 with engine := t2 }))
+              else ok (get_mut_back (some row2))
             ok (t1, out, held)
       if handed
       then
         let self1 ←
-          host.Tcp.after fictionet_coreendpointsIpInst
+          host.Tcp.read_after fictionet_coreendpointsIpInst
             fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
             coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
             corecloneCloneInst coreconvertAsRefXSliceBucketInst
             coreconvertAsMutXSliceBucketInst { self with rows := t } id
+            host.Look.Queued
         ok (handed, self1, out1)
       else ok (handed, { self with rows := t }, out1)
     | host.rows.Key.Listen _ => ok (false, self, out)

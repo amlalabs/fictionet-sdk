@@ -70,9 +70,9 @@ use receive::Window;
 use rules::{FX, Fx};
 use send::{Scoreboard, SendBuffer, SentRing};
 pub use types::{
-    Arrival, CallError, Dscp, FromIp, IcmpError, MAX_MTUS, MAX_ROUTE, MAX_SACK, Options, Payload,
-    RecvMore, Report, Route, SackBlock, Segment, SegmentIn, SendMore, Services, State, Threshold,
-    Timestamps, ToIp, ToUser, UserCall, flags, piece_of,
+    Arrival, CallError, Dscp, FromIp, IcmpError, MAX_MTUS, MAX_ROUTE, MAX_SACK, MPTCP, Mptcp,
+    Options, Payload, RecvMore, Report, Route, SackBlock, Segment, SegmentIn, SendMore, Services,
+    State, Threshold, Timestamps, ToIp, ToUser, UserCall, flags, piece_of,
 };
 
 /// The most outputs to IP one input or timer can cause, besides the
@@ -828,6 +828,24 @@ impl<
         } else {
             0
         }
+    }
+
+    /// RFC 9293 section 3.9.1.2: whether the connection takes a SEND now: a
+    /// writable state, and no CLOSE queued (`write` in rules.rs).
+    pub fn takes_send(&self) -> bool {
+        control::writable(self.tcb.state) & !self.tcb.close_queued
+    }
+
+    /// RFC 9293 section 3.3.1: SND.UNA, in the connection's sequence space
+    /// (its wire value is the low 32 bits).
+    pub const fn snd_una(&self) -> u64 {
+        self.tcb.snd_una
+    }
+
+    /// The sequence number the next octet a SEND gives takes, in the
+    /// connection's sequence space: after those sent and those waiting.
+    pub const fn send_end(&self) -> u64 {
+        self.tcb.snd_next + self.unsent
     }
 
     /// Octets SEND gave that are not yet acknowledged: those the send

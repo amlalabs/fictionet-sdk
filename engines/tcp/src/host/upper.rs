@@ -22,7 +22,7 @@ use fictionet_core::net::Address;
 use fictionet_interface_streams as streams;
 
 use super::rows::{Listening, Socket, SocketPair};
-use crate::{CallError, Dscp, Report, State, Threshold};
+use crate::{CallError, Dscp, Mptcp, Report, State, Threshold};
 
 /// RFC 9293 section 3.8.4: keep-alives on or off for one connection
 /// (MUST-24) and the idle time before the first probe (MUST-27), in
@@ -129,6 +129,9 @@ pub struct OpenOptions {
     /// Section 3.9.2: "The TTL value used to send TCP segments MUST be
     /// configurable (MUST-49)".
     pub ttl: Option<u8>,
+    /// "[, options]": MPTCP options (RFC 8684 section 3) for the SYN, and
+    /// every SYN sent again, until the handshake is over.
+    pub mptcp: Mptcp,
 }
 
 impl Clone for OpenOptions {
@@ -147,6 +150,7 @@ impl OpenOptions {
             changes: Changes::kept(),
             r2_syn: None,
             ttl: None,
+            mptcp: Mptcp::empty(),
         }
     }
 }
@@ -205,6 +209,11 @@ pub struct SendParams {
     pub push: bool,
     /// The timeout and the settings it changes.
     pub changes: Changes,
+    /// MPTCP options (RFC 8684 section 3) for the segments that carry the
+    /// SEND's first octet, sent and sent again, until it is acknowledged;
+    /// with no octets, for the next segment the connection sends. A SEND
+    /// with options waits while the last ones given are still carried.
+    pub mptcp: Mptcp,
 }
 
 impl Clone for SendParams {
@@ -223,22 +232,35 @@ impl SendParams {
             urgent,
             push,
             changes: Changes::kept(),
+            mptcp: Mptcp::empty(),
         }
     }
 }
 
 /// What a slot tells besides octets ready, room and refused calls: one of
 /// `rfc/tcp`'s reports (RFC 9293 sections 3.6, 3.8.3, 3.8.5, 3.9.1.8 and
-/// 3.10.7.4).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// 3.10.7.4), or the MPTCP options a segment carried.
+#[derive(Clone, Copy, Debug)]
 pub enum Fact {
     /// A report.
     Report(Report),
+    /// The MPTCP options of a segment the connection took (RFC 8684
+    /// section 3), told before what the segment's octets make ready.
+    Mptcp(Mptcp),
 }
 
-/// RFC 9293 section 3.9.1.5: what the connection's TCB holds for STATUS.
+/// RFC 9293 section 3.9.1.5: STATUS's answer, from the connection's state
+/// and windows: of "local socket, remote socket, local connection name,
+/// receive window, send window, connection state, number of buffers
+/// awaiting acknowledgment, number of buffers pending receipt, urgent
+/// state, Diffserv field value, security/compartment, and transmission
+/// timeout", the ones the TCB holds. The local connection name is the slot
+/// the event names; the sockets are the ones OPEN named and `Opened` told
+/// (`Tcp::pair`); no security/compartment is kept. "Depending on the state
+/// of the connection, or on the implementation itself, some of this
+/// information may not be available or meaningful."
 #[derive(Debug)]
-pub struct Info {
+pub struct Status {
     /// "connection state".
     pub state: State,
     /// "receive window": RCV.WND.
@@ -259,32 +281,6 @@ pub struct Info {
     /// "transmission timeout": when the user timeout ends the connection,
     /// in milliseconds of the connection's clock, or `None`.
     pub timeout_at: Option<u64>,
-}
-
-impl Clone for Info {
-    fn clone(&self) -> Self {
-        *self
-    }
-}
-
-impl Copy for Info {}
-
-/// RFC 9293 section 3.9.1.5: STATUS's answer: "local socket, remote
-/// socket, local connection name, receive window, send window, connection
-/// state, number of buffers awaiting acknowledgment, number of buffers
-/// pending receipt, urgent state, Diffserv field value,
-/// security/compartment, and transmission timeout". The local connection
-/// name is the slot the event names; no security/compartment is kept.
-#[derive(Debug)]
-pub struct Status {
-    /// The local socket's address; `None` for a record in LISTEN on any.
-    pub local_address: Option<Address>,
-    /// The local socket's port.
-    pub local_port: u16,
-    /// The remote socket; `None` for a record in LISTEN for any.
-    pub remote: Option<Socket>,
-    /// What the TCB holds.
-    pub info: Info,
 }
 
 impl Clone for Status {

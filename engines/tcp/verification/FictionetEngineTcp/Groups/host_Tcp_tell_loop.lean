@@ -8,11 +8,11 @@ public import FictionetEngineTcp.Groups.host_rows_Socket
 public import FictionetEngineTcp.Groups.host_index_Bucket
 public import FictionetEngineTcp.Groups.host_rows_Links
 public import FictionetEngineTcp.Groups.types_CallError
-public import FictionetEngineTcp.Groups.host_upper_Info
 public import FictionetEngineTcp.Groups.host_upper_Status
 public import FictionetEngineTcp.Groups.host_upper_Fact
 public import FictionetEngineTcp.Groups.host_rows_Line
 public import FictionetEngineTcp.Groups.host_Origin
+public import FictionetEngineTcp.Groups.host_rows_All_unlink
 public import FictionetEngineTcp.Groups.host_Tcp_retire
 public import FictionetEngineTcp.Groups.host_Tcp_retell
 public import FictionetEngineTcp.Groups.host_rows_Fifo_pop
@@ -67,16 +67,25 @@ def host.Tcp.tell_loop
     | none => ok ({ self with rows := t, telling := f }, out)
     | some id =>
       let (o1, get_mut_back) ← fictionet_corepoolPoolRRowHInst.get_mut t id
-      let (t1, out1, origin) ←
+      let (t1, f1, out1, origin, gone) ←
         match o1 with
-        | none => let t2 := get_mut_back none
-                  ok (t2, out, host.Origin.Host)
+        | none =>
+          let t2 := get_mut_back none
+          ok (t2, f, out, host.Origin.Nothing, false)
         | some row =>
           do
           let (origin1, row1, out2) ←
             host.event_of ConnectionInst coremarkerCopyInst row id out
+          let b1 ←
+            match origin1 with
+            | host.Origin.Host => ok false
+            | host.Origin.Connection => ok false
+            | host.Origin.Nothing => ok true
+          let b2 ←
+            ConnectionInst.fictionet_coreHoldsSelfDownToIpInst.holds
+              row1.engine
           let t2 := get_mut_back (some row1)
-          ok (t2, out2, origin1)
+          ok (t2, f, out2, origin1, (b1 && row1.retired) && (¬ b2))
       match origin with
       | host.Origin.Host =>
         let self1 ←
@@ -85,7 +94,7 @@ def host.Tcp.tell_loop
             coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
             corecloneCloneInst coreconvertAsRefXSliceBucketInst
             coreconvertAsMutXSliceBucketInst
-            { self with rows := t1, telling := f } id
+            { self with rows := t1, telling := f1 } id
         host.Tcp.tell_loop fictionet_coreendpointsIpInst
           fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
           coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
@@ -98,12 +107,34 @@ def host.Tcp.tell_loop
             coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
             corecloneCloneInst coreconvertAsRefXSliceBucketInst
             coreconvertAsMutXSliceBucketInst
-            { self with rows := t1, telling := f } id
+            { self with rows := t1, telling := f1 } id
         host.Tcp.tell_loop fictionet_coreendpointsIpInst
           fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
           coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
           corecloneCloneInst coreconvertAsRefXSliceBucketInst
           coreconvertAsMutXSliceBucketInst self1 out1
+      | host.Origin.Nothing =>
+        if gone
+        then
+          let self1 ←
+            host.Tcp.collect fictionet_coreendpointsIpInst
+              fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
+              coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+              corecloneCloneInst coreconvertAsRefXSliceBucketInst
+              coreconvertAsMutXSliceBucketInst
+              { self with rows := t1, telling := f1 } id
+          host.Tcp.tell_loop fictionet_coreendpointsIpInst
+            fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
+            coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+            corecloneCloneInst coreconvertAsRefXSliceBucketInst
+            coreconvertAsMutXSliceBucketInst self1 out1
+        else
+          host.Tcp.tell_loop fictionet_coreendpointsIpInst
+            fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
+            coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+            corecloneCloneInst coreconvertAsRefXSliceBucketInst
+            coreconvertAsMutXSliceBucketInst
+            { self with rows := t1, telling := f1 } out1
   else ok (self, out)
 partial_fixpoint
 

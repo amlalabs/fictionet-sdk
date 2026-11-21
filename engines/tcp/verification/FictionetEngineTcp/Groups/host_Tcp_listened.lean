@@ -13,7 +13,7 @@ public import FictionetEngineTcp.Groups.host_index_Bucket
 public import FictionetEngineTcp.Groups.host_rows_Key
 public import FictionetEngineTcp.Groups.host_rows_Links
 public import FictionetEngineTcp.Groups.types_Dscp
-public import FictionetEngineTcp.Groups.host_upper_Info
+public import FictionetEngineTcp.Groups.host_upper_Status
 public import FictionetEngineTcp.Groups.host_OpenError
 public import FictionetEngineTcp.Groups.host_rows_Line
 public import FictionetEngineTcp.Groups.host_Outbound
@@ -397,7 +397,13 @@ def host.Tcp.open
             corecloneCloneInst coreconvertAsRefXSliceBucketInst
             coreconvertAsMutXSliceBucketInst self4 id now
             endpoint.options.changes.timeout_ms
-        ok (core.result.Result.Ok id, self5)
+        let self6 ←
+          host.Tcp.syn_options fictionet_coreendpointsIpInst
+            fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
+            coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+            corecloneCloneInst coreconvertAsRefXSliceBucketInst
+            coreconvertAsMutXSliceBucketInst self5 id endpoint.options
+        ok (core.result.Result.Ok id, self6)
       | core.result.Result.Err _ =>
         let self3 ←
           host.Tcp.refuse fictionet_coreendpointsIpInst

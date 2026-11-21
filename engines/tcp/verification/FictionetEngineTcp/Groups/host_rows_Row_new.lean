@@ -6,12 +6,14 @@ public import FictionetCore.Groups.pool_Pool
 public import FictionetEngineTcp.Groups.host_rows_Socket
 public import FictionetEngineTcp.Groups.host_index_Bucket
 public import FictionetEngineTcp.Groups.host_rows_Key
+public import FictionetEngineTcp.Groups.host_rows_Cover
 public import FictionetEngineTcp.Groups.host_rows_Told
 public import FictionetEngineTcp.Groups.host_rows_Links
 public import FictionetEngineTcp.Groups.host_index_Index_link_path
 public import FictionetEngineTcp.Groups.host_rows_Links_unlinked
-public import FictionetEngineTcp.Groups.host_upper_Info
+public import FictionetEngineTcp.Groups.host_upper_Status
 public import FictionetEngineTcp.Groups.host_rows_Line
+public import FictionetEngineTcp.Groups.types_Mptcp_empty
 public import FictionetEngineTcp.Groups.host_rows_All_link
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -42,6 +44,7 @@ def host.rows.Row.new
   Result (host.rows.Row C H)
   := do
   let l ← host.rows.Links.unlinked H
+  let m ← types.Mptcp.empty
   ok
     {
       engine,
@@ -61,7 +64,10 @@ def host.rows.Row.new
       retired := false,
       told := host.rows.Told.Waiting,
       ready_told := 0#u64,
-      room_told := 0#u64
+      room_told := 0#u64,
+      mptcp_up := m,
+      mptcp_down := m,
+      cover := host.rows.Cover.Next
     }
 
 /-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, F, Clause3_Settings>}::insert]:

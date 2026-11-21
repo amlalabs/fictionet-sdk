@@ -11,6 +11,8 @@ public import FictionetEngineTcp.Groups.host_rows_Socket_same
 public import FictionetEngineTcp.Groups.host_rows_same_address
 public import FictionetEngineTcp.Groups.host_index_Index_bucket
 public import FictionetEngineTcp.Groups.host_index_Index_head
+public import FictionetEngineTcp.Groups.types_Mptcp
+public import FictionetEngineTcp.Groups.host_rows_Cover
 public import FictionetEngineTcp.Groups.host_rows_Told
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -69,6 +71,9 @@ structure host.rows.Row (C : Type _) (H : Type _) where
   told : host.rows.Told
   ready_told : Std.U64
   room_told : Std.U64
+  mptcp_up : types.Mptcp
+  mptcp_down : types.Mptcp
+  cover : host.rows.Cover
 
 /-- [fictionet_engine_tcp::host::index::{fictionet_engine_tcp::host::index::Index<H, X>}::find_pair]: loop 0:
     Source: 'engines/tcp/src/host/index.rs'

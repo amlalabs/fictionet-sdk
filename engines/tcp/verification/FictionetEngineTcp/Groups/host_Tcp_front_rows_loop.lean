@@ -12,12 +12,13 @@ public import FictionetEngineTcp.Groups.host_index_Index
 public import FictionetEngineTcp.Groups.host_rows_Key
 public import FictionetEngineTcp.Groups.host_rows_Links
 public import FictionetEngineTcp.Groups.types_CallError
-public import FictionetEngineTcp.Groups.host_upper_Info
+public import FictionetEngineTcp.Groups.host_upper_Status
 public import FictionetEngineTcp.Groups.host_IpOutput
 public import FictionetEngineTcp.Groups.host_Front
+public import FictionetEngineTcp.Groups.types_Mptcp_impl_octets
+public import FictionetEngineTcp.Groups.types_Mptcp_is_empty
 public import FictionetEngineTcp.Groups.host_Config
 public import FictionetEngineTcp.Groups.host_upper_Answer
-public import FictionetEngineTcp.Groups.host_upper_Status
 public import FictionetEngineTcp.Groups.host_upper_Fact
 public import FictionetEngineTcp.Groups.host_upper_KeepAlive
 public import FictionetEngineTcp.Groups.host_timers_Wheel
@@ -186,9 +187,16 @@ def host.Tcp.front_rows_loop
                 drops := a3,
                 refusals := a4
               } id
+          let b1 ←
+            host.carries coreconvertAsRefBSliceU8Inst row.mptcp_down 
+              row.cover request
+          let mptcp ←
+            if b1
+            then types.Mptcp.impl.octets row.mptcp_down
+            else ok (Array.to_slice (Std.Array.empty Std.U8))
           let (s, s1) ← ConnectionInst.ip_octets row.engine
           ok (some (host.Front.Send pair request diffserv receiver_limit (s,
-            s1)))
+            s1) mptcp))
       | host.rows.Key.Listen _ =>
         host.Tcp.front_rows_loop fictionet_coreendpointsIpInst
           fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst

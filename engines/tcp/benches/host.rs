@@ -48,7 +48,8 @@ use fictionet_engine_tcp::host::{
     SocketPair, Tcp, World,
 };
 use fictionet_engine_tcp::{
-    Arrival, Options, Payload, Route, SackBlock, Segment, SegmentIn, TcpConnection, ToIp, piece_of,
+    Arrival, Mptcp, Options, Payload, Route, SackBlock, Segment, SegmentIn, TcpConnection, ToIp,
+    piece_of,
 };
 use fictionet_interface_streams::{Call, Command as Many, Event as Told, Notice};
 use fictionet_proto_ip::ip::{Ipv4, PutIpv4, ReadIpv4};
@@ -325,6 +326,7 @@ fn wire_in_place(sent: Front<'_, Buf>) -> Option<IpInput<Buf>> {
                 return_route: None,
             },
             ip_options: Payload::empty(),
+            mptcp: Mptcp::empty(),
         },
     }))
 }
@@ -460,6 +462,7 @@ fn wire(sent: Output<Buf>) -> Option<IpInput<Buf>> {
                     return_route: None,
                 },
                 ip_options: Payload::empty(),
+                mptcp: Mptcp::empty(),
             },
         })),
         _ => None,
@@ -813,6 +816,7 @@ fn decode(packet: Packet) -> IpInput<Buf> {
                 return_route: None,
             },
             ip_options: Payload::empty(),
+            mptcp: Mptcp::empty(),
         },
     })
 }

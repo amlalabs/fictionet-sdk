@@ -4,7 +4,9 @@ public import Aeneas
 public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.host_rows_Told
 public import FictionetEngineTcp.Groups.host_rows_Links
-public import FictionetEngineTcp.Groups.host_upper_Info
+public import FictionetEngineTcp.Groups.host_upper_Status
+public import FictionetEngineTcp.Groups.types_Mptcp_is_empty
+public import FictionetEngineTcp.Groups.types_Mptcp_empty
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -50,24 +52,40 @@ def host.owes
   (row : host.rows.Row C H) (state : types.State) :
   Result (Bool × (host.rows.Row C H))
   := do
-  match row.told with
-  | host.rows.Told.Waiting =>
-    let b ← host.upper.opened state
-    if b
-    then ok (true, { row with told := host.rows.Told.Due })
-    else ok (false, row)
-  | host.rows.Told.Due => ok (true, row)
-  | host.rows.Told.Open =>
-    let ready ← ConnectionInst.ready_octets row.engine
-    let i ← if ready < row.ready_told
-              then ok ready
-              else ok row.ready_told
-    let room ← ConnectionInst.send_room row.engine
-    let i1 ← if room < row.room_told
-               then ok room
-               else ok row.room_told
-    ok ((ready > i) || (room > i1),
-      { row with ready_told := i, room_told := i1 })
-  | host.rows.Told.Closed => ok (false, row)
+  let row1 ← host.release ConnectionInst row state
+  let b ← types.Mptcp.is_empty row1.mptcp_up
+  let (told, b1) ←
+    match row1.told with
+    | host.rows.Told.Waiting => ok (host.rows.Told.Waiting, false)
+    | host.rows.Told.Due => ok (host.rows.Told.Due, false)
+    | host.rows.Told.Open => ok (host.rows.Told.Open, false)
+    | host.rows.Told.Closed => ok (host.rows.Told.Closed, true)
+  let (t, i, i1, b2) ←
+    match told with
+    | host.rows.Told.Waiting =>
+      do
+      let b3 ← host.upper.opened state
+      let t1 ← if b3
+                 then ok host.rows.Told.Due
+                 else ok row1.told
+      ok (t1, row1.ready_told, row1.room_told, b3)
+    | host.rows.Told.Due =>
+      ok (row1.told, row1.ready_told, row1.room_told, true)
+    | host.rows.Told.Open =>
+      do
+      let ready ← ConnectionInst.ready_octets row1.engine
+      let i2 ←
+        if ready < row1.ready_told
+        then ok ready
+        else ok row1.ready_told
+      let room ← ConnectionInst.send_room row1.engine
+      let i3 ← if room < row1.room_told
+                 then ok room
+                 else ok row1.room_told
+      ok (row1.told, i2, i3, (ready > i2) || (room > i3))
+    | host.rows.Told.Closed =>
+      ok (row1.told, row1.ready_told, row1.room_told, false)
+  ok (((¬ b) && (¬ b1)) || b2,
+    { row1 with told := t, ready_told := i, room_told := i1 })
 
 end fictionet_engine_tcp

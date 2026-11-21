@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineTcp.Groups.types_Threshold
+public import FictionetEngineTcp.Groups.types_Mptcp
 public import FictionetEngineTcp.Groups.types_Dscp
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -48,5 +49,6 @@ structure host.upper.SendParams where
   urgent : Bool
   push : Bool
   changes : host.upper.Changes
+  mptcp : types.Mptcp
 
 end fictionet_engine_tcp

@@ -39,6 +39,7 @@ public import FictionetProtoTcp.Groups.segment_put16
 public import FictionetProtoTcp.Groups.segment_put32
 public import FictionetProtoTcp.Groups.segment_options_len
 public import FictionetProtoTcp.Groups.segment_put_options_loop
+public import FictionetProtoTcp.Groups.segment_encode_with_loop
 public import FictionetProtoTcp.Groups.tcp_HEADER_LEN
 public import FictionetProtoTcp.Groups.tcp_MAX_OPTIONS
 public import FictionetProtoTcp.Groups.tcp_span_at

@@ -9,10 +9,13 @@ public import FictionetEngineTcp.Groups.types_Threshold
 public import FictionetEngineTcp.Groups.host_rows_Socket
 public import FictionetEngineTcp.Groups.host_index_Bucket
 public import FictionetEngineTcp.Groups.host_rows_Key
+public import FictionetEngineTcp.Groups.types_Mptcp
+public import FictionetEngineTcp.Groups.host_rows_Cover
 public import FictionetEngineTcp.Groups.host_rows_Links
 public import FictionetEngineTcp.Groups.types_Dscp
-public import FictionetEngineTcp.Groups.host_upper_Info
+public import FictionetEngineTcp.Groups.host_upper_Status
 public import FictionetEngineTcp.Groups.host_OpenError
+public import FictionetEngineTcp.Groups.types_Mptcp_is_empty
 public import FictionetEngineTcp.Groups.host_Read
 public import FictionetEngineTcp.Groups.host_upper_KeepAlive
 public import FictionetEngineTcp.Groups.host_rows_Line
@@ -48,6 +51,7 @@ structure host.upper.OpenOptions where
   changes : host.upper.Changes
   r2_syn : Option (Option types.Threshold)
   ttl : Option Std.U8
+  mptcp : types.Mptcp
 
 /-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, F, Clause3_Settings>}::choose]:
     Source: 'engines/tcp/src/host/mod.rs' -/
@@ -116,6 +120,39 @@ structure host.upper.Endpoint where
 def host.upper.Endpoint.listening
   (self : host.upper.Endpoint) : Result host.rows.Listening := do
   ok { address := self.address, port := self.port, remote := self.remote }
+
+/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, F, Clause3_Settings>}::syn_options]:
+    Source: 'engines/tcp/src/host/mod.rs' -/
+def host.Tcp.syn_options
+  {P : Type _} {R : Type _} {X : Type _} {H : Type _} {C : Type _} {B : Type _}
+  {F : Type _} {Clause3_Settings : Type _} (fictionet_coreendpointsIpInst :
+  fictionet_core.endpoints.Ip P) (fictionet_corepoolPoolRRowHInst :
+  fictionet_core.pool.Pool R (host.rows.Row C H) H) (coremarkerCopyInst :
+  core.marker.Copy H) (ConnectionInst : host.Connection C B F Clause3_Settings)
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (corecloneCloneInst : core.clone.Clone B) (coreconvertAsRefXSliceBucketInst :
+  core.convert.AsRef X (Slice (host.index.Bucket H)))
+  (coreconvertAsMutXSliceBucketInst : core.convert.AsMut X (Slice
+  (host.index.Bucket H))) (self : host.Tcp P R X H C B F Clause3_Settings)
+  (id : H) (options : host.upper.OpenOptions) :
+  Result (host.Tcp P R X H C B F Clause3_Settings)
+  := do
+  let b ← types.Mptcp.is_empty options.mptcp
+  if b
+  then ok self
+  else
+    let (o, get_mut_back) ←
+      fictionet_corepoolPoolRRowHInst.get_mut self.rows id
+    match o with
+    | none => let t := get_mut_back none
+              ok { self with rows := t }
+    | some row =>
+      let t :=
+        get_mut_back (some
+          { row with mptcp_down := options.mptcp, cover := host.rows.Cover.Syn
+          })
+      ok { self with rows := t }
 
 /-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, F, Clause3_Settings>}::listen]:
     Source: 'engines/tcp/src/host/mod.rs' -/
@@ -195,7 +232,13 @@ def host.Tcp.listen
             corecloneCloneInst coreconvertAsRefXSliceBucketInst
             coreconvertAsMutXSliceBucketInst self4 id now
             endpoint.options.changes.timeout_ms
-        ok (core.result.Result.Ok id, self5)
+        let self6 ←
+          host.Tcp.syn_options fictionet_coreendpointsIpInst
+            fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
+            coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+            corecloneCloneInst coreconvertAsRefXSliceBucketInst
+            coreconvertAsMutXSliceBucketInst self5 id endpoint.options
+        ok (core.result.Result.Ok id, self6)
       | core.result.Result.Err _ =>
         let self3 ←
           host.Tcp.refuse fictionet_coreendpointsIpInst
