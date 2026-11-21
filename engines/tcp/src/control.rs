@@ -495,6 +495,10 @@ pub struct Tcb {
     pub end_sent: bool,
     pub close_queued: bool,
     pub syn_retransmitted: bool,
+    /// How many segments with SYN the peer has sent this incarnation, up to
+    /// two: with two, its SYN or our SYN-ACK was lost (RFC 5681 section
+    /// 3.1, `TcpProtoSpec.synLost`).
+    pub peer_syns: u64,
     pub send_scale: u8,
     pub receive_scale: u8,
     pub iss: u64,

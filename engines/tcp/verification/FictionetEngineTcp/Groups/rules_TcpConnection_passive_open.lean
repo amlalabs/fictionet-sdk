@@ -54,7 +54,13 @@ def rules.TcpConnection.passive_open
           self
             with
             tcb :=
-              { self.tcb with state := types.State.Listen, passive := true }
+              {
+                self.tcb
+                  with
+                  state := types.State.Listen,
+                  passive := true,
+                  peer_syns := 0#u64
+              }
         } types.Notice.Ok
     ok (false, self1)
   else

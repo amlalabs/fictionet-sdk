@@ -59,6 +59,7 @@ def rules.TcpConnection.return_to_listen
         self.tcb
           with
           state := types.State.Listen,
+          peer_syns := 0#u64,
           rcv_up := none,
           held_fin := none,
           fin_seq := none,

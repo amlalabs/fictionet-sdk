@@ -61,6 +61,7 @@ structure control.Tcb where
   end_sent : Bool
   close_queued : Bool
   syn_retransmitted : Bool
+  peer_syns : Std.U64
   send_scale : Std.U8
   receive_scale : Std.U8
   iss : Std.U64

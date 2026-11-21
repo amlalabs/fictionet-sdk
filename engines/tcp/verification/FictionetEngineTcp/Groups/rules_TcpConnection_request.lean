@@ -70,7 +70,8 @@ def rules.TcpConnection.request
     then
       let «at» ← control.later self.tcb.now wait
       let t ←
-        control.Tcb.set_deadline { self.tcb with state := types.State.Pending }
+        control.Tcb.set_deadline
+          { self.tcb with state := types.State.Pending, peer_syns := 1#u64 }
           control.PENDING (some «at»)
       let self1 ←
         rules.TcpConnection.tell coreconvertAsRefBSliceU8Inst

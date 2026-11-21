@@ -395,6 +395,7 @@ fn initial_tcb(c: &Config, rtt_config: TcpConfig) -> Tcb {
         end_sent: false,
         close_queued: false,
         syn_retransmitted: false,
+        peer_syns: 0,
         send_scale: 0,
         receive_scale: 0,
         iss: 0,
