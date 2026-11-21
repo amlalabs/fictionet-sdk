@@ -2,9 +2,9 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.endpoints_Advice
-public import FictionetEngineTcp.Groups.types_Route
-public import FictionetEngineTcp.Groups.host_Socket
 public import FictionetEngineTcp.Groups.types_SackBlock
+public import FictionetEngineTcp.Groups.host_Socket
+public import FictionetEngineTcp.Groups.host_IpOutput
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -22,40 +22,6 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::types::Outgoing]
-    Source: 'engines/tcp/src/types.rs'
-    Visibility: public -/
-structure types.Outgoing (B : Type _) where
-  segment : types.Segment B
-  diffserv : Std.U8
-  ttl : Std.U8
-  source_route : Option types.Route
-  ecn : Std.U8
-  path_mtu_limit : Std.U32
-
-/-- [fictionet_engine_tcp::types::IpOutput]
-    Source: 'engines/tcp/src/types.rs'
-    Visibility: public -/
-@[discriminant isize]
-inductive types.IpOutput (B : Type _) where
-| Send : types.Outgoing B → types.IpOutput B
-| NegativeAdvice : types.IpOutput B
-| DiscoverPath : types.IpOutput B
-| PathAck : Std.U32 → types.IpOutput B
-
-/-- [fictionet_engine_tcp::host::IpOutput]
-    Source: 'engines/tcp/src/host/mod.rs'
-    Visibility: public -/
-@[discriminant isize]
-inductive host.IpOutput (B : Type _) where
-| Send :
-  host.SocketPair →
-  types.IpOutput B →
-  Std.U8 →
-  Std.U32 →
-  host.IpOutput B
-| Advise : fictionet_core.endpoints.Advice → host.IpOutput B
-
 /-- [fictionet_engine_tcp::host::Front]
     Source: 'engines/tcp/src/host/mod.rs'
     Visibility: public -/

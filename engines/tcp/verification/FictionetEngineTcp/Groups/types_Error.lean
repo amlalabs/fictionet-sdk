@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.byte_stream_octets_Short
-public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.types_IcmpError
+public import FictionetEngineTcp.Groups.types_State
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

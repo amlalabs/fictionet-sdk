@@ -6,11 +6,12 @@ public import FictionetCore.Groups.queue_Queue_get
 public import FictionetCore.Groups.queue_Queue_impl_len
 public import FictionetCore.Groups.queue_Queue_is_empty
 public import FictionetCore.Groups.table_Table
+public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.host_Memory
 public import FictionetEngineTcp.Groups.host_World
 public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.host_Keyed_Insts_Fictionet_engine_tcpTypesServices_iss
-public import FictionetEngineTcp.Groups.types_Outgoing
+public import FictionetEngineTcp.Groups.host_Front
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.TcpConnection_peer_mss
 public import FictionetEngineTcp.Groups.host_Tcp_front_report

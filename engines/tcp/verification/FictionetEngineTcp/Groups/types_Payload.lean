@@ -2,6 +2,8 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.piece_Piece
+public import FictionetProtoTcp.Groups.segment_Header
+public import FictionetEngineTcp.Groups.types_Route
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -24,5 +26,23 @@ namespace fictionet_engine_tcp
     Visibility: public -/
 structure types.Payload (B : Type _) where
   range : Option (fictionet_core.piece.Piece B)
+
+/-- [fictionet_engine_tcp::codec::ToIp]
+    Source: 'engines/tcp/src/codec.rs'
+    Visibility: public -/
+@[discriminant isize]
+inductive codec.ToIp (B : Type _) where
+| Segment :
+  fictionet_proto_tcp.segment.Header →
+  types.Payload B →
+  Std.U8 →
+  Std.U8 →
+  Option types.Route →
+  Std.U8 →
+  Std.U32 →
+  codec.ToIp B
+| NegativeAdvice : codec.ToIp B
+| DiscoverPath : codec.ToIp B
+| PathAck : Std.U32 → codec.ToIp B
 
 end fictionet_engine_tcp

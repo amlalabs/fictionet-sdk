@@ -15,7 +15,7 @@ public import FictionetEngineTcp.Groups.host_Keyed
 public import FictionetEngineTcp.Groups.Config
 public import FictionetEngineTcp.Groups.types_Command
 public import FictionetEngineTcp.Groups.host_CallError
-public import FictionetEngineTcp.Groups.types_Outgoing
+public import FictionetEngineTcp.Groups.host_IpOutput
 public import FictionetEngineTcp.Groups.host_Config
 public import FictionetEngineTcp.Groups.host_Listener
 public import FictionetEngineTcp.Groups.host_Row
