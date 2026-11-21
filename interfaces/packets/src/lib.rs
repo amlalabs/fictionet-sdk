@@ -1,0 +1,132 @@
+#![no_std]
+#![allow(
+    clippy::expl_impl_clone_on_copy,
+    reason = "A derived clone of a type with an Option field calls Option's clone, which Aeneas leaves as an axiom."
+)]
+
+//! Packets with link facts: what crosses between the link and IP.
+//!
+//! Each type is one of the shared records in
+//! `core/verification/address-spec/StackBoundary.lean`, field for field, the
+//! records `rfc/link` and `rfc/ip` state their rules over. Octets are a
+//! buffer `B`. An address is core's [`Address`], which carries its family,
+//! so the records' `ipv6` flag is the family of their addresses.
+//!
+//! Up, from the link: a received IP packet with how its frame was addressed,
+//! or a report that a transmission failed ([`IpInput`]). Down, from IP: an
+//! IPv4 datagram with the next hop IP chose ([`Frame`]), an IPv4 resolution
+//! request ([`Packet4`]), and an IPv6 link request ([`Packet6`]).
+
+pub use fictionet_core::net::Address;
+
+/// How a received frame was addressed, `StackBoundary.LinkCast`: "The
+/// classification of the packet's destination physical address as a Link Layer
+/// unicast, broadcast, or multicast" (RFC 1812 section 3.2).
+///
+/// The link's own codec classifies it.
+#[derive(Clone, Copy, Debug)]
+pub enum LinkCast {
+    /// `unicast`: to an individual address.
+    Unicast,
+    /// `multicast`: to a group address other than broadcast.
+    Multicast,
+    /// `broadcast`: to the broadcast address.
+    Broadcast,
+}
+
+/// A transmission failed through this resolved hop,
+/// `StackBoundary.LinkFailure`: the report that a next hop could not be
+/// resolved (RFC 1122 2.3.2.1, RFC 4861 7.3.3).
+///
+/// The route cache may have changed since the packet was queued.
+#[derive(Clone, Copy, Debug)]
+pub struct LinkFailure {
+    /// `source`: the failed packet's source.
+    pub source: Address,
+    /// `destination`: the failed packet's destination.
+    pub destination: Address,
+    /// `tos`: the failed packet's type of service.
+    pub tos: u8,
+    /// `nextHop`: the hop it was sent through.
+    pub next_hop: Address,
+}
+
+/// A packet or failure the link hands up, `StackBoundary.IpInput`.
+///
+/// "The packet receive interface between the IP layer and the link layer MUST
+/// include a flag to indicate whether the incoming packet was addressed to a
+/// link-layer broadcast address" (RFC 1122 2.4). IPv4 keeps the full
+/// classification, since a router must tell link multicast from link broadcast
+/// and unicast (RFC 1812 section 4.3.2.7). IPv6 treats link multicast and link
+/// broadcast alike (RFC 4443 section 2.4 (e.4) and (e.5)), so one group flag is
+/// enough.
+#[derive(Clone, Copy, Debug)]
+pub enum IpInput<B> {
+    /// `ipv4`: the frame's data, of `EtherType` 0x0800 (RFC 894).
+    Ipv4 {
+        /// `bytes`: the IPv4 datagram, with any link pad.
+        bytes: B,
+        /// `link`: how its frame was addressed.
+        link: LinkCast,
+    },
+    /// `ipv6`: the frame's data, of `EtherType` 0x86DD (RFC 2464 section 3).
+    Ipv6 {
+        /// `bytes`: the IPv6 packet, with any link pad.
+        bytes: B,
+        /// `multicast`: its frame was addressed to a group address,
+        /// broadcast included.
+        multicast: bool,
+    },
+    /// `failure`: a transmission failed.
+    Failure(LinkFailure),
+}
+
+/// A complete encoded IP datagram and the next hop IP chose for it,
+/// `StackBoundary.Frame`: what IP sends through the link (RFC 826, Packet
+/// Generation; RFC 1122 2.3.2.2).
+#[derive(Clone, Copy, Debug)]
+pub struct Frame<B> {
+    /// `nextHop`: the hop IP chose.
+    pub next_hop: Address,
+    /// `bytes`: the datagram.
+    pub bytes: B,
+}
+
+/// An IPv4 resolution request, `StackBoundary.Packet4`.
+///
+/// The destination is the chosen on-link hop; the remote destination stays in
+/// the packet's bytes. Addresses are IPv4 addresses as the number their octets
+/// spell big-endian (RFC 791 3.1).
+#[derive(Clone, Copy, Debug)]
+pub struct Packet4<B> {
+    /// `source`: the packet's source.
+    pub source: u32,
+    /// `destination`: the on-link hop.
+    pub destination: u32,
+    /// `bytes`: the packet.
+    pub bytes: B,
+}
+
+/// An IPv6 link request, `StackBoundary.Packet6`, with data or control
+/// content of the link's own (RFC 4861 5.2).
+#[derive(Copy, Debug)]
+pub struct Packet6<A, C> {
+    /// `source`: the packet's source.
+    pub source: A,
+    /// `destination`: the packet's destination.
+    pub destination: A,
+    /// `content`: what the packet carries.
+    pub content: C,
+    /// `nextHop`: a hop the upper layer chose; `None` lets the link choose
+    /// for the sends it owns.
+    pub next_hop: Option<A>,
+}
+
+// Clones written out as copies: a derived clone would call `Option`'s clone,
+// which Aeneas's library leaves as an axiom.
+
+impl<A: Copy, C: Copy> Clone for Packet6<A, C> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}

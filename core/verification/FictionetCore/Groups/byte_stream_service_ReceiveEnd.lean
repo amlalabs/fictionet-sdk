@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.byte_stream_octets_Short
 public import FictionetCore.Groups.queue_Queue_is_empty
-public import FictionetCore.Groups.byte_stream_buffers_Buffers_pop
+public import FictionetCore.Groups.queue_Queue_pop
 public import FictionetCore.Groups.byte_stream_service_Failure
 public import FictionetCore.Groups.byte_stream_pipe_Ends_choose
 @[expose] public section

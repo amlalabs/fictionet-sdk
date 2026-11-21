@@ -903,17 +903,12 @@ RECV_ICMP() calls described in Section 3.4." RECV_ICMP is `IcmpAllowed`.
 RFC 1122 3.4: "ADVISE_DELIVPROB(sense, local, remote, TOS) Here the parameter
 sense is a 1-bit flag indicating whether positive or negative advice is
 being given". -/
-inductive Query where
-  | srcAddr (remote : Address) (tos : UInt8)
-  | maxSizes (localAddress remote : Address) (tos : UInt8)
-  | advise (positive : Bool) (localAddress remote : Address) (tos : UInt8)
+abbrev Query := StackBoundary.Query Address
 
 /-- UDP's answer: GET_SRCADDR's result, GET_MAXSIZES's MMS_R and MMS_S, and
-the advice as UDP passes it to IP. -/
-inductive Reply where
-  | srcAddr (localAddress : Option Address)
-  | maxSizes (receive send : Nat)
-  | advise (positive : Bool) (localAddress remote : Address) (tos : UInt8)
+the advice as UDP passes it to IP: the shared boundary record
+`StackBoundary.Reply`. -/
+abbrev Reply := StackBoundary.Reply Address
 
 /-- Each call gives IP's answer, and advice goes to IP as the application
 gave it: the application has "the full services of the IP/transport

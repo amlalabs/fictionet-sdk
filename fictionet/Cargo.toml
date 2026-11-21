@@ -17,6 +17,7 @@ workspace = true
 fictionet-core = { path = "../core" }
 fictionet-codec = { path = "../codec" }
 fictionet-crypto = { path = "../crypto" }
+fictionet-packets = { path = "../packets" }
 fictionet-engines = { path = "../engines" }
 fictionet-simd = { path = "../simd" }
 fictionet-proto-asn1 = { path = "../protocols/asn1" }
