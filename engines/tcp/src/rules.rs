@@ -1662,10 +1662,15 @@ impl<
         }
     }
 
-    /// A spent connection (`spent`) resets itself in the manner of ABORT,
-    /// rfc/tcp's `CloseCause.abort`: "The user's ABORT (§3.10.5), or the
-    /// stack resetting the connection itself (MUST-7, SHLD-3), in the
-    /// manner of ABORT". RFC 9293 section 3.10.5, ABORT, in SYN-RECEIVED,
+    /// A spent connection (`spent`) has used up the words that hold its
+    /// state, so this implementation's resource management reclaims it:
+    /// rfc/tcp's `Entry.reclaimed`, an abort cause `AbortCloseOk` accepts.
+    /// RFC 9293 section 5: "system resource management concerns allow
+    /// connection resources to be reclaimed"; RFC 6429 section 1: resource
+    /// management "may request that connections be aborted ... The TCP
+    /// implementation needs to, of course, comply by aborting such
+    /// connections". It is carried out as an ABORT (`AbortCallOk`): RFC
+    /// 9293 section 3.10.5, ABORT, in SYN-RECEIVED,
     /// ESTABLISHED, FIN-WAIT-1, FIN-WAIT-2 and CLOSE-WAIT:
     ///
     /// > Send a reset segment:

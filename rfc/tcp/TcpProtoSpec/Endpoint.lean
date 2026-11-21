@@ -52,7 +52,7 @@ Each rule quotes the RFC text it states.
 | 9293 §3.10.4 | CLOSE in LISTEN or SYN-SENT deletes the connection; queued SENDs get "error: closing" | `CloseCallOk` |
 | 9293 §§3.9.1.1 (MUST-46), 3.10.1 to 3.10.6 | When a call is answered with an error and not serviced | `RefusedOk`, `OpenOk` |
 | 9293 §§3.9.1.6, 3.10.5 | ABORT: the RST, nothing else, then deletion | `AbortCallOk`, `EndpointFinished` |
-| 9293 §§3.1 (MUST-7), 3.6 (SHLD-3), 3.9.2.2 (SHLD-26), 3.10.5 | An abort deletion has one of the causes the RFC gives | `AbortCloseOk` |
+| 9293 §§3.1 (MUST-7), 3.6 (SHLD-3), 3.8.6.1, 3.9.2.2 (SHLD-26), 3.10.5; 6429 §§1, 4 | An abort deletion has one of the causes the RFC gives, resource management's included | `AbortCloseOk` |
 | 9293 §3.10.8 | On expiry of the retransmission timer, send SND.UNA again | `RetransmittedOnExpiry`, `EndpointFinished` |
 | 9293 §3.10.8; 6298 §5 | On an endless run, an outstanding SND.UNA is sent again unless acknowledged first | `RetransmittedInRun` |
 | 9293 §§3.10.1, 3.10.4, 3.10.5 | On an endless run, the application's ABORT ends the connection, its CLOSE sends the FIN or ends it, its active OPEN sends the SYN | `CallsCarriedOutInRun` |
@@ -585,7 +585,10 @@ deriving DecidableEq, Repr
   entry.
 * `refused t c e`: TCP answered the application's call `c` with the error
   `e` and did not service it (§3.10, `RefusedOk`). A refused call is not a
-  `user` entry: it adds nothing to what the application gave. -/
+  `user` entry: it adds nothing to what the application gave.
+* `reclaimed t`: resource management asked that the connection be aborted
+  to reclaim its resources (§3.8.6.1, RFC 6429 §§1, 4; `AbortCloseOk`),
+  and TCP aborts it in the manner of ABORT (`Entry.abortCall`). -/
 inductive Entry (Message : Type) where
   | wire (e : Event)
   | sent (x : Tx) (m : SendMore)
@@ -604,6 +607,7 @@ inductive Entry (Message : Type) where
   | memoryLost (t : Nat)
   | optionReset (t : Nat) (bytes : Bytes) (e : DecodeError)
   | refused (t : Nat) (c : UserCall) (e : CallError)
+  | reclaimed (t : Nat)
 
 variable {Message : Type}
 
@@ -613,7 +617,7 @@ def Entry.time : Entry Message → Nat
   | .received x _ => x.t
   | .user t _ | .report t _ | .rtt t _ | .rttCleared t | .timerExpired t
   | .negativeAdvice t | .sourceSelected t _ | .congestion t _ | .icmp t _ | .memoryLost t => t
-  | .interfaceMtus t _ | .lossDetected t _ | .optionReset t _ _ | .refused t _ _ => t
+  | .interfaceMtus t _ | .lossDetected t _ | .optionReset t _ _ | .refused t _ _ | .reclaimed t => t
 
 /-- The protocol log entry, if this is one. -/
 def Entry.event? : Entry Message → Option Event
@@ -2907,9 +2911,13 @@ def CloseCallOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
   TCP peer of the connection.
 -/
 
-/-- The application's ABORT call. -/
+/-- The application's ABORT call, or resource management's request that the
+connection be aborted (`Entry.reclaimed`), which TCP carries out as an
+ABORT (RFC 6429 §1: "The TCP implementation needs to, of course, comply by
+aborting such connections"). -/
 def Entry.abortCall : Entry Message → Bool
   | .user _ .abort => true
+  | .reclaimed _ => true
   | _ => false
 
 /-- RFC 9293 §3.10.5 (quoted at `TcpProtoSpec.abortMayRst`): on ABORT, in
@@ -3017,6 +3025,43 @@ def ReceiveDataOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
      abort the connection (SHLD-26).
 -/
 
+/- RFC 9293 §3.8.6.1, verbatim:
+
+   A TCP implementation MAY keep its offered receive window closed
+   indefinitely (MAY-8).  As long as the receiving TCP peer continues to
+   send acknowledgments in response to the probe segments, the sending
+   TCP peer MUST allow the connection to stay open (MUST-37).  This
+   enables TCP to function in scenarios such as the "printer ran out of
+   paper" situation described in Section 4.2.2.17 of [19].  The behavior
+   is subject to the implementation's resource management concerns, as
+   noted in [41].
+
+   RFC 9293 §5 (Changes from RFC 793), verbatim:
+
+   A note based on RFC 6429 was added to explicitly clarify that system
+   resource management concerns allow connection resources to be
+   reclaimed.  RFC 6429 is obsoleted in the sense that the clarification
+   it describes has been reflected within this base TCP specification.
+
+   RFC 6429 §1 ([41]), verbatim:
+
+   This guidance is not intended to preclude resource management by the
+   operating system or application, which may request that connections
+   be aborted regardless of whether or not they are in the persist
+   condition.  The TCP implementation needs to, of course, comply by
+   aborting such connections.
+
+   RFC 6429 §4, verbatim:
+
+   As stated in [RFC1122], a TCP implementation MUST NOT close a
+   connection merely because it seems to be stuck in the ZWP or persist
+   condition.  Though unstated in RFC 1122, but implicit for system
+   robustness, a TCP implementation needs to allow connections in the
+   ZWP or persist condition to be closed or aborted by their
+   applications or other resource management routines in the operating
+   system.
+-/
+
 /-- The connection is deleted for an abort (`CloseCause.abort`) only for one
 of the reasons the RFC gives, as `TimeoutCloseOk` is for a timeout.
 
@@ -3031,7 +3076,15 @@ of the reasons the RFC gives, as `TimeoutCloseOk` is for a timeout.
   a CLOSE call while received data is still pending in the TCP connection,
   or if new data is received after CLOSE is called, its TCP implementation
   SHOULD send a RST"): after a CLOSE, the peer's data taken by the deletion
-  is more than RECEIVE had returned before the CLOSE. -/
+  is more than RECEIVE had returned before the CLOSE.
+* Resource management's request that the connection be aborted
+  (`Entry.reclaimed`): "system resource management concerns allow
+  connection resources to be reclaimed" (§5, the note on RFC 6429; §3.8.6.1
+  "The behavior is subject to the implementation's resource management
+  concerns"); RFC 6429 §1, resource management "may request that
+  connections be aborted ... The TCP implementation needs to, of course,
+  comply by aborting such connections". The request is carried out as an
+  ABORT (`AbortCallOk`, `CallsCarriedOutInRun`, `EndpointFinished`). -/
 def AbortCloseOk (net : Network) (a : Agreed) (tr : List (Entry Message)) : Prop :=
   ∀ i t, tr[i]? = some (.wire (.closed t .abort)) →
     (∃ j < i, ∃ t', tr[j]? = some (.user t' .abort)) ∨
@@ -3042,7 +3095,8 @@ def AbortCloseOk (net : Network) (a : Agreed) (tr : List (Entry Message)) : Prop
         r.seg.header.dstPort = (parseHeader bs).dstPort)) ∨
     (∃ j < i, ∃ t' e, tr[j]? = some (.icmp t' e) ∧ e.hard = true) ∨
     (∃ j < i, ∃ t', tr[j]? = some (.user t' .close) ∧
-      (receivedStream (tr.take j)).length < rcvdData a (proj (tr.take i)))
+      (receivedStream (tr.take j)).length < rcvdData a (proj (tr.take i))) ∨
+    (∃ j < i, ∃ t', tr[j]? = some (.reclaimed t'))
 
 /- RFC 9293 §3.9.1.1, verbatim:
 

@@ -2990,7 +2990,9 @@ def Rx.taken (r : Rx) : Bool := r.d.verdict == .accept && r.d.action == .process
 §3.10.7.4, §3.10.8). -/
 inductive CloseCause where
   /-- The user's ABORT (§3.10.5), or the stack resetting the connection
-  itself (MUST-7, SHLD-3), in the manner of ABORT. -/
+  itself (MUST-7, SHLD-3, SHLD-26, or for resource management, §3.8.6.1),
+  in the manner of ABORT (the endpoint rule `AbortCloseOk` lists the
+  causes). -/
   | abort
   /-- The user timeout or the retransmission limit (§3.8.3, §3.10.8). -/
   | timeout
