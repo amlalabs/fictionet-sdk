@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Time
-public import FictionetCore.Groups.endpoints_Ip
 public import FictionetInterfaceStreams.Groups.Command
 public import FictionetInterfaceStreams.Groups.Event
 public import FictionetEngineTcp.Groups.Hold
@@ -10,7 +9,7 @@ public import FictionetEngineTcp.Groups.types_SendParams
 public import FictionetEngineTcp.Groups.types_KeepAlive
 public import FictionetEngineTcp.Groups.host_rows_Line
 public import FictionetEngineTcp.Groups.host_Tcp_syn_options
-public import FictionetEngineTcp.Groups.host_Tcp_listened
+public import FictionetEngineTcp.Groups.host_Tcp_refused
 public import FictionetEngineTcp.Groups.host_Tcp_slot_waits
 public import FictionetEngineTcp.Groups.host_Tcp_status_now
 @[expose] public section
@@ -30,59 +29,36 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, M, Clause1_Handle, Clause1_Rows, Clause1_Buckets, Clause1_Spare, Clause1_Clause0_Packet, Clause1_Clause0_Packets, Clause1_Clause0_Buffer, Clause1_Clause0_Bitmap, Clause1_Clause0_Sent, Clause1_Clause0_Ip, Clause1_Clause0_User, Clause1_Clause0_Deferred>}::command]:
+/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<M, Clause0_Handle, Clause0_Rows, Clause0_Buckets, Clause0_Spare, Clause0_Clause0_Packet, Clause0_Clause0_Packets, Clause0_Clause0_Buffer, Clause0_Clause0_Bitmap, Clause0_Clause0_Sent, Clause0_Clause0_User>}::command]:
     Source: 'engines/tcp/src/host/mod.rs' -/
 def host.Tcp.command
-  {P : Type _} {M : Type _} {Clause1_Handle : Type _} {Clause1_Rows : Type _}
-  {Clause1_Buckets : Type _} {Clause1_Spare : Type _} {Clause1_Clause0_Packet :
-  Type _} {Clause1_Clause0_Packets : Type _} {Clause1_Clause0_Buffer : Type _}
-  {Clause1_Clause0_Bitmap : Type _} {Clause1_Clause0_Sent : Type _}
-  {Clause1_Clause0_Ip : Type _} {Clause1_Clause0_User : Type _}
-  {Clause1_Clause0_Deferred : Type _} (fictionet_coreendpointsIpInst :
-  fictionet_core.endpoints.Ip P) (MemoryInst : host.Memory M Clause1_Handle
-  Clause1_Rows Clause1_Buckets Clause1_Spare Clause1_Clause0_Packet
-  Clause1_Clause0_Packets Clause1_Clause0_Buffer Clause1_Clause0_Bitmap
-  Clause1_Clause0_Sent Clause1_Clause0_Ip Clause1_Clause0_User
-  Clause1_Clause0_Deferred)
-  (self : host.Tcp P M Clause1_Handle Clause1_Rows Clause1_Buckets
-  Clause1_Spare Clause1_Clause0_Packet Clause1_Clause0_Packets
-  Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent
-  Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred)
+  {M : Type _} {Clause0_Handle : Type _} {Clause0_Rows : Type _}
+  {Clause0_Buckets : Type _} {Clause0_Spare : Type _} {Clause0_Clause0_Packet :
+  Type _} {Clause0_Clause0_Packets : Type _} {Clause0_Clause0_Buffer : Type _}
+  {Clause0_Clause0_Bitmap : Type _} {Clause0_Clause0_Sent : Type _}
+  {Clause0_Clause0_User : Type _} (MemoryInst : host.Memory M Clause0_Handle
+  Clause0_Rows Clause0_Buckets Clause0_Spare Clause0_Clause0_Packet
+  Clause0_Clause0_Packets Clause0_Clause0_Buffer Clause0_Clause0_Bitmap
+  Clause0_Clause0_Sent Clause0_Clause0_User)
+  (self : host.Tcp M Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
+  Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
+  Clause0_Clause0_Bitmap Clause0_Clause0_Sent Clause0_Clause0_User)
   (now : fictionet_core.Time)
-  (command : fictionet_interface_streams.Command Clause1_Handle types.Endpoint
-  Clause1_Clause0_Buffer Clause1_Clause0_Packet types.SendParams types.Changes)
+  (command : fictionet_interface_streams.Command Clause0_Handle types.Endpoint
+  Clause0_Clause0_Buffer Clause0_Clause0_Packet types.SendParams types.Changes)
   :
-  Result (host.Tcp P M Clause1_Handle Clause1_Rows Clause1_Buckets
-    Clause1_Spare Clause1_Clause0_Packet Clause1_Clause0_Packets
-    Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent
-    Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred)
+  Result (host.Tcp M Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
+    Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
+    Clause0_Clause0_Bitmap Clause0_Clause0_Sent Clause0_Clause0_User)
   := do
   match command with
   | fictionet_interface_streams.Command.Open endpoint receive send =>
-    let (r, self1) ←
-      host.Tcp.open fictionet_coreendpointsIpInst MemoryInst self now endpoint
-        receive send
-    match r with
-    | core.result.Result.Ok slot =>
-      ok
-        {
-          self1
-            with
-            answer := (some (fictionet_interface_streams.Event.Named slot))
-        }
-    | core.result.Result.Err p =>
-      let (receive1, send1) := p
-      ok
-        {
-          self1
-            with
-            answer :=
-              (some (fictionet_interface_streams.Event.Refused receive1 send1))
-        }
+    let (answer, self1) ←
+      host.Tcp.open MemoryInst self now endpoint receive send
+    ok { self1 with answer := (some answer) }
   | fictionet_interface_streams.Command.Listen endpoint receive send =>
     let (r, self1) ←
-      host.Tcp.listen fictionet_coreendpointsIpInst MemoryInst self now
-        endpoint receive send
+      host.Tcp.listen MemoryInst self now endpoint receive send
     match r with
     | core.result.Result.Ok slot =>
       ok
@@ -101,12 +77,12 @@ def host.Tcp.command
               (some (fictionet_interface_streams.Event.Refused receive1 send1))
         }
   | fictionet_interface_streams.Command.Stream slot call =>
-    host.Tcp.on_slot fictionet_coreendpointsIpInst MemoryInst self now slot
+    host.Tcp.on_slot MemoryInst self now slot
       (fictionet_interface_streams.Command.Stream () call)
   | fictionet_interface_streams.Command.Status slot =>
-    host.Tcp.status fictionet_coreendpointsIpInst MemoryInst self now slot
+    host.Tcp.status MemoryInst self now slot
   | fictionet_interface_streams.Command.Set slot settings =>
-    host.Tcp.on_slot fictionet_coreendpointsIpInst MemoryInst self now slot
+    host.Tcp.on_slot MemoryInst self now slot
       (fictionet_interface_streams.Command.Set () settings)
 
 end fictionet_engine_tcp

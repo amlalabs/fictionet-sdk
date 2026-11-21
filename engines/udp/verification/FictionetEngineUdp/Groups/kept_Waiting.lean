@@ -63,10 +63,9 @@ def kept.Waiting.EMPTY : kept.Waiting :=
 /-- Trait declaration: [fictionet_engine_udp::memory::Memory]
     Source: 'engines/udp/src/memory.rs'
     Visibility: public -/
-structure memory.Memory (Self : Type _) (Self_Ip : Type _) (Self_Link : Type _)
-  (Self_Packet : Type _) (Self_Rows : Type _) (Self_Entries : Type _)
-  (Self_Reports : Type _) (Self_Sends : Type _) (Self_Index : Type _)
-  (Self_Packets : Type _) where
+structure memory.Memory (Self : Type _) (Self_Ip : Type _) (Self_Packet :
+  Type _) (Self_Rows : Type _) (Self_Entries : Type _) (Self_Reports : Type _)
+  (Self_Sends : Type _) (Self_Index : Type _) (Self_Packets : Type _) where
   fictionet_coreendpointsIpInst : fictionet_core.endpoints.Ip Self_Ip
   fictionet_corepoolPacketInst : fictionet_core.pool.Packet Self_Packet
   fictionet_corepoolPoolSelf_RowsRowIdInst : fictionet_core.pool.Pool Self_Rows

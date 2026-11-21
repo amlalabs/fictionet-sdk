@@ -25,17 +25,16 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_udp
-/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<M, Clause0_Ip, Clause0_Link, Clause0_Packet, Clause0_Rows, Clause0_Entries, Clause0_Reports, Clause0_Sends, Clause0_Index, Clause0_Packets>}::choose_source]:
+/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<M, Clause0_Ip, Clause0_Packet, Clause0_Rows, Clause0_Entries, Clause0_Reports, Clause0_Sends, Clause0_Index, Clause0_Packets>}::choose_source]:
     Source: 'engines/udp/src/lib.rs' -/
 def Udp.choose_source
-  {M : Type _} {Clause0_Ip : Type _} {Clause0_Link : Type _} {Clause0_Packet :
-  Type _} {Clause0_Rows : Type _} {Clause0_Entries : Type _} {Clause0_Reports :
-  Type _} {Clause0_Sends : Type _} {Clause0_Index : Type _} {Clause0_Packets :
-  Type _} (memoryMemoryInst : memory.Memory M Clause0_Ip Clause0_Link
-  Clause0_Packet Clause0_Rows Clause0_Entries Clause0_Reports Clause0_Sends
-  Clause0_Index Clause0_Packets)
-  (self : Udp M Clause0_Ip Clause0_Link Clause0_Packet Clause0_Rows
+  {M : Type _} {Clause0_Ip : Type _} {Clause0_Packet : Type _} {Clause0_Rows :
+  Type _} {Clause0_Entries : Type _} {Clause0_Reports : Type _} {Clause0_Sends
+  : Type _} {Clause0_Index : Type _} {Clause0_Packets : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Ip Clause0_Packet Clause0_Rows
   Clause0_Entries Clause0_Reports Clause0_Sends Clause0_Index Clause0_Packets)
+  (self : Udp M Clause0_Ip Clause0_Packet Clause0_Rows Clause0_Entries
+  Clause0_Reports Clause0_Sends Clause0_Index Clause0_Packets)
   (req : fictionet_interface_datagrams_with_ports.SendRequest Clause0_Packet) :
   Result (core.result.Result fictionet_core.addresses.Address
     fictionet_interface_datagrams_with_ports.SendRefusal)

@@ -35,18 +35,29 @@ def host.timers.Wheel.mark
   let level ← list / host.timers.WIDTH
   let i ← list % host.timers.WIDTH
   let bit ← 1#u64 <<< i
-  if occupied
+  let a ←
+    if occupied
+    then
+      do
+      let i1 ← Array.index_usize self.occupied level
+      let i2 ← lift (i1 ||| bit)
+      Array.update self.occupied level i2
+    else
+      do
+      let i1 ← lift (~~~ bit)
+      let i2 ← Array.index_usize self.occupied level
+      let i3 ← lift (i2 &&& i1)
+      Array.update self.occupied level i3
+  let mask ← 1#u64 <<< level
+  let i1 ← Array.index_usize a level
+  if i1 = 0#u64
   then
-    let i1 ← Array.index_usize self.occupied level
-    let i2 ← lift (i1 ||| bit)
-    let a ← Array.update self.occupied level i2
-    ok { self with occupied := a }
+    let i2 ← lift (~~~ mask)
+    let i3 ← lift (self.levels &&& i2)
+    ok { self with occupied := a, levels := i3 }
   else
-    let i1 ← lift (~~~ bit)
-    let i2 ← Array.index_usize self.occupied level
-    let i3 ← lift (i2 &&& i1)
-    let a ← Array.update self.occupied level i3
-    ok { self with occupied := a }
+    let i2 ← lift (self.levels ||| mask)
+    ok { self with occupied := a, levels := i2 }
 
 /-- [fictionet_engine_tcp::host::timers::{fictionet_engine_tcp::host::timers::Wheel<H>}::disarm]:
     Source: 'engines/tcp/src/host/timers.rs'

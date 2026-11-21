@@ -39,18 +39,17 @@ def overlaps
     | none => ok true
     | some other => fictionet_core.endpoints.Address.same one other
 
-/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<M, Clause0_Ip, Clause0_Link, Clause0_Packet, Clause0_Rows, Clause0_Entries, Clause0_Reports, Clause0_Sends, Clause0_Index, Clause0_Packets>}::conflicts]: loop 0:
+/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<M, Clause0_Ip, Clause0_Packet, Clause0_Rows, Clause0_Entries, Clause0_Reports, Clause0_Sends, Clause0_Index, Clause0_Packets>}::conflicts]: loop 0:
     Source: 'engines/udp/src/lib.rs' -/
 @[rust_loop]
 def Udp.conflicts_loop
-  {M : Type _} {Clause0_Ip : Type _} {Clause0_Link : Type _} {Clause0_Packet :
-  Type _} {Clause0_Rows : Type _} {Clause0_Entries : Type _} {Clause0_Reports :
-  Type _} {Clause0_Sends : Type _} {Clause0_Index : Type _} {Clause0_Packets :
-  Type _} (memoryMemoryInst : memory.Memory M Clause0_Ip Clause0_Link
-  Clause0_Packet Clause0_Rows Clause0_Entries Clause0_Reports Clause0_Sends
-  Clause0_Index Clause0_Packets) («at» : Option fictionet_core.pool.Id)
-  (t : Clause0_Rows) (address : Option fictionet_core.addresses.Address)
-  (port : Std.U16) :
+  {M : Type _} {Clause0_Ip : Type _} {Clause0_Packet : Type _} {Clause0_Rows :
+  Type _} {Clause0_Entries : Type _} {Clause0_Reports : Type _} {Clause0_Sends
+  : Type _} {Clause0_Index : Type _} {Clause0_Packets : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Ip Clause0_Packet Clause0_Rows
+  Clause0_Entries Clause0_Reports Clause0_Sends Clause0_Index Clause0_Packets)
+  («at» : Option fictionet_core.pool.Id) (t : Clause0_Rows)
+  (address : Option fictionet_core.addresses.Address) (port : Std.U16) :
   Result Bool
   := do
   match «at» with
@@ -70,17 +69,16 @@ def Udp.conflicts_loop
       else Udp.conflicts_loop memoryMemoryInst row.bucket_next t address port
 partial_fixpoint
 
-/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<M, Clause0_Ip, Clause0_Link, Clause0_Packet, Clause0_Rows, Clause0_Entries, Clause0_Reports, Clause0_Sends, Clause0_Index, Clause0_Packets>}::conflicts]:
+/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<M, Clause0_Ip, Clause0_Packet, Clause0_Rows, Clause0_Entries, Clause0_Reports, Clause0_Sends, Clause0_Index, Clause0_Packets>}::conflicts]:
     Source: 'engines/udp/src/lib.rs' -/
 def Udp.conflicts
-  {M : Type _} {Clause0_Ip : Type _} {Clause0_Link : Type _} {Clause0_Packet :
-  Type _} {Clause0_Rows : Type _} {Clause0_Entries : Type _} {Clause0_Reports :
-  Type _} {Clause0_Sends : Type _} {Clause0_Index : Type _} {Clause0_Packets :
-  Type _} (memoryMemoryInst : memory.Memory M Clause0_Ip Clause0_Link
-  Clause0_Packet Clause0_Rows Clause0_Entries Clause0_Reports Clause0_Sends
-  Clause0_Index Clause0_Packets)
-  (self : Udp M Clause0_Ip Clause0_Link Clause0_Packet Clause0_Rows
+  {M : Type _} {Clause0_Ip : Type _} {Clause0_Packet : Type _} {Clause0_Rows :
+  Type _} {Clause0_Entries : Type _} {Clause0_Reports : Type _} {Clause0_Sends
+  : Type _} {Clause0_Index : Type _} {Clause0_Packets : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Ip Clause0_Packet Clause0_Rows
   Clause0_Entries Clause0_Reports Clause0_Sends Clause0_Index Clause0_Packets)
+  (self : Udp M Clause0_Ip Clause0_Packet Clause0_Rows Clause0_Entries
+  Clause0_Reports Clause0_Sends Clause0_Index Clause0_Packets)
   (address : Option fictionet_core.addresses.Address) (port : Std.U16) :
   Result Bool
   := do
@@ -91,37 +89,35 @@ def Udp.conflicts
   let «at» ← Slice.index_usize s i
   Udp.conflicts_loop memoryMemoryInst «at» self.rows address port
 
-/-- [fictionet_engine_udp::{impl fictionet_core::endpoints::Suitable<core::option::Option<fictionet_core::addresses::Address>> for fictionet_engine_udp::Udp<M, Clause0_Ip, Clause0_Link, Clause0_Packet, Clause0_Rows, Clause0_Entries, Clause0_Reports, Clause0_Sends, Clause0_Index, Clause0_Packets>}::suitable]:
+/-- [fictionet_engine_udp::{impl fictionet_core::endpoints::Suitable<core::option::Option<fictionet_core::addresses::Address>> for fictionet_engine_udp::Udp<M, Clause0_Ip, Clause0_Packet, Clause0_Rows, Clause0_Entries, Clause0_Reports, Clause0_Sends, Clause0_Index, Clause0_Packets>}::suitable]:
     Source: 'engines/udp/src/lib.rs'
     Visibility: public -/
 def Udp.Insts.Fictionet_coreEndpointsSuitableOptionAddress.suitable
-  {M : Type _} {Clause0_Ip : Type _} {Clause0_Link : Type _} {Clause0_Packet :
-  Type _} {Clause0_Rows : Type _} {Clause0_Entries : Type _} {Clause0_Reports :
-  Type _} {Clause0_Sends : Type _} {Clause0_Index : Type _} {Clause0_Packets :
-  Type _} (memoryMemoryInst : memory.Memory M Clause0_Ip Clause0_Link
-  Clause0_Packet Clause0_Rows Clause0_Entries Clause0_Reports Clause0_Sends
-  Clause0_Index Clause0_Packets)
-  (self : Udp M Clause0_Ip Clause0_Link Clause0_Packet Clause0_Rows
+  {M : Type _} {Clause0_Ip : Type _} {Clause0_Packet : Type _} {Clause0_Rows :
+  Type _} {Clause0_Entries : Type _} {Clause0_Reports : Type _} {Clause0_Sends
+  : Type _} {Clause0_Index : Type _} {Clause0_Packets : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Ip Clause0_Packet Clause0_Rows
   Clause0_Entries Clause0_Reports Clause0_Sends Clause0_Index Clause0_Packets)
+  (self : Udp M Clause0_Ip Clause0_Packet Clause0_Rows Clause0_Entries
+  Clause0_Reports Clause0_Sends Clause0_Index Clause0_Packets)
   (key : Option fictionet_core.addresses.Address) (port : Std.U16) :
   Result Bool
   := do
   let b ← Udp.conflicts memoryMemoryInst self key port
   ok (¬ b)
 
-/-- Trait implementation: [fictionet_engine_udp::{impl fictionet_core::endpoints::Suitable<core::option::Option<fictionet_core::addresses::Address>> for fictionet_engine_udp::Udp<M, Clause0_Ip, Clause0_Link, Clause0_Packet, Clause0_Rows, Clause0_Entries, Clause0_Reports, Clause0_Sends, Clause0_Index, Clause0_Packets>}]
+/-- Trait implementation: [fictionet_engine_udp::{impl fictionet_core::endpoints::Suitable<core::option::Option<fictionet_core::addresses::Address>> for fictionet_engine_udp::Udp<M, Clause0_Ip, Clause0_Packet, Clause0_Rows, Clause0_Entries, Clause0_Reports, Clause0_Sends, Clause0_Index, Clause0_Packets>}]
     Source: 'engines/udp/src/lib.rs' -/
 @[reducible]
 def Udp.Insts.Fictionet_coreEndpointsSuitableOptionAddress {M : Type _}
-  {Clause0_Ip : Type _} {Clause0_Link : Type _} {Clause0_Packet : Type _}
-  {Clause0_Rows : Type _} {Clause0_Entries : Type _} {Clause0_Reports : Type _}
-  {Clause0_Sends : Type _} {Clause0_Index : Type _} {Clause0_Packets : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Ip Clause0_Link Clause0_Packet
+  {Clause0_Ip : Type _} {Clause0_Packet : Type _} {Clause0_Rows : Type _}
+  {Clause0_Entries : Type _} {Clause0_Reports : Type _} {Clause0_Sends :
+  Type _} {Clause0_Index : Type _} {Clause0_Packets : Type _} (memoryMemoryInst
+  : memory.Memory M Clause0_Ip Clause0_Packet Clause0_Rows Clause0_Entries
+  Clause0_Reports Clause0_Sends Clause0_Index Clause0_Packets) :
+  fictionet_core.endpoints.Suitable (Udp M Clause0_Ip Clause0_Packet
   Clause0_Rows Clause0_Entries Clause0_Reports Clause0_Sends Clause0_Index
-  Clause0_Packets) : fictionet_core.endpoints.Suitable (Udp M Clause0_Ip
-  Clause0_Link Clause0_Packet Clause0_Rows Clause0_Entries Clause0_Reports
-  Clause0_Sends Clause0_Index Clause0_Packets) (Option
-  fictionet_core.addresses.Address) := {
+  Clause0_Packets) (Option fictionet_core.addresses.Address) := {
   suitable := Udp.Insts.Fictionet_coreEndpointsSuitableOptionAddress.suitable
     memoryMemoryInst
 }

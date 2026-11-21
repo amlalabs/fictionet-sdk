@@ -65,7 +65,6 @@ structure Config where
   keep_interval : Std.U64
   keep_limit : Std.U64
   recovery : Bool
-  batch_reserve : Std.Usize
   ack_delay : Option Std.U64
 
 /-- [fictionet_engine_tcp::host::on_path]:

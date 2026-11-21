@@ -60,6 +60,7 @@ structure types.Endpoint where
   remote : Option types.Socket
   route : Option types.Route
   remote_broadcast : Bool
+  local_foreign : Bool
   options : types.OpenOptions
 
 end fictionet_engine_tcp
