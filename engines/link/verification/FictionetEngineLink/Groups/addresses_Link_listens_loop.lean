@@ -49,14 +49,14 @@ def addresses.Link.listens_loop
   (o2 : Option fictionet_core.pool.Id) (i5 : Std.U16) (i6 : Std.U16)
   (i7 : Std.U8) (i8 : Std.U64) (i9 : Std.U64) (i10 : Std.U64) (i11 : Std.U64)
   (i12 : Std.U8) (o3 : Option Std.U64) (h : machine.Heard) (b : Bool)
-  (b1 : Bool) (o4 : Option machine.Need)
-  (o5 : Option (discovery.Advert Clause0_Packet)) (low : Std.U128) :
+  (b1 : Bool) (n : machine.Need)
+  (o4 : Option (discovery.Advert Clause0_Packet)) (low : Std.U128) :
   Result Bool
   := do
   match «at» with
   | none => ok false
   | some id =>
-    let o6 ←
+    let o5 ←
       addresses.Link.address memoryMemoryInst
         {
           config := c,
@@ -88,10 +88,10 @@ def addresses.Link.listens_loop
           heard := h,
           managed := b,
           other := b1,
-          stall := o4,
-          advert := o5
+          stall := n,
+          advert := o4
         } id
-    match o6 with
+    match o5 with
     | none => ok false
     | some a =>
       let i13 ← lift (a.address &&& 16777215#u128)
@@ -99,7 +99,7 @@ def addresses.Link.listens_loop
       then ok true
       else
         addresses.Link.listens_loop memoryMemoryInst a.next c i t t1 s o i1 t2
-          r t3 r1 at1 i2 i3 o1 i4 o2 i5 i6 i7 i8 i9 i10 i11 i12 o3 h b b1 o4 o5
+          r t3 r1 at1 i2 i3 o1 i4 o2 i5 i6 i7 i8 i9 i10 i11 i12 o3 h b b1 n o4
           low
 partial_fixpoint
 

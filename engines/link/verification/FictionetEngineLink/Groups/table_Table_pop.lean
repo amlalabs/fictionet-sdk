@@ -316,8 +316,8 @@ def machine.Link.run_due_loop
     (Option fictionet_core.pool.Id) × Std.U16 × (Option
     fictionet_core.pool.Id) × Std.U16 × Std.U16 × Std.U8 × Std.U64 ×
     Std.U64 × Std.U64 × Std.U64 × Std.U8 × (Option Std.U64) ×
-    machine.Heard × Bool × Bool × (Option machine.Need) × (Option
-    (discovery.Advert Clause0_Packet)))
+    machine.Heard × Bool × Bool × machine.Need × (Option (discovery.Advert
+    Clause0_Packet)))
   := do
   let t ←
     table.Table.settle
@@ -348,7 +348,7 @@ def machine.Link.run_due_loop
         self1.prefix_count, self1.mtu, self1.hop_limit,
         self1.base_reachable_ms, self1.reachable_ms, self1.redraw_at,
         self1.retrans_ms, self1.solicitations, self1.solicit_at, self1.heard,
-        self1.managed, self1.other, some need, self1.advert)
+        self1.managed, self1.other, need, self1.advert)
   | machine.Work.Timer due _ =>
     let self1 ←
       machine.Link.reach memoryMemoryInst { self with table := t } due
@@ -366,7 +366,7 @@ def machine.Link.run_due_loop
         self1.prefix_count, self1.mtu, self1.hop_limit,
         self1.base_reachable_ms, self1.reachable_ms, self1.redraw_at,
         self1.retrans_ms, self1.solicitations, self1.solicit_at, self1.heard,
-        self1.managed, self1.other, some need, self1.advert)
+        self1.managed, self1.other, need, self1.advert)
   | machine.Work.Done =>
     ok (ran, self.config, self.now, t, self.packets, self.random, self.ipv4,
       self.ipv6, self.down_places, self.down, self.up_places, self.up,
@@ -391,7 +391,7 @@ def machine.Link.run_due
     Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up))
   := do
   let (b, c, i, t, t1, s, o, i1, t2, r, t3, r1, o1, i2, i3, o2, i4, o3, i5, i6,
-    i7, i8, i9, i10, i11, i12, o4, h, b1, b2, o5, o6) ←
+    i7, i8, i9, i10, i11, i12, o4, h, b1, b2, n, o5) ←
     machine.Link.run_due_loop memoryMemoryInst self now false
   ok (b,
     {
@@ -424,8 +424,8 @@ def machine.Link.run_due
       heard := h,
       managed := b1,
       other := b2,
-      stall := o5,
-      advert := o6
+      stall := n,
+      advert := o5
     })
 
 end fictionet_engine_link

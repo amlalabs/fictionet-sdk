@@ -103,7 +103,7 @@ def discovery.Link.advertisement
       else ok self1.hop_limit
     let reachable ← lift (core.convert.num.FromU64U32.from reachable_time)
     let (c, i1, t, t1, s, o, i2, t2, r, t3, r1, o1, i3, i4, o2, i5, o3, i6, i7,
-      i8, i9, i10, i11, i12, i13, o4, o5, o6) ←
+      i8, i9, i10, i11, i12, i13, o4, n, o5) ←
       if reachable != 0#u64
       then
         if reachable != self1.base_reachable_ms
@@ -143,18 +143,18 @@ def discovery.Link.advertisement
       if retrans_timer != 0#u32
       then ok (core.convert.num.FromU64U32.from retrans_timer)
       else ok i12
-    let o7 ←
+    let o6 ←
       if i13 > 0#u8
       then if router_lifetime > 0#u16
            then ok none
            else ok o4
       else ok o4
-    let o8 ← discovery.Link.link_option memoryMemoryInst bytes message true
+    let o7 ← discovery.Link.link_option memoryMemoryInst bytes message true
     let self2 ←
-      match o8 with
+      match o7 with
       | none =>
         do
-        let o9 ←
+        let o8 ←
           neighbors.Link.find_neighbor memoryMemoryInst
             {
               config := c,
@@ -182,14 +182,14 @@ def discovery.Link.advertisement
               redraw_at := i11,
               retrans_ms := i14,
               solicitations := i13,
-              solicit_at := o7,
+              solicit_at := o6,
               heard := machine.Heard.Advertisement,
               managed,
               other,
-              stall := o5,
-              advert := o6
+              stall := n,
+              advert := o5
             } source
-        match o9 with
+        match o8 with
         | none =>
           ok
             ({
@@ -218,16 +218,16 @@ def discovery.Link.advertisement
                redraw_at := i11,
                retrans_ms := i14,
                solicitations := i13,
-               solicit_at := o7,
+               solicit_at := o6,
                heard := machine.Heard.Advertisement,
                managed,
                other,
-               stall := o5,
-               advert := o6
+               stall := n,
+               advert := o5
              } : machine.Link M Clause0_Packet Clause0_Packets Clause0_Rows
             Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up)
         | some p =>
-          let (id, n) := p
+          let (id, n1) := p
           neighbors.Link.set_neighbor memoryMemoryInst
             {
               config := c,
@@ -255,13 +255,13 @@ def discovery.Link.advertisement
               redraw_at := i11,
               retrans_ms := i14,
               solicitations := i13,
-              solicit_at := o7,
+              solicit_at := o6,
               heard := machine.Heard.Advertisement,
               managed,
               other,
-              stall := o5,
-              advert := o6
-            } id { n with router := true }
+              stall := n,
+              advert := o5
+            } id { n1 with router := true }
       | some mac =>
         neighbors.Link.learn6 memoryMemoryInst
           {
@@ -290,15 +290,15 @@ def discovery.Link.advertisement
             redraw_at := i11,
             retrans_ms := i14,
             solicitations := i13,
-            solicit_at := o7,
+            solicit_at := o6,
             heard := machine.Heard.Advertisement,
             managed,
             other,
-            stall := o5,
-            advert := o6
+            stall := n,
+            advert := o5
           } source mac (some true)
     let b ← is_multicast destination
-    let (o9, self3) ←
+    let (o8, self3) ←
       discovery.Link.advertised_options memoryMemoryInst self2 bytes
         {
           message,
@@ -308,7 +308,7 @@ def discovery.Link.advertisement
           hop_limit := self1.hop_limit,
           need := machine.Need.NOTHING
         }
-    match o9 with
+    match o8 with
     | none => ok (discovery.Nd.Taken, self3)
     | some paused => ok (discovery.Nd.Paused paused, self3)
   | fictionet_proto_link.ndp.Header.NeighborSolicitation _ =>

@@ -63,8 +63,8 @@ def ipv4.Link.enqueue_loop
     fictionet_core.pool.Id) × Std.U16 × Std.U16 × (Option
     fictionet_core.pool.Id) × Std.U16 × (Option fictionet_core.pool.Id) ×
     Std.U16 × Std.U16 × Std.U8 × Std.U64 × Std.U64 × Std.U64 × Std.U64 ×
-    Std.U8 × (Option Std.U64) × machine.Heard × Bool × Bool × (Option
-    machine.Need) × (Option (discovery.Advert Clause0_Packet)) × (Option
+    Std.U8 × (Option Std.U64) × machine.Heard × Bool × Bool × machine.Need
+    × (Option (discovery.Advert Clause0_Packet)) × (Option
     fictionet_core.pool.Id) × Std.U16)
   := do
   if queue.len >= self.config.queue_packets_max
@@ -119,9 +119,9 @@ def ipv4.Link.enqueue
   := do
   let (a, i, aa, i1, i2, a1, i3, a2, i4, i5, l, a3, i6, i7, i8, i9, i10, o,
     i11, a4, i12, t, t1, s, o1, i13, t2, r, t3, r1, o2, i14, i15, o3, i16, o4,
-    i17, i18, i19, i20, i21, i22, i23, i24, o5, h, b, b1, o6, o7, o8, i25) ←
+    i17, i18, i19, i20, i21, i22, i23, i24, o5, h, b, b1, n, o6, o7, i25) ←
     ipv4.Link.enqueue_loop memoryMemoryInst self queue
-  let (o9, t4) ←
+  let (o8, t4) ←
     table.Table.add memoryMemoryInst.coreconvertAsRefSelf_RowsSliceSlotRowInst
       memoryMemoryInst.coreconvertAsMutSelf_RowsSliceSlotRowInst
       memoryMemoryInst.coreconvertAsRefSelf_BucketsSliceOptionIdInst
@@ -129,9 +129,9 @@ def ipv4.Link.enqueue
       memoryMemoryInst.coreconvertAsRefSelf_TimersSliceOptionTimerInst
       memoryMemoryInst.coreconvertAsMutSelf_TimersSliceOptionTimerInst t
       (rows.Body.Waiting packet)
-  match o9 with
+  match o8 with
   | none =>
-    ok ({ head := o8, len := i25 },
+    ok ({ head := o7, len := i25 },
       {
         config :=
           {
@@ -184,11 +184,11 @@ def ipv4.Link.enqueue
         heard := h,
         managed := b,
         other := b1,
-        stall := o6,
-        advert := o7
+        stall := n,
+        advert := o6
       })
   | some _ =>
-    let o10 ←
+    let o9 ←
       ipv4.Link.last_waiting memoryMemoryInst
         {
           config :=
@@ -242,15 +242,15 @@ def ipv4.Link.enqueue
           heard := h,
           managed := b,
           other := b1,
-          stall := o6,
-          advert := o7
-        } { head := o8, len := i25 }
+          stall := n,
+          advert := o6
+        } { head := o7, len := i25 }
     let t5 ←
-      match o10 with
+      match o9 with
       | none => ok t4
       | some last =>
         do
-        let (o11, get_mut_back) ←
+        let (o10, get_mut_back) ←
           table.Table.get_mut
             memoryMemoryInst.coreconvertAsRefSelf_RowsSliceSlotRowInst
             memoryMemoryInst.coreconvertAsMutSelf_RowsSliceSlotRowInst
@@ -259,15 +259,15 @@ def ipv4.Link.enqueue
             memoryMemoryInst.coreconvertAsRefSelf_TimersSliceOptionTimerInst
             memoryMemoryInst.coreconvertAsMutSelf_TimersSliceOptionTimerInst t4
             last
-        match o11 with
+        match o10 with
         | none => ok (get_mut_back none)
-        | some row => ok (get_mut_back (some { row with chain := o9 }))
-    let b2 := core.option.Option.is_none o8
-    let o11 ← if b2
-                then ok o9
-                else ok o8
+        | some row => ok (get_mut_back (some { row with chain := o8 }))
+    let b2 := core.option.Option.is_none o7
+    let o10 ← if b2
+                then ok o8
+                else ok o7
     let i26 ← i25 + 1#u16
-    ok ({ head := o11, len := i26 },
+    ok ({ head := o10, len := i26 },
       {
         config :=
           {
@@ -320,8 +320,8 @@ def ipv4.Link.enqueue
         heard := h,
         managed := b,
         other := b1,
-        stall := o6,
-        advert := o7
+        stall := n,
+        advert := o6
       })
 
 end fictionet_engine_link

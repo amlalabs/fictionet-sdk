@@ -93,7 +93,7 @@ structure machine.Link (M : Type _) (Clause0_Packet : Type _) (Clause0_Packets
   heard : machine.Heard
   managed : Bool
   other : Bool
-  stall : Option machine.Need
+  stall : machine.Need
   advert : Option (discovery.Advert Clause0_Packet)
 
 /-- [fictionet_engine_link::addresses::{fictionet_engine_link::machine::Link<M, Clause0_Packet, Clause0_Packets, Clause0_Rows, Clause0_Buckets, Clause0_Timers, Clause0_Down, Clause0_Up>}::address]:
