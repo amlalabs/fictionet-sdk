@@ -695,7 +695,7 @@ variable {B : Type} (bytes : B → List U8)
 
 /-- `frame_of` for an IPv6 head of a whole send with no ICMP header: the
 frame for `next` holds the packet `Emits6` asks for. -/
-theorem frame_of6_spec (inst : core.convert.AsRef B (Slice U8)) (next : fictionet_core.net.header.Address)
+theorem frame_of6_spec (inst : core.convert.AsRef B (Slice U8)) (next : fictionet_core.addresses.Address)
     (h : send.Head) (body : types.Held B) (hb : HeldIn bytes body) (now : U64)
     (src dst : U128) (hs : h.source = .V6 src) (hd : h.destination = .V6 dst)
     (m : IpSpec.Machine) (req : IpSpec.Send)

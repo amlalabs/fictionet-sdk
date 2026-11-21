@@ -13,7 +13,7 @@ datagram: drop, delivery within the receive buffer, `full`, or `unreachable`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_udp UdpRefines UdpEngine Wire
-open fictionet_core.net.header fictionet_core.endpoints
+open fictionet_core.addresses fictionet_core.endpoints
 
 namespace UdpValidate
 

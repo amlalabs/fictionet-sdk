@@ -902,7 +902,7 @@ theorem control6_choice {cfg : IpSpec.Config} (valid : cfg.Valid)
 
 /-- The control built by the IPv6 dispatch arm. -/
 def builtControl6 (packet : B) (at_ : receive6.Walking) (position : Usize)
-    (src dst : U128) (hop : U8) (spec : Option fictionet_core.net.header.Address) : engine.Control B :=
+    (src dst : U128) (hop : U8) (spec : Option fictionet_core.addresses.Address) : engine.Control B :=
   { source := .V6 src, destination := .V6 dst, hop_limit := hop,
     fragment_header := at_.fragmented, spec_dest := spec,
     header := { buf := packet, span := { start := 0#usize, «end» := position } },
@@ -1209,7 +1209,7 @@ theorem dispatch6_icmp_bad {Draft : Type} {draft : Draft → List U8} {Q S F H :
 
 /-- The delivery the IPv6 dispatch arm builds (for IPsec or a transport). -/
 def builtDelivery6 (packet cloned : B) (at_ : receive6.Walking) (protocol : U8)
-    (position : Usize) (src dst : U128) (spec : Option fictionet_core.net.header.Address) (rep : Bool) :
+    (position : Usize) (src dst : U128) (spec : Option fictionet_core.addresses.Address) (rep : Bool) :
     engine.Delivery B :=
   { source := .V6 src, destination := .V6 dst, protocol := protocol, spec_dest := spec,
     reportable := rep,

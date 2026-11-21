@@ -342,14 +342,14 @@ theorem stamp4_spec {Draft : Type} {draft : Draft → List U8}
 theorem stamped4_spec {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
     {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
     (s : engine.Ip B Q S F H) (header : types.Held B) (hin : HeldIn bytes header)
-    (spec : Option fictionet_core.net.header.Address) (v4 : ∀ a, spec = some a → ∃ x, a = .V4 x)
+    (spec : Option fictionet_core.addresses.Address) (v4 : ∀ a, spec = some a → ∃ x, a = .V4 x)
     (long : 20 ≤ (held bytes header).length)
     (exact : (held bytes header).length = FictionetSpec.Ip.v4Ihl (held bytes header) * 4)
     (clean : IpSpec.optionsFault4 (held bytes header) = none) :
     ∃ h', receive.Ip.stamped4 inst s header spec = ok h' ∧ HeldIn bytes h' ∧
       held bytes h' = IpSpec.stampHeader4 s.now.val (optAddr spec) (held bytes header) ∧
       (held bytes h').length = (held bytes header).length := by
-  obtain ⟨me, specEq⟩ : ∃ me : Option U32, spec = me.map fictionet_core.net.header.Address.V4 := by
+  obtain ⟨me, specEq⟩ : ∃ me : Option U32, spec = me.map fictionet_core.addresses.Address.V4 := by
     cases spec with
     | none => exact ⟨none, rfl⟩
     | some a => obtain ⟨x, rfl⟩ := v4 a rfl; exact ⟨some x, rfl⟩

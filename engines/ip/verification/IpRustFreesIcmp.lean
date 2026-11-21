@@ -55,7 +55,7 @@ theorem sent_named4_loop_with {Draft : Type} {Q S F H : Usize} (inst : buffer.Bu
 /-- The search of the Path MTU table reads only the table. -/
 theorem path_index_loop_with {Q S F H : Usize} (s : engine.Ip B Q S F H)
     (l : types.Links (engine.Reassembly B) S) (ch : types.Chain)
-    (f : types.Links (engine.Fragment B) F) (v : U64) (src dst : fictionet_core.net.header.Address) (tos : U8)
+    (f : types.Links (engine.Fragment B) F) (v : U64) (src dst : fictionet_core.addresses.Address) (tos : U8)
     (i found : Usize) :
     pmtu.Ip.path_index_loop (freedOf s l ch f v) src dst tos i found =
       pmtu.Ip.path_index_loop s src dst tos i found := by
@@ -83,8 +83,8 @@ theorem path_index_loop_with {Q S F H : Usize} (s : engine.Ip B Q S F H)
 theorem redirected_routes_loop_with {Draft : Type} {Q S F H : Usize}
     (inst : buffer.Buffer B Draft) (s : engine.Ip B Q S F H)
     (l : types.Links (engine.Reassembly B) S) (ch : types.Chain)
-    (f : types.Links (engine.Fragment B) F) (v : U64) (sender destination : fictionet_core.net.header.Address)
-    (tos : Option U8) (gateway : fictionet_core.net.header.Address) (named changes octets : U64) (i : Usize) :
+    (f : types.Links (engine.Fragment B) F) (v : U64) (sender destination : fictionet_core.addresses.Address)
+    (tos : Option U8) (gateway : fictionet_core.addresses.Address) (named changes octets : U64) (i : Usize) :
     send.Ip.redirected_routes_loop inst (freedOf s l ch f v) sender destination tos gateway
         named changes octets i =
       send.Ip.redirected_routes_loop inst s sender destination tos gateway named changes
@@ -121,7 +121,7 @@ theorem redirected_routes_loop_with {Draft : Type} {Q S F H : Usize}
 /-- The marks of a gateway are counted from the failed list only. -/
 theorem marks_loop_with {Q S F H : Usize} (s : engine.Ip B Q S F H)
     (l : types.Links (engine.Reassembly B) S) (ch : types.Chain)
-    (f : types.Links (engine.Fragment B) F) (v : U64) (g : fictionet_core.net.header.Address) (n i : Usize) :
+    (f : types.Links (engine.Fragment B) F) (v : U64) (g : fictionet_core.addresses.Address) (n i : Usize) :
     engine.Ip.marks_loop (freedOf s l ch f v) g n i = engine.Ip.marks_loop s g n i := by
   suffices h : ∀ k (n i : Usize), s.failed.len.val - i.val = k →
       engine.Ip.marks_loop (freedOf s l ch f v) g n i = engine.Ip.marks_loop s g n i
@@ -150,7 +150,7 @@ a refusal leaving `s`. -/
 theorem redirect_freeing_freed {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
     (s s1 : engine.Ip B Q S F H) (m m1 : IpSpec.Machine) (rel : Rel bytes s m)
     (rel1 : Rel bytes s1 m1) (release : Usize) (fr : FreedAt inst s release s1)
-    (sender destination : fictionet_core.net.header.Address) (tos : Option U8) (gateway : fictionet_core.net.header.Address) :
+    (sender destination : fictionet_core.addresses.Address) (tos : Option U8) (gateway : fictionet_core.addresses.Address) :
     send.Ip.redirect_freeing inst s sender destination tos gateway release =
       fromFreed s (send.Ip.redirect_freeing inst s1 sender destination tos gateway types.END) := by
   have ft := free_true_freed bytes inst s s1 m1 rel1 release fr

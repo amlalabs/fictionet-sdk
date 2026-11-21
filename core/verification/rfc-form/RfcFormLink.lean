@@ -228,7 +228,9 @@ theorem handsUp_laws : handsUp.Laws where
   guarantees _ := ⟨trivial, trivial⟩
 
 /-- The worked instance: the receive engine spec refines `Eth.HandsUp`. -/
-theorem handsUp_refines : handsUp.RefinesRfc receive (·.log) where
+theorem handsUp_refines :
+    handsUp.RefinesRfc receive (Reading.id Frame (StackBoundary.IpInput Bytes) Empty Empty)
+      (·.log) where
   allowedBy :=
     { init := by
         intro a h
@@ -241,7 +243,8 @@ theorem handsUp_refines : handsUp.RefinesRfc receive (·.log) where
       below := by
         rintro a now xs did a' - ⟨rfl, -⟩
         refine ⟨xs.map (fun f => (f, handUp f)), rfl, ?_, ?_, ?_⟩
-        · show (xs.map (fun f => (f, handUp f))).flatMap (fun e => [e.1]) = xs
+        · show (xs.map (fun f => (f, handUp f))).flatMap (fun e => [e.1]) = xs.map (fun x => x)
+          rw [List.map_id']
           induction xs with
           | nil => rfl
           | cons x xs ih => simp only [List.map_cons, List.flatMap_cons]; rw [ih]; rfl
@@ -260,21 +263,19 @@ theorem handsUp_refines : handsUp.RefinesRfc receive (·.log) where
         rintro a o a' - ⟨-, rfl⟩
         rfl
       given := by
-        rintro a ⟨-, -, g⟩
-        exact ⟨⟨a.queue, g⟩, List.nil_prefix⟩ }
+        rintro a ⟨k, -, g⟩
+        refine Rfc.Gave.id_iff.mpr (Rfc.Shows.inOrder ?_ ⟨a.queue, g⟩ List.nil_prefix)
+        intro e he
+        show HandsUp e.1 e.2
+        rw [k e he]
+        exact handUp_allowed e.1 }
   requiredBy :=
     { onTimeBelow := fun _ _ _ => Rfc.Recoverable.of_finished trivial _
       onTimeAbove := fun _ _ _ => Rfc.Recoverable.of_finished trivial _
       holdsUp := by
         rintro a ⟨-, -, g⟩
-        show a.queue ≠ [] ↔ a.gave ≠ a.log.flatMap (·.2.toList)
-        rw [← g]
-        constructor
-        · intro ne e
-          exact ne (List.append_cancel_left (e.symm.trans (List.append_nil _).symm))
-        · intro ne e
-          rw [e, List.append_nil] at ne
-          exact ne rfl
+        show a.queue ≠ [] ↔ a.gave.length < (a.log.flatMap (·.2.toList)).length
+        rw [← g, List.length_append, Nat.lt_add_right_iff_pos, List.length_pos_iff]
       holdsDown := by
         intro a _
         have nil : ∀ l : List Received, l.flatMap (fun _ => ([] : List Empty)) = [] := by
@@ -282,8 +283,8 @@ theorem handsUp_refines : handsUp.RefinesRfc receive (·.log) where
           induction l with
           | nil => rfl
           | cons _ _ ih => simp
-        show False ↔ ([] : List Empty) ≠ receive.madeDown a.log
-        simp only [Rfc.madeDown, receive, Rfc.ofRule, nil, ne_eq, not_true_eq_false]
+        show False ↔ ([] : List Empty).length < (receive.madeDown a.log).length
+        simp only [Rfc.madeDown, receive, Rfc.ofRule, nil, List.length_nil, Nat.lt_irrefl]
       roomBelow := fun _ no => absurd trivial no
       roomAbove := fun _ no => absurd trivial no
       takesBelow := by
@@ -299,18 +300,22 @@ theorem handsUp_refines : handsUp.RefinesRfc receive (·.log) where
 instance : Nonempty Frame :=
   ⟨⟨Vector.replicate 6 0, Vector.replicate 6 0, none, .typed etherTypeIPv4 []⟩⟩
 
+/-- The receive rule's items, read as themselves. -/
+abbrev receiveRead := Reading.id Frame (StackBoundary.IpInput Bytes) Empty Empty
+
 /-- The engine spec that does nothing meets the allowed half of the receive
 rule. -/
 theorem nothing_receive_allowed (rb ra : Prop) (w : Option U64) (sp : Prop) :
     (Spec.nothing Frame (StackBoundary.IpInput Bytes) Empty Empty rb ra w sp).AllowedBy receive
-      (fun _ => []) :=
-  Spec.nothing_allowed _ _ _ _ rb ra w sp receive (fun _ he => (by cases he))
+      receiveRead (fun _ => []) :=
+  Spec.nothing_allowed _ _ _ _ rb ra w sp receive receiveRead (fun _ he => (by cases he))
 
 /-- The engine spec that does nothing does not refine the receive rule. -/
-theorem nothing_not_receive (rb ra : Prop) (w : Option U64) (sp : Prop) (log : Unit → List Received) :
+theorem nothing_not_receive (rb ra : Prop) (w : Option U64) (sp : Prop)
+    (log : Unit → List Received) :
     ¬ (Spec.nothing Frame (StackBoundary.IpInput Bytes) Empty Empty rb ra w sp).RefinesRfc receive
-      log :=
-  Spec.nothing_fails _ _ _ _ rb ra w sp receive log
+      receiveRead log :=
+  Spec.nothing_fails _ _ _ _ rb ra w sp receive receiveRead log
 
 #print axioms handsUp_refines
 #print axioms nothing_not_receive

@@ -2,8 +2,8 @@
 //! the small helpers every path reads.
 
 use fictionet_codec::parse::Span;
+use fictionet_core::Address;
 use fictionet_core::Stream;
-use fictionet_core::net::Address;
 use fictionet_core::pool::{Packet, Packets};
 use fictionet_interface_datagrams as datagrams;
 use fictionet_interface_datagrams::{Options4, Passed};

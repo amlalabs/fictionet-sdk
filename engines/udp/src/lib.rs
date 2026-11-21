@@ -39,9 +39,9 @@
 extern crate std;
 
 use fictionet_codec::checksum::internet;
+pub use fictionet_core::Address;
 pub use fictionet_core::endpoints::Ip;
 use fictionet_core::endpoints::{PortRange, Suitable, port_hash, select_port};
-pub use fictionet_core::net::Address;
 use fictionet_core::pool::{Id, Packet, Packets, Pool};
 use fictionet_core::{ChaCha20, Down, Stream, Up};
 use fictionet_interface_datagrams as datagrams;
@@ -1020,8 +1020,9 @@ impl<M: Memory> Udp<M> {
     /// both terms first reduced modulo `num_ephemeral`, which leaves every
     /// port it names the same. Their sum then stays far below 2^32, so the
     /// search's `num_ephemeral` steps never wrap the 32-bit counter and
-    /// visit every port of the range once: port 0 is refused only when
-    /// every ephemeral port is taken.
+    /// visit every port of the range once: port 0 is refused, with RFC
+    /// 6056's ERROR (`NoEphemeralPort`), only when every ephemeral port is
+    /// taken.
     fn bind_port(&mut self, req: &BindRequest) -> Result<u16, BindRefusal> {
         if self.foreign(req.address) {
             return Err(BindRefusal::NotLocal);
@@ -1050,7 +1051,7 @@ impl<M: Memory> Udp<M> {
         self.next_ephemeral = after;
         match found {
             Some(port) => Ok(port),
-            None => Err(BindRefusal::InUse),
+            None => Err(BindRefusal::NoEphemeralPort),
         }
     }
 

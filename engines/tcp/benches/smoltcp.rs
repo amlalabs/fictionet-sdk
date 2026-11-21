@@ -41,9 +41,8 @@ use fictionet_codec::parse::{Bytewise, Span};
 use fictionet_codec::{Emit, Parse};
 use fictionet_core::byte_stream::octets::Octets;
 use fictionet_core::endpoints::One;
-use fictionet_core::net::Address;
 use fictionet_core::pool::{FreeList, Id, Slot};
-use fictionet_core::{Down, Piece, SM, Source, Stream, Time, Up};
+use fictionet_core::{Address, Down, Piece, SM, Source, Stream, Time, Up};
 use fictionet_engine_tcp::host::{
     Arenas, Bucket, Command as HostCommand, Endpoint, Event, Front, HostConfig, Incoming, Ip,
     IpInput, OpenOptions, Row, Socket, SocketPair, Tcp,
@@ -68,7 +67,7 @@ fn received(arrival: Arrival<Buf>) -> FromIp<Buf> {
     FromIp::Segment {
         arrival,
         more: RecvMore {
-            local_address: fictionet_core::net::Address::V4(0x0a00_0001),
+            local_address: fictionet_core::Address::V4(0x0a00_0001),
             ip_options: Payload::empty(),
         },
     }
@@ -835,7 +834,7 @@ impl Pair for Ours {
         };
         p.server.command(0, passive, &mut p.server_sent);
         let active = UserCall::OpenActive {
-            local_address: Some(fictionet_core::net::Address::V4(0x0a00_0001)),
+            local_address: Some(fictionet_core::Address::V4(0x0a00_0001)),
             remote_broadcast: false,
             route: None,
             receive: buffer(),

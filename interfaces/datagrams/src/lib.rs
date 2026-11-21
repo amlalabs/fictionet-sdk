@@ -20,8 +20,8 @@
 //! A fact a record carries is true because the machine that fills it in is
 //! proved against its RFC spec; the type alone holds no rule.
 
+pub use fictionet_core::Address;
 use fictionet_core::Routed;
-pub use fictionet_core::net::Address;
 pub use fictionet_interface_packets::LinkCast;
 
 /// The RECV parameters, `StackBoundary.Datagram`. RFC 1122 3.4: `RECV(BufPTR,

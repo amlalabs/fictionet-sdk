@@ -3,7 +3,7 @@
 //! Destination Cache (5.2), and packets sent to the next hop IP chose
 //! (RFC 2464 section 3).
 
-use fictionet_core::net::Address;
+use fictionet_core::Address;
 use fictionet_core::pool::Id;
 use fictionet_interface_packets as packets;
 
