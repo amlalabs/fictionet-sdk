@@ -4,8 +4,9 @@ public import Aeneas
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.view_Name
 public import FictionetCodec.Groups.view_Value
-public import FictionetProtoIp.Groups.icmp_Echo
+public import FictionetProtoIp.Groups.icmp_NextHopMtu
 public import FictionetProtoIp.Groups.icmp_Header
+public import FictionetProtoIp.Groups.icmp_ReadHeader
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -55,7 +56,7 @@ def icmp.ReadHeader.Insts.Fictionet_codecParseParseHeaderError.show
         fictionet_codecviewViewInst.field view5 (fictionet_codec.view.Name.Is
           (toStr "sequence")) place.at (fictionet_codec.view.Value.Number i2)
       fictionet_codecviewViewInst.close view6
-    | icmp.Message.V4DestinationUnreachable code =>
+    | icmp.Message.V4DestinationUnreachable code next_hop_mtu =>
       do
       let view4 ←
         fictionet_codecviewViewInst.«open» view2
@@ -65,7 +66,16 @@ def icmp.ReadHeader.Insts.Fictionet_codecParseParseHeaderError.show
       let view5 ←
         fictionet_codecviewViewInst.field view4 (fictionet_codec.view.Name.Is
           (toStr "code")) place.at (fictionet_codec.view.Value.Number i1)
-      fictionet_codecviewViewInst.close view5
+      let view6 ←
+        match next_hop_mtu with
+        | icmp.NextHopMtu.Unused => ok view5
+        | icmp.NextHopMtu.Mtu mtu =>
+          do
+          let i2 ← lift (core.convert.num.FromU128U16.from mtu)
+          fictionet_codecviewViewInst.field view5 (fictionet_codec.view.Name.Is
+            (toStr "next_hop_mtu")) place.at (fictionet_codec.view.Value.Number
+            i2)
+      fictionet_codecviewViewInst.close view6
     | icmp.Message.V4SourceQuench =>
       fictionet_codecviewViewInst.field view2 (fictionet_codec.view.Name.Is
         (toStr "source_quench")) place.at (fictionet_codec.view.Value.Word
@@ -108,17 +118,21 @@ def icmp.ReadHeader.Insts.Fictionet_codecParseParseHeaderError.show
         fictionet_codecviewViewInst.field view4 (fictionet_codec.view.Name.Is
           (toStr "code")) place.at (fictionet_codec.view.Value.Number i1)
       fictionet_codecviewViewInst.close view5
-    | icmp.Message.V4ParameterProblem pointer =>
+    | icmp.Message.V4ParameterProblem code pointer =>
       do
       let view4 ←
         fictionet_codecviewViewInst.«open» view2
           (fictionet_codec.view.Name.Is (toStr "parameter_problem")) 
           place.at
-      let i1 ← lift (core.convert.num.FromU128U8.from pointer)
+      let i1 ← lift (core.convert.num.FromU128U8.from code)
       let view5 ←
         fictionet_codecviewViewInst.field view4 (fictionet_codec.view.Name.Is
-          (toStr "pointer")) place.at (fictionet_codec.view.Value.Number i1)
-      fictionet_codecviewViewInst.close view5
+          (toStr "code")) place.at (fictionet_codec.view.Value.Number i1)
+      let i2 ← lift (core.convert.num.FromU128U8.from pointer)
+      let view6 ←
+        fictionet_codecviewViewInst.field view5 (fictionet_codec.view.Name.Is
+          (toStr "pointer")) place.at (fictionet_codec.view.Value.Number i2)
+      fictionet_codecviewViewInst.close view6
     | icmp.Message.V4TimestampRequest stamp =>
       do
       let view4 ←

@@ -1,6 +1,7 @@
 import RfcAcceptance
 import Asn1Header
 import Asn1Encode
+import Asn1Prim
 
 /-! # ASN.1 DER: the RFC acceptance test
 
@@ -87,20 +88,77 @@ def start : asn1.GetHeader :=
     simp at hp)
   (pin := 10351971315842653195)
 
+#rfc_acceptance Asn1Prim.contents_decode_rfc
+  (witness := ⟨.boolean, Or.inl rfl, ⟨.Universal, false, 1#u32⟩, rfl, rfl, [255#u8], by simp,
+    (fun h => nomatch h), trivial⟩)
+  (mutant asn1.Check.advance_byte := fun s _ _ => ok (.Ok (), s))
+  (refutes := fun claim => by
+    obtain ⟨r, hr, hiff, _⟩ := claim .boolean (Or.inl rfl) ⟨.Universal, false, 1#u32⟩ rfl rfl
+      [255#u8] (by simp) (fun h => nomatch h)
+    have hv : ∃ v, Asn1Spec.PrimDecodes .boolean ([255#u8].map fun b => UInt8.ofNat b.val) v :=
+      ⟨.boolean true, Or.inr ⟨rfl, rfl⟩⟩
+    rw [hiff.2 hv] at hr
+    simp [asn1.Check.new, asn1.Check.finish, Asn1Prim.class_ne_universal,
+      asn1.boolean_finish] at hr
+    change ok (core.result.Result.Err asn1.Error.Boolean) = ok (core.result.Result.Ok ()) at hr
+    simp at hr)
+  (pin := 517087175613913852)
+
+-- `contents_decode_rfc` states `PrimDecodes`, `PrimError`, `StringContent`,
+-- `NoEscapeSequence` and `BitStringContent` for the kinds it lists: BOOLEAN,
+-- INTEGER, ENUMERATED, BIT STRING without named bits, OCTET STRING, NULL,
+-- OBJECT IDENTIFIER, NumericString, PrintableString, IA5String and
+-- VisibleString. It does not state them for UTF8String, TeletexString,
+-- UniversalString, BMPString, UTCTime, GeneralizedTime or a BIT STRING with
+-- named bits.
 #rfc_coverage (spec := Asn1ProtoSpec)
   Asn1Spec.readIdentifier => Asn1Header.header_decode_sound
   Asn1Spec.readLength => Asn1Header.header_decode_complete
   Asn1Spec.readTagNumber => Asn1Header.header_decode_sound
   Asn1Spec.identifierOctets => Asn1Encode.header_encode_rfc
   Asn1Spec.lengthOctets => Asn1Encode.header_encode_rfc
+  Asn1Spec.PrimDecodes => Asn1Prim.contents_decode_rfc
+  Asn1Spec.PrimError => Asn1Prim.contents_decode_rfc
+  Asn1Spec.IntegerContentOk => Asn1Prim.contents_decode_rfc
+  Asn1Spec.BitStringContent => Asn1Prim.contents_decode_rfc
+  Asn1Spec.OidContent => Asn1Prim.contents_decode_rfc
+  Asn1Spec.SubidGroup => Asn1Prim.contents_decode_rfc
+  Asn1Spec.StringContent => Asn1Prim.contents_decode_rfc
+  Asn1Spec.NoEscapeSequence => Asn1Prim.contents_decode_rfc
   Asn1Spec.readTlv => not covered
-  Asn1Spec.PrimDecodes => not covered
-  Asn1Spec.PrimError => not covered
+  Asn1Spec.LengthEncodable => not covered
+  Asn1Spec.UtcTimeContent => not covered
+  Asn1Spec.GenTimeContent => not covered
+  Asn1Spec.ValidDate => not covered
+  Asn1Spec.TeletexContent => not covered
+  Asn1Spec.C1Representation => not covered
+  Asn1Spec.IsCommandOctet => not covered
+  Asn1Spec.ReservedUniversal => not covered
+  Asn1Spec.SetOrderAnyType => not covered
+  Asn1Spec.PaddedLe => not covered
+  Asn1Spec.lexLe => not covered
+  Asn1Spec.Tag.lt => not covered
   Asn1Spec.Decodes => not covered
+  Asn1Spec.DecodesPrefix => not covered
+  Asn1Spec.OpenPrefix => not covered
+  Asn1Spec.Valid => not covered
   Asn1Spec.Encodes => not covered
   Asn1Spec.Fails => not covered
   Asn1Spec.MessageFails => not covered
   Asn1Spec.DecoderCorrect => not covered
   Asn1Spec.EncoderCorrect => not covered
+  Asn1Spec.AbsentFrom => not covered
+  Asn1Spec.NotEncodedAt => not covered
+  Asn1Spec.TagsDisjoint => not covered
+  Asn1Spec.PairwiseTagsDisjoint => not covered
+  Asn1Spec.SeqTagsDistinct => not covered
+  Asn1Spec.SeqExtensionTagsDistinct => not covered
+  Asn1Spec.Schema.IsChoiceOrOpen => not covered
+  Asn1Spec.Schema.IsNamedBits => not covered
+  Asn1Spec.Schema.PrimTypeOk => not covered
+  Asn1Spec.Schema.SizeOk => not covered
+  Asn1Spec.Schema.ValueOk => not covered
+  Asn1Spec.SizeRange.Contains => not covered
+  Asn1Spec.SizeRange.Nonempty => not covered
 
 end Asn1Acceptance

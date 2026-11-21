@@ -5,6 +5,7 @@ public import Refines.Writer
 public import Refines.Qpack
 public import Refines.Interface
 public import Refines.Top
+public import Refines.Numbered
 
 /-! # The translated reader and writer meet RFC 7541 Section 5.1
 

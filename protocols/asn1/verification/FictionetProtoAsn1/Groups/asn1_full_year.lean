@@ -76,7 +76,11 @@ def asn1.Check.calendar_finish
                                   else ok 60#u32
               if second > last_second
               then ok (core.result.Result.Err asn1.Error.Time)
-              else ok (core.result.Result.Ok ())
+              else
+                if (second = 60#u32) && (((hour != 23#u32) || (minute !=
+                  59#u32)) || (day != val1))
+                then ok (core.result.Result.Err asn1.Error.Time)
+                else ok (core.result.Result.Ok ())
     | core.ops.control_flow.ControlFlow.Break residual =>
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
         Unit (core.convert.FromSame asn1.Error) residual
