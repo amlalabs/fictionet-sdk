@@ -3041,23 +3041,41 @@ impl<
         } else {
             0
         };
-        let out = Outgoing {
-            segment,
-            diffserv: self.tcb.diffserv,
-            ttl: self.tcb.ttl,
-            source_route: self.tcb.source_route,
-            ecn,
-            path_mtu_limit: limit as u32,
-        };
-        if self.replaces_queued_ack(&out.segment) {
+        let diffserv = self.tcb.diffserv;
+        let ttl = self.tcb.ttl;
+        let source_route = self.tcb.source_route;
+        // The request is written where it will sit, not built and moved in.
+        if self.replaces_queued_ack(&segment) {
             let newest = self.ip.len() - 1;
             match self.ip.get_mut(newest) {
-                Some(queued) => *queued = IpOutput::Send(out),
+                Some(queued) => {
+                    *queued = IpOutput::Send(Outgoing {
+                        segment,
+                        diffserv,
+                        ttl,
+                        source_route,
+                        ecn,
+                        path_mtu_limit: limit as u32,
+                    })
+                }
                 None => {}
             }
             return;
         }
-        let _ = self.ip.push(IpOutput::Send(out));
+        match self.ip.back() {
+            Some(slot) => {
+                *slot = Some(IpOutput::Send(Outgoing {
+                    segment,
+                    diffserv,
+                    ttl,
+                    source_route,
+                    ecn,
+                    path_mtu_limit: limit as u32,
+                }));
+                self.ip.commit();
+            }
+            None => {}
+        }
     }
 
     /// RFC 9293 section 3.10.7.4 (MUST-58): "the processing of received
