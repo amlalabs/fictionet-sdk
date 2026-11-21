@@ -1,4 +1,5 @@
 import UdpProtoSpec
+import UdpEphemeralSpec
 import StackBoundary
 
 /-!
@@ -35,6 +36,8 @@ a `Query`, a bind), and what UDP gives in return (an `ArrivalResult`, an
 | 1122 4.1.3.6; 3.2.1.3 | The source of a sent datagram is one of the host's addresses, not a broadcast or multicast address, except during an initialization procedure | `SourceOk`, `SendAllowed`, `SourceAnswerOk` |
 | 1122 4.1.4; 3.4 | The full IP/transport interface: GET_SRCADDR, GET_MAXSIZES, ADVISE_DELIVPROB, RECV_ICMP, with IP's answers | `Query`, `Reply`, `QueryAllowed`, `IcmpAllowed` |
 | 1122 4.1.3.5 (summary table) | "Applic layer can specify Local IP addr", "Applic layer specify wild Local IP addr" | `ReceivePort.address`, `BindRequest`, `BindAllowed`, `SendRequest.source` |
+| 6056 2.2, 3.5 | A request that names no port gets an ephemeral port that gives unique five-tuples, selected by the host's algorithm, or ERROR | `BindRequest.port`, `BindAllowed`, `BindRefusal.noEphemeralPort`, `ReceivePort.Unique` (`Udp.Ephemeral.Selects`) |
+| 6056 5 | "Systems that support numerous applications resulting in large lists of unavailable ports, or that use the IANA Registered Ports without modification, MUST NOT use Algorithm 1." | `BindAllowed` (`Udp.Ephemeral.Facts.Permitted`) |
 | 768 User Interface; 1122 4.1.1, 4.1.3.2, 4.1.3.5; 8085 5 | An acceptable datagram that a receive port takes is delivered to one, with its options and specific destination, unless that port's receive buffer overflows: it still holds data the application has not received | `ArrivalAllowed` (`lost` needs `State.Waiting`) |
 | 768 User Interface | Receive operations on the receive ports return the data octets UDP gave them | `ReceiveAllowed`, `Step` |
 | 768 User Interface; 8085 5 | The receive ports change only by the application creating or closing one | `Step` |
@@ -50,6 +53,8 @@ a `Query`, a bind), and what UDP gives in return (an `ArrivalResult`, an
 | 1122 4.1.4 | MAY pass the received TOS up | `ArrivalAllowed` (`deliver`, `tos`) |
 | 6633 8 | SHOULD log a discarded Source Quench as a security fault | `IcmpRecommended` |
 | 8085 5.1 | A receiver SHOULD NOT bind to port zero | `BindRecommended`, `BindRefusal.portZero` |
+| 6056 3.2, 3.3 | The whole range 1024-65535; ports of local services left out; only those registered ports left out; an obfuscating algorithm | `Udp.Ephemeral.Facts.Recommended` |
+| 6056 2.2 | check_suitable_port may also refuse a port in use, or one on the host's list | `ReceivePort.InUse` (`Udp.Ephemeral.SuitableCheck`) |
 | 8200 8.1; 6936 4 items 8, 9 | Log a discarded IPv6 zero checksum apart from the standard log | `ArrivalRecommended` (`Udp.ReceiveRecommended`) |
 | 8085 5.1 | A sender SHOULD NOT use source port zero | `SendRecommended` (`Udp.EncodesRecommended`) |
 | 8085 5 | A datagram may be lost at the destination when the receive buffer overflows | `ArrivalAllowed` (`lost`, `State.Waiting`) |
@@ -922,7 +927,7 @@ def QueryAllowed (host : HostView) : Query → Reply → Prop
   | .advise p l r t, .advise p' l' r' t' => p' = p ∧ l' = l ∧ r' = r ∧ t' = t
   | _, _ => False
 
-/-! ## Creating receive ports (RFC 768 User Interface, RFC 8085 5.1) -/
+/-! ## Creating receive ports (RFC 768 User Interface, RFC 6056, RFC 8085 5.1) -/
 
 /-- An application's request to create a receive port: the port, within one
 local address or within every local address (`address = none`).
@@ -933,7 +938,13 @@ receive ports".
 RFC 1122 4.1.5, the MUSTs of section 4.1.3.5: "Applic layer can specify Local
 IP addr" and "Applic layer specify wild Local IP addr". `remote`: the remote
 address and port to filter on, if the application asks for that
-(`ReceivePort`, RFC 8085 5). -/
+(`ReceivePort`, RFC 8085 5).
+
+`port = 0` names no port: RFC 6056 3.5's "bind(s, IP_address, port = *)",
+for which "In some BSD-derived systems, the call to bind() will result in the
+selection of an ephemeral port number." Zero is the value RFC 768 gives a
+port field that is not used (RFC 768 Fields: "If not used, a value of zero is
+inserted"). -/
 structure BindRequest where
   address : Option Address
   port : Nat
@@ -942,10 +953,17 @@ structure BindRequest where
 /-- The receive port a request asks for. -/
 def BindRequest.receivePort (req : BindRequest) : ReceivePort := ⟨req.address, req.port, req.remote⟩
 
+/-- The receive port a request asks for, on port `port`. -/
+def BindRequest.withPort (req : BindRequest) (port : Nat) : ReceivePort :=
+  ⟨req.address, port, req.remote⟩
+
 /-- Why UDP may refuse to create a receive port. No RFC gives another reason.
 * `portRange`: the port does not fit the 16-bit Destination Port field (RFC
   768 Format).
 * `portZero`: RFC 8085 5.1: "A UDP receiver SHOULD NOT bind to port zero."
+  The selection of an ephemeral port for a request that names none is what
+  "some BSD-derived systems" do (RFC 6056 3.5), so a host need not select
+  one.
 * `notLocal`: the named address is not one of the host's: the application
   specifies a "Local IP addr" (RFC 1122 4.1.5).
 * `inUse`: a receive port already takes datagrams the requested one would
@@ -961,12 +979,16 @@ def BindRequest.receivePort (req : BindRequest) : ReceivePort := ⟨req.address,
   using a given transport between a given pair of IP addresses use a
   different pair of port numbers". A second receive port that takes the
   datagrams of the same local address and port would give that port two
-  meanings at one address. -/
+  meanings at one address.
+* `noEphemeralPort`: the request names no port, and the selection of an
+  ephemeral port ends in the pseudocode's "return ERROR" (RFC 6056 2.2,
+  3.3; `Udp.Ephemeral.Selects`). -/
 inductive BindRefusal where
   | portRange
   | portZero
   | notLocal
   | inUse
+  | noEphemeralPort
   deriving DecidableEq
 
 /-- The result of a request to create a receive port: the port created, or a
@@ -981,22 +1003,56 @@ def ReceivePort.Overlaps (p q : ReceivePort) : Prop :=
   p.port = q.port ∧ (p.address = none ∨ q.address = none ∨ p.address = q.address) ∧
     (p.remote = none ∨ q.remote = none ∨ p.remote = q.remote)
 
+/-- The five-tuples of receive port `q` are unique among `ports`: no receive
+port already takes a datagram `q` would take.
+
+RFC 6056 2.2: "As each communication instance is identified by the
+five-tuple {protocol, local IP address, local port, remote IP address,
+remote port}, the selection of ephemeral port numbers must result in a
+unique five-tuple." A receive port of every local address, or one that names
+no remote, stands for each five-tuple it takes datagrams of; two receive
+ports share a five-tuple exactly when they overlap. -/
+def ReceivePort.Unique (ports : List ReceivePort) (q : ReceivePort) : Prop :=
+  ∀ p ∈ ports, ¬ p.Overlaps q
+
+/-- Port `port` is in use: a receive port has it. RFC 6056 2.2's
+check_suitable_port "may, in addition, check that the port number is not in
+use". -/
+def ReceivePort.InUse (ports : List ReceivePort) (port : Nat) : Prop :=
+  ∃ p ∈ ports, p.port = port
+
+/-- The selection of an ephemeral port for request `req` (RFC 6056) gives
+`result`: check_suitable_port reads the five-tuples of the receive port the
+request would make on each port (`ReceivePort.Unique`) and the ports in use
+(`ReceivePort.InUse`). -/
+def EphemeralSelects (f : Ephemeral.Facts) (ports : List ReceivePort) (req : BindRequest)
+    (result : Option Nat) : Prop :=
+  Ephemeral.Selects f (fun port => ReceivePort.Unique ports (req.withPort port))
+    (ReceivePort.InUse ports) result
+
 /-- The refusal's rule applies to this request. -/
 def BindRefusalAllowed (hostAddresses : List Address) (ports : List ReceivePort)
-    (req : BindRequest) : BindRefusal → Prop
+    (f : Ephemeral.Facts) (req : BindRequest) : BindRefusal → Prop
   | .portRange => 65536 ≤ req.port
   | .portZero => req.port = 0
   | .notLocal => ∃ a, req.address = some a ∧ a ∉ hostAddresses
   | .inUse => ∃ q ∈ ports, q.Overlaps req.receivePort
+  | .noEphemeralPort => req.port = 0 ∧ EphemeralSelects f ports req none
 
 /-- Every outcome the RFCs allow for a request to create a receive port: the
 port the application named, within the address it named or every address
 ("Applic layer can specify Local IP addr", "Applic layer specify wild Local IP
-addr", RFC 1122 4.1.5), or a refusal with a reason (`BindRefusalAllowed`). -/
-def BindAllowed (hostAddresses : List Address) (ports : List ReceivePort) (req : BindRequest) :
-    BindOutcome → Prop
-  | .bound p => p = req.receivePort ∧ req.port < 65536
-  | .refused r => BindRefusalAllowed hostAddresses ports req r
+addr", RFC 1122 4.1.5); for a request that names no port, the ephemeral port
+the host's selection gives (RFC 6056 3.5: "the call to bind() will result in
+the selection of an ephemeral port number"; `EphemeralSelects`); or a refusal
+with a reason (`BindRefusalAllowed`). `f` is the host's facts for selecting
+ephemeral ports (`Udp.Ephemeral.Facts`). -/
+def BindAllowed (hostAddresses : List Address) (ports : List ReceivePort) (f : Ephemeral.Facts)
+    (req : BindRequest) : BindOutcome → Prop
+  | .bound p =>
+      (p = req.receivePort ∧ req.port < 65536) ∨
+        (req.port = 0 ∧ ∃ port, p = req.withPort port ∧ EphemeralSelects f ports req (some port))
+  | .refused r => BindRefusalAllowed hostAddresses ports f req r
 
 /-- RFC 8085 5.1: "A UDP receiver SHOULD NOT bind to port zero." -/
 def BindRecommended : BindOutcome → Prop
@@ -1028,8 +1084,8 @@ nothing more, and a datagram can again arrive "addressed to a UDP port for
 which there is no pending LISTEN call" (RFC 1122 4.1.3.1). A delivery adds to
 what is held for its port; a receive operation takes one held datagram. Every
 other event leaves the state as it was. Each event's facts from IP and the
-application (`ReceiveSettings`, the host's addresses, `SendFacts`, `HostView`)
-come with the event. `Message` is the semantic ICMP type of the errors IP hands
+application (`ReceiveSettings`, the host's addresses, `SendFacts`, `HostView`,
+the host's facts for selecting ephemeral ports) come with the event. `Message` is the semantic ICMP type of the errors IP hands
 up (`IcmpError`). -/
 
 /-- What happens at UDP's two interfaces. -/
@@ -1038,7 +1094,7 @@ inductive Event (Message : Type) where
   | icmp (hostAddresses : List Address) (e : IcmpError Message)
   | send (f : SendFacts) (req : SendRequest)
   | query (host : HostView) (q : Query)
-  | bind (hostAddresses : List Address) (req : BindRequest)
+  | bind (hostAddresses : List Address) (f : Ephemeral.Facts) (req : BindRequest)
   | close (p : ReceivePort)
   | receive (p : ReceivePort)
 
@@ -1065,7 +1121,7 @@ def Step {Message : Type} (st : State) : Event Message → Result Message → St
   | .icmp h e, .icmp r, st' => IcmpAllowed st.ports h e r ∧ st' = st
   | .send f req, .send r, st' => SendAllowed f req r ∧ st' = st
   | .query host q, .reply r, st' => QueryAllowed host q r ∧ st' = st
-  | .bind h req, .bind r, st' => BindAllowed h st.ports req r ∧
+  | .bind h f req, .bind r, st' => BindAllowed h st.ports f req r ∧
       st' = { st with ports := match r with
         | .bound p => p :: st.ports
         | .refused _ => st.ports }
