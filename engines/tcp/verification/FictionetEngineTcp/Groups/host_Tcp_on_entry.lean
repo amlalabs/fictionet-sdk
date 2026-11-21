@@ -2,8 +2,9 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Time
+public import FictionetCore.Groups.addresses_Address
+public import FictionetCore.Groups.endpoints_Address_is_v4
 public import FictionetCore.Groups.endpoints_Ip
-public import FictionetCore.Groups.net_header_Address
 public import FictionetCore.Groups.queue_Ring
 public import FictionetInterfaceDatagrams.Groups.Arrival
 public import FictionetInterfaceDatagrams.Groups.Incoming
@@ -114,23 +115,23 @@ def host.Tcp.path_mtu_loop
   types.SocketPair Clause1_Clause0_Buffer types.Status host.upper.Fact
   types.CallError))
   (o1 : Option (fictionet_interface_datagrams.Reply
-  fictionet_core.net.header.Address))
+  fictionet_core.addresses.Address))
   (o2 : Option (Clause1_Handle × (fictionet_interface_streams.Call
   Clause1_Clause0_Packet types.SendParams)))
   (o3 : Option (fictionet_interface_datagrams.Request
-  (fictionet_interface_datagrams.Incoming fictionet_core.net.header.Address
+  (fictionet_interface_datagrams.Incoming fictionet_core.addresses.Address
   (fictionet_interface_datagrams.Arrival (types.Segment Clause1_Clause0_Packet)
   types.Route)) (types.Segment Clause1_Clause0_Packet))) (b : Bool)
   (o4 : Option (fictionet_interface_datagrams.Request
-  (fictionet_interface_datagrams.Incoming fictionet_core.net.header.Address
+  (fictionet_interface_datagrams.Incoming fictionet_core.addresses.Address
   (fictionet_interface_datagrams.Arrival (types.Segment Clause1_Clause0_Packet)
   types.Route)) (types.Segment Clause1_Clause0_Packet)))
   (o5 : Option Clause1_Handle) (o6 : Option Std.U64) (i2 : Std.U64)
   (a3 : Array Std.U64 7#usize) (a4 : Array Std.U64 10#usize)
-  (now : fictionet_core.Time) («local» : fictionet_core.net.header.Address)
-  (remote : fictionet_core.net.header.Address) (i3 : Std.U8) (i4 : Std.U32)
-  (local1 : fictionet_core.net.header.Address)
-  (remote1 : fictionet_core.net.header.Address) (dscp : Option Std.U8)
+  (now : fictionet_core.Time) («local» : fictionet_core.addresses.Address)
+  (remote : fictionet_core.addresses.Address) (i3 : Std.U8) (i4 : Std.U32)
+  (local1 : fictionet_core.addresses.Address)
+  (remote1 : fictionet_core.addresses.Address) (dscp : Option Std.U8)
   (heard : Bool) :
   Result (P × host.HostConfig × Config × Clause1_Rows × (host.index.Index
     Clause1_Handle Clause1_Buckets) × (fictionet_core.queue.Ring (memory.Parts
@@ -143,15 +144,15 @@ def host.Tcp.path_mtu_loop
     (fictionet_interface_streams.Event Clause1_Handle types.SocketPair
     Clause1_Clause0_Buffer types.Status host.upper.Fact types.CallError)) ×
     (Option (fictionet_interface_datagrams.Reply
-    fictionet_core.net.header.Address)) × (Option (Clause1_Handle ×
+    fictionet_core.addresses.Address)) × (Option (Clause1_Handle ×
     (fictionet_interface_streams.Call Clause1_Clause0_Packet
     types.SendParams))) × (Option (fictionet_interface_datagrams.Request
-    (fictionet_interface_datagrams.Incoming fictionet_core.net.header.Address
+    (fictionet_interface_datagrams.Incoming fictionet_core.addresses.Address
     (fictionet_interface_datagrams.Arrival (types.Segment
     Clause1_Clause0_Packet) types.Route)) (types.Segment
     Clause1_Clause0_Packet))) × Bool × (Option
     (fictionet_interface_datagrams.Request
-    (fictionet_interface_datagrams.Incoming fictionet_core.net.header.Address
+    (fictionet_interface_datagrams.Incoming fictionet_core.addresses.Address
     (fictionet_interface_datagrams.Arrival (types.Segment
     Clause1_Clause0_Packet) types.Route)) (types.Segment
     Clause1_Clause0_Packet))) × (Option Clause1_Handle) × (Option Std.U64) ×

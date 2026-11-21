@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.SM
 public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.Time
-public import FictionetCore.Groups.net_header_Address
+public import FictionetCore.Groups.addresses_Address
 public import FictionetCore.Groups.stack_Down
 public import FictionetInterfaceDatagrams.Groups.Arrival
 public import FictionetInterfaceDatagrams.Groups.Incoming
@@ -30,7 +30,7 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::codec::{impl fictionet_core::SM<fictionet_core::stack::Down<fictionet_interface_datagrams::Request<fictionet_interface_datagrams::Incoming<fictionet_core::net::header::Address, fictionet_interface_datagrams::Arrival<fictionet_engine_tcp::types::Segment<Clause0_Packet>, fictionet_engine_tcp::types::Route>>, fictionet_engine_tcp::types::Segment<Clause0_Packet>>>> for fictionet_engine_tcp::codec::Codec<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::step]:
+/-- [fictionet_engine_tcp::codec::{impl fictionet_core::SM<fictionet_core::stack::Down<fictionet_interface_datagrams::Request<fictionet_interface_datagrams::Incoming<fictionet_core::addresses::Address, fictionet_interface_datagrams::Arrival<fictionet_engine_tcp::types::Segment<Clause0_Packet>, fictionet_engine_tcp::types::Route>>, fictionet_engine_tcp::types::Segment<Clause0_Packet>>>> for fictionet_engine_tcp::codec::Codec<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::step]:
     Source: 'engines/tcp/src/codec.rs'
     Visibility: public -/
 def
@@ -44,7 +44,7 @@ def
   (fictionet_coreSourceSDownRequestIncomingAddressArrivalSegmentRouteSegmentInst
   : fictionet_core.Source S (fictionet_core.stack.Down
   (fictionet_interface_datagrams.Request
-  (fictionet_interface_datagrams.Incoming fictionet_core.net.header.Address
+  (fictionet_interface_datagrams.Incoming fictionet_core.addresses.Address
   (fictionet_interface_datagrams.Arrival (types.Segment Clause0_Packet)
   types.Route)) (types.Segment Clause0_Packet))))
   (self : codec.Codec M Clause0_Packet Clause0_Packets Clause0_Buffer
@@ -70,7 +70,7 @@ def
       | some down =>
         ok (some now, { self with packets := t, down := (some down) }, inputs1)
 
-/-- Trait implementation: [fictionet_engine_tcp::codec::{impl fictionet_core::SM<fictionet_core::stack::Down<fictionet_interface_datagrams::Request<fictionet_interface_datagrams::Incoming<fictionet_core::net::header::Address, fictionet_interface_datagrams::Arrival<fictionet_engine_tcp::types::Segment<Clause0_Packet>, fictionet_engine_tcp::types::Route>>, fictionet_engine_tcp::types::Segment<Clause0_Packet>>>> for fictionet_engine_tcp::codec::Codec<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}]
+/-- Trait implementation: [fictionet_engine_tcp::codec::{impl fictionet_core::SM<fictionet_core::stack::Down<fictionet_interface_datagrams::Request<fictionet_interface_datagrams::Incoming<fictionet_core::addresses::Address, fictionet_interface_datagrams::Arrival<fictionet_engine_tcp::types::Segment<Clause0_Packet>, fictionet_engine_tcp::types::Route>>, fictionet_engine_tcp::types::Segment<Clause0_Packet>>>> for fictionet_engine_tcp::codec::Codec<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}]
     Source: 'engines/tcp/src/codec.rs' -/
 @[reducible]
 def
@@ -84,14 +84,14 @@ def
   Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip
   Clause0_User Clause0_Deferred) (fictionet_core.stack.Down
   (fictionet_interface_datagrams.Request
-  (fictionet_interface_datagrams.Incoming fictionet_core.net.header.Address
+  (fictionet_interface_datagrams.Incoming fictionet_core.addresses.Address
   (fictionet_interface_datagrams.Arrival (types.Segment Clause0_Packet)
   types.Route)) (types.Segment Clause0_Packet))) := {
   step := fun {I : Type}
     (fictionet_coreSourcePDownRequestIncomingAddressArrivalSegmentRouteSegmentInst
     : fictionet_core.Source I (fictionet_core.stack.Down
     (fictionet_interface_datagrams.Request
-    (fictionet_interface_datagrams.Incoming fictionet_core.net.header.Address
+    (fictionet_interface_datagrams.Incoming fictionet_core.addresses.Address
     (fictionet_interface_datagrams.Arrival (types.Segment Clause0_Packet)
     types.Route)) (types.Segment Clause0_Packet)))) =>
     codec.Codec.Insts.Fictionet_coreSMDownRequestIncomingAddressArrivalSegmentRouteSegment.step

@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Time
+public import FictionetCore.Groups.addresses_Address
 public import FictionetCore.Groups.endpoints_Ip
-public import FictionetCore.Groups.net_header_Address
 public import FictionetCore.Groups.queue_Ring
 public import FictionetInterfaceDatagrams.Groups.Reply
 public import FictionetInterfaceStreams.Groups.Event
@@ -75,7 +75,7 @@ def host.Tcp.recover_loop
     (fictionet_interface_streams.Event Clause1_Handle types.SocketPair
     Clause1_Clause0_Buffer types.Status host.upper.Fact types.CallError)) ×
     (Option (fictionet_interface_datagrams.Reply
-    fictionet_core.net.header.Address)) × Bool × Std.U64 × (Array Std.U64
+    fictionet_core.addresses.Address)) × Bool × Std.U64 × (Array Std.U64
     7#usize) × (Array Std.U64 10#usize))
   := do
   let o ← host.rows.All.impl.head MemoryInst.coremarkerCopyInst self.all

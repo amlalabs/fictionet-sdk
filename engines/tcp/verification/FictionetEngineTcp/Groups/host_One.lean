@@ -4,12 +4,9 @@ public import Aeneas
 public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.Source_discard_default
 public import FictionetCore.Groups.Source_front_default
-public import FictionetCore.Groups.Source_octets_default
-public import FictionetCore.Groups.Source_ready_default
-public import FictionetCore.Groups.Source_skip_default
 public import FictionetCore.Groups.Time
+public import FictionetCore.Groups.addresses_Address
 public import FictionetCore.Groups.endpoints_Ip
-public import FictionetCore.Groups.net_header_Address
 public import FictionetCore.Groups.stack_Up
 public import FictionetInterfaceDatagrams.Groups.Arrival
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
@@ -105,7 +102,7 @@ def host.Tcp.tick
           MemoryInst.memoryMemoryInst (host.One.Insts.Fictionet_coreSource
           (fictionet_core.stack.Up (fictionet_interface_datagrams.Up
           (fictionet_interface_datagrams.Incoming
-          fictionet_core.net.header.Address
+          fictionet_core.addresses.Address
           (fictionet_interface_datagrams.Arrival (types.Segment
           Clause1_Clause0_Packet) types.Route))
           (fictionet_interface_datagrams.TransportError Clause1_Clause0_Packet
@@ -200,7 +197,7 @@ def host.Tcp.below
   Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred)
   (id : Clause1_Handle) (now : fictionet_core.Time)
   (input : fictionet_interface_datagrams.Up
-  (fictionet_interface_datagrams.Incoming fictionet_core.net.header.Address
+  (fictionet_interface_datagrams.Incoming fictionet_core.addresses.Address
   (fictionet_interface_datagrams.Arrival (types.Segment Clause1_Clause0_Packet)
   types.Route)) (fictionet_interface_datagrams.TransportError
   Clause1_Clause0_Packet fictionet_interface_datagrams.IcmpMessage)) :
@@ -230,7 +227,7 @@ def host.Tcp.below
               MemoryInst.memoryMemoryInst (host.One.Insts.Fictionet_coreSource
               (fictionet_core.stack.Up (fictionet_interface_datagrams.Up
               (fictionet_interface_datagrams.Incoming
-              fictionet_core.net.header.Address
+              fictionet_core.addresses.Address
               (fictionet_interface_datagrams.Arrival (types.Segment
               Clause1_Clause0_Packet) types.Route))
               (fictionet_interface_datagrams.TransportError
@@ -262,7 +259,7 @@ def host.Tcp.below
               MemoryInst.memoryMemoryInst (host.One.Insts.Fictionet_coreSource
               (fictionet_core.stack.Up (fictionet_interface_datagrams.Up
               (fictionet_interface_datagrams.Incoming
-              fictionet_core.net.header.Address
+              fictionet_core.addresses.Address
               (fictionet_interface_datagrams.Arrival (types.Segment
               Clause1_Clause0_Packet) types.Route))
               (fictionet_interface_datagrams.TransportError

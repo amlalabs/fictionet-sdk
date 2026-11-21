@@ -20,7 +20,7 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::codec::{impl fictionet_core::Source<fictionet_core::stack::Down<fictionet_interface_datagrams::Request<fictionet_interface_datagrams::Incoming<fictionet_core::net::header::Address, fictionet_interface_datagrams::Arrival<Clause0_Packet, fictionet_engine_tcp::types::Route>>, Clause0_Packet>>> for fictionet_engine_tcp::codec::Codec<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::discard]:
+/-- [fictionet_engine_tcp::codec::{impl fictionet_core::Source<fictionet_core::stack::Down<fictionet_interface_datagrams::Request<fictionet_interface_datagrams::Incoming<fictionet_core::addresses::Address, fictionet_interface_datagrams::Arrival<Clause0_Packet, fictionet_engine_tcp::types::Route>>, Clause0_Packet>>> for fictionet_engine_tcp::codec::Codec<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::discard]:
     Source: 'engines/tcp/src/codec.rs'
     Visibility: public -/
 def
