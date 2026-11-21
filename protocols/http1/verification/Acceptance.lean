@@ -1,6 +1,7 @@
 import RfcAcceptance
 import Http1RfcRefute
 import Http1RfcEncodeWitness
+import Http1RfcFieldWitness
 
 /-! # HTTP/1.1: the RFC acceptance test
 
@@ -144,6 +145,30 @@ open Http1Spec Http1Rfc
   (refutes := fun claim => Witness.field_encode_refuted claim)
   (pin := 321634093590403196)
 
+/-! ## Field lines and field sections (RFC 9112 5, 5.2, 2.2; RFC 9110 5.5) -/
+
+#rfc_acceptance field_line_recv
+  (witness := ⟨Witness.lineAB, Witness.rowAB, strictChoices, rfl, rfl, Witness.lineAB_bounds.1,
+    Witness.lineAB_bounds.2, Witness.lineAB_clean, trivial⟩)
+  (mutant http1.field.field_line := fun _ r => ok (.Bad, r))
+  (refutes := fun claim => Witness.field_line_refuted claim)
+  (pin := 2101566314398998833)
+
+#rfc_acceptance field_section_recv
+  (witness := ⟨Witness.lineAB, Witness.rowsAB, 1#usize, strictChoices, Witness.strict_lines, true,
+    [Witness.octetsAB], Witness.rowsAB_length, by decide, rfl, Witness.rowsAB_rows, trivial⟩)
+  (mutant http1.head.field_section := fun _ rows _ =>
+    ok ({ http1.head.Section.EMPTY with bad := true }, rows))
+  (refutes := fun claim => by
+    obtain ⟨out, rows', h, hiff, -⟩ := claim Witness.lineAB Witness.rowsAB 1#usize strictChoices
+      Witness.strict_lines true [Witness.octetsAB] Witness.rowsAB_length (by decide) rfl
+      Witness.rowsAB_rows
+    simp only [ok.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, -⟩ := h
+    have := hiff.mpr ⟨_, Witness.sectionAB⟩
+    simp at this)
+  (pin := 7144523779145819024)
+
 /-! ## Coverage of `Http1ProtoSpec`
 
 The rules the codec is responsible for: what a recipient reads (the grammar
@@ -174,9 +199,12 @@ refuse, and what a sender generates. -/
   Http1Spec.ChunkExtReceived => not covered
   Http1Spec.RecvRequestLine => request_line_recv
   Http1Spec.RecvStatusLine => status_line_recv
-  Http1Spec.RecvFieldLine => not covered
-  Http1Spec.RecvFieldValue => not covered
-  Http1Spec.RecvFieldSection => not covered
+  Http1Spec.RecvFieldLine => field_line_recv
+  Http1Spec.RecvFieldValue => field_line_recv
+  Http1Spec.fieldName => field_line_recv
+  Http1Spec.fieldValue => field_line_recv
+  Http1Spec.RecvFieldSection => field_section_recv
+  Http1Spec.DropLeadingWs => field_section_recv
   Http1Spec.HeadSplit => not covered
   Http1Spec.headDecodes => not covered
   Http1Spec.headFrames => not covered
