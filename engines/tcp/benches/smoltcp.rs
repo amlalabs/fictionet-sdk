@@ -789,7 +789,7 @@ impl Pair for Ours {
         };
         p.server.command(0, passive, &mut p.server_sent);
         let active = UserCall::OpenActive {
-            local_address: None,
+            local_address: Some(fictionet_core::net::Address::V4(0x0a00_0001)),
             remote_broadcast: false,
             route: None,
             receive: buffer(),

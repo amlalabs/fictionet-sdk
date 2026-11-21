@@ -24,7 +24,7 @@ public import FictionetEngineTcp.Groups.rules_TcpConnection_emit
 public import FictionetEngineTcp.Groups.rules_TcpConnection_flush
 public import FictionetEngineTcp.Groups.rules_TcpConnection_acknowledgment
 public import FictionetEngineTcp.Groups.rules_TcpConnection_draw_iss
-public import FictionetEngineTcp.Groups.rules_syn_state
+public import FictionetEngineTcp.Groups.rules_syn_sequence
 public import FictionetEngineTcp.Groups.rules_TcpConnection_rcv_lift
 public import FictionetEngineTcp.Groups.rules_TcpConnection_enter_time_wait
 public import FictionetEngineTcp.Groups.types_Options_Insts_CoreCloneClone_clone

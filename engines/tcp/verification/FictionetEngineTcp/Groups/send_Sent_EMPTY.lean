@@ -129,61 +129,68 @@ def rules.TcpConnection.queue_segment
   (segment : types.Segment B) :
   Result (TcpConnection B S R V SENT IPQ USERQ DEFER)
   := do
-  let ect ←
-    if self.tcb.ecn_active
-    then
-      rules.TcpConnection.new_data coreconvertAsRefBSliceU8Inst
+  match self.tcb.local_address with
+  | none => ok self
+  | some local_address =>
+    let ect ←
+      if self.tcb.ecn_active
+      then
+        rules.TcpConnection.new_data coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+          coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+          coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
+          before segment
+      else ok false
+    let i ← lift (UScalar.cast .U32 self.tcb.receive_capacity)
+    let i1 ←
+      receive.Window.impl.ready coreconvertAsRefRSliceU8Inst
+        coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
+        coreconvertAsMutVSliceU64Inst self.window
+    let i2 ← lift (UScalar.cast .U32 i1)
+    let b ←
+      rules.TcpConnection.replaces_queued_ack coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
         coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self before
+        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
         segment
-    else ok false
-  let i ← lift (UScalar.cast .U32 self.tcb.receive_capacity)
-  let i1 ←
-    receive.Window.impl.ready coreconvertAsRefRSliceU8Inst
-      coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
-      coreconvertAsMutVSliceU64Inst self.window
-  let i2 ← lift (UScalar.cast .U32 i1)
-  let b ←
-    rules.TcpConnection.replaces_queued_ack coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self segment
-  if b
-  then
-    let i3 ← fictionet_core.queue.Queue.impl.len self.ip
-    let newest ← i3 - 1#usize
-    let (o, get_mut_back) ← fictionet_core.queue.Queue.get_mut self.ip newest
-    match o with
-    | none => let q := get_mut_back none
-              ok { self with ip := q }
-    | some _ =>
-      let q :=
-        get_mut_back (some (types.ToIp.Segment segment ect true
-          {
-            diffserv := self.tcb.diffserv,
-            ttl := self.tcb.ttl,
-            source_route := self.tcb.source_route,
-            rcv_buff := i,
-            rcv_user := i2
-          }))
-      ok { self with ip := q }
-  else
-    let (o, back_back) ← fictionet_core.queue.Queue.back self.ip
-    match o with
-    | none => let q := back_back none
-              ok { self with ip := q }
-    | some _ =>
-      let q :=
-        back_back (some (some (types.ToIp.Segment segment ect true
-          {
-            diffserv := self.tcb.diffserv,
-            ttl := self.tcb.ttl,
-            source_route := self.tcb.source_route,
-            rcv_buff := i,
-            rcv_user := i2
-          })))
-      let q1 ← fictionet_core.queue.Queue.commit q
-      ok { self with ip := q1 }
+    if b
+    then
+      let i3 ← fictionet_core.queue.Queue.impl.len self.ip
+      let newest ← i3 - 1#usize
+      let (o, get_mut_back) ←
+        fictionet_core.queue.Queue.get_mut self.ip newest
+      match o with
+      | none => let q := get_mut_back none
+                ok { self with ip := q }
+      | some _ =>
+        let q :=
+          get_mut_back (some (types.ToIp.Segment segment ect true
+            {
+              diffserv := self.tcb.diffserv,
+              ttl := self.tcb.ttl,
+              source_route := self.tcb.source_route,
+              rcv_buff := i,
+              rcv_user := i2,
+              local_address
+            }))
+        ok { self with ip := q }
+    else
+      let (o, back_back) ← fictionet_core.queue.Queue.back self.ip
+      match o with
+      | none => let q := back_back none
+                ok { self with ip := q }
+      | some _ =>
+        let q :=
+          back_back (some (some (types.ToIp.Segment segment ect true
+            {
+              diffserv := self.tcb.diffserv,
+              ttl := self.tcb.ttl,
+              source_route := self.tcb.source_route,
+              rcv_buff := i,
+              rcv_user := i2,
+              local_address
+            })))
+        let q1 ← fictionet_core.queue.Queue.commit q
+        ok { self with ip := q1 }
 
 end fictionet_engine_tcp

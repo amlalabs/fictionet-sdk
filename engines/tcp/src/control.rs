@@ -536,6 +536,10 @@ pub struct Tcb {
     /// The local address the OPEN named, IP selected or the peer's
     /// segments were addressed to (RFC 9293 section 3.9.1.1, MUST-45).
     pub local_address: Option<Address>,
+    /// An active OPEN named no local address and IP has selected none:
+    /// the first SYN waits for IP's selection (RFC 9293 section 3.9.1.1,
+    /// MUST-44).
+    pub source_wait: bool,
     pub byte_counting: bool,
     pub ipv6: bool,
     pub scale_enabled: bool,

@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineTcp.Groups.types_Threshold
+public import FictionetEngineTcp.Groups.types_Dscp
 public import FictionetEngineTcp.Groups.Config
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -23,6 +24,11 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_engine_tcp
+/-- [fictionet_engine_tcp::types::{fictionet_engine_tcp::types::Dscp}::DEFAULT]
+    Source: 'engines/tcp/src/types.rs'
+    Visibility: public -/
+@[global_simps, irreducible] def types.Dscp.DEFAULT : types.Dscp := 0#u8
+
 /-- [fictionet_engine_tcp::{impl core::default::Default for fictionet_engine_tcp::Config}::default]:
     Source: 'engines/tcp/src/lib.rs'
     Visibility: public -/
@@ -55,7 +61,7 @@ def Config.Insts.CoreDefaultDefault.default : Result Config := do
       ecn_enabled := true,
       ack_mitigation := false,
       sack_enabled := true,
-      diffserv := 0#u8,
+      diffserv := types.Dscp.DEFAULT,
       ttl := 64#u8,
       report_errors := true,
       keep_alive := false,

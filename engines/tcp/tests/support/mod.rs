@@ -234,7 +234,7 @@ impl Host {
     /// An active OPEN with fresh buffers of the host's sizes.
     pub fn active_open(&self) -> UserCall<Buf, Bytes> {
         UserCall::OpenActive {
-            local_address: None,
+            local_address: Some(fictionet_core::net::Address::V4(0x0a00_0001)),
             remote_broadcast: false,
             route: None,
             receive: vec![0; self.receive],
