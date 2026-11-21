@@ -6,6 +6,7 @@ public import StructuredFields
 
 namespace StructuredFields
 
+/- States no RFC rule: proof helper: a suffix that can follow a Bare Item in serialized output. -/
 /-- A suffix at a Bare Item boundary in the canonical field syntax. -/
 def BareBoundary : List Char → Prop
   | [] => True
@@ -165,6 +166,7 @@ private theorem number_prefix (ds tail : List Char) (negative : Bool)
       simp [number, core, scan]
     | true => simp [number, numberSign, scan]
 
+/- States no RFC rule: proof helper: the sign of an integer. -/
 private def negative : Int → Bool
   | .ofNat _ => false
   | .negSucc _ => true

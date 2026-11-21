@@ -6,6 +6,7 @@ public import StructuredFields.Bare
 
 namespace StructuredFields
 
+/- States no RFC rule: proof helper: a suffix that can follow Parameters in serialized output. -/
 /-- A suffix following the last parameter of a canonical Item or Inner List. -/
 def ParameterBoundary : List Char → Prop
   | [] => True

@@ -97,6 +97,7 @@ theorem walk_progress (cfg : Config) (time : DateTime) (target : Parsed)
         cases value
         exact Or.inr (Or.inr ⟨cert, rest, rfl, by simp, by simp [walk, h, hi, bind, Except.bind]⟩)
 
+/- No RFC rule: a measure or relation used by the proofs about path validation -/
 def PolicyLevel.Bounded (level : PolicyLevel) (width references : Nat) : Prop :=
   level.length ≤ width ∧
     ∀ node ∈ level, node.expected.length ≤ references ∧ node.parents.length ≤ references
@@ -153,6 +154,7 @@ theorem applyMappings_bounded {alphabet level mappings allowed references}
         · contradiction
     · contradiction
 
+/- No RFC rule: a measure or relation used by the proofs about path validation -/
 /-- The scope counts distinct policy names and mapping pairs in the
 actual submitted path. It imposes no extra path-length cutoff. -/
 def Candidate.referenceBudget (path : Candidate) : Nat :=
@@ -200,6 +202,7 @@ theorem mapping_in_alphabet {path : Candidate} {cert : Parsed} {pair : Oid × Oi
   · exact List.mem_flatMap_of_mem member (List.mem_append_right _
       (List.mem_flatMap_of_mem policy (by simp)))
 
+/- No RFC rule: a measure or relation used by the proofs about path validation -/
 /-- Reachability overapproximates the running validator by allowing any
 intermediate to advance. Each input certificate is consumed at most once. -/
 inductive Reachable (cfg : Config) (anchor : TrustAnchor) (path : Candidate) :
@@ -237,7 +240,8 @@ theorem reachable_memory {cfg anchor path state pending}
       exact Nat.le_max_left ..
     refine ⟨by simpa [nextState, List.append_assoc] using partition, alphabet, ?_, ?_⟩
     · simp only [nextState, PolicyGraph.advance, List.length_cons]
-      split <;> simp <;> omega
+      split <;> simp
+      omega
     · simp only [nextState, PolicyGraph.advance]
       intro level mem
       split at mem
@@ -281,6 +285,7 @@ theorem processed_target_decoded {cfg time state path result}
   | target basic _ => exact basic.1.1
   | intermediate _ _ _ ih => exact ih
 
+/- No RFC rule: a measure or relation used by the proofs about path validation -/
 /-- Policy work counts list cells inspected or emitted and treats an OID
 comparison as one call. Each alphabet slot scans the declarations and
 frontier and inspects the frontier's expectation lists. At wrap-up, each

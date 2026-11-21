@@ -367,42 +367,6 @@ theorem trailerRun_broken_server {b : BodyLimits} {c t c' : Bytes} {e : RequestE
 
 /-! ## The reader's answer, by what the chunks amount to -/
 
-theorem run_cases (server : Bool) (b : BodyLimits) (s : Bytes) :
-    Trip ch b [] s ∨
-    (fr (some b) [] s = fr none [] s ∧
-      ((∃ d t, Framed ch s d t ∧ Interface.ChunkContentPrefix ch s d ∧
-          fr none [] s = .trailer d t ∧ chunkedRun server b s = trailerRun server b d t) ∨
-       (∃ d, Interface.ChunkContentPrefix ch s d ∧
-          (∃ ext d', Framed ch (s ++ ext) d' [bCR, bLF]) ∧
-          fr none [] s = .more d ∧ chunkedRun server b s = .more d) ∨
-       (∃ d, Interface.ChunkContentPrefix ch s d ∧ fr none [] s = .broken d .badChunked ∧
-          chunkedRun server b s = .broken d .badChunked))) := by
-  rcases trip_or h b s.length s [] (Nat.le_refl _) with ht | heq
-  · exact Or.inl ht
-  · refine Or.inr ⟨heq, ?_⟩
-    have ok := frame_ok h s.length s [] (Nat.le_refl _)
-    have hrun : chunkedRun server b s = (fr none [] s).fin server b := by
-      rw [chunkedRun_frame, heq]
-    cases hF : fr none [] s with
-    | trailer c' t =>
-      rw [hF] at ok hrun
-      obtain ⟨d, hc, hfr, hpre⟩ := ok
-      have hc : c' = d := by simpa using hc
-      subst hc
-      exact Or.inl ⟨c', t, hfr, hpre, rfl, hrun⟩
-    | more c' =>
-      rw [hF] at ok hrun
-      obtain ⟨d, hc, hpre, hext⟩ := ok
-      have hc : c' = d := by simpa using hc
-      subst hc
-      exact Or.inr (Or.inl ⟨c', hpre, hext, rfl, hrun⟩)
-    | broken c' e =>
-      rw [hF] at ok hrun
-      obtain ⟨he, d, hc, hpre⟩ := ok
-      have hc : c' = d := by simpa using hc
-      subst hc he
-      exact Or.inr (Or.inr ⟨c', hpre, rfl, hrun⟩)
-
 theorem broken_of_fr {s d : Bytes} {e : RequestError} (hF : fr none [] s = .broken d e)
     (f : Bool) : ChunkedBroken ch f s := by
   intro hx
@@ -462,65 +426,6 @@ theorem notFold {s d t : Bytes} (hfr : Framed ch s d t) (hnf : NoFold ch t) :
   obtain ⟨_, he⟩ := framed_unique h hfr hf'
   rw [hnf sect ls rest he hl] at hfo
   cases hfo
-
-/-- The content limit passed at a chunk-size line: what holds of the octets up to
-the end of that line (`seen`). They are not the start of a complete body yet,
-they can be completed, and every completion carries more content than the
-limit. -/
-theorem trip_facts {b : BodyLimits} {s : Bytes} (ht : Trip ch b [] s) :
-    ∃ seen C, seen <+: s ∧ fr (some b) [] s = .broken C .contentTooLarge ∧
-      fr (some b) [] seen = .broken C .contentTooLarge ∧
-      Interface.ChunkContentPrefix ch seen C ∧ Interface.ChunkContentPrefix ch s C ∧
-      (¬ ∃ d t, Framed ch seen d t) ∧
-      (∀ f, ∃ ext cb rest tlen, RecvChunked ch f (seen ++ ext) cb rest tlen) ∧
-      ∀ f ext cb rest tlen, RecvChunked ch f (seen ++ ext) cb rest tlen →
-        cb.content.length > b.maxContent := by
-  obtain ⟨parts, chunks, raw, size, exts, tail, hs, hp, hraw, hpr, hz, hlim, h1, h2⟩ := ht
-  have hseen : fr none [] (concat parts ++ (raw ++ [bCR, bLF])) =
-      .more ([] ++ concat (chunks.map (·.data))) := by
-    rw [fr_skip h hp, fr_short none _ hraw hpr hz rfl (Nat.zero_le _)]
-    simp
-  refine ⟨concat parts ++ (raw ++ [bCR, bLF]), [] ++ concat (chunks.map (·.data)),
-    ⟨tail, by rw [hs]; simp⟩, h1, h2, ?_, ?_, no_framed h hseen (fun _ _ e => by cases e), ?_, ?_⟩
-  · have := ccp_parts hp (Interface.ChunkContentPrefix.empty (ch := ch) (raw ++ [bCR, bLF]))
-    simpa using this
-  · have := ccp_parts hp
-      (Interface.ChunkContentPrefix.empty (ch := ch) (raw ++ bCR :: bLF :: tail))
-    rw [hs]
-    simpa using this
-  · intro f
-    obtain ⟨ext, d, hfe⟩ := data_completes h (r := []) hraw hpr hz (Nat.zero_le _)
-    have hfp := framed_parts hp hfe
-    have hfp' : Framed ch (concat parts ++ (raw ++ [bCR, bLF]) ++ ext)
-        (concat (chunks.map (·.data)) ++ d) ([] ++ bCR :: bLF :: []) := by
-      simpa [List.append_assoc] using hfp
-    obtain ⟨cb, hrc, _, _⟩ := framed_recv hfp' Lines.nil (nil_section ch f)
-    exact ⟨ext, cb, [], _, hrc⟩
-  · intro f ext cb rest tlen hrc
-    obtain ⟨sect, tl, hf', _⟩ := recv_framed h hrc
-    have a := framed_fr h hf' []
-    have e1 : concat parts ++ (raw ++ [bCR, bLF]) ++ ext =
-        concat parts ++ (raw ++ bCR :: bLF :: ext) := by simp
-    rw [e1, fr_skip h hp] at a
-    rcases data_cases ext size with hr2 | ⟨d, x, hr2, hd⟩ | ⟨d, x, y, r', hr2, hd⟩
-    · rw [fr_short none _ hraw hpr hz rfl hr2] at a
-      cases a
-    · subst hr2
-      rw [fr_cr none _ hraw hpr hz rfl hd] at a
-      split at a <;> cases a
-    · subst hr2
-      by_cases hxy : (x == bCR && y == bLF) = true
-      · obtain ⟨rfl, rfl⟩ : x = bCR ∧ y = bLF := by simpa using hxy
-        rw [fr_chunk none _ hraw hpr hz rfl hd] at a
-        have pre := fr_content none _ r' ([] ++ concat (chunks.map (·.data)) ++ d)
-          (Nat.le_refl _)
-        rw [a] at pre
-        have hle := pre.length_le
-        simp [Frame.content] at hle hlim
-        omega
-      · have hxy : (x == bCR && y == bLF) = false := by simpa using hxy
-        rw [fr_bad_end none _ hraw hpr hz rfl hd hxy] at a
-        cases a
 
 end
 

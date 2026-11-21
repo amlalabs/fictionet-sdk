@@ -7,7 +7,7 @@ Spec-only; this file imports no translation. It gives a plain Lean model of a
 UDP implementation and proves that it meets every obligation of the two UDP
 specs at once (`udp_satisfiable`):
 
-* the protocol spec's `Udp.Obligations` for a codec (`codec`): the header read
+* the engine spec's `UdpSpec.WireObligations` for a codec (`codec`): the header read
   and write, every receive outcome allowed by `Udp.Receive` (and the logging
   SHOULD, `Udp.ReceiveRecommended`), and every send an allowed `Udp.Encodes`
   encoding, produced whenever one exists;
@@ -242,13 +242,13 @@ def send (ctx : Udp.SendCtx) (d : Udp.Datagram) : Option Udp.Bytes :=
       else Udp.transmittedChecksum (Udp.computedChecksum ctx.checksumAddrs (Udp.layout d 0))))
   else none
 
-def codec : Udp.Codec where
+def codec : UdpSpec.WireCodec where
   decodeHeader := Udp.decodeHeader
   encodeHeader := fun h => if h.Writable then some (Udp.headerBytes h) else none
   receive := receive
   send := send
 
-theorem codec_obligations : Udp.Obligations codec := by
+theorem codec_obligations : UdpSpec.WireObligations codec := by
   refine ⟨fun _ => rfl, ?_, ?_, receive_recommended, ?_, ?_⟩
   · intro h out he
     simp only [codec] at he
@@ -638,11 +638,12 @@ theorem engine_delivers_accepted (st : State) (p : Datagram) (b : Binding) (r : 
     subst e
     exact UdpBridge.accepts_allowed st.addresses invalid st.requireChecksum p r' hacc hf
 
-/-- Both UDP specs can be met at once: the codec meets the protocol spec's
-obligations and its logging SHOULD, the engine meets the engine spec's, and
+/-- Both UDP specs can be met at once: the codec meets the wire obligations
+and the logging SHOULD of the protocol spec, the engine meets the engine
+spec's, and
 on the wire the engine's sends are protocol encodings. -/
 theorem udp_satisfiable :
-    Udp.Obligations codec ∧
+    UdpSpec.WireObligations codec ∧
     (∀ ctx b, Udp.IpDelivery ctx → Udp.ReceiveRecommended ctx b (codec.receive ctx b)) ∧
     UdpSpec.Obligations engine ∧
     (∀ c addresses ip, SourceSound ip addresses → ∀ st, engine.start c addresses ip = some st →

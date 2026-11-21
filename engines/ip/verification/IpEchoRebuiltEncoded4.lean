@@ -11,7 +11,7 @@ set_option maxRecDepth 4096 in
 the received zero-fragment option semantics. Encoding the reply discharges
 the same full wire contract as an unfragmented request. -/
 theorem rebuilt4_echo_encoded (cfg : Config) (valid : cfg.Valid)
-    (codec : FictionetSpec.Ip.Interface.Codec) (contract : FictionetSpec.Ip.Interface.Obligations codec)
+    (codec : IpSpec.WireCodec) (contract : IpSpec.WireObligations codec)
     (queued sending : Machine) (ttl : Ttl.Valid queued)
     (receivedAt : Nat) (p0 : Bytes) (link : LinkCast) (specific : Bytes)
     (wellFormed : WellFormed4 p0) (addressed : Addressed4 cfg p0 link) (clean : Clean4 p0)
@@ -55,7 +55,7 @@ theorem rebuilt4_echo_encoded (cfg : Config) (valid : cfg.Valid)
 
 /-- Quantify the encoded reply contract over the actual zero-fragment
 header, reconstructed payload, codec output and IP emission. -/
-def RebuiltEcho4WireContract (cfg : Config) (codec : FictionetSpec.Ip.Interface.Codec)
+def RebuiltEcho4WireContract (cfg : Config) (codec : IpSpec.WireCodec)
     (queued sending : Machine) : Prop :=
   ∀ (receivedAt : Nat) (p0 : Bytes) (link : LinkCast) (specific : Bytes),
     WellFormed4 p0 → Addressed4 cfg p0 link → Clean4 p0 →

@@ -579,7 +579,7 @@ theorem group_v4 (d : List UdpSpec.Octet) (hd : d.length = 4) :
         (224 ≤ ((d.map toU).headD 0).toNat ∧ ((d.map toU).headD 0).toNat < 240)) := by
   match d, hd with
   | [a, b, c, e], _ =>
-    simp only [UdpSpec.groupDestination, List.head?, List.all_cons, List.all_nil, List.map_cons,
+    simp only [UdpSpec.groupDestination_eq, List.head?, List.all_cons, List.all_nil, List.map_cons,
       List.map_nil, List.headD_cons, toU_toNat, List.cons.injEq, toU_eq_255, and_true,
       Bool.and_true, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq]
     constructor <;> intro h <;> omega

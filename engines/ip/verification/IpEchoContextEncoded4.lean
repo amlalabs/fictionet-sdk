@@ -13,7 +13,7 @@ set_option maxRecDepth 4096 in
 /-- Common encoded Echo proof for whole and reassembled receptions. The two
 reception wrappers establish the header and semantic request provenance. -/
 theorem echo4_context_encoded (cfg : Config) (valid : cfg.Valid)
-    (codec : FictionetSpec.Ip.Interface.Codec) (contract : FictionetSpec.Ip.Interface.Obligations codec)
+    (codec : IpSpec.WireCodec) (contract : IpSpec.WireObligations codec)
     (queued sending : Machine) (ttl : Ttl.Valid queued)
     (c : Control) (request : Ipv4Datagram) (specific header : Bytes) (receivedAt : Nat)
     (received : Received4 cfg c request specific) (long : 20 ≤ header.length)

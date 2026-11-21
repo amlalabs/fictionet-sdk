@@ -64,28 +64,6 @@ def IncrementalHash.Computes {σ : Type} (I : IncrementalHash σ) (H : HashFn) :
     ∀ parts : List Bytes, (∀ part ∈ parts, part.length ≤ sliceMax) →
       I.finish (parts.foldl I.update I.init) = H.digest parts.flatten
 
-/-- RFC 5116 5.1 to 5.3, RFC 6655 3, RFC 8439 2.8: the reference of each
-AEAD algorithm. -/
-def AeadAlg.reference : AeadAlg → Aead
-  | .aes128Gcm => aes128GcmRef
-  | .aes256Gcm => aes256GcmRef
-  | .chacha20Poly1305 => chacha20Poly1305Ref
-  | .aes128Ccm => aes128CcmRef
-  | .aes128Ccm8 => aes128Ccm8Ref
-
-/-- The AEAD obligations can be met together: each reference satisfies
-RFC 5116 2 and 4 (`CryptoSpec.AeadValid`), has its algorithm's parameters,
-and accepts the 2^16-octet inputs `aead_limits` asks for. -/
-theorem AeadAlg.reference_meets (alg : AeadAlg) :
-    alg.reference.Valid ∧ alg.reference.HasParamsOf alg ∧
-      2 ^ 16 ≤ alg.reference.pLimit ∧ 2 ^ 16 ≤ alg.reference.aLimit := by
-  cases alg
-  · exact ⟨aes128GcmRef_valid, rfl, by decide, by decide⟩
-  · exact ⟨aes256GcmRef_valid, rfl, by decide, by decide⟩
-  · exact ⟨chacha20Poly1305Ref_valid, rfl, by decide, by decide⟩
-  · exact ⟨aes128CcmRef_valid, rfl, by decide, by decide⟩
-  · exact ⟨aes128Ccm8Ref_valid, rfl, by decide, by decide⟩
-
 /-- RFC 8446 section 7 and section 4.4.4: the schedule for one hash
 instance. Secret outputs have the hash's output length. -/
 structure Tls13Schedule where

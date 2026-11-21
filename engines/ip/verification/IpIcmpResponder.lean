@@ -47,7 +47,7 @@ rules: its octets, whether it came as a link-layer broadcast or multicast
 (the link classification the engine received, RFC 1812 3.2), and whether its
 destination is an IP broadcast address (`broadcastTo4`). -/
 def arrival4 (cfg : Config) (d : List UInt8) (link : LinkCast) : Ipv4Arrival :=
-  ⟨d, link == .broadcast, link == .multicast, broadcastTo4 cfg (destination4 d)⟩
+  ⟨d, link, broadcastTo4 cfg (destination4 d)⟩
 
 theorem thisNetwork4_iff (a : List UInt8) (h : a.length = 4) :
     v4IsThisNetwork (addr4 a) ↔ byteAt a 0 = 0 := by
@@ -79,7 +79,8 @@ theorem mayReport4_not_forbidden (cfg : Config) (d : List UInt8) (b : LinkCast)
   simp only [Icmp4ErrorForbidden, arrival4, addr4_destination, addr4_source,
     multicast4_iff _ dl, limited4_iff _ dl, thisNetwork4_iff _ sl, loopback4_iff _ sl,
     directed4_iff cfg _ sl, limited4_iff _ sl, multicast4_iff _ sl, classE4_iff _ sl,
-    FictionetSpec.Ip.v4HeaderLen, FictionetSpec.Ip.icmp4IsErrorType, broadcastTo4]
+    FictionetSpec.Ip.v4HeaderLen, FictionetSpec.Ip.icmp4IsErrorType, broadcastTo4,
+    Ipv4Arrival.linkLayerBroadcast]
   simp only [mayReport4, singleHost4, icmpError4, broadcastTo4] at may
   generalize destination4 d = dst at *
   generalize source4 d = src at *
@@ -102,7 +103,7 @@ it suppresses errors about the multicast one. -/
 theorem arrival4_link_multicast (cfg : Config) (d : List UInt8) :
     arrival4 cfg d .unicast ≠ arrival4 cfg d .multicast ∧
     Icmp4ErrorSuppressed true (hostAddresses cfg).directedBroadcast (arrival4 cfg d .multicast) :=
-  ⟨fun h => by simpa [arrival4] using congrArg Ipv4Arrival.linkLayerMulticast h,
+  ⟨fun h => by simpa [arrival4] using congrArg Ipv4Arrival.link h,
     Or.inr ⟨rfl, rfl⟩⟩
 
 open FictionetSpec.Ip (Icmp6Quote Icmp6SourceAddress Icmp6NotForCongestion Icmp4Action
@@ -1235,7 +1236,7 @@ theorem take_source6 (p : List UInt8) (limit : Nat) (h : 40 ≤ limit) :
 packet, or the received bytes while diagnosing a missing Jumbo field; its
 link-group arrival flag; and whether its source is a known anycast address. -/
 def arrival6 (cfg : Config) (p : List UInt8) (linkMulticast : Bool) : Ipv6Arrival :=
-  ⟨p.take (errorLimit6 p (40 + payloadLength6 p)), linkMulticast, false, cfg.anycast6 (source6 p)⟩
+  ⟨p.take (errorLimit6 p (40 + payloadLength6 p)), linkMulticast, cfg.anycast6 (source6 p)⟩
 
 /-- RFC 4443 2.4(e): "An ICMPv6 error message MUST NOT be originated as a
 result of receiving" an ICMPv6 error or Redirect, a packet to a multicast
@@ -1273,8 +1274,7 @@ theorem mayReport6_not_forbidden (cfg : Config) (p : List UInt8) (lm exempt : Bo
   simp only [Icmp6ErrorForbidden, arrival6, errorLimit6, ordinary, false_and, ite_false,
     limit, v6Dst_addr6, v6Src_addr6,
     take_destination6 p _ (Nat.le_add_right 40 _), take_source6 p _ (Nat.le_add_right 40 _),
-    FictionetSpec.Ip.v6IsMulticast, FictionetSpec.Ip.v6MulticastScope, decide_eq_true_eq,
-    Bool.false_eq_true, or_false] at forbidden
+    FictionetSpec.Ip.v6IsMulticast, FictionetSpec.Ip.v6MulticastScope, decide_eq_true_eq] at forbidden
   rcases forbidden with carries | ⟨group, zero⟩ | ⟨plain, group | sent⟩ | zero | group | anycast
   · obtain ⟨off, chain, _, inside, kind⟩ := carries
     rw [taken] at inside

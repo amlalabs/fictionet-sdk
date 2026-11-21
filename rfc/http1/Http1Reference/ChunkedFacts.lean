@@ -146,8 +146,10 @@ def trailerRun (server : Bool) (b : BodyLimits) (c t : Bytes) : ChunkRun :=
 /-! ## Chunks -/
 
 /-- Chunks from a chunk boundary. `c` is the content of the chunks before it.
-The fuel is one more than the octets left; each chunk consumes its CRLFs. Content
-over the limit is known at the chunk-size line, before the chunk's data. -/
+The fuel is one more than the octets left; each chunk consumes its CRLFs. A
+server bounds the content (RFC 9110 15.5.14); content over its limit is known at
+the chunk-size line, before the chunk's data. A client reads any size: the
+numbers here do not overflow (RFC 9110 8.6). -/
 def chunksGo (server : Bool) (b : BodyLimits) : Nat → Bytes → Bytes → ChunkRun
   | 0, c, _ => .more c
   | fuel + 1, c, s =>
@@ -161,7 +163,7 @@ def chunksGo (server : Bool) (b : BodyLimits) : Nat → Bytes → Bytes → Chun
       | none => .broken c .badChunked
       | some (size, _) =>
         if size == 0 then trailerRun server b c rest
-        else if decide (c.length + size > b.maxContent) then .broken c .contentTooLarge
+        else if server && decide (c.length + size > b.maxContent) then .broken c .contentTooLarge
         else
           let c' := c ++ rest.take size
           match rest.drop size with

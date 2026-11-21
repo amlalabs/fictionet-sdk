@@ -24,11 +24,13 @@ A verifier returns `false` for "invalid signature" and also for the errors
 RFC 8017 8.1.2 and 8.2.2 can raise ("message too long", "RSA modulus too
 short"): no signature is accepted in either case.
 
-Choices RFC 8017 leaves open, fixed here as TLS fixes them: MGF1 uses the
-message hash (RFC 8446 4.2.3; RFC 8017 B.1 recommends it), and the TLS
-schemes take a salt as long as the digest (RFC 8446 4.2.3: "The length of
-the Salt MUST be equal to the length of the output of the digest
-algorithm"). RFC 8017 9.2 note 2 allows a verifier that decodes the
+Choices RFC 8017 leaves open: verification takes the MGF1 hash apart
+from the message hash, since an X.509 RSASSA-PSS-params value names both
+(RFC 4055 3.1); `rsaPss` fixes them as TLS does: MGF1 uses the message hash
+(RFC 8446 4.2.3; RFC 8017 B.1 recommends it), and the TLS schemes take a
+salt as long as the digest (RFC 8446 4.2.3: "The length of the Salt MUST be
+equal to the length of the output of the digest algorithm"). Signing uses
+the message hash for MGF1. RFC 8017 9.2 note 2 allows a verifier that decodes the
 DigestInfo as BER; it accepts signatures that are invalid under RFC 8017's
 own verification, and is not offered. -/
 
@@ -134,12 +136,24 @@ def emsaPssEncode (H : HashFn) (sLen : Nat) (msg salt : Bytes) (emBits : Nat) : 
     | none => none
     | some dbMask => some (clearLeftBits (8 * emLen - emBits) (xorBytes db dbMask) ++ h ++ [byte 0xbc])
 
+/- RFC text (verbatim):
+RFC 8017 9.1.2:
+   EMSA-PSS-VERIFY (M, EM, emBits)
+
+   Options:
+
+      Hash     hash function (hLen denotes the length in octets of
+               the hash function output)
+      MGF      mask generation function
+      sLen     intended length in octets of the salt
+-/
 /-- RFC 8017 9.1.2 EMSA-PSS-VERIFY(M, EM, emBits), for EM of emLen octets:
 step 3, emLen ≥ hLen + sLen + 2; step 4, the last octet is 0xbc; step 6,
 the top 8 emLen - emBits bits of maskedDB are zero; steps 7 to 9, DB;
 step 10, DB starts with emLen - hLen - sLen - 2 zero octets and then 0x01;
-steps 11 to 14, H = Hash(00 x 8 || mHash || salt). -/
-def emsaPssVerify (H : HashFn) (sLen : Nat) (msg em : Bytes) (emBits : Nat) : Bool :=
+steps 11 to 14, H = Hash(00 x 8 || mHash || salt). `H` is the option
+Hash and `G` the hash of the option MGF, MGF1 (RFC 8017 B.2.1). -/
+def emsaPssVerify (H G : HashFn) (sLen : Nat) (msg em : Bytes) (emBits : Nat) : Bool :=
   let hLen := H.outLen
   let emLen := (emBits + 7) / 8
   if emLen < hLen + sLen + 2 then false
@@ -149,7 +163,7 @@ def emsaPssVerify (H : HashFn) (sLen : Nat) (msg em : Bytes) (emBits : Nat) : Bo
     let h := (em.drop (emLen - hLen - 1)).take hLen
     if !leftBitsZero (8 * emLen - emBits) maskedDB then false
     else
-      match mgf1 H h (emLen - hLen - 1) with
+      match mgf1 G h (emLen - hLen - 1) with
       | none => false
       | some dbMask =>
         let db := clearLeftBits (8 * emLen - emBits) (xorBytes maskedDB dbMask)
@@ -187,8 +201,9 @@ def rsaPssSign (H : HashFn) (sLen : Nat) (key : RsaPrivateKey) (msg salt : Bytes
 /-- RFC 8017 8.1.2 RSASSA-PSS-VERIFY((n, e), M, S): step 1, S has k octets;
 step 2, m = RSAVP1((n, e), OS2IP(S)) and EM = I2OSP(m, emLen), emLen =
 ceil((modBits - 1)/8), either error giving "invalid signature"; step 3,
-EMSA-PSS-VERIFY(M, EM, modBits - 1). -/
-def rsaPssVerify (H : HashFn) (sLen : Nat) (key : RsaPublicKey) (msg sig : Bytes) : Bool :=
+EMSA-PSS-VERIFY(M, EM, modBits - 1), with the message hash `H` and the
+MGF1 hash `G`. -/
+def rsaPssVerify (H G : HashFn) (sLen : Nat) (key : RsaPublicKey) (msg sig : Bytes) : Bool :=
   let modBits := rsaModBits key.n
   if sig.length ≠ rsaModLen key.n then false
   else
@@ -197,7 +212,7 @@ def rsaPssVerify (H : HashFn) (sLen : Nat) (key : RsaPublicKey) (msg sig : Bytes
     | some m =>
       match i2osp m ((modBits - 1 + 7) / 8) with
       | none => false
-      | some em => emsaPssVerify H sLen msg em (modBits - 1)
+      | some em => emsaPssVerify H G sLen msg em (modBits - 1)
 
 /-- RFC 8017 8.2.1 RSASSA-PKCS1-V1_5-SIGN(K, M): EM =
 EMSA-PKCS1-V1_5-ENCODE(M, k), s = RSASP1(K, OS2IP(EM)), S = I2OSP(s, k). -/
@@ -226,7 +241,7 @@ def rsaPss (h : SignatureHash) : SignatureScheme RsaPrivateKey RsaPublicKey wher
   PrivateKeyOk := RsaPrivateKey.Valid
   publicKey := RsaPrivateKey.publicKey
   sign key msg salt := rsaPssSign h.fn h.fn.outLen key msg salt
-  verify := rsaPssVerify h.fn h.fn.outLen
+  verify := rsaPssVerify h.fn h.fn h.fn.outLen
 
 /-- RSASSA-PKCS1-v1_5 (RFC 8446 4.2.3 rsa_pkcs1_*; RFC 4253 6.6; RFC 8332 3).
 Signing is deterministic and ignores the random input. -/
@@ -239,8 +254,8 @@ def rsaPkcs1 (h : SignatureHash) : SignatureScheme RsaPrivateKey RsaPublicKey wh
 /-! ## Refusals every verifier inherits -/
 
 /-- RFC 8017 8.1.2 step 1: a signature that is not k octets is invalid. -/
-theorem rsaPssVerify_length {H : HashFn} {sLen : Nat} {key : RsaPublicKey} {msg sig : Bytes}
-    (h : sig.length ≠ rsaModLen key.n) : rsaPssVerify H sLen key msg sig = false := by
+theorem rsaPssVerify_length {H G : HashFn} {sLen : Nat} {key : RsaPublicKey} {msg sig : Bytes}
+    (h : sig.length ≠ rsaModLen key.n) : rsaPssVerify H G sLen key msg sig = false := by
   simp [rsaPssVerify, h]
 
 /-- RFC 8017 8.2.2 step 1. -/
@@ -250,8 +265,8 @@ theorem rsaPkcs1Verify_length {h : SignatureHash} {key : RsaPublicKey} {msg sig 
 
 /-- RFC 8017 5.2.2 step 1 through 8.1.2 step 2b: a signature representative
 of n or more is invalid. -/
-theorem rsaPssVerify_range {H : HashFn} {sLen : Nat} {key : RsaPublicKey} {msg sig : Bytes}
-    (h : beNat key.n ≤ beNat sig) : rsaPssVerify H sLen key msg sig = false := by
+theorem rsaPssVerify_range {H G : HashFn} {sLen : Nat} {key : RsaPublicKey} {msg sig : Bytes}
+    (h : beNat key.n ≤ beNat sig) : rsaPssVerify H G sLen key msg sig = false := by
   have : ¬ beNat sig < beNat key.n := Nat.not_lt.mpr h
   simp [rsaPssVerify, rsavp1, this]
 

@@ -139,7 +139,7 @@ theorem validate_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
   have hdb : StackBoundary.Datagram.bytes (datagram bytes p) = sl.val.map octet := by simp [datagram, hslv]
   unfold Udp.validate UdpSpec.validate
   rw [hdb]
-  simp only [same_family_spec, bind_ok, datagram, UdpSpec.invalidSource]
+  simp only [same_family_spec, bind_ok, datagram, UdpSpec.invalidSource_eq]
   by_cases hf : UdpSpec.sameFamily (addr p.source) (addr p.destination) = true
   · simp only [hf, ↓reduceIte, not_true_eq_false, hsl, bind_ok, ipv6_zero_checksum_spec]
     by_cases hz6 : (addr p.source).isV4 = false ∧ UdpSpec.zeroChecksumField (sl.val.map octet) = true

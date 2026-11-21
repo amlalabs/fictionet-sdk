@@ -8,6 +8,9 @@ specification cost semantics, not a rustc instruction-count theorem. -/
 
 namespace Dhcp.Work
 
+/- RFC text (verbatim):
+  None: this definition states no RFC rule (evaluation cost of `scan`, quoted at `scan`).
+-/
 /-- The option scan's evaluation, including prefix checks and list walks.
 There is no constructor that skips a required recursive scan. -/
 inductive Scan : Bytes → ScanResult → Nat → Prop where
@@ -72,6 +75,9 @@ theorem scan_cost_bound {b r k} (h : Scan b r k) : k ≤ 4 * b.length + 1 := by
       omega
   | overrun => simp; omega
 
+/- RFC text (verbatim):
+  None: this definition states no RFC rule (cost measure).
+-/
 /-- Count each instance's framing and payload, including duplicate codes. -/
 def instanceBytes : List (UInt8 × Bytes) → Nat
   | [] => 0
@@ -89,6 +95,9 @@ theorem scan_instance_bound {b r k} (h : Scan b r k) :
       omega
   | overrun => simp [instanceBytes]
 
+/- RFC text (verbatim):
+  None: this definition states no RFC rule (cost measure).
+-/
 /-- `collect` filters instances once, folds the matches once, and appends
 each matched payload once. This charges all instances and all payloads,
 even when the requested code matches none of them. -/
@@ -124,7 +133,7 @@ theorem scan_and_collect_bound (b : Bytes) :
 order. The fixed fields do not overlap the main options area. All 254
 code queries run over the combined instances, not separate decodings that
 could lose the concatenation order. This covers framing and collection;
-typed value validation and the engine projection are separate operations. -/
+typed value validation is a separate operation. -/
 theorem packet_option_work_bound (b : Bytes) (length : 240 ≤ b.length) :
     let options := b.drop 240
     let file := (b.drop 108).take 128

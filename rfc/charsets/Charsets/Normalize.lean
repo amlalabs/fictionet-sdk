@@ -35,29 +35,175 @@ open Data
 
 /-! ## Combining classes and decomposition -/
 
+/- RFC text (verbatim):
+UAX #15 rev. 22 Annex 4:
+    A string is put into canonical order by repeatedly replacing any
+    exchangeable pair by the pair in reversed order. When there are no remaining
+    exchangeable pairs, then the string is in canonical order. Note that the
+    replacements can be done in any order.
+
+    A sequence of two adjacent characters in a string is an exchangeable
+    pair if the combining class (from the Unicode Character Database) for the
+    first character is greater than the combining class for the second, and the
+    second is not a starter; that is, if combiningClass(first) >
+    combiningClass(second) > 0.
+-/
 /-- The canonical combining class of a code point (Unicode Character Database
 field 3); zero when the database gives none. -/
 def combiningClass (c : Nat) : Nat := (combiningClasses.find? c).getD 0
 
+/- RFC text (verbatim):
+UAX #15 rev. 22 5 D1:
+    D1. A character S is a starter if it has a
+    combining class of zero in the Unicode Character Database.
+-/
 /-- A starter: a character of combining class zero (UAX #15 D1). -/
 def isStarter (c : Nat) : Bool := combiningClass c == 0
 
 /-! Hangul syllables decompose by arithmetic (UAX #15 Annex 10; The Unicode
 Standard 3.0, 3.11). -/
 
+/- RFC text (verbatim):
+UAX #15 rev. 22 Annex 10:
+    Annex 10: Hangul
+
+    Since the Hangul compositions and decompositions are algorithmic, memory
+    storage can be significantly reduced if the corresponding operations are done
+    in code rather than by simply storing the data in the general purpose tables.
+    Here is sample code illustrating algorithmic Hangul canonical decomposition
+    and composition done according to the specification in Section 3.11
+    Combining Jamo Behavior. Although coded in Java, the same structure can be
+    used in other programming languages.
+
+    Common Constants
+
+        static final int
+          SBase = 0xAC00, LBase = 0x1100, VBase = 0x1161, TBase = 0x11A7,
+          LCount = 19, VCount = 21, TCount = 28,
+          NCount = VCount * TCount,   // 588
+          SCount = LCount * NCount;   // 11172
+-/
 def hangulSBase : Nat := 0xAC00
+/- RFC text (verbatim):
+UAX #15 rev. 22 Annex 10:
+    Common Constants
+
+        static final int
+          SBase = 0xAC00, LBase = 0x1100, VBase = 0x1161, TBase = 0x11A7,
+          LCount = 19, VCount = 21, TCount = 28,
+          NCount = VCount * TCount,   // 588
+          SCount = LCount * NCount;   // 11172
+-/
 def hangulLBase : Nat := 0x1100
+/- RFC text (verbatim):
+UAX #15 rev. 22 Annex 10:
+    Common Constants
+
+        static final int
+          SBase = 0xAC00, LBase = 0x1100, VBase = 0x1161, TBase = 0x11A7,
+          LCount = 19, VCount = 21, TCount = 28,
+          NCount = VCount * TCount,   // 588
+          SCount = LCount * NCount;   // 11172
+-/
 def hangulVBase : Nat := 0x1161
+/- RFC text (verbatim):
+UAX #15 rev. 22 Annex 10:
+    Common Constants
+
+        static final int
+          SBase = 0xAC00, LBase = 0x1100, VBase = 0x1161, TBase = 0x11A7,
+          LCount = 19, VCount = 21, TCount = 28,
+          NCount = VCount * TCount,   // 588
+          SCount = LCount * NCount;   // 11172
+-/
 def hangulTBase : Nat := 0x11A7
+/- RFC text (verbatim):
+UAX #15 rev. 22 Annex 10:
+    Common Constants
+
+        static final int
+          SBase = 0xAC00, LBase = 0x1100, VBase = 0x1161, TBase = 0x11A7,
+          LCount = 19, VCount = 21, TCount = 28,
+          NCount = VCount * TCount,   // 588
+          SCount = LCount * NCount;   // 11172
+-/
 def hangulLCount : Nat := 19
+/- RFC text (verbatim):
+UAX #15 rev. 22 Annex 10:
+    Common Constants
+
+        static final int
+          SBase = 0xAC00, LBase = 0x1100, VBase = 0x1161, TBase = 0x11A7,
+          LCount = 19, VCount = 21, TCount = 28,
+          NCount = VCount * TCount,   // 588
+          SCount = LCount * NCount;   // 11172
+-/
 def hangulVCount : Nat := 21
+/- RFC text (verbatim):
+UAX #15 rev. 22 Annex 10:
+    Common Constants
+
+        static final int
+          SBase = 0xAC00, LBase = 0x1100, VBase = 0x1161, TBase = 0x11A7,
+          LCount = 19, VCount = 21, TCount = 28,
+          NCount = VCount * TCount,   // 588
+          SCount = LCount * NCount;   // 11172
+-/
 def hangulTCount : Nat := 28
+/- RFC text (verbatim):
+UAX #15 rev. 22 Annex 10:
+    Common Constants
+
+        static final int
+          SBase = 0xAC00, LBase = 0x1100, VBase = 0x1161, TBase = 0x11A7,
+          LCount = 19, VCount = 21, TCount = 28,
+          NCount = VCount * TCount,   // 588
+          SCount = LCount * NCount;   // 11172
+-/
 /-- `hangulLCount * hangulVCount * hangulTCount`. -/
 def hangulSCount : Nat := 11172
 
+/- RFC text (verbatim):
+UAX #15 rev. 22 Annex 10:
+    Hangul Decomposition
+
+        public static String decomposeHangul(char s) {
+          int SIndex = s - SBase;
+          if (SIndex < 0 || SIndex >= SCount) {
+              return String.valueOf(s);
+          }
+          StringBuffer result = new StringBuffer();
+          int L = LBase + SIndex / NCount;
+          int V = VBase + (SIndex % NCount) / TCount;
+          int T = TBase + SIndex % TCount;
+          result.append((char)L);
+          result.append((char)V);
+          if (T != TBase) result.append((char)T);
+          return result.toString();
+      }
+-/
 /-- A precomposed Hangul syllable. -/
 def isHangulSyllable (c : Nat) : Bool := hangulSBase ≤ c && c < hangulSBase + hangulSCount
 
+/- RFC text (verbatim):
+UAX #15 rev. 22 Annex 10:
+    Hangul Decomposition
+
+        public static String decomposeHangul(char s) {
+          int SIndex = s - SBase;
+          if (SIndex < 0 || SIndex >= SCount) {
+              return String.valueOf(s);
+          }
+          StringBuffer result = new StringBuffer();
+          int L = LBase + SIndex / NCount;
+          int V = VBase + (SIndex % NCount) / TCount;
+          int T = TBase + SIndex % TCount;
+          result.append((char)L);
+          result.append((char)V);
+          if (T != TBase) result.append((char)T);
+          return result.toString();
+      }
+-/
 /-- The jamo of a Hangul syllable: leading consonant, vowel, and the trailing
 consonant when it has one. -/
 def hangulDecompose (c : Nat) : List Nat :=
@@ -67,6 +213,27 @@ def hangulDecompose (c : Nat) : List Nat :=
   let t := hangulTBase + i % hangulTCount
   if t = hangulTBase then [l, v] else [l, v, t]
 
+/- RFC text (verbatim):
+UAX #15 rev. 22 Annex 4:
+    Canonical decomposition is the process of taking a string,
+    recursively replacing composite characters using the Unicode canonical
+    decomposition mappings (including the algorithmic Hangul canonical
+    decomposition mappings, see Annex 10: Hangul), and
+    putting the result in canonical order.
+
+    Compatibility decomposition is the process of taking a string,
+    replacing composite characters using both the Unicode canonical
+    decomposition mappings and the Unicode compatibility decomposition
+    mappings, and putting the result in canonical order.
+
+UAX #15 rev. 22 5 R2:
+    R2. Normalization Form KC
+
+    The Normalization Form KC for a string S is obtained by applying the
+    following process, or any other process that leads to the same result:
+
+      Generate the compatibility decomposition for the source
+-/
 /-- One step of compatibility decomposition: the decomposition mapping of the
 character, canonical or compatibility, or the character itself when it has
 none. -/
@@ -76,6 +243,27 @@ def decomposeStep (c : Nat) : List Nat :=
     | some (_, mapping) => mapping
     | none => [c]
 
+/- RFC text (verbatim):
+UAX #15 rev. 22 Annex 4:
+    Canonical decomposition is the process of taking a string,
+    recursively replacing composite characters using the Unicode canonical
+    decomposition mappings (including the algorithmic Hangul canonical
+    decomposition mappings, see Annex 10: Hangul), and
+    putting the result in canonical order.
+
+    Compatibility decomposition is the process of taking a string,
+    replacing composite characters using both the Unicode canonical
+    decomposition mappings and the Unicode compatibility decomposition
+    mappings, and putting the result in canonical order.
+
+UAX #15 rev. 22 5 R2:
+    R2. Normalization Form KC
+
+    The Normalization Form KC for a string S is obtained by applying the
+    following process, or any other process that leads to the same result:
+
+      Generate the compatibility decomposition for the source
+-/
 /-- The compatibility decomposition of a string, before reordering: the
 mappings applied until none applies. Mappings of Unicode 3.2 nest three deep,
 so three passes reach the end (`decompose_complete`). -/
@@ -84,6 +272,19 @@ def decompose (s : List Nat) : List Nat :=
 
 /-! ## Canonical ordering (The Unicode Standard 3.0, 3.10; UAX #15 R2) -/
 
+/- RFC text (verbatim):
+UAX #15 rev. 22 Annex 4:
+    A string is put into canonical order by repeatedly replacing any
+    exchangeable pair by the pair in reversed order. When there are no remaining
+    exchangeable pairs, then the string is in canonical order. Note that the
+    replacements can be done in any order.
+
+    A sequence of two adjacent characters in a string is an exchangeable
+    pair if the combining class (from the Unicode Character Database) for the
+    first character is greater than the combining class for the second, and the
+    second is not a starter; that is, if combiningClass(first) >
+    combiningClass(second) > 0.
+-/
 /-- Place `c` at the end of a string held last character first: behind every
 trailing character of a higher nonzero class. A starter stays last, and
 characters of equal class keep their order. -/
@@ -93,6 +294,19 @@ def insertOrdered (c : Nat) : List Nat → List Nat
     if combiningClass c ≠ 0 ∧ combiningClass c < combiningClass a then a :: insertOrdered c rest
     else c :: a :: rest
 
+/- RFC text (verbatim):
+UAX #15 rev. 22 Annex 4:
+    A string is put into canonical order by repeatedly replacing any
+    exchangeable pair by the pair in reversed order. When there are no remaining
+    exchangeable pairs, then the string is in canonical order. Note that the
+    replacements can be done in any order.
+
+    A sequence of two adjacent characters in a string is an exchangeable
+    pair if the combining class (from the Unicode Character Database) for the
+    first character is greater than the combining class for the second, and the
+    second is not a starter; that is, if combiningClass(first) >
+    combiningClass(second) > 0.
+-/
 /-- Canonical order: each run of non-starters sorted by combining class,
 keeping the order of characters of the same class. -/
 def reorderReference (s : List Nat) : List Nat :=
@@ -109,18 +323,22 @@ theorem combiningClass_lt (c : Nat) : combiningClass c < 256 := by
 
 namespace OrderingBuckets
 
+/- States no RFC rule: data structure of the canonical ordering in reorder; the order is stated by reorderReference. -/
 /-- Nonempty classes are sparse: each bucket contains one class, and keys
 strictly descend. Character lists are held last first. -/
 abbrev Buckets := List (Nat × List Nat)
 
+/- States no RFC rule: invariant of the canonical ordering buckets. -/
 inductive Valid : Nat → Buckets → Prop where
   | nil (ceiling : Nat) : Valid ceiling []
   | cons {ceiling key : Nat} {chars : List Nat} {rest : Buckets} :
       0 < key → key ≤ ceiling → (∀ c ∈ chars, combiningClass c = key) →
       Valid (key - 1) rest → Valid ceiling ((key, chars) :: rest)
 
+/- States no RFC rule: the characters held in the ordering buckets. -/
 def view (buckets : Buckets) : List Nat := buckets.flatMap (·.2)
 
+/- States no RFC rule: adds a character to the ordering buckets. -/
 def put (c : Nat) : Buckets → Buckets
   | [] => [(combiningClass c, [c])]
   | (key, chars) :: rest =>
@@ -190,6 +408,7 @@ theorem insertOrdered_above (c : Nat) (chars suffix : List Nat)
     simp only [List.cons_append, insertOrdered]
     rw [ite_eq_left ⟨by omega, head⟩, tail]
 
+/- States no RFC rule: invariant of the canonical ordering state. -/
 def FrontBound (chars : List Nat) (ceiling : Nat) : Prop :=
   ∀ c rest, chars = c :: rest → combiningClass c ≤ ceiling
 
@@ -248,14 +467,18 @@ theorem put_view {ceiling : Nat} {buckets : Buckets} (valid : Valid ceiling buck
         rw [insertOrdered_above c chars (view rest ++ suffix) positive
           (by intro a ha; rw [same a ha]; omega), ← ih (by omega)]
 
+/- States no RFC rule: state of the canonical ordering in reorder. -/
 structure State where
   buckets : Buckets := []
   before : List Nat := []
 
+/- States no RFC rule: the characters held in the ordering state. -/
 def State.view (st : State) : List Nat := OrderingBuckets.view st.buckets ++ st.before
 
+/- States no RFC rule: invariant of the canonical ordering state. -/
 def State.Valid (st : State) : Prop := OrderingBuckets.Valid 255 st.buckets ∧ FrontBound st.before 0
 
+/- States no RFC rule: one character of the canonical ordering in reorder. -/
 def step (st : State) (c : Nat) : State :=
   if combiningClass c = 0 then
     { buckets := [], before := c :: st.view }
@@ -285,6 +508,19 @@ theorem fold_agrees (chars : List Nat) (st : State) (valid : st.Valid) :
 
 end OrderingBuckets
 
+/- RFC text (verbatim):
+UAX #15 rev. 22 Annex 4:
+    A string is put into canonical order by repeatedly replacing any
+    exchangeable pair by the pair in reversed order. When there are no remaining
+    exchangeable pairs, then the string is in canonical order. Note that the
+    replacements can be done in any order.
+
+    A sequence of two adjacent characters in a string is an exchangeable
+    pair if the combining class (from the Unicode Character Database) for the
+    first character is greater than the combining class for the second, and the
+    second is not a starter; that is, if combiningClass(first) >
+    combiningClass(second) > 0.
+-/
 /-- Canonical ordering with sparse class buckets. At most 255 buckets are
 visited for one character; flushing copies only the current combining run. -/
 def reorder (s : List Nat) : List Nat :=
@@ -297,6 +533,68 @@ theorem reorder_eq_reference (s : List Nat) : reorder s = reorderReference s := 
 
 /-! ## Canonical composition (UAX #15 D2 to D4, R2) -/
 
+/- RFC text (verbatim):
+UAX #15 rev. 22 Annex 10:
+    Hangul Composition
+
+    Notice an important feature of Hangul composition: whenever the source
+    string is not in Normalization Form D, you can not just detect character
+    sequences of the form <L, V> and <L, V, T>. You
+    also must catch the sequences of the form <LV, T>. To guarantee
+    uniqueness, these sequences must also be composed. This is illustrated in Step
+    2 below.
+
+        public static String composeHangul(String source) {
+          int len = source.length();
+          if (len == 0) return "";
+          StringBuffer result = new StringBuffer();
+          char last = source.charAt(0);            // copy first char
+          result.append(last);
+
+          for (int i = 1; i < len; ++i) {
+              char ch = source.charAt(i);
+
+              // 1. check to see if two current characters are L and V
+
+              int LIndex = last - LBase;
+              if (0 <= LIndex && LIndex < LCount) {
+                  int VIndex = ch - VBase;
+                  if (0 <= VIndex && VIndex < VCount) {
+
+                      // make syllable of form LV
+
+                      last = (char)(SBase + (LIndex * VCount + VIndex) * TCount);
+                      result.setCharAt(result.length()-1, last); // reset last
+                      continue; // discard ch
+                  }
+              }
+
+              // 2. check to see if two current characters are LV and T
+
+              int SIndex = last - SBase;
+              if (0 <= SIndex && SIndex < SCount && (SIndex % TCount) == 0) {
+                  int TIndex = ch - TBase;
+                  if (0 <= TIndex && TIndex <= TCount) {
+
+                      // make syllable of form LVT
+
+                      last += TIndex;
+                      result.setCharAt(result.length()-1, last); // reset last
+                      continue; // discard ch
+                  }
+              }
+
+UAX #15 rev. 22 5 D3:
+    D3. A primary composite is a character that
+    has a canonical decomposition mapping in the Unicode Character Database (or
+    has a canonical Hangul decomposition) but is not in the §6
+    Composition Exclusion Table.
+
+      Note: Hangul syllable decomposition is considered a canonical
+      decomposition. See The
+      Unicode Standard, Version 3.0. Also see Annex 10:
+      Hangul.
+-/
 /-- The Hangul syllable two characters compose to: leading consonant and
 vowel, or a syllable without trailing consonant and a trailing consonant
 (UAX #15 Annex 10). -/
@@ -309,12 +607,68 @@ def hangulCompose (a b : Nat) : Option Nat :=
     some (a + (b - hangulTBase))
   else none
 
+/- RFC text (verbatim):
+UAX #15 rev. 22 5 D3, D4:
+    D3. A primary composite is a character that
+    has a canonical decomposition mapping in the Unicode Character Database (or
+    has a canonical Hangul decomposition) but is not in the §6
+    Composition Exclusion Table.
+
+      Note: Hangul syllable decomposition is considered a canonical
+      decomposition. See The
+      Unicode Standard, Version 3.0. Also see Annex 10:
+      Hangul.
+
+    D4. A character X can be primary combined
+    with a character Y if and only if there is a primary composite Z which is
+    canonically equivalent to the sequence <X, Y>.
+
+UAX #15 rev. 22 6:
+    6 Composition Exclusion Table
+
+    There are four classes of characters that are excluded from composition.
+
+      Script-specifics: precomposed characters that are generally not
+        the preferred form for particular scripts.
+
+          These cannot be computed from information in the Unicode
+            Character Database.
+
+      Post Composition Version: precomposed characters that are added
+        after Unicode 3.0. This set will be updated with each subsequent version
+        of Unicode. For more information, see §3
+        Versioning and Stability.
+
+          These cannot be computed from information in the Unicode
+            Character Database.
+
+      Singletons: characters having decompositions that consist of
+        single characters (as described below).
+
+          These are computed from information in the Unicode Character
+-/
 /-- The lookup of a pair in `compositionPairs`. -/
 def tablePair (a b : Nat) : Option Nat :=
   match compositionPairs.find? a with
   | some seconds => seconds.lookup b
   | none => none
 
+/- RFC text (verbatim):
+UAX #15 rev. 22 5 D3, D4:
+    D3. A primary composite is a character that
+    has a canonical decomposition mapping in the Unicode Character Database (or
+    has a canonical Hangul decomposition) but is not in the §6
+    Composition Exclusion Table.
+
+      Note: Hangul syllable decomposition is considered a canonical
+      decomposition. See The
+      Unicode Standard, Version 3.0. Also see Annex 10:
+      Hangul.
+
+    D4. A character X can be primary combined
+    with a character Y if and only if there is a primary composite Z which is
+    canonically equivalent to the sequence <X, Y>.
+-/
 /-- The primary composite of the pair `a`, `b`, if it has one (UAX #15 D3,
 D4): a Hangul syllable, or the character whose canonical mapping is the
 pair. `tablePair_iff` shows the table holds exactly the canonical
@@ -324,12 +678,42 @@ def composePair (a b : Nat) : Option Nat :=
   | some p => some p
   | none => tablePair a b
 
+/- RFC text (verbatim):
+UAX #15 rev. 22 5 D2:
+    D2. In any character sequence beginning with a
+    starter S, a character C is blocked from S if and only if there is some
+    character B between S and C, and either B is a starter or it has the same
+    combining class as C.
+
+      Note: When B blocks C, changing the order of B and C would result
+      in a character sequence that is not canonically equivalent to the
+      original. See Section 3.9 Canonical Ordering Behavior in the Unicode
+      Standard.
+
+      Note: If a combining character sequence is in canonical order,
+      then testing whether a character is blocked only requires looking at the
+      immediately preceding character.
+
+Unicode Corrigendum #5:
+     Whenever this corrigendum is applied to a version of Unicode from
+     Unicode
+     3.0.0 to Unicode 4.0.1, the text for definition D2 in
+     UAX #15 is changed by adding two words
+     (underlined here), so that it has the following wording:
+
+     D2. In any character sequence beginning with a starter S, a character
+     C is
+     blocked from S if and only if there is some character B between S and
+     C, and either B
+     is a starter or it has the same or higher combining class as C.
+-/
 /-- UAX #15 D2, with Corrigendum #5: `c` is blocked from the last starter
 when some character between them is a starter or has the same or a higher
 combining class. `between` holds the characters between the two. -/
 def blocked (between : List Nat) (c : Nat) : Bool :=
   between.any fun b => combiningClass b == 0 || combiningClass c ≤ combiningClass b
 
+/- States no RFC rule: state of canonical composition in composeReference. -/
 /-- The string while it is composed: the characters before the last starter
 (last first), the last starter if there is one yet, and the characters after
 it (last first). -/
@@ -338,6 +722,34 @@ structure Composing where
   starter : Option Nat
   after : List Nat
 
+/- RFC text (verbatim):
+UAX #15 rev. 22 5 R2:
+    R2. Normalization Form KC
+
+    The Normalization Form KC for a string S is obtained by applying the
+    following process, or any other process that leads to the same result:
+
+      Generate the compatibility decomposition for the source
+        string S according to the decomposition mappings in the latest
+        supported version of the Unicode Character Database.
+      Iterate through each character C in that decomposition, from first to
+        last. If C is not blocked from the last starter L, and it can be primary
+        combined with L, then replace L by the composite L-C, and remove C.
+
+    The result of this process is a new string S' which is in Normalization
+    Form KC.
+
+UAX #15 rev. 22 5:
+    The process of forming a composition in Normalization Form C or KC
+    involves:
+
+      decomposing the string according to the canonical (or compatibility,
+        respectively) mappings of the Unicode Character Database that corresponds
+        to the latest version of Unicode supported by the implementation, then
+      composing the resulting string according to the canonical
+        mappings of the composition version of the Unicode Character Database by
+        successively composing each unblocked character with the last starter.
+-/
 /-- UAX #15 R2, one character `c`: "If C is not blocked from the last starter
 L, and it can be primary combined with L, then replace L by the composite
 L-C, and remove C." A starter that stays becomes the last starter. -/
@@ -352,11 +764,29 @@ def composeStep (st : Composing) (c : Nat) : Composing :=
       { before := st.after ++ st.starter.toList ++ st.before, starter := some c, after := [] }
     else { st with after := c :: st.after }
 
+/- RFC text (verbatim):
+UAX #15 rev. 22 5 R2:
+    R2. Normalization Form KC
+
+    The Normalization Form KC for a string S is obtained by applying the
+    following process, or any other process that leads to the same result:
+
+      Generate the compatibility decomposition for the source
+        string S according to the decomposition mappings in the latest
+        supported version of the Unicode Character Database.
+      Iterate through each character C in that decomposition, from first to
+        last. If C is not blocked from the last starter L, and it can be primary
+        combined with L, then replace L by the composite L-C, and remove C.
+
+    The result of this process is a new string S' which is in Normalization
+    Form KC.
+-/
 /-- Canonical composition of a decomposed, ordered string. -/
 def composeReference (s : List Nat) : List Nat :=
   let st := s.foldl composeStep { before := [], starter := none, after := [] }
   (st.after ++ st.starter.toList ++ st.before).reverse
 
+/- States no RFC rule: cached summary for the blocked test; the test is stated by blocked. -/
 /-- A cached summary of intervening characters. It keeps the UAX #15 D2
 test independent of the number of intervening combining characters. -/
 structure Blocking where
@@ -365,15 +795,18 @@ structure Blocking where
   largest : Nat := 0
   deriving DecidableEq
 
+/- States no RFC rule: updates the cached summary for the blocked test. -/
 def Blocking.add (summary : Blocking) (c : Nat) : Blocking :=
   { zero := summary.zero || combiningClass c == 0
     nonempty := true
     largest := max summary.largest (combiningClass c) }
 
+/- States no RFC rule: the cached summary of a list of characters. -/
 def Blocking.ofList : List Nat → Blocking
   | [] => {}
   | c :: rest => (Blocking.ofList rest).add c
 
+/- States no RFC rule: the blocked test on the cached summary. -/
 def Blocking.blocks (summary : Blocking) (c : Nat) : Bool :=
   summary.zero || (summary.nonempty && decide (combiningClass c ≤ summary.largest))
 
@@ -421,12 +854,14 @@ theorem Blocking.ofList_blocks (chars : List Nat) (c : Nat) :
       exact Blocking.maximum_test (Blocking.ofList rest).zero (Blocking.ofList rest).largest
         (combiningClass a) (combiningClass c)
 
+/- States no RFC rule: state of canonical composition with the cached summary. -/
 /-- Composition with a cached blocking summary. The character lists have
 the same ownership as the reference state; no old prefix is rescanned. -/
 structure ComposingCached where
   value : Composing
   blocking : Blocking
 
+/- States no RFC rule: one step of composition with the cached summary; equal to composeStep. -/
 def composeCachedStep (st : ComposingCached) (c : Nat) : ComposingCached :=
   let combined := match st.value.starter with
     | some l => if st.blocking.blocks c then none else composePair l c
@@ -465,6 +900,23 @@ theorem composeCachedFold_agrees (chars : List Nat) (st : ComposingCached)
     simp only [List.foldl_cons]
     rw [ih _ valid, same]
 
+/- RFC text (verbatim):
+UAX #15 rev. 22 5 R2:
+    R2. Normalization Form KC
+
+    The Normalization Form KC for a string S is obtained by applying the
+    following process, or any other process that leads to the same result:
+
+      Generate the compatibility decomposition for the source
+        string S according to the decomposition mappings in the latest
+        supported version of the Unicode Character Database.
+      Iterate through each character C in that decomposition, from first to
+        last. If C is not blocked from the last starter L, and it can be primary
+        combined with L, then replace L by the composite L-C, and remove C.
+
+    The result of this process is a new string S' which is in Normalization
+    Form KC.
+-/
 /-- Canonical composition without repeated scans of intervening characters. -/
 def compose (s : List Nat) : List Nat :=
   let st := s.foldl composeCachedStep ⟨⟨[], none, []⟩, {}⟩
@@ -474,6 +926,30 @@ theorem compose_eq_reference (s : List Nat) : compose s = composeReference s := 
   have same := composeCachedFold_agrees s ⟨⟨[], none, []⟩, {}⟩ rfl
   simp only [compose, composeReference, same]
 
+/- RFC text (verbatim):
+UAX #15 rev. 22 5 R2:
+    R2. Normalization Form KC
+
+    The Normalization Form KC for a string S is obtained by applying the
+    following process, or any other process that leads to the same result:
+
+      Generate the compatibility decomposition for the source
+        string S according to the decomposition mappings in the latest
+        supported version of the Unicode Character Database.
+      Iterate through each character C in that decomposition, from first to
+        last. If C is not blocked from the last starter L, and it can be primary
+        combined with L, then replace L by the composite L-C, and remove C.
+
+    The result of this process is a new string S' which is in Normalization
+    Form KC.
+
+RFC 4518 2.3:
+  2.3.  Normalize
+
+     The input string is to be normalized to Unicode Form KC
+     (compatibility composed) as described in [UAX15].  The output is the
+     normalized string.
+-/
 /-- Normalization Form KC (UAX #15 R2). -/
 def nfkc (s : List Nat) : List Nat := compose (reorder (decompose s))
 
@@ -485,6 +961,46 @@ theorem decompositions_ordered : decompositions.ordered = true := by decide +ker
 
 theorem compositionPairs_ordered : compositionPairs.ordered = true := by decide +kernel
 
+/- RFC text (verbatim):
+UAX #15 rev. 22 5 D3, D4:
+    D3. A primary composite is a character that
+    has a canonical decomposition mapping in the Unicode Character Database (or
+    has a canonical Hangul decomposition) but is not in the §6
+    Composition Exclusion Table.
+
+      Note: Hangul syllable decomposition is considered a canonical
+      decomposition. See The
+      Unicode Standard, Version 3.0. Also see Annex 10:
+      Hangul.
+
+    D4. A character X can be primary combined
+    with a character Y if and only if there is a primary composite Z which is
+    canonically equivalent to the sequence <X, Y>.
+
+UAX #15 rev. 22 6:
+    6 Composition Exclusion Table
+
+    There are four classes of characters that are excluded from composition.
+
+      Script-specifics: precomposed characters that are generally not
+        the preferred form for particular scripts.
+
+          These cannot be computed from information in the Unicode
+            Character Database.
+
+      Post Composition Version: precomposed characters that are added
+        after Unicode 3.0. This set will be updated with each subsequent version
+        of Unicode. For more information, see §3
+        Versioning and Stability.
+
+          These cannot be computed from information in the Unicode
+            Character Database.
+
+      Singletons: characters having decompositions that consist of
+        single characters (as described below).
+
+          These are computed from information in the Unicode Character
+-/
 /-- The Composition Exclusion Table of UAX #15 clause 6 leaves a canonical
 mapping in when the character is not listed (script-specifics and characters
 added after the composition version, from `CompositionExclusions.txt`), the
@@ -539,6 +1055,25 @@ theorem tablePair_iff (a b p : Nat) : tablePair a b = some p ↔ IsPrimaryCompos
 /-- The combining class lookup agrees with its table. -/
 theorem combiningClasses_ordered : combiningClasses.ordered = true := by decide +kernel
 
+/- RFC text (verbatim):
+UAX #15 rev. 22 Annex 10:
+    Hangul Decomposition
+
+        public static String decomposeHangul(char s) {
+          int SIndex = s - SBase;
+          if (SIndex < 0 || SIndex >= SCount) {
+              return String.valueOf(s);
+          }
+          StringBuffer result = new StringBuffer();
+          int L = LBase + SIndex / NCount;
+          int V = VBase + (SIndex % NCount) / TCount;
+          int T = TBase + SIndex % TCount;
+          result.append((char)L);
+          result.append((char)V);
+          if (T != TBase) result.append((char)T);
+          return result.toString();
+      }
+-/
 /-- A conjoining jamo that a Hangul syllable decomposes to: a leading
 consonant, a vowel or a trailing consonant. -/
 def IsJamo (j : Nat) : Prop :=

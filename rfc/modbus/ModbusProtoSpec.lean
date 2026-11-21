@@ -8,7 +8,7 @@ import WirePrelude
 The sources are Modbus Organization specifications, not RFCs. This table
 includes their mandatory prose, field tables and state diagrams, including
 requirements expressed without the word MUST. Names are in `Modbus`.
-Stateful requirements name definitions in `ModbusEngineSpec.Application`.
+Stateful requirements name definitions in `ModbusApplication`.
 Wire definitions and codecs remain in this protocol package.
 
 | Source section | Mandatory requirement | Definition stating it |
@@ -42,7 +42,7 @@ Wire definitions and codecs remain in this protocol package.
 | APP 6.17 | Read 1-125 and write 1-121 registers; write before read; exact byte counts | `decodeRequest`, `decodeNormal`, `Executes` |
 | APP 6.18 | FIFO count at most 31; two-byte count/length; nondestructive read; overflow gets 03 | `decodeNormal`, `ValueOk`, `Executes`, `ExecStep` |
 | APP 6.19-6.20, Annex A-B | MEI type and data framing; type 13 belongs to CiA; reserved types are not public interfaces | `decodeRequest`, `decodeNormal`, `SubUnsupported`, `Executes` |
-| APP 6.21 | Codes 01-04; mandatory basic objects; object ranges, lengths, ASCII and conformity level | `decodeRequest`, `objectValueOk`, `reservedObjectId`, `conformityOk`, `DataModel.WellFormed` |
+| APP 6.21 | Codes 01-04; basic objects mandatory for a device with the Read Device Identification interface; object ranges, lengths, ASCII and conformity level | `decodeRequest`, `objectValueOk`, `reservedObjectId`, `conformityOk`, `DataModel.WellFormed`, `Server.WellFormed` |
 | APP 6.21 | Multi-transaction stream begins at object zero, then uses previous Next Object Id | `DevIdContinuation`, `ClientStep`, `Client.rememberDeviceId`, `Client.receive` |
 | APP 6.21 | Objects are indivisible and fit in a response; reply uses actual supported conformity | `devIdResponseSize`, `DevIdExecutes`, `decodeNormal` |
 | APP 6.21 | Unknown stream object restarts at zero; unknown individual object gets 02 | `streamObjects`, `AddressOk`, `DevIdExecutes`, `ExecStep` |
@@ -59,7 +59,7 @@ Wire definitions and codecs remain in this protocol package.
 | TCP 4.2.1.1, rules 5-6 | Separate client/server flows; one ADU per transmitted TCP segment | `SeparateFlows`, `OneAduPerSegment` |
 | TCP 4.2.1.1 | Handle connection exhaustion; configure protected priority slots and per-peer maxima; admit marked peers within quota; evict oldest ordinary connection | `ConnectionPolicy.WellFormed`, `PoolsOk`, `AcceptConnection`, `OpenClientConnection` |
 | TCP 4.2.1.2 | Client opens remote service port, local ports above 1024 and distinct; connection closes when communication ends | `TcpConnectionsOk`, `OpenClientConnection`, `ClientConnectionLifetime` |
-| TCP 4.3.2 | Socket buffers stay below driver resources | `SocketBuffersOk` |
+| TCP 4.3.2 | Socket buffers stay below driver resources; TCP-NODELAY, SO-REUSEADDR and KEEPALIVE recommended | `SocketBuffersOk`, `SocketOptionsRecommended` |
 | TCP 4.3.3.1 | Configure class-consistent IPv4 address/mask and on-link nonzero gateway or local/loopback fallback | `IpConfigurationOk` |
 | TCP 4.4.1.1-4.4.1.2 | Retain destination/context; unique outstanding transaction ID; bounded declared client capacity | `Client`, `Txn`, `ClientPendingOk`, `ClientSend`, `ClientStep` |
 | TCP 4.4.1.2 | Direct unit FF (zero also accepted); gateway serial addresses 1-247 | `DirectUnitId`, `SerialSlaveAddress`, `UnitIdOk`, `ClientSend` |
@@ -118,10 +118,8 @@ Sources (cited as [APP] and [TCP] below):
    response timer expiry with retries, send errors, no transaction
    available, and the server closing the connection). `SeparateFlows` is the
    connection rule of [TCP] 4.2.1 rule 5.
-6. INTERFACE, at the end (`Modbus.Interface`): the codec as the engine
-   uses it, a connection's received bytes as ADUs (`readStream`), the
-   engine's TCP messages as wire messages, and
-   `CodecObligations`, what a codec implementation proves.
+6. At the end, a connection's received bytes as the ADUs at their head
+   (`readStream`, [TCP] 3.1.2-3.1.3).
 
 ## Scope
 
@@ -149,10 +147,11 @@ an unsupported function answers exception 01.
 * The formats and meanings of user-defined function codes (65-72, 100-110):
   [APP] section 5 leaves them to the user. They decode as opaque data.
 * The BSD socket API and the underlying TCP algorithms are not Modbus
-  message formats. [TCP] 4.3.1 explicitly permits other stack interfaces;
-  4.3.2 recommends Nagle, keep-alive, reuse-address and retransmission
-  settings without mandating them. These recommendations do not restrict
-  the accepted Modbus messages. The mandatory port, connection-pool,
+  message formats. [TCP] 4.3.1 explicitly permits other stack interfaces.
+  4.3.2 recommends forcing TCP-NODELAY (which disables the "NAGLE
+  algorithm"), SO-REUSEADDR and KEEPALIVE without mandating them; they are
+  stated as recommendations (`SocketOptionsRecommended`) and do not
+  restrict the accepted Modbus messages. The mandatory port, connection-pool,
   access-control, socket-resource and IP configuration rules of 4.1-4.3
   are included below, together with the obligations of 4.2.1's
   implementation rules. Keep-alive and TCP reset events of 4.2.2 are
@@ -271,42 +270,129 @@ namespace Modbus
 
 /-! ## Bytes and big-endian fields ([APP] 4.2) -/
 
+/- Modbus text (verbatim):
+  None: this definition states no rule of the documents (octet type).
+-/
 abbrev Byte := Wire.Byte
+/- Modbus text (verbatim):
+  None: this definition states no rule of the documents (byte string type).
+-/
 abbrev Bytes := Wire.Bytes
 
 scoped instance (n : Nat) : OfNat Byte n := ⟨Wire.byte n⟩
 
+/- Modbus text (verbatim):
+[APP] 4.2:
+  4.2       Data Encoding
+  •       MODBUS uses a ‘big-Endian’ representation for addresses and data items. This means
+          that when a numerical quantity larger than a single byte is transmitted, the most significant
+          byte is sent first. So for example
+-/
 /-- A 16-bit big-endian quantity: "the most significant byte is sent first"
 ([APP] 4.2, [TCP] 3.1.3). -/
 abbrev be16 (hi lo : Byte) : Nat := Wire.beNat [hi, lo]
 
+/- Modbus text (verbatim):
+[APP] 4.2:
+  4.2       Data Encoding
+  •       MODBUS uses a ‘big-Endian’ representation for addresses and data items. This means
+          that when a numerical quantity larger than a single byte is transmitted, the most significant
+          byte is sent first. So for example
+-/
 /-- The two bytes of a 16-bit value, most significant first ([APP] 4.2). -/
 abbrev u16 := Wire.beBytes 2
 
-/-- The number of bytes that carry `n` packed bits: "N = Quantity / 8, if the
-remainder is different of 0 N = N+1" ([APP] 6.1, 6.2, 6.11). -/
+/- Modbus text (verbatim):
+[APP] 6.1:
+          *N = Quantity of Outputs / 8, if the remainder is different of 0 ⇒ N = N+1
+  Error
+            Function code                           1 Byte                     Function code + 0x80
+            Exception code                          1 Byte                     01 or 02 or 03 or 04
+[APP] 6.11:
+       *N = Quantity of Outputs / 8, if the remainder is different of 0 ⇒ N = N+1
+  Response PDU
+           Function code              1 Byte            0x0F
+           Starting Address           2 Bytes           0x0000 to 0xFFFF
+           Quantity of Outputs        2 Bytes           0x0001 to 0x07B0
+-/
+/-- The number of bytes that carry `n` packed bits: "N = Quantity of Outputs /
+8, if the remainder is different of 0" then "N = N+1" ([APP] 6.1, 6.11; 6.2
+says "Quantity of Inputs"). -/
 def ceil8 (n : Nat) : Nat := (n + 7) / 8
 
+/- Modbus text (verbatim):
+[APP] 4.1:
+  The size of the MODBUS PDU is limited by the size constraint inherited from the first
+  MODBUS implementation on Serial Line network (max. RS485 ADU = 256 bytes).
+  Therefore:
+  MODBUS PDU for serial line communication = 256 - Server address (1 byte) - CRC (2
+  bytes) = 253 bytes.
+[APP] 4.1:
+  Consequently:
+  RS232 / RS485 ADU = 253 bytes + Server address (1 byte) + CRC (2 bytes) = 256 bytes.
+  TCP MODBUS ADU = 253 bytes + MBAP (7 bytes) = 260 bytes.
+-/
 /-- "MODBUS PDU for serial line communication = 256 - Server address (1 byte)
 - CRC (2 bytes) = 253 bytes" ([APP] 4.1). The limit holds on every network:
 "TCP MODBUS ADU = 253 bytes + MBAP (7 bytes) = 260 bytes". -/
 def maxPduLength : Nat := 253
 
+/- Modbus text (verbatim):
+  None: this definition states no rule of the documents (bit accessor).
+-/
 /-- Bit `i` of a byte, LSB is bit 0. -/
 def bitOf (b : Byte) (i : Nat) : Bool := b.val / 2 ^ i % 2 == 1
 
+/- Modbus text (verbatim):
+[APP] 6:
+     6     Function codes descriptions
+     6.1     01 (0x01) Read Coils
+     This function code is used to read from 1 to 2000 contiguous status of coils in a remote
+     device. The Request PDU specifies the starting address, i.e. the address of the first coil
+     specified, and the number of coils. In the PDU Coils are addressed starting at zero. Therefore
+     coils numbered 1-16 are addressed as 0-15.
+     The coils in the response message are packed as one coil per bit of the data field. Status is
+     indicated as 1= ON and 0= OFF. The LSB of the first data byte contains the output addressed
+     in the query. The other coils follow toward the high order end of this byte, and from low order
+     to high order in subsequent bytes.
+     If the returned output quantity is not a multiple of eight, the remaining bits in the final data
+     byte will be padded with zeros (toward the high order end of the byte). The Byte Count field
+     specifies the quantity of complete bytes of data.
+-/
 /-- The eight bits of a byte, LSB first: "The LSB of the first data byte
 contains the output addressed in the query. The other coils follow toward
 the high order end of this byte, and from low order to high order in
 subsequent bytes" ([APP] 6.1). -/
 def bitsOfByte (b : Byte) : List Bool := (List.range 8).map (bitOf b)
 
+/- Modbus text (verbatim):
+[APP] 6:
+     6     Function codes descriptions
+     6.1     01 (0x01) Read Coils
+     This function code is used to read from 1 to 2000 contiguous status of coils in a remote
+     device. The Request PDU specifies the starting address, i.e. the address of the first coil
+     specified, and the number of coils. In the PDU Coils are addressed starting at zero. Therefore
+     coils numbered 1-16 are addressed as 0-15.
+     The coils in the response message are packed as one coil per bit of the data field. Status is
+     indicated as 1= ON and 0= OFF. The LSB of the first data byte contains the output addressed
+     in the query. The other coils follow toward the high order end of this byte, and from low order
+     to high order in subsequent bytes.
+     If the returned output quantity is not a multiple of eight, the remaining bits in the final data
+     byte will be padded with zeros (toward the high order end of the byte). The Byte Count field
+     specifies the quantity of complete bytes of data.
+-/
 def unpackBits (bs : Bytes) : List Bool := bs.flatMap bitsOfByte
 
+/- Modbus text (verbatim):
+  None: this definition states no rule of the documents (bit list as a number).
+-/
 def bitsVal : List Bool → Nat
   | [] => 0
   | b :: r => (if b then 1 else 0) + 2 * bitsVal r
 
+/- Modbus text (verbatim):
+  None: this definition states no rule of the documents (bit packing helper of packBits).
+-/
 def packBitsAux : Nat → List Bool → Bytes
   | 0, _ => []
   | _, [] => []
@@ -314,10 +400,68 @@ def packBitsAux : Nat → List Bool → Bytes
       let bs := b :: r
       Wire.byte (bitsVal (bs.take 8)) :: packBitsAux n (bs.drop 8)
 
+/- Modbus text (verbatim):
+[APP] 6:
+     6     Function codes descriptions
+     6.1     01 (0x01) Read Coils
+     This function code is used to read from 1 to 2000 contiguous status of coils in a remote
+     device. The Request PDU specifies the starting address, i.e. the address of the first coil
+     specified, and the number of coils. In the PDU Coils are addressed starting at zero. Therefore
+     coils numbered 1-16 are addressed as 0-15.
+     The coils in the response message are packed as one coil per bit of the data field. Status is
+     indicated as 1= ON and 0= OFF. The LSB of the first data byte contains the output addressed
+     in the query. The other coils follow toward the high order end of this byte, and from low order
+     to high order in subsequent bytes.
+     If the returned output quantity is not a multiple of eight, the remaining bits in the final data
+     byte will be padded with zeros (toward the high order end of the byte). The Byte Count field
+     specifies the quantity of complete bytes of data.
+[APP] 6.2:
+  input specified, and the number of inputs. In the PDU Discrete Inputs a re addressed starting
+  at zero. Therefore Discrete inputs numbered 1-16 are addressed as 0-15.
+  The discrete inputs in the response message are packed as one input per bit of the data field.
+  Status is indicated as 1= ON; 0= OFF. The LSB of the first data byte contains the input
+  addressed in the query. The other inputs follow toward the high order end of this byte, and
+  from low order to high order in subsequent bytes.
+  If the returned input quantity is not a multiple of eight, the remaining bits in the final d ata byte
+  will be padded with zeros (toward the high order end of the byte). The Byte Count field
+  specifies the quantity of complete bytes of data.
+-/
 /-- Bits packed LSB first, the final byte "padded with zeros (toward the high
 order end of the byte)" ([APP] 6.1). -/
 def packBits (bs : List Bool) : Bytes := packBitsAux bs.length bs
 
+/- Modbus text (verbatim):
+[APP] 6.3:
+  6.3     03 (0x03) Read Holding Registers
+  This function code is used to read the contents of a contiguous block of holding registers in a
+  remote device. The Request PDU specifies the starting r egister address and the number of
+  registers. In the PDU Registers are addressed starting at zero. Therefore registers numbered
+  1-16 are addressed as 0-15.
+  The register data in the response message are packed as two bytes per register, with the
+  binary contents right justified within each byte. For each register, the first byte contains the
+  high order bits and the second contains the low order bits.
+[APP] 6.4:
+  6.4     04 (0x04) Read Input Registers
+  This function code is used to read from 1 to 125 contiguous input registers in a remote device.
+  The Request PDU specifies the starting register address and the number of registers. In the
+  PDU Registers are addressed starting at zero. Therefore input registers n umbered 1-16 are
+  addressed as 0-15.
+  The register data in the response message are packed as two bytes per register, with the
+  binary contents right justified within each byte. For each register, the first byte contains the
+  high order bits and the second contains the low order bits.
+  Request
+           Function code                           1 Byte                   0x04
+           Starting Address                        2 Bytes                  0x0000 to 0xFFFF
+           Quantity of Input Registers             2 Bytes                  0x0001 to 0x007D
+[APP] 6.12:
+  6.12    16 (0x10) Write Multiple registers
+  This function code is used to write a block of contiguous registers (1 to 123 registers) in a
+  remote device.
+  The requested written values are specified in the request data field. Data is packed as two
+  bytes per register.
+  The normal response returns the function code, starting address, and quantity of registers
+  written.
+-/
 /-- Registers "packed as two bytes per register ... the first byte contains
 the high order bits and the second contains the low order bits"
 ([APP] 6.3). -/
@@ -326,36 +470,214 @@ def regsOf : Bytes → Option (List Nat)
   | [_] => none
   | hi :: lo :: rest => (regsOf rest).map (be16 hi lo :: ·)
 
+/- Modbus text (verbatim):
+  None: this definition states no rule of the documents (register list as bytes, helper of the encoders).
+-/
 def regsBytes (vs : List Nat) : Bytes := vs.flatMap u16
 
+/- Modbus text (verbatim):
+[APP] 6:
+     6     Function codes descriptions
+     6.1     01 (0x01) Read Coils
+     This function code is used to read from 1 to 2000 contiguous status of coils in a remote
+     device. The Request PDU specifies the starting address, i.e. the address of the first coil
+     specified, and the number of coils. In the PDU Coils are addressed starting at zero. Therefore
+     coils numbered 1-16 are addressed as 0-15.
+     The coils in the response message are packed as one coil per bit of the data field. Status is
+     indicated as 1= ON and 0= OFF. The LSB of the first data byte contains the output addressed
+     in the query. The other coils follow toward the high order end of this byte, and from low order
+     to high order in subsequent bytes.
+     If the returned output quantity is not a multiple of eight, the remaining bits in the final data
+     byte will be padded with zeros (toward the high order end of the byte). The Byte Count field
+     specifies the quantity of complete bytes of data.
+[APP] 6.2:
+  input specified, and the number of inputs. In the PDU Discrete Inputs a re addressed starting
+  at zero. Therefore Discrete inputs numbered 1-16 are addressed as 0-15.
+  The discrete inputs in the response message are packed as one input per bit of the data field.
+  Status is indicated as 1= ON; 0= OFF. The LSB of the first data byte contains the input
+  addressed in the query. The other inputs follow toward the high order end of this byte, and
+  from low order to high order in subsequent bytes.
+  If the returned input quantity is not a multiple of eight, the remaining bits in the final d ata byte
+  will be padded with zeros (toward the high order end of the byte). The Byte Count field
+  specifies the quantity of complete bytes of data.
+-/
 /-- The padding bits after the first `n` bits of `bs` are all zero. -/
 def paddingZero (bs : Bytes) (n : Nat) : Bool :=
   ((unpackBits bs).drop n).all (· == false)
 
 /-! ## Function codes ([APP] 4.1, 5, Annex A) -/
 
+/- Modbus text (verbatim):
+[APP] 4.1:
+  The MODBUS application data unit is built by the client that initiates a MODBUS transaction.
+  The function indicates to the server what kind of action to perform. The MODBUS application
+  protocol establishes the format of a request initiated by a client.
+  The function code field of a MODBUS data unit is coded in one byte. Valid codes are in the
+  range of 1 ... 255 decimal (the range 128 – 255 is reserved and used for exception
+  responses). When a message is sent from a Client to a Server device the function code field
+  tells the server what kind of action to perform. Function code "0" is not valid.
+  Sub-function codes are added to some function codes to define multiple actions.
+  The data field of messages sent from a client to server devices contains additional information
+  that the server uses to take the action defined by the function code. This can include items
+  like discrete and register addresses, the quantity of items to be handled, and the count of
+  actual data bytes in the field.
+  The data field may be nonexistent (of zero length) in certain kinds of requests, in this case the
+  server does not require any additional information. The function code alone specifies the
+  action.
+  If no error occurs related to the MODBUS function requested in a properly received MODBUS
+  ADU the data field of a response from a server to a client contains the data requested. If an
+  error related to the MODBUS function requested occurs, the field contains an exception code
+  that the server application can use to determine the next action to be taken.
+  For example a client can read the ON / OFF states of a group of discrete outputs or inputs or
+  it can read/write the data contents of a group of registers.
+  When the server responds to the client, it uses the function code field to indicate either a
+  normal (error-free) response or that some kind of error occurred (called an exception
+  response). For a normal response, the server simply echoes to the request the original
+  function code.
+-/
 /-- "Valid codes are in the range of 1 ... 255 decimal (the range 128 - 255 is
 reserved and used for exception responses) ... Function code "0" is not
 valid" ([APP] 4.1). A request carries 1-127. -/
 def RequestFunctionCode (fc : Nat) : Prop := 1 ≤ fc ∧ fc ≤ 127
 
+/- Modbus text (verbatim):
+[APP] 4.5:
+           ▪   A MODBUS Exception response ( see section 7 ):
+               ▪ the objective is to provide to the client relevant information concerning the
+                  error detected during the processing ;
+               ▪ the exception function code = the request function code + 0x80 ;
+               ▪ an exception code is provided to indicate the reason of the error.
+-/
 /-- "the exception function code = the request function code + 0x80"
 ([APP] 4.5, 7). -/
 def exceptionFunctionCode (fc : Nat) : Nat := fc + 0x80
 
+/- Modbus text (verbatim):
+[APP] 5, Figure 10:
+         • Function Codes currently used by some companies for legacy products and that
+              are not available for public use.
+         • Informative Note: The reader is asked refer to Annex A (Informative) MODBUS
+              RESERVED FUNCTION CODES, SUBCODES AND MEI TYPES.
+                          127
+                                    PUBLIC function codes
+
+                          110
+                                 User Defined Function codes
+                          100
+                                    PUBLIC function codes
+                            72
+                                 User Defined Function codes
+                            65
+
+                                    PUBLIC function codes
+
+                             1
+                     Figure 10      MODBUS Function Code Categories
+[APP] 5:
+  Public Function Codes
+     • Are well defined function codes ,
+     • guaranteed to be unique,
+     • validated by the MODBUS.org community,
+     • publicly documented
+     • have available conformance test,
+     • includes both defined public assigned function codes as well as unassigned function
+         codes reserved for future use.
+  User-Defined Function Codes
+     • there are two ranges of user-defined function codes, i.e. 65 to 72 and from 100 to 110
+         decimal.
+     • user can select and implement a function code that is not supported by the
+         specification.
+     • there is no guarantee that the use of the selected function code will be unique
+     • if the user wants to re-position the functionality as a public function code, he must
+         initiate an RFC to introduce the change into the public category and to have a new
+         public function code assigned.
+     • MODBUS Organization, Inc expressly reserves the right to develop the proposed RFC.
+  Reserved Function Codes
+         • Function Codes currently used by some companies for legacy products and that
+              are not available for public use.
+         • Informative Note: The reader is asked refer to Annex A (Informative) MODBUS
+              RESERVED FUNCTION CODES, SUBCODES AND MEI TYPES.
+                          127
+                                    PUBLIC function codes
+-/
 /-- The public function codes assigned in [APP] 5.1. -/
 def assignedPublicCodes : List Nat :=
   [1, 2, 3, 4, 5, 6, 7, 8, 11, 12, 15, 16, 17, 20, 21, 22, 23, 24, 43]
 
+/- Modbus text (verbatim):
+[APP] 5:
+  Public Function Codes
+     • Are well defined function codes ,
+     • guaranteed to be unique,
+     • validated by the MODBUS.org community,
+     • publicly documented
+     • have available conformance test,
+     • includes both defined public assigned function codes as well as unassigned function
+         codes reserved for future use.
+  User-Defined Function Codes
+     • there are two ranges of user-defined function codes, i.e. 65 to 72 and from 100 to 110
+         decimal.
+     • user can select and implement a function code that is not supported by the
+         specification.
+     • there is no guarantee that the use of the selected function code will be unique
+     • if the user wants to re-position the functionality as a public function code, he must
+         initiate an RFC to introduce the change into the public category and to have a new
+         public function code assigned.
+     • MODBUS Organization, Inc expressly reserves the right to develop the proposed RFC.
+  Reserved Function Codes
+         • Function Codes currently used by some companies for legacy products and that
+              are not available for public use.
+         • Informative Note: The reader is asked refer to Annex A (Informative) MODBUS
+              RESERVED FUNCTION CODES, SUBCODES AND MEI TYPES.
+                          127
+                                    PUBLIC function codes
+-/
 /-- "there are two ranges of user-defined function codes, i.e. 65 to 72 and
 from 100 to 110 decimal" ([APP] 5). -/
 def UserDefinedCode (fc : Nat) : Prop :=
   (65 ≤ fc ∧ fc ≤ 72) ∨ (100 ≤ fc ∧ fc ≤ 110)
 
+/- Modbus text (verbatim):
+[APP] Annex A:
+  Annex A (Informative): MODBUS RESERVED FUNCTION CODES, SUBCODES
+  AND MEI TYPES
+  The following function codes and subcodes shall not be part of this published Specification
+  and these function codes and subcodes are specifically reserved. The format is function
+  code/subcode or just function code where all the subcodes (0-255) are reserved: 8/19; 8/21-
+  65535, 9, 10, 13, 14, 41, 42, 90, 91, 125, 126 and 127.
+-/
 /-- Function codes reserved for legacy products, all sub-codes reserved:
 "9, 10, 13, 14, 41, 42, 90, 91, 125, 126 and 127" ([APP] Annex A). -/
 def reservedCodes : List Nat := [9, 10, 13, 14, 41, 42, 90, 91, 125, 126, 127]
 
+/- Modbus text (verbatim):
+[APP] 5:
+  Public Function Codes
+     • Are well defined function codes ,
+     • guaranteed to be unique,
+     • validated by the MODBUS.org community,
+     • publicly documented
+     • have available conformance test,
+     • includes both defined public assigned function codes as well as unassigned function
+         codes reserved for future use.
+  User-Defined Function Codes
+     • there are two ranges of user-defined function codes, i.e. 65 to 72 and from 100 to 110
+         decimal.
+     • user can select and implement a function code that is not supported by the
+         specification.
+     • there is no guarantee that the use of the selected function code will be unique
+     • if the user wants to re-position the functionality as a public function code, he must
+         initiate an RFC to introduce the change into the public category and to have a new
+         public function code assigned.
+     • MODBUS Organization, Inc expressly reserves the right to develop the proposed RFC.
+  Reserved Function Codes
+         • Function Codes currently used by some companies for legacy products and that
+              are not available for public use.
+         • Informative Note: The reader is asked refer to Annex A (Informative) MODBUS
+              RESERVED FUNCTION CODES, SUBCODES AND MEI TYPES.
+                          127
+                                    PUBLIC function codes
+-/
 inductive FunctionCodeCategory where
   | publicAssigned
   | userDefined
@@ -364,6 +686,54 @@ inductive FunctionCodeCategory where
   | publicUnassigned
   deriving DecidableEq, Repr
 
+/- Modbus text (verbatim):
+[APP] 5, Figure 10:
+         • Function Codes currently used by some companies for legacy products and that
+              are not available for public use.
+         • Informative Note: The reader is asked refer to Annex A (Informative) MODBUS
+              RESERVED FUNCTION CODES, SUBCODES AND MEI TYPES.
+                          127
+                                    PUBLIC function codes
+
+                          110
+                                 User Defined Function codes
+                          100
+                                    PUBLIC function codes
+                            72
+                                 User Defined Function codes
+                            65
+
+                                    PUBLIC function codes
+
+                             1
+                     Figure 10      MODBUS Function Code Categories
+[APP] 5:
+  Public Function Codes
+     • Are well defined function codes ,
+     • guaranteed to be unique,
+     • validated by the MODBUS.org community,
+     • publicly documented
+     • have available conformance test,
+     • includes both defined public assigned function codes as well as unassigned function
+         codes reserved for future use.
+  User-Defined Function Codes
+     • there are two ranges of user-defined function codes, i.e. 65 to 72 and from 100 to 110
+         decimal.
+     • user can select and implement a function code that is not supported by the
+         specification.
+     • there is no guarantee that the use of the selected function code will be unique
+     • if the user wants to re-position the functionality as a public function code, he must
+         initiate an RFC to introduce the change into the public category and to have a new
+         public function code assigned.
+     • MODBUS Organization, Inc expressly reserves the right to develop the proposed RFC.
+  Reserved Function Codes
+         • Function Codes currently used by some companies for legacy products and that
+              are not available for public use.
+         • Informative Note: The reader is asked refer to Annex A (Informative) MODBUS
+              RESERVED FUNCTION CODES, SUBCODES AND MEI TYPES.
+                          127
+                                    PUBLIC function codes
+-/
 /-- The category of a request function code 1-127 ([APP] 5, figure 10). -/
 def category (fc : Nat) : FunctionCodeCategory :=
   if fc ∈ assignedPublicCodes then .publicAssigned
@@ -371,11 +741,166 @@ def category (fc : Nat) : FunctionCodeCategory :=
   else if fc ∈ reservedCodes then .reserved
   else .publicUnassigned
 
+/- Modbus text (verbatim):
+[APP] 6.7:
+  6.7     07 (0x07) Read Exception Status (Serial Line only)
+  This function code is used to read the contents of eight Exception Status outputs in a remote
+  device.
+  The function provides a simple method for accessing this information, because the Exception
+  Output references are known (no output reference is needed in the function).
+  The normal response contains the status of the eight Exception Status outputs. The outputs
+  are packed into one data byte, with one bit per output. The statu s of the lowest output
+  reference is contained in the least significant bit of the byte.
+  The contents of the eight Exception Status outputs are device specific.
+  Request
+           Function code                            1 Byte                   0x07
+[APP] 6.8:
+  6.8   08 (0x08) Diagnostics (Serial Line only)
+  MODBUS function code 08 provides a series of tests for checking the communication system
+  between a client device and a server, or for checking various internal error conditions within a
+  server.
+  The function uses a two–byte sub-function code field in the query to define the type of test to
+  be performed. The server echoes both the function code and sub -function code in a normal
+  response. Some of the diagnostics cause data to be returned from the remote device in the
+  data field of a normal response.
+  In general, issuing a diagnostic function to a remote device does not affect the running of the
+  user program in the remote device. User logic, like discrete and registers, is not accessed by
+  the diagnostics. Certain functions can optionally reset error counters in the remote device.
+  A server device can, however, be forced into ‘Listen Only Mode’ in which it will monitor the
+  messages on the communications system but not respond to them. This can affect the
+  outcome of your application program if it depends upon any fu rther exchange of data with the
+  remote device. Generally, the mode is forced to remove a malfunctioning remote device from
+  the communications system.
+[APP] 6.9:
+  6.9     11 (0x0B) Get Comm Event Counter (Serial Line only)
+  This function code is used to get a status word and an event count from the remote device's
+  communication event counter.
+  By fetching the current count before and after a series of messages, a client can determine
+  whether the messages were handled normally by the remote device.
+  The device’s event counter is incremented once for each successful message completion. It is
+  not incremented for exception responses, poll commands, or fetch event counter commands.
+  The event counter can be reset by means of the Diagnostics function (code 08), with a sub -
+  function of Restart Communications Option (code 00 01) or Clear Counters and Diagnostic
+  Register (code 00 0A).
+  The normal response contains a two–byte status word, and a two–byte event count. The
+  status word will be all ones (FF FF hex) if a previously–issued program command is still being
+  processed by the remote device (a busy condition exists). Otherwise, the status word will be
+  all zeros.
+  Request
+           Function code                         1 Byte              0x0B
+[APP] 6.10:
+  6.10   12 (0x0C) Get Comm Event Log (Serial Line only)
+  This function code is used to get a status word, event count, message count, and a field of
+  event bytes from the remote device.
+  The status word and event counts are identical to that returned by the Get Communications
+  Event Counter function (11, 0B hex).
+  The message counter contains the quantity of messages processed by the remote device
+  since its last restart, clear counters operation, or power –up. This count is identical to that
+  returned by the Diagnostic function (code 08), sub-function Return Bus Message Count (code
+  11, 0B hex).
+  The event bytes field contains 0-64 bytes, with each byte corresponding to the status of one
+  MODBUS send or receive operation for the remote device. The rem ote device enters the
+  events into the field in chronological order. Byte 0 is the most recent event. Each new byte
+  flushes the oldest byte from the field.
+[APP] 6.13:
+  6.13    17 (0x11) Report Server ID (Serial Line only)
+  This function code is used to read the description of the type, the current status, and other
+  information specific to a remote device.
+  The format of a normal response is shown in the following example. The data contents are
+  specific to each type of device.
+  Request
+           Function code                             1 Byte                 0x11
+  Response
+           Function code                             1 Byte                 0x11
+           Byte Count                                1 Byte
+           Server ID                                    device
+                                                       specific
+           Run Indicator Status                      1 Byte                 0x00 = OFF, 0xFF = ON
+           Additional Data
+  Error
+           Error code                                1 Byte                 0x91
+           Exception code                            1 Byte                 01 or 04
+-/
 /-- Functions marked "(Serial Line only)" in [APP] 6.7-6.10 and 6.13. -/
 def serialLineOnlyCodes : List Nat := [7, 8, 11, 12, 17]
 
 /-! ## Exception codes ([APP] 7, [TCP] 4.4.2.5) -/
 
+/- Modbus text (verbatim):
+[APP] 7:
+                                 MODBUS Exception Codes
+  Code   Name                                Meaning
+  01     ILLEGAL FUNCTION                    The function code received in the query is not an
+                                             allowable action for the server. This may be
+                                             because the function code is only applicable to
+                                             newer devices, and was not implemented in the
+                                             unit selected. It could also indicate that the server
+                                             is in the wrong state to process a request of this
+                                             type, for example because it is unconfigure d and
+                                             is being asked to return register values.
+  02     ILLEGAL DATA ADDRESS                The data address received in the query is not an
+                                             allowable     address    for   the    server.   More
+                                             specifically, the combination of reference number
+                                             and transfer length is invalid. For a controller with
+                                             100 registers, the PDU addresses the first register
+                                             as 0, and the last one as 99. If a request is
+                                             submitted with a starting register address of 96
+                                             and a quantity of registers of 4, then this request
+                                             will successfully operate (address -wise at least)
+                                             on registers 96, 97, 98, 99. If a request is
+                                             submitted with a starting register address of 96
+                                             and a quantity of registers of 5, then this request
+                                             will fail with Exception Code 0x02 “Illegal Data
+                                             Address” since it attempts to operate on registers
+                                             96, 97, 98, 99 and 100, and there is no register
+                                             with address 100.
+  03     ILLEGAL DATA VALUE                  A value contained in the query data field is not an
+                                             allowable value for server. This indicates a fault in
+                                             the structure of the remainder of a complex
+                                             request, such as that the implied length is
+                                             incorrect. It specifically does NOT mean that a
+                                             data item submitted for storage in a register has a
+                                             value outside the expectation of the application
+                                             program, since the MODBUS protocol is unaware
+                                             of the significance of any particular value of any
+                                             particular register.
+  04     SERVER DEVICE FAILURE               An unrecoverable error occurred while the server
+                                             was attempting to perform the requested action.
+  05     ACKNOWLEDGE                         Specialized use in conjunction with programming
+                                             commands.
+                                             The server has accepted the request and is
+                                             processing it, but a long duration of time will be
+                                             required to do so. This response is returned to
+                                             prevent a timeout error from occurring in the
+                                             client. The client can next issue a Poll Program
+                                             Complete message to determine if processing is
+                                             completed.
+  06     SERVER DEVICE BUSY                  Specialized use in conjunction with programming
+                                             commands.
+                                             The server is engaged in processing a long–
+                                             duration program command. The client should
+                                             retransmit the message later when the server is
+                                             free.
+  08     MEMORY PARITY ERROR                 Specialized use in conjunction with function codes
+                                             20 and 21 and reference type 6, to indicate that
+                                             the extended file area failed to pass a consistency
+                                             check.
+                                             The server attempted to read record file, but
+                                             detected a parity error in the memory. The client
+                                             can retry the request, but service may be required
+[APP] 7:
+                                             on the server device.
+  0A     GATEWAY PATH UNAVAILABLE            Specialized use in conjunction with gateways,
+                                             indicates that the gateway was unable to allocate
+                                             an internal communication path from the input port
+                                             to the output port for processing the request.
+                                             Usually means that the gateway is misconfigured
+                                             or overloaded.
+  0B     GATEWAY     TARGET         DEVICE   Specialized use in conjunction with gateways,
+         FAILED TO RESPOND                   indicates that no response was obtained from the
+                                             target device. Usually means that the device is not
+                                             present on the network.
+-/
 inductive ExceptionCode where
   /-- 01 ILLEGAL FUNCTION -/
   | illegalFunction
@@ -397,6 +922,9 @@ inductive ExceptionCode where
   | gatewayTargetDeviceFailedToRespond
   deriving DecidableEq, Repr
 
+/- Modbus text (verbatim):
+  None: this definition states no rule of the documents (byte of an exception code, accessor).
+-/
 def ExceptionCode.toByte : ExceptionCode → Byte
   | .illegalFunction => 0x01
   | .illegalDataAddress => 0x02
@@ -408,6 +936,81 @@ def ExceptionCode.toByte : ExceptionCode → Byte
   | .gatewayPathUnavailable => 0x0A
   | .gatewayTargetDeviceFailedToRespond => 0x0B
 
+/- Modbus text (verbatim):
+[APP] 7:
+                                 MODBUS Exception Codes
+  Code   Name                                Meaning
+  01     ILLEGAL FUNCTION                    The function code received in the query is not an
+                                             allowable action for the server. This may be
+                                             because the function code is only applicable to
+                                             newer devices, and was not implemented in the
+                                             unit selected. It could also indicate that the server
+                                             is in the wrong state to process a request of this
+                                             type, for example because it is unconfigure d and
+                                             is being asked to return register values.
+  02     ILLEGAL DATA ADDRESS                The data address received in the query is not an
+                                             allowable     address    for   the    server.   More
+                                             specifically, the combination of reference number
+                                             and transfer length is invalid. For a controller with
+                                             100 registers, the PDU addresses the first register
+                                             as 0, and the last one as 99. If a request is
+                                             submitted with a starting register address of 96
+                                             and a quantity of registers of 4, then this request
+                                             will successfully operate (address -wise at least)
+                                             on registers 96, 97, 98, 99. If a request is
+                                             submitted with a starting register address of 96
+                                             and a quantity of registers of 5, then this request
+                                             will fail with Exception Code 0x02 “Illegal Data
+                                             Address” since it attempts to operate on registers
+                                             96, 97, 98, 99 and 100, and there is no register
+                                             with address 100.
+  03     ILLEGAL DATA VALUE                  A value contained in the query data field is not an
+                                             allowable value for server. This indicates a fault in
+                                             the structure of the remainder of a complex
+                                             request, such as that the implied length is
+                                             incorrect. It specifically does NOT mean that a
+                                             data item submitted for storage in a register has a
+                                             value outside the expectation of the application
+                                             program, since the MODBUS protocol is unaware
+                                             of the significance of any particular value of any
+                                             particular register.
+  04     SERVER DEVICE FAILURE               An unrecoverable error occurred while the server
+                                             was attempting to perform the requested action.
+  05     ACKNOWLEDGE                         Specialized use in conjunction with programming
+                                             commands.
+                                             The server has accepted the request and is
+                                             processing it, but a long duration of time will be
+                                             required to do so. This response is returned to
+                                             prevent a timeout error from occurring in the
+                                             client. The client can next issue a Poll Program
+                                             Complete message to determine if processing is
+                                             completed.
+  06     SERVER DEVICE BUSY                  Specialized use in conjunction with programming
+                                             commands.
+                                             The server is engaged in processing a long–
+                                             duration program command. The client should
+                                             retransmit the message later when the server is
+                                             free.
+  08     MEMORY PARITY ERROR                 Specialized use in conjunction with function codes
+                                             20 and 21 and reference type 6, to indicate that
+                                             the extended file area failed to pass a consistency
+                                             check.
+                                             The server attempted to read record file, but
+                                             detected a parity error in the memory. The client
+                                             can retry the request, but service may be required
+[APP] 7:
+                                             on the server device.
+  0A     GATEWAY PATH UNAVAILABLE            Specialized use in conjunction with gateways,
+                                             indicates that the gateway was unable to allocate
+                                             an internal communication path from the input port
+                                             to the output port for processing the request.
+                                             Usually means that the gateway is misconfigured
+                                             or overloaded.
+  0B     GATEWAY     TARGET         DEVICE   Specialized use in conjunction with gateways,
+         FAILED TO RESPOND                   indicates that no response was obtained from the
+                                             target device. Usually means that the device is not
+                                             present on the network.
+-/
 /-- The exception codes of the [APP] section 7 table. A server sends only
 these (`ServerStep` ranges over `ExceptionCode`). -/
 def ExceptionCode.ofByte? (b : Byte) : Option ExceptionCode :=
@@ -423,6 +1026,95 @@ def ExceptionCode.ofByte? (b : Byte) : Option ExceptionCode :=
   | 0x0B => some .gatewayTargetDeviceFailedToRespond
   | _ => none
 
+/- Modbus text (verbatim):
+[APP] 6.1:
+          *N = Quantity of Outputs / 8, if the remainder is different of 0 ⇒ N = N+1
+  Error
+            Function code                           1 Byte                     Function code + 0x80
+            Exception code                          1 Byte                     01 or 02 or 03 or 04
+[APP] 6.2:
+  Response
+          Function code                    1 Byte           0x02
+          Byte count                       1 Byte           N*
+          Input Status                     N* x 1 Byte
+          *N = Quantity of Inputs / 8 if the remainder is different of 0 ⇒ N = N+1
+  Error
+          Error code                       1 Byte         0x82
+          Exception code                   1 Byte         01 or 02 or 03 or 04
+[APP] 6.3:
+  Response
+           Function code               1 Byte            0x03
+           Byte count                  1 Byte            2 x N*
+           Register value              N* x 2 Bytes
+          *N = Quantity of Registers
+  Error
+           Error code                  1 Byte            0x83
+           Exception code              1 Byte            01 or 02 or 03 or 04
+[APP] 6.4:
+  Error
+           Error code                              1 Byte                   0x84
+           Exception code                          1 Byte                   01 or 02 or 03 or 04
+[APP] 6.5:
+  Error
+          Error code                 1 Byte           0x85
+          Exception code             1 Byte           01 or 02 or 03 or 04
+[APP] 6.6:
+  Error
+           Error code                             1 Byte                   0x86
+           Exception code                         1 Byte                   01 or 02 or 03 or 04
+[APP] 6.11:
+  Error
+           Error code                 1 Byte            0x8F
+           Exception code             1 Byte            01 or 02 or 03 or 04
+[APP] 6.12:
+  Error
+           Error code                             1 Byte                 0x90
+           Exception code                         1 Byte                 01 or 02 or 03 or 04
+[APP] 6.14:
+          Sub-Req. x, Record Number          2 Bytes         0x0000 to 0x270F
+          Sub-Req. x, Record Length          2 Bytes         N
+          Sub-Req. x+1, ...
+  Response
+          Function code                      1 Byte          0x14
+          Resp. data Length                  1 Byte          0x07 to 0xF5
+          Sub-Req. x, File Resp. length      1 Byte          0x07 to 0xF5
+          Sub-Req. x, Reference Type         1 Byte          6
+          Sub-Req. x, Record Data           N x 2 Bytes
+          Sub-Req. x+1, ...
+  Error
+          Error code                         1 Byte          0x94
+          Exception code                     1 Byte          01 or 02 or 03 or 04 or
+                                                             08
+[APP] 6.15:
+  Error
+          Error code                        1 Byte        0x95
+          Exception code                    1 Byte        01 or 02 or 03 or 04 or 08
+[APP] 6.16:
+  Error
+          Error code                           1 Byte                 0x96
+          Exception code                       1 Byte                 01 or 02 or 03 or 04
+[APP] 6.17:
+  Error
+           Error code                   1 Byte          0x97
+           Exception code               1 Byte          01 or 02 or 03 or 04
+[APP] 6.18:
+  Response
+           Function code              1 Byte           0x18
+           Byte Count                 2 Bytes
+           FIFO Count                 2 Bytes          ≤ 31
+           FIFO Value Register        N* x 2 Bytes
+          *N = FIFO Count
+  Error
+           Error code                 1 Byte          0x98
+           Exception code             1 Byte          01 or 02 or 03 or 04
+[APP] 6.19:
+  Error
+           Function code               1 Byte       0xAB :
+                                                    Fc 0x2B + 0x80
+           Exception code              1 Byte       01 or 02 or 03 or 04
+[APP] 6.21:
+          Exception code              1 Byte        01 or 02 or 03 or 04
+-/
 /-- The exception codes each public function lists in its "Error" row
 ([APP] 6.1-6.21). -/
 def functionExceptions (fc : Nat) : List ExceptionCode :=
@@ -436,6 +1128,171 @@ def functionExceptions (fc : Nat) : List ExceptionCode :=
       [.illegalFunction, .illegalDataAddress, .illegalDataValue,
        .serverDeviceFailure]
 
+/- Modbus text (verbatim):
+[APP] 6.1:
+          *N = Quantity of Outputs / 8, if the remainder is different of 0 ⇒ N = N+1
+  Error
+            Function code                           1 Byte                     Function code + 0x80
+            Exception code                          1 Byte                     01 or 02 or 03 or 04
+[APP] 6.2:
+  Response
+          Function code                    1 Byte           0x02
+          Byte count                       1 Byte           N*
+          Input Status                     N* x 1 Byte
+          *N = Quantity of Inputs / 8 if the remainder is different of 0 ⇒ N = N+1
+  Error
+          Error code                       1 Byte         0x82
+          Exception code                   1 Byte         01 or 02 or 03 or 04
+[APP] 6.3:
+  Response
+           Function code               1 Byte            0x03
+           Byte count                  1 Byte            2 x N*
+           Register value              N* x 2 Bytes
+          *N = Quantity of Registers
+  Error
+           Error code                  1 Byte            0x83
+           Exception code              1 Byte            01 or 02 or 03 or 04
+[APP] 6.4:
+  Error
+           Error code                              1 Byte                   0x84
+           Exception code                          1 Byte                   01 or 02 or 03 or 04
+[APP] 6.5:
+  Error
+          Error code                 1 Byte           0x85
+          Exception code             1 Byte           01 or 02 or 03 or 04
+[APP] 6.6:
+  Error
+           Error code                             1 Byte                   0x86
+           Exception code                         1 Byte                   01 or 02 or 03 or 04
+[APP] 6.11:
+  Error
+           Error code                 1 Byte            0x8F
+           Exception code             1 Byte            01 or 02 or 03 or 04
+[APP] 6.12:
+  Error
+           Error code                             1 Byte                 0x90
+           Exception code                         1 Byte                 01 or 02 or 03 or 04
+[APP] 6.14:
+          Sub-Req. x, Record Number          2 Bytes         0x0000 to 0x270F
+          Sub-Req. x, Record Length          2 Bytes         N
+          Sub-Req. x+1, ...
+  Response
+          Function code                      1 Byte          0x14
+          Resp. data Length                  1 Byte          0x07 to 0xF5
+          Sub-Req. x, File Resp. length      1 Byte          0x07 to 0xF5
+          Sub-Req. x, Reference Type         1 Byte          6
+          Sub-Req. x, Record Data           N x 2 Bytes
+          Sub-Req. x+1, ...
+  Error
+          Error code                         1 Byte          0x94
+          Exception code                     1 Byte          01 or 02 or 03 or 04 or
+                                                             08
+[APP] 6.15:
+  Error
+          Error code                        1 Byte        0x95
+          Exception code                    1 Byte        01 or 02 or 03 or 04 or 08
+[APP] 6.16:
+  Error
+          Error code                           1 Byte                 0x96
+          Exception code                       1 Byte                 01 or 02 or 03 or 04
+[APP] 6.17:
+  Error
+           Error code                   1 Byte          0x97
+           Exception code               1 Byte          01 or 02 or 03 or 04
+[APP] 6.18:
+  Response
+           Function code              1 Byte           0x18
+           Byte Count                 2 Bytes
+           FIFO Count                 2 Bytes          ≤ 31
+           FIFO Value Register        N* x 2 Bytes
+          *N = FIFO Count
+  Error
+           Error code                 1 Byte          0x98
+           Exception code             1 Byte          01 or 02 or 03 or 04
+[APP] 6.19:
+  Error
+           Function code               1 Byte       0xAB :
+                                                    Fc 0x2B + 0x80
+           Exception code              1 Byte       01 or 02 or 03 or 04
+[APP] 6.21:
+          Exception code              1 Byte        01 or 02 or 03 or 04
+[APP] 7:
+                                 MODBUS Exception Codes
+  Code   Name                                Meaning
+  01     ILLEGAL FUNCTION                    The function code received in the query is not an
+                                             allowable action for the server. This may be
+                                             because the function code is only applicable to
+                                             newer devices, and was not implemented in the
+                                             unit selected. It could also indicate that the server
+                                             is in the wrong state to process a request of this
+                                             type, for example because it is unconfigure d and
+                                             is being asked to return register values.
+  02     ILLEGAL DATA ADDRESS                The data address received in the query is not an
+                                             allowable     address    for   the    server.   More
+                                             specifically, the combination of reference number
+                                             and transfer length is invalid. For a controller with
+                                             100 registers, the PDU addresses the first register
+                                             as 0, and the last one as 99. If a request is
+                                             submitted with a starting register address of 96
+                                             and a quantity of registers of 4, then this request
+                                             will successfully operate (address -wise at least)
+                                             on registers 96, 97, 98, 99. If a request is
+                                             submitted with a starting register address of 96
+                                             and a quantity of registers of 5, then this request
+                                             will fail with Exception Code 0x02 “Illegal Data
+                                             Address” since it attempts to operate on registers
+                                             96, 97, 98, 99 and 100, and there is no register
+                                             with address 100.
+  03     ILLEGAL DATA VALUE                  A value contained in the query data field is not an
+                                             allowable value for server. This indicates a fault in
+                                             the structure of the remainder of a complex
+                                             request, such as that the implied length is
+                                             incorrect. It specifically does NOT mean that a
+                                             data item submitted for storage in a register has a
+                                             value outside the expectation of the application
+                                             program, since the MODBUS protocol is unaware
+                                             of the significance of any particular value of any
+                                             particular register.
+  04     SERVER DEVICE FAILURE               An unrecoverable error occurred while the server
+                                             was attempting to perform the requested action.
+  05     ACKNOWLEDGE                         Specialized use in conjunction with programming
+                                             commands.
+                                             The server has accepted the request and is
+                                             processing it, but a long duration of time will be
+                                             required to do so. This response is returned to
+                                             prevent a timeout error from occurring in the
+                                             client. The client can next issue a Poll Program
+                                             Complete message to determine if processing is
+                                             completed.
+  06     SERVER DEVICE BUSY                  Specialized use in conjunction with programming
+                                             commands.
+                                             The server is engaged in processing a long–
+                                             duration program command. The client should
+                                             retransmit the message later when the server is
+                                             free.
+  08     MEMORY PARITY ERROR                 Specialized use in conjunction with function codes
+                                             20 and 21 and reference type 6, to indicate that
+                                             the extended file area failed to pass a consistency
+                                             check.
+                                             The server attempted to read record file, but
+                                             detected a parity error in the memory. The client
+                                             can retry the request, but service may be required
+[APP] 7:
+                                             on the server device.
+  0A     GATEWAY PATH UNAVAILABLE            Specialized use in conjunction with gateways,
+                                             indicates that the gateway was unable to allocate
+                                             an internal communication path from the input port
+                                             to the output port for processing the request.
+                                             Usually means that the gateway is misconfigured
+                                             or overloaded.
+  0B     GATEWAY     TARGET         DEVICE   Specialized use in conjunction with gateways,
+         FAILED TO RESPOND                   indicates that no response was obtained from the
+                                             target device. Usually means that the device is not
+                                             present on the network.
+[TCP] 4.4.2.2:
+       In case of no more transactions available, the server builds a MODBUS exception
+       response (Exception code 6 : Server Busy).
+-/
 /-- The exception codes a server may give for a request with function code
 `fc`; `fileReference` says the request is a file function whose every
 reference type is 6.
@@ -460,6 +1317,93 @@ def exceptionAllowed (fc : Nat) (fileReference : Bool) (x : ExceptionCode) : Boo
 
 /-! ## Diagnostics sub-functions ([APP] 6.8, 6.8.1) -/
 
+/- Modbus text (verbatim):
+[APP] 6.8.1:
+  Sub-function code         Name
+  Hex        Dec
+  00         00             Return Query Data
+  01         01             Restart Communications Option
+  02         02             Return Diagnostic Register
+  03         03             Change ASCII Input Delimiter
+  04         04             Force Listen Only Mode
+             05.. 09        RESERVED
+  0A         10             Clear Counters and Diagnostic Register
+  0B         11             Return Bus Message Count
+  0C         12             Return Bus Communication Error Count
+  0D         13             Return Bus Exception Error Count
+  0E         14             Return Server Message Count
+  0F         15             Return Server No Response Count
+  10         16             Return Server NAK Count
+  11         17             Return Server Busy Count
+  12         18             Return Bus Character Overrun Count
+  13         19             RESERVED
+  14         20             Clear Overrun Counter and Flag
+  N.A.       21 ... 65535   RESERVED
+[APP] 6.8.1:
+  11 (0B Hex) Return Bus Message Count
+  The response data field returns the quantity of messages that the remote device has detected
+  on the communications system since its last restart, clear counters operation, or power –up.
+         Sub-function          Data Field (Request)      Data Field (Response)
+         00 0B                 00 00                     Total Message Count
+[APP] 6.10:
+  6.10   12 (0x0C) Get Comm Event Log (Serial Line only)
+  This function code is used to get a status word, event count, message count, and a field of
+  event bytes from the remote device.
+  The status word and event counts are identical to that returned by the Get Communications
+  Event Counter function (11, 0B hex).
+  The message counter contains the quantity of messages processed by the remote device
+  since its last restart, clear counters operation, or power –up. This count is identical to that
+  returned by the Diagnostic function (code 08), sub-function Return Bus Message Count (code
+  11, 0B hex).
+  The event bytes field contains 0-64 bytes, with each byte corresponding to the status of one
+  MODBUS send or receive operation for the remote device. The rem ote device enters the
+  events into the field in chronological order. Byte 0 is the most recent event. Each new byte
+  flushes the oldest byte from the field.
+[APP] 6.8.1:
+  12 (0C Hex) Return Bus Communication Error Count
+  The response data field returns the quantity of CRC errors encountered by the remote device
+  since its last restart, clear counters operation, or power –up.
+          Sub-function             Data Field (Request)    Data Field (Response)
+          00 0C                    00 00                   CRC Error Count
+[APP] 6.8.1:
+  13 (0D Hex) Return Bus Exception Error Count
+  The response data field returns the quantity of MODBUS exception responses returned by the
+  remote device since its last restart, clear counters operation, or power–up.
+  Exception responses are described and listed in section 7 .
+         Sub-function            Data Field (Request)     Data Field (Response)
+         00 0D                   00 00                    Exception Error Count
+  14 (0E Hex) Return Server Message Count
+  The response data field returns the quantity of messages addressed to the remote device, or
+  broadcast, that the remote device has processed since its last restart, clear counters
+  operation, or power–up.
+         Sub-function            Data Field (Request)     Data Field (Response)
+         00 0E                   00 00                    Server Message Count
+[APP] 6.8.1:
+  15 (0F Hex) Return Server No Response Count
+[APP] 6.8.1:
+  16 (10 Hex) Return Server NAK Count
+  The response data field returns the quantity of messages addressed to the remote device for
+  which it returned a Negative Acknowledge (NAK) exception response, since its last restart,
+  clear counters operation, or power–up. Exception responses are described and listed in
+  section 7 .
+         Sub-function          Data Field (Request)    Data Field (Response)
+         00 10                 00 00                   Server NAK Count
+[APP] 6.8.1:
+  17 (11 Hex) Return Server Busy Count
+  The response data field returns the quantity of messages addressed to the remote device for
+  which it returned a Server Device Busy exception response, since its last restart, clear
+  counters operation, or power–up.
+         Sub-function          Data Field (Request)    Data Field (Response)
+         00 11                 00 00                   Server Device Busy Count
+[APP] 6.8.1:
+  18 (12 Hex) Return Bus Character Overrun Count
+  The response data field returns the quantity of messages addressed to the remote device that
+  it could not handle due to a character overrun condition, since it s last restart, clear counters
+  operation, or power–up. A character overrun is caused by data characters arriving at the port
+  faster than they can be stored, or by the loss of a character due to a hardware malfunction.
+          Sub-function          Data Field (Request)      Data Field (Response)
+          00 12                 00 00                     Server Character Overrun Count
+-/
 /-- The counters returned by sub-functions 0B-12 ([APP] 6.8.1). -/
 inductive DiagCounter where
   /-- 0B Return Bus Message Count -/
@@ -480,6 +1424,9 @@ inductive DiagCounter where
   | busCharacterOverrun
   deriving DecidableEq, Repr
 
+/- Modbus text (verbatim):
+  None: this definition states no rule of the documents (sub-function code of a counter, accessor).
+-/
 def DiagCounter.code : DiagCounter → Nat
   | .busMessage => 0x0B
   | .busCommunicationError => 0x0C
@@ -490,7 +1437,37 @@ def DiagCounter.code : DiagCounter → Nat
   | .serverBusy => 0x11
   | .busCharacterOverrun => 0x12
 
-/-- The defined sub-function codes. "05.. 09 RESERVED", "13 (19) RESERVED",
+/- Modbus text (verbatim):
+[APP] 6.8.1:
+  Sub-function code         Name
+  Hex        Dec
+  00         00             Return Query Data
+  01         01             Restart Communications Option
+  02         02             Return Diagnostic Register
+  03         03             Change ASCII Input Delimiter
+  04         04             Force Listen Only Mode
+             05.. 09        RESERVED
+  0A         10             Clear Counters and Diagnostic Register
+  0B         11             Return Bus Message Count
+  0C         12             Return Bus Communication Error Count
+  0D         13             Return Bus Exception Error Count
+  0E         14             Return Server Message Count
+  0F         15             Return Server No Response Count
+  10         16             Return Server NAK Count
+  11         17             Return Server Busy Count
+  12         18             Return Bus Character Overrun Count
+  13         19             RESERVED
+  14         20             Clear Overrun Counter and Flag
+  N.A.       21 ... 65535   RESERVED
+[APP] Annex A:
+  Annex A (Informative): MODBUS RESERVED FUNCTION CODES, SUBCODES
+  AND MEI TYPES
+  The following function codes and subcodes shall not be part of this published Specification
+  and these function codes and subcodes are specifically reserved. The format is function
+  code/subcode or just function code where all the subcodes (0-255) are reserved: 8/19; 8/21-
+  65535, 9, 10, 13, 14, 41, 42, 90, 91, 125, 126 and 127.
+-/
+/-- The defined sub-function codes. "05.. 09 RESERVED", "13 19 RESERVED",
 "21 ... 65535 RESERVED" ([APP] 6.8.1, Annex A "8/19; 8/21-65535"). -/
 inductive DiagSub where
   | returnQueryData
@@ -503,6 +1480,9 @@ inductive DiagSub where
   | clearOverrunCounterAndFlag
   deriving DecidableEq, Repr
 
+/- Modbus text (verbatim):
+  None: this definition states no rule of the documents (sub-function code, accessor).
+-/
 def DiagSub.code : DiagSub → Nat
   | .returnQueryData => 0x00
   | .restartCommunications => 0x01
@@ -513,6 +1493,13 @@ def DiagSub.code : DiagSub → Nat
   | .counter c => c.code
   | .clearOverrunCounterAndFlag => 0x14
 
+/- Modbus text (verbatim):
+[APP] 6.8.1:
+  6.8.1    Sub-function codes supported by the serial line devices
+  Here the list of sub-function codes supported by the serial line devices. Each sub -function
+  code is then listed with an example of the data field contents that would apply for that
+  diagnostic.
+-/
 def DiagSub.ofCode? (n : Nat) : Option DiagSub :=
   match n with
   | 0x00 => some .returnQueryData
@@ -532,6 +1519,13 @@ def DiagSub.ofCode? (n : Nat) : Option DiagSub :=
   | 0x14 => some .clearOverrunCounterAndFlag
   | _ => none
 
+/- Modbus text (verbatim):
+[APP] 6.8.1:
+  6.8.1    Sub-function codes supported by the serial line devices
+  Here the list of sub-function codes supported by the serial line devices. Each sub -function
+  code is then listed with an example of the data field contents that would apply for that
+  diagnostic.
+-/
 /-- A decoded Diagnostics request ([APP] 6.8.1, "Data Field (Request)"). -/
 inductive DiagRequest where
   /-- 00: any values in an "N x 2 Bytes" data field ([APP] 6.8, 6.8.1). -/
@@ -553,6 +1547,9 @@ inductive DiagRequest where
   | clearOverrunCounterAndFlag
   deriving DecidableEq, Repr
 
+/- Modbus text (verbatim):
+  None: this definition states no rule of the documents (sub-function of a decoded Diagnostics request, accessor).
+-/
 def DiagRequest.sub : DiagRequest → DiagSub
   | .returnQueryData _ => .returnQueryData
   | .restartCommunications _ => .restartCommunications
@@ -563,8 +1560,24 @@ def DiagRequest.sub : DiagRequest → DiagSub
   | .counter c => .counter c
   | .clearOverrunCounterAndFlag => .clearOverrunCounterAndFlag
 
+/- Modbus text (verbatim):
+  None: this definition states no rule of the documents (the two bytes 00 00, a constant).
+-/
 def zz : Bytes := [0x00, 0x00]
 
+/- Modbus text (verbatim):
+[APP] 6.8.1:
+  6.8.1    Sub-function codes supported by the serial line devices
+  Here the list of sub-function codes supported by the serial line devices. Each sub -function
+  code is then listed with an example of the data field contents that would apply for that
+  diagnostic.
+[APP] 6.8.1:
+  00 Return Query Data
+  The data passed in the request data field is to be returned (looped back) in the response. The
+  entire response message should be identical to the request.
+          Sub-function        Data Field (Request)        Data Field (Response)
+          00 00               Any                         Echo Request Data
+-/
 /-- The request data field each sub-function admits ([APP] 6.8.1). -/
 def decodeDiagData (sub : DiagSub) (d : Bytes) : Option DiagRequest :=
   match sub with
@@ -585,6 +1598,9 @@ def decodeDiagData (sub : DiagSub) (d : Bytes) : Option DiagRequest :=
   | .counter c => if d = zz then some (.counter c) else none
   | .clearOverrunCounterAndFlag => if d = zz then some .clearOverrunCounterAndFlag else none
 
+/- Modbus text (verbatim):
+  None: this definition states no rule of the documents (request data of a decoded Diagnostics request, accessor).
+-/
 def DiagRequest.data : DiagRequest → Bytes
   | .returnQueryData d => d
   | .restartCommunications cl => if cl then [0xFF, 0x00] else zz
@@ -593,9 +1609,40 @@ def DiagRequest.data : DiagRequest → Bytes
 
 /-! ## Requests ([APP] 6) -/
 
+/- Modbus text (verbatim):
+[APP] 6.14:
+  6.14   20 (0x14) Read File Record
+  This function code is used to perform a file record read. All Request Data Lengths are
+  provided in terms of number of bytes and all Record Lengths are provided in terms of
+  registers.
+  A file is an organization of records. Each file contains 10000 records, addressed 0000 to 9999
+  decimal or 0X0000 to 0X270F. For example, record 12 is addressed as 12.
+  The function can read multiple groups of references. The groups can be separating (non -
+  contiguous), but the references within each group must be sequential.
+  Each group is defined in a separate ‘sub-request’ field that contains 7 bytes:
+       The reference type: 1 byte (must be specified as 6)
+       The File number: 2 bytes
+       The starting record number within the file: 2 bytes
+       The length of the record to be read: 2 bytes.
+[APP] 6.15:
+  6.15   21 (0x15) Write File Record
+  This function code is used to perform a file record write. All Request Data Lengths are
+  provided in terms of number of bytes and all Record Lengths are provided in terms of the
+  number of 16-bit words.
+  A file is an organization of records. Each file contains 10000 records, addressed 0000 to 9999
+  decimal or 0X0000 to 0X270F. For example, record 12 is addressed as 12.
+  The function can write multiple groups of references. The groups can be separate, i.e. n on–
+  contiguous, but the references within each group must be sequential.
+  Each group is defined in a separate ‘sub-request’ field that contains 7 bytes plus the data:
+           The reference type: 1 byte (must be specified as 6)
+           The file number: 2 bytes
+           The starting record number within the file: 2 bytes
+           The length of the record to be written: 2 bytes
+           The data to be written: 2 bytes per register.
+-/
 /-- A Read File Record sub-request: "The reference type: 1 byte (must be
-specified as 6) / The File number: 2 bytes / The starting record number
-within the file: 2 bytes / The length of the record to be read: 2 bytes"
+specified as 6)", "The File number: 2 bytes", "The starting record number
+within the file: 2 bytes", "The length of the record to be read: 2 bytes"
 ([APP] 6.14). The reference type is kept as sent: [APP] figure 24 checks it
 with the addresses (exception 02). -/
 structure FileReadSub where
@@ -605,6 +1652,37 @@ structure FileReadSub where
   recordLength : Nat
   deriving DecidableEq, Repr
 
+/- Modbus text (verbatim):
+[APP] 6.15:
+  6.15   21 (0x15) Write File Record
+  This function code is used to perform a file record write. All Request Data Lengths are
+  provided in terms of number of bytes and all Record Lengths are provided in terms of the
+  number of 16-bit words.
+  A file is an organization of records. Each file contains 10000 records, addressed 0000 to 9999
+  decimal or 0X0000 to 0X270F. For example, record 12 is addressed as 12.
+  The function can write multiple groups of references. The groups can be separate, i.e. n on–
+  contiguous, but the references within each group must be sequential.
+  Each group is defined in a separate ‘sub-request’ field that contains 7 bytes plus the data:
+           The reference type: 1 byte (must be specified as 6)
+           The file number: 2 bytes
+           The starting record number within the file: 2 bytes
+           The length of the record to be written: 2 bytes
+           The data to be written: 2 bytes per register.
+[APP] 6.14:
+  6.14   20 (0x14) Read File Record
+  This function code is used to perform a file record read. All Request Data Lengths are
+  provided in terms of number of bytes and all Record Lengths are provided in terms of
+  registers.
+  A file is an organization of records. Each file contains 10000 records, addressed 0000 to 9999
+  decimal or 0X0000 to 0X270F. For example, record 12 is addressed as 12.
+  The function can read multiple groups of references. The groups can be separating (non -
+  contiguous), but the references within each group must be sequential.
+  Each group is defined in a separate ‘sub-request’ field that contains 7 bytes:
+       The reference type: 1 byte (must be specified as 6)
+       The File number: 2 bytes
+       The starting record number within the file: 2 bytes
+       The length of the record to be read: 2 bytes.
+-/
 /-- A Write File Record sub-request: the same header "plus the data ... 2
 bytes per register" ([APP] 6.15). The record length is `data.length`. -/
 structure FileWriteSub where
@@ -614,28 +1692,138 @@ structure FileWriteSub where
   data : List Nat
   deriving DecidableEq, Repr
 
+/- Modbus text (verbatim):
+[APP] 6.21:
+  Request
+           Function code                 1 Byte        0x2B
+           MEI Type*                     1 Byte        0x0E
+           Read Device ID code           1 Byte       01 / 02 / 03 / 04
+           Object Id                     1 Byte       0x00 to 0xFF
+  * MEI = MODBUS Encapsulated Interface
+  Response
+           Function code             1 Byte           0x2B
+           MEI Type                  1 byte           0x0E
+           Read Device ID code       1 Byte          01 / 02 / 03 / 04
+           Conformity level          1 Byte           0x01 or 0x02 or 0x03 or
+                                                      0x81 or 0x82 or 0x83
+           More Follows              1 Byte           00 / FF
+           Next Object Id            1 Byte           Object ID number
+           Number of objects         1 Byte
+           List Of
+                   Object ID          1 Byte
+                   Object length     1 Byte
+                   Object Value      Object length   Depending on the object ID
+[APP] 6.21:
+      Request parameters description :
+      A MODBUS Encapsulated Interface assigned number 14 identifies the Read identification
+      request.
+      The parameter " Read Device ID code " allows to define four access types :
+              01: request to get the basic device identification (stream access)
+              02: request to get the regular device identification (str eam access)
+              03: request to get the extended device identification (stream access)
+              04: request to get one specific identification object (individual access)
+      An exception code 03 is sent back in the response if the Read device ID code is illegal.
+      In case of a response that does not fit into a single response, several transactions
+      (request/response ) must be done. The Object Id byte gives the identification of the first
+      object to obtain. For the first transaction, the client must set the Object Id to 0 to obtain
+      the beginning of the device identification data. For the following transactions, the client
+      must set the Object Id to the value returned by the server in its previous response.
+      Remark : An object is indivisible, therefore any object must ha ve a size consistent with
+      the size of transaction response.
+-/
 /-- Read Device ID code ([APP] 6.21): 01 basic, 02 regular, 03 extended
 (stream access), 04 one specific object (individual access). -/
 inductive ReadDevIdCode where
   | basic | regular | extended | specific
   deriving DecidableEq, Repr
 
+/- Modbus text (verbatim):
+  None: this definition states no rule of the documents (byte value of a Read Device ID code, accessor).
+-/
 def ReadDevIdCode.toNat : ReadDevIdCode → Nat
   | .basic => 1 | .regular => 2 | .extended => 3 | .specific => 4
 
+/- Modbus text (verbatim):
+  None: this definition states no rule of the documents (Read Device ID code of a byte, accessor).
+-/
 def ReadDevIdCode.ofNat? : Nat → Option ReadDevIdCode
   | 1 => some .basic | 2 => some .regular | 3 => some .extended
   | 4 => some .specific | _ => none
 
+/- Modbus text (verbatim):
+[APP] 6.21:
+  6.21    43 / 14 (0x2B / 0x0E) Read Device Identification
+  This function code allows reading the identification and additional information relative to the
+  physical and functional description of a remote device, only.
+  The Read Device Identification interface is modeled as an address space composed of a set
+  of addressable data elements. The data elements are called objects and an object Id identifies
+  them.
+  The interface consists of 3 categories of objects :
+      ▪ Basic Device Identification. All objects of this category are mandatory : VendorName,
+         Product code, and revision number.
+      ▪ Regular Device Identification. In addition to Basic data objects, the device provides
+         additional and optional identification and description data objects. All of the objects of
+         this category are defined in the standard but their implementation is optional .
+      ▪ Extended Device Identification. In addition to regular data objects, the device provides
+         additional and optional identification and description private data about the physical
+         device itself. All of these data are device dependent.
+-/
 /-- The category of an object id ([APP] 6.21 table): 0x00-0x02 basic (1),
 0x03-0x7F regular (2), 0x80-0xFF extended (3). -/
 def objCategory (id : Nat) : Nat := if id ≤ 0x02 then 1 else if id ≤ 0x7F then 2 else 3
 
+/- Modbus text (verbatim):
+[APP] 6.21:
+      Request parameters description :
+      A MODBUS Encapsulated Interface assigned number 14 identifies the Read identification
+      request.
+      The parameter " Read Device ID code " allows to define four access types :
+              01: request to get the basic device identification (stream access)
+              02: request to get the regular device identification (str eam access)
+              03: request to get the extended device identification (stream access)
+              04: request to get one specific identification object (individual access)
+      An exception code 03 is sent back in the response if the Read device ID code is illegal.
+      In case of a response that does not fit into a single response, several transactions
+      (request/response ) must be done. The Object Id byte gives the identification of the first
+      object to obtain. For the first transaction, the client must set the Object Id to 0 to obtain
+      the beginning of the device identification data. For the following transactions, the client
+      must set the Object Id to the value returned by the server in its previous response.
+      Remark : An object is indivisible, therefore any object must ha ve a size consistent with
+      the size of transaction response.
+-/
 /-- The identification level a stream access asks for: "01: request to get
 the basic device identification", 02 regular, 03 extended ([APP] 6.21). -/
 def ReadDevIdCode.level : ReadDevIdCode → Nat
   | .basic => 1 | .regular => 2 | .extended => 3 | .specific => 0
 
+/- Modbus text (verbatim):
+[APP] 5:
+  Public Function Codes
+     • Are well defined function codes ,
+     • guaranteed to be unique,
+     • validated by the MODBUS.org community,
+     • publicly documented
+     • have available conformance test,
+     • includes both defined public assigned function codes as well as unassigned function
+         codes reserved for future use.
+  User-Defined Function Codes
+     • there are two ranges of user-defined function codes, i.e. 65 to 72 and from 100 to 110
+         decimal.
+     • user can select and implement a function code that is not supported by the
+         specification.
+     • there is no guarantee that the use of the selected function code will be unique
+     • if the user wants to re-position the functionality as a public function code, he must
+         initiate an RFC to introduce the change into the public category and to have a new
+         public function code assigned.
+     • MODBUS Organization, Inc expressly reserves the right to develop the proposed RFC.
+  Reserved Function Codes
+         • Function Codes currently used by some companies for legacy products and that
+              are not available for public use.
+         • Informative Note: The reader is asked refer to Annex A (Informative) MODBUS
+              RESERVED FUNCTION CODES, SUBCODES AND MEI TYPES.
+                          127
+                                    PUBLIC function codes
+-/
 /-- A decoded request PDU. Addresses are PDU addresses 0-65535 ([APP] 4.4);
 16-bit values are 0-65535. -/
 inductive Request where
@@ -686,6 +1874,9 @@ inductive Request where
   | other (fc : Nat) (data : Bytes)
   deriving DecidableEq, Repr
 
+/- Modbus text (verbatim):
+  None: this definition states no rule of the documents (function code of a request, accessor).
+-/
 def Request.functionCode : Request → Nat
   | .readCoils .. => 0x01
   | .readDiscreteInputs .. => 0x02
@@ -709,6 +1900,69 @@ def Request.functionCode : Request → Nat
   | .readDeviceIdentification .. => 0x2B
   | .other fc _ => fc
 
+/- Modbus text (verbatim):
+[APP] 7:
+                                 MODBUS Exception Codes
+  Code   Name                                Meaning
+  01     ILLEGAL FUNCTION                    The function code received in the query is not an
+                                             allowable action for the server. This may be
+                                             because the function code is only applicable to
+                                             newer devices, and was not implemented in the
+                                             unit selected. It could also indicate that the server
+                                             is in the wrong state to process a request of this
+                                             type, for example because it is unconfigure d and
+                                             is being asked to return register values.
+  02     ILLEGAL DATA ADDRESS                The data address received in the query is not an
+                                             allowable     address    for   the    server.   More
+                                             specifically, the combination of reference number
+                                             and transfer length is invalid. For a controller with
+                                             100 registers, the PDU addresses the first register
+                                             as 0, and the last one as 99. If a request is
+                                             submitted with a starting register address of 96
+                                             and a quantity of registers of 4, then this request
+                                             will successfully operate (address -wise at least)
+                                             on registers 96, 97, 98, 99. If a request is
+                                             submitted with a starting register address of 96
+                                             and a quantity of registers of 5, then this request
+                                             will fail with Exception Code 0x02 “Illegal Data
+                                             Address” since it attempts to operate on registers
+                                             96, 97, 98, 99 and 100, and there is no register
+                                             with address 100.
+  03     ILLEGAL DATA VALUE                  A value contained in the query data field is not an
+                                             allowable value for server. This indicates a fault in
+                                             the structure of the remainder of a complex
+                                             request, such as that the implied length is
+                                             incorrect. It specifically does NOT mean that a
+                                             data item submitted for storage in a register has a
+                                             value outside the expectation of the application
+                                             program, since the MODBUS protocol is unaware
+                                             of the significance of any particular value of any
+                                             particular register.
+  04     SERVER DEVICE FAILURE               An unrecoverable error occurred while the server
+                                             was attempting to perform the requested action.
+  05     ACKNOWLEDGE                         Specialized use in conjunction with programming
+                                             commands.
+                                             The server has accepted the request and is
+                                             processing it, but a long duration of time will be
+                                             required to do so. This response is returned to
+                                             prevent a timeout error from occurring in the
+                                             client. The client can next issue a Poll Program
+                                             Complete message to determine if processing is
+                                             completed.
+  06     SERVER DEVICE BUSY                  Specialized use in conjunction with programming
+                                             commands.
+                                             The server is engaged in processing a long–
+                                             duration program command. The client should
+                                             retransmit the message later when the server is
+                                             free.
+  08     MEMORY PARITY ERROR                 Specialized use in conjunction with function codes
+                                             20 and 21 and reference type 6, to indicate that
+                                             the extended file area failed to pass a consistency
+                                             check.
+                                             The server attempted to read record file, but
+                                             detected a parity error in the memory. The client
+                                             can retry the request, but service may be required
+-/
 /-- Memory Parity Error is specific to file functions 20 and 21 with
 reference type 6 ([APP] section 7). -/
 def Request.usesFileExceptions : Request → Bool
@@ -716,11 +1970,304 @@ def Request.usesFileExceptions : Request → Bool
   | .writeFileRecord subs => subs.all (fun s => s.refType == 6)
   | _ => false
 
+/- Modbus text (verbatim):
+[APP] 6.1:
+          *N = Quantity of Outputs / 8, if the remainder is different of 0 ⇒ N = N+1
+  Error
+            Function code                           1 Byte                     Function code + 0x80
+            Exception code                          1 Byte                     01 or 02 or 03 or 04
+[APP] 6.2:
+  Response
+          Function code                    1 Byte           0x02
+          Byte count                       1 Byte           N*
+          Input Status                     N* x 1 Byte
+          *N = Quantity of Inputs / 8 if the remainder is different of 0 ⇒ N = N+1
+  Error
+          Error code                       1 Byte         0x82
+          Exception code                   1 Byte         01 or 02 or 03 or 04
+[APP] 6.3:
+  Response
+           Function code               1 Byte            0x03
+           Byte count                  1 Byte            2 x N*
+           Register value              N* x 2 Bytes
+          *N = Quantity of Registers
+  Error
+           Error code                  1 Byte            0x83
+           Exception code              1 Byte            01 or 02 or 03 or 04
+[APP] 6.4:
+  Error
+           Error code                              1 Byte                   0x84
+           Exception code                          1 Byte                   01 or 02 or 03 or 04
+[APP] 6.5:
+  Error
+          Error code                 1 Byte           0x85
+          Exception code             1 Byte           01 or 02 or 03 or 04
+[APP] 6.6:
+  Error
+           Error code                             1 Byte                   0x86
+           Exception code                         1 Byte                   01 or 02 or 03 or 04
+[APP] 6.11:
+  Error
+           Error code                 1 Byte            0x8F
+           Exception code             1 Byte            01 or 02 or 03 or 04
+[APP] 6.12:
+  Error
+           Error code                             1 Byte                 0x90
+           Exception code                         1 Byte                 01 or 02 or 03 or 04
+[APP] 6.14:
+          Sub-Req. x, Record Number          2 Bytes         0x0000 to 0x270F
+          Sub-Req. x, Record Length          2 Bytes         N
+          Sub-Req. x+1, ...
+  Response
+          Function code                      1 Byte          0x14
+          Resp. data Length                  1 Byte          0x07 to 0xF5
+          Sub-Req. x, File Resp. length      1 Byte          0x07 to 0xF5
+          Sub-Req. x, Reference Type         1 Byte          6
+          Sub-Req. x, Record Data           N x 2 Bytes
+          Sub-Req. x+1, ...
+  Error
+          Error code                         1 Byte          0x94
+          Exception code                     1 Byte          01 or 02 or 03 or 04 or
+                                                             08
+[APP] 6.15:
+  Error
+          Error code                        1 Byte        0x95
+          Exception code                    1 Byte        01 or 02 or 03 or 04 or 08
+[APP] 6.16:
+  Error
+          Error code                           1 Byte                 0x96
+          Exception code                       1 Byte                 01 or 02 or 03 or 04
+[APP] 6.17:
+  Error
+           Error code                   1 Byte          0x97
+           Exception code               1 Byte          01 or 02 or 03 or 04
+[APP] 6.18:
+  Response
+           Function code              1 Byte           0x18
+           Byte Count                 2 Bytes
+           FIFO Count                 2 Bytes          ≤ 31
+           FIFO Value Register        N* x 2 Bytes
+          *N = FIFO Count
+  Error
+           Error code                 1 Byte          0x98
+           Exception code             1 Byte          01 or 02 or 03 or 04
+[APP] 6.19:
+  Error
+           Function code               1 Byte       0xAB :
+                                                    Fc 0x2B + 0x80
+           Exception code              1 Byte       01 or 02 or 03 or 04
+[APP] 6.21:
+          Exception code              1 Byte        01 or 02 or 03 or 04
+[APP] 7:
+                                 MODBUS Exception Codes
+  Code   Name                                Meaning
+  01     ILLEGAL FUNCTION                    The function code received in the query is not an
+                                             allowable action for the server. This may be
+                                             because the function code is only applicable to
+                                             newer devices, and was not implemented in the
+                                             unit selected. It could also indicate that the server
+                                             is in the wrong state to process a request of this
+                                             type, for example because it is unconfigure d and
+                                             is being asked to return register values.
+  02     ILLEGAL DATA ADDRESS                The data address received in the query is not an
+                                             allowable     address    for   the    server.   More
+                                             specifically, the combination of reference number
+                                             and transfer length is invalid. For a controller with
+                                             100 registers, the PDU addresses the first register
+                                             as 0, and the last one as 99. If a request is
+                                             submitted with a starting register address of 96
+                                             and a quantity of registers of 4, then this request
+                                             will successfully operate (address -wise at least)
+                                             on registers 96, 97, 98, 99. If a request is
+                                             submitted with a starting register address of 96
+                                             and a quantity of registers of 5, then this request
+                                             will fail with Exception Code 0x02 “Illegal Data
+                                             Address” since it attempts to operate on registers
+                                             96, 97, 98, 99 and 100, and there is no register
+                                             with address 100.
+  03     ILLEGAL DATA VALUE                  A value contained in the query data field is not an
+                                             allowable value for server. This indicates a fault in
+                                             the structure of the remainder of a complex
+                                             request, such as that the implied length is
+                                             incorrect. It specifically does NOT mean that a
+                                             data item submitted for storage in a register has a
+                                             value outside the expectation of the application
+                                             program, since the MODBUS protocol is unaware
+                                             of the significance of any particular value of any
+                                             particular register.
+  04     SERVER DEVICE FAILURE               An unrecoverable error occurred while the server
+                                             was attempting to perform the requested action.
+  05     ACKNOWLEDGE                         Specialized use in conjunction with programming
+                                             commands.
+                                             The server has accepted the request and is
+                                             processing it, but a long duration of time will be
+                                             required to do so. This response is returned to
+                                             prevent a timeout error from occurring in the
+                                             client. The client can next issue a Poll Program
+                                             Complete message to determine if processing is
+                                             completed.
+  06     SERVER DEVICE BUSY                  Specialized use in conjunction with programming
+                                             commands.
+                                             The server is engaged in processing a long–
+                                             duration program command. The client should
+                                             retransmit the message later when the server is
+                                             free.
+  08     MEMORY PARITY ERROR                 Specialized use in conjunction with function codes
+                                             20 and 21 and reference type 6, to indicate that
+                                             the extended file area failed to pass a consistency
+                                             check.
+                                             The server attempted to read record file, but
+                                             detected a parity error in the memory. The client
+                                             can retry the request, but service may be required
+[APP] 7:
+                                             on the server device.
+  0A     GATEWAY PATH UNAVAILABLE            Specialized use in conjunction with gateways,
+                                             indicates that the gateway was unable to allocate
+                                             an internal communication path from the input port
+                                             to the output port for processing the request.
+                                             Usually means that the gateway is misconfigured
+                                             or overloaded.
+  0B     GATEWAY     TARGET         DEVICE   Specialized use in conjunction with gateways,
+         FAILED TO RESPOND                   indicates that no response was obtained from the
+                                             target device. Usually means that the device is not
+                                             present on the network.
+[TCP] 4.4.2.2:
+       In case of no more transactions available, the server builds a MODBUS exception
+       response (Exception code 6 : Server Busy).
+-/
 /-- The exception codes a server may give in answer to `req`
 (`exceptionAllowed`). -/
 def Request.raises (req : Request) (x : ExceptionCode) : Bool :=
   exceptionAllowed req.functionCode req.usesFileExceptions x
 
+/- Modbus text (verbatim):
+[APP] 5:
+  Public Function Codes
+     • Are well defined function codes ,
+     • guaranteed to be unique,
+     • validated by the MODBUS.org community,
+     • publicly documented
+     • have available conformance test,
+     • includes both defined public assigned function codes as well as unassigned function
+         codes reserved for future use.
+  User-Defined Function Codes
+     • there are two ranges of user-defined function codes, i.e. 65 to 72 and from 100 to 110
+         decimal.
+     • user can select and implement a function code that is not supported by the
+         specification.
+     • there is no guarantee that the use of the selected function code will be unique
+     • if the user wants to re-position the functionality as a public function code, he must
+         initiate an RFC to introduce the change into the public category and to have a new
+         public function code assigned.
+     • MODBUS Organization, Inc expressly reserves the right to develop the proposed RFC.
+  Reserved Function Codes
+         • Function Codes currently used by some companies for legacy products and that
+              are not available for public use.
+         • Informative Note: The reader is asked refer to Annex A (Informative) MODBUS
+              RESERVED FUNCTION CODES, SUBCODES AND MEI TYPES.
+                          127
+                                    PUBLIC function codes
+[APP] Annex A:
+  Annex A (Informative): MODBUS RESERVED FUNCTION CODES, SUBCODES
+  AND MEI TYPES
+  The following function codes and subcodes shall not be part of this published Specification
+  and these function codes and subcodes are specifically reserved. The format is function
+  code/subcode or just function code where all the subcodes (0-255) are reserved: 8/19; 8/21-
+  65535, 9, 10, 13, 14, 41, 42, 90, 91, 125, 126 and 127.
+[APP] 6.19:
+  Function Code 43 and its MEI Type 14 for Device Identification is one of two Encapsulated
+  Interface Transport currently available in this Specification. The following function codes and
+  MEI Types shall not be part of this published Specificati on and these function codes and MEI
+  Types are specifically reserved: 43/0-12 and 43/15-255.
+[APP] Annex A:
+  The following function codes and MEI Types shall not be part of this published Specification
+  and these function codes and MEI Types are specifically reserved: 43/0 -12 and 43/15-255.
+  In this Specification, a User Defined Function code having the same or similar result as the
+  Encapsulated Interface Transport is not supported.
+[APP] 7:
+                                 MODBUS Exception Codes
+  Code   Name                                Meaning
+  01     ILLEGAL FUNCTION                    The function code received in the query is not an
+                                             allowable action for the server. This may be
+                                             because the function code is only applicable to
+                                             newer devices, and was not implemented in the
+                                             unit selected. It could also indicate that the server
+                                             is in the wrong state to process a request of this
+                                             type, for example because it is unconfigure d and
+                                             is being asked to return register values.
+  02     ILLEGAL DATA ADDRESS                The data address received in the query is not an
+                                             allowable     address    for   the    server.   More
+                                             specifically, the combination of reference number
+                                             and transfer length is invalid. For a controller with
+                                             100 registers, the PDU addresses the first register
+                                             as 0, and the last one as 99. If a request is
+                                             submitted with a starting register address of 96
+                                             and a quantity of registers of 4, then this request
+                                             will successfully operate (address -wise at least)
+                                             on registers 96, 97, 98, 99. If a request is
+                                             submitted with a starting register address of 96
+                                             and a quantity of registers of 5, then this request
+                                             will fail with Exception Code 0x02 “Illegal Data
+                                             Address” since it attempts to operate on registers
+                                             96, 97, 98, 99 and 100, and there is no register
+                                             with address 100.
+  03     ILLEGAL DATA VALUE                  A value contained in the query data field is not an
+                                             allowable value for server. This indicates a fault in
+                                             the structure of the remainder of a complex
+                                             request, such as that the implied length is
+                                             incorrect. It specifically does NOT mean that a
+                                             data item submitted for storage in a register has a
+                                             value outside the expectation of the application
+                                             program, since the MODBUS protocol is unaware
+                                             of the significance of any particular value of any
+                                             particular register.
+  04     SERVER DEVICE FAILURE               An unrecoverable error occurred while the server
+                                             was attempting to perform the requested action.
+  05     ACKNOWLEDGE                         Specialized use in conjunction with programming
+                                             commands.
+                                             The server has accepted the request and is
+                                             processing it, but a long duration of time will be
+                                             required to do so. This response is returned to
+                                             prevent a timeout error from occurring in the
+                                             client. The client can next issue a Poll Program
+                                             Complete message to determine if processing is
+                                             completed.
+  06     SERVER DEVICE BUSY                  Specialized use in conjunction with programming
+                                             commands.
+                                             The server is engaged in processing a long–
+                                             duration program command. The client should
+                                             retransmit the message later when the server is
+                                             free.
+  08     MEMORY PARITY ERROR                 Specialized use in conjunction with function codes
+                                             20 and 21 and reference type 6, to indicate that
+                                             the extended file area failed to pass a consistency
+                                             check.
+                                             The server attempted to read record file, but
+                                             detected a parity error in the memory. The client
+                                             can retry the request, but service may be required
+[APP] 6.8.2:
+                                                                          YES
+                            ExceptionCode = 01
+                                                     NO
+                                                                 Data Value == OK
+[APP] 6.21:
+      Request parameters description :
+      A MODBUS Encapsulated Interface assigned number 14 identifies the Read identification
+      request.
+      The parameter " Read Device ID code " allows to define four access types :
+              01: request to get the basic device identification (stream access)
+              02: request to get the regular device identification (str eam access)
+              03: request to get the extended device identification (stream access)
+              04: request to get one specific identification object (individual access)
+      An exception code 03 is sent back in the response if the Read device ID code is illegal.
+      In case of a response that does not fit into a single response, several transactions
+      (request/response ) must be done. The Object Id byte gives the identification of the first
+      object to obtain. For the first transaction, the client must set the Object Id to 0 to obtain
+      the beginning of the device identification data. For the following transactions, the client
+      must set the Object Id to the value returned by the server in its previous response.
+      Remark : An object is indivisible, therefore any object must ha ve a size consistent with
+      the size of transaction response.
+-/
 /-- Why a request PDU is not a valid request. Each constructor names a rule;
 `RequestError.Raises` gives the exception it calls for. -/
 inductive RequestError where
@@ -774,6 +2321,18 @@ inductive RequestError where
   | responseTooLong
   deriving DecidableEq, Repr
 
+/- Modbus text (verbatim):
+[APP] 6.1:
+     Request
+               Function code                1 Byte          0x01
+               Starting Address             2 Bytes         0x0000 to 0xFFFF
+               Quantity of coils            2 Bytes         1 to 2000 (0x7D0)
+[APP] 6.2:
+  Request
+          Function code                    1 Byte           0x02
+          Starting Address                 2 Bytes          0x0000 to 0xFFFF
+          Quantity of Inputs               2 Bytes          1 to 2000 (0x7D0)
+-/
 def readBitsReq (d : Bytes) (mk : Nat → Nat → Request) : Except RequestError Request :=
   match d with
   | [a1, a0, q1, q0] =>
@@ -781,6 +2340,13 @@ def readBitsReq (d : Bytes) (mk : Nat → Nat → Request) : Except RequestError
       if 1 ≤ q ∧ q ≤ 0x07D0 then .ok (mk (be16 a1 a0) q) else .error .quantityOutOfRange
   | _ => .error .lengthMismatch
 
+/- Modbus text (verbatim):
+[APP] 6.3:
+  Request
+           Function code               1 Byte            0x03
+           Starting Address            2 Bytes           0x0000 to 0xFFFF
+           Quantity of Registers       2 Bytes           1 to 125 (0x7D)
+-/
 def readRegsReq (d : Bytes) (mk : Nat → Nat → Request) : Except RequestError Request :=
   match d with
   | [a1, a0, q1, q0] =>
@@ -788,6 +2354,37 @@ def readRegsReq (d : Bytes) (mk : Nat → Nat → Request) : Except RequestError
       if 1 ≤ q ∧ q ≤ 0x007D then .ok (mk (be16 a1 a0) q) else .error .quantityOutOfRange
   | _ => .error .lengthMismatch
 
+/- Modbus text (verbatim):
+[APP] 6.14:
+  6.14   20 (0x14) Read File Record
+  This function code is used to perform a file record read. All Request Data Lengths are
+  provided in terms of number of bytes and all Record Lengths are provided in terms of
+  registers.
+  A file is an organization of records. Each file contains 10000 records, addressed 0000 to 9999
+  decimal or 0X0000 to 0X270F. For example, record 12 is addressed as 12.
+  The function can read multiple groups of references. The groups can be separating (non -
+  contiguous), but the references within each group must be sequential.
+  Each group is defined in a separate ‘sub-request’ field that contains 7 bytes:
+       The reference type: 1 byte (must be specified as 6)
+       The File number: 2 bytes
+       The starting record number within the file: 2 bytes
+       The length of the record to be read: 2 bytes.
+[APP] 6.15:
+  6.15   21 (0x15) Write File Record
+  This function code is used to perform a file record write. All Request Data Lengths are
+  provided in terms of number of bytes and all Record Lengths are provided in terms of the
+  number of 16-bit words.
+  A file is an organization of records. Each file contains 10000 records, addressed 0000 to 9999
+  decimal or 0X0000 to 0X270F. For example, record 12 is addressed as 12.
+  The function can write multiple groups of references. The groups can be separate, i.e. n on–
+  contiguous, but the references within each group must be sequential.
+  Each group is defined in a separate ‘sub-request’ field that contains 7 bytes plus the data:
+           The reference type: 1 byte (must be specified as 6)
+           The file number: 2 bytes
+           The starting record number within the file: 2 bytes
+           The length of the record to be written: 2 bytes
+           The data to be written: 2 bytes per register.
+-/
 def parseReadSubs : Bytes → Option (List FileReadSub)
   | r :: f1 :: f0 :: n1 :: n0 :: l1 :: l0 :: rest =>
       (parseReadSubs rest).map
@@ -796,6 +2393,37 @@ def parseReadSubs : Bytes → Option (List FileReadSub)
   | [] => some []
   | _ => none
 
+/- Modbus text (verbatim):
+[APP] 6.14:
+  6.14   20 (0x14) Read File Record
+  This function code is used to perform a file record read. All Request Data Lengths are
+  provided in terms of number of bytes and all Record Lengths are provided in terms of
+  registers.
+  A file is an organization of records. Each file contains 10000 records, addressed 0000 to 9999
+  decimal or 0X0000 to 0X270F. For example, record 12 is addressed as 12.
+  The function can read multiple groups of references. The groups can be separating (non -
+  contiguous), but the references within each group must be sequential.
+  Each group is defined in a separate ‘sub-request’ field that contains 7 bytes:
+       The reference type: 1 byte (must be specified as 6)
+       The File number: 2 bytes
+       The starting record number within the file: 2 bytes
+       The length of the record to be read: 2 bytes.
+[APP] 6.15:
+  6.15   21 (0x15) Write File Record
+  This function code is used to perform a file record write. All Request Data Lengths are
+  provided in terms of number of bytes and all Record Lengths are provided in terms of the
+  number of 16-bit words.
+  A file is an organization of records. Each file contains 10000 records, addressed 0000 to 9999
+  decimal or 0X0000 to 0X270F. For example, record 12 is addressed as 12.
+  The function can write multiple groups of references. The groups can be separate, i.e. n on–
+  contiguous, but the references within each group must be sequential.
+  Each group is defined in a separate ‘sub-request’ field that contains 7 bytes plus the data:
+           The reference type: 1 byte (must be specified as 6)
+           The file number: 2 bytes
+           The starting record number within the file: 2 bytes
+           The length of the record to be written: 2 bytes
+           The data to be written: 2 bytes per register.
+-/
 def parseWriteSubs : Nat → Bytes → Option (List FileWriteSub)
   | _, [] => some []
   | 0, _ :: _ => none
@@ -811,12 +2439,164 @@ def parseWriteSubs : Nat → Bytes → Option (List FileWriteSub)
                  data := vs } :: ·)
   | _ + 1, _ => none
 
+/- Modbus text (verbatim):
+[APP] 6.14:
+  The quantity of registers to be read, combined with all other fields in the expected response,
+  must not exceed the allowable length of the MODBUS PDU : 253 bytes.
+  The normal response is a series of ‘sub-responses’, one for each ‘sub-request’. The byte
+  count field is the total combined count of bytes in all ‘sub -responses’. In addition, each ‘sub-
+  response’ contains a field that shows its own byte count.
+  Request
+          Function code                         1 Byte               0x14
+          Byte Count                            1 Byte               0x07 to 0xF5 bytes
+          Sub-Req. x, Reference Type            1 Byte               06
+          Sub-Req. x, File Number               2 Bytes              0x0001 to 0xFFFF
+[APP] 6.15:
+  The quantity of registers to be written, combined with all other fields in the request, must not
+  exceed the allowable length of the MODBUS PDU : 253bytes.
+  The normal response is an echo of the request.
+  Request
+          Function code                               1 Byte               0x15
+          Request data length                         1 Byte               0x09 to 0xFB
+          Sub-Req. x, Reference Type                  1 Byte               06
+          Sub-Req. x, File Number                     2 Bytes              0x0001 to 0xFFFF
+          Sub-Req. x, Record Number                   2 Bytes              0x0000 to 0x270F
+-/
 /-- Size of the normal response a Read File Record request calls for: function
 code, data length, then per sub-request the file response length, the
 reference type and 2N bytes ([APP] 6.14). -/
 def readFileResponseSize (subs : List FileReadSub) : Nat :=
   2 + (subs.map fun s => 2 + 2 * s.recordLength).sum
 
+/- Modbus text (verbatim):
+[APP] 4.5, Figure 9:
+                                               Wait for a MB
+                                               indication                           [Receive MB indication]
+
+                                                                       Validate function
+                                                                       code
+
+                                                               [invalid]
+                                      ExeptionCode = 1
+
+                                                                                     [valid]
+
+                                                                              Validate data
+                                                                              Address
+
+                                      ExceptionCode = 2        [invalid]
+
+                                                                                    [valid]
+
+                                                                             Validate data
+                                                                             value
+
+                                                                 [invalid]
+                                      ExceptionCode = 3
+
+                                                                                      [valid]
+
+                                                                              Execute MB
+                                                                              function
+
+                                    ExceptionCode = 4, 5, 6       [invalid]
+
+                                                                                     [valid]
+                   Send Modbus
+                    Exception
+                                                                           Send Modbus
+                     Response
+                                                                           Response
+
+                         Figure 9   MODBUS Transaction state diagram
+[APP] 4.1:
+  The MODBUS application data unit is built by the client that initiates a MODBUS transaction.
+  The function indicates to the server what kind of action to perform. The MODBUS application
+  protocol establishes the format of a request initiated by a client.
+  The function code field of a MODBUS data unit is coded in one byte. Valid codes are in the
+  range of 1 ... 255 decimal (the range 128 – 255 is reserved and used for exception
+  responses). When a message is sent from a Client to a Server device the function code field
+  tells the server what kind of action to perform. Function code "0" is not valid.
+  Sub-function codes are added to some function codes to define multiple actions.
+  The data field of messages sent from a client to server devices contains additional information
+  that the server uses to take the action defined by the function code. This can include items
+  like discrete and register addresses, the quantity of items to be handled, and the count of
+  actual data bytes in the field.
+  The data field may be nonexistent (of zero length) in certain kinds of requests, in this case the
+  server does not require any additional information. The function code alone specifies the
+  action.
+  If no error occurs related to the MODBUS function requested in a properly received MODBUS
+  ADU the data field of a response from a server to a client contains the data requested. If an
+  error related to the MODBUS function requested occurs, the field contains an exception code
+  that the server application can use to determine the next action to be taken.
+  For example a client can read the ON / OFF states of a group of discrete outputs or inputs or
+  it can read/write the data contents of a group of registers.
+  When the server responds to the client, it uses the function code field to indicate either a
+  normal (error-free) response or that some kind of error occurred (called an exception
+  response). For a normal response, the server simply echoes to the request the original
+  function code.
+[APP] 7:
+                                 MODBUS Exception Codes
+  Code   Name                                Meaning
+  01     ILLEGAL FUNCTION                    The function code received in the query is not an
+                                             allowable action for the server. This may be
+                                             because the function code is only applicable to
+                                             newer devices, and was not implemented in the
+                                             unit selected. It could also indicate that the server
+                                             is in the wrong state to process a request of this
+                                             type, for example because it is unconfigure d and
+                                             is being asked to return register values.
+  02     ILLEGAL DATA ADDRESS                The data address received in the query is not an
+                                             allowable     address    for   the    server.   More
+                                             specifically, the combination of reference number
+                                             and transfer length is invalid. For a controller with
+                                             100 registers, the PDU addresses the first register
+                                             as 0, and the last one as 99. If a request is
+                                             submitted with a starting register address of 96
+                                             and a quantity of registers of 4, then this request
+                                             will successfully operate (address -wise at least)
+                                             on registers 96, 97, 98, 99. If a request is
+                                             submitted with a starting register address of 96
+                                             and a quantity of registers of 5, then this request
+                                             will fail with Exception Code 0x02 “Illegal Data
+                                             Address” since it attempts to operate on registers
+                                             96, 97, 98, 99 and 100, and there is no register
+                                             with address 100.
+  03     ILLEGAL DATA VALUE                  A value contained in the query data field is not an
+                                             allowable value for server. This indicates a fault in
+                                             the structure of the remainder of a complex
+                                             request, such as that the implied length is
+                                             incorrect. It specifically does NOT mean that a
+                                             data item submitted for storage in a register has a
+                                             value outside the expectation of the application
+                                             program, since the MODBUS protocol is unaware
+                                             of the significance of any particular value of any
+                                             particular register.
+  04     SERVER DEVICE FAILURE               An unrecoverable error occurred while the server
+                                             was attempting to perform the requested action.
+  05     ACKNOWLEDGE                         Specialized use in conjunction with programming
+                                             commands.
+                                             The server has accepted the request and is
+                                             processing it, but a long duration of time will be
+                                             required to do so. This response is returned to
+                                             prevent a timeout error from occurring in the
+                                             client. The client can next issue a Poll Program
+                                             Complete message to determine if processing is
+                                             completed.
+  06     SERVER DEVICE BUSY                  Specialized use in conjunction with programming
+                                             commands.
+                                             The server is engaged in processing a long–
+                                             duration program command. The client should
+                                             retransmit the message later when the server is
+                                             free.
+  08     MEMORY PARITY ERROR                 Specialized use in conjunction with function codes
+                                             20 and 21 and reference type 6, to indicate that
+                                             the extended file area failed to pass a consistency
+                                             check.
+                                             The server attempted to read record file, but
+                                             detected a parity error in the memory. The client
+                                             can retry the request, but service may be required
+-/
 /-- Byte layout and data-value checks from the [APP] section 6 diagrams.
 Fixed address constraints follow in `decodeRequest`; device-map checks
 belong to `AddressOk`. -/
@@ -938,6 +2718,47 @@ def decodeRequestFields (pdu : Bytes) : Except RequestError Request :=
         else if category fc = .reserved then .error .reservedFunctionCode
         else .ok (.other fc d)
 
+/- Modbus text (verbatim):
+[APP] 4.4:
+  The MODBUS application protocol defines precisely PDU addressing rules.
+                   In a MODBUS PDU each data is addressed from 0 to 65535.
+  It also defines clearly a MODBUS data model composed of 4 blocks that comprises several
+  elements numbered from 1 to n.
+    In the MODBUS data Model each element within a data block is numbered from 1 to n.
+  Afterwards the MODBUS data model has to be bound to the device application ( IEC -61131
+  object, or other application model).
+  The pre-mapping between the MODBUS data model and the device application is totally
+  vendor device specific.
+[APP] 6.14:
+  6.14   20 (0x14) Read File Record
+  This function code is used to perform a file record read. All Request Data Lengths are
+  provided in terms of number of bytes and all Record Lengths are provided in terms of
+  registers.
+  A file is an organization of records. Each file contains 10000 records, addressed 0000 to 9999
+  decimal or 0X0000 to 0X270F. For example, record 12 is addressed as 12.
+  The function can read multiple groups of references. The groups can be separating (non -
+  contiguous), but the references within each group must be sequential.
+  Each group is defined in a separate ‘sub-request’ field that contains 7 bytes:
+       The reference type: 1 byte (must be specified as 6)
+       The File number: 2 bytes
+       The starting record number within the file: 2 bytes
+       The length of the record to be read: 2 bytes.
+[APP] 6.15:
+  6.15   21 (0x15) Write File Record
+  This function code is used to perform a file record write. All Request Data Lengths are
+  provided in terms of number of bytes and all Record Lengths are provided in terms of the
+  number of 16-bit words.
+  A file is an organization of records. Each file contains 10000 records, addressed 0000 to 9999
+  decimal or 0X0000 to 0X270F. For example, record 12 is addressed as 12.
+  The function can write multiple groups of references. The groups can be separate, i.e. n on–
+  contiguous, but the references within each group must be sequential.
+  Each group is defined in a separate ‘sub-request’ field that contains 7 bytes plus the data:
+           The reference type: 1 byte (must be specified as 6)
+           The file number: 2 bytes
+           The starting record number within the file: 2 bytes
+           The length of the record to be written: 2 bytes
+           The data to be written: 2 bytes per register.
+-/
 /-- Address constraints that do not depend on the device's data map:
 16-bit primary-table spans ([APP] 4.4) and file reference type 6, file
 numbers 1-65535, and records 0-9999 ([APP] 6.14-6.15). -/
@@ -955,6 +2776,48 @@ def Request.staticAddressOk : Request → Bool
       s.recordNumber ≤ 9999 && s.recordNumber + s.data.length ≤ 10000
   | _ => true
 
+/- Modbus text (verbatim):
+[APP] 4.5, Figure 9:
+                                               Wait for a MB
+                                               indication                           [Receive MB indication]
+
+                                                                       Validate function
+                                                                       code
+
+                                                               [invalid]
+                                      ExeptionCode = 1
+
+                                                                                     [valid]
+
+                                                                              Validate data
+                                                                              Address
+
+                                      ExceptionCode = 2        [invalid]
+
+                                                                                    [valid]
+
+                                                                             Validate data
+                                                                             value
+
+                                                                 [invalid]
+                                      ExceptionCode = 3
+
+                                                                                      [valid]
+
+                                                                              Execute MB
+                                                                              function
+
+                                    ExceptionCode = 4, 5, 6       [invalid]
+
+                                                                                     [valid]
+                   Send Modbus
+                    Exception
+                                                                           Send Modbus
+                     Response
+                                                                           Response
+
+                         Figure 9   MODBUS Transaction state diagram
+-/
 /-- The full device-independent request rules. Value and length checks
 precede address checks in the function diagrams; whether the addressed
 items exist on a particular device is checked by `AddressOk`
@@ -964,6 +2827,24 @@ def decodeRequest (pdu : Bytes) : Except RequestError Request :=
   | .error e => .error e
   | .ok req => if req.staticAddressOk then .ok req else .error .addressOutOfRange
 
+/- Modbus text (verbatim):
+[APP] 4.2:
+  4.2       Data Encoding
+  •       MODBUS uses a ‘big-Endian’ representation for addresses and data items. This means
+          that when a numerical quantity larger than a single byte is transmitted, the most significant
+          byte is sent first. So for example
+[APP] 6.11:
+  Here is an example of a request to write a series of 10 coils starting at coil 20:
+  The request data contents are two bytes: CD 01 hex (1100 1101 0000 0001 binary). The
+  binary bits correspond to the outputs in the following way:
+  Bit:            1   1   0    0   1    1    0    1   0   0    0    0    0    0   0   1
+  Output:         27 26 25 24 23 22 21 20 –               –    –    –    –    –   29 28
+  The first byte transmitted (CD hex) addresses outputs 27-20, with the least significant bit
+  addressing the lowest output (20) in this set.
+  The next byte transmitted (01 hex) addresses outputs 29 -28, with the least significant bit
+  addressing the lowest output (28) in this set. Unuse d bits in the last data byte should be zero–
+  filled.
+-/
 /-- The canonical encoding of a request: the one byte string for each
 request, with Write Multiple Coils padding bits zero. -/
 def encodeRequest : Request → Bytes
@@ -1000,11 +2881,244 @@ def encodeRequest : Request → Bytes
   | .readDeviceIdentification c o => [0x2B, 0x0E, Wire.byte c.toNat, Wire.byte o]
   | .other fc d => Wire.byte fc :: d
 
+/- Modbus text (verbatim):
+  None: this definition states no rule of the documents (name for decodeRequest accepting a PDU).
+-/
 /-- What a client may send for `req`: any PDU that decodes to exactly `req`.
 The only freedom is the padding bits of Write Multiple Coils ([APP] 6.11). -/
 def EncodesRequest (req : Request) (pdu : Bytes) : Prop :=
   decodeRequest pdu = .ok req
 
+/- Modbus text (verbatim):
+[APP] 6.1:
+     Request
+               Function code                1 Byte          0x01
+               Starting Address             2 Bytes         0x0000 to 0xFFFF
+               Quantity of coils            2 Bytes         1 to 2000 (0x7D0)
+[APP] 6.2:
+  Request
+          Function code                    1 Byte           0x02
+          Starting Address                 2 Bytes          0x0000 to 0xFFFF
+          Quantity of Inputs               2 Bytes          1 to 2000 (0x7D0)
+[APP] 6.3:
+  Request
+           Function code               1 Byte            0x03
+           Starting Address            2 Bytes           0x0000 to 0xFFFF
+           Quantity of Registers       2 Bytes           1 to 125 (0x7D)
+[APP] 6.11:
+  6.11    15 (0x0F) Write Multiple Coils
+  This function code is used to force each coil in a sequence of coils to either ON or OFF in a
+  remote device. The Request PDU specifies the coil references to be forced. Coils are
+  addressed starting at zero. Therefore coil numbered 1 is addressed as 0.
+  The requested ON/OFF states are specified by contents of the request data field. A logical ' 1'
+  in a bit position of the field requests the corresponding output to be ON. A logical '0' requests
+  it to be OFF.
+  The normal response returns the function code, starting address, and quantity of coils forced.
+  Request PDU
+           Function code              1 Byte            0x0F
+           Starting Address           2 Bytes           0x0000 to 0xFFFF
+           Quantity of Outputs        2 Bytes           0x0001 to 0x07B0
+           Byte Count                 1 Byte            N*
+           Outputs Value              N* x 1 Byte
+[APP] 6.11:
+       *N = Quantity of Outputs / 8, if the remainder is different of 0 ⇒ N = N+1
+  Response PDU
+           Function code              1 Byte            0x0F
+           Starting Address           2 Bytes           0x0000 to 0xFFFF
+           Quantity of Outputs        2 Bytes           0x0001 to 0x07B0
+[APP] 6.12:
+  Request
+            Function code                            1 Byte                0x10
+            Starting Address                         2 Bytes               0x0000 to 0xFFFF
+            Quantity of Registers                    2 Bytes               0x0001 to 0x007B
+            Byte Count                               1 Byte                2 x N*
+            Registers Value                          N* x 2 Bytes          value
+       *N = Quantity of Registers
+  Response
+            Function code                            1 Byte                0x10
+            Starting Address                         2 Bytes               0x0000 to 0xFFFF
+            Quantity of Registers                    2 Bytes               1 to 123 (0x7B)
+[APP] 6.14:
+  The quantity of registers to be read, combined with all other fields in the expected response,
+  must not exceed the allowable length of the MODBUS PDU : 253 bytes.
+  The normal response is a series of ‘sub-responses’, one for each ‘sub-request’. The byte
+  count field is the total combined count of bytes in all ‘sub -responses’. In addition, each ‘sub-
+  response’ contains a field that shows its own byte count.
+  Request
+          Function code                         1 Byte               0x14
+          Byte Count                            1 Byte               0x07 to 0xF5 bytes
+          Sub-Req. x, Reference Type            1 Byte               06
+          Sub-Req. x, File Number               2 Bytes              0x0001 to 0xFFFF
+[APP] 6.15:
+  The quantity of registers to be written, combined with all other fields in the request, must not
+  exceed the allowable length of the MODBUS PDU : 253bytes.
+  The normal response is an echo of the request.
+  Request
+          Function code                               1 Byte               0x15
+          Request data length                         1 Byte               0x09 to 0xFB
+          Sub-Req. x, Reference Type                  1 Byte               06
+          Sub-Req. x, File Number                     2 Bytes              0x0001 to 0xFFFF
+          Sub-Req. x, Record Number                   2 Bytes              0x0000 to 0x270F
+[APP] 6.21:
+  Request
+           Function code                 1 Byte        0x2B
+           MEI Type*                     1 Byte        0x0E
+           Read Device ID code           1 Byte       01 / 02 / 03 / 04
+           Object Id                     1 Byte       0x00 to 0xFF
+  * MEI = MODBUS Encapsulated Interface
+  Response
+           Function code             1 Byte           0x2B
+           MEI Type                  1 byte           0x0E
+           Read Device ID code       1 Byte          01 / 02 / 03 / 04
+           Conformity level          1 Byte           0x01 or 0x02 or 0x03 or
+                                                      0x81 or 0x82 or 0x83
+           More Follows              1 Byte           00 / FF
+           Next Object Id            1 Byte           Object ID number
+           Number of objects         1 Byte
+           List Of
+                   Object ID          1 Byte
+                   Object length     1 Byte
+                   Object Value      Object length   Depending on the object ID
+[APP] 6.17:
+  Request
+           Function code                1 Byte          0x17
+           Read Starting Address        2 Bytes         0x0000 to 0xFFFF
+           Quantity to Read             2 Bytes         0x0001 to 0x007D
+           Write Starting Address       2 Bytes         0x0000 to 0xFFFF
+           Quantity to Write            2 Bytes         0x0001 to 0X0079
+           Write Byte Count             1 Byte          2 x N*
+           Write Registers Value       N*x 2 Bytes
+          *N = Quantity to Write
+[APP] 4.1:
+  Consequently:
+  RS232 / RS485 ADU = 253 bytes + Server address (1 byte) + CRC (2 bytes) = 256 bytes.
+  TCP MODBUS ADU = 253 bytes + MBAP (7 bytes) = 260 bytes.
+[APP] 5:
+  Public Function Codes
+     • Are well defined function codes ,
+     • guaranteed to be unique,
+     • validated by the MODBUS.org community,
+     • publicly documented
+     • have available conformance test,
+     • includes both defined public assigned function codes as well as unassigned function
+         codes reserved for future use.
+  User-Defined Function Codes
+     • there are two ranges of user-defined function codes, i.e. 65 to 72 and from 100 to 110
+         decimal.
+     • user can select and implement a function code that is not supported by the
+         specification.
+     • there is no guarantee that the use of the selected function code will be unique
+     • if the user wants to re-position the functionality as a public function code, he must
+         initiate an RFC to introduce the change into the public category and to have a new
+         public function code assigned.
+     • MODBUS Organization, Inc expressly reserves the right to develop the proposed RFC.
+  Reserved Function Codes
+         • Function Codes currently used by some companies for legacy products and that
+              are not available for public use.
+         • Informative Note: The reader is asked refer to Annex A (Informative) MODBUS
+              RESERVED FUNCTION CODES, SUBCODES AND MEI TYPES.
+                          127
+                                    PUBLIC function codes
+-/
+/-- The field ranges of the [APP] 6 request tables, field by field: a
+16-bit address, the quantity ranges of 6.1-6.4, 6.11, 6.12 and 6.17, 16-bit
+register values, the byte count ranges of 6.14 and 6.15 with the 253-byte
+PDU of 4.1 (which also bounds Return Query Data, the opaque CANopen data and
+user-defined data), and a one-byte Object Id ([APP] 6.21). A user-defined
+function code is 65-72 or 100-110 ([APP] 5). The one-byte requests (6.7,
+6.9, 6.10, 6.13) have no fields. `decodeRequest_encode` and
+`decodeRequest_valid` (`ModbusRoundTrip`) prove that the requests
+`decodeRequest` accepts are exactly the valid ones. -/
+def Request.FieldsValid : Request → Prop
+  | .readCoils a n | .readDiscreteInputs a n => a < 65536 ∧ 1 ≤ n ∧ n ≤ 2000
+  | .readHoldingRegisters a n | .readInputRegisters a n => a < 65536 ∧ 1 ≤ n ∧ n ≤ 125
+  | .writeSingleCoil a _ => a < 65536
+  | .writeSingleRegister a v => a < 65536 ∧ v < 65536
+  | .readExceptionStatus | .getCommEventCounter | .getCommEventLog | .reportServerId => True
+  | .diagnostics (.returnQueryData x) => x.length % 2 = 0 ∧ x.length ≤ 250
+  | .diagnostics _ => True
+  | .writeMultipleCoils a vs => a < 65536 ∧ 1 ≤ vs.length ∧ vs.length ≤ 1968
+  | .writeMultipleRegisters a vs =>
+      a < 65536 ∧ 1 ≤ vs.length ∧ vs.length ≤ 123 ∧ ∀ v ∈ vs, v < 65536
+  | .readFileRecord subs =>
+      7 ≤ 7 * subs.length ∧ 7 * subs.length ≤ 245 ∧
+      2 + (subs.map (fun s => 2 + 2 * s.recordLength)).sum ≤ 247 ∧
+      ∀ s ∈ subs, s.fileNumber < 65536 ∧ s.recordNumber < 65536 ∧ s.recordLength < 65536
+  | .writeFileRecord subs =>
+      let size := (subs.map (fun s => 7 + 2 * s.data.length)).sum
+      9 ≤ size ∧ size ≤ 251 ∧
+      ∀ s ∈ subs, s.fileNumber < 65536 ∧ s.recordNumber < 65536 ∧
+        ∀ v ∈ s.data, v < 65536
+  | .maskWriteRegister a n o => a < 65536 ∧ n < 65536 ∧ o < 65536
+  | .readWriteMultipleRegisters a n w vs =>
+      a < 65536 ∧ 1 ≤ n ∧ n ≤ 125 ∧ w < 65536 ∧
+      1 ≤ vs.length ∧ vs.length ≤ 121 ∧ ∀ v ∈ vs, v < 65536
+  | .readFifoQueue a => a < 65536
+  | .readDeviceIdentification _ o => o < 256
+  | .canopenGeneralReference d => d.length ≤ 251
+  | .other fc d => ((65 ≤ fc ∧ fc ≤ 72) ∨ (100 ≤ fc ∧ fc ≤ 110)) ∧ d.length ≤ 252
+
+/- Modbus text (verbatim):
+[APP] 4.1:
+  The MODBUS application data unit is built by the client that initiates a MODBUS transaction.
+  The function indicates to the server what kind of action to perform. The MODBUS application
+  protocol establishes the format of a request initiated by a client.
+  The function code field of a MODBUS data unit is coded in one byte. Valid codes are in the
+  range of 1 ... 255 decimal (the range 128 – 255 is reserved and used for exception
+  responses). When a message is sent from a Client to a Server device the function code field
+  tells the server what kind of action to perform. Function code "0" is not valid.
+  Sub-function codes are added to some function codes to define multiple actions.
+  The data field of messages sent from a client to server devices contains additional information
+  that the server uses to take the action defined by the function code. This can include items
+  like discrete and register addresses, the quantity of items to be handled, and the count of
+  actual data bytes in the field.
+  The data field may be nonexistent (of zero length) in certain kinds of requests, in this case the
+  server does not require any additional information. The function code alone specifies the
+  action.
+  If no error occurs related to the MODBUS function requested in a properly received MODBUS
+  ADU the data field of a response from a server to a client contains the data requested. If an
+  error related to the MODBUS function requested occurs, the field contains an exception code
+  that the server application can use to determine the next action to be taken.
+  For example a client can read the ON / OFF states of a group of discrete outputs or inputs or
+  it can read/write the data contents of a group of registers.
+  When the server responds to the client, it uses the function code field to indicate either a
+  normal (error-free) response or that some kind of error occurred (called an exception
+  response). For a normal response, the server simply echoes to the request the original
+  function code.
+-/
+/-- A valid request: the field ranges of the request tables and the static
+address rules ([APP] 4.1, 4.4, 5, 6). -/
+def Request.Valid (q : Request) : Prop := q.FieldsValid ∧ q.staticAddressOk = true
+
+/- Modbus text (verbatim):
+[APP] 6.11:
+  Here is an example of a request to write a series of 10 coils starting at coil 20:
+  The request data contents are two bytes: CD 01 hex (1100 1101 0000 0001 binary). The
+  binary bits correspond to the outputs in the following way:
+  Bit:            1   1   0    0   1    1    0    1   0   0    0    0    0    0   0   1
+  Output:         27 26 25 24 23 22 21 20 –               –    –    –    –    –   29 28
+  The first byte transmitted (CD hex) addresses outputs 27-20, with the least significant bit
+  addressing the lowest output (20) in this set.
+  The next byte transmitted (01 hex) addresses outputs 29 -28, with the least significant bit
+  addressing the lowest output (28) in this set. Unuse d bits in the last data byte should be zero–
+  filled.
+[APP] 6.10:
+  What the Event Bytes Contain
+  An event byte returned by the Get Communications Event Log function can be any one of four
+  types. The type is defined by bit 7 (the high–order bit) in each byte. It may be further defined
+  by bit 6. This is explained below.
+          • Remote device MODBUS Receive Event
+          The remote device stores this type of event byte when a query message is received. It
+          is stored before the remote device processes the message. This event is defined by bit
+          7 set to logic ‘1’. The other bits will be set to a logic ‘1’ if the corresponding condition
+          is TRUE. The bit layout is:
+          Bit      Contents
+          0        Not Used
+          1        Communication Error
+          2        Not Used
+          3        Not Used
+          4        Character Overrun
+-/
 /-- [APP] 6.11: "Unused bits in the last data byte should be zero-filled"
 (a SHOULD, so not part of `EncodesRequest`). -/
 def RequestPaddingZero (pdu : Bytes) : Prop :=
@@ -1015,6 +3129,65 @@ def RequestPaddingZero (pdu : Bytes) : Prop :=
 
 /-! ## Comm event log bytes ([APP] 6.10, "What the Event Bytes Contain") -/
 
+/- Modbus text (verbatim):
+[APP] 6.10:
+  What the Event Bytes Contain
+  An event byte returned by the Get Communications Event Log function can be any one of four
+  types. The type is defined by bit 7 (the high–order bit) in each byte. It may be further defined
+  by bit 6. This is explained below.
+          • Remote device MODBUS Receive Event
+          The remote device stores this type of event byte when a query message is received. It
+          is stored before the remote device processes the message. This event is defined by bit
+          7 set to logic ‘1’. The other bits will be set to a logic ‘1’ if the corresponding condition
+          is TRUE. The bit layout is:
+          Bit      Contents
+          0        Not Used
+          1        Communication Error
+          2        Not Used
+          3        Not Used
+          4        Character Overrun
+[APP] 6.10:
+         5         Currently in Listen Only Mode
+         6         Broadcast Received
+         7         1
+         • Remote device MODBUS Send Event
+         The remote device stores this type of event byte when it finishes processing a request
+         message. It is stored if the remote device returned a normal or exception response, or
+         no response. This event is defined by bit 7 set to a logic ‘0’, with bit 6 set to a ‘1’. The
+         other bits will be set to a logic ‘1’ if the corresponding condition is TRUE. The bit
+         layout is:
+         Bit       Contents
+         0         Read Exception Sent (Exception Codes 1-3)
+         1         Server Abort Exception Sent (Exception Code 4)
+         2         Server Busy Exception Sent (Exception Codes 5-6)
+         3         Server Program NAK Exception Sent (Exception Code 7)
+         4         Write Timeout Error Occurred
+         5         Currently in Listen Only Mode
+         6         1
+         7         0
+         • Remote device Entered Listen Only Mode
+         The remote device stores this type of event byte when it enters the Listen Only Mode.
+         The event is defined by a content of 04 hex.
+[APP] 6.10:
+  In this example, the status word is 00 00 hex, indicating that the remote device is not
+  processing a program function. The event count shows that 264 (01 08 hex) events have been
+  counted by the remote device. The message count shows that 289 (01 21 hex) messages
+  have been processed.
+  The most recent communications event is shown in the Event 0 byte. Its content (20 hex)
+  show that the remote device has most recently entered the Listen Only Mode.
+  The previous event is shown in the Event 1 byte. Its contents (00 hex) show that the remote
+  device received a Communications Restart.
+[APP] 6.10:
+         • Remote device Initiated Communication Restart
+         The remote device stores this type of event byte when its communications port is
+         restarted. The remote device can be restarted by the Diagnostics function (code 08),
+         with sub-function Restart Communications Option (code 00 01).
+         That function also places the remote device into a ‘Continue on Error’ or ‘Stop on
+         Error’ mode. If the remote device is placed into ‘Continue on Error’ mode, the event
+         byte is added to the existing event log. If the remote device is placed into ‘Stop on
+         Error’ mode, the byte is added to the log and the rest of the log is cleared to zeros.
+         The event is defined by a content of zero.
+-/
 inductive CommEvent where
   /-- Bit 7 = 1. Bits 1, 4, 5, 6: Communication Error, Character Overrun,
   Currently in Listen Only Mode, Broadcast Received. Bits 0, 2, 3 are "Not
@@ -1035,6 +3208,30 @@ inductive CommEvent where
   | restart
   deriving DecidableEq, Repr
 
+/- Modbus text (verbatim):
+[APP] 6.10:
+         5         Currently in Listen Only Mode
+         6         Broadcast Received
+         7         1
+         • Remote device MODBUS Send Event
+         The remote device stores this type of event byte when it finishes processing a request
+         message. It is stored if the remote device returned a normal or exception response, or
+         no response. This event is defined by bit 7 set to a logic ‘0’, with bit 6 set to a ‘1’. The
+         other bits will be set to a logic ‘1’ if the corresponding condition is TRUE. The bit
+         layout is:
+         Bit       Contents
+         0         Read Exception Sent (Exception Codes 1-3)
+         1         Server Abort Exception Sent (Exception Code 4)
+         2         Server Busy Exception Sent (Exception Codes 5-6)
+         3         Server Program NAK Exception Sent (Exception Code 7)
+         4         Write Timeout Error Occurred
+         5         Currently in Listen Only Mode
+         6         1
+         7         0
+         • Remote device Entered Listen Only Mode
+         The remote device stores this type of event byte when it enters the Listen Only Mode.
+         The event is defined by a content of 04 hex.
+-/
 def CommEvent.ofByte? (b : Byte) : Option CommEvent :=
   if bitOf b 7 then
     if bitOf b 0 || bitOf b 2 || bitOf b 3 then none
@@ -1047,6 +3244,22 @@ def CommEvent.ofByte? (b : Byte) : Option CommEvent :=
 
 /-! ## Responses ([APP] 6, 7) -/
 
+/- Modbus text (verbatim):
+[APP] 6.8.1:
+  04 Force Listen Only Mode
+  Forces the addressed remote device to its Listen Only Mode for M ODBUS communications.
+  This isolates it from the other devices on the network, allowing them to continue
+  communicating without interruption from the addressed remote device. No response is
+  returned.
+  When the remote device enters its Listen Only Mode, all ac tive communication controls are
+  turned off. The Ready watchdog timer is allowed to expire, locking the controls off. While the
+  device is in this mode, any MODBUS messages addressed to it or broadcast are monitored,
+  but no actions will be taken and no responses will be sent.
+  The only function that will be processed after the mode is entered will be the Restart
+  Communications Option function (function code 8, sub -function 1).
+         Sub-function           Data Field (Request)     Data Field (Response)
+         00 04                  00 00                    No Response Returned
+-/
 /-- A decoded Diagnostics normal response ([APP] 6.8.1, "Data Field
 (Response)"). Force Listen Only Mode has none: "No Response Returned". -/
 inductive DiagResponse where
@@ -1059,6 +3272,28 @@ inductive DiagResponse where
   | clearOverrunCounterAndFlag
   deriving DecidableEq, Repr
 
+/- Modbus text (verbatim):
+[APP] 6.21:
+  Request
+           Function code                 1 Byte        0x2B
+           MEI Type*                     1 Byte        0x0E
+           Read Device ID code           1 Byte       01 / 02 / 03 / 04
+           Object Id                     1 Byte       0x00 to 0xFF
+  * MEI = MODBUS Encapsulated Interface
+  Response
+           Function code             1 Byte           0x2B
+           MEI Type                  1 byte           0x0E
+           Read Device ID code       1 Byte          01 / 02 / 03 / 04
+           Conformity level          1 Byte           0x01 or 0x02 or 0x03 or
+                                                      0x81 or 0x82 or 0x83
+           More Follows              1 Byte           00 / FF
+           Next Object Id            1 Byte           Object ID number
+           Number of objects         1 Byte
+           List Of
+                   Object ID          1 Byte
+                   Object length     1 Byte
+                   Object Value      Object length   Depending on the object ID
+-/
 /-- A decoded Read Device Identification response ([APP] 6.21). -/
 structure DevIdResponse where
   code : ReadDevIdCode
@@ -1071,6 +3306,110 @@ structure DevIdResponse where
   objects : List (Nat × Bytes)
   deriving DecidableEq, Repr
 
+/- Modbus text (verbatim):
+[APP] 6.7:
+  6.7     07 (0x07) Read Exception Status (Serial Line only)
+  This function code is used to read the contents of eight Exception Status outputs in a remote
+  device.
+  The function provides a simple method for accessing this information, because the Exception
+  Output references are known (no output reference is needed in the function).
+  The normal response contains the status of the eight Exception Status outputs. The outputs
+  are packed into one data byte, with one bit per output. The statu s of the lowest output
+  reference is contained in the least significant bit of the byte.
+  The contents of the eight Exception Status outputs are device specific.
+  Request
+           Function code                            1 Byte                   0x07
+[APP] 6.9:
+  6.9     11 (0x0B) Get Comm Event Counter (Serial Line only)
+  This function code is used to get a status word and an event count from the remote device's
+  communication event counter.
+  By fetching the current count before and after a series of messages, a client can determine
+  whether the messages were handled normally by the remote device.
+  The device’s event counter is incremented once for each successful message completion. It is
+  not incremented for exception responses, poll commands, or fetch event counter commands.
+  The event counter can be reset by means of the Diagnostics function (code 08), with a sub -
+  function of Restart Communications Option (code 00 01) or Clear Counters and Diagnostic
+  Register (code 00 0A).
+  The normal response contains a two–byte status word, and a two–byte event count. The
+  status word will be all ones (FF FF hex) if a previously–issued program command is still being
+  processed by the remote device (a busy condition exists). Otherwise, the status word will be
+  all zeros.
+  Request
+           Function code                         1 Byte              0x0B
+[APP] 6.10:
+  6.10   12 (0x0C) Get Comm Event Log (Serial Line only)
+  This function code is used to get a status word, event count, message count, and a field of
+  event bytes from the remote device.
+  The status word and event counts are identical to that returned by the Get Communications
+  Event Counter function (11, 0B hex).
+  The message counter contains the quantity of messages processed by the remote device
+  since its last restart, clear counters operation, or power –up. This count is identical to that
+  returned by the Diagnostic function (code 08), sub-function Return Bus Message Count (code
+  11, 0B hex).
+  The event bytes field contains 0-64 bytes, with each byte corresponding to the status of one
+  MODBUS send or receive operation for the remote device. The rem ote device enters the
+  events into the field in chronological order. Byte 0 is the most recent event. Each new byte
+  flushes the oldest byte from the field.
+[APP] 4.4:
+  The MODBUS application protocol defines precisely PDU addressing rules.
+                   In a MODBUS PDU each data is addressed from 0 to 65535.
+  It also defines clearly a MODBUS data model composed of 4 blocks that comprises several
+  elements numbered from 1 to n.
+    In the MODBUS data Model each element within a data block is numbered from 1 to n.
+  Afterwards the MODBUS data model has to be bound to the device application ( IEC -61131
+  object, or other application model).
+  The pre-mapping between the MODBUS data model and the device application is totally
+  vendor device specific.
+[APP] 6.13:
+  6.13    17 (0x11) Report Server ID (Serial Line only)
+  This function code is used to read the description of the type, the current status, and other
+  information specific to a remote device.
+  The format of a normal response is shown in the following example. The data contents are
+  specific to each type of device.
+  Request
+           Function code                             1 Byte                 0x11
+  Response
+           Function code                             1 Byte                 0x11
+           Byte Count                                1 Byte
+           Server ID                                    device
+                                                       specific
+           Run Indicator Status                      1 Byte                 0x00 = OFF, 0xFF = ON
+           Additional Data
+  Error
+           Error code                                1 Byte                 0x91
+           Exception code                            1 Byte                 01 or 04
+[APP] 6.5:
+  The normal response is an echo of the request, returned after the coil state has been written.
+  Request
+          Function code                           1 Byte                     0x05
+          Output Address                          2 Bytes                    0x0000 to 0xFFFF
+          Output Value                            2 Bytes                    0x0000 or 0xFF00
+[APP] 6.6:
+  6.6     06 (0x06) Write Single Register
+  This function code is used to write a single holding register in a remote device.
+  The Request PDU specifies the address of the register to be written. Registers are addressed
+  starting at zero. Therefore register numbered 1 is addressed as 0.
+  The normal response is an echo of the request, returned after the register contents have been
+  written.
+[APP] 6.15:
+  The quantity of registers to be written, combined with all other fields in the request, must not
+  exceed the allowable length of the MODBUS PDU : 253bytes.
+  The normal response is an echo of the request.
+  Request
+          Function code                               1 Byte               0x15
+          Request data length                         1 Byte               0x09 to 0xFB
+          Sub-Req. x, Reference Type                  1 Byte               06
+          Sub-Req. x, File Number                     2 Bytes              0x0001 to 0xFFFF
+          Sub-Req. x, Record Number                   2 Bytes              0x0000 to 0x270F
+[APP] 6.16:
+  The normal response is an echo of the request. The response is returned after the register
+  has been written.
+  Request
+          Function code                           1 Byte              0x16
+          Reference Address                       2 Bytes             0x0000 to 0xFFFF
+          And_Mask                                2 Bytes             0x0000 to 0xFFFF
+          Or_Mask                                 2 Bytes             0x0000 to 0xFFFF
+-/
 inductive NormalResponse where
   /-- 01: the first `qty` bits, LSB first. -/
   | readCoils (bits : List Bool)
@@ -1092,8 +3431,8 @@ inductive NormalResponse where
   | getCommEventLog (busy : Bool) (eventCount messageCount : Nat) (events : List CommEvent)
   | writeMultipleCoils (start qty : Nat)
   | writeMultipleRegisters (start qty : Nat)
-  /-- 17: "Server ID (device specific), Run Indicator Status (0x00 = OFF,
-  0xFF = ON), Additional Data". The Server ID length is device specific, so
+  /-- 17: the response table rows Server ID "device specific", "Run Indicator
+  Status 1 Byte 0x00 = OFF, 0xFF = ON" and Additional Data. The Server ID length is device specific, so
   the wire gives only the whole field. -/
   | reportServerId (data : Bytes)
   /-- 20: one register list per sub-request. -/
@@ -1109,15 +3448,107 @@ inductive NormalResponse where
   | other (fc : Nat) (data : Bytes)
   deriving DecidableEq, Repr
 
+/- Modbus text (verbatim):
+[APP] 4.1:
+  The mb_excep_rsp_pdu is defined as:
+        mb_excep_rsp_pdu = {exception-function_code, request_data},   where
+              exception-function_code = [1 byte] MODBUS function code + 0x80
+              exception_code = [1 byte] MODBUS Exception Code Defined in table
+                                      "MODBUS Exception Codes" (see section 7 ).
+[APP] 4.5:
+           ▪   A MODBUS Exception response ( see section 7 ):
+               ▪ the objective is to provide to the client relevant information concerning the
+                  error detected during the processing ;
+               ▪ the exception function code = the request function code + 0x80 ;
+               ▪ an exception code is provided to indicate the reason of the error.
+-/
 inductive Response where
   | normal (r : NormalResponse)
-  /-- "exception-function_code = MODBUS function code + 0x80", then a one
+  /-- "exception-function_code = [1 byte] MODBUS function code + 0x80", then a one
   byte "MODBUS Exception Code Defined in table "MODBUS Exception Codes" (see
   section 7)" ([APP] 4.1). The client hands a well-formed exception response
   to the user application ([TCP] 4.4.1.3). -/
   | exception (fc : Nat) (code : Byte)
   deriving DecidableEq, Repr
 
+/- Modbus text (verbatim):
+[TCP] 4.4.1.3:
+       • MODBUS Response PDU
+           The function code must be verified and the MODBUS response format analyzed
+           according to the MODBUS Application Protocol:
+            • if the function code is the same as the one used in the request, and if the
+               response format is correct, then the MODBUS response is given to the user
+               application as a Positive Confirmation.
+            • If the function code is a MODBUS exception code (Function code + 80H), the
+               MODBUS exception response is given to the user application as a Positive
+               Confirmation.
+            • If the function code is different from the one used in the request (=non
+               expected function code), or if the format of the response is incorrect, then an
+               error is signaled to the user application using a Negative Confirmation.
+[APP] 6:
+     6     Function codes descriptions
+     6.1     01 (0x01) Read Coils
+     This function code is used to read from 1 to 2000 contiguous status of coils in a remote
+     device. The Request PDU specifies the starting address, i.e. the address of the first coil
+     specified, and the number of coils. In the PDU Coils are addressed starting at zero. Therefore
+     coils numbered 1-16 are addressed as 0-15.
+     The coils in the response message are packed as one coil per bit of the data field. Status is
+     indicated as 1= ON and 0= OFF. The LSB of the first data byte contains the output addressed
+     in the query. The other coils follow toward the high order end of this byte, and from low order
+     to high order in subsequent bytes.
+     If the returned output quantity is not a multiple of eight, the remaining bits in the final data
+     byte will be padded with zeros (toward the high order end of the byte). The Byte Count field
+     specifies the quantity of complete bytes of data.
+[APP] 6.2:
+  input specified, and the number of inputs. In the PDU Discrete Inputs a re addressed starting
+  at zero. Therefore Discrete inputs numbered 1-16 are addressed as 0-15.
+  The discrete inputs in the response message are packed as one input per bit of the data field.
+  Status is indicated as 1= ON; 0= OFF. The LSB of the first data byte contains the input
+  addressed in the query. The other inputs follow toward the high order end of this byte, and
+  from low order to high order in subsequent bytes.
+  If the returned input quantity is not a multiple of eight, the remaining bits in the final d ata byte
+  will be padded with zeros (toward the high order end of the byte). The Byte Count field
+  specifies the quantity of complete bytes of data.
+[APP] 6.21:
+      Response parameter description :
+      Function code :     Function code 43 (decimal) 0x2B (hex)
+      MEI Type            14 (0x0E) MEI Type assigned number for Device Identification
+                          Interface
+      ReadDevId code :    Same as request ReadDevId code : 01, 02, 03 or 04
+      Conformity Level    Identification conformity level of the device and type of supported
+                          access
+                          0x01: basic identification (stream access only)
+                          0x02: regular identification (stream access only)
+                          0x03: extended identification (stream access only)
+                          0x81: basic identification (stream access and individual access)
+                          0x82: regular identification (stream access and individual access)
+                          0x83: extended identification(stream access and individual
+                          access)
+      More Follows        In case of ReadDevId codes 01, 02 or 03 (stream access),
+                          If the identification data doesn't fit into a single response, several
+                          request/response transactions may be required.
+                          0x00 : no more Object are available
+                          0xFF : other identification Object are available and further
+                          MODBUS transactions are required
+                          In case of ReadDevId code 04 (individual access),
+                          this field must be set to 00.
+      Next Object Id      If "MoreFollows = FF", identification of the next Object to be
+                          asked                                                               for.
+                          If "MoreFollows = 00", must be set to 00 (useless)
+      Number Of Objects   Number of identification Object returned in the response
+                          (for an individual access, Number Of Objects = 1)
+      Object0.Id          Identification of the first Object returned in the P DU (stream
+                          access) or the requested Object (individual access)
+[APP] 6.21:
+      If the Object Id does not match any known object, the server responds as if object 0 were
+      pointed out (restart at the beginning).
+      In case of an individual access: ReadDevId code 04, the Object Id in the request gives
+      the identification of the object to obtain, and if the Object Id doesn't match to any known
+      object, the server returns an exception response with exception code = 02 (Illegal data
+      address).
+      If the server device is asked for a description level ( readDevice Code )higher that its
+      conformity level , It must respond in accordance with its actual conformity level.
+-/
 inductive ResponseError where
   /-- A response is relative to a request with the wire format of
   [APP] sections 4.1 and 6, not an arbitrary unencodable constructor. -/
@@ -1146,7 +3577,8 @@ inductive ResponseError where
   | fifoCountTooLarge
   | badConformityLevel
   | badMoreFollows
-  /-- "If MoreFollows = 00, must be set to 00" ([APP] 6.21). -/
+  /-- Next Object Id: "must be set to 00 (useless)" when More Follows is
+  00 ([APP] 6.21). -/
   | nextObjectIdNotZero
   /-- Individual access: More Follows must be 00 and Number Of Objects 1,
   and the object is the requested one ([APP] 6.21); the conformity level
@@ -1159,7 +3591,7 @@ inductive ResponseError where
   | badDeviceIdStream
   /-- An object of a category above the conformity level the response
   states, or above a stream request's level. "If the server device is
-  asked for a description level higher that its conformity level, It must
+  asked for a description level ( readDevice Code )higher that its conformity level , It must
   respond in accordance with its actual conformity level" ([APP] 6.21): a
   server answers at most at the level asked for and at most at its own. -/
   | objectAboveLevel
@@ -1183,10 +3615,46 @@ inductive ResponseError where
   | badExceptionCode
   deriving DecidableEq, Repr
 
+/- Modbus text (verbatim):
+[APP] 6.9:
+  6.9     11 (0x0B) Get Comm Event Counter (Serial Line only)
+  This function code is used to get a status word and an event count from the remote device's
+  communication event counter.
+  By fetching the current count before and after a series of messages, a client can determine
+  whether the messages were handled normally by the remote device.
+  The device’s event counter is incremented once for each successful message completion. It is
+  not incremented for exception responses, poll commands, or fetch event counter commands.
+  The event counter can be reset by means of the Diagnostics function (code 08), with a sub -
+  function of Restart Communications Option (code 00 01) or Clear Counters and Diagnostic
+  Register (code 00 0A).
+  The normal response contains a two–byte status word, and a two–byte event count. The
+  status word will be all ones (FF FF hex) if a previously–issued program command is still being
+  processed by the remote device (a busy condition exists). Otherwise, the status word will be
+  all zeros.
+  Request
+           Function code                         1 Byte              0x0B
+-/
 def statusBusy (s1 s0 : Byte) : Option Bool :=
   let s := be16 s1 s0
   if s = 0xFFFF then some true else if s = 0x0000 then some false else none
 
+/- Modbus text (verbatim):
+[APP] 6.14:
+          Sub-Req. x, Record Number          2 Bytes         0x0000 to 0x270F
+          Sub-Req. x, Record Length          2 Bytes         N
+          Sub-Req. x+1, ...
+  Response
+          Function code                      1 Byte          0x14
+          Resp. data Length                  1 Byte          0x07 to 0xF5
+          Sub-Req. x, File Resp. length      1 Byte          0x07 to 0xF5
+          Sub-Req. x, Reference Type         1 Byte          6
+          Sub-Req. x, Record Data           N x 2 Bytes
+          Sub-Req. x+1, ...
+  Error
+          Error code                         1 Byte          0x94
+          Exception code                     1 Byte          01 or 02 or 03 or 04 or
+                                                             08
+-/
 def parseFileResps : List FileReadSub → Bytes → Option (List (List Nat))
   | [], [] => some []
   | [], _ :: _ => none
@@ -1199,6 +3667,25 @@ def parseFileResps : List FileReadSub → Bytes → Option (List (List Nat))
       else none
   | _ :: _, _ => none
 
+/- Modbus text (verbatim):
+[APP] 6.21:
+      Request parameters description :
+      A MODBUS Encapsulated Interface assigned number 14 identifies the Read identification
+      request.
+      The parameter " Read Device ID code " allows to define four access types :
+              01: request to get the basic device identification (stream access)
+              02: request to get the regular device identification (str eam access)
+              03: request to get the extended device identification (stream access)
+              04: request to get one specific identification object (individual access)
+      An exception code 03 is sent back in the response if the Read device ID code is illegal.
+      In case of a response that does not fit into a single response, several transactions
+      (request/response ) must be done. The Object Id byte gives the identification of the first
+      object to obtain. For the first transaction, the client must set the Object Id to 0 to obtain
+      the beginning of the device identification data. For the following transactions, the client
+      must set the Object Id to the value returned by the server in its previous response.
+      Remark : An object is indivisible, therefore any object must ha ve a size consistent with
+      the size of transaction response.
+-/
 def parseObjects : Nat → Bytes → Option (List (Nat × Bytes))
   | 0, [] => some []
   | 0, _ :: _ => none
@@ -1208,18 +3695,95 @@ def parseObjects : Nat → Bytes → Option (List (Nat × Bytes))
         ((oid.val, rest.take len.val) :: ·)
   | _ + 1, _ => none
 
+/- Modbus text (verbatim):
+[APP] 6.21:
+         Object        Object Name / Description                 Type               M/O      category
+           Id
+          0x00     VendorName                               ASCII String     Mandatory        Basic
+          0x01     ProductCode                              ASCII String     Mandatory
+          0x02     MajorMinorRevision                       ASCII String     Mandatory
+          0x03     VendorUrl                                ASCII String      Optional       Regular
+          0x04     ProductName                              ASCII String      Optional
+          0x05     ModelName                                ASCII String      Optional
+          0x06     UserApplicationName                      ASCII String      Optional
+          0x07     Reserved                                                   Optional
+           …
+          0x7F
+          0x80     Private objects may be optionally            device            Optional   Extended
+           …       defined.                                   dependant
+          0xFF     The range [0x80 – 0xFF] is Product
+                   dependant.
+-/
 /-- Objects 0x00-0x06 are "ASCII String" ([APP] 6.21 object table). -/
 def objectValueOk (o : Nat × Bytes) : Bool :=
   if o.1 ≤ 0x06 then o.2.all (·.val < 0x80) else true
 
-/-- Object ids 0x07-0x7F: "0x07 ... 0x7F Reserved" in the [APP] 6.21 object
-table. The defined ids are 0x00-0x06 (Basic and Regular) and the private
+/- Modbus text (verbatim):
+[APP] 6.21:
+         Object        Object Name / Description                 Type               M/O      category
+           Id
+          0x00     VendorName                               ASCII String     Mandatory        Basic
+          0x01     ProductCode                              ASCII String     Mandatory
+          0x02     MajorMinorRevision                       ASCII String     Mandatory
+          0x03     VendorUrl                                ASCII String      Optional       Regular
+          0x04     ProductName                              ASCII String      Optional
+          0x05     ModelName                                ASCII String      Optional
+          0x06     UserApplicationName                      ASCII String      Optional
+          0x07     Reserved                                                   Optional
+           …
+          0x7F
+          0x80     Private objects may be optionally            device            Optional   Extended
+           …       defined.                                   dependant
+          0xFF     The range [0x80 – 0xFF] is Product
+                   dependant.
+-/
+/-- Object ids 0x07-0x7F: the [APP] 6.21 object table has "0x07 Reserved"
+through 0x7F. The defined ids are 0x00-0x06 (Basic and Regular) and the private
 range "[0x80 - 0xFF]" (Extended). -/
 def reservedObjectId (id : Nat) : Bool := decide (0x07 ≤ id ∧ id ≤ 0x7F)
 
+/- Modbus text (verbatim):
+[APP] 6.21:
+      Response parameter description :
+      Function code :     Function code 43 (decimal) 0x2B (hex)
+      MEI Type            14 (0x0E) MEI Type assigned number for Device Identification
+                          Interface
+      ReadDevId code :    Same as request ReadDevId code : 01, 02, 03 or 04
+      Conformity Level    Identification conformity level of the device and type of supported
+                          access
+                          0x01: basic identification (stream access only)
+                          0x02: regular identification (stream access only)
+                          0x03: extended identification (stream access only)
+                          0x81: basic identification (stream access and individual access)
+                          0x82: regular identification (stream access and individual access)
+                          0x83: extended identification(stream access and individual
+                          access)
+      More Follows        In case of ReadDevId codes 01, 02 or 03 (stream access),
+                          If the identification data doesn't fit into a single response, several
+                          request/response transactions may be required.
+                          0x00 : no more Object are available
+                          0xFF : other identification Object are available and further
+                          MODBUS transactions are required
+                          In case of ReadDevId code 04 (individual access),
+                          this field must be set to 00.
+      Next Object Id      If "MoreFollows = FF", identification of the next Object to be
+                          asked                                                               for.
+                          If "MoreFollows = 00", must be set to 00 (useless)
+      Number Of Objects   Number of identification Object returned in the response
+                          (for an individual access, Number Of Objects = 1)
+      Object0.Id          Identification of the first Object returned in the P DU (stream
+                          access) or the requested Object (individual access)
+-/
 def conformityOk (n : Nat) : Bool :=
   n = 0x01 || n = 0x02 || n = 0x03 || n = 0x81 || n = 0x82 || n = 0x83
 
+/- Modbus text (verbatim):
+[APP] 6.8.1:
+  6.8.1    Sub-function codes supported by the serial line devices
+  Here the list of sub-function codes supported by the serial line devices. Each sub -function
+  code is then listed with an example of the data field contents that would apply for that
+  diagnostic.
+-/
 def decodeDiagResponse (d : DiagRequest) (sub : Nat) (data : Bytes) :
     Except ResponseError NormalResponse :=
   if sub ≠ d.sub.code then .error .echoMismatch else
@@ -1244,6 +3808,48 @@ def decodeDiagResponse (d : DiagRequest) (sub : Nat) (data : Bytes) :
   | .clearOverrunCounterAndFlag =>
       if data = zz then .ok (.diagnostics .clearOverrunCounterAndFlag) else .error .echoMismatch
 
+/- Modbus text (verbatim):
+[APP] 6.5:
+  The normal response is an echo of the request, returned after the coil state has been written.
+  Request
+          Function code                           1 Byte                     0x05
+          Output Address                          2 Bytes                    0x0000 to 0xFFFF
+          Output Value                            2 Bytes                    0x0000 or 0xFF00
+[APP] 6.6:
+  6.6     06 (0x06) Write Single Register
+  This function code is used to write a single holding register in a remote device.
+  The Request PDU specifies the address of the register to be written. Registers are addressed
+  starting at zero. Therefore register numbered 1 is addressed as 0.
+  The normal response is an echo of the request, returned after the register contents have been
+  written.
+[APP] 6.15:
+  The quantity of registers to be written, combined with all other fields in the request, must not
+  exceed the allowable length of the MODBUS PDU : 253bytes.
+  The normal response is an echo of the request.
+  Request
+          Function code                               1 Byte               0x15
+          Request data length                         1 Byte               0x09 to 0xFB
+          Sub-Req. x, Reference Type                  1 Byte               06
+          Sub-Req. x, File Number                     2 Bytes              0x0001 to 0xFFFF
+          Sub-Req. x, Record Number                   2 Bytes              0x0000 to 0x270F
+[APP] 6.16:
+  The normal response is an echo of the request. The response is returned after the register
+  has been written.
+  Request
+          Function code                           1 Byte              0x16
+          Reference Address                       2 Bytes             0x0000 to 0xFFFF
+          And_Mask                                2 Bytes             0x0000 to 0xFFFF
+          Or_Mask                                 2 Bytes             0x0000 to 0xFFFF
+[APP] 6.10:
+  Response
+           Function code                1 Byte           0x0C
+           Byte Count                   1 Byte           N*
+           Status                       2 Bytes          0x0000 to 0xFFFF
+           Event Count                  2 Bytes          0x0000 to 0xFFFF
+           Message Count                2 Bytes          0x0000 to 0xFFFF
+           Events                      (N-6) x 1 Byte
+  *N = Quantity of Events + 3 x 2 Bytes, (Length of Status, Event Count and Message Count)
+-/
 /-- The normal response format for each request (the function code byte has
 already matched). -/
 def decodeNormal (req : Request) (pdu : Bytes) (d : Bytes) : Except ResponseError NormalResponse :=
@@ -1395,6 +4001,27 @@ def decodeNormal (req : Request) (pdu : Bytes) (d : Bytes) : Except ResponseErro
       | _ => .error .lengthMismatch
   | .other fc _ => .ok (.other fc d)
 
+/- Modbus text (verbatim):
+[TCP] 4.4.1.3:
+       • MODBUS Response PDU
+           The function code must be verified and the MODBUS response format analyzed
+           according to the MODBUS Application Protocol:
+            • if the function code is the same as the one used in the request, and if the
+               response format is correct, then the MODBUS response is given to the user
+               application as a Positive Confirmation.
+            • If the function code is a MODBUS exception code (Function code + 80H), the
+               MODBUS exception response is given to the user application as a Positive
+               Confirmation.
+            • If the function code is different from the one used in the request (=non
+               expected function code), or if the format of the response is incorrect, then an
+               error is signaled to the user application using a Negative Confirmation.
+[APP] 4.1:
+  The mb_excep_rsp_pdu is defined as:
+        mb_excep_rsp_pdu = {exception-function_code, request_data},   where
+              exception-function_code = [1 byte] MODBUS function code + 0x80
+              exception_code = [1 byte] MODBUS Exception Code Defined in table
+                                      "MODBUS Exception Codes" (see section 7 ).
+-/
 /-- The response format relative to the request it answers. An exception
 response is exactly two bytes: the request function code + 0x80 and the
 exception code ([APP] 4.1, 7). -/
@@ -1425,11 +4052,29 @@ def decodeResponse (req : Request) (pdu : Bytes) : Except ResponseError Response
       | _ => .error .lengthMismatch
     else .error .unexpectedFunctionCode
 
+/- Modbus text (verbatim):
+  None: this definition states no rule of the documents (name for decodeResponse accepting a PDU).
+-/
 /-- What a server may send in answer to `req`: any PDU that decodes to
 exactly that response. -/
 def EncodesResponse (req : Request) (rsp : Response) (pdu : Bytes) : Prop :=
   decodeResponse req pdu = .ok rsp
 
+/- Modbus text (verbatim):
+[TCP] 4.4.1.3:
+       Parsing the response consists in verifying the MBAP Header and the MODBUS PDU
+       response:
+       • MBAP Header
+           After the verification of the Protocol Identifier that must be 0x0000, the length gives
+           the size of the MODBUS response.
+           If the response comes from a MODBUS server device directly connected to the
+           TCP/IP network, the TCP connection identification is sufficient to unambiguously
+           identify the remote server. Therefore, the Unit Identifier carried in the MBAP
+           header is not significant (value 0xFF) and must be discarded.
+           If the remote server is connected on a Serial Line sub-network and the response
+           comes from a bridge, a router or a gateway, then the Unit Identifier (value != 0xFF)
+           identifies the remote MODBUS server which has originally sent the response.
+-/
 /-- [TCP] 4.4.1.3: a well-formed normal or exception response is a positive
 confirmation; an unexpected function code or a bad format is a negative
 one. -/
@@ -1438,6 +4083,9 @@ inductive Confirmation where
   | negative (e : ResponseError)
   deriving DecidableEq, Repr
 
+/- Modbus text (verbatim):
+  None: this definition states no rule of the documents (the confirmation decodeResponse gives, accessor).
+-/
 def confirm (req : Request) (pdu : Bytes) : Confirmation :=
   match decodeResponse req pdu with
   | .ok r => .positive r
@@ -1445,17 +4093,62 @@ def confirm (req : Request) (pdu : Bytes) : Confirmation :=
 
 /-! ## The server data model ([APP] 4.3, 4.4) -/
 
+/- Modbus text (verbatim):
+[APP] 6.21:
+      Response parameter description :
+      Function code :     Function code 43 (decimal) 0x2B (hex)
+      MEI Type            14 (0x0E) MEI Type assigned number for Device Identification
+                          Interface
+      ReadDevId code :    Same as request ReadDevId code : 01, 02, 03 or 04
+      Conformity Level    Identification conformity level of the device and type of supported
+                          access
+                          0x01: basic identification (stream access only)
+                          0x02: regular identification (stream access only)
+                          0x03: extended identification (stream access only)
+                          0x81: basic identification (stream access and individual access)
+                          0x82: regular identification (stream access and individual access)
+                          0x83: extended identification(stream access and individual
+                          access)
+      More Follows        In case of ReadDevId codes 01, 02 or 03 (stream access),
+                          If the identification data doesn't fit into a single response, several
+                          request/response transactions may be required.
+                          0x00 : no more Object are available
+                          0xFF : other identification Object are available and further
+                          MODBUS transactions are required
+                          In case of ReadDevId code 04 (individual access),
+                          this field must be set to 00.
+      Next Object Id      If "MoreFollows = FF", identification of the next Object to be
+                          asked                                                               for.
+                          If "MoreFollows = 00", must be set to 00 (useless)
+      Number Of Objects   Number of identification Object returned in the response
+                          (for an individual access, Number Of Objects = 1)
+      Object0.Id          Identification of the first Object returned in the P DU (stream
+                          access) or the requested Object (individual access)
+-/
 /-- Conformity level ([APP] 6.21): level 1 basic, 2 regular, 3 extended;
 `individual` when individual access is supported (0x81-0x83). -/
 structure ConformityLevel where
   level : Nat
   individual : Bool
 
+/- Modbus text (verbatim):
+  None: this definition states no rule of the documents (byte of a conformity level, accessor).
+-/
 def ConformityLevel.toNat (c : ConformityLevel) : Nat :=
   c.level + (if c.individual then 0x80 else 0)
 
 /-! ## MODBUS on TCP/IP: the MBAP header ([TCP] 3.1.3) -/
 
+/- Modbus text (verbatim):
+[TCP] 3.1.3:
+     •     Length - The length field is a byte count of the following fields, including the Unit
+           Identifier and data fields.
+[TCP] 3.1.3:
+   Protocol Identifier      2 Bytes     0 = MODBUS protocol       Initialized by the   Recopied by the
+                                                                  client               server from the
+                                                                                       received
+                                                                                       request
+-/
 /-- A MODBUS TCP/IP ADU: the MBAP header and the PDU ([TCP] 3.1.2). The
 Length field is derived: "a byte count of the following fields, including
 the Unit Identifier and data fields". -/
@@ -1467,29 +4160,60 @@ structure Adu where
   pdu : Bytes
   deriving DecidableEq, Repr
 
+/- Modbus text (verbatim):
+[TCP] 3.1.3:
+          The header is 7 bytes long:
+[TCP] 3.1.3:
+        Remark : the different fields are encoded in Big-endian.
+-/
 /-- "The header is 7 bytes long"; "the different fields are encoded in
 Big-endian" ([TCP] 3.1.3). -/
 def mbapLength : Nat := 7
 
+/- Modbus text (verbatim):
+[TCP] 3.1.3:
+     •     Length - The length field is a byte count of the following fields, including the Unit
+           Identifier and data fields.
+-/
 def encodeAdu (a : Adu) : Bytes :=
   u16 a.transactionId ++ u16 a.protocolId ++ u16 (a.pdu.length + 1) ++ [a.unitId] ++ a.pdu
 
+/- Modbus text (verbatim):
+[APP] 4.1:
+  Consequently:
+  RS232 / RS485 ADU = 253 bytes + Server address (1 byte) + CRC (2 bytes) = 256 bytes.
+  TCP MODBUS ADU = 253 bytes + MBAP (7 bytes) = 260 bytes.
+-/
 /-- An ADU representable without truncating its fields ([TCP] 3.1.3,
 [APP] 4.1). The protocol identifier is checked separately. -/
 def Adu.WellFormed (a : Adu) : Prop :=
   a.transactionId < 65536 ∧ a.protocolId < 65536 ∧
   1 ≤ a.pdu.length ∧ a.pdu.length ≤ maxPduLength
 
+/- Modbus text (verbatim):
+  None: this definition states no rule of the documents (decidability instance of the definition above it).
+-/
 /-- The finite MBAP and PDU bounds are decidable ([TCP] 3.1.3, [APP] 4.1). -/
 instance (a : Adu) : Decidable a.WellFormed := by
   unfold Adu.WellFormed
   infer_instance
 
+/- Modbus text (verbatim):
+[TCP] 3.1.3:
+     •     Length - The length field is a byte count of the following fields, including the Unit
+           Identifier and data fields.
+-/
 /-- The encoder emits exactly the big-endian MBAP header and PDU, with
 the derived length and no truncated fields ([TCP] 3.1.3). -/
 def EncodesAdu (a : Adu) (wire : Bytes) : Prop :=
   a.WellFormed ∧ wire = encodeAdu a
 
+/- Modbus text (verbatim):
+[APP] 4.1:
+  Consequently:
+  RS232 / RS485 ADU = 253 bytes + Server address (1 byte) + CRC (2 bytes) = 256 bytes.
+  TCP MODBUS ADU = 253 bytes + MBAP (7 bytes) = 260 bytes.
+-/
 /-- The Length field must count the Unit Identifier and a PDU of 1-253 bytes
 ([TCP] 3.1.3; [APP] 4.1 "TCP MODBUS ADU = 253 bytes + MBAP (7 bytes) = 260
 bytes"). -/
@@ -1498,6 +4222,42 @@ inductive FrameError where
   | lengthTooLarge (len : Nat)
   deriving DecidableEq, Repr
 
+/- Modbus text (verbatim):
+[TCP] 4.4.1.2:
+             • The instantiation of a MODBUS transaction that enables the Client to memorize all
+                 required information in order to bind later the response to the request and to send
+                 the confirmation to the user application.
+             • The encoding of the MODBUS request (PDU + MPAB header). The user application
+                 that initiates the demand has to provide all required information which enables the
+                 Client to encode the request. The MODBUS PDU is encoded according to the
+                 MODBUS Application Protocol Specification [1]. (MB function code, associated
+                 parameters and application data ). All fields of the MBAP header are filled. Then,
+                 the MODBUS request ADU is built prefixing the PDU with the MBAP header
+[TCP] 4.4.2.2, Figure 16:
+                                          Parse the
+                                          MBAP header
+
+             MB Indication    [Error on MBAP ]            [MBAP OK]
+             discarded
+
+                                                                   Instantiate a
+                                                                   MB Transaction
+
+                                          [No Transaction available]             [Transaction available]
+
+                                                                                     Parse The MB
+                                                                                     PDU
+
+                                                                       [Error on MB PDU]
+                                                 MB Transaction
+                                                 refused
+                                                                                                 [OK]
+
+                                                                                       MB Transaction
+                                                                                       accepted
+
+                      Figure 16: MODBUS PDU Checking activity diagram
+-/
 inductive Frame where
   /-- The stream does not yet hold a whole ADU. -/
   | needMore
@@ -1505,6 +4265,9 @@ inductive Frame where
   | error (e : FrameError)
   deriving DecidableEq, Repr
 
+/- Modbus text (verbatim):
+  None: this definition states no rule of the documents (a length check that reads only a prefix, cost helper).
+-/
 /-- Inspect only the requested prefix. The second projection counts list
 cells inspected, including the terminal test. In particular this never
 measures the unconsumed suffix of a coalesced TCP read. -/
@@ -1530,6 +4293,27 @@ theorem scanPrefix_work (n : Nat) (bs : Bytes) :
       | nil => simp [scanPrefix]
       | cons b bs => simpa only [scanPrefix, Nat.add_le_add_iff_right] using ih bs
 
+/- Modbus text (verbatim):
+[TCP] 3.1.2:
+          This header provides some differences compared to the MODBUS RTU application data
+          unit used on serial line:
+                   • The MODBUS ‘slave address’ field usually used on MODBUS Serial Line is
+                       replaced by a single byte ‘Unit Identifier’ within the MBAP Header. The
+                       ‘Unit Identifier’ is used to communicate via devices such as bridges,
+                       routers and gateways that use a single IP address to support multiple
+                       independent MODBUS end units.
+                   • All MODBUS requests and responses are designed in such a way that the
+                       recipient can verify that a message is finished. For function codes where
+                       the MODBUS PDU has a fixed length, the function code alone is sufficient.
+                       For function codes carrying a variable amount of data in the request or
+                       response, the data field includes a byte count.
+                   • When MODBUS is carried over TCP, additional length information is
+                       carried in the MBAP header to allow the recipient to recognize message
+                       boundaries even if the message has been split into multiple packets for
+                       transmission. The existence of explicit and implicit length rules, and use of
+                       a CRC-32 error check code (on Ethernet) results in an infinitesimal chance
+                       of undetected corruption to a request or response message.
+-/
 /-- Framing on the TCP byte stream: "additional length information is carried
 in the MBAP header to allow the recipient to recognize message boundaries
 even if the message has been split into multiple packets" ([TCP] 3.1.2). -/
@@ -1544,6 +4328,24 @@ def decodeFrame (bs : Bytes) : Frame :=
                   pdu := rest.take (len - 1) } (rest.drop (len - 1))
   | _ => .needMore
 
+/- Modbus text (verbatim):
+[TCP] 4.4.2.5:
+       The MODBUS response PDU must be prefixed with the MBAP header which is built
+       using data memorized in the transaction context.
+           • Unit Identifier
+             The Unit Identifier is copied as it was given within the received MODBUS request
+             and memorized in the transaction context.
+[TCP] 4.4.2.5:
+             • Length
+               The server calculates the size of the MODBUS PDU plus the Unit Identifier byte.
+               This value is set in the "Length" field.
+             • Protocol Identifier
+               The Protocol Identifier field is set to 0x0000 (MODBUS protocol), as it was given
+               within the received MODBUS request.
+             • Transaction Identifier
+               This field is set to the "Transaction Identifier" value that was associated with the
+               original request and memorized in the transaction context.
+-/
 /-- The response ADU for a request ADU and an outcome ([TCP] 4.4.2.5): Unit
 Identifier "copied as it was given within the received MODBUS request",
 Length "the size of the MODBUS PDU plus the Unit Identifier byte" (by
@@ -1553,15 +4355,96 @@ significant bit ([APP] 4.1, 7), including for an invalid request code. -/
 def exceptionFcByte (fcb : Byte) : Byte :=
   if fcb.val < 0x80 then Wire.byte (fcb.val + 0x80) else fcb
 
+/- Modbus text (verbatim):
+[TCP] 4.4.1.2:
+             This field is used for routing purpose when addressing a device on a MODBUS+
+             or MODBUS serial line sub-network. In that case, the “Unit Identifier” carries the
+             MODBUS slave address of the remote device:
+                If the MODBUS server is connected to a MODBUS+ or MODBUS Serial Line
+                sub-network and addressed through a bridge or a gateway, the MODBUS Unit
+                identifier is necessary to identify the slave device connected on the sub-
+                network behind the bridge or the gateway. The destination IP address
+                identifies the bridge itself and the bridge uses the MODBUS Unit identifier to
+                forward the request to the right slave device.
+                The MODBUS slave device addresses on serial line are assigned from 1 to
+                247 (decimal). Address 0 is used as broadcast address.
+             On TCP/IP, the MODBUS server is addressed using its IP address; therefore, the
+             MODBUS Unit Identifier is useless. The value 0xFF has to be used.
+               When addressing a MODBUS server connected directly to a TCP/IP network,
+               it’s recommended not using a significant MODBUS slave address in the “Unit
+               Identifier” field. In the event of a re-allocation of the IP addresses within an
+               automated system and if a IP address previously assigned to a MODBUS
+               server is then assigned to a gateway, using a significant slave address may
+               cause trouble because of a bad routing by the gateway. Using a non-
+               significant slave address, the gateway will simply discard the MODBUS PDU
+               with no trouble. 0xFF is recommended for the “Unit Identifier" as non-
+               significant value.
+               Remark : The value 0 is also accepted to communicate directly to a
+               MODBUS/TCP device.
+-/
 /-- "The MODBUS slave device addresses on serial line are assigned from 1 to
 247 (decimal). Address 0 is used as broadcast address" ([TCP] 4.4.1.2). -/
 def SerialSlaveAddress (u : Nat) : Prop := 1 ≤ u ∧ u ≤ 247
 
+/- Modbus text (verbatim):
+[TCP] 4.4.1.2:
+             This field is used for routing purpose when addressing a device on a MODBUS+
+             or MODBUS serial line sub-network. In that case, the “Unit Identifier” carries the
+             MODBUS slave address of the remote device:
+                If the MODBUS server is connected to a MODBUS+ or MODBUS Serial Line
+                sub-network and addressed through a bridge or a gateway, the MODBUS Unit
+                identifier is necessary to identify the slave device connected on the sub-
+                network behind the bridge or the gateway. The destination IP address
+                identifies the bridge itself and the bridge uses the MODBUS Unit identifier to
+                forward the request to the right slave device.
+                The MODBUS slave device addresses on serial line are assigned from 1 to
+                247 (decimal). Address 0 is used as broadcast address.
+             On TCP/IP, the MODBUS server is addressed using its IP address; therefore, the
+             MODBUS Unit Identifier is useless. The value 0xFF has to be used.
+               When addressing a MODBUS server connected directly to a TCP/IP network,
+               it’s recommended not using a significant MODBUS slave address in the “Unit
+               Identifier” field. In the event of a re-allocation of the IP addresses within an
+               automated system and if a IP address previously assigned to a MODBUS
+               server is then assigned to a gateway, using a significant slave address may
+               cause trouble because of a bad routing by the gateway. Using a non-
+               significant slave address, the gateway will simply discard the MODBUS PDU
+               with no trouble. 0xFF is recommended for the “Unit Identifier" as non-
+               significant value.
+               Remark : The value 0 is also accepted to communicate directly to a
+               MODBUS/TCP device.
+-/
 /-- A server directly on TCP/IP: "The value 0xFF has to be used ... Remark :
 The value 0 is also accepted to communicate directly to a MODBUS/TCP device"
 ([TCP] 4.4.1.2). -/
 def DirectUnitId (u : Byte) : Prop := u = 0xFF ∨ u = 0x00
 
+/- Modbus text (verbatim):
+[TCP] 4.4.1.2:
+             This field is used for routing purpose when addressing a device on a MODBUS+
+             or MODBUS serial line sub-network. In that case, the “Unit Identifier” carries the
+             MODBUS slave address of the remote device:
+                If the MODBUS server is connected to a MODBUS+ or MODBUS Serial Line
+                sub-network and addressed through a bridge or a gateway, the MODBUS Unit
+                identifier is necessary to identify the slave device connected on the sub-
+                network behind the bridge or the gateway. The destination IP address
+                identifies the bridge itself and the bridge uses the MODBUS Unit identifier to
+                forward the request to the right slave device.
+                The MODBUS slave device addresses on serial line are assigned from 1 to
+                247 (decimal). Address 0 is used as broadcast address.
+             On TCP/IP, the MODBUS server is addressed using its IP address; therefore, the
+             MODBUS Unit Identifier is useless. The value 0xFF has to be used.
+               When addressing a MODBUS server connected directly to a TCP/IP network,
+               it’s recommended not using a significant MODBUS slave address in the “Unit
+               Identifier” field. In the event of a re-allocation of the IP addresses within an
+               automated system and if a IP address previously assigned to a MODBUS
+               server is then assigned to a gateway, using a significant slave address may
+               cause trouble because of a bad routing by the gateway. Using a non-
+               significant slave address, the gateway will simply discard the MODBUS PDU
+               with no trouble. 0xFF is recommended for the “Unit Identifier" as non-
+               significant value.
+               Remark : The value 0 is also accepted to communicate directly to a
+               MODBUS/TCP device.
+-/
 /-- The server a client addresses: one directly on TCP/IP, or the serial
 line slave with address `slave` behind a bridge or gateway ([TCP] 4.4.1.2). -/
 inductive UnitTarget where
@@ -1569,6 +4452,33 @@ inductive UnitTarget where
   | gateway (slave : Nat)
   deriving DecidableEq, Repr
 
+/- Modbus text (verbatim):
+[TCP] 4.4.1.2:
+             This field is used for routing purpose when addressing a device on a MODBUS+
+             or MODBUS serial line sub-network. In that case, the “Unit Identifier” carries the
+             MODBUS slave address of the remote device:
+                If the MODBUS server is connected to a MODBUS+ or MODBUS Serial Line
+                sub-network and addressed through a bridge or a gateway, the MODBUS Unit
+                identifier is necessary to identify the slave device connected on the sub-
+                network behind the bridge or the gateway. The destination IP address
+                identifies the bridge itself and the bridge uses the MODBUS Unit identifier to
+                forward the request to the right slave device.
+                The MODBUS slave device addresses on serial line are assigned from 1 to
+                247 (decimal). Address 0 is used as broadcast address.
+             On TCP/IP, the MODBUS server is addressed using its IP address; therefore, the
+             MODBUS Unit Identifier is useless. The value 0xFF has to be used.
+               When addressing a MODBUS server connected directly to a TCP/IP network,
+               it’s recommended not using a significant MODBUS slave address in the “Unit
+               Identifier” field. In the event of a re-allocation of the IP addresses within an
+               automated system and if a IP address previously assigned to a MODBUS
+               server is then assigned to a gateway, using a significant slave address may
+               cause trouble because of a bad routing by the gateway. Using a non-
+               significant slave address, the gateway will simply discard the MODBUS PDU
+               with no trouble. 0xFF is recommended for the “Unit Identifier" as non-
+               significant value.
+               Remark : The value 0 is also accepted to communicate directly to a
+               MODBUS/TCP device.
+-/
 /-- The Unit Identifier for a target: 0xFF (or 0) for a direct server; the
 "MODBUS slave address of the remote device", 1-247, or the broadcast
 address 0, behind a gateway ([TCP] 4.4.1.2). -/
@@ -1576,6 +4486,38 @@ def UnitIdOk : UnitTarget → Byte → Prop
   | .direct, u => DirectUnitId u
   | .gateway sl, u => (SerialSlaveAddress sl ∨ sl = 0) ∧ u.val = sl
 
+/- Modbus text (verbatim):
+[APP] 6.21:
+      Response parameter description :
+      Function code :     Function code 43 (decimal) 0x2B (hex)
+      MEI Type            14 (0x0E) MEI Type assigned number for Device Identification
+                          Interface
+      ReadDevId code :    Same as request ReadDevId code : 01, 02, 03 or 04
+      Conformity Level    Identification conformity level of the device and type of supported
+                          access
+                          0x01: basic identification (stream access only)
+                          0x02: regular identification (stream access only)
+                          0x03: extended identification (stream access only)
+                          0x81: basic identification (stream access and individual access)
+                          0x82: regular identification (stream access and individual access)
+                          0x83: extended identification(stream access and individual
+                          access)
+      More Follows        In case of ReadDevId codes 01, 02 or 03 (stream access),
+                          If the identification data doesn't fit into a single response, several
+                          request/response transactions may be required.
+                          0x00 : no more Object are available
+                          0xFF : other identification Object are available and further
+                          MODBUS transactions are required
+                          In case of ReadDevId code 04 (individual access),
+                          this field must be set to 00.
+      Next Object Id      If "MoreFollows = FF", identification of the next Object to be
+                          asked                                                               for.
+                          If "MoreFollows = 00", must be set to 00 (useless)
+      Number Of Objects   Number of identification Object returned in the response
+                          (for an individual access, Number Of Objects = 1)
+      Object0.Id          Identification of the first Object returned in the P DU (stream
+                          access) or the requested Object (individual access)
+-/
 /-- Size of a Read Device Identification normal response carrying `objs`:
 function code, MEI type, ReadDevId code, conformity level, More Follows,
 Next Object Id, Number Of Objects, then per object its id, length and value
@@ -1791,9 +4733,21 @@ example : decodeResponse (.readWriteMultipleRegisters 3 6 14 [0xFF, 0xFF, 0xFF])
 example : decodeRequest [0x18, 0x04, 0xDE] = .ok (.readFifoQueue 0x04DE) := by rfl
 
 -- APP 6.21: the printed text values, without typographical quotation marks.
+/- Modbus text (verbatim):
+  None: this definition states no rule of the documents (example data of [APP] 6.21).
+-/
 private def exampleCompany : Bytes := "Company identification".toUTF8.data.toList.map (Wire.byte ∘ UInt8.toNat)
+/- Modbus text (verbatim):
+  None: this definition states no rule of the documents (example data of [APP] 6.21).
+-/
 private def exampleProduct : Bytes := "Product code XX".toUTF8.data.toList.map (Wire.byte ∘ UInt8.toNat)
+/- Modbus text (verbatim):
+  None: this definition states no rule of the documents (example data of [APP] 6.21).
+-/
 private def exampleLongProduct : Bytes := "Product code XXXXXXXXXXXXXXXX".toUTF8.data.toList.map (Wire.byte ∘ UInt8.toNat)
+/- Modbus text (verbatim):
+  None: this definition states no rule of the documents (example data of [APP] 6.21).
+-/
 private def exampleRevision : Bytes := "V2.11".toUTF8.data.toList.map (Wire.byte ∘ UInt8.toNat)
 
 -- The single-response table prints length 0D for a 15-byte product string.
@@ -1846,384 +4800,15 @@ example : decodeResponse (.writeSingleRegister 1 3) [6, 0, 1, 0, 4] =
 example : decodeFrame [0, 1, 0, 0, 0, 0xFF, 0xFF] =
     .error (.lengthTooLarge 255) := by rfl
 
-end Modbus
 
-namespace Spec
+/-! ## A connection's received bytes ([TCP] 3.1.2-3.1.3)
 
-open scoped Modbus
-
-abbrev Byte := Modbus.Byte
-abbrev Bytes := Modbus.Bytes
-abbrev FileReadSub := Modbus.FileReadSub
-abbrev FileWriteSub := Modbus.FileWriteSub
-abbrev ReadDevIdCode := Modbus.ReadDevIdCode
-
-/-- TCP constructors of protocol `Modbus.Request` [APP 6]. -/
-inductive Request where
-  | readCoils (start qty : Nat)
-  | readDiscreteInputs (start qty : Nat)
-  | readHoldingRegisters (start qty : Nat)
-  | readInputRegisters (start qty : Nat)
-  | writeSingleCoil (addr : Nat) (on : Bool)
-  | writeSingleRegister (addr value : Nat)
-  | writeMultipleCoils (start : Nat) (values : List Bool)
-  | writeMultipleRegisters (start : Nat) (values : List Nat)
-  | readFileRecord (subs : List FileReadSub)
-  | writeFileRecord (subs : List FileWriteSub)
-  | maskWriteRegister (addr andMask orMask : Nat)
-  | readWriteMultipleRegisters (readStart readQty writeStart : Nat) (writeValues : List Nat)
-  | readFifoQueue (pointer : Nat)
-  | canopenGeneralReference (data : Bytes)
-  | readDeviceIdentification (code : ReadDevIdCode) (objectId : Nat)
-  | other (fc : Nat) (data : Bytes)
-  deriving DecidableEq
-
-/-- Protocol `Modbus.Request.functionCode` [APP 5.1, 6]. -/
-def Request.functionCode : Request → Nat
-  | .readCoils .. => 1 | .readDiscreteInputs .. => 2
-  | .readHoldingRegisters .. => 3 | .readInputRegisters .. => 4
-  | .writeSingleCoil .. => 5 | .writeSingleRegister .. => 6
-  | .writeMultipleCoils .. => 15 | .writeMultipleRegisters .. => 16
-  | .readFileRecord .. => 20 | .writeFileRecord .. => 21
-  | .maskWriteRegister .. => 22 | .readWriteMultipleRegisters .. => 23
-  | .readFifoQueue .. => 24
-  | .canopenGeneralReference .. | .readDeviceIdentification .. => 43
-  | .other fc _ => fc
-
-/-- Fixed domain of semantic requests, supplied by protocol validation
-[APP 4.1, 6 request tables]. Address existence is deliberately not here.
-File reference type and file/record range are handled by the static domain
-below; device-map and individual-object existence are server checks.
-Size expressions describe the validity domain without defining wire encoding. -/
-def Request.FieldsValid : Request → Prop
-  | .readCoils a n | .readDiscreteInputs a n => a < 65536 ∧ 1 ≤ n ∧ n ≤ 2000
-  | .readHoldingRegisters a n | .readInputRegisters a n => a < 65536 ∧ 1 ≤ n ∧ n ≤ 125
-  | .writeSingleCoil a _ => a < 65536
-  | .writeSingleRegister a v => a < 65536 ∧ v < 65536
-  | .writeMultipleCoils a vs => a < 65536 ∧ 1 ≤ vs.length ∧ vs.length ≤ 1968
-  | .writeMultipleRegisters a vs =>
-      a < 65536 ∧ 1 ≤ vs.length ∧ vs.length ≤ 123 ∧ ∀ v ∈ vs, v < 65536
-  | .readFileRecord subs =>
-      7 ≤ 7 * subs.length ∧ 7 * subs.length ≤ 245 ∧
-      2 + (subs.map (fun s => 2 + 2 * s.recordLength)).sum ≤ 247 ∧
-      ∀ s ∈ subs, s.fileNumber < 65536 ∧ s.recordNumber < 65536 ∧ s.recordLength < 65536
-  | .writeFileRecord subs =>
-      let size := (subs.map (fun s => 7 + 2 * s.data.length)).sum
-      9 ≤ size ∧ size ≤ 251 ∧
-      ∀ s ∈ subs, s.fileNumber < 65536 ∧ s.recordNumber < 65536 ∧
-        ∀ v ∈ s.data, v < 65536
-  | .maskWriteRegister a n o => a < 65536 ∧ n < 65536 ∧ o < 65536
-  | .readWriteMultipleRegisters a n w vs =>
-      a < 65536 ∧ 1 ≤ n ∧ n ≤ 125 ∧ w < 65536 ∧
-      1 ≤ vs.length ∧ vs.length ≤ 121 ∧ ∀ v ∈ vs, v < 65536
-  | .readFifoQueue a => a < 65536
-  | .readDeviceIdentification _ o => o < 256
-  | .canopenGeneralReference d => d.length ≤ 251
-  | .other fc d => ((65 ≤ fc ∧ fc ≤ 72) ∨ (100 ≤ fc ∧ fc ≤ 110)) ∧ d.length ≤ 252
-
-/-- The static address domain exposed by protocol `Modbus.Request.staticAddressOk`
-[APP 4.4, 6.14-6.15]. Device-map existence is still an engine check. -/
-def Request.staticAddressOk : Request → Prop
-  | .readCoils a n | .readDiscreteInputs a n
-  | .readHoldingRegisters a n | .readInputRegisters a n => a + n ≤ 65536
-  | .writeMultipleCoils a vs => a + vs.length ≤ 65536
-  | .writeMultipleRegisters a vs => a + vs.length ≤ 65536
-  | .readWriteMultipleRegisters a n w vs => a + n ≤ 65536 ∧ w + vs.length ≤ 65536
-  | .readFileRecord subs => ∀ sb ∈ subs,
-      sb.refType = 6 ∧ 1 ≤ sb.fileNumber ∧ sb.fileNumber < 65536 ∧
-      sb.recordNumber < 10000 ∧ sb.recordNumber + sb.recordLength ≤ 10000
-  | .writeFileRecord subs => ∀ sb ∈ subs,
-      sb.refType = 6 ∧ 1 ≤ sb.fileNumber ∧ sb.fileNumber < 65536 ∧
-      sb.recordNumber < 10000 ∧ sb.recordNumber + sb.data.length ≤ 10000
-  | _ => True
-
-/-- The codec's complete semantic request domain [APP 4.1, 4.4, 5, 6].
-Unassigned public codes are reserved for future use, and the reserved codes
-of Annex A are not available for public use; neither is a private service.
-Client demands outside this domain fail locally; static address failures
-received from peers are `RequestError.addressOutOfRange`. -/
-def Request.Valid (q : Request) : Prop := q.FieldsValid ∧ q.staticAddressOk
-
-abbrev DevIdResponse := Modbus.DevIdResponse
-
-/-- TCP constructors of protocol `Modbus.NormalResponse` [APP 6]. -/
-inductive NormalResponse where
-  | readCoils (bits : List Bool)
-  | readDiscreteInputs (bits : List Bool)
-  | readHoldingRegisters (values : List Nat)
-  | readInputRegisters (values : List Nat)
-  | writeSingleCoil (addr : Nat) (on : Bool)
-  | writeSingleRegister (addr value : Nat)
-  | writeMultipleCoils (start qty : Nat)
-  | writeMultipleRegisters (start qty : Nat)
-  | readFileRecord (groups : List (List Nat))
-  | writeFileRecord (subs : List FileWriteSub)
-  | maskWriteRegister (addr andMask orMask : Nat)
-  | readWriteMultipleRegisters (values : List Nat)
-  | readFifoQueue (values : List Nat)
-  | canopenGeneralReference (data : Bytes)
-  | readDeviceIdentification (r : DevIdResponse)
-  | other (fc : Nat) (data : Bytes)
-  deriving DecidableEq
-
-/-- Protocol `Modbus.Response`; exception `fc` is the response function
-(request function plus 128), matching that type [APP 7; TCP 4.4.1.3]. -/
-inductive Response where
-  | normal (r : NormalResponse)
-  | exception (fc : Nat) (code : Byte)
-  deriving DecidableEq
-
-/-- Semantic MBAP metadata, corresponding to protocol `Modbus.Adu`.
-Length is consumed by the codec [TCP 3.1.3]. -/
-structure Envelope (α : Type) where
-  transactionId : Fin 65536
-  protocolId : Fin 65536
-  unitId : Byte
-  pdu : α
-
-abbrev UnitTarget := Modbus.UnitTarget
-
-abbrev UnitIdOk := Modbus.UnitIdOk
-
-end Spec
-
-/-! ## INTERFACE: the codec as the engine uses it
-
-Below the codec is a TCP byte stream per connection; above it is the
-Modbus TCP engine (`ModbusEngineSpec`), whose messages are the TCP
-constructors in `Spec`. This section states the codec's API as a Rust
-crate offers it (a stream reader, the two decoders, the three encoders),
-the embedding of the engine's messages into the wire messages, and, last,
-`Modbus.Interface.CodecObligations`: what an implementation of the codec
-proves. Nothing here adds a rule; every obligation is one of the
-definitions above. -/
-
-namespace Spec
-
-/-- The engine's request as the protocol's full request ([APP] 6). -/
-def Request.toWire : Request → Modbus.Request
-  | .readCoils a n => .readCoils a n
-  | .readDiscreteInputs a n => .readDiscreteInputs a n
-  | .readHoldingRegisters a n => .readHoldingRegisters a n
-  | .readInputRegisters a n => .readInputRegisters a n
-  | .writeSingleCoil a b => .writeSingleCoil a b
-  | .writeSingleRegister a v => .writeSingleRegister a v
-  | .writeMultipleCoils a vs => .writeMultipleCoils a vs
-  | .writeMultipleRegisters a vs => .writeMultipleRegisters a vs
-  | .readFileRecord subs => .readFileRecord subs
-  | .writeFileRecord subs => .writeFileRecord subs
-  | .maskWriteRegister a n o => .maskWriteRegister a n o
-  | .readWriteMultipleRegisters a n w vs => .readWriteMultipleRegisters a n w vs
-  | .readFifoQueue a => .readFifoQueue a
-  | .canopenGeneralReference d => .canopenGeneralReference d
-  | .readDeviceIdentification c o => .readDeviceIdentification c o
-  | .other fc d => .other fc d
-
-/-- A wire request as the engine's request. The serial-line functions 07,
-08, 11, 12 and 17 ([APP] 6.7-6.10, 6.13) have none. -/
-def Request.ofWire? : Modbus.Request → Option Request
-  | .readCoils a n => some (.readCoils a n)
-  | .readDiscreteInputs a n => some (.readDiscreteInputs a n)
-  | .readHoldingRegisters a n => some (.readHoldingRegisters a n)
-  | .readInputRegisters a n => some (.readInputRegisters a n)
-  | .writeSingleCoil a b => some (.writeSingleCoil a b)
-  | .writeSingleRegister a v => some (.writeSingleRegister a v)
-  | .readExceptionStatus | .diagnostics _ | .getCommEventCounter
-  | .getCommEventLog | .reportServerId => none
-  | .writeMultipleCoils a vs => some (.writeMultipleCoils a vs)
-  | .writeMultipleRegisters a vs => some (.writeMultipleRegisters a vs)
-  | .readFileRecord subs => some (.readFileRecord subs)
-  | .writeFileRecord subs => some (.writeFileRecord subs)
-  | .maskWriteRegister a n o => some (.maskWriteRegister a n o)
-  | .readWriteMultipleRegisters a n w vs => some (.readWriteMultipleRegisters a n w vs)
-  | .readFifoQueue a => some (.readFifoQueue a)
-  | .canopenGeneralReference d => some (.canopenGeneralReference d)
-  | .readDeviceIdentification c o => some (.readDeviceIdentification c o)
-  | .other fc d => some (.other fc d)
-
-/-- The engine's normal response as the protocol's ([APP] 6). -/
-def NormalResponse.toWire : NormalResponse → Modbus.NormalResponse
-  | .readCoils bs => .readCoils bs
-  | .readDiscreteInputs bs => .readDiscreteInputs bs
-  | .readHoldingRegisters vs => .readHoldingRegisters vs
-  | .readInputRegisters vs => .readInputRegisters vs
-  | .writeSingleCoil a b => .writeSingleCoil a b
-  | .writeSingleRegister a v => .writeSingleRegister a v
-  | .writeMultipleCoils a n => .writeMultipleCoils a n
-  | .writeMultipleRegisters a n => .writeMultipleRegisters a n
-  | .readFileRecord gs => .readFileRecord gs
-  | .writeFileRecord subs => .writeFileRecord subs
-  | .maskWriteRegister a n o => .maskWriteRegister a n o
-  | .readWriteMultipleRegisters vs => .readWriteMultipleRegisters vs
-  | .readFifoQueue vs => .readFifoQueue vs
-  | .canopenGeneralReference d => .canopenGeneralReference d
-  | .readDeviceIdentification r => .readDeviceIdentification r
-  | .other fc d => .other fc d
-
-/-- A wire normal response as the engine's. The serial-line responses
-have none. -/
-def NormalResponse.ofWire? : Modbus.NormalResponse → Option NormalResponse
-  | .readCoils bs => some (.readCoils bs)
-  | .readDiscreteInputs bs => some (.readDiscreteInputs bs)
-  | .readHoldingRegisters vs => some (.readHoldingRegisters vs)
-  | .readInputRegisters vs => some (.readInputRegisters vs)
-  | .writeSingleCoil a b => some (.writeSingleCoil a b)
-  | .writeSingleRegister a v => some (.writeSingleRegister a v)
-  | .readExceptionStatus _ | .diagnostics _ | .getCommEventCounter _ _
-  | .getCommEventLog _ _ _ _ | .reportServerId _ => none
-  | .writeMultipleCoils a n => some (.writeMultipleCoils a n)
-  | .writeMultipleRegisters a n => some (.writeMultipleRegisters a n)
-  | .readFileRecord gs => some (.readFileRecord gs)
-  | .writeFileRecord subs => some (.writeFileRecord subs)
-  | .maskWriteRegister a n o => some (.maskWriteRegister a n o)
-  | .readWriteMultipleRegisters vs => some (.readWriteMultipleRegisters vs)
-  | .readFifoQueue vs => some (.readFifoQueue vs)
-  | .canopenGeneralReference d => some (.canopenGeneralReference d)
-  | .readDeviceIdentification r => some (.readDeviceIdentification r)
-  | .other fc d => some (.other fc d)
-
-/-- The engine's response as the protocol's ([APP] 4.1, 7). -/
-def Response.toWire : Response → Modbus.Response
-  | .normal r => .normal r.toWire
-  | .exception fc code => .exception fc code
-
-/-- A wire response as the engine's. -/
-def Response.ofWire? : Modbus.Response → Option Response
-  | .normal r => (NormalResponse.ofWire? r).map .normal
-  | .exception fc code => some (.exception fc code)
-
-theorem Request.ofWire?_toWire (q : Request) : Request.ofWire? q.toWire = some q := by
-  cases q <;> rfl
-
-theorem Request.toWire_of_ofWire? {w : Modbus.Request} {q : Request}
-    (h : Request.ofWire? w = some q) : q.toWire = w := by
-  cases w <;> simp only [Request.ofWire?, Option.some.injEq, reduceCtorEq] at h <;>
-    (subst h; rfl)
-
-theorem Request.functionCode_toWire (q : Request) : q.toWire.functionCode = q.functionCode := by
-  cases q <;> rfl
-
-/-- Only the serial-line requests leave the engine's domain. -/
-theorem Request.ofWire?_eq_none {w : Modbus.Request} (h : Request.ofWire? w = none) :
-    w.functionCode ∈ Modbus.serialLineOnlyCodes := by
-  cases w <;> simp_all [Request.ofWire?, Modbus.Request.functionCode, Modbus.serialLineOnlyCodes]
-
-theorem NormalResponse.ofWire?_toWire (r : NormalResponse) :
-    NormalResponse.ofWire? r.toWire = some r := by
-  cases r <;> rfl
-
-theorem NormalResponse.toWire_of_ofWire? {w : Modbus.NormalResponse} {r : NormalResponse}
-    (h : NormalResponse.ofWire? w = some r) : r.toWire = w := by
-  cases w <;> simp only [NormalResponse.ofWire?, Option.some.injEq, reduceCtorEq] at h <;>
-    (subst h; rfl)
-
-theorem Response.ofWire?_toWire (r : Response) : Response.ofWire? r.toWire = some r := by
-  cases r with
-  | normal r => simp [Response.toWire, Response.ofWire?, NormalResponse.ofWire?_toWire]
-  | exception fc code => rfl
-
-theorem Response.toWire_of_ofWire? {w : Modbus.Response} {r : Response}
-    (h : Response.ofWire? w = some r) : r.toWire = w := by
-  cases w with
-  | normal w =>
-    simp only [Response.ofWire?, Option.map_eq_some_iff] at h
-    obtain ⟨r', hr', rfl⟩ := h
-    simp [Response.toWire, NormalResponse.toWire_of_ofWire? hr']
-  | exception fc code =>
-    simp only [Response.ofWire?, Option.some.injEq] at h
-    subst h; rfl
-
-end Spec
-
-namespace Modbus.Interface
-
-open Modbus
-
-/-- The codec as a Rust crate offers it. `frame` reads the head of a
-connection's receive buffer; the rest work on one PDU or one ADU. An
-encoder returns `none` when it writes nothing. -/
-structure Codec where
-  /-- What is at the head of the receive buffer ([TCP] 3.1.2). -/
-  frame : Bytes → Frame
-  /-- A request PDU ([APP] 6). -/
-  request : Bytes → Except RequestError Request
-  /-- A response PDU, read against the request it answers ([APP] 6, 7). -/
-  response : Request → Bytes → Except ResponseError Response
-  /-- The PDU of a request. -/
-  encodeRequest : Request → Option Bytes
-  /-- The PDU of a response. It takes the response alone: a server's
-  queued reply does not carry its request. -/
-  encodeResponse : Response → Option Bytes
-  /-- The bytes of an ADU: MBAP header, then PDU ([TCP] 3.1.3). -/
-  encodeAdu : Adu → Option Bytes
-
-/-- An exception response PDU: the response function code, then the
-exception code ([APP] 4.1, 7). The function code is `exceptionFcByte` of
-the request's; the response header around it is the engine package's
-`Modbus.ResponseAdu` (`ModbusEngineSpec.Application`). -/
-def exceptionPdu (fc : Nat) (code : Byte) : Bytes := [Wire.byte fc, code]
-
-/-- A request the decoder accepts is one to 253 bytes long ([APP] 4.1). -/
-theorem decodeRequest_length {pdu : Bytes} {q : Request} (h : decodeRequest pdu = .ok q) :
-    1 ≤ pdu.length ∧ pdu.length ≤ maxPduLength := by
-  unfold decodeRequest at h
-  split at h
-  · cases h
-  · rename_i req hf
-    unfold decodeRequestFields at hf
-    split at hf
-    · cases hf
-    · split at hf
-      · cases hf
-      · next hl => simp only [List.length_cons, maxPduLength] at hl ⊢; omega
-
-/-- A decode error for a function byte with its high bit set is the
-oversize or invalid function code error ([APP] 4.1). An invalid function
-code is answered 01 ([TCP] 4.4.2.2). -/
-theorem decodeRequest_error_highBit {fcb : Byte} {d : Bytes} {e : RequestError}
-    (hb : 0x80 ≤ fcb.val) (h : decodeRequest (fcb :: d) = .error e) :
-    e = .pduTooLong ∨ e = .invalidFunctionCode fcb.val := by
-  unfold decodeRequest decodeRequestFields at h
-  by_cases hl : (fcb :: d).length > maxPduLength
-  · simp only [hl, ite_true] at h
-    cases h; exact Or.inl rfl
-  · have hfc : fcb.val = 0 ∨ 0x80 ≤ fcb.val := Or.inr hb
-    simp only [hl, ite_false, hfc, ite_true] at h
-    cases h; exact Or.inr rfl
-
-/-- The invalid function code error names the PDU's own function byte, 0 or
-128-255 ([APP] 4.1). -/
-theorem decodeRequest_error_invalid {pdu : Bytes} {n : Nat}
-    (h : decodeRequest pdu = .error (.invalidFunctionCode n)) :
-    ∃ fcb d, pdu = fcb :: d ∧ n = fcb.val ∧ (fcb.val = 0 ∨ 0x80 ≤ fcb.val) := by
-  unfold decodeRequest at h
-  split at h
-  · next e hf =>
-    cases h
-    unfold decodeRequestFields at hf
-    simp only [readBitsReq, readRegsReq] at hf
-    repeat' split at hf
-    all_goals first
-      | (cases hf; done)
-      | (cases hf; exact ⟨_, _, rfl, rfl, by assumption⟩)
-  · split at h <;> cases h
-
-/-- A response the decoder accepts is one to 253 bytes long ([APP] 4.1). -/
-theorem decodeResponse_length {q : Request} {pdu : Bytes} {r : Response}
-    (h : decodeResponse q pdu = .ok r) : 1 ≤ pdu.length ∧ pdu.length ≤ maxPduLength := by
-  cases pdu with
-  | nil =>
-    unfold decodeResponse at h
-    dsimp only at h
-    split_ifs at h
-  | cons fcb d =>
-    refine ⟨by simp, ?_⟩
-    apply Classical.byContradiction
-    intro hl
-    have hl' : (fcb :: d).length > maxPduLength := by omega
-    unfold decodeResponse at h
-    dsimp only at h
-    split_ifs at h
+The MBAP Length is the only message boundary on the TCP byte stream:
+"additional length information is carried in the MBAP header to allow the
+recipient to recognize message boundaries even if the message has been split
+into multiple packets for transmission" ([TCP] 3.1.2). `readStream` reads a
+connection's received bytes as the complete ADUs at their head, in stream
+order, by repeated `decodeFrame`, and says how the bytes end. -/
 
 /-- The bytes of a well-formed ADU read back as that ADU, leaving what
 follows it in the stream ([TCP] 3.1.2-3.1.3). -/
@@ -2280,16 +4865,9 @@ theorem decodeFrame_adu {bs rest : Bytes} {a : Adu} (h : decodeFrame bs = .adu a
     simp
   · cases h
 
-/-! ### A connection's received bytes ([TCP] 3.1.2)
-
-What the engine assumes of the layer below: a connection's received bytes
-become complete ADUs, each once, in stream order, including every ADU
-already buffered without another read ("additional length information is
-carried in the MBAP header to allow the recipient to recognize message
-boundaries even if the message has been split into multiple packets or
-if multiple messages are packed into a single packet", [TCP] 3.1.2).
-`readStream` is that reading, by repeated `decodeFrame`. -/
-
+/- Modbus text (verbatim):
+  None: this definition states no rule of the documents (MBAP fields of a refused frame, record).
+-/
 /-- The MBAP header fields of a frame the stream reader refused
 ([TCP] 3.1.3). -/
 structure Header where
@@ -2298,6 +4876,9 @@ structure Header where
   unitId : Byte
   deriving DecidableEq, Repr
 
+/- Modbus text (verbatim):
+  None: this definition states no rule of the documents (how a byte stream ends after its whole ADUs, record).
+-/
 /-- How a connection's received bytes end, after their complete ADUs. -/
 inductive StreamEnd where
   /-- An incomplete ADU, kept until more bytes arrive. -/
@@ -2315,6 +4896,32 @@ theorem decodeFrame_adu_shorter {bs rest : Bytes} {a : Adu} (h : decodeFrame bs 
   simp only [encodeAdu, List.length_append, List.length_cons, List.length_nil]
   omega
 
+/- Modbus text (verbatim):
+[TCP] 4.4.2.2, Figure 16:
+                                          Parse the
+                                          MBAP header
+
+             MB Indication    [Error on MBAP ]            [MBAP OK]
+             discarded
+
+                                                                   Instantiate a
+                                                                   MB Transaction
+
+                                          [No Transaction available]             [Transaction available]
+
+                                                                                     Parse The MB
+                                                                                     PDU
+
+                                                                       [Error on MB PDU]
+                                                 MB Transaction
+                                                 refused
+                                                                                                 [OK]
+
+                                                                                       MB Transaction
+                                                                                       accepted
+
+                      Figure 16: MODBUS PDU Checking activity diagram
+-/
 /-- The complete ADUs at the head of a connection's received bytes, in
 stream order, and how the bytes end ([TCP] 3.1.2-3.1.3). -/
 def readStream : Bytes → List Adu × StreamEnd
@@ -2519,189 +5126,4 @@ example : readStream [0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0xFF, 0x03] =
   obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := hb
   rw [he]; rfl
 
-private theorem be16_lt (x y : Byte) : be16 x y < 65536 := by
-  simpa using Wire.beNat_lt [x, y]
-
-theorem regsOf_spec : ∀ {bs : Bytes} {vs : List Nat}, regsOf bs = some vs →
-    bs.length = 2 * vs.length ∧ ∀ v ∈ vs, v < 65536
-  | [], vs, h => by simp only [regsOf, Option.some.injEq] at h; subst h; simp
-  | [_], vs, h => by simp [regsOf] at h
-  | hi :: lo :: rest, vs, h => by
-    simp only [regsOf, Option.map_eq_some_iff] at h
-    obtain ⟨vs', h', rfl⟩ := h
-    obtain ⟨hl, hv⟩ := regsOf_spec h'
-    refine ⟨by simp only [List.length_cons, hl]; omega, ?_⟩
-    intro v hv'
-    simp only [List.mem_cons] at hv'
-    rcases hv' with rfl | hv'
-    · exact be16_lt _ _
-    · exact hv _ hv'
-
-private theorem length_unpackBits (bs : Bytes) : (unpackBits bs).length = 8 * bs.length := by
-  induction bs with
-  | nil => rfl
-  | cons b bs ih =>
-    simp only [unpackBits, List.flatMap_cons, List.length_append, List.length_cons] at ih ⊢
-    rw [ih]; simp [bitsOfByte]; omega
-
-private theorem parseReadSubs_spec (bs : Bytes) : ∀ subs, parseReadSubs bs = some subs →
-    bs.length = 7 * subs.length ∧
-    ∀ s ∈ subs, s.fileNumber < 65536 ∧ s.recordNumber < 65536 ∧ s.recordLength < 65536 := by
-  fun_induction parseReadSubs bs with
-  | case1 r f1 f0 n1 n0 l1 l0 rest ih =>
-    intro subs h
-    obtain ⟨subs', h', rfl⟩ := Option.map_eq_some_iff.mp h
-    obtain ⟨hl, hv⟩ := ih subs' h'
-    refine ⟨by simp only [List.length_cons, hl]; omega, ?_⟩
-    intro s hs
-    simp only [List.mem_cons] at hs
-    rcases hs with rfl | hs
-    · exact ⟨be16_lt _ _, be16_lt _ _, be16_lt _ _⟩
-    · exact hv _ hs
-  | case2 => intro subs h; cases h; simp
-  | case3 => intro subs h; cases h
-
-private theorem parseWriteSubs_spec (fuel : Nat) (bs : Bytes) : ∀ subs,
-    parseWriteSubs fuel bs = some subs →
-    (subs.map (fun s => 7 + 2 * s.data.length)).sum = bs.length ∧
-    ∀ s ∈ subs, s.fileNumber < 65536 ∧ s.recordNumber < 65536 ∧ ∀ v ∈ s.data, v < 65536 := by
-  fun_induction parseWriteSubs fuel bs
-  all_goals intro subs h
-  all_goals first
-    | (cases h; done)
-    | (cases h; simp)
-    | (obtain ⟨subs', h', rfl⟩ := Option.map_eq_some_iff.mp h
-       obtain ⟨hl, hv⟩ := (‹∀ subs : List FileWriteSub, parseWriteSubs _ _ = some subs → _›) subs' h'
-       obtain ⟨hl2, hv2⟩ := regsOf_spec ‹regsOf _ = some _›
-       refine ⟨?_, ?_⟩
-       · simp only [List.map_cons, List.sum_cons, List.length_cons, List.length_drop,
-           List.length_take] at hl hl2 ⊢
-         omega
-       · intro s hs
-         simp only [List.mem_cons] at hs
-         rcases hs with rfl | hs
-         · exact ⟨be16_lt _ _, be16_lt _ _, hv2⟩
-         · exact hv _ hs)
-
-private theorem fieldsValid_of_decode {pdu : Bytes} {w : Request} {q : Spec.Request}
-    (h : decodeRequestFields pdu = .ok w) (hq : Spec.Request.ofWire? w = some q) :
-    q.FieldsValid := by
-  unfold decodeRequestFields at h
-  simp only [readBitsReq, readRegsReq] at h
-  repeat' split at h
-  all_goals try cases h
-  all_goals simp only [Spec.Request.ofWire?, Option.some.injEq, reduceCtorEq] at hq
-  all_goals subst hq
-  all_goals simp only [Spec.Request.FieldsValid]
-  all_goals first
-    | exact be16_lt _ _
-    | exact ⟨be16_lt _ _, be16_lt _ _⟩
-    | exact ⟨be16_lt _ _, be16_lt _ _, be16_lt _ _⟩
-    | exact Wire.val_lt _
-    | exact ⟨be16_lt _ _, by omega, by omega⟩
-    | (obtain ⟨hl, hv⟩ := regsOf_spec ‹regsOf _ = some _›
-       first
-        | exact ⟨be16_lt _ _, by omega, by omega, hv⟩
-        | exact ⟨be16_lt _ _, by omega, by omega, be16_lt _ _, by omega, by omega, hv⟩)
-    | (obtain ⟨hl, hv⟩ := parseReadSubs_spec _ _ ‹parseReadSubs _ = some _›
-       exact ⟨by omega, by omega, Nat.le_of_not_lt ‹¬readFileResponseSize _ > _›, hv⟩)
-    | (refine ⟨be16_lt _ _, ?_⟩
-       rw [List.length_take, length_unpackBits]
-       simp only [ceil8] at *
-       omega)
-    | (simp only [List.length_cons, maxPduLength] at *; omega)
-    | (refine ⟨?_, by simp only [List.length_cons, maxPduLength] at *; omega⟩
-       unfold category at *
-       split_ifs at * <;> simp_all [assignedPublicCodes, reservedCodes])
-    | (obtain ⟨hl, hv⟩ := parseWriteSubs_spec _ _ _ ‹parseWriteSubs _ _ = some _›
-       rw [hl]
-       exact ⟨by omega, by omega, hv⟩)
-
-/-- The engine's static address domain is the protocol's ([APP] 4.4,
-6.14-6.15). -/
-theorem staticAddressOk_toWire (q : Spec.Request) :
-    q.staticAddressOk ↔ q.toWire.staticAddressOk = true := by
-  cases q <;>
-    simp only [Spec.Request.staticAddressOk, Spec.Request.toWire, Request.staticAddressOk,
-      List.all_eq_true, Bool.and_eq_true, decide_eq_true_eq]
-  all_goals first
-    | omega
-    | (constructor
-       · intro hh s hs
-         obtain ⟨h1, h2, h3, h4, h5⟩ := hh s hs
-         exact ⟨⟨⟨⟨h1, h2⟩, by omega⟩, by omega⟩, h5⟩
-       · intro hh s hs
-         obtain ⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩ := hh s hs
-         exact ⟨h1, h2, by omega, by omega, h5⟩)
-
-/-- Every request the decoder accepts that the engine handles is in the
-engine's domain `Spec.Request.Valid` ([APP] 4.1, 4.4, 6): what the codec
-guarantees meets what the engine assumes of a `decoded` indication. -/
-theorem decodeRequest_valid {pdu : Bytes} {w : Request} {q : Spec.Request}
-    (h : decodeRequest pdu = .ok w) (hq : Spec.Request.ofWire? w = some q) : q.Valid := by
-  unfold decodeRequest at h
-  split at h
-  · cases h
-  · next req hf =>
-    split at h
-    · next hs =>
-      cases h
-      refine ⟨fieldsValid_of_decode hf hq, (staticAddressOk_toWire q).2 ?_⟩
-      rw [Spec.Request.toWire_of_ofWire? hq]; exact hs
-    · cases h
-
-/-- What a codec implementation proves. The readers are the definitions
-above, exactly. Each encoder pairs a sound direction (what it writes is
-an encoding of the value) with a complete one (a value that has an
-encoding gets one), so writing nothing does not meet them. -/
-structure CodecObligations (c : Codec) : Prop where
-  /-- MBAP framing on the stream ([TCP] 3.1.2-3.1.3). -/
-  frame : ∀ bs, c.frame bs = decodeFrame bs
-  /-- The request format ([APP] 4.1, 5, 6). -/
-  request : ∀ pdu, c.request pdu = decodeRequest pdu
-  /-- The response format and the client's confirmation check ([APP] 6,
-  7; [TCP] 4.4.1.3). -/
-  response : ∀ q pdu, c.response q pdu = decodeResponse q pdu
-  /-- A request PDU decodes to the request. -/
-  encodeRequestSound : ∀ q b, c.encodeRequest q = some b → EncodesRequest q b
-  /-- Write Multiple Coils padding is zero ([APP] 6.11, SHOULD) whenever an
-  encoding with zero padding exists; the canonical `encodeRequest` is one. -/
-  encodeRequestPadding : ∀ q b, c.encodeRequest q = some b →
-    (∃ b', EncodesRequest q b' ∧ RequestPaddingZero b') → RequestPaddingZero b
-  /-- A request that has an encoding gets one. -/
-  encodeRequestComplete : ∀ q, (∃ b, EncodesRequest q b) → (c.encodeRequest q).isSome
-  /-- A normal response PDU answers some request, and is a valid answer to
-  every request the response can answer, so the encoder needs only the
-  response. -/
-  encodeNormalSound : ∀ r b, c.encodeResponse (.normal r) = some b →
-    (∃ q, EncodesResponse q (.normal r) b) ∧
-    ∀ q, (∃ b', EncodesResponse q (.normal r) b') → EncodesResponse q (.normal r) b
-  /-- A normal response that answers some request gets an encoding. -/
-  encodeNormalComplete : ∀ r, (∃ q b, EncodesResponse q (.normal r) b) →
-    (c.encodeResponse (.normal r)).isSome
-  /-- An exception response is the two bytes of `exceptionPdu`, with a
-  response function code of 128-255, including for a request the decoder
-  rejected ([APP] 4.1, 7; [TCP] 4.4.2.5). -/
-  encodeExceptionSound : ∀ fc code b, c.encodeResponse (.exception fc code) = some b →
-    0x80 ≤ fc ∧ fc < 0x100 ∧ b = exceptionPdu fc code
-  /-- Every exception response with such a function code gets its bytes. -/
-  encodeExceptionComplete : ∀ fc code, 0x80 ≤ fc → fc < 0x100 →
-    (c.encodeResponse (.exception fc code)).isSome
-  /-- An ADU's bytes are its MBAP header and PDU ([TCP] 3.1.3). -/
-  encodeAduSound : ∀ a w, c.encodeAdu a = some w → EncodesAdu a w
-  /-- A well-formed ADU gets its bytes. -/
-  encodeAduComplete : ∀ a, a.WellFormed → (c.encodeAdu a).isSome
-
-/-- The bytes the codec writes for an ADU read back as that ADU. -/
-theorem CodecObligations.frame_encodeAdu {c : Codec} (h : CodecObligations c) {a : Adu}
-    {w : Bytes} (rest : Bytes) (he : c.encodeAdu a = some w) :
-    c.frame (w ++ rest) = .adu a rest := by
-  obtain ⟨hw, rfl⟩ := h.encodeAduSound a w he
-  rw [h.frame]; exact decodeFrame_encodeAdu a rest hw
-
-/-- A request PDU the codec writes fits an ADU. -/
-theorem CodecObligations.encodeRequest_length {c : Codec} (h : CodecObligations c) {q : Request}
-    {b : Bytes} (he : c.encodeRequest q = some b) : 1 ≤ b.length ∧ b.length ≤ maxPduLength :=
-  decodeRequest_length (h.encodeRequestSound q b he)
-
-end Modbus.Interface
+end Modbus

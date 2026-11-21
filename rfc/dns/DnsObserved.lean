@@ -10,8 +10,8 @@ those named relaxations weaken. Each relaxation cites the implementation and
 the capture that shows it. With no relaxation the relation is `ResponseTo`
 (`observedResponseTo_nil`).
 
-The protocol spec (`DnsProtoSpec`), the engine spec and the engine never
-import this file: they state and meet the RFC as written.
+The RFC rules (`DnsProtoSpec`) never import this file: they state the RFC
+as written.
 -/
 
 namespace Dns.Observed

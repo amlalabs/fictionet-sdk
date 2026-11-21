@@ -9,11 +9,13 @@ lookup are charged by consumed cells and configured table sizes.
 
 namespace Charsets.Iso2022.ReadWork
 
+/- States no RFC rule: work bound or proof helper about the spec functions. -/
 structure Next where
   state : State
   rest : List Nat
   output : Option Elem
 
+/- States no RFC rule: work bound or proof helper about the spec functions. -/
 /-- One iteration of `read`, retaining the suffix so scan work can be
 charged to the octets it actually consumed. -/
 def next (reg : Register) (T : StringType) (area : SsArea) (st : State) : List Nat → Option Next
@@ -208,15 +210,18 @@ theorem next_within {reg : Register} {T : StringType} {area : SsArea} {st : Stat
           · cases selected; exact within
           · cases selected
 
+/- States no RFC rule: work bound or proof helper about the spec functions. -/
 /-- Register rebuilding, lookup and escape-prefix matching are charged by
 their actual configured lists. Graphic lookup uses the current binding rows.
 The factor pays for the fixed passes over each prefix and CSI substring. -/
 def prefixWork (reg : Register) : Nat :=
   (reg.designations.map (fun d => d.octets.length + 1)).sum
 
+/- States no RFC rule: work bound or proof helper about the spec functions. -/
 def stepBase (reg : Register) (st : State) : Nat :=
   50 * (st.graphics.length + reg.length + prefixWork reg + 1)
 
+/- States no RFC rule: work bound or proof helper about the spec functions. -/
 def budget (reg : Register) : Nat :=
   50 * (reg.elements.length + reg.length + prefixWork reg + 1) + 10
 
@@ -233,6 +238,7 @@ theorem local_bound {reg : Register} {st : State} (within : st.Within reg.elemen
   rw [Nat.add_mul]
   omega
 
+/- States no RFC rule: work bound or proof helper about the spec functions. -/
 def work (reg : Register) (T : StringType) (area : SsArea) : Nat → State → List Nat → Nat
   | _, _, [] => 1
   | 0, _, _ :: _ => 1
@@ -271,6 +277,7 @@ theorem work_bound (reg : Register) (T : StringType) (area : SsArea) (fuel : Nat
           ((b :: rest).length - n.rest.length) + (n.rest.length + 1) by omega, Nat.mul_add]
         omega
 
+/- States no RFC rule: work bound or proof helper about the spec functions. -/
 def readsWork (reg : Register) (T : StringType) (area : SsArea) (input : List Nat) : Nat :=
   input.length + 1 + work reg T area (input.length + 1) T.initial input
 
@@ -284,6 +291,7 @@ theorem reads_work_bound (reg : Register) (T : StringType) (area : SsArea) (inpu
   rw [Nat.add_mul, Nat.one_mul]
   omega
 
+/- States no RFC rule: work bound or proof helper about the spec functions. -/
 def Transition (reg : Register) (T : StringType) (area : SsArea) (input : List Nat)
     (output : Option (List Elem)) (cost : Nat) : Prop :=
   T.reads reg area input = output ∧ cost = readsWork reg T area input

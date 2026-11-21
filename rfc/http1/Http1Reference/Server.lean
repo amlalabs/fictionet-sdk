@@ -1,88 +1,26 @@
 import Http1Reference.Framing
 import Http1Reference.Chunked
 import Http1Reference.ServerFacts
+import Http1Reference.ChunkExt
 
 /-!
-# The reference server decoder: one request (RFC 9112 2-7, 9.3; RFC 9110 5.4)
+# Deciding the request-line and head errors (RFC 9112 2-7; RFC 9110 5.4)
 
-`requestOpen cfg p` is the report on the octets `p`, read from the first octet of
-a request, with the connection still open. It is a function of `p` alone, and
-it is right for exactly these octets: `Decoder.lean` makes the decoder stop at
-the first octet at which this report stops.
-
-Order of work (decisions 2 and 3 of the plan):
-
-1. Skip the empty lines a server ignores, find the end of the head.
-2. Head unfinished: wait, unless the header section is already over its limits.
-   Then answer the limit, or an error with an exact status that the octets read
-   already make certain (a request-target over its limit: 414; whitespace before
-   a colon in a finished field line: 400).
-3. Head complete: judge it as one slice (`judgeHead`), in the order the spec's
-   precedence asks: errors with an exact status, the size limits, the other
-   mandatory errors, then the errors a server may answer.
-4. Read the body by its kind.
+Functions that decide, on the octets of a request, the checks of
+`RequestErrorAt`: a request-target or method over its limit (RFC 9112 3), a
+request-line that cannot be one, whitespace before a colon (5.1), obs-fold
+(5.2), each tied to the spec's predicate. `StrictServer` is the server's
+choices taken the strict way RFC 9112 2.2, 3, 5.2 and RFC 9110 8.6 allow.
 -/
 
 namespace Http1Spec.Ref
 
-open Interface
 
 open HeadFacts ServerFacts
 
 set_option autoImplicit false
 
 /-! ## The request-line, also unfinished -/
-
-/-- The method a rejected request reports: the request-line's method once that
-line is in and reads as three words, else empty (`MethodRead` in the spec). -/
-def methodRead (ch : Choices) (input : Bytes) : Bytes :=
-  match readLine (dropEmptyLines ch (ch.emptyLinesBefore true) input) with
-  | .line start _ =>
-    match parseRequestWords start with
-    | some (m, _, _) => m
-    | none => []
-  | _ => []
-
-theorem methodRead_ok (ch : Choices) (hlf : ch.lfAlone = false) (hcr : ch.bareCR = .reject)
-    (hl : ch.lenientStartLine = false) (input : Bytes) :
-    MethodRead ch input (methodRead ch input) := by
-  unfold MethodRead
-  by_cases hex : ∃ m', StartLineWords ch input m'
-  · left
-    obtain ⟨m', empties, start, startT, more, t, v, rfl, hle, hall, hne, hst, hT, hw⟩ := hex
-    cases lineEnd_strict hlf hT
-    have hD := dropEmptyLines_concat ch (start ++ bCR :: bLF :: more) empties _ hall hle
-      (Or.inr (stops_of_start _ hne hst))
-    have e : concat empties ++ start ++ CRLF ++ more =
-        concat empties ++ (start ++ bCR :: bLF :: more) := by simp [CRLF]
-    have hm : methodRead ch (concat empties ++ start ++ CRLF ++ more) = m' := by
-      unfold methodRead
-      rw [e, hD, readLine_crlf _ hst]
-      simp only
-      rw [(recvRequestWords_iff ch hcr hl _ _ _ _).mp hw]
-    rw [hm]
-    exact ⟨empties, start, CRLF, more, t, v, rfl, hle, hall, hne, hst, hT, hw⟩
-  · unfold methodRead
-    cases hr : readLine (dropEmptyLines ch (ch.emptyLinesBefore true) input) with
-    | line start rest =>
-      simp only
-      cases hp : parseRequestWords start with
-      | none => exact Or.inr ⟨rfl, hex⟩
-      | some r =>
-        obtain ⟨m, t, v⟩ := r
-        exfalso
-        apply hex
-        obtain ⟨hD, hst⟩ := readLine_eq_line hr
-        obtain ⟨es, hin, hle, hall, _⟩ :=
-          dropEmptyLines_split ch (ch.emptyLinesBefore true) input
-        have hne : start ≠ [] := words_ne_nil ((parseRequestWords_iff _ _ _ _).mp hp)
-        refine ⟨m, es, start, CRLF, rest, t, v, ?_, hle, hall, hne, hst, Or.inl rfl,
-          (recvRequestWords_iff ch hcr hl _ _ _ _).mpr hp⟩
-        rw [hD] at hin
-        rw [hin]
-        simp [CRLF]
-    | unfinished p => exact Or.inr ⟨rfl, hex⟩
-    | bareLF => exact Or.inr ⟨rfl, hex⟩
 
 /-- The request-target of a finished request-line is over the limit (RFC 9112 3). -/
 def targetLongB (max : Nat) (start : Bytes) : Bool :=
@@ -202,7 +140,7 @@ def startLineOverB (tail : Bytes) : Bool :=
     | [] => false
     | _ :: vp => decide ((if vp.getLast? == some bCR then vp.length - 1 else vp.length) > 8)
 
-/-- The profile of choices of a strict server (decision 4 of the plan). -/
+/-- The choices of a strict server. -/
 structure StrictServer (ch : Choices) : Prop extends StrictLines ch where
   lenient : ch.lenientStartLine = false
   fold : ch.obsFold = .reject
@@ -498,18 +436,18 @@ theorem targetLongPartialB_complete (max : Nat) (hpos : 0 < max) (tail : Bytes)
           simp [hvp, hl0]
     · exact absurd (by rw [he]; simp) hc
 
-theorem targetTooLong_spec (lim : Limits) (ch : Choices) (h : StrictServer ch)
+theorem targetTooLong_spec (lim : Limits) (ch : Choices) {tctx : TargetContext} (h : StrictServer ch)
     (u : TransferCoding → Bool) (input : Bytes) (conn : ConnEnd) :
-    RequestErrorAt lim ch u input conn .targetTooLong ↔
+    RequestErrorAt lim ch u tctx input conn .targetTooLong ↔
       WordsAll ch input (fun _ t => t.length > lim.maxTarget) := by
   simp only [RequestErrorAt]
   exact wordsAll_iff ch h input (fun _ t => t.length > lim.maxTarget)
 
 /-- What `targetTooLongB` answers is right, for every limit. -/
-theorem targetTooLongB_sound (lim : Limits) (ch : Choices) (h : StrictServer ch)
+theorem targetTooLongB_sound (lim : Limits) (ch : Choices) {tctx : TargetContext} (h : StrictServer ch)
     (u : TransferCoding → Bool) (input : Bytes) (conn : ConnEnd)
     (hb : targetTooLongB lim ch input = true) :
-    RequestErrorAt lim ch u input conn .targetTooLong := by
+    RequestErrorAt lim ch u tctx input conn .targetTooLong := by
   rw [targetTooLong_spec lim ch h]
   unfold targetTooLongB at hb
   cases hh : headOf ch true input with
@@ -532,9 +470,9 @@ theorem targetTooLongB_sound (lim : Limits) (ch : Choices) (h : StrictServer ch)
 
 /-- With a limit above zero, `targetTooLongB` answers every request-target that
 is over the limit. -/
-theorem targetTooLongB_complete (lim : Limits) (ch : Choices) (h : StrictServer ch)
+theorem targetTooLongB_complete (lim : Limits) (ch : Choices) {tctx : TargetContext} (h : StrictServer ch)
     (u : TransferCoding → Bool) (input : Bytes) (conn : ConnEnd) (hpos : 0 < lim.maxTarget)
-    (he : RequestErrorAt lim ch u input conn .targetTooLong) :
+    (he : RequestErrorAt lim ch u tctx input conn .targetTooLong) :
     targetTooLongB lim ch input = true := by
   rw [targetTooLong_spec lim ch h] at he
   unfold targetTooLongB
@@ -554,18 +492,18 @@ theorem targetTooLongB_complete (lim : Limits) (ch : Choices) (h : StrictServer 
   | bareLF => exact absurd he (wordsAll_bareLF ch h input _ hh)
 
 /-- `targetTooLongB` and the spec's `targetTooLong`, for a limit above zero. -/
-theorem targetTooLongB_iff_of_pos (lim : Limits) (ch : Choices) (h : StrictServer ch)
+theorem targetTooLongB_iff_of_pos (lim : Limits) (ch : Choices) {tctx : TargetContext} (h : StrictServer ch)
     (u : TransferCoding → Bool) (input : Bytes) (conn : ConnEnd) (hpos : 0 < lim.maxTarget) :
-    targetTooLongB lim ch input = true ↔ RequestErrorAt lim ch u input conn .targetTooLong :=
+    targetTooLongB lim ch input = true ↔ RequestErrorAt lim ch u tctx input conn .targetTooLong :=
   ⟨targetTooLongB_sound lim ch h u input conn,
     targetTooLongB_complete lim ch h u input conn hpos⟩
 
 /-- Why `targetTooLongB_iff_of_pos` asks for a limit above zero: with a limit of zero and no
 octets read, the spec's `targetTooLong` holds (every request-line has a target
 of at least one octet) and `targetTooLongB` is `false`. -/
-theorem targetTooLong_zero (lim : Limits) (ch : Choices) (h : StrictServer ch)
+theorem targetTooLong_zero (lim : Limits) (ch : Choices) {tctx : TargetContext} (h : StrictServer ch)
     (u : TransferCoding → Bool) (conn : ConnEnd) (hz : lim.maxTarget = 0) :
-    RequestErrorAt lim ch u [] conn .targetTooLong ∧ targetTooLongB lim ch [] = false := by
+    RequestErrorAt lim ch u tctx [] conn .targetTooLong ∧ targetTooLongB lim ch [] = false := by
   have hh : headOf ch true [] = .inStart [] := by
     simp [headOf, Choices.emptyLinesBefore, h.empties, dropEmptyLines, h.lf, scanHead, readLine,
       CRLF]
@@ -625,12 +563,12 @@ theorem not_inevitably_bareLF (ch : Choices) (h : StrictServer ch) (input : Byte
 /-- A first word over the method limit, on an unfinished request-line with no
 longer target: the method is too long in every request-line the octets can
 still become, and when no mandatory error applies there is such a request-line. -/
-theorem methodLongPartialB_ok (lim : Limits) (ch : Choices) (h : StrictServer ch)
+theorem methodLongPartialB_ok (lim : Limits) (ch : Choices) {tctx : TargetContext} (h : StrictServer ch)
     (u : TransferCoding → Bool) (input tail : Bytes) (conn : ConnEnd)
     (hs : headOf ch true input = .inStart tail)
     (hm : methodLongPartialB lim.maxMethod tail = true)
-    (hno : ¬ ∃ e, RequestErrorAt lim ch u input conn e ∧ ErrorOptional e = false) :
-    RequestErrorAt lim ch u input conn .methodTooLong := by
+    (hno : ¬ ∃ e, RequestErrorAt lim ch u tctx input conn e ∧ ErrorOptional e = false) :
+    RequestErrorAt lim ch u tctx input conn .methodTooLong := by
   simp only [RequestErrorAt]
   refine (wordsAll_iff ch h input (fun m _ => m.length > lim.maxMethod)).mpr ⟨?_, ?_⟩
   · apply Classical.byContradiction
@@ -858,9 +796,9 @@ theorem wsBool (start : Bytes) (lines : List Bytes) :
       (start ≠ [] ∧ ∃ raw ∈ lines, wsColonLine raw = true) := by
   simp
 
-theorem wsBeforeColonB_iff (lim : Limits) (ch : Choices) (h : StrictServer ch)
+theorem wsBeforeColonB_iff (lim : Limits) (ch : Choices) {tctx : TargetContext} (h : StrictServer ch)
     (u : TransferCoding → Bool) (input : Bytes) (conn : ConnEnd) :
-    wsBeforeColonB ch input = true ↔ RequestErrorAt lim ch u input conn .wsBeforeColon := by
+    wsBeforeColonB ch input = true ↔ RequestErrorAt lim ch u tctx input conn .wsBeforeColon := by
   simp only [RequestErrorAt]
   unfold wsBeforeColonB
   cases hh : headOf ch true input with
@@ -1059,50 +997,49 @@ def targetUserinfoB : Target → Bool
       | none => false
   | _ => false
 
-/-- The first error of a complete head, in the order of the table of choices,
-or the decoded request-line, fields and body kind. `tooLarge`: the header
-section is over the server's limits. -/
-def judgeHead (cfg : DecoderConfig) (tooLarge : Bool) (start : Bytes) (fls : List Bytes) :
-    Except RequestError (RequestLine × List Field × BodyKind) :=
-  let ch := cfg.choices
-  let lim := cfg.limits
-  -- errors with an exact status
-  if targetLongB lim.maxTarget start then .error .targetTooLong
-  else if !start.isEmpty && fls.any wsColonLine then .error .wsBeforeColon
-  else if !start.isEmpty && hasFoldB fls then .error .obsFold
-  else
-    match decodeHead start fls with
-    | none =>
-      if tooLarge then .error .headerTooLarge
-      else if (parseRequestLine start).isNone then .error .badRequestLine
-      else .error .malformed
-    | some (rl, fs) =>
-      let fr := framingF ch ⟨true, [], 0, fs⟩
-      if !hostOkB rl.version fs then .error .host
-      else if (match fr with | .error e => framingExact e | .ok _ => false) then
-        (match fr with | .error e => .error (.framing e) | .ok _ => .error .malformed)
-      -- the size limits
-      else if tooLarge then .error .headerTooLarge
-      else
-        match fr with
-        -- the other mandatory errors
-        | .error e => .error (.framing e)
-        | .ok kind =>
-          if (match rl.target with | .authority _ p => !connectPortValidB p | _ => false) then
-            .error .connectPort
-          else if (match rl.target with | .absolute u => !httpHostOkB u | _ => false) then
-            .error .httpEmptyHost
-          -- errors a server may answer, and this one does (RFC 9110 15.6.6, 4.2.4,
-          -- 15.5.14; RFC 9112 3, 6.1, 7.1, 7.2)
-          else if rl.version.major != 1 then .error .versionNotSupported
-          else if decide (rl.method.length > lim.maxMethod) then .error .methodTooLong
-          else if targetUserinfoB rl.target then .error .userinfo
-          else if chunkedHasParamsB fs then .error .chunkedParams
-          else if compressionHasParamsB fs then .error .compressionParams
-          else if (codingsOf kind).any (fun tc => !cfg.understood tc) then .error .unknownCoding
-          else if (match kind with | .length n => decide (n > ch.maxContent) | _ => false) then
-            .error .contentTooLarge
-          else .ok (rl, fs, kind)
+/-- The target is not authority-form (a CONNECT target names a tunnel, not a
+resource of this origin; RFC 9110 7.4, `MisdirectedAt`). -/
+def notAuthorityB : Target → Bool
+  | .authority _ _ => false
+  | _ => true
+
+/-- The connection is secured via a certificate valid for the request's origin
+(RFC 9110 4.2.2, 7.4). -/
+def certOkB (tctx : TargetContext) (rl : RequestLine) (fs : List Field) : Bool :=
+  tctx.secured &&
+    match hostInfoOf rl.target fs with
+    | some a => tctx.certificateValidFor a
+    | none => false
+
+/-- RFC 9110 7.4: "Unless the connection is from a trusted gateway, an origin
+server MUST reject a request if any scheme-specific requirements for the target
+URI are not met. In particular, a request for an "https" resource MUST be
+rejected unless it has been received over a connection that has been secured
+via a certificate valid for that target URI's origin". -/
+def misdirectedB (tctx : TargetContext) (rl : RequestLine) (fs : List Field) : Bool :=
+  !tctx.trustedGateway && notAuthorityB rl.target &&
+    ciEq (targetScheme tctx rl.target) (str "https") && !certOkB tctx rl fs
+
+theorem notAuthorityB_iff (t : Target) : notAuthorityB t = true ↔ ∀ h p, t ≠ .authority h p := by
+  cases t <;> simp [notAuthorityB]
+
+theorem certOkB_iff (tctx : TargetContext) (rl : RequestLine) (fs : List Field) :
+    certOkB tctx rl fs = true ↔
+      (tctx.secured = true ∧ ∃ a, hostInfoOf rl.target fs = some a ∧
+        tctx.certificateValidFor a = true) := by
+  unfold certOkB
+  cases hostInfoOf rl.target fs <;> simp
+
+theorem misdirectedB_iff (tctx : TargetContext) (rl : RequestLine) (fs : List Field) :
+    misdirectedB tctx rl fs = true ↔ MisdirectedAt tctx rl fs := by
+  unfold misdirectedB MisdirectedAt
+  rw [← notAuthorityB_iff, ← certOkB_iff]
+  simp only [Bool.and_eq_true, Bool.not_eq_true']
+  constructor
+  · rintro ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩
+    exact ⟨h1, h2, h3, by rw [h4]; simp⟩
+  · rintro ⟨h1, h2, h3, h4⟩
+    exact ⟨⟨⟨h1, h2⟩, h3⟩, by simpa using h4⟩
 
 /-! ## Delivery -/
 
@@ -1116,69 +1053,6 @@ def deliverRequest (rl : RequestLine) (fs : List Field) (kind : BodyKind) : Requ
     | .absolute _ => fs.filter (fun f => !ciEq f.name (str "Host"))
     | _ => fs
   ⟨rl.method, rl.target, rl.version, headers, [], codingsOf kind, [], hostInfoOf rl.target fs⟩
-
-/-- At most one content event: all the content in, if any. -/
-def contentEvents (c : Bytes) : List Event := if c.isEmpty then [] else [.content c]
-
-/-- The server's limits on a body. -/
-def bodyLimits (cfg : DecoderConfig) : BodyLimits :=
-  ⟨cfg.choices.maxContent, cfg.limits.maxTrailer, cfg.limits.maxFieldLine⟩
-
-/-- The body of a request after its head event, by kind (RFC 9112 6.3). -/
-def requestBody (cfg : DecoderConfig) (head : Event) (kind : BodyKind) (ah : Bytes) : Report :=
-  match kind with
-  | .length n =>
-    if n == 0 then ⟨[head], some (.next ah)⟩
-    else if n ≤ ah.length then
-      ⟨[head, .content (ah.take n), .endBody []], some (.next (ah.drop n))⟩
-    else ⟨head :: contentEvents ah, none⟩
-  | .chunked _ =>
-    match chunkedRun true (bodyLimits cfg) ah with
-    | .done c ts rest => ⟨head :: contentEvents c ++ [.endBody ts], some (.next rest)⟩
-    | .more c => ⟨head :: contentEvents c, none⟩
-    | .broken c e => ⟨head :: contentEvents c ++ [.brokenBody e], some .close⟩
-  | _ => ⟨[head], some (.next ah)⟩
-
-/-! ## The report on octets read with the connection open -/
-
-/-- The report on `p`, read from the first octet of a request, connection open. -/
-def requestOpen (cfg : DecoderConfig) (p : Bytes) : Report :=
-  let ch := cfg.choices
-  let tooLarge := headerTooLargeB cfg.limits ch p
-  let rejected (e : RequestError) : Report := ⟨[.rejectedHead e (methodRead ch p)], some .close⟩
-  match headOf ch true p with
-  | .complete start fls ah =>
-    match judgeHead cfg tooLarge start fls with
-    | .error e => rejected e
-    | .ok (rl, fs, kind) =>
-      requestBody cfg (.requestHead (deliverRequest rl fs kind) kind) kind ah
-  | unfinished =>
-    if targetTooLongB cfg.limits ch p then rejected .targetTooLong
-    else if tooLarge then
-      if wsBeforeColonB ch p then rejected .wsBeforeColon else rejected .headerTooLarge
-    else
-      match unfinished with
-      | .inStart tail =>
-        if methodLongPartialB cfg.limits.maxMethod tail then rejected .methodTooLong
-        else if secondWordLongB cfg.limits.maxTarget tail then rejected .badRequestLine
-        else if startLineOverB tail then rejected .badRequestLine
-        else ⟨[], none⟩
-      -- an LF with no CR before it: no further octets make this a head (RFC 9112 2.2)
-      | .bareLF => rejected .malformed
-      | _ => ⟨[], none⟩
-
-/-- The report when the stream ends after `p` and `requestOpen` was still
-waiting (RFC 9112 8): the request is incomplete. An error with an exact status
-that the octets already make certain is still answered with it. -/
-def requestEnd (cfg : DecoderConfig) (p : Bytes) : Report :=
-  let ch := cfg.choices
-  let open_ := requestOpen cfg p
-  match open_.events with
-  | [] =>
-    if targetTooLongB cfg.limits ch p then ⟨[.rejectedHead .targetTooLong (methodRead ch p)], some .close⟩
-    else if wsBeforeColonB ch p then ⟨[.rejectedHead .wsBeforeColon (methodRead ch p)], some .close⟩
-    else ⟨[], some .close⟩
-  | evs => ⟨evs, some .close⟩
 
 /-- What follows a message that ended before `more`: the octets after it. -/
 def afterAppend (more : Bytes) : After → After

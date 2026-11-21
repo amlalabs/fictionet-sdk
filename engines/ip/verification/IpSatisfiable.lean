@@ -21,7 +21,7 @@ upper request is busy.
 The corrected security rule requires both
 ESP header and plaintext framing; `shortEsp_rejected` excludes the old packet:
 
-* the protocol spec's `FictionetSpec.Ip.Interface.Obligations` for a codec
+* the protocol spec's `IpSpec.WireObligations` for a codec
   (`codec`): the IPv4, IPv6, ICMP and ICMPv6 receivers reject exactly for real
   errors, always for mandatory ones, and otherwise accept with the spec's
   meaning; every sender, fragmenter and IPsec header or plaintext encoder
@@ -331,7 +331,7 @@ def Ipv6Fragments (cfg : Ipv6Config) (mtu : Nat) (ident : BitVec 32) (orig : Byt
     (pkts : List Bytes) : Prop :=
   ∃ upperLen parts, Ipv6Split cfg upperLen orig parts ∧ Ipv6Fragmentation mtu ident parts pkts
 
-noncomputable def codec : Interface.Codec where
+noncomputable def codec : IpSpec.WireCodec where
   decode4 := decode4
   encode4 := pick Ipv4SendsAs
   decode6 := decode6
@@ -498,7 +498,7 @@ theorem receiveIcmp6 : Icmp6ReceiverContract decodeIcmp6 where
       unfold decodeIcmp6
       rw [dite_eq_right nr, hm]
 
-theorem codec_obligations : Interface.Obligations codec where
+theorem codec_obligations : IpSpec.WireObligations codec where
   receive4 := receive4
   send4 := ⟨fun _ _ h => pick_sound h, fun _ ⟨b, h⟩ => pick_complete ⟨b, h⟩⟩
   receive6 := receive6
@@ -665,15 +665,16 @@ noncomputable def secInstall (sas : List IpSpec.IpsecSa) (a : IpSpec.IpsecSa) :
 theorem receive_total (sas : List IpSpec.IpsecSa) (d : IpSpec.Delivery) :
     ∃ r : List IpSpec.IpsecSa × IpSpec.IpsecCleartext,
       IpSpec.IpsecReceive crypto sas d r.1 r.2 := by
-  by_cases h : ∃ a sequence nh payload, IpSpec.IpsecSelect sas d a ∧ a.Valid ∧
+  by_cases h : ∃ a sequence nh payload, FictionetSpec.Ip.Host.IpsecUnfragmented d ∧
+      IpSpec.IpsecSelect sas d a ∧ a.Valid ∧
       IpSpec.IpsecStructure d ∧ IpSpec.IpsecSequenceFits a d sequence ∧
       crypto.openPacket a sequence d = some (nh, payload) ∧
       (d.protocol = 51 → nh = byteAt d.payload 0 ∧
         payload = d.payload.drop ((byteAt d.payload 1 + 2) * 4))
-  · obtain ⟨a, sequence, nh, payload, selected, valid, structureOk, sequenceOk, verified,
+  · obtain ⟨a, sequence, nh, payload, whole, selected, valid, structureOk, sequenceOk, verified,
       contents⟩ := h
-    exact ⟨(_, _), .accept a sequence nh payload selected valid structureOk sequenceOk verified
-      contents⟩
+    exact ⟨(_, _), .accept a sequence nh payload whole selected valid structureOk sequenceOk
+      verified contents⟩
   · exact ⟨(sas, .discard), .discard h⟩
 
 noncomputable def secReceive (sas : List IpSpec.IpsecSa) (d : IpSpec.Delivery) :
@@ -890,7 +891,7 @@ theorem engine_obligations : IpSpec.Interface.Obligations engine where
 /-! ## Every obligation at once -/
 
 theorem ip_satisfiable :
-    Interface.Obligations codec ∧ IpSpec.Interface.Obligations engine ∧
+    IpSpec.WireObligations codec ∧ IpSpec.Interface.Obligations engine ∧
     ∀ cfg, cfg.Valid → IpSpec.RequiredRefinement cfg engine.step engine.view
       (engine.Reachable cfg) engine.takes engine.security.crypto engine.security.install
       engine.security.receive engine.security.send :=

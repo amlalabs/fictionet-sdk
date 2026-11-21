@@ -7,12 +7,14 @@ public section
 
 namespace JsonProtoSpec
 
+/- States no RFC rule: a derivation of ReadsOf found by the decision procedure. -/
 structure Match (phrase : Phrase) {Text Number : Type} (input : List (TokenOf Text Number)) where
   value : MeaningOf Text Number phrase
   rest : List (TokenOf Text Number)
   work : Nat
   reads : ReadsOf phrase input value rest work
 
+/- States no RFC rule: decides ReadsOf; the grammar is stated by ReadsOf. -/
 /-- Decide a grammar phrase with structurally decreasing fuel. Successful
 matches carry their grammar derivation and exact production count. -/
 def recognize : Nat → (phrase : Phrase) → (input : List (TokenOf Text Number)) → Option (Match phrase input)
@@ -82,6 +84,7 @@ theorem recognize_complete (read : @ReadsOf Text Number phrase input value rest 
         | done
         | grind [value_cannot_start_at_close]
 
+/- States no RFC rule: decides DocumentOf; the grammar is stated by DocumentOf. -/
 def readDocument (tokens : List (TokenOf Text Number)) : Option (ValueOf Text Number) := do
   let found ← recognize (2 * tokens.length) .value tokens
   if found.rest.isEmpty then some found.value else none

@@ -2,7 +2,8 @@ import Lake
 open Lake DSL
 
 require aeneas from (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean"))
-require wirePrelude from "../../../../codec/verification/prelude"
+require wirePrelude from "../../codec/verification/prelude"
+require addressesRoutesSpec from "../../core/verification/address-spec"
 
 package protoUdpSpec where
   packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
@@ -10,3 +11,17 @@ package protoUdpSpec where
 @[default_target] lean_lib UdpProtoSpec
 
 @[default_target] lean_lib UdpProtoWork
+
+@[default_target] lean_lib UdpHostSpec
+
+/-- Proofs about the wire rules by themselves: one meaning, accept or discard,
+the header reads back, what is sent is received. -/
+@[default_target] lean_lib UdpWireProofs
+
+/-- Proofs about the host rules by themselves: a host that meets them all,
+the do-nothing host that does not, never stuck, and delivery after a bind. -/
+@[default_target] lean_lib UdpHostProofs
+
+
+/-- UDP on IP: what UDP takes from below against the IP host rules of
+`rfc/ip`. -/

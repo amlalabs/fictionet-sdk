@@ -10,6 +10,7 @@ public import CryptoSpec.Ssh
 public import CryptoSpec.Montgomery
 public import CryptoSpec.KeyAgreement
 public import CryptoSpec.Ed25519
+public import CryptoSpec.Ed448
 public import CryptoSpec.Aes
 public import CryptoSpec.AesModes
 public import CryptoSpec.ChaChaPoly
@@ -35,7 +36,7 @@ parameter that meets its `Valid` predicate. Every primitive a protocol here
 names also has a reference definition, which an implementation must equal
 (`CryptoSpec.Obligations`): the FIPS 180-4 hashes, AES (FIPS 197), AES-GCM
 and AES-CCM, ChaCha20 and Poly1305, X25519 and X448, ECDH on the NIST
-curves, the RFC 7919 groups, Ed25519, RSASSA-PSS and RSASSA-PKCS1-v1_5, and
+curves, the RFC 7919 groups, Ed25519, Ed448, RSASSA-PSS and RSASSA-PKCS1-v1_5, and
 ECDSA on the NIST curves. The RFC and NIST examples, and Wycheproof vectors
 for RSA and ECDSA, are checked when the package builds
 (`CryptoSpec.Examples`, `CryptoSpec.SignatureExamples`). The five reference
@@ -152,12 +153,17 @@ points to those references, including malformed peer inputs.
 | RFC 8032 5.1.6 | signing: r, R = [r]B, k, S = (r + k s) mod L | `ed25519Prefix`, `ed25519Sign` |
 | RFC 8032 5.1.7 | verification: R, A decode and S < L, else invalid; k unreduced; [8][S]B = [8]R + [8][k]A', or [S]B = R + [k]A' (a choice) | `ed25519Verify`, `ed25519Verify_S_range`, `CryptoImpl.Obligations.ed25519_matches`, `CryptoImpl.Obligations.ed25519_rejects` |
 | RFC 8032 5.1.5 to 5.1.7 | Ed25519: 32-octet keys, 64-octet signatures, deterministic | `SignatureScheme.IsEd25519Shape`, `ed25519_shape` |
+| RFC 8032 5.2 | Ed448 parameters: p, d = -39081, L, B; H is SHAKE256(dom4(0, empty context) \|\| x, 114) | `ed448D`, `ed448L`, `ed448Base`, `ed448Dom` |
+| RFC 8032 5.2.2, 5.2.3 | point encoding in 57 octets; decoding fails for y ≥ p, for a non-square, and for x = 0 with x_0 = 1 | `ed448Encode`, `ed448Decode` |
+| RFC 8032 5.2.4 | projective coordinates and the complete addition formulas for a = 1 | `Ed448Point`, `ed448Add`, `ed448Mul`, `ed448Eq` |
+| RFC 8032 5.2.5, 5.2.6 | key generation (SHAKE256, prune, [s]B) and signing | `ed448Scalar`, `ed448PublicKey`, `ed448Prefix`, `ed448Sign`, `ed448` |
+| RFC 8032 5.2.7 | verification: two 57-octet halves, R and A decode and S < L, else invalid; k unreduced; [4][S]B = [4]R + [4][k]A', or [S]B = R + [k]A' (a choice) | `ed448Verify`, `ed448Verify_length`, `ed448Verify_S_range` |
 | RFC 8032 5.1.7; RFC 8017 8; FIPS 186-4 6 | a signature verifies under the signer's public key | `SignatureScheme.Valid` (acceptance only; rejection is pinned by `SignatureScheme.Matches` with each reference) |
 | RFC 8017 3.1, 3.2 | RSA keys: (n, e); (n, d) with n a product of at least two distinct odd primes, 3 ≤ e ≤ n - 1, 0 < d < n, e d ≡ 1 mod λ(n) | `RsaPublicKey`, `RsaPrivateKey`, `RsaPrivateKey.Valid`, `carmichael` |
 | RFC 8017 4.1, 5.2.1, 5.2.2 | I2OSP refuses x ≥ 256^xLen; RSASP1 and RSAVP1 refuse a representative outside [0, n-1]; s = m^d mod n, m = s^e mod n | `i2osp`, `rsasp1`, `rsavp1`, `expMod`, `expMod_eq` |
 | RFC 8017 B.2.1 | MGF1: "mask too long" past 2^32 hLen; Hash(seed \|\| C) for 4-octet counters, leading maskLen octets | `mgf1` |
 | RFC 8017 9.1.1 | EMSA-PSS-ENCODE: encoding error when emLen < hLen + sLen + 2; M' = 00 x 8 \|\| mHash \|\| salt; DB = PS \|\| 01 \|\| salt; maskedDB with the top 8 emLen - emBits bits cleared; EM = maskedDB \|\| H \|\| bc | `emsaPssEncode`, `clearLeftBits` |
-| RFC 8017 9.1.2 | EMSA-PSS-VERIFY: inconsistent unless emLen ≥ hLen + sLen + 2, last octet bc, top bits of maskedDB zero, DB = zeros \|\| 01 \|\| salt, and H = Hash(M') | `emsaPssVerify`, `leftBitsZero` |
+| RFC 8017 9.1.2 | EMSA-PSS-VERIFY with the options Hash and MGF1's hash apart: inconsistent unless emLen ≥ hLen + sLen + 2, last octet bc, top bits of maskedDB zero, DB = zeros \|\| 01 \|\| salt, and H = Hash(M') | `emsaPssVerify`, `leftBitsZero` |
 | RFC 8017 8.1.1, 8.1.2 | RSASSA-PSS sign and verify: S of k octets, else invalid; RSAVP1 and I2OSP(m, emLen) errors are invalid; emBits = modBits - 1 | `rsaPssSign`, `rsaPssVerify`, `rsaPssVerify_length`, `rsaPssVerify_range` |
 | RFC 8017 9.2 | EMSA-PKCS1-v1_5: T = DER DigestInfo (note 1); too short when emLen < tLen + 11; EM = 00 \|\| 01 \|\| PS(ff) \|\| 00 \|\| T; the BER verifier of note 2 is not offered | `SignatureHash.digestInfoPrefix`, `emsaPkcs1Encode` |
 | RFC 8017 8.2.1, 8.2.2 | RSASSA-PKCS1-v1_5 sign and verify: S of k octets; valid exactly when I2OSP(s^e mod n, k) = EM' | `rsaPkcs1Sign`, `rsaPkcs1Verify`, `rsaPkcs1Verify_length`, `rsaPkcs1Verify_range`, `rsaPkcs1Verify_true` |

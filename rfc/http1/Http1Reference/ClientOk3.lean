@@ -9,12 +9,11 @@ A user agent replaces each obs-fold with one or more SP (RFC 9112 5.2), so the
 field values of two decodings of one head differ only in the length of runs of
 SP. This file states that relation (`SpEq`, `FoldAgree`) and derives from it
 that `framingF` gives the same error, or the same kind up to the coding
-parameters (`framingF_agree`), for `respFraming_agree` of `ClientOk.lean`.
+parameters (`framingF_agree`).
 -/
 
 namespace Http1Spec.Ref
 
-open Interface
 
 set_option autoImplicit false
 

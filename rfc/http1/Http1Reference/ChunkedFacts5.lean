@@ -334,16 +334,6 @@ theorem framed_parts {ch : Choices} {parts : List Bytes} {chunks : List Chunk}
     have := framed_cons hc ih
     simpa [concat, List.append_assoc] using this
 
-theorem ccp_parts {ch : Choices} {parts : List Bytes} {chunks : List Chunk}
-    (hp : Each2 (RecvChunk ch) parts chunks) {r d : Bytes}
-    (hc : Interface.ChunkContentPrefix ch r d) :
-    Interface.ChunkContentPrefix ch (concat parts ++ r) (concat (chunks.map (·.data)) ++ d) := by
-  induction hp with
-  | nil => simpa [concat] using hc
-  | cons hck _ ih =>
-    have := Interface.ChunkContentPrefix.chunk hck ih
-    simpa [concat, List.append_assoc] using this
-
 /-- The octets of the trailer section counted against the limit, as the spec
 gives them from the octets after the last-chunk line. -/
 def PartOf (ch : Choices) (trailer part : Bytes) : Prop :=

@@ -5,7 +5,7 @@ require aeneas from (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS
 require coreProofs from "../../../core/verification"
 require codecProofs from "../../../codec/verification"
 require protoTcp from "../../../protocols/tcp/verification"
-require protoTcpSpec from "../../../rfc/tcp"
+require protoTcpSpec from "../../../protocols/tcp/verification/spec"
 require entropySpec from "../../../core/verification/entropy-spec"
 require addressesRoutesSpec from "../../../core/verification/address-spec"
 require sharedRttSpec from "../../../core/verification/rtt-spec"
@@ -14,14 +14,8 @@ require byteStreamSpec from "../../../core/verification/byte-stream-spec"
 package tcpSpec where
   packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
 
--- The engine spec: its choices, limits and interface over the protocol spec.
 @[default_target] lean_lib TcpEngineSpec where
-  roots := #[`TcpEngineSpec]
-
--- Proofs about the engine machine the spec used to restate. That machine is
--- deleted (one copy of the rules, 2026-11-20); these no longer build.
-@[default_target] lean_lib TcpEngineSpecProofs where
-  roots := #[`TcpEngineSpec.Agreement, `TcpEngineSpec.Capacity,
+  roots := #[`TcpEngineSpec, `TcpEngineSpec.Agreement, `TcpEngineSpec.Capacity,
     `TcpEngineSpec.Refinement, `TcpEngineSpec.Interfaces, `TcpEngineSpec.ReceiveMemory,
     `TcpEngineSpec.Progress, `TcpEngineSpec.Clock, `TcpEngineSpec.Extension,
     `TcpEngineSpec.ByteStream, `TcpEngineSpec.OwnedReceive, `TcpEngineSpec.Timers,

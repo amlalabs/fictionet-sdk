@@ -9,8 +9,8 @@ can allow it.
 names each departure a model of a real responder may allow, and
 `ObservedResponseTo allowed` is `ResponseTo` with exactly the clauses those
 relaxations weaken. With no relaxation it is `ResponseTo`
-(`observedResponseTo_nil`). The protocol spec, the engine spec and the
-engine never import it. `specs/tracecheck/DnsTrace/Observed.lean` checks
+(`observedResponseTo_nil`). The protocol spec never imports it.
+`specs/tracecheck/DnsTrace/Observed.lean` checks
 the captured replies against it: each reply below that has a relaxation
 keeps its RFC rejection theorem and is accepted with exactly its named
 relaxation. Entries marked "no relaxation" are recorded only.

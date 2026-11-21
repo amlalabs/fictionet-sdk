@@ -4,7 +4,7 @@ import DnsProtoSpec
 Logical traversal costs for DNS decoding. These count wire-label visits,
 compression-table probes and section turns, rather than Lean evaluation or
 machine instructions. In particular `Table` is an extensional map here;
-this model requires indexed lookup, as in Rust's 16384-slot suffix table.
+this model charges one probe per lookup, as an indexed table gives.
 It does not assert that evaluating `List.lookup` takes constant time.
 
 The measures follow the same branches and recursive calls as the decoder,

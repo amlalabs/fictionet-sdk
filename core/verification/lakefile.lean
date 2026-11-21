@@ -4,7 +4,7 @@ open Lake DSL
 require aeneas from (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean"))
 require entropySpec from "entropy-spec"
 require timersSpec from "timers-spec"
-require domainNamesSpec from "../../specs/domain-names"
+require domainNamesSpec from "../../rfc/domain-names"
 require serialArithmeticSpec from "serial-spec"
 require sharedRttSpec from "rtt-spec"
 require byteStreamSpec from "byte-stream-spec"

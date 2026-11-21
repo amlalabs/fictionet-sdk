@@ -1,7 +1,6 @@
 module
 
 public import HuffmanProtoSpec
-public import Admission
 
 @[expose] public section
 
@@ -11,7 +10,6 @@ public import Admission
 ## MUST and MUST NOT coverage
 State and processing rules, including the RFC checks, live in
 `HpackDecodeSpec`; the table below names them.
-module `Http2EngineSpec.Hpack`; their `Hpack` names are preserved below.
 
 | RFC section | Requirement | Definition |
 | --- | --- | --- |
@@ -33,11 +31,9 @@ module `Http2EngineSpec.Hpack`; their `Hpack` names are preserved below.
 | 7541 §6.2.3 | Preserve the never-indexed representation when forwarding. | `Decoded.neverIndexed`, `EncoderAllowed` |
 | 7541 §7.1.3 | A field received as never-indexed is always re-encoded as never-indexed; an intermediary never changes that representation. | `EncoderAllowed` |
 | 7541 §6.3 | An update stays within the protocol limit; exceeding it is a decoding error. | `step`, `DecoderAllowed` |
-| 9113 §4.3 | Report a field block decoding error; the framing layer maps it to connection COMPRESSION_ERROR. | `Outcome.decodingError`, `DecoderAllowed`; framing `fieldSectionViolations` |
-| 9113 §4.3.1 | After an acknowledged reduction, start the next block with a conforming size update; reject omission with COMPRESSION_ERROR. | `Ctx.setLimit`, `PendingMet`, `DecoderAllowed`, `EncoderAllowed` |
 
-This file states RFC 7541 in Lean, written from the RFC text alone. It does not
-import any translation of Fictionet code. It says:
+This file states RFC 7541 in Lean, written from the RFC text alone. It imports no
+implementation. It says:
 
 * which octet strings are header blocks, and what each one decodes to
   (the header list, and the dynamic table after it);
@@ -62,10 +58,6 @@ allowed choices rather than one answer.
 * §7.1.3 and §6.2.3 the never-indexed forwarding rule; §7.4 limits.
 * Appendix A, the static table (61 entries). Appendix B, the Huffman code, is
   imported from the Huffman spec (`Fictionet.Spec.Huffman.codeTable`).
-* RFC 9113 §4.3 and §4.3.1, the two HTTP/2 rules that complete §4.2 for the
-  decoder: a decoding error is COMPRESSION_ERROR, and a field block after an
-  acknowledged reduction of the maximum must start with a conformant size
-  update.
 
 ## Left out, with reasons
 
@@ -76,14 +68,22 @@ allowed choices rather than one answer.
   value validity (lowercase names, no CR/LF): these are HTTP/2 rules
   (RFC 9113 §6.5.2, §8.2). HPACK treats names and values as opaque octets
   (§1.3), so this spec accepts any octets, including empty names.
-Appendix C worked examples are checked in `HpackDecodeSpec` and, on the
-translated decoder, in `HpackRefines.Witnesses`.
+Appendix C worked examples are checked in `HpackDecodeSpec`.
 
 ## One error
 
 RFC 7541 has exactly one error class, the "decoding error" (§2.3.3, §5.1,
-§5.2, §6.1, §6.3). HTTP/2 maps it to a connection error of type
-COMPRESSION_ERROR (RFC 9113 §4.3).
+§5.2, §6.1, §6.3).
+
+## What the protocol using HPACK adds
+
+RFC 7541 leaves two things to the protocol that uses it: the maximum table
+size it allows (§4.2, §6.3; `Ctx.limit`, changed by `Ctx.setLimit`) and what
+a decoding error does to the connection. It also gives the decoder no rule
+for a block that breaks the encoder's §4.2 rules (a size update after a
+field, or a missing one after a reduction). Those rules belong to the
+protocol; for HTTP/2 they are RFC 9113 §4.3 and §4.3.1, stated in
+`rfc/http2`.
 -/
 
 namespace Hpack
@@ -96,6 +96,17 @@ abbrev ascii := Fictionet.Spec.Huffman.ascii
 
 /-! ## §1.3 Header fields -/
 
+/- RFC 7541 §1.3, verbatim:
+
+   Header Field:  A name-value pair.  Both the name and value are
+      treated as opaque sequences of octets.
+
+   Header List:  A header list is an ordered collection of header fields
+      that are encoded jointly and can contain duplicate header fields.
+      A complete list of header fields contained in an HTTP/2 header
+      block is a header list.
+-/
+
 /-- A header field: a name-value pair, both opaque octet sequences (§1.3). -/
 structure Field where
   name : Bytes
@@ -103,6 +114,93 @@ structure Field where
   deriving DecidableEq, Repr
 
 /-! ## Appendix A: the static table -/
+
+/- RFC 7541 §2.3.1, verbatim:
+
+   The static table consists of a predefined static list of header
+   fields.  Its entries are defined in Appendix A.
+-/
+/- RFC 7541 Appendix A, verbatim:
+
+   The static table (see Section 2.3.1) consists in a predefined and
+   unchangeable list of header fields.
+
+   The static table was created from the most frequent header fields
+   used by popular web sites, with the addition of HTTP/2-specific
+   pseudo-header fields (see Section 8.1.2.1 of [HTTP2]).  For header
+   fields with a few frequent values, an entry was added for each of
+   these frequent values.  For other header fields, an entry was added
+   with an empty value.
+
+   Table 1 lists the predefined header fields that make up the static
+   table and gives the index of each entry.
+
+          +-------+-----------------------------+---------------+
+          | Index | Header Name                 | Header Value  |
+          +-------+-----------------------------+---------------+
+          | 1     | :authority                  |               |
+          | 2     | :method                     | GET           |
+          | 3     | :method                     | POST          |
+          | 4     | :path                       | /             |
+          | 5     | :path                       | /index.html   |
+          | 6     | :scheme                     | http          |
+          | 7     | :scheme                     | https         |
+          | 8     | :status                     | 200           |
+          | 9     | :status                     | 204           |
+          | 10    | :status                     | 206           |
+          | 11    | :status                     | 304           |
+          | 12    | :status                     | 400           |
+          | 13    | :status                     | 404           |
+          | 14    | :status                     | 500           |
+          | 15    | accept-charset              |               |
+          | 16    | accept-encoding             | gzip, deflate |
+          | 17    | accept-language             |               |
+          | 18    | accept-ranges               |               |
+          | 19    | accept                      |               |
+          | 20    | access-control-allow-origin |               |
+          | 21    | age                         |               |
+          | 22    | allow                       |               |
+          | 23    | authorization               |               |
+          | 24    | cache-control               |               |
+          | 25    | content-disposition         |               |
+          | 26    | content-encoding            |               |
+          | 27    | content-language            |               |
+          | 28    | content-length              |               |
+          | 29    | content-location            |               |
+          | 30    | content-range               |               |
+          | 31    | content-type                |               |
+          | 32    | cookie                      |               |
+          | 33    | date                        |               |
+          | 34    | etag                        |               |
+          | 35    | expect                      |               |
+          | 36    | expires                     |               |
+          | 37    | from                        |               |
+          | 38    | host                        |               |
+          | 39    | if-match                    |               |
+          | 40    | if-modified-since           |               |
+          | 41    | if-none-match               |               |
+          | 42    | if-range                    |               |
+          | 43    | if-unmodified-since         |               |
+          | 44    | last-modified               |               |
+          | 45    | link                        |               |
+          | 46    | location                    |               |
+          | 47    | max-forwards                |               |
+          | 48    | proxy-authenticate          |               |
+          | 49    | proxy-authorization         |               |
+          | 50    | range                       |               |
+          | 51    | referer                     |               |
+          | 52    | refresh                     |               |
+          | 53    | retry-after                 |               |
+          | 54    | server                      |               |
+          | 55    | set-cookie                  |               |
+          | 56    | strict-transport-security   |               |
+          | 57    | transfer-encoding           |               |
+          | 58    | user-agent                  |               |
+          | 59    | vary                        |               |
+          | 60    | via                         |               |
+          | 61    | www-authenticate            |               |
+          +-------+-----------------------------+---------------+
+-/
 
 /-- The static table, Appendix A, Table 1. Entry `i` (1-based) is
 `staticTable[i-1]`. Entries with an empty value in the RFC have value `[]`. -/
@@ -173,12 +271,26 @@ theorem staticTable_length : staticTable.length = 61 := rfl
 
 /-! ## §4.1 Entry and table size -/
 
+/- RFC 7541 §4.1, verbatim:
+
+   The size of an entry is the sum of its name's length in octets (as
+   defined in Section 5.2), its value's length in octets, and 32.
+
+   The size of an entry is calculated using the length of its name and
+   value without any Huffman encoding applied.
+-/
+
 /-- §4.1: the size of an entry is its name's length plus its value's length in
 octets, plus 32, measured without Huffman encoding. -/
 def entrySize (f : Field) : Nat := f.name.length + f.value.length + 32
 
+/- RFC 7541 §4.1, verbatim:
+
+   The size of the dynamic table is the sum of the size of its entries.
+-/
+
 /-- §4.1: the size of the dynamic table is the sum of its entries' sizes. -/
-def tableSize (t : List Field) : Nat := Admission.charge entrySize t
+def tableSize (t : List Field) : Nat := (t.map entrySize).sum
 
 /-! ## §5.1 Integer representation
 
@@ -194,6 +306,92 @@ abbrev contValue := PrefixInt.contValue
 significant bit set on every octet except the last, clear on the last. This
 is the prefix-int continuation list (`PrefixInt.isContList`). -/
 abbrev ContShape (bs : Bytes) : Prop := PrefixInt.isContList bs = true
+
+/- RFC 7541 §5.1, verbatim:
+
+   Integers are used to represent name indexes, header field indexes, or
+   string lengths.  An integer representation can start anywhere within
+   an octet.  To allow for optimized processing, an integer
+   representation always finishes at the end of an octet.
+
+   An integer is represented in two parts: a prefix that fills the
+   current octet and an optional list of octets that are used if the
+   integer value does not fit within the prefix.  The number of bits of
+   the prefix (called N) is a parameter of the integer representation.
+
+   If the integer value is small enough, i.e., strictly less than 2^N-1,
+   it is encoded within the N-bit prefix.
+
+     0   1   2   3   4   5   6   7
+   +---+---+---+---+---+---+---+---+
+   | ? | ? | ? |       Value       |
+   +---+---+---+-------------------+
+
+    Figure 2: Integer Value Encoded within the Prefix (Shown for N = 5)
+
+   Otherwise, all the bits of the prefix are set to 1, and the value,
+   decreased by 2^N-1, is encoded using a list of one or more octets.
+   The most significant bit of each octet is used as a continuation
+   flag: its value is set to 1 except for the last octet in the list.
+   The remaining bits of the octets are used to encode the decreased
+   value.
+
+     0   1   2   3   4   5   6   7
+   +---+---+---+---+---+---+---+---+
+   | ? | ? | ? | 1   1   1   1   1 |
+   +---+---+---+-------------------+
+   | 1 |    Value-(2^N-1) LSB      |
+   +---+---------------------------+
+                  ...
+   +---+---------------------------+
+   | 0 |    Value-(2^N-1) MSB      |
+   +---+---------------------------+
+
+    Figure 3: Integer Value Encoded after the Prefix (Shown for N = 5)
+
+   Decoding the integer value from the list of octets starts by
+   reversing the order of the octets in the list.  Then, for each octet,
+   its most significant bit is removed.  The remaining bits of the
+   octets are concatenated, and the resulting value is increased by
+   2^N-1 to obtain the integer value.
+
+   The prefix size, N, is always between 1 and 8 bits.  An integer
+   starting at an octet boundary will have an 8-bit prefix.
+
+   Pseudocode to represent an integer I is as follows:
+
+   if I < 2^N - 1, encode I on N bits
+   else
+       encode (2^N - 1) on N bits
+       I = I - (2^N - 1)
+       while I >= 128
+            encode (I % 128 + 128) on 8 bits
+            I = I / 128
+       encode I on 8 bits
+   Pseudocode to decode an integer I is as follows:
+
+   decode I from the next N bits
+   if I < 2^N - 1, return I
+   else
+       M = 0
+       repeat
+           B = next octet
+           I = I + (B & 127) * 2^M
+           M = M + 7
+       while B & 128 == 128
+       return I
+
+   Examples illustrating the encoding of integers are available in
+   Appendix C.1.
+
+   This integer representation allows for values of indefinite size.  It
+   is also possible for an encoder to send a large number of zero
+   values, which can waste octets and could be used to overflow integer
+   values.  Integer encodings that exceed implementation limits -- in
+   value or octet length -- MUST be treated as decoding errors.
+   Different limits can be set for each of the different uses of
+   integers, based on implementation constraints.
+-/
 
 /-- §5.1: `bs` is a representation of the integer `v` with an `n`-bit prefix
 (`1 ≤ n ≤ 8`), where the high `8 - n` bits of the first octet are `hi`: an
@@ -252,6 +450,24 @@ The encoder side accepts every encoding; the decoder side applies its
 implementation limits. -/
 abbrev IntPolicy := IntUse → (value : Nat) → (octets : Nat) → Prop
 
+/- RFC 7541 §5.1, verbatim:
+
+   This integer representation allows for values of indefinite size.  It
+   is also possible for an encoder to send a large number of zero
+   values, which can waste octets and could be used to overflow integer
+   values.  Integer encodings that exceed implementation limits -- in
+   value or octet length -- MUST be treated as decoding errors.
+   Different limits can be set for each of the different uses of
+   integers, based on implementation constraints.
+-/
+/- RFC 7541 §7.4, verbatim:
+
+   An implementation has to set a limit for the values it accepts for
+   integers, as well as for the encoded length (see Section 5.1).  In
+   the same way, it has to set a limit to the length it accepts for
+   string literals (see Section 5.2).
+-/
+
 /-- A decoder's implementation limits (§5.1, §7.4): for each use, the largest
 value and the largest number of octets (prefix octet included) it accepts. -/
 structure Limits where
@@ -272,12 +488,66 @@ def IntIn (P : IntPolicy) (u : IntUse) (n hi v : Nat) (bs : Bytes) : Prop :=
 
 /-! ## Appendix B: the Huffman code -/
 
+/- RFC 7541 §5.2, verbatim:
+
+   String literals that use Huffman encoding are encoded with the
+   Huffman code defined in Appendix B (see examples for requests in
+   Appendix C.4 and for responses in Appendix C.6).  The encoded data is
+   the bitwise concatenation of the codes corresponding to each octet of
+   the string literal.
+
+   As the Huffman-encoded data doesn't always end at an octet boundary,
+   some padding is inserted after it, up to the next octet boundary.  To
+   prevent this padding from being misinterpreted as part of the string
+   literal, the most significant bits of the code corresponding to the
+   EOS (end-of-string) symbol are used.
+
+   Upon decoding, an incomplete code at the end of the encoded data is
+   to be considered as padding and discarded.  A padding strictly longer
+   than 7 bits MUST be treated as a decoding error.  A padding not
+   corresponding to the most significant bits of the code for the EOS
+   symbol MUST be treated as a decoding error.  A Huffman-encoded string
+   literal containing the EOS symbol MUST be treated as a decoding
+   error.
+-/
+
 /-- §5.2: the Huffman-encoded data `data` decodes to the octets `s`: the codes
 of `s` (Appendix B) followed by at most 7 bits of padding that are a prefix of
 the EOS code. The Huffman spec owns the code and this relation. -/
 abbrev HuffDecodes := Fictionet.Spec.Huffman.HuffmanDecodesTo
 
 /-! ## §5.2 String literals -/
+
+/- RFC 7541 §5.2, verbatim:
+
+   Header field names and header field values can be represented as
+   string literals.  A string literal is encoded as a sequence of
+   octets, either by directly encoding the string literal's octets or by
+   using a Huffman code (see [HUFFMAN]).
+
+     0   1   2   3   4   5   6   7
+   +---+---+---+---+---+---+---+---+
+   | H |    String Length (7+)     |
+   +---+---------------------------+
+   |  String Data (Length octets)  |
+   +-------------------------------+
+
+                  Figure 4: String Literal Representation
+
+   A string literal representation contains the following fields:
+
+   H: A one-bit flag, H, indicating whether or not the octets of the
+      string are Huffman encoded.
+
+   String Length:  The number of octets used to encode the string
+      literal, encoded as an integer with a 7-bit prefix (see
+      Section 5.1).
+
+   String Data:  The encoded data of the string literal.  If H is '0',
+      then the encoded data is the raw octets of the string literal.  If
+      H is '1', then the encoded data is the Huffman encoding of the
+      string literal.
+-/
 
 /-- §5.2: `bs` is a string literal representing the octets `s`: the `H` flag,
 the string length as an integer with a 7-bit prefix, then exactly that many
@@ -292,6 +562,25 @@ def StrWire (P : IntPolicy) (s bs : Bytes) : Prop :=
 
 /-! ## §2.4, §6 Representations -/
 
+/- RFC 7541 §2.4, verbatim:
+
+   Three different literal representations are defined:
+
+   o  A literal representation that adds the header field as a new entry
+      at the beginning of the dynamic table (see Section 6.2.1).
+
+   o  A literal representation that does not add the header field to the
+      dynamic table (see Section 6.2.2).
+
+   o  A literal representation that does not add the header field to the
+      dynamic table, with the additional stipulation that this header
+      field always use a literal representation, in particular when re-
+      encoded by an intermediary (see Section 6.2.3).  This
+      representation is intended for protecting header field values that
+      are not to be put at risk by compressing them (see Section 7.1.3
+      for more details).
+-/
+
 /-- The three literal forms (§2.4, §6.2). -/
 inductive LitKind where
   /-- §6.2.1: appended to the header list and inserted into the dynamic
@@ -304,6 +593,22 @@ inductive LitKind where
   representation when re-encoded. Pattern `0001`, 4-bit index prefix. -/
   | neverIndexed
   deriving DecidableEq, Repr
+
+/- RFC 7541 §6.2.1, verbatim:
+
+   A literal header field with incremental indexing representation
+   starts with the '01' 2-bit pattern.
+-/
+/- RFC 7541 §6.2.2, verbatim:
+
+   A literal header field without indexing representation starts with
+   the '0000' 4-bit pattern.
+-/
+/- RFC 7541 §6.2.3, verbatim:
+
+   A literal header field never-indexed representation starts with the
+   '0001' 4-bit pattern.
+-/
 
 /-- The prefix size of a literal form's name index (§6.2.1, §6.2.2,
 §6.2.3). -/
@@ -325,6 +630,25 @@ inductive NameSrc where
   | literal (name : Bytes)
   deriving DecidableEq, Repr
 
+/- RFC 7541 §2.4, verbatim:
+
+   An encoded header field can be represented either as an index or as a
+   literal.
+-/
+/- RFC 7541 §6.1, verbatim:
+
+                      Figure 5: Indexed Header Field
+   An indexed header field starts with the '1' 1-bit pattern, followed
+   by the index of the matching header field, represented as an integer
+   with a 7-bit prefix (see Section 5.1).
+-/
+/- RFC 7541 §6.3, verbatim:
+
+   A dynamic table size update starts with the '001' 3-bit pattern,
+   followed by the new maximum size, represented as an integer with a
+   5-bit prefix (see Section 5.1).
+-/
+
 /-- One instruction of a header block: a header field representation (§6.1,
 §6.2) or a dynamic table size update (§6.3). String fields hold the decoded
 octets; the wire relation below says which encodings stand for them. -/
@@ -338,14 +662,212 @@ def Rep.isSizeUpdate : Rep → Bool
   | .sizeUpdate _ => true
   | _ => false
 
+/- RFC 7541 §6.1, verbatim:
+
+   The index value of 0 is not used.  It MUST be treated as a decoding
+   error if found in an indexed header field representation.
+-/
+
+/- RFC 7541 §6.1, verbatim:
+
+   An indexed header field representation identifies an entry in either
+   the static table or the dynamic table (see Section 2.3).
+
+   An indexed header field representation causes a header field to be
+   added to the decoded header list, as described in Section 3.2.
+
+     0   1   2   3   4   5   6   7
+   +---+---+---+---+---+---+---+---+
+   | 1 |        Index (7+)         |
+   +---+---------------------------+
+
+                      Figure 5: Indexed Header Field
+   An indexed header field starts with the '1' 1-bit pattern, followed
+   by the index of the matching header field, represented as an integer
+   with a 7-bit prefix (see Section 5.1).
+
+   The index value of 0 is not used.  It MUST be treated as a decoding
+   error if found in an indexed header field representation.
+-/
+/- RFC 7541 §6.2.1, verbatim:
+
+   A literal header field with incremental indexing representation
+   results in appending a header field to the decoded header list and
+   inserting it as a new entry into the dynamic table.
+
+     0   1   2   3   4   5   6   7
+   +---+---+---+---+---+---+---+---+
+   | 0 | 1 |      Index (6+)       |
+   +---+---+-----------------------+
+   | H |     Value Length (7+)     |
+   +---+---------------------------+
+   | Value String (Length octets)  |
+   +-------------------------------+
+
+    Figure 6: Literal Header Field with Incremental Indexing -- Indexed
+                                   Name
+     0   1   2   3   4   5   6   7
+   +---+---+---+---+---+---+---+---+
+   | 0 | 1 |           0           |
+   +---+---+-----------------------+
+   | H |     Name Length (7+)      |
+   +---+---------------------------+
+   |  Name String (Length octets)  |
+   +---+---------------------------+
+   | H |     Value Length (7+)     |
+   +---+---------------------------+
+   | Value String (Length octets)  |
+   +-------------------------------+
+
+   Figure 7: Literal Header Field with Incremental Indexing -- New Name
+
+   A literal header field with incremental indexing representation
+   starts with the '01' 2-bit pattern.
+
+   If the header field name matches the header field name of an entry
+   stored in the static table or the dynamic table, the header field
+   name can be represented using the index of that entry.  In this case,
+   the index of the entry is represented as an integer with a 6-bit
+   prefix (see Section 5.1).  This value is always non-zero.
+
+   Otherwise, the header field name is represented as a string literal
+   (see Section 5.2).  A value 0 is used in place of the 6-bit index,
+   followed by the header field name.
+
+   Either form of header field name representation is followed by the
+   header field value represented as a string literal (see Section 5.2).
+-/
+/- RFC 7541 §6.2.2, verbatim:
+
+   A literal header field without indexing representation results in
+   appending a header field to the decoded header list without altering
+   the dynamic table.
+
+     0   1   2   3   4   5   6   7
+   +---+---+---+---+---+---+---+---+
+   | 0 | 0 | 0 | 0 |  Index (4+)   |
+   +---+---+-----------------------+
+   | H |     Value Length (7+)     |
+   +---+---------------------------+
+   | Value String (Length octets)  |
+   +-------------------------------+
+
+      Figure 8: Literal Header Field without Indexing -- Indexed Name
+     0   1   2   3   4   5   6   7
+   +---+---+---+---+---+---+---+---+
+   | 0 | 0 | 0 | 0 |       0       |
+   +---+---+-----------------------+
+   | H |     Name Length (7+)      |
+   +---+---------------------------+
+   |  Name String (Length octets)  |
+   +---+---------------------------+
+   | H |     Value Length (7+)     |
+   +---+---------------------------+
+   | Value String (Length octets)  |
+   +-------------------------------+
+
+        Figure 9: Literal Header Field without Indexing -- New Name
+
+   A literal header field without indexing representation starts with
+   the '0000' 4-bit pattern.
+
+   If the header field name matches the header field name of an entry
+   stored in the static table or the dynamic table, the header field
+   name can be represented using the index of that entry.  In this case,
+   the index of the entry is represented as an integer with a 4-bit
+   prefix (see Section 5.1).  This value is always non-zero.
+
+   Otherwise, the header field name is represented as a string literal
+   (see Section 5.2).  A value 0 is used in place of the 4-bit index,
+   followed by the header field name.
+
+   Either form of header field name representation is followed by the
+   header field value represented as a string literal (see Section 5.2).
+-/
+/- RFC 7541 §6.2.3, verbatim:
+
+   A literal header field never-indexed representation results in
+   appending a header field to the decoded header list without altering
+   the dynamic table.  Intermediaries MUST use the same representation
+   for encoding this header field.
+
+     0   1   2   3   4   5   6   7
+   +---+---+---+---+---+---+---+---+
+   | 0 | 0 | 0 | 1 |  Index (4+)   |
+   +---+---+-----------------------+
+   | H |     Value Length (7+)     |
+   +---+---------------------------+
+   | Value String (Length octets)  |
+   +-------------------------------+
+
+       Figure 10: Literal Header Field Never Indexed -- Indexed Name
+     0   1   2   3   4   5   6   7
+   +---+---+---+---+---+---+---+---+
+   | 0 | 0 | 0 | 1 |       0       |
+   +---+---+-----------------------+
+   | H |     Name Length (7+)      |
+   +---+---------------------------+
+   |  Name String (Length octets)  |
+   +---+---------------------------+
+   | H |     Value Length (7+)     |
+   +---+---------------------------+
+   | Value String (Length octets)  |
+   +-------------------------------+
+
+         Figure 11: Literal Header Field Never Indexed -- New Name
+
+   A literal header field never-indexed representation starts with the
+   '0001' 4-bit pattern.
+
+   When a header field is represented as a literal header field never
+   indexed, it MUST always be encoded with this specific literal
+   representation.  In particular, when a peer sends a header field that
+   it received represented as a literal header field never indexed, it
+   MUST use the same representation to forward this header field.
+
+   This representation is intended for protecting header field values
+   that are not to be put at risk by compressing them (see Section 7.1
+   for more details).
+
+   The encoding of the representation is identical to the literal header
+   field without indexing (see Section 6.2.2).
+-/
+/- RFC 7541 §6.3, verbatim:
+
+   A dynamic table size update signals a change to the size of the
+   dynamic table.
+
+     0   1   2   3   4   5   6   7
+   +---+---+---+---+---+---+---+---+
+   | 0 | 0 | 1 |   Max size (5+)   |
+   +---+---------------------------+
+
+               Figure 12: Maximum Dynamic Table Size Change
+
+   A dynamic table size update starts with the '001' 3-bit pattern,
+   followed by the new maximum size, represented as an integer with a
+   5-bit prefix (see Section 5.1).
+
+   The new maximum size MUST be lower than or equal to the limit
+   determined by the protocol using HPACK.  A value that exceeds this
+   limit MUST be treated as a decoding error.  In HTTP/2, this limit is
+   the last value of the SETTINGS_HEADER_TABLE_SIZE parameter (see
+   Section 6.5.2 of [HTTP2]) received from the decoder and acknowledged
+   by the encoder (see Section 6.5.3 of [HTTP2]).
+
+   Reducing the maximum size of the dynamic table can cause entries to
+   be evicted (see Section 4.3).
+-/
+
 /-- §6: the octets `bs` are one encoding of the instruction `r`.
 
 * §6.1 indexed: pattern `1`, the index with a 7-bit prefix. The index 0 "MUST
   be treated as a decoding error"; no encoding stands for `indexed 0`.
 * §6.2.1-6.2.3 literal with an indexed name: the pattern, the name index
   (always non-zero) with a 6- or 4-bit prefix, then the value string.
-* §6.2.1-6.2.3 literal with a new name: the pattern, 0 in the index prefix,
-  then the name string, then the value string.
+* §6.2.1-6.2.3 literal with a new name: the pattern, the value 0 in place of
+  the name index (an integer with the same prefix, so §5.1's limits on the
+  name index apply to it), then the name string, then the value string.
 * §6.3 size update: pattern `001`, the new maximum size with a 5-bit prefix.
 -/
 def RepWire (P : IntPolicy) : Rep → Bytes → Prop
@@ -355,8 +877,15 @@ def RepWire (P : IntPolicy) : Rep → Bytes → Prop
       IntIn P .nameIndex k.prefixBits k.pattern i a ∧ StrWire P v b
   | .literal k (.literal nm) v, bs =>
     ∃ a b c, bs = a ++ b ++ c ∧
-      IntWire k.prefixBits k.pattern 0 a ∧ StrWire P nm b ∧ StrWire P v c
+      IntIn P .nameIndex k.prefixBits k.pattern 0 a ∧ StrWire P nm b ∧ StrWire P v c
   | .sizeUpdate m, bs => IntIn P .maxSize 5 1 m bs
+
+/- RFC 7541 §3.1, verbatim:
+
+   A header block is the concatenation of header field representations.
+   The different possible header field representations are described in
+   Section 6.
+-/
 
 /-- §3.1: a header block is the concatenation of its instructions'
 encodings. -/
@@ -365,6 +894,19 @@ def BlockWire (P : IntPolicy) : List Rep → Bytes → Prop
   | r :: rs, bs => ∃ a b, bs = a ++ b ∧ RepWire P r a ∧ BlockWire P rs b
 
 /-! ## §3.2 Processing -/
+
+/- RFC 7541 §6.2.3, verbatim:
+
+   A literal header field never-indexed representation results in
+   appending a header field to the decoded header list without altering
+   the dynamic table.  Intermediaries MUST use the same representation
+   for encoding this header field.
+-/
+/- RFC 7541 §3.2, verbatim:
+
+   A _literal representation_ that is _not added_ to the dynamic table
+   entails the following action:
+-/
 
 /-- A decoded header field, with whether it arrived as a never-indexed
 literal. That flag is what an intermediary needs to obey §6.2.3 and §7.1.3
@@ -376,6 +918,22 @@ structure Decoded where
 
 /-! ## The encoder -/
 
+/- RFC 7541 §2, verbatim:
+
+   This specification does not describe a specific algorithm for an
+   encoder.  Instead, it defines precisely how a decoder is expected to
+   operate, allowing encoders to produce any encoding that this
+   definition permits.
+-/
+/- RFC 7541 §2.1, verbatim:
+
+   HPACK preserves the ordering of header fields inside the header list.
+   An encoder MUST order header field representations in the header
+   block according to their ordering in the original header list.  A
+   decoder MUST order header fields in the decoded header list according
+   to their ordering in the header block.
+-/
+
 /-- A header field to encode, with whether it must be sent as a never-indexed
 literal: a field the application marks sensitive, or one an intermediary
 received as never-indexed (§6.2.3, §7.1.3). -/
@@ -383,152 +941,5 @@ structure Input where
   field : Field
   neverIndexed : Bool
   deriving DecidableEq, Repr
-
-/-! ## Interface
-
-The representation codec as the HTTP/2 engine uses it. Below it are the
-octets of one field block; above it is the decoding or encoding context
-(`Hpack.Ctx` in the engine spec), which looks up indexes and keeps the
-dynamic table. The codec itself keeps no table: it reads and writes the
-wire form of one representation (§6) at a time, and the only thing it
-carries from one representation to the next in a block is whether a header
-field representation came before (§4.2). -/
-
-namespace Interface
-
-/-- The Rust `hpack::Error`. RFC 7541 has one error, the decoding error; the
-variants say which check found it. -/
-inductive Error where
-  | cut
-  | integer
-  | tooLong
-  | huffman
-  | index
-  | sizeUpdateOrder
-  | text
-  deriving DecidableEq, Repr
-
-/-- What the reader reports for the octets at the start of a representation:
-the representation and the octets after it, a need for more octets, or a
-decoding error. -/
-inductive ReadResult where
-  | rep (r : Rep) (rest : Bytes)
-  | more
-  | error (e : Error)
-  deriving DecidableEq, Repr
-
-/-- §4.2: a dynamic table size update is placed where an encoder may send it
-when no header field representation came before it in the block
-(`started = false`). A decoder may refuse one that is not (the engine's
-strict reading); it may also process it. -/
-def Placed (started : Bool) (r : Rep) : Prop := started = true → r.isSizeUpdate = false
-
-/-- §3.1, §5.1, §5.2, §6, for one representation, under the decoder's limits
-`L`:
-* the reader reports a representation only if a complete one starts the
-  input;
-* it asks for more octets only if no complete representation starts the
-  input and some continuation of the input is one;
-* it reports the decoding error only if no continuation of the input starts
-  with a representation it must take (one within the limits, placed as §4.2
-  allows). So a truncated representation is not an error until the block
-  ends, and the error comes as soon as no continuation can help. -/
-def ReadAllowed (L : Limits) (started : Bool) (bs : Bytes) : ReadResult → Prop
-  | .rep r rest => ∃ a, bs = a ++ rest ∧ RepWire L.policy r a
-  | .more => (¬ ∃ r a rest, bs = a ++ rest ∧ RepWire L.policy r a) ∧
-      ∃ ext r, RepWire L.policy r (bs ++ ext)
-  | .error _ => ¬ ∃ ext r a rest, bs ++ ext = a ++ rest ∧ RepWire L.policy r a ∧ Placed started r
-
-/-- The codec (Rust `hpack`):
-* `readRep L started bs`: a `Representations` reader with the integer
-  limits `L`, given the block's octets from a representation boundary, and
-  each Huffman-coded literal it reports decoded by the Huffman codec. Its
-  `fields_started` is `started`.
-* `writeRep r`: `Representation::emitter` emitted to the end, or `none` when
-  it refuses (index 0). Each string is written raw or Huffman-coded, as the
-  writer chooses (§5.2). -/
-structure Codec where
-  readRep : Limits → Bool → Bytes → ReadResult
-  writeRep : Rep → Option Bytes
-
-/-- The representations a block's octets hold, read one after another from the
-start until the octets end (at most `fuel` of them): `none` when the reader
-asks for more octets at the end of the block (a truncated representation) or
-reports the decoding error. -/
-def Codec.readBlock (c : Codec) (L : Limits) : Nat → Bool → Bytes → Option (List Rep)
-  | _, _, [] => some []
-  | 0, _, _ :: _ => none
-  | n + 1, started, b :: bs =>
-    match c.readRep L started (b :: bs) with
-    | .rep r rest => (c.readBlock L n (started || !r.isSizeUpdate) rest).map (r :: ·)
-    | _ => none
-
-/-- The octets of a list of representations, written one after another. -/
-def Codec.writeBlock (c : Codec) : List Rep → Option Bytes
-  | [] => some []
-  | r :: rs => match c.writeRep r, c.writeBlock rs with
-    | some a, some b => some (a ++ b)
-    | _, _ => none
-
-/-- What a representation codec must prove: every read is one `ReadAllowed`
-permits; a complete representation the reader must take is read as that
-representation; every write is an encoding of its representation (§6), and
-every representation that has an encoding is written. -/
-structure Obligations (c : Codec) : Prop where
-  read : ∀ L started bs, ReadAllowed L started bs (c.readRep L started bs)
-  readComplete : ∀ L started r a rest, RepWire L.policy r a → Placed started r →
-    c.readRep L started (a ++ rest) = .rep r rest
-  writeSound : ∀ r bs, c.writeRep r = some bs → RepWire anyInt r bs
-  writeComplete : ∀ r, (∃ bs, RepWire anyInt r bs) → (c.writeRep r).isSome = true
-
-/-- §3.1: a block read to its end is a concatenation of the encodings of the
-representations read. -/
-theorem Obligations.readBlock_sound {c : Codec} (h : Obligations c) (L : Limits) :
-    ∀ (n : Nat) (started : Bool) (bs : Bytes) (rs : List Rep),
-      c.readBlock L n started bs = some rs → BlockWire L.policy rs bs
-  | n, _, [], rs, hr => by
-    cases n <;> simp [Codec.readBlock] at hr <;> subst hr <;> rfl
-  | 0, _, _ :: _, _, hr => by simp [Codec.readBlock] at hr
-  | n + 1, started, b :: bs, rs, hr => by
-    simp only [Codec.readBlock] at hr
-    have hallowed := h.read L started (b :: bs)
-    split at hr
-    · rename_i r rest hread
-      rw [hread] at hallowed
-      obtain ⟨a, ha, hw⟩ := hallowed
-      cases hrest : c.readBlock L n (started || !r.isSizeUpdate) rest with
-      | none => rw [hrest] at hr; simp at hr
-      | some rs' =>
-        rw [hrest] at hr
-        simp only [Option.map_some, Option.some.injEq] at hr
-        subst hr
-        exact ⟨a, rest, ha, hw, Obligations.readBlock_sound h L n _ rest rs' hrest⟩
-    · simp at hr
-
-/-- §3.1, §6: a block written by the codec is an encoding of its
-representations. -/
-theorem Obligations.writeBlock_sound {c : Codec} (h : Obligations c) :
-    ∀ (rs : List Rep) (bs : Bytes), c.writeBlock rs = some bs → BlockWire anyInt rs bs
-  | [], bs, hw => by simp [Codec.writeBlock] at hw; subst hw; rfl
-  | r :: rs, bs, hw => by
-    simp only [Codec.writeBlock] at hw
-    cases ha : c.writeRep r with
-    | none => rw [ha] at hw; simp at hw
-    | some a =>
-      cases hb : c.writeBlock rs with
-      | none => rw [ha, hb] at hw; simp at hw
-      | some b =>
-        rw [ha, hb] at hw
-        simp only [Option.some.injEq] at hw
-        exact ⟨a, b, hw.symm, h.writeSound r a ha, Obligations.writeBlock_sound h rs b hb⟩
-
-/-- Appendix C.2.4: under limits that admit index 2 in one octet, a codec that
-meets the obligations reads `82` as the indexed field 2 (`:method: GET`). -/
-example (c : Codec) (h : Obligations c) (L : Limits) (hv : 2 ≤ L.maxValue .fieldIndex)
-    (ho : 1 ≤ L.maxOctets .fieldIndex) :
-    c.readRep L false [0x82] = .rep (.indexed 2) [] :=
-  h.readComplete L false (.indexed 2) [0x82] [] ⟨by decide, by decide, hv, ho⟩ (fun hs => nomatch hs)
-
-end Interface
 
 end Hpack

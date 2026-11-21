@@ -1,5 +1,6 @@
 import LinkProtoSpec
 import LinkHostRules
+import LinkNdHost
 import StackBoundary
 import Admission
 
@@ -19,6 +20,15 @@ configuration that says it is derived from the hardware address
 (`Config.hardwareDerivedId`) carries the RFC 2464 section 4 identifier of
 its built-in address (`Config.IdentifierDerived`); any other identifier is
 the integrator's and is used as given.
+
+The RFC rules themselves are in rfc/link: `LinkProtoSpec` (the wire),
+`LinkHostRules` (RFC 826's table, on-link effects, lifetimes) and
+`LinkNdHost` (namespace `Link.Nd.Host`: the Neighbor Cache, NUD, router and
+prefix lists, Router Solicitations, DAD, SLAAC, ARP validation). The table
+below names the engine definitions that carry each rule out. `HostRules`
+proves the Neighbor Cache steps against `Link.Nd.Host` (`learn_ns`,
+`learn_ra`, `learn_redirect`, `receiveNa_entry`); the timer and trace
+rules are not yet proved for the engine.
 
 | Standard section | MUST or MUST NOT obligation | Definition |
 | --- | --- | --- |
@@ -258,10 +268,12 @@ def Config.IdentifierDerived (c : Config) : Prop :=
 instance (c : Config) : Decidable c.IdentifierDerived := by
   unfold Config.IdentifierDerived; exact inferInstance
 
-/-- RFC 4861 section 5.1 all five neighbor states. -/
-inductive Nud where
-  | incomplete | reachable | stale | delay | probe
-  deriving DecidableEq, Repr
+/-- The five reachability states of RFC 4861 section 7.3.2: `Link.Nd.Host.Reach`. -/
+abbrev Nud := Link.Nd.Host.Reach
+
+namespace Nud
+export Link.Nd.Host.Reach (incomplete reachable stale delay probe)
+end Nud
 
 /-- RFC 4861 section 7.2.4: control packets also await address resolution. -/
 inductive Content where
@@ -2289,7 +2301,7 @@ existing transition function:
 * Inputs: `Action`. Outputs: `Output`; a drain returns the oldest one.
 
 Between the Ethernet link and the engine sits an adapter, part of the
-engine implementation. It uses the protocol's codec (`Link.Interface`) and
+engine implementation. It uses the codec below (`Codec`, over the rules of `rfc/link`) and
 the actual IPv6 routing and security providers (`Link.Nd.Ipv6Layer`).
 
 * Receive: a frame becomes an `Action.arp` or an `Action.nd`. An ARP packet
@@ -2320,10 +2332,225 @@ the actual IPv6 routing and security providers (`Link.Nd.Ipv6Layer`).
 
 `Obligations`, at the end, is what an implementation proves. -/
 
+/-! ## The engine keeps the RFC's Neighbor Cache rules
+
+The rules are `Link.Nd.Host` (rfc/link, `LinkNdHost`), stated over RFC
+4861's Neighbor Cache entry. `entryOf` is an engine row seen as that entry.
+The theorems below say what each engine step does to the entry it changes:
+exactly what the RFC rule says. -/
+
+namespace HostRules
+
+open Link.Nd.Host (Entry naUpdate nsLearn raLearn redirectLearn)
+
+/-- An engine neighbor row as an RFC 4861 Neighbor Cache entry. -/
+def entryOf (n : Neighbor) : Entry := ⟨n.nud, n.mac, n.isRouter⟩
+
+theorem release_neighbors (s : State) (mac : Mac) (p : Packet6) :
+    (release s mac p).neighbors = s.neighbors := by
+  unfold release
+  split
+  · rfl
+  · split
+    · split <;> rfl
+    · rfl
+
+theorem fold_release_neighbors (mac : Mac) (ps : List Packet6) (s : State) :
+    (ps.foldl (fun acc p => release acc mac p) s).neighbors = s.neighbors := by
+  induction ps generalizing s with
+  | nil => rfl
+  | cons p ps ih => rw [List.foldl_cons, ih, release_neighbors]
+
+theorem neighbor_fold_release (mac : Mac) (ps : List Packet6) (s : State) (a : Ip6) :
+    neighbor (ps.foldl (fun acc p => release acc mac p) s) a = neighbor s a := by
+  simp only [neighbor, fold_release_neighbors]
+
+theorem neighbor_put_self (s : State) (n : Neighbor) :
+    neighbor (putNeighbor s n) n.address = some n := by
+  rw [putNeighbor_eq]
+  simp only [neighbor, List.find?_append]
+  have : List.find? (fun x => x.address == n.address)
+      (s.neighbors.filter fun x => x.address != n.address) = none := by
+    rw [List.find?_eq_none]
+    intro x hx
+    simp only [List.mem_filter, bne_iff_ne, ne_eq] at hx
+    simpa using hx.2
+  simp [this]
+
+theorem neighbor_address {s : State} {a : Ip6} {n : Neighbor} (h : neighbor s a = some n) :
+    n.address = a := by
+  unfold neighbor at h
+  simpa using List.find?_some h
+
+theorem neighbor_removeRouter (s : State) (r a : Ip6) :
+    neighbor (removeRouter s r) a = neighbor s a := rfl
+
+/-- `learn` gives the learned address's entry the link-layer address, a
+STALE state when the entry is new or its address changed, and the IsRouter
+value `router` when one is given. -/
+theorem learn_entry (s : State) (a : Ip6) (mac : Mac) (router : Option Bool) :
+    (neighbor (learn s a mac router) a).map entryOf =
+      some (match (neighbor s a).map entryOf with
+        | none => ⟨.stale, some mac, router.getD false⟩
+        | some en =>
+          if en.linkAddr = some mac then { en with isRouter := router.getD en.isRouter }
+          else ⟨.stale, some mac, router.getD en.isRouter⟩) := by
+  unfold learn
+  rw [neighbor_fold_release]
+  have put : ∀ n' : Neighbor, n'.address = a → neighbor (putNeighbor s n') a = some n' := by
+    intro n' e; rw [← e]; exact neighbor_put_self s n'
+  cases h : neighbor s a with
+  | none => simp [put, entryOf]
+  | some n =>
+    have addr := neighbor_address h
+    by_cases e : n.mac = some mac <;> simp [put, entryOf, addr, e]
+
+/-- RFC 4861 section 7.2.3: a solicitation from `a` with Source Link-Layer
+Address `mac` (`receiveNs` calls `learn` with no IsRouter value). -/
+theorem learn_ns (s : State) (a : Ip6) (mac : Mac) (src : a ≠ unspecified) :
+    (neighbor (learn s a mac none) a).map entryOf =
+      nsLearn a (some mac) ((neighbor s a).map entryOf) := by
+  rw [learn_entry]
+  cases (neighbor s a).map entryOf with
+  | none => simp [nsLearn, src]
+  | some en =>
+    obtain ⟨reach, linkAddr, isRouter⟩ := en
+    by_cases e : linkAddr = some mac <;> simp_all [nsLearn]
+
+/-- RFC 4861 section 6.3.4: a Router Advertisement from `a` with Source
+Link-Layer Address `mac` (`receiveRa` calls `learn` with IsRouter TRUE). -/
+theorem learn_ra (s : State) (a : Ip6) (mac : Mac) :
+    (neighbor (learn s a mac (some true)) a).map entryOf =
+      raLearn (some mac) ((neighbor s a).map entryOf) := by
+  rw [learn_entry]
+  cases (neighbor s a).map entryOf with
+  | none => simp [raLearn]
+  | some en =>
+    obtain ⟨reach, linkAddr, isRouter⟩ := en
+    by_cases e : linkAddr = some mac <;> simp_all [raLearn]
+
+/-- RFC 4861 section 8.3: a Redirect to `target` for `destination` with
+Target Link-Layer Address `mac` (`receiveRedirect` calls `learn` with
+IsRouter TRUE when they differ, none when they are equal). -/
+theorem learn_redirect (s : State) (target destination : Ip6) (mac : Mac) :
+    (neighbor (learn s target mac (if target != destination then some true else none))
+        target).map entryOf =
+      redirectLearn target destination (some mac) ((neighbor s target).map entryOf) := by
+  rw [learn_entry]
+  by_cases td : target = destination
+  · cases (neighbor s target).map entryOf with
+    | none => simp [redirectLearn, td]
+    | some en => obtain ⟨reach, linkAddr, isRouter⟩ := en; by_cases e : linkAddr = some mac <;> simp_all [redirectLearn]
+  · cases (neighbor s target).map entryOf with
+    | none => simp [redirectLearn, td]
+    | some en => obtain ⟨reach, linkAddr, isRouter⟩ := en; by_cases e : linkAddr = some mac <;> simp_all [redirectLearn]
+
+/-- RFC 4861 sections 7.2.5 and 7.3.3: `receiveNa` does to the target's
+entry what `naUpdate` says, with the Target Link-Layer Address the engine
+takes from the options (`targetMac`). -/
+theorem receiveNa_entry (s : State) (m : NdMessage) (router solicited override : Bool)
+    (target : Ip6) (c : Choices) :
+    (neighbor (receiveNa s m router solicited override target c) target).map entryOf =
+      (naUpdate router solicited override (targetMac m c)
+        ((neighbor s target).map entryOf)).1 := by
+  unfold receiveNa
+  cases h : neighbor s target with
+  | none => simp [h, naUpdate]
+  | some n =>
+    have addr := neighbor_address h
+    have put : ∀ (s' : State) (n' : Neighbor), n'.address = n.address →
+        neighbor (putNeighbor s' n') target = some n' := by
+      intro s' n' e; rw [← addr, ← e]; exact neighbor_put_self s' n'
+    cases ht : targetMac m c with
+    | none =>
+      by_cases r : (n.isRouter && !router) = true <;> cases hr : n.nud <;>
+        by_cases o : override <;>
+        simp [r, ht, naUpdate, entryOf, hr, h, neighbor_removeRouter, put,
+          neighbor_fold_release, o]
+    | some mac =>
+      by_cases r : (n.isRouter && !router) = true <;> cases hr : n.nud <;>
+        by_cases o : override <;> by_cases e : some mac = n.mac <;>
+        simp [r, ht, naUpdate, entryOf, hr, h, neighbor_removeRouter, put,
+          neighbor_fold_release, o, e]
+
+end HostRules
+
 namespace Interface
 
 open Link.Nd (Receiver Sender Cause Ipv6Layer RawOption)
 export Link.Nd (Opened)
+
+/-! ### The codec the adapter calls
+
+The adapter's six calls into the protocol's Ethernet, ARP and Neighbor
+Discovery rules (`rfc/link`), and what a codec implementation proves
+against them. Each decoder returns one of the results Parts 1 to 3 of
+`LinkProtoSpec` allow, and each encoder returns bytes the matching
+`Encodes` relation allows, and returns some whenever such bytes exist. -/
+
+/-- A codec's calls: the Ethernet, ARP and Neighbor Discovery encode and
+decode functions the adapter calls. -/
+structure Codec where
+  /-- Decode a frame without FCS, from destination address to pad. -/
+  ethDecode : Link.Bytes → Except Link.Eth.Error Link.Eth.Frame
+  /-- Encode a frame request, pad included; `none` when nothing encodes it. -/
+  ethEncode : Link.Eth.Request → Option Link.Bytes
+  /-- Decode an ARP packet from a frame's client data, pad included. -/
+  arpDecode : Link.Bytes → Except Link.Arp.Error Link.Arp.Packet
+  /-- Encode an ARP packet; `none` when it is not well formed. -/
+  arpEncode : Link.Arp.Packet → Option Link.Bytes
+  /-- Receive one ICMPv6 message with its IP fields, for the receiver's view. -/
+  ndReceive : Link.Nd.Receiver → Link.Nd.IpFields → Link.Bytes → Link.Nd.Outcome
+  /-- Write the ICMPv6 octets of an ND message, checksum included, for the
+  sender's view, the event that causes it, its fixed part, its options in
+  order and its IP fields; `none` when nothing encodes it. -/
+  ndEncode : Link.Nd.Sender → Link.Nd.Cause → Link.Nd.Body → List Link.Nd.RawOption →
+    Link.Nd.IpFields → Option Link.Bytes
+
+/-- A decoded frame of type 0x0806 carries the ARP packet the codec reads
+from its data (RFC 826 Packet format). -/
+theorem arp_ofFrame {c : Codec} (h : ∀ b, c.arpDecode b = Link.Arp.decode b) {f : Link.Eth.Frame}
+    {d : Link.Bytes} (hf : f.payload = .typed Link.Eth.etherTypeArp d) :
+    Link.Arp.ofFrame f = some (c.arpDecode d) := by
+  simp [Link.Arp.ofFrame, Link.Eth.Frame.client, hf, h]
+
+/-- An ND outcome the codec computes for the ICMPv6 message an Ethernet
+frame carries is a permitted outcome for the frame (RFC 2464 section 3;
+RFC 8200 sections 3 and 4). -/
+theorem ndInEthernet {c : Codec}
+    (h : ∀ rx ip icmp, rx.WellFormed → Link.Nd.Receives rx ip icmp (c.ndReceive rx ip icmp))
+    {rx : Link.Nd.Receiver} (hrx : rx.WellFormed) {layer : Link.Nd.Ipv6Layer}
+    {wire data icmp : Link.Bytes} {f : Link.Eth.Frame} {ip : Link.Nd.IpFields}
+    (he : Link.Eth.Receives wire (.ok f))
+    (hp : f.payload = .typed Link.Eth.etherTypeIPv6 data)
+    (hb : Link.Nd.Ipv6PacketMatches layer false ip icmp (data.take (40 + Link.be16At data 4))) :
+    Link.Nd.ReceivesInEthernet rx wire (c.ndReceive rx ip icmp) layer :=
+  ⟨f, data, he, hp, Or.inl ⟨ip, icmp, hb, h rx ip icmp hrx⟩⟩
+
+/-- What a codec implementation proves. -/
+structure CodecObligations (c : Codec) : Prop where
+  /-- Every frame decodes to a permitted result (Part 1). -/
+  ethDecode : ∀ b, Link.Eth.Receives b (c.ethDecode b)
+  /-- An encoded frame is one `Link.Eth.Encodes` allows. -/
+  ethEncodeSound : ∀ r b, c.ethEncode r = some b → Link.Eth.Encodes r b
+  /-- A request that some frame encodes is encoded. -/
+  ethEncodeComplete : ∀ r, (∃ b, Link.Eth.Encodes r b) → ∃ b, c.ethEncode r = some b
+  /-- ARP decoding is RFC 826's (Part 2). -/
+  arpDecode : ∀ b, c.arpDecode b = Link.Arp.decode b
+  /-- An encoded ARP packet is exactly its fields. -/
+  arpEncodeSound : ∀ p b, c.arpEncode p = some b → Link.Arp.Encodes p b
+  /-- A well-formed packet is encoded. -/
+  arpEncodeComplete : ∀ p, Link.Arp.WellFormed p → ∃ b, c.arpEncode p = some b
+  /-- For a well-formed receiver, every ND message gets a permitted outcome
+  (Part 3). -/
+  ndReceive : ∀ rx ip icmp, rx.WellFormed → Link.Nd.Receives rx ip icmp (c.ndReceive rx ip icmp)
+  /-- Encoded ND octets are ones `Link.Nd.Encodes` allows. -/
+  ndEncodeSound : ∀ s cause body opts ip icmp,
+    c.ndEncode s cause body opts ip = some icmp → Link.Nd.Encodes s cause body opts ip icmp
+  /-- A message that some octets encode is encoded. -/
+  ndEncodeComplete : ∀ s cause body opts ip,
+    (∃ icmp, Link.Nd.Encodes s cause body opts ip icmp) →
+      ∃ icmp, c.ndEncode s cause body opts ip = some icmp
 
 /-- Addresses under Duplicate Address Detection that are still valid
 (RFC 4862 sections 5.4 and 5.5.4), as `receiveNs` finds them. -/

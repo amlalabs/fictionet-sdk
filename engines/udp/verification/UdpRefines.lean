@@ -112,14 +112,14 @@ theorem is_group_spec (a : Address) :
   | V4 x =>
     have hx : x.val < 2 ^ 32 := by have := x.hmax; scalar_tac
     rw [Bool.eq_iff_iff]
-    simp only [EndpointsProofs.isGroup, addr, UdpSpec.groupDestination, octs, List.nil_append,
+    simp only [EndpointsProofs.isGroup, addr, UdpSpec.groupDestination_eq, octs, List.nil_append,
       List.cons_append, List.head?_cons, oct, List.all_cons, List.all_nil, Bool.or_eq_true,
       Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq, Bool.and_true]
     constructor <;> intro h <;> omega
   | V6 x =>
     have hx : x.val < 2 ^ 128 := by have := x.hmax; scalar_tac
     rw [Bool.eq_iff_iff]
-    simp only [EndpointsProofs.isGroup, addr, UdpSpec.groupDestination, octs, List.nil_append,
+    simp only [EndpointsProofs.isGroup, addr, UdpSpec.groupDestination_eq, octs, List.nil_append,
       List.cons_append, List.head?_cons, oct, decide_eq_true_eq, beq_iff_eq]
     constructor <;> intro h <;> omega
 

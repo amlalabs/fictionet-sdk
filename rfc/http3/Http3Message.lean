@@ -5,9 +5,7 @@ HTTP/3 message summaries and the shared HTTP meaning.
 
 RFC 9114 sections 4.1 through 4.4 and RFC 9110 sections 5, 6, 8.6, 9 and 15.
 The checks below are executable decisions for shared predicates. Grammar stays
-in HttpSemantics. The count-extensionality theorem lets a following live-message
-summary retain a bounded count instead of the body. This module supplies the
-complete-message decisions, not that live-state implementation.
+in HttpSemantics.
 -/
 
 namespace Http3Spec.Message
@@ -58,6 +56,31 @@ def trailersCheck (permitted : Wire.Bytes → Bool) (fields : List Field) : Bool
 theorem trailersCheck_meaning (permitted : Wire.Bytes → Bool) (fields : List Field) :
     trailersCheck permitted fields = true ↔ SendTrailers permitted fields := by
   simp [trailersCheck, SendTrailers, List.all_eq_true]
+
+/- RFC 9114 §4.3.1, verbatim:
+
+      To ensure that the HTTP/1.1 request line can be reproduced
+      accurately, this pseudo-header field MUST be omitted when
+      translating from an HTTP/1.1 request that has a request target in
+      a method-specific form; see Section 7.1 of [HTTP].  Clients that
+      generate HTTP/3 requests directly SHOULD use the :authority
+      pseudo-header field instead of the Host header field.  An
+      intermediary that converts an HTTP/3 request to HTTP/1.1 MUST
+      create a Host field if one is not present in a request by copying
+      the value of the :authority pseudo-header field.
+-/
+
+/- RFC 9114 §4.3.1, verbatim:
+
+   If the :scheme pseudo-header field identifies a scheme that has a
+   mandatory authority component (including "http" and "https"), the
+   request MUST contain either an :authority pseudo-header field or a
+   Host header field.  If these fields are present, they MUST NOT be
+   empty.  If both fields are present, they MUST contain the same value.
+   If the scheme does not have a mandatory authority component and none
+   is provided in the request target, the request MUST NOT contain the
+   :authority pseudo-header or Host header fields.
+-/
 
 def targetCheck (other : Wire.Bytes → Bool) (target : TargetControl) (headers : List Field) : Bool :=
   HttpSemantics.requestPseudo .http3 other headers &&
@@ -155,7 +178,7 @@ def sendCheck (ctx : SendContext) (kind : MessageKind) (representation : Option 
   structuralCheck ctx kind representation headers count trailers && countCheck kind headers count
 
 /-- The actual byte content is used here. Equal counts are enough for these
-shared rules, so the runtime need not retain the body's bytes or a frame log. -/
+shared rules. -/
 theorem sendCheck_meaning (ctx : SendContext) (kind : MessageKind) (representation : Option Nat)
     (headers : List Field) (content : Wire.Bytes) (trailers : List Field) :
     sendCheck ctx kind representation headers content.length trailers = true ↔
@@ -175,6 +198,23 @@ theorem send_count_ext (ctx : SendContext) (kind : MessageKind) (representation 
       SentMessageValid .http3 ctx kind representation ⟨headers, right, trailers⟩ := by
   rw [← sendCheck_meaning, ← sendCheck_meaning, count]
 
+/- RFC 9110 §15.2, verbatim:
+
+   A 1xx response is terminated by the end of the header section; it
+   cannot contain content or trailers.
+-/
+
+/- RFC 9114 §4.1.2, verbatim:
+
+   A request or response that is defined as having content when it
+   contains a Content-Length header field (Section 8.6 of [HTTP]) is
+   malformed if the value of the Content-Length header field does not
+   equal the sum of the DATA frame lengths received.  A response that is
+   defined as never having content, even when a Content-Length is
+   present, can have a non-zero Content-Length header field even though
+   no content is included in DATA frames.
+-/
+
 def receiveLengthCheck (kind : MessageKind) (headers : List Field) (count : Nat)
     (trailers : List Field) : Bool :=
   if lengthApplies kind then match contentLength .http3 headers with
@@ -193,6 +233,18 @@ theorem receiveLengthCheck_meaning (kind : MessageKind) (headers : List Field)
   unfold receiveLengthCheck
   cases lengthApplies kind <;> cases contentLength .http3 headers <;> simp [ReceiveLength]
 
+/- RFC 9114 §4.3.1, verbatim:
+
+   If the :scheme pseudo-header field identifies a scheme that has a
+   mandatory authority component (including "http" and "https"), the
+   request MUST contain either an :authority pseudo-header field or a
+   Host header field.  If these fields are present, they MUST NOT be
+   empty.  If both fields are present, they MUST contain the same value.
+   If the scheme does not have a mandatory authority component and none
+   is provided in the request target, the request MUST NOT contain the
+   :authority pseudo-header or Host header fields.
+-/
+
 def omittedCheck (targetAuthority : Option Wire.Bytes) (headers : List Field) : Bool :=
   targetAuthority.isSome ||
     ((evaluatedValues headers (ascii ":authority")).isEmpty &&
@@ -201,6 +253,23 @@ def omittedCheck (targetAuthority : Option Wire.Bytes) (headers : List Field) : 
 theorem omittedCheck_meaning (targetAuthority : Option Wire.Bytes) (headers : List Field) :
     omittedCheck targetAuthority headers = true ↔ TargetAuthorityOmitted .http3 targetAuthority headers := by
   cases targetAuthority <;> simp [omittedCheck, TargetAuthorityOmitted]
+
+/- RFC 9110 §15.2, verbatim:
+
+   A 1xx response is terminated by the end of the header section; it
+   cannot contain content or trailers.
+-/
+
+/- RFC 9114 §4.1.2, verbatim:
+
+   A request or response that is defined as having content when it
+   contains a Content-Length header field (Section 8.6 of [HTTP]) is
+   malformed if the value of the Content-Length header field does not
+   equal the sum of the DATA frame lengths received.  A response that is
+   defined as never having content, even when a Content-Length is
+   present, can have a non-zero Content-Length header field even though
+   no content is included in DATA frames.
+-/
 
 def receiveCheck (kind : MessageKind) (targetAuthority : Option Wire.Bytes)
     (extra other : Wire.Bytes → Bool) (headers : List Field) (count : Nat) (trailers : List Field) : Bool :=

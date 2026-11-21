@@ -343,7 +343,7 @@ def pkcsPriv : RsaPrivateKey := ⟨pkcsN, pkcsE, pkcsD⟩
 #guard !(rsaPss .sha256).verify pssPub pssMsg106 pssSig106
 #guard !(rsaPss .sha256).verify pssPub pssMsg108 pssSig108
 -- The same signature of tcId 1 is valid only with the 32-octet salt length.
-#guard !rsaPssVerify sha256 20 pssPub pssMsg1 pssSig1
+#guard !rsaPssVerify sha256 sha256 20 pssPub pssMsg1 pssSig1
 
 -- RSASSA-PKCS1-v1_5 signing, tcId 81 and 84: the reference signs to the
 -- published signature, which verifies.
@@ -388,7 +388,7 @@ def acceptAll {Priv Pub : Type} (R : SignatureScheme Priv Pub) : SignatureScheme
 
 example (h : SignatureHash) : ¬ (acceptAll (rsaPss h)).Matches (rsaPss h) := fun hm => by
   have h1 := hm.verify_eq ⟨[byte 5], [byte 3]⟩ [] []
-  have h2 : rsaPssVerify h.fn h.fn.outLen ⟨[byte 5], [byte 3]⟩ [] [] = false :=
+  have h2 : rsaPssVerify h.fn h.fn h.fn.outLen ⟨[byte 5], [byte 3]⟩ [] [] = false :=
     rsaPssVerify_length (by decide)
   have h3 : true = false := h1.trans h2
   cases h3

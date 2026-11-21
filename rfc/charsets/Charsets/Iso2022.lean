@@ -84,6 +84,32 @@ namespace Charsets.Iso2022
 A control set may hold CONTROL SEQUENCE INTRODUCER (registration 107 has it
 at 9/11). What follows it is a control sequence of ECMA-48. -/
 
+/- RFC text (verbatim):
+ECMA-48 5.4.2:
+   5.4.2     Parameter string format
+             A parameter string which does not start with a bit combination in the range 03/12 to 03/15 shall have the
+             following format:
+             a) A parameter string consists of one or more parameter sub-strings, each of which represents a number
+                in decimal notation.
+             b) Each parameter sub-string consists of one or more bit combinations from 03/00 to 03/10; the bit
+                combinations from 03/00 to 03/09 represent the digits ZERO to NINE; bit combination 03/10 may be
+                used as a separator in a parameter sub-string, for example, to separate the fractional part of a decimal
+                number from the integer part of that number.
+             c) Parameter sub-strings are separated by one bit combination 03/11.
+             d) Bit combinations 03/12 to 03/15 are reserved for future standardization except when used as the first
+                bit combination of the parameter string.
+             e) An empty parameter sub-string represents a default value which depends on the control function.
+             f) In each parameter sub-string, leading bit combinations 03/00 are not significant and may be omitted.
+                If the parameter sub-string consists of bit combinations 03/00 only, at least one of them must be
+                retained to indicate the zero value of the sub-string.
+             g) If the parameter string starts with the bit combination 03/11, an empty parameter sub-string is
+                assumed preceding the separator; if the parameter string terminates with the bit combination 03/11,
+                an empty parameter sub-string is assumed following the separator; if the parameter string contains
+                successive bit combinations 03/11, empty parameter sub-strings are assumed between the separators.
+             h) If the control function has more than one parameter, and some parameter sub-strings are empty, the
+                separators (bit combination 03/11) must still be present. However, if the last parameter sub-string(s)
+                is empty, the separator preceding it may be omitted, see B.2 in annex B.
+-/
 /-- ECMA-48 5.4.2: semicolons separate parameter substrings, including
 empty substrings that select defaults. -/
 def csiFields : List Nat → List (List Nat)
@@ -95,6 +121,32 @@ def csiFields : List Nat → List (List Nat)
       | [] => [[p]]
       | f :: fs => (p :: f) :: fs
 
+/- RFC text (verbatim):
+ECMA-48 5.4.2:
+   5.4.2     Parameter string format
+             A parameter string which does not start with a bit combination in the range 03/12 to 03/15 shall have the
+             following format:
+             a) A parameter string consists of one or more parameter sub-strings, each of which represents a number
+                in decimal notation.
+             b) Each parameter sub-string consists of one or more bit combinations from 03/00 to 03/10; the bit
+                combinations from 03/00 to 03/09 represent the digits ZERO to NINE; bit combination 03/10 may be
+                used as a separator in a parameter sub-string, for example, to separate the fractional part of a decimal
+                number from the integer part of that number.
+             c) Parameter sub-strings are separated by one bit combination 03/11.
+             d) Bit combinations 03/12 to 03/15 are reserved for future standardization except when used as the first
+                bit combination of the parameter string.
+             e) An empty parameter sub-string represents a default value which depends on the control function.
+             f) In each parameter sub-string, leading bit combinations 03/00 are not significant and may be omitted.
+                If the parameter sub-string consists of bit combinations 03/00 only, at least one of them must be
+                retained to indicate the zero value of the sub-string.
+             g) If the parameter string starts with the bit combination 03/11, an empty parameter sub-string is
+                assumed preceding the separator; if the parameter string terminates with the bit combination 03/11,
+                an empty parameter sub-string is assumed following the separator; if the parameter string contains
+                successive bit combinations 03/11, empty parameter sub-strings are assumed between the separators.
+             h) If the control function has more than one parameter, and some parameter sub-strings are empty, the
+                separators (bit combination 03/11) must still be present. However, if the last parameter sub-string(s)
+                is empty, the separator preceding it may be omitted, see B.2 in annex B.
+-/
 /-- The decimal notation of ECMA-48 5.4.2 a) and the colon-separated
 fraction expressly described in 5.4.2 b). Both parts contain decimal digits.
 Other separator conventions are not defined by that clause and are not
@@ -110,12 +162,51 @@ def csiDecimalParts (field : List Nat) : Option (Nat × List Nat) :=
         if !fraction.isEmpty && fraction.all (fun p => 0x30 ≤ p && p ≤ 0x39)
         then some (n, fraction) else none
 
+/- RFC text (verbatim):
+ECMA-48 5.4.3:
+   5.4.3     Types of parameters
+             In a control sequence with parameters, each parameter sub-string corresponds to one parameter and
+             represents the value of that parameter. The number of parameters is either fixed or variable, depending
+             on the control function. If the number of parameters is variable, neither the maximum number of values
+             nor the order in which the corresponding actions are performed are defined by this Standard.
+             A parameter may be purely numeric or it may be selective, i.e. denoting one of a numbered list of actions
+             the control function can perform.
+             In the case of selected parameters a particular parameter value may have the same meaning as a
+             combination of two or more separate values.
+             Unassigned selective parameter values are reserved for future standardization.
+-/
 /-- A decimal parameter with an integer value. Fractional digits must all
 be zero when selecting an integer-numbered action (ECMA-48 5.4.3). -/
 def csiInteger (field : List Nat) : Option Nat := do
   let (n, fraction) ← csiDecimalParts field
   if fraction.all (· == 0x30) then some n else none
 
+/- RFC text (verbatim):
+ECMA-48 5.4.2:
+   5.4.2     Parameter string format
+             A parameter string which does not start with a bit combination in the range 03/12 to 03/15 shall have the
+             following format:
+             a) A parameter string consists of one or more parameter sub-strings, each of which represents a number
+                in decimal notation.
+             b) Each parameter sub-string consists of one or more bit combinations from 03/00 to 03/10; the bit
+                combinations from 03/00 to 03/09 represent the digits ZERO to NINE; bit combination 03/10 may be
+                used as a separator in a parameter sub-string, for example, to separate the fractional part of a decimal
+                number from the integer part of that number.
+             c) Parameter sub-strings are separated by one bit combination 03/11.
+             d) Bit combinations 03/12 to 03/15 are reserved for future standardization except when used as the first
+                bit combination of the parameter string.
+             e) An empty parameter sub-string represents a default value which depends on the control function.
+             f) In each parameter sub-string, leading bit combinations 03/00 are not significant and may be omitted.
+                If the parameter sub-string consists of bit combinations 03/00 only, at least one of them must be
+                retained to indicate the zero value of the sub-string.
+             g) If the parameter string starts with the bit combination 03/11, an empty parameter sub-string is
+                assumed preceding the separator; if the parameter string terminates with the bit combination 03/11,
+                an empty parameter sub-string is assumed following the separator; if the parameter string contains
+                successive bit combinations 03/11, empty parameter sub-strings are assumed between the separators.
+             h) If the control function has more than one parameter, and some parameter sub-strings are empty, the
+                separators (bit combination 03/11) must still be present. However, if the last parameter sub-string(s)
+                is empty, the separator preceding it may be omitted, see B.2 in annex B.
+-/
 /-- The general numeric substring syntax of ECMA-48 5.4.2 b). A colon
 is permitted as an internal separator, including for fractional values.
 Whether an omitted value is allowed is specified by the control function. -/
@@ -123,12 +214,51 @@ def csiNumber (hasDefault : Bool) (field : List Nat) : Bool :=
   if field.isEmpty then hasDefault
   else (csiDecimalParts field).isSome
 
+/- RFC text (verbatim):
+ECMA-48 5.4.3:
+   5.4.3     Types of parameters
+             In a control sequence with parameters, each parameter sub-string corresponds to one parameter and
+             represents the value of that parameter. The number of parameters is either fixed or variable, depending
+             on the control function. If the number of parameters is variable, neither the maximum number of values
+             nor the order in which the corresponding actions are performed are defined by this Standard.
+             A parameter may be purely numeric or it may be selective, i.e. denoting one of a numbered list of actions
+             the control function can perform.
+             In the case of selected parameters a particular parameter value may have the same meaning as a
+             combination of two or more separate values.
+             Unassigned selective parameter values are reserved for future standardization.
+-/
 /-- A selective parameter names an assigned action in the function's
 numbered list (ECMA-48 5.4.3); an empty field uses its specified default. -/
 def csiSelection (default : Option Nat) (assigned : Nat → Bool)
     (field : List Nat) : Bool :=
   (if field.isEmpty then default else csiInteger field).any assigned
 
+/- RFC text (verbatim):
+ECMA-48 5.4.2:
+   5.4.2     Parameter string format
+             A parameter string which does not start with a bit combination in the range 03/12 to 03/15 shall have the
+             following format:
+             a) A parameter string consists of one or more parameter sub-strings, each of which represents a number
+                in decimal notation.
+             b) Each parameter sub-string consists of one or more bit combinations from 03/00 to 03/10; the bit
+                combinations from 03/00 to 03/09 represent the digits ZERO to NINE; bit combination 03/10 may be
+                used as a separator in a parameter sub-string, for example, to separate the fractional part of a decimal
+                number from the integer part of that number.
+             c) Parameter sub-strings are separated by one bit combination 03/11.
+             d) Bit combinations 03/12 to 03/15 are reserved for future standardization except when used as the first
+                bit combination of the parameter string.
+             e) An empty parameter sub-string represents a default value which depends on the control function.
+             f) In each parameter sub-string, leading bit combinations 03/00 are not significant and may be omitted.
+                If the parameter sub-string consists of bit combinations 03/00 only, at least one of them must be
+                retained to indicate the zero value of the sub-string.
+             g) If the parameter string starts with the bit combination 03/11, an empty parameter sub-string is
+                assumed preceding the separator; if the parameter string terminates with the bit combination 03/11,
+                an empty parameter sub-string is assumed following the separator; if the parameter string contains
+                successive bit combinations 03/11, empty parameter sub-strings are assumed between the separators.
+             h) If the control function has more than one parameter, and some parameter sub-strings are empty, the
+                separators (bit combination 03/11) must still be present. However, if the last parameter sub-string(s)
+                is empty, the separator preceding it may be omitted, see B.2 in annex B.
+-/
 /-- Fixed arity, with omitted trailing fields interpreted as defaults,
 as permitted by ECMA-48 5.4.2 h). Extra fields are not permitted. -/
 def csiArguments : List (List Nat → Bool) → List (List Nat) → Bool
@@ -137,6 +267,7 @@ def csiArguments : List (List Nat → Bool) → List (List Nat) → Bool
   | rule :: rules, [] => rule [] && csiArguments rules []
   | rule :: rules, field :: fields => rule field && csiArguments rules fields
 
+/- States no RFC rule: helper of the ISO/IEC 2022 reading (ECMA-35); the clause it serves is quoted on the definition that uses it. -/
 /-- Parameter counts, defaults and assigned selective values of the
 control functions in ECMA-48 8.3. Private parameter strings and private
 finals retain their application-defined meaning (5.4 and 5.4.1).
@@ -232,6 +363,92 @@ def csiParameters (params intermediates : List Nat) (final : Nat) : Bool :=
       csiSelection none (· ≤ 2)]                       -- SCP
   | _, _ => false
 
+/- RFC text (verbatim):
+ECMA-48 5.4:
+  5.4   Control sequences
+        A control sequence is a string of bit combinations starting with the control function CONTROL
+        SEQUENCE INTRODUCER (CSI) followed by one or more bit combinations representing parameters, if
+        any, and by one or more bit combinations identifying the control function. The control function CSI itself
+        is an element of the C1 set.
+        The format of a control sequence is
+        CSI P ... P I ... I F
+        where
+        a) CSI is represented by bit combinations 01/11 (representing ESC) and 05/11 in a 7-bit code or by bit
+           combination 09/11 in an 8-bit code, see 5.3;
+        b) P ... P are Parameter Bytes, which, if present, consist of bit combinations from 03/00 to 03/15;
+        c) I ... I are Intermediate Bytes, which, if present, consist of bit combinations from 02/00 to 02/15.
+           Together with the Final Byte F, they identify the control function;
+        NOTE
+        The number of Intermediate Bytes is not limited by this Standard; in practice, one Intermediate Byte will be
+        sufficient since with sixteen different bit combinations available for the Intermediate Byte over one
+        thousand control functions may be identified.
+        d) F is the Final Byte; it consists of a bit combination from 04/00 to 07/14; it terminates the control
+           sequence and together with the Intermediate Bytes, if present, identifies the control function. Bit
+           combinations 07/00 to 07/14 are available as Final Bytes of control sequences for private (or
+           experimental) use.
+        The definitions and the coded representations of the control functions are specified in 8.3 (see also tables 3
+        and 4). Coding examples are shown in B.1 in annex B.
+                                                       - 11 -
+
+                          Table 3 - Final Bytes of control sequences without Intermediate Bytes
+                                                            Column number
+            Row number
+                                      04                 05                   06                  07
+                 00                  ICH                DCH                 HPA
+                 01                  CUU                 SSE                HPR
+                 02                  CUD                 CPR                REP
+                 03                  CUF                  SU                 DA
+                 04                  CUB                  SD                VPA
+                 05                  CNL                  NP                VPR                 Private
+                 06                  CPL                  PP                HVP                  Use
+                 07                  CHA                 CTC                TBC
+                 08                  CUP                ECH                  SM
+                 09                  CHT                CVT                 MC
+                 10                   ED                 CBT                HPB
+                 11                   EL                 SRS                VPB
+                 12                   IL                 PTX                RM
+                 13                   DL                 SDS                SGR
+                 14                   EF                SIMD                DSR
+                 15                   EA                   --               DAQ
+
+                      Table 4 - Final Bytes of control sequences with a single Intermediate Byte 02/00
+                                                            Column number
+            Row number
+                                      04                 05                   06                  07
+                 00                   SL                 PPA                TATE
+                 01                   SR                 PPR                TALE
+                 02                  GSM                 PPB                TAC
+                 03                  GSS                 SPD                 TCC
+                 04                  FNT                DTA                  TSR
+                 05                  TSS                 SHL                SCO                 Private
+                 06                  JFY                 SLL                SRCS                 Use
+                 07                  SPI                FNK                  SCS
+                 08                 QUAD                SPQR                 SLS
+                 09                  SSU                 SEF                  --
+                 10                  PFS                 PEC                  --
+                 11                  SHS                SSW                  SCP
+                 12                  SVS                SACS                  --
+                 13                  IGS                SAPV                  --
+                 14                   --                STAB                  --
+                 15                 IDCS                GCC                   --
+
+          The unallocated bit combinations are reserved for future standardization and shall not be used. See also
+          F.8.3 in annex F.
+
+ECMA-48 5.4.1:
+  5.4.1     Parameter representation
+            A control sequence may contain a string of Parameter Bytes P ... P representing one or more parameters
+            to complete the specification of the control function.
+            The Parameter Bytes are bit combinations from 03/00 to 03/15. The parameter string is interpreted as
+            follows:
+            a) If the first bit combination of the parameter string is in the range 03/00 to 03/11, the parameter string
+               is interpreted according to the format described in 5.4.2.
+                                                         - 12 -
+
+             b) If the first bit combination of the parameter string is in the range 03/12 to 03/15, the parameter string
+                is available for private (or experimental) use. Its format and meaning are not defined by this
+                Standard.
+-/
 /-- ECMA-48 5.4 and Tables 3 and 4: a control sequence uses an allocated
 intermediate/final combination, or a final from 07/00 to 07/14 reserved for
 private use. Section 5.4.1 permits private parameter strings only when the
@@ -256,6 +473,7 @@ def csiSyntax (params intermediates : List Nat) (final : Nat) : Bool :=
      (0x40 ≤ f && f ≤ 0x6B && f != 0x4E))) &&
   csiParameters (params.map (· % 0x80)) (intermediates.map (· % 0x80)) (final % 0x80)
 
+/- States no RFC rule: helper of the ISO/IEC 2022 reading (ECMA-35); the clause it serves is quoted on the definition that uses it. -/
 /-- Teletex control-sequence coding (T.61 4.2.3.1 c)): parameter,
 intermediate and final bytes use columns 3, 2 and 4 to 7 respectively.
 Its note forbids leading zeros in numeric parameter representations;
@@ -326,6 +544,7 @@ A sub-string that is not a decimal number as read here (5.4.2 b) defines no
 other use of the separator) is told apart by its bytes, without the leading
 zeros of f). -/
 
+/- States no RFC rule: helper of the ISO/IEC 2022 reading (ECMA-35); the clause it serves is quoted on the definition that uses it. -/
 /-- ECMA-48 8.3: the default value of parameter `i` (the first is 0) of the
 control function with these intermediate bytes and this final byte, from the
 "Parameter default value" line of each definition. `none` where the
@@ -384,6 +603,7 @@ theorem csiDefault_agrees : ∀ f < 0x70,
       ((csiDefault [0x20] f 0).isSome && (csiDefault [0x20] f 1).isSome) := by
   decide +kernel
 
+/- States no RFC rule: helper of the ISO/IEC 2022 reading (ECMA-35); the clause it serves is quoted on the definition that uses it. -/
 /-- The value of one parameter (ECMA-48 5.4.3). -/
 inductive CsiValue where
   /-- A number in decimal notation (5.4.2 a)): its integer part, and the
@@ -398,6 +618,7 @@ inductive CsiValue where
   | other (bytes : List Nat)
   deriving DecidableEq, Repr
 
+/- States no RFC rule: helper of the ISO/IEC 2022 reading (ECMA-35); the clause it serves is quoted on the definition that uses it. -/
 /-- ECMA-48 5.4.2 f): the sub-string without its leading 03/00. A zero that
 no digit follows stays: it is the zero value, or the integer part before a
 separator. -/
@@ -406,6 +627,44 @@ def csiStripZeros : List Nat → List Nat
     if b = 0x30 ∧ 0x30 ≤ d ∧ d ≤ 0x39 then csiStripZeros (d :: rest) else b :: d :: rest
   | field => field
 
+/- RFC text (verbatim):
+ECMA-48 5.4.2:
+   5.4.2     Parameter string format
+             A parameter string which does not start with a bit combination in the range 03/12 to 03/15 shall have the
+             following format:
+             a) A parameter string consists of one or more parameter sub-strings, each of which represents a number
+                in decimal notation.
+             b) Each parameter sub-string consists of one or more bit combinations from 03/00 to 03/10; the bit
+                combinations from 03/00 to 03/09 represent the digits ZERO to NINE; bit combination 03/10 may be
+                used as a separator in a parameter sub-string, for example, to separate the fractional part of a decimal
+                number from the integer part of that number.
+             c) Parameter sub-strings are separated by one bit combination 03/11.
+             d) Bit combinations 03/12 to 03/15 are reserved for future standardization except when used as the first
+                bit combination of the parameter string.
+             e) An empty parameter sub-string represents a default value which depends on the control function.
+             f) In each parameter sub-string, leading bit combinations 03/00 are not significant and may be omitted.
+                If the parameter sub-string consists of bit combinations 03/00 only, at least one of them must be
+                retained to indicate the zero value of the sub-string.
+             g) If the parameter string starts with the bit combination 03/11, an empty parameter sub-string is
+                assumed preceding the separator; if the parameter string terminates with the bit combination 03/11,
+                an empty parameter sub-string is assumed following the separator; if the parameter string contains
+                successive bit combinations 03/11, empty parameter sub-strings are assumed between the separators.
+             h) If the control function has more than one parameter, and some parameter sub-strings are empty, the
+                separators (bit combination 03/11) must still be present. However, if the last parameter sub-string(s)
+                is empty, the separator preceding it may be omitted, see B.2 in annex B.
+
+ECMA-48 5.4.3:
+   5.4.3     Types of parameters
+             In a control sequence with parameters, each parameter sub-string corresponds to one parameter and
+             represents the value of that parameter. The number of parameters is either fixed or variable, depending
+             on the control function. If the number of parameters is variable, neither the maximum number of values
+             nor the order in which the corresponding actions are performed are defined by this Standard.
+             A parameter may be purely numeric or it may be selective, i.e. denoting one of a numbered list of actions
+             the control function can perform.
+             In the case of selected parameters a particular parameter value may have the same meaning as a
+             combination of two or more separate values.
+             Unassigned selective parameter values are reserved for future standardization.
+-/
 /-- The value a parameter sub-string represents, for a parameter with this
 default (ECMA-48 5.4.2 a), b), e), f)). -/
 def csiValue (default : Option Nat) (field : List Nat) : CsiValue :=
@@ -418,11 +677,13 @@ def csiValue (default : Option Nat) (field : List Nat) : CsiValue :=
     | some (n, fraction) => .number n (fraction.reverse.dropWhile (· == 0x30)).reverse
     | none => .other (csiStripZeros field)
 
+/- States no RFC rule: helper of the ISO/IEC 2022 reading (ECMA-35); the clause it serves is quoted on the definition that uses it. -/
 /-- The values of the sub-strings, the first being parameter `i`. -/
 def csiValuesFrom (default : Nat → Option Nat) : Nat → List (List Nat) → List CsiValue
   | _, [] => []
   | i, field :: fields => csiValue (default i) field :: csiValuesFrom default (i + 1) fields
 
+/- States no RFC rule: helper of the ISO/IEC 2022 reading (ECMA-35); the clause it serves is quoted on the definition that uses it. -/
 /-- ECMA-48 5.4.2 h): the values without the last ones that are the default
 of their parameter, the first being parameter `i`. -/
 def csiTrim (default : Nat → Option Nat) : Nat → List CsiValue → List CsiValue
@@ -432,6 +693,7 @@ def csiTrim (default : Nat → Option Nat) : Nat → List CsiValue → List CsiV
     | [] => if v = csiValue (default i) [] then [] else [v]
     | rest => v :: rest
 
+/- States no RFC rule: helper of the ISO/IEC 2022 reading (ECMA-35); the clause it serves is quoted on the definition that uses it. -/
 /-- What a parameter string represents. -/
 inductive CsiParameters where
   /-- The parameter values in order, up to the last one that is not the
@@ -441,6 +703,7 @@ inductive CsiParameters where
   | privateUse (bytes : List Nat)
   deriving DecidableEq, Repr
 
+/- States no RFC rule: helper of the ISO/IEC 2022 reading (ECMA-35); the clause it serves is quoted on the definition that uses it. -/
 /-- The parameter values that the parameter bytes represent for the control
 function with these intermediate bytes and this final byte. Two parameter
 strings of one function represent the same values exactly when this is the
@@ -495,6 +758,51 @@ example : csiMeaning [0x3D, 0x33] [] 0x41 ≠ csiMeaning [0x3D, 0x30, 0x33] [] 0
 
 /-! ## The register -/
 
+/- RFC text (verbatim):
+ECMA-35 14.2.1:
+   14.2.1     Purpose
+              Two functions are specified here for designating sets of control functions as elements of a code. They designate
+              respectively the C0 and C1 code elements. They may be used for the following purposes:
+              a) at the beginning of information interchange, to identify the specific control function sets to be used as C0 and
+                 C1 code elements;
+              b) if more than two sets of control functions are required for use in a specific code;
+              c) if a succession of different control function sets is required to be designated as a particular code element C0
+                 or C1.
+              In cases b) and c) the appropriate designation functions are regarded as part of the code structure.
+              NOTE 45
+              ECMA-48 specifies an alternative method for providing additional control functions within a code. That method
+              is preferred when there is a need to avoid superseding one set of control functions by another.
+              The function IDENTIFY-REVISED-REGISTRATION (IRR), specified in 14.5, may be used in conjunction
+              with these designation functions.
+   14.2.2     Designation of C0
+              Name: C0-DESIGNATE               Acronym: CZD Coded representation: ESC 02/01 F
+              CZD shall designate an identified primary set of control functions as the C0 element of a specific code. The set
+              shall be identified by the Final Byte F. The designation of a set as a C0 code element shall immediately invoke
+              that set and shall supersede the previously designated set.
+   14.2.3     Designation of C1
+              Name: C1-DESIGNATE               Acronym: C1D       Coded representation: ESC 02/02 F
+              C1D shall designate an identified supplementary set of control functions as the C1 element of a specific code.
+              The set shall be identified by the Final Byte F. The designation of a set as a C1 code element shall immediately
+              invoke that set and shall supersede the previously designated set.
+
+ECMA-35 14.3.1:
+   14.3.1     Purpose
+              Fourteen functions are specified here for designating sets of graphic characters. The specifications of these
+              functions are similar to each other, differing only as regards the type of set designated and the code element to
+              which the designation applies. They are listed in table 6.
+              These functions may be used for the following purposes:
+              a) at the beginning of information interchange, to identify the specific graphic character sets to be used as G0,
+                 G1, G2, and G3 code elements;
+              b) when more than four sets of graphic characters are required for use in a specific code;
+              c) if a succession of different graphic character sets is required to be designated as a particular code element
+                 G0, G1, G2, or G3.
+                                                           - 35 -
+
+           In cases b) and c) the appropriate designation functions are regarded as part of the code structure.
+           The SELECT-DRCS indicator, specified in 14.4, may be used with these designation functions. The function
+           IDENTIFY-REVISED-REGISTRATION (IRR), specified in 14.5, may be used in conjunction with these
+           functions.
+-/
 /-- The kinds of coded character set (ECMA-35 6.3.1, 6.4.1): a set of 94
 graphic characters, of 96, of 94×94 in two bytes, a primary set of control
 functions (C0), or a supplementary one (C1). Multiple-byte sets of three or
@@ -508,10 +816,12 @@ inductive Kind where
   | c1
   deriving DecidableEq, Repr
 
+/- States no RFC rule: helper of the ISO/IEC 2022 reading (ECMA-35); the clause it serves is quoted on the definition that uses it. -/
 def Kind.isGraphic : Kind → Bool
   | .g94 | .g96 | .g94x94 => true
   | .c0 | .c1 => false
 
+/- States no RFC rule: helper of the ISO/IEC 2022 reading (ECMA-35); the clause it serves is quoted on the definition that uses it. -/
 /-- What a cell of a control set is to the code structure. -/
 inductive ControlFn where
   /-- A control function that is a character of the string. -/
@@ -526,6 +836,40 @@ inductive ControlFn where
   | csi
   deriving DecidableEq, Repr
 
+/- RFC text (verbatim):
+X.680 41 Table 8:
+             c)    the characters in the collection of characters used in defining the type, by reference to a table listing the
+                   character graphics or by reference to a registration number in the ISO International Register of Coded
+                   Character Sets (see ISO International Register of Coded Character Sets to be used with Escape
+                   Sequences), or by reference to ISO/IEC 10646.
+
+                                        Table 8 – List of restricted character string types
+
+                                                   Universal         Defining registration numbera), table number,
+         Name for referencing the type                                                                                     Notes
+                                                 class number        or Rec. ITU-T X.680 | ISO/IEC 8824-1 clause
+
+       UTF8String                                      12          Subclause 41.16
+       NumericString                                   18          Table 9                                                (Note 1)
+       PrintableString                                 19          Table 10                                               (Note 1)
+       TeletexString (T61String)                       20          6, 87, 102, 103, 106, 107, 126, 144, 150, 153, 156,    (Note 2)
+                                                                   164, 165, 168 + SPACE + DELETE
+       VideotexString                                  21          1, 13, 72, 73, 87, 89, 102, 108, 126, 128, 129, 144,   (Note 3)
+                                                                   150, 153, 164, 165, 168 + SPACE + DELETE
+       IA5String                                       22          1, 6 + SPACE + DELETE
+       GraphicString                                   25          All G sets + SPACE
+       VisibleString (ISO646String)                    26          6 + SPACE
+       GeneralString                                   27          All G and all C sets + SPACE + DELETE
+       UniversalString                                 28          See 41.6
+       BMPString                                       30          See 41.15
+
+  a)      The defining registration numbers are listed in ISO International Register of Coded Character Sets to be used with Escape
+          Sequences.
+  NOTE 1 – The type-style, size, colour, intensity, or other display characteristics are not significant.
+  NOTE 2 – Register entries 6 and 156 can be used instead of 102 and 103.
+  NOTE 3 – The entries corresponding to these registration numbers provide the functionality of CCITT Rec. T.100 and Rec. ITU-
+  T T.101.
+-/
 /-- One entry of the register (ISO/IEC 2375:2003 Annex A.1: its cover page
 gives the type of the set and its escape sequences, its code table the
 characters). -/
@@ -544,13 +888,49 @@ structure Entry where
   primary set (ECMA-35 6.2.2, 6.4.2), and `read` takes it from there. -/
   control : Nat → Option ControlFn := fun _ => none
 
+/- RFC text (verbatim):
+X.680 41 Table 8:
+             c)    the characters in the collection of characters used in defining the type, by reference to a table listing the
+                   character graphics or by reference to a registration number in the ISO International Register of Coded
+                   Character Sets (see ISO International Register of Coded Character Sets to be used with Escape
+                   Sequences), or by reference to ISO/IEC 10646.
+
+                                        Table 8 – List of restricted character string types
+
+                                                   Universal         Defining registration numbera), table number,
+         Name for referencing the type                                                                                     Notes
+                                                 class number        or Rec. ITU-T X.680 | ISO/IEC 8824-1 clause
+
+       UTF8String                                      12          Subclause 41.16
+       NumericString                                   18          Table 9                                                (Note 1)
+       PrintableString                                 19          Table 10                                               (Note 1)
+       TeletexString (T61String)                       20          6, 87, 102, 103, 106, 107, 126, 144, 150, 153, 156,    (Note 2)
+                                                                   164, 165, 168 + SPACE + DELETE
+       VideotexString                                  21          1, 13, 72, 73, 87, 89, 102, 108, 126, 128, 129, 144,   (Note 3)
+                                                                   150, 153, 164, 165, 168 + SPACE + DELETE
+       IA5String                                       22          1, 6 + SPACE + DELETE
+       GraphicString                                   25          All G sets + SPACE
+       VisibleString (ISO646String)                    26          6 + SPACE
+       GeneralString                                   27          All G and all C sets + SPACE + DELETE
+       UniversalString                                 28          See 41.6
+       BMPString                                       30          See 41.15
+
+  a)      The defining registration numbers are listed in ISO International Register of Coded Character Sets to be used with Escape
+          Sequences.
+  NOTE 1 – The type-style, size, colour, intensity, or other display characteristics are not significant.
+  NOTE 2 – Register entries 6 and 156 can be used instead of 102 and 103.
+  NOTE 3 – The entries corresponding to these registration numbers provide the functionality of CCITT Rec. T.100 and Rec. ITU-
+  T T.101.
+-/
 /-- A register: entries by registration number. -/
 abbrev Register := List (Nat × Entry)
 
+/- States no RFC rule: helper of the ISO/IEC 2022 reading (ECMA-35); the clause it serves is quoted on the definition that uses it. -/
 /-- The entry with registration number `n`. -/
 def Register.entry? (reg : Register) (n : Nat) : Option Entry :=
   (reg.find? (·.1 == n)).map (·.2)
 
+/- States no RFC rule: helper of the ISO/IEC 2022 reading (ECMA-35); the clause it serves is quoted on the definition that uses it. -/
 /-- One designating escape sequence of a register: the octets after ESC, the
 code element, and the number and kind of the entry that lists it. -/
 structure Designation where
@@ -560,6 +940,7 @@ structure Designation where
   kind : Kind
   deriving DecidableEq, Repr
 
+/- States no RFC rule: helper of the ISO/IEC 2022 reading (ECMA-35); the clause it serves is quoted on the definition that uses it. -/
 /-- Every designating escape sequence of the register. -/
 def Register.designations (reg : Register) : List Designation :=
   reg.flatMap fun ne => ne.2.designations.map fun si => ⟨si.1, si.2, ne.1, ne.2.kind⟩
@@ -569,16 +950,20 @@ def Register.designations (reg : Register) : List Designation :=
 Each entry is read from its registration: the sequences from its first page,
 the cells from its code table. -/
 
+/- States no RFC rule: helper of the ISO/IEC 2022 reading (ECMA-35); the clause it serves is quoted on the definition that uses it. -/
 /-- `n` lies in the closed range from `a` to `b`. -/
 def inRange (a b n : Nat) : Bool := a ≤ n && n ≤ b
 
+/- States no RFC rule: helper of the ISO/IEC 2022 reading (ECMA-35); the clause it serves is quoted on the definition that uses it. -/
 /-- The cells of a 94×94 set, by rows: first row, last row, and the ranges of
 cell numbers (1 to 94) that are characters in each of those rows. -/
 abbrev RowTable := List (Nat × Nat × List (Nat × Nat))
 
+/- States no RFC rule: helper of the ISO/IEC 2022 reading (ECMA-35); the clause it serves is quoted on the definition that uses it. -/
 def RowTable.has (t : RowTable) (row cell : Nat) : Bool :=
   t.any (fun (r1, r2, cs) => inRange r1 r2 row && cs.any (fun (a, b) => inRange a b cell))
 
+/- States no RFC rule: register cell table, left unverified on the owner's ruling for A12 and C12 ("leave tables unverified"); the ISO-IR registrations are not on disk. -/
 /-- ISO-IR 168 (JIS X 0208-1990), 6879 characters. -/
 def jis168Rows : RowTable :=
   [ (1, 1, [(1, 94)]),
@@ -594,6 +979,7 @@ def jis168Rows : RowTable :=
     (48, 83, [(1, 94)]),
     (84, 84, [(1, 6)]) ]
 
+/- States no RFC rule: register cell table, left unverified on the owner's ruling for A12 and C12 ("leave tables unverified"); the ISO-IR registrations are not on disk. -/
 /-- ISO-IR 87 (JIS C 6226-1983), 6877 characters: ISO-IR 168 without 84/05
 and 84/06, which 168 adds (its description). -/
 def jis87Rows : RowTable :=
@@ -610,6 +996,7 @@ def jis87Rows : RowTable :=
     (48, 83, [(1, 94)]),
     (84, 84, [(1, 4)]) ]
 
+/- States no RFC rule: register cell table, left unverified on the owner's ruling for A12 and C12 ("leave tables unverified"); the ISO-IR registrations are not on disk. -/
 /-- ISO-IR 165 (GB 2312 with GB 6345.1 and GB 8565.2): the 8444 cells in
 ITU-T T.52 8.3, with the total specified in 7.2.2. Row 11 cells 33 to 94
 are empty in that complete chart. Row 6 adds Greek final sigma at 6/57 and 22 background
@@ -636,10 +1023,12 @@ def ir165Rows : RowTable :=
     (56, 87, [(1, 94)]),
     (90, 94, [(1, 94)]) ]
 
+/- States no RFC rule: helper of the ISO/IEC 2022 reading (ECMA-35); the clause it serves is quoted on the definition that uses it. -/
 /-- A 94×94 cell: two octet values 0x21 to 0x7E, row and cell 1 to 94. -/
 def cell94x94 (t : RowTable) (r c : Nat) : Bool :=
   inRange 0x21 0x7E r && inRange 0x21 0x7E c && t.has (r - 0x20) (c - 0x20)
 
+/- States no RFC rule: register cell table, left unverified on the owner's ruling for A12 and C12 ("leave tables unverified"); the ISO-IR registrations are not on disk. -/
 /-- The cells that are characters, from each ISO-IR entry's code table:
 cells marked "This position shall not be used" (crossed in the table) are
 not characters. Cells are column/row values; a 94 set uses 2/1 to 7/14, a 96
@@ -677,6 +1066,79 @@ def cellAssigned : Nat → List Nat → Bool
   | 168, [r, c] => cell94x94 jis168Rows r c
   | _, _ => false
 
+/- RFC text (verbatim):
+ECMA-35 7.3:
+  7.3   Invocation of character-set code elements
+        The designation of a control character set as a C0 or C1 code element shall invoke that set.
+        The designation of a graphic character set as a G0, G1, G2, or G3 code element shall invoke that set if the code
+        element already has a shift status (8.3.3 and 9.3.3); otherwise the use of a corresponding shift function shall invoke
+        that set. Shift functions are control functions, and are specified in 8.3, 8.4, 9.3, and 9.4. They are listed in table 2
+        below.
+        Table 2 shows the name, acronym, and coded representation of each shift function. The entry in the "usage code"
+        column signifies whether the function is available for use in an 8-bit code or a 7-bit code as follows:
+        − 7          7-bit code only,
+        − 8          8-bit code only,
+        − 7/8        7-bit and 8-bit codes.
+        The entry in the "type" column signifies the allocation of the function to a particular code element as follows:
+        − C0         a member of the primary set of control functions,
+        − C1         a member of the supplementary set of control functions,
+        − Fs         a standardised single control function.
+                                                Table 2 - Shift functions
+
+                                                                                    Coded Representation
+                                                                     Usage
+                            Name                       Acronym       Code
+                                                                                 Type        Bit Combination
+
+          SHIFT-IN                                     SI              7          C0        00/15
+          SHIFT-OUT                                    SO              7          C0        00/14
+          LOCKING-SHIFT ZERO                           LS0             8          C0        00/15
+          LOCKING-SHIFT ONE                            LS1             8          C0        00/14
+          LOCKING-SHIFT TWO                            LS2             7/8        Fs        ESC 06/14
+          LOCKING-SHIFT THREE                          LS3             7/8        Fs        ESC 06/15
+          SINGLE-SHIFT TWO                             SS2             7/8        C1        ESC 04/14 or 08/14
+          SINGLE-SHIFT THREE                           SS3             7/8        C1        ESC 04/15 or 08/15
+          LOCKING-SHIFT ONE RIGHT                      LS1R            8          Fs        ESC 07/14
+          LOCKING-SHIFT TWO RIGHT                      LS2R            8          Fs        ESC 07/13
+          LOCKING-SHIFT THREE RIGHT                    LS3R            8          Fs        ESC 07/12
+                                                                  - 15 -
+
+              NOTE 22
+              The coded representations of LS2, LS3, SS2, SS3, LS1R, LS2R, and LS3R, are allocated in the ISO International
+              Register of Coded Character Sets (see annex B), and are repeated here for convenience.
+              NOTE 23
+              If a 7-bit single-byte representation of SS2 and SS3 is required, it should be bit combination 01/09 and 01/13,
+              respectively in the primary set of control functions (see annex B of ISO/IEC 10538).
+              When any shift function from table 2 is required for use in an 8-bit or 7-bit code it shall be included in, or as, the
+              appropriate element of that code, in accordance with the "type" entry above.
+      7.4     Coded code-identification functions
+              The following types of coded code-identification functions are specified in this Standard:
+              −   designation of sets of control characters (14.2),
+              −   designation of sets of graphic characters (14.3),
+              −   identify revision number of character sets (14.5),
+              −   announcement of code structure and facilities (15.2),
+              −   code switching (15.4).
+              An associated control function is also specified:
+              − data delimiter (15.3).
+              These functions may be included as code elements in a 8-bit or 7-bit code when required. Alternative methods of
+              providing equivalent facilities may be specified in standards for information interchange (see 10.2).
+      7.5     Unique coding of graphic characters
+              The same character may be present in more than one of the sets of graphic characters that have been designated as
+              the G0, G1, G2, and G3 code elements of an 8-bit or 7-bit code. Such a character shall be regarded as the same
+              character as a character in another of those code elements if both characters have the same name within the
+              specifications, or entries of the ISO International Register of Coded Character Sets, that respectively define the two
+              sets.
+              If the same character has been allocated to more than one of those sets, then that character may be represented by
+              the coded representation taken from any of the code elements G0, G1, G2, or G3 in which the character has been
+              allocated.
+              Where a particular application of this Standard requires that every character in information interchange should have
+              a unique coded representation, the specification of the version of the code (10.1) shall state that restriction.
+              When the restriction for unique coding applies, any character shall be represented by the coded representation taken
+              from the lowest numbered code element (in the sequence G0, G1, G2, G3) in which the character has been
+              allocated. In this case a coded representation for such a character within one of the other, higher numbered code
+              elements shall not be used, even if the higher numbered code element is already invoked and the lowest numbered
+              code element in which the character is allocated is not currently invoked.
+-/
 /-- ISO-IR 1 (the control characters of ISO 646): all 32 cells. 0/14 and
 0/15, SHIFT-OUT and SHIFT-IN there, are LS1 and LS0 in an 8-bit code
 (ECMA-35 7.3 Table 2). -/
@@ -686,6 +1148,7 @@ def ir1Control (b : Nat) : Option ControlFn :=
   else if b < 0x20 && b != 0x1B then some .character
   else none
 
+/- States no RFC rule: register cell table, left unverified on the owner's ruling for A12 and C12 ("leave tables unverified"); the ISO-IR registrations and T.61 are not on disk. -/
 /-- ISO-IR 106 (T.61 primary set of control functions), ten cells: BS 0/8,
 LF 0/10, FF 0/12, CR 0/13, LS1 0/14, LS0 0/15, SS2 1/9, SUB 1/10, ESC 1/11,
 SS3 1/13. -/
@@ -697,6 +1160,7 @@ def ir106Control (b : Nat) : Option ControlFn :=
   else if b == 0x1D then some (.singleShift 3)
   else none
 
+/- States no RFC rule: register cell table, left unverified on the owner's ruling for A12 and C12 ("leave tables unverified"); the ISO-IR registrations and T.61 are not on disk. -/
 /-- ISO-IR 107 (T.61 supplementary set of control functions), three cells:
 PLD 8/11, PLU 8/12, CSI 9/11. -/
 def ir107Control (b : Nat) : Option ControlFn :=
@@ -704,6 +1168,47 @@ def ir107Control (b : Nat) : Option ControlFn :=
   else if b == 0x9B then some .csi
   else none
 
+/- RFC text (verbatim):
+X.680 41 Table 8:
+             c)    the characters in the collection of characters used in defining the type, by reference to a table listing the
+                   character graphics or by reference to a registration number in the ISO International Register of Coded
+                   Character Sets (see ISO International Register of Coded Character Sets to be used with Escape
+                   Sequences), or by reference to ISO/IEC 10646.
+
+                                        Table 8 – List of restricted character string types
+
+                                                   Universal         Defining registration numbera), table number,
+         Name for referencing the type                                                                                     Notes
+                                                 class number        or Rec. ITU-T X.680 | ISO/IEC 8824-1 clause
+
+       UTF8String                                      12          Subclause 41.16
+       NumericString                                   18          Table 9                                                (Note 1)
+       PrintableString                                 19          Table 10                                               (Note 1)
+       TeletexString (T61String)                       20          6, 87, 102, 103, 106, 107, 126, 144, 150, 153, 156,    (Note 2)
+                                                                   164, 165, 168 + SPACE + DELETE
+       VideotexString                                  21          1, 13, 72, 73, 87, 89, 102, 108, 126, 128, 129, 144,   (Note 3)
+                                                                   150, 153, 164, 165, 168 + SPACE + DELETE
+       IA5String                                       22          1, 6 + SPACE + DELETE
+       GraphicString                                   25          All G sets + SPACE
+       VisibleString (ISO646String)                    26          6 + SPACE
+       GeneralString                                   27          All G and all C sets + SPACE + DELETE
+       UniversalString                                 28          See 41.6
+       BMPString                                       30          See 41.15
+
+  a)      The defining registration numbers are listed in ISO International Register of Coded Character Sets to be used with Escape
+          Sequences.
+  NOTE 1 – The type-style, size, colour, intensity, or other display characteristics are not significant.
+  NOTE 2 – Register entries 6 and 156 can be used instead of 102 and 103.
+  NOTE 3 – The entries corresponding to these registration numbers provide the functionality of CCITT Rec. T.100 and Rec. ITU-
+  T T.101.
+
+X.690 8.23.5:
+  8.23.5 For restricted character strings apart from UniversalString, UTF8String and BMPString, the octet string shall
+  contain the octets specified in ISO/IEC 2022 for encodings in an 8-bit environment, using the escape sequence and character
+  codings registered in accordance with ISO/IEC 2375.
+  8.23.5.1 An escape sequence shall not be used unless it is one of those specified by one of the registration numbers used to
+  define the character string type in Rec. ITU-T X.680 | ISO/IEC 8824-1.
+-/
 /-- The entries this module holds, with the kind of each (the TYPE of the
 ISO-IR entry) and its designating escape sequences exactly as the entry
 lists them. They are entry 1 and the entries that define TeletexString
@@ -746,12 +1251,85 @@ def held : Register :=
               ([0x26, 0x40, 0x1B, 0x24, 0x2A, 0x42], 2),
               ([0x26, 0x40, 0x1B, 0x24, 0x2B, 0x42], 3)] }) ]
 
+/- States no RFC rule: helper of the ISO/IEC 2022 reading (ECMA-35); the clause it serves is quoted on the definition that uses it. -/
 /-- A register agrees with the entries this module holds. -/
 def Register.Extends (reg : Register) : Prop :=
   ∀ n e, held.entry? n = some e → reg.entry? n = some e
 
 /-! ## The string types -/
 
+/- RFC text (verbatim):
+X.680 41 Table 8:
+             c)    the characters in the collection of characters used in defining the type, by reference to a table listing the
+                   character graphics or by reference to a registration number in the ISO International Register of Coded
+                   Character Sets (see ISO International Register of Coded Character Sets to be used with Escape
+                   Sequences), or by reference to ISO/IEC 10646.
+
+                                        Table 8 – List of restricted character string types
+
+                                                   Universal         Defining registration numbera), table number,
+         Name for referencing the type                                                                                     Notes
+                                                 class number        or Rec. ITU-T X.680 | ISO/IEC 8824-1 clause
+
+       UTF8String                                      12          Subclause 41.16
+       NumericString                                   18          Table 9                                                (Note 1)
+       PrintableString                                 19          Table 10                                               (Note 1)
+       TeletexString (T61String)                       20          6, 87, 102, 103, 106, 107, 126, 144, 150, 153, 156,    (Note 2)
+                                                                   164, 165, 168 + SPACE + DELETE
+       VideotexString                                  21          1, 13, 72, 73, 87, 89, 102, 108, 126, 128, 129, 144,   (Note 3)
+                                                                   150, 153, 164, 165, 168 + SPACE + DELETE
+       IA5String                                       22          1, 6 + SPACE + DELETE
+       GraphicString                                   25          All G sets + SPACE
+       VisibleString (ISO646String)                    26          6 + SPACE
+       GeneralString                                   27          All G and all C sets + SPACE + DELETE
+       UniversalString                                 28          See 41.6
+       BMPString                                       30          See 41.15
+
+  a)      The defining registration numbers are listed in ISO International Register of Coded Character Sets to be used with Escape
+          Sequences.
+  NOTE 1 – The type-style, size, colour, intensity, or other display characteristics are not significant.
+  NOTE 2 – Register entries 6 and 156 can be used instead of 102 and 103.
+  NOTE 3 – The entries corresponding to these registration numbers provide the functionality of CCITT Rec. T.100 and Rec. ITU-
+  T T.101.
+
+X.690 8.23.5.2:
+  8.23.5.2 At the start of each string, certain registration numbers shall be assumed to be designated as G0 and/or C0 and/or
+  C1, and invoked (using the terminology of ISO/IEC 2022). These are specified for each type in Table 3, together with the
+  assumed escape sequence they imply.
+
+                                                  Table 3 – Use of escape sequences
+
+                                        Assumed G0         Assumed C0 & C1             Assumed escape
+                                                                                                                   Explicit escape
+                 Type                   (Registration        (Registration               sequence(s)
+                                                                                       and locking shift             sequences
+                                          number)              number)
+                                                                                                                      allowed?
+                                                                                      (where applicable)
+
+           NumericString                      6                   None            ESC 2/8 4/2 LS0                        No
+         PrintableString                      6                   None            ESC 2/8 4/2 LS0                        No
+           TeletexString                    102                  106 (C0)         ESC 2/8 7/5 LS0                        Yes
+            (T61String)                                          107 (C1)         ESC 2/1 4/5
+                                                                                  ESC 2/2 4/8
+           VideotexString                   102                  1 (C0)           ESC 2/8 7/5 LS0                        Yes
+                                                                 73 (C1)          ESC 2/1 4/0
+                                                                                  ESC 2/2 4/1
+           VisibleString                      6                   None            ESC 2/8 4/2 LS0                        No
+           (ISO646String)
+              IA5String                       6                   1 (C0)          ESC 2/8 4/2 LS0                        No
+                                                                                  ESC 2/1 4/0
+           GraphicString                      6                   None            ESC 2/8 4/2 LS0                        Yes
+           GeneralString                      6                   1 (C0)          ESC 2/8 4/2 LS0                        Yes
+                                                                                  ESC 2/1 4/0
+       NOTE – Many of the commonly used characters (for example, A-Z) appear in a number of character repertoires with individual
+       registration numbers and escape sequences. Where ASN.1 types allow escape sequences, a number of encodings may be possible for
+       a particular character string (see also 7.3).
+
+  8.23.5.3 Certain character string types shall not contain explicit escape sequences in their encodings; in all other cases, any
+  escape sequence allowed by 8.23.5.1 can appear at any time, including at the start of the encoding. Table 3 lists the types for
+  which explicit escape sequences are allowed.
+-/
 /-- What X.680 Table 8 and X.690 Table 3 say of one string type. -/
 structure StringType where
   /-- X.680 Table 8: the entries that define the type, by number and kind. -/
@@ -768,6 +1346,78 @@ structure StringType where
   bytes and final byte. -/
   csi : List Nat → List Nat → Nat → Bool
 
+/- RFC text (verbatim):
+X.680 41 Table 8:
+             c)    the characters in the collection of characters used in defining the type, by reference to a table listing the
+                   character graphics or by reference to a registration number in the ISO International Register of Coded
+                   Character Sets (see ISO International Register of Coded Character Sets to be used with Escape
+                   Sequences), or by reference to ISO/IEC 10646.
+
+                                        Table 8 – List of restricted character string types
+
+                                                   Universal         Defining registration numbera), table number,
+         Name for referencing the type                                                                                     Notes
+                                                 class number        or Rec. ITU-T X.680 | ISO/IEC 8824-1 clause
+
+       UTF8String                                      12          Subclause 41.16
+       NumericString                                   18          Table 9                                                (Note 1)
+       PrintableString                                 19          Table 10                                               (Note 1)
+       TeletexString (T61String)                       20          6, 87, 102, 103, 106, 107, 126, 144, 150, 153, 156,    (Note 2)
+                                                                   164, 165, 168 + SPACE + DELETE
+       VideotexString                                  21          1, 13, 72, 73, 87, 89, 102, 108, 126, 128, 129, 144,   (Note 3)
+                                                                   150, 153, 164, 165, 168 + SPACE + DELETE
+       IA5String                                       22          1, 6 + SPACE + DELETE
+       GraphicString                                   25          All G sets + SPACE
+       VisibleString (ISO646String)                    26          6 + SPACE
+       GeneralString                                   27          All G and all C sets + SPACE + DELETE
+       UniversalString                                 28          See 41.6
+       BMPString                                       30          See 41.15
+
+  a)      The defining registration numbers are listed in ISO International Register of Coded Character Sets to be used with Escape
+          Sequences.
+  NOTE 1 – The type-style, size, colour, intensity, or other display characteristics are not significant.
+  NOTE 2 – Register entries 6 and 156 can be used instead of 102 and 103.
+  NOTE 3 – The entries corresponding to these registration numbers provide the functionality of CCITT Rec. T.100 and Rec. ITU-
+  T T.101.
+
+X.690 8.23.5.2:
+  8.23.5.2 At the start of each string, certain registration numbers shall be assumed to be designated as G0 and/or C0 and/or
+  C1, and invoked (using the terminology of ISO/IEC 2022). These are specified for each type in Table 3, together with the
+  assumed escape sequence they imply.
+
+                                                  Table 3 – Use of escape sequences
+
+                                        Assumed G0         Assumed C0 & C1             Assumed escape
+                                                                                                                   Explicit escape
+                 Type                   (Registration        (Registration               sequence(s)
+                                                                                       and locking shift             sequences
+                                          number)              number)
+                                                                                                                      allowed?
+                                                                                      (where applicable)
+
+           NumericString                      6                   None            ESC 2/8 4/2 LS0                        No
+         PrintableString                      6                   None            ESC 2/8 4/2 LS0                        No
+           TeletexString                    102                  106 (C0)         ESC 2/8 7/5 LS0                        Yes
+            (T61String)                                          107 (C1)         ESC 2/1 4/5
+                                                                                  ESC 2/2 4/8
+           VideotexString                   102                  1 (C0)           ESC 2/8 7/5 LS0                        Yes
+                                                                 73 (C1)          ESC 2/1 4/0
+                                                                                  ESC 2/2 4/1
+           VisibleString                      6                   None            ESC 2/8 4/2 LS0                        No
+           (ISO646String)
+              IA5String                       6                   1 (C0)          ESC 2/8 4/2 LS0                        No
+                                                                                  ESC 2/1 4/0
+           GraphicString                      6                   None            ESC 2/8 4/2 LS0                        Yes
+           GeneralString                      6                   1 (C0)          ESC 2/8 4/2 LS0                        Yes
+                                                                                  ESC 2/1 4/0
+       NOTE – Many of the commonly used characters (for example, A-Z) appear in a number of character repertoires with individual
+       registration numbers and escape sequences. Where ASN.1 types allow escape sequences, a number of encodings may be possible for
+       a particular character string (see also 7.3).
+
+  8.23.5.3 Certain character string types shall not contain explicit escape sequences in their encodings; in all other cases, any
+  escape sequence allowed by 8.23.5.1 can appear at any time, including at the start of the encoding. Table 3 lists the types for
+  which explicit escape sequences are allowed.
+-/
 /-- TeletexString (T61String). X.680 Table 8: "6, 87, 102, 103, 106, 107,
 126, 144, 150, 153, 156, 164, 165, 168 + SPACE + DELETE". X.690 Table 3:
 102 as G0, 106 as C0, 107 as C1. Control sequences are coded as T.61
@@ -780,6 +1430,78 @@ def teletex : StringType where
   delete := true
   csi := teletexCsiSyntax
 
+/- RFC text (verbatim):
+X.680 41 Table 8:
+             c)    the characters in the collection of characters used in defining the type, by reference to a table listing the
+                   character graphics or by reference to a registration number in the ISO International Register of Coded
+                   Character Sets (see ISO International Register of Coded Character Sets to be used with Escape
+                   Sequences), or by reference to ISO/IEC 10646.
+
+                                        Table 8 – List of restricted character string types
+
+                                                   Universal         Defining registration numbera), table number,
+         Name for referencing the type                                                                                     Notes
+                                                 class number        or Rec. ITU-T X.680 | ISO/IEC 8824-1 clause
+
+       UTF8String                                      12          Subclause 41.16
+       NumericString                                   18          Table 9                                                (Note 1)
+       PrintableString                                 19          Table 10                                               (Note 1)
+       TeletexString (T61String)                       20          6, 87, 102, 103, 106, 107, 126, 144, 150, 153, 156,    (Note 2)
+                                                                   164, 165, 168 + SPACE + DELETE
+       VideotexString                                  21          1, 13, 72, 73, 87, 89, 102, 108, 126, 128, 129, 144,   (Note 3)
+                                                                   150, 153, 164, 165, 168 + SPACE + DELETE
+       IA5String                                       22          1, 6 + SPACE + DELETE
+       GraphicString                                   25          All G sets + SPACE
+       VisibleString (ISO646String)                    26          6 + SPACE
+       GeneralString                                   27          All G and all C sets + SPACE + DELETE
+       UniversalString                                 28          See 41.6
+       BMPString                                       30          See 41.15
+
+  a)      The defining registration numbers are listed in ISO International Register of Coded Character Sets to be used with Escape
+          Sequences.
+  NOTE 1 – The type-style, size, colour, intensity, or other display characteristics are not significant.
+  NOTE 2 – Register entries 6 and 156 can be used instead of 102 and 103.
+  NOTE 3 – The entries corresponding to these registration numbers provide the functionality of CCITT Rec. T.100 and Rec. ITU-
+  T T.101.
+
+X.690 8.23.5.2:
+  8.23.5.2 At the start of each string, certain registration numbers shall be assumed to be designated as G0 and/or C0 and/or
+  C1, and invoked (using the terminology of ISO/IEC 2022). These are specified for each type in Table 3, together with the
+  assumed escape sequence they imply.
+
+                                                  Table 3 – Use of escape sequences
+
+                                        Assumed G0         Assumed C0 & C1             Assumed escape
+                                                                                                                   Explicit escape
+                 Type                   (Registration        (Registration               sequence(s)
+                                                                                       and locking shift             sequences
+                                          number)              number)
+                                                                                                                      allowed?
+                                                                                      (where applicable)
+
+           NumericString                      6                   None            ESC 2/8 4/2 LS0                        No
+         PrintableString                      6                   None            ESC 2/8 4/2 LS0                        No
+           TeletexString                    102                  106 (C0)         ESC 2/8 7/5 LS0                        Yes
+            (T61String)                                          107 (C1)         ESC 2/1 4/5
+                                                                                  ESC 2/2 4/8
+           VideotexString                   102                  1 (C0)           ESC 2/8 7/5 LS0                        Yes
+                                                                 73 (C1)          ESC 2/1 4/0
+                                                                                  ESC 2/2 4/1
+           VisibleString                      6                   None            ESC 2/8 4/2 LS0                        No
+           (ISO646String)
+              IA5String                       6                   1 (C0)          ESC 2/8 4/2 LS0                        No
+                                                                                  ESC 2/1 4/0
+           GraphicString                      6                   None            ESC 2/8 4/2 LS0                        Yes
+           GeneralString                      6                   1 (C0)          ESC 2/8 4/2 LS0                        Yes
+                                                                                  ESC 2/1 4/0
+       NOTE – Many of the commonly used characters (for example, A-Z) appear in a number of character repertoires with individual
+       registration numbers and escape sequences. Where ASN.1 types allow escape sequences, a number of encodings may be possible for
+       a particular character string (see also 7.3).
+
+  8.23.5.3 Certain character string types shall not contain explicit escape sequences in their encodings; in all other cases, any
+  escape sequence allowed by 8.23.5.1 can appear at any time, including at the start of the encoding. Table 3 lists the types for
+  which explicit escape sequences are allowed.
+-/
 /-- VideotexString. X.680 Table 8: "1, 13, 72, 73, 87, 89, 102, 108, 126,
 128, 129, 144, 150, 153, 164, 165, 168 + SPACE + DELETE". X.690 Table 3:
 102 as G0, 1 as C0, 73 as C1. -/
@@ -792,6 +1514,78 @@ def videotex : StringType where
   delete := true
   csi := csiSyntax
 
+/- RFC text (verbatim):
+X.680 41 Table 8:
+             c)    the characters in the collection of characters used in defining the type, by reference to a table listing the
+                   character graphics or by reference to a registration number in the ISO International Register of Coded
+                   Character Sets (see ISO International Register of Coded Character Sets to be used with Escape
+                   Sequences), or by reference to ISO/IEC 10646.
+
+                                        Table 8 – List of restricted character string types
+
+                                                   Universal         Defining registration numbera), table number,
+         Name for referencing the type                                                                                     Notes
+                                                 class number        or Rec. ITU-T X.680 | ISO/IEC 8824-1 clause
+
+       UTF8String                                      12          Subclause 41.16
+       NumericString                                   18          Table 9                                                (Note 1)
+       PrintableString                                 19          Table 10                                               (Note 1)
+       TeletexString (T61String)                       20          6, 87, 102, 103, 106, 107, 126, 144, 150, 153, 156,    (Note 2)
+                                                                   164, 165, 168 + SPACE + DELETE
+       VideotexString                                  21          1, 13, 72, 73, 87, 89, 102, 108, 126, 128, 129, 144,   (Note 3)
+                                                                   150, 153, 164, 165, 168 + SPACE + DELETE
+       IA5String                                       22          1, 6 + SPACE + DELETE
+       GraphicString                                   25          All G sets + SPACE
+       VisibleString (ISO646String)                    26          6 + SPACE
+       GeneralString                                   27          All G and all C sets + SPACE + DELETE
+       UniversalString                                 28          See 41.6
+       BMPString                                       30          See 41.15
+
+  a)      The defining registration numbers are listed in ISO International Register of Coded Character Sets to be used with Escape
+          Sequences.
+  NOTE 1 – The type-style, size, colour, intensity, or other display characteristics are not significant.
+  NOTE 2 – Register entries 6 and 156 can be used instead of 102 and 103.
+  NOTE 3 – The entries corresponding to these registration numbers provide the functionality of CCITT Rec. T.100 and Rec. ITU-
+  T T.101.
+
+X.690 8.23.5.2:
+  8.23.5.2 At the start of each string, certain registration numbers shall be assumed to be designated as G0 and/or C0 and/or
+  C1, and invoked (using the terminology of ISO/IEC 2022). These are specified for each type in Table 3, together with the
+  assumed escape sequence they imply.
+
+                                                  Table 3 – Use of escape sequences
+
+                                        Assumed G0         Assumed C0 & C1             Assumed escape
+                                                                                                                   Explicit escape
+                 Type                   (Registration        (Registration               sequence(s)
+                                                                                       and locking shift             sequences
+                                          number)              number)
+                                                                                                                      allowed?
+                                                                                      (where applicable)
+
+           NumericString                      6                   None            ESC 2/8 4/2 LS0                        No
+         PrintableString                      6                   None            ESC 2/8 4/2 LS0                        No
+           TeletexString                    102                  106 (C0)         ESC 2/8 7/5 LS0                        Yes
+            (T61String)                                          107 (C1)         ESC 2/1 4/5
+                                                                                  ESC 2/2 4/8
+           VideotexString                   102                  1 (C0)           ESC 2/8 7/5 LS0                        Yes
+                                                                 73 (C1)          ESC 2/1 4/0
+                                                                                  ESC 2/2 4/1
+           VisibleString                      6                   None            ESC 2/8 4/2 LS0                        No
+           (ISO646String)
+              IA5String                       6                   1 (C0)          ESC 2/8 4/2 LS0                        No
+                                                                                  ESC 2/1 4/0
+           GraphicString                      6                   None            ESC 2/8 4/2 LS0                        Yes
+           GeneralString                      6                   1 (C0)          ESC 2/8 4/2 LS0                        Yes
+                                                                                  ESC 2/1 4/0
+       NOTE – Many of the commonly used characters (for example, A-Z) appear in a number of character repertoires with individual
+       registration numbers and escape sequences. Where ASN.1 types allow escape sequences, a number of encodings may be possible for
+       a particular character string (see also 7.3).
+
+  8.23.5.3 Certain character string types shall not contain explicit escape sequences in their encodings; in all other cases, any
+  escape sequence allowed by 8.23.5.1 can appear at any time, including at the start of the encoding. Table 3 lists the types for
+  which explicit escape sequences are allowed.
+-/
 /-- GraphicString, and ObjectDescriptor, which is "[UNIVERSAL 7] IMPLICIT
 GraphicString" (X.680 48.3; 44.3 in the 2002 edition). X.680 Table 8: "All G
 sets + SPACE". X.690 Table 3: 6 as G0, no C0 or C1. -/
@@ -803,6 +1597,90 @@ def graphic : StringType where
   delete := false
   csi := csiSyntax
 
+/- RFC text (verbatim):
+X.680 41 Table 8:
+             c)    the characters in the collection of characters used in defining the type, by reference to a table listing the
+                   character graphics or by reference to a registration number in the ISO International Register of Coded
+                   Character Sets (see ISO International Register of Coded Character Sets to be used with Escape
+                   Sequences), or by reference to ISO/IEC 10646.
+
+                                        Table 8 – List of restricted character string types
+
+                                                   Universal         Defining registration numbera), table number,
+         Name for referencing the type                                                                                     Notes
+                                                 class number        or Rec. ITU-T X.680 | ISO/IEC 8824-1 clause
+
+       UTF8String                                      12          Subclause 41.16
+       NumericString                                   18          Table 9                                                (Note 1)
+       PrintableString                                 19          Table 10                                               (Note 1)
+       TeletexString (T61String)                       20          6, 87, 102, 103, 106, 107, 126, 144, 150, 153, 156,    (Note 2)
+                                                                   164, 165, 168 + SPACE + DELETE
+       VideotexString                                  21          1, 13, 72, 73, 87, 89, 102, 108, 126, 128, 129, 144,   (Note 3)
+                                                                   150, 153, 164, 165, 168 + SPACE + DELETE
+       IA5String                                       22          1, 6 + SPACE + DELETE
+       GraphicString                                   25          All G sets + SPACE
+       VisibleString (ISO646String)                    26          6 + SPACE
+       GeneralString                                   27          All G and all C sets + SPACE + DELETE
+       UniversalString                                 28          See 41.6
+       BMPString                                       30          See 41.15
+
+  a)      The defining registration numbers are listed in ISO International Register of Coded Character Sets to be used with Escape
+          Sequences.
+  NOTE 1 – The type-style, size, colour, intensity, or other display characteristics are not significant.
+  NOTE 2 – Register entries 6 and 156 can be used instead of 102 and 103.
+  NOTE 3 – The entries corresponding to these registration numbers provide the functionality of CCITT Rec. T.100 and Rec. ITU-
+  T T.101.
+
+X.690 8.23.5.2:
+  8.23.5.2 At the start of each string, certain registration numbers shall be assumed to be designated as G0 and/or C0 and/or
+  C1, and invoked (using the terminology of ISO/IEC 2022). These are specified for each type in Table 3, together with the
+  assumed escape sequence they imply.
+
+                                                  Table 3 – Use of escape sequences
+
+                                        Assumed G0         Assumed C0 & C1             Assumed escape
+                                                                                                                   Explicit escape
+                 Type                   (Registration        (Registration               sequence(s)
+                                                                                       and locking shift             sequences
+                                          number)              number)
+                                                                                                                      allowed?
+                                                                                      (where applicable)
+
+           NumericString                      6                   None            ESC 2/8 4/2 LS0                        No
+         PrintableString                      6                   None            ESC 2/8 4/2 LS0                        No
+           TeletexString                    102                  106 (C0)         ESC 2/8 7/5 LS0                        Yes
+            (T61String)                                          107 (C1)         ESC 2/1 4/5
+                                                                                  ESC 2/2 4/8
+           VideotexString                   102                  1 (C0)           ESC 2/8 7/5 LS0                        Yes
+                                                                 73 (C1)          ESC 2/1 4/0
+                                                                                  ESC 2/2 4/1
+           VisibleString                      6                   None            ESC 2/8 4/2 LS0                        No
+           (ISO646String)
+              IA5String                       6                   1 (C0)          ESC 2/8 4/2 LS0                        No
+                                                                                  ESC 2/1 4/0
+           GraphicString                      6                   None            ESC 2/8 4/2 LS0                        Yes
+           GeneralString                      6                   1 (C0)          ESC 2/8 4/2 LS0                        Yes
+                                                                                  ESC 2/1 4/0
+       NOTE – Many of the commonly used characters (for example, A-Z) appear in a number of character repertoires with individual
+       registration numbers and escape sequences. Where ASN.1 types allow escape sequences, a number of encodings may be possible for
+       a particular character string (see also 7.3).
+
+  8.23.5.3 Certain character string types shall not contain explicit escape sequences in their encodings; in all other cases, any
+  escape sequence allowed by 8.23.5.1 can appear at any time, including at the start of the encoding. Table 3 lists the types for
+  which explicit escape sequences are allowed.
+
+X.690 11.4:
+  11.4      GeneralString values
+  The encoding of values of the GeneralString type (and all other restricted character string types defined by reference to the
+  International Register of Coded Character Sets) shall generate escape sequences to designate and invoke a new register entry
+  only when the register entry for the character is not currently designated as the G0, G1, G2, G3, C0, or C1 set. All designations
+  and invocations shall be into the smallest numbered G or C set for which there is an escape sequence defined in the entry of
+  the International Register of Coded Character Sets to be used with Escape Sequences.
+     NOTE 1 – For the purposes of the above clause, G0 is the smallest numbered G set, followed by G1, G2, and G3 in order. C0 is the
+     smallest numbered C set, followed by C1.
+     NOTE 2 – Each character in a character string value is associated with a particular entry in the International Register of Coded Character
+     Sets.
+-/
 /-- GeneralString. X.680 Table 8: "All G and all C sets + SPACE + DELETE".
 X.690 Table 3: 6 as G0, 1 as C0. -/
 def general : StringType where
@@ -815,6 +1693,53 @@ def general : StringType where
 
 /-! ## Values -/
 
+/- RFC text (verbatim):
+X.690 8.23.5:
+  8.23.5 For restricted character strings apart from UniversalString, UTF8String and BMPString, the octet string shall
+  contain the octets specified in ISO/IEC 2022 for encodings in an 8-bit environment, using the escape sequence and character
+  codings registered in accordance with ISO/IEC 2375.
+  8.23.5.1 An escape sequence shall not be used unless it is one of those specified by one of the registration numbers used to
+  define the character string type in Rec. ITU-T X.680 | ISO/IEC 8824-1.
+
+ECMA-35 6.5:
+  6.5      Coded single additional control functions
+           A coded single additional control function shall be either:
+           − a standardized single control function, or
+           − a registered single control function, or
+           − a private control function.
+           Each such function shall be represented by an escape sequence (see clause 13).
+   6.5.1     Standardized single control functions
+             A standardized single control function shall have a permanently assigned meaning. Such a function shall be
+             represented by an escape sequence of type Fs (13.2.1). Each such function shall be registered, together with its
+             coded representation, in the ISO International Register of Coded Character Sets (see annex B).
+             NOTE 17
+             Any candidates for registration as standardized control functions must first be approved by ISO/IEC JTC1/SC2.
+             If approval is granted the control function is registered according to the procedure of ISO 2375. It will normally
+             then be specified in a standard published by ISO or other recognised body.
+             NOTE 18
+             The notation Fs indicates a bit combination in the range 06/00 to 07/14. The escape sequence consists of the bit
+             combinations ESC Fs (13.2.5).
+   6.5.2     Registered single control functions
+             A registered single control function shall have a permanently assigned meaning. Such a function shall be
+             represented by an escape sequence of type 3Ft (13.2.2). Each such function shall be registered, together with its
+             coded representation, in the ISO International Register of Coded Character Sets (see annex B).
+             NOTE 19
+             The notation Ft indicates a bit combination in the range 04/00 to 07/14. The escape sequence consists of the bit
+             combinations ESC 02/03 .. Ft (13.2.5).
+   6.5.3     Private control functions
+             Private control functions have no standardized meaning. They are for private use and may be defined by
+             agreement between the interchange parties. A private control function shall be represented by an escape
+             sequence of type Fp or of type 3Fp (13.2.2).
+             NOTE 20
+             The notation Fp indicates a bit combination in the range 03/00 to 03/15. The escape sequences consist
+             respectively of the bit combinations ESC Fp and ESC 02/03 .. Fp (13.2.5).
+   6.5.4     Sources of coded single control functions
+             Some standardised single control functions are specified elsewhere in this Standard, see 7.3 and 15.3, and some
+             are specified in ECMA-48.
+             Registered control functions are found in the ISO International Register of Coded Character Sets (see annex B).
+             Private control functions are defined by agreement between the interchange parties.
+                                                                    - 13 -
+-/
 /-- One element of a string value. Each character belongs to one entry of
 the register (X.690 11.4 NOTE 2: "Each character in a character string value
 is associated with a particular entry in the International Register of Coded
@@ -845,11 +1770,13 @@ inductive Elem where
   | controlSequence (reg : Nat) (params : List Nat) (intermediates : List Nat) (final : Nat)
   deriving DecidableEq, Repr
 
+/- States no RFC rule: helper of the ISO/IEC 2022 reading (ECMA-35); the clause it serves is quoted on the definition that uses it. -/
 def Elem.isControl : Elem → Bool
   | .control _ _ => true
   | .controlSequence _ _ _ _ => true
   | _ => false
 
+/- States no RFC rule: helper of the ISO/IEC 2022 reading (ECMA-35); the clause it serves is quoted on the definition that uses it. -/
 def Elem.isControlSequence : Elem → Bool
   | .controlSequence _ _ _ _ => true
   | _ => false
@@ -887,6 +1814,7 @@ that collection, so it counts as one, whatever its parameter string. A
 value here has one `Elem` for it, and the length of the list is the SIZE
 (`SameString.length_eq`). -/
 
+/- States no RFC rule: helper of the ISO/IEC 2022 reading (ECMA-35); the clause it serves is quoted on the definition that uses it. -/
 /-- An abstract character of a register-defined string (X.680 3.8.1). -/
 inductive Character where
   | space
@@ -901,6 +1829,7 @@ inductive Character where
   | function (reg : Nat) (intermediates : List Nat) (final : Nat) (parameters : CsiParameters)
   deriving DecidableEq, Repr
 
+/- States no RFC rule: helper of the ISO/IEC 2022 reading (ECMA-35); the clause it serves is quoted on the definition that uses it. -/
 /-- The character an element is. Only control sequences have more than one
 spelling. -/
 def Elem.character : Elem → Character
@@ -912,6 +1841,7 @@ def Elem.character : Elem → Character
       .function r (is.map (· % 0x80)) (f % 0x80)
         (csiMeaning (ps.map (· % 0x80)) (is.map (· % 0x80)) (f % 0x80))
 
+/- States no RFC rule: helper of the ISO/IEC 2022 reading (ECMA-35); the clause it serves is quoted on the definition that uses it. -/
 /-- Two elements are the same character. -/
 def Elem.Same (x y : Elem) : Prop := x.character = y.character
 
@@ -920,6 +1850,7 @@ instance (x y : Elem) : Decidable (x.Same y) := by unfold Elem.Same; infer_insta
 theorem Elem.same_equivalence : Equivalence Elem.Same :=
   ⟨fun _ => rfl, fun h => Eq.symm h, fun h h' => Eq.trans h h'⟩
 
+/- States no RFC rule: helper of the ISO/IEC 2022 reading (ECMA-35); the clause it serves is quoted on the definition that uses it. -/
 /-- Two lists of elements are the same string of characters: the same
 characters in the same order. -/
 def SameString (a b : List Elem) : Prop := a.map Elem.character = b.map Elem.character
@@ -964,12 +1895,56 @@ theorem SameString.eq_of_plain : ∀ {a b : List Elem}, SameString a b →
   is in columns 08 and 09. 7.3: "The designation of a control character set
   as a C0 or C1 code element shall invoke that set." -/
 
+/- RFC text (verbatim):
+ECMA-35 8.4:
+  8.4      Invocation of single graphic characters by means of shift functions
+           SINGLE-SHIFT TWO and SINGLE-SHIFT THREE
+           If either of the single-shift functions SS2 or SS3 are included in a code (10.1), then either the GL area or the GR
+           area shall be identified as the single-shift area. This identification shall be stated in the specification of the version
+           of the code (10.1).
+           Each of the single-shift functions SS2 and SS3 shall invoke a single character from the specific character set that
+           has been identified as the respective code element G2 or G3. The graphic character set from which the single
+           character is invoked shall be the set that was last designated as the respective element G2, or G3 of the code.
+           When such a shift function occurs, the immediately following bit combination (or sequence of n bit combinations
+           for a multiple-byte set) in the CC-data-element shall represent the corresponding character from the set that is
+           designated as the code element G2 or G3 respectively. The shift status that was in effect immediately before the
+           occurrence of the single-shift function shall continue in effect immediately after the bit combination (or sequence)
+           that represents the invoked single graphic character.
+           When a single-shift function SS2 or SS3 invokes a character from a 94-character or a 94 n-character set the
+           immediately following one or n bit combinations respectively shall be in the range from 02/01 to 07/14 if GL is the
+           single-shift area, and shall be in the range from 10/01 to 15/14 if GR is the single-shift area. When a single-shift
+           function SS2 or SS3 invokes a character from a 96-character or a 96 n-character set the immediately following one
+           or n bit combinations respectively shall be in the range from 02/00 to 07/15 if GL is the single-shift area, and shall
+           be in the range from 10/00 to 15/15 if GR is the single-shift area.
+-/
 /-- The single-shift area (ECMA-35 8.4). -/
 inductive SsArea where
   | gl
   | gr
   deriving DecidableEq, Repr
 
+/- RFC text (verbatim):
+ECMA-35 8.4:
+  8.4      Invocation of single graphic characters by means of shift functions
+           SINGLE-SHIFT TWO and SINGLE-SHIFT THREE
+           If either of the single-shift functions SS2 or SS3 are included in a code (10.1), then either the GL area or the GR
+           area shall be identified as the single-shift area. This identification shall be stated in the specification of the version
+           of the code (10.1).
+           Each of the single-shift functions SS2 and SS3 shall invoke a single character from the specific character set that
+           has been identified as the respective code element G2 or G3. The graphic character set from which the single
+           character is invoked shall be the set that was last designated as the respective element G2, or G3 of the code.
+           When such a shift function occurs, the immediately following bit combination (or sequence of n bit combinations
+           for a multiple-byte set) in the CC-data-element shall represent the corresponding character from the set that is
+           designated as the code element G2 or G3 respectively. The shift status that was in effect immediately before the
+           occurrence of the single-shift function shall continue in effect immediately after the bit combination (or sequence)
+           that represents the invoked single graphic character.
+           When a single-shift function SS2 or SS3 invokes a character from a 94-character or a 94 n-character set the
+           immediately following one or n bit combinations respectively shall be in the range from 02/01 to 07/14 if GL is the
+           single-shift area, and shall be in the range from 10/01 to 15/14 if GR is the single-shift area. When a single-shift
+           function SS2 or SS3 invokes a character from a 96-character or a 96 n-character set the immediately following one
+           or n bit combinations respectively shall be in the range from 02/00 to 07/15 if GL is the single-shift area, and shall
+           be in the range from 10/00 to 15/15 if GR is the single-shift area.
+-/
 /-- The cell an octet in the single-shift area denotes for a set of kind
 `k` (ECMA-35 8.4: 2/1 to 7/14 or 10/1 to 15/14 for 94 and 94×94 sets, 2/0
 to 7/15 or 10/0 to 15/15 for 96 sets). -/
@@ -980,6 +1955,7 @@ def ssCell (area : SsArea) (k : Kind) (b : Nat) : Option Nat :=
   | .gl => if inRange lo hi b then some b else none
   | .gr => if inRange (lo + 0x80) (hi + 0x80) b then some (b - 0x80) else none
 
+/- States no RFC rule: helper of the ISO/IEC 2022 reading (ECMA-35); the clause it serves is quoted on the definition that uses it. -/
 /-- The code state while reading: the registrations designated as G0 to G3,
 as C0 and as C1, and the element invoked in GL. -/
 structure State where
@@ -988,16 +1964,161 @@ structure State where
   c1 : Option Nat
   gl : Nat
 
+/- States no RFC rule: helper of the ISO/IEC 2022 reading (ECMA-35); the clause it serves is quoted on the definition that uses it. -/
 /-- Current designations, one row per configured element. Replacing a row
 does not retain a chain of prior function updates. -/
 def State.g (st : State) (i : Nat) : Option Nat :=
   (st.graphics.find? (fun row => row.1 == i)).map (·.2)
 
+/- RFC text (verbatim):
+X.690 8.23.5.2:
+  8.23.5.2 At the start of each string, certain registration numbers shall be assumed to be designated as G0 and/or C0 and/or
+  C1, and invoked (using the terminology of ISO/IEC 2022). These are specified for each type in Table 3, together with the
+  assumed escape sequence they imply.
+
+                                                  Table 3 – Use of escape sequences
+
+                                        Assumed G0         Assumed C0 & C1             Assumed escape
+                                                                                                                   Explicit escape
+                 Type                   (Registration        (Registration               sequence(s)
+                                                                                       and locking shift             sequences
+                                          number)              number)
+                                                                                                                      allowed?
+                                                                                      (where applicable)
+
+           NumericString                      6                   None            ESC 2/8 4/2 LS0                        No
+         PrintableString                      6                   None            ESC 2/8 4/2 LS0                        No
+           TeletexString                    102                  106 (C0)         ESC 2/8 7/5 LS0                        Yes
+            (T61String)                                          107 (C1)         ESC 2/1 4/5
+                                                                                  ESC 2/2 4/8
+           VideotexString                   102                  1 (C0)           ESC 2/8 7/5 LS0                        Yes
+                                                                 73 (C1)          ESC 2/1 4/0
+                                                                                  ESC 2/2 4/1
+           VisibleString                      6                   None            ESC 2/8 4/2 LS0                        No
+           (ISO646String)
+              IA5String                       6                   1 (C0)          ESC 2/8 4/2 LS0                        No
+                                                                                  ESC 2/1 4/0
+           GraphicString                      6                   None            ESC 2/8 4/2 LS0                        Yes
+           GeneralString                      6                   1 (C0)          ESC 2/8 4/2 LS0                        Yes
+                                                                                  ESC 2/1 4/0
+       NOTE – Many of the commonly used characters (for example, A-Z) appear in a number of character repertoires with individual
+       registration numbers and escape sequences. Where ASN.1 types allow escape sequences, a number of encodings may be possible for
+       a particular character string (see also 7.3).
+-/
 /-- X.690 8.23.5.2, Table 3: the assumed G0, invoked in GL, and the assumed
 C0 and C1. -/
 def StringType.initial (T : StringType) : State :=
   ⟨[(0, T.g0)], T.c0, T.c1, 0⟩
 
+/- RFC text (verbatim):
+ECMA-35 14.2:
+  14.2      Designation of sets of control functions (CZD, C1D)
+   14.2.1     Purpose
+              Two functions are specified here for designating sets of control functions as elements of a code. They designate
+              respectively the C0 and C1 code elements. They may be used for the following purposes:
+              a) at the beginning of information interchange, to identify the specific control function sets to be used as C0 and
+                 C1 code elements;
+              b) if more than two sets of control functions are required for use in a specific code;
+              c) if a succession of different control function sets is required to be designated as a particular code element C0
+                 or C1.
+              In cases b) and c) the appropriate designation functions are regarded as part of the code structure.
+              NOTE 45
+              ECMA-48 specifies an alternative method for providing additional control functions within a code. That method
+              is preferred when there is a need to avoid superseding one set of control functions by another.
+              The function IDENTIFY-REVISED-REGISTRATION (IRR), specified in 14.5, may be used in conjunction
+              with these designation functions.
+   14.2.2     Designation of C0
+              Name: C0-DESIGNATE               Acronym: CZD Coded representation: ESC 02/01 F
+              CZD shall designate an identified primary set of control functions as the C0 element of a specific code. The set
+              shall be identified by the Final Byte F. The designation of a set as a C0 code element shall immediately invoke
+              that set and shall supersede the previously designated set.
+   14.2.3     Designation of C1
+              Name: C1-DESIGNATE               Acronym: C1D       Coded representation: ESC 02/02 F
+              C1D shall designate an identified supplementary set of control functions as the C1 element of a specific code.
+              The set shall be identified by the Final Byte F. The designation of a set as a C1 code element shall immediately
+              invoke that set and shall supersede the previously designated set.
+
+ECMA-35 14.3:
+  14.3      Designation of sets of graphic characters (GnDm and GnDMm)
+   14.3.1     Purpose
+              Fourteen functions are specified here for designating sets of graphic characters. The specifications of these
+              functions are similar to each other, differing only as regards the type of set designated and the code element to
+              which the designation applies. They are listed in table 6.
+              These functions may be used for the following purposes:
+              a) at the beginning of information interchange, to identify the specific graphic character sets to be used as G0,
+                 G1, G2, and G3 code elements;
+              b) when more than four sets of graphic characters are required for use in a specific code;
+              c) if a succession of different graphic character sets is required to be designated as a particular code element
+                 G0, G1, G2, or G3.
+                                                           - 35 -
+
+           In cases b) and c) the appropriate designation functions are regarded as part of the code structure.
+           The SELECT-DRCS indicator, specified in 14.4, may be used with these designation functions. The function
+           IDENTIFY-REVISED-REGISTRATION (IRR), specified in 14.5, may be used in conjunction with these
+           functions.
+  14.3.2   Specifications
+           Each row of table 6 summarises the features of one of the functions specified here for designating a graphic
+           character set as an element of a specific code. The entries in a row indicate the following features of the
+           function:
+           −    an acronym for the function, of the form GnDm or GnDMm (n=0 to 3, m=4 or 6),
+           −    the name of the function,
+           −    the type (i.e. size) of graphic character set designated by the function,
+           −    the code element to which the function designates the set,
+           −    the I byte (or the 1st and 2nd I bytes) of the escape sequence representing the function.
+           Each named function shall designate an identified graphic character set of the indicated type as the indicated
+           code element. Its coded representation shall be an escape sequence of type nF where the I byte(s) are as
+           indicated. The set shall not be a DRCS. It shall be identified by the F byte (and any associated I bytes), see 14.1.
+           A 94-character graphic set or a 94n-character graphic set may be designated as a G0, G1, G2, or G3 code
+           element of a specific code. Any type of graphic character set may be designated as a G1, G2, or G3 code
+           element. When so designated the identified set shall supersede the set that was previously designated as that
+           particular code element.
+           A graphic character set may be designated as one of G0 to G3 regardless of the shift status of that code element.
+           When an identified set is designated as a particular code element then:
+           − if that code element already has a shift status, the set shall be immediately invoked;
+           − if that code element does not have a shift status, then the set shall be invoked at the next occasion when the
+             corresponding locking-shift function is used (8.3 and 9.3).
+                               Table 6 - Designation functions for graphic character sets
+
+                                                                               Type            Code
+           Acronym                            Name                                                                 I byte(s)
+                                                                               of set         element
+
+               GZD4         G0-DESIGNATE 94-SET                                  94              G0                  02/08
+               G1D4         G1-DESIGNATE 94-SET                                  94              G1                  02/09
+               G2D4         G2-DESIGNATE 94-SET                                  94              G2                  02/10
+               G3D4         G3-DESIGNATE 94-SET                                  94              G3                  02/11
+
+               G1D6         G1-DESIGNATE 96-SET                                  96              G1                  02/13
+               G2D6         G2-DESIGNATE 96-SET                                  96              G2                  02/14
+               G3D6         G3-DESIGNATE 96-SET                                  96              G3                  02/15
+
+           GZDM4            G0-DESIGNATE MULTIBYTE 94-SET                       94n              G0               02/04 02/08 *
+           G1DM4            G1-DESIGNATE MULTIBYTE 94-SET                       94n              G1               02/04 02/09
+           G2DM4            G2-DESIGNATE MULTIBYTE 94-SET                       94n              G2               02/04 02/10
+           G3DM4            G2-DESIGNATE MULTIBYTE 94-SET                       94n              G3               02/04 02/11
+
+           G1DM6            G1-DESIGNATE MULTIBYTE 96-SET                       96n              G1               02/04 02/13
+           G2DM6            G2-DESIGNATE MULTIBYTE 96-SET                       96n              G2               02/04 02/14
+           G3DM6            G3-DESIGNATE MULTIBYTE 96-SET                       96n              G3               02/04 02/15
+                                                            - 36 -
+
+              * For the function GZDM4 there is an exception to the above specification. This function shall be represented by
+              ESC 02/04 F with no 2nd I byte when F is 04/00, 04/01, or 04/02.
+              NOTE 46
+              The reason for this exception is that the sets registered with Final bytes 04/00, 04/01, and 04/02 were registered
+              at a time when the current version of this Standard (1st Edition) allowed multiple-byte sets to be designated only
+              as G0 sets and specified ESC 02/04 F to represent that designation.
+   14.3.3     Size indication for multiple-byte sets
+              For the functions that designate 94n-character and 96n-character graphic character sets (i.e. the functions
+              GnDMm), the range of the Final Byte F in the escape sequence that represents the function shall indicate the
+              number of bytes in the coded representation of the characters in the set identified by F, as follows:
+                     Range of F                                 Number of Bytes
+                     columns 00 to 02                           (shall not be used)
+                     column 03                                  2 or more (Note: the set is for private use)
+                     columns 04 and 05                          2
+                     column 06                                  3
+                     column 07                                  4 or more
+-/
 /-- Entry `r` of kind `k` designated as element `i` (ECMA-35 14.2, 14.3: it
 supersedes the set that was there). -/
 def State.designate (st : State) (k : Kind) (i r : Nat) : State :=
@@ -1006,6 +2127,7 @@ def State.designate (st : State) (k : Kind) (i r : Nat) : State :=
   | .c1 => { st with c1 := some r }
   | _ => { st with graphics := (i, r) :: st.graphics.filter (fun row => row.1 != i) }
 
+/- States no RFC rule: helper of the ISO/IEC 2022 reading (ECMA-35); the clause it serves is quoted on the definition that uses it. -/
 /-- The graphic set designated as element `i`: its registration and entry. -/
 def State.set? (reg : Register) (st : State) (i : Nat) : Option (Nat × Entry) :=
   match st.g i with
@@ -1015,6 +2137,7 @@ def State.set? (reg : Register) (st : State) (i : Nat) : Option (Nat × Entry) :
     | none => none
   | none => none
 
+/- States no RFC rule: helper of the ISO/IEC 2022 reading (ECMA-35); the clause it serves is quoted on the definition that uses it. -/
 /-- What octet `b` is in the control sets designated: a cell of C0 in
 columns 00 and 01, of C1 in columns 08 and 09, with the registration it
 belongs to. ESCAPE, 1/11, is not asked of the entry. -/
@@ -1031,12 +2154,90 @@ def State.function (reg : Register) (st : State) (b : Nat) : Option (Nat × Cont
   else if inRange 0x80 0x9F b then cell st.c1
   else none
 
+/- RFC text (verbatim):
+X.690 8.23.5.1:
+  8.23.5.1 An escape sequence shall not be used unless it is one of those specified by one of the registration numbers used to
+  define the character string type in Rec. ITU-T X.680 | ISO/IEC 8824-1.
+-/
 /-- X.690 8.23.5.1: the designation that starts the octets after ESC, one of
 those the entries that define the type list. -/
 def Register.designation? (reg : Register) (T : StringType) (rest : List Nat) :
     Option Designation :=
   reg.designations.find? fun d => T.defines d.entry d.kind && d.octets.isPrefixOf rest
 
+/- RFC text (verbatim):
+ECMA-35 7.3:
+  7.3   Invocation of character-set code elements
+        The designation of a control character set as a C0 or C1 code element shall invoke that set.
+        The designation of a graphic character set as a G0, G1, G2, or G3 code element shall invoke that set if the code
+        element already has a shift status (8.3.3 and 9.3.3); otherwise the use of a corresponding shift function shall invoke
+        that set. Shift functions are control functions, and are specified in 8.3, 8.4, 9.3, and 9.4. They are listed in table 2
+        below.
+        Table 2 shows the name, acronym, and coded representation of each shift function. The entry in the "usage code"
+        column signifies whether the function is available for use in an 8-bit code or a 7-bit code as follows:
+        − 7          7-bit code only,
+        − 8          8-bit code only,
+        − 7/8        7-bit and 8-bit codes.
+        The entry in the "type" column signifies the allocation of the function to a particular code element as follows:
+        − C0         a member of the primary set of control functions,
+        − C1         a member of the supplementary set of control functions,
+        − Fs         a standardised single control function.
+                                                Table 2 - Shift functions
+
+                                                                                    Coded Representation
+                                                                     Usage
+                            Name                       Acronym       Code
+                                                                                 Type        Bit Combination
+
+          SHIFT-IN                                     SI              7          C0        00/15
+          SHIFT-OUT                                    SO              7          C0        00/14
+          LOCKING-SHIFT ZERO                           LS0             8          C0        00/15
+          LOCKING-SHIFT ONE                            LS1             8          C0        00/14
+          LOCKING-SHIFT TWO                            LS2             7/8        Fs        ESC 06/14
+          LOCKING-SHIFT THREE                          LS3             7/8        Fs        ESC 06/15
+          SINGLE-SHIFT TWO                             SS2             7/8        C1        ESC 04/14 or 08/14
+          SINGLE-SHIFT THREE                           SS3             7/8        C1        ESC 04/15 or 08/15
+          LOCKING-SHIFT ONE RIGHT                      LS1R            8          Fs        ESC 07/14
+          LOCKING-SHIFT TWO RIGHT                      LS2R            8          Fs        ESC 07/13
+          LOCKING-SHIFT THREE RIGHT                    LS3R            8          Fs        ESC 07/12
+                                                                  - 15 -
+
+              NOTE 22
+              The coded representations of LS2, LS3, SS2, SS3, LS1R, LS2R, and LS3R, are allocated in the ISO International
+              Register of Coded Character Sets (see annex B), and are repeated here for convenience.
+              NOTE 23
+              If a 7-bit single-byte representation of SS2 and SS3 is required, it should be bit combination 01/09 and 01/13,
+              respectively in the primary set of control functions (see annex B of ISO/IEC 10538).
+              When any shift function from table 2 is required for use in an 8-bit or 7-bit code it shall be included in, or as, the
+              appropriate element of that code, in accordance with the "type" entry above.
+      7.4     Coded code-identification functions
+              The following types of coded code-identification functions are specified in this Standard:
+              −   designation of sets of control characters (14.2),
+              −   designation of sets of graphic characters (14.3),
+              −   identify revision number of character sets (14.5),
+              −   announcement of code structure and facilities (15.2),
+              −   code switching (15.4).
+              An associated control function is also specified:
+              − data delimiter (15.3).
+              These functions may be included as code elements in a 8-bit or 7-bit code when required. Alternative methods of
+              providing equivalent facilities may be specified in standards for information interchange (see 10.2).
+      7.5     Unique coding of graphic characters
+              The same character may be present in more than one of the sets of graphic characters that have been designated as
+              the G0, G1, G2, and G3 code elements of an 8-bit or 7-bit code. Such a character shall be regarded as the same
+              character as a character in another of those code elements if both characters have the same name within the
+              specifications, or entries of the ISO International Register of Coded Character Sets, that respectively define the two
+              sets.
+              If the same character has been allocated to more than one of those sets, then that character may be represented by
+              the coded representation taken from any of the code elements G0, G1, G2, or G3 in which the character has been
+              allocated.
+              Where a particular application of this Standard requires that every character in information interchange should have
+              a unique coded representation, the specification of the version of the code (10.1) shall state that restriction.
+              When the restriction for unique coding applies, any character shall be represented by the coded representation taken
+              from the lowest numbered code element (in the sequence G0, G1, G2, G3) in which the character has been
+              allocated. In this case a coded representation for such a character within one of the other, higher numbered code
+              elements shall not be used, even if the higher numbered code element is already invoked and the lowest numbered
+              code element in which the character is allocated is not currently invoked.
+-/
 /-- One character at octet `b` in GL, from the set `e` of registration `r`
 invoked there, and the octets after it. With a 94 or 94×94 set, 2/0 is
 SPACE and 7/15 is DELETE (ECMA-35 8.3.1); a 94×94 character takes two
@@ -1053,6 +2254,28 @@ def glElem (T : StringType) (r : Nat) (e : Entry) (b : Nat) (rest : List Nat) :
     | b2 :: r2 => if e.assigned [b, b2] then some (.graphic r [b, b2], r2) else none
     | [] => none
 
+/- RFC text (verbatim):
+ECMA-35 8.4:
+  8.4      Invocation of single graphic characters by means of shift functions
+           SINGLE-SHIFT TWO and SINGLE-SHIFT THREE
+           If either of the single-shift functions SS2 or SS3 are included in a code (10.1), then either the GL area or the GR
+           area shall be identified as the single-shift area. This identification shall be stated in the specification of the version
+           of the code (10.1).
+           Each of the single-shift functions SS2 and SS3 shall invoke a single character from the specific character set that
+           has been identified as the respective code element G2 or G3. The graphic character set from which the single
+           character is invoked shall be the set that was last designated as the respective element G2, or G3 of the code.
+           When such a shift function occurs, the immediately following bit combination (or sequence of n bit combinations
+           for a multiple-byte set) in the CC-data-element shall represent the corresponding character from the set that is
+           designated as the code element G2 or G3 respectively. The shift status that was in effect immediately before the
+           occurrence of the single-shift function shall continue in effect immediately after the bit combination (or sequence)
+           that represents the invoked single graphic character.
+           When a single-shift function SS2 or SS3 invokes a character from a 94-character or a 94 n-character set the
+           immediately following one or n bit combinations respectively shall be in the range from 02/01 to 07/14 if GL is the
+           single-shift area, and shall be in the range from 10/01 to 15/14 if GR is the single-shift area. When a single-shift
+           function SS2 or SS3 invokes a character from a 96-character or a 96 n-character set the immediately following one
+           or n bit combinations respectively shall be in the range from 02/00 to 07/15 if GL is the single-shift area, and shall
+           be in the range from 10/00 to 15/15 if GR is the single-shift area.
+-/
 /-- The one character after a single shift, from the set `e` of
 registration `r`, read in the single-shift area (ECMA-35 8.4). -/
 def ssElem (area : SsArea) (r : Nat) (e : Entry) (rest : List Nat) : Option (Elem × List Nat) :=
@@ -1060,10 +2283,12 @@ def ssElem (area : SsArea) (r : Nat) (e : Entry) (rest : List Nat) : Option (Ele
   let cells := (rest.take n).filterMap (ssCell area e.kind)
   if cells.length == n && e.assigned cells then some (.graphic r cells, rest.drop n) else none
 
+/- States no RFC rule: helper of the ISO/IEC 2022 reading (ECMA-35); the clause it serves is quoted on the definition that uses it. -/
 /-- ECMA-48 clause 9: the high-bit counterpart of a parameter,
 intermediate or final byte has the same syntactic role. -/
 def csiByte (lo hi b : Nat) : Bool := b < 0x100 && inRange lo hi (b % 0x80)
 
+/- States no RFC rule: helper of the ISO/IEC 2022 reading (ECMA-35); the clause it serves is quoted on the definition that uses it. -/
 /-- The control sequence after CSI of registration `r` (ECMA-48 5.4 and
 9): parameter, intermediate and final bytes, including their high-bit
 counterparts when the type allows them. T.61 still restricts its bytes to
@@ -1077,6 +2302,90 @@ def csiElem (T : StringType) (r : Nat) (rest : List Nat) : Option (Elem × List 
     if csiByte 0x40 0x7E f && T.csi ps is f then some (.controlSequence r ps is f, r2) else none
   | [] => none
 
+/- RFC text (verbatim):
+X.690 8.23.5:
+  8.23.5 For restricted character strings apart from UniversalString, UTF8String and BMPString, the octet string shall
+  contain the octets specified in ISO/IEC 2022 for encodings in an 8-bit environment, using the escape sequence and character
+  codings registered in accordance with ISO/IEC 2375.
+  8.23.5.1 An escape sequence shall not be used unless it is one of those specified by one of the registration numbers used to
+  define the character string type in Rec. ITU-T X.680 | ISO/IEC 8824-1.
+  8.23.5.2 At the start of each string, certain registration numbers shall be assumed to be designated as G0 and/or C0 and/or
+  C1, and invoked (using the terminology of ISO/IEC 2022). These are specified for each type in Table 3, together with the
+  assumed escape sequence they imply.
+
+                                                  Table 3 – Use of escape sequences
+
+                                        Assumed G0         Assumed C0 & C1             Assumed escape
+                                                                                                                   Explicit escape
+                 Type                   (Registration        (Registration               sequence(s)
+                                                                                       and locking shift             sequences
+                                          number)              number)
+                                                                                                                      allowed?
+                                                                                      (where applicable)
+
+           NumericString                      6                   None            ESC 2/8 4/2 LS0                        No
+         PrintableString                      6                   None            ESC 2/8 4/2 LS0                        No
+           TeletexString                    102                  106 (C0)         ESC 2/8 7/5 LS0                        Yes
+            (T61String)                                          107 (C1)         ESC 2/1 4/5
+                                                                                  ESC 2/2 4/8
+           VideotexString                   102                  1 (C0)           ESC 2/8 7/5 LS0                        Yes
+                                                                 73 (C1)          ESC 2/1 4/0
+                                                                                  ESC 2/2 4/1
+           VisibleString                      6                   None            ESC 2/8 4/2 LS0                        No
+           (ISO646String)
+              IA5String                       6                   1 (C0)          ESC 2/8 4/2 LS0                        No
+                                                                                  ESC 2/1 4/0
+           GraphicString                      6                   None            ESC 2/8 4/2 LS0                        Yes
+           GeneralString                      6                   1 (C0)          ESC 2/8 4/2 LS0                        Yes
+                                                                                  ESC 2/1 4/0
+       NOTE – Many of the commonly used characters (for example, A-Z) appear in a number of character repertoires with individual
+       registration numbers and escape sequences. Where ASN.1 types allow escape sequences, a number of encodings may be possible for
+       a particular character string (see also 7.3).
+
+  8.23.5.3 Certain character string types shall not contain explicit escape sequences in their encodings; in all other cases, any
+  escape sequence allowed by 8.23.5.1 can appear at any time, including at the start of the encoding. Table 3 lists the types for
+  which explicit escape sequences are allowed.
+  8.23.5.4 Announcers shall not be used unless explicitly permitted by the user of ASN.1.
+       NOTE – The choice of ASN.1 type provides a limited form of announcer functionality. Specific application protocols may choose to
+       carry announcers in other protocol elements, or to specify in detail the manner of use of announcers.
+
+  EXAMPLE
+  With the ASN.1 type definition:
+  Name ::= VisibleString
+
+ECMA-35 8.3.1:
+   8.3.1     LOCKING-SHIFT ZERO, .. ONE, .. TWO, and .. THREE
+             Each of the four locking-shift functions LS0, LS1, LS2, and LS3 (7.3) shall invoke in the GL area the specific
+             graphic character set that has been identified as the respective code element G0, G1, G2, or G3. The graphic
+             character set that is invoked shall be the set that was last designated as the respective element G0, G1, G2, or G3
+             of the code. When such a set has been invoked the characters in that set shall be represented by the
+             corresponding bit combinations (or sequences of n bit combinations for a multiple-byte set) in the GL area of the
+             code table.
+             When a locking-shift function LS0, LS1, LS2, or LS3 invokes a 94-character or 94n-character set, that set shall
+             be invoked into positions 02/01 to 07/14, SPACE shall be invoked into position 02/00, and DELETE shall be
+             invoked into position 07/15. When a locking-shift function LS1, LS2, or LS3 invokes a 96-character or
+             96n-character set, that set shall be invoked into positions 02/00 to 07/15. The characters SPACE and DELETE
+             cannot be represented while such a set is in an invoked state.
+
+ECMA-35 8.5.2:
+   8.5.2     Invocation of the C1 code element
+             The designation of a supplementary set of control functions as the C1 code element of an 8-bit code shall also
+             invoke that set. When a C1 code element is invoked, either:
+             − it shall be invoked in the CR area of the code table, or
+             − it shall be invoked into escape sequences of type ESC Fe (see 13.2.1), and bit combinations in the CR area
+               shall not be used.
+                                                               - 20 -
+
+                Only one of these two alternative forms of invocation shall be used in any version (see 10.1) of an 8-bit code
+                that includes the C1 code element. The form of invocation used shall be identified in the specification of the
+                version. The other form of invocation shall not be used in that code.
+                The control functions SS2 and SS3 shall be included in the C1 code element of any specific code that makes use
+                of these shift functions (see 8.4).
+                NOTE 27
+                A supplementary set that includes SS2 and SS3 is specified in ECMA-48. A supplementary set that includes only
+                SS2 and SS3, and no other control functions, has been registered in the ISO International Register of Coded
+                Character Sets (see annex B).
+-/
 /-- Read the octets of a string into its characters, or `none` when they
 are not a valid coding. `fuel` bounds the steps; every step reads at least
 one octet, so the number of octets plus one is always enough.
@@ -1122,6 +2431,7 @@ def read (reg : Register) (T : StringType) (area : SsArea) :
           | none => none
         else none
 
+/- States no RFC rule: helper of the ISO/IEC 2022 reading (ECMA-35); the clause it serves is quoted on the definition that uses it. -/
 /-- The characters the contents octets `c` code, read from the initial
 state of the type. -/
 def StringType.reads (T : StringType) (reg : Register) (area : SsArea) (c : List Nat) :
@@ -1135,6 +2445,7 @@ specify" the rules by which its set is used (ISO/IEC 2375:2003 1.6): T.61
 for ISO-IR 103, ISO/IEC 6937 for ISO-IR 156. The rules go with the entry,
 so they hold in every string type that uses it. -/
 
+/- States no RFC rule: register table of ISO-IR 103 and T.61 combining sequences, left unverified on the owner's ruling for A12 and C12 ("leave tables unverified"). -/
 /-- The combinations of diacritical marks (ISO-IR 103 cells) and basic Latin
 letters that T.61 defines (Annex B, Figure B-1): each mark with the letters
 it takes in both cases, and the letters it takes in one case only (small g
@@ -1154,6 +2465,7 @@ def combinations : List (Nat × String × List Nat) :=
     (0x4E, "aeiu", []),               -- ogonek
     (0x4F, "cdelnrstz", []) ]         -- caron
 
+/- States no RFC rule: register table of coded pairs, left unverified on the owner's ruling for A12 and C12 ("leave tables unverified"). -/
 /-- Diacritical mark `d` combines with the letter at cell `l`. The pairs in
 T.61 Annex B also give the coded pairs of ISO/IEC 6937:1994 Table 4. In the
 latter, small g with cedilla retains its acute-mark coding (8.3 Note 11). -/
@@ -1163,12 +2475,14 @@ def pairCombines (d l : Nat) : Bool :=
       (let small := both.toList.map Char.toNat
        small.contains l || (inRange 0x41 0x5A l && small.contains (l + 0x20)) || single.contains l))
 
+/- States no RFC rule: register table of non-spacing marks, left unverified on the owner's ruling for A12 and C12 ("leave tables unverified"). -/
 /-- The ISO-IR 103 cells that are non-spacing diacritical marks (its note 3:
 4/1 to 4/8, 4/10, 4/11, 4/13 to 4/15). ISO-IR 156 has the same mark cells
 (ISO/IEC 6937:1994 Tables 3 and 4). -/
 def diacritic (p : Nat) : Bool :=
   inRange 0x41 0x48 p || p == 0x4A || p == 0x4B || inRange 0x4D 0x4F p
 
+/- States no RFC rule: helper of the ISO/IEC 2022 reading (ECMA-35); the clause it serves is quoted on the definition that uses it. -/
 /-- ISO-IR 103 notes 3 and 4, with T.61 4.1.3.1:
 * a diacritical mark is used only with SPACE (b) and d)) or with a basic
   Latin letter it combines with (Annex B), which comes next; the letter is a
@@ -1247,35 +2561,56 @@ never designates G2 or G3 and has no single shift. Invoking G1 in GR would
 take LS1R, which no entry specifies (see the top of this file); LS1 invokes
 it in GL. -/
 
+/- States no RFC rule: helper of the ISO/IEC 2022 reading (ECMA-35); the clause it serves is quoted on the definition that uses it. -/
 /-- The element (0 to 3) where registration `r` is designated, if any. -/
 def State.find? (st : State) (r : Nat) : Option Nat :=
   [0, 1, 2, 3].find? fun i => st.g i == some r
 
+/- States no RFC rule: helper of the ISO/IEC 2022 reading (ECMA-35); the clause it serves is quoted on the definition that uses it. -/
 /-- X.690 11.4: the escape sequence that designates registration `r` into
 the smallest numbered element for which its entry has one. -/
 def Register.lowest? (reg : Register) (T : StringType) (r : Nat) : Option Designation :=
   [0, 1, 2, 3].findSome? fun i =>
     reg.designations.find? fun d => d.entry == r && d.element == i && T.defines r d.kind
 
+/- States no RFC rule: helper of the ISO/IEC 2022 reading (ECMA-35); the clause it serves is quoted on the definition that uses it. -/
 /-- The octets of columns 00, 01, 08 and 09, in order. -/
 def controlOctets : List Nat := List.range 0x20 ++ (List.range 0x20).map (· + 0x80)
 
+/- States no RFC rule: helper of the ISO/IEC 2022 reading (ECMA-35); the clause it serves is quoted on the definition that uses it. -/
 /-- The octet that is the control function `f` of registration `r` in the
 control sets designated. -/
 def State.octet? (reg : Register) (st : State) (f : Nat × ControlFn) : Option Nat :=
   controlOctets.find? fun b => st.function reg b == some f
 
+/- States no RFC rule: helper of the ISO/IEC 2022 reading (ECMA-35); the clause it serves is quoted on the definition that uses it. -/
 /-- The octet that is the locking shift for element `i` in the control sets
 designated. -/
 def State.lockingShift? (reg : Register) (st : State) (i : Nat) : Option Nat :=
   controlOctets.find? fun b => (st.function reg b).map (·.2) == some (.lockingShift i)
 
+/- RFC text (verbatim):
+ECMA-35 8.3.1:
+   8.3.1     LOCKING-SHIFT ZERO, .. ONE, .. TWO, and .. THREE
+             Each of the four locking-shift functions LS0, LS1, LS2, and LS3 (7.3) shall invoke in the GL area the specific
+             graphic character set that has been identified as the respective code element G0, G1, G2, or G3. The graphic
+             character set that is invoked shall be the set that was last designated as the respective element G0, G1, G2, or G3
+             of the code. When such a set has been invoked the characters in that set shall be represented by the
+             corresponding bit combinations (or sequences of n bit combinations for a multiple-byte set) in the GL area of the
+             code table.
+             When a locking-shift function LS0, LS1, LS2, or LS3 invokes a 94-character or 94n-character set, that set shall
+             be invoked into positions 02/01 to 07/14, SPACE shall be invoked into position 02/00, and DELETE shall be
+             invoked into position 07/15. When a locking-shift function LS1, LS2, or LS3 invokes a 96-character or
+             96n-character set, that set shall be invoked into positions 02/00 to 07/15. The characters SPACE and DELETE
+             cannot be represented while such a set is in an invoked state.
+-/
 /-- Invoke element `i` in GL: nothing when it is there already, else its
 locking shift (ECMA-35 8.3.1). -/
 def State.invoke (reg : Register) (st : State) (i : Nat) : Option (List Nat × State) :=
   if st.gl == i then some ([], st)
   else (st.lockingShift? reg i).map fun b => ([b], { st with gl := i })
 
+/- States no RFC rule: helper of the ISO/IEC 2022 reading (ECMA-35); the clause it serves is quoted on the definition that uses it. -/
 /-- SPACE 2/0 or DELETE 7/15 (`b`): coded in GL while a 94 or 94×94 set is
 there (ECMA-35 8.3.1). While a 96 set is in GL, where 2/0 and 7/15 are its
 own characters, G0 (always a 94 or 94×94 set) is invoked first. -/
@@ -1291,6 +2626,7 @@ def spaceDelete (reg : Register) (st : State) (b : Nat) : Option (List Nat × St
       | none => none
   | none => none
 
+/- States no RFC rule: helper of the ISO/IEC 2022 reading (ECMA-35); the clause it serves is quoted on the definition that uses it. -/
 /-- The control set designated as the element a set of kind `k` goes to: C0
 for a primary set, C1 for a supplementary set. -/
 def State.control? (st : State) : Kind → Option Nat
@@ -1298,6 +2634,7 @@ def State.control? (st : State) : Kind → Option Nat
   | .c1 => st.c1
   | _ => none
 
+/- States no RFC rule: helper of the ISO/IEC 2022 reading (ECMA-35); the clause it serves is quoted on the definition that uses it. -/
 /-- The control set of registration `r` in place: nothing when it is
 designated already, else its escape sequence. -/
 def controlSet (reg : Register) (T : StringType) (st : State) (r : Nat) :
@@ -1314,6 +2651,22 @@ def controlSet (reg : Register) (T : StringType) (st : State) (r : Nat) :
       | none => none
   | none => none
 
+/- RFC text (verbatim):
+X.690 11.4:
+  11.4      GeneralString values
+  The encoding of values of the GeneralString type (and all other restricted character string types defined by reference to the
+  International Register of Coded Character Sets) shall generate escape sequences to designate and invoke a new register entry
+  only when the register entry for the character is not currently designated as the G0, G1, G2, G3, C0, or C1 set. All designations
+  and invocations shall be into the smallest numbered G or C set for which there is an escape sequence defined in the entry of
+  the International Register of Coded Character Sets to be used with Escape Sequences.
+     NOTE 1 – For the purposes of the above clause, G0 is the smallest numbered G set, followed by G1, G2, and G3 in order. C0 is the
+     smallest numbered C set, followed by C1.
+     NOTE 2 – Each character in a character string value is associated with a particular entry in the International Register of Coded Character
+     Sets.
+
+X.690 7.4:
+  7.4          No alternative encodings are permitted by the Canonical Encoding Rules or Distinguished Encoding Rules.
+-/
 /-- The DER octets for one element in state `st`, and the state after. -/
 def derStep (reg : Register) (T : StringType) (st : State) : Elem → Option (List Nat × State)
   | .space => spaceDelete reg st 0x20
@@ -1338,6 +2691,22 @@ def derStep (reg : Register) (T : StringType) (st : State) : Elem → Option (Li
       (st'.octet? reg (r, .csi)).map fun b => (pre ++ b :: ps ++ is ++ [f], st')
     | none => none
 
+/- RFC text (verbatim):
+X.690 11.4:
+  11.4      GeneralString values
+  The encoding of values of the GeneralString type (and all other restricted character string types defined by reference to the
+  International Register of Coded Character Sets) shall generate escape sequences to designate and invoke a new register entry
+  only when the register entry for the character is not currently designated as the G0, G1, G2, G3, C0, or C1 set. All designations
+  and invocations shall be into the smallest numbered G or C set for which there is an escape sequence defined in the entry of
+  the International Register of Coded Character Sets to be used with Escape Sequences.
+     NOTE 1 – For the purposes of the above clause, G0 is the smallest numbered G set, followed by G1, G2, and G3 in order. C0 is the
+     smallest numbered C set, followed by C1.
+     NOTE 2 – Each character in a character string value is associated with a particular entry in the International Register of Coded Character
+     Sets.
+
+X.690 7.4:
+  7.4          No alternative encodings are permitted by the Canonical Encoding Rules or Distinguished Encoding Rules.
+-/
 /-- The one DER coding of the elements `es` from state `st` (X.690 11.4,
 7.4). -/
 def derCoding (reg : Register) (T : StringType) : State → List Elem → Option (List Nat)
@@ -1349,6 +2718,62 @@ def derCoding (reg : Register) (T : StringType) : State → List Elem → Option
 
 /-! ## Contents octets and their value -/
 
+/- RFC text (verbatim):
+X.690 8.23.5:
+  8.23.5 For restricted character strings apart from UniversalString, UTF8String and BMPString, the octet string shall
+  contain the octets specified in ISO/IEC 2022 for encodings in an 8-bit environment, using the escape sequence and character
+  codings registered in accordance with ISO/IEC 2375.
+  8.23.5.1 An escape sequence shall not be used unless it is one of those specified by one of the registration numbers used to
+  define the character string type in Rec. ITU-T X.680 | ISO/IEC 8824-1.
+  8.23.5.2 At the start of each string, certain registration numbers shall be assumed to be designated as G0 and/or C0 and/or
+  C1, and invoked (using the terminology of ISO/IEC 2022). These are specified for each type in Table 3, together with the
+  assumed escape sequence they imply.
+
+                                                  Table 3 – Use of escape sequences
+
+                                        Assumed G0         Assumed C0 & C1             Assumed escape
+                                                                                                                   Explicit escape
+                 Type                   (Registration        (Registration               sequence(s)
+                                                                                       and locking shift             sequences
+                                          number)              number)
+                                                                                                                      allowed?
+                                                                                      (where applicable)
+
+           NumericString                      6                   None            ESC 2/8 4/2 LS0                        No
+         PrintableString                      6                   None            ESC 2/8 4/2 LS0                        No
+           TeletexString                    102                  106 (C0)         ESC 2/8 7/5 LS0                        Yes
+            (T61String)                                          107 (C1)         ESC 2/1 4/5
+                                                                                  ESC 2/2 4/8
+           VideotexString                   102                  1 (C0)           ESC 2/8 7/5 LS0                        Yes
+                                                                 73 (C1)          ESC 2/1 4/0
+                                                                                  ESC 2/2 4/1
+           VisibleString                      6                   None            ESC 2/8 4/2 LS0                        No
+           (ISO646String)
+              IA5String                       6                   1 (C0)          ESC 2/8 4/2 LS0                        No
+                                                                                  ESC 2/1 4/0
+           GraphicString                      6                   None            ESC 2/8 4/2 LS0                        Yes
+           GeneralString                      6                   1 (C0)          ESC 2/8 4/2 LS0                        Yes
+                                                                                  ESC 2/1 4/0
+       NOTE – Many of the commonly used characters (for example, A-Z) appear in a number of character repertoires with individual
+       registration numbers and escape sequences. Where ASN.1 types allow escape sequences, a number of encodings may be possible for
+       a particular character string (see also 7.3).
+
+  8.23.5.3 Certain character string types shall not contain explicit escape sequences in their encodings; in all other cases, any
+  escape sequence allowed by 8.23.5.1 can appear at any time, including at the start of the encoding. Table 3 lists the types for
+  which explicit escape sequences are allowed.
+  8.23.5.4 Announcers shall not be used unless explicitly permitted by the user of ASN.1.
+       NOTE – The choice of ASN.1 type provides a limited form of announcer functionality. Specific application protocols may choose to
+       carry announcers in other protocol elements, or to specify in detail the manner of use of announcers.
+
+  EXAMPLE
+  With the ASN.1 type definition:
+  Name ::= VisibleString
+
+X.690 7.3:
+  7.3     Alternative encodings are permitted by the basic encoding rules as a sender's option. Receivers who claim
+  conformance to the basic encoding rules shall support all alternatives.
+        NOTE – Examples of such alternative encodings appear in 8.1.3.2 b) and Table 3.
+-/
 /-- Under the basic encoding rules, contents `c` code the characters `es`
 (X.690 8.23.5): they read as `es` from the initial state of Table 3, with
 either single-shift area, and `es` meet the combination rules of the
@@ -1356,6 +2781,22 @@ entries. -/
 def Ber (reg : Register) (T : StringType) (c : List Nat) (es : List Elem) : Prop :=
   (T.reads reg .gl c = some es ∨ T.reads reg .gr c = some es) ∧ combining es = true
 
+/- RFC text (verbatim):
+X.690 11.4:
+  11.4      GeneralString values
+  The encoding of values of the GeneralString type (and all other restricted character string types defined by reference to the
+  International Register of Coded Character Sets) shall generate escape sequences to designate and invoke a new register entry
+  only when the register entry for the character is not currently designated as the G0, G1, G2, G3, C0, or C1 set. All designations
+  and invocations shall be into the smallest numbered G or C set for which there is an escape sequence defined in the entry of
+  the International Register of Coded Character Sets to be used with Escape Sequences.
+     NOTE 1 – For the purposes of the above clause, G0 is the smallest numbered G set, followed by G1, G2, and G3 in order. C0 is the
+     smallest numbered C set, followed by C1.
+     NOTE 2 – Each character in a character string value is associated with a particular entry in the International Register of Coded Character
+     Sets.
+
+X.690 7.4:
+  7.4          No alternative encodings are permitted by the Canonical Encoding Rules or Distinguished Encoding Rules.
+-/
 /-- Under the distinguished encoding rules, contents `c` code the characters
 `es`: they read as `es`, `es` meet the combination rules, and `c` is exactly
 the coding X.690 11.4 and 7.4 leave. That coding has no single shift, so
@@ -1366,6 +2807,7 @@ def Der (reg : Register) (T : StringType) (c : List Nat) (es : List Elem) : Prop
 
 /-! ## What makes a value, and a register the theorems hold for -/
 
+/- States no RFC rule: helper of the ISO/IEC 2022 reading (ECMA-35); the clause it serves is quoted on the definition that uses it. -/
 /-- The octets a cell of a set of kind `k` has in GL: one in 2/1 to 7/14 for
 a 94 set, one in 2/0 to 7/15 for a 96 set, two in 2/1 to 7/14 for a 94×94
 set (ECMA-35 6.3.1). -/
@@ -1375,6 +2817,7 @@ def Kind.cellShape : Kind → List Nat → Bool
   | .g94x94, [b, b2] => inRange 0x21 0x7E b && inRange 0x21 0x7E b2
   | _, _ => false
 
+/- States no RFC rule: helper of the ISO/IEC 2022 reading (ECMA-35); the clause it serves is quoted on the definition that uses it. -/
 /-- The octets a control set of kind `k` has: columns 00 and 01 without
 ESCAPE for a C0 set, columns 08 and 09 for a C1 set (ECMA-35 6.4.1). -/
 def Kind.controlCell : Kind → Nat → Bool
@@ -1382,12 +2825,38 @@ def Kind.controlCell : Kind → Nat → Bool
   | .c1, b => inRange 0x80 0x9F b
   | _, _ => false
 
+/- RFC text (verbatim):
+ECMA-35 13.2.1:
+   13.2.1     Indication of type
+              The first, or only, byte that follows the ESCAPE character in an escape sequence shall indicate the type of the
+              escape sequence. The number of the code table column from which the bit combination of this byte is taken shall
+              identify the type in accordance with the table 3.a. Each type of escape sequence shall be used for the purpose
+              shown in table 3.a or in table 3.b.
+                             Table 3.a - Types of escape sequence and corresponding indicators
+
+                   Column No.           Type                            Function represented
+
+                 00 and 01                 -        (shall not be used)
+                 02                      nF         (see table 3.b)
+                 03                      Fp         Private control function (see 6.5.3)
+                 04 and 05                Fe        Control function in the C1 set (see 6.4.3)
+                 06 and 07                Fs        Standardized single control function (see 6.5.1)
+                 except 07/15
+
+              In escape sequences of types Fp, Fe, and Fs the second byte (the type-indicator) shall also be the Final Byte. The
+              notations Fp, Fe, and Fs respectively are also used when referring to the coded representations of control
+              functions.
+              The type "nF" in the above table indicates escape sequences of the series of types whose names are of the form
+              nF where n may take any value from 0 to 15, as listed in table 3.b. Such escape sequences shall be of the form
+              ESC I .. F where the notation ".." indicates that more than one Intermediate Byte may appear in the sequence.
+-/
 /-- No designating escape sequence of the register starts another one
 (ECMA-35 13.1: the intermediate and final bytes determine the function). -/
 def Register.prefixFree (reg : Register) : Bool :=
   reg.designations.all fun a => reg.designations.all fun b =>
     !a.octets.isPrefixOf b.octets || a == b
 
+/- States no RFC rule: helper of the ISO/IEC 2022 reading (ECMA-35); the clause it serves is quoted on the definition that uses it. -/
 /-- A register the code structure can be read from: its escape sequences
 tell its entries apart, and the cells of each graphic set lie where a set
 of its kind has cells. -/
@@ -1395,6 +2864,7 @@ structure Register.Sound (reg : Register) : Prop where
   prefixFree : reg.prefixFree = true
   cells : ∀ n e, reg.entry? n = some e → ∀ cs, e.assigned cs = true → e.kind.cellShape cs = true
 
+/- States no RFC rule: helper of the ISO/IEC 2022 reading (ECMA-35); the clause it serves is quoted on the definition that uses it. -/
 /-- `x` is a character of the type: SPACE, DELETE where the type has it, a
 character of a graphic set that defines the type, a control character of a
 control set that defines it, or a control sequence the type allows. -/
@@ -1881,13 +3351,78 @@ instance (reg : Register) (T : StringType) (c : List Nat) (es : List Elem) :
 instance (reg : Register) (T : StringType) (c : List Nat) (es : List Elem) :
     Decidable (Der reg T c es) := by unfold Der; infer_instance
 
+/- RFC text (verbatim):
+X.690 8.23.5:
+  8.23.5 For restricted character strings apart from UniversalString, UTF8String and BMPString, the octet string shall
+  contain the octets specified in ISO/IEC 2022 for encodings in an 8-bit environment, using the escape sequence and character
+  codings registered in accordance with ISO/IEC 2375.
+  8.23.5.1 An escape sequence shall not be used unless it is one of those specified by one of the registration numbers used to
+  define the character string type in Rec. ITU-T X.680 | ISO/IEC 8824-1.
+  8.23.5.2 At the start of each string, certain registration numbers shall be assumed to be designated as G0 and/or C0 and/or
+  C1, and invoked (using the terminology of ISO/IEC 2022). These are specified for each type in Table 3, together with the
+  assumed escape sequence they imply.
+
+                                                  Table 3 – Use of escape sequences
+
+                                        Assumed G0         Assumed C0 & C1             Assumed escape
+                                                                                                                   Explicit escape
+                 Type                   (Registration        (Registration               sequence(s)
+                                                                                       and locking shift             sequences
+                                          number)              number)
+                                                                                                                      allowed?
+                                                                                      (where applicable)
+
+           NumericString                      6                   None            ESC 2/8 4/2 LS0                        No
+         PrintableString                      6                   None            ESC 2/8 4/2 LS0                        No
+           TeletexString                    102                  106 (C0)         ESC 2/8 7/5 LS0                        Yes
+            (T61String)                                          107 (C1)         ESC 2/1 4/5
+                                                                                  ESC 2/2 4/8
+           VideotexString                   102                  1 (C0)           ESC 2/8 7/5 LS0                        Yes
+                                                                 73 (C1)          ESC 2/1 4/0
+                                                                                  ESC 2/2 4/1
+           VisibleString                      6                   None            ESC 2/8 4/2 LS0                        No
+           (ISO646String)
+              IA5String                       6                   1 (C0)          ESC 2/8 4/2 LS0                        No
+                                                                                  ESC 2/1 4/0
+           GraphicString                      6                   None            ESC 2/8 4/2 LS0                        Yes
+           GeneralString                      6                   1 (C0)          ESC 2/8 4/2 LS0                        Yes
+                                                                                  ESC 2/1 4/0
+       NOTE – Many of the commonly used characters (for example, A-Z) appear in a number of character repertoires with individual
+       registration numbers and escape sequences. Where ASN.1 types allow escape sequences, a number of encodings may be possible for
+       a particular character string (see also 7.3).
+
+  8.23.5.3 Certain character string types shall not contain explicit escape sequences in their encodings; in all other cases, any
+  escape sequence allowed by 8.23.5.1 can appear at any time, including at the start of the encoding. Table 3 lists the types for
+  which explicit escape sequences are allowed.
+  8.23.5.4 Announcers shall not be used unless explicitly permitted by the user of ASN.1.
+       NOTE – The choice of ASN.1 type provides a limited form of announcer functionality. Specific application protocols may choose to
+       carry announcers in other protocol elements, or to specify in detail the manner of use of announcers.
+
+  EXAMPLE
+  With the ASN.1 type definition:
+  Name ::= VisibleString
+-/
 /-- Contents `c` are a coding of some value under the basic encoding rules. -/
 def IsBer (reg : Register) (T : StringType) (c : List Nat) : Prop := ∃ es, Ber reg T c es
 
+/- RFC text (verbatim):
+X.690 11.4:
+  11.4      GeneralString values
+  The encoding of values of the GeneralString type (and all other restricted character string types defined by reference to the
+  International Register of Coded Character Sets) shall generate escape sequences to designate and invoke a new register entry
+  only when the register entry for the character is not currently designated as the G0, G1, G2, G3, C0, or C1 set. All designations
+  and invocations shall be into the smallest numbered G or C set for which there is an escape sequence defined in the entry of
+  the International Register of Coded Character Sets to be used with Escape Sequences.
+     NOTE 1 – For the purposes of the above clause, G0 is the smallest numbered G set, followed by G1, G2, and G3 in order. C0 is the
+     smallest numbered C set, followed by C1.
+     NOTE 2 – Each character in a character string value is associated with a particular entry in the International Register of Coded Character
+     Sets.
+-/
 /-- Contents `c` are the coding of some value under the distinguished
 encoding rules. -/
 def IsDer (reg : Register) (T : StringType) (c : List Nat) : Prop := ∃ es, Der reg T c es
 
+/- States no RFC rule: helper of the ISO/IEC 2022 reading (ECMA-35); the clause it serves is quoted on the definition that uses it. -/
 /-- The check for `IsBer`: the octets read, with one of the single-shift
 areas, as characters that meet the combination rules. -/
 def isBer (reg : Register) (T : StringType) (c : List Nat) : Bool :=
@@ -1896,6 +3431,7 @@ def isBer (reg : Register) (T : StringType) (c : List Nat) : Bool :=
     | some es => combining es
     | none => false
 
+/- States no RFC rule: helper of the ISO/IEC 2022 reading (ECMA-35); the clause it serves is quoted on the definition that uses it. -/
 /-- The check for `IsDer`: the octets read, the characters meet the
 combination rules, and their DER coding is these octets. -/
 def isDer (reg : Register) (T : StringType) (c : List Nat) : Bool :=
@@ -2107,9 +3643,11 @@ example : ¬ SameString [Elem.controlSequence 107 [] [0x20] 0x4B]
     IsDer held teletex [0x9B, 0x31, 0x20, 0x4B] ∧
     ¬ IsBer held teletex [0x9B, 0x30, 0x30, 0x20, 0x4B] := by decide +kernel
 
+/- States no RFC rule: helper of the ISO/IEC 2022 reading (ECMA-35); the clause it serves is quoted on the definition that uses it. -/
 /-- "Jones" as its ISO 646 octets (the value of the EXAMPLE of X.690 8.23). -/
 def jones : List Nat := [0x4A, 0x6F, 0x6E, 0x65, 0x73]
 
+/- States no RFC rule: helper of the ISO/IEC 2022 reading (ECMA-35); the clause it serves is quoted on the definition that uses it. -/
 /-- The assumed escape sequences of X.690 Table 3 for TeletexString, written
 out: ESC 2/8 7/5 LS0, ESC 2/1 4/5, ESC 2/2 4/8. -/
 def teletexAssumed : List Nat := [0x1B, 0x28, 0x75, 0x0F, 0x1B, 0x21, 0x45, 0x1B, 0x22, 0x48]

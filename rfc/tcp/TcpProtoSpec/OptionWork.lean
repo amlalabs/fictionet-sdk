@@ -97,18 +97,18 @@ theorem parseOptionsW_work : ∀ (bs : Bytes),
     simp only [List.length_cons]
     split
     · try dsimp only
-      nlinarith
+      grind
     · split
       · have tail := parseOptionsW_work (l :: body)
         simp only [List.length_cons] at tail
         try dsimp only
-        nlinarith [tail]
+        grind
       · split
         · try dsimp only
-          nlinarith
+          grind
         · split
           · try dsimp only
-            nlinarith
+            grind
           · try dsimp only
             have tail := parseOptionsW_work (body.drop (l.toNat - 2))
             rw [List.length_drop] at tail
@@ -118,7 +118,8 @@ theorem parseOptionsW_work : ∀ (bs : Bytes),
             generalize body.length - (l.toNat - 2) = m at tail rest
             generalize l.toNat - 2 = a at fits ⊢
             generalize body.length = n at fits rest ⊢
-            nlinarith [Nat.mul_le_mul rest rest]
+            have sq := Nat.mul_le_mul rest rest
+            grind
 termination_by bs => bs.length
 decreasing_by
   all_goals simp_wf

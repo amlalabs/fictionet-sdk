@@ -1,22 +1,24 @@
 import Http1Reference.Client
 import Http1Reference.ClientOk5
+import Http1Reference.Config
 
 /-!
-# The client decoder's reports are the ones the spec allows
+# Strict client choices, and one response head, one framing
 
-The statements the decoder fields of `CodecObligations` rest on, for the verdict
-functions of `Client.lean`.
+`StrictClient` is the client's choices taken the strict way RFC 9112 2.2, 3, 5.2
+and RFC 9110 8.6 allow, except that a user agent replaces obs-fold with SP, as
+RFC 9112 5.2 requires. Under them `respHeadDecodes` is decided by `headOf`,
+`parseStatusLine` and `parseFieldsFold` (`respHeadDecodes_iff`), and every
+decoding of one response head frames the body the same way
+(`respFraming_agree`).
 -/
 
 namespace Http1Spec.Ref
 
-open Interface
 
 set_option autoImplicit false
 
-/-! ## The reports are the ones the spec allows -/
-
-/-- The profile of choices of the strict client (decision 4 of the plan). -/
+/-- The choices of a strict client. -/
 structure StrictClient (ch : Choices) : Prop extends StrictLines ch where
   lenient : ch.lenientStartLine = false
   fold : ch.obsFold = .replaceWithSP
@@ -25,7 +27,7 @@ structure StrictClient (ch : Choices) : Prop extends StrictLines ch where
   invalidTe : ch.invalidTeUntilClose = false
   noRequestLines : ch.emptyLinesBeforeRequest = 0
 
-/-- The parts of the profile the report proofs use (`ClientOk4.lean`). -/
+/-- The parts of the strict choices `ClientOk4.lean` uses. -/
 theorem StrictClient.profile {ch : Choices} (h : StrictClient ch) : ClientFacts.Profile ch :=
   ⟨h.toStrictLines, h.lenient, h.fold, h.repeated, h.noRequestLines⟩
 
@@ -64,44 +66,9 @@ theorem respFraming_agree (ch : Choices) (h : StrictClient ch) (method input : B
   have ha := ClientFacts.recvFieldSection_agree ch h.toStrictLines fls fs fs' f1 f2
   exact ⟨e1, e2, ClientFacts.framingF_agree ch method sl.code ha⟩
 
-/-- Each report is right, in the form `ReadTo` asks for. One that waits: for its
-octets, while the connection is open. One that ends the response: for its
-octets, however the stream then ends. A report that
-stops and closes is right for its octets however the stream then ends; or, when
-the client gave up on an unfinished head, for the octets before the last one
-read, with the connection open. -/
-theorem responseOpen_ok_readTo (cfg : DecoderConfig) (h : StrictClient cfg.choices)
-    (method : Bytes) (requestFields : List Field) (p : Bytes) :
-    match (responseOpen cfg method p).stop with
-    | none => ResponseReportOk cfg method requestFields p .open (responseOpen cfg method p)
-    | some .close =>
-      (∀ conn, ResponseReportOk cfg method requestFields p conn (responseOpen cfg method p)) ∨
-      (∃ seen more, more ≠ [] ∧ p = seen ++ more ∧
-        ResponseReportOk cfg method requestFields seen .open (responseOpen cfg method p))
-    | some _ => ∀ conn, ResponseReportOk cfg method requestFields p conn
-        (responseOpen cfg method p) :=
-  ClientFacts.responseOpen_ok_readTo cfg h.profile method requestFields p
-
-/-- The report at the end of the stream is right. -/
-theorem responseEnd_ok (cfg : DecoderConfig) (h : StrictClient cfg.choices) (method : Bytes)
-    (requestFields : List Field) (p : Bytes) (conn : ConnEnd) (hc : conn ≠ .open)
-    (hw : (responseOpen cfg method p).stop = none) :
-    ResponseReportOk cfg method requestFields p conn (responseEnd cfg method p) := by
-  exact ClientFacts.responseEnd_ok' cfg h.profile method requestFields p conn hc hw
-
-/-- A response that ended stays the same response when more octets follow: they
-are what comes after it. -/
-theorem responseOpen_stop_append (cfg : DecoderConfig) (method : Bytes) (p more : Bytes)
-    (a : After) (h : (responseOpen cfg method p).stop = some a) (ha : a ≠ .close) :
-    responseOpen cfg method (p ++ more) =
-      ⟨(responseOpen cfg method p).events, some (afterAppend more a)⟩ := by
-  exact ClientFacts.responseOpen_stop_append' cfg method p more a h ha
-
-/-- Reading more octets of an unfinished response only adds events; content may
-be cut differently. -/
-theorem responseOpen_grows (cfg : DecoderConfig) (method : Bytes) (p more : Bytes)
-    (h : (responseOpen cfg method p).stop = none) :
-    EventsGrow (responseOpen cfg method p).events (responseOpen cfg method (p ++ more)).events := by
-  exact ClientFacts.responseOpen_grows' cfg method p more h
+/-- The strict choices of a client are strict. -/
+theorem clientChoices_strict : StrictClient clientChoices :=
+  { lf := rfl, cr := rfl, ws := rfl, nul := rfl, ctl := rfl, lenient := rfl, fold := rfl
+    clte := rfl, repeated := rfl, invalidTe := rfl, noRequestLines := rfl }
 
 end Http1Spec.Ref

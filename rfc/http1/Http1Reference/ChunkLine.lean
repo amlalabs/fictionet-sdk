@@ -130,7 +130,7 @@ def parseChunkLine (line : Bytes) : Option (Nat × List ChunkExt) :=
   | none => none
 
 /-- The octets are the start of some chunk-size line: the same pass has not failed yet.
-A decoder reports a malformed chunk as soon as this is false. -/
+Once this is false, no further octets make the chunk-size line. -/
 def chunkLinePrefixB (p : Bytes) : Bool := (chunkRun chunkInit p).isSome
 
 /-! ## What a sender writes -/

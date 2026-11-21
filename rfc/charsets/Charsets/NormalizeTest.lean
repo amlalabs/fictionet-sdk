@@ -18,10 +18,22 @@ kernel, one group of 128 lines at a time.
 
 namespace Charsets
 
+/- RFC text (verbatim):
+UAX #15 rev. 22 Annex 9:
+    Annex 9: Conformance Testing (Normative)
+
+    Implementations must be thoroughly tested for conformance to the
+    normalization specification. In Unicode
+    3.0.1, the Normalization Conformance Test [Test] file
+    was added for use in testing conformance. This file consists of a series of
+    fields. When normalization forms are applied to the different fields, the
+    results shall be as specified in the header of that file.
+-/
 /-- A line holds: the source normalizes to column c4, and c4 to itself. -/
 def conforms (line : List Nat × List Nat) : Bool :=
   nfkc line.1 == line.2 && nfkc line.2 == line.2
 
+/- States no RFC rule: test filter: selects the test lines for single Hangul syllables. -/
 /-- A line for one Hangul syllable, which is its own normal form. -/
 def isHangulLine (line : List Nat × List Nat) : Bool :=
   match line with

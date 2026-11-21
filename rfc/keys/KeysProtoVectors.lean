@@ -2,8 +2,6 @@ import KeysProtoSpec
 
 namespace Keys
 
-set_option maxRecDepth 4096 in
-set_option maxHeartbeats 8000000 in
 /-- RFC 7748 section 6.1: Alice's public key is derived from her
 published private scalar, including scalar pruning and little-endian output. -/
 example : x25519Public
@@ -17,8 +15,6 @@ example : x25519Public
      0xEB, 0xA4, 0xA9, 0x8E, 0xAA, 0x9B, 0x4E, 0x6A] := by
   decide +kernel
 
-set_option maxRecDepth 4096 in
-set_option maxHeartbeats 8000000 in
 /-- RFC 8032 section 7.1: the first Ed25519 seed/public-key example
 checks SHA-512 seed expansion, pruning, scalar multiplication and encoding. -/
 example : ed25519Public
@@ -32,8 +28,6 @@ example : ed25519Public
      0xAF, 0x02, 0x1A, 0x68, 0xF7, 0x07, 0x51, 0x1A] := by
   decide +kernel
 
-set_option maxRecDepth 4096 in
-set_option maxHeartbeats 8000000 in
 /-- RFC 7748 section 6.2: Alice's X448 public key, including the full
 fifty-six-octet scalar and output encoding. -/
 example : x448Public
@@ -53,8 +47,6 @@ example : x448Public
      0x17, 0x7F, 0x80, 0xE5, 0x32, 0xC4, 0x1F, 0xA0] := by
   decide +kernel
 
-set_option maxRecDepth 4096 in
-set_option maxHeartbeats 12000000 in
 /-- RFC 8032 section 7.4: the first Ed448 seed/public-key example checks
 SHAKE256 expansion, pruning, scalar multiplication and all fifty-seven output octets. -/
 example : ed448Public

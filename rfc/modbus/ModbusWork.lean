@@ -12,8 +12,10 @@ traversal is hidden in the charge for a frame.
 
 namespace Modbus.Work
 
-open Modbus.Interface
 
+/- Modbus text (verbatim):
+  None: this definition states no rule of the documents (work bound of the frame reader, cost measure).
+-/
 def frameWork : Bytes → Nat
   | _ :: _ :: _ :: _ :: l1 :: l0 :: _ :: tail =>
       let len := be16 l1 l0
@@ -36,6 +38,9 @@ theorem frame_work_bound (bs : Bytes) : frameWork bs ≤ 770 := by
         omega
   · omega
 
+/- Modbus text (verbatim):
+  None: this definition states no rule of the documents (work bound of the stream reader, cost measure).
+-/
 /-- The cost follows exactly the recursive calls of `readStream`, including
 the last incomplete or malformed frame. -/
 def streamWork (bs : Bytes) : Nat :=
@@ -57,7 +62,7 @@ theorem stream_work_bound (bs : Bytes) : streamWork bs ≤ 770 * (bs.length + 1)
       omega
     · have := frame_work_bound bs; omega
 
-/-- This counts actual engine inputs produced by the framing adapter,
+/-- This counts the ADUs the stream reader returns,
 rather than an unrelated output counter. -/
 theorem stream_adu_bound (bs : Bytes) : (readStream bs).1.length ≤ bs.length := by
   induction bs using (measure List.length).wf.induction with

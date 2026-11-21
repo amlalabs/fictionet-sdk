@@ -15,14 +15,17 @@ every code point.
 
 namespace Charsets
 
+/- States no RFC rule: a code point set or keyed table and its lookup; the data it holds are named where it is used. -/
 /-- A set of code points: closed ranges `(first, last)`. -/
 abbrev Ranges := List (Nat × Nat)
 
 namespace Ranges
 
+/- States no RFC rule: a code point set or keyed table and its lookup; the data it holds are named where it is used. -/
 /-- `c` lies in one of the ranges of the table. -/
 def Mem (t : Ranges) (c : Nat) : Prop := ∃ r ∈ t, r.1 ≤ c ∧ c ≤ r.2
 
+/- States no RFC rule: a code point set or keyed table and its lookup; the data it holds are named where it is used. -/
 /-- The lookup: whether `c` lies in one of the ranges. -/
 def contains (t : Ranges) (c : Nat) : Bool := t.any fun r => r.1 ≤ c && c ≤ r.2
 
@@ -43,6 +46,7 @@ theorem mem_append (s t : Ranges) (c : Nat) : Mem (s ++ t) c ↔ s.Mem c ∨ t.M
     · exact ⟨r, .inl hr, h⟩
     · exact ⟨r, .inr hr, h⟩
 
+/- States no RFC rule: a code point set or keyed table and its lookup; the data it holds are named where it is used. -/
 /-- No range of `s` meets a range of `t`. -/
 def disjoint (s t : Ranges) : Bool :=
   s.all fun a => t.all fun b => a.2 < b.1 || b.2 < a.1
@@ -55,6 +59,7 @@ theorem disjoint_sound {s t : Ranges} (h : disjoint s t = true) (c : Nat) :
   simp only [Bool.or_eq_true, decide_eq_true_eq] at this
   omega
 
+/- States no RFC rule: a code point set or keyed table and its lookup; the data it holds are named where it is used. -/
 /-- Every range of `s` lies inside one range of `t`. -/
 def subset (s t : Ranges) : Bool :=
   s.all fun a => t.any fun b => b.1 ≤ a.1 && a.2 ≤ b.2
@@ -67,6 +72,7 @@ theorem subset_sound {s t : Ranges} (h : subset s t = true) (c : Nat) :
   simp only [Bool.and_eq_true, decide_eq_true_eq] at hb'
   exact ⟨b, hb, by omega, by omega⟩
 
+/- States no RFC rule: a code point set or keyed table and its lookup; the data it holds are named where it is used. -/
 /-- Walk from `pos` to `last`: find a range holding `pos`, continue after its
 end. `true` when the walk passes `last` within `fuel` steps. -/
 def covers (t : Ranges) : Nat → Nat → Nat → Bool
@@ -97,6 +103,7 @@ theorem covers_sound {t : Ranges} : ∀ {fuel pos last : Nat}, covers t fuel pos
 
 end Ranges
 
+/- States no RFC rule: a code point set or keyed table and its lookup; the data it holds are named where it is used. -/
 /-- Adjacent elements strictly increase. -/
 def increasing : List Nat → Bool
   | [] => true
@@ -130,6 +137,7 @@ theorem find?_of_increasing {β : Type} (key : β → Nat) :
       simp only [List.find?_cons, hne]
       exact find?_of_increasing key h.2 hx
 
+/- States no RFC rule: a code point set or keyed table and its lookup; the data it holds are named where it is used. -/
 /-- A map keyed by code point: pages `(code point / 256, entries)`. -/
 abbrev Paged (α : Type) := List (Nat × List (Nat × α))
 
@@ -137,15 +145,18 @@ namespace Paged
 
 variable {α : Type}
 
+/- States no RFC rule: a code point set or keyed table and its lookup; the data it holds are named where it is used. -/
 /-- Every entry of the table. -/
 def entries (m : Paged α) : List (Nat × α) := m.flatMap (·.2)
 
+/- States no RFC rule: a code point set or keyed table and its lookup; the data it holds are named where it is used. -/
 /-- The lookup: the value at key `k`, if the table has one. -/
 def find? (m : Paged α) (k : Nat) : Option α :=
   match List.find? (fun p => p.1 == k / 256) m with
   | some p => (p.2.find? fun e => e.1 == k).map (·.2)
   | none => none
 
+/- States no RFC rule: a code point set or keyed table and its lookup; the data it holds are named where it is used. -/
 /-- Pages ascend, keys ascend within a page, and each key is on its page. So
 no key occurs twice. -/
 def ordered (m : Paged α) : Bool :=

@@ -8,7 +8,7 @@ operations. The counter follows the same branches as the executable readers.
 It counts taking, checking, decoding and dropping a prefix. No operation
 walks the suffix after that prefix. Arithmetic on the mathematical tag and
 length values is a scalar operation here; this is not a bound on bignum bit
-operations or translated Rust instructions.
+operations.
 -/
 
 namespace Asn1Spec.Work
@@ -61,6 +61,7 @@ theorem readTlv_agrees (bytes : Bytes) :
   simp only [readTlv, prefix_short]
   rfl
 
+/- States no RFC rule: work bound or proof helper about the spec functions. -/
 def tagNumber : Bytes → Nat
   | [] => 1
   | b :: rest => 8 + if b.toNat ≥ 128 then tagNumber rest else 0
@@ -88,6 +89,7 @@ theorem tagNumber_consumed {bytes rest : Bytes} {acc value : Nat}
       simp only [ended, ↓reduceIte]
       omega
 
+/- States no RFC rule: work bound or proof helper about the spec functions. -/
 /-- The identifier inspects one first octet, and, only in high-tag form,
 one continuation stream. The first subsequent octet is checked twice. -/
 def identifier : Bytes → Nat
@@ -110,6 +112,7 @@ theorem identifier_bound (bytes : Bytes) : identifier bytes ≤ 24 * (bytes.leng
       | nil => simp
       | cons s tail => simp only; split <;> simp only [List.length_cons] at * <;> omega
 
+/- States no RFC rule: work bound or proof helper about the spec functions. -/
 /-- Long lengths have at most 126 subsequent octets by X.690 8.1.3.5.
 The cost charges take, prefix length, two value folds and drop separately. -/
 def length : Bytes → Nat
@@ -129,6 +132,7 @@ theorem length_bound (bytes : Bytes) : length bytes ≤ 1540 := by
     · have := Nat.min_le_left (b.toNat - 128) rest.length
       omega
 
+/- States no RFC rule: work bound or proof helper about the spec functions. -/
 def tlv (bytes : Bytes) : Nat :=
   identifier bytes +
     match readIdentifier bytes with
@@ -269,6 +273,7 @@ theorem tlv_consumed {bytes contents rest : Bytes} {header : Header}
               Nat.add_le_add idCost (Nat.add_le_add_right lenCost _)
             _ ≤ _ := by omega
 
+/- States no RFC rule: work bound or proof helper about the spec functions. -/
 /-- Cost of consuming the successful sibling decomposition supplied by
 `SplitTlvs`; each recursive call is the reader's actual suffix. -/
 inductive Siblings : Bytes → Nat → Prop where
@@ -295,6 +300,7 @@ theorem split_work {bytes : Bytes} {parts : List Bytes} (split : SplitTlvs bytes
     obtain ⟨tailCost, tail, _⟩ := ih
     exact ⟨_, .cons read tail, siblings_bound (.cons read tail)⟩
 
+/- States no RFC rule: work bound or proof helper about the spec functions. -/
 /-- A sibling reader may also stop at its first malformed/truncated value.
 The final failure is a real call of the same reader, not a discarded input. -/
 inductive Schedule : Bytes → Nat → Prop where

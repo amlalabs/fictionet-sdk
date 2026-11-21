@@ -3,7 +3,6 @@ module
 public import TimersSpec.Table
 public import TimersSpec.Backoff
 public import TimersSpec.Nd
-public import TimersSpec.Dns
 public import TimersSpec.Obligations
 
 @[expose] public section
@@ -128,12 +127,6 @@ theorem tinyRise_rejected : ¬ RandomizedExponentialBackoff tinyRise := by
   have hx := hK ⟨0, by decide⟩ (List.replicate (K + 1) ⟨0, by decide⟩) (by simp)
   simp [List.replicate_succ, tinyRise] at hx
 
-example : ¬ Dns.BackoffOk 4000 4002 (fun k => if k = 0 then 4000 else 4002) := by
-  intro h
-  obtain ⟨K, hK⟩ := h.eventually_double_first
-  have := hK (K + 1) (by omega)
-  simp at this
-
 /-- RFC 2131 section 4.4.5: half the time to T2, at least 60 s. -/
 example : Dhcp.renewWait .millisecond 0 1000000 = 500000 := by decide
 example : Dhcp.renewWait .millisecond 0 100000 = 60000 := by decide
@@ -171,66 +164,6 @@ example : ¬ Nd.NsRateLimited (Nd.retransTimer .millisecond) [0, 500] := by deci
 /-- Section 6.3.2: ReachableTime for a 30 s base lies between 15 s and 45 s. -/
 example : Nd.ReachableTimeOk 30000 15000 ∧ Nd.ReachableTimeOk 30000 45000 := by decide
 example : ¬ Nd.ReachableTimeOk 30000 14000 ∧ ¬ Nd.ReachableTimeOk 30000 46000 := by decide
-
-/-! ## RFC 1035 and RFC 1123 -/
-
-/-- Section 7.2: with a predicted 5 s, the timeout is 7.5 s to 10 s. -/
-example : Dns.TimeoutOk 2000 5000 7500 ∧ Dns.TimeoutOk 2000 5000 10000 := by decide
-example : ¬ Dns.TimeoutOk 2000 5000 7000 ∧ ¬ Dns.TimeoutOk 2000 5000 10001 := by decide
-
-/-- Section 4.2.1: a 1 s minimum interval is too short. -/
-example : ¬ Dns.MinIntervalOk .millisecond 1000 := by decide
-
-/-- RFC 1123: a 4 minute limit does not exceed twice the MSL. -/
-example : ¬ Dns.UpperBoundOk .millisecond 0 240000 := by decide
-
-/-- RFC 1123 section 6.1.3.3 item 5: 2 s doubling to a 60 s cap is an
-exponential backoff. -/
-example : Dns.BackoffOk 2000 60000 (fun k => min (2000 * 2 ^ k) 60000) := by
-  refine ⟨by decide, fun k => ?_, 2000, 2, 1, 60000, by decide,
-    fun k => ?_⟩
-  · have : 1 ≤ 2 ^ k := Nat.one_le_two_pow
-    dsimp only
-    omega
-  · simp only [AboveEnvelope, Nat.one_pow, Nat.one_mul]
-    omega
-
-/-- The same backoff with up to ten percent taken off each interval at
-random, so that near the cap the interval jitters below the upper bound. -/
-example (j : Nat → Fin 11) :
-    Dns.BackoffOk 1800 60000
-      (fun k => min (2000 * 2 ^ k) 60000 - min (2000 * 2 ^ k) 60000 * (j k).val / 100) := by
-  have cut : ∀ k, min (2000 * 2 ^ k) 60000 * (j k).val / 100 ≤ min (2000 * 2 ^ k) 60000 * 10 / 100 :=
-    fun k => Nat.div_le_div_right (Nat.mul_le_mul_left _ (by have := (j k).isLt; omega))
-  refine ⟨by decide, fun k => ?_, 1800, 2, 1, 54000, ?_,
-    fun k => ?_⟩
-  · have := cut k
-    have : 1 ≤ 2 ^ k := Nat.one_le_two_pow
-    dsimp only
-    generalize min (2000 * 2 ^ k) 60000 * (j k).val / 100 = q at *
-    omega
-  · have := cut 0
-    dsimp only [GrowthProfileOk]
-    simp only [Nat.pow_zero, Nat.mul_one] at *
-    generalize min 2000 60000 * (j 0).val / 100 = q at *
-    omega
-  · have := cut k
-    have : 1 ≤ 2 ^ k := Nat.one_le_two_pow
-    simp only [AboveEnvelope, Nat.one_pow, Nat.one_mul]
-    generalize min (2000 * 2 ^ k) 60000 * (j k).val / 100 = q at *
-    omega
-
-/-- A constant interval is not an exponential backoff, whether it sits at the
-upper bound or below it. -/
-example : ¬ Dns.BackoffOk 5000 5000 (fun _ => 5000) := fun h => by
-  obtain ⟨K, hK⟩ := h.outgrows_first
-  exact Nat.lt_irrefl _ (hK K (Nat.le_refl K))
-example : ¬ Dns.BackoffOk 2000 5000 (fun _ => 2000) := fun h => by
-  obtain ⟨K, hK⟩ := h.outgrows_first
-  exact Nat.lt_irrefl _ (hK K (Nat.le_refl K))
-
-/-- A zero lower bound is refused. -/
-example : ¬ Dns.BackoffOk 0 5000 (fun _ => 0) := fun h => absurd h.1 (by decide)
 
 /-! ## RFC 2131 sections 3.1 and 4.4.1 -/
 
@@ -344,9 +277,6 @@ example : rowArm 2 (rowArm 2 (empty 1) 0 10).1 2 20 =
     ((rowArm 2 (empty 1) 0 10).1, .outOfRange 2) := by decide
 example : (rowArm 0 (empty 0) 0 10).2 = .outOfRange 0 := by decide
 
-example : Dns.RetryExhaustionOk ⟨128, 3, by decide, by decide⟩ 4 3 false false true := by decide
-example : ¬ Dns.RetryExhaustionOk ⟨128, 3, by decide, by decide⟩ 4 3 false true false := by decide
-example : ¬ Dns.RetryExhaustionOk ⟨128, 3, by decide, by decide⟩ 4 3 false false false := by decide
 
 /-! ## Implementations the obligations reject -/
 

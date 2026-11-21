@@ -1,0 +1,923 @@
+import UdpHostSpec
+import UdpWireProofs
+
+/-!
+# The UDP host rules, proved about themselves
+
+Properties of the rules in `UdpHostSpec` and `UdpProtoSpec`, from the rules
+alone.
+
+* Satisfiable. `model` is a host that meets every rule at every step
+  (`model_step`): it delivers each acceptable datagram to a receive port that
+  takes it and never loses one, returns held datagrams to receive operations,
+  asks for Port Unreachable where the RFCs allow it, passes ICMP errors up,
+  sends datagrams with their checksum computed, hands on IP's answers, and
+  creates and closes receive ports. It also meets the SHOULDs for arrivals,
+  ICMP errors and binds (`model_arrival_recommended`, `model_icmp_recommended`,
+  `model_bind_recommended`). Worked runs show it doing so (`exRun`).
+* Doing nothing does not meet the rules. An acceptable datagram that a
+  receive port takes is delivered or, only when that port's receive buffer
+  holds data the application has not received, lost (`arrival_outcome`); with
+  those buffers empty it is delivered (`arrival_delivers`). Likewise for
+  receive operations (`receive_returns`), ICMP errors (`icmp_passes_up`), sends
+  with no refusal reason (`send_sends`), binds with no refusal reason
+  (`bind_binds`) and the IP/transport calls (`query_answers`). The host `idle`,
+  which does none of these, fails the rules at each kind of event
+  (`idle_fails_arrival`, `idle_fails_receive`, `idle_fails_icmp`,
+  `idle_fails_send`, `idle_fails_bind`, `idle_fails_query`). The loss RFC 8085
+  5 allows does happen under the rules (`lost_when_waiting`).
+* Never stuck. In every state, given what IP must supply (`Event.IpFacts`),
+  every event has an allowed outcome (`step_total`). With a specific
+  destination that contradicts the header, none is (`stuck_without_specDest`).
+* Liveness. UDP has no timers and promises no retransmission; it answers each
+  event in the step of that event. After a receive port is created and while
+  it stays open, every acceptable datagram it takes while the application's
+  receive calls keep up (nothing held for the ports that take it) is
+  delivered in the step it arrives (`delivered_after_bind`), and a held
+  datagram is returned by one of the next receive operations on its port, as
+  many as are held for it (`held_returned`). The premises hold on a run
+  (`delivered_and_returned_premise`).
+-/
+
+namespace Udp.Host
+
+open Udp
+
+/-! ## Decidability of the host rules -/
+
+instance (p : ReceivePort) (d : Delivered) : Decidable (p.FromRemote d) := by
+  unfold ReceivePort.FromRemote; split <;> infer_instance
+
+instance (p : ReceivePort) (d : Delivered) : Decidable (p.Receives d) :=
+  inferInstanceAs (Decidable (_ ∧ _))
+
+instance (f : SourceFacts) (a : Address) : Decidable (NotSingleHost f a) := by
+  unfold NotSingleHost; split <;> infer_instance
+
+instance (a : Arrival) (addrs : IpAddrs) : Decidable (IcmpErrorForbidden a addrs) :=
+  inferInstanceAs (Decidable (_ ∨ _))
+
+instance {Message : Type} (ports : List ReceivePort) (h : List Address) (e : IcmpError Message) :
+    Decidable (IcmpActOk ports h e) := by
+  unfold IcmpActOk
+  split
+  · unfold IcmpActAllowed IcmpQuote.Originated; infer_instance
+  · infer_instance
+
+instance (f : SendFacts) (a : Address) : Decidable (SourceOk f a) :=
+  inferInstanceAs (Decidable (_ ∨ _))
+
+instance (f : SendFacts) (req : SendRequest) : Decidable (SendFits f req) :=
+  inferInstanceAs (Decidable (_ ∧ _))
+
+instance (p q : ReceivePort) : Decidable (p.Overlaps q) :=
+  inferInstanceAs (Decidable (_ ∧ _))
+
+variable {Message : Type}
+
+/-- Whether the receive port sent the reported datagram (`ReceivePort.Sent`). -/
+def ReceivePort.sentB (p : ReceivePort) (e : IcmpError Message) : Bool :=
+  match e.ports, e.original with
+  | some (sp, _), some q => decide (p.port = sp ∧
+      (p.address = none ∨ p.address.map Address.octets = some q.src))
+  | _, _ => false
+
+theorem ReceivePort.sentB_iff (p : ReceivePort) (e : IcmpError Message) :
+    p.sentB e = true ↔ p.Sent e := by
+  unfold ReceivePort.sentB ReceivePort.Sent
+  split
+  · rename_i sp dp q hp ho
+    simp only [decide_eq_true_eq]
+    constructor
+    · rintro ⟨a, b⟩; exact ⟨sp, dp, q, hp, a, ho, b⟩
+    · rintro ⟨sp', dp', q', hp', a, ho', b⟩
+      rw [hp] at hp'; rw [ho] at ho'; cases hp'; cases ho'; exact ⟨a, b⟩
+  · rename_i hn
+    simp only [Bool.false_eq_true, false_iff]
+    rintro ⟨sp, dp, q, hp', _, ho', _⟩
+    exact hn sp dp q hp' ho'
+
+theorem ipAddrs_none_iff (a b : Address) : ipAddrs a b = none ↔ a.sameFamily b = false := by
+  cases a <;> cases b <;> simp [ipAddrs, Address.sameFamily, Address.isV4]
+
+/-! ## A host that meets every rule -/
+
+/-- Arrivals: the wire rules' decision; an acceptable datagram goes to the
+first receive port that takes it, with its options and TOS; with no such port,
+Port Unreachable is asked for wherever the RFCs allow an ICMP error. It never
+loses a datagram. -/
+def arrivalModel (st : State) (s : ReceiveSettings) (a : Arrival) : ArrivalResult :=
+  match a.ctx s with
+  | none => .unclaimed false
+  | some ctx =>
+    match receiveOutcome ctx a.bytes with
+    | .reject e l z => .reject e l z
+    | .accept d =>
+      match st.ports.find? (fun p => decide (p.Receives d)) with
+      | some p => .deliver p d a.options (some a.tos)
+      | none => .unclaimed (!decide (IcmpErrorForbidden a ctx.addrs))
+
+/-- ICMP errors: Source Quench is discarded and logged; any other error that
+passes RFC 6936's check goes up whole to the first receive port that sent the
+reported datagram. -/
+def icmpModel (ports : List ReceivePort) (h : List Address) (e : IcmpError Message) :
+    IcmpResult Message :=
+  if sourceQuench e.isV4 e.type = true then .discarded true
+  else if IcmpActOk ports h e then
+    match ports.find? (fun p => p.sentB e) with
+    | some p => .passedUp p e
+    | none => .discarded false
+  else .discarded false
+
+/-- The datagram of a send. -/
+def SendRequest.datagram (req : SendRequest) : Datagram := ⟨req.srcPort, req.dstPort, req.data⟩
+
+/-- Send from source `a`: the datagram with its checksum computed, to IP as
+protocol 17 with the application's options, TTL and TOS. -/
+def sendVia (f : SendFacts) (req : SendRequest) (a : Address) : SendOutcome :=
+  match ipAddrs a req.destination with
+  | none => .refused .familyMismatch
+  | some addrs =>
+    .sent
+      { ipv6 := !req.destination.isV4, source := a.octets,
+        destination := req.destination.octets, protocol := protocolNumber.toNat,
+        tos := sendTos req.tos, hopLimit := req.ttl.map UInt8.toNat, dontFragment := false,
+        options := req.options,
+        payload := layout req.datagram (transmittedChecksum
+          (computedChecksum (sendCtx f req addrs).checksumAddrs (layout req.datagram 0))) }
+      (some a)
+
+/-- Sends: refused only for a reason the RFCs give, sent otherwise. -/
+def sendModel (f : SendFacts) (req : SendRequest) : SendOutcome :=
+  if ¬ SendFits f req then .refused .doesNotFit
+  else if f.ownsSourcePort = false then .refused .portNotSenders
+  else match req.source with
+    | some a => if SourceOk f a then sendVia f req a else .refused .sourceNotLocal
+    | none =>
+      match f.chosenSource with
+      | none => .refused .noSourceAddress
+      | some a => sendVia f req a
+
+/-- The IP/transport calls: IP's answers, and the advice as given. -/
+def queryModel (host : HostView) : Query → Reply
+  | .srcAddr r t => .srcAddr (host.services.getSrcAddr r t)
+  | .maxSizes l r t =>
+    .maxSizes (host.services.getMaxSizes l r t).1 (host.services.getMaxSizes l r t).2
+  | .advise p l r t => .advise p l r t
+
+/-- The request names an address that is not the host's. -/
+def notLocalB (h : List Address) (req : BindRequest) : Bool :=
+  match req.address with
+  | some a => decide (a ∉ h)
+  | none => false
+
+theorem notLocalB_iff (h : List Address) (req : BindRequest) :
+    notLocalB h req = true ↔ ∃ a, req.address = some a ∧ a ∉ h := by
+  unfold notLocalB
+  split <;> simp_all
+
+/-- Binds: the receive port asked for, unless a reason to refuse applies. -/
+def bindModel (h : List Address) (ports : List ReceivePort) (req : BindRequest) : BindOutcome :=
+  if 65536 ≤ req.port then .refused .portRange
+  else if req.port = 0 then .refused .portZero
+  else if notLocalB h req = true then .refused .notLocal
+  else if ports.any (fun q => decide (q.Overlaps req.receivePort)) then .refused .inUse
+  else .bound req.receivePort
+
+/-- The receive ports after a bind outcome. -/
+def afterBind (ports : List ReceivePort) : BindOutcome → List ReceivePort
+  | .bound p => p :: ports
+  | .refused _ => ports
+
+/-- The oldest datagram held for receive port `p`, and what stays held. -/
+def takeHeld (p : ReceivePort) : List Held → Option (Held × List Held)
+  | [] => none
+  | h :: t => if h.port = p then some (h, t) else (takeHeld p t).map (fun x => (x.1, h :: x.2))
+
+theorem takeHeld_some (p : ReceivePort) :
+    ∀ {l : List Held} {h : Held} {l' : List Held}, takeHeld p l = some (h, l') →
+      ∃ pre post, l = pre ++ h :: post ∧ h.port = p ∧ l' = pre ++ post
+  | [], _, _, hx => by simp [takeHeld] at hx
+  | x :: t, h, l', hx => by
+    unfold takeHeld at hx
+    split at hx
+    · rename_i hp
+      cases hx
+      exact ⟨[], t, rfl, hp, rfl⟩
+    · cases ht : takeHeld p t with
+      | none => rw [ht] at hx; cases hx
+      | some y =>
+        rw [ht] at hx
+        cases hx
+        obtain ⟨pre, post, rfl, hp, hl⟩ := takeHeld_some p ht
+        exact ⟨x :: pre, post, rfl, hp, by rw [hl]; rfl⟩
+
+theorem takeHeld_none (p : ReceivePort) :
+    ∀ {l : List Held}, takeHeld p l = none → ∀ h ∈ l, h.port ≠ p
+  | [], _, _, hm => by cases hm
+  | x :: t, hx, h, hm => by
+    unfold takeHeld at hx
+    split at hx
+    · cases hx
+    · rename_i hp
+      cases ht : takeHeld p t with
+      | some y => rw [ht] at hx; cases hx
+      | none =>
+        rcases List.mem_cons.1 hm with rfl | hm
+        · exact hp
+        · exact takeHeld_none p ht h hm
+
+/-- Receive operations: the oldest datagram held for the port. -/
+def receiveModel (st : State) (p : ReceivePort) : Result Message × State :=
+  match takeHeld p st.held with
+  | some (h, rest) => (.received (some h), { st with held := rest })
+  | none => (.received none, st)
+
+/-- The host. -/
+def model (st : State) : Event Message → Result Message × State
+  | .arrival s a => (.arrival (arrivalModel st s a), st.afterArrival (arrivalModel st s a))
+  | .icmp h e => (.icmp (icmpModel st.ports h e), st)
+  | .send f req => (.send (sendModel f req), st)
+  | .query ip q => (.reply (queryModel ip q), st)
+  | .bind h req =>
+    (.bind (bindModel h st.ports req), { st with ports := afterBind st.ports (bindModel h st.ports req) })
+  | .close p => (.closed, { ports := st.ports.erase p, held := st.held.filter (fun h => h.port != p) })
+  | .receive p => receiveModel st p
+
+/-- What IP must supply with an event for UDP to have an allowed outcome: the
+addresses of one IP header (RFC 791 3.1; RFC 8200 3), with a specific
+destination that agrees with the arrival interface (RFC 1122 3.2.1.3,
+4.1.3.5), and a GET_SRCADDR answer that is a valid source (RFC 1122 3.3.4.3,
+4.1.3.6). -/
+def Event.IpFacts : Event Message → Prop
+  | .arrival s a => ∃ ctx, a.ctx s = some ctx ∧ SpecificDestinationValid ctx
+  | .send f _ => ∀ a, f.chosenSource = some a → SourceOk f a
+  | _ => True
+
+theorem model_arrival_recommended (st : State) (s : ReceiveSettings) (a : Arrival)
+    (hi : ∃ ctx, a.ctx s = some ctx ∧ SpecificDestinationValid ctx) :
+    ArrivalRecommended st s a (arrivalModel st s a) := by
+  obtain ⟨ctx, hc, hi⟩ := hi
+  have hr := receiveOutcome_recommended ctx a.bytes hi
+  unfold arrivalModel
+  refine ⟨ctx, hc, ?_⟩
+  rw [hc]
+  dsimp only
+  generalize receiveOutcome ctx a.bytes = o at hr
+  cases o with
+  | reject e l z => exact ⟨hr.1, hr⟩
+  | accept d =>
+    dsimp only
+    split
+    · rename_i p hp
+      have hm := List.mem_of_find?_eq_some hp
+      have hd := List.find?_some hp
+      exact ⟨⟨hr.1, hm, of_decide_eq_true hd, rfl, Or.inr rfl⟩, trivial⟩
+    · rename_i hn
+      have hn := List.find?_eq_none.1 hn
+      refine ⟨⟨⟨d, hr.1, fun p hp hrc => hn p hp (decide_eq_true hrc)⟩, ?_⟩, ?_⟩
+      · intro h; simpa using h
+      · intro h; simpa using h
+
+/-- Every arrival with what IP must supply has an allowed outcome. -/
+theorem arrival_total (st : State) (s : ReceiveSettings) (a : Arrival)
+    (hi : ∃ ctx, a.ctx s = some ctx ∧ SpecificDestinationValid ctx) :
+    ∃ r, ArrivalAllowed st s a r :=
+  let ⟨ctx, hc, h, _⟩ := model_arrival_recommended st s a hi
+  ⟨_, ctx, hc, h⟩
+
+theorem model_icmp_recommended (ports : List ReceivePort) (h : List Address) (e : IcmpError Message) :
+    IcmpRecommended ports h e (icmpModel ports h e) := by
+  unfold icmpModel
+  split
+  · rename_i hq
+    exact ⟨Or.inl hq, fun _ _ _ => by simp_all⟩
+  · rename_i hq
+    have hq : sourceQuench e.isV4 e.type = false := by simpa using hq
+    split
+    · rename_i hok
+      split
+      · rename_i p hp
+        exact ⟨⟨rfl, hq, List.mem_of_find?_eq_some hp,
+          (ReceivePort.sentB_iff p e).1 (List.find?_some (p := fun q : ReceivePort => q.sentB e) hp), hok⟩,
+          fun _ h _ => by cases h⟩
+      · rename_i hn
+        have hn := List.find?_eq_none.1 hn
+        refine ⟨Or.inr (Or.inl fun p hp hs => hn p hp ((ReceivePort.sentB_iff p e).2 hs)), ?_⟩
+        intro _ _ h; rw [hq] at h; cases h
+    · rename_i hok
+      exact ⟨Or.inr (Or.inr hok), fun _ _ h => by rw [hq] at h; cases h⟩
+
+theorem sendVia_allowed (f : SendFacts) (req : SendRequest) (a : Address)
+    (hfit : SendFits f req) (howns : f.ownsSourcePort = true) (hok : SourceOk f a)
+    (hsrc : ∀ b, req.source = some b → a = b) (hsend : sendSource f req = some a) :
+    SendAllowed f req (sendVia f req a) := by
+  unfold sendVia
+  split
+  · rename_i hn
+    exact ⟨a, hsend, (ipAddrs_none_iff a req.destination).1 hn⟩
+  · rename_i addrs hs
+    exact ⟨a, ⟨rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, hsrc, hok, howns, hfit, addrs, hs,
+      hfit.1.1, hfit.1.2.1, hfit.1.2.2, _, rfl, Or.inl rfl⟩
+
+theorem model_send_allowed (f : SendFacts) (req : SendRequest)
+    (hchosen : ∀ a, f.chosenSource = some a → SourceOk f a) :
+    SendAllowed f req (sendModel f req) := by
+  unfold sendModel
+  split
+  · rename_i hn; exact hn
+  · rename_i hfit
+    have hfit : SendFits f req := Classical.not_not.1 hfit
+    split
+    · rename_i ho; exact ho
+    · rename_i ho
+      have howns : f.ownsSourcePort = true := by simpa using ho
+      split
+      · rename_i a hsrc
+        split
+        · rename_i hok
+          exact sendVia_allowed f req a hfit howns hok
+            (fun b hb => by rw [hsrc] at hb; cases hb; rfl) (by simp [sendSource, hsrc])
+        · rename_i hok
+          exact ⟨a, hsrc, hok⟩
+      · rename_i hsrc
+        split
+        · rename_i hc; exact ⟨hsrc, hc⟩
+        · rename_i a hc
+          exact sendVia_allowed f req a hfit howns (hchosen a hc)
+            (fun b hb => by rw [hsrc] at hb; cases hb) (by simp [sendSource, hsrc, hc])
+
+theorem model_query_allowed (host : HostView) (q : Query) :
+    QueryAllowed host q (queryModel host q) := by
+  cases q <;> simp [queryModel, QueryAllowed]
+
+theorem model_bind_allowed (h : List Address) (ports : List ReceivePort) (req : BindRequest) :
+    BindAllowed h ports req (bindModel h ports req) := by
+  unfold bindModel
+  split
+  · rename_i hr; exact hr
+  · rename_i hr
+    split
+    · rename_i hz; exact hz
+    · split
+      · rename_i hl
+        exact (notLocalB_iff h req).1 hl
+      · split
+        · rename_i hu
+          obtain ⟨q, hq, hov⟩ := List.any_eq_true.1 hu
+          exact ⟨q, hq, of_decide_eq_true hov⟩
+        · exact ⟨rfl, by omega⟩
+
+theorem model_bind_recommended (h : List Address) (ports : List ReceivePort) (req : BindRequest) :
+    BindRecommended (bindModel h ports req) := by
+  unfold bindModel
+  split
+  · trivial
+  · split
+    · trivial
+    · rename_i hz
+      split
+      · trivial
+      · split
+        · trivial
+        · exact hz
+
+theorem model_receive_allowed (st : State) (p : ReceivePort) :
+    Step st (.receive p : Event Message) (receiveModel (Message := Message) st p).1
+      (receiveModel (Message := Message) st p).2 := by
+  unfold receiveModel
+  split
+  · rename_i h rest hx
+    exact ⟨rest, takeHeld_some p hx, rfl⟩
+  · rename_i hx
+    exact ⟨st.held, ⟨takeHeld_none p hx, rfl⟩, rfl⟩
+
+/-- The host meets every rule at every step, given what IP must supply. -/
+theorem model_step (st : State) (e : Event Message) (hf : e.IpFacts) :
+    Step st e (model st e).1 (model st e).2 := by
+  cases e with
+  | arrival s a =>
+    obtain ⟨ctx, hc, h, _⟩ := model_arrival_recommended st s a hf
+    exact ⟨⟨ctx, hc, h⟩, rfl⟩
+  | icmp h e => exact ⟨(model_icmp_recommended st.ports h e).1, rfl⟩
+  | send f req => exact ⟨model_send_allowed f req hf, rfl⟩
+  | query ip q => exact ⟨model_query_allowed ip q, rfl⟩
+  | bind h req =>
+    refine ⟨model_bind_allowed h st.ports req, ?_⟩
+    show { st with ports := afterBind st.ports (bindModel h st.ports req) } = _
+    cases bindModel h st.ports req <;> rfl
+  | close p => rfl
+  | receive p => exact model_receive_allowed st p
+
+/-! ## Never stuck -/
+
+/-- In every state, every event has an allowed outcome, given what IP must
+supply. -/
+theorem step_total (st : State) (e : Event Message) (hf : e.IpFacts) :
+    ∃ r st', Step st e r st' :=
+  ⟨_, _, model_step st e hf⟩
+
+/-! ## Doing nothing does not meet the rules -/
+
+/-- An acceptable datagram that a receive port takes is delivered, with its
+options, to a receive port that takes it, or lost at a receive port that takes
+it and holds data the application has not received: no other outcome is
+allowed. -/
+theorem arrival_outcome {st : State} {s : ReceiveSettings} {a : Arrival}
+    {r : ArrivalResult} {ctx : RecvCtx} {d : Delivered} (hr : ArrivalAllowed st s a r)
+    (hc : a.ctx s = some ctx) (ha : AcceptAllowed ctx a.bytes d)
+    (hp : ∃ p ∈ st.ports, p.Receives d) :
+    (∃ p o t, r = .deliver p d o t ∧ p ∈ st.ports ∧ p.Receives d ∧ o = a.options) ∨
+      (∃ p, r = .lost p d ∧ p ∈ st.ports ∧ p.Receives d ∧ st.Waiting p) := by
+  obtain ⟨ctx', hc', hr⟩ := hr
+  rw [hc] at hc'
+  cases hc'
+  cases r with
+  | deliver p d' o t =>
+    obtain ⟨hd, hm, hrc, ho, _⟩ := hr
+    have := accept_unique ha hd
+    subst this
+    exact Or.inl ⟨p, o, t, rfl, hm, hrc, ho⟩
+  | lost p d' =>
+    obtain ⟨hd, hm, hrc, hw⟩ := hr
+    have := accept_unique ha hd
+    subst this
+    exact Or.inr ⟨p, rfl, hm, hrc, hw⟩
+  | reject e _ _ => exact absurd hr.1 (accept_not_reject ha e)
+  | unclaimed _ =>
+    obtain ⟨⟨d', hd, hn⟩, _⟩ := hr
+    have := accept_unique ha hd
+    subst this
+    obtain ⟨p, hm, hrc⟩ := hp
+    exact absurd hrc (hn p hm)
+
+/-- With nothing held at the receive ports that take it, an acceptable
+datagram that a receive port takes is delivered: no other outcome is
+allowed. -/
+theorem arrival_delivers {st : State} {s : ReceiveSettings} {a : Arrival}
+    {r : ArrivalResult} {ctx : RecvCtx} {d : Delivered} (hr : ArrivalAllowed st s a r)
+    (hc : a.ctx s = some ctx) (ha : AcceptAllowed ctx a.bytes d)
+    (hp : ∃ p ∈ st.ports, p.Receives d) (hw : ∀ q ∈ st.ports, q.Receives d → ¬ st.Waiting q) :
+    ∃ p o t, r = .deliver p d o t ∧ p ∈ st.ports ∧ p.Receives d ∧ o = a.options := by
+  rcases arrival_outcome hr hc ha hp with h | ⟨p, _, hm, hrc, hwait⟩
+  · exact h
+  · exact absurd hwait (hw p hm hrc)
+
+/-- A receive operation on a port that holds a datagram returns one held for
+that port: no other outcome is allowed. -/
+theorem receive_returns {st st' : State} {p : ReceivePort} {r : Option Held}
+    (hs : Step st (.receive p : Event Message) (.received r) st') (hw : st.Waiting p) :
+    ∃ h, r = some h ∧ h ∈ st.held ∧ h.port = p := by
+  obtain ⟨held', hr, _⟩ := hs
+  cases r with
+  | some h =>
+    obtain ⟨pre, post, hl, hp, _⟩ := hr
+    exact ⟨h, rfl, by rw [hl]; simp, hp⟩
+  | none =>
+    obtain ⟨h, hm, hp⟩ := hw
+    exact absurd hp (hr.1 h hm)
+
+/-- An ICMP error that is not Source Quench, about a datagram a receive port
+sent, and that passes RFC 6936's check, goes up whole to a receive port that
+sent the datagram: no other outcome is allowed. -/
+theorem icmp_passes_up {ports : List ReceivePort} {h : List Address} {e : IcmpError Message}
+    {r : IcmpResult Message} (hr : IcmpAllowed ports h e r) (hq : sourceQuench e.isV4 e.type = false)
+    (hs : ∃ p ∈ ports, p.Sent e) (hok : IcmpActOk ports h e) :
+    ∃ p, r = .passedUp p e ∧ p ∈ ports ∧ p.Sent e := by
+  cases r with
+  | passedUp p e' => obtain ⟨rfl, _, hm, hsent, _⟩ := hr; exact ⟨p, rfl, hm, hsent⟩
+  | discarded _ =>
+    rcases hr with h1 | h2 | h3
+    · rw [hq] at h1; cases h1
+    · obtain ⟨p, hm, hsent⟩ := hs; exact absurd hsent (h2 p hm)
+    · exact absurd hok h3
+
+/-- A send with no reason to refuse it is sent. -/
+theorem send_sends {f : SendFacts} {req : SendRequest} {r : SendOutcome}
+    (hr : SendAllowed f req r) (hn : ∀ x, ¬ RefusalAllowed f req x) :
+    ∃ o rep, r = .sent o rep := by
+  cases r with
+  | sent o rep => exact ⟨o, rep, rfl⟩
+  | refused x => exact absurd hr (hn x)
+
+/-- A bind with no reason to refuse it creates the receive port asked for. -/
+theorem bind_binds {h : List Address} {ports : List ReceivePort} {req : BindRequest}
+    {r : BindOutcome} (hr : BindAllowed h ports req r) (hn : ∀ x, ¬ BindRefusalAllowed h ports req x) :
+    r = .bound req.receivePort := by
+  cases r with
+  | bound p => rw [hr.1]
+  | refused x => exact absurd hr (hn x)
+
+/-- The IP/transport calls answer with IP's answer, and advice goes on as
+given. -/
+theorem query_answers (host : HostView) (q : Query) (r : Reply) :
+    QueryAllowed host q r ↔ r = queryModel host q := by
+  cases q <;> cases r <;> simp [QueryAllowed, queryModel, Prod.ext_iff]
+
+/-- The host that does nothing: it delivers no datagram, returns none to a
+receive operation, passes up no ICMP error, sends nothing, creates no receive
+port, closes none, and answers no call with IP's answer. -/
+def idle (st : State) : Event Message → Result Message × State
+  | .arrival _ _ => (.arrival (.unclaimed false), st)
+  | .icmp _ _ => (.icmp (.discarded false), st)
+  | .send _ _ => (.send (.refused .doesNotFit), st)
+  | .query _ _ => (.reply (.srcAddr none), st)
+  | .bind _ _ => (.bind (.refused .inUse), st)
+  | .close _ => (.closed, st)
+  | .receive _ => (.received none, st)
+
+/-! ### The worked events -/
+
+/-- The host 192.0.2.1 and the peer 198.51.100.2. -/
+def exHost : Address := .v4 [192, 0, 2, 1] rfl
+def exPeer : Address := .v4 [198, 51, 100, 2] rfl
+def exPeerAddrs : IpAddrs := .v4 [198, 51, 100, 2] [192, 0, 2, 1] rfl rfl
+
+/-- The RFC 768 worked datagram, as a query to port 53 of the host: from
+198.51.100.2 port 1234 with data "abc". Its checksum over these addresses is
+0x4A37 (the pseudo-header's words are the same, in another order). -/
+def exQuery : Datagram := ⟨1234, 53, [97, 98, 99]⟩
+
+def exArrival : Arrival :=
+  { source := [198, 51, 100, 2], destination := [192, 0, 2, 1],
+    specificDestination := some [192, 0, 2, 1], bytes := layout exQuery 0x4A37, options := [],
+    tos := 0, replyAllowed := true, directedBroadcast := false, interfaceAddresses := [],
+    link := .unicast, sourceDirectedBroadcast := false, fromOutside := true,
+    sourceAnycast := false }
+
+/-- Its context: the addresses of its IP header. -/
+def exCtx : RecvCtx := exArrival.ctxAt {} exPeerAddrs
+
+theorem exArrival_ctx : exArrival.ctx {} = some exCtx := rfl
+
+def exDelivered : Delivered := ⟨some 1234, 53, [97, 98, 99], exPeerAddrs, true, some [192, 0, 2, 1]⟩
+
+theorem exArrival_valid : SpecificDestinationValid exCtx := by decide
+
+theorem exArrival_facts : ∃ ctx, exArrival.ctx {} = some ctx ∧ SpecificDestinationValid ctx :=
+  ⟨exCtx, exArrival_ctx, exArrival_valid⟩
+
+theorem exArrival_accept : AcceptAllowed exCtx exArrival.bytes exDelivered :=
+  ⟨⟨1234, 53, 11, 0x4A37⟩, by decide, ⟨by decide, by decide⟩, by decide,
+    Or.inl ⟨by decide +kernel, by decide +kernel, rfl⟩, rfl, rfl, by decide +kernel, rfl, rfl,
+    exArrival_valid⟩
+
+/-- Port 53, on every local address. -/
+def exPort : ReceivePort := ⟨none, 53, none⟩
+
+theorem exPort_receives : exPort.Receives exDelivered := by decide
+
+/-- The worked query as UDP holds it for port 53. -/
+def exHeld : Held := ⟨exPort, exDelivered, [], some 0⟩
+
+/-- An ICMP Destination Unreachable (type 3, Port Unreachable) from a router
+about a datagram the host sent from port 1234 to 198.51.100.2 port 53, quoting
+its whole UDP header and data. -/
+def exIcmp : IcmpError Unit :=
+  { control :=
+      { ipv6 := false, source := [203, 0, 113, 1], destination := [192, 0, 2, 1],
+        hopLimit := 64, fragmentHeader := false, header := [], specDest := none,
+        bytes := [3, 3, 0, 0, 0, 0, 0, 0] },
+    protocol := 17,
+    -- The quoted IPv4 header of the datagram: 31 octets, protocol 17, from
+    -- 192.0.2.1 to 198.51.100.2 (`exampleAddrs`), with its header checksum.
+    originalHeader := [0x45, 0, 0, 31, 0, 0, 0, 0, 64, 17, 0x8E, 0x97, 192, 0, 2, 1,
+      198, 51, 100, 2],
+    quoted := layout exampleDatagram 0x4A37, message := () }
+
+def exSender : ReceivePort := ⟨none, 1234, none⟩
+
+theorem exIcmp_sent : exSender.Sent exIcmp := (ReceivePort.sentB_iff _ _).1 (by decide +kernel)
+
+theorem exIcmp_ok : IcmpActOk [exSender] [exHost] exIcmp := by decide +kernel
+
+/-- The send of the RFC 768 worked datagram from 192.0.2.1 port 1234. -/
+def exFacts : SendFacts :=
+  { hostAddresses := [exHost], ownsSourcePort := true, chosenSource := none, mmsS := 576 }
+
+def exSend : SendRequest :=
+  { srcPort := 1234, source := some exHost, destination := exPeer, dstPort := 53,
+    data := [97, 98, 99] }
+
+theorem exSend_no_refusal (x : SendRefusal) : ¬ RefusalAllowed exFacts exSend x :=
+  refusal_needs_reason exFacts exSend exHost (by decide) rfl (Or.inl ⟨by decide, by decide⟩)
+    (by decide) rfl x
+
+/-- The same send over IPv6 with checksums off, from a port no tunnel enabled:
+the rules allow no refusal, so it is sent, with its checksum computed (RFC
+8200 8.1; RFC 6936 section 4, item 1). -/
+def exHost6 : Address := .v6 (List.replicate 15 0 ++ [1]) rfl
+def exPeer6 : Address := .v6 (List.replicate 15 0 ++ [2]) rfl
+
+def exFacts6 : SendFacts :=
+  { hostAddresses := [exHost6], ownsSourcePort := true, chosenSource := none, mmsS := 1280 }
+
+def exSend6 : SendRequest :=
+  { srcPort := 1234, source := some exHost6, destination := exPeer6, dstPort := 53,
+    data := [97, 98, 99], checksumOff := true }
+
+theorem exSend6_sent (r : SendOutcome) (hr : SendAllowed exFacts6 exSend6 r) :
+    ∃ o rep, r = .sent o rep :=
+  send_sends hr (refusal_needs_reason exFacts6 exSend6 exHost6 (by decide) rfl
+    (Or.inl ⟨by decide, by decide⟩) (by decide) rfl)
+
+theorem exBind_no_refusal (x : BindRefusal) : ¬ BindRefusalAllowed [exHost] [] ⟨none, 53, none⟩ x := by
+  cases x with
+  | portRange => intro h; have h' : 65536 ≤ 53 := h; omega
+  | portZero => intro h; cases h
+  | notLocal => rintro ⟨a, ha, _⟩; cases ha
+  | inUse => rintro ⟨q, hq, _⟩; cases hq
+
+/-! ### Each MUST-act rule makes the do-nothing host fail -/
+
+/-- Every allowed outcome of the worked query to port 53, with nothing held
+for port 53, delivers it. -/
+theorem exArrival_must_deliver (r : ArrivalResult)
+    (hr : ArrivalAllowed ⟨[exPort], []⟩ {} exArrival r) :
+    ∃ o t, r = .deliver exPort exDelivered o t := by
+  obtain ⟨p, o, t, rfl, hm, _, _⟩ := arrival_delivers hr exArrival_ctx exArrival_accept
+    ⟨exPort, List.mem_singleton_self _, exPort_receives⟩ (fun _ _ _ ⟨_, hm, _⟩ => by cases hm)
+  rw [List.mem_singleton.1 hm]
+  exact ⟨o, t, rfl⟩
+
+theorem idle_fails_arrival :
+    ¬ Step ⟨[exPort], []⟩ (.arrival {} exArrival : Event Unit) (idle (Message := Unit) ⟨[exPort], []⟩ (.arrival {} exArrival)).1
+      (idle (Message := Unit) ⟨[exPort], []⟩ (.arrival {} exArrival)).2 := by
+  rintro ⟨hr, _⟩
+  obtain ⟨o, t, h⟩ := exArrival_must_deliver _ hr
+  cases h
+
+theorem idle_fails_receive :
+    ¬ Step ⟨[exPort], [exHeld]⟩ (.receive exPort : Event Unit) (idle (Message := Unit) ⟨[exPort], [exHeld]⟩ (.receive exPort)).1
+      (idle (Message := Unit) ⟨[exPort], [exHeld]⟩ (.receive exPort)).2 := by
+  intro hs
+  obtain ⟨h, hr, _⟩ := receive_returns hs ⟨exHeld, List.mem_singleton_self _, rfl⟩
+  cases hr
+
+theorem idle_fails_icmp :
+    ¬ Step ⟨[exSender], []⟩ (.icmp [exHost] exIcmp) (idle (Message := Unit) ⟨[exSender], []⟩ (.icmp [exHost] exIcmp)).1
+      (idle (Message := Unit) ⟨[exSender], []⟩ (.icmp [exHost] exIcmp)).2 := by
+  rintro ⟨hr, _⟩
+  obtain ⟨p, h, _⟩ := icmp_passes_up hr (by decide +kernel) ⟨exSender, List.mem_singleton_self _,
+    exIcmp_sent⟩ exIcmp_ok
+  cases h
+
+theorem idle_fails_send :
+    ¬ Step ⟨[], []⟩ (.send exFacts exSend : Event Unit) (idle (Message := Unit) ⟨[], []⟩ (.send exFacts exSend)).1
+      (idle (Message := Unit) ⟨[], []⟩ (.send exFacts exSend)).2 := by
+  rintro ⟨hr, _⟩
+  obtain ⟨o, rep, h⟩ := send_sends hr exSend_no_refusal
+  cases h
+
+theorem idle_fails_bind :
+    ¬ Step ⟨[], []⟩ (.bind [exHost] ⟨none, 53, none⟩ : Event Unit) (idle (Message := Unit) ⟨[], []⟩ (.bind [exHost] ⟨none, 53, none⟩)).1
+      (idle (Message := Unit) ⟨[], []⟩ (.bind [exHost] ⟨none, 53, none⟩)).2 := by
+  rintro ⟨hr, _⟩
+  have := bind_binds hr exBind_no_refusal
+  cases this
+
+/-- IP answers GET_SRCADDR with the host's address. -/
+def exIp : HostView :=
+  { addresses := [exHost],
+    services := { getSrcAddr := fun _ _ => some exHost, getMaxSizes := fun _ _ _ => (576, 576) } }
+
+theorem idle_fails_query :
+    ¬ Step ⟨[], []⟩ (.query exIp (.srcAddr exPeer 0) : Event Unit) (idle (Message := Unit) ⟨[], []⟩ (.query exIp (.srcAddr exPeer 0))).1
+      (idle (Message := Unit) ⟨[], []⟩ (.query exIp (.srcAddr exPeer 0))).2 := by
+  rintro ⟨hr, _⟩
+  have := (query_answers _ _ _).1 hr
+  simp [queryModel, exIp] at this
+
+/-- The do-nothing host does not meet the rules. -/
+theorem idle_not_host :
+    ¬ ∀ st (e : Event Unit), Event.IpFacts e → Step st e (idle st e).1 (idle st e).2 :=
+  fun h => idle_fails_arrival (h _ _ exArrival_facts)
+
+/-- The loss RFC 8085 5 describes happens under the rules: with the worked
+query still held for port 53, a second copy of it may be lost. -/
+theorem lost_when_waiting :
+    Step ⟨[exPort], [exHeld]⟩ (.arrival {} exArrival : Event Unit)
+      (.arrival (.lost exPort exDelivered)) ⟨[exPort], [exHeld]⟩ :=
+  ⟨⟨exCtx, exArrival_ctx, exArrival_accept, List.mem_singleton_self _, exPort_receives,
+    exHeld, List.mem_singleton_self _, rfl⟩, rfl⟩
+
+/-- A specific destination that contradicts the header is something IP must
+not supply: with it, the worked datagram has no allowed outcome. -/
+theorem stuck_without_specDest (st : State) (r : ArrivalResult) :
+    ¬ ArrivalAllowed st {} { exArrival with specificDestination := some [192, 0, 2, 9] } r := by
+  have nv : ¬ SpecificDestinationValid
+      (Arrival.ctxAt { exArrival with specificDestination := some [192, 0, 2, 9] } {}
+        exPeerAddrs) := by
+    decide
+  have na : ∀ d, ¬ AcceptAllowed
+      (Arrival.ctxAt { exArrival with specificDestination := some [192, 0, 2, 9] } {} exPeerAddrs)
+      exArrival.bytes d := fun d ⟨_, _, _, _, _, _, _, _, _, _, hv⟩ => nv hv
+  have nr : ∀ e, ¬ RejectAllowed
+      (Arrival.ctxAt { exArrival with specificDestination := some [192, 0, 2, 9] } {} exPeerAddrs)
+      exArrival.bytes e := by
+    intro e he
+    have he' : RejectAllowed exCtx exArrival.bytes e := by
+      cases e <;> exact he
+    exact accept_not_reject exArrival_accept e he'
+  rintro ⟨ctx, hc, hr⟩
+  cases hc
+  cases r with
+  | deliver p d o t => exact na d hr.1
+  | lost p d => exact na d hr.1
+  | reject e l z => exact nr e hr.1
+  | unclaimed _ => obtain ⟨⟨d, hd, _⟩, _⟩ := hr; exact na d hd
+
+/-- RFC 6936's check can fail for an ICMP error a receive port sent: an
+ICMPv6 Destination Unreachable about a zero-checksum datagram from port 1234 of
+an address that is not the host's, with port 1234 open on every address. It
+may not be passed up, and it is no Source Quench and was sent by an open port,
+so without the check-failure discard (`IcmpAllowed`, third case) it would have
+no allowed outcome. -/
+def exIcmp6 : IcmpError Unit :=
+  { control :=
+      { ipv6 := true, source := List.replicate 15 0 ++ [9],
+        destination := List.replicate 15 0 ++ [1], hopLimit := 64, fragmentHeader := false,
+        header := [], specDest := none, bytes := [1, 4, 0, 0, 0, 0, 0, 0] },
+    protocol := 17,
+    -- The quoted IPv6 header: payload length 8, Next Header 17, from ::7 to ::2.
+    originalHeader := [0x60, 0, 0, 0, 0, 8, 17, 64] ++ (List.replicate 15 0 ++ [7]) ++
+      (List.replicate 15 0 ++ [2]),
+    quoted := [0x04, 0xD2, 0, 53, 0, 8, 0, 0], message := () }
+
+theorem icmp_check_needed :
+    sourceQuench exIcmp6.isV4 exIcmp6.type = false ∧ exSender.Sent exIcmp6 ∧
+      ¬ IcmpActOk [exSender] [] exIcmp6 ∧
+      (∀ p e', ¬ IcmpAllowed [exSender] [] exIcmp6 (.passedUp p e')) ∧
+      IcmpAllowed [exSender] [] exIcmp6 (.discarded false) := by
+  have hs : exSender.Sent exIcmp6 := (ReceivePort.sentB_iff _ _).1 (by decide +kernel)
+  have hn : ¬ IcmpActOk [exSender] [] exIcmp6 := by decide +kernel
+  exact ⟨by decide +kernel, hs, hn, fun _ _ ⟨_, _, _, _, hok⟩ => hn hok, Or.inr (Or.inr hn)⟩
+
+/-! ## Runs and liveness -/
+
+/-- A run of the host: each step allowed, from state `start` to `final`. -/
+inductive Run : State → List (Event Message × Result Message) → State → Prop
+  | nil (st : State) : Run st [] st
+  | cons {st : State} {e : Event Message} {r : Result Message} {mid : State}
+      {rest : List (Event Message × Result Message)} {final : State} :
+      Step st e r mid → Run mid rest final → Run st ((e, r) :: rest) final
+
+theorem Run.append_inv {a c : State} :
+    ∀ {xs ys : List (Event Message × Result Message)}, Run a (xs ++ ys) c →
+      ∃ b, Run a xs b ∧ Run b ys c
+  | [], _, h => ⟨a, .nil a, h⟩
+  | _ :: _, _, .cons hs hr =>
+    let ⟨b, h1, h2⟩ := Run.append_inv hr
+    ⟨b, .cons hs h1, h2⟩
+
+/-- No step closes receive port `p`. -/
+def KeepsOpen (p : ReceivePort) (steps : List (Event Message × Result Message)) : Prop :=
+  ∀ x ∈ steps, ∀ q, x.1 = .close q → q ≠ p
+
+theorem afterArrival_ports (st : State) (r : ArrivalResult) : (st.afterArrival r).ports = st.ports := by
+  cases r <;> rfl
+
+theorem step_keeps {st st' : State} {e : Event Message} {r : Result Message} {p : ReceivePort}
+    (hs : Step st e r st') (hp : p ∈ st.ports) (hc : ∀ q, e = .close q → q ≠ p) :
+    p ∈ st'.ports := by
+  cases e <;> cases r <;> simp only [Step] at hs
+  all_goals first
+    | (obtain ⟨_, rfl⟩ := hs; rw [afterArrival_ports]; exact hp)
+    | (obtain ⟨_, rfl⟩ := hs; exact hp)
+    | (obtain ⟨_, rfl⟩ := hs; rename BindOutcome => b; cases b <;> simp [hp])
+    | (subst hs; exact (List.mem_erase_of_ne (hc _ rfl).symm).2 hp)
+    | (obtain ⟨_, _, rfl⟩ := hs; exact hp)
+
+theorem run_keeps {p : ReceivePort} :
+    ∀ {start final : State} {steps : List (Event Message × Result Message)},
+      Run start steps final → p ∈ start.ports → KeepsOpen p steps → p ∈ final.ports
+  | _, _, [], .nil _, hp, _ => hp
+  | _, _, _ :: _, .cons hs hr, hp, hk =>
+    run_keeps hr (step_keeps hs hp (hk _ List.mem_cons_self))
+      (fun x hx => hk x (List.mem_cons_of_mem _ hx))
+
+/-- After a receive port is created, and while no step closes it, every
+acceptable datagram it takes that arrives while the application has received
+everything held for the receive ports that take it is delivered, in the step it
+arrives, to a receive port that takes it, with its options. -/
+theorem delivered_after_bind {start c c' : State} {pre mid : List (Event Message × Result Message)}
+    {h : List Address} {req : BindRequest} {p : ReceivePort} {s : ReceiveSettings} {a : Arrival}
+    {r : ArrivalResult} {ctx : RecvCtx} {d : Delivered}
+    (run : Run start (pre ++ (.bind h req, .bind (.bound p)) :: mid) c)
+    (open_ : KeepsOpen p mid) (arrive : Step c (.arrival s a : Event Message) (.arrival r) c')
+    (keepUp : ∀ q ∈ c.ports, q.Receives d → ¬ c.Waiting q)
+    (hc : a.ctx s = some ctx) (acc : AcceptAllowed ctx a.bytes d) (recv : p.Receives d) :
+    ∃ q o t, r = .deliver q d o t ∧ q.Receives d ∧ o = a.options := by
+  obtain ⟨b, _, hrest⟩ := Run.append_inv (xs := pre) run
+  cases hrest with
+  | cons hbind hmid =>
+    obtain ⟨_, rfl⟩ := hbind
+    have hp := run_keeps hmid List.mem_cons_self open_
+    obtain ⟨q, o, t, hq, _, hrq, ho⟩ := arrival_delivers arrive.1 hc acc ⟨p, hp, recv⟩ keepUp
+    exact ⟨q, o, t, hq, hrq, ho⟩
+
+/-- The datagrams held for receive port `p`. -/
+def heldFor (p : ReceivePort) (held : List Held) : Nat := (held.filter (fun h => h.port == p)).length
+
+theorem heldFor_split (p : ReceivePort) (pre post : List Held) (h : Held) (hp : h.port = p) :
+    heldFor p (pre ++ h :: post) = heldFor p (pre ++ post) + 1 := by
+  simp [heldFor, List.filter_append, hp]
+  omega
+
+/-- A datagram held for receive port `p` is returned by one of the next receive
+operations on `p`, as many as are held for `p`. The RFCs fix no order among
+held datagrams, so it may come at any of them. -/
+theorem held_returned (p : ReceivePort) (h : Held) (hp : h.port = p) :
+    ∀ (n : Nat) {st final : State} {rs : List (Option Held)},
+      heldFor p st.held = n → rs.length = n → h ∈ st.held →
+      Run st (rs.map (fun r => ((.receive p : Event Message), .received r))) final → some h ∈ rs
+  | 0, st, _, _, hn, _, hm, _ => by
+    have : 0 < heldFor p st.held := by
+      unfold heldFor
+      exact List.length_pos_of_mem (List.mem_filter.2 ⟨hm, by simp [hp]⟩)
+    omega
+  | n + 1, st, final, rs, hn, hl, hm, run => by
+    match rs, hl, run with
+    | r :: rs', hl, .cons hs hrest =>
+      obtain ⟨held', hr, rfl⟩ := hs
+      cases r with
+      | none => exact absurd hp (hr.1 h hm)
+      | some h' =>
+        by_cases he : h' = h
+        · subst he; exact List.mem_cons_self
+        · obtain ⟨pre, post, hlist, hp', rfl⟩ := hr
+          have hm' : h ∈ pre ++ post := by
+            rw [hlist] at hm
+            rcases List.mem_append.1 hm with h1 | h1
+            · exact List.mem_append_left _ h1
+            · rcases List.mem_cons.1 h1 with h2 | h2
+              · exact absurd h2.symm he
+              · exact List.mem_append_right _ h2
+          have hn' : heldFor p (pre ++ post) = n := by
+            rw [hlist, heldFor_split p pre post h' hp'] at hn
+            omega
+          exact List.mem_cons_of_mem _
+            (held_returned p h hp n (st := { st with held := pre ++ post }) hn'
+              (by simpa using hl) hm' hrest)
+
+/-- The premises of `delivered_after_bind` and `held_returned` hold on a run:
+the host binds port 53, receives the worked query with nothing held, and the
+next receive operation on port 53 returns it. -/
+theorem delivered_and_returned_premise :
+    ∃ c c' final r rr,
+      Run ⟨[], []⟩ ([] ++ ((.bind [exHost] ⟨none, 53, none⟩ : Event Unit),
+        .bind (.bound exPort)) :: []) c ∧
+      KeepsOpen exPort ([] : List (Event Unit × Result Unit)) ∧
+      Step c (.arrival {} exArrival : Event Unit) (.arrival r) c' ∧
+      (∀ q ∈ c.ports, q.Receives exDelivered → ¬ c.Waiting q) ∧
+      exArrival.ctx {} = some exCtx ∧ AcceptAllowed exCtx exArrival.bytes exDelivered ∧
+      exPort.Receives exDelivered ∧
+      (∃ o t, r = .deliver exPort exDelivered o t ∧ ⟨exPort, exDelivered, o, t⟩ ∈ c'.held) ∧
+      heldFor exPort c'.held = 1 ∧
+      Run c' [((.receive exPort : Event Unit), .received rr)] final ∧ rr.isSome := by
+  have hb : bindModel [exHost] [] ⟨none, 53, none⟩ = .bound exPort := rfl
+  have h1 := model_step (Message := Unit) ⟨[], []⟩ (.bind [exHost] ⟨none, 53, none⟩) trivial
+  simp only [model, hb, afterBind] at h1
+  have h2 := model_step (Message := Unit) ⟨[exPort], []⟩ (.arrival {} exArrival) exArrival_facts
+  simp only [model] at h2
+  obtain ⟨o, t, hd⟩ := exArrival_must_deliver _ h2.1
+  have h3 := model_step (Message := Unit)
+    (State.afterArrival ⟨[exPort], []⟩ (arrivalModel ⟨[exPort], []⟩ {} exArrival))
+    (.receive exPort) trivial
+  rw [hd] at h2 h3
+  have hr : (model (Message := Unit) (State.afterArrival ⟨[exPort], []⟩ (.deliver exPort exDelivered o t))
+      (.receive exPort)).1 = .received (some ⟨exPort, exDelivered, o, t⟩) := by
+    simp [model, receiveModel, State.afterArrival, takeHeld]
+  rw [hr] at h3
+  refine ⟨⟨[exPort], []⟩, State.afterArrival ⟨[exPort], []⟩ (.deliver exPort exDelivered o t),
+    _, .deliver exPort exDelivered o t, some ⟨exPort, exDelivered, o, t⟩,
+    .cons h1 (.nil _), by simp [KeepsOpen], h2,
+    (fun _ _ _ hw => by obtain ⟨_, hm, _⟩ := hw; cases hm), exArrival_ctx, exArrival_accept,
+    exPort_receives,
+    ⟨o, t, rfl, by simp [State.afterArrival]⟩, by simp [heldFor, State.afterArrival],
+    .cons h3 (.nil _), rfl⟩
+
+#print axioms model_step
+#print axioms step_total
+#print axioms arrival_outcome
+#print axioms arrival_delivers
+#print axioms receive_returns
+#print axioms icmp_passes_up
+#print axioms send_sends
+#print axioms bind_binds
+#print axioms query_answers
+#print axioms idle_not_host
+#print axioms idle_fails_receive
+#print axioms idle_fails_icmp
+#print axioms idle_fails_send
+#print axioms idle_fails_bind
+#print axioms idle_fails_query
+#print axioms lost_when_waiting
+#print axioms exSend6_sent
+#print axioms stuck_without_specDest
+#print axioms icmp_check_needed
+#print axioms delivered_after_bind
+#print axioms held_returned
+#print axioms delivered_and_returned_premise
+
+end Udp.Host

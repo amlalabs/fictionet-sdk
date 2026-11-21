@@ -4,7 +4,6 @@ public import TimersSpec.Table
 public import TimersSpec.TickRate
 public import TimersSpec.Backoff
 public import TimersSpec.Nd
-public import TimersSpec.Dns
 public import TimersSpec.Examples
 public import TimersSpec.Obligations
 public import TimersSpec.Satisfiable
@@ -17,7 +16,7 @@ public import TimersSpec.Work
 # Timers and retransmission schedules
 
 One home for the timer table every engine keeps its deadlines in, and for the
-retransmission delays of DHCP, DNS and Neighbor Discovery. Engine
+retransmission delays of DHCP and Neighbor Discovery. Engine
 specifications can import these definitions. Implementations must prove
 `RequiredRefinement` for the generic key API or `RequiredRowRefinement`
 for the public row API. The latter covers out-of-range machine indices
@@ -28,6 +27,9 @@ come from an RTT estimate and live with it in the shared RTT specification
 (`RttSpec`). Their timers are kept in this table like every other.
 
 ## Rules
+
+The DNS retransmission rules (RFC 1035 4.2.1 and 7.2, RFC 1123 6.1.3.3)
+are RFC rules and live in `rfc/dns/DnsResolver.lean`.
 
 Every MUST and MUST NOT in scope, and the SHOULDs and MAYs that set a value
 or leave a choice. "Choice" means the RFC leaves it to the implementation and
@@ -74,10 +76,6 @@ the definition takes it as a parameter. The timer table's names are in
 | RFC 4861 7.3.3 | No response RetransTimer after the final required probe: retransmissions cease | rule | `Nd.ProbeFailureOk`, `Nd.probeFailsAt` |
 | RFC 4862 5.4, 5.4.2 | Counted DAD probes exactly RetransTimer apart; completion follows the response window after the last required probe | rule | `Nd.DadSpaced`, `Nd.DadCompletionOk` |
 | RFC 4861 10 | RETRANS_TIMER, MAX_MULTICAST_SOLICIT, MAX_UNICAST_SOLICIT, MAX_RTR_SOLICITATION_DELAY, RTR_SOLICITATION_INTERVAL, MAX_RTR_SOLICITATIONS, REACHABLE_TIME, DELAY_FIRST_PROBE_TIME | constants | `Nd.retransTimer` and the rest of `TimersSpec.Nd` |
-| RFC 1035 4.2.1 | Minimum retransmission interval 2 to 5 s | SHOULD | `Dns.MinIntervalOk` |
-| RFC 1035 7.2 | No history: expect 5 to 10 s; timeout 50 to 100 percent above the prediction | SHOULD | `Dns.NoHistoryRttOk`, `Dns.TimeoutOk` |
-| RFC 1123 6.1.3.3 (5) | Exponential retry intervals with the same named growth/span profile and positive bounds; default at least 5 s; any limit above twice the MSL plus service delay | SHOULD | `Dns.BackoffOk`, `GrowthProfileOk`, `Dns.BackoffOk.eventually_double_first`, `Dns.DefaultIntervalOk`, `Dns.UpperBoundOk`, `tcpMsl` |
-| RFC 1123 6.1.3.3 (1), (2) | Finite work and retry limits; exhaustion without a response returns a soft error and ends retries; several means at least two retransmissions in this profile | MUST with retry-count choice | `Dns.RequestLimits`, `Dns.RetryExhaustionOk` |
 
 Rules near these that stay elsewhere:
 
@@ -88,7 +86,6 @@ Rules near these that stay elsewhere:
 | RFC 9002 5 | RTT samples, min_rtt, smoothed_rtt, rttvar | `RttSpec.Quic` (`sample`, `update`, `adjusted`) |
 | RFC 9002 6.1.2, 6.2 | Loss delay, PTO period/backoff, eligibility and earliest eligible absolute deadline, with loss-timer priority | `RttSpec.Quic.pto`, `RttSpec.Quic.arm`, `RttSpec.Quic.eligibleTimer`, `RttSpec.Quic.expire`; the caller arms only its selected deadline in this table |
 | RFC 2131 4.1 | xid choice | DHCP engine |
-| RFC 1123 6.1.3.3 (1), (2) | Charge finite work and deliver soft errors | `DnsEngine.Config.workLimit`, `eligibleServers`, `advance`, `ServiceOne`; engine `retryLimitPositive` admits one total transmission and must be strengthened to connect to `Dns.RequestLimits.severalRetries` |
 | RFC 4861 6.2.6 | Apply router RA sender scheduling | Router engine has no implementation in this host-only link stack; timing obligations are stated here, not claimed proved by `LinkEngine` |
 | RFC 4861 7.2.2, 7.3.3 | Resolution failure after MAX_MULTICAST_SOLICIT and its ICMP errors; deleting the entry after a failed probe; leaving DELAY or PROBE on reachability confirmation | link engine |
 
@@ -123,7 +120,7 @@ in this model. It does not claim a translated Rust instruction bound.
 **Schedules.** Durations are ticks; a `TickRate` turns RFC milliseconds and
 seconds into ticks. Choices the RFCs leave open are parameters: the draws of
 `Dhcp.retransmitDelay`, `Dhcp.startupDelay`, `rtFirst`, `rtNext` and `Nd.reachableTimeSample`,
-the bounds of the `Dns` predicates, the slack of `Nd.NsRetransmitOk`, and the
+the slack of `Nd.NsRetransmitOk`, and the
 growth factor and level subject to the named `GrowthProfileOk` choices. Each engine specification states which
 values its engine uses and when, and its own obligations cover them.
 Randomness is a draw passed in by the caller, from its own entropy stream.
@@ -141,7 +138,6 @@ or cancel (`full_then_pop_arms`, `full_then_cancel_arms`).
 `TimerTable.popDue_first`, and the rest) and the schedule facts
 (`Dhcp.retransmitStrategy_randomized`, `Dhcp.startupDelay_ok`, `rtFirst_ok`,
 `rtNext_ok`, `rtStrategy_randomized`, `Nd.reachableTimeSample_ok`,
-`Nd.rsContinues_ok`, `RandomizedExponentialBackoff.outgrows_first`,
-`Dns.BackoffOk.outgrows_first`) hold for every input that meets their
+`Nd.rsContinues_ok`, `RandomizedExponentialBackoff.outgrows_first`) hold for every input that meets their
 hypotheses.
 -/

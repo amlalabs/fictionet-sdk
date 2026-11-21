@@ -5,11 +5,10 @@ public import HpackProtoSpec
 @[expose] public section
 
 /-! # HPACK decoding contexts and the decoder relation (RFC 7541 sections 2 to 4
-and 6; RFC 9113 sections 4.3 and 4.3.1)
+and 6)
 
 The dynamic table, the decoding context, processing a block, `Decodes`,
-`DecoderAllowed`, `Exceeds` and `EncoderAllowed`, with the Appendix C checks.
-The HTTP/2 engine spec imports them from here (`Http2EngineSpec.Hpack`).
+`DecoderAllowed` and `EncoderAllowed`, with the Appendix C checks.
 -/
 
 namespace Hpack
@@ -26,38 +25,69 @@ def evictLoop (max : Nat) : Nat → List Field → List Field
   | 0, t => t
   | n + 1, t => if tableSize t ≤ max then t else evictLoop max n t.dropLast
 
-/-- §4.3, §4.4: retain the longest newest-first prefix fitting the capacity.
-    The rest consists of the oldest entries. Each visited field is inspected
-    once, including its name and value lengths; no remaining table is rescanned.
-    The second component counts these octet visits and one entry visit, plus
-    the terminal visit. Keeping the count in this operation ties the work
-    measure to the result used by `step`. -/
-def evictPrefix (max : Nat) : List Field → List Field × Nat
-  | [] => ([], 1)
-  | f :: fs =>
-    let size := entrySize f
-    if size ≤ max then
-      let (kept, work) := evictPrefix (max - size) fs
-      (f :: kept, work + size)
-    else ([], size + 1)
+/- RFC 7541 §4.3, verbatim:
 
-/-- §4.3, §4.4: eviction removes only an oldest suffix. -/
+   Whenever the maximum size for the dynamic table is reduced, entries
+   are evicted from the end of the dynamic table until the size of the
+   dynamic table is less than or equal to the maximum size.
+-/
+
+/-- §4.3, §4.4: entries are evicted from the end of the dynamic table (the
+oldest entry, since the table is newest first) until its size is at most
+`max`. Each round removes one entry and the empty table has size 0, so
+`t.length` rounds always end with a table that fits. -/
 def evictTo (max : Nat) (t : List Field) : List Field :=
-  (evictPrefix max t).1
+  evictLoop max t.length t
 
-/-- §4.3, §4.4: the prefix pass keeps exactly what core's weighted FIFO
-keeps, newest first, with the entry size as the weight. The FIFO facts
-(order, fit, maximality, removal while over the limit) are core's
-`Admission.keepNewest` lemmas. What an oversized insertion does stays here:
-HPACK empties the table (`insertEntry`). -/
-theorem evictTo_eq_keepNewest (max : Nat) (t : List Field) :
-    evictTo max t = Admission.keepNewest entrySize max t := by
-  induction t generalizing max with
-  | nil => rfl
-  | cons f fs ih =>
-    rw [Admission.keepNewest_cons, ← ih]
-    simp only [evictTo, evictPrefix]
-    split <;> rfl
+theorem evictLoop_fits (max : Nat) :
+    ∀ (n : Nat) (t : List Field), t.length ≤ n → tableSize (evictLoop max n t) ≤ max
+  | 0, t, h => by
+    have : t = [] := List.eq_nil_of_length_eq_zero (Nat.le_zero.mp h)
+    subst this
+    simp [evictLoop, tableSize]
+  | n + 1, t, h => by
+    simp only [evictLoop]
+    split
+    · assumption
+    · exact evictLoop_fits max n t.dropLast (by simp only [List.length_dropLast]; omega)
+
+/-- §4.3: after eviction the table's size is at most the maximum. -/
+theorem evictTo_fits (max : Nat) (t : List Field) : tableSize (evictTo max t) ≤ max :=
+  evictLoop_fits max t.length t (Nat.le_refl _)
+
+/- RFC 7541 §4.4, verbatim:
+
+   Before a new entry is added to the dynamic table, entries are evicted
+   from the end of the dynamic table until the size of the dynamic table
+   is less than or equal to (maximum size - new entry size) or until the
+   table is empty.
+
+   If the size of the new entry is less than or equal to the maximum
+   size, that entry is added to the table.  It is not an error to
+   attempt to add an entry that is larger than the maximum size; an
+   attempt to add an entry larger than the maximum size causes the table
+   to be emptied of all existing entries and results in an empty table.
+
+   A new entry can reference the name of an entry in the dynamic table
+   that will be evicted when adding this new entry into the dynamic
+   table.  Implementations are cautioned to avoid deleting the
+   referenced name if the referenced entry is evicted from the dynamic
+   table prior to inserting the new entry.
+-/
+/- RFC 7541 §2.3.2, verbatim:
+
+   The dynamic table consists of a list of header fields maintained in
+   first-in, first-out order.  The first and newest entry in a dynamic
+   table is at the lowest index, and the oldest entry of a dynamic table
+   is at the highest index.
+
+   The dynamic table is initially empty.  Entries are added as each
+   header block is decompressed.
+
+   The dynamic table can contain duplicate entries (i.e., entries with
+   the same name and same value).  Therefore, duplicate entries MUST NOT
+   be treated as an error by a decoder.
+-/
 
 /-- §4.4: adding a new entry. First evict from the end until the table size is
 at most `max - entrySize e`, or until the table is empty. Then, if the entry's
@@ -68,6 +98,22 @@ def insertEntry (max : Nat) (e : Field) (t : List Field) : List Field :=
 
 /-! ## §2.3.3 The index address space -/
 
+/- RFC 7541 §2.3.3, verbatim:
+
+   The static table and the dynamic table are combined into a single
+   index address space.
+
+   Indices between 1 and the length of the static table (inclusive)
+   refer to elements in the static table (see Section 2.3.1).
+
+   Indices strictly greater than the length of the static table refer to
+   elements in the dynamic table (see Section 2.3.2).  The length of the
+   static table is subtracted to find the index into the dynamic table.
+
+   Indices strictly greater than the sum of the lengths of both tables
+   MUST be treated as a decoding error.
+-/
+
 /-- §2.3.3: indices `1 ..= 61` name static table entries; indices above 61
 name dynamic table entries, newest first (61 is subtracted to find the
 dynamic index). Index 0 and indices above `61 + dynamic length` name nothing;
@@ -76,6 +122,48 @@ def lookup (dyn : List Field) (i : Nat) : Option Field :=
   if i = 0 then none else (staticTable ++ dyn)[i - 1]?
 
 /-! ## §2.2, §4.2 Contexts -/
+
+/- RFC 7541 §2.2, verbatim:
+
+   To decompress header blocks, a decoder only needs to maintain a
+   dynamic table (see Section 2.3.2) as a decoding context.  No other
+   dynamic state is needed.
+
+   When used for bidirectional communication, such as in HTTP, the
+   encoding and decoding dynamic tables maintained by an endpoint are
+   completely independent, i.e., the request and response dynamic tables
+   are separate.
+-/
+/- RFC 7541 §4.2, verbatim:
+
+   Protocols that use HPACK determine the maximum size that the encoder
+   is permitted to use for the dynamic table.  In HTTP/2, this value is
+   determined by the SETTINGS_HEADER_TABLE_SIZE setting (see
+   Section 6.5.2 of [HTTP2]).
+
+   An encoder can choose to use less capacity than this maximum size
+   (see Section 6.3), but the chosen size MUST stay lower than or equal
+   to the maximum set by the protocol.
+
+   A change in the maximum size of the dynamic table is signaled via a
+   dynamic table size update (see Section 6.3).  This dynamic table size
+   update MUST occur at the beginning of the first header block
+   following the change to the dynamic table size.  In HTTP/2, this
+   follows a settings acknowledgment (see Section 6.5.3 of [HTTP2]).
+
+   Multiple updates to the maximum table size can occur between the
+   transmission of two header blocks.  In the case that this size is
+   changed more than once in this interval, the smallest maximum table
+   size that occurs in that interval MUST be signaled in a dynamic table
+   size update.  The final maximum size is always signaled, resulting in
+   at most two dynamic table size updates.  This ensures that the
+   decoder is able to perform eviction based on reductions in dynamic
+   table size (see Section 4.3).
+
+   This mechanism can be used to completely clear entries from the
+   dynamic table by setting a maximum size of 0, which can subsequently
+   be restored.
+-/
 
 /-- An encoding or decoding context (§2.2). The two sides of a connection
 keep matching copies; the request and response contexts are separate.
@@ -87,8 +175,7 @@ keep matching copies; the request and response contexts are separate.
   acknowledged SETTINGS_HEADER_TABLE_SIZE (§6.3).
 * `pendingMin`: when the protocol has lowered `limit` below `maxSize` since
   the last header block, the smallest limit in that interval. The next header
-  block must then begin with a size update no larger than it (§4.2 and
-  RFC 9113 §4.3.1). -/
+  block must then begin with a size update no larger than it (§4.2). -/
 structure Ctx where
   table : List Field
   maxSize : Nat
@@ -100,6 +187,18 @@ structure Ctx where
 maximum size and limit are both 4,096 (RFC 9113 §4.3.1). -/
 def Ctx.initial (limit : Nat) : Ctx :=
   { table := [], maxSize := limit, limit := limit, pendingMin := none }
+
+/- RFC 7541 §4.2, verbatim:
+
+   Multiple updates to the maximum table size can occur between the
+   transmission of two header blocks.  In the case that this size is
+   changed more than once in this interval, the smallest maximum table
+   size that occurs in that interval MUST be signaled in a dynamic table
+   size update.  The final maximum size is always signaled, resulting in
+   at most two dynamic table size updates.  This ensures that the
+   decoder is able to perform eviction based on reductions in dynamic
+   table size (see Section 4.3).
+-/
 
 /-- §4.2: the protocol changes the maximum it allows (in HTTP/2, when a
 SETTINGS_HEADER_TABLE_SIZE change is acknowledged). A change below the
@@ -115,6 +214,56 @@ def Ctx.setLimit (c : Ctx) (newLimit : Nat) : Ctx :=
               | some m => min m newLimit
               | none => newLimit)
       else c.pendingMin }
+
+/- RFC 7541 §6.3, verbatim:
+
+   The new maximum size MUST be lower than or equal to the limit
+   determined by the protocol using HPACK.  A value that exceeds this
+   limit MUST be treated as a decoding error.  In HTTP/2, this limit is
+   the last value of the SETTINGS_HEADER_TABLE_SIZE parameter (see
+   Section 6.5.2 of [HTTP2]) received from the decoder and acknowledged
+   by the encoder (see Section 6.5.3 of [HTTP2]).
+
+   Reducing the maximum size of the dynamic table can cause entries to
+   be evicted (see Section 4.3).
+-/
+/- RFC 7541 §6.1, verbatim:
+
+   The index value of 0 is not used.  It MUST be treated as a decoding
+   error if found in an indexed header field representation.
+-/
+
+/- RFC 7541 §3.2, verbatim:
+
+   The processing of a header block to obtain a header list is defined
+   in this section.  To ensure that the decoding will successfully
+   produce a header list, a decoder MUST obey the following rules.
+
+   All the header field representations contained in a header block are
+   processed in the order in which they appear, as specified below.
+   Details on the formatting of the various header field representations
+   and some additional processing instructions are found in Section 6.
+
+   An _indexed representation_ entails the following actions:
+
+   o  The header field corresponding to the referenced entry in either
+      the static table or dynamic table is appended to the decoded
+      header list.
+
+   A _literal representation_ that is _not added_ to the dynamic table
+   entails the following action:
+
+   o  The header field is appended to the decoded header list.
+
+   A _literal representation_ that is _added_ to the dynamic table
+   entails the following actions:
+
+   o  The header field is appended to the decoded header list.
+
+   o  The header field is inserted at the beginning of the dynamic
+      table.  This insertion could result in the eviction of previous
+      entries in the dynamic table (see Section 4.4).
+-/
 
 /-- §3.2: processing one instruction. Returns the header field it appends to
 the header list (none for a size update) and the new context, or `none` for
@@ -146,6 +295,28 @@ def step (c : Ctx) : Rep → Option (Option Decoded × Ctx)
       some (none, { c with maxSize := m, table := evictTo m c.table })
     else none
 
+/- RFC 7541 §3.1, verbatim:
+
+   A decoder processes a header block sequentially to reconstruct the
+   original header list.
+
+   A header block is the concatenation of header field representations.
+   The different possible header field representations are described in
+   Section 6.
+
+   Once a header field is decoded and added to the reconstructed header
+   list, the header field cannot be removed.  A header field added to
+   the header list can be safely passed to the application.
+-/
+/- RFC 7541 §2.1, verbatim:
+
+   HPACK preserves the ordering of header fields inside the header list.
+   An encoder MUST order header field representations in the header
+   block according to their ordering in the original header list.  A
+   decoder MUST order header fields in the decoded header list according
+   to their ordering in the header block.
+-/
+
 /-- §3.2: the instructions are processed in order; the decoded header list is
 in block order (§2.1). Any failing instruction makes the block a decoding
 error. -/
@@ -156,14 +327,35 @@ def run (c : Ctx) : List Rep → Option (List Decoded × Ctx)
     let (hs, c'') ← run c' rs
     pure (o.toList ++ hs, c'')
 
+/- RFC 7541 §4.2, verbatim:
+
+   A change in the maximum size of the dynamic table is signaled via a
+   dynamic table size update (see Section 6.3).  This dynamic table size
+   update MUST occur at the beginning of the first header block
+   following the change to the dynamic table size.  In HTTP/2, this
+   follows a settings acknowledgment (see Section 6.5.3 of [HTTP2]).
+-/
+
 /-- §4.2: size updates occur only at the beginning of a header block, before
 any header field representation. -/
 def UpdatesFirst (rs : List Rep) : Prop :=
   ∃ us fs, rs = us ++ fs ∧ (∀ r ∈ us, r.isSizeUpdate = true) ∧
     (∀ r ∈ fs, r.isSizeUpdate = false)
 
-/-- §4.2 and RFC 9113 §4.3.1: when a reduction is pending, the block must start
-with a size update no larger than the smallest limit since the last block. -/
+/- RFC 7541 §4.2, verbatim:
+
+   Multiple updates to the maximum table size can occur between the
+   transmission of two header blocks.  In the case that this size is
+   changed more than once in this interval, the smallest maximum table
+   size that occurs in that interval MUST be signaled in a dynamic table
+   size update.  The final maximum size is always signaled, resulting in
+   at most two dynamic table size updates.  This ensures that the
+   decoder is able to perform eviction based on reductions in dynamic
+   table size (see Section 4.3).
+-/
+
+/-- §4.2: when a reduction is pending, the block must start with a size update
+no larger than the smallest limit since the last block. -/
 def PendingMet (c : Ctx) (rs : List Rep) : Prop :=
   match c.pendingMin with
   | none => True
@@ -174,99 +366,123 @@ def Ctx.endBlock (c : Ctx) : Ctx := { c with pendingMin := none }
 
 /-! ## The decoder -/
 
+/- RFC 7541 §3.2, verbatim:
+
+   The processing of a header block to obtain a header list is defined
+   in this section.  To ensure that the decoding will successfully
+   produce a header list, a decoder MUST obey the following rules.
+-/
+
 /-- `bs` is a header block that decodes, against context `c`, to the header
-list `hs`, leaving context `c'`. With `strict`, size updates must all come
-first (§4.2). -/
-def Decodes (L : Limits) (strict : Bool) (c : Ctx) (bs : Bytes)
+list `hs`, leaving context `c'`: it is a concatenation of representations
+(§3.1), each within the decoder's limits `L` (§5.1, §7.4), and processing
+them in order (§3.2) gives `hs` and `c'`.
+
+With `followsEncoderRules`, the block also follows the encoder's §4.2 rules
+on size updates: they all come before the first header field
+representation, and when the protocol lowered the maximum below the table's
+size since the last block, the first one is no larger than the smallest such
+maximum (`PendingMet`). RFC 7541 states these rules for the encoder only. -/
+def Decodes (L : Limits) (followsEncoderRules : Bool) (c : Ctx) (bs : Bytes)
     (hs : List Decoded) (c' : Ctx) : Prop :=
-  ∃ rs, BlockWire L.policy rs bs ∧ PendingMet c rs ∧
-    (strict = true → UpdatesFirst rs) ∧
+  ∃ rs, BlockWire L.policy rs bs ∧
+    (followsEncoderRules = true → UpdatesFirst rs ∧ PendingMet c rs) ∧
     ∃ c₁, run c rs = some (hs, c₁) ∧ c' = c₁.endBlock
 
-/-- A decoder may stop at the first representation whose expanded field
-    cannot fit. The unexamined suffix has no parsing obligation. The budget
-    includes the per-field charge even for an indexed reference. -/
-inductive Exceeds (L : Limits) : Nat → Ctx → Bytes → Prop where
-  | field {budget ctx bytes rest rep out next} :
-      RepWire L.policy rep bytes → step ctx rep = some (some out, next) →
-      budget < entrySize out.field → Exceeds L budget ctx (bytes ++ rest)
-  | next {budget ctx bytes rest rep out next} :
-      RepWire L.policy rep bytes → step ctx rep = some (out, next) →
-      out.elim 0 (entrySize ∘ Decoded.field) ≤ budget →
-      Exceeds L (budget - out.elim 0 (entrySize ∘ Decoded.field)) next rest →
-      Exceeds L budget ctx (bytes ++ rest)
-
-theorem tableSize_le_of_run {L : Limits} {budget : Nat} {ctx next : Ctx}
-    {reps : List Rep} {bs : Bytes} {out : List Decoded}
-    (wire : BlockWire L.policy reps bs) (ran : run ctx reps = some (out, next))
-    (fits : ¬ Exceeds L budget ctx bs) : tableSize (out.map Decoded.field) ≤ budget := by
-  induction reps generalizing budget ctx next bs out with
-  | nil =>
-    simp only [run, Option.some.injEq, Prod.mk.injEq] at ran
-    simp [← ran.1, tableSize]
-  | cons rep reps ih =>
-    obtain ⟨bytes, rest, rfl, repWire, restWire⟩ := wire
-    simp only [run, Option.bind_eq_bind] at ran
-    cases stepped : step ctx rep with
-    | none => simp [stepped] at ran
-    | some effect =>
-      obtain ⟨head, mid⟩ := effect
-      cases tail : run mid reps with
-      | none => simp [stepped, tail] at ran
-      | some effect =>
-        obtain ⟨fields, final⟩ := effect
-        simp [stepped, tail, pure] at ran
-        cases head with
-        | none =>
-          have h : ¬ Exceeds L budget mid rest := fun h =>
-            fits (.next repWire stepped (Nat.zero_le _) (by simpa using h))
-          exact ran.1 ▸ ih restWire tail h
-        | some field =>
-          have room : entrySize field.field ≤ budget := Nat.le_of_not_gt fun large =>
-            fits (.field repWire stepped large)
-          have h : ¬ Exceeds L (budget - entrySize field.field) mid rest := fun h =>
-            fits (.next repWire stepped room h)
-          have bound := ih restWire tail h
-          rw [← ran.1]
-          change entrySize field.field + tableSize (fields.map Decoded.field) ≤ budget
-          omega
-
-theorem Decodes.tableSize_le {L : Limits} {strict : Bool} {budget : Nat} {ctx next : Ctx}
-    {bs : Bytes} {out : List Decoded} (decodes : Decodes L strict ctx bs out next)
-    (fits : ¬ Exceeds L budget ctx bs) : tableSize (out.map Decoded.field) ≤ budget := by
-  obtain ⟨_, wire, _, _, _, ran, _⟩ := decodes
-  exact tableSize_le_of_run wire ran fits
+/-- A block that decodes following the encoder's rules decodes. -/
+theorem Decodes.decodes {L : Limits} {rules : Bool} {c : Ctx} {bs : Bytes} {hs : List Decoded}
+    {c' : Ctx} (d : Decodes L rules c bs hs c') : Decodes L false c bs hs c' := by
+  obtain ⟨rs, wire, _, rest⟩ := d
+  exact ⟨rs, wire, (fun h => nomatch h), rest⟩
 
 /-- The result of decoding one header block. -/
 inductive Outcome where
   | ok (hs : List Decoded) (c' : Ctx)
-  /-- The decoding error (§2.3.3, §5.1, §5.2, §6.1, §6.3); in HTTP/2 a
-  connection error of type COMPRESSION_ERROR (RFC 9113 §4.3). -/
+  /-- The decoding error (§2.3.3, §5.1, §5.2, §6.1, §6.3). -/
   | decodingError
+
+/- RFC 7541 §5.1, verbatim:
+
+   This integer representation allows for values of indefinite size.  It
+   is also possible for an encoder to send a large number of zero
+   values, which can waste octets and could be used to overflow integer
+   values.  Integer encodings that exceed implementation limits -- in
+   value or octet length -- MUST be treated as decoding errors.
+   Different limits can be set for each of the different uses of
+   integers, based on implementation constraints.
+-/
+/- RFC 7541 §5.2, verbatim:
+
+   Upon decoding, an incomplete code at the end of the encoded data is
+   to be considered as padding and discarded.  A padding strictly longer
+   than 7 bits MUST be treated as a decoding error.  A padding not
+   corresponding to the most significant bits of the code for the EOS
+   symbol MUST be treated as a decoding error.  A Huffman-encoded string
+   literal containing the EOS symbol MUST be treated as a decoding
+   error.
+-/
 
 /-- What a decoder may return for header block `bs` in context `c`, given its
 implementation limits `L`.
 
-* It may return `ok hs c'` only if `bs` decodes to `hs` and `c'`. A size
-  update after a header field breaks the encoder's §4.2 MUST, but RFC 7541
-  does not say how a decoder must react, so a decoder may process it.
-* It may return `decodingError` only if `bs` does not decode under the strict
-  reading. So every block that follows all the rules must be accepted, and
-  every block that breaks a decoder rule must be rejected: index 0 or out of
-  range (§2.3.3, §6.1), an integer over a limit (§5.1, §7.4), bad Huffman
-  padding or EOS (§5.2), a size update over the protocol limit (§6.3), a
-  missing size update after a reduction (RFC 9113 §4.3.1), or octets that are
-  not a concatenation of representations (§3.1), such as a truncated one.
+* It may return `ok hs c'` only if `bs` decodes to `hs` and `c'` (§3.2).
+* It may return `decodingError` only if `bs` does not decode following the
+  encoder's rules. So every block that follows all the rules must be
+  accepted, and every block that breaks a decoder rule must be rejected:
+  index 0 or out of range (§2.3.3, §6.1), an integer over a limit (§5.1,
+  §7.4), bad Huffman padding or EOS (§5.2), a size update over the protocol
+  limit (§6.3), or octets that are not a concatenation of representations
+  (§3.1), such as a truncated one.
 
-A block has at most one parse, so `ok` names exactly one result: the first
-octet fixes the instruction, the continuation octets of an integer end at the
-first octet below 128, a literal's name index is non-zero exactly when the
-name is indexed, a string's length fixes its data, and Appendix B is a prefix
-code with no all-ones code of 7 bits or fewer, so padding can never be read
-as a symbol. This property is stated here, not proved in this file. -/
+A block that breaks only the encoder's §4.2 rules (a size update after a
+header field, or no size update after the protocol lowered the maximum) may
+be processed or rejected: RFC 7541 gives the decoder no rule for it. A
+protocol using HPACK may add one; HTTP/2 does for the missing size update
+(RFC 9113 §4.3.1, in `rfc/http2`).
+
+A block has at most one parse, so `ok` names exactly one result
+(`Reference.decodes_unique`). -/
 def DecoderAllowed (L : Limits) (c : Ctx) (bs : Bytes) : Outcome → Prop
   | .ok hs c' => Decodes L false c bs hs c'
   | .decodingError => ¬ ∃ hs c', Decodes L true c bs hs c'
+
+/- RFC 7541 §2.1, verbatim:
+
+   HPACK preserves the ordering of header fields inside the header list.
+   An encoder MUST order header field representations in the header
+   block according to their ordering in the original header list.  A
+   decoder MUST order header fields in the decoded header list according
+   to their ordering in the header block.
+-/
+/- RFC 7541 §4.2, verbatim:
+
+   An encoder can choose to use less capacity than this maximum size
+   (see Section 6.3), but the chosen size MUST stay lower than or equal
+   to the maximum set by the protocol.
+
+   Multiple updates to the maximum table size can occur between the
+   transmission of two header blocks.  In the case that this size is
+   changed more than once in this interval, the smallest maximum table
+   size that occurs in that interval MUST be signaled in a dynamic table
+   size update.  The final maximum size is always signaled, resulting in
+   at most two dynamic table size updates.  This ensures that the
+   decoder is able to perform eviction based on reductions in dynamic
+   table size (see Section 4.3).
+-/
+/- RFC 7541 §6.2.3, verbatim:
+
+   A literal header field never-indexed representation results in
+   appending a header field to the decoded header list without altering
+   the dynamic table.  Intermediaries MUST use the same representation
+   for encoding this header field.
+-/
+/- RFC 7541 §7.1.3, verbatim:
+
+   An intermediary MUST NOT re-encode a value that uses the never-
+   indexed literal representation with another representation that would
+   index it.  If HPACK is used for re-encoding, the never-indexed
+   literal representation MUST be used.
+-/
 
 /-- The octets `bs` are a header block an encoder in context `c` may send for
 the header list `hs`, leaving context `c'` (which the decoder will also
@@ -326,7 +542,7 @@ example :
       { table := [⟨ascii ":authority", ascii "www.example.com"⟩],
         maxSize := 4096, limit := 4096, pendingMin := none } := by
   refine ⟨[.indexed 2, .indexed 6, .indexed 4,
-      .literal .incremental (.index 1) (ascii "www.example.com")], ?_, ?_, ?_, ?_⟩
+      .literal .incremental (.index 1) (ascii "www.example.com")], ?_, ?_, ?_⟩
   · refine ⟨[0x82], _, rfl, ?_, ?_⟩
     · simp only [RepWire, IntIn, Limits.policy]; decide
     refine ⟨[0x86], _, rfl, ?_, ?_⟩
@@ -339,9 +555,8 @@ example :
     refine ⟨true, 12, [0x8c], _, rfl, ?_, rfl, ?_⟩
     · simp only [IntIn, Limits.policy]; decide
     exact ⟨List.replicate 7 true, by decide, by decide, by decide⟩
-  · trivial
   · intro _
-    exact ⟨[], _, rfl, by decide, by decide⟩
+    exact ⟨⟨[], _, rfl, by decide, by decide⟩, trivial⟩
   · exact ⟨_, rfl, rfl⟩
 
 /-! ## Remaining Appendix C examples and rejected representations
@@ -404,7 +619,7 @@ example : RepWire anyInt
     (.literal .incremental (.literal (ascii "custom-key")) (ascii "custom-header"))
     ([0x40, 0x0a] ++ ascii "custom-key" ++ [0x0d] ++ ascii "custom-header") := by
   refine ⟨[0x40], [0x0a] ++ ascii "custom-key", [0x0d] ++ ascii "custom-header",
-    rfl, by decide, ?_, ?_⟩
+    rfl, ⟨by decide, trivial⟩, ?_, ?_⟩
   · exact ⟨false, 10, [0x0a], ascii "custom-key", rfl, ⟨by decide, trivial⟩, rfl, rfl⟩
   · exact ⟨false, 13, [0x0d], ascii "custom-header", rfl, ⟨by decide, trivial⟩, rfl, rfl⟩
 
@@ -429,7 +644,7 @@ example : RepWire anyInt
     (.literal .neverIndexed (.literal (ascii "password")) (ascii "secret"))
     ([0x10, 0x08] ++ ascii "password" ++ [0x06] ++ ascii "secret") := by
   refine ⟨[0x10], [0x08] ++ ascii "password", [0x06] ++ ascii "secret", rfl,
-    by decide, ?_, ?_⟩
+    ⟨by decide, trivial⟩, ?_, ?_⟩
   · exact ⟨false, 8, [0x08], ascii "password", rfl, ⟨by decide, trivial⟩, rfl, rfl⟩
   · exact ⟨false, 6, [0x06], ascii "secret", rfl, ⟨by decide, trivial⟩, rfl, rfl⟩
 

@@ -1,17 +1,18 @@
 import Http1Reference.ServerOk3b
 
 /-!
-# Server reports: the delivered head
+# A request whose head passes every mandatory check
 
-Step 4 of the proof of `ServerOk.lean`, first part. A head that passes
-`judgeHead` is one the decoder may deliver (`requestHeadOk_passed`), and once
-its body has been read to the end the request is one the server may accept
-(`accept_passed`).
+A complete head that every mandatory check passes (`Passed`) frames the
+request in one way (`headFrames_passed`, `headFrames_inj`), and once its body is
+read to the end the octets are received as that request (`recvRequest_passed`,
+RFC 9112 2-7). Delivering it with its fields as received is one `Delivers`
+allows (`delivers_request`).
 -/
 
 namespace Http1Spec.Ref
 
-open Interface HeadFacts
+open HeadFacts
 
 set_option autoImplicit false
 
@@ -105,22 +106,35 @@ theorem valuesOf_filter_self (fs : List Field) (H : Bytes) :
   intro f _
   simp
 
-/-- The decoder's delivery of a request is one the spec allows: the fields as
-received, the Host lines dropped for an absolute-form target, every trailer
-kept. -/
-theorem delivers_request {cfg : DecoderConfig} (hS : StrictServer cfg.choices) {start : Bytes}
+/-- A complete head that every mandatory check passes. -/
+structure Passed (lim : Limits) (ch : Choices) (tctx : TargetContext) (T : Bool) (start : Bytes) (fls : List Bytes)
+    (rl : RequestLine) (fs : List Field) (kind : BodyKind) : Prop where
+  target : targetLongB lim.maxTarget start = false
+  ws : (!start.isEmpty && fls.any wsColonLine) = false
+  fold : (!start.isEmpty && hasFoldB fls) = false
+  decode : decodeHead start fls = some (rl, fs)
+  host : hostOkB rl.version fs = true
+  framing : framingF ch ⟨true, [], 0, fs⟩ = .ok kind
+  large : T = false
+  connect : ∀ h p, rl.target = .authority h p → connectPortValidB p = true
+  http : ∀ a, rl.target = .absolute a → httpHostOkB a = true
+  misdirected : misdirectedB tctx rl fs = false
+
+/-- Delivering a request with its fields as received, the Host lines dropped
+for an absolute-form target, and every trailer kept, is one `Delivers` allows. -/
+theorem delivers_request {ch : Choices} {defs : FieldDefs} (hS : StrictServer ch) {start : Bytes}
     {fls : List Bytes} {rl : RequestLine} {fs : List Field} {kind : BodyKind}
     (hd : decodeHead start fls = some (rl, fs))
-    (hf : framingF cfg.choices ⟨true, [], 0, fs⟩ = .ok kind) (content : Bytes) (ts : List Field)
-    (hts : FieldsSafe cfg.defs ts) :
-    Delivers cfg.defs
+    (hf : framingF ch ⟨true, [], 0, fs⟩ = .ok kind) (content : Bytes) (ts : List Field)
+    (hts : FieldsSafe defs ts) :
+    Delivers defs
       ⟨rl.method, rl.target, rl.version, fs, content, codingsOf kind, ts, hostInfoOf rl.target fs⟩
       { deliverRequest rl fs kind with content := content, trailers := ts } := by
-  have hfs := parseFieldsStrict_safe cfg.defs fls fs (decodeHead_some hd).2
+  have hfs := parseFieldsStrict_safe defs fls fs (decodeHead_some hd).2
   have hncl := (framing_request hS.repeated ((framingF_iff _ _ _).mpr hf.symm)).2
   have hkeep := trailerPartition_keep False ts
   have hmerged : ∀ f ∈ ([] : List Field),
-      headerOnlyField f.name = false ∧ cfg.defs.mergeable f.name = true :=
+      headerOnlyField f.name = false ∧ defs.mergeable f.name = true :=
     fun f hf => absurd hf List.not_mem_nil
   refine ⟨fun f hf => (List.mem_append.mp hf).elim (hfs f) (hts f), rfl, rfl, rfl, rfl,
     ⟨fs, Or.inl ⟨hncl, rfl⟩, ?_⟩, rfl, rfl⟩
@@ -145,76 +159,76 @@ theorem delivers_request {cfg : DecoderConfig} (hS : StrictServer cfg.choices) {
 
 section Passed
 
-variable {cfg : DecoderConfig} {p start : Bytes} {fls : List Bytes} {ah : Bytes}
+variable {lim : Limits} {ch : Choices} {tctx : TargetContext} {p start : Bytes} {fls : List Bytes} {ah : Bytes}
   {rl : RequestLine} {fs : List Field} {kind : BodyKind}
 
 /-- A head that passed frames the request, as the spec reads it to frame. -/
-theorem headFrames_passed (hS : StrictServer cfg.choices)
-    (hc : headOf cfg.choices true p = .complete start fls ah)
-    (hd : decodeHead start fls = some (rl, fs)) : headFrames cfg.choices p rl fs ah :=
-  (headFrames_iff_of_decodes cfg.choices hS p rl fs ah (decodes_intro hS hc hd) rl fs ah).mpr
+theorem headFrames_passed (hS : StrictServer ch)
+    (hc : headOf ch true p = .complete start fls ah)
+    (hd : decodeHead start fls = some (rl, fs)) : headFrames ch p rl fs ah :=
+  (headFrames_iff_of_decodes ch hS p rl fs ah (decodes_intro hS hc hd) rl fs ah).mpr
     ⟨rfl, rfl, rfl⟩
 
 /-- The head frames the request in one way only. -/
-theorem headFrames_inj (hS : StrictServer cfg.choices)
-    (hc : headOf cfg.choices true p = .complete start fls ah)
+theorem headFrames_inj (hS : StrictServer ch)
+    (hc : headOf ch true p = .complete start fls ah)
     (hd : decodeHead start fls = some (rl, fs)) {rl' : RequestLine} {fs' : List Field}
-    {ah' : Bytes} (h : headFrames cfg.choices p rl' fs' ah') : rl' = rl ∧ fs' = fs ∧ ah' = ah :=
-  (headFrames_iff_of_decodes cfg.choices hS p rl fs ah (decodes_intro hS hc hd) rl' fs' ah').mp h
+    {ah' : Bytes} (h : headFrames ch p rl' fs' ah') : rl' = rl ∧ fs' = fs ∧ ah' = ah :=
+  (headFrames_iff_of_decodes ch hS p rl fs ah (decodes_intro hS hc hd) rl' fs' ah').mp h
 
 /-- The field lines of a head that passed are within the limit. -/
-theorem lines_within (hS : StrictServer cfg.choices)
-    (hc : headOf cfg.choices true p = .complete start fls ah)
+theorem lines_within (hS : StrictServer ch)
+    (hc : headOf ch true p = .complete start fls ah)
     (hd : decodeHead start fls = some (rl, fs))
-    (hT : headerTooLargeB cfg.limits cfg.choices p = false) :
-    FieldLinesWithin cfg.limits.maxFieldLine fls fls := by
-  have hdec : RecvFieldSectionL cfg.choices true cfg.choices.foldAllowed fls fls fls fs := by
+    (hT : headerTooLargeB lim ch p = false) :
+    FieldLinesWithin lim.maxFieldLine fls fls := by
+  have hdec : RecvFieldSectionL ch true ch.foldAllowed fls fls fls fs := by
     rw [foldAllowed_false hS]
-    exact (parseFieldsStrict_iff cfg.choices hS.toStrictLines true fls fls fls fs).mpr
+    exact (parseFieldsStrict_iff ch hS.toStrictLines true fls fls fls fs).mpr
       ⟨rfl, rfl, (decodeHead_some hd).2⟩
   apply Classical.byContradiction
   intro hno
-  have hlarge : headerTooLargeAt cfg.limits cfg.choices p :=
+  have hlarge : headerTooLargeAt lim ch p :=
     Or.inr (Or.inr ⟨start, fls, ah, headSplitAny_of_complete hS hc, ⟨fls, fls, fs, hdec⟩,
       fun kept logical fs' h => by
         rw [foldAllowed_false hS] at h
         obtain ⟨rfl, rfl, _⟩ :=
-          (parseFieldsStrict_iff cfg.choices hS.toStrictLines true fls kept logical fs').mp h
+          (parseFieldsStrict_iff ch hS.toStrictLines true fls kept logical fs').mp h
         exact hno⟩)
-  rw [(headerTooLargeB_iff cfg.limits cfg.choices hS.lf hS.cr hS.ws hS.fold hS.nul hS.ctl p).mpr
+  rw [(headerTooLargeB_iff lim ch hS.lf hS.cr hS.ws hS.fold hS.nul hS.ctl p).mpr
     hlarge] at hT
   cases hT
 
 /-- The request of a head that passed, once its body has been read to the end. -/
-theorem recvRequest_passed (hS : StrictServer cfg.choices)
-    (hc : headOf cfg.choices true p = .complete start fls ah)
-    (hP : Passed cfg (headerTooLargeB cfg.limits cfg.choices p) start fls rl fs kind)
+theorem recvRequest_passed (hS : StrictServer ch)
+    (hc : headOf ch true p = .complete start fls ah)
+    (hP : Passed lim ch tctx (headerTooLargeB lim ch p) start fls rl fs kind)
     (conn : ConnEnd) {content : Bytes} {ts : List Field} {rest : Bytes} {tlen : Nat}
-    (hrb : ReadBody cfg.choices cfg.choices.foldAllowed conn kind ah content ts (some rest) tlen)
-    (htl : tlen ≤ cfg.limits.maxTrailer)
-    (hch : ∀ others, kind = .chunked others → ∃ tlines, ChunkedTrailerLines cfg.choices ah tlines ∧
-      parseFieldsStrict tlines = some ts ∧ ∀ l ∈ tlines, l.length ≤ cfg.limits.maxFieldLine) :
-    RecvRequest cfg.limits cfg.choices p conn
+    (hrb : ReadBody ch ch.foldAllowed conn kind ah content ts (some rest) tlen)
+    (htl : tlen ≤ lim.maxTrailer)
+    (hch : ∀ others, kind = .chunked others → ∃ tlines, ChunkedTrailerLines ch ah tlines ∧
+      parseFieldsStrict tlines = some ts ∧ ∀ l ∈ tlines, l.length ≤ lim.maxFieldLine) :
+    RecvRequest lim ch p conn
       ⟨rl.method, rl.target, rl.version, fs, content, codingsOf kind, ts, hostInfoOf rl.target fs⟩
-      rest (closeRequired cfg.choices rl.version fs) := by
+      rest (closeRequired ch rl.version fs) := by
   have hd := hP.decode
   have hw := words_of_decode hS hd
-  have htarget : rl.target.render.length ≤ cfg.limits.maxTarget := by
+  have htarget : rl.target.render.length ≤ lim.maxTarget := by
     have ht := hP.target
     unfold targetLongB at ht
-    rw [(recvRequestWords_iff cfg.choices hS.cr hS.lenient _ _ _ _).mp hw] at ht
+    rw [(recvRequestWords_iff ch hS.cr hS.lenient _ _ _ _).mp hw] at ht
     simpa using ht
-  have hheader : (headFieldBytes cfg.choices p).length - ah.length ≤ cfg.limits.maxHeader := by
+  have hheader : (headFieldBytes ch p).length - ah.length ≤ lim.maxHeader := by
     have hT := hP.large
     rw [headerTooLargeB_eq, Bool.or_eq_false_iff, headSectionLen_complete hc] at hT
     simpa using hT.1
-  have hsec : RecvFieldSectionL cfg.choices true cfg.choices.foldAllowed fls fls fls fs := by
+  have hsec : RecvFieldSectionL ch true ch.foldAllowed fls fls fls fs := by
     rw [foldAllowed_false hS]
-    exact (parseFieldsStrict_iff cfg.choices hS.toStrictLines true fls fls fls fs).mpr
+    exact (parseFieldsStrict_iff ch hS.toStrictLines true fls fls fls fs).mpr
       ⟨rfl, rfl, (decodeHead_some hd).2⟩
   refine ⟨start, fls, ah, rl, kind, tlen,
     ⟨headSplitAny_of_complete hS hc, start_ne_nil hS hw⟩,
-    (recvRequestLine_iff cfg.choices hS.cr hS.lenient _ _).mpr (decodeHead_some hd).1,
+    (recvRequestLine_iff ch hS.cr hS.lenient _ _).mpr (decodeHead_some hd).1,
     ⟨fls, fls, hsec, lines_within hS hc hd hP.large⟩, rfl, rfl, rfl, rfl, htarget, hheader,
     (hostOkB_iff _ _).mp hP.host,
     fun h q ht => (connectPortValidB_iff q).mp (hP.connect h q ht),
@@ -224,46 +238,7 @@ theorem recvRequest_passed (hS : StrictServer cfg.choices)
   obtain ⟨tl, h1, h2, h3⟩ := hch others hk
   refine ⟨tl, tl, tl, h1, ?_, fun l hl => h3 l ((List.mem_append.mp hl).elim id id)⟩
   rw [foldAllowed_false hS]
-  exact (parseFieldsStrict_iff cfg.choices hS.toStrictLines false tl tl tl ts).mpr ⟨rfl, rfl, h2⟩
-
-/-- A head that passed is one the decoder may deliver: no mandatory error
-applies to the head's own octets. -/
-theorem requestHeadOk_passed (hS : StrictServer cfg.choices) (hpos : 0 < cfg.limits.maxTarget)
-    (hc : headOf cfg.choices true p = .complete start fls ah)
-    (hP : Passed cfg (headerTooLargeB cfg.limits cfg.choices p) start fls rl fs kind)
-    (conn : ConnEnd) : RequestHeadOk cfg p conn (deliverRequest rl fs kind) kind := by
-  refine ⟨rl, fs, ah, decodes_intro hS hc hP.decode, (framingF_iff _ _ _).mpr hP.framing.symm,
-    delivers_request hS hP.decode hP.framing [] [] (fun f hf => absurd hf List.not_mem_nil), ?_⟩
-  obtain ⟨H, rfl, hH⟩ := headOf_complete_length cfg.choices true p start fls ah hc
-  have hT := headerTooLargeB_complete_append cfg.limits cfg.choices H ah start fls [] hH
-  have hP' : Passed cfg (headerTooLargeB cfg.limits cfg.choices H) start fls rl fs kind := by
-    rw [← hT]; exact hP
-  have e : (H ++ ah).take ((H ++ ah).length - ah.length) = H := by
-    rw [List.length_append, Nat.add_sub_cancel, List.take_left']
-    rfl
-  rw [e]
-  exact noMandatory_passed hS hpos hH conn hP'
-    (fun _ _ => ⟨trailerFold_nil _, trailerTooLarge_nil _ _, notBroken_nil hS.cr⟩)
-
-/-- A head that passed, with its body read to the end and no body error: the
-server may accept the request as the decoder delivers it. -/
-theorem accept_passed (hS : StrictServer cfg.choices) (hpos : 0 < cfg.limits.maxTarget)
-    (hc : headOf cfg.choices true p = .complete start fls ah)
-    (hP : Passed cfg (headerTooLargeB cfg.limits cfg.choices p) start fls rl fs kind)
-    (conn : ConnEnd) {content : Bytes} {ts : List Field} {rest : Bytes} {tlen : Nat}
-    (hrb : ReadBody cfg.choices cfg.choices.foldAllowed conn kind ah content ts (some rest) tlen)
-    (htl : tlen ≤ cfg.limits.maxTrailer)
-    (hch : ∀ others, kind = .chunked others → ∃ tlines, ChunkedTrailerLines cfg.choices ah tlines ∧
-      parseFieldsStrict tlines = some ts ∧ ∀ l ∈ tlines, l.length ≤ cfg.limits.maxFieldLine)
-    (hts : FieldsSafe cfg.defs ts)
-    (hb : ∀ others, kind = .chunked others →
-      ¬ TrailerFold cfg.choices ah ∧ ¬ TrailerOver cfg.limits cfg.choices ah ∧
-        ¬ ChunkedBroken cfg.choices false ah) :
-    ∃ close, ServerOk cfg p conn
-      (.accept { deliverRequest rl fs kind with content := content, trailers := ts } rest close) :=
-  ⟨true, Or.inl ⟨_, rest, _, _, true, recvRequest_passed hS hc hP conn hrb htl hch,
-    noMandatory_passed hS hpos hc conn hP hb, rfl,
-    delivers_request hS hP.decode hP.framing content ts hts, fun _ => rfl⟩⟩
+  exact (parseFieldsStrict_iff ch hS.toStrictLines false tl tl tl ts).mpr ⟨rfl, rfl, h2⟩
 
 end Passed
 

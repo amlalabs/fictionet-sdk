@@ -68,6 +68,12 @@ theorem limited4_a4 (d : U32) : IpSpec.limited4 (a4 d) = decide (d = core.num.U3
 theorem addr4_a4 (a : U32) : IpSpec.Interface.addr4 (a4 a) = a.bv := by
   exact IpSpec.AddressView.addr4_natBytes a.bv
 
+/-- The link-local test of `rfc/ip` on two Rust addresses is the shared one. -/
+theorem linkLocal4_a4 (a b : U32) :
+    (FictionetSpec.Ip.Host.linkLocal4 (a4 a) || FictionetSpec.Ip.Host.linkLocal4 (a4 b)) =
+      AddressesRoutes.MustSendDirect4 a.bv b.bv := by
+  rw [← IpSpec.mustSendDirect4_addr4, addr4_a4, addr4_a4]
+
 /-- The strict-route first hop may be connected or required to stay on the link. -/
 theorem reachable4_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
     (s : engine.Ip B Q S F H) (src dst : U32) :
@@ -75,7 +81,7 @@ theorem reachable4_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B
       ok (IpSpec.reachable4 (conf s.config Q S F H) (a4 src) (a4 dst)) := by
   unfold send.Ip.reachable4
   simp only [RoutesHost4.must_send_direct4_spec, connected4_spec s.config Q S F H,
-    bind_ok, IpSpec.reachable4, addr4_a4]
+    bind_ok, IpSpec.reachable4, linkLocal4_a4]
 
 /-- The engine's direct test is the spec's, for a source and destination of
 one family (every send's). -/
@@ -88,7 +94,7 @@ theorem direct_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Dra
     unfold send.Ip.direct
     simp only [RoutesHost4.must_send_direct4_spec, multicast4_spec,
       connected4_spec s.config Q S F H, bind_ok, IpSpec.direct, isV6,
-      Bool.false_eq_true, ↓reduceIte, IpSpec.direct4, addr, limited4_a4, addr4_a4]
+      Bool.false_eq_true, ↓reduceIte, IpSpec.direct4, addr, limited4_a4, linkLocal4_a4]
   · rename_i x d
     unfold send.Ip.direct
     simp only [multicast6_spec, on_link_to6_spec s.config Q S F H, bind_ok, IpSpec.direct, isV6,

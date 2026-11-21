@@ -509,6 +509,29 @@ def chachaPolyExampleCiphertext : Bytes :=
 #guard !ed25519Verify true ed25519Test2Pub [] ed25519Test1Sig
 #guard !ed25519Verify true (leBytes 32 p25519) [] ed25519Test1Sig
 
+/-! ## Ed448 (RFC 8032 7.4) -/
+
+-- The base point is on edwards448 (x^2 + y^2 = 1 + d x^2 y^2) and has order L.
+#guard (ed448Bx * ed448Bx + ed448By * ed448By) % p448 ==
+  (1 + ed448D * (ed448Bx * ed448Bx % p448) % p448 * (ed448By * ed448By % p448)) % p448
+#guard ed448Eq (ed448Mul 448 ed448L ed448Base) ed448Zero
+-- -----Blank and -----1 octet: public keys, signatures, verification.
+#guard ed448PublicKey ed448TestBlankPriv == ed448TestBlankPub
+#guard ed448Sign ed448TestBlankPriv [] == ed448TestBlankSig
+#guard ed448PublicKey ed448Test1Priv == ed448Test1Pub
+#guard ed448Sign ed448Test1Priv ed448Test1Msg == ed448Test1Sig
+#guard [true, false].all fun c =>
+  ed448Verify c ed448TestBlankPub [] ed448TestBlankSig &&
+  ed448Verify c ed448Test1Pub ed448Test1Msg ed448Test1Sig
+-- RFC 8032 5.2.7: a changed message, a signature under another key, S + L,
+-- and a public key that does not decode (y = p) are refused.
+#guard [true, false].all fun c =>
+  !ed448Verify c ed448Test1Pub (hex "04") ed448Test1Sig &&
+  !ed448Verify c ed448TestBlankPub ed448Test1Msg ed448Test1Sig &&
+  !ed448Verify c ed448Test1Pub ed448Test1Msg
+    (ed448Test1Sig.take 57 ++ leBytes 57 (leNat (ed448Test1Sig.drop 57) + ed448L)) &&
+  !ed448Verify c (leBytes 57 p448) ed448Test1Msg ed448Test1Sig
+
 /-! ## ECDH on the NIST curves (RFC 5903 8) -/
 
 -- RFC 5903 8.1: secp256r1.

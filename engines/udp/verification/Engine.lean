@@ -1254,8 +1254,11 @@ theorem is_source_quench_spec (bytes : B → List UdpSpec.Octet) (e : IcmpError 
   · rfl
   · by_cases hk : e.kind = 4#u8
     · simp [hk, octet]
+      rfl
     · have hv : e.kind.val ≠ 4 := fun h' => hk (by scalar_tac)
-      simp [hk, octet, hv]
+      simp [hk, octet]
+      simp only [Udp.Host.sourceQuench, Bool.true_and, beq_eq_false_iff_ne, ne_eq]
+      exact fun h => hv (congrArg UInt8.toNat h)
 
 /-- An ICMP error from IP, taken while no endpoint's reports are full (the
 spec takes input from IP only then, `ipRoom`), as the spec's `receiveIcmp`:

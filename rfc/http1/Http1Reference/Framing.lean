@@ -138,7 +138,7 @@ def closeRequiredB (ch : Choices) (version : Version) (fields : List Field) : Bo
 
 theorem closeRequiredB_iff (ch : Choices) (version : Version) (fields : List Field) :
     closeRequiredB ch version fields = true ↔ closeRequired ch version fields := by
-  unfold closeRequiredB closeRequired
+  unfold closeRequiredB closeRequired framingForbidsReuse
   rw [← persistsB_iff]
   cases persistsB ch version fields <;> simp
 
