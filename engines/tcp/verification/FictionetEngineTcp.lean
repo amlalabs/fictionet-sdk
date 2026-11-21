@@ -95,6 +95,7 @@ public import FictionetEngineTcp.Groups.types_MPTCP
 public import FictionetEngineTcp.Groups.types_Mptcp_of_area_loop0_loop0
 public import FictionetEngineTcp.Groups.host_big_endian_loop
 public import FictionetEngineTcp.Groups.host_span_of
+public import FictionetEngineTcp.Groups.wire_Framed
 public import FictionetEngineTcp.Groups.wire_network_of
 public import FictionetEngineTcp.Groups.types_MAX_ROUTE
 public import FictionetEngineTcp.Groups.types_put_route_loop
