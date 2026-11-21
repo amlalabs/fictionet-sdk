@@ -28,3 +28,4 @@ package joseProto where
 @[default_target] lean_lib JoseIndexedHeader
 @[default_target] lean_lib JoseCodecRfc
 @[default_target] lean_lib JoseFieldsRfc
+@[default_target] lean_lib JoseJwkRfc
