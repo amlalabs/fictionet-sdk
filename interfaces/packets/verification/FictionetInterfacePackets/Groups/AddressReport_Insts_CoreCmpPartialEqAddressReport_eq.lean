@@ -33,22 +33,25 @@ def AddressReport.Insts.CoreCmpPartialEqAddressReport.eq
       match other with
       | AddressReport.Assigned __arg1_0 =>
         lift (core.cmp.impls.PartialEqU128.eq __self_0 __arg1_0)
-      | AddressReport.Duplicate _ => fail panic
+      | AddressReport.Duplicate _ _ => fail panic
       | AddressReport.Deprecated _ => fail panic
       | AddressReport.Preferred _ => fail panic
       | AddressReport.Invalid _ => fail panic
-    | AddressReport.Duplicate __self_0 =>
+    | AddressReport.Duplicate __self_0 __self_1 =>
       match other with
       | AddressReport.Assigned _ => fail panic
-      | AddressReport.Duplicate __arg1_0 =>
-        lift (core.cmp.impls.PartialEqU128.eq __self_0 __arg1_0)
+      | AddressReport.Duplicate __arg1_0 __arg1_1 =>
+        let b ← lift (core.cmp.impls.PartialEqU128.eq __self_0 __arg1_0)
+        if b
+        then core.cmp.impls.PartialEqBool.eq __self_1 __arg1_1
+        else ok false
       | AddressReport.Deprecated _ => fail panic
       | AddressReport.Preferred _ => fail panic
       | AddressReport.Invalid _ => fail panic
     | AddressReport.Deprecated __self_0 =>
       match other with
       | AddressReport.Assigned _ => fail panic
-      | AddressReport.Duplicate _ => fail panic
+      | AddressReport.Duplicate _ _ => fail panic
       | AddressReport.Deprecated __arg1_0 =>
         lift (core.cmp.impls.PartialEqU128.eq __self_0 __arg1_0)
       | AddressReport.Preferred _ => fail panic
@@ -56,7 +59,7 @@ def AddressReport.Insts.CoreCmpPartialEqAddressReport.eq
     | AddressReport.Preferred __self_0 =>
       match other with
       | AddressReport.Assigned _ => fail panic
-      | AddressReport.Duplicate _ => fail panic
+      | AddressReport.Duplicate _ _ => fail panic
       | AddressReport.Deprecated _ => fail panic
       | AddressReport.Preferred __arg1_0 =>
         lift (core.cmp.impls.PartialEqU128.eq __self_0 __arg1_0)
@@ -64,7 +67,7 @@ def AddressReport.Insts.CoreCmpPartialEqAddressReport.eq
     | AddressReport.Invalid __self_0 =>
       match other with
       | AddressReport.Assigned _ => fail panic
-      | AddressReport.Duplicate _ => fail panic
+      | AddressReport.Duplicate _ _ => fail panic
       | AddressReport.Deprecated _ => fail panic
       | AddressReport.Preferred _ => fail panic
       | AddressReport.Invalid __arg1_0 =>

@@ -18,6 +18,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::types::{impl core::cmp::PartialEq<fictionet_engine_tcp::types::SackBlock> for fictionet_engine_tcp::types::SackBlock}::eq]:
     Source: 'engines/tcp/src/types.rs'
@@ -31,11 +34,9 @@ def types.SackBlock.Insts.CoreCmpPartialEqSackBlock.eq
 /-- Trait implementation: [fictionet_engine_tcp::types::{impl core::cmp::PartialEq<fictionet_engine_tcp::types::SackBlock> for fictionet_engine_tcp::types::SackBlock}]
     Source: 'engines/tcp/src/types.rs' -/
 @[reducible]
-impl_def types.SackBlock.Insts.CoreCmpPartialEqSackBlock : core.cmp.PartialEq
+def types.SackBlock.Insts.CoreCmpPartialEqSackBlock : core.cmp.PartialEq
   types.SackBlock types.SackBlock := {
   eq := types.SackBlock.Insts.CoreCmpPartialEqSackBlock.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    types.SackBlock.Insts.CoreCmpPartialEqSackBlock
 }
 
 end fictionet_engine_tcp

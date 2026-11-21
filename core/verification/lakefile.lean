@@ -61,6 +61,8 @@ package coreProofs where
 
 @[default_target] lean_lib Fork
 
+@[default_target] lean_lib Demux
+
 @[default_target] lean_lib Liveness
 
 @[default_target] lean_lib LivenessRefines

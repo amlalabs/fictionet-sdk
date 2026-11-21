@@ -17,12 +17,37 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::host::Path]
-    Source: 'engines/tcp/src/host/mod.rs' -/
+    Source: 'engines/tcp/src/host/mod.rs'
+    Visibility: public -/
 structure host.Path where
   ipv6 : Bool
   mms_r : Std.U64
   path_mtu : Std.U64
+
+/-- [fictionet_engine_tcp::host::{impl core::clone::Clone for fictionet_engine_tcp::host::Path}::clone]:
+    Source: 'engines/tcp/src/host/mod.rs'
+    Visibility: public -/
+def host.Path.Insts.CoreCloneClone.clone
+  (self : host.Path) : Result host.Path := do
+  ok self
+
+/-- Trait implementation: [fictionet_engine_tcp::host::{impl core::clone::Clone for fictionet_engine_tcp::host::Path}]
+    Source: 'engines/tcp/src/host/mod.rs' -/
+@[reducible]
+def host.Path.Insts.CoreCloneClone : core.clone.Clone host.Path := {
+  clone := host.Path.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_engine_tcp::host::{impl core::marker::Copy for fictionet_engine_tcp::host::Path}]
+    Source: 'engines/tcp/src/host/mod.rs' -/
+@[reducible]
+def host.Path.Insts.CoreMarkerCopy : core.marker.Copy host.Path := {
+  cloneInst := host.Path.Insts.CoreCloneClone
+}
 
 end fictionet_engine_tcp

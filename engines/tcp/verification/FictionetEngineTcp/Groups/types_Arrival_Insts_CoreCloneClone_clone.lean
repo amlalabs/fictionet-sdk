@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.types_Options_Insts_CoreCloneClone_clone
-public import FictionetEngineTcp.Groups.types_IcmpError_Insts_CoreCloneClone_clone
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -20,6 +19,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::types::{impl core::clone::Clone for fictionet_engine_tcp::types::Arrival<B>}::clone]:
     Source: 'engines/tcp/src/types.rs'
@@ -32,38 +34,6 @@ def types.Arrival.Insts.CoreCloneClone.clone
   let s ←
     types.Segment.Insts.CoreCloneClone.clone corecloneCloneInst self.segment
   ok { self with segment := s }
-
-/-- [fictionet_engine_tcp::types::{impl core::clone::Clone for fictionet_engine_tcp::types::Below<B>}::clone]:
-    Source: 'engines/tcp/src/types.rs'
-    Visibility: public -/
-def types.Below.Insts.CoreCloneClone.clone
-  {B : Type _} (corecloneCloneInst : core.clone.Clone B) (self : types.Below B)
-  :
-  Result (types.Below B)
-  := do
-  match self with
-  | types.Below.Segment __self_0 =>
-    let a ←
-      types.Arrival.Insts.CoreCloneClone.clone corecloneCloneInst __self_0
-    ok (types.Below.Segment a)
-  | types.Below.Icmp __self_0 =>
-    let ie ← types.IcmpError.Insts.CoreCloneClone.clone __self_0
-    ok (types.Below.Icmp ie)
-  | types.Below.PathMtu __self_0 =>
-    let i ← lift (core.clone.impls.CloneU32.clone __self_0)
-    ok (types.Below.PathMtu i)
-  | types.Below.ProbePath __self_0 =>
-    let i ← lift (core.clone.impls.CloneU32.clone __self_0)
-    ok (types.Below.ProbePath i)
-  | types.Below.IllegalOptions => ok types.Below.IllegalOptions
-
-/-- Trait implementation: [fictionet_engine_tcp::types::{impl core::clone::Clone for fictionet_engine_tcp::types::Below<B>}]
-    Source: 'engines/tcp/src/types.rs' -/
-@[reducible]
-def types.Below.Insts.CoreCloneClone {B : Type _} (corecloneCloneInst :
-  core.clone.Clone B) : core.clone.Clone (types.Below B) := {
-  clone := types.Below.Insts.CoreCloneClone.clone corecloneCloneInst
-}
 
 /-- Trait implementation: [fictionet_engine_tcp::types::{impl core::clone::Clone for fictionet_engine_tcp::types::Arrival<B>}]
     Source: 'engines/tcp/src/types.rs' -/

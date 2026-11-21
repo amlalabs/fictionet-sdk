@@ -18,6 +18,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::codec::Pair]
     Source: 'engines/tcp/src/codec.rs'
@@ -72,11 +75,9 @@ def codec.Pair.Insts.CoreCmpPartialEqPair.eq
 /-- Trait implementation: [fictionet_engine_tcp::codec::{impl core::cmp::PartialEq<fictionet_engine_tcp::codec::Pair> for fictionet_engine_tcp::codec::Pair}]
     Source: 'engines/tcp/src/codec.rs' -/
 @[reducible]
-impl_def codec.Pair.Insts.CoreCmpPartialEqPair : core.cmp.PartialEq codec.Pair
+def codec.Pair.Insts.CoreCmpPartialEqPair : core.cmp.PartialEq codec.Pair
   codec.Pair := {
   eq := codec.Pair.Insts.CoreCmpPartialEqPair.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    codec.Pair.Insts.CoreCmpPartialEqPair
 }
 
 /-- [fictionet_engine_tcp::codec::{impl core::cmp::Eq for fictionet_engine_tcp::codec::Pair}::assert_fields_are_eq]:

@@ -321,12 +321,24 @@ impl<V, const N: usize> Suitable<Option<Address>> for Endpoints<V, N> {
 }
 
 /// A source of at most one item: how a host hands one input to the machine
-/// that owns it. The item stays when the machine does not take it.
+/// that owns it. The item stays when the machine does not take it. It shows
+/// the item where it sits.
 pub struct One<T>(pub Option<T>);
 
 impl<T> crate::Source<T> for One<T> {
     fn next(&mut self) -> Option<T> {
         self.0.take()
+    }
+
+    fn front(&self) -> Option<&T> {
+        match &self.0 {
+            Some(item) => Some(item),
+            None => None,
+        }
+    }
+
+    fn discard(&mut self) {
+        self.0 = None;
     }
 }
 

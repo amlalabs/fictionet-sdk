@@ -6,39 +6,25 @@ public import FictionetProtoTcp.Groups.tcp_flags_RST
 public import FictionetEngineTcp.Groups.types_Payload_empty
 public import FictionetEngineTcp.Groups.control_wire
 public import FictionetEngineTcp.Groups.types_State
+public import FictionetEngineTcp.Groups.types_UserCall
+public import FictionetEngineTcp.Groups.types_CallError
+public import FictionetEngineTcp.Groups.types_Report
 public import FictionetEngineTcp.Groups.types_Services
-public import FictionetEngineTcp.Groups.types_Command
-public import FictionetEngineTcp.Groups.types_Error
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.rules_FX
-public import FictionetEngineTcp.Groups.TcpConnection_spent
-public import FictionetEngineTcp.Groups.rules_TcpConnection_before
 public import FictionetEngineTcp.Groups.types_Options_absent
 public import FictionetEngineTcp.Groups.rules_message
 public import FictionetEngineTcp.Groups.rules_TcpConnection_emit
 public import FictionetEngineTcp.Groups.rules_TcpConnection_flush
-public import FictionetEngineTcp.Groups.rules_TcpConnection_fail
-public import FictionetEngineTcp.Groups.types_Payload_normalize_bounds
-public import FictionetEngineTcp.Groups.TcpConnection_time_wait_event
-public import FictionetEngineTcp.Groups.rules_TcpConnection_reject
+public import FictionetEngineTcp.Groups.rules_TcpConnection_refuse
 public import FictionetEngineTcp.Groups.send_copy_in
-public import FictionetEngineTcp.Groups.rules_TcpConnection_recover
-public import FictionetEngineTcp.Groups.rules_TcpConnection_urgent_status
+public import FictionetEngineTcp.Groups.rules_TcpConnection_urgent_query
 public import FictionetEngineTcp.Groups.rules_TcpConnection_status
-public import FictionetEngineTcp.Groups.rules_TcpConnection_set_source_route
-public import FictionetEngineTcp.Groups.rules_TcpConnection_set_ttl
-public import FictionetEngineTcp.Groups.rules_TcpConnection_set_diffserv
-public import FictionetEngineTcp.Groups.rules_TcpConnection_set_reports
 public import FictionetEngineTcp.Groups.rules_TcpConnection_set_keep_alive
-public import FictionetEngineTcp.Groups.rules_TcpConnection_receive_window
 public import FictionetEngineTcp.Groups.rules_TcpConnection_set_user_timeout
 public import FictionetEngineTcp.Groups.rules_TcpConnection_retries_below
-public import FictionetEngineTcp.Groups.rules_TcpConnection_set_nagle
-public import FictionetEngineTcp.Groups.rules_TcpConnection_reject_request
-public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState
-public import FictionetEngineTcp.Groups.rules_TcpConnection_request
 public import FictionetEngineTcp.Groups.rules_TcpConnection_passive_open
-public import FictionetEngineTcp.Groups.rules_TcpConnection_active_open
+public import FictionetEngineTcp.Groups.rules_syn_state
 public import FictionetEngineTcp.Groups.receive_Window_fits
 public import FictionetEngineTcp.Groups.receive_Window_skip
 @[expose] public section
@@ -56,6 +42,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::abort]:
@@ -75,16 +64,11 @@ def rules.TcpConnection.abort
   := do
   match self.tcb.state with
   | types.State.Closed =>
-    rules.TcpConnection.fail coreconvertAsRefBSliceU8Inst
+    rules.TcpConnection.refuse coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
       coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
       coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
-      types.Error.Nonexistent
-  | types.State.Pending =>
-    rules.TcpConnection.reject coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
+      types.CallError.ConnectionDoesNotExist
   | types.State.Listen =>
     let self1 ←
       rules.TcpConnection.flush coreconvertAsRefBSliceU8Inst
@@ -92,17 +76,11 @@ def rules.TcpConnection.abort
         coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
         coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
         types.State.Closed
-    let self2 ←
-      rules.TcpConnection.fail coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self1
-        types.Error.Reset
-    rules.TcpConnection.tell coreconvertAsRefBSliceU8Inst
+    rules.TcpConnection.report coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
       coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self2
-      types.Notice.Reset
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self1
+      types.Report.Aborted
   | types.State.SynSent =>
     let self1 ←
       rules.TcpConnection.flush coreconvertAsRefBSliceU8Inst
@@ -110,17 +88,11 @@ def rules.TcpConnection.abort
         coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
         coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
         types.State.Closed
-    let self2 ←
-      rules.TcpConnection.fail coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self1
-        types.Error.Reset
-    rules.TcpConnection.tell coreconvertAsRefBSliceU8Inst
+    rules.TcpConnection.report coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
       coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self2
-      types.Notice.Reset
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self1
+      types.Report.Aborted
   | types.State.SynReceived =>
     let i ← control.wire self.tcb.snd_next
     let o ← types.Options.absent
@@ -139,17 +111,11 @@ def rules.TcpConnection.abort
         coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
         coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
         coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self1 rst
-    let self3 ←
-      rules.TcpConnection.fail coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self2
-        types.Error.Reset
-    rules.TcpConnection.tell coreconvertAsRefBSliceU8Inst
+    rules.TcpConnection.report coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
       coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self3
-      types.Notice.Reset
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self2
+      types.Report.Aborted
   | types.State.Established =>
     let i ← control.wire self.tcb.snd_next
     let o ← types.Options.absent
@@ -168,17 +134,11 @@ def rules.TcpConnection.abort
         coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
         coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
         coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self1 rst
-    let self3 ←
-      rules.TcpConnection.fail coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self2
-        types.Error.Reset
-    rules.TcpConnection.tell coreconvertAsRefBSliceU8Inst
+    rules.TcpConnection.report coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
       coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self3
-      types.Notice.Reset
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self2
+      types.Report.Aborted
   | types.State.FinWaitOne =>
     let i ← control.wire self.tcb.snd_next
     let o ← types.Options.absent
@@ -197,17 +157,11 @@ def rules.TcpConnection.abort
         coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
         coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
         coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self1 rst
-    let self3 ←
-      rules.TcpConnection.fail coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self2
-        types.Error.Reset
-    rules.TcpConnection.tell coreconvertAsRefBSliceU8Inst
+    rules.TcpConnection.report coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
       coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self3
-      types.Notice.Reset
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self2
+      types.Report.Aborted
   | types.State.FinWaitTwo =>
     let i ← control.wire self.tcb.snd_next
     let o ← types.Options.absent
@@ -226,17 +180,11 @@ def rules.TcpConnection.abort
         coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
         coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
         coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self1 rst
-    let self3 ←
-      rules.TcpConnection.fail coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self2
-        types.Error.Reset
-    rules.TcpConnection.tell coreconvertAsRefBSliceU8Inst
+    rules.TcpConnection.report coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
       coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self3
-      types.Notice.Reset
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self2
+      types.Report.Aborted
   | types.State.CloseWait =>
     let i ← control.wire self.tcb.snd_next
     let o ← types.Options.absent
@@ -255,17 +203,11 @@ def rules.TcpConnection.abort
         coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
         coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
         coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self1 rst
-    let self3 ←
-      rules.TcpConnection.fail coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self2
-        types.Error.Reset
-    rules.TcpConnection.tell coreconvertAsRefBSliceU8Inst
+    rules.TcpConnection.report coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
       coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self3
-      types.Notice.Reset
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self2
+      types.Report.Aborted
   | types.State.Closing =>
     let self1 ←
       rules.TcpConnection.flush coreconvertAsRefBSliceU8Inst
@@ -273,17 +215,11 @@ def rules.TcpConnection.abort
         coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
         coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
         types.State.Closed
-    let self2 ←
-      rules.TcpConnection.tell coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self1
-        types.Notice.Ok
-    rules.TcpConnection.tell coreconvertAsRefBSliceU8Inst
+    rules.TcpConnection.report coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
       coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self2
-      types.Notice.Closed
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self1
+      types.Report.ClosedNormally
   | types.State.LastAck =>
     let self1 ←
       rules.TcpConnection.flush coreconvertAsRefBSliceU8Inst
@@ -291,17 +227,11 @@ def rules.TcpConnection.abort
         coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
         coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
         types.State.Closed
-    let self2 ←
-      rules.TcpConnection.tell coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self1
-        types.Notice.Ok
-    rules.TcpConnection.tell coreconvertAsRefBSliceU8Inst
+    rules.TcpConnection.report coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
       coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self2
-      types.Notice.Closed
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self1
+      types.Report.ClosedNormally
   | types.State.TimeWait =>
     let self1 ←
       rules.TcpConnection.flush coreconvertAsRefBSliceU8Inst
@@ -309,17 +239,11 @@ def rules.TcpConnection.abort
         coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
         coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
         types.State.Closed
-    let self2 ←
-      rules.TcpConnection.tell coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self1
-        types.Notice.Ok
-    rules.TcpConnection.tell coreconvertAsRefBSliceU8Inst
+    rules.TcpConnection.report coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
       coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self2
-      types.Notice.Closed
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self1
+      types.Report.ClosedNormally
 
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::command_core]:
     Source: 'engines/tcp/src/rules.rs' -/
@@ -334,11 +258,12 @@ def rules.TcpConnection.command_core
   (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
   (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
   (self : TcpConnection B S R V SENT IPQ USERQ DEFER)
-  (command : types.Command B R) :
+  (command : types.UserCall B R) :
   Result (Bool × (TcpConnection B S R V SENT IPQ USERQ DEFER))
   := do
   match command with
-  | types.Command.ActiveOpen broadcast_remote receive send =>
+  | types.UserCall.OpenActive local_address remote_broadcast route receive send
+    =>
     let (b, self1) ←
       rules.TcpConnection.take_buffers coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
@@ -351,9 +276,9 @@ def rules.TcpConnection.command_core
         coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
         coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
         coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self1
-        broadcast_remote
+        local_address remote_broadcast route
     else ok (false, self1)
-  | types.Command.PassiveOpen receive send =>
+  | types.UserCall.OpenPassive local_address receive send =>
     let (b, self1) ←
       rules.TcpConnection.take_buffers coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
@@ -366,36 +291,9 @@ def rules.TcpConnection.command_core
         coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
         coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
         coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self1
+        local_address
     else ok (false, self1)
-  | types.Command.Request syn wait receive send =>
-    let p ←
-      types.Payload.normalize_bounds coreconvertAsRefBSliceU8Inst
-        syn.segment.payload
-    let (b, self1) ←
-      rules.TcpConnection.take_buffers coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
-        receive send
-    if b
-    then
-      rules.TcpConnection.request coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self1
-        { syn with segment := { syn.segment with payload := p } } wait
-    else ok (false, self1)
-  | types.Command.Accept =>
-    rules.TcpConnection.accept coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
-  | types.Command.Reject =>
-    rules.TcpConnection.reject_request coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
-  | types.Command.Write data urgent =>
+  | types.UserCall.Send data urgent push =>
     let data1 ←
       fictionet_core.byte_stream.octets.Octets.normalize_bounds
         coreconvertAsRefBSliceU8Inst data
@@ -404,131 +302,78 @@ def rules.TcpConnection.command_core
         coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
         coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
         coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self data1
-        urgent
+        urgent push
     ok (false, self1)
-  | types.Command.Close =>
-    let self1 ←
-      rules.TcpConnection.close coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
-    ok (false, self1)
-  | types.Command.Abort =>
-    let self1 ←
-      rules.TcpConnection.abort coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
-    ok (false, self1)
-  | types.Command.SetNagle on =>
-    rules.TcpConnection.set_nagle coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self on
-  | types.Command.SetThresholds r1 r2 =>
-    rules.TcpConnection.set_thresholds coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self r1 r2
-  | types.Command.SetSynTimeout duration =>
-    rules.TcpConnection.set_syn_timeout coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self duration
-  | types.Command.SetUserTimeout duration =>
-    rules.TcpConnection.set_user_timeout coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self duration
-  | types.Command.HoldWindow on =>
-    rules.TcpConnection.hold_window coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self on
-  | types.Command.SetKeepAlive on idle interval limit =>
-    rules.TcpConnection.set_keep_alive coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self on idle
-      interval limit
-  | types.Command.SetReports on =>
-    rules.TcpConnection.set_reports coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self on
-  | types.Command.SetDiffserv value =>
-    rules.TcpConnection.set_diffserv coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self value
-  | types.Command.SetTtl value =>
-    rules.TcpConnection.set_ttl coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self value
-  | types.Command.SetSourceRoute route =>
-    rules.TcpConnection.set_source_route coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self route
-  | types.Command.Status =>
-    rules.TcpConnection.status coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
-  | types.Command.UrgentStatus =>
-    rules.TcpConnection.urgent_status coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
-  | types.Command.Recover =>
-    rules.TcpConnection.recover coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
-  | types.Command.Consumed count =>
+  | types.UserCall.Receive count =>
     let self1 ←
       rules.TcpConnection.consume coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
         coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
         coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self count
     ok (false, self1)
-
-/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::command_event]:
-    Source: 'engines/tcp/src/lib.rs' -/
-def TcpConnection.command_event
-  {B : Type _} {S : Type _} {R : Type _} {V : Type _} {SENT : Std.Usize} {IPQ :
-  Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (typesServicesInst : types.Services
-  S B) (coreconvertAsRefRSliceU8Inst : core.convert.AsRef R (Slice Std.U8))
-  (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
-  (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
-  (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
-  (self : TcpConnection B S R V SENT IPQ USERQ DEFER)
-  (command : types.Command B R) :
-  Result (TcpConnection B S R V SENT IPQ USERQ DEFER)
-  := do
-  let self1 ←
-    TcpConnection.time_wait_event coreconvertAsRefBSliceU8Inst
+  | types.UserCall.Close =>
+    let self1 ←
+      rules.TcpConnection.close coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
+    ok (false, self1)
+  | types.UserCall.Abort =>
+    let self1 ←
+      rules.TcpConnection.abort coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
+    ok (false, self1)
+  | types.UserCall.SetNagle on =>
+    ok (false, { self with tcb := { self.tcb with nagle := on } })
+  | types.UserCall.SetR2 r2 =>
+    ok (true, { self with tcb := { self.tcb with r2 } })
+  | types.UserCall.SetR2Syn r2 =>
+    rules.TcpConnection.set_r2_syn coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
       coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
-  let before ←
-    rules.TcpConnection.before coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self1
-  let (refresh, self2) ←
-    rules.TcpConnection.command_core coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self1 command
-  rules.TcpConnection.finalize coreconvertAsRefBSliceU8Inst
-    coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-    coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-    coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self2 before
-    refresh
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self r2
+  | types.UserCall.SetUserTimeout duration =>
+    let self1 ←
+      rules.TcpConnection.set_user_timeout coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
+        duration
+    ok (false, self1)
+  | types.UserCall.SetKeepAlive on idle =>
+    let self1 ←
+      rules.TcpConnection.set_keep_alive coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self on
+        idle
+    ok (false, self1)
+  | types.UserCall.SetReports on =>
+    ok (false,
+      {
+        self
+          with
+          tcb := { self.tcb with report_errors := on, report_delivery := on }
+      })
+  | types.UserCall.SetDiffserv value =>
+    ok (false, { self with tcb := { self.tcb with diffserv := value } })
+  | types.UserCall.SetTtl value =>
+    ok (false, { self with tcb := { self.tcb with ttl := value } })
+  | types.UserCall.Status =>
+    let self1 ←
+      rules.TcpConnection.status coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
+    ok (false, self1)
+  | types.UserCall.UrgentQuery =>
+    let self1 ←
+      rules.TcpConnection.urgent_query coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
+    ok (false, self1)
 
 end fictionet_engine_tcp

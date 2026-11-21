@@ -18,6 +18,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::types::{impl core::cmp::PartialEq<fictionet_engine_tcp::types::Route> for fictionet_engine_tcp::types::Route}::eq]:
     Source: 'engines/tcp/src/types.rs'
@@ -33,11 +36,9 @@ def types.Route.Insts.CoreCmpPartialEqRoute.eq
 /-- Trait implementation: [fictionet_engine_tcp::types::{impl core::cmp::PartialEq<fictionet_engine_tcp::types::Route> for fictionet_engine_tcp::types::Route}]
     Source: 'engines/tcp/src/types.rs' -/
 @[reducible]
-impl_def types.Route.Insts.CoreCmpPartialEqRoute : core.cmp.PartialEq
-  types.Route types.Route := {
+def types.Route.Insts.CoreCmpPartialEqRoute : core.cmp.PartialEq types.Route
+  types.Route := {
   eq := types.Route.Insts.CoreCmpPartialEqRoute.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    types.Route.Insts.CoreCmpPartialEqRoute
 }
 
 end fictionet_engine_tcp

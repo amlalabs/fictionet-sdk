@@ -18,6 +18,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::receive::{fictionet_engine_tcp::receive::Window<R, V>}::clear_held]: loop 0:
     Source: 'engines/tcp/src/receive.rs'
@@ -54,21 +57,23 @@ def receive.Window.clear_held
     ok { self with held := t, held_count := 0#u64, runs := 0#u64 }
   else ok self
 
-/-- [fictionet_engine_tcp::receive::{fictionet_engine_tcp::receive::Window<R, V>}::reset]:
+/-- [fictionet_engine_tcp::receive::{fictionet_engine_tcp::receive::Window<R, V>}::detach]:
     Source: 'engines/tcp/src/receive.rs'
     Visibility: public -/
-def receive.Window.reset
+def receive.Window.detach
   {R : Type _} {V : Type _} (coreconvertAsRefRSliceU8Inst : core.convert.AsRef
   R (Slice Std.U8)) (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice
   Std.U8)) (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice
   Std.U64)) (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice
-  Std.U64)) (self : receive.Window R V) (next : Std.U64) :
-  Result (receive.Window R V)
+  Std.U64)) (self : receive.Window R V) :
+  Result ((Option R) × (receive.Window R V))
   := do
   let self1 ←
     receive.Window.clear_held coreconvertAsRefRSliceU8Inst
       coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
       coreconvertAsMutVSliceU64Inst self
-  ok { self1 with start := next, ready := 0#u64 }
+  let (o, o1) := core.option.Option.take self1.bytes
+  ok (o,
+    { self1 with bytes := o1, size := 0#u64, words := 0#usize, ready := 0#u64 })
 
 end fictionet_engine_tcp

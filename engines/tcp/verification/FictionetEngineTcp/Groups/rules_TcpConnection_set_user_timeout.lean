@@ -4,11 +4,9 @@ public import Aeneas
 public import FictionetEngineTcp.Groups.control_FAR
 public import FictionetEngineTcp.Groups.control_APPLICATION
 public import FictionetEngineTcp.Groups.types_State
-public import FictionetEngineTcp.Groups.control_Tcb
+public import FictionetEngineTcp.Groups.types_Threshold
 public import FictionetEngineTcp.Groups.types_Services
-public import FictionetEngineTcp.Groups.types_Error
 public import FictionetEngineTcp.Groups.receive_Window
-public import FictionetEngineTcp.Groups.rules_FX
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -26,6 +24,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::set_user_timeout]:
     Source: 'engines/tcp/src/rules.rs' -/
@@ -39,25 +40,26 @@ def rules.TcpConnection.set_user_timeout
   (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
   (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
   (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
-  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) (duration : Std.U64) :
-  Result (Bool × (TcpConnection B S R V SENT IPQ USERQ DEFER))
+  (self : TcpConnection B S R V SENT IPQ USERQ DEFER)
+  (duration : Option Std.U64) :
+  Result (TcpConnection B S R V SENT IPQ USERQ DEFER)
   := do
-  let b ←
-    types.State.Insts.CoreCmpPartialEqState.eq self.tcb.state
-      types.State.TimeWait
-  let «at» ←
-    if b
-    then ok none
-    else do
-         let i ← control.later self.tcb.now duration
-         ok (some i)
-  let t ← control.Tcb.set_deadline self.tcb control.APPLICATION «at»
-  let self1 ←
-    rules.TcpConnection.tell coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
-      { self with tcb := t } types.Notice.Ok
-  ok (false, self1)
+  let (self1, «at») ←
+    match duration with
+    | none => ok (self, none)
+    | some d =>
+      do
+      let b ←
+        types.State.Insts.CoreCmpPartialEqState.eq self.tcb.state
+          types.State.TimeWait
+      let o ←
+        if b
+        then ok none
+        else do
+             let i ← control.later self.tcb.now d
+             ok (some i)
+      ok (self, o)
+  let t ← control.Tcb.set_deadline self1.tcb control.APPLICATION «at»
+  ok { self1 with tcb := t }
 
 end fictionet_engine_tcp
