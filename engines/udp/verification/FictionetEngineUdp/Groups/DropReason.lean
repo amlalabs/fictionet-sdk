@@ -43,21 +43,19 @@ inductive DropReason where
 | SourceQuench : DropReason
 | SourceWithdrawn : DropReason
 
-/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<M, Clause0_Ip, Clause0_Link, Clause0_Packet, Clause0_Rows, Clause0_Entries, Clause0_Reports, Clause0_Sends, Clause0_Index, Clause0_Packets>}::drop]:
+/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<M, Clause0_Ip, Clause0_Packet, Clause0_Rows, Clause0_Entries, Clause0_Reports, Clause0_Sends, Clause0_Index, Clause0_Packets>}::drop]:
     Source: 'engines/udp/src/lib.rs' -/
 def Udp.drop
-  {M : Type _} {Clause0_Ip : Type _} {Clause0_Link : Type _} {Clause0_Packet :
-  Type _} {Clause0_Rows : Type _} {Clause0_Entries : Type _} {Clause0_Reports :
-  Type _} {Clause0_Sends : Type _} {Clause0_Index : Type _} {Clause0_Packets :
-  Type _} (memoryMemoryInst : memory.Memory M Clause0_Ip Clause0_Link
-  Clause0_Packet Clause0_Rows Clause0_Entries Clause0_Reports Clause0_Sends
-  Clause0_Index Clause0_Packets)
-  (self : Udp M Clause0_Ip Clause0_Link Clause0_Packet Clause0_Rows
+  {M : Type _} {Clause0_Ip : Type _} {Clause0_Packet : Type _} {Clause0_Rows :
+  Type _} {Clause0_Entries : Type _} {Clause0_Reports : Type _} {Clause0_Sends
+  : Type _} {Clause0_Index : Type _} {Clause0_Packets : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Ip Clause0_Packet Clause0_Rows
   Clause0_Entries Clause0_Reports Clause0_Sends Clause0_Index Clause0_Packets)
+  (self : Udp M Clause0_Ip Clause0_Packet Clause0_Rows Clause0_Entries
+  Clause0_Reports Clause0_Sends Clause0_Index Clause0_Packets)
   (reason : DropReason) :
-  Result (Udp M Clause0_Ip Clause0_Link Clause0_Packet Clause0_Rows
-    Clause0_Entries Clause0_Reports Clause0_Sends Clause0_Index
-    Clause0_Packets)
+  Result (Udp M Clause0_Ip Clause0_Packet Clause0_Rows Clause0_Entries
+    Clause0_Reports Clause0_Sends Clause0_Index Clause0_Packets)
   := do
   let reason1 := read_discriminant reason
   let «at» ← lift (IScalar.hcast .Usize reason1)
@@ -66,23 +64,21 @@ def Udp.drop
   let a ← Array.update self.drops «at» i1
   ok { self with drops := a }
 
-/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<M, Clause0_Ip, Clause0_Link, Clause0_Packet, Clause0_Rows, Clause0_Entries, Clause0_Reports, Clause0_Sends, Clause0_Index, Clause0_Packets>}::report]:
+/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<M, Clause0_Ip, Clause0_Packet, Clause0_Rows, Clause0_Entries, Clause0_Reports, Clause0_Sends, Clause0_Index, Clause0_Packets>}::report]:
     Source: 'engines/udp/src/lib.rs' -/
 def Udp.report
-  {M : Type _} {Clause0_Ip : Type _} {Clause0_Link : Type _} {Clause0_Packet :
-  Type _} {Clause0_Rows : Type _} {Clause0_Entries : Type _} {Clause0_Reports :
-  Type _} {Clause0_Sends : Type _} {Clause0_Index : Type _} {Clause0_Packets :
-  Type _} (memoryMemoryInst : memory.Memory M Clause0_Ip Clause0_Link
-  Clause0_Packet Clause0_Rows Clause0_Entries Clause0_Reports Clause0_Sends
-  Clause0_Index Clause0_Packets)
-  (self : Udp M Clause0_Ip Clause0_Link Clause0_Packet Clause0_Rows
+  {M : Type _} {Clause0_Ip : Type _} {Clause0_Packet : Type _} {Clause0_Rows :
+  Type _} {Clause0_Entries : Type _} {Clause0_Reports : Type _} {Clause0_Sends
+  : Type _} {Clause0_Index : Type _} {Clause0_Packets : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Ip Clause0_Packet Clause0_Rows
   Clause0_Entries Clause0_Reports Clause0_Sends Clause0_Index Clause0_Packets)
+  (self : Udp M Clause0_Ip Clause0_Packet Clause0_Rows Clause0_Entries
+  Clause0_Reports Clause0_Sends Clause0_Index Clause0_Packets)
   («at» : fictionet_core.pool.Id)
   (e : fictionet_interface_datagrams.TransportError Clause0_Packet
   fictionet_interface_datagrams.IcmpMessage) :
-  Result (Udp M Clause0_Ip Clause0_Link Clause0_Packet Clause0_Rows
-    Clause0_Entries Clause0_Reports Clause0_Sends Clause0_Index
-    Clause0_Packets)
+  Result (Udp M Clause0_Ip Clause0_Packet Clause0_Rows Clause0_Entries
+    Clause0_Reports Clause0_Sends Clause0_Index Clause0_Packets)
   := do
   let (o, get_mut_back) ←
     memoryMemoryInst.fictionet_corepoolPoolSelf_RowsRowIdInst.get_mut 

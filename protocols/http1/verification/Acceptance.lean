@@ -60,6 +60,7 @@ open Http1Spec Http1Rfc
     exact ⟨Witness.room, len, out', h, trivial⟩)
   (mutant http1.encoder.chunk_size_line := fun out _ => ok (some 0#usize, out))
   (refutes := fun claim => Witness.last_refuted claim)
+  (pin := 13662619566032691373)
 
 #rfc_acceptance chunk_size_line_bytes_round_trip
   (witness := by
@@ -88,12 +89,14 @@ open Http1Spec Http1Rfc
     let r ← http1.start.request_line l c
     ok { r with valid := !r.valid })
   (refutes := fun claim => Witness.request_line_recv_refuted claim)
+  (pin := 13899541757982568549)
 
 #rfc_acceptance status_line_recv
   (witness := ⟨Witness.okLine, true, Witness.okLine_clean, strictChoices, by decide, by decide,
     trivial⟩)
   (mutant http1.start.status_line := fun _ _ => ok none)
   (refutes := fun claim => Witness.status_line_recv_refuted claim)
+  (pin := 3743444748856202156)
 
 #rfc_acceptance status_line_rfc
   (witness := ⟨Witness.okLine, true, Witness.okLine_clean, trivial⟩)

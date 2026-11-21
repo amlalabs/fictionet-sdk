@@ -69,7 +69,6 @@ def initial_tcb
       sack_cover := none,
       sack_new := false,
       ecn_active := false,
-      batch_pending := false,
       peer_fin := false,
       end_sent := false,
       close_queued := false,

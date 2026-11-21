@@ -25,7 +25,7 @@ namespace fictionet_engine_tcp
     Source: 'engines/tcp/src/host/mod.rs' -/
 def host.relisten_on
   (key : host.rows.Key) (origin : Option host.rows.Listening)
-  (state : types.State) :
+  (state : types.State) (parked : Bool) :
   Result (Option host.rows.Listening)
   := do
   let connection ←
@@ -45,7 +45,7 @@ def host.relisten_on
     | types.State.Closing => ok false
     | types.State.LastAck => ok false
     | types.State.TimeWait => ok false
-  if connection && b
+  if (connection && b) && (¬ parked)
   then ok origin
   else ok none
 

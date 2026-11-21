@@ -25,37 +25,34 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_udp
-/-- [fictionet_engine_udp::layer::{impl fictionet_core::Room<fictionet_core::stack::Down<fictionet_interface_datagrams_with_ports::ToUdp<fictionet_core::pool::Id, Clause0_Packet>>> for fictionet_engine_udp::Udp<M, Clause0_Ip, Clause0_Link, Clause0_Packet, Clause0_Rows, Clause0_Entries, Clause0_Reports, Clause0_Sends, Clause0_Index, Clause0_Packets>}::room]:
+/-- [fictionet_engine_udp::layer::{impl fictionet_core::Room<fictionet_core::stack::Down<fictionet_interface_datagrams_with_ports::ToUdp<fictionet_core::pool::Id, Clause0_Packet>>> for fictionet_engine_udp::Udp<M, Clause0_Ip, Clause0_Packet, Clause0_Rows, Clause0_Entries, Clause0_Reports, Clause0_Sends, Clause0_Index, Clause0_Packets>}::room]:
     Source: 'engines/udp/src/layer.rs'
     Visibility: public -/
 def Udp.Insts.Fictionet_coreRoomDownToUdpIdClause0_Packet.room
-  {M : Type _} {Clause0_Ip : Type _} {Clause0_Link : Type _} {Clause0_Packet :
-  Type _} {Clause0_Rows : Type _} {Clause0_Entries : Type _} {Clause0_Reports :
-  Type _} {Clause0_Sends : Type _} {Clause0_Index : Type _} {Clause0_Packets :
-  Type _} (memoryMemoryInst : memory.Memory M Clause0_Ip Clause0_Link
-  Clause0_Packet Clause0_Rows Clause0_Entries Clause0_Reports Clause0_Sends
-  Clause0_Index Clause0_Packets)
-  (self : Udp M Clause0_Ip Clause0_Link Clause0_Packet Clause0_Rows
+  {M : Type _} {Clause0_Ip : Type _} {Clause0_Packet : Type _} {Clause0_Rows :
+  Type _} {Clause0_Entries : Type _} {Clause0_Reports : Type _} {Clause0_Sends
+  : Type _} {Clause0_Index : Type _} {Clause0_Packets : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Ip Clause0_Packet Clause0_Rows
   Clause0_Entries Clause0_Reports Clause0_Sends Clause0_Index Clause0_Packets)
-  :
+  (self : Udp M Clause0_Ip Clause0_Packet Clause0_Rows Clause0_Entries
+  Clause0_Reports Clause0_Sends Clause0_Index Clause0_Packets) :
   Result Bool
   := do
   Udp.user_room memoryMemoryInst self
 
-/-- Trait implementation: [fictionet_engine_udp::layer::{impl fictionet_core::Room<fictionet_core::stack::Down<fictionet_interface_datagrams_with_ports::ToUdp<fictionet_core::pool::Id, Clause0_Packet>>> for fictionet_engine_udp::Udp<M, Clause0_Ip, Clause0_Link, Clause0_Packet, Clause0_Rows, Clause0_Entries, Clause0_Reports, Clause0_Sends, Clause0_Index, Clause0_Packets>}]
+/-- Trait implementation: [fictionet_engine_udp::layer::{impl fictionet_core::Room<fictionet_core::stack::Down<fictionet_interface_datagrams_with_ports::ToUdp<fictionet_core::pool::Id, Clause0_Packet>>> for fictionet_engine_udp::Udp<M, Clause0_Ip, Clause0_Packet, Clause0_Rows, Clause0_Entries, Clause0_Reports, Clause0_Sends, Clause0_Index, Clause0_Packets>}]
     Source: 'engines/udp/src/layer.rs' -/
 @[reducible]
 impl_def Udp.Insts.Fictionet_coreRoomDownToUdpIdClause0_Packet {M : Type _}
-  {Clause0_Ip : Type _} {Clause0_Link : Type _} {Clause0_Packet : Type _}
-  {Clause0_Rows : Type _} {Clause0_Entries : Type _} {Clause0_Reports : Type _}
-  {Clause0_Sends : Type _} {Clause0_Index : Type _} {Clause0_Packets : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Ip Clause0_Link Clause0_Packet
-  Clause0_Rows Clause0_Entries Clause0_Reports Clause0_Sends Clause0_Index
-  Clause0_Packets) : fictionet_core.Room (Udp M Clause0_Ip Clause0_Link
-  Clause0_Packet Clause0_Rows Clause0_Entries Clause0_Reports Clause0_Sends
-  Clause0_Index Clause0_Packets) (fictionet_core.stack.Down
-  (fictionet_interface_datagrams_with_ports.ToUdp fictionet_core.pool.Id
-  Clause0_Packet)) := {
+  {Clause0_Ip : Type _} {Clause0_Packet : Type _} {Clause0_Rows : Type _}
+  {Clause0_Entries : Type _} {Clause0_Reports : Type _} {Clause0_Sends :
+  Type _} {Clause0_Index : Type _} {Clause0_Packets : Type _} (memoryMemoryInst
+  : memory.Memory M Clause0_Ip Clause0_Packet Clause0_Rows Clause0_Entries
+  Clause0_Reports Clause0_Sends Clause0_Index Clause0_Packets) :
+  fictionet_core.Room (Udp M Clause0_Ip Clause0_Packet Clause0_Rows
+  Clause0_Entries Clause0_Reports Clause0_Sends Clause0_Index Clause0_Packets)
+  (fictionet_core.stack.Down (fictionet_interface_datagrams_with_ports.ToUdp
+  fictionet_core.pool.Id Clause0_Packet)) := {
   room := Udp.Insts.Fictionet_coreRoomDownToUdpIdClause0_Packet.room
     memoryMemoryInst
   room_for := fictionet_core.Room.room_for.default

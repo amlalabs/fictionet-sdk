@@ -6,9 +6,11 @@ public import FictionetEngineTcp.Groups.control_max64
 public import FictionetEngineTcp.Groups.control_sub0
 public import FictionetEngineTcp.Groups.control_Choice
 public import FictionetEngineTcp.Groups.control_no_raise_in_avoidance
-public import FictionetEngineTcp.Groups.types_Payload
+public import FictionetEngineTcp.Groups.send_Sent
+public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.Hold
-public import FictionetEngineTcp.Groups.rules_TcpConnection_own_below
+public import FictionetEngineTcp.Groups.rules_TcpConnection_set_congestion
+public import FictionetEngineTcp.Groups.send_ring_index
 public import FictionetEngineTcp.Groups.send_Scoreboard_covers
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -27,18 +29,15 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::acked_text]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::acked_text]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.acked_text
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
-  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-  Clause0_Deferred)
+  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
+  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
-  (ack : Std.U64) :
+  Clause0_Bitmap Clause0_Sent Clause0_User) (ack : Std.U64) :
   Result Std.U64
   := do
   let top ←
@@ -49,20 +48,18 @@ def rules.TcpConnection.acked_text
   let i1 ← control.max64 self.tcb.snd_una i
   control.sub0 top i1
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::ack_advance]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::ack_advance]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.ack_advance
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
-  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-  Clause0_Deferred)
+  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
+  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
-  (p : types.Segment Clause0_Packet) (ack : Std.U64) (duplicate : Bool) :
+  Clause0_Bitmap Clause0_Sent Clause0_User) (p : types.Segment Clause0_Packet)
+  (ack : Std.U64) (duplicate : Bool) :
   Result (TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-    Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
+    Clause0_Bitmap Clause0_Sent Clause0_User)
   := do
   let (self1, fresh) ←
     if self.tcb.sack_enabled
@@ -82,7 +79,7 @@ def rules.TcpConnection.ack_advance
     let self2 ←
       rules.TcpConnection.take_ack memoryMemoryInst self1 p self.tcb.snd_una
         ack
-    ok { self2 with tcb := { self2.tcb with congestion := c } }
+    rules.TcpConnection.set_congestion memoryMemoryInst self2 c
   else
     if duplicate
     then
@@ -91,7 +88,7 @@ def rules.TcpConnection.ack_advance
         control.duplicate_ack self1.tcb.congestion self1.choice i
           ((self1.tcb.sack_new && fresh) || ((¬ self1.tcb.sack_reported) &&
           (¬ self1.tcb.sack_peer)))
-      ok { self1 with tcb := { self1.tcb with congestion := c } }
+      rules.TcpConnection.set_congestion memoryMemoryInst self1 c
     else ok self1
 
 end fictionet_engine_tcp

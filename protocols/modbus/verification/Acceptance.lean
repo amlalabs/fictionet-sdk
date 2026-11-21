@@ -22,6 +22,7 @@ open fictionet_proto_modbus ModbusRfcCheck
     have := congrArg (fun f : Modbus.Frame => match f with | .needMore => true | _ => false) hv
     revert this
     decide)
+  (pin := 15348650043713158753)
 
 #rfc_acceptance ModbusRfc.encode_adu_rfc
   (witness := ⟨0#u16, 0#u16, 0#u8, sl [], trivial⟩)
@@ -32,6 +33,7 @@ open fictionet_proto_modbus ModbusRfcCheck
     rw [Result.ok.injEq] at ho
     subst ho
     exact absurd (by unfold Modbus.Adu.WellFormed; decide) hm)
+  (pin := 9791355535348830471)
 
 #rfc_acceptance ModbusRfc.encode_exception_rfc
   (witness := ⟨0#u8, 0#u8, trivial⟩)
@@ -42,6 +44,7 @@ open fictionet_proto_modbus ModbusRfcCheck
     rw [Result.ok.injEq] at ho
     subst ho
     exact absurd hm (by decide))
+  (pin := 2128477224092434735)
 
 #rfc_acceptance ModbusRfc.encode_exception_complete_rfc
   (witness := ⟨0#u8, 0#u8, trivial⟩)
@@ -50,6 +53,7 @@ open fictionet_proto_modbus ModbusRfcCheck
     intro h
     obtain ⟨e, he, -⟩ := h 3#u8 2#u8
     simp at he)
+  (pin := 9698713958998559713)
 
 #rfc_acceptance ModbusRfc.read_request_rfc
   (witness := ⟨.Coils, sl [], trivial⟩)
@@ -60,6 +64,7 @@ open fictionet_proto_modbus ModbusRfcCheck
     rw [Result.ok.injEq] at hr
     subst hr
     exact not_error_of_ok hv (by decide))
+  (pin := 17333134771866244233)
 
 #rfc_acceptance ModbusRfc.read_single_write_rfc
   (witness := ⟨.Register, sl [], trivial⟩)
@@ -70,6 +75,7 @@ open fictionet_proto_modbus ModbusRfcCheck
     rw [Result.ok.injEq] at hr
     subst hr
     exact not_error_of_ok hv (by decide))
+  (pin := 15303437042170097292)
 
 #rfc_acceptance ModbusRfc.read_empty_request_rfc
   (witness := ⟨.ReadExceptionStatus, sl [], trivial⟩)
@@ -80,6 +86,7 @@ open fictionet_proto_modbus ModbusRfcCheck
     rw [Result.ok.injEq] at hr
     subst hr
     exact not_error_of_ok hv (by decide))
+  (pin := 2519195087088748576)
 
 #rfc_acceptance ModbusRfc.read_fifo_request_rfc
   (witness := ⟨sl [], trivial⟩)
@@ -90,6 +97,7 @@ open fictionet_proto_modbus ModbusRfcCheck
     rw [Result.ok.injEq] at hr
     subst hr
     exact not_error_of_ok hv (by decide))
+  (pin := 10788434893514415456)
 
 #rfc_acceptance ModbusRfc.read_mei_request_rfc
   (witness := ⟨sl [], trivial⟩)
@@ -100,6 +108,7 @@ open fictionet_proto_modbus ModbusRfcCheck
     rw [Result.ok.injEq] at hr
     subst hr
     exact not_error_of_ok hv (by decide))
+  (pin := 1440108266997793288)
 
 #rfc_acceptance ModbusRfc.read_diagnostic_request_rfc
   (witness := ⟨sl [], trivial⟩)
@@ -110,6 +119,7 @@ open fictionet_proto_modbus ModbusRfcCheck
     rw [Result.ok.injEq] at hr
     subst hr
     exact not_error_of_ok hv (by decide))
+  (pin := 9702715930878789347)
 
 #rfc_acceptance ModbusRfc.read_mask_write_rfc
   (witness := ⟨sl [], trivial⟩)
@@ -120,6 +130,7 @@ open fictionet_proto_modbus ModbusRfcCheck
     rw [Result.ok.injEq] at hr
     subst hr
     exact not_error_of_ok hv (by decide))
+  (pin := 6329678161163010453)
 
 #rfc_acceptance ModbusRfc.read_multiple_write_rfc
   (witness := ⟨.Registers, sl [], trivial⟩)
@@ -130,6 +141,7 @@ open fictionet_proto_modbus ModbusRfcCheck
     rw [Result.ok.injEq] at hr
     subst hr
     exact not_error_of_ok hv (by decide))
+  (pin := 14508937744941064433)
 
 #rfc_acceptance ModbusRfc.read_read_write_rfc
   (witness := ⟨sl [], trivial⟩)
@@ -141,6 +153,7 @@ open fictionet_proto_modbus ModbusRfcCheck
     rw [Result.ok.injEq] at hr
     subst hr
     exact not_error_of_ok hv (by decide))
+  (pin := 5047850841443269189)
 
 #rfc_acceptance ModbusRfc.read_file_request_rfc
   (witness := ⟨sl [], trivial⟩)
@@ -151,6 +164,7 @@ open fictionet_proto_modbus ModbusRfcCheck
     rw [Result.ok.injEq] at hr
     subst hr
     exact not_error_of_ok hv (by decide))
+  (pin := 5774542651479996142)
 
 #rfc_acceptance ModbusRfc.encode_read_rfc
   (witness := ⟨.Coils, ⟨be 0#u8 0#u8, be 0#u8 1#u8⟩, trivial⟩)
@@ -161,6 +175,7 @@ open fictionet_proto_modbus ModbusRfcCheck
     rw [Result.ok.injEq] at ho
     subst ho
     exact hm ⟨Modbus.encodeRequest (.readCoils 0 1), by rfl⟩)
+  (pin := 2931089041994152604)
 
 #rfc_acceptance ModbusRfc.encode_mask_write_rfc
   (witness := ⟨⟨be 0#u8 0#u8, be 0#u8 0#u8, be 0#u8 0#u8⟩, trivial⟩)
@@ -169,6 +184,7 @@ open fictionet_proto_modbus ModbusRfcCheck
     intro h
     obtain ⟨e, he, -⟩ := h ⟨be 0#u8 0#u8, be 0#u8 0#u8, be 0#u8 0#u8⟩
     simp at he)
+  (pin := 4721170374229376596)
 
 #rfc_acceptance ModbusRfc.read_response_rfc
   (witness := ⟨.Coils, ⟨be 0#u8 0#u8, be 0#u8 1#u8⟩, sl [], trivial⟩)
@@ -179,6 +195,7 @@ open fictionet_proto_modbus ModbusRfcCheck
     rw [Result.ok.injEq] at hr
     subst hr
     exact not_error_of_ok hv (by decide))
+  (pin := 6656783016783048814)
 
 /- `decodeRequest` is covered for the function codes the crate reads:
 1-8, 11, 12, 15-17, 20, 22-24 and 43; Write File Record (21) has no reader
