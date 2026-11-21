@@ -2,14 +2,14 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCore.Groups.pool_Packet
 public import FictionetInterfaceDatagrams.Groups.Delivery
 public import FictionetInterfaceDatagrams.Groups.Errored
+public import FictionetInterfaceDatagrams.Groups.IcmpHeard
 public import FictionetInterfaceDatagrams.Groups.Passed
 public import FictionetInterfaceDatagrams.Groups.Reply
 public import FictionetInterfaceDatagrams.Groups.Up
 public import FictionetInterfaceDatagrams.Groups.Upward
-public import FictionetEngineIcmp.Groups.Heard
+public import FictionetEngineIcmp.Groups.Memory
 public import FictionetEngineIcmp.Groups.Icmp
 public import FictionetEngineIcmp.Groups.Icmp_ready
 public import FictionetEngineIcmp.Groups.Icmp_sourced
@@ -31,33 +31,39 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_icmp
-/-- [fictionet_engine_icmp::{fictionet_engine_icmp::Icmp<B>}::take]:
+/-- [fictionet_engine_icmp::{fictionet_engine_icmp::Icmp<M, Clause0_Packet>}::take]:
     Source: 'engines/icmp/src/lib.rs' -/
 def Icmp.take
-  {B : Type _} (fictionet_corepoolPacketInst : fictionet_core.pool.Packet B)
-  (self : Icmp B)
+  {M : Type _} {Clause0_Packet : Type _} (MemoryInst : Memory M Clause0_Packet)
+  (self : Icmp M Clause0_Packet)
   (item : fictionet_interface_datagrams.Up
-  (fictionet_interface_datagrams.Delivery B fictionet_codec.parse.Span
-  (fictionet_interface_datagrams.Passed fictionet_codec.parse.Span))
-  (fictionet_interface_datagrams.Errored B fictionet_codec.parse.Span)) :
-  Result (Icmp B)
+  (fictionet_interface_datagrams.Delivery Clause0_Packet
+  fictionet_codec.parse.Span (fictionet_interface_datagrams.Passed
+  fictionet_codec.parse.Span)) (fictionet_interface_datagrams.Errored
+  Clause0_Packet fictionet_codec.parse.Span)) :
+  Result (Icmp M Clause0_Packet)
   := do
-  let b ← Icmp.ready fictionet_corepoolPacketInst self
+  let b ← Icmp.ready MemoryInst self
   if b
   then
     match item with
     | fictionet_interface_datagrams.Up.Upward u =>
       match u with
       | fictionet_interface_datagrams.Upward.Transport _ d =>
-        Icmp.message fictionet_corepoolPacketInst self d
+        Icmp.message MemoryInst self d
       | fictionet_interface_datagrams.Upward.Error _ e =>
-        ok { self with up := (some (Heard.Error e)) }
+        ok
+          {
+            self
+              with
+              up := (some (fictionet_interface_datagrams.IcmpHeard.Error e))
+          }
       | fictionet_interface_datagrams.Upward.None => ok self
     | fictionet_interface_datagrams.Up.Done _ _ => ok self
     | fictionet_interface_datagrams.Up.Answer _ r =>
       match r with
       | fictionet_interface_datagrams.Reply.SrcAddr local_address =>
-        Icmp.sourced fictionet_corepoolPacketInst self local_address
+        Icmp.sourced MemoryInst self local_address
       | fictionet_interface_datagrams.Reply.MaxSizes _ _ => ok self
       | fictionet_interface_datagrams.Reply.Advise _ _ _ _ => ok self
     | fictionet_interface_datagrams.Up.PathMtu _ _ => ok self

@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.net_header_Address
-public import FictionetCore.Groups.pool_Packet
 public import FictionetInterfaceDatagrams.Groups.IpSend
 public import FictionetInterfaceDatagrams.Groups.Options4
 public import FictionetInterfaceDatagrams.Groups.SendRefusal
@@ -36,20 +35,20 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_ip
-/-- [fictionet_engine_ip::paths::{fictionet_engine_ip::engine::Ip<P, M, Clause0_Packet, Clause1_Up, Clause1_Down, Clause1_Reassemblies, Clause1_Fragments, Clause1_Routes, Clause1_Paths, Clause1_Failed, Clause1_Ids, Clause1_Sent, Clause1_Buckets>}::blocks_probe]:
+/-- [fictionet_engine_ip::paths::{fictionet_engine_ip::engine::Ip<M, Clause0_Packet, Clause0_Packets, Clause0_Up, Clause0_Down, Clause0_Reassemblies, Clause0_Fragments, Clause0_Routes, Clause0_Paths, Clause0_Failed, Clause0_Ids, Clause0_Sent, Clause0_Buckets>}::blocks_probe]:
     Source: 'engines/ip/src/paths.rs' -/
 def paths.Ip.blocks_probe
-  {P : Type _} {M : Type _} {Clause0_Packet : Type _} {Clause1_Up : Type _}
-  {Clause1_Down : Type _} {Clause1_Reassemblies : Type _} {Clause1_Fragments :
-  Type _} {Clause1_Routes : Type _} {Clause1_Paths : Type _} {Clause1_Failed :
-  Type _} {Clause1_Ids : Type _} {Clause1_Sent : Type _} {Clause1_Buckets :
-  Type _} (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets P
-  Clause0_Packet) (engineMemoryInst : engine.Memory M Clause0_Packet Clause1_Up
-  Clause1_Down Clause1_Reassemblies Clause1_Fragments Clause1_Routes
-  Clause1_Paths Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets)
-  (self : engine.Ip P M Clause0_Packet Clause1_Up Clause1_Down
-  Clause1_Reassemblies Clause1_Fragments Clause1_Routes Clause1_Paths
-  Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets) (e : engine.PathMtu)
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _} {Clause0_Up
+  : Type _} {Clause0_Down : Type _} {Clause0_Reassemblies : Type _}
+  {Clause0_Fragments : Type _} {Clause0_Routes : Type _} {Clause0_Paths :
+  Type _} {Clause0_Failed : Type _} {Clause0_Ids : Type _} {Clause0_Sent :
+  Type _} {Clause0_Buckets : Type _} (engineMemoryInst : engine.Memory M
+  Clause0_Packet Clause0_Packets Clause0_Up Clause0_Down Clause0_Reassemblies
+  Clause0_Fragments Clause0_Routes Clause0_Paths Clause0_Failed Clause0_Ids
+  Clause0_Sent Clause0_Buckets)
+  (self : engine.Ip M Clause0_Packet Clause0_Packets Clause0_Up Clause0_Down
+  Clause0_Reassemblies Clause0_Fragments Clause0_Routes Clause0_Paths
+  Clause0_Failed Clause0_Ids Clause0_Sent Clause0_Buckets) (e : engine.PathMtu)
   (source : fictionet_core.net.header.Address)
   (destination : fictionet_core.net.header.Address) (tos : Std.U8)
   (cleared : Bool) :
@@ -92,21 +91,21 @@ def paths.Ip.blocks_probe
     ok ((error || probe) || increase)
   else ok false
 
-/-- [fictionet_engine_ip::paths::{fictionet_engine_ip::engine::Ip<P, M, Clause0_Packet, Clause1_Up, Clause1_Down, Clause1_Reassemblies, Clause1_Fragments, Clause1_Routes, Clause1_Paths, Clause1_Failed, Clause1_Ids, Clause1_Sent, Clause1_Buckets>}::blocked_in]: loop 0:
+/-- [fictionet_engine_ip::paths::{fictionet_engine_ip::engine::Ip<M, Clause0_Packet, Clause0_Packets, Clause0_Up, Clause0_Down, Clause0_Reassemblies, Clause0_Fragments, Clause0_Routes, Clause0_Paths, Clause0_Failed, Clause0_Ids, Clause0_Sent, Clause0_Buckets>}::blocked_in]: loop 0:
     Source: 'engines/ip/src/paths.rs' -/
 @[rust_loop]
 def paths.Ip.blocked_in_loop
-  {P : Type _} {M : Type _} {Clause0_Packet : Type _} {Clause1_Up : Type _}
-  {Clause1_Down : Type _} {Clause1_Reassemblies : Type _} {Clause1_Fragments :
-  Type _} {Clause1_Routes : Type _} {Clause1_Paths : Type _} {Clause1_Failed :
-  Type _} {Clause1_Ids : Type _} {Clause1_Sent : Type _} {Clause1_Buckets :
-  Type _} (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets P
-  Clause0_Packet) (engineMemoryInst : engine.Memory M Clause0_Packet Clause1_Up
-  Clause1_Down Clause1_Reassemblies Clause1_Fragments Clause1_Routes
-  Clause1_Paths Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets)
-  (self : engine.Ip P M Clause0_Packet Clause1_Up Clause1_Down
-  Clause1_Reassemblies Clause1_Fragments Clause1_Routes Clause1_Paths
-  Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets)
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _} {Clause0_Up
+  : Type _} {Clause0_Down : Type _} {Clause0_Reassemblies : Type _}
+  {Clause0_Fragments : Type _} {Clause0_Routes : Type _} {Clause0_Paths :
+  Type _} {Clause0_Failed : Type _} {Clause0_Ids : Type _} {Clause0_Sent :
+  Type _} {Clause0_Buckets : Type _} (engineMemoryInst : engine.Memory M
+  Clause0_Packet Clause0_Packets Clause0_Up Clause0_Down Clause0_Reassemblies
+  Clause0_Fragments Clause0_Routes Clause0_Paths Clause0_Failed Clause0_Ids
+  Clause0_Sent Clause0_Buckets)
+  (self : engine.Ip M Clause0_Packet Clause0_Packets Clause0_Up Clause0_Down
+  Clause0_Reassemblies Clause0_Fragments Clause0_Routes Clause0_Paths
+  Clause0_Failed Clause0_Ids Clause0_Sent Clause0_Buckets)
   (source : fictionet_core.net.header.Address)
   (destination : fictionet_core.net.header.Address) (tos : Std.U8)
   (cleared : Bool) (row : Std.Usize) :
@@ -126,12 +125,12 @@ def paths.Ip.blocked_in_loop
           engineMemoryInst.coreconvertAsRefSelf_PathsSliceRowPathMtuInst
           engineMemoryInst.coreconvertAsMutSelf_PathsSliceRowPathMtuInst
           self.paths row
-      paths.Ip.blocked_in_loop fictionet_corepoolPacketsInst engineMemoryInst
-        self source destination tos cleared row1
+      paths.Ip.blocked_in_loop engineMemoryInst self source destination tos
+        cleared row1
     | some e =>
       let b ←
-        paths.Ip.blocks_probe fictionet_corepoolPacketsInst engineMemoryInst
-          self e source destination tos cleared
+        paths.Ip.blocks_probe engineMemoryInst self e source destination tos
+          cleared
       if b
       then ok true
       else
@@ -140,48 +139,48 @@ def paths.Ip.blocked_in_loop
             engineMemoryInst.coreconvertAsRefSelf_PathsSliceRowPathMtuInst
             engineMemoryInst.coreconvertAsMutSelf_PathsSliceRowPathMtuInst
             self.paths row
-        paths.Ip.blocked_in_loop fictionet_corepoolPacketsInst engineMemoryInst
-          self source destination tos cleared row1
+        paths.Ip.blocked_in_loop engineMemoryInst self source destination tos
+          cleared row1
   else ok false
 partial_fixpoint
 
-/-- [fictionet_engine_ip::paths::{fictionet_engine_ip::engine::Ip<P, M, Clause0_Packet, Clause1_Up, Clause1_Down, Clause1_Reassemblies, Clause1_Fragments, Clause1_Routes, Clause1_Paths, Clause1_Failed, Clause1_Ids, Clause1_Sent, Clause1_Buckets>}::blocked_in]:
+/-- [fictionet_engine_ip::paths::{fictionet_engine_ip::engine::Ip<M, Clause0_Packet, Clause0_Packets, Clause0_Up, Clause0_Down, Clause0_Reassemblies, Clause0_Fragments, Clause0_Routes, Clause0_Paths, Clause0_Failed, Clause0_Ids, Clause0_Sent, Clause0_Buckets>}::blocked_in]:
     Source: 'engines/ip/src/paths.rs' -/
 @[reducible]
 def paths.Ip.blocked_in
-  {P : Type _} {M : Type _} {Clause0_Packet : Type _} {Clause1_Up : Type _}
-  {Clause1_Down : Type _} {Clause1_Reassemblies : Type _} {Clause1_Fragments :
-  Type _} {Clause1_Routes : Type _} {Clause1_Paths : Type _} {Clause1_Failed :
-  Type _} {Clause1_Ids : Type _} {Clause1_Sent : Type _} {Clause1_Buckets :
-  Type _} (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets P
-  Clause0_Packet) (engineMemoryInst : engine.Memory M Clause0_Packet Clause1_Up
-  Clause1_Down Clause1_Reassemblies Clause1_Fragments Clause1_Routes
-  Clause1_Paths Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets)
-  (self : engine.Ip P M Clause0_Packet Clause1_Up Clause1_Down
-  Clause1_Reassemblies Clause1_Fragments Clause1_Routes Clause1_Paths
-  Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets) (first : Std.Usize)
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _} {Clause0_Up
+  : Type _} {Clause0_Down : Type _} {Clause0_Reassemblies : Type _}
+  {Clause0_Fragments : Type _} {Clause0_Routes : Type _} {Clause0_Paths :
+  Type _} {Clause0_Failed : Type _} {Clause0_Ids : Type _} {Clause0_Sent :
+  Type _} {Clause0_Buckets : Type _} (engineMemoryInst : engine.Memory M
+  Clause0_Packet Clause0_Packets Clause0_Up Clause0_Down Clause0_Reassemblies
+  Clause0_Fragments Clause0_Routes Clause0_Paths Clause0_Failed Clause0_Ids
+  Clause0_Sent Clause0_Buckets)
+  (self : engine.Ip M Clause0_Packet Clause0_Packets Clause0_Up Clause0_Down
+  Clause0_Reassemblies Clause0_Fragments Clause0_Routes Clause0_Paths
+  Clause0_Failed Clause0_Ids Clause0_Sent Clause0_Buckets) (first : Std.Usize)
   (source : fictionet_core.net.header.Address)
   (destination : fictionet_core.net.header.Address) (tos : Std.U8)
   (cleared : Bool) :
   Result Bool
   := do
-  paths.Ip.blocked_in_loop fictionet_corepoolPacketsInst engineMemoryInst self
-    source destination tos cleared first
+  paths.Ip.blocked_in_loop engineMemoryInst self source destination tos cleared
+    first
 
-/-- [fictionet_engine_ip::paths::{fictionet_engine_ip::engine::Ip<P, M, Clause0_Packet, Clause1_Up, Clause1_Down, Clause1_Reassemblies, Clause1_Fragments, Clause1_Routes, Clause1_Paths, Clause1_Failed, Clause1_Ids, Clause1_Sent, Clause1_Buckets>}::probe_allowed]:
+/-- [fictionet_engine_ip::paths::{fictionet_engine_ip::engine::Ip<M, Clause0_Packet, Clause0_Packets, Clause0_Up, Clause0_Down, Clause0_Reassemblies, Clause0_Fragments, Clause0_Routes, Clause0_Paths, Clause0_Failed, Clause0_Ids, Clause0_Sent, Clause0_Buckets>}::probe_allowed]:
     Source: 'engines/ip/src/paths.rs' -/
 def paths.Ip.probe_allowed
-  {P : Type _} {M : Type _} {Clause0_Packet : Type _} {Clause1_Up : Type _}
-  {Clause1_Down : Type _} {Clause1_Reassemblies : Type _} {Clause1_Fragments :
-  Type _} {Clause1_Routes : Type _} {Clause1_Paths : Type _} {Clause1_Failed :
-  Type _} {Clause1_Ids : Type _} {Clause1_Sent : Type _} {Clause1_Buckets :
-  Type _} (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets P
-  Clause0_Packet) (engineMemoryInst : engine.Memory M Clause0_Packet Clause1_Up
-  Clause1_Down Clause1_Reassemblies Clause1_Fragments Clause1_Routes
-  Clause1_Paths Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets)
-  (self : engine.Ip P M Clause0_Packet Clause1_Up Clause1_Down
-  Clause1_Reassemblies Clause1_Fragments Clause1_Routes Clause1_Paths
-  Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets)
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _} {Clause0_Up
+  : Type _} {Clause0_Down : Type _} {Clause0_Reassemblies : Type _}
+  {Clause0_Fragments : Type _} {Clause0_Routes : Type _} {Clause0_Paths :
+  Type _} {Clause0_Failed : Type _} {Clause0_Ids : Type _} {Clause0_Sent :
+  Type _} {Clause0_Buckets : Type _} (engineMemoryInst : engine.Memory M
+  Clause0_Packet Clause0_Packets Clause0_Up Clause0_Down Clause0_Reassemblies
+  Clause0_Fragments Clause0_Routes Clause0_Paths Clause0_Failed Clause0_Ids
+  Clause0_Sent Clause0_Buckets)
+  (self : engine.Ip M Clause0_Packet Clause0_Packets Clause0_Up Clause0_Down
+  Clause0_Reassemblies Clause0_Fragments Clause0_Routes Clause0_Paths
+  Clause0_Failed Clause0_Ids Clause0_Sent Clause0_Buckets)
   (source : fictionet_core.net.header.Address)
   (destination : fictionet_core.net.header.Address) (tos : Std.U8)
   (cleared : Bool) :
@@ -196,9 +195,7 @@ def paths.Ip.probe_allowed
   then
     if b
     then
-      let i ←
-        paths.Ip.path_row fictionet_corepoolPacketsInst engineMemoryInst self
-          source destination tos
+      let i ← paths.Ip.path_row engineMemoryInst self source destination tos
       let o ←
         table.Table.copied
           engineMemoryInst.coreconvertAsRefSelf_PathsSliceRowPathMtuInst
@@ -208,33 +205,33 @@ def paths.Ip.probe_allowed
       | none => ok true
       | some e =>
         let b1 ←
-          paths.Ip.blocks_probe fictionet_corepoolPacketsInst engineMemoryInst
-            self e source destination tos cleared
+          paths.Ip.blocks_probe engineMemoryInst self e source destination tos
+            cleared
         ok (¬ b1)
     else
       let b1 ←
-        paths.Ip.blocked_in fictionet_corepoolPacketsInst engineMemoryInst self
-          self.path_chain.head source destination tos cleared
+        paths.Ip.blocked_in engineMemoryInst self self.path_chain.head source
+          destination tos cleared
       let b2 ←
-        paths.Ip.blocked_in fictionet_corepoolPacketsInst engineMemoryInst self
-          self.still_chain.head source destination tos cleared
+        paths.Ip.blocked_in engineMemoryInst self self.still_chain.head source
+          destination tos cleared
       ok ((¬ b1) && (¬ b2))
   else ok false
 
-/-- [fictionet_engine_ip::send::{fictionet_engine_ip::engine::Ip<P, M, Clause0_Packet, Clause1_Up, Clause1_Down, Clause1_Reassemblies, Clause1_Fragments, Clause1_Routes, Clause1_Paths, Clause1_Failed, Clause1_Ids, Clause1_Sent, Clause1_Buckets>}::probe_sendable]:
+/-- [fictionet_engine_ip::send::{fictionet_engine_ip::engine::Ip<M, Clause0_Packet, Clause0_Packets, Clause0_Up, Clause0_Down, Clause0_Reassemblies, Clause0_Fragments, Clause0_Routes, Clause0_Paths, Clause0_Failed, Clause0_Ids, Clause0_Sent, Clause0_Buckets>}::probe_sendable]:
     Source: 'engines/ip/src/send.rs' -/
 def send.Ip.probe_sendable
-  {P : Type _} {M : Type _} {Clause0_Packet : Type _} {Clause1_Up : Type _}
-  {Clause1_Down : Type _} {Clause1_Reassemblies : Type _} {Clause1_Fragments :
-  Type _} {Clause1_Routes : Type _} {Clause1_Paths : Type _} {Clause1_Failed :
-  Type _} {Clause1_Ids : Type _} {Clause1_Sent : Type _} {Clause1_Buckets :
-  Type _} (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets P
-  Clause0_Packet) (engineMemoryInst : engine.Memory M Clause0_Packet Clause1_Up
-  Clause1_Down Clause1_Reassemblies Clause1_Fragments Clause1_Routes
-  Clause1_Paths Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets)
-  (self : engine.Ip P M Clause0_Packet Clause1_Up Clause1_Down
-  Clause1_Reassemblies Clause1_Fragments Clause1_Routes Clause1_Paths
-  Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets)
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _} {Clause0_Up
+  : Type _} {Clause0_Down : Type _} {Clause0_Reassemblies : Type _}
+  {Clause0_Fragments : Type _} {Clause0_Routes : Type _} {Clause0_Paths :
+  Type _} {Clause0_Failed : Type _} {Clause0_Ids : Type _} {Clause0_Sent :
+  Type _} {Clause0_Buckets : Type _} (engineMemoryInst : engine.Memory M
+  Clause0_Packet Clause0_Packets Clause0_Up Clause0_Down Clause0_Reassemblies
+  Clause0_Fragments Clause0_Routes Clause0_Paths Clause0_Failed Clause0_Ids
+  Clause0_Sent Clause0_Buckets)
+  (self : engine.Ip M Clause0_Packet Clause0_Packets Clause0_Up Clause0_Down
+  Clause0_Reassemblies Clause0_Fragments Clause0_Routes Clause0_Paths
+  Clause0_Failed Clause0_Ids Clause0_Sent Clause0_Buckets)
   (r : fictionet_interface_datagrams.IpSend Clause0_Packet
   fictionet_interface_datagrams.Options4) (mtu : Std.U32) :
   Result (core.result.Result Unit fictionet_interface_datagrams.SendRefusal)
@@ -249,8 +246,7 @@ def send.Ip.probe_sendable
       fictionet_interface_datagrams.SendRefusal.TooLarge)
   else
     let o ←
-      paths.Ip.known_mtu fictionet_corepoolPacketsInst engineMemoryInst self
-        r.source r.destination r.tos
+      paths.Ip.known_mtu engineMemoryInst self r.source r.destination r.tos
     let estimate ← match o with
                      | none => ok first
                      | some e => ok e
@@ -260,13 +256,13 @@ def send.Ip.probe_sendable
         fictionet_interface_datagrams.SendRefusal.Arguments)
     else
       let b ←
-        paths.Ip.probe_allowed fictionet_corepoolPacketsInst engineMemoryInst
-          self r.source r.destination r.tos false
+        paths.Ip.probe_allowed engineMemoryInst self r.source r.destination
+          r.tos false
       if b
       then
         let size ← lift (UScalar.cast .U64 mtu)
         let s ←
-          fictionet_corepoolPacketsInst.PacketInst.coreconvertAsRefSelfSliceU8Inst.as_ref
+          engineMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst.as_ref
             r.payload
         let i := Slice.len s
         let payload ← lift (UScalar.cast .U64 i)
@@ -290,9 +286,7 @@ def send.Ip.probe_sendable
                 then
                   ok (core.result.Result.Err
                     fictionet_interface_datagrams.SendRefusal.Arguments)
-                else
-                  send.Ip.sendable4 fictionet_corepoolPacketsInst
-                    engineMemoryInst self r s1 d size
+                else send.Ip.sendable4 engineMemoryInst self r s1 d size
             else
               ok (core.result.Result.Err
                 fictionet_interface_datagrams.SendRefusal.Arguments)
@@ -312,16 +306,14 @@ def send.Ip.probe_sendable
             else
               let i1 ←
                 send6.send_payload_length6
-                  fictionet_corepoolPacketsInst.PacketInst.coreconvertAsRefSelfSliceU8Inst
+                  engineMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
                   r
               let i2 ← size - 40#u64
               if i1 != i2
               then
                 ok (core.result.Result.Err
                   fictionet_interface_datagrams.SendRefusal.Arguments)
-              else
-                send.Ip.sendable6 fictionet_corepoolPacketsInst
-                  engineMemoryInst self r s1 d size
+              else send.Ip.sendable6 engineMemoryInst self r s1 d size
       else
         ok (core.result.Result.Err
           fictionet_interface_datagrams.SendRefusal.Arguments)

@@ -3,12 +3,12 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCore.Groups.net_header_Address
-public import FictionetCore.Groups.pool_Packet
 public import FictionetInterfaceDatagrams.Groups.Delivery
 public import FictionetInterfaceDatagrams.Groups.Passed
 public import FictionetInterfaceDatagrams.Groups.Query
 public import FictionetInterfaceDatagrams.Groups.Request
 public import FictionetEngineIcmp.Groups.Config_impl_anycast6_loop
+public import FictionetEngineIcmp.Groups.Memory
 public import FictionetEngineIcmp.Groups.Icmp
 public import FictionetEngineIcmp.Groups.Icmp_answer6
 @[expose] public section
@@ -28,15 +28,15 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_icmp
-/-- [fictionet_engine_icmp::{fictionet_engine_icmp::Icmp<B>}::echo6]:
+/-- [fictionet_engine_icmp::{fictionet_engine_icmp::Icmp<M, Clause0_Packet>}::echo6]:
     Source: 'engines/icmp/src/lib.rs' -/
 def Icmp.echo6
-  {B : Type _} (fictionet_corepoolPacketInst : fictionet_core.pool.Packet B)
-  (self : Icmp B)
-  (d : fictionet_interface_datagrams.Delivery B fictionet_codec.parse.Span
-  (fictionet_interface_datagrams.Passed fictionet_codec.parse.Span))
-  (sender : Std.U128) («to» : Std.U128) :
-  Result (Icmp B)
+  {M : Type _} {Clause0_Packet : Type _} (MemoryInst : Memory M Clause0_Packet)
+  (self : Icmp M Clause0_Packet)
+  (d : fictionet_interface_datagrams.Delivery Clause0_Packet
+  fictionet_codec.parse.Span (fictionet_interface_datagrams.Passed
+  fictionet_codec.parse.Span)) (sender : Std.U128) («to» : Std.U128) :
+  Result (Icmp M Clause0_Packet)
   := do
   if (sender = 0#u128) || (sender = 1#u128)
   then ok self
@@ -62,6 +62,6 @@ def Icmp.echo6
                   0#u8))),
               pending := (some d)
           }
-    else Icmp.answer6 fictionet_corepoolPacketInst self d sender «to»
+    else Icmp.answer6 MemoryInst self d sender «to»
 
 end fictionet_engine_icmp

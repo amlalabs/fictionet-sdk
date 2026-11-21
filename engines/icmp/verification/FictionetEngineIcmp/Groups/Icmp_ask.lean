@@ -2,10 +2,10 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.net_header_Address
-public import FictionetCore.Groups.pool_Packet
+public import FictionetInterfaceDatagrams.Groups.IcmpAsk
 public import FictionetInterfaceDatagrams.Groups.Options4_NONE
 public import FictionetInterfaceDatagrams.Groups.Request
-public import FictionetEngineIcmp.Groups.Ask
+public import FictionetEngineIcmp.Groups.Memory
 public import FictionetEngineIcmp.Groups.Icmp
 public import FictionetEngineIcmp.Groups.sign
 public import FictionetEngineIcmp.Groups.put32
@@ -26,16 +26,18 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_icmp
-/-- [fictionet_engine_icmp::{fictionet_engine_icmp::Icmp<B>}::ask]:
+/-- [fictionet_engine_icmp::{fictionet_engine_icmp::Icmp<M, Clause0_Packet>}::ask]:
     Source: 'engines/icmp/src/lib.rs' -/
 def Icmp.ask
-  {B : Type _} (fictionet_corepoolPacketInst : fictionet_core.pool.Packet B)
-  (self : Icmp B) (ask : Ask B) :
-  Result (Icmp B)
+  {M : Type _} {Clause0_Packet : Type _} (MemoryInst : Memory M Clause0_Packet)
+  (self : Icmp M Clause0_Packet)
+  (ask : fictionet_interface_datagrams.IcmpAsk Clause0_Packet) :
+  Result (Icmp M Clause0_Packet)
   := do
   let ⟨ source, destination, identifier, sequence, packet ⟩ := ask
   let (m, as_mut_back) ←
-    fictionet_corepoolPacketInst.coreconvertAsMutSelfSliceU8Inst.as_mut packet
+    MemoryInst.fictionet_corepoolPacketInst.coreconvertAsMutSelfSliceU8Inst.as_mut
+      packet
   let i := Slice.len m
   if i < 8#usize
   then ok self

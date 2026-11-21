@@ -217,12 +217,12 @@ pub(crate) fn write_head6(
     }
 }
 
-impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
+impl<M: Memory> Ip<M> {
     /// An IPv6 SEND: whole when it may go whole, else in fragments when it
     /// may be fragmented, else refused.
     pub(crate) fn send6(
         &mut self,
-        r: Send<P::Packet>,
+        r: Send<M::Packet>,
         source: u128,
         destination: u128,
     ) -> Result<(), SendRefusal> {
@@ -264,7 +264,7 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
     /// when the receiver said it takes it (RFC 8200 5), it brings no Jumbo
     /// option or Fragment header, it is too large for EMTU_S, and its plan
     /// of fragments fits the link queue.
-    fn fragmentable6(&self, r: &Send<P::Packet>, source: u128, destination: u128) -> bool {
+    fn fragmentable6(&self, r: &Send<M::Packet>, source: u128, destination: u128) -> bool {
         // `Result::is_err` is an axiom in Aeneas's library: a match is not.
         if let Err(_) = self.sendable6(r, source, destination, 65575) {
             return false;
@@ -308,7 +308,7 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
     pub(crate) fn fragments6(
         &mut self,
         head: &Head,
-        body: P::Packet,
+        body: M::Packet,
         hop: Hop,
     ) -> Result<(), SendRefusal> {
         let (source, destination) = match (head.source, head.destination) {
@@ -327,14 +327,15 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
         let Some(id) = self.draw_id(&head.source, &head.destination, 44) else {
             return Err(SendRefusal::Arguments);
         };
-        self.add_route(hop.added);
         let first = Head {
             ext6: Ext6::Fragment(id),
             ..*head
         };
+        let before = self.down.len();
+        let mut handed = true;
         let mut k = 0;
-        while k < plan.count {
-            self.fragment6_out(
+        while (k < plan.count) & handed {
+            handed = self.fragment6_out(
                 &first,
                 source,
                 destination,
@@ -345,6 +346,13 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
             );
             k += 1;
         }
+        // A fragment the pool has no slot for is a local network error (RFC
+        // 791 3.3): the fragments made go back and nothing is sent.
+        if !handed {
+            self.down.cut(before);
+            return Err(SendRefusal::LocalNetwork);
+        }
+        self.add_route(hop.added);
         Ok(())
     }
 
@@ -352,7 +360,8 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
     /// header with this fragment's Payload Length, the Per-Fragment headers
     /// with the last one's Next Header 44, the Fragment header with the
     /// offset, the M flag and the Next Header those headers named, then its
-    /// range of the octets after the Per-Fragment headers.
+    /// range of the octets after the Per-Fragment headers. Returns whether
+    /// it went: false when the pool has no slot for it.
     #[allow(clippy::too_many_arguments)]
     fn fragment6_out(
         &mut self,
@@ -363,7 +372,7 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
         plan: Plan6,
         k: u64,
         next: Address,
-    ) {
+    ) -> bool {
         let start = plan.start(k);
         let end = plan.end(k);
         let more = k + 1 < plan.count;
@@ -397,15 +406,16 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
             prefixed6(&mut self.packets, &head, body, plan, offset, id, from, data)
         };
         let Some(packet) = packet else {
-            return;
+            return false;
         };
-        self.keep_sent(&head, 0, packet.as_ref());
+        self.keep_sent(packet.as_ref());
         let tos = frame_tos(&head);
         self.hand_down(FromIp::Send(Frame {
             next_hop: next,
             bytes: packet,
             tos,
         }));
+        true
     }
 }
 

@@ -357,14 +357,18 @@ inductive Reply (Address : Type) where
   | advise (positive : Bool) (localAddress remote : Address) (tos : UInt8)
 
 /-- Why IP refused a SEND: the request breaks one of IP's send rules
-(`arguments`), its destination has no first hop (`noRoute`), or the datagram
-is larger than IP may send whole and IP may not fragment it (`tooLarge`). RFC
-791 3.3: "result = response OK = datagram sent ok Error = error in arguments
-or local network error". -/
+(`arguments`), its destination has no first hop (`noRoute`), the datagram
+is larger than IP may send whole and IP may not fragment it (`tooLarge`), or
+the host could not hand the datagram to the link (`localNetwork`, the "local
+network error" of RFC 791 3.3). RFC 791 3.3: "result = response OK = datagram
+sent ok Error = error in arguments or local network error". RFC 1122 3.4:
+"SEND(src, dst, prot, TOS, TTL, BufPTR, len, Id, DF, opt => result ) where
+the parameters are defined in RFC-791." -/
 inductive SendRefusal where
   | arguments
   | noRoute
   | tooLarge
+  | localNetwork
   deriving DecidableEq, Repr
 
 /-- The result of a SEND, handed back to the transport that made it, one for

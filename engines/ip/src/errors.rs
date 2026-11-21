@@ -103,7 +103,7 @@ pub(crate) fn build_error<P: Packets>(
     Some(packet)
 }
 
-impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
+impl<M: Memory> Ip<M> {
     /// Where an error about the datagram `invoking` goes, from where: to its
     /// source, from the host's first address (IPv4), or for IPv6 from the
     /// address the datagram went to when that is the host's own unicast
@@ -154,7 +154,7 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
         ipv6: bool,
         source: Address,
         destination: Address,
-        message: P::Packet,
+        message: M::Packet,
     ) {
         let size = message.as_ref().len() as u64;
         let whole = match (source, destination) {

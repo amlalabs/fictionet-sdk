@@ -480,6 +480,7 @@ theorem floor_step {cfg : HostConfig} (valid : cfg.Valid) {st st' : HostPaths} {
       obtain ⟨d, ⟨-, -, cache, -⟩, -⟩ := sent
       exact floor_of_paths cache.2.2.1 floor
     | refused => rw [sent.1]; exact floor
+    | localError => rw [sent]; exact floor
   | redirect4 => exact floor_redirect h floor
   | advice => exact floor_advice h floor
   | linkFailure => exact floor_linkFailure h floor

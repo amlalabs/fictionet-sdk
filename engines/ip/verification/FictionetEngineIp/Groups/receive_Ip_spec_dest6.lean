@@ -2,20 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.net_header_Address
-public import FictionetCore.Groups.pool_Packet
-public import FictionetInterfaceDatagrams.Groups.Passed
-public import FictionetInterfaceDatagrams.Groups.Up
-public import FictionetInterfaceDatagrams.Groups.Upward
-public import FictionetInterfacePackets.Groups.LinkCast
-public import FictionetEngineIp.Groups.config_List
-public import FictionetEngineIp.Groups.config_Local4
 public import FictionetEngineIp.Groups.engine_Ids
-public import FictionetEngineIp.Groups.engine_Ip_hand_up
-public import FictionetEngineIp.Groups.wire_byte_at
-public import FictionetEngineIp.Groups.walk6_error_limit6
-public import FictionetEngineIp.Groups.receive6_Walking
-public import FictionetEngineIp.Groups.receive_icmp_error6
-public import FictionetEngineIp.Groups.receive_quoted_upper_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -33,100 +20,19 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_ip
-/-- [fictionet_engine_ip::receive::{fictionet_engine_ip::engine::Ip<P, M, Clause0_Packet, Clause1_Up, Clause1_Down, Clause1_Reassemblies, Clause1_Fragments, Clause1_Routes, Clause1_Paths, Clause1_Failed, Clause1_Ids, Clause1_Sent, Clause1_Buckets>}::spec_dest6]:
+/-- [fictionet_engine_ip::receive::{fictionet_engine_ip::engine::Ip<M, Clause0_Packet, Clause0_Packets, Clause0_Up, Clause0_Down, Clause0_Reassemblies, Clause0_Fragments, Clause0_Routes, Clause0_Paths, Clause0_Failed, Clause0_Ids, Clause0_Sent, Clause0_Buckets>}::spec_dest6]:
     Source: 'engines/ip/src/receive.rs' -/
 def receive.Ip.spec_dest6
-  {P : Type _} {M : Type _} {Clause0_Packet : Type _} {Clause1_Up : Type _}
-  {Clause1_Down : Type _} {Clause1_Reassemblies : Type _} {Clause1_Fragments :
-  Type _} {Clause1_Routes : Type _} {Clause1_Paths : Type _} {Clause1_Failed :
-  Type _} {Clause1_Ids : Type _} {Clause1_Sent : Type _} {Clause1_Buckets :
-  Type _} (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets P
-  Clause0_Packet) (engineMemoryInst : engine.Memory M Clause0_Packet Clause1_Up
-  Clause1_Down Clause1_Reassemblies Clause1_Fragments Clause1_Routes
-  Clause1_Paths Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets)
-  (destination : Std.U128) :
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _} {Clause0_Up
+  : Type _} {Clause0_Down : Type _} {Clause0_Reassemblies : Type _}
+  {Clause0_Fragments : Type _} {Clause0_Routes : Type _} {Clause0_Paths :
+  Type _} {Clause0_Failed : Type _} {Clause0_Ids : Type _} {Clause0_Sent :
+  Type _} {Clause0_Buckets : Type _} (engineMemoryInst : engine.Memory M
+  Clause0_Packet Clause0_Packets Clause0_Up Clause0_Down Clause0_Reassemblies
+  Clause0_Fragments Clause0_Routes Clause0_Paths Clause0_Failed Clause0_Ids
+  Clause0_Sent Clause0_Buckets) (destination : Std.U128) :
   Result (Option fictionet_core.net.header.Address)
   := do
   ok (some (fictionet_core.net.header.Address.V6 destination))
-
-/-- [fictionet_engine_ip::receive6::{fictionet_engine_ip::engine::Ip<P, M, Clause0_Packet, Clause1_Up, Clause1_Down, Clause1_Reassemblies, Clause1_Fragments, Clause1_Routes, Clause1_Paths, Clause1_Failed, Clause1_Ids, Clause1_Sent, Clause1_Buckets>}::deliver6]:
-    Source: 'engines/ip/src/receive6.rs' -/
-def receive6.Ip.deliver6
-  {P : Type _} {M : Type _} {Clause0_Packet : Type _} {Clause1_Up : Type _}
-  {Clause1_Down : Type _} {Clause1_Reassemblies : Type _} {Clause1_Fragments :
-  Type _} {Clause1_Routes : Type _} {Clause1_Paths : Type _} {Clause1_Failed :
-  Type _} {Clause1_Ids : Type _} {Clause1_Sent : Type _} {Clause1_Buckets :
-  Type _} (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets P
-  Clause0_Packet) (engineMemoryInst : engine.Memory M Clause0_Packet Clause1_Up
-  Clause1_Down Clause1_Reassemblies Clause1_Fragments Clause1_Routes
-  Clause1_Paths Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets)
-  (self : engine.Ip P M Clause0_Packet Clause1_Up Clause1_Down
-  Clause1_Reassemblies Clause1_Fragments Clause1_Routes Clause1_Paths
-  Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets)
-  (packet : Clause0_Packet) («at» : receive6.Walking) (protocol : Std.U8)
-  (position : Std.Usize) :
-  Result (engine.Ip P M Clause0_Packet Clause1_Up Clause1_Down
-    Clause1_Reassemblies Clause1_Fragments Clause1_Routes Clause1_Paths
-    Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets)
-  := do
-  let p ←
-    fictionet_corepoolPacketsInst.PacketInst.coreconvertAsRefSelfSliceU8Inst.as_ref
-      packet
-  let source ← wire.be128 p 8#usize
-  let destination ← wire.be128 p 24#usize
-  let limit ← walk6.error_limit6 p «at».limit
-  let reportable ←
-    if limit = «at».limit
-    then
-      receive.Ip.may_report6_at fictionet_corepoolPacketsInst engineMemoryInst
-        self p protocol position limit «at».group
-    else
-      receive.Ip.may_report6 fictionet_corepoolPacketsInst engineMemoryInst
-        self p limit «at».group false
-  let o ←
-    receive.Ip.spec_dest6 fictionet_corepoolPacketsInst engineMemoryInst
-      destination
-  let i ← Slice.index_usize p 0#usize
-  let i1 ← lift (i &&& 15#u8)
-  let i2 ← i1 <<< 4#i32
-  let i3 ← Slice.index_usize p 1#usize
-  let i4 ← i3 >>> 4#i32
-  let i5 ← lift (i2 ||| i4)
-  let lc ←
-    if «at».group
-    then ok fictionet_interface_packets.LinkCast.Multicast
-    else ok fictionet_interface_packets.LinkCast.Unicast
-  let b ← config.ListU128.has self.config.anycast6 source
-  engine.Ip.hand_up fictionet_corepoolPacketsInst engineMemoryInst self
-    (fictionet_interface_datagrams.Up.Upward
-    (fictionet_interface_datagrams.Upward.Transport protocol
-    {
-      packet,
-      received :=
-        {
-          datagram :=
-            {
-              source := (fictionet_core.net.header.Address.V6 source),
-              destination := (fictionet_core.net.header.Address.V6 destination),
-              specific_destination := o,
-              bytes := { start := position, «end» := «at».limit },
-              options :=
-                (fictionet_interface_datagrams.Passed.Ipv6
-                  { start := 40#usize, «end» := position }),
-              tos := i5,
-              reply_allowed := reportable,
-              directed_broadcast := false
-            },
-          facts :=
-            {
-              interface_addresses := (),
-              link := lc,
-              source_directed_broadcast := false,
-              from_outside := true,
-              source_anycast := b
-            }
-        },
-      invoking := { start := 0#usize, «end» := «at».limit }
-    }))
 
 end fictionet_engine_ip

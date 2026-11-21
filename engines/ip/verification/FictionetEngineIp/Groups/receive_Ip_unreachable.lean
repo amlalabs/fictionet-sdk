@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCore.Groups.net_header_Address
-public import FictionetCore.Groups.pool_Packet
 public import FictionetInterfaceDatagrams.Groups.Delivery
 public import FictionetInterfaceDatagrams.Groups.Passed
 public import FictionetEngineIp.Groups.config_Local4
@@ -28,33 +27,33 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_ip
-/-- [fictionet_engine_ip::receive::{fictionet_engine_ip::engine::Ip<P, M, Clause0_Packet, Clause1_Up, Clause1_Down, Clause1_Reassemblies, Clause1_Fragments, Clause1_Routes, Clause1_Paths, Clause1_Failed, Clause1_Ids, Clause1_Sent, Clause1_Buckets>}::unreachable]:
+/-- [fictionet_engine_ip::receive::{fictionet_engine_ip::engine::Ip<M, Clause0_Packet, Clause0_Packets, Clause0_Up, Clause0_Down, Clause0_Reassemblies, Clause0_Fragments, Clause0_Routes, Clause0_Paths, Clause0_Failed, Clause0_Ids, Clause0_Sent, Clause0_Buckets>}::unreachable]:
     Source: 'engines/ip/src/receive.rs' -/
 def receive.Ip.unreachable
-  {P : Type _} {M : Type _} {Clause0_Packet : Type _} {Clause1_Up : Type _}
-  {Clause1_Down : Type _} {Clause1_Reassemblies : Type _} {Clause1_Fragments :
-  Type _} {Clause1_Routes : Type _} {Clause1_Paths : Type _} {Clause1_Failed :
-  Type _} {Clause1_Ids : Type _} {Clause1_Sent : Type _} {Clause1_Buckets :
-  Type _} (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets P
-  Clause0_Packet) (engineMemoryInst : engine.Memory M Clause0_Packet Clause1_Up
-  Clause1_Down Clause1_Reassemblies Clause1_Fragments Clause1_Routes
-  Clause1_Paths Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets)
-  (self : engine.Ip P M Clause0_Packet Clause1_Up Clause1_Down
-  Clause1_Reassemblies Clause1_Fragments Clause1_Routes Clause1_Paths
-  Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets)
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _} {Clause0_Up
+  : Type _} {Clause0_Down : Type _} {Clause0_Reassemblies : Type _}
+  {Clause0_Fragments : Type _} {Clause0_Routes : Type _} {Clause0_Paths :
+  Type _} {Clause0_Failed : Type _} {Clause0_Ids : Type _} {Clause0_Sent :
+  Type _} {Clause0_Buckets : Type _} (engineMemoryInst : engine.Memory M
+  Clause0_Packet Clause0_Packets Clause0_Up Clause0_Down Clause0_Reassemblies
+  Clause0_Fragments Clause0_Routes Clause0_Paths Clause0_Failed Clause0_Ids
+  Clause0_Sent Clause0_Buckets)
+  (self : engine.Ip M Clause0_Packet Clause0_Packets Clause0_Up Clause0_Down
+  Clause0_Reassemblies Clause0_Fragments Clause0_Routes Clause0_Paths
+  Clause0_Failed Clause0_Ids Clause0_Sent Clause0_Buckets)
   (d : fictionet_interface_datagrams.Delivery Clause0_Packet
   fictionet_codec.parse.Span (fictionet_interface_datagrams.Passed
   fictionet_codec.parse.Span)) :
-  Result (engine.Ip P M Clause0_Packet Clause1_Up Clause1_Down
-    Clause1_Reassemblies Clause1_Fragments Clause1_Routes Clause1_Paths
-    Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets)
+  Result (engine.Ip M Clause0_Packet Clause0_Packets Clause0_Up Clause0_Down
+    Clause0_Reassemblies Clause0_Fragments Clause0_Routes Clause0_Paths
+    Clause0_Failed Clause0_Ids Clause0_Sent Clause0_Buckets)
   := do
   if d.received.datagram.reply_allowed
   then
     let ipv6 ←
       fictionet_core.endpoints.Address.is_v6 d.received.datagram.source
     let all ←
-      fictionet_corepoolPacketsInst.PacketInst.coreconvertAsRefSelfSliceU8Inst.as_ref
+      engineMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst.as_ref
         d.packet
     let i := Slice.len all
     if (d.invoking.start > d.invoking.end) || (d.invoking.end > i)
@@ -91,23 +90,19 @@ def receive.Ip.unreachable
         then
           if ipv6
           then
-            errors.Ip.report fictionet_corepoolPacketsInst engineMemoryInst
-              self { ipv6, kind := 1#u8, code := 4#u8, pointer := 0#u32 }
-              invoking
+            errors.Ip.report engineMemoryInst self
+              { ipv6, kind := 1#u8, code := 4#u8, pointer := 0#u32 } invoking
           else
-            errors.Ip.report fictionet_corepoolPacketsInst engineMemoryInst
-              self { ipv6, kind := 1#u8, code := 3#u8, pointer := 0#u32 }
-              invoking
+            errors.Ip.report engineMemoryInst self
+              { ipv6, kind := 1#u8, code := 3#u8, pointer := 0#u32 } invoking
         else
           if ipv6
           then
-            errors.Ip.report fictionet_corepoolPacketsInst engineMemoryInst
-              self { ipv6, kind := 3#u8, code := 4#u8, pointer := 0#u32 }
-              invoking
+            errors.Ip.report engineMemoryInst self
+              { ipv6, kind := 3#u8, code := 4#u8, pointer := 0#u32 } invoking
           else
-            errors.Ip.report fictionet_corepoolPacketsInst engineMemoryInst
-              self { ipv6, kind := 3#u8, code := 3#u8, pointer := 0#u32 }
-              invoking
+            errors.Ip.report engineMemoryInst self
+              { ipv6, kind := 3#u8, code := 3#u8, pointer := 0#u32 } invoking
       else ok self
   else ok self
 

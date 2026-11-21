@@ -26,11 +26,10 @@
 //! - Changing the addresses or routes rebuilds the IP engine.
 //! - The engines count whole milliseconds.
 
-use fictionet_core::net::Address;
 use fictionet_core::{Down, Holds, Outgoing, Queue, SM, Source, Stream, Time, Up};
 use fictionet_engine_ip::{
-    Config as IpConfig, Delivery, Downward, Ids, Incoming, Ip as IpEngine, List, Local4, Memory,
-    Prefix6, Request, Row, Set256, Tables, Upward,
+    Config as IpConfig, Delivery, Downward, Incoming, Ip as IpEngine, List, Local4, Prefix6,
+    Request, Set256, Tables, Upward,
 };
 use fictionet_engine_tcp::rules::reset_reply;
 use fictionet_interface_datagrams::{
@@ -50,51 +49,14 @@ use crate::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint, Ipv4Address, I
 /// The most addresses an interface holds, as smoltcp's default.
 pub const IFACE_MAX_ADDR_COUNT: usize = 5;
 
-/// The IP engine's memory, made with the interface: 64 places in each
-/// queue, 8 reassemblies, 128 fragment rows, 64 rows in each history.
-struct IpMemory;
+/// The IP engine over the thread's buffers, its memory on the heap.
+type Ip = IpEngine<fictionet_engine_ip::Heap<buf::Packets>>;
 
-impl Memory for IpMemory {
-    type Packet = Buf;
-    type Up = Vec<Option<Upward<Buf>>>;
-    type Down = Vec<Option<Downward<Buf>>>;
-    type Reassemblies = Vec<Row<fictionet_engine_ip::Reassembly>>;
-    type Fragments = Vec<Row<fictionet_engine_ip::Fragment<Buf>>>;
-    type Routes = Vec<Row<fictionet_engine_ip::Route>>;
-    type Paths = Vec<Row<fictionet_engine_ip::PathMtu>>;
-    type Failed = Vec<Row<Address>>;
-    type Ids = Vec<Ids>;
-    type Sent = Vec<Option<fictionet_engine_ip::Sent<Buf>>>;
-    type Buckets = Vec<usize>;
-}
-
-/// The IP engine over the thread's buffers.
-type Ip = IpEngine<buf::Packets, IpMemory>;
-
-fn rows<T>(n: usize) -> Vec<Row<T>> {
-    (0..n).map(|_| Row::EMPTY).collect()
-}
-
-fn nones<T>(n: usize) -> Vec<Option<T>> {
-    (0..n).map(|_| None).collect()
-}
-
-/// The IP engine's memory.
-fn ip_tables() -> Tables<IpMemory> {
-    Tables {
-        up: nones(64),
-        down: nones(64),
-        reassemblies: rows(8),
-        reassembly_buckets: vec![0; 16],
-        fragments: rows(128),
-        routes: rows(64),
-        route_buckets: vec![0; 64],
-        paths: rows(64),
-        path_buckets: vec![0; 64],
-        failed: rows(8),
-        ids: vec![Ids::FRESH; 64],
-        sent: nones(64),
-    }
+/// The IP engine's memory, made with the interface: 64 rows in each queue,
+/// the reassemblies, routes, paths and failed gateways, 128 fragment rows,
+/// and 64 buckets of each index.
+fn ip_tables() -> Tables<fictionet_engine_ip::Heap<buf::Packets>> {
+    fictionet_engine_ip::Heap::tables(buf::Packets, 64, 128, 64)
 }
 
 /// Requests waiting for IP's room.
@@ -394,7 +356,7 @@ fn ip_config(addrs: &IpAddrs, routes: &Routes, mtu: usize, seed: u64) -> IpConfi
 /// A new IP engine.
 fn new_ip(addrs: &IpAddrs, routes: &Routes, mtu: usize, seed: u64, now: u64) -> Box<Ip> {
     let config = ip_config(addrs, routes, mtu, seed);
-    Box::new(Ip::new(config, now, buf::Packets, ip_tables()).expect("the IP settings are valid"))
+    Box::new(Ip::new(config, now, ip_tables()).expect("the IP settings are valid"))
 }
 
 impl Interface {
@@ -759,7 +721,7 @@ impl Interface {
         while Holds::<Down<Downward<Buf>>>::holds(&*self.ip) {
             // What is not a datagram (an address to install on a link, a
             // group to join) has no link here to take it.
-            let sends = matches!(self.ip.peek_down(), Some(ToLink::Send(_)));
+            let sends = self.ip.sends_next();
             if !sends {
                 let _ = Source::<Down<Downward<Buf>>>::next(&mut *self.ip);
                 continue;

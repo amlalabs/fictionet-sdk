@@ -21,11 +21,12 @@ namespace fictionet_engine_ip
 /-- [fictionet_engine_ip::engine::Tables]
     Source: 'engines/ip/src/engine.rs'
     Visibility: public -/
-structure engine.Tables (M : Type _) (Clause0_Packet : Type _) (Clause0_Up :
-  Type _) (Clause0_Down : Type _) (Clause0_Reassemblies : Type _)
-  (Clause0_Fragments : Type _) (Clause0_Routes : Type _) (Clause0_Paths :
-  Type _) (Clause0_Failed : Type _) (Clause0_Ids : Type _) (Clause0_Sent :
-  Type _) (Clause0_Buckets : Type _) where
+structure engine.Tables (M : Type _) (Clause0_Packet : Type _) (Clause0_Packets
+  : Type _) (Clause0_Up : Type _) (Clause0_Down : Type _) (Clause0_Reassemblies
+  : Type _) (Clause0_Fragments : Type _) (Clause0_Routes : Type _)
+  (Clause0_Paths : Type _) (Clause0_Failed : Type _) (Clause0_Ids : Type _)
+  (Clause0_Sent : Type _) (Clause0_Buckets : Type _) where
+  packets : Clause0_Packets
   up : Clause0_Up
   down : Clause0_Down
   reassemblies : Clause0_Reassemblies

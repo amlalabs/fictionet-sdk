@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Wake
+public import FictionetEngineIcmp.Groups.Memory
 public import FictionetEngineIcmp.Groups.Icmp
 public import FictionetEngineIcmp.Groups.Icmp_Insts_Fictionet_coreWake_wake
 @[expose] public section
@@ -21,12 +22,13 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_icmp
-/-- Trait implementation: [fictionet_engine_icmp::{impl fictionet_core::Wake for fictionet_engine_icmp::Icmp<B>}]
+/-- Trait implementation: [fictionet_engine_icmp::{impl fictionet_core::Wake for fictionet_engine_icmp::Icmp<M, Clause0_Packet>}]
     Source: 'engines/icmp/src/lib.rs' -/
 @[reducible]
-def Icmp.Insts.Fictionet_coreWake (B : Type _) : fictionet_core.Wake (Icmp B)
-  := {
-  wake := Icmp.Insts.Fictionet_coreWake.wake
+def Icmp.Insts.Fictionet_coreWake {M : Type _} {Clause0_Packet : Type _}
+  (MemoryInst : Memory M Clause0_Packet) : fictionet_core.Wake (Icmp M
+  Clause0_Packet) := {
+  wake := Icmp.Insts.Fictionet_coreWake.wake MemoryInst
 }
 
 end fictionet_engine_icmp

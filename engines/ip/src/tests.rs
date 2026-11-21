@@ -22,7 +22,7 @@ use fictionet_interface_packets::{
 };
 
 use crate::config::{Config, List, Local4, Prefix6, Set256};
-use crate::engine::{Downward, Ids, Ip, Memory, Request, Tables, Upward};
+use crate::engine::{Downward, Ids, Ip, Memory, Owed, Request, Tables, Upward};
 use crate::table::Row;
 
 const HOST4: u32 = u32::from_be_bytes([192, 0, 2, 1]);
@@ -120,7 +120,8 @@ struct Mem;
 
 impl Memory for Mem {
     type Packet = Buf;
-    type Up = Vec<Option<Upward<Buf>>>;
+    type Packets = Pool;
+    type Up = Vec<Option<Owed<Buf>>>;
     type Down = Vec<Option<Downward<Buf>>>;
     type Reassemblies = Vec<Row<crate::engine::Reassembly>>;
     type Fragments = Vec<Row<crate::engine::Fragment<Buf>>>;
@@ -128,7 +129,7 @@ impl Memory for Mem {
     type Paths = Vec<Row<crate::engine::PathMtu>>;
     type Failed = Vec<Row<Address>>;
     type Ids = Vec<Ids>;
-    type Sent = Vec<Option<crate::engine::Sent<Buf>>>;
+    type Sent = Vec<u64>;
     type Buckets = Vec<usize>;
 }
 
@@ -141,8 +142,9 @@ fn nones<T>(n: usize) -> Vec<Option<T>> {
 }
 
 /// Memory with `queue` rows in each queue, `routes` routes and paths.
-fn tables(queue: usize, routes: usize) -> Tables<Mem> {
+fn tables(pool: &Pool, queue: usize, routes: usize) -> Tables<Mem> {
     Tables {
+        packets: pool.clone(),
         up: nones(queue),
         down: nones(queue),
         reassemblies: rows(8),
@@ -154,7 +156,7 @@ fn tables(queue: usize, routes: usize) -> Tables<Mem> {
         path_buckets: vec![0; routes.next_power_of_two()],
         failed: rows(8),
         ids: vec![Ids::FRESH; 64],
-        sent: nones(64),
+        sent: vec![0; 1 << 16],
     }
 }
 
@@ -217,12 +219,12 @@ fn config() -> Config {
     }
 }
 
-type Engine = Ip<Pool, Mem>;
+type Engine = Ip<Mem>;
 
 /// An engine for `c` at time 1000, with IPv6 address installation answered:
 /// the install requests taken and `HOST6` reported assigned.
 fn engine_with(c: Config, pool: &Pool, queue: usize) -> Engine {
-    let mut e = match Engine::new(c, 1000, pool.clone(), tables(queue, 32)) {
+    let mut e = match Engine::new(c, 1000, tables(pool, queue, 32)) {
         Some(e) => e,
         None => panic!("a valid configuration is refused"),
     };
@@ -776,7 +778,7 @@ fn ipv6_sends_whole_and_in_fragments() {
 #[test]
 fn an_ipv6_address_is_the_hosts_only_once_the_link_assigns_it() {
     let pool = Pool::new();
-    let mut e = Engine::new(config(), 1000, pool.clone(), tables(64, 32)).unwrap();
+    let mut e = Engine::new(config(), 1000, tables(&pool, 64, 32)).unwrap();
     // IP installs its address on the link first.
     match e.take_down() {
         Some(FromIp::Address(AddressRequest::Install {
@@ -1098,7 +1100,7 @@ fn the_machine_takes_only_what_its_queues_hold() {
 #[test]
 fn a_full_route_cache_gives_up_its_oldest_route() {
     let pool = Pool::new();
-    let mut e = Engine::new(config(), 1000, pool.clone(), tables(64, 4)).unwrap();
+    let mut e = Engine::new(config(), 1000, tables(&pool, 64, 4)).unwrap();
     for k in 0..6u32 {
         e.request(17, send4(&pool, FAR4 + k, &data(10), true));
         frames(&mut e);
@@ -1150,7 +1152,7 @@ fn ip_joins_its_groups_and_takes_the_links_parameters() {
     c.groups4.items[0] = u32::from_be_bytes([224, 0, 0, 9]);
     c.groups4.len = 1;
     c.discover6 = true;
-    let mut e = Engine::new(c, 1000, pool.clone(), tables(64, 32)).unwrap();
+    let mut e = Engine::new(c, 1000, tables(&pool, 64, 32)).unwrap();
     assert!(matches!(
         e.take_down(),
         Some(FromIp::Membership(fictionet_interface_packets::Membership::Join(Address::V4(g))))
@@ -1196,4 +1198,156 @@ fn a_duplicate_that_disables_ipv6_stops_it() {
     // IPv4 goes on.
     e.request(17, send4(&pool, PEER4, &data(10), true));
     assert_eq!(frames(&mut e).len(), 1);
+}
+
+#[test]
+fn a_datagram_the_pool_has_no_slot_for_is_a_local_network_error() {
+    let pool = Pool::new();
+    let mut e = engine(&pool);
+    let out_before = pool.out.get();
+    // Whole: no slot for the datagram.
+    pool.left.set(0);
+    e.request(17, send4(&pool, PEER4, &data(100), true));
+    assert!(frames(&mut e).is_empty());
+    assert!(matches!(
+        ups(&mut e)[..],
+        [Item::Done {
+            protocol: 17,
+            result: SendResult::Refused(SendRefusal::LocalNetwork),
+        }]
+    ));
+    // In fragments: a slot for the first fragment only. The first goes back
+    // and nothing is sent.
+    pool.left.set(1);
+    e.request(17, send4(&pool, PEER4, &data(3000), false));
+    assert!(frames(&mut e).is_empty());
+    assert!(matches!(
+        ups(&mut e)[..],
+        [Item::Done {
+            protocol: 17,
+            result: SendResult::Refused(SendRefusal::LocalNetwork),
+        }]
+    ));
+    pool.left.set(1);
+    e.request(17, send6_fragmentable(&pool, PEER6, &data(3000)));
+    assert!(frames(&mut e).is_empty());
+    assert!(matches!(
+        ups(&mut e)[..],
+        [Item::Done {
+            protocol: 17,
+            result: SendResult::Refused(SendRefusal::LocalNetwork),
+        }]
+    ));
+    assert_eq!(pool.out.get(), out_before);
+    // With slots again, the same datagram goes.
+    pool.left.set(i64::MAX);
+    e.request(17, send4(&pool, PEER4, &data(3000), false));
+    assert_eq!(frames(&mut e).len(), 3);
+}
+
+fn send6_fragmentable(pool: &Pool, destination: u128, payload: &[u8]) -> Request<Buf> {
+    match send6(pool, destination, payload) {
+        Asked::Send(s) => Asked::Send(IpSend {
+            dont_fragment: false,
+            ..s
+        }),
+        other => other,
+    }
+}
+
+fn packet_too_big6(mtu: u32, quote: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    PacketBuilder::ipv6(GATEWAY6.to_be_bytes(), HOST6.to_be_bytes(), 64)
+        .icmpv6(etherparse::Icmpv6Type::PacketTooBig { mtu })
+        .write(&mut out, quote)
+        .unwrap();
+    out
+}
+
+fn payload_from(k: u32, n: usize) -> Vec<u8> {
+    let mut d = data(n);
+    d[..4].copy_from_slice(&k.to_be_bytes());
+    d
+}
+
+#[test]
+fn a_packet_too_big_lowers_the_estimate_only_about_a_packet_sent() {
+    let pool = Pool::new();
+    let mut c = config();
+    c.discover6 = true;
+    let mut e = engine_with(c, &pool, 64);
+    e.request(17, send6(&pool, FAR6, &payload_from(0, 1400)));
+    let first = frames(&mut e)[0].1.clone();
+    ups(&mut e);
+    // Many packets later the first is still known: the history has no rows
+    // to run out of. (Its 65536 slots stay mostly unstamped by 2000 packets,
+    // so the packet never sent below finds its slot empty.)
+    for k in 1..2000 {
+        e.request(17, send6(&pool, FAR6, &payload_from(k, 200)));
+        frames(&mut e);
+        ups(&mut e);
+    }
+    // About a packet never sent: no change, the error still goes up.
+    let mut forged = first.clone();
+    forged[40] ^= 0xff;
+    e.from_link(in6(&pool, packet_too_big6(1300, &forged[..1232])));
+    let up = ups(&mut e);
+    assert!(matches!(
+        up[..],
+        [Item::Upward(Up_::Error { protocol: 17, .. })]
+    ));
+    assert_eq!(
+        e.max_sizes(&Address::V6(HOST6), &Address::V6(FAR6), 0).1,
+        1500 - 40
+    );
+    // About the first packet sent: the estimate goes down.
+    e.from_link(in6(&pool, packet_too_big6(1300, &first[..1232])));
+    let up = ups(&mut e);
+    assert!(matches!(
+        up[0],
+        Item::PathMtu { protocol: 17, notice } if notice.mtu == 1300
+    ));
+    assert!(matches!(
+        up[1],
+        Item::Upward(Up_::Error { protocol: 17, .. })
+    ));
+    // Two MDLs after it was sent, nothing is known of it.
+    e.request(17, send6(&pool, PEER6, &payload_from(7, 1400)));
+    let late = frames(&mut e)[0].1.clone();
+    ups(&mut e);
+    let life = e.config().sent_life();
+    e.advance(1000 + life + 1);
+    ups(&mut e);
+    e.from_link(in6(&pool, packet_too_big6(1290, &late[..1232])));
+    let up = ups(&mut e);
+    assert!(
+        !up.iter()
+            .any(|u| matches!(u, Item::PathMtu { notice, .. } if notice.mtu == 1290))
+    );
+}
+
+#[test]
+fn the_ready_made_memories_hold_a_working_engine() {
+    let pool = Pool::new();
+    let mut fixed: Ip<crate::Fixed<Pool, 16, 128, 64>> =
+        Ip::new(config(), 1000, crate::Fixed::tables(pool.clone())).unwrap();
+    while fixed.take_down().is_some() {}
+    fixed.request(17, send4(&pool, PEER4, &data(100), true));
+    assert!(matches!(fixed.take_down(), Some(FromIp::Send(_))));
+    assert!(matches!(
+        fixed.take_up(),
+        Some(Item::Done {
+            result: SendResult::Sent,
+            ..
+        })
+    ));
+    let mut heap: Ip<crate::Heap<Pool>> = Ip::new(
+        config(),
+        1000,
+        crate::Heap::tables(pool.clone(), 16, 128, 64),
+    )
+    .unwrap();
+    while heap.take_down().is_some() {}
+    heap.request(17, send4(&pool, PEER4, &data(100), true));
+    assert!(matches!(heap.take_down(), Some(FromIp::Send(_))));
 }

@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.net_header_Address
-public import FictionetCore.Groups.pool_Packet
 public import FictionetInterfaceDatagrams.Groups.Query
 public import FictionetInterfaceDatagrams.Groups.Reply
 public import FictionetInterfaceDatagrams.Groups.Up
@@ -33,101 +32,89 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_ip
-/-- [fictionet_engine_ip::paths::{fictionet_engine_ip::engine::Ip<P, M, Clause0_Packet, Clause1_Up, Clause1_Down, Clause1_Reassemblies, Clause1_Fragments, Clause1_Routes, Clause1_Paths, Clause1_Failed, Clause1_Ids, Clause1_Sent, Clause1_Buckets>}::advise]:
+/-- [fictionet_engine_ip::paths::{fictionet_engine_ip::engine::Ip<M, Clause0_Packet, Clause0_Packets, Clause0_Up, Clause0_Down, Clause0_Reassemblies, Clause0_Fragments, Clause0_Routes, Clause0_Paths, Clause0_Failed, Clause0_Ids, Clause0_Sent, Clause0_Buckets>}::advise]:
     Source: 'engines/ip/src/paths.rs' -/
 def paths.Ip.advise
-  {P : Type _} {M : Type _} {Clause0_Packet : Type _} {Clause1_Up : Type _}
-  {Clause1_Down : Type _} {Clause1_Reassemblies : Type _} {Clause1_Fragments :
-  Type _} {Clause1_Routes : Type _} {Clause1_Paths : Type _} {Clause1_Failed :
-  Type _} {Clause1_Ids : Type _} {Clause1_Sent : Type _} {Clause1_Buckets :
-  Type _} (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets P
-  Clause0_Packet) (engineMemoryInst : engine.Memory M Clause0_Packet Clause1_Up
-  Clause1_Down Clause1_Reassemblies Clause1_Fragments Clause1_Routes
-  Clause1_Paths Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets)
-  (self : engine.Ip P M Clause0_Packet Clause1_Up Clause1_Down
-  Clause1_Reassemblies Clause1_Fragments Clause1_Routes Clause1_Paths
-  Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets) (positive : Bool)
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _} {Clause0_Up
+  : Type _} {Clause0_Down : Type _} {Clause0_Reassemblies : Type _}
+  {Clause0_Fragments : Type _} {Clause0_Routes : Type _} {Clause0_Paths :
+  Type _} {Clause0_Failed : Type _} {Clause0_Ids : Type _} {Clause0_Sent :
+  Type _} {Clause0_Buckets : Type _} (engineMemoryInst : engine.Memory M
+  Clause0_Packet Clause0_Packets Clause0_Up Clause0_Down Clause0_Reassemblies
+  Clause0_Fragments Clause0_Routes Clause0_Paths Clause0_Failed Clause0_Ids
+  Clause0_Sent Clause0_Buckets)
+  (self : engine.Ip M Clause0_Packet Clause0_Packets Clause0_Up Clause0_Down
+  Clause0_Reassemblies Clause0_Fragments Clause0_Routes Clause0_Paths
+  Clause0_Failed Clause0_Ids Clause0_Sent Clause0_Buckets) (positive : Bool)
   (remote : fictionet_core.net.header.Address) (tos : Std.U8) :
-  Result (engine.Ip P M Clause0_Packet Clause1_Up Clause1_Down
-    Clause1_Reassemblies Clause1_Fragments Clause1_Routes Clause1_Paths
-    Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets)
+  Result (engine.Ip M Clause0_Packet Clause0_Packets Clause0_Up Clause0_Down
+    Clause0_Reassemblies Clause0_Fragments Clause0_Routes Clause0_Paths
+    Clause0_Failed Clause0_Ids Clause0_Sent Clause0_Buckets)
   := do
-  let o ←
-    send.Ip.next_hop fictionet_corepoolPacketsInst engineMemoryInst self remote
-      remote tos
+  let o ← send.Ip.next_hop engineMemoryInst self remote remote tos
   match o with
   | none => ok self
   | some hop =>
-    let routed ←
-      paths.Ip.route fictionet_corepoolPacketsInst engineMemoryInst self remote
-        tos
+    let routed ← paths.Ip.route engineMemoryInst self remote tos
     if positive
     then
       let self1 ←
         match routed with
         | none => ok self
-        | some g =>
-          paths.Ip.unfail fictionet_corepoolPacketsInst engineMemoryInst self g
+        | some g => paths.Ip.unfail engineMemoryInst self g
       match hop.next with
       | fictionet_core.net.header.Address.V4 _ => ok self1
       | fictionet_core.net.header.Address.V6 n =>
-        engine.Ip.hand_down fictionet_corepoolPacketsInst engineMemoryInst
-          self1 (fictionet_interface_packets.FromIp.Confirm { neighbor := n })
+        engine.Ip.hand_down engineMemoryInst self1
+          (fictionet_interface_packets.FromIp.Confirm { neighbor := n })
     else
       let self1 ←
-        engine.Ip.hand_down fictionet_corepoolPacketsInst engineMemoryInst self
+        engine.Ip.hand_down engineMemoryInst self
           (fictionet_interface_packets.FromIp.Problem { neighbor := hop.next })
       match routed with
       | none => ok self1
-      | some g =>
-        paths.Ip.gateway_failed fictionet_corepoolPacketsInst engineMemoryInst
-          self1 g
+      | some g => paths.Ip.gateway_failed engineMemoryInst self1 g
 
-/-- [fictionet_engine_ip::paths::{fictionet_engine_ip::engine::Ip<P, M, Clause0_Packet, Clause1_Up, Clause1_Down, Clause1_Reassemblies, Clause1_Fragments, Clause1_Routes, Clause1_Paths, Clause1_Failed, Clause1_Ids, Clause1_Sent, Clause1_Buckets>}::query]:
+/-- [fictionet_engine_ip::paths::{fictionet_engine_ip::engine::Ip<M, Clause0_Packet, Clause0_Packets, Clause0_Up, Clause0_Down, Clause0_Reassemblies, Clause0_Fragments, Clause0_Routes, Clause0_Paths, Clause0_Failed, Clause0_Ids, Clause0_Sent, Clause0_Buckets>}::query]:
     Source: 'engines/ip/src/paths.rs' -/
 def paths.Ip.query
-  {P : Type _} {M : Type _} {Clause0_Packet : Type _} {Clause1_Up : Type _}
-  {Clause1_Down : Type _} {Clause1_Reassemblies : Type _} {Clause1_Fragments :
-  Type _} {Clause1_Routes : Type _} {Clause1_Paths : Type _} {Clause1_Failed :
-  Type _} {Clause1_Ids : Type _} {Clause1_Sent : Type _} {Clause1_Buckets :
-  Type _} (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets P
-  Clause0_Packet) (engineMemoryInst : engine.Memory M Clause0_Packet Clause1_Up
-  Clause1_Down Clause1_Reassemblies Clause1_Fragments Clause1_Routes
-  Clause1_Paths Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets)
-  (self : engine.Ip P M Clause0_Packet Clause1_Up Clause1_Down
-  Clause1_Reassemblies Clause1_Fragments Clause1_Routes Clause1_Paths
-  Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets) (protocol : Std.U8)
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _} {Clause0_Up
+  : Type _} {Clause0_Down : Type _} {Clause0_Reassemblies : Type _}
+  {Clause0_Fragments : Type _} {Clause0_Routes : Type _} {Clause0_Paths :
+  Type _} {Clause0_Failed : Type _} {Clause0_Ids : Type _} {Clause0_Sent :
+  Type _} {Clause0_Buckets : Type _} (engineMemoryInst : engine.Memory M
+  Clause0_Packet Clause0_Packets Clause0_Up Clause0_Down Clause0_Reassemblies
+  Clause0_Fragments Clause0_Routes Clause0_Paths Clause0_Failed Clause0_Ids
+  Clause0_Sent Clause0_Buckets)
+  (self : engine.Ip M Clause0_Packet Clause0_Packets Clause0_Up Clause0_Down
+  Clause0_Reassemblies Clause0_Fragments Clause0_Routes Clause0_Paths
+  Clause0_Failed Clause0_Ids Clause0_Sent Clause0_Buckets) (protocol : Std.U8)
   (query : fictionet_interface_datagrams.Query
   fictionet_core.net.header.Address) :
-  Result (engine.Ip P M Clause0_Packet Clause1_Up Clause1_Down
-    Clause1_Reassemblies Clause1_Fragments Clause1_Routes Clause1_Paths
-    Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets)
+  Result (engine.Ip M Clause0_Packet Clause0_Packets Clause0_Up Clause0_Down
+    Clause0_Reassemblies Clause0_Fragments Clause0_Routes Clause0_Paths
+    Clause0_Failed Clause0_Ids Clause0_Sent Clause0_Buckets)
   := do
   let (self1, reply) ←
     match query with
     | fictionet_interface_datagrams.Query.SrcAddr remote tos =>
       do
-      let o ←
-        paths.Ip.source fictionet_corepoolPacketsInst engineMemoryInst self
-          remote tos
+      let o ← paths.Ip.source engineMemoryInst self remote tos
       ok (self, fictionet_interface_datagrams.Reply.SrcAddr o)
     | fictionet_interface_datagrams.Query.MaxSizes local_address remote tos =>
       do
       let (receive, send) ←
-        paths.Ip.max_sizes fictionet_corepoolPacketsInst engineMemoryInst self
-          local_address remote tos
+        paths.Ip.max_sizes engineMemoryInst self local_address remote tos
       let i ← lift (UScalar.cast .Usize receive)
       let i1 ← lift (UScalar.cast .Usize send)
       ok (self, fictionet_interface_datagrams.Reply.MaxSizes i i1)
     | fictionet_interface_datagrams.Query.Advise positive local_address remote
       tos =>
       do
-      let self2 ←
-        paths.Ip.advise fictionet_corepoolPacketsInst engineMemoryInst self
-          positive remote tos
+      let self2 ← paths.Ip.advise engineMemoryInst self positive remote tos
       ok (self2, fictionet_interface_datagrams.Reply.Advise positive
         local_address remote tos)
-  engine.Ip.hand_up fictionet_corepoolPacketsInst engineMemoryInst self1
+  engine.Ip.hand_up engineMemoryInst self1
     (fictionet_interface_datagrams.Up.Answer protocol reply)
 
 end fictionet_engine_ip
