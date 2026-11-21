@@ -32,8 +32,9 @@ spec such theorems cover. Each package keeps them in its `Acceptance.lean`;
 3. **Not vacuous.** `w` proves that some values meet every hypothesis: for
    `∀ (x : α) (h : P x), Q x` it proves `∃ (x : α), ∃ (_ : P x), True`.
 4. **Can fail.** `f` is one of the functions of check 1, named in the
-   statement itself; `m` is a mutant of it, of the same type; `r` proves that the statement,
-   with `m` in place of `f`, is false.
+   statement itself; `m` is a mutant of it, of the same type (for an `f`
+   with universe parameters, its type at the one instantiation the statement
+   uses); `r` proves that the statement, with `m` in place of `f`, is false.
 5. **Proved honestly.** `t`, `w` and `r` rest only on `propext`,
    `Classical.choice` and `Quot.sound` (so no `sorry`, `admit`, `axiom`,
    `native_decide` or `bv_decide`), and no hand-written module they depend
@@ -444,6 +445,18 @@ def scanSources (ctx : Context) (decls : Array Name) : CoreM (Array String) := d
         problems := problems.push s!"{ctx.show p.source.toString} sets {raised}"
   return problems
 
+/-- The universe levels each occurrence of the constant `f` in `e` is used at. -/
+partial def levelsAt (f : Name) (e : Expr) (acc : Array (List Level)) : Array (List Level) :=
+  match e with
+  | .const n ls => if n == f && !acc.contains ls then acc.push ls else acc
+  | .app g a => levelsAt f a (levelsAt f g acc)
+  | .lam _ t b _ => levelsAt f b (levelsAt f t acc)
+  | .forallE _ t b _ => levelsAt f b (levelsAt f t acc)
+  | .letE _ t v b _ => levelsAt f b (levelsAt f v (levelsAt f t acc))
+  | .mdata _ b => levelsAt f b acc
+  | .proj _ _ b => levelsAt f b acc
+  | _ => acc
+
 /-- Theorems that passed `#rfc_acceptance` in this file. -/
 initialize acceptedRef : IO.Ref NameSet ← IO.mkRef {}
 
@@ -553,12 +566,16 @@ syntax (name := rfcAcceptance) "#rfc_acceptance " ident
   unless functions.contains f do
     fail "4 (can fail)" s!"{f} is not one of the translated functions the statement mentions ({functions.toList})"
   let some fInfo := (← getEnv).find? f | fail "4 (can fail)" s!"unknown constant {f}"; return
-  unless fInfo.levelParams.isEmpty do
-    fail "4 (can fail)" s!"{f} has universe parameters"
+  -- A function with universe parameters (a translated generic `K : Type _`) is
+  -- mutated at the one instantiation the statement uses it at.
+  let fType ← match levelsAt f type #[] with
+    | #[ls] => pure (fInfo.type.instantiateLevelParams fInfo.levelParams ls)
+    | uses => throwError "#rfc_acceptance {thm} refused by check 4 (can fail):\n\
+        {f} is used at {uses.size} universe instantiations; state the theorem at one"
   let refutedName := thm.str "rfcAcceptanceMutantRefuted"
   try
     liftTermElabM do
-      let m ← elabAgainst mutant fInfo.type s!"the mutant is not a term of the type of {f}"
+      let m ← elabAgainst mutant fType s!"the mutant is not a term of the type of {f}"
       let mutated := type.replace fun e => if e.isConstOf f then some m else none
       let goal := mkNot mutated
       let e ← elabAgainst refutes goal s!"the refutation does not prove the statement false with the mutant in place of {f}"
