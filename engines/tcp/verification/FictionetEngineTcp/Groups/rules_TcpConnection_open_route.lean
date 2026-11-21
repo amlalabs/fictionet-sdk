@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.endpoints_Address_is_group
+public import FictionetEngineTcp.Groups.types_RouteKind
 public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.types_CallError
 public import FictionetEngineTcp.Groups.rules_Raw
@@ -32,6 +33,45 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::open_route]:
+    Source: 'engines/tcp/src/rules.rs' -/
+def rules.TcpConnection.open_route
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
+  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
+  Clause0_Deferred)
+  (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
+  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
+  (route : Option types.Route) :
+  Result (TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
+    Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
+  := do
+  match route with
+  | none =>
+    let b ←
+      types.State.Insts.CoreCmpPartialEqState.eq self.tcb.state
+        types.State.Closed
+    if b
+    then
+      ok
+        {
+          self
+            with
+            tcb :=
+              { self.tcb with source_route := none, route_from_user := false }
+        }
+    else ok self
+  | some _ =>
+    ok
+      {
+        self
+          with
+          tcb :=
+            { self.tcb with source_route := route, route_from_user := true }
+      }
+
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::active_open]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.active_open
@@ -79,47 +119,32 @@ def rules.TcpConnection.active_open
             match endpoint.address with
             | none => ok self.tcb.local_address
             | some _ => ok endpoint.address
-          let (o1, b4) ←
-            match endpoint.route with
-            | none => ok (self.tcb.source_route, self.tcb.route_from_user)
-            | some _ => ok (endpoint.route, true)
-          let b5 := core.option.Option.is_none o
-          if b5
+          let self1 ←
+            rules.TcpConnection.open_route memoryMemoryInst
+              {
+                self
+                  with
+                  tcb :=
+                    {
+                      self.tcb
+                        with
+                        local_address := o,
+                        remote_address := (some remote.address),
+                        local_port := endpoint.port,
+                        remote_port := remote.port
+                    }
+              } endpoint.route
+          let b4 := core.option.Option.is_none self1.tcb.local_address
+          if b4
           then
-            let t ←
-              rules.syn_state
-                {
-                  self.tcb
-                    with
-                    source_route := o1,
-                    route_from_user := b4,
-                    local_address := o,
-                    remote_address := (some remote.address),
-                    local_port := endpoint.port,
-                    remote_port := remote.port
-                } false
-            ok (false, { self with tcb := { t with source_wait := true } })
+            let t ← rules.syn_state self1.tcb false
+            ok (false, { self1 with tcb := { t with source_wait := true } })
           else
-            let (iss, self1) ←
-              rules.TcpConnection.draw_iss memoryMemoryInst
-                {
-                  self
-                    with
-                    tcb :=
-                      {
-                        self.tcb
-                          with
-                          source_route := o1,
-                          route_from_user := b4,
-                          local_address := o,
-                          remote_address := (some remote.address),
-                          local_port := endpoint.port,
-                          remote_port := remote.port
-                      }
-                }
-            let self2 ←
-              rules.TcpConnection.start_syn memoryMemoryInst self1 iss false
-            ok (false, self2)
+            let (iss, self2) ←
+              rules.TcpConnection.draw_iss memoryMemoryInst self1
+            let self3 ←
+              rules.TcpConnection.start_syn memoryMemoryInst self2 iss false
+            ok (false, self3)
         else
           let self1 ←
             rules.TcpConnection.refuse memoryMemoryInst self
