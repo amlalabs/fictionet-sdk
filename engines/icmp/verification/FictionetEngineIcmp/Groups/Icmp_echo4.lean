@@ -3,11 +3,11 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCore.Groups.net_header_Address
-public import FictionetCore.Groups.pool_Packet
 public import FictionetInterfaceDatagrams.Groups.Delivery
 public import FictionetInterfaceDatagrams.Groups.Options4_bytes
 public import FictionetInterfaceDatagrams.Groups.Passed
 public import FictionetEngineIcmp.Groups.Config_impl_broadcast4_loop
+public import FictionetEngineIcmp.Groups.Memory
 public import FictionetEngineIcmp.Groups.Icmp
 public import FictionetEngineIcmp.Groups.single_host4
 public import FictionetEngineIcmp.Groups.sign
@@ -32,15 +32,15 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_icmp
-/-- [fictionet_engine_icmp::{fictionet_engine_icmp::Icmp<B>}::echo4]:
+/-- [fictionet_engine_icmp::{fictionet_engine_icmp::Icmp<M, Clause0_Packet>}::echo4]:
     Source: 'engines/icmp/src/lib.rs' -/
 def Icmp.echo4
-  {B : Type _} (fictionet_corepoolPacketInst : fictionet_core.pool.Packet B)
-  (self : Icmp B)
-  (d : fictionet_interface_datagrams.Delivery B fictionet_codec.parse.Span
-  (fictionet_interface_datagrams.Passed fictionet_codec.parse.Span))
-  (sender : Std.U32) (kind : Std.U8) :
-  Result (Icmp B)
+  {M : Type _} {Clause0_Packet : Type _} (MemoryInst : Memory M Clause0_Packet)
+  (self : Icmp M Clause0_Packet)
+  (d : fictionet_interface_datagrams.Delivery Clause0_Packet
+  fictionet_codec.parse.Span (fictionet_interface_datagrams.Passed
+  fictionet_codec.parse.Span)) (sender : Std.U32) (kind : Std.U8) :
+  Result (Icmp M Clause0_Packet)
   := do
   let b ← single_host4 sender
   let b1 ← Config.impl.broadcast4 self.config sender
@@ -58,13 +58,13 @@ def Icmp.echo4
           let (options, destination) ←
             reflect.echo_options4 s sender me self.now
           let o1 ←
-            fictionet_corepoolPacketInst.part d.packet
+            MemoryInst.fictionet_corepoolPacketInst.part d.packet
               d.received.datagram.bytes.start d.received.datagram.bytes.end
           match o1 with
           | none => ok self
           | some message =>
             let (m, as_mut_back) ←
-              fictionet_corepoolPacketInst.coreconvertAsMutSelfSliceU8Inst.as_mut
+              MemoryInst.fictionet_corepoolPacketInst.coreconvertAsMutSelfSliceU8Inst.as_mut
                 message
             let i := Slice.len m
             if i < 8#usize
@@ -84,14 +84,14 @@ def Icmp.echo4
                   let m4 ← put32 m3 16#usize now
                   let m5 ← sign m4 none
                   let message1 := as_mut_back m5
-                  Icmp.reply fictionet_corepoolPacketInst self a
+                  Icmp.reply MemoryInst self a
                     (fictionet_core.net.header.Address.V4 destination) 1#u8
                     options message1
               else
                 let m2 := index_mut_back 0#u8
                 let m3 ← sign m2 none
                 let message1 := as_mut_back m3
-                Icmp.reply fictionet_corepoolPacketInst self a
+                Icmp.reply MemoryInst self a
                   (fictionet_core.net.header.Address.V4 destination) 1#u8
                   options message1
         | fictionet_interface_datagrams.Passed.Ipv6 _ => ok self

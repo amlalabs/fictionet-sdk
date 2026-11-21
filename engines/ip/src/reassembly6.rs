@@ -102,17 +102,17 @@ fn collision<B: AsRef<[u8]>, S: AsRef<[Row<Fragment<B>>]> + AsMut<[Row<Fragment<
     }
 }
 
-impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
+impl<M: Memory> Ip<M> {
     /// A Fragment header at `fp`, named by the octet at `field`, of the
     /// packet `at` describes. Returns what follows: nothing, the rest of a
     /// whole packet, or the reassembled packet.
     pub(crate) fn fragment6(
         &mut self,
-        packet: P::Packet,
+        packet: M::Packet,
         at: Walking,
         fp: usize,
         field: usize,
-    ) -> Next6<P::Packet> {
+    ) -> Next6<M::Packet> {
         let p = packet.as_ref();
         let word = be16(p, fp + 2);
         let offset = (word >> 3) as u32;
@@ -166,11 +166,11 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
     /// packet or kept.
     fn queue6(
         &mut self,
-        packet: P::Packet,
+        packet: M::Packet,
         at: Walking,
         fp: usize,
         field: usize,
-    ) -> Next6<P::Packet> {
+    ) -> Next6<M::Packet> {
         let p = packet.as_ref();
         let key = Key::V6 {
             source: be128(p, 8),
@@ -289,11 +289,11 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
     fn finish6(
         &mut self,
         found: usize,
-        piece: Fragment<P::Packet>,
+        piece: Fragment<M::Packet>,
         zero: Option<Zero>,
         n: u32,
         ecn: u8,
-    ) -> Next6<P::Packet> {
+    ) -> Next6<M::Packet> {
         let held = self.hold(found);
         let (first, new_zero) = match zero {
             Some(z) => (z, true),

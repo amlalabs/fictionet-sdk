@@ -2,10 +2,6 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.net_header_Address
-public import FictionetCore.Groups.stack_Down
-public import FictionetCore.Groups.stack_Up
-public import FictionetInterfaceFrames.Groups.Frame
-public import FictionetInterfacePackets.Groups.ToIp
 public import FictionetEngineLink.Groups.rows_Prefix
 public import FictionetEngineLink.Groups.rows_Router
 public import FictionetEngineLink.Groups.rows_Status
@@ -71,11 +67,5 @@ inductive rows.Body (P : Type _) where
 | Group : Array Std.U8 6#usize → Std.U32 → rows.Body P
 | Waiting : P → rows.Body P
 | Delayed : P → rows.Body P
-| Down :
-  fictionet_core.stack.Down (fictionet_interface_frames.Frame P) →
-  rows.Body P
-| Up :
-  fictionet_core.stack.Up (fictionet_interface_packets.ToIp P) →
-  rows.Body P
 
 end fictionet_engine_link

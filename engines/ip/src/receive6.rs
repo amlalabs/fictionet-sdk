@@ -6,15 +6,9 @@
 //! on with the header after it; a reassembly that completes goes on with
 //! the rebuilt packet.
 
-use fictionet_codec::parse::Span;
-use fictionet_core::net::Address;
-use fictionet_core::pool::Packets;
-use fictionet_interface_datagrams::{
-    AddressFacts, Control, Datagram, Delivery, HostAddresses, LinkCast, Passed, Received, Up,
-    Upward,
-};
+use fictionet_interface_datagrams::{LinkCast, Up, Upward};
 
-use crate::engine::{Ip, Memory};
+use crate::engine::{Arrived, Ip, Memory};
 use crate::errors::Report;
 use crate::receive::icmp_checksum_ok;
 use crate::walk6::{Order, Walk, error_limit6, payload_length6};
@@ -51,10 +45,10 @@ const fn known_icmp6(kind: u8) -> bool {
     (kind == 128) | (kind == 129) | (kind == 130) | (kind == 131) | (kind == 132) | (kind == 143)
 }
 
-impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
+impl<M: Memory> Ip<M> {
     /// One received IPv6 packet, `group` when it came as a link multicast or
     /// broadcast. The caller checked room for what it makes.
-    pub(crate) fn packet6(&mut self, packet: P::Packet, group: bool) {
+    pub(crate) fn packet6(&mut self, packet: M::Packet, group: bool) {
         if self.ipv6_disabled {
             return;
         }
@@ -96,7 +90,7 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
     }
 
     /// One header of the walk and what it leads to.
-    fn step6(&mut self, packet: P::Packet, at: Walking) -> Next6<P::Packet> {
+    fn step6(&mut self, packet: M::Packet, at: Walking) -> Next6<M::Packet> {
         let walked = self.config.walk6(
             packet.as_ref(),
             at.limit,
@@ -130,7 +124,7 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
     /// to its error limit.
     pub(crate) fn problem6(
         &mut self,
-        packet: &P::Packet,
+        packet: &M::Packet,
         at: Walking,
         code: u8,
         pointer: usize,
@@ -154,7 +148,7 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
 
     /// An upper-layer header with `protocol` at `position`: ICMPv6 to IP's
     /// own processing, any other to its protocol (`IpTransport.received6`).
-    fn dispatch6(&mut self, packet: P::Packet, at: Walking, protocol: u8, position: usize) {
+    fn dispatch6(&mut self, packet: M::Packet, at: Walking, protocol: u8, position: usize) {
         if protocol == 58 {
             self.icmp6(packet, at, position);
             return;
@@ -164,54 +158,28 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
 
     /// RECV: the packet goes up to `protocol` with its record
     /// (`IpTransport.received6`).
-    fn deliver6(&mut self, packet: P::Packet, at: Walking, protocol: u8, position: usize) {
+    fn deliver6(&mut self, packet: M::Packet, at: Walking, protocol: u8, position: usize) {
         let p = packet.as_ref();
-        let source = be128(p, 8);
-        let destination = be128(p, 24);
         let limit = error_limit6(p, at.limit);
         let reportable = if limit == at.limit {
             self.may_report6_at(p, protocol, position, limit, at.group)
         } else {
             self.may_report6(p, limit, at.group, false)
         };
-        let received = Received {
-            datagram: Datagram {
-                source: Address::V6(source),
-                destination: Address::V6(destination),
-                specific_destination: Self::spec_dest6(destination),
-                bytes: Span {
-                    start: position,
-                    end: at.limit,
-                },
-                options: Passed::Ipv6(Span {
-                    start: 40,
-                    end: position,
-                }),
-                tos: ((p[0] & 15) << 4) | (p[1] >> 4),
-                reply_allowed: reportable,
-                directed_broadcast: false,
-            },
-            facts: AddressFacts {
-                interface_addresses: HostAddresses,
+        self.hand_up(Up::Upward(Upward::Transport {
+            protocol,
+            d: Arrived {
+                packet,
+                start: position as u32,
+                end: at.limit as u32,
+                quoted: 0,
                 link: if at.group {
                     LinkCast::Multicast
                 } else {
                     LinkCast::Unicast
                 },
-                source_directed_broadcast: false,
-                from_outside: true,
-                source_anycast: self.config.anycast6.has(source),
-            },
-        };
-        self.hand_up(Up::Upward(Upward::Transport {
-            protocol,
-            d: Delivery {
-                packet,
-                received,
-                invoking: Span {
-                    start: 0,
-                    end: at.limit,
-                },
+                reportable,
+                fragmented: at.fragmented,
             },
         }));
     }
@@ -223,7 +191,7 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
     /// errors go to the transport their quote names, a Packet Too Big
     /// lowering the path's estimate first (RFC 8201 4), and Echo and the
     /// Multicast Listener messages to the host's ICMP part (protocol 58).
-    fn icmp6(&mut self, packet: P::Packet, at: Walking, position: usize) {
+    fn icmp6(&mut self, packet: M::Packet, at: Walking, position: usize) {
         let p = packet.as_ref();
         let source = be128(p, 8);
         let destination = be128(p, 24);
@@ -243,25 +211,8 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
             return;
         }
         if (kind == 2) & self.config.discover6 {
-            if !self.too_big6(bytes) {
-                return;
-            }
+            self.too_big6(bytes);
         }
-        let control = Control {
-            source: Address::V6(source),
-            destination: Address::V6(destination),
-            hop_limit: p[7],
-            fragment_header: at.fragmented,
-            header: Span {
-                start: 0,
-                end: position,
-            },
-            spec_dest: Self::spec_dest6(destination),
-            bytes: Span {
-                start: position,
-                end: at.limit,
-            },
-        };
-        self.transport_error(packet, control, true);
+        self.transport_error(packet, position, at.limit, at.fragmented, true);
     }
 }

@@ -2,16 +2,12 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.pool_Id
-public import FictionetCore.Groups.pool_Packet
-public import FictionetCore.Groups.pool_State
 public import FictionetEngineLink.Groups.rows_Resolution
 public import FictionetEngineLink.Groups.rows_Nud
-public import FictionetEngineLink.Groups.rows_Armed
 public import FictionetEngineLink.Groups.table_Timer
 public import FictionetEngineLink.Groups.machine_Ipv6
+public import FictionetEngineLink.Groups.table_Table_add
 public import FictionetEngineLink.Groups.table_Table_impl_free
-public import FictionetEngineLink.Groups.machine_Link_reserve
-public import FictionetEngineLink.Groups.table_Table_add_keyed
 public import FictionetEngineLink.Groups.table_Table_push_loop
 public import FictionetEngineLink.Groups.rows_Waiting_EMPTY
 public import FictionetEngineLink.Groups.ipv4_Link_enqueue_loop
@@ -36,33 +32,24 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_link
-/-- [fictionet_engine_link::ipv4::{fictionet_engine_link::machine::Link<P, K, R, X, T>}::request4]:
+/-- [fictionet_engine_link::ipv4::{fictionet_engine_link::machine::Link<M, Clause0_Packet, Clause0_Packets, Clause0_Rows, Clause0_Buckets, Clause0_Timers, Clause0_Down, Clause0_Up>}::request4]:
     Source: 'engines/link/src/ipv4.rs' -/
 def ipv4.Link.request4
-  {P : Type _} {K : Type _} {R : Type _} {X : Type _} {T : Type _}
-  (fictionet_corepoolPacketInst : fictionet_core.pool.Packet P)
-  (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets K P)
-  (coreconvertAsRefRSliceSlotRowInst : core.convert.AsRef R (Slice
-  (fictionet_core.pool.Slot (rows.Row P)))) (coreconvertAsMutRSliceSlotRowInst
-  : core.convert.AsMut R (Slice (fictionet_core.pool.Slot (rows.Row P))))
-  (coreconvertAsRefXSliceOptionIdInst : core.convert.AsRef X (Slice (Option
-  fictionet_core.pool.Id))) (coreconvertAsMutXSliceOptionIdInst :
-  core.convert.AsMut X (Slice (Option fictionet_core.pool.Id)))
-  (coreconvertAsRefTSliceOptionTimerInst : core.convert.AsRef T (Slice (Option
-  table.Timer))) (coreconvertAsMutTSliceOptionTimerInst : core.convert.AsMut T
-  (Slice (Option table.Timer))) (self : machine.Link P K R X T)
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Rows : Type _} {Clause0_Buckets : Type _} {Clause0_Timers : Type _}
+  {Clause0_Down : Type _} {Clause0_Up : Type _} (memoryMemoryInst :
+  memory.Memory M Clause0_Packet Clause0_Packets Clause0_Rows Clause0_Buckets
+  Clause0_Timers Clause0_Down Clause0_Up)
+  (self : machine.Link M Clause0_Packet Clause0_Packets Clause0_Rows
+  Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up)
   (id : fictionet_core.pool.Id) (source : Std.U32) :
-  Result (machine.Link P K R X T)
+  Result (machine.Link M Clause0_Packet Clause0_Packets Clause0_Rows
+    Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up)
   := do
   let next ←
     lift (core.num.U64.saturating_add self.now
       self.config.arp_request_interval_ms)
-  let (o, arp_mut_back) ←
-    ipv4.Link.arp_mut fictionet_corepoolPacketInst
-      fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-      coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-      coreconvertAsMutXSliceOptionIdInst coreconvertAsRefTSliceOptionTimerInst
-      coreconvertAsMutTSliceOptionTimerInst self id
+  let (o, arp_mut_back) ← ipv4.Link.arp_mut memoryMemoryInst self id
   match o with
   | none => ok (arp_mut_back none)
   | some arp =>
@@ -74,127 +61,100 @@ def ipv4.Link.request4
     then
       let self1 := arp_mut_back (some { arp with quiet_until := i })
       let t ←
-        table.Table.arm coreconvertAsRefRSliceSlotRowInst
-          coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-          coreconvertAsMutXSliceOptionIdInst
-          coreconvertAsRefTSliceOptionTimerInst
-          coreconvertAsMutTSliceOptionTimerInst self1.table id arp.quiet_until
+        table.Table.arm
+          memoryMemoryInst.coreconvertAsRefSelf_RowsSliceSlotRowInst
+          memoryMemoryInst.coreconvertAsMutSelf_RowsSliceSlotRowInst
+          memoryMemoryInst.coreconvertAsRefSelf_BucketsSliceOptionIdInst
+          memoryMemoryInst.coreconvertAsMutSelf_BucketsSliceOptionIdInst
+          memoryMemoryInst.coreconvertAsRefSelf_TimersSliceOptionTimerInst
+          memoryMemoryInst.coreconvertAsMutSelf_TimersSliceOptionTimerInst
+          self1.table id arp.quiet_until
       ok { self1 with table := t }
     else
       let self1 := arp_mut_back (some { arp with quiet_until := i })
       let self2 ←
-        ipv4.Link.send_arp fictionet_corepoolPacketInst
-          fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-          coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-          coreconvertAsMutXSliceOptionIdInst
-          coreconvertAsRefTSliceOptionTimerInst
-          coreconvertAsMutTSliceOptionTimerInst self1 wire.BROADCAST source
+        ipv4.Link.send_arp memoryMemoryInst self1 wire.BROADCAST source
           arp.address 1#u16 none
       let t ←
-        table.Table.arm coreconvertAsRefRSliceSlotRowInst
-          coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-          coreconvertAsMutXSliceOptionIdInst
-          coreconvertAsRefTSliceOptionTimerInst
-          coreconvertAsMutTSliceOptionTimerInst self2.table id next
+        table.Table.arm
+          memoryMemoryInst.coreconvertAsRefSelf_RowsSliceSlotRowInst
+          memoryMemoryInst.coreconvertAsMutSelf_RowsSliceSlotRowInst
+          memoryMemoryInst.coreconvertAsRefSelf_BucketsSliceOptionIdInst
+          memoryMemoryInst.coreconvertAsMutSelf_BucketsSliceOptionIdInst
+          memoryMemoryInst.coreconvertAsRefSelf_TimersSliceOptionTimerInst
+          memoryMemoryInst.coreconvertAsMutSelf_TimersSliceOptionTimerInst
+          self2.table id next
       ok { self2 with table := t }
 
-/-- [fictionet_engine_link::ipv4::{fictionet_engine_link::machine::Link<P, K, R, X, T>}::wait4]:
+/-- [fictionet_engine_link::ipv4::{fictionet_engine_link::machine::Link<M, Clause0_Packet, Clause0_Packets, Clause0_Rows, Clause0_Buckets, Clause0_Timers, Clause0_Down, Clause0_Up>}::wait4]:
     Source: 'engines/link/src/ipv4.rs' -/
 def ipv4.Link.wait4
-  {P : Type _} {K : Type _} {R : Type _} {X : Type _} {T : Type _}
-  (fictionet_corepoolPacketInst : fictionet_core.pool.Packet P)
-  (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets K P)
-  (coreconvertAsRefRSliceSlotRowInst : core.convert.AsRef R (Slice
-  (fictionet_core.pool.Slot (rows.Row P)))) (coreconvertAsMutRSliceSlotRowInst
-  : core.convert.AsMut R (Slice (fictionet_core.pool.Slot (rows.Row P))))
-  (coreconvertAsRefXSliceOptionIdInst : core.convert.AsRef X (Slice (Option
-  fictionet_core.pool.Id))) (coreconvertAsMutXSliceOptionIdInst :
-  core.convert.AsMut X (Slice (Option fictionet_core.pool.Id)))
-  (coreconvertAsRefTSliceOptionTimerInst : core.convert.AsRef T (Slice (Option
-  table.Timer))) (coreconvertAsMutTSliceOptionTimerInst : core.convert.AsMut T
-  (Slice (Option table.Timer))) (self : machine.Link P K R X T)
-  (id : fictionet_core.pool.Id) (source : Std.U32) (packet : P) :
-  Result (machine.Link P K R X T)
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Rows : Type _} {Clause0_Buckets : Type _} {Clause0_Timers : Type _}
+  {Clause0_Down : Type _} {Clause0_Up : Type _} (memoryMemoryInst :
+  memory.Memory M Clause0_Packet Clause0_Packets Clause0_Rows Clause0_Buckets
+  Clause0_Timers Clause0_Down Clause0_Up)
+  (self : machine.Link M Clause0_Packet Clause0_Packets Clause0_Rows
+  Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up)
+  (id : fictionet_core.pool.Id) (source : Std.U32) (packet : Clause0_Packet) :
+  Result (machine.Link M Clause0_Packet Clause0_Packets Clause0_Rows
+    Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up)
   := do
-  let (o, arp_mut_back) ←
-    ipv4.Link.arp_mut fictionet_corepoolPacketInst
-      fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-      coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-      coreconvertAsMutXSliceOptionIdInst coreconvertAsRefTSliceOptionTimerInst
-      coreconvertAsMutTSliceOptionTimerInst self id
+  let (o, arp_mut_back) ← ipv4.Link.arp_mut memoryMemoryInst self id
   match o with
   | none => ok (arp_mut_back none)
   | some arp =>
     let self1 :=
       arp_mut_back (some { arp with state := rows.Resolution.Resolving })
     let (queue, self2) ←
-      ipv4.Link.enqueue fictionet_corepoolPacketInst
-        fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-        coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-        coreconvertAsMutXSliceOptionIdInst
-        coreconvertAsRefTSliceOptionTimerInst
-        coreconvertAsMutTSliceOptionTimerInst self1 arp.queue packet
-    let (o1, arp_mut_back1) ←
-      ipv4.Link.arp_mut fictionet_corepoolPacketInst
-        fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-        coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-        coreconvertAsMutXSliceOptionIdInst
-        coreconvertAsRefTSliceOptionTimerInst
-        coreconvertAsMutTSliceOptionTimerInst self2 id
+      ipv4.Link.enqueue memoryMemoryInst self1 arp.queue packet
+    let (o1, arp_mut_back1) ← ipv4.Link.arp_mut memoryMemoryInst self2 id
     let self3 ←
       match o1 with
       | none => ok (arp_mut_back1 none)
       | some arp1 => ok (arp_mut_back1 (some { arp1 with queue }))
-    ipv4.Link.request4 fictionet_corepoolPacketInst
-      fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-      coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-      coreconvertAsMutXSliceOptionIdInst coreconvertAsRefTSliceOptionTimerInst
-      coreconvertAsMutTSliceOptionTimerInst self3 id source
+    ipv4.Link.request4 memoryMemoryInst self3 id source
 
-/-- [fictionet_engine_link::ipv4::{fictionet_engine_link::machine::Link<P, K, R, X, T>}::resolve4]:
+/-- [fictionet_engine_link::ipv4::{fictionet_engine_link::machine::Link<M, Clause0_Packet, Clause0_Packets, Clause0_Rows, Clause0_Buckets, Clause0_Timers, Clause0_Down, Clause0_Up>}::resolve4]:
     Source: 'engines/link/src/ipv4.rs' -/
 def ipv4.Link.resolve4
-  {P : Type _} {K : Type _} {R : Type _} {X : Type _} {T : Type _}
-  (fictionet_corepoolPacketInst : fictionet_core.pool.Packet P)
-  (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets K P)
-  (coreconvertAsRefRSliceSlotRowInst : core.convert.AsRef R (Slice
-  (fictionet_core.pool.Slot (rows.Row P)))) (coreconvertAsMutRSliceSlotRowInst
-  : core.convert.AsMut R (Slice (fictionet_core.pool.Slot (rows.Row P))))
-  (coreconvertAsRefXSliceOptionIdInst : core.convert.AsRef X (Slice (Option
-  fictionet_core.pool.Id))) (coreconvertAsMutXSliceOptionIdInst :
-  core.convert.AsMut X (Slice (Option fictionet_core.pool.Id)))
-  (coreconvertAsRefTSliceOptionTimerInst : core.convert.AsRef T (Slice (Option
-  table.Timer))) (coreconvertAsMutTSliceOptionTimerInst : core.convert.AsMut T
-  (Slice (Option table.Timer))) (self : machine.Link P K R X T) (hop : Std.U32)
-  (packet : P) :
-  Result (machine.Link P K R X T)
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Rows : Type _} {Clause0_Buckets : Type _} {Clause0_Timers : Type _}
+  {Clause0_Down : Type _} {Clause0_Up : Type _} (memoryMemoryInst :
+  memory.Memory M Clause0_Packet Clause0_Packets Clause0_Rows Clause0_Buckets
+  Clause0_Timers Clause0_Down Clause0_Up)
+  (self : machine.Link M Clause0_Packet Clause0_Packets Clause0_Rows
+  Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up) (hop : Std.U32)
+  (packet : Clause0_Packet) :
+  Result (machine.Link M Clause0_Packet Clause0_Packets Clause0_Rows
+    Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up)
   := do
   let i ←
-    table.Table.impl.free coreconvertAsRefRSliceSlotRowInst
-      coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-      coreconvertAsMutXSliceOptionIdInst coreconvertAsRefTSliceOptionTimerInst
-      coreconvertAsMutTSliceOptionTimerInst self.table
-  let i1 ←
-    machine.Link.reserve fictionet_corepoolPacketInst
-      fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-      coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-      coreconvertAsMutXSliceOptionIdInst coreconvertAsRefTSliceOptionTimerInst
-      coreconvertAsMutTSliceOptionTimerInst self
-  let i2 ← i1 + 1#usize
-  if i <= i2
+    table.Table.impl.free
+      memoryMemoryInst.coreconvertAsRefSelf_RowsSliceSlotRowInst
+      memoryMemoryInst.coreconvertAsMutSelf_RowsSliceSlotRowInst
+      memoryMemoryInst.coreconvertAsRefSelf_BucketsSliceOptionIdInst
+      memoryMemoryInst.coreconvertAsMutSelf_BucketsSliceOptionIdInst
+      memoryMemoryInst.coreconvertAsRefSelf_TimersSliceOptionTimerInst
+      memoryMemoryInst.coreconvertAsMutSelf_TimersSliceOptionTimerInst
+      self.table
+  if i <= 1#usize
   then ok self
   else
     let s ←
-      fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst.as_ref
+      memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst.as_ref
         packet
     let source ← ipv4.source4 s
     let a := Array.repeat 6#usize 0#u8
     let (o, t) ←
-      table.Table.add_keyed coreconvertAsRefRSliceSlotRowInst
-        coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-        coreconvertAsMutXSliceOptionIdInst
-        coreconvertAsRefTSliceOptionTimerInst
-        coreconvertAsMutTSliceOptionTimerInst self.table (rows.Body.Arp
+      table.Table.add_keyed
+        memoryMemoryInst.coreconvertAsRefSelf_RowsSliceSlotRowInst
+        memoryMemoryInst.coreconvertAsMutSelf_RowsSliceSlotRowInst
+        memoryMemoryInst.coreconvertAsRefSelf_BucketsSliceOptionIdInst
+        memoryMemoryInst.coreconvertAsMutSelf_BucketsSliceOptionIdInst
+        memoryMemoryInst.coreconvertAsRefSelf_TimersSliceOptionTimerInst
+        memoryMemoryInst.coreconvertAsMutSelf_TimersSliceOptionTimerInst
+        self.table (rows.Body.Arp
         {
           address := hop,
           mac := a,
@@ -208,12 +168,7 @@ def ipv4.Link.resolve4
     match o with
     | none => ok { self with table := t }
     | some id =>
-      ipv4.Link.wait4 fictionet_corepoolPacketInst
-        fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-        coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-        coreconvertAsMutXSliceOptionIdInst
-        coreconvertAsRefTSliceOptionTimerInst
-        coreconvertAsMutTSliceOptionTimerInst { self with table := t } id
-        source packet
+      ipv4.Link.wait4 memoryMemoryInst { self with table := t } id source
+        packet
 
 end fictionet_engine_link

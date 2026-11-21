@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCore.Groups.net_header_Address
-public import FictionetCore.Groups.pool_Packet
 public import FictionetInterfaceDatagrams.Groups.Delivery
 public import FictionetInterfaceDatagrams.Groups.Passed
 public import FictionetInterfaceDatagrams.Groups.Request
@@ -42,26 +41,26 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_ip
-/-- [fictionet_engine_ip::paths::{fictionet_engine_ip::engine::Ip<P, M, Clause0_Packet, Clause1_Up, Clause1_Down, Clause1_Reassemblies, Clause1_Fragments, Clause1_Routes, Clause1_Paths, Clause1_Failed, Clause1_Ids, Clause1_Sent, Clause1_Buckets>}::probe_succeeded]:
+/-- [fictionet_engine_ip::paths::{fictionet_engine_ip::engine::Ip<M, Clause0_Packet, Clause0_Packets, Clause0_Up, Clause0_Down, Clause0_Reassemblies, Clause0_Fragments, Clause0_Routes, Clause0_Paths, Clause0_Failed, Clause0_Ids, Clause0_Sent, Clause0_Buckets>}::probe_succeeded]:
     Source: 'engines/ip/src/paths.rs' -/
 def paths.Ip.probe_succeeded
-  {P : Type _} {M : Type _} {Clause0_Packet : Type _} {Clause1_Up : Type _}
-  {Clause1_Down : Type _} {Clause1_Reassemblies : Type _} {Clause1_Fragments :
-  Type _} {Clause1_Routes : Type _} {Clause1_Paths : Type _} {Clause1_Failed :
-  Type _} {Clause1_Ids : Type _} {Clause1_Sent : Type _} {Clause1_Buckets :
-  Type _} (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets P
-  Clause0_Packet) (engineMemoryInst : engine.Memory M Clause0_Packet Clause1_Up
-  Clause1_Down Clause1_Reassemblies Clause1_Fragments Clause1_Routes
-  Clause1_Paths Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets)
-  (self : engine.Ip P M Clause0_Packet Clause1_Up Clause1_Down
-  Clause1_Reassemblies Clause1_Fragments Clause1_Routes Clause1_Paths
-  Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets) (protocol : Std.U8)
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _} {Clause0_Up
+  : Type _} {Clause0_Down : Type _} {Clause0_Reassemblies : Type _}
+  {Clause0_Fragments : Type _} {Clause0_Routes : Type _} {Clause0_Paths :
+  Type _} {Clause0_Failed : Type _} {Clause0_Ids : Type _} {Clause0_Sent :
+  Type _} {Clause0_Buckets : Type _} (engineMemoryInst : engine.Memory M
+  Clause0_Packet Clause0_Packets Clause0_Up Clause0_Down Clause0_Reassemblies
+  Clause0_Fragments Clause0_Routes Clause0_Paths Clause0_Failed Clause0_Ids
+  Clause0_Sent Clause0_Buckets)
+  (self : engine.Ip M Clause0_Packet Clause0_Packets Clause0_Up Clause0_Down
+  Clause0_Reassemblies Clause0_Fragments Clause0_Routes Clause0_Paths
+  Clause0_Failed Clause0_Ids Clause0_Sent Clause0_Buckets) (protocol : Std.U8)
   (source : fictionet_core.net.header.Address)
   (destination : fictionet_core.net.header.Address) (tos : Std.U8)
   (mtu : Std.U32) :
-  Result (engine.Ip P M Clause0_Packet Clause1_Up Clause1_Down
-    Clause1_Reassemblies Clause1_Fragments Clause1_Routes Clause1_Paths
-    Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets)
+  Result (engine.Ip M Clause0_Packet Clause0_Packets Clause0_Up Clause0_Down
+    Clause0_Reassemblies Clause0_Fragments Clause0_Routes Clause0_Paths
+    Clause0_Failed Clause0_Ids Clause0_Sent Clause0_Buckets)
   := do
   let ipv6 ← fictionet_core.endpoints.Address.is_v6 destination
   let low ← if ipv6
@@ -70,9 +69,7 @@ def paths.Ip.probe_succeeded
   let high ← if ipv6
                then ok self.config.mtu6
                else ok self.config.mtu4
-  let row ←
-    paths.Ip.path_row fictionet_corepoolPacketsInst engineMemoryInst self
-      source destination tos
+  let row ← paths.Ip.path_row engineMemoryInst self source destination tos
   let o ←
     table.Table.copied
       engineMemoryInst.coreconvertAsRefSelf_PathsSliceRowPathMtuInst
@@ -92,8 +89,7 @@ def paths.Ip.probe_succeeded
   let confirms ←
     if (((b = ipv6) && (mtu >= low)) && (mtu <= high)) && pending
     then
-      paths.Ip.probe_allowed fictionet_corepoolPacketsInst engineMemoryInst
-        self source destination tos true
+      paths.Ip.probe_allowed engineMemoryInst self source destination tos true
     else ok false
   if confirms
   then
@@ -106,73 +102,65 @@ def paths.Ip.probe_succeeded
     | none => ok self
     | some entry =>
       let self1 ←
-        paths.Ip.put_path fictionet_corepoolPacketsInst engineMemoryInst self
-          row
+        paths.Ip.put_path engineMemoryInst self row
           { entry with mtu, last_increase := (some self.now), probe_mtu := none
           }
       let i ← engine.route_tos ipv6 tos
-      engine.Ip.hand_up fictionet_corepoolPacketsInst engineMemoryInst self1
+      engine.Ip.hand_up engineMemoryInst self1
         (fictionet_interface_datagrams.Up.PathMtu protocol
         { source, destination, tos := i, mtu })
   else
-    engine.Ip.hand_up fictionet_corepoolPacketsInst engineMemoryInst self
+    engine.Ip.hand_up engineMemoryInst self
       (fictionet_interface_datagrams.Up.RefusedSetting protocol mtu)
 
-/-- [fictionet_engine_ip::layer::{fictionet_engine_ip::engine::Ip<P, M, Clause0_Packet, Clause1_Up, Clause1_Down, Clause1_Reassemblies, Clause1_Fragments, Clause1_Routes, Clause1_Paths, Clause1_Failed, Clause1_Ids, Clause1_Sent, Clause1_Buckets>}::request]:
+/-- [fictionet_engine_ip::layer::{fictionet_engine_ip::engine::Ip<M, Clause0_Packet, Clause0_Packets, Clause0_Up, Clause0_Down, Clause0_Reassemblies, Clause0_Fragments, Clause0_Routes, Clause0_Paths, Clause0_Failed, Clause0_Ids, Clause0_Sent, Clause0_Buckets>}::request]:
     Source: 'engines/ip/src/layer.rs'
     Visibility: public -/
 def layer.Ip.request
-  {P : Type _} {M : Type _} {Clause0_Packet : Type _} {Clause1_Up : Type _}
-  {Clause1_Down : Type _} {Clause1_Reassemblies : Type _} {Clause1_Fragments :
-  Type _} {Clause1_Routes : Type _} {Clause1_Paths : Type _} {Clause1_Failed :
-  Type _} {Clause1_Ids : Type _} {Clause1_Sent : Type _} {Clause1_Buckets :
-  Type _} (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets P
-  Clause0_Packet) (engineMemoryInst : engine.Memory M Clause0_Packet Clause1_Up
-  Clause1_Down Clause1_Reassemblies Clause1_Fragments Clause1_Routes
-  Clause1_Paths Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets)
-  (self : engine.Ip P M Clause0_Packet Clause1_Up Clause1_Down
-  Clause1_Reassemblies Clause1_Fragments Clause1_Routes Clause1_Paths
-  Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets) (protocol : Std.U8)
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _} {Clause0_Up
+  : Type _} {Clause0_Down : Type _} {Clause0_Reassemblies : Type _}
+  {Clause0_Fragments : Type _} {Clause0_Routes : Type _} {Clause0_Paths :
+  Type _} {Clause0_Failed : Type _} {Clause0_Ids : Type _} {Clause0_Sent :
+  Type _} {Clause0_Buckets : Type _} (engineMemoryInst : engine.Memory M
+  Clause0_Packet Clause0_Packets Clause0_Up Clause0_Down Clause0_Reassemblies
+  Clause0_Fragments Clause0_Routes Clause0_Paths Clause0_Failed Clause0_Ids
+  Clause0_Sent Clause0_Buckets)
+  (self : engine.Ip M Clause0_Packet Clause0_Packets Clause0_Up Clause0_Down
+  Clause0_Reassemblies Clause0_Fragments Clause0_Routes Clause0_Paths
+  Clause0_Failed Clause0_Ids Clause0_Sent Clause0_Buckets) (protocol : Std.U8)
   (r : fictionet_interface_datagrams.Request
   (fictionet_interface_datagrams.Delivery Clause0_Packet
   fictionet_codec.parse.Span (fictionet_interface_datagrams.Passed
   fictionet_codec.parse.Span)) Clause0_Packet) :
-  Result (engine.Ip P M Clause0_Packet Clause1_Up Clause1_Down
-    Clause1_Reassemblies Clause1_Fragments Clause1_Routes Clause1_Paths
-    Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets)
+  Result (engine.Ip M Clause0_Packet Clause0_Packets Clause0_Up Clause0_Down
+    Clause0_Reassemblies Clause0_Fragments Clause0_Routes Clause0_Paths
+    Clause0_Failed Clause0_Ids Clause0_Sent Clause0_Buckets)
   := do
   match r with
   | fictionet_interface_datagrams.Request.Send s =>
-    send.Ip.send fictionet_corepoolPacketsInst engineMemoryInst self protocol s
+    send.Ip.send engineMemoryInst self protocol s
   | fictionet_interface_datagrams.Request.Probe asked mtu =>
-    send.Ip.probe fictionet_corepoolPacketsInst engineMemoryInst self protocol
-      asked mtu
+    send.Ip.probe engineMemoryInst self protocol asked mtu
   | fictionet_interface_datagrams.Request.ProbeSucceeded source destination tos
     mtu =>
-    paths.Ip.probe_succeeded fictionet_corepoolPacketsInst engineMemoryInst
-      self protocol source destination tos mtu
+    paths.Ip.probe_succeeded engineMemoryInst self protocol source destination
+      tos mtu
   | fictionet_interface_datagrams.Request.PortUnreachable pu =>
-    receive.Ip.unreachable fictionet_corepoolPacketsInst engineMemoryInst self
-      pu.datagram
+    receive.Ip.unreachable engineMemoryInst self pu.datagram
   | fictionet_interface_datagrams.Request.Query q =>
-    paths.Ip.query fictionet_corepoolPacketsInst engineMemoryInst self protocol
-      q
+    paths.Ip.query engineMemoryInst self protocol q
   | fictionet_interface_datagrams.Request.SetTtl v =>
-    engine.Ip.set_ttl fictionet_corepoolPacketsInst engineMemoryInst self
-      protocol v
+    engine.Ip.set_ttl engineMemoryInst self protocol v
   | fictionet_interface_datagrams.Request.SetHopLimit v =>
-    engine.Ip.set_hop_limit fictionet_corepoolPacketsInst engineMemoryInst self
-      protocol v
+    engine.Ip.set_hop_limit engineMemoryInst self protocol v
   | fictionet_interface_datagrams.Request.Redirect sender destination tos
     gateway =>
-    paths.Ip.redirect fictionet_corepoolPacketsInst engineMemoryInst self
-      sender destination tos gateway
+    paths.Ip.redirect engineMemoryInst self sender destination tos gateway
   | fictionet_interface_datagrams.Request.Install address anycast
     preferred_lifetime valid_lifetime =>
-    addresses.Ip.install fictionet_corepoolPacketsInst engineMemoryInst self
-      address anycast preferred_lifetime valid_lifetime
+    addresses.Ip.install engineMemoryInst self address anycast
+      preferred_lifetime valid_lifetime
   | fictionet_interface_datagrams.Request.Withdraw address =>
-    addresses.Ip.withdraw fictionet_corepoolPacketsInst engineMemoryInst self
-      address
+    addresses.Ip.withdraw engineMemoryInst self address
 
 end fictionet_engine_ip

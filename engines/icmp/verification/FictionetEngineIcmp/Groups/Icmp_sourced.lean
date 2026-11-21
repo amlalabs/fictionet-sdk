@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.net_header_Address
-public import FictionetCore.Groups.pool_Packet
+public import FictionetEngineIcmp.Groups.Memory
 public import FictionetEngineIcmp.Groups.Icmp
 public import FictionetEngineIcmp.Groups.Icmp_answer6
 @[expose] public section
@@ -22,12 +22,13 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_icmp
-/-- [fictionet_engine_icmp::{fictionet_engine_icmp::Icmp<B>}::sourced]:
+/-- [fictionet_engine_icmp::{fictionet_engine_icmp::Icmp<M, Clause0_Packet>}::sourced]:
     Source: 'engines/icmp/src/lib.rs' -/
 def Icmp.sourced
-  {B : Type _} (fictionet_corepoolPacketInst : fictionet_core.pool.Packet B)
-  (self : Icmp B) («local» : Option fictionet_core.net.header.Address) :
-  Result (Icmp B)
+  {M : Type _} {Clause0_Packet : Type _} (MemoryInst : Memory M Clause0_Packet)
+  (self : Icmp M Clause0_Packet)
+  («local» : Option fictionet_core.net.header.Address) :
+  Result (Icmp M Clause0_Packet)
   := do
   let (o, o1) := core.option.Option.take self.pending
   match o with
@@ -43,7 +44,6 @@ def Icmp.sourced
         | fictionet_core.net.header.Address.V4 _ =>
           ok { self with pending := o1 }
         | fictionet_core.net.header.Address.V6 source =>
-          Icmp.answer6 fictionet_corepoolPacketInst { self with pending := o1 }
-            d sender source
+          Icmp.answer6 MemoryInst { self with pending := o1 } d sender source
 
 end fictionet_engine_icmp

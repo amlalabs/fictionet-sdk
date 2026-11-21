@@ -2,20 +2,9 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.pool_Id
-public import FictionetCore.Groups.pool_Pool
-public import FictionetInterfaceSockets.Groups.CallError
-public import FictionetInterfaceSockets.Groups.Command
-public import FictionetInterfaceStreams.Groups.Command
-public import FictionetInterfaceStreams.Groups.Endpoint
-public import FictionetEngineSockets.Groups.UdpDown
-public import FictionetEngineSockets.Groups.Hold
-public import FictionetEngineSockets.Groups.Link
-public import FictionetEngineSockets.Groups.Writing
-public import FictionetEngineSockets.Groups.Sockets_say
-public import FictionetEngineSockets.Groups.Sockets_tell
-public import FictionetEngineSockets.Groups.names_Sockets_linkable
-public import FictionetEngineSockets.Groups.names_Sockets_await_name
-public import FictionetEngineSockets.Groups.Sockets_binding_mut
+public import FictionetEngineSockets.Groups.Sockets
+public import FictionetEngineSockets.Groups.Record
+public import FictionetEngineSockets.Groups.Memory
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -33,24 +22,26 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_sockets
-/-- [fictionet_engine_sockets::calls::{fictionet_engine_sockets::Sockets<R, H, L, E, P, F, B, D, M, I, X, G, C>}::listen_room]:
+/-- [fictionet_engine_sockets::calls::{fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Octets, Clause0_Params, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::listen_room]:
     Source: 'engines/sockets/src/calls.rs' -/
 def calls.Sockets.listen_room
-  {R : Type _} {H : Type _} {L : Type _} {E : Type _} {P : Type _} {F : Type _}
-  {B : Type _} {D : Type _} {M : Type _} {I : Type _} {X : Type _} {G : Type _}
-  {C : Type _} (fictionet_corepoolPoolRRecordIdInst : fictionet_core.pool.Pool
-  R (Record E P) fictionet_core.pool.Id) (fictionet_corepoolPoolHHeldIdInst :
-  fictionet_core.pool.Pool H (Held G C) fictionet_core.pool.Id)
-  (coreconvertAsRefLSliceLinkInst : core.convert.AsRef L (Slice Link))
-  (coreconvertAsMutLSliceLinkInst : core.convert.AsMut L (Slice Link))
-  (fictionet_interface_streamsEndpointInst :
-  fictionet_interface_streams.Endpoint E) (coremarkerCopyInst :
-  core.marker.Copy E) (coremarkerCopyInst1 : core.marker.Copy P)
-  (self : Sockets R H L E P F B D M I X G C) (binding : fictionet_core.pool.Id)
-  :
-  Result (Option E)
+  {M : Type _} {Clause0_Endpoint : Type _} {Clause0_Peer : Type _}
+  {Clause0_Buffer : Type _} {Clause0_Octets : Type _} {Clause0_Params : Type _}
+  {Clause0_Info : Type _} {Clause0_Report : Type _} {Clause0_Error : Type _}
+  {Clause0_Datagram : Type _} {Clause0_Message : Type _} {Clause0_Records :
+  Type _} {Clause0_Held : Type _} {Clause0_Links : Type _} (MemoryInst : Memory
+  M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Octets Clause0_Params
+  Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram Clause0_Message
+  Clause0_Records Clause0_Held Clause0_Links)
+  (self : Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Octets
+  Clause0_Params Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram
+  Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
+  (binding : fictionet_core.pool.Id) :
+  Result (Option Clause0_Endpoint)
   := do
-  let o ← fictionet_corepoolPoolRRecordIdInst.get self.records binding
+  let o ←
+    MemoryInst.fictionet_corepoolPoolSelf_RecordsRecordIdInst.get self.records
+      binding
   match o with
   | none => ok none
   | some r =>
@@ -64,109 +55,5 @@ def calls.Sockets.listen_room
     | Record.Connection _ _ => ok none
     | Record.Releasing _ => ok none
     | Record.Opening _ => ok none
-    | Record.Port _ => ok none
-
-/-- [fictionet_engine_sockets::calls::{fictionet_engine_sockets::Sockets<R, H, L, E, P, F, B, D, M, I, X, G, C>}::listen]:
-    Source: 'engines/sockets/src/calls.rs' -/
-def calls.Sockets.listen
-  {R : Type _} {H : Type _} {L : Type _} {E : Type _} {P : Type _} {F : Type _}
-  {B : Type _} {D : Type _} {M : Type _} {I : Type _} {X : Type _} {G : Type _}
-  {C : Type _} (fictionet_corepoolPoolRRecordIdInst : fictionet_core.pool.Pool
-  R (Record E P) fictionet_core.pool.Id) (fictionet_corepoolPoolHHeldIdInst :
-  fictionet_core.pool.Pool H (Held G C) fictionet_core.pool.Id)
-  (coreconvertAsRefLSliceLinkInst : core.convert.AsRef L (Slice Link))
-  (coreconvertAsMutLSliceLinkInst : core.convert.AsMut L (Slice Link))
-  (fictionet_interface_streamsEndpointInst :
-  fictionet_interface_streams.Endpoint E) (coremarkerCopyInst :
-  core.marker.Copy E) (coremarkerCopyInst1 : core.marker.Copy P)
-  (self : Sockets R H L E P F B D M I X G C) (binding : fictionet_core.pool.Id)
-  (receive : F) (send : F) :
-  Result (Sockets R H L E P F B D M I X G C)
-  := do
-  let (o, binding_mut_back) ←
-    Sockets.binding_mut fictionet_corepoolPoolRRecordIdInst
-      fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
-      coreconvertAsMutLSliceLinkInst fictionet_interface_streamsEndpointInst
-      coremarkerCopyInst coremarkerCopyInst1 self binding
-  let b := core.option.Option.is_none o
-  if b
-  then
-    let self1 := binding_mut_back o
-    Sockets.refuse fictionet_corepoolPoolRRecordIdInst
-      fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
-      coreconvertAsMutLSliceLinkInst fictionet_interface_streamsEndpointInst
-      coremarkerCopyInst coremarkerCopyInst1 self1
-      (fictionet_interface_sockets.Command.Listen binding receive send)
-      fictionet_interface_sockets.CallError.ConnectionDoesNotExist
-  else
-    let self1 := binding_mut_back o
-    let room ←
-      calls.Sockets.listen_room fictionet_corepoolPoolRRecordIdInst
-        fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
-        coreconvertAsMutLSliceLinkInst fictionet_interface_streamsEndpointInst
-        coremarkerCopyInst coremarkerCopyInst1 self1 binding
-    match room with
-    | none =>
-      Sockets.refuse fictionet_corepoolPoolRRecordIdInst
-        fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
-        coreconvertAsMutLSliceLinkInst fictionet_interface_streamsEndpointInst
-        coremarkerCopyInst coremarkerCopyInst1 self1
-        (fictionet_interface_sockets.Command.Listen binding receive send)
-        fictionet_interface_sockets.CallError.InsufficientResources
-    | some endpoint =>
-      let (r, t) ←
-        fictionet_corepoolPoolRRecordIdInst.take self1.records
-          (Record.Listening binding none)
-      let (t1, taken) ←
-        match r with
-        | core.result.Result.Ok slot =>
-          do
-          let b1 ←
-            names.Sockets.linkable fictionet_corepoolPoolRRecordIdInst
-              fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
-              coreconvertAsMutLSliceLinkInst
-              fictionet_interface_streamsEndpointInst coremarkerCopyInst
-              coremarkerCopyInst1 { self1 with records := t } slot
-          if b1
-          then ok (t, some slot)
-          else
-            let (_, t2) ← fictionet_corepoolPoolRRecordIdInst.give t slot
-            ok (t2, none)
-        | core.result.Result.Err _ => ok (t, none)
-      match taken with
-      | none =>
-        Sockets.refuse fictionet_corepoolPoolRRecordIdInst
-          fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
-          coreconvertAsMutLSliceLinkInst
-          fictionet_interface_streamsEndpointInst coremarkerCopyInst
-          coremarkerCopyInst1 { self1 with records := t1 }
-          (fictionet_interface_sockets.Command.Listen binding receive send)
-          fictionet_interface_sockets.CallError.InsufficientResources
-      | some slot =>
-        let (o1, binding_mut_back1) ←
-          Sockets.binding_mut fictionet_corepoolPoolRRecordIdInst
-            fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
-            coreconvertAsMutLSliceLinkInst
-            fictionet_interface_streamsEndpointInst coremarkerCopyInst
-            coremarkerCopyInst1 { self1 with records := t1 } binding
-        let self2 ←
-          match o1 with
-          | none => ok (binding_mut_back1 none)
-          | some found =>
-            do
-            let i ← found.records + 1#u32
-            ok (binding_mut_back1 (some { found with records := i }))
-        let self3 ←
-          names.Sockets.await_name fictionet_corepoolPoolRRecordIdInst
-            fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
-            coreconvertAsMutLSliceLinkInst
-            fictionet_interface_streamsEndpointInst coremarkerCopyInst
-            coremarkerCopyInst1 self2 slot
-        Sockets.tell fictionet_corepoolPoolRRecordIdInst
-          fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
-          coreconvertAsMutLSliceLinkInst
-          fictionet_interface_streamsEndpointInst coremarkerCopyInst
-          coremarkerCopyInst1 self3 (ToTransport.Tcp
-          (fictionet_interface_streams.Command.Listen endpoint receive send))
 
 end fictionet_engine_sockets

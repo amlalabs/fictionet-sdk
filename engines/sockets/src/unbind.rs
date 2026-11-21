@@ -2,23 +2,15 @@
 
 use fictionet_core::pool::{Id, Pool};
 
-use crate::Link;
-use crate::{CallError, Command, Endpoint, Held, QUEUE, Record, Sockets, ToTransport, streams};
+use crate::{CallError, Memory, QUEUE, Record, Sockets, sockets, streams};
 
-impl<R, H, L, E, P, F, B, D, M, I, X, G, C> Sockets<R, H, L, E, P, F, B, D, M, I, X, G, C>
-where
-    R: Pool<Record<E, P>, Handle = Id>,
-    H: Pool<Held<G, C>, Handle = Id>,
-    L: AsRef<[Link]> + AsMut<[Link]>,
-    E: Endpoint + Copy,
-    P: Copy,
-{
+impl<M: Memory> Sockets<M> {
     /// Carries the unbind on while the outputs have room. Whether it did
     /// anything.
     pub(crate) fn unbind_work(&mut self) -> bool {
         let mut did = false;
         while let Some(binding) = self.unbinding {
-            if self.up.len() >= QUEUE || self.down.len() >= QUEUE {
+            if self.up.len() >= QUEUE || self.tcp.len() >= QUEUE {
                 break;
             }
             self.unbind_one(binding);
@@ -42,7 +34,7 @@ where
         }
         let listening = found.listening;
         if accepts > 0 {
-            self.refuse(Command::Accept { binding }, CallError::Closing);
+            self.refuse(sockets::Command::Accept { binding }, CallError::Closing);
             return;
         }
         if let Some(slot) = listening {
@@ -73,10 +65,15 @@ where
 
     /// The record `record` of `binding` is released: TCP is told to end its
     /// slot with `command`, and its buffers come back when TCP closes it.
-    pub(crate) fn release(&mut self, record: Id, binding: Id, call: streams::Call<B, X>) {
+    pub(crate) fn release(
+        &mut self,
+        record: Id,
+        binding: Id,
+        call: streams::Call<M::Octets, M::Params>,
+    ) {
         self.set_record(record, Record::Releasing { binding });
         if let Some(slot) = self.slot_of(record) {
-            self.tell(ToTransport::Tcp(streams::Command::Stream { slot, call }));
+            self.tell(streams::Command::Stream { slot, call });
         }
     }
 }

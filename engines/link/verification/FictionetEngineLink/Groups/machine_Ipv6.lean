@@ -4,14 +4,12 @@ public import Aeneas
 public import FictionetCore.Groups.entropy_ChaCha20
 public import FictionetCore.Groups.entropy_Stream
 public import FictionetCore.Groups.pool_Id
-public import FictionetCore.Groups.pool_Packet
-public import FictionetCore.Groups.pool_State
 public import FictionetEngineLink.Groups.rows_Status
 public import FictionetEngineLink.Groups.rows_Nud
 public import FictionetEngineLink.Groups.rows_Armed
 public import FictionetEngineLink.Groups.table_Timer
 public import FictionetEngineLink.Groups.setup_ArpAging
-public import FictionetEngineLink.Groups.rows_Queue
+public import FictionetEngineLink.Groups.memory_Ring
 public import FictionetEngineLink.Groups.machine_Heard
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -41,17 +39,21 @@ inductive machine.Ipv6 where
 /-- [fictionet_engine_link::machine::Link]
     Source: 'engines/link/src/machine.rs'
     Visibility: public -/
-structure machine.Link (P : Type _) (K : Type _) (R : Type _) (X : Type _) (T :
-  Type _) where
+structure machine.Link (M : Type _) (Clause0_Packet : Type _) (Clause0_Packets
+  : Type _) (Clause0_Rows : Type _) (Clause0_Buckets : Type _) (Clause0_Timers
+  : Type _) (Clause0_Down : Type _) (Clause0_Up : Type _) where
   config : setup.Config
   now : Std.U64
-  table : table.Table P R X T
-  packets : K
+  table : table.Table Clause0_Packet Clause0_Rows Clause0_Buckets
+    Clause0_Timers
+  packets : Clause0_Packets
   random : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20
   ipv4 : Option Std.U32
   ipv6 : machine.Ipv6
-  down : rows.Queue
-  up : rows.Queue
+  down_places : Clause0_Down
+  down : memory.Ring
+  up_places : Clause0_Up
+  up : memory.Ring
   addresses : Option fictionet_core.pool.Id
   address_count : Std.U16
   formed : Std.U16
@@ -71,29 +73,27 @@ structure machine.Link (P : Type _) (K : Type _) (R : Type _) (X : Type _) (T :
   managed : Bool
   other : Bool
 
-/-- [fictionet_engine_link::addresses::{fictionet_engine_link::machine::Link<P, K, R, X, T>}::address]:
+/-- [fictionet_engine_link::addresses::{fictionet_engine_link::machine::Link<M, Clause0_Packet, Clause0_Packets, Clause0_Rows, Clause0_Buckets, Clause0_Timers, Clause0_Down, Clause0_Up>}::address]:
     Source: 'engines/link/src/addresses.rs' -/
 def addresses.Link.address
-  {P : Type _} {K : Type _} {R : Type _} {X : Type _} {T : Type _}
-  (fictionet_corepoolPacketInst : fictionet_core.pool.Packet P)
-  (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets K P)
-  (coreconvertAsRefRSliceSlotRowInst : core.convert.AsRef R (Slice
-  (fictionet_core.pool.Slot (rows.Row P)))) (coreconvertAsMutRSliceSlotRowInst
-  : core.convert.AsMut R (Slice (fictionet_core.pool.Slot (rows.Row P))))
-  (coreconvertAsRefXSliceOptionIdInst : core.convert.AsRef X (Slice (Option
-  fictionet_core.pool.Id))) (coreconvertAsMutXSliceOptionIdInst :
-  core.convert.AsMut X (Slice (Option fictionet_core.pool.Id)))
-  (coreconvertAsRefTSliceOptionTimerInst : core.convert.AsRef T (Slice (Option
-  table.Timer))) (coreconvertAsMutTSliceOptionTimerInst : core.convert.AsMut T
-  (Slice (Option table.Timer))) (self : machine.Link P K R X T)
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Rows : Type _} {Clause0_Buckets : Type _} {Clause0_Timers : Type _}
+  {Clause0_Down : Type _} {Clause0_Up : Type _} (memoryMemoryInst :
+  memory.Memory M Clause0_Packet Clause0_Packets Clause0_Rows Clause0_Buckets
+  Clause0_Timers Clause0_Down Clause0_Up)
+  (self : machine.Link M Clause0_Packet Clause0_Packets Clause0_Rows
+  Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up)
   (id : fictionet_core.pool.Id) :
   Result (Option rows.Local)
   := do
   let o ←
-    table.Table.get coreconvertAsRefRSliceSlotRowInst
-      coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-      coreconvertAsMutXSliceOptionIdInst coreconvertAsRefTSliceOptionTimerInst
-      coreconvertAsMutTSliceOptionTimerInst self.table id
+    table.Table.get memoryMemoryInst.coreconvertAsRefSelf_RowsSliceSlotRowInst
+      memoryMemoryInst.coreconvertAsMutSelf_RowsSliceSlotRowInst
+      memoryMemoryInst.coreconvertAsRefSelf_BucketsSliceOptionIdInst
+      memoryMemoryInst.coreconvertAsMutSelf_BucketsSliceOptionIdInst
+      memoryMemoryInst.coreconvertAsRefSelf_TimersSliceOptionTimerInst
+      memoryMemoryInst.coreconvertAsMutSelf_TimersSliceOptionTimerInst
+      self.table id
   match o with
   | none => ok none
   | some row =>
@@ -109,7 +109,5 @@ def addresses.Link.address
     | rows.Body.Group _ _ => ok none
     | rows.Body.Waiting _ => ok none
     | rows.Body.Delayed _ => ok none
-    | rows.Body.Down _ => ok none
-    | rows.Body.Up _ => ok none
 
 end fictionet_engine_link

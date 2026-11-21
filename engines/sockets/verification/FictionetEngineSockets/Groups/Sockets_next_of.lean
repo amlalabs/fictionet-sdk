@@ -2,13 +2,9 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.pool_Id
-public import FictionetCore.Groups.pool_Pool
-public import FictionetInterfaceStreams.Groups.Endpoint
-public import FictionetEngineSockets.Groups.UdpDown
-public import FictionetEngineSockets.Groups.Hold
-public import FictionetEngineSockets.Groups.Link
-public import FictionetEngineSockets.Groups.Writing
-public import FictionetEngineSockets.Groups.Sockets_oldest_waiting
+public import FictionetEngineSockets.Groups.Sockets
+public import FictionetEngineSockets.Groups.Record
+public import FictionetEngineSockets.Groups.Memory
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -26,24 +22,26 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_sockets
-/-- [fictionet_engine_sockets::{fictionet_engine_sockets::Sockets<R, H, L, E, P, F, B, D, M, I, X, G, C>}::next_of]:
+/-- [fictionet_engine_sockets::{fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Octets, Clause0_Params, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::next_of]:
     Source: 'engines/sockets/src/lib.rs' -/
 def Sockets.next_of
-  {R : Type _} {H : Type _} {L : Type _} {E : Type _} {P : Type _} {F : Type _}
-  {B : Type _} {D : Type _} {M : Type _} {I : Type _} {X : Type _} {G : Type _}
-  {C : Type _} (fictionet_corepoolPoolRRecordIdInst : fictionet_core.pool.Pool
-  R (Record E P) fictionet_core.pool.Id) (fictionet_corepoolPoolHHeldIdInst :
-  fictionet_core.pool.Pool H (Held G C) fictionet_core.pool.Id)
-  (coreconvertAsRefLSliceLinkInst : core.convert.AsRef L (Slice Link))
-  (coreconvertAsMutLSliceLinkInst : core.convert.AsMut L (Slice Link))
-  (fictionet_interface_streamsEndpointInst :
-  fictionet_interface_streams.Endpoint E) (coremarkerCopyInst :
-  core.marker.Copy E) (coremarkerCopyInst1 : core.marker.Copy P)
-  (self : Sockets R H L E P F B D M I X G C) (record : fictionet_core.pool.Id)
-  :
+  {M : Type _} {Clause0_Endpoint : Type _} {Clause0_Peer : Type _}
+  {Clause0_Buffer : Type _} {Clause0_Octets : Type _} {Clause0_Params : Type _}
+  {Clause0_Info : Type _} {Clause0_Report : Type _} {Clause0_Error : Type _}
+  {Clause0_Datagram : Type _} {Clause0_Message : Type _} {Clause0_Records :
+  Type _} {Clause0_Held : Type _} {Clause0_Links : Type _} (MemoryInst : Memory
+  M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Octets Clause0_Params
+  Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram Clause0_Message
+  Clause0_Records Clause0_Held Clause0_Links)
+  (self : Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Octets
+  Clause0_Params Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram
+  Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
+  (record : fictionet_core.pool.Id) :
   Result (Option fictionet_core.pool.Id)
   := do
-  let o ← fictionet_corepoolPoolRRecordIdInst.get self.records record
+  let o ←
+    MemoryInst.fictionet_corepoolPoolSelf_RecordsRecordIdInst.get self.records
+      record
   match o with
   | none => ok none
   | some r =>
@@ -54,76 +52,5 @@ def Sockets.next_of
     | Record.Connection _ _ => ok none
     | Record.Releasing _ => ok none
     | Record.Opening _ => ok none
-    | Record.Port _ => ok none
-
-/-- [fictionet_engine_sockets::{fictionet_engine_sockets::Sockets<R, H, L, E, P, F, B, D, M, I, X, G, C>}::pop_waiting]:
-    Source: 'engines/sockets/src/lib.rs' -/
-def Sockets.pop_waiting
-  {R : Type _} {H : Type _} {L : Type _} {E : Type _} {P : Type _} {F : Type _}
-  {B : Type _} {D : Type _} {M : Type _} {I : Type _} {X : Type _} {G : Type _}
-  {C : Type _} (fictionet_corepoolPoolRRecordIdInst : fictionet_core.pool.Pool
-  R (Record E P) fictionet_core.pool.Id) (fictionet_corepoolPoolHHeldIdInst :
-  fictionet_core.pool.Pool H (Held G C) fictionet_core.pool.Id)
-  (coreconvertAsRefLSliceLinkInst : core.convert.AsRef L (Slice Link))
-  (coreconvertAsMutLSliceLinkInst : core.convert.AsMut L (Slice Link))
-  (fictionet_interface_streamsEndpointInst :
-  fictionet_interface_streams.Endpoint E) (coremarkerCopyInst :
-  core.marker.Copy E) (coremarkerCopyInst1 : core.marker.Copy P)
-  (self : Sockets R H L E P F B D M I X G C) (binding : fictionet_core.pool.Id)
-  :
-  Result ((Option fictionet_core.pool.Id) × (Sockets R H L E P F B D M I X G
-    C))
-  := do
-  let o ←
-    Sockets.oldest_waiting fictionet_corepoolPoolRRecordIdInst
-      fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
-      coreconvertAsMutLSliceLinkInst fictionet_interface_streamsEndpointInst
-      coremarkerCopyInst coremarkerCopyInst1 self binding
-  match o with
-  | none => ok (none, self)
-  | some oldest =>
-    let after ←
-      Sockets.next_of fictionet_corepoolPoolRRecordIdInst
-        fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
-        coreconvertAsMutLSliceLinkInst fictionet_interface_streamsEndpointInst
-        coremarkerCopyInst coremarkerCopyInst1 self oldest
-    let (o1, get_mut_back) ←
-      fictionet_corepoolPoolRRecordIdInst.get_mut self.records binding
-    match o1 with
-    | none => let t := get_mut_back none
-              ok (o, { self with records := t })
-    | some r =>
-      match r with
-      | Record.Binding found =>
-        let b := core.option.Option.is_none after
-        if b
-        then
-          let t :=
-            get_mut_back (some (Record.Binding
-              { found with waiting := after, newest := none }))
-          ok (o, { self with records := t })
-        else
-          let t :=
-            get_mut_back (some (Record.Binding
-              { found with waiting := after }))
-          ok (o, { self with records := t })
-      | Record.Listening _ _ =>
-        let t := get_mut_back o1
-        ok (o, { self with records := t })
-      | Record.Waiting _ _ _ _ _ =>
-        let t := get_mut_back o1
-        ok (o, { self with records := t })
-      | Record.Connection _ _ =>
-        let t := get_mut_back o1
-        ok (o, { self with records := t })
-      | Record.Releasing _ =>
-        let t := get_mut_back o1
-        ok (o, { self with records := t })
-      | Record.Opening _ =>
-        let t := get_mut_back o1
-        ok (o, { self with records := t })
-      | Record.Port _ =>
-        let t := get_mut_back o1
-        ok (o, { self with records := t })
 
 end fictionet_engine_sockets

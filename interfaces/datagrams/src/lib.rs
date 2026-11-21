@@ -351,6 +351,10 @@ pub enum SendRefusal {
     /// `tooLarge`: the datagram is larger than IP may send whole and IP may
     /// not fragment it.
     TooLarge,
+    /// `localNetwork`: the host could not hand the datagram to the link, a
+    /// "local network error" (RFC 791 3.3: "Error = error in arguments or
+    /// local network error").
+    LocalNetwork,
 }
 
 /// The result of a SEND, `StackBoundary.SendResult`, handed back to the
@@ -615,6 +619,37 @@ pub enum Up<D, E> {
         /// The value refused.
         value: u32,
     },
+}
+
+/// What the user asks of the host's ICMP part.
+#[derive(Debug)]
+pub enum IcmpAsk<B> {
+    /// Send an Echo Request (RFC 792; RFC 4443 4.1) from `source` to
+    /// `destination` with this identifier and sequence number. The packet's
+    /// first eight octets are left for the ICMP header; the rest is the data.
+    Echo {
+        /// The request's source.
+        source: Address,
+        /// The request's destination.
+        destination: Address,
+        /// Identifier.
+        identifier: u16,
+        /// Sequence Number.
+        sequence: u16,
+        /// Eight octets for the header, then the data.
+        packet: B,
+    },
+}
+
+/// What the host's ICMP part hands the user, in the packet it came in: a
+/// reply `D` to the user's own request, or an ICMP error `E` about an ICMP
+/// message the host sent.
+#[derive(Debug)]
+pub enum IcmpHeard<D, E> {
+    /// An Echo Reply (type 0 or 129) or a Timestamp Reply (type 14).
+    Reply(D),
+    /// An ICMP error about an ICMP message the host sent.
+    Error(E),
 }
 
 /// What a transport, or the host's ICMP part, asks of IP.

@@ -544,4 +544,17 @@ impl<T, S: AsRef<[Option<T>]> + AsMut<[Option<T>]>> Ring<T, S> {
     pub(crate) fn front(&self) -> Option<&T> {
         self.get(0)
     }
+
+    /// Takes out the newest items until `len` are left: the items pushed
+    /// since the queue held `len`.
+    pub(crate) fn cut(&mut self, len: usize) {
+        while self.len > len {
+            let at = self.at(self.len - 1);
+            let rows: &mut [Option<T>] = self.rows.as_mut();
+            if let Some(slot) = rows.get_mut(at) {
+                *slot = None;
+            }
+            self.len -= 1;
+        }
+    }
 }

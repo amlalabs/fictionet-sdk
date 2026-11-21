@@ -46,7 +46,7 @@ pub(crate) fn be32(p: &[u8], i: usize) -> u32 {
     (a << 24) | (b << 16) | (c << 8) | d
 }
 
-#[inline]
+#[inline(always)]
 pub(crate) fn be128(p: &[u8], i: usize) -> u128 {
     if let Some(f) = field(p, i, 16) {
         return u128::from_be_bytes([
@@ -54,6 +54,12 @@ pub(crate) fn be128(p: &[u8], i: usize) -> u128 {
             f[14], f[15],
         ]);
     }
+    be128_past(p, i)
+}
+
+/// `be128` of a field that runs past the end of `p`.
+#[inline(never)]
+fn be128_past(p: &[u8], i: usize) -> u128 {
     let high = ((be32(p, i) as u64) << 32) | (be32(p, i + 4) as u64);
     let low = ((be32(p, i + 8) as u64) << 32) | (be32(p, i + 12) as u64);
     ((high as u128) << 64) | (low as u128)

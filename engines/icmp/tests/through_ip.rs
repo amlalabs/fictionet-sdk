@@ -8,10 +8,8 @@ use fictionet_codec::parse::Span;
 use fictionet_core::net::Address;
 use fictionet_core::pool::{Packet, Packets};
 use fictionet_core::{Down, FromIter, Outgoing, SM, Source, Time, Up};
-use fictionet_engine_icmp::{Ask, Config as IcmpConfig, Heard, Icmp};
-use fictionet_engine_ip::{
-    Config, Downward, Ids, Ip, List, Local4, Memory, Prefix6, Request, Row, Set256, Tables, Upward,
-};
+use fictionet_engine_icmp::{Ask, Config as IcmpConfig, Fixed, Heard, Icmp};
+use fictionet_engine_ip::{Config, Ip, List, Local4, Prefix6, Request, Set256, Up as IpUp};
 use fictionet_interface_datagrams::LinkCast;
 use fictionet_interface_packets::{AddressReport, AddressRequest, FromIp, IpInput, ToIp};
 
@@ -70,31 +68,9 @@ impl Packets for Heap {
     }
 }
 
-struct Mem;
+type Mem = fictionet_engine_ip::Heap<Heap>;
 
-impl Memory for Mem {
-    type Packet = Buf;
-    type Up = Vec<Option<Upward<Buf>>>;
-    type Down = Vec<Option<Downward<Buf>>>;
-    type Reassemblies = Vec<Row<fictionet_engine_ip::Reassembly>>;
-    type Fragments = Vec<Row<fictionet_engine_ip::Fragment<Buf>>>;
-    type Routes = Vec<Row<fictionet_engine_ip::Route>>;
-    type Paths = Vec<Row<fictionet_engine_ip::PathMtu>>;
-    type Failed = Vec<Row<Address>>;
-    type Ids = Vec<Ids>;
-    type Sent = Vec<Option<fictionet_engine_ip::Sent<Buf>>>;
-    type Buckets = Vec<usize>;
-}
-
-fn rows<T>(n: usize) -> Vec<Row<T>> {
-    (0..n).map(|_| Row::EMPTY).collect()
-}
-
-fn nones<T>(n: usize) -> Vec<Option<T>> {
-    (0..n).map(|_| None).collect()
-}
-
-fn ip() -> Ip<Heap, Mem> {
+fn ip() -> Ip<Mem> {
     let mut local4 = List::<Local4>::EMPTY;
     local4.items[0] = Local4 {
         address: HOST4,
@@ -141,21 +117,8 @@ fn ip() -> Ip<Heap, Mem> {
         table_key: 1,
         id_seed: [3; 32],
     };
-    let tables = Tables {
-        up: nones(32),
-        down: nones(32),
-        reassemblies: rows(4),
-        reassembly_buckets: vec![0; 8],
-        fragments: rows(128),
-        routes: rows(8),
-        route_buckets: vec![0; 8],
-        paths: rows(8),
-        path_buckets: vec![0; 8],
-        failed: rows(4),
-        ids: vec![Ids::FRESH; 8],
-        sent: nones(8),
-    };
-    let mut ip = Ip::new(config, 0, Heap, tables).expect("valid");
+    let tables = Mem::tables(Heap, 32, 128, 8);
+    let mut ip = Ip::new(config, 0, tables).expect("valid");
     while let Some(item) = ip.take_down() {
         if let FromIp::Address(AddressRequest::Install { address, .. }) = item {
             ip.from_link(ToIp::Address(AddressReport::Assigned(address)));
@@ -168,21 +131,21 @@ fn ip() -> Ip<Heap, Mem> {
 /// back down to IP, until neither holds one; gives the frames IP made and
 /// what the part heard.
 fn run(
-    ip: &mut Ip<Heap, Mem>,
-    part: &mut Icmp<Buf>,
+    ip: &mut Ip<Mem>,
+    part: &mut Icmp<Fixed<Buf>>,
     number: u8,
 ) -> (Vec<Vec<u8>>, Vec<Heard<Buf>>) {
     let mut frames = Vec::new();
     let mut heard = Vec::new();
     for _ in 0..8 {
-        let ups: Vec<_> = core::iter::from_fn(|| Source::<Up<Upward<Buf>>>::next(ip)).collect();
+        let ups: Vec<_> = core::iter::from_fn(|| Source::<Up<IpUp<Mem>>>::next(ip)).collect();
         let mut source = FromIter(ups.into_iter());
         let _ = SM::<Up<_>>::step(part, Time(0), &mut source);
-        let down: Vec<_> = core::iter::from_fn(|| Source::<Down<Request<Buf>>>::next(part))
+        let down: Vec<_> = core::iter::from_fn(|| Source::<Down<Request<Mem>>>::next(part))
             .map(|Down(r)| Down(Outgoing::Stamped(number, r)))
             .collect();
         let mut source = FromIter(down.into_iter());
-        let _ = SM::<Down<Outgoing<Request<Buf>>>>::step(ip, Time(0), &mut source);
+        let _ = SM::<Down<Outgoing<Request<Mem>>>>::step(ip, Time(0), &mut source);
         while let Some(Up(h)) = Source::<Up<Heard<Buf>>>::next(part) {
             heard.push(h);
         }
@@ -212,7 +175,7 @@ const fn in6(bytes: Vec<u8>, multicast: bool) -> ToIp<Buf> {
 #[test]
 fn an_echo_request_is_answered_with_its_data_whole() {
     let mut ip = ip();
-    let mut part = Icmp::new(IcmpConfig::NONE, 0);
+    let mut part: Icmp<Fixed<Buf>> = Icmp::new(IcmpConfig::NONE, 0);
     let data: Vec<u8> = (0..56u8).collect();
     let mut echo = Vec::new();
     PacketBuilder::ipv4(PEER4.to_be_bytes(), HOST4.to_be_bytes(), 64)
@@ -237,7 +200,7 @@ fn an_echo_request_is_answered_with_its_data_whole() {
 #[test]
 fn an_echo_requests_record_route_comes_back_with_this_host_recorded() {
     let mut ip = ip();
-    let mut part = Icmp::new(IcmpConfig::NONE, 0);
+    let mut part: Icmp<Fixed<Buf>> = Icmp::new(IcmpConfig::NONE, 0);
     let mut echo = Vec::new();
     PacketBuilder::ipv4(PEER4.to_be_bytes(), HOST4.to_be_bytes(), 64)
         .icmpv4_echo_request(1, 1)
@@ -263,7 +226,7 @@ fn an_echo_requests_record_route_comes_back_with_this_host_recorded() {
 #[test]
 fn a_timestamp_request_is_answered() {
     let mut ip = ip();
-    let mut part = Icmp::new(IcmpConfig::NONE, 0);
+    let mut part: Icmp<Fixed<Buf>> = Icmp::new(IcmpConfig::NONE, 0);
     let mut m = vec![13u8, 0, 0, 0, 0, 5, 0, 6];
     m.extend_from_slice(&[0, 0, 0, 42, 0, 0, 0, 0, 0, 0, 0, 0]);
     let sum = fictionet_codec::checksum::internet(&m);
@@ -296,7 +259,7 @@ fn echo6(destination: u128) -> Vec<u8> {
 #[test]
 fn an_icmpv6_echo_is_answered_from_a_unicast_address() {
     let mut ip = ip();
-    let mut part = Icmp::new(IcmpConfig::NONE, 0);
+    let mut part: Icmp<Fixed<Buf>> = Icmp::new(IcmpConfig::NONE, 0);
     ip.from_link(in6(echo6(HOST6), false));
     let (frames, _) = run(&mut ip, &mut part, 58);
     let reply = Ipv6Slice::from_slice(&frames[0]).unwrap();
@@ -317,7 +280,7 @@ fn an_icmpv6_echo_is_answered_from_a_unicast_address() {
 #[test]
 fn the_users_echo_goes_out_and_its_reply_is_heard() {
     let mut ip = ip();
-    let mut part = Icmp::new(IcmpConfig::NONE, 0);
+    let mut part: Icmp<Fixed<Buf>> = Icmp::new(IcmpConfig::NONE, 0);
     let mut packet = vec![0u8; 8];
     packet.extend_from_slice(b"ping");
     let ask = vec![Down(Ask::Echo {
@@ -347,6 +310,6 @@ fn the_users_echo_goes_out_and_its_reply_is_heard() {
     };
     let bytes = h.received.datagram.bytes;
     let m = &h.packet.as_ref()[bytes.start..bytes.end];
-    assert_eq!(Icmp::<Buf>::echo_numbers(m), (9, 1));
+    assert_eq!(Icmp::<Fixed<Buf>>::echo_numbers(m), (9, 1));
     let _ = Span { start: 0, end: 0 };
 }

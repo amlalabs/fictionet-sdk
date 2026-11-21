@@ -49,6 +49,6 @@ def table.Table.remove
   | none => ok (none, { self with rows := fl })
   | some row =>
     let i ← self.free + 1#usize
-    ok (some row.body, { self with rows := fl, free := i })
+    ok (some row.body, { self with rows := fl, free := i, unsettled := true })
 
 end fictionet_engine_link

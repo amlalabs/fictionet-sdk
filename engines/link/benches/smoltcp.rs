@@ -39,9 +39,8 @@ use std::hint::black_box;
 use divan::Bencher;
 use fictionet_bench_support::{Bench, Pooled};
 use fictionet_core::net::Address;
-use fictionet_core::pool::{Id, Slot};
 use fictionet_core::{Down, SM, Source, Time, Up};
-use fictionet_engine_link::{Config, FromIp, Link, Row, Timer, ToIp, decode, encode};
+use fictionet_engine_link::{Config, FromIp, Link, ToIp, decode, encode};
 use fictionet_interface_frames::Frame;
 use smoltcp::iface::{Config as InterfaceConfig, Interface, SocketHandle, SocketSet};
 use smoltcp::phy::{ChecksumCapabilities, Device, DeviceCapabilities, Medium, RxToken, TxToken};
@@ -239,7 +238,7 @@ fn advertisement(solicited: bool) -> Vec<u8> {
 type Packets =
     &'static fictionet_packets::Pool<'static, &'static [fictionet_packets::Slot<'static>]>;
 type Pkt = fictionet_packets::Handle<'static, 'static>;
-type Host = Link<Pkt, Packets, Vec<Slot<Row<Pkt>>>, Vec<Option<Id>>, Vec<Option<Timer>>>;
+type Host = Link<fictionet_heap::Link<Packets>>;
 
 /// The network's packet pool: enough slots for a batch of inputs.
 fn packet_pool() -> Packets {
@@ -273,14 +272,7 @@ impl Ours {
             ..Config::default()
         };
         let mut link = Box::new(
-            Link::new(
-                config,
-                (0..rows).map(|_| Row::slot()).collect(),
-                vec![None; rows.next_power_of_two()],
-                vec![None; 2 * rows],
-                packets,
-            )
-            .expect("valid"),
+            Link::new(config, fictionet_heap::Link::pools(rows, 64, 64, packets)).expect("valid"),
         );
         assert!(link.add_ipv4(u32::from_be_bytes(LOCAL4)));
         let mut ours = Self {

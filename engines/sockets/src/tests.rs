@@ -7,8 +7,8 @@ use fictionet_core::pool::{FreeList, Pool, Slot};
 use fictionet_core::{Down, FromIter, Holds, Room, SM, Source, Time, Up};
 
 use crate::{
-    Address, CallError, Command, Endpoint, Event, FromTransport, Held, Link, Name, Record, Sockets,
-    ToTransport, UdpCall, UdpDown, byte_stream, streams, udp,
+    CallError, CommandOf, Endpoint, EventOf, Fixed, FromUdpOf, Link, Name, Sockets, TcpCommandOf,
+    TcpEventOf, ToUdpOf, byte_stream, sockets::Command, sockets::Event, streams, udp,
 };
 
 /// An endpoint that says only whether it names a remote socket.
@@ -22,32 +22,20 @@ impl Endpoint for Ep {
 }
 
 type Bytes = &'static [u8];
-type Rec = Record<Ep, u32>;
-type Hel = Held<u8, u8>;
 /// Two things can be held for connections not yet accepted.
 const HELD: usize = 2;
 /// The table of links: longer than the record pools here and than the
 /// TCP slots the tests name.
 const LINKS: usize = 64;
-type Layer<const N: usize> = Sockets<
-    FreeList<Rec, [Slot<Rec>; N]>,
-    FreeList<Hel, [Slot<Hel>; HELD]>,
-    [Link; LINKS],
-    Ep,
-    u32,
-    u8,
-    Bytes,
-    Bytes,
-    u8,
-    u8,
-    (),
-    u8,
-    u8,
->;
-type Ev = Event<Ep, u32, u8, Bytes, Bytes, u8, u8, (), u8, u8>;
-type Cmd = Command<Ep, u8, Bytes, Bytes, ()>;
-type To = ToTransport<Ep, u8, Bytes, Bytes, ()>;
-type From = FromTransport<u32, u8, Bytes, u8, u8, u8, u8>;
+/// The memory: `N` records, as arrays.
+type Mem<const N: usize> = Fixed<Ep, u32, u8, Bytes, (), u8, u8, u8, Bytes, u8, N, HELD, LINKS>;
+type Layer<const N: usize> = Sockets<Mem<N>>;
+type Ev = EventOf<Mem<8>>;
+type Cmd = CommandOf<Mem<8>>;
+type To = TcpCommandOf<Mem<8>>;
+type From = TcpEventOf<Mem<8>>;
+type ToU = ToUdpOf<Mem<8>>;
+type FromU = FromUdpOf<Mem<8>>;
 /// TCP's report here: a number, as TCP's own `Report` would be.
 const REPORT: streams::Notice<u8, u8> = streams::Notice::Report(3);
 
@@ -85,7 +73,7 @@ fn name_next<const N: usize>(layer: &mut Layer<N>) -> Name {
         i
     });
     let slot = tcp_slot(index);
-    give(layer, FromTransport::Tcp(streams::Event::Named { slot }));
+    give(layer, streams::Event::Named { slot });
     slot
 }
 
@@ -104,11 +92,11 @@ fn active<const N: usize>(layer: &mut Layer<N>) -> (Name, Name) {
     let down = downs(layer);
     assert!(matches!(
         down[0],
-        ToTransport::Tcp(streams::Command::Open {
+        streams::Command::Open {
             endpoint: Ep(true),
             receive: 1,
             send: 2
-        })
+        }
     ));
     let slot = name_next(layer);
     let Event::Opening { connection } = one_up(layer) else {
@@ -125,9 +113,9 @@ fn give<const N: usize>(layer: &mut Layer<N>, item: From) {
     let _ = SM::<Up<From>>::step(layer, Time(1), &mut FromIter([Up(item)].into_iter()));
 }
 
-fn ups<const N: usize>(layer: &mut Layer<N>) -> Vec<Ev> {
+fn ups<const N: usize>(layer: &mut Layer<N>) -> Vec<EventOf<Mem<N>>> {
     let mut out = Vec::new();
-    while let Some(Up(event)) = Source::<Up<Ev>>::next(layer) {
+    while let Some(Up(event)) = Source::<Up<EventOf<Mem<N>>>>::next(layer) {
         out.push(event);
     }
     out
@@ -162,11 +150,11 @@ fn bound<const N: usize>(layer: &mut Layer<N>, backlog: u32) -> (Name, Name) {
     };
     let mut down = downs(layer);
     assert_eq!(down.len(), 1);
-    let ToTransport::Tcp(streams::Command::Listen {
+    let streams::Command::Listen {
         endpoint,
         receive,
         send,
-    }) = down.remove(0)
+    } = down.remove(0)
     else {
         panic!("no listen")
     };
@@ -177,10 +165,7 @@ fn bound<const N: usize>(layer: &mut Layer<N>, backlog: u32) -> (Name, Name) {
 }
 
 fn opened<const N: usize>(layer: &mut Layer<N>, slot: Name, peer: u32) {
-    give(
-        layer,
-        FromTransport::Tcp(streams::Event::Opened { slot, peer }),
-    );
+    give(layer, streams::Event::Opened { slot, peer });
 }
 
 fn on<const N: usize>(layer: &mut Layer<N>, connection: Name, call: streams::Call<Bytes, ()>) {
@@ -214,10 +199,10 @@ fn a_passive_open_is_accepted_used_and_closed() {
     assert_eq!(Some(connection), layer.record_of(slot));
     give(
         &mut layer,
-        FromTransport::Tcp(streams::Event::Stream {
+        streams::Event::Stream {
             slot,
             notice: streams::Notice::Readable { ready: 2 },
-        }),
+        },
     );
     let Event::Stream {
         connection: c,
@@ -241,15 +226,15 @@ fn a_passive_open_is_accepted_used_and_closed() {
     let down = downs(&mut layer);
     assert_eq!(down.len(), 2);
     assert!(
-        matches!(&down[1], ToTransport::Tcp(streams::Command::Stream { slot: s, call: streams::Call::Close }) if *s == slot)
+        matches!(&down[1], streams::Command::Stream { slot: s, call: streams::Call::Close } if *s == slot)
     );
     give(
         &mut layer,
-        FromTransport::Tcp(streams::Event::Closed {
+        streams::Event::Closed {
             slot,
             receive: 1,
             send: 2,
-        }),
+        },
     );
     assert!(
         matches!(one_up(&mut layer), Event::Closed { connection: c, receive: 1, send: 2 } if c == connection)
@@ -288,7 +273,7 @@ fn the_backlog_bounds_the_records_and_an_accept_frees_one() {
             send: 4,
         },
     );
-    let ToTransport::Tcp(streams::Command::Listen { .. }) = downs(&mut layer).remove(0) else {
+    let streams::Command::Listen { .. } = downs(&mut layer).remove(0) else {
         panic!()
     };
     let second = name_next(&mut layer);
@@ -375,10 +360,10 @@ fn an_active_open_and_the_calls_closing_refuses() {
     assert_eq!(down.len(), 3);
     assert!(matches!(
         down[1],
-        ToTransport::Tcp(streams::Command::Stream {
+        streams::Command::Stream {
             slot: s,
             call: streams::Call::Receive { count: 2 }
-        }) if s == slot
+        } if s == slot
     ));
 }
 
@@ -394,7 +379,7 @@ fn unbind_refuses_queued_accepts_and_releases_every_record() {
             send: 4,
         },
     );
-    let ToTransport::Tcp(streams::Command::Listen { .. }) = downs(&mut layer).remove(0) else {
+    let streams::Command::Listen { .. } = downs(&mut layer).remove(0) else {
         panic!()
     };
     let second = name_next(&mut layer);
@@ -404,26 +389,26 @@ fn unbind_refuses_queued_accepts_and_releases_every_record() {
     let down = downs(&mut layer);
     assert_eq!(down.len(), 2);
     assert!(
-        matches!(down[0], ToTransport::Tcp(streams::Command::Stream { slot, call: streams::Call::Close }) if slot == first)
+        matches!(down[0], streams::Command::Stream { slot, call: streams::Call::Close } if slot == first)
     );
     assert!(
-        matches!(down[1], ToTransport::Tcp(streams::Command::Stream { slot, call: streams::Call::Abort }) if slot == second)
+        matches!(down[1], streams::Command::Stream { slot, call: streams::Call::Abort } if slot == second)
     );
     give(
         &mut layer,
-        FromTransport::Tcp(streams::Event::Closed {
+        streams::Event::Closed {
             slot: first,
             receive: 1,
             send: 2,
-        }),
+        },
     );
     give(
         &mut layer,
-        FromTransport::Tcp(streams::Event::Closed {
+        streams::Event::Closed {
             slot: second,
             receive: 3,
             send: 4,
-        }),
+        },
     );
     let up = ups(&mut layer);
     assert!(matches!(
@@ -504,11 +489,11 @@ fn a_stale_name_never_reaches_the_next_connection() {
     on(&mut layer, old, streams::Call::Abort);
     give(
         &mut layer,
-        FromTransport::Tcp(streams::Event::Closed {
+        streams::Event::Closed {
             slot: old_slot,
             receive: 1,
             send: 2,
-        }),
+        },
     );
     let _ = (ups(&mut layer), downs(&mut layer));
     let (new, _) = active(&mut layer);
@@ -531,7 +516,7 @@ fn accept_one<const N: usize>(layer: &mut Layer<N>, binding: Name) -> (Name, Vec
 }
 
 fn report(slot: Name, notice: streams::Notice<u8, u8>) -> From {
-    FromTransport::Tcp(streams::Event::Stream { slot, notice })
+    streams::Event::Stream { slot, notice }
 }
 
 #[test]
@@ -541,10 +526,7 @@ fn what_tcp_tells_of_an_unaccepted_connection_is_held_and_comes_up_after_accept(
     opened(&mut layer, slot, 7);
     let _ = ups(&mut layer);
     give(&mut layer, report(slot, REPORT));
-    give(
-        &mut layer,
-        FromTransport::Tcp(streams::Event::Writable { slot, room: 9 }),
-    );
+    give(&mut layer, streams::Event::Writable { slot, room: 9 });
     assert!(ups(&mut layer).is_empty());
     let item = report(slot, REPORT);
     assert!(!Room::<Up<From>>::room_for(&layer, &Up(item)));
@@ -588,10 +570,10 @@ fn unbind_drops_what_was_held_and_frees_its_room() {
     call(&mut layer, Command::Unbind { binding });
     assert!(matches!(
         downs(&mut layer)[0],
-        ToTransport::Tcp(streams::Command::Stream {
+        streams::Command::Stream {
             call: streams::Call::Abort,
             ..
-        })
+        }
     ));
     let (other_binding, other) = bound(&mut layer, 1);
     opened(&mut layer, other, 3);
@@ -605,22 +587,17 @@ fn status_and_room_to_write_reach_the_connection() {
     let mut layer = layer::<8>();
     let (connection, tcp) = active(&mut layer);
     call(&mut layer, Command::Status { connection });
-    assert!(
-        matches!(downs(&mut layer)[0], ToTransport::Tcp(streams::Command::Status { slot }) if slot == tcp)
-    );
-    give(
-        &mut layer,
-        FromTransport::Tcp(streams::Event::Status { slot: tcp, info: 4 }),
-    );
+    assert!(matches!(downs(&mut layer)[0], streams::Command::Status { slot } if slot == tcp));
+    give(&mut layer, streams::Event::Status { slot: tcp, info: 4 });
     assert!(
         matches!(one_up(&mut layer), Event::Status { connection: c, info: 4 } if c == connection)
     );
     give(
         &mut layer,
-        FromTransport::Tcp(streams::Event::Writable {
+        streams::Event::Writable {
             slot: tcp,
             room: 100,
-        }),
+        },
     );
     assert!(
         matches!(one_up(&mut layer), Event::Writable { connection: c, room: 100 } if c == connection)
@@ -666,20 +643,20 @@ fn tcp_names_each_open_in_order_or_refuses_it() {
     let _ = downs(&mut layer);
     give(
         &mut layer,
-        FromTransport::Tcp(streams::Event::Refused {
+        streams::Event::Refused {
             receive: 1,
             send: 2,
-        }),
+        },
     );
     assert!(
         matches!(one_up(&mut layer), Event::Released { binding: b, receive: 1, send: 2 } if b == binding)
     );
     give(
         &mut layer,
-        FromTransport::Tcp(streams::Event::Refused {
+        streams::Event::Refused {
             receive: 3,
             send: 4,
-        }),
+        },
     );
     let (command, error) = refused(one_up(&mut layer));
     assert_eq!(error, CallError::InsufficientResources);
@@ -728,18 +705,18 @@ fn a_listen_record_named_after_its_unbind_is_closed() {
     let slot = name_next(&mut layer);
     assert!(matches!(
         downs(&mut layer)[..],
-        [ToTransport::Tcp(streams::Command::Stream {
+        [streams::Command::Stream {
             slot: s,
             call: streams::Call::Close
-        })] if s == slot
+        }] if s == slot
     ));
     give(
         &mut layer,
-        FromTransport::Tcp(streams::Event::Closed {
+        streams::Event::Closed {
             slot,
             receive: 5,
             send: 6,
-        }),
+        },
     );
     assert!(matches!(
         one_up(&mut layer),
@@ -751,156 +728,66 @@ fn a_listen_record_named_after_its_unbind_is_closed() {
     ));
 }
 
-const PORT: udp::ReceivePort = udp::ReceivePort {
-    address: None,
-    port: 53,
-    remote: None,
-};
-
 const REQUEST: udp::BindRequest = udp::BindRequest {
     address: None,
     port: 53,
     remote: None,
 };
 
-fn datagram() -> udp::StepResult<Bytes, u8> {
-    udp::StepResult::Arrival(udp::ArrivalResult::Lost {
-        port: PORT,
-        d: udp::Delivered {
-            src_port: Some(9),
-            dst_port: 53,
-            data: b"q",
-            addrs: udp::IpAddrs {
-                src: Address::V4(1),
-                dst: Address::V4(2),
-            },
-            checksummed: true,
-            specific_destination: None,
-        },
-    })
+fn udp_call<const N: usize>(layer: &mut Layer<N>, call: ToU) {
+    self::call(layer, Command::Udp(call));
 }
 
-fn send_request() -> udp::SendRequest<Bytes> {
-    udp::SendRequest {
-        src_port: 53,
-        source: None,
-        destination: Address::V4(1),
-        dst_port: 9,
-        data: b"a",
-        options: b"",
-        ttl: None,
-        tos: None,
-        checksum_off: false,
+#[allow(
+    clippy::large_types_passed_by_value,
+    reason = "The item is handed to the layer, which takes it by value."
+)]
+fn udp_give<const N: usize>(layer: &mut Layer<N>, item: FromU) {
+    let _ = SM::<Up<FromU>>::step(layer, Time(1), &mut FromIter([Up(item)].into_iter()));
+}
+
+fn udp_downs<const N: usize>(layer: &mut Layer<N>) -> Vec<ToU> {
+    let mut out = Vec::new();
+    while let Some(Down(item)) = Source::<Down<ToU>>::next(layer) {
+        out.push(item);
     }
-}
-
-fn udp_port<const N: usize>(layer: &mut Layer<N>) -> Name {
-    call(layer, Command::UdpBind { request: REQUEST });
-    let Event::UdpBound { port } = one_up(layer) else {
-        panic!("not bound")
-    };
-    assert!(matches!(
-        downs(layer)[0],
-        ToTransport::Udp(UdpDown::Bind(_))
-    ));
-    port
+    out
 }
 
 #[test]
-fn a_udp_port_is_bound_takes_datagrams_answers_sends_and_closes() {
+fn udp_calls_and_what_udp_gives_pass_unchanged_named_by_udps_handles() {
     let mut layer = layer::<4>();
-    let port = udp_port(&mut layer);
-    give(
-        &mut layer,
-        FromTransport::Udp(udp::StepResult::Bind(udp::BindOutcome::Bound(PORT))),
-    );
-    assert!(
-        matches!(one_up(&mut layer), Event::Udp { port: p, result: udp::StepResult::Bind(_) } if p == port)
-    );
-    give(&mut layer, FromTransport::Udp(datagram()));
-    assert!(
-        matches!(one_up(&mut layer), Event::Udp { port: p, result: udp::StepResult::Arrival(_) } if p == port)
-    );
-    call(
-        &mut layer,
-        Command::Udp {
-            port,
-            call: UdpCall::Send(send_request()),
-        },
-    );
-    assert!(matches!(
-        downs(&mut layer)[0],
-        ToTransport::Udp(UdpDown::Send(_))
-    ));
-    let refused_send = udp::SendOutcome::Refused(udp::SendRefusal::DoesNotFit);
-    give(
-        &mut layer,
-        FromTransport::Udp(udp::StepResult::Send(refused_send)),
-    );
-    assert!(
-        matches!(one_up(&mut layer), Event::Udp { port: p, result: udp::StepResult::Send(_) } if p == port)
-    );
-    call(&mut layer, Command::UdpClose { port });
-    assert!(matches!(downs(&mut layer)[0], ToTransport::Udp(UdpDown::Close(p)) if p.port == 53));
-    call(
-        &mut layer,
-        Command::Udp {
-            port,
-            call: UdpCall::Send(send_request()),
-        },
-    );
-    assert_eq!(
-        refused(one_up(&mut layer)).1,
-        CallError::ConnectionDoesNotExist
-    );
-    give(&mut layer, FromTransport::Udp(udp::StepResult::Closed));
-    assert!(matches!(one_up(&mut layer), Event::UdpClosed { port: p } if p == port));
-    give(&mut layer, FromTransport::Udp(datagram()));
+    udp_call(&mut layer, udp::ToUdp::Bind(REQUEST));
     assert!(ups(&mut layer).is_empty());
-}
-
-#[test]
-fn a_port_closed_before_its_bind_is_answered_is_closed_after() {
-    let mut layer = layer::<4>();
-    let port = udp_port(&mut layer);
-    call(&mut layer, Command::UdpClose { port });
-    assert!(downs(&mut layer).is_empty());
-    give(
-        &mut layer,
-        FromTransport::Udp(udp::StepResult::Bind(udp::BindOutcome::Bound(PORT))),
-    );
-    assert_eq!(ups(&mut layer).len(), 1);
+    assert!(matches!(udp_downs(&mut layer)[..], [udp::ToUdp::Bind(request)] if request.port == 53));
+    let handle = tcp_slot(5);
+    let bound = udp::FromUdp::Bound {
+        outcome: udp::BindOutcome::Bound(udp::ReceivePort {
+            address: None,
+            port: 53,
+            remote: None,
+        }),
+        handle: Some(handle),
+    };
+    udp_give(&mut layer, bound);
     assert!(matches!(
-        downs(&mut layer)[0],
-        ToTransport::Udp(UdpDown::Close(_))
+        one_up(&mut layer),
+        Event::Udp(udp::FromUdp::Bound { handle: Some(h), .. }) if h == handle
     ));
-    give(&mut layer, FromTransport::Udp(udp::StepResult::Closed));
-    assert!(matches!(one_up(&mut layer), Event::UdpClosed { port: p } if p == port));
-}
-
-#[test]
-fn a_refused_port_closes_at_once() {
-    let mut layer = layer::<4>();
-    let port = udp_port(&mut layer);
-    let refusal = udp::BindOutcome::Refused(udp::BindRefusal::InUse);
-    give(
-        &mut layer,
-        FromTransport::Udp(udp::StepResult::Bind(refusal)),
-    );
-    let _ = ups(&mut layer);
-    call(&mut layer, Command::UdpClose { port });
-    assert!(matches!(one_up(&mut layer), Event::UdpClosed { port: p } if p == port));
-    assert!(downs(&mut layer).is_empty());
+    udp_call(&mut layer, udp::ToUdp::Close(handle));
+    assert!(matches!(udp_downs(&mut layer)[..], [udp::ToUdp::Close(h)] if h == handle));
+    udp_give(&mut layer, udp::FromUdp::Closed(handle));
+    assert!(matches!(one_up(&mut layer), Event::Udp(udp::FromUdp::Closed(h)) if h == handle));
 }
 
 #[test]
 fn full_outputs_push_back_on_both_sides() {
     let mut layer = layer::<16>();
     for _ in 0..8 {
-        call(&mut layer, Command::UdpBind { request: REQUEST });
+        udp_call(&mut layer, udp::ToUdp::Bind(REQUEST));
     }
-    assert!(Holds::<Up<Ev>>::holds(&layer));
+    assert!(Holds::<Down<ToU>>::holds(&layer));
     assert!(!Room::<Down<Cmd>>::room(&layer));
-    assert_eq!(ups(&mut layer).len(), 3);
+    assert_eq!(udp_downs(&mut layer).len(), 4);
     assert!(Room::<Down<Cmd>>::room(&layer));
 }

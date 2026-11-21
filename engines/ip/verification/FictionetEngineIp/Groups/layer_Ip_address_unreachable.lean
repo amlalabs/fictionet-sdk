@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.net_header_Address
-public import FictionetCore.Groups.pool_Packet
 public import FictionetInterfacePackets.Groups.AddressUnreachable
 public import FictionetInterfacePackets.Groups.IpInput
 public import FictionetInterfacePackets.Groups.ToIp
@@ -10,8 +9,9 @@ public import FictionetEngineIp.Groups.config_Local4
 public import FictionetEngineIp.Groups.engine_Ids
 public import FictionetEngineIp.Groups.addresses_Ip_address_report
 public import FictionetEngineIp.Groups.addresses_Ip_link_parameters
-public import FictionetEngineIp.Groups.errors_quote_length
 public import FictionetEngineIp.Groups.wire_byte_at
+public import FictionetEngineIp.Groups.wire_field
+public import FictionetEngineIp.Groups.errors_quote_length
 public import FictionetEngineIp.Groups.paths_quoted_header4
 public import FictionetEngineIp.Groups.receive6_Ip_packet6_loop
 public import FictionetEngineIp.Groups.options4_route_rule
@@ -33,27 +33,27 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_ip
-/-- [fictionet_engine_ip::layer::{fictionet_engine_ip::engine::Ip<P, M, Clause0_Packet, Clause1_Up, Clause1_Down, Clause1_Reassemblies, Clause1_Fragments, Clause1_Routes, Clause1_Paths, Clause1_Failed, Clause1_Ids, Clause1_Sent, Clause1_Buckets>}::address_unreachable]:
+/-- [fictionet_engine_ip::layer::{fictionet_engine_ip::engine::Ip<M, Clause0_Packet, Clause0_Packets, Clause0_Up, Clause0_Down, Clause0_Reassemblies, Clause0_Fragments, Clause0_Routes, Clause0_Paths, Clause0_Failed, Clause0_Ids, Clause0_Sent, Clause0_Buckets>}::address_unreachable]:
     Source: 'engines/ip/src/layer.rs' -/
 def layer.Ip.address_unreachable
-  {P : Type _} {M : Type _} {Clause0_Packet : Type _} {Clause1_Up : Type _}
-  {Clause1_Down : Type _} {Clause1_Reassemblies : Type _} {Clause1_Fragments :
-  Type _} {Clause1_Routes : Type _} {Clause1_Paths : Type _} {Clause1_Failed :
-  Type _} {Clause1_Ids : Type _} {Clause1_Sent : Type _} {Clause1_Buckets :
-  Type _} (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets P
-  Clause0_Packet) (engineMemoryInst : engine.Memory M Clause0_Packet Clause1_Up
-  Clause1_Down Clause1_Reassemblies Clause1_Fragments Clause1_Routes
-  Clause1_Paths Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets)
-  (self : engine.Ip P M Clause0_Packet Clause1_Up Clause1_Down
-  Clause1_Reassemblies Clause1_Fragments Clause1_Routes Clause1_Paths
-  Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets)
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _} {Clause0_Up
+  : Type _} {Clause0_Down : Type _} {Clause0_Reassemblies : Type _}
+  {Clause0_Fragments : Type _} {Clause0_Routes : Type _} {Clause0_Paths :
+  Type _} {Clause0_Failed : Type _} {Clause0_Ids : Type _} {Clause0_Sent :
+  Type _} {Clause0_Buckets : Type _} (engineMemoryInst : engine.Memory M
+  Clause0_Packet Clause0_Packets Clause0_Up Clause0_Down Clause0_Reassemblies
+  Clause0_Fragments Clause0_Routes Clause0_Paths Clause0_Failed Clause0_Ids
+  Clause0_Sent Clause0_Buckets)
+  (self : engine.Ip M Clause0_Packet Clause0_Packets Clause0_Up Clause0_Down
+  Clause0_Reassemblies Clause0_Fragments Clause0_Routes Clause0_Paths
+  Clause0_Failed Clause0_Ids Clause0_Sent Clause0_Buckets)
   (u : fictionet_interface_packets.AddressUnreachable Clause0_Packet) :
-  Result (engine.Ip P M Clause0_Packet Clause1_Up Clause1_Down
-    Clause1_Reassemblies Clause1_Fragments Clause1_Routes Clause1_Paths
-    Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets)
+  Result (engine.Ip M Clause0_Packet Clause0_Packets Clause0_Up Clause0_Down
+    Clause0_Reassemblies Clause0_Fragments Clause0_Routes Clause0_Paths
+    Clause0_Failed Clause0_Ids Clause0_Sent Clause0_Buckets)
   := do
   let w ←
-    fictionet_corepoolPacketsInst.PacketInst.coreconvertAsRefSelfSliceU8Inst.as_ref
+    engineMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst.as_ref
       u.packet
   let i ← wire.byte_at w 0#usize
   let i1 ← i >>> 4#i32
@@ -81,71 +81,54 @@ def layer.Ip.address_unreachable
              then ok 3#u8
              else ok 1#u8
   let (o, t) ←
-    errors.build_error fictionet_corepoolPacketsInst self.packets
+    errors.build_error engineMemoryInst.fictionet_corepoolPacketsInst
+      self.packets
       { ipv6 := (i1 = 6#u8), kind := i3, code := i4, pointer := 0#u32 } source
       destination invoking
   match o with
   | none => ok { self with packets := t }
   | some message =>
     let s ←
-      fictionet_corepoolPacketsInst.PacketInst.coreconvertAsRefSelfSliceU8Inst.as_ref
+      engineMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst.as_ref
         message
     let size := Slice.len s
-    let i5 ← if i1 = 6#u8
-               then ok self.hop_limit
-               else ok self.ttl
-    receive.Ip.transport_error fictionet_corepoolPacketsInst engineMemoryInst
-      { self with packets := t } message
-      {
-        source,
-        destination,
-        hop_limit := i5,
-        fragment_header := false,
-        header := { start := 0#usize, «end» := 0#usize },
-        spec_dest := (some destination),
-        bytes := { start := 0#usize, «end» := size }
-      } (i1 = 6#u8)
+    receive.Ip.transport_error engineMemoryInst { self with packets := t }
+      message 0#usize size false (i1 = 6#u8)
 
-/-- [fictionet_engine_ip::layer::{fictionet_engine_ip::engine::Ip<P, M, Clause0_Packet, Clause1_Up, Clause1_Down, Clause1_Reassemblies, Clause1_Fragments, Clause1_Routes, Clause1_Paths, Clause1_Failed, Clause1_Ids, Clause1_Sent, Clause1_Buckets>}::from_link]:
+/-- [fictionet_engine_ip::layer::{fictionet_engine_ip::engine::Ip<M, Clause0_Packet, Clause0_Packets, Clause0_Up, Clause0_Down, Clause0_Reassemblies, Clause0_Fragments, Clause0_Routes, Clause0_Paths, Clause0_Failed, Clause0_Ids, Clause0_Sent, Clause0_Buckets>}::from_link]:
     Source: 'engines/ip/src/layer.rs'
     Visibility: public -/
 def layer.Ip.from_link
-  {P : Type _} {M : Type _} {Clause0_Packet : Type _} {Clause1_Up : Type _}
-  {Clause1_Down : Type _} {Clause1_Reassemblies : Type _} {Clause1_Fragments :
-  Type _} {Clause1_Routes : Type _} {Clause1_Paths : Type _} {Clause1_Failed :
-  Type _} {Clause1_Ids : Type _} {Clause1_Sent : Type _} {Clause1_Buckets :
-  Type _} (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets P
-  Clause0_Packet) (engineMemoryInst : engine.Memory M Clause0_Packet Clause1_Up
-  Clause1_Down Clause1_Reassemblies Clause1_Fragments Clause1_Routes
-  Clause1_Paths Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets)
-  (self : engine.Ip P M Clause0_Packet Clause1_Up Clause1_Down
-  Clause1_Reassemblies Clause1_Fragments Clause1_Routes Clause1_Paths
-  Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets)
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _} {Clause0_Up
+  : Type _} {Clause0_Down : Type _} {Clause0_Reassemblies : Type _}
+  {Clause0_Fragments : Type _} {Clause0_Routes : Type _} {Clause0_Paths :
+  Type _} {Clause0_Failed : Type _} {Clause0_Ids : Type _} {Clause0_Sent :
+  Type _} {Clause0_Buckets : Type _} (engineMemoryInst : engine.Memory M
+  Clause0_Packet Clause0_Packets Clause0_Up Clause0_Down Clause0_Reassemblies
+  Clause0_Fragments Clause0_Routes Clause0_Paths Clause0_Failed Clause0_Ids
+  Clause0_Sent Clause0_Buckets)
+  (self : engine.Ip M Clause0_Packet Clause0_Packets Clause0_Up Clause0_Down
+  Clause0_Reassemblies Clause0_Fragments Clause0_Routes Clause0_Paths
+  Clause0_Failed Clause0_Ids Clause0_Sent Clause0_Buckets)
   (item : fictionet_interface_packets.ToIp Clause0_Packet) :
-  Result (engine.Ip P M Clause0_Packet Clause1_Up Clause1_Down
-    Clause1_Reassemblies Clause1_Fragments Clause1_Routes Clause1_Paths
-    Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets)
+  Result (engine.Ip M Clause0_Packet Clause0_Packets Clause0_Up Clause0_Down
+    Clause0_Reassemblies Clause0_Fragments Clause0_Routes Clause0_Paths
+    Clause0_Failed Clause0_Ids Clause0_Sent Clause0_Buckets)
   := do
   match item with
   | fictionet_interface_packets.ToIp.Packet ii =>
     match ii with
     | fictionet_interface_packets.IpInput.Ipv4 bytes link =>
-      receive.Ip.packet4 fictionet_corepoolPacketsInst engineMemoryInst self
-        bytes link
+      receive.Ip.packet4 engineMemoryInst self bytes link
     | fictionet_interface_packets.IpInput.Ipv6 bytes multicast =>
-      receive6.Ip.packet6 fictionet_corepoolPacketsInst engineMemoryInst self
-        bytes multicast
+      receive6.Ip.packet6 engineMemoryInst self bytes multicast
     | fictionet_interface_packets.IpInput.Failure failure =>
-      paths.Ip.link_failure fictionet_corepoolPacketsInst engineMemoryInst self
-        failure
+      paths.Ip.link_failure engineMemoryInst self failure
   | fictionet_interface_packets.ToIp.Address report =>
-    addresses.Ip.address_report fictionet_corepoolPacketsInst engineMemoryInst
-      self report
+    addresses.Ip.address_report engineMemoryInst self report
   | fictionet_interface_packets.ToIp.Unreachable u =>
-    layer.Ip.address_unreachable fictionet_corepoolPacketsInst engineMemoryInst
-      self u
+    layer.Ip.address_unreachable engineMemoryInst self u
   | fictionet_interface_packets.ToIp.Parameters l =>
-    addresses.Ip.link_parameters fictionet_corepoolPacketsInst engineMemoryInst
-      self l
+    addresses.Ip.link_parameters engineMemoryInst self l
 
 end fictionet_engine_ip

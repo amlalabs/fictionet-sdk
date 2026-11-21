@@ -26,5 +26,6 @@ inductive SendRefusal where
 | Arguments : SendRefusal
 | NoRoute : SendRefusal
 | TooLarge : SendRefusal
+| LocalNetwork : SendRefusal
 
 end fictionet_interface_datagrams

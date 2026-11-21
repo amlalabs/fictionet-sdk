@@ -18,14 +18,13 @@
 //! purpose" (RFC 6864 4.1).
 
 use fictionet_core::net::Address;
-use fictionet_core::pool::Packets;
 
 use crate::engine::{Ids, Ip, Memory, address_words, passed};
 
 /// No time: a chunk never ended.
 pub const NEVER: u64 = u64::MAX;
 
-impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
+impl<M: Memory> Ip<M> {
     /// The bucket of a tuple.
     fn id_bucket(&self, source: &Address, destination: &Address, protocol: u8) -> usize {
         let (a, b) = address_words(source);

@@ -2,11 +2,21 @@
 
 use fictionet_core::pool::{Id, Pool};
 
-use crate::Link;
-use crate::{
-    CallError, Command, Endpoint, Event, FromTransport, Held, Hold, Record, Sockets, ToTransport,
-    Writing, streams,
-};
+use crate::{CallError, EventOf, Memory, Record, Sockets, TcpEventOf, Writing, sockets, streams};
+
+/// What TCP told of a stream, as the user is told it for `connection`:
+/// what it tells of the stream, and its room to write again.
+pub fn user_event<M: Memory>(connection: Id, event: TcpEventOf<M>) -> Option<EventOf<M>> {
+    match event {
+        streams::Event::Stream { notice, .. } => {
+            Some(sockets::Event::Stream { connection, notice })
+        }
+        streams::Event::Writable { room, .. } => {
+            Some(sockets::Event::Writable { connection, room })
+        }
+        _ => None,
+    }
+}
 
 /// What a record is, read before it changes.
 #[derive(Clone, Copy)]
@@ -18,14 +28,7 @@ enum Kind {
     Other,
 }
 
-impl<R, H, L, E, P, F, B, D, M, I, X, G, C> Sockets<R, H, L, E, P, F, B, D, M, I, X, G, C>
-where
-    R: Pool<Record<E, P>, Handle = Id>,
-    H: Pool<Held<G, C>, Handle = Id>,
-    L: AsRef<[Link]> + AsMut<[Link]>,
-    E: Endpoint + Copy,
-    P: Copy,
-{
+impl<M: Memory> Sockets<M> {
     /// What the record `slot` is.
     fn kind(&self, slot: Id) -> Kind {
         match self.records.get(&slot) {
@@ -33,19 +36,15 @@ where
             Some(Record::Waiting { binding, .. }) => Kind::Waiting(*binding),
             Some(Record::Connection { .. }) => Kind::Connection,
             Some(Record::Releasing { binding }) => Kind::Releasing(*binding),
-            Some(Record::Binding(_) | Record::Port(_) | Record::Opening { .. }) | None => {
-                Kind::Other
-            }
+            Some(Record::Binding(_) | Record::Opening { .. }) | None => Kind::Other,
         }
     }
 
     /// Whether the layer takes `item` now: what TCP tells of a connection
     /// the user has not accepted needs room in the pool of held things.
-    pub(crate) fn takes(&self, item: &FromTransport<P, F, D, M, I, G, C>) -> bool {
+    pub(crate) fn takes(&self, item: &TcpEventOf<M>) -> bool {
         let slot = match item {
-            FromTransport::Tcp(
-                streams::Event::Stream { slot, .. } | streams::Event::Writable { slot, .. },
-            ) => *slot,
+            streams::Event::Stream { slot, .. } | streams::Event::Writable { slot, .. } => *slot,
             _ => return true,
         };
         let Some(record) = self.record_of(slot) else {
@@ -56,47 +55,46 @@ where
 
     /// Takes one item from below. What TCP tells of a slot goes to the
     /// record on that slot; a slot that maps to no record is no record's.
-    pub(crate) fn below(&mut self, item: FromTransport<P, F, D, M, I, G, C>) {
+    pub(crate) fn tcp_event(&mut self, item: TcpEventOf<M>) {
         match item {
-            FromTransport::Tcp(streams::Event::Named { slot }) => self.named(slot),
-            FromTransport::Tcp(streams::Event::Refused { receive, send }) => {
+            streams::Event::Named { slot } => self.named(slot),
+            streams::Event::Refused { receive, send } => {
                 self.refused(receive, send);
             }
-            FromTransport::Tcp(streams::Event::Opened { slot, peer }) => {
+            streams::Event::Opened { slot, peer } => {
                 if let Some(record) = self.record_of(slot) {
                     self.opened(record, peer);
                 }
             }
-            FromTransport::Tcp(streams::Event::Stream { slot, notice }) => {
+            streams::Event::Stream { slot, notice } => {
                 if let Some(record) = self.record_of(slot) {
-                    self.tcp_report(record, Hold::Notice(notice));
+                    self.tcp_report(record, streams::Event::Stream { slot, notice });
                 }
             }
-            FromTransport::Tcp(streams::Event::Closed {
+            streams::Event::Closed {
                 slot,
                 receive,
                 send,
-            }) => {
+            } => {
                 if let Some(record) = self.record_of(slot) {
                     self.closed(record, receive, send);
                 }
             }
-            FromTransport::Tcp(streams::Event::Status { slot, info }) => {
+            streams::Event::Status { slot, info } => {
                 if let Some(record) = self.record_of(slot)
                     && matches!(self.kind(record), Kind::Connection)
                 {
-                    self.say(Event::Status {
+                    self.say(sockets::Event::Status {
                         connection: record,
                         info,
                     });
                 }
             }
-            FromTransport::Tcp(streams::Event::Writable { slot, room }) => {
+            streams::Event::Writable { slot, room } => {
                 if let Some(record) = self.record_of(slot) {
-                    self.tcp_report(record, Hold::Writable(room));
+                    self.tcp_report(record, streams::Event::Writable { slot, room });
                 }
             }
-            FromTransport::Udp(result) => self.udp_result(result),
         }
     }
 
@@ -113,10 +111,10 @@ where
             // The table is shorter than TCP's pool of slots (`Link`): the
             // slot cannot be mapped, so TCP is told to end it.
             let _ = self.records.give(record);
-            self.tell(ToTransport::Tcp(streams::Command::Stream {
+            self.tell(streams::Command::Stream {
                 slot,
                 call: streams::Call::Abort,
-            }));
+            });
             return;
         }
         match self.records.get(&record) {
@@ -146,7 +144,7 @@ where
                         held: None,
                     },
                 );
-                self.say(Event::Opening { connection: record });
+                self.say(sockets::Event::Opening { connection: record });
             }
             _ => {}
         }
@@ -157,7 +155,7 @@ where
     /// the record goes, a LISTEN record's binding holds one fewer and the
     /// buffers come back to the user, an active OPEN is refused with
     /// "error: insufficient resources" and its buffers come back in it.
-    fn refused(&mut self, receive: F, send: F) {
+    fn refused(&mut self, receive: M::Buffer, send: M::Buffer) {
         let Some(record) = self.next_awaiting() else {
             return;
         };
@@ -166,14 +164,14 @@ where
                 if let Some(Record::Binding(found)) = self.records.get_mut(&binding) {
                     found.records -= 1;
                 }
-                self.say(Event::Released {
+                self.say(sockets::Event::Released {
                     binding,
                     receive,
                     send,
                 });
             }
             Some(Record::Opening { endpoint }) => {
-                let command = Command::Open {
+                let command = sockets::Command::Open {
                     endpoint,
                     receive,
                     send,
@@ -193,38 +191,33 @@ where
     /// held for one it has not accepted, dropped for a released record
     /// (`Step.tcpEvent`, `Step.tcpEventWaiting`, `Step.tcpEventReleasing`,
     /// and the same for room to write).
-    fn tcp_report(&mut self, slot: Id, item: Hold<G, C>) {
-        match self.kind(slot) {
-            Kind::Connection => match item {
-                Hold::Notice(notice) => self.say(Event::Stream {
-                    connection: slot,
-                    notice,
-                }),
-                Hold::Writable(room) => self.say(Event::Writable {
-                    connection: slot,
-                    room,
-                }),
-            },
-            Kind::Waiting(_) => self.hold(slot, item),
+    fn tcp_report(&mut self, record: Id, event: TcpEventOf<M>) {
+        match self.kind(record) {
+            Kind::Connection => {
+                if let Some(up) = user_event::<M>(record, event) {
+                    self.say(up);
+                }
+            }
+            Kind::Waiting(_) => self.hold(record, event),
             Kind::Listening(_) | Kind::Releasing(_) | Kind::Other => {}
         }
     }
 
     /// TCP opened `slot` (`Step.openedWaiting`, `Step.openedAccepted`,
     /// `Step.openedReleasing`, `Step.tcpOpened`).
-    fn opened(&mut self, slot: Id, peer: P) {
+    fn opened(&mut self, slot: Id, peer: M::Peer) {
         match self.kind(slot) {
             Kind::Listening(binding) => self.listener_opened(binding, slot, peer),
-            Kind::Connection => self.say(Event::Opened {
+            Kind::Connection => self.say(sockets::Event::Opened {
                 connection: slot,
                 peer,
             }),
             Kind::Releasing(_) => {
                 if let Some(tcp) = self.slot_of(slot) {
-                    self.tell(ToTransport::Tcp(streams::Command::Stream {
+                    self.tell(streams::Command::Stream {
                         slot: tcp,
                         call: streams::Call::Abort,
-                    }));
+                    });
                 }
             }
             Kind::Waiting(_) | Kind::Other => {}
@@ -233,7 +226,7 @@ where
 
     /// A LISTEN record of `binding` is a connection: the user is told, and
     /// a waiting accept takes it, else it waits for one.
-    fn listener_opened(&mut self, binding: Id, slot: Id, peer: P) {
+    fn listener_opened(&mut self, binding: Id, slot: Id, peer: M::Peer) {
         self.unlink_listening(binding, slot);
         if let Some(unbinding) = self.unbinding
             && unbinding == binding
@@ -246,7 +239,10 @@ where
             found.accepts -= 1;
             found.records -= 1;
         }
-        self.say(Event::NewConnection { binding, peer });
+        self.say(sockets::Event::NewConnection {
+            binding,
+            peer: peer.clone(),
+        });
         if accepted {
             self.set_record(
                 slot,
@@ -255,7 +251,7 @@ where
                     held: None,
                 },
             );
-            self.say(Event::Accepted {
+            self.say(sockets::Event::Accepted {
                 binding,
                 connection: slot,
                 peer,
@@ -277,12 +273,12 @@ where
 
     /// TCP closed `slot` and handed its buffers back (`Step.deliverClosed`,
     /// `Step.releasedRecord`).
-    fn closed(&mut self, slot: Id, receive: F, send: F) {
+    fn closed(&mut self, slot: Id, receive: M::Buffer, send: M::Buffer) {
         match self.kind(slot) {
             Kind::Connection => {
                 self.unlink(slot);
                 let _ = self.records.give(slot);
-                self.say(Event::Closed {
+                self.say(sockets::Event::Closed {
                     connection: slot,
                     receive,
                     send,
@@ -295,7 +291,7 @@ where
                 }
                 self.unlink(slot);
                 let _ = self.records.give(slot);
-                self.say(Event::Released {
+                self.say(sockets::Event::Released {
                     binding,
                     receive,
                     send,
@@ -304,7 +300,7 @@ where
             Kind::Releasing(binding) | Kind::Waiting(binding) => {
                 self.unlink(slot);
                 let _ = self.records.give(slot);
-                self.say(Event::Released {
+                self.say(sockets::Event::Released {
                     binding,
                     receive,
                     send,

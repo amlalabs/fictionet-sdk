@@ -5,6 +5,7 @@ public import FictionetCore.Groups.pool_Id
 public import FictionetCore.Groups.pool_State
 public import FictionetEngineLink.Groups.rows_Armed
 public import FictionetEngineLink.Groups.table_Timer
+public import FictionetEngineLink.Groups.machine_Ipv6
 public import FictionetEngineLink.Groups.table_Table_entry
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -51,5 +52,38 @@ def table.Table.next
     match o with
     | none => ok none
     | some top => ok (some top.due)
+
+/-- [fictionet_engine_link::machine::{fictionet_engine_link::machine::Link<M, Clause0_Packet, Clause0_Packets, Clause0_Rows, Clause0_Buckets, Clause0_Timers, Clause0_Down, Clause0_Up>}::idle_until]:
+    Source: 'engines/link/src/machine.rs' -/
+def machine.Link.idle_until
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Rows : Type _} {Clause0_Buckets : Type _} {Clause0_Timers : Type _}
+  {Clause0_Down : Type _} {Clause0_Up : Type _} (memoryMemoryInst :
+  memory.Memory M Clause0_Packet Clause0_Packets Clause0_Rows Clause0_Buckets
+  Clause0_Timers Clause0_Down Clause0_Up)
+  (self : machine.Link M Clause0_Packet Clause0_Packets Clause0_Rows
+  Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up) (now : Std.U64) :
+  Result Bool
+  := do
+  let o ←
+    table.Table.next memoryMemoryInst.coreconvertAsRefSelf_RowsSliceSlotRowInst
+      memoryMemoryInst.coreconvertAsMutSelf_RowsSliceSlotRowInst
+      memoryMemoryInst.coreconvertAsRefSelf_BucketsSliceOptionIdInst
+      memoryMemoryInst.coreconvertAsMutSelf_BucketsSliceOptionIdInst
+      memoryMemoryInst.coreconvertAsRefSelf_TimersSliceOptionTimerInst
+      memoryMemoryInst.coreconvertAsMutSelf_TimersSliceOptionTimerInst
+      self.table
+  let timer ← match o with
+                | none => ok true
+                | some due => ok (due > now)
+  let solicit ←
+    match self.solicit_at with
+    | none => ok true
+    | some due => ok (due > now)
+  if timer
+  then if solicit
+       then ok (now < self.redraw_at)
+       else ok false
+  else ok false
 
 end fictionet_engine_link

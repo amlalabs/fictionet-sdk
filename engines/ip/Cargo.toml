@@ -9,6 +9,7 @@ publish = false
 
 [lints.rust]
 unsafe_code = "forbid"
+unexpected_cfgs = { level = "deny", check-cfg = ["cfg(fictionet_model)"] }
 
 [dependencies]
 fictionet-codec = { path = "../../codec" }
@@ -21,7 +22,6 @@ fictionet-interface-packets = { path = "../../interfaces/packets" }
 divan = "0.1"
 etherparse = "0.21"
 fictionet-bench-support = { path = "../../bench-support" }
-fictionet-engine-icmp = { path = "../icmp" }
 fictionet-packets = { path = "../../packets" }
 smoltcp = { version = "=0.14.0", default-features = false, features = ["std", "medium-ip", "proto-ipv4", "proto-ipv4-fragmentation", "proto-ipv6", "socket-raw", "socket-icmp", "auto-icmp-echo-reply", "reassembly-buffer-size-4096", "fragmentation-buffer-size-4096"] }
 

@@ -27,30 +27,15 @@ abbrev T : Types where
   Params := Unit
   Report := Nat
   Error := Nat
-  UdpBind := Nat
   UdpCall := Nat
   UdpResult := Nat
-  UdpPort := Nat
   decName := inferInstanceAs (DecidableEq Nat)
   decSlot := inferInstanceAs (DecidableEq Nat)
-  decUdpPort := inferInstanceAs (DecidableEq Nat)
 
-/-- UDP's results here: 0 binds receive port 5, 1 is a datagram for it, 2
-answers a send, 3 answers a close. -/
-def kind : Nat → UdpKind T
-  | 0 => .bound (5 : Nat)
-  | 1 => .forPort (5 : Nat)
-  | 2 => .answer
-  | 3 => .closed
-  | _ => .other
-
-/-- Room for two TCP records and one UDP port; endpoint 0 names no remote
-socket. -/
+/-- Room for two TCP records; endpoint 0 names no remote socket. -/
 def cfg : Config T where
   records := 2
-  udpPorts := 1
   remoteSpecified := fun (e : Nat) => e != 0
-  udpKind := kind
 
 /-- A passive open: bind with backlog one, TCP names the record's slot and
 opens it, the user
@@ -131,28 +116,24 @@ theorem active_finished : Finished cfg activeLog := by
   intro s c w held h
   by_cases hs : s = (1 : Nat) <;> simp_all [State.freeSlot, upd, State.init, State.give]
 
-/-- A UDP port: bound, UDP binds receive port 5, a datagram for it goes up,
-a send is answered, the port is closed and UDP answers the close. -/
+/-- A UDP port: the bind goes to UDP, UDP's answer comes up, a datagram for
+the port comes up, a send goes down and its answer comes up, the close goes
+down and UDP's answer comes up. -/
 def udpLog : List (Ev T) :=
   [] ++
-    [.call (.udpBind (53 : Nat)) [.udpBound (300 : Nat)] [.udpBind (53 : Nat)]] ++
-    [.below (.udp (0 : Nat)) [.udp (300 : Nat) (0 : Nat)] []] ++
-    [.below (.udp (1 : Nat)) [.udp (300 : Nat) (1 : Nat)] []] ++
-    [.call (.udp (300 : Nat) (8 : Nat)) [] [.udpCall (8 : Nat)]] ++
-    [.below (.udp (2 : Nat)) [.udp (300 : Nat) (2 : Nat)] []] ++
-    [.call (.udpClose (300 : Nat)) [] [.udpClose (5 : Nat)]] ++
-    [.below (.udp (3 : Nat)) [.udpClosed (300 : Nat)] []]
+    [.call (.udp (53 : Nat)) [] [.udp (53 : Nat)]] ++
+    [.below (.udp (0 : Nat)) [.udp (0 : Nat)] []] ++
+    [.below (.udp (1 : Nat)) [.udp (1 : Nat)] []] ++
+    [.call (.udp (8 : Nat)) [] [.udp (8 : Nat)]] ++
+    [.below (.udp (2 : Nat)) [.udp (2 : Nat)] []] ++
+    [.call (.udp (9 : Nat)) [] [.udp (9 : Nat)]] ++
+    [.below (.udp (3 : Nat)) [.udp (3 : Nat)] []]
 
 theorem udp_finished : Finished cfg udpLog := by
   refine ⟨_, .snoc (.snoc (.snoc (.snoc (.snoc (.snoc (.snoc .nil
-    (Step.udpBindOk (by decide) (by decide)))
-    (Step.udpBound rfl rfl rfl))
-    (Step.udpForPort rfl rfl))
-    (Step.udpOk ⟨_, rfl⟩))
-    (Step.udpAnswer rfl rfl))
-    (Step.udpCloseBound rfl))
-    (Step.udpClosedAnswer rfl rfl rfl), ?_⟩
+    Step.udpCall) Step.udpGives) Step.udpGives) Step.udpCall) Step.udpGives) Step.udpCall)
+    Step.udpGives, ?_⟩
   intro s c w held h
-  simp [State.dropPort, State.give, State.init] at h
+  simp [State.init] at h
 
 end Sockets.Examples

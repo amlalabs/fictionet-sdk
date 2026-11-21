@@ -8,13 +8,12 @@
 use fictionet_codec::checksum;
 use fictionet_codec::parse::{Bytewise, Span};
 use fictionet_core::net::Address;
-use fictionet_core::pool::Packets;
 use fictionet_interface_datagrams::{
     AddressFacts, Control, Datagram, Delivery, Errored, HostAddresses, IcmpMessage, LinkCast,
-    Options4, Passed, Received, TransportError, Up, Upward,
+    Options4, Passed, Received, TransportError, Up, Upward as Recv,
 };
 
-use crate::engine::{Ip, Memory, multicast4, multicast6};
+use crate::engine::{Arrived, Ip, Memory, Owed, multicast4, multicast6};
 use crate::errors::Report;
 use crate::options4::{options_fault4, passed_options4, route_open4};
 use crate::walk6::payload_length6;
@@ -173,7 +172,7 @@ pub(crate) struct Whole4 {
     pub(crate) fragmented: bool,
 }
 
-impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
+impl<M: Memory> Ip<M> {
     /// The specific destination of an IPv4 datagram (RFC 1122 3.2.1.3): the
     /// destination itself, or for a broadcast or multicast destination an
     /// address of the arrival interface, the host's first.
@@ -305,7 +304,7 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
 
     /// One received IPv4 datagram, `link` how its frame was addressed. The
     /// caller checked room for what it makes.
-    pub(crate) fn packet4(&mut self, packet: P::Packet, link: LinkCast) {
+    pub(crate) fn packet4(&mut self, packet: M::Packet, link: LinkCast) {
         let Some((ihl, total)) = well_formed4(packet.as_ref()) else {
             return;
         };
@@ -349,7 +348,7 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
     #[allow(clippy::too_many_arguments)]
     fn refuse4(
         &mut self,
-        packet: &P::Packet,
+        packet: &M::Packet,
         total: usize,
         ihl: usize,
         link: LinkCast,
@@ -374,7 +373,7 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
     /// A whole IPv4 datagram goes to its protocol (RFC 791 3.3; RFC 1122
     /// 3.4): ICMP to IP's own processing, a protocol the host has to it, any
     /// other answered with Protocol Unreachable (RFC 1122 3.2.2.1).
-    pub(crate) fn dispatch4(&mut self, packet: P::Packet, w: Whole4) {
+    pub(crate) fn dispatch4(&mut self, packet: M::Packet, w: Whole4) {
         let p = packet.as_ref();
         let protocol = p[9];
         if protocol == 1 {
@@ -399,47 +398,19 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
         }
     }
 
-    /// RECV: the datagram goes up with its record (`IpTransport.received4`).
-    fn deliver4(&mut self, packet: P::Packet, w: Whole4, protocol: u8) {
-        let p = packet.as_ref();
-        let source = be32(p, 12);
-        let destination = be32(p, 16);
-        let options = if w.ihl == 20 {
-            Options4::NONE
-        } else {
-            passed_options4(p, w.ihl)
-        };
-        let received = Received {
-            datagram: Datagram {
-                source: Address::V4(source),
-                destination: Address::V4(destination),
-                specific_destination: self.spec_dest4(destination),
-                bytes: Span {
-                    start: w.ihl,
-                    end: w.total,
-                },
-                options: Passed::Ipv4(options),
-                tos: p[1],
-                reply_allowed: w.reportable,
-                directed_broadcast: self.config.broadcast4.has(destination) | (destination == 0),
-            },
-            facts: AddressFacts {
-                interface_addresses: HostAddresses,
-                link: w.link,
-                source_directed_broadcast: self.config.broadcast4.has(source),
-                from_outside: true,
-                source_anycast: false,
-            },
-        };
-        self.hand_up(Up::Upward(Upward::Transport {
+    /// RECV: the datagram is owed to `protocol`; its record
+    /// (`IpTransport.received4`) is built when it is taken (`delivery`).
+    fn deliver4(&mut self, packet: M::Packet, w: Whole4, protocol: u8) {
+        self.hand_up(Up::Upward(Recv::Transport {
             protocol,
-            d: Delivery {
+            d: Arrived {
                 packet,
-                received,
-                invoking: Span {
-                    start: 0,
-                    end: w.total,
-                },
+                start: w.ihl as u32,
+                end: w.total as u32,
+                quoted: 0,
+                link: w.link,
+                reportable: w.reportable,
+                fragmented: w.fragmented,
             },
         }));
     }
@@ -454,7 +425,7 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
     /// does not offer (RFC 1122 3.2.2.7, 3.2.2.9). An Echo Request to a
     /// broadcast or multicast address may be silently discarded (RFC 1122
     /// 3.2.2.6), and is.
-    fn icmp4(&mut self, packet: P::Packet, w: Whole4) {
+    fn icmp4(&mut self, packet: M::Packet, w: Whole4) {
         let p = packet.as_ref();
         let bytes = &p[w.ihl..w.total];
         let destination = be32(p, 16);
@@ -474,22 +445,7 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
                 if (kind == 3) & (bytes[1] == 4) & self.config.discover4 {
                     self.too_big4(bytes);
                 }
-                let control = Control {
-                    source: Address::V4(be32(p, 12)),
-                    destination: Address::V4(destination),
-                    hop_limit: p[8],
-                    fragment_header: w.fragmented,
-                    header: Span {
-                        start: 0,
-                        end: w.ihl,
-                    },
-                    spec_dest: self.spec_dest4(destination),
-                    bytes: Span {
-                        start: w.ihl,
-                        end: w.total,
-                    },
-                };
-                self.transport_error(packet, control, false);
+                self.transport_error(packet, w.ihl, w.total, w.fragmented, false);
             }
             5 => self.redirect4(bytes, Address::V4(be32(p, 12))),
             _ => {}
@@ -517,6 +473,180 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
         self.redirect(sender, destination, tos, Address::V4(gateway));
     }
 
+    /// The record of an item owed upward, built as it is taken.
+    pub(crate) fn built(&self, owed: Owed<M::Packet>) -> crate::Up<M> {
+        match owed {
+            Up::Upward(Recv::Transport { protocol, d }) => Up::Upward(Recv::Transport {
+                protocol,
+                d: self.delivery(d),
+            }),
+            Up::Upward(Recv::Error { protocol, e }) => Up::Upward(Recv::Error {
+                protocol,
+                e: self.errored(protocol, e),
+            }),
+            Up::Upward(Recv::None) => Up::Upward(Recv::None),
+            Up::Done { protocol, result } => Up::Done { protocol, result },
+            Up::Answer { protocol, reply } => Up::Answer { protocol, reply },
+            Up::PathMtu { protocol, notice } => Up::PathMtu { protocol, notice },
+            Up::ProbeDue { protocol, notice } => Up::ProbeDue { protocol, notice },
+            Up::RefusedSetting { protocol, value } => Up::RefusedSetting { protocol, value },
+        }
+    }
+
+    /// The RECV record of a datagram owed to a transport
+    /// (`IpTransport.received4`, `IpTransport.received6`).
+    fn delivery(&self, a: Arrived<M::Packet>) -> crate::Datagram<M> {
+        let start = a.start as usize;
+        let end = a.end as usize;
+        let p = a.packet.as_ref();
+        let received = if byte_at(p, 0) >> 4 == 6 {
+            let source = be128(p, 8);
+            let destination = be128(p, 24);
+            Received {
+                datagram: Datagram {
+                    source: Address::V6(source),
+                    destination: Address::V6(destination),
+                    specific_destination: Self::spec_dest6(destination),
+                    bytes: Span { start, end },
+                    options: Passed::Ipv6(Span {
+                        start: 40,
+                        end: start,
+                    }),
+                    tos: ((byte_at(p, 0) & 15) << 4) | (byte_at(p, 1) >> 4),
+                    reply_allowed: a.reportable,
+                    directed_broadcast: false,
+                },
+                facts: AddressFacts {
+                    interface_addresses: HostAddresses,
+                    link: a.link,
+                    source_directed_broadcast: false,
+                    from_outside: true,
+                    source_anycast: self.config.anycast6.has(source),
+                },
+            }
+        } else {
+            let source = be32(p, 12);
+            let destination = be32(p, 16);
+            let options = if start == 20 {
+                Options4::NONE
+            } else {
+                passed_options4(p, start)
+            };
+            Received {
+                datagram: Datagram {
+                    source: Address::V4(source),
+                    destination: Address::V4(destination),
+                    specific_destination: self.spec_dest4(destination),
+                    bytes: Span { start, end },
+                    options: Passed::Ipv4(options),
+                    tos: byte_at(p, 1),
+                    reply_allowed: a.reportable,
+                    directed_broadcast: self.config.broadcast4.has(destination)
+                        | (destination == 0),
+                },
+                facts: AddressFacts {
+                    interface_addresses: HostAddresses,
+                    link: a.link,
+                    source_directed_broadcast: self.config.broadcast4.has(source),
+                    from_outside: true,
+                    source_anycast: false,
+                },
+            }
+        };
+        Delivery {
+            packet: a.packet,
+            received,
+            invoking: Span { start: 0, end },
+        }
+    }
+
+    /// The source, destination, TTL or Hop Limit and specific destination
+    /// of the ICMP message in `p`: from its IP header, or for a message IP
+    /// made itself (`made`), the quoted source and IP's own limit.
+    fn error_from(
+        &self,
+        p: &[u8],
+        made: bool,
+        ipv6: bool,
+    ) -> (Address, Address, u8, Option<Address>) {
+        if made {
+            let own = if ipv6 {
+                Address::V6(be128(p, 16))
+            } else {
+                Address::V4(be32(p, 20))
+            };
+            let hop = if ipv6 { self.hop_limit } else { self.ttl };
+            return (own, own, hop, Some(own));
+        }
+        if ipv6 {
+            let destination = be128(p, 24);
+            return (
+                Address::V6(be128(p, 8)),
+                Address::V6(destination),
+                byte_at(p, 7),
+                Self::spec_dest6(destination),
+            );
+        }
+        let destination = be32(p, 16);
+        (
+            Address::V4(be32(p, 12)),
+            Address::V4(destination),
+            byte_at(p, 8),
+            self.spec_dest4(destination),
+        )
+    }
+
+    /// The record of an ICMP error owed to the transport `protocol` its
+    /// quote names (`IpTransport.error4`, `IpTransport.error6`).
+    fn errored(&self, protocol: u8, a: Arrived<M::Packet>) -> crate::Error<M> {
+        let start = a.start as usize;
+        let end = a.end as usize;
+        let p = a.packet.as_ref();
+        // A message IP made itself about a datagram it could not send
+        // (`address_unreachable`) has no IP header: it is from and to the
+        // quoted source.
+        let made = start == 0;
+        let version_at = if made { 8 } else { 0 };
+        let ipv6 = byte_at(p, version_at) >> 4 == 6;
+        let (source, destination, hop_limit, spec_dest) = self.error_from(p, made, ipv6);
+        let message = IcmpMessage {
+            kind: byte_at(p, start),
+            code: byte_at(p, start + 1),
+            rest: [
+                byte_at(p, start + 4),
+                byte_at(p, start + 5),
+                byte_at(p, start + 6),
+                byte_at(p, start + 7),
+            ],
+        };
+        let quote_start = start + 8;
+        let upper = quote_start + a.quoted as usize;
+        Errored {
+            packet: a.packet,
+            error: TransportError {
+                control: Control {
+                    source,
+                    destination,
+                    hop_limit,
+                    fragment_header: a.fragmented,
+                    header: Span {
+                        start: 0,
+                        end: start,
+                    },
+                    spec_dest,
+                    bytes: Span { start, end },
+                },
+                protocol,
+                original_header: Span {
+                    start: quote_start,
+                    end: upper,
+                },
+                quoted: Span { start: upper, end },
+                message,
+            },
+        }
+    }
+
     /// RFC 1122 3.2.2: a received ICMP error goes to the transport its quote
     /// names, when the host has it ("the IP protocol number MUST be
     /// extracted from the original header and used to select the
@@ -526,15 +656,14 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
     /// upper-layer protocol" (RFC 4443 2.4(b)).
     pub(crate) fn transport_error(
         &mut self,
-        packet: P::Packet,
-        control: Control<Span>,
+        packet: M::Packet,
+        start: usize,
+        end: usize,
+        fragmented: bool,
         ipv6: bool,
     ) {
         let all = packet.as_ref();
-        let start = control.bytes.start;
-        let end = control.bytes.end;
         let bytes = &all[start..end];
-        let quote_start = start + 8;
         let parsed = if bytes.len() < 8 {
             None
         } else {
@@ -565,28 +694,16 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
         if !known {
             return;
         }
-        let message = IcmpMessage {
-            kind: bytes[0],
-            code: bytes[1],
-            rest: [bytes[4], bytes[5], bytes[6], bytes[7]],
-        };
-        self.hand_up(Up::Upward(Upward::Error {
+        self.hand_up(Up::Upward(Recv::Error {
             protocol,
-            e: Errored {
+            e: Arrived {
                 packet,
-                error: TransportError {
-                    control,
-                    protocol,
-                    original_header: Span {
-                        start: quote_start,
-                        end: quote_start + position,
-                    },
-                    quoted: Span {
-                        start: quote_start + position,
-                        end,
-                    },
-                    message,
-                },
+                start: start as u32,
+                end: end as u32,
+                quoted: position as u32,
+                link: LinkCast::Unicast,
+                reportable: false,
+                fragmented,
             },
         }));
     }
@@ -595,7 +712,7 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
     /// 4.1.3.1; `IpHostRules.portUnreachableReport`): Destination
     /// Unreachable, code 3 (RFC 792) or 4 (RFC 4443 3.1), quoting the packet,
     /// when IP judged an error may be sent about it (`replyAllowed`).
-    pub(crate) fn unreachable(&mut self, d: Delivery<P::Packet, Span, Passed<Span>>) {
+    pub(crate) fn unreachable(&mut self, d: crate::Datagram<M>) {
         if !d.received.datagram.reply_allowed {
             return;
         }

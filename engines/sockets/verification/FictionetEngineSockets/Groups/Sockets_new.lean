@@ -2,14 +2,12 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.pool_Id
-public import FictionetCore.Groups.pool_Pool
 public import FictionetCore.Groups.queue_Queue_new_closure
+public import FictionetInterfaceDatagramsWithPorts.Groups.ToUdp
 public import FictionetInterfaceSockets.Groups.Event
-public import FictionetInterfaceStreams.Groups.Endpoint
-public import FictionetEngineSockets.Groups.UdpDown
-public import FictionetEngineSockets.Groups.Hold
-public import FictionetEngineSockets.Groups.Link
-public import FictionetEngineSockets.Groups.Writing
+public import FictionetInterfaceStreams.Groups.Command
+public import FictionetEngineSockets.Groups.Sockets
+public import FictionetEngineSockets.Groups.Memory
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -27,28 +25,36 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_sockets
-/-- [fictionet_engine_sockets::{fictionet_engine_sockets::Sockets<R, H, L, E, P, F, B, D, M, I, X, G, C>}::new]:
+/-- [fictionet_engine_sockets::{fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Octets, Clause0_Params, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::new]:
     Source: 'engines/sockets/src/lib.rs'
     Visibility: public -/
 def Sockets.new
-  {R : Type _} {H : Type _} {L : Type _} {E : Type _} {P : Type _} (F : Type _)
-  (B : Type _) (D : Type _) (M : Type _) (I : Type _) (X : Type _) {G : Type _}
-  {C : Type _} (fictionet_corepoolPoolRRecordIdInst : fictionet_core.pool.Pool
-  R (Record E P) fictionet_core.pool.Id) (fictionet_corepoolPoolHHeldIdInst :
-  fictionet_core.pool.Pool H (Held G C) fictionet_core.pool.Id)
-  (coreconvertAsRefLSliceLinkInst : core.convert.AsRef L (Slice Link))
-  (coreconvertAsMutLSliceLinkInst : core.convert.AsMut L (Slice Link))
-  (fictionet_interface_streamsEndpointInst :
-  fictionet_interface_streams.Endpoint E) (coremarkerCopyInst :
-  core.marker.Copy E) (coremarkerCopyInst1 : core.marker.Copy P) (records : R)
-  (held : H) (links : L) :
-  Result (Sockets R H L E P F B D M I X G C)
+  {M : Type _} {Clause0_Endpoint : Type _} {Clause0_Peer : Type _}
+  {Clause0_Buffer : Type _} {Clause0_Octets : Type _} {Clause0_Params : Type _}
+  {Clause0_Info : Type _} {Clause0_Report : Type _} {Clause0_Error : Type _}
+  {Clause0_Datagram : Type _} {Clause0_Message : Type _} {Clause0_Records :
+  Type _} {Clause0_Held : Type _} {Clause0_Links : Type _} (MemoryInst : Memory
+  M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Octets Clause0_Params
+  Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram Clause0_Message
+  Clause0_Records Clause0_Held Clause0_Links) (records : Clause0_Records)
+  (held : Clause0_Held) (links : Clause0_Links) :
+  Result (Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Octets
+    Clause0_Params Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram
+    Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
   := do
   let q ←
-    fictionet_core.queue.Queue.new (fictionet_interface_sockets.Event E P F B D
-      M I X G C) 4#usize
-  let q1 ← fictionet_core.queue.Queue.new (ToTransport E F B D X) 4#usize
-  let q2 ← fictionet_core.queue.Queue.new fictionet_core.pool.Id 8#usize
+    fictionet_core.queue.Queue.new (fictionet_interface_sockets.Event
+      Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Octets
+      Clause0_Datagram Clause0_Message Clause0_Info Clause0_Params
+      Clause0_Report Clause0_Error) 4#usize
+  let q1 ←
+    fictionet_core.queue.Queue.new (fictionet_interface_streams.Command
+      fictionet_core.pool.Id Clause0_Endpoint Clause0_Buffer Clause0_Octets
+      Clause0_Params) 4#usize
+  let q2 ←
+    fictionet_core.queue.Queue.new
+      (fictionet_interface_datagrams_with_ports.ToUdp fictionet_core.pool.Id
+      Clause0_Datagram) 4#usize
   ok
     {
       records,
@@ -57,9 +63,8 @@ def Sockets.new
       awaiting := none,
       awaiting_last := none,
       up := q,
-      down := q1,
-      pending := q2,
-      ports := none,
+      tcp := q1,
+      udp := q2,
       unbinding := none,
       draining := none
     }
