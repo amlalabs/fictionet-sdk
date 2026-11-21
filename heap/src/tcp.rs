@@ -6,8 +6,8 @@ use core::marker::PhantomData;
 
 use fictionet_core::pool::Packets;
 use fictionet_engine_tcp::rules::Raw;
-use fictionet_engine_tcp::send::Sent;
-use fictionet_engine_tcp::{Event, IpRequest, Memory, Parts};
+use fictionet_engine_tcp::send::{Owed, Sent};
+use fictionet_engine_tcp::{Event, Memory, Parts};
 
 /// A connection's [`Memory`] on the heap, with the pool `K` and buffers
 /// `F`. It is built with the allocator once, before the connection runs.
@@ -19,7 +19,7 @@ impl<K: Packets, F: AsRef<[u8]> + AsMut<[u8]>> Memory for Heap<K, F> {
     type Buffer = F;
     type Bitmap = Box<[u64]>;
     type Sent = Box<[Sent]>;
-    type Ip = Box<[Option<IpRequest<Self>>]>;
+    type Ip = Box<[Option<Owed<K::Packet>>]>;
     type User = Box<[Option<Event<Self>>]>;
     type Deferred = Box<[Option<Raw<K::Packet>>]>;
 }
@@ -29,7 +29,7 @@ impl<K: Packets, F: AsRef<[u8]> + AsMut<[u8]>> Memory for Heap<K, F> {
 pub struct Sizes {
     /// Retransmission entries.
     pub sent: usize,
-    /// Requests for IP.
+    /// What is owed to IP.
     pub ip: usize,
     /// Events for the application.
     pub user: usize,

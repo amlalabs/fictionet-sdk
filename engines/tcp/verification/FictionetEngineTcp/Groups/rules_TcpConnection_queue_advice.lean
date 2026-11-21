@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.queue_Ring_at
 public import FictionetInterfaceDatagrams.Groups.Query
-public import FictionetInterfaceDatagrams.Groups.Request
+public import FictionetEngineTcp.Groups.rules_Header
 public import FictionetEngineTcp.Groups.rules_Raw
 public import FictionetEngineTcp.Groups.Hold
 @[expose] public section
@@ -46,11 +46,10 @@ def rules.TcpConnection.queue_advice
       let i ← self.tcb.diffserv <<< 2#i32
       let (_, r) ←
         fictionet_core.queue.Ring.push
-          memoryMemoryInst.coreconvertAsRefSelf_IpSliceOptionRequestIncomingAddressArrivalSegmentRouteSegmentInst
-          memoryMemoryInst.coreconvertAsMutSelf_IpSliceOptionRequestIncomingAddressArrivalSegmentRouteSegmentInst
-          self.ip (fictionet_interface_datagrams.Request.Query
-          (fictionet_interface_datagrams.Query.Advise false local_address
-          remote i))
+          memoryMemoryInst.coreconvertAsRefSelf_IpSliceOptionOwedInst
+          memoryMemoryInst.coreconvertAsMutSelf_IpSliceOptionOwedInst 
+          self.ip (send.Owed.Query (fictionet_interface_datagrams.Query.Advise
+          false local_address remote i))
       ok { self with ip := r }
 
 end fictionet_engine_tcp

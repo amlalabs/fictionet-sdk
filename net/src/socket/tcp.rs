@@ -26,7 +26,7 @@ use fictionet_core::byte_stream::octets::Octets;
 use fictionet_core::endpoints::{One, isn_hash};
 use fictionet_core::{ChaCha20, Down, Holds, Queue, Room, SM, Source, Time, Up, Wake};
 use fictionet_engine_tcp::rules::Raw;
-use fictionet_engine_tcp::send::Sent;
+use fictionet_engine_tcp::send::{Owed, Sent};
 use fictionet_engine_tcp::{
     Arrival, Call, Changes, Command, Config, Endpoint, Event, Incoming, IpRequest, IpUp, KeepAlive,
     Memory, OpenOptions, PROTOCOL, Parts, PathNotice, Report, Segment, SendParams, Socket as Ends,
@@ -205,8 +205,8 @@ const USERQ: usize = 64;
 const DEFER: usize = 64;
 
 /// A socket's connection memory: the socket's buffers, bitmaps sized to
-/// them, and fixed queues; segments that leave by value take pooled
-/// octets, with room in front for the TCP header (`buf::Packets`).
+/// them, and fixed queues; segments owed to IP take pooled octets, with
+/// room in front for the headers (`buf::Packets`).
 struct SocketMemory<'a>(core::marker::PhantomData<&'a ()>);
 
 impl<'a> Memory for SocketMemory<'a> {
@@ -215,7 +215,7 @@ impl<'a> Memory for SocketMemory<'a> {
     type Buffer = SocketBuffer<'a>;
     type Bitmap = Box<[u64]>;
     type Sent = [Sent; SENT];
-    type Ip = [Option<IpRequest<Self>>; IPQ];
+    type Ip = [Option<Owed<Self::Packet>>; IPQ];
     type User = [Option<Event<Self>>; USERQ];
     type Deferred = [Option<Raw<Buf>>; DEFER];
 }
