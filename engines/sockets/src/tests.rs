@@ -1,12 +1,13 @@
 extern crate std;
 
+use std::cell::Cell;
 use std::vec::Vec;
 
-use fictionet_core::pool::{FreeList, Slot};
+use fictionet_core::pool::{FreeList, Pool, Slot};
 use fictionet_core::{Down, FromIter, Holds, Room, SM, Source, Time, Up};
 
 use crate::{
-    Address, CallError, Command, Endpoint, Event, FromTransport, Held, Name, Record, Sockets,
+    Address, CallError, Command, Endpoint, Event, FromTransport, Held, Link, Name, Record, Sockets,
     ToTransport, UdpCall, UdpDown, byte_stream, streams, udp,
 };
 
@@ -25,9 +26,13 @@ type Rec = Record<Ep, u32>;
 type Hel = Held<Bytes>;
 /// Two things can be held for connections not yet accepted.
 const HELD: usize = 2;
+/// The table of links: longer than the record pools here and than the
+/// TCP slots the tests name.
+const LINKS: usize = 64;
 type Layer<const N: usize> = Sockets<
     FreeList<Rec, [Slot<Rec>; N]>,
     FreeList<Hel, [Slot<Hel>; HELD]>,
+    [Link; LINKS],
     Ep,
     u32,
     u8,
@@ -42,10 +47,69 @@ type To = ToTransport<Ep, u8, Bytes, Bytes>;
 type From = FromTransport<u32, u8, Bytes, Bytes, u8, u8>;
 
 fn layer<const N: usize>() -> Layer<N> {
+    NEXT_SLOT.with(|n| n.set(40));
     Sockets::new(
         FreeList::new(core::array::from_fn(|_| Slot::empty())),
         FreeList::new(core::array::from_fn(|_| Slot::empty())),
+        [Link::EMPTY; LINKS],
     )
+}
+
+std::thread_local! {
+    /// The index of the next slot the tests, playing TCP, name: apart from
+    /// the layer's own record names, so a mix-up of the two shows.
+    static NEXT_SLOT: Cell<usize> = const { Cell::new(40) };
+}
+
+/// A TCP slot with index `index`, as TCP's pool names it.
+fn tcp_slot(index: usize) -> Name {
+    let mut pool: FreeList<(), Vec<Slot<()>>> =
+        FreeList::new((0..=index).map(|_| Slot::empty()).collect());
+    let mut last = None;
+    for _ in 0..=index {
+        last = pool.take(()).ok();
+    }
+    last.expect("a slot")
+}
+
+/// TCP names the slot of the oldest OPEN it has not answered.
+fn name_next<const N: usize>(layer: &mut Layer<N>) -> Name {
+    let index = NEXT_SLOT.with(|n| {
+        let i = n.get();
+        n.set(i + 1);
+        i
+    });
+    let slot = tcp_slot(index);
+    give(layer, FromTransport::Tcp(streams::Event::Named { slot }));
+    slot
+}
+
+/// An active OPEN, named by TCP: the user's connection name and its TCP
+/// slot.
+fn active<const N: usize>(layer: &mut Layer<N>) -> (Name, Name) {
+    call(
+        layer,
+        Command::Open {
+            endpoint: Ep(true),
+            receive: 1,
+            send: 2,
+        },
+    );
+    assert!(ups(layer).is_empty(), "the name comes with TCP's");
+    let down = downs(layer);
+    assert!(matches!(
+        down[0],
+        ToTransport::Tcp(streams::Command::Open {
+            endpoint: Ep(true),
+            receive: 1,
+            send: 2
+        })
+    ));
+    let slot = name_next(layer);
+    let Event::Opening { connection } = one_up(layer) else {
+        panic!("no name")
+    };
+    (connection, slot)
 }
 
 fn call<const N: usize>(layer: &mut Layer<N>, command: Cmd) {
@@ -94,7 +158,6 @@ fn bound<const N: usize>(layer: &mut Layer<N>, backlog: u32) -> (Name, Name) {
     let mut down = downs(layer);
     assert_eq!(down.len(), 1);
     let ToTransport::Tcp(streams::Command::Listen {
-        slot,
         endpoint,
         receive,
         send,
@@ -103,6 +166,8 @@ fn bound<const N: usize>(layer: &mut Layer<N>, backlog: u32) -> (Name, Name) {
         panic!("no listen")
     };
     assert_eq!((endpoint, receive, send), (Ep(false), 1, 2));
+    let slot = name_next(layer);
+    assert!(ups(layer).is_empty());
     (binding, slot)
 }
 
@@ -151,7 +216,7 @@ fn a_passive_open_is_accepted_used_and_closed() {
     else {
         panic!()
     };
-    assert_eq!(connection, slot);
+    assert_eq!(Some(connection), layer.record_of(slot));
     give(
         &mut layer,
         FromTransport::Tcp(streams::Event::Stream {
@@ -212,7 +277,9 @@ fn an_accept_before_the_connection_answers_when_it_opens() {
     let up = ups(&mut layer);
     assert_eq!(up.len(), 2);
     assert!(matches!(up[0], Event::NewConnection { peer: 3, .. }));
-    assert!(matches!(up[1], Event::Accepted { connection, peer: 3, .. } if connection == slot));
+    assert!(
+        matches!(up[1], Event::Accepted { connection, peer: 3, .. } if Some(connection) == layer.record_of(slot))
+    );
 }
 
 #[test]
@@ -227,11 +294,10 @@ fn the_backlog_bounds_the_records_and_an_accept_frees_one() {
             send: 4,
         },
     );
-    let ToTransport::Tcp(streams::Command::Listen { slot: second, .. }) =
-        downs(&mut layer).remove(0)
-    else {
+    let ToTransport::Tcp(streams::Command::Listen { .. }) = downs(&mut layer).remove(0) else {
         panic!()
     };
+    let second = name_next(&mut layer);
     call(
         &mut layer,
         Command::Listen {
@@ -255,7 +321,7 @@ fn the_backlog_bounds_the_records_and_an_accept_frees_one() {
     assert_eq!(ups(&mut layer).len(), 2);
     call(&mut layer, Command::Accept { binding });
     assert!(
-        matches!(one_up(&mut layer), Event::Accepted { connection, peer: 1, .. } if connection == second)
+        matches!(one_up(&mut layer), Event::Accepted { connection, peer: 1, .. } if Some(connection) == layer.record_of(second))
     );
     call(
         &mut layer,
@@ -284,21 +350,8 @@ fn an_active_open_and_the_calls_closing_refuses() {
         refused(one_up(&mut layer)).1,
         CallError::RemoteSocketUnspecified
     );
-    call(
-        &mut layer,
-        Command::Open {
-            endpoint: Ep(true),
-            receive: 1,
-            send: 2,
-        },
-    );
-    let Event::Opening { connection } = one_up(&mut layer) else {
-        panic!()
-    };
-    assert!(
-        matches!(downs(&mut layer)[0], ToTransport::Tcp(streams::Command::Open { slot, .. }) if slot == connection)
-    );
-    opened(&mut layer, connection, 9);
+    let (connection, slot) = active(&mut layer);
+    opened(&mut layer, slot, 9);
     assert!(matches!(one_up(&mut layer), Event::Opened { peer: 9, .. }));
     on(&mut layer, connection, byte_stream::Command::FinishWrite);
     call(
@@ -332,11 +385,10 @@ fn unbind_refuses_queued_accepts_and_releases_every_record() {
             send: 4,
         },
     );
-    let ToTransport::Tcp(streams::Command::Listen { slot: second, .. }) =
-        downs(&mut layer).remove(0)
-    else {
+    let ToTransport::Tcp(streams::Command::Listen { .. }) = downs(&mut layer).remove(0) else {
         panic!()
     };
+    let second = name_next(&mut layer);
     opened(&mut layer, second, 1);
     let _ = ups(&mut layer);
     call(&mut layer, Command::Unbind { binding });
@@ -439,39 +491,18 @@ fn a_full_pool_refuses_and_hands_the_buffers_back() {
 #[test]
 fn a_stale_name_never_reaches_the_next_connection() {
     let mut layer = layer::<1>();
-    call(
-        &mut layer,
-        Command::Open {
-            endpoint: Ep(true),
-            receive: 1,
-            send: 2,
-        },
-    );
-    let Event::Opening { connection: old } = one_up(&mut layer) else {
-        panic!()
-    };
-    let _ = downs(&mut layer);
+    let (old, old_slot) = active(&mut layer);
     on(&mut layer, old, byte_stream::Command::Abort);
     give(
         &mut layer,
         FromTransport::Tcp(streams::Event::Closed {
-            slot: old,
+            slot: old_slot,
             receive: 1,
             send: 2,
         }),
     );
     let _ = (ups(&mut layer), downs(&mut layer));
-    call(
-        &mut layer,
-        Command::Open {
-            endpoint: Ep(true),
-            receive: 1,
-            send: 2,
-        },
-    );
-    let Event::Opening { connection: new } = one_up(&mut layer) else {
-        panic!()
-    };
+    let (new, _) = active(&mut layer);
     assert_ne!(old, new);
     on(&mut layer, old, byte_stream::Command::Close);
     assert_eq!(
@@ -566,28 +597,14 @@ fn unbind_drops_what_was_held_and_frees_its_room() {
 #[test]
 fn status_and_room_to_write_reach_the_connection() {
     let mut layer = layer::<8>();
-    call(
-        &mut layer,
-        Command::Open {
-            endpoint: Ep(true),
-            receive: 1,
-            send: 2,
-        },
-    );
-    let Event::Opening { connection } = one_up(&mut layer) else {
-        panic!()
-    };
-    let _ = downs(&mut layer);
+    let (connection, tcp) = active(&mut layer);
     call(&mut layer, Command::Status { connection });
     assert!(
-        matches!(downs(&mut layer)[0], ToTransport::Tcp(streams::Command::Status { slot }) if slot == connection)
+        matches!(downs(&mut layer)[0], ToTransport::Tcp(streams::Command::Status { slot }) if slot == tcp)
     );
     give(
         &mut layer,
-        FromTransport::Tcp(streams::Event::Status {
-            slot: connection,
-            info: 4,
-        }),
+        FromTransport::Tcp(streams::Event::Status { slot: tcp, info: 4 }),
     );
     assert!(
         matches!(one_up(&mut layer), Event::Status { connection: c, info: 4 } if c == connection)
@@ -595,7 +612,7 @@ fn status_and_room_to_write_reach_the_connection() {
     give(
         &mut layer,
         FromTransport::Tcp(streams::Event::Writable {
-            slot: connection,
+            slot: tcp,
             room: 100,
         }),
     );
@@ -608,6 +625,124 @@ fn status_and_room_to_write_reach_the_connection() {
         refused(one_up(&mut layer)).1,
         CallError::ConnectionDoesNotExist
     );
+}
+
+/// RFC 9293 3.9.1.1 and 3.10.1: TCP names the slot of each OPEN, in order,
+/// or answers that it has no room. A LISTEN record TCP refuses comes back
+/// with its buffers and frees its place in the backlog
+/// (`Step.refusedListen`); an active OPEN TCP refuses is refused with
+/// "error: insufficient resources", its buffers in it, and the user never
+/// had its name (`Step.refusedOpen`).
+#[test]
+fn tcp_names_each_open_in_order_or_refuses_it() {
+    let mut layer = layer::<8>();
+    call(
+        &mut layer,
+        Command::Bind {
+            endpoint: Ep(false),
+            backlog: 1,
+            receive: 1,
+            send: 2,
+        },
+    );
+    let Event::Bound { binding } = one_up(&mut layer) else {
+        panic!()
+    };
+    let _ = downs(&mut layer);
+    call(
+        &mut layer,
+        Command::Open {
+            endpoint: Ep(true),
+            receive: 3,
+            send: 4,
+        },
+    );
+    let _ = downs(&mut layer);
+    give(
+        &mut layer,
+        FromTransport::Tcp(streams::Event::Refused {
+            receive: 1,
+            send: 2,
+        }),
+    );
+    assert!(
+        matches!(one_up(&mut layer), Event::Released { binding: b, receive: 1, send: 2 } if b == binding)
+    );
+    give(
+        &mut layer,
+        FromTransport::Tcp(streams::Event::Refused {
+            receive: 3,
+            send: 4,
+        }),
+    );
+    let (command, error) = refused(one_up(&mut layer));
+    assert_eq!(error, CallError::InsufficientResources);
+    assert!(matches!(
+        command,
+        Command::Open {
+            receive: 3,
+            send: 4,
+            ..
+        }
+    ));
+    // The refused record freed its place: one more fits the backlog of one.
+    call(
+        &mut layer,
+        Command::Listen {
+            binding,
+            receive: 5,
+            send: 6,
+        },
+    );
+    assert!(ups(&mut layer).is_empty());
+    assert_eq!(downs(&mut layer).len(), 1);
+}
+
+/// RFC 9293 3.10.4, LISTEN STATE: a LISTEN record TCP names after its
+/// binding was unbound is closed, and its buffers come back as TCP closes
+/// it (`Step.namedReleasing`, `Step.releasedRecord`).
+#[test]
+fn a_listen_record_named_after_its_unbind_is_closed() {
+    let mut layer = layer::<8>();
+    call(
+        &mut layer,
+        Command::Bind {
+            endpoint: Ep(false),
+            backlog: 1,
+            receive: 5,
+            send: 6,
+        },
+    );
+    let Event::Bound { binding } = one_up(&mut layer) else {
+        panic!()
+    };
+    let _ = downs(&mut layer);
+    call(&mut layer, Command::Unbind { binding });
+    let _ = (ups(&mut layer), downs(&mut layer));
+    let slot = name_next(&mut layer);
+    assert!(matches!(
+        downs(&mut layer)[..],
+        [ToTransport::Tcp(streams::Command::Stream {
+            slot: s,
+            command: byte_stream::Command::Close
+        })] if s == slot
+    ));
+    give(
+        &mut layer,
+        FromTransport::Tcp(streams::Event::Closed {
+            slot,
+            receive: 5,
+            send: 6,
+        }),
+    );
+    assert!(matches!(
+        one_up(&mut layer),
+        Event::Released {
+            receive: 5,
+            send: 6,
+            ..
+        }
+    ));
 }
 
 const PORT: udp::ReceivePort = udp::ReceivePort {

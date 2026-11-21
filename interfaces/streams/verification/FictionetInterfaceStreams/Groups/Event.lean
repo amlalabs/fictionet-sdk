@@ -25,6 +25,8 @@ namespace fictionet_interface_streams
 @[discriminant isize]
 inductive Event (S : Type _) (P : Type _) (F : Type _) (B : Type _) (I :
   Type _) where
+| Named : S → Event S P F B I
+| Refused : F → F → Event S P F B I
 | Opened : S → P → Event S P F B I
 | Stream : S → fictionet_core.byte_stream.service.Event B → Event S P F B I
 | Closed : S → F → F → Event S P F B I

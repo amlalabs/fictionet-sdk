@@ -5,10 +5,10 @@ public import FictionetCore.Groups.pool_Id
 public import FictionetCore.Groups.pool_Pool
 public import FictionetCore.Groups.queue_Queue_new_closure
 public import FictionetInterfaceSockets.Groups.Event
-public import FictionetEngineSockets.Groups.ToTransport
-public import FictionetEngineSockets.Groups.Sockets
-public import FictionetEngineSockets.Groups.Held
-public import FictionetEngineSockets.Groups.Record
+public import FictionetEngineSockets.Groups.UdpDown
+public import FictionetEngineSockets.Groups.Hold
+public import FictionetEngineSockets.Groups.Link
+public import FictionetEngineSockets.Groups.Writing
 public import FictionetEngineSockets.Groups.Endpoint
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -27,18 +27,21 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_sockets
-/-- [fictionet_engine_sockets::{fictionet_engine_sockets::Sockets<R, H, E, P, F, B, D, M, I>}::new]:
+/-- [fictionet_engine_sockets::{fictionet_engine_sockets::Sockets<R, H, L, E, P, F, B, D, M, I>}::new]:
     Source: 'engines/sockets/src/lib.rs'
     Visibility: public -/
 def Sockets.new
-  {R : Type _} {H : Type _} {E : Type _} {P : Type _} (F : Type _) {B : Type _}
-  (D : Type _) (M : Type _) (I : Type _) (fictionet_corepoolPoolRRecordIdInst :
-  fictionet_core.pool.Pool R (Record E P) fictionet_core.pool.Id)
-  (fictionet_corepoolPoolHHeldIdInst : fictionet_core.pool.Pool H (Held B)
-  fictionet_core.pool.Id) (EndpointInst : Endpoint E) (coremarkerCopyInst :
-  core.marker.Copy E) (coremarkerCopyInst1 : core.marker.Copy P) (records : R)
-  (held : H) :
-  Result (Sockets R H E P F B D M I)
+  {R : Type _} {H : Type _} {L : Type _} {E : Type _} {P : Type _} (F : Type _)
+  {B : Type _} (D : Type _) (M : Type _) (I : Type _)
+  (fictionet_corepoolPoolRRecordIdInst : fictionet_core.pool.Pool R (Record E
+  P) fictionet_core.pool.Id) (fictionet_corepoolPoolHHeldIdInst :
+  fictionet_core.pool.Pool H (Held B) fictionet_core.pool.Id)
+  (coreconvertAsRefLSliceLinkInst : core.convert.AsRef L (Slice Link))
+  (coreconvertAsMutLSliceLinkInst : core.convert.AsMut L (Slice Link))
+  (EndpointInst : Endpoint E) (coremarkerCopyInst : core.marker.Copy E)
+  (coremarkerCopyInst1 : core.marker.Copy P) (records : R) (held : H)
+  (links : L) :
+  Result (Sockets R H L E P F B D M I)
   := do
   let q ←
     fictionet_core.queue.Queue.new (fictionet_interface_sockets.Event E P F B D
@@ -49,6 +52,9 @@ def Sockets.new
     {
       records,
       held,
+      links,
+      awaiting := none,
+      awaiting_last := none,
       up := q,
       down := q1,
       pending := q2,

@@ -24,7 +24,12 @@ The machine (the owner's shape):
 * It completes connections itself: a listening record that TCP opens is
   reported up as `newConnection`, and `accept` gives the user a connection
   name, which carries a generation in the Rust (`interfaces/sockets`).
-* An active `open` gives the name at once, with its two buffers.
+* TCP names its connection records (RFC 9293 3.9.1.1, "OPEN (...) -> local
+  connection name"): the socket layer gives TCP an OPEN with no slot, and
+  learns the slot from TCP's answer (`named`), the opens and listens
+  answered in order; it keeps the map from its own records to TCP's slots
+  (`records`, keyed by TCP's slot). An active `open` gives the user the
+  connection's name once TCP has named its slot.
 * Data comes up when the machine is stepped (`Ev.deliver`): there is no
   separate read request.
 * Buffers come back when the connection or record closes (`closed`,
@@ -42,13 +47,14 @@ nothing new is answered by what follows from it.
 
 | RFC text | Rule | Definition |
 | --- | --- | --- |
-| 9293 3.9.1.1 "A local connection name will be returned to the user" | `bind`, `open`, `accept`, `udpBind` give a name never given before | `Step.bindOk`, `Step.openOk`, `Step.acceptNow`, `Step.openedAccepted`, `Step.udpBindOk` |
-| 9293 3.9.1.1 "Every passive OPEN call either creates a new connection record in LISTEN state, or it returns an error; it MUST NOT affect any previously created connection record (MUST-41)" | `bind` and `listen` make one new LISTEN record on a free slot and change no other | `Step.bindOk`, `Step.listenOk` |
+| 9293 3.9.1.1 "A local connection name will be returned to the user" | `bind`, `open` (once TCP named its slot), `accept`, `udpBind` give a name never given before | `Step.bindOk`, `Step.namedOpen`, `Step.acceptNow`, `Step.openedAccepted`, `Step.udpBindOk` |
+| 9293 3.9.1.1 "OPEN (...) -> local connection name" | TCP names the slot of each OPEN; the layer learns it from TCP's answer, in order, or gets the buffers back | `Step.namedListen`, `Step.namedReleasing`, `Step.namedOpen`, `Step.refusedListen`, `Step.refusedReleasing`, `Step.refusedOpen` |
+| 9293 3.9.1.1 "Every passive OPEN call either creates a new connection record in LISTEN state, or it returns an error; it MUST NOT affect any previously created connection record (MUST-41)" | `bind` and `listen` make one new LISTEN record and change no other | `Step.bindOk`, `Step.listenOk`, `Step.namedListen` |
 | 1122 4.2.2.18 "Acceptable implementations of concurrent opens may permit multiple passive OPEN calls, or they may allow "cloning" of LISTEN-state connections from a single passive OPEN call." | a binding holds up to `backlog` records | `Step.listenOk`, `Step.listenFull` |
 | 9293 3.9.1.1 (MUST-42) LISTEN while a block with the same local port is in SYN-SENT or SYN-RECEIVED | no rule refuses a `bind` or `listen` for another record on its port | `Step.bindOk`, `Step.listenOk` |
-| 9293 3.10.1 "If there is no room to create a new connection, return "error: insufficient resources"" | refused only when no slot is free, or the binding holds `backlog` records | `Step.bindFull`, `Step.listenFull`, `Step.openFull`, `Step.udpBindFull` |
+| 9293 3.10.1 "If there is no room to create a new connection, return "error: insufficient resources"" | refused when the layer has no room for one more record, when the binding holds `backlog` records, or when TCP has no room (its `refused` answer) | `Step.bindFull`, `Step.listenFull`, `Step.openFull`, `Step.refusedOpen`, `Step.udpBindFull` |
 | 9293 3.10.1 "If active and the remote socket is unspecified, return "error: remote socket unspecified"" | an active `open` without a remote socket is refused | `Step.openUnspecified` |
-| 9293 3.10.1 "if active and the remote socket is specified, issue a SYN segment" | an active `open` goes down to TCP on a free slot | `Step.openOk` |
+| 9293 3.10.1 "if active and the remote socket is specified, issue a SYN segment" | an active `open` goes down to TCP | `Step.openOk` |
 | 9293 3.10.2-3.10.6 CLOSED STATE "return "error: connection does not exist"" | a call on a name with no connection, binding or port, or after ABORT, is refused | `Step.*Gone` |
 | 9293 3.10.2 "Return "error: connection closing" and do not service request"; 3.10.4 "should receive an "error: connection closing" response" | SEND after CLOSE, and a second CLOSE, are refused | `Step.streamClosing`, `afterCommand` |
 | 9293 3.9.1.2, 3.9.1.4, 3.9.1.6 | SEND, CLOSE and ABORT go to the connection's own slot, unchanged | `Step.streamOk` |
@@ -270,17 +276,28 @@ structure Record where
   held : List (Pending T)
 
 /-- A binding: its passive OPEN's endpoint, its backlog, the `accept` calls
-waiting for a connection, its LISTEN records, and its records TCP opened
-that are not yet accepted, oldest first. -/
+waiting for a connection, its LISTEN records, its records TCP opened that
+are not yet accepted, oldest first, and its LISTEN records TCP has not yet
+named. -/
 structure Binding where
   endpoint : T.Endpoint
   backlog : Nat
   accepts : Nat
   listening : List T.Slot
   waiting : List T.Slot
+  unnamed : Nat
 
 /-- The records a binding holds. -/
-def Binding.records {T : Types} (b : Binding T) : Nat := b.listening.length + b.waiting.length
+def Binding.records {T : Types} (b : Binding T) : Nat :=
+  b.listening.length + b.waiting.length + b.unnamed
+
+/-- An OPEN given to TCP that TCP has not yet answered (`named` or
+`refused`).
+* `listen binding`: a passive OPEN for a LISTEN record of the binding.
+* `open endpoint`: an active OPEN to the endpoint. -/
+inductive Awaiting where
+  | listen (binding : T.Name)
+  | «open» (endpoint : T.Endpoint)
 
 /-- Where a port's receive port stands with UDP: its bind not yet answered,
 bound to this receive port, or refused. -/
@@ -315,7 +332,9 @@ inductive UdpKind where
 /-- The socket layer's state.
 * `given`: every name given, so none is given twice.
 * `bindings`: the live bindings.
-* `records`, `inUse`: the TCP slots in use, and what each is.
+* `records`, `inUse`: the TCP slots in use, and what each is: the map from
+  the layer's records to the slots TCP named.
+* `awaiting`: the OPENs given to TCP and not yet answered, oldest first.
 * `connections`: the slot of each connection the user holds.
 * `ports`, `portList`: the UDP ports, and their names.
 * `pending`: the ports whose calls UDP has yet to answer, one entry per call,
@@ -325,6 +344,7 @@ structure State where
   bindings : T.Name → Option (Binding T)
   records : T.Slot → Option (Record T)
   inUse : List T.Slot
+  awaiting : List (Awaiting T)
   connections : T.Name → Option T.Slot
   ports : T.Name → Option (Port T)
   portList : List T.Name
@@ -336,16 +356,17 @@ def State.init : State T where
   bindings := fun _ => none
   records := fun _ => none
   inUse := []
+  awaiting := []
   connections := fun _ => none
   ports := fun _ => none
   portList := []
   pending := []
 
-/-- The socket layer's configuration: the TCP slots it may use and the most
-UDP ports it holds (the memory it was given), which endpoints name a remote
-socket, and what each result of UDP's is. -/
+/-- The socket layer's configuration: the most TCP records and UDP ports it
+holds (the memory it was given), which endpoints name a remote socket, and
+what each result of UDP's is. -/
 structure Config where
-  slots : List T.Slot
+  records : Nat
   udpPorts : Nat
   remoteSpecified : T.Endpoint → Bool
   udpKind : T.UdpResult → UdpKind T
@@ -362,12 +383,14 @@ inductive Ev where
 
 variable {T}
 
-/-- A TCP slot the socket layer may use and is not using. -/
-def State.FreeSlot (cfg : Config T) (st : State T) (s : T.Slot) : Prop :=
-  s ∈ cfg.slots ∧ s ∉ st.inUse
+/-- The layer has room for one more TCP record: those TCP named and those
+it has yet to answer are fewer than its memory holds. -/
+def State.Room (cfg : Config T) (st : State T) : Prop :=
+  st.inUse.length + st.awaiting.length < cfg.records
 
-/-- No TCP slot is free: there is no room to create a new connection. -/
-def State.NoRoom (cfg : Config T) (st : State T) : Prop := ∀ s ∈ cfg.slots, s ∈ st.inUse
+/-- The layer has no room for another TCP record: there is no room to
+create a new connection. -/
+def State.NoRoom (cfg : Config T) (st : State T) : Prop := ¬ st.Room cfg
 
 /-- The user holds the port `p` and has not closed it. -/
 def State.PortOpen (st : State T) (p : T.Name) : Prop :=
@@ -457,16 +480,15 @@ inductive Step (cfg : Config T) : State T → Ev T → State T → Prop
                  passive OPEN call.
   -/
   /-- `bind`: a new binding, named with a name never given, with one LISTEN
-  record on a free slot, given to TCP as a passive OPEN with the user's
-  buffers. No other record changes. -/
-  | bindOk {st : State T} {ep : T.Endpoint} {k : Nat} {rx tx : T.Buffer} {b : T.Name}
-      {s : T.Slot} :
-      0 < k → b ∉ st.given → st.FreeSlot cfg s →
-      Step cfg st (.call (.bind ep k rx tx) [.bound b] [.tcp (.listen s ep rx tx)])
+  record, given to TCP as a passive OPEN with the user's buffers; the
+  record has its slot when TCP names it (`namedListen`). No other record
+  changes. -/
+  | bindOk {st : State T} {ep : T.Endpoint} {k : Nat} {rx tx : T.Buffer} {b : T.Name} :
+      0 < k → b ∉ st.given → st.Room cfg →
+      Step cfg st (.call (.bind ep k rx tx) [.bound b] [.tcp (.listen ep rx tx)])
         { (st.give b) with
-          bindings := upd st.bindings b (some ⟨ep, k, 0, [s], []⟩)
-          records := upd st.records s (some ⟨.listening b, []⟩)
-          inUse := s :: st.inUse }
+          bindings := upd st.bindings b (some ⟨ep, k, 0, [], [], 1⟩)
+          awaiting := st.awaiting ++ [.listen b] }
   /- RFC 9293 §3.10.1, OPEN Call, CLOSED STATE, verbatim:
 
      *  If the caller does not have access to the local socket specified,
@@ -474,25 +496,25 @@ inductive Step (cfg : Config T) : State T → Ev T → State T → Prop
         no room to create a new connection, return "error: insufficient
         resources".
   -/
-  /-- `bind` refused for no room: no TCP slot is free, or the backlog is
-  zero, so it can hold no record. -/
+  /-- `bind` refused for no room: the layer has no room for a record, or the
+  backlog is zero, so it can hold no record. -/
   | bindFull {st : State T} {ep : T.Endpoint} {k : Nat} {rx tx : T.Buffer} :
       (k = 0 ∨ st.NoRoom cfg) →
       Step cfg st (.call (.bind ep k rx tx) [.refused (.bind ep k rx tx) .insufficientResources] [])
         st
   /-- `listen`: one more LISTEN record of a live binding holding fewer than
-  its backlog, on a free slot, at the binding's endpoint, with the user's
-  buffers (RFC 1122 4.2.2.18, "multiple passive OPEN calls"; MUST-41). -/
-  | listenOk {st : State T} {b : T.Name} {B : Binding T} {rx tx : T.Buffer} {s : T.Slot} :
-      st.bindings b = some B → B.records < B.backlog → st.FreeSlot cfg s →
-      Step cfg st (.call (.listen b rx tx) [] [.tcp (.listen s B.endpoint rx tx)])
+  its backlog, at the binding's endpoint, with the user's buffers (RFC 1122
+  4.2.2.18, "multiple passive OPEN calls"; MUST-41); it has its slot when
+  TCP names it (`namedListen`). -/
+  | listenOk {st : State T} {b : T.Name} {B : Binding T} {rx tx : T.Buffer} :
+      st.bindings b = some B → B.records < B.backlog → st.Room cfg →
+      Step cfg st (.call (.listen b rx tx) [] [.tcp (.listen B.endpoint rx tx)])
         { st with
-          bindings := upd st.bindings b (some { B with listening := B.listening ++ [s] })
-          records := upd st.records s (some ⟨.listening b, []⟩)
-          inUse := s :: st.inUse }
-  /-- `listen` refused for no room: the binding holds its backlog, or no TCP
-  slot is free (RFC 9293 3.10.1, "If there is no room to create a new
-  connection, return "error: insufficient resources""). -/
+          bindings := upd st.bindings b (some { B with unnamed := B.unnamed + 1 })
+          awaiting := st.awaiting ++ [.listen b] }
+  /-- `listen` refused for no room: the binding holds its backlog, or the
+  layer has no room for a record (RFC 9293 3.10.1, "If there is no room to
+  create a new connection, return "error: insufficient resources""). -/
   | listenFull {st : State T} {b : T.Name} {B : Binding T} {rx tx : T.Buffer} :
       st.bindings b = some B → (B.backlog ≤ B.records ∨ st.NoRoom cfg) →
       Step cfg st (.call (.listen b rx tx) [.refused (.listen b rx tx) .insufficientResources] [])
@@ -575,22 +597,19 @@ inductive Step (cfg : Config T) : State T → Ev T → State T → Prop
      On an active OPEN command, the TCP endpoint will begin the procedure
      to synchronize (i.e., establish) the connection at once.
   -/
-  /-- An active `open` with a remote socket, and a free slot: the user has
-  the connection under a name never given, and TCP is given the OPEN with
-  the user's buffers at once. -/
-  | openOk {st : State T} {ep : T.Endpoint} {rx tx : T.Buffer} {c : T.Name} {s : T.Slot} :
-      cfg.remoteSpecified ep = true → c ∉ st.given → st.FreeSlot cfg s →
-      Step cfg st (.call (.open ep rx tx) [.opening c] [.tcp (.open s ep rx tx)])
-        { (st.give c) with
-          records := upd st.records s (some ⟨.connection c .open, []⟩)
-          inUse := s :: st.inUse
-          connections := upd st.connections c (some s) }
+  /-- An active `open` with a remote socket, with room for a record: TCP is
+  given the OPEN with the user's buffers at once; the user has the
+  connection's name when TCP names its slot (`namedOpen`). -/
+  | openOk {st : State T} {ep : T.Endpoint} {rx tx : T.Buffer} :
+      cfg.remoteSpecified ep = true → st.Room cfg →
+      Step cfg st (.call (.open ep rx tx) [] [.tcp (.open ep rx tx)])
+        { st with awaiting := st.awaiting ++ [.open ep] }
   /-- An active `open` with no remote socket. -/
   | openUnspecified {st : State T} {ep : T.Endpoint} {rx tx : T.Buffer} :
       cfg.remoteSpecified ep = false →
       Step cfg st
         (.call (.open ep rx tx) [.refused (.open ep rx tx) .remoteSocketUnspecified] []) st
-  /-- An active `open` with no free slot. -/
+  /-- An active `open` with no room for a record. -/
   | openFull {st : State T} {ep : T.Endpoint} {rx tx : T.Buffer} :
       cfg.remoteSpecified ep = true → st.NoRoom cfg →
       Step cfg st (.call (.open ep rx tx) [.refused (.open ep rx tx) .insufficientResources] [])
@@ -739,6 +758,75 @@ inductive Step (cfg : Config T) : State T → Ev T → State T → Prop
      Some TCP implementations
      may notify the user when an unspecified socket is bound.
   -/
+  /- RFC 9293 §3.9.1.1, verbatim:
+
+     Format: OPEN (local port, remote socket, active/passive [, timeout]
+     [, Diffserv field] [, security/compartment] [, local IP address] [,
+     options]) -> local connection name
+
+     RFC 9293 §3.10.1, OPEN Call, CLOSED STATE, verbatim:
+
+     If there is no room to create a new connection, return "error:
+     insufficient resources".
+  -/
+  /-- TCP named the slot of the oldest OPEN it had not answered, a LISTEN
+  record of a live binding: the record is on that slot, last of the
+  binding's LISTEN records. -/
+  | namedListen {st : State T} {s : T.Slot} {b : T.Name} {B : Binding T}
+      {rest : List (Awaiting T)} :
+      st.awaiting = .listen b :: rest → st.bindings b = some B → s ∉ st.inUse →
+      Step cfg st (.below (.tcp (.named s)) [] [])
+        { st with
+          bindings := upd st.bindings b
+            (some { B with listening := B.listening ++ [s], unnamed := B.unnamed - 1 })
+          records := upd st.records s (some ⟨.listening b, []⟩)
+          inUse := s :: st.inUse
+          awaiting := rest }
+  /-- TCP named the slot of a LISTEN record whose binding was unbound since:
+  the record is closed, as `unbindOk` closes the binding's other LISTEN
+  records, and its buffers come back as TCP closes it (`releasedRecord`). -/
+  | namedReleasing {st : State T} {s : T.Slot} {b : T.Name} {rest : List (Awaiting T)} :
+      st.awaiting = .listen b :: rest → st.bindings b = none → s ∉ st.inUse →
+      Step cfg st (.below (.tcp (.named s)) [] [.tcp (.stream s .close)])
+        { st with
+          records := upd st.records s (some ⟨.releasing b, []⟩)
+          inUse := s :: st.inUse
+          awaiting := rest }
+  /-- TCP named the slot of the oldest OPEN it had not answered, an active
+  one: the user has the connection under a name never given ("-> local
+  connection name"). -/
+  | namedOpen {st : State T} {s : T.Slot} {ep : T.Endpoint} {c : T.Name}
+      {rest : List (Awaiting T)} :
+      st.awaiting = .open ep :: rest → c ∉ st.given → s ∉ st.inUse →
+      Step cfg st (.below (.tcp (.named s)) [.opening c] [])
+        { (st.give c) with
+          records := upd st.records s (some ⟨.connection c .open, []⟩)
+          inUse := s :: st.inUse
+          connections := upd st.connections c (some s)
+          awaiting := rest }
+  /-- TCP had no room for the LISTEN record of a live binding: it holds one
+  record fewer, and its buffers come back. -/
+  | refusedListen {st : State T} {rx tx : T.Buffer} {b : T.Name} {B : Binding T}
+      {rest : List (Awaiting T)} :
+      st.awaiting = .listen b :: rest → st.bindings b = some B →
+      Step cfg st (.below (.tcp (.refused rx tx)) [.released b rx tx] [])
+        { st with
+          bindings := upd st.bindings b (some { B with unnamed := B.unnamed - 1 })
+          awaiting := rest }
+  /-- TCP had no room for the LISTEN record of a binding that was unbound:
+  its buffers come back. -/
+  | refusedReleasing {st : State T} {rx tx : T.Buffer} {b : T.Name}
+      {rest : List (Awaiting T)} :
+      st.awaiting = .listen b :: rest → st.bindings b = none →
+      Step cfg st (.below (.tcp (.refused rx tx)) [.released b rx tx] [])
+        { st with awaiting := rest }
+  /-- TCP had no room for the active OPEN: it is refused with "error:
+  insufficient resources", and its buffers come back in it. -/
+  | refusedOpen {st : State T} {rx tx : T.Buffer} {ep : T.Endpoint} {rest : List (Awaiting T)} :
+      st.awaiting = .open ep :: rest →
+      Step cfg st
+        (.below (.tcp (.refused rx tx)) [.refused (.open ep rx tx) .insufficientResources] [])
+        { st with awaiting := rest }
   /-- TCP opened a LISTEN record of a live binding, and no `accept` waits:
   the user is told of a new connection, which waits for `accept`. -/
   | openedWaiting {st : State T} {s : T.Slot} {peer : T.Peer} {b : T.Name} {B : Binding T}
