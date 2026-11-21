@@ -4,8 +4,8 @@ public import Aeneas
 public import FictionetCore.Groups.SM
 public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.Time
+public import FictionetCore.Groups.addresses_Address
 public import FictionetCore.Groups.endpoints_Ip
-public import FictionetCore.Groups.net_header_Address
 public import FictionetInterfaceDatagrams.Groups.Query
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.host_rows_Line
@@ -30,7 +30,7 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::host::{impl fictionet_core::SM<fictionet_interface_datagrams::Query<fictionet_core::net::header::Address>> for fictionet_engine_tcp::host::Tcp<P, M, Clause1_Handle, Clause1_Rows, Clause1_Buckets, Clause1_Spare, Clause1_Clause0_Packet, Clause1_Clause0_Packets, Clause1_Clause0_Buffer, Clause1_Clause0_Bitmap, Clause1_Clause0_Sent, Clause1_Clause0_Ip, Clause1_Clause0_User, Clause1_Clause0_Deferred>}::step]:
+/-- [fictionet_engine_tcp::host::{impl fictionet_core::SM<fictionet_interface_datagrams::Query<fictionet_core::addresses::Address>> for fictionet_engine_tcp::host::Tcp<P, M, Clause1_Handle, Clause1_Rows, Clause1_Buckets, Clause1_Spare, Clause1_Clause0_Packet, Clause1_Clause0_Packets, Clause1_Clause0_Buffer, Clause1_Clause0_Bitmap, Clause1_Clause0_Sent, Clause1_Clause0_Ip, Clause1_Clause0_User, Clause1_Clause0_Deferred>}::step]:
     Source: 'engines/tcp/src/host/mod.rs'
     Visibility: public -/
 def host.Tcp.Insts.Fictionet_coreSMQueryAddress.step
@@ -46,7 +46,7 @@ def host.Tcp.Insts.Fictionet_coreSMQueryAddress.step
   Clause1_Clause0_Bitmap Clause1_Clause0_Sent Clause1_Clause0_Ip
   Clause1_Clause0_User Clause1_Clause0_Deferred)
   (fictionet_coreSourceIQueryAddressInst : fictionet_core.Source I
-  (fictionet_interface_datagrams.Query fictionet_core.net.header.Address))
+  (fictionet_interface_datagrams.Query fictionet_core.addresses.Address))
   (self : host.Tcp P M Clause1_Handle Clause1_Rows Clause1_Buckets
   Clause1_Spare Clause1_Clause0_Packet Clause1_Clause0_Packets
   Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent
@@ -87,7 +87,7 @@ def host.Tcp.Insts.Fictionet_coreSMQueryAddress.step
         host.Tcp.query fictionet_coreendpointsIpInst MemoryInst self2 query
       ok (some now1, self3, inputs1)
 
-/-- Trait implementation: [fictionet_engine_tcp::host::{impl fictionet_core::SM<fictionet_interface_datagrams::Query<fictionet_core::net::header::Address>> for fictionet_engine_tcp::host::Tcp<P, M, Clause1_Handle, Clause1_Rows, Clause1_Buckets, Clause1_Spare, Clause1_Clause0_Packet, Clause1_Clause0_Packets, Clause1_Clause0_Buffer, Clause1_Clause0_Bitmap, Clause1_Clause0_Sent, Clause1_Clause0_Ip, Clause1_Clause0_User, Clause1_Clause0_Deferred>}]
+/-- Trait implementation: [fictionet_engine_tcp::host::{impl fictionet_core::SM<fictionet_interface_datagrams::Query<fictionet_core::addresses::Address>> for fictionet_engine_tcp::host::Tcp<P, M, Clause1_Handle, Clause1_Rows, Clause1_Buckets, Clause1_Spare, Clause1_Clause0_Packet, Clause1_Clause0_Packets, Clause1_Clause0_Buffer, Clause1_Clause0_Bitmap, Clause1_Clause0_Sent, Clause1_Clause0_Ip, Clause1_Clause0_User, Clause1_Clause0_Deferred>}]
     Source: 'engines/tcp/src/host/mod.rs' -/
 @[reducible]
 def host.Tcp.Insts.Fictionet_coreSMQueryAddress {P : Type _} {M : Type _}
@@ -106,10 +106,10 @@ def host.Tcp.Insts.Fictionet_coreSMQueryAddress {P : Type _} {M : Type _}
   Clause1_Clause0_Packets Clause1_Clause0_Buffer Clause1_Clause0_Bitmap
   Clause1_Clause0_Sent Clause1_Clause0_Ip Clause1_Clause0_User
   Clause1_Clause0_Deferred) (fictionet_interface_datagrams.Query
-  fictionet_core.net.header.Address) := {
+  fictionet_core.addresses.Address) := {
   step := fun {I : Type} (fictionet_coreSourcePQueryAddressInst :
     fictionet_core.Source I (fictionet_interface_datagrams.Query
-    fictionet_core.net.header.Address)) =>
+    fictionet_core.addresses.Address)) =>
     host.Tcp.Insts.Fictionet_coreSMQueryAddress.step
     fictionet_coreendpointsIpInst MemoryInst
     fictionet_coreSourcePQueryAddressInst

@@ -4,10 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.Source_discard_default
 public import FictionetCore.Groups.Source_front_default
-public import FictionetCore.Groups.Source_octets_default
-public import FictionetCore.Groups.Source_ready_default
-public import FictionetCore.Groups.Source_skip_default
-public import FictionetCore.Groups.net_header_Address
+public import FictionetCore.Groups.addresses_Address
 public import FictionetInterfaceDatagrams.Groups.Reply
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.host_rows_Line
@@ -28,7 +25,7 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::host::{impl fictionet_core::Source<fictionet_interface_datagrams::Reply<fictionet_core::net::header::Address>> for fictionet_engine_tcp::host::Tcp<P, M, Clause0_Handle, Clause0_Rows, Clause0_Buckets, Clause0_Spare, Clause0_Clause0_Packet, Clause0_Clause0_Packets, Clause0_Clause0_Buffer, Clause0_Clause0_Bitmap, Clause0_Clause0_Sent, Clause0_Clause0_Ip, Clause0_Clause0_User, Clause0_Clause0_Deferred>}::next]:
+/-- [fictionet_engine_tcp::host::{impl fictionet_core::Source<fictionet_interface_datagrams::Reply<fictionet_core::addresses::Address>> for fictionet_engine_tcp::host::Tcp<P, M, Clause0_Handle, Clause0_Rows, Clause0_Buckets, Clause0_Spare, Clause0_Clause0_Packet, Clause0_Clause0_Packets, Clause0_Clause0_Buffer, Clause0_Clause0_Bitmap, Clause0_Clause0_Sent, Clause0_Clause0_Ip, Clause0_Clause0_User, Clause0_Clause0_Deferred>}::next]:
     Source: 'engines/tcp/src/host/mod.rs'
     Visibility: public -/
 def host.Tcp.Insts.Fictionet_coreSourceReplyAddress.next
@@ -47,7 +44,7 @@ def host.Tcp.Insts.Fictionet_coreSourceReplyAddress.next
   Clause0_Clause0_Buffer Clause0_Clause0_Bitmap Clause0_Clause0_Sent
   Clause0_Clause0_Ip Clause0_Clause0_User Clause0_Clause0_Deferred) :
   Result ((Option (fictionet_interface_datagrams.Reply
-    fictionet_core.net.header.Address)) × (host.Tcp P M Clause0_Handle
+    fictionet_core.addresses.Address)) × (host.Tcp P M Clause0_Handle
     Clause0_Rows Clause0_Buckets Clause0_Spare Clause0_Clause0_Packet
     Clause0_Clause0_Packets Clause0_Clause0_Buffer Clause0_Clause0_Bitmap
     Clause0_Clause0_Sent Clause0_Clause0_Ip Clause0_Clause0_User
@@ -56,7 +53,7 @@ def host.Tcp.Insts.Fictionet_coreSourceReplyAddress.next
   let (o, o1) := core.option.Option.take self.reply
   ok (o, { self with reply := o1 })
 
-/-- Trait implementation: [fictionet_engine_tcp::host::{impl fictionet_core::Source<fictionet_interface_datagrams::Reply<fictionet_core::net::header::Address>> for fictionet_engine_tcp::host::Tcp<P, M, Clause0_Handle, Clause0_Rows, Clause0_Buckets, Clause0_Spare, Clause0_Clause0_Packet, Clause0_Clause0_Packets, Clause0_Clause0_Buffer, Clause0_Clause0_Bitmap, Clause0_Clause0_Sent, Clause0_Clause0_Ip, Clause0_Clause0_User, Clause0_Clause0_Deferred>}]
+/-- Trait implementation: [fictionet_engine_tcp::host::{impl fictionet_core::Source<fictionet_interface_datagrams::Reply<fictionet_core::addresses::Address>> for fictionet_engine_tcp::host::Tcp<P, M, Clause0_Handle, Clause0_Rows, Clause0_Buckets, Clause0_Spare, Clause0_Clause0_Packet, Clause0_Clause0_Packets, Clause0_Clause0_Buffer, Clause0_Clause0_Bitmap, Clause0_Clause0_Sent, Clause0_Clause0_Ip, Clause0_Clause0_User, Clause0_Clause0_Deferred>}]
     Source: 'engines/tcp/src/host/mod.rs' -/
 @[reducible]
 def host.Tcp.Insts.Fictionet_coreSourceReplyAddress (P : Type _) {M : Type _}
@@ -74,18 +71,18 @@ def host.Tcp.Insts.Fictionet_coreSourceReplyAddress (P : Type _) {M : Type _}
   Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
   Clause0_Clause0_Bitmap Clause0_Clause0_Sent Clause0_Clause0_Ip
   Clause0_Clause0_User Clause0_Clause0_Deferred)
-  (fictionet_interface_datagrams.Reply fictionet_core.net.header.Address) := {
+  (fictionet_interface_datagrams.Reply fictionet_core.addresses.Address) := {
   next := host.Tcp.Insts.Fictionet_coreSourceReplyAddress.next MemoryInst
   ready := fictionet_core.Source.ready.default
-    (fictionet_interface_datagrams.Reply fictionet_core.net.header.Address)
+    (fictionet_interface_datagrams.Reply fictionet_core.addresses.Address)
   skip := fictionet_core.Source.skip.default
-    (fictionet_interface_datagrams.Reply fictionet_core.net.header.Address)
+    (fictionet_interface_datagrams.Reply fictionet_core.addresses.Address)
   front := fictionet_core.Source.front.default
-    (fictionet_interface_datagrams.Reply fictionet_core.net.header.Address)
+    (fictionet_interface_datagrams.Reply fictionet_core.addresses.Address)
   discard := fictionet_core.Source.discard.default
-    (fictionet_interface_datagrams.Reply fictionet_core.net.header.Address)
+    (fictionet_interface_datagrams.Reply fictionet_core.addresses.Address)
   octets := fictionet_core.Source.octets.default
-    (fictionet_interface_datagrams.Reply fictionet_core.net.header.Address)
+    (fictionet_interface_datagrams.Reply fictionet_core.addresses.Address)
 }
 
 end fictionet_engine_tcp

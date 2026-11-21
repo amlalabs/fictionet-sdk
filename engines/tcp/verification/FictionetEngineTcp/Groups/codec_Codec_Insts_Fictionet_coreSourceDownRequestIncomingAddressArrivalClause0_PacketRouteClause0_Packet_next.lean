@@ -2,10 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Source
-public import FictionetCore.Groups.Source_octets_default
-public import FictionetCore.Groups.Source_ready_default
-public import FictionetCore.Groups.Source_skip_default
-public import FictionetCore.Groups.net_header_Address
+public import FictionetCore.Groups.addresses_Address
 public import FictionetCore.Groups.stack_Down
 public import FictionetInterfaceDatagrams.Groups.Arrival
 public import FictionetInterfaceDatagrams.Groups.Incoming
@@ -32,7 +29,7 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::codec::{impl fictionet_core::Source<fictionet_core::stack::Down<fictionet_interface_datagrams::Request<fictionet_interface_datagrams::Incoming<fictionet_core::net::header::Address, fictionet_interface_datagrams::Arrival<Clause0_Packet, fictionet_engine_tcp::types::Route>>, Clause0_Packet>>> for fictionet_engine_tcp::codec::Codec<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::next]:
+/-- [fictionet_engine_tcp::codec::{impl fictionet_core::Source<fictionet_core::stack::Down<fictionet_interface_datagrams::Request<fictionet_interface_datagrams::Incoming<fictionet_core::addresses::Address, fictionet_interface_datagrams::Arrival<Clause0_Packet, fictionet_engine_tcp::types::Route>>, Clause0_Packet>>> for fictionet_engine_tcp::codec::Codec<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::next]:
     Source: 'engines/tcp/src/codec.rs'
     Visibility: public -/
 def
@@ -47,7 +44,7 @@ def
   Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred) :
   Result ((Option (fictionet_core.stack.Down
     (fictionet_interface_datagrams.Request
-    (fictionet_interface_datagrams.Incoming fictionet_core.net.header.Address
+    (fictionet_interface_datagrams.Incoming fictionet_core.addresses.Address
     (fictionet_interface_datagrams.Arrival Clause0_Packet types.Route))
     Clause0_Packet))) × (codec.Codec M Clause0_Packet Clause0_Packets
     Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
@@ -56,7 +53,7 @@ def
   let (o, o1) := core.option.Option.take self.down
   ok (o, { self with down := o1 })
 
-/-- Trait implementation: [fictionet_engine_tcp::codec::{impl fictionet_core::Source<fictionet_core::stack::Down<fictionet_interface_datagrams::Request<fictionet_interface_datagrams::Incoming<fictionet_core::net::header::Address, fictionet_interface_datagrams::Arrival<Clause0_Packet, fictionet_engine_tcp::types::Route>>, Clause0_Packet>>> for fictionet_engine_tcp::codec::Codec<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}]
+/-- Trait implementation: [fictionet_engine_tcp::codec::{impl fictionet_core::Source<fictionet_core::stack::Down<fictionet_interface_datagrams::Request<fictionet_interface_datagrams::Incoming<fictionet_core::addresses::Address, fictionet_interface_datagrams::Arrival<Clause0_Packet, fictionet_engine_tcp::types::Route>>, Clause0_Packet>>> for fictionet_engine_tcp::codec::Codec<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}]
     Source: 'engines/tcp/src/codec.rs' -/
 @[reducible]
 def
@@ -70,7 +67,7 @@ def
   Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip
   Clause0_User Clause0_Deferred) (fictionet_core.stack.Down
   (fictionet_interface_datagrams.Request
-  (fictionet_interface_datagrams.Incoming fictionet_core.net.header.Address
+  (fictionet_interface_datagrams.Incoming fictionet_core.addresses.Address
   (fictionet_interface_datagrams.Arrival Clause0_Packet types.Route))
   Clause0_Packet)) := {
   next :=
@@ -78,12 +75,12 @@ def
     memoryMemoryInst
   ready := fictionet_core.Source.ready.default (fictionet_core.stack.Down
     (fictionet_interface_datagrams.Request
-    (fictionet_interface_datagrams.Incoming fictionet_core.net.header.Address
+    (fictionet_interface_datagrams.Incoming fictionet_core.addresses.Address
     (fictionet_interface_datagrams.Arrival Clause0_Packet types.Route))
     Clause0_Packet))
   skip := fictionet_core.Source.skip.default (fictionet_core.stack.Down
     (fictionet_interface_datagrams.Request
-    (fictionet_interface_datagrams.Incoming fictionet_core.net.header.Address
+    (fictionet_interface_datagrams.Incoming fictionet_core.addresses.Address
     (fictionet_interface_datagrams.Arrival Clause0_Packet types.Route))
     Clause0_Packet))
   front :=
@@ -94,7 +91,7 @@ def
     memoryMemoryInst
   octets := fictionet_core.Source.octets.default (fictionet_core.stack.Down
     (fictionet_interface_datagrams.Request
-    (fictionet_interface_datagrams.Incoming fictionet_core.net.header.Address
+    (fictionet_interface_datagrams.Incoming fictionet_core.addresses.Address
     (fictionet_interface_datagrams.Arrival Clause0_Packet types.Route))
     Clause0_Packet))
 }

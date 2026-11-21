@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.endpoints_Ip
-public import FictionetCore.Groups.piece_Piece_Insts_CoreConvertAsRefSliceU8_as_ref
+public import FictionetCore.Groups.piece_Piece
 public import FictionetCore.Groups.queue_Ring_front
 public import FictionetInterfaceDatagrams.Groups.Request
 public import FictionetEngineTcp.Groups.types_Payload
@@ -171,7 +171,7 @@ def TcpConnection.ip_octets
       let s1 ← lift (Array.to_slice (Std.Array.empty Std.U8))
       ok (s, s1)
 
-/-- [fictionet_engine_tcp::host::{impl fictionet_core::Source<fictionet_interface_datagrams::Request<fictionet_interface_datagrams::Incoming<fictionet_core::net::header::Address, fictionet_interface_datagrams::Arrival<fictionet_engine_tcp::types::Segment<Clause1_Clause0_Packet>, fictionet_engine_tcp::types::Route>>, fictionet_engine_tcp::types::Segment<Clause1_Clause0_Packet>>> for fictionet_engine_tcp::host::Tcp<P, M, Clause1_Handle, Clause1_Rows, Clause1_Buckets, Clause1_Spare, Clause1_Clause0_Packet, Clause1_Clause0_Packets, Clause1_Clause0_Buffer, Clause1_Clause0_Bitmap, Clause1_Clause0_Sent, Clause1_Clause0_Ip, Clause1_Clause0_User, Clause1_Clause0_Deferred>}::octets]:
+/-- [fictionet_engine_tcp::host::{impl fictionet_core::Source<fictionet_interface_datagrams::Request<fictionet_interface_datagrams::Incoming<fictionet_core::addresses::Address, fictionet_interface_datagrams::Arrival<fictionet_engine_tcp::types::Segment<Clause1_Clause0_Packet>, fictionet_engine_tcp::types::Route>>, fictionet_engine_tcp::types::Segment<Clause1_Clause0_Packet>>> for fictionet_engine_tcp::host::Tcp<P, M, Clause1_Handle, Clause1_Rows, Clause1_Buckets, Clause1_Spare, Clause1_Clause0_Packet, Clause1_Clause0_Packets, Clause1_Clause0_Buffer, Clause1_Clause0_Bitmap, Clause1_Clause0_Sent, Clause1_Clause0_Ip, Clause1_Clause0_User, Clause1_Clause0_Deferred>}::octets]:
     Source: 'engines/tcp/src/host/mod.rs'
     Visibility: public -/
 def
