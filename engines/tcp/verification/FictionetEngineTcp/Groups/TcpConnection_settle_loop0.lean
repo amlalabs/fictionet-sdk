@@ -8,7 +8,7 @@ public import FictionetEngineTcp.Groups.TcpConnection_tick_due
 public import FictionetEngineTcp.Groups.send_SentRing_impl_len
 public import FictionetEngineTcp.Groups.receive_Window_impl_runs
 public import FictionetEngineTcp.Groups.receive_Window_impl_ready
-public import FictionetEngineTcp.Groups.rules_TcpConnection_may_dispatch
+public import FictionetEngineTcp.Groups.Dispatch
 public import FictionetEngineTcp.Groups.rules_TcpConnection_deliver
 public import FictionetEngineTcp.Groups.rules_TcpConnection_emit
 public import FictionetEngineTcp.Groups.rules_HOLD_KEEP
@@ -64,36 +64,35 @@ def TcpConnection.settle_loop0
           coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
       if b1
       then
-        let (count, self1) ←
-          TcpConnection.dispatch_count coreconvertAsRefBSliceU8Inst
+        let (plan, self1) ←
+          TcpConnection.dispatch_plan coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
             coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
             coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
-        let (b2, self2) ←
-          TcpConnection.dispatch_would coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-            coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-            coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self1
-            count
+        let b2 ←
+          match plan with
+          | Dispatch.Nothing => ok true
+          | Dispatch.Fin => ok false
+          | Dispatch.Text _ => ok false
         if b2
         then
-          let self3 ←
-            TcpConnection.dispatch_event coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-              coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-              coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self2
-              count
           TcpConnection.settle_loop0 coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
             coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-            coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self3
-            (self3.tcb.snd_next > self2.tcb.snd_next)
+            coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self1
+            false
         else
+          let self2 ←
+            TcpConnection.dispatch_event coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+              coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+              coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self1
+              plan
           TcpConnection.settle_loop0 coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
             coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
             coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self2
-            false
+            (self2.tcb.snd_next > self1.tcb.snd_next)
       else
         TcpConnection.settle_loop0 coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst

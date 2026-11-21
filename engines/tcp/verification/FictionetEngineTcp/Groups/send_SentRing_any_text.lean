@@ -4,12 +4,25 @@ public import Aeneas
 public import FictionetProtoTcp.Groups.tcp_flags_FIN
 public import FictionetProtoTcp.Groups.tcp_flags_SYN
 public import FictionetEngineTcp.Groups.types_SackBlock
+public import FictionetEngineTcp.Groups.control_min64
+public import FictionetEngineTcp.Groups.control_sub0
+public import FictionetEngineTcp.Groups.types_State
+public import FictionetEngineTcp.Groups.types_Threshold
+public import FictionetEngineTcp.Groups.types_Report
 public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.send_Sent
 public import FictionetEngineTcp.Groups.receive_Window
+public import FictionetEngineTcp.Groups.receive_Window_impl_runs
+public import FictionetEngineTcp.Groups.rules_FX
 public import FictionetEngineTcp.Groups.types_Payload_len
 public import FictionetEngineTcp.Groups.rules_has
+public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
+public import FictionetEngineTcp.Groups.send_Sent_after
+public import FictionetEngineTcp.Groups.rules_TcpConnection_dispatch
+public import FictionetEngineTcp.Groups.rules_AckBefore
 public import FictionetEngineTcp.Groups.rules_TcpConnection_offered_window
+public import FictionetEngineTcp.Groups.rules_TcpConnection_ecn_wait
+public import FictionetEngineTcp.Groups.rules_TcpConnection_acked_text
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -64,5 +77,95 @@ def rules.TcpConnection.is_duplicate_ack
   let b3 ← send.SentRing.any_text self.sent
   ok ((((((b && (¬ b1)) && (¬ b2)) && (self.tcb.snd_una < self.tcb.snd_next))
     && (ack = self.tcb.snd_una)) && (i = self.tcb.snd_window)) && b3)
+
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::receive_ack]:
+    Source: 'engines/tcp/src/rules.rs' -/
+def rules.TcpConnection.receive_ack
+  {B : Type _} {S : Type _} {R : Type _} {V : Type _} {SENT : Std.Usize} {IPQ :
+  Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (corecloneCloneInst : core.clone.Clone B) (typesServicesInst : types.Services
+  S B) (coreconvertAsRefRSliceU8Inst : core.convert.AsRef R (Slice Std.U8))
+  (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
+  (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
+  (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
+  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) (p : types.Segment B)
+  (ack : Std.U64) :
+  Result (TcpConnection B S R V SENT IPQ USERQ DEFER)
+  := do
+  let before ←
+    rules.TcpConnection.ack_before coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
+  let duplicate ←
+    rules.TcpConnection.is_duplicate_ack coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self p ack
+  let self1 ←
+    rules.TcpConnection.ack_advance coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self p ack
+      duplicate
+  let self2 ←
+    rules.TcpConnection.react_ecn coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self1 p
+      before
+  let self3 ←
+    rules.TcpConnection.ack_window coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self2 p ack
+      before
+  let self4 ←
+    rules.TcpConnection.ack_fin coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self3 ack
+      before
+  let b ←
+    types.State.Insts.CoreCmpPartialEqState.eq self4.tcb.state
+      types.State.Closed
+  let self5 ←
+    if b
+    then
+      rules.TcpConnection.report coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self4
+        types.Report.ClosedNormally
+    else ok self4
+  let self6 ←
+    if (duplicate && (self2.tcb.congestion.duplicate_acks = 3#u64)) && (¬
+      before.fast_recovery)
+    then
+      rules.TcpConnection.retransmit_head coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self5
+    else ok self5
+  if (duplicate && ((3#u64 <= self2.tcb.congestion.duplicate_acks) ||
+    (before.limited_allowance < self2.tcb.congestion.limited_allowance))) ||
+    before.fast_recovery
+  then
+    let i ← control.Tcb.usable_right self6.tcb
+    let room ← control.sub0 i self6.tcb.snd_next
+    let i1 ←
+      rules.TcpConnection.payload_limit coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self6
+    let i2 ← control.min64 self6.unsent i1
+    let count ← control.min64 room i2
+    rules.TcpConnection.dispatch coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self6 count
+  else ok self6
 
 end fictionet_engine_tcp
