@@ -25,6 +25,3 @@ fictionet-heap = { path = "../../heap" }
 fictionet-proto-ip = { path = "../../protocols/ip" }
 smoltcp = { version = "=0.14.0", default-features = false, features = ["std", "medium-ip", "proto-ipv4", "proto-ipv6", "socket-udp"] }
 
-[[bench]]
-name = "smoltcp"
-harness = false
