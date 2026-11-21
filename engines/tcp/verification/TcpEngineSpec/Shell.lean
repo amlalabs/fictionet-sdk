@@ -312,6 +312,21 @@ def Effect.Promised (limit : UInt64) : Effect → Prop
       span.backing = span.bytes.length
   | _ => True
 
+/-- The clauses of the machine's invariant that a TIME-WAIT TCB saved for
+reuse (RFC 9293 section 3.6, `Engine.previousTimeWait`) meets, for the
+delivery limit `L` and the choice `c`, so that restoring it when the reused
+pair goes back to LISTEN keeps them. -/
+structure SavedOk (L : UInt64) (c : Choice) (old : Tcb) : Prop where
+  timeWait : old.state = .timeWait
+  allowed : Allowed old c
+  limit : old.deliveryLimit = L
+  carried : old.Carried
+  limits : PositionLimits old
+  within : old.Within 3
+  sendSize : old.sendCapacity < 2 ^ 40
+  receiveSize : old.receiveCapacity < 2 ^ 32
+  words : old.WordsNear
+
 /-- The TCP machine. `start` is the configured engine a run begins from.
 Every step records what it took in the ghost trace.
 
@@ -321,6 +336,10 @@ text given to the application fits the delivery limit it was configured
 with. The stronger byte-stream promise (the text given up is the peer's
 stream in order) needs the receive-stream invariant and is not stated
 here yet; see HANDOFF.md.
+
+A TIME-WAIT TCB saved for reuse (RFC 9293 section 3.6) is held only while
+the connection is in SYN-RECEIVED, and it meets the invariant's TCB clauses
+(`SavedOk`), so restoring it keeps them.
 
 `Inv` ends with E10 (`EStamp`, RFC 7323 section 4): the timestamp history
 holds no record at or below SND.UNA while data is in flight, and each
@@ -339,14 +358,15 @@ them, and no step writes either capacity. -/
 noncomputable def shell (src : IssSource) (k : Reserve) (start : Shell) :
     Machines.Spec Shell Below Effect Command IpOutput where
   init s := s = start ∧ (∃ cfg recovery, s.engine.tcb = initial cfg recovery) ∧
-    ValidConfig s.engine.tcb ∧ Allowed s.engine.tcb s.choice ∧
-    s.choice.reopenTimeWait = false ∧ s.engine.Sized k ∧
+    ValidConfig s.engine.tcb ∧ Allowed s.engine.tcb s.choice ∧ s.engine.Sized k ∧
     s.engine.ipQueue = [] ∧ s.engine.userQueue = [] ∧ s.engine.previousTimeWait = none ∧
     s.owed = false ∧ s.trace = ⟨[], [], [], []⟩ ∧
     s.engine.tcb.sendCapacity < 2 ^ 40 ∧ s.engine.tcb.receiveCapacity < 2 ^ 32
   Inv s := s.engine.Wf ∧ s.engine.Fits ∧ s.engine.Sized k ∧ Allowed s.engine.tcb s.choice ∧
-    s.choice.reopenTimeWait = false ∧
-    s.engine.previousTimeWait = none ∧ s.engine.tcb.batchPending = false ∧
+    (∀ old, s.engine.previousTimeWait = some old → s.engine.tcb.state = .synReceived) ∧
+    (∀ old, s.engine.previousTimeWait = some old →
+      SavedOk start.engine.tcb.deliveryLimit s.choice old) ∧
+    s.engine.tcb.batchPending = false ∧
     s.engine.tcb.deferredSegments = [] ∧ s.engine.tcb.now < horizon ∧
     s.engine.pair = start.engine.pair ∧
     s.engine.tcb.deliveryLimit = start.engine.tcb.deliveryLimit ∧

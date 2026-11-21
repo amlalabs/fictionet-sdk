@@ -754,19 +754,19 @@ theorem effects_bound (t : Tcb) (c : Choice) (time : Tick) (e : Event) :
   omega
 
 /-- Sound: an input taken with room for one input's result fits, whatever
-the queues held. The saved TIME-WAIT TCB is none, as the machine's
-invariant keeps it (`enqueue_noReopen`). -/
-theorem room_fits (e : Engine) (c : Choice) (ev : Event) (clear : e.previousTimeWait = none)
+the queues held. A saved TIME-WAIT TCB it restores (RFC 9293 section 3.6)
+defers nothing, and the batch reserve is kept free in any case. -/
+theorem room_fits (e : Engine) (c : Choice) (ev : Event)
     (room : e.Free engineReserve.ip engineReserve.user) :
     (enqueue e (step e.tcb c e.tcb.now ev)).Fits := by
   have bound := effects_bound e.tcb c e.tcb.now ev
   have lengths := enqueue_lengths e (step e.tcb c e.tcb.now ev)
   have caps := enqueue_capacity e (step e.tcb c e.tcb.now ev)
-  have tcb := enqueue_tcb_clear e (step e.tcb c e.tcb.now ev) clear
+  have d := (enqueue_tcb_batch e (step e.tcb c e.tcb.now ev)).1
   unfold Engine.Free at room
   simp only [engineReserve] at bound room
   unfold Engine.Fits
-  rw [tcb, lengths.1, lengths.2, caps.1, caps.2.1, caps.2.2]
+  rw [lengths.1, lengths.2, caps.1, caps.2.1, caps.2.2]
   constructor
   · split <;> omega
   · omega
@@ -817,28 +817,26 @@ theorem finishBatch_bound (t : Tcb) (c : Choice) (time : Tick) :
   exact key _ _ _ rfl pending.1 pending.2
 
 /-- Ending a batch keeps every reserve that held before it. -/
-theorem finishBatch_free {n m : Nat} (e : Engine) (c : Choice) (clear : e.previousTimeWait = none)
+theorem finishBatch_free {n m : Nat} (e : Engine) (c : Choice)
     (free : e.Free n m) : (enqueue e (step e.tcb c e.tcb.now .finishBatch)).Free n m := by
   have bound := finishBatch_bound e.tcb c e.tcb.now
   have lengths := enqueue_lengths e (step e.tcb c e.tcb.now .finishBatch)
   have caps := enqueue_capacity e (step e.tcb c e.tcb.now .finishBatch)
-  have tcb := enqueue_tcb_clear e (step e.tcb c e.tcb.now .finishBatch) clear
+  have d := (enqueue_tcb_batch e (step e.tcb c e.tcb.now .finishBatch)).1
   unfold Engine.Free at free ⊢
-  rw [tcb, lengths.1, lengths.2, caps.1, caps.2.1, caps.2.2]
+  rw [lengths.1, lengths.2, caps.1, caps.2.1, caps.2.2]
   omega
 
 /-- Sound for an input from IP as the machine takes it (`TakeBelow`, the
 Rust `below_event`): with room for one input's result, the batch ended
 first if the input is not a segment, and then the input, fit (TCP-D1). -/
 theorem takeBelow_fits (src : IssSource) (c : Choice) (a a' : Engine) (x : Below)
-    (clear : a.previousTimeWait = none) (off : c.reopenTimeWait = false)
     (room : a.Free engineReserve.ip engineReserve.user) (take : TakeBelow src c a x a') :
     a'.Fits := by
   obtain ⟨iss, -, -, rfl⟩ := take
   split
-  · exact room_fits _ c _ (enqueue_noReopen a c a.tcb.now .finishBatch clear off)
-      (finishBatch_free a c clear room)
-  · exact room_fits a c _ clear room
+  · exact room_fits _ c _ (finishBatch_free a c room)
+  · exact room_fits a c _ room
 
 /-! ## The frame of a step: the clock and the settings -/
 
