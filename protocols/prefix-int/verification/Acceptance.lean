@@ -31,6 +31,7 @@ theorem c11_not_needMore :
     simp only [ok.injEq, Prod.mk.injEq] at hnext
     obtain ⟨rfl, -⟩ := hnext
     exact c11_not_needMore hm)
+  (pin := 4243048594281417755)
 
 #rfc_acceptance encode_rfc
   (witness := ⟨N5, 5#u8, rfl, 0#u8, 10#u64, trivial⟩)
@@ -42,6 +43,7 @@ theorem c11_not_needMore :
     simp only [ok.injEq, Prod.mk.injEq] at hem
     obtain ⟨⟨rfl, -⟩, -, rfl⟩ := hem
     exact Properties.empty_fails N5 _ _ (by simpa using hmay))
+  (pin := 12166244625510743108)
 
 #rfc_acceptance size_rfc
   (witness := ⟨N5, 5#u8, rfl, 1337#u64, trivial⟩)
@@ -52,6 +54,7 @@ theorem c11_not_needMore :
     subst hn
     have : (rfcEncode N5 0 1337).length = 3 := by decide
     simp [this] at hl)
+  (pin := 4306472032545957714)
 
 #rfc_acceptance qpack_rfc
   (witness := ⟨N5, 5#u8, trivial⟩)
@@ -68,6 +71,7 @@ theorem c11_not_needMore :
     have := congrArg UScalar.val h0
     rw [u64_max_val] at this
     simp at this)
+  (pin := 14224850645721777285)
 
 #rfc_acceptance roundtrip_rfc
   (witness := ⟨N5, 5#u8, rfl, 0#u8, by decide, 1337#u64, (Slice.from [0#u8, 0#u8, 0#u8] (by scalar_tac)),
@@ -78,6 +82,7 @@ theorem c11_not_needMore :
     obtain ⟨e, -, n, e', out', -, s0, -, m, s1, -, s2, hnext, -⟩ :=
       claim N5 5#u8 rfl 0#u8 (by decide) 1337#u64 (Slice.from [0#u8, 0#u8, 0#u8] (by scalar_tac)) (by decide)
     simp at hnext)
+  (pin := 1293545622740154983)
 
 #rfc_coverage (spec := PrefixIntProtoSpec)
   PrefixInt.DecoderMust => decode_rfc

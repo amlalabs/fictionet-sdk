@@ -38,6 +38,7 @@ open QpackRefines QpackWitnesses
     obtain ⟨rfl, -, -⟩ := h
     have := hm.1.symm.trans b1_spec
     simp at this)
+  (pin := 10687882487219832081)
 
 #rfc_coverage (spec := QpackProtoSpec, QpackDecodeSpec)
   Qpack.BlockedSectionHeld => not covered
