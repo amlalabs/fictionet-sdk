@@ -9,7 +9,6 @@ public import FictionetInterfaceDatagrams.Groups.Request
 public import FictionetEngineTcp.Groups.types_Route
 public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.Hold
-public import FictionetEngineTcp.Groups.host_Hand
 public import FictionetEngineTcp.Groups.host_rows_Line
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -46,7 +45,6 @@ def host.Tcp.hand_report
   Clause1_Spare Clause1_Clause0_Packet Clause1_Clause0_Packets
   Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent
   Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred)
-  (how : host.Hand)
   (out : Option (fictionet_interface_datagrams.Request
   (fictionet_interface_datagrams.Incoming fictionet_core.addresses.Address
   (fictionet_interface_datagrams.Arrival (types.Segment Clause1_Clause0_Packet)
@@ -61,11 +59,7 @@ def host.Tcp.hand_report
     Clause1_Clause0_Packet) types.Route)) (types.Segment
     Clause1_Clause0_Packet))))
   := do
-  match how with
-  | host.Hand.Move =>
-    let (out1, o) := core.option.Option.take self.report
-    ok ({ self with report := o, report_turn := false }, out1)
-  | host.Hand.Drop =>
-    ok ({ self with report := none, report_turn := false }, out)
+  let (out1, o) := core.option.Option.take self.report
+  ok ({ self with report := o, report_turn := false }, out1)
 
 end fictionet_engine_tcp

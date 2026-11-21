@@ -39,14 +39,14 @@ use fictionet_bench_support::{Bench, Pooled};
 use fictionet_codec::checksum::Internet;
 use fictionet_codec::parse::{Bytewise, Span};
 use fictionet_codec::{Emit, Parse};
+use fictionet_core::Address;
 use fictionet_core::byte_stream::octets::Octets;
 use fictionet_core::endpoints::One;
-use fictionet_core::Address;
 use fictionet_core::pool::{FreeList, Id, Slot};
 use fictionet_core::{Down, Piece, SM, Source, Stream, Time, Up};
 use fictionet_engine_tcp::host::{self, Arenas, Bucket, HostConfig, Ip, Row, Tcp};
 use fictionet_engine_tcp::rules::Raw;
-use fictionet_engine_tcp::send::Sent;
+use fictionet_engine_tcp::send::{Owed, Sent};
 use fictionet_engine_tcp::{
     Arrival, Call, Command, Config, Endpoint, Event, Incoming, IpRequest, IpUp, Memory, Mptcp,
     Notice, OpenOptions, Options, PROTOCOL, Parts, Payload, Report, SackBlock, Segment, SendParams,
@@ -190,13 +190,9 @@ fn checksum(source: [u8; 4], destination: [u8; 4], tcp: &[u8]) -> u16 {
     sum.value()
 }
 
-/// Segment `p` from `from` to `to` as an IPv4 packet, both checksums set,
-/// with the workspace codecs. Options are written in place: no allocation.
-#[inline(never)]
-/// The packet for segment `p` with text `text` (read where it lies: two
-/// pieces when it wraps in the sender's buffer).
-fn encode(p: &Segment<Buf>, text: (&[u8], &[u8]), from: End, to: End) -> Packet {
-    let mut space = [0u8; 40];
+/// The TCP option area of segment `p`, as the workspace codec writes it:
+/// its octets in `space`, and how many, padded to a multiple of four.
+fn option_area(p: &Segment<Buf>, space: &mut [u8; 40]) -> usize {
     let mut len = 0;
     let mut put = |bytes: &[u8]| {
         space[len..len + bytes.len()].copy_from_slice(bytes);
@@ -219,10 +215,15 @@ fn encode(p: &Segment<Buf>, text: (&[u8], &[u8]), from: End, to: End) -> Packet 
             put(&block.right.to_be_bytes());
         }
     }
-    let options = &space[..len.next_multiple_of(4)];
-    let tcp_len = 20 + options.len() + p.payload.len();
-    let mut packet = Pooled::take(20 + tcp_len);
-    let bytes = packet.as_mut();
+    len.next_multiple_of(4)
+}
+
+/// Writes the IPv4 and TCP headers of segment `p` from `from` to `to` in
+/// front of its text, which `bytes` already holds after them, both
+/// checksums set, with the workspace codecs. Options are written in
+/// place: no allocation.
+fn put_headers(bytes: &mut [u8], p: &Segment<Buf>, options: &[u8], from: End, to: End) {
+    let tcp_len = bytes.len() - 20;
     let ip = Ipv4 {
         traffic_class: 0,
         payload_length: u16::try_from(tcp_len).expect("a segment"),
@@ -256,14 +257,55 @@ fn encode(p: &Segment<Buf>, text: (&[u8], &[u8]), from: End, to: End) -> Packet 
             end: options.len(),
         },
     };
-    let (header_len, done) = h.emitter(options).expect("a header").emit(&mut bytes[20..]);
+    let (_, done) = h.emitter(options).expect("a header").emit(&mut bytes[20..]);
     assert!(done);
-    let at = 20 + header_len;
-    let (first, second) = text;
-    bytes[at..at + first.len()].copy_from_slice(first);
-    bytes[at + first.len()..].copy_from_slice(second);
     let check = checksum(from.address, to.address, &bytes[20..]);
     bytes[36..38].copy_from_slice(&check.to_be_bytes());
+}
+
+/// Segment `p` from `from` to `to` as an IPv4 packet, with text `text`
+/// (two pieces when it wraps): a packet of the pool, the text copied in.
+#[inline(never)]
+fn encode(p: &Segment<Buf>, text: (&[u8], &[u8]), from: End, to: End) -> Packet {
+    let mut space = [0u8; 40];
+    let area = option_area(p, &mut space);
+    let at = 40 + area;
+    let (first, second) = text;
+    let mut packet = Pooled::take(at + first.len() + second.len());
+    let bytes = packet.as_mut();
+    bytes[at..at + first.len()].copy_from_slice(first);
+    bytes[at + first.len()..].copy_from_slice(second);
+    put_headers(bytes, p, &space[..area], from, to);
+    packet
+}
+
+/// Segment `p` from `from` to `to` as an IPv4 packet: the packet the
+/// engine wrote its text into, the headers written in front of the text
+/// where the engine left room for them, when it left exactly that room;
+/// else a packet with the text copied in (`encode`).
+#[inline(never)]
+fn frame(p: Segment<Buf>, from: End, to: End) -> Packet {
+    let mut space = [0u8; 40];
+    let area = option_area(&p, &mut space);
+    let at = 40 + area;
+    let fits = match &p.payload {
+        Payload::Range(piece) => {
+            (piece.start() == at) & (piece.buffer().as_ref().len() == at + piece.len())
+        }
+        _ => false,
+    };
+    if !fits {
+        return encode(&p, (p.payload.bytes(), &[]), from, to);
+    }
+    let header = Segment {
+        payload: Payload::Empty,
+        ..p
+    };
+    let Payload::Range(piece) = p.payload else {
+        unreachable!("a range fits")
+    };
+    let Buf(mut packet) = piece.into_buffer();
+    put_headers(packet.as_mut(), &header, &space[..area], from, to);
     packet
 }
 
@@ -487,7 +529,7 @@ impl<const SENT: usize, const IPQ: usize, const USERQ: usize, const DEFER: usize
     type Buffer = Bytes;
     type Bitmap = Words;
     type Sent = [Sent; SENT];
-    type Ip = [Option<IpRequest<Self>>; IPQ];
+    type Ip = [Option<Owed<Self::Packet>>; IPQ];
     type User = [Option<Event<Self>>; USERQ];
     type Deferred = [Option<Raw<Buf>>; DEFER];
 }
@@ -635,8 +677,8 @@ impl OurEnd {
 
     /// Everything the engine has: the ready text, read where it lies into
     /// the application's buffer and consumed (`readable`, then
-    /// a RECEIVE), then packets onto `wire`, each written from
-    /// the request where it lies (`ip_front`, then `ip_discard`).
+    /// a RECEIVE), then packets onto `wire`, each request pulled and
+    /// framed in the packet its text was written into (`frame`).
     fn outputs(&mut self, wire: &mut VecDeque<Packet>) {
         let ready = self.engine.ready();
         if ready > 0 {
@@ -651,12 +693,10 @@ impl OurEnd {
             SM::<Down<Command<ConnMem>>>::step(&mut *self.engine, Time(now), &mut feed);
             assert!(feed.0.is_none(), "the engine took the command");
         }
-        while let Some(output) = self.engine.ip_front() {
+        while let Some(Down(output)) = Source::<Down<IpRequest<ConnMem>>>::next(&mut *self.engine) {
             if let datagrams::Request::Send(send) = output {
-                let text = self.engine.ip_octets();
-                wire.push_back(encode(&send.payload, text, self.me, self.peer));
+                wire.push_back(frame(send.payload, self.me, self.peer));
             }
-            self.engine.ip_discard();
         }
         while let Some(Up(event)) = Source::<Up<Event<ConnMem>>>::next(&mut *self.engine) {
             match event {
@@ -1333,19 +1373,15 @@ impl Source<IpUp<HostMem>> for Decoding<'_> {
     }
 }
 
-/// Everything `h` has for IP, as packets onto `wire`, each request read
-/// where it lies in its connection's queue (`Source::front` and `octets`,
-/// then `discard`).
+/// Everything `h` has for IP, as packets onto `wire`, each request built
+/// when it is pulled, its text in its own packet.
 fn host_drain(h: &mut Host, wire: &mut VecDeque<Packet>) {
-    while let Some(sent) = Source::<IpRequest<HostMem>>::front(&*h) {
+    while let Some(sent) = Source::<IpRequest<HostMem>>::next(h) {
         if let datagrams::Request::Send(send) = sent {
-            let out = &send.payload;
-            let text = Source::<IpRequest<HostMem>>::octets(&*h);
-            let from = end_of(send.source, out.source_port);
-            let to = end_of(send.destination, out.destination_port);
-            wire.push_back(encode(out, text, from, to));
+            let from = end_of(send.source, send.payload.source_port);
+            let to = end_of(send.destination, send.payload.destination_port);
+            wire.push_back(frame(send.payload, from, to));
         }
-        Source::<IpRequest<HostMem>>::discard(h);
     }
 }
 

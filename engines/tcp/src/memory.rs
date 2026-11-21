@@ -6,7 +6,8 @@
 //! The connection allocates nothing. The packet type and the network's
 //! packet pool are the caller's (`fictionet_core::pool`): a received
 //! segment's text stays in the packet it came in, read in place, and a
-//! segment that must own its text takes one packet from the pool. The
+//! segment owed to IP takes one packet from the pool when it becomes owed,
+//! which its text is written into when IP pulls it. The
 //! receive and send buffers come with the OPEN that brings them. The
 //! queues and bitmaps are slices of the caller's memory, so one
 //! connection's code serves any sizes.
@@ -20,13 +21,13 @@ use core::marker::PhantomData;
 
 use fictionet_core::pool::{Packet, Packets};
 
+use crate::Event;
 use crate::rules::Raw;
-use crate::send::Sent;
-use crate::{Event, IpRequest};
+use crate::send::{Owed, Sent};
 
 /// Every place one connection keeps something, as one type. It is `Sized`,
 /// so its places can name the records of the connection's sides, which are
-/// written in its own types (`IpRequest<Self>`, `Event<Self>`).
+/// written in its own types (`Event<Self>`).
 pub trait Memory: Sized {
     /// The packet handle of the network's packet pool.
     type Packet: Packet;
@@ -39,8 +40,8 @@ pub trait Memory: Sized {
     type Bitmap: AsRef<[u64]> + AsMut<[u64]>;
     /// The retransmission queue's entries.
     type Sent: AsRef<[Sent]> + AsMut<[Sent]>;
-    /// The requests queued for IP.
-    type Ip: AsRef<[Option<IpRequest<Self>>]> + AsMut<[Option<IpRequest<Self>>]>;
+    /// What is owed to IP, built into its requests when IP pulls them.
+    type Ip: AsRef<[Option<Owed<Self::Packet>>]> + AsMut<[Option<Owed<Self::Packet>>]>;
     /// The events queued for the application.
     type User: AsRef<[Option<Event<Self>>]> + AsMut<[Option<Event<Self>>]>;
     /// The segments a reception batch defers.
@@ -60,7 +61,7 @@ pub struct Parts<M: Memory> {
     pub board: M::Bitmap,
     /// The retransmission queue's places.
     pub sent: M::Sent,
-    /// The places of requests for IP.
+    /// The places of what is owed to IP.
     pub ip: M::Ip,
     /// The places of events for the application.
     pub user: M::User,
@@ -96,7 +97,7 @@ impl<
     type Buffer = F;
     type Bitmap = [u64; WORDS];
     type Sent = [Sent; SENT];
-    type Ip = [Option<IpRequest<Self>>; IPQ];
+    type Ip = [Option<Owed<K::Packet>>; IPQ];
     type User = [Option<Event<Self>>; USERQ];
     type Deferred = [Option<Raw<K::Packet>>; DEFER];
 }

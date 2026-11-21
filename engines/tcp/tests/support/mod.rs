@@ -5,14 +5,15 @@
 //! Each test file uses part of it.
 #![allow(dead_code)]
 
+use fictionet_engine_tcp::send::Owed;
 use std::boxed::Box;
 use std::collections::VecDeque;
 use std::rc::Rc;
 use std::vec;
 use std::vec::Vec;
 
-use fictionet_core::byte_stream::octets::Octets;
 use fictionet_core::Address;
+use fictionet_core::byte_stream::octets::Octets;
 use fictionet_core::{Down, Piece, SM, Source, Time, Up};
 use fictionet_engine_tcp::{
     Arrival, CallError, Changes, Command, Config, Endpoint, Event, Incoming, IpRequest, IpUp,
@@ -163,7 +164,7 @@ impl Memory for Mem {
     type Buffer = Bytes;
     type Bitmap = Vec<u64>;
     type Sent = Vec<fictionet_engine_tcp::send::Sent>;
-    type Ip = Vec<Option<IpRequest<Self>>>;
+    type Ip = Vec<Option<Owed<Self::Packet>>>;
     type User = Vec<Option<Event<Self>>>;
     type Deferred = Vec<Option<fictionet_engine_tcp::rules::Raw<Buf>>>;
 }

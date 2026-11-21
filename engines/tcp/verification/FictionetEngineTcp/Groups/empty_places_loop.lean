@@ -92,8 +92,7 @@ def TcpConnection.new
     memoryMemoryInst.coreconvertAsRefSelf_SentSliceSentInst.as_ref parts.sent
   let i2 := Slice.len s
   let s1 ←
-    memoryMemoryInst.coreconvertAsRefSelf_IpSliceOptionRequestIncomingAddressArrivalSegmentRouteSegmentInst.as_ref
-      parts.ip
+    memoryMemoryInst.coreconvertAsRefSelf_IpSliceOptionOwedInst.as_ref parts.ip
   let i3 := Slice.len s1
   let s2 ←
     memoryMemoryInst.coreconvertAsRefSelf_UserSliceOptionEventTupleSocketPairSelf_BufferStatusReportCallErrorInst.as_ref
@@ -146,8 +145,8 @@ def TcpConnection.new
           memoryMemoryInst.coreconvertAsMutSelf_BitmapSliceU64Inst parts.board
       let r ←
         fictionet_core.queue.Ring.new
-          memoryMemoryInst.coreconvertAsRefSelf_IpSliceOptionRequestIncomingAddressArrivalSegmentRouteSegmentInst
-          memoryMemoryInst.coreconvertAsMutSelf_IpSliceOptionRequestIncomingAddressArrivalSegmentRouteSegmentInst
+          memoryMemoryInst.coreconvertAsRefSelf_IpSliceOptionOwedInst
+          memoryMemoryInst.coreconvertAsMutSelf_IpSliceOptionOwedInst 
           parts.ip
       let r1 ←
         fictionet_core.queue.Ring.new

@@ -5,7 +5,9 @@
 //! order, onto the step's effect list.
 
 use fictionet_core::Address;
+use fictionet_core::Piece;
 use fictionet_core::byte_stream::octets::Octets;
+use fictionet_core::pool::{Packet, Packets};
 use fictionet_core::rtt::{Tcp as Estimator, TcpSample};
 
 use fictionet_interface_datagrams as datagrams;
@@ -21,14 +23,15 @@ use crate::control::{
 };
 use crate::memory::Memory;
 use crate::receive::Window;
-use crate::send::Sent;
+use crate::send::{Owed, Owing, SendBuffer, Sent, Text};
 use crate::types::{
     CallError, Changes, Endpoint, IcmpError, MAX_SACK, Mptcp, OpenOptions, Options, Payload,
-    Report, SackBlock, Segment, SendParams, State, Threshold, Timestamps, flags,
+    Report, SackBlock, Segment, SendParams, State, Threshold, Timestamps, flags, options_octets,
+    piece_of,
 };
 use crate::{
-    Arrival, Call, Command, Event, IcmpMessage, Incoming, IpRequest, IpSend, IpUp, Options4,
-    PROTOCOL, Reply, TcpConnection, TransportError, Upward,
+    Arrival, Call, Command, Event, IcmpMessage, Incoming, IpUp, Reply, TcpConnection,
+    TransportError, Upward,
 };
 
 /// A segment as the event under way made it, before `decorate`
@@ -297,6 +300,15 @@ pub const fn receiver_limit(ipv6: bool, mss: Option<u16>) -> u32 {
     }
 }
 
+/// Whether an owed segment's text has octets.
+fn text_of<P: AsRef<[u8]>>(text: &Text<P>) -> bool {
+    match text {
+        Text::Empty => false,
+        Text::Sent { len, .. } => *len > 0,
+        Text::Owned(piece) => !piece.is_empty(),
+    }
+}
+
 /// RFC 9293 section 3.9.2.3 (`TcpSpec.validEnvelope`).
 pub fn valid_envelope<M: Memory>(a: &Arrival<M>) -> bool {
     let syn = has(a.segment.flags, flags::SYN);
@@ -523,25 +535,20 @@ impl<M: Memory> TcpConnection<M> {
 
     // ---- Sent segments' text in the send buffer.
 
-    /// Every sent segment's payload that names the send buffer, in the IP
-    /// queue, the deferred segments and the effects under way, gets its
-    /// own copy of its octets, and nothing is pinned. Run before octets a
-    /// payload may name leave the buffer or its positions move.
+    /// Every sent segment's text that names the send buffer, owed to IP,
+    /// deferred or among the effects under way, gets its own copy of its
+    /// octets, and nothing is pinned. Run before octets a text may name
+    /// leave the buffer or its positions move. A segment owed to IP has its
+    /// packet already (`queue_segment`), so its octets are written there; a
+    /// deferred segment or an effect takes one of the pool, and one the
+    /// pool has none for is dropped, as a segment lost on the way.
     pub(crate) fn own_sent(&mut self) {
-        let mut lost = false;
         let mut i = 0;
         while i < self.ip.len() {
-            if let Some(datagrams::Request::Send(datagram)) = self.ip.get_mut(i) {
-                lost |= !crate::send::own(
-                    &self.send_buffer,
-                    &mut self.packets,
-                    &mut datagram.payload.payload,
-                );
+            if let Some(Owed::Segment(owing)) = self.ip.get_mut(i) {
+                write_text(&self.send_buffer, &mut owing.text);
             }
             i += 1;
-        }
-        if lost {
-            self.drop_unowned();
         }
         let mut k = 0;
         while k < self.deferred_len {
@@ -568,23 +575,6 @@ impl<M: Memory> TcpConnection<M> {
             j += 1;
         }
         self.pinned = None;
-    }
-
-    /// Drops every request for IP whose text still names the send buffer:
-    /// the pool had no packet for its octets, which are about to leave
-    /// their place. To TCP it is a segment lost on the way; the others keep
-    /// their order.
-    fn drop_unowned(&mut self) {
-        let mut left = self.ip.len();
-        while left > 0 {
-            if let Some(request) = self.ip.pop() {
-                let unowned = names_send_buffer(&request);
-                if !unowned {
-                    let _ = self.ip.push(request);
-                }
-            }
-            left -= 1;
-        }
     }
 
     /// `own_sent` when a payload may name a position below `position`,
@@ -3558,12 +3548,15 @@ impl<M: Memory> TcpConnection<M> {
     }
 
     /// `TcpSpec.enqueue` for one segment, with the settings now in force:
-    /// a SEND (`StackBoundary.IpSend`) from the connection's local address
-    /// to its remote one, with its Differentiated Services field and ECN
-    /// codepoint as the TOS (RFC 2474 section 3, RFC 3168 section 5: ECT(0)
-    /// is 10 in the low two bits), its TTL, Don't Fragment (RFC 9293
-    /// section 3.9.2, RFC 1191 section 6.1), and the receiver's limit. The
-    /// request is written once, where it sits.
+    /// what is owed to IP, from which the SEND (`StackBoundary.IpSend`) is
+    /// built when IP pulls it: the header as `decorate` made it; the text,
+    /// with one packet of the pool taken for it now, so the SEND that is
+    /// owed can always be given; the connection's local and remote sockets;
+    /// its Differentiated Services field and ECN codepoint as the TOS (RFC
+    /// 2474 section 3, RFC 3168 section 5: ECT(0) is 10 in the low two
+    /// bits), its TTL, and the receiver's limit. It is written once, where
+    /// it sits. A segment with text for which the pool has no packet is not
+    /// owed: to TCP it is a segment lost on the way.
     fn queue_segment(&mut self, before: &Before, h: &Header, payload: Payload<M::Packet>) {
         // No borrow of the TCB is kept across the branches: Aeneas would
         // copy every TCB field through each join.
@@ -3586,45 +3579,95 @@ impl<M: Memory> TcpConnection<M> {
         // active.
         let ect = self.new_data_when(self.tcb.ecn_active, before, h.flags, h.seq, text);
         let ecn: u8 = if ect { 2 } else { 0 };
-        let segment = Segment {
-            source_port: self.tcb.local_port,
-            destination_port: self.tcb.remote_port,
-            seq: h.seq,
-            ack: h.ack,
-            flags: h.flags,
-            window: h.window,
-            urgent: h.urgent,
-            options: h.options,
-            mptcp: Mptcp::empty(),
-            payload,
-        };
-        let datagram: IpSend<M> = datagrams::IpSend {
-            source,
-            destination,
-            protocol: PROTOCOL,
-            tos: (self.tcb.diffserv << 2) | ecn,
-            hop_limit: Some(self.tcb.ttl),
-            dont_fragment: true,
-            options: Options4::NONE,
-            payload: segment,
-            receiver_limit: Some(receiver_limit(self.tcb.ipv6, self.tcb.peer_mss)),
-            initializing: false,
-        };
+        let tos = (self.tcb.diffserv << 2) | ecn;
+        let ttl = self.tcb.ttl;
+        let limit = receiver_limit(self.tcb.ipv6, self.tcb.peer_mss);
         if self.replaces_queued_ack(h, text) {
+            // The bare ACK it replaces has no text: its packet stays.
             let newest = self.ip.len() - 1;
-            match self.ip.get_mut(newest) {
-                Some(queued) => *queued = datagrams::Request::Send(datagram),
-                None => {}
+            let source_port = self.tcb.local_port;
+            let destination_port = self.tcb.remote_port;
+            if let Some(Owed::Segment(queued)) = self.ip.get_mut(newest) {
+                queued.header = *h;
+                queued.source = source;
+                queued.destination = destination;
+                queued.source_port = source_port;
+                queued.destination_port = destination_port;
+                queued.tos = tos;
+                queued.ttl = ttl;
+                queued.receiver_limit = limit;
             }
             return;
         }
+        let Some(text) = self.owed_text(payload, &h.options) else {
+            return;
+        };
+        let owing = Owing {
+            header: *h,
+            text,
+            source,
+            destination,
+            source_port: self.tcb.local_port,
+            destination_port: self.tcb.remote_port,
+            tos,
+            ttl,
+            receiver_limit: limit,
+        };
         match self.ip.back() {
             Some(slot) => {
-                *slot = Some(datagrams::Request::Send(datagram));
+                *slot = Some(Owed::Segment(owing));
                 self.ip.commit();
             }
             None => {}
         }
+    }
+
+    /// The text of a segment that becomes owed, in one packet of the pool
+    /// with room in front of it for the segment's headers (`header_room`,
+    /// for a segment with the options `options`): positions of the send
+    /// buffer, or `None` when the pool has no packet for them; for a
+    /// segment with no text, the packet's empty range after the room, or
+    /// none when the pool has no packet; a range the segment owns.
+    fn owed_text(
+        &mut self,
+        payload: Payload<M::Packet>,
+        options: &Options,
+    ) -> Option<Text<M::Packet>> {
+        match payload {
+            Payload::Empty => {
+                let room = self.header_room(options);
+                match self.packets.take(room) {
+                    Some(packet) => Some(Text::Owned(piece_of(packet, room, room))),
+                    None => Some(Text::Empty),
+                }
+            }
+            Payload::Sent { start, len } => {
+                let room = self.header_room(options);
+                match self.packets.take(room + len as usize) {
+                    Some(packet) => Some(Text::Sent {
+                        start,
+                        len,
+                        room,
+                        packet,
+                    }),
+                    None => None,
+                }
+            }
+            Payload::Range(piece) => Some(Text::Owned(piece)),
+        }
+    }
+
+    /// The octets in front of a segment's text on its path: its TCP header
+    /// with the options `options` (RFC 9293 section 3.1), and the IP
+    /// header, 20 octets and the route's options for IPv4 (RFC 791 section
+    /// 3.1), 40 for IPv6 (RFC 8200 section 3).
+    fn header_room(&self, options: &Options) -> usize {
+        let ip = if self.tcb.ipv6 {
+            40
+        } else {
+            20 + crate::types::route_octets(&self.tcb.source_route) as usize
+        };
+        ip + 20 + options_octets(options)
     }
 
     /// RFC 9293 section 3.10.7.4 (MUST-58): "the processing of received
@@ -3648,10 +3691,10 @@ impl<M: Memory> TcpConnection<M> {
             return false;
         }
         match self.ip.get(len - 1) {
-            Some(datagrams::Request::Send(datagram)) => {
-                let q = &datagram.payload;
+            Some(Owed::Segment(owing)) => {
+                let q = &owing.header;
                 (q.flags == flags::ACK)
-                    & q.payload.is_empty()
+                    & !text_of(&owing.text)
                     & (q.options.sack_len == 0)
                     & (q.seq == p.seq)
                     & (q.ack == p.ack)
@@ -3725,13 +3768,13 @@ impl<M: Memory> TcpConnection<M> {
         let Some(remote) = self.tcb.remote_address else {
             return;
         };
-        let advice: IpRequest<M> = datagrams::Request::Query(datagrams::Query::Advise {
+        let advice = datagrams::Query::Advise {
             positive: false,
             local_address,
             remote,
             tos: self.tcb.diffserv << 2,
-        });
-        let _ = self.ip.push(advice);
+        };
+        let _ = self.ip.push(Owed::Query(advice));
     }
 
     /// RFC 9293 section 3.8.3 (`TcpSpec.r2For`): the R2 that applies to
@@ -4156,16 +4199,36 @@ fn cut_payload<B: AsRef<[u8]>>(payload: &mut Payload<B>, skip: u64, kept: u64) {
     }
 }
 
-/// Whether `request` is a segment whose text still names send-buffer
-/// positions (`Payload::Sent`).
-fn names_send_buffer<D, B>(request: &datagrams::Request<D, Segment<B>>) -> bool {
-    match request {
-        datagrams::Request::Send(datagram) => match &datagram.payload.payload {
-            Payload::Sent { .. } => true,
-            Payload::Empty | Payload::Range(_) => false,
-        },
-        _ => false,
+/// The octets `text` names in the send buffer `buffer`, written into its
+/// packet after the room for the headers: it owns them from then on.
+fn write_text<P: Packet, R: AsRef<[u8]> + AsMut<[u8]>>(buffer: &SendBuffer<R>, text: &mut Text<P>) {
+    let taken = core::mem::replace(text, Text::Empty);
+    *text = match taken {
+        Text::Sent {
+            start,
+            len,
+            room,
+            packet,
+        } => Text::Owned(written(buffer, start, len, room, packet)),
+        other => other,
+    };
+}
+
+/// The range of `packet` from `room` on, the `len` octets at `start` of the
+/// send buffer `buffer` written there.
+pub fn written<P: Packet, R: AsRef<[u8]> + AsMut<[u8]>>(
+    buffer: &SendBuffer<R>,
+    start: u64,
+    len: u64,
+    room: usize,
+    mut packet: P,
+) -> Piece<P> {
+    let end = room + len as usize;
+    let octets = packet.as_mut();
+    if end <= octets.len() {
+        buffer.fill(start, len, &mut octets[room..end]);
     }
+    piece_of(packet, room, end)
 }
 
 /// Adds `block` to the first `len` of `out` unless it is there or `out`

@@ -78,14 +78,14 @@ impl Default for Options {
     }
 }
 
-/// The octets of a segment: none, one range of a buffer the world made (an
-/// arrival's text), or, for a segment the connection sends, positions of
-/// its send buffer read where they lie. A sent segment's text is copied
-/// once, when the application's write enters the send buffer, and stays
-/// there until acknowledged; the layer below reads it in place
-/// (`TcpConnection::ip_octets`) when it assembles the frame. One range
-/// keeps a segment small, so the engine moves it with a few register
-/// stores rather than a call to `memmove`.
+/// The octets of a segment: none, one range of a buffer (an arrival's
+/// text, or the packet a sent segment's text was written into), or, for a
+/// segment the connection makes, positions of its send buffer. A sent
+/// segment's text is copied into the send buffer when the application's
+/// write enters it, and stays there until acknowledged; it is written into
+/// the segment's own packet when IP pulls the segment, so what IP is given
+/// owns its octets. One range keeps a segment small, so the engine moves it
+/// with a few register stores rather than a call to `memmove`.
 pub enum Payload<B> {
     /// No octets.
     Empty,
@@ -94,6 +94,32 @@ pub enum Payload<B> {
     /// The octets at sequence positions `[start, start + len)` of the
     /// connection's send buffer.
     Sent { start: u64, len: u64 },
+}
+
+/// The octets the options `options` take in a TCP header's option area, as
+/// the codec writes them (MSS 4, Window Scale 3, Timestamps 10,
+/// SACK-Permitted 2, and 2 plus 8 per SACK block; RFC 9293 section 3.1, RFC
+/// 7323 sections 2.2 and 3.2, RFC 2018 sections 2 and 3), padded to a
+/// multiple of four.
+#[must_use]
+pub const fn options_octets(options: &Options) -> usize {
+    let mut n = 0;
+    if options.mss.is_some() {
+        n += 4;
+    }
+    if options.window_scale.is_some() {
+        n += 3;
+    }
+    if options.timestamps.is_some() {
+        n += 10;
+    }
+    if options.sack_permitted {
+        n += 2;
+    }
+    if options.sack_len > 0 {
+        n += 2 + 8 * options.sack_len as usize;
+    }
+    n.div_ceil(4) * 4
 }
 
 /// The octets from `start` up to `end` of `bytes`, sharing the buffer
@@ -137,8 +163,7 @@ impl<B: AsRef<[u8]>> Payload<B> {
     }
 
     /// The octets of an owned range. A payload of send-buffer positions
-    /// shows none here: the connection reads it (`TcpConnection::ip_octets`),
-    /// and a request taken out of the queue by value owns its octets.
+    /// shows none here; a segment IP is given owns its octets.
     pub fn bytes(&self) -> &[u8] {
         match self {
             Self::Range(range) => range.as_ref(),

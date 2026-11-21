@@ -22,14 +22,15 @@
 //! system calls, so no counter runs in the pair divan times. The replay
 //! runs only under `cargo bench`.
 
+use fictionet_engine_tcp::send::Owed;
 use std::collections::VecDeque;
 use std::rc::Rc;
 use std::sync::Mutex;
 
 use divan::Bencher;
 use fictionet_bench_support::{Bench, Counter};
-use fictionet_core::byte_stream::octets::Octets;
 use fictionet_core::Address;
+use fictionet_core::byte_stream::octets::Octets;
 use fictionet_core::{Down, SM, Source, Time, Up};
 use fictionet_engine_tcp::{
     Arrival, Call, Command, Config, Endpoint, Event, Incoming, IpRequest, IpUp, Memory,
@@ -157,7 +158,7 @@ impl Memory for Mem {
     type Buffer = Bytes;
     type Bitmap = Words;
     type Sent = [fictionet_engine_tcp::send::Sent; 256];
-    type Ip = [Option<IpRequest<Mem>>; 128];
+    type Ip = [Option<Owed<Self::Packet>>; 128];
     type User = [Option<Event<Mem>>; 64];
     type Deferred = [Option<fictionet_engine_tcp::rules::Raw<Buf>>; 128];
 }
