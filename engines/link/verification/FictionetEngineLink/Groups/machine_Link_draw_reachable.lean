@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineLink.Groups.table_Timer
-public import FictionetEngineLink.Groups.machine_Ipv6
+public import FictionetEngineLink.Groups.wire_Message
 public import FictionetEngineLink.Groups.machine_Link_draw
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

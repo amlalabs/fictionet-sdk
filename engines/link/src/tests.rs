@@ -1398,3 +1398,296 @@ fn the_link_runs_on_fixed_memory() {
     assert_eq!(replies.len(), 1);
     assert_eq!(arp_fields(&replies[0]), (2, MAC, LOCAL4, PEER_MAC, PEER4));
 }
+
+/// A link with `down` and `up` ring places.
+fn link_rings(config: Config, down: usize, up: usize, packets: Packets) -> TestLink {
+    let rows = 256;
+    let pools = crate::Pools::<Heap> {
+        rows: (0..rows).map(|_| Row::slot()).collect(),
+        buckets: vec![None; rows],
+        timers: vec![None; 2 * rows],
+        down: (0..down).map(|_| None).collect(),
+        up: (0..up).map(|_| None).collect(),
+        packets,
+    };
+    let mut link = Link::new(config, pools).expect("valid configuration and memory");
+    assert!(link.add_ipv4(LOCAL4));
+    link
+}
+
+/// `quiet`, with `down` and `up` ring places and `queue` packets kept for
+/// an address being resolved.
+fn quiet_rings(packets: Packets, queue: u16, down: usize, up: usize) -> TestLink {
+    let config = Config {
+        dad_transmits: 0,
+        router_solicitations_max: 1,
+        queue_packets_max: queue,
+        ..config()
+    };
+    let mut link = link_rings(config, down, up, packets);
+    let _ = ups(&mut link);
+    run(&mut link, 2000);
+    let _ = downs(&mut link);
+    link
+}
+
+const PEER6B: u128 = 0xfe80_0000_0000_0000_0000_0000_0000_0003;
+
+/// IPv6 packets from a neighbor to the station, which IP leaves unpulled.
+fn arrivals(packets: Packets, count: u8) -> Vec<Frame<Heap>> {
+    let local = link_local_address(interface_identifier(MAC));
+    (0..count)
+        .map(|i| {
+            frame(
+                packets,
+                MAC,
+                PEER_MAC,
+                0x86dd,
+                &ipv6(PEER6, local, 8, 100 + i),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn address_unreachable_reports_wait_for_room_in_the_up_ring() {
+    let packets = pool(64);
+    let mut link = quiet_rings(packets, 3, 8, 4);
+    let local = link_local_address(interface_identifier(MAC));
+    let sends = (1..=3)
+        .map(|i| {
+            send(
+                Address::V6(PEER6),
+                bytes(packets, &ipv6(local, PEER6, 8, i)),
+            )
+        })
+        .collect();
+    request(&mut link, 3000, sends);
+    let mut sent = solicitations(&downs(&mut link)).len();
+    // IP pulls nothing: four packets fill the up ring.
+    receive(&mut link, 3000, arrivals(packets, 4));
+    assert!(!Room::<Up<Frame<Heap>>>::room(&link));
+    for until in [4000, 5000, 6000] {
+        run(&mut link, until);
+        sent += solicitations(&downs(&mut link)).len();
+    }
+    assert_eq!(sent, 3, "MAX_MULTICAST_SOLICIT (RFC 4861 7.2.2)");
+    // Resolution failed at 6000, and its three reports have no room: the
+    // failure stays due, the link waits at its moment and takes nothing.
+    assert_eq!(link.now(), 6000);
+    assert_eq!(Wake::wake(&link), None);
+    assert!(Holds::<Up<ToIp<Heap>>>::holds(&link));
+    assert!(!Room::<Down<FromIp<Heap>>>::room(&link));
+    // One place free is not room for three.
+    assert!(Source::<Up<ToIp<Heap>>>::next(&mut link).is_some());
+    run(&mut link, 6500);
+    assert_eq!(Wake::wake(&link), None);
+    let waiting = ups(&mut link);
+    assert_eq!(waiting.len(), 3);
+    assert!(
+        waiting
+            .iter()
+            .all(|item| matches!(item, packets::ToIp::Packet(_)))
+    );
+    assert_eq!(Wake::wake(&link), Some(Time(6000)), "room: due again");
+    run(&mut link, 7000);
+    // "MUST return ICMP destination unreachable indications with code 3
+    // ... for each packet queued" (RFC 4861 7.2.2): every one.
+    let tags: Vec<u8> = ups(&mut link)
+        .iter()
+        .map(|item| match item {
+            packets::ToIp::Unreachable(u) => {
+                assert_eq!(u.next_hop, Address::V6(PEER6));
+                u.packet.as_ref()[40]
+            }
+            _ => panic!("only unreachable reports"),
+        })
+        .collect();
+    assert_eq!(tags, vec![1, 2, 3]);
+}
+
+#[test]
+fn neighbor_solicitations_wait_for_room_in_the_down_ring() {
+    let packets = pool(64);
+    let mut link = quiet_rings(packets, 1, 3, 16);
+    let local = link_local_address(interface_identifier(MAC));
+    let to = |hop: u128| send(Address::V6(hop), bytes(packets, &ipv6(local, hop, 8, 0)));
+    // The wire pulls nothing: two solicitations, and a place left.
+    request(&mut link, 3000, vec![to(PEER6), to(PEER6B)]);
+    run(&mut link, 4000);
+    // Both retransmissions are due at 4000, and the ring has room for one.
+    assert_eq!(link.now(), 4000);
+    assert_eq!(Wake::wake(&link), None);
+    assert!(!Room::<Down<FromIp<Heap>>>::room(&link));
+    let targets =
+        |out: &[Frame<Heap>]| -> Vec<u128> { solicitations(out).iter().map(|m| m.3).collect() };
+    assert_eq!(targets(&downs(&mut link)), vec![PEER6, PEER6B, PEER6]);
+    // Pulled: the one that waited goes out at once.
+    assert_eq!(Wake::wake(&link), Some(Time(4000)));
+    run(&mut link, 4000);
+    assert_eq!(targets(&downs(&mut link)), vec![PEER6B]);
+    // MAX_MULTICAST_SOLICIT each, then each neighbor's packet comes back
+    // (RFC 4861 7.2.2).
+    let mut sent = Vec::new();
+    for until in [5000, 6000, 7000] {
+        run(&mut link, until);
+        sent.extend(targets(&downs(&mut link)));
+    }
+    assert_eq!(sent, vec![PEER6, PEER6B]);
+    let hops: Vec<Address> = ups(&mut link)
+        .iter()
+        .map(|item| match item {
+            packets::ToIp::Unreachable(u) => u.next_hop,
+            _ => panic!("only unreachable reports"),
+        })
+        .collect();
+    assert_eq!(hops, vec![Address::V6(PEER6), Address::V6(PEER6B)]);
+}
+
+#[test]
+fn router_solicitations_wait_for_room_in_the_down_ring() {
+    let packets = pool(64);
+    let config = Config {
+        dad_transmits: 0,
+        queue_packets_max: 1,
+        ..config()
+    };
+    let mut link = link_rings(config, 3, 16, packets);
+    let local = link_local_address(interface_identifier(MAC));
+    let _ = ups(&mut link);
+    run(&mut link, 1000);
+    let rs = |out: &[Frame<Heap>]| out.iter().filter(|f| nd_fields(f).0 == 133).count();
+    let mut sent = rs(&downs(&mut link));
+    assert_eq!(
+        sent, 1,
+        "within MAX_RTR_SOLICITATION_DELAY (RFC 4861 6.3.7)"
+    );
+    let Some(Time(due)) = Wake::wake(&link) else {
+        panic!("the next solicitation is due");
+    };
+    // Two solicitations to neighbors, retransmitted just before the Router
+    // Solicitation is due, fill the ring.
+    let to = |hop: u128| send(Address::V6(hop), bytes(packets, &ipv6(local, hop, 8, 0)));
+    request(&mut link, due - 1001, vec![to(PEER6), to(PEER6B)]);
+    run(&mut link, due);
+    assert_eq!(Wake::wake(&link), None);
+    assert_eq!(rs(&downs(&mut link)), 0, "no room yet");
+    run(&mut link, due);
+    sent += rs(&downs(&mut link));
+    assert_eq!(sent, 2, "it waited, and went once there was room");
+    for until in [due + 1000, due + 2000, due + 3000, due + 5000] {
+        run(&mut link, until);
+        sent += rs(&downs(&mut link));
+    }
+    assert_eq!(sent, 3, "MAX_RTR_SOLICITATIONS (RFC 4861 6.3.7, 10)");
+}
+
+#[test]
+fn a_router_advertisement_reads_its_options_as_the_up_ring_has_room() {
+    let packets = pool(64);
+    let mut link = quiet_rings(packets, 3, 8, 4);
+    let mut options = link_option(1, OTHER_MAC);
+    let prefixes: Vec<u128> = (1..=6).map(|i| PREFIX | (i << 64)).collect();
+    for prefix in &prefixes {
+        // Preferred for no time: each formed address is assigned and
+        // deprecated at once (RFC 4862 5.5.3 d), 5.5.4).
+        options.extend_from_slice(&prefix_option(*prefix, 10_000, 0));
+    }
+    options.extend_from_slice(&[5, 1, 0, 0, 0, 0, 0x05, 0x14]);
+    receive(
+        &mut link,
+        3000,
+        vec![router_advertisement(packets, &options, 1800)],
+    );
+    assert!(!Room::<Up<Frame<Heap>>>::room(&link));
+    // A frame offered while the options wait stays with the feeder.
+    let mut input = FromIter(arrivals(packets, 1).into_iter().map(Up));
+    let _ = SM::<Up<Frame<Heap>>>::step(&mut link, Time(3000), &mut input);
+    assert_eq!(input.0.count(), 1);
+    let mut items = Vec::new();
+    loop {
+        let pulled = ups(&mut link);
+        if pulled.is_empty() {
+            break;
+        }
+        items.extend(pulled);
+        run(&mut link, 3000);
+    }
+    let identifier = u128::from(u64::from_be_bytes(interface_identifier(MAC)));
+    let expected: Vec<AddressReport> = prefixes
+        .iter()
+        .flat_map(|p| {
+            [
+                AddressReport::Assigned(p | identifier),
+                AddressReport::Deprecated(p | identifier),
+            ]
+        })
+        .collect();
+    assert_eq!(reports(&items), expected);
+    // RFC 4861 6.3.4: the new link parameters, once, after the options.
+    assert!(matches!(
+        items.last(),
+        Some(packets::ToIp::Parameters(p)) if p.link_mtu == 1300 && p.cur_hop_limit == 32
+    ));
+    assert_eq!(items.len(), 13);
+}
+
+#[test]
+fn an_address_report_waits_for_room_in_the_up_ring() {
+    let packets = pool(64);
+    let config = Config {
+        router_solicitations_max: 1,
+        ..config()
+    };
+    let mut link = link_rings(config, 8, 4, packets);
+    let local = link_local_address(interface_identifier(MAC));
+    // Tentative, so nothing reported yet; IP leaves four packets unpulled.
+    receive(&mut link, 0, arrivals(packets, 4));
+    run(&mut link, 5000);
+    let out = downs(&mut link);
+    assert!(
+        out.iter()
+            .any(|f| nd_fields(f) == (135, 0, solicited_node(local), local)),
+        "the DAD solicitation (RFC 4862 5.4.2)"
+    );
+    // DAD is over, and the assignment's reports have no room.
+    assert_eq!(Wake::wake(&link), None);
+    assert_eq!(ups(&mut link).len(), 4);
+    run(&mut link, 5000);
+    assert_eq!(
+        reports(&ups(&mut link)),
+        vec![AddressReport::Assigned(local)]
+    );
+}
+
+#[test]
+fn a_frame_is_taken_only_when_addressed_to_the_station() {
+    let packets = pool(32);
+    let mut link = quiet(packets);
+    let local = link_local_address(interface_identifier(MAC));
+    let datagram = ipv6(PEER6, local, 8, 1);
+    let to = |dst: [u8; 6]| frame(packets, dst, PEER_MAC, 0x86dd, &datagram);
+    // IEEE 802.3 4.2.4.1.1: the station's individual address, the
+    // broadcast address, and the group addresses it activated: all-nodes
+    // and its address's solicited-node group (RFC 4861 7.2.1; RFC 2464 7).
+    let taken = [
+        MAC,
+        [0xff; 6],
+        multicast_mac(ALL_NODES),
+        multicast_mac(solicited_node(local)),
+    ];
+    // Not another station's address, nor a group it did not activate.
+    let other = [
+        OTHER_MAC,
+        multicast_mac(solicited_node(PEER6B | 0x00ab_cdef)),
+        [0x01, 0x00, 0x5e, 0, 0, 1],
+    ];
+    for dst in taken {
+        receive(&mut link, 3000, vec![to(dst)]);
+        assert_eq!(ups(&mut link).len(), 1, "{dst:x?} is recognized");
+    }
+    for dst in other {
+        receive(&mut link, 3000, vec![to(dst)]);
+        assert!(ups(&mut link).is_empty(), "{dst:x?} is not recognized");
+    }
+}

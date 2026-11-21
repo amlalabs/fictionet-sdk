@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetEngineLink.Groups.rows_Nud
 public import FictionetEngineLink.Groups.table_Timer
-public import FictionetEngineLink.Groups.machine_Ipv6
+public import FictionetEngineLink.Groups.wire_Message
 public import FictionetEngineLink.Groups.table_Table_get_mut
 public import FictionetEngineLink.Groups.table_Key
 public import FictionetEngineLink.Groups.table_Key_Insts_CoreCmpPartialEqKey_eq
@@ -12,7 +12,6 @@ public import FictionetEngineLink.Groups.table_Table_impl_free
 public import FictionetEngineLink.Groups.is_link_local
 public import FictionetEngineLink.Groups.is_multicast
 public import FictionetEngineLink.Groups.table_Table_push_loop
-public import FictionetEngineLink.Groups.wire_Message
 public import FictionetEngineLink.Groups.neighbors_Link_neighbor
 public import FictionetEngineLink.Groups.discovery_Link_prefix
 public import FictionetEngineLink.Groups.neighbors_Link_set_neighbor

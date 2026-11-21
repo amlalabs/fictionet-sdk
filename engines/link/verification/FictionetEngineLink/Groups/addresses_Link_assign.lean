@@ -8,11 +8,11 @@ public import FictionetEngineLink.Groups.rows_Origin
 public import FictionetEngineLink.Groups.rows_Status
 public import FictionetEngineLink.Groups.rows_Nud
 public import FictionetEngineLink.Groups.table_Timer
-public import FictionetEngineLink.Groups.machine_Ipv6
+public import FictionetEngineLink.Groups.wire_Message
 public import FictionetEngineLink.Groups.table_Table_get_mut
 public import FictionetEngineLink.Groups.table_Key_Insts_CoreCmpPartialEqKey_eq
 public import FictionetEngineLink.Groups.discovery_alive
-public import FictionetEngineLink.Groups.machine_Link_reserve
+public import FictionetEngineLink.Groups.memory_push
 public import FictionetEngineLink.Groups.link_local_address_loop
 public import FictionetEngineLink.Groups.table_Table_add
 public import FictionetEngineLink.Groups.table_Table_impl_free
