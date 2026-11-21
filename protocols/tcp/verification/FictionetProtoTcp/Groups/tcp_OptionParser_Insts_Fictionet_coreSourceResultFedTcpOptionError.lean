@@ -26,9 +26,6 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_proto_tcp
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_tcp::tcp::TcpOption>, fictionet_proto_tcp::tcp::Error>> for fictionet_proto_tcp::tcp::OptionParser}]
     Source: 'protocols/tcp/src/tcp.rs' -/

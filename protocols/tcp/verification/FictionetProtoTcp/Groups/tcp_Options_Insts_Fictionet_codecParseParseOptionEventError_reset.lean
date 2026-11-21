@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCodec.Groups.parse_Span
 public import FictionetProtoTcp.Groups.tcp_Error
 public import FictionetProtoTcp.Groups.tcp_TcpOption
-public import FictionetProtoTcp.Groups.tcp_Options_Insts_Fictionet_coreSMU8
+public import FictionetProtoTcp.Groups.tcp_Options_Insts_Fictionet_codecParseBytewise
 public import FictionetProtoTcp.Groups.tcp_Options_Insts_Fictionet_coreSourceResultFedOptionEventError
 public import FictionetProtoTcp.Groups.tcp_Options_Insts_Fictionet_codecParseParseOptionEventError_show
 @[expose] public section
@@ -22,9 +22,6 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
-
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
 
 namespace fictionet_proto_tcp
 /-- [fictionet_proto_tcp::tcp::{impl fictionet_codec::parse::Parse<fictionet_proto_tcp::tcp::OptionEvent, fictionet_proto_tcp::tcp::Error> for fictionet_proto_tcp::tcp::Options}::reset]:
