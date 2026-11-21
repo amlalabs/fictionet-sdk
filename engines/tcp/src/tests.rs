@@ -2309,3 +2309,241 @@ fn a_retransmission_stays_within_cwnd() {
         assert!(s.payload.len() <= 100, "{} octets resent", s.payload.len());
     }
 }
+
+/// RFC 5681 section 3.1 (`TcpProtoSpec.synLost`): "if the SYN or SYN/ACK is
+/// lost, the initial window used by a sender after a correctly transmitted
+/// SYN MUST be one segment"; the peer's SYN arriving twice means our
+/// SYN-ACK was lost, so the passive side starts with one segment.
+#[test]
+fn a_repeated_peer_syn_leaves_one_segment_of_cwnd() {
+    let mut run = Run::<160>::new(plain(), plain(), CLEAN, 7);
+    run.open();
+    let syn = run.a.outputs();
+    let now = run.now;
+    deliver_to(&mut run.b, now, syn.clone());
+    let syn_ack = run.b.outputs();
+    deliver_to(&mut run.b, now + 1, syn);
+    let _ = run.b.outputs();
+    assert!(!run.b.tcp.tcb.syn_retransmitted);
+    deliver_to(&mut run.a, now + 2, syn_ack);
+    run.now = now + 2;
+    assert!(run.until(10, 10, established));
+    assert!(!run.b.tcp.tcb.syn_retransmitted);
+    let c = run.b.tcp.tcb.congestion;
+    assert!(c.cwnd <= c.mss, "cwnd {} with SMSS {}", c.cwnd, c.mss);
+}
+
+/// RFC 7323 section 5.4: text the timestamp clock holds back (one tick
+/// already covers a window cap of sequence space) waits only for the next
+/// tick, so the wake names that tick, one millisecond on, and a step then
+/// sends it.
+#[test]
+fn text_held_for_the_timestamp_clock_wakes_at_the_next_tick() {
+    let config = Config::default();
+    let mut run = Run::<160>::new(config, config, CLEAN, 7);
+    run.open();
+    assert!(run.until(10, 10, established));
+    let _ = run.a.outputs();
+    let now = run.now;
+    let a = &mut run.a.tcp;
+    assert!(a.tcb.timestamps_active);
+    a.tcb.ts_last_sent = a.tcb.timestamp();
+    a.tcb.ts_clock_start = a.tcb.snd_next as i128 - a.tcb.window_cap() as i128;
+    run.a.to_write = data(&mut Rng(3), 100);
+    run.a.write_some(now, 100);
+    assert!(run.a.outputs().is_empty());
+    assert_eq!(run.a.tcp.wake_at(), Some(Time(now + 1)));
+    step_below(&mut run.a.tcp, now + 1, vec![]);
+    let sent = run.a.outputs();
+    assert_eq!(sent.iter().map(|s| s.payload.len()).sum::<usize>(), 100);
+}
+
+/// RFC 6298 section 5 (`TcpProtoSpec.RetransmitTimingOk`): "a segment is
+/// never retransmitted too early, i.e., less than one RTO after the
+/// previous transmission of that segment", the RTO in force then. A later
+/// sample that lowers the RTO does not bring the timer of text already
+/// sent forward.
+#[test]
+fn a_lower_rto_does_not_bring_the_timer_before_the_old_one() {
+    let mut run = Run::<160>::new(plain(), plain(), CLEAN, 7);
+    run.open();
+    assert!(run.until(10, 10, established));
+    let a = &mut run.a.tcp;
+    let config = a.tcb.rtt_config;
+    let fresh = control_estimator(&config);
+    let backed = core::mem::replace(&mut a.tcb.rtt, fresh);
+    a.tcb.rtt = fictionet_core::rtt::Tcp::expire(&config, backed, false);
+    let high = a.tcb.rto();
+    let mss = a.tcb.congestion.mss as usize;
+    run.a.to_write = data(&mut Rng(3), 2 * mss);
+    let now = run.now;
+    run.a.write_some(now, 2 * mss);
+    assert_eq!(run.a.outputs().len(), 2);
+    let a = &mut run.a.tcp;
+    let una = a.tcb.snd_una;
+    a.tcb.rtt = control_estimator(&config);
+    assert!(a.tcb.rto() < high);
+    let ack = ack_to_a(&run, una + mss as u64);
+    step_below(&mut run.a.tcp, now + 10, vec![arrival(ack, false)]);
+    let due = run.a.tcp.tcb.deadline(control::RETRANSMIT).expect("timer");
+    assert!(
+        due >= now + high,
+        "resend due at {due}, sent at {now} with RTO {high}"
+    );
+}
+
+fn control_estimator(config: &fictionet_core::rtt::TcpConfig) -> fictionet_core::rtt::Tcp {
+    fictionet_core::rtt::Tcp::new(config)
+}
+
+/// RFC 9293 sections 3.8.4 and 3.8.6.1 (`TcpProtoSpec.KeepAliveOk`,
+/// `keepAliveForm`): a segment at SND.NXT - 1 without text is a keep-alive,
+/// which goes only with keep-alives on. A closed window with only the FIN
+/// left to send is probed with the FIN itself.
+#[test]
+fn a_zero_window_with_only_the_fin_left_is_probed_with_the_fin() {
+    let mut run = Run::<160>::new(plain(), plain(), CLEAN, 7);
+    run.open();
+    assert!(run.until(10, 10, established));
+    assert!(!run.a.tcp.tcb.keep_alive);
+    let next = run.a.tcp.tcb.snd_next;
+    let mut shut = ack_to_a(&run, next);
+    shut.window = 0;
+    let now = run.now;
+    step_below(&mut run.a.tcp, now, vec![arrival(shut, false)]);
+    assert_eq!(run.a.tcp.snd_wnd(), 0);
+    run.a.command(now, UserCall::Close);
+    assert!(run.a.outputs().iter().all(|s| s.flags & flags::FIN == 0));
+    let mut sent = Vec::new();
+    for step in 1..=10u64 {
+        step_below(&mut run.a.tcp, now + step * 1000, vec![]);
+        sent.extend(run.a.outputs());
+    }
+    let keep_alive = |s: &Segment<Buf>| {
+        s.seq == control::wire(next - 1) && s.payload.is_empty() && s.flags & flags::FIN == 0
+    };
+    assert!(!sent.iter().any(keep_alive));
+    assert!(
+        sent.iter()
+            .any(|s| s.flags & flags::FIN != 0 && s.seq == control::wire(next))
+    );
+}
+
+/// RFC 6298 section 3 and RFC 7323 (`TcpProtoSpec.RttSamplesOk`): an RTT
+/// sample is the time from a transmission of a segment the ACK newly
+/// acknowledges. An ACK of the first segment that echoes the timestamp of
+/// a later one, still outstanding, gives no sample from that later one;
+/// the first segment's own timing gives it.
+#[test]
+fn a_timestamp_sample_needs_the_echoed_segment_acknowledged() {
+    let config = Config {
+        nagle: false,
+        ..Config::default()
+    };
+    let mut run = Run::<160>::new(config, config, CLEAN, 7);
+    run.open();
+    assert!(run.until(10, 10, established));
+    let _ = run.a.outputs();
+    let t0 = run.now;
+    let rtt_config = run.a.tcp.tcb.rtt_config;
+    run.a.tcp.tcb.rtt = control_estimator(&rtt_config);
+    let una = run.a.tcp.tcb.snd_una;
+    run.a.to_write = data(&mut Rng(3), 100);
+    run.a.write_some(t0, 100);
+    let text = |out: Vec<Segment<Buf>>| -> Vec<Segment<Buf>> {
+        out.into_iter().filter(|s| !s.payload.is_empty()).collect()
+    };
+    assert_eq!(text(run.a.outputs()).len(), 1);
+    step_below(&mut run.a.tcp, t0 + 50, vec![]);
+    run.a.to_write = data(&mut Rng(4), 100);
+    run.a.write_some(t0 + 50, 100);
+    let second = text(run.a.outputs());
+    assert_eq!(second.len(), 1);
+    let later_stamp = second[0].options.timestamps.expect("TSopt").value;
+    let recent = run.a.tcp.tcb.ts_recent.expect("TS.Recent").0;
+    let mut ack = ack_to_a(&run, una + 100);
+    ack.options.timestamps = Some(Timestamps {
+        value: recent.wrapping_add(1),
+        echo: later_stamp,
+    });
+    step_below(&mut run.a.tcp, t0 + 100, vec![arrival(ack, false)]);
+    assert_eq!(run.a.tcp.tcb.rtt.smoothed_rtt(), Some(100));
+}
+
+/// RFC 9293 section 3.8.5 (`TcpProtoSpec.SendRules`): URG is set exactly on
+/// the segments that start before SND.UP. Urgent data written in SYN-SENT
+/// puts URG and the pointer on the SYN sent again.
+#[test]
+fn a_syn_sent_again_after_urgent_data_carries_the_pointer() {
+    let mut a = Side::<160>::new(engine(plain(), 1_000_000));
+    a.command(0, a.active_open());
+    let syn = a.outputs();
+    assert_eq!(syn.len(), 1);
+    let iss = syn[0].seq;
+    let bytes: Vec<u8> = vec![1; 10];
+    a.command(
+        0,
+        UserCall::Send {
+            data: Octets::new(Buf(Rc::from(bytes))),
+            urgent: true,
+            push: false,
+        },
+    );
+    let rto = a.tcp.rto();
+    step_below(&mut a.tcp, rto + 1, vec![]);
+    let again: Vec<Segment<Buf>> = a
+        .outputs()
+        .into_iter()
+        .filter(|s| s.flags & flags::SYN != 0)
+        .collect();
+    assert_eq!(again.len(), 1);
+    assert_eq!(again[0].seq, iss);
+    assert!(again[0].flags & flags::URG != 0);
+    assert_eq!(again[0].urgent, 11);
+}
+
+/// RFC 7323 sections 2.2 and 3.2 (`TcpProtoSpec.AgreedOk`): with crossing
+/// SYNs each side sends two SYN segments, and scaling and timestamps are on
+/// when both sides offered them in some handshake SYN. The peer's first SYN
+/// here offers neither; its <SYN,ACK> offers both, so both go on.
+#[test]
+fn a_crossing_syn_ack_can_turn_on_scaling_and_timestamps() {
+    let mut a = Side::<160>::new(engine(Config::default(), 1_000_000));
+    a.command(0, a.active_open());
+    let ours = a.outputs();
+    assert_eq!(ours.len(), 1);
+    let iss = ours[0].seq;
+    let peer = 7_000u32;
+    let syn = Segment {
+        seq: peer,
+        ack: 0,
+        flags: flags::SYN,
+        window: 65535,
+        urgent: 0,
+        options: Options::absent(),
+        payload: Payload::empty(),
+    };
+    step_below(&mut a.tcp, 1, vec![arrival(syn, false)]);
+    assert_eq!(a.tcp.state(), State::SynReceived);
+    assert!(!a.tcp.tcb.scaling & !a.tcp.tcb.timestamps_active);
+    let _ = a.outputs();
+    let mut options = Options::absent();
+    options.window_scale = Some(3);
+    options.timestamps = Some(Timestamps {
+        value: 500,
+        echo: 0,
+    });
+    let syn_ack = Segment {
+        seq: peer,
+        ack: iss.wrapping_add(1),
+        flags: flags::SYN | flags::ACK,
+        window: 65535,
+        urgent: 0,
+        options,
+        payload: Payload::empty(),
+    };
+    step_below(&mut a.tcp, 2, vec![arrival(syn_ack, false)]);
+    assert!(a.tcp.tcb.scaling);
+    assert_eq!(a.tcp.tcb.send_scale, 3);
+    assert!(a.tcp.tcb.timestamps_active);
+}

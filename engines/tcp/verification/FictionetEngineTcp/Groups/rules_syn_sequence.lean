@@ -110,15 +110,17 @@ def rules.TcpConnection.start_syn
   := do
   let t ← rules.syn_state self.tcb passive
   let t1 ← rules.syn_sequence t iss self.tcb.now
-  let w ←
+  let (t2, w) ←
     if passive
-    then ok self.window
+    then ok (t1, self.window)
     else
       do
       let i ← control.RECEIVE_BASE
-      receive.Window.reset coreconvertAsRefRSliceU8Inst
-        coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
-        coreconvertAsMutVSliceU64Inst self.window i
+      let w1 ←
+        receive.Window.reset coreconvertAsRefRSliceU8Inst
+          coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
+          coreconvertAsMutVSliceU64Inst self.window i
+      ok ({ t1 with peer_syns := 0#u64 }, w1)
   let s ←
     send.Scoreboard.clear coreconvertAsRefVSliceU64Inst
       coreconvertAsMutVSliceU64Inst self.peer
@@ -127,11 +129,12 @@ def rules.TcpConnection.start_syn
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
       coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
       coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
-      { self with tcb := t1, window := w, peer := s }
+      { self with tcb := t2, window := w, peer := s }
   let i ← iss + 1#u64
   let sb ←
     send.SendBuffer.rebase coreconvertAsRefRSliceU8Inst
       coreconvertAsMutRSliceU8Inst self1.send_buffer i
+  let i1 ← control.Tcb.rto self1.tcb
   let sr ← send.SentRing.clear self1.sent
   let (_, sr1) ←
     send.SentRing.push_back sr
@@ -141,7 +144,8 @@ def rules.TcpConnection.start_syn
           start := iss,
           syn := true,
           first_sent_at := self.tcb.now,
-          sent_at := self.tcb.now
+          sent_at := self.tcb.now,
+          rto := i1
       }
   let (segment, self2) ←
     rules.TcpConnection.render coreconvertAsRefBSliceU8Inst
@@ -155,7 +159,8 @@ def rules.TcpConnection.start_syn
           start := iss,
           syn := true,
           first_sent_at := self.tcb.now,
-          sent_at := self.tcb.now
+          sent_at := self.tcb.now,
+          rto := i1
       }
   rules.TcpConnection.emit coreconvertAsRefBSliceU8Inst
     coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst

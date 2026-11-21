@@ -82,12 +82,15 @@ def initial_tcb
       timestamps_active := false,
       sack_peer := false,
       sack_reported := false,
+      sack_cover := none,
+      sack_new := false,
       ecn_active := false,
       batch_pending := false,
       peer_fin := false,
       end_sent := false,
       close_queued := false,
       syn_retransmitted := false,
+      peer_syns := 0#u64,
       send_scale := 0#u8,
       receive_scale := 0#u8,
       iss := 0#u64,
@@ -263,6 +266,7 @@ def TcpConnection.new
             },
           batch_reserve := config.batch_reserve,
           owed := false,
+          tick_at := none,
           spent_cached
         })
   else ok none

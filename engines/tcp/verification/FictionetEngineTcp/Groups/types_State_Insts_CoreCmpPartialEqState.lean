@@ -26,18 +26,11 @@ namespace fictionet_engine_tcp
 /-- Trait implementation: [fictionet_engine_tcp::types::{impl core::cmp::PartialEq<fictionet_engine_tcp::types::State> for fictionet_engine_tcp::types::State}]
     Source: 'engines/tcp/src/types.rs' -/
 @[reducible]
-def types.State.Insts.CoreCmpPartialEqState : core.cmp.PartialEq types.State
-  types.State := {
+impl_def types.State.Insts.CoreCmpPartialEqState : core.cmp.PartialEq
+  types.State types.State := {
   eq := types.State.Insts.CoreCmpPartialEqState.eq
-}
-
-/-- Trait implementation: [fictionet_engine_tcp::types::{impl core::cmp::Eq for fictionet_engine_tcp::types::State}]
-    Source: 'engines/tcp/src/types.rs' -/
-@[reducible]
-impl_def types.State.Insts.CoreCmpEq : core.cmp.Eq types.State := {
-  partialEqInst := types.State.Insts.CoreCmpPartialEqState
-  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
-    types.State.Insts.CoreCmpEq
+  ne := core.cmp.PartialEq.ne.trait_default
+    types.State.Insts.CoreCmpPartialEqState
 }
 
 end fictionet_engine_tcp

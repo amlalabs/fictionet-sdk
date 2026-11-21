@@ -19,8 +19,9 @@ use crate::control::{
 use crate::receive::Window;
 use crate::send::Sent;
 use crate::types::{
-    Arrival, CallError, FromIp, IcmpError, MAX_MTUS, Options, Payload, Report, Route, SackBlock,
-    Segment, SendMore, Services, State, Threshold, Timestamps, ToIp, ToUser, UserCall, flags,
+    Arrival, CallError, FromIp, IcmpError, MAX_MTUS, MAX_SACK, Options, Payload, Report, Route,
+    SackBlock, Segment, SendMore, Services, State, Threshold, Timestamps, ToIp, ToUser, UserCall,
+    flags,
 };
 
 /// One effect of a step (`TcpSpec.Effect`), before it is queued.
@@ -391,7 +392,9 @@ impl<
         } else {
             t.advertised()
         };
-        let urgent = if s.syn { None } else { t.urgent_field(s.start) };
+        // RFC 9293 section 3.8.5: a SYN sent again after urgent data was
+        // written carries the urgent pointer too (`TcpProtoSpec.SendRules`).
+        let urgent = t.urgent_field(s.start);
         let mut options = Options::absent();
         if s.syn {
             options.mss = Some(t.local_mss as u16);
@@ -482,6 +485,7 @@ impl<
         t.state = state;
         t.source_wait = false;
         t.close_queued = false;
+        t.peer_syns = 0;
         t.fin_seq = None;
         t.peer_fin = false;
         t.end_sent = false;
@@ -509,6 +513,7 @@ impl<
         t.sack_history_len = 0;
         t.sack_peer = false;
         t.sack_reported = false;
+        t.sack_cover = None;
         t.echo_ce = false;
         t.cwr_pending = false;
         t.ecn_active = false;
@@ -539,6 +544,7 @@ impl<
     fn return_to_listen(&mut self) {
         let t = &mut self.tcb;
         t.state = State::Listen;
+        t.peer_syns = 0;
         t.held_fin = None;
         t.keep_probes = 0;
         t.fin_seq = None;
@@ -561,6 +567,7 @@ impl<
         t.sack_history_len = 0;
         t.sack_peer = false;
         t.sack_reported = false;
+        t.sack_cover = None;
         t.echo_ce = false;
         t.cwr_pending = false;
         t.ecn_active = false;
@@ -596,6 +603,7 @@ impl<
         syn_sequence(&mut self.tcb, iss, now);
         if !passive {
             self.window.reset(RECEIVE_BASE);
+            self.tcb.peer_syns = 0;
         }
         self.peer.clear();
         self.own_pinned();
@@ -605,6 +613,7 @@ impl<
             syn: true,
             first_sent_at: now,
             sent_at: now,
+            rto: self.tcb.rto(),
             ..Sent::EMPTY
         };
         self.sent.clear();
@@ -1042,7 +1051,7 @@ impl<
         match p.options.timestamps {
             None => self.take_sample(ack),
             Some(ts) => {
-                if self.sent.echoed(ts.echo, self.tcb.now) {
+                if self.sent.echoed(ts.echo, self.tcb.now, ack) {
                     let now = self.tcb.timestamp() as u64;
                     let sample = (now + CYCLE - ts.echo as u64) & 0xffff_ffff;
                     self.sample_rtt(sample);
@@ -1096,13 +1105,14 @@ impl<
         let advanced = (una < ack) & (ack <= next);
         let (blocks, count, fresh) = self.sack_blocks(p, una, next);
         // RFC 5681 section 3.2 step 1: a sender using SACK sends new data on
-        // a duplicate ACK only with new SACK information. A peer without
-        // SACK-permitted may still report blocks (RFC 2018 section 4: our
-        // SYN offers it whenever SACK is enabled); it is treated as a peer
-        // without SACK only while it has sent no SACK option, this one
-        // included.
-        let reported = self.tcb.sack_reported | (p.options.sack_len != 0);
-        let allow_limited = !self.tcb.sack_enabled | fresh | (!self.tcb.sack_peer & !reported);
+        // a duplicate ACK only with new SACK information
+        // (`TcpProtoSpec.CwndBoundOk`). A peer that has sent a SACK option
+        // on this connection, this segment's included (`note_sack`), uses
+        // SACK; so does one that agreed to it. New information is a block
+        // within no block the peer sent before (`sack_new`) that covers
+        // octets of the flight not yet covered (`fresh`).
+        let new_information = self.tcb.sack_new & fresh;
+        let allow_limited = new_information | (!self.tcb.sack_reported & !self.tcb.sack_peer);
         let duplicate = self.is_duplicate_ack(p, ack);
         let c = if advanced {
             new_ack(
@@ -1132,7 +1142,40 @@ impl<
             self.take_ack(p, una, ack);
         }
         self.tcb.congestion = c;
-        self.tcb.sack_reported = reported;
+    }
+
+    /// RFC 2018 and RFC 5681 section 3.2 step 1, for every arriving
+    /// segment: whether its SACK blocks hold new information against every
+    /// block the peer sent before (`TcpProtoSpec.newSackInfo`), then those
+    /// blocks are added to `sack_cover`. Once the peer uses SACK, limited
+    /// transmit is allowed only by the latest segment that arrived, so the
+    /// allowance an earlier duplicate ACK granted ends here.
+    fn note_sack(&mut self, p: &Segment<B>) {
+        let mut cover = self.tcb.sack_cover;
+        let mut new_information = false;
+        let mut i = 0usize;
+        while (i < p.options.sack_len as usize) & (i < MAX_SACK) {
+            let b = p.options.sack[i];
+            let length = ((b.right as u64) + CYCLE - (b.left as u64)) & 0xffff_ffff;
+            if !sack_within(cover, b.left, length) {
+                new_information = true;
+            }
+            i += 1;
+        }
+        let mut j = 0usize;
+        while (j < p.options.sack_len as usize) & (j < MAX_SACK) {
+            let b = p.options.sack[j];
+            let length = ((b.right as u64) + CYCLE - (b.left as u64)) & 0xffff_ffff;
+            cover = sack_extend(cover, b.left, length);
+            j += 1;
+        }
+        let t = &mut self.tcb;
+        t.sack_cover = cover;
+        t.sack_new = new_information;
+        t.sack_reported |= p.options.sack_len != 0;
+        if t.sack_reported {
+            t.congestion.limited_allowance = 0;
+        }
     }
 
     /// RFC 2018: the SACK blocks of `p` inside the flight [una, next), how
@@ -1309,14 +1352,21 @@ impl<
 
     /// RFC 6298 rule 5.7 and RFC 5681 section 3.1
     /// (`TcpSpec.finishHandshake`).
+    /// "if the SYN or SYN/ACK is lost, the initial window ... MUST be one
+    /// segment": this side sent its SYN more than once, or the peer's SYN
+    /// arrived more than once (`TcpProtoSpec.synLost`).
     fn finish_handshake(&mut self) {
+        let lost = self.tcb.syn_retransmitted | (2 <= self.tcb.peer_syns);
         if self.tcb.syn_retransmitted {
             let t = &mut self.tcb;
             let old = core::mem::replace(&mut t.rtt, Estimator::new(&t.rtt_config));
             t.rtt = Estimator::begin_data(old);
-            t.congestion.cwnd = pick(self.choice.one_segment, 1, t.congestion.mss);
             // Rule 5.7 applies once, when data transmission begins.
             t.syn_retransmitted = false;
+        }
+        if lost {
+            let t = &mut self.tcb;
+            t.congestion.cwnd = pick(self.choice.one_segment, 1, t.congestion.mss);
         }
     }
 
@@ -1487,6 +1537,7 @@ impl<
         }
         let passive_syn_received = self.syn_awaited() & t.passive;
         if syn & !passive_syn_received {
+            self.crossing_syn_ack(p);
             self.challenge();
             return false;
         }
@@ -1535,6 +1586,50 @@ impl<
             self.receive_accepted(&trimmed)
         } else {
             self.receive_accepted(p)
+        }
+    }
+
+    /// RFC 7323 sections 2.2 and 3.2 with crossing SYNs (`TcpProtoSpec.AgreedOk`,
+    /// `crossingSynAck`): in a simultaneous open, the peer's <SYN,ACK>
+    /// that repeats its ISN and acknowledges our SYN, before our SYN is
+    /// otherwise acknowledged, is one of its handshake SYNs even though it
+    /// is answered with an ACK. Window scaling is on once both sides offered
+    /// it in some handshake SYN, and timestamps once both sent TSopt, so an
+    /// option the peer's first SYN left out and this one carries turns it on
+    /// (our initial SYN offered both whenever they are enabled here). PAWS
+    /// and the missing-TSopt check ran before this.
+    fn crossing_syn_ack(&mut self, p: &Segment<B>) {
+        let crossing = self.syn_awaited() & !self.tcb.passive & has(p.flags, flags::ACK);
+        if !crossing {
+            return;
+        }
+        let repeats = match &self.retained_syn {
+            Some(syn) => syn.seq == p.seq,
+            None => false,
+        };
+        if !repeats | (p.ack != wire(self.tcb.iss + 1)) {
+            return;
+        }
+        let t = &mut self.tcb;
+        if !t.scaling & t.scale_enabled {
+            if let Some(shift) = p.options.window_scale {
+                t.scaling = true;
+                t.send_scale = if shift < 14 { shift } else { 14 };
+                t.receive_scale = if t.offered_scale < 14 {
+                    t.offered_scale
+                } else {
+                    14
+                };
+            }
+        }
+        if !t.timestamps_active & t.timestamps_enabled {
+            if let Some(ts) = p.options.timestamps {
+                t.timestamps_active = true;
+                t.ts_recent = Some((ts.value, t.now));
+                t.last_peer_timestamp = Some(ts.value);
+                let mtu = t.path_mtu;
+                self.update_path(mtu);
+            }
         }
     }
 
@@ -1746,11 +1841,8 @@ impl<
                 return false;
             }
         }
-        if t.timestamps_active & (t.timestamp() == t.ts_last_sent) {
-            let cap = max64(1, t.window_cap());
-            if (t.snd_next + count) as i128 - t.ts_clock_start > cap as i128 {
-                return false;
-            }
+        if self.tick_holds(count) {
+            return false;
         }
         let right = t.usable_right();
         if t.snd_next + count > right {
@@ -1776,6 +1868,18 @@ impl<
         }
     }
 
+    /// RFC 7323 section 5.4: `count` more octets at the timestamp clock's
+    /// current tick would take the sequence space one tick covers past the
+    /// window cap, so they wait for the next tick.
+    pub(crate) fn tick_holds(&self, count: u64) -> bool {
+        let t = &self.tcb;
+        if !(t.timestamps_active & (t.timestamp() == t.ts_last_sent)) {
+            return false;
+        }
+        let cap = max64(1, t.window_cap());
+        (t.snd_next + count) as i128 - t.ts_clock_start > cap as i128
+    }
+
     /// Whether the retransmission queue has a place for one more entry
     /// (`t.outstanding.length < t.sentCapacity`).
     pub(crate) fn sent_spare(&self) -> bool {
@@ -1784,6 +1888,13 @@ impl<
 
     /// RFC 9293 section 3.10.4 (`TcpSpec.finReady`).
     pub(crate) fn fin_ready(&self) -> bool {
+        let t = &self.tcb;
+        self.fin_queued() & (t.snd_next < t.snd_una + t.snd_window)
+    }
+
+    /// `fin_ready` but for the send window: the FIN is all that is left to
+    /// send.
+    fn fin_queued(&self) -> bool {
         let t = &self.tcb;
         // With no close queued nothing else is read.
         if !t.close_queued {
@@ -1798,12 +1909,7 @@ impl<
             | State::Closing => true,
             _ => false,
         };
-        t.close_queued
-            & (self.unsent == 0)
-            & t.fin_seq.is_none()
-            & (t.snd_next < t.snd_una + t.snd_window)
-            & state_ok
-            & self.sent_spare()
+        t.close_queued & (self.unsent == 0) & t.fin_seq.is_none() & state_ok & self.sent_spare()
     }
 
     /// RFC 9293 sections 3.6 and 3.10.4 (`TcpSpec.sendFin`).
@@ -1811,6 +1917,11 @@ impl<
         if !self.fin_ready() {
             return;
         }
+        self.put_fin();
+    }
+
+    /// The FIN at SND.NXT, queued for retransmission and sent.
+    fn put_fin(&mut self) {
         let now = self.tcb.now;
         let start = self.tcb.snd_next;
         let s = Sent {
@@ -1818,6 +1929,7 @@ impl<
             fin: true,
             first_sent_at: now,
             sent_at: now,
+            rto: self.tcb.rto(),
             ..Sent::EMPTY
         };
         let t = &mut self.tcb;
@@ -1854,6 +1966,7 @@ impl<
             psh: count == self.unsent,
             first_sent_at: now,
             sent_at: now,
+            rto: self.tcb.rto(),
             ..Sent::EMPTY
         };
         let t = &mut self.tcb;
@@ -1924,6 +2037,7 @@ impl<
         }
         resent.transmissions = s.transmissions + 1;
         resent.sent_at = now;
+        resent.rto = self.tcb.rto();
         let _ = self.sent.push_front(resent);
         let part_end = part.end();
         self.tcb.timing = match self.tcb.timing {
@@ -1951,17 +2065,16 @@ impl<
             let interval = later(t.probe_interval, t.probe_interval);
             t.set_deadline(PROBE, Some(later(now, interval)));
             t.probe_interval = interval;
-            let probe = message(
-                // SEG.SEQ = SND.NXT - 1 modulo 2^32 (RFC 9293 3.8.4, 3.8.6.1).
-                wire(t.snd_next.wrapping_sub(1)),
-                Some(wire(t.rcv_next)),
-                0,
-                None,
-                t.advertised(),
-                Options::absent(),
-                Payload::empty(),
-            );
-            self.emit(probe);
+            // A segment at SND.NXT - 1 with no text is a keep-alive
+            // (`TcpProtoSpec.keepAliveForm`), allowed only with keep-alives
+            // on and the connection idle (`KeepAliveOk`); a probe carries an
+            // octet of the stream (`isProbe`). With no text to send, the
+            // FIN that waits for the window goes as the probe: no rule
+            // keeps a FIN inside the window, and the peer answers it with
+            // an ACK that carries its window.
+            if self.fin_queued() {
+                self.put_fin();
+            }
             return;
         }
         let start = self.tcb.snd_next;
@@ -1971,6 +2084,7 @@ impl<
             psh: self.unsent <= 1,
             first_sent_at: now,
             sent_at: now,
+            rto: self.tcb.rto(),
             probe: true,
             ..Sent::EMPTY
         };
@@ -2588,6 +2702,7 @@ impl<
         if self.tcb.state == State::Closed {
             self.tcb.state = State::Listen;
             self.tcb.passive = true;
+            self.tcb.peer_syns = 0;
             if let Some(address) = local_address {
                 self.tcb.local_address = Some(address);
             }
@@ -2868,8 +2983,21 @@ impl<
         }
     }
 
-    /// `stepCore`'s `.segment`.
+    /// `stepCore`'s `.segment`, counting the peer's SYNs (`peer_syns`):
+    /// every arriving segment with SYN, whatever is done with it, as
+    /// `TcpProtoSpec.synLost` counts every one received. A SYN that reopens
+    /// a TIME-WAIT connection is the first of the new incarnation.
     fn segment(&mut self, arrival: &Arrival<B>) -> bool {
+        let syn = has(arrival.segment.flags, flags::SYN);
+        self.note_sack(&arrival.segment);
+        let refresh = self.take_segment(arrival);
+        if syn & (self.tcb.state != State::Closed) & (self.tcb.peer_syns < 2) {
+            self.tcb.peer_syns += 1;
+        }
+        refresh
+    }
+
+    fn take_segment(&mut self, arrival: &Arrival<B>) -> bool {
         let more = arrival.more;
         if self.quiet() {
             return false;
@@ -3012,11 +3140,10 @@ impl<
             // `new_data` scans the queue: read only when ECN is active.
             (self.tcb.ecn_active & self.tcb.cwr_pending) && self.new_data(before, p)
         };
-        let up = if syn | rst {
-            None
-        } else {
-            self.tcb.urgent_at(p.seq)
-        };
+        // RFC 9293 section 3.8.5 (`TcpProtoSpec.SendRules`): every segment
+        // but a reset that starts before SND.UP carries URG and the
+        // pointer, a SYN sent again after urgent data was written included.
+        let up = if rst { None } else { self.tcb.urgent_at(p.seq) };
         p.flags &= !(flags::ECE | flags::CWR | flags::URG);
         if ece {
             p.flags |= flags::ECE;
@@ -3382,7 +3509,7 @@ impl<
             }
         };
         let floor = match self.sent.front() {
-            Some(s) => later(s.sent_at, rto),
+            Some(s) => later(s.sent_at, max64(s.rto, rto)),
             None => later(now, rto),
         };
         max64(floor, recommended)
@@ -3550,6 +3677,48 @@ pub fn ack_action(
     AckAction::Process
 }
 
+/// `TcpProtoSpec.SackBlock.within`: the block from wire position `left`,
+/// `length` octets long, lies within `cover`, which holds every block with
+/// a length of `CYCLE`; nothing lies within no cover.
+pub fn sack_within(cover: Option<(u32, u64)>, left: u32, length: u64) -> bool {
+    match cover {
+        None => false,
+        Some((start, size)) => {
+            if size >= CYCLE {
+                return true;
+            }
+            let offset = ((left as u64) + CYCLE - (start as u64)) & 0xffff_ffff;
+            offset + length <= size
+        }
+    }
+}
+
+/// The smaller of the two modular blocks, from `cover`'s left edge or from
+/// the block's, that hold both `cover` and the block from `left`, `length`
+/// octets long; one of half a cycle or more becomes one that holds every
+/// block.
+pub fn sack_extend(cover: Option<(u32, u64)>, left: u32, length: u64) -> Option<(u32, u64)> {
+    let (start, size) = match cover {
+        None => (left, length),
+        Some((start, size)) => {
+            let after = ((left as u64) + CYCLE - (start as u64)) & 0xffff_ffff;
+            let from_cover = max64(size, after + length);
+            let before = ((start as u64) + CYCLE - (left as u64)) & 0xffff_ffff;
+            let from_block = max64(length, before + size);
+            if from_cover <= from_block {
+                (start, from_cover)
+            } else {
+                (left, from_block)
+            }
+        }
+    };
+    if size >= HALF {
+        Some((start, CYCLE))
+    } else {
+        Some((start, size))
+    }
+}
+
 /// Adds `block` to the first `len` of `out` unless it is there or `out`
 /// holds `count`. Returns the new length.
 fn add_block(out: &mut [(u64, u64); 4], len: usize, count: usize, block: (u64, u64)) -> usize {
@@ -3659,6 +3828,7 @@ fn syn_state(t: &mut Tcb, passive: bool) {
     t.cwr_pending = false;
     t.sack_peer &= passive;
     t.sack_reported = false;
+    t.sack_cover = None;
     t.sack_history_len = 0;
     t.sack_trigger = None;
 }

@@ -34,9 +34,11 @@ def types.CallError.Insts.CoreCmpPartialEqCallError.eq
 /-- Trait implementation: [fictionet_engine_tcp::types::{impl core::cmp::PartialEq<fictionet_engine_tcp::types::CallError> for fictionet_engine_tcp::types::CallError}]
     Source: 'engines/tcp/src/types.rs' -/
 @[reducible]
-def types.CallError.Insts.CoreCmpPartialEqCallError : core.cmp.PartialEq
+impl_def types.CallError.Insts.CoreCmpPartialEqCallError : core.cmp.PartialEq
   types.CallError types.CallError := {
   eq := types.CallError.Insts.CoreCmpPartialEqCallError.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    types.CallError.Insts.CoreCmpPartialEqCallError
 }
 
 /-- Trait implementation: [fictionet_engine_tcp::types::{impl core::cmp::Eq for fictionet_engine_tcp::types::CallError}]

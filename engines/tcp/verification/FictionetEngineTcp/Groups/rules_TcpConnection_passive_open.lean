@@ -56,7 +56,13 @@ def rules.TcpConnection.passive_open
           self
             with
             tcb :=
-              { self.tcb with state := types.State.Listen, passive := true }
+              {
+                self.tcb
+                  with
+                  state := types.State.Listen,
+                  passive := true,
+                  peer_syns := 0#u64
+              }
         })
     | some _ =>
       ok (false,
@@ -67,7 +73,10 @@ def rules.TcpConnection.passive_open
               {
                 self.tcb
                   with
-                  state := types.State.Listen, passive := true, local_address
+                  state := types.State.Listen,
+                  passive := true,
+                  peer_syns := 0#u64,
+                  local_address
               }
         })
   else

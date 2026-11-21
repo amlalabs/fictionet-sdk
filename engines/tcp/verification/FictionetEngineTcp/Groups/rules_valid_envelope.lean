@@ -48,9 +48,9 @@ def rules.valid_envelope
   ok ((¬ (syn && a.broadcast_destination)) && (¬ (syn && (¬
     a.source_valid))))
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::segment]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::take_segment]:
     Source: 'engines/tcp/src/rules.rs' -/
-def rules.TcpConnection.segment
+def rules.TcpConnection.take_segment
   {B : Type _} {S : Type _} {R : Type _} {V : Type _} {SENT : Std.Usize} {IPQ :
   Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))

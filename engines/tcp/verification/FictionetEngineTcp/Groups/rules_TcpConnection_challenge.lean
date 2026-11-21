@@ -31,6 +31,7 @@ public import FictionetEngineTcp.Groups.types_Options_Insts_CoreCloneClone_clone
 public import FictionetEngineTcp.Groups.rules_syn_mss
 public import FictionetEngineTcp.Groups.rules_reset_reply
 public import FictionetEngineTcp.Groups.rules_TcpConnection_peer_is_new
+public import FictionetEngineTcp.Groups.rules_TcpConnection_crossing_syn_ack
 public import FictionetEngineTcp.Groups.rules_TcpConnection_return_to_listen
 public import FictionetEngineTcp.Groups.rules_TcpConnection_acceptable
 public import FictionetEngineTcp.Groups.rules_TcpConnection_acknowledge
@@ -185,11 +186,17 @@ def rules.TcpConnection.receive_synchronized
         if syn && (¬ (b2 && self.tcb.passive))
         then
           let self1 ←
-            rules.TcpConnection.challenge coreconvertAsRefBSliceU8Inst
+            rules.TcpConnection.crossing_syn_ack coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
               coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
               coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
-          ok (false, self1)
+              p
+          let self2 ←
+            rules.TcpConnection.challenge coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+              coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+              coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self1
+          ok (false, self2)
         else
           let b3 ←
             types.State.Insts.CoreCmpPartialEqState.eq self.tcb.state

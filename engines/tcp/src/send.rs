@@ -237,6 +237,10 @@ pub struct Sent {
     pub psh: bool,
     pub first_sent_at: u64,
     pub sent_at: u64,
+    /// The RTO in force at the last transmission: the entry is never resent
+    /// by the timer before `sent_at` plus it (RFC 6298 section 5,
+    /// `TcpProtoSpec.RetransmitTimingOk`), whatever later samples do.
+    pub rto: u64,
     pub transmissions: u64,
     pub timeout_sent: bool,
     pub probe: bool,
@@ -252,6 +256,7 @@ impl Sent {
         psh: false,
         first_sent_at: 0,
         sent_at: 0,
+        rto: 0,
         transmissions: 1,
         timeout_sent: false,
         probe: false,
@@ -563,14 +568,18 @@ impl<const SENT: usize> SentRing<SENT> {
         }
     }
 
-    /// Whether some entry's timestamp is `echo`, recorded before `now`
-    /// (`TcpSpec.takeTimestampSample`'s search of `tsHistory`).
-    pub fn echoed(&self, echo: u32, now: u64) -> bool {
+    /// Whether some entry that `ack` newly acknowledges (it starts below
+    /// `ack`; every entry here is at or past SND.UNA) has the timestamp
+    /// `echo`, recorded before `now` (`TcpSpec.takeTimestampSample`'s search
+    /// of `tsHistory`). RFC 6298 section 3 with RFC 7323
+    /// (`TcpProtoSpec.RttSamplesOk`): the sample is the time from a
+    /// transmission of a newly acknowledged segment.
+    pub fn echoed(&self, echo: u32, now: u64, ack: u64) -> bool {
         let mut j = 0;
         while j < self.len {
             let entry = self.entries[self.slot(j)];
             if let Some((value, at)) = entry.ts {
-                if (value == echo) & (at < now) {
+                if (value == echo) & (at < now) & (entry.start < ack) {
                     return true;
                 }
             }

@@ -76,9 +76,11 @@ def host.OpenError.Insts.CoreCmpPartialEqOpenError.eq
 /-- Trait implementation: [fictionet_engine_tcp::host::{impl core::cmp::PartialEq<fictionet_engine_tcp::host::OpenError> for fictionet_engine_tcp::host::OpenError}]
     Source: 'engines/tcp/src/host/mod.rs' -/
 @[reducible]
-def host.OpenError.Insts.CoreCmpPartialEqOpenError : core.cmp.PartialEq
+impl_def host.OpenError.Insts.CoreCmpPartialEqOpenError : core.cmp.PartialEq
   host.OpenError host.OpenError := {
   eq := host.OpenError.Insts.CoreCmpPartialEqOpenError.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    host.OpenError.Insts.CoreCmpPartialEqOpenError
 }
 
 /-- Trait implementation: [fictionet_engine_tcp::host::{impl core::cmp::Eq for fictionet_engine_tcp::host::OpenError}]
