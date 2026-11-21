@@ -4,12 +4,14 @@
 
 use fictionet_core::pool::{Id, Pool};
 
+use crate::Link;
 use crate::{Endpoint, Event, Held, Hold, QUEUE, Record, Sockets};
 
-impl<R, H, E, P, F, B, D, M, I> Sockets<R, H, E, P, F, B, D, M, I>
+impl<R, H, L, E, P, F, B, D, M, I> Sockets<R, H, L, E, P, F, B, D, M, I>
 where
     R: Pool<Record<E, P>, Handle = Id>,
     H: Pool<Held<B>, Handle = Id>,
+    L: AsRef<[Link]> + AsMut<[Link]>,
     E: Endpoint + Copy,
     P: Copy,
 {
