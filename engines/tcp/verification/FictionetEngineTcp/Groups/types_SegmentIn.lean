@@ -8,6 +8,7 @@ public import FictionetEngineTcp.Groups.types_Payload
 public import FictionetEngineTcp.Groups.types_Route
 public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.host_rows_Socket
+public import FictionetEngineTcp.Groups.types_Mptcp
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -36,6 +37,7 @@ structure types.SegmentIn (B : Type _) where
   destination_port : Std.U16
   arrival : fictionet_interface_datagrams.Arrival (types.Segment B) types.Route
   ip_options : types.Payload B
+  mptcp : types.Mptcp
 
 /-- [fictionet_engine_tcp::host::pair_of]:
     Source: 'engines/tcp/src/host/mod.rs'

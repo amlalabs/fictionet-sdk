@@ -4,13 +4,15 @@ public import Aeneas
 public import FictionetCore.Groups.byte_stream_octets_Short_impl_len
 public import FictionetCore.Groups.endpoints_Ip
 public import FictionetCore.Groups.pool_Pool
+public import FictionetInterfaceStreams.Groups.Call
+public import FictionetInterfaceStreams.Groups.Command
 public import FictionetEngineTcp.Groups.host_index_Bucket
 public import FictionetEngineTcp.Groups.host_rows_Links
-public import FictionetEngineTcp.Groups.types_Dscp
-public import FictionetEngineTcp.Groups.types_Report
-public import FictionetEngineTcp.Groups.host_Command
+public import FictionetEngineTcp.Groups.host_upper_Status
+public import FictionetEngineTcp.Groups.types_Mptcp_is_empty
+public import FictionetEngineTcp.Groups.host_upper_KeepAlive
 public import FictionetEngineTcp.Groups.host_rows_Line
-public import FictionetEngineTcp.Groups.host_record_call
+public import FictionetEngineTcp.Groups.host_upper_OpenOptions
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -45,7 +47,8 @@ def host.Tcp.waits
   core.convert.AsRef X (Slice (host.index.Bucket H)))
   (coreconvertAsMutXSliceBucketInst : core.convert.AsMut X (Slice
   (host.index.Bucket H))) (self : host.Tcp P R X H C B F Clause3_Settings)
-  (slot : H) (call : types.UserCall B F) :
+  (slot : H) (call : fictionet_interface_streams.Call B host.upper.SendParams)
+  :
   Result Bool
   := do
   let o ← fictionet_corepoolPoolRRowHInst.get self.rows slot
@@ -57,28 +60,19 @@ def host.Tcp.waits
     else
       let write ←
         match call with
-        | types.UserCall.OpenActive _ _ _ _ _ => ok false
-        | types.UserCall.OpenPassive _ _ _ => ok false
-        | types.UserCall.Send data _ _ =>
+        | fictionet_interface_streams.Call.Send data params =>
           do
           let i ←
             fictionet_core.byte_stream.octets.Octets.len
               coreconvertAsRefBSliceU8Inst data
           let i1 ← lift (UScalar.cast .U64 i)
-          ConnectionInst.write_waits row.engine i1
-        | types.UserCall.Receive _ => ok false
-        | types.UserCall.Close => ok false
-        | types.UserCall.Abort => ok false
-        | types.UserCall.SetNagle _ => ok false
-        | types.UserCall.SetR2 _ => ok false
-        | types.UserCall.SetR2Syn _ => ok false
-        | types.UserCall.SetUserTimeout _ => ok false
-        | types.UserCall.SetKeepAlive _ _ => ok false
-        | types.UserCall.SetReports _ => ok false
-        | types.UserCall.SetDiffserv _ => ok false
-        | types.UserCall.SetTtl _ => ok false
-        | types.UserCall.Status => ok false
-        | types.UserCall.UrgentQuery => ok false
+          let b ← ConnectionInst.write_waits row.engine i1
+          let b1 ← types.Mptcp.is_empty params.mptcp
+          let b2 ← types.Mptcp.is_empty row.mptcp_down
+          ok (b || ((¬ b1) && (¬ b2)))
+        | fictionet_interface_streams.Call.Receive _ => ok false
+        | fictionet_interface_streams.Call.Close => ok false
+        | fictionet_interface_streams.Call.Abort => ok false
       let b ←
         ConnectionInst.fictionet_coreRoomSelfDownUserCallInst.room row.engine
       ok (write || (¬ b))
@@ -97,24 +91,19 @@ def host.Tcp.command_waits
   core.convert.AsRef X (Slice (host.index.Bucket H)))
   (coreconvertAsMutXSliceBucketInst : core.convert.AsMut X (Slice
   (host.index.Bucket H))) (self : host.Tcp P R X H C B F Clause3_Settings)
-  (command : host.Command H B F) :
+  (command : fictionet_interface_streams.Command H host.upper.Endpoint F B
+  host.upper.SendParams) :
   Result Bool
   := do
   match command with
-  | host.Command.Listen _ _ _ => ok false
-  | host.Command.Open _ _ _ _ _ => ok false
-  | host.Command.Call slot call =>
-    let b ← host.record_call call
-    let b1 ←
-      host.Tcp.waits fictionet_coreendpointsIpInst
-        fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
-        coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-        corecloneCloneInst coreconvertAsRefXSliceBucketInst
-        coreconvertAsMutXSliceBucketInst self slot call
-    ok (b && b1)
-  | host.Command.SourceAddress _ _ => ok false
-  | host.Command.MaxSizes _ _ _ => ok false
-  | host.Command.Advise _ => ok false
-  | host.Command.Recover => ok false
+  | fictionet_interface_streams.Command.Open _ _ _ => ok false
+  | fictionet_interface_streams.Command.Listen _ _ _ => ok false
+  | fictionet_interface_streams.Command.Stream slot call =>
+    host.Tcp.waits fictionet_coreendpointsIpInst
+      fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
+      coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+      corecloneCloneInst coreconvertAsRefXSliceBucketInst
+      coreconvertAsMutXSliceBucketInst self slot call
+  | fictionet_interface_streams.Command.Status _ => ok false
 
 end fictionet_engine_tcp
