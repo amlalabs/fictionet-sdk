@@ -10,7 +10,7 @@ public import FictionetEngineTcp.Groups.host_rows_Key
 public import FictionetEngineTcp.Groups.host_index_Index_bucket
 public import FictionetEngineTcp.Groups.host_index_Index_set_head
 public import FictionetEngineTcp.Groups.host_rows_Links
-public import FictionetEngineTcp.Groups.host_rows_Links_none
+public import FictionetEngineTcp.Groups.host_rows_Links_unlinked
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -99,7 +99,7 @@ def host.index.Index.unlink
   | some row =>
     if row.indexed
     then
-      let l ← host.rows.Links.none H
+      let l ← host.rows.Links.unlinked H
       let (self1, rows1, o1) ←
         match row.chain.prev with
         | none =>

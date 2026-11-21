@@ -8,7 +8,7 @@ public import FictionetEngineTcp.Groups.host_index_Bucket
 public import FictionetEngineTcp.Groups.host_rows_Key
 public import FictionetEngineTcp.Groups.host_rows_Links
 public import FictionetEngineTcp.Groups.host_index_Index_link_path
-public import FictionetEngineTcp.Groups.host_rows_Links_none
+public import FictionetEngineTcp.Groups.host_rows_Links_unlinked
 public import FictionetEngineTcp.Groups.types_Error
 public import FictionetEngineTcp.Groups.host_rows_Line
 public import FictionetEngineTcp.Groups.host_rows_All_link
@@ -40,7 +40,7 @@ def host.rows.Row.new
   (origin : Option host.rows.Listening) :
   Result (host.rows.Row C H)
   := do
-  let l ← host.rows.Links.none H
+  let l ← host.rows.Links.unlinked H
   ok
     {
       engine,

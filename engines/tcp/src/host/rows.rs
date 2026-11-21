@@ -155,7 +155,7 @@ impl<H: Copy> Copy for Links<H> {}
 impl<H> Links<H> {
     /// In no list.
     #[must_use]
-    pub const fn none() -> Self {
+    pub const fn unlinked() -> Self {
         Self {
             prev: None,
             next: None,
@@ -228,10 +228,10 @@ impl<C, H> Row<C, H> {
             key,
             origin,
             indexed: false,
-            chain: Links::none(),
+            chain: Links::unlinked(),
             on_path: false,
-            path: Links::none(),
-            all: Links::none(),
+            path: Links::unlinked(),
+            all: Links::unlinked(),
             timer: None,
             sending: false,
             next_sending: None,
@@ -427,7 +427,7 @@ impl<H: Copy> All<H> {
         let links = match rows.get_mut(&id) {
             Some(row) => {
                 let links = row.all;
-                row.all = Links::none();
+                row.all = Links::unlinked();
                 links
             }
             None => return,

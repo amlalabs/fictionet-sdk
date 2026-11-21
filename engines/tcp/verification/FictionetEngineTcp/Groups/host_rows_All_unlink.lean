@@ -5,7 +5,7 @@ public import FictionetCore.Groups.endpoints_Ip
 public import FictionetCore.Groups.pool_Pool
 public import FictionetEngineTcp.Groups.host_index_Bucket
 public import FictionetEngineTcp.Groups.host_rows_Links
-public import FictionetEngineTcp.Groups.host_rows_Links_none
+public import FictionetEngineTcp.Groups.host_rows_Links_unlinked
 public import FictionetEngineTcp.Groups.host_index_Index_unlink_path
 public import FictionetEngineTcp.Groups.types_Error
 public import FictionetEngineTcp.Groups.host_rows_All
@@ -45,7 +45,7 @@ def host.rows.All.unlink
   | none => let rows1 := get_mut_back none
             ok (self, rows1)
   | some row =>
-    let l ← host.rows.Links.none H
+    let l ← host.rows.Links.unlinked H
     let (self1, rows1, o1) ←
       match row.all.prev with
       | none =>
