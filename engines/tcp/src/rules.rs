@@ -1143,10 +1143,13 @@ impl<
         if before.snd_una < before.congestion_end {
             self.tcb.congestion = c;
         } else {
+            // An ECN-Echo only lowers cwnd and ssthresh
+            // (`TcpProtoSpec.CongestionStepOk`): the halved values are
+            // taken only where they are lower.
             let threshold = max64(2 * c.mss, sub0(before.snd_next, before.snd_una) / 2);
             let mut reduced = c;
-            reduced.cwnd = max64(c.mss, c.cwnd / 2);
-            reduced.ssthresh = threshold;
+            reduced.cwnd = min64(c.cwnd, max64(c.mss, c.cwnd / 2));
+            reduced.ssthresh = min64(c.ssthresh, threshold);
             self.tcb.congestion = reduced;
             self.tcb.congestion_end = before.snd_next;
             self.tcb.cwr_pending = true;
