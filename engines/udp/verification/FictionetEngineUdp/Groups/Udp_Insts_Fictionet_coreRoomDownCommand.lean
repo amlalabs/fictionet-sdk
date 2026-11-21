@@ -27,13 +27,16 @@ namespace fictionet_engine_udp
 /-- Trait implementation: [fictionet_engine_udp::layer::{impl fictionet_core::Room<fictionet_core::stack::Down<fictionet_engine_udp::Command<B>>> for fictionet_engine_udp::Udp<P, B, N, M>}]
     Source: 'engines/udp/src/layer.rs' -/
 @[reducible]
-def Udp.Insts.Fictionet_coreRoomDownCommand {P : Type _} {B : Type _} (N :
+impl_def Udp.Insts.Fictionet_coreRoomDownCommand {P : Type _} {B : Type _} (N :
   Std.Usize) (M : Std.Usize) (fictionet_coreendpointsIpInst :
   fictionet_core.endpoints.Ip P) (coreconvertAsRefBSliceU8Inst :
   core.convert.AsRef B (Slice Std.U8)) : fictionet_core.Room (Udp P B N M)
   (fictionet_core.stack.Down (Command B)) := {
   room := Udp.Insts.Fictionet_coreRoomDownCommand.room
     fictionet_coreendpointsIpInst coreconvertAsRefBSliceU8Inst
+  room_for := fictionet_core.Room.room_for.default
+    (Udp.Insts.Fictionet_coreRoomDownCommand N M fictionet_coreendpointsIpInst
+    coreconvertAsRefBSliceU8Inst)
 }
 
 end fictionet_engine_udp

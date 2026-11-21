@@ -456,8 +456,8 @@ def spec (layer : Link.Nd.Ipv6Layer) (config : Config) : Spec Host Bytes Up Comm
   Inv h := Framed h.trace.down
   takeBelow := Step layer room (TakeFrame layer)
   takeAbove := Step layer roomAbove TakeCommand
-  roomBelow := room
-  roomAbove := roomAbove
+  roomBelow h _ := room h
+  roomAbove h _ := roomAbove h
   wake := wake
   spent := spent
   up := upOutlet

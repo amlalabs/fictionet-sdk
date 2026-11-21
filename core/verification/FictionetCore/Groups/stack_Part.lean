@@ -11,11 +11,11 @@ public import FictionetCore.Groups.stack_example_Clear
 public import FictionetCore.Groups.stack_Adapter
 public import FictionetCore.Groups.stack_Side
 public import FictionetCore.Groups.stack_Convert
-public import FictionetCore.Groups.stack_Side_Insts_Fictionet_coreHoldsUp_holds
+public import FictionetCore.Groups.stack_SourceSideUp_next_closure
 public import FictionetCore.Groups.stack_Stack_Insts_Fictionet_coreHoldsUp_holds
 public import FictionetCore.Groups.stack_Stack_Insts_Fictionet_coreSourceUp_next
 public import FictionetCore.Groups.stack_Stack_Insts_Fictionet_coreRoomDown_room
-public import FictionetCore.Groups.stack_SourceSideUp_next_closure
+public import FictionetCore.Groups.stack_moves
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -180,10 +180,12 @@ def stack.example.below
     Std.U8) (core.convert.FromSame Std.U8) (stack.Part.Blanket (stack.Up
     Std.U8)) (stack.Part.Blanket (stack.Down Std.U8)))
     stack.example.Evens.Insts.Fictionet_coreHoldsUpU8
+    stack.example.Evens.Insts.Fictionet_coreSourceUpU8
     stack.example.Evens.Insts.Fictionet_coreRoomDownU8
     stack.example.Evens.Insts.Fictionet_coreWake
     stack.example.Slot.Insts.Fictionet_coreRoomUpU8
     stack.example.Slot.Insts.Fictionet_coreHoldsDownU8
+    stack.example.Slot.Insts.Fictionet_coreSourceDownU8
     stack.example.Slot.Insts.Fictionet_coreWake)
     stack.example.Clear.Insts.Fictionet_coreSMUpU8
     stack.example.Clear.Insts.Fictionet_coreRoomUpU8
@@ -242,10 +244,12 @@ def stack.example.above
     Std.U8) (core.convert.FromSame Std.U8) (stack.Part.Blanket (stack.Up
     Std.U8)) (stack.Part.Blanket (stack.Down Std.U8)))
     stack.example.Evens.Insts.Fictionet_coreHoldsUpU8
+    stack.example.Evens.Insts.Fictionet_coreSourceUpU8
     stack.example.Evens.Insts.Fictionet_coreRoomDownU8
     stack.example.Evens.Insts.Fictionet_coreWake
     stack.example.Slot.Insts.Fictionet_coreRoomUpU8
     stack.example.Slot.Insts.Fictionet_coreHoldsDownU8
+    stack.example.Slot.Insts.Fictionet_coreSourceDownU8
     stack.example.Slot.Insts.Fictionet_coreWake) SourceSDownU8Inst layers now
     inputs
 
