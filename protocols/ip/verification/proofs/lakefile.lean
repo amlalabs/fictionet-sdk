@@ -2,7 +2,7 @@ import Lake
 open Lake DSL
 
 require protoIp from ".."
-require protoIpSpec from "../spec"
+require protoIpSpec from "../../../../rfc/ip"
 require codecMeaning from "../../../../codec/verification/meaning"
 
 package ipWireProofs where
