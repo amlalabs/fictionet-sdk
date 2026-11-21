@@ -2102,6 +2102,99 @@ fn time_wait_old_syn_reopens_nothing() {
     assert!(run.a.tcp.previous_time_wait.is_none());
 }
 
+/// A SYN without a Timestamps option in TIME-WAIT that reopens nothing is
+/// not one RFC 6191 decides: RFC 9293 section 3.10.7.4 exempts only "SYN
+/// segments with Timestamp Options". It goes through the synchronized-state
+/// checks, where "If the SYN bit is set, irrespective of the sequence
+/// number, TCP MUST send an ACK (also referred to as challenge ACK)" (RFC
+/// 5961 section 4.2; `TcpProtoSpec.ActionOk`): <SEQ=SND.NXT><ACK=RCV.NXT>,
+/// and the connection stays in TIME-WAIT. Both a SYN at an old sequence
+/// number and one refused for the ISS (MAY-2 condition (1)) are answered.
+#[test]
+fn a_refused_syn_in_time_wait_without_timestamps_gets_an_ack() {
+    for iss_refused in [false, true] {
+        let (mut run, now) = a_in_time_wait();
+        let later = now + 5_000;
+        let syn = if iss_refused {
+            let last = control::wire(run.a.tcp.tcb.snd_next - 1);
+            draw_next(&mut run.a, later, last);
+            time_wait_syn(&run.a, 1000)
+        } else {
+            time_wait_syn(&run.a, u32::MAX)
+        };
+        let next = control::wire(run.a.tcp.tcb.snd_next);
+        let rcv_next = control::wire(run.a.tcp.tcb.rcv_next);
+        step_below(&mut run.a.tcp, later, vec![arrival(syn, false)]);
+        assert_eq!(run.a.tcp.state(), State::TimeWait);
+        let sent = run.a.outputs();
+        assert_eq!(sent.len(), 1, "one ACK");
+        assert_eq!(sent[0].flags, flags::ACK);
+        assert_eq!(sent[0].seq, next);
+        assert_eq!(sent[0].ack, rcv_next);
+    }
+}
+
+/// `up`, an arrival, with the completed source route `hops` IP took off it.
+fn routed(up: IpUp<Mem>, hops: &[u32]) -> IpUp<Mem> {
+    let mut route = types::Route {
+        hops: [0; types::MAX_ROUTE],
+        len: hops.len() as u8,
+    };
+    route.hops[..hops.len()].copy_from_slice(hops);
+    match up {
+        datagrams::Up::Upward(Upward::Transport { protocol, mut d }) => {
+            d.arrival.return_route = Some(route);
+            datagrams::Up::Upward(Upward::Transport { protocol, d })
+        }
+        _ => panic!("an arrival"),
+    }
+}
+
+/// RFC 9293 section 3.9.2.1: "When a TCP connection is OPENed passively and
+/// a packet arrives with a completed IP Source Route Option (containing a
+/// return route), TCP implementations MUST save the return route and use it
+/// for all segments sent on this connection (MUST-53)." A later segment
+/// without a route leaves the saved one (`TcpProtoSpec.IpFieldsOk`), in
+/// LISTEN too, and a different route replaces it (SHLD-24). A new passive
+/// OPEN starts with none.
+#[test]
+fn a_saved_return_route_stays_until_another_comes() {
+    let mut b = Side::<160>::b(engine(plain(), 1_000_000));
+    let open = b.passive_open();
+    b.command(0, open);
+    let ack = Segment {
+        source_port: A_SOCKET.port,
+        destination_port: B_SOCKET.port,
+        seq: 5,
+        ack: 9,
+        flags: flags::ACK,
+        window: 1000,
+        urgent: 0,
+        options: Options::absent(),
+        mptcp: Mptcp::empty(),
+        payload: Payload::empty(),
+    };
+    let at = |s: &Segment<Buf>| arrival_at(B_SOCKET.address, A_SOCKET.address, s.clone(), false);
+    step_below(&mut b.tcp, 1, vec![routed(at(&ack), &[7, 8])]);
+    assert_eq!(b.tcp.state(), State::Listen);
+    let saved = b.tcp.tcb.source_route.expect("the route is saved");
+    assert_eq!(&saved.hops[..2], &[7, 8]);
+    step_below(&mut b.tcp, 2, vec![at(&ack)]);
+    let kept = b.tcp.tcb.source_route.expect("the route is kept");
+    assert_eq!(&kept.hops[..2], &[7, 8]);
+    step_below(&mut b.tcp, 3, vec![routed(at(&ack), &[9])]);
+    let replaced = b.tcp.tcb.source_route.expect("the later route");
+    assert_eq!((replaced.len, replaced.hops[0]), (1, 9));
+    let _ = b.outputs();
+    let close = call(streams::Call::Close);
+    b.command(4, close);
+    assert_eq!(b.tcp.state(), State::Closed);
+    let open = b.passive_open();
+    b.command(5, open);
+    assert_eq!(b.tcp.state(), State::Listen);
+    assert!(b.tcp.tcb.source_route.is_none(), "a new connection");
+}
+
 /// RFC 9293 section 3.10.7.4: "When the improved algorithm is implemented,
 /// the logic above is not applicable for incoming SYN segments with
 /// Timestamp Options, received on a connection in the TIME-WAIT state";

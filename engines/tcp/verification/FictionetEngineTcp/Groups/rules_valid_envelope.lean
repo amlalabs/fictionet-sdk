@@ -5,17 +5,15 @@ public import FictionetInterfaceDatagrams.Groups.Arrival
 public import FictionetProtoTcp.Groups.tcp_flags_SYN
 public import FictionetEngineTcp.Groups.types_Route
 public import FictionetEngineTcp.Groups.types_SackBlock
-public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.rules_Raw
 public import FictionetEngineTcp.Groups.control_KEEP
 public import FictionetEngineTcp.Groups.types_Threshold
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.rules_has
-public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
 public import FictionetEngineTcp.Groups.rules_HOLD_KEEP
 public import FictionetEngineTcp.Groups.rules_TcpConnection_quiet
 public import FictionetEngineTcp.Groups.rules_TcpConnection_update_path
-public import FictionetEngineTcp.Groups.rules_TcpConnection_challenge
+public import FictionetEngineTcp.Groups.rules_TcpConnection_peer_is_new
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -77,11 +75,8 @@ def rules.TcpConnection.take_segment
     if b1
     then
       let b2 := core.option.Option.is_some arrival.return_route
-      let b3 ←
-        types.State.Insts.CoreCmpPartialEqState.eq self.tcb.state
-          types.State.Listen
       let o ←
-        if (¬ self.tcb.route_from_user) && (b2 || b3)
+        if (¬ self.tcb.route_from_user) && b2
         then ok arrival.return_route
         else ok self.tcb.source_route
       let self1 ←

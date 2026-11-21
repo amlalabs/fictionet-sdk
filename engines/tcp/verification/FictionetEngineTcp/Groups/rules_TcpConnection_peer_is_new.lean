@@ -2,12 +2,19 @@
 module
 public import Aeneas
 public import FictionetEngineTcp.Groups.types_SackBlock
+public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.rules_Raw
 public import FictionetEngineTcp.Groups.control_wire
 public import FictionetEngineTcp.Groups.control_lift_seq
 public import FictionetEngineTcp.Groups.control_older_timestamp
 public import FictionetEngineTcp.Groups.Hold
+public import FictionetEngineTcp.Groups.rules_TcpConnection_flush
+public import FictionetEngineTcp.Groups.rules_TcpConnection_draw_iss
+public import FictionetEngineTcp.Groups.rules_syn_state
+public import FictionetEngineTcp.Groups.rules_TcpConnection_time_wait_syn
+public import FictionetEngineTcp.Groups.rules_syn_mss
 public import FictionetEngineTcp.Groups.rules_lt32
+public import FictionetEngineTcp.Groups.rules_TcpConnection_challenge
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -79,5 +86,57 @@ def rules.TcpConnection.can_reopen
     let i2 ← control.wire iss
     rules.lt32 i1 i2
   else ok false
+
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::receive_time_wait_syn]:
+    Source: 'engines/tcp/src/rules.rs' -/
+def rules.TcpConnection.receive_time_wait_syn
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
+  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
+  Clause0_Deferred)
+  (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
+  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
+  (p : types.Segment Clause0_Packet) (ce : Bool) :
+  Result (Bool × (TcpConnection M Clause0_Packet Clause0_Packets
+    Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
+    Clause0_Deferred) × (types.Segment Clause0_Packet))
+  := do
+  let (iss, self1) ← rules.TcpConnection.draw_iss memoryMemoryInst self
+  let b ← rules.TcpConnection.can_reopen memoryMemoryInst self1 p iss
+  if b
+  then
+    let self2 ←
+      rules.TcpConnection.flush memoryMemoryInst self1 types.State.Listen
+    let self3 ← rules.TcpConnection.take_syn memoryMemoryInst self2 p
+    let self4 ← rules.TcpConnection.start_syn memoryMemoryInst self3 iss true
+    ok (false, self4, p)
+  else
+    let b1 := core.option.Option.is_some p.options.timestamps
+    if b1
+    then ok (false, self1, p)
+    else rules.TcpConnection.receive_synchronized memoryMemoryInst self1 p ce
+
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::receive_segment]:
+    Source: 'engines/tcp/src/rules.rs' -/
+def rules.TcpConnection.receive_segment
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
+  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
+  Clause0_Deferred)
+  (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
+  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
+  (p : types.Segment Clause0_Packet) (ce : Bool) :
+  Result (Bool × (TcpConnection M Clause0_Packet Clause0_Packets
+    Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
+    Clause0_Deferred) × (types.Segment Clause0_Packet))
+  := do
+  let b ← rules.TcpConnection.time_wait_syn memoryMemoryInst self p
+  if b
+  then rules.TcpConnection.receive_time_wait_syn memoryMemoryInst self p ce
+  else rules.TcpConnection.receive_in_state memoryMemoryInst self p ce
 
 end fictionet_engine_tcp

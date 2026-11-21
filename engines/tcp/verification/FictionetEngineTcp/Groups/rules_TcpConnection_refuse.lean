@@ -104,6 +104,8 @@ def rules.TcpConnection.passive_open
                   state := types.State.Listen,
                   passive := true,
                   peer_syns := 0#u64,
+                  source_route := none,
+                  route_from_user := false,
                   local_port := endpoint.port
               }
         })
@@ -119,6 +121,8 @@ def rules.TcpConnection.passive_open
                   state := types.State.Listen,
                   passive := true,
                   peer_syns := 0#u64,
+                  source_route := none,
+                  route_from_user := false,
                   local_address := endpoint.address,
                   local_port := endpoint.port
               }
