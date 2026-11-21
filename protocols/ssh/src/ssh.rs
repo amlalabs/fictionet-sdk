@@ -101,7 +101,8 @@ pub enum Error {
     /// A multiple-precision integer has an invalid encoding or value.
     Mpint,
     /// A reserved field to be written has a value other than the one a
-    /// sender must write.
+    /// sender must write, or a code to be written is one reserved for
+    /// assignment.
     Reserved,
 }
 
@@ -309,9 +310,12 @@ pub fn field(source: &[u8], at: usize, content: Content) -> Result<(Span, usize)
     Ok((span, at))
 }
 
-/// Whether the eight octets from `at` are all ASCII; `at + 8` is at most
-/// the length of `data`.
+/// Whether `data` has eight octets from `at` and they are all ASCII; `at`
+/// is less than the length of `data`.
 const fn ascii8(data: &[u8], at: usize) -> bool {
+    if data.len() - at < 8 {
+        return false;
+    }
     let word = u64::from_le_bytes([
         data[at],
         data[at + 1],
@@ -325,6 +329,79 @@ const fn ascii8(data: &[u8], at: usize) -> bool {
     word & 0x8080_8080_8080_8080 == 0
 }
 
+/// What UTF-8 text read so far still needs: `left` continuation octets, the
+/// next of them in `low..=high`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Utf8State {
+    /// Continuation octets still due.
+    left: u8,
+    /// The least the next continuation octet may be.
+    low: u8,
+    /// The greatest the next continuation octet may be.
+    high: u8,
+}
+
+/// Text read so far ends with a whole character.
+const UTF8_WHOLE: Utf8State = Utf8State {
+    left: 0,
+    low: 0x80,
+    high: 0xbf,
+};
+
+/// What a character starting with `octet`, at least `0x80`, needs after it
+/// (RFC 3629 section 4): no overlong forms, surrogates or values past
+/// U+10FFFF.
+const fn utf8_lead(octet: u8) -> Result<Utf8State, Error> {
+    if octet < 0xc2 {
+        return Err(Error::Utf8);
+    }
+    if octet <= 0xdf {
+        return Ok(utf8_due(1, 0x80, 0xbf));
+    }
+    if octet == 0xe0 {
+        return Ok(utf8_due(2, 0xa0, 0xbf));
+    }
+    if octet == 0xed {
+        return Ok(utf8_due(2, 0x80, 0x9f));
+    }
+    if octet <= 0xef {
+        return Ok(utf8_due(2, 0x80, 0xbf));
+    }
+    if octet == 0xf0 {
+        return Ok(utf8_due(3, 0x90, 0xbf));
+    }
+    if octet <= 0xf3 {
+        return Ok(utf8_due(3, 0x80, 0xbf));
+    }
+    if octet == 0xf4 {
+        return Ok(utf8_due(3, 0x80, 0x8f));
+    }
+    Err(Error::Utf8)
+}
+
+/// `left` continuation octets due, the next in `low..=high`.
+const fn utf8_due(left: u8, low: u8, high: u8) -> Utf8State {
+    Utf8State { left, low, high }
+}
+
+/// The text read so far, then `octet`.
+const fn utf8_octet(state: Utf8State, octet: u8) -> Result<Utf8State, Error> {
+    if state.left > 0 {
+        if (octet < state.low) | (octet > state.high) {
+            return Err(Error::Utf8);
+        }
+        return Ok(Utf8State {
+            left: state.left - 1,
+            low: 0x80,
+            high: 0xbf,
+        });
+    }
+    if octet < 0x80 {
+        return Ok(state);
+    }
+    utf8_lead(octet)
+}
+
 /// UTF-8 (RFC 3629 section 4): no overlong forms, surrogates or values
 /// past U+10FFFF, and no character cut at the end.
 ///
@@ -332,80 +409,140 @@ const fn ascii8(data: &[u8], at: usize) -> bool {
 ///
 /// `Utf8` for anything else.
 pub const fn check_utf8(data: &[u8]) -> Result<(), Error> {
-    // `left` continuation octets are still due, the next in `low..=high`.
-    let mut left = 0u8;
-    let mut low = 0x80u8;
-    let mut high = 0xbfu8;
+    let mut state = UTF8_WHOLE;
     let mut at = 0usize;
     while at < data.len() {
-        let octet = data[at];
-        if (left == 0) && (data.len() - at >= 8) && ascii8(data, at) {
+        let whole = state.left == 0;
+        let ascii = if whole { ascii8(data, at) } else { false };
+        if ascii {
             // Eight ASCII octets at once: each is a whole character.
-            at += 7;
-        } else if left > 0 {
-            if (octet < low) | (octet > high) {
-                return Err(Error::Utf8);
-            }
-            left -= 1;
-            low = 0x80;
-            high = 0xbf;
-        } else if octet >= 0x80 {
-            (left, low, high) = match octet {
-                0xc2..=0xdf => (1, 0x80, 0xbf),
-                0xe0 => (2, 0xa0, 0xbf),
-                0xe1..=0xec | 0xee..=0xef => (2, 0x80, 0xbf),
-                0xed => (2, 0x80, 0x9f),
-                0xf0 => (3, 0x90, 0xbf),
-                0xf1..=0xf3 => (3, 0x80, 0xbf),
-                0xf4 => (3, 0x80, 0x8f),
-                _ => return Err(Error::Utf8),
+            at += 8;
+        } else {
+            state = match utf8_octet(state, data[at]) {
+                Ok(next) => next,
+                Err(error) => return Err(error),
             };
+            at += 1;
         }
-        at += 1;
     }
-    if left > 0 {
+    if state.left > 0 {
         return Err(Error::Utf8);
     }
     Ok(())
 }
 
-/// Algorithm and service names (RFC 4251 section 6): printable US-ASCII
-/// other than comma, at most 64 octets, and at most one `@` with text on
-/// both sides. A list separates names with commas and may be empty.
+/// Where a name is being read: before its at-sign, or in the domain after
+/// it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Part {
+    /// Before the at-sign, or a name with none.
+    Local,
+    /// After the at-sign.
+    Domain,
+}
+
+/// A name read so far.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct NameState {
+    /// Octets of the name read so far.
+    name_len: usize,
+    /// The part the next octet belongs to.
+    part: Part,
+    /// Octets of the domain label read so far.
+    label_len: usize,
+    /// The last octet of the name read so far, or 0 before the first.
+    last: u8,
+}
+
+/// Nothing of a name read yet.
+const NAME_START: NameState = NameState {
+    name_len: 0,
+    part: Part::Local,
+    label_len: 0,
+    last: 0,
+};
+
+/// Whether `octet` is an ASCII letter or digit.
+const fn alphanumeric(octet: u8) -> bool {
+    let letter = ((octet | 0x20) >= b'a') & ((octet | 0x20) <= b'z');
+    let digit = (octet >= b'0') & (octet <= b'9');
+    letter | digit
+}
+
+/// Whether the name read so far is whole: not empty, and when it has an
+/// at-sign, a domain that ends in a label, or in the dot of an absolute name
+/// after one.
+const fn name_whole(state: NameState) -> bool {
+    let part = state.part;
+    let local = matches!(part, Part::Local);
+    let label_end = (state.label_len > 0) & alphanumeric(state.last);
+    let dot_end = (state.label_len == 0) & (state.last == b'.');
+    (state.name_len > 0) & (local | label_end | dot_end)
+}
+
+/// The name read so far, then `octet`, an octet other than a comma: printable
+/// US-ASCII, at most 64 octets, and after the at-sign a fully qualified
+/// domain name (RFC 1034 section 3.5 labels; RFC 1123 section 2.1 allows a
+/// digit first).
+const fn name_octet(state: NameState, octet: u8) -> Result<NameState, Error> {
+    if (octet < 0x21) | (octet > 0x7e) | (state.name_len >= MAX_NAME) {
+        return Err(Error::Name);
+    }
+    let part = state.part;
+    let mut next = NameState {
+        name_len: state.name_len + 1,
+        part,
+        label_len: 0,
+        last: octet,
+    };
+    match part {
+        Part::Local => {
+            if octet == b'@' {
+                next.part = Part::Domain;
+            }
+        }
+        Part::Domain => {
+            if octet == b'.' {
+                if (state.label_len == 0) | !alphanumeric(state.last) {
+                    return Err(Error::Name);
+                }
+            } else {
+                let hyphen = (octet == b'-') & (state.label_len > 0);
+                if !(alphanumeric(octet) | hyphen) {
+                    return Err(Error::Name);
+                }
+                next.label_len = state.label_len + 1;
+            }
+        }
+    }
+    Ok(next)
+}
+
+/// Algorithm and service names (RFC 4251 section 6): non-empty printable
+/// US-ASCII other than comma, at most 64 octets, and at most one `@`,
+/// followed by a fully qualified domain name; the part before it is not
+/// specified. A list separates names with commas and may be empty.
 const fn check_names(data: &[u8], items: Items) -> Result<(), Error> {
     let list = matches!(items, Items::List);
-    let mut name_len = 0usize;
-    let mut domain = false;
-    let mut previous = 0u8;
+    let mut state = NAME_START;
     let mut at = 0usize;
     while at < data.len() {
         let octet = data[at];
         if octet == b',' {
-            if !list | (name_len == 0) | (previous == b'@') {
+            if !list | !name_whole(state) {
                 return Err(Error::Name);
             }
-            name_len = 0;
-            domain = false;
+            state = NAME_START;
         } else {
-            if (octet < 0x21) | (octet > 0x7e) {
-                return Err(Error::Name);
-            }
-            if octet == b'@' {
-                if domain | (name_len == 0) {
-                    return Err(Error::Name);
-                }
-                domain = true;
-            }
-            name_len += 1;
-            if name_len > MAX_NAME {
-                return Err(Error::Name);
-            }
+            state = match name_octet(state, octet) {
+                Ok(next) => next,
+                Err(error) => return Err(error),
+            };
         }
-        previous = octet;
         at += 1;
     }
     // An empty list has no names; anything else ends with a whole name.
-    if !(list & data.is_empty()) & ((name_len == 0) | (previous == b'@')) {
+    if !(list & data.is_empty()) & !name_whole(state) {
         return Err(Error::Name);
     }
     Ok(())
@@ -558,9 +695,12 @@ pub fn put_field(
     put_string(out, at, part(input, span)?, content)
 }
 
-/// Wire boolean retaining its original byte. SSH booleans accept every
-/// nonzero byte as true; keeping the byte keeps its original
-/// representation. One octet is read with [`byte`].
+/// Wire boolean retaining its original byte.
+///
+/// SSH booleans accept every nonzero byte as true; keeping the byte keeps
+/// its original representation. One octet is read with [`byte`], and written
+/// as 0 or 1 (RFC 4251 section 5: "applications MUST NOT store values other
+/// than 0 and 1").
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Boolean {
     /// Zero is false and any nonzero value is true.
@@ -587,14 +727,15 @@ impl Boolean {
         }
     }
 
-    /// Writes the boolean's byte at `at`; the offset after it.
+    /// Writes the boolean at `at`, 1 for true and 0 for false; the offset
+    /// after it.
     ///
     /// # Errors
     ///
     /// `Room` when `at` is past the end of `out`.
     #[inline]
     pub fn write(self, out: &mut [u8], at: usize) -> Result<usize, Error> {
-        put_byte(out, at, self.value)
+        put_byte(out, at, u8::from(self.is_true()))
     }
 }
 
@@ -697,6 +838,15 @@ impl DisconnectReason {
             Self::Other(code) => code,
         }
     }
+
+    /// Whether a sender may use the code (RFC 4253 section 11.1): one of the
+    /// table, 1 to 15, or one for private use, from `0xFE00_0000`. The codes
+    /// between are reserved for assignment by IETF consensus.
+    #[must_use]
+    pub const fn sendable(self) -> bool {
+        let code = self.code();
+        ((code >= 1) & (code <= 15)) | (code >= 0xFE00_0000)
+    }
 }
 
 /// `Ok` when `size` is at most the largest payload.
@@ -795,9 +945,13 @@ impl Disconnect {
     ///
     /// # Errors
     ///
-    /// The errors of [`Self::parse`], `Shape(Span)`, and `Room`.
+    /// The errors of [`Self::parse`], `Reserved` for a reason a sender may
+    /// not use ([`DisconnectReason::sendable`]), `Shape(Span)`, and `Room`.
     pub fn write(self, input: &[u8], out: &mut [u8], at: usize) -> Result<usize, Error> {
         self.fits()?;
+        if !self.reason.sendable() {
+            return Err(Error::Reserved);
+        }
         let at = put_uint32(out, at, self.reason.code())?;
         let at = put_field(input, self.description, out, at, Content::Utf8)?;
         put_field(input, self.language, out, at, Content::Language)
@@ -1186,10 +1340,11 @@ impl Message {
     /// # Errors
     ///
     /// The errors of the body's `write`, and `Shape(Tag)` for an `Other`
-    /// whose number names a message of this enum.
+    /// whose number names a message of this enum, or is 0 (RFC 4251 section
+    /// 7: "SSH packets have message numbers in the range 1 to 255").
     pub fn write(self, input: &[u8], out: &mut [u8], at: usize) -> Result<usize, Error> {
         let number = self.number();
-        if matches!(self, Self::Other(..)) & transport_number(number) {
+        if matches!(self, Self::Other(..)) & (transport_number(number) | (number == 0)) {
             return Err(Error::Shape(Flaw::Tag));
         }
         let at = put_byte(out, at, number)?;
@@ -1725,7 +1880,7 @@ pub(crate) mod tests {
         }
         add_kex_messages(&mut all);
         all.push((Message::NewKeys, Vec::new()));
-        for number in [0, 30, 255] {
+        for number in [7, 30, 255] {
             let mut source = Vec::new();
             let data = field(&mut source, 1, b"opaque");
             all.push((Message::Other(number, Unknown { data }), source));
@@ -1826,7 +1981,7 @@ pub(crate) mod tests {
 
     #[test]
     fn other_refuses_a_number_that_names_a_message() {
-        for number in [1, 2, 3, 4, 5, 6, 20, 21] {
+        for number in [0, 1, 2, 3, 4, 5, 6, 20, 21] {
             let message = Message::Other(number, Unknown { data: Span::EMPTY });
             assert_eq!(
                 message.write(&[], &mut [0; 8], 0),
@@ -1849,15 +2004,28 @@ pub(crate) mod tests {
         );
     }
 
+    /// RFC 4251 section 6: an extension name is "name@domainname"; "The
+    /// format of the part preceding the at-sign is not specified", and "The
+    /// part following the at-sign MUST be a valid, fully qualified domain
+    /// name [RFC1034]": labels of letters, digits and hyphens that start and
+    /// end with a letter or digit (RFC 1123 section 2.1 allows a digit
+    /// first), and an absolute name may end with a dot.
     #[test]
     fn names_are_printable_nonempty_and_have_one_complete_extension_domain() {
         for data in [
             &b""[..],
             b"two names",
             b"a,b",
-            b"@domain",
             b"a@",
             b"a@b@c",
+            b"a@.",
+            b"a@.b",
+            b"a@b..",
+            b"a@b..c",
+            b"a@-b",
+            b"a@b-",
+            b"a@b-.c",
+            b"a@b_c",
             b"\x7f",
             b"\xff",
         ] {
@@ -1869,15 +2037,67 @@ pub(crate) mod tests {
             b"a,",
             b"a,,b",
             b"a,\0",
-            b"a,@b",
             b"a,b@",
             b"a,b@c@d",
+            b"a,b@-c",
         ] {
             invalid_field(Content::Names, data, Error::Name);
         }
         invalid_field(Content::Names, &[b'a'; MAX_NAME + 1], Error::Name);
-        for data in [&b""[..], b"a", b"a,b", b"a@b.example,c", &[b'a'; MAX_NAME]] {
+        for data in [
+            &b""[..],
+            b"a",
+            b"a,b",
+            b"a@b.example,c",
+            b"a,@b",
+            b"@domain",
+            b"a@b.",
+            b"a@3com.example",
+            b"a@b-c.d1",
+            &[b'a'; MAX_NAME],
+        ] {
             assert_eq!(Content::Names.check(data), Ok(()));
+        }
+        for data in [&b"@domain"[..], b"a@b.", b"x@3com.example", b"a@b-c.d1"] {
+            assert_eq!(Content::Name.check(data), Ok(()));
+        }
+    }
+
+    /// RFC 4251 section 5: "applications MUST NOT store values other than 0
+    /// and 1"; every nonzero byte reads as true and is written as 1.
+    #[test]
+    fn booleans_are_written_as_zero_or_one() {
+        for (value, wire) in [(0, 0), (1, 1), (2, 1), (0xff, 1)] {
+            let mut out = [7u8; 1];
+            assert_eq!(Boolean { value }.write(&mut out, 0), Ok(1));
+            assert_eq!(out, [wire]);
+        }
+    }
+
+    /// RFC 4253 section 11.1: a sender uses a reason code of the table or
+    /// one for private use; the codes between are for IETF assignment.
+    #[test]
+    fn disconnect_writes_only_sendable_reasons() {
+        for (code, sendable) in [
+            (0, false),
+            (1, true),
+            (4, true),
+            (15, true),
+            (16, false),
+            (0xfdff_ffff, false),
+            (0xfe00_0000, true),
+            (u32::MAX, true),
+        ] {
+            let message = Message::Disconnect(Disconnect {
+                reason: DisconnectReason::of(code),
+                description: Span::EMPTY,
+                language: Span::EMPTY,
+            });
+            let written = message.write(&[], &mut [0; 16], 0);
+            assert_eq!(written.is_ok(), sendable, "{code}");
+            if !sendable {
+                assert_eq!(written, Err(Error::Reserved));
+            }
         }
     }
 
