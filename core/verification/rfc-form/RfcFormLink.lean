@@ -6,7 +6,7 @@ import LinkHostRules
 `Link.form` reads the station rules of `rfc/link` as it is: a relation per
 event over the station's ARP translation table (`Rfc.ofSteps`). Below are
 frames, up is what the link hands IP (`StackBoundary.IpInput`), above is IP's
-send of an IPv4 datagram to a next hop, and down is the octets of a frame
+send of an IPv4 datagram to a next hop (`StackBoundary.Frame`), and down is the octets of a frame
 sent.
 
 * A frame that carries no ARP packet goes to IP as `Eth.HandsUp` says.
@@ -41,8 +41,9 @@ inductive Ev where
       (reply : Option (Arp.Reply × Request × Bytes))
   /-- A frame whose ARP packet does not decode. -/
   | arpBad (f : Frame) (e : Arp.Error)
-  /-- IP's send of an IPv4 datagram to a next hop, and what the link does. -/
-  | send (nextHop datagram : Bytes) (out : Ipv4Sent)
+  /-- IP's send of an IPv4 datagram to a next hop (the shared
+  `StackBoundary.Frame` record), and what the link does. -/
+  | send (f : StackBoundary.Frame) (out : Ipv4Sent)
 
 /-- The octets the link sends for an outcome of IP's send. -/
 def Eth.Ipv4Sent.wire : Ipv4Sent → Bytes
@@ -56,17 +57,17 @@ def Step (st : Arp.Station) (tbl : Arp.Table) : Ev → Arp.Table → Prop
       Arp.receive st chk tbl p = (tbl', reply.map (·.1)) ∧
       ∀ rp r w, reply = some (rp, r, w) → Arp.EthReplyEncodes st chk tbl tbl' p rp r w
   | .arpBad f e, tbl' => Arp.ofFrame f = some (.error e) ∧ tbl' = tbl
-  | .send nextHop datagram out, tbl' => SendsIpv4 st tbl nextHop datagram out ∧ tbl' = tbl
+  | .send f out, tbl' => SendsIpv4 st tbl f out ∧ tbl' = tbl
 
 /-- The station rules of `rfc/link` as core reads an RFC spec, for station
 `st` starting with the table `tbl₀`. -/
 def form (st : Arp.Station) (tbl₀ : Arp.Table) :
-    Rfc Ev Frame (StackBoundary.IpInput Bytes) (Bytes × Bytes) Bytes :=
+    Rfc Ev Frame (StackBoundary.IpInput Bytes) StackBoundary.Frame Bytes :=
   Rfc.ofSteps (fun tbl => tbl = tbl₀) (Step st) (fun _ => True)
     (fun | .ip f _ | .arp f _ _ _ | .arpBad f _ => [f] | .send .. => [])
-    (fun | .send nextHop datagram _ => [(nextHop, datagram)] | _ => [])
+    (fun | .send f _ => [f] | _ => [])
     (fun | .ip _ out => out.toList | _ => [])
-    (fun | .arp _ _ _ reply => (reply.map (·.2.2)).toList | .send _ _ out => [out.wire] | _ => [])
+    (fun | .arp _ _ _ reply => (reply.map (·.2.2)).toList | .send _ out => [out.wire] | _ => [])
     (fun _ => none)
 
 /-! ## The receive rule alone -/
