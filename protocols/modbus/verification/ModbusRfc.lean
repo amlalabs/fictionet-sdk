@@ -14,6 +14,7 @@ import ModbusMaskEmit
 import ModbusMultipleWrite
 import ModbusReadWrite
 import ModbusFileRequest
+import ModbusReplyRoundTrip
 
 /-! # The Modbus codec against the RFC spec
 
@@ -450,6 +451,176 @@ theorem read_response_rfc (f : modbus.ReadFunction) (range : modbus.ReadRange)
     cases f <;> rfl
   clear hreq
   cases f <;> rcases r with (⟨_, _⟩ | _) | (_ | _ | _ | _ | _ | _ | _) <;> exact hv
+
+/-! ## The ADU on the stream ([TCP] 3.1.2-3.1.3) -/
+
+/-- The ADU encoder writes, in one call with room for them, bytes that
+encode the ADU it was given (`EncodesAdu`), and refuses only the ADUs that
+have no encoding. -/
+theorem encode_adu_encodes_rfc (t p : U16) (u : U8) (sl : Slice U8) :
+    ∃ out, modbus.encode_adu t p u sl = ok out ∧ match out with
+      | none => ∀ wire, ¬ Modbus.EncodesAdu ⟨t.val, p.val, u, sl.val⟩ wire
+      | some e => ∃ wire, Modbus.EncodesAdu ⟨t.val, p.val, u, sl.val⟩ wire ∧
+          ∀ room : Slice U8, wire.length ≤ room.length →
+            ∃ (n : Usize) (e' : parse.Seq (emit.PutArray 7#usize) emit.PutBytes) (room' : Slice U8),
+              (parse.Seq.Insts.Fictionet_codecEmitEmit (emit.PutArray.Insts.Fictionet_codecEmitEmit 7#usize)
+                emit.PutBytes.Insts.Fictionet_codecEmitEmit).emit e room = ok ((n, true), e', room') ∧
+              room'.val = wire ++ room.val.drop wire.length := by
+  obtain ⟨out, ho, h⟩ := encode_adu_rfc t p u sl
+  refine ⟨out, ho, ?_⟩
+  cases out with
+  | none => exact fun _ hw => h hw.1
+  | some e => exact ⟨_, ⟨h.1, rfl⟩, h.2⟩
+
+/-- The round trip: the frame reader reads the bytes of a well-formed ADU,
+followed by anything, back as that ADU, and leaves what follows. -/
+theorem frame_encode_adu_rfc (t p : U16) (u : U8) (pdu bytes : Slice U8) (rest : List U8)
+    (hw : (⟨t.val, p.val, u, pdu.val⟩ : Modbus.Adu).WellFormed)
+    (hb : bytes.val = Modbus.encodeAdu ⟨t.val, p.val, u, pdu.val⟩ ++ rest) :
+    ∃ (h : modbus.Header) (s : parse.Span) (e : Usize), modbus.frame bytes = ok (.Adu h s e) ∧
+      (core.num.U16.from_be_bytes h.transaction).val = t.val ∧
+      (core.num.U16.from_be_bytes h.protocol).val = p.val ∧ h.unit = u ∧
+      (bytes.val.drop s.start.val).take (s.end.val - s.start.val) = pdu.val ∧
+      bytes.val.drop e.val = rest := by
+  obtain ⟨r, hr, hv⟩ := frame_rfc bytes
+  have hd : Modbus.decodeFrame bytes.val = .adu ⟨t.val, p.val, u, pdu.val⟩ rest := by
+    rw [hb]
+    exact Modbus.decodeFrame_encodeAdu _ _ hw
+  rw [hd] at hv
+  cases r with
+  | NeedMore => cases hv
+  | LengthTooSmall n => cases hv
+  | LengthTooLarge n => cases hv
+  | Adu h s e =>
+    simp only [Modbus.Frame.adu.injEq, Modbus.Adu.mk.injEq] at hv
+    obtain ⟨⟨h1, h2, h3, h4⟩, h5⟩ := hv
+    exact ⟨h, s, e, hr, h1, h2, h3, h4, h5⟩
+
+/-- The frame reader is one step of `readStream`: called again on what
+follows each ADU it returns, it reads a connection's received bytes as the
+spec's stream reader does, and stops where that reader stops. -/
+theorem frame_stream_rfc (sl : Slice U8) :
+    ∃ r, modbus.frame sl = ok r ∧ match r with
+      | .NeedMore => Modbus.readStream sl.val = ([], .needMore sl.val)
+      | .LengthTooSmall n =>
+          ∃ hd, Modbus.readStream sl.val = ([], .error (.lengthTooSmall n.val) hd)
+      | .LengthTooLarge n =>
+          ∃ hd, Modbus.readStream sl.val = ([], .error (.lengthTooLarge n.val) hd)
+      | .Adu h p e => Modbus.readStream sl.val =
+          (⟨(core.num.U16.from_be_bytes h.transaction).val,
+            (core.num.U16.from_be_bytes h.protocol).val, h.unit,
+            (sl.val.drop p.start.val).take (p.end.val - p.start.val)⟩ ::
+            (Modbus.readStream (sl.val.drop e.val)).1,
+            (Modbus.readStream (sl.val.drop e.val)).2) := by
+  obtain ⟨r, hr, hv⟩ := frame_rfc sl
+  refine ⟨r, hr, ?_⟩
+  cases r with
+  | NeedMore => exact Modbus.readStream_of_needMore hv.symm
+  | LengthTooSmall n =>
+    obtain ⟨_, _, _, _, _, _, _, _, -, h⟩ := Modbus.readStream_of_error hv.symm
+    exact ⟨_, h⟩
+  | LengthTooLarge n =>
+    obtain ⟨_, _, _, _, _, _, _, _, -, h⟩ := Modbus.readStream_of_error hv.symm
+    exact ⟨_, h⟩
+  | Adu h p e => exact Modbus.readStream_of_adu hv.symm
+
+/-! ## Exception responses ([APP] 4.1, 4.5, 7; [TCP] 4.4.1.3) -/
+
+/-- For every request function code of [APP] 4.1, the exception encoder
+given that code plus 0x80 writes the exception PDU. -/
+theorem encode_exception_request_code_rfc (f : Nat) (hf : Modbus.RequestFunctionCode f)
+    (code : U8) :
+    ∃ e, modbus.encode_exception (Wire.byte (Modbus.exceptionFunctionCode f)) code = ok (some e) ∧
+      ∀ room : Slice U8, 2 ≤ room.length →
+        ∃ (n : Usize) (e' : emit.PutArray 2#usize) (room' : Slice U8),
+          (emit.PutArray.Insts.Fictionet_codecEmitEmit 2#usize).emit e room =
+            ok ((n, true), e', room') ∧
+          room'.val = [Wire.byte (Modbus.exceptionFunctionCode f), code] ++ room.val.drop 2 := by
+  have hhigh : 128 ≤ (Wire.byte (Modbus.exceptionFunctionCode f)).val := by
+    rw [Wire.byte_val]
+    unfold Modbus.exceptionFunctionCode
+    unfold Modbus.RequestFunctionCode at hf
+    omega
+  obtain ⟨out, ho, h⟩ := encode_exception_rfc (Wire.byte (Modbus.exceptionFunctionCode f)) code
+  cases out with
+  | none => exact absurd h (by omega)
+  | some e =>
+    refine ⟨e, ho, ?_⟩
+    have h2 := h.2
+    rwa [ModbusException.exceptionFcByte_self _ hhigh] at h2
+
+/-- For every valid request and every exception code a server may give for
+it, the exception encoder writes bytes that `decodeResponse` reads back as
+that exception response (`EncodesResponse`). -/
+theorem encode_exception_response_rfc (q : Modbus.Request) (hq : q.Valid)
+    (x : Modbus.ExceptionCode) (hx : q.raises x = true) :
+    ∃ e, modbus.encode_exception (Wire.byte (Modbus.exceptionFunctionCode q.functionCode))
+        x.toByte = ok (some e) ∧
+      ∃ wire, Modbus.EncodesResponse q
+          (.exception (Modbus.exceptionFunctionCode q.functionCode) x.toByte) wire ∧
+        ∀ room : Slice U8, 2 ≤ room.length →
+          ∃ (n : Usize) (e' : emit.PutArray 2#usize) (room' : Slice U8),
+            (emit.PutArray.Insts.Fictionet_codecEmitEmit 2#usize).emit e room =
+              ok ((n, true), e', room') ∧
+            room'.val = wire ++ room.val.drop 2 := by
+  have hfc := Modbus.RoundTrip.functionCode_lt q hq
+  obtain ⟨e, he, hw⟩ := encode_exception_request_code_rfc q.functionCode
+    ⟨by
+      have := hq.1
+      cases q <;> simp_all [Modbus.Request.functionCode, Modbus.Request.FieldsValid]
+      all_goals omega,
+     by omega⟩ x.toByte
+  exact ⟨e, he, _, Modbus.RoundTrip.encodes_exception q hq x hx, hw⟩
+
+/-! ## Valid requests ([APP] 4.1, 4.4, 5, 6) -/
+
+/-- The read request encoder (1-4) accepts exactly the valid requests
+(`Request.Valid`): the field ranges of the [APP] 6 request tables and the
+static address rules. -/
+theorem encode_read_valid_rfc (f : modbus.ReadFunction) (range : modbus.ReadRange) :
+    ∃ out, modbus.encode_read f range = ok out ∧
+      (out.isSome = true ↔ (match f with
+        | .Coils => .readCoils (core.num.U16.from_be_bytes range.start).val
+            (core.num.U16.from_be_bytes range.quantity).val
+        | .DiscreteInputs => .readDiscreteInputs (core.num.U16.from_be_bytes range.start).val
+            (core.num.U16.from_be_bytes range.quantity).val
+        | .HoldingRegisters => .readHoldingRegisters (core.num.U16.from_be_bytes range.start).val
+            (core.num.U16.from_be_bytes range.quantity).val
+        | .InputRegisters => .readInputRegisters (core.num.U16.from_be_bytes range.start).val
+            (core.num.U16.from_be_bytes range.quantity).val : Modbus.Request).Valid) := by
+  obtain ⟨out, ho, h⟩ := encode_read_rfc f range
+  refine ⟨out, ho, ?_⟩
+  cases out with
+  | none =>
+    simp only [Option.isSome_none, Bool.false_eq_true, false_iff]
+    exact fun hv => h ((Modbus.RoundTrip.decodable_iff_valid _).mpr hv)
+  | some e =>
+    simp only [Option.isSome_some, true_iff]
+    exact Modbus.RoundTrip.decodeRequest_valid h.1
+
+/-- The Mask Write Register encoder (22) writes, in one call with room for
+them, bytes that the request decoder reads back as the request it holds
+(`EncodesRequest`). -/
+theorem encode_mask_write_encodes_rfc (v : modbus.MaskWrite) :
+    ∃ e, modbus.encode_mask_write v = ok (some e) ∧
+      ∃ wire, Modbus.EncodesRequest (.maskWriteRegister
+          (core.num.U16.from_be_bytes v.address).val (core.num.U16.from_be_bytes v.and_mask).val
+          (core.num.U16.from_be_bytes v.or_mask).val) wire ∧
+        ∀ room : Slice U8, 7 ≤ room.length →
+          ∃ (n : Usize) (e' : emit.PutArray 7#usize) (room' : Slice U8),
+            (emit.PutArray.Insts.Fictionet_codecEmitEmit 7#usize).emit e room =
+              ok ((n, true), e', room') ∧
+            room'.val = wire ++ room.val.drop 7 := by
+  obtain ⟨e, he, hw⟩ := encode_mask_write_rfc v
+  exact ⟨e, he, _, (ModbusMaskEmit.encodeRequestSound v e he).2, hw⟩
+
+#print axioms encode_adu_encodes_rfc
+#print axioms frame_encode_adu_rfc
+#print axioms frame_stream_rfc
+#print axioms encode_exception_request_code_rfc
+#print axioms encode_exception_response_rfc
+#print axioms encode_read_valid_rfc
+#print axioms encode_mask_write_encodes_rfc
 
 #print axioms frame_rfc
 #print axioms encode_adu_rfc
