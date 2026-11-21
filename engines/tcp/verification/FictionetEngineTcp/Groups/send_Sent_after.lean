@@ -87,6 +87,9 @@ def rules.TcpConnection.retransmit_head
     let i ← send.Sent.end s
     let i1 ← control.sub0 i right
     let i2 ← 1#u64 <<< self.tcb.send_scale
+    let i3 ← control.min64 self.tcb.snd_window self.tcb.congestion.cwnd
+    let i4 ← self.tcb.snd_una + i3
+    let allowed ← control.sub0 i4 s.start
     let budget ←
       if s.syn
       then send.Sent.length s
@@ -96,32 +99,37 @@ def rules.TcpConnection.retransmit_head
         else
           if (s.transmissions = 1#u64) || (i1 < i2)
           then
-            rules.TcpConnection.payload_limit coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-              coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-              coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
-          else
             do
-            let i3 ←
+            let i5 ←
               rules.TcpConnection.payload_limit coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst corecloneCloneInst
                 typesServicesInst coreconvertAsRefRSliceU8Inst
                 coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
                 coreconvertAsMutVSliceU64Inst self
-            control.min64 room i3
-    let i3 ← control.min64 budget s.len
-    let i4 ← send.Sent.length s
-    let i5 ←
+            control.min64 allowed i5
+          else
+            do
+            let i5 ←
+              rules.TcpConnection.payload_limit coreconvertAsRefBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                typesServicesInst coreconvertAsRefRSliceU8Inst
+                coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
+                coreconvertAsMutVSliceU64Inst self
+            let i6 ← control.min64 room i5
+            control.min64 allowed i6
+    let i5 ← control.min64 budget s.len
+    let i6 ← send.Sent.length s
+    let i7 ←
       send.Sent.length
         {
           s
             with
-            len := i3,
-            fin := (s.fin && (i4 <= budget)),
+            len := i5,
+            fin := (s.fin && (i6 <= budget)),
             psh := (s.psh && (s.len <= budget)),
             probe_mtu := none
         }
-    if i5 = 0#u64
+    if i7 = 0#u64
     then ok self
     else
       let spare ←
@@ -129,31 +137,31 @@ def rules.TcpConnection.retransmit_head
           coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
           coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
           coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
-      let (i6, b, b1) ←
-        if (i5 < i4) && (¬ spare)
+      let (i8, b, b1) ←
+        if (i7 < i6) && (¬ spare)
         then ok (s.len, s.fin, s.psh)
-        else ok (i3, s.fin && (i4 <= budget), s.psh && (s.len <= budget))
+        else ok (i5, s.fin && (i6 <= budget), s.psh && (s.len <= budget))
       let (_, sr) ← send.SentRing.pop_front self.sent
       let (sr1, o1) ←
-        if (i5 < i4) && spare
+        if (i7 < i6) && spare
         then
           do
-          let i7 ← s.start + i5
-          let tail ← send.Sent.after s i7
+          let i9 ← s.start + i7
+          let tail ← send.Sent.after s i9
           let (_, sr2) ← send.SentRing.push_front sr tail
           ok (sr2, none)
         else ok (sr, s.ts)
-      let i7 ← s.transmissions + 1#u64
+      let i9 ← s.transmissions + 1#u64
       let (_, sr2) ←
         send.SentRing.push_front sr1
           {
             s
               with
-              len := i6,
+              len := i8,
               fin := b,
               psh := b1,
               sent_at := self.tcb.now,
-              transmissions := i7,
+              transmissions := i9,
               probe_mtu := none,
               ts := o1
           }
@@ -162,8 +170,8 @@ def rules.TcpConnection.retransmit_head
           {
             s
               with
-              len := i3,
-              fin := (s.fin && (i4 <= budget)),
+              len := i5,
+              fin := (s.fin && (i6 <= budget)),
               psh := (s.psh && (s.len <= budget)),
               probe_mtu := none
           }
@@ -192,8 +200,8 @@ def rules.TcpConnection.retransmit_head
           {
             s
               with
-              len := i3,
-              fin := (s.fin && (i4 <= budget)),
+              len := i5,
+              fin := (s.fin && (i6 <= budget)),
               psh := (s.psh && (s.len <= budget)),
               probe_mtu := none
           }

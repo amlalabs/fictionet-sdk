@@ -2207,3 +2207,31 @@ fn an_idle_restart_uses_the_initial_window_of_the_current_mss() {
     let after = control::idle_restart(c, &choice, 5_000, 1_000);
     assert!(after.cwnd <= control::initial_window(536));
 }
+
+/// RFC 5681 section 2 (`TcpProtoSpec.CwndBoundOk`): "a TCP MUST NOT send
+/// data with a sequence number higher than the sum of the highest
+/// acknowledged sequence number and the minimum of cwnd and rwnd", a
+/// retransmission after a timeout included.
+#[test]
+fn a_retransmission_stays_within_cwnd() {
+    let mut run = Run::<160>::new(plain(), plain(), CLEAN, 7);
+    run.open();
+    assert!(run.until(10, 10, established));
+    let mss = run.a.tcp.tcb.congestion.mss as usize;
+    let mut rng = Rng(3);
+    run.a.to_write = data(&mut rng, 4 * mss);
+    let now = run.now;
+    run.a.write_some(now, 4 * mss);
+    let _ = run.a.outputs();
+    run.a.tcp.tcb.congestion.cwnd = 100;
+    run.a.tcp.tcb.congestion.ssthresh = 100;
+    let una = run.a.tcp.tcb.snd_una;
+    let rto = run.a.tcp.rto();
+    step_below(&mut run.a.tcp, now + rto + 1, vec![]);
+    let resent = run.a.outputs();
+    assert!(!resent.is_empty());
+    for s in &resent {
+        assert_eq!(s.seq, control::wire(una));
+        assert!(s.payload.len() <= 100, "{} octets resent", s.payload.len());
+    }
+}
