@@ -54,7 +54,8 @@ def rules.syn_sequence
               timeout_recovery := false,
               limited_sent := 0#u64,
               limited_allowance := 0#u64,
-              bytes_acked := 0#u64
+              bytes_acked := 0#u64,
+              round_end := iss
           },
         syn_retransmitted := false,
         iss,

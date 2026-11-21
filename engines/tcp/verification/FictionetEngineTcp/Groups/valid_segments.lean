@@ -172,7 +172,6 @@ def TcpConnection.new
               one_segment := none,
               restart_window := none,
               growth := none,
-              slow_start_at_threshold := false,
               close_ok := false
             },
           batch_reserve := config.batch_reserve,

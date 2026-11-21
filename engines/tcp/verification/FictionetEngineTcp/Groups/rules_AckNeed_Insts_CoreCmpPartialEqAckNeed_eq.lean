@@ -31,11 +31,9 @@ def rules.AckNeed.Insts.CoreCmpPartialEqAckNeed.eq
 /-- Trait implementation: [fictionet_engine_tcp::rules::{impl core::cmp::PartialEq<fictionet_engine_tcp::rules::AckNeed> for fictionet_engine_tcp::rules::AckNeed}]
     Source: 'engines/tcp/src/rules.rs' -/
 @[reducible]
-impl_def rules.AckNeed.Insts.CoreCmpPartialEqAckNeed : core.cmp.PartialEq
+def rules.AckNeed.Insts.CoreCmpPartialEqAckNeed : core.cmp.PartialEq
   rules.AckNeed rules.AckNeed := {
   eq := rules.AckNeed.Insts.CoreCmpPartialEqAckNeed.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    rules.AckNeed.Insts.CoreCmpPartialEqAckNeed
 }
 
 /-- Trait implementation: [fictionet_engine_tcp::rules::{impl core::cmp::Eq for fictionet_engine_tcp::rules::AckNeed}]

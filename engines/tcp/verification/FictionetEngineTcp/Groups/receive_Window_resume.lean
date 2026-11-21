@@ -9,9 +9,9 @@ public import FictionetEngineTcp.Groups.rules_Before
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
 public import FictionetEngineTcp.Groups.send_Scoreboard_clear_loop
 public import FictionetEngineTcp.Groups.rules_TcpConnection_own_sent_loop0
-public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState
 public import FictionetEngineTcp.Groups.send_SentRing_clear
 public import FictionetEngineTcp.Groups.send_SendBuffer_reset
+public import FictionetEngineTcp.Groups.rules_TcpConnection_syn_awaited
 public import FictionetEngineTcp.Groups.rules_TcpConnection_clear_deferred_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -63,13 +63,10 @@ def rules.TcpConnection.keep_time_wait
   Result (TcpConnection B S R V SENT IPQ USERQ DEFER)
   := do
   let b ←
-    types.State.Insts.CoreCmpPartialEqState.eq before.state
-      types.State.SynReceived
-  let b1 ←
     types.State.Insts.CoreCmpPartialEqState.eq self.tcb.state
       types.State.Listen
   let self1 ←
-    if b && b1
+    if before.syn_awaited && b
     then
       match self.previous_time_wait with
       | none => ok self
@@ -105,11 +102,13 @@ def rules.TcpConnection.keep_time_wait
           coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
           { self2 with send_buffer := sb, window := w, retained_syn := none }
     else ok self
-  let b2 ←
-    core.cmp.PartialEq.ne.trait_default types.State.Insts.CoreCmpPartialEqState
-      self1.tcb.state types.State.SynReceived
-  if b2
-  then ok { self1 with previous_time_wait := none }
-  else ok self1
+  let b1 ←
+    rules.TcpConnection.syn_awaited coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self1
+  if b1
+  then ok self1
+  else ok { self1 with previous_time_wait := none }
 
 end fictionet_engine_tcp
