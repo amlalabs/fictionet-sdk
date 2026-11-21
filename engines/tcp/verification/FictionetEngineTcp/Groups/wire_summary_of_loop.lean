@@ -114,9 +114,8 @@ def wire.wire_of
 def host.written_reset
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
-  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
-  (packets : Clause0_Packets)
+  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent) (packets : Clause0_Packets)
   (ends : (fictionet_core.addresses.Address ×
   fictionet_core.addresses.Address)) (reset : types.Segment Clause0_Packet)
   (route : Option types.Route) :

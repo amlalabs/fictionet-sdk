@@ -9,13 +9,14 @@ public import FictionetInterfaceDatagrams.Groups.IcmpMessage
 public import FictionetInterfaceDatagrams.Groups.PathNotice
 public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetEngineTcp.Groups.send_Sent
+public import FictionetEngineTcp.Groups.tells_Ended
 public import FictionetEngineTcp.Groups.Hold
-public import FictionetEngineTcp.Groups.TcpConnection_free
-public import FictionetEngineTcp.Groups.USER_RESERVE
+public import FictionetEngineTcp.Groups.tells_URGENT
+public import FictionetEngineTcp.Groups.tells_ICMP
 public import FictionetEngineTcp.Groups.wire_Reading
 public import FictionetEngineTcp.Groups.wire_decode
 public import FictionetEngineTcp.Groups.TcpConnection_end
-public import FictionetEngineTcp.Groups.rules_TcpConnection_emit_acknowledgment
+public import FictionetEngineTcp.Groups.POLLS
 public import FictionetEngineTcp.Groups.TcpConnection_begin
 public import FictionetEngineTcp.Groups.TcpConnection_time_wait_event
 @[expose] public section
@@ -35,36 +36,33 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::output_room]:
-    Source: 'engines/tcp/src/lib.rs' -/
-def TcpConnection.output_room
-  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
-  {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
-  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
-  (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_User) :
-  Result Bool
-  := do
-  let i ← USER_ROOM
-  TcpConnection.free memoryMemoryInst self i
+/-- [fictionet_engine_tcp::tells::{fictionet_engine_tcp::tells::Tells<B>}::below_owed]:
+    Source: 'engines/tcp/src/tells.rs'
+    Visibility: public -/
+def tells.Tells.below_owed
+  {B : Type _} (self : tells.Tells B) : Result Bool := do
+  let i ← tells.ICMP
+  let i1 ← tells.URGENT
+  let i2 ← lift (i ||| i1)
+  let i3 ← lift (self.owed &&& i2)
+  ok (i3 != 0#u16)
 
-/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::room_below]:
+/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent>}::room_below]:
     Source: 'engines/tcp/src/lib.rs' -/
 def TcpConnection.room_below
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
-  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
+  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_User) :
+  Clause0_Bitmap Clause0_Sent) :
   Result Bool
   := do
   let b := core.option.Option.is_none self.owes.reset
-  let b1 ← TcpConnection.output_room memoryMemoryInst self
-  ok (b && b1)
+  let b1 ← tells.Tells.below_owed self.tells
+  ok (b && (¬ b1))
 
-/-- [fictionet_engine_tcp::{impl fictionet_core::SM<fictionet_core::stack::Up<fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Datagram<Clause0_Packet>, fictionet_interface_datagrams::Errored<Clause0_Packet, fictionet_codec::parse::Span>>>> for fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::step]: loop 0:
+/-- [fictionet_engine_tcp::{impl fictionet_core::SM<fictionet_core::stack::Up<fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Datagram<Clause0_Packet>, fictionet_interface_datagrams::Errored<Clause0_Packet, fictionet_codec::parse::Span>>>> for fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent>}::step]: loop 0:
     Source: 'engines/tcp/src/lib.rs'
     Visibility: public -/
 @[rust_loop]
@@ -72,18 +70,17 @@ def
   TcpConnection.Insts.Fictionet_coreSMUpUpDatagramErroredClause0_PacketSpan.step_loop
   {M : Type _} {I : Type _} {Clause0_Packet : Type _} {Clause0_Packets :
   Type _} {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent :
-  Type _} {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Packet Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent
-  Clause0_User) (fictionet_coreSourceIUpUpDatagramErroredClause0_PacketSpanInst
-  : fictionet_core.Source I (fictionet_core.stack.Up
+  Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent)
+  (fictionet_coreSourceIUpUpDatagramErroredClause0_PacketSpanInst :
+  fictionet_core.Source I (fictionet_core.stack.Up
   (fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Datagram
   Clause0_Packet) (fictionet_interface_datagrams.Errored Clause0_Packet
   fictionet_codec.parse.Span))))
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_User) (inputs : I) (going : Bool)
-  (did : Bool) :
+  Clause0_Bitmap Clause0_Sent) (inputs : I) (did : Bool) (going : Bool) :
   Result ((TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-    Clause0_Bitmap Clause0_Sent Clause0_User) × I × Bool)
+    Clause0_Bitmap Clause0_Sent) × I × Bool)
   := do
   if going
   then
@@ -95,7 +92,7 @@ def
       TcpConnection.Insts.Fictionet_coreSMUpUpDatagramErroredClause0_PacketSpan.step_loop
         memoryMemoryInst
         fictionet_coreSourceIUpUpDatagramErroredClause0_PacketSpanInst self
-        inputs1 false did
+        inputs1 did false
     | some u =>
       let reading ← wire.reading memoryMemoryInst u
       let b ←
@@ -109,46 +106,44 @@ def
         TcpConnection.Insts.Fictionet_coreSMUpUpDatagramErroredClause0_PacketSpan.step_loop
           memoryMemoryInst
           fictionet_coreSourceIUpUpDatagramErroredClause0_PacketSpanInst self
-          inputs1 going did
+          inputs1 did going
       else
         let self1 ← TcpConnection.below_event memoryMemoryInst self u reading
         let going1 ← TcpConnection.room_below memoryMemoryInst self1
         TcpConnection.Insts.Fictionet_coreSMUpUpDatagramErroredClause0_PacketSpan.step_loop
           memoryMemoryInst
           fictionet_coreSourceIUpUpDatagramErroredClause0_PacketSpanInst self1
-          inputs1 going1 true
+          inputs1 true going1
   else ok (self, inputs, did)
 partial_fixpoint
 
-/-- [fictionet_engine_tcp::{impl fictionet_core::SM<fictionet_core::stack::Up<fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Datagram<Clause0_Packet>, fictionet_interface_datagrams::Errored<Clause0_Packet, fictionet_codec::parse::Span>>>> for fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::step]:
+/-- [fictionet_engine_tcp::{impl fictionet_core::SM<fictionet_core::stack::Up<fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Datagram<Clause0_Packet>, fictionet_interface_datagrams::Errored<Clause0_Packet, fictionet_codec::parse::Span>>>> for fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent>}::step]:
     Source: 'engines/tcp/src/lib.rs'
     Visibility: public -/
 def
   TcpConnection.Insts.Fictionet_coreSMUpUpDatagramErroredClause0_PacketSpan.step
   {M : Type _} {I : Type _} {Clause0_Packet : Type _} {Clause0_Packets :
   Type _} {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent :
-  Type _} {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Packet Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent
-  Clause0_User) (fictionet_coreSourceIUpUpDatagramErroredClause0_PacketSpanInst
-  : fictionet_core.Source I (fictionet_core.stack.Up
+  Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent)
+  (fictionet_coreSourceIUpUpDatagramErroredClause0_PacketSpanInst :
+  fictionet_core.Source I (fictionet_core.stack.Up
   (fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Datagram
   Clause0_Packet) (fictionet_interface_datagrams.Errored Clause0_Packet
   fictionet_codec.parse.Span))))
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_User) (now : fictionet_core.Time)
-  (inputs : I) :
+  Clause0_Bitmap Clause0_Sent) (now : fictionet_core.Time) (inputs : I) :
   Result ((Option fictionet_core.Time) × (TcpConnection M Clause0_Packet
-    Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User) ×
-    I)
+    Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent) × I)
   := do
-  let going ← TcpConnection.room_below memoryMemoryInst self
   let (start, self1) ← TcpConnection.begin memoryMemoryInst self now
   let (did, self2) ← TcpConnection.time memoryMemoryInst self1
+  let going ← TcpConnection.room_below memoryMemoryInst self2
   let (self3, inputs1, did1) ←
     TcpConnection.Insts.Fictionet_coreSMUpUpDatagramErroredClause0_PacketSpan.step_loop
       memoryMemoryInst
       fictionet_coreSourceIUpUpDatagramErroredClause0_PacketSpanInst self2
-      inputs going did
+      inputs did going
   let (o, self4) ←
     TcpConnection.step_end memoryMemoryInst self3 start did1 now
   ok (o, self4, inputs1)
