@@ -4,10 +4,10 @@ public import Aeneas
 public import FictionetCore.Groups.Room
 public import FictionetCore.Groups.addresses_Address
 public import FictionetCore.Groups.stack_Up
+public import FictionetInterfaceDatagrams.Groups.AddressFacts
+public import FictionetInterfaceDatagrams.Groups.Control
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
-public import FictionetInterfaceDatagrams.Groups.Received
-public import FictionetInterfaceDatagrams.Groups.TransportError
-public import FictionetInterfaceDatagrams.Groups.Up
+public import FictionetInterfaceDatagrams.Groups.PathNotice
 public import FictionetEngineUdp.Groups.kept_Waiting
 public import FictionetEngineUdp.Groups.Config
 @[expose] public section

@@ -458,14 +458,14 @@ pub struct Outgoing {
 }
 
 /// Writes `value` big-endian at `at`.
-const fn put16(bytes: &mut [u8; HEADER_MAX], at: usize, value: u16) {
+const fn put16(bytes: &mut [u8], at: usize, value: u16) {
     let octets = value.to_be_bytes();
     bytes[at] = octets[0];
     bytes[at + 1] = octets[1];
 }
 
 /// Writes `value` big-endian at `at`.
-const fn put32(bytes: &mut [u8; HEADER_MAX], at: usize, value: u32) {
+const fn put32(bytes: &mut [u8], at: usize, value: u32) {
     let octets = value.to_be_bytes();
     bytes[at] = octets[0];
     bytes[at + 1] = octets[1];
@@ -497,7 +497,7 @@ const fn options_len(options: &Summary) -> usize {
 
 /// Writes the options from octet 20 on, in the order MSS, Window Scale,
 /// Timestamps, SACK-Permitted, SACK, and returns where they end.
-const fn put_options(bytes: &mut [u8; HEADER_MAX], options: &Summary) -> usize {
+const fn put_options(bytes: &mut [u8], options: &Summary) -> usize {
     let mut at = FIXED_LEN;
     if let Some(mss) = options.mss {
         bytes[at] = MSS;
@@ -539,6 +539,64 @@ const fn put_options(bytes: &mut [u8; HEADER_MAX], options: &Summary) -> usize {
     at
 }
 
+/// The length of the header and option area of `outgoing` over `network`.
+///
+/// Twenty octets and the options, the option octets `extra` after its own,
+/// padded to a multiple of four, before a payload of `payload` octets.
+///
+/// `None` when the options and `extra` do not fit forty octets, a summary
+/// holds more than four blocks, or the segment does not fit the IP layer.
+#[must_use]
+pub const fn header_len(
+    network: &Network,
+    outgoing: &Outgoing,
+    extra: usize,
+    payload: usize,
+) -> Option<usize> {
+    if outgoing.options.sack_len as usize > SACK_MAX {
+        return None;
+    }
+    let options = options_len(&outgoing.options);
+    if options > AREA_MAX {
+        return None;
+    }
+    if AREA_MAX - options < extra {
+        return None;
+    }
+    let header_len = FIXED_LEN + (options + extra).div_ceil(4) * 4;
+    if max_segment_len(network) - header_len < payload {
+        return None;
+    }
+    Some(header_len)
+}
+
+/// Writes the header and option area of `outgoing`, `extra` after its own
+/// options, into the first `header_len` octets of `bytes`, the checksum
+/// field zero.
+const fn put_header(bytes: &mut [u8], outgoing: &Outgoing, extra: &[u8], header_len: usize) {
+    put16(bytes, 0, outgoing.source_port);
+    put16(bytes, 2, outgoing.destination_port);
+    put32(bytes, 4, outgoing.sequence);
+    put32(bytes, 8, outgoing.acknowledgment);
+    bytes[12] = ((header_len / 4) as u8) << 4;
+    bytes[13] = outgoing.flags;
+    put16(bytes, 14, outgoing.window);
+    bytes[16] = 0;
+    bytes[17] = 0;
+    put16(bytes, 18, outgoing.urgent);
+    let end = put_options(bytes, &outgoing.options);
+    let mut at = 0;
+    while at < extra.len() {
+        bytes[end + at] = extra[at];
+        at += 1;
+    }
+    let mut pad = end + extra.len();
+    while pad < header_len {
+        bytes[pad] = 0;
+        pad += 1;
+    }
+}
+
 /// The header and option area of `outgoing` over `network`, its checksum
 /// covering `payload` (`TcpProtoSpec.WireRoundTrip.encode`).
 ///
@@ -564,35 +622,11 @@ pub fn encode_with(
     extra: &[u8],
     payload: &[u8],
 ) -> Option<Header> {
-    if outgoing.options.sack_len as usize > SACK_MAX {
+    let Some(header_len) = header_len(network, outgoing, extra.len(), payload.len()) else {
         return None;
-    }
-    let options = options_len(&outgoing.options);
-    if options > AREA_MAX {
-        return None;
-    }
-    if AREA_MAX - options < extra.len() {
-        return None;
-    }
-    let header_len = FIXED_LEN + (options + extra.len()).div_ceil(4) * 4;
-    if max_segment_len(network) - header_len < payload.len() {
-        return None;
-    }
+    };
     let mut bytes = [0u8; HEADER_MAX];
-    put16(&mut bytes, 0, outgoing.source_port);
-    put16(&mut bytes, 2, outgoing.destination_port);
-    put32(&mut bytes, 4, outgoing.sequence);
-    put32(&mut bytes, 8, outgoing.acknowledgment);
-    bytes[12] = ((header_len / 4) as u8) << 4;
-    bytes[13] = outgoing.flags;
-    put16(&mut bytes, 14, outgoing.window);
-    put16(&mut bytes, 18, outgoing.urgent);
-    let end = put_options(&mut bytes, &outgoing.options);
-    let mut at = 0;
-    while at < extra.len() {
-        bytes[end + at] = extra[at];
-        at += 1;
-    }
+    put_header(&mut bytes, outgoing, extra, header_len);
     let mut sum = Internet::new();
     pseudo_header(&mut sum, network, header_len + payload.len());
     sum.run(&bytes[..header_len]);
@@ -602,6 +636,44 @@ pub fn encode_with(
         bytes,
         len: header_len as u8,
     })
+}
+
+/// As `encode_with`, written in place in front of the payload.
+///
+/// `octets` is the whole segment, the header's `length` octets
+/// (`header_len`) and then the payload, which is there already. The header
+/// goes in front of the payload with its checksum over both, and nothing
+/// is copied.
+///
+/// `false`, and nothing is written, when `length` is not the length of
+/// `outgoing`'s header with `extra` before this payload or the segment is
+/// shorter than it.
+#[must_use]
+pub fn write(
+    network: &Network,
+    outgoing: &Outgoing,
+    extra: &[u8],
+    length: usize,
+    octets: &mut [u8],
+) -> bool {
+    if octets.len() < length {
+        return false;
+    }
+    let payload = octets.len() - length;
+    match header_len(network, outgoing, extra.len(), payload) {
+        Some(n) => {
+            if n != length {
+                return false;
+            }
+        }
+        None => return false,
+    }
+    put_header(octets, outgoing, extra, length);
+    let mut sum = Internet::new();
+    pseudo_header(&mut sum, network, octets.len());
+    sum.run(octets);
+    put16(octets, 16, sum.value());
+    true
 }
 
 // A derived clone would call `Option`'s clone, which Aeneas's library

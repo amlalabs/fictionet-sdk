@@ -4,8 +4,8 @@ public import Aeneas
 public import FictionetCore.Groups.queue_Ring_at
 public import FictionetCore.Groups.queue_Ring_impl_len
 public import FictionetProtoTcp.Groups.tcp_flags_ACK
-public import FictionetEngineTcp.Groups.rules_Header
-public import FictionetEngineTcp.Groups.rules_Raw
+public import FictionetEngineTcp.Groups.types_SackBlock
+public import FictionetEngineTcp.Groups.types_Payload
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.rules_text_of

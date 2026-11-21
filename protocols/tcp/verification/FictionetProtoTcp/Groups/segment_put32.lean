@@ -21,20 +21,20 @@ namespace fictionet_proto_tcp
 /-- [fictionet_proto_tcp::segment::put32]:
     Source: 'protocols/tcp/src/segment.rs' -/
 def segment.put32
-  (bytes : Array Std.U8 60#usize) («at» : Std.Usize) (value : Std.U32) :
-  Result (Array Std.U8 60#usize)
+  (bytes : Slice Std.U8) («at» : Std.Usize) (value : Std.U32) :
+  Result (Slice Std.U8)
   := do
   let octets ← lift (core.num.U32.to_be_bytes value)
   let i ← Array.index_usize octets 0#usize
-  let bytes1 ← Array.update bytes «at» i
+  let bytes1 ← Slice.update bytes «at» i
   let i1 ← Array.index_usize octets 1#usize
   let i2 ← «at» + 1#usize
-  let bytes2 ← Array.update bytes1 i2 i1
+  let bytes2 ← Slice.update bytes1 i2 i1
   let i3 ← Array.index_usize octets 2#usize
   let i4 ← «at» + 2#usize
-  let bytes3 ← Array.update bytes2 i4 i3
+  let bytes3 ← Slice.update bytes2 i4 i3
   let i5 ← Array.index_usize octets 3#usize
   let i6 ← «at» + 3#usize
-  Array.update bytes3 i6 i5
+  Slice.update bytes3 i6 i5
 
 end fictionet_proto_tcp

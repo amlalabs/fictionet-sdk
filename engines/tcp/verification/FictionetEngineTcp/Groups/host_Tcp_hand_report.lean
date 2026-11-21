@@ -8,9 +8,8 @@ public import FictionetInterfaceDatagrams.Groups.Incoming
 public import FictionetInterfaceDatagrams.Groups.Options4
 public import FictionetInterfaceDatagrams.Groups.Request
 public import FictionetEngineTcp.Groups.types_RouteKind
-public import FictionetEngineTcp.Groups.types_SackBlock
-public import FictionetEngineTcp.Groups.types_Outgoing
 public import FictionetEngineTcp.Groups.Hold
+public import FictionetEngineTcp.Groups.types_Outgoing
 public import FictionetEngineTcp.Groups.host_rows_Line
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -49,8 +48,8 @@ def host.Tcp.hand_report
   Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred)
   (out : Option (fictionet_interface_datagrams.Request
   (fictionet_interface_datagrams.Incoming fictionet_core.addresses.Address
-  (fictionet_interface_datagrams.Arrival (types.Segment Clause1_Clause0_Packet)
-  types.Route) fictionet_interface_datagrams.Options4) (types.Outgoing
+  (fictionet_interface_datagrams.Arrival Clause1_Clause0_Packet types.Route)
+  fictionet_interface_datagrams.Options4) (types.Outgoing
   Clause1_Clause0_Packet))) :
   Result ((host.Tcp P M Clause1_Handle Clause1_Rows Clause1_Buckets
     Clause1_Spare Clause1_Clause0_Packet Clause1_Clause0_Packets
@@ -58,8 +57,7 @@ def host.Tcp.hand_report
     Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred) ×
     (Option (fictionet_interface_datagrams.Request
     (fictionet_interface_datagrams.Incoming fictionet_core.addresses.Address
-    (fictionet_interface_datagrams.Arrival (types.Segment
-    Clause1_Clause0_Packet) types.Route)
+    (fictionet_interface_datagrams.Arrival Clause1_Clause0_Packet types.Route)
     fictionet_interface_datagrams.Options4) (types.Outgoing
     Clause1_Clause0_Packet))))
   := do

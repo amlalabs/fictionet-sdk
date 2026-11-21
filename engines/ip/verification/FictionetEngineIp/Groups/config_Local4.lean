@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetCore.Groups.entropy_ChaCha20
 public import FictionetCore.Groups.entropy_Stream
-public import FictionetInterfaceDatagrams.Groups.Up
+public import FictionetInterfaceDatagrams.Groups.PathNotice
 public import FictionetInterfacePackets.Groups.FromIp
 public import FictionetEngineIp.Groups.addresses_Standing
 public import FictionetEngineIp.Groups.config_List

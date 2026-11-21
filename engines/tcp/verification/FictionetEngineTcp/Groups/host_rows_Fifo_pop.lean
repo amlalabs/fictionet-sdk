@@ -10,19 +10,18 @@ public import FictionetInterfaceDatagrams.Groups.Options4
 public import FictionetInterfaceDatagrams.Groups.Request
 public import FictionetInterfaceStreams.Groups.Event
 public import FictionetEngineTcp.Groups.types_RouteKind
-public import FictionetEngineTcp.Groups.types_SackBlock
-public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.types_Socket
-public import FictionetEngineTcp.Groups.types_CallError
-public import FictionetEngineTcp.Groups.types_Outgoing
 public import FictionetEngineTcp.Groups.host_rows_Links
+public import FictionetEngineTcp.Groups.types_Status
+public import FictionetEngineTcp.Groups.types_CallError
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.host_Look
+public import FictionetEngineTcp.Groups.types_Outgoing
 public import FictionetEngineTcp.Groups.host_upper_Fact
 public import FictionetEngineTcp.Groups.host_rows_Line
 public import FictionetEngineTcp.Groups.host_Origin
 public import FictionetEngineTcp.Groups.host_connection_event
-public import FictionetEngineTcp.Groups.TcpConnection_Insts_Fictionet_coreHoldsDownRequestIncomingAddressArrivalSegmentRouteOptions4Outgoing_holds
+public import FictionetEngineTcp.Groups.TcpConnection_Insts_Fictionet_coreHoldsDownRequestIncomingAddressArrivalClause0_PacketRouteOptions4Outgoing_holds
 public import FictionetEngineTcp.Groups.host_Tcp_give_back
 public import FictionetEngineTcp.Groups.host_Tcp_retire
 public import FictionetEngineTcp.Groups.host_Tcp_retell
@@ -104,8 +103,8 @@ def host.Tcp.hand_rows_loop
   Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred)
   (out : Option (fictionet_interface_datagrams.Request
   (fictionet_interface_datagrams.Incoming fictionet_core.addresses.Address
-  (fictionet_interface_datagrams.Arrival (types.Segment Clause1_Clause0_Packet)
-  types.Route) fictionet_interface_datagrams.Options4) (types.Outgoing
+  (fictionet_interface_datagrams.Arrival Clause1_Clause0_Packet types.Route)
+  fictionet_interface_datagrams.Options4) (types.Outgoing
   Clause1_Clause0_Packet))) :
   Result ((host.Tcp P M Clause1_Handle Clause1_Rows Clause1_Buckets
     Clause1_Spare Clause1_Clause0_Packet Clause1_Clause0_Packets
@@ -113,8 +112,7 @@ def host.Tcp.hand_rows_loop
     Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred) ×
     (Option (fictionet_interface_datagrams.Request
     (fictionet_interface_datagrams.Incoming fictionet_core.addresses.Address
-    (fictionet_interface_datagrams.Arrival (types.Segment
-    Clause1_Clause0_Packet) types.Route)
+    (fictionet_interface_datagrams.Arrival Clause1_Clause0_Packet types.Route)
     fictionet_interface_datagrams.Options4) (types.Outgoing
     Clause1_Clause0_Packet))))
   := do
@@ -165,8 +163,8 @@ def host.Tcp.hand_rows
   Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred)
   (out : Option (fictionet_interface_datagrams.Request
   (fictionet_interface_datagrams.Incoming fictionet_core.addresses.Address
-  (fictionet_interface_datagrams.Arrival (types.Segment Clause1_Clause0_Packet)
-  types.Route) fictionet_interface_datagrams.Options4) (types.Outgoing
+  (fictionet_interface_datagrams.Arrival Clause1_Clause0_Packet types.Route)
+  fictionet_interface_datagrams.Options4) (types.Outgoing
   Clause1_Clause0_Packet))) :
   Result ((host.Tcp P M Clause1_Handle Clause1_Rows Clause1_Buckets
     Clause1_Spare Clause1_Clause0_Packet Clause1_Clause0_Packets
@@ -174,8 +172,7 @@ def host.Tcp.hand_rows
     Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred) ×
     (Option (fictionet_interface_datagrams.Request
     (fictionet_interface_datagrams.Incoming fictionet_core.addresses.Address
-    (fictionet_interface_datagrams.Arrival (types.Segment
-    Clause1_Clause0_Packet) types.Route)
+    (fictionet_interface_datagrams.Arrival Clause1_Clause0_Packet types.Route)
     fictionet_interface_datagrams.Options4) (types.Outgoing
     Clause1_Clause0_Packet))))
   := do
@@ -201,8 +198,8 @@ def host.Tcp.hand
   Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred)
   (out : Option (fictionet_interface_datagrams.Request
   (fictionet_interface_datagrams.Incoming fictionet_core.addresses.Address
-  (fictionet_interface_datagrams.Arrival (types.Segment Clause1_Clause0_Packet)
-  types.Route) fictionet_interface_datagrams.Options4) (types.Outgoing
+  (fictionet_interface_datagrams.Arrival Clause1_Clause0_Packet types.Route)
+  fictionet_interface_datagrams.Options4) (types.Outgoing
   Clause1_Clause0_Packet))) :
   Result ((host.Tcp P M Clause1_Handle Clause1_Rows Clause1_Buckets
     Clause1_Spare Clause1_Clause0_Packet Clause1_Clause0_Packets
@@ -210,8 +207,7 @@ def host.Tcp.hand
     Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred) ×
     (Option (fictionet_interface_datagrams.Request
     (fictionet_interface_datagrams.Incoming fictionet_core.addresses.Address
-    (fictionet_interface_datagrams.Arrival (types.Segment
-    Clause1_Clause0_Packet) types.Route)
+    (fictionet_interface_datagrams.Arrival Clause1_Clause0_Packet types.Route)
     fictionet_interface_datagrams.Options4) (types.Outgoing
     Clause1_Clause0_Packet))))
   := do
@@ -288,7 +284,7 @@ def host.Tcp.tell_loop
             | host.Origin.Connection => ok false
             | host.Origin.Nothing => ok true
           let b2 ←
-            TcpConnection.Insts.Fictionet_coreHoldsDownRequestIncomingAddressArrivalSegmentRouteOptions4Outgoing.holds
+            TcpConnection.Insts.Fictionet_coreHoldsDownRequestIncomingAddressArrivalClause0_PacketRouteOptions4Outgoing.holds
               MemoryInst.memoryMemoryInst row1.engine
           let t2 := get_mut_back (some row1)
           ok (t2, f, out2, origin1, (b1 && row1.retired) && (¬ b2))

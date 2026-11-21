@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetCore.Groups.endpoints_Address_is_group
-public import FictionetInterfaceDatagrams.Groups.Received
+public import FictionetInterfaceDatagrams.Groups.AddressFacts
 public import FictionetEngineUdp.Groups.kept_Waiting
 public import FictionetEngineUdp.Groups.Config
 public import FictionetEngineUdp.Groups.DropReason

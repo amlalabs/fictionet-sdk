@@ -10,7 +10,7 @@
 
 use crate::control::{min64, sub0};
 use crate::rules::Header;
-use crate::types::Payload;
+use crate::types::{Payload, piece_of};
 use fictionet_core::Address;
 use fictionet_core::Piece;
 use fictionet_core::pool::Packets;
@@ -40,9 +40,21 @@ pub enum Text<P> {
     Owned(Piece<P>),
 }
 
+impl<P: AsRef<[u8]>> Text<P> {
+    /// How many octets.
+    pub const fn octets(&self) -> u64 {
+        match self {
+            Self::Empty => 0,
+            Self::Sent { len, .. } => *len,
+            Self::Owned(piece) => piece.len() as u64,
+        }
+    }
+}
+
 /// A segment a step owes IP (`TcpSpec.enqueue`): its header as `decorate`
 /// made it, its text, and the IP fields it goes with, as they were when it
-/// became owed. The shared SEND record (`IpSend`) is built from it when IP
+/// became owed; the IP options, the connection's source route, are written
+/// in front of it when it is pulled (`wire::sent`). The shared SEND record (`IpSend`) is built from it when IP
 /// pulls it (`Source<Down<IpRequest>>::next`).
 pub struct Owing<P> {
     pub header: Header,
@@ -56,8 +68,6 @@ pub struct Owing<P> {
     pub ttl: u8,
     /// The receiver's permission (`rules::receiver_limit`).
     pub receiver_limit: u32,
-    /// The IP options: the connection's source route (`route_options`).
-    pub options: datagrams::Options4,
     /// RCV.BUFF and RCV.USER (`Outgoing`).
     pub rcv_buff: u32,
     pub rcv_user: u32,
@@ -184,14 +194,16 @@ impl<R: AsRef<[u8]> + AsMut<[u8]>> SendBuffer<R> {
     }
 
     /// The octets at `[position, position + count)`, copied into one
-    /// packet of the network's packet pool: the own packet of a segment
-    /// not yet owed to IP that must outlive the octets' place. No octets when the buffer does not hold them all; `None`
-    /// when the pool has no packet that big free.
+    /// packet of the network's packet pool after `room` octets left for the
+    /// headers: the own packet of a segment not yet owed to IP that must
+    /// outlive the octets' place. No octets when the buffer does not hold
+    /// them all; `None` when the pool has no packet that big free.
     pub fn span<K: Packets>(
         &self,
         position: u64,
         count: u64,
         packets: &mut K,
+        room: usize,
     ) -> Option<Payload<K::Packet>> {
         if count == 0 {
             return Some(Payload::empty());
@@ -206,27 +218,34 @@ impl<R: AsRef<[u8]> + AsMut<[u8]>> SendBuffer<R> {
             return Some(Payload::empty());
         };
         let start = ring_index(self.head, (position - self.base) as usize, self.size);
-        let Some(mut packet) = packets.take(count as usize) else {
+        let end = room + count as usize;
+        let Some(mut packet) = packets.take(end) else {
             return None;
         };
-        copy_out(packet.as_mut(), buffer.as_ref(), start, self.size);
-        Some(Payload::one(Piece::new(packet)))
+        let octets = packet.as_mut();
+        if octets.len() < end {
+            return None;
+        }
+        copy_out(&mut octets[room..end], buffer.as_ref(), start, self.size);
+        Some(Payload::one(piece_of(packet, room, end)))
     }
 }
 
 /// Gives a payload of send-buffer positions its own copy of the octets, in
-/// one packet of the pool (`SendBuffer::span`); other payloads stay.
-/// Whether the payload now owns its octets: `false` when the pool had no
-/// packet for them, and the payload names the positions still.
+/// one packet of the pool after `room` octets for the headers
+/// (`SendBuffer::span`); other payloads stay. Whether the payload now owns
+/// its octets: `false` when the pool had no packet for them, and the
+/// payload names the positions still.
 pub fn own<K: Packets, R: AsRef<[u8]> + AsMut<[u8]>>(
     buffer: &SendBuffer<R>,
     packets: &mut K,
     payload: &mut Payload<K::Packet>,
+    room: usize,
 ) -> bool {
     if let Payload::Sent { start, len } = payload {
         let start = *start;
         let len = *len;
-        match buffer.span(start, len, packets) {
+        match buffer.span(start, len, packets, room) {
             Some(owned) => *payload = owned,
             None => return false,
         }

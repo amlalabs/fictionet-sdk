@@ -21,14 +21,14 @@ namespace fictionet_proto_tcp
 /-- [fictionet_proto_tcp::segment::put16]:
     Source: 'protocols/tcp/src/segment.rs' -/
 def segment.put16
-  (bytes : Array Std.U8 60#usize) («at» : Std.Usize) (value : Std.U16) :
-  Result (Array Std.U8 60#usize)
+  (bytes : Slice Std.U8) («at» : Std.Usize) (value : Std.U16) :
+  Result (Slice Std.U8)
   := do
   let octets ← lift (core.num.U16.to_be_bytes value)
   let i ← Array.index_usize octets 0#usize
-  let bytes1 ← Array.update bytes «at» i
+  let bytes1 ← Slice.update bytes «at» i
   let i1 ← Array.index_usize octets 1#usize
   let i2 ← «at» + 1#usize
-  Array.update bytes1 i2 i1
+  Slice.update bytes1 i2 i1
 
 end fictionet_proto_tcp

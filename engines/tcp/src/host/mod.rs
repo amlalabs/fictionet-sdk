@@ -47,11 +47,15 @@ use fictionet_core::{
 use fictionet_interface_datagrams as datagrams;
 use fictionet_interface_streams as streams;
 
+use fictionet_proto_tcp::segment::Decoded;
+
 use crate::rules::{receiver_limit, reset_reply, valid_envelope};
+use crate::send::Text;
+use crate::wire::{self, Reading};
 use crate::{
-    CallError, Endpoint, Incoming, IpRequest, IpSend, IpUp, Mptcp, Outgoing, PROTOCOL, Parts,
-    PathNotice, Segment, SendParams, Socket, SocketPair, State, Status, TcpConnection,
-    TransportError, Upward, flags, route_options,
+    CallError, Endpoint, Incoming, IpRequest, IpSend, IpUp, Leading, Mptcp, Outgoing, PROTOCOL,
+    Parts, PathNotice, SendParams, Socket, SocketPair, State, Status, TcpConnection,
+    TransportError, Upward, flags,
 };
 
 pub use index::{Bucket, Index};
@@ -108,18 +112,29 @@ const fn on_path(config: &crate::Config, path: &Path) -> Option<crate::Config> {
 }
 
 /// The pair a segment from IP names, seen from this host: the addresses
-/// of its IP header and the ports of its TCP header.
-pub const fn pair_of<M: crate::Memory>(incoming: &Incoming<M>) -> SocketPair {
+/// of its IP header and the ports of its TCP header, `decoded`.
+pub const fn pair_of<M: crate::Memory>(incoming: &Incoming<M>, decoded: &Decoded) -> SocketPair {
     SocketPair {
         local: Socket {
             address: incoming.destination,
-            port: incoming.arrival.segment.destination_port,
+            port: decoded.fields.destination_port,
         },
         remote: Socket {
             address: incoming.source,
-            port: incoming.arrival.segment.source_port,
+            port: decoded.fields.source_port,
         },
     }
+}
+
+/// The MPTCP options of a segment's octets `bytes` that decoded to
+/// `decoded`: those of its option area, after the fixed header and up to
+/// the data offset (RFC 9293 section 3.1).
+fn mptcp_of(bytes: &[u8], decoded: &Decoded) -> Mptcp {
+    let header_len = 4 * (decoded.fields.data_offset as usize);
+    if (header_len < 20) | (header_len > bytes.len()) {
+        return Mptcp::empty();
+    }
+    Mptcp::of_area(&bytes[20..header_len])
 }
 
 /// The number the `n` octets of `bytes` from `at` spell big-endian; the
@@ -176,6 +191,29 @@ fn quoted_pair(header: &[u8], quoted: &[u8]) -> Option<SocketPair> {
     })
 }
 
+/// The reset `reset` from `source` to `destination` in a packet of
+/// `packets`, after the IP option of `route` (`wire::sent`), and how many
+/// of its octets lead as IP options; `None` when it has no encoding or the
+/// pool no packet.
+fn written_reset<M: crate::Memory>(
+    packets: &mut M::Packets,
+    ends: (&Address, &Address),
+    reset: &crate::Segment<M::Packet>,
+    route: &Option<crate::Route>,
+) -> Option<(M::Packet, Leading)> {
+    let h = crate::rules::Header {
+        seq: reset.seq,
+        ack: reset.ack,
+        flags: reset.flags,
+        window: reset.window,
+        urgent: reset.urgent,
+        options: reset.options,
+    };
+    let fields = wire::wire_of(reset.source_port, reset.destination_port, &h);
+    let none = crate::send::SendBuffer::<M::Buffer>::new();
+    wire::sent::<M>(&none, packets, ends, &fields, Text::Empty, &[], route)
+}
+
 /// Why an OPEN made no record (`Event::Refused`), counted
 /// (`Tcp::refusals`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -222,27 +260,6 @@ impl OpenError {
             Self::Refused => 7,
             Self::Resources => 8,
             Self::NoRemote => 9,
-        }
-    }
-}
-
-/// Whether `segment` carries the MPTCP options `held`, given for the
-/// segments `cover` names: the next segment; a segment with SYN; or a
-/// segment whose sequence space, SYN and FIN counted, holds the octet at
-/// that sequence number (RFC 9293 section 3.4).
-fn carries<B: AsRef<[u8]>>(held: &Mptcp, cover: Cover, segment: &Segment<B>) -> bool {
-    if held.is_empty() {
-        return false;
-    }
-    match cover {
-        Cover::Next => true,
-        Cover::Syn => segment.flags & flags::SYN != 0,
-        Cover::Octet(at) => {
-            let syn = u64::from(segment.flags & flags::SYN != 0);
-            let fin = u64::from(segment.flags & flags::FIN != 0);
-            let length = segment.payload.len() as u64 + syn + fin;
-            let offset = (at as u32).wrapping_sub(segment.seq);
-            u64::from(offset) < length
         }
     }
 }
@@ -296,6 +313,9 @@ pub enum DropReason {
     Ignored,
     /// A SYN whose path gives settings the connection refuses.
     Refused,
+    /// Octets that do not decode as a segment (RFC 9293 section 3.1: a
+    /// wrong checksum, a bad Data Offset, an illegal option length).
+    Malformed,
 }
 
 impl DropReason {
@@ -308,6 +328,7 @@ impl DropReason {
             Self::NoConnection => 4,
             Self::Ignored => 5,
             Self::Refused => 6,
+            Self::Malformed => 7,
         }
     }
 }
@@ -340,6 +361,8 @@ pub struct Arenas<M: Memory> {
     pub buckets: M::Buckets,
     /// The spare connection memory, every place holding one `Parts`.
     pub spare: M::Spare,
+    /// The host's own packets, for the resets it sends for closed ports.
+    pub packets: M::Packets,
 }
 
 /// The TCP host on the memory `M`: its records in the pool of rows, each
@@ -348,6 +371,8 @@ pub struct Arenas<M: Memory> {
 pub struct Tcp<P, M: Memory> {
     ip: P,
     config: HostConfig,
+    /// The host's own packets (`Arenas::packets`).
+    packets: M::Packets,
     /// The settings every connection is made from; the path's own replace
     /// the family, `MMS_R` and path MTU (`TcpSpec.Host.configured`), and
     /// the pair's keyed hash the ISS offset.
@@ -393,7 +418,7 @@ pub struct Tcp<P, M: Memory> {
     /// The host's clock: the latest time a step was given, never moved
     /// back (`TcpSpec.Host.now`).
     now: u64,
-    drops: [u64; 7],
+    drops: [u64; 8],
     /// OPENs refused, by why (`OpenError::index`).
     refusals: [u64; 10],
 }
@@ -406,29 +431,6 @@ const QUIET: u64 = 120_000;
 /// each), the index's two hash keys (8 each) and the first ephemeral
 /// cursor (4).
 const KEY_OCTETS: u64 = 32 + 32 + 8 + 8 + 4;
-
-/// The segment of `request`, handed to IP from the record `row`, carries
-/// the record's MPTCP options from above when they are given for it
-/// (`carries`): they are written into its MPTCP options, and options for
-/// the next segment are spent.
-fn stamp<M: crate::Memory, H>(row: &mut Row<TcpConnection<M>, H>, request: &mut IpRequest<M>) {
-    let cover = row.cover;
-    let held = row.mptcp_down;
-    let carried = match request {
-        datagrams::Request::Send(datagram) => {
-            if carries(&held, cover, &datagram.payload.segment) {
-                datagram.payload.segment.mptcp = held;
-                true
-            } else {
-                false
-            }
-        }
-        _ => false,
-    };
-    if carried {
-        spend(row);
-    }
-}
 
 /// The MPTCP options from above were carried by a segment handed to IP:
 /// options for the next segment are spent; others stay for the segments
@@ -714,6 +716,7 @@ impl<P: Ip, M: Memory> Tcp<P, M> {
             settings,
             rows: memory.rows,
             spare: Ring::filled(memory.spare),
+            packets: memory.packets,
             index,
             timers: Wheel::new(),
             sending: Fifo::new(Line::Sending),
@@ -731,7 +734,7 @@ impl<P: Ip, M: Memory> Tcp<P, M> {
             located: None,
             quiet_until: if config.recovery { Some(QUIET) } else { None },
             now: 0,
-            drops: [0; 7],
+            drops: [0; 8],
             refusals: [0; 10],
         })
     }
@@ -1091,14 +1094,14 @@ impl<P: Ip, M: Memory> Tcp<P, M> {
     /// Steps the connection `id` from below with `input`, its timers
     /// serviced first; answers whether the input was taken.
     #[inline(always)]
-    fn below(&mut self, id: M::Handle, now: Time, input: IpUp<M>) -> bool {
-        let mut one = One(Some(Up(input)));
+    fn below(&mut self, id: M::Handle, now: Time, input: IpUp<M>, reading: &Reading) -> bool {
+        let mut one = Some(input);
         // Usually no deadline has come: one lookup checks and steps.
         let waiting = match self.rows.get_mut(&id) {
             Some(row) => {
                 let waiting = due_at(row.deadline, now);
                 if !waiting {
-                    let _ = SM::<Up<IpUp<M>>>::step(&mut row.engine, now, &mut one);
+                    let _ = row.engine.step_read(now, &mut one, reading);
                 }
                 waiting
             }
@@ -1107,11 +1110,11 @@ impl<P: Ip, M: Memory> Tcp<P, M> {
         if waiting {
             self.serve(id, now);
             if let Some(row) = self.rows.get_mut(&id) {
-                let _ = SM::<Up<IpUp<M>>>::step(&mut row.engine, now, &mut one);
+                let _ = row.engine.step_read(now, &mut one, reading);
             }
         }
         self.after(id);
-        one.0.is_none()
+        one.is_none()
     }
 
     /// Steps the record `id` from above with `call`, its timers serviced
@@ -1196,9 +1199,15 @@ impl<P: Ip, M: Memory> Tcp<P, M> {
                 if let Key::Listen(_) = row.key {
                     return false;
                 }
-                match Source::<Down<IpRequest<M>>>::next(&mut row.engine) {
-                    Some(Down(mut request)) => {
-                        stamp(row, &mut request);
+                // The segment carries the record's MPTCP options from
+                // above when they are given for it, and options for the
+                // next segment are spent.
+                let held = row.mptcp_down;
+                match row.engine.pull(&held, row.cover) {
+                    Some((request, carried)) => {
+                        if carried {
+                            spend(row);
+                        }
                         *out = Some(request);
                         true
                     }
@@ -1297,17 +1306,29 @@ impl<P: Ip, M: Memory> Tcp<P, M> {
     // ---- From IP.
 
     /// RFC 9293 section 3.10.7.1: the reset for a segment that reached no
-    /// connection and no record in LISTEN, processed in CLOSED.
-    fn closed(&mut self, incoming: Incoming<M>) {
+    /// connection and no record in LISTEN, processed in CLOSED, in a packet
+    /// of the host's pool, after the IP option of the arrival's return
+    /// route (RFC 9293 section 3.9.2.1).
+    fn closed(&mut self, incoming: Incoming<M>, decoded: &Decoded) {
         if !self.config.reset_closed {
             return;
         }
-        let Some(segment) = reset_reply(&incoming.arrival.segment) else {
+        let read = wire::segment_of(incoming.arrival.segment, decoded);
+        let Some(reset) = reset_reply(&read) else {
             return;
         };
         if self.report.is_some() {
             return self.drop(DropReason::ReportWaiting);
         }
+        let route = incoming.arrival.return_route;
+        let Some((segment, leading)) = written_reset::<M>(
+            &mut self.packets,
+            (&incoming.destination, &incoming.source),
+            &reset,
+            &route,
+        ) else {
+            return;
+        };
         let ipv6 = !incoming.destination.is_v4();
         let datagram: IpSend<M> = datagrams::IpSend {
             source: incoming.destination,
@@ -1316,7 +1337,7 @@ impl<P: Ip, M: Memory> Tcp<P, M> {
             tos: 0,
             hop_limit: Some(self.config.ttl),
             dont_fragment: true,
-            options: route_options(&incoming.arrival.return_route),
+            options: leading,
             payload: Outgoing {
                 segment,
                 rcv_buff: 0,
@@ -1334,18 +1355,18 @@ impl<P: Ip, M: Memory> Tcp<P, M> {
     /// record the connection on the segment's pair, its unspecified fields
     /// filled in from the segment and its path's facts from the pair's
     /// path, and the record processes it; anything else is dropped.
-    fn listening(&mut self, now: Time, id: M::Handle, incoming: Incoming<M>) {
-        let bits = incoming.arrival.segment.flags;
+    fn listening(&mut self, now: Time, id: M::Handle, incoming: Incoming<M>, decoded: &Decoded) {
+        let bits = decoded.fields.flags;
         if bits & flags::RST != 0 {
             return self.drop(DropReason::Ignored);
         }
         if bits & flags::ACK != 0 {
-            return self.closed(incoming);
+            return self.closed(incoming, decoded);
         }
         if bits & flags::SYN == 0 {
             return self.drop(DropReason::Ignored);
         }
-        let pair = pair_of::<M>(&incoming);
+        let pair = pair_of::<M>(&incoming, decoded);
         let path = self.path(&pair);
         let offset = self.iss_offset(&pair);
         let taken = match self.rows.get_mut(&id) {
@@ -1369,7 +1390,7 @@ impl<P: Ip, M: Memory> Tcp<P, M> {
             row.key = Key::Pair(pair);
         }
         self.index.link(&mut self.rows, id);
-        self.segment_to(id, now, incoming);
+        self.segment_to(id, now, incoming, decoded);
     }
 
     /// Steps the record `id` with a segment from IP. Its MPTCP options, if
@@ -1378,8 +1399,8 @@ impl<P: Ip, M: Memory> Tcp<P, M> {
     /// told is dropped, as one with no room is: to TCP it is a segment lost
     /// on the way.
     #[inline(always)]
-    fn segment_to(&mut self, id: M::Handle, now: Time, incoming: Incoming<M>) {
-        let mptcp = incoming.arrival.segment.mptcp;
+    fn segment_to(&mut self, id: M::Handle, now: Time, incoming: Incoming<M>, decoded: &Decoded) {
+        let mptcp = mptcp_of(incoming.arrival.segment.as_ref(), decoded);
         let options = if mptcp.is_empty() {
             None
         } else {
@@ -1392,7 +1413,7 @@ impl<P: Ip, M: Memory> Tcp<P, M> {
             protocol: PROTOCOL,
             d: incoming,
         });
-        if !self.below(id, now, input) {
+        if !self.below(id, now, input, &Reading::Segment(*decoded)) {
             return self.drop(DropReason::Full);
         }
         if let Some(options) = options {
@@ -1480,16 +1501,27 @@ impl<P: Ip, M: Memory> Tcp<P, M> {
         if incoming.destination.is_group() {
             incoming.arrival.broadcast_destination = true;
         }
-        if !valid_envelope::<M>(&incoming.arrival) {
+        // The octets are read in place: a segment that does not decode is
+        // dropped (rfc/tcp's `Received`), one with an illegal option
+        // length too, which carries nothing for any connection (MUST-7).
+        let decoding = wire::decode(
+            &incoming.source,
+            &incoming.destination,
+            incoming.arrival.segment.as_ref(),
+        );
+        let Ok(decoded) = decoding else {
+            return self.drop(DropReason::Malformed);
+        };
+        if !valid_envelope(decoded.fields.flags, &incoming.arrival) {
             return self.drop(DropReason::Invalid);
         }
-        match self.route(&pair_of::<M>(&incoming)) {
+        match self.route(&pair_of::<M>(&incoming, &decoded)) {
             Reaches::Tcb(id) => {
                 self.located = Some(id);
-                self.segment_to(id, now, incoming);
+                self.segment_to(id, now, incoming, &decoded);
             }
-            Reaches::Listen(id) => self.listening(now, id, incoming),
-            Reaches::Closed => self.closed(incoming),
+            Reaches::Listen(id) => self.listening(now, id, incoming, &decoded),
+            Reaches::Closed => self.closed(incoming, &decoded),
         }
     }
 
@@ -1569,7 +1601,7 @@ impl<P: Ip, M: Memory> Tcp<P, M> {
                     protocol: PROTOCOL,
                     notice,
                 };
-                if !self.below(id, now, input) {
+                if !self.below(id, now, input, &Reading::Other) {
                     self.drop(DropReason::Full);
                 }
             }
@@ -1593,7 +1625,7 @@ impl<P: Ip, M: Memory> Tcp<P, M> {
                     protocol: PROTOCOL,
                     e: error,
                 });
-                if !self.below(id, now, input) {
+                if !self.below(id, now, input, &Reading::Other) {
                     self.drop(DropReason::Full);
                 }
             }

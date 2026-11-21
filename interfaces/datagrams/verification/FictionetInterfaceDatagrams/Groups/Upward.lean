@@ -27,4 +27,43 @@ inductive Upward (D : Type _) (E : Type _) where
 | Error : Std.U8 → E → Upward D E
 | None : Upward D E
 
+/-- [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::Upward<D, E>}::clone]:
+    Source: 'interfaces/datagrams/src/lib.rs'
+    Visibility: public -/
+def Upward.Insts.CoreCloneClone.clone
+  {D : Type _} {E : Type _} (corecloneCloneInst : core.clone.Clone D)
+  (corecloneCloneInst1 : core.clone.Clone E) (self : Upward D E) :
+  Result (Upward D E)
+  := do
+  match self with
+  | Upward.Transport __self_0 __self_1 =>
+    let i ← lift (core.clone.impls.CloneU8.clone __self_0)
+    let t ← corecloneCloneInst.clone __self_1
+    ok (Upward.Transport i t)
+  | Upward.Error __self_0 __self_1 =>
+    let i ← lift (core.clone.impls.CloneU8.clone __self_0)
+    let t ← corecloneCloneInst1.clone __self_1
+    ok (Upward.Error i t)
+  | Upward.None => ok Upward.None
+
+/-- Trait implementation: [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::Upward<D, E>}]
+    Source: 'interfaces/datagrams/src/lib.rs' -/
+@[reducible]
+def Upward.Insts.CoreCloneClone {D : Type _} {E : Type _} (corecloneCloneInst :
+  core.clone.Clone D) (corecloneCloneInst1 : core.clone.Clone E) :
+  core.clone.Clone (Upward D E) := {
+  clone := Upward.Insts.CoreCloneClone.clone corecloneCloneInst
+    corecloneCloneInst1
+}
+
+/-- Trait implementation: [fictionet_interface_datagrams::{impl core::marker::Copy for fictionet_interface_datagrams::Upward<D, E>}]
+    Source: 'interfaces/datagrams/src/lib.rs' -/
+@[reducible]
+def Upward.Insts.CoreMarkerCopy {D : Type _} {E : Type _} (coremarkerCopyInst :
+  core.marker.Copy D) (coremarkerCopyInst1 : core.marker.Copy E) :
+  core.marker.Copy (Upward D E) := {
+  cloneInst := Upward.Insts.CoreCloneClone coremarkerCopyInst.cloneInst
+    coremarkerCopyInst1.cloneInst
+}
+
 end fictionet_interface_datagrams

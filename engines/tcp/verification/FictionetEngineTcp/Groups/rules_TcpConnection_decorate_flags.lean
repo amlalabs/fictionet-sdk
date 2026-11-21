@@ -7,9 +7,9 @@ public import FictionetProtoTcp.Groups.tcp_flags_ECE
 public import FictionetProtoTcp.Groups.tcp_flags_RST
 public import FictionetProtoTcp.Groups.tcp_flags_SYN
 public import FictionetProtoTcp.Groups.tcp_flags_URG
-public import FictionetEngineTcp.Groups.rules_Header
-public import FictionetEngineTcp.Groups.rules_Raw
-public import FictionetEngineTcp.Groups.types_Threshold
+public import FictionetEngineTcp.Groups.types_RouteKind
+public import FictionetEngineTcp.Groups.types_SackBlock
+public import FictionetEngineTcp.Groups.types_Payload
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.rules_Before
 public import FictionetEngineTcp.Groups.rules_has

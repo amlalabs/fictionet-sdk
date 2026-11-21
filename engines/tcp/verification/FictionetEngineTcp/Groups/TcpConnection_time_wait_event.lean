@@ -3,19 +3,17 @@ module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetInterfaceDatagrams.Groups.Arrival
+public import FictionetInterfaceDatagrams.Groups.Control
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
 public import FictionetInterfaceDatagrams.Groups.Incoming
 public import FictionetInterfaceDatagrams.Groups.Options4
-public import FictionetInterfaceDatagrams.Groups.TransportError
-public import FictionetInterfaceDatagrams.Groups.Up
-public import FictionetInterfaceDatagrams.Groups.Upward
-public import FictionetEngineTcp.Groups.types_RouteKind
-public import FictionetEngineTcp.Groups.types_SackBlock
+public import FictionetInterfaceDatagrams.Groups.PathNotice
 public import FictionetEngineTcp.Groups.types_State
-public import FictionetEngineTcp.Groups.rules_Raw
-public import FictionetEngineTcp.Groups.types_Threshold
+public import FictionetEngineTcp.Groups.types_RouteKind
+public import FictionetEngineTcp.Groups.types_Payload
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.receive_Window_impl_ready
+public import FictionetEngineTcp.Groups.wire_Reading
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
 public import FictionetEngineTcp.Groups.rules_TcpConnection_before
 public import FictionetEngineTcp.Groups.TcpConnection_spent
@@ -76,30 +74,21 @@ def TcpConnection.below_event
   Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
   (below : fictionet_interface_datagrams.Up
   (fictionet_interface_datagrams.Incoming fictionet_core.addresses.Address
-  (fictionet_interface_datagrams.Arrival (types.Segment Clause0_Packet)
-  types.Route) fictionet_interface_datagrams.Options4)
+  (fictionet_interface_datagrams.Arrival Clause0_Packet types.Route)
+  fictionet_interface_datagrams.Options4)
   (fictionet_interface_datagrams.TransportError Clause0_Packet
-  fictionet_interface_datagrams.IcmpMessage)) :
+  fictionet_interface_datagrams.IcmpMessage)) (reading : wire.Reading) :
   Result (TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
     Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
   := do
   let self1 ←
     TcpConnection.time_wait_event memoryMemoryInst { self with logged := true }
-  let (below1, segment) ←
-    match below with
-    | fictionet_interface_datagrams.Up.Upward u =>
-      do
-      let b ←
-        match u with
-        | fictionet_interface_datagrams.Upward.Transport _ _ => ok true
-        | fictionet_interface_datagrams.Upward.Error _ _ => ok false
-        | fictionet_interface_datagrams.Upward.None => ok false
-      ok (below, b)
-    | fictionet_interface_datagrams.Up.Done _ _ => ok (below, false)
-    | fictionet_interface_datagrams.Up.Answer _ _ => ok (below, false)
-    | fictionet_interface_datagrams.Up.PathMtu _ _ => ok (below, false)
-    | fictionet_interface_datagrams.Up.ProbeDue _ _ => ok (below, false)
-    | fictionet_interface_datagrams.Up.RefusedSetting _ _ => ok (below, false)
+  let segment ←
+    match reading with
+    | wire.Reading.Segment _ => ok true
+    | wire.Reading.Nothing => ok false
+    | wire.Reading.Other => ok false
+    | wire.Reading.Dropped => ok false
   let self2 ←
     if self1.tcb.batch_pending && (¬ segment)
     then TcpConnection.finish_batch_event memoryMemoryInst self1
@@ -127,7 +116,7 @@ def TcpConnection.below_event
       ok (some ({ tcb := self2.tcb, start := i, ready := i1 } : control.Saved))
     else ok none
   let (refresh, self3) ←
-    rules.TcpConnection.below_core memoryMemoryInst self2 below1
+    rules.TcpConnection.below_core memoryMemoryInst self2 below reading
   let b1 ←
     types.State.Insts.CoreCmpPartialEqState.eq self3.tcb.state
       types.State.SynReceived

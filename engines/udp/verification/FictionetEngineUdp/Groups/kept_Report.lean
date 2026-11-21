@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.pool_Id
+public import FictionetInterfaceDatagrams.Groups.Control
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
-public import FictionetInterfaceDatagrams.Groups.TransportError
 public import FictionetInterfaceDatagramsWithPorts.Groups.ReceivePort
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

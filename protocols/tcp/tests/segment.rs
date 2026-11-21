@@ -4,7 +4,7 @@
 use etherparse::{TcpHeader, TcpOptionElement};
 use fictionet_proto_tcp::segment::{
     AREA_MAX, DecodeError, Network, Outgoing, Permitted, SackBlock, Summary, Timestamps, decode,
-    encode, encode_with, options,
+    encode, encode_with, header_len, options, write,
 };
 
 /// Two values that print alike: the summary has no `PartialEq`, whose
@@ -268,6 +268,52 @@ fn encodes_further_options_after_the_summary() {
     let long = [1u8; AREA_MAX - 13];
     assert!(encode_with(&network(), &outgoing(summary), &long, b"").is_none());
     assert!(encode_with(&network(), &outgoing(summary), &long[1..], b"").is_some());
+}
+
+/// Written in place in front of its payload, a header is the octets
+/// `encode_with` gives, with the same checksum, whatever the octets held
+/// before; a length that is not the header's writes nothing.
+#[test]
+fn writes_in_place_what_encode_with_gives() {
+    let summary = Summary {
+        mss: Some(1460),
+        timestamps: Some(Timestamps { value: 1, echo: 2 }),
+        ..Summary::absent()
+    };
+    let extra = [30, 4, 0x20, 0x01, 30, 3, 0x70];
+    let header = encode_with(&network(), &outgoing(summary), &extra, b"data").unwrap();
+    let length = usize::from(header.len);
+    assert_eq!(
+        header_len(&network(), &outgoing(summary), extra.len(), 4),
+        Some(length)
+    );
+    let mut segment = vec![0xa5u8; length];
+    segment.extend_from_slice(b"data");
+    assert!(write(
+        &network(),
+        &outgoing(summary),
+        &extra,
+        length,
+        &mut segment
+    ));
+    assert_eq!(&segment[..length], &header.bytes[..length]);
+    assert_eq!(&segment[length..], b"data");
+    let before = segment.clone();
+    assert!(!write(
+        &network(),
+        &outgoing(summary),
+        &extra,
+        length - 4,
+        &mut segment
+    ));
+    assert!(!write(
+        &network(),
+        &outgoing(summary),
+        &extra,
+        length,
+        &mut segment[..length - 1]
+    ));
+    assert_eq!(segment, before);
 }
 
 #[test]

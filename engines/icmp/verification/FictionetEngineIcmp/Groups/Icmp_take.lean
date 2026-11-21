@@ -2,12 +2,12 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetInterfaceDatagrams.Groups.Delivery
-public import FictionetInterfaceDatagrams.Groups.Errored
+public import FictionetInterfaceDatagrams.Groups.HostAddresses
 public import FictionetInterfaceDatagrams.Groups.IcmpHeard
+public import FictionetInterfaceDatagrams.Groups.IcmpMessage
 public import FictionetInterfaceDatagrams.Groups.Passed
+public import FictionetInterfaceDatagrams.Groups.PathNotice
 public import FictionetInterfaceDatagrams.Groups.Reply
-public import FictionetInterfaceDatagrams.Groups.Up
 public import FictionetInterfaceDatagrams.Groups.Upward
 public import FictionetEngineIcmp.Groups.Memory
 public import FictionetEngineIcmp.Groups.Icmp

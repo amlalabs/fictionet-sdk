@@ -24,4 +24,32 @@ namespace fictionet_interface_datagrams
 structure PortUnreachable (D : Type _) where
   datagram : D
 
+/-- [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::PortUnreachable<D>}::clone]:
+    Source: 'interfaces/datagrams/src/lib.rs'
+    Visibility: public -/
+def PortUnreachable.Insts.CoreCloneClone.clone
+  {D : Type _} (corecloneCloneInst : core.clone.Clone D)
+  (self : PortUnreachable D) :
+  Result (PortUnreachable D)
+  := do
+  let t ← corecloneCloneInst.clone self.datagram
+  ok { datagram := t }
+
+/-- Trait implementation: [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::PortUnreachable<D>}]
+    Source: 'interfaces/datagrams/src/lib.rs' -/
+@[reducible]
+def PortUnreachable.Insts.CoreCloneClone {D : Type _} (corecloneCloneInst :
+  core.clone.Clone D) : core.clone.Clone (PortUnreachable D) := {
+  clone := PortUnreachable.Insts.CoreCloneClone.clone corecloneCloneInst
+}
+
+/-- Trait implementation: [fictionet_interface_datagrams::{impl core::marker::Copy for fictionet_interface_datagrams::PortUnreachable<D>}]
+    Source: 'interfaces/datagrams/src/lib.rs' -/
+@[reducible]
+def PortUnreachable.Insts.CoreMarkerCopy {D : Type _} (coremarkerCopyInst :
+  core.marker.Copy D) : core.marker.Copy (PortUnreachable D) := {
+  cloneInst := PortUnreachable.Insts.CoreCloneClone
+    coremarkerCopyInst.cloneInst
+}
+
 end fictionet_interface_datagrams

@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCore.Groups.addresses_Address
-public import FictionetInterfaceDatagrams.Groups.Delivery
-public import FictionetInterfaceDatagrams.Groups.Options4_NONE
+public import FictionetInterfaceDatagrams.Groups.HostAddresses
+public import FictionetInterfaceDatagrams.Groups.Leading
 public import FictionetInterfaceDatagrams.Groups.Passed
 public import FictionetEngineIcmp.Groups.Memory
 public import FictionetEngineIcmp.Groups.Icmp
@@ -56,6 +56,6 @@ def Icmp.answer6
       let message1 := as_mut_back m3
       Icmp.reply MemoryInst self (fictionet_core.addresses.Address.V6 source)
         (fictionet_core.addresses.Address.V6 sender) 58#u8
-        fictionet_interface_datagrams.Options4.NONE message1
+        fictionet_interface_datagrams.Leading.NONE message1
 
 end fictionet_engine_icmp

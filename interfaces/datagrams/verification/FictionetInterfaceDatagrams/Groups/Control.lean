@@ -31,4 +31,69 @@ structure Control (B : Type _) where
   spec_dest : Option fictionet_core.addresses.Address
   bytes : B
 
+/-- [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::Control<B>}::clone]:
+    Source: 'interfaces/datagrams/src/lib.rs'
+    Visibility: public -/
+def Control.Insts.CoreCloneClone.clone
+  {B : Type _} (coremarkerCopyInst : core.marker.Copy B) (self : Control B) :
+  Result (Control B)
+  := do
+  ok self
+
+/-- Trait implementation: [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::Control<B>}]
+    Source: 'interfaces/datagrams/src/lib.rs' -/
+@[reducible]
+def Control.Insts.CoreCloneClone {B : Type _} (coremarkerCopyInst :
+  core.marker.Copy B) : core.clone.Clone (Control B) := {
+  clone := Control.Insts.CoreCloneClone.clone coremarkerCopyInst
+}
+
+/-- Trait implementation: [fictionet_interface_datagrams::{impl core::marker::Copy for fictionet_interface_datagrams::Control<B>}]
+    Source: 'interfaces/datagrams/src/lib.rs' -/
+@[reducible]
+def Control.Insts.CoreMarkerCopy {B : Type _} (coremarkerCopyInst :
+  core.marker.Copy B) : core.marker.Copy (Control B) := {
+  cloneInst := Control.Insts.CoreCloneClone coremarkerCopyInst
+}
+
+/-- [fictionet_interface_datagrams::TransportError]
+    Source: 'interfaces/datagrams/src/lib.rs'
+    Visibility: public -/
+structure TransportError (B : Type _) (M : Type _) where
+  control : Control B
+  protocol : Std.U8
+  original_header : B
+  quoted : B
+  message : M
+
+/-- [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::TransportError<B, M>}::clone]:
+    Source: 'interfaces/datagrams/src/lib.rs'
+    Visibility: public -/
+def TransportError.Insts.CoreCloneClone.clone
+  {B : Type _} {M : Type _} (coremarkerCopyInst : core.marker.Copy B)
+  (coremarkerCopyInst1 : core.marker.Copy M) (self : TransportError B M) :
+  Result (TransportError B M)
+  := do
+  ok self
+
+/-- Trait implementation: [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::TransportError<B, M>}]
+    Source: 'interfaces/datagrams/src/lib.rs' -/
+@[reducible]
+def TransportError.Insts.CoreCloneClone {B : Type _} {M : Type _}
+  (coremarkerCopyInst : core.marker.Copy B) (coremarkerCopyInst1 :
+  core.marker.Copy M) : core.clone.Clone (TransportError B M) := {
+  clone := TransportError.Insts.CoreCloneClone.clone coremarkerCopyInst
+    coremarkerCopyInst1
+}
+
+/-- Trait implementation: [fictionet_interface_datagrams::{impl core::marker::Copy for fictionet_interface_datagrams::TransportError<B, M>}]
+    Source: 'interfaces/datagrams/src/lib.rs' -/
+@[reducible]
+def TransportError.Insts.CoreMarkerCopy {B : Type _} {M : Type _}
+  (coremarkerCopyInst : core.marker.Copy B) (coremarkerCopyInst1 :
+  core.marker.Copy M) : core.marker.Copy (TransportError B M) := {
+  cloneInst := TransportError.Insts.CoreCloneClone coremarkerCopyInst
+    coremarkerCopyInst1
+}
+
 end fictionet_interface_datagrams

@@ -2,6 +2,15 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.piece_Piece
+public import FictionetCore.Groups.pool_Packet
+public import FictionetInterfaceStreams.Groups.Event
+public import FictionetEngineTcp.Groups.types_Socket
+public import FictionetEngineTcp.Groups.types_Status
+public import FictionetEngineTcp.Groups.types_CallError
+public import FictionetEngineTcp.Groups.types_IcmpError
+public import FictionetEngineTcp.Groups.send_Sent
+public import FictionetEngineTcp.Groups.types_Timestamps
+public import FictionetEngineTcp.Groups.types_SackBlock
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -27,5 +36,70 @@ inductive types.Payload (B : Type _) where
 | Empty : types.Payload B
 | Range : fictionet_core.piece.Piece B → types.Payload B
 | Sent : Std.U64 → Std.U64 → types.Payload B
+
+/-- [fictionet_engine_tcp::rules::Raw]
+    Source: 'engines/tcp/src/rules.rs'
+    Visibility: public -/
+structure rules.Raw (B : Type _) where
+  seq : Std.U32
+  ack : Std.U32
+  flags : Std.U8
+  window : Std.U16
+  mss : Option Std.U16
+  window_scale : Option Std.U8
+  timestamps : Option types.Timestamps
+  payload : types.Payload B
+
+/-- Trait declaration: [fictionet_engine_tcp::memory::Memory]
+    Source: 'engines/tcp/src/memory.rs'
+    Visibility: public -/
+structure memory.Memory (Self : Type _) (Self_Packet : Type _) (Self_Packets :
+  Type _) (Self_Buffer : Type _) (Self_Bitmap : Type _) (Self_Sent : Type _)
+  (Self_Ip : Type _) (Self_User : Type _) (Self_Deferred : Type _) where
+  fictionet_corepoolPacketInst : fictionet_core.pool.Packet Self_Packet
+  fictionet_corepoolPacketsInst : fictionet_core.pool.Packets Self_Packets
+    Self_Packet
+  coreconvertAsRefSelf_BufferSliceU8Inst : core.convert.AsRef Self_Buffer
+    (Slice Std.U8)
+  coreconvertAsMutSelf_BufferSliceU8Inst : core.convert.AsMut Self_Buffer
+    (Slice Std.U8)
+  coreconvertAsRefSelf_BitmapSliceU64Inst : core.convert.AsRef Self_Bitmap
+    (Slice Std.U64)
+  coreconvertAsMutSelf_BitmapSliceU64Inst : core.convert.AsMut Self_Bitmap
+    (Slice Std.U64)
+  coreconvertAsRefSelf_SentSliceSentInst : core.convert.AsRef Self_Sent (Slice
+    send.Sent)
+  coreconvertAsMutSelf_SentSliceSentInst : core.convert.AsMut Self_Sent (Slice
+    send.Sent)
+  coreconvertAsRefSelf_IpSliceOptionOwedInst : core.convert.AsRef Self_Ip
+    (Slice (Option (send.Owed Self_Packet)))
+  coreconvertAsMutSelf_IpSliceOptionOwedInst : core.convert.AsMut Self_Ip
+    (Slice (Option (send.Owed Self_Packet)))
+  coreconvertAsRefSelf_UserSliceOptionEventTupleSocketPairSelf_BufferStatusReportCallErrorInst
+    : core.convert.AsRef Self_User (Slice (Option
+    (fictionet_interface_streams.Event Unit types.SocketPair Self_Buffer
+    types.Status types.Report types.CallError)))
+  coreconvertAsMutSelf_UserSliceOptionEventTupleSocketPairSelf_BufferStatusReportCallErrorInst
+    : core.convert.AsMut Self_User (Slice (Option
+    (fictionet_interface_streams.Event Unit types.SocketPair Self_Buffer
+    types.Status types.Report types.CallError)))
+  coreconvertAsRefSelf_DeferredSliceOptionRawInst : core.convert.AsRef
+    Self_Deferred (Slice (Option (rules.Raw Self_Packet)))
+  coreconvertAsMutSelf_DeferredSliceOptionRawInst : core.convert.AsMut
+    Self_Deferred (Slice (Option (rules.Raw Self_Packet)))
+
+/-- [fictionet_engine_tcp::types::Segment]
+    Source: 'engines/tcp/src/types.rs'
+    Visibility: public -/
+structure types.Segment (B : Type _) where
+  source_port : Std.U16
+  destination_port : Std.U16
+  seq : Std.U32
+  ack : Std.U32
+  flags : Std.U8
+  window : Std.U16
+  urgent : Std.U16
+  options : types.Options
+  payload : types.Payload B
 
 end fictionet_engine_tcp

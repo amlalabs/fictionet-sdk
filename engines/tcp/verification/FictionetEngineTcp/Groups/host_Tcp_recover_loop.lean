@@ -7,12 +7,12 @@ public import FictionetCore.Groups.endpoints_Ip
 public import FictionetCore.Groups.queue_Ring
 public import FictionetInterfaceDatagrams.Groups.Reply
 public import FictionetInterfaceStreams.Groups.Event
-public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.types_Socket
-public import FictionetEngineTcp.Groups.types_CallError
 public import FictionetEngineTcp.Groups.host_index_Index
 public import FictionetEngineTcp.Groups.host_index_Index_clear_loop
 public import FictionetEngineTcp.Groups.memory_Parts
+public import FictionetEngineTcp.Groups.types_Status
+public import FictionetEngineTcp.Groups.types_CallError
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.types_Dscp
 public import FictionetEngineTcp.Groups.host_HostConfig
@@ -64,27 +64,28 @@ def host.Tcp.recover_loop
   Clause1_Spare Clause1_Clause0_Packet Clause1_Clause0_Packets
   Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent
   Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred) :
-  Result (P × host.HostConfig × Config × Clause1_Rows × (host.index.Index
-    Clause1_Handle Clause1_Buckets) × (fictionet_core.queue.Ring (memory.Parts
-    M Clause1_Clause0_Packet Clause1_Clause0_Packets Clause1_Clause0_Buffer
-    Clause1_Clause0_Bitmap Clause1_Clause0_Sent Clause1_Clause0_Ip
-    Clause1_Clause0_User Clause1_Clause0_Deferred) Clause1_Spare) ×
-    (host.timers.Wheel Clause1_Handle) × (host.rows.Fifo Clause1_Handle) ×
-    (host.rows.Fifo Clause1_Handle) × (host.rows.All Clause1_Handle) × (Array
-    Std.U8 32#usize) × (Array Std.U8 32#usize) × Std.U32 × (Option
+  Result (P × host.HostConfig × Clause1_Clause0_Packets × Config ×
+    Clause1_Rows × (host.index.Index Clause1_Handle Clause1_Buckets) ×
+    (fictionet_core.queue.Ring (memory.Parts M Clause1_Clause0_Packet
+    Clause1_Clause0_Packets Clause1_Clause0_Buffer Clause1_Clause0_Bitmap
+    Clause1_Clause0_Sent Clause1_Clause0_Ip Clause1_Clause0_User
+    Clause1_Clause0_Deferred) Clause1_Spare) × (host.timers.Wheel
+    Clause1_Handle) × (host.rows.Fifo Clause1_Handle) × (host.rows.Fifo
+    Clause1_Handle) × (host.rows.All Clause1_Handle) × (Array Std.U8
+    32#usize) × (Array Std.U8 32#usize) × Std.U32 × (Option
     (fictionet_interface_streams.Event Clause1_Handle types.SocketPair
     Clause1_Clause0_Buffer types.Status host.upper.Fact types.CallError)) ×
     (Option (fictionet_interface_datagrams.Reply
     fictionet_core.addresses.Address)) × Bool × Std.U64 × (Array Std.U64
-    7#usize) × (Array Std.U64 10#usize))
+    8#usize) × (Array Std.U64 10#usize))
   := do
   let o ← host.rows.All.impl.head MemoryInst.coremarkerCopyInst self.all
   match o with
   | none =>
-    ok (self.ip, self.config, self.settings, self.rows, self.index, self.spare,
-      self.timers, self.sending, self.telling, self.all, self.isn_key,
-      self.port_key, self.next_ephemeral, self.answer, self.reply,
-      self.report_turn, self.now, self.drops, self.refusals)
+    ok (self.ip, self.config, self.packets, self.settings, self.rows,
+      self.index, self.spare, self.timers, self.sending, self.telling,
+      self.all, self.isn_key, self.port_key, self.next_ephemeral, self.answer,
+      self.reply, self.report_turn, self.now, self.drops, self.refusals)
   | some id =>
     let (a, t) ←
       host.rows.All.unlink MemoryInst.coremarkerCopyInst
@@ -123,7 +124,8 @@ def host.Tcp.recover
   := do
   let (now1, self1) ←
     host.Tcp.advance fictionet_coreendpointsIpInst MemoryInst self now
-  let (t, hc, c, t1, i, r, w, f, f1, a, a1, a2, i1, o, o1, b, i2, a3, a4) ←
+  let (t, hc, t1, c, t2, i, r, w, f, f1, a, a1, a2, i1, o, o1, b, i2, a3, a4)
+    ←
     host.Tcp.recover_loop fictionet_coreendpointsIpInst MemoryInst self1
   let i3 ←
     host.index.Index.clear MemoryInst.coremarkerCopyInst
@@ -137,8 +139,9 @@ def host.Tcp.recover
     {
       ip := t,
       config := hc,
+      packets := t1,
       settings := c,
-      rows := t1,
+      rows := t2,
       index := i3,
       spare := r,
       timers := w1,

@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
-public import FictionetInterfaceDatagrams.Groups.Options4
+public import FictionetInterfaceDatagrams.Groups.Leading
 public import FictionetInterfaceDatagrams.Groups.Request
 public import FictionetEngineIcmp.Groups.Memory
 public import FictionetEngineIcmp.Groups.Icmp
@@ -29,7 +29,7 @@ def Icmp.reply
   {M : Type _} {Clause0_Packet : Type _} (MemoryInst : Memory M Clause0_Packet)
   (self : Icmp M Clause0_Packet) (source : fictionet_core.addresses.Address)
   (destination : fictionet_core.addresses.Address) (protocol : Std.U8)
-  (options : fictionet_interface_datagrams.Options4) (message : Clause0_Packet)
+  (options : fictionet_interface_datagrams.Leading) (message : Clause0_Packet)
   :
   Result (Icmp M Clause0_Packet)
   := do

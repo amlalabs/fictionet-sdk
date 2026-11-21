@@ -39,7 +39,6 @@
 //! data. A SEND takes its packet when it is recorded, so what the engine
 //! shows IP it can always give.
 
-
 use fictionet_codec::checksum::internet;
 pub use fictionet_core::Address;
 pub use fictionet_core::endpoints::Ip;
@@ -48,7 +47,7 @@ use fictionet_core::pool::{Id, Packet, Packets, Pool};
 use fictionet_core::{ChaCha20, Down, Stream, Up};
 use fictionet_interface_datagrams as datagrams;
 pub use fictionet_interface_datagrams::{
-    AddressFacts, Datagram as IpDatagram, IcmpMessage, LinkCast, Options4, PortUnreachable, Query,
+    AddressFacts, Datagram as IpDatagram, IcmpMessage, Leading, LinkCast, PortUnreachable, Query,
     Received, Reply, SendRefusal as IpRefusal, SendResult, TransportError, Upward,
 };
 use fictionet_interface_datagrams_with_ports as ports;
@@ -85,7 +84,7 @@ pub type IpUp<M> = datagrams::Up<Datagram<M>, IcmpError<M>>;
 pub type IpRequest<M> = datagrams::Request<Datagram<M>, <M as Memory>::Packet>;
 
 /// A SEND UDP gives IP (`StackBoundary.IpSend`).
-pub type IpSend<M> = datagrams::IpSend<<M as Memory>::Packet, Options4>;
+pub type IpSend<M> = datagrams::IpSend<<M as Memory>::Packet, Leading>;
 
 /// An application's send (`Udp.SendRequest`).
 pub type SendRequest<M> = ports::SendRequest<<M as Memory>::Packet>;
@@ -309,26 +308,6 @@ const fn fold(sum: u64) -> u16 {
 /// The most octets of options IP takes, all an IPv4 header holds (RFC 791
 /// 3.1).
 const OPTIONS_BYTES_MAX: usize = 40;
-
-/// Options as IP takes them: the first 40 octets of `bytes`, all there are
-/// once a SEND is recorded.
-const fn options4(bytes: &[u8]) -> Options4 {
-    let len = if bytes.len() > OPTIONS_BYTES_MAX {
-        OPTIONS_BYTES_MAX
-    } else {
-        bytes.len()
-    };
-    let mut octets = [0u8; OPTIONS_BYTES_MAX];
-    let mut at = 0;
-    while at < len {
-        octets[at] = bytes[at];
-        at += 1;
-    }
-    Options4 {
-        octets,
-        len: len as u8,
-    }
-}
 
 /// A 16-bit field from its two octets, high first (network order).
 fn word(high: u8, low: u8) -> u16 {
@@ -1208,8 +1187,8 @@ impl<M: Memory> Udp<M> {
         }
     }
 
-    /// Writes the datagram from `source` to `destination` into `packet`:
-    /// the header, the data fitting the Length field, and the checksum. A
+    /// Writes the datagram from `source` to `destination` into `out`: the
+    /// header, the data fitting the Length field, and the checksum. A
     /// computed zero goes out as all ones; with checksums off, which only
     /// IPv4 allows, the field is zero (RFC 768, RFC 8200 8.1).
     fn write(
@@ -1218,7 +1197,7 @@ impl<M: Memory> Udp<M> {
         ports: (u16, u16),
         checksum_off: bool,
         data: &[u8],
-        packet: &mut M::Packet,
+        out: &mut [u8],
     ) {
         let length = (data.len() + HEADER_LEN) as u16;
         let field = if checksum_off & destination.is_v4() {
@@ -1227,7 +1206,6 @@ impl<M: Memory> Udp<M> {
             let computed = checksum(source, destination, ports, length, 0, data);
             if computed == 0 { 0xffff } else { computed }
         };
-        let out = packet.as_mut();
         let [p0, p1] = ports.0.to_be_bytes();
         let [p2, p3] = ports.1.to_be_bytes();
         let [l0, l1] = length.to_be_bytes();
@@ -1266,13 +1244,18 @@ impl<M: Memory> Udp<M> {
                 tos,
                 checksum_off,
             } => {
+                // The options go first, then the datagram (`Leading`);
+                // `fits` kept them within forty octets.
+                let n = options.as_ref().len();
+                let out = packet.as_mut();
+                out[..n].copy_from_slice(options.as_ref());
                 Self::write(
                     &source,
                     &destination,
                     (src_port, dst_port),
                     checksum_off,
                     data.as_ref(),
-                    &mut packet,
+                    &mut out[n..],
                 );
                 self.verdict_turn = true;
                 Some(Down(datagrams::Request::Send(datagrams::IpSend {
@@ -1282,7 +1265,7 @@ impl<M: Memory> Udp<M> {
                     tos,
                     hop_limit: ttl,
                     dont_fragment: false,
-                    options: options4(options.as_ref()),
+                    options: Leading { len: n as u8 },
                     payload: packet,
                     receiver_limit: None,
                     initializing: false,
@@ -1303,7 +1286,8 @@ impl<M: Memory> Udp<M> {
         };
         // The packet is taken now, so what is owed to IP can always be
         // given when IP pulls it.
-        let Some(packet) = self.packets.take(req.data.as_ref().len() + HEADER_LEN) else {
+        let length = req.options.as_ref().len() + req.data.as_ref().len() + HEADER_LEN;
+        let Some(packet) = self.packets.take(length) else {
             self.answer = Some(Answer::Refused(SendRefusal::DoesNotFit));
             return;
         };
@@ -1526,4 +1510,3 @@ impl<M: Memory> Suitable<Option<Address>> for Udp<M> {
         !self.conflicts(*key, port)
     }
 }
-

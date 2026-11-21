@@ -8,7 +8,6 @@
 
 use fictionet_core::Address;
 use fictionet_core::{Piece, Source};
-use fictionet_interface_datagrams::Options4;
 use fictionet_interface_streams as streams;
 
 /// RFC 9293 section 3.3.2: the connection states (`TcpSpec.State`).
@@ -185,11 +184,12 @@ impl<B: AsRef<[u8]>> Payload<B> {
 /// Header control bits, as `fictionet_proto_tcp::tcp::flags` numbers them.
 pub use fictionet_proto_tcp::tcp::flags;
 
-/// RFC 9293 section 3.1: a decoded segment (`rfc/tcp`'s `Segment`):
-/// every header field but the checksum, data offset and reserved bits,
-/// which belong to the codec, the options as the engine reads them, and the
-/// octets. It is the payload of the shared datagram records on TCP's sides
-/// (`Arrival`'s segment, `IpSend`'s payload).
+/// RFC 9293 section 3.1: a segment as the connection reads it
+/// (`rfc/tcp`'s `Segment`): every header field but the checksum, data
+/// offset and reserved bits, which belong to the codec, the options as the
+/// engine reads them, and the octets. The connection reads it from the
+/// octets IP hands up (`wire::segment_of`), its text left in place; the
+/// host carries a segment's MPTCP options from its option area.
 #[derive(Clone)]
 pub struct Segment<B> {
     pub source_port: u16,
@@ -200,14 +200,11 @@ pub struct Segment<B> {
     pub window: u16,
     pub urgent: u16,
     pub options: Options,
-    /// The segment's MPTCP options (RFC 8684 section 3), apart from the
-    /// options the engine reads: the connection neither reads nor writes
-    /// them; the host carries them up and down.
-    pub mptcp: Mptcp,
     pub payload: Payload<B>,
 }
 
-/// A segment TCP sends, the payload of its SEND (`IpSend`): the segment,
+/// A segment TCP sends, the payload of its SEND (`IpSend`): the segment's
+/// octets (after the SEND's IP options, `Leading`),
 /// and the receive buffer's values when it was sent, `rfc/tcp`'s
 /// `SendMore.rcvBuff` and `rcvUser`: RCV.BUFF and RCV.USER, which RFC 9293
 /// section 3.8.6.2.2's receiver-side silly window syndrome avoidance reads
@@ -217,7 +214,7 @@ pub struct Segment<B> {
 /// consumed"). The receive buffer is below `2^32` octets
 /// (`TcpConnection::new`).
 pub struct Outgoing<B> {
-    pub segment: Segment<B>,
+    pub segment: B,
     pub rcv_buff: u32,
     pub rcv_user: u32,
 }
@@ -245,38 +242,50 @@ pub struct Route {
     pub len: u8,
 }
 
-/// RFC 9293 section 3.9.2.1 (MUST-51, MUST-53): the IP option that sends a
-/// segment along `route`, as RFC 791 section 3.1 lays it out: the type
-/// (131 loose, 137 strict), the length (three octets and four for each
-/// address), the pointer to the first address (4), then the addresses;
-/// none without a route.
+/// RFC 9293 section 3.9.2.1 (MUST-51, MUST-53): how many octets the IP
+/// option that sends a segment along `route` takes (`put_route`): three
+/// and four for each address; none without a route.
 #[must_use]
-pub const fn route_options(route: &Option<Route>) -> Options4 {
-    let mut options = Options4::NONE;
-    let Some(r) = route else {
-        return options;
-    };
-    let mut len = r.len as usize;
-    if len > MAX_ROUTE {
-        len = MAX_ROUTE;
+pub const fn route_len(route: &Option<Route>) -> usize {
+    match route {
+        Some(r) => {
+            let len = if (r.len as usize) > MAX_ROUTE {
+                MAX_ROUTE
+            } else {
+                r.len as usize
+            };
+            3 + 4 * len
+        }
+        None => 0,
     }
-    options.octets[0] = match r.kind {
+}
+
+/// RFC 9293 section 3.9.2.1 (MUST-51, MUST-53): writes the IP option that
+/// sends a segment along `route` into the first `route_len` octets of
+/// `out`, as RFC 791 section 3.1 lays it out: the type (131 loose, 137
+/// strict), the length (three octets and four for each address), the
+/// pointer to the first address (4), then the addresses. `out` holds at
+/// least `route_len(route)` octets.
+pub fn put_route(route: &Option<Route>, out: &mut [u8]) {
+    let Some(r) = route else {
+        return;
+    };
+    let len = (route_len(route) - 3) / 4;
+    out[0] = match r.kind {
         RouteKind::Loose => 131,
         RouteKind::Strict => 137,
     };
-    options.octets[1] = (3 + 4 * len) as u8;
-    options.octets[2] = 4;
+    out[1] = (3 + 4 * len) as u8;
+    out[2] = 4;
     let mut i = 0;
     while i < len {
         let hop = r.hops[i].to_be_bytes();
-        options.octets[3 + 4 * i] = hop[0];
-        options.octets[4 + 4 * i] = hop[1];
-        options.octets[5 + 4 * i] = hop[2];
-        options.octets[6 + 4 * i] = hop[3];
+        out[3 + 4 * i] = hop[0];
+        out[4 + 4 * i] = hop[1];
+        out[5 + 4 * i] = hop[2];
+        out[6 + 4 * i] = hop[3];
         i += 1;
     }
-    options.len = (3 + 4 * len) as u8;
-    options
 }
 
 /// RFC 9293 section 3.9.2.2: an ICMP or ICMPv6 error IP passed up for this

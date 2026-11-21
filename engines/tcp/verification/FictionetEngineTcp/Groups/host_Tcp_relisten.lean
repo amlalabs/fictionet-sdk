@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.endpoints_Ip
-public import FictionetEngineTcp.Groups.host_rows_Listening
+public import FictionetEngineTcp.Groups.types_Socket
 public import FictionetEngineTcp.Groups.host_rows_Key
 public import FictionetEngineTcp.Groups.host_index_Index_link_path
 public import FictionetEngineTcp.Groups.host_index_Index_unlink_path

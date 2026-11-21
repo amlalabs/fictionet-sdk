@@ -5,11 +5,12 @@ public import FictionetCore.Groups.addresses_Address
 public import FictionetCore.Groups.endpoints_Address_is_v6
 public import FictionetCore.Groups.endpoints_Address_same
 public import FictionetInterfaceDatagrams.Groups.IpSend
-public import FictionetInterfaceDatagrams.Groups.Options4
+public import FictionetInterfaceDatagrams.Groups.Leading
 public import FictionetInterfaceDatagrams.Groups.SendRefusal
 public import FictionetEngineIp.Groups.engine_PathMtu
 public import FictionetEngineIp.Groups.config_Local4
 public import FictionetEngineIp.Groups.engine_Ids
+public import FictionetEngineIp.Groups.engine_datagram_of
 public import FictionetEngineIp.Groups.engine_PathMtu_Insts_CoreCloneClone_clone
 public import FictionetEngineIp.Groups.engine_passed
 public import FictionetEngineIp.Groups.engine_route_tos
@@ -235,7 +236,7 @@ def send.Ip.probe_sendable
   Clause0_Reassemblies Clause0_Fragments Clause0_Routes Clause0_Paths
   Clause0_Failed Clause0_Ids Clause0_Sent Clause0_Buckets)
   (r : fictionet_interface_datagrams.IpSend Clause0_Packet
-  fictionet_interface_datagrams.Options4) (mtu : Std.U32) :
+  fictionet_interface_datagrams.Leading) (mtu : Std.U32) :
   Result (core.result.Result Unit fictionet_interface_datagrams.SendRefusal)
   := do
   let ipv6 ← fictionet_core.endpoints.Address.is_v6 r.destination
@@ -264,8 +265,9 @@ def send.Ip.probe_sendable
       then
         let size ← lift (UScalar.cast .U64 mtu)
         let s ←
-          engineMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst.as_ref
-            r.payload
+          engine.datagram_of
+            engineMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
+            r
         let i := Slice.len s
         let payload ← lift (UScalar.cast .U64 i)
         match r.source with

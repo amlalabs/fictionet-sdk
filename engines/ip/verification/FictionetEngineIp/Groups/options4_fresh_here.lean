@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.checksum_complement
 public import FictionetCore.Groups.addresses_Address
-public import FictionetInterfaceDatagrams.Groups.Options4_bytes
+public import FictionetInterfaceDatagrams.Groups.Options4
 public import FictionetEngineIp.Groups.wire_byte_at
 public import FictionetEngineIp.Groups.options4_option_end
 public import FictionetEngineIp.Groups.wire_put16

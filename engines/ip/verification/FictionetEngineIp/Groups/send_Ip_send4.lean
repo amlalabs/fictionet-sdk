@@ -3,12 +3,12 @@ module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetInterfaceDatagrams.Groups.IpSend
-public import FictionetInterfaceDatagrams.Groups.Options4
+public import FictionetInterfaceDatagrams.Groups.Leading
+public import FictionetInterfaceDatagrams.Groups.PathNotice
 public import FictionetInterfaceDatagrams.Groups.SendRefusal
-public import FictionetInterfaceDatagrams.Groups.SendResult
-public import FictionetInterfaceDatagrams.Groups.Up
 public import FictionetEngineIp.Groups.config_Local4
 public import FictionetEngineIp.Groups.engine_Ids
+public import FictionetEngineIp.Groups.engine_body_of
 public import FictionetEngineIp.Groups.engine_Ip_hand_up
 public import FictionetEngineIp.Groups.table_Table_get
 public import FictionetEngineIp.Groups.ids_Ip_id_bucket
@@ -49,7 +49,7 @@ def send.Ip.send4
   Clause0_Reassemblies Clause0_Fragments Clause0_Routes Clause0_Paths
   Clause0_Failed Clause0_Ids Clause0_Sent Clause0_Buckets)
   (r : fictionet_interface_datagrams.IpSend Clause0_Packet
-  fictionet_interface_datagrams.Options4) (s : Std.U32) (d : Std.U32) :
+  fictionet_interface_datagrams.Leading) (s : Std.U32) (d : Std.U32) :
   Result ((core.result.Result Unit fictionet_interface_datagrams.SendRefusal)
     × (engine.Ip M Clause0_Packet Clause0_Packets Clause0_Up Clause0_Down
     Clause0_Reassemblies Clause0_Fragments Clause0_Routes Clause0_Paths
@@ -68,7 +68,14 @@ def send.Ip.send4
       if r.dont_fragment
       then
         let head ← send.Ip.head_of engineMemoryInst self r 0#u16
-        send.Ip.transmit engineMemoryInst self head r.payload hop
+        let o1 ←
+          engine.body_of engineMemoryInst.fictionet_corepoolPacketInst
+            r.payload r.options.len
+        match o1 with
+        | none =>
+          ok (core.result.Result.Err
+            fictionet_interface_datagrams.SendRefusal.Arguments, self)
+        | some body => send.Ip.transmit engineMemoryInst self head body hop
       else
         let (o1, self1) ←
           ids.Ip.draw_id engineMemoryInst self r.source r.destination
@@ -80,7 +87,14 @@ def send.Ip.send4
         | some id =>
           let id1 ← lift (UScalar.cast .U16 id)
           let head ← send.Ip.head_of engineMemoryInst self1 r id1
-          send.Ip.transmit engineMemoryInst self1 head r.payload hop
+          let o2 ←
+            engine.body_of engineMemoryInst.fictionet_corepoolPacketInst
+              r.payload r.options.len
+          match o2 with
+          | none =>
+            ok (core.result.Result.Err
+              fictionet_interface_datagrams.SendRefusal.Arguments, self1)
+          | some body => send.Ip.transmit engineMemoryInst self1 head body hop
     | core.result.Result.Err sr =>
       match sr with
       | fictionet_interface_datagrams.SendRefusal.Arguments => ok (r1, self)
@@ -93,7 +107,15 @@ def send.Ip.send4
           match r2 with
           | core.result.Result.Ok _ =>
             let head ← send.Ip.head_of engineMemoryInst self r 0#u16
-            send.Ip.fragments4 engineMemoryInst self head r.payload hop
+            let o1 ←
+              engine.body_of engineMemoryInst.fictionet_corepoolPacketInst
+                r.payload r.options.len
+            match o1 with
+            | none =>
+              ok (core.result.Result.Err
+                fictionet_interface_datagrams.SendRefusal.Arguments, self)
+            | some body =>
+              send.Ip.fragments4 engineMemoryInst self head body hop
           | core.result.Result.Err _ => ok (r2, self)
       | fictionet_interface_datagrams.SendRefusal.LocalNetwork => ok (r1, self)
 
@@ -112,7 +134,7 @@ def send.Ip.send
   Clause0_Reassemblies Clause0_Fragments Clause0_Routes Clause0_Paths
   Clause0_Failed Clause0_Ids Clause0_Sent Clause0_Buckets) (protocol : Std.U8)
   (r : fictionet_interface_datagrams.IpSend Clause0_Packet
-  fictionet_interface_datagrams.Options4) :
+  fictionet_interface_datagrams.Leading) :
   Result (engine.Ip M Clause0_Packet Clause0_Packets Clause0_Up Clause0_Down
     Clause0_Reassemblies Clause0_Fragments Clause0_Routes Clause0_Paths
     Clause0_Failed Clause0_Ids Clause0_Sent Clause0_Buckets)

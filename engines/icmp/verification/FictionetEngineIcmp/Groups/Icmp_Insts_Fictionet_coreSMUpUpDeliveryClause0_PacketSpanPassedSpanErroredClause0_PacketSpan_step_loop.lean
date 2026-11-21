@@ -5,10 +5,10 @@ public import FictionetCodec.Groups.parse_Span
 public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.Time
 public import FictionetCore.Groups.stack_Up
-public import FictionetInterfaceDatagrams.Groups.Delivery
-public import FictionetInterfaceDatagrams.Groups.Errored
+public import FictionetInterfaceDatagrams.Groups.HostAddresses
+public import FictionetInterfaceDatagrams.Groups.IcmpMessage
 public import FictionetInterfaceDatagrams.Groups.Passed
-public import FictionetInterfaceDatagrams.Groups.Up
+public import FictionetInterfaceDatagrams.Groups.PathNotice
 public import FictionetEngineIcmp.Groups.Memory
 public import FictionetEngineIcmp.Groups.Icmp
 public import FictionetEngineIcmp.Groups.Icmp_take

@@ -3,8 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetEngineTcp.Groups.host_index_sip_loop
-public import FictionetEngineTcp.Groups.host_index_pair_words
-public import FictionetEngineTcp.Groups.host_rows_Listening
+public import FictionetEngineTcp.Groups.types_Socket
 public import FictionetEngineTcp.Groups.host_index_path_words
 public import FictionetEngineTcp.Groups.host_index_Bucket
 public import FictionetEngineTcp.Groups.host_index_Index

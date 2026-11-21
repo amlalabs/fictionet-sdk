@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.Holds
 public import FictionetCore.Groups.addresses_Address
 public import FictionetCore.Groups.stack_Down
-public import FictionetInterfaceDatagrams.Groups.Received
+public import FictionetInterfaceDatagrams.Groups.AddressFacts
 public import FictionetInterfaceDatagrams.Groups.Request
 public import FictionetEngineUdp.Groups.kept_Waiting
 public import FictionetEngineUdp.Groups.Config

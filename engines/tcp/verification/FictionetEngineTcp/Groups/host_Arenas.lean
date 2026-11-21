@@ -30,5 +30,6 @@ structure host.Arenas (M : Type _) (Clause0_Handle : Type _) (Clause0_Rows :
   rows : Clause0_Rows
   buckets : Clause0_Buckets
   spare : Clause0_Spare
+  packets : Clause0_Clause0_Packets
 
 end fictionet_engine_tcp

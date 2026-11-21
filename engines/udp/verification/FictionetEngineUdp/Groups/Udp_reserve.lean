@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.pool_Id
-public import FictionetInterfaceDatagrams.Groups.SendResult
+public import FictionetInterfaceDatagrams.Groups.SendRefusal
 public import FictionetInterfaceDatagramsWithPorts.Groups.SendRefusal
 public import FictionetInterfaceDatagramsWithPorts.Groups.SendRequest
 public import FictionetProtoUdp.Groups.udp_HEADER_LEN
@@ -86,11 +86,16 @@ def Udp.send
     let (source, sender) := found
     let s ←
       memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst.as_ref
-        req.data
+        req.options
     let i := Slice.len s
-    let i1 ← i + fictionet_proto_udp.udp.HEADER_LEN
+    let s1 ←
+      memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst.as_ref
+        req.data
+    let i1 := Slice.len s1
+    let i2 ← i + i1
+    let length ← i2 + fictionet_proto_udp.udp.HEADER_LEN
     let (o, t) ←
-      memoryMemoryInst.fictionet_corepoolPacketsInst.take self.packets i1
+      memoryMemoryInst.fictionet_corepoolPacketsInst.take self.packets length
     match o with
     | none =>
       ok

@@ -8,10 +8,10 @@ public import FictionetCore.Groups.addresses_Address
 public import FictionetCore.Groups.endpoints_Address_is_group
 public import FictionetCore.Groups.endpoints_Address_is_v4
 public import FictionetCore.Groups.stack_Up
+public import FictionetInterfaceDatagrams.Groups.AddressFacts
+public import FictionetInterfaceDatagrams.Groups.Control
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
-public import FictionetInterfaceDatagrams.Groups.Received
-public import FictionetInterfaceDatagrams.Groups.TransportError
-public import FictionetInterfaceDatagrams.Groups.Up
+public import FictionetInterfaceDatagrams.Groups.PathNotice
 public import FictionetInterfaceDatagrams.Groups.Upward
 public import FictionetProtoUdp.Groups.udp_HEADER_LEN
 public import FictionetProtoUdp.Groups.udp_Header

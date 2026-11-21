@@ -5,7 +5,7 @@ public import FictionetCore.Groups.addresses_Address
 public import FictionetInterfaceDatagrams.Groups.IpSend
 public import FictionetInterfaceDatagrams.Groups.Query
 public import FictionetInterfaceDatagrams.Groups.PortUnreachable
-public import FictionetInterfaceDatagrams.Groups.Options4
+public import FictionetInterfaceDatagrams.Groups.Leading
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -28,8 +28,8 @@ namespace fictionet_interface_datagrams
     Visibility: public -/
 @[discriminant isize]
 inductive Request (D : Type _) (B : Type _) where
-| Send : IpSend B Options4 → Request D B
-| Probe : IpSend B Options4 → Std.U32 → Request D B
+| Send : IpSend B Leading → Request D B
+| Probe : IpSend B Leading → Std.U32 → Request D B
 | ProbeSucceeded :
   fictionet_core.addresses.Address →
   fictionet_core.addresses.Address →

@@ -146,12 +146,13 @@ def host.Tcp.new
                 if config.recovery
                 then ok (some host.QUIET)
                 else ok none
-              let a1 := Array.repeat 7#usize 0#u64
+              let a1 := Array.repeat 8#usize 0#u64
               let a2 := Array.repeat 10#usize 0#u64
               ok (some
                 {
                   ip,
                   config,
+                  packets := memory.packets,
                   settings,
                   rows := memory.rows,
                   index,

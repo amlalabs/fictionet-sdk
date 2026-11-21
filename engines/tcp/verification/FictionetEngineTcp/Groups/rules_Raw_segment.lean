@@ -8,19 +8,19 @@ public import FictionetInterfaceDatagrams.Groups.Arrival
 public import FictionetInterfaceDatagrams.Groups.Incoming
 public import FictionetInterfaceDatagrams.Groups.Options4
 public import FictionetInterfaceDatagrams.Groups.Request
+public import FictionetProtoTcp.Groups.segment_Permitted
 public import FictionetEngineTcp.Groups.types_RouteKind
-public import FictionetEngineTcp.Groups.types_SackBlock
-public import FictionetEngineTcp.Groups.rules_Raw
-public import FictionetEngineTcp.Groups.types_Mptcp_empty
-public import FictionetEngineTcp.Groups.PROTOCOL
+public import FictionetEngineTcp.Groups.types_Payload
 public import FictionetEngineTcp.Groups.Hold
+public import FictionetEngineTcp.Groups.send_SendBuffer_new
 public import FictionetEngineTcp.Groups.host_DropReason
 public import FictionetEngineTcp.Groups.host_rows_Line
 public import FictionetEngineTcp.Groups.host_Tcp_drop
-public import FictionetEngineTcp.Groups.types_route_options_loop
 public import FictionetEngineTcp.Groups.rules_receiver_limit
 public import FictionetEngineTcp.Groups.types_Options_absent
+public import FictionetEngineTcp.Groups.types_MAX_SACK
 public import FictionetEngineTcp.Groups.rules_segment_length
+public import FictionetEngineTcp.Groups.PROTOCOL
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -47,7 +47,6 @@ def rules.Raw.segment
   Result (types.Segment B)
   := do
   let options ← types.Options.absent
-  let m ← types.Mptcp.empty
   ok
     {
       source_port,
@@ -65,7 +64,6 @@ def rules.Raw.segment
             window_scale := self.window_scale,
             timestamps := self.timestamps
         },
-      mptcp := m,
       payload := self.payload
     }
 
@@ -104,8 +102,8 @@ def host.Tcp.closed
   Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred)
   (incoming : fictionet_interface_datagrams.Incoming
   fictionet_core.addresses.Address (fictionet_interface_datagrams.Arrival
-  (types.Segment Clause1_Clause0_Packet) types.Route)
-  fictionet_interface_datagrams.Options4) :
+  Clause1_Clause0_Packet types.Route) fictionet_interface_datagrams.Options4)
+  (decoded : fictionet_proto_tcp.segment.Decoded) :
   Result (host.Tcp P M Clause1_Handle Clause1_Rows Clause1_Buckets
     Clause1_Spare Clause1_Clause0_Packet Clause1_Clause0_Packets
     Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent
@@ -113,43 +111,56 @@ def host.Tcp.closed
   := do
   if self.config.reset_closed
   then
+    let read ←
+      wire.segment_of
+        MemoryInst.memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
+        incoming.arrival.segment decoded
     let o ←
       rules.reset_reply
         MemoryInst.memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
-        incoming.arrival.segment
+        read
     match o with
     | none => ok self
-    | some segment =>
+    | some reset =>
       let b := core.option.Option.is_some self.report
       if b
       then
         host.Tcp.drop fictionet_coreendpointsIpInst MemoryInst self
           host.DropReason.ReportWaiting
       else
-        let b1 ← fictionet_core.endpoints.Address.is_v4 incoming.destination
-        let o1 ← types.route_options incoming.arrival.return_route
-        let i ← rules.receiver_limit (¬ b1) none
-        ok
-          {
-            self
-              with
-              report :=
-                (some
-                  (fictionet_interface_datagrams.Request.Send
-                  {
-                    source := incoming.destination,
-                    destination := incoming.source,
-                    protocol := PROTOCOL,
-                    tos := 0#u8,
-                    hop_limit := (some self.config.ttl),
-                    dont_fragment := true,
-                    options := o1,
-                    payload :=
-                      { segment, rcv_buff := 0#u32, rcv_user := 0#u32 },
-                    receiver_limit := (some i),
-                    initializing := false
-                  }))
-          }
+        let (o1, t) ←
+          host.written_reset MemoryInst.memoryMemoryInst self.packets
+            (incoming.destination, incoming.source) reset
+            incoming.arrival.return_route
+        match o1 with
+        | none => ok { self with packets := t }
+        | some p =>
+          let (segment, leading) := p
+          let b1 ←
+            fictionet_core.endpoints.Address.is_v4 incoming.destination
+          let i ← rules.receiver_limit (¬ b1) none
+          ok
+            {
+              self
+                with
+                packets := t,
+                report :=
+                  (some
+                    (fictionet_interface_datagrams.Request.Send
+                    {
+                      source := incoming.destination,
+                      destination := incoming.source,
+                      protocol := PROTOCOL,
+                      tos := 0#u8,
+                      hop_limit := (some self.config.ttl),
+                      dont_fragment := true,
+                      options := leading,
+                      payload :=
+                        { segment, rcv_buff := 0#u32, rcv_user := 0#u32 },
+                      receiver_limit := (some i),
+                      initializing := false
+                    }))
+            }
   else ok self
 
 end fictionet_engine_tcp

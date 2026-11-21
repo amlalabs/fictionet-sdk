@@ -6,7 +6,7 @@ use fictionet_core::Address;
 use fictionet_core::Stream;
 use fictionet_core::pool::{Packet, Packets};
 use fictionet_interface_datagrams as datagrams;
-use fictionet_interface_datagrams::{Options4, Passed};
+use fictionet_interface_datagrams::{Leading, Options4, Passed};
 use fictionet_interface_packets as packets;
 
 use crate::addresses::Addresses;
@@ -27,8 +27,52 @@ pub type Upward<B> = datagrams::Up<Delivery<B>, Errored<B>>;
 /// What a transport or the host's ICMP part asks of IP.
 pub type Request<B> = datagrams::Request<Delivery<B>, B>;
 
-/// A SEND: the transport's datagram in a packet, IPv4 options inline.
-pub type Send<B> = datagrams::IpSend<B, Options4>;
+/// A SEND: the IPv4 options, then the transport's datagram, in one packet
+/// (`Leading`).
+pub type Send<B> = datagrams::IpSend<B, Leading>;
+
+/// The IPv4 options a SEND carries: the first `r.options.len` octets of
+/// its payload; none when the payload is shorter (`sendable4` refuses it).
+pub(crate) fn options_of<B: AsRef<[u8]>>(r: &Send<B>) -> &[u8] {
+    let n = r.options.len as usize;
+    let payload = r.payload.as_ref();
+    if n > payload.len() {
+        return &[];
+    }
+    &payload[..n]
+}
+
+/// The transport's datagram a SEND carries: its payload after the options.
+pub(crate) fn datagram_of<B: AsRef<[u8]>>(r: &Send<B>) -> &[u8] {
+    let n = r.options.len as usize;
+    let payload = r.payload.as_ref();
+    if n > payload.len() {
+        return &[];
+    }
+    &payload[n..]
+}
+
+/// The IPv4 options `bytes` as a header carries them, at most forty.
+pub(crate) fn options4_of(bytes: &[u8]) -> Options4 {
+    let mut options = Options4::NONE;
+    let n = bytes.len();
+    if (n == 0) | (n > 40) {
+        return options;
+    }
+    options.octets[..n].copy_from_slice(bytes);
+    options.len = n as u8;
+    options
+}
+
+/// The packet of a SEND whose payload leads with `options` octets of
+/// options, narrowed to the transport's datagram; as it is with none.
+pub(crate) fn body_of<B: Packet>(payload: B, options: u8) -> Option<B> {
+    if options == 0 {
+        return Some(payload);
+    }
+    let length = payload.as_ref().len();
+    payload.part(options as usize, length)
+}
 
 /// What IP gives the link.
 pub type Downward<B> = packets::FromIp<B>;

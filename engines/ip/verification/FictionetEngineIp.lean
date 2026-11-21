@@ -74,6 +74,10 @@ public import FictionetEngineIp.Groups.config_Config_impl_on_link6_loop
 public import FictionetEngineIp.Groups.config_Config_limit4
 public import FictionetEngineIp.Groups.config_Config_gateway_count
 public import FictionetEngineIp.Groups.config_Config_gateway
+public import FictionetEngineIp.Groups.engine_options_of
+public import FictionetEngineIp.Groups.engine_datagram_of
+public import FictionetEngineIp.Groups.engine_options4_of
+public import FictionetEngineIp.Groups.engine_body_of
 public import FictionetEngineIp.Groups.engine_Held_bytes
 public import FictionetEngineIp.Groups.engine_Held_len
 public import FictionetEngineIp.Groups.engine_Held_is_empty

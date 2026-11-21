@@ -2,9 +2,9 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
+public import FictionetInterfaceDatagrams.Groups.Control
 public import FictionetInterfaceDatagrams.Groups.Reply
-public import FictionetInterfaceDatagrams.Groups.SendResult
-public import FictionetInterfaceDatagrams.Groups.TransportError
+public import FictionetInterfaceDatagrams.Groups.SendRefusal
 public import FictionetInterfaceDatagramsWithPorts.Groups.ReceivePort
 public import FictionetInterfaceDatagramsWithPorts.Groups.Held
 public import FictionetInterfaceDatagramsWithPorts.Groups.SendOutcome

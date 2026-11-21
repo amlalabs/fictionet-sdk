@@ -34,4 +34,34 @@ structure IpSend (B : Type _) (O : Type _) where
   receiver_limit : Option Std.U32
   initializing : Bool
 
+/-- [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::IpSend<B, O>}::clone]:
+    Source: 'interfaces/datagrams/src/lib.rs'
+    Visibility: public -/
+def IpSend.Insts.CoreCloneClone.clone
+  {B : Type _} {O : Type _} (coremarkerCopyInst : core.marker.Copy B)
+  (coremarkerCopyInst1 : core.marker.Copy O) (self : IpSend B O) :
+  Result (IpSend B O)
+  := do
+  ok self
+
+/-- Trait implementation: [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::IpSend<B, O>}]
+    Source: 'interfaces/datagrams/src/lib.rs' -/
+@[reducible]
+def IpSend.Insts.CoreCloneClone {B : Type _} {O : Type _} (coremarkerCopyInst :
+  core.marker.Copy B) (coremarkerCopyInst1 : core.marker.Copy O) :
+  core.clone.Clone (IpSend B O) := {
+  clone := IpSend.Insts.CoreCloneClone.clone coremarkerCopyInst
+    coremarkerCopyInst1
+}
+
+/-- Trait implementation: [fictionet_interface_datagrams::{impl core::marker::Copy for fictionet_interface_datagrams::IpSend<B, O>}]
+    Source: 'interfaces/datagrams/src/lib.rs' -/
+@[reducible]
+def IpSend.Insts.CoreMarkerCopy {B : Type _} {O : Type _} (coremarkerCopyInst :
+  core.marker.Copy B) (coremarkerCopyInst1 : core.marker.Copy O) :
+  core.marker.Copy (IpSend B O) := {
+  cloneInst := IpSend.Insts.CoreCloneClone coremarkerCopyInst
+    coremarkerCopyInst1
+}
+
 end fictionet_interface_datagrams

@@ -5,22 +5,22 @@ public import FictionetCore.Groups.Time
 public import FictionetCore.Groups.addresses_Address
 public import FictionetCore.Groups.endpoints_Ip
 public import FictionetInterfaceDatagrams.Groups.Arrival
+public import FictionetInterfaceDatagrams.Groups.Control
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
 public import FictionetInterfaceDatagrams.Groups.Incoming
 public import FictionetInterfaceDatagrams.Groups.Options4
-public import FictionetInterfaceDatagrams.Groups.TransportError
-public import FictionetInterfaceDatagrams.Groups.Up
+public import FictionetInterfaceDatagrams.Groups.PathNotice
 public import FictionetInterfaceDatagrams.Groups.Upward
 public import FictionetEngineTcp.Groups.types_RouteKind
-public import FictionetEngineTcp.Groups.types_SackBlock
-public import FictionetEngineTcp.Groups.PROTOCOL
 public import FictionetEngineTcp.Groups.host_rows_Links
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.host_big_endian_loop
 public import FictionetEngineTcp.Groups.host_DropReason
 public import FictionetEngineTcp.Groups.host_rows_Line
 public import FictionetEngineTcp.Groups.host_Tcp_drop
-public import FictionetEngineTcp.Groups.host_One
+public import FictionetEngineTcp.Groups.wire_Reading
+public import FictionetEngineTcp.Groups.TcpConnection_step_read
+public import FictionetEngineTcp.Groups.PROTOCOL
 public import FictionetEngineTcp.Groups.host_Tcp_indexed_on
 public import FictionetEngineTcp.Groups.host_Tcp_on_entry
 @[expose] public section
@@ -94,6 +94,7 @@ def host.Tcp.icmp
       host.Tcp.below fictionet_coreendpointsIpInst MemoryInst self1 id now
         (fictionet_interface_datagrams.Up.Upward
         (fictionet_interface_datagrams.Upward.Error PROTOCOL error))
+        wire.Reading.Other
     if b
     then ok self2
     else
@@ -121,8 +122,8 @@ def host.Tcp.ip_input
   (now : fictionet_core.Time)
   (input : fictionet_interface_datagrams.Up
   (fictionet_interface_datagrams.Incoming fictionet_core.addresses.Address
-  (fictionet_interface_datagrams.Arrival (types.Segment Clause1_Clause0_Packet)
-  types.Route) fictionet_interface_datagrams.Options4)
+  (fictionet_interface_datagrams.Arrival Clause1_Clause0_Packet types.Route)
+  fictionet_interface_datagrams.Options4)
   (fictionet_interface_datagrams.TransportError Clause1_Clause0_Packet
   fictionet_interface_datagrams.IcmpMessage)) :
   Result (host.Tcp P M Clause1_Handle Clause1_Rows Clause1_Buckets

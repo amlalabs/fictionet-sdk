@@ -12,6 +12,7 @@ use fictionet_core::rtt::{Tcp as Estimator, TcpSample};
 
 use fictionet_interface_datagrams as datagrams;
 use fictionet_interface_streams as streams;
+use fictionet_proto_tcp::segment;
 
 use crate::Hold;
 use crate::control::{
@@ -25,14 +26,14 @@ use crate::memory::Memory;
 use crate::receive::Window;
 use crate::send::{Owed, Owing, SendBuffer, Sent, Text};
 use crate::types::{
-    CallError, Changes, Endpoint, IcmpError, MAX_SACK, Mptcp, Options, Payload, Report, Route,
-    SackBlock, Segment, State, Threshold, Timestamps, flags, options_octets, piece_of,
-    route_options,
+    CallError, Changes, Endpoint, IcmpError, MAX_SACK, Options, Payload, Report, Route, SackBlock,
+    Segment, State, Threshold, Timestamps, flags, piece_of,
 };
+use crate::wire::{Reading, segment_of};
 use crate::{
-    Arrival, Call, Command, Event, IcmpMessage, Incoming, IpUp, Reply, TcpConnection,
-    TransportError, Upward,
+    Call, Command, Event, IcmpMessage, Incoming, IpUp, Reply, TcpConnection, TransportError, Upward,
 };
+use fictionet_proto_tcp::segment::Decoded;
 
 /// A segment as the event under way made it, before `decorate`
 /// (`TcpSpec.Effect.segment`): only what `decorate` keeps. `decorate`
@@ -101,6 +102,16 @@ pub fn join(a: AckNeed, b: AckNeed) -> AckNeed {
         },
         AckNeed::None => b,
     }
+}
+
+/// What IP knows of an arriving segment, as the connection takes it: its
+/// envelope valid (`valid_envelope`), more arrivals held for the
+/// connection, and the CE codepoint (`StackBoundary.Arrival`).
+#[derive(Clone, Copy)]
+pub struct Facts {
+    pub envelope: bool,
+    pub more: bool,
+    pub ce: bool,
 }
 
 /// What `finalize` and `enqueue` read of the state before a transition.
@@ -219,7 +230,6 @@ impl<B> Raw<B> {
             window: self.window,
             urgent: 0,
             options,
-            mptcp: Mptcp::empty(),
             payload: self.payload,
         }
     }
@@ -309,9 +319,10 @@ fn text_of<P: AsRef<[u8]>>(text: &Text<P>) -> bool {
     }
 }
 
-/// RFC 9293 section 3.9.2.3 (`TcpSpec.validEnvelope`).
-pub fn valid_envelope<M: Memory>(a: &Arrival<M>) -> bool {
-    let syn = has(a.segment.flags, flags::SYN);
+/// RFC 9293 section 3.9.2.3 (`TcpSpec.validEnvelope`) of an arrival whose
+/// segment has the control bits `bits`.
+pub const fn valid_envelope<S, R>(bits: u8, a: &datagrams::Arrival<S, R>) -> bool {
+    let syn = bits & flags::SYN != 0;
     !(syn & a.broadcast_destination) & !(syn & !a.source_valid)
 }
 
@@ -550,10 +561,13 @@ impl<M: Memory> TcpConnection<M> {
             }
             i += 1;
         }
+        let room = self.header_room();
         let mut k = 0;
         while k < self.deferred_len {
             let kept = match &mut self.deferred.as_mut()[k] {
-                Some(p) => crate::send::own(&self.send_buffer, &mut self.packets, &mut p.payload),
+                Some(p) => {
+                    crate::send::own(&self.send_buffer, &mut self.packets, &mut p.payload, room)
+                }
                 None => true,
             };
             if !kept {
@@ -565,7 +579,7 @@ impl<M: Memory> TcpConnection<M> {
         while j < self.fx_len {
             let kept = match &mut self.fx[j] {
                 Some(Effect::Segment(p)) => {
-                    crate::send::own(&self.send_buffer, &mut self.packets, &mut p.payload)
+                    crate::send::own(&self.send_buffer, &mut self.packets, &mut p.payload, room)
                 }
                 _ => true,
             };
@@ -3216,12 +3230,14 @@ impl<M: Memory> TcpConnection<M> {
 
     /// `stepCore` for what IP gives (the datagrams interface's `Up`):
     /// a segment, an ICMP error, a path's MTU, a probe IP asks for, or the
-    /// answer to a call of IP's. `Upward::None` is a segment the codec read
-    /// as carrying nothing for the connection (an illegal option length,
-    /// RFC 9293 section 3.1, MUST-7). Returns the R2 refresh flag.
-    pub(crate) fn below_core(&mut self, below: IpUp<M>) -> bool {
+    /// answer to a call of IP's, as the connection reads it (`reading`): a
+    /// segment's header is read from its octets in place; one that carries
+    /// nothing for the connection (an illegal option length, RFC 9293
+    /// section 3.1, MUST-7) is taken as `Upward::None`. Returns the R2
+    /// refresh flag.
+    pub(crate) fn below_core(&mut self, below: IpUp<M>, reading: &Reading) -> bool {
         match below {
-            datagrams::Up::Upward(upward) => self.upward(upward),
+            datagrams::Up::Upward(upward) => self.upward(upward, reading),
             datagrams::Up::PathMtu { notice, .. } => {
                 // RFC 1191 section 6.2, RFC 8201 section 5.2: the path's new
                 // estimate, which includes the IP header.
@@ -3244,9 +3260,16 @@ impl<M: Memory> TcpConnection<M> {
     }
 
     /// A segment or an ICMP error.
-    fn upward(&mut self, upward: Upward<Incoming<M>, TransportError<M>>) -> bool {
+    fn upward(
+        &mut self,
+        upward: Upward<Incoming<M>, TransportError<M>>,
+        reading: &Reading,
+    ) -> bool {
         match upward {
-            Upward::Transport { d, .. } => self.arrived(d),
+            Upward::Transport { d, .. } => match reading {
+                Reading::Segment(decoded) => self.arrived(d, decoded),
+                _ => false,
+            },
             Upward::Error { e, .. } => {
                 self.receive_icmp(icmp_reading(&e.control.source, &e.message));
                 false
@@ -3258,16 +3281,25 @@ impl<M: Memory> TcpConnection<M> {
     /// A segment: the local address it was addressed to is the
     /// connection's once none is known (MUST-45), and its sockets are the
     /// connection's while it has no other (`met`).
-    fn arrived(&mut self, incoming: Incoming<M>) -> bool {
-        let mut arrival = incoming.arrival;
-        arrival.segment.payload.normalize_bounds();
+    /// Its header is the decoding `decoded` of its octets, its text the
+    /// octets after the header, read in place (`segment_of`).
+    fn arrived(&mut self, incoming: Incoming<M>, decoded: &Decoded) -> bool {
+        let arrival = incoming.arrival;
+        let envelope = valid_envelope(decoded.fields.flags, &arrival);
+        let facts = Facts {
+            envelope,
+            more: arrival.more,
+            ce: arrival.ce,
+        };
+        let mut segment = segment_of(arrival.segment, decoded);
+        segment.payload.normalize_bounds();
         self.addressed(incoming.destination);
-        self.met(&incoming.source, &arrival.segment);
-        let refresh = self.segment(&mut arrival);
+        self.met(&incoming.source, &segment);
+        let refresh = self.segment(&mut segment, facts, &arrival.return_route);
         let holding = self.holding;
         if matches!(holding, Hold::Syn) {
             self.holding = Hold::Nothing;
-            self.retained_syn = Some(arrival.segment);
+            self.retained_syn = Some(segment);
         }
         refresh
     }
@@ -3340,22 +3372,27 @@ impl<M: Memory> TcpConnection<M> {
     /// every arriving segment with SYN, whatever is done with it, as
     /// `TcpProtoSpec.synLost` counts every one received. A SYN that reopens
     /// a TIME-WAIT connection is the first of the new incarnation.
-    fn segment(&mut self, arrival: &mut Arrival<M>) -> bool {
-        let syn = has(arrival.segment.flags, flags::SYN);
-        self.note_sack(&arrival.segment);
-        let refresh = self.take_segment(arrival);
+    fn segment(&mut self, p: &mut Segment<M::Packet>, facts: Facts, route: &Option<Route>) -> bool {
+        let syn = has(p.flags, flags::SYN);
+        self.note_sack(p);
+        let refresh = self.take_segment(p, facts, route);
         if syn & (self.tcb.state != State::Closed) & (self.tcb.peer_syns < 2) {
             self.tcb.peer_syns += 1;
         }
         refresh
     }
 
-    fn take_segment(&mut self, arrival: &mut Arrival<M>) -> bool {
-        let more = arrival.more;
+    fn take_segment(
+        &mut self,
+        p: &mut Segment<M::Packet>,
+        facts: Facts,
+        route: &Option<Route>,
+    ) -> bool {
+        let more = facts.more;
         if self.quiet() {
             return false;
         }
-        if !valid_envelope::<M>(arrival) {
+        if !facts.envelope {
             self.hold_acks(more);
             return false;
         }
@@ -3367,13 +3404,13 @@ impl<M: Memory> TcpConnection<M> {
         // (`TcpProtoSpec.IpFieldsOk`). The user's route takes precedence
         // (MUST-52).
         let t = &mut self.tcb;
-        if !t.route_from_user & arrival.return_route.is_some() {
-            t.source_route = arrival.return_route;
+        if !t.route_from_user & route.is_some() {
+            t.source_route = *route;
         }
         let mtu = self.tcb.path_mtu;
         self.update_path(mtu);
-        let ce = arrival.ce;
-        let refresh = self.receive_segment(&mut arrival.segment, ce);
+        let ce = facts.ce;
+        let refresh = self.receive_segment(p, ce);
         let now = self.tcb.now;
         self.tcb.last_received = now;
         self.tcb.keep_probes = 0;
@@ -3634,7 +3671,6 @@ impl<M: Memory> TcpConnection<M> {
         let tos = (self.tcb.diffserv << 2) | ecn;
         let ttl = self.tcb.ttl;
         let limit = receiver_limit(self.tcb.ipv6, self.tcb.peer_mss);
-        let options = route_options(&self.tcb.source_route);
         let rcv_buff = self.tcb.receive_capacity as u32;
         let rcv_user = self.window.ready() as u32;
         if self.replaces_queued_ack(h, text) {
@@ -3649,7 +3685,6 @@ impl<M: Memory> TcpConnection<M> {
                 queued.source_port = source_port;
                 queued.destination_port = destination_port;
                 queued.tos = tos;
-                queued.options = options;
                 queued.rcv_buff = rcv_buff;
                 queued.rcv_user = rcv_user;
                 queued.ttl = ttl;
@@ -3657,7 +3692,7 @@ impl<M: Memory> TcpConnection<M> {
             }
             return;
         }
-        let Some(text) = self.owed_text(payload, &h.options) else {
+        let Some(text) = self.owed_text(payload) else {
             return;
         };
         let owing = Owing {
@@ -3670,7 +3705,6 @@ impl<M: Memory> TcpConnection<M> {
             tos,
             ttl,
             receiver_limit: limit,
-            options,
             rcv_buff,
             rcv_user,
         };
@@ -3684,26 +3718,22 @@ impl<M: Memory> TcpConnection<M> {
     }
 
     /// The text of a segment that becomes owed, in one packet of the pool
-    /// with room in front of it for the segment's headers (`header_room`,
-    /// for a segment with the options `options`): positions of the send
-    /// buffer, or `None` when the pool has no packet for them; for a
-    /// segment with no text, the packet's empty range after the room, or
-    /// none when the pool has no packet; a range the segment owns.
-    fn owed_text(
-        &mut self,
-        payload: Payload<M::Packet>,
-        options: &Options,
-    ) -> Option<Text<M::Packet>> {
+    /// with room in front of it for the segment's headers (`header_room`):
+    /// positions of the send buffer, or `None` when the pool has no packet
+    /// for them; for a segment with no text, the packet's empty range after
+    /// the room, or none when the pool has no packet; a range the segment
+    /// owns, which has the room in front of it too (`SendBuffer::span`).
+    fn owed_text(&mut self, payload: Payload<M::Packet>) -> Option<Text<M::Packet>> {
         match payload {
             Payload::Empty => {
-                let room = self.header_room(options);
+                let room = self.header_room();
                 match self.packets.take(room) {
                     Some(packet) => Some(Text::Owned(piece_of(packet, room, room))),
                     None => Some(Text::Empty),
                 }
             }
             Payload::Sent { start, len } => {
-                let room = self.header_room(options);
+                let room = self.header_room();
                 match self.packets.take(room + len as usize) {
                     Some(packet) => Some(Text::Sent {
                         start,
@@ -3718,17 +3748,18 @@ impl<M: Memory> TcpConnection<M> {
         }
     }
 
-    /// The octets in front of a segment's text on its path: its TCP header
-    /// with the options `options` (RFC 9293 section 3.1), and the IP
-    /// header, 20 octets and the route's options for IPv4 (RFC 791 section
-    /// 3.1), 40 for IPv6 (RFC 8200 section 3).
-    fn header_room(&self, options: &Options) -> usize {
+    /// The octets in front of a segment's text on its path: the longest TCP
+    /// header (RFC 9293 section 3.1: sixty octets), so the header is
+    /// written in place whatever its options, and the IP header, 20 octets
+    /// and the route's options for IPv4 (RFC 791 section 3.1), 40 for IPv6
+    /// (RFC 8200 section 3).
+    pub(crate) fn header_room(&self) -> usize {
         let ip = if self.tcb.ipv6 {
             40
         } else {
             20 + crate::types::route_octets(&self.tcb.source_route) as usize
         };
-        ip + 20 + options_octets(options)
+        ip + segment::HEADER_MAX
     }
 
     /// RFC 9293 section 3.10.7.4 (MUST-58): "the processing of received

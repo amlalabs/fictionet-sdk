@@ -497,6 +497,23 @@ impl Options4 {
     }
 }
 
+/// The IPv4 options of a SEND, carried in its own packet (RFC 1122 3.4,
+/// opt).
+///
+/// They are the first `len` octets of the payload, ahead of the transport's
+/// datagram: at most 40 (RFC 791 3.1). A SEND with none carries a zero, and
+/// nothing is copied for them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Leading {
+    /// How many of the payload's first octets are options.
+    pub len: u8,
+}
+
+impl Leading {
+    /// No options.
+    pub const NONE: Self = Self { len: 0 };
+}
+
 /// The options IP passes up with a datagram (RFC 1122 3.4, opt).
 ///
 /// For IPv4 every received option except No Operation and End of Option List, in
@@ -660,13 +677,14 @@ pub enum IcmpHeard<D, E> {
 /// What a transport, or the host's ICMP part, asks of IP.
 #[derive(Debug)]
 pub enum Request<D, B> {
-    /// SEND (RFC 1122 3.4), the payload a `B`.
-    Send(IpSend<B, Options4>),
+    /// SEND (RFC 1122 3.4), the payload a `B` that starts with the
+    /// options (`Leading`).
+    Send(IpSend<B, Leading>),
     /// A Path MTU probe of `mtu` octets: a SEND that goes whole, at most the
     /// first hop's MTU, unfragmented (RFC 1191 6.5; RFC 8201 5.4).
     Probe {
         /// The SEND.
-        send: IpSend<B, Options4>,
+        send: IpSend<B, Leading>,
         /// The probe's size.
         mtu: u32,
     },

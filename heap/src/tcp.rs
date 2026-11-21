@@ -85,7 +85,8 @@ pub struct HostSizes {
 impl<K: Packets + Clone, F: AsRef<[u8]> + AsMut<[u8]>> Heap<K, F> {
     /// A host's memory: `sizes.records` free records, twice as many
     /// buckets (a power of two, at least two), and one spare connection
-    /// memory for each record, each on the pool `packets`.
+    /// memory for each record, each on the pool `packets`, and the host's
+    /// own handle of the pool, for its resets.
     #[must_use]
     pub fn host(sizes: HostSizes, packets: &K) -> Arenas<Self> {
         let buckets = (2 * sizes.records).max(2).next_power_of_two();
@@ -95,6 +96,7 @@ impl<K: Packets + Clone, F: AsRef<[u8]> + AsMut<[u8]>> Heap<K, F> {
             spare: places(sizes.records, || {
                 Some(Self::parts(sizes.connection, packets.clone()))
             }),
+            packets: packets.clone(),
         }
     }
 }

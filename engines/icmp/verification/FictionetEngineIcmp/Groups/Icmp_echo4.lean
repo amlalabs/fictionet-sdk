@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCore.Groups.addresses_Address
-public import FictionetInterfaceDatagrams.Groups.Delivery
-public import FictionetInterfaceDatagrams.Groups.Options4_bytes
+public import FictionetInterfaceDatagrams.Groups.HostAddresses
+public import FictionetInterfaceDatagrams.Groups.Options4
 public import FictionetInterfaceDatagrams.Groups.Passed
 public import FictionetEngineIcmp.Groups.Config_impl_broadcast4_loop
 public import FictionetEngineIcmp.Groups.Memory
@@ -57,43 +57,68 @@ def Icmp.echo4
           let s ← fictionet_interface_datagrams.Options4.bytes o
           let (options, destination) ←
             reflect.echo_options4 s sender me self.now
-          let o1 ←
-            MemoryInst.fictionet_corepoolPacketInst.part d.packet
-              d.received.datagram.bytes.start d.received.datagram.bytes.end
-          match o1 with
-          | none => ok self
-          | some message =>
-            let (m, as_mut_back) ←
-              MemoryInst.fictionet_corepoolPacketInst.coreconvertAsMutSelfSliceU8Inst.as_mut
-                message
-            let i := Slice.len m
-            if i < 8#usize
-            then ok self
-            else
-              let m1 ← Slice.update m 0#usize kind
-              let (_, index_mut_back) ← Slice.index_mut_usize m1 1#usize
-              if kind = 14#u8
-              then
-                let m2 := index_mut_back 0#u8
-                let i1 := Slice.len m2
-                if i1 < 20#usize
-                then ok self
+          let n ← lift (UScalar.cast .Usize options.len)
+          if (n > 40#usize) || (n > d.received.datagram.bytes.start)
+          then ok self
+          else
+            let i ← d.received.datagram.bytes.start - n
+            let o1 ←
+              MemoryInst.fictionet_corepoolPacketInst.part d.packet i
+                d.received.datagram.bytes.end
+            match o1 with
+            | none => ok self
+            | some message =>
+              let (all, as_mut_back) ←
+                MemoryInst.fictionet_corepoolPacketInst.coreconvertAsMutSelfSliceU8Inst.as_mut
+                  message
+              let i1 := Slice.len all
+              let i2 ← n + 8#usize
+              if i1 < i2
+              then ok self
+              else
+                let (s1, index_mut_back) ←
+                  core.slice.index.Slice.index_mut
+                    (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) all
+                    { «end» := n }
+                let s2 ←
+                  core.array.Array.index (core.ops.index.IndexSlice
+                    (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8))
+                    options.octets { «end» := n }
+                let s3 ←
+                  core.slice.Slice.copy_from_slice core.marker.CopyU8 s1 s2
+                let all1 := index_mut_back s3
+                let (m, index_mut_back1) ←
+                  core.slice.index.Slice.index_mut
+                    (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8)
+                    all1 { start := n }
+                let m1 ← Slice.update m 0#usize kind
+                let (_, index_mut_back2) ← Slice.index_mut_usize m1 1#usize
+                if kind = 14#u8
+                then
+                  let m2 := index_mut_back2 0#u8
+                  let i3 := Slice.len m2
+                  if i3 < 20#usize
+                  then ok self
+                  else
+                    let now ← reflect.stamp self.now
+                    let m3 ← put32 m2 12#usize now
+                    let m4 ← put32 m3 16#usize now
+                    let m5 ← sign m4 none
+                    let i4 ← lift (UScalar.cast .U8 n)
+                    let all2 := index_mut_back1 m5
+                    let message1 := as_mut_back all2
+                    Icmp.reply MemoryInst self a
+                      (fictionet_core.addresses.Address.V4 destination) 1#u8
+                      { len := i4 } message1
                 else
-                  let now ← reflect.stamp self.now
-                  let m3 ← put32 m2 12#usize now
-                  let m4 ← put32 m3 16#usize now
-                  let m5 ← sign m4 none
-                  let message1 := as_mut_back m5
+                  let m2 := index_mut_back2 0#u8
+                  let m3 ← sign m2 none
+                  let i3 ← lift (UScalar.cast .U8 n)
+                  let all2 := index_mut_back1 m3
+                  let message1 := as_mut_back all2
                   Icmp.reply MemoryInst self a
                     (fictionet_core.addresses.Address.V4 destination) 1#u8
-                    options message1
-              else
-                let m2 := index_mut_back 0#u8
-                let m3 ← sign m2 none
-                let message1 := as_mut_back m3
-                Icmp.reply MemoryInst self a
-                  (fictionet_core.addresses.Address.V4 destination) 1#u8
-                  options message1
+                    { len := i3 } message1
         | fictionet_interface_datagrams.Passed.Ipv6 _ => ok self
       | fictionet_core.addresses.Address.V6 _ => ok self
 

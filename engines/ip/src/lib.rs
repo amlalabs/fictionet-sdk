@@ -73,4 +73,3 @@ pub use memory::Fixed;
 pub use memory::Heap;
 pub use records::{Datagram, Error, FromIp, Packet, Request, Send, ToIp, Up};
 pub use table::{END, Row};
-

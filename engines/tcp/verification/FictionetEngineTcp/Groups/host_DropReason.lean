@@ -30,6 +30,7 @@ inductive host.DropReason where
 | NoConnection : host.DropReason
 | Ignored : host.DropReason
 | Refused : host.DropReason
+| Malformed : host.DropReason
 
 /-- [fictionet_engine_tcp::host::{impl core::clone::Clone for fictionet_engine_tcp::host::DropReason}::clone]:
     Source: 'engines/tcp/src/host/mod.rs'
@@ -100,5 +101,6 @@ def host.DropReason.index (self : host.DropReason) : Result Std.Usize := do
   | host.DropReason.NoConnection => ok 4#usize
   | host.DropReason.Ignored => ok 5#usize
   | host.DropReason.Refused => ok 6#usize
+  | host.DropReason.Malformed => ok 7#usize
 
 end fictionet_engine_tcp
