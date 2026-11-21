@@ -25,5 +25,8 @@ namespace fictionet_interface_packets
 inductive AddressReport where
 | Assigned : Std.U128 → AddressReport
 | Duplicate : Std.U128 → AddressReport
+| Deprecated : Std.U128 → AddressReport
+| Preferred : Std.U128 → AddressReport
+| Invalid : Std.U128 → AddressReport
 
 end fictionet_interface_packets

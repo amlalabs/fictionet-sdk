@@ -29,14 +29,17 @@ def AddressRequest.Insts.CoreCmpPartialEqAddressRequest.eq
   if self1 = other1
   then
     match self with
-    | AddressRequest.Install __self_0 =>
+    | AddressRequest.Install __self_0 __self_1 =>
       match other with
-      | AddressRequest.Install __arg1_0 =>
-        lift (core.cmp.impls.PartialEqU128.eq __self_0 __arg1_0)
+      | AddressRequest.Install __arg1_0 __arg1_1 =>
+        let b ← lift (core.cmp.impls.PartialEqU128.eq __self_0 __arg1_0)
+        if b
+        then core.cmp.impls.PartialEqBool.eq __self_1 __arg1_1
+        else ok false
       | AddressRequest.Withdraw _ => fail panic
     | AddressRequest.Withdraw __self_0 =>
       match other with
-      | AddressRequest.Install _ => fail panic
+      | AddressRequest.Install _ _ => fail panic
       | AddressRequest.Withdraw __arg1_0 =>
         lift (core.cmp.impls.PartialEqU128.eq __self_0 __arg1_0)
   else ok false

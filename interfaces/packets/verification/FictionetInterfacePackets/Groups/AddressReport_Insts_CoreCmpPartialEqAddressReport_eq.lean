@@ -34,10 +34,40 @@ def AddressReport.Insts.CoreCmpPartialEqAddressReport.eq
       | AddressReport.Assigned __arg1_0 =>
         lift (core.cmp.impls.PartialEqU128.eq __self_0 __arg1_0)
       | AddressReport.Duplicate _ => fail panic
+      | AddressReport.Deprecated _ => fail panic
+      | AddressReport.Preferred _ => fail panic
+      | AddressReport.Invalid _ => fail panic
     | AddressReport.Duplicate __self_0 =>
       match other with
       | AddressReport.Assigned _ => fail panic
       | AddressReport.Duplicate __arg1_0 =>
+        lift (core.cmp.impls.PartialEqU128.eq __self_0 __arg1_0)
+      | AddressReport.Deprecated _ => fail panic
+      | AddressReport.Preferred _ => fail panic
+      | AddressReport.Invalid _ => fail panic
+    | AddressReport.Deprecated __self_0 =>
+      match other with
+      | AddressReport.Assigned _ => fail panic
+      | AddressReport.Duplicate _ => fail panic
+      | AddressReport.Deprecated __arg1_0 =>
+        lift (core.cmp.impls.PartialEqU128.eq __self_0 __arg1_0)
+      | AddressReport.Preferred _ => fail panic
+      | AddressReport.Invalid _ => fail panic
+    | AddressReport.Preferred __self_0 =>
+      match other with
+      | AddressReport.Assigned _ => fail panic
+      | AddressReport.Duplicate _ => fail panic
+      | AddressReport.Deprecated _ => fail panic
+      | AddressReport.Preferred __arg1_0 =>
+        lift (core.cmp.impls.PartialEqU128.eq __self_0 __arg1_0)
+      | AddressReport.Invalid _ => fail panic
+    | AddressReport.Invalid __self_0 =>
+      match other with
+      | AddressReport.Assigned _ => fail panic
+      | AddressReport.Duplicate _ => fail panic
+      | AddressReport.Deprecated _ => fail panic
+      | AddressReport.Preferred _ => fail panic
+      | AddressReport.Invalid __arg1_0 =>
         lift (core.cmp.impls.PartialEqU128.eq __self_0 __arg1_0)
   else ok false
 
