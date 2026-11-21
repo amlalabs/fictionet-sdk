@@ -33,7 +33,9 @@ spec such theorems cover. Each package keeps them in its `Acceptance.lean`;
    `∀ (x : α) (h : P x), Q x` it proves `∃ (x : α), ∃ (_ : P x), True`.
 4. **Can fail.** `f` is one of the functions of check 1, named in the
    statement itself; `m` is a mutant of it, of the same type; `r` proves that the statement,
-   with `m` in place of `f`, is false.
+   with `m` in place of `f`, is false. A function generic over a type
+   (`{M : Type u}`, a Rust trait parameter) is mutated at the one universe
+   the statement uses it at.
 5. **Proved honestly.** `t`, `w` and `r` rest only on `propext`,
    `Classical.choice` and `Quot.sound` (so no `sorry`, `admit`, `axiom`,
    `native_decide` or `bv_decide`), and no hand-written module they depend
@@ -500,13 +502,23 @@ syntax (name := rfcAcceptance) "#rfc_acceptance " ident
   unless functions.contains f do
     fail "4 (can fail)" s!"{f} is not one of the translated functions the statement mentions ({functions.toList})"
   let some fInfo := (← getEnv).find? f | fail "4 (can fail)" s!"unknown constant {f}"; return
-  unless fInfo.levelParams.isEmpty do
-    fail "4 (can fail)" s!"{f} has universe parameters"
+  -- A function with universe parameters (a Rust generic over a type, such
+  -- as a trait parameter) is mutated at the universes the statement uses it
+  -- at, which are fixed since the statement has none of its own.
+  let some (.const _ us) := type.find? (·.isConstOf f)
+    | fail "4 (can fail)" s!"the statement does not mention {f}"; return
+  if (type.find? fun e => match e with
+      | .const c vs => c == f && vs != us
+      | _ => false).isSome then
+    fail "4 (can fail)" s!"the statement uses {f} at more than one universe"
+  let fType := fInfo.instantiateTypeLevelParams us
   let refutedName := thm.str "rfcAcceptanceMutantRefuted"
   try
     liftTermElabM do
-      let m ← elabAgainst mutant fInfo.type s!"the mutant is not a term of the type of {f}"
-      let mutated := type.replace fun e => if e.isConstOf f then some m else none
+      let m ← elabAgainst mutant fType s!"the mutant is not a term of the type of {f}"
+      let mutated := type.replace fun e => match e with
+        | .const c vs => if c == f && vs == us then some m else none
+        | _ => none
       let goal := mkNot mutated
       let e ← elabAgainst refutes goal s!"the refutation does not prove the statement false with the mutant in place of {f}"
       addTheorem refutedName goal e
