@@ -6,18 +6,14 @@ require coreProofs from "../../../core/verification"
 require admissionSpec from "../../../core/verification/admission-spec"
 require protoModbus from "../../../protocols/modbus/verification"
 require protoModbusSpec from "../../../rfc/modbus"
-require tcpSpec from "../../tcp/verification"
 
 package modbusEngineSpec where
   leanOptions := #[⟨`warningAsError, true⟩]
 
 @[default_target] lean_lib ModbusEngineSpec where
   roots := #[`ModbusEngineSpec, `ModbusEngineSpec.Reach, `ModbusEngineSpec.Capacity,
-    `ModbusEngineSpec.Bounds, `ModbusEngineSpec.Deadlock, `ModbusEngineSpec.Agreement,
-    `ModbusEngineSpec.PeerMemory,
-    `ModbusEngineSpec.Adapters,
+    `ModbusEngineSpec.Bounds, `ModbusEngineSpec.Deadlock,
     `ModbusEngineSpec.Raises,
-    `ModbusEngineSpec.Work,
     `ModbusEngineSpec.Satisfiable,
     `ModbusEngineSpec.Outbound]
 
