@@ -22,3 +22,5 @@ package protoTls where
 @[default_target] lean_lib TlsWireRead
 
 @[default_target] lean_lib TlsBodies
+
+@[default_target] lean_lib TlsExtensions
