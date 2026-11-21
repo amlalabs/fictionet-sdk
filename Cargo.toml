@@ -16,6 +16,7 @@ members = [
     "interfaces/*",
     "crypto",
     "fictionet",
+    "net",
     "engines",
     "engines/udp",
     "engines/link",
