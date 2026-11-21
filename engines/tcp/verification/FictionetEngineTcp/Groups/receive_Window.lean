@@ -71,7 +71,8 @@ structure TcpConnection (B : Type _) (S : Type _) (R : Type _) (V : Type _)
   pinned : Option Std.U64
   services : S
   choice : control.Choice
-  batch_reserve : Std.Usize
+  ip_work_limit : Std.Usize
+  ip_room_limit : Std.Usize
   owed : Bool
   spent_cached : Bool
 
@@ -144,24 +145,14 @@ def TcpConnection.free
   (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
   (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
   (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
-  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) (ip : Std.Usize)
+  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) (limit : Std.Usize)
   (user : Std.Usize) :
   Result Bool
   := do
   let i ← fictionet_core.queue.Queue.impl.len self.ip
-  let i1 ← lift (UScalar.cast .U128 i)
-  let i2 ← lift (UScalar.cast .U128 self.deferred_len)
-  let i3 ← i1 + i2
-  let i4 ← lift (UScalar.cast .U128 self.batch_reserve)
-  let i5 ← i3 + i4
-  let i6 ← lift (UScalar.cast .U128 ip)
-  let ip_used ← i5 + i6
-  let i7 ← fictionet_core.queue.Queue.impl.len self.user
-  let i8 ← lift (UScalar.cast .U128 i7)
-  let i9 ← lift (UScalar.cast .U128 user)
-  let user_used ← i8 + i9
-  let i10 ← lift (UScalar.cast .U128 IPQ)
-  let i11 ← lift (UScalar.cast .U128 USERQ)
-  ok ((ip_used <= i10) && (user_used <= i11))
+  let i1 ← i + self.deferred_len
+  let i2 ← fictionet_core.queue.Queue.impl.len self.user
+  let i3 ← i2 + user
+  ok ((i1 <= limit) && (i3 <= USERQ))
 
 end fictionet_engine_tcp

@@ -108,10 +108,8 @@ public import FictionetEngineTcp.Groups.send_SendBuffer
 public import FictionetEngineTcp.Groups.rules_Fx
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.USER_WORK
-public import FictionetEngineTcp.Groups.IP_WORK
 public import FictionetEngineTcp.Groups.POLLS
 public import FictionetEngineTcp.Groups.USER_RESERVE
-public import FictionetEngineTcp.Groups.IP_RESERVE
 public import FictionetEngineTcp.Groups.TcpConnection_Insts_Fictionet_coreHoldsDownToIp_holds
 public import FictionetEngineTcp.Groups.TcpConnection_Insts_Fictionet_coreHoldsUpToUser_holds
 public import FictionetEngineTcp.Groups.send_ring_index
@@ -272,6 +270,8 @@ public import FictionetEngineTcp.Groups.TcpConnection_ipv6
 public import FictionetEngineTcp.Groups.TcpConnection_diffserv
 public import FictionetEngineTcp.Groups.TcpConnection_state
 public import FictionetEngineTcp.Groups.Storage
+public import FictionetEngineTcp.Groups.IP_WORK
+public import FictionetEngineTcp.Groups.IP_RESERVE
 public import FictionetEngineTcp.Groups.valid_segments
 public import FictionetEngineTcp.Groups.valid_settings
 public import FictionetEngineTcp.Groups.r2_beyond

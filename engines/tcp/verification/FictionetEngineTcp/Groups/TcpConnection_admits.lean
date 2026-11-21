@@ -10,8 +10,8 @@ public import FictionetEngineTcp.Groups.host_Keyed_Insts_Fictionet_engine_tcpTyp
 public import FictionetEngineTcp.Groups.host_Bitmaps
 public import FictionetEngineTcp.Groups.Config
 public import FictionetEngineTcp.Groups.receive_Window
-public import FictionetEngineTcp.Groups.IP_WORK
-public import FictionetEngineTcp.Groups.IP_RESERVE
+public import FictionetEngineTcp.Groups.USER_WORK
+public import FictionetEngineTcp.Groups.USER_RESERVE
 public import FictionetEngineTcp.Groups.TcpConnection_Insts_Fictionet_coreHoldsDownToIp_holds
 public import FictionetEngineTcp.Groups.TcpConnection_Insts_Fictionet_coreHoldsUpToUser_holds
 public import FictionetEngineTcp.Groups.TcpConnection_unpin
@@ -27,7 +27,7 @@ public import FictionetEngineTcp.Groups.TcpConnection_peer_mss
 public import FictionetEngineTcp.Groups.TcpConnection_ipv6
 public import FictionetEngineTcp.Groups.TcpConnection_diffserv
 public import FictionetEngineTcp.Groups.TcpConnection_state
-public import FictionetEngineTcp.Groups.Storage
+public import FictionetEngineTcp.Groups.IP_RESERVE
 public import FictionetEngineTcp.Groups.valid_settings
 public import FictionetEngineTcp.Groups.r2_beyond
 public import FictionetEngineTcp.Groups.initial_tcb

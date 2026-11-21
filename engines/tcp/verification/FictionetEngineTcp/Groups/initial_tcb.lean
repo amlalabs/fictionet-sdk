@@ -20,6 +20,8 @@ public import FictionetEngineTcp.Groups.host_Bitmaps
 public import FictionetEngineTcp.Groups.Config
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.receive_Window_reset
+public import FictionetEngineTcp.Groups.IP_WORK
+public import FictionetEngineTcp.Groups.IP_RESERVE
 public import FictionetEngineTcp.Groups.r2_beyond
 public import FictionetEngineTcp.Groups.send_Scoreboard_new_loop
 public import FictionetEngineTcp.Groups.send_SentRing_new
@@ -328,6 +330,10 @@ def TcpConnection.new
           coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
           coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
           coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst) ()
+      let i3 ← IPQ - config.batch_reserve
+      let i4 ← i3 - IP_WORK
+      let i5 ← IP_ROOM
+      let i6 ← i3 - i5
       ok (some
         {
           tcb,
@@ -357,7 +363,8 @@ def TcpConnection.new
               growth := none,
               close_ok := false
             },
-          batch_reserve := config.batch_reserve,
+          ip_work_limit := i4,
+          ip_room_limit := i6,
           owed := false,
           spent_cached
         })
