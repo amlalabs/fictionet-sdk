@@ -76,10 +76,10 @@ theorem flat_singleton (d : Hpack.Decoded) : flat [d] = d.field.name ++ d.field.
 theorem charge_nil : charge [] = 0 := rfl
 
 theorem charge_append (a b : List Hpack.Decoded) : charge (a ++ b) = charge a + charge b := by
-  simp [charge, Hpack.tableSize, Admission.charge]
+  simp [charge, Hpack.tableSize]
 
 theorem charge_singleton (d : Hpack.Decoded) : charge [d] = Hpack.entrySize d.field := by
-  simp [charge, Hpack.tableSize, Admission.charge]
+  simp [charge, Hpack.tableSize]
 
 /-- Each field costs its octets plus 32. -/
 theorem flat_length_add (done : List Hpack.Decoded) :

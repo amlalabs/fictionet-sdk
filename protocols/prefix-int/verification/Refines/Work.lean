@@ -11,7 +11,7 @@ operations, record field writes, and branches in the translated helpers.
 All arithmetic is on U8/U32/U64/Usize, with checked shifts and addition.
 There is no search or allocation inside a byte transition. The only loop
 walks the caller's slice once. These are source-operation costs, not a rustc
-instruction count or a claim about an arbitrary `Interface.Reader`.
+instruction count.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -117,7 +117,7 @@ theorem slice_with_work (state : prefix_int.Integer) (input : Slice U8) :
       ok (used, after) ∧ used.val ≤ input.val.length ∧
       feed fullF byteF state (input.val.take used.val) = (after, [])) ∧
     run state input.val ≤ 31 * input.val.length + 3 := by
-  obtain ⟨used, after, executes, _, bounded, meaning⟩ :=
+  obtain ⟨used, after, executes, _, bounded, meaning, -⟩ :=
     run_loop_feed input input.val.length state 0#usize (by simp) (by simp)
   refine ⟨⟨used, after, executes, bounded, ?_⟩, run_bound state input.val⟩
   simpa using meaning

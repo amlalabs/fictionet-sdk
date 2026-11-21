@@ -1,5 +1,6 @@
 import RfcAcceptance
 import Asn1Header
+import Asn1Encode
 
 /-! # ASN.1 DER: the RFC acceptance test
 
@@ -40,6 +41,7 @@ def start : asn1.GetHeader :=
     simp only [Except.ok.injEq, Prod.mk.injEq] at hid
     rw [← hid.1] at ht
     simp [null5] at ht)
+  (pin := 10426867679389180613)
 
 #rfc_acceptance Asn1Header.header_decode_complete
   (witness := ⟨[1#u8, 1#u8], ⟨.universal, 1⟩, false, [1], [], 1, rfl, rfl, by decide, by decide,
@@ -53,6 +55,7 @@ def start : asn1.GetHeader :=
     subst hrun
     rw [Asn1Header.next_eq] at hnext
     simp [Asn1HeaderSteps.ghAt] at hnext)
+  (pin := 5941647263292542795)
 
 #rfc_acceptance Asn1Header.header_decode_rejects
   (witness := ⟨[1#u8, 128#u8], .indefiniteLength, by decide, Or.inr ⟨_, _, _, rfl, rfl⟩,
@@ -66,13 +69,30 @@ def start : asn1.GetHeader :=
     subst hrun
     rw [Asn1Header.next_eq] at hnext
     simp [Asn1HeaderSteps.ghAt] at hnext)
+  (pin := 15570448007506997110)
+
+#rfc_acceptance Asn1Encode.header_encode_rfc
+  (witness := ⟨⟨.Universal, false, 1#u32⟩, 1#usize, by simp, by simp, trivial⟩)
+  (mutant asn1.Header.emitter := fun _ _ => ok (.Err .Tag))
+  (refutes := fun claim => by
+    obtain ⟨p, hp, _⟩ := claim ⟨.Universal, false, 1#u32⟩ 1#usize (by simp) (by simp)
+    simp at hp)
+  (pin := 17957588007935298554)
+
+#rfc_acceptance Asn1Encode.header_round_trip
+  (witness := ⟨⟨.Universal, false, 1#u32⟩, 1#usize, by simp, by simp, [], trivial⟩)
+  (mutant asn1.Header.emitter := fun _ _ => ok (.Err .Tag))
+  (refutes := fun claim => by
+    obtain ⟨p, s, s', hp, _⟩ := claim ⟨.Universal, false, 1#u32⟩ 1#usize (by simp) (by simp) []
+    simp at hp)
+  (pin := 10351971315842653195)
 
 #rfc_coverage (spec := Asn1ProtoSpec)
   Asn1Spec.readIdentifier => Asn1Header.header_decode_sound
   Asn1Spec.readLength => Asn1Header.header_decode_complete
-  Asn1Spec.readTagNumber => not covered
-  Asn1Spec.identifierOctets => not covered
-  Asn1Spec.lengthOctets => not covered
+  Asn1Spec.readTagNumber => Asn1Header.header_decode_sound
+  Asn1Spec.identifierOctets => Asn1Encode.header_encode_rfc
+  Asn1Spec.lengthOctets => Asn1Encode.header_encode_rfc
   Asn1Spec.readTlv => not covered
   Asn1Spec.PrimDecodes => not covered
   Asn1Spec.PrimError => not covered

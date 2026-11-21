@@ -302,7 +302,7 @@ theorem translated_framing_work (wire : Slice U8) (first second : Usize)
   have finalValid : second.val < wire.val.length := accepted.2.2.1
   omega
 
-private theorem scan_after_prefix (before rest : Bytes) (stop : Nat)
+theorem scan_after_prefix (before rest : Bytes) (stop : Nat)
     (h : FirstDot rest 0 stop) : FirstDot (before ++ rest) before.length (before.length + stop) := by
   obtain ⟨_, inBounds, beforeDot, atDot⟩ := h
   refine ⟨by omega, by simp [inBounds], ?_, ?_⟩
@@ -313,7 +313,7 @@ private theorem scan_after_prefix (before rest : Bytes) (stop : Nat)
     rw [List.getElem?_append_right (by omega), Nat.add_sub_cancel_left]
     exact atDot (by simp only [List.length_append] at hi; omega)
 
-private theorem scan_delimited (part tail : Bytes) (h : JoseProtoSpec.dot ∉ part) :
+theorem scan_delimited (part tail : Bytes) (h : JoseProtoSpec.dot ∉ part) :
     FirstDot (part ++ JoseProtoSpec.dot :: tail) 0 part.length := by
   refine ⟨by omega, by simp, ?_, ?_⟩
   · intro i _ before atDot
@@ -323,7 +323,7 @@ private theorem scan_delimited (part tail : Bytes) (h : JoseProtoSpec.dot ∉ pa
     rw [List.getElem?_append_right le_rfl, Nat.sub_self]
     rfl
 
-private theorem scan_final (part : Bytes) (h : JoseProtoSpec.dot ∉ part) :
+theorem scan_final (part : Bytes) (h : JoseProtoSpec.dot ∉ part) :
     FirstDot part 0 part.length :=
   ⟨Nat.zero_le _, le_rfl, fun _ _ _ eq => h (List.mem_of_getElem? eq), fun hn => (Nat.lt_irrefl _ hn).elim⟩
 

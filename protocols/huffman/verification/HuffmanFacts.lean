@@ -546,6 +546,17 @@ theorem pre_padding (s : Nat) (hs : s < 256) : Padded s ↔ ValidPadding (pre s)
 
 theorem pre_zero : pre 0 = [] := by decide +kernel
 
+def longCheck : Bool :=
+  (List.range 256).all fun s => decide (75 ≤ s) == decide (7 < (pre s).length)
+
+theorem longCheck_true : longCheck = true := by decide +kernel
+
+/-- The states from 75 on are those with more than seven bits. -/
+theorem pre_long (s : Nat) (hs : s < 256) : 75 ≤ s ↔ 7 < (pre s).length := by
+  have h := longCheck_true
+  simp only [longCheck, List.all_eq_true, List.mem_range, beq_iff_eq] at h
+  exact decide_eq_decide.mp (h s hs)
+
 /-! ## The decoder's invariant and what it gives -/
 
 /-- After the octets `data`, the decoder holds the symbols `out` and is in
@@ -585,15 +596,21 @@ theorem holds_decodes {data out t : List Byte} {s : Nat} (h : Holds data out s)
     exact UInt8.toNat_inj.mp this
   exact map_inj hinj this.1
 
-/-- An unpadded state at the end: the padding error that applies. -/
-theorem holds_reject {data out : List Byte} {s : Nat} (h : Holds data out s) (hs : ¬ Padded s) :
-    HuffmanErrorApplies data .paddingTooLong ∨ HuffmanErrorApplies data .paddingNotEos := by
-  have hinc := pre_incomplete s h.1
+/-- An unpadded state from 75 on at the end: the padding is longer than
+seven bits. -/
+theorem holds_reject_long {data out : List Byte} {s : Nat} (h : Holds data out s)
+    (hl : 75 ≤ s) : HuffmanErrorApplies data .paddingTooLong :=
+  ⟨_, _, h.2, pre_incomplete s h.1, (pre_long s h.1).1 hl⟩
+
+/-- An unpadded state below 75 at the end: the padding is at most seven bits
+and not the most significant bits of EOS. -/
+theorem holds_reject_short {data out : List Byte} {s : Nat} (h : Holds data out s)
+    (hs : ¬ Padded s) (hl : s < 75) : HuffmanErrorApplies data .paddingNotEos := by
   have hnv : ¬ ValidPadding (pre s) := fun hv => hs ((pre_padding s h.1).2 hv)
-  unfold ValidPadding at hnv
-  by_cases hl : (pre s).length ≤ 7
-  · exact Or.inr ⟨_, _, h.2, hinc, fun hp => hnv ⟨hl, hp⟩⟩
-  · exact Or.inl ⟨_, _, h.2, hinc, by omega⟩
+  have hshort : (pre s).length ≤ 7 := by
+    have := (not_congr (pre_long s h.1)).1 (by omega)
+    omega
+  exact ⟨_, _, h.2, pre_incomplete s h.1, fun hp => hnv ⟨hshort, hp⟩⟩
 
 /-- EOS among the bits: the EOS error applies to the data and to anything
 after it, and the data decodes to nothing. -/

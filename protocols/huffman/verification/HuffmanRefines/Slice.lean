@@ -15,7 +15,8 @@ the octets are the codes of the symbols, then the bits of the state):
 
 - `Ok n`: the octets decode to the `n` symbols now at the front of `to`, in
   a padded state, and the octets of `to` after them are as they were;
-- `Coding Padding`: the octets end in an unpadded state;
+- `Coding PaddingTooLong` or `Coding PaddingNotEos`: the octets end in an
+  unpadded state, the error `padErr` of it;
 - `Coding Code`: EOS is among the bits;
 - `Room`: the bits start with the codes of more symbols than `to` holds.
 
@@ -45,7 +46,10 @@ def SliceIs (data : List UInt8) (room0 : List U8) :
     core.result.Result Usize huffman.Refusal × Slice U8 → Prop
   | (.Ok n, room) => ∃ w s, Holds data (octsOf w) s ∧ Padded s ∧ n.val = w.length ∧
       room.val = w ++ room0.drop w.length
-  | (.Err (.Coding .Padding), _) => ∃ out s, Holds data out s ∧ ¬ Padded s
+  | (.Err (.Coding .PaddingTooLong), _) =>
+      ∃ out s, Holds data out s ∧ ¬ Padded s ∧ padErr s = .PaddingTooLong
+  | (.Err (.Coding .PaddingNotEos), _) =>
+      ∃ out s, Holds data out s ∧ ¬ Padded s ∧ padErr s = .PaddingNotEos
   | (.Err (.Coding .Code), _) =>
       ∃ out r more, octetsBits data = huffBits out ++ (symBits eos ++ r) ++ more
   | (.Err .Room, _) =>
@@ -186,13 +190,14 @@ theorem decode_into_loop_spec (coded room0 : Slice U8) :
     rw [huffman.decode_into_loop]
     have hlt : ¬ at_ < Slice.len coded := by
       intro h; have := (UScalar.lt_equiv _ _).mp h; simp at this; omega
-    simp only [hlt, ↓reduceIte, padded_spec, bind_ok]
+    simp only [hlt, ↓reduceIte, padding_state_spec, bind_ok]
     rw [hend, List.take_length] at hh
     by_cases hp : Padded st.val
-    · simp only [hp, decide_true, ↓reduceIte]
+    · simp only [hp, ↓reduceIte]
       exact ⟨_, rfl, w, st.val, hh, hp, hput, hto⟩
-    · simp only [hp, decide_false, Bool.false_eq_true, ↓reduceIte]
-      exact ⟨_, rfl, octsOf w, st.val, hh, hp⟩
+    · simp only [hp, ↓reduceIte]
+      rcases padErr_cases st.val with he | he <;> rw [he] <;>
+        exact ⟨_, rfl, octsOf w, st.val, hh, hp, he⟩
   | succ k ih =>
     intro at_ put st room w hk hat hh hput hw hto
     rw [huffman.decode_into_loop]
@@ -201,13 +206,14 @@ theorem decode_into_loop_spec (coded room0 : Slice U8) :
     · have hend : at_.val = coded.val.length := by omega
       have hlt : ¬ at_ < Slice.len coded := by
         intro h; have := (UScalar.lt_equiv _ _).mp h; simp at this; omega
-      simp only [hlt, ↓reduceIte, padded_spec, bind_ok]
+      simp only [hlt, ↓reduceIte, padding_state_spec, bind_ok]
       rw [hend, List.take_length] at hh
       by_cases hp : Padded st.val
-      · simp only [hp, decide_true, ↓reduceIte]
+      · simp only [hp, ↓reduceIte]
         exact ⟨_, rfl, w, st.val, hh, hp, hput, hto⟩
-      · simp only [hp, decide_false, Bool.false_eq_true, ↓reduceIte]
-        exact ⟨_, rfl, octsOf w, st.val, hh, hp⟩
+      · simp only [hp, ↓reduceIte]
+        rcases padErr_cases st.val with he | he <;> rw [he] <;>
+          exact ⟨_, rfl, octsOf w, st.val, hh, hp, he⟩
     have hlt : at_ < Slice.len coded := (UScalar.lt_equiv _ _).mpr (by simpa using hlt')
     simp only [hlt, ↓reduceIte]
     obtain ⟨b, hb, hbv⟩ := ok_of_spec (Slice.index_usize_spec coded at_ (by simpa using hlt'))
@@ -254,7 +260,8 @@ theorem decode_into_loop_spec (coded room0 : Slice U8) :
             obtain ⟨r, hre⟩ := hs2
             refine ⟨_, rfl, octsOf w1, r, octetsBits (octsOf (coded.val.drop (at_.val + 1))), ?_⟩
             rw [hbits, hstep1, List.append_assoc (huffBits _) (pre _), hre]
-          | Padding => exact hs2.elim
+          | PaddingTooLong => exact hs2.elim
+          | PaddingNotEos => exact hs2.elim
         | Room =>
           obtain ⟨out, rest, hlen, hre⟩ := hs2
           refine ⟨_, rfl, out, rest ++ octetsBits (octsOf (coded.val.drop (at_.val + 1))), hlen, ?_⟩
@@ -269,7 +276,8 @@ theorem decode_into_loop_spec (coded room0 : Slice U8) :
             bitsOf (b.val % 16) 4 ++ octetsBits (octsOf (coded.val.drop (at_.val + 1))), ?_⟩
           rw [hbits, List.append_assoc (huffBits _) (pre _), hre]
           simp [List.append_assoc]
-        | Padding => exact hs1.elim
+        | PaddingTooLong => exact hs1.elim
+        | PaddingNotEos => exact hs1.elim
       | Room =>
         obtain ⟨out, rest, hlen, hre⟩ := hs1
         refine ⟨_, rfl, out,
@@ -330,20 +338,30 @@ theorem decode_into_decodeWith (coded room : Slice U8) :
       | Code =>
         obtain ⟨o, r, m, he⟩ := hs
         exact (holds_not_eos hh he).elim
-      | Padding =>
-        obtain ⟨o, s, hw, hp⟩ := hs
+      | PaddingTooLong =>
+        obtain ⟨o, s, hw, hp, he⟩ := hs
         obtain ⟨_, hpre⟩ := holds_unique hh hw
         have hp' : ¬ Padded st := fun h =>
           hp ((pre_padding s hw.1).2 (hpre ▸ (pre_padding st hh.1).1 h))
-        refine Or.inr (Or.inr ⟨.Padding, rfl, ?_⟩)
-        rw [hd]; simp [hp', errorOf]
+        refine Or.inr (Or.inr ⟨.PaddingTooLong, rfl, ?_⟩)
+        rw [hd, ← he, padErr_of_pre hh.1 hw.1 hpre]; simp [hp']
+      | PaddingNotEos =>
+        obtain ⟨o, s, hw, hp, he⟩ := hs
+        obtain ⟨_, hpre⟩ := holds_unique hh hw
+        have hp' : ¬ Padded st := fun h =>
+          hp ((pre_padding s hw.1).2 (hpre ▸ (pre_padding st hh.1).1 h))
+        refine Or.inr (Or.inr ⟨.PaddingNotEos, rfl, ?_⟩)
+        rw [hd, ← he, padErr_of_pre hh.1 hw.1 hpre]; simp [hp']
     · exact Or.inl rfl
   · rcases res with n | (e | _)
     · obtain ⟨w, s, hw, _, _, _⟩ := hs
       exact (holds_not_eos hw hb).elim
     · cases e with
       | Code => exact Or.inr (Or.inr ⟨.Code, rfl, by rw [hd]; rfl⟩)
-      | Padding =>
+      | PaddingTooLong =>
+        obtain ⟨o, s, hw, _⟩ := hs
+        exact (holds_not_eos hw hb).elim
+      | PaddingNotEos =>
         obtain ⟨o, s, hw, _⟩ := hs
         exact (holds_not_eos hw hb).elim
     · exact Or.inl rfl
@@ -411,7 +429,8 @@ theorem decode_into_room (coded room : Slice U8) (out : List UInt8)
 /-- What `decoded_len` gives on the octets `data`. -/
 def LenIs (data : List UInt8) : core.result.Result Usize huffman.Error → Prop
   | .Ok n => ∃ out s, Holds data out s ∧ Padded s ∧ n.val = out.length
-  | .Err .Padding => ∃ out s, Holds data out s ∧ ¬ Padded s
+  | .Err .PaddingTooLong => ∃ out s, Holds data out s ∧ ¬ Padded s ∧ padErr s = .PaddingTooLong
+  | .Err .PaddingNotEos => ∃ out s, Holds data out s ∧ ¬ Padded s ∧ padErr s = .PaddingNotEos
   | .Err .Code => ∃ out r more, octetsBits data = huffBits out ++ (symBits eos ++ r) ++ more
 
 theorem emitted_length (r : U16) (e : Usize) (hev : e.val = if r.val % 256 < 15 then 1 else 0) :
@@ -434,13 +453,14 @@ theorem decoded_len_loop_spec (coded : Slice U8) :
     rw [huffman.decoded_len_loop]
     have hlt : ¬ at_ < Slice.len coded := by
       intro h; have := (UScalar.lt_equiv _ _).mp h; simp at this; omega
-    simp only [hlt, ↓reduceIte, padded_spec, bind_ok]
+    simp only [hlt, ↓reduceIte, padding_state_spec, bind_ok]
     rw [hend, List.take_length] at hh
     by_cases hp : Padded st.val
-    · simp only [hp, decide_true, ↓reduceIte]
+    · simp only [hp, ↓reduceIte]
       exact ⟨_, rfl, out, st.val, hh, hp, hc⟩
-    · simp only [hp, decide_false, Bool.false_eq_true, ↓reduceIte]
-      exact ⟨_, rfl, out, st.val, hh, hp⟩
+    · simp only [hp, ↓reduceIte]
+      rcases padErr_cases st.val with he | he <;> rw [he] <;>
+        exact ⟨_, rfl, out, st.val, hh, hp, he⟩
   | succ k ih =>
     intro at_ count st out hk hat hh hc hroom
     rw [huffman.decoded_len_loop]
@@ -449,13 +469,14 @@ theorem decoded_len_loop_spec (coded : Slice U8) :
     · have hend : at_.val = coded.val.length := by omega
       have hlt : ¬ at_ < Slice.len coded := by
         intro h; have := (UScalar.lt_equiv _ _).mp h; simp at this; omega
-      simp only [hlt, ↓reduceIte, padded_spec, bind_ok]
+      simp only [hlt, ↓reduceIte, padding_state_spec, bind_ok]
       rw [hend, List.take_length] at hh
       by_cases hp : Padded st.val
-      · simp only [hp, decide_true, ↓reduceIte]
+      · simp only [hp, ↓reduceIte]
         exact ⟨_, rfl, out, st.val, hh, hp, hc⟩
-      · simp only [hp, decide_false, Bool.false_eq_true, ↓reduceIte]
-        exact ⟨_, rfl, out, st.val, hh, hp⟩
+      · simp only [hp, ↓reduceIte]
+        rcases padErr_cases st.val with he | he <;> rw [he] <;>
+          exact ⟨_, rfl, out, st.val, hh, hp, he⟩
     have hlt : at_ < Slice.len coded := (UScalar.lt_equiv _ _).mpr (by simpa using hlt')
     simp only [hlt, ↓reduceIte]
     obtain ⟨b, hb, hbv⟩ := ok_of_spec (Slice.index_usize_spec coded at_ (by simpa using hlt'))
@@ -561,19 +582,29 @@ theorem decoded_len_decodeWith (coded : Slice U8) (hroom : 2 * coded.val.length 
       | Code =>
         obtain ⟨o, r, m, he⟩ := hs
         exact (holds_not_eos hh he).elim
-      | Padding =>
-        obtain ⟨o, s, hw, hp⟩ := hs
+      | PaddingTooLong =>
+        obtain ⟨o, s, hw, hp, he⟩ := hs
         obtain ⟨_, hpre⟩ := holds_unique hh hw
         have hp' : ¬ Padded st := fun h =>
           hp ((pre_padding s hw.1).2 (hpre ▸ (pre_padding st hh.1).1 h))
-        refine Or.inr ⟨.Padding, rfl, ?_⟩
-        rw [hd]; simp [hp', errorOf]
+        refine Or.inr ⟨.PaddingTooLong, rfl, ?_⟩
+        rw [hd, ← he, padErr_of_pre hh.1 hw.1 hpre]; simp [hp']
+      | PaddingNotEos =>
+        obtain ⟨o, s, hw, hp, he⟩ := hs
+        obtain ⟨_, hpre⟩ := holds_unique hh hw
+        have hp' : ¬ Padded st := fun h =>
+          hp ((pre_padding s hw.1).2 (hpre ▸ (pre_padding st hh.1).1 h))
+        refine Or.inr ⟨.PaddingNotEos, rfl, ?_⟩
+        rw [hd, ← he, padErr_of_pre hh.1 hw.1 hpre]; simp [hp']
   · rcases res with n | e
     · obtain ⟨o, s, hw, _, _⟩ := hs
       exact (holds_not_eos hw hb).elim
     · cases e with
       | Code => exact Or.inr ⟨.Code, rfl, by rw [hd]; rfl⟩
-      | Padding =>
+      | PaddingTooLong =>
+        obtain ⟨o, s, hw, _⟩ := hs
+        exact (holds_not_eos hw hb).elim
+      | PaddingNotEos =>
         obtain ⟨o, s, hw, _⟩ := hs
         exact (holds_not_eos hw hb).elim
 

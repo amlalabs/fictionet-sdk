@@ -15,3 +15,4 @@ package protoAsn1 where
 @[default_target] lean_lib Asn1Codec
 @[default_target] lean_lib Asn1HeaderSteps
 @[default_target] lean_lib Asn1Header
+@[default_target] lean_lib Asn1Encode

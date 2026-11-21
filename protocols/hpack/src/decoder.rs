@@ -1,6 +1,8 @@
 //! HPACK field block decoding (RFC 7541 sections 3 to 6; RFC 9113 section
-//! 4.3). `Decoder` is the decoding context of one connection, `Hpack.Ctx` in
-//! the spec, and `Decoder::decode` decodes one complete field block as
+//! 4.3).
+//!
+//! `Decoder` is the decoding context of one connection, `Hpack.Ctx` in the
+//! spec, and `Decoder::decode` decodes one complete field block as
 //! `Hpack.Decodes` with `strict` set.
 //!
 //! The block is read once, front to back. Integers go through the
@@ -228,9 +230,11 @@ impl Fields {
     }
 }
 
-/// An HPACK decoding context (`Hpack.Ctx`): the dynamic table, its maximum
-/// size, the protocol's limit on it, the smallest limit signalled since
-/// the last block when that fell below the maximum, and the integer limits.
+/// An HPACK decoding context (`Hpack.Ctx`).
+///
+/// It holds the dynamic table, its maximum size, the protocol's limit on
+/// it, the smallest limit signalled since the last block when that fell
+/// below the maximum, and the integer limits.
 #[derive(Debug)]
 pub struct Decoder {
     table: Table,
@@ -318,8 +322,13 @@ impl Decoder {
     /// `strict`): size updates only first, a pending reduction met by the
     /// first representation, every index naming an entry, every integer
     /// within the limits, and every Huffman string valid. On success the
-    /// context is `endBlock` of the spec's. After an error the context is
-    /// not to be used again: the connection fails.
+    /// context is `endBlock` of the spec's.
+    ///
+    /// # Errors
+    ///
+    /// `Compression` when the block does not decode; `TooLarge` when its
+    /// fields do not fit `out`. After an error the context is not to be used
+    /// again: the connection fails.
     pub fn decode(&mut self, block: &[u8], out: &mut Fields) -> Result<(), DecodeError> {
         out.clear();
         let mut cursor = Cursor {
@@ -466,9 +475,8 @@ impl Decoder {
         if newer >= self.table.len() as u64 {
             return Err(DecodeError::Compression);
         }
-        let row = match self.table.row(newer as usize) {
-            Some(row) => row,
-            None => return Err(DecodeError::Compression),
+        let Some(row) = self.table.row(newer as usize) else {
+            return Err(DecodeError::Compression);
         };
         match out.extend_from(&self.table, row.start, row.name) {
             Ok(()) => {}
@@ -516,9 +524,8 @@ const fn meets(pending: Option<usize>, size: usize) -> bool {
 /// Writes a static table entry's name, and its value when `whole`, and
 /// gives the name's length. Index 0 names nothing.
 fn put_static(index: u64, whole: bool, out: &mut Fields) -> Result<usize, DecodeError> {
-    let entry = match static_entry(index) {
-        Some(entry) => entry,
-        None => return Err(DecodeError::Compression),
+    let Some(entry) = static_entry(index) else {
+        return Err(DecodeError::Compression);
     };
     match out.extend(entry.0) {
         Ok(()) => {}

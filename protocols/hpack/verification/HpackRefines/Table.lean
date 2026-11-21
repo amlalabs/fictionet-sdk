@@ -2,6 +2,7 @@ module
 
 public import HpackRefines.Integer
 public import HpackRefines.Ring
+public import HpackRefines.Evict
 
 @[expose] public section
 
@@ -77,7 +78,7 @@ theorem tableSize_cons (e : Hpack.Field) (es : List Hpack.Field) :
 
 theorem tableSize_append (xs ys : List Hpack.Field) :
     Hpack.tableSize (xs ++ ys) = Hpack.tableSize xs + Hpack.tableSize ys := by
-  simp [Hpack.tableSize, Admission.charge_append]
+  simp [Hpack.tableSize, List.sum_append]
 
 /-- The table size is the entries' octets plus 32 for each. -/
 theorem tableSize_eq (es : List Hpack.Field) :
@@ -128,12 +129,12 @@ theorem tableSize_dropLast {es : List Hpack.Field} (hne : es ≠ []) :
 
 /-- Nothing fits under a budget of zero: every entry weighs at least 32. -/
 theorem evictTo_zero (es : List Hpack.Field) : Hpack.evictTo 0 es = [] := by
-  rw [Hpack.evictTo_eq_keepNewest]
-  cases es with
+  have h := Hpack.evictTo_fits 0 es
+  cases hk : Hpack.evictTo 0 es with
   | nil => rfl
-  | cons e es =>
-    rw [Admission.keepNewest_cons]
-    simp [Hpack.entrySize]
+  | cons e es' =>
+    rw [hk] at h
+    simp [Hpack.tableSize, Hpack.entrySize] at h
 
 /-! ## Ring arithmetic -/
 
@@ -552,17 +553,16 @@ theorem evict_to_loop_ok (max : Usize) : ∀ (n : Nat) (t : table.Table) (es : L
       simp only [h1, bind_ok]
       obtain ⟨t', h', ht', ho'⟩ := ih t1 es.dropLast (by simp [hn]) ht1
       refine ⟨t', h', ?_, ho'.trans ho1⟩
-      have overv : max.val < Admission.charge Hpack.entrySize es := by
-        have : t.size.val = Admission.charge Hpack.entrySize es := hs
+      have overv : max.val < Hpack.tableSize es := by
+        have : t.size.val = Hpack.tableSize es := hs
         scalar_tac
-      rw [Hpack.evictTo_eq_keepNewest] at ht' ⊢
-      rwa [Admission.keepNewest_dropLast Hpack.entrySize overv] at ht'
+      rwa [evictTo_dropLast overv]
     · simp only [over, ↓reduceIte]
       refine ⟨t, rfl, ?_, rfl⟩
-      have fits : Admission.charge Hpack.entrySize es ≤ max.val := by
-        have : t.size.val = Admission.charge Hpack.entrySize es := hs
+      have fits : Hpack.tableSize es ≤ max.val := by
+        have : t.size.val = Hpack.tableSize es := hs
         scalar_tac
-      rw [Hpack.evictTo_eq_keepNewest, Admission.keepNewest_of_charge_le Hpack.entrySize fits]
+      rw [evictTo_of_fits fits]
       exact h
 
 theorem evict_to_ok {t es} (h : TableHolds t es) (max : Usize) :
@@ -946,9 +946,7 @@ theorem table_insert_spec {t es} (h : TableHolds t es) (max : Usize)
       have hiv' : i.val = max.val - Hpack.entrySize e := by scalar_tac
       have hin : Hpack.entrySize e ≤ max.val := by scalar_tac
       have hfit1 : Hpack.tableSize (Hpack.evictTo i.val es) ≤ i.val := by
-        have := Admission.charge_keepNewest_le Hpack.entrySize i.val es
-        rw [← Hpack.evictTo_eq_keepNewest] at this
-        exact this
+        exact Hpack.evictTo_fits i.val es
       have hR1 : t1.octets.val.length = t.octets.val.length := by rw [ho1]
       have hpos : 0 < t1.octets.length := by
         show 0 < t1.octets.val.length; rw [hR1]; lomega
