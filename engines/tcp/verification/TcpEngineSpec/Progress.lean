@@ -154,10 +154,11 @@ theorem finishBatch_fits (s : Engine) (c : Choice) (fits : s.Fits) :
   have shape := finishBatch_shape s.tcb c
   have state := enqueue_tcb_sameState s _ (finishBatch_state s.tcb c)
   have lengths := enqueue_lengths s (step s.tcb c s.tcb.now .finishBatch)
+  have ipLe := enqueue_ip_le s (step s.tcb c s.tcb.now .finishBatch)
   have capacities := enqueue_capacity s (step s.tcb c s.tcb.now .finishBatch)
   have count := (ipCount_le_length (step s.tcb c s.tcb.now .finishBatch).2).trans shape.2.2.1
   unfold Engine.Fits at *
-  rw [state, shape.1, shape.2.1, lengths.1, lengths.2, capacities.1, capacities.2.1,
+  rw [state, shape.1, shape.2.1, lengths.2, capacities.1, capacities.2.1,
     shape.2.2.2]
   simp only [List.length_nil, Bool.false_eq_true, ite_false, Nat.add_zero]
   constructor <;> omega

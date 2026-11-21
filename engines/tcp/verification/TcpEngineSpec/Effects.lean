@@ -769,12 +769,13 @@ theorem room_fits (e : Engine) (c : Choice) (ev : Event) (clear : e.previousTime
     (enqueue e (step e.tcb c e.tcb.now ev)).Fits := by
   have bound := effects_bound e.tcb c e.tcb.now ev
   have lengths := enqueue_lengths e (step e.tcb c e.tcb.now ev)
+  have ipLe := enqueue_ip_le e (step e.tcb c e.tcb.now ev)
   have caps := enqueue_capacity e (step e.tcb c e.tcb.now ev)
   have tcb := enqueue_tcb_clear e (step e.tcb c e.tcb.now ev) clear
   unfold Engine.Free at room
   simp only [engineReserve] at bound room
   unfold Engine.Fits
-  rw [tcb, lengths.1, lengths.2, caps.1, caps.2.1, caps.2.2]
+  rw [tcb, lengths.2, caps.1, caps.2.1, caps.2.2]
   constructor
   · split <;> omega
   · omega
@@ -829,10 +830,11 @@ theorem finishBatch_free {n m : Nat} (e : Engine) (c : Choice) (clear : e.previo
     (free : e.Free n m) : (enqueue e (step e.tcb c e.tcb.now .finishBatch)).Free n m := by
   have bound := finishBatch_bound e.tcb c e.tcb.now
   have lengths := enqueue_lengths e (step e.tcb c e.tcb.now .finishBatch)
+  have ipLe := enqueue_ip_le e (step e.tcb c e.tcb.now .finishBatch)
   have caps := enqueue_capacity e (step e.tcb c e.tcb.now .finishBatch)
   have tcb := enqueue_tcb_clear e (step e.tcb c e.tcb.now .finishBatch) clear
   unfold Engine.Free at free ⊢
-  rw [tcb, lengths.1, lengths.2, caps.1, caps.2.1, caps.2.2]
+  rw [tcb, lengths.2, caps.1, caps.2.1, caps.2.2]
   omega
 
 /-- Sound for an input from IP as the machine takes it (`TakeBelow`, the

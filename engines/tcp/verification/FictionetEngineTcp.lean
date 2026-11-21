@@ -154,6 +154,8 @@ public import FictionetEngineTcp.Groups.rules_FX
 public import FictionetEngineTcp.Groups.types_Payload_len
 public import FictionetEngineTcp.Groups.rules_has
 public import FictionetEngineTcp.Groups.send_SentRing_slot
+public import FictionetEngineTcp.Groups.receive_Window_impl_held
+public import FictionetEngineTcp.Groups.send_SentRing_scan_probe_loop
 public import FictionetEngineTcp.Groups.rules_record_sacks_loop
 public import FictionetEngineTcp.Groups.rules_record_clock
 public import FictionetEngineTcp.Groups.rules_record_ack
@@ -169,8 +171,6 @@ public import FictionetEngineTcp.Groups.rules_add_block_loop
 public import FictionetEngineTcp.Groups.receive_Window_next
 public import FictionetEngineTcp.Groups.receive_Window_impl_size
 public import FictionetEngineTcp.Groups.receive_Window_run_from_loop
-public import FictionetEngineTcp.Groups.receive_Window_impl_held
-public import FictionetEngineTcp.Groups.rules_TcpConnection_report_blocks_loop
 public import FictionetEngineTcp.Groups.rules_TcpConnection_decorate_sack_loop
 public import FictionetEngineTcp.Groups.rules_TcpConnection_decorate_ack
 public import FictionetEngineTcp.Groups.rules_TcpConnection_finish_effects_loop0

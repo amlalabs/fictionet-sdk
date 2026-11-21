@@ -29,13 +29,14 @@ theorem clock_free {c : Choice} {n : Nat} {e e' : Engine} {target : Tick} {did :
   | @service n s target d did s' _ _ room more ih =>
     have bound := work_bound s.tcb c target .poll (Or.inl rfl)
     have lengths := enqueue_lengths s (step s.tcb c target .poll)
+    have ipLe := enqueue_ip_le s (step s.tcb c target .poll)
     have caps := enqueue_capacity s (step s.tcb c target .poll)
     have tcb := enqueue_tcb_clear s (step s.tcb c target .poll) clear
     have calm := step_own_calm s.tcb c target .poll (Or.inl rfl)
     apply ih (enqueue_noReopen s c target .poll clear off)
     unfold Engine.Free at free ⊢
     simp only [engineReserve] at bound free ⊢
-    rw [tcb, lengths.1, lengths.2, caps.1, caps.2.1, caps.2.2]
+    rw [tcb, lengths.2, caps.1, caps.2.1, caps.2.2]
     have d := calm.1
     omega
   | out =>
