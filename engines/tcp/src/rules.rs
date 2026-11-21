@@ -1556,14 +1556,16 @@ impl<
     /// RFC 9293 section 3.6 (MAY-2) and RFC 6191 section 2
     /// (`TcpSpec.canReopen`): a SYN in TIME-WAIT reopens the connection when
     /// it is new from the peer (a later timestamp, or with timestamps off a
-    /// sequence number past the old connection's) and the new ISS lies past
-    /// the old SND.NXT.
+    /// sequence number past the old connection's) and the new ISS is larger
+    /// than the largest sequence number the old connection used, SND.NXT -
+    /// 1, in the modular order (MAY-2 condition (1),
+    /// `TcpProtoSpec.ReopenIsnOk`): half a cycle away is not larger.
     fn can_reopen(&self, p: &Segment<B>, iss: u64) -> bool {
         let t = &self.tcb;
         if !self.peer_is_new(p) {
             return false;
         }
-        t.snd_next - 1 < lift_seq(t.snd_next, wire(iss))
+        lt32(wire(t.snd_next - 1), wire(iss))
     }
 
     /// `canReopen`'s `peerNew`: the SYN is new from the peer.
