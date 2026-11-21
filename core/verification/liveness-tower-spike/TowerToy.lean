@@ -135,8 +135,8 @@ def link : Spec Link Packet Bytes Bytes Bytes where
                   trace := { l.trace with below := l.trace.below ++ xs } }
   takeAbove l _ ws did l' := did = !ws.isEmpty ∧
     l' = { l with outbox := l.outbox ++ ws, trace := { l.trace with above := l.trace.above ++ ws } }
-  roomBelow _ := True
-  roomAbove _ := True
+  roomBelow _ _ := True
+  roomAbove _ _ := True
   wake _ := none
   spent _ := False
   up := queueOutlet Link.inbox Link.popIn (fun _ _ _ => rfl)
@@ -240,8 +240,8 @@ def sender (msg : Bytes) : Spec Sender Bytes Unit Unit Bytes where
   takeAbove s now ws did s' :=
     Sender.tick msg now s { s with trace := { s.trace with above := s.trace.above ++ ws } }
       (!ws.isEmpty) did s'
-  roomBelow _ := True
-  roomAbove _ := True
+  roomBelow _ _ := True
+  roomAbove _ _ := True
   wake s := s.due
   spent _ := False
   up := nothingOutlet
@@ -570,7 +570,8 @@ theorem toy_sent {msg : Bytes} (c : (toy msg).Course) (fair : c.Fair) {i : Nat} 
   have emptied : ∃ p, m ≤ p ∧ (c.state p).2.out = [] := by
     by_cases ho : (c.state m).2.out = []
     · exact ⟨m, Nat.le_refl m, ho⟩
-    · have cross : link.crossing (sender msg) (c.state m) := Or.inr ⟨ho, trivial⟩
+    · have cross : link.crossing (sender msg) id id (c.state m) :=
+        Or.inr ⟨ho, fun _ _ _ => trivial⟩
       have set : (toy msg).wake (c.state m) ≠ none := Spec.stackWake_set (Or.inl cross)
       cases hv : (toy msg).wake (c.state m) with
       | none => exact absurd hv set
@@ -579,7 +580,7 @@ theorem toy_sent {msg : Bytes} (c : (toy msg).Course) (fair : c.Fair) {i : Nat} 
         have rest := c.rest_after (Spec.stack_rests (toyJoint msg)) step
         refine ⟨k + 1, by omega, ?_⟩
         by_contra ne
-        exact rest (Spec.due_stackWake.mpr (Or.inl (Or.inr ⟨ne, trivial⟩)))
+        exact rest (Spec.due_stackWake.mpr (Or.inl (Or.inr ⟨ne, fun _ _ _ => trivial⟩)))
   obtain ⟨p, mp, hp⟩ := emptied
   have quiet : ∀ j, p ≤ j → (c.state j).2.due = none ∧ (c.state j).2.out = [] :=
     c.keeps (fun a => a.2.due = none ∧ a.2.out = [])

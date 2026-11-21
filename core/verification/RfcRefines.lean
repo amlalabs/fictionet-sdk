@@ -43,8 +43,9 @@ made.
   the engine's.
 * What the events made is offered: an output side holds an item exactly
   when an output made is not yet given.
-* Inputs are taken. A side has no room only while an output is held for a
-  neighbor to pull, and with room a step can take whatever it is offered.
+* Inputs are taken. A side has no room for an item only while an output is
+  held for a neighbor to pull, and a step can take any item it is offered
+  first that it has room for.
 * Nothing owed is left. With nothing held and no wake the log is
   `Finished`. A deadline the RFC sets is met: if the log can still be
   finished by this side's own events at or after the time of a step, it can
@@ -69,7 +70,7 @@ Stated over the Rust's own calls and the RFC alone: from a state related to
 an RFC log, every step returns, takes what its source gave, answers it with
 events the RFC allows at the step's time, and meets the deadlines; every
 pull, skip and read in place returns and hands over the next output an event
-made; `room`, `holds` and `wake` say what the required half says.
+made; `room_for`, `holds` and `wake` say what the required half says.
 `rfc_refines` gives it from `Starts`, `Refines` and the spec's `Laws` and
 `RefinesRfc`; `Layer.MeetsRfc.reach` carries it to every state a world
 brings the machine to. -/
@@ -235,15 +236,18 @@ structure Spec.RequiredBy (Sp : Spec A B U W D) (r : Rfc E B U W D) (log : A →
   holdsUp : ∀ {a}, Sp.Inv a → (Sp.up.holds a ↔ (Sp.trace a).up ≠ r.madeUp (log a))
   /-- An output down is held exactly when one made is not yet given. -/
   holdsDown : ∀ {a}, Sp.Inv a → (Sp.down.holds a ↔ (Sp.trace a).down ≠ r.madeDown (log a))
-  /-- No room below only while an output is held for a neighbor. -/
-  roomBelow : ∀ {a}, Sp.Inv a → ¬ Sp.roomBelow a → Sp.up.holds a ∨ Sp.down.holds a
-  /-- No room above only while an output is held for a neighbor. -/
-  roomAbove : ∀ {a}, Sp.Inv a → ¬ Sp.roomAbove a → Sp.up.holds a ∨ Sp.down.holds a
-  /-- With room below, a step can take whatever it is offered first. -/
-  takesBelow : ∀ {a}, Sp.Inv a → Sp.roomBelow a → ∀ (now : U64) (x : B),
+  /-- No room below for an item only while an output is held for a
+  neighbor. -/
+  roomBelow : ∀ {a x}, Sp.Inv a → ¬ Sp.roomBelow a x → Sp.up.holds a ∨ Sp.down.holds a
+  /-- No room above for an item only while an output is held for a
+  neighbor. -/
+  roomAbove : ∀ {a w}, Sp.Inv a → ¬ Sp.roomAbove a w → Sp.up.holds a ∨ Sp.down.holds a
+  /-- A step can take any item it is offered first below that it has room
+  for. -/
+  takesBelow : ∀ {a} (now : U64) (x : B), Sp.Inv a → Sp.roomBelow a x →
     ∃ xs did a', Sp.takeBelow a now (x :: xs) did a'
-  /-- With room above, a step can take whatever it is offered first. -/
-  takesAbove : ∀ {a}, Sp.Inv a → Sp.roomAbove a → ∀ (now : U64) (w : W),
+  /-- The same above. -/
+  takesAbove : ∀ {a} (now : U64) (w : W), Sp.Inv a → Sp.roomAbove a w →
     ∃ ws did a', Sp.takeAbove a now (w :: ws) did a'
   /-- With nothing held and no wake, nothing is owed, unless a deadline
   was already missed when the last event was logged. -/
@@ -287,12 +291,12 @@ theorem Spec.RefinesRfc.answers (h : Sp.RefinesRfc r log) (L : Sp.Laws) {a : A}
     have := (h.requiredBy.holdsDown inv).1 hd
     rw [tr, empty] at this
     exact this rfl
-  have room : Sp.roomBelow a := by
+  have room : Sp.roomBelow a x := by
     refine Classical.byContradiction fun no => ?_
     rcases h.requiredBy.roomBelow inv no with hu | hd
     · exact nothingUp hu
     · exact nothingDown hd
-  obtain ⟨xs, did, a', step⟩ := h.requiredBy.takesBelow inv room now x
+  obtain ⟨xs, did, a', step⟩ := h.requiredBy.takesBelow now x inv room
   obtain ⟨es, grown, took, -, -⟩ := h.allowedBy.below inv step
   refine ⟨xs, did, a', step, ?_⟩
   rw [grown, empty, List.nil_append]
@@ -308,8 +312,8 @@ def Spec.nothing (B U W D : Type) (roomBelow roomAbove : Prop) (wake : Option U6
   Inv _ := True
   takeBelow _ _ xs did _ := xs = [] ∧ did = false
   takeAbove _ _ ws did _ := ws = [] ∧ did = false
-  roomBelow _ := roomBelow
-  roomAbove _ := roomAbove
+  roomBelow _ _ := roomBelow
+  roomAbove _ _ := roomAbove
   wake _ := wake
   spent _ := spent
   up :=
@@ -406,7 +410,7 @@ structure Layer.MeetsRfc (m : Layer S B U W D) (r : Rfc E B U W D)
       es.flatMap r.below = xs ∧ es.flatMap r.above = [] ∧ r.At (r.clock l now) es ∧
       Rel s' (l ++ es) gu gd ∧
       (r.Recoverable l (r.clock l now) → r.Recoverable (l ++ es) (r.clock l now + 1)) ∧
-      (m.roomBelow.room s = ok true → O.holds b → xs ≠ [])
+      (O.fits b (fun x => m.roomBelow.room_for s x = ok true) → xs ≠ [])
   above : ∀ {I Bs : Type} (src : Source I (stack.Down W)) (O : Outlet Bs W) (Rs : I → Bs → Prop),
     SourceRefines src O Rs → ∀ (now : Time) s l gu gd i b, Rel s l gu gd → Rs i b →
     ∃ w s' i' ws b' es, m.above.step src s now i = ok (w, s', i') ∧
@@ -414,7 +418,7 @@ structure Layer.MeetsRfc (m : Layer S B U W D) (r : Rfc E B U W D)
       es.flatMap r.above = ws ∧ es.flatMap r.below = [] ∧ r.At (r.clock l now) es ∧
       Rel s' (l ++ es) gu gd ∧
       (r.Recoverable l (r.clock l now) → r.Recoverable (l ++ es) (r.clock l now + 1)) ∧
-      (m.roomAbove.room s = ok true → O.holds b → ws ≠ [])
+      (O.fits b (fun w => m.roomAbove.room_for s w = ok true) → ws ≠ [])
   nextUp : ∀ {s l gu gd}, Rel s l gu gd →
     ∃ (o : Option U) (s' : S), m.up.next s = ok (o, s') ∧ Rel s' l (gu ++ o.toList) gd
   nextDown : ∀ {s l gu gd}, Rel s l gu gd →
@@ -432,10 +436,10 @@ structure Layer.MeetsRfc (m : Layer S B U W D) (r : Rfc E B U W D)
   holds : ∀ {s l gu gd}, Rel s l gu gd → ∃ hu hd,
     m.holdsUp.holds s = ok hu ∧ m.holdsDown.holds s = ok hd ∧
     (hu = true ↔ gu ≠ r.madeUp l) ∧ (hd = true ↔ gd ≠ r.madeDown l)
-  room : ∀ {s l gu gd}, Rel s l gu gd → ∃ rb ra,
-    m.roomBelow.room s = ok rb ∧ m.roomAbove.room s = ok ra ∧
-    (rb = false → gu ≠ r.madeUp l ∨ gd ≠ r.madeDown l) ∧
-    (ra = false → gu ≠ r.madeUp l ∨ gd ≠ r.madeDown l)
+  roomBelow : ∀ {s l gu gd}, Rel s l gu gd → ∀ x, ∃ rb,
+    m.roomBelow.room_for s x = ok rb ∧ (rb = false → gu ≠ r.madeUp l ∨ gd ≠ r.madeDown l)
+  roomAbove : ∀ {s l gu gd}, Rel s l gu gd → ∀ w, ∃ ra,
+    m.roomAbove.room_for s w = ok ra ∧ (ra = false → gu ≠ r.madeUp l ∨ gd ≠ r.madeDown l)
   wake : ∀ {s l gu gd}, Rel s l gu gd → ∃ w, m.wake.wake s = ok w ∧
     (r.Recoverable l (r.latest l) → w = none → gu = r.madeUp l → gd = r.madeDown l →
       r.Finished l) ∧
@@ -509,12 +513,13 @@ theorem Refines.meetsRfc (h : Refines m Sp R) (L : Sp.Laws) (f : Sp.RefinesRfc r
       have := f.requiredBy.onTimeBelow inv tk rec
       rw [grown] at this
       exact this
-    · intro rb held
-      obtain ⟨rr, er, iff⟩ := h.roomBelow s a ra
-      rw [er] at rb
-      simp only [ok.injEq] at rb
-      subst rb
-      exact room (iff.1 rfl) held
+    · intro fit
+      refine room ⟨fit.1, fun x b'' g => ?_⟩
+      obtain ⟨rr, er, iff⟩ := h.roomBelow.room_for s a x ra
+      have yes : m.roomBelow.room_for s x = ok true := fit.2 x b'' g
+      rw [er] at yes
+      simp only [ok.injEq] at yes
+      exact iff.1 yes
   above := by
     intro I Bs src O Rs hs now s l gu gd i b ⟨a, ra, inv, hl, hu, hd⟩ hi
     subst hl hu hd
@@ -530,12 +535,13 @@ theorem Refines.meetsRfc (h : Refines m Sp R) (L : Sp.Laws) (f : Sp.RefinesRfc r
       have := f.requiredBy.onTimeAbove inv tk rec
       rw [grown] at this
       exact this
-    · intro rb held
-      obtain ⟨rr, er, iff⟩ := h.roomAbove s a ra
-      rw [er] at rb
-      simp only [ok.injEq] at rb
-      subst rb
-      exact room (iff.1 rfl) held
+    · intro fit
+      refine room ⟨fit.1, fun x b'' g => ?_⟩
+      obtain ⟨rr, er, iff⟩ := h.roomAbove.room_for s a x ra
+      have yes : m.roomAbove.room_for s x = ok true := fit.2 x b'' g
+      rw [er] at yes
+      simp only [ok.injEq] at yes
+      exact iff.1 yes
   nextUp := by
     rintro s l gu gd ⟨a, ra, inv, rfl, rfl, rfl⟩
     obtain ⟨o, s', a', e, gv, ra'⟩ := h.up.next s a ra
@@ -584,17 +590,20 @@ theorem Refines.meetsRfc (h : Refines m Sp R) (L : Sp.Laws) (f : Sp.RefinesRfc r
     obtain ⟨hd, ed, id⟩ := h.holdsDown s a ra
     exact ⟨hu, hd, eu, ed, iu.trans (f.requiredBy.holdsUp inv),
       id.trans (f.requiredBy.holdsDown inv)⟩
-  room := by
-    rintro s l gu gd ⟨a, ra, inv, rfl, rfl, rfl⟩
-    obtain ⟨rb, eb, ib⟩ := h.roomBelow s a ra
-    obtain ⟨rt, et, it⟩ := h.roomAbove s a ra
-    refine ⟨rb, rt, eb, et, fun no => ?_, fun no => ?_⟩
-    · rcases f.requiredBy.roomBelow inv (bool_false_iff ib no) with hu | hd
-      · exact Or.inl ((f.requiredBy.holdsUp inv).1 hu)
-      · exact Or.inr ((f.requiredBy.holdsDown inv).1 hd)
-    · rcases f.requiredBy.roomAbove inv (bool_false_iff it no) with hu | hd
-      · exact Or.inl ((f.requiredBy.holdsUp inv).1 hu)
-      · exact Or.inr ((f.requiredBy.holdsDown inv).1 hd)
+  roomBelow := by
+    rintro s l gu gd ⟨a, ra, inv, rfl, rfl, rfl⟩ x
+    obtain ⟨rb, eb, ib⟩ := h.roomBelow.room_for s a x ra
+    refine ⟨rb, eb, fun no => ?_⟩
+    rcases f.requiredBy.roomBelow inv (bool_false_iff ib no) with hu | hd
+    · exact Or.inl ((f.requiredBy.holdsUp inv).1 hu)
+    · exact Or.inr ((f.requiredBy.holdsDown inv).1 hd)
+  roomAbove := by
+    rintro s l gu gd ⟨a, ra, inv, rfl, rfl, rfl⟩ w
+    obtain ⟨rt, et, it⟩ := h.roomAbove.room_for s a w ra
+    refine ⟨rt, et, fun no => ?_⟩
+    rcases f.requiredBy.roomAbove inv (bool_false_iff it no) with hu | hd
+    · exact Or.inl ((f.requiredBy.holdsUp inv).1 hu)
+    · exact Or.inr ((f.requiredBy.holdsDown inv).1 hd)
   wake := by
     rintro s l gu gd ⟨a, ra, inv, rfl, rfl, rfl⟩
     refine ⟨Sp.wake a, h.wake s a ra, fun rec none' up down => ?_, fun rec t late => ?_⟩

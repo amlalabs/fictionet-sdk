@@ -102,10 +102,10 @@ def machine_answers (c : Config) (addresses : List Address) (ip : IpServices) :
   above_news := by
     intro _ now _ _ _ h
     exact Spec.Takes.le_of_inv (T := takeInput) (input := fun _ x => Action.userStep (some x))
-      (room := fun m => userRoom m.state = true) (tick := tick) (now := now)
+      (room := fun m _ => userRoom m.state = true) (tick := tick) (now := now)
       (r := natRank) (μ := fun m : Shell => deliveries m.state)
       (Reached addresses ip) (fun _ => True)
-      (fun i room t => Reached.takesAbove (room := fun m : Shell => userRoom m.state = true)
+      (fun i room t => Reached.takesAbove (room := fun (m : Shell) _ => userRoom m.state = true)
         (now := now) (.take room t (.done ⟨rfl, rfl⟩)) i)
       (fun i _ _ t => natRank_le (command_news i.bounded t.1))
       (fun _ t => by obtain ⟨-, rfl⟩ := t; exact Rank.le_refl _ _)

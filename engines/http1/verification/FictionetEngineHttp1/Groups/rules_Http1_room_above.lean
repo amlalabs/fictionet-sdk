@@ -65,8 +65,8 @@ def Http1.Insts.Fictionet_coreRoomDownCommand.room
 /-- Trait implementation: [fictionet_engine_http1::{impl fictionet_core::Room<fictionet_core::stack::Down<fictionet_engine_http1::Command<B, H>>> for fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}]
     Source: 'engines/http1/src/lib.rs' -/
 @[reducible]
-def Http1.Insts.Fictionet_coreRoomDownCommand {B : Type _} {H : Type _} {K :
-  Type _} {C : Type _} (HEAD : Std.Usize) (LINES : Std.Usize) (PENDING :
+impl_def Http1.Insts.Fictionet_coreRoomDownCommand {B : Type _} {H : Type _} {K
+  : Type _} {C : Type _} (HEAD : Std.Usize) (LINES : Std.Usize) (PENDING :
   Std.Usize) (USER : Std.Usize) (WIRE : Std.Usize)
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
   (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
@@ -79,6 +79,11 @@ def Http1.Insts.Fictionet_coreRoomDownCommand {B : Type _} {H : Type _} {K :
     coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
     corecloneCloneInst fieldsHeadInst
     fictionet_proto_http1http1sendKnowledgeInst ClockInst
+  room_for := fictionet_core.Room.room_for.default
+    (Http1.Insts.Fictionet_coreRoomDownCommand HEAD LINES PENDING USER WIRE
+    coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+    corecloneCloneInst fieldsHeadInst
+    fictionet_proto_http1http1sendKnowledgeInst ClockInst)
 }
 
 end fictionet_engine_http1

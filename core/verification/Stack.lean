@@ -52,6 +52,15 @@ theorem SourceRefines.shows {S B T : Type} {src : Source S T} {O : Outlet B T}
   obtain ⟨rfl, rfl⟩ := en'
   exact ⟨o, s', b', ef, ed, g, r'⟩
 
+/-- A source that meets its outlet, where the outlet fits a room, gives an
+item that room takes. -/
+theorem SourceRefines.fits_room {S B T : Type} {src : Source S T} {O : Outlet B T}
+    {R : S → B → Prop} (h : SourceRefines src O R) {s : S} {b : B} (r : R s b)
+    {room : T → Prop} (fit : O.fits b room) : ∃ x, room x := by
+  obtain ⟨o, -, b', -, g, -⟩ := h.next s b r
+  obtain ⟨x, rfl⟩ := O.holds_some fit.1 g
+  exact ⟨x, fit.2 x b' g⟩
+
 /-- Translated pulls from a source that meets an outlet are pulls the
 outlet allows. -/
 theorem SourceRefines.pulls {S B T : Type} {src : Source S T} {O : Outlet B T}
@@ -82,9 +91,26 @@ theorem SourceRefines.skips {S B T : Type} {src : Source S T} {O : Outlet B T}
 def HoldsRefines {S B T : Type} (hd : Holds S T) (O : Outlet B T) (R : S → B → Prop) : Prop :=
   ∀ s b, R s b → ∃ r, hd.holds s = ok r ∧ (r = true ↔ O.holds b)
 
-/-- A translated `room` says whether the spec has room. -/
-def RoomRefines {S A T : Type} (rm : Room S T) (room : A → Prop) (R : S → A → Prop) : Prop :=
-  ∀ s a, R s a → ∃ r, rm.room s = ok r ∧ (r = true ↔ room a)
+/-- A translated room meets the spec's. `room_for` with an item says whether
+the spec has room for that item. `room`, the answer for an item the taker
+is not shown, says yes only when the spec has room for every item. -/
+structure RoomRefines {S A T : Type} (rm : Room S T) (room : A → T → Prop) (R : S → A → Prop) :
+    Prop where
+  room_for : ∀ s a x, R s a → ∃ r, rm.room_for s x = ok r ∧ (r = true ↔ room a x)
+  room : ∀ s a, R s a → ∃ r, rm.room s = ok r ∧ (r = true → ∀ x, room a x)
+
+/-- A translated room whose `room_for` is `room` meets a spec whose room
+does not look at the item, when `room` says whether the spec has room. -/
+theorem RoomRefines.of_room {S A T : Type} {rm : Room S T} {room : A → Prop}
+    {R : S → A → Prop} (hd : ∀ s x, rm.room_for s x = rm.room s)
+    (h : ∀ s a, R s a → ∃ r, rm.room s = ok r ∧ (r = true ↔ room a)) :
+    RoomRefines rm (fun a _ => room a) R where
+  room_for s a x r := by
+    rw [hd]
+    exact h s a r
+  room s a r := by
+    obtain ⟨b, e, k⟩ := h s a r
+    exact ⟨b, e, fun yes _ => k.mp yes⟩
 
 /-- A translated `wake` is the spec's wake. -/
 def WakeRefines {S A : Type} (wk : Wake S) (wake : A → Option U64) (R : S → A → Prop) : Prop :=
@@ -93,16 +119,17 @@ def WakeRefines {S A : Type} (wk : Wake S) (wake : A → Option U64) (R : S → 
 /-- A translated step meets a spec's step. From any source that meets its
 outlet, and any state the invariant holds in, the step returns, takes `xs`
 from the source in order, and is the spec's step on `xs`. The spec's flag is
-whether the step answered `now`. With room and an item held by the source,
-it takes at least one. An answer other than `now` is the spec's wake. -/
+whether the step answered `now`. When the source holds an item and the
+machine has room for the item it would be given, it takes at least one. An
+answer other than `now` is the spec's wake. -/
 def StepRefines {S A In : Type} (sm : SM S In)
-    (take : A → U64 → List In → Bool → A → Prop) (room : A → Prop) (wake : A → Option U64)
-    (Inv : A → Prop) (R : S → A → Prop) : Prop :=
+    (take : A → U64 → List In → Bool → A → Prop) (room : A → In → Prop)
+    (wake : A → Option U64) (Inv : A → Prop) (R : S → A → Prop) : Prop :=
   ∀ {I B : Type} (src : Source I In) (O : Outlet B In) (Rs : I → B → Prop),
     SourceRefines src O Rs → ∀ (now : Time) s a i b, R s a → Inv a → Rs i b →
     ∃ w s' i' xs a' b', sm.step src s now i = ok (w, s', i') ∧
       Gives O.give b xs b' ∧ Rs i' b' ∧ take a now xs (decide (w = some now)) a' ∧ R s' a' ∧
-      (room a → O.holds b → xs ≠ []) ∧ (w ≠ some now → w = wake a')
+      (O.fits b (room a) → xs ≠ []) ∧ (w ≠ some now → w = wake a')
 
 /-- The translated instances that make a type a two-way machine a `Stack`
 can hold: its two steps, its two outputs, and what a stack reads before it
@@ -164,16 +191,18 @@ theorem earliest_spec (a b : Option Time) : Time.earliest a b = ok (earliest a b
 
 section Reads
 
-variable {Gv M B A T : Type} {hd : Holds Gv T} {rm : Room M T}
-  {O : Outlet B T} {room : A → Prop} {wake : A → Option U64}
+variable {Gv M B A T : Type} {hd : Holds Gv T} {src : Source Gv T} {rm : Room M T}
+  {O : Outlet B T} {room : A → T → Prop} {wake : A → Option U64}
   {Rg : Gv → B → Prop} {Rm : M → A → Prop}
 
-/-- `offers`: the giver holds an item the taker has room for. -/
-theorem offers_spec (hh : HoldsRefines hd O Rg) (hr : RoomRefines rm room Rm)
-    (gv : Gv) (b : B) (m : M) (a : A) (rg : Rg gv b) (rma : Rm m a) :
-    ∃ r, stack.offers hd rm gv m = ok r ∧ (r = true ↔ O.holds b ∧ room a) := by
+/-- `offers`: the giver holds an item, and the taker has room for the item
+the giver shows. With a room that is the same for every item the giver may
+give next, that is the giver fitting the taker. -/
+theorem offers_spec (hs : SourceRefines src O Rg) (hh : HoldsRefines hd O Rg)
+    (hr : RoomRefines rm room Rm) (gv : Gv) (b : B) (m : M) (a : A) (rg : Rg gv b)
+    (rma : Rm m a) (he : O.Even b (room a)) :
+    ∃ r, stack.offers hd src rm gv m = ok r ∧ (r = true ↔ O.fits b (room a)) := by
   obtain ⟨r₁, e₁, h₁⟩ := hh gv b rg
-  obtain ⟨r₂, e₂, h₂⟩ := hr m a rma
   cases r₁ with
   | false =>
     refine ⟨false, by simp [stack.offers, e₁], ?_⟩
@@ -183,24 +212,27 @@ theorem offers_spec (hh : HoldsRefines hd O Rg) (hr : RoomRefines rm room Rm)
     · rintro ⟨hb, -⟩
       exact h₁.mpr hb
   | true =>
-    refine ⟨r₂, by simp [stack.offers, e₁, e₂], ?_⟩
+    obtain ⟨o, -, b', ef, -, gb, -⟩ := hs.shows rg
+    obtain ⟨x, rfl⟩ := O.holds_some (h₁.mp rfl) gb
+    obtain ⟨r₂, e₂, h₂⟩ := hr.room_for m a x rma
+    refine ⟨r₂, by simp [stack.offers, e₁, ef, e₂], ?_⟩
     rw [h₂]
-    exact ⟨fun h => ⟨h₁.mp rfl, h⟩, fun h => h.2⟩
+    exact (he.fits_iff gb).symm
 
 /-- `moves`: the taker's work is waiting, or the giver holds an item the
 taker has room for. The taker's wake is passed in. -/
-theorem moves_spec (hh : HoldsRefines hd O Rg) (hr : RoomRefines rm room Rm) (now : Time)
-    (w : Option Time) (gv : Gv) (b : B) (m : M) (a : A) (rg : Rg gv b) (rma : Rm m a)
-    (hw : w = wake a) :
-    ∃ r, stack.moves hd rm now w gv m = ok r ∧
-      (r = true ↔ Due (wake a) now ∨ (O.holds b ∧ room a)) := by
+theorem moves_spec (hs : SourceRefines src O Rg) (hh : HoldsRefines hd O Rg)
+    (hr : RoomRefines rm room Rm) (now : Time) (w : Option Time) (gv : Gv) (b : B) (m : M)
+    (a : A) (rg : Rg gv b) (rma : Rm m a) (he : O.Even b (room a)) (hw : w = wake a) :
+    ∃ r, stack.moves hd src rm now w gv m = ok r ∧
+      (r = true ↔ Due (wake a) now ∨ O.fits b (room a)) := by
   subst hw
   obtain ⟨r₀, e₀, h₀⟩ := due_spec (wake a) now
   cases r₀ with
   | true =>
     exact ⟨true, by simp [stack.moves, e₀], by simpa using Or.inl (h₀.mp rfl)⟩
   | false =>
-    obtain ⟨r, e, h⟩ := offers_spec hh hr gv b m a rg rma
+    obtain ⟨r, e, h⟩ := offers_spec hs hh hr gv b m a rg rma he
     refine ⟨r, by simp [stack.moves, e₀, e], ?_⟩
     rw [h]
     constructor
@@ -351,7 +383,7 @@ variable {F G Ad I T Bk SI Bs Af Ag K : Type}
   {smT : SM G T} {rmT : Room G T} {wkG : Wake G}
   {srcB : Source (stack.Side G Ad) Bk} {hdB : Holds (stack.Side G Ad) Bk}
   {src : Source SI I}
-  {t : Talk Af Ag I T Bk} {takeRoom : Af → Prop} {If : Af → Prop} {Ig : Ag → Prop}
+  {t : Talk Af Ag I T Bk} {takeRoom : Af → I → Prop} {If : Af → Prop} {Ig : Ag → Prop}
   {Rf : F → Af → Prop} {Rg : G → Ag → Prop}
   {O : Outlet Bs I} {Rs : SI → Bs → Prop}
 
@@ -360,7 +392,7 @@ structure TalkRefines (smI : SM F I) (smB : SM F Bk) (rmB : Room F Bk) (wkF : Wa
     (srcT : Source (stack.Side F Ad) T) (hdT : Holds (stack.Side F Ad) T)
     (smT : SM G T) (rmT : Room G T) (wkG : Wake G)
     (srcB : Source (stack.Side G Ad) Bk) (hdB : Holds (stack.Side G Ad) Bk)
-    (t : Talk Af Ag I T Bk) (takeRoom : Af → Prop) (If : Af → Prop) (Ig : Ag → Prop)
+    (t : Talk Af Ag I T Bk) (takeRoom : Af → I → Prop) (If : Af → Prop) (Ig : Ag → Prop)
     (Rf : F → Af → Prop) (Rg : G → Ag → Prop) : Prop where
   take : StepRefines smI t.take takeRoom t.firstWake If Rf
   back : StepRefines smB t.back t.backRoom t.firstWake If Rf
@@ -376,20 +408,22 @@ structure TalkRefines (smI : SM F I) (smB : SM F Bk) (rmB : Room F Bk) (wkF : Wa
 
 variable (S : t.Sound If Ig)
   (H : TalkRefines smI smB rmB wkF srcT hdT smT rmT wkG srcB hdB t takeRoom If Ig Rf Rg)
+  (Ev : t.Even)
 
-include S H in
+include S H Ev in
 /-- The second machine's turn. It is stepped exactly when it has a reason,
 and then its step did something. -/
 theorem across_spec (now : Time) (sw : Option Time) (v₁ : stack.Side F Ad) (af : Af) (m₂ : G)
     (ag : Ag) (hs : sw = t.secondWake ag)
     (rf : Rf v₁.machine af) (rg : Rg m₂ ag) (jf : If af) (jg : Ig ag) :
-    ∃ r, stack.moves hdT rmT now sw v₁ m₂ = ok r ∧
+    ∃ r, stack.moves hdT srcT rmT now sw v₁ m₂ = ok r ∧
       (r = false → ¬ t.crosses now (af, ag)) ∧
       (r = true → ∃ n v₁' ts af' ag',
         smT.step srcT m₂ now v₁ = ok (some now, n, v₁') ∧ t.crosses now (af, ag) ∧
         Gives t.give.give af ts af' ∧ t.hear ag now ts true ag' ∧
         Rf v₁'.machine af' ∧ Rg n ag' ∧ If af' ∧ Ig ag') := by
-  obtain ⟨r, er, hr⟩ := moves_spec H.gives H.hearRoom now sw v₁ af m₂ ag rf rg hs
+  obtain ⟨r, er, hr⟩ :=
+    moves_spec H.give H.gives H.hearRoom now sw v₁ af m₂ ag rf rg (Ev.hear af ag) hs
   refine ⟨r, er, fun no cr => ?_, fun yes => ?_⟩
   · rw [no] at hr
     cases hr.mpr cr
@@ -399,25 +433,26 @@ theorem across_spec (now : Time) (sw : Option Time) (v₁ : stack.Side F Ad) (af
     have hw : w = some now := by
       by_contra ne
       have idle : t.hear ag now ts false ag' := by simpa [ne] using tk
-      rcases cr with due | ⟨holds, room⟩
+      rcases cr with due | fits
       · cases S.hear_works jg due idle
-      · exact takes room holds (S.hear_quiet idle)
+      · exact takes fits (S.hear_quiet idle)
     subst hw
     have did : t.hear ag now ts true ag' := by simpa using tk
     exact ⟨n, v₁', ts, af', ag', e, cr, gv, did, rf', rg', S.give_inv jf gv, S.hear_inv jg did⟩
 
-include S H in
+include S H Ev in
 /-- The first machine's turn on what the second gives back. -/
 theorem back_spec (now : Time) (fw : Option Time) (m₁ : F) (af : Af) (v₂ : stack.Side G Ad)
     (ag : Ag) (hf : fw = t.firstWake af)
     (rf : Rf m₁ af) (rg : Rg v₂.machine ag) (jf : If af) (jg : Ig ag) :
-    ∃ r, stack.moves hdB rmB now fw v₂ m₁ = ok r ∧
+    ∃ r, stack.moves hdB srcB rmB now fw v₂ m₁ = ok r ∧
       (r = false → ¬ t.returns now (af, ag)) ∧
       (r = true → ∃ m v₂' rs af' ag',
         smB.step srcB m₁ now v₂ = ok (some now, m, v₂') ∧ t.returns now (af, ag) ∧
         Gives t.reply.give ag rs ag' ∧ t.back af now rs true af' ∧
         Rf m af' ∧ Rg v₂'.machine ag' ∧ If af' ∧ Ig ag') := by
-  obtain ⟨r, er, hr⟩ := moves_spec H.replies H.backRoom now fw v₂ ag m₁ af rg rf hf
+  obtain ⟨r, er, hr⟩ :=
+    moves_spec H.reply H.replies H.backRoom now fw v₂ ag m₁ af rg rf (Ev.back af ag) hf
   refine ⟨r, er, fun no cr => ?_, fun yes => ?_⟩
   · rw [no] at hr
     cases hr.mpr cr
@@ -427,16 +462,16 @@ theorem back_spec (now : Time) (fw : Option Time) (m₁ : F) (af : Af) (v₂ : s
     have hw : w = some now := by
       by_contra ne
       have idle : t.back af now rs false af' := by simpa [ne] using tk
-      rcases cr with due | ⟨holds, room⟩
+      rcases cr with due | fits
       · cases S.back_works jf due idle
-      · exact takes room holds (S.back_quiet idle)
+      · exact takes fits (S.back_quiet idle)
     subst hw
     have did : t.back af now rs true af' := by simpa using tk
     exact ⟨m, v₂', rs, af', ag', e, cr, gv, did, rf', rg', S.back_inv jf did, S.reply_inv jg gv⟩
 
 variable {rank : Rank K} {μ : Af × Ag → K}
 
-include S H in
+include S H Ev in
 /-- One pass, entered with each machine's wake in hand. If it says it did
 nothing, both machines were at rest and nothing changed. If it says it did
 something, it took one or two steps of the talk, each for a reason, and the
@@ -455,11 +490,11 @@ theorem pass_spec (E : t.Ends rank μ) (now : Time) (fw sw : Option Time)
         ∀ e a'', t.Passes now (af', ag') e a'' → t.Passes now (af, ag) true a'') := by
   subst hf hs
   obtain ⟨r₁, e₁, no₁, yes₁⟩ :=
-    across_spec S H now (t.secondWake ag) v₁ af v₂.machine ag rfl rf rg jf jg
+    across_spec S H Ev now (t.secondWake ag) v₁ af v₂.machine ag rfl rf rg jf jg
   cases r₁ with
   | false =>
     obtain ⟨r₂, e₂, no₂, yes₂⟩ :=
-      back_spec S H now (t.firstWake af) v₁.machine af { v₂ with machine := v₂.machine } ag
+      back_spec S H Ev now (t.firstWake af) v₁.machine af { v₂ with machine := v₂.machine } ag
         rfl rf rg jf jg
     cases r₂ with
     | false =>
@@ -479,7 +514,7 @@ theorem pass_spec (E : t.Ends rank μ) (now : Time) (fw sw : Option Time)
     have wf₁ := H.firstWake v₁'.machine af₁ rf₁
     have wg₁ := H.secondWake n ag₁ rg₁
     obtain ⟨r₂, e₃, no₂, yes₂⟩ :=
-      back_spec S H now (t.firstWake af₁) v₁'.machine af₁ { v₂ with machine := n } ag₁ rfl
+      back_spec S H Ev now (t.firstWake af₁) v₁'.machine af₁ { v₂ with machine := n } ag₁ rfl
         rf₁ rg₁ jf₁ jg₁
     have fall₁ := (E.hear gv hr).2 (Or.inr rfl)
     cases r₂ with
@@ -498,7 +533,7 @@ theorem pass_spec (E : t.Ends rank μ) (now : Time) (fw sw : Option Time)
         fun _ => ⟨rank.trans ((E.back gv' bk).2 (Or.inr rfl)) fall₁,
           fun _ _ p => Talk.Passes.across cr gv hr (Talk.Passes.back ret gv' bk p)⟩⟩
 
-include S H in
+include S H Ev in
 /-- The loop: passes until one says it did nothing. It returns, what it did
 is a run of the talk's passes to rest, its flag is whether any pass did
 something, and it leaves with each machine's wake in hand. -/
@@ -523,7 +558,7 @@ theorem rest_loop_spec (E : t.Ends rank μ) (now : Time)
   | _ k ih =>
   intro v₁ af v₂ ag did ek rf rg jf jg
   obtain ⟨d, v₁', v₂', af', ag', ep, rf', rg', jf', jg', quiet, moved⟩ :=
-    pass_spec S H E now (t.firstWake af) (t.secondWake ag) v₁ af v₂ ag rfl rfl rf rg jf jg
+    pass_spec S H Ev E now (t.firstWake af) (t.secondWake ag) v₁ af v₂ ag rfl rfl rf rg jf jg
   have unfolded :
       stack.rest_loop smB rmB wkF srcT hdT smT rmT wkG srcB hdB now v₁ v₂ did
         (t.firstWake af) (t.secondWake ag) =
@@ -561,7 +596,7 @@ theorem rest_loop_spec (E : t.Ends rank μ) (now : Time)
       ih _ (ek ▸ fall) v₁' af' v₂' ag' true rfl rf' rg' jf' jg'
     exact ⟨v₁'', v₂'', af'', ag'', true, by rw [unfolded]; simp [e'], chain _ _ run, rf'', rg''⟩
 
-include S H in
+include S H Ev in
 /-- `rest`, entered after the first machine stepped and answered `ahead`,
 which is its wake unless the step did something. It returns, what it did is
 a run of the talk's passes to rest, and it answers `now` exactly when the
@@ -580,7 +615,7 @@ theorem rest_spec (E : t.Ends rank μ) (now : Time) (ahead : Option Time)
       (w ≠ some now → w = earliest (t.firstWake af') (t.secondWake ag') ∧
         ¬ t.crosses now (af', ag') ∧ ¬ t.returns now (af', ag')) := by
   obtain ⟨v₁', v₂', af', ag', e, e₂, run, rf', rg'⟩ :=
-    rest_loop_spec S H E now v₁ af v₂ ag (decide (ahead = some now)) rf rg jf jg
+    rest_loop_spec S H Ev E now v₁ af v₂ ag (decide (ahead = some now)) rf rg jf jg
   have first : (if ahead = some now then (do
         let first_wake1 ← wkF.wake v₁.machine
         ok (v₁, first_wake1)) else ok (v₁, ahead)) = ok (v₁, t.firstWake af) := by
@@ -606,7 +641,7 @@ theorem rest_spec (E : t.Ends rank μ) (now : Time) (ahead : Option Time)
     unfold stack.rest
     simp [busy_spec, first, second, e₂, quiet, earliest_spec]
 
-include S H in
+include S H Ev in
 /-- `settle` returns, and what it did is one `settle` of the talk whose flag
 is whether it answered `now`. With room and an item held by the inputs, it
 takes at least one. An answer other than `now` is the earlier of the two
@@ -620,13 +655,13 @@ theorem settle_spec (E : t.Ends rank μ) (hs : SourceRefines src O Rs) (now : Ti
       Gives O.give b xs b' ∧ Rs i' b' ∧
       t.settle now (af, ag) xs (decide (w = some now)) (af', ag') ∧
       Rf v₁'.machine af' ∧ Rg v₂'.machine ag' ∧
-      (takeRoom af → O.holds b → xs ≠ []) ∧
+      (O.fits b (takeRoom af) → xs ≠ []) ∧
       (w ≠ some now → w = earliest (t.firstWake af') (t.secondWake ag') ∧
         ¬ t.crosses now (af', ag') ∧ ¬ t.returns now (af', ag')) := by
   obtain ⟨w₁, m₁, i', xs, af₁, b', e₁, gv, hi', tk, rf₁, takes, wake₁⟩ :=
     H.take src O Rs hs now v₁.machine af i b rf jf hi
   obtain ⟨w, v₁', v₂', af', ag', e, er, run, hd, rf', rg', wake⟩ :=
-    rest_spec S H E now w₁ { v₁ with machine := m₁ } af₁ v₂ ag wake₁ rf₁ rg
+    rest_spec S H Ev E now w₁ { v₁ with machine := m₁ } af₁ v₂ ag wake₁ rf₁ rg
       (S.take_inv jf tk) jg
   refine ⟨w, i', v₁', v₂', xs, b', af', ag', ?_, gv, hi', ⟨af₁, _, e, tk, run, hd⟩, rf', rg',
     takes, wake⟩
@@ -658,8 +693,8 @@ def Layer.stack (l : Layer L B X Y D) (u : Layer U X' Uo W Y')
   roomAbove := stack.Stack.Insts.Fictionet_coreRoomDown L Ad u.roomAbove
   holdsUp := stack.Stack.Insts.Fictionet_coreHoldsUp L Ad u.holdsUp
   holdsDown := stack.Stack.Insts.Fictionet_coreHoldsDown U Ad l.holdsDown
-  wake := stack.Stack.Insts.Fictionet_coreWake ad l.holdsUp l.roomAbove l.wake u.roomBelow
-    u.holdsDown u.wake
+  wake := stack.Stack.Insts.Fictionet_coreWake ad l.holdsUp l.up l.roomAbove l.wake u.roomBelow
+    u.holdsDown u.down u.wake
 
 /-- A stack's state against the pair's: each machine against its own. -/
 def stackR (R₁ : L → A₁ → Prop) (R₂ : U → A₂ → Prop) (s : stack.Stack L U Ad) (a : A₁ × A₂) :
@@ -735,12 +770,12 @@ variable (h₁ : Refines l Sp₁ R₁) (h₂ : Refines u Sp₂ R₂) (ha : Adapt
 
 include h₁ h₂ ha L₁ L₂ P₁ P₂ in
 /-- A step of the stack from below is a step of the pair's spec from below. -/
-theorem step_below_spec (J : Joint Sp₁ Sp₂ f g) :
+theorem step_below_spec (J : Joint Sp₁ Sp₂ f g) (Ev : Spec.Even Sp₁ Sp₂ f g) :
     StepRefines (l.stack u ad).below (Spec.stack J).takeBelow (Spec.stack J).roomBelow
       (Spec.stack J).wake (Spec.stack J).Inv (stackR R₁ R₂) := by
   intro SI Bs src O Rs hs now s a i b r inv hi
   obtain ⟨w, i', v₁', v₂', xs, b', af', ag', e, k, hi', tr, q₁, q₂, takes, wake⟩ :=
-    settle_spec (Spec.soundUp L₁ L₂ P₁ P₂) (talk_up_refines h₁ h₂ ha) J.up hs now i b
+    settle_spec (Spec.soundUp L₁ L₂ P₁ P₂) (talk_up_refines h₁ h₂ ha) Ev.talkUp J.up hs now i b
       s.lower a.1 s.upper a.2 hi r.1 r.2 inv.1 inv.2.1
   refine ⟨w, { lower := v₁', upper := v₂' }, i', xs, (af', ag'), b', ?_, k, hi', tr, ⟨q₁, q₂⟩,
     takes, fun ne => ?_⟩
@@ -751,13 +786,13 @@ theorem step_below_spec (J : Joint Sp₁ Sp₂ f g) :
 
 include h₁ h₂ ha L₁ L₂ P₁ P₂ in
 /-- A step of the stack from above is a step of the pair's spec from above. -/
-theorem step_above_spec (J : Joint Sp₁ Sp₂ f g) :
+theorem step_above_spec (J : Joint Sp₁ Sp₂ f g) (Ev : Spec.Even Sp₁ Sp₂ f g) :
     StepRefines (l.stack u ad).above (Spec.stack J).takeAbove (Spec.stack J).roomAbove
       (Spec.stack J).wake (Spec.stack J).Inv (stackR R₁ R₂) := by
   intro SI Bs src O Rs hs now s a i b r inv hi
   obtain ⟨w, i', v₂', v₁', xs, b', ag', af', e, k, hi', tr, q₂, q₁, takes, wake⟩ :=
-    settle_spec (Spec.soundDown L₁ L₂ P₁ P₂) (talk_down_refines h₁ h₂ ha) J.down hs now i b
-      s.upper a.2 s.lower a.1 hi r.2 r.1 inv.2.1 inv.1
+    settle_spec (Spec.soundDown L₁ L₂ P₁ P₂) (talk_down_refines h₁ h₂ ha) Ev.talkDown J.down hs
+      now i b s.upper a.2 s.lower a.1 hi r.2 r.1 inv.2.1 inv.1
   refine ⟨w, { lower := v₁', upper := v₂' }, i', xs, (af', ag'), b', ?_, k, hi', tr, ⟨q₁, q₂⟩,
     takes, fun ne => ?_⟩
   · simp [Layer.stack, stack.Stack.Insts.Fictionet_coreSMDown.step, e]
@@ -860,35 +895,41 @@ theorem down_refines (h₁ : SourceRefines l.down Sp₁.down R₁) (J : Joint Sp
 
 /-- The stack's wake is the pair's: the first moment there is when an item
 can cross between the two machines, else the earlier of their wakes. -/
-theorem wake_refines (h₁ : Refines l Sp₁ R₁) (h₂ : Refines u Sp₂ R₂) (J : Joint Sp₁ Sp₂ f g) :
+theorem wake_refines (h₁ : Refines l Sp₁ R₁) (h₂ : Refines u Sp₂ R₂)
+    (ha : AdapterRefines ad f g) (J : Joint Sp₁ Sp₂ f g) (Ev : Spec.Even Sp₁ Sp₂ f g) :
     WakeRefines (l.stack u ad).wake (Spec.stack J).wake (stackR R₁ R₂) := by
   rintro s a ⟨r₁, r₂⟩
-  obtain ⟨b₁, e₁, k₁⟩ := offers_spec (side_holds_up (ad := ad) (f := f) h₁.holdsUp)
-    h₂.roomBelow s.lower a.1 s.upper.machine a.2 r₁ r₂
-  obtain ⟨b₂, e₂, k₂⟩ := offers_spec (side_holds_down (ad := ad) (g := g) h₂.holdsDown)
-    h₁.roomAbove s.upper a.2 s.lower.machine a.1 r₂ r₁
+  obtain ⟨b₁, e₁, k₁⟩ := offers_spec (side_up_refines h₁.up ha.up ha.up_ref)
+    (side_holds_up (ad := ad) (f := f) h₁.holdsUp) h₂.roomBelow s.lower a.1 s.upper.machine
+    a.2 r₁ r₂ (Ev.up a.1 a.2)
+  obtain ⟨b₂, e₂, k₂⟩ := offers_spec (side_down_refines h₂.down ha.down ha.down_ref)
+    (side_holds_down (ad := ad) (g := g) h₂.holdsDown) h₁.roomAbove s.upper a.2
+    s.lower.machine a.1 r₂ r₁ (Ev.down a.1 a.2)
   have w₁ := h₁.wake _ _ r₁
   have w₂ := h₂.wake _ _ r₂
-  show stack.Stack.Insts.Fictionet_coreWake.wake ad l.holdsUp l.roomAbove l.wake u.roomBelow
-    u.holdsDown u.wake s = ok (Sp₁.stackWake Sp₂ a)
+  show stack.Stack.Insts.Fictionet_coreWake.wake ad l.holdsUp l.up l.roomAbove l.wake
+    u.roomBelow u.holdsDown u.down u.wake s = ok (Sp₁.stackWake Sp₂ f g a)
   unfold stack.Stack.Insts.Fictionet_coreWake.wake
   cases b₁ with
   | true =>
-    have cross : Sp₁.crossing Sp₂ a := Or.inl (k₁.mp rfl)
+    have cross : Sp₁.crossing Sp₂ f g a := Or.inl (k₁.mp rfl)
     simp [e₁, Spec.stackWake, cross]
   | false =>
-    have no₁ : ¬ (Sp₁.up.holds a.1 ∧ Sp₂.roomBelow a.2) := fun h => by cases k₁.mpr h
+    have no₁ : ¬ (Sp₁.up.map f).fits a.1 (Sp₂.roomBelow a.2) := fun h => by cases k₁.mpr h
     cases b₂ with
     | true =>
-      have cross : Sp₁.crossing Sp₂ a := Or.inr (k₂.mp rfl)
+      have cross : Sp₁.crossing Sp₂ f g a := Or.inr (k₂.mp rfl)
       simp [e₁, e₂, Spec.stackWake, cross]
     | false =>
-      have no₂ : ¬ (Sp₂.down.holds a.2 ∧ Sp₁.roomAbove a.1) := fun h => by cases k₂.mpr h
-      have still : ¬ Sp₁.crossing Sp₂ a := fun h => h.elim no₁ no₂
+      have no₂ : ¬ (Sp₂.down.map g).fits a.2 (Sp₁.roomAbove a.1) := fun h => by
+        cases k₂.mpr h
+      have still : ¬ Sp₁.crossing Sp₂ f g a := fun h => h.elim no₁ no₂
       simp [e₁, e₂, w₁, w₂, earliest_spec, Spec.stackWake, still]
 
 /-- Composition. If each machine refines its spec and the adapter is `f` and
-`g`, then for any joint rank of the two specs the `Stack` of the two machines
+`g`, then for any joint rank of the two specs, and rooms that answer every
+item a giver may give next alike (`Spec.Even`, which every pair of
+machines that give one item at a time has), the `Stack` of the two machines
 refines the pair's spec. Every step of the stack, from below or from above,
 returns: that is the joint rank's work. Each step ends with both machines at
 rest, having stepped a machine only for a reason: that is the two specs'
@@ -896,17 +937,22 @@ progress laws at work. The stack is a two-way machine like its parts, so
 this theorem applies again with the stack as the lower or the upper machine. -/
 theorem stack_refines (h₁ : Refines l Sp₁ R₁) (h₂ : Refines u Sp₂ R₂)
     (ha : AdapterRefines ad f g) (L₁ : Sp₁.Laws) (L₂ : Sp₂.Laws)
-    (P₁ : Sp₁.Progress) (P₂ : Sp₂.Progress) (J : Joint Sp₁ Sp₂ f g) :
+    (P₁ : Sp₁.Progress) (P₂ : Sp₂.Progress) (J : Joint Sp₁ Sp₂ f g)
+    (Ev : Spec.Even Sp₁ Sp₂ f g) :
     Refines (l.stack u ad) (Spec.stack J) (stackR R₁ R₂) where
-  below := step_below_spec h₁ h₂ ha L₁ L₂ P₁ P₂ J
-  above := step_above_spec h₁ h₂ ha L₁ L₂ P₁ P₂ J
+  below := step_below_spec h₁ h₂ ha L₁ L₂ P₁ P₂ J Ev
+  above := step_above_spec h₁ h₂ ha L₁ L₂ P₁ P₂ J Ev
   up := up_refines h₂.up J
   down := down_refines h₁.down J
-  roomBelow := fun s a r => h₁.roomBelow s.lower.machine a.1 r.1
-  roomAbove := fun s a r => h₂.roomAbove s.upper.machine a.2 r.2
+  roomBelow :=
+    ⟨fun s a x r => h₁.roomBelow.room_for s.lower.machine a.1 x r.1,
+      fun s a r => h₁.roomBelow.room s.lower.machine a.1 r.1⟩
+  roomAbove :=
+    ⟨fun s a w r => h₂.roomAbove.room_for s.upper.machine a.2 w r.2,
+      fun s a r => h₂.roomAbove.room s.upper.machine a.2 r.2⟩
   holdsUp := fun s a r => h₂.holdsUp s.upper.machine a.2 r.2
   holdsDown := fun s a r => h₁.holdsDown s.lower.machine a.1 r.1
-  wake := wake_refines h₁ h₂ J
+  wake := wake_refines h₁ h₂ ha J Ev
 
 /-- Builds both machines and stacks them. Refuses when either is refused. -/
 def stackNew {Cfg₁ Cfg₂ : Type} (new₁ : Cfg₁ → Result (Option L))

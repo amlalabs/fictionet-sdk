@@ -39,15 +39,18 @@ def layer.Host.Insts.Fictionet_coreRoomDownCommand.room
 /-- Trait implementation: [fictionet_engine_link::layer::{impl fictionet_core::Room<fictionet_core::stack::Down<fictionet_engine_link::layer::Command<B>>> for fictionet_engine_link::layer::Host<B, A, P, H, N, Q, D, R, X, L, Y, Z, O>}]
     Source: 'engines/link/src/layer.rs' -/
 @[reducible]
-def layer.Host.Insts.Fictionet_coreRoomDownCommand {B : Type _} (A : Std.Usize)
-  (P : Std.Usize) (H : Std.Usize) (N : Std.Usize) (Q : Std.Usize) (D :
-  Std.Usize) (R : Std.Usize) (X : Std.Usize) (L : Std.Usize) (Y : Std.Usize) (Z
-  : Std.Usize) (O : Std.Usize) (coreconvertAsRefBSliceU8Inst :
+impl_def layer.Host.Insts.Fictionet_coreRoomDownCommand {B : Type _} (A :
+  Std.Usize) (P : Std.Usize) (H : Std.Usize) (N : Std.Usize) (Q : Std.Usize) (D
+  : Std.Usize) (R : Std.Usize) (X : Std.Usize) (L : Std.Usize) (Y : Std.Usize)
+  (Z : Std.Usize) (O : Std.Usize) (coreconvertAsRefBSliceU8Inst :
   core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
   B) : fictionet_core.Room (layer.Host B A P H N Q D R X L Y Z O)
   (fictionet_core.stack.Down (layer.Command B)) := {
   room := layer.Host.Insts.Fictionet_coreRoomDownCommand.room
     coreconvertAsRefBSliceU8Inst corecloneCloneInst
+  room_for := fictionet_core.Room.room_for.default
+    (layer.Host.Insts.Fictionet_coreRoomDownCommand A P H N Q D R X L Y Z O
+    coreconvertAsRefBSliceU8Inst corecloneCloneInst)
 }
 
 end fictionet_engine_link

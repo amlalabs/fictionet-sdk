@@ -240,13 +240,13 @@ theorem Spec.stack_rests (J : Joint Sp₁ Sp₂ f g) : (Spec.stack J).Rests := b
   · exact Spec.rest_down.mp hp.rests
 
 /-- With the pair's wake not come, neither machine's has. -/
-theorem Spec.rest_both {a : A₁ × A₂} {now : U64} (h : ¬ Due (Sp₁.stackWake Sp₂ a) now) :
+theorem Spec.rest_both {a : A₁ × A₂} {now : U64} (h : ¬ Due (Sp₁.stackWake Sp₂ f g a) now) :
     ¬ Due (Sp₁.wake a.1) now ∧ ¬ Due (Sp₂.wake a.2) now :=
   ⟨fun d => h (Spec.due_stackWake.mpr (Or.inr (Or.inl d))),
     fun d => h (Spec.due_stackWake.mpr (Or.inr (Or.inr d)))⟩
 
 /-- A pair whose wake is never has two machines whose wakes are never. -/
-theorem Spec.stackWake_none {a : A₁ × A₂} (h : Sp₁.stackWake Sp₂ a = none) :
+theorem Spec.stackWake_none {a : A₁ × A₂} (h : Sp₁.stackWake Sp₂ f g a = none) :
     Sp₁.wake a.1 = none ∧ Sp₂.wake a.2 = none := by
   refine ⟨?_, ?_⟩
   · by_contra n
@@ -338,16 +338,16 @@ theorem Spec.fork_pair_runs (J₁ : Joint Sp₁ SpP f₁ g₁) {now : U64} {a a'
 
 /-- With the fork's wake not come, none of its three machines' wakes has. -/
 theorem Spec.fork_rest_three {a : (A × Ap) × Aq} {now : U64}
-    (h : ¬ Due ((Sp₁.aside SpP f₁ g₁ Sp₂).stackWake SpQ a) now) :
+    (h : ¬ Due ((Sp₁.aside SpP f₁ g₁ Sp₂).stackWake SpQ f₂ g₂ a) now) :
     ¬ Due (Sp₁.wake a.1.1) now ∧ ¬ Due (SpP.wake a.1.2) now ∧ ¬ Due (SpQ.wake a.2) now := by
   obtain ⟨hl, hq⟩ := Spec.rest_both h
-  obtain ⟨h₁, hp⟩ := Spec.rest_both (Sp₁ := Sp₁) (Sp₂ := SpP) hl
+  obtain ⟨h₁, hp⟩ := Spec.rest_both (Sp₁ := Sp₁) (Sp₂ := SpP) (f := f₁) (g := g₁) hl
   exact ⟨h₁, hp, hq⟩
 
 /-- The fork's wake is set when any of its three machines' wakes is. -/
 theorem Spec.fork_wake_set {a : (A × Ap) × Aq}
     (h : Sp₁.wake a.1.1 ≠ none ∨ SpP.wake a.1.2 ≠ none ∨ SpQ.wake a.2 ≠ none) :
-    (Sp₁.aside SpP f₁ g₁ Sp₂).stackWake SpQ a ≠ none := by
+    (Sp₁.aside SpP f₁ g₁ Sp₂).stackWake SpQ f₂ g₂ a ≠ none := by
   rcases h with h | h | h
   · exact Spec.stackWake_set (Or.inr (Or.inl (Spec.stackWake_set (Or.inr (Or.inl h)))))
   · exact Spec.stackWake_set (Or.inr (Or.inl (Spec.stackWake_set (Or.inr (Or.inr h)))))
@@ -355,10 +355,10 @@ theorem Spec.fork_wake_set {a : (A × Ap) × Aq}
 
 /-- A fork whose wake is never has three machines whose wakes are never. -/
 theorem Spec.fork_wake_none {a : (A × Ap) × Aq}
-    (h : (Sp₁.aside SpP f₁ g₁ Sp₂).stackWake SpQ a = none) :
+    (h : (Sp₁.aside SpP f₁ g₁ Sp₂).stackWake SpQ f₂ g₂ a = none) :
     Sp₁.wake a.1.1 = none ∧ SpP.wake a.1.2 = none ∧ SpQ.wake a.2 = none := by
   obtain ⟨hl, hq⟩ := Spec.stackWake_none h
-  obtain ⟨h₁, hp⟩ := Spec.stackWake_none (Sp₁ := Sp₁) (Sp₂ := SpP) hl
+  obtain ⟨h₁, hp⟩ := Spec.stackWake_none (Sp₁ := Sp₁) (Sp₂ := SpP) (f := f₁) (g := g₁) hl
   exact ⟨h₁, hp, hq⟩
 
 /-- A run of the fork from above its second upper machine is a run of each of

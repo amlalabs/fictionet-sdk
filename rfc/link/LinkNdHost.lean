@@ -52,6 +52,9 @@ in `Link.Arp`.
 | RFC 4862 5.4, 5.4.5 | Unique once RetransTimer passes after the last NS with no duplicate; a duplicate is never assigned | `dadDone`, `DadVerdict` |
 | RFC 4862 5.4, 5.4.5 | The link reports a unique address to IP as assigned and a duplicate as a duplicate (`StackBoundary.AddressReport`) | `DadVerdict.report` |
 | RFC 4862 2, 5.4, 5.4.5 | An address IP installs is tested before it is assigned, except an anycast address or when DupAddrDetectTransmits is zero; a withdrawn address leaves the interface; a unique one is assigned, a duplicate leaves it unassigned | `AddressRequestAllowed`, `TestEnds` |
+| RFC 4862 2, 5.5.4 | An installed address's lifetimes run from its install; at preferred expiry it is reported deprecated, at valid expiry it leaves the interface and is reported invalid | `AddressRequestAllowed`, `age`, `Ages` |
+| RFC 4861 6.3.2, 6.3.4 | LinkMTU and CurHopLimit cross up to IP (`StackBoundary.LinkParameters`) | `Variables.parameters` |
+| RFC 1112 7.3; RFC 4861 7.2.1 | The link delivers every group IP asked it to join (`StackBoundary.Membership`), and joins Neighbor Discovery's own groups itself | `IpWants`, `JoinsIpGroups`, `Memberships` |
 | RFC 4862 5.5, 5.5.3 | Autoconfiguration enabled by default; the prefix option rules a) to e) | `autoconfigureDefault`, `slaac` |
 | RFC 4862 2, 5.5.4 | Preferred, deprecated and invalid addresses; deprecated stays valid as source and destination; invalid is neither | `addressState`, `AddressState.valid` |
 | RFC 4862 2, 5.5.4 | The link reports an address's state to IP (`StackBoundary.AddressReport`) | `AddressState.report` |
@@ -1149,6 +1152,13 @@ structure Variables where
   retransTimer : Nat
   deriving DecidableEq, Repr
 
+/-- What the link hands IP of its variables, whenever either changes: the
+shared boundary record `StackBoundary.LinkParameters`, LinkMTU and CurHopLimit
+(RFC 4861 6.3.2, 6.3.4). The Prefix List, the Default Router List and the
+other variables stay in the link. -/
+def Variables.parameters (v : Variables) : StackBoundary.LinkParameters :=
+  ⟨v.linkMtu, v.curHopLimit⟩
+
 /-- The variables after a valid Router Advertisement with Cur Hop Limit
 `hop`, Reachable Time `reachable`, Retrans Timer `retrans` (each zero when
 unspecified) and MTU options `mtus`, on a link whose largest LinkMTU is
@@ -1403,6 +1413,36 @@ def Memberships (addresses : List Ip6) (joined : Ip6 → Bool) : Prop :=
 are `addresses` leaves no group that an address still maps to. -/
 def Leaves (addresses : List Ip6) (before after : Ip6 → Bool) : Prop :=
   ∀ g, before g → ¬ after g → g ≠ allNodes ∧ ∀ a ∈ addresses, solicitedNode a ≠ g
+
+/-
+RFC 1112 7.3, verbatim:
+
+   The JoinLocalGroup operation requests the local network module to
+   accept and deliver up subsequently arriving packets destined to the
+   given IP host group address.  The LeaveLocalGroup operation requests
+   the local network module to stop delivering up packets destined to
+   the given IP host group address.
+
+RFC 1112 7.3, verbatim:
+
+   Any local network module is
+   free to ignore LeaveLocalGroup requests, and may deliver up packets
+   destined to more addresses than just those specified in
+   JoinLocalGroup requests, if it is unable to filter incoming packets
+   adequately.
+-/
+
+/-- After IP's membership requests `h` (the shared boundary record
+`StackBoundary.Membership`, oldest first), IP wants group `g`: it asked to join
+it and has not asked to leave it since. -/
+def IpWants (h : List StackBoundary.Membership) (g : List UInt8) : Prop :=
+  ∃ pre post, h = pre ++ [.join g] ++ post ∧ StackBoundary.Membership.leave g ∉ post
+
+/-- The link delivers every group IP wants: `joined` holds each. It may hold
+others, Neighbor Discovery's own groups (`Memberships`) and groups IP left,
+since the link is "free to ignore LeaveLocalGroup requests" (RFC 1112 7.3). -/
+def JoinsIpGroups (h : List StackBoundary.Membership) (joined : List UInt8 → Bool) : Prop :=
+  ∀ g, IpWants h g → joined g = true
 
 /-! ## Redirect (RFC 4861 section 8.3) -/
 
@@ -1716,11 +1756,13 @@ address is assigned ("Once an address is determined to be unique, it may be
 assigned to an interface", RFC 4862 5.4); a duplicate is reported as one and
 never assigned ("A tentative address that is determined to be a duplicate as
 described above MUST NOT be assigned to an interface", RFC 4862 5.4.5). A
-pending test reports nothing. -/
-def DadVerdict.report (address : Ip6) : DadVerdict → Option StackBoundary.AddressReport
+pending test reports nothing. `ipv6Disabled` says the link disabled IP
+operation on the interface for a duplicate (RFC 4862 5.4.5). -/
+def DadVerdict.report (address : Ip6) (ipv6Disabled : Bool) :
+    DadVerdict → Option StackBoundary.AddressReport
   | .pending => none
   | .unique => some (.assigned address.toList)
-  | .duplicate => some (.duplicate address.toList)
+  | .duplicate => some (.duplicate address.toList ipv6Disabled)
 
 /-! ### The addresses IP installs and withdraws (RFC 4862 5.4, 5.4.5, 5.5.4)
 
@@ -1767,16 +1809,25 @@ RFC 4862 2, verbatim:
 (`Dad`), or assigned. -/
 inductive OwnStatus where
   | tentative (test : Dad)
-  | assigned
+  /-- Assigned; `deprecated` says the link last reported it deprecated. -/
+  | assigned (deprecated : Bool)
   deriving DecidableEq, Repr
 
-/-- An address IP installed on the interface, whether it is anycast, and where
-it is. -/
+/-- An address IP installed on the interface, whether it is anycast, where it
+is, and the deadlines of its valid and preferred lifetimes. -/
 structure OwnAddress where
   address : Ip6
   anycast : Bool
   status : OwnStatus
+  validUntil : Expiry
+  preferredUntil : Expiry
   deriving DecidableEq, Repr
+
+/-- A lifetime as it crosses in `StackBoundary.AddressRequest.install`: seconds,
+`none` for infinity. -/
+def lifetimeOf : Option Nat → Lifetime
+  | none => .infinity
+  | some n => .seconds n
 
 /-- The interface's addresses other than `a`. -/
 def without (own : List OwnAddress) (a : Ip6) : List OwnAddress :=
@@ -1785,7 +1836,8 @@ def without (own : List OwnAddress) (a : Ip6) : List OwnAddress :=
 /-- What the link does with IP's request `r`, its addresses going from `own` to
 `own'`, with the reports `reports` to IP.
 
-* Install: an address that needs the test (`NeedsDad`: every unicast address,
+* Install: the address gets the deadlines of the lifetimes IP gives, counted
+  from `now` (`expiration`). An address that needs the test (`NeedsDad`: every unicast address,
   unless DupAddrDetectTransmits is zero; never an anycast address) becomes
   tentative, with no test sent yet, and nothing is reported: it is not
   "assigned to an interface" until the test completes (`TestEnds`). An
@@ -1796,14 +1848,16 @@ def without (own : List OwnAddress) (a : Ip6) : List OwnAddress :=
   Nothing is reported: IP asked.
 * A request whose address is not 128 bits names no IPv6 address; nothing
   changes. -/
-def AddressRequestAllowed (dupAddrDetectTransmits : Nat) (own : List OwnAddress) :
+def AddressRequestAllowed (dupAddrDetectTransmits now : Nat) (own : List OwnAddress) :
     StackBoundary.AddressRequest → List OwnAddress → List StackBoundary.AddressReport → Prop
-  | .install a anycast, own', reports =>
+  | .install a anycast preferred valid, own', reports =>
     (∃ addr : Ip6, addr.toList = a ∧
+      let entry := fun status => (⟨addr, anycast, status, expiration now (lifetimeOf valid),
+        expiration now (lifetimeOf preferred)⟩ : OwnAddress)
       if NeedsDad dupAddrDetectTransmits anycast then
-        own' = without own addr ++ [⟨addr, anycast, .tentative ⟨0, 0⟩⟩] ∧ reports = []
+        own' = without own addr ++ [entry (.tentative ⟨0, 0⟩)] ∧ reports = []
       else
-        own' = without own addr ++ [⟨addr, anycast, .assigned⟩] ∧ reports = [.assigned a]) ∨
+        own' = without own addr ++ [entry (.assigned false)] ∧ reports = [.assigned a]) ∨
     ((¬ ∃ addr : Ip6, addr.toList = a) ∧ own' = own ∧ reports = [])
   | .withdraw a, own', reports =>
     (∃ addr : Ip6, addr.toList = a ∧ own' = without own addr ∧ reports = []) ∨
@@ -1814,14 +1868,19 @@ the address is assigned and reported assigned ("Once an address is determined
 to be unique, it may be assigned to an interface", RFC 4862 5.4). Duplicate:
 the address leaves the interface, never assigned, and is reported a duplicate
 (RFC 4862 5.4.5). Pending: nothing changes. The report is
-`DadVerdict.report`. -/
-def TestEnds (own : List OwnAddress) (addr : Ip6) (v : DadVerdict)
-    (own' : List OwnAddress) (reports : List StackBoundary.AddressReport) : Prop :=
-  reports = (v.report addr).toList ∧
+`DadVerdict.report`. A duplicate's report says whether the link disabled IP
+operation on the interface, which it may do only for `hardwareLinkLocal`, a
+link-local address "formed from an interface identifier based on the hardware
+address" (RFC 4862 5.4.5). -/
+def TestEnds (own : List OwnAddress) (addr : Ip6) (hardwareLinkLocal : Bool)
+    (v : DadVerdict) (own' : List OwnAddress) (reports : List StackBoundary.AddressReport) :
+    Prop :=
+  ∃ disabled, (disabled = true → hardwareLinkLocal = true) ∧
+  reports = (v.report addr disabled).toList ∧
   match v with
   | .pending => own' = own
   | .unique => own' = own.map (fun o =>
-      if o.address = addr then { o with status := .assigned } else o)
+      if o.address = addr then { o with status := .assigned false } else o)
   | .duplicate => own' = without own addr
 
 /-- Which received packets go on while an address is tentative (section
@@ -2067,6 +2126,40 @@ def AddressState.report (address : Ip6) : AddressState → StackBoundary.Address
   | .preferred => .preferred address.toList
   | .deprecated => .deprecated address.toList
   | .invalid => .invalid address.toList
+
+/-
+RFC 4862 5.5.4, verbatim:
+
+   A preferred address becomes deprecated when its preferred lifetime
+   expires.  A deprecated address SHOULD continue to be used as a source
+   address in existing communications, but SHOULD NOT be used to
+   initiate new communications if an alternate (non-deprecated) address
+   of sufficient scope can easily be used instead.
+
+RFC 4862 2, verbatim:
+
+   invalid address -  an address that is not assigned to any interface.
+      A valid address becomes invalid when its valid lifetime expires.
+-/
+
+/-- One installed address at `now`: what stays of it and what the link reports
+to IP. An address whose valid lifetime has expired leaves the interface and is
+reported invalid. An assigned address whose state changed between preferred
+and deprecated is reported in its new state. Otherwise it stays as it is. -/
+def age (now : Nat) (o : OwnAddress) : Option OwnAddress × Option StackBoundary.AddressReport :=
+  match addressState now o.validUntil o.preferredUntil, o.status with
+  | .invalid, _ => (none, some (AddressState.report o.address .invalid))
+  | .deprecated, .assigned false =>
+    (some { o with status := .assigned true }, some (AddressState.report o.address .deprecated))
+  | .preferred, .assigned true =>
+    (some { o with status := .assigned false }, some (AddressState.report o.address .preferred))
+  | _, _ => (some o, none)
+
+/-- The installed addresses `own` at `now` become `own'`, with `reports` to IP
+in their order (`age`): lifetime expiry (RFC 4862 5.5.4). -/
+def Ages (now : Nat) (own own' : List OwnAddress) (reports : List StackBoundary.AddressReport) :
+    Prop :=
+  own' = own.filterMap (fun o => (age now o).1) ∧ reports = own.filterMap (fun o => (age now o).2)
 
 /-- A valid address (preferred or deprecated) may be a source and is
 accepted as a destination; an invalid one is neither. -/
