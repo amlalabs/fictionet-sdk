@@ -3,7 +3,7 @@ import MptcpEngineSpec
 /-!
 # The engine keeps the protocol's connection rules
 
-`MptcpEngineSpec.ProtocolRules` states RFC 8684's connection rules as
+`MptcpProtocolRules` states RFC 8684's connection rules as
 relations. `MptcpEngineSpec` is the engine: functions on a connection's
 state. The theorems here say that those functions keep the rules, one rule
 at a time.

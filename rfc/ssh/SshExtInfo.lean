@@ -6,7 +6,7 @@ import SshProtoSpec
 RFC 8308 adds one message, SSH_MSG_EXT_INFO (7), announced by an indicator
 name in the kex_algorithms of each side's first KEXINIT. The protocol spec's
 decoder keeps number 7 as `Msg.unrecognized 7 body`; this file states what
-that body is. The connection relation (`SshEngineSpec.Connection`) states
+that body is. The connection relation (`SshConnection`) states
 where the message may be sent and how it is handled.
 
 | RFC 8308 section | Requirement | Definition |

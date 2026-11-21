@@ -9,7 +9,7 @@ or removes packets before the first NEWKEYS shifts the sequence numbers the
 first keys are used with. OpenSSH 9.6 and later, russh, PuTTY, libssh and
 AsyncSSH implement it.
 
-The connection relation (`SshEngineSpec.Connection`) and the engine spec both
+The connection relation (`SshConnection`) and the engine spec both
 import this file. Strict KEX is on for a connection exactly when the first
 KEXINITs carry the markers (`strictOf`). With no marker it is off, and every
 rule of the relation is the rule of RFC 4253 unchanged.

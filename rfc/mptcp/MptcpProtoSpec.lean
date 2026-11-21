@@ -5,7 +5,7 @@ import WirePrelude
 
 RFC 8684 option codecs, wire values, authentication and checksums.
 Connection state, negotiation histories and their MUST table are in
-MptcpEngineSpec.ProtocolRules in the engine package. The codec as the
+MptcpProtocolRules in the engine package. The codec as the
 engine uses it, and what a codec implementation proves, is `Interface` at
 the end.
 
@@ -797,7 +797,7 @@ def encodeAll (enc : Encoder) (ctx : SegFlags) (values : List MptcpOption) :
 
 The decoder is `decode`, rejections included: the engine's reaction to a
 rejected MP_CAPABLE depends on which rule it breaks
-(`MptcpEngineSpec.ProtocolRules.CapableErrorReaction`). The encoder pairs a
+(`MptcpProtocolRules.CapableErrorReaction`). The encoder pairs a
 sound direction (what it writes meets every sender rule, `Encodes`) with a
 complete one (a value that has such an encoding gets one), so writing
 nothing for everything does not meet it. -/

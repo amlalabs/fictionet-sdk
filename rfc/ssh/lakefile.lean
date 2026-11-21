@@ -20,3 +20,5 @@ connection relation and the engine spec import. -/
 /-- Extension negotiation (RFC 8308), a companion the connection relation
 imports. -/
 @[default_target] lean_lib SshExtInfo
+
+@[default_target] lean_lib SshConnection

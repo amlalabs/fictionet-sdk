@@ -1,4 +1,4 @@
-import SshEngineSpec.Connection
+import SshConnection
 import SshStrictKex
 import SshExtInfo
 
@@ -8,7 +8,7 @@ import SshExtInfo
 There is one copy of the SSH rules: the protocol spec. Its wire formats,
 message rules and key schedule are `SshProtoSpec` (with the companions
 `SshStrictKex` and `SshExtInfo`); its trace and connection rules are
-`SshEngineSpec.Connection`, which the protocol spec's requirements table
+`SshConnection`, which the protocol spec's requirements table
 names as their home and which imports only the protocol package. The whole
 safety statement for one connection is `Ssh.ConnOk`, and every "MUST
 respond" is in `Ssh.PartyLive`.
