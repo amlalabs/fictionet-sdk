@@ -59,6 +59,7 @@ structure host.rows.Row (C : Type _) (H : Type _) where
   path : host.rows.Links H
   all : host.rows.Links H
   timer : Option (host.rows.Timer H)
+  deadline : Option Std.U64
   sending : Bool
   next_sending : Option H
   telling : Bool

@@ -115,6 +115,7 @@ def host.Tcp.recover
       report := none,
       report_turn := b,
       pending := none,
+      located := none,
       quiet_until := (some i4),
       now := i2,
       drops := a3

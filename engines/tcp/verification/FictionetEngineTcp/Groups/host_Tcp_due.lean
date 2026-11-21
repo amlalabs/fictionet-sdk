@@ -8,6 +8,7 @@ public import FictionetEngineTcp.Groups.host_index_Bucket
 public import FictionetEngineTcp.Groups.host_rows_Links
 public import FictionetEngineTcp.Groups.types_Error
 public import FictionetEngineTcp.Groups.host_rows_Line
+public import FictionetEngineTcp.Groups.host_due_at
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -48,9 +49,6 @@ def host.Tcp.due
   let o ← fictionet_corepoolPoolRRowHInst.get self.rows id
   match o with
   | none => ok false
-  | some row =>
-    match row.timer with
-    | none => ok false
-    | some timer => ok (timer.at <= now)
+  | some row => host.due_at row.deadline now
 
 end fictionet_engine_tcp

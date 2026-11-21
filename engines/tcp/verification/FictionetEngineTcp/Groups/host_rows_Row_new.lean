@@ -52,6 +52,7 @@ def host.rows.Row.new
       path := l,
       all := l,
       timer := none,
+      deadline := none,
       sending := false,
       next_sending := none,
       telling := false,

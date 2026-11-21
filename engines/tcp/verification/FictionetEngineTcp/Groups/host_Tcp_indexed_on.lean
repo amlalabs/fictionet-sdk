@@ -7,6 +7,8 @@ public import FictionetCore.Groups.net_header_Address
 public import FictionetCore.Groups.pool_Pool
 public import FictionetEngineTcp.Groups.host_rows_Socket
 public import FictionetEngineTcp.Groups.host_index_Bucket
+public import FictionetEngineTcp.Groups.host_rows_Key
+public import FictionetEngineTcp.Groups.host_rows_Socket_same
 public import FictionetEngineTcp.Groups.host_rows_Links
 public import FictionetEngineTcp.Groups.types_IcmpError
 public import FictionetEngineTcp.Groups.types_Error
@@ -40,6 +42,33 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_engine_tcp
+/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, F, Clause3_Settings>}::indexed_on]:
+    Source: 'engines/tcp/src/host/mod.rs' -/
+def host.Tcp.indexed_on
+  {P : Type _} {R : Type _} {X : Type _} {H : Type _} {C : Type _} {B : Type _}
+  {F : Type _} {Clause3_Settings : Type _} (fictionet_coreendpointsIpInst :
+  fictionet_core.endpoints.Ip P) (fictionet_corepoolPoolRRowHInst :
+  fictionet_core.pool.Pool R (host.rows.Row C H) H) (coremarkerCopyInst :
+  core.marker.Copy H) (ConnectionInst : host.Connection C B F Clause3_Settings)
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (corecloneCloneInst : core.clone.Clone B) (coreconvertAsRefXSliceBucketInst :
+  core.convert.AsRef X (Slice (host.index.Bucket H)))
+  (coreconvertAsMutXSliceBucketInst : core.convert.AsMut X (Slice
+  (host.index.Bucket H))) (self : host.Tcp P R X H C B F Clause3_Settings)
+  (id : H) (pair : host.rows.SocketPair) :
+  Result Bool
+  := do
+  let o ← fictionet_corepoolPoolRRowHInst.get self.rows id
+  match o with
+  | none => ok false
+  | some row =>
+    let b ←
+      match row.key with
+      | host.rows.Key.Pair p => host.rows.SocketPair.same p pair
+      | host.rows.Key.Listen _ => ok false
+    ok (row.indexed && b)
+
 /-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, F, Clause3_Settings>}::route]:
     Source: 'engines/tcp/src/host/mod.rs' -/
 def host.Tcp.route
@@ -57,22 +86,50 @@ def host.Tcp.route
   (pair : host.rows.SocketPair) :
   Result (host.Reaches H)
   := do
-  let o ←
-    host.index.Index.find_pair coremarkerCopyInst
-      coreconvertAsRefXSliceBucketInst coreconvertAsMutXSliceBucketInst
-      fictionet_corepoolPoolRRowHInst self.index self.rows pair
-  match o with
+  match self.located with
   | none =>
-    let o1 ←
-      host.Tcp.listener_for fictionet_coreendpointsIpInst
+    let o ←
+      host.index.Index.find_pair coremarkerCopyInst
+        coreconvertAsRefXSliceBucketInst coreconvertAsMutXSliceBucketInst
+        fictionet_corepoolPoolRRowHInst self.index self.rows pair
+    match o with
+    | none =>
+      let o1 ←
+        host.Tcp.listener_for fictionet_coreendpointsIpInst
+          fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
+          coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+          corecloneCloneInst coreconvertAsRefXSliceBucketInst
+          coreconvertAsMutXSliceBucketInst self pair
+      match o1 with
+      | none => ok host.Reaches.Closed
+      | some id => ok (host.Reaches.Listen id)
+    | some id => ok (host.Reaches.Tcb id)
+  | some id =>
+    let b ←
+      host.Tcp.indexed_on fictionet_coreendpointsIpInst
         fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
         coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
         corecloneCloneInst coreconvertAsRefXSliceBucketInst
-        coreconvertAsMutXSliceBucketInst self pair
-    match o1 with
-    | none => ok host.Reaches.Closed
-    | some id => ok (host.Reaches.Listen id)
-  | some id => ok (host.Reaches.Tcb id)
+        coreconvertAsMutXSliceBucketInst self id pair
+    if b
+    then ok (host.Reaches.Tcb id)
+    else
+      let o ←
+        host.index.Index.find_pair coremarkerCopyInst
+          coreconvertAsRefXSliceBucketInst coreconvertAsMutXSliceBucketInst
+          fictionet_corepoolPoolRRowHInst self.index self.rows pair
+      match o with
+      | none =>
+        let o1 ←
+          host.Tcp.listener_for fictionet_coreendpointsIpInst
+            fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
+            coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+            corecloneCloneInst coreconvertAsRefXSliceBucketInst
+            coreconvertAsMutXSliceBucketInst self pair
+        match o1 with
+        | none => ok host.Reaches.Closed
+        | some id1 => ok (host.Reaches.Listen id1)
+      | some id1 => ok (host.Reaches.Tcb id1)
 
 /-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, F, Clause3_Settings>}::receive]:
     Source: 'engines/tcp/src/host/mod.rs' -/
@@ -126,8 +183,8 @@ def host.Tcp.receive
               fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
               coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
               corecloneCloneInst coreconvertAsRefXSliceBucketInst
-              coreconvertAsMutXSliceBucketInst self id now (types.Below.Segment
-              a)
+              coreconvertAsMutXSliceBucketInst
+              { self with located := (some id) } id now (types.Below.Segment a)
           if b4
           then ok self1
           else
