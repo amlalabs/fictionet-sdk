@@ -60,6 +60,10 @@ core/verification QueueProofs.front_mut_spec
 core/verification QueueProofs.discard_spec
 core/verification QueueProofs.move_to_back_spec
 core/verification TimersProofs.timers_refines
+core/verification PoolProofs.laws
+core/verification PoolProofs.new_spec
+core/verification PoolProofs.kept_handle
+core/verification PoolProofs.open_close
 core/verification/address-spec AddressesRoutes.Satisfiable.model_satisfies
 core/verification/byte-stream-spec ByteStream.Satisfiable.RingBuffer.obligations
 core/verification/byte-stream-spec ByteStream.Satisfiable.RingBuffer.cryptoObligations

@@ -1,0 +1,18 @@
+# The network's one packet pool. Its handles give their slot back when they
+# are dropped, which Aeneas cannot translate (`Cell` and `Drop`), so it is a
+# crate of its own outside the translated code. Engines see it only through
+# `fictionet_core::pool::{Packets, Packet}`.
+[package]
+name = "fictionet-packets"
+version.workspace = true
+edition = "2024"
+rust-version.workspace = true
+description = "The network's one packet pool: slots of caller memory, handles that give them back on drop."
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+fictionet-core = { path = "../core" }
