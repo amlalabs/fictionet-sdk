@@ -844,9 +844,35 @@ impl<
     /// TIME-WAIT connection whose timer has run out.
     fn command_event(&mut self, command: UserCall<B, R>) {
         self.time_wait_event();
-        let before = self.before();
-        let refresh = self.command_core(command);
-        self.finalize(&before, refresh);
+        match command {
+            UserCall::Receive(count) => self.receive_event(count),
+            other => {
+                let before = self.before();
+                let refresh = self.command_core(other);
+                self.finalize(&before, refresh);
+            }
+        }
+    }
+
+    /// RECEIVE (`UserCall::Receive`): the taker read `count` ready octets
+    /// where they lie (`consume`). When that changes nothing but the
+    /// receive side and has no effect (no window update, no urgent report)
+    /// in a state other than CLOSED, `finalize` would leave everything as
+    /// it is but the spent cache: no effect to queue, no buffers to give
+    /// back, the head entry and cwnd unchanged (no advice), the timers
+    /// recomputed from send-side state the last event left (each row as the
+    /// last `finalize` set it), and no TIME-WAIT to restore. It is run only
+    /// when there is an effect. `consume` changes none of what `before`
+    /// reads, so `before` is read after it.
+    fn receive_event(&mut self, count: u64) {
+        let effects = self.fx_len;
+        self.consume(count);
+        if (self.fx_len == effects) & (self.tcb.state != State::Closed) {
+            self.refresh_cached();
+        } else {
+            let before = self.before();
+            self.finalize(&before, false);
+        }
     }
 
     /// An input from IP at the connection's clock. A TIME-WAIT connection
