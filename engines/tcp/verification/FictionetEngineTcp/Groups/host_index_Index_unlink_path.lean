@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.pool_Pool
-public import FictionetEngineTcp.Groups.host_rows_Socket
+public import FictionetEngineTcp.Groups.types_Socket
 public import FictionetEngineTcp.Groups.host_index_Bucket
 public import FictionetEngineTcp.Groups.host_index_Chain
 public import FictionetEngineTcp.Groups.host_index_Index
@@ -36,8 +36,8 @@ def host.index.Index.unlink_path
   (Slice (host.index.Bucket H))) (coreconvertAsMutXSliceBucketInst :
   core.convert.AsMut X (Slice (host.index.Bucket H)))
   (fictionet_corepoolPoolPRowHInst : fictionet_core.pool.Pool P (host.rows.Row
-  C H) H) (self : host.index.Index H X) (rows : P)
-  (pair : host.rows.SocketPair) (links : host.rows.Links H) :
+  C H) H) (self : host.index.Index H X) (rows : P) (pair : types.SocketPair)
+  (links : host.rows.Links H) :
   Result ((host.index.Index H X) × P)
   := do
   let (self1, rows1, o) ←

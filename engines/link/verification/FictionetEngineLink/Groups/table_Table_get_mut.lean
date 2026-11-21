@@ -8,7 +8,7 @@ public import FictionetEngineLink.Groups.rows_Status
 public import FictionetEngineLink.Groups.rows_Nud
 public import FictionetEngineLink.Groups.rows_Armed
 public import FictionetEngineLink.Groups.table_Timer
-public import FictionetEngineLink.Groups.machine_Ipv6
+public import FictionetEngineLink.Groups.wire_Message
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

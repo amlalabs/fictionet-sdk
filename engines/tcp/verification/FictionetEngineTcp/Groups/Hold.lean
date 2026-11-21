@@ -3,14 +3,19 @@ module
 public import Aeneas
 public import FictionetCore.Groups.pool_Pool
 public import FictionetCore.Groups.queue_Ring
+public import FictionetInterfaceStreams.Groups.Event
 public import FictionetEngineTcp.Groups.types_SackBlock
+public import FictionetEngineTcp.Groups.types_State
+public import FictionetEngineTcp.Groups.types_Socket
+public import FictionetEngineTcp.Groups.types_CallError
+public import FictionetEngineTcp.Groups.types_IcmpError
+public import FictionetEngineTcp.Groups.rules_Header
+public import FictionetEngineTcp.Groups.rules_Raw
 public import FictionetEngineTcp.Groups.control_Choice
 public import FictionetEngineTcp.Groups.types_Threshold
 public import FictionetEngineTcp.Groups.host_index_Bucket
 public import FictionetEngineTcp.Groups.host_rows_Links
 public import FictionetEngineTcp.Groups.memory_Parts
-public import FictionetEngineTcp.Groups.types_Report
-public import FictionetEngineTcp.Groups.rules_Raw
 public import FictionetEngineTcp.Groups.send_Scoreboard
 public import FictionetEngineTcp.Groups.send_SentRing
 public import FictionetEngineTcp.Groups.send_SendBuffer
@@ -53,8 +58,10 @@ structure TcpConnection (M : Type _) (Clause0_Packet : Type _) (Clause0_Packets
   send_buffer : send.SendBuffer Clause0_Buffer
   window : receive.Window Clause0_Buffer Clause0_Bitmap
   peer : send.Scoreboard Clause0_Bitmap
-  ip : fictionet_core.queue.Ring (types.ToIp Clause0_Packet) Clause0_Ip
-  user : fictionet_core.queue.Ring (types.ToUser Clause0_Buffer) Clause0_User
+  ip : fictionet_core.queue.Ring (send.Owed Clause0_Packet) Clause0_Ip
+  user : fictionet_core.queue.Ring (fictionet_interface_streams.Event Unit
+    types.SocketPair Clause0_Buffer types.Status types.Report types.CallError)
+    Clause0_User
   fx : Array (Option (rules.Effect Clause0_Packet)) 25#usize
   fx_len : Std.Usize
   deferred : Clause0_Deferred

@@ -669,13 +669,11 @@ impl Interface {
         let (IpAddress::Ipv4(s), IpAddress::Ipv4(d)) = (source, destination) else {
             return;
         };
-        let Some((source_port, destination_port, segment)) =
-            crate::segment::decode(s.to_bits(), d.to_bits(), payload)
-        else {
+        let Some(segment) = crate::segment::decode(s.to_bits(), d.to_bits(), payload) else {
             return;
         };
-        let local = IpEndpoint::new(destination, destination_port);
-        let remote = IpEndpoint::new(source, source_port);
+        let local = IpEndpoint::new(destination, segment.destination_port);
+        let remote = IpEndpoint::new(source, segment.source_port);
         let syn = tcp::is_syn(segment.flags);
         let mut found = None;
         for (at, place) in sockets.sockets.iter().enumerate() {
@@ -709,11 +707,7 @@ impl Interface {
             return;
         }
         if let Some(reset) = reset_reply(&segment)
-            && let Some(bytes) = crate::segment::encode(
-                (d.to_bits(), destination_port),
-                (s.to_bits(), source_port),
-                reset,
-            )
+            && let Some(bytes) = crate::segment::encode(d.to_bits(), s.to_bits(), reset)
         {
             self.send(
                 now,

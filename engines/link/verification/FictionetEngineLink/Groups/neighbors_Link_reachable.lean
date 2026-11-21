@@ -4,11 +4,10 @@ public import Aeneas
 public import FictionetEngineLink.Groups.rows_Status
 public import FictionetEngineLink.Groups.rows_Nud
 public import FictionetEngineLink.Groups.table_Timer
-public import FictionetEngineLink.Groups.machine_Ipv6
+public import FictionetEngineLink.Groups.wire_Message
 public import FictionetEngineLink.Groups.table_Key_Insts_CoreCmpPartialEqKey_eq
 public import FictionetEngineLink.Groups.wire_IPV6
 public import FictionetEngineLink.Groups.addresses_Link_remove_address_loop
-public import FictionetEngineLink.Groups.wire_Message
 public import FictionetEngineLink.Groups.neighbors_Link_neighbor
 public import FictionetEngineLink.Groups.rows_Waiting_EMPTY
 public import FictionetEngineLink.Groups.neighbors_Link_arm_idle

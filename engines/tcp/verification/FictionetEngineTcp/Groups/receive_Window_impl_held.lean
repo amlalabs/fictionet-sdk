@@ -4,12 +4,11 @@ public import Aeneas
 public import FictionetCore.Groups.queue_Ring_at
 public import FictionetCore.Groups.queue_Ring_impl_len
 public import FictionetProtoTcp.Groups.tcp_flags_ACK
-public import FictionetEngineTcp.Groups.types_SackBlock
+public import FictionetEngineTcp.Groups.rules_Header
 public import FictionetEngineTcp.Groups.rules_Raw
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.Hold
-public import FictionetEngineTcp.Groups.types_Payload_is_empty
-public import FictionetEngineTcp.Groups.rules_Header
+public import FictionetEngineTcp.Groups.rules_text_of
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -65,30 +64,30 @@ def rules.TcpConnection.replaces_queued_ack
   then
     let len ←
       fictionet_core.queue.Ring.impl.len
-        memoryMemoryInst.coreconvertAsRefSelf_IpSliceOptionToIpInst
-        memoryMemoryInst.coreconvertAsMutSelf_IpSliceOptionToIpInst self.ip
+        memoryMemoryInst.coreconvertAsRefSelf_IpSliceOptionOwedInst
+        memoryMemoryInst.coreconvertAsMutSelf_IpSliceOptionOwedInst self.ip
     if len = 0#usize
     then ok false
     else
       let i1 ← len - 1#usize
       let o ←
         fictionet_core.queue.Ring.get
-          memoryMemoryInst.coreconvertAsRefSelf_IpSliceOptionToIpInst
-          memoryMemoryInst.coreconvertAsMutSelf_IpSliceOptionToIpInst 
+          memoryMemoryInst.coreconvertAsRefSelf_IpSliceOptionOwedInst
+          memoryMemoryInst.coreconvertAsMutSelf_IpSliceOptionOwedInst 
           self.ip i1
       match o with
       | none => ok false
-      | some ti =>
-        match ti with
-        | types.ToIp.Segment q _ _ _ =>
+      | some o1 =>
+        match o1 with
+        | send.Owed.Segment owing =>
           let b ←
-            types.Payload.is_empty
+            rules.text_of
               memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
-              q.payload
-          ok (((((q.flags = fictionet_proto_tcp.tcp.flags.ACK) && b) &&
-            (q.options.sack_len = 0#u8)) && (q.seq = p.seq)) && (q.ack =
-            p.ack))
-        | types.ToIp.NegativeAdvice => ok false
+              owing.text
+          ok (((((owing.header.flags = fictionet_proto_tcp.tcp.flags.ACK) &&
+            (¬ b)) && (owing.header.options.sack_len = 0#u8)) &&
+            (owing.header.seq = p.seq)) && (owing.header.ack = p.ack))
+        | send.Owed.Query _ => ok false
   else ok false
 
 end fictionet_engine_tcp

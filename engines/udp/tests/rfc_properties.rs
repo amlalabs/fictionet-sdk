@@ -105,7 +105,7 @@ fn no_port_unreachable_for_groups_or_where_forbidden() {
 fn a_bad_checksum_is_discarded_silently() {
     for (here, there) in pairs() {
         let mut udp = engine(Host::new(&[here]));
-        let _ = bind(&mut udp, None, 2).expect("a free port");
+        let b = bind(&mut udp, None, 2).expect("a free port");
         let good = build(&there, &here, (1, 2), b"checked");
         for at in [6, 7, 8, 14] {
             let mut bad = good.clone();
@@ -116,7 +116,7 @@ fn a_bad_checksum_is_discarded_silently() {
         to_nobody[9] ^= 0x80;
         arrive(&mut udp, &datagram(there, here, to_nobody));
         assert_eq!(udp.drops(DropReason::BadChecksum), 5);
-        assert!(up_datagram(&mut udp).is_none());
+        assert!(received(&mut udp, &b).is_none());
         assert!(next_out(&mut udp).is_none());
 
         let mut zero = build(&there, &here, (1, 3), b"unchecked");
@@ -154,7 +154,7 @@ fn octets_past_the_length_are_not_data() {
         assert_eq!(udp.drops(DropReason::BadLength), 1);
         arrive(&mut udp, &datagram(there, here, vec![0, 1, 0, 2, 0]));
         assert_eq!(udp.drops(DropReason::Short), 1);
-        assert!(up_datagram(&mut udp).is_none());
+        assert!(received(&mut udp, &b).is_none());
     }
 }
 
@@ -226,7 +226,7 @@ fn a_group_source_is_discarded() {
         (v6([0xff02, 0, 0, 0, 0, 0, 0, 1]), HERE6),
     ] {
         let mut udp = engine(Host::new(&[here]));
-        let _ = bind(&mut udp, None, 2).expect("a free port");
+        let b = bind(&mut udp, None, 2).expect("a free port");
         arrive(
             &mut udp,
             &datagram(source, here, build(&source, &here, (1, 2), b"x")),
@@ -235,7 +235,7 @@ fn a_group_source_is_discarded() {
             &mut udp,
             &datagram(source, here, build(&source, &here, (1, 9), b"x")),
         );
-        assert!(up_datagram(&mut udp).is_none());
+        assert!(received(&mut udp, &b).is_none());
         assert!(next_out(&mut udp).is_none(), "no ICMP error to a group");
         assert_eq!(udp.drops(DropReason::InvalidSource), 2);
     }
@@ -253,7 +253,7 @@ fn a_required_checksum_discards_unchecksummed_ipv4() {
     bytes[6] = 0;
     bytes[7] = 0;
     arrive(&mut udp, &datagram(THERE4, HERE4, bytes));
-    assert!(up_datagram(&mut udp).is_none());
+    assert!(received(&mut udp, &b).is_none());
     assert_eq!(udp.drops(DropReason::NoChecksum), 1);
     arrive(
         &mut udp,
@@ -379,10 +379,11 @@ fn reports_and_sends_take_turns() {
     assert_eq!(udp.drops(DropReason::Full), 0);
 }
 
-/// Deliveries come out in the order IP gave them, datagrams and ICMP
-/// errors alike, and ICMP errors are kept while the data budget is full
-/// (RFC 1122 4.1.3.3: "UDP MUST pass to the application layer all ICMP
-/// error messages that it receives").
+/// ICMP errors go up in the order IP gave them, with no receive request,
+/// and are kept while the data budget is full (RFC 1122 4.1.3.3: "UDP MUST
+/// pass to the application layer all ICMP error messages that it
+/// receives"); the datagrams are held, oldest first, for receive requests
+/// (RFC 768 User Interface: "receive operations on the receive ports").
 #[test]
 fn deliveries_keep_their_order_and_errors_are_not_blocked_by_data() {
     let mut c = config();
@@ -398,18 +399,22 @@ fn deliveries_keep_their_order_and_errors_are_not_blocked_by_data() {
     arrive(&mut udp, &one(2));
     arrive_icmp(&mut udp, error());
     assert_eq!(udp.drops(DropReason::Full), 1, "the third datagram");
-    let mut seen = Vec::new();
+    // The errors go up as they came, with no receive request; the
+    // datagrams wait for receive requests, oldest first.
+    let mut errors = 0;
     while let Some(u) = up(&mut udp) {
-        seen.push(match u {
-            HostUp::<Mem>::Held { held: h, .. } => h.datagram.data.as_ref()[0],
-            HostUp::<Mem>::Icmp { handle, .. } => {
-                assert_eq!(handle, b.handle);
-                b'e'
-            }
-            _ => panic!("only deliveries go up"),
-        });
+        match u {
+            HostUp::<Mem>::Icmp { handle, .. } => assert_eq!(handle, b.handle),
+            _ => panic!("only ICMP errors go up unasked"),
+        }
+        errors += 1;
     }
-    assert_eq!(seen, [0, b'e', 1, b'e']);
+    assert_eq!(errors, 2);
+    let mut seen = Vec::new();
+    while let Some(r) = received(&mut udp, &b) {
+        seen.push(r.data[0]);
+    }
+    assert_eq!(seen, [0, 1]);
 }
 
 /// RFC 1122 4.1.3.5: "its specific-destination address MUST be passed up

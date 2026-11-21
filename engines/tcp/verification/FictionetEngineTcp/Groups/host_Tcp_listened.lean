@@ -9,7 +9,8 @@ public import FictionetCore.Groups.endpoints_Ip
 public import FictionetCore.Groups.endpoints_Suitable
 public import FictionetCore.Groups.endpoints_first_word
 public import FictionetCore.Groups.entropy_ChaCha20_Insts_Fictionet_coreEntropyGenerator_block_loop0_body
-public import FictionetEngineTcp.Groups.host_rows_Socket
+public import FictionetInterfaceStreams.Groups.Command
+public import FictionetEngineTcp.Groups.types_Socket
 public import FictionetEngineTcp.Groups.host_rows_Key
 public import FictionetEngineTcp.Groups.host_rows_Links
 public import FictionetEngineTcp.Groups.Hold
@@ -22,12 +23,11 @@ public import FictionetEngineTcp.Groups.host_Tcp_path
 public import FictionetEngineTcp.Groups.host_Tcp_iss_offset
 public import FictionetEngineTcp.Groups.host_rows_Row_new
 public import FictionetEngineTcp.Groups.empty_places_loop
-public import FictionetEngineTcp.Groups.types_UserCall
+public import FictionetEngineTcp.Groups.types_OpenOptions
 public import FictionetEngineTcp.Groups.TcpConnection_room_above
 public import FictionetEngineTcp.Groups.host_Tcp_listener_for_loop
 public import FictionetEngineTcp.Groups.host_Tcp_quiet
-public import FictionetEngineTcp.Groups.host_Tcp_time_out
-public import FictionetEngineTcp.Groups.host_upper_OpenOptions
+public import FictionetEngineTcp.Groups.host_Tcp_syn_options
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -63,7 +63,7 @@ def host.Tcp.listened
   Clause1_Spare Clause1_Clause0_Packet Clause1_Clause0_Packets
   Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent
   Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred)
-  («local» : host.rows.Socket) (remote : host.rows.Socket) :
+  («local» : types.Socket) (remote : types.Socket) :
   Result Bool
   := do
   let o ←
@@ -151,8 +151,8 @@ def host.Tcp.local_for
   Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent
   Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred)
   (address : Option fictionet_core.addresses.Address) (port : Std.U16)
-  (remote : host.rows.Socket) :
-  Result ((core.result.Result host.rows.Socket host.OpenError) × (host.Tcp P M
+  (remote : types.Socket) :
+  Result ((core.result.Result types.Socket host.OpenError) × (host.Tcp P M
     Clause1_Handle Clause1_Rows Clause1_Buckets Clause1_Spare
     Clause1_Clause0_Packet Clause1_Clause0_Packets Clause1_Clause0_Buffer
     Clause1_Clause0_Bitmap Clause1_Clause0_Sent Clause1_Clause0_Ip
@@ -269,12 +269,12 @@ def host.Tcp.make_active
   Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred)
   (now : fictionet_core.Time)
   (address : Option fictionet_core.addresses.Address) (port : Std.U16)
-  (remote : host.rows.Socket) :
+  (remote : types.Socket) :
   Result ((core.result.Result ((TcpConnection M Clause1_Clause0_Packet
     Clause1_Clause0_Packets Clause1_Clause0_Buffer Clause1_Clause0_Bitmap
     Clause1_Clause0_Sent Clause1_Clause0_Ip Clause1_Clause0_User
-    Clause1_Clause0_Deferred) × host.rows.SocketPair) host.OpenError) ×
-    (host.Tcp P M Clause1_Handle Clause1_Rows Clause1_Buckets Clause1_Spare
+    Clause1_Clause0_Deferred) × types.SocketPair) host.OpenError) × (host.Tcp
+    P M Clause1_Handle Clause1_Rows Clause1_Buckets Clause1_Spare
     Clause1_Clause0_Packet Clause1_Clause0_Packets Clause1_Clause0_Buffer
     Clause1_Clause0_Bitmap Clause1_Clause0_Sent Clause1_Clause0_Ip
     Clause1_Clause0_User Clause1_Clause0_Deferred))
@@ -328,7 +328,7 @@ def host.Tcp.open
   Clause1_Spare Clause1_Clause0_Packet Clause1_Clause0_Packets
   Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent
   Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred)
-  (now : fictionet_core.Time) (endpoint : host.upper.Endpoint)
+  (now : fictionet_core.Time) (endpoint : types.Endpoint)
   (receive : Clause1_Clause0_Buffer) (send : Clause1_Clause0_Buffer) :
   Result ((core.result.Result Clause1_Handle (Clause1_Clause0_Buffer ×
     Clause1_Clause0_Buffer)) × (host.Tcp P M Clause1_Handle Clause1_Rows
@@ -361,19 +361,19 @@ def host.Tcp.open
         ok (core.result.Result.Err (receive, send), self3)
       | some id =>
         let self3 ←
-          host.Tcp.choose fictionet_coreendpointsIpInst MemoryInst self2 id now
-            endpoint.options
+          host.Tcp.syn_options fictionet_coreendpointsIpInst MemoryInst self2
+            id endpoint.options
         let (_, self4) ←
           host.Tcp.above fictionet_coreendpointsIpInst MemoryInst self3 id now
-            (types.UserCall.OpenActive (some pair.local.address) false none
-            receive send)
-        let (_, self5) ←
-          host.Tcp.time_out fictionet_coreendpointsIpInst MemoryInst self4 id
-            now endpoint.options.changes.timeout_ms
-        let self6 ←
-          host.Tcp.syn_options fictionet_coreendpointsIpInst MemoryInst self5
-            id endpoint.options
-        ok (core.result.Result.Ok id, self6)
+            (fictionet_interface_streams.Command.Open
+            {
+              endpoint
+                with
+                address := (some pair.local.address),
+                port := pair.local.port,
+                remote := (some pair.remote)
+            } receive send)
+        ok (core.result.Result.Ok id, self4)
     | core.result.Result.Err error =>
       let self2 ←
         host.Tcp.refuse fictionet_coreendpointsIpInst MemoryInst self1 error

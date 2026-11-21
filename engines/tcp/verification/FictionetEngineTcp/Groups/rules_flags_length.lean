@@ -6,11 +6,11 @@ public import FictionetProtoTcp.Groups.tcp_flags_CWR
 public import FictionetProtoTcp.Groups.tcp_flags_FIN
 public import FictionetProtoTcp.Groups.tcp_flags_RST
 public import FictionetProtoTcp.Groups.tcp_flags_SYN
-public import FictionetEngineTcp.Groups.control_lift_seq
+public import FictionetEngineTcp.Groups.rules_Header
 public import FictionetEngineTcp.Groups.rules_Raw
+public import FictionetEngineTcp.Groups.control_lift_seq
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.rules_has
-public import FictionetEngineTcp.Groups.rules_Header
 public import FictionetEngineTcp.Groups.rules_record_sacks_loop
 public import FictionetEngineTcp.Groups.rules_record_clock
 public import FictionetEngineTcp.Groups.rules_record_ack

@@ -31,6 +31,10 @@ package linkEngineSpec where
 
 @[default_target] lean_lib FictionetEngineLink
 
+-- The translated `addressed` against IEEE 802.3's address recognition in
+-- `rfc/link`.
+@[default_target] lean_lib LinkRecognition
+
 @[default_target] lean_lib TimerCapacity
 
 @[default_target] lean_lib WorkCapacity

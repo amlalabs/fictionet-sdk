@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineTcp.Groups.types_State
-public import FictionetEngineTcp.Groups.host_rows_Socket
+public import FictionetEngineTcp.Groups.host_rows_Listening
 public import FictionetEngineTcp.Groups.host_rows_Key
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

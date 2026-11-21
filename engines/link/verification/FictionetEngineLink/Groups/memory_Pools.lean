@@ -8,7 +8,9 @@ public import FictionetEngineLink.Groups.table_Timer
 public import FictionetEngineLink.Groups.setup_ArpAging
 public import FictionetEngineLink.Groups.machine_Heard
 public import FictionetEngineLink.Groups.machine_Ipv6
+public import FictionetEngineLink.Groups.wire_Message
 public import FictionetEngineLink.Groups.addresses_Link_assign
+public import FictionetEngineLink.Groups.machine_Need_NOTHING
 public import FictionetEngineLink.Groups.machine_Link_draw_reachable
 public import FictionetEngineLink.Groups.setup_Config_mtu
 public import FictionetEngineLink.Groups.table_Table_new_loop0
@@ -65,94 +67,99 @@ def machine.Link.new
       memoryMemoryInst.coreconvertAsRefSelf_DownSliceOptionFrameInst.as_ref
         pools.down
     let down_size := Slice.len s
-    let i ←
+    let s1 ←
+      memoryMemoryInst.coreconvertAsRefSelf_UpSliceOptionToIpInst.as_ref
+        pools.up
+    let up_size := Slice.len s1
+    let queue ←
       lift (core.convert.num.FromUsizeU16.from config.queue_packets_max)
-    if down_size <= i
+    if down_size <= queue
     then ok none
     else
-      let s1 ←
-        memoryMemoryInst.coreconvertAsRefSelf_UpSliceOptionToIpInst.as_ref
-          pools.up
-      let i1 := Slice.len s1
-      if i1 < 4#usize
+      if up_size < 4#usize
       then ok none
       else
-        let random ← fictionet_core.entropy.StreamChaCha20.new config.seed
-        let (i2, random1) ←
-          fictionet_core.entropy.Stream.random_u64
-            fictionet_core.entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator
-            random
-        let (i3, random2) ←
-          fictionet_core.entropy.Stream.random_u64
-            fictionet_core.entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator
-            random1
-        let (i4, random3) ←
-          fictionet_core.entropy.Stream.random_u64
-            fictionet_core.entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator
-            random2
-        let (i5, random4) ←
-          fictionet_core.entropy.Stream.random_u64
-            fictionet_core.entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator
-            random3
-        let o ←
-          table.Table.new
-            memoryMemoryInst.coreconvertAsRefSelf_RowsSliceSlotRowInst
-            memoryMemoryInst.coreconvertAsMutSelf_RowsSliceSlotRowInst
-            memoryMemoryInst.coreconvertAsRefSelf_BucketsSliceOptionIdInst
-            memoryMemoryInst.coreconvertAsMutSelf_BucketsSliceOptionIdInst
-            memoryMemoryInst.coreconvertAsRefSelf_TimersSliceOptionTimerInst
-            memoryMemoryInst.coreconvertAsMutSelf_TimersSliceOptionTimerInst
-            pools.rows pools.buckets pools.timers
-            (Array.make 4#usize [ i2, i3, i4, i5 ])
-        match o with
-        | none => ok none
-        | some store =>
-          let i6 ← setup.Config.mtu config
-          let (i7, link) ←
-            machine.Link.draw_reachable memoryMemoryInst
-              {
-                config,
-                now := 0#u64,
-                table := store,
-                packets := pools.packets,
-                random := random4,
-                ipv4 := none,
-                ipv6 := machine.Ipv6.Enabled,
-                down_places := pools.down,
-                down := memory.Ring.EMPTY,
-                up_places := pools.up,
-                up := memory.Ring.EMPTY,
-                addresses := none,
-                address_count := 0#u16,
-                formed := 0#u16,
-                routers := none,
-                router_count := 0#u16,
-                prefixes := none,
-                prefix_count := 0#u16,
-                mtu := i6,
-                hop_limit := config.hop_limit,
-                base_reachable_ms := 30000#u64,
-                reachable_ms := 30000#u64,
-                redraw_at := 7200000#u64,
-                retrans_ms := 1000#u64,
-                solicitations := 0#u8,
-                solicit_at := none,
-                heard := machine.Heard.Nothing,
-                managed := false,
-                other := false
-              } 30000#u64
-          let (i8, s2) ←
-            fictionet_core.entropy.Stream.random_below
+        if up_size < queue
+        then ok none
+        else
+          let random ← fictionet_core.entropy.StreamChaCha20.new config.seed
+          let (i, random1) ←
+            fictionet_core.entropy.Stream.random_u64
               fictionet_core.entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator
-              link.random 1001#u64
-          let link1 ←
-            addresses.Link.start_link_local memoryMemoryInst
-              {
-                link
-                  with
-                  random := s2, reachable_ms := i7, solicit_at := (some i8)
-              }
-          ok (some link1)
+              random
+          let (i1, random2) ←
+            fictionet_core.entropy.Stream.random_u64
+              fictionet_core.entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator
+              random1
+          let (i2, random3) ←
+            fictionet_core.entropy.Stream.random_u64
+              fictionet_core.entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator
+              random2
+          let (i3, random4) ←
+            fictionet_core.entropy.Stream.random_u64
+              fictionet_core.entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator
+              random3
+          let o ←
+            table.Table.new
+              memoryMemoryInst.coreconvertAsRefSelf_RowsSliceSlotRowInst
+              memoryMemoryInst.coreconvertAsMutSelf_RowsSliceSlotRowInst
+              memoryMemoryInst.coreconvertAsRefSelf_BucketsSliceOptionIdInst
+              memoryMemoryInst.coreconvertAsMutSelf_BucketsSliceOptionIdInst
+              memoryMemoryInst.coreconvertAsRefSelf_TimersSliceOptionTimerInst
+              memoryMemoryInst.coreconvertAsMutSelf_TimersSliceOptionTimerInst
+              pools.rows pools.buckets pools.timers
+              (Array.make 4#usize [ i, i1, i2, i3 ])
+          match o with
+          | none => ok none
+          | some store =>
+            let i4 ← setup.Config.mtu config
+            let (i5, link) ←
+              machine.Link.draw_reachable memoryMemoryInst
+                {
+                  config,
+                  now := 0#u64,
+                  table := store,
+                  packets := pools.packets,
+                  random := random4,
+                  ipv4 := none,
+                  ipv6 := machine.Ipv6.Enabled,
+                  down_places := pools.down,
+                  down := memory.Ring.EMPTY,
+                  up_places := pools.up,
+                  up := memory.Ring.EMPTY,
+                  addresses := none,
+                  address_count := 0#u16,
+                  formed := 0#u16,
+                  routers := none,
+                  router_count := 0#u16,
+                  prefixes := none,
+                  prefix_count := 0#u16,
+                  mtu := i4,
+                  hop_limit := config.hop_limit,
+                  base_reachable_ms := 30000#u64,
+                  reachable_ms := 30000#u64,
+                  redraw_at := 7200000#u64,
+                  retrans_ms := 1000#u64,
+                  solicitations := 0#u8,
+                  solicit_at := none,
+                  heard := machine.Heard.Nothing,
+                  managed := false,
+                  other := false,
+                  stall := machine.Need.NOTHING,
+                  advert := none
+                } 30000#u64
+            let (i6, s2) ←
+              fictionet_core.entropy.Stream.random_below
+                fictionet_core.entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator
+                link.random 1001#u64
+            let link1 ←
+              addresses.Link.start_link_local memoryMemoryInst
+                {
+                  link
+                    with
+                    random := s2, reachable_ms := i5, solicit_at := (some i6)
+                }
+            ok (some link1)
   else ok none
 
 end fictionet_engine_link

@@ -2,12 +2,16 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.queue_Ring
-public import FictionetCore.Groups.queue_Ring_at
+public import FictionetInterfaceStreams.Groups.Event
 public import FictionetEngineTcp.Groups.types_SackBlock
+public import FictionetEngineTcp.Groups.types_State
+public import FictionetEngineTcp.Groups.types_Socket
+public import FictionetEngineTcp.Groups.types_CallError
+public import FictionetEngineTcp.Groups.types_IcmpError
+public import FictionetEngineTcp.Groups.rules_Header
+public import FictionetEngineTcp.Groups.rules_Raw
 public import FictionetEngineTcp.Groups.control_Choice
 public import FictionetEngineTcp.Groups.types_Threshold
-public import FictionetEngineTcp.Groups.types_Report
-public import FictionetEngineTcp.Groups.rules_Raw
 public import FictionetEngineTcp.Groups.send_Scoreboard
 public import FictionetEngineTcp.Groups.send_SentRing
 public import FictionetEngineTcp.Groups.send_SendBuffer
@@ -15,6 +19,7 @@ public import FictionetEngineTcp.Groups.rules_Effect
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.rules_Before
+public import FictionetEngineTcp.Groups.rules_TcpConnection_queue_advice
 public import FictionetEngineTcp.Groups.rules_has
 public import FictionetEngineTcp.Groups.rules_LONG
 @[expose] public section
@@ -47,10 +52,11 @@ def rules.TcpConnection.finish_effects_loop0
   (sr : send.SentRing Clause0_Sent) (sb : send.SendBuffer Clause0_Buffer)
   (w : receive.Window Clause0_Buffer Clause0_Bitmap)
   (s : send.Scoreboard Clause0_Bitmap)
-  (r : fictionet_core.queue.Ring (types.ToIp Clause0_Packet) Clause0_Ip)
-  (r1 : fictionet_core.queue.Ring (types.ToUser Clause0_Buffer) Clause0_User)
-  (a : Array (Option (rules.Effect Clause0_Packet)) 25#usize) (i1 : Std.Usize)
-  (t1 : Clause0_Deferred) (i2 : Std.Usize) (i3 : Std.Usize)
+  (r : fictionet_core.queue.Ring (send.Owed Clause0_Packet) Clause0_Ip)
+  (r1 : fictionet_core.queue.Ring (fictionet_interface_streams.Event Unit
+  types.SocketPair Clause0_Buffer types.Status types.Report types.CallError)
+  Clause0_User) (a : Array (Option (rules.Effect Clause0_Packet)) 25#usize)
+  (i1 : Std.Usize) (t1 : Clause0_Deferred) (i2 : Std.Usize) (i3 : Std.Usize)
   (o : Option (types.Segment Clause0_Packet)) (h : Hold)
   (o1 : Option control.Saved) (o2 : Option Std.U64) (t2 : Clause0_Packets)
   (c : control.Choice) (i4 : Std.Usize) (i5 : Std.Usize) (b : Bool)
@@ -111,13 +117,14 @@ def rules.TcpConnection.finish_effects_loop1
   Result (control.Tcb × Std.U64 × (send.SentRing Clause0_Sent) ×
     (send.SendBuffer Clause0_Buffer) × (receive.Window Clause0_Buffer
     Clause0_Bitmap) × (send.Scoreboard Clause0_Bitmap) ×
-    (fictionet_core.queue.Ring (types.ToIp Clause0_Packet) Clause0_Ip) ×
-    (fictionet_core.queue.Ring (types.ToUser Clause0_Buffer) Clause0_User) ×
-    (Array (Option (rules.Effect Clause0_Packet)) 25#usize) × Std.Usize ×
-    Clause0_Deferred × Std.Usize × Std.Usize × (Option (types.Segment
-    Clause0_Packet)) × Hold × (Option control.Saved) × (Option Std.U64) ×
-    Clause0_Packets × control.Choice × Std.Usize × Std.Usize × Bool ×
-    (Option Std.U64) × Bool × Bool × Bool)
+    (fictionet_core.queue.Ring (send.Owed Clause0_Packet) Clause0_Ip) ×
+    (fictionet_core.queue.Ring (fictionet_interface_streams.Event Unit
+    types.SocketPair Clause0_Buffer types.Status types.Report types.CallError)
+    Clause0_User) × (Array (Option (rules.Effect Clause0_Packet)) 25#usize) ×
+    Std.Usize × Clause0_Deferred × Std.Usize × Std.Usize × (Option
+    (types.Segment Clause0_Packet)) × Hold × (Option control.Saved) ×
+    (Option Std.U64) × Clause0_Packets × control.Choice × Std.Usize ×
+    Std.Usize × Bool × (Option Std.U64) × Bool × Bool × Bool)
   := do
   if k < self.releasing
   then
@@ -168,13 +175,14 @@ def rules.TcpConnection.finish_effects_loop2
   Result (control.Tcb × Std.U64 × (send.SentRing Clause0_Sent) ×
     (send.SendBuffer Clause0_Buffer) × (receive.Window Clause0_Buffer
     Clause0_Bitmap) × (send.Scoreboard Clause0_Bitmap) ×
-    (fictionet_core.queue.Ring (types.ToIp Clause0_Packet) Clause0_Ip) ×
-    (fictionet_core.queue.Ring (types.ToUser Clause0_Buffer) Clause0_User) ×
-    (Array (Option (rules.Effect Clause0_Packet)) 25#usize) × Clause0_Deferred
-    × Std.Usize × Std.Usize × (Option (types.Segment Clause0_Packet)) ×
-    Hold × (Option control.Saved) × (Option Std.U64) × Clause0_Packets ×
-    control.Choice × Std.Usize × Std.Usize × Bool × (Option Std.U64) ×
-    Bool × Bool × Bool)
+    (fictionet_core.queue.Ring (send.Owed Clause0_Packet) Clause0_Ip) ×
+    (fictionet_core.queue.Ring (fictionet_interface_streams.Event Unit
+    types.SocketPair Clause0_Buffer types.Status types.Report types.CallError)
+    Clause0_User) × (Array (Option (rules.Effect Clause0_Packet)) 25#usize) ×
+    Clause0_Deferred × Std.Usize × Std.Usize × (Option (types.Segment
+    Clause0_Packet)) × Hold × (Option control.Saved) × (Option Std.U64) ×
+    Clause0_Packets × control.Choice × Std.Usize × Std.Usize × Bool ×
+    (Option Std.U64) × Bool × Bool × Bool)
   := do
   if j < self.fx_len
   then
@@ -203,13 +211,11 @@ def rules.TcpConnection.finish_effects_loop2
             ok (self2, acked || b1)
         | rules.Effect.NegativeAdvice =>
           do
-          let (_, r) ←
-            fictionet_core.queue.Ring.push
-              memoryMemoryInst.coreconvertAsRefSelf_IpSliceOptionToIpInst
-              memoryMemoryInst.coreconvertAsMutSelf_IpSliceOptionToIpInst
-              self.ip types.ToIp.NegativeAdvice
           let a := index_mut_back o1
-          ok ({ self with ip := r, fx := a, logged := true }, acked)
+          let self2 ←
+            rules.TcpConnection.queue_advice memoryMemoryInst
+              { self with fx := a, logged := true }
+          ok (self2, acked)
     let j1 ← j + 1#usize
     rules.TcpConnection.finish_effects_loop2 memoryMemoryInst self1 before
       piggyback acked1 j1
