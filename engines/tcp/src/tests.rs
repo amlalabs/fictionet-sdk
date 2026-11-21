@@ -2283,3 +2283,41 @@ fn text_held_for_the_timestamp_clock_wakes_at_the_next_tick() {
     let sent = run.a.outputs();
     assert_eq!(sent.iter().map(|s| s.payload.len()).sum::<usize>(), 100);
 }
+
+/// RFC 6298 section 5 (`TcpProtoSpec.RetransmitTimingOk`): "a segment is
+/// never retransmitted too early, i.e., less than one RTO after the
+/// previous transmission of that segment", the RTO in force then. A later
+/// sample that lowers the RTO does not bring the timer of text already
+/// sent forward.
+#[test]
+fn a_lower_rto_does_not_bring_the_timer_before_the_old_one() {
+    let mut run = Run::<160>::new(plain(), plain(), CLEAN, 7);
+    run.open();
+    assert!(run.until(10, 10, established));
+    let a = &mut run.a.tcp;
+    let config = a.tcb.rtt_config;
+    let fresh = control_estimator(&config);
+    let backed = core::mem::replace(&mut a.tcb.rtt, fresh);
+    a.tcb.rtt = fictionet_core::rtt::Tcp::expire(&config, backed, false);
+    let high = a.tcb.rto();
+    let mss = a.tcb.congestion.mss as usize;
+    run.a.to_write = data(&mut Rng(3), 2 * mss);
+    let now = run.now;
+    run.a.write_some(now, 2 * mss);
+    assert_eq!(run.a.outputs().len(), 2);
+    let a = &mut run.a.tcp;
+    let una = a.tcb.snd_una;
+    a.tcb.rtt = control_estimator(&config);
+    assert!(a.tcb.rto() < high);
+    let ack = ack_to_a(&run, una + mss as u64);
+    step_below(&mut run.a.tcp, now + 10, vec![arrival(ack, false)]);
+    let due = run.a.tcp.tcb.deadline(control::RETRANSMIT).expect("timer");
+    assert!(
+        due >= now + high,
+        "resend due at {due}, sent at {now} with RTO {high}"
+    );
+}
+
+fn control_estimator(config: &fictionet_core::rtt::TcpConfig) -> fictionet_core::rtt::Tcp {
+    fictionet_core::rtt::Tcp::new(config)
+}

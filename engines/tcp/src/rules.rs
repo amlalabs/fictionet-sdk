@@ -612,6 +612,7 @@ impl<
             syn: true,
             first_sent_at: now,
             sent_at: now,
+            rto: self.tcb.rto(),
             ..Sent::EMPTY
         };
         self.sent.clear();
@@ -1907,6 +1908,7 @@ impl<
             fin: true,
             first_sent_at: now,
             sent_at: now,
+            rto: self.tcb.rto(),
             ..Sent::EMPTY
         };
         let t = &mut self.tcb;
@@ -1943,6 +1945,7 @@ impl<
             psh: count == self.unsent,
             first_sent_at: now,
             sent_at: now,
+            rto: self.tcb.rto(),
             ..Sent::EMPTY
         };
         let t = &mut self.tcb;
@@ -2015,6 +2018,7 @@ impl<
         }
         resent.transmissions = s.transmissions + 1;
         resent.sent_at = now;
+        resent.rto = self.tcb.rto();
         let _ = self.sent.push_front(resent);
         let part_end = part.end();
         self.tcb.timing = match self.tcb.timing {
@@ -2062,6 +2066,7 @@ impl<
             psh: self.unsent <= 1,
             first_sent_at: now,
             sent_at: now,
+            rto: self.tcb.rto(),
             probe: true,
             ..Sent::EMPTY
         };
@@ -3512,7 +3517,7 @@ impl<
             }
         };
         let floor = match self.sent.front() {
-            Some(s) => later(s.sent_at, rto),
+            Some(s) => later(s.sent_at, max64(s.rto, rto)),
             None => later(now, rto),
         };
         max64(floor, recommended)
