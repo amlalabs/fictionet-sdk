@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.endpoints_Ip
 public import FictionetCore.Groups.endpoints_first_word
 public import FictionetCore.Groups.entropy_ChaCha20_Insts_Fictionet_coreEntropyGenerator_block_loop0_body
-public import FictionetEngineTcp.Groups.host_rows_Socket
+public import FictionetEngineTcp.Groups.types_Socket
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.host_rows_Line
 @[expose] public section
@@ -42,7 +42,7 @@ def host.Tcp.iss_offset
   Clause1_Spare Clause1_Clause0_Packet Clause1_Clause0_Packets
   Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent
   Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred)
-  (pair : host.rows.SocketPair) :
+  (pair : types.SocketPair) :
   Result Std.U32
   := do
   fictionet_core.endpoints.isn_hash

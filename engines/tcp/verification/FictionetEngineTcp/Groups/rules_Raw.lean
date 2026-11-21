@@ -2,11 +2,16 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.pool_Packet
+public import FictionetInterfaceStreams.Groups.Event
 public import FictionetEngineTcp.Groups.types_Payload
 public import FictionetEngineTcp.Groups.types_Timestamps
 public import FictionetEngineTcp.Groups.types_SackBlock
-public import FictionetEngineTcp.Groups.types_Report
+public import FictionetEngineTcp.Groups.types_State
+public import FictionetEngineTcp.Groups.types_Socket
+public import FictionetEngineTcp.Groups.types_CallError
+public import FictionetEngineTcp.Groups.types_IcmpError
 public import FictionetEngineTcp.Groups.send_Sent
+public import FictionetEngineTcp.Groups.rules_Header
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -58,17 +63,36 @@ structure memory.Memory (Self : Type _) (Self_Packet : Type _) (Self_Packets :
     send.Sent)
   coreconvertAsMutSelf_SentSliceSentInst : core.convert.AsMut Self_Sent (Slice
     send.Sent)
-  coreconvertAsRefSelf_IpSliceOptionToIpInst : core.convert.AsRef Self_Ip
-    (Slice (Option (types.ToIp Self_Packet)))
-  coreconvertAsMutSelf_IpSliceOptionToIpInst : core.convert.AsMut Self_Ip
-    (Slice (Option (types.ToIp Self_Packet)))
-  coreconvertAsRefSelf_UserSliceOptionToUserInst : core.convert.AsRef Self_User
-    (Slice (Option (types.ToUser Self_Buffer)))
-  coreconvertAsMutSelf_UserSliceOptionToUserInst : core.convert.AsMut Self_User
-    (Slice (Option (types.ToUser Self_Buffer)))
+  coreconvertAsRefSelf_IpSliceOptionOwedInst : core.convert.AsRef Self_Ip
+    (Slice (Option (send.Owed Self_Packet)))
+  coreconvertAsMutSelf_IpSliceOptionOwedInst : core.convert.AsMut Self_Ip
+    (Slice (Option (send.Owed Self_Packet)))
+  coreconvertAsRefSelf_UserSliceOptionEventTupleSocketPairSelf_BufferStatusReportCallErrorInst
+    : core.convert.AsRef Self_User (Slice (Option
+    (fictionet_interface_streams.Event Unit types.SocketPair Self_Buffer
+    types.Status types.Report types.CallError)))
+  coreconvertAsMutSelf_UserSliceOptionEventTupleSocketPairSelf_BufferStatusReportCallErrorInst
+    : core.convert.AsMut Self_User (Slice (Option
+    (fictionet_interface_streams.Event Unit types.SocketPair Self_Buffer
+    types.Status types.Report types.CallError)))
   coreconvertAsRefSelf_DeferredSliceOptionRawInst : core.convert.AsRef
     Self_Deferred (Slice (Option (rules.Raw Self_Packet)))
   coreconvertAsMutSelf_DeferredSliceOptionRawInst : core.convert.AsMut
     Self_Deferred (Slice (Option (rules.Raw Self_Packet)))
+
+/-- [fictionet_engine_tcp::codec::{fictionet_engine_tcp::codec::Codec<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::new]:
+    Source: 'engines/tcp/src/codec.rs'
+    Visibility: public -/
+def codec.Codec.new
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
+  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
+  Clause0_Deferred) (packets : Clause0_Packets) :
+  Result (codec.Codec M Clause0_Packet Clause0_Packets Clause0_Buffer
+    Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
+  := do
+  ok { packets, up := none, down := none }
 
 end fictionet_engine_tcp

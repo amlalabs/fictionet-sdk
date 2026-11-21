@@ -5,7 +5,7 @@ public import FictionetCore.Groups.Room
 public import FictionetCore.Groups.stack_Down
 public import FictionetInterfacePackets.Groups.FromIp
 public import FictionetEngineLink.Groups.table_Timer
-public import FictionetEngineLink.Groups.machine_Ipv6
+public import FictionetEngineLink.Groups.wire_Message
 public import FictionetEngineLink.Groups.machine_Link_request_room
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

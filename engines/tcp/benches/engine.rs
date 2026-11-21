@@ -22,27 +22,49 @@
 //! system calls, so no counter runs in the pair divan times. The replay
 //! runs only under `cargo bench`.
 
+use fictionet_engine_tcp::send::Owed;
 use std::collections::VecDeque;
 use std::rc::Rc;
 use std::sync::Mutex;
 
 use divan::Bencher;
 use fictionet_bench_support::{Bench, Counter};
+use fictionet_core::Address;
 use fictionet_core::byte_stream::octets::Octets;
 use fictionet_core::{Down, SM, Source, Time, Up};
 use fictionet_engine_tcp::{
-    Arrival, Config, FromIp, Memory, Parts, Payload, RecvMore, Segment, State, TcpConnection, ToIp,
-    ToUser, UserCall,
+    Arrival, Call, Command, Config, Endpoint, Event, Incoming, IpRequest, IpUp, Memory,
+    OpenOptions, PROTOCOL, Parts, Segment, SendParams, Socket, State, TcpConnection, Upward,
+};
+use fictionet_interface_datagrams as datagrams;
+
+/// A's address and port, and B's.
+const A: Socket = Socket {
+    address: Address::V4(0x0a00_0001),
+    port: 49152,
+};
+const B: Socket = Socket {
+    address: Address::V4(0x0a00_0002),
+    port: 80,
 };
 
-/// A segment as IP hands it up, to this host's address, with no IP options.
-fn received(arrival: Arrival<Buf>) -> FromIp<Buf> {
-    FromIp::Segment {
-        arrival,
-        more: RecvMore {
-            local_address: fictionet_core::Address::V4(0x0a00_0001),
-            ip_options: Payload::empty(),
+/// A segment as IP hands it up, from `source` to `destination`.
+fn received(source: Address, destination: Address, arrival: Arrival<Mem>) -> IpUp<Mem> {
+    IpUp::<Mem>::Upward(Upward::Transport {
+        protocol: PROTOCOL,
+        d: Incoming::<Mem> {
+            source,
+            destination,
+            arrival,
         },
+    })
+}
+
+/// The arrival a segment IP hands up carries, if the item is one.
+fn arrival_mut(item: &mut IpUp<Mem>) -> Option<&mut Arrival<Mem>> {
+    match item {
+        datagrams::Up::Upward(Upward::Transport { d, .. }) => Some(&mut d.arrival),
+        _ => None,
     }
 }
 
@@ -51,10 +73,10 @@ fn main() {
         "bytes: engine {}, segment {}, arrival {}, below {}, ip output {}, notice {}",
         size_of::<Engine>(),
         size_of::<Segment<Buf>>(),
-        size_of::<Arrival<Buf>>(),
-        size_of::<FromIp<Buf>>(),
-        size_of::<ToIp<Buf>>(),
-        size_of::<ToUser<Bytes>>(),
+        size_of::<Arrival<Mem>>(),
+        size_of::<IpUp<Mem>>(),
+        size_of::<IpRequest<Mem>>(),
+        size_of::<Event<Mem>>(),
     );
     fictionet_bench_support::main();
     let rows = ENGINE_ROWS
@@ -136,8 +158,8 @@ impl Memory for Mem {
     type Buffer = Bytes;
     type Bitmap = Words;
     type Sent = [fictionet_engine_tcp::send::Sent; 256];
-    type Ip = [Option<ToIp<Buf>>; 128];
-    type User = [Option<ToUser<Bytes>>; 64];
+    type Ip = [Option<Owed<Self::Packet>>; 128];
+    type User = [Option<Event<Mem>>; 64];
     type Deferred = [Option<fictionet_engine_tcp::rules::Raw<Buf>>; 128];
 }
 
@@ -244,9 +266,9 @@ struct Pair {
     a: Box<Engine>,
     b: Box<Engine>,
     now: u64,
-    ab: Feed<Up<FromIp<Buf>>>,
-    ba: Feed<Up<FromIp<Buf>>>,
-    commands: Feed<Down<UserCall<Buf, Bytes>>>,
+    ab: Feed<Up<IpUp<Mem>>>,
+    ba: Feed<Up<IpUp<Mem>>>,
+    commands: Feed<Down<Command<Mem>>>,
     delivered: u64,
     meter: Meter,
 }
@@ -265,15 +287,25 @@ impl Pair {
             delivered: 0,
             meter,
         };
-        pair.command_b(UserCall::OpenPassive {
-            local_address: None,
+        pair.command_b(Command::<Mem>::Listen {
+            endpoint: Endpoint {
+                address: None,
+                port: B.port,
+                remote: None,
+                route: None,
+                options: OpenOptions::kept(),
+            },
             receive: buffer(),
             send: buffer(),
         });
-        pair.command_a(UserCall::OpenActive {
-            local_address: Some(fictionet_core::Address::V4(0x0a00_0001)),
-            remote_broadcast: false,
-            route: None,
+        pair.command_a(Command::<Mem>::Open {
+            endpoint: Endpoint {
+                address: Some(A.address),
+                port: A.port,
+                remote: Some(B),
+                route: None,
+                options: OpenOptions::kept(),
+            },
             receive: buffer(),
             send: buffer(),
         });
@@ -285,41 +317,45 @@ impl Pair {
         pair
     }
 
-    fn command_a(&mut self, command: UserCall<Buf, Bytes>) {
+    fn command_a(&mut self, command: Command<Mem>) {
         self.commands.0.push_back(Down(command));
         let (a, now, commands) = (&mut *self.a, Time(self.now), &mut self.commands);
         self.meter
-            .engine(|| SM::<Down<UserCall<Buf, Bytes>>>::step(a, now, commands));
+            .engine(|| SM::<Down<Command<Mem>>>::step(a, now, commands));
         assert!(self.commands.0.is_empty(), "A took the command");
     }
 
-    fn command_b(&mut self, command: UserCall<Buf, Bytes>) {
+    fn command_b(&mut self, command: Command<Mem>) {
         self.commands.0.push_back(Down(command));
         let (b, now, commands) = (&mut *self.b, Time(self.now), &mut self.commands);
         self.meter
-            .engine(|| SM::<Down<UserCall<Buf, Bytes>>>::step(b, now, commands));
+            .engine(|| SM::<Down<Command<Mem>>>::step(b, now, commands));
         assert!(self.commands.0.is_empty(), "B took the command");
     }
 
     fn write_a(&mut self, data: Octets<Buf>) {
-        self.command_a(UserCall::Send {
-            data,
-            urgent: false,
-            push: true,
+        self.command_a(Command::<Mem>::Stream {
+            slot: (),
+            call: Call::<Mem>::Send {
+                data,
+                params: SendParams::flags(false, true),
+            },
         });
     }
 
     /// Moves every segment one way: from `from`'s IP queue to the back of
     /// `to`. Gives how many it moved.
-    fn carry(meter: &mut Meter, from: &mut Engine, to: &mut Feed<Up<FromIp<Buf>>>) -> usize {
+    fn carry(meter: &mut Meter, from: &mut Engine, to: &mut Feed<Up<IpUp<Mem>>>) -> usize {
         let mut moved = 0;
-        while let Some(Down(output)) = meter.engine(|| Source::<Down<ToIp<Buf>>>::next(&mut *from))
+        while let Some(Down(output)) =
+            meter.engine(|| Source::<Down<IpRequest<Mem>>>::next(&mut *from))
         {
-            if let ToIp::Segment {
-                segment: packet, ..
-            } = output
-            {
-                to.0.push_back(Up(received(arrival(packet))));
+            if let datagrams::Request::Send(send) = output {
+                to.0.push_back(Up(received(
+                    send.source,
+                    send.destination,
+                    arrival(send.payload),
+                )));
                 moved += 1;
             }
         }
@@ -327,10 +363,10 @@ impl Pair {
     }
 
     /// Marks a batch: every arrival but the last says more follow.
-    fn batch(to: &mut Feed<Up<FromIp<Buf>>>) {
+    fn batch(to: &mut Feed<Up<IpUp<Mem>>>) {
         let count = to.0.len();
         for (i, item) in to.0.iter_mut().enumerate() {
-            let Up(FromIp::Segment { arrival: a, .. }) = item else {
+            let Some(a) = arrival_mut(&mut item.0) else {
                 continue;
             };
             a.more = i + 1 < count;
@@ -344,14 +380,17 @@ impl Pair {
         let ready = meter.engine(|| engine.ready());
         let mut consumed = 0;
         if ready > 0 {
-            let mut feed = Feed(VecDeque::from([Down(UserCall::Receive(ready))]));
-            meter.engine(|| SM::<Down<UserCall<Buf, Bytes>>>::step(&mut *engine, now, &mut feed));
+            let mut feed = Feed(VecDeque::from([Down(Command::<Mem>::Stream {
+                slot: (),
+                call: Call::<Mem>::Receive { count: ready },
+            })]));
+            meter.engine(|| SM::<Down<Command<Mem>>>::step(&mut *engine, now, &mut feed));
             if feed.0.is_empty() {
                 consumed = ready;
             }
         }
         while meter
-            .engine(|| Source::<Up<ToUser<Bytes>>>::next(&mut *engine))
+            .engine(|| Source::<Up<Event<Mem>>>::next(&mut *engine))
             .is_some()
         {}
         consumed
@@ -389,14 +428,14 @@ impl Pair {
         meter: &mut Meter,
         engine: &mut Engine,
         now: Time,
-        feed: &mut Feed<Up<FromIp<Buf>>>,
-        out: &mut Feed<Up<FromIp<Buf>>>,
+        feed: &mut Feed<Up<IpUp<Mem>>>,
+        out: &mut Feed<Up<IpUp<Mem>>>,
     ) -> u64 {
         Self::batch(feed);
         let mut delivered = 0;
         loop {
             let left = feed.0.len();
-            meter.engine(|| SM::<Up<FromIp<Buf>>>::step(&mut *engine, now, &mut *feed));
+            meter.engine(|| SM::<Up<IpUp<Mem>>>::step(&mut *engine, now, &mut *feed));
             delivered += Self::drain_notices(meter, engine, now);
             Self::carry(meter, engine, out);
             if feed.0.is_empty() {
@@ -439,8 +478,8 @@ impl Pair {
     }
 }
 
-fn arrival(segment: Segment<Buf>) -> Arrival<Buf> {
-    Arrival {
+fn arrival(segment: Segment<Buf>) -> Arrival<Mem> {
+    Arrival::<Mem> {
         segment,
         broadcast_destination: false,
         source_valid: true,
@@ -451,10 +490,16 @@ fn arrival(segment: Segment<Buf>) -> Arrival<Buf> {
 }
 
 /// How many segments in `feed` carry text.
-fn text_segments(feed: &Feed<Up<FromIp<Buf>>>) -> usize {
+fn text_segments(feed: &Feed<Up<IpUp<Mem>>>) -> usize {
     feed.0
         .iter()
-        .filter(|item| matches!(item, Up(FromIp::Segment { arrival: a, .. }) if !a.segment.payload.is_empty()))
+        .filter(|item| {
+            matches!(
+                &item.0,
+                datagrams::Up::Upward(Upward::Transport { d, .. })
+                    if !d.arrival.segment.payload.is_empty()
+            )
+        })
         .count()
 }
 
@@ -616,9 +661,10 @@ fn held_runs(bencher: Bencher) {
         let mut sent = 0;
         let (mut odd, mut even) = (Vec::new(), Vec::new());
         for item in pair.ab.0.drain(..) {
-            let Up(FromIp::Segment { arrival: a, .. }) = &item else {
+            let datagrams::Up::Upward(Upward::Transport { d, .. }) = &item.0 else {
                 continue;
             };
+            let a = &d.arrival;
             if a.segment.payload.is_empty() {
                 even.push(item);
                 continue;

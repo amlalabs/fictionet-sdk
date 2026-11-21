@@ -8,7 +8,7 @@
 
 mod support;
 
-use fictionet_engine_tcp::{Options, State, UserCall, flags};
+use fictionet_engine_tcp::{Options, State, flags};
 use support::*;
 
 /// RFC 6298 section 3: "RTT samples MUST NOT be made using segments
@@ -18,11 +18,7 @@ use support::*;
 #[test]
 fn karn_keeps_backoff_until_an_unambiguous_sample() {
     let mut c = active(plain(), 1000, 5000, Options::absent());
-    assert!(c.host.command(UserCall::Send {
-        data: octets(b"lost"),
-        urgent: false,
-        push: true,
-    }));
+    assert!(c.host.command(send(octets(b"lost"), false, true)));
     let initial = c.host.sent();
     assert!(
         initial
@@ -48,11 +44,7 @@ fn karn_keeps_backoff_until_an_unambiguous_sample() {
         backed_off,
         "ambiguous ACK cannot collapse backoff"
     );
-    assert!(c.host.command(UserCall::Send {
-        data: octets(b"fresh"),
-        urgent: false,
-        push: true,
-    }));
+    assert!(c.host.command(send(octets(b"fresh"), false, true)));
     assert!(
         c.host
             .sent()
@@ -92,11 +84,7 @@ fn syn_timeout_reinitializes_data_rto_to_three_seconds() {
     assert!(h.arrive(segment(5000, 1001, flags::SYN | flags::ACK, 65535, &[])));
     assert_eq!(h.tcp.state(), State::Established);
     h.sent();
-    assert!(h.command(UserCall::Send {
-        data: octets(b"data"),
-        urgent: false,
-        push: true,
-    }));
+    assert!(h.command(send(octets(b"data"), false, true)));
     let out = h.sent();
     assert!(out.iter().any(|p| p.seq == 1001 && !p.payload.is_empty()));
     assert!(

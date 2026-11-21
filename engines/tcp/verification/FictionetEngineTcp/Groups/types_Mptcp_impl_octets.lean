@@ -2,9 +2,6 @@
 module
 public import Aeneas
 public import FictionetEngineTcp.Groups.types_Mptcp
-public import FictionetEngineTcp.Groups.host_IpOutput
-public import FictionetEngineTcp.Groups.host_Front
-public import FictionetEngineTcp.Groups.host_request_text
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -30,19 +27,5 @@ def types.Mptcp.impl.octets (self : types.Mptcp) : Result (Slice Std.U8) := do
   core.array.Array.index (core.ops.index.IndexSlice
     (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)) self.octets
     { «end» := i }
-
-/-- [fictionet_engine_tcp::host::front_of]:
-    Source: 'engines/tcp/src/host/mod.rs' -/
-def host.front_of
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (output : host.IpOutput B) :
-  Result (host.Front B)
-  := do
-  match output with
-  | host.IpOutput.Send pair request diffserv receiver_limit mptcp =>
-    let (s, s1) ← host.request_text coreconvertAsRefBSliceU8Inst request
-    let s2 ← types.Mptcp.impl.octets mptcp
-    ok (host.Front.Send pair request diffserv receiver_limit (s, s1) s2)
-  | host.IpOutput.Advise advice => ok (host.Front.Advise advice)
 
 end fictionet_engine_tcp

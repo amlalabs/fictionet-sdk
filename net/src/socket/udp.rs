@@ -4,8 +4,9 @@
 //! Underneath is a UDP engine (`fictionet_engine_udp::Udp`) with one
 //! receive port, the socket's. A datagram IP delivers goes through the
 //! engine, which checks it and hands it back for a Port Unreachable when
-//! it takes it for no port, and the delivery it gives is copied into the
-//! socket's receive buffer. A datagram the socket sends goes from its send
+//! it takes it for no port, and holds it for the socket's port; the
+//! socket takes it with a receive request and copies it into its receive
+//! buffer. A datagram the socket sends goes from its send
 //! buffer through the engine, which writes its header and checksum.
 //!
 //! What differs from smoltcp: binding port 0 is refused, as smoltcp
@@ -570,7 +571,7 @@ impl<'a> Socket<'a> {
         let mut answer = None;
         while let Some(Up(up)) = Source::<Up<HostUp<Mem>>>::next(&mut *self.engine) {
             match up {
-                FromUdp::Held { .. } | FromUdp::Icmp { .. } | FromUdp::IpResult { .. } => {}
+                FromUdp::Icmp { .. } | FromUdp::IpResult { .. } => {}
                 a => answer = Some(a),
             }
         }
@@ -595,7 +596,8 @@ impl<'a> Socket<'a> {
     }
 
     /// Hands the engine a datagram IP delivered, gives its verdict, and
-    /// copies the delivery into the receive buffer.
+    /// copies what the engine holds for the socket's port into the receive
+    /// buffer, taking it with receive requests.
     pub(crate) fn input(&mut self, now: Time, datagram: Datagram<Mem>) -> Verdict {
         let mut one = One(Some(Up(IpUp::<Mem>::Upward(Upward::Transport {
             protocol: 17,
@@ -608,23 +610,28 @@ impl<'a> Socket<'a> {
                 verdict = Verdict::PortUnreachable;
             }
         }
-        while let Some(Up(up)) = Source::<Up<HostUp<Mem>>>::next(&mut *self.engine) {
-            if let FromUdp::Held { held, .. } = up {
-                let data = held.datagram.data.as_ref();
-                let meta = UdpMetadata {
-                    endpoint: IpEndpoint::new(
-                        IpAddress::from_engine(held.datagram.addrs.src),
-                        held.datagram.src_port.unwrap_or(0),
-                    ),
-                    local_address: held
-                        .datagram
-                        .specific_destination
-                        .map(IpAddress::from_engine),
-                    meta: PacketMeta::default(),
-                };
-                if let Ok(place) = self.rx.enqueue(data.len(), meta) {
-                    place.copy_from_slice(data);
-                }
+        while Source::<Up<HostUp<Mem>>>::next(&mut *self.engine).is_some() {}
+        let Some(binding) = self.binding else {
+            return verdict;
+        };
+        while let Some(FromUdp::Received {
+            held: Some(held), ..
+        }) = self.call(Command::<Mem>::Receive(binding))
+        {
+            let data = held.datagram.data.as_ref();
+            let meta = UdpMetadata {
+                endpoint: IpEndpoint::new(
+                    IpAddress::from_engine(held.datagram.addrs.src),
+                    held.datagram.src_port.unwrap_or(0),
+                ),
+                local_address: held
+                    .datagram
+                    .specific_destination
+                    .map(IpAddress::from_engine),
+                meta: PacketMeta::default(),
+            };
+            if let Ok(place) = self.rx.enqueue(data.len(), meta) {
+                place.copy_from_slice(data);
             }
         }
         verdict

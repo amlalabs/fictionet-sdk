@@ -1,9 +1,14 @@
-//! The values that cross the engine's boundaries: decoded segments from IP,
-//! commands from the application, and what the engine gives each of them.
-//! Each type mirrors one of TcpEngineSpec's (named in its comment).
+//! TCP's own facts on the shared records of its sides: the decoded
+//! segment (`Segment`, the payload of the datagrams interface's records),
+//! its options, the reports and errors of the many-streams interface
+//! (`Report`, `CallError`), what an OPEN names (`Endpoint`), SEND's other
+//! parameters (`SendParams`), STATUS's answer (`Status`), and the sockets.
+//! The records themselves are the interfaces' (`fictionet_interface_datagrams`,
+//! `fictionet_interface_streams`), named over a memory in the crate root.
 
-use fictionet_core::byte_stream::octets::Octets;
-use fictionet_core::{Address, Piece, Source};
+use fictionet_core::Address;
+use fictionet_core::{Piece, Source};
+use fictionet_interface_streams as streams;
 
 /// RFC 9293 section 3.3.2: the connection states (`TcpSpec.State`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -73,14 +78,14 @@ impl Default for Options {
     }
 }
 
-/// The octets of a segment: none, one range of a buffer the world made (an
-/// arrival's text), or, for a segment the connection sends, positions of
-/// its send buffer read where they lie. A sent segment's text is copied
-/// once, when the application's write enters the send buffer, and stays
-/// there until acknowledged; the layer below reads it in place
-/// (`TcpConnection::ip_octets`) when it assembles the frame. One range
-/// keeps a segment small, so the engine moves it with a few register
-/// stores rather than a call to `memmove`.
+/// The octets of a segment: none, one range of a buffer (an arrival's
+/// text, or the packet a sent segment's text was written into), or, for a
+/// segment the connection makes, positions of its send buffer. A sent
+/// segment's text is copied into the send buffer when the application's
+/// write enters it, and stays there until acknowledged; it is written into
+/// the segment's own packet when IP pulls the segment, so what IP is given
+/// owns its octets. One range keeps a segment small, so the engine moves it
+/// with a few register stores rather than a call to `memmove`.
 pub enum Payload<B> {
     /// No octets.
     Empty,
@@ -89,6 +94,32 @@ pub enum Payload<B> {
     /// The octets at sequence positions `[start, start + len)` of the
     /// connection's send buffer.
     Sent { start: u64, len: u64 },
+}
+
+/// The octets the options `options` take in a TCP header's option area, as
+/// the codec writes them (MSS 4, Window Scale 3, Timestamps 10,
+/// SACK-Permitted 2, and 2 plus 8 per SACK block; RFC 9293 section 3.1, RFC
+/// 7323 sections 2.2 and 3.2, RFC 2018 sections 2 and 3), padded to a
+/// multiple of four.
+#[must_use]
+pub const fn options_octets(options: &Options) -> usize {
+    let mut n = 0;
+    if options.mss.is_some() {
+        n += 4;
+    }
+    if options.window_scale.is_some() {
+        n += 3;
+    }
+    if options.timestamps.is_some() {
+        n += 10;
+    }
+    if options.sack_permitted {
+        n += 2;
+    }
+    if options.sack_len > 0 {
+        n += 2 + 8 * options.sack_len as usize;
+    }
+    n.div_ceil(4) * 4
 }
 
 /// The octets from `start` up to `end` of `bytes`, sharing the buffer
@@ -132,8 +163,7 @@ impl<B: AsRef<[u8]>> Payload<B> {
     }
 
     /// The octets of an owned range. A payload of send-buffer positions
-    /// shows none here: the connection reads it (`TcpConnection::ip_octets`),
-    /// and a request taken out of the queue by value owns its octets.
+    /// shows none here; a segment IP is given owns its octets.
     pub fn bytes(&self) -> &[u8] {
         match self {
             Self::Range(range) => range.as_ref(),
@@ -154,17 +184,25 @@ impl<B: AsRef<[u8]>> Payload<B> {
 /// Header control bits, as `fictionet_proto_tcp::tcp::flags` numbers them.
 pub use fictionet_proto_tcp::tcp::flags;
 
-/// RFC 9293 section 3.1: a decoded segment (`TcpSpec.Segment`). Ports,
-/// checksum, data offset and reserved bits belong to the codec and the
-/// connection's socket pair.
+/// RFC 9293 section 3.1: a decoded segment (`rfc/tcp`'s `Segment`):
+/// every header field but the checksum, data offset and reserved bits,
+/// which belong to the codec, the options as the engine reads them, and the
+/// octets. It is the payload of the shared datagram records on TCP's sides
+/// (`Arrival`'s segment, `IpSend`'s payload).
 #[derive(Clone)]
 pub struct Segment<B> {
+    pub source_port: u16,
+    pub destination_port: u16,
     pub seq: u32,
     pub ack: u32,
     pub flags: u8,
     pub window: u16,
     pub urgent: u16,
     pub options: Options,
+    /// The segment's MPTCP options (RFC 8684 section 3), apart from the
+    /// options the engine reads: the connection neither reads nor writes
+    /// them; the host carries them up and down.
+    pub mptcp: Mptcp,
     pub payload: Payload<B>,
 }
 
@@ -178,12 +216,6 @@ pub struct Route {
     pub hops: [u32; MAX_ROUTE],
     pub len: u8,
 }
-
-/// RFC 9293 sections 3.1, 3.9.2 and 3.10.7.4: a decoded segment with what
-/// IP knows about it, the shared `StackBoundary.Arrival` record of the
-/// datagrams interface (`fictionet_interface_datagrams::Arrival`). `more`
-/// says IP holds further arrivals for this connection now.
-pub type Arrival<B> = fictionet_interface_datagrams::Arrival<Segment<B>, Route>;
 
 /// RFC 9293 section 3.9.2.2: an ICMP or ICMPv6 error IP passed up for this
 /// connection, as `rfc/tcp`'s `IcmpError` reads it: its version, Type and
@@ -348,66 +380,15 @@ impl Mptcp {
     }
 }
 
-/// A segment IP hands TCP, `rfc/tcp`'s `SegmentIn` as the codec reads it:
-/// the ports of its header, the decoded segment with IP's facts
-/// (`Arrival`), the IP options IP passed up with it, as their octets
-/// (RFC 9293 section 3.9.2, MUST-50), and its MPTCP options.
-pub struct SegmentIn<B> {
-    pub source_port: u16,
-    pub destination_port: u16,
-    pub arrival: Arrival<B>,
-    pub ip_options: Payload<B>,
-    pub mptcp: Mptcp,
-}
-
-/// The most interface MTUs one report carries.
-pub const MAX_MTUS: usize = 8;
-
-/// What IP passed up with a received segment besides the segment itself,
-/// `rfc/tcp`'s `RecvMore`: the local address it was addressed to (MUST-45)
-/// and the IP options, as their octets (RFC 9293 section 3.9.2, MUST-50).
-pub struct RecvMore<B> {
-    pub local_address: Address,
-    pub ip_options: Payload<B>,
-}
-
-/// What IP hands this connection, `rfc/tcp`'s `FromIp` (`RfcFormTcp`), with
-/// the segment as the codec gives it: decoded, with IP's facts
-/// (`Arrival`) and `RecvMore`. `IllegalOptions` is the codec's other answer
-/// for a segment: octets whose option area has an illegal option length
-/// (RFC 9293 section 3.1, MUST-7; `rfc/tcp`'s `optionReset`). Transport
-/// limits are the largest TCP size after the fixed IP header (RFC 7323
-/// section 5.7).
-pub enum FromIp<B> {
-    Segment {
-        arrival: Arrival<B>,
-        more: RecvMore<B>,
-    },
-    IllegalOptions,
-    Icmp(IcmpError),
-    PathMtuReduced(u32),
-    PathMtuConfirmed(u32),
-    PathProbeRequested {
-        seq: u32,
-        limit: u32,
-    },
-    InterfaceMtus {
-        mtus: [u32; MAX_MTUS],
-        len: u8,
-    },
-    SourceSelected(Address),
-    MemoryLost,
-}
-
 /// What TCP tells the application, `rfc/tcp`'s `Report` (RFC 9293 sections
-/// 3.6, 3.8.3, 3.8.5, 3.9.1.5, 3.9.1.8, 3.10.4 and 3.10.7.4). `Closing` is
-/// "error: closing", the answer to the SENDs still queued when a CLOSE in
-/// SYN-SENT deleted the connection (section 3.10.4, "Delete the TCB and
-/// return 'error: closing' responses to any queued SENDs"). `Status` is
-/// the answer to STATUS (section 3.10.6, "Return 'state = ...'"), and
-/// `ConnectionClosing` the signal of the peer's FIN (section 3.10.7.4,
-/// eighth check, "signal the user 'connection closing'"), given once every
-/// octet before it was received.
+/// 3.6, 3.8.3, 3.8.5, 3.9.1.8, 3.10.4 and 3.10.7.4): the many-streams
+/// interface's report parameter. `Closing` is "error: closing", the answer
+/// to the SENDs still queued when a CLOSE in SYN-SENT deleted the
+/// connection (section 3.10.4, "Delete the TCB and return 'error: closing'
+/// responses to any queued SENDs"), and `ConnectionClosing` the signal of
+/// the peer's FIN (section 3.10.7.4, eighth check, "signal the user
+/// 'connection closing'"), given once every octet before it was received.
+/// STATUS is answered with the interface's own `Event::Status`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Report {
     ClosedNormally,
@@ -416,7 +397,6 @@ pub enum Report {
     Icmp(IcmpError),
     ExcessiveRetransmission,
     Urgent(u64),
-    Status(State),
     ConnectionClosing,
 }
 
@@ -441,89 +421,6 @@ pub enum CallError {
     InvalidRemote,
 }
 
-/// What TCP gives the application, `rfc/tcp`'s `ToUser`. The data a
-/// RECEIVE returns is read in place (`TcpConnection::readable`) rather than
-/// queued. `Released` gives back the receive and send buffers an OPEN
-/// handed over, when the connection closed or the OPEN was refused.
-pub enum ToUser<R> {
-    Report(Report),
-    Refused(CallError),
-    Released { receive: R, send: R },
-}
-
-/// RFC 9293 sections 3.8.6.2.2, 3.9.1.9, 3.9.2 and 3.9.2.1: the IP fields
-/// and receive-buffer values of one sent segment, `rfc/tcp`'s `SendMore`.
-/// `rcv_buff` is RCV.BUFF and `rcv_user` RCV.USER when it was sent; the
-/// receive buffer is below `2^32` octets (`TcpConnection::new`).
-/// `local_address` is the local IP address TCP hands IP for the segment
-/// (RFC 9293 section 3.9.1.1, MUST-44 and MUST-45).
-#[derive(Copy, Debug)]
-pub struct SendMore {
-    pub diffserv: u8,
-    pub ttl: u8,
-    pub source_route: Option<Route>,
-    pub rcv_buff: u32,
-    pub rcv_user: u32,
-    pub local_address: Address,
-}
-
-/// What TCP gives IP, `rfc/tcp`'s `ToIp`, with the segment decoded: the
-/// codec encodes it. Every segment prohibits fragmentation (RFC 9293
-/// section 3.9.2, RFC 1191 section 6.1).
-pub enum ToIp<B> {
-    Segment {
-        segment: Segment<B>,
-        ect: bool,
-        dont_fragment: bool,
-        more: SendMore,
-    },
-    NegativeAdvice,
-}
-
-/// The calls the application makes on this connection, `rfc/tcp`'s
-/// `UserCall` (RFC 9293 section 3.9.1). An OPEN brings the connection's
-/// receive and send buffers; they come back in `ToUser::Released`. SEND's
-/// octets are an owned range. RECEIVE's octets are read in place
-/// (`TcpConnection::readable`): `Receive(n)` takes the first `n` of them.
-/// `SetR2Syn` is the R2 of a SYN (section 3.8.3, MUST-21 and MUST-23);
-/// `UrgentQuery` is MUST-33's "a way for the application to learn how much
-/// urgent data remains to be read".
-pub enum UserCall<B, R> {
-    OpenActive {
-        local_address: Option<Address>,
-        remote_broadcast: bool,
-        route: Option<Route>,
-        receive: R,
-        send: R,
-    },
-    OpenPassive {
-        local_address: Option<Address>,
-        receive: R,
-        send: R,
-    },
-    Send {
-        data: Octets<B>,
-        urgent: bool,
-        push: bool,
-    },
-    Receive(u64),
-    Close,
-    Abort,
-    SetNagle(bool),
-    SetR2(Option<Threshold>),
-    SetR2Syn(Option<Threshold>),
-    SetUserTimeout(Option<u64>),
-    SetKeepAlive {
-        on: bool,
-        idle: u64,
-    },
-    SetReports(bool),
-    SetDiffserv(Dscp),
-    SetTtl(u8),
-    Status,
-    UrgentQuery,
-}
-
 /// RFC 9293 sections 3.7.1 and 3.9.2.1, RFC 791 section 3.1: the IP
 /// option octets a source route costs on the connection's path: the
 /// option's type, length and pointer, four octets for each address, padded
@@ -545,34 +442,9 @@ impl Clone for Options {
     }
 }
 
-impl Clone for SendMore {
-    fn clone(&self) -> Self {
-        *self
-    }
-}
-
 impl Clone for IcmpError {
     fn clone(&self) -> Self {
         *self
-    }
-}
-
-impl<B: Clone> Clone for ToIp<B> {
-    fn clone(&self) -> Self {
-        match self {
-            Self::Segment {
-                segment,
-                ect,
-                dont_fragment,
-                more,
-            } => Self::Segment {
-                segment: segment.clone(),
-                ect: *ect,
-                dont_fragment: *dont_fragment,
-                more: *more,
-            },
-            Self::NegativeAdvice => Self::NegativeAdvice,
-        }
     }
 }
 
@@ -589,3 +461,302 @@ impl<B: Clone> Clone for Payload<B> {
         }
     }
 }
+
+/// RFC 9293 section 3.9.1.1: an address and a port, one end of a
+/// connection.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Socket {
+    /// The address.
+    pub address: Address,
+    /// The port.
+    pub port: u16,
+}
+
+impl Socket {
+    /// The same socket.
+    #[must_use]
+    pub const fn same(&self, other: &Self) -> bool {
+        (self.port == other.port) & self.address.same(&other.address)
+    }
+}
+
+/// RFC 9293 sections 3.3.1 and 3.9.1.1: a connection's two sockets.
+#[derive(Clone, Copy, Debug)]
+pub struct SocketPair {
+    /// This host's socket.
+    pub local: Socket,
+    /// The peer's socket.
+    pub remote: Socket,
+}
+
+impl SocketPair {
+    /// The same pair.
+    #[must_use]
+    pub const fn same(&self, other: &Self) -> bool {
+        self.local.same(&other.local) & self.remote.same(&other.remote)
+    }
+}
+
+/// Written out, as `Binding`'s is.
+impl PartialEq for SocketPair {
+    fn eq(&self, other: &Self) -> bool {
+        self.same(other)
+    }
+}
+
+impl Eq for SocketPair {}
+
+/// RFC 9293 section 3.8.4: keep-alives on or off for one connection
+/// (MUST-24) and the idle time before the first probe (MUST-27), in
+/// milliseconds.
+#[derive(Debug)]
+pub struct KeepAlive {
+    /// Whether probes are sent.
+    pub on: bool,
+    /// The idle time before the first probe, in milliseconds.
+    pub idle_ms: u64,
+}
+
+impl Clone for KeepAlive {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl Copy for KeepAlive {}
+
+/// The settings RFC 9293 lets the application choose for one connection,
+/// each `None` when the call leaves it as it is. They come with OPEN and,
+/// for those the RFC lets the application change later, with SEND:
+///
+/// - `timeout`: OPEN's and SEND's "[, timeout]" (section 3.9.1.1: "The
+///   timeout, if present, permits the caller to set up a timeout for all
+///   data submitted to TCP"; section 3.9.1.2: "If a timeout is specified,
+///   the current user timeout for this connection is changed to the new
+///   one"), in milliseconds.
+/// - `diffserv`: OPEN's "[, Diffserv field]" (section 3.9.1.1, MUST-48);
+///   section 3.9.1.9: "the application SHOULD be able to change the
+///   Differentiated Services field during the connection lifetime
+///   (SHLD-21)". RFC 9293 names that change as a call of its own; it comes
+///   with SEND here, since the many-streams interface has no such call.
+/// - `nagle`: section 3.7.4: "there MUST be a way for an application to
+///   disable the Nagle algorithm on an individual connection (MUST-17)".
+/// - `r2`: section 3.8.3 (d): "An application MUST (MUST-21) be able to set
+///   the value for R2 for a particular connection"; `Some(None)` is R2
+///   "infinity", the example the RFC gives.
+/// - `keep_alive`: section 3.8.4: "the application MUST be able to turn
+///   them on or off for each TCP connection (MUST-24)", and the interval
+///   "MUST be configurable (MUST-27)".
+/// - `reports`: section 3.9.1.8: "an application program that does not want
+///   to receive such ERROR_REPORT calls SHOULD be able to effectively
+///   disable these calls (SHLD-20)".
+///
+/// Section 3.9.1 names no call for the last four, and section 3.9.1
+/// allows "combinations or subsets of the basic functions in single
+/// calls": they come with OPEN and SEND.
+#[derive(Debug)]
+pub struct Changes {
+    /// The user timeout, in milliseconds; `Some(None)` takes it away
+    /// (`rfc/tcp`'s `setUserTimeout none`).
+    pub timeout_ms: Option<Option<u64>>,
+    /// The Differentiated Services codepoint.
+    pub diffserv: Option<Dscp>,
+    /// Whether the Nagle algorithm runs.
+    pub nagle: Option<bool>,
+    /// R2 for data segments; `Some(None)` is infinity.
+    pub r2: Option<Option<Threshold>>,
+    /// Keep-alives.
+    pub keep_alive: Option<KeepAlive>,
+    /// Whether asynchronous reports (ERROR_REPORT) are given.
+    pub reports: Option<bool>,
+}
+
+impl Clone for Changes {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl Copy for Changes {}
+
+impl Changes {
+    /// Nothing changed.
+    #[must_use]
+    pub const fn kept() -> Self {
+        Self {
+            timeout_ms: None,
+            diffserv: None,
+            nagle: None,
+            r2: None,
+            keep_alive: None,
+            reports: None,
+        }
+    }
+}
+
+/// OPEN's parameters besides the sockets (RFC 9293 section 3.9.1.1:
+/// "OPEN (local port, remote socket, active/passive [, timeout] [,
+/// Diffserv field] [, security/compartment] [, local IP address] [,
+/// options])"): the settings it chooses for the connection, and two that
+/// only an OPEN sets.
+///
+/// No security/compartment is carried: `rfc/tcp`'s calls have none.
+#[derive(Debug)]
+pub struct OpenOptions {
+    /// The timeout, the Diffserv field and the other settings.
+    pub changes: Changes,
+    /// Section 3.8.3: R2 for the SYN, "set large enough to provide
+    /// retransmission of the segment for at least 3 minutes (MUST-23)";
+    /// `Some(None)` is infinity.
+    pub r2_syn: Option<Option<Threshold>>,
+    /// Section 3.9.2: "The TTL value used to send TCP segments MUST be
+    /// configurable (MUST-49)".
+    pub ttl: Option<u8>,
+    /// "[, options]": MPTCP options (RFC 8684 section 3) for the SYN, and
+    /// every SYN sent again, until the handshake is over.
+    pub mptcp: Mptcp,
+}
+
+impl Clone for OpenOptions {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl Copy for OpenOptions {}
+
+impl OpenOptions {
+    /// The connection's settings as the host's settings make them.
+    #[must_use]
+    pub const fn kept() -> Self {
+        Self {
+            changes: Changes::kept(),
+            r2_syn: None,
+            ttl: None,
+            mptcp: Mptcp::empty(),
+        }
+    }
+}
+
+/// What an OPEN names (RFC 9293 section 3.9.1.1): the local socket, the
+/// remote socket, and OPEN's other parameters.
+///
+/// An active OPEN (`streams::Command::Open`) needs the remote socket; port
+/// 0 asks for an ephemeral port (RFC 6056 section 3.3.3), and no local
+/// address asks IP for one (MUST-44). A passive OPEN
+/// (`streams::Command::Listen`) needs a port; "A passive OPEN may have
+/// either a fully specified remote socket to wait for a particular
+/// connection or an unspecified remote socket to wait for any call", and
+/// may leave the local address open (MUST-43).
+#[derive(Debug)]
+pub struct Endpoint {
+    /// "local IP address", or `None`.
+    pub address: Option<Address>,
+    /// "local port".
+    pub port: u16,
+    /// "remote socket", or `None`.
+    pub remote: Option<Socket>,
+    /// A source route for the connection's segments (RFC 9293 section
+    /// 3.9.2.1, MUST-51: an application "MUST be able to specify a source
+    /// route"), which takes precedence over one received (MUST-52).
+    pub route: Option<Route>,
+    /// The other parameters.
+    pub options: OpenOptions,
+}
+
+impl Clone for Endpoint {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl Copy for Endpoint {}
+
+/// RFC 9293 section 3.10.1: whether an OPEN names the remote socket.
+impl streams::Endpoint for Endpoint {
+    fn remote_specified(&self) -> bool {
+        self.remote.is_some()
+    }
+}
+
+/// SEND's parameters besides the octets (RFC 9293 section 3.9.1.2: "SEND
+/// (local connection name, buffer address, byte count, URGENT flag [,
+/// PUSH flag] [, timeout])"), with the settings SEND may change
+/// ([`Changes`]; its timeout is SEND's).
+#[derive(Debug)]
+pub struct SendParams {
+    /// "URGENT flag".
+    pub urgent: bool,
+    /// "PUSH flag".
+    pub push: bool,
+    /// The timeout and the settings it changes.
+    pub changes: Changes,
+    /// MPTCP options (RFC 8684 section 3) for the segments that carry the
+    /// SEND's first octet, sent and sent again, until it is acknowledged;
+    /// with no octets, for the next segment the connection sends. A SEND
+    /// with options waits while the last ones given are still carried.
+    pub mptcp: Mptcp,
+}
+
+impl Clone for SendParams {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl Copy for SendParams {}
+
+impl SendParams {
+    /// SEND with these flags, changing nothing else.
+    #[must_use]
+    pub const fn flags(urgent: bool, push: bool) -> Self {
+        Self {
+            urgent,
+            push,
+            changes: Changes::kept(),
+            mptcp: Mptcp::empty(),
+        }
+    }
+}
+
+/// RFC 9293 section 3.9.1.5: STATUS's answer, from the connection's state
+/// and windows: of "local socket, remote socket, local connection name,
+/// receive window, send window, connection state, number of buffers
+/// awaiting acknowledgment, number of buffers pending receipt, urgent
+/// state, Diffserv field value, security/compartment, and transmission
+/// timeout", the ones the TCB holds. The local connection name is the slot
+/// the event names; the sockets are the ones OPEN named and `Opened` told
+/// (`Tcp::pair`); no security/compartment is kept. "Depending on the state
+/// of the connection, or on the implementation itself, some of this
+/// information may not be available or meaningful."
+#[derive(Debug)]
+pub struct Status {
+    /// "connection state".
+    pub state: State,
+    /// "receive window": RCV.WND.
+    pub receive_window: u64,
+    /// "send window": SND.WND.
+    pub send_window: u64,
+    /// "number of buffers awaiting acknowledgment": octets SEND gave that
+    /// are not yet acknowledged.
+    pub unacknowledged: u64,
+    /// "number of buffers pending receipt": octets received and ready to
+    /// read.
+    pub ready: u64,
+    /// "urgent state": the urgent octets still to be read (section 3.8.5,
+    /// MUST-33).
+    pub urgent: u64,
+    /// "Diffserv field value": the DSCP.
+    pub diffserv: u8,
+    /// "transmission timeout": when the user timeout ends the connection,
+    /// in milliseconds of the connection's clock, or `None`.
+    pub timeout_at: Option<u64>,
+}
+
+impl Clone for Status {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl Copy for Status {}

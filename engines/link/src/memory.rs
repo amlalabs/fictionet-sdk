@@ -30,8 +30,8 @@ pub trait Memory: Sized {
     /// The frames owed to the wire, as a ring: at least
     /// `queue_packets_max + 1` places.
     type Down: AsRef<[Option<Frame<Self>>]> + AsMut<[Option<Frame<Self>>]>;
-    /// The items owed to IP, as a ring: at least two places per address
-    /// the interface may hold, and two more.
+    /// The items owed to IP, as a ring: at least four places, and at least
+    /// `queue_packets_max`.
     type Up: AsRef<[Option<ToIp<Self>>]> + AsMut<[Option<ToIp<Self>>]>;
 }
 

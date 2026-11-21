@@ -2,11 +2,16 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.queue_Ring
+public import FictionetInterfaceStreams.Groups.Event
 public import FictionetEngineTcp.Groups.types_SackBlock
+public import FictionetEngineTcp.Groups.types_State
+public import FictionetEngineTcp.Groups.types_Socket
+public import FictionetEngineTcp.Groups.types_CallError
+public import FictionetEngineTcp.Groups.types_IcmpError
+public import FictionetEngineTcp.Groups.rules_Header
+public import FictionetEngineTcp.Groups.rules_Raw
 public import FictionetEngineTcp.Groups.control_Choice
 public import FictionetEngineTcp.Groups.types_Threshold
-public import FictionetEngineTcp.Groups.types_Report
-public import FictionetEngineTcp.Groups.rules_Raw
 public import FictionetEngineTcp.Groups.send_Scoreboard
 public import FictionetEngineTcp.Groups.send_SentRing
 public import FictionetEngineTcp.Groups.send_SendBuffer
@@ -46,13 +51,14 @@ def rules.TcpConnection.clear_deferred_loop
   Result (control.Tcb × Std.U64 × (send.SentRing Clause0_Sent) ×
     (send.SendBuffer Clause0_Buffer) × (receive.Window Clause0_Buffer
     Clause0_Bitmap) × (send.Scoreboard Clause0_Bitmap) ×
-    (fictionet_core.queue.Ring (types.ToIp Clause0_Packet) Clause0_Ip) ×
-    (fictionet_core.queue.Ring (types.ToUser Clause0_Buffer) Clause0_User) ×
-    (Array (Option (rules.Effect Clause0_Packet)) 25#usize) × Std.Usize ×
-    Clause0_Deferred × Std.Usize × (Option (types.Segment Clause0_Packet)) ×
-    Hold × (Option control.Saved) × (Option Std.U64) × Clause0_Packets ×
-    control.Choice × Std.Usize × Std.Usize × Bool × (Option Std.U64) ×
-    Bool × Bool)
+    (fictionet_core.queue.Ring (send.Owed Clause0_Packet) Clause0_Ip) ×
+    (fictionet_core.queue.Ring (fictionet_interface_streams.Event Unit
+    types.SocketPair Clause0_Buffer types.Status types.Report types.CallError)
+    Clause0_User) × (Array (Option (rules.Effect Clause0_Packet)) 25#usize) ×
+    Std.Usize × Clause0_Deferred × Std.Usize × (Option (types.Segment
+    Clause0_Packet)) × Hold × (Option control.Saved) × (Option Std.U64) ×
+    Clause0_Packets × control.Choice × Std.Usize × Std.Usize × Bool ×
+    (Option Std.U64) × Bool × Bool)
   := do
   let s ←
     memoryMemoryInst.coreconvertAsRefSelf_DeferredSliceOptionRawInst.as_ref

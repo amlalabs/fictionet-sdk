@@ -4,12 +4,14 @@
 //!
 //! Underneath is one connection engine (`fictionet_engine_tcp::TcpConnection`),
 //! the one-connection machine proved against its spec. The socket's two
-//! buffers are handed to it with the open or listen (its `OpenActive` and
-//! `OpenPassive`), it keeps the received and unacknowledged octets in them,
-//! and it hands them back when the connection closes (`ToUser::Released`).
-//! Received octets are read where they lie in the receive buffer
-//! (`TcpConnection::readable`), as smoltcp's ring is, and taken with a
-//! RECEIVE (`UserCall::Receive`), which opens the window.
+//! buffers are handed to it with the open or listen (the many-streams
+//! interface's `Open` and `Listen`), it keeps the received and
+//! unacknowledged octets in them, and it hands them back when the
+//! connection closes (`Event::Closed`). Received octets are read where they
+//! lie in the receive buffer (`TcpConnection::readable`), as smoltcp's ring
+//! is, and taken with a RECEIVE (`Call::Receive`), which opens the window.
+//! The socket's settings (timeout, keep-alive, Nagle) go to the connection
+//! with a SEND of no octets (`SendParams::changes`).
 //!
 //! What differs from smoltcp:
 //! - A keep-alive interval sets the idle time before the first probe; the
@@ -24,11 +26,14 @@ use fictionet_core::byte_stream::octets::Octets;
 use fictionet_core::endpoints::{One, isn_hash};
 use fictionet_core::{ChaCha20, Down, Holds, Queue, Room, SM, Source, Time, Up, Wake};
 use fictionet_engine_tcp::rules::Raw;
-use fictionet_engine_tcp::send::Sent;
+use fictionet_engine_tcp::send::{Owed, Sent};
 use fictionet_engine_tcp::{
-    Arrival, Config, FromIp, Memory, Parts, Payload, RecvMore, Report, Segment, State as Engine,
-    TcpConnection, ToIp, ToUser, UserCall, flags,
+    Arrival, Call, Changes, Command, Config, Endpoint, Event, Incoming, IpRequest, IpUp, KeepAlive,
+    Memory, OpenOptions, PROTOCOL, Parts, PathNotice, Report, Segment, SendParams, Socket as Ends,
+    State as Engine, TcpConnection, Upward, flags,
 };
+use fictionet_interface_datagrams as datagrams;
+use fictionet_interface_streams as streams;
 
 use crate::buf::{Buf, Packets};
 use crate::iface::Context;
@@ -200,8 +205,8 @@ const USERQ: usize = 64;
 const DEFER: usize = 64;
 
 /// A socket's connection memory: the socket's buffers, bitmaps sized to
-/// them, and fixed queues; segments that leave by value take pooled
-/// octets, with room in front for the TCP header (`buf::Packets`).
+/// them, and fixed queues; segments owed to IP take pooled octets, with
+/// room in front for the headers (`buf::Packets`).
 struct SocketMemory<'a>(core::marker::PhantomData<&'a ()>);
 
 impl<'a> Memory for SocketMemory<'a> {
@@ -210,12 +215,15 @@ impl<'a> Memory for SocketMemory<'a> {
     type Buffer = SocketBuffer<'a>;
     type Bitmap = Box<[u64]>;
     type Sent = [Sent; SENT];
-    type Ip = [Option<ToIp<Buf>>; IPQ];
-    type User = [Option<ToUser<SocketBuffer<'a>>>; USERQ];
+    type Ip = [Option<Owed<Self::Packet>>; IPQ];
+    type User = [Option<Event<Self>>; USERQ];
     type Deferred = [Option<Raw<Buf>>; DEFER];
 }
 
 type Connection<'a> = TcpConnection<SocketMemory<'a>>;
+
+/// A command to a socket's connection.
+type ToConnection<'a> = Command<SocketMemory<'a>>;
 
 /// How many writes a socket keeps between polls.
 const WRITES: usize = 16;
@@ -443,7 +451,10 @@ impl<'a> Socket<'a> {
     /// Sets the user timeout. `None` leaves the engine's own limits.
     pub fn set_timeout(&mut self, duration: Option<Duration>) {
         self.timeout = duration;
-        self.command(UserCall::SetUserTimeout(duration.map(|d| d.total_millis())));
+        self.change(Changes {
+            timeout_ms: Some(duration.map(|d| d.total_millis())),
+            ..Changes::kept()
+        });
     }
 
     /// The keep-alive interval.
@@ -457,9 +468,12 @@ impl<'a> Socket<'a> {
     pub fn set_keep_alive(&mut self, interval: Option<Duration>) {
         self.keep_alive = interval;
         let ms = interval.map_or(7_200_000, |d| d.total_millis().max(1));
-        self.command(UserCall::SetKeepAlive {
-            on: interval.is_some(),
-            idle: ms,
+        self.change(Changes {
+            keep_alive: Some(KeepAlive {
+                on: interval.is_some(),
+                idle_ms: ms,
+            }),
+            ..Changes::kept()
         });
     }
 
@@ -485,7 +499,10 @@ impl<'a> Socket<'a> {
     /// Turns Nagle's algorithm on or off.
     pub fn set_nagle_enabled(&mut self, enabled: bool) {
         self.nagle = enabled;
-        self.command(UserCall::SetNagle(enabled));
+        self.change(Changes {
+            nagle: Some(enabled),
+            ..Changes::kept()
+        });
     }
 
     /// Waits for a connection on `local_endpoint`: a passive OPEN, the
@@ -511,8 +528,14 @@ impl<'a> Socket<'a> {
             return Err(ListenError::InvalidState);
         };
         self.listen = Some(local);
-        self.command(UserCall::OpenPassive {
-            local_address: local.addr.map(|a| a.to_engine()),
+        self.command(streams::Command::Listen {
+            endpoint: Endpoint {
+                address: local.addr.map(|a| a.to_engine()),
+                port: local.port,
+                remote: None,
+                route: None,
+                options: OpenOptions::kept(),
+            },
             receive,
             send,
         });
@@ -561,10 +584,17 @@ impl<'a> Socket<'a> {
         self.remote = Some(remote);
         self.now = Time(cx.now_ms());
         self.connection.set_iss_offset(cx.isn_offset(local, remote));
-        self.command(UserCall::OpenActive {
-            local_address: Some(address.to_engine()),
-            remote_broadcast: false,
-            route: None,
+        self.command(streams::Command::Open {
+            endpoint: Endpoint {
+                address: Some(address.to_engine()),
+                port: local.port,
+                remote: Some(Ends {
+                    address: remote.addr.to_engine(),
+                    port: remote.port,
+                }),
+                route: None,
+                options: OpenOptions::kept(),
+            },
             receive,
             send,
         });
@@ -576,13 +606,13 @@ impl<'a> Socket<'a> {
     pub fn close(&mut self) {
         self.closed = true;
         self.write_out();
-        self.command(UserCall::Close);
+        self.call(streams::Call::Close);
     }
 
     /// Drops the connection at once, with a reset to the peer if it was
     /// synchronized.
     pub fn abort(&mut self) {
-        self.command(UserCall::Abort);
+        self.call(streams::Call::Abort);
     }
 
     /// Room in the send buffer now.
@@ -711,7 +741,7 @@ impl<'a> Socket<'a> {
     /// which frees their room and may open the window.
     fn consume(&mut self, n: usize) {
         if n > 0 {
-            self.command(UserCall::Receive(n as u64));
+            self.call(streams::Call::Receive { count: n as u64 });
         }
     }
 
@@ -719,7 +749,7 @@ impl<'a> Socket<'a> {
     /// connection still in TIME-WAIT is aborted so its buffers come back.
     fn reset(&mut self) {
         if self.buffers.is_none() {
-            self.command(UserCall::Abort);
+            self.call(streams::Call::Abort);
         }
         while self.writes.pop().is_some() {}
         self.written = 0;
@@ -732,25 +762,46 @@ impl<'a> Socket<'a> {
 
     /// Steps the connection on one command at the socket's clock, then
     /// takes in what it tells.
-    fn command(&mut self, command: UserCall<Buf, SocketBuffer<'a>>) {
+    fn command(&mut self, command: ToConnection<'a>) {
         let connection = &mut *self.connection;
-        if Room::<Down<UserCall<Buf, SocketBuffer<'a>>>>::room(connection) {
+        if Room::<Down<ToConnection<'a>>>::room(connection) {
             let mut one = One(Some(Down(command)));
-            let _ =
-                SM::<Down<UserCall<Buf, SocketBuffer<'a>>>>::step(connection, self.now, &mut one);
+            let _ = SM::<Down<ToConnection<'a>>>::step(connection, self.now, &mut one);
         }
         self.collect();
     }
 
+    /// A call on the connection's stream.
+    fn call(&mut self, call: Call<SocketMemory<'a>>) {
+        self.command(streams::Command::Stream { slot: (), call });
+    }
+
+    /// The settings `changes`, with a SEND of no octets.
+    fn change(&mut self, changes: Changes) {
+        let mut params = SendParams::flags(false, false);
+        params.changes = changes;
+        self.call(streams::Call::Send {
+            data: Octets::new(Buf::take(0, 0)),
+            params,
+        });
+    }
+
     /// Takes in what the connection tells: the peer's FIN after the ready
-    /// octets, and the buffers back once it is closed.
+    /// octets, and the buffers back once it is closed or its open did not
+    /// keep them.
     fn collect(&mut self) {
         while let Some(Up(told)) =
-            Source::<Up<ToUser<SocketBuffer<'a>>>>::next(&mut *self.connection)
+            Source::<Up<Event<SocketMemory<'a>>>>::next(&mut *self.connection)
         {
             match told {
-                ToUser::Report(Report::ConnectionClosing) => self.fin = true,
-                ToUser::Released { receive, send } => self.buffers = Some((receive, send)),
+                streams::Event::Stream {
+                    notice: streams::Notice::Report(Report::ConnectionClosing),
+                    ..
+                } => self.fin = true,
+                streams::Event::Closed { receive, send, .. }
+                | streams::Event::Refused { receive, send } => {
+                    self.buffers = Some((receive, send));
+                }
                 _ => {}
             }
         }
@@ -795,7 +846,7 @@ impl<'a> Socket<'a> {
             self.connection.set_iss_offset(offset(key, local, remote));
         }
         self.now = now;
-        let arrival = Arrival {
+        let arrival: Arrival<SocketMemory<'a>> = datagrams::Arrival {
             segment,
             broadcast_destination: false,
             source_valid: true,
@@ -803,40 +854,61 @@ impl<'a> Socket<'a> {
             ce,
             return_route: None,
         };
-        let more = RecvMore {
-            local_address: local.addr.to_engine(),
-            ip_options: Payload::empty(),
+        let incoming: Incoming<SocketMemory<'a>> = datagrams::Incoming {
+            source: remote.addr.to_engine(),
+            destination: local.addr.to_engine(),
+            arrival,
         };
+        self.below(
+            now,
+            datagrams::Up::Upward(Upward::Transport {
+                protocol: PROTOCOL,
+                d: incoming,
+            }),
+        );
+    }
+
+    /// Steps the connection on one input from IP, when it has room for it,
+    /// then takes in what it tells.
+    fn below(&mut self, now: Time, input: IpUp<SocketMemory<'a>>) {
         let connection = &mut *self.connection;
-        if Room::<Up<FromIp<Buf>>>::room(connection) {
-            let mut one = One(Some(Up(FromIp::Segment { arrival, more })));
-            let _ = SM::<Up<FromIp<Buf>>>::step(connection, now, &mut one);
+        if Room::<Up<IpUp<SocketMemory<'a>>>>::room(connection) {
+            let mut one = One(Some(Up(input)));
+            let _ = SM::<Up<IpUp<SocketMemory<'a>>>>::step(connection, now, &mut one);
         }
         self.collect();
     }
 
-    /// A new MTU for the connection's path, heard as the transport limit
-    /// after the fixed IPv4 header (RFC 7323 5.7).
+    /// A new MTU for the connection's path (RFC 1191 6.2).
     pub(crate) fn path_mtu(&mut self, now: Time, mtu: u32) {
-        let connection = &mut *self.connection;
-        if Room::<Up<FromIp<Buf>>>::room(connection) {
-            let mut one = One(Some(Up(FromIp::PathMtuReduced(mtu.saturating_sub(20)))));
-            let _ = SM::<Up<FromIp<Buf>>>::step(connection, now, &mut one);
-        }
-        self.collect();
+        let (Some(local), Some(remote)) = (self.local, self.remote) else {
+            return;
+        };
+        let notice = PathNotice {
+            source: local.addr.to_engine(),
+            destination: remote.addr.to_engine(),
+            tos: 0,
+            mtu,
+        };
+        self.below(
+            now,
+            datagrams::Up::PathMtu {
+                protocol: PROTOCOL,
+                notice,
+            },
+        );
     }
 
     /// Hands the writes made since the last poll to the connection.
     fn write_out(&mut self) {
-        while Room::<Down<UserCall<Buf, SocketBuffer<'a>>>>::room(&*self.connection) {
+        while Room::<Down<ToConnection<'a>>>::room(&*self.connection) {
             let Some(data) = self.writes.pop() else {
                 break;
             };
             self.written -= data.len();
-            self.command(UserCall::Send {
+            self.call(streams::Call::Send {
                 data: Octets::new(data),
-                urgent: false,
-                push: true,
+                params: SendParams::flags(false, true),
             });
         }
     }
@@ -848,53 +920,42 @@ impl<'a> Socket<'a> {
         self.write_out();
         if Time::due(Wake::wake(&*self.connection), now) {
             let mut none = One(None);
-            let _ = SM::<Up<FromIp<Buf>>>::step(&mut *self.connection, now, &mut none);
+            let _ = SM::<Up<IpUp<SocketMemory<'a>>>>::step(&mut *self.connection, now, &mut none);
         }
         self.collect();
     }
 
     /// Whether a segment waits for IP.
     pub(crate) fn holds_output(&self) -> bool {
-        Holds::<Down<ToIp<Buf>>>::holds(&*self.connection)
+        Holds::<Down<IpRequest<SocketMemory<'a>>>>::holds(&*self.connection)
     }
 
     /// The next segment for IP, encoded, or `None`. Negative advice is
     /// dropped here: the interface keeps no routes to advise.
     pub(crate) fn dispatch(&mut self) -> Option<Outgoing> {
         loop {
-            let Down(output) = Source::<Down<ToIp<Buf>>>::next(&mut *self.connection)?;
-            let ToIp::Segment {
-                segment, ect, more, ..
-            } = output
-            else {
+            let Down(output) =
+                Source::<Down<IpRequest<SocketMemory<'a>>>>::next(&mut *self.connection)?;
+            let datagrams::Request::Send(send) = output else {
                 continue;
             };
-            let (Some(local), Some(remote)) = (self.local, self.remote) else {
-                continue;
-            };
-            let (IpAddress::Ipv4(l), IpAddress::Ipv4(r)) = (local.addr, remote.addr) else {
-                continue;
-            };
-            let Some(bytes) = crate::segment::encode(
-                (l.to_bits(), local.port),
-                (r.to_bits(), remote.port),
-                segment,
+            let (IpAddress::Ipv4(l), IpAddress::Ipv4(r)) = (
+                IpAddress::from_engine(send.source),
+                IpAddress::from_engine(send.destination),
             ) else {
                 continue;
             };
-            let receiver_limit = match self.connection.peer_mss() {
-                Some(mss) => 40 + u32::from(mss),
-                None => 576,
+            let Some(bytes) = crate::segment::encode(l.to_bits(), r.to_bits(), send.payload) else {
+                continue;
             };
             return Some(Outgoing {
-                source: local.addr,
-                destination: remote.addr,
+                source: IpAddress::Ipv4(l),
+                destination: IpAddress::Ipv4(r),
                 bytes,
-                // RFC 3168 5: ECT(0) is the codepoint 10 in the low two
-                // bits, beside the DSCP.
-                tos: (more.diffserv << 2) | if ect { 2 } else { 0 },
-                ttl: more.ttl,
-                receiver_limit,
+                // The DSCP and the ECN codepoint (RFC 3168 5).
+                tos: send.tos,
+                ttl: send.hop_limit.unwrap_or(64),
+                receiver_limit: send.receiver_limit.unwrap_or(576),
             });
         }
     }

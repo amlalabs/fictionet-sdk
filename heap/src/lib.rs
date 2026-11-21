@@ -73,6 +73,7 @@ impl<K: Packets> Link<K> {
 }
 
 pub mod sockets;
+pub mod tcp;
 pub mod udp;
 
 #[cfg(test)]

@@ -4,7 +4,8 @@
 mod support;
 
 use fictionet_engine_tcp::{
-    CallError, Config, Options, Report, Segment, State, Timestamps, ToUser, UserCall, flags,
+    CallError, Changes, Config, KeepAlive, OpenOptions, Options, Report, Segment, State,
+    Timestamps, flags,
 };
 use support::*;
 
@@ -71,7 +72,7 @@ fn established(config: impl Into<Setup>) -> Host {
 
 fn fin_wait_one(config: impl Into<Setup>) -> Host {
     let mut h = established(config);
-    assert!(h.command(UserCall::Close));
+    assert!(h.command(close()));
     assert_eq!(h.tcp.state(), State::FinWaitOne);
     packet(&mut h, flags::FIN | flags::ACK, ISS + 1, PEER + 1);
     h
@@ -101,7 +102,7 @@ fn close_wait(config: Config) -> Host {
 
 fn last_ack(config: Config) -> Host {
     let mut h = close_wait(config);
-    assert!(h.command(UserCall::Close));
+    assert!(h.command(close()));
     assert_eq!(h.tcp.state(), State::LastAck);
     packet(&mut h, flags::FIN | flags::ACK, ISS + 1, PEER + 2);
     h
@@ -136,15 +137,11 @@ fn time_wait(config: Config) -> Host {
 }
 
 fn write(h: &mut Host, bytes: &[u8]) {
-    assert!(h.command(UserCall::Send {
-        data: octets(bytes),
-        urgent: false,
-        push: true,
-    }));
+    assert!(h.command(send(octets(bytes), false, true)));
 }
 
 fn no_change_on_close(mut h: Host, state: State) {
-    assert!(h.command(UserCall::Close));
+    assert!(h.command(close()));
     assert_eq!(h.tcp.state(), state);
     h.sent();
 }
@@ -162,7 +159,7 @@ fn closed_reject() {
 #[test]
 fn closed_reject_after_listen() {
     let mut h = listening(plain());
-    assert!(h.command(UserCall::Close));
+    assert!(h.command(close()));
     assert!(h.arrive(segment(PEER, 0, flags::SYN, 65535, &[])));
     packet(&mut h, flags::RST | flags::ACK, 0, PEER + 1);
     assert_eq!(h.tcp.state(), State::Closed);
@@ -222,7 +219,7 @@ fn listen_twice() {
     h.told();
     assert!(h.command(h.passive_open()));
     assert_eq!(h.tcp.state(), State::SynReceived);
-    assert!(h.was_told(|n| matches!(n, ToUser::Refused(CallError::ConnectionAlreadyExists))));
+    assert!(h.was_told(|n| matches!(refusal_of(n), Some(CallError::ConnectionAlreadyExists))));
 }
 
 /// smoltcp `test_listen_syn`; RFC 9293 section 3.10.7.2.
@@ -298,7 +295,7 @@ fn syn_received_fin() {
     assert_eq!(h.tcp.state(), State::CloseWait);
     packet(&mut h, flags::ACK, ISS + 1, PEER + 8);
     assert_eq!(h.read(), b"abcdef");
-    assert!(h.was_told(|n| matches!(n, ToUser::Report(Report::ConnectionClosing))));
+    assert!(h.was_told(|n| matches!(report_of(n), Some(Report::ConnectionClosing))));
 }
 
 /// smoltcp `test_syn_received_rst`; RFC 9293 section 3.10.7.4.
@@ -346,7 +343,7 @@ fn syn_received_window_scaling() {
 #[test]
 fn syn_received_close() {
     let mut h = syn_received(plain());
-    assert!(h.command(UserCall::Close));
+    assert!(h.command(close()));
     assert_eq!(h.tcp.state(), State::FinWaitOne);
     packet(&mut h, flags::FIN | flags::ACK, ISS + 1, PEER + 1);
 }
@@ -367,7 +364,7 @@ fn connect_twice() {
     assert!(h.command(h.active_open()));
     assert_eq!(h.tcp.state(), State::SynSent);
     h.sent();
-    assert!(h.was_told(|n| matches!(n, ToUser::Refused(CallError::ConnectionAlreadyExists))));
+    assert!(h.was_told(|n| matches!(refusal_of(n), Some(CallError::ConnectionAlreadyExists))));
 }
 
 /// smoltcp `test_syn_sent_sanity`; RFC 9293 section 3.10.1.
@@ -431,7 +428,7 @@ fn syn_sent_rst() {
     let mut h = syn_sent(plain());
     assert!(h.arrive(segment(PEER, ISS + 1, flags::RST | flags::ACK, 65535, &[])));
     assert_eq!(h.tcp.state(), State::Closed);
-    assert!(h.was_told(|n| matches!(n, ToUser::Report(Report::Aborted))));
+    assert!(h.was_told(|n| matches!(report_of(n), Some(Report::Aborted))));
     assert!(h.sent().is_empty());
 }
 
@@ -527,7 +524,7 @@ fn established_rst() {
     )));
     assert_eq!(h.tcp.state(), State::Closed);
     assert!(h.sent().is_empty());
-    assert!(h.was_told(|n| matches!(n, ToUser::Report(Report::Aborted))));
+    assert!(h.was_told(|n| matches!(report_of(n), Some(Report::Aborted))));
 }
 
 /// smoltcp `test_established_rst_no_ack`; RFC 5961 section 3.2.
@@ -592,7 +589,7 @@ fn established_close() {
 #[test]
 fn established_abort() {
     let mut h = established(plain());
-    assert!(h.command(UserCall::Abort));
+    assert!(h.command(abort()));
     assert_eq!(h.tcp.state(), State::Closed);
     let out = h.sent();
     assert_eq!(out.len(), 1);
@@ -619,7 +616,7 @@ fn fin_wait_1_fin_with_data_queued() {
     assert!(h.arrive(segment(PEER, ISS + 1, flags::SYN | flags::ACK, 6, &[])));
     packet(&mut h, flags::ACK, ISS + 1, PEER + 1);
     write(&mut h, b"abcdef123456");
-    assert!(h.command(UserCall::Close));
+    assert!(h.command(close()));
     let out = h.sent();
     assert!(!out.is_empty());
     assert!(out.iter().all(|p| !has(p, flags::FIN)));
@@ -839,7 +836,7 @@ fn last_ack_partial_ack_no_challenge_ack() {
     let mut h = close_wait(plain());
     write(&mut h, b"x");
     packet(&mut h, flags::ACK, ISS + 1, PEER + 2);
-    assert!(h.command(UserCall::Close));
+    assert!(h.command(close()));
     packet(&mut h, flags::FIN | flags::ACK, ISS + 2, PEER + 2);
     assert!(h.arrive(segment(PEER + 2, ISS + 2, flags::ACK, 65535, &[])));
     assert_eq!(h.tcp.state(), State::LastAck);
@@ -901,7 +898,7 @@ fn raced_close(bytes: &[u8]) {
     if !bytes.is_empty() {
         write(&mut h, bytes);
     }
-    assert!(h.command(UserCall::Close));
+    assert!(h.command(close()));
     assert_eq!(h.tcp.state(), State::FinWaitOne);
     assert!(
         h.sent().iter().all(|p| !has(p, flags::FIN)),
@@ -942,14 +939,19 @@ fn simultaneous_close_raced_with_data() {
 
 fn user_timeout(mut h: Host, state: State) {
     let duration = 2000;
-    assert!(h.command(UserCall::SetUserTimeout(Some(duration))));
+    // The timeout comes with a SEND of no octets, which LISTEN, FIN-WAIT-1
+    // and LAST-ACK refuse; its timeout holds all the same.
+    assert!(h.command(set(Changes {
+        timeout_ms: Some(Some(duration)),
+        ..Changes::kept()
+    })));
     h.told();
     h.advance(duration - 1);
     assert_eq!(h.tcp.state(), state);
     h.sent();
     h.advance(1);
     assert_eq!(h.tcp.state(), State::Closed);
-    assert!(h.was_told(|n| matches!(n, ToUser::Report(Report::Aborted))));
+    assert!(h.was_told(|n| matches!(report_of(n), Some(Report::Aborted))));
     assert_eq!(h.tcp.unsent(), 0);
     for p in h.sent() {
         assert_eq!(p.flags & (flags::SYN | flags::FIN | flags::RST), flags::RST);
@@ -1009,8 +1011,17 @@ fn established_keep_alive_timeout() {
     });
     let idle = 1000;
     let duration = idle * 3;
-    assert!(h.command(UserCall::SetKeepAlive { on: true, idle }));
-    assert!(h.command(UserCall::SetUserTimeout(Some(duration))));
+    assert!(h.command(set(Changes {
+        keep_alive: Some(KeepAlive {
+            on: true,
+            idle_ms: idle
+        }),
+        ..Changes::kept()
+    })));
+    assert!(h.command(set(Changes {
+        timeout_ms: Some(Some(duration)),
+        ..Changes::kept()
+    })));
     h.advance(idle);
     packet(&mut h, flags::ACK, ISS, PEER + 1);
     assert!(h.arrive(segment(PEER + 1, ISS + 1, flags::ACK, 65535, &[])));
@@ -1020,7 +1031,7 @@ fn established_keep_alive_timeout() {
     packet(&mut h, flags::ACK, ISS, PEER + 1);
     h.advance(duration - h.now);
     assert_eq!(h.tcp.state(), State::Closed);
-    assert!(h.was_told(|n| matches!(n, ToUser::Report(Report::Aborted))));
+    assert!(h.was_told(|n| matches!(report_of(n), Some(Report::Aborted))));
 }
 
 /// smoltcp `test_fin_wait_1_timeout`; RFC 9293 section 3.10.8.
@@ -1039,8 +1050,11 @@ fn last_ack_timeout() {
 #[test]
 fn closed_timeout() {
     let mut h = established(plain());
-    assert!(h.command(UserCall::SetUserTimeout(Some(2000))));
-    assert!(h.command(UserCall::Abort));
+    assert!(h.command(set(Changes {
+        timeout_ms: Some(Some(2000)),
+        ..Changes::kept()
+    })));
+    assert!(h.command(abort()));
     let out = h.sent();
     assert_eq!(out.len(), 1);
     assert!(has(&out[0], flags::RST));
@@ -1048,7 +1062,7 @@ fn closed_timeout() {
     h.advance(2000);
     assert_eq!(h.tcp.state(), State::Closed);
     assert!(h.sent().is_empty());
-    assert!(!h.was_told(|n| matches!(n, ToUser::Report(Report::Aborted))));
+    assert!(!h.was_told(|n| matches!(report_of(n), Some(Report::Aborted))));
 }
 
 /// smoltcp `test_responds_to_keep_alive`; RFC 9293 sections 3.8.4 and 3.10.7.4.
@@ -1073,7 +1087,13 @@ fn sends_keep_alive() {
     assert!(h.sent().is_empty(), "keep-alive defaults off");
     assert!(h.arrive(segment(PEER + 1, ISS + 1, flags::ACK, 65535, &[])));
     let idle = 1000;
-    assert!(h.command(UserCall::SetKeepAlive { on: true, idle }));
+    assert!(h.command(set(Changes {
+        keep_alive: Some(KeepAlive {
+            on: true,
+            idle_ms: idle
+        }),
+        ..Changes::kept()
+    })));
     h.advance(idle - 1);
     assert!(h.sent().is_empty());
     h.advance(1);
@@ -1099,7 +1119,7 @@ fn sends_keep_alive() {
     );
     h.advance(interval);
     assert_eq!(h.tcp.state(), State::Closed);
-    assert!(h.was_told(|n| matches!(n, ToUser::Report(Report::Aborted))));
+    assert!(h.was_told(|n| matches!(report_of(n), Some(Report::Aborted))));
 }
 
 /// smoltcp `test_timer_retransmit`; RFC 6298 section 5.
@@ -1178,7 +1198,7 @@ fn fin_wait_1_retransmit_reset_after_ack() {
     assert!(h.arrive(segment(PEER, ISS + 1, flags::SYN | flags::ACK, 6, &[])));
     packet(&mut h, flags::ACK, ISS + 1, PEER + 1);
     write(&mut h, b"abcdef123456ABCDEF");
-    assert!(h.command(UserCall::Close));
+    assert!(h.command(close()));
     stream(&h.sent(), ISS + 1, PEER + 1, b"abcdef");
     h.advance(10);
     assert!(h.arrive(segment(PEER + 1, ISS + 7, flags::ACK, 6, &[])));
@@ -1269,7 +1289,7 @@ fn reset_with_hole(fin: bool) {
     packet(&mut h, flags::ACK, ISS + 1, PEER + 4);
     assert_eq!(h.read(), b"abc");
     assert_eq!(h.tcp.state(), State::Established);
-    assert!(!h.was_told(|n| matches!(n, ToUser::Report(Report::ConnectionClosing))));
+    assert!(!h.was_told(|n| matches!(report_of(n), Some(Report::ConnectionClosing))));
     assert!(h.arrive(segment(
         PEER + 10,
         ISS + 1,
@@ -1292,8 +1312,8 @@ fn reset_with_hole(fin: bool) {
     )));
     assert_eq!(h.tcp.state(), State::Closed);
     assert!(h.sent().is_empty());
-    assert!(h.was_told(|n| matches!(n, ToUser::Report(Report::Aborted))));
-    assert!(!h.was_told(|n| matches!(n, ToUser::Report(Report::ConnectionClosing))));
+    assert!(h.was_told(|n| matches!(report_of(n), Some(Report::Aborted))));
+    assert!(!h.was_told(|n| matches!(report_of(n), Some(Report::ConnectionClosing))));
     assert_eq!(h.read(), b"abc", "text above the hole is never delivered");
 }
 
@@ -1319,8 +1339,8 @@ fn rx_close_rst() {
     assert_eq!(h.tcp.state(), State::Closed);
     assert!(h.sent().is_empty());
     assert_eq!(h.read(), b"abc");
-    assert!(h.was_told(|n| matches!(n, ToUser::Report(Report::Aborted))));
-    assert!(!h.was_told(|n| matches!(n, ToUser::Report(Report::ConnectionClosing))));
+    assert!(h.was_told(|n| matches!(report_of(n), Some(Report::Aborted))));
+    assert!(!h.was_told(|n| matches!(report_of(n), Some(Report::ConnectionClosing))));
 }
 
 /// smoltcp `test_rx_close_rst_with_hole`; RFC 9293 section 3.10.7.4 and RFC 5961 section 3.2.
@@ -1484,7 +1504,7 @@ fn syn_sent_rst_ack_seq_zero() {
     let mut h = syn_sent(plain());
     assert!(h.arrive(segment(0, ISS + 1, flags::RST | flags::ACK, 0, &[])));
     assert_eq!(h.tcp.state(), State::Closed);
-    assert!(h.was_told(|n| matches!(n, ToUser::Report(Report::Aborted))));
+    assert!(h.was_told(|n| matches!(report_of(n), Some(Report::Aborted))));
     assert!(h.sent().is_empty());
 }
 
@@ -1652,7 +1672,7 @@ fn connect_synack_zero_mss_is_ignored() {
     assert_eq!(c.host.tcp.state(), State::Established);
     assert!(
         !c.host
-            .was_told(|n| matches!(n, ToUser::Report(Report::Aborted)))
+            .was_told(|n| matches!(report_of(n), Some(Report::Aborted)))
     );
 }
 
@@ -1693,7 +1713,7 @@ fn mutual_close_with_data(combined: bool) {
         ..plain()
     });
     write(&mut h, b"abcdef");
-    assert!(h.command(UserCall::Close));
+    assert!(h.command(close()));
     let out = h.sent();
     assert_eq!(
         out.iter()
@@ -1717,7 +1737,7 @@ fn mutual_close_with_data(combined: bool) {
         &[]
     )));
     assert_eq!(h.tcp.state(), State::TimeWait);
-    assert!(h.was_told(|n| matches!(n, ToUser::Report(Report::ConnectionClosing))));
+    assert!(h.was_told(|n| matches!(report_of(n), Some(Report::ConnectionClosing))));
     assert!(
         h.sent()
             .iter()
@@ -1740,7 +1760,9 @@ fn mutual_close_with_data_2() {
 }
 
 /// smoltcp `test_set_hop_limit`: configured and changed TTL reach IP
-/// on the outgoing segments (RFC 9293 section 3.9.1.10).
+/// on the outgoing segments (RFC 9293 section 3.9.1.10). The TTL is
+/// changed with an OPEN (MUST-49), so the first connection is aborted and
+/// a second OPEN names the new TTL.
 #[test]
 fn set_hop_limit() {
     let mut h = Host::new(Config { ttl: 42, ..plain() }, ISS);
@@ -1748,21 +1770,30 @@ fn set_hop_limit() {
     let syn = h.outgoing();
     assert!(
         syn.iter()
-            .any(|p| has(&p.segment, flags::SYN) && p.more.ttl == 42)
+            .any(|p| has(&p.segment, flags::SYN) && p.ttl == Some(42))
     );
-    assert!(syn.iter().all(|p| p.more.ttl == 42));
-    assert!(h.command(UserCall::SetTtl(51)));
+    assert!(syn.iter().all(|p| p.ttl == Some(42)));
+    assert!(h.command(abort()));
+    h.outgoing();
+    assert_eq!(h.tcp.state(), State::Closed);
+    assert!(h.command(h.active_open_with(OpenOptions {
+        ttl: Some(51),
+        ..OpenOptions::kept()
+    })));
+    let changed = h.outgoing();
+    assert!(changed.iter().any(|p| has(&p.segment, flags::SYN)));
+    assert!(changed.iter().all(|p| p.ttl == Some(51)));
     h.advance(h.tcp.rto());
     let retransmit = h.outgoing();
     assert!(retransmit.iter().any(|p| has(&p.segment, flags::SYN)));
-    assert!(retransmit.iter().all(|p| p.more.ttl == 51));
-    assert!(h.command(UserCall::Abort));
+    assert!(retransmit.iter().all(|p| p.ttl == Some(51)));
+    assert!(h.command(abort()));
     h.outgoing();
     assert_eq!(h.tcp.state(), State::Closed);
     assert!(h.command(h.active_open()));
     let reopened = h.outgoing();
     assert!(reopened.iter().any(|p| has(&p.segment, flags::SYN)));
-    assert!(reopened.iter().all(|p| p.more.ttl == 51));
+    assert!(reopened.iter().all(|p| p.ttl == Some(51)));
 }
 
 fn timestamps_disabled(passive_open: bool, local: bool, remote: bool) {
@@ -1935,5 +1966,5 @@ fn bad_seq_syn_with_data_rate_limited() {
     assert!(h.sent().is_empty(), "challenge quota is exhausted");
     assert!(h.read().is_empty());
     assert_eq!(h.tcp.state(), State::Established);
-    assert!(!h.was_told(|n| matches!(n, ToUser::Report(Report::Aborted))));
+    assert!(!h.was_told(|n| matches!(report_of(n), Some(Report::Aborted))));
 }

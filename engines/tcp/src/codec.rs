@@ -1,136 +1,102 @@
 //! The TCP codec as a machine stacked under a connection
 //! (`Connection`): it gives the connection decoded segments and takes the
 //! connection's segments to encode, so the stack below it sees octets.
+//! Both of its sides are the datagrams interface's records: below, with
+//! the segment's octets (`IpUp`, `IpRequest` here); above, with the
+//! segment decoded (`crate::IpUp`, `crate::IpRequest`).
 //!
-//! From below it takes what IP hands one connection: a segment's octets
-//! with IP's facts about them, in the shared `Arrival` record of the
-//! datagrams interface; an ICMP error, in the shared `TransportError`
-//! record; or a path or source fact. A segment that decodes
-//! (`fictionet_proto_tcp::segment::decode`) goes up as the connection's
-//! `Arrival`, its payload read in place in the octets IP gave. A segment
-//! with an illegal option length goes up as `types::FromIp::IllegalOptions`, for
-//! the connection to reset (RFC 9293 section 3.1, MUST-7); one with any
-//! other decoding error is dropped, as rfc/tcp's `Received` allows. From
-//! above it takes what the connection asks of IP: a segment goes down as
-//! its encoded header (`segment::encode`) with the payload where it is;
-//! anything else goes down as it is. A segment with no encoding (options
-//! over forty octets, or too long for the IP layer) is taken and dropped.
+//! From below it takes what IP hands one connection. A segment's octets,
+//! with IP's addresses and facts in the shared `Incoming` and `Arrival`
+//! records, that decode (`fictionet_proto_tcp::segment::decode`, over the
+//! pseudo-header of the addresses) go up as the connection's `Arrival`,
+//! the payload read in place in the octets IP gave and the MPTCP options
+//! read from the option area. A segment with an illegal option length goes
+//! up as `Upward::None`, which the connection takes as an arrival that
+//! carries nothing for it (RFC 9293 section 3.1, MUST-7); one with any
+//! other decoding error is dropped, as rfc/tcp's `Received` allows.
+//! Everything else goes up as it is. From above, a SEND's segment goes down
+//! encoded (`segment::encode_with`, its MPTCP options after its own) into
+//! one packet of the network's pool, header then text; a segment with no
+//! encoding (options over forty octets, or too long for the IP layer), or
+//! with no packet for it, is taken and dropped, as a segment lost on the
+//! way. Anything else goes down as it is, but a datagram handed back for a
+//! Port Unreachable, which TCP never asks for.
 //!
 //! It holds at most one item each way and has no timers.
 
-use fictionet_core::{Address, Convert, Down, Holds, Room, SM, Source, Stack, Time, Up, Wake};
+use fictionet_core::Address;
+use fictionet_core::pool::Packets;
+use fictionet_core::{Convert, Down, Holds, Room, SM, Source, Stack, Time, Up, Wake};
 use fictionet_interface_datagrams as datagrams;
 use fictionet_proto_tcp::segment::{
-    self, DecodeError, Decoded, Header, Network, Outgoing as Wire, Permitted, Summary,
+    self, DecodeError, Decoded, Network, Outgoing as Wire, Permitted, Summary,
 };
 
 use crate::types::{
-    self, Arrival, IcmpError, MAX_MTUS, MAX_SACK, Options, Payload, RecvMore, Route, SackBlock,
-    Segment, SendMore, Timestamps, piece_of,
+    MAX_SACK, Mptcp, Options, Payload, Route, SackBlock, Segment, Timestamps, piece_of,
 };
+use crate::{Memory, TransportError, Upward};
 
-/// What IP hands one connection, `rfc/tcp`'s `FromIp` (`RfcFormTcp`): a
-/// segment's octets with IP's facts and `RecvMore`, an ICMP error, or one
-/// of the path and source facts. The connection's `types::FromIp` is the
-/// same with the segment decoded.
-pub enum FromIp<B> {
-    /// A segment's octets and what IP knows of them (`SegmentIn`).
-    Segment {
-        /// The octets and IP's verdicts about them.
-        arrival: datagrams::Arrival<B, Route>,
-        /// The local address and IP options.
-        more: RecvMore<B>,
-    },
-    /// An ICMP error about a segment of this connection (RFC 9293 section
-    /// 3.9.2.2), with TCP's reading of it as its message.
-    Icmp(datagrams::TransportError<B, IcmpError>),
-    /// A smaller path MTU, as the largest TCP size (RFC 9293 section 3.7.2).
-    PathMtuReduced(u32),
-    /// A larger path MTU confirmed (RFC 8201 section 4).
-    PathMtuConfirmed(u32),
-    /// A path probe of this size may carry the segment at `seq`
-    /// (RFC 4821).
-    PathProbeRequested {
-        /// The probe's first sequence number.
-        seq: u32,
-        /// The largest TCP size of the probe.
-        limit: u32,
-    },
-    /// The effective MTUs the interface uses (RFC 9293 section 3.7.3).
-    InterfaceMtus {
-        /// The MTUs, the first `len` of them.
-        mtus: [u32; MAX_MTUS],
-        /// How many.
-        len: u8,
-    },
-    /// IP selected the local address (MUST-44).
-    SourceSelected(Address),
-    /// The host lost knowledge of the sequence numbers it used (RFC 9293
-    /// section 3.4.3).
-    MemoryLost,
+/// A segment's octets with what IP knows of them (`StackBoundary.Arrival`).
+pub type Arrival<M> = datagrams::Arrival<<M as Memory>::Packet, Route>;
+
+/// An addressed segment's octets (`StackBoundary.Incoming`).
+pub type Incoming<M> = datagrams::Incoming<Address, Arrival<M>>;
+
+/// What IP hands the codec (the datagrams interface's `Up`), segments as
+/// octets.
+pub type IpUp<M> = datagrams::Up<Incoming<M>, TransportError<M>>;
+
+/// A SEND of a segment's octets (`StackBoundary.IpSend`).
+pub type IpSend<M> = datagrams::IpSend<<M as Memory>::Packet, datagrams::Options4>;
+
+/// What the codec asks of IP (the datagrams interface's `Request`),
+/// segments as octets.
+pub type IpRequest<M> = datagrams::Request<Incoming<M>, <M as Memory>::Packet>;
+
+/// The codec for one connection, on the connection's memory: segments
+/// go down in packets of its pool.
+pub struct Codec<M: Memory> {
+    packets: M::Packets,
+    up: Option<Up<crate::IpUp<M>>>,
+    down: Option<Down<IpRequest<M>>>,
 }
 
-/// What the codec gives IP, `rfc/tcp`'s `ToIp`.
-pub enum ToIp<B> {
-    /// A segment: its header and option area, then its payload, with the
-    /// IP fields of `SendMore`.
-    Segment {
-        /// The header and option area, checksum included.
-        header: Header,
-        /// The payload, where the connection left it.
-        payload: Payload<B>,
-        /// ECN-Capable Transport (RFC 3168 section 6.1.1).
-        ect: bool,
-        /// Don't Fragment.
-        dont_fragment: bool,
-        /// The IP fields and receive-buffer values.
-        more: SendMore,
-    },
-    /// Negative advice (RFC 9293 section 3.8.3).
-    NegativeAdvice,
-}
-
-/// The connection's network and ports: what every checksum and a sent
-/// segment's ports need.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Pair {
-    /// The network, with the addresses of the pseudo-header.
-    pub network: Network,
-    /// This side's port.
-    pub local_port: u16,
-    /// The peer's port.
-    pub remote_port: u16,
-}
-
-/// The codec for one connection. `B` is the buffer type of the octets.
-pub struct Codec<B> {
-    pair: Pair,
-    up: Option<Up<types::FromIp<B>>>,
-    down: Option<Down<ToIp<B>>>,
-}
-
-impl<B> Codec<B> {
-    /// A codec for the connection between `pair`'s addresses and ports.
+impl<M: Memory> Codec<M> {
+    /// A codec that writes segments into packets of `packets`.
     #[must_use]
-    pub const fn new(pair: Pair) -> Self {
+    pub const fn new(packets: M::Packets) -> Self {
         Self {
-            pair,
+            packets,
             up: None,
             down: None,
         }
     }
-
-    /// The connection's network and ports.
-    #[must_use]
-    pub const fn pair(&self) -> &Pair {
-        &self.pair
-    }
 }
 
 /// A connection with the codec under it: the stack takes and gives
-/// octets below and the connection's commands and notices above.
-pub type Connection<B, T> =
-    Stack<Codec<B>, T, Convert<types::FromIp<B>, types::FromIp<B>, types::ToIp<B>, types::ToIp<B>>>;
+/// octets below and the connection's commands and events above.
+pub type Connection<M, T> = Stack<
+    Codec<M>,
+    T,
+    Convert<crate::IpUp<M>, crate::IpUp<M>, crate::IpRequest<M>, crate::IpRequest<M>>,
+>;
+
+/// The pseudo-header's network of a segment from `source` to
+/// `destination`, or `None` when the two are of different families.
+const fn network_of(source: &Address, destination: &Address) -> Option<Network> {
+    match (source, destination) {
+        (Address::V4(s), Address::V4(d)) => Some(Network::V4 {
+            source: *s,
+            destination: *d,
+        }),
+        (Address::V6(s), Address::V6(d)) => Some(Network::V6 {
+            source: *s,
+            destination: *d,
+        }),
+        _ => None,
+    }
+}
 
 /// The connection's reading of an option summary.
 #[must_use]
@@ -193,7 +159,8 @@ pub const fn summary_of(options: &Options) -> Summary {
 }
 
 /// The connection's segment of decoded octets: its payload is the octets
-/// after the header, read in place.
+/// after the header, read in place. Its MPTCP options are left empty: a
+/// reader that wants them reads them from the option area (`mptcp_of`).
 pub fn segment_of<B: AsRef<[u8]>>(bytes: B, decoded: &Decoded) -> Segment<B> {
     let header_len = 4 * (decoded.fields.data_offset as usize);
     let length = bytes.as_ref().len();
@@ -203,128 +170,239 @@ pub fn segment_of<B: AsRef<[u8]>>(bytes: B, decoded: &Decoded) -> Segment<B> {
         Payload::empty()
     };
     Segment {
+        source_port: decoded.fields.source_port,
+        destination_port: decoded.fields.destination_port,
         seq: decoded.fields.sequence,
         ack: decoded.fields.acknowledgment,
         flags: decoded.fields.flags,
         window: decoded.fields.window,
         urgent: decoded.fields.urgent,
         options: options_of(&decoded.options),
+        mptcp: Mptcp::empty(),
         payload,
     }
 }
 
-/// What a segment from IP goes up as, or `None` when it is dropped.
-fn arrived<B: AsRef<[u8]>>(
-    network: &Network,
-    arrival: datagrams::Arrival<B, Route>,
-    more: RecvMore<B>,
-) -> Option<types::FromIp<B>> {
-    match segment::decode(network, arrival.segment.as_ref()) {
-        Ok(decoded) => Some(types::FromIp::Segment {
-            arrival: Arrival {
-                segment: segment_of(arrival.segment, &decoded),
-                broadcast_destination: arrival.broadcast_destination,
-                source_valid: arrival.source_valid,
-                more: arrival.more,
-                ce: arrival.ce,
-                return_route: arrival.return_route,
-            },
-            more,
-        }),
-        Err(DecodeError::IllegalOptionLength(_)) => Some(types::FromIp::IllegalOptions),
+/// The MPTCP options of the decoded octets `bytes`: the option area, after
+/// the fixed header and up to the data offset (RFC 9293 section 3.1).
+pub fn mptcp_of(bytes: &[u8], decoded: &Decoded) -> Mptcp {
+    let header_len = 4 * (decoded.fields.data_offset as usize);
+    if (header_len < 20) | (header_len > bytes.len()) {
+        return Mptcp::empty();
+    }
+    Mptcp::of_area(&bytes[20..header_len])
+}
+
+/// What a segment's octets from IP go up as, or `None` when they are
+/// dropped.
+fn arrived<M: Memory>(
+    incoming: Incoming<M>,
+) -> Option<Upward<crate::Incoming<M>, TransportError<M>>> {
+    let Some(network) = network_of(&incoming.source, &incoming.destination) else {
+        return None;
+    };
+    let arrival = incoming.arrival;
+    match segment::decode(&network, arrival.segment.as_ref()) {
+        Ok(decoded) => {
+            let mptcp = mptcp_of(arrival.segment.as_ref(), &decoded);
+            let mut read = segment_of(arrival.segment, &decoded);
+            read.mptcp = mptcp;
+            Some(Upward::Transport {
+                protocol: crate::PROTOCOL,
+                d: datagrams::Incoming {
+                    source: incoming.source,
+                    destination: incoming.destination,
+                    arrival: datagrams::Arrival {
+                        segment: read,
+                        broadcast_destination: arrival.broadcast_destination,
+                        source_valid: arrival.source_valid,
+                        more: arrival.more,
+                        ce: arrival.ce,
+                        return_route: arrival.return_route,
+                    },
+                },
+            })
+        }
+        Err(DecodeError::IllegalOptionLength(_)) => Some(Upward::None),
         Err(_) => None,
     }
 }
 
-/// What a segment to send goes down as, or `None` when it has no encoding.
-fn sent<B: AsRef<[u8]>>(
-    pair: &Pair,
-    segment: Segment<B>,
-    ect: bool,
-    dont_fragment: bool,
-    more: SendMore,
-) -> Option<ToIp<B>> {
-    let wire = Wire {
-        source_port: pair.local_port,
-        destination_port: pair.remote_port,
-        sequence: segment.seq,
-        acknowledgment: segment.ack,
-        flags: segment.flags,
-        window: segment.window,
-        urgent: segment.urgent,
-        options: summary_of(&segment.options),
+/// What IP hands up, as the connection takes it, or `None` when it is
+/// dropped (`arrived`).
+fn decoded<M: Memory>(item: IpUp<M>) -> Option<crate::IpUp<M>> {
+    match item {
+        datagrams::Up::Upward(upward) => match upward {
+            Upward::Transport { d, .. } => match arrived::<M>(d) {
+                Some(up) => Some(datagrams::Up::Upward(up)),
+                None => None,
+            },
+            Upward::Error { protocol, e } => {
+                Some(datagrams::Up::Upward(Upward::Error { protocol, e }))
+            }
+            Upward::None => Some(datagrams::Up::Upward(Upward::None)),
+        },
+        datagrams::Up::Done { protocol, result } => Some(datagrams::Up::Done { protocol, result }),
+        datagrams::Up::Answer { protocol, reply } => {
+            Some(datagrams::Up::Answer { protocol, reply })
+        }
+        datagrams::Up::PathMtu { protocol, notice } => {
+            Some(datagrams::Up::PathMtu { protocol, notice })
+        }
+        datagrams::Up::ProbeDue { protocol, notice } => {
+            Some(datagrams::Up::ProbeDue { protocol, notice })
+        }
+        datagrams::Up::RefusedSetting { protocol, value } => {
+            Some(datagrams::Up::RefusedSetting { protocol, value })
+        }
+    }
+}
+
+/// The octets of a SEND's segment, in a packet of `packets`: the header
+/// and option area (its checksum over the pseudo-header of the SEND's
+/// addresses), then the text. `None` when the segment has no encoding or
+/// the pool no packet for it.
+fn encoded<M: Memory>(packets: &mut M::Packets, datagram: crate::IpSend<M>) -> Option<IpSend<M>> {
+    let Some(network) = network_of(&datagram.source, &datagram.destination) else {
+        return None;
     };
-    match segment::encode(&pair.network, &wire, segment.payload.bytes()) {
-        Some(header) => Some(ToIp::Segment {
-            header,
-            payload: segment.payload,
-            ect,
-            dont_fragment,
-            more,
+    let s = datagram.payload;
+    let wire = Wire {
+        source_port: s.source_port,
+        destination_port: s.destination_port,
+        sequence: s.seq,
+        acknowledgment: s.ack,
+        flags: s.flags,
+        window: s.window,
+        urgent: s.urgent,
+        options: summary_of(&s.options),
+    };
+    let text = s.payload.bytes();
+    let Some(header) = segment::encode_with(&network, &wire, s.mptcp.octets(), text) else {
+        return None;
+    };
+    let header_len = header.len as usize;
+    let Some(mut packet) = packets.take(header_len + text.len()) else {
+        return None;
+    };
+    let octets = packet.as_mut();
+    if octets.len() < header_len + text.len() {
+        return None;
+    }
+    octets[..header_len].copy_from_slice(&header.bytes[..header_len]);
+    octets[header_len..header_len + text.len()].copy_from_slice(text);
+    Some(datagrams::IpSend {
+        source: datagram.source,
+        destination: datagram.destination,
+        protocol: datagram.protocol,
+        tos: datagram.tos,
+        hop_limit: datagram.hop_limit,
+        dont_fragment: datagram.dont_fragment,
+        options: datagram.options,
+        payload: packet,
+        receiver_limit: datagram.receiver_limit,
+        initializing: datagram.initializing,
+    })
+}
+
+/// What the connection asks of IP, as it goes down, or `None` when it is
+/// dropped (`encoded`).
+fn lowered<M: Memory>(packets: &mut M::Packets, item: crate::IpRequest<M>) -> Option<IpRequest<M>> {
+    match item {
+        datagrams::Request::Send(datagram) => match encoded::<M>(packets, datagram) {
+            Some(out) => Some(datagrams::Request::Send(out)),
+            None => None,
+        },
+        datagrams::Request::Probe {
+            send: datagram,
+            mtu,
+        } => match encoded::<M>(packets, datagram) {
+            Some(out) => Some(datagrams::Request::Probe { send: out, mtu }),
+            None => None,
+        },
+        datagrams::Request::ProbeSucceeded {
+            source,
+            destination,
+            tos,
+            mtu,
+        } => Some(datagrams::Request::ProbeSucceeded {
+            source,
+            destination,
+            tos,
+            mtu,
         }),
-        None => None,
+        datagrams::Request::PortUnreachable(_) => None,
+        datagrams::Request::Query(query) => Some(datagrams::Request::Query(query)),
+        datagrams::Request::SetTtl(ttl) => Some(datagrams::Request::SetTtl(ttl)),
+        datagrams::Request::SetHopLimit(limit) => Some(datagrams::Request::SetHopLimit(limit)),
+        datagrams::Request::Redirect {
+            sender,
+            destination,
+            tos,
+            gateway,
+        } => Some(datagrams::Request::Redirect {
+            sender,
+            destination,
+            tos,
+            gateway,
+        }),
+        datagrams::Request::Install {
+            address,
+            anycast,
+            preferred_lifetime,
+            valid_lifetime,
+        } => Some(datagrams::Request::Install {
+            address,
+            anycast,
+            preferred_lifetime,
+            valid_lifetime,
+        }),
+        datagrams::Request::Withdraw(address) => Some(datagrams::Request::Withdraw(address)),
     }
 }
 
 /// From below: one item, when the upward place is empty.
-impl<B: AsRef<[u8]>> SM<Up<FromIp<B>>> for Codec<B> {
-    fn step<S: Source<Up<FromIp<B>>>>(&mut self, now: Time, inputs: &mut S) -> Option<Time> {
+impl<M: Memory> SM<Up<IpUp<M>>> for Codec<M> {
+    fn step<S: Source<Up<IpUp<M>>>>(&mut self, now: Time, inputs: &mut S) -> Option<Time> {
         if self.up.is_some() {
             return None;
         }
         let Some(Up(item)) = inputs.next() else {
             return None;
         };
-        let up = match item {
-            FromIp::Segment { arrival, more } => arrived(&self.pair.network, arrival, more),
-            FromIp::Icmp(error) => Some(types::FromIp::Icmp(error.message)),
-            FromIp::PathMtuReduced(limit) => Some(types::FromIp::PathMtuReduced(limit)),
-            FromIp::PathMtuConfirmed(limit) => Some(types::FromIp::PathMtuConfirmed(limit)),
-            FromIp::PathProbeRequested { seq, limit } => {
-                Some(types::FromIp::PathProbeRequested { seq, limit })
-            }
-            FromIp::InterfaceMtus { mtus, len } => Some(types::FromIp::InterfaceMtus { mtus, len }),
-            FromIp::SourceSelected(address) => Some(types::FromIp::SourceSelected(address)),
-            FromIp::MemoryLost => Some(types::FromIp::MemoryLost),
-        };
-        if let Some(below) = up {
-            self.up = Some(Up(below));
+        if let Some(up) = decoded::<M>(item) {
+            self.up = Some(Up(up));
         }
         Some(now)
     }
 }
 
 /// From above: one item, when the downward place is empty.
-impl<B: AsRef<[u8]>> SM<Down<types::ToIp<B>>> for Codec<B> {
-    fn step<S: Source<Down<types::ToIp<B>>>>(&mut self, now: Time, inputs: &mut S) -> Option<Time> {
+impl<M: Memory> SM<Down<crate::IpRequest<M>>> for Codec<M> {
+    fn step<S: Source<Down<crate::IpRequest<M>>>>(
+        &mut self,
+        now: Time,
+        inputs: &mut S,
+    ) -> Option<Time> {
         if self.down.is_some() {
             return None;
         }
         let Some(Down(item)) = inputs.next() else {
             return None;
         };
-        let down = match item {
-            types::ToIp::Segment {
-                segment,
-                ect,
-                dont_fragment,
-                more,
-            } => sent(&self.pair, segment, ect, dont_fragment, more),
-            types::ToIp::NegativeAdvice => Some(ToIp::NegativeAdvice),
-        };
-        if let Some(item) = down {
-            self.down = Some(Down(item));
+        if let Some(down) = lowered::<M>(&mut self.packets, item) {
+            self.down = Some(Down(down));
         }
         Some(now)
     }
 }
 
-impl<B> Source<Up<types::FromIp<B>>> for Codec<B> {
-    fn next(&mut self) -> Option<Up<types::FromIp<B>>> {
+impl<M: Memory> Source<Up<crate::IpUp<M>>> for Codec<M> {
+    fn next(&mut self) -> Option<Up<crate::IpUp<M>>> {
         self.up.take()
     }
 
-    fn front(&self) -> Option<&Up<types::FromIp<B>>> {
+    fn front(&self) -> Option<&Up<crate::IpUp<M>>> {
         // `Option::as_ref` is an axiom in Aeneas's library.
         match &self.up {
             Some(item) => Some(item),
@@ -337,12 +415,12 @@ impl<B> Source<Up<types::FromIp<B>>> for Codec<B> {
     }
 }
 
-impl<B> Source<Down<ToIp<B>>> for Codec<B> {
-    fn next(&mut self) -> Option<Down<ToIp<B>>> {
+impl<M: Memory> Source<Down<IpRequest<M>>> for Codec<M> {
+    fn next(&mut self) -> Option<Down<IpRequest<M>>> {
         self.down.take()
     }
 
-    fn front(&self) -> Option<&Down<ToIp<B>>> {
+    fn front(&self) -> Option<&Down<IpRequest<M>>> {
         match &self.down {
             Some(item) => Some(item),
             None => None,
@@ -354,32 +432,32 @@ impl<B> Source<Down<ToIp<B>>> for Codec<B> {
     }
 }
 
-impl<B> Room<Up<FromIp<B>>> for Codec<B> {
+impl<M: Memory> Room<Up<IpUp<M>>> for Codec<M> {
     fn room(&self) -> bool {
         self.up.is_none()
     }
 }
 
-impl<B> Room<Down<types::ToIp<B>>> for Codec<B> {
+impl<M: Memory> Room<Down<crate::IpRequest<M>>> for Codec<M> {
     fn room(&self) -> bool {
         self.down.is_none()
     }
 }
 
-impl<B> Holds<Up<types::FromIp<B>>> for Codec<B> {
+impl<M: Memory> Holds<Up<crate::IpUp<M>>> for Codec<M> {
     fn holds(&self) -> bool {
         self.up.is_some()
     }
 }
 
-impl<B> Holds<Down<ToIp<B>>> for Codec<B> {
+impl<M: Memory> Holds<Down<IpRequest<M>>> for Codec<M> {
     fn holds(&self) -> bool {
         self.down.is_some()
     }
 }
 
 /// It has no timers.
-impl<B> Wake for Codec<B> {
+impl<M: Memory> Wake for Codec<M> {
     fn wake(&self) -> Option<Time> {
         None
     }

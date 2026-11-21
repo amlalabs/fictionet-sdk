@@ -2,10 +2,14 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.pool_Packet
+public import FictionetInterfaceStreams.Groups.Event
 public import FictionetEngineTcp.Groups.core_marker_PhantomData
-public import FictionetEngineTcp.Groups.types_SackBlock
-public import FictionetEngineTcp.Groups.types_Report
+public import FictionetEngineTcp.Groups.types_State
+public import FictionetEngineTcp.Groups.types_Socket
+public import FictionetEngineTcp.Groups.types_CallError
+public import FictionetEngineTcp.Groups.types_IcmpError
 public import FictionetEngineTcp.Groups.send_Sent
+public import FictionetEngineTcp.Groups.rules_Header
 public import FictionetEngineTcp.Groups.rules_Raw
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -32,20 +36,21 @@ def memory.Fixed (K : Type _) (F : Type _) (SENT : Std.Usize) (IPQ : Std.Usize)
   (USERQ : Std.Usize) (DEFER : Std.Usize) (WORDS : Std.Usize) :=
   core.marker.PhantomData (K × F)
 
-/-- Trait implementation: [fictionet_engine_tcp::memory::{impl fictionet_engine_tcp::memory::Memory<Clause0_Packet, K, F, [u64; WORDS], [fictionet_engine_tcp::send::Sent; SENT], [core::option::Option<fictionet_engine_tcp::types::ToIp<Clause0_Packet>>; IPQ], [core::option::Option<fictionet_engine_tcp::types::ToUser<F>>; USERQ], [core::option::Option<fictionet_engine_tcp::rules::Raw<Clause0_Packet>>; DEFER]> for fictionet_engine_tcp::memory::Fixed<K, F, SENT, IPQ, USERQ, DEFER, WORDS>}]
+/-- Trait implementation: [fictionet_engine_tcp::memory::{impl fictionet_engine_tcp::memory::Memory<Clause0_Packet, K, F, [u64; WORDS], [fictionet_engine_tcp::send::Sent; SENT], [core::option::Option<fictionet_engine_tcp::send::Owed<Clause0_Packet>>; IPQ], [core::option::Option<fictionet_interface_streams::Event<(), fictionet_engine_tcp::types::SocketPair, F, fictionet_engine_tcp::types::Status, fictionet_engine_tcp::types::Report, fictionet_engine_tcp::types::CallError>>; USERQ], [core::option::Option<fictionet_engine_tcp::rules::Raw<Clause0_Packet>>; DEFER]> for fictionet_engine_tcp::memory::Fixed<K, F, SENT, IPQ, USERQ, DEFER, WORDS>}]
     Source: 'engines/tcp/src/memory.rs' -/
 @[reducible]
 def
-  memory.Fixed.Insts.Fictionet_engine_tcpMemoryMemoryClause0_PacketKFArrayU64WORDSArraySentSENTArrayOptionToIpIPQArrayOptionToUserUSERQArrayOptionRawDEFER
+  memory.Fixed.Insts.Fictionet_engine_tcpMemoryMemoryClause0_PacketKFArrayU64WORDSArraySentSENTArrayOptionOwedIPQArrayOptionEventTupleSocketPairFStatusReportCallErrorUSERQArrayOptionRawDEFER
   {K : Type _} {F : Type _} {Clause0_Packet : Type _} (SENT : Std.Usize) (IPQ :
   Std.Usize) (USERQ : Std.Usize) (DEFER : Std.Usize) (WORDS : Std.Usize)
   (fictionet_corepoolPacketsInst1 : fictionet_core.pool.Packets K
   Clause0_Packet) (coreconvertAsRefFSliceU8Inst : core.convert.AsRef F (Slice
   Std.U8)) (coreconvertAsMutFSliceU8Inst : core.convert.AsMut F (Slice Std.U8))
   : memory.Memory (memory.Fixed K F SENT IPQ USERQ DEFER WORDS) Clause0_Packet
-  K F (Array Std.U64 WORDS) (Array send.Sent SENT) (Array (Option (types.ToIp
-  Clause0_Packet)) IPQ) (Array (Option (types.ToUser F)) USERQ) (Array (Option
-  (rules.Raw Clause0_Packet)) DEFER) := {
+  K F (Array Std.U64 WORDS) (Array send.Sent SENT) (Array (Option (send.Owed
+  Clause0_Packet)) IPQ) (Array (Option (fictionet_interface_streams.Event Unit
+  types.SocketPair F types.Status types.Report types.CallError)) USERQ) (Array
+  (Option (rules.Raw Clause0_Packet)) DEFER) := {
   fictionet_corepoolPacketInst := fictionet_corepoolPacketsInst1.PacketInst
   fictionet_corepoolPacketsInst := fictionet_corepoolPacketsInst1
   coreconvertAsRefSelf_BufferSliceU8Inst := coreconvertAsRefFSliceU8Inst
@@ -58,14 +63,18 @@ def
     send.Sent SENT
   coreconvertAsMutSelf_SentSliceSentInst := Array.Insts.CoreConvertAsMutSlice
     send.Sent SENT
-  coreconvertAsRefSelf_IpSliceOptionToIpInst :=
-    Array.Insts.CoreConvertAsRefSlice (Option (types.ToIp Clause0_Packet)) IPQ
-  coreconvertAsMutSelf_IpSliceOptionToIpInst :=
-    Array.Insts.CoreConvertAsMutSlice (Option (types.ToIp Clause0_Packet)) IPQ
-  coreconvertAsRefSelf_UserSliceOptionToUserInst :=
-    Array.Insts.CoreConvertAsRefSlice (Option (types.ToUser F)) USERQ
-  coreconvertAsMutSelf_UserSliceOptionToUserInst :=
-    Array.Insts.CoreConvertAsMutSlice (Option (types.ToUser F)) USERQ
+  coreconvertAsRefSelf_IpSliceOptionOwedInst :=
+    Array.Insts.CoreConvertAsRefSlice (Option (send.Owed Clause0_Packet)) IPQ
+  coreconvertAsMutSelf_IpSliceOptionOwedInst :=
+    Array.Insts.CoreConvertAsMutSlice (Option (send.Owed Clause0_Packet)) IPQ
+  coreconvertAsRefSelf_UserSliceOptionEventTupleSocketPairSelf_BufferStatusReportCallErrorInst
+    := Array.Insts.CoreConvertAsRefSlice (Option
+    (fictionet_interface_streams.Event Unit types.SocketPair F types.Status
+    types.Report types.CallError)) USERQ
+  coreconvertAsMutSelf_UserSliceOptionEventTupleSocketPairSelf_BufferStatusReportCallErrorInst
+    := Array.Insts.CoreConvertAsMutSlice (Option
+    (fictionet_interface_streams.Event Unit types.SocketPair F types.Status
+    types.Report types.CallError)) USERQ
   coreconvertAsRefSelf_DeferredSliceOptionRawInst :=
     Array.Insts.CoreConvertAsRefSlice (Option (rules.Raw Clause0_Packet)) DEFER
   coreconvertAsMutSelf_DeferredSliceOptionRawInst :=

@@ -7,7 +7,7 @@ public import FictionetCore.Groups.pool_State
 public import FictionetEngineLink.Groups.rows_Status
 public import FictionetEngineLink.Groups.rows_Armed
 public import FictionetEngineLink.Groups.table_Timer
-public import FictionetEngineLink.Groups.machine_Ipv6
+public import FictionetEngineLink.Groups.wire_Message
 public import FictionetEngineLink.Groups.table_Table_disarm
 public import FictionetEngineLink.Groups.table_Table_swap
 public import FictionetEngineLink.Groups.table_Timer_before

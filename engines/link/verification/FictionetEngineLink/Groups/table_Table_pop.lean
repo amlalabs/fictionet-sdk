@@ -11,17 +11,21 @@ public import FictionetEngineLink.Groups.table_Timer
 public import FictionetEngineLink.Groups.setup_ArpAging
 public import FictionetEngineLink.Groups.memory_Ring
 public import FictionetEngineLink.Groups.machine_Heard
+public import FictionetEngineLink.Groups.machine_Need
 public import FictionetEngineLink.Groups.machine_Ipv6
+public import FictionetEngineLink.Groups.wire_Message
 public import FictionetEngineLink.Groups.table_Table_disarm
 public import FictionetEngineLink.Groups.table_Table_swap
 public import FictionetEngineLink.Groups.table_Table_entry
 public import FictionetEngineLink.Groups.table_Timer_before
 public import FictionetEngineLink.Groups.table_Table_live
-public import FictionetEngineLink.Groups.machine_Link_draw_reachable
+public import FictionetEngineLink.Groups.machine_Link_down_size
 public import FictionetEngineLink.Groups.ALL_ROUTERS
-public import FictionetEngineLink.Groups.neighbors_SOLICITATIONS_MAX
+public import FictionetEngineLink.Groups.machine_Work
+public import FictionetEngineLink.Groups.neighbors_Link_neighbor_timer
 public import FictionetEngineLink.Groups.machine_Link_reach
-public import FictionetEngineLink.Groups.table_Table_next
+public import FictionetEngineLink.Groups.table_Table_first
+public import FictionetEngineLink.Groups.machine_Link_work_need
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -75,6 +79,125 @@ def table.Table.pop
       coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
       coreconvertAsMutXSliceOptionIdInst coreconvertAsRefTSliceOptionTimerInst
       coreconvertAsMutTSliceOptionTimerInst { self1 with timers := t } 0#usize
+
+/-- [fictionet_engine_link::table::{fictionet_engine_link::table::Table<P, R, X, T>}::due]: loop 0:
+    Source: 'engines/link/src/table.rs'
+    Visibility: public -/
+@[rust_loop]
+def table.Table.due_loop
+  {P : Type _} {R : Type _} {X : Type _} {T : Type _}
+  (coreconvertAsRefRSliceSlotRowInst : core.convert.AsRef R (Slice
+  (fictionet_core.pool.Slot (rows.Row P)))) (coreconvertAsMutRSliceSlotRowInst
+  : core.convert.AsMut R (Slice (fictionet_core.pool.Slot (rows.Row P))))
+  (coreconvertAsRefXSliceOptionIdInst : core.convert.AsRef X (Slice (Option
+  fictionet_core.pool.Id))) (coreconvertAsMutXSliceOptionIdInst :
+  core.convert.AsMut X (Slice (Option fictionet_core.pool.Id)))
+  (coreconvertAsRefTSliceOptionTimerInst : core.convert.AsRef T (Slice (Option
+  table.Timer))) (coreconvertAsMutTSliceOptionTimerInst : core.convert.AsMut T
+  (Slice (Option table.Timer))) (self : table.Table P R X T) (now : Std.U64) :
+  Result ((Option (Std.U64 × fictionet_core.pool.Id)) × (table.Table P R X
+    T))
+  := do
+  if self.timed > 0#usize
+  then
+    let o ←
+      table.Table.entry coreconvertAsRefRSliceSlotRowInst
+        coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
+        coreconvertAsMutXSliceOptionIdInst
+        coreconvertAsRefTSliceOptionTimerInst
+        coreconvertAsMutTSliceOptionTimerInst self 0#usize
+    match o with
+    | none => ok (none, self)
+    | some top =>
+      if top.due > now
+      then ok (none, self)
+      else
+        let self1 ←
+          table.Table.pop coreconvertAsRefRSliceSlotRowInst
+            coreconvertAsMutRSliceSlotRowInst
+            coreconvertAsRefXSliceOptionIdInst
+            coreconvertAsMutXSliceOptionIdInst
+            coreconvertAsRefTSliceOptionTimerInst
+            coreconvertAsMutTSliceOptionTimerInst self
+        let b ←
+          table.Table.live coreconvertAsRefRSliceSlotRowInst
+            coreconvertAsMutRSliceSlotRowInst
+            coreconvertAsRefXSliceOptionIdInst
+            coreconvertAsMutXSliceOptionIdInst
+            coreconvertAsRefTSliceOptionTimerInst
+            coreconvertAsMutTSliceOptionTimerInst self1 top
+        if b
+        then
+          let self2 ←
+            table.Table.disarm coreconvertAsRefRSliceSlotRowInst
+              coreconvertAsMutRSliceSlotRowInst
+              coreconvertAsRefXSliceOptionIdInst
+              coreconvertAsMutXSliceOptionIdInst
+              coreconvertAsRefTSliceOptionTimerInst
+              coreconvertAsMutTSliceOptionTimerInst self1 top.row
+          ok (some (top.due, top.row), self2)
+        else
+          table.Table.due_loop coreconvertAsRefRSliceSlotRowInst
+            coreconvertAsMutRSliceSlotRowInst
+            coreconvertAsRefXSliceOptionIdInst
+            coreconvertAsMutXSliceOptionIdInst
+            coreconvertAsRefTSliceOptionTimerInst
+            coreconvertAsMutTSliceOptionTimerInst self1 now
+  else ok (none, self)
+partial_fixpoint
+
+/-- [fictionet_engine_link::table::{fictionet_engine_link::table::Table<P, R, X, T>}::due]:
+    Source: 'engines/link/src/table.rs'
+    Visibility: public -/
+@[reducible]
+def table.Table.due
+  {P : Type _} {R : Type _} {X : Type _} {T : Type _}
+  (coreconvertAsRefRSliceSlotRowInst : core.convert.AsRef R (Slice
+  (fictionet_core.pool.Slot (rows.Row P)))) (coreconvertAsMutRSliceSlotRowInst
+  : core.convert.AsMut R (Slice (fictionet_core.pool.Slot (rows.Row P))))
+  (coreconvertAsRefXSliceOptionIdInst : core.convert.AsRef X (Slice (Option
+  fictionet_core.pool.Id))) (coreconvertAsMutXSliceOptionIdInst :
+  core.convert.AsMut X (Slice (Option fictionet_core.pool.Id)))
+  (coreconvertAsRefTSliceOptionTimerInst : core.convert.AsRef T (Slice (Option
+  table.Timer))) (coreconvertAsMutTSliceOptionTimerInst : core.convert.AsMut T
+  (Slice (Option table.Timer))) (self : table.Table P R X T) (now : Std.U64) :
+  Result ((Option (Std.U64 × fictionet_core.pool.Id)) × (table.Table P R X
+    T))
+  := do
+  table.Table.due_loop coreconvertAsRefRSliceSlotRowInst
+    coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
+    coreconvertAsMutXSliceOptionIdInst coreconvertAsRefTSliceOptionTimerInst
+    coreconvertAsMutTSliceOptionTimerInst self now
+
+/-- [fictionet_engine_link::machine::{fictionet_engine_link::machine::Link<M, Clause0_Packet, Clause0_Packets, Clause0_Rows, Clause0_Buckets, Clause0_Timers, Clause0_Down, Clause0_Up>}::run]:
+    Source: 'engines/link/src/machine.rs' -/
+def machine.Link.run
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Rows : Type _} {Clause0_Buckets : Type _} {Clause0_Timers : Type _}
+  {Clause0_Down : Type _} {Clause0_Up : Type _} (memoryMemoryInst :
+  memory.Memory M Clause0_Packet Clause0_Packets Clause0_Rows Clause0_Buckets
+  Clause0_Timers Clause0_Down Clause0_Up)
+  (self : machine.Link M Clause0_Packet Clause0_Packets Clause0_Rows
+  Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up) (work : machine.Work)
+  (now : Std.U64) :
+  Result (machine.Link M Clause0_Packet Clause0_Packets Clause0_Rows
+    Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up)
+  := do
+  match work with
+  | machine.Work.Solicit _ =>
+    discovery.Link.solicit_router memoryMemoryInst self
+  | machine.Work.Timer _ id =>
+    let (_, t) ←
+      table.Table.due
+        memoryMemoryInst.coreconvertAsRefSelf_RowsSliceSlotRowInst
+        memoryMemoryInst.coreconvertAsMutSelf_RowsSliceSlotRowInst
+        memoryMemoryInst.coreconvertAsRefSelf_BucketsSliceOptionIdInst
+        memoryMemoryInst.coreconvertAsMutSelf_BucketsSliceOptionIdInst
+        memoryMemoryInst.coreconvertAsRefSelf_TimersSliceOptionTimerInst
+        memoryMemoryInst.coreconvertAsMutSelf_TimersSliceOptionTimerInst
+        self.table now
+    machine.Link.fire memoryMemoryInst { self with table := t } id
+  | machine.Work.Done => ok self
 
 /-- [fictionet_engine_link::table::{fictionet_engine_link::table::Table<P, R, X, T>}::settle]: loop 0:
     Source: 'engines/link/src/table.rs'
@@ -173,99 +296,10 @@ def table.Table.settle
       }
   else ok self
 
-/-- [fictionet_engine_link::table::{fictionet_engine_link::table::Table<P, R, X, T>}::due]: loop 0:
-    Source: 'engines/link/src/table.rs'
-    Visibility: public -/
-@[rust_loop]
-def table.Table.due_loop
-  {P : Type _} {R : Type _} {X : Type _} {T : Type _}
-  (coreconvertAsRefRSliceSlotRowInst : core.convert.AsRef R (Slice
-  (fictionet_core.pool.Slot (rows.Row P)))) (coreconvertAsMutRSliceSlotRowInst
-  : core.convert.AsMut R (Slice (fictionet_core.pool.Slot (rows.Row P))))
-  (coreconvertAsRefXSliceOptionIdInst : core.convert.AsRef X (Slice (Option
-  fictionet_core.pool.Id))) (coreconvertAsMutXSliceOptionIdInst :
-  core.convert.AsMut X (Slice (Option fictionet_core.pool.Id)))
-  (coreconvertAsRefTSliceOptionTimerInst : core.convert.AsRef T (Slice (Option
-  table.Timer))) (coreconvertAsMutTSliceOptionTimerInst : core.convert.AsMut T
-  (Slice (Option table.Timer))) (self : table.Table P R X T) (now : Std.U64) :
-  Result ((Option (Std.U64 × fictionet_core.pool.Id)) × (table.Table P R X
-    T))
-  := do
-  if self.timed > 0#usize
-  then
-    let o ←
-      table.Table.entry coreconvertAsRefRSliceSlotRowInst
-        coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-        coreconvertAsMutXSliceOptionIdInst
-        coreconvertAsRefTSliceOptionTimerInst
-        coreconvertAsMutTSliceOptionTimerInst self 0#usize
-    match o with
-    | none => ok (none, self)
-    | some top =>
-      if top.due > now
-      then ok (none, self)
-      else
-        let self1 ←
-          table.Table.pop coreconvertAsRefRSliceSlotRowInst
-            coreconvertAsMutRSliceSlotRowInst
-            coreconvertAsRefXSliceOptionIdInst
-            coreconvertAsMutXSliceOptionIdInst
-            coreconvertAsRefTSliceOptionTimerInst
-            coreconvertAsMutTSliceOptionTimerInst self
-        let b ←
-          table.Table.live coreconvertAsRefRSliceSlotRowInst
-            coreconvertAsMutRSliceSlotRowInst
-            coreconvertAsRefXSliceOptionIdInst
-            coreconvertAsMutXSliceOptionIdInst
-            coreconvertAsRefTSliceOptionTimerInst
-            coreconvertAsMutTSliceOptionTimerInst self1 top
-        if b
-        then
-          let self2 ←
-            table.Table.disarm coreconvertAsRefRSliceSlotRowInst
-              coreconvertAsMutRSliceSlotRowInst
-              coreconvertAsRefXSliceOptionIdInst
-              coreconvertAsMutXSliceOptionIdInst
-              coreconvertAsRefTSliceOptionTimerInst
-              coreconvertAsMutTSliceOptionTimerInst self1 top.row
-          ok (some (top.due, top.row), self2)
-        else
-          table.Table.due_loop coreconvertAsRefRSliceSlotRowInst
-            coreconvertAsMutRSliceSlotRowInst
-            coreconvertAsRefXSliceOptionIdInst
-            coreconvertAsMutXSliceOptionIdInst
-            coreconvertAsRefTSliceOptionTimerInst
-            coreconvertAsMutTSliceOptionTimerInst self1 now
-  else ok (none, self)
-partial_fixpoint
-
-/-- [fictionet_engine_link::table::{fictionet_engine_link::table::Table<P, R, X, T>}::due]:
-    Source: 'engines/link/src/table.rs'
-    Visibility: public -/
-@[reducible]
-def table.Table.due
-  {P : Type _} {R : Type _} {X : Type _} {T : Type _}
-  (coreconvertAsRefRSliceSlotRowInst : core.convert.AsRef R (Slice
-  (fictionet_core.pool.Slot (rows.Row P)))) (coreconvertAsMutRSliceSlotRowInst
-  : core.convert.AsMut R (Slice (fictionet_core.pool.Slot (rows.Row P))))
-  (coreconvertAsRefXSliceOptionIdInst : core.convert.AsRef X (Slice (Option
-  fictionet_core.pool.Id))) (coreconvertAsMutXSliceOptionIdInst :
-  core.convert.AsMut X (Slice (Option fictionet_core.pool.Id)))
-  (coreconvertAsRefTSliceOptionTimerInst : core.convert.AsRef T (Slice (Option
-  table.Timer))) (coreconvertAsMutTSliceOptionTimerInst : core.convert.AsMut T
-  (Slice (Option table.Timer))) (self : table.Table P R X T) (now : Std.U64) :
-  Result ((Option (Std.U64 × fictionet_core.pool.Id)) × (table.Table P R X
-    T))
-  := do
-  table.Table.due_loop coreconvertAsRefRSliceSlotRowInst
-    coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-    coreconvertAsMutXSliceOptionIdInst coreconvertAsRefTSliceOptionTimerInst
-    coreconvertAsMutTSliceOptionTimerInst self now
-
-/-- [fictionet_engine_link::machine::{fictionet_engine_link::machine::Link<M, Clause0_Packet, Clause0_Packets, Clause0_Rows, Clause0_Buckets, Clause0_Timers, Clause0_Down, Clause0_Up>}::advance]: loop 0:
+/-- [fictionet_engine_link::machine::{fictionet_engine_link::machine::Link<M, Clause0_Packet, Clause0_Packets, Clause0_Rows, Clause0_Buckets, Clause0_Timers, Clause0_Down, Clause0_Up>}::run_due]: loop 0:
     Source: 'engines/link/src/machine.rs' -/
 @[rust_loop]
-def machine.Link.advance_loop
+def machine.Link.run_due_loop
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Rows : Type _} {Clause0_Buckets : Type _} {Clause0_Timers : Type _}
   {Clause0_Down : Type _} {Clause0_Up : Type _} (memoryMemoryInst :
@@ -274,88 +308,78 @@ def machine.Link.advance_loop
   (self : machine.Link M Clause0_Packet Clause0_Packets Clause0_Rows
   Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up) (now : Std.U64)
   (ran : Bool) :
-  Result (setup.Config × Std.U64 × (table.Table Clause0_Packet Clause0_Rows
-    Clause0_Buckets Clause0_Timers) × Clause0_Packets ×
+  Result (Bool × setup.Config × Std.U64 × (table.Table Clause0_Packet
+    Clause0_Rows Clause0_Buckets Clause0_Timers) × Clause0_Packets ×
     (fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20) × (Option
     Std.U32) × machine.Ipv6 × Clause0_Down × memory.Ring × Clause0_Up ×
     memory.Ring × (Option fictionet_core.pool.Id) × Std.U16 × Std.U16 ×
     (Option fictionet_core.pool.Id) × Std.U16 × (Option
     fictionet_core.pool.Id) × Std.U16 × Std.U16 × Std.U8 × Std.U64 ×
     Std.U64 × Std.U64 × Std.U64 × Std.U8 × (Option Std.U64) ×
-    machine.Heard × Bool × Bool × Bool)
+    machine.Heard × Bool × Bool × machine.Need × (Option (discovery.Advert
+    Clause0_Packet)))
   := do
-  let pending ←
-    table.Table.next memoryMemoryInst.coreconvertAsRefSelf_RowsSliceSlotRowInst
+  let t ←
+    table.Table.settle
+      memoryMemoryInst.coreconvertAsRefSelf_RowsSliceSlotRowInst
       memoryMemoryInst.coreconvertAsMutSelf_RowsSliceSlotRowInst
       memoryMemoryInst.coreconvertAsRefSelf_BucketsSliceOptionIdInst
       memoryMemoryInst.coreconvertAsMutSelf_BucketsSliceOptionIdInst
       memoryMemoryInst.coreconvertAsRefSelf_TimersSliceOptionTimerInst
       memoryMemoryInst.coreconvertAsMutSelf_TimersSliceOptionTimerInst
       self.table
-  let (o, solicit) ←
-    match self.solicit_at with
-    | none => ok (none, false)
-    | some «at» =>
-      do
-      let b ←
-        if «at» <= now
-        then
-          match pending with
-          | none => ok true
-          | some due => ok («at» <= due)
-        else ok false
-      ok (self.solicit_at, b)
-  if solicit
-  then
+  let work ←
+    machine.Link.next_work memoryMemoryInst { self with table := t } now
+  match work with
+  | machine.Work.Solicit «at» =>
     let self1 ←
-      match o with
-      | none => ok { self with solicit_at := none }
-      | some «at» =>
-        machine.Link.reach memoryMemoryInst { self with solicit_at := o }
-          «at»
-    let self2 ← discovery.Link.solicit_router memoryMemoryInst self1
-    machine.Link.advance_loop memoryMemoryInst self2 now true
-  else
-    let (o1, t) ←
-      table.Table.due
-        memoryMemoryInst.coreconvertAsRefSelf_RowsSliceSlotRowInst
-        memoryMemoryInst.coreconvertAsMutSelf_RowsSliceSlotRowInst
-        memoryMemoryInst.coreconvertAsRefSelf_BucketsSliceOptionIdInst
-        memoryMemoryInst.coreconvertAsMutSelf_BucketsSliceOptionIdInst
-        memoryMemoryInst.coreconvertAsRefSelf_TimersSliceOptionTimerInst
-        memoryMemoryInst.coreconvertAsMutSelf_TimersSliceOptionTimerInst
-        self.table now
-    match o1 with
-    | none =>
-      ok (self.config, self.now, t, self.packets, self.random, self.ipv4,
-        self.ipv6, self.down_places, self.down, self.up_places, self.up,
-        self.addresses, self.address_count, self.formed, self.routers,
-        self.router_count, self.prefixes, self.prefix_count, self.mtu,
-        self.hop_limit, self.base_reachable_ms, self.reachable_ms,
-        self.redraw_at, self.retrans_ms, self.solicitations, o, self.heard,
-        self.managed, self.other, ran)
-    | some p =>
-      let (due, id) := p
-      let self1 ←
-        machine.Link.reach memoryMemoryInst
-          { self with table := t, solicit_at := o } due
-      let self2 ← machine.Link.fire memoryMemoryInst self1 id
-      let t1 ←
-        table.Table.settle
-          memoryMemoryInst.coreconvertAsRefSelf_RowsSliceSlotRowInst
-          memoryMemoryInst.coreconvertAsMutSelf_RowsSliceSlotRowInst
-          memoryMemoryInst.coreconvertAsRefSelf_BucketsSliceOptionIdInst
-          memoryMemoryInst.coreconvertAsMutSelf_BucketsSliceOptionIdInst
-          memoryMemoryInst.coreconvertAsRefSelf_TimersSliceOptionTimerInst
-          memoryMemoryInst.coreconvertAsMutSelf_TimersSliceOptionTimerInst
-          self2.table
-      machine.Link.advance_loop memoryMemoryInst { self2 with table := t1 } now
-        true
+      machine.Link.reach memoryMemoryInst { self with table := t } «at»
+    let need ← machine.Link.work_need memoryMemoryInst self1 work
+    let b ← machine.Link.fits memoryMemoryInst self1 need
+    if b
+    then
+      let self2 ← machine.Link.run memoryMemoryInst self1 work now
+      machine.Link.run_due_loop memoryMemoryInst self2 now true
+    else
+      ok (ran, self1.config, self1.now, self1.table, self1.packets,
+        self1.random, self1.ipv4, self1.ipv6, self1.down_places, self1.down,
+        self1.up_places, self1.up, self1.addresses, self1.address_count,
+        self1.formed, self1.routers, self1.router_count, self1.prefixes,
+        self1.prefix_count, self1.mtu, self1.hop_limit,
+        self1.base_reachable_ms, self1.reachable_ms, self1.redraw_at,
+        self1.retrans_ms, self1.solicitations, self1.solicit_at, self1.heard,
+        self1.managed, self1.other, need, self1.advert)
+  | machine.Work.Timer due _ =>
+    let self1 ←
+      machine.Link.reach memoryMemoryInst { self with table := t } due
+    let need ← machine.Link.work_need memoryMemoryInst self1 work
+    let b ← machine.Link.fits memoryMemoryInst self1 need
+    if b
+    then
+      let self2 ← machine.Link.run memoryMemoryInst self1 work now
+      machine.Link.run_due_loop memoryMemoryInst self2 now true
+    else
+      ok (ran, self1.config, self1.now, self1.table, self1.packets,
+        self1.random, self1.ipv4, self1.ipv6, self1.down_places, self1.down,
+        self1.up_places, self1.up, self1.addresses, self1.address_count,
+        self1.formed, self1.routers, self1.router_count, self1.prefixes,
+        self1.prefix_count, self1.mtu, self1.hop_limit,
+        self1.base_reachable_ms, self1.reachable_ms, self1.redraw_at,
+        self1.retrans_ms, self1.solicitations, self1.solicit_at, self1.heard,
+        self1.managed, self1.other, need, self1.advert)
+  | machine.Work.Done =>
+    ok (ran, self.config, self.now, t, self.packets, self.random, self.ipv4,
+      self.ipv6, self.down_places, self.down, self.up_places, self.up,
+      self.addresses, self.address_count, self.formed, self.routers,
+      self.router_count, self.prefixes, self.prefix_count, self.mtu,
+      self.hop_limit, self.base_reachable_ms, self.reachable_ms,
+      self.redraw_at, self.retrans_ms, self.solicitations, self.solicit_at,
+      self.heard, self.managed, self.other, self.stall, self.advert)
 partial_fixpoint
 
-/-- [fictionet_engine_link::machine::{fictionet_engine_link::machine::Link<M, Clause0_Packet, Clause0_Packets, Clause0_Rows, Clause0_Buckets, Clause0_Timers, Clause0_Down, Clause0_Up>}::advance]:
+/-- [fictionet_engine_link::machine::{fictionet_engine_link::machine::Link<M, Clause0_Packet, Clause0_Packets, Clause0_Rows, Clause0_Buckets, Clause0_Timers, Clause0_Down, Clause0_Up>}::run_due]:
     Source: 'engines/link/src/machine.rs' -/
-def machine.Link.advance
+def machine.Link.run_due
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Rows : Type _} {Clause0_Buckets : Type _} {Clause0_Timers : Type _}
   {Clause0_Down : Type _} {Clause0_Up : Type _} (memoryMemoryInst :
@@ -366,55 +390,42 @@ def machine.Link.advance
   Result (Bool × (machine.Link M Clause0_Packet Clause0_Packets Clause0_Rows
     Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up))
   := do
-  let b ← machine.Link.idle_until memoryMemoryInst self now
-  if b
-  then
-    let self1 ← machine.Link.reach memoryMemoryInst self now
-    ok (false, self1)
-  else
-    let (c, i, t, t1, s, o, i1, t2, r, t3, r1, o1, i2, i3, o2, i4, o3, i5, i6,
-      i7, i8, i9, i10, i11, i12, o4, h, b1, b2, ran) ←
-      machine.Link.advance_loop memoryMemoryInst self now false
-    let self1 ←
-      machine.Link.reach memoryMemoryInst
-        {
-          config := c,
-          now := i,
-          table := t,
-          packets := t1,
-          random := s,
-          ipv4 := o,
-          ipv6 := i1,
-          down_places := t2,
-          down := r,
-          up_places := t3,
-          up := r1,
-          addresses := o1,
-          address_count := i2,
-          formed := i3,
-          routers := o2,
-          router_count := i4,
-          prefixes := o3,
-          prefix_count := i5,
-          mtu := i6,
-          hop_limit := i7,
-          base_reachable_ms := i8,
-          reachable_ms := i9,
-          redraw_at := i10,
-          retrans_ms := i11,
-          solicitations := i12,
-          solicit_at := o4,
-          heard := h,
-          managed := b1,
-          other := b2
-        } now
-    if self1.now >= self1.redraw_at
-    then
-      let (i13, self2) ←
-        machine.Link.draw_reachable memoryMemoryInst self1
-          self1.base_reachable_ms
-      let i14 ← lift (core.num.U64.saturating_add self2.now 7200000#u64)
-      ok (ran, { self2 with reachable_ms := i13, redraw_at := i14 })
-    else ok (ran, self1)
+  let (b, c, i, t, t1, s, o, i1, t2, r, t3, r1, o1, i2, i3, o2, i4, o3, i5, i6,
+    i7, i8, i9, i10, i11, i12, o4, h, b1, b2, n, o5) ←
+    machine.Link.run_due_loop memoryMemoryInst self now false
+  ok (b,
+    {
+      config := c,
+      now := i,
+      table := t,
+      packets := t1,
+      random := s,
+      ipv4 := o,
+      ipv6 := i1,
+      down_places := t2,
+      down := r,
+      up_places := t3,
+      up := r1,
+      addresses := o1,
+      address_count := i2,
+      formed := i3,
+      routers := o2,
+      router_count := i4,
+      prefixes := o3,
+      prefix_count := i5,
+      mtu := i6,
+      hop_limit := i7,
+      base_reachable_ms := i8,
+      reachable_ms := i9,
+      redraw_at := i10,
+      retrans_ms := i11,
+      solicitations := i12,
+      solicit_at := o4,
+      heard := h,
+      managed := b1,
+      other := b2,
+      stall := n,
+      advert := o5
+    })
 
 end fictionet_engine_link

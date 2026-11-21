@@ -2,8 +2,6 @@
 module
 public import Aeneas
 public import FictionetEngineTcp.Groups.types_Mptcp
-public import FictionetEngineTcp.Groups.host_rows_Cover
-public import FictionetEngineTcp.Groups.host_rows_Links
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -27,21 +25,5 @@ namespace fictionet_engine_tcp
 def types.Mptcp.empty : Result types.Mptcp := do
   let a := Array.repeat 40#usize 0#u8
   ok { octets := a, len := 0#u8 }
-
-/-- [fictionet_engine_tcp::host::spend]:
-    Source: 'engines/tcp/src/host/mod.rs' -/
-def host.spend
-  {C : Type _} {H : Type _} (row : host.rows.Row C H) :
-  Result (host.rows.Row C H)
-  := do
-  let b ←
-    match row.cover with
-    | host.rows.Cover.Next => ok true
-    | host.rows.Cover.Syn => ok false
-    | host.rows.Cover.Octet _ => ok false
-  if b
-  then let m ← types.Mptcp.empty
-       ok { row with mptcp_down := m }
-  else ok row
 
 end fictionet_engine_tcp
