@@ -213,18 +213,18 @@ theorem interleave_eq_decode (L : Limits) (c : Ctx) (bs : Bytes) :
             | some s => simp [run, stepped, ran]
 
 /-- `interleave` succeeds exactly with what `Decodes` (strict) allows. -/
-theorem interleave_iff (L : Limits) (one : 1 ≤ L.maxOctets .nameIndex) (c : Ctx) (bs : Bytes)
+theorem interleave_iff (L : Limits) (c : Ctx) (bs : Bytes)
     (hs : List Decoded) (c' : Ctx) :
     interleave L bs.length true false c.pendingMin.isNone c bs = some (hs, c') ↔
       Decodes L true c bs hs c' := by
   rw [interleave_eq_decode]
-  exact decode_iff L one c bs hs c'
+  exact decode_iff L c bs hs c'
 
 /-- `interleave` fails exactly when the block is a decoding error. -/
-theorem interleave_none_iff (L : Limits) (one : 1 ≤ L.maxOctets .nameIndex) (c : Ctx) (bs : Bytes) :
+theorem interleave_none_iff (L : Limits) (c : Ctx) (bs : Bytes) :
     interleave L bs.length true false c.pendingMin.isNone c bs = none ↔
       DecoderAllowed L c bs .decodingError := by
   rw [interleave_eq_decode]
-  exact decode_none_iff L one c bs
+  exact decode_none_iff L c bs
 
 end HpackRefines

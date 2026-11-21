@@ -86,21 +86,18 @@ theorem next_streaming (d : huffman.Decode) (hd : Streaming d) :
   · exact hd
 
 /-- Finishing is total even before pending symbols are drained, after EOS,
-or after an earlier finish. A refused finish leaves the same bounded state. -/
+or after an earlier finish. A refused finish leaves the same bounded state;
+an accepted one keeps the symbols not yet taken. -/
 theorem end_streaming (d : huffman.Decode) (hd : Streaming d) :
     ∃ r d', huffman.Decode.end d = ok (r, d') ∧ Streaming d' := by
   unfold huffman.Decode.end
   by_cases hf : d.failed = true
   · exact ⟨.Err .Code, d, by simp [hf], hd⟩
   · have hf : d.failed = false := by simpa using hf
-    simp only [hf, Bool.false_eq_true, ↓reduceIte]
-    by_cases hc : d.count != 0#u8
-    · exact ⟨.Err .Padding, d, by simp [hc], hd⟩
-    · simp only [hc, padded_spec, bind_ok]
-      by_cases hp : Padded d.state.val
-      · refine ⟨.Ok (), { d with ended := true }, by simp [hp, hf], ?_⟩
-        exact hd
-      · exact ⟨.Err .Padding, d, by simp [hp], hd⟩
+    simp only [hf, Bool.false_eq_true, ↓reduceIte, padding_state_spec, bind_ok]
+    by_cases hp : Padded d.state.val
+    · exact ⟨.Ok (), { d with ended := true }, by simp [hp, hf], hd⟩
+    · exact ⟨.Err (padErr d.state.val), d, by simp [hp], hd⟩
 
 theorem decoder_lawful : LawfulOn decoder full advance Streaming where
   full_eq d _ := full_spec d

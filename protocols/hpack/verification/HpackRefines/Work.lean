@@ -220,7 +220,7 @@ theorem EvictRun.of_ok (max : Usize) : ∀ (k : Nat) (t : table.Table) (es : Lis
       have := ht.size
       rw [hes] at this
       have := (UScalar.lt_equiv _ _).mp c
-      simp [Hpack.tableSize, Admission.charge] at *
+      simp [Hpack.tableSize] at *
       omega
     rw [table.Table.evict_to_loop] at h
     simp only [c, ↓reduceIte] at h

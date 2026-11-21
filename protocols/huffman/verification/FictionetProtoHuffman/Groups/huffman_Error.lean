@@ -25,6 +25,7 @@ namespace fictionet_proto_huffman
 @[discriminant isize]
 inductive huffman.Error where
 | Code : huffman.Error
-| Padding : huffman.Error
+| PaddingTooLong : huffman.Error
+| PaddingNotEos : huffman.Error
 
 end fictionet_proto_huffman
