@@ -242,6 +242,96 @@ theorem gives_of_map {O : Outlet B T} {f : T → T'} {b b' : B} {ys : List T'}
     | none => exact ⟨xs, rfl, Gives.none h₀ hs⟩
     | some y => cases e
 
+/-- The outlet holds an item at `b`, and a taker whose room is `room` has
+room for whichever item it gives next. -/
+def fits (O : Outlet B T) (b : B) (room : T → Prop) : Prop :=
+  O.holds b ∧ ∀ (x : T) (b' : B), O.give b (some x) b' → room x
+
+/-- A taker whose room is `room` answers the same for every item the outlet
+may give next at `b`. An outlet that gives one item at a time
+(`Determined`) has this for every `room`, and so does every `room` that does
+not look at the item. -/
+def Even (O : Outlet B T) (b : B) (room : T → Prop) : Prop :=
+  ∀ (x₁ x₂ : T) (b₁ b₂ : B), O.give b (some x₁) b₁ → O.give b (some x₂) b₂ →
+    (room x₁ ↔ room x₂)
+
+/-- The outlet's next item is one item: two pulls from one state give the
+same item. -/
+def Determined (O : Outlet B T) : Prop :=
+  ∀ (b : B) (x₁ x₂ : T) (b₁ b₂ : B), O.give b (some x₁) b₁ → O.give b (some x₂) b₂ → x₁ = x₂
+
+theorem Determined.even {O : Outlet B T} (h : O.Determined) (b : B) (room : T → Prop) :
+    O.Even b room := by
+  intro x₁ x₂ b₁ b₂ h₁ h₂
+  rw [h b x₁ x₂ b₁ b₂ h₁ h₂]
+
+/-- A room that does not look at the item is even on every outlet. -/
+theorem even_const (O : Outlet B T) (b : B) (p : Prop) : O.Even b (fun _ => p) :=
+  fun _ _ _ _ _ _ => Iff.rfl
+
+/-- With an even room, the outlet fits the taker exactly when the item it
+gives next is one the taker has room for. -/
+theorem Even.fits_iff {O : Outlet B T} {b b' : B} {room : T → Prop} {x : T}
+    (e : O.Even b room) (h : O.give b (some x) b') : O.fits b room ↔ room x := by
+  constructor
+  · rintro ⟨-, k⟩
+    exact k x b' h
+  · intro r
+    exact ⟨O.some_holds h, fun x' b'' h' => (e x x' b' b'' h h').mp r⟩
+
+/-- An outlet that holds an item and does not fit has an item to give that
+the taker has no room for. -/
+theorem not_fits {O : Outlet B T} {b : B} {room : T → Prop} (hb : O.holds b)
+    (h : ¬ O.fits b room) : ∃ x b', O.give b (some x) b' ∧ ¬ room x := by
+  by_contra no
+  exact h ⟨hb, fun x b' g => by
+    by_contra r
+    exact no ⟨x, b', g, r⟩⟩
+
+/-- What fits through `f` is what fits a room read through `f`. -/
+theorem map_fits (O : Outlet B T) (f : T → T') (b : B) (room : T' → Prop) :
+    (O.map f).fits b room ↔ O.fits b (fun x => room (f x)) := by
+  constructor
+  · rintro ⟨hb, k⟩
+    exact ⟨hb, fun x b' g => k (f x) b' ⟨some x, g, rfl⟩⟩
+  · rintro ⟨hb, k⟩
+    refine ⟨hb, ?_⟩
+    rintro x b' ⟨o₀, g, e⟩
+    cases o₀ with
+    | none => cases e
+    | some y =>
+      cases e
+      exact k y b' g
+
+theorem map_even (O : Outlet B T) (f : T → T') (b : B) (room : T' → Prop) :
+    (O.map f).Even b room ↔ O.Even b (fun x => room (f x)) := by
+  constructor
+  · intro e x₁ x₂ b₁ b₂ h₁ h₂
+    exact e (f x₁) (f x₂) b₁ b₂ ⟨some x₁, h₁, rfl⟩ ⟨some x₂, h₂, rfl⟩
+  · intro e x₁ x₂ b₁ b₂ h₁ h₂
+    obtain ⟨o₁, g₁, e₁⟩ := h₁
+    obtain ⟨o₂, g₂, e₂⟩ := h₂
+    cases o₁ with
+    | none => cases e₁
+    | some y₁ =>
+      cases o₂ with
+      | none => cases e₂
+      | some y₂ =>
+        cases e₁
+        cases e₂
+        exact e y₁ y₂ b₁ b₂ g₁ g₂
+
+/-- Rooms that agree on every item fit alike. -/
+theorem fits_congr (O : Outlet B T) (b : B) {room room' : T → Prop}
+    (h : ∀ x, room x ↔ room' x) : O.fits b room ↔ O.fits b room' := by
+  have e : room = room' := funext fun x => propext (h x)
+  rw [e]
+
+/-- An outlet fits a taker with room for everything exactly when it holds
+an item. -/
+theorem fits_true (O : Outlet B T) (b : B) : O.fits b (fun _ => True) ↔ O.holds b :=
+  ⟨fun h => h.1, fun h => ⟨h, fun _ _ _ => trivial⟩⟩
+
 end Outlet
 
 /-! ## Wakes -/
@@ -344,8 +434,10 @@ a run reaches. `AssumesBelow` and `AssumesAbove` are what it needs of
 everything it ever takes; `GuaranteesUp` and `GuaranteesDown` are what it
 promises of everything it ever gives.
 
-`roomBelow a` and `roomAbove a`: a step takes the next item offered on that
-side. `wake a` is the earliest moment at which a step does something with no
+`roomBelow a x` and `roomAbove a w`: a step takes `x` (or `w`) when it is the
+next item offered on that side. The room question carries the item, so a
+machine whose room depends on the item (a demux) is asked about the item it
+would be given. `wake a` is the earliest moment at which a step does something with no
 new input; a wake that has come is work waiting. `spent a`: a counter or
 clock is at its last value and the machine takes nothing more, for good. -/
 structure Spec (A B U W D : Type) where
@@ -353,8 +445,8 @@ structure Spec (A B U W D : Type) where
   Inv : A → Prop
   takeBelow : A → U64 → List B → Bool → A → Prop
   takeAbove : A → U64 → List W → Bool → A → Prop
-  roomBelow : A → Prop
-  roomAbove : A → Prop
+  roomBelow : A → B → Prop
+  roomAbove : A → W → Prop
   wake : A → Option U64
   spent : A → Prop
   up : Outlet A U
@@ -389,19 +481,31 @@ theorem Starts.related {Cfg S A B U W D : Type} {new : Cfg → Result (Option S)
 
 #print axioms Starts.related
 
-/-- Two states a neighbor cannot tell apart: the same room on both sides,
-the same outputs held, the same wake. Neither is spent unless the other is,
-so a step that did nothing cannot spend a machine. -/
+/-- Two states a neighbor cannot tell apart: the same room for each item on
+both sides, outputs that fit each taker alike, the same wake. Neither is
+spent unless the other is, so a step that did nothing cannot spend a
+machine. -/
 structure Spec.Same {A B U W D : Type} (Sp : Spec A B U W D) (a a' : A) : Prop where
-  roomBelow : Sp.roomBelow a ↔ Sp.roomBelow a'
-  roomAbove : Sp.roomAbove a ↔ Sp.roomAbove a'
-  up : Sp.up.holds a ↔ Sp.up.holds a'
-  down : Sp.down.holds a ↔ Sp.down.holds a'
+  roomBelow : ∀ x, Sp.roomBelow a x ↔ Sp.roomBelow a' x
+  roomAbove : ∀ w, Sp.roomAbove a w ↔ Sp.roomAbove a' w
+  up : ∀ room : U → Prop, Sp.up.fits a room ↔ Sp.up.fits a' room
+  down : ∀ room : D → Prop, Sp.down.fits a room ↔ Sp.down.fits a' room
   wake : Sp.wake a = Sp.wake a'
   spent : Sp.spent a ↔ Sp.spent a'
 
 theorem Spec.Same.refl {A B U W D : Type} (Sp : Spec A B U W D) (a : A) : Sp.Same a a :=
-  ⟨Iff.rfl, Iff.rfl, Iff.rfl, Iff.rfl, rfl, Iff.rfl⟩
+  ⟨fun _ => Iff.rfl, fun _ => Iff.rfl, fun _ => Iff.rfl, fun _ => Iff.rfl, rfl, Iff.rfl⟩
+
+/-- States a neighbor cannot tell apart hold the same outputs. -/
+theorem Spec.Same.holdsUp {A B U W D : Type} {Sp : Spec A B U W D} {a a' : A}
+    (h : Sp.Same a a') : Sp.up.holds a ↔ Sp.up.holds a' := by
+  rw [← Outlet.fits_true, ← Outlet.fits_true]
+  exact h.up _
+
+theorem Spec.Same.holdsDown {A B U W D : Type} {Sp : Spec A B U W D} {a a' : A}
+    (h : Sp.Same a a') : Sp.down.holds a ↔ Sp.down.holds a' := by
+  rw [← Outlet.fits_true, ← Outlet.fits_true]
+  exact h.down _
 
 /-- Room, wake and progress, on both input sides.
 
@@ -410,8 +514,8 @@ one a neighbor cannot tell from the one before. `works`: a step with work
 waiting says it did something. `idle`: the converse, a step that took
 nothing and says it did something had work waiting, so a wake that has not
 come hides no work from a scheduler that steps only for a reason. `blocked`:
-no room has a cause, which is an output a neighbor can pull, a wake, or the
-machine being spent. `live`: a machine starts unspent, so being spent is
+no room for some item has a cause, which is an output a neighbor can pull, a
+wake, or the machine being spent. `live`: a machine starts unspent, so being spent is
 reached only by a run that did something (`Spec.Progress.spent_reached`). -/
 structure Spec.Progress {A B U W D : Type} (Sp : Spec A B U W D) : Prop where
   quietBelow : ∀ {a now xs a'}, Sp.takeBelow a now xs false a' → xs = [] ∧ Sp.Same a a'
@@ -422,7 +526,7 @@ structure Spec.Progress {A B U W D : Type} (Sp : Spec A B U W D) : Prop where
     Sp.takeAbove a now ws did a' → did = true
   idleBelow : ∀ {a now a'}, Sp.Inv a → Sp.takeBelow a now [] true a' → Due (Sp.wake a) now
   idleAbove : ∀ {a now a'}, Sp.Inv a → Sp.takeAbove a now [] true a' → Due (Sp.wake a) now
-  blocked : ∀ {a}, Sp.Inv a → (¬ Sp.roomBelow a ∨ ¬ Sp.roomAbove a) →
+  blocked : ∀ {a}, Sp.Inv a → ((∃ x, ¬ Sp.roomBelow a x) ∨ (∃ w, ¬ Sp.roomAbove a w)) →
     Sp.up.holds a ∨ Sp.down.holds a ∨ Sp.wake a ≠ none ∨ Sp.spent a
   live : ∀ {a}, Sp.init a → ¬ Sp.spent a
 
@@ -584,11 +688,11 @@ theorem Spec.Progress.spent_reached {A B U W D : Type} {Sp : Spec A B U W D} (P 
 does its timer work. Transitions queue their outputs in the protocol state;
 the outlets expose them only when a neighbor pulls. -/
 inductive Spec.Takes {A In Out B : Type} (T : A → In → List Out → A → Prop)
-    (input : U64 → B → In) (room : A → Prop)
+    (input : U64 → B → In) (room : A → B → Prop)
     (tick : A → U64 → Bool → A → Prop) (now : U64) :
     A → List B → Bool → A → Prop
   | done {a a' did} : tick a now did a' → Takes T input room tick now a [] did a'
-  | take {a a₁ a' x xs did} : room a → T a (input now x) [] a₁ →
+  | take {a a₁ a' x xs did} : room a x → T a (input now x) [] a₁ →
       Takes T input room tick now a₁ xs did a' → Takes T input room tick now a (x :: xs) true a'
 
 /-- Keep a protocol's transitions and queues while using the common
@@ -597,7 +701,8 @@ output; any replies they create stay in the state's output queues. -/
 def Spec.ofTransitions {A In Out B U W D : Type}
     (T : A → In → List Out → A → Prop) (below : U64 → B → In) (above : U64 → W → In)
     (tick : A → U64 → Bool → A → Prop)
-    (init Inv roomBelow roomAbove : A → Prop) (wake : A → Option U64) (spent : A → Prop)
+    (init Inv : A → Prop) (roomBelow : A → B → Prop) (roomAbove : A → W → Prop)
+    (wake : A → Option U64) (spent : A → Prop)
     (up : Outlet A U) (down : Outlet A D) (trace : A → Trace B U W D)
     (AssumesBelow : List B → Prop) (AssumesAbove : List W → Prop)
     (GuaranteesUp : List U → Prop) (GuaranteesDown : List D → Prop) : Spec A B U W D where
@@ -619,7 +724,7 @@ def Spec.ofTransitions {A In Out B U W D : Type}
 
 /-- An idle step consumes no input. -/
 theorem Spec.Takes.quiet {A In Out B : Type} {T : A → In → List Out → A → Prop}
-    {input : U64 → B → In} {room : A → Prop} {tick : A → U64 → Bool → A → Prop}
+    {input : U64 → B → In} {room : A → B → Prop} {tick : A → U64 → Bool → A → Prop}
     {now : U64} {a a' : A} {xs : List B} (h : Takes T input room tick now a xs false a') :
     xs = [] ∧ tick a now false a' := by
   cases h with
@@ -631,7 +736,7 @@ theorem Spec.Takes.quiet {A In Out B : Type} {T : A → In → List Out → A �
 spec built with `Spec.ofTransitions` meets the `idle` laws when a tick that
 does something has its wake come. -/
 theorem Spec.Takes.idle {A In Out B : Type} {T : A → In → List Out → A → Prop}
-    {input : U64 → B → In} {room : A → Prop} {tick : A → U64 → Bool → A → Prop}
+    {input : U64 → B → In} {room : A → B → Prop} {tick : A → U64 → Bool → A → Prop}
     {now : U64} {a a' : A} (h : Takes T input room tick now a [] true a') :
     tick a now true a' := by
   cases h with
@@ -653,8 +758,8 @@ def Spec.over {A B U W D B' U' W' D' : Type} (Sp : Spec A B U W D)
     a'.2 = { a.2 with below := a.2.below ++ xs }
   takeAbove a now xs did a' := Sp.takeAbove a.1 now (xs.map w) did a'.1 ∧
     a'.2 = { a.2 with above := a.2.above ++ xs }
-  roomBelow a := Sp.roomBelow a.1
-  roomAbove a := Sp.roomAbove a.1
+  roomBelow a x := Sp.roomBelow a.1 (b x)
+  roomAbove a x := Sp.roomAbove a.1 (w x)
   wake a := Sp.wake a.1
   spent a := Sp.spent a.1
   up :=
@@ -731,6 +836,50 @@ theorem Spec.over_laws {A B U W D B' U' W' D' : Type} {Sp : Spec A B U W D}
 
 #print axioms Spec.over_laws
 
+/-- The converted outlet fits a taker exactly when the spec's outlet fits a
+taker with room for an item when it has room for every item converting to
+it. -/
+theorem Spec.over_fits_up {A B U W D B' U' W' D' : Type} (Sp : Spec A B U W D)
+    (b : B' → B) (u : U' → U) (w : W' → W) (d : D' → D) (a : A × Trace B' U' W' D')
+    (room : U' → Prop) :
+    (Sp.over b u w d).up.fits a room ↔ Sp.up.fits a.1 (fun y => ∀ x, u x = y → room x) := by
+  constructor
+  · rintro ⟨hb, k⟩
+    refine ⟨hb, fun y c g x e => ?_⟩
+    subst e
+    exact k x (c, { a.2 with up := a.2.up ++ [x] }) ⟨g, rfl⟩
+  · rintro ⟨hb, k⟩
+    exact ⟨hb, fun x a' g => k _ _ g.1 x rfl⟩
+
+theorem Spec.over_fits_down {A B U W D B' U' W' D' : Type} (Sp : Spec A B U W D)
+    (b : B' → B) (u : U' → U) (w : W' → W) (d : D' → D) (a : A × Trace B' U' W' D')
+    (room : D' → Prop) :
+    (Sp.over b u w d).down.fits a room ↔
+      Sp.down.fits a.1 (fun y => ∀ x, d x = y → room x) := by
+  constructor
+  · rintro ⟨hb, k⟩
+    refine ⟨hb, fun y c g x e => ?_⟩
+    subst e
+    exact k x (c, { a.2 with down := a.2.down ++ [x] }) ⟨g, rfl⟩
+  · rintro ⟨hb, k⟩
+    exact ⟨hb, fun x a' g => k _ _ g.1 x rfl⟩
+
+/-- States the spec cannot tell apart, under any ghost history, cannot be
+told apart converted. -/
+theorem Spec.over_same {A B U W D B' U' W' D' : Type} {Sp : Spec A B U W D}
+    (b : B' → B) (u : U' → U) (w : W' → W) (d : D' → D) {a a' : A × Trace B' U' W' D'}
+    (same : Sp.Same a.1 a'.1) : (Sp.over b u w d).Same a a' where
+  roomBelow x := same.roomBelow (b x)
+  roomAbove x := same.roomAbove (w x)
+  up room := by
+    rw [Spec.over_fits_up, Spec.over_fits_up]
+    exact same.up _
+  down room := by
+    rw [Spec.over_fits_down, Spec.over_fits_down]
+    exact same.down _
+  wake := same.wake
+  spent := same.spent
+
 /-- Conversion keeps room, wakes and every progress law. -/
 theorem Spec.over_progress {A B U W D B' U' W' D' : Type} {Sp : Spec A B U W D}
     (P : Sp.Progress) (b : B' → B) (u : U' → U) (w : W' → W) (d : D' → D) :
@@ -738,18 +887,19 @@ theorem Spec.over_progress {A B U W D B' U' W' D' : Type} {Sp : Spec A B U W D}
   quietBelow := by
     rintro a now xs a' ⟨take, -⟩
     obtain ⟨nil, same⟩ := P.quietBelow take
-    exact ⟨List.map_eq_nil_iff.mp nil,
-      ⟨same.roomBelow, same.roomAbove, same.up, same.down, same.wake, same.spent⟩⟩
+    exact ⟨List.map_eq_nil_iff.mp nil, Spec.over_same b u w d same⟩
   quietAbove := by
     rintro a now xs a' ⟨take, -⟩
     obtain ⟨nil, same⟩ := P.quietAbove take
-    exact ⟨List.map_eq_nil_iff.mp nil,
-      ⟨same.roomBelow, same.roomAbove, same.up, same.down, same.wake, same.spent⟩⟩
+    exact ⟨List.map_eq_nil_iff.mp nil, Spec.over_same b u w d same⟩
   worksBelow inv due take := P.worksBelow inv.1 due take.1
   worksAbove inv due take := P.worksAbove inv.1 due take.1
   idleBelow inv take := P.idleBelow inv.1 take.1
   idleAbove inv take := P.idleAbove inv.1 take.1
-  blocked inv full := P.blocked inv.1 full
+  blocked := by
+    rintro a inv (⟨x, h⟩ | ⟨x, h⟩)
+    · exact P.blocked inv.1 (Or.inl ⟨b x, h⟩)
+    · exact P.blocked inv.1 (Or.inr ⟨w x, h⟩)
   live init := P.live init.1
 
 #print axioms Spec.over_progress
@@ -770,14 +920,14 @@ structure Talk (F G I T R : Type) where
   give : Outlet F T
   /-- The second machine's step on what the first gives. -/
   hear : G → U64 → List T → Bool → G → Prop
-  /-- The second has room for what the first gives. -/
-  hearRoom : G → Prop
+  /-- The second has room for this item the first gives. -/
+  hearRoom : G → T → Prop
   /-- What the second gives back. -/
   reply : Outlet G R
   /-- The first machine's step on what the second gives back. -/
   back : F → U64 → List R → Bool → F → Prop
-  /-- The first has room for what the second gives back. -/
-  backRoom : F → Prop
+  /-- The first has room for this item the second gives back. -/
+  backRoom : F → R → Prop
   firstWake : F → Option U64
   secondWake : G → Option U64
 
@@ -788,12 +938,20 @@ variable {F G I T R : Type}
 /-- The second machine has a reason to step: its work is waiting, or the
 first holds an item it has room for. -/
 def crosses (t : Talk F G I T R) (now : U64) (a : F × G) : Prop :=
-  Due (t.secondWake a.2) now ∨ (t.give.holds a.1 ∧ t.hearRoom a.2)
+  Due (t.secondWake a.2) now ∨ t.give.fits a.1 (t.hearRoom a.2)
 
 /-- The first machine has a reason to step again: its work is waiting, or
 the second holds an item it has room for. -/
 def returns (t : Talk F G I T R) (now : U64) (a : F × G) : Prop :=
-  Due (t.firstWake a.1) now ∨ (t.reply.holds a.2 ∧ t.backRoom a.1)
+  Due (t.firstWake a.1) now ∨ t.reply.fits a.2 (t.backRoom a.1)
+
+/-- Each machine's room for what the other gives it is the same whichever
+item the other gives, where the other may give more than one. A `settle`
+of translated machines asks about the item the giver shows; this makes that
+answer the talk's. -/
+structure Even (t : Talk F G I T R) : Prop where
+  hear : ∀ f g, t.give.Even f (t.hearRoom g)
+  back : ∀ f g, t.reply.Even g (t.backRoom f)
 
 /-- The steps after the first machine's step on the inputs. Each is taken
 for a reason and does something. The run ends only at rest, when neither
@@ -948,35 +1106,68 @@ def Spec.stackInv (a : A₁ × A₂) : Prop :=
 /-- An item can cross between the two machines: one holds it and the other
 has room for it. -/
 def Spec.crossing (a : A₁ × A₂) : Prop :=
-  (Sp₁.up.holds a.1 ∧ Sp₂.roomBelow a.2) ∨ (Sp₂.down.holds a.2 ∧ Sp₁.roomAbove a.1)
+  (Sp₁.up.map f).fits a.1 (Sp₂.roomBelow a.2) ∨ (Sp₂.down.map g).fits a.2 (Sp₁.roomAbove a.1)
+
+/-- Each machine's room for what the other gives it is the same whichever
+item the other gives, where the other may give more than one. A `Stack` of
+translated machines asks about the item its giver shows; this makes that
+answer the pair's. A pair whose givers give one item at a time has it
+(`Spec.Even.of_determined`), and so does a pair whose rooms do not look at
+the item. -/
+structure Spec.Even : Prop where
+  up : ∀ a₁ a₂, (Sp₁.up.map f).Even a₁ (Sp₂.roomBelow a₂)
+  down : ∀ a₁ a₂, (Sp₂.down.map g).Even a₂ (Sp₁.roomAbove a₁)
 
 open Classical in
 /-- The pair's wake. An item that can cross is work that waits for no
 moment, so the wake is then the first moment there is. Otherwise it is the
 earlier of the two machines' wakes. -/
 noncomputable def Spec.stackWake (a : A₁ × A₂) : Option U64 :=
-  if Sp₁.crossing Sp₂ a then some 0#u64 else earliest (Sp₁.wake a.1) (Sp₂.wake a.2)
+  if Sp₁.crossing Sp₂ f g a then some 0#u64 else earliest (Sp₁.wake a.1) (Sp₂.wake a.2)
 
 variable {Sp₁ Sp₂ f g}
 
+theorem Spec.Even.of_determined (h₁ : Sp₁.up.Determined) (h₂ : Sp₂.down.Determined) :
+    Spec.Even Sp₁ Sp₂ f g where
+  up a₁ a₂ := (Outlet.map_even Sp₁.up f a₁ (Sp₂.roomBelow a₂)).mpr (h₁.even _ _)
+  down a₁ a₂ := (Outlet.map_even Sp₂.down g a₂ (Sp₁.roomAbove a₁)).mpr (h₂.even _ _)
+
+/-- A pair whose seam rooms do not look at the item is even. -/
+theorem Spec.Even.of_rooms (h₂ : ∀ a x y, Sp₂.roomBelow a x ↔ Sp₂.roomBelow a y)
+    (h₁ : ∀ a x y, Sp₁.roomAbove a x ↔ Sp₁.roomAbove a y) : Spec.Even Sp₁ Sp₂ f g where
+  up _ a₂ x₁ x₂ _ _ _ _ := h₂ a₂ x₁ x₂
+  down a₁ _ y₁ y₂ _ _ _ _ := h₁ a₁ y₁ y₂
+
+/-- The talk of a step from below of an even pair is even. -/
+theorem Spec.Even.talkUp (h : Spec.Even Sp₁ Sp₂ f g) : (Sp₁.talkUp Sp₂ f g).Even where
+  hear a₁ a₂ := h.up a₁ a₂
+  back a₁ a₂ := h.down a₁ a₂
+
+/-- The talk of a step from above of an even pair is even. -/
+theorem Spec.Even.talkDown (h : Spec.Even Sp₁ Sp₂ f g) : (Sp₁.talkDown Sp₂ f g).Even where
+  hear a₂ a₁ := h.down a₁ a₂
+  back a₂ a₁ := h.up a₁ a₂
+
 theorem Spec.due_stackWake {a : A₁ × A₂} {now : U64} :
-    Due (Sp₁.stackWake Sp₂ a) now ↔
-      Sp₁.crossing Sp₂ a ∨ Due (Sp₁.wake a.1) now ∨ Due (Sp₂.wake a.2) now := by
+    Due (Sp₁.stackWake Sp₂ f g a) now ↔
+      Sp₁.crossing Sp₂ f g a ∨ Due (Sp₁.wake a.1) now ∨ Due (Sp₂.wake a.2) now := by
   unfold Spec.stackWake
-  by_cases h : Sp₁.crossing Sp₂ a
+  by_cases h : Sp₁.crossing Sp₂ f g a
   · simp [h, due_zero]
   · simp [h, due_earliest]
 
 /-- With no item able to cross, the pair's wake is the earlier of the two. -/
-theorem Spec.stackWake_still {a : A₁ × A₂} (h : ¬ Sp₁.crossing Sp₂ a) :
-    Sp₁.stackWake Sp₂ a = earliest (Sp₁.wake a.1) (Sp₂.wake a.2) := by
+theorem Spec.stackWake_still {a : A₁ × A₂} (h : ¬ Sp₁.crossing Sp₂ f g a) :
+    Sp₁.stackWake Sp₂ f g a = earliest (Sp₁.wake a.1) (Sp₂.wake a.2) := by
   simp [Spec.stackWake, h]
 
 theorem Spec.stackWake_congr {a a' : A₁ × A₂} (s₁ : Sp₁.Same a.1 a'.1) (s₂ : Sp₂.Same a.2 a'.2) :
-    Sp₁.stackWake Sp₂ a = Sp₁.stackWake Sp₂ a' := by
-  have cross : Sp₁.crossing Sp₂ a = Sp₁.crossing Sp₂ a' := by
+    Sp₁.stackWake Sp₂ f g a = Sp₁.stackWake Sp₂ f g a' := by
+  have cross : Sp₁.crossing Sp₂ f g a = Sp₁.crossing Sp₂ f g a' := by
     unfold Spec.crossing
-    rw [propext s₁.up, propext s₂.roomBelow, propext s₂.down, propext s₁.roomAbove]
+    rw [Outlet.map_fits, Outlet.map_fits, Outlet.map_fits, Outlet.map_fits,
+      propext (s₁.up _), propext (Outlet.fits_congr _ _ fun x => s₂.roomBelow (f x)),
+      propext (s₂.down _), propext (Outlet.fits_congr _ _ fun y => s₁.roomAbove (g y))]
   unfold Spec.stackWake
   rw [cross, s₁.wake, s₂.wake]
 
@@ -984,38 +1175,38 @@ theorem Spec.stackWake_congr {a a' : A₁ × A₂} (s₁ : Sp₁.Same a.1 a'.1) 
 has not come. -/
 theorem Spec.rest_up {a : A₁ × A₂} {now : U64} :
     (¬ (Sp₁.talkUp Sp₂ f g).crosses now a ∧ ¬ (Sp₁.talkUp Sp₂ f g).returns now a) ↔
-      ¬ Due (Sp₁.stackWake Sp₂ a) now := by
+      ¬ Due (Sp₁.stackWake Sp₂ f g a) now := by
   rw [Spec.due_stackWake]
-  simp only [Talk.crosses, Talk.returns, Spec.talkUp, Spec.crossing, Outlet.map]
+  simp only [Talk.crosses, Talk.returns, Spec.talkUp, Spec.crossing]
   tauto
 
 /-- The same from above, where the upper machine is first. -/
 theorem Spec.rest_down {a : A₂ × A₁} {now : U64} :
     (¬ (Sp₁.talkDown Sp₂ f g).crosses now a ∧ ¬ (Sp₁.talkDown Sp₂ f g).returns now a) ↔
-      ¬ Due (Sp₁.stackWake Sp₂ (a.2, a.1)) now := by
+      ¬ Due (Sp₁.stackWake Sp₂ f g (a.2, a.1)) now := by
   rw [Spec.due_stackWake]
-  simp only [Talk.crosses, Talk.returns, Spec.talkDown, Spec.crossing, Outlet.map]
+  simp only [Talk.crosses, Talk.returns, Spec.talkDown, Spec.crossing]
   tauto
 
 /-- At rest from below, the pair's wake is the earlier of the two. -/
 theorem Spec.wake_rest_up {a : A₁ × A₂} {now : U64}
     (hc : ¬ (Sp₁.talkUp Sp₂ f g).crosses now a) (hr : ¬ (Sp₁.talkUp Sp₂ f g).returns now a) :
-    Sp₁.stackWake Sp₂ a = earliest (Sp₁.wake a.1) (Sp₂.wake a.2) := by
+    Sp₁.stackWake Sp₂ f g a = earliest (Sp₁.wake a.1) (Sp₂.wake a.2) := by
   refine Spec.stackWake_still fun cross => ?_
-  rcases cross with ⟨h, r⟩ | ⟨h, r⟩
-  · exact hc (Or.inr ⟨h, r⟩)
-  · exact hr (Or.inr ⟨h, r⟩)
+  rcases cross with h | h
+  · exact hc (Or.inr h)
+  · exact hr (Or.inr h)
 
 /-- The same from above, where the upper machine is first. -/
 theorem Spec.wake_rest_down {a : A₂ × A₁} {now : U64}
     (hc : ¬ (Sp₁.talkDown Sp₂ f g).crosses now a)
     (hr : ¬ (Sp₁.talkDown Sp₂ f g).returns now a) :
-    Sp₁.stackWake Sp₂ (a.2, a.1) = earliest (Sp₂.wake a.1) (Sp₁.wake a.2) := by
+    Sp₁.stackWake Sp₂ f g (a.2, a.1) = earliest (Sp₂.wake a.1) (Sp₁.wake a.2) := by
   rw [earliest_comm]
   refine Spec.stackWake_still (a := (a.2, a.1)) fun cross => ?_
-  rcases cross with ⟨h, r⟩ | ⟨h, r⟩
-  · exact hr (Or.inr ⟨h, r⟩)
-  · exact hc (Or.inr ⟨h, r⟩)
+  rcases cross with h | h
+  · exact hr (Or.inr h)
+  · exact hc (Or.inr h)
 
 /-- The spec of a lower and an upper machine as one machine. A step from
 below or from above is one `settle`. The pair takes from below what the
@@ -1026,9 +1217,9 @@ noncomputable def Spec.stack (J : Joint Sp₁ Sp₂ f g) : Spec (A₁ × A₂) B
   Inv := Sp₁.stackInv Sp₂ f g
   takeBelow a now xs did a' := (Sp₁.talkUp Sp₂ f g).settle now a xs did a'
   takeAbove a now ws did a' := (Sp₁.talkDown Sp₂ f g).settle now (a.2, a.1) ws did (a'.2, a'.1)
-  roomBelow a := Sp₁.roomBelow a.1
-  roomAbove a := Sp₂.roomAbove a.2
-  wake := Sp₁.stackWake Sp₂
+  roomBelow a x := Sp₁.roomBelow a.1 x
+  roomAbove a w := Sp₂.roomAbove a.2 w
+  wake := Sp₁.stackWake Sp₂ f g
   spent a := Sp₁.spent a.1 ∨ Sp₂.spent a.2
   up :=
     { K := J.K
@@ -1065,6 +1256,45 @@ noncomputable def Spec.stack (J : Joint Sp₁ Sp₂ f g) : Spec (A₁ × A₂) B
   AssumesAbove := Sp₂.AssumesAbove
   GuaranteesUp := Sp₂.GuaranteesUp
   GuaranteesDown := Sp₁.GuaranteesDown
+
+/-- The pair's upward outputs fit a taker as the upper machine's do. -/
+theorem Spec.stack_fits_up (J : Joint Sp₁ Sp₂ f g) (a : A₁ × A₂) (room : U → Prop) :
+    (Spec.stack J).up.fits a room ↔ Sp₂.up.fits a.2 room := by
+  constructor
+  · rintro ⟨hb, k⟩
+    exact ⟨hb, fun x a₂' h => k x (a.1, a₂') ⟨a₂', h, rfl⟩⟩
+  · rintro ⟨hb, k⟩
+    refine ⟨hb, ?_⟩
+    rintro x a' ⟨a₂', h, rfl⟩
+    exact k _ _ h
+
+/-- The pair's downward outputs fit a taker as the lower machine's do. -/
+theorem Spec.stack_fits_down (J : Joint Sp₁ Sp₂ f g) (a : A₁ × A₂) (room : D → Prop) :
+    (Spec.stack J).down.fits a room ↔ Sp₁.down.fits a.1 room := by
+  constructor
+  · rintro ⟨hb, k⟩
+    exact ⟨hb, fun x a₁' h => k x (a₁', a.2) ⟨a₁', h, rfl⟩⟩
+  · rintro ⟨hb, k⟩
+    refine ⟨hb, ?_⟩
+    rintro x a' ⟨a₁', h, rfl⟩
+    exact k _ _ h
+
+/-- States of the two machines that neither's neighbors can tell apart
+make states of the pair its neighbors cannot tell apart. -/
+theorem Spec.stack_same (J : Joint Sp₁ Sp₂ f g) {a a' : A₁ × A₂} (s₁ : Sp₁.Same a.1 a'.1)
+    (s₂ : Sp₂.Same a.2 a'.2) : (Spec.stack J).Same a a' where
+  roomBelow x := s₁.roomBelow x
+  roomAbove w := s₂.roomAbove w
+  up room := by
+    rw [Spec.stack_fits_up, Spec.stack_fits_up]
+    exact s₂.up room
+  down room := by
+    rw [Spec.stack_fits_down, Spec.stack_fits_down]
+    exact s₁.down room
+  wake := Spec.stackWake_congr s₁ s₂
+  spent := by
+    show Sp₁.spent a.1 ∨ Sp₂.spent a.2 ↔ Sp₁.spent a'.1 ∨ Sp₂.spent a'.2
+    rw [s₁.spent, s₂.spent]
 
 /-! ### The pair's spec keeps the laws -/
 
@@ -1310,12 +1540,13 @@ theorem Spec.soundDown : (Sp₁.talkDown Sp₂ f g).Sound Sp₂.Inv Sp₁.Inv wh
 
 variable (Sp₁ Sp₂ f g) in
 /-- The two machines never wait on each other. When each holds an item for
-the other and neither has room for it, something else can clear one of
-them: an output of the pair, a wake, or a machine that is spent. Each
-adjacent pair owes this, as it owes a rank. -/
+the other and neither has room for the item it would be given, something
+else can clear one of them: an output of the pair, a wake, or a machine that
+is spent. Each adjacent pair owes this, as it owes a rank. -/
 def Spec.Free : Prop :=
   ∀ a, Sp₁.stackInv Sp₂ f g a →
-    Sp₁.up.holds a.1 → ¬ Sp₂.roomBelow a.2 → Sp₂.down.holds a.2 → ¬ Sp₁.roomAbove a.1 →
+    Sp₁.up.holds a.1 → ¬ (Sp₁.up.map f).fits a.1 (Sp₂.roomBelow a.2) →
+    Sp₂.down.holds a.2 → ¬ (Sp₂.down.map g).fits a.2 (Sp₁.roomAbove a.1) →
     Sp₂.up.holds a.2 ∨ Sp₁.down.holds a.1 ∨ Sp₁.wake a.1 ≠ none ∨ Sp₂.wake a.2 ≠ none ∨
       Sp₁.spent a.1 ∨ Sp₂.spent a.2
 
@@ -1336,10 +1567,10 @@ theorem earliest_set {a b : Option U64} (h : a ≠ none ∨ b ≠ none) : earlie
     | some y => by_cases k : x ≤ y <;> simp [earliest, k]
 
 theorem Spec.stackWake_set {a : A₁ × A₂}
-    (h : Sp₁.crossing Sp₂ a ∨ Sp₁.wake a.1 ≠ none ∨ Sp₂.wake a.2 ≠ none) :
-    Sp₁.stackWake Sp₂ a ≠ none := by
+    (h : Sp₁.crossing Sp₂ f g a ∨ Sp₁.wake a.1 ≠ none ∨ Sp₂.wake a.2 ≠ none) :
+    Sp₁.stackWake Sp₂ f g a ≠ none := by
   unfold Spec.stackWake
-  by_cases c : Sp₁.crossing Sp₂ a
+  by_cases c : Sp₁.crossing Sp₂ f g a
   · simp [c]
   · simp only [c, ↓reduceIte]
     rcases h with h | h | h
@@ -1358,10 +1589,7 @@ theorem Spec.stack_progress (J : Joint Sp₁ Sp₂ f g) (free : Sp₁.Free Sp₂
     cases d <;> cases e <;> simp at hd
     obtain ⟨nil, same⟩ := P₁.quietBelow ht
     obtain ⟨rfl, -, -⟩ := hp.idle rfl
-    refine ⟨nil, same.roomBelow, Iff.rfl, Iff.rfl, same.down, ?_, ?_⟩
-    · exact Spec.stackWake_congr (a' := (f₁, a.2)) same (Spec.Same.refl Sp₂ a.2)
-    · show Sp₁.spent a.1 ∨ Sp₂.spent a.2 ↔ Sp₁.spent f₁ ∨ Sp₂.spent a.2
-      rw [same.spent]
+    exact ⟨nil, Spec.stack_same J (a' := (f₁, a.2)) same (Spec.Same.refl Sp₂ a.2)⟩
   quietAbove := by
     rintro a now ws a' ⟨f₁, d, e, ht, hp, hd⟩
     cases d <;> cases e <;> simp at hd
@@ -1369,14 +1597,8 @@ theorem Spec.stack_progress (J : Joint Sp₁ Sp₂ f g) (free : Sp₁.Free Sp₂
     obtain ⟨e', -, -⟩ := hp.idle rfl
     have e₁ : a'.1 = a.1 := congrArg Prod.snd e'
     have e₂ : a'.2 = f₁ := congrArg Prod.fst e'
-    refine ⟨nil, by show Sp₁.roomBelow a.1 ↔ Sp₁.roomBelow a'.1; rw [e₁],
-      by show Sp₂.roomAbove a.2 ↔ Sp₂.roomAbove a'.2; rw [e₂]; exact same.roomAbove,
-      by show Sp₂.up.holds a.2 ↔ Sp₂.up.holds a'.2; rw [e₂]; exact same.up,
-      by show Sp₁.down.holds a.1 ↔ Sp₁.down.holds a'.1; rw [e₁], ?_, ?_⟩
-    · exact Spec.stackWake_congr (by rw [e₁]; exact Spec.Same.refl Sp₁ a.1)
-        (by rw [e₂]; exact same)
-    · show Sp₁.spent a.1 ∨ Sp₂.spent a.2 ↔ Sp₁.spent a'.1 ∨ Sp₂.spent a'.2
-      rw [e₁, e₂, same.spent]
+    exact ⟨nil, Spec.stack_same J (by rw [e₁]; exact Spec.Same.refl Sp₁ a.1)
+      (by rw [e₂]; exact same)⟩
   worksBelow := by
     rintro a now xs did a' - due ⟨f₁, d, e, ht, hp, hd⟩
     cases d <;> cases e <;> simp at hd <;> try exact hd
@@ -1397,7 +1619,7 @@ theorem Spec.stack_progress (J : Joint Sp₁ Sp₂ f g) (free : Sp₁.Free Sp₂
     exact due
   idleBelow := by
     rintro a now a' inv ⟨f₁, d, e, ht, hp, hd⟩
-    show Due (Sp₁.stackWake Sp₂ a) now
+    show Due (Sp₁.stackWake Sp₂ f g a) now
     cases d with
     | true => exact Spec.due_stackWake.mpr (Or.inr (Or.inl (P₁.idleBelow inv.1 ht)))
     | false =>
@@ -1416,7 +1638,7 @@ theorem Spec.stack_progress (J : Joint Sp₁ Sp₂ f g) (free : Sp₁.Free Sp₂
         exact moved.elim hc hr
   idleAbove := by
     rintro a now a' inv ⟨f₁, d, e, ht, hp, hd⟩
-    show Due (Sp₁.stackWake Sp₂ a) now
+    show Due (Sp₁.stackWake Sp₂ f g a) now
     cases d with
     | true => exact Spec.due_stackWake.mpr (Or.inr (Or.inr (P₂.idleAbove inv.2.1 ht)))
     | false =>
@@ -1441,50 +1663,69 @@ theorem Spec.stack_progress (J : Joint Sp₁ Sp₂ f g) (free : Sp₁.Free Sp₂
     intro a inv full
     have i₁ := inv.1
     have i₂ := inv.2.1
-    show Sp₂.up.holds a.2 ∨ Sp₁.down.holds a.1 ∨ Sp₁.stackWake Sp₂ a ≠ none ∨
+    show Sp₂.up.holds a.2 ∨ Sp₁.down.holds a.1 ∨ Sp₁.stackWake Sp₂ f g a ≠ none ∨
       (Sp₁.spent a.1 ∨ Sp₂.spent a.2)
-    have set := Spec.stackWake_set (Sp₁ := Sp₁) (Sp₂ := Sp₂) (a := a)
-    by_cases r₁ : Sp₁.roomAbove a.1 <;> by_cases r₂ : Sp₂.roomBelow a.2
-    · -- Both seam sides have room: any held seam item can cross.
-      rcases full with fb | fa
-      · rcases P₁.blocked i₁ (Or.inl fb) with h | h | h | h
-        · exact Or.inr (Or.inr (Or.inl (set (Or.inl (Or.inl ⟨h, r₂⟩)))))
-        · exact Or.inr (Or.inl h)
-        · exact Or.inr (Or.inr (Or.inl (set (Or.inr (Or.inl h)))))
-        · exact Or.inr (Or.inr (Or.inr (Or.inl h)))
-      · rcases P₂.blocked i₂ (Or.inr fa) with h | h | h | h
-        · exact Or.inl h
-        · exact Or.inr (Or.inr (Or.inl (set (Or.inl (Or.inr ⟨h, r₁⟩)))))
-        · exact Or.inr (Or.inr (Or.inl (set (Or.inr (Or.inr h)))))
-        · exact Or.inr (Or.inr (Or.inr (Or.inr h)))
-    · -- The upper has no room below.
-      rcases P₂.blocked i₂ (Or.inl r₂) with h | h | h | h
+    have set := Spec.stackWake_set (Sp₁ := Sp₁) (Sp₂ := Sp₂) (f := f) (g := g) (a := a)
+    -- Each holds an item for the other: it crosses, or `free` gives a cause.
+    have both : Sp₁.up.holds a.1 → Sp₂.down.holds a.2 →
+        Sp₂.up.holds a.2 ∨ Sp₁.down.holds a.1 ∨ Sp₁.stackWake Sp₂ f g a ≠ none ∨
+          (Sp₁.spent a.1 ∨ Sp₂.spent a.2) := by
+      intro hb₁ hb₂
+      by_cases c₁ : (Sp₁.up.map f).fits a.1 (Sp₂.roomBelow a.2)
+      · exact Or.inr (Or.inr (Or.inl (set (Or.inl (Or.inl c₁)))))
+      by_cases c₂ : (Sp₂.down.map g).fits a.2 (Sp₁.roomAbove a.1)
+      · exact Or.inr (Or.inr (Or.inl (set (Or.inl (Or.inr c₂)))))
+      rcases free a inv hb₁ c₁ hb₂ c₂ with h | h | h | h | h | h
       · exact Or.inl h
-      · exact Or.inr (Or.inr (Or.inl (set (Or.inl (Or.inr ⟨h, r₁⟩)))))
+      · exact Or.inr (Or.inl h)
+      · exact Or.inr (Or.inr (Or.inl (set (Or.inr (Or.inl h)))))
+      · exact Or.inr (Or.inr (Or.inl (set (Or.inr (Or.inr h)))))
+      · exact Or.inr (Or.inr (Or.inr (Or.inl h)))
+      · exact Or.inr (Or.inr (Or.inr (Or.inr h)))
+    -- A cause the upper machine gives, where its downward item is handled by `k`.
+    have fromUpper : Sp₂.up.holds a.2 ∨ Sp₂.down.holds a.2 ∨ Sp₂.wake a.2 ≠ none ∨
+        Sp₂.spent a.2 →
+        (Sp₂.down.holds a.2 → Sp₂.up.holds a.2 ∨ Sp₁.down.holds a.1 ∨
+          Sp₁.stackWake Sp₂ f g a ≠ none ∨ (Sp₁.spent a.1 ∨ Sp₂.spent a.2)) →
+        Sp₂.up.holds a.2 ∨ Sp₁.down.holds a.1 ∨ Sp₁.stackWake Sp₂ f g a ≠ none ∨
+          (Sp₁.spent a.1 ∨ Sp₂.spent a.2) := by
+      rintro (h | h | h | h) k
+      · exact Or.inl h
+      · exact k h
       · exact Or.inr (Or.inr (Or.inl (set (Or.inr (Or.inr h)))))
       · exact Or.inr (Or.inr (Or.inr (Or.inr h)))
-    · -- The lower has no room above.
-      rcases P₁.blocked i₁ (Or.inr r₁) with h | h | h | h
-      · exact Or.inr (Or.inr (Or.inl (set (Or.inl (Or.inl ⟨h, r₂⟩)))))
+    -- A cause the lower machine gives, where its upward item is handled by `k`.
+    have fromLower : Sp₁.up.holds a.1 ∨ Sp₁.down.holds a.1 ∨ Sp₁.wake a.1 ≠ none ∨
+        Sp₁.spent a.1 →
+        (Sp₁.up.holds a.1 → Sp₂.up.holds a.2 ∨ Sp₁.down.holds a.1 ∨
+          Sp₁.stackWake Sp₂ f g a ≠ none ∨ (Sp₁.spent a.1 ∨ Sp₂.spent a.2)) →
+        Sp₂.up.holds a.2 ∨ Sp₁.down.holds a.1 ∨ Sp₁.stackWake Sp₂ f g a ≠ none ∨
+          (Sp₁.spent a.1 ∨ Sp₂.spent a.2) := by
+      rintro (h | h | h | h) k
+      · exact k h
       · exact Or.inr (Or.inl h)
       · exact Or.inr (Or.inr (Or.inl (set (Or.inr (Or.inl h)))))
       · exact Or.inr (Or.inr (Or.inr (Or.inl h)))
-    · -- Neither has room for the other.
-      rcases P₁.blocked i₁ (Or.inr r₁) with h₁ | h | h | h
-      · rcases P₂.blocked i₂ (Or.inl r₂) with h | h₂ | h | h
-        · exact Or.inl h
-        · rcases free a inv h₁ r₂ h₂ r₁ with h | h | h | h | h | h
-          · exact Or.inl h
-          · exact Or.inr (Or.inl h)
-          · exact Or.inr (Or.inr (Or.inl (set (Or.inr (Or.inl h)))))
-          · exact Or.inr (Or.inr (Or.inl (set (Or.inr (Or.inr h)))))
-          · exact Or.inr (Or.inr (Or.inr (Or.inl h)))
-          · exact Or.inr (Or.inr (Or.inr (Or.inr h)))
-        · exact Or.inr (Or.inr (Or.inl (set (Or.inr (Or.inr h)))))
-        · exact Or.inr (Or.inr (Or.inr (Or.inr h)))
-      · exact Or.inr (Or.inl h)
-      · exact Or.inr (Or.inr (Or.inl (set (Or.inr (Or.inl h)))))
-      · exact Or.inr (Or.inr (Or.inr (Or.inl h)))
+    -- The lower holds an item for the upper: it crosses, or the upper has
+    -- no room for it and the upper's progress gives a cause.
+    have upHeld : Sp₁.up.holds a.1 → Sp₂.up.holds a.2 ∨ Sp₁.down.holds a.1 ∨
+        Sp₁.stackWake Sp₂ f g a ≠ none ∨ (Sp₁.spent a.1 ∨ Sp₂.spent a.2) := by
+      intro hb₁
+      by_cases c₁ : (Sp₁.up.map f).fits a.1 (Sp₂.roomBelow a.2)
+      · exact Or.inr (Or.inr (Or.inl (set (Or.inl (Or.inl c₁)))))
+      obtain ⟨x, -, -, r⟩ := Outlet.not_fits (O := Sp₁.up.map f) hb₁ c₁
+      exact fromUpper (P₂.blocked i₂ (Or.inl ⟨x, r⟩)) (both hb₁)
+    -- The upper holds an item for the lower, the same way down.
+    have downHeld : Sp₂.down.holds a.2 → Sp₂.up.holds a.2 ∨ Sp₁.down.holds a.1 ∨
+        Sp₁.stackWake Sp₂ f g a ≠ none ∨ (Sp₁.spent a.1 ∨ Sp₂.spent a.2) := by
+      intro hb₂
+      by_cases c₂ : (Sp₂.down.map g).fits a.2 (Sp₁.roomAbove a.1)
+      · exact Or.inr (Or.inr (Or.inl (set (Or.inl (Or.inr c₂)))))
+      obtain ⟨y, -, -, r⟩ := Outlet.not_fits (O := Sp₂.down.map g) hb₂ c₂
+      exact fromLower (P₁.blocked i₁ (Or.inr ⟨y, r⟩)) (fun hb₁ => both hb₁ hb₂)
+    rcases full with fb | fa
+    · exact fromLower (P₁.blocked i₁ (Or.inl fb)) upHeld
+    · exact fromUpper (P₂.blocked i₂ (Or.inr fa)) downHeld
 
 end Progress
 

@@ -48,9 +48,9 @@ def TcpConnection.Insts.Fictionet_coreRoomDownCommand.room
 /-- Trait implementation: [fictionet_engine_tcp::{impl fictionet_core::Room<fictionet_core::stack::Down<fictionet_engine_tcp::types::Command<B, R>>> for fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}]
     Source: 'engines/tcp/src/lib.rs' -/
 @[reducible]
-def TcpConnection.Insts.Fictionet_coreRoomDownCommand {B : Type _} {S : Type _}
-  {R : Type _} {V : Type _} (SENT : Std.Usize) (IPQ : Std.Usize) (USERQ :
-  Std.Usize) (DEFER : Std.Usize) (coreconvertAsRefBSliceU8Inst :
+impl_def TcpConnection.Insts.Fictionet_coreRoomDownCommand {B : Type _} {S :
+  Type _} {R : Type _} {V : Type _} (SENT : Std.Usize) (IPQ : Std.Usize) (USERQ
+  : Std.Usize) (DEFER : Std.Usize) (coreconvertAsRefBSliceU8Inst :
   core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
   core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
   B) (typesServicesInst : types.Services S B) (coreconvertAsRefRSliceU8Inst :
@@ -65,6 +65,12 @@ def TcpConnection.Insts.Fictionet_coreRoomDownCommand {B : Type _} {S : Type _}
     corecloneCloneInst typesServicesInst coreconvertAsRefRSliceU8Inst
     coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
     coreconvertAsMutVSliceU64Inst
+  room_for := fictionet_core.Room.room_for.default
+    (TcpConnection.Insts.Fictionet_coreRoomDownCommand SENT IPQ USERQ DEFER
+    coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+    corecloneCloneInst typesServicesInst coreconvertAsRefRSliceU8Inst
+    coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
+    coreconvertAsMutVSliceU64Inst)
 }
 
 end fictionet_engine_tcp
