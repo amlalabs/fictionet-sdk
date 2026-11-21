@@ -1915,3 +1915,69 @@ fn a_retransmitted_fin_in_time_wait_records_no_timestamp() {
     assert_eq!(a.tcb.ts_recent.expect("TS.Recent").0, recent);
     assert!(run.a.outputs().iter().any(|s| s.flags == flags::ACK));
 }
+
+/// B, after a passive open, has processed A's SYN and sent its SYN-ACK, then
+/// the application closed it: FIN-WAIT-1 with B's SYN not yet acknowledged,
+/// which is rfc/tcp's phase SYN-RECEIVED (`TcpProtoSpec.phase`).
+fn b_closed_before_its_syn_is_acknowledged() -> Run<160> {
+    let mut run = Run::<160>::new(plain(), plain(), CLEAN, 7);
+    run.open();
+    let syn = run.a.outputs();
+    let now = run.now;
+    deliver_to(&mut run.b, now, syn);
+    assert_eq!(run.b.tcp.state(), State::SynReceived);
+    run.b.command(now, Command::Close);
+    assert_eq!(run.b.tcp.state(), State::FinWaitOne);
+    let _ = run.b.outputs();
+    run
+}
+
+/// RFC 9293 section 3.10.7.4, second check (`TcpProtoSpec.SyncedActionOk`):
+/// in the phase SYN-RECEIVED after a passive open, a reset returns the
+/// connection to LISTEN, also once a CLOSE has moved it to FIN-WAIT-1.
+#[test]
+fn a_reset_before_our_syn_is_acknowledged_returns_to_listen() {
+    let mut run = b_closed_before_its_syn_is_acknowledged();
+    let b = &mut run.b.tcp;
+    let reset = Segment {
+        seq: control::wire(b.tcb.rcv_next),
+        ack: 0,
+        flags: flags::RST,
+        window: 0,
+        urgent: 0,
+        options: Options::absent(),
+        payload: Payload::empty(),
+    };
+    let now = run.now;
+    step_below(b, now, vec![arrival(reset, false)]);
+    assert_eq!(b.state(), State::Listen);
+}
+
+/// RFC 9293 section 3.10.7.4, fifth check, SYN-RECEIVED
+/// (`TcpProtoSpec.ackAction`): an ACK that does not acknowledge our SYN
+/// (SEG.ACK = SND.UNA) is answered with <SEQ=SEG.ACK><CTL=RST>, also in
+/// FIN-WAIT-1 while our SYN is not yet acknowledged.
+#[test]
+fn an_ack_short_of_our_syn_is_reset_before_it_is_acknowledged() {
+    let mut run = b_closed_before_its_syn_is_acknowledged();
+    let b = &mut run.b.tcp;
+    let una = control::wire(b.tcb.snd_una);
+    let ack = Segment {
+        seq: control::wire(b.tcb.rcv_next),
+        ack: una,
+        flags: flags::ACK,
+        window: 65535,
+        urgent: 0,
+        options: Options::absent(),
+        payload: Payload::empty(),
+    };
+    let now = run.now;
+    step_below(b, now, vec![arrival(ack, false)]);
+    assert!(
+        run.b
+            .outputs()
+            .iter()
+            .any(|s| s.flags == flags::RST && s.seq == una)
+    );
+    assert_eq!(run.b.tcp.state(), State::FinWaitOne);
+}
