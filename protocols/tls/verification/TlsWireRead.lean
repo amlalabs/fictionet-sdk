@@ -1304,4 +1304,326 @@ theorem byte_complete : Complete tls.wire.Reader.byte u8G (fun _ => True) u8Is :
   rw [hwin, ← hbx]; rfl
 
 
+/-! ## Length-prefixed lists -/
+
+theorem prefix_octs (r r1 : Rd) (w n : Nat) (hm : Moved r r1 w) (hw : w ≤ (win r).length)
+    (hn : beOf 0 ((win r).take w) = n) (body : Tls.Bytes) (hb : body = octs ((win r1).take n))
+    (hbl : body.length = n) :
+    octs ((win r).take (w + n)) = Tls.be w body.length ++ body := by
+  rw [take_moved hm hw, octs_append, hbl, ← hb]
+  congr 1
+  have := be_beOf ((win r).take w)
+  rw [take_len r w hw, hn] at this
+  exact this.symm
+
+theorem listVec_parts {α : Type} (g : Tls.Grammar α) (lo hi w : Nat) (hwid : Tls.lenWidth hi = w)
+    (pre : List U8) (xs : List α) (hx : (Tls.listVec ⟨lo, hi⟩ g).Parses (octs pre) xs) :
+    octs pre = Tls.be w (xs.flatMap g.enc).length ++ xs.flatMap g.enc ∧ (∀ x ∈ xs, g.syn x) ∧
+      lo ≤ (xs.flatMap g.enc).length ∧ (xs.flatMap g.enc).length ≤ hi := by
+  obtain ⟨⟨hs, h1, h2⟩, he⟩ := hx
+  refine ⟨?_, hs, h1, h2⟩
+  rw [← he]; simp only [Tls.listVec, Tls.vec, hwid]
+
+/-- The items of a list `list_of` read from `r1` after a length field of
+`w` octets at `r`, as a valid `listVec` encoding. -/
+theorem list_parse {α : Type} (g : Tls.Grammar α) (lo hi : Nat) (r r1 : Rd) (w n : Nat)
+    (hwid : Tls.lenWidth hi = w) (hm : Moved r r1 w) (hw : w ≤ (win r).length)
+    (hn : beOf 0 ((win r).take w) = n) (hlo : lo ≤ n) (hhi : n ≤ hi) (hw1 : Wf r1)
+    (hk : n ≤ (win r1).length) (xs : List α) (hsyn : ∀ x ∈ xs, g.syn x)
+    (hflat : xs.flatMap g.enc = octs ((win r1).take n)) :
+    (Tls.listVec ⟨lo, hi⟩ g).Parses (octs ((win r).take (w + n))) xs := by
+  have hbl : (xs.flatMap g.enc).length = n := by rw [hflat, octs_length, take_len r1 n hk]
+  refine ⟨⟨hsyn, by rw [hbl]; exact hlo, by rw [hbl]; exact hhi⟩, ?_⟩
+  rw [prefix_octs r r1 w n hm hw hn _ hflat hbl]
+  simp only [Tls.listVec, Tls.vec, hwid]
+
+/-- `read_list`: a length of `w` octets within `lo..hi`, then the items it covers. -/
+theorem read_list_sound {T α : Type} (inst : tls.wire.Wire T) (g : Tls.Grammar α) (P : α → Prop)
+    (rel : List U8 → T → α → Prop) (hs : Sound inst.read_from g P rel) (w : Usize) (h3 : w.val ≤ 3)
+    (lo hi : Usize) (hwid : Tls.lenWidth hi.val = w.val) :
+    Sound (fun r => tls.read_list inst r w lo hi) (Tls.listVec ⟨lo.val, hi.val⟩ g)
+      (fun xs => ∀ x ∈ xs, P x) (listIs g) := by
+  intro r hw
+  have hl := win_length r hw
+  unfold tls.read_list
+  step with number_spec r w hw (by omega) as ⟨out, r1, h⟩
+  split_ifs at h with hc1
+  · obtain ⟨rfl, rfl⟩ := h
+    err_simp
+    exact ⟨0, by omega, moved_refl _, fun v hv => by cases hv⟩
+  · obtain ⟨⟨v, rfl, hv⟩, hm, hlt⟩ := h
+    have h24 := pow_le_24 w.val h3
+    have hn : (UScalar.cast .Usize v).val = v.val := cast_usize_val v (by omega)
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, lift, within_eq]
+    by_cases hw0 : (UScalar.cast .Usize v).val < lo.val ∨ hi.val < (UScalar.cast .Usize v).val
+    · simp only [hw0, ↓reduceIte]
+      err_simp
+      exact ⟨w.val, by omega, hm, fun v hv => by cases hv⟩
+    · simp only [hw0, ↓reduceIte, bind_ok]
+      have hwf1 : Wf r1 := wf_moved hw hm (by omega)
+      have hl1 : (win r1).length = (win r).length - w.val := length_moved hw hm (by omega)
+      refine WP.spec_mono (list_of_sound inst g P rel hs r1 _ hwf1) ?_
+      rintro ⟨out2, r2⟩ h2
+      simp only [WP.uncurry'_pair] at h2 ⊢
+      obtain ⟨k, hk, hm2, hl2⟩ := h2
+      refine ⟨w.val + k, by omega, moved_trans hm hm2, fun l hl' => ?_⟩
+      obtain ⟨hkn, xs, hxs, hlist, hflat⟩ := hl2 l hl'
+      rw [hn] at hkn
+      subst hkn
+      rw [hn] at hw0
+      refine ⟨xs, list_parse g lo.val hi.val r r1 w.val v.val hwid hm (by omega) hv.symm
+        (by omega) (by omega) hwf1 hk xs (fun x hx => (hxs x hx).1) hflat,
+        fun x hx => (hxs x hx).2, ?_⟩
+      rw [hm.1] at hlist
+      exact hlist
+
+theorem read_list_complete {T α : Type} (inst : tls.wire.Wire T) (g : Tls.Grammar α) (Q : α → Prop)
+    (rel : List U8 → T → α → Prop) (hc : Complete inst.read_from g Q rel)
+    (hne : ∀ x, g.syn x → g.enc x ≠ []) (w : Usize) (h3 : w.val ≤ 3)
+    (lo hi : Usize) (hwid : Tls.lenWidth hi.val = w.val) (hhi : hi.val < 256 ^ w.val) :
+    Complete (fun r => tls.read_list inst r w lo hi) (Tls.listVec ⟨lo.val, hi.val⟩ g)
+      (fun xs => ∀ x ∈ xs, Q x) (listIs g) := by
+  intro r hw pre tail xs hwin hx hq
+  have hl := win_length r hw
+  obtain ⟨hpre, hsyn, hlo, hle⟩ := listVec_parts g lo.val hi.val w.val hwid pre xs hx
+  obtain ⟨hn, hlen, hbody⟩ := vec_back (win r) pre tail w.val _ hwin hpre (by omega)
+  have hL : pre.length ≤ (win r).length := by rw [hwin, List.length_append]; omega
+  unfold tls.read_list
+  step with number_spec r w hw (by omega) as ⟨out, r1, h⟩
+  have hc1 : ¬ (win r).length < w.val := by omega
+  simp only [hc1, ↓reduceIte] at h
+  obtain ⟨⟨v, rfl, hv⟩, hm, hlt⟩ := h
+  have h24 := pow_le_24 w.val h3
+  rw [hn] at hv
+  have hcn : (UScalar.cast .Usize v).val = (xs.flatMap g.enc).length := by
+    rw [cast_usize_val v (by omega), hv]
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, lift, within_eq]
+  have hw0 : ¬ ((UScalar.cast .Usize v).val < lo.val ∨ hi.val < (UScalar.cast .Usize v).val) := by
+    rw [hcn]; omega
+  simp only [hw0, ↓reduceIte, bind_ok]
+  have hwf1 : Wf r1 := wf_moved hw hm (by omega)
+  have hl1 : (win r1).length = (win r).length - w.val := length_moved hw hm (by omega)
+  refine WP.spec_mono (list_of_complete inst g Q rel hc r1 _ hwf1 xs
+    (fun x hx => ⟨hsyn x hx, hq x hx, hne x (hsyn x hx)⟩) (by omega)
+    (by rw [hcn, win_moved hm, hbody])) ?_
+  rintro ⟨out2, r2⟩ h2
+  simp only [WP.uncurry'_pair] at h2 ⊢
+  obtain ⟨l, rfl, hm2, hlist⟩ := h2
+  refine ⟨l, rfl, ?_, by rw [← hm.1]; exact hlist⟩
+  have := moved_trans hm hm2
+  rw [hcn, hlen] at this
+  exact this
+
+/-- `list`: a length of `w` octets, then the items it covers. -/
+theorem list_sound {T α : Type} (inst : tls.wire.Wire T) (g : Tls.Grammar α) (P : α → Prop)
+    (rel : List U8 → T → α → Prop) (hs : Sound inst.read_from g P rel) (w : Usize) (h3 : w.val ≤ 3)
+    (hi : Nat) (hwid : Tls.lenWidth hi = w.val) (hhi : hi + 1 = 256 ^ w.val) :
+    Sound (fun r => tls.wire.Reader.list inst r w) (Tls.listVec ⟨0, hi⟩ g)
+      (fun xs => ∀ x ∈ xs, P x) (listIs g) := by
+  intro r hw
+  have hl := win_length r hw
+  unfold tls.wire.Reader.list
+  step with number_spec r w hw (by omega) as ⟨out, r1, h⟩
+  split_ifs at h with hc1
+  · obtain ⟨rfl, rfl⟩ := h
+    err_simp
+    exact ⟨0, by omega, moved_refl _, fun v hv => by cases hv⟩
+  · obtain ⟨⟨v, rfl, hv⟩, hm, hlt⟩ := h
+    have h24 := pow_le_24 w.val h3
+    have hwf1 : Wf r1 := wf_moved hw hm (by omega)
+    have hl1 := left_val r1 hwf1
+    have hl1' : (win r1).length = (win r).length - w.val := length_moved hw hm (by omega)
+    have hcast : (UScalar.cast .U64 (core.num.Usize.saturating_sub r1.end r1.at)).val =
+        (win r).length - w.val := by rw [cast_u64_val, hl1, hl1']
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+    unfold tls.wire.Reader.left
+    simp only [bind_ok, lift]
+    by_cases hc2 : (win r).length - w.val < v.val
+    · have hgt : v > UScalar.cast .U64 (core.num.Usize.saturating_sub r1.end r1.at) := by
+        show (UScalar.cast .U64 (core.num.Usize.saturating_sub r1.end r1.at)).val < v.val
+        omega
+      simp only [hgt, ↓reduceIte, WP.spec_ok, WP.uncurry'_pair]
+      exact ⟨w.val, by omega, hm, fun v hv => by cases hv⟩
+    · have hgt : ¬ v > UScalar.cast .U64 (core.num.Usize.saturating_sub r1.end r1.at) := by
+        show ¬ (UScalar.cast .U64 (core.num.Usize.saturating_sub r1.end r1.at)).val < v.val
+        omega
+      simp only [hgt, ↓reduceIte]
+      have hn : (UScalar.cast .Usize v).val = v.val := cast_usize_val v (by omega)
+      refine WP.spec_mono (list_of_sound inst g P rel hs r1 _ hwf1) ?_
+      rintro ⟨out2, r2⟩ h2
+      simp only [WP.uncurry'_pair] at h2 ⊢
+      obtain ⟨k, hk, hm2, hl2⟩ := h2
+      refine ⟨w.val + k, by omega, moved_trans hm hm2, fun l hl' => ?_⟩
+      obtain ⟨hkn, xs, hxs, hlist, hflat⟩ := hl2 l hl'
+      rw [hn] at hkn
+      subst hkn
+      refine ⟨xs, list_parse g 0 hi r r1 w.val v.val hwid hm (by omega) hv.symm
+        (by omega) (by omega) hwf1 hk xs (fun x hx => (hxs x hx).1) hflat,
+        fun x hx => (hxs x hx).2, ?_⟩
+      rw [hm.1] at hlist
+      exact hlist
+
+theorem list_complete {T α : Type} (inst : tls.wire.Wire T) (g : Tls.Grammar α) (Q : α → Prop)
+    (rel : List U8 → T → α → Prop) (hc : Complete inst.read_from g Q rel)
+    (hne : ∀ x, g.syn x → g.enc x ≠ []) (w : Usize) (h3 : w.val ≤ 3)
+    (hi : Nat) (hwid : Tls.lenWidth hi = w.val) (hhi : hi < 256 ^ w.val) :
+    Complete (fun r => tls.wire.Reader.list inst r w) (Tls.listVec ⟨0, hi⟩ g)
+      (fun xs => ∀ x ∈ xs, Q x) (listIs g) := by
+  intro r hw pre tail xs hwin hx hq
+  have hl := win_length r hw
+  obtain ⟨hpre, hsyn, -, hle⟩ := listVec_parts g 0 hi w.val hwid pre xs hx
+  obtain ⟨hn, hlen, hbody⟩ := vec_back (win r) pre tail w.val _ hwin hpre (by omega)
+  have hL : pre.length ≤ (win r).length := by rw [hwin, List.length_append]; omega
+  unfold tls.wire.Reader.list
+  step with number_spec r w hw (by omega) as ⟨out, r1, h⟩
+  have hc1 : ¬ (win r).length < w.val := by omega
+  simp only [hc1, ↓reduceIte] at h
+  obtain ⟨⟨v, rfl, hv⟩, hm, hlt⟩ := h
+  have h24 := pow_le_24 w.val h3
+  rw [hn] at hv
+  have hwf1 : Wf r1 := wf_moved hw hm (by omega)
+  have hl1 := left_val r1 hwf1
+  have hl1' : (win r1).length = (win r).length - w.val := length_moved hw hm (by omega)
+  have hcast : (UScalar.cast .U64 (core.num.Usize.saturating_sub r1.end r1.at)).val =
+      (win r).length - w.val := by rw [cast_u64_val, hl1, hl1']
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+  unfold tls.wire.Reader.left
+  simp only [bind_ok, lift]
+  have hgt : ¬ v > UScalar.cast .U64 (core.num.Usize.saturating_sub r1.end r1.at) := by
+    show ¬ (UScalar.cast .U64 (core.num.Usize.saturating_sub r1.end r1.at)).val < v.val
+    omega
+  simp only [hgt, ↓reduceIte]
+  have hcn : (UScalar.cast .Usize v).val = (xs.flatMap g.enc).length := by
+    rw [cast_usize_val v (by omega), hv]
+  refine WP.spec_mono (list_of_complete inst g Q rel hc r1 _ hwf1 xs
+    (fun x hx => ⟨hsyn x hx, hq x hx, hne x (hsyn x hx)⟩) (by omega)
+    (by rw [hcn, win_moved hm, hbody])) ?_
+  rintro ⟨out2, r2⟩ h2
+  simp only [WP.uncurry'_pair] at h2 ⊢
+  obtain ⟨l, rfl, hm2, hlist⟩ := h2
+  refine ⟨l, rfl, ?_, by rw [← hm.1]; exact hlist⟩
+  have := moved_trans hm hm2
+  rw [hcn, hlen] at this
+  exact this
+
+theorem u16_item_sound :
+    Sound U16.Insts.Fictionet_proto_tlsTlsWireWire.read_from Tls.u16G (fun _ => True) u16Is := by
+  intro r hw; unfold U16.Insts.Fictionet_proto_tlsTlsWireWire.read_from; exact u16_sound r hw
+
+theorem u16_item_complete :
+    Complete U16.Insts.Fictionet_proto_tlsTlsWireWire.read_from Tls.u16G (fun _ => True) u16Is := by
+  intro r hw pre tail x hwin hx hq
+  unfold U16.Insts.Fictionet_proto_tlsTlsWireWire.read_from; exact u16_complete r hw pre tail x hwin hx hq
+
+theorem u8_item_sound :
+    Sound U8.Insts.Fictionet_proto_tlsTlsWireWire.read_from u8G (fun _ => True) u8Is := by
+  intro r hw; unfold U8.Insts.Fictionet_proto_tlsTlsWireWire.read_from; exact byte_sound r hw
+
+theorem u8_item_complete :
+    Complete U8.Insts.Fictionet_proto_tlsTlsWireWire.read_from u8G (fun _ => True) u8Is := by
+  intro r hw pre tail x hwin hx hq
+  unfold U8.Insts.Fictionet_proto_tlsTlsWireWire.read_from; exact byte_complete r hw pre tail x hwin hx hq
+
+theorem u16_ne (x : UInt16) : Tls.u16G.enc x ≠ [] := by
+  intro h; have := congrArg List.length h; simp [Tls.u16G, Tls.u16, be_length] at this
+
+theorem u8_ne (x : UInt8) : u8G.enc x ≠ [] := by
+  simp [u8G, Tls.certificateTypeG, Tls.u8]
+
+theorem flatMap_u8 (xs : List UInt8) : xs.flatMap u8G.enc = xs := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih => simp only [List.flatMap_cons, ih]; rfl
+
+theorem flatMap_u16_length (xs : List UInt16) : (xs.flatMap Tls.u16).length = 2 * xs.length := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih => simp only [List.flatMap_cons, List.length_append, ih, Tls.u16, be_length,
+      List.length_cons]; omega
+
+/-- `read_pairs`: a length of `w` octets, even and within `lo..hi`, then the
+`uint16` values it covers. -/
+theorem read_pairs_sound (w : Usize) (h3 : w.val ≤ 3) (lo hi : Usize)
+    (hwid : Tls.lenWidth hi.val = w.val) :
+    Sound (fun r => tls.read_pairs r w lo hi) (Tls.u16Vec ⟨lo.val, hi.val⟩) (fun _ => True)
+      (listIs Tls.u16G) := by
+  intro r hw
+  have hl := win_length r hw
+  unfold tls.read_pairs
+  step with number_spec r w hw (by omega) as ⟨out, r1, h⟩
+  split_ifs at h with hc1
+  · obtain ⟨rfl, rfl⟩ := h
+    err_simp
+    exact ⟨0, by omega, moved_refl _, fun v hv => by cases hv⟩
+  · obtain ⟨⟨v, rfl, hv⟩, hm, hlt⟩ := h
+    have h24 := pow_le_24 w.val h3
+    have hn : (UScalar.cast .Usize v).val = v.val := cast_usize_val v (by omega)
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, lift, pairs_eq]
+    by_cases hw0 : (UScalar.cast .Usize v).val < lo.val ∨ hi.val < (UScalar.cast .Usize v).val ∨
+        (UScalar.cast .Usize v).val % 2 ≠ 0
+    · simp only [hw0, ↓reduceIte]
+      err_simp
+      exact ⟨w.val, by omega, hm, fun v hv => by cases hv⟩
+    · simp only [hw0, ↓reduceIte, bind_ok]
+      have hwf1 : Wf r1 := wf_moved hw hm (by omega)
+      have hl1 : (win r1).length = (win r).length - w.val := length_moved hw hm (by omega)
+      refine WP.spec_mono (list_of_sound _ Tls.u16G _ _ u16_item_sound r1 _ hwf1) ?_
+      rintro ⟨out2, r2⟩ h2
+      simp only [WP.uncurry'_pair] at h2 ⊢
+      obtain ⟨k, hk, hm2, hl2⟩ := h2
+      refine ⟨w.val + k, by omega, moved_trans hm hm2, fun l hl' => ?_⟩
+      obtain ⟨hkn, xs, hxs, hlist, hflat⟩ := hl2 l hl'
+      rw [hn] at hkn
+      subst hkn
+      rw [hn] at hw0
+      have hp := list_parse Tls.u16G lo.val hi.val r r1 w.val v.val hwid hm (by omega) hv.symm
+        (by omega) (by omega) hwf1 hk xs (fun x hx => (hxs x hx).1) hflat
+      obtain ⟨⟨-, h1, h2⟩, he⟩ := hp
+      refine ⟨xs, ⟨⟨h1, h2⟩, ?_⟩, trivial, ?_⟩
+      · rw [← he]; rfl
+      · rw [hm.1] at hlist; exact hlist
+
+theorem read_pairs_complete (w : Usize) (h3 : w.val ≤ 3) (lo hi : Usize)
+    (hwid : Tls.lenWidth hi.val = w.val) (hhi : hi.val < 256 ^ w.val) :
+    Complete (fun r => tls.read_pairs r w lo hi) (Tls.u16Vec ⟨lo.val, hi.val⟩) (fun _ => True)
+      (listIs Tls.u16G) := by
+  intro r hw pre tail xs hwin hx _
+  have hl := win_length r hw
+  have hx' : (Tls.listVec ⟨lo.val, hi.val⟩ Tls.u16G).Parses (octs pre) xs := by
+    obtain ⟨⟨h1, h2⟩, he⟩ := hx
+    exact ⟨⟨fun _ _ => trivial, h1, h2⟩, he⟩
+  obtain ⟨hpre, -, hlo, hle⟩ := listVec_parts Tls.u16G lo.val hi.val w.val hwid pre xs hx'
+  obtain ⟨hn, hlen, hbody⟩ := vec_back (win r) pre tail w.val _ hwin hpre (by omega)
+  have hL : pre.length ≤ (win r).length := by rw [hwin, List.length_append]; omega
+  have heven : (xs.flatMap Tls.u16G.enc).length % 2 = 0 := by
+    show (xs.flatMap Tls.u16).length % 2 = 0
+    rw [flatMap_u16_length]; omega
+  unfold tls.read_pairs
+  step with number_spec r w hw (by omega) as ⟨out, r1, h⟩
+  have hc1 : ¬ (win r).length < w.val := by omega
+  simp only [hc1, ↓reduceIte] at h
+  obtain ⟨⟨v, rfl, hv⟩, hm, hlt⟩ := h
+  have h24 := pow_le_24 w.val h3
+  rw [hn] at hv
+  have hcn : (UScalar.cast .Usize v).val = (xs.flatMap Tls.u16G.enc).length := by
+    rw [cast_usize_val v (by omega), hv]
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, lift, pairs_eq]
+  have hw0 : ¬ ((UScalar.cast .Usize v).val < lo.val ∨ hi.val < (UScalar.cast .Usize v).val ∨
+      (UScalar.cast .Usize v).val % 2 ≠ 0) := by
+    rw [hcn]; omega
+  simp only [hw0, ↓reduceIte, bind_ok]
+  have hwf1 : Wf r1 := wf_moved hw hm (by omega)
+  have hl1 : (win r1).length = (win r).length - w.val := length_moved hw hm (by omega)
+  refine WP.spec_mono (list_of_complete _ Tls.u16G _ _ u16_item_complete r1 _ hwf1 xs
+    (fun x _ => ⟨trivial, trivial, u16_ne x⟩) (by omega)
+    (by rw [hcn, win_moved hm, hbody])) ?_
+  rintro ⟨out2, r2⟩ h2
+  simp only [WP.uncurry'_pair] at h2 ⊢
+  obtain ⟨l, rfl, hm2, hlist⟩ := h2
+  refine ⟨l, rfl, ?_, by rw [← hm.1]; exact hlist⟩
+  have := moved_trans hm hm2
+  rw [hcn, hlen] at this
+  exact this
+
+
 end TlsWireRead
