@@ -39,6 +39,8 @@ pub fn packet_slots<'b>(count: usize) -> Box<[fictionet_packets::Slot<'b>]> {
         .collect()
 }
 
+pub mod sockets;
+
 #[cfg(test)]
 mod tests {
     use alloc::vec::Vec;
@@ -101,5 +103,55 @@ mod tests {
         assert_eq!(packets.free(), 999);
         drop(inner);
         assert_eq!(packets.free(), 1000);
+    }
+
+    /// An endpoint that names a remote socket.
+    #[derive(Clone, Copy)]
+    struct Remote;
+
+    impl fictionet_engine_sockets::Endpoint for Remote {
+        fn remote_specified(&self) -> bool {
+            true
+        }
+    }
+
+    #[test]
+    fn a_socket_layer_on_the_heap_opens_a_connection() {
+        use fictionet_core::{Down, FromIter, SM, Source, Time};
+        use fictionet_engine_sockets::{CommandOf, TcpCommandOf, sockets::Command, streams};
+
+        type Mem =
+            super::sockets::Heap<Remote, u32, u8, &'static [u8], (), u8, u8, u8, &'static [u8], u8>;
+        let mut layer = super::sockets::sockets::<
+            Remote,
+            u32,
+            u8,
+            &'static [u8],
+            (),
+            u8,
+            u8,
+            u8,
+            &'static [u8],
+            u8,
+        >(1000, 16, 1000);
+        let open: CommandOf<Mem> = Command::Open {
+            endpoint: Remote,
+            receive: 1,
+            send: 2,
+        };
+        let _ = SM::<Down<CommandOf<Mem>>>::step(
+            &mut layer,
+            Time(0),
+            &mut FromIter([Down(open)].into_iter()),
+        );
+        let sent = Source::<Down<TcpCommandOf<Mem>>>::next(&mut layer);
+        assert!(matches!(
+            sent,
+            Some(Down(streams::Command::Open {
+                receive: 1,
+                send: 2,
+                ..
+            }))
+        ));
     }
 }

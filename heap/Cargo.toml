@@ -14,4 +14,5 @@ workspace = true
 
 [dependencies]
 fictionet-core = { path = "../core" }
+fictionet-engine-sockets = { path = "../engines/sockets" }
 fictionet-packets = { path = "../packets" }

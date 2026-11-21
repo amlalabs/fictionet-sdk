@@ -25,23 +25,16 @@
 //! gives, `D` the owner of a UDP datagram's octets, `M` the ICMP message
 //! type of an ICMP error, `I` TCP's answer to STATUS, `X` SEND's other
 //! parameters, `R` TCP's reports and `C` the errors it answers a call
-//! with. UDP's own records are `fictionet-interface-datagrams-with-ports`'s.
+//! with.
+//!
+//! UDP's calls and what UDP gives are UDP's own records,
+//! `fictionet-interface-datagrams-with-ports`'s `ToUdp` and `FromUdp`, and a
+//! UDP port's name is UDP's handle for it.
 
-pub use fictionet_core::net::Address;
 pub use fictionet_core::pool::Id as Name;
 pub use fictionet_interface_byte_stream as byte_stream;
-pub use fictionet_interface_datagrams::Query;
 pub use fictionet_interface_datagrams_with_ports as udp;
 pub use fictionet_interface_streams as streams;
-
-/// A UDP call on a port, `Sockets.Command.udp`'s call: a send, or a call of
-/// the IP/transport interface (RFC 768 User Interface; RFC 1122 4.1.4).
-pub enum UdpCall<D> {
-    /// A datagram to send (`Udp.SendRequest`).
-    Send(udp::SendRequest<D>),
-    /// `GET_SRCADDR`, `GET_MAXSIZES` or `ADVISE_DELIVPROB` (RFC 1122 3.4).
-    Query(Query<Address>),
-}
 
 /// Why a call is answered with an error and not serviced, each in the RFC's
 /// words (RFC 9293 3.10), `Sockets.CallError`.
@@ -128,25 +121,11 @@ pub enum Command<E, F, B, D, X> {
         /// `connection`: the connection.
         connection: Name,
     },
-    /// `udpBind`: create a receive port (RFC 768 User Interface). Answered
-    /// with [`Event::UdpBound`].
-    UdpBind {
-        /// `request`: UDP's request for it (`Udp.BindRequest`).
-        request: udp::BindRequest,
-    },
-    /// `udp`: a UDP call on a port: a send, or a call of the IP/transport
-    /// interface (RFC 768 User Interface; RFC 1122 4.1.4).
-    Udp {
-        /// `port`: the port.
-        port: Name,
-        /// `call`: the call, given to UDP unchanged.
-        call: UdpCall<D>,
-    },
-    /// `udpClose`: close a receive port.
-    UdpClose {
-        /// `port`: the port.
-        port: Name,
-    },
+    /// `udp`: a call for UDP, given to UDP unchanged: create or close a
+    /// receive port, send a datagram, or a call of the IP/transport interface
+    /// (RFC 768 User Interface; RFC 1122 4.1.4). A port is named by UDP's
+    /// handle for it.
+    Udp(udp::ToUdp<Name, D>),
 }
 
 /// What the socket layer tells the user, `Sockets.Event`.
@@ -240,23 +219,8 @@ pub enum Event<E, P, F, B, D, M, I, X, R, C> {
         /// `room`: how many octets it has room for.
         room: usize,
     },
-    /// `udpBound`: the name of a receive port, the answer to
-    /// [`Command::UdpBind`].
-    UdpBound {
-        /// `port`: its name.
-        port: Name,
-    },
-    /// `udp`: what UDP gave the port, unchanged: the answer to its call, or
-    /// what UDP gave its receive port (a datagram, an ICMP error).
-    Udp {
-        /// `port`: the port.
-        port: Name,
-        /// `result`: what UDP gave (`Udp.Result`).
-        result: udp::StepResult<D, M>,
-    },
-    /// `udpClosed`: the port is gone. Its name names nothing from then on.
-    UdpClosed {
-        /// `port`: the port.
-        port: Name,
-    },
+    /// `udp`: what UDP gave, unchanged: the answer to a call, or what UDP
+    /// gave a receive port, named by its handle (a datagram, an ICMP error,
+    /// IP's result of a send).
+    Udp(udp::FromUdp<Name, D, M>),
 }

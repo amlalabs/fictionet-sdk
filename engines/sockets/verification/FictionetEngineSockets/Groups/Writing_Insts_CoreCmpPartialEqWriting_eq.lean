@@ -28,19 +28,4 @@ def Writing.Insts.CoreCmpPartialEqWriting.eq
   let other1 := read_discriminant other
   ok (self1 = other1)
 
-/-- Trait implementation: [fictionet_engine_sockets::{impl core::cmp::PartialEq<fictionet_engine_sockets::Writing> for fictionet_engine_sockets::Writing}]
-    Source: 'engines/sockets/src/lib.rs' -/
-@[reducible]
-def Writing.Insts.CoreCmpPartialEqWriting : core.cmp.PartialEq Writing Writing
-  := {
-  eq := Writing.Insts.CoreCmpPartialEqWriting.eq
-}
-
-/-- Trait implementation: [fictionet_engine_sockets::{impl core::cmp::Eq for fictionet_engine_sockets::Writing}]
-    Source: 'engines/sockets/src/lib.rs' -/
-@[reducible]
-def Writing.Insts.CoreCmpEq : core.cmp.Eq Writing := {
-  partialEqInst := Writing.Insts.CoreCmpPartialEqWriting
-}
-
 end fictionet_engine_sockets
