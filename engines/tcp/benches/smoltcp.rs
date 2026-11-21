@@ -44,8 +44,8 @@ use fictionet_core::endpoints::One;
 use fictionet_core::net::Address;
 use fictionet_core::{Down, Piece, SM, Source, Stream, Time, Up};
 use fictionet_engine_tcp::host::{
-    Answer, Command as HostCommand, Config as HostConfig, Front, Incoming, Ip, IpInput, Settings,
-    Socket, SocketPair, Tcp, World as HostWorld,
+    Answer, Command as HostCommand, Config as HostConfig, Front, Incoming, Ip, IpInput, Memory,
+    Settings, Socket, SocketPair, Tcp, World as HostWorld,
 };
 use fictionet_engine_tcp::{
     Arrival, Below, Command, Config, IpOutput, Notice, Options, Payload, Route, SackBlock, Segment,
@@ -424,7 +424,15 @@ impl Services<Buf> for World {
     }
 }
 
-type Engine = TcpConnection<Buf, World, 64, 256, 1040, 65536, 1024, 128, 64, 128>;
+/// The receive and send buffers an open hands over, and the bitmap words.
+type Bytes = Box<[u8]>;
+type Words = Box<[u64]>;
+type Engine = TcpConnection<Buf, World, Bytes, Words, 256, 128, 64, 128>;
+
+/// A buffer of `CAPACITY` octets for an open (made in setup).
+fn buffer() -> Bytes {
+    vec![0u8; CAPACITY].into_boxed_slice()
+}
 
 struct Feed<T>(Option<T>);
 
@@ -464,15 +472,21 @@ impl OurEnd {
             nagle: false,
             timestamps_enabled: false,
             offered_scale: 0,
-            send_capacity: CAPACITY as u64,
-            receive_capacity: CAPACITY as u64,
             ecn_enabled: false,
             ack_mitigation: true,
             ack_delay: None,
             ..Config::default()
         };
         Self {
-            engine: Box::new(Engine::new(config, World(iss)).expect("a valid config")),
+            engine: Box::new(
+                Engine::new(
+                    config,
+                    World(iss),
+                    vec![0u64; 1024].into_boxed_slice(),
+                    vec![0u64; 1040].into_boxed_slice(),
+                )
+                .expect("a valid config"),
+            ),
             me,
             peer,
             inbox: VecDeque::with_capacity(128),
@@ -482,9 +496,9 @@ impl OurEnd {
         }
     }
 
-    fn command(&mut self, now: u64, command: Command<Buf>, wire: &mut VecDeque<Packet>) {
+    fn command(&mut self, now: u64, command: Command<Buf, Bytes>, wire: &mut VecDeque<Packet>) {
         let mut feed = Feed(Some(Down(command)));
-        SM::<Down<Command<Buf>>>::step(&mut *self.engine, Time(now), &mut feed);
+        SM::<Down<Command<Buf, Bytes>>>::step(&mut *self.engine, Time(now), &mut feed);
         assert!(feed.0.is_none(), "the engine took the command");
         self.outputs(wire);
     }
@@ -539,7 +553,7 @@ impl OurEnd {
             }
             self.engine.ip_discard();
         }
-        while let Some(Up(notice)) = Source::<Up<Notice<Buf>>>::next(&mut *self.engine) {
+        while let Some(Up(notice)) = Source::<Up<Notice<Buf, Bytes>>>::next(&mut *self.engine) {
             match notice {
                 Notice::Data(bytes) => {
                     copy_in(&mut self.app, &mut self.delivered, bytes.bytes());
@@ -732,15 +746,17 @@ impl Pair for Ours {
             client_sent: VecDeque::with_capacity(128),
             server_sent: VecDeque::with_capacity(128),
         };
-        p.server
-            .command(0, Command::PassiveOpen, &mut p.server_sent);
-        p.client.command(
-            0,
-            Command::ActiveOpen {
-                broadcast_remote: false,
-            },
-            &mut p.client_sent,
-        );
+        let passive = Command::PassiveOpen {
+            receive: buffer(),
+            send: buffer(),
+        };
+        p.server.command(0, passive, &mut p.server_sent);
+        let active = Command::ActiveOpen {
+            broadcast_remote: false,
+            receive: buffer(),
+            send: buffer(),
+        };
+        p.client.command(0, active, &mut p.client_sent);
         let next = handshake(&mut p, |p| {
             p.client.engine.state() == State::Established
                 && p.server.engine.state() == State::Established
@@ -1101,6 +1117,19 @@ impl Ip for Net {
 #[derive(Clone)]
 struct Recycling;
 
+impl Memory<Bytes, Words> for Recycling {
+    fn buffers(&mut self) -> (Bytes, Bytes) {
+        let one = || vec![0u8; MANY_CAPACITY].into_boxed_slice();
+        (one(), one())
+    }
+    fn bitmaps(&mut self) -> (Words, Words) {
+        let words = MANY_CAPACITY.div_ceil(64);
+        let held = vec![0u64; words].into_boxed_slice();
+        let board = vec![0u64; (MANY_CAPACITY + 2).div_ceil(64)].into_boxed_slice();
+        (held, board)
+    }
+}
+
 impl HostWorld<Buf> for Recycling {
     fn buffer(&mut self, len: usize) -> Buf {
         Buf(Pooled::take(len))
@@ -1111,7 +1140,7 @@ impl HostWorld<Buf> for Recycling {
 }
 
 type Host<const M: usize, const H: usize> =
-    Tcp<Net, Buf, 1, M, Recycling, H, 4, 16, 65, 4096, 64, 48, 32, 48>;
+    Tcp<Net, Buf, Bytes, Words, 1, M, Recycling, H, 16, 48, 32, 48>;
 
 fn end_of(socket: Socket) -> End {
     let Address::V4(a) = socket.address else {
@@ -1126,8 +1155,6 @@ fn end_of(socket: Socket) -> End {
 fn host<const M: usize, const H: usize>(address: [u8; 4], seed: u8) -> Box<Host<M, H>> {
     let settings = Settings {
         config: Config {
-            send_capacity: MANY_CAPACITY as u64,
-            receive_capacity: MANY_CAPACITY as u64,
             nagle: false,
             timestamps_enabled: false,
             sack_enabled: false,
@@ -1150,9 +1177,12 @@ fn host<const M: usize, const H: usize>(address: [u8; 4], seed: u8) -> Box<Host<
     Box::new(Tcp::new(config, Net(v4(address)), settings, &mut entropy).expect("a valid host"))
 }
 
-fn host_command<const M: usize, const H: usize>(h: &mut Host<M, H>, c: HostCommand<Buf>) -> Answer {
+fn host_command<const M: usize, const H: usize>(
+    h: &mut Host<M, H>,
+    c: HostCommand<Buf, Bytes>,
+) -> Answer {
     let mut one = One(Some(c));
-    let _ = SM::<HostCommand<Buf>>::step(h, Time(0), &mut one);
+    let _ = SM::<HostCommand<Buf, Bytes>>::step(h, Time(0), &mut one);
     Source::<Answer>::next(h).expect("an answer")
 }
 

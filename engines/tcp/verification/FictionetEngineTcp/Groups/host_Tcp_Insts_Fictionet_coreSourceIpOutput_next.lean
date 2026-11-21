@@ -8,6 +8,7 @@ public import FictionetCore.Groups.Source_octets_default
 public import FictionetCore.Groups.Source_ready_default
 public import FictionetCore.Groups.Source_skip_default
 public import FictionetCore.Groups.endpoints_Ip
+public import FictionetEngineTcp.Groups.host_Memory
 public import FictionetEngineTcp.Groups.host_World
 public import FictionetEngineTcp.Groups.types_Outgoing
 public import FictionetEngineTcp.Groups.host_Hand
@@ -30,45 +31,56 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::host::{impl fictionet_core::Source<fictionet_engine_tcp::host::IpOutput<B>> for fictionet_engine_tcp::host::Tcp<P, B, W, N, M, H, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::next]:
+/-- [fictionet_engine_tcp::host::{impl fictionet_core::Source<fictionet_engine_tcp::host::IpOutput<B>> for fictionet_engine_tcp::host::Tcp<P, B, R, V, W, N, M, H, SENT, IPQ, USERQ, DEFER>}::next]:
     Source: 'engines/tcp/src/host/mod.rs'
     Visibility: public -/
 def host.Tcp.Insts.Fictionet_coreSourceIpOutput.next
-  {P : Type _} {B : Type _} {W : Type _} {N : Std.Usize} {M : Std.Usize} {H :
-  Std.Usize} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS : Std.Usize}
-  {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize} {USERQ :
-  Std.Usize} {DEFER : Std.Usize} (fictionet_coreendpointsIpInst :
-  fictionet_core.endpoints.Ip P) (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
-  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
-  B) (WorldInst : host.World W B)
-  (self : host.Tcp P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
-  DEFER) :
-  Result ((Option (host.IpOutput B)) × (host.Tcp P B W N M H SLOTS SENT
-    SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER))
-  := do
-  let (self1, out) ←
-    host.Tcp.hand fictionet_coreendpointsIpInst coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst WorldInst self
-      host.Hand.Move none
-  ok (out, self1)
-
-/-- Trait implementation: [fictionet_engine_tcp::host::{impl fictionet_core::Source<fictionet_engine_tcp::host::IpOutput<B>> for fictionet_engine_tcp::host::Tcp<P, B, W, N, M, H, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}]
-    Source: 'engines/tcp/src/host/mod.rs' -/
-@[reducible]
-def host.Tcp.Insts.Fictionet_coreSourceIpOutput {P : Type _} {B : Type _} {W :
-  Type _} (N : Std.Usize) (M : Std.Usize) (H : Std.Usize) (SLOTS : Std.Usize)
-  (SENT : Std.Usize) (SACK_WORDS : Std.Usize) (RECV : Std.Usize) (RECV_WORDS :
-  Std.Usize) (IPQ : Std.Usize) (USERQ : Std.Usize) (DEFER : Std.Usize)
+  {P : Type _} {B : Type _} {R : Type _} {V : Type _} {W : Type _} {N :
+  Std.Usize} {M : Std.Usize} {H : Std.Usize} {SENT : Std.Usize} {IPQ :
+  Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
   (fictionet_coreendpointsIpInst : fictionet_core.endpoints.Ip P)
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
   (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (WorldInst : host.World W B) :
-  fictionet_core.Source (host.Tcp P B W N M H SLOTS SENT SACK_WORDS RECV
-  RECV_WORDS IPQ USERQ DEFER) (host.IpOutput B) := {
+  (corecloneCloneInst : core.clone.Clone B) (coreconvertAsRefRSliceU8Inst :
+  core.convert.AsRef R (Slice Std.U8)) (coreconvertAsMutRSliceU8Inst :
+  core.convert.AsMut R (Slice Std.U8)) (coreconvertAsRefVSliceU64Inst :
+  core.convert.AsRef V (Slice Std.U64)) (coreconvertAsMutVSliceU64Inst :
+  core.convert.AsMut V (Slice Std.U64)) (WorldInst : host.World W B)
+  (MemoryInst : host.Memory W R V)
+  (self : host.Tcp P B R V W N M H SENT IPQ USERQ DEFER) :
+  Result ((Option (host.IpOutput B)) × (host.Tcp P B R V W N M H SENT IPQ
+    USERQ DEFER))
+  := do
+  let (self1, out) ←
+    host.Tcp.hand fictionet_coreendpointsIpInst coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst
+      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst WorldInst
+      MemoryInst self host.Hand.Move none
+  ok (out, self1)
+
+/-- Trait implementation: [fictionet_engine_tcp::host::{impl fictionet_core::Source<fictionet_engine_tcp::host::IpOutput<B>> for fictionet_engine_tcp::host::Tcp<P, B, R, V, W, N, M, H, SENT, IPQ, USERQ, DEFER>}]
+    Source: 'engines/tcp/src/host/mod.rs' -/
+@[reducible]
+def host.Tcp.Insts.Fictionet_coreSourceIpOutput {P : Type _} {B : Type _} {R :
+  Type _} {V : Type _} {W : Type _} (N : Std.Usize) (M : Std.Usize) (H :
+  Std.Usize) (SENT : Std.Usize) (IPQ : Std.Usize) (USERQ : Std.Usize) (DEFER :
+  Std.Usize) (fictionet_coreendpointsIpInst : fictionet_core.endpoints.Ip P)
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (corecloneCloneInst : core.clone.Clone B) (coreconvertAsRefRSliceU8Inst :
+  core.convert.AsRef R (Slice Std.U8)) (coreconvertAsMutRSliceU8Inst :
+  core.convert.AsMut R (Slice Std.U8)) (coreconvertAsRefVSliceU64Inst :
+  core.convert.AsRef V (Slice Std.U64)) (coreconvertAsMutVSliceU64Inst :
+  core.convert.AsMut V (Slice Std.U64)) (WorldInst : host.World W B)
+  (MemoryInst : host.Memory W R V) : fictionet_core.Source (host.Tcp P B R V W
+  N M H SENT IPQ USERQ DEFER) (host.IpOutput B) := {
   next := host.Tcp.Insts.Fictionet_coreSourceIpOutput.next
     fictionet_coreendpointsIpInst coreconvertAsRefBSliceU8Inst
-    coreconvertAsMutBSliceU8Inst corecloneCloneInst WorldInst
+    coreconvertAsMutBSliceU8Inst corecloneCloneInst
+    coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+    coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst WorldInst
+    MemoryInst
   ready := fictionet_core.Source.ready.default (host.IpOutput B)
   skip := fictionet_core.Source.skip.default (host.IpOutput B)
   front := fictionet_core.Source.front.default (host.IpOutput B)

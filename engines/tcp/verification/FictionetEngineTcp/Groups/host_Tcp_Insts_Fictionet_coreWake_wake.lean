@@ -21,29 +21,25 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::host::{impl fictionet_core::Wake for fictionet_engine_tcp::host::Tcp<P, B, W, N, M, H, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::wake]:
+/-- [fictionet_engine_tcp::host::{impl fictionet_core::Wake for fictionet_engine_tcp::host::Tcp<P, B, R, V, W, N, M, H, SENT, IPQ, USERQ, DEFER>}::wake]:
     Source: 'engines/tcp/src/host/mod.rs'
     Visibility: public -/
 def host.Tcp.Insts.Fictionet_coreWake.wake
-  {P : Type _} {B : Type _} {W : Type _} {N : Std.Usize} {M : Std.Usize} {H :
-  Std.Usize} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS : Std.Usize}
-  {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize} {USERQ :
-  Std.Usize} {DEFER : Std.Usize}
-  (self : host.Tcp P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
-  DEFER) :
+  {P : Type _} {B : Type _} {R : Type _} {V : Type _} {W : Type _} {N :
+  Std.Usize} {M : Std.Usize} {H : Std.Usize} {SENT : Std.Usize} {IPQ :
+  Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
+  (self : host.Tcp P B R V W N M H SENT IPQ USERQ DEFER) :
   Result (Option fictionet_core.Time)
   := do
   ok self.earliest
 
-/-- Trait implementation: [fictionet_engine_tcp::host::{impl fictionet_core::Wake for fictionet_engine_tcp::host::Tcp<P, B, W, N, M, H, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}]
+/-- Trait implementation: [fictionet_engine_tcp::host::{impl fictionet_core::Wake for fictionet_engine_tcp::host::Tcp<P, B, R, V, W, N, M, H, SENT, IPQ, USERQ, DEFER>}]
     Source: 'engines/tcp/src/host/mod.rs' -/
 @[reducible]
-def host.Tcp.Insts.Fictionet_coreWake (P : Type _) (B : Type _) (W : Type _) (N
-  : Std.Usize) (M : Std.Usize) (H : Std.Usize) (SLOTS : Std.Usize) (SENT :
-  Std.Usize) (SACK_WORDS : Std.Usize) (RECV : Std.Usize) (RECV_WORDS :
-  Std.Usize) (IPQ : Std.Usize) (USERQ : Std.Usize) (DEFER : Std.Usize) :
-  fictionet_core.Wake (host.Tcp P B W N M H SLOTS SENT SACK_WORDS RECV
-  RECV_WORDS IPQ USERQ DEFER) := {
+def host.Tcp.Insts.Fictionet_coreWake (P : Type _) (B : Type _) (R : Type _) (V
+  : Type _) (W : Type _) (N : Std.Usize) (M : Std.Usize) (H : Std.Usize) (SENT
+  : Std.Usize) (IPQ : Std.Usize) (USERQ : Std.Usize) (DEFER : Std.Usize) :
+  fictionet_core.Wake (host.Tcp P B R V W N M H SENT IPQ USERQ DEFER) := {
   wake := host.Tcp.Insts.Fictionet_coreWake.wake
 }
 

@@ -22,7 +22,7 @@ public import FictionetEngineTcp.Groups.host_Row
 public import FictionetEngineTcp.Groups.types_Error
 public import FictionetEngineTcp.Groups.send_Scoreboard
 public import FictionetEngineTcp.Groups.send_Sent
-public import FictionetEngineTcp.Groups.send_Ranges
+public import FictionetEngineTcp.Groups.send_SendBuffer
 public import FictionetEngineTcp.Groups.rules_Fx
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -44,9 +44,11 @@ namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::receive::Window]
     Source: 'engines/tcp/src/receive.rs'
     Visibility: public -/
-structure receive.Window (N : Std.Usize) (WORDS : Std.Usize) where
-  bytes : alloc.vec.Vec Std.U8
-  held : alloc.vec.Vec Std.U64
+structure receive.Window (R : Type _) (V : Type _) where
+  bytes : Option R
+  held : V
+  size : Std.U64
+  words : Std.Usize
   held_count : Std.U64
   runs : Std.U64
   start : Std.U64
@@ -55,18 +57,18 @@ structure receive.Window (N : Std.Usize) (WORDS : Std.Usize) where
 /-- [fictionet_engine_tcp::TcpConnection]
     Source: 'engines/tcp/src/lib.rs'
     Visibility: public -/
-structure TcpConnection (B : Type _) (S : Type _) (SLOTS : Std.Usize) (SENT :
-  Std.Usize) (SACK_WORDS : Std.Usize) (RECV : Std.Usize) (RECV_WORDS :
-  Std.Usize) (IPQ : Std.Usize) (USERQ : Std.Usize) (DEFER : Std.Usize) where
+structure TcpConnection (B : Type _) (S : Type _) (R : Type _) (V : Type _)
+  (SENT : Std.Usize) (IPQ : Std.Usize) (USERQ : Std.Usize) (DEFER : Std.Usize)
+  where
   tcb : control.Tcb
   unsent : Std.U64
   sent : send.SentRing SENT
-  ranges : send.Ranges B SLOTS
-  window : receive.Window RECV RECV_WORDS
-  peer : send.Scoreboard SACK_WORDS
+  send_buffer : send.SendBuffer R
+  window : receive.Window R V
+  peer : send.Scoreboard V
   ip : fictionet_core.queue.Queue (types.IpOutput B) IPQ
-  user : fictionet_core.queue.Queue (types.Notice B) USERQ
-  fx : Array (Option (rules.Fx B)) 24#usize
+  user : fictionet_core.queue.Queue (types.Notice B R) USERQ
+  fx : Array (Option (rules.Fx B R)) 25#usize
   fx_len : Std.Usize
   deferred : Array (Option (types.Segment B)) DEFER
   deferred_len : Std.Usize
@@ -81,17 +83,16 @@ structure TcpConnection (B : Type _) (S : Type _) (SLOTS : Std.Usize) (SENT :
 /-- [fictionet_engine_tcp::host::Tcp]
     Source: 'engines/tcp/src/host/mod.rs'
     Visibility: public -/
-structure host.Tcp (P : Type _) (B : Type _) (W : Type _) (N : Std.Usize) (M :
-  Std.Usize) (H : Std.Usize) (SLOTS : Std.Usize) (SENT : Std.Usize) (SACK_WORDS
-  : Std.Usize) (RECV : Std.Usize) (RECV_WORDS : Std.Usize) (IPQ : Std.Usize)
-  (USERQ : Std.Usize) (DEFER : Std.Usize) where
+structure host.Tcp (P : Type _) (B : Type _) (R : Type _) (V : Type _) (W :
+  Type _) (N : Std.Usize) (M : Std.Usize) (H : Std.Usize) (SENT : Std.Usize)
+  (IPQ : Std.Usize) (USERQ : Std.Usize) (DEFER : Std.Usize) where
   ip : P
   config : host.Config
   settings : host.Settings W
   listeners : fictionet_core.endpoints.Endpoints host.Listener N
   connections : fictionet_core.table.Table host.SocketPair (host.Row
-    (TcpConnection B (host.Keyed W) SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ
-    USERQ DEFER) (types.Command B)) M
+    (TcpConnection B (host.Keyed W) R V SENT IPQ USERQ DEFER) (types.Command B
+    R)) M
   index : host.index.Hashed H
   isn_key : Array Std.U8 32#usize
   port_key : Array Std.U8 32#usize
