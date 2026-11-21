@@ -5,8 +5,9 @@ public import FictionetCore.Groups.endpoints_Ip
 public import FictionetCore.Groups.pool_Pool
 public import FictionetEngineTcp.Groups.host_index_Bucket
 public import FictionetEngineTcp.Groups.host_rows_Links
-public import FictionetEngineTcp.Groups.types_Error
+public import FictionetEngineTcp.Groups.host_upper_Status
 public import FictionetEngineTcp.Groups.host_IpOutput
+public import FictionetEngineTcp.Groups.host_Look
 public import FictionetEngineTcp.Groups.host_Hand
 public import FictionetEngineTcp.Groups.host_rows_Line
 public import FictionetEngineTcp.Groups.host_Tcp_retire
@@ -116,11 +117,11 @@ def host.Tcp.hand_rows_loop
     then ok ({ self1 with report_turn := true }, out1)
     else
       let self2 ←
-        host.Tcp.after fictionet_coreendpointsIpInst
+        host.Tcp.read_after fictionet_coreendpointsIpInst
           fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
           coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
           corecloneCloneInst coreconvertAsRefXSliceBucketInst
-          coreconvertAsMutXSliceBucketInst self1 id
+          coreconvertAsMutXSliceBucketInst self1 id host.Look.Queued
       host.Tcp.hand_rows_loop fictionet_coreendpointsIpInst
         fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
         coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst

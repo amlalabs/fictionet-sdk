@@ -35,6 +35,7 @@ inductive host.OpenError where
 | NoSource : host.OpenError
 | Refused : host.OpenError
 | Resources : host.OpenError
+| NoRemote : host.OpenError
 
 /-- [fictionet_engine_tcp::host::{impl core::clone::Clone for fictionet_engine_tcp::host::OpenError}::clone]:
     Source: 'engines/tcp/src/host/mod.rs'
@@ -92,12 +93,19 @@ impl_def host.OpenError.Insts.CoreCmpEq : core.cmp.Eq host.OpenError := {
     host.OpenError.Insts.CoreCmpEq
 }
 
-/-- [fictionet_engine_tcp::host::Refused]
-    Source: 'engines/tcp/src/host/mod.rs'
-    Visibility: public -/
-structure host.Refused (F : Type _) where
-  error : host.OpenError
-  receive : F
-  send : F
+/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::OpenError}::index]:
+    Source: 'engines/tcp/src/host/mod.rs' -/
+def host.OpenError.index (self : host.OpenError) : Result Std.Usize := do
+  match self with
+  | host.OpenError.AddressNotLocal => ok 0#usize
+  | host.OpenError.NoPort => ok 1#usize
+  | host.OpenError.InUse => ok 2#usize
+  | host.OpenError.NoEphemeral => ok 3#usize
+  | host.OpenError.NoRoom => ok 4#usize
+  | host.OpenError.BadRemote => ok 5#usize
+  | host.OpenError.NoSource => ok 6#usize
+  | host.OpenError.Refused => ok 7#usize
+  | host.OpenError.Resources => ok 8#usize
+  | host.OpenError.NoRemote => ok 9#usize
 
 end fictionet_engine_tcp

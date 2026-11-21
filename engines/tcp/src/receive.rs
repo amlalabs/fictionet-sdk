@@ -381,6 +381,27 @@ impl<R: AsRef<[u8]> + AsMut<[u8]>, V: AsRef<[u64]> + AsMut<[u64]>> Window<R, V> 
         (&bytes[head..size], &bytes[0..n - room])
     }
 
+    /// The ready octets up to the end of the slots, where they lie, for
+    /// the taker to read and change: the first part `readable` gives.
+    /// `None` with no buffer (none ready).
+    pub fn readable_front_mut(&mut self) -> Option<&mut [u8]> {
+        let size = self.size;
+        let ready = self.ready;
+        let start = self.start;
+        match &mut self.bytes {
+            Some(buffer) => {
+                let (head, n) = if size == 0 {
+                    (0, 0)
+                } else {
+                    let head = start % size;
+                    (head as usize, min64(ready, size - head) as usize)
+                };
+                Some(&mut buffer.as_mut()[head..head + n])
+            }
+            None => None,
+        }
+    }
+
     /// Delivers the first `count` ready octets.
     pub fn skip(&mut self, count: u64) {
         let n = min64(count, self.ready);

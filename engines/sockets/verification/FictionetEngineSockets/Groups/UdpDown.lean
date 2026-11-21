@@ -2,10 +2,14 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.net_header_Address
+public import FictionetCore.Groups.pool_Id
+public import FictionetCore.Groups.queue_Queue
 public import FictionetInterfaceDatagrams.Groups.Query
 public import FictionetInterfaceDatagramsWithPorts.Groups.BindRequest
 public import FictionetInterfaceDatagramsWithPorts.Groups.ReceivePort
 public import FictionetInterfaceDatagramsWithPorts.Groups.SendRequest
+public import FictionetInterfaceSockets.Groups.Event
+public import FictionetInterfaceStreams.Groups.Command
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -35,5 +39,35 @@ inductive UdpDown (D : Type _) where
   fictionet_interface_datagrams.Query fictionet_core.net.header.Address →
   UdpDown D
 | Close : fictionet_interface_datagrams_with_ports.ReceivePort → UdpDown D
+
+/-- [fictionet_engine_sockets::ToTransport]
+    Source: 'engines/sockets/src/lib.rs'
+    Visibility: public -/
+@[discriminant isize]
+inductive ToTransport (E : Type _) (F : Type _) (B : Type _) (D : Type _) (X :
+  Type _) where
+| Tcp :
+  fictionet_interface_streams.Command fictionet_core.pool.Id E F B X →
+  ToTransport E F B D X
+| Udp : UdpDown D → ToTransport E F B D X
+
+/-- [fictionet_engine_sockets::Sockets]
+    Source: 'engines/sockets/src/lib.rs'
+    Visibility: public -/
+structure Sockets (R : Type _) (H : Type _) (L : Type _) (E : Type _) (P :
+  Type _) (F : Type _) (B : Type _) (D : Type _) (M : Type _) (I : Type _) (X :
+  Type _) (G : Type _) (C : Type _) where
+  records : R
+  held : H
+  links : L
+  awaiting : Option fictionet_core.pool.Id
+  awaiting_last : Option fictionet_core.pool.Id
+  up : fictionet_core.queue.Queue (fictionet_interface_sockets.Event E P F B D
+    M I X G C) 4#usize
+  down : fictionet_core.queue.Queue (ToTransport E F B D X) 4#usize
+  pending : fictionet_core.queue.Queue fictionet_core.pool.Id 8#usize
+  ports : Option fictionet_core.pool.Id
+  unbinding : Option fictionet_core.pool.Id
+  draining : Option fictionet_core.pool.Id
 
 end fictionet_engine_sockets

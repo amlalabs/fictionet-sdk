@@ -31,10 +31,10 @@ def valid_settings (c : Config) : Result Bool := do
     if (c.challenge_limit = 0#u64) || (c.challenge_interval = 0#u64)
     then ok false
     else
-      if (c.offered_scale > 14#u8) || (c.diffserv >= 64#u8)
+      if c.offered_scale > 14#u8
       then ok false
       else
-        if (c.timer_slack >= 500#u64) || (c.delivery_limit = 0#u64)
+        if c.timer_slack >= 500#u64
         then ok false
         else
           if ((c.keep_idle = 0#u64) || (c.keep_interval = 0#u64)) ||

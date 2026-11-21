@@ -24,6 +24,6 @@ namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::control::KEEP]
     Source: 'engines/tcp/src/control.rs'
     Visibility: public -/
-@[global_simps, irreducible] def control.KEEP : Std.Usize := 7#usize
+@[global_simps, irreducible] def control.KEEP : Std.Usize := 6#usize
 
 end fictionet_engine_tcp

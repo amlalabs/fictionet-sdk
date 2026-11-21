@@ -738,12 +738,13 @@ impl Interface {
             }
             return;
         }
-        if let Some(reset) = reset_reply(&segment) {
-            let bytes = crate::segment::encode(
+        if let Some(reset) = reset_reply(&segment)
+            && let Some(bytes) = crate::segment::encode(
                 (d.to_bits(), destination_port),
                 (s.to_bits(), source_port),
                 reset,
-            );
+            )
+        {
             self.send(
                 now,
                 (destination, source),

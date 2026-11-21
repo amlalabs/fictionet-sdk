@@ -4,7 +4,8 @@
 mod support;
 
 use fictionet_engine_tcp::{
-    Command, Config, Error, Notice, Options, SackBlock, Segment, State, Timestamps, flags,
+    CallError, Config, Options, Report, SackBlock, Segment, State, Timestamps, ToUser, UserCall,
+    flags,
 };
 use support::*;
 
@@ -21,9 +22,10 @@ fn connected(mss: u16, nagle: bool) -> Connected {
 }
 
 fn write(c: &mut Connected, bytes: &[u8]) -> Vec<Segment<Buf>> {
-    assert!(c.host.command(Command::Write {
+    assert!(c.host.command(UserCall::Send {
         data: octets(bytes),
-        urgent: false
+        urgent: false,
+        push: true,
     }));
     c.host.sent()
 }
@@ -280,7 +282,10 @@ fn established_tiny_mss_with_options_makes_progress() {
     assert!(out.iter().all(|p| p.payload.is_empty()));
     assert_eq!(c.host.tcp.unsent() + c.host.tcp.in_flight(), 6);
     assert_eq!(c.host.tcp.state(), State::Established);
-    assert!(!c.host.was_told(|n| matches!(n, Notice::Reset)));
+    assert!(
+        !c.host
+            .was_told(|n| matches!(n, ToUser::Report(Report::Aborted)))
+    );
     options_payload_bound(13, 1500);
 }
 
@@ -290,7 +295,7 @@ fn established_tiny_mss_with_options_makes_progress() {
 fn established_send_fin() {
     let mut c = connected(1000, false);
     let mut out = write(&mut c, b"abcdef");
-    assert!(c.host.command(Command::Close));
+    assert!(c.host.command(UserCall::Close));
     out.extend(c.host.sent());
     stream(&out, 100, b"abcdef");
     assert!(
@@ -327,7 +332,7 @@ fn data_retransmit_bursts() {
 fn data_retransmit_bursts_half_ack_close() {
     let mut c = connected(6, false);
     write(&mut c, b"abcdef012345");
-    assert!(c.host.command(Command::Close));
+    assert!(c.host.command(UserCall::Close));
     c.host.sent();
     ack(&mut c, 106, 6);
     c.host.advance(c.host.tcp.rto());
@@ -569,7 +574,7 @@ fn nagle_works_with_reduced_payload_from_options() {
 fn final_packet_in_stream_doesnt_wait_for_nagle() {
     let mut c = connected(6, true);
     let mut out = write(&mut c, b"abcdef0");
-    assert!(c.host.command(Command::Close));
+    assert!(c.host.command(UserCall::Close));
     out.extend(c.host.sent());
     let acknowledged = 100 + data(&out).len() as u32;
     out.extend(ack(&mut c, acknowledged, 65535));
@@ -701,10 +706,10 @@ fn probe_backoff(reply: bool) {
             assert_eq!(c.host.tcp.state(), State::Established);
         }
     }
-    assert!(
-        !c.host
-            .was_told(|n| matches!(n, Notice::Reset | Notice::Closed))
-    );
+    assert!(!c.host.was_told(|n| matches!(
+        n,
+        ToUser::Report(Report::Aborted) | ToUser::Report(Report::ClosedNormally)
+    )));
 }
 
 /// smoltcp `test_zero_window_probe_backoff_nack_reply`: nonadvancing
@@ -1133,7 +1138,7 @@ fn send_buffer_space_is_reusable() {
     }
     assert!(
         !c.host
-            .was_told(|n| matches!(n, Notice::Error(Error::Resources)))
+            .was_told(|n| matches!(n, ToUser::Refused(CallError::InsufficientResources)))
     );
 }
 
@@ -1144,40 +1149,42 @@ fn send_buffer_space_is_reusable() {
 #[test]
 fn zero_window_probes_survive_retry_horizon_then_deliver() {
     let mut a = Host::new(plain(), 99);
-    let mut b = Host::new(
-        Config {
-            hold_window: true,
-            ..plain()
-        },
-        5000,
-    );
+    let mut b = Host::new(with_receive(plain(), 1000), 5000);
+    // B's application reads nothing: its 1000-octet buffer fills and its
+    // window closes.
+    b.hold(true);
     assert!(b.command(b.passive_open()));
     assert!(a.command(a.active_open()));
     for p in a.sent() {
         assert!(b.arrive(p));
     }
-    let syn_ack = b.sent();
-    let syn_ack = syn_ack
-        .iter()
-        .find(|p| has(p, flags::SYN | flags::ACK))
-        .unwrap();
-    assert_eq!(syn_ack.window, 0);
-    let seq = syn_ack.ack;
-    assert!(a.arrive(syn_ack.clone()));
+    for p in b.sent() {
+        assert!(a.arrive(p));
+    }
     for p in a.sent() {
         assert!(b.arrive(p));
     }
-    assert_eq!(a.tcp.snd_wnd(), 0);
     assert_eq!(a.tcp.state(), State::Established);
     assert_eq!(b.tcp.state(), State::Established);
+    let bytes: Vec<u8> = (0..3000).map(|i| (i % 251) as u8).collect();
+    assert!(a.command(UserCall::Send {
+        data: octets(&bytes),
+        urgent: false,
+        push: true,
+    }));
+    for _ in 0..10 {
+        for p in a.sent() {
+            assert!(b.arrive(p));
+        }
+        for p in b.sent() {
+            assert!(a.arrive(p));
+        }
+    }
+    assert_eq!(a.tcp.snd_wnd(), 0, "the filled buffer closes the window");
+    assert_eq!(a.tcp.in_flight(), 0);
+    let seq = 99u32 + 1 + 1000;
     a.told();
     b.told();
-    b.sent();
-    let bytes: Vec<u8> = (0..3000).map(|i| (i % 251) as u8).collect();
-    assert!(a.command(Command::Write {
-        data: octets(&bytes),
-        urgent: false
-    }));
     let mut probes = 0;
     let mut answers = 0;
     for _ in 0..600 {
@@ -1190,7 +1197,7 @@ fn zero_window_probes_survive_retry_horizon_then_deliver() {
                 assert_eq!(p.seq, seq.wrapping_sub(1));
             } else {
                 assert_eq!(p.seq, seq);
-                assert!(bytes.starts_with(&text(&p.payload)));
+                assert!(bytes[1000..].starts_with(&text(&p.payload)));
             }
             probes += 1;
             assert!(b.arrive(p));
@@ -1210,7 +1217,7 @@ fn zero_window_probes_survive_retry_horizon_then_deliver() {
     assert!(b.read().is_empty());
     assert_eq!(a.tcp.state(), State::Established);
     assert_eq!(b.tcp.state(), State::Established);
-    assert!(b.command(Command::HoldWindow(false)));
+    b.hold(false);
     for _ in 0..2000 {
         a.advance(100);
         b.advance(100);
@@ -1449,4 +1456,56 @@ fn sack_sender_sends_new_data_on_fresh_sack_information() {
     let out = data(&c.host.sent());
     assert!(!out.is_empty(), "limited transmit sends new data");
     assert!(c.host.tcp.unsent() < before);
+}
+
+/// A duplicate ACK of `c`'s flight from 100 that carries one SACK block.
+fn sack_ack(c: &mut Connected, left: u32, right: u32) -> Vec<Segment<Buf>> {
+    let mut p = segment(c.peer_next, 100, flags::ACK, 65535, &[]);
+    p.options.sack_len = 1;
+    p.options.sack[0] = SackBlock { left, right };
+    assert!(c.host.arrive(p));
+    c.host.sent()
+}
+
+/// RFC 5681 section 3.2 step 1 (`TcpProtoSpec.CwndBoundOk`): a sender
+/// using SACK sends new data only while the latest duplicate ACK carries
+/// new SACK information. The first duplicate ACK here does, with nothing
+/// to send; the second repeats its block, so text written after it waits
+/// for cwnd.
+#[test]
+fn limited_transmit_ends_with_the_ack_that_allowed_it() {
+    let mut c = active(
+        Config {
+            sack_enabled: true,
+            nagle: false,
+            ..plain()
+        },
+        99,
+        5000,
+        Options {
+            mss: Some(1000),
+            sack_permitted: true,
+            ..Options::absent()
+        },
+    );
+    write(&mut c, &[7; 4000]);
+    assert_eq!(c.host.tcp.unsent(), 0);
+    assert!(data(&sack_ack(&mut c, 1100, 2100)).is_empty());
+    assert!(data(&sack_ack(&mut c, 1100, 2100)).is_empty());
+    assert!(data(&write(&mut c, &[8; 1000])).is_empty());
+    assert_eq!(c.host.tcp.unsent(), 1000);
+}
+
+/// RFC 5681 section 3.2 step 1 (`TcpProtoSpec.newSackInfo`): a peer that
+/// sends SACK blocks uses SACK whatever this side offered, so a duplicate
+/// ACK that repeats a block it sent before carries no new information and
+/// sends no new data, also with SACK off here.
+#[test]
+fn a_repeated_block_sends_nothing_with_sack_off_here() {
+    let mut c = connected(1000, false);
+    write(&mut c, &[7; 8000]);
+    let _ = sack_ack(&mut c, 1100, 2100);
+    let before = c.host.tcp.unsent();
+    assert!(data(&sack_ack(&mut c, 1100, 2100)).is_empty());
+    assert_eq!(c.host.tcp.unsent(), before);
 }

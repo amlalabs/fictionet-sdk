@@ -35,34 +35,34 @@ def send.SentRing.slot
   then self.head + j
   else j - room
 
-/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SentRing<SENT>}::scan_start]: loop 0:
+/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SentRing<SENT>}::scan_probe]: loop 0:
     Source: 'engines/tcp/src/send.rs' -/
 @[rust_loop]
-def send.SentRing.scan_start_loop
+def send.SentRing.scan_probe_loop
   {SENT : Std.Usize} (self : send.SentRing SENT) (seq : Std.U32)
   (j : Std.Usize) :
-  Result (Option Std.Usize)
+  Result Bool
   := do
   if j < self.len
   then
     let i ← send.SentRing.slot self j
-    let s ← Array.index_usize self.entries i
-    let i1 ← control.wire s.start
-    if i1 = seq
-    then ok (some j)
+    let entry ← Array.index_usize self.entries i
+    let i1 ← control.wire entry.start
+    if entry.probe && (i1 = seq)
+    then ok true
     else let j1 ← j + 1#usize
-         send.SentRing.scan_start_loop self seq j1
-  else ok none
+         send.SentRing.scan_probe_loop self seq j1
+  else ok false
 partial_fixpoint
 
-/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SentRing<SENT>}::scan_start]:
+/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SentRing<SENT>}::scan_probe]:
     Source: 'engines/tcp/src/send.rs' -/
 @[reducible]
-def send.SentRing.scan_start
+def send.SentRing.scan_probe
   {SENT : Std.Usize} (self : send.SentRing SENT) (seq : Std.U32) :
-  Result (Option Std.Usize)
+  Result Bool
   := do
-  send.SentRing.scan_start_loop self seq 0#usize
+  send.SentRing.scan_probe_loop self seq 0#usize
 
 /-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SentRing<SENT>}::find_distinct]: loop 0:
     Source: 'engines/tcp/src/send.rs' -/
@@ -121,20 +121,5 @@ def send.SentRing.starts_distinct
        let i3 ← control.CYCLE
        ok (i2 < i3)
   else ok false
-
-/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SentRing<SENT>}::find_start]:
-    Source: 'engines/tcp/src/send.rs'
-    Visibility: public -/
-def send.SentRing.find_start
-  {SENT : Std.Usize} (self : send.SentRing SENT) (seq : Std.U32) :
-  Result (Option Std.Usize)
-  := do
-  if self.len = 0#usize
-  then ok none
-  else
-    let b ← send.SentRing.starts_distinct self
-    if b
-    then send.SentRing.find_distinct self seq
-    else send.SentRing.scan_start self seq
 
 end fictionet_engine_tcp

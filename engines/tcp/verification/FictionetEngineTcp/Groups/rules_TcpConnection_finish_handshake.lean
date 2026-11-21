@@ -40,11 +40,17 @@ def rules.TcpConnection.finish_handshake
   (self : TcpConnection B S R V SENT IPQ USERQ DEFER) :
   Result (TcpConnection B S R V SENT IPQ USERQ DEFER)
   := do
-  if self.tcb.syn_retransmitted
+  let (b, t) ←
+    if self.tcb.syn_retransmitted
+    then
+      do
+      let t1 ← fictionet_core.rtt.Tcp.new self.tcb.rtt_config
+      let (old, _) := core.mem.replace self.tcb.rtt t1
+      let t2 ← fictionet_core.rtt.Tcp.begin_data old
+      ok (false, t2)
+    else ok (self.tcb.syn_retransmitted, self.tcb.rtt)
+  if self.tcb.syn_retransmitted || (2#u64 <= self.tcb.peer_syns)
   then
-    let t ← fictionet_core.rtt.Tcp.new self.tcb.rtt_config
-    let (old, _) := core.mem.replace self.tcb.rtt t
-    let t1 ← fictionet_core.rtt.Tcp.begin_data old
     let i ←
       control.pick self.choice.one_segment 1#u64 self.tcb.congestion.mss
     ok
@@ -56,10 +62,11 @@ def rules.TcpConnection.finish_handshake
               self.tcb
                 with
                 congestion := { self.tcb.congestion with cwnd := i },
-                syn_retransmitted := false,
-                rtt := t1
+                syn_retransmitted := b,
+                rtt := t
             }
       }
-  else ok self
+  else
+    ok { self with tcb := { self.tcb with syn_retransmitted := b, rtt := t } }
 
 end fictionet_engine_tcp

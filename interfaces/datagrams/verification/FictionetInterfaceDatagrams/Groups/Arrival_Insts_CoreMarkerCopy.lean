@@ -26,7 +26,7 @@ namespace fictionet_interface_datagrams
 def Arrival.Insts.CoreMarkerCopy {S : Type _} {R : Type _} (coremarkerCopyInst
   : core.marker.Copy S) (coremarkerCopyInst1 : core.marker.Copy R) :
   core.marker.Copy (Arrival S R) := {
-  cloneInst := Arrival.Insts.CoreCloneClone coremarkerCopyInst
+  cloneInst := Arrival.Insts.CoreCloneClone coremarkerCopyInst.cloneInst
     coremarkerCopyInst1
 }
 

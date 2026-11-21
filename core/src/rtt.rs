@@ -19,6 +19,18 @@ const fn subtract(a: u128, b: u128) -> u128 {
     a.saturating_sub(b)
 }
 
+/// `a * b` where the estimator's bounds keep the product below 2^128 (the
+/// proofs' `times_spec`), so it is computed without an overflow check.
+const fn times(a: u128, b: u128) -> u128 {
+    a.wrapping_mul(b)
+}
+
+/// `a + b` where the estimator's bounds keep the sum below 2^128 (the
+/// proofs' `plus_spec`), so it is computed without an overflow check.
+const fn plus(a: u128, b: u128) -> u128 {
+    a.wrapping_add(b)
+}
+
 #[derive(Clone, Copy)]
 struct Interval {
     lower: u128,
@@ -45,26 +57,25 @@ const fn first(sample: u64) -> Estimate {
     }
 }
 
-fn next(before: &Estimate, sample: u64) -> Estimate {
+/// One RFC 6298 section 2.3 update of `estimate` by `sample`, in place.
+/// Every endpoint and the scaled sample are at most `(2^64 - 1) * SCALE`
+/// (the proofs' `Bounded`), below 2^80, so no product or sum here comes
+/// near 2^128.
+fn next(estimate: &mut Estimate, sample: u64) {
     let value = u128::from(sample) * SCALE;
+    let smoothed = estimate.smoothed;
     let lower = maximum(
-        subtract(before.smoothed.lower, value),
-        subtract(value, before.smoothed.upper),
+        subtract(smoothed.lower, value),
+        subtract(value, smoothed.upper),
     );
     let upper = maximum(
-        subtract(before.smoothed.upper, value),
-        subtract(value, before.smoothed.lower),
+        subtract(smoothed.upper, value),
+        subtract(value, smoothed.lower),
     );
-    Estimate {
-        smoothed: Interval {
-            lower: (7 * before.smoothed.lower + value) / 8,
-            upper: (7 * before.smoothed.upper + value).div_ceil(8),
-        },
-        variation: Interval {
-            lower: (3 * before.variation.lower + lower) / 4,
-            upper: (3 * before.variation.upper + upper).div_ceil(4),
-        },
-    }
+    estimate.smoothed.lower = plus(times(7, smoothed.lower), value) / 8;
+    estimate.smoothed.upper = plus(times(7, smoothed.upper), value).div_ceil(8);
+    estimate.variation.lower = plus(times(3, estimate.variation.lower), lower) / 4;
+    estimate.variation.upper = plus(times(3, estimate.variation.upper), upper).div_ceil(4);
 }
 
 /// Checked RFC 6298 timer settings, in milliseconds.
@@ -131,12 +142,15 @@ fn limit_duration(cfg: &TcpConfig, duration: u128) -> u128 {
     minimum(HORIZON, bounded)
 }
 
+/// The RTO of `estimate` (RFC 6298 section 2.3). The endpoints are below
+/// 2^80 and the granularity below 2^64, so no product or sum here comes
+/// near 2^128.
 fn timeout(cfg: &TcpConfig, estimate: &Estimate) -> u128 {
     let variation = maximum(
-        u128::from(cfg.granularity) * SCALE,
-        4 * estimate.variation.upper,
+        times(u128::from(cfg.granularity), SCALE),
+        times(4, estimate.variation.upper),
     );
-    let duration = (estimate.smoothed.upper + variation).div_ceil(SCALE);
+    let duration = plus(estimate.smoothed.upper, variation).div_ceil(SCALE);
     limit_duration(cfg, duration)
 }
 
@@ -230,28 +244,30 @@ impl Tcp {
         }
     }
 
-    fn measure(cfg: &TcpConfig, mut before: Self, sample: u64) -> Self {
-        let estimate = match before.estimate {
+    fn measure(cfg: &TcpConfig, state: &mut Self, sample: u64) {
+        let estimate = match state.estimate {
             None => first(sample),
-            Some(old) => next(&old, sample),
+            Some(mut old) => {
+                next(&mut old, sample);
+                old
+            }
         };
-        before.rto = timeout(cfg, &estimate);
-        before.estimate = Some(estimate);
-        before.backoffs = 0;
-        before
+        state.rto = timeout(cfg, &estimate);
+        state.estimate = Some(estimate);
+        state.backoffs = 0;
     }
 
-    /// Ignore malformed chronology and ambiguous retransmissions.
-    #[must_use]
-    pub fn observe(cfg: &TcpConfig, before: Self, observation: &TcpSample) -> Self {
+    /// Ignore malformed chronology and ambiguous retransmissions. The
+    /// estimator is updated in place.
+    pub fn observe(cfg: &TcpConfig, state: &mut Self, observation: &TcpSample) {
         if !eligible(observation) {
-            return before;
+            return;
         }
         Self::measure(
             cfg,
-            before,
+            state,
             observation.acknowledged_at - observation.sent_at,
-        )
+        );
     }
 
     /// Back off without wrapping; keep the SYN fallback across intervening ACKs.
@@ -361,7 +377,7 @@ mod tests {
         let cfg = TcpConfig::default();
         let mut state = Tcp::new(&cfg);
         for sample in 1000..=1020 {
-            state = Tcp::observe(&cfg, state, &observation(sample));
+            Tcp::observe(&cfg, &mut state, &observation(sample));
         }
         assert_eq!(state.rto(), 1049);
         assert!(!state.may_retransmit(1048, 0));
@@ -371,14 +387,14 @@ mod tests {
     #[test]
     fn tcp_karn_and_syn_fallback_survive_acknowledgments() {
         let cfg = TcpConfig::default();
-        let state = Tcp::expire(&cfg, Tcp::new(&cfg), true);
+        let mut state = Tcp::expire(&cfg, Tcp::new(&cfg), true);
         let mut sample = observation(100);
         sample.retransmitted = true;
-        let state = Tcp::observe(&cfg, state, &sample);
+        Tcp::observe(&cfg, &mut state, &sample);
         assert_eq!(state.smoothed_rtt(), None);
         assert_eq!(state.rto(), 2000);
         sample.timestamp_disambiguated = true;
-        let state = Tcp::observe(&cfg, state, &sample);
+        Tcp::observe(&cfg, &mut state, &sample);
         assert_eq!(state.smoothed_rtt(), Some(100));
         assert_eq!(Tcp::begin_data(state).rto(), 3000);
     }
@@ -390,7 +406,8 @@ mod tests {
         assert!(TcpConfig::new(1, 1000, 1000, Some(59999)).is_none());
         assert!(TcpConfig::new(1, 60001, 1000, Some(60000)).is_none());
         let cfg = TcpConfig::new(1, 1000, 1000, None).unwrap();
-        let state = Tcp::observe(&cfg, Tcp::new(&cfg), &observation(u64::MAX));
+        let mut state = Tcp::new(&cfg);
+        Tcp::observe(&cfg, &mut state, &observation(u64::MAX));
         assert_eq!(state.smoothed_rtt(), Some(u64::MAX));
         assert_eq!(state.rto(), HORIZON);
         assert!(!state.may_retransmit(u64::MAX, 0));

@@ -679,7 +679,6 @@ theorem poll_grows (t : Tcb) (c : Choice) (small : (t.sndNext - t.sndUna).toNat 
 the delivered count. -/
 theorem deliver_grows (t : Tcb) (ready : t.ready.length < 2 ^ 42) : t.Grows 1 (deliver t).1 := by
   unfold deliver
-  dsimp only
   split
   · split
     · exact (Tcb.WordsSame.refl t).up 1

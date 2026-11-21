@@ -10,7 +10,7 @@ public import FictionetCore.Groups.pool_Pool
 public import FictionetEngineTcp.Groups.host_index_Bucket
 public import FictionetEngineTcp.Groups.host_index_Index_new
 public import FictionetEngineTcp.Groups.host_rows_Links
-public import FictionetEngineTcp.Groups.types_Error
+public import FictionetEngineTcp.Groups.host_upper_Status
 public import FictionetEngineTcp.Groups.host_Config
 public import FictionetEngineTcp.Groups.host_Memory
 public import FictionetEngineTcp.Groups.host_rows_Line
@@ -133,6 +133,7 @@ def host.Tcp.new
                 then ok (some host.QUIET)
                 else ok none
               let a1 := Array.repeat 7#usize 0#u64
+              let a2 := Array.repeat 10#usize 0#u64
               ok (some
                 {
                   ip,
@@ -148,6 +149,7 @@ def host.Tcp.new
                   port_key := port_key1,
                   next_ephemeral,
                   answer := none,
+                  reply := none,
                   parked := none,
                   report := none,
                   report_turn := false,
@@ -155,7 +157,8 @@ def host.Tcp.new
                   located := none,
                   quiet_until := o1,
                   now := 0#u64,
-                  drops := a1
+                  drops := a1,
+                  refusals := a2
                 }, entropy5)
           else ok (none, entropy)
         else ok (none, entropy)

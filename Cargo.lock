@@ -1064,6 +1064,7 @@ name = "fictionet-engine-sockets"
 version = "0.1.0"
 dependencies = [
  "fictionet-core",
+ "fictionet-engine-tcp",
  "fictionet-interface-byte-stream",
  "fictionet-interface-datagrams-with-ports",
  "fictionet-interface-sockets",
@@ -1085,6 +1086,8 @@ dependencies = [
  "fictionet-bench-support",
  "fictionet-codec",
  "fictionet-core",
+ "fictionet-interface-datagrams",
+ "fictionet-interface-streams",
  "fictionet-proto-ip",
  "fictionet-proto-tcp",
  "smoltcp",
@@ -1173,6 +1176,7 @@ dependencies = [
  "fictionet-interface-byte-stream",
  "fictionet-interface-datagrams",
  "fictionet-interface-datagrams-with-ports",
+ "fictionet-interface-streams",
 ]
 
 [[package]]

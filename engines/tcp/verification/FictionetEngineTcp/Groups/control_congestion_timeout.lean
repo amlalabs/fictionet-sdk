@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetEngineTcp.Groups.control_Congestion
 public import FictionetEngineTcp.Groups.control_pick
 public import FictionetEngineTcp.Groups.control_Choice
+public import FictionetEngineTcp.Groups.control_no_raise_in_avoidance
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -32,13 +33,14 @@ def control.congestion_timeout
   Result control.Congestion
   := do
   let i ← control.pick choice.one_segment 1#u64 c.mss
+  let i1 ← control.no_raise_in_avoidance c i
   if c.timeout_recovery
   then
     ok
       {
         c
           with
-          cwnd := i,
+          cwnd := i1,
           duplicate_acks := 0#u64,
           fast_recovery := false,
           limited_sent := 0#u64,
@@ -46,13 +48,13 @@ def control.congestion_timeout
           bytes_acked := 0#u64
       }
   else
-    let i1 ← control.chosen_threshold choice flight c.mss
+    let i2 ← control.chosen_threshold choice flight c.mss
     ok
       {
         c
           with
-          cwnd := i,
-          ssthresh := i1,
+          cwnd := i1,
+          ssthresh := i2,
           duplicate_acks := 0#u64,
           fast_recovery := false,
           timeout_recovery := true,

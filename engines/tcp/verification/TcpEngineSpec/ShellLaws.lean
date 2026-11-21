@@ -307,14 +307,13 @@ variable {src : IssSource} {start : Shell}
 a clear batch. -/
 theorem inv_mid {s : Shell} (inv : (shell src engineReserve start).Inv s) :
     Mid start.engine.pair start.engine.tcb.deliveryLimit s.choice s.engine ∧
-      s.engine.tcb.Clear ∧ s.choice.reopenTimeWait = false := by
-  obtain ⟨wf, fits, sized, allowed, off, prev, batch, deferred, -, pair, limit, down, up, -, carried,
+      s.engine.tcb.Clear := by
+  obtain ⟨wf, fits, sized, allowed, syn, saved, batch, deferred, -, pair, limit, down, up, -, carried,
     limits, within, sendSize, receiveSize, words⟩ :=
     inv
-  exact ⟨⟨wf, fits, sized, allowed, prev, pair, limit,
+  exact ⟨⟨wf, fits, sized, allowed, fun old h => ⟨syn old h, saved old h⟩, pair, limit,
     fun o m => down o (List.mem_append_left _ m), fun u m => up u (List.mem_append_left _ m),
-    fun _ => deferred, carried, limits, within, sendSize, receiveSize, words⟩, ⟨batch, deferred⟩,
-    off⟩
+    fun _ => deferred, carried, limits, within, sendSize, receiveSize, words⟩, ⟨batch, deferred⟩⟩
 
 /-- The invariant gives E10 (`EStamp`). -/
 theorem inv_stamp {k : Reserve} {s : Shell} (inv : (shell src k start).Inv s) : EStamp s.engine :=
@@ -334,9 +333,10 @@ theorem inv_of_mid {s s' : Shell} (inv : (shell src engineReserve start).Inv s)
     (now : s'.engine.tcb.now < horizon) (down : s'.trace.down = s.trace.down)
     (up : s'.trace.up = s.trace.up) (stamp : EStamp s'.engine) :
     (shell src engineReserve start).Inv s' := by
-  obtain ⟨-, -, -, -, off, -, -, -, -, -, -, downs, ups, -⟩ := inv
-  refine ⟨mid.wf, mid.fits, mid.sized, by rw [choice]; exact mid.allowed, by rw [choice]; exact off,
-    mid.clear, clear.1, clear.2, now, mid.pair, mid.limit, ?_, ?_, stamp, mid.carried,
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, downs, ups, -⟩ := inv
+  refine ⟨mid.wf, mid.fits, mid.sized, by rw [choice]; exact mid.allowed,
+    fun old h => (mid.saved old h).1, fun old h => by rw [choice]; exact (mid.saved old h).2,
+    clear.1, clear.2, now, mid.pair, mid.limit, ?_, ?_, stamp, mid.carried,
     mid.limits, mid.within, mid.sendSize, mid.receiveSize, mid.words⟩
   · intro o m
     rcases List.mem_append.mp m with m | m
@@ -355,7 +355,7 @@ first input reads its room before the clock, so it starts within one cycle
 and one event of the margin (`Clock.within`, `Clock.words`). -/
 theorem StepWith.mid {X : Type} {room : Shell → Prop} {T : Engine → X → Engine → Prop}
     {P : SocketPair} {L : UInt64} {s s₁ : Shell} {now : U64} {xs : List X} {did : Bool}
-    (h : StepWith engineReserve room T s now xs did s₁) (off : s.choice.reopenTimeWait = false)
+    (h : StepWith engineReserve room T s now xs did s₁)
     (mid : Mid P L s.choice s.engine) (clear : s.engine.tcb.Clear) (st : EStamp s.engine)
     (roomOf : room s → ¬ s.engine.Spent ∧ s.engine.Room engineReserve)
     (takes : ∀ {e₁ e₂ : Engine} {x : X} {rest : List X}, Mid P L s.choice e₁ → e₁.tcb.Clear →
@@ -365,8 +365,8 @@ theorem StepWith.mid {X : Type} {room : Shell → Prop} {T : Engine → X → En
     (Mid P L s.choice s₁.engine ∧ s₁.engine.tcb.Clear ∧ s₁.choice = s.choice ∧
       s₁.trace = s.trace) ∧ EStamp s₁.engine := by
   obtain ⟨ticked, e₁, e₂, clock, taken, yes, no⟩ := h
-  obtain ⟨m₁, c₁⟩ := clock.mid off mid clear st
-  have st₁ := clock.stamp off mid clear st
+  obtain ⟨m₁, c₁⟩ := clock.mid mid clear st
+  have st₁ := clock.stamp mid clear st
   have m₂ : (Mid P L s.choice e₂ ∧ (xs = [] → e₂.tcb.Clear)) ∧ EStamp e₂ := by
     cases xs with
     | nil =>
@@ -375,16 +375,16 @@ theorem StepWith.mid {X : Type} {room : Shell → Prop} {T : Engine → X → En
       exact ⟨⟨m₁, fun _ => c₁⟩, st₁⟩
     | cons x rest =>
       obtain ⟨r, more⟩ := taken
-      have near := (clock.within off mid clear st
+      have near := (clock.within mid clear st
         ((Engine.within_of_live (roomOf r).1).mono (by norm_num))).mono (show 1 ≤ 2 by norm_num)
-      have words := (clock.words off mid clear st
+      have words := (clock.words mid clear st
         ((Engine.wordsWithin_of_live (roomOf r).1 mid.carried).mono (by norm_num))).mono
           (show 1 ≤ 2 by norm_num)
       obtain ⟨m, st'⟩ := takes m₁ c₁ near words
-        (clock_keeps_room mid.clear off (roomOf r).2 clock) st₁ more
+        (clock_keeps_room (roomOf r).2 clock) st₁ more
       exact ⟨⟨m, fun e => by cases e⟩, st'⟩
   by_cases ran : ticked = true ∨ xs ≠ [] ∨ (s.owed = true ∧ e₂.WorkRoom engineReserve)
-  · exact ((yes ran).2).mid off m₂.1.1 m₂.2
+  · exact ((yes ran).2).mid m₂.1.1 m₂.2
   · obtain ⟨-, rfl⟩ := no ran
     simp only [not_or, ne_eq, Decidable.not_not] at ran
     exact ⟨⟨m₂.1.1, m₂.1.2 ran.2.1, rfl, rfl⟩, m₂.2⟩
@@ -408,7 +408,7 @@ every range of text given to the application is nonempty, within the
 delivery limit and owns exactly its octets. -/
 theorem shell_laws (src : IssSource) (start : Shell) : (shell src engineReserve start).Laws where
   init_trace := by
-    rintro s ⟨-, -, -, -, -, -, -, -, -, -, trace, -, -⟩
+    rintro s ⟨-, -, -, -, -, -, -, -, -, trace, -, -⟩
     exact trace
   takeBelow := by
     rintro s now xs did s' ⟨s₁, -, rfl⟩
@@ -425,12 +425,13 @@ theorem shell_laws (src : IssSource) (start : Shell) : (shell src engineReserve 
   inv_init := by
     intro s init
     have stamp := init_estamp init
-    obtain ⟨rfl, ⟨cfg, recovery, tcb⟩, valid, allowed, off, sized, ip, user, prev, -, trace,
+    obtain ⟨rfl, ⟨cfg, recovery, tcb⟩, valid, allowed, sized, ip, user, prev, -, trace,
       sendSize, receiveSize⟩ := init
     have wf : s.engine.tcb.Wf := by
       rw [tcb]
       exact initial_wf cfg recovery (tcb ▸ valid)
-    refine ⟨⟨wf, fun old h => by rw [prev] at h; cases h⟩, ?_, sized, allowed, off, prev, ?_, ?_,
+    refine ⟨⟨wf, fun old h => by rw [prev] at h; cases h⟩, ?_, sized, allowed,
+      (fun old h => by rw [prev] at h; cases h), (fun old h => by rw [prev] at h; cases h), ?_, ?_,
       ?_, rfl, rfl, ?_, ?_, stamp, ?_, ?_, ?_, sendSize, receiveSize, ?_⟩
     · unfold Engine.Fits
       rw [ip, user, tcb]
@@ -457,29 +458,29 @@ theorem shell_laws (src : IssSource) (start : Shell) : (shell src engineReserve 
     intro s now xs did s' inv h
     have bounded := shell_bounded inv h
     obtain ⟨s₁, step, rfl⟩ := h
-    obtain ⟨mid, clear, off⟩ := inv_mid inv
-    obtain ⟨⟨m, c₁, choice, -⟩, stamp⟩ := step.mid off mid clear (inv_stamp inv) (fun r => r)
+    obtain ⟨mid, clear⟩ := inv_mid inv
+    obtain ⟨⟨m, c₁, choice, -⟩, stamp⟩ := step.mid mid clear (inv_stamp inv) (fun r => r)
       (fun m₁ _ near words free st ⟨_, take, more⟩ =>
-        more.midBelow off (take.mid off m₁ near words free st) (take.stamp off m₁ free st))
+        more.midBelow (take.mid m₁ near words free st) (take.stamp m₁ free st))
     exact inv_of_mid inv m c₁ choice bounded.1 rfl rfl stamp
   inv_takeAbove := by
     intro s now ws did s' inv h
     have bounded := shell_bounded_above inv h
     obtain ⟨s₁, step, rfl⟩ := h
-    obtain ⟨mid, clear, off⟩ := inv_mid inv
-    obtain ⟨⟨m, c₁, choice, -⟩, stamp⟩ := step.mid off mid clear (inv_stamp inv)
+    obtain ⟨mid, clear⟩ := inv_mid inv
+    obtain ⟨⟨m, c₁, choice, -⟩, stamp⟩ := step.mid mid clear (inv_stamp inv)
       (fun r => ⟨r.1, r.2.2⟩)
       (fun m₁ c₁ near words free st ⟨_, take, more⟩ =>
-        have k := more.midAbove off (take.mid off m₁ c₁ near words free st).1
-          (take.mid off m₁ c₁ near words free st).2 (take.stamp m₁ free st)
+        have k := more.midAbove (take.mid m₁ c₁ near words free st).1
+          (take.mid m₁ c₁ near words free st).2 (take.stamp free st)
         ⟨k.1.1, k.2⟩)
     exact inv_of_mid inv m c₁ choice bounded.1 rfl rfl stamp
   inv_giveUp := by
     rintro ⟨e, c, owed, tr⟩ o s'
-      ⟨wf, fits, sized, allowed, off, prev, batch, deferred, now, pair, limit, down, up, stamp,
+      ⟨wf, fits, sized, allowed, syn, saved, batch, deferred, now, pair, limit, down, up, stamp,
         carried, limits, within, sendSize, receiveSize, words⟩
       ⟨rfl, rfl⟩
-    refine ⟨wf, ?_, sized, allowed, off, prev, batch, deferred, now, pair, limit, down, ?_, stamp,
+    refine ⟨wf, ?_, sized, allowed, syn, saved, batch, deferred, now, pair, limit, down, ?_, stamp,
       carried, limits, within, sendSize, receiveSize, words⟩
     · unfold Engine.Fits at fits ⊢
       dsimp only at fits ⊢
@@ -490,10 +491,10 @@ theorem shell_laws (src : IssSource) (start : Shell) : (shell src engineReserve 
       exact up u (mem_pull m)
   inv_giveDown := by
     rintro ⟨e, c, owed, tr⟩ o s'
-      ⟨wf, fits, sized, allowed, off, prev, batch, deferred, now, pair, limit, down, up, stamp,
+      ⟨wf, fits, sized, allowed, syn, saved, batch, deferred, now, pair, limit, down, up, stamp,
         carried, limits, within, sendSize, receiveSize, words⟩
       ⟨rfl, rfl⟩
-    refine ⟨wf, ?_, sized, allowed, off, prev, batch, deferred, now, pair, limit, ?_, up, stamp,
+    refine ⟨wf, ?_, sized, allowed, syn, saved, batch, deferred, now, pair, limit, ?_, up, stamp,
       carried, limits, within, sendSize, receiveSize, words⟩
     · unfold Engine.Fits at fits ⊢
       dsimp only at fits ⊢

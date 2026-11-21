@@ -7,13 +7,15 @@ public import FictionetProtoTcp.Groups.tcp_flags_SYN
 public import FictionetEngineTcp.Groups.control_min64
 public import FictionetEngineTcp.Groups.control_wire
 public import FictionetEngineTcp.Groups.types_State
-public import FictionetEngineTcp.Groups.types_Route
-public import FictionetEngineTcp.Groups.types_SackBlock
+public import FictionetEngineTcp.Groups.types_Threshold
 public import FictionetEngineTcp.Groups.types_Services
+public import FictionetEngineTcp.Groups.rules_Raw
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.rules_Before
+public import FictionetEngineTcp.Groups.types_Payload_len
 public import FictionetEngineTcp.Groups.rules_has
-public import FictionetEngineTcp.Groups.rules_LONG
+public import FictionetEngineTcp.Groups.rules_Header
+public import FictionetEngineTcp.Groups.types_Options_absent
 public import FictionetEngineTcp.Groups.rules_TcpConnection_decorate_flags
 public import FictionetEngineTcp.Groups.rules_TcpConnection_decorate_sack_loop
 @[expose] public section
@@ -49,8 +51,8 @@ def rules.TcpConnection.decorate_ack
   (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
   (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
   (self : TcpConnection B S R V SENT IPQ USERQ DEFER) (stamps : Bool)
-  (recent : Option (Std.U32 × Std.U64)) (p : types.Segment B) :
-  Result (types.Segment B)
+  (recent : Option (Std.U32 × Std.U64)) (p : rules.Header) :
+  Result rules.Header
   := do
   let syn ← rules.has p.flags fictionet_proto_tcp.tcp.flags.SYN
   let rst ← rules.has p.flags fictionet_proto_tcp.tcp.flags.RST
@@ -95,9 +97,9 @@ def rules.TcpConnection.decorate_ack
       }
   else ok { p with ack := i, window := i1 }
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::decorate]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::decorated]:
     Source: 'engines/tcp/src/rules.rs' -/
-def rules.TcpConnection.decorate
+def rules.TcpConnection.decorated
   {B : Type _} {S : Type _} {R : Type _} {V : Type _} {SENT : Std.Usize} {IPQ :
   Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
@@ -108,59 +110,48 @@ def rules.TcpConnection.decorate
   (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
   (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
   (self : TcpConnection B S R V SENT IPQ USERQ DEFER) (before : rules.Before)
-  (stamps : Bool) (recent : Option (Std.U32 × Std.U64)) (p : types.Segment B)
-  :
-  Result (types.Segment B)
+  (r : rules.Raw B) :
+  Result rules.Header
   := do
-  let p1 ←
-    rules.TcpConnection.decorate_ack coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self stamps
-      recent p
-  let p2 ←
-    rules.TcpConnection.decorate_sack coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self p1
-  rules.TcpConnection.decorate_flags coreconvertAsRefBSliceU8Inst
-    coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-    coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-    coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self before p2
-
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::finish_segment]:
-    Source: 'engines/tcp/src/rules.rs' -/
-def rules.TcpConnection.finish_segment
-  {B : Type _} {S : Type _} {R : Type _} {V : Type _} {SENT : Std.Usize} {IPQ :
-  Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (typesServicesInst : types.Services
-  S B) (coreconvertAsRefRSliceU8Inst : core.convert.AsRef R (Slice Std.U8))
-  (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
-  (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
-  (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
-  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) (before : rules.Before)
-  (p : types.Segment B) :
-  Result ((TcpConnection B S R V SENT IPQ USERQ DEFER) × (types.Segment B))
-  := do
-  let rst ← rules.has p.flags fictionet_proto_tcp.tcp.flags.RST
+  let rst ← rules.has r.flags fictionet_proto_tcp.tcp.flags.RST
   let b ← control.holds_sequence self.tcb.state
   let (before1, stamps, recent) ←
     if rst && (¬ b)
     then ok (before, before.timestamps_active, before.ts_recent)
     else ok (before, self.tcb.timestamps_active, self.tcb.ts_recent)
-  let p1 ←
-    rules.TcpConnection.decorate coreconvertAsRefBSliceU8Inst
+  let b1 ← types.Payload.is_empty coreconvertAsRefBSliceU8Inst r.payload
+  let options ← types.Options.absent
+  let h ←
+    rules.TcpConnection.decorate_ack coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
       coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self before1
-      stamps recent p
-  let self1 ←
-    rules.TcpConnection.record_segment coreconvertAsRefBSliceU8Inst
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self stamps
+      recent
+      {
+        seq := r.seq,
+        ack := r.ack,
+        flags := r.flags,
+        window := r.window,
+        urgent := 0#u16,
+        options :=
+          {
+            options
+              with
+              mss := r.mss,
+              window_scale := r.window_scale,
+              timestamps := r.timestamps
+          }
+      }
+  let h1 ←
+    rules.TcpConnection.decorate_sack coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
       coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self p1
-  ok (self1, p1)
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self (¬ b1)
+      h
+  rules.TcpConnection.decorate_flags coreconvertAsRefBSliceU8Inst
+    coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+    coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+    coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self before1
+    (¬ b1) h1
 
 end fictionet_engine_tcp

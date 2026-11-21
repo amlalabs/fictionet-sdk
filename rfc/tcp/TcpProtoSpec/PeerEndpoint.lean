@@ -248,6 +248,7 @@ theorem peerWit_urgentReport : UrgentReportOk peerAgreed peerWit := by
 /-- The passive OPEN names no local address and no remote one; no active
 OPEN is made. -/
 theorem peerWit_open : OpenOk peerNet peerWit := by
+  refine ⟨?_, fun i t c e h => by peer_at i h⟩
   intro i t c h
   peer_at i h
   all_goals obtain ⟨rfl, rfl⟩ := h
@@ -331,9 +332,15 @@ theorem peerWit_abortClose : AbortCloseOk peerNet peerAgreed peerWit := by
   intro i t h
   peer_at i h
 
-theorem peerWit_refused : RefusedOk peerWit := by
+theorem peerWit_refused : RefusedOk peerNet peerWit := by
   unfold RefusedOk
   peer_rule
+
+theorem peerWit_closeCall : CloseCallOk peerAgreed peerWit := by
+  refine ⟨fun i t h => by peer_at i h, ?_⟩
+  intro i t h _ _ hph
+  peer_at i h
+  all_goals exact absurd hph (by decide +kernel)
 
 /-! ## The passive side meets every MUST rule, and is finished -/
 
@@ -347,7 +354,8 @@ theorem peerWit_valid :
    peerWit_cwndBound, peerWit_eceTimer, peerWit_closeReport, peerWit_urgentReport, peerWit_open,
    peerWit_push, peerWit_icmp, peerWit_ipFields, peerWit_lossRecovery, peerWit_localAddress,
    peerWit_returnRoute, peerWit_sendData, peerWit_sendAfterClose, peerWit_finAfterClose,
-   peerWit_abortCall, peerWit_receiveData, peerWit_abortClose, peerWit_refused⟩
+   peerWit_abortCall, peerWit_receiveData, peerWit_abortClose, peerWit_refused,
+   peerWit_closeCall⟩
 
 /-- **Satisfiable, passive side, finished.** The connection is complete with
 nothing left to do: its protocol log is finished (the deletion in LAST-ACK

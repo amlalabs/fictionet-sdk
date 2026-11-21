@@ -32,10 +32,10 @@ structure send.Sent where
   psh : Bool
   first_sent_at : Std.U64
   sent_at : Std.U64
+  rto : Std.U64
   transmissions : Std.U64
   timeout_sent : Bool
   probe : Bool
-  probe_mtu : Option Std.U64
   ts : Option (Std.U32 × Std.U64)
 
 /-- [fictionet_engine_tcp::send::SentRing]

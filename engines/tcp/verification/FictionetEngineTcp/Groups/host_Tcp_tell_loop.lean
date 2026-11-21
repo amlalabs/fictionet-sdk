@@ -3,12 +3,18 @@ module
 public import Aeneas
 public import FictionetCore.Groups.endpoints_Ip
 public import FictionetCore.Groups.pool_Pool
+public import FictionetInterfaceStreams.Groups.Event
+public import FictionetEngineTcp.Groups.host_rows_Socket
 public import FictionetEngineTcp.Groups.host_index_Bucket
 public import FictionetEngineTcp.Groups.host_rows_Links
-public import FictionetEngineTcp.Groups.types_Error
-public import FictionetEngineTcp.Groups.host_Event
+public import FictionetEngineTcp.Groups.types_CallError
+public import FictionetEngineTcp.Groups.host_upper_Status
+public import FictionetEngineTcp.Groups.host_upper_Fact
 public import FictionetEngineTcp.Groups.host_rows_Line
+public import FictionetEngineTcp.Groups.host_Origin
+public import FictionetEngineTcp.Groups.host_rows_All_unlink
 public import FictionetEngineTcp.Groups.host_Tcp_retire
+public import FictionetEngineTcp.Groups.host_Tcp_retell
 public import FictionetEngineTcp.Groups.host_rows_Fifo_pop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -44,54 +50,96 @@ def host.Tcp.tell_loop
   (corecloneCloneInst : core.clone.Clone B) (coreconvertAsRefXSliceBucketInst :
   core.convert.AsRef X (Slice (host.index.Bucket H)))
   (coreconvertAsMutXSliceBucketInst : core.convert.AsMut X (Slice
-  (host.index.Bucket H))) (self : host.Tcp P R X H C B F Clause3_Settings) :
-  Result ((Option (host.Event H B F)) × (host.Tcp P R X H C B F
-    Clause3_Settings))
+  (host.index.Bucket H))) (self : host.Tcp P R X H C B F Clause3_Settings)
+  (out : Option (fictionet_interface_streams.Event H host.rows.SocketPair F
+  host.upper.Status host.upper.Fact types.CallError)) :
+  Result ((host.Tcp P R X H C B F Clause3_Settings) × (Option
+    (fictionet_interface_streams.Event H host.rows.SocketPair F
+    host.upper.Status host.upper.Fact types.CallError)))
   := do
-  let (o, f, t) ←
-    host.rows.Fifo.pop coremarkerCopyInst fictionet_corepoolPoolRRowHInst
-      self.telling self.rows
-  match o with
-  | none => ok (none, { self with rows := t, telling := f })
-  | some id =>
-    let (o1, get_mut_back) ← fictionet_corepoolPoolRRowHInst.get_mut t id
-    let (t1, f1, notice) ←
-      match o1 with
-      | none => let t2 := get_mut_back none
-                ok (t2, f, none)
-      | some row =>
-        do
-        let (o2, t2) ←
-          ConnectionInst.fictionet_coreSourceSelfUpNoticeInst.next row.engine
-        let (t3, o3) ←
-          match o2 with
-          | none =>
-            let t4 := get_mut_back (some { row with engine := t2 })
-            ok (t4, none)
-          | some u =>
-            let t4 := get_mut_back (some { row with engine := t2 })
-            ok (t4, some u)
-        ok (t3, f, o3)
-    let self1 ←
-      host.Tcp.after fictionet_coreendpointsIpInst
-        fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
-        coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-        corecloneCloneInst coreconvertAsRefXSliceBucketInst
-        coreconvertAsMutXSliceBucketInst
-        { self with rows := t1, telling := f1 } id
-    match notice with
-    | none =>
-      host.Tcp.tell_loop fictionet_coreendpointsIpInst
-        fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
-        coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-        corecloneCloneInst coreconvertAsRefXSliceBucketInst
-        coreconvertAsMutXSliceBucketInst self1
-    | some notice1 => ok (some { slot := id, notice := notice1 }, self1)
+  let b := core.option.Option.is_none out
+  if b
+  then
+    let (o, f, t) ←
+      host.rows.Fifo.pop coremarkerCopyInst fictionet_corepoolPoolRRowHInst
+        self.telling self.rows
+    match o with
+    | none => ok ({ self with rows := t, telling := f }, out)
+    | some id =>
+      let (o1, get_mut_back) ← fictionet_corepoolPoolRRowHInst.get_mut t id
+      let (t1, f1, out1, origin, gone) ←
+        match o1 with
+        | none =>
+          let t2 := get_mut_back none
+          ok (t2, f, out, host.Origin.Nothing, false)
+        | some row =>
+          do
+          let (origin1, row1, out2) ←
+            host.event_of ConnectionInst coremarkerCopyInst row id out
+          let b1 ←
+            match origin1 with
+            | host.Origin.Host => ok false
+            | host.Origin.Connection => ok false
+            | host.Origin.Nothing => ok true
+          let b2 ←
+            ConnectionInst.fictionet_coreHoldsSelfDownToIpInst.holds
+              row1.engine
+          let t2 := get_mut_back (some row1)
+          ok (t2, f, out2, origin1, (b1 && row1.retired) && (¬ b2))
+      match origin with
+      | host.Origin.Host =>
+        let self1 ←
+          host.Tcp.retell fictionet_coreendpointsIpInst
+            fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
+            coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+            corecloneCloneInst coreconvertAsRefXSliceBucketInst
+            coreconvertAsMutXSliceBucketInst
+            { self with rows := t1, telling := f1 } id
+        host.Tcp.tell_loop fictionet_coreendpointsIpInst
+          fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
+          coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+          corecloneCloneInst coreconvertAsRefXSliceBucketInst
+          coreconvertAsMutXSliceBucketInst self1 out1
+      | host.Origin.Connection =>
+        let self1 ←
+          host.Tcp.after fictionet_coreendpointsIpInst
+            fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
+            coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+            corecloneCloneInst coreconvertAsRefXSliceBucketInst
+            coreconvertAsMutXSliceBucketInst
+            { self with rows := t1, telling := f1 } id
+        host.Tcp.tell_loop fictionet_coreendpointsIpInst
+          fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
+          coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+          corecloneCloneInst coreconvertAsRefXSliceBucketInst
+          coreconvertAsMutXSliceBucketInst self1 out1
+      | host.Origin.Nothing =>
+        if gone
+        then
+          let self1 ←
+            host.Tcp.collect fictionet_coreendpointsIpInst
+              fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
+              coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+              corecloneCloneInst coreconvertAsRefXSliceBucketInst
+              coreconvertAsMutXSliceBucketInst
+              { self with rows := t1, telling := f1 } id
+          host.Tcp.tell_loop fictionet_coreendpointsIpInst
+            fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
+            coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+            corecloneCloneInst coreconvertAsRefXSliceBucketInst
+            coreconvertAsMutXSliceBucketInst self1 out1
+        else
+          host.Tcp.tell_loop fictionet_coreendpointsIpInst
+            fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
+            coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+            corecloneCloneInst coreconvertAsRefXSliceBucketInst
+            coreconvertAsMutXSliceBucketInst
+            { self with rows := t1, telling := f1 } out1
+  else ok (self, out)
 partial_fixpoint
 
 /-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, F, Clause3_Settings>}::tell]:
     Source: 'engines/tcp/src/host/mod.rs' -/
-@[reducible]
 def host.Tcp.tell
   {P : Type _} {R : Type _} {X : Type _} {H : Type _} {C : Type _} {B : Type _}
   {F : Type _} {Clause3_Settings : Type _} (fictionet_coreendpointsIpInst :
@@ -103,14 +151,23 @@ def host.Tcp.tell
   (corecloneCloneInst : core.clone.Clone B) (coreconvertAsRefXSliceBucketInst :
   core.convert.AsRef X (Slice (host.index.Bucket H)))
   (coreconvertAsMutXSliceBucketInst : core.convert.AsMut X (Slice
-  (host.index.Bucket H))) (self : host.Tcp P R X H C B F Clause3_Settings) :
-  Result ((Option (host.Event H B F)) × (host.Tcp P R X H C B F
-    Clause3_Settings))
+  (host.index.Bucket H))) (self : host.Tcp P R X H C B F Clause3_Settings)
+  (out : Option (fictionet_interface_streams.Event H host.rows.SocketPair F
+  host.upper.Status host.upper.Fact types.CallError)) :
+  Result ((host.Tcp P R X H C B F Clause3_Settings) × (Option
+    (fictionet_interface_streams.Event H host.rows.SocketPair F
+    host.upper.Status host.upper.Fact types.CallError)))
   := do
-  host.Tcp.tell_loop fictionet_coreendpointsIpInst
-    fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
-    coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-    corecloneCloneInst coreconvertAsRefXSliceBucketInst
-    coreconvertAsMutXSliceBucketInst self
+  let b := core.option.Option.is_some self.answer
+  if b
+  then
+    let (out1, o) := core.option.Option.take self.answer
+    ok ({ self with answer := o }, out1)
+  else
+    host.Tcp.tell_loop fictionet_coreendpointsIpInst
+      fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
+      coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+      corecloneCloneInst coreconvertAsRefXSliceBucketInst
+      coreconvertAsMutXSliceBucketInst self out
 
 end fictionet_engine_tcp

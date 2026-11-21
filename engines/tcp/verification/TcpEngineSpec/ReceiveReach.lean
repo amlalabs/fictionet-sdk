@@ -7,7 +7,7 @@ import TcpEngineSpec.Scoreboard
 text within the receive buffer (`Tcb.ReceiveFits`). This module lifts that
 to every state of every public `Run`: every handler of `step` either leaves
 the receive storage alone, clears it (termination, a return to LISTEN), or is
-one of the checked receive handlers (`receiveData`, `deliver`); `enqueue`
+one of the checked receive handlers (`receiveData`, `consume`, `deliver`); `enqueue`
 may restore a saved TIME-WAIT TCB, which is itself a reachable state. The
 buffer size is configuration and never changes (`run_receive`).
 
@@ -117,14 +117,18 @@ theorem receiveData_keeps (t : Tcb) (p : Segment) : Keeps t (receiveData t p).1 
   ⟨receiveData_capacity t p, receiveData_fits t p,
     fun sep => by rw [receiveData_peerSacks]; exact sep, by rw [receiveData_rtt]⟩
 
+theorem consume_keeps (t : Tcb) (count : Nat) : Keeps t (consume t count).1 := by
+  refine ⟨?_, consume_fits t count, fun sep => by rw [consume_peerSacks]; exact sep, ?_⟩
+  all_goals
+    unfold consume
+    dsimp only
+    split <;> rfl
+
 theorem deliver_keeps (t : Tcb) : Keeps t (deliver t).1 := by
   refine ⟨?_, deliver_fits t, fun sep => by rw [deliver_peerSacks]; exact sep, ?_⟩
   all_goals
     unfold deliver
-    dsimp only
-    split
-    · split <;> rfl
-    · rfl
+    split <;> rfl
 
 theorem enterTimeWait_keeps (t : Tcb) : Keeps t (enterTimeWait t) := ⟨rfl, id, id, rfl⟩
 
@@ -423,6 +427,7 @@ theorem stepCore_keeps (t : Tcb) (c : Choice) (e : Event) : Keeps t (stepCore t 
     simp only [stepCore, quiet]
     repeat' (first | rsame | exact reject_keeps t | split)
   | write span urgent => simp only [stepCore]; rleaf
+  | consumed count => exact consume_keeps t count
   | deliver => exact deliver_keeps t
   | close =>
     simp only [stepCore, quiet]
@@ -528,7 +533,7 @@ def savedOf (before : Engine) (result : Tcb × List Effect) : Option Tcb :=
 def restoredOf (before : Engine) (result : Tcb × List Effect) : Tcb × List Effect :=
   if before.tcb.state = .synReceived ∧ result.1.state = .listen then
     match savedOf before result with
-    | some old => (enterTimeWait { old with now := result.1.now }, result.2)
+    | some old => (enterTimeWait { old with now := result.1.now, deferredSegments := [] }, result.2)
     | none => result
   else result
 

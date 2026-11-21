@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.queue_Queue_get
-public import FictionetEngineTcp.Groups.types_Outgoing
+public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.host_World
 public import FictionetEngineTcp.Groups.host_Keyed
 public import FictionetEngineTcp.Groups.types_Services
@@ -43,7 +43,7 @@ def TcpConnection.ip_front
   (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
   (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
   (self : TcpConnection B S R V SENT IPQ USERQ DEFER) :
-  Result (Option (types.IpOutput B))
+  Result (Option (types.ToIp B))
   := do
   fictionet_core.queue.Queue.get self.ip 0#usize
 
@@ -63,7 +63,7 @@ def
   core.convert.AsRef V (Slice Std.U64)) (coreconvertAsMutVSliceU64Inst :
   core.convert.AsMut V (Slice Std.U64))
   (self : TcpConnection B (host.Keyed W) F V SENT IPQ USERQ DEFER) :
-  Result (Option (types.IpOutput B))
+  Result (Option (types.ToIp B))
   := do
   TcpConnection.ip_front coreconvertAsRefBSliceU8Inst
     coreconvertAsMutBSliceU8Inst corecloneCloneInst

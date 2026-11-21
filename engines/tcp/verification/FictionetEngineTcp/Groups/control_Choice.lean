@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetEngineTcp.Groups.control_min64
 public import FictionetEngineTcp.Groups.control_max64
-public import FictionetEngineTcp.Groups.control_sub0
 public import FictionetEngineTcp.Groups.control_Congestion
 public import FictionetEngineTcp.Groups.control_pick
 public import FictionetEngineTcp.Groups.control_loss_threshold
@@ -37,7 +36,6 @@ structure control.Choice where
   one_segment : Option Std.U64
   restart_window : Option Std.U64
   growth : Option Std.U64
-  slow_start_at_threshold : Bool
   close_ok : Bool
 
 /-- [fictionet_engine_tcp::control::{impl core::clone::Clone for fictionet_engine_tcp::control::Choice}::clone]:
@@ -76,29 +74,37 @@ def control.chosen_threshold
     Visibility: public -/
 def control.new_ack
   (c : control.Congestion) (choice : control.Choice) (byte_counting : Bool)
-  (bytes : Std.U64) :
+  (bytes : Std.U64) (una : Std.U64) (next : Std.U64) :
   Result control.Congestion
   := do
-  if bytes = 0#u64
-  then ok c
+  if c.fast_recovery
+  then
+    ok
+      {
+        c
+          with
+          cwnd := c.ssthresh,
+          duplicate_acks := 0#u64,
+          fast_recovery := false,
+          timeout_recovery := false,
+          limited_sent := 0#u64,
+          limited_allowance := 0#u64,
+          bytes_acked := 0#u64
+      }
   else
-    if c.fast_recovery
+    if bytes = 0#u64
     then
       ok
         {
           c
             with
-            cwnd := c.ssthresh,
             duplicate_acks := 0#u64,
-            fast_recovery := false,
             timeout_recovery := false,
             limited_sent := 0#u64,
-            limited_allowance := 0#u64,
-            bytes_acked := 0#u64
+            limited_allowance := 0#u64
         }
     else
-      if (c.cwnd < c.ssthresh) || ((c.cwnd = c.ssthresh) &&
-        choice.slow_start_at_threshold)
+      if c.cwnd < c.ssthresh
       then
         let i ← control.min64 bytes c.mss
         let i1 ← control.pick choice.growth 0#u64 i
@@ -118,7 +124,7 @@ def control.new_ack
         if byte_counting
         then
           let i ← c.bytes_acked + bytes
-          if c.cwnd <= i
+          if (c.round_end <= una) && (c.cwnd <= i)
           then
             let i1 ← control.pick choice.growth 0#u64 c.mss
             let i2 ← c.cwnd + i1
@@ -132,7 +138,8 @@ def control.new_ack
                   timeout_recovery := false,
                   limited_sent := 0#u64,
                   limited_allowance := 0#u64,
-                  bytes_acked := i3
+                  bytes_acked := i3,
+                  round_end := next
               }
           else
             ok
@@ -146,61 +153,37 @@ def control.new_ack
                   bytes_acked := i
               }
         else
-          let quotient ←
-            if c.cwnd = 0#u64
-            then ok 0#u64
-            else do
-                 let i ← c.mss * c.mss
-                 i / c.cwnd
-          let i ← control.max64 1#u64 quotient
-          let i1 ← control.min64 c.mss i
-          let i2 ← c.cwnd + i1
-          ok
-            {
-              c
-                with
-                cwnd := i2,
-                duplicate_acks := 0#u64,
-                timeout_recovery := false,
-                limited_sent := 0#u64,
-                limited_allowance := 0#u64
-            }
-
-/-- [fictionet_engine_tcp::control::duplicate_ack]:
-    Source: 'engines/tcp/src/control.rs'
-    Visibility: public -/
-def control.duplicate_ack
-  (c : control.Congestion) (choice : control.Choice) (flight : Std.U64)
-  (allow_limited : Bool) :
-  Result control.Congestion
-  := do
-  let count ← c.duplicate_acks + 1#u64
-  if c.fast_recovery
-  then
-    let i ← c.cwnd + c.mss
-    ok { c with cwnd := i, duplicate_acks := count }
-  else
-    if count = 3#u64
-    then
-      let i ← control.sub0 flight c.limited_sent
-      let threshold ← control.chosen_threshold choice i c.mss
-      let i1 ← 3#u64 * c.mss
-      let i2 ← threshold + i1
-      ok
-        {
-          c
-            with
-            cwnd := i2,
-            ssthresh := threshold,
-            duplicate_acks := count,
-            fast_recovery := true,
-            bytes_acked := 0#u64
-        }
-    else
-      if allow_limited && (count <= 2#u64)
-      then
-        let i ← c.limited_allowance + c.mss
-        ok { c with duplicate_acks := count, limited_allowance := i }
-      else ok { c with duplicate_acks := count }
+          if c.round_end <= una
+          then
+            let quotient ←
+              if c.cwnd = 0#u64
+              then ok 0#u64
+              else do
+                   let i ← c.mss * c.mss
+                   i / c.cwnd
+            let i ← control.max64 1#u64 quotient
+            let i1 ← control.min64 c.mss i
+            let i2 ← c.cwnd + i1
+            ok
+              {
+                c
+                  with
+                  cwnd := i2,
+                  duplicate_acks := 0#u64,
+                  timeout_recovery := false,
+                  limited_sent := 0#u64,
+                  limited_allowance := 0#u64,
+                  round_end := next
+              }
+          else
+            ok
+              {
+                c
+                  with
+                  duplicate_acks := 0#u64,
+                  timeout_recovery := false,
+                  limited_sent := 0#u64,
+                  limited_allowance := 0#u64
+              }
 
 end fictionet_engine_tcp

@@ -1,6 +1,7 @@
 import TcpEngineSpec.Machine
 import TcpEngineSpec.Capacity
 import TcpEngineSpec.Timers
+import TcpEngineSpec.ReceiveReach
 
 /-!
 The engine's room rule (owner decision 3, option A): the reserve the Rust
@@ -231,13 +232,21 @@ theorem finalize_counts (before : Tcb) (c : Choice) (refresh : Bool) (after : Tc
   rw [userCount_append, userCount_append] at total' user
   omega
 
-/-- A delivery queues one range of text, perhaps an urgent report, and
-perhaps a window update (RFC 9293 sections 3.8.6.2.2 and 3.10.3). -/
-theorem deliver_counts (t : Tcb) : ipCount (deliver t).2 ≤ 1 ∧ userCount (deliver t).2 ≤ 2 := by
-  unfold deliver
+/-- Consuming queues perhaps an urgent report and perhaps a window update
+(RFC 9293 sections 3.8.5 and 3.8.6.2.2). -/
+theorem consume_counts (t : Tcb) (count : Nat) :
+    ipCount (consume t count).2 ≤ 1 ∧ userCount (consume t count).2 ≤ 1 := by
+  unfold consume
   dsimp only
   repeat' split
   all_goals simp [ipCount, userCount, Effect.toIp, acknowledgment]
+
+/-- A delivery queues at most the end of the stream (RFC 9293 section
+3.10.3). -/
+theorem deliver_counts (t : Tcb) : ipCount (deliver t).2 = 0 ∧ userCount (deliver t).2 ≤ 1 := by
+  unfold deliver
+  split
+  all_goals simp [ipCount, userCount, Effect.toIp]
 
 /-- The effects of a step are its event's, with what `finalize` adds. -/
 theorem step_counts (t : Tcb) (c : Choice) (time : Tick) (e : Event) :
@@ -284,21 +293,19 @@ theorem work_bound (t : Tcb) (c : Choice) (time : Tick) (e : Event)
 `u` was pending in `t`: the engine's own work never defers a segment or
 starts a batch (RFC 9293 section 3.10.7.4 defers only for arrivals).
 Also the frame every event's core keeps: the clock (only `step`'s
-`advance` moves it), the timer slack that `Allowed` reads, and the
-delivery limit the machine promises its application. -/
+`advance` moves it) and the timer slack that `Allowed` reads. -/
 def Tcb.Calm (t u : Tcb) : Prop :=
   u.deferredSegments.length ≤ t.deferredSegments.length ∧
     (u.batchPending = true → t.batchPending = true) ∧
-    u.now = t.now ∧ u.timerSlack = t.timerSlack ∧ u.deliveryLimit = t.deliveryLimit
+    u.now = t.now ∧ u.timerSlack = t.timerSlack
 
 theorem Tcb.Calm.same {t u : Tcb} (d : u.deferredSegments = t.deferredSegments)
     (b : u.batchPending = t.batchPending) (n : u.now = t.now := by rfl)
-    (s : u.timerSlack = t.timerSlack := by rfl)
-    (l : u.deliveryLimit = t.deliveryLimit := by rfl) : Tcb.Calm t u :=
-  ⟨by rw [d], by rw [b]; exact id, n, s, l⟩
+    (s : u.timerSlack = t.timerSlack := by rfl) : Tcb.Calm t u :=
+  ⟨by rw [d], by rw [b]; exact id, n, s⟩
 
 theorem flush_calm (t : Tcb) (s : State) : Tcb.Calm t (flush t s) :=
-  ⟨by simp [flush], by simp [flush], rfl, rfl, rfl⟩
+  ⟨by simp [flush], by simp [flush], rfl, rfl⟩
 
 theorem sendFin_calm (t : Tcb) : Tcb.Calm t (sendFin t).1 := by
   unfold sendFin
@@ -316,9 +323,13 @@ theorem retransmitHead_calm (t : Tcb) : Tcb.Calm t (retransmitHead t).1 := by
   · dsimp only
     repeat' first | exact Tcb.Calm.same rfl rfl | split
 
+theorem consume_calm (t : Tcb) (count : Nat) : Tcb.Calm t (consume t count).1 := by
+  unfold consume
+  dsimp only
+  repeat' first | exact Tcb.Calm.same rfl rfl | split
+
 theorem deliver_calm (t : Tcb) : Tcb.Calm t (deliver t).1 := by
   unfold deliver
-  dsimp only
   repeat' first | exact Tcb.Calm.same rfl rfl | split
 
 theorem calm_ite {t : Tcb} {p : Prop} [Decidable p] {a b : Tcb × List Effect}
@@ -381,23 +392,70 @@ theorem enqueue_tcb_clear (before : Engine) (result : Tcb × List Effect)
        · rfl)
     | simp_all
 
+/-- Queueing the result of any event but an arrival keeps its TCB: only an
+arrival takes SYN-RECEIVED back to LISTEN (`step_synReceived_nl`), so no
+saved TIME-WAIT TCB is restored (RFC 9293 section 3.6). -/
+theorem enqueue_tcb_step (e : Engine) (c : Choice) (time : Tick) (ev : Event)
+    (notSeg : ∀ a iss, ev ≠ .segment a iss) :
+    (enqueue e (step e.tcb c time ev)).tcb = (step e.tcb c time ev).1 := by
+  rw [(ReceiveReach.enqueue_shape _ _).1]
+  unfold ReceiveReach.restoredOf
+  rw [ite_eq_right (fun ⟨s, l⟩ => step_synReceived_nl e.tcb c time ev notSeg s l)]
+
+/-- The TCB `enqueue` installs: the result's, or, when a reused pair goes
+back from SYN-RECEIVED to LISTEN, the saved TIME-WAIT TCB with its linger
+restarted at the result's clock and nothing deferred (RFC 9293 section
+3.6). -/
+theorem enqueue_tcb_cases (before : Engine) (result : Tcb × List Effect) :
+    (enqueue before result).tcb = result.1 ∨
+      ∃ old, before.previousTimeWait = some old ∧ before.tcb.state = .synReceived ∧
+        result.1.state = .listen ∧
+        (enqueue before result).tcb =
+          enterTimeWait { old with now := result.1.now, deferredSegments := [] } := by
+  rw [(ReceiveReach.enqueue_shape _ _).1]
+  unfold ReceiveReach.restoredOf
+  split
+  · rename_i h
+    cases hs : ReceiveReach.savedOf before result with
+    | none => exact Or.inl rfl
+    | some old =>
+      have prev : before.previousTimeWait = some old := by
+        unfold ReceiveReach.savedOf at hs
+        rw [ite_eq_right (fun w => by rw [h.1] at w; cases w.1)] at hs
+        exact hs
+      exact Or.inr ⟨old, prev, h.1, h.2, rfl⟩
+  · exact Or.inl rfl
+
+/-- Queueing a result defers no more than the result does, and keeps its
+clock. -/
+theorem enqueue_tcb_batch (before : Engine) (result : Tcb × List Effect) :
+    (enqueue before result).tcb.deferredSegments.length ≤ result.1.deferredSegments.length ∧
+      (enqueue before result).tcb.now = result.1.now := by
+  rcases enqueue_tcb_cases before result with h | ⟨old, -, -, -, h⟩
+  · rw [h]
+    exact ⟨Nat.le_refl _, rfl⟩
+  · rw [h]
+    exact ⟨Nat.zero_le _, rfl⟩
+
 /-- Sound for the engine's own work: a poll, send or delivery with room
-for its result fits, whatever the queues held. The saved TIME-WAIT TCB is none, as the machine's
-invariant keeps it (`enqueue_noReopen`). -/
+for its result fits, whatever the queues held. Own work restores no saved
+TIME-WAIT TCB (`enqueue_tcb_step`). -/
 theorem work_fits (e : Engine) (c : Choice) (time : Tick) (ev : Event)
-    (clear : e.previousTimeWait = none)
     (own : ev = .poll ∨ (∃ n, ev = .dispatch n) ∨ ev = .deliver)
     (room : e.WorkRoom engineReserve) : (enqueue e (step e.tcb c time ev)).Fits := by
   have bound := work_bound e.tcb c time ev own
   have lengths := enqueue_lengths e (step e.tcb c time ev)
+  have ipLe := enqueue_ip_le e (step e.tcb c time ev)
   have caps := enqueue_capacity e (step e.tcb c time ev)
-  have tcb := enqueue_tcb_clear e (step e.tcb c time ev) clear
+  have tcb := enqueue_tcb_step e c time ev (by
+    intro a iss h
+    rcases own with rfl | ⟨n, rfl⟩ | rfl <;> cases h)
   obtain ⟨d, b⟩ := step_own_calm e.tcb c time ev own
   obtain ⟨-, free⟩ := room
   unfold Engine.Free at free
   simp only [engineReserve] at bound free
   unfold Engine.Fits
-  rw [tcb, lengths.1, lengths.2, caps.1, caps.2.1, caps.2.2]
+  rw [tcb, lengths.2, caps.1, caps.2.1, caps.2.2]
   constructor
   · split <;> omega
   · omega

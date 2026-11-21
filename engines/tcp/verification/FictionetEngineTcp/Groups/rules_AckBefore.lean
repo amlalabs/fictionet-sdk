@@ -2,11 +2,11 @@
 module
 public import Aeneas
 public import FictionetEngineTcp.Groups.types_State
-public import FictionetEngineTcp.Groups.types_Route
+public import FictionetEngineTcp.Groups.types_Threshold
 public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.receive_Window
-public import FictionetEngineTcp.Groups.rules_TcpConnection_enter_time_wait
 public import FictionetEngineTcp.Groups.rules_TcpConnection_flush
+public import FictionetEngineTcp.Groups.rules_TcpConnection_enter_time_wait
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -106,7 +106,6 @@ def rules.TcpConnection.ack_fin
   then
     match before.state with
     | types.State.Closed => ok self
-    | types.State.Pending => ok self
     | types.State.Listen => ok self
     | types.State.SynSent => ok self
     | types.State.SynReceived => ok self

@@ -23,11 +23,11 @@ namespace fictionet_interface_datagrams
 /-- Trait implementation: [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::Arrival<S, R>}]
     Source: 'interfaces/datagrams/src/lib.rs' -/
 @[reducible]
-def Arrival.Insts.CoreCloneClone {S : Type _} {R : Type _} (coremarkerCopyInst
-  : core.marker.Copy S) (coremarkerCopyInst1 : core.marker.Copy R) :
+def Arrival.Insts.CoreCloneClone {S : Type _} {R : Type _} (corecloneCloneInst
+  : core.clone.Clone S) (coremarkerCopyInst : core.marker.Copy R) :
   core.clone.Clone (Arrival S R) := {
-  clone := Arrival.Insts.CoreCloneClone.clone coremarkerCopyInst
-    coremarkerCopyInst1
+  clone := Arrival.Insts.CoreCloneClone.clone corecloneCloneInst
+    coremarkerCopyInst
 }
 
 end fictionet_interface_datagrams

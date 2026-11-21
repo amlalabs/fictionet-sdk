@@ -2,12 +2,20 @@
 module
 public import Aeneas
 public import FictionetEngineTcp.Groups.types_State
+public import FictionetEngineTcp.Groups.host_upper_Status
 public import FictionetEngineTcp.Groups.host_World
 public import FictionetEngineTcp.Groups.host_Keyed
 public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.host_Keyed_Insts_Fictionet_engine_tcpTypesServices_iss
 public import FictionetEngineTcp.Groups.host_Bitmaps
 public import FictionetEngineTcp.Groups.receive_Window
+public import FictionetEngineTcp.Groups.TcpConnection_urgent_left
+public import FictionetEngineTcp.Groups.TcpConnection_rcv_wnd
+public import FictionetEngineTcp.Groups.TcpConnection_snd_wnd
+public import FictionetEngineTcp.Groups.TcpConnection_user_timeout_at
+public import FictionetEngineTcp.Groups.send_SendBuffer_impl_bytes
+public import FictionetEngineTcp.Groups.TcpConnection_ready
+public import FictionetEngineTcp.Groups.TcpConnection_diffserv
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -46,11 +54,11 @@ def TcpConnection.state
   := do
   ok self.tcb.state
 
-/-- [fictionet_engine_tcp::host::{impl fictionet_engine_tcp::host::Connection<B, F, fictionet_engine_tcp::host::Settings<W>> for fictionet_engine_tcp::TcpConnection<B, fictionet_engine_tcp::host::Keyed<W>, F, V, SENT, IPQ, USERQ, DEFER>}::state]:
+/-- [fictionet_engine_tcp::host::{impl fictionet_engine_tcp::host::Connection<B, F, fictionet_engine_tcp::host::Settings<W>> for fictionet_engine_tcp::TcpConnection<B, fictionet_engine_tcp::host::Keyed<W>, F, V, SENT, IPQ, USERQ, DEFER>}::status]:
     Source: 'engines/tcp/src/host/mod.rs'
     Visibility: public -/
 def
-  TcpConnectionBKeyedFVSENTIPQUSERQDEFER.Insts.Fictionet_engine_tcpHostConnectionBFSettings.state
+  TcpConnectionBKeyedFVSENTIPQUSERQDEFER.Insts.Fictionet_engine_tcpHostConnectionBFSettings.status
   {B : Type _} {W : Type _} {F : Type _} {V : Type _} {SENT : Std.Usize} {IPQ :
   Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
@@ -62,11 +70,66 @@ def
   core.convert.AsRef V (Slice Std.U64)) (coreconvertAsMutVSliceU64Inst :
   core.convert.AsMut V (Slice Std.U64))
   (self : TcpConnection B (host.Keyed W) F V SENT IPQ USERQ DEFER) :
-  Result types.State
+  Result host.upper.Status
   := do
-  TcpConnection.state coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-    corecloneCloneInst (host.Keyed.Insts.Fictionet_engine_tcpTypesServices
-    WorldInst) coreconvertAsRefFSliceU8Inst coreconvertAsMutFSliceU8Inst
-    coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
+  let s ←
+    TcpConnection.state coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst
+      (host.Keyed.Insts.Fictionet_engine_tcpTypesServices WorldInst)
+      coreconvertAsRefFSliceU8Inst coreconvertAsMutFSliceU8Inst
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
+  let i ←
+    TcpConnection.rcv_wnd coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst
+      (host.Keyed.Insts.Fictionet_engine_tcpTypesServices WorldInst)
+      coreconvertAsRefFSliceU8Inst coreconvertAsMutFSliceU8Inst
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
+  let i1 ←
+    TcpConnection.snd_wnd coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst
+      (host.Keyed.Insts.Fictionet_engine_tcpTypesServices WorldInst)
+      coreconvertAsRefFSliceU8Inst coreconvertAsMutFSliceU8Inst
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
+  let i2 ←
+    TcpConnection.unacknowledged coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst
+      (host.Keyed.Insts.Fictionet_engine_tcpTypesServices WorldInst)
+      coreconvertAsRefFSliceU8Inst coreconvertAsMutFSliceU8Inst
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
+  let i3 ←
+    TcpConnection.ready coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst
+      (host.Keyed.Insts.Fictionet_engine_tcpTypesServices WorldInst)
+      coreconvertAsRefFSliceU8Inst coreconvertAsMutFSliceU8Inst
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
+  let i4 ←
+    TcpConnection.urgent_left coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst
+      (host.Keyed.Insts.Fictionet_engine_tcpTypesServices WorldInst)
+      coreconvertAsRefFSliceU8Inst coreconvertAsMutFSliceU8Inst
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
+  let i5 ←
+    TcpConnection.diffserv coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst
+      (host.Keyed.Insts.Fictionet_engine_tcpTypesServices WorldInst)
+      coreconvertAsRefFSliceU8Inst coreconvertAsMutFSliceU8Inst
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
+  let o ←
+    TcpConnection.user_timeout_at coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst
+      (host.Keyed.Insts.Fictionet_engine_tcpTypesServices WorldInst)
+      coreconvertAsRefFSliceU8Inst coreconvertAsMutFSliceU8Inst
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
+  ok
+    {
+      state := s,
+      receive_window := i,
+      send_window := i1,
+      unacknowledged := i2,
+      ready := i3,
+      urgent := i4,
+      diffserv := i5,
+      timeout_at := o
+    }
 
 end fictionet_engine_tcp
