@@ -1,0 +1,14 @@
+[package]
+name = "fictionet-interface-streams"
+version.workspace = true
+edition = "2024"
+rust-version.workspace = true
+description = "Many streams for Fictionet: a provider of many connections or streams and the layer above it."
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+fictionet-interface-byte-stream = { path = "../byte-stream" }
