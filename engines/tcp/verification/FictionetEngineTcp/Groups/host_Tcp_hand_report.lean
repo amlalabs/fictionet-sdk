@@ -2,17 +2,13 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.endpoints_Ip
-public import FictionetCore.Groups.queue_Queue_impl_len
-public import FictionetCore.Groups.queue_Queue_is_empty
-public import FictionetCore.Groups.queue_Queue_pop
-public import FictionetEngineTcp.Groups.host_World
-public import FictionetEngineTcp.Groups.types_Outgoing
+public import FictionetCore.Groups.pool_Pool
+public import FictionetEngineTcp.Groups.host_index_Bucket
+public import FictionetEngineTcp.Groups.host_rows_Links
+public import FictionetEngineTcp.Groups.types_Error
+public import FictionetEngineTcp.Groups.host_IpOutput
 public import FictionetEngineTcp.Groups.host_Hand
-public import FictionetEngineTcp.Groups.receive_Window
-public import FictionetEngineTcp.Groups.host_Tcp_release
-public import FictionetEngineTcp.Groups.TcpConnection_peer_mss
-public import FictionetEngineTcp.Groups.host_Tcp_pair_at
-public import FictionetEngineTcp.Groups.TcpConnection_ip_discard
+public import FictionetEngineTcp.Groups.host_rows_Line
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -29,22 +25,27 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, B, W, N, M, H, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::hand_report]:
+/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, Clause3_Settings>}::hand_report]:
     Source: 'engines/tcp/src/host/mod.rs' -/
 def host.Tcp.hand_report
-  {P : Type _} {B : Type _} {W : Type _} {N : Std.Usize} {M : Std.Usize} {H :
-  Std.Usize} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS : Std.Usize}
-  {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize} {USERQ :
-  Std.Usize} {DEFER : Std.Usize} (fictionet_coreendpointsIpInst :
-  fictionet_core.endpoints.Ip P) (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
-  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
-  B) (WorldInst : host.World W B)
-  (self : host.Tcp P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
-  DEFER) (how : host.Hand) (out : Option (host.IpOutput B)) :
-  Result ((host.Tcp P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
-    DEFER) × (Option (host.IpOutput B)))
+  {P : Type _} {R : Type _} {X : Type _} {H : Type _} {C : Type _} {B : Type _}
+  {Clause3_Settings : Type _} (fictionet_coreendpointsIpInst :
+  fictionet_core.endpoints.Ip P) (fictionet_corepoolPoolRRowHInst :
+  fictionet_core.pool.Pool R (host.rows.Row C H) H) (coremarkerCopyInst :
+  core.marker.Copy H) (ConnectionInst : host.Connection C B Clause3_Settings)
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (corecloneCloneInst : core.clone.Clone B) (coreconvertAsRefXSliceBucketInst :
+  core.convert.AsRef X (Slice (host.index.Bucket H)))
+  (coreconvertAsMutXSliceBucketInst : core.convert.AsMut X (Slice
+  (host.index.Bucket H))) (self : host.Tcp P R X H C B Clause3_Settings)
+  (how : host.Hand) (out : Option (host.IpOutput B)) :
+  Result ((host.Tcp P R X H C B Clause3_Settings) × (Option (host.IpOutput
+    B)))
   := do
   match how with
   | host.Hand.Move =>
@@ -52,147 +53,5 @@ def host.Tcp.hand_report
     ok ({ self with report := o, report_turn := false }, out1)
   | host.Hand.Drop =>
     ok ({ self with report := none, report_turn := false }, out)
-
-/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, B, W, N, M, H, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::hand_last_report]:
-    Source: 'engines/tcp/src/host/mod.rs' -/
-def host.Tcp.hand_last_report
-  {P : Type _} {B : Type _} {W : Type _} {N : Std.Usize} {M : Std.Usize} {H :
-  Std.Usize} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS : Std.Usize}
-  {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize} {USERQ :
-  Std.Usize} {DEFER : Std.Usize} (fictionet_coreendpointsIpInst :
-  fictionet_core.endpoints.Ip P) (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
-  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
-  B) (WorldInst : host.World W B)
-  (self : host.Tcp P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
-  DEFER) (how : host.Hand) (out : Option (host.IpOutput B)) :
-  Result ((host.Tcp P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
-    DEFER) × (Option (host.IpOutput B)))
-  := do
-  let b := core.option.Option.is_some self.report
-  if b
-  then
-    host.Tcp.hand_report fictionet_coreendpointsIpInst
-      coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      corecloneCloneInst WorldInst self how out
-  else ok (self, out)
-
-/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, B, W, N, M, H, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::hand_rows]: loop 0:
-    Source: 'engines/tcp/src/host/mod.rs' -/
-@[rust_loop]
-def host.Tcp.hand_rows_loop
-  {P : Type _} {B : Type _} {W : Type _} {N : Std.Usize} {M : Std.Usize} {H :
-  Std.Usize} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS : Std.Usize}
-  {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize} {USERQ :
-  Std.Usize} {DEFER : Std.Usize} (fictionet_coreendpointsIpInst :
-  fictionet_core.endpoints.Ip P) (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
-  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
-  B) (WorldInst : host.World W B)
-  (self : host.Tcp P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
-  DEFER) (how : host.Hand) (out : Option (host.IpOutput B)) (left : Std.Usize)
-  :
-  Result ((host.Tcp P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
-    DEFER) × (Option (host.IpOutput B)))
-  := do
-  if left > 0#usize
-  then
-    let left1 ← left - 1#usize
-    let (o, q) ← fictionet_core.queue.Queue.pop self.sending
-    match o with
-    | none => ok ({ self with sending := q }, out)
-    | some «at» =>
-      let o1 ←
-        host.Tcp.pair_at fictionet_coreendpointsIpInst
-          coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-          corecloneCloneInst WorldInst { self with sending := q } «at»
-      match o1 with
-      | none =>
-        host.Tcp.hand_rows_loop fictionet_coreendpointsIpInst
-          coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-          corecloneCloneInst WorldInst { self with sending := q } how out left1
-      | some pair =>
-        let (diffserv, receiver_limit) ←
-          host.Tcp.leaving fictionet_coreendpointsIpInst
-            coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-            corecloneCloneInst WorldInst { self with sending := q } «at»
-        let (b, self1, out1) ←
-          host.Tcp.hand_request fictionet_coreendpointsIpInst
-            coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-            corecloneCloneInst WorldInst { self with sending := q } «at» how
-            pair diffserv receiver_limit out
-        if b
-        then
-          let self2 ←
-            host.Tcp.after fictionet_coreendpointsIpInst
-              coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-              corecloneCloneInst WorldInst self1 «at»
-          ok ({ self2 with report_turn := true }, out1)
-        else
-          host.Tcp.hand_rows_loop fictionet_coreendpointsIpInst
-            coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-            corecloneCloneInst WorldInst self1 how out1 left1
-  else
-    host.Tcp.hand_last_report fictionet_coreendpointsIpInst
-      coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      corecloneCloneInst WorldInst self how out
-partial_fixpoint
-
-/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, B, W, N, M, H, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::hand_rows]:
-    Source: 'engines/tcp/src/host/mod.rs' -/
-def host.Tcp.hand_rows
-  {P : Type _} {B : Type _} {W : Type _} {N : Std.Usize} {M : Std.Usize} {H :
-  Std.Usize} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS : Std.Usize}
-  {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize} {USERQ :
-  Std.Usize} {DEFER : Std.Usize} (fictionet_coreendpointsIpInst :
-  fictionet_core.endpoints.Ip P) (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
-  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
-  B) (WorldInst : host.World W B)
-  (self : host.Tcp P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
-  DEFER) (how : host.Hand) (out : Option (host.IpOutput B)) :
-  Result ((host.Tcp P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
-    DEFER) × (Option (host.IpOutput B)))
-  := do
-  let left ← fictionet_core.queue.Queue.impl.len self.sending
-  host.Tcp.hand_rows_loop fictionet_coreendpointsIpInst
-    coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-    corecloneCloneInst WorldInst self how out left
-
-/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, B, W, N, M, H, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::hand]:
-    Source: 'engines/tcp/src/host/mod.rs' -/
-def host.Tcp.hand
-  {P : Type _} {B : Type _} {W : Type _} {N : Std.Usize} {M : Std.Usize} {H :
-  Std.Usize} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS : Std.Usize}
-  {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize} {USERQ :
-  Std.Usize} {DEFER : Std.Usize} (fictionet_coreendpointsIpInst :
-  fictionet_core.endpoints.Ip P) (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
-  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
-  B) (WorldInst : host.World W B)
-  (self : host.Tcp P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
-  DEFER) (how : host.Hand) (out : Option (host.IpOutput B)) :
-  Result ((host.Tcp P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
-    DEFER) × (Option (host.IpOutput B)))
-  := do
-  let (o, o1) := core.option.Option.take self.pending
-  match o with
-  | none =>
-    let b ← fictionet_core.queue.Queue.is_empty self.sending
-    let b1 := core.option.Option.is_some self.report
-    if (self.report_turn || b) && b1
-    then
-      host.Tcp.hand_report fictionet_coreendpointsIpInst
-        coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-        corecloneCloneInst WorldInst { self with pending := o1 } how out
-    else
-      host.Tcp.hand_rows fictionet_coreendpointsIpInst
-        coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-        corecloneCloneInst WorldInst { self with pending := o1 } how out
-  | some a =>
-    match how with
-    | host.Hand.Move =>
-      ok ({ self with pending := o1 }, some (host.IpOutput.Advise a))
-    | host.Hand.Drop => ok ({ self with pending := o1 }, out)
 
 end fictionet_engine_tcp

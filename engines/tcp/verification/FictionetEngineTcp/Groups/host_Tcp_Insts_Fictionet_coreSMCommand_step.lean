@@ -5,13 +5,17 @@ public import FictionetCore.Groups.SM
 public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.Time
 public import FictionetCore.Groups.endpoints_Ip
-public import FictionetEngineTcp.Groups.host_World
-public import FictionetEngineTcp.Groups.types_Command
-public import FictionetEngineTcp.Groups.receive_Window
+public import FictionetCore.Groups.pool_Pool
+public import FictionetEngineTcp.Groups.host_index_Bucket
+public import FictionetEngineTcp.Groups.host_rows_Links
+public import FictionetEngineTcp.Groups.types_Error
+public import FictionetEngineTcp.Groups.host_Command
+public import FictionetEngineTcp.Groups.host_rows_Line
 public import FictionetEngineTcp.Groups.host_Tcp_advance
-public import FictionetEngineTcp.Groups.host_Tcp_service_loop
-public import FictionetEngineTcp.Groups.host_Tcp_called
-public import FictionetEngineTcp.Groups.host_Tcp_max_sizes
+public import FictionetEngineTcp.Groups.host_timers_LEVELS
+public import FictionetEngineTcp.Groups.host_Tcp_waits
+public import FictionetEngineTcp.Groups.host_Tcp_live
+public import FictionetEngineTcp.Groups.host_timers_Wheel_earliest
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -28,74 +32,162 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::host::{impl fictionet_core::SM<fictionet_engine_tcp::host::Command<B>> for fictionet_engine_tcp::host::Tcp<P, B, W, N, M, H, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::step]:
+/-- [fictionet_engine_tcp::host::{impl fictionet_core::SM<fictionet_engine_tcp::host::Command<H, B>> for fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, Clause3_Settings>}::step]:
     Source: 'engines/tcp/src/host/mod.rs'
     Visibility: public -/
 def host.Tcp.Insts.Fictionet_coreSMCommand.step
-  {P : Type _} {B : Type _} {W : Type _} {I : Type _} {N : Std.Usize} {M :
-  Std.Usize} {H : Std.Usize} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS
-  : Std.Usize} {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize}
-  {USERQ : Std.Usize} {DEFER : Std.Usize} (fictionet_coreendpointsIpInst :
-  fictionet_core.endpoints.Ip P) (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
-  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
-  B) (WorldInst : host.World W B) (fictionet_coreSourceICommandInst :
-  fictionet_core.Source I (host.Command B))
-  (self : host.Tcp P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
-  DEFER) (now : fictionet_core.Time) (inputs : I) :
-  Result ((Option fictionet_core.Time) × (host.Tcp P B W N M H SLOTS SENT
-    SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) × I)
-  := do
-  let (now1, self1) ←
-    host.Tcp.advance fictionet_coreendpointsIpInst coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst WorldInst self now
-  let (b, self2) ←
-    host.Tcp.service fictionet_coreendpointsIpInst coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst WorldInst self1 now1
-  let (b1, self3) ←
-    host.Tcp.retry fictionet_coreendpointsIpInst coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst WorldInst self2 now1
-  let b2 := core.option.Option.is_some self3.answer
-  let b3 := core.option.Option.is_some self3.pending
-  let b4 := core.option.Option.is_some self3.unbinding
-  if (b2 || b3) || b4
-  then
-    if b || b1
-    then ok (some now1, self3, inputs)
-    else ok (self3.earliest, self3, inputs)
-  else
-    let (o, inputs1) ← fictionet_coreSourceICommandInst.next inputs
-    match o with
-    | none =>
-      if b || b1
-      then ok (some now1, self3, inputs1)
-      else ok (self3.earliest, self3, inputs1)
-    | some command =>
-      let self4 ←
-        host.Tcp.command fictionet_coreendpointsIpInst
-          coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-          corecloneCloneInst WorldInst self3 now1 command
-      ok (some now1, self4, inputs1)
-
-/-- Trait implementation: [fictionet_engine_tcp::host::{impl fictionet_core::SM<fictionet_engine_tcp::host::Command<B>> for fictionet_engine_tcp::host::Tcp<P, B, W, N, M, H, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}]
-    Source: 'engines/tcp/src/host/mod.rs' -/
-@[reducible]
-def host.Tcp.Insts.Fictionet_coreSMCommand {P : Type _} {B : Type _} {W :
-  Type _} (N : Std.Usize) (M : Std.Usize) (H : Std.Usize) (SLOTS : Std.Usize)
-  (SENT : Std.Usize) (SACK_WORDS : Std.Usize) (RECV : Std.Usize) (RECV_WORDS :
-  Std.Usize) (IPQ : Std.Usize) (USERQ : Std.Usize) (DEFER : Std.Usize)
-  (fictionet_coreendpointsIpInst : fictionet_core.endpoints.Ip P)
+  {P : Type _} {R : Type _} {X : Type _} {H : Type _} {C : Type _} {B : Type _}
+  {I : Type _} {Clause3_Settings : Type _} (fictionet_coreendpointsIpInst :
+  fictionet_core.endpoints.Ip P) (fictionet_corepoolPoolRRowHInst :
+  fictionet_core.pool.Pool R (host.rows.Row C H) H) (coremarkerCopyInst :
+  core.marker.Copy H) (ConnectionInst : host.Connection C B Clause3_Settings)
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
   (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (WorldInst : host.World W B) :
-  fictionet_core.SM (host.Tcp P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS
-  IPQ USERQ DEFER) (host.Command B) := {
+  (corecloneCloneInst : core.clone.Clone B) (coreconvertAsRefXSliceBucketInst :
+  core.convert.AsRef X (Slice (host.index.Bucket H)))
+  (coreconvertAsMutXSliceBucketInst : core.convert.AsMut X (Slice
+  (host.index.Bucket H))) (fictionet_coreSourceICommandInst :
+  fictionet_core.Source I (host.Command H B))
+  (self : host.Tcp P R X H C B Clause3_Settings) (now : fictionet_core.Time)
+  (inputs : I) :
+  Result ((Option fictionet_core.Time) × (host.Tcp P R X H C B
+    Clause3_Settings) × I)
+  := do
+  let (now1, self1) ←
+    host.Tcp.advance fictionet_coreendpointsIpInst
+      fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
+      coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+      corecloneCloneInst coreconvertAsRefXSliceBucketInst
+      coreconvertAsMutXSliceBucketInst self now
+  let (serviced, self2) ←
+    host.Tcp.service fictionet_coreendpointsIpInst
+      fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
+      coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+      corecloneCloneInst coreconvertAsRefXSliceBucketInst
+      coreconvertAsMutXSliceBucketInst self1 now1
+  let b := core.option.Option.is_some self2.parked
+  let b1 := core.option.Option.is_none self2.answer
+  let (self3, serviced1) ←
+    if b && b1
+    then
+      do
+      let (b2, self4) ←
+        host.Tcp.retry fictionet_coreendpointsIpInst
+          fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
+          coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+          corecloneCloneInst coreconvertAsRefXSliceBucketInst
+          coreconvertAsMutXSliceBucketInst self2 now1
+      ok (self4, serviced || b2)
+    else ok (self2, serviced)
+  let b2 := core.option.Option.is_some self3.answer
+  let b3 := core.option.Option.is_some self3.pending
+  let b4 := core.option.Option.is_some self3.parked
+  if (b2 || b3) || b4
+  then
+    if serviced1
+    then ok (some now1, self3, inputs)
+    else
+      let o ←
+        host.Tcp.next_wake fictionet_coreendpointsIpInst
+          fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
+          coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+          corecloneCloneInst coreconvertAsRefXSliceBucketInst
+          coreconvertAsMutXSliceBucketInst self3
+      ok (o, self3, inputs)
+  else
+    let o ← fictionet_coreSourceICommandInst.front inputs
+    match o with
+    | none =>
+      let (o1, inputs1) ← fictionet_coreSourceICommandInst.next inputs
+      match o1 with
+      | none =>
+        if serviced1
+        then ok (some now1, self3, inputs1)
+        else
+          let o2 ←
+            host.Tcp.next_wake fictionet_coreendpointsIpInst
+              fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
+              coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+              corecloneCloneInst coreconvertAsRefXSliceBucketInst
+              coreconvertAsMutXSliceBucketInst self3
+          ok (o2, self3, inputs1)
+      | some command =>
+        let self4 ←
+          host.Tcp.command fictionet_coreendpointsIpInst
+            fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
+            coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+            corecloneCloneInst coreconvertAsRefXSliceBucketInst
+            coreconvertAsMutXSliceBucketInst self3 now1 command
+        ok (some now1, self4, inputs1)
+    | some command =>
+      let b5 ←
+        host.Tcp.command_waits fictionet_coreendpointsIpInst
+          fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
+          coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+          corecloneCloneInst coreconvertAsRefXSliceBucketInst
+          coreconvertAsMutXSliceBucketInst self3 command
+      if b5
+      then
+        if serviced1
+        then ok (some now1, self3, inputs)
+        else
+          let o1 ←
+            host.Tcp.next_wake fictionet_coreendpointsIpInst
+              fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
+              coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+              corecloneCloneInst coreconvertAsRefXSliceBucketInst
+              coreconvertAsMutXSliceBucketInst self3
+          ok (o1, self3, inputs)
+      else
+        let (o1, inputs1) ← fictionet_coreSourceICommandInst.next inputs
+        match o1 with
+        | none =>
+          if serviced1
+          then ok (some now1, self3, inputs1)
+          else
+            let o2 ←
+              host.Tcp.next_wake fictionet_coreendpointsIpInst
+                fictionet_corepoolPoolRRowHInst coremarkerCopyInst
+                ConnectionInst coreconvertAsRefBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                coreconvertAsRefXSliceBucketInst
+                coreconvertAsMutXSliceBucketInst self3
+            ok (o2, self3, inputs1)
+        | some command1 =>
+          let self4 ←
+            host.Tcp.command fictionet_coreendpointsIpInst
+              fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
+              coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+              corecloneCloneInst coreconvertAsRefXSliceBucketInst
+              coreconvertAsMutXSliceBucketInst self3 now1 command1
+          ok (some now1, self4, inputs1)
+
+/-- Trait implementation: [fictionet_engine_tcp::host::{impl fictionet_core::SM<fictionet_engine_tcp::host::Command<H, B>> for fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, Clause3_Settings>}]
+    Source: 'engines/tcp/src/host/mod.rs' -/
+@[reducible]
+def host.Tcp.Insts.Fictionet_coreSMCommand {P : Type _} {R : Type _} {X :
+  Type _} {H : Type _} {C : Type _} {B : Type _} {Clause3_Settings : Type _}
+  (fictionet_coreendpointsIpInst : fictionet_core.endpoints.Ip P)
+  (fictionet_corepoolPoolRRowHInst : fictionet_core.pool.Pool R (host.rows.Row
+  C H) H) (coremarkerCopyInst : core.marker.Copy H) (ConnectionInst :
+  host.Connection C B Clause3_Settings) (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
+  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (coreconvertAsRefXSliceBucketInst : core.convert.AsRef X (Slice
+  (host.index.Bucket H))) (coreconvertAsMutXSliceBucketInst :
+  core.convert.AsMut X (Slice (host.index.Bucket H))) : fictionet_core.SM
+  (host.Tcp P R X H C B Clause3_Settings) (host.Command H B) := {
   step := fun {I : Type} (fictionet_coreSourcePCommandInst :
-    fictionet_core.Source I (host.Command B)) =>
+    fictionet_core.Source I (host.Command H B)) =>
     host.Tcp.Insts.Fictionet_coreSMCommand.step fictionet_coreendpointsIpInst
+    fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
     coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-    corecloneCloneInst WorldInst fictionet_coreSourcePCommandInst
+    corecloneCloneInst coreconvertAsRefXSliceBucketInst
+    coreconvertAsMutXSliceBucketInst fictionet_coreSourcePCommandInst
 }
 
 end fictionet_engine_tcp

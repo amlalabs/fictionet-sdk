@@ -338,6 +338,12 @@ public import FictionetCore.Groups.piece_Piece_Insts_CoreConvertAsMutSliceU8_as_
 public import FictionetCore.Groups.piece_Piece_Insts_Fictionet_coreSourceU8_ready
 public import FictionetCore.Groups.piece_Piece_Insts_Fictionet_coreSourceU8_next
 public import FictionetCore.Groups.piece_take
+public import FictionetCore.Groups.pool_Pool
+public import FictionetCore.Groups.pool_Id
+public import FictionetCore.Groups.pool_END
+public import FictionetCore.Groups.pool_State
+public import FictionetCore.Groups.pool_FreeList
+public import FictionetCore.Groups.pool_Packet
 public import FictionetCore.Groups.queue_Queue_Insts_CoreDefaultDefault_default
 public import FictionetCore.Groups.queue_Queue_get
 public import FictionetCore.Groups.queue_Queue_back
