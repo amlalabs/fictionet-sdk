@@ -77,13 +77,15 @@ def replacements (before : Engine) (t : Tcb) : Engine → List Effect → Nat
     replaces before t out effect + replacements before t (enqueueEffect before t out effect) rest
 
 /-- How many effects of `result` replace a queued bare ACK as `enqueue`
-queues them: `replacements` from the engine `enqueue` folds from. -/
+queues them: `replacements` from the engine `enqueue` folds from, with
+`enqueue`'s TCB (its lets, word for word). -/
 def enqueueReplaced (before : Engine) (result : Tcb × List Effect) : Nat :=
   let saved := if before.tcb.state = .timeWait ∧ result.1.state = .synReceived then
     some before.tcb else before.previousTimeWait
   let result := if before.tcb.state = .synReceived ∧ result.1.state = .listen then
     match saved with
-    | some old => (enterTimeWait { old with now := result.1.now }, result.2)
+    | some old =>
+      (enterTimeWait { old with now := result.1.now, deferredSegments := [] }, result.2)
     | none => result
     else result
   let saved := if result.1.state = .synReceived then saved else none
