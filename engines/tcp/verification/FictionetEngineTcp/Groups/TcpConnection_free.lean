@@ -38,19 +38,20 @@ def TcpConnection.free
   := do
   let i ←
     fictionet_core.queue.Ring.impl.len
-      memoryMemoryInst.coreconvertAsRefSelf_IpSliceOptionToIpInst
-      memoryMemoryInst.coreconvertAsMutSelf_IpSliceOptionToIpInst self.ip
+      memoryMemoryInst.coreconvertAsRefSelf_IpSliceOptionRequestIncomingAddressArrivalSegmentRouteSegmentInst
+      memoryMemoryInst.coreconvertAsMutSelf_IpSliceOptionRequestIncomingAddressArrivalSegmentRouteSegmentInst
+      self.ip
   let i1 ← i + self.deferred_len
   let i2 ←
     fictionet_core.queue.Ring.impl.len
-      memoryMemoryInst.coreconvertAsRefSelf_UserSliceOptionToUserInst
-      memoryMemoryInst.coreconvertAsMutSelf_UserSliceOptionToUserInst 
+      memoryMemoryInst.coreconvertAsRefSelf_UserSliceOptionEventTupleSocketPairSelf_BufferStatusReportCallErrorInst
+      memoryMemoryInst.coreconvertAsMutSelf_UserSliceOptionEventTupleSocketPairSelf_BufferStatusReportCallErrorInst
       self.user
   let i3 ← i2 + user
   let i4 ←
     fictionet_core.queue.Ring.capacity
-      memoryMemoryInst.coreconvertAsRefSelf_UserSliceOptionToUserInst
-      memoryMemoryInst.coreconvertAsMutSelf_UserSliceOptionToUserInst 
+      memoryMemoryInst.coreconvertAsRefSelf_UserSliceOptionEventTupleSocketPairSelf_BufferStatusReportCallErrorInst
+      memoryMemoryInst.coreconvertAsMutSelf_UserSliceOptionEventTupleSocketPairSelf_BufferStatusReportCallErrorInst
       self.user
   ok ((i1 <= limit) && (i3 <= i4))
 

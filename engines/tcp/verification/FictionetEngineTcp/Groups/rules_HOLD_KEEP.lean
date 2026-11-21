@@ -6,18 +6,24 @@ public import FictionetCore.Groups.queue_Ring
 public import FictionetCore.Groups.rtt_Tcp
 public import FictionetCore.Groups.rtt_TcpConfig
 public import FictionetCore.Groups.timers_TimerTable
+public import FictionetInterfaceDatagrams.Groups.Arrival
+public import FictionetInterfaceDatagrams.Groups.Incoming
+public import FictionetInterfaceDatagrams.Groups.Request
+public import FictionetInterfaceStreams.Groups.Event
 public import FictionetProtoTcp.Groups.tcp_flags_ACK
 public import FictionetProtoTcp.Groups.tcp_flags_RST
 public import FictionetEngineTcp.Groups.types_Route
 public import FictionetEngineTcp.Groups.types_SackBlock
+public import FictionetEngineTcp.Groups.types_State
+public import FictionetEngineTcp.Groups.types_Socket
+public import FictionetEngineTcp.Groups.types_CallError
+public import FictionetEngineTcp.Groups.types_IcmpError
+public import FictionetEngineTcp.Groups.rules_Raw
 public import FictionetEngineTcp.Groups.control_ACK_DUE
 public import FictionetEngineTcp.Groups.control_Congestion
 public import FictionetEngineTcp.Groups.control_Timed
 public import FictionetEngineTcp.Groups.control_Choice
-public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.types_Threshold
-public import FictionetEngineTcp.Groups.types_Report
-public import FictionetEngineTcp.Groups.rules_Raw
 public import FictionetEngineTcp.Groups.send_Scoreboard
 public import FictionetEngineTcp.Groups.send_SentRing
 public import FictionetEngineTcp.Groups.send_SendBuffer
@@ -113,31 +119,37 @@ def rules.TcpConnection.hold_acks_loop
   (a : Array (Std.U64 × Std.U64) 4#usize) (i25 : Std.Usize) (i26 : Std.U64)
   (i27 : Std.U64) (o13 : Option Std.U64) (o14 : Option types.Route)
   (b13 : Bool) (b14 : Bool) (b15 : Bool) (b16 : Bool) (b17 : Bool)
-  (o15 : Option fictionet_core.net.header.Address) (b18 : Bool) (b19 : Bool)
-  (b20 : Bool) (b21 : Bool) (b22 : Bool) (b23 : Bool) (b24 : Bool) (b25 : Bool)
-  (i28 : Std.U8) (i29 : Std.U8) (i30 : Std.U8) (i31 : Std.U64) (i32 : Std.U64)
-  (o16 : Option types.Threshold) (o17 : Option types.Threshold) (i33 : Std.U64)
-  (i34 : Std.U64) (i35 : Std.U64) (i36 : Std.U64) (i37 : Std.U64)
-  (i38 : Std.U64) (p : (Std.U64 × Std.U64)) (p1 : (Std.U64 × Std.U64))
-  (i39 : Std.U64) (i40 : Std.U64) (i41 : Std.U64) (i42 : Std.U32)
-  (i43 : Std.U32) (i44 : Std.U64) (i45 : Std.U64) (i46 : Std.U64)
-  (i47 : Std.U64) (sr : send.SentRing Clause0_Sent)
+  (o15 : Option fictionet_core.net.header.Address)
+  (o16 : Option fictionet_core.net.header.Address) (i28 : Std.U16)
+  (i29 : Std.U16) (b18 : Bool) (b19 : Bool) (b20 : Bool) (b21 : Bool)
+  (b22 : Bool) (b23 : Bool) (b24 : Bool) (b25 : Bool) (i30 : Std.U8)
+  (i31 : Std.U8) (i32 : Std.U8) (i33 : Std.U64) (i34 : Std.U64)
+  (o17 : Option types.Threshold) (o18 : Option types.Threshold) (i35 : Std.U64)
+  (i36 : Std.U64) (i37 : Std.U64) (i38 : Std.U64) (i39 : Std.U64)
+  (i40 : Std.U64) (p : (Std.U64 × Std.U64)) (p1 : (Std.U64 × Std.U64))
+  (i41 : Std.U64) (i42 : Std.U64) (i43 : Std.U64) (i44 : Std.U32)
+  (i45 : Std.U32) (i46 : Std.U64) (i47 : Std.U64) (i48 : Std.U64)
+  (i49 : Std.U64) (sr : send.SentRing Clause0_Sent)
   (sb : send.SendBuffer Clause0_Buffer)
   (w : receive.Window Clause0_Buffer Clause0_Bitmap)
   (s1 : send.Scoreboard Clause0_Bitmap)
-  (r : fictionet_core.queue.Ring (types.ToIp Clause0_Packet) Clause0_Ip)
-  (r1 : fictionet_core.queue.Ring (types.ToUser Clause0_Buffer) Clause0_User)
-  (a1 : Array (Option (rules.Effect Clause0_Packet)) 25#usize)
-  (i48 : Std.Usize) (t1 : Clause0_Deferred) (i49 : Std.Usize) (i50 : Std.Usize)
-  (o18 : Option (types.Segment Clause0_Packet)) (h : Hold)
-  (o19 : Option control.Saved) (o20 : Option Std.U64) (t2 : Clause0_Packets)
-  (c1 : control.Choice) (i51 : Std.Usize) (i52 : Std.Usize) (b26 : Bool)
-  (o21 : Option Std.U64) (b27 : Bool) (b28 : Bool) (bare : Bool)
-  (kept : Std.Usize) (i53 : Std.Usize) :
+  (r : fictionet_core.queue.Ring (fictionet_interface_datagrams.Request
+  (fictionet_interface_datagrams.Incoming fictionet_core.net.header.Address
+  (fictionet_interface_datagrams.Arrival (types.Segment Clause0_Packet)
+  types.Route)) (types.Segment Clause0_Packet)) Clause0_Ip)
+  (r1 : fictionet_core.queue.Ring (fictionet_interface_streams.Event Unit
+  types.SocketPair Clause0_Buffer types.Status types.Report types.CallError)
+  Clause0_User) (a1 : Array (Option (rules.Effect Clause0_Packet)) 25#usize)
+  (i50 : Std.Usize) (t1 : Clause0_Deferred) (i51 : Std.Usize) (i52 : Std.Usize)
+  (o19 : Option (types.Segment Clause0_Packet)) (h : Hold)
+  (o20 : Option control.Saved) (o21 : Option Std.U64) (t2 : Clause0_Packets)
+  (c1 : control.Choice) (i53 : Std.Usize) (i54 : Std.Usize) (b26 : Bool)
+  (o22 : Option Std.U64) (b27 : Bool) (b28 : Bool) (bare : Bool)
+  (kept : Std.Usize) (i55 : Std.Usize) :
   Result ((Array (Option (rules.Effect Clause0_Packet)) 25#usize) ×
     Clause0_Deferred × Std.Usize × Bool × Std.Usize)
   := do
-  if i53 < i48
+  if i55 < i50
   then
     let «class» ←
       rules.TcpConnection.held_class memoryMemoryInst
@@ -213,6 +225,9 @@ def rules.TcpConnection.hold_acks_loop
               report_delivery := b16,
               route_from_user := b17,
               local_address := o15,
+              remote_address := o16,
+              local_port := i28,
+              remote_port := i29,
               source_wait := b18,
               byte_counting := b19,
               ipv6 := b20,
@@ -221,31 +236,31 @@ def rules.TcpConnection.hold_acks_loop
               ecn_enabled := b23,
               sack_enabled := b24,
               ack_mitigation := b25,
-              diffserv := i28,
-              ttl := i29,
-              offered_scale := i30,
-              override_timeout := i31,
-              r1 := i32,
-              r2 := o16,
-              r2_syn := o17,
-              challenge_limit := i33,
-              challenge_interval := i34,
-              send_capacity := i35,
-              receive_capacity := i36,
-              local_mss := i37,
-              mms_r := i38,
+              diffserv := i30,
+              ttl := i31,
+              offered_scale := i32,
+              override_timeout := i33,
+              r1 := i34,
+              r2 := o17,
+              r2_syn := o18,
+              challenge_limit := i35,
+              challenge_interval := i36,
+              send_capacity := i37,
+              receive_capacity := i38,
+              local_mss := i39,
+              mms_r := i40,
               send_fraction := p,
               receive_fraction := p1,
-              timer_slack := i39,
-              initial_rto := i40,
-              path_mtu := i41,
-              ts_offset := i42,
-              iss_offset := i43,
-              keep_idle := i44,
-              keep_interval := i45,
-              keep_limit := i46
+              timer_slack := i41,
+              initial_rto := i42,
+              path_mtu := i43,
+              ts_offset := i44,
+              iss_offset := i45,
+              keep_idle := i46,
+              keep_interval := i47,
+              keep_limit := i48
             },
-          unsent := i47,
+          unsent := i49,
           sent := sr,
           send_buffer := sb,
           window := w,
@@ -253,83 +268,83 @@ def rules.TcpConnection.hold_acks_loop
           ip := r,
           user := r1,
           fx := a1,
-          fx_len := i48,
+          fx_len := i50,
           deferred := t1,
-          deferred_len := i49,
-          releasing := i50,
-          retained_syn := o18,
+          deferred_len := i51,
+          releasing := i52,
+          retained_syn := o19,
           holding := h,
-          previous_time_wait := o19,
-          pinned := o20,
+          previous_time_wait := o20,
+          pinned := o21,
           packets := t2,
           choice := c1,
-          ip_work_limit := i51,
-          ip_room_limit := i52,
+          ip_work_limit := i53,
+          ip_room_limit := i54,
           owed := b26,
-          tick_at := o21,
+          tick_at := o22,
           logged := b27,
           told := b28
-        } i53
-    let (o22, index_mut_back) ← Array.index_mut_usize a1 i53
-    let (item, o23) := core.option.Option.take o22
+        } i55
+    let (o23, index_mut_back) ← Array.index_mut_usize a1 i55
+    let (item, o24) := core.option.Option.take o23
     massert ((¬ («class» = rules.HOLD_KEEP)) || (kept < 25#usize))
-    let (a2, t3, i54, bare1, kept1) ←
+    let (a2, t3, i56, bare1, kept1) ←
       if «class» = rules.HOLD_KEEP
       then
         do
-        let a3 := index_mut_back o23
-        let (o24, index_mut_back1) ← Array.index_mut_usize a3 kept
-        let a4 := index_mut_back1 o24
+        let a3 := index_mut_back o24
+        let (o25, index_mut_back1) ← Array.index_mut_usize a3 kept
+        let a4 := index_mut_back1 o25
         let a5 ← Array.update a4 kept item
         let kept2 ← kept + 1#usize
-        ok (a5, t1, i49, bare, kept2)
+        ok (a5, t1, i51, bare, kept2)
       else
         do
-        let (t4, i55, b29, o24) ←
+        let (t4, i57, b29, o25) ←
           if «class» = rules.HOLD_BARE
-          then ok (t1, i49, true, o23)
+          then ok (t1, i51, true, o24)
           else
             do
             let s2 ←
               memoryMemoryInst.coreconvertAsRefSelf_DeferredSliceOptionRawInst.as_ref
                 t1
-            let i56 := Slice.len s2
-            let (t5, i57, o25) ←
-              if i49 < i56
+            let i58 := Slice.len s2
+            let (t5, i59, o26) ←
+              if i51 < i58
               then
                 match item with
-                | none => ok (t1, i49, o23)
+                | none => ok (t1, i51, o24)
                 | some e =>
                   do
-                  let (t6, i58) ←
+                  let (t6, i60) ←
                     match e with
                     | rules.Effect.Segment s3 =>
                       do
                       let (s4, as_mut_back) ←
                         memoryMemoryInst.coreconvertAsMutSelf_DeferredSliceOptionRawInst.as_mut
                           t1
-                      let (o26, index_mut_back1) ←
-                        Slice.index_mut_usize s4 i49
-                      let s5 := index_mut_back1 o26
-                      let s6 ← Slice.update s5 i49 (some s3)
-                      let i59 ← i49 + 1#usize
+                      let (o27, index_mut_back1) ←
+                        Slice.index_mut_usize s4 i51
+                      let s5 := index_mut_back1 o27
+                      let s6 ← Slice.update s5 i51 (some s3)
+                      let i61 ← i51 + 1#usize
                       let t7 := as_mut_back s6
-                      ok (t7, i59)
-                    | rules.Effect.NegativeAdvice => ok (t1, i49)
-                  ok (t6, i58, o23)
-              else ok (t1, i49, o23)
-            ok (t5, i57, bare, o25)
-        let a3 := index_mut_back o24
-        ok (a3, t4, i55, b29, kept)
-    let i55 ← i53 + 1#usize
+                      ok (t7, i61)
+                    | rules.Effect.NegativeAdvice => ok (t1, i51)
+                  ok (t6, i60, o24)
+              else ok (t1, i51, o24)
+            ok (t5, i59, bare, o26)
+        let a3 := index_mut_back o25
+        ok (a3, t4, i57, b29, kept)
+    let i57 ← i55 + 1#usize
     rules.TcpConnection.hold_acks_loop memoryMemoryInst i i1 i2 i3 i4 i5 i6 i7
       i8 i9 c s b b1 b2 b3 b4 o b5 b6 b7 b8 b9 b10 i10 i11 i12 i13 i14 o1 o2 o3
       o4 o5 i15 i16 o6 tt i17 i18 i19 o7 i20 i21 t tc o8 o9 o10 i22 i23 b11 b12
-      i24 o11 o12 a i25 i26 i27 o13 o14 b13 b14 b15 b16 b17 o15 b18 b19 b20 b21
-      b22 b23 b24 b25 i28 i29 i30 i31 i32 o16 o17 i33 i34 i35 i36 i37 i38 p p1
-      i39 i40 i41 i42 i43 i44 i45 i46 i47 sr sb w s1 r r1 a2 i48 t3 i54 i50 o18
-      h o19 o20 t2 c1 i51 i52 b26 o21 b27 b28 bare1 kept1 i55
-  else ok (a1, t1, i49, bare, kept)
+      i24 o11 o12 a i25 i26 i27 o13 o14 b13 b14 b15 b16 b17 o15 o16 i28 i29 b18
+      b19 b20 b21 b22 b23 b24 b25 i30 i31 i32 i33 i34 o17 o18 i35 i36 i37 i38
+      i39 i40 p p1 i41 i42 i43 i44 i45 i46 i47 i48 i49 sr sb w s1 r r1 a2 i50
+      t3 i56 i52 o19 h o20 o21 t2 c1 i53 i54 b26 o22 b27 b28 bare1 kept1 i57
+  else ok (a1, t1, i51, bare, kept)
 partial_fixpoint
 
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::hold_acks]:
@@ -372,7 +387,8 @@ def rules.TcpConnection.hold_acks
         self.tcb.keep_probes self.tcb.last_received self.tcb.quiet_until
         self.tcb.source_route self.tcb.nagle self.tcb.keep_alive
         self.tcb.report_errors self.tcb.report_delivery
-        self.tcb.route_from_user self.tcb.local_address self.tcb.source_wait
+        self.tcb.route_from_user self.tcb.local_address self.tcb.remote_address
+        self.tcb.local_port self.tcb.remote_port self.tcb.source_wait
         self.tcb.byte_counting self.tcb.ipv6 self.tcb.scale_enabled
         self.tcb.timestamps_enabled self.tcb.ecn_enabled self.tcb.sack_enabled
         self.tcb.ack_mitigation self.tcb.diffserv self.tcb.ttl

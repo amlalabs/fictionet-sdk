@@ -4,9 +4,9 @@ public import Aeneas
 public import FictionetCore.Groups.rtt_Tcp
 public import FictionetCore.Groups.rtt_TcpConfig
 public import FictionetCore.Groups.timers_TimerTable
+public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.control_RECEIVE_BASE
 public import FictionetEngineTcp.Groups.control_Congestion
-public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.types_Threshold
 public import FictionetEngineTcp.Groups.types_Dscp
 @[expose] public section
@@ -118,6 +118,9 @@ def initial_tcb
       report_delivery := c.report_delivery,
       route_from_user := false,
       local_address := none,
+      remote_address := none,
+      local_port := 0#u16,
+      remote_port := 0#u16,
       source_wait := false,
       byte_counting := c.byte_counting,
       ipv6 := c.ipv6,

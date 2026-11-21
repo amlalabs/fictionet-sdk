@@ -788,7 +788,7 @@ fn rfc9293_fin_into_a_zero_window_waits_for_the_window() {
     // and is dropped. Linux takes it. Here the application reads nothing,
     // so the text fills the receive buffer and shuts the window; once it
     // reads, the peer's retransmitted FIN is taken.
-    use fictionet_engine_tcp::{Report, ToUser, flags};
+    use fictionet_engine_tcp::{Report, flags};
     let config = support::with_receive(fictionet_engine_tcp::Config { ..support::plain() }, 2000);
     let mut c = support::passive(
         config,
@@ -824,7 +824,7 @@ fn rfc9293_fin_into_a_zero_window_waits_for_the_window() {
         acks.iter().all(|a| a.ack == fin),
         "the FIN was taken into a zero window"
     );
-    assert!(!h.was_told(|n| matches!(n, ToUser::Report(Report::ConnectionClosing))));
+    assert!(!h.was_told(|n| matches!(support::report_of(n), Some(Report::ConnectionClosing))));
     h.hold(false);
     assert!(h.tcp.rcv_wnd() > 0);
     h.sent();
@@ -836,5 +836,5 @@ fn rfc9293_fin_into_a_zero_window_waits_for_the_window() {
         &[]
     )));
     support::acknowledges(&h.sent(), iss, fin.wrapping_add(1));
-    assert!(h.was_told(|n| matches!(n, ToUser::Report(Report::ConnectionClosing))));
+    assert!(h.was_told(|n| matches!(support::report_of(n), Some(Report::ConnectionClosing))));
 }

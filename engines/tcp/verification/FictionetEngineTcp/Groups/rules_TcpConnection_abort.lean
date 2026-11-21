@@ -2,30 +2,28 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.piece_Piece_normalize_bounds
+public import FictionetInterfaceStreams.Groups.Call
+public import FictionetInterfaceStreams.Groups.Command
 public import FictionetProtoTcp.Groups.tcp_flags_RST
-public import FictionetEngineTcp.Groups.types_Payload_empty
-public import FictionetEngineTcp.Groups.control_wire
 public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.types_CallError
-public import FictionetEngineTcp.Groups.types_Report
+public import FictionetEngineTcp.Groups.types_IcmpError
 public import FictionetEngineTcp.Groups.rules_Raw
+public import FictionetEngineTcp.Groups.types_Payload_empty
+public import FictionetEngineTcp.Groups.control_wire
 public import FictionetEngineTcp.Groups.Hold
-public import FictionetEngineTcp.Groups.types_Dscp_value
+public import FictionetEngineTcp.Groups.types_KeepAlive
 public import FictionetEngineTcp.Groups.rules_TcpConnection_tell
 public import FictionetEngineTcp.Groups.rules_TcpConnection_flush
 public import FictionetEngineTcp.Groups.rules_TcpConnection_emit
 public import FictionetEngineTcp.Groups.rules_message
-public import FictionetEngineTcp.Groups.types_UserCall
+public import FictionetEngineTcp.Groups.types_OpenOptions
 public import FictionetEngineTcp.Groups.rules_TcpConnection_refuse
-public import FictionetEngineTcp.Groups.send_copy_in
-public import FictionetEngineTcp.Groups.rules_TcpConnection_urgent_query
-public import FictionetEngineTcp.Groups.rules_TcpConnection_status
 public import FictionetEngineTcp.Groups.rules_TcpConnection_set_keep_alive
-public import FictionetEngineTcp.Groups.rules_TcpConnection_set_user_timeout
-public import FictionetEngineTcp.Groups.rules_TcpConnection_retries_below
-public import FictionetEngineTcp.Groups.rules_TcpConnection_passive_open
 public import FictionetEngineTcp.Groups.rules_TcpConnection_active_open
-public import FictionetEngineTcp.Groups.receive_Window_fits
+public import FictionetEngineTcp.Groups.rules_TcpConnection_close
+public import FictionetEngineTcp.Groups.send_copy_in
+public import FictionetEngineTcp.Groups.rules_TcpConnection_send_changes
 public import FictionetEngineTcp.Groups.receive_Window_skip
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -151,6 +149,44 @@ def rules.TcpConnection.abort
     rules.TcpConnection.report memoryMemoryInst self1
       types.Report.ClosedNormally
 
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::call]:
+    Source: 'engines/tcp/src/rules.rs' -/
+def rules.TcpConnection.call
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
+  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
+  Clause0_Deferred)
+  (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
+  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
+  (call : fictionet_interface_streams.Call Clause0_Packet types.SendParams) :
+  Result (Bool × (TcpConnection M Clause0_Packet Clause0_Packets
+    Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
+    Clause0_Deferred))
+  := do
+  match call with
+  | fictionet_interface_streams.Call.Send data params =>
+    let (refresh, self1) ←
+      rules.TcpConnection.send_changes memoryMemoryInst self params
+    let data1 ←
+      fictionet_core.byte_stream.octets.Octets.normalize_bounds
+        memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
+        data
+    let self2 ←
+      rules.TcpConnection.write memoryMemoryInst self1 data1 params.urgent
+        params.push
+    ok (refresh, self2)
+  | fictionet_interface_streams.Call.Receive count =>
+    let self1 ← rules.TcpConnection.consume memoryMemoryInst self count
+    ok (false, self1)
+  | fictionet_interface_streams.Call.Close =>
+    let self1 ← rules.TcpConnection.close memoryMemoryInst self
+    ok (false, self1)
+  | fictionet_interface_streams.Call.Abort =>
+    let self1 ← rules.TcpConnection.abort memoryMemoryInst self
+    ok (false, self1)
+
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::command_core]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.command_core
@@ -162,75 +198,21 @@ def rules.TcpConnection.command_core
   Clause0_Deferred)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
   Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
-  (command : types.UserCall Clause0_Packet Clause0_Buffer) :
+  (command : fictionet_interface_streams.Command Unit types.Endpoint
+  Clause0_Buffer Clause0_Packet types.SendParams) :
   Result (Bool × (TcpConnection M Clause0_Packet Clause0_Packets
     Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
     Clause0_Deferred))
   := do
   match command with
-  | types.UserCall.OpenActive local_address remote_broadcast route receive send
-    =>
-    let (b, self1) ←
-      rules.TcpConnection.take_buffers memoryMemoryInst self receive send
-    if b
-    then
-      rules.TcpConnection.active_open memoryMemoryInst self1 local_address
-        remote_broadcast route
-    else ok (false, self1)
-  | types.UserCall.OpenPassive local_address receive send =>
-    let (b, self1) ←
-      rules.TcpConnection.take_buffers memoryMemoryInst self receive send
-    if b
-    then rules.TcpConnection.passive_open memoryMemoryInst self1 local_address
-    else ok (false, self1)
-  | types.UserCall.Send data urgent push =>
-    let data1 ←
-      fictionet_core.byte_stream.octets.Octets.normalize_bounds
-        memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
-        data
-    let self1 ←
-      rules.TcpConnection.write memoryMemoryInst self data1 urgent push
-    ok (false, self1)
-  | types.UserCall.Receive count =>
-    let self1 ← rules.TcpConnection.consume memoryMemoryInst self count
-    ok (false, self1)
-  | types.UserCall.Close =>
-    let self1 ← rules.TcpConnection.close memoryMemoryInst self
-    ok (false, self1)
-  | types.UserCall.Abort =>
-    let self1 ← rules.TcpConnection.abort memoryMemoryInst self
-    ok (false, self1)
-  | types.UserCall.SetNagle on =>
-    ok (false, { self with tcb := { self.tcb with nagle := on } })
-  | types.UserCall.SetR2 r2 =>
-    ok (true, { self with tcb := { self.tcb with r2 } })
-  | types.UserCall.SetR2Syn r2 =>
-    rules.TcpConnection.set_r2_syn memoryMemoryInst self r2
-  | types.UserCall.SetUserTimeout duration =>
-    let self1 ←
-      rules.TcpConnection.set_user_timeout memoryMemoryInst self duration
-    ok (false, self1)
-  | types.UserCall.SetKeepAlive on idle =>
-    let self1 ←
-      rules.TcpConnection.set_keep_alive memoryMemoryInst self on idle
-    ok (false, self1)
-  | types.UserCall.SetReports on =>
-    ok (false,
-      {
-        self
-          with
-          tcb := { self.tcb with report_errors := on, report_delivery := on }
-      })
-  | types.UserCall.SetDiffserv value =>
-    let i ← types.Dscp.value value
-    ok (false, { self with tcb := { self.tcb with diffserv := i } })
-  | types.UserCall.SetTtl value =>
-    ok (false, { self with tcb := { self.tcb with ttl := value } })
-  | types.UserCall.Status =>
+  | fictionet_interface_streams.Command.Open endpoint receive send =>
+    rules.TcpConnection.open memoryMemoryInst self endpoint receive send
+  | fictionet_interface_streams.Command.Listen endpoint receive send =>
+    rules.TcpConnection.listen memoryMemoryInst self endpoint receive send
+  | fictionet_interface_streams.Command.Stream _ call =>
+    rules.TcpConnection.call memoryMemoryInst self call
+  | fictionet_interface_streams.Command.Status _ =>
     let self1 ← rules.TcpConnection.status memoryMemoryInst self
-    ok (false, self1)
-  | types.UserCall.UrgentQuery =>
-    let self1 ← rules.TcpConnection.urgent_query memoryMemoryInst self
     ok (false, self1)
 
 end fictionet_engine_tcp

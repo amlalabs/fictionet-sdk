@@ -6,6 +6,7 @@ public import FictionetCore.Groups.rtt_Tcp
 public import FictionetCore.Groups.rtt_TcpConfig
 public import FictionetCore.Groups.timers_TimerTable
 public import FictionetEngineTcp.Groups.types_Route
+public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.control_CYCLE
 public import FictionetEngineTcp.Groups.control_LIMIT
 public import FictionetEngineTcp.Groups.control_FAR
@@ -17,7 +18,7 @@ public import FictionetEngineTcp.Groups.control_lift_signed
 public import FictionetEngineTcp.Groups.control_Congestion
 public import FictionetEngineTcp.Groups.control_Timed
 public import FictionetEngineTcp.Groups.control_limited_transmit
-public import FictionetEngineTcp.Groups.types_State
+public import FictionetEngineTcp.Groups.control_holds_sequence
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -116,6 +117,9 @@ structure control.Tcb where
   report_delivery : Bool
   route_from_user : Bool
   local_address : Option fictionet_core.net.header.Address
+  remote_address : Option fictionet_core.net.header.Address
+  local_port : Std.U16
+  remote_port : Std.U16
   source_wait : Bool
   byte_counting : Bool
   ipv6 : Bool

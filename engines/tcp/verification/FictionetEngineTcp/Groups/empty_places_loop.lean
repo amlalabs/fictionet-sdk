@@ -6,10 +6,10 @@ public import FictionetCore.Groups.queue_Ring
 public import FictionetCore.Groups.queue_Ring_at
 public import FictionetCore.Groups.queue_Ring_pop
 public import FictionetCore.Groups.rtt_TcpConfig
+public import FictionetEngineTcp.Groups.rules_Raw
 public import FictionetEngineTcp.Groups.control_RECEIVE_BASE
 public import FictionetEngineTcp.Groups.host_Path
 public import FictionetEngineTcp.Groups.memory_Parts
-public import FictionetEngineTcp.Groups.rules_Raw
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.types_Dscp
 public import FictionetEngineTcp.Groups.host_OpenError
@@ -92,10 +92,11 @@ def TcpConnection.new
     memoryMemoryInst.coreconvertAsRefSelf_SentSliceSentInst.as_ref parts.sent
   let i2 := Slice.len s
   let s1 ←
-    memoryMemoryInst.coreconvertAsRefSelf_IpSliceOptionToIpInst.as_ref parts.ip
+    memoryMemoryInst.coreconvertAsRefSelf_IpSliceOptionRequestIncomingAddressArrivalSegmentRouteSegmentInst.as_ref
+      parts.ip
   let i3 := Slice.len s1
   let s2 ←
-    memoryMemoryInst.coreconvertAsRefSelf_UserSliceOptionToUserInst.as_ref
+    memoryMemoryInst.coreconvertAsRefSelf_UserSliceOptionEventTupleSocketPairSelf_BufferStatusReportCallErrorInst.as_ref
       parts.user
   let i4 := Slice.len s2
   let s3 ←
@@ -145,13 +146,13 @@ def TcpConnection.new
           memoryMemoryInst.coreconvertAsMutSelf_BitmapSliceU64Inst parts.board
       let r ←
         fictionet_core.queue.Ring.new
-          memoryMemoryInst.coreconvertAsRefSelf_IpSliceOptionToIpInst
-          memoryMemoryInst.coreconvertAsMutSelf_IpSliceOptionToIpInst 
+          memoryMemoryInst.coreconvertAsRefSelf_IpSliceOptionRequestIncomingAddressArrivalSegmentRouteSegmentInst
+          memoryMemoryInst.coreconvertAsMutSelf_IpSliceOptionRequestIncomingAddressArrivalSegmentRouteSegmentInst
           parts.ip
       let r1 ←
         fictionet_core.queue.Ring.new
-          memoryMemoryInst.coreconvertAsRefSelf_UserSliceOptionToUserInst
-          memoryMemoryInst.coreconvertAsMutSelf_UserSliceOptionToUserInst
+          memoryMemoryInst.coreconvertAsRefSelf_UserSliceOptionEventTupleSocketPairSelf_BufferStatusReportCallErrorInst
+          memoryMemoryInst.coreconvertAsMutSelf_UserSliceOptionEventTupleSocketPairSelf_BufferStatusReportCallErrorInst
           parts.user
       let a ←
         core.array.from_fn 25#usize

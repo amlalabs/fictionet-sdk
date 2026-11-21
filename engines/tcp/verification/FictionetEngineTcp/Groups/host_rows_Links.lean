@@ -2,16 +2,16 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.pool_Pool
-public import FictionetEngineTcp.Groups.host_rows_Socket
+public import FictionetEngineTcp.Groups.types_Mptcp
+public import FictionetEngineTcp.Groups.types_Socket
+public import FictionetEngineTcp.Groups.host_rows_Listening
 public import FictionetEngineTcp.Groups.host_index_Bucket
 public import FictionetEngineTcp.Groups.host_index_Chain
 public import FictionetEngineTcp.Groups.host_index_Index
 public import FictionetEngineTcp.Groups.host_rows_Key
-public import FictionetEngineTcp.Groups.host_rows_Socket_same
 public import FictionetEngineTcp.Groups.host_rows_same_address
 public import FictionetEngineTcp.Groups.host_index_Index_bucket
 public import FictionetEngineTcp.Groups.host_index_Index_head
-public import FictionetEngineTcp.Groups.types_Mptcp
 public import FictionetEngineTcp.Groups.host_rows_Cover
 public import FictionetEngineTcp.Groups.host_rows_Told
 @[expose] public section
@@ -79,7 +79,7 @@ structure host.rows.Row (C : Type _) (H : Type _) where
 def host.index.Index.find_pair_loop
   {H : Type _} {C : Type _} {P : Type _} (fictionet_corepoolPoolPRowHInst :
   fictionet_core.pool.Pool P (host.rows.Row C H) H) («at» : Option H)
-  (rows : P) (pair : host.rows.SocketPair) :
+  (rows : P) (pair : types.SocketPair) :
   Result (Option H)
   := do
   match «at» with
@@ -106,8 +106,7 @@ def host.index.Index.find_pair
   (Slice (host.index.Bucket H))) (coreconvertAsMutXSliceBucketInst :
   core.convert.AsMut X (Slice (host.index.Bucket H)))
   (fictionet_corepoolPoolPRowHInst : fictionet_core.pool.Pool P (host.rows.Row
-  C H) H) (self : host.index.Index H X) (rows : P)
-  (pair : host.rows.SocketPair) :
+  C H) H) (self : host.index.Index H X) (rows : P) (pair : types.SocketPair) :
   Result (Option H)
   := do
   let i ←

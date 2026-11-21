@@ -14,7 +14,7 @@
 
 mod support;
 
-use fictionet_engine_tcp::{Config, Options, Report, State, ToUser, UserCall, flags};
+use fictionet_engine_tcp::{Config, Options, Report, State, flags};
 use support::*;
 
 const ISS: u32 = 1000;
@@ -28,7 +28,7 @@ fn closed_ack_and_reset_before_open_and_after_close() {
         let mut h = Host::new(plain(), ISS);
         if closed_again {
             assert!(h.command(h.passive_open()));
-            assert!(h.command(UserCall::Close));
+            assert!(h.command(close()));
         }
         for bits in [flags::ACK, flags::SYN | flags::ACK, flags::FIN | flags::ACK] {
             assert!(h.arrive(segment(PEER, 8123, bits, 32, b"text")));
@@ -56,7 +56,7 @@ fn closed_reset_length_includes_text_syn_and_fin() {
             let mut h = Host::new(plain(), ISS);
             if closed_again {
                 assert!(h.command(h.passive_open()));
-                assert!(h.command(UserCall::Close));
+                assert!(h.command(close()));
             }
             assert!(h.arrive(segment(u32::MAX - 1, 0, bits, 32, b"abc")));
             let len = 3 + u32::from(bits & flags::SYN != 0) + u32::from(bits & flags::FIN != 0);
@@ -201,7 +201,7 @@ fn receiving(fin_wait: bool, zero_window: bool) -> Connected {
         assert_eq!(c.host.tcp.rcv_wnd(), 0);
     }
     if fin_wait {
-        assert!(c.host.command(UserCall::Close));
+        assert!(c.host.command(close()));
         assert!(
             c.host
                 .arrive(segment(c.peer_next, ISS + 2, flags::ACK, 65535, &[]))
@@ -362,11 +362,7 @@ fn window_update_uses_ack_order_when_sequence_is_equal() {
         PEER,
         Options::absent(),
     );
-    assert!(c.host.command(UserCall::Send {
-        data: octets(b"ab"),
-        urgent: false,
-        push: true,
-    }));
+    assert!(c.host.command(send(octets(b"ab"), false, true)));
     c.host.sent();
     for (ack, window, expected) in [
         (ISS + 2, 2000, 2000),
@@ -391,7 +387,7 @@ fn duplicate_fin_in_closing_and_last_ack() {
     for last_ack in [false, true] {
         let mut c = active(plain(), ISS, PEER, Options::absent());
         if !last_ack {
-            assert!(c.host.command(UserCall::Close));
+            assert!(c.host.command(close()));
         }
         assert!(c.host.arrive(segment(
             c.peer_next,
@@ -401,7 +397,7 @@ fn duplicate_fin_in_closing_and_last_ack() {
             &[]
         )));
         if last_ack {
-            assert!(c.host.command(UserCall::Close));
+            assert!(c.host.command(close()));
         }
         let state = if last_ack {
             State::LastAck
@@ -431,7 +427,7 @@ fn in_window_fin_preserves_states_that_already_received_fin() {
     for state in [State::CloseWait, State::Closing, State::LastAck] {
         let mut c = active(plain(), ISS, PEER, Options::absent());
         if state == State::Closing {
-            assert!(c.host.command(UserCall::Close));
+            assert!(c.host.command(close()));
         }
         assert!(c.host.arrive(segment(
             c.peer_next,
@@ -441,7 +437,7 @@ fn in_window_fin_preserves_states_that_already_received_fin() {
             &[]
         )));
         if state == State::LastAck {
-            assert!(c.host.command(UserCall::Close));
+            assert!(c.host.command(close()));
         }
         assert_eq!(c.host.tcp.state(), state);
         c.host.sent();
@@ -457,7 +453,7 @@ fn in_window_fin_preserves_states_that_already_received_fin() {
         assert!(c.host.read().is_empty());
         assert!(
             !c.host
-                .was_told(|n| matches!(n, ToUser::Report(Report::Aborted)))
+                .was_told(|n| matches!(report_of(n), Some(Report::Aborted)))
         );
     }
 }
@@ -467,11 +463,7 @@ fn in_window_fin_preserves_states_that_already_received_fin() {
 #[test]
 fn default_data_retries_survive_one_hundred_seconds() {
     let mut c = active(Config::default(), ISS, PEER, Options::absent());
-    assert!(c.host.command(UserCall::Send {
-        data: octets(b"lost"),
-        urgent: false,
-        push: true,
-    }));
+    assert!(c.host.command(send(octets(b"lost"), false, true)));
     assert!(
         c.host
             .sent()
@@ -584,7 +576,7 @@ fn urgent_pointer_notifies_application_before_text_arrives() {
     assert!(c.host.arrive(p));
     assert!(
         c.host
-            .was_told(|n| matches!(n, ToUser::Report(Report::Urgent(pending)) if *pending > 0))
+            .was_told(|n| matches!(report_of(n), Some(Report::Urgent(pending)) if *pending > 0))
     );
     assert_eq!(c.host.read(), b"a");
     assert_eq!(c.host.tcp.state(), State::Established);

@@ -8,8 +8,10 @@ use fictionet_core::byte_stream::octets::Octets;
 use fictionet_core::net::Address;
 use fictionet_core::rtt::{Tcp as Estimator, TcpSample};
 
+use fictionet_interface_datagrams as datagrams;
+use fictionet_interface_streams as streams;
+
 use crate::Hold;
-use crate::TcpConnection;
 use crate::control::{
     ACK_DUE, APPLICATION, CYCLE, HALF, KEEP, LARGEST_WINDOW, OVERRIDE, PROBE, RECEIVE_BASE,
     RETRANSMIT, TIME_WAIT, Tcb, at_or_after, chosen_threshold, congestion_timeout, duplicate_ack,
@@ -21,8 +23,12 @@ use crate::memory::Memory;
 use crate::receive::Window;
 use crate::send::Sent;
 use crate::types::{
-    Arrival, CallError, FromIp, IcmpError, MAX_MTUS, MAX_SACK, Options, Payload, Report, Route,
-    SackBlock, Segment, SendMore, State, Threshold, Timestamps, ToIp, ToUser, UserCall, flags,
+    CallError, Changes, Endpoint, IcmpError, MAX_SACK, Mptcp, OpenOptions, Options, Payload,
+    Report, SackBlock, Segment, SendParams, State, Threshold, Timestamps, flags,
+};
+use crate::{
+    Arrival, Call, Command, Event, IcmpMessage, Incoming, IpRequest, IpSend, IpUp, Options4,
+    PROTOCOL, Reply, TcpConnection, TransportError, Upward,
 };
 
 /// A segment as the event under way made it, before `decorate`
@@ -194,19 +200,23 @@ pub fn message<B: AsRef<[u8]>>(
 }
 
 impl<B> Raw<B> {
-    /// The segment with no decoration: no SACK blocks, no urgent pointer.
-    pub fn segment(self) -> Segment<B> {
+    /// The segment with no decoration (no SACK blocks, no urgent pointer),
+    /// from `source_port` to `destination_port`.
+    pub fn segment(self, source_port: u16, destination_port: u16) -> Segment<B> {
         let mut options = Options::absent();
         options.mss = self.mss;
         options.window_scale = self.window_scale;
         options.timestamps = self.timestamps;
         Segment {
+            source_port,
+            destination_port,
             seq: self.seq,
             ack: self.ack,
             flags: self.flags,
             window: self.window,
             urgent: 0,
             options,
+            mptcp: Mptcp::empty(),
             payload: self.payload,
         }
     }
@@ -215,7 +225,7 @@ impl<B> Raw<B> {
 /// RFC 9293 sections 3.5.2 and 3.10.7.1 (`TcpSpec.resetReply`).
 pub fn reset_reply<B: AsRef<[u8]>>(p: &Segment<B>) -> Option<Segment<B>> {
     match reset_raw(p) {
-        Some(r) => Some(r.segment()),
+        Some(r) => Some(r.segment(p.destination_port, p.source_port)),
         None => None,
     }
 }
@@ -256,8 +266,39 @@ fn bare<B: AsRef<[u8]>>(bits: u8, payload: &Payload<B>) -> bool {
         & payload.is_empty()
 }
 
+/// RFC 9293 section 3.9.2.2: an ICMP or ICMPv6 message as `rfc/tcp`'s
+/// `IcmpError` reads it: its version, the family of the message's source
+/// (RFC 792; RFC 4443 2.1), and its Type and Code.
+pub fn icmp_reading(source: &Address, message: &IcmpMessage) -> IcmpError {
+    IcmpError {
+        ipv6: !source.is_v4(),
+        kind: message.kind,
+        code: message.code,
+    }
+}
+
+/// The largest datagram a receiver permits (RFC 1191 section 3.1, RFC 8200
+/// section 5): the IP and TCP headers (40 octets for IPv4, 60 for IPv6)
+/// plus the MSS its SYN offered, or, when it offered none, the family's
+/// default MSS (536 or 1220, RFC 9293 section 3.7.1): 576 or 1280.
+pub const fn receiver_limit(ipv6: bool, mss: Option<u16>) -> u32 {
+    match mss {
+        Some(mss) => {
+            let header: u32 = if ipv6 { 60 } else { 40 };
+            header + mss as u32
+        }
+        None => {
+            if ipv6 {
+                1280
+            } else {
+                576
+            }
+        }
+    }
+}
+
 /// RFC 9293 section 3.9.2.3 (`TcpSpec.validEnvelope`).
-pub fn valid_envelope<B>(a: &Arrival<B>) -> bool {
+pub fn valid_envelope<M: Memory>(a: &Arrival<M>) -> bool {
     let syn = has(a.segment.flags, flags::SYN);
     !(syn & a.broadcast_destination) & !(syn & !a.source_valid)
 }
@@ -300,18 +341,24 @@ impl<M: Memory> TcpConnection<M> {
     /// queues the notices in the order they were made, and nothing comes
     /// between.
     #[inline(always)]
-    fn tell(&mut self, notice: ToUser<M::Buffer>) {
+    fn tell(&mut self, event: Event<M>) {
         self.logged = true;
         self.told = true;
-        let _ = self.user.push(notice);
+        let _ = self.user.push(event);
     }
 
     fn report(&mut self, report: Report) {
-        self.tell(ToUser::Report(report));
+        self.tell(streams::Event::Stream {
+            slot: (),
+            notice: streams::Notice::Report(report),
+        });
     }
 
     fn refuse(&mut self, error: CallError) {
-        self.tell(ToUser::Refused(error));
+        self.tell(streams::Event::Stream {
+            slot: (),
+            notice: streams::Notice::Refused(error),
+        });
     }
 
     /// RFC 9293 section 3.10.7.4 (`TcpSpec.acknowledgment`): an ACK at
@@ -484,9 +531,12 @@ impl<M: Memory> TcpConnection<M> {
         let mut lost = false;
         let mut i = 0;
         while i < self.ip.len() {
-            if let Some(ToIp::Segment { segment, .. }) = self.ip.get_mut(i) {
-                lost |=
-                    !crate::send::own(&self.send_buffer, &mut self.packets, &mut segment.payload);
+            if let Some(datagrams::Request::Send(datagram)) = self.ip.get_mut(i) {
+                lost |= !crate::send::own(
+                    &self.send_buffer,
+                    &mut self.packets,
+                    &mut datagram.payload.payload,
+                );
             }
             i += 1;
         }
@@ -2679,93 +2729,137 @@ impl<M: Memory> TcpConnection<M> {
         }
     }
 
-    /// `stepCore` for the application's calls (`rfc/tcp`'s `UserCall`).
-    /// Returns the R2 refresh flag.
-    pub(crate) fn command_core(&mut self, command: UserCall<M::Packet, M::Buffer>) -> bool {
+    /// `stepCore` for the application's commands (the many-streams
+    /// interface's `Command`): OPEN, active and passive, a call on the
+    /// stream, and STATUS. Returns the R2 refresh flag.
+    pub(crate) fn command_core(&mut self, command: Command<M>) -> bool {
         match command {
-            UserCall::OpenActive {
-                local_address,
-                remote_broadcast,
-                route,
+            streams::Command::Open {
+                endpoint,
                 receive,
                 send,
-            } => {
-                if self.take_buffers(receive, send) {
-                    self.active_open(local_address, remote_broadcast, route)
-                } else {
-                    false
-                }
-            }
-            UserCall::OpenPassive {
-                local_address,
+            } => self.open(endpoint, receive, send),
+            streams::Command::Listen {
+                endpoint,
                 receive,
                 send,
-            } => {
-                if self.take_buffers(receive, send) {
-                    self.passive_open(local_address)
-                } else {
-                    false
-                }
-            }
-            UserCall::Send {
-                mut data,
-                urgent,
-                push,
-            } => {
-                data.normalize_bounds();
-                self.write(&data, urgent, push);
-                false
-            }
-            UserCall::Receive(count) => {
-                self.consume(count);
-                false
-            }
-            UserCall::Close => {
-                self.close();
-                false
-            }
-            UserCall::Abort => {
-                self.abort();
-                false
-            }
-            UserCall::SetNagle(on) => {
-                self.tcb.nagle = on;
-                false
-            }
-            UserCall::SetR2(r2) => {
-                self.tcb.r2 = r2;
-                true
-            }
-            UserCall::SetR2Syn(r2) => self.set_r2_syn(r2),
-            UserCall::SetUserTimeout(duration) => {
-                self.set_user_timeout(duration);
-                false
-            }
-            UserCall::SetKeepAlive { on, idle } => {
-                self.set_keep_alive(on, idle);
-                false
-            }
-            UserCall::SetReports(on) => {
-                self.tcb.report_errors = on;
-                self.tcb.report_delivery = on;
-                false
-            }
-            UserCall::SetDiffserv(value) => {
-                self.tcb.diffserv = value.value();
-                false
-            }
-            UserCall::SetTtl(value) => {
-                self.tcb.ttl = value;
-                false
-            }
-            UserCall::Status => {
+            } => self.listen(endpoint, receive, send),
+            streams::Command::Stream { call, .. } => self.call(call),
+            streams::Command::Status { .. } => {
                 self.status();
                 false
             }
-            UserCall::UrgentQuery => {
-                self.urgent_query();
+        }
+    }
+
+    /// A call on the connection's stream (RFC 9293 sections 3.9.1.2 to
+    /// 3.9.1.4 and 3.9.1.6). A SEND's timeout and settings go first, so
+    /// they hold for its octets, whether or not the SEND is refused.
+    fn call(&mut self, call: Call<M>) -> bool {
+        match call {
+            streams::Call::Send { mut data, params } => {
+                let refresh = self.send_changes(&params);
+                data.normalize_bounds();
+                self.write(&data, params.urgent, params.push);
+                refresh
+            }
+            streams::Call::Receive { count } => {
+                self.consume(count);
                 false
             }
+            streams::Call::Close => {
+                self.close();
+                false
+            }
+            streams::Call::Abort => {
+                self.abort();
+                false
+            }
+        }
+    }
+
+    /// SEND's timeout (section 3.9.1.2: "If a timeout is specified, the
+    /// current user timeout for this connection is changed to the new
+    /// one"), then its other settings; whether the timers are to be
+    /// recomputed.
+    fn send_changes(&mut self, params: &SendParams) -> bool {
+        let changes = params.changes;
+        self.time_out(changes.timeout_ms);
+        self.change(changes)
+    }
+
+    /// Active OPEN (section 3.9.1.1): OPEN's settings first, so they hold
+    /// for the SYN, then the buffers and the OPEN, then its timeout, which
+    /// starts with it.
+    fn open(&mut self, endpoint: Endpoint, receive: M::Buffer, send: M::Buffer) -> bool {
+        let options = endpoint.options;
+        let mut refresh = self.choose(options);
+        if self.take_buffers(receive, send) {
+            refresh |= self.active_open(&endpoint);
+        }
+        self.time_out(options.changes.timeout_ms);
+        refresh
+    }
+
+    /// Passive OPEN, as `open`.
+    fn listen(&mut self, endpoint: Endpoint, receive: M::Buffer, send: M::Buffer) -> bool {
+        let options = endpoint.options;
+        let mut refresh = self.choose(options);
+        if self.take_buffers(receive, send) {
+            refresh |= self.passive_open(&endpoint);
+        }
+        self.time_out(options.changes.timeout_ms);
+        refresh
+    }
+
+    /// OPEN's settings but its timeout: the TTL (section 3.9.2, MUST-49),
+    /// R2 for the SYN (section 3.8.3, MUST-21 and MUST-23), and the
+    /// settings it changes (`change`). Whether the timers are to be
+    /// recomputed.
+    fn choose(&mut self, options: OpenOptions) -> bool {
+        if let Some(ttl) = options.ttl {
+            self.tcb.ttl = ttl;
+        }
+        let mut refresh = false;
+        if let Some(r2) = options.r2_syn {
+            refresh |= self.set_r2_syn(r2);
+        }
+        refresh |= self.change(options.changes);
+        refresh
+    }
+
+    /// The settings of `changes` but the timeout (`Changes`): the
+    /// Differentiated Services field (MUST-48), the Nagle algorithm
+    /// (MUST-17), R2 (MUST-21), keep-alives (MUST-24, MUST-27) and
+    /// ERROR_REPORTs (SHLD-20). Whether the timers are to be recomputed:
+    /// R2 changes the retransmission deadline.
+    fn change(&mut self, changes: Changes) -> bool {
+        if let Some(value) = changes.diffserv {
+            self.tcb.diffserv = value.value();
+        }
+        if let Some(on) = changes.nagle {
+            self.tcb.nagle = on;
+        }
+        let mut refresh = false;
+        if let Some(r2) = changes.r2 {
+            self.tcb.r2 = r2;
+            refresh = true;
+        }
+        if let Some(keep) = changes.keep_alive {
+            self.set_keep_alive(keep.on, keep.idle_ms);
+        }
+        if let Some(on) = changes.reports {
+            self.tcb.report_errors = on;
+            self.tcb.report_delivery = on;
+        }
+        refresh
+    }
+
+    /// OPEN's or SEND's timeout, when it names one; `Some(None)` takes the
+    /// timeout away.
+    fn time_out(&mut self, timeout_ms: Option<Option<u64>>) {
+        if let Some(duration) = timeout_ms {
+            self.set_user_timeout(duration);
         }
     }
 
@@ -2783,7 +2877,7 @@ impl<M: Memory> TcpConnection<M> {
     /// further.
     fn take_buffers(&mut self, incoming: M::Buffer, outgoing: M::Buffer) -> bool {
         if self.has_buffers() {
-            self.tell(ToUser::Released {
+            self.tell(streams::Event::Refused {
                 receive: incoming,
                 send: outgoing,
             });
@@ -2797,7 +2891,7 @@ impl<M: Memory> TcpConnection<M> {
             (1 << 40) - 1,
         );
         if (receive_size == 0) | (send_size == 0) {
-            self.tell(ToUser::Released {
+            self.tell(streams::Event::Refused {
                 receive: incoming,
                 send: outgoing,
             });
@@ -2826,34 +2920,45 @@ impl<M: Memory> TcpConnection<M> {
             self.tcb.receive_capacity = 0;
             self.tcb.send_capacity = 0;
             if let (Some(receive), Some(send)) = (incoming, outgoing) {
-                self.tell(ToUser::Released { receive, send });
+                self.tell(streams::Event::Closed {
+                    slot: (),
+                    receive,
+                    send,
+                });
             }
         }
     }
 
     // ---- Opening (RFC 9293 section 3.10.1).
 
-    /// OPEN with the active flag: `local_address` is the local IP address
-    /// the call names (MUST-43), `route` a source route (MUST-51), which
-    /// takes precedence over one received (MUST-52).
-    fn active_open(
-        &mut self,
-        local_address: Option<Address>,
-        broadcast_remote: bool,
-        route: Option<Route>,
-    ) -> bool {
+    /// OPEN with the active flag (section 3.10.1): the endpoint's local
+    /// address (MUST-43) and port, its remote socket, which an active OPEN
+    /// must name ("If active and the remote socket is unspecified, return
+    /// 'error: remote socket unspecified'"), and its source route
+    /// (MUST-51), which takes precedence over one received (MUST-52).
+    fn active_open(&mut self, endpoint: &Endpoint) -> bool {
         if self.quiet() {
             return false;
         }
-        if broadcast_remote {
-            // RFC 9293 section 3.9.1.1 (MUST-46): "MUST reject as an error";
-            // the call is not serviced (`TcpProtoSpec.RefusedOk`).
+        let Some(remote) = endpoint.remote else {
+            self.refuse(CallError::RemoteSocketUnspecified);
+            return false;
+        };
+        if remote.address.is_group() {
+            // RFC 9293 section 3.9.1.1 (MUST-46): "MUST reject as an error a
+            // local OPEN call for an invalid remote IP address (e.g., a
+            // broadcast or multicast address)"; the call is not serviced
+            // (`TcpProtoSpec.RefusedOk`). A directed broadcast needs IP's
+            // masks: the host refuses it before the OPEN reaches here.
             self.refuse(CallError::InvalidRemote);
         } else if (self.tcb.state == State::Closed) | (self.tcb.state == State::Listen) {
-            if let Some(address) = local_address {
+            if let Some(address) = endpoint.address {
                 self.tcb.local_address = Some(address);
             }
-            if let Some(r) = route {
+            self.tcb.local_port = endpoint.port;
+            self.tcb.remote_address = Some(remote.address);
+            self.tcb.remote_port = remote.port;
+            if let Some(r) = endpoint.route {
                 self.tcb.source_route = Some(r);
                 self.tcb.route_from_user = true;
             }
@@ -2862,7 +2967,7 @@ impl<M: Memory> TcpConnection<M> {
                 // implementation MUST ask the IP layer to select a local IP
                 // address before sending the (first) SYN". The connection
                 // is in SYN-SENT; the SYN goes when IP's selection comes
-                // (`FromIp::SourceSelected`).
+                // (`Reply::SrcAddr`).
                 syn_state(&mut self.tcb, false);
                 self.tcb.source_wait = true;
             } else {
@@ -2879,15 +2984,16 @@ impl<M: Memory> TcpConnection<M> {
     /// the remote socket was not specified, then return 'error: remote
     /// socket unspecified'", and a passive OPEN specifies none; in SYN-SENT
     /// to TIME-WAIT, "Return 'error: connection already exists'".
-    fn passive_open(&mut self, local_address: Option<Address>) -> bool {
+    fn passive_open(&mut self, endpoint: &Endpoint) -> bool {
         match self.tcb.state {
             State::Closed => {
                 self.tcb.state = State::Listen;
                 self.tcb.passive = true;
                 self.tcb.peer_syns = 0;
-                if let Some(address) = local_address {
+                if let Some(address) = endpoint.address {
                     self.tcb.local_address = Some(address);
                 }
+                self.tcb.local_port = endpoint.port;
             }
             State::Listen => self.refuse(CallError::RemoteSocketUnspecified),
             _ => self.refuse(CallError::ConnectionAlreadyExists),
@@ -2957,28 +3063,23 @@ impl<M: Memory> TcpConnection<M> {
 
     // ---- Reports and recovery (RFC 9293 sections 3.10.6, 3.8.5 and 3.4.3).
 
-    /// RFC 9293 section 3.10.6: STATUS returns the state; in CLOSED, "error:
-    /// connection does not exist".
+    /// RFC 9293 section 3.10.6: STATUS returns the connection's
+    /// information (`Status`, section 3.9.1.5, with the urgent octets still
+    /// to be read, MUST-33); in CLOSED, "error: connection does not exist".
     fn status(&mut self) {
         let state = self.tcb.state;
         if state == State::Closed {
             self.refuse(CallError::ConnectionDoesNotExist);
         } else {
-            self.report(Report::Status(state));
+            let info = self.status_info();
+            self.tell(streams::Event::Status { slot: (), info });
         }
-    }
-
-    /// RFC 9293 section 3.8.5 (MUST-33): how much urgent data remains to be
-    /// read.
-    fn urgent_query(&mut self) {
-        let left = self.urgent_left();
-        self.report(Report::Urgent(left));
     }
 
     /// RFC 9293 section 3.4.3: the host lost its memory of the sequence
     /// numbers it used: the connection goes, and no segment is sent for one
     /// MSL.
-    fn memory_lost(&mut self) {
+    pub(crate) fn memory_lost(&mut self) {
         let now = self.tcb.now;
         self.flush(State::Closed);
         self.tcb.quiet_until = Some(later(now, 120000));
@@ -3077,59 +3178,105 @@ impl<M: Memory> TcpConnection<M> {
         }
     }
 
-    /// `stepCore` for what IP gives (`rfc/tcp`'s `FromIp`). Returns the R2
-    /// refresh flag.
-    pub(crate) fn below_core(&mut self, below: FromIp<M::Packet>) -> bool {
+    /// `stepCore` for what IP gives (the datagrams interface's `Up`):
+    /// a segment, an ICMP error, a path's MTU, a probe IP asks for, or the
+    /// answer to a call of IP's. `Upward::None` is a segment the codec read
+    /// as carrying nothing for the connection (an illegal option length,
+    /// RFC 9293 section 3.1, MUST-7). Returns the R2 refresh flag.
+    pub(crate) fn below_core(&mut self, below: IpUp<M>) -> bool {
         match below {
-            FromIp::Segment { mut arrival, more } => {
-                arrival.segment.payload.normalize_bounds();
-                self.addressed(more.local_address);
-                let refresh = self.segment(&mut arrival);
-                let holding = self.holding;
-                if matches!(holding, Hold::Syn) {
-                    self.holding = Hold::Nothing;
-                    self.retained_syn = Some(arrival.segment);
-                }
-                refresh
-            }
-            FromIp::IllegalOptions => false,
-            FromIp::Icmp(e) => {
-                self.receive_icmp(e);
-                false
-            }
-            FromIp::PathMtuReduced(limit) | FromIp::PathMtuConfirmed(limit) => {
-                let mtu = self.path_of(limit);
+            datagrams::Up::Upward(upward) => self.upward(upward),
+            datagrams::Up::PathMtu { notice, .. } => {
+                // RFC 1191 section 6.2, RFC 8201 section 5.2: the path's new
+                // estimate, which includes the IP header.
+                let mtu = notice.mtu as u64;
                 if self.mtu_valid(mtu) {
                     self.update_path(mtu);
                 }
                 false
             }
-            FromIp::PathProbeRequested { seq, limit } => {
-                if seq == wire(self.tcb.snd_next) {
-                    let mtu = self.path_of(limit);
-                    self.probe_path(mtu);
+            datagrams::Up::ProbeDue { notice, .. } => {
+                self.probe_path(notice.mtu as u64);
+                false
+            }
+            datagrams::Up::Answer { reply, .. } => {
+                self.answered(reply);
+                false
+            }
+            datagrams::Up::Done { .. } | datagrams::Up::RefusedSetting { .. } => false,
+        }
+    }
+
+    /// A segment or an ICMP error.
+    fn upward(&mut self, upward: Upward<Incoming<M>, TransportError<M>>) -> bool {
+        match upward {
+            Upward::Transport { d, .. } => self.arrived(d),
+            Upward::Error { e, .. } => {
+                self.receive_icmp(icmp_reading(&e.control.source, &e.message));
+                false
+            }
+            Upward::None => false,
+        }
+    }
+
+    /// A segment: the local address it was addressed to is the
+    /// connection's once none is known (MUST-45), and its sockets are the
+    /// connection's while it has no other (`met`).
+    fn arrived(&mut self, incoming: Incoming<M>) -> bool {
+        let mut arrival = incoming.arrival;
+        arrival.segment.payload.normalize_bounds();
+        self.addressed(incoming.destination);
+        self.met(&incoming.source, &arrival.segment);
+        let refresh = self.segment(&mut arrival);
+        let holding = self.holding;
+        if matches!(holding, Hold::Syn) {
+            self.holding = Hold::Nothing;
+            self.retained_syn = Some(arrival.segment);
+        }
+        refresh
+    }
+
+    /// RFC 9293 section 3.10.7.2: a connection in LISTEN fills in its
+    /// remote socket from the segment it takes, and one in CLOSED answers a
+    /// segment to its sender: either takes the segment's sockets, and so
+    /// does a connection that knows no remote yet.
+    fn met<B>(&mut self, source: &Address, segment: &Segment<B>) {
+        let state = self.tcb.state;
+        let open = matches!(state, State::Closed | State::Listen);
+        if open | self.tcb.remote_address.is_none() {
+            self.tcb.remote_address = Some(*source);
+            self.tcb.local_port = segment.destination_port;
+            self.tcb.remote_port = segment.source_port;
+        }
+    }
+
+    /// The answer to a call of IP's (RFC 1122 section 3.4). `GET_SRCADDR`'s
+    /// local address is the connection's (MUST-44); `GET_MAXSIZES`'s
+    /// `MMS_R`, the largest transport message the interface receives,
+    /// sets the MSS the connection offers (RFC 9293 section 3.7.1: "the
+    /// effective MTU minus the fixed IP and TCP headers"; section 3.7.3,
+    /// SHLD-6: IP answers with the smallest effective MTU when it varies).
+    fn answered(&mut self, reply: Reply<Address>) {
+        match reply {
+            Reply::SrcAddr { local_address } => {
+                if let Some(address) = local_address {
+                    self.source_selected(address);
                 }
-                false
             }
-            FromIp::InterfaceMtus { mtus, len } => {
-                self.interface_mtus(&mtus, len as usize);
-                false
-            }
-            FromIp::SourceSelected(address) => {
-                // MUST-45: once a segment has been sent or received, the
-                // connection keeps its local address.
-                self.addressed(address);
-                if self.tcb.source_wait {
-                    self.tcb.source_wait = false;
-                    let iss = self.draw_iss();
-                    self.start_syn(iss, false);
-                }
-                false
-            }
-            FromIp::MemoryLost => {
-                self.memory_lost();
-                false
-            }
+            Reply::MaxSizes { receive, .. } => self.receive_size(receive as u64),
+            Reply::Advise { .. } => {}
+        }
+    }
+
+    /// IP selected the local address `address` (MUST-44).
+    fn source_selected(&mut self, address: Address) {
+        // MUST-45: once a segment has been sent or received, the
+        // connection keeps its local address.
+        self.addressed(address);
+        if self.tcb.source_wait {
+            self.tcb.source_wait = false;
+            let iss = self.draw_iss();
+            self.start_syn(iss, false);
         }
     }
 
@@ -3141,38 +3288,15 @@ impl<M: Memory> TcpConnection<M> {
         }
     }
 
-    /// The path MTU of a transport limit: the limit is the largest TCP size
-    /// after the fixed IP header (RFC 7323 section 5.7), 20 octets for IPv4
-    /// and 40 for IPv6.
-    fn path_of(&self, limit: u32) -> u64 {
-        let header = if self.tcb.ipv6 { 40 } else { 20 };
-        limit as u64 + header
-    }
-
-    /// RFC 9293 section 3.7.3 (SHLD-6): "when the effective MTU of an
-    /// interface varies packet-to-packet, TCP implementations SHOULD use the
-    /// smallest effective MTU of the interface to calculate the value to
-    /// advertise in the MSS Option", which is "the effective MTU minus the
-    /// fixed IP and TCP headers" (section 3.7.1). The MSS stays within
-    /// MMS_R less the TCP header and the option's 16 bits, as `Config`
-    /// keeps it.
-    fn interface_mtus(&mut self, mtus: &[u32; MAX_MTUS], len: usize) {
-        let mut smallest: Option<u64> = None;
-        let mut i = 0;
-        while (i < len) & (i < MAX_MTUS) {
-            let m = mtus[i] as u64;
-            smallest = match smallest {
-                Some(s) => Some(min64(s, m)),
-                None => Some(m),
-            };
-            i += 1;
-        }
-        if let Some(mtu) = smallest {
-            let header = if self.tcb.ipv6 { 60 } else { 40 };
-            let mss = min64(min64(sub0(mtu, header), sub0(self.tcb.mms_r, 20)), 65535);
-            if mss > 0 {
-                self.tcb.local_mss = mss;
-            }
+    /// RFC 9293 section 3.7.1: the MSS offered is "the effective MTU minus
+    /// the fixed IP and TCP headers", `MMS_R` (`receive`, the effective MTU
+    /// less the IP header, RFC 1122 section 3.3.2) less the TCP header. It
+    /// stays within the configured `MMS_R` less the TCP header and the
+    /// option's 16 bits, as `Config` keeps it.
+    fn receive_size(&mut self, receive: u64) {
+        let mss = min64(min64(sub0(receive, 20), sub0(self.tcb.mms_r, 20)), 65535);
+        if mss > 0 {
+            self.tcb.local_mss = mss;
         }
     }
 
@@ -3180,7 +3304,7 @@ impl<M: Memory> TcpConnection<M> {
     /// every arriving segment with SYN, whatever is done with it, as
     /// `TcpProtoSpec.synLost` counts every one received. A SYN that reopens
     /// a TIME-WAIT connection is the first of the new incarnation.
-    fn segment(&mut self, arrival: &mut Arrival<M::Packet>) -> bool {
+    fn segment(&mut self, arrival: &mut Arrival<M>) -> bool {
         let syn = has(arrival.segment.flags, flags::SYN);
         self.note_sack(&arrival.segment);
         let refresh = self.take_segment(arrival);
@@ -3190,12 +3314,12 @@ impl<M: Memory> TcpConnection<M> {
         refresh
     }
 
-    fn take_segment(&mut self, arrival: &mut Arrival<M::Packet>) -> bool {
+    fn take_segment(&mut self, arrival: &mut Arrival<M>) -> bool {
         let more = arrival.more;
         if self.quiet() {
             return false;
         }
-        if !valid_envelope(arrival) {
+        if !valid_envelope::<M>(arrival) {
             self.hold_acks(more);
             return false;
         }
@@ -3433,9 +3557,13 @@ impl<M: Memory> TcpConnection<M> {
         }
     }
 
-    /// `TcpSpec.enqueue` for one segment, with the settings now in force
-    /// (`rfc/tcp`'s `ToIp.segment` and `SendMore`): the request is written
-    /// once, where it sits.
+    /// `TcpSpec.enqueue` for one segment, with the settings now in force:
+    /// a SEND (`StackBoundary.IpSend`) from the connection's local address
+    /// to its remote one, with its Differentiated Services field and ECN
+    /// codepoint as the TOS (RFC 2474 section 3, RFC 3168 section 5: ECT(0)
+    /// is 10 in the low two bits), its TTL, Don't Fragment (RFC 9293
+    /// section 3.9.2, RFC 1191 section 6.1), and the receiver's limit. The
+    /// request is written once, where it sits.
     fn queue_segment(&mut self, before: &Before, h: &Header, payload: Payload<M::Packet>) {
         // No borrow of the TCB is kept across the branches: Aeneas would
         // copy every TCB field through each join.
@@ -3443,8 +3571,12 @@ impl<M: Memory> TcpConnection<M> {
         // before the connection has its local address. An active OPEN with
         // none waits for IP's selection (`source_wait`); every other
         // connection has one before it sends: the OPEN named it, or the
-        // segment it answers was addressed to it.
-        let Some(local_address) = self.tcb.local_address else {
+        // segment it answers was addressed to it. The remote address is the
+        // OPEN's, or the sender's of the segment it answers.
+        let Some(source) = self.tcb.local_address else {
+            return;
+        };
+        let Some(destination) = self.tcb.remote_address else {
             return;
         };
         // A segment sent is an event of the RFC log (`end`).
@@ -3453,46 +3585,42 @@ impl<M: Memory> TcpConnection<M> {
         // `new_data` reads the retransmission queue: read only when ECN is
         // active.
         let ect = self.new_data_when(self.tcb.ecn_active, before, h.flags, h.seq, text);
-        let more = SendMore {
-            diffserv: self.tcb.diffserv,
-            ttl: self.tcb.ttl,
-            source_route: self.tcb.source_route,
-            rcv_buff: self.tcb.receive_capacity as u32,
-            rcv_user: self.window.ready() as u32,
-            local_address,
-        };
+        let ecn: u8 = if ect { 2 } else { 0 };
         let segment = Segment {
+            source_port: self.tcb.local_port,
+            destination_port: self.tcb.remote_port,
             seq: h.seq,
             ack: h.ack,
             flags: h.flags,
             window: h.window,
             urgent: h.urgent,
             options: h.options,
+            mptcp: Mptcp::empty(),
             payload,
+        };
+        let datagram: IpSend<M> = datagrams::IpSend {
+            source,
+            destination,
+            protocol: PROTOCOL,
+            tos: (self.tcb.diffserv << 2) | ecn,
+            hop_limit: Some(self.tcb.ttl),
+            dont_fragment: true,
+            options: Options4::NONE,
+            payload: segment,
+            receiver_limit: Some(receiver_limit(self.tcb.ipv6, self.tcb.peer_mss)),
+            initializing: false,
         };
         if self.replaces_queued_ack(h, text) {
             let newest = self.ip.len() - 1;
             match self.ip.get_mut(newest) {
-                Some(queued) => {
-                    *queued = ToIp::Segment {
-                        segment,
-                        ect,
-                        dont_fragment: true,
-                        more,
-                    }
-                }
+                Some(queued) => *queued = datagrams::Request::Send(datagram),
                 None => {}
             }
             return;
         }
         match self.ip.back() {
             Some(slot) => {
-                *slot = Some(ToIp::Segment {
-                    segment,
-                    ect,
-                    dont_fragment: true,
-                    more,
-                });
+                *slot = Some(datagrams::Request::Send(datagram));
                 self.ip.commit();
             }
             None => {}
@@ -3520,7 +3648,8 @@ impl<M: Memory> TcpConnection<M> {
             return false;
         }
         match self.ip.get(len - 1) {
-            Some(ToIp::Segment { segment: q, .. }) => {
+            Some(datagrams::Request::Send(datagram)) => {
+                let q = &datagram.payload;
                 (q.flags == flags::ACK)
                     & q.payload.is_empty()
                     & (q.options.sack_len == 0)
@@ -3577,7 +3706,7 @@ impl<M: Memory> TcpConnection<M> {
                 }
                 Some(Effect::NegativeAdvice) => {
                     self.logged = true;
-                    let _ = self.ip.push(ToIp::NegativeAdvice);
+                    self.queue_advice();
                 }
                 None => {}
             }
@@ -3585,6 +3714,24 @@ impl<M: Memory> TcpConnection<M> {
         }
         self.fx_len = 0;
         acked
+    }
+
+    /// RFC 9293 section 3.8.3 (b) and RFC 1122 section 3.4: negative
+    /// advice, `ADVISE_DELIVPROB` with the connection's addresses and TOS.
+    fn queue_advice(&mut self) {
+        let Some(local_address) = self.tcb.local_address else {
+            return;
+        };
+        let Some(remote) = self.tcb.remote_address else {
+            return;
+        };
+        let advice: IpRequest<M> = datagrams::Request::Query(datagrams::Query::Advise {
+            positive: false,
+            local_address,
+            remote,
+            tos: self.tcb.diffserv << 2,
+        });
+        let _ = self.ip.push(advice);
     }
 
     /// RFC 9293 section 3.8.3 (`TcpSpec.r2For`): the R2 that applies to
@@ -3958,8 +4105,6 @@ pub fn sack_extend(cover: Option<(u32, u64)>, left: u32, length: u64) -> Option<
     }
 }
 
-/// Adds `block` to the first `len` of `out` unless it is there or `out`
-/// holds `count`. Returns the new length.
 /// rfc/tcp `DataWindowOk` and `SendSequenceOk` (RFC 9293 sections
 /// 3.8.6.2.1 and 3.10.7.4): a segment deferred during a batch of arrivals
 /// goes out when the batch ends, cut to the state then. Its text keeps only
@@ -3968,18 +4113,6 @@ pub fn sack_extend(cover: Option<(u32, u64)>, left: u32, length: u64) -> Option<
 /// every octet before it stays and the FIN is not yet acknowledged. A
 /// segment left with neither is dropped (answers false): the batch's
 /// acknowledgment is then owed to the ACK timer the batch armed. A SYN
-/// Whether `request` is a segment whose text still names send-buffer
-/// positions (`Payload::Sent`).
-fn names_send_buffer<B>(request: &ToIp<B>) -> bool {
-    match request {
-        ToIp::Segment { segment, .. } => match &segment.payload {
-            Payload::Sent { .. } => true,
-            Payload::Empty | Payload::Range(_) => false,
-        },
-        ToIp::NegativeAdvice => false,
-    }
-}
-
 /// segment is released as it is. Positions are lifted from SND.NXT, `next`.
 fn cut_released<B: AsRef<[u8]>>(s: &mut Raw<B>, una: u64, right: u64, next: u64) -> bool {
     if has(s.flags, flags::SYN) {
@@ -4023,6 +4156,20 @@ fn cut_payload<B: AsRef<[u8]>>(payload: &mut Payload<B>, skip: u64, kept: u64) {
     }
 }
 
+/// Whether `request` is a segment whose text still names send-buffer
+/// positions (`Payload::Sent`).
+fn names_send_buffer<D, B>(request: &datagrams::Request<D, Segment<B>>) -> bool {
+    match request {
+        datagrams::Request::Send(datagram) => match &datagram.payload.payload {
+            Payload::Sent { .. } => true,
+            Payload::Empty | Payload::Range(_) => false,
+        },
+        _ => false,
+    }
+}
+
+/// Adds `block` to the first `len` of `out` unless it is there or `out`
+/// holds `count`. Returns the new length.
 fn add_block(out: &mut [(u64, u64); 4], len: usize, count: usize, block: (u64, u64)) -> usize {
     if len >= count {
         return len;

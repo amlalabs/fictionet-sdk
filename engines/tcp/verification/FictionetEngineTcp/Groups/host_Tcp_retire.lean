@@ -5,16 +5,17 @@ public import FictionetCore.Groups.endpoints_Ip
 public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.host_index_Index_unlink_path
 public import FictionetEngineTcp.Groups.Hold
-public import FictionetEngineTcp.Groups.TcpConnection_state
 public import FictionetEngineTcp.Groups.host_Look
 public import FictionetEngineTcp.Groups.host_rows_Line
+public import FictionetEngineTcp.Groups.TcpConnection_ip_front_mut
 public import FictionetEngineTcp.Groups.host_upper_opened
+public import FictionetEngineTcp.Groups.TcpConnection_state
 public import FictionetEngineTcp.Groups.host_relisten_on
 public import FictionetEngineTcp.Groups.host_keeps
 public import FictionetEngineTcp.Groups.host_deadline
 public import FictionetEngineTcp.Groups.USER_WORK
-public import FictionetEngineTcp.Groups.TcpConnection_Insts_Fictionet_coreHoldsDownToIp_holds
-public import FictionetEngineTcp.Groups.TcpConnection_Insts_Fictionet_coreHoldsUpToUser_holds
+public import FictionetEngineTcp.Groups.TcpConnection_Insts_Fictionet_coreHoldsDownRequestIncomingAddressArrivalSegmentRouteSegment_holds
+public import FictionetEngineTcp.Groups.TcpConnection_Insts_Fictionet_coreHoldsUpEventTupleSocketPairClause0_BufferStatusReportCallError_holds
 public import FictionetEngineTcp.Groups.host_timers_WIDTH
 public import FictionetEngineTcp.Groups.host_timers_BITS
 public import FictionetEngineTcp.Groups.host_rows_Fifo_push
@@ -115,40 +116,41 @@ def host.Tcp.read_after
   | some row =>
     let state ← TcpConnection.state MemoryInst.memoryMemoryInst row.engine
     let relisten ← host.relisten_on row.key row.origin state
+    let row1 ← host.stamp MemoryInst.memoryMemoryInst row
     let o1 ←
       TcpConnection.Insts.Fictionet_coreWake.wake MemoryInst.memoryMemoryInst
-        row.engine
+        row1.engine
     let wake ← host.deadline o1
-    let timed ← host.keeps row.timer wake
-    let (row1, owed) ←
+    let timed ← host.keeps row1.timer wake
+    let (row2, owed) ←
       match look with
       | host.Look.Owed =>
         do
-        let (owed1, row2) ←
-          host.owes MemoryInst.memoryMemoryInst { row with deadline := wake }
+        let (owed1, row3) ←
+          host.owes MemoryInst.memoryMemoryInst { row1 with deadline := wake }
             state
-        ok (row2, owed1)
-      | host.Look.Queued => ok ({ row with deadline := wake }, row.telling)
+        ok (row3, owed1)
+      | host.Look.Queued => ok ({ row1 with deadline := wake }, row1.telling)
     let sends ←
-      TcpConnection.Insts.Fictionet_coreHoldsDownToIp.holds
-        MemoryInst.memoryMemoryInst row1.engine
+      TcpConnection.Insts.Fictionet_coreHoldsDownRequestIncomingAddressArrivalSegmentRouteSegment.holds
+        MemoryInst.memoryMemoryInst row2.engine
     let b ←
-      TcpConnection.Insts.Fictionet_coreHoldsUpToUser.holds
-        MemoryInst.memoryMemoryInst row1.engine
+      TcpConnection.Insts.Fictionet_coreHoldsUpEventTupleSocketPairClause0_BufferStatusReportCallError.holds
+        MemoryInst.memoryMemoryInst row2.engine
     let (t, f) ←
-      if sends && (¬ row1.sending)
+      if sends && (¬ row2.sending)
       then
         do
-        let t1 := get_mut_back (some row1)
+        let t1 := get_mut_back (some row2)
         let (f1, t2) ←
           host.rows.Fifo.push MemoryInst.coremarkerCopyInst
             MemoryInst.fictionet_corepoolPoolSelf_RowsRowTcpConnectionSelf_HandleSelf_HandleInst
             self.sending t1 id
         ok (t2, f1)
-      else let t1 := get_mut_back (some row1)
+      else let t1 := get_mut_back (some row2)
            ok (t1, self.sending)
     let (t1, f1) ←
-      if (b || owed) && (¬ row1.telling)
+      if (b || owed) && (¬ row2.telling)
       then
         do
         let (f2, t2) ←
@@ -157,7 +159,7 @@ def host.Tcp.read_after
             self.telling t id
         ok (t2, f2)
       else ok (t, self.telling)
-    if row1.retired
+    if row2.retired
     then
       if (¬ sends) && (¬ (b || owed))
       then

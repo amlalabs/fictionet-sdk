@@ -7,7 +7,7 @@
 
 mod support;
 
-use fictionet_engine_tcp::{Config, Options, Report, Segment, State, ToUser, UserCall, flags};
+use fictionet_engine_tcp::{Config, Options, Report, Segment, State, flags};
 use support::*;
 
 fn connected() -> Connected {
@@ -68,7 +68,7 @@ fn zero_ack(c: &mut Connected) {
 fn no_end(c: &Connected) {
     assert!(
         !c.host
-            .was_told(|n| matches!(n, ToUser::Report(Report::ConnectionClosing)))
+            .was_told(|n| matches!(report_of(n), Some(Report::ConnectionClosing)))
     );
 }
 
@@ -82,12 +82,12 @@ fn ended(c: &Connected, bytes: &[u8], state: State) {
     );
     let mut end = false;
     for notice in &c.host.notices {
-        match notice {
-            ToUser::Report(Report::ConnectionClosing) => {
+        match report_of(notice) {
+            Some(Report::ConnectionClosing) => {
                 assert!(!end, "end of stream is delivered once");
                 end = true;
             }
-            ToUser::Report(Report::Aborted) => panic!("graceful close must not reset"),
+            Some(Report::Aborted) => panic!("graceful close must not reset"),
             _ => {}
         }
     }
@@ -124,7 +124,7 @@ fn held() -> Connected {
 
 fn fin_wait(two: bool) -> Connected {
     let mut c = connected();
-    assert!(c.host.command(UserCall::Close));
+    assert!(c.host.command(close()));
     assert_eq!(c.host.tcp.state(), State::FinWaitOne);
     assert!(c.host.sent().iter().any(|p| has(p, flags::FIN)));
     if two {
@@ -450,7 +450,7 @@ fn rx_close_fin_with_hole() {
     assert_eq!(c.host.tcp.state(), State::Established);
     assert!(
         !c.host
-            .was_told(|n| matches!(n, ToUser::Report(Report::Aborted)))
+            .was_told(|n| matches!(report_of(n), Some(Report::Aborted)))
     );
     no_end(&c);
     acknowledged(&mut c, 3, 1);

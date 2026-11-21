@@ -2,25 +2,29 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Time
-public import FictionetCore.Groups.endpoints_Advice
 public import FictionetCore.Groups.endpoints_Ip
+public import FictionetCore.Groups.net_header_Address
 public import FictionetCore.Groups.pool_Pool
 public import FictionetCore.Groups.queue_Ring
+public import FictionetInterfaceDatagrams.Groups.Arrival
+public import FictionetInterfaceDatagrams.Groups.Incoming
+public import FictionetInterfaceDatagrams.Groups.Reply
+public import FictionetInterfaceDatagrams.Groups.Request
 public import FictionetInterfaceStreams.Groups.Call
 public import FictionetInterfaceStreams.Groups.Event
-public import FictionetEngineTcp.Groups.host_rows_Socket
+public import FictionetEngineTcp.Groups.types_Route
+public import FictionetEngineTcp.Groups.types_SackBlock
+public import FictionetEngineTcp.Groups.types_State
+public import FictionetEngineTcp.Groups.types_Socket
+public import FictionetEngineTcp.Groups.types_CallError
 public import FictionetEngineTcp.Groups.host_index_Index
 public import FictionetEngineTcp.Groups.host_rows_Links
 public import FictionetEngineTcp.Groups.memory_Parts
-public import FictionetEngineTcp.Groups.types_CallError
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.types_Dscp
-public import FictionetEngineTcp.Groups.host_upper_Status
-public import FictionetEngineTcp.Groups.host_IpOutput
+public import FictionetEngineTcp.Groups.types_KeepAlive
 public import FictionetEngineTcp.Groups.host_HostConfig
-public import FictionetEngineTcp.Groups.host_upper_Answer
 public import FictionetEngineTcp.Groups.host_upper_Fact
-public import FictionetEngineTcp.Groups.host_upper_KeepAlive
 public import FictionetEngineTcp.Groups.host_timers_Wheel
 public import FictionetEngineTcp.Groups.host_rows_All
 public import FictionetEngineTcp.Groups.host_rows_Line
@@ -168,14 +172,23 @@ def host.Tcp.service_loop
     (host.timers.Wheel Clause1_Handle) × (host.rows.Fifo Clause1_Handle) ×
     (host.rows.Fifo Clause1_Handle) × (host.rows.All Clause1_Handle) × (Array
     Std.U8 32#usize) × (Array Std.U8 32#usize) × Std.U32 × (Option
-    (fictionet_interface_streams.Event Clause1_Handle host.rows.SocketPair
-    Clause1_Clause0_Buffer host.upper.Status host.upper.Fact types.CallError))
-    × (Option host.upper.Answer) × (Option (Clause1_Handle ×
+    (fictionet_interface_streams.Event Clause1_Handle types.SocketPair
+    Clause1_Clause0_Buffer types.Status host.upper.Fact types.CallError)) ×
+    (Option (fictionet_interface_datagrams.Reply
+    fictionet_core.net.header.Address)) × (Option (Clause1_Handle ×
     (fictionet_interface_streams.Call Clause1_Clause0_Packet
-    host.upper.SendParams))) × (Option (host.IpOutput Clause1_Clause0_Packet))
-    × Bool × (Option fictionet_core.endpoints.Advice) × (Option
-    Clause1_Handle) × (Option Std.U64) × Std.U64 × (Array Std.U64 7#usize)
-    × (Array Std.U64 10#usize) × Bool × Clause1_Rows)
+    types.SendParams))) × (Option (fictionet_interface_datagrams.Request
+    (fictionet_interface_datagrams.Incoming fictionet_core.net.header.Address
+    (fictionet_interface_datagrams.Arrival (types.Segment
+    Clause1_Clause0_Packet) types.Route)) (types.Segment
+    Clause1_Clause0_Packet))) × Bool × (Option
+    (fictionet_interface_datagrams.Request
+    (fictionet_interface_datagrams.Incoming fictionet_core.net.header.Address
+    (fictionet_interface_datagrams.Arrival (types.Segment
+    Clause1_Clause0_Packet) types.Route)) (types.Segment
+    Clause1_Clause0_Packet))) × (Option Clause1_Handle) × (Option Std.U64) ×
+    Std.U64 × (Array Std.U64 7#usize) × (Array Std.U64 10#usize) × Bool ×
+    Clause1_Rows)
   := do
   let (o, w, t) ←
     host.timers.Wheel.due MemoryInst.coremarkerCopyInst
