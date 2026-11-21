@@ -85,6 +85,7 @@ public import FictionetCore.Groups.FromIter
 public import FictionetCore.Groups.piece_Piece_Insts_CoreCloneClone
 public import FictionetCore.Groups.piece_Piece_is_empty
 public import FictionetCore.Groups.piece_Piece_impl_start
+public import FictionetCore.Groups.piece_Piece_into_buffer
 public import FictionetCore.Groups.piece_Piece_Insts_CoreConvertAsRefSliceU8
 public import FictionetCore.Groups.piece_Piece_Insts_CoreConvertAsMutSliceU8_as_mut
 public import FictionetCore.Groups.piece_Piece_Insts_Fictionet_coreSourceU8_ready

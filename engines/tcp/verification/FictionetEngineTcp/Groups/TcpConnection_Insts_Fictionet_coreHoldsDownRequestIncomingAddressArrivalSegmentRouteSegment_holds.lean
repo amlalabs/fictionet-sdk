@@ -38,9 +38,8 @@ def
   := do
   let b ←
     fictionet_core.queue.Ring.is_empty
-      memoryMemoryInst.coreconvertAsRefSelf_IpSliceOptionRequestIncomingAddressArrivalSegmentRouteSegmentInst
-      memoryMemoryInst.coreconvertAsMutSelf_IpSliceOptionRequestIncomingAddressArrivalSegmentRouteSegmentInst
-      self.ip
+      memoryMemoryInst.coreconvertAsRefSelf_IpSliceOptionOwedInst
+      memoryMemoryInst.coreconvertAsMutSelf_IpSliceOptionOwedInst self.ip
   ok (¬ b)
 
 end fictionet_engine_tcp

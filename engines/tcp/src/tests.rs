@@ -4,14 +4,15 @@
 //! as RFC 9293 says; no segment is larger than the peer's MSS; no octet is
 //! sent past the peer's window; refusals happen where the spec refuses.
 
+use crate::send::Owed;
 use std::boxed::Box;
 use std::collections::VecDeque;
 use std::rc::Rc;
 use std::vec;
 use std::vec::Vec;
 
-use fictionet_core::byte_stream::octets::Octets;
 use fictionet_core::Address;
+use fictionet_core::byte_stream::octets::Octets;
 use fictionet_core::{Down, SM, Source, Time, Up, Wake};
 
 use crate::*;
@@ -68,7 +69,7 @@ impl<const N: usize> Memory for Vectors<N> {
     type Buffer = Bytes;
     type Bitmap = Vec<u64>;
     type Sent = Vec<send::Sent>;
-    type Ip = Vec<Option<IpRequest<Self>>>;
+    type Ip = Vec<Option<Owed<Self::Packet>>>;
     type User = Vec<Option<Event<Self>>>;
     type Deferred = Vec<Option<rules::Raw<Buf>>>;
 }
@@ -1486,6 +1487,23 @@ fn step_below<const N: usize>(
     SM::<Up<IpUp<Mem>>>::step(tcp, Time(now), &mut feed)
 }
 
+/// The text of the oldest segment owed to IP, where it lies: in the send
+/// buffer, or in the packet it was written into.
+fn owed_text<const N: usize>(tcp: &EngineOf<N>) -> Vec<u8> {
+    match tcp.ip.front() {
+        Some(Owed::Segment(owing)) => match &owing.text {
+            send::Text::Empty => Vec::new(),
+            send::Text::Sent { start, len, .. } => {
+                let mut text = vec![0; *len as usize];
+                tcp.send_buffer.fill(*start, *len, &mut text);
+                text
+            }
+            send::Text::Owned(piece) => piece.as_ref().to_vec(),
+        },
+        _ => Vec::new(),
+    }
+}
+
 /// Fills the queues with placeholders until one more would take the room
 /// for input away: the engine is left with exactly the room it admits
 /// input with.
@@ -1493,7 +1511,7 @@ fn fill_to_the_edge<const N: usize>(tcp: &mut EngineOf<N>, ip: bool) {
     assert!(room_below(tcp));
     while room_below(tcp) {
         if ip {
-            let advice: IpRequest<Mem> = datagrams::Request::Query(datagrams::Query::Advise {
+            let advice = Owed::Query(datagrams::Query::Advise {
                 positive: false,
                 local_address: A_SOCKET.address,
                 remote: B_SOCKET.address,
@@ -1764,10 +1782,10 @@ fn set_diffserv_takes_six_bits_only() {
     a.command(2, open);
     assert_eq!(a.tcp.diffserv(), 63);
     assert!(a.notices.is_empty());
-    let sent = a.tcp.ip_front();
+    let sent = a.tcp.ip.front();
     assert!(matches!(
         sent,
-        Some(datagrams::Request::Send(send)) if send.tos >> 2 == 63
+        Some(Owed::Segment(owing)) if owing.tos >> 2 == 63
     ));
 }
 
@@ -1978,22 +1996,24 @@ fn trailing_zeros_counts_low_clear_bits() {
     }
 }
 
-/// The items that move through the queues stay small. A request for IP is
-/// the shared `IpSend` around its segment, which carries the source and
-/// destination (RFC 1122 section 3.4, `SEND(src, dst, ...)`), each core's
-/// `Address`: 32 octets, aligned to 16 for an IPv6 address, and IP's
-/// options (`Options4`, 41 octets), which brings the request to 144 octets
-/// past its segment.
+/// The items that move through the queues stay small. What is owed to IP
+/// is a segment's header, its text and the IP fields it goes with, among
+/// them its source and destination (RFC 1122 section 3.4, `SEND(src, dst,
+/// ...)`), each core's `Address`: 32 octets, aligned to 16 for an IPv6
+/// address, which brings it to 112 octets past a segment.
 #[test]
 fn engine_and_items_are_small() {
     use core::mem::size_of;
     let engine = size_of::<Engine>();
     let segment = size_of::<Segment<Buf>>();
+    let owed = size_of::<Owed<Buf>>();
     let output = size_of::<IpRequest<Mem>>();
     let fx = size_of::<rules::Effect<Buf>>();
-    std::println!("TcpConnection {engine}, Segment {segment}, IpRequest {output}, Fx {fx}");
+    std::println!(
+        "TcpConnection {engine}, Segment {segment}, Owed {owed}, IpRequest {output}, Fx {fx}"
+    );
     assert!(segment <= 256);
-    assert!(output <= segment + 144);
+    assert!(owed <= segment + 112);
     assert!(fx <= segment + 64);
 }
 
@@ -2134,14 +2154,11 @@ fn a_queued_segment_keeps_its_text_when_the_buffer_moves_on() {
     let acks = run.b.outputs();
     let later = now + run.a.tcp.rto() + 1;
     step_below(&mut run.a.tcp, later, Vec::new());
-    let resent = match run.a.tcp.ip_front() {
-        Some(datagrams::Request::Send(send)) => send.payload.seq,
+    let resent = match run.a.tcp.ip.front() {
+        Some(Owed::Segment(owing)) => owing.header.seq,
         _ => panic!("a retransmission is queued"),
     };
-    assert_eq!(
-        run.a.tcp.ip_octets().0.len() + run.a.tcp.ip_octets().1.len(),
-        1000
-    );
+    assert_eq!(owed_text(&run.a.tcp).len(), 1000);
     // The ACK frees the octets, and a write wraps over their place.
     step_below(
         &mut run.a.tcp,
@@ -2156,14 +2173,11 @@ fn a_queued_segment_keeps_its_text_when_the_buffer_moves_on() {
     ))]));
     SM::<Down<Command<Mem>>>::step(&mut *run.a.tcp, Time(later), &mut feed);
     assert!(feed.0.is_empty());
-    match run.a.tcp.ip_front() {
-        Some(datagrams::Request::Send(send)) => assert_eq!(send.payload.seq, resent),
+    match run.a.tcp.ip.front() {
+        Some(Owed::Segment(owing)) => assert_eq!(owing.header.seq, resent),
         _ => panic!("the retransmission is still first"),
     }
-    let (one, two) = run.a.tcp.ip_octets();
-    let mut text = one.to_vec();
-    text.extend_from_slice(two);
-    assert_eq!(text, first);
+    assert_eq!(owed_text(&run.a.tcp), first);
 }
 
 /// Sets A's ISS offset so the ISS drawn at `now` is `iss`.
@@ -3154,7 +3168,7 @@ impl Memory for Boxed {
     type Buffer = Bytes;
     type Bitmap = Box<[u64]>;
     type Sent = Box<[send::Sent]>;
-    type Ip = Box<[Option<IpRequest<Self>>]>;
+    type Ip = Box<[Option<Owed<Self::Packet>>]>;
     type User = Box<[Option<Event<Self>>]>;
     type Deferred = Box<[Option<rules::Raw<Buf>>]>;
 }

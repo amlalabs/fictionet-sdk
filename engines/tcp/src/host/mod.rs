@@ -279,14 +279,6 @@ enum Look {
     Queued,
 }
 
-/// How a hand-off to IP ends: the item moved out to the caller (`next`),
-/// or dropped where it lies (`discard`).
-#[derive(Clone, Copy)]
-enum Hand {
-    Move,
-    Drop,
-}
-
 /// Why the host discarded a segment or a report.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DropReason {
@@ -417,36 +409,26 @@ const QUIET: u64 = 120_000;
 /// cursor (4).
 const KEY_OCTETS: u64 = 32 + 32 + 8 + 8 + 4;
 
-/// The next request for IP of the record `row` carries its MPTCP options
-/// from above when it is a segment they are given for (`carries`), and
-/// none otherwise: written into the segment's options where it lies, so
-/// it is read in place as it goes.
-fn stamp<M: crate::Memory, H>(row: &mut Row<TcpConnection<M>, H>) {
+/// The segment of `request`, handed to IP from the record `row`, carries
+/// the record's MPTCP options from above when they are given for it
+/// (`carries`): they are written into its MPTCP options, and options for
+/// the next segment are spent.
+fn stamp<M: crate::Memory, H>(row: &mut Row<TcpConnection<M>, H>, request: &mut IpRequest<M>) {
     let cover = row.cover;
     let held = row.mptcp_down;
-    if let Some(datagrams::Request::Send(datagram)) = row.engine.ip_front_mut() {
-        datagram.payload.mptcp = if carries(&held, cover, &datagram.payload) {
-            held
-        } else {
-            Mptcp::empty()
-        };
-    }
-}
-
-/// Whether `request` is a segment that carries MPTCP options from above.
-fn carrying<D, B>(request: &datagrams::Request<D, Segment<B>>) -> bool {
-    match request {
-        datagrams::Request::Send(datagram) => !datagram.payload.mptcp.is_empty(),
+    let carried = match request {
+        datagrams::Request::Send(datagram) => {
+            if carries(&held, cover, &datagram.payload) {
+                datagram.payload.mptcp = held;
+                true
+            } else {
+                false
+            }
+        }
         _ => false,
-    }
-}
-
-/// Whether the next request for IP of the record `row` carries MPTCP
-/// options from above (`stamp`).
-fn front_carrying<M: crate::Memory, H>(row: &Row<TcpConnection<M>, H>) -> bool {
-    match row.engine.ip_front() {
-        Some(request) => carrying(request),
-        None => false,
+    };
+    if carried {
+        spend(row);
     }
 }
 
@@ -914,7 +896,6 @@ impl<P: Ip, M: Memory> Tcp<P, M> {
                 Some(row) => {
                     let state = row.engine.state();
                     let relisten = relisten_on(&row.key, &row.origin, state);
-                    stamp(row);
                     let wake = deadline(row.engine.wake());
                     // The deadline the table holds is already this one: the
                     // usual case, after a step that moved no timer.
@@ -1186,38 +1167,24 @@ impl<P: Ip, M: Memory> Tcp<P, M> {
 
     // ---- To IP.
 
-    /// One hand-off of the request for IP of the connection `id`: whether
-    /// it held one. A request moved out (`how` is `Move`) is moved into
-    /// `out`; one dropped is dropped where it lies. Either way, MPTCP
-    /// options it carries for the next segment are spent. The record goes
-    /// to the back of the list again when it holds more.
-    fn hand_request(&mut self, id: M::Handle, how: Hand, out: &mut Option<IpRequest<M>>) -> bool {
+    /// One hand-off of the request for IP of the connection `id`, moved
+    /// into `out`, its MPTCP options from above written in (`stamp`):
+    /// whether it held one. The record goes to the back of the list again
+    /// when it holds more.
+    fn hand_request(&mut self, id: M::Handle, out: &mut Option<IpRequest<M>>) -> bool {
         let handed = match self.rows.get_mut(&id) {
             Some(row) => {
                 if let Key::Listen(_) = row.key {
                     return false;
                 }
-                let carried = front_carrying(row);
-                let handed = match how {
-                    Hand::Move => match Source::<Down<IpRequest<M>>>::next(&mut row.engine) {
-                        Some(Down(request)) => {
-                            *out = Some(request);
-                            true
-                        }
-                        None => false,
-                    },
-                    Hand::Drop => {
-                        let held = Holds::<Down<IpRequest<M>>>::holds(&row.engine);
-                        if held {
-                            row.engine.ip_discard();
-                        }
-                        held
+                match Source::<Down<IpRequest<M>>>::next(&mut row.engine) {
+                    Some(Down(mut request)) => {
+                        stamp(row, &mut request);
+                        *out = Some(request);
+                        true
                     }
-                };
-                if handed & carried {
-                    spend(row);
+                    None => false,
                 }
-                handed
             }
             None => false,
         };
@@ -1227,42 +1194,36 @@ impl<P: Ip, M: Memory> Tcp<P, M> {
         handed
     }
 
-    /// The reset for a closed port, handed off into `out` or dropped: the
-    /// reset goes after a connection's request next.
-    fn hand_report(&mut self, how: Hand, out: &mut Option<IpRequest<M>>) {
+    /// The reset for a closed port, handed off into `out`: the reset goes
+    /// after a connection's request next.
+    fn hand_report(&mut self, out: &mut Option<IpRequest<M>>) {
         self.report_turn = false;
-        match how {
-            Hand::Move => *out = self.report.take(),
-            Hand::Drop => self.report = None,
-        }
+        *out = self.report.take();
     }
 
-    /// One hand-off to IP (`Source<IpRequest>`), the item moved into `out`
-    /// or dropped where it lies as `how` says. An application's advice goes
-    /// first; then the reset for a closed port and the connections'
-    /// requests take turns; the connections take turns one request at a
-    /// time (the scheduling point), and each connection's requests stay in
-    /// its order.
-    fn hand(&mut self, how: Hand, out: &mut Option<IpRequest<M>>) {
+    /// One hand-off to IP (`Source<IpRequest>`), the item moved into `out`.
+    /// An application's advice goes first; then the reset for a closed port
+    /// and the connections' requests take turns; the connections take turns
+    /// one request at a time (the scheduling point), and each connection's
+    /// requests stay in its order.
+    fn hand(&mut self, out: &mut Option<IpRequest<M>>) {
         if let Some(advice) = self.pending.take() {
-            if let Hand::Move = how {
-                *out = Some(advice);
-            }
+            *out = Some(advice);
             return;
         }
         let report_first = self.report_turn | self.sending.is_empty();
         if report_first & self.report.is_some() {
-            return self.hand_report(how, out);
+            return self.hand_report(out);
         }
-        self.hand_rows(how, out);
+        self.hand_rows(out);
     }
 
     /// The records queued for IP in turn: the first that holds a request
     /// hands one off, else the reset for a closed port, if one waits. A
     /// record that holds none leaves the list.
-    fn hand_rows(&mut self, how: Hand, out: &mut Option<IpRequest<M>>) {
+    fn hand_rows(&mut self, out: &mut Option<IpRequest<M>>) {
         while let Some(id) = self.sending.pop(&mut self.rows) {
-            if self.hand_request(id, how, out) {
+            if self.hand_request(id, out) {
                 self.report_turn = true;
                 return;
             }
@@ -1270,39 +1231,8 @@ impl<P: Ip, M: Memory> Tcp<P, M> {
             self.read_after(id, Look::Queued);
         }
         if self.report.is_some() {
-            self.hand_report(how, out);
+            self.hand_report(out);
         }
-    }
-
-    /// The record whose request goes to IP next, as `hand_rows` finds it,
-    /// read in place.
-    fn front_row(&self) -> Option<&Row<TcpConnection<M>, M::Handle>> {
-        let mut at = self.sending.head();
-        while let Some(id) = at {
-            match self.rows.get(&id) {
-                Some(row) => {
-                    let pair = match row.key {
-                        Key::Pair(_) => true,
-                        Key::Listen(_) => false,
-                    };
-                    if pair & row.engine.ip_front().is_some() {
-                        return Some(row);
-                    }
-                    at = row.next_sending;
-                }
-                None => return None,
-            }
-        }
-        None
-    }
-
-    /// Whether the next item for IP is the reset for a closed port.
-    fn report_next(&self) -> bool {
-        let report_first = self.report_turn | self.sending.is_empty();
-        if report_first & self.report.is_some() {
-            return true;
-        }
-        self.front_row().is_none()
     }
 
     // ---- To the application.
@@ -2274,52 +2204,12 @@ impl<P, M: Memory> Source<Reply> for Tcp<P, M> {
 }
 
 /// What goes to IP (the datagrams interface's `Request`, as the
-/// connections have it), also read in place: `front` shows the item `next`
-/// gives, `octets` its segment's text where it lies (in the connection's
-/// send buffer, in two pieces when it wraps, or the segment's own range),
-/// and `discard` drops it, leaving the host as `next` does.
+/// connections have it), built when it is pulled.
 impl<P: Ip, M: Memory> Source<IpRequest<M>> for Tcp<P, M> {
     fn next(&mut self) -> Option<IpRequest<M>> {
         let mut out = None;
-        self.hand(Hand::Move, &mut out);
+        self.hand(&mut out);
         out
-    }
-
-    fn front(&self) -> Option<&IpRequest<M>> {
-        if let Some(advice) = &self.pending {
-            return Some(advice);
-        }
-        if self.report_next() {
-            return match &self.report {
-                Some(report) => Some(report),
-                None => None,
-            };
-        }
-        match self.front_row() {
-            Some(row) => row.engine.ip_front(),
-            None => None,
-        }
-    }
-
-    fn discard(&mut self) {
-        let mut out = None;
-        self.hand(Hand::Drop, &mut out);
-    }
-
-    fn octets(&self) -> (&[u8], &[u8]) {
-        if self.pending.is_some() {
-            return (&[], &[]);
-        }
-        if self.report_next() {
-            return match &self.report {
-                Some(datagrams::Request::Send(datagram)) => (datagram.payload.payload.bytes(), &[]),
-                _ => (&[], &[]),
-            };
-        }
-        match self.front_row() {
-            Some(row) => row.engine.ip_octets(),
-            None => (&[], &[]),
-        }
     }
 }
 

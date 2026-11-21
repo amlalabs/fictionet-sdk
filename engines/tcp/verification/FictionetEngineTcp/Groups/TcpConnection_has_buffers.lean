@@ -9,7 +9,7 @@ public import FictionetEngineTcp.Groups.rules_TcpConnection_tell
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
 public import FictionetEngineTcp.Groups.send_Scoreboard_clear_loop
 public import FictionetEngineTcp.Groups.send_SendBuffer_detach
-public import FictionetEngineTcp.Groups.rules_TcpConnection_own_sent_loop0
+public import FictionetEngineTcp.Groups.send_copy_out
 public import FictionetEngineTcp.Groups.receive_Window_detach
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

@@ -3,8 +3,6 @@ module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetCore.Groups.endpoints_Ip
-public import FictionetCore.Groups.queue_Ring_discard
-public import FictionetCore.Groups.queue_Ring_front_mut
 public import FictionetCore.Groups.queue_Ring_is_empty
 public import FictionetCore.Groups.queue_Ring_pop
 public import FictionetCore.Groups.stack_Down
@@ -17,13 +15,10 @@ public import FictionetEngineTcp.Groups.rules_Raw
 public import FictionetEngineTcp.Groups.host_rows_Key
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.host_Look
-public import FictionetEngineTcp.Groups.host_Hand
 public import FictionetEngineTcp.Groups.host_rows_Line
-public import FictionetEngineTcp.Groups.TcpConnection_ip_front
 public import FictionetEngineTcp.Groups.host_spend
-public import FictionetEngineTcp.Groups.TcpConnection_Insts_Fictionet_coreHoldsDownRequestIncomingAddressArrivalSegmentRouteSegment_holds
 public import FictionetEngineTcp.Groups.host_Tcp_retire
-public import FictionetEngineTcp.Groups.send_copy_out
+public import FictionetEngineTcp.Groups.sent_segment
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -57,9 +52,8 @@ def TcpConnection.unpin
   := do
   let b ←
     fictionet_core.queue.Ring.is_empty
-      memoryMemoryInst.coreconvertAsRefSelf_IpSliceOptionRequestIncomingAddressArrivalSegmentRouteSegmentInst
-      memoryMemoryInst.coreconvertAsMutSelf_IpSliceOptionRequestIncomingAddressArrivalSegmentRouteSegmentInst
-      self.ip
+      memoryMemoryInst.coreconvertAsRefSelf_IpSliceOptionOwedInst
+      memoryMemoryInst.coreconvertAsMutSelf_IpSliceOptionOwedInst self.ip
   if b && (self.deferred_len = 0#usize)
   then ok { self with pinned := none }
   else ok self
@@ -85,84 +79,16 @@ def
     Clause0_Packet Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent
     Clause0_Ip Clause0_User Clause0_Deferred))
   := do
-  let (o, front_mut_back) ←
-    fictionet_core.queue.Ring.front_mut
-      memoryMemoryInst.coreconvertAsRefSelf_IpSliceOptionRequestIncomingAddressArrivalSegmentRouteSegmentInst
-      memoryMemoryInst.coreconvertAsMutSelf_IpSliceOptionRequestIncomingAddressArrivalSegmentRouteSegmentInst
-      self.ip
+  let (o, r) ←
+    fictionet_core.queue.Ring.pop
+      memoryMemoryInst.coreconvertAsRefSelf_IpSliceOptionOwedInst
+      memoryMemoryInst.coreconvertAsMutSelf_IpSliceOptionOwedInst self.ip
   match o with
-  | none => let r := front_mut_back none
-            ok (none, { self with ip := r })
-  | some r =>
-    let (t, owned, r1) ←
-      match r with
-      | fictionet_interface_datagrams.Request.Send datagram =>
-        do
-        let (owned1, t1, p) ←
-          send.own memoryMemoryInst.fictionet_corepoolPacketsInst
-            memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-            memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-            self.send_buffer self.packets datagram.payload.payload
-        ok (t1, owned1, fictionet_interface_datagrams.Request.Send
-          { datagram with payload := { datagram.payload with payload := p } })
-      | fictionet_interface_datagrams.Request.Probe _ _ =>
-        ok (self.packets, true, r)
-      | fictionet_interface_datagrams.Request.ProbeSucceeded _ _ _ _ =>
-        ok (self.packets, true, r)
-      | fictionet_interface_datagrams.Request.PortUnreachable _ =>
-        ok (self.packets, true, r)
-      | fictionet_interface_datagrams.Request.Query _ =>
-        ok (self.packets, true, r)
-      | fictionet_interface_datagrams.Request.SetTtl _ =>
-        ok (self.packets, true, r)
-      | fictionet_interface_datagrams.Request.SetHopLimit _ =>
-        ok (self.packets, true, r)
-      | fictionet_interface_datagrams.Request.Redirect _ _ _ _ =>
-        ok (self.packets, true, r)
-      | fictionet_interface_datagrams.Request.Install _ _ _ _ =>
-        ok (self.packets, true, r)
-      | fictionet_interface_datagrams.Request.Withdraw _ =>
-        ok (self.packets, true, r)
-    if owned
-    then
-      let r2 := front_mut_back (some r1)
-      let (o1, r3) ←
-        fictionet_core.queue.Ring.pop
-          memoryMemoryInst.coreconvertAsRefSelf_IpSliceOptionRequestIncomingAddressArrivalSegmentRouteSegmentInst
-          memoryMemoryInst.coreconvertAsMutSelf_IpSliceOptionRequestIncomingAddressArrivalSegmentRouteSegmentInst
-          r2
-      match o1 with
-      | none => ok (none, { self with ip := r3, packets := t })
-      | some output =>
-        let self1 ←
-          TcpConnection.unpin memoryMemoryInst
-            { self with ip := r3, packets := t }
-        ok (some output, self1)
-    else
-      let r2 := front_mut_back (some r1)
-      ok (none, { self with ip := r2, packets := t })
-
-/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::ip_discard]:
-    Source: 'engines/tcp/src/lib.rs'
-    Visibility: public -/
-def TcpConnection.ip_discard
-  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
-  {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
-  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-  Clause0_Deferred)
-  (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred) :
-  Result (TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-    Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
-  := do
-  let r ←
-    fictionet_core.queue.Ring.discard
-      memoryMemoryInst.coreconvertAsRefSelf_IpSliceOptionRequestIncomingAddressArrivalSegmentRouteSegmentInst
-      memoryMemoryInst.coreconvertAsMutSelf_IpSliceOptionRequestIncomingAddressArrivalSegmentRouteSegmentInst
-      self.ip
-  TcpConnection.unpin memoryMemoryInst { self with ip := r }
+  | none => ok (none, { self with ip := r })
+  | some owed =>
+    let self1 ← TcpConnection.unpin memoryMemoryInst { self with ip := r }
+    let r1 ← built memoryMemoryInst self1.send_buffer owed
+    ok (some r1, self1)
 
 /-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, M, Clause1_Handle, Clause1_Rows, Clause1_Buckets, Clause1_Spare, Clause1_Clause0_Packet, Clause1_Clause0_Packets, Clause1_Clause0_Buffer, Clause1_Clause0_Bitmap, Clause1_Clause0_Sent, Clause1_Clause0_Ip, Clause1_Clause0_User, Clause1_Clause0_Deferred>}::hand_request]:
     Source: 'engines/tcp/src/host/mod.rs' -/
@@ -182,7 +108,7 @@ def host.Tcp.hand_request
   Clause1_Spare Clause1_Clause0_Packet Clause1_Clause0_Packets
   Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent
   Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred)
-  (id : Clause1_Handle) (how : host.Hand)
+  (id : Clause1_Handle)
   (out : Option (fictionet_interface_datagrams.Request
   (fictionet_interface_datagrams.Incoming fictionet_core.addresses.Address
   (fictionet_interface_datagrams.Arrival (types.Segment Clause1_Clause0_Packet)
@@ -206,37 +132,20 @@ def host.Tcp.hand_request
   | some row =>
     match row.key with
     | host.rows.Key.Pair _ =>
-      let carried ← host.front_carrying MemoryInst.memoryMemoryInst row
-      let (out1, tc, handed) ←
-        match how with
-        | host.Hand.Move =>
+      let (o1, tc) ←
+        TcpConnection.Insts.Fictionet_coreSourceDownRequestIncomingAddressArrivalSegmentRouteSegment.next
+          MemoryInst.memoryMemoryInst row.engine
+      let (t, out1, handed) ←
+        match o1 with
+        | none =>
+          let t1 := get_mut_back (some { row with engine := tc })
+          ok (t1, out, false)
+        | some d =>
           do
-          let (o1, tc1) ←
-            TcpConnection.Insts.Fictionet_coreSourceDownRequestIncomingAddressArrivalSegmentRouteSegment.next
-              MemoryInst.memoryMemoryInst row.engine
-          let (o2, b) ←
-            match o1 with
-            | none => ok (out, false)
-            | some d => ok (some d, true)
-          ok (o2, tc1, b)
-        | host.Hand.Drop =>
-          do
-          let held ←
-            TcpConnection.Insts.Fictionet_coreHoldsDownRequestIncomingAddressArrivalSegmentRouteSegment.holds
-              MemoryInst.memoryMemoryInst row.engine
-          let tc1 ←
-            if held
-            then
-              TcpConnection.ip_discard MemoryInst.memoryMemoryInst row.engine
-            else ok row.engine
-          ok (out, tc1, held)
-      let t ←
-        if handed && carried
-        then
-          do
-          let row1 ← host.spend { row with engine := tc }
-          ok (get_mut_back (some row1))
-        else ok (get_mut_back (some { row with engine := tc }))
+          let (row1, request) ←
+            host.stamp MemoryInst.memoryMemoryInst { row with engine := tc } d
+          let t1 := get_mut_back (some row1)
+          ok (t1, some request, true)
       if handed
       then
         let self1 ←
