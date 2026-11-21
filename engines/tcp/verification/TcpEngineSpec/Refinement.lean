@@ -91,8 +91,11 @@ theorem ack_action_agreement (cfg : TcpProtoSpec.LocalConfig) (a : TcpProtoSpec.
     false_and, ↓reduceIte]
   rw [agree.mitigation, agree.una, agree.next, agree.window, agree.phase]
   rw [segment]
+  have rst' : p.header.flags.rst = false := rst
+  have syn' : p.header.flags.syn = false := syn
   cases flag : p.header.flags.ack <;>
-    simp [acceptedAction, Segment.ack, flag, Segment.toProto, Header.toProto, Flags.toProto]
+    simp [acceptedAction, Segment.ack, flag, rst', syn', Segment.toProto, Header.toProto,
+      Flags.toProto]
 
 private def ackBoundaryState : Tcb :=
   { state := .established, iss := -1, sndUna := 0, sndNext := 100, sndWindow := 100,

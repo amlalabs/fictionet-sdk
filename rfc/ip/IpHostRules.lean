@@ -2380,20 +2380,37 @@ RFC 1122 3.2.1.3:
   assigned to the physical interface on which the datagram
   arrived.
 -/
-/-- The specific-destination address of a received datagram (RFC 1122
-3.2.1.3): "defined to be the destination address in the IP header unless the
-header contains a broadcast or multicast address, in which case the
+/- RFC text (verbatim):
+RFC 3542 6.2:
+  When the in6_pktinfo structure is returned as ancillary data by
+  recvmsg(), the ipi6_addr member contains the destination IPv6 address
+  from the received packet.
+
+RFC 8200 8.1:
+  o  If the IPv6 packet contains a Routing header, the Destination
+     Address used in the pseudo-header is that of the final
+     destination.  At the originating node, that address will be in
+     the last element of the Routing header; at the recipient(s), that
+     address will be in the Destination Address field of the IPv6
+     header.
+-/
+/-- The specific-destination address of a received datagram. For IPv4 it is
+RFC 1122 3.2.1.3's: "defined to be the destination address in the IP header
+unless the header contains a broadcast or multicast address, in which case the
 specific-destination is an IP address assigned to the physical interface on
 which the datagram arrived." Any of the interface's addresses is allowed. A
-host with no address yet (one still learning it) has none to give. IPv6 uses
-the same rule with the node's unicast addresses, for a multicast destination. -/
+host with no address yet (one still learning it) has none to give. RFC 1122
+defines the term for IPv4 only, and no RFC defines it for IPv6. For IPv6 it is
+the destination in the IPv6 header, multicast groups included: the address
+RFC 3542 6.2 gives an application ("the destination IPv6 address from the
+received packet"), and the one the recipient's upper-layer checksum covers
+(RFC 8200 8.1). `rfc/udp`'s `SpecificDestinationValid` reads it
+the same way. -/
 def SpecDest (cfg : HostConfig) (ipv6 : Bool) (destination : List UInt8)
     (spec : Option (List UInt8)) : Prop :=
-  let mine := fun a => if ipv6 then cfg.own6 a else cfg.local4 a
-  let group := if ipv6 then multicast6 destination
-    else broadcastTo4 cfg destination || multicast4 destination
-  if group = true then
-    (∀ a, spec = some a → mine a = true) ∧ (spec = none → ∀ a, mine a = false)
+  if ipv6 then spec = some destination
+  else if (broadcastTo4 cfg destination || multicast4 destination) = true then
+    (∀ a, spec = some a → cfg.local4 a = true) ∧ (spec = none → ∀ a, cfg.local4 a = false)
   else spec = some destination
 
 /- RFC text (verbatim):
