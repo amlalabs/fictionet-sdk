@@ -21,21 +21,23 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_sockets
-/-- [fictionet_engine_sockets::{impl fictionet_core::Room<fictionet_core::stack::Down<fictionet_interface_sockets::Command<Clause0_Endpoint, Clause0_Buffer, Clause0_Octets, Clause0_Datagram, Clause0_Params>>> for fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Octets, Clause0_Params, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::room]:
+/-- [fictionet_engine_sockets::{impl fictionet_core::Room<fictionet_core::stack::Down<fictionet_interface_sockets::Command<Clause0_Endpoint, Clause0_Buffer, Clause0_Octets, Clause0_Datagram, Clause0_Params>>> for fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Octets, Clause0_Params, Clause0_Settings, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::room]:
     Source: 'engines/sockets/src/lib.rs'
     Visibility: public -/
 def Sockets.Insts.Fictionet_coreRoomDownCommand.room
   {M : Type _} {Clause0_Endpoint : Type _} {Clause0_Peer : Type _}
   {Clause0_Buffer : Type _} {Clause0_Octets : Type _} {Clause0_Params : Type _}
-  {Clause0_Info : Type _} {Clause0_Report : Type _} {Clause0_Error : Type _}
-  {Clause0_Datagram : Type _} {Clause0_Message : Type _} {Clause0_Records :
-  Type _} {Clause0_Held : Type _} {Clause0_Links : Type _} (MemoryInst : Memory
-  M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Octets Clause0_Params
-  Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram Clause0_Message
-  Clause0_Records Clause0_Held Clause0_Links)
+  {Clause0_Settings : Type _} {Clause0_Info : Type _} {Clause0_Report : Type _}
+  {Clause0_Error : Type _} {Clause0_Datagram : Type _} {Clause0_Message :
+  Type _} {Clause0_Records : Type _} {Clause0_Held : Type _} {Clause0_Links :
+  Type _} (MemoryInst : Memory M Clause0_Endpoint Clause0_Peer Clause0_Buffer
+  Clause0_Octets Clause0_Params Clause0_Settings Clause0_Info Clause0_Report
+  Clause0_Error Clause0_Datagram Clause0_Message Clause0_Records Clause0_Held
+  Clause0_Links)
   (self : Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Octets
-  Clause0_Params Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram
-  Clause0_Message Clause0_Records Clause0_Held Clause0_Links) :
+  Clause0_Params Clause0_Settings Clause0_Info Clause0_Report Clause0_Error
+  Clause0_Datagram Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
+  :
   Result Bool
   := do
   Sockets.call_room MemoryInst self

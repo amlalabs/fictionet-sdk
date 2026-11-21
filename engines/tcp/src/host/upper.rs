@@ -12,7 +12,7 @@
 //! `Closed` with the slot's buffers.
 //!
 //! The settings RFC 9293 lets the application choose for one connection
-//! are parameters of OPEN and SEND, as 3.9.1 puts them ([`Changes`]).
+//! ([`Changes`]) come with OPEN and with the settings call (`Set`).
 
 use fictionet_core::Address;
 use fictionet_interface_datagrams as datagrams;
@@ -20,7 +20,7 @@ use fictionet_interface_streams as streams;
 
 use super::Memory;
 use super::rows::Listening;
-use crate::{CallError, Endpoint, Mptcp, Report, SendParams, SocketPair, State, Status};
+use crate::{CallError, Changes, Endpoint, Mptcp, Report, SendParams, SocketPair, State, Status};
 
 impl Endpoint {
     /// What a passive OPEN on this endpoint listens on.
@@ -54,6 +54,7 @@ pub type Command<M> = streams::Command<
     <M as crate::Memory>::Buffer,
     <M as crate::Memory>::Packet,
     SendParams,
+    Changes,
 >;
 
 /// A call on one slot.

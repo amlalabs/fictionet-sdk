@@ -23,9 +23,9 @@ namespace fictionet_engine_sockets
     Source: 'engines/sockets/src/lib.rs'
     Visibility: public -/
 @[reducible]
-def Fixed (E : Type _) (P : Type _) (F : Type _) (B : Type _) (X : Type _) (I :
-  Type _) (G : Type _) (C : Type _) (D : Type _) (N : Type _) (RECORDS :
-  Std.Usize) (HELD : Std.Usize) (LINKS : Std.Usize) :=
-  core.marker.PhantomData (E × P × F × B × X × I × G × C × D × N)
+def Fixed (E : Type _) (P : Type _) (F : Type _) (B : Type _) (X : Type _) (T :
+  Type _) (I : Type _) (G : Type _) (C : Type _) (D : Type _) (N : Type _)
+  (RECORDS : Std.Usize) (HELD : Std.Usize) (LINKS : Std.Usize) :=
+  core.marker.PhantomData (E × P × F × B × X × T × I × G × C × D × N)
 
 end fictionet_engine_sockets

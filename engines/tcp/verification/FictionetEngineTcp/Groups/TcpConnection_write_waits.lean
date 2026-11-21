@@ -4,16 +4,14 @@ public import Aeneas
 public import FictionetCore.Groups.endpoints_Ip
 public import FictionetCore.Groups.piece_Piece
 public import FictionetInterfaceStreams.Groups.Call
-public import FictionetInterfaceStreams.Groups.Command
 public import FictionetEngineTcp.Groups.rules_Raw
 public import FictionetEngineTcp.Groups.control_sub0
 public import FictionetEngineTcp.Groups.control_writable
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.types_Mptcp_is_empty
-public import FictionetEngineTcp.Groups.types_KeepAlive
+public import FictionetEngineTcp.Groups.types_SendParams
 public import FictionetEngineTcp.Groups.host_rows_Line
-public import FictionetEngineTcp.Groups.types_OpenOptions
-public import FictionetEngineTcp.Groups.TcpConnection_Insts_Fictionet_coreRoomDownCommandTupleEndpointClause0_BufferClause0_PacketSendParams_room
+public import FictionetEngineTcp.Groups.TcpConnection_Insts_Fictionet_coreRoomDownCommandTupleEndpointClause0_BufferClause0_PacketSendParamsChanges_room
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -103,37 +101,8 @@ def host.Tcp.waits
         | fictionet_interface_streams.Call.Close => ok false
         | fictionet_interface_streams.Call.Abort => ok false
       let b ←
-        TcpConnection.Insts.Fictionet_coreRoomDownCommandTupleEndpointClause0_BufferClause0_PacketSendParams.room
+        TcpConnection.Insts.Fictionet_coreRoomDownCommandTupleEndpointClause0_BufferClause0_PacketSendParamsChanges.room
           MemoryInst.memoryMemoryInst row.engine
       ok (write || (¬ b))
-
-/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, M, Clause1_Handle, Clause1_Rows, Clause1_Buckets, Clause1_Spare, Clause1_Clause0_Packet, Clause1_Clause0_Packets, Clause1_Clause0_Buffer, Clause1_Clause0_Bitmap, Clause1_Clause0_Sent, Clause1_Clause0_Ip, Clause1_Clause0_User, Clause1_Clause0_Deferred>}::command_waits]:
-    Source: 'engines/tcp/src/host/mod.rs' -/
-def host.Tcp.command_waits
-  {P : Type _} {M : Type _} {Clause1_Handle : Type _} {Clause1_Rows : Type _}
-  {Clause1_Buckets : Type _} {Clause1_Spare : Type _} {Clause1_Clause0_Packet :
-  Type _} {Clause1_Clause0_Packets : Type _} {Clause1_Clause0_Buffer : Type _}
-  {Clause1_Clause0_Bitmap : Type _} {Clause1_Clause0_Sent : Type _}
-  {Clause1_Clause0_Ip : Type _} {Clause1_Clause0_User : Type _}
-  {Clause1_Clause0_Deferred : Type _} (fictionet_coreendpointsIpInst :
-  fictionet_core.endpoints.Ip P) (MemoryInst : host.Memory M Clause1_Handle
-  Clause1_Rows Clause1_Buckets Clause1_Spare Clause1_Clause0_Packet
-  Clause1_Clause0_Packets Clause1_Clause0_Buffer Clause1_Clause0_Bitmap
-  Clause1_Clause0_Sent Clause1_Clause0_Ip Clause1_Clause0_User
-  Clause1_Clause0_Deferred)
-  (self : host.Tcp P M Clause1_Handle Clause1_Rows Clause1_Buckets
-  Clause1_Spare Clause1_Clause0_Packet Clause1_Clause0_Packets
-  Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent
-  Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred)
-  (command : fictionet_interface_streams.Command Clause1_Handle types.Endpoint
-  Clause1_Clause0_Buffer Clause1_Clause0_Packet types.SendParams) :
-  Result Bool
-  := do
-  match command with
-  | fictionet_interface_streams.Command.Open _ _ _ => ok false
-  | fictionet_interface_streams.Command.Listen _ _ _ => ok false
-  | fictionet_interface_streams.Command.Stream slot call =>
-    host.Tcp.waits fictionet_coreendpointsIpInst MemoryInst self slot call
-  | fictionet_interface_streams.Command.Status _ => ok false
 
 end fictionet_engine_tcp

@@ -21,9 +21,10 @@ namespace fictionet_interface_datagrams
 /-- [fictionet_interface_datagrams::Incoming]
     Source: 'interfaces/datagrams/src/lib.rs'
     Visibility: public -/
-structure Incoming (A : Type _) (R : Type _) where
+structure Incoming (A : Type _) (R : Type _) (O : Type _) where
   source : A
   destination : A
   arrival : R
+  options : O
 
 end fictionet_interface_datagrams
