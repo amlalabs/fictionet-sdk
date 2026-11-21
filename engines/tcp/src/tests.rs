@@ -1915,3 +1915,207 @@ fn an_expired_time_wait_is_deleted_before_the_next_input() {
     assert_eq!(run.a.tcp.state(), State::Closed);
     assert!(run.a.told(|n| matches!(n, Notice::Closed)));
 }
+
+/// RFC 7323 section 5.3 R3 (`TcpProtoSpec.pawsRecords`): TS.Recent is
+/// recorded only from a segment in the window. A segment with text that the
+/// RCV.WND = 0 allowance lets through (RFC 9293 section 3.10.7.4) has its
+/// ACK processed but records nothing.
+#[test]
+fn the_zero_window_allowance_records_no_timestamp() {
+    let config = Config::default();
+    let mut run = Run::<160>::new(config, config, CLEAN, 7);
+    run.open();
+    assert!(run.until(10, 10, established));
+    let a = &mut run.a.tcp;
+    assert!(a.tcb.timestamps_active);
+    let recent = a.tcb.ts_recent.expect("TS.Recent").0;
+    a.tcb.rcv_window = 0;
+    a.tcb.max_rcv_right = a.tcb.rcv_next;
+    let mut options = Options::absent();
+    options.timestamps = Some(Timestamps {
+        value: recent.wrapping_add(1000),
+        echo: 0,
+    });
+    let bytes: Vec<u8> = vec![7; 10];
+    let text = Segment {
+        seq: control::wire(a.tcb.rcv_next),
+        ack: control::wire(a.tcb.snd_next),
+        flags: flags::ACK,
+        window: 65535,
+        urgent: 0,
+        options,
+        payload: Payload::one(piece_of(Buf(Rc::from(bytes)), 0, 10)),
+    };
+    let now = run.now;
+    step_below(a, now, vec![arrival(text, false)]);
+    assert_eq!(a.tcb.ts_recent.expect("TS.Recent").0, recent);
+}
+
+/// RFC 7323 section 5.3 R3 (`TcpProtoSpec.pawsRecords`): in TIME-WAIT a
+/// retransmission of the peer's FIN lies before the window, so its newer
+/// TSval is not recorded; the FIN is still acknowledged.
+#[test]
+fn a_retransmitted_fin_in_time_wait_records_no_timestamp() {
+    let config = Config::default();
+    let mut run = Run::<160>::new(config, config, CLEAN, 7);
+    run.open();
+    assert!(run.until(10, 10, established));
+    let now = run.now;
+    run.a.command(now, Command::Close);
+    assert!(run.until(10, 10, |r| r.b.tcp.state() == State::CloseWait));
+    let now = run.now;
+    run.b.command(now, Command::Close);
+    assert!(run.until(10, 10, |r| r.a.tcp.state() == State::TimeWait));
+    let _ = run.a.outputs();
+    let a = &mut run.a.tcp;
+    let recent = a.tcb.ts_recent.expect("TS.Recent").0;
+    let mut options = Options::absent();
+    options.timestamps = Some(Timestamps {
+        value: recent.wrapping_add(1000),
+        echo: 0,
+    });
+    let fin = Segment {
+        seq: control::wire(a.tcb.rcv_next - 1),
+        ack: control::wire(a.tcb.snd_next),
+        flags: flags::ACK | flags::FIN,
+        window: 65535,
+        urgent: 0,
+        options,
+        payload: Payload::empty(),
+    };
+    let now = run.now;
+    step_below(a, now, vec![arrival(fin, false)]);
+    assert_eq!(a.tcb.ts_recent.expect("TS.Recent").0, recent);
+    assert!(run.a.outputs().iter().any(|s| s.flags == flags::ACK));
+}
+
+/// B, after a passive open, has processed A's SYN and sent its SYN-ACK, then
+/// the application closed it: FIN-WAIT-1 with B's SYN not yet acknowledged,
+/// which is rfc/tcp's phase SYN-RECEIVED (`TcpProtoSpec.phase`).
+fn b_closed_before_its_syn_is_acknowledged() -> Run<160> {
+    let mut run = Run::<160>::new(plain(), plain(), CLEAN, 7);
+    run.open();
+    let syn = run.a.outputs();
+    let now = run.now;
+    deliver_to(&mut run.b, now, syn);
+    assert_eq!(run.b.tcp.state(), State::SynReceived);
+    run.b.command(now, Command::Close);
+    assert_eq!(run.b.tcp.state(), State::FinWaitOne);
+    let _ = run.b.outputs();
+    run
+}
+
+/// RFC 9293 section 3.10.7.4, second check (`TcpProtoSpec.SyncedActionOk`):
+/// in the phase SYN-RECEIVED after a passive open, a reset returns the
+/// connection to LISTEN, also once a CLOSE has moved it to FIN-WAIT-1.
+#[test]
+fn a_reset_before_our_syn_is_acknowledged_returns_to_listen() {
+    let mut run = b_closed_before_its_syn_is_acknowledged();
+    let b = &mut run.b.tcp;
+    let reset = Segment {
+        seq: control::wire(b.tcb.rcv_next),
+        ack: 0,
+        flags: flags::RST,
+        window: 0,
+        urgent: 0,
+        options: Options::absent(),
+        payload: Payload::empty(),
+    };
+    let now = run.now;
+    step_below(b, now, vec![arrival(reset, false)]);
+    assert_eq!(b.state(), State::Listen);
+}
+
+/// RFC 9293 section 3.10.7.4, fifth check, SYN-RECEIVED
+/// (`TcpProtoSpec.ackAction`): an ACK that does not acknowledge our SYN
+/// (SEG.ACK = SND.UNA) is answered with <SEQ=SEG.ACK><CTL=RST>, also in
+/// FIN-WAIT-1 while our SYN is not yet acknowledged.
+#[test]
+fn an_ack_short_of_our_syn_is_reset_before_it_is_acknowledged() {
+    let mut run = b_closed_before_its_syn_is_acknowledged();
+    let b = &mut run.b.tcp;
+    let una = control::wire(b.tcb.snd_una);
+    let ack = Segment {
+        seq: control::wire(b.tcb.rcv_next),
+        ack: una,
+        flags: flags::ACK,
+        window: 65535,
+        urgent: 0,
+        options: Options::absent(),
+        payload: Payload::empty(),
+    };
+    let now = run.now;
+    step_below(b, now, vec![arrival(ack, false)]);
+    assert!(
+        run.b
+            .outputs()
+            .iter()
+            .any(|s| s.flags == flags::RST && s.seq == una)
+    );
+    assert_eq!(run.b.tcp.state(), State::FinWaitOne);
+}
+
+/// An ACK from B to A at A's current RCV.NXT acknowledging up to `ack`.
+fn ack_to_a(run: &Run<160>, ack: u64) -> Segment<Buf> {
+    let a = &run.a.tcp.tcb;
+    Segment {
+        seq: control::wire(a.rcv_next),
+        ack: control::wire(ack),
+        flags: flags::ACK,
+        window: a.snd_window as u16,
+        urgent: 0,
+        options: Options::absent(),
+        payload: Payload::empty(),
+    }
+}
+
+/// RFC 5681 section 3.1, "during congestion avoidance, cwnd MUST NOT be
+/// increased by more than SMSS bytes per RTT" (`TcpProtoSpec.CaPerRttOk`):
+/// a peer that splits its ACKs of one flight into many small ones (ACK
+/// division) raises cwnd by at most one SMSS, at cwnd equal to ssthresh too.
+#[test]
+fn split_acks_raise_cwnd_by_one_segment_per_round_trip() {
+    let mut run = Run::<160>::new(plain(), plain(), CLEAN, 7);
+    run.open();
+    assert!(run.until(10, 10, established));
+    let mss = run.a.tcp.tcb.congestion.mss;
+    run.a.tcp.tcb.congestion.cwnd = 8 * mss;
+    run.a.tcp.tcb.congestion.ssthresh = 8 * mss;
+    let mut rng = Rng(3);
+    run.a.to_write = data(&mut rng, 8 * mss as usize);
+    let now = run.now;
+    run.a.write_some(now, 8 * mss as usize);
+    let _ = run.a.outputs();
+    let una = run.a.tcp.tcb.snd_una;
+    let next = run.a.tcp.tcb.snd_next;
+    assert_eq!(next - una, 8 * mss);
+    let before = run.a.tcp.tcb.congestion.cwnd;
+    let mut acked = una;
+    while acked < next {
+        acked = (acked + 16).min(next);
+        let ack = ack_to_a(&run, acked);
+        step_below(&mut run.a.tcp, now, vec![arrival(ack, false)]);
+        let _ = run.a.outputs();
+    }
+    let grown = run.a.tcp.tcb.congestion.cwnd - before;
+    assert!(grown <= mss, "cwnd grew by {grown} in one round trip");
+}
+
+/// `TcpProtoSpec.CaPerRttOk` counts the records of the third duplicate ACK
+/// and of a timeout in congestion avoidance: neither raises cwnd (RFC 5681
+/// sections 3.1 and 3.2 set it to "no more than" their values).
+#[test]
+fn the_third_duplicate_ack_and_a_timeout_never_raise_cwnd() {
+    let engine = engine::<160>(plain(), 1);
+    let choice = engine.choice;
+    let mut c = control::Congestion::new();
+    c.mss = 1000;
+    c.cwnd = 500;
+    c.ssthresh = 500;
+    c.duplicate_acks = 2;
+    let third = control::duplicate_ack(c, &choice, 100_000, false);
+    assert!(third.fast_recovery);
+    assert!(third.cwnd <= c.cwnd);
+    let timeout = control::congestion_timeout(c, &choice, 100_000);
+    assert!(timeout.cwnd <= c.cwnd);
+}
