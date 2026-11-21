@@ -3,7 +3,7 @@
 //! Generation; RFC 1122 2.3.2.2), ARP received and answered (RFC 826
 //! Packet Reception), and the cache flushed (RFC 1122 2.3.2.1).
 
-use fictionet_core::net::Address;
+use fictionet_core::Address;
 use fictionet_core::pool::{Id, Packet};
 use fictionet_interface_packets as packets;
 

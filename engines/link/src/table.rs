@@ -45,8 +45,8 @@ impl Key {
             Body::Own4(a) => Some(Self::Own4(*a)),
             Body::Destination(d) => Some(Self::Destination(d.address)),
             Body::Address(a) => Some(Self::Address(a.address)),
-            Body::Member(fictionet_core::net::Address::V4(a)) => Some(Self::Member4(*a)),
-            Body::Member(fictionet_core::net::Address::V6(a)) => Some(Self::Member6(*a)),
+            Body::Member(fictionet_core::Address::V4(a)) => Some(Self::Member4(*a)),
+            Body::Member(fictionet_core::Address::V6(a)) => Some(Self::Member6(*a)),
             Body::Group(mac, _) => Some(Self::Group(crate::groups::mac_number(*mac))),
             _ => None,
         }

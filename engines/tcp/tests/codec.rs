@@ -65,7 +65,7 @@ fn arrival(bytes: Vec<u8>) -> FromIp<Buf> {
             return_route: None,
         },
         more: RecvMore {
-            local_address: fictionet_core::net::Address::V4(SERVER),
+            local_address: fictionet_core::Address::V4(SERVER),
             ip_options: Payload::empty(),
         },
     }
@@ -148,7 +148,7 @@ fn connected() -> (Side, Side) {
         &mut client,
         0,
         UserCall::OpenActive {
-            local_address: Some(fictionet_core::net::Address::V4(0x0a00_0001)),
+            local_address: Some(fictionet_core::Address::V4(0x0a00_0001)),
             remote_broadcast: false,
             route: None,
             receive: vec![0; 4096],

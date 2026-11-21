@@ -52,7 +52,7 @@ theorem multicast6_spec (a : U128) : engine.multicast6 a = ok (IpSpec.multicast6
   simp [u_eq, v120]
 
 /-- An address whose octets are as long as its family's is of that family. -/
-theorem isV6_of_length (a : fictionet_core.net.header.Address) (v : Bool)
+theorem isV6_of_length (a : fictionet_core.addresses.Address) (v : Bool)
     (h : (addr a).length = if v then 16 else 4) : isV6 a = v := by
   cases a <;> cases v <;> simp_all [addr, isV6, length_a4, length_a16]
 
@@ -86,7 +86,7 @@ theorem reachable4_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B
 /-- The engine's direct test is the spec's, for a source and destination of
 one family (every send's). -/
 theorem direct_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
-    (s : engine.Ip B Q S F H) (src dst : fictionet_core.net.header.Address) (fam : isV6 src = isV6 dst) :
+    (s : engine.Ip B Q S F H) (src dst : fictionet_core.addresses.Address) (fam : isV6 src = isV6 dst) :
     send.Ip.direct inst s src dst =
       ok (IpSpec.direct (conf s.config Q S F H) (isV6 dst) (addr src) (addr dst)) := by
   cases src <;> cases dst <;> simp only [isV6, Bool.false_eq_true, Bool.true_eq_false] at fam
@@ -206,7 +206,7 @@ theorem default_gateway_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buf
 /-- The route cache's gateway for a destination is of the destination's
 family (`Rel.routeFamily`). -/
 theorem route_gateway_isV6 {Q S F H : Usize} {s : engine.Ip B Q S F H} {m : IpSpec.Machine}
-    (rel : Rel bytes s m) (v : Bool) (d : List UInt8) (t : Nat) (g : fictionet_core.net.header.Address)
+    (rel : Rel bytes s m) (v : Bool) (d : List UInt8) (t : Nat) (g : fictionet_core.addresses.Address)
     (h : m.route v d t = some (addr g)) : isV6 g = v := by
   unfold IpSpec.Machine.route at h
   obtain ⟨r, hr, hg⟩ := Option.map_eq_some_iff.mp h
@@ -225,7 +225,7 @@ for the destination through a gateway of its family; none means the
 destination is not `Routable`. -/
 theorem next_hop_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
     (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m)
-    (src dst : fictionet_core.net.header.Address) (t : U8) (fam : isV6 src = isV6 dst) :
+    (src dst : fictionet_core.addresses.Address) (t : U8) (fam : isV6 src = isV6 dst) :
     ∃ o, send.Ip.next_hop inst s src dst t = ok o ∧
       match o with
       | none => ¬ IpSpec.Routable (conf s.config Q S F H) m (isV6 dst) (addr src) (addr dst) t.val

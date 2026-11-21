@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCore.Groups.net_header_Address
+public import FictionetCore.Groups.addresses_Address
 public import FictionetInterfaceDatagrams.Groups.Delivery
 public import FictionetInterfaceDatagrams.Groups.Errored
 public import FictionetInterfaceDatagrams.Groups.Options4
@@ -140,9 +140,9 @@ def receive.Ip.delivery
           {
             datagram :=
               {
-                source := (fictionet_core.net.header.Address.V6 source),
+                source := (fictionet_core.addresses.Address.V6 source),
                 destination :=
-                  (fictionet_core.net.header.Address.V6 destination),
+                  (fictionet_core.addresses.Address.V6 destination),
                 specific_destination := o,
                 bytes := { start, «end» },
                 options :=
@@ -181,9 +181,9 @@ def receive.Ip.delivery
           {
             datagram :=
               {
-                source := (fictionet_core.net.header.Address.V4 source),
+                source := (fictionet_core.addresses.Address.V4 source),
                 destination :=
-                  (fictionet_core.net.header.Address.V4 destination),
+                  (fictionet_core.addresses.Address.V4 destination),
                 specific_destination := o,
                 bytes := { start, «end» },
                 options := (fictionet_interface_datagrams.Passed.Ipv4 options),

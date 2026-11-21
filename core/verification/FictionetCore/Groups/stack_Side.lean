@@ -35,4 +35,10 @@ structure stack.Stack (L : Type _) (U : Type _) (A : Type _) where
   lower : stack.Side L A
   upper : stack.Side U A
 
+/-- [fictionet_core::stack::fork::Trunk]
+    Source: 'core/src/stack/fork.rs' -/
+@[reducible]
+def stack.fork.Trunk (L : Type _) (P : Type _) (A : Type _) :=
+  stack.Stack L P A
+
 end fictionet_core

@@ -14,9 +14,8 @@
 //! one Ethernet MTU's worth.
 
 use fictionet_core::endpoints::{Ip, One};
-use fictionet_core::net::Address;
 use fictionet_core::pool::Id;
-use fictionet_core::{Down, SM, Source, Stream, Time, Up};
+use fictionet_core::{Address, Down, SM, Source, Stream, Time, Up};
 use fictionet_engine_udp::{
     BindOutcome, BindRequest, Command, Config, Datagram, FromUdp, HostUp, IpRequest, IpUp,
     SendRequest, SendResult, Udp, Upward,

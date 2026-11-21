@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Time
+public import FictionetCore.Groups.addresses_Address
 public import FictionetCore.Groups.endpoints_Ip
-public import FictionetCore.Groups.net_header_Address
 public import FictionetInterfaceDatagrams.Groups.Incoming
 public import FictionetProtoTcp.Groups.tcp_flags_ACK
 public import FictionetProtoTcp.Groups.tcp_flags_RST
@@ -90,7 +90,7 @@ def host.Tcp.segment_to
   Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred)
   (id : Clause1_Handle) (now : fictionet_core.Time)
   (incoming : fictionet_interface_datagrams.Incoming
-  fictionet_core.net.header.Address (types.SegmentIn Clause1_Clause0_Packet)) :
+  fictionet_core.addresses.Address (types.SegmentIn Clause1_Clause0_Packet)) :
   Result (host.Tcp P M Clause1_Handle Clause1_Rows Clause1_Buckets
     Clause1_Spare Clause1_Clause0_Packet Clause1_Clause0_Packets
     Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent
@@ -152,7 +152,7 @@ def host.Tcp.listening
   Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred)
   (now : fictionet_core.Time) (id : Clause1_Handle)
   (incoming : fictionet_interface_datagrams.Incoming
-  fictionet_core.net.header.Address (types.SegmentIn Clause1_Clause0_Packet)) :
+  fictionet_core.addresses.Address (types.SegmentIn Clause1_Clause0_Packet)) :
   Result (host.Tcp P M Clause1_Handle Clause1_Rows Clause1_Buckets
     Clause1_Spare Clause1_Clause0_Packet Clause1_Clause0_Packets
     Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent

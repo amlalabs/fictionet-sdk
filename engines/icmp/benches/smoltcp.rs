@@ -20,8 +20,7 @@
 
 use divan::Bencher;
 use fictionet_bench_support::Bench;
-use fictionet_core::net::Address;
-use fictionet_core::{Down, FromIter, SM, Source, Time, Up};
+use fictionet_core::{Address, Down, FromIter, SM, Source, Time, Up};
 use fictionet_engine_icmp::{Ask, Config as IcmpConfig, Fixed, Icmp};
 use fictionet_engine_ip::{Heap, Request};
 use fictionet_interface_datagrams::LinkCast;
