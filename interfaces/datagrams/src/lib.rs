@@ -239,15 +239,20 @@ pub struct Arrival<S, R> {
 }
 
 /// An addressed, decoded transport input, `StackBoundary.Incoming`. Which
-/// socket takes it is the transport's choice; IP supplies the addresses.
+/// socket takes it is the transport's choice; IP supplies the addresses and
+/// the options it received.
 #[derive(Clone, Copy, Debug)]
-pub struct Incoming<A, R> {
+pub struct Incoming<A, R, O> {
     /// `source`: the source in the IP header.
     pub source: A,
     /// `destination`: the destination in the IP header.
     pub destination: A,
     /// `arrival`: the decoded segment and what IP knows of it.
     pub arrival: R,
+    /// `options`: opt. "The parameter opt contains all the IP options
+    /// received in the datagram; these MUST also be passed to the transport
+    /// layer" (RFC 1122 3.4).
+    pub options: O,
 }
 
 /// The host's current unicast addresses and the IP services that answer for

@@ -21,8 +21,8 @@ use fictionet_engine_sockets::{
 };
 use fictionet_engine_tcp::host::{Arenas, Bucket, Fact, HostConfig, Ip, Row, Tcp};
 use fictionet_engine_tcp::{
-    CallError, Endpoint, Event as TcpConnectionEvent, IpRequest, IpUp, OpenOptions, PROTOCOL,
-    Parts, Report, SendParams, Socket, SocketPair, State, Status, TcpConnection, Upward,
+    CallError, Changes, Endpoint, Event as TcpConnectionEvent, IpRequest, IpUp, OpenOptions,
+    PROTOCOL, Parts, Report, SendParams, Socket, SocketPair, State, Status, TcpConnection, Upward,
 };
 use fictionet_interface_datagrams as datagrams;
 
@@ -132,6 +132,7 @@ impl LayerMemory for LayerMem {
     type Buffer = Bytes;
     type Octets = Buf;
     type Params = SendParams;
+    type Settings = Changes;
     type Info = Status;
     type Report = Fact;
     type Error = CallError;
@@ -173,7 +174,7 @@ impl<T> Source<T> for Moving<T> {
 struct Host {
     tcp: Box<TcpHost>,
     layer: Box<Layer>,
-    down: Moving<TcpCommand>,
+    down: Moving<Down<TcpCommand>>,
     up: Moving<Up<TcpEvent>>,
     told: VecDeque<UserEvent>,
 }
@@ -227,14 +228,14 @@ impl Host {
             if self.down.0.is_none()
                 && let Some(Down(command)) = Source::<Down<TcpCommand>>::next(&mut *self.layer)
             {
-                self.down.0 = Some(command);
+                self.down.0 = Some(Down(command));
             }
             if self.down.0.is_some() {
-                let _ = SM::<TcpCommand>::step(&mut *self.tcp, Time(now), &mut self.down);
+                let _ = SM::<Down<TcpCommand>>::step(&mut *self.tcp, Time(now), &mut self.down);
                 moved |= self.down.0.is_none();
             }
             if self.up.0.is_none() {
-                self.up.0 = Source::<TcpEvent>::next(&mut *self.tcp).map(Up);
+                self.up.0 = Source::<Up<TcpEvent>>::next(&mut *self.tcp);
             }
             if self.up.0.is_some() {
                 let _ = SM::<Up<TcpEvent>>::step(&mut *self.layer, Time(now), &mut self.up);
@@ -251,19 +252,20 @@ impl Host {
     }
 
     /// The segments `Tcp` has for IP, as the other host's IP hands them up.
-    fn sent(&mut self) -> Vec<IpUp<Mem>> {
+    fn sent(&mut self) -> Vec<Up<IpUp<Mem>>> {
         let mut out = Vec::new();
-        while let Some(output) = Source::<IpRequest<Mem>>::next(&mut *self.tcp) {
+        while let Some(Down(output)) = Source::<Down<IpRequest<Mem>>>::next(&mut *self.tcp) {
             let datagrams::Request::Send(send) = output else {
                 continue;
             };
-            out.push(datagrams::Up::Upward(Upward::Transport {
+            out.push(Up(datagrams::Up::Upward(Upward::Transport {
                 protocol: PROTOCOL,
                 d: datagrams::Incoming {
+                    options: fictionet_engine_tcp::Options4::NONE,
                     source: send.source,
                     destination: send.destination,
                     arrival: datagrams::Arrival {
-                        segment: send.payload,
+                        segment: send.payload.segment,
                         broadcast_destination: false,
                         source_valid: true,
                         more: false,
@@ -271,14 +273,14 @@ impl Host {
                         return_route: None,
                     },
                 },
-            }));
+            })));
         }
         out
     }
 
-    fn deliver(&mut self, now: u64, segments: Vec<IpUp<Mem>>) {
+    fn deliver(&mut self, now: u64, segments: Vec<Up<IpUp<Mem>>>) {
         let mut feed = FromIter(segments.into_iter());
-        let _ = SM::<IpUp<Mem>>::step(&mut *self.tcp, Time(now), &mut feed);
+        let _ = SM::<Up<IpUp<Mem>>>::step(&mut *self.tcp, Time(now), &mut feed);
         self.settle(now);
     }
 
@@ -326,6 +328,7 @@ fn buffers() -> (Bytes, Bytes) {
 
 const fn endpoint(port: u16, remote: Option<Socket>) -> Endpoint {
     Endpoint {
+        remote_broadcast: false,
         address: None,
         port,
         remote,

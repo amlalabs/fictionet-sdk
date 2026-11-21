@@ -12,18 +12,19 @@ public import FictionetEngineTcp.Groups.rules_Raw
 public import FictionetEngineTcp.Groups.types_Payload_empty
 public import FictionetEngineTcp.Groups.control_wire
 public import FictionetEngineTcp.Groups.Hold
+public import FictionetEngineTcp.Groups.types_SendParams
 public import FictionetEngineTcp.Groups.types_KeepAlive
 public import FictionetEngineTcp.Groups.rules_TcpConnection_tell
 public import FictionetEngineTcp.Groups.rules_TcpConnection_flush
 public import FictionetEngineTcp.Groups.rules_TcpConnection_emit
 public import FictionetEngineTcp.Groups.rules_message
-public import FictionetEngineTcp.Groups.types_OpenOptions
 public import FictionetEngineTcp.Groups.rules_TcpConnection_refuse
-public import FictionetEngineTcp.Groups.rules_TcpConnection_set_keep_alive
-public import FictionetEngineTcp.Groups.rules_TcpConnection_active_open
+public import FictionetEngineTcp.Groups.rules_TcpConnection_set_user_timeout
+public import FictionetEngineTcp.Groups.rules_TcpConnection_retries_below
+public import FictionetEngineTcp.Groups.rules_TcpConnection_open_route
+public import FictionetEngineTcp.Groups.rules_TcpConnection_set
 public import FictionetEngineTcp.Groups.rules_TcpConnection_close
 public import FictionetEngineTcp.Groups.send_copy_in
-public import FictionetEngineTcp.Groups.rules_TcpConnection_send_changes
 public import FictionetEngineTcp.Groups.receive_Window_skip
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -167,8 +168,8 @@ def rules.TcpConnection.call
   := do
   match call with
   | fictionet_interface_streams.Call.Send data params =>
-    let (refresh, self1) ←
-      rules.TcpConnection.send_changes memoryMemoryInst self params
+    let self1 ←
+      rules.TcpConnection.time_out memoryMemoryInst self params.timeout_ms
     let data1 ←
       fictionet_core.byte_stream.octets.Octets.normalize_bounds
         memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
@@ -176,7 +177,7 @@ def rules.TcpConnection.call
     let self2 ←
       rules.TcpConnection.write memoryMemoryInst self1 data1 params.urgent
         params.push
-    ok (refresh, self2)
+    ok (false, self2)
   | fictionet_interface_streams.Call.Receive count =>
     let self1 ← rules.TcpConnection.consume memoryMemoryInst self count
     ok (false, self1)
@@ -199,7 +200,7 @@ def rules.TcpConnection.command_core
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
   Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
   (command : fictionet_interface_streams.Command Unit types.Endpoint
-  Clause0_Buffer Clause0_Packet types.SendParams) :
+  Clause0_Buffer Clause0_Packet types.SendParams types.Changes) :
   Result (Bool × (TcpConnection M Clause0_Packet Clause0_Packets
     Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
     Clause0_Deferred))
@@ -214,5 +215,7 @@ def rules.TcpConnection.command_core
   | fictionet_interface_streams.Command.Status _ =>
     let self1 ← rules.TcpConnection.status memoryMemoryInst self
     ok (false, self1)
+  | fictionet_interface_streams.Command.Set _ settings =>
+    rules.TcpConnection.set memoryMemoryInst self settings
 
 end fictionet_engine_tcp

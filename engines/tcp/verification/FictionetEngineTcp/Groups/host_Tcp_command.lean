@@ -6,12 +6,12 @@ public import FictionetCore.Groups.endpoints_Ip
 public import FictionetInterfaceStreams.Groups.Command
 public import FictionetInterfaceStreams.Groups.Event
 public import FictionetEngineTcp.Groups.Hold
+public import FictionetEngineTcp.Groups.types_SendParams
 public import FictionetEngineTcp.Groups.types_KeepAlive
 public import FictionetEngineTcp.Groups.host_rows_Line
-public import FictionetEngineTcp.Groups.types_OpenOptions
 public import FictionetEngineTcp.Groups.host_Tcp_syn_options
 public import FictionetEngineTcp.Groups.host_Tcp_listened
-public import FictionetEngineTcp.Groups.host_Tcp_gone
+public import FictionetEngineTcp.Groups.host_Tcp_slot_waits
 public import FictionetEngineTcp.Groups.host_Tcp_status_now
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -50,7 +50,8 @@ def host.Tcp.command
   Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred)
   (now : fictionet_core.Time)
   (command : fictionet_interface_streams.Command Clause1_Handle types.Endpoint
-  Clause1_Clause0_Buffer Clause1_Clause0_Packet types.SendParams) :
+  Clause1_Clause0_Buffer Clause1_Clause0_Packet types.SendParams types.Changes)
+  :
   Result (host.Tcp P M Clause1_Handle Clause1_Rows Clause1_Buckets
     Clause1_Spare Clause1_Clause0_Packet Clause1_Clause0_Packets
     Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent
@@ -100,8 +101,12 @@ def host.Tcp.command
               (some (fictionet_interface_streams.Event.Refused receive1 send1))
         }
   | fictionet_interface_streams.Command.Stream slot call =>
-    host.Tcp.call fictionet_coreendpointsIpInst MemoryInst self now slot call
+    host.Tcp.on_slot fictionet_coreendpointsIpInst MemoryInst self now slot
+      (fictionet_interface_streams.Command.Stream () call)
   | fictionet_interface_streams.Command.Status slot =>
     host.Tcp.status fictionet_coreendpointsIpInst MemoryInst self now slot
+  | fictionet_interface_streams.Command.Set slot settings =>
+    host.Tcp.on_slot fictionet_coreendpointsIpInst MemoryInst self now slot
+      (fictionet_interface_streams.Command.Set () settings)
 
 end fictionet_engine_tcp

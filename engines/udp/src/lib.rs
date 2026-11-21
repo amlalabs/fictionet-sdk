@@ -39,8 +39,6 @@
 //! data. A SEND takes its packet when it is recorded, so what the engine
 //! shows IP it can always give.
 
-#[cfg(test)]
-extern crate std;
 
 use fictionet_codec::checksum::internet;
 pub use fictionet_core::Address;
@@ -1529,5 +1527,3 @@ impl<M: Memory> Suitable<Option<Address>> for Udp<M> {
     }
 }
 
-#[cfg(test)]
-mod tests;

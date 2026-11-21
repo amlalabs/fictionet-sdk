@@ -5,7 +5,7 @@ public import FictionetCore.Groups.Time
 public import FictionetCore.Groups.endpoints_Ip
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.host_rows_Line
-public import FictionetEngineTcp.Groups.host_Tcp_gone
+public import FictionetEngineTcp.Groups.host_Tcp_slot_waits
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -51,10 +51,10 @@ def host.Tcp.retry
   match o with
   | none => ok (false, { self with parked := o1 })
   | some p =>
-    let (slot, call) := p
+    let (slot, command) := p
     let self1 ←
-      host.Tcp.call fictionet_coreendpointsIpInst MemoryInst
-        { self with parked := o1 } now slot call
+      host.Tcp.on_slot fictionet_coreendpointsIpInst MemoryInst
+        { self with parked := o1 } now slot command
     ok (true, self1)
 
 end fictionet_engine_tcp

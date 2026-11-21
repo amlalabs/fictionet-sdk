@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
+public import FictionetInterfaceDatagrams.Groups.Options4
 public import FictionetInterfaceDatagrams.Groups.Query
 public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.send_Text
@@ -46,6 +47,9 @@ structure send.Owing (P : Type _) where
   tos : Std.U8
   ttl : Std.U8
   receiver_limit : Std.U32
+  options : fictionet_interface_datagrams.Options4
+  rcv_buff : Std.U32
+  rcv_user : Std.U32
 
 /-- [fictionet_engine_tcp::send::Owed]
     Source: 'engines/tcp/src/send.rs'

@@ -30,21 +30,23 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_sockets
-/-- [fictionet_engine_sockets::holding::{fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Octets, Clause0_Params, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::drain_work]: loop 0:
+/-- [fictionet_engine_sockets::holding::{fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Octets, Clause0_Params, Clause0_Settings, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::drain_work]: loop 0:
     Source: 'engines/sockets/src/holding.rs' -/
 @[rust_loop]
 def holding.Sockets.drain_work_loop
   {M : Type _} {Clause0_Endpoint : Type _} {Clause0_Peer : Type _}
   {Clause0_Buffer : Type _} {Clause0_Octets : Type _} {Clause0_Params : Type _}
-  {Clause0_Info : Type _} {Clause0_Report : Type _} {Clause0_Error : Type _}
-  {Clause0_Datagram : Type _} {Clause0_Message : Type _} {Clause0_Records :
-  Type _} {Clause0_Held : Type _} {Clause0_Links : Type _} (MemoryInst : Memory
-  M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Octets Clause0_Params
-  Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram Clause0_Message
-  Clause0_Records Clause0_Held Clause0_Links)
+  {Clause0_Settings : Type _} {Clause0_Info : Type _} {Clause0_Report : Type _}
+  {Clause0_Error : Type _} {Clause0_Datagram : Type _} {Clause0_Message :
+  Type _} {Clause0_Records : Type _} {Clause0_Held : Type _} {Clause0_Links :
+  Type _} (MemoryInst : Memory M Clause0_Endpoint Clause0_Peer Clause0_Buffer
+  Clause0_Octets Clause0_Params Clause0_Settings Clause0_Info Clause0_Report
+  Clause0_Error Clause0_Datagram Clause0_Message Clause0_Records Clause0_Held
+  Clause0_Links)
   (self : Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Octets
-  Clause0_Params Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram
-  Clause0_Message Clause0_Records Clause0_Held Clause0_Links) (did : Bool) :
+  Clause0_Params Clause0_Settings Clause0_Info Clause0_Report Clause0_Error
+  Clause0_Datagram Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
+  (did : Bool) :
   Result (Clause0_Records × Clause0_Held × Clause0_Links × (Option
     fictionet_core.pool.Id) × (Option fictionet_core.pool.Id) ×
     (fictionet_core.queue.Queue (fictionet_interface_sockets.Event
@@ -52,10 +54,11 @@ def holding.Sockets.drain_work_loop
     Clause0_Datagram Clause0_Message Clause0_Info Clause0_Params Clause0_Report
     Clause0_Error) 4#usize) × (fictionet_core.queue.Queue
     (fictionet_interface_streams.Command fictionet_core.pool.Id
-    Clause0_Endpoint Clause0_Buffer Clause0_Octets Clause0_Params) 4#usize) ×
-    (fictionet_core.queue.Queue (fictionet_interface_datagrams_with_ports.ToUdp
-    fictionet_core.pool.Id Clause0_Datagram) 4#usize) × (Option
-    fictionet_core.pool.Id) × (Option fictionet_core.pool.Id) × Bool)
+    Clause0_Endpoint Clause0_Buffer Clause0_Octets Clause0_Params
+    Clause0_Settings) 4#usize) × (fictionet_core.queue.Queue
+    (fictionet_interface_datagrams_with_ports.ToUdp fictionet_core.pool.Id
+    Clause0_Datagram) 4#usize) × (Option fictionet_core.pool.Id) × (Option
+    fictionet_core.pool.Id) × Bool)
   := do
   match self.draining with
   | none =>
@@ -122,23 +125,25 @@ def holding.Sockets.drain_work_loop
             holding.Sockets.drain_work_loop MemoryInst self1 true
 partial_fixpoint
 
-/-- [fictionet_engine_sockets::holding::{fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Octets, Clause0_Params, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::drain_work]:
+/-- [fictionet_engine_sockets::holding::{fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Octets, Clause0_Params, Clause0_Settings, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::drain_work]:
     Source: 'engines/sockets/src/holding.rs' -/
 def holding.Sockets.drain_work
   {M : Type _} {Clause0_Endpoint : Type _} {Clause0_Peer : Type _}
   {Clause0_Buffer : Type _} {Clause0_Octets : Type _} {Clause0_Params : Type _}
-  {Clause0_Info : Type _} {Clause0_Report : Type _} {Clause0_Error : Type _}
-  {Clause0_Datagram : Type _} {Clause0_Message : Type _} {Clause0_Records :
-  Type _} {Clause0_Held : Type _} {Clause0_Links : Type _} (MemoryInst : Memory
-  M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Octets Clause0_Params
-  Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram Clause0_Message
-  Clause0_Records Clause0_Held Clause0_Links)
+  {Clause0_Settings : Type _} {Clause0_Info : Type _} {Clause0_Report : Type _}
+  {Clause0_Error : Type _} {Clause0_Datagram : Type _} {Clause0_Message :
+  Type _} {Clause0_Records : Type _} {Clause0_Held : Type _} {Clause0_Links :
+  Type _} (MemoryInst : Memory M Clause0_Endpoint Clause0_Peer Clause0_Buffer
+  Clause0_Octets Clause0_Params Clause0_Settings Clause0_Info Clause0_Report
+  Clause0_Error Clause0_Datagram Clause0_Message Clause0_Records Clause0_Held
+  Clause0_Links)
   (self : Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Octets
-  Clause0_Params Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram
-  Clause0_Message Clause0_Records Clause0_Held Clause0_Links) :
+  Clause0_Params Clause0_Settings Clause0_Info Clause0_Report Clause0_Error
+  Clause0_Datagram Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
+  :
   Result (Bool × (Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer
-    Clause0_Octets Clause0_Params Clause0_Info Clause0_Report Clause0_Error
-    Clause0_Datagram Clause0_Message Clause0_Records Clause0_Held
+    Clause0_Octets Clause0_Params Clause0_Settings Clause0_Info Clause0_Report
+    Clause0_Error Clause0_Datagram Clause0_Message Clause0_Records Clause0_Held
     Clause0_Links))
   := do
   let (t, t1, t2, o, o1, q, q1, q2, o2, o3, did) ←

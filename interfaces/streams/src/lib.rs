@@ -32,8 +32,8 @@
 //! event names, `E` what an open or listen names (for TCP, RFC 9293
 //! 3.9.1.1's local and foreign sockets), `P` what an opened stream is (for
 //! TCP, its socket pair), `F` a buffer, `B` the owner of the octets a SEND
-//! gives, `X` SEND's other parameters, `I` the answer to STATUS, `R` the
-//! provider's reports and `C` its errors.
+//! gives, `X` SEND's other parameters, `T` a stream's settings, `I` the
+//! answer to STATUS, `R` the provider's reports and `C` its errors.
 
 pub use fictionet_interface_byte_stream as byte_stream;
 use fictionet_interface_byte_stream::Octets;
@@ -92,7 +92,7 @@ pub enum Notice<R, C> {
 }
 
 /// A command to the provider, `ByteStream.Many.Command`.
-pub enum Command<S, E, F, B, X> {
+pub enum Command<S, E, F, B, X, T> {
     /// `open`: open a stream to `endpoint`, with its two buffers. The
     /// provider answers with the slot it made ([`Event::Named`]) or with
     /// the buffers back ([`Event::Refused`]).
@@ -134,6 +134,24 @@ pub enum Command<S, E, F, B, X> {
     Status {
         /// `slot`: the stream's slot.
         slot: S,
+    },
+    /// `set`: the settings of the stream on `slot`, in the provider's
+    /// terms. For TCP, the per-connection settings RFC 9293 requires a way
+    /// to set: "there MUST be a way for an application to disable the
+    /// Nagle algorithm on an individual connection (MUST-17)" (3.7.4); "An
+    /// application MUST (MUST-21) be able to set the value for R2 for a
+    /// particular connection" (3.8.3); keep-alives "on or off for each TCP
+    /// connection (MUST-24)", their interval "MUST be configurable
+    /// (MUST-27)" (3.8.4); "The application layer MUST be able to specify
+    /// the Differentiated Services field for segments that are sent on a
+    /// connection (MUST-48)" (3.9.1.9); "The TTL value used to send TCP
+    /// segments MUST be configurable (MUST-49)" (3.9.2); disabling
+    /// `ERROR_REPORT` calls (SHLD-20, 3.9.1.8).
+    Set {
+        /// `slot`: the stream's slot.
+        slot: S,
+        /// `settings`: the settings.
+        settings: T,
     },
 }
 

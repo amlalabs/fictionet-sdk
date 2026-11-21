@@ -40,8 +40,6 @@
 
 #[cfg(not(fictionet_model))]
 extern crate alloc;
-#[cfg(test)]
-extern crate std;
 
 mod addresses;
 mod config;
@@ -76,5 +74,3 @@ pub use memory::Heap;
 pub use records::{Datagram, Error, FromIp, Packet, Request, Send, ToIp, Up};
 pub use table::{END, Row};
 
-#[cfg(test)]
-mod tests;

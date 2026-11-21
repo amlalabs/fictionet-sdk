@@ -9,10 +9,11 @@ public import FictionetInterfaceDatagrams.Groups.IpSend
 public import FictionetInterfaceDatagrams.Groups.Options4
 public import FictionetInterfaceDatagrams.Groups.Request
 public import FictionetProtoTcp.Groups.segment_encode_with_loop
-public import FictionetEngineTcp.Groups.types_Route
+public import FictionetEngineTcp.Groups.types_RouteKind
 public import FictionetEngineTcp.Groups.types_Payload
 public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.rules_Raw
+public import FictionetEngineTcp.Groups.types_Outgoing
 public import FictionetEngineTcp.Groups.codec_network_of
 public import FictionetEngineTcp.Groups.codec_summary_of_loop
 public import FictionetEngineTcp.Groups.types_Mptcp_impl_octets
@@ -57,7 +58,7 @@ def codec.encoded
   (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
   Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
   Clause0_Deferred) (packets : Clause0_Packets)
-  (datagram : fictionet_interface_datagrams.IpSend (types.Segment
+  (datagram : fictionet_interface_datagrams.IpSend (types.Outgoing
   Clause0_Packet) fictionet_interface_datagrams.Options4) :
   Result ((Option (fictionet_interface_datagrams.IpSend Clause0_Packet
     fictionet_interface_datagrams.Options4)) × Clause0_Packets)
@@ -66,22 +67,22 @@ def codec.encoded
   match o with
   | none => ok (none, packets)
   | some network =>
-    let s ← codec.summary_of datagram.payload.options
+    let s ← codec.summary_of datagram.payload.segment.options
     let text ←
       types.Payload.bytes
         memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
-        datagram.payload.payload
-    let s1 ← types.Mptcp.impl.octets datagram.payload.mptcp
+        datagram.payload.segment.payload
+    let s1 ← types.Mptcp.impl.octets datagram.payload.segment.mptcp
     let o1 ←
       fictionet_proto_tcp.segment.encode_with network
         {
-          source_port := datagram.payload.source_port,
-          destination_port := datagram.payload.destination_port,
-          sequence := datagram.payload.seq,
-          acknowledgment := datagram.payload.ack,
-          flags := datagram.payload.flags,
-          window := datagram.payload.window,
-          urgent := datagram.payload.urgent,
+          source_port := datagram.payload.segment.source_port,
+          destination_port := datagram.payload.segment.destination_port,
+          sequence := datagram.payload.segment.seq,
+          acknowledgment := datagram.payload.segment.ack,
+          flags := datagram.payload.segment.flags,
+          window := datagram.payload.segment.window,
+          urgent := datagram.payload.segment.urgent,
           options := s
         } s1 text
     match o1 with
@@ -150,11 +151,13 @@ def codec.lowered
   (item : fictionet_interface_datagrams.Request
   (fictionet_interface_datagrams.Incoming fictionet_core.addresses.Address
   (fictionet_interface_datagrams.Arrival (types.Segment Clause0_Packet)
-  types.Route)) (types.Segment Clause0_Packet)) :
+  types.Route) fictionet_interface_datagrams.Options4) (types.Outgoing
+  Clause0_Packet)) :
   Result ((Option (fictionet_interface_datagrams.Request
     (fictionet_interface_datagrams.Incoming fictionet_core.addresses.Address
-    (fictionet_interface_datagrams.Arrival Clause0_Packet types.Route))
-    Clause0_Packet)) × Clause0_Packets)
+    (fictionet_interface_datagrams.Arrival Clause0_Packet types.Route)
+    fictionet_interface_datagrams.Options4) Clause0_Packet)) ×
+    Clause0_Packets)
   := do
   match item with
   | fictionet_interface_datagrams.Request.Send datagram =>
