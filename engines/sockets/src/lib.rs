@@ -102,23 +102,17 @@ pub type ToUdpOf<M> = udp::ToUdp<Id, <M as Memory>::Datagram>;
 /// `M`'s types.
 pub type FromUdpOf<M> = udp::FromUdp<Id, <M as Memory>::Datagram, <M as Memory>::Message>;
 
-/// What an OPEN names: the socket layer reads only whether a remote socket
-/// is named (RFC 9293 3.10.1: "If active and the remote socket is
-/// unspecified, return "error: remote socket unspecified"").
-///
-/// It is a small value, copied into each LISTEN of a binding.
-pub trait Endpoint: Copy {
-    /// Whether the endpoint names a remote socket.
-    fn remote_specified(&self) -> bool;
-}
+/// What an OPEN names, the many-streams interface's: the socket layer
+/// reads only whether a remote socket is named.
+pub use fictionet_interface_streams::Endpoint;
 
 /// The socket layer's memory: the interfaces' types, and the pools and
 /// table the caller gives it once, when it is built.
 pub trait Memory {
     /// What an OPEN names (RFC 9293 3.9.1.1).
-    type Endpoint: Endpoint;
+    type Endpoint: Endpoint + Copy;
     /// What an opened connection is: its socket pair.
-    type Peer: Copy;
+    type Peer: Clone;
     /// A connection's receive or send buffer.
     type Buffer;
     /// The owner of the octets a SEND gives.
@@ -173,8 +167,8 @@ pub struct Fixed<
 impl<E, P, F, B, X, I, G, C, D, N, const RECORDS: usize, const HELD: usize, const LINKS: usize>
     Memory for Fixed<E, P, F, B, X, I, G, C, D, N, RECORDS, HELD, LINKS>
 where
-    E: Endpoint,
-    P: Copy,
+    E: Endpoint + Copy,
+    P: Clone,
 {
     type Endpoint = E;
     type Peer = P;

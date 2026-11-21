@@ -70,9 +70,9 @@ use receive::Window;
 use rules::{Effect, FX, Raw};
 use send::{Scoreboard, SendBuffer, SentRing};
 pub use types::{
-    Arrival, CallError, Dscp, FromIp, IcmpError, MAX_MTUS, MAX_ROUTE, MAX_SACK, Options, Payload,
-    RecvMore, Report, Route, SackBlock, Segment, SegmentIn, SendMore, Services, State, Threshold,
-    Timestamps, ToIp, ToUser, UserCall, flags, piece_of,
+    Arrival, CallError, Dscp, FromIp, IcmpError, MAX_MTUS, MAX_ROUTE, MAX_SACK, MPTCP, Mptcp,
+    Options, Payload, RecvMore, Report, Route, SackBlock, Segment, SegmentIn, SendMore, Services,
+    State, Threshold, Timestamps, ToIp, ToUser, UserCall, flags, piece_of,
 };
 
 /// The most outputs to IP one input or timer can cause, besides the
@@ -821,6 +821,63 @@ impl<
     /// Octets the application consumed so far.
     pub fn delivered(&self) -> u64 {
         self.tcb.delivered
+    }
+
+    /// RFC 9293 section 3.9.1.2: the octets a SEND can give now, the room
+    /// left in the send buffer (`write` in rules.rs); zero when the
+    /// connection takes no SEND (not a writable state, or a CLOSE queued).
+    pub fn send_room(&self) -> u64 {
+        if control::writable(self.tcb.state) & !self.tcb.close_queued {
+            let flight = control::sub0(self.tcb.snd_next, self.tcb.snd_una);
+            control::sub0(self.tcb.send_capacity, self.unsent + flight)
+        } else {
+            0
+        }
+    }
+
+    /// RFC 9293 section 3.9.1.2: whether the connection takes a SEND now: a
+    /// writable state, and no CLOSE queued (`write` in rules.rs).
+    pub fn takes_send(&self) -> bool {
+        control::writable(self.tcb.state) & !self.tcb.close_queued
+    }
+
+    /// RFC 9293 section 3.3.1: SND.UNA, in the connection's sequence space
+    /// (its wire value is the low 32 bits).
+    pub const fn snd_una(&self) -> u64 {
+        self.tcb.snd_una
+    }
+
+    /// The sequence number the next octet a SEND gives takes, in the
+    /// connection's sequence space: after those sent and those waiting.
+    pub const fn send_end(&self) -> u64 {
+        self.tcb.snd_next + self.unsent
+    }
+
+    /// Octets SEND gave that are not yet acknowledged: those the send
+    /// buffer holds.
+    pub const fn unacknowledged(&self) -> u64 {
+        self.send_buffer.bytes()
+    }
+
+    /// RFC 9293 section 3.8.5 (MUST-33): how much urgent data remains to be
+    /// read.
+    pub fn urgent_left(&self) -> u64 {
+        let t = &self.tcb;
+        // With no urgent pointer there is no urgent data; RCV.NXT counts
+        // the FIN, so it is not a pointer.
+        match t.rcv_up {
+            Some(up) => {
+                let fin = if t.peer_fin { 1 } else { 0 };
+                control::sub0(up, t.rcv_next - fin - self.window.ready())
+            }
+            None => 0,
+        }
+    }
+
+    /// RFC 9293 section 3.9.1.1: when the user timeout ends the
+    /// connection, in milliseconds of its clock, or `None`.
+    pub fn user_timeout_at(&self) -> Option<u64> {
+        self.tcb.deadline(control::APPLICATION)
     }
 
     /// RFC 9293 section 3.3.1: SND.WND.

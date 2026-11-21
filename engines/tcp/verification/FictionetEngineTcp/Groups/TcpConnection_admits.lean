@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.rtt_TcpConfig
-public import FictionetEngineTcp.Groups.types_Report
+public import FictionetEngineTcp.Groups.host_upper_Status
 public import FictionetEngineTcp.Groups.host_World
 public import FictionetEngineTcp.Groups.host_Keyed
 public import FictionetEngineTcp.Groups.types_Services
@@ -19,14 +19,20 @@ public import FictionetEngineTcp.Groups.TcpConnection_Insts_Fictionet_coreSource
 public import FictionetEngineTcp.Groups.TcpConnection_receive_event
 public import FictionetEngineTcp.Groups.TcpConnection_room_below
 public import FictionetEngineTcp.Groups.TcpConnection_ip_discard
+public import FictionetEngineTcp.Groups.TcpConnection_send_end
+public import FictionetEngineTcp.Groups.TcpConnection_snd_una
+public import FictionetEngineTcp.Groups.TcpConnection_takes_send
+public import FictionetEngineTcp.Groups.TcpConnection_state
+public import FictionetEngineTcp.Groups.TcpConnection_send_room
+public import FictionetEngineTcp.Groups.TcpConnectionBKeyedFVSENTIPQUSERQDEFER_Insts_Fictionet_engine_tcpHostConnectionBFSettings_ready_octets
 public import FictionetEngineTcp.Groups.receive_Window_readable
 public import FictionetEngineTcp.Groups.send_SendBuffer_read
 public import FictionetEngineTcp.Groups.TcpConnection_ip_front
 public import FictionetEngineTcp.Groups.TcpConnection_write_waits
 public import FictionetEngineTcp.Groups.TcpConnection_peer_mss
 public import FictionetEngineTcp.Groups.TcpConnection_ipv6
-public import FictionetEngineTcp.Groups.TcpConnection_diffserv
-public import FictionetEngineTcp.Groups.TcpConnection_state
+public import FictionetEngineTcp.Groups.TcpConnectionBKeyedFVSENTIPQUSERQDEFER_Insts_Fictionet_engine_tcpHostConnectionBFSettings_diffserv
+public import FictionetEngineTcp.Groups.TcpConnectionBKeyedFVSENTIPQUSERQDEFER_Insts_Fictionet_engine_tcpHostConnectionBFSettings_state
 public import FictionetEngineTcp.Groups.IP_RESERVE
 public import FictionetEngineTcp.Groups.valid_settings
 public import FictionetEngineTcp.Groups.r2_beyond
@@ -232,6 +238,42 @@ def
     coreconvertAsMutVSliceU64Inst
   readable :=
     TcpConnectionBKeyedFVSENTIPQUSERQDEFER.Insts.Fictionet_engine_tcpHostConnectionBFSettings.readable
+    coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+    corecloneCloneInst WorldInst BitmapsInst coreconvertAsRefFSliceU8Inst
+    coreconvertAsMutFSliceU8Inst coreconvertAsRefVSliceU64Inst
+    coreconvertAsMutVSliceU64Inst
+  ready_octets :=
+    TcpConnectionBKeyedFVSENTIPQUSERQDEFER.Insts.Fictionet_engine_tcpHostConnectionBFSettings.ready_octets
+    coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+    corecloneCloneInst WorldInst BitmapsInst coreconvertAsRefFSliceU8Inst
+    coreconvertAsMutFSliceU8Inst coreconvertAsRefVSliceU64Inst
+    coreconvertAsMutVSliceU64Inst
+  send_room :=
+    TcpConnectionBKeyedFVSENTIPQUSERQDEFER.Insts.Fictionet_engine_tcpHostConnectionBFSettings.send_room
+    coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+    corecloneCloneInst WorldInst BitmapsInst coreconvertAsRefFSliceU8Inst
+    coreconvertAsMutFSliceU8Inst coreconvertAsRefVSliceU64Inst
+    coreconvertAsMutVSliceU64Inst
+  status :=
+    TcpConnectionBKeyedFVSENTIPQUSERQDEFER.Insts.Fictionet_engine_tcpHostConnectionBFSettings.status
+    coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+    corecloneCloneInst WorldInst BitmapsInst coreconvertAsRefFSliceU8Inst
+    coreconvertAsMutFSliceU8Inst coreconvertAsRefVSliceU64Inst
+    coreconvertAsMutVSliceU64Inst
+  takes_send :=
+    TcpConnectionBKeyedFVSENTIPQUSERQDEFER.Insts.Fictionet_engine_tcpHostConnectionBFSettings.takes_send
+    coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+    corecloneCloneInst WorldInst BitmapsInst coreconvertAsRefFSliceU8Inst
+    coreconvertAsMutFSliceU8Inst coreconvertAsRefVSliceU64Inst
+    coreconvertAsMutVSliceU64Inst
+  snd_una :=
+    TcpConnectionBKeyedFVSENTIPQUSERQDEFER.Insts.Fictionet_engine_tcpHostConnectionBFSettings.snd_una
+    coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+    corecloneCloneInst WorldInst BitmapsInst coreconvertAsRefFSliceU8Inst
+    coreconvertAsMutFSliceU8Inst coreconvertAsRefVSliceU64Inst
+    coreconvertAsMutVSliceU64Inst
+  send_end :=
+    TcpConnectionBKeyedFVSENTIPQUSERQDEFER.Insts.Fictionet_engine_tcpHostConnectionBFSettings.send_end
     coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
     corecloneCloneInst WorldInst BitmapsInst coreconvertAsRefFSliceU8Inst
     coreconvertAsMutFSliceU8Inst coreconvertAsRefVSliceU64Inst

@@ -19,7 +19,7 @@ use fictionet_engine_sockets::{Endpoint, Held, Link, Memory, Record, Sockets};
 )]
 pub struct Heap<E, P, F, B, X, I, G, C, D, N>(PhantomData<(E, P, F, B, X, I, G, C, D, N)>);
 
-impl<E: Endpoint, P: Copy, F, B, X, I, G, C, D, N> Memory for Heap<E, P, F, B, X, I, G, C, D, N> {
+impl<E: Endpoint + Copy, P: Clone, F, B, X, I, G, C, D, N> Memory for Heap<E, P, F, B, X, I, G, C, D, N> {
     type Endpoint = E;
     type Peer = P;
     type Buffer = F;
@@ -45,7 +45,7 @@ impl<E: Endpoint, P: Copy, F, B, X, I, G, C, D, N> Memory for Heap<E, P, F, B, X
     clippy::type_complexity,
     reason = "The layer's memory names each of the interface's ten types."
 )]
-pub fn sockets<E: Endpoint, P: Copy, F, B, X, I, G, C, D, N>(
+pub fn sockets<E: Endpoint + Copy, P: Clone, F, B, X, I, G, C, D, N>(
     records: usize,
     held: usize,
     links: usize,

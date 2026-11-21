@@ -19,7 +19,6 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_interface_streams
-
 /-- [fictionet_interface_streams::Call]
     Source: 'interfaces/streams/src/lib.rs'
     Visibility: public -/

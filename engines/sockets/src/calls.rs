@@ -222,7 +222,7 @@ impl<M: Memory> Sockets<M> {
     /// held for it.
     fn waiting_parts(&self, slot: Id) -> Option<(M::Peer, Option<Id>)> {
         match self.records.get(&slot) {
-            Some(Record::Waiting { peer, held, .. }) => Some((*peer, *held)),
+            Some(Record::Waiting { peer, held, .. }) => Some((peer.clone(), *held)),
             _ => None,
         }
     }

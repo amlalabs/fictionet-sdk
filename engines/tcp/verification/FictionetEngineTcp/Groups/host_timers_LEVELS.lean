@@ -5,15 +5,20 @@ public import FictionetCore.Groups.Time
 public import FictionetCore.Groups.endpoints_Advice
 public import FictionetCore.Groups.endpoints_Ip
 public import FictionetCore.Groups.pool_Pool
+public import FictionetInterfaceStreams.Groups.Call
+public import FictionetInterfaceStreams.Groups.Event
+public import FictionetEngineTcp.Groups.host_rows_Socket
 public import FictionetEngineTcp.Groups.host_index_Bucket
 public import FictionetEngineTcp.Groups.host_index_Index
 public import FictionetEngineTcp.Groups.host_rows_Links
-public import FictionetEngineTcp.Groups.types_Dscp
-public import FictionetEngineTcp.Groups.types_Report
+public import FictionetEngineTcp.Groups.types_CallError
+public import FictionetEngineTcp.Groups.host_upper_Status
 public import FictionetEngineTcp.Groups.receive_trailing_zeros
-public import FictionetEngineTcp.Groups.host_CallError
 public import FictionetEngineTcp.Groups.host_IpOutput
 public import FictionetEngineTcp.Groups.host_Config
+public import FictionetEngineTcp.Groups.host_upper_Answer
+public import FictionetEngineTcp.Groups.host_upper_Fact
+public import FictionetEngineTcp.Groups.host_upper_KeepAlive
 public import FictionetEngineTcp.Groups.host_timers_Wheel
 public import FictionetEngineTcp.Groups.host_rows_All
 public import FictionetEngineTcp.Groups.host_rows_Line
@@ -154,10 +159,13 @@ def host.Tcp.service_loop
   Result (P × host.Config × Clause3_Settings × (host.index.Index H X) ×
     (host.timers.Wheel H) × (host.rows.Fifo H) × (host.rows.Fifo H) ×
     (host.rows.All H) × (Array Std.U8 32#usize) × (Array Std.U8 32#usize) ×
-    Std.U32 × (Option (host.Answer H F)) × (Option (H × (types.UserCall B
-    F))) × (Option (host.IpOutput B)) × Bool × (Option
-    fictionet_core.endpoints.Advice) × (Option H) × (Option Std.U64) ×
-    Std.U64 × (Array Std.U64 7#usize) × Bool × R)
+    Std.U32 × (Option (fictionet_interface_streams.Event H
+    host.rows.SocketPair F host.upper.Status host.upper.Fact types.CallError))
+    × (Option host.upper.Answer) × (Option (H ×
+    (fictionet_interface_streams.Call B host.upper.SendParams))) × (Option
+    (host.IpOutput B)) × Bool × (Option fictionet_core.endpoints.Advice) ×
+    (Option H) × (Option Std.U64) × Std.U64 × (Array Std.U64 7#usize) ×
+    (Array Std.U64 10#usize) × Bool × R)
   := do
   let (o, w, t) ←
     host.timers.Wheel.due coremarkerCopyInst fictionet_corepoolPoolRRowHInst
@@ -166,8 +174,9 @@ def host.Tcp.service_loop
   | none =>
     ok (self.ip, self.config, self.settings, self.index, w, self.sending,
       self.telling, self.all, self.isn_key, self.port_key, self.next_ephemeral,
-      self.answer, self.parked, self.report, self.report_turn, self.pending,
-      self.located, self.quiet_until, self.now, self.drops, did, t)
+      self.answer, self.reply, self.parked, self.report, self.report_turn,
+      self.pending, self.located, self.quiet_until, self.now, self.drops,
+      self.refusals, did, t)
   | some id =>
     let b ←
       host.Tcp.due fictionet_coreendpointsIpInst
@@ -222,8 +231,8 @@ def host.Tcp.service
   (now : fictionet_core.Time) :
   Result (Bool × (host.Tcp P R X H C B F Clause3_Settings))
   := do
-  let (t, c, t1, i, w, f, f1, a, a1, a2, i1, o, o1, o2, b, o3, o4, o5, i2, a3,
-    did, t2) ←
+  let (t, c, t1, i, w, f, f1, a, a1, a2, i1, o, o1, o2, o3, b, o4, o5, o6, i2,
+    a3, a4, did, t2) ←
     host.Tcp.service_loop fictionet_coreendpointsIpInst
       fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
       coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
@@ -244,14 +253,16 @@ def host.Tcp.service
       port_key := a2,
       next_ephemeral := i1,
       answer := o,
-      parked := o1,
-      report := o2,
+      reply := o1,
+      parked := o2,
+      report := o3,
       report_turn := b,
-      pending := o3,
-      located := o4,
-      quiet_until := o5,
+      pending := o4,
+      located := o5,
+      quiet_until := o6,
       now := i2,
-      drops := a3
+      drops := a3,
+      refusals := a4
     })
 
 end fictionet_engine_tcp

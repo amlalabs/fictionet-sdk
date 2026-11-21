@@ -5,8 +5,8 @@ public import FictionetCore.Groups.endpoints_Ip
 public import FictionetCore.Groups.pool_Pool
 public import FictionetEngineTcp.Groups.host_index_Bucket
 public import FictionetEngineTcp.Groups.host_rows_Links
-public import FictionetEngineTcp.Groups.types_Report
-public import FictionetEngineTcp.Groups.host_CallError
+public import FictionetEngineTcp.Groups.host_upper_Status
+public import FictionetEngineTcp.Groups.host_OpenError
 public import FictionetEngineTcp.Groups.host_rows_Line
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -28,9 +28,10 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, F, Clause3_Settings>}::called]:
-    Source: 'engines/tcp/src/host/mod.rs' -/
-def host.Tcp.called
+/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, F, Clause3_Settings>}::refusals]:
+    Source: 'engines/tcp/src/host/mod.rs'
+    Visibility: public -/
+def host.Tcp.impl.refusals
   {P : Type _} {R : Type _} {X : Type _} {H : Type _} {C : Type _} {B : Type _}
   {F : Type _} {Clause3_Settings : Type _} (fictionet_coreendpointsIpInst :
   fictionet_core.endpoints.Ip P) (fictionet_corepoolPoolRRowHInst :
@@ -42,9 +43,10 @@ def host.Tcp.called
   core.convert.AsRef X (Slice (host.index.Bucket H)))
   (coreconvertAsMutXSliceBucketInst : core.convert.AsMut X (Slice
   (host.index.Bucket H))) (self : host.Tcp P R X H C B F Clause3_Settings)
-  (slot : H) (result : core.result.Result Unit host.CallError) :
-  Result (host.Tcp P R X H C B F Clause3_Settings)
+  (reason : host.OpenError) :
+  Result Std.U64
   := do
-  ok { self with answer := (some (host.Answer.Called slot result)) }
+  let i ← host.OpenError.index reason
+  Array.index_usize self.refusals i
 
 end fictionet_engine_tcp
