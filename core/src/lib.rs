@@ -36,6 +36,7 @@ pub mod endpoints;
 mod entropy;
 mod heap;
 pub mod net;
+pub mod pool;
 mod piece;
 mod queue;
 pub mod routes;

@@ -3,13 +3,11 @@ module
 public import Aeneas
 public import FictionetProtoTcp.Groups.tcp_flags_ACK
 public import FictionetProtoTcp.Groups.tcp_flags_RST
-public import FictionetProtoTcp.Groups.tcp_flags_SYN
 public import FictionetEngineTcp.Groups.control_wire
-public import FictionetEngineTcp.Groups.control_lift_seq
 public import FictionetEngineTcp.Groups.types_State
-public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.types_Error
+public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.rules_FX
 public import FictionetEngineTcp.Groups.rules_has
@@ -18,14 +16,9 @@ public import FictionetEngineTcp.Groups.types_Payload_empty
 public import FictionetEngineTcp.Groups.types_Options_absent
 public import FictionetEngineTcp.Groups.rules_message
 public import FictionetEngineTcp.Groups.rules_TcpConnection_emit
-public import FictionetEngineTcp.Groups.send_Sent_after
-public import FictionetEngineTcp.Groups.rules_TcpConnection_clear_deferred_loop
+public import FictionetEngineTcp.Groups.send_Ranges_locate_loop
+public import FictionetEngineTcp.Groups.receive_Window_clear_held_loop
 public import FictionetEngineTcp.Groups.rules_TcpConnection_fail
-public import FictionetEngineTcp.Groups.send_SentRing_acknowledge_loop
-public import FictionetEngineTcp.Groups.rules_TcpConnection_finish_handshake
-public import FictionetEngineTcp.Groups.rules_TcpConnection_sample_rtt
-public import FictionetEngineTcp.Groups.rules_join
-public import FictionetEngineTcp.Groups.rules_syn_mss
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -41,6 +34,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::rules::reset_reply]:
@@ -87,9 +83,9 @@ def rules.reset_reply
           fictionet_proto_tcp.tcp.flags.RST none 0#u64 options1 p1
       ok (some s)
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::receive_syn_sent]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::reject]:
     Source: 'engines/tcp/src/rules.rs' -/
-def rules.TcpConnection.receive_syn_sent
+def rules.TcpConnection.reject
   {B : Type _} {S : Type _} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS
   : Std.Usize} {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize}
   {USERQ : Std.Usize} {DEFER : Std.Usize} (coreconvertAsRefBSliceU8Inst :
@@ -97,114 +93,140 @@ def rules.TcpConnection.receive_syn_sent
   core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
   B) (typesServicesInst : types.Services S B)
   (self : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
-  DEFER) (p : types.Segment B) :
-  Result (Bool × (TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ
-    USERQ DEFER))
+  DEFER) :
+  Result (TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
+    DEFER)
   := do
-  let has_ack ← rules.has p.flags fictionet_proto_tcp.tcp.flags.ACK
-  let ack ← control.lift_seq self.tcb.snd_una p.ack
-  if has_ack && ((ack <= self.tcb.iss) || (self.tcb.snd_next < ack))
-  then
-    let o ← rules.reset_reply coreconvertAsRefBSliceU8Inst p
-    match o with
-    | none => ok (false, self)
-    | some reply =>
-      let self1 ←
-        rules.TcpConnection.emit coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-          self reply
-      ok (false, self1)
-  else
-    let b ← rules.has p.flags fictionet_proto_tcp.tcp.flags.RST
-    if b
+  let (o, reply) ←
+    match self.retained_syn with
+    | none => ok (none, none)
+    | some syn =>
+      do
+      let reply1 ← rules.reset_reply coreconvertAsRefBSliceU8Inst syn
+      ok (self.retained_syn, reply1)
+  let self1 ←
+    rules.TcpConnection.flush coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+      { self with retained_syn := o } types.State.Closed
+  let self2 ←
+    match reply with
+    | none => ok self1
+    | some segment =>
+      rules.TcpConnection.emit coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self1
+        segment
+  let self3 ←
+    rules.TcpConnection.fail coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self2
+      types.Error.Refused
+  rules.TcpConnection.tell coreconvertAsRefBSliceU8Inst
+    coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self3
+    types.Notice.Reset
+
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::close]:
+    Source: 'engines/tcp/src/rules.rs' -/
+def rules.TcpConnection.close
+  {B : Type _} {S : Type _} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS
+  : Std.Usize} {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize}
+  {USERQ : Std.Usize} {DEFER : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
+  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (typesServicesInst : types.Services S B)
+  (self : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
+  DEFER) :
+  Result (TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
+    DEFER)
+  := do
+  match self.tcb.state with
+  | types.State.Closed =>
+    rules.TcpConnection.fail coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self
+      types.Error.Nonexistent
+  | types.State.Pending =>
+    rules.TcpConnection.reject coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self
+  | types.State.Listen =>
+    let self1 ←
+      rules.TcpConnection.flush coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self
+        types.State.Closed
+    let self2 ←
+      rules.TcpConnection.fail coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self1
+        types.Error.Closing
+    rules.TcpConnection.tell coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self2
+      types.Notice.Closed
+  | types.State.SynSent =>
+    let self1 ←
+      rules.TcpConnection.flush coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self
+        types.State.Closed
+    let self2 ←
+      rules.TcpConnection.fail coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self1
+        types.Error.Closing
+    rules.TcpConnection.tell coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self2
+      types.Notice.Closed
+  | types.State.SynReceived =>
+    rules.TcpConnection.send_fin coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+      { self with tcb := { self.tcb with close_queued := true } }
+  | types.State.Established =>
+    rules.TcpConnection.send_fin coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+      {
+        self
+          with
+          tcb :=
+            {
+              self.tcb
+                with
+                state := types.State.FinWaitOne, close_queued := true
+            }
+      }
+  | types.State.FinWaitOne =>
+    if self.choice.close_ok
     then
-      if has_ack
-      then
-        let self1 ←
-          rules.TcpConnection.flush coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-            self types.State.Closed
-        let self2 ←
-          rules.TcpConnection.fail coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-            self1 types.Error.Reset
-        let self3 ←
-          rules.TcpConnection.tell coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-            self2 types.Notice.Reset
-        ok (false, self3)
-      else ok (false, self)
+      rules.TcpConnection.tell coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self
+        types.Notice.Ok
     else
-      let b1 ← rules.has p.flags fictionet_proto_tcp.tcp.flags.SYN
-      if b1
-      then
-        if has_ack && (¬ (self.tcb.snd_una < ack))
-        then ok (false, self)
-        else
-          let self1 ←
-            rules.TcpConnection.take_syn coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-              self p
-          if has_ack
-          then
-            let (o, o1) := core.option.Option.take self1.retained_syn
-            match o with
-            | none => ok (false, { self1 with retained_syn := o1 })
-            | some syn =>
-              let self2 ←
-                rules.TcpConnection.take_timestamp_sample
-                  coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-                  corecloneCloneInst typesServicesInst
-                  { self1 with retained_syn := o1 } syn ack
-              let s ←
-                if self2.tcb.close_queued
-                then ok types.State.FinWaitOne
-                else ok types.State.Established
-              let sr ← send.SentRing.acknowledge self2.sent ack
-              let self3 ←
-                rules.TcpConnection.finish_handshake
-                  coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-                  corecloneCloneInst typesServicesInst
-                  {
-                    self2
-                      with
-                      tcb :=
-                        {
-                          self2.tcb
-                            with
-                            snd_una := ack, snd_wl2 := ack, state := s
-                        },
-                      sent := sr
-                  }
-              let self4 ←
-                rules.TcpConnection.tell coreconvertAsRefBSliceU8Inst
-                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                  typesServicesInst self3 types.Notice.Established
-              let (_, self5) ←
-                rules.TcpConnection.receive_data coreconvertAsRefBSliceU8Inst
-                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                  typesServicesInst self4 syn
-              let self6 ←
-                rules.TcpConnection.emit_acknowledgment
-                  coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-                  corecloneCloneInst typesServicesInst self5
-              ok (false, self6)
-          else
-            let self2 ←
-              rules.TcpConnection.retransmit_head coreconvertAsRefBSliceU8Inst
-                coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                typesServicesInst
-                {
-                  self1
-                    with
-                    tcb :=
-                      {
-                        self1.tcb
-                          with
-                          state := types.State.SynReceived, passive := false
-                      }
-                }
-            ok (false, self2)
-      else ok (false, self)
+      rules.TcpConnection.fail coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self
+        types.Error.Closing
+  | types.State.FinWaitTwo =>
+    if self.choice.close_ok
+    then
+      rules.TcpConnection.tell coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self
+        types.Notice.Ok
+    else
+      rules.TcpConnection.fail coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self
+        types.Error.Closing
+  | types.State.CloseWait =>
+    if self.tcb.close_queued
+    then
+      rules.TcpConnection.fail coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self
+        types.Error.Closing
+    else
+      rules.TcpConnection.send_fin coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+        { self with tcb := { self.tcb with close_queued := true } }
+  | types.State.Closing =>
+    rules.TcpConnection.fail coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self
+      types.Error.Closing
+  | types.State.LastAck =>
+    rules.TcpConnection.fail coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self
+      types.Error.Closing
+  | types.State.TimeWait =>
+    rules.TcpConnection.fail coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self
+      types.Error.Closing
 
 end fictionet_engine_tcp

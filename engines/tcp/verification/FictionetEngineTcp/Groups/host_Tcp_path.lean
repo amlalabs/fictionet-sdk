@@ -3,10 +3,13 @@ module
 public import Aeneas
 public import FictionetCore.Groups.endpoints_Ip
 public import FictionetCore.Groups.net_header_Address
-public import FictionetEngineTcp.Groups.host_Socket
-public import FictionetEngineTcp.Groups.host_World
-public import FictionetEngineTcp.Groups.receive_Window
+public import FictionetCore.Groups.pool_Pool
+public import FictionetEngineTcp.Groups.host_rows_Socket
+public import FictionetEngineTcp.Groups.host_index_Bucket
+public import FictionetEngineTcp.Groups.host_rows_Links
 public import FictionetEngineTcp.Groups.host_Path
+public import FictionetEngineTcp.Groups.types_Error
+public import FictionetEngineTcp.Groups.host_rows_Line
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -23,20 +26,25 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, B, W, N, M, H, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::path]:
+/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, Clause3_Settings>}::path]:
     Source: 'engines/tcp/src/host/mod.rs' -/
 def host.Tcp.path
-  {P : Type _} {B : Type _} {W : Type _} {N : Std.Usize} {M : Std.Usize} {H :
-  Std.Usize} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS : Std.Usize}
-  {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize} {USERQ :
-  Std.Usize} {DEFER : Std.Usize} (fictionet_coreendpointsIpInst :
-  fictionet_core.endpoints.Ip P) (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
-  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
-  B) (WorldInst : host.World W B)
-  (self : host.Tcp P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
-  DEFER) (pair : host.SocketPair) :
+  {P : Type _} {R : Type _} {X : Type _} {H : Type _} {C : Type _} {B : Type _}
+  {Clause3_Settings : Type _} (fictionet_coreendpointsIpInst :
+  fictionet_core.endpoints.Ip P) (fictionet_corepoolPoolRRowHInst :
+  fictionet_core.pool.Pool R (host.rows.Row C H) H) (coremarkerCopyInst :
+  core.marker.Copy H) (ConnectionInst : host.Connection C B Clause3_Settings)
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (corecloneCloneInst : core.clone.Clone B) (coreconvertAsRefXSliceBucketInst :
+  core.convert.AsRef X (Slice (host.index.Bucket H)))
+  (coreconvertAsMutXSliceBucketInst : core.convert.AsMut X (Slice
+  (host.index.Bucket H))) (self : host.Tcp P R X H C B Clause3_Settings)
+  (pair : host.rows.SocketPair) :
   Result host.Path
   := do
   let (receive, send) ←

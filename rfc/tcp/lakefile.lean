@@ -23,6 +23,11 @@ package protoTcpSpec where
 @[default_target] lean_lib TcpEndpoint where
   roots := #[`TcpProtoSpec.Endpoint]
 
+-- Which record an arriving segment reaches: its TCB, a record in LISTEN, or
+-- CLOSED (RFC 9293 sections 3.3.1, 3.9.1.1, 3.10.7).
+@[default_target] lean_lib TcpLookup where
+  roots := #[`TcpProtoSpec.Lookup]
+
 -- Properties of the spec by itself: decidability of the rules on
 -- a concrete log, the wire format and its round trip, satisfiability by a working connection,
 -- zero-window probing (MUST-35, MUST-36), never stuck, MUST-40 liveness, the

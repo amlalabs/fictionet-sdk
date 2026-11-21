@@ -1,0 +1,132 @@
+import TcpProtoSpec
+
+/-!
+# Which record an arriving segment reaches (RFC 9293 §§3.3.1, 3.9.1.1, 3.10.7)
+
+A host keeps connection records. A connection is named by its pair of
+sockets; a record in LISTEN by what its passive OPEN asked for: a local
+port, a local address or none, and a remote socket or none. `Dispatch` says
+what may happen to a segment that arrives for the pair `pair`, given the
+records the host holds (`Records`):
+
+* it is processed by the TCB of its pair, when that TCB exists, and by no
+  other record;
+* else by a record in LISTEN that awaits it;
+* else in CLOSED, answered as `ClosedOk` says.
+
+RFC 9293 leaves open which record takes a segment when several in LISTEN
+await it; any of them is allowed.
+
+The rules that follow inside the record (`ListenOk` in LISTEN, the
+connection's log rules after it) are stated elsewhere in `rfc/tcp`.
+-/
+
+/- RFC 9293 §3.3.1, verbatim:
+
+     To allow for many processes within a single host to use TCP
+     communication facilities simultaneously, the TCP endpoint provides a
+     set of addresses or ports within each host.  Concatenated with the
+     network and host addresses from the internet communication layer,
+     this forms a socket.  A pair of sockets uniquely identifies each
+     connection.
+-/
+
+/- RFC 9293 §3.9.1.1, verbatim:
+
+     If the active/passive flag is set to passive, then this is a call to
+     LISTEN for an incoming connection.  A passive OPEN may have either a
+     fully specified remote socket to wait for a particular connection or
+     an unspecified remote socket to wait for any call.
+
+     A passive OPEN call with a specified "local IP address" parameter
+     will await an incoming connection request to that address.  If the
+     parameter is unspecified, a passive OPEN will await an incoming
+     connection request to any local IP address and then bind the local IP
+     address of the connection to the particular address that is used.
+-/
+
+/- RFC 9293 §3.10.7.1, verbatim:
+
+     If the state is CLOSED (i.e., TCB does not exist), then
+-/
+
+namespace TcpProtoSpec
+
+namespace Lookup
+
+variable {A : Type}
+
+/-- RFC 9293 §3.3.1: an address and a port. -/
+structure Socket (A : Type) where
+  address : A
+  port : UInt16
+  deriving DecidableEq
+
+/-- RFC 9293 §3.3.1: "A pair of sockets uniquely identifies each
+connection." -/
+structure Pair (A : Type) where
+  localSocket : Socket A
+  remoteSocket : Socket A
+  deriving DecidableEq
+
+/-- RFC 9293 §3.9.1.1: what a passive OPEN awaits: its local port, and a
+local address and a remote socket, each specified or not. -/
+structure Awaits (A : Type) where
+  address : Option A
+  port : UInt16
+  remote : Option (Socket A)
+  deriving DecidableEq
+
+/-- RFC 9293 §3.9.1.1: a record in LISTEN awaits a connection request on
+`pair`: to its local port, to its local address when one was specified,
+and from its remote socket when one was specified. -/
+def Awaits.takes (l : Awaits A) (pair : Pair A) : Prop :=
+  l.port = pair.localSocket.port ∧
+  (∀ a, l.address = some a → a = pair.localSocket.address) ∧
+  (∀ s, l.remote = some s → s = pair.remoteSocket)
+
+instance [DecidableEq A] (l : Awaits A) (pair : Pair A) : Decidable (l.takes pair) := by
+  unfold Awaits.takes
+  cases l.address <;> cases l.remote <;> simp <;> infer_instance
+
+/-- The records a host holds, as the arrival rules see them: the pairs of
+its TCBs past LISTEN, and what each of its records in LISTEN awaits. -/
+structure Records (A : Type) where
+  tcbs : List (Pair A)
+  listening : List (Awaits A)
+
+/-- Where an arriving segment went. -/
+inductive Went (A : Type) where
+  /-- To the TCB of its pair. -/
+  | tcb (pair : Pair A)
+  /-- To a record in LISTEN that awaited it. -/
+  | listen (l : Awaits A)
+  /-- Processed in CLOSED, with this reply. -/
+  | closed (reply : Option Segment)
+
+/-- RFC 9293 §§3.3.1, 3.9.1.1 and 3.10.7: a segment `e` that arrived for
+`pair` at a host holding `r` went to the TCB of its pair when one exists;
+else to a record in LISTEN that awaits it; else, the TCB not existing, it
+was processed in CLOSED. -/
+def Dispatch (r : Records A) (pair : Pair A) (e : TcpProtoSpec.Arrival) : Went A → Prop
+  | .tcb p => p = pair ∧ pair ∈ r.tcbs
+  | .listen l => pair ∉ r.tcbs ∧ l ∈ r.listening ∧ l.takes pair
+  | .closed reply =>
+      pair ∉ r.tcbs ∧ (∀ l ∈ r.listening, ¬ l.takes pair) ∧ ClosedOk e reply
+
+/-- Exactly one kind of outcome is allowed for each segment: the rule
+leaves a host no choice but which record in LISTEN takes it, and what
+`ClosedOk` leaves open. -/
+theorem dispatch_cases (r : Records A) (pair : Pair A) (e : TcpProtoSpec.Arrival)
+    (w : Went A) (h : Dispatch r pair e w) :
+    (pair ∈ r.tcbs → w = .tcb pair) ∧
+    (pair ∉ r.tcbs → (∃ l ∈ r.listening, l.takes pair) → ∃ l, w = .listen l) := by
+  cases w with
+  | tcb p => exact ⟨fun _ => by rw [h.1], fun hn _ => absurd (h.1 ▸ h.2) hn⟩
+  | listen l => exact ⟨fun hp => absurd hp h.1, fun _ _ => ⟨l, rfl⟩⟩
+  | closed reply =>
+      refine ⟨fun hp => absurd hp h.1, fun _ ⟨l, hl, ht⟩ => absurd ht (h.2.1 l hl)⟩
+
+end Lookup
+
+end TcpProtoSpec
