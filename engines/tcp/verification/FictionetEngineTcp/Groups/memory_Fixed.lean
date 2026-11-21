@@ -2,12 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.pool_Packet
-public import FictionetInterfaceStreams.Groups.Event
 public import FictionetEngineTcp.Groups.core_marker_PhantomData
-public import FictionetEngineTcp.Groups.types_Socket
-public import FictionetEngineTcp.Groups.types_Status
-public import FictionetEngineTcp.Groups.types_CallError
-public import FictionetEngineTcp.Groups.types_IcmpError
 public import FictionetEngineTcp.Groups.send_Sent
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -30,23 +25,21 @@ namespace fictionet_engine_tcp
     Source: 'engines/tcp/src/memory.rs'
     Visibility: public -/
 @[reducible]
-def memory.Fixed (K : Type _) (F : Type _) (SENT : Std.Usize) (USERQ :
-  Std.Usize) (WORDS : Std.Usize) :=
+def memory.Fixed (K : Type _) (F : Type _) (SENT : Std.Usize) (WORDS :
+  Std.Usize) :=
   core.marker.PhantomData (K × F)
 
-/-- Trait implementation: [fictionet_engine_tcp::memory::{impl fictionet_engine_tcp::memory::Memory<Clause0_Packet, K, F, [u64; WORDS], [fictionet_engine_tcp::send::Sent; SENT], [core::option::Option<fictionet_interface_streams::Event<(), fictionet_engine_tcp::types::SocketPair, F, fictionet_engine_tcp::types::Status, fictionet_engine_tcp::types::Report, fictionet_engine_tcp::types::CallError>>; USERQ]> for fictionet_engine_tcp::memory::Fixed<K, F, SENT, USERQ, WORDS>}]
+/-- Trait implementation: [fictionet_engine_tcp::memory::{impl fictionet_engine_tcp::memory::Memory<Clause0_Packet, K, F, [u64; WORDS], [fictionet_engine_tcp::send::Sent; SENT]> for fictionet_engine_tcp::memory::Fixed<K, F, SENT, WORDS>}]
     Source: 'engines/tcp/src/memory.rs' -/
 @[reducible]
 def
-  memory.Fixed.Insts.Fictionet_engine_tcpMemoryMemoryClause0_PacketKFArrayU64WORDSArraySentSENTArrayOptionEventTupleSocketPairFStatusReportCallErrorUSERQ
-  {K : Type _} {F : Type _} {Clause0_Packet : Type _} (SENT : Std.Usize) (USERQ
-  : Std.Usize) (WORDS : Std.Usize) (fictionet_corepoolPacketsInst1 :
-  fictionet_core.pool.Packets K Clause0_Packet) (coreconvertAsRefFSliceU8Inst :
-  core.convert.AsRef F (Slice Std.U8)) (coreconvertAsMutFSliceU8Inst :
-  core.convert.AsMut F (Slice Std.U8)) : memory.Memory (memory.Fixed K F SENT
-  USERQ WORDS) Clause0_Packet K F (Array Std.U64 WORDS) (Array send.Sent SENT)
-  (Array (Option (fictionet_interface_streams.Event Unit types.SocketPair F
-  types.Status types.Report types.CallError)) USERQ) := {
+  memory.Fixed.Insts.Fictionet_engine_tcpMemoryMemoryClause0_PacketKFArrayU64WORDSArraySentSENT
+  {K : Type _} {F : Type _} {Clause0_Packet : Type _} (SENT : Std.Usize) (WORDS
+  : Std.Usize) (fictionet_corepoolPacketsInst1 : fictionet_core.pool.Packets K
+  Clause0_Packet) (coreconvertAsRefFSliceU8Inst : core.convert.AsRef F (Slice
+  Std.U8)) (coreconvertAsMutFSliceU8Inst : core.convert.AsMut F (Slice Std.U8))
+  : memory.Memory (memory.Fixed K F SENT WORDS) Clause0_Packet K F (Array
+  Std.U64 WORDS) (Array send.Sent SENT) := {
   fictionet_corepoolPacketInst := fictionet_corepoolPacketsInst1.PacketInst
   fictionet_corepoolPacketsInst := fictionet_corepoolPacketsInst1
   coreconvertAsRefSelf_BufferSliceU8Inst := coreconvertAsRefFSliceU8Inst
@@ -59,14 +52,6 @@ def
     send.Sent SENT
   coreconvertAsMutSelf_SentSliceSentInst := Array.Insts.CoreConvertAsMutSlice
     send.Sent SENT
-  coreconvertAsRefSelf_UserSliceOptionEventTupleSocketPairSelf_BufferStatusReportCallErrorInst
-    := Array.Insts.CoreConvertAsRefSlice (Option
-    (fictionet_interface_streams.Event Unit types.SocketPair F types.Status
-    types.Report types.CallError)) USERQ
-  coreconvertAsMutSelf_UserSliceOptionEventTupleSocketPairSelf_BufferStatusReportCallErrorInst
-    := Array.Insts.CoreConvertAsMutSlice (Option
-    (fictionet_interface_streams.Event Unit types.SocketPair F types.Status
-    types.Report types.CallError)) USERQ
 }
 
 end fictionet_engine_tcp

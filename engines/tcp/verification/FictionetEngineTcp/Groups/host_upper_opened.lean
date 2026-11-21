@@ -49,15 +49,12 @@ def host.upper.opened (state : types.State) : Result Bool := do
 def host.owes
   {M : Type _} {H : Type _} {Clause0_Packet : Type _} {Clause0_Packets :
   Type _} {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent :
-  Type _} {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Packet Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent
-  Clause0_User)
+  Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent)
   (row : host.rows.Row (TcpConnection M Clause0_Packet Clause0_Packets
-  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User) H)
-  (state : types.State) :
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent) H) (state : types.State) :
   Result (Bool × (host.rows.Row (TcpConnection M Clause0_Packet
-    Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
-    H))
+    Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent) H))
   := do
   let row1 ← host.release memoryMemoryInst row state
   let b ← types.Mptcp.is_empty row1.mptcp_up

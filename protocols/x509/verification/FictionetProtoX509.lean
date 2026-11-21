@@ -8,7 +8,6 @@ public import FictionetProtoX509.Groups.core_iter_sources_once_Once
 public import FictionetProtoX509.Groups.core_num_U8_checked_shr
 public import FictionetProtoX509.Groups.core_num_U8_trailing_zeros
 public import FictionetProtoX509.Groups.core_num_U8_is_ascii
-public import FictionetProtoX509.Groups.core_num_U8_is_ascii_alphabetic
 public import FictionetProtoX509.Groups.core_num_U8_is_ascii_alphanumeric
 public import FictionetProtoX509.Groups.core_num_U8_is_ascii_digit
 public import FictionetProtoX509.Groups.core_ops_range_RangeInclusive_contains
@@ -123,7 +122,9 @@ public import FictionetProtoX509.Groups.x509_Get_primitive_check_closure
 public import FictionetProtoX509.Groups.x509_Get_kind_and_slot
 public import FictionetProtoX509.Groups.x509_Get_year_byte_closure
 public import FictionetProtoX509.Groups.x509_Get_bits_byte
-public import FictionetProtoX509.Groups.x509_uri_scheme_state
+public import FictionetProtoX509.Groups.x509_is_digit
+public import FictionetProtoX509.Groups.x509_is_letter
+public import FictionetProtoX509.Groups.x509_ia5_byte
 public import FictionetProtoX509.Groups.x509_Get_registered_id_byte_closure
 public import FictionetProtoX509.Groups.x509_Get_keep_byte
 public import FictionetProtoX509.Groups.x509_Get_finish_byte
@@ -246,6 +247,7 @@ public import FictionetProtoX509.Groups.x509_BoundaryLine_Insts_CoreCloneClone_c
 public import FictionetProtoX509.Groups.x509_PemBlocks_Insts_CoreDefaultDefault_default
 public import FictionetProtoX509.Groups.x509_PemBlocks_check_closure
 public import FictionetProtoX509.Groups.x509_PemBlocks_prefix_byte
+public import FictionetProtoX509.Groups.x509_pem_blank
 public import FictionetProtoX509.Groups.x509_PemBlocks_label_dash
 public import FictionetProtoX509.Groups.x509_PemBlocks_clear_line
 public import FictionetProtoX509.Groups.x509_PemBlocks_data_byte_closure

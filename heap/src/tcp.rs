@@ -7,7 +7,7 @@ use core::marker::PhantomData;
 use fictionet_core::pool::{FreeList, Id, Packets, Slot};
 use fictionet_engine_tcp::host::{self, Arenas, Bucket, Row};
 use fictionet_engine_tcp::send::Sent;
-use fictionet_engine_tcp::{Event, Memory, Parts, TcpConnection};
+use fictionet_engine_tcp::{Memory, Parts, TcpConnection};
 
 /// A connection's [`Memory`] on the heap, with the pool `K` and buffers
 /// `F`. It is built with the allocator once, before the connection runs.
@@ -19,7 +19,6 @@ impl<K: Packets, F: AsRef<[u8]> + AsMut<[u8]>> Memory for Heap<K, F> {
     type Buffer = F;
     type Bitmap = Box<[u64]>;
     type Sent = Box<[Sent]>;
-    type User = Box<[Option<Event<Self>>]>;
 }
 
 /// The sizes of a [`Heap`] memory.
@@ -27,8 +26,6 @@ impl<K: Packets, F: AsRef<[u8]> + AsMut<[u8]>> Memory for Heap<K, F> {
 pub struct Sizes {
     /// Retransmission entries.
     pub sent: usize,
-    /// Events for the application.
-    pub user: usize,
     /// Words in each bitmap.
     pub words: usize,
 }
@@ -48,7 +45,6 @@ impl<K: Packets, F: AsRef<[u8]> + AsMut<[u8]>> Heap<K, F> {
             held: places(sizes.words, || 0),
             board: places(sizes.words, || 0),
             sent: places(sizes.sent, || Sent::EMPTY),
-            user: places(sizes.user, || None),
         }
     }
 }
