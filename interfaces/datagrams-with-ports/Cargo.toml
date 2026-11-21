@@ -1,0 +1,15 @@
+[package]
+name = "fictionet-interface-datagrams-with-ports"
+version.workspace = true
+edition = "2024"
+rust-version.workspace = true
+description = "Datagrams with ports for Fictionet: what crosses between UDP and its users."
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+fictionet-core = { path = "../../core" }
+fictionet-interface-datagrams = { path = "../datagrams" }

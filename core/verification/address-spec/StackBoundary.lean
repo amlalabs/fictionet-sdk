@@ -3,7 +3,33 @@ import Std
 /-! Values exchanged between adjacent layers. These records carry data and
 metadata; address validation, codecs, routing and admission remain in the
 protocol specifications. Parameters retain each codec's existing byte and
-address representation without a second serialization. -/
+address representation without a second serialization.
+
+## What does not cross between IP and the link
+
+* Collection of Neighbor and Destination Cache entries. The link collects its
+  own: "To limit the storage needed for the Destination and Neighbor Caches, a
+  node may need to garbage-collect old entries" (RFC 4861 5.3).
+* Link-specific failure information. It comes to the link from the medium, not
+  from IP: "In some cases, link-specific information may indicate that a path to
+  a neighbor has failed (e.g., the resetting of a virtual circuit). In such
+  cases, link-specific information may be used to purge Neighbor Cache entries
+  before the Neighbor Unreachability Detection would do so" (RFC 4861 7.3.3).
+  What crosses up is a failed transmission (`LinkFailure`).
+* Reinitialization of the interface and a change of its link-layer address.
+  They are the interface's own events: "The interface is reinitialized after a
+  temporary interface failure or after being temporarily disabled by system
+  management" (RFC 4861 6.3.7); "a node may be able to determine that its
+  link-layer address has changed (e.g., hot-swap of an interface card)" (RFC
+  4861 7.2.6).
+* For IPv6, the Prefix List, the Default Router List and next-hop choice. They
+  stay in the link with Neighbor Discovery; only the link MTU and CurHopLimit
+  cross up (`LinkParameters`).
+* A missing translation, a datagram larger than the link MTU, no route and an
+  invalid source are not reported up. "The link layer MUST NOT report a
+  Destination Unreachable error to IP solely because there is no ARP cache
+  entry for a destination" (RFC 1122 2.4); IP never hands the link a datagram
+  larger than the link MTU (`rfc/ip`'s `HandsLink4`, `HandsLink6`). -/
 
 namespace StackBoundary
 
@@ -51,6 +77,23 @@ structure Frame where
   tos : Nat
   deriving DecidableEq, Repr
 
+/-- IPv4 resolution request. Destination is the selected on-link hop,
+whereas the original remote destination remains in the packet bytes. -/
+structure Packet4 where
+  source : List UInt8
+  destination : List UInt8
+  bytes : List UInt8
+  deriving DecidableEq, Repr
+
+/-- IPv6 link request, with locally defined data or control content. -/
+structure Packet6 (Address Content : Type) where
+  source : Address
+  destination : Address
+  content : Content
+  /-- A hop selected by the upper layer; link-owned sends can select their own. -/
+  nextHop : Option Address := none
+  deriving DecidableEq, Repr
+
 /-- Reachability advice for a neighbor, from above the link: the confirmation
 that "packets sent recently to the neighbor were received by its IP layer"
 (RFC 4861 7.3.1), gathered from "hints from upper-layer protocols that
@@ -69,9 +112,16 @@ autoconfiguration, DHCPv6, or manual configuration" (RFC 4862 5.4). `anycast`
 says the address is an anycast address, which the link cannot tell from the
 address itself: "Duplicate Address Detection MUST NOT be performed on anycast
 addresses (note that anycast addresses cannot syntactically be distinguished
-from unicast addresses)" (RFC 4862 5.4). -/
+from unicast addresses)" (RFC 4862 5.4). `preferredLifetime` and `validLifetime` are the
+address's lifetimes in seconds, `none` for infinity: "A preferred address
+becomes deprecated when its preferred lifetime expires" (RFC 4862 5.5.4), and
+"A valid address becomes invalid when its valid lifetime expires" (RFC 4862 2).
+No prefix length crosses: "an IPv6 address isn't automatically associated with
+an IPv6 on-link prefix" (RFC 5942 Abstract), and "The on-link determination is
+separate from the address assignment" (RFC 5942 1). -/
 inductive AddressRequest where
   | install (address : List UInt8) (anycast : Bool)
+      (preferredLifetime validLifetime : Option Nat)
   | withdraw (address : List UInt8)
   deriving DecidableEq, Repr
 
@@ -84,6 +134,11 @@ sense."
   to an interface" (RFC 4862 5.4).
 * `duplicate`: "A tentative address that is determined to be a duplicate as
   described above MUST NOT be assigned to an interface" (RFC 4862 5.4.5).
+  `ipv6Disabled`: the link disabled IP operation on the interface for it: "If
+  the address is a link-local address formed from an interface identifier
+  based on the hardware address, which is supposed to be uniquely assigned
+  (e.g., EUI-64 for an Ethernet interface), IP operation on the interface
+  SHOULD be disabled" (RFC 4862 5.4.5).
 * `deprecated`: "A preferred address becomes deprecated when its preferred
   lifetime expires. A deprecated address SHOULD continue to be used as a
   source address in existing communications, but SHOULD NOT be used to
@@ -97,7 +152,7 @@ sense."
   interface" (RFC 4862 2). -/
 inductive AddressReport where
   | assigned (address : List UInt8)
-  | duplicate (address : List UInt8)
+  | duplicate (address : List UInt8) (ipv6Disabled : Bool)
   | deprecated (address : List UInt8)
   | preferred (address : List UInt8)
   | invalid (address : List UInt8)
@@ -124,6 +179,36 @@ layer to indicate a delivery problem. The effect of this call would be to
 invalidate the corresponding cache entry." -/
 structure DeliveryProblem where
   neighbor : List UInt8
+  deriving DecidableEq, Repr
+
+/-- The link's current IPv6 link MTU and CurHopLimit, handed up whenever
+either changes. RFC 4861 6.3.2 defines them as host variables: "LinkMTU The
+MTU of the link." and "CurHopLimit The default hop limit to be used when
+sending IP packets." The link keeps them from Router Advertisements: "If the
+received Cur Hop Limit value is non-zero, the host SHOULD set its CurHopLimit
+variable to the received value", and "If the MTU option is present, hosts
+SHOULD copy the option's value into LinkMTU so long as the value is greater
+than or equal to the minimum link MTU [IPv6] and does not exceed the maximum
+LinkMTU value specified in the link-type-specific document (e.g.,
+[IPv6-ETHER])" (RFC 4861 6.3.4). -/
+structure LinkParameters where
+  linkMtu : Nat
+  curHopLimit : Nat
+  deriving DecidableEq, Repr
+
+/-- A multicast group IP asks the link to deliver, or to stop delivering: RFC
+1112 7.3's "JoinLocalGroup ( group-address )" and "LeaveLocalGroup (
+group-address )". "The JoinLocalGroup operation requests the local network
+module to accept and deliver up subsequently arriving packets destined to the
+given IP host group address. The LeaveLocalGroup operation requests the local
+network module to stop delivering up packets destined to the given IP host
+group address." For IPv6 the link joins Neighbor Discovery's own groups itself:
+"the node MUST join the all-nodes multicast address on that interface, as well
+as the solicited-node multicast address corresponding to each of the IP
+addresses assigned to the interface" (RFC 4861 7.2.1). -/
+inductive Membership where
+  | join (group : List UInt8)
+  | leave (group : List UInt8)
   deriving DecidableEq, Repr
 
 /-- IP's delivery, including the unchanged context for an error or release
@@ -270,5 +355,42 @@ inductive Reply (Address : Type) where
   | srcAddr (localAddress : Option Address)
   | maxSizes (receive send : Nat)
   | advise (positive : Bool) (localAddress remote : Address) (tos : UInt8)
+
+/-- Why IP refused a SEND: the request breaks one of IP's send rules
+(`arguments`), its destination has no first hop (`noRoute`), or the datagram
+is larger than IP may send whole and IP may not fragment it (`tooLarge`). RFC
+791 3.3: "result = response OK = datagram sent ok Error = error in arguments
+or local network error". -/
+inductive SendRefusal where
+  | arguments
+  | noRoute
+  | tooLarge
+  deriving DecidableEq, Repr
+
+/-- The result of a SEND, handed back to the transport that made it, one for
+each SEND and in the order of the SENDs: RFC 1122 3.4's "SEND(src, dst, prot,
+TOS, TTL, BufPTR, len, Id, DF, opt => result )". -/
+inductive SendResult where
+  | sent
+  | refused (reason : SendRefusal)
+  deriving DecidableEq, Repr
+
+/-- A transport hands IP back a datagram IP gave it, for IP to answer with
+an ICMP Port Unreachable: "If a datagram arrives addressed to a UDP port for
+which there is no pending LISTEN call, UDP SHOULD send an ICMP Port
+Unreachable message" (RFC 1122 4.1.3.1). IP builds the message. -/
+structure PortUnreachable (Datagram : Type) where
+  datagram : Datagram
+
+/-- What IP passes up toward its transports, by protocol number: a received
+datagram for the transport `protocol` names (`transport`), an ICMP error for
+the transport of the protocol named in the quoted original header (`error`),
+or nothing. RFC 1122 3.2.2: "the IP protocol number MUST be extracted from the
+original header and used to select the appropriate transport protocol entity
+to handle the error." The demux routes on `protocol`. -/
+inductive Upward (Datagram Error : Type) where
+  | transport (protocol : Nat) (d : Datagram)
+  | error (protocol : Nat) (e : Error)
+  | none
 
 end StackBoundary

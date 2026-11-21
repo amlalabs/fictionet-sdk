@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.piece_Piece_Insts_CoreConvertAsRefSliceU8_as_ref
 public import FictionetProtoTcp.Groups.segment_put_options_loop
 public import FictionetEngineTcp.Groups.types_Payload
+public import FictionetEngineTcp.Groups.types_Route
 public import FictionetEngineTcp.Groups.codec_Pair
 public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.codec_summary_of_loop
@@ -22,6 +23,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::types::{fictionet_engine_tcp::types::Payload<B>}::bytes]:
@@ -43,29 +47,28 @@ def types.Payload.bytes
     Source: 'engines/tcp/src/codec.rs' -/
 def codec.sent
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (pair : codec.Pair) (outgoing : types.Outgoing B) :
+  Std.U8)) (pair : codec.Pair) (segment : types.Segment B) (ect : Bool)
+  (dont_fragment : Bool) (more : types.SendMore) :
   Result (Option (codec.ToIp B))
   := do
-  let s ← codec.summary_of outgoing.segment.options
-  let s1 ←
-    types.Payload.bytes coreconvertAsRefBSliceU8Inst outgoing.segment.payload
+  let s ← codec.summary_of segment.options
+  let s1 ← types.Payload.bytes coreconvertAsRefBSliceU8Inst segment.payload
   let o ←
     fictionet_proto_tcp.segment.encode pair.network
       {
         source_port := pair.local_port,
         destination_port := pair.remote_port,
-        sequence := outgoing.segment.seq,
-        acknowledgment := outgoing.segment.ack,
-        flags := outgoing.segment.flags,
-        window := outgoing.segment.window,
-        urgent := outgoing.segment.urgent,
+        sequence := segment.seq,
+        acknowledgment := segment.ack,
+        flags := segment.flags,
+        window := segment.window,
+        urgent := segment.urgent,
         options := s
       } s1
   match o with
   | none => ok none
   | some header =>
-    ok (some (codec.ToIp.Segment header outgoing.segment.payload
-      outgoing.diffserv outgoing.ttl outgoing.source_route outgoing.ecn
-      outgoing.path_mtu_limit))
+    ok (some (codec.ToIp.Segment header segment.payload ect dont_fragment
+      more))
 
 end fictionet_engine_tcp

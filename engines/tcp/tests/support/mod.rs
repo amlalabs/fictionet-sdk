@@ -14,9 +14,20 @@ use std::vec::Vec;
 use fictionet_core::byte_stream::octets::Octets;
 use fictionet_core::{Down, Piece, SM, Source, Time, Up};
 use fictionet_engine_tcp::{
-    Arrival, Below, Command, Config, IpOutput, Notice, Options, Outgoing, Payload, Route, Segment,
-    Services, State, TcpConnection, flags,
+    Arrival, Config, FromIp, Options, Payload, RecvMore, Report, Route, Segment, SendMore,
+    Services, State, TcpConnection, ToIp, ToUser, UserCall, flags,
 };
+
+/// A segment as IP hands it up, to this host's address, with no IP options.
+pub fn received(arrival: Arrival<Buf>) -> FromIp<Buf> {
+    FromIp::Segment {
+        arrival,
+        more: RecvMore {
+            local_address: fictionet_core::net::Address::V4(0x0a00_0001),
+            ip_options: Payload::empty(),
+        },
+    }
+}
 
 /// Octets the engine and the test share.
 #[derive(Clone)]
@@ -64,7 +75,7 @@ pub type Bytes = Vec<u8>;
 pub type Engine = TcpConnection<Buf, World, Bytes, Vec<u64>, 160, 64, 64, 64>;
 
 /// What the application is told.
-pub type Told = Notice<Bytes>;
+pub type Told = ToUser<Bytes>;
 
 /// The held bitmap's words: 64 octets of receive buffer each.
 pub const HELD_WORDS: usize = 1024;
@@ -188,7 +199,11 @@ pub struct Host {
     /// How much of `delivered` was read when the end of the stream was
     /// told.
     pub end_after: Option<usize>,
-    pub other: Vec<IpOutput<Buf>>,
+    pub other: Vec<ToIp<Buf>>,
+    /// Whether the application reads the ready text as it comes. An
+    /// application that does not leaves it in the receive buffer, which
+    /// closes the window as it fills (RFC 9293 section 3.8.6.2.2).
+    pub reading: bool,
     /// The buffers' sizes an open hands over.
     pub receive: usize,
     pub send: usize,
@@ -210,56 +225,67 @@ impl Host {
             delivered: Vec::new(),
             end_after: None,
             other: Vec::new(),
+            reading: true,
             receive: setup.receive,
             send: setup.send,
         }
     }
 
     /// An active OPEN with fresh buffers of the host's sizes.
-    pub fn active_open(&self) -> Command<Buf, Bytes> {
-        Command::ActiveOpen {
-            broadcast_remote: false,
+    pub fn active_open(&self) -> UserCall<Buf, Bytes> {
+        UserCall::OpenActive {
+            local_address: None,
+            remote_broadcast: false,
+            route: None,
             receive: vec![0; self.receive],
             send: vec![0; self.send],
         }
     }
 
     /// A passive OPEN with fresh buffers of the host's sizes.
-    pub fn passive_open(&self) -> Command<Buf, Bytes> {
-        Command::PassiveOpen {
+    pub fn passive_open(&self) -> UserCall<Buf, Bytes> {
+        UserCall::OpenPassive {
+            local_address: None,
             receive: vec![0; self.receive],
             send: vec![0; self.send],
         }
     }
 
     /// Gives one command at the clock. Answers whether the engine took it.
-    pub fn command(&mut self, command: Command<Buf, Bytes>) -> bool {
+    pub fn command(&mut self, command: UserCall<Buf, Bytes>) -> bool {
         let mut feed = Feed(VecDeque::from([Down(command)]));
-        SM::<Down<Command<Buf, Bytes>>>::step(&mut *self.tcp, Time(self.now), &mut feed);
+        SM::<Down<UserCall<Buf, Bytes>>>::step(&mut *self.tcp, Time(self.now), &mut feed);
         self.drain_notices();
         feed.0.is_empty()
     }
 
     /// Gives one input from IP at the clock. Answers whether the engine
     /// took it.
-    pub fn below(&mut self, below: Below<Buf>) -> bool {
+    pub fn below(&mut self, below: FromIp<Buf>) -> bool {
         let mut feed = Feed(VecDeque::from([Up(below)]));
-        SM::<Up<Below<Buf>>>::step(&mut *self.tcp, Time(self.now), &mut feed);
+        SM::<Up<FromIp<Buf>>>::step(&mut *self.tcp, Time(self.now), &mut feed);
         self.drain_notices();
         feed.0.is_empty()
     }
 
+    /// Stops reading (`on`), or reads again: what is ready is read and
+    /// consumed at once, as an application that comes back to it.
+    pub fn hold(&mut self, on: bool) {
+        self.reading = !on;
+        self.drain_notices();
+    }
+
     /// Delivers one peer segment, with no further arrivals behind it.
     pub fn arrive(&mut self, segment: Segment<Buf>) -> bool {
-        self.below(Below::Segment(arrival(segment, false)))
+        self.below(received(arrival(segment, false)))
     }
 
     /// Moves the clock by `ms` and runs a step with no input, so due
     /// timers fire.
     pub fn advance(&mut self, ms: u64) {
         self.now += ms;
-        let mut feed: Feed<Up<Below<Buf>>> = Feed(VecDeque::new());
-        SM::<Up<Below<Buf>>>::step(&mut *self.tcp, Time(self.now), &mut feed);
+        let mut feed: Feed<Up<FromIp<Buf>>> = Feed(VecDeque::new());
+        SM::<Up<FromIp<Buf>>>::step(&mut *self.tcp, Time(self.now), &mut feed);
         self.drain_notices();
     }
 
@@ -269,21 +295,23 @@ impl Host {
     fn drain_notices(&mut self) {
         loop {
             while let Some(Up(notice)) = Source::<Up<Told>>::next(&mut *self.tcp) {
-                if let Notice::EndOfStream = &notice {
+                if let ToUser::Report(Report::ConnectionClosing) = &notice {
                     self.end_after = Some(self.delivered.len());
                 }
                 self.notices.push(notice);
             }
             let ready = self.tcp.ready();
-            if (ready == 0) || !fictionet_core::Room::<Down<Command<Buf, Bytes>>>::room(&*self.tcp)
+            if (ready == 0)
+                || !self.reading
+                || !fictionet_core::Room::<Down<UserCall<Buf, Bytes>>>::room(&*self.tcp)
             {
                 return;
             }
             let (first, second) = self.tcp.readable();
             self.delivered.extend_from_slice(first);
             self.delivered.extend_from_slice(second);
-            let mut feed = Feed(VecDeque::from([Down(Command::Consumed(ready))]));
-            SM::<Down<Command<Buf, Bytes>>>::step(&mut *self.tcp, Time(self.now), &mut feed);
+            let mut feed = Feed(VecDeque::from([Down(UserCall::Receive(ready))]));
+            SM::<Down<UserCall<Buf, Bytes>>>::step(&mut *self.tcp, Time(self.now), &mut feed);
             assert!(feed.0.is_empty(), "the engine took the command");
         }
     }
@@ -295,11 +323,21 @@ impl Host {
     }
 
     /// Takes outgoing packets including the IP settings requested by TCP.
-    pub fn outgoing(&mut self) -> Vec<Outgoing<Buf>> {
+    pub fn outgoing(&mut self) -> Vec<Outgoing> {
         let mut out = Vec::new();
-        while let Some(Down(output)) = Source::<Down<IpOutput<Buf>>>::next(&mut *self.tcp) {
+        while let Some(Down(output)) = Source::<Down<ToIp<Buf>>>::next(&mut *self.tcp) {
             match output {
-                IpOutput::Send(packet) => out.push(packet),
+                ToIp::Segment {
+                    segment,
+                    ect,
+                    dont_fragment,
+                    more,
+                } => out.push(Outgoing {
+                    segment,
+                    ect,
+                    dont_fragment,
+                    more,
+                }),
                 other => self.other.push(other),
             }
         }
@@ -322,6 +360,14 @@ impl Host {
     pub fn was_told(&self, test: fn(&Told) -> bool) -> bool {
         self.notices.iter().any(test)
     }
+}
+
+/// One segment for IP with what TCP asks of IP for it (`ToIp::Segment`).
+pub struct Outgoing {
+    pub segment: Segment<Buf>,
+    pub ect: bool,
+    pub dont_fragment: bool,
+    pub more: SendMore,
 }
 
 /// An engine after a three-way handshake and the peer's sequence numbers:

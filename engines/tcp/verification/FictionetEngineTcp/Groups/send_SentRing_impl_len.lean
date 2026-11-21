@@ -21,6 +21,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SentRing<SENT>}::len]:
     Source: 'engines/tcp/src/send.rs'
@@ -67,7 +70,6 @@ def rules.TcpConnection.fin_ready
     let state_ok ←
       match self.tcb.state with
       | types.State.Closed => ok false
-      | types.State.Pending => ok false
       | types.State.Listen => ok false
       | types.State.SynSent => ok false
       | types.State.SynReceived => ok true

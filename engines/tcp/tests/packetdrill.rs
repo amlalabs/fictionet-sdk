@@ -785,10 +785,10 @@ fn rfc9293_fin_into_a_zero_window_waits_for_the_window() {
     // tcp_rcv_zero_wnd_fin, as RFC 9293 has it: with RCV.WND = 0 a segment
     // with SEG.LEN > 0 is not acceptable, and a FIN counts in SEG.LEN
     // (sections 3.4 and 3.10.7.4, first check): it draws an ACK of RCV.NXT
-    // and is dropped. Linux takes it. This engine delivers text as it
-    // arrives, so the window is held shut with HoldWindow; once released,
-    // the peer's retransmitted FIN is taken.
-    use fictionet_engine_tcp::{Command, Notice, flags};
+    // and is dropped. Linux takes it. Here the application reads nothing,
+    // so the text fills the receive buffer and shuts the window; once it
+    // reads, the peer's retransmitted FIN is taken.
+    use fictionet_engine_tcp::{Report, ToUser, flags};
     let config = support::with_receive(fictionet_engine_tcp::Config { ..support::plain() }, 2000);
     let mut c = support::passive(
         config,
@@ -798,7 +798,7 @@ fn rfc9293_fin_into_a_zero_window_waits_for_the_window() {
     );
     let (iss, peer) = (c.iss.wrapping_add(1), c.peer_next);
     let h = &mut c.host;
-    assert!(h.command(Command::HoldWindow(true)));
+    h.hold(true);
     h.sent();
     assert!(h.arrive(support::segment(
         peer,
@@ -809,7 +809,7 @@ fn rfc9293_fin_into_a_zero_window_waits_for_the_window() {
     )));
     let acks = h.sent();
     support::acknowledges(&acks, iss, peer.wrapping_add(2000));
-    assert_eq!(h.tcp.rcv_wnd(), 0, "the held window is shut");
+    assert_eq!(h.tcp.rcv_wnd(), 0, "the filled buffer shuts the window");
     let fin = peer.wrapping_add(2000);
     assert!(h.arrive(support::segment(
         fin,
@@ -824,8 +824,8 @@ fn rfc9293_fin_into_a_zero_window_waits_for_the_window() {
         acks.iter().all(|a| a.ack == fin),
         "the FIN was taken into a zero window"
     );
-    assert!(!h.was_told(|n| matches!(n, Notice::EndOfStream)));
-    assert!(h.command(Command::HoldWindow(false)));
+    assert!(!h.was_told(|n| matches!(n, ToUser::Report(Report::ConnectionClosing))));
+    h.hold(false);
     assert!(h.tcp.rcv_wnd() > 0);
     h.sent();
     assert!(h.arrive(support::segment(
@@ -836,5 +836,5 @@ fn rfc9293_fin_into_a_zero_window_waits_for_the_window() {
         &[]
     )));
     support::acknowledges(&h.sent(), iss, fin.wrapping_add(1));
-    assert!(h.was_told(|n| matches!(n, Notice::EndOfStream)));
+    assert!(h.was_told(|n| matches!(n, ToUser::Report(Report::ConnectionClosing))));
 }

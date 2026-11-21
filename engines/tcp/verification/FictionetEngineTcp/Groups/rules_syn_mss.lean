@@ -13,9 +13,9 @@ public import FictionetEngineTcp.Groups.control_initial_window
 public import FictionetEngineTcp.Groups.control_effective_mss
 public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.receive_Window
-public import FictionetEngineTcp.Groups.receive_Window_clear_held_loop
 public import FictionetEngineTcp.Groups.rules_TcpConnection_ip_option_bytes
 public import FictionetEngineTcp.Groups.rules_has
+public import FictionetEngineTcp.Groups.receive_Window_reset
 public import FictionetEngineTcp.Groups.types_Options_Insts_CoreCloneClone_clone
 public import FictionetEngineTcp.Groups.rules_syn_scale
 @[expose] public section
@@ -33,6 +33,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::rules::syn_mss]:
@@ -106,57 +109,30 @@ def rules.TcpConnection.negotiate
       then ok shift1
       else ok 14#u8
     else ok 0#u8
-  if self.tcb.hold_window
-  then
-    ok
-      {
-        self
-          with
-          tcb :=
-            {
-              self.tcb
-                with
-                rcv_window := 0#u64,
-                congestion :=
-                  { self.tcb.congestion with cwnd := iw, mss, initial := iw },
-                scaling := (self.tcb.scale_enabled && b1),
-                timestamps_active := (self.tcb.timestamps_enabled && b),
-                sack_peer :=
-                  (self.tcb.sack_enabled && p.options.sack_permitted),
-                ecn_active := ((self.tcb.ecn_enabled && ece) && echoed),
-                send_scale := shift,
-                receive_scale,
-                peer_mss := o,
-                ts_recent := o2,
-                last_peer_timestamp := o3
-            }
-      }
-  else
-    let i2 ← 65535#u64 <<< receive_scale
-    let i3 ← control.min64 self.tcb.receive_capacity i2
-    ok
-      {
-        self
-          with
-          tcb :=
-            {
-              self.tcb
-                with
-                rcv_window := i3,
-                congestion :=
-                  { self.tcb.congestion with cwnd := iw, mss, initial := iw },
-                scaling := (self.tcb.scale_enabled && b1),
-                timestamps_active := (self.tcb.timestamps_enabled && b),
-                sack_peer :=
-                  (self.tcb.sack_enabled && p.options.sack_permitted),
-                ecn_active := ((self.tcb.ecn_enabled && ece) && echoed),
-                send_scale := shift,
-                receive_scale,
-                peer_mss := o,
-                ts_recent := o2,
-                last_peer_timestamp := o3
-            }
-      }
+  let i2 ← 65535#u64 <<< receive_scale
+  let i3 ← control.min64 self.tcb.receive_capacity i2
+  ok
+    {
+      self
+        with
+        tcb :=
+          {
+            self.tcb
+              with
+              rcv_window := i3,
+              congestion :=
+                { self.tcb.congestion with cwnd := iw, mss, initial := iw },
+              scaling := (self.tcb.scale_enabled && b1),
+              timestamps_active := (self.tcb.timestamps_enabled && b),
+              sack_peer := (self.tcb.sack_enabled && p.options.sack_permitted),
+              ecn_active := ((self.tcb.ecn_enabled && ece) && echoed),
+              send_scale := shift,
+              receive_scale,
+              peer_mss := o,
+              ts_recent := o2,
+              last_peer_timestamp := o3
+          }
+    }
 
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::take_syn]:
     Source: 'engines/tcp/src/rules.rs' -/
