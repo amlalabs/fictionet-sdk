@@ -66,11 +66,13 @@ and every Lean package that requires it.
   stack of three layers of small machines translated from
   `core/src/stack/example.rs`. `three_layers_hold_evens` and
   `three_idle_step_rests` are about that translated stack.
-- `Arena.lean`: the arena traits of `core/src/arena.rs` and the toy engines
-  of `core/src/arena/example.rs`. `stack_need`: a stack needs what its two
-  machines need. `make_spec`: the toy maker over any storage whose arenas
-  meet `ArenaLaw` and `SlotsLaw`. `stock_law`: the toy arena meets
-  `ArenaLaw`.
+- `Pool.lean`: the pools of `core/src/pool.rs` and the example engine of
+  `core/src/pool/example.rs`. `Laws`: the laws of a pool over what it holds.
+  `laws`: the free-list pool keeps them, over any lawful slots (`arrayLawful`:
+  arrays are). `kept_handle`: a handle kept after `give` names nothing, even
+  after its slot is given out again. `open_close`: over any pool with the
+  laws, a connection opened on two buffers and closed hands back exactly
+  those buffers.
 - `RfcRefines.lean`: the form of the second proof of every part, that its
   engine spec refines its RFC spec. `Rfc` is an RFC spec read as a set of
   logs, with what each event takes and gives at the part's four sides and
