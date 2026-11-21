@@ -2,20 +2,15 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.pool_Pool
-public import FictionetCore.Groups.queue_Ring
 public import FictionetInterfaceDatagrams.Groups.Specific
-public import FictionetInterfaceStreams.Groups.Event
 public import FictionetEngineTcp.Groups.control_Choice
 public import FictionetEngineTcp.Groups.types_RouteKind
-public import FictionetEngineTcp.Groups.types_Socket
 public import FictionetEngineTcp.Groups.host_index_Bucket
 public import FictionetEngineTcp.Groups.host_rows_Links
 public import FictionetEngineTcp.Groups.memory_Parts
-public import FictionetEngineTcp.Groups.types_Status
-public import FictionetEngineTcp.Groups.types_CallError
-public import FictionetEngineTcp.Groups.types_IcmpError
 public import FictionetEngineTcp.Groups.send_Sent
 public import FictionetEngineTcp.Groups.types_SackBlock
+public import FictionetEngineTcp.Groups.tells_Ended
 public import FictionetEngineTcp.Groups.send_Scoreboard
 public import FictionetEngineTcp.Groups.send_SentRing
 public import FictionetEngineTcp.Groups.send_SendBuffer
@@ -51,7 +46,7 @@ inductive Hold where
     Visibility: public -/
 structure TcpConnection (M : Type _) (Clause0_Packet : Type _) (Clause0_Packets
   : Type _) (Clause0_Buffer : Type _) (Clause0_Bitmap : Type _) (Clause0_Sent :
-  Type _) (Clause0_User : Type _) where
+  Type _) where
   tcb : control.Tcb
   unsent : Std.U64
   sent : send.SentRing Clause0_Sent
@@ -60,15 +55,12 @@ structure TcpConnection (M : Type _) (Clause0_Packet : Type _) (Clause0_Packets
   peer : send.Scoreboard Clause0_Bitmap
   owes : send.Owes
   marks : rules.Marks
-  user : fictionet_core.queue.Ring (fictionet_interface_streams.Event Unit
-    types.SocketPair Clause0_Buffer types.Status types.Report types.CallError)
-    Clause0_User
+  tells : tells.Tells Clause0_Buffer
   retained_syn : Option (types.Segment Clause0_Packet)
   holding : Hold
   previous_time_wait : Option control.Saved
   packets : Clause0_Packets
   choice : control.Choice
-  owed : Bool
   tick_at : Option Std.U64
   logged : Bool
   told : Bool
@@ -81,17 +73,15 @@ structure TcpConnection (M : Type _) (Clause0_Packet : Type _) (Clause0_Packets
 structure host.Memory (Self : Type _) (Self_Handle : Type _) (Self_Rows :
   Type _) (Self_Buckets : Type _) (Self_Spare : Type _) (Self_Clause0_Packet :
   Type _) (Self_Clause0_Packets : Type _) (Self_Clause0_Buffer : Type _)
-  (Self_Clause0_Bitmap : Type _) (Self_Clause0_Sent : Type _)
-  (Self_Clause0_User : Type _) where
+  (Self_Clause0_Bitmap : Type _) (Self_Clause0_Sent : Type _) where
   memoryMemoryInst : memory.Memory Self Self_Clause0_Packet
     Self_Clause0_Packets Self_Clause0_Buffer Self_Clause0_Bitmap
-    Self_Clause0_Sent Self_Clause0_User
+    Self_Clause0_Sent
   coremarkerCopyInst : core.marker.Copy Self_Handle
   fictionet_corepoolPoolSelf_RowsRowTcpConnectionSelf_HandleSelf_HandleInst :
     fictionet_core.pool.Pool Self_Rows (host.rows.Row (TcpConnection Self
     Self_Clause0_Packet Self_Clause0_Packets Self_Clause0_Buffer
-    Self_Clause0_Bitmap Self_Clause0_Sent Self_Clause0_User) Self_Handle)
-    Self_Handle
+    Self_Clause0_Bitmap Self_Clause0_Sent) Self_Handle) Self_Handle
   coreconvertAsRefSelf_BucketsSliceBucketInst : core.convert.AsRef Self_Buckets
     (Slice (host.index.Bucket Self_Handle))
   coreconvertAsMutSelf_BucketsSliceBucketInst : core.convert.AsMut Self_Buckets
@@ -99,10 +89,10 @@ structure host.Memory (Self : Type _) (Self_Handle : Type _) (Self_Rows :
   coreconvertAsRefSelf_SpareSliceOptionPartsInst : core.convert.AsRef
     Self_Spare (Slice (Option (memory.Parts Self Self_Clause0_Packet
     Self_Clause0_Packets Self_Clause0_Buffer Self_Clause0_Bitmap
-    Self_Clause0_Sent Self_Clause0_User)))
+    Self_Clause0_Sent)))
   coreconvertAsMutSelf_SpareSliceOptionPartsInst : core.convert.AsMut
     Self_Spare (Slice (Option (memory.Parts Self Self_Clause0_Packet
     Self_Clause0_Packets Self_Clause0_Buffer Self_Clause0_Bitmap
-    Self_Clause0_Sent Self_Clause0_User)))
+    Self_Clause0_Sent)))
 
 end fictionet_engine_tcp
