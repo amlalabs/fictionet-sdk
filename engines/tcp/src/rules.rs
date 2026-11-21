@@ -1007,14 +1007,13 @@ impl<
 
     fn sample_rtt(&mut self, sample: u64) {
         let t = &mut self.tcb;
-        let old = core::mem::replace(&mut t.rtt, Estimator::new(&t.rtt_config));
         let observation = TcpSample {
             sent_at: 0,
             acknowledged_at: sample,
             retransmitted: false,
             timestamp_disambiguated: false,
         };
-        t.rtt = Estimator::observe(&t.rtt_config, old, &observation);
+        Estimator::observe(&t.rtt_config, &mut t.rtt, &observation);
     }
 
     /// `TcpSpec.takeSample`.
