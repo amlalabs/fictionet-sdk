@@ -41,15 +41,15 @@ def send.SentRing.front
     ok (some s1)
   else ok none
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::failure_ready]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent>}::failure_ready]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.failure_ready
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
-  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
+  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_User) :
+  Clause0_Bitmap Clause0_Sent) :
   Result Bool
   := do
   let o ←
@@ -60,15 +60,15 @@ def rules.TcpConnection.failure_ready
   | some s => let i ← control.sub0 s.transmissions 1#u64
               ok (self.tcb.r1 < i)
 
-/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::next_deadline]:
+/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent>}::next_deadline]:
     Source: 'engines/tcp/src/lib.rs' -/
 def TcpConnection.next_deadline
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
-  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
+  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_User) :
+  Clause0_Bitmap Clause0_Sent) :
   Result (Option Std.U64)
   := do
   let o ← fictionet_core.timers.TimerTable.next_deadline self.tcb.timers
@@ -88,41 +88,53 @@ def TcpConnection.next_deadline
                  then ok table
                  else ok user
 
-/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::wake_wanted]:
-    Source: 'engines/tcp/src/lib.rs' -/
-def TcpConnection.wake_wanted
+/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent>}::wake_at]:
+    Source: 'engines/tcp/src/lib.rs'
+    Visibility: public -/
+def TcpConnection.wake_at
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
-  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
+  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_User) :
+  Clause0_Bitmap Clause0_Sent) :
   Result (Option fictionet_core.Time)
   := do
-  if self.owed
-  then ok (some 0#u64)
-  else
-    let o ← TcpConnection.next_deadline memoryMemoryInst self
-    let deadline ←
-      match o with
-      | none => ok self.tick_at
-      | some a =>
-        do
-        let i ←
-          match self.tick_at with
-          | none => ok a
-          | some b => if a < b
-                      then ok a
-                      else ok b
-        ok (some i)
-    match deadline with
-    | none => ok none
-    | some deadline1 =>
-      if deadline1 = control.FAR
-      then ok none
-      else
-        if deadline1 <= self.tcb.now
-        then ok (some 0#u64)
-        else ok (some deadline1)
+  let o ← TcpConnection.next_deadline memoryMemoryInst self
+  let deadline ←
+    match o with
+    | none => ok self.tick_at
+    | some a =>
+      do
+      let i ←
+        match self.tick_at with
+        | none => ok a
+        | some b => if a < b
+                    then ok a
+                    else ok b
+      ok (some i)
+  match deadline with
+  | none => ok none
+  | some deadline1 =>
+    if deadline1 = control.FAR
+    then ok none
+    else
+      if deadline1 <= self.tcb.now
+      then ok (some 0#u64)
+      else ok (some deadline1)
+
+/-- [fictionet_engine_tcp::{impl fictionet_core::Wake for fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent>}::wake]:
+    Source: 'engines/tcp/src/lib.rs'
+    Visibility: public -/
+def TcpConnection.Insts.Fictionet_coreWake.wake
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent)
+  (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
+  Clause0_Bitmap Clause0_Sent) :
+  Result (Option fictionet_core.Time)
+  := do
+  TcpConnection.wake_at memoryMemoryInst self
 
 end fictionet_engine_tcp
