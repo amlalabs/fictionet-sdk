@@ -370,43 +370,31 @@ pub struct Delivered {
     pub checksummed: bool,
 }
 
-/// What goes up next, flattened: a datagram, or `None` when nothing does.
-/// Anything else going up is a fault here.
-pub fn up_datagram(udp: &mut Engine) -> Option<Delivered> {
-    match Source::<Up<HostUp<Mem>>>::next(udp) {
-        Some(Up(HostUp::<Mem>::Held { handle, held: h })) => Some(Delivered {
-            handle,
-            port: h.port,
-            source: h.datagram.addrs.src,
-            source_port: h.datagram.src_port.unwrap_or(0),
-            destination: h.datagram.addrs.dst,
-            specific_destination: h
-                .datagram
-                .specific_destination
-                .expect("a specific destination"),
-            destination_port: h.datagram.dst_port,
-            data: h.datagram.data.as_ref().to_vec(),
-            options: h.options.as_ref().to_vec(),
-            tos: h.tos,
-            checksummed: h.datagram.checksummed,
-        }),
-        Some(Up(HostUp::<Mem>::Icmp { .. })) => panic!("expected a datagram, got an ICMP error"),
-        Some(Up(HostUp::<Mem>::IpResult { .. })) => {
-            panic!("expected a datagram, got a SEND result")
-        }
-        Some(Up(_)) => panic!("expected a datagram, got an answer"),
-        None => None,
-    }
-}
-
-/// The next datagram going up, which must be for `b`.
+/// A receive request on `b` (`ToUdp::Receive`): the oldest datagram held
+/// for it, flattened, or `None` when none is held.
 pub fn received(udp: &mut Engine, b: &Binding) -> Option<Delivered> {
-    let d = up_datagram(udp)?;
-    assert_eq!(
-        d.handle, b.handle,
-        "the datagram is for the port asked about"
-    );
-    Some(d)
+    match command(udp, Command::<Mem>::Receive(b.handle)) {
+        FromUdp::Received { handle, held } => {
+            assert_eq!(handle, b.handle, "the answer is for the port asked about");
+            held.map(|h| Delivered {
+                handle,
+                port: h.port,
+                source: h.datagram.addrs.src,
+                source_port: h.datagram.src_port.unwrap_or(0),
+                destination: h.datagram.addrs.dst,
+                specific_destination: h
+                    .datagram
+                    .specific_destination
+                    .expect("a specific destination"),
+                destination_port: h.datagram.dst_port,
+                data: h.datagram.data.as_ref().to_vec(),
+                options: h.options.as_ref().to_vec(),
+                tos: h.tos,
+                checksummed: h.datagram.checksummed,
+            })
+        }
+        _ => panic!("a receive request is answered with what is held"),
+    }
 }
 
 /// What goes up next, as it is.

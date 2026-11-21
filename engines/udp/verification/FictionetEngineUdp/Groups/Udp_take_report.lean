@@ -5,17 +5,15 @@ public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.Source_discard_default
 public import FictionetCore.Groups.Source_front_default
 public import FictionetCore.Groups.pool_Id
-public import FictionetCore.Groups.pool_Pool
 public import FictionetCore.Groups.stack_Up
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
 public import FictionetInterfaceDatagramsWithPorts.Groups.FromUdp
-public import FictionetEngineUdp.Groups.kept_Owed
+public import FictionetInterfaceDatagramsWithPorts.Groups.SendOutcome
 public import FictionetEngineUdp.Groups.kept_Waiting
+public import FictionetEngineUdp.Groups.SourceFrom
 public import FictionetEngineUdp.Groups.Config
-public import FictionetEngineUdp.Groups.Udp_make_ready
-public import FictionetEngineUdp.Groups.Udp_answered
+public import FictionetEngineUdp.Groups.move_up
 public import FictionetEngineUdp.Groups.Udp_take_result
-public import FictionetEngineUdp.Groups.deliver
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -33,24 +31,9 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_udp
-/-- [fictionet_engine_udp::row_turn]:
+/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<M, Clause0_Ip, Clause0_Link, Clause0_Packet, Clause0_Rows, Clause0_Entries, Clause0_Reports, Clause0_Sends, Clause0_Index, Clause0_Packets>}::take_report]:
     Source: 'engines/udp/src/lib.rs' -/
-def row_turn
-  {B : Type _} {R : Type _} (fictionet_corepoolPoolRRowIdInst :
-  fictionet_core.pool.Pool R (kept.Row B) fictionet_core.pool.Id) (rows : R)
-  («at» : fictionet_core.pool.Id) :
-  Result (Option (Bool × (Option fictionet_core.pool.Id)))
-  := do
-  let o ← fictionet_corepoolPoolRRowIdInst.get rows «at»
-  match o with
-  | none => ok none
-  | some row =>
-    let b := core.option.Option.is_some row.head
-    ok (some (b, row.ready_next))
-
-/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<M, Clause0_Ip, Clause0_Link, Clause0_Packet, Clause0_Rows, Clause0_Entries, Clause0_Reports, Clause0_Sends, Clause0_Index, Clause0_Packets>}::take_delivery]:
-    Source: 'engines/udp/src/lib.rs' -/
-def Udp.take_delivery
+def Udp.take_report
   {M : Type _} {Clause0_Ip : Type _} {Clause0_Link : Type _} {Clause0_Packet :
   Type _} {Clause0_Rows : Type _} {Clause0_Entries : Type _} {Clause0_Reports :
   Type _} {Clause0_Sends : Type _} {Clause0_Index : Type _} {Clause0_Packets :
@@ -66,34 +49,48 @@ def Udp.take_delivery
     Clause0_Ip Clause0_Link Clause0_Packet Clause0_Rows Clause0_Entries
     Clause0_Reports Clause0_Sends Clause0_Index Clause0_Packets))
   := do
-  match self.ready_head with
+  match self.reports_head with
   | none => ok (none, self)
   | some «at» =>
-    let o ←
-      row_turn memoryMemoryInst.fictionet_corepoolPoolSelf_RowsRowIdInst
-        self.rows «at»
+    let (o, t) ←
+      memoryMemoryInst.fictionet_corepoolPoolSelf_ReportsReportIdInst.give
+        self.reports «at»
     match o with
-    | none => ok (none, self)
-    | some p =>
-      let (more, next) := p
-      let b := core.option.Option.is_none next
-      let self1 ←
-        if more && b
-        then ok self
-        else
-          do
-          let b1 := core.option.Option.is_none next
-          let o1 ← if b1
-                     then ok none
-                     else ok self.ready_tail
-          if more
-          then
-            Udp.make_ready memoryMemoryInst
-              { self with ready_head := next, ready_tail := o1 } «at»
-          else ok { self with ready_head := next, ready_tail := o1 }
-      let (o1, t, t1, t2) ←
-        deliver memoryMemoryInst self1.rows self1.entries self1.reports «at»
-      ok (o1, { self1 with rows := t, entries := t1, reports := t2 })
+    | none => ok (none, { self with reports := t })
+    | some r =>
+      let b := core.option.Option.is_none r.next
+      let o1 ← if b
+                 then ok none
+                 else ok self.reports_tail
+      let (o2, get_mut_back) ←
+        memoryMemoryInst.fictionet_corepoolPoolSelf_RowsRowIdInst.get_mut
+          self.rows r.row
+      match o2 with
+      | none =>
+        let t1 := get_mut_back none
+        ok (some (fictionet_interface_datagrams_with_ports.FromUdp.Icmp 
+          r.row r.port r.e),
+          {
+            self
+              with
+              rows := t1,
+              reports := t,
+              reports_head := r.next,
+              reports_tail := o1
+          })
+      | some r1 =>
+        let i ← r1.reports - 1#usize
+        let t1 := get_mut_back (some { r1 with reports := i })
+        ok (some (fictionet_interface_datagrams_with_ports.FromUdp.Icmp 
+          r.row r.port r.e),
+          {
+            self
+              with
+              rows := t1,
+              reports := t,
+              reports_head := r.next,
+              reports_tail := o1
+          })
 
 /-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<M, Clause0_Ip, Clause0_Link, Clause0_Packet, Clause0_Rows, Clause0_Entries, Clause0_Reports, Clause0_Sends, Clause0_Index, Clause0_Packets>}::take_up]:
     Source: 'engines/udp/src/lib.rs' -/
@@ -117,11 +114,61 @@ def Udp.take_up
   | none =>
     let (o, self1) ← Udp.take_result memoryMemoryInst self
     match o with
-    | none => Udp.take_delivery memoryMemoryInst self1
+    | none => Udp.take_report memoryMemoryInst self1
     | some _ => ok (o, self1)
   | some answer =>
-    let up ← Udp.answered memoryMemoryInst answer
-    ok (some up, { self with answer := none })
+    match answer with
+    | Answer.Bound outcome handle =>
+      ok (some (fictionet_interface_datagrams_with_ports.FromUdp.Bound outcome
+        handle), { self with answer := none })
+    | Answer.Closed «at» =>
+      ok (some (fictionet_interface_datagrams_with_ports.FromUdp.Closed
+        «at»), { self with answer := none })
+    | Answer.Sent source destination tos ttl source_from =>
+      match source_from with
+      | SourceFrom.Application =>
+        ok (some (fictionet_interface_datagrams_with_ports.FromUdp.Sent
+          (fictionet_interface_datagrams_with_ports.SendOutcome.Sent
+          {
+            source,
+            destination,
+            protocol := 17#u8,
+            tos,
+            hop_limit := ttl,
+            dont_fragment := false,
+            options := (),
+            payload := (),
+            receiver_limit := none,
+            initializing := false
+          } none)), { self with answer := none })
+      | SourceFrom.Udp =>
+        ok (some (fictionet_interface_datagrams_with_ports.FromUdp.Sent
+          (fictionet_interface_datagrams_with_ports.SendOutcome.Sent
+          {
+            source,
+            destination,
+            protocol := 17#u8,
+            tos,
+            hop_limit := ttl,
+            dont_fragment := false,
+            options := (),
+            payload := (),
+            receiver_limit := none,
+            initializing := false
+          } (some source))), { self with answer := none })
+    | Answer.Refused e =>
+      ok (some (fictionet_interface_datagrams_with_ports.FromUdp.Sent
+        (fictionet_interface_datagrams_with_ports.SendOutcome.Refused e)),
+        { self with answer := none })
+    | Answer.Reply reply =>
+      ok (some (fictionet_interface_datagrams_with_ports.FromUdp.Reply reply),
+        { self with answer := none })
+    | Answer.Received «at» =>
+      let (o, t, t1) ← deliver memoryMemoryInst self.rows self.entries «at»
+      ok (o, { self with rows := t, entries := t1, answer := none })
+    | Answer.NoneHeld «at» =>
+      ok (some (fictionet_interface_datagrams_with_ports.FromUdp.Received
+        «at» none), { self with answer := none })
 
 /-- [fictionet_engine_udp::layer::{impl fictionet_core::Source<fictionet_core::stack::Up<fictionet_interface_datagrams_with_ports::FromUdp<fictionet_core::pool::Id, Clause0_Packet, fictionet_interface_datagrams::IcmpMessage>>> for fictionet_engine_udp::Udp<M, Clause0_Ip, Clause0_Link, Clause0_Packet, Clause0_Rows, Clause0_Entries, Clause0_Reports, Clause0_Sends, Clause0_Index, Clause0_Packets>}::next]:
     Source: 'engines/udp/src/layer.rs'

@@ -37,16 +37,11 @@ network's route. Structurally malformed outer headers are always dropped.
 IPv6 jumbograms are outside this profile: payload length zero denotes exactly
 an empty payload. Trailing bytes outside either declared IP length are rejected.
 
-Conditions are a finite, ordered configuration of directed time windows.
-The first matching window wins; absent a window the link is open. Conditions
-see world time and port numbers, never packet bytes. Existing scheduled packets
-retain their due time. Only condition-held packets are reconsidered on `step`;
-release pins the original destination port and starts its additional delay at
-that step's time. A permanent hold has no unconditional delivery guarantee.
-The wake time is clamped to current time for overdue deliveries and also
-includes future matching condition boundaries for condition-held packets.
-A boundary may be hidden by an earlier matching window, so such a wake can be
-conservative. It never asks the driver to sleep past a potential release.
+Loss, extra delay and partitions are not part of the network. They are the
+world's own filters and machines, placed on the packets where they apply.
+A packet taken is due after the delay of both its links. The wake time is the
+earliest due time of a held packet, clamped to current time for overdue
+deliveries.
 
 Counters are 64-bit (owner decision, 2026-11-16: "refusal good"). `taken`
 never passes `Limit - 1`, and `delivered` and each drop count stay at or below
@@ -59,8 +54,8 @@ conversion may not reconstruct a replacement counter from the desired law.
 Acceptance order is also the ghost occurrence number used by the trace claims.
 
 World time is 64-bit as well, like the counters: a valid configuration's link
-delays, extra delays, window bounds and link holds are below `Limit`, and an
-implementation answers every step whose time is below `Limit` (`Call.Timely`).
+delays and link holds are below `Limit`, and an implementation answers every
+step whose time is below `Limit` (`Call.Timely`).
 Due times are sums of such values and may pass `Limit`; they stay exact.
 
 Gateways are a set (owner decision, 2026-11-16): a port listed twice is one
@@ -69,15 +64,17 @@ gateways are the same configuration (`Config.Same`).
 
 Creation may refuse (owner decision, 2026-11-16: "bound only what untrusted
 sources can grow, at the protocol's own refusals; configuration from trusted
-world code is unlimited (Vec built at setup is fine); our own side gets an
-API busy refusal"). A configuration is a list of any length and no machine
-holds every list, so no bound on its lengths is part of `Config.Valid`.
-Instead `create` either refuses or makes a machine that stands for the
-initial state (`initialization`). The refusal is meant for lack of room. What
-is required is the floor: a configuration every 32-bit machine can index is
-always created (`Config.Small`, `creation`). It is not a limit. Once a machine is
-created, every timely call answers: the room a running network needs was
-settled at creation.
+world code is unlimited; our own side gets an API busy refusal"). The caller
+provides all the memory a network uses, once, when it is made: a row for each
+link, route and route-tree node, and for each link a row for each packet it
+can hold. A configuration is a list of any length and no machine holds every
+list, so no bound on its lengths is part of `Config.Valid`. Instead `create`
+either refuses or makes a machine that stands for the initial state
+(`initialization`). The refusal is meant for lack of room. What is required is
+the floor: a configuration every 32-bit machine can index is always created
+(`Config.Small`, `creation`). It is not a limit. Once a machine is created,
+every timely call answers: the room a running network needs was settled at
+creation.
 
 A packet is a byte string a machine can index. Every byte string shorter than
 `2 ^ 32` bytes is a packet (`bytes_cover`); every packet with a destination
@@ -95,8 +92,7 @@ is at most 65,575 bytes, so nothing routable is left out.
 | Network design: immutable control plane; RFC 1122 section 3.3.1.2 boundary | Redirects and embedded headers never update network routes | `RoutesFixed` |
 | Network design: gateway | Prefix length zero is a default; longest prefix wins | `route` |
 | Network design: deterministic choices | Equal prefix lengths choose the first configured route | `prefer` |
-| Network design: link conditions | Directed loss, delay and holding are configured independently of bytes | `condition`, `fate`, `release` |
-| Network design: link delay | Due time includes both links and configured extra delay | `fate` |
+| Network design: link delay | Due time includes both links | `fate` |
 | Network design: finite buffering | Full destination links drop and count the whole occurrence | `occupancy`, `fate`, `Bounded` |
 | Network design: order and clock | Pull earliest due, acceptance order among equals; never early | `earlier`, `next` |
 | Network design: accounting | Every accepted occurrence has exactly one current disposition | `Accounted`, `UniqueDisposition` |
@@ -106,15 +102,14 @@ is at most 65,575 bytes, so nothing routable is left out.
 | 64-bit world clock, as for the counters | Configured times and holds, and call times, are below `Limit` | `Config.Valid`, `Call.Timely` |
 | Containment theorem | Delivery has an earlier acceptance and its fixed configured route | `Provenance`, `Contained` |
 | Containment theorem | No configured gateway route means no gateway delivery | `NoGatewayRoute`, `NoGatewayDelivery` |
-| Spec workstream: progress | All calls return; fair polling and release eventually dispose held input | `Fair`, `EventuallyDisposed`, `RequiredRefinement` |
+| Spec workstream: progress | All calls return; fair polling eventually disposes held input | `Fair`, `EventuallyDisposed`, `RequiredRefinement` |
 
 No Internet RFC supplies examples for this virtual transport. The executable
 examples below cover default and specific routes, malformed envelopes, opaque
 control contents, delayed delivery, capacity loss, and a rejected early run.
 
 Progress fairness concerns pending work: the driver reaches each held packet's
-due time, keeps polling configured ports, and reaches a time after which each
-waiting packet's condition no longer holds it. Once there is no pending work,
+due time and keeps polling configured ports. Once there is no pending work,
 the clock may stay fixed. Requiring an unbounded clock would make progress
 vacuous for the 64-bit implementation. This scheduling assumption does not
 assert that a packet is delivered or dropped; that remains the obligation.
@@ -210,60 +205,29 @@ structure Link where
   holds : Nat
   deriving DecidableEq, Repr
 
-inductive Condition where
-  | open (extraDelay : Time := 0)
-  | drop
-  | hold
-  deriving DecidableEq, Repr
-
-structure Window where
-  fromPort : Port
-  toPort : Port
-  start : Time
-  stop : Option Time
-  effect : Condition
-  deriving DecidableEq, Repr
-
-def Window.applies (w : Window) (now : Time) (fromPort toPort : Port) : Bool :=
-  w.fromPort == fromPort && w.toPort == toPort && decide (w.start ≤ now) &&
-    (w.stop.map (fun stop => decide (now < stop))).getD true
-
 structure Config where
   links : List Link
   routes : List Route
   gateways : List Port
-  windows : List Window := []
   deriving DecidableEq, Repr
 
 /-- Counters and world time are 64-bit (owner decision, 2026-11-16, for the
 counters): `taken` stays below this, and so do configured times and holds. -/
 def Limit : Nat := 2 ^ 64
 
-def Condition.Bounded : Condition → Prop
-  | .open extra => extra < Limit
-  | _ => True
-
 def Config.Valid (c : Config) : Prop :=
   (∀ l ∈ c.links, l.delay < Limit ∧ l.holds < Limit) ∧
   (∀ r ∈ c.routes, r.network.Valid ∧ r.port < c.links.length) ∧
-  (∀ p ∈ c.gateways, p < c.links.length) ∧
-  (∀ w ∈ c.windows, w.fromPort < c.links.length ∧ w.toPort < c.links.length ∧
-    w.start < Limit ∧ w.effect.Bounded ∧
-    match w.stop with | none => True | some stop => w.start < stop ∧ stop < Limit)
+  (∀ p ∈ c.gateways, p < c.links.length)
 
-/-- A configuration every 32-bit machine has room for. `create` may refuse a
+/-- A configuration every 32-bit machine can index. `create` may refuse a
 valid configuration for lack of room, never one this small. -/
 def Config.Small (c : Config) : Prop :=
-  c.links.length < 2 ^ 16 ∧ c.routes.length < 2 ^ 16 ∧ c.windows.length < 2 ^ 16 ∧
-    ∀ l ∈ c.links, l.holds < 2 ^ 32
+  c.links.length < 2 ^ 16 ∧ c.routes.length < 2 ^ 16 ∧ ∀ l ∈ c.links, l.holds < 2 ^ 32
 
 /-- Gateways are a set: their order and repetition carry no meaning. -/
 def Config.Same (a b : Config) : Prop :=
-  a.links = b.links ∧ a.routes = b.routes ∧ a.windows = b.windows ∧
-    ∀ p, p ∈ a.gateways ↔ p ∈ b.gateways
-
-def condition (c : Config) (now : Time) (fromPort toPort : Port) : Condition :=
-  ((c.windows.find? (fun w => w.applies now fromPort toPort)).map Window.effect).getD (.open 0)
+  a.links = b.links ∧ a.routes = b.routes ∧ ∀ p, p ∈ a.gateways ↔ p ∈ b.gateways
 
 structure Packet where
   ordinal : Nat
@@ -275,15 +239,13 @@ structure Packet where
 structure Held where
   packet : Packet
   target : Port
-  baseDue : Time
-  due : Option Time
+  due : Time
   deriving DecidableEq, Repr
 
 inductive DropReason where
   | malformed
   | unrouted
   | full
-  | condition
   deriving DecidableEq, Repr
 
 structure DropNote where
@@ -295,16 +257,14 @@ structure Counts where
   malformed : Nat := 0
   unrouted : Nat := 0
   full : Nat := 0
-  condition : Nat := 0
   deriving DecidableEq, Repr
 
-def Counts.total (c : Counts) : Nat := c.malformed + c.unrouted + c.full + c.condition
+def Counts.total (c : Counts) : Nat := c.malformed + c.unrouted + c.full
 
 def Counts.add (c : Counts) : DropReason → Counts
   | .malformed => { c with malformed := c.malformed + 1 }
   | .unrouted => { c with unrouted := c.unrouted + 1 }
   | .full => { c with full := c.full + 1 }
-  | .condition => { c with condition := c.condition + 1 }
 
 structure State where
   config : Config
@@ -343,14 +303,8 @@ def fate (s : State) (p : Packet) : Fate :=
     | some target =>
       match s.config.links[p.source]?, s.config.links[target]? with
       | some fromLink, some toLink =>
-        let base := p.accepted + fromLink.delay + toLink.delay
-        match condition s.config s.now p.source target with
-        | .drop => .drop .condition
-        | effect =>
-          if toLink.holds ≤ occupancy s target then .drop .full else
-          .keep ⟨p, target, base, match effect with
-            | .open extra => some (base + extra)
-            | _ => none⟩
+        if toLink.holds ≤ occupancy s target then .drop .full else
+        .keep ⟨p, target, p.accepted + fromLink.delay + toLink.delay⟩
       | _, _ => .drop .unrouted
 
 def arrive (s : State) (source : Port) (bytes : Bytes) : State × Option DropNote :=
@@ -360,25 +314,8 @@ def arrive (s : State) (source : Port) (bytes : Bytes) : State × Option DropNot
       ({ s with taken := s.taken + 1, drops := s.drops.add reason }, some ⟨packet, reason⟩)
   | .keep h => ({ s with taken := s.taken + 1, held := s.held ++ [h] }, none)
 
-/-- A released packet keeps its original route and both original link delays.
-Previously scheduled packets ignore later condition changes. -/
-def release (c : Config) (now : Time) (h : Held) : Fate :=
-  match h.due with
-  | some _ => .keep h
-  | none =>
-      match condition c now h.packet.source h.target with
-      | .drop => .drop .condition
-      | .hold => .keep h
-      | .open extra => .keep { h with due := some (max h.baseDue now + extra) }
-
-def advance (s : State) (now : Time) : State × List DropNote :=
-  let now := max s.now now
-  s.held.foldl (fun (acc : State × List DropNote) h =>
-    match release s.config now h with
-    | .keep h => ({ acc.1 with held := acc.1.held ++ [h] }, acc.2)
-    | .drop reason =>
-        ({ acc.1 with drops := acc.1.drops.add reason }, acc.2 ++ [⟨h.packet, reason⟩]))
-    ({ s with now := now, held := [] }, [])
+/-- The clock moves to `now`, never back. -/
+def advance (s : State) (now : Time) : State := { s with now := max s.now now }
 
 def sooner (a b : Option Time) : Option Time :=
   match a, b with
@@ -387,13 +324,7 @@ def sooner (a b : Option Time) : Option Time :=
   | some a, some b => some (min a b)
 
 def wake (s : State) : Option Time :=
-  s.held.foldl (fun best h => sooner best (match h.due with
-    | some due => some (max s.now due)
-    | none =>
-        (s.config.windows.filter (fun w => w.fromPort == h.packet.source && w.toPort == h.target)).foldl
-          (fun best w => ([w.start] ++ w.stop.toList).foldl
-            (fun best boundary => if s.now < boundary then sooner best (some boundary) else best) best)
-          none)) none
+  s.held.foldl (fun best h => sooner best (some (max s.now h.due))) none
 
 /-- `refused` holds, in order, the packets the step did not take: all of them
 at an invalid port, and every packet after `taken` reached `Limit - 1`. -/
@@ -418,16 +349,15 @@ def take (s : State) (source : Port) (packets : List Bytes) (drops : List DropNo
 def step (s : State) (now : Time) (source : Port) (packets : List Bytes) : State × StepOutput :=
   let moved := advance s now
   if source < s.config.links.length then
-    let result := take moved.1 source packets moved.2
+    let result := take moved source packets []
     (result.1, ⟨true, result.2.1, result.2.2, wake result.1⟩)
-  else (moved.1, ⟨false, moved.2, packets, wake moved.1⟩)
+  else (moved, ⟨false, [], packets, wake moved⟩)
 
 def ready (s : State) (port : Port) (h : Held) : Bool :=
-  h.target == port && (h.due.map (fun due => decide (due ≤ s.now))).getD false
+  h.target == port && decide (h.due ≤ s.now)
 
 def earlier (a b : Held) : Bool :=
-  decide (a.due.getD 0 < b.due.getD 0 ∨
-    (a.due = b.due ∧ a.packet.ordinal < b.packet.ordinal))
+  decide (a.due < b.due ∨ (a.due = b.due ∧ a.packet.ordinal < b.packet.ordinal))
 
 def chosen (s : State) (port : Port) : Option Held :=
   (s.held.filter (ready s port)).foldl (fun best h =>
@@ -538,17 +468,12 @@ def UniqueDisposition (history : List Entry) (last : State) : Prop :=
         | .stepped output => output.drops.filter (fun d => d.packet == p)
         | _ => [])).length = 1
 
-/-- Poll every configured port, reach each held packet's due time, and reach
-a time after which each waiting packet's condition no longer holds it.
-An idle network need not advance a finite world clock without bound. -/
+/-- Poll every configured port and reach each held packet's due time. An idle
+network need not advance a finite world clock without bound. -/
 def Fair (states : Nat → State) (actions : Nat → Action) : Prop :=
-  (∀ i h, h ∈ (states i).held → ∀ due, h.due = some due →
-    ∃ j, i ≤ j ∧ due ≤ (states j).now) ∧
+  (∀ i h, h ∈ (states i).held → ∃ j, i ≤ j ∧ h.due ≤ (states j).now) ∧
   (∀ port start, port < (states 0).config.links.length →
-    ∃ i, start ≤ i ∧ actions i = .next port) ∧
-  (∀ i h, h ∈ (states i).held → h.due = none →
-    ∃ bound j, i ≤ j ∧ bound ≤ (states j).now ∧
-      ∀ now, bound ≤ now → condition (states 0).config now h.packet.source h.target ≠ .hold)
+    ∃ i, start ≤ i ∧ actions i = .next port)
 
 def EventuallyDisposed (states : Nat → State) : Prop :=
   ∀ i h, h ∈ (states i).held → ∃ j, i ≤ j ∧
@@ -610,14 +535,7 @@ example : destination sourceRoutePacket = destination sample := by decide
 example : destination extensionPacket = some (.v6 2) := by decide
 example : destination (extensionPacket.take 39) = none := by decide
 
-def heldConfig : Config :=
-  { exampleConfig with windows := [⟨0, 1, 0, some 20, .hold⟩] }
-
-def conditionHeldState : State := (step (initial heldConfig) 0 0 [sample]).1
-
-theorem finite_hold_wakes : wake conditionHeldState = some 20 := by decide
-theorem finite_hold_releases :
-    (next (step conditionHeldState 20 0 []).1 1).2 = some ⟨1, ⟨0, 0, 0, sample⟩⟩ := by decide
+theorem due_wake : wake acceptedState = some 12 := by decide
 theorem overdue_wake : (step dueState 30 0 []).2.wake = some 30 := by decide
 
 def positiveHistory : List Entry :=
@@ -662,8 +580,7 @@ theorem rejected_run :
 #print axioms ipv6_opaque
 #print axioms positive_run
 #print axioms rejected_run
-#print axioms finite_hold_wakes
-#print axioms finite_hold_releases
+#print axioms due_wake
 #print axioms wrong_port_rejected
 #print axioms duplicate_pull_rejected
 #print axioms full_counter_refuses
@@ -688,7 +605,7 @@ Its existence is an obligation, not an assumed property of the implementation.
 structure VisibleState where
   config : Config
   now : Time
-  held : List (Bytes × Port × Option Time)
+  held : List (Bytes × Port × Time)
   taken : Nat
   delivered : Nat
   drops : Counts

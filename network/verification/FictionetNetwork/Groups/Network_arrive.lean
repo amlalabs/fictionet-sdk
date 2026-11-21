@@ -3,19 +3,14 @@ module
 public import Aeneas
 public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.Time
-public import FictionetNetwork.Groups.heap_place
-public import FictionetNetwork.Groups.U128_Insts_Fictionet_networkHeapBefore_before
 public import FictionetNetwork.Groups.heap_Ranked
+public import FictionetNetwork.Groups.Due
 public import FictionetNetwork.Groups.Reason
 public import FictionetNetwork.Groups.Counts
-public import FictionetNetwork.Groups.Waiting
-public import FictionetNetwork.Groups.Lane
-public import FictionetNetwork.Groups.Hold
-public import FictionetNetwork.Groups.Head
 public import FictionetNetwork.Groups.Fate
-public import FictionetNetwork.Groups.lookup_Node
+public import FictionetNetwork.Groups.lookup_Routing
 public import FictionetNetwork.Groups.Network_schedule
-public import FictionetNetwork.Groups.Network_room
+public import FictionetNetwork.Groups.lookup_width
 public import FictionetNetwork.Groups.Network_wake
 public import FictionetNetwork.Groups.setup_Config_attached
 @[expose] public section
@@ -35,181 +30,182 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_network
-/-- [fictionet_network::{fictionet_network::Network<P>}::arrive]:
+/-- [fictionet_network::{fictionet_network::Network<M, Clause0_Packet, Clause0_Links, Clause0_Gateways, Clause0_Routes, Clause0_Nodes, Clause0_Rows, Clause0_Lanes, Clause0_Order, Clause0_Places, Clause0_Times>}::arrive]:
     Source: 'network/src/lib.rs' -/
 def Network.arrive
-  {P : Type _} {F : Type _} (coreconvertAsRefPSliceU8Inst : core.convert.AsRef
-  P (Slice Std.U8)) (coreopsfunctionFnMutFTupleDroppedTupleInst :
-  core.ops.function.FnMut F (Dropped P) Unit) (self : Network P) (packet : P)
-  (notes : F) :
-  Result ((Network P) × F)
+  {M : Type _} {F : Type _} {Clause0_Packet : Type _} {Clause0_Links : Type _}
+  {Clause0_Gateways : Type _} {Clause0_Routes : Type _} {Clause0_Nodes :
+  Type _} {Clause0_Rows : Type _} {Clause0_Lanes : Type _} {Clause0_Order :
+  Type _} {Clause0_Places : Type _} {Clause0_Times : Type _} (MemoryInst :
+  Memory M Clause0_Packet Clause0_Links Clause0_Gateways Clause0_Routes
+  Clause0_Nodes Clause0_Rows Clause0_Lanes Clause0_Order Clause0_Places
+  Clause0_Times) (coreopsfunctionFnMutFTupleDroppedTupleInst :
+  core.ops.function.FnMut F (Dropped Clause0_Packet) Unit)
+  (self : Network M Clause0_Packet Clause0_Links Clause0_Gateways
+  Clause0_Routes Clause0_Nodes Clause0_Rows Clause0_Lanes Clause0_Order
+  Clause0_Places Clause0_Times) (packet : Clause0_Packet) (notes : F) :
+  Result ((Network M Clause0_Packet Clause0_Links Clause0_Gateways
+    Clause0_Routes Clause0_Nodes Clause0_Rows Clause0_Lanes Clause0_Order
+    Clause0_Places Clause0_Times) × F)
   := do
-  let s ← coreconvertAsRefPSliceU8Inst.as_ref packet
-  let fate ← Network.fate self self.at s
+  let s ← MemoryInst.coreconvertAsRefSelf_PacketSliceU8Inst.as_ref packet
+  let fate ← Network.fate MemoryInst self self.at s
   let i ← self.taken + 1#u64
   match fate with
   | Fate.Drop reason =>
     let c ← Counts.count self.drops reason
     let (_, notes1) ←
       coreopsfunctionFnMutFTupleDroppedTupleInst.call_mut notes
-        ({ packet, reason } : Dropped P)
+        ({ packet, reason } : Dropped Clause0_Packet)
     ok ({ self with taken := i, drops := c }, notes1)
   | Fate.Due target due =>
-    let (l, index_mut_back) ←
-      alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice (Lane P))
-        self.lanes target
-    let i1 ← l.held + 1#u64
-    let i2 ← self.held + 1#u64
-    let v := index_mut_back { l with held := i1 }
+    let i1 ← self.held + 1#u64
     let self1 ←
-      Network.schedule { self with lanes := v, held := i2, taken := i } target
+      Network.schedule MemoryInst { self with held := i1, taken := i } target
         { packet, source := self.at, ordinal := self.taken, deadline := due }
     ok (self1, notes)
-  | Fate.Held target base pair «until» =>
-    let (l, index_mut_back) ←
-      alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice (Lane P))
-        self.lanes target
-    let i1 ← l.held + 1#u64
-    let i2 ← self.held + 1#u64
-    let (hold, index_mut_back1) ←
-      alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice (Hold P))
-        self.holds pair
-    let v ←
-      heap.place hold.rows hold.len
-        ({ packet, source := self.at, ordinal := self.taken, base } : Waiting
-        P)
-    let i3 ← hold.len + 1#usize
-    if i3 = 1#usize
-    then
-      match «until» with
-      | none =>
-        let v1 := index_mut_back { l with held := i1 }
-        let v2 := index_mut_back1 { hold with rows := v, len := i3 }
-        ok ({ self with lanes := v1, holds := v2, held := i2, taken := i },
-          notes)
-      | some until1 =>
-        let i4 ← lift (core.convert.num.FromU128U64.from until1)
-        let r ←
-          heap.Ranked.set core.marker.CopyU128
-            U128.Insts.Fictionet_networkHeapBefore self.edges pair i4
-        let v1 := index_mut_back { l with held := i1 }
-        let v2 := index_mut_back1 { hold with rows := v, len := i3 }
-        ok
-          ({
-             self
-               with
-               lanes := v1, holds := v2, edges := r, held := i2, taken := i
-           }, notes)
-    else
-      let v1 := index_mut_back { l with held := i1 }
-      let v2 := index_mut_back1 { hold with rows := v, len := i3 }
-      ok ({ self with lanes := v1, holds := v2, held := i2, taken := i },
-        notes)
 
-/-- [fictionet_network::{fictionet_network::Network<P>}::take]: loop body 0:
+/-- [fictionet_network::{fictionet_network::Network<M, Clause0_Packet, Clause0_Links, Clause0_Gateways, Clause0_Routes, Clause0_Nodes, Clause0_Rows, Clause0_Lanes, Clause0_Order, Clause0_Places, Clause0_Times>}::take]: loop body 0:
     Source: 'network/src/lib.rs' -/
 @[rust_loop_body]
 def Network.take_loop.body
-  {P : Type _} {I : Type _} {F : Type _} (coreconvertAsRefPSliceU8Inst :
-  core.convert.AsRef P (Slice Std.U8)) (fictionet_coreSourceInst :
-  fictionet_core.Source I P) (coreopsfunctionFnMutFTupleDroppedTupleInst :
-  core.ops.function.FnMut F (Dropped P) Unit) (self : Network P) (inputs : I)
-  (notes : F) :
-  Result (ControlFlow ((Network P) × I × F) (setup.Config × (alloc.vec.Vec
-    (Lane P)) × (heap.Ranked Std.U128) × (alloc.vec.Vec (Hold P)) ×
-    (heap.Ranked Std.U128) × (alloc.vec.Vec (Option Head)) × Std.Usize ×
-    Std.Usize × fictionet_core.Time × Std.U64 × Std.U64 × Std.U64 × Counts
-    × I × F))
+  {M : Type _} {I : Type _} {F : Type _} {Clause0_Packet : Type _}
+  {Clause0_Links : Type _} {Clause0_Gateways : Type _} {Clause0_Routes :
+  Type _} {Clause0_Nodes : Type _} {Clause0_Rows : Type _} {Clause0_Lanes :
+  Type _} {Clause0_Order : Type _} {Clause0_Places : Type _} {Clause0_Times :
+  Type _} (MemoryInst : Memory M Clause0_Packet Clause0_Links Clause0_Gateways
+  Clause0_Routes Clause0_Nodes Clause0_Rows Clause0_Lanes Clause0_Order
+  Clause0_Places Clause0_Times) (fictionet_coreSourceInst :
+  fictionet_core.Source I Clause0_Packet)
+  (coreopsfunctionFnMutFTupleDroppedTupleInst : core.ops.function.FnMut F
+  (Dropped Clause0_Packet) Unit)
+  (self : Network M Clause0_Packet Clause0_Links Clause0_Gateways
+  Clause0_Routes Clause0_Nodes Clause0_Rows Clause0_Lanes Clause0_Order
+  Clause0_Places Clause0_Times) (inputs : I) (notes : F) :
+  Result (ControlFlow ((Network M Clause0_Packet Clause0_Links Clause0_Gateways
+    Clause0_Routes Clause0_Nodes Clause0_Rows Clause0_Lanes Clause0_Order
+    Clause0_Places Clause0_Times) × I × F) ((setup.Config M Clause0_Packet
+    Clause0_Links Clause0_Gateways Clause0_Routes Clause0_Nodes Clause0_Rows
+    Clause0_Lanes Clause0_Order Clause0_Places Clause0_Times) × Clause0_Lanes
+    × (heap.Ranked Clause0_Order Clause0_Places Clause0_Times) × Std.Usize ×
+    fictionet_core.Time × Std.U64 × Std.U64 × Std.U64 × Counts × I × F))
   := do
   if self.taken < core.num.U64.MAX
   then
     let (o, inputs1) ← fictionet_coreSourceInst.next inputs
     match o with
     | none =>
-      ok (done (self.config, self.lanes, self.firsts, self.holds, self.edges,
-        self.drops_due, self.dropping, self.at, self.now, self.held,
-        self.taken, self.delivered, self.drops, inputs1, notes))
+      ok (done (self.config, self.lanes, self.firsts, self.at, self.now,
+        self.held, self.taken, self.delivered, self.drops, inputs1, notes))
     | some packet =>
       let (self1, notes1) ←
-        Network.arrive coreconvertAsRefPSliceU8Inst
-          coreopsfunctionFnMutFTupleDroppedTupleInst self packet notes
+        Network.arrive MemoryInst coreopsfunctionFnMutFTupleDroppedTupleInst
+          self packet notes
       ok (cont (self1, inputs1, notes1))
   else
-    ok (done (self.config, self.lanes, self.firsts, self.holds, self.edges,
-      self.drops_due, self.dropping, self.at, self.now, self.held, self.taken,
-      self.delivered, self.drops, inputs, notes))
+    ok (done (self.config, self.lanes, self.firsts, self.at, self.now,
+      self.held, self.taken, self.delivered, self.drops, inputs, notes))
 
-/-- [fictionet_network::{fictionet_network::Network<P>}::take]: loop 0:
+/-- [fictionet_network::{fictionet_network::Network<M, Clause0_Packet, Clause0_Links, Clause0_Gateways, Clause0_Routes, Clause0_Nodes, Clause0_Rows, Clause0_Lanes, Clause0_Order, Clause0_Places, Clause0_Times>}::take]: loop 0:
     Source: 'network/src/lib.rs' -/
 @[rust_loop]
 def Network.take_loop
-  {P : Type _} {I : Type _} {F : Type _} (coreconvertAsRefPSliceU8Inst :
-  core.convert.AsRef P (Slice Std.U8)) (fictionet_coreSourceInst :
-  fictionet_core.Source I P) (coreopsfunctionFnMutFTupleDroppedTupleInst :
-  core.ops.function.FnMut F (Dropped P) Unit) (self : Network P) (inputs : I)
-  (notes : F) :
-  Result (setup.Config × (alloc.vec.Vec (Lane P)) × (heap.Ranked Std.U128) ×
-    (alloc.vec.Vec (Hold P)) × (heap.Ranked Std.U128) × (alloc.vec.Vec
-    (Option Head)) × Std.Usize × Std.Usize × fictionet_core.Time × Std.U64
-    × Std.U64 × Std.U64 × Counts × I × F)
+  {M : Type _} {I : Type _} {F : Type _} {Clause0_Packet : Type _}
+  {Clause0_Links : Type _} {Clause0_Gateways : Type _} {Clause0_Routes :
+  Type _} {Clause0_Nodes : Type _} {Clause0_Rows : Type _} {Clause0_Lanes :
+  Type _} {Clause0_Order : Type _} {Clause0_Places : Type _} {Clause0_Times :
+  Type _} (MemoryInst : Memory M Clause0_Packet Clause0_Links Clause0_Gateways
+  Clause0_Routes Clause0_Nodes Clause0_Rows Clause0_Lanes Clause0_Order
+  Clause0_Places Clause0_Times) (fictionet_coreSourceInst :
+  fictionet_core.Source I Clause0_Packet)
+  (coreopsfunctionFnMutFTupleDroppedTupleInst : core.ops.function.FnMut F
+  (Dropped Clause0_Packet) Unit)
+  (self : Network M Clause0_Packet Clause0_Links Clause0_Gateways
+  Clause0_Routes Clause0_Nodes Clause0_Rows Clause0_Lanes Clause0_Order
+  Clause0_Places Clause0_Times) (inputs : I) (notes : F) :
+  Result ((setup.Config M Clause0_Packet Clause0_Links Clause0_Gateways
+    Clause0_Routes Clause0_Nodes Clause0_Rows Clause0_Lanes Clause0_Order
+    Clause0_Places Clause0_Times) × Clause0_Lanes × (heap.Ranked
+    Clause0_Order Clause0_Places Clause0_Times) × Std.Usize ×
+    fictionet_core.Time × Std.U64 × Std.U64 × Std.U64 × Counts × I × F)
   := do
   loop
-    (fun (self1, inputs1, notes1) => Network.take_loop.body
-      coreconvertAsRefPSliceU8Inst fictionet_coreSourceInst
-      coreopsfunctionFnMutFTupleDroppedTupleInst self1 inputs1 notes1)
+    (fun (self1, inputs1, notes1) => Network.take_loop.body MemoryInst
+      fictionet_coreSourceInst coreopsfunctionFnMutFTupleDroppedTupleInst self1
+      inputs1 notes1)
     (self, inputs, notes)
 
-/-- [fictionet_network::{fictionet_network::Network<P>}::take]:
+/-- [fictionet_network::{fictionet_network::Network<M, Clause0_Packet, Clause0_Links, Clause0_Gateways, Clause0_Routes, Clause0_Nodes, Clause0_Rows, Clause0_Lanes, Clause0_Order, Clause0_Places, Clause0_Times>}::take]:
     Source: 'network/src/lib.rs' -/
 def Network.take
-  {P : Type _} {I : Type _} {F : Type _} (coreconvertAsRefPSliceU8Inst :
-  core.convert.AsRef P (Slice Std.U8)) (fictionet_coreSourceInst :
-  fictionet_core.Source I P) (coreopsfunctionFnMutFTupleDroppedTupleInst :
-  core.ops.function.FnMut F (Dropped P) Unit) (self : Network P) (inputs : I)
-  (notes : F) :
-  Result ((Network P) × I × F)
+  {M : Type _} {I : Type _} {F : Type _} {Clause0_Packet : Type _}
+  {Clause0_Links : Type _} {Clause0_Gateways : Type _} {Clause0_Routes :
+  Type _} {Clause0_Nodes : Type _} {Clause0_Rows : Type _} {Clause0_Lanes :
+  Type _} {Clause0_Order : Type _} {Clause0_Places : Type _} {Clause0_Times :
+  Type _} (MemoryInst : Memory M Clause0_Packet Clause0_Links Clause0_Gateways
+  Clause0_Routes Clause0_Nodes Clause0_Rows Clause0_Lanes Clause0_Order
+  Clause0_Places Clause0_Times) (fictionet_coreSourceInst :
+  fictionet_core.Source I Clause0_Packet)
+  (coreopsfunctionFnMutFTupleDroppedTupleInst : core.ops.function.FnMut F
+  (Dropped Clause0_Packet) Unit)
+  (self : Network M Clause0_Packet Clause0_Links Clause0_Gateways
+  Clause0_Routes Clause0_Nodes Clause0_Rows Clause0_Lanes Clause0_Order
+  Clause0_Places Clause0_Times) (inputs : I) (notes : F) :
+  Result ((Network M Clause0_Packet Clause0_Links Clause0_Gateways
+    Clause0_Routes Clause0_Nodes Clause0_Rows Clause0_Lanes Clause0_Order
+    Clause0_Places Clause0_Times) × I × F)
   := do
-  let (c, v, r, v1, r1, v2, i, i1, t, i2, i3, i4, c1, inputs1, notes1) ←
-    Network.take_loop coreconvertAsRefPSliceU8Inst fictionet_coreSourceInst
+  let (c, t, r, i, t1, i1, i2, i3, c1, inputs1, notes1) ←
+    Network.take_loop MemoryInst fictionet_coreSourceInst
       coreopsfunctionFnMutFTupleDroppedTupleInst self inputs notes
   ok
     ({
        config := c,
-       lanes := v,
+       lanes := t,
        firsts := r,
-       holds := v1,
-       edges := r1,
-       drops_due := v2,
-       dropping := i,
-       «at» := i1,
-       now := t,
-       held := i2,
-       taken := i3,
-       delivered := i4,
+       «at» := i,
+       now := t1,
+       held := i1,
+       taken := i2,
+       delivered := i3,
        drops := c1
      }, inputs1, notes1)
 
-/-- [fictionet_network::{fictionet_network::Network<P>}::step]:
+/-- [fictionet_network::{fictionet_network::Network<M, Clause0_Packet, Clause0_Links, Clause0_Gateways, Clause0_Routes, Clause0_Nodes, Clause0_Rows, Clause0_Lanes, Clause0_Order, Clause0_Places, Clause0_Times>}::step]:
     Source: 'network/src/lib.rs'
     Visibility: public -/
 def Network.step
-  {P : Type _} {I : Type _} {F : Type _} (coreconvertAsRefPSliceU8Inst :
-  core.convert.AsRef P (Slice Std.U8)) (fictionet_coreSourceInst :
-  fictionet_core.Source I P) (coreopsfunctionFnMutFTupleDroppedTupleInst :
-  core.ops.function.FnMut F (Dropped P) Unit) (self : Network P)
-  (now : fictionet_core.Time) (inputs : I) (notes : F) :
-  Result ((Bool × (Option Std.U128)) × (Network P) × I × F)
+  {M : Type _} {I : Type _} {F : Type _} {Clause0_Packet : Type _}
+  {Clause0_Links : Type _} {Clause0_Gateways : Type _} {Clause0_Routes :
+  Type _} {Clause0_Nodes : Type _} {Clause0_Rows : Type _} {Clause0_Lanes :
+  Type _} {Clause0_Order : Type _} {Clause0_Places : Type _} {Clause0_Times :
+  Type _} (MemoryInst : Memory M Clause0_Packet Clause0_Links Clause0_Gateways
+  Clause0_Routes Clause0_Nodes Clause0_Rows Clause0_Lanes Clause0_Order
+  Clause0_Places Clause0_Times) (fictionet_coreSourceInst :
+  fictionet_core.Source I Clause0_Packet)
+  (coreopsfunctionFnMutFTupleDroppedTupleInst : core.ops.function.FnMut F
+  (Dropped Clause0_Packet) Unit)
+  (self : Network M Clause0_Packet Clause0_Links Clause0_Gateways
+  Clause0_Routes Clause0_Nodes Clause0_Rows Clause0_Lanes Clause0_Order
+  Clause0_Places Clause0_Times) (now : fictionet_core.Time) (inputs : I)
+  (notes : F) :
+  Result ((Bool × (Option Std.U128)) × (Network M Clause0_Packet
+    Clause0_Links Clause0_Gateways Clause0_Routes Clause0_Nodes Clause0_Rows
+    Clause0_Lanes Clause0_Order Clause0_Places Clause0_Times) × I × F)
   := do
-  let (self1, notes1) ←
-    Network.advance coreopsfunctionFnMutFTupleDroppedTupleInst self now notes
-  let attached ← setup.Config.attached self1.config self1.at
-  let (self2, inputs1, notes2) ←
+  let i := self.now
+  let i1 ← if i < now
+             then ok now
+             else ok i
+  let attached ← setup.Config.attached MemoryInst self.config self.at
+  let (self1, inputs1, notes1) ←
     if attached
     then
-      Network.take coreconvertAsRefPSliceU8Inst fictionet_coreSourceInst
-        coreopsfunctionFnMutFTupleDroppedTupleInst self1 inputs notes1
-    else ok (self1, inputs, notes1)
-  let o ← Network.wake self2
-  ok ((attached, o), self2, inputs1, notes2)
+      Network.take MemoryInst fictionet_coreSourceInst
+        coreopsfunctionFnMutFTupleDroppedTupleInst { self with now := i1 }
+        inputs notes
+    else ok ({ self with now := i1 }, inputs, notes)
+  let o ← Network.wake MemoryInst self1
+  ok ((attached, o), self1, inputs1, notes1)
 
 end fictionet_network

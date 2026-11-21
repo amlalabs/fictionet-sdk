@@ -6,10 +6,9 @@ public import FictionetCore.Groups.pool_FreeList
 public import FictionetCore.Groups.pool_Id
 public import FictionetCore.Groups.pool_Packet
 public import FictionetCore.Groups.pool_State
-public import FictionetInterfaceDatagrams.Groups.IcmpMessage
-public import FictionetInterfaceDatagrams.Groups.TransportError
 public import FictionetEngineUdp.Groups.core_marker_PhantomData
-public import FictionetEngineUdp.Groups.kept_Owed
+public import FictionetEngineUdp.Groups.kept_Facts
+public import FictionetEngineUdp.Groups.kept_Report
 public import FictionetEngineUdp.Groups.kept_Waiting
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -37,11 +36,11 @@ def memory.Fixed (I : Type _) (L : Type _) (B : Type _) (K : Type _) (ROWS :
   (BUCKETS : Std.Usize) :=
   core.marker.PhantomData (I × L × B × K)
 
-/-- Trait implementation: [fictionet_engine_udp::memory::{impl fictionet_engine_udp::memory::Memory<I, L, B, fictionet_core::pool::FreeList<fictionet_engine_udp::kept::Row<B>, [fictionet_core::pool::Slot<fictionet_engine_udp::kept::Row<B>>; ROWS]>, fictionet_core::pool::FreeList<fictionet_engine_udp::kept::Entry<B>, [fictionet_core::pool::Slot<fictionet_engine_udp::kept::Entry<B>>; ENTRIES]>, fictionet_core::pool::FreeList<fictionet_interface_datagrams::TransportError<B, fictionet_interface_datagrams::IcmpMessage>, [fictionet_core::pool::Slot<fictionet_interface_datagrams::TransportError<B, fictionet_interface_datagrams::IcmpMessage>>; REPORTS]>, [fictionet_engine_udp::kept::Waiting; SENDS], [core::option::Option<fictionet_core::pool::Id>; BUCKETS], K> for fictionet_engine_udp::memory::Fixed<I, L, B, K, ROWS, ENTRIES, REPORTS, SENDS, BUCKETS>}]
+/-- Trait implementation: [fictionet_engine_udp::memory::{impl fictionet_engine_udp::memory::Memory<I, L, B, fictionet_core::pool::FreeList<fictionet_engine_udp::kept::Row<B>, [fictionet_core::pool::Slot<fictionet_engine_udp::kept::Row<B>>; ROWS]>, fictionet_core::pool::FreeList<fictionet_engine_udp::kept::Entry<B>, [fictionet_core::pool::Slot<fictionet_engine_udp::kept::Entry<B>>; ENTRIES]>, fictionet_core::pool::FreeList<fictionet_engine_udp::kept::Report<B>, [fictionet_core::pool::Slot<fictionet_engine_udp::kept::Report<B>>; REPORTS]>, [fictionet_engine_udp::kept::Waiting; SENDS], [core::option::Option<fictionet_core::pool::Id>; BUCKETS], K> for fictionet_engine_udp::memory::Fixed<I, L, B, K, ROWS, ENTRIES, REPORTS, SENDS, BUCKETS>}]
     Source: 'engines/udp/src/memory.rs' -/
 @[reducible]
 def
-  memory.Fixed.Insts.Fictionet_engine_udpMemoryMemoryILBFreeListRowArraySlotRowROWSFreeListEntryArraySlotEntryENTRIESFreeListTransportErrorBIcmpMessageArraySlotTransportErrorBIcmpMessageREPORTSArrayWaitingSENDSArrayOptionIdBUCKETSK
+  memory.Fixed.Insts.Fictionet_engine_udpMemoryMemoryILBFreeListRowArraySlotRowROWSFreeListEntryArraySlotEntryENTRIESFreeListReportArraySlotReportREPORTSArrayWaitingSENDSArrayOptionIdBUCKETSK
   {I : Type _} (L : Type _) {B : Type _} {K : Type _} (ROWS : Std.Usize)
   (ENTRIES : Std.Usize) (REPORTS : Std.Usize) (SENDS : Std.Usize) (BUCKETS :
   Std.Usize) (fictionet_coreendpointsIpInst1 : fictionet_core.endpoints.Ip I)
@@ -51,10 +50,8 @@ def
   (fictionet_core.pool.FreeList (kept.Row B) (Array (fictionet_core.pool.Slot
   (kept.Row B)) ROWS)) (fictionet_core.pool.FreeList (kept.Entry B) (Array
   (fictionet_core.pool.Slot (kept.Entry B)) ENTRIES))
-  (fictionet_core.pool.FreeList (fictionet_interface_datagrams.TransportError B
-  fictionet_interface_datagrams.IcmpMessage) (Array (fictionet_core.pool.Slot
-  (fictionet_interface_datagrams.TransportError B
-  fictionet_interface_datagrams.IcmpMessage)) REPORTS)) (Array kept.Waiting
+  (fictionet_core.pool.FreeList (kept.Report B) (Array
+  (fictionet_core.pool.Slot (kept.Report B)) REPORTS)) (Array kept.Waiting
   SENDS) (Array (Option fictionet_core.pool.Id) BUCKETS) K := {
   fictionet_coreendpointsIpInst := fictionet_coreendpointsIpInst1
   fictionet_corepoolPacketInst := fictionet_corepoolPacketInst1
@@ -68,14 +65,11 @@ def
     (Array.Insts.CoreConvertAsRefSlice (fictionet_core.pool.Slot (kept.Entry
     B)) ENTRIES) (Array.Insts.CoreConvertAsMutSlice (fictionet_core.pool.Slot
     (kept.Entry B)) ENTRIES)
-  fictionet_corepoolPoolSelf_ReportsTransportErrorSelf_PacketIcmpMessageIdInst
-    := fictionet_core.pool.FreeList.Insts.Fictionet_corePoolPoolTId
-    (Array.Insts.CoreConvertAsRefSlice (fictionet_core.pool.Slot
-    (fictionet_interface_datagrams.TransportError B
-    fictionet_interface_datagrams.IcmpMessage)) REPORTS)
-    (Array.Insts.CoreConvertAsMutSlice (fictionet_core.pool.Slot
-    (fictionet_interface_datagrams.TransportError B
-    fictionet_interface_datagrams.IcmpMessage)) REPORTS)
+  fictionet_corepoolPoolSelf_ReportsReportIdInst :=
+    fictionet_core.pool.FreeList.Insts.Fictionet_corePoolPoolTId
+    (Array.Insts.CoreConvertAsRefSlice (fictionet_core.pool.Slot (kept.Report
+    B)) REPORTS) (Array.Insts.CoreConvertAsMutSlice (fictionet_core.pool.Slot
+    (kept.Report B)) REPORTS)
   coreconvertAsRefSelf_SendsSliceWaitingInst :=
     Array.Insts.CoreConvertAsRefSlice kept.Waiting SENDS
   coreconvertAsMutSelf_SendsSliceWaitingInst :=

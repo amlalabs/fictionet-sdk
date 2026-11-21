@@ -6,15 +6,15 @@ public import NetModel
 
 /-! # The network's small functions
 
-One theorem per translated function, for every input: `later`, `sooner`,
-`Counts::count`, the two heap orders (`Due::before`, `Head::before`) and
+One theorem per translated function, for every input: `later`,
+`Counts::count`, the heap order `Due::before`, `first_due` and
 `Network::schedule`. `schedule` is stated on the machine alone: it adds one
 row to one link's heap, sets that link's key in `firsts` to the heap's first
 due time, and touches nothing else.
 -/
 
 open Aeneas Aeneas.Std Result ControlFlow WP
-open fictionet_core NetBasic NetSetup NetTimeline NetHeap NetRanked NetModel
+open fictionet_core NetBasic NetSetup NetHeap NetRanked NetModel
 
 namespace NetBasics
 
@@ -44,34 +44,19 @@ theorem later_spec (due : U128) (now : Time) :
     have : ¬ due.val < now1.val := by scalar_tac
     omega
 
-/-- `sooner` is the earlier of two times, `none` being never. -/
-theorem sooner_spec (best : Option U128) (at' : U128) :
-    fictionet_network.sooner best at' ⦃ r => r.map (·.val) =
-      some (match best with | none => at'.val | some b => min b.val at'.val) ⦄ := by
-  unfold fictionet_network.sooner
-  cases best with
-  | none => simp
-  | some b =>
-    simp only
-    split
-    · rename_i h
-      have : b.val ≤ at'.val := by scalar_tac
-      simp [Nat.min_eq_left this]
-    · rename_i h
-      have : at'.val ≤ b.val := by scalar_tac
-      simp [Nat.min_eq_right this]
-
 /-- `at` sets the port the machine works at and nothing else; handing the
 machine back changes nothing. -/
-theorem at_spec {P : Type} (m : fictionet_network.Network P) (port : Usize) :
-    fictionet_network.Network.impl.at m port ⦃ r => r.1 = { m with «at» := port } ∧ ∀ n, r.2 n = n ⦄ := by
+theorem at_spec (m : Net) (port : Usize) :
+    fictionet_network.Network.impl.at mem m port ⦃ r =>
+      r.1 = { m with «at» := port } ∧ ∀ n, r.2 n = n ⦄ := by
   unfold fictionet_network.Network.impl.at
   simp
 
 /-- `count` adds one to the reason's count. -/
 theorem count_spec (c : fictionet_network.Counts) (reason : fictionet_network.Reason)
     (room : (countsOf c).total < U64.max) :
-    fictionet_network.Counts.count c reason ⦃ r => countsOf r = (countsOf c).add (reasonOf reason) ⦄ := by
+    fictionet_network.Counts.count c reason ⦃ r =>
+      countsOf r = (countsOf c).add (reasonOf reason) ⦄ := by
   unfold fictionet_network.Counts.count
   simp only [countsOf, NetworkSpec.Counts.total] at room
   cases reason <;> simp only <;> step as ⟨i, hi⟩ <;>
@@ -79,7 +64,8 @@ theorem count_spec (c : fictionet_network.Counts) (reason : fictionet_network.Re
 
 theorem due_pure : PureB (fictionet_network.Due.Insts.Fictionet_networkHeapBefore Packet) dueLt := by
   intro a b
-  simp only [fictionet_network.Due.Insts.Fictionet_networkHeapBefore.before, dueLt, UScalar.lt_equiv]
+  simp only [fictionet_network.Due.Insts.Fictionet_networkHeapBefore.before, dueLt,
+    UScalar.lt_equiv]
   by_cases h1 : a.deadline.val < b.deadline.val
   · simp [h1]
   · by_cases h2 : b.deadline.val < a.deadline.val
@@ -92,68 +78,63 @@ theorem due_order : Order dueLt := by
   refine ⟨fun a => by simp [dueLt], fun a b c h1 h2 => ?_, fun a b c h1 h2 => ?_⟩ <;>
     simp only [dueLt, decide_eq_true_eq, decide_eq_false_iff_not] at * <;> omega
 
-theorem head_pure : PureB fictionet_network.Head.Insts.Fictionet_networkHeapBefore headLt := by
-  intro a b
-  simp [fictionet_network.Head.Insts.Fictionet_networkHeapBefore.before, headLt]
-
-theorem head_order : Order headLt := by
-  refine ⟨fun a => by simp [headLt], fun a b c h1 h2 => ?_, fun a b c h1 h2 => ?_⟩ <;>
-    simp only [headLt, decide_eq_true_eq, decide_eq_false_iff_not] at * <;> omega
+/-- `first_due` reads the due time of the first row of a link with rows. -/
+theorem first_due_spec (rows : Rows) (h : 0 < rows.val.length) :
+    fictionet_network.first_due rows ⦃ r =>
+      r = (get rows.val 0).map (fun d => d.deadline) ⦄ := by
+  unfold fictionet_network.first_due
+  step as ⟨o, ho⟩
+  rw [get_eq _ _ h, ← ho]
+  cases o <;> simp
 
 /-- `schedule` puts a row into the heap of the link to `target` and sets the
 link's key in `firsts` to its first due time. Nothing else changes. -/
-theorem schedule_spec (m : fictionet_network.Network Packet) (target : Usize) (row : fictionet_network.Due Packet) (n : Nat)
+theorem schedule_spec (m : Net) (target : Usize) (row : fictionet_network.Due Packet) (n : Nat)
     (ht : target.val < m.lanes.val.length) (hn : target.val < n)
     (heap : Heap dueLt (m.lanes.val[target.val]).rows.val (m.lanes.val[target.val]).scheduled.val)
-    (room : (m.lanes.val[target.val]).scheduled.val < Usize.max)
+    (room : (m.lanes.val[target.val]).scheduled.val < (m.lanes.val[target.val]).rows.val.length)
     (firsts : RInv u128Lt m.firsts n) :
-    fictionet_network.Network.schedule m target row ⦃ m' =>
-      ∃ l' : fictionet_network.Lane Packet,
+    fictionet_network.Network.schedule mem m target row ⦃ m' =>
+      ∃ l' : Lane,
         m'.lanes.val = m.lanes.val.set target.val l' ∧
-        l'.held = (m.lanes.val[target.val]).held ∧
         l'.scheduled.val = (m.lanes.val[target.val]).scheduled.val + 1 ∧
-        l'.rows.val.length = max (m.lanes.val[target.val]).rows.val.length
-          ((m.lanes.val[target.val]).scheduled.val + 1) ∧
+        l'.rows.val.length = (m.lanes.val[target.val]).rows.val.length ∧
         Heap dueLt l'.rows.val l'.scheduled.val ∧
         (contents l'.rows.val l'.scheduled.val).Perm
-          (contents (m.lanes.val[target.val]).rows.val (m.lanes.val[target.val]).scheduled.val ++ [row]) ∧
+          (contents (m.lanes.val[target.val]).rows.val (m.lanes.val[target.val]).scheduled.val ++
+            [row]) ∧
         RInv u128Lt m'.firsts n ∧
         (∀ j, keyOf m'.firsts j =
-          if j = target.val then (get l'.rows.val 0).map (fun d => d.deadline) else keyOf m.firsts j) ∧
-        m'.config = m.config ∧ m'.holds = m.holds ∧ m'.edges = m.edges ∧
-        m'.drops_due = m.drops_due ∧ m'.dropping = m.dropping ∧ m'.«at» = m.«at» ∧
-        m'.now = m.now ∧ m'.held = m.held ∧ m'.taken = m.taken ∧
-        m'.delivered = m.delivered ∧ m'.drops = m.drops ⦄ := by
+          if j = target.val then (get l'.rows.val 0).map (fun d => d.deadline)
+          else keyOf m.firsts j) ∧
+        m'.config = m.config ∧ m'.«at» = m.«at» ∧ m'.now = m.now ∧ m'.held = m.held ∧
+        m'.taken = m.taken ∧ m'.delivered = m.delivered ∧ m'.drops = m.drops ⦄ := by
   unfold fictionet_network.Network.schedule
+  simp only [mem, asMut_ok, bind_ok, uncurry_apply_pair]
   step as ⟨lane, back, hlane, hback⟩
-  subst hlane
-  step with push_spec (fictionet_network.Due.Insts.Fictionet_networkHeapBefore Packet) dueLt due_order due_pure _ _ row
-    heap room as ⟨v, hheap, hperm, hlen⟩
-  step as ⟨i, hi⟩
+  subst hlane hback
+  have hsched : (m.lanes.val[target.val]).scheduled.val < Usize.max := by
+    have := (m.lanes.val[target.val]).rows.property; omega
+  step with push_spec (fictionet_network.Due.Insts.Fictionet_networkHeapBefore Packet) dueLt
+    due_order due_pure _ _ row heap room as ⟨v, hheap, hperm, hlen⟩
   have hv0 : 0 < v.val.length := by have := hheap.le; omega
-  step as ⟨o, ho⟩
+  step with first_due_spec v hv0 as ⟨o, ho⟩
+  step as ⟨i, hi⟩
   obtain ⟨first, hfirst⟩ := some_of_full hheap.full (Nat.succ_pos _)
-  have hget : get v.val 0 = v.val[0] := get_eq _ _ hv0
-  have ho' : o = some first := by rw [ho, ← hfirst, hget]
-  subst ho'
-  simp only
-  step with set_spec core.marker.CopyU128 fictionet_network.U128.Insts.Fictionet_networkHeapBefore u128Lt u128_order
-    u128_pure m.firsts n firsts target first.deadline hn as ⟨r, hr, hkeys⟩
-  subst hback
-  refine ⟨{ rows := v, scheduled := i, held := _ }, ?_, rfl, hi, hlen, ?_, ?_, hr, ?_⟩
-  · simp
-  · simp only; rw [hi]; exact hheap
-  · simp only; rw [hi]; exact hperm
-  · intro j; rw [hkeys j, hfirst]; rfl
+  rw [hfirst] at ho
+  subst ho
+  simp only [Option.map_some]
+  step with set_spec m.firsts n firsts target first.deadline hn as ⟨r, hr, hkeys⟩
+  refine ⟨{ rows := v, scheduled := i }, by simp, hi, hlen, by rw [hi]; exact hheap,
+    by rw [hi]; exact hperm, hr, fun j => ?_⟩
+  rw [hkeys j, hfirst]; rfl
 
 #print axioms later_spec
-#print axioms sooner_spec
 #print axioms at_spec
 #print axioms count_spec
 #print axioms due_pure
 #print axioms due_order
-#print axioms head_pure
-#print axioms head_order
+#print axioms first_due_spec
 #print axioms schedule_spec
 
 end NetBasics

@@ -12,7 +12,7 @@ over the bytes of the row the spec chooses and leaves a machine that stands
 for the spec's next state.
 
 The spec chooses the least ready row at the port, by due time and then by
-the order taken. The link's heap keeps the port's due rows with the least of
+the order taken. The link's heap keeps the port's rows with the least of
 them all at its root. If the root is not due, no row at the port is ready;
 if it is due, it is the least ready row. Ordinals of held rows are distinct,
 so the row popped is the row chosen.
@@ -21,7 +21,7 @@ The first part is about the spec alone.
 -/
 
 open Aeneas Aeneas.Std Result ControlFlow WP
-open fictionet_core NetBasic NetSetup NetTimeline NetHeap NetRanked NetModel
+open fictionet_core NetBasic NetSetup NetHeap NetRanked NetModel
 
 namespace NetDeliver
 
@@ -40,33 +40,24 @@ theorem lex_ntrans (x y z p q r : Nat) (h1 : ¬(x < y ∨ x = y ∧ p < q))
 theorem lex_tie (x y p q : Nat) (h1 : ¬(x < y ∨ x = y ∧ p < q)) (h2 : ¬(y < x ∨ y = x ∧ q < p)) :
     p = q := by omega
 
-theorem earlier_trans {a b c : Held} (ha : a.due.isSome) (hb : b.due.isSome) (hc : c.due.isSome)
-    (h1 : earlier a b = true) (h2 : earlier b c = true) : earlier a c = true := by
-  obtain ⟨da, ea⟩ : ∃ d : Nat, a.due = some d := Option.isSome_iff_exists.1 ha
-  obtain ⟨db, eb⟩ : ∃ d : Nat, b.due = some d := Option.isSome_iff_exists.1 hb
-  obtain ⟨dc, ec⟩ : ∃ d : Nat, c.due = some d := Option.isSome_iff_exists.1 hc
-  simp only [earlier, ea, eb, ec, Option.getD_some, Option.some.injEq, decide_eq_true_eq] at h1 h2 ⊢
+theorem earlier_trans {a b c : Held} (h1 : earlier a b = true) (h2 : earlier b c = true) :
+    earlier a c = true := by
+  simp only [earlier, decide_eq_true_eq] at h1 h2 ⊢
   exact lex_trans _ _ _ _ _ _ h1 h2
 
-theorem earlier_ntrans {a b c : Held} (ha : a.due.isSome) (hb : b.due.isSome) (hc : c.due.isSome)
-    (h1 : earlier a b = false) (h2 : earlier b c = false) : earlier a c = false := by
-  obtain ⟨da, ea⟩ : ∃ d : Nat, a.due = some d := Option.isSome_iff_exists.1 ha
-  obtain ⟨db, eb⟩ : ∃ d : Nat, b.due = some d := Option.isSome_iff_exists.1 hb
-  obtain ⟨dc, ec⟩ : ∃ d : Nat, c.due = some d := Option.isSome_iff_exists.1 hc
-  simp only [earlier, ea, eb, ec, Option.getD_some, Option.some.injEq, decide_eq_false_iff_not] at h1 h2 ⊢
+theorem earlier_ntrans {a b c : Held} (h1 : earlier a b = false) (h2 : earlier b c = false) :
+    earlier a c = false := by
+  simp only [earlier, decide_eq_false_iff_not] at h1 h2 ⊢
   exact lex_ntrans _ _ _ _ _ _ h1 h2
 
 theorem earlier_irrefl (a : Held) : earlier a a = false := by
   simp [earlier]
 
-/-- Two rows with a due time, neither earlier than the other, are due at the
-same time and were taken at the same place in the order. -/
-theorem earlier_tie {a b : Held} (ha : a.due.isSome) (hb : b.due.isSome)
-    (h1 : earlier a b = false) (h2 : earlier b a = false) :
+/-- Two rows, neither earlier than the other, are due at the same time and
+were taken at the same place in the order. -/
+theorem earlier_tie {a b : Held} (h1 : earlier a b = false) (h2 : earlier b a = false) :
     a.packet.ordinal = b.packet.ordinal := by
-  obtain ⟨da, ea⟩ : ∃ d : Nat, a.due = some d := Option.isSome_iff_exists.1 ha
-  obtain ⟨db, eb⟩ : ∃ d : Nat, b.due = some d := Option.isSome_iff_exists.1 hb
-  simp only [earlier, ea, eb, Option.getD_some, Option.some.injEq, decide_eq_false_iff_not] at h1 h2
+  simp only [earlier, decide_eq_false_iff_not] at h1 h2
   exact lex_tie _ _ _ _ h1 h2
 
 /-- The fold `chosen` runs. -/
@@ -78,27 +69,24 @@ def pick (best : Option Held) (h : Held) : Option Held :=
 /-- The fold answers nothing only from nothing, and otherwise a row no row
 it saw is earlier than. -/
 theorem pick_least : ∀ (l : List Held) (init : Option Held),
-    (∀ g ∈ l, g.due.isSome) → (∀ o, init = some o → o.due.isSome) →
     (l.foldl pick init = none ∧ init = none ∧ l = []) ∨
     ∃ r, l.foldl pick init = some r ∧ (init = some r ∨ r ∈ l) ∧
       (∀ o, init = some o → earlier o r = false) ∧ ∀ g ∈ l, earlier g r = false := by
   intro l
   induction l with
   | nil =>
-    intro init _ _
+    intro init
     cases init with
     | none => exact .inl ⟨rfl, rfl, rfl⟩
     | some o =>
       refine .inr ⟨o, rfl, .inl rfl, ?_, by simp⟩
       intro o' e; cases e; exact earlier_irrefl o
   | cons h t ih =>
-    intro init hl hi
-    have hh : h.due.isSome := hl h (by simp)
-    have ht : ∀ g ∈ t, g.due.isSome := fun g m => hl g (by simp [m])
+    intro init
     rw [List.foldl_cons]
     cases init with
     | none =>
-      rcases ih (some h) ht (by intro o e; cases e; exact hh) with ⟨_, e, _⟩ | ⟨r, e, m, lo, lt⟩
+      rcases ih (some h) with ⟨_, e, _⟩ | ⟨r, e, m, lo, lt⟩
       · cases e
       · refine .inr ⟨r, e, .inr ?_, by simp, ?_⟩
         · rcases m with m | m
@@ -109,17 +97,12 @@ theorem pick_least : ∀ (l : List Held) (init : Option Held),
           · subst q; exact lo g rfl
           · exact lt g q
     | some old =>
-      have ho : old.due.isSome := hi old rfl
       by_cases c : earlier h old = true
       · have e0 : pick (some old) h = some h := by simp [pick, c]
         rw [e0]
-        rcases ih (some h) ht (by intro o e; cases e; exact hh) with ⟨_, e, _⟩ | ⟨r, e, m, lo, lt⟩
+        rcases ih (some h) with ⟨_, e, _⟩ | ⟨r, e, m, lo, lt⟩
         · cases e
-        · have hr : r.due.isSome := by
-            rcases m with m | m
-            · cases m; exact hh
-            · exact ht r m
-          have hhr := lo h rfl
+        · have hhr := lo h rfl
           refine .inr ⟨r, e, .inr ?_, ?_, ?_⟩
           · rcases m with m | m
             · cases m; simp
@@ -127,7 +110,7 @@ theorem pick_least : ∀ (l : List Held) (init : Option Held),
           · intro o eo; cases eo
             cases q : earlier old r with
             | false => rfl
-            | true => rw [earlier_trans hh ho hr c q] at hhr; cases hhr
+            | true => rw [earlier_trans c q] at hhr; cases hhr
           · intro g mg
             rcases List.mem_cons.1 mg with q | q
             · subst q; exact hhr
@@ -135,13 +118,9 @@ theorem pick_least : ∀ (l : List Held) (init : Option Held),
       · have c' : earlier h old = false := by simpa using c
         have e0 : pick (some old) h = some old := by simp [pick, c']
         rw [e0]
-        rcases ih (some old) ht (by intro o e; cases e; exact ho) with ⟨_, e, _⟩ | ⟨r, e, m, lo, lt⟩
+        rcases ih (some old) with ⟨_, e, _⟩ | ⟨r, e, m, lo, lt⟩
         · cases e
-        · have hr : r.due.isSome := by
-            rcases m with m | m
-            · cases m; exact ho
-            · exact ht r m
-          have hor := lo old rfl
+        · have hor := lo old rfl
           refine .inr ⟨r, e, ?_, ?_, ?_⟩
           · rcases m with m | m
             · exact .inl m
@@ -149,7 +128,7 @@ theorem pick_least : ∀ (l : List Held) (init : Option Held),
           · intro o eo; cases eo; exact hor
           · intro g mg
             rcases List.mem_cons.1 mg with q | q
-            · subst q; exact earlier_ntrans hh ho hr c' hor
+            · subst q; exact earlier_ntrans c' hor
             · exact lt g q
 
 theorem chosen_eq (s : State) (port : Port) :
@@ -157,9 +136,8 @@ theorem chosen_eq (s : State) (port : Port) :
 
 /-- A ready row is for the port and due by now. -/
 theorem ready_iff (s : State) (port : Port) (h : Held) :
-    ready s port h = true ↔ h.target = port ∧ ∃ d : Nat, h.due = some d ∧ d ≤ s.now := by
-  unfold ready
-  cases h.due <;> simp
+    ready s port h = true ↔ h.target = port ∧ h.due ≤ s.now := by
+  simp [ready]
 
 /-- With no ready row at the port, nothing is chosen. -/
 theorem chosen_none {s : State} {port : Port} (no : ∀ h ∈ s.held, ready s port h = false) :
@@ -179,18 +157,14 @@ theorem chosen_least {s : State} {port : Port} {h : Held}
     (d : (s.held.map (fun h => h.packet.ordinal)).Nodup) (m : h ∈ s.held) (rd : ready s port h = true)
     (least : ∀ g ∈ s.held, ready s port g = true → earlier g h = false) :
     chosen s port = some h := by
-  have some_due : ∀ g ∈ s.held.filter (ready s port), g.due.isSome := by
-    intro g mg
-    obtain ⟨_, d, e, _⟩ := (ready_iff s port g).1 (List.mem_filter.1 mg).2
-    simp [e]
   have mh : h ∈ s.held.filter (ready s port) := List.mem_filter.2 ⟨m, rd⟩
   rw [chosen_eq]
-  rcases pick_least _ none some_due (by intro o e; cases e) with ⟨_, _, e⟩ | ⟨r, e, mr, _, lt⟩
+  rcases pick_least (s.held.filter (ready s port)) none with ⟨_, _, e⟩ | ⟨r, e, mr, _, lt⟩
   · rw [e] at mh; simp at mh
   · rcases mr with mr | mr
     · cases mr
     · obtain ⟨mr', rr⟩ := List.mem_filter.1 mr
-      have tie := earlier_tie (some_due h mh) (some_due r mr) (lt h mh) (least r mr' rr)
+      have tie := earlier_tie (lt h mh) (least r mr' rr)
       rw [e, same_row d m mr' tie]
 
 /-- The model after `h` is pulled. -/
@@ -290,12 +264,6 @@ theorem dueOf_without {s : State} (d : (s.held.map (fun h => h.packet.ordinal)).
     {t : Nat} (mh : h ∈ s.held) (ne : h.target ≠ t) : dueOf (pulled s h) t = dueOf s t :=
   part_without d mh _ (by simp [ne])
 
-theorem heldOf_pulled {s : State} (d : (s.held.map (fun h => h.packet.ordinal)).Nodup) {h : Held}
-    (mh : h ∈ s.held) (due : h.due.isSome) (f t : Nat) : heldOf (pulled s h) f t = heldOf s f t :=
-  part_without d mh _ (by
-    obtain ⟨x, e⟩ := Option.isSome_iff_exists.1 due
-    simp [e])
-
 theorem occupancy_with {s : State} (d : (s.held.map (fun h => h.packet.ordinal)).Nodup) {h : Held}
     (mh : h ∈ s.held) : occupancy (pulled s h) h.target + 1 = occupancy s h.target := by
   have := (part_with d (fun x => x.target == h.target) (List.mem_filter.2 ⟨mh, by simp⟩)).length_eq
@@ -316,19 +284,19 @@ end Spec
 /-! ## A link's heap and the model's rows -/
 
 theorem mem_dueOf {s : NetworkSpec.State} {t : Nat} {h : NetworkSpec.Held} :
-    h ∈ dueOf s t ↔ h ∈ s.held ∧ h.target = t ∧ h.due.isSome := by
+    h ∈ dueOf s t ↔ h ∈ s.held ∧ h.target = t := by
   simp [dueOf]
 
-/-- Each item of the link's heap is a due row of the model at the port. -/
-theorem lane_row {s : NetworkSpec.State} {t : Nat} {l : fictionet_network.Lane Packet} {first : Option U128}
+/-- Each item of the link's heap is a row of the model at the port. -/
+theorem lane_row {s : NetworkSpec.State} {t : Nat} {l : Lane} {first : Option U128}
     (li : LaneInv s t l first) {y : fictionet_network.Due Packet}
     (my : y ∈ contents l.rows.val l.scheduled.val) : ∃ h ∈ dueOf s t, dueModel h = dueRow y := by
   have : dueRow y ∈ (dueOf s t).map dueModel := li.rows.mem_iff.1 (List.mem_map_of_mem my)
   obtain ⟨h, mh, e⟩ := List.mem_map.1 this
   exact ⟨h, mh, e⟩
 
-/-- Each due row of the model at the port is an item of the link's fictionet_network.heap. -/
-theorem row_lane {s : NetworkSpec.State} {t : Nat} {l : fictionet_network.Lane Packet} {first : Option U128}
+/-- Each row of the model at the port is an item of the link's heap. -/
+theorem row_lane {s : NetworkSpec.State} {t : Nat} {l : Lane} {first : Option U128}
     (li : LaneInv s t l first) {h : NetworkSpec.Held} (mh : h ∈ dueOf s t) :
     ∃ y ∈ contents l.rows.val l.scheduled.val, dueRow y = dueModel h := by
   have : dueModel h ∈ (contents l.rows.val l.scheduled.val).map dueRow :=
@@ -338,7 +306,7 @@ theorem row_lane {s : NetworkSpec.State} {t : Nat} {l : fictionet_network.Lane P
 
 /-- When every item of the link's heap is due later than now, the spec
 chooses nothing at the port. -/
-theorem none_ready {s : NetworkSpec.State} {t : Nat} {l : fictionet_network.Lane Packet} {first : Option U128}
+theorem none_ready {s : NetworkSpec.State} {t : Nat} {l : Lane} {first : Option U128}
     (li : LaneInv s t l first)
     (late : ∀ y ∈ contents l.rows.val l.scheduled.val, ¬ y.deadline.val ≤ s.now) :
     NetworkSpec.chosen s t = none := by
@@ -347,58 +315,64 @@ theorem none_ready {s : NetworkSpec.State} {t : Nat} {l : fictionet_network.Lane
   cases rd : NetworkSpec.ready s t h with
   | false => rfl
   | true =>
-    obtain ⟨tg, dh, e, le⟩ := (ready_iff s t h).1 rd
-    obtain ⟨y, my, ey⟩ := row_lane li (mem_dueOf.2 ⟨mh, tg, by simp [e]⟩)
-    simp only [dueModel, dueRow, Prod.mk.injEq, e, Option.getD_some] at ey
+    obtain ⟨tg, le⟩ := (ready_iff s t h).1 rd
+    obtain ⟨y, my, ey⟩ := row_lane li (mem_dueOf.2 ⟨mh, tg⟩)
+    simp only [dueModel, dueRow, Prod.mk.injEq] at ey
     exact absurd (show y.deadline.val ≤ s.now by rw [ey.2.2.1]; exact le) (late y my)
 
 /-- An item of the link's heap that is due and that no item comes before is
 the row the spec chooses at the port. -/
-theorem root_chosen {s : NetworkSpec.State} {t : Nat} {l : fictionet_network.Lane Packet} {first : Option U128}
+theorem root_chosen {s : NetworkSpec.State} {t : Nat} {l : Lane} {first : Option U128}
     (li : LaneInv s t l first) (d : (s.held.map (fun h => h.packet.ordinal)).Nodup)
     {x : fictionet_network.Due Packet} (mx : x ∈ contents l.rows.val l.scheduled.val)
     (least : ∀ y ∈ contents l.rows.val l.scheduled.val, dueLt y x = false)
     (due : x.deadline.val ≤ s.now) :
     ∃ h, NetworkSpec.chosen s t = some h ∧ h ∈ dueOf s t ∧ dueModel h = dueRow x := by
   obtain ⟨h, mh, e⟩ := lane_row li mx
-  obtain ⟨mh', tg, hd⟩ := mem_dueOf.1 mh
-  obtain ⟨dh, edh⟩ : ∃ d : Nat, h.due = some d := Option.isSome_iff_exists.1 hd
+  obtain ⟨mh', tg⟩ := mem_dueOf.1 mh
   have e' := e
-  simp only [dueModel, dueRow, Prod.mk.injEq, edh, Option.getD_some] at e'
+  simp only [dueModel, dueRow, Prod.mk.injEq] at e'
   obtain ⟨e1, _, e3, _⟩ := e'
-  refine ⟨h, chosen_least d mh' ((ready_iff s t h).2 ⟨tg, dh, edh, by omega⟩) ?_, mh, e⟩
+  refine ⟨h, chosen_least d mh' ((ready_iff s t h).2 ⟨tg, by rw [e3]; exact due⟩) ?_, mh, e⟩
   intro g mg rg
-  obtain ⟨tgg, dg, eg, _⟩ := (ready_iff s t g).1 rg
-  obtain ⟨y, my, ey⟩ := row_lane li (mem_dueOf.2 ⟨mg, tgg, by simp [eg]⟩)
+  obtain ⟨tgg, _⟩ := (ready_iff s t g).1 rg
+  obtain ⟨y, my, ey⟩ := row_lane li (mem_dueOf.2 ⟨mg, tgg⟩)
   have ly := least y my
-  simp only [dueModel, dueRow, Prod.mk.injEq, eg, Option.getD_some] at ey
+  simp only [dueModel, dueRow, Prod.mk.injEq] at ey
   obtain ⟨y1, _, y3, _⟩ := ey
   simp only [dueLt, decide_eq_false_iff_not] at ly
-  simp only [NetworkSpec.earlier, eg, edh, Option.getD_some, Option.some.injEq,
-    decide_eq_false_iff_not]
+  simp only [NetworkSpec.earlier, decide_eq_false_iff_not]
   rw [e1, e3, ← y1, ← y3]
   exact ly
 
 /-- A link the pulled row is not for stands as before. -/
-theorem lane_off {s : NetworkSpec.State} {h : NetworkSpec.Held} {t : Nat} {l : fictionet_network.Lane Packet}
+theorem lane_off {s : NetworkSpec.State} {h : NetworkSpec.Held} {t : Nat} {l : Lane}
     {first : Option U128} (d : (s.held.map (fun h => h.packet.ordinal)).Nodup) (mh : h ∈ s.held)
     (ne : h.target ≠ t) (li : LaneInv s t l first) : LaneInv (pulled s h) t l first :=
   ⟨li.heap, by rw [dueOf_without d mh ne]; exact li.rows,
-    by rw [occupancy_without d mh ne]; exact li.held, li.first⟩
+    by rw [occupancy_without d mh ne]; exact li.count, li.first⟩
 
-/-- A pair's held rows stand as before: the pulled row had a due time. -/
-theorem hold_same {c : NetworkSpec.Config} {s : NetworkSpec.State} {h : NetworkSpec.Held}
-    {k : fictionet_network.timeline.Key} {hold : fictionet_network.Hold Packet} {edge : Option U128}
-    (d : (s.held.map (fun h => h.packet.ordinal)).Nodup) (mh : h ∈ s.held) (due : h.due.isSome)
-    (hi : HoldInv c s k hold edge) : HoldInv c (pulled s h) k hold edge :=
-  ⟨hi.le, hi.next, by rw [heldOf_pulled d mh due]; exact hi.rows,
-    by rw [heldOf_pulled d mh due]; exact hi.edge⟩
+/-- Setting a row of a slice to what it holds changes nothing. -/
+theorem set_same {T : Type} (v : Slice T) (i : Usize) (h : i.val < v.val.length) :
+    v.set i (v.val[i.val]) = v := by
+  simp only [Slice.eq_iff, Slice.set_val_eq, List.set_getElem_self]
 
 /-! ## The pull -/
 
-theorem deliver_spec (c : NetworkSpec.Config) (m : fictionet_network.Network Packet)
-    (s : NetworkSpec.State) (inv : Inv c m s) (r : NetReach.Reach c s) (port : Usize) :
-    fictionet_network.Network.deliver m port ⦃ x =>
+/-- The machine is handed back unchanged and the model does not move: a pull
+that finds nothing ready. -/
+theorem idle {c : NetworkSpec.Config} {m : Net} {s : NetworkSpec.State} (inv : Inv c m s)
+    {port : Nat} (hc : port < s.config.links.length → NetworkSpec.chosen s port = none) :
+    Inv c m (NetworkSpec.next s port).1 ∧
+      (none : Option (fictionet_network.Delivery Packet)).map deliveryOf =
+        (NetworkSpec.next s port).2.map NetworkSpec.Delivery.erase ∧
+      m.config = m.config ∧ m.«at» = m.«at» := by
+  rw [next_none hc]
+  exact ⟨inv, rfl, rfl, rfl⟩
+
+theorem deliver_spec (c : NetworkSpec.Config) (m : Net) (s : NetworkSpec.State)
+    (inv : Inv c m s) (r : NetReach.Reach c s) (port : Usize) :
+    fictionet_network.Network.deliver mem m port ⦃ x =>
       Inv c x.2 (NetworkSpec.next s port.val).1 ∧
       x.1.map deliveryOf = (NetworkSpec.next s port.val).2.map NetworkSpec.Delivery.erase ∧
       x.2.config = m.config ∧ x.2.«at» = m.«at» ⦄ := by
@@ -407,203 +381,147 @@ theorem deliver_spec (c : NetworkSpec.Config) (m : fictionet_network.Network Pac
   have hcfg := g.config
   have hll := inv.lanes_len
   unfold fictionet_network.Network.deliver
-  simp only [alloc.vec.Vec.len]
+  step with ports_spec m.config c inv.config as ⟨ports, hports⟩
   split
   · rename_i hge
     rw [spec_ok]
-    have e : NetworkSpec.next s port.val = (s, none) :=
-      next_none (fun hp => absurd hp (by rw [hcfg, ← hll]; scalar_tac))
-    rw [e]; exact ⟨inv, rfl, rfl, rfl⟩
+    exact idle inv (fun hp => absurd hp (by rw [hcfg]; scalar_tac))
   · rename_i hlt
-    have hp : port.val < m.lanes.val.length := by scalar_tac
+    have hpc : port.val < c.links.length := by scalar_tac
+    have hp : port.val < m.lanes.val.length := by omega
     step as ⟨now, hnow⟩
-    step as ⟨lane, back, hlane, hback⟩
-    have li := inv.lanes port.val hp
-    rw [← hlane] at li
-    have hsame : back lane = m.lanes := by
-      rw [hback, hlane]
-      apply alloc.vec.Vec.ext
-      simp
     have hnowv : now.val = s.now := by
       rw [hnow, ← inv.now, UScalar.cast_val_eq]
       apply Nat.mod_eq_of_lt
       have := m.now.hBounds
       simp_all
       omega
-    have idle : NetworkSpec.chosen s port.val = none →
-        Inv c m (NetworkSpec.next s port.val).1 ∧
-        (none : Option (fictionet_network.Delivery Packet)).map deliveryOf =
-          (NetworkSpec.next s port.val).2.map NetworkSpec.Delivery.erase ∧
-        m.config = m.config ∧ m.«at» = m.«at» := by
-      intro hc
-      rw [next_none (fun _ => hc)]
-      exact ⟨inv, rfl, rfl, rfl⟩
+    simp only [mem_lanes_mut, asMut_ok, bind_ok, uncurry_apply_pair]
+    rw [index_mut_eq m.lanes port hp]
+    simp only [bind_ok, uncurry_apply_pair]
+    have li := inv.lanes port.val hp
+    have hsame := set_same m.lanes port hp
     have hle := li.heap.le
     split
     · rename_i hz
-      rw [hsame, spec_ok]
-      refine idle (none_ready li ?_)
+      rw [spec_ok, hsame]
+      refine idle inv (fun _ => none_ready li ?_)
       intro y my
-      rw [hz] at my
+      rw [show (m.lanes.val[port.val]).scheduled.val = 0 by scalar_tac] at my
       simp [contents] at my
     · rename_i hnz
-      have hpos : 0 < lane.scheduled.val := by
-        have : lane.scheduled.val ≠ 0 := fun h => hnz (by scalar_tac)
+      have hpos : 0 < (m.lanes.val[port.val]).scheduled.val := by
+        have : (m.lanes.val[port.val]).scheduled.val ≠ 0 := fun h => hnz (by scalar_tac)
         omega
-      step as ⟨o, ho⟩
-      have hg0 : get lane.rows.val 0 = o := by rw [get_eq _ _ (by omega), ho]
+      simp only [mem_rows_mut, asMut_ok, bind_ok, uncurry_apply_pair]
+      step with NetBasics.first_due_spec (m.lanes.val[port.val]).rows (by omega) as ⟨o, ho⟩
+      obtain ⟨first, hfirst⟩ := Option.isSome_iff_exists.mp (li.heap.full 0 hpos)
+      rw [hfirst] at ho
+      subst ho
+      simp only [Option.map_some]
+      have root := heap_root NetBasics.due_order li.heap
+      have hlane : ({ m.lanes.val[port.val] with rows := (m.lanes.val[port.val]).rows } : Lane) =
+          m.lanes.val[port.val] := rfl
       split
-      · rename_i hnone
-        have := li.heap.full 0 hpos
-        rw [hg0] at this
-        cases this
-      · rename_i first
-        have root := heap_root NetBasics.due_order li.heap
-        split
-        · rename_i hlate
-          rw [hsame, spec_ok]
-          refine idle (none_ready li ?_)
-          intro y my
-          obtain ⟨i, hi, hg⟩ := (mem_contents _ _ y).1 my
-          have := root i hi y first hg hg0
+      · rename_i hlate
+        rw [spec_ok, hlane, hsame]
+        refine idle inv (fun _ => none_ready li ?_)
+        intro y my
+        obtain ⟨i, hi, hg⟩ := (mem_contents _ _ y).1 my
+        have := root i hi y first hg hfirst
+        simp only [dueLt, decide_eq_false_iff_not] at this
+        have : now.val < first.deadline.val := by scalar_tac
+        omega
+      · rename_i hdue
+        have hdue' : first.deadline.val ≤ s.now := by scalar_tac
+        step with pop_spec (fictionet_network.Due.Insts.Fictionet_networkHeapBefore Packet) dueLt
+          NetBasics.due_order NetBasics.due_pure _ (m.lanes.val[port.val]).scheduled li.heap
+          as ⟨o1, rows1, hzero, hsome⟩
+        obtain ⟨x, hx, heap1, perm1, least1, len1⟩ := hsome hpos
+        subst hx
+        simp only
+        have mx : x ∈ contents (m.lanes.val[port.val]).rows.val (m.lanes.val[port.val]).scheduled.val :=
+          perm1.mem_iff.2 (by simp)
+        have hxdue : x.deadline.val ≤ s.now := by
+          have := least1 first ((mem_contents _ _ first).2 ⟨0, hpos, hfirst⟩)
           simp only [dueLt, decide_eq_false_iff_not] at this
-          have : now.val < first.deadline.val := by scalar_tac
           omega
-        · rename_i hdue
-          have hdue' : first.deadline.val ≤ s.now := by scalar_tac
-          simp only [lift, alloc.vec.Vec.deref_mut, bind_ok]
-          step with pop_spec (fictionet_network.Due.Insts.Fictionet_networkHeapBefore Packet) dueLt
-            NetBasics.due_order NetBasics.due_pure _ lane.scheduled li.heap as ⟨o1, s1, hzero, hsome⟩
-          obtain ⟨x, hx, heap1, perm1, least1, len1⟩ := hsome hpos
-          subst hx
-          have rows_val : lane.rows.slice.val = lane.rows.val := rfl
-          rw [rows_val] at perm1 least1 len1
-          have mx : x ∈ contents lane.rows.val lane.scheduled.val := perm1.mem_iff.2 (by simp)
-          have hxdue : x.deadline.val ≤ s.now := by
-            have := least1 first ((mem_contents _ _ first).2 ⟨0, hpos, hg0⟩)
-            simp only [dueLt, decide_eq_false_iff_not] at this
-            omega
-          obtain ⟨h, hc, mh, eh⟩ := root_chosen li d mx least1 hxdue
-          obtain ⟨mh', tg, hdu⟩ := mem_dueOf.1 mh
-          have hpc : port.val < c.links.length := by rw [← hll]; exact hp
-          have enext := next_some (by rw [hcfg]; exact hpc) hc
-          have hocc := occupancy_with d mh'
-          rw [tg] at hocc
-          have hlen := length_pulled d mh'
-          have hheld := li.held
-          have hmheld := inv.held
-          have hdel := inv.delivered
-          have htaken := NetReach.taken_lt r
-          have hcount : s.taken = s.delivered + s.drops.total + s.held.length := g.counted
-          have hlimit : NetworkSpec.Limit = 2 ^ 64 := rfl
-          simp only []
-          step as ⟨i2, hi2⟩
-          step as ⟨i3, hi3⟩
-          refine WP.spec_bind (Pₘ := fun p => p.1 = ({ slice := s1 } : alloc.vec.Vec _) ∧
-            p.2.map (·.val) = (get s1.val 0).map (fun d => d.deadline.val)) ?_ ?_
-          · split
-            · rename_i hz
-              rw [spec_ok]
-              refine ⟨rfl, ?_⟩
-              rw [heap1.vacant 0 (by scalar_tac)]
-              rfl
-            · rename_i hnz2
+        obtain ⟨h, hc, mh, eh⟩ := root_chosen li d mx least1 hxdue
+        obtain ⟨mh', tg⟩ := mem_dueOf.1 mh
+        have enext := next_some (by rw [hcfg]; exact hpc) hc
+        have hocc := occupancy_with d mh'
+        rw [tg] at hocc
+        have hlen := length_pulled d mh'
+        have hcount := li.count
+        have hmheld := inv.held
+        have hdel := inv.delivered
+        have htaken := NetReach.taken_lt r
+        have hacc : s.taken = s.delivered + s.drops.total + s.held.length := g.counted
+        have hlimit : NetworkSpec.Limit = 2 ^ 64 := rfl
+        refine WP.spec_bind (Pₘ := fun first1 =>
+          first1 = (get rows1.val 0).map (fun d => d.deadline)) ?_ ?_
+        · split
+          · rename_i h1
+            rw [spec_ok, heap1.vacant 0 (by scalar_tac)]; rfl
+          · rename_i h1
+            have hs1 : 0 < rows1.val.length := by
               have := heap1.le
-              have hs1 : 0 < s1.val.length := by
-                have : i2.val ≠ 0 := fun h => hnz2 (by scalar_tac)
-                omega
-              step as ⟨o2, ho2⟩
-              case hbound => exact hs1
-              have hg : get s1.val 0 = o2 := by rw [get_eq _ _ hs1, ho2]; rfl
-              rw [hg]
-              split <;> simp only [bind_ok, spec_ok] <;> exact ⟨trivial, rfl⟩
-          · intro p hq
-            obtain ⟨v, first1⟩ := p
-            obtain ⟨hv, hf⟩ := hq
-            simp only at hv hf
-            subst hv
-            refine WP.spec_bind (Pₘ := fun r' => RInv u128Lt r' c.links.length ∧
-              ∀ j, keyOf r' j = if j = port.val then first1 else keyOf m.firsts j) ?_ ?_
-            · cases first1 with
-              | none =>
-                exact clear_spec core.marker.CopyU128 fictionet_network.U128.Insts.Fictionet_networkHeapBefore u128Lt
-                  u128_order u128_pure m.firsts _ inv.firsts port hpc
-              | some due =>
-                exact set_spec core.marker.CopyU128 fictionet_network.U128.Insts.Fictionet_networkHeapBefore u128Lt
-                  u128_order u128_pure m.firsts _ inv.firsts port due hpc
-            · intro r' hr'
-              obtain ⟨hr, hk⟩ := hr'
-              step as ⟨i4, hi4⟩
-              step as ⟨i5, hi5⟩
-              rw [enext]
-              have e' := eh
-              simp only [dueModel, dueRow, Prod.mk.injEq] at e'
-              refine ⟨⟨inv.config, inv.room, ?_, inv.holds_len, hr, inv.edges, inv.now, inv.taken, ?_,
-                inv.drops, ?_, ?_, ?_, inv.marked, ?_, inv.hold_cap, inv.marked_cap⟩, ?_⟩
-              · show (back _).val.length = c.links.length
-                rw [hback, alloc.vec.Vec.set_val_eq, List.length_set]
-                exact hll
-              · show i5.val = s.delivered + 1
-                rw [hi5, hdel]
-              · show i4.val = (pulled s h).held.length
-                omega
-              · intro t ht
-                have ht' : t < m.lanes.val.length := by
-                  rw [hback, alloc.vec.Vec.set_val_eq, List.length_set] at ht
-                  exact ht
-                show LaneInv (pulled s h) t ((back _).val[t]) (keyOf r' t)
-                rw [hk]
-                by_cases et : t = port.val
-                · subst et
-                  have el : (back { rows := { slice := s1 }, scheduled := i2, held := i3 }).val[port.val] =
-                      ({ rows := { slice := s1 }, scheduled := i2, held := i3 } : fictionet_network.Lane Packet) := by
-                    simp [hback]
-                  rw [el, iteT rfl]
-                  have p3 := dueOf_with d mh
-                  rw [eh] at p3
-                  refine ⟨?_, ?_, ?_, hf⟩
-                  · show Heap dueLt s1.val i2.val
-                    rw [hi2]; exact heap1
-                  · show ((contents s1.val i2.val).map dueRow).Perm _
-                    rw [hi2]
-                    exact ((perm1.map dueRow).symm.trans (li.rows.trans p3)).cons_inv
-                  · show i3.val = NetworkSpec.occupancy (pulled s h) port.val
-                    omega
-                · have el : (back { rows := { slice := s1 }, scheduled := i2, held := i3 }).val[t] =
-                      m.lanes.val[t] := by
-                    simp [hback, Ne.symm et]
-                  rw [el, iteF et]
-                  exact lane_off d mh' (by rw [tg]; exact Ne.symm et) (inv.lanes t ht')
-              · intro k mk hpk
-                exact hold_same d mh' hdu (inv.holds k mk hpk)
-              · intro t ht
-                have ht' : t < m.lanes.val.length := by
-                  rw [hback, alloc.vec.Vec.set_val_eq, List.length_set] at ht
-                  exact ht
-                have cap := inv.lane_cap t ht'
-                show ((back _).val[t]).rows.val.length ≤ roomOf c t
-                by_cases et : t = port.val
-                · subst et
-                  have el : (back { rows := { slice := s1 }, scheduled := i2, held := i3 }).val[port.val] =
-                      ({ rows := { slice := s1 }, scheduled := i2, held := i3 } : fictionet_network.Lane Packet) := by
-                    simp [hback]
-                  rw [el]
-                  show s1.val.length ≤ _
-                  rw [len1, hlane]
-                  exact cap
-                · have el : (back { rows := { slice := s1 }, scheduled := i2, held := i3 }).val[t] =
-                      m.lanes.val[t] := by
-                    simp [hback, Ne.symm et]
-                  rw [el]
-                  exact cap
-              · show some ⟨x.source.val, x.ordinal.val, bytesOf x.packet⟩ =
-                  some (NetworkSpec.Delivery.erase ⟨port.val, h.packet⟩)
-                simp [NetworkSpec.Delivery.erase, e'.1, e'.2.1, e'.2.2.2]
+              have : (m.lanes.val[port.val]).scheduled.val ≠ 1 := fun e => h1 (by scalar_tac)
+              omega
+            exact NetBasics.first_due_spec rows1 hs1
+        · intro first1 hf1
+          step as ⟨i2, hi2⟩
+          refine WP.spec_bind (Pₘ := fun r' => RInv u128Lt r' c.links.length ∧
+            ∀ j, keyOf r' j = if j = port.val then first1 else keyOf m.firsts j) ?_ ?_
+          · simp only [mem_order_ref, mem_order_mut, mem_places_ref, mem_places_mut,
+              mem_times_ref, mem_times_mut]
+            cases first1 with
+            | none => exact clear_spec m.firsts _ inv.firsts port hpc
+            | some due => exact set_spec m.firsts _ inv.firsts port due hpc
+          · intro r' ⟨hr, hk⟩
+            step as ⟨i3, hi3⟩
+            step as ⟨i4, hi4⟩
+            rw [enext]
+            dsimp only
+            have e' := eh
+            simp only [dueModel, dueRow, Prod.mk.injEq] at e'
+            have hget : ∀ t (ht : t < m.lanes.val.length),
+                (m.lanes.set port ⟨rows1, i2⟩).val[t]'(by simp [Slice.set_val_eq]; exact ht) =
+                  if t = port.val then ⟨rows1, i2⟩ else m.lanes.val[t] := by
+              intro t ht
+              simp only [Slice.set_val_eq, List.getElem_set]
+              by_cases et : t = port.val
+              · subst et; simp
+              · simp [et, Ne.symm et]
+            refine ⟨⟨inv.config, by simp [Slice.set_val_eq]; exact hll, fun t ht => ?_, hr, inv.now,
+              inv.taken, by rw [hi4, hdel]; rfl, inv.drops, by rw [hi3]; omega, fun t ht => ?_⟩, ?_⟩
+            · have ht' : t < m.lanes.val.length := by simpa [Slice.set_val_eq] using ht
+              rw [hget t ht']
+              split
+              · rename_i et; subst et; rw [len1]; exact inv.lane_len port.val hp
+              · exact inv.lane_len t ht'
+            · have ht' : t < m.lanes.val.length := by simpa [Slice.set_val_eq] using ht
+              rw [hget t ht', hk]
+              by_cases et : t = port.val
+              · subst et
+                rw [iteT rfl, iteT rfl]
+                have p3 := dueOf_with d mh
+                rw [eh] at p3
+                refine ⟨?_, ?_, ?_, by rw [hf1, Option.map_map]; rfl⟩
+                · rw [hi2]; exact heap1
+                · rw [hi2]
+                  exact ((perm1.map dueRow).symm.trans (li.rows.trans p3)).cons_inv
+                · rw [hi2]; omega
+              · rw [iteF et, iteF et]
+                exact lane_off d mh' (by rw [tg]; exact Ne.symm et) (inv.lanes t ht')
+            · show some ⟨x.source.val, x.ordinal.val, bytesOf x.packet⟩ =
+                some (NetworkSpec.Delivery.erase ⟨port.val, h.packet⟩)
+              simp [NetworkSpec.Delivery.erase, e'.1, e'.2.1, e'.2.2.2]
 
 /-- The network's `Source::next` pulls at the port the machine is set to. -/
-theorem next_spec (c : NetworkSpec.Config) (m : fictionet_network.Network Packet)
-    (s : NetworkSpec.State) (inv : Inv c m s) (r : NetReach.Reach c s) :
-    (fictionet_network.Network.Insts.Fictionet_coreSourceDelivery Packet).next m ⦃ x =>
+theorem next_spec (c : NetworkSpec.Config) (m : Net) (s : NetworkSpec.State)
+    (inv : Inv c m s) (r : NetReach.Reach c s) :
+    (fictionet_network.Network.Insts.Fictionet_coreSourceDelivery mem).next m ⦃ x =>
       Inv c x.2 (NetworkSpec.next s m.«at».val).1 ∧
       x.1.map deliveryOf = (NetworkSpec.next s m.«at».val).2.map NetworkSpec.Delivery.erase ∧
       x.2.config = m.config ∧ x.2.«at» = m.«at» ⦄ :=
