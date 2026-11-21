@@ -1054,6 +1054,8 @@ impl<
                 &self.choice,
                 self.tcb.byte_counting,
                 self.acked_text(ack),
+                una,
+                next,
             )
         } else if duplicate {
             duplicate_ack(
@@ -3637,4 +3639,5 @@ fn syn_sequence(t: &mut Tcb, iss: u64, now: u64) {
     t.congestion.limited_sent = 0;
     t.congestion.limited_allowance = 0;
     t.congestion.bytes_acked = 0;
+    t.congestion.round_end = iss;
 }

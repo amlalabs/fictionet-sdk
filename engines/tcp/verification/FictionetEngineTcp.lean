@@ -57,6 +57,7 @@ public import FictionetEngineTcp.Groups.control_pick
 public import FictionetEngineTcp.Groups.control_initial_window
 public import FictionetEngineTcp.Groups.control_loss_threshold
 public import FictionetEngineTcp.Groups.control_Choice
+public import FictionetEngineTcp.Groups.control_no_raise_in_avoidance
 public import FictionetEngineTcp.Groups.control_limited_transmit
 public import FictionetEngineTcp.Groups.control_congestion_timeout
 public import FictionetEngineTcp.Groups.control_idle_restart

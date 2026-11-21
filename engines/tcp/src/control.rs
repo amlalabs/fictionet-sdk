@@ -128,6 +128,12 @@ pub struct Congestion {
     pub limited_sent: u64,
     pub limited_allowance: u64,
     pub bytes_acked: u64,
+    /// SND.NXT when congestion avoidance last raised cwnd. The next raise
+    /// waits for an ACK from SND.UNA at or past it: every octet it
+    /// acknowledges was sent after the last raise, so cwnd grows at most
+    /// once between a segment's transmission and its ACK (RFC 5681 section
+    /// 3.1, `TcpProtoSpec.CaPerRttOk`).
+    pub round_end: u64,
 }
 
 impl Congestion {
@@ -143,6 +149,7 @@ impl Congestion {
             limited_sent: 0,
             limited_allowance: 0,
             bytes_acked: 0,
+            round_end: 0,
         }
     }
 }
@@ -197,7 +204,6 @@ pub struct Choice {
     pub one_segment: Option<u64>,
     pub restart_window: Option<u64>,
     pub growth: Option<u64>,
-    pub slow_start_at_threshold: bool,
     pub close_ok: bool,
 }
 
@@ -206,8 +212,19 @@ pub fn chosen_threshold(choice: &Choice, flight: u64, mss: u64) -> u64 {
     pick(choice.loss_threshold, 1, loss_threshold(flight, mss))
 }
 
-/// RFC 5681 sections 3.1 and 3.2 (`TcpSpec.newAck`).
-pub fn new_ack(c: Congestion, choice: &Choice, byte_counting: bool, bytes: u64) -> Congestion {
+/// RFC 5681 sections 3.1 and 3.2 (`TcpSpec.newAck`): an ACK that moves
+/// SND.UNA from `una`, acknowledging `bytes` octets of text, with SND.NXT at
+/// `next`. Slow start runs while cwnd is below ssthresh; at or above it,
+/// congestion avoidance, where "cwnd MUST NOT be increased by more than SMSS
+/// bytes per RTT" (`round_end`).
+pub fn new_ack(
+    c: Congestion,
+    choice: &Choice,
+    byte_counting: bool,
+    bytes: u64,
+    una: u64,
+    next: u64,
+) -> Congestion {
     if bytes == 0 {
         return c;
     }
@@ -222,19 +239,23 @@ pub fn new_ack(c: Congestion, choice: &Choice, byte_counting: bool, bytes: u64) 
         reset.bytes_acked = 0;
         return reset;
     }
-    let slow = (c.cwnd < c.ssthresh) | ((c.cwnd == c.ssthresh) & choice.slow_start_at_threshold);
-    if slow {
+    if c.cwnd < c.ssthresh {
         reset.cwnd = c.cwnd + pick(choice.growth, 0, min64(bytes, c.mss));
         reset.bytes_acked = 0;
         return reset;
     }
+    let fresh = c.round_end <= una;
     if byte_counting {
-        if c.cwnd <= c.bytes_acked + bytes {
+        if fresh & (c.cwnd <= c.bytes_acked + bytes) {
             reset.cwnd = c.cwnd + pick(choice.growth, 0, c.mss);
             reset.bytes_acked = c.bytes_acked + bytes - c.cwnd;
+            reset.round_end = next;
         } else {
             reset.bytes_acked = c.bytes_acked + bytes;
         }
+        return reset;
+    }
+    if !fresh {
         return reset;
     }
     // Equation (3). A peer's zero MSS can leave cwnd at zero; the spec's
@@ -245,6 +266,7 @@ pub fn new_ack(c: Congestion, choice: &Choice, byte_counting: bool, bytes: u64) 
         c.mss * c.mss / c.cwnd
     };
     reset.cwnd = c.cwnd + min64(c.mss, max64(1, quotient));
+    reset.round_end = next;
     reset
 }
 
@@ -267,13 +289,25 @@ pub fn duplicate_ack(
         next.fast_recovery = true;
         next.bytes_acked = 0;
         next.ssthresh = threshold;
-        next.cwnd = threshold + 3 * c.mss;
+        next.cwnd = no_raise_in_avoidance(c, threshold + 3 * c.mss);
         return next;
     }
     if allow_limited & (count <= 2) {
         next.limited_allowance = c.limited_allowance + c.mss;
     }
     next
+}
+
+/// The cwnd the third duplicate ACK (RFC 5681 section 3.2 step 3) or a
+/// timeout (section 3.1) sets, `value`, kept at most cwnd in congestion
+/// avoidance: `TcpProtoSpec.CaPerRttOk` counts those records there, and RFC
+/// 5681 bounds both from above ("no more than").
+pub fn no_raise_in_avoidance(c: Congestion, value: u64) -> u64 {
+    if c.ssthresh <= c.cwnd {
+        min64(c.cwnd, value)
+    } else {
+        value
+    }
 }
 
 /// RFC 5681 section 3.2 step 1 (`TcpSpec.limitedTransmit`).
@@ -288,7 +322,7 @@ pub fn limited_transmit(c: &Congestion) -> u64 {
 /// RFC 5681 section 3.1 (`TcpSpec.congestionTimeout`).
 pub fn congestion_timeout(c: Congestion, choice: &Choice, flight: u64) -> Congestion {
     let mut next = c;
-    next.cwnd = pick(choice.one_segment, 1, c.mss);
+    next.cwnd = no_raise_in_avoidance(c, pick(choice.one_segment, 1, c.mss));
     next.fast_recovery = false;
     next.duplicate_acks = 0;
     next.timeout_recovery = true;
