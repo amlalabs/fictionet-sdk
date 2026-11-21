@@ -7,8 +7,9 @@
 //! packet pool are the caller's (`fictionet_core::pool`): a received
 //! segment's text stays in the packet it came in, read in place, and a
 //! segment owed to IP takes one packet from the pool when IP pulls it,
-//! which its text is written into then. What it owes IP is a few fields of
-//! the connection, not a queue. The receive and send buffers come with the
+//! which its text is written into then. What it owes IP, and what it owes
+//! the application, is a few fields of the connection, not a queue. The
+//! receive and send buffers come with the
 //! OPEN that brings them. The queues and bitmaps are slices of the
 //! caller's memory, so one connection's code serves any sizes.
 //!
@@ -21,12 +22,11 @@ use core::marker::PhantomData;
 
 use fictionet_core::pool::{Packet, Packets};
 
-use crate::Event;
 use crate::send::Sent;
 
 /// Every place one connection keeps something, as one type. It is `Sized`,
 /// so its places can name the records of the connection's sides, which are
-/// written in its own types (`Event<Self>`).
+/// written in its own types.
 pub trait Memory: Sized {
     /// The packet handle of the network's packet pool.
     type Packet: Packet;
@@ -39,8 +39,6 @@ pub trait Memory: Sized {
     type Bitmap: AsRef<[u64]> + AsMut<[u64]>;
     /// The retransmission queue's entries.
     type Sent: AsRef<[Sent]> + AsMut<[Sent]>;
-    /// The events queued for the application.
-    type User: AsRef<[Option<Event<Self>>]> + AsMut<[Option<Event<Self>>]>;
 }
 
 /// One connection's memory besides its buffers: a value of each place
@@ -56,39 +54,24 @@ pub struct Parts<M: Memory> {
     pub board: M::Bitmap,
     /// The retransmission queue's places.
     pub sent: M::Sent,
-    /// The places of events for the application.
-    pub user: M::User,
 }
 
-/// A memory of arrays: `SENT` retransmission entries, `USERQ` notices and
-/// `WORDS` words in each bitmap, with the pool `K` and buffers `F`.
-pub struct Fixed<K, F, const SENT: usize, const USERQ: usize, const WORDS: usize>(
-    PhantomData<(K, F)>,
-);
+/// A memory of arrays: `SENT` retransmission entries and `WORDS` words in
+/// each bitmap, with the pool `K` and buffers `F`.
+pub struct Fixed<K, F, const SENT: usize, const WORDS: usize>(PhantomData<(K, F)>);
 
-impl<
-    K: Packets,
-    F: AsRef<[u8]> + AsMut<[u8]>,
-    const SENT: usize,
-    const USERQ: usize,
-    const WORDS: usize,
-> Memory for Fixed<K, F, SENT, USERQ, WORDS>
+impl<K: Packets, F: AsRef<[u8]> + AsMut<[u8]>, const SENT: usize, const WORDS: usize> Memory
+    for Fixed<K, F, SENT, WORDS>
 {
     type Packet = K::Packet;
     type Packets = K;
     type Buffer = F;
     type Bitmap = [u64; WORDS];
     type Sent = [Sent; SENT];
-    type User = [Option<Event<Self>>; USERQ];
 }
 
-impl<
-    K: Packets,
-    F: AsRef<[u8]> + AsMut<[u8]>,
-    const SENT: usize,
-    const USERQ: usize,
-    const WORDS: usize,
-> Fixed<K, F, SENT, USERQ, WORDS>
+impl<K: Packets, F: AsRef<[u8]> + AsMut<[u8]>, const SENT: usize, const WORDS: usize>
+    Fixed<K, F, SENT, WORDS>
 {
     /// One connection's memory, every place empty, on the pool `packets`.
     pub fn parts(packets: K) -> Parts<Self> {
@@ -97,7 +80,6 @@ impl<
             held: [0; WORDS],
             board: [0; WORDS],
             sent: [Sent::EMPTY; SENT],
-            user: core::array::from_fn(|_| None),
         }
     }
 }
