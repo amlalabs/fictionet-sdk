@@ -7,7 +7,7 @@ import WirePrelude
 The table covers RFC 4251 sections 5-7 and the endpoint requirements of
 RFCs 4253, 4252 and 4254 in the scope below. Names are in namespace `Ssh`.
 Sender duties and receiver duties are distinct. Trace and connection rules
-in this table live in the engine module `SshEngineSpec.Connection`.
+in this table live in the engine module `SshConnection`.
 Registration procedures and domain ownership are administrative duties, not
 endpoint predicates; the existing scope discussion below excludes them.
 
@@ -120,7 +120,7 @@ contains terminal-mode format rules, checked by `decodeModes` and
 /-
 # SSH protocol specification (RFC 4251 §5-7, RFC 4253, RFC 4252, RFC 4254)
 
-The protocol package states SSH wire formats; `SshEngineSpec.Connection`
+The protocol package states SSH wire formats; `SshConnection`
 states the trace and connection rules, written from the RFC text alone. It imports no implementation and no translation. It is meant
 to judge an implementation afterwards.
 

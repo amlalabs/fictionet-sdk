@@ -9,3 +9,5 @@ package protoMptcpSpec where
 
 @[default_target] lean_lib MptcpProtoSpec where
   roots := #[`MptcpProtoSpec, `MptcpProtoSpec.Encode, `MptcpProtoSpec.EngineWire]
+
+@[default_target] lean_lib MptcpProtocolRules

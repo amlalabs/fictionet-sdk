@@ -1,5 +1,5 @@
 import MptcpProtoSpec.EngineWire
-import MptcpEngineSpec.ProtocolRules
+import MptcpProtocolRules
 import TcpProtoSpec
 
 /-!
@@ -11,7 +11,7 @@ RFC 8684's rules have one copy, the protocol specification:
   DSS checksum (`decode`, `Encodes`, `token`, `idsn`, `joinHmac`,
   `dssChecksum`, `dssChecksumValid`, `addAddrHmac`), and the engine's wire
   domain (`MptcpProtoSpec.EngineWire`);
-* `MptcpEngineSpec.ProtocolRules` (namespace `MptcpSpec`): connection state,
+* `MptcpProtocolRules` (namespace `MptcpSpec`): connection state,
   negotiation, mappings, the data sequence space, Data ACKs, windows,
   retention, closing, address signals, fallback and the error table, with
   their MUST table.

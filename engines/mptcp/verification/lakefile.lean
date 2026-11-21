@@ -13,7 +13,7 @@ package mptcpProofs where
   packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
 
 -- The engine's choices, limits and interface, over the protocol's rules
--- (MptcpProtoSpec and MptcpEngineSpec.ProtocolRules).
+-- (MptcpProtoSpec and MptcpProtocolRules).
 @[default_target] lean_lib MptcpEngineSpec where
   roots := #[`MptcpEngineSpec]
 
