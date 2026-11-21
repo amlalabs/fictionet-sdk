@@ -5,11 +5,11 @@ public import FictionetProtoTcp.Groups.tcp_flags_SYN
 public import FictionetEngineTcp.Groups.control_CYCLE
 public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.types_RouteKind
+public import FictionetEngineTcp.Groups.send_Sent
 public import FictionetEngineTcp.Groups.types_SackBlock
-public import FictionetEngineTcp.Groups.types_Payload
 public import FictionetEngineTcp.Groups.Hold
-public import FictionetEngineTcp.Groups.rules_has
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState
+public import FictionetEngineTcp.Groups.rules_has
 public import FictionetEngineTcp.Groups.types_MAX_SACK
 public import FictionetEngineTcp.Groups.rules_Facts
 public import FictionetEngineTcp.Groups.rules_sack_extend
@@ -53,7 +53,7 @@ def rules.sack_within
       let i5 ← offset + length
       ok (i5 <= size)
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::note_sack]: loop 0:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::note_sack]: loop 0:
     Source: 'engines/tcp/src/rules.rs' -/
 @[rust_loop]
 def rules.TcpConnection.note_sack_loop0
@@ -81,7 +81,7 @@ def rules.TcpConnection.note_sack_loop0
   else ok (p.options.sack, p.options.sack_len, new_information)
 partial_fixpoint
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::note_sack]: loop 1:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::note_sack]: loop 1:
     Source: 'engines/tcp/src/rules.rs' -/
 @[rust_loop]
 def rules.TcpConnection.note_sack_loop1
@@ -105,20 +105,18 @@ def rules.TcpConnection.note_sack_loop1
   else ok cover
 partial_fixpoint
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::note_sack]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::note_sack]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.note_sack
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
-  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-  Clause0_Deferred)
+  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
+  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
-  (p : types.Segment Clause0_Packet) :
+  Clause0_Bitmap Clause0_Sent Clause0_User) (p : types.Segment Clause0_Packet)
+  :
   Result (TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-    Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
+    Clause0_Bitmap Clause0_Sent Clause0_User)
   := do
   let (a, i, new_information) ←
     rules.TcpConnection.note_sack_loop0 p self.tcb.sack_cover false 0#usize
@@ -156,22 +154,19 @@ def rules.TcpConnection.note_sack
             }
       }
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::segment]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::segment]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.segment
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
-  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-  Clause0_Deferred)
+  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
+  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
-  (p : types.Segment Clause0_Packet) (facts : rules.Facts)
-  (route : Option types.Route) :
+  Clause0_Bitmap Clause0_Sent Clause0_User) (p : types.Segment Clause0_Packet)
+  (facts : rules.Facts) (route : Option types.Route) :
   Result (Bool × (TcpConnection M Clause0_Packet Clause0_Packets
-    Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-    Clause0_Deferred) × (types.Segment Clause0_Packet))
+    Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User) × (types.Segment
+    Clause0_Packet))
   := do
   let syn ← rules.has p.flags fictionet_proto_tcp.tcp.flags.SYN
   let self1 ← rules.TcpConnection.note_sack memoryMemoryInst self p

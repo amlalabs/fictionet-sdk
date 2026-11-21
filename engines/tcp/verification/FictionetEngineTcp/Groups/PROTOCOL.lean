@@ -3,12 +3,14 @@ module
 public import Aeneas
 public import FictionetInterfaceDatagrams.Groups.IpSend
 public import FictionetInterfaceDatagrams.Groups.Leading
-public import FictionetEngineTcp.Groups.types_SackBlock
-public import FictionetEngineTcp.Groups.types_Payload
+public import FictionetEngineTcp.Groups.send_Sent
+public import FictionetEngineTcp.Groups.send_Ends
+public import FictionetEngineTcp.Groups.rules_Header
 public import FictionetEngineTcp.Groups.Hold
-public import FictionetEngineTcp.Groups.send_Text_octets
-public import FictionetEngineTcp.Groups.wire_summary_of_loop
 public import FictionetEngineTcp.Groups.types_Outgoing
+public import FictionetEngineTcp.Groups.types_put_route_loop
+public import FictionetEngineTcp.Groups.wire_summary_of_loop
+public import FictionetEngineTcp.Groups.rules_TcpConnection_header_room
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -31,45 +33,62 @@ namespace fictionet_engine_tcp
     Visibility: public -/
 @[global_simps, irreducible] def PROTOCOL : Std.U8 := 6#u8
 
-/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::sent_segment]:
+/-- [fictionet_engine_tcp::send_of]:
     Source: 'engines/tcp/src/lib.rs' -/
-def TcpConnection.sent_segment
+def send_of
+  {P : Type _} (ends : send.Ends) (segment : P)
+  (leading : fictionet_interface_datagrams.Leading) :
+  Result (fictionet_interface_datagrams.IpSend (types.Outgoing P)
+    fictionet_interface_datagrams.Leading)
+  := do
+  ok
+    {
+      source := ends.source,
+      destination := ends.destination,
+      protocol := PROTOCOL,
+      tos := ends.tos,
+      hop_limit := (some ends.ttl),
+      dont_fragment := true,
+      options := leading,
+      payload :=
+        { segment, rcv_buff := ends.rcv_buff, rcv_user := ends.rcv_user },
+      receiver_limit := (some ends.receiver_limit),
+      initializing := false
+    }
+
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::built_reset]:
+    Source: 'engines/tcp/src/rules.rs' -/
+def rules.TcpConnection.built_reset
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
-  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-  Clause0_Deferred)
+  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
+  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
-  (owing : send.Owing Clause0_Packet) (extra : Slice Std.U8) :
+  Clause0_Bitmap Clause0_Sent Clause0_User) (reset : send.Reset) :
   Result ((Option (fictionet_interface_datagrams.IpSend (types.Outgoing
     Clause0_Packet) fictionet_interface_datagrams.Leading)) × (TcpConnection M
     Clause0_Packet Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent
-    Clause0_Ip Clause0_User Clause0_Deferred))
+    Clause0_User))
   := do
   let fields ←
-    wire.wire_of owing.source_port owing.destination_port owing.header
+    wire.wire_of reset.ends.source_port reset.ends.destination_port
+      reset.header
+  let room ← rules.TcpConnection.header_room memoryMemoryInst self
   let (o, t) ←
-    wire.sent memoryMemoryInst self.send_buffer self.packets (owing.source,
-      owing.destination) fields owing.text extra self.tcb.source_route
+    memoryMemoryInst.fictionet_corepoolPacketsInst.take self.packets room
   match o with
   | none => ok (none, { self with packets := t })
-  | some p =>
-    let (segment, leading) := p
-    ok (some
-      {
-        source := owing.source,
-        destination := owing.destination,
-        protocol := PROTOCOL,
-        tos := owing.tos,
-        hop_limit := (some owing.ttl),
-        dont_fragment := true,
-        options := leading,
-        payload :=
-          { segment, rcv_buff := owing.rcv_buff, rcv_user := owing.rcv_user },
-        receiver_limit := (some owing.receiver_limit),
-        initializing := false
-      }, { self with packets := t })
+  | some packet =>
+    let s ← lift (Array.to_slice (Std.Array.empty Std.U8))
+    let o1 ←
+      wire.sent memoryMemoryInst.fictionet_corepoolPacketInst packet (room,
+        0#usize) (reset.ends.source, reset.ends.destination) fields s
+        reset.route
+    match o1 with
+    | none => ok (none, { self with packets := t })
+    | some p =>
+      let (segment, leading) := p
+      let is ← send_of reset.ends segment leading
+      ok (some is, { self with packets := t })
 
 end fictionet_engine_tcp

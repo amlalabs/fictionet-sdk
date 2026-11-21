@@ -7,8 +7,8 @@ public import FictionetCore.Groups.Source_front_default
 public import FictionetCore.Groups.addresses_Address
 public import FictionetCore.Groups.endpoints_Address_is_v4
 public import FictionetCore.Groups.stack_Down
-public import FictionetInterfaceDatagrams.Groups.AddressFacts
 public import FictionetInterfaceDatagrams.Groups.Request
+public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetProtoUdp.Groups.udp_HEADER_LEN
 public import FictionetEngineUdp.Groups.kept_Waiting
 public import FictionetEngineUdp.Groups.OwedIp
@@ -31,15 +31,15 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_udp
-/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<M, Clause0_Ip, Clause0_Link, Clause0_Packet, Clause0_Rows, Clause0_Entries, Clause0_Reports, Clause0_Sends, Clause0_Index, Clause0_Packets>}::write]:
+/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<M, Clause0_Ip, Clause0_Packet, Clause0_Rows, Clause0_Entries, Clause0_Reports, Clause0_Sends, Clause0_Index, Clause0_Packets>}::write]:
     Source: 'engines/udp/src/lib.rs' -/
 def Udp.write
-  {M : Type _} {Clause0_Ip : Type _} {Clause0_Link : Type _} {Clause0_Packet :
-  Type _} {Clause0_Rows : Type _} {Clause0_Entries : Type _} {Clause0_Reports :
-  Type _} {Clause0_Sends : Type _} {Clause0_Index : Type _} {Clause0_Packets :
-  Type _} (memoryMemoryInst : memory.Memory M Clause0_Ip Clause0_Link
-  Clause0_Packet Clause0_Rows Clause0_Entries Clause0_Reports Clause0_Sends
-  Clause0_Index Clause0_Packets) (source : fictionet_core.addresses.Address)
+  {M : Type _} {Clause0_Ip : Type _} {Clause0_Packet : Type _} {Clause0_Rows :
+  Type _} {Clause0_Entries : Type _} {Clause0_Reports : Type _} {Clause0_Sends
+  : Type _} {Clause0_Index : Type _} {Clause0_Packets : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Ip Clause0_Packet Clause0_Rows
+  Clause0_Entries Clause0_Reports Clause0_Sends Clause0_Index Clause0_Packets)
+  (source : fictionet_core.addresses.Address)
   (destination : fictionet_core.addresses.Address)
   (ports : (Std.U16 × Std.U16)) (checksum_off : Bool) (data : Slice Std.U8)
   (out : Slice Std.U8) :
@@ -89,25 +89,21 @@ def Udp.write
   let s4 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 data
   ok (index_mut_back1 s4)
 
-/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<M, Clause0_Ip, Clause0_Link, Clause0_Packet, Clause0_Rows, Clause0_Entries, Clause0_Reports, Clause0_Sends, Clause0_Index, Clause0_Packets>}::take_to_ip]:
+/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<M, Clause0_Ip, Clause0_Packet, Clause0_Rows, Clause0_Entries, Clause0_Reports, Clause0_Sends, Clause0_Index, Clause0_Packets>}::take_to_ip]:
     Source: 'engines/udp/src/lib.rs' -/
 def Udp.take_to_ip
-  {M : Type _} {Clause0_Ip : Type _} {Clause0_Link : Type _} {Clause0_Packet :
-  Type _} {Clause0_Rows : Type _} {Clause0_Entries : Type _} {Clause0_Reports :
-  Type _} {Clause0_Sends : Type _} {Clause0_Index : Type _} {Clause0_Packets :
-  Type _} (memoryMemoryInst : memory.Memory M Clause0_Ip Clause0_Link
-  Clause0_Packet Clause0_Rows Clause0_Entries Clause0_Reports Clause0_Sends
-  Clause0_Index Clause0_Packets)
-  (self : Udp M Clause0_Ip Clause0_Link Clause0_Packet Clause0_Rows
+  {M : Type _} {Clause0_Ip : Type _} {Clause0_Packet : Type _} {Clause0_Rows :
+  Type _} {Clause0_Entries : Type _} {Clause0_Reports : Type _} {Clause0_Sends
+  : Type _} {Clause0_Index : Type _} {Clause0_Packets : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Ip Clause0_Packet Clause0_Rows
   Clause0_Entries Clause0_Reports Clause0_Sends Clause0_Index Clause0_Packets)
-  :
+  (self : Udp M Clause0_Ip Clause0_Packet Clause0_Rows Clause0_Entries
+  Clause0_Reports Clause0_Sends Clause0_Index Clause0_Packets) :
   Result ((Option (fictionet_core.stack.Down
     (fictionet_interface_datagrams.Request
-    (fictionet_interface_datagrams.Received fictionet_core.addresses.Address
-    Clause0_Packet (Option fictionet_core.addresses.Address) Clause0_Link
-    Clause0_Packet) Clause0_Packet))) × (Udp M Clause0_Ip Clause0_Link
-    Clause0_Packet Clause0_Rows Clause0_Entries Clause0_Reports Clause0_Sends
-    Clause0_Index Clause0_Packets))
+    (fictionet_interface_datagrams.Datagram Clause0_Packet) Clause0_Packet)))
+    × (Udp M Clause0_Ip Clause0_Packet Clause0_Rows Clause0_Entries
+    Clause0_Reports Clause0_Sends Clause0_Index Clause0_Packets))
   := do
   let b := core.option.Option.is_none self.pending
   if self.verdict_turn || b
@@ -222,75 +218,55 @@ def Udp.take_to_ip
         ok (some (fictionet_interface_datagrams.Request.Query q),
           { self with pending := o1, verdict_turn := true })
 
-/-- [fictionet_engine_udp::layer::{impl fictionet_core::Source<fictionet_core::stack::Down<fictionet_interface_datagrams::Request<fictionet_interface_datagrams::Received<fictionet_core::addresses::Address, Clause0_Packet, core::option::Option<fictionet_core::addresses::Address>, Clause0_Link, Clause0_Packet>, Clause0_Packet>>> for fictionet_engine_udp::Udp<M, Clause0_Ip, Clause0_Link, Clause0_Packet, Clause0_Rows, Clause0_Entries, Clause0_Reports, Clause0_Sends, Clause0_Index, Clause0_Packets>}::next]:
+/-- [fictionet_engine_udp::layer::{impl fictionet_core::Source<fictionet_core::stack::Down<fictionet_interface_datagrams::Request<fictionet_interface_datagrams::Datagram<Clause0_Packet>, Clause0_Packet>>> for fictionet_engine_udp::Udp<M, Clause0_Ip, Clause0_Packet, Clause0_Rows, Clause0_Entries, Clause0_Reports, Clause0_Sends, Clause0_Index, Clause0_Packets>}::next]:
     Source: 'engines/udp/src/layer.rs'
     Visibility: public -/
-def
-  Udp.Insts.Fictionet_coreSourceDownRequestReceivedAddressClause0_PacketOptionAddressClause0_LinkClause0_PacketClause0_Packet.next
-  {M : Type _} {Clause0_Ip : Type _} {Clause0_Link : Type _} {Clause0_Packet :
-  Type _} {Clause0_Rows : Type _} {Clause0_Entries : Type _} {Clause0_Reports :
-  Type _} {Clause0_Sends : Type _} {Clause0_Index : Type _} {Clause0_Packets :
-  Type _} (memoryMemoryInst : memory.Memory M Clause0_Ip Clause0_Link
-  Clause0_Packet Clause0_Rows Clause0_Entries Clause0_Reports Clause0_Sends
-  Clause0_Index Clause0_Packets)
-  (self : Udp M Clause0_Ip Clause0_Link Clause0_Packet Clause0_Rows
+def Udp.Insts.Fictionet_coreSourceDownRequestDatagramClause0_Packet.next
+  {M : Type _} {Clause0_Ip : Type _} {Clause0_Packet : Type _} {Clause0_Rows :
+  Type _} {Clause0_Entries : Type _} {Clause0_Reports : Type _} {Clause0_Sends
+  : Type _} {Clause0_Index : Type _} {Clause0_Packets : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Ip Clause0_Packet Clause0_Rows
   Clause0_Entries Clause0_Reports Clause0_Sends Clause0_Index Clause0_Packets)
-  :
+  (self : Udp M Clause0_Ip Clause0_Packet Clause0_Rows Clause0_Entries
+  Clause0_Reports Clause0_Sends Clause0_Index Clause0_Packets) :
   Result ((Option (fictionet_core.stack.Down
     (fictionet_interface_datagrams.Request
-    (fictionet_interface_datagrams.Received fictionet_core.addresses.Address
-    Clause0_Packet (Option fictionet_core.addresses.Address) Clause0_Link
-    Clause0_Packet) Clause0_Packet))) × (Udp M Clause0_Ip Clause0_Link
-    Clause0_Packet Clause0_Rows Clause0_Entries Clause0_Reports Clause0_Sends
-    Clause0_Index Clause0_Packets))
+    (fictionet_interface_datagrams.Datagram Clause0_Packet) Clause0_Packet)))
+    × (Udp M Clause0_Ip Clause0_Packet Clause0_Rows Clause0_Entries
+    Clause0_Reports Clause0_Sends Clause0_Index Clause0_Packets))
   := do
   Udp.take_to_ip memoryMemoryInst self
 
-/-- Trait implementation: [fictionet_engine_udp::layer::{impl fictionet_core::Source<fictionet_core::stack::Down<fictionet_interface_datagrams::Request<fictionet_interface_datagrams::Received<fictionet_core::addresses::Address, Clause0_Packet, core::option::Option<fictionet_core::addresses::Address>, Clause0_Link, Clause0_Packet>, Clause0_Packet>>> for fictionet_engine_udp::Udp<M, Clause0_Ip, Clause0_Link, Clause0_Packet, Clause0_Rows, Clause0_Entries, Clause0_Reports, Clause0_Sends, Clause0_Index, Clause0_Packets>}]
+/-- Trait implementation: [fictionet_engine_udp::layer::{impl fictionet_core::Source<fictionet_core::stack::Down<fictionet_interface_datagrams::Request<fictionet_interface_datagrams::Datagram<Clause0_Packet>, Clause0_Packet>>> for fictionet_engine_udp::Udp<M, Clause0_Ip, Clause0_Packet, Clause0_Rows, Clause0_Entries, Clause0_Reports, Clause0_Sends, Clause0_Index, Clause0_Packets>}]
     Source: 'engines/udp/src/layer.rs' -/
 @[reducible]
-def
-  Udp.Insts.Fictionet_coreSourceDownRequestReceivedAddressClause0_PacketOptionAddressClause0_LinkClause0_PacketClause0_Packet
-  {M : Type _} {Clause0_Ip : Type _} {Clause0_Link : Type _} {Clause0_Packet :
-  Type _} {Clause0_Rows : Type _} {Clause0_Entries : Type _} {Clause0_Reports :
-  Type _} {Clause0_Sends : Type _} {Clause0_Index : Type _} {Clause0_Packets :
-  Type _} (memoryMemoryInst : memory.Memory M Clause0_Ip Clause0_Link
-  Clause0_Packet Clause0_Rows Clause0_Entries Clause0_Reports Clause0_Sends
-  Clause0_Index Clause0_Packets) : fictionet_core.Source (Udp M Clause0_Ip
-  Clause0_Link Clause0_Packet Clause0_Rows Clause0_Entries Clause0_Reports
-  Clause0_Sends Clause0_Index Clause0_Packets) (fictionet_core.stack.Down
-  (fictionet_interface_datagrams.Request
-  (fictionet_interface_datagrams.Received fictionet_core.addresses.Address
-  Clause0_Packet (Option fictionet_core.addresses.Address) Clause0_Link
-  Clause0_Packet) Clause0_Packet)) := {
-  next :=
-    Udp.Insts.Fictionet_coreSourceDownRequestReceivedAddressClause0_PacketOptionAddressClause0_LinkClause0_PacketClause0_Packet.next
+def Udp.Insts.Fictionet_coreSourceDownRequestDatagramClause0_Packet {M :
+  Type _} {Clause0_Ip : Type _} {Clause0_Packet : Type _} {Clause0_Rows :
+  Type _} {Clause0_Entries : Type _} {Clause0_Reports : Type _} {Clause0_Sends
+  : Type _} {Clause0_Index : Type _} {Clause0_Packets : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Ip Clause0_Packet Clause0_Rows
+  Clause0_Entries Clause0_Reports Clause0_Sends Clause0_Index Clause0_Packets)
+  : fictionet_core.Source (Udp M Clause0_Ip Clause0_Packet Clause0_Rows
+  Clause0_Entries Clause0_Reports Clause0_Sends Clause0_Index Clause0_Packets)
+  (fictionet_core.stack.Down (fictionet_interface_datagrams.Request
+  (fictionet_interface_datagrams.Datagram Clause0_Packet) Clause0_Packet)) := {
+  next := Udp.Insts.Fictionet_coreSourceDownRequestDatagramClause0_Packet.next
     memoryMemoryInst
   ready := fictionet_core.Source.ready.default (fictionet_core.stack.Down
     (fictionet_interface_datagrams.Request
-    (fictionet_interface_datagrams.Received fictionet_core.addresses.Address
-    Clause0_Packet (Option fictionet_core.addresses.Address) Clause0_Link
-    Clause0_Packet) Clause0_Packet))
+    (fictionet_interface_datagrams.Datagram Clause0_Packet) Clause0_Packet))
   skip := fictionet_core.Source.skip.default (fictionet_core.stack.Down
     (fictionet_interface_datagrams.Request
-    (fictionet_interface_datagrams.Received fictionet_core.addresses.Address
-    Clause0_Packet (Option fictionet_core.addresses.Address) Clause0_Link
-    Clause0_Packet) Clause0_Packet))
+    (fictionet_interface_datagrams.Datagram Clause0_Packet) Clause0_Packet))
   front := fictionet_core.Source.front.default (fictionet_core.stack.Down
     (fictionet_interface_datagrams.Request
-    (fictionet_interface_datagrams.Received fictionet_core.addresses.Address
-    Clause0_Packet (Option fictionet_core.addresses.Address) Clause0_Link
-    Clause0_Packet) Clause0_Packet))
+    (fictionet_interface_datagrams.Datagram Clause0_Packet) Clause0_Packet))
   discard := fictionet_core.Source.discard.default (fictionet_core.stack.Down
     (fictionet_interface_datagrams.Request
-    (fictionet_interface_datagrams.Received fictionet_core.addresses.Address
-    Clause0_Packet (Option fictionet_core.addresses.Address) Clause0_Link
-    Clause0_Packet) Clause0_Packet))
+    (fictionet_interface_datagrams.Datagram Clause0_Packet) Clause0_Packet))
   octets := fictionet_core.Source.octets.default (fictionet_core.stack.Down
     (fictionet_interface_datagrams.Request
-    (fictionet_interface_datagrams.Received fictionet_core.addresses.Address
-    Clause0_Packet (Option fictionet_core.addresses.Address) Clause0_Link
-    Clause0_Packet) Clause0_Packet))
+    (fictionet_interface_datagrams.Datagram Clause0_Packet) Clause0_Packet))
 }
 
 end fictionet_engine_udp

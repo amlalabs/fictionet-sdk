@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetInterfaceStreams.Groups.Event
 public import FictionetEngineTcp.Groups.control_min64
 public import FictionetEngineTcp.Groups.types_CallError
-public import FictionetEngineTcp.Groups.types_Payload
+public import FictionetEngineTcp.Groups.send_Sent
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.receive_Window_clear_held_loop
@@ -81,21 +81,18 @@ def receive.Window.attach
   ok (old,
     { self1 with bytes := o, size, words := i2, start := next, ready := 0#u64 })
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::take_buffers]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::take_buffers]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.take_buffers
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
-  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-  Clause0_Deferred)
+  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
+  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
-  (incoming : Clause0_Buffer) (outgoing : Clause0_Buffer) :
+  Clause0_Bitmap Clause0_Sent Clause0_User) (incoming : Clause0_Buffer)
+  (outgoing : Clause0_Buffer) :
   Result (Bool × (TcpConnection M Clause0_Packet Clause0_Packets
-    Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-    Clause0_Deferred))
+    Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User))
   := do
   let b ← TcpConnection.has_buffers memoryMemoryInst self
   if b

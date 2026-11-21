@@ -2,11 +2,10 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetInterfaceDatagrams.Groups.HostAddresses
 public import FictionetInterfaceDatagrams.Groups.IcmpHeard
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
-public import FictionetInterfaceDatagrams.Groups.Passed
 public import FictionetInterfaceDatagrams.Groups.Request
+public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetEngineIcmp.Groups.Config
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -32,16 +31,11 @@ structure Icmp (M : Type _) (Clause0_Packet : Type _) where
   config : Config
   now : Std.U64
   down : Option (fictionet_interface_datagrams.Request
-    (fictionet_interface_datagrams.Delivery Clause0_Packet
-    fictionet_codec.parse.Span (fictionet_interface_datagrams.Passed
-    fictionet_codec.parse.Span)) Clause0_Packet)
+    (fictionet_interface_datagrams.Datagram Clause0_Packet) Clause0_Packet)
   up : Option (fictionet_interface_datagrams.IcmpHeard
-    (fictionet_interface_datagrams.Delivery Clause0_Packet
-    fictionet_codec.parse.Span (fictionet_interface_datagrams.Passed
-    fictionet_codec.parse.Span)) (fictionet_interface_datagrams.Errored
-    Clause0_Packet fictionet_codec.parse.Span))
-  pending : Option (fictionet_interface_datagrams.Delivery Clause0_Packet
-    fictionet_codec.parse.Span (fictionet_interface_datagrams.Passed
+    (fictionet_interface_datagrams.Datagram Clause0_Packet)
+    (fictionet_interface_datagrams.Errored Clause0_Packet
     fictionet_codec.parse.Span))
+  pending : Option (fictionet_interface_datagrams.Datagram Clause0_Packet)
 
 end fictionet_engine_icmp

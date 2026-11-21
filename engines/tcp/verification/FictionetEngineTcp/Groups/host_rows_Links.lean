@@ -63,6 +63,8 @@ structure host.rows.Row (C : Type _) (H : Type _) where
   next_sending : Option H
   telling : Bool
   next_telling : Option H
+  asking : Bool
+  next_asking : Option H
   retired : Bool
   told : host.rows.Told
   ready_told : Std.U64

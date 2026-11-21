@@ -2,6 +2,10 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.piece_Piece
+public import FictionetProtoTcp.Groups.segment_Permitted
+public import FictionetEngineTcp.Groups.types_SackBlock
+public import FictionetEngineTcp.Groups.types_MAX_SACK
+public import FictionetEngineTcp.Groups.types_Payload_one
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -37,5 +41,35 @@ def types.piece_of
                  else ok 0#usize
   fictionet_core.piece.Piece.truncate coreconvertAsRefBSliceU8Inst range1
     length
+
+/-- [fictionet_engine_tcp::wire::segment_of]:
+    Source: 'engines/tcp/src/wire.rs'
+    Visibility: public -/
+def wire.segment_of
+  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (packet : B) (start : Std.U32) («end» : Std.U32)
+  (decoded : fictionet_proto_tcp.segment.Decoded) :
+  Result (types.Segment B)
+  := do
+  let i ← lift (UScalar.cast .Usize decoded.fields.data_offset)
+  let header_len ← 4#usize * i
+  let «at» ← lift (UScalar.cast .Usize start)
+  let o ← wire.options_of decoded.options
+  let i1 ← «at» + header_len
+  let i2 ← lift (UScalar.cast .Usize «end»)
+  let p ← types.piece_of coreconvertAsRefBSliceU8Inst packet i1 i2
+  let p1 ← types.Payload.one coreconvertAsRefBSliceU8Inst p
+  ok
+    {
+      source_port := decoded.fields.source_port,
+      destination_port := decoded.fields.destination_port,
+      seq := decoded.fields.sequence,
+      ack := decoded.fields.acknowledgment,
+      flags := decoded.fields.flags,
+      window := decoded.fields.window,
+      urgent := decoded.fields.urgent,
+      options := o,
+      payload := p1
+    }
 
 end fictionet_engine_tcp

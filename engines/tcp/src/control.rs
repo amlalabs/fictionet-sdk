@@ -495,7 +495,6 @@ pub struct Tcb {
     /// The segment under way carried new SACK information.
     pub sack_new: bool,
     pub ecn_active: bool,
-    pub batch_pending: bool,
     pub peer_fin: bool,
     pub end_sent: bool,
     pub close_queued: bool,
