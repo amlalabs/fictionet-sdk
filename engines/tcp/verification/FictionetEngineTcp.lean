@@ -268,6 +268,7 @@ public import FictionetEngineTcp.Groups.rules_syn_mss
 public import FictionetEngineTcp.Groups.rules_reset_reply
 public import FictionetEngineTcp.Groups.rules_lt32
 public import FictionetEngineTcp.Groups.rules_TcpConnection_peer_is_new
+public import FictionetEngineTcp.Groups.rules_TcpConnection_crossing_syn_ack
 public import FictionetEngineTcp.Groups.rules_TcpConnection_return_to_listen
 public import FictionetEngineTcp.Groups.rules_TcpConnection_acceptable
 public import FictionetEngineTcp.Groups.rules_le32

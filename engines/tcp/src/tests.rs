@@ -2426,3 +2426,49 @@ fn a_syn_sent_again_after_urgent_data_carries_the_pointer() {
     assert!(again[0].flags & flags::URG != 0);
     assert_eq!(again[0].urgent, 11);
 }
+
+/// RFC 7323 sections 2.2 and 3.2 (`TcpProtoSpec.AgreedOk`): with crossing
+/// SYNs each side sends two SYN segments, and scaling and timestamps are on
+/// when both sides offered them in some handshake SYN. The peer's first SYN
+/// here offers neither; its <SYN,ACK> offers both, so both go on.
+#[test]
+fn a_crossing_syn_ack_can_turn_on_scaling_and_timestamps() {
+    let mut a = Side::<160>::new(engine(Config::default(), 1_000_000));
+    a.command(0, a.active_open());
+    let ours = a.outputs();
+    assert_eq!(ours.len(), 1);
+    let iss = ours[0].seq;
+    let peer = 7_000u32;
+    let syn = Segment {
+        seq: peer,
+        ack: 0,
+        flags: flags::SYN,
+        window: 65535,
+        urgent: 0,
+        options: Options::absent(),
+        payload: Payload::empty(),
+    };
+    step_below(&mut a.tcp, 1, vec![arrival(syn, false)]);
+    assert_eq!(a.tcp.state(), State::SynReceived);
+    assert!(!a.tcp.tcb.scaling & !a.tcp.tcb.timestamps_active);
+    let _ = a.outputs();
+    let mut options = Options::absent();
+    options.window_scale = Some(3);
+    options.timestamps = Some(Timestamps {
+        value: 500,
+        echo: 0,
+    });
+    let syn_ack = Segment {
+        seq: peer,
+        ack: iss.wrapping_add(1),
+        flags: flags::SYN | flags::ACK,
+        window: 65535,
+        urgent: 0,
+        options,
+        payload: Payload::empty(),
+    };
+    step_below(&mut a.tcp, 2, vec![arrival(syn_ack, false)]);
+    assert!(a.tcp.tcb.scaling);
+    assert_eq!(a.tcp.tcb.send_scale, 3);
+    assert!(a.tcp.tcb.timestamps_active);
+}
