@@ -285,7 +285,9 @@ public import FictionetEngineTcp.Groups.TcpConnection_new_closure_1
 public import FictionetEngineTcp.Groups.TcpConnection_new_closure
 public import FictionetEngineTcp.Groups.initial_tcb
 public import FictionetEngineTcp.Groups.TcpConnection_admits
-public import FictionetEngineTcp.Groups.host_Incoming
+public import FictionetEngineTcp.Groups.types_SegmentIn
+public import FictionetEngineTcp.Groups.host_big_endian_loop
+public import FictionetEngineTcp.Groups.host_IpInput
 public import FictionetEngineTcp.Groups.host_Command
 public import FictionetEngineTcp.Groups.host_OpenError
 public import FictionetEngineTcp.Groups.host_CallError
@@ -469,6 +471,5 @@ public import FictionetEngineTcp.Groups.types_CallError_Insts_CoreCloneClone_clo
 public import FictionetEngineTcp.Groups.types_CallError_Insts_CoreMarkerStructuralPartialEq
 public import FictionetEngineTcp.Groups.types_CallError_Insts_CoreCmpPartialEqCallError_eq
 public import FictionetEngineTcp.Groups.types_SendMore_Insts_CoreCloneClone_clone
-public import FictionetEngineTcp.Groups.types_Arrival_Insts_CoreCloneClone_clone
 public import FictionetEngineTcp.Groups.types_ToIp_Insts_CoreCloneClone_clone
 public import FictionetEngineTcp.Groups.types_Payload_Insts_CoreCloneClone
