@@ -43,8 +43,8 @@ pub struct Own {
 /// The host's IPv6 addresses.
 #[derive(Clone, Copy, Debug)]
 pub struct Addresses {
-    /// Which rows hold an address.
-    used: [bool; ADDRESSES],
+    /// How many rows, from the first, hold an address.
+    len: usize,
     rows: [Own; ADDRESSES],
 }
 
@@ -58,15 +58,15 @@ const NO_OWN: Own = Own {
 impl Addresses {
     /// No address.
     pub const EMPTY: Self = Self {
-        used: [false; ADDRESSES],
+        len: 0,
         rows: [NO_OWN; ADDRESSES],
     };
 
     /// The row holding `a`, or `ADDRESSES`.
     fn row_of(&self, a: u128) -> usize {
         let mut i = 0;
-        while i < ADDRESSES {
-            if self.used[i] & (self.rows[i].address == a) {
+        while (i < self.len) & (i < ADDRESSES) {
+            if self.rows[i].address == a {
                 return i;
             }
             i += 1;
@@ -106,8 +106,8 @@ impl Addresses {
     /// group of a tentative address before it sends a Neighbor Solicitation.
     fn solicited(&self, a: u128) -> bool {
         let mut i = 0;
-        while i < ADDRESSES {
-            if self.used[i] & (self.rows[i].address & 0xff_ffff == a & 0xff_ffff) {
+        while (i < self.len) & (i < ADDRESSES) {
+            if self.rows[i].address & 0xff_ffff == a & 0xff_ffff {
                 return true;
             }
             i += 1;
@@ -138,9 +138,9 @@ impl Addresses {
         let mut i = 0;
         let mut found = false;
         let mut first = 0;
-        while i < ADDRESSES {
+        while (i < self.len) & (i < ADDRESSES) {
             let o = self.rows[i];
-            if self.used[i] & self.source(o.address) {
+            if self.source(o.address) {
                 if matches!(o.standing, Standing::Preferred) {
                     return Some(o.address);
                 }
@@ -156,27 +156,28 @@ impl Addresses {
 
     /// Adds `a` as `standing`; false when the list has no room.
     fn add(&mut self, a: u128, anycast: bool, standing: Standing) -> bool {
-        let mut i = 0;
-        while i < ADDRESSES {
-            if !self.used[i] {
-                self.used[i] = true;
-                self.rows[i] = Own {
-                    address: a,
-                    anycast,
-                    standing,
-                };
-                return true;
-            }
-            i += 1;
+        let at = self.len;
+        if at >= ADDRESSES {
+            return false;
         }
-        false
+        self.rows[at] = Own {
+            address: a,
+            anycast,
+            standing,
+        };
+        self.len = at + 1;
+        true
     }
 
     /// Takes `a` off the list.
     fn remove(&mut self, a: u128) {
         let row = self.row_of(a);
-        if row < ADDRESSES {
-            self.used[row] = false;
+        if (row < ADDRESSES) & (self.len > 0) {
+            // The last row moves into the hole: the rows held stay first.
+            let last = self.len - 1;
+            self.rows[row] = self.rows[last];
+            self.rows[last] = NO_OWN;
+            self.len = last;
         }
     }
 

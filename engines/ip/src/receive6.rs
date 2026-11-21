@@ -173,7 +173,12 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
             self.icmp6(packet, control, source, destination);
             return;
         }
-        let reportable = self.may_report6(p, error_limit6(p, at.limit), at.group, false);
+        let limit = error_limit6(p, at.limit);
+        let reportable = if limit == at.limit {
+            self.may_report6_at(p, protocol, position, limit, at.group)
+        } else {
+            self.may_report6(p, limit, at.group, false)
+        };
         let received = Received {
             datagram: Datagram {
                 source: Address::V6(source),

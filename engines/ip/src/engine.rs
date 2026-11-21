@@ -469,11 +469,14 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
             let paths: &[Row<PathMtu>] = tables.paths.as_ref();
             let failed: &[Row<Address>] = tables.failed.as_ref();
             let ids: &[Ids] = tables.ids.as_ref();
+            // Identification buckets are found by masking a hash.
+            let n = ids.len();
             !sent.is_empty()
                 & !routes.is_empty()
                 & !paths.is_empty()
                 & !failed.is_empty()
-                & !ids.is_empty()
+                & (n != 0)
+                && (n & (n - 1) == 0)
         };
         if !config::valid(
             &host,
@@ -557,11 +560,13 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
     }
 
     /// The oldest item of the upper queue.
+    #[inline(always)]
     pub fn take_up(&mut self) -> Option<Upward<P::Packet>> {
         self.up.pop()
     }
 
     /// The oldest item of the link queue.
+    #[inline(always)]
     pub fn take_down(&mut self) -> Option<Downward<P::Packet>> {
         self.down.pop()
     }
@@ -578,11 +583,13 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
 
     /// Hands an item up; dropped when the upper queue is full (the caller
     /// checked room for what an input makes).
+    #[inline(always)]
     pub(crate) fn hand_up(&mut self, item: Upward<P::Packet>) {
         let _ = self.up.push(item);
     }
 
     /// Gives an item to the link; dropped when the link queue is full.
+    #[inline(always)]
     pub(crate) fn hand_down(&mut self, item: Downward<P::Packet>) {
         let _ = self.down.push(item);
     }
