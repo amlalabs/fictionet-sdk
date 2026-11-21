@@ -331,6 +331,6 @@ def rules.TcpConnection.receive_reset
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
       coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
       coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self1
-      types.Notice.Closed
+      types.Notice.Reset
 
 end fictionet_engine_tcp
