@@ -16,7 +16,7 @@ public import FictionetEngineTcp.Groups.types_Payload_empty
 public import FictionetEngineTcp.Groups.types_Options_absent
 public import FictionetEngineTcp.Groups.rules_message
 public import FictionetEngineTcp.Groups.rules_TcpConnection_emit
-public import FictionetEngineTcp.Groups.rules_TcpConnection_clear_deferred_loop
+public import FictionetEngineTcp.Groups.rules_TcpConnection_flush
 public import FictionetEngineTcp.Groups.rules_TcpConnection_fail
 public import FictionetEngineTcp.Groups.types_Payload_normalize_bounds
 public import FictionetEngineTcp.Groups.rules_TcpConnection_reject
@@ -34,7 +34,7 @@ public import FictionetEngineTcp.Groups.rules_TcpConnection_set_user_timeout
 public import FictionetEngineTcp.Groups.rules_TcpConnection_retries_below
 public import FictionetEngineTcp.Groups.rules_TcpConnection_set_nagle
 public import FictionetEngineTcp.Groups.rules_TcpConnection_reject_request
-public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState
+public import FictionetEngineTcp.Groups.rules_TcpConnection_accept
 public import FictionetEngineTcp.Groups.rules_TcpConnection_request
 public import FictionetEngineTcp.Groups.rules_TcpConnection_passive_open
 public import FictionetEngineTcp.Groups.rules_TcpConnection_active_open

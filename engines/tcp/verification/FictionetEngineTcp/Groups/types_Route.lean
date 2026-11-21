@@ -141,6 +141,56 @@ structure control.Tcb where
   keep_interval : Std.U64
   keep_limit : Std.U64
 
+/-- [fictionet_engine_tcp::control::Saved]
+    Source: 'engines/tcp/src/control.rs'
+    Visibility: public -/
+structure control.Saved where
+  tcb : control.Tcb
+  start : Std.U64
+  ready : Std.U64
+
+/-- [fictionet_engine_tcp::control::{impl core::clone::Clone for fictionet_engine_tcp::control::Saved}::clone]:
+    Source: 'engines/tcp/src/control.rs'
+    Visibility: public -/
+def control.Saved.Insts.CoreCloneClone.clone
+  (self : control.Saved) : Result control.Saved := do
+  ok self
+
+/-- Trait implementation: [fictionet_engine_tcp::control::{impl core::clone::Clone for fictionet_engine_tcp::control::Saved}]
+    Source: 'engines/tcp/src/control.rs' -/
+@[reducible]
+def control.Saved.Insts.CoreCloneClone : core.clone.Clone control.Saved := {
+  clone := control.Saved.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_engine_tcp::control::{impl core::marker::Copy for fictionet_engine_tcp::control::Saved}]
+    Source: 'engines/tcp/src/control.rs' -/
+@[reducible]
+def control.Saved.Insts.CoreMarkerCopy : core.marker.Copy control.Saved := {
+  cloneInst := control.Saved.Insts.CoreCloneClone
+}
+
+/-- [fictionet_engine_tcp::control::{impl core::clone::Clone for fictionet_engine_tcp::control::Tcb}::clone]:
+    Source: 'engines/tcp/src/control.rs'
+    Visibility: public -/
+def control.Tcb.Insts.CoreCloneClone.clone
+  (self : control.Tcb) : Result control.Tcb := do
+  ok self
+
+/-- Trait implementation: [fictionet_engine_tcp::control::{impl core::clone::Clone for fictionet_engine_tcp::control::Tcb}]
+    Source: 'engines/tcp/src/control.rs' -/
+@[reducible]
+def control.Tcb.Insts.CoreCloneClone : core.clone.Clone control.Tcb := {
+  clone := control.Tcb.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_engine_tcp::control::{impl core::marker::Copy for fictionet_engine_tcp::control::Tcb}]
+    Source: 'engines/tcp/src/control.rs' -/
+@[reducible]
+def control.Tcb.Insts.CoreMarkerCopy : core.marker.Copy control.Tcb := {
+  cloneInst := control.Tcb.Insts.CoreCloneClone
+}
+
 /-- [fictionet_engine_tcp::control::{fictionet_engine_tcp::control::Tcb}::deadline]:
     Source: 'engines/tcp/src/control.rs'
     Visibility: public -/

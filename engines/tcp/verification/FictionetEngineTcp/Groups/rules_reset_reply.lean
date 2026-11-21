@@ -19,7 +19,7 @@ public import FictionetEngineTcp.Groups.types_Options_absent
 public import FictionetEngineTcp.Groups.rules_message
 public import FictionetEngineTcp.Groups.rules_TcpConnection_emit
 public import FictionetEngineTcp.Groups.send_Sent_after
-public import FictionetEngineTcp.Groups.rules_TcpConnection_clear_deferred_loop
+public import FictionetEngineTcp.Groups.rules_TcpConnection_flush
 public import FictionetEngineTcp.Groups.rules_TcpConnection_fail
 public import FictionetEngineTcp.Groups.send_SentRing_acknowledge_loop
 public import FictionetEngineTcp.Groups.rules_TcpConnection_finish_handshake

@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetEngineTcp.Groups.control_FAR
-public import FictionetEngineTcp.Groups.control_sub0
 public import FictionetEngineTcp.Groups.control_TIME_WAIT
 public import FictionetEngineTcp.Groups.control_RETRANSMIT
 public import FictionetEngineTcp.Groups.control_ACK_DUE
@@ -12,7 +11,6 @@ public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.types_Route
 public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.receive_Window
-public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -56,74 +54,5 @@ def rules.TcpConnection.enter_time_wait
   let t3 ← control.Tcb.set_deadline t2 control.OVERRIDE none
   let t4 ← control.Tcb.set_deadline t3 control.ACK_DUE none
   ok { self with tcb := t4 }
-
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::take_fin]:
-    Source: 'engines/tcp/src/rules.rs' -/
-def rules.TcpConnection.take_fin
-  {B : Type _} {S : Type _} {R : Type _} {V : Type _} {SENT : Std.Usize} {IPQ :
-  Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (typesServicesInst : types.Services
-  S B) (coreconvertAsRefRSliceU8Inst : core.convert.AsRef R (Slice Std.U8))
-  (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
-  (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
-  (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
-  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) :
-  Result (TcpConnection B S R V SENT IPQ USERQ DEFER)
-  := do
-  let i ← self.tcb.rcv_next + 1#u64
-  let i1 ← control.sub0 self.tcb.rcv_window 1#u64
-  let s ←
-    match self.tcb.state with
-    | types.State.Closed => ok types.State.Closed
-    | types.State.Pending => ok types.State.Pending
-    | types.State.Listen => ok types.State.Listen
-    | types.State.SynSent => ok types.State.SynSent
-    | types.State.SynReceived => ok types.State.SynReceived
-    | types.State.Established => ok types.State.CloseWait
-    | types.State.FinWaitOne => ok types.State.Closing
-    | types.State.FinWaitTwo => ok types.State.TimeWait
-    | types.State.CloseWait => ok types.State.CloseWait
-    | types.State.Closing => ok types.State.Closing
-    | types.State.LastAck => ok types.State.LastAck
-    | types.State.TimeWait => ok types.State.TimeWait
-  let b ← types.State.Insts.CoreCmpPartialEqState.eq s types.State.TimeWait
-  if b
-  then
-    rules.TcpConnection.enter_time_wait coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
-      {
-        self
-          with
-          tcb :=
-            {
-              self.tcb
-                with
-                rcv_next := i,
-                rcv_window := i1,
-                state := s,
-                peer_fin := true,
-                held_fin := none
-            }
-      }
-  else
-    ok
-      {
-        self
-          with
-          tcb :=
-            {
-              self.tcb
-                with
-                rcv_next := i,
-                rcv_window := i1,
-                state := s,
-                peer_fin := true,
-                held_fin := none
-            }
-      }
 
 end fictionet_engine_tcp

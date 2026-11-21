@@ -74,6 +74,7 @@ structure TcpConnection (B : Type _) (S : Type _) (R : Type _) (V : Type _)
   deferred_len : Std.Usize
   releasing : Std.Usize
   retained_syn : Option (types.Segment B)
+  previous_time_wait : Option control.Saved
   services : S
   choice : control.Choice
   batch_reserve : Std.Usize

@@ -35,6 +35,27 @@ structure rtt.TcpConfig where
   minimum : Std.U64
   maximum : Option Std.U64
 
+/-- [fictionet_core::rtt::{impl core::clone::Clone for fictionet_core::rtt::TcpConfig}::clone]:
+    Source: 'core/src/rtt.rs'
+    Visibility: public -/
+def rtt.TcpConfig.Insts.CoreCloneClone.clone
+  (self : rtt.TcpConfig) : Result rtt.TcpConfig := do
+  ok self
+
+/-- Trait implementation: [fictionet_core::rtt::{impl core::clone::Clone for fictionet_core::rtt::TcpConfig}]
+    Source: 'core/src/rtt.rs' -/
+@[reducible]
+def rtt.TcpConfig.Insts.CoreCloneClone : core.clone.Clone rtt.TcpConfig := {
+  clone := rtt.TcpConfig.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_core::rtt::{impl core::marker::Copy for fictionet_core::rtt::TcpConfig}]
+    Source: 'core/src/rtt.rs' -/
+@[reducible]
+def rtt.TcpConfig.Insts.CoreMarkerCopy : core.marker.Copy rtt.TcpConfig := {
+  cloneInst := rtt.TcpConfig.Insts.CoreCloneClone
+}
+
 /-- [fictionet_core::rtt::{fictionet_core::rtt::TcpConfig}::new]:
     Source: 'core/src/rtt.rs'
     Visibility: public -/

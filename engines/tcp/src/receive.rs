@@ -147,6 +147,18 @@ impl<R: AsRef<[u8]> + AsMut<[u8]>, V: AsRef<[u64]> + AsMut<[u64]>> Window<R, V> 
         min64(high + 1, low + self.size)
     }
 
+    /// The position of the first ready octet.
+    pub const fn start(&self) -> u64 {
+        self.start
+    }
+
+    /// Drops what is held above a gap and puts the ready text back at
+    /// `[start, start + ready)`, octets the buffer still holds.
+    pub fn resume(&mut self, start: u64, ready: u64) {
+        self.reset(start);
+        self.ready = ready;
+    }
+
     /// The position after the ready text.
     pub const fn next(&self) -> u64 {
         self.start + self.ready
