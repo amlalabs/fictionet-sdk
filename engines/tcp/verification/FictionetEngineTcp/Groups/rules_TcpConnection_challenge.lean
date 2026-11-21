@@ -20,8 +20,8 @@ public import FictionetEngineTcp.Groups.rules_has
 public import FictionetEngineTcp.Groups.rules_LONG
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
 public import FictionetEngineTcp.Groups.rules_TcpConnection_syn_awaited
-public import FictionetEngineTcp.Groups.rules_TcpConnection_emit
 public import FictionetEngineTcp.Groups.rules_TcpConnection_flush
+public import FictionetEngineTcp.Groups.rules_TcpConnection_emit
 public import FictionetEngineTcp.Groups.rules_TcpConnection_acknowledgment
 public import FictionetEngineTcp.Groups.rules_TcpConnection_draw_iss
 public import FictionetEngineTcp.Groups.rules_syn_sequence

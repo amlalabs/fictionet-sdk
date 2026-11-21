@@ -21,6 +21,9 @@ public import FictionetEngineTcp.Groups.Config
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.receive_Window_reset
 public import FictionetEngineTcp.Groups.types_Dscp_value
+public import FictionetEngineTcp.Groups.SPENT_IP
+public import FictionetEngineTcp.Groups.IP_WORK
+public import FictionetEngineTcp.Groups.IP_RESERVE
 public import FictionetEngineTcp.Groups.r2_beyond
 public import FictionetEngineTcp.Groups.send_Scoreboard_new_loop
 public import FictionetEngineTcp.Groups.send_SentRing_new
@@ -202,7 +205,6 @@ def TcpConnection.new
     | none => ok none
     | some rtt_config =>
       let tcb ← initial_tcb config rtt_config
-      let spent_cached ← control.Tcb.spent tcb
       let window ←
         receive.Window.new coreconvertAsRefRSliceU8Inst
           coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
@@ -235,6 +237,11 @@ def TcpConnection.new
           coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
           coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
           coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst) ()
+      let i3 ← IPQ - config.batch_reserve
+      let i4 ← IP_WORK + SPENT_IP
+      let i5 ← i3 - i4
+      let i6 ← IP_ROOM
+      let i7 ← i3 - i6
       ok (some
         {
           tcb,
@@ -264,10 +271,11 @@ def TcpConnection.new
               growth := none,
               close_ok := false
             },
-          batch_reserve := config.batch_reserve,
+          ip_work_limit := i5,
+          ip_room_limit := i7,
           owed := false,
           tick_at := none,
-          spent_cached
+          logged := false
         })
   else ok none
 

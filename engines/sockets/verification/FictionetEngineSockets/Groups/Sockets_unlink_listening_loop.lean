@@ -3,9 +3,10 @@ module
 public import Aeneas
 public import FictionetCore.Groups.pool_Id
 public import FictionetCore.Groups.pool_Pool
-public import FictionetEngineSockets.Groups.Sockets
-public import FictionetEngineSockets.Groups.Held
-public import FictionetEngineSockets.Groups.Record
+public import FictionetEngineSockets.Groups.UdpDown
+public import FictionetEngineSockets.Groups.Hold
+public import FictionetEngineSockets.Groups.Link
+public import FictionetEngineSockets.Groups.Writing
 public import FictionetEngineSockets.Groups.Endpoint
 public import FictionetEngineSockets.Groups.Sockets_next_of
 public import FictionetEngineSockets.Groups.Sockets_set_next
@@ -27,23 +28,27 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_sockets
-/-- [fictionet_engine_sockets::{fictionet_engine_sockets::Sockets<R, H, E, P, F, B, D, M, I>}::unlink_listening]: loop 0:
+/-- [fictionet_engine_sockets::{fictionet_engine_sockets::Sockets<R, H, L, E, P, F, B, D, M, I, X, G, C>}::unlink_listening]: loop 0:
     Source: 'engines/sockets/src/lib.rs' -/
 @[rust_loop]
 def Sockets.unlink_listening_loop
-  {R : Type _} {H : Type _} {E : Type _} {P : Type _} {F : Type _} {B : Type _}
-  {D : Type _} {M : Type _} {I : Type _} (fictionet_corepoolPoolRRecordIdInst :
-  fictionet_core.pool.Pool R (Record E P) fictionet_core.pool.Id)
-  (fictionet_corepoolPoolHHeldIdInst : fictionet_core.pool.Pool H (Held B)
-  fictionet_core.pool.Id) (EndpointInst : Endpoint E) (coremarkerCopyInst :
-  core.marker.Copy E) (coremarkerCopyInst1 : core.marker.Copy P)
-  («at» : fictionet_core.pool.Id) (self : Sockets R H E P F B D M I)
-  (record : fictionet_core.pool.Id) (after : Option fictionet_core.pool.Id) :
-  Result (Sockets R H E P F B D M I)
+  {R : Type _} {H : Type _} {L : Type _} {E : Type _} {P : Type _} {F : Type _}
+  {B : Type _} {D : Type _} {M : Type _} {I : Type _} {X : Type _} {G : Type _}
+  {C : Type _} (fictionet_corepoolPoolRRecordIdInst : fictionet_core.pool.Pool
+  R (Record E P) fictionet_core.pool.Id) (fictionet_corepoolPoolHHeldIdInst :
+  fictionet_core.pool.Pool H (Held G C) fictionet_core.pool.Id)
+  (coreconvertAsRefLSliceLinkInst : core.convert.AsRef L (Slice Link))
+  (coreconvertAsMutLSliceLinkInst : core.convert.AsMut L (Slice Link))
+  (EndpointInst : Endpoint E) (coremarkerCopyInst : core.marker.Copy E)
+  (coremarkerCopyInst1 : core.marker.Copy P) («at» : fictionet_core.pool.Id)
+  (self : Sockets R H L E P F B D M I X G C) (record : fictionet_core.pool.Id)
+  (after : Option fictionet_core.pool.Id) :
+  Result (Sockets R H L E P F B D M I X G C)
   := do
   let o ←
     Sockets.next_of fictionet_corepoolPoolRRecordIdInst
-      fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+      fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
+      coreconvertAsMutLSliceLinkInst EndpointInst coremarkerCopyInst
       coremarkerCopyInst1 self «at»
   match o with
   | none => ok self
@@ -52,34 +57,41 @@ def Sockets.unlink_listening_loop
     if b
     then
       Sockets.set_next fictionet_corepoolPoolRRecordIdInst
-        fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+        fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
+        coreconvertAsMutLSliceLinkInst EndpointInst coremarkerCopyInst
         coremarkerCopyInst1 self «at» after
     else
       Sockets.unlink_listening_loop fictionet_corepoolPoolRRecordIdInst
-        fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+        fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
+        coreconvertAsMutLSliceLinkInst EndpointInst coremarkerCopyInst
         coremarkerCopyInst1 next self record after
 partial_fixpoint
 
-/-- [fictionet_engine_sockets::{fictionet_engine_sockets::Sockets<R, H, E, P, F, B, D, M, I>}::unlink_listening]:
+/-- [fictionet_engine_sockets::{fictionet_engine_sockets::Sockets<R, H, L, E, P, F, B, D, M, I, X, G, C>}::unlink_listening]:
     Source: 'engines/sockets/src/lib.rs' -/
 def Sockets.unlink_listening
-  {R : Type _} {H : Type _} {E : Type _} {P : Type _} {F : Type _} {B : Type _}
-  {D : Type _} {M : Type _} {I : Type _} (fictionet_corepoolPoolRRecordIdInst :
-  fictionet_core.pool.Pool R (Record E P) fictionet_core.pool.Id)
-  (fictionet_corepoolPoolHHeldIdInst : fictionet_core.pool.Pool H (Held B)
-  fictionet_core.pool.Id) (EndpointInst : Endpoint E) (coremarkerCopyInst :
-  core.marker.Copy E) (coremarkerCopyInst1 : core.marker.Copy P)
-  (self : Sockets R H E P F B D M I) (binding : fictionet_core.pool.Id)
+  {R : Type _} {H : Type _} {L : Type _} {E : Type _} {P : Type _} {F : Type _}
+  {B : Type _} {D : Type _} {M : Type _} {I : Type _} {X : Type _} {G : Type _}
+  {C : Type _} (fictionet_corepoolPoolRRecordIdInst : fictionet_core.pool.Pool
+  R (Record E P) fictionet_core.pool.Id) (fictionet_corepoolPoolHHeldIdInst :
+  fictionet_core.pool.Pool H (Held G C) fictionet_core.pool.Id)
+  (coreconvertAsRefLSliceLinkInst : core.convert.AsRef L (Slice Link))
+  (coreconvertAsMutLSliceLinkInst : core.convert.AsMut L (Slice Link))
+  (EndpointInst : Endpoint E) (coremarkerCopyInst : core.marker.Copy E)
+  (coremarkerCopyInst1 : core.marker.Copy P)
+  (self : Sockets R H L E P F B D M I X G C) (binding : fictionet_core.pool.Id)
   (record : fictionet_core.pool.Id) :
-  Result (Sockets R H E P F B D M I)
+  Result (Sockets R H L E P F B D M I X G C)
   := do
   let after ←
     Sockets.next_of fictionet_corepoolPoolRRecordIdInst
-      fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+      fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
+      coreconvertAsMutLSliceLinkInst EndpointInst coremarkerCopyInst
       coremarkerCopyInst1 self record
   let o ←
     Sockets.first_listening fictionet_corepoolPoolRRecordIdInst
-      fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+      fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
+      coreconvertAsMutLSliceLinkInst EndpointInst coremarkerCopyInst
       coremarkerCopyInst1 self binding
   match o with
   | none => ok self
@@ -111,12 +123,16 @@ def Sockets.unlink_listening
         | Record.Releasing _ =>
           let t := get_mut_back o1
           ok { self with records := t }
+        | Record.Opening _ =>
+          let t := get_mut_back o1
+          ok { self with records := t }
         | Record.Port _ =>
           let t := get_mut_back o1
           ok { self with records := t }
     else
       Sockets.unlink_listening_loop fictionet_corepoolPoolRRecordIdInst
-        fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+        fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
+        coreconvertAsMutLSliceLinkInst EndpointInst coremarkerCopyInst
         coremarkerCopyInst1 first self record after
 
 end fictionet_engine_sockets

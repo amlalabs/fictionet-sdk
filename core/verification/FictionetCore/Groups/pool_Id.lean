@@ -86,4 +86,10 @@ def pool.Id.Insts.CoreCmpEq : core.cmp.Eq pool.Id := {
   assert_fields_are_eq := pool.Id.Insts.CoreCmpEq.assert_fields_are_eq
 }
 
+/-- [fictionet_core::pool::{fictionet_core::pool::Id}::index]:
+    Source: 'core/src/pool.rs'
+    Visibility: public -/
+def pool.Id.impl.index (self : pool.Id) : Result Std.Usize := do
+  ok self.index
+
 end fictionet_core

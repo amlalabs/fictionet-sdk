@@ -13,8 +13,8 @@ use crate::control::{
     ACK_DUE, APPLICATION, CYCLE, HALF, KEEP, LARGEST_WINDOW, OVERRIDE, PROBE, RECEIVE_BASE,
     RETRANSMIT, TIME_WAIT, Tcb, at_or_after, chosen_threshold, congestion_timeout, duplicate_ack,
     effective_mss, holds_sequence, idle_restart, in_window, initial_window, later, lift_seq,
-    lift_signed, max64, min64, new_ack, older_timestamp, pick, readable, retry_below, sub0,
-    synchronized, wire, writable,
+    lift_signed, max64, min64, new_ack, older_timestamp, pick, reached, readable, retry_below,
+    sub0, synchronized, wire, writable,
 };
 use crate::receive::Window;
 use crate::send::Sent;
@@ -1662,6 +1662,65 @@ impl<
         }
     }
 
+    /// A spent connection (`spent`) resets itself in the manner of ABORT,
+    /// rfc/tcp's `CloseCause.abort`: "The user's ABORT (§3.10.5), or the
+    /// stack resetting the connection itself (MUST-7, SHLD-3), in the
+    /// manner of ABORT". RFC 9293 section 3.10.5, ABORT, in SYN-RECEIVED,
+    /// ESTABLISHED, FIN-WAIT-1, FIN-WAIT-2 and CLOSE-WAIT:
+    ///
+    /// > Send a reset segment:
+    /// >
+    /// > <SEQ=SND.NXT><CTL=RST>
+    /// >
+    /// > All queued SENDs and RECEIVEs should be given "connection reset"
+    /// > notification; all segments queued for transmission (except for the
+    /// > RST formed above) or retransmission should be flushed.  Delete the
+    /// > TCB, enter CLOSED state, and return.
+    ///
+    /// In LISTEN, SYN-SENT, CLOSING, LAST-ACK and TIME-WAIT ABORT deletes
+    /// the TCB with no reset (rfc/tcp's `abortMayRst`). The application is
+    /// told of the reset and gets its buffers back (`finish_event`). A
+    /// closed connection has no connection to reset or report; its words
+    /// alone are spent. Then `renew` starts a fresh TCB.
+    fn abort_spent(&mut self) {
+        let state = self.tcb.state;
+        let reset = match state {
+            State::SynReceived
+            | State::Established
+            | State::FinWaitOne
+            | State::FinWaitTwo
+            | State::CloseWait => true,
+            _ => false,
+        };
+        // The flush keeps SND.NXT.
+        self.flush(State::Closed);
+        if reset {
+            let rst = message(
+                wire(self.tcb.snd_next),
+                None,
+                flags::RST,
+                None,
+                0,
+                Options::absent(),
+                Payload::empty(),
+            );
+            self.emit(rst);
+        }
+        if state != State::Closed {
+            self.report(Report::Aborted);
+        }
+    }
+
+    /// After `abort_spent`'s reset and notices are queued (with the
+    /// connection's own address, route and settings): a fresh closed TCB
+    /// with the clock kept (`fresh_tcb`), so no word passes its limit, and
+    /// the connection takes every input as a closed connection does.
+    fn renew(&mut self) {
+        self.tcb = crate::fresh_tcb(&self.tcb);
+        self.window.reset(RECEIVE_BASE);
+        self.previous_time_wait = None;
+    }
+
     /// RFC 9293 sections 3.10.7.1 to 3.10.7.4 (`TcpSpec.receiveSegment`),
     /// without TIME-WAIT reuse, which this engine does not choose. The ISS
     /// is drawn only where it is used: a SYN in LISTEN.
@@ -1863,7 +1922,7 @@ impl<
             return true;
         }
         match t.deadline(OVERRIDE) {
-            Some(at) => at <= t.now,
+            Some(at) => reached(at, t.now),
             None => false,
         }
     }
@@ -2061,7 +2120,8 @@ impl<
         if (self.unsent == 0) | (self.payload_limit() == 0) | !self.sent_spare() {
             let t = &mut self.tcb;
             // Twice the interval, stopped at `FAR` like the RTO it starts
-            // from (`Tcb::rto`), so the doubling never overflows.
+            // from (`Tcb::rto`), so the doubling never overflows; the
+            // connection is spent long before (`Tcb::spent`).
             let interval = later(t.probe_interval, t.probe_interval);
             t.set_deadline(PROBE, Some(later(now, interval)));
             t.probe_interval = interval;
@@ -2169,7 +2229,7 @@ impl<
 
     fn due(&self, row: usize) -> bool {
         match self.tcb.deadline(row) {
-            Some(at) => at <= self.tcb.now,
+            Some(at) => reached(at, self.tcb.now),
             None => false,
         }
     }
@@ -2178,7 +2238,7 @@ impl<
     /// (`TcpSpec.poll`).
     pub(crate) fn poll(&mut self) {
         let user_due = match self.tcb.user_deadline {
-            Some(at) => at <= self.tcb.now,
+            Some(at) => reached(at, self.tcb.now),
             None => false,
         };
         if self.due(APPLICATION) {
@@ -2283,7 +2343,7 @@ impl<
     /// application consumes new data": the ACK goes out only when the
     /// window field it carries grows. A count past the ready octets takes
     /// them all.
-    fn consume(&mut self, count: u64) {
+    pub(crate) fn consume(&mut self, count: u64) {
         let ready = self.window.ready();
         let taken = min64(count, ready);
         if taken == 0 {
@@ -2437,6 +2497,35 @@ impl<
         }
     }
 
+    /// The end of a batch: each deferred segment takes the current
+    /// acknowledgment and window, and is cut to the state now
+    /// (`cut_released`).
+    #[inline(never)]
+    fn release_deferred(&mut self) {
+        let t = &self.tcb;
+        let ack = wire(t.rcv_next);
+        let syn_window = min64(65535, t.rcv_window);
+        let window = t.advertised();
+        let una = t.snd_una;
+        let right = t.snd_una + t.snd_window;
+        let next = t.snd_next;
+        let mut i = 0usize;
+        while i < self.deferred_len {
+            if let Some(s) = &mut self.deferred[i] {
+                s.ack = ack;
+                s.window = if has(s.flags, flags::SYN) {
+                    syn_window as u16
+                } else {
+                    window as u16
+                };
+                if !cut_released(s, una, right, next) {
+                    self.deferred[i] = None;
+                }
+            }
+            i += 1;
+        }
+    }
+
     /// `TcpSpec.holdAcks`.
     fn hold_acks(&mut self, more: bool) {
         if more {
@@ -2469,21 +2558,8 @@ impl<
                 self.tcb.set_deadline(ACK_DUE, Some(now));
             }
         } else {
-            let t = &self.tcb;
-            let ack = wire(t.rcv_next);
-            let syn_window = min64(65535, t.rcv_window);
-            let window = t.advertised();
-            let mut i = 0usize;
-            while i < self.deferred_len {
-                if let Some(s) = &mut self.deferred[i] {
-                    s.ack = ack;
-                    s.window = if has(s.flags, flags::SYN) {
-                        syn_window as u16
-                    } else {
-                        window as u16
-                    };
-                }
-                i += 1;
+            if self.deferred_len > 0 {
+                self.release_deferred();
             }
             self.releasing = self.deferred_len;
             self.tcb.batch_pending = false;
@@ -3251,6 +3327,8 @@ impl<
         let Some(local_address) = self.tcb.local_address else {
             return;
         };
+        // A segment sent is an event of the RFC log (`end`).
+        self.logged = true;
         let ect = self.tcb.ecn_active && self.new_data(before, &segment);
         let more = SendMore {
             diffserv: self.tcb.diffserv,
@@ -3376,9 +3454,11 @@ impl<
                     }
                 }
                 Some(Fx::ToUser(n)) => {
+                    self.logged = true;
                     let _ = self.user.push(n);
                 }
                 Some(Fx::NegativeAdvice) => {
+                    self.logged = true;
                     let _ = self.ip.push(ToIp::NegativeAdvice);
                 }
                 None => {}
@@ -3424,14 +3504,32 @@ impl<
     }
 
     /// RFC 6298 section 5 and RFC 9293 sections 3.8.3, 3.8.4 and 3.8.6
-    /// (`TcpSpec.finalize`), then `enqueue`.
+    /// (`TcpSpec.finalize`), then `enqueue`. An event that leaves the
+    /// connection spent is followed by its abort (`abort_spent`), so no
+    /// word passes its limit.
     pub(crate) fn finalize(&mut self, before: &Before, refresh: bool) {
+        self.finish_event(before, refresh);
+        self.abort_if_spent();
+    }
+
+    /// The end of every event: a connection the event left spent aborts
+    /// itself (`abort_spent`), its reset and notices queued like any
+    /// event's, and starts a fresh TCB (`renew`).
+    pub(crate) fn abort_if_spent(&mut self) {
+        if self.spent() {
+            let before = self.before();
+            self.abort_spent();
+            self.finish_event(&before, false);
+            self.renew();
+        }
+    }
+
+    fn finish_event(&mut self, before: &Before, refresh: bool) {
         self.release_closed();
         let resent = self.advise(before);
         let acked = self.finish_effects(before);
         self.timers(before, refresh, resent, acked);
         self.keep_time_wait(before);
-        self.refresh_cached();
     }
 
     /// RFC 6298 section 5 and RFC 9293 section 3.8.3 (`TcpSpec.resent`):
@@ -3744,6 +3842,57 @@ pub fn sack_extend(cover: Option<(u32, u64)>, left: u32, length: u64) -> Option<
 
 /// Adds `block` to the first `len` of `out` unless it is there or `out`
 /// holds `count`. Returns the new length.
+/// rfc/tcp `DataWindowOk` and `SendSequenceOk` (RFC 9293 sections
+/// 3.8.6.2.1 and 3.10.7.4): a segment deferred during a batch of arrivals
+/// goes out when the batch ends, cut to the state then. Its text keeps only
+/// the octets not yet acknowledged (from SND.UNA, `una`) that the peer's
+/// window takes (below `right`, SND.UNA + SND.WND); its FIN stays only when
+/// every octet before it stays and the FIN is not yet acknowledged. A
+/// segment left with neither is dropped (answers false): the batch's
+/// acknowledgment is then owed to the ACK timer the batch armed. A SYN
+/// segment is released as it is. Positions are lifted from SND.NXT, `next`.
+fn cut_released<B: AsRef<[u8]>>(s: &mut Segment<B>, una: u64, right: u64, next: u64) -> bool {
+    if has(s.flags, flags::SYN) {
+        return true;
+    }
+    let first = lift_seq(next, s.seq);
+    let len = s.payload.len() as u64;
+    let end = first + len;
+    let low = max64(first, una);
+    let high = min64(end, right);
+    let kept = if low < high { high - low } else { 0 };
+    let fin = has(s.flags, flags::FIN) & (high == end) & (una <= end);
+    if (kept == 0) & !fin {
+        return false;
+    }
+    if (low != first) | (kept != len) {
+        cut_payload(&mut s.payload, low - first, kept);
+        s.seq = wire(low);
+    }
+    if !fin {
+        s.flags &= !flags::FIN;
+    }
+    true
+}
+
+/// The `kept` octets of `payload` from `skip` on.
+fn cut_payload<B: AsRef<[u8]>>(payload: &mut Payload<B>, skip: u64, kept: u64) {
+    match payload {
+        Payload::Sent { start, len } => {
+            *start += skip;
+            *len = kept;
+        }
+        Payload::Range(range) => {
+            fictionet_core::Source::<u8>::skip(range, skip as usize);
+            range.truncate(kept as usize);
+        }
+        Payload::Empty => {}
+    }
+    if kept == 0 {
+        *payload = Payload::Empty;
+    }
+}
+
 fn add_block(out: &mut [(u64, u64); 4], len: usize, count: usize, block: (u64, u64)) -> usize {
     if len >= count {
         return len;

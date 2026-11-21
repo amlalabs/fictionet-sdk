@@ -3,11 +3,15 @@ module
 public import Aeneas
 public import FictionetCore.Groups.pool_Id
 public import FictionetCore.Groups.pool_Pool
-public import FictionetEngineSockets.Groups.Sockets
-public import FictionetEngineSockets.Groups.Held
+public import FictionetInterfaceSockets.Groups.CallError
+public import FictionetInterfaceSockets.Groups.Command
+public import FictionetEngineSockets.Groups.UdpDown
+public import FictionetEngineSockets.Groups.Hold
+public import FictionetEngineSockets.Groups.Link
 public import FictionetEngineSockets.Groups.Binding
-public import FictionetEngineSockets.Groups.Record
+public import FictionetEngineSockets.Groups.Writing
 public import FictionetEngineSockets.Groups.Endpoint
+public import FictionetEngineSockets.Groups.Sockets_say
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -25,18 +29,22 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_sockets
-/-- [fictionet_engine_sockets::{fictionet_engine_sockets::Sockets<R, H, E, P, F, B, D, M, I>}::binding_mut]:
+/-- [fictionet_engine_sockets::{fictionet_engine_sockets::Sockets<R, H, L, E, P, F, B, D, M, I, X, G, C>}::binding_mut]:
     Source: 'engines/sockets/src/lib.rs' -/
 def Sockets.binding_mut
-  {R : Type _} {H : Type _} {E : Type _} {P : Type _} {F : Type _} {B : Type _}
-  {D : Type _} {M : Type _} {I : Type _} (fictionet_corepoolPoolRRecordIdInst :
-  fictionet_core.pool.Pool R (Record E P) fictionet_core.pool.Id)
-  (fictionet_corepoolPoolHHeldIdInst : fictionet_core.pool.Pool H (Held B)
-  fictionet_core.pool.Id) (EndpointInst : Endpoint E) (coremarkerCopyInst :
-  core.marker.Copy E) (coremarkerCopyInst1 : core.marker.Copy P)
-  (self : Sockets R H E P F B D M I) («name» : fictionet_core.pool.Id) :
-  Result ((Option (Binding E)) × (Option (Binding E) → Sockets R H E P F B D
-    M I))
+  {R : Type _} {H : Type _} {L : Type _} {E : Type _} {P : Type _} {F : Type _}
+  {B : Type _} {D : Type _} {M : Type _} {I : Type _} {X : Type _} {G : Type _}
+  {C : Type _} (fictionet_corepoolPoolRRecordIdInst : fictionet_core.pool.Pool
+  R (Record E P) fictionet_core.pool.Id) (fictionet_corepoolPoolHHeldIdInst :
+  fictionet_core.pool.Pool H (Held G C) fictionet_core.pool.Id)
+  (coreconvertAsRefLSliceLinkInst : core.convert.AsRef L (Slice Link))
+  (coreconvertAsMutLSliceLinkInst : core.convert.AsMut L (Slice Link))
+  (EndpointInst : Endpoint E) (coremarkerCopyInst : core.marker.Copy E)
+  (coremarkerCopyInst1 : core.marker.Copy P)
+  (self : Sockets R H L E P F B D M I X G C)
+  («name» : fictionet_core.pool.Id) :
+  Result ((Option (Binding E)) × (Option (Binding E) → Sockets R H L E P F B
+    D M I X G C))
   := do
   match self.unbinding with
   | none =>
@@ -75,6 +83,11 @@ def Sockets.binding_mut
                     { self with records := t }
         ok (none, back)
       | Record.Releasing _ =>
+        let back :=
+          fun o1 => let t := get_mut_back o
+                    { self with records := t }
+        ok (none, back)
+      | Record.Opening _ =>
         let back :=
           fun o1 => let t := get_mut_back o
                     { self with records := t }
@@ -130,10 +143,49 @@ def Sockets.binding_mut
             fun o1 => let t := get_mut_back o
                       { self with records := t }
           ok (none, back)
+        | Record.Opening _ =>
+          let back :=
+            fun o1 => let t := get_mut_back o
+                      { self with records := t }
+          ok (none, back)
         | Record.Port _ =>
           let back :=
             fun o1 => let t := get_mut_back o
                       { self with records := t }
           ok (none, back)
+
+/-- [fictionet_engine_sockets::calls::{fictionet_engine_sockets::Sockets<R, H, L, E, P, F, B, D, M, I, X, G, C>}::unbind]:
+    Source: 'engines/sockets/src/calls.rs' -/
+def calls.Sockets.unbind
+  {R : Type _} {H : Type _} {L : Type _} {E : Type _} {P : Type _} {F : Type _}
+  {B : Type _} {D : Type _} {M : Type _} {I : Type _} {X : Type _} {G : Type _}
+  {C : Type _} (fictionet_corepoolPoolRRecordIdInst : fictionet_core.pool.Pool
+  R (Record E P) fictionet_core.pool.Id) (fictionet_corepoolPoolHHeldIdInst :
+  fictionet_core.pool.Pool H (Held G C) fictionet_core.pool.Id)
+  (coreconvertAsRefLSliceLinkInst : core.convert.AsRef L (Slice Link))
+  (coreconvertAsMutLSliceLinkInst : core.convert.AsMut L (Slice Link))
+  (EndpointInst : Endpoint E) (coremarkerCopyInst : core.marker.Copy E)
+  (coremarkerCopyInst1 : core.marker.Copy P)
+  (self : Sockets R H L E P F B D M I X G C) (binding : fictionet_core.pool.Id)
+  :
+  Result (Sockets R H L E P F B D M I X G C)
+  := do
+  let (o, binding_mut_back) ←
+    Sockets.binding_mut fictionet_corepoolPoolRRecordIdInst
+      fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
+      coreconvertAsMutLSliceLinkInst EndpointInst coremarkerCopyInst
+      coremarkerCopyInst1 self binding
+  let b := core.option.Option.is_none o
+  if b
+  then
+    let self1 := binding_mut_back o
+    Sockets.refuse fictionet_corepoolPoolRRecordIdInst
+      fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
+      coreconvertAsMutLSliceLinkInst EndpointInst coremarkerCopyInst
+      coremarkerCopyInst1 self1 (fictionet_interface_sockets.Command.Unbind
+      binding) fictionet_interface_sockets.CallError.ConnectionDoesNotExist
+  else
+    let self1 := binding_mut_back o
+    ok { self1 with unbinding := (some binding) }
 
 end fictionet_engine_sockets

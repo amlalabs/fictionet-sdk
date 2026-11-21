@@ -161,14 +161,16 @@ fn put_options(s: &Segment<Buf>, space: &mut [u8; 40]) -> usize {
 /// The text of `s` in a buffer of its own: the engine's range itself, or
 /// a copy when the range shares its storage.
 fn text(s: Segment<Buf>) -> Buf {
-    match s.payload.range {
-        Some(range) => {
+    match s.payload {
+        Payload::Range(range) => {
             let start = range.start();
             let buf = range.buffer().part(start, start + range.len());
             drop(range);
             buf
         }
-        None => Buf::take(0, HEAD),
+        // A segment pulled from the connection by value owns its octets
+        // (a range); positions in the send buffer never reach here.
+        Payload::Empty | Payload::Sent { .. } => Buf::take(0, HEAD),
     }
 }
 

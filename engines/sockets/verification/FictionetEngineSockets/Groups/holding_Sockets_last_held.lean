@@ -3,9 +3,10 @@ module
 public import Aeneas
 public import FictionetCore.Groups.pool_Id
 public import FictionetCore.Groups.pool_Pool
-public import FictionetEngineSockets.Groups.Sockets
-public import FictionetEngineSockets.Groups.Held
-public import FictionetEngineSockets.Groups.Record
+public import FictionetEngineSockets.Groups.UdpDown
+public import FictionetEngineSockets.Groups.Hold
+public import FictionetEngineSockets.Groups.Link
+public import FictionetEngineSockets.Groups.Writing
 public import FictionetEngineSockets.Groups.Endpoint
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -24,16 +25,19 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_sockets
-/-- [fictionet_engine_sockets::holding::{fictionet_engine_sockets::Sockets<R, H, E, P, F, B, D, M, I>}::last_held]:
+/-- [fictionet_engine_sockets::holding::{fictionet_engine_sockets::Sockets<R, H, L, E, P, F, B, D, M, I, X, G, C>}::last_held]:
     Source: 'engines/sockets/src/holding.rs' -/
 def holding.Sockets.last_held
-  {R : Type _} {H : Type _} {E : Type _} {P : Type _} {F : Type _} {B : Type _}
-  {D : Type _} {M : Type _} {I : Type _} (fictionet_corepoolPoolRRecordIdInst :
-  fictionet_core.pool.Pool R (Record E P) fictionet_core.pool.Id)
-  (fictionet_corepoolPoolHHeldIdInst : fictionet_core.pool.Pool H (Held B)
-  fictionet_core.pool.Id) (EndpointInst : Endpoint E) (coremarkerCopyInst :
-  core.marker.Copy E) (coremarkerCopyInst1 : core.marker.Copy P)
-  (self : Sockets R H E P F B D M I) (slot : fictionet_core.pool.Id) :
+  {R : Type _} {H : Type _} {L : Type _} {E : Type _} {P : Type _} {F : Type _}
+  {B : Type _} {D : Type _} {M : Type _} {I : Type _} {X : Type _} {G : Type _}
+  {C : Type _} (fictionet_corepoolPoolRRecordIdInst : fictionet_core.pool.Pool
+  R (Record E P) fictionet_core.pool.Id) (fictionet_corepoolPoolHHeldIdInst :
+  fictionet_core.pool.Pool H (Held G C) fictionet_core.pool.Id)
+  (coreconvertAsRefLSliceLinkInst : core.convert.AsRef L (Slice Link))
+  (coreconvertAsMutLSliceLinkInst : core.convert.AsMut L (Slice Link))
+  (EndpointInst : Endpoint E) (coremarkerCopyInst : core.marker.Copy E)
+  (coremarkerCopyInst1 : core.marker.Copy P)
+  (self : Sockets R H L E P F B D M I X G C) (slot : fictionet_core.pool.Id) :
   Result (Option fictionet_core.pool.Id)
   := do
   let o ← fictionet_corepoolPoolRRecordIdInst.get self.records slot
@@ -46,6 +50,84 @@ def holding.Sockets.last_held
     | Record.Waiting _ _ _ _ last => ok last
     | Record.Connection _ _ => ok none
     | Record.Releasing _ => ok none
+    | Record.Opening _ => ok none
     | Record.Port _ => ok none
+
+/-- [fictionet_engine_sockets::holding::{fictionet_engine_sockets::Sockets<R, H, L, E, P, F, B, D, M, I, X, G, C>}::hold]:
+    Source: 'engines/sockets/src/holding.rs' -/
+def holding.Sockets.hold
+  {R : Type _} {H : Type _} {L : Type _} {E : Type _} {P : Type _} {F : Type _}
+  {B : Type _} {D : Type _} {M : Type _} {I : Type _} {X : Type _} {G : Type _}
+  {C : Type _} (fictionet_corepoolPoolRRecordIdInst : fictionet_core.pool.Pool
+  R (Record E P) fictionet_core.pool.Id) (fictionet_corepoolPoolHHeldIdInst :
+  fictionet_core.pool.Pool H (Held G C) fictionet_core.pool.Id)
+  (coreconvertAsRefLSliceLinkInst : core.convert.AsRef L (Slice Link))
+  (coreconvertAsMutLSliceLinkInst : core.convert.AsMut L (Slice Link))
+  (EndpointInst : Endpoint E) (coremarkerCopyInst : core.marker.Copy E)
+  (coremarkerCopyInst1 : core.marker.Copy P)
+  (self : Sockets R H L E P F B D M I X G C) (slot : fictionet_core.pool.Id)
+  (item : Hold G C) :
+  Result (Sockets R H L E P F B D M I X G C)
+  := do
+  let (r, t) ←
+    fictionet_corepoolPoolHHeldIdInst.take self.held ({ item, next := none } :
+      Held G C)
+  match r with
+  | core.result.Result.Ok node =>
+    let last ←
+      holding.Sockets.last_held fictionet_corepoolPoolRRecordIdInst
+        fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
+        coreconvertAsMutLSliceLinkInst EndpointInst coremarkerCopyInst
+        coremarkerCopyInst1 { self with held := t } slot
+    let t1 ←
+      match last with
+      | none => ok t
+      | some last1 =>
+        do
+        let (o, get_mut_back) ←
+          fictionet_corepoolPoolHHeldIdInst.get_mut t last1
+        match o with
+        | none => ok (get_mut_back none)
+        | some found =>
+          ok (get_mut_back (some { found with next := (some node) }))
+    let (o, get_mut_back) ←
+      fictionet_corepoolPoolRRecordIdInst.get_mut self.records slot
+    match o with
+    | none =>
+      let t2 := get_mut_back none
+      ok { self with records := t2, held := t1 }
+    | some r1 =>
+      match r1 with
+      | Record.Binding _ =>
+        let t2 := get_mut_back o
+        ok { self with records := t2, held := t1 }
+      | Record.Listening _ _ =>
+        let t2 := get_mut_back o
+        ok { self with records := t2, held := t1 }
+      | Record.Waiting i t2 o1 held _ =>
+        let b := core.option.Option.is_none held
+        if b
+        then
+          let t3 :=
+            get_mut_back (some (Record.Waiting i t2 o1 (some node) (some
+              node)))
+          ok { self with records := t3, held := t1 }
+        else
+          let t3 :=
+            get_mut_back (some (Record.Waiting i t2 o1 held (some node)))
+          ok { self with records := t3, held := t1 }
+      | Record.Connection _ _ =>
+        let t2 := get_mut_back o
+        ok { self with records := t2, held := t1 }
+      | Record.Releasing _ =>
+        let t2 := get_mut_back o
+        ok { self with records := t2, held := t1 }
+      | Record.Opening _ =>
+        let t2 := get_mut_back o
+        ok { self with records := t2, held := t1 }
+      | Record.Port _ =>
+        let t2 := get_mut_back o
+        ok { self with records := t2, held := t1 }
+  | core.result.Result.Err _ => ok { self with held := t }
 
 end fictionet_engine_sockets
