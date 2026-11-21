@@ -2,6 +2,8 @@
 module
 public import Aeneas
 public import FictionetEngineTcp.Groups.send_Sent
+public import FictionetEngineTcp.Groups.send_SentRing
+public import FictionetEngineTcp.Groups.send_SentRing_capacity
 public import FictionetEngineTcp.Groups.send_SentRing_slot
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -19,9 +21,6 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::send::texts]:
     Source: 'engines/tcp/src/send.rs' -/
@@ -30,21 +29,30 @@ def send.texts (entry : send.Sent) : Result Std.Usize := do
   then ok 1#usize
   else ok 0#usize
 
-/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SentRing<SENT>}::push_back]:
+/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SentRing<S>}::push_back]:
     Source: 'engines/tcp/src/send.rs'
     Visibility: public -/
 def send.SentRing.push_back
-  {SENT : Std.Usize} (self : send.SentRing SENT) (entry : send.Sent) :
-  Result (Bool × (send.SentRing SENT))
+  {S : Type _} (coreconvertAsRefSSliceSentInst : core.convert.AsRef S (Slice
+  send.Sent)) (coreconvertAsMutSSliceSentInst : core.convert.AsMut S (Slice
+  send.Sent)) (self : send.SentRing S) (entry : send.Sent) :
+  Result (Bool × (send.SentRing S))
   := do
-  if self.len >= SENT
+  let i ←
+    send.SentRing.capacity coreconvertAsRefSSliceSentInst
+      coreconvertAsMutSSliceSentInst self
+  if self.len >= i
   then ok (false, self)
   else
-    let «at» ← send.SentRing.slot self self.len
-    let i ← send.texts entry
-    let i1 ← self.text + i
-    let a ← Array.update self.entries «at» entry
-    let i2 ← self.len + 1#usize
-    ok (true, { self with entries := a, len := i2, text := i1 })
+    let «at» ←
+      send.SentRing.slot coreconvertAsRefSSliceSentInst
+        coreconvertAsMutSSliceSentInst self self.len
+    let i1 ← send.texts entry
+    let i2 ← self.text + i1
+    let (s, as_mut_back) ← coreconvertAsMutSSliceSentInst.as_mut self.entries
+    let s1 ← Slice.update s «at» entry
+    let i3 ← self.len + 1#usize
+    let t := as_mut_back s1
+    ok (true, { self with entries := t, len := i3, text := i2 })
 
 end fictionet_engine_tcp

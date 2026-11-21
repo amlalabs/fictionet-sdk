@@ -9,8 +9,8 @@ public import FictionetEngineTcp.Groups.control_OVERRIDE
 public import FictionetEngineTcp.Groups.control_KEEP
 public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.types_Threshold
-public import FictionetEngineTcp.Groups.types_Services
-public import FictionetEngineTcp.Groups.receive_Window
+public import FictionetEngineTcp.Groups.rules_Raw
+public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.rules_Before
 public import FictionetEngineTcp.Groups.rules_TcpConnection_retransmit_at
 public import FictionetEngineTcp.Groups.rules_TcpConnection_override_deadline
@@ -32,23 +32,18 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::persisting]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::persisting]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.persisting
-  {B : Type _} {S : Type _} {R : Type _} {V : Type _} {SENT : Std.Usize} {IPQ :
-  Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (typesServicesInst : types.Services
-  S B) (coreconvertAsRefRSliceU8Inst : core.convert.AsRef R (Slice Std.U8))
-  (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
-  (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
-  (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
-  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) :
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
+  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
+  Clause0_Deferred)
+  (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
+  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred) :
   Result Bool
   := do
   if self.tcb.snd_window != 0#u64
@@ -59,26 +54,21 @@ def rules.TcpConnection.persisting
     ok ((b1 && (self.tcb.snd_una = self.tcb.snd_next)) && ((self.unsent >
       0#u64) || (self.tcb.close_queued && b)))
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::persist_deadline]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::persist_deadline]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.persist_deadline
-  {B : Type _} {S : Type _} {R : Type _} {V : Type _} {SENT : Std.Usize} {IPQ :
-  Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (typesServicesInst : types.Services
-  S B) (coreconvertAsRefRSliceU8Inst : core.convert.AsRef R (Slice Std.U8))
-  (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
-  (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
-  (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
-  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) (rto : Std.U64) :
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
+  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
+  Clause0_Deferred)
+  (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
+  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
+  (rto : Std.U64) :
   Result (Option Std.U64)
   := do
-  let b ←
-    rules.TcpConnection.persisting coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
+  let b ← rules.TcpConnection.persisting memoryMemoryInst self
   if b
   then
     let o ← control.Tcb.deadline self.tcb control.PROBE
@@ -88,49 +78,34 @@ def rules.TcpConnection.persist_deadline
     | some _ => ok o
   else ok none
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::other_timers]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::other_timers]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.other_timers
-  {B : Type _} {S : Type _} {R : Type _} {V : Type _} {SENT : Std.Usize} {IPQ :
-  Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (typesServicesInst : types.Services
-  S B) (coreconvertAsRefRSliceU8Inst : core.convert.AsRef R (Slice Std.U8))
-  (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
-  (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
-  (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
-  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) (before : rules.Before)
-  (acked : Bool) :
-  Result (TcpConnection B S R V SENT IPQ USERQ DEFER)
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
+  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
+  Clause0_Deferred)
+  (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
+  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
+  (before : rules.Before) (acked : Bool) :
+  Result (TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
+    Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
   := do
   let rto ← control.Tcb.rto self.tcb
-  let probe ←
-    rules.TcpConnection.persist_deadline coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self rto
+  let probe ← rules.TcpConnection.persist_deadline memoryMemoryInst self rto
   let interval ←
-    rules.TcpConnection.persist_interval coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self before
-      rto
+    rules.TcpConnection.persist_interval memoryMemoryInst self before rto
   let t ← control.Tcb.set_deadline self.tcb control.PROBE probe
   let keep ←
-    rules.TcpConnection.keep_deadline coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
+    rules.TcpConnection.keep_deadline memoryMemoryInst
       { self with tcb := { t with probe_interval := interval } }
   let t1 ←
     control.Tcb.set_deadline { t with probe_interval := interval } control.KEEP
       keep
   let override_at ←
-    rules.TcpConnection.override_deadline coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
+    rules.TcpConnection.override_deadline memoryMemoryInst
       { self with tcb := t1 } before
   let t2 ← control.Tcb.set_deadline t1 control.OVERRIDE override_at
   if acked
@@ -144,21 +119,20 @@ def rules.TcpConnection.other_timers
       }
   else ok { self with tcb := t2 }
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::timers]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::timers]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.timers
-  {B : Type _} {S : Type _} {R : Type _} {V : Type _} {SENT : Std.Usize} {IPQ :
-  Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (typesServicesInst : types.Services
-  S B) (coreconvertAsRefRSliceU8Inst : core.convert.AsRef R (Slice Std.U8))
-  (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
-  (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
-  (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
-  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) (before : rules.Before)
-  (refresh : Bool) (resent : Bool) (acked : Bool) :
-  Result (TcpConnection B S R V SENT IPQ USERQ DEFER)
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
+  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
+  Clause0_Deferred)
+  (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
+  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
+  (before : rules.Before) (refresh : Bool) (resent : Bool) (acked : Bool) :
+  Result (TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
+    Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
   := do
   let running ← control.Tcb.live self.tcb
   let b ← control.holds_sequence before.state
@@ -167,28 +141,19 @@ def rules.TcpConnection.timers
     then
       do
       let i ←
-        rules.TcpConnection.retransmit_at coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-          coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-          coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
-          (((¬ b) || (before.snd_una < self.tcb.snd_una)) || resent)
+        rules.TcpConnection.retransmit_at memoryMemoryInst self (((¬ b) ||
+          (before.snd_una < self.tcb.snd_una)) || resent)
       ok (some i)
     else ok none
   let t ← control.Tcb.set_deadline self.tcb control.RETRANSMIT retransmit
   let o ←
     if running
     then
-      rules.TcpConnection.user_deadline_at coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
+      rules.TcpConnection.user_deadline_at memoryMemoryInst
         { self with tcb := t } before refresh ((¬ b) || (before.snd_una <
         self.tcb.snd_una)) retransmit
     else ok none
-  rules.TcpConnection.other_timers coreconvertAsRefBSliceU8Inst
-    coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-    coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-    coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
+  rules.TcpConnection.other_timers memoryMemoryInst
     { self with tcb := { t with user_deadline := o } } before acked
 
 end fictionet_engine_tcp

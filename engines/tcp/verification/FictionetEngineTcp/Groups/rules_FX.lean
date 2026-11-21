@@ -3,9 +3,9 @@ module
 public import Aeneas
 public import FictionetEngineTcp.Groups.control_max64
 public import FictionetEngineTcp.Groups.types_Report
-public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.rules_Raw
-public import FictionetEngineTcp.Groups.receive_Window
+public import FictionetEngineTcp.Groups.rules_Effect
+public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.rules_Before
 public import FictionetEngineTcp.Groups.rules_HeadCounts
 public import FictionetEngineTcp.Groups.rules_TcpConnection_tell
@@ -25,29 +25,26 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::rules::FX]
     Source: 'engines/tcp/src/rules.rs'
     Visibility: public -/
 @[global_simps, irreducible] def rules.FX : Std.Usize := 25#usize
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::push_fx]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::push_fx]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.push_fx
-  {B : Type _} {S : Type _} {R : Type _} {V : Type _} {SENT : Std.Usize} {IPQ :
-  Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (typesServicesInst : types.Services
-  S B) (coreconvertAsRefRSliceU8Inst : core.convert.AsRef R (Slice Std.U8))
-  (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
-  (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
-  (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
-  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) (fx : rules.Effect B) :
-  Result (TcpConnection B S R V SENT IPQ USERQ DEFER)
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
+  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
+  Clause0_Deferred)
+  (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
+  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
+  (fx : rules.Effect Clause0_Packet) :
+  Result (TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
+    Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
   := do
   massert ((¬ (self.fx_len < rules.FX)) || (self.fx_len < 25#usize))
   if self.fx_len < rules.FX
@@ -59,42 +56,33 @@ def rules.TcpConnection.push_fx
     ok { self with fx := a1, fx_len := i }
   else ok self
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::advise]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::advise]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.advise
-  {B : Type _} {S : Type _} {R : Type _} {V : Type _} {SENT : Std.Usize} {IPQ :
-  Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (typesServicesInst : types.Services
-  S B) (coreconvertAsRefRSliceU8Inst : core.convert.AsRef R (Slice Std.U8))
-  (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
-  (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
-  (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
-  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) (before : rules.Before) :
-  Result (Bool × (TcpConnection B S R V SENT IPQ USERQ DEFER))
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
+  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
+  Clause0_Deferred)
+  (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
+  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
+  (before : rules.Before) :
+  Result (Bool × (TcpConnection M Clause0_Packet Clause0_Packets
+    Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
+    Clause0_Deferred))
   := do
-  let h ←
-    rules.TcpConnection.head_counts coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self before
+  let h ← rules.TcpConnection.head_counts memoryMemoryInst self before
   let self1 ←
     if h.resent && (self.tcb.r1 <= h.count)
     then
       do
       let self2 ←
-        rules.TcpConnection.push_fx coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-          coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-          coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
+        rules.TcpConnection.push_fx memoryMemoryInst self
           rules.Effect.NegativeAdvice
       if (h.old_count < self2.tcb.r1) && self2.tcb.report_delivery
       then
-        rules.TcpConnection.report coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-          coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-          coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self2
+        rules.TcpConnection.report memoryMemoryInst self2
           types.Report.ExcessiveRetransmission
       else ok self2
     else ok self

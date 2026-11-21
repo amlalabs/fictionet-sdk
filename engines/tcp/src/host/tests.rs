@@ -10,8 +10,8 @@ use std::rc::Rc;
 use std::vec::Vec;
 
 use crate::{
-    Arrival, CallError, Dscp, Mptcp, Options, Payload, Report, Route, Segment, State,
-    TcpConnection, ToIp as Request, flags,
+    Arrival, CallError, Dscp, Mptcp, Options, Payload, Report, Segment, State, TcpConnection,
+    ToIp as Request, flags,
 };
 use fictionet_core::byte_stream::octets::Octets;
 use fictionet_core::pool::{FreeList, Id, Slot};
@@ -38,15 +38,23 @@ impl AsMut<[u8]> for Buf {
     }
 }
 
-#[derive(Clone)]
+/// A packet as a test makes it: narrowing copies, which a test may do.
+impl fictionet_core::pool::Packet for Buf {
+    fn part(self, start: usize, end: usize) -> Option<Self> {
+        if (start > end) | (end > self.0.len()) {
+            return None;
+        }
+        Some(Buf(Rc::from(&self.0[start..end])))
+    }
+}
+
+/// The packet pool: fresh octets from the heap.
 struct Heap;
 
-impl World<Buf> for Heap {
-    fn buffer(&mut self, len: usize) -> Buf {
-        Buf(Rc::from(std::vec![0u8; len]))
-    }
-    fn option_octets(&self, _: &Option<Route>) -> u32 {
-        0
+impl fictionet_core::pool::Packets for Heap {
+    type Packet = Buf;
+    fn take(&mut self, len: usize) -> Option<Buf> {
+        Some(Buf(Rc::from(std::vec![0u8; len])))
     }
 }
 
@@ -75,27 +83,56 @@ impl Ip for Net {
 /// The receive and send buffers an open hands over.
 type Bytes = Vec<u8>;
 
-impl Bitmaps<Vec<u64>> for Heap {
-    fn bitmaps(&mut self) -> (Vec<u64>, Vec<u64>) {
-        (std::vec![0; 128], std::vec![0; 129])
-    }
-}
-
 /// A receive and a send buffer for one open.
 fn buffers() -> (Bytes, Bytes) {
     (std::vec![0; 8192], std::vec![0; 8192])
 }
 
-type Conn = TcpConnection<Buf, Keyed<Heap>, Bytes, Vec<u64>, 32, 48, 32, 48>;
-type Rows = FreeList<Row<Conn, Id>, Box<[Slot<Row<Conn, Id>>]>>;
-type Host = Tcp<Net, Rows, Box<[Bucket<Id>]>, Id, Conn, Buf, Bytes>;
+/// The tests' memory: vectors and a boxed pool of records.
+struct Mem;
+
+impl crate::Memory for Mem {
+    type Packet = Buf;
+    type Packets = Heap;
+    type Buffer = Bytes;
+    type Bitmap = Vec<u64>;
+    type Sent = Vec<crate::send::Sent>;
+    type Ip = Vec<Option<Request<Buf>>>;
+    type User = Vec<Option<crate::ToUser<Bytes>>>;
+    type Deferred = Vec<Option<crate::rules::Raw<Buf>>>;
+}
+
+type Conn = TcpConnection<Mem>;
+
+impl super::Memory for Mem {
+    type Handle = Id;
+    type Rows = FreeList<Row<Conn, Id>, Box<[Slot<Row<Conn, Id>>]>>;
+    type Buckets = Box<[Bucket<Id>]>;
+    type Spare = Vec<Option<Parts<Mem>>>;
+}
+
+type Host = Tcp<Net, Mem>;
+
+/// One connection's memory: 32 retransmission entries, 48 requests for
+/// IP, 32 notices and 48 deferred segments.
+fn parts() -> Parts<Mem> {
+    Parts {
+        packets: Heap,
+        held: std::vec![0; 128],
+        board: std::vec![0; 129],
+        sent: std::vec![crate::send::Sent::EMPTY; 32],
+        ip: (0..48).map(|_| None).collect(),
+        user: (0..32).map(|_| None).collect(),
+        deferred: (0..48).map(|_| None).collect(),
+    }
+}
 
 const A: Address = Address::V4(0x0a00_0001);
 const B: Address = Address::V4(0x0a00_0002);
 const C: Address = Address::V4(0x0a00_0003);
 
-fn config() -> Config {
-    Config {
+fn config() -> HostConfig {
+    HostConfig {
         ephemeral_low: 49152,
         ephemeral_high: 65535,
         reset_closed: true,
@@ -104,19 +141,17 @@ fn config() -> Config {
     }
 }
 
-fn settings() -> Settings<Heap> {
-    Settings {
-        config: crate::Config::default(),
-        world: Heap,
-    }
+fn settings() -> crate::Config {
+    crate::Config::default()
 }
 
-fn memory(records: usize) -> Memory<Rows, Box<[Bucket<Id>]>> {
+fn memory(records: usize) -> Arenas<Mem> {
     let slots: Vec<Slot<Row<Conn, Id>>> = (0..records).map(|_| Slot::empty()).collect();
     let buckets = (2 * records).next_power_of_two();
-    Memory {
+    Arenas {
         rows: FreeList::new(slots.into_boxed_slice()),
         buckets: std::vec![Bucket::empty(); buckets].into_boxed_slice(),
+        spare: (0..records).map(|_| Some(parts())).collect(),
     }
 }
 
@@ -175,7 +210,7 @@ impl Side {
         Self::with(addresses, seed, records, config())
     }
 
-    fn with(addresses: &[Address], seed: u8, records: usize, config: Config) -> Self {
+    fn with(addresses: &[Address], seed: u8, records: usize, config: HostConfig) -> Self {
         let mut entropy = Stream::new([seed; 32]);
         let net = Net {
             local: addresses.to_vec(),

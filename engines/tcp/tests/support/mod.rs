@@ -14,8 +14,8 @@ use std::vec::Vec;
 use fictionet_core::byte_stream::octets::Octets;
 use fictionet_core::{Down, Piece, SM, Source, Time, Up};
 use fictionet_engine_tcp::{
-    Arrival, Config, FromIp, Options, Payload, RecvMore, Report, Route, Segment, SendMore,
-    Services, State, TcpConnection, ToIp, ToUser, UserCall, flags,
+    Arrival, Config, FromIp, Memory, Options, Parts, Payload, RecvMore, Report, Segment, SendMore,
+    State, TcpConnection, ToIp, ToUser, UserCall, flags,
 };
 
 /// A segment as IP hands it up, to this host's address, with no IP options.
@@ -48,34 +48,62 @@ impl AsMut<[u8]> for Buf {
     }
 }
 
-/// The world: a fixed initial sequence number, so a test knows it.
-pub struct World {
-    pub iss: u32,
+/// A packet as a test makes it: narrowing copies, which a test may do.
+impl fictionet_core::pool::Packet for Buf {
+    fn part(self, start: usize, end: usize) -> Option<Self> {
+        if (start > end) | (end > self.0.len()) {
+            return None;
+        }
+        Some(Buf(Rc::from(&self.0[start..end])))
+    }
 }
 
-impl Services<Buf> for World {
-    fn iss(&mut self, _now: u64) -> u32 {
-        self.iss
-    }
-    fn buffer(&mut self, len: usize) -> Buf {
-        Buf(Rc::from(std::vec![0u8; len]))
-    }
-    fn option_octets(&self, route: &Option<Route>) -> u32 {
-        match route {
-            Some(r) => 3 + 4 * r.len as u32 + 1,
-            None => 0,
-        }
+/// The packet pool: fresh octets from the heap.
+pub struct Heap;
+
+impl fictionet_core::pool::Packets for Heap {
+    type Packet = Buf;
+    fn take(&mut self, len: usize) -> Option<Buf> {
+        Some(Buf(Rc::from(std::vec![0u8; len])))
     }
 }
 
 /// The receive and send buffers an open hands over.
 pub type Bytes = Vec<u8>;
 
-/// The engine with the sizes the unit tests use.
-pub type Engine = TcpConnection<Buf, World, Bytes, Vec<u64>, 160, 64, 64, 64>;
-
 /// What the application is told.
 pub type Told = ToUser<Bytes>;
+
+/// The tests' memory: vectors.
+pub struct Mem;
+
+impl Memory for Mem {
+    type Packet = Buf;
+    type Packets = Heap;
+    type Buffer = Bytes;
+    type Bitmap = Vec<u64>;
+    type Sent = Vec<fictionet_engine_tcp::send::Sent>;
+    type Ip = Vec<Option<ToIp<Buf>>>;
+    type User = Vec<Option<Told>>;
+    type Deferred = Vec<Option<fictionet_engine_tcp::rules::Raw<Buf>>>;
+}
+
+/// The engine the unit tests use.
+pub type Engine = TcpConnection<Mem>;
+
+/// One connection's memory: 160 retransmission entries, 64 requests for
+/// IP, 64 notices, 64 deferred segments, and the bitmaps.
+pub fn parts() -> Parts<Mem> {
+    Parts {
+        packets: Heap,
+        held: vec![0; HELD_WORDS],
+        board: vec![0; BOARD_WORDS],
+        sent: vec![fictionet_engine_tcp::send::Sent::EMPTY; 160],
+        ip: (0..64).map(|_| None).collect(),
+        user: (0..64).map(|_| None).collect(),
+        deferred: (0..64).map(|_| None).collect(),
+    }
+}
 
 /// The held bitmap's words: 64 octets of receive buffer each.
 pub const HELD_WORDS: usize = 1024;
@@ -191,6 +219,8 @@ impl<T> Source<T> for Feed<T> {
 /// of IP besides segments, oldest first.
 pub struct Host {
     pub tcp: Box<Engine>,
+    /// The ISS every SYN the engine sends takes, whenever it is drawn.
+    pub iss: u32,
     pub now: u64,
     pub notices: Vec<Told>,
     /// The text the application read and consumed since the notices were
@@ -212,14 +242,10 @@ pub struct Host {
 impl Host {
     pub fn new(setup: impl Into<Setup>, iss: u32) -> Self {
         let setup = setup.into();
-        let engine = Engine::new(
-            setup.config,
-            World { iss },
-            vec![0; HELD_WORDS],
-            vec![0; BOARD_WORDS],
-        );
+        let engine = Engine::new(setup.config, parts());
         Host {
-            tcp: Box::new(engine.expect("valid configuration")),
+            tcp: Box::new(engine.ok().expect("valid configuration")),
+            iss,
             now: 0,
             notices: Vec::new(),
             delivered: Vec::new(),
@@ -229,6 +255,13 @@ impl Host {
             receive: setup.receive,
             send: setup.send,
         }
+    }
+
+    /// RFC 6528's offset for the clock now, so that an ISS drawn now is
+    /// the host's `iss`.
+    fn key_iss(&mut self) {
+        let clock = (self.now as u32).wrapping_mul(250);
+        self.tcp.set_iss_offset(self.iss.wrapping_sub(clock));
     }
 
     /// An active OPEN with fresh buffers of the host's sizes.
@@ -254,6 +287,7 @@ impl Host {
     /// Gives one command at the clock. Answers whether the engine took it.
     pub fn command(&mut self, command: UserCall<Buf, Bytes>) -> bool {
         let mut feed = Feed(VecDeque::from([Down(command)]));
+        self.key_iss();
         SM::<Down<UserCall<Buf, Bytes>>>::step(&mut *self.tcp, Time(self.now), &mut feed);
         self.drain_notices();
         feed.0.is_empty()
@@ -263,6 +297,7 @@ impl Host {
     /// took it.
     pub fn below(&mut self, below: FromIp<Buf>) -> bool {
         let mut feed = Feed(VecDeque::from([Up(below)]));
+        self.key_iss();
         SM::<Up<FromIp<Buf>>>::step(&mut *self.tcp, Time(self.now), &mut feed);
         self.drain_notices();
         feed.0.is_empty()
@@ -285,6 +320,7 @@ impl Host {
     pub fn advance(&mut self, ms: u64) {
         self.now += ms;
         let mut feed: Feed<Up<FromIp<Buf>>> = Feed(VecDeque::new());
+        self.key_iss();
         SM::<Up<FromIp<Buf>>>::step(&mut *self.tcp, Time(self.now), &mut feed);
         self.drain_notices();
     }
@@ -311,6 +347,7 @@ impl Host {
             self.delivered.extend_from_slice(first);
             self.delivered.extend_from_slice(second);
             let mut feed = Feed(VecDeque::from([Down(UserCall::Receive(ready))]));
+            self.key_iss();
             SM::<Down<UserCall<Buf, Bytes>>>::step(&mut *self.tcp, Time(self.now), &mut feed);
             assert!(feed.0.is_empty(), "the engine took the command");
         }

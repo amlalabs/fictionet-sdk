@@ -2,6 +2,8 @@
 module
 public import Aeneas
 public import FictionetEngineTcp.Groups.send_Sent
+public import FictionetEngineTcp.Groups.send_SentRing
+public import FictionetEngineTcp.Groups.send_SentRing_capacity
 public import FictionetEngineTcp.Groups.send_Sent_length
 public import FictionetEngineTcp.Groups.send_texts
 public import FictionetEngineTcp.Groups.send_Sent_after
@@ -21,21 +23,21 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SentRing<SENT>}::acknowledge]: loop 0:
+/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SentRing<S>}::acknowledge]: loop 0:
     Source: 'engines/tcp/src/send.rs'
     Visibility: public -/
 @[rust_loop]
 def send.SentRing.acknowledge_loop
-  {SENT : Std.Usize} (self : send.SentRing SENT) (ack : Std.U64) :
-  Result ((Array send.Sent SENT) × Std.Usize × Std.Usize × Std.Usize)
+  {S : Type _} (coreconvertAsRefSSliceSentInst : core.convert.AsRef S (Slice
+  send.Sent)) (coreconvertAsMutSSliceSentInst : core.convert.AsMut S (Slice
+  send.Sent)) (self : send.SentRing S) (ack : Std.U64) :
+  Result (S × Std.Usize × Std.Usize × Std.Usize)
   := do
   if self.len > 0#usize
   then
-    let first ← Array.index_usize self.entries self.head
+    let s ← coreconvertAsRefSSliceSentInst.as_ref self.entries
+    let first ← Slice.index_usize s self.head
     let i ← send.texts first
     let i1 ← self.text - i
     let i2 ← send.Sent.end first
@@ -44,27 +46,38 @@ def send.SentRing.acknowledge_loop
       let rest ← send.Sent.after first ack
       let i3 ← send.texts rest
       let i4 ← i1 + i3
-      let a ← Array.update self.entries self.head rest
-      ok (a, self.head, self.len, i4)
+      let (s1, as_mut_back) ←
+        coreconvertAsMutSSliceSentInst.as_mut self.entries
+      let s2 ← Slice.update s1 self.head rest
+      let t := as_mut_back s2
+      ok (t, self.head, self.len, i4)
     else
       let i3 ← self.head + 1#usize
-      let i4 ← if i3 < SENT
+      let i4 ←
+        send.SentRing.capacity coreconvertAsRefSSliceSentInst
+          coreconvertAsMutSSliceSentInst { self with text := i1 }
+      let i5 ← if i3 < i4
                  then ok i3
                  else ok 0#usize
-      let i5 ← self.len - 1#usize
-      send.SentRing.acknowledge_loop
-        { self with head := i4, len := i5, text := i1 } ack
+      let i6 ← self.len - 1#usize
+      send.SentRing.acknowledge_loop coreconvertAsRefSSliceSentInst
+        coreconvertAsMutSSliceSentInst
+        { self with head := i5, len := i6, text := i1 } ack
   else ok (self.entries, self.head, self.len, self.text)
 partial_fixpoint
 
-/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SentRing<SENT>}::acknowledge]:
+/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SentRing<S>}::acknowledge]:
     Source: 'engines/tcp/src/send.rs'
     Visibility: public -/
 def send.SentRing.acknowledge
-  {SENT : Std.Usize} (self : send.SentRing SENT) (ack : Std.U64) :
-  Result (send.SentRing SENT)
+  {S : Type _} (coreconvertAsRefSSliceSentInst : core.convert.AsRef S (Slice
+  send.Sent)) (coreconvertAsMutSSliceSentInst : core.convert.AsMut S (Slice
+  send.Sent)) (self : send.SentRing S) (ack : Std.U64) :
+  Result (send.SentRing S)
   := do
-  let (a, i, i1, i2) ← send.SentRing.acknowledge_loop self ack
-  ok { entries := a, head := i, len := i1, text := i2 }
+  let (t, i, i1, i2) ←
+    send.SentRing.acknowledge_loop coreconvertAsRefSSliceSentInst
+      coreconvertAsMutSSliceSentInst self ack
+  ok { entries := t, head := i, len := i1, text := i2 }
 
 end fictionet_engine_tcp

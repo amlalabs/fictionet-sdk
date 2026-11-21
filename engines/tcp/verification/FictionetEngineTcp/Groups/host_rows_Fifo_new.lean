@@ -6,17 +6,17 @@ public import FictionetCore.Groups.entropy_ChaCha20
 public import FictionetCore.Groups.entropy_ChaCha20_Insts_Fictionet_coreEntropyGenerator_block_loop0_body
 public import FictionetCore.Groups.entropy_Stream
 public import FictionetCore.Groups.entropy_Stream_position
-public import FictionetCore.Groups.pool_Pool
-public import FictionetEngineTcp.Groups.host_index_Bucket
+public import FictionetCore.Groups.queue_Ring_filled_loop_body
 public import FictionetEngineTcp.Groups.host_index_Index_new
-public import FictionetEngineTcp.Groups.host_rows_Links
-public import FictionetEngineTcp.Groups.host_upper_Status
-public import FictionetEngineTcp.Groups.host_Config
-public import FictionetEngineTcp.Groups.host_Memory
+public import FictionetEngineTcp.Groups.Hold
+public import FictionetEngineTcp.Groups.types_Dscp
+public import FictionetEngineTcp.Groups.host_HostConfig
+public import FictionetEngineTcp.Groups.host_Arenas
 public import FictionetEngineTcp.Groups.host_rows_Line
 public import FictionetEngineTcp.Groups.host_QUIET
 public import FictionetEngineTcp.Groups.host_KEY_OCTETS
-public import FictionetEngineTcp.Groups.host_timers_Wheel_new
+public import FictionetEngineTcp.Groups.r2_beyond
+public import FictionetEngineTcp.Groups.host_timers_Wheel_new_closure
 public import FictionetEngineTcp.Groups.host_rows_All_new
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -34,9 +34,6 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::host::rows::{fictionet_engine_tcp::host::rows::Fifo<H>}::new]:
     Source: 'engines/tcp/src/host/rows.rs'
@@ -48,24 +45,31 @@ def host.rows.Fifo.new
   := do
   ok { line, head := none, tail := none }
 
-/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, F, Clause3_Settings>}::new]:
+/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, M, Clause1_Handle, Clause1_Rows, Clause1_Buckets, Clause1_Spare, Clause1_Clause0_Packet, Clause1_Clause0_Packets, Clause1_Clause0_Buffer, Clause1_Clause0_Bitmap, Clause1_Clause0_Sent, Clause1_Clause0_Ip, Clause1_Clause0_User, Clause1_Clause0_Deferred>}::new]:
     Source: 'engines/tcp/src/host/mod.rs'
     Visibility: public -/
 def host.Tcp.new
-  {P : Type _} {R : Type _} {X : Type _} {H : Type _} {C : Type _} {B : Type _}
-  {F : Type _} {Clause3_Settings : Type _} (fictionet_coreendpointsIpInst :
-  fictionet_core.endpoints.Ip P) (fictionet_corepoolPoolRRowHInst :
-  fictionet_core.pool.Pool R (host.rows.Row C H) H) (coremarkerCopyInst :
-  core.marker.Copy H) (ConnectionInst : host.Connection C B F Clause3_Settings)
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (coreconvertAsRefXSliceBucketInst :
-  core.convert.AsRef X (Slice (host.index.Bucket H)))
-  (coreconvertAsMutXSliceBucketInst : core.convert.AsMut X (Slice
-  (host.index.Bucket H))) (config : host.Config) (ip : P)
-  (settings : Clause3_Settings) (memory : host.Memory R X)
+  {P : Type _} {M : Type _} {Clause1_Handle : Type _} {Clause1_Rows : Type _}
+  {Clause1_Buckets : Type _} {Clause1_Spare : Type _} {Clause1_Clause0_Packet :
+  Type _} {Clause1_Clause0_Packets : Type _} {Clause1_Clause0_Buffer : Type _}
+  {Clause1_Clause0_Bitmap : Type _} {Clause1_Clause0_Sent : Type _}
+  {Clause1_Clause0_Ip : Type _} {Clause1_Clause0_User : Type _}
+  {Clause1_Clause0_Deferred : Type _} (fictionet_coreendpointsIpInst :
+  fictionet_core.endpoints.Ip P) (MemoryInst : host.Memory M Clause1_Handle
+  Clause1_Rows Clause1_Buckets Clause1_Spare Clause1_Clause0_Packet
+  Clause1_Clause0_Packets Clause1_Clause0_Buffer Clause1_Clause0_Bitmap
+  Clause1_Clause0_Sent Clause1_Clause0_Ip Clause1_Clause0_User
+  Clause1_Clause0_Deferred) (config : host.HostConfig) (ip : P)
+  (settings : Config)
+  (memory : host.Arenas M Clause1_Handle Clause1_Rows Clause1_Buckets
+  Clause1_Spare Clause1_Clause0_Packet Clause1_Clause0_Packets
+  Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent
+  Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred)
   (entropy : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20) :
-  Result ((Option (host.Tcp P R X H C B F Clause3_Settings)) ×
+  Result ((Option (host.Tcp P M Clause1_Handle Clause1_Rows Clause1_Buckets
+    Clause1_Spare Clause1_Clause0_Packet Clause1_Clause0_Packets
+    Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent
+    Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred)) ×
     (fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20))
   := do
   if config.ephemeral_low < 1024#u16
@@ -74,10 +78,12 @@ def host.Tcp.new
     if config.ephemeral_low > config.ephemeral_high
     then ok (none, entropy)
     else
-      let b ← ConnectionInst.admits settings
+      let b ← TcpConnection.admits MemoryInst.memoryMemoryInst settings
       if b
       then
-        let s ← coreconvertAsRefXSliceBucketInst.as_ref memory.buckets
+        let s ←
+          MemoryInst.coreconvertAsRefSelf_BucketsSliceBucketInst.as_ref
+            memory.buckets
         let i := Slice.len s
         let b1 ← core.num.Usize.is_power_of_two i
         if b1
@@ -110,9 +116,10 @@ def host.Tcp.new
                 fictionet_core.entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator
                 entropy3
             let o ←
-              host.index.Index.new coremarkerCopyInst
-                coreconvertAsRefXSliceBucketInst
-                coreconvertAsMutXSliceBucketInst memory.buckets k0 k1
+              host.index.Index.new MemoryInst.coremarkerCopyInst
+                MemoryInst.coreconvertAsRefSelf_BucketsSliceBucketInst
+                MemoryInst.coreconvertAsMutSelf_BucketsSliceBucketInst
+                memory.buckets k0 k1
             match o with
             | none => ok (none, entropy4)
             | some index =>
@@ -120,12 +127,19 @@ def host.Tcp.new
                 fictionet_core.entropy.Stream.random_u32
                   fictionet_core.entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator
                   entropy4
-              let w ← host.timers.Wheel.new coremarkerCopyInst
+              let r ←
+                fictionet_core.queue.Ring.filled
+                  MemoryInst.coreconvertAsRefSelf_SpareSliceOptionPartsInst
+                  MemoryInst.coreconvertAsMutSelf_SpareSliceOptionPartsInst
+                  memory.spare
+              let w ← host.timers.Wheel.new MemoryInst.coremarkerCopyInst
               let f ←
-                host.rows.Fifo.new coremarkerCopyInst host.rows.Line.Sending
+                host.rows.Fifo.new MemoryInst.coremarkerCopyInst
+                  host.rows.Line.Sending
               let f1 ←
-                host.rows.Fifo.new coremarkerCopyInst host.rows.Line.Telling
-              let a ← host.rows.All.new coremarkerCopyInst
+                host.rows.Fifo.new MemoryInst.coremarkerCopyInst
+                  host.rows.Line.Telling
+              let a ← host.rows.All.new MemoryInst.coremarkerCopyInst
               let isn_key1 := to_slice_mut_back s2
               let port_key1 := to_slice_mut_back1 s4
               let o1 ←
@@ -141,6 +155,7 @@ def host.Tcp.new
                   settings,
                   rows := memory.rows,
                   index,
+                  spare := r,
                   timers := w,
                   sending := f,
                   telling := f1,

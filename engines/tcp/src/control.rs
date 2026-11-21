@@ -580,6 +580,8 @@ pub struct Tcb {
     pub initial_rto: u64,
     pub path_mtu: u64,
     pub ts_offset: u32,
+    /// RFC 6528 section 3: `F()` of the connection's socket pair.
+    pub iss_offset: u32,
     pub keep_idle: u64,
     pub keep_interval: u64,
     pub keep_limit: u64,

@@ -2,14 +2,11 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.endpoints_Ip
-public import FictionetCore.Groups.pool_Pool
 public import FictionetEngineTcp.Groups.host_rows_Socket
-public import FictionetEngineTcp.Groups.host_index_Bucket
 public import FictionetEngineTcp.Groups.host_rows_Key
-public import FictionetEngineTcp.Groups.host_rows_Links
 public import FictionetEngineTcp.Groups.host_index_Index_link_path
 public import FictionetEngineTcp.Groups.host_index_Index_unlink_path
-public import FictionetEngineTcp.Groups.host_upper_Status
+public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.host_rows_Line
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -27,32 +24,40 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, F, Clause3_Settings>}::relisten]:
+/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, M, Clause1_Handle, Clause1_Rows, Clause1_Buckets, Clause1_Spare, Clause1_Clause0_Packet, Clause1_Clause0_Packets, Clause1_Clause0_Buffer, Clause1_Clause0_Bitmap, Clause1_Clause0_Sent, Clause1_Clause0_Ip, Clause1_Clause0_User, Clause1_Clause0_Deferred>}::relisten]:
     Source: 'engines/tcp/src/host/mod.rs' -/
 def host.Tcp.relisten
-  {P : Type _} {R : Type _} {X : Type _} {H : Type _} {C : Type _} {B : Type _}
-  {F : Type _} {Clause3_Settings : Type _} (fictionet_coreendpointsIpInst :
-  fictionet_core.endpoints.Ip P) (fictionet_corepoolPoolRRowHInst :
-  fictionet_core.pool.Pool R (host.rows.Row C H) H) (coremarkerCopyInst :
-  core.marker.Copy H) (ConnectionInst : host.Connection C B F Clause3_Settings)
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (coreconvertAsRefXSliceBucketInst :
-  core.convert.AsRef X (Slice (host.index.Bucket H)))
-  (coreconvertAsMutXSliceBucketInst : core.convert.AsMut X (Slice
-  (host.index.Bucket H))) (self : host.Tcp P R X H C B F Clause3_Settings)
-  (id : H) (origin : host.rows.Listening) :
-  Result (host.Tcp P R X H C B F Clause3_Settings)
+  {P : Type _} {M : Type _} {Clause1_Handle : Type _} {Clause1_Rows : Type _}
+  {Clause1_Buckets : Type _} {Clause1_Spare : Type _} {Clause1_Clause0_Packet :
+  Type _} {Clause1_Clause0_Packets : Type _} {Clause1_Clause0_Buffer : Type _}
+  {Clause1_Clause0_Bitmap : Type _} {Clause1_Clause0_Sent : Type _}
+  {Clause1_Clause0_Ip : Type _} {Clause1_Clause0_User : Type _}
+  {Clause1_Clause0_Deferred : Type _} (fictionet_coreendpointsIpInst :
+  fictionet_core.endpoints.Ip P) (MemoryInst : host.Memory M Clause1_Handle
+  Clause1_Rows Clause1_Buckets Clause1_Spare Clause1_Clause0_Packet
+  Clause1_Clause0_Packets Clause1_Clause0_Buffer Clause1_Clause0_Bitmap
+  Clause1_Clause0_Sent Clause1_Clause0_Ip Clause1_Clause0_User
+  Clause1_Clause0_Deferred)
+  (self : host.Tcp P M Clause1_Handle Clause1_Rows Clause1_Buckets
+  Clause1_Spare Clause1_Clause0_Packet Clause1_Clause0_Packets
+  Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent
+  Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred)
+  (id : Clause1_Handle) (origin : host.rows.Listening) :
+  Result (host.Tcp P M Clause1_Handle Clause1_Rows Clause1_Buckets
+    Clause1_Spare Clause1_Clause0_Packet Clause1_Clause0_Packets
+    Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent
+    Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred)
   := do
   let (i, t) ←
-    host.index.Index.unlink coremarkerCopyInst coreconvertAsRefXSliceBucketInst
-      coreconvertAsMutXSliceBucketInst fictionet_corepoolPoolRRowHInst
+    host.index.Index.unlink MemoryInst.coremarkerCopyInst
+      MemoryInst.coreconvertAsRefSelf_BucketsSliceBucketInst
+      MemoryInst.coreconvertAsMutSelf_BucketsSliceBucketInst
+      MemoryInst.fictionet_corepoolPoolSelf_RowsRowTcpConnectionSelf_HandleSelf_HandleInst
       self.index self.rows id
-  let (o, get_mut_back) ← fictionet_corepoolPoolRRowHInst.get_mut t id
+  let (o, get_mut_back) ←
+    MemoryInst.fictionet_corepoolPoolSelf_RowsRowTcpConnectionSelf_HandleSelf_HandleInst.get_mut
+      t id
   let t1 ←
     match o with
     | none => ok (get_mut_back none)
@@ -60,8 +65,11 @@ def host.Tcp.relisten
       ok (get_mut_back (some
         { row with key := (host.rows.Key.Listen origin) }))
   let (i1, t2) ←
-    host.index.Index.link coremarkerCopyInst coreconvertAsRefXSliceBucketInst
-      coreconvertAsMutXSliceBucketInst fictionet_corepoolPoolRRowHInst i t1 id
+    host.index.Index.link MemoryInst.coremarkerCopyInst
+      MemoryInst.coreconvertAsRefSelf_BucketsSliceBucketInst
+      MemoryInst.coreconvertAsMutSelf_BucketsSliceBucketInst
+      MemoryInst.fictionet_corepoolPoolSelf_RowsRowTcpConnectionSelf_HandleSelf_HandleInst
+      i t1 id
   ok { self with rows := t2, index := i1 }
 
 end fictionet_engine_tcp

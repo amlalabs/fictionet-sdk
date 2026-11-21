@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetEngineTcp.Groups.types_Threshold
 public import FictionetEngineTcp.Groups.types_Dscp
-public import FictionetEngineTcp.Groups.Config
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -19,9 +18,6 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
-
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
 
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::types::{fictionet_engine_tcp::types::Dscp}::DEFAULT]
@@ -55,6 +51,7 @@ def Config.Insts.CoreDefaultDefault.default : Result Config := do
       timestamps_enabled := true,
       scale_enabled := true,
       ts_offset := 0#u32,
+      iss_offset := 0#u32,
       initial_rto := 1000#u64,
       granularity := 1#u64,
       ceiling := (some 60000#u64),

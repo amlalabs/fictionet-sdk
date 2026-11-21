@@ -4,21 +4,19 @@ public import Aeneas
 public import FictionetCore.Groups.Time
 public import FictionetCore.Groups.byte_stream_octets_Short_impl_len
 public import FictionetCore.Groups.endpoints_Ip
-public import FictionetCore.Groups.pool_Pool
 public import FictionetInterfaceStreams.Groups.Call
-public import FictionetEngineTcp.Groups.host_index_Bucket
-public import FictionetEngineTcp.Groups.host_rows_Links
-public import FictionetEngineTcp.Groups.types_Dscp
-public import FictionetEngineTcp.Groups.host_upper_Status
+public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.types_Mptcp_is_empty
 public import FictionetEngineTcp.Groups.host_Read
 public import FictionetEngineTcp.Groups.host_upper_KeepAlive
 public import FictionetEngineTcp.Groups.host_rows_Line
-public import FictionetEngineTcp.Groups.host_One
+public import FictionetEngineTcp.Groups.types_UserCall
+public import FictionetEngineTcp.Groups.TcpConnection_room_above
 public import FictionetEngineTcp.Groups.host_Tcp_set
 public import FictionetEngineTcp.Groups.host_Tcp_time_out
 public import FictionetEngineTcp.Groups.host_upper_Changes_kept
-public import FictionetEngineTcp.Groups.host_Tcp_give_options
+public import FictionetEngineTcp.Groups.TcpConnection_send_end
+public import FictionetEngineTcp.Groups.TcpConnection_takes_send
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -35,105 +33,99 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, F, Clause3_Settings>}::send_end]:
+/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, M, Clause1_Handle, Clause1_Rows, Clause1_Buckets, Clause1_Spare, Clause1_Clause0_Packet, Clause1_Clause0_Packets, Clause1_Clause0_Buffer, Clause1_Clause0_Bitmap, Clause1_Clause0_Sent, Clause1_Clause0_Ip, Clause1_Clause0_User, Clause1_Clause0_Deferred>}::send_end]:
     Source: 'engines/tcp/src/host/mod.rs' -/
 def host.Tcp.send_end
-  {P : Type _} {R : Type _} {X : Type _} {H : Type _} {C : Type _} {B : Type _}
-  {F : Type _} {Clause3_Settings : Type _} (fictionet_coreendpointsIpInst :
-  fictionet_core.endpoints.Ip P) (fictionet_corepoolPoolRRowHInst :
-  fictionet_core.pool.Pool R (host.rows.Row C H) H) (coremarkerCopyInst :
-  core.marker.Copy H) (ConnectionInst : host.Connection C B F Clause3_Settings)
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (coreconvertAsRefXSliceBucketInst :
-  core.convert.AsRef X (Slice (host.index.Bucket H)))
-  (coreconvertAsMutXSliceBucketInst : core.convert.AsMut X (Slice
-  (host.index.Bucket H))) (self : host.Tcp P R X H C B F Clause3_Settings)
-  (id : H) :
+  {P : Type _} {M : Type _} {Clause1_Handle : Type _} {Clause1_Rows : Type _}
+  {Clause1_Buckets : Type _} {Clause1_Spare : Type _} {Clause1_Clause0_Packet :
+  Type _} {Clause1_Clause0_Packets : Type _} {Clause1_Clause0_Buffer : Type _}
+  {Clause1_Clause0_Bitmap : Type _} {Clause1_Clause0_Sent : Type _}
+  {Clause1_Clause0_Ip : Type _} {Clause1_Clause0_User : Type _}
+  {Clause1_Clause0_Deferred : Type _} (fictionet_coreendpointsIpInst :
+  fictionet_core.endpoints.Ip P) (MemoryInst : host.Memory M Clause1_Handle
+  Clause1_Rows Clause1_Buckets Clause1_Spare Clause1_Clause0_Packet
+  Clause1_Clause0_Packets Clause1_Clause0_Buffer Clause1_Clause0_Bitmap
+  Clause1_Clause0_Sent Clause1_Clause0_Ip Clause1_Clause0_User
+  Clause1_Clause0_Deferred)
+  (self : host.Tcp P M Clause1_Handle Clause1_Rows Clause1_Buckets
+  Clause1_Spare Clause1_Clause0_Packet Clause1_Clause0_Packets
+  Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent
+  Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred)
+  (id : Clause1_Handle) :
   Result (Option Std.U64)
   := do
-  let o ← fictionet_corepoolPoolRRowHInst.get self.rows id
+  let o ←
+    MemoryInst.fictionet_corepoolPoolSelf_RowsRowTcpConnectionSelf_HandleSelf_HandleInst.get
+      self.rows id
   match o with
   | none => ok none
-  | some row => let i ← ConnectionInst.send_end row.engine
-                ok (some i)
+  | some row =>
+    let i ← TcpConnection.send_end MemoryInst.memoryMemoryInst row.engine
+    ok (some i)
 
-/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, F, Clause3_Settings>}::above_stream]:
+/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, M, Clause1_Handle, Clause1_Rows, Clause1_Buckets, Clause1_Spare, Clause1_Clause0_Packet, Clause1_Clause0_Packets, Clause1_Clause0_Buffer, Clause1_Clause0_Bitmap, Clause1_Clause0_Sent, Clause1_Clause0_Ip, Clause1_Clause0_User, Clause1_Clause0_Deferred>}::above_stream]:
     Source: 'engines/tcp/src/host/mod.rs' -/
 def host.Tcp.above_stream
-  {P : Type _} {R : Type _} {X : Type _} {H : Type _} {C : Type _} {B : Type _}
-  {F : Type _} {Clause3_Settings : Type _} (fictionet_coreendpointsIpInst :
-  fictionet_core.endpoints.Ip P) (fictionet_corepoolPoolRRowHInst :
-  fictionet_core.pool.Pool R (host.rows.Row C H) H) (coremarkerCopyInst :
-  core.marker.Copy H) (ConnectionInst : host.Connection C B F Clause3_Settings)
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (coreconvertAsRefXSliceBucketInst :
-  core.convert.AsRef X (Slice (host.index.Bucket H)))
-  (coreconvertAsMutXSliceBucketInst : core.convert.AsMut X (Slice
-  (host.index.Bucket H))) (self : host.Tcp P R X H C B F Clause3_Settings)
-  (id : H) (now : fictionet_core.Time)
-  (call : fictionet_interface_streams.Call B host.upper.SendParams) :
-  Result ((Option (fictionet_interface_streams.Call B host.upper.SendParams))
-    × (host.Tcp P R X H C B F Clause3_Settings))
+  {P : Type _} {M : Type _} {Clause1_Handle : Type _} {Clause1_Rows : Type _}
+  {Clause1_Buckets : Type _} {Clause1_Spare : Type _} {Clause1_Clause0_Packet :
+  Type _} {Clause1_Clause0_Packets : Type _} {Clause1_Clause0_Buffer : Type _}
+  {Clause1_Clause0_Bitmap : Type _} {Clause1_Clause0_Sent : Type _}
+  {Clause1_Clause0_Ip : Type _} {Clause1_Clause0_User : Type _}
+  {Clause1_Clause0_Deferred : Type _} (fictionet_coreendpointsIpInst :
+  fictionet_core.endpoints.Ip P) (MemoryInst : host.Memory M Clause1_Handle
+  Clause1_Rows Clause1_Buckets Clause1_Spare Clause1_Clause0_Packet
+  Clause1_Clause0_Packets Clause1_Clause0_Buffer Clause1_Clause0_Bitmap
+  Clause1_Clause0_Sent Clause1_Clause0_Ip Clause1_Clause0_User
+  Clause1_Clause0_Deferred)
+  (self : host.Tcp P M Clause1_Handle Clause1_Rows Clause1_Buckets
+  Clause1_Spare Clause1_Clause0_Packet Clause1_Clause0_Packets
+  Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent
+  Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred)
+  (id : Clause1_Handle) (now : fictionet_core.Time)
+  (call : fictionet_interface_streams.Call Clause1_Clause0_Packet
+  host.upper.SendParams) :
+  Result ((Option (fictionet_interface_streams.Call Clause1_Clause0_Packet
+    host.upper.SendParams)) × (host.Tcp P M Clause1_Handle Clause1_Rows
+    Clause1_Buckets Clause1_Spare Clause1_Clause0_Packet
+    Clause1_Clause0_Packets Clause1_Clause0_Buffer Clause1_Clause0_Bitmap
+    Clause1_Clause0_Sent Clause1_Clause0_Ip Clause1_Clause0_User
+    Clause1_Clause0_Deferred))
   := do
   match call with
   | fictionet_interface_streams.Call.Send data params =>
     let (b, self1) ←
-      host.Tcp.time_out fictionet_coreendpointsIpInst
-        fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
-        coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-        corecloneCloneInst coreconvertAsRefXSliceBucketInst
-        coreconvertAsMutXSliceBucketInst self id now params.changes.timeout_ms
+      host.Tcp.time_out fictionet_coreendpointsIpInst MemoryInst self id now
+        params.changes.timeout_ms
     if b
     then
       let (b1, self2, c) ←
-        host.Tcp.adjust fictionet_coreendpointsIpInst
-          fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
-          coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-          corecloneCloneInst coreconvertAsRefXSliceBucketInst
-          coreconvertAsMutXSliceBucketInst self1 id now
+        host.Tcp.adjust fictionet_coreendpointsIpInst MemoryInst self1 id now
           { params.changes with timeout_ms := none } host.Read.After
       if b1
       then
         let i ←
           fictionet_core.byte_stream.octets.Octets.len
-            coreconvertAsRefBSliceU8Inst data
+            MemoryInst.memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
+            data
         let length ← lift (UScalar.cast .U64 i)
         let b2 ← types.Mptcp.is_empty params.mptcp
         let start ←
           if b2
           then ok none
           else
-            host.Tcp.send_end fictionet_coreendpointsIpInst
-              fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
-              coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-              corecloneCloneInst coreconvertAsRefXSliceBucketInst
-              coreconvertAsMutXSliceBucketInst self2 id
+            host.Tcp.send_end fictionet_coreendpointsIpInst MemoryInst self2 id
         let (o, self3) ←
-          host.Tcp.above fictionet_coreendpointsIpInst
-            fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
-            coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-            corecloneCloneInst coreconvertAsRefXSliceBucketInst
-            coreconvertAsMutXSliceBucketInst self2 id now (types.UserCall.Send
-            data params.urgent params.push)
+          host.Tcp.above fictionet_coreendpointsIpInst MemoryInst self2 id now
+            (types.UserCall.Send data params.urgent params.push)
         match o with
         | none =>
           if b2
           then ok (none, self3)
           else
             let self4 ←
-              host.Tcp.give_options fictionet_coreendpointsIpInst
-                fictionet_corepoolPoolRRowHInst coremarkerCopyInst
-                ConnectionInst coreconvertAsRefBSliceU8Inst
-                coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                coreconvertAsRefXSliceBucketInst
-                coreconvertAsMutXSliceBucketInst self3 id params.mptcp start
-                length
+              host.Tcp.give_options fictionet_coreendpointsIpInst MemoryInst
+                self3 id params.mptcp start length
             ok (none, self4)
         | some uc =>
           match uc with
@@ -142,26 +134,16 @@ def host.Tcp.above_stream
             then ok (none, self3)
             else
               let self4 ←
-                host.Tcp.give_options fictionet_coreendpointsIpInst
-                  fictionet_corepoolPoolRRowHInst coremarkerCopyInst
-                  ConnectionInst coreconvertAsRefBSliceU8Inst
-                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                  coreconvertAsRefXSliceBucketInst
-                  coreconvertAsMutXSliceBucketInst self3 id params.mptcp start
-                  length
+                host.Tcp.give_options fictionet_coreendpointsIpInst MemoryInst
+                  self3 id params.mptcp start length
               ok (none, self4)
           | types.UserCall.OpenPassive _ _ _ =>
             if b2
             then ok (none, self3)
             else
               let self4 ←
-                host.Tcp.give_options fictionet_coreendpointsIpInst
-                  fictionet_corepoolPoolRRowHInst coremarkerCopyInst
-                  ConnectionInst coreconvertAsRefBSliceU8Inst
-                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                  coreconvertAsRefXSliceBucketInst
-                  coreconvertAsMutXSliceBucketInst self3 id params.mptcp start
-                  length
+                host.Tcp.give_options fictionet_coreendpointsIpInst MemoryInst
+                  self3 id params.mptcp start length
               ok (none, self4)
           | types.UserCall.Send data1 urgent push =>
             let kept ← host.upper.SendParams.flags urgent push
@@ -172,169 +154,104 @@ def host.Tcp.above_stream
             then ok (none, self3)
             else
               let self4 ←
-                host.Tcp.give_options fictionet_coreendpointsIpInst
-                  fictionet_corepoolPoolRRowHInst coremarkerCopyInst
-                  ConnectionInst coreconvertAsRefBSliceU8Inst
-                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                  coreconvertAsRefXSliceBucketInst
-                  coreconvertAsMutXSliceBucketInst self3 id params.mptcp start
-                  length
+                host.Tcp.give_options fictionet_coreendpointsIpInst MemoryInst
+                  self3 id params.mptcp start length
               ok (none, self4)
           | types.UserCall.Close =>
             if b2
             then ok (none, self3)
             else
               let self4 ←
-                host.Tcp.give_options fictionet_coreendpointsIpInst
-                  fictionet_corepoolPoolRRowHInst coremarkerCopyInst
-                  ConnectionInst coreconvertAsRefBSliceU8Inst
-                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                  coreconvertAsRefXSliceBucketInst
-                  coreconvertAsMutXSliceBucketInst self3 id params.mptcp start
-                  length
+                host.Tcp.give_options fictionet_coreendpointsIpInst MemoryInst
+                  self3 id params.mptcp start length
               ok (none, self4)
           | types.UserCall.Abort =>
             if b2
             then ok (none, self3)
             else
               let self4 ←
-                host.Tcp.give_options fictionet_coreendpointsIpInst
-                  fictionet_corepoolPoolRRowHInst coremarkerCopyInst
-                  ConnectionInst coreconvertAsRefBSliceU8Inst
-                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                  coreconvertAsRefXSliceBucketInst
-                  coreconvertAsMutXSliceBucketInst self3 id params.mptcp start
-                  length
+                host.Tcp.give_options fictionet_coreendpointsIpInst MemoryInst
+                  self3 id params.mptcp start length
               ok (none, self4)
           | types.UserCall.SetNagle _ =>
             if b2
             then ok (none, self3)
             else
               let self4 ←
-                host.Tcp.give_options fictionet_coreendpointsIpInst
-                  fictionet_corepoolPoolRRowHInst coremarkerCopyInst
-                  ConnectionInst coreconvertAsRefBSliceU8Inst
-                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                  coreconvertAsRefXSliceBucketInst
-                  coreconvertAsMutXSliceBucketInst self3 id params.mptcp start
-                  length
+                host.Tcp.give_options fictionet_coreendpointsIpInst MemoryInst
+                  self3 id params.mptcp start length
               ok (none, self4)
           | types.UserCall.SetR2 _ =>
             if b2
             then ok (none, self3)
             else
               let self4 ←
-                host.Tcp.give_options fictionet_coreendpointsIpInst
-                  fictionet_corepoolPoolRRowHInst coremarkerCopyInst
-                  ConnectionInst coreconvertAsRefBSliceU8Inst
-                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                  coreconvertAsRefXSliceBucketInst
-                  coreconvertAsMutXSliceBucketInst self3 id params.mptcp start
-                  length
+                host.Tcp.give_options fictionet_coreendpointsIpInst MemoryInst
+                  self3 id params.mptcp start length
               ok (none, self4)
           | types.UserCall.SetR2Syn _ =>
             if b2
             then ok (none, self3)
             else
               let self4 ←
-                host.Tcp.give_options fictionet_coreendpointsIpInst
-                  fictionet_corepoolPoolRRowHInst coremarkerCopyInst
-                  ConnectionInst coreconvertAsRefBSliceU8Inst
-                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                  coreconvertAsRefXSliceBucketInst
-                  coreconvertAsMutXSliceBucketInst self3 id params.mptcp start
-                  length
+                host.Tcp.give_options fictionet_coreendpointsIpInst MemoryInst
+                  self3 id params.mptcp start length
               ok (none, self4)
           | types.UserCall.SetUserTimeout _ =>
             if b2
             then ok (none, self3)
             else
               let self4 ←
-                host.Tcp.give_options fictionet_coreendpointsIpInst
-                  fictionet_corepoolPoolRRowHInst coremarkerCopyInst
-                  ConnectionInst coreconvertAsRefBSliceU8Inst
-                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                  coreconvertAsRefXSliceBucketInst
-                  coreconvertAsMutXSliceBucketInst self3 id params.mptcp start
-                  length
+                host.Tcp.give_options fictionet_coreendpointsIpInst MemoryInst
+                  self3 id params.mptcp start length
               ok (none, self4)
           | types.UserCall.SetKeepAlive _ _ =>
             if b2
             then ok (none, self3)
             else
               let self4 ←
-                host.Tcp.give_options fictionet_coreendpointsIpInst
-                  fictionet_corepoolPoolRRowHInst coremarkerCopyInst
-                  ConnectionInst coreconvertAsRefBSliceU8Inst
-                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                  coreconvertAsRefXSliceBucketInst
-                  coreconvertAsMutXSliceBucketInst self3 id params.mptcp start
-                  length
+                host.Tcp.give_options fictionet_coreendpointsIpInst MemoryInst
+                  self3 id params.mptcp start length
               ok (none, self4)
           | types.UserCall.SetReports _ =>
             if b2
             then ok (none, self3)
             else
               let self4 ←
-                host.Tcp.give_options fictionet_coreendpointsIpInst
-                  fictionet_corepoolPoolRRowHInst coremarkerCopyInst
-                  ConnectionInst coreconvertAsRefBSliceU8Inst
-                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                  coreconvertAsRefXSliceBucketInst
-                  coreconvertAsMutXSliceBucketInst self3 id params.mptcp start
-                  length
+                host.Tcp.give_options fictionet_coreendpointsIpInst MemoryInst
+                  self3 id params.mptcp start length
               ok (none, self4)
           | types.UserCall.SetDiffserv _ =>
             if b2
             then ok (none, self3)
             else
               let self4 ←
-                host.Tcp.give_options fictionet_coreendpointsIpInst
-                  fictionet_corepoolPoolRRowHInst coremarkerCopyInst
-                  ConnectionInst coreconvertAsRefBSliceU8Inst
-                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                  coreconvertAsRefXSliceBucketInst
-                  coreconvertAsMutXSliceBucketInst self3 id params.mptcp start
-                  length
+                host.Tcp.give_options fictionet_coreendpointsIpInst MemoryInst
+                  self3 id params.mptcp start length
               ok (none, self4)
           | types.UserCall.SetTtl _ =>
             if b2
             then ok (none, self3)
             else
               let self4 ←
-                host.Tcp.give_options fictionet_coreendpointsIpInst
-                  fictionet_corepoolPoolRRowHInst coremarkerCopyInst
-                  ConnectionInst coreconvertAsRefBSliceU8Inst
-                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                  coreconvertAsRefXSliceBucketInst
-                  coreconvertAsMutXSliceBucketInst self3 id params.mptcp start
-                  length
+                host.Tcp.give_options fictionet_coreendpointsIpInst MemoryInst
+                  self3 id params.mptcp start length
               ok (none, self4)
           | types.UserCall.Status =>
             if b2
             then ok (none, self3)
             else
               let self4 ←
-                host.Tcp.give_options fictionet_coreendpointsIpInst
-                  fictionet_corepoolPoolRRowHInst coremarkerCopyInst
-                  ConnectionInst coreconvertAsRefBSliceU8Inst
-                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                  coreconvertAsRefXSliceBucketInst
-                  coreconvertAsMutXSliceBucketInst self3 id params.mptcp start
-                  length
+                host.Tcp.give_options fictionet_coreendpointsIpInst MemoryInst
+                  self3 id params.mptcp start length
               ok (none, self4)
           | types.UserCall.UrgentQuery =>
             if b2
             then ok (none, self3)
             else
               let self4 ←
-                host.Tcp.give_options fictionet_coreendpointsIpInst
-                  fictionet_corepoolPoolRRowHInst coremarkerCopyInst
-                  ConnectionInst coreconvertAsRefBSliceU8Inst
-                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                  coreconvertAsRefXSliceBucketInst
-                  coreconvertAsMutXSliceBucketInst self3 id params.mptcp start
-                  length
+                host.Tcp.give_options fictionet_coreendpointsIpInst MemoryInst
+                  self3 id params.mptcp start length
               ok (none, self4)
       else
         ok (some (fictionet_interface_streams.Call.Send data
@@ -342,32 +259,22 @@ def host.Tcp.above_stream
     else ok (some call, self1)
   | fictionet_interface_streams.Call.Receive count =>
     let (o, self1) ←
-      host.Tcp.above fictionet_coreendpointsIpInst
-        fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
-        coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-        corecloneCloneInst coreconvertAsRefXSliceBucketInst
-        coreconvertAsMutXSliceBucketInst self id now (types.UserCall.Receive
-        count)
+      host.Tcp.above fictionet_coreendpointsIpInst MemoryInst self id now
+        (types.UserCall.Receive count)
     match o with
     | none => ok (none, self1)
     | some _ => ok (some call, self1)
   | fictionet_interface_streams.Call.Close =>
     let (o, self1) ←
-      host.Tcp.above fictionet_coreendpointsIpInst
-        fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
-        coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-        corecloneCloneInst coreconvertAsRefXSliceBucketInst
-        coreconvertAsMutXSliceBucketInst self id now types.UserCall.Close
+      host.Tcp.above fictionet_coreendpointsIpInst MemoryInst self id now
+        types.UserCall.Close
     match o with
     | none => ok (none, self1)
     | some _ => ok (some fictionet_interface_streams.Call.Close, self1)
   | fictionet_interface_streams.Call.Abort =>
     let (o, self1) ←
-      host.Tcp.above fictionet_coreendpointsIpInst
-        fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
-        coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-        corecloneCloneInst coreconvertAsRefXSliceBucketInst
-        coreconvertAsMutXSliceBucketInst self id now types.UserCall.Abort
+      host.Tcp.above fictionet_coreendpointsIpInst MemoryInst self id now
+        types.UserCall.Abort
     match o with
     | none => ok (none, self1)
     | some _ => ok (some fictionet_interface_streams.Call.Abort, self1)

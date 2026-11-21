@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineTcp.Groups.send_Sent
+public import FictionetEngineTcp.Groups.send_SentRing
 public import FictionetEngineTcp.Groups.send_SentRing_slot
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -19,24 +20,27 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SentRing<SENT>}::stamp]:
+/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SentRing<S>}::stamp]:
     Source: 'engines/tcp/src/send.rs'
     Visibility: public -/
 def send.SentRing.stamp
-  {SENT : Std.Usize} (self : send.SentRing SENT) (j : Std.Usize)
+  {S : Type _} (coreconvertAsRefSSliceSentInst : core.convert.AsRef S (Slice
+  send.Sent)) (coreconvertAsMutSSliceSentInst : core.convert.AsMut S (Slice
+  send.Sent)) (self : send.SentRing S) (j : Std.Usize)
   (ts : Option (Std.U32 × Std.U64)) :
-  Result (send.SentRing SENT)
+  Result (send.SentRing S)
   := do
   if j < self.len
   then
-    let «at» ← send.SentRing.slot self j
-    let (s, index_mut_back) ← Array.index_mut_usize self.entries «at»
-    let a := index_mut_back { s with ts }
-    ok { self with entries := a }
+    let «at» ←
+      send.SentRing.slot coreconvertAsRefSSliceSentInst
+        coreconvertAsMutSSliceSentInst self j
+    let (s, as_mut_back) ← coreconvertAsMutSSliceSentInst.as_mut self.entries
+    let (s1, index_mut_back) ← Slice.index_mut_usize s «at»
+    let s2 := index_mut_back { s1 with ts }
+    let t := as_mut_back s2
+    ok { self with entries := t }
   else ok self
 
 end fictionet_engine_tcp

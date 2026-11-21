@@ -4,9 +4,9 @@ public import Aeneas
 public import FictionetCore.Groups.Room
 public import FictionetCore.Groups.stack_Up
 public import FictionetEngineTcp.Groups.types_SackBlock
-public import FictionetEngineTcp.Groups.types_Services
-public import FictionetEngineTcp.Groups.receive_Window
-public import FictionetEngineTcp.Groups.TcpConnection_room_below
+public import FictionetEngineTcp.Groups.rules_Raw
+public import FictionetEngineTcp.Groups.Hold
+public import FictionetEngineTcp.Groups.TcpConnection_output_room
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -23,56 +23,39 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::{impl fictionet_core::Room<fictionet_core::stack::Up<fictionet_engine_tcp::types::FromIp<B>>> for fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::room]:
+/-- [fictionet_engine_tcp::{impl fictionet_core::Room<fictionet_core::stack::Up<fictionet_engine_tcp::types::FromIp<Clause0_Packet>>> for fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::room]:
     Source: 'engines/tcp/src/lib.rs'
     Visibility: public -/
 def TcpConnection.Insts.Fictionet_coreRoomUpFromIp.room
-  {B : Type _} {S : Type _} {R : Type _} {V : Type _} {SENT : Std.Usize} {IPQ :
-  Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (typesServicesInst : types.Services
-  S B) (coreconvertAsRefRSliceU8Inst : core.convert.AsRef R (Slice Std.U8))
-  (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
-  (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
-  (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
-  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) :
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
+  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
+  Clause0_Deferred)
+  (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
+  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred) :
   Result Bool
   := do
-  TcpConnection.room_below coreconvertAsRefBSliceU8Inst
-    coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-    coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-    coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
+  TcpConnection.room_below memoryMemoryInst self
 
-/-- Trait implementation: [fictionet_engine_tcp::{impl fictionet_core::Room<fictionet_core::stack::Up<fictionet_engine_tcp::types::FromIp<B>>> for fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}]
+/-- Trait implementation: [fictionet_engine_tcp::{impl fictionet_core::Room<fictionet_core::stack::Up<fictionet_engine_tcp::types::FromIp<Clause0_Packet>>> for fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}]
     Source: 'engines/tcp/src/lib.rs' -/
 @[reducible]
-impl_def TcpConnection.Insts.Fictionet_coreRoomUpFromIp {B : Type _} {S :
-  Type _} {R : Type _} {V : Type _} (SENT : Std.Usize) (IPQ : Std.Usize) (USERQ
-  : Std.Usize) (DEFER : Std.Usize) (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
-  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
-  B) (typesServicesInst : types.Services S B) (coreconvertAsRefRSliceU8Inst :
-  core.convert.AsRef R (Slice Std.U8)) (coreconvertAsMutRSliceU8Inst :
-  core.convert.AsMut R (Slice Std.U8)) (coreconvertAsRefVSliceU64Inst :
-  core.convert.AsRef V (Slice Std.U64)) (coreconvertAsMutVSliceU64Inst :
-  core.convert.AsMut V (Slice Std.U64)) : fictionet_core.Room (TcpConnection B
-  S R V SENT IPQ USERQ DEFER) (fictionet_core.stack.Up (types.FromIp B)) := {
-  room := TcpConnection.Insts.Fictionet_coreRoomUpFromIp.room
-    coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-    corecloneCloneInst typesServicesInst coreconvertAsRefRSliceU8Inst
-    coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
-    coreconvertAsMutVSliceU64Inst
+impl_def TcpConnection.Insts.Fictionet_coreRoomUpFromIp {M : Type _}
+  {Clause0_Packet : Type _} {Clause0_Packets : Type _} {Clause0_Buffer :
+  Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _} {Clause0_Ip :
+  Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _} (memoryMemoryInst
+  : memory.Memory M Clause0_Packet Clause0_Packets Clause0_Buffer
+  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred) :
+  fictionet_core.Room (TcpConnection M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
+  Clause0_Deferred) (fictionet_core.stack.Up (types.FromIp Clause0_Packet))
+  := {
+  room := TcpConnection.Insts.Fictionet_coreRoomUpFromIp.room memoryMemoryInst
   room_for := fictionet_core.Room.room_for.default
-    (TcpConnection.Insts.Fictionet_coreRoomUpFromIp SENT IPQ USERQ DEFER
-    coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-    corecloneCloneInst typesServicesInst coreconvertAsRefRSliceU8Inst
-    coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
-    coreconvertAsMutVSliceU64Inst)
+    (TcpConnection.Insts.Fictionet_coreRoomUpFromIp memoryMemoryInst)
 }
 
 end fictionet_engine_tcp

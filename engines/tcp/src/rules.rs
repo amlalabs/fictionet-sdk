@@ -8,6 +8,7 @@ use fictionet_core::byte_stream::octets::Octets;
 use fictionet_core::net::Address;
 use fictionet_core::rtt::{Tcp as Estimator, TcpSample};
 
+use crate::Hold;
 use crate::TcpConnection;
 use crate::control::{
     ACK_DUE, APPLICATION, CYCLE, HALF, KEEP, LARGEST_WINDOW, OVERRIDE, PROBE, RECEIVE_BASE,
@@ -16,12 +17,12 @@ use crate::control::{
     lift_signed, max64, min64, new_ack, older_timestamp, pick, reached, readable, retry_below,
     sub0, synchronized, wire, writable,
 };
+use crate::memory::Memory;
 use crate::receive::Window;
 use crate::send::Sent;
 use crate::types::{
     Arrival, CallError, FromIp, IcmpError, MAX_MTUS, MAX_SACK, Options, Payload, Report, Route,
-    SackBlock, Segment, SendMore, Services, State, Threshold, Timestamps, ToIp, ToUser, UserCall,
-    flags,
+    SackBlock, Segment, SendMore, State, Threshold, Timestamps, ToIp, ToUser, UserCall, flags,
 };
 
 /// A segment as the event under way made it, before `decorate`
@@ -279,21 +280,11 @@ fn syn_scale<B>(p: &Segment<B>) -> Option<u8> {
     }
 }
 
-impl<
-    B: AsRef<[u8]> + AsMut<[u8]> + Clone,
-    S: Services<B>,
-    R: AsRef<[u8]> + AsMut<[u8]>,
-    V: AsRef<[u64]> + AsMut<[u64]>,
-    const SENT: usize,
-    const IPQ: usize,
-    const USERQ: usize,
-    const DEFER: usize,
-> TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>
-{
+impl<M: Memory> TcpConnection<M> {
     // ---- Effects of the transition under way.
 
     #[inline(always)]
-    pub(crate) fn push_fx(&mut self, fx: Effect<B>) {
+    pub(crate) fn push_fx(&mut self, fx: Effect<M::Packet>) {
         if self.fx_len < FX {
             self.fx[self.fx_len] = Some(fx);
             self.fx_len += 1;
@@ -301,7 +292,7 @@ impl<
     }
 
     #[inline(always)]
-    fn emit(&mut self, segment: Raw<B>) {
+    fn emit(&mut self, segment: Raw<M::Packet>) {
         self.push_fx(Effect::Segment(segment));
     }
 
@@ -309,7 +300,7 @@ impl<
     /// queues the notices in the order they were made, and nothing comes
     /// between.
     #[inline(always)]
-    fn tell(&mut self, notice: ToUser<R>) {
+    fn tell(&mut self, notice: ToUser<M::Buffer>) {
         self.logged = true;
         self.told = true;
         let _ = self.user.push(notice);
@@ -339,7 +330,7 @@ impl<
     /// RFC 9293 section 3.4: the IP option octets of the current route
     /// (`Tcb.ipOptionBytes`).
     pub(crate) fn ip_option_bytes(&self) -> u64 {
-        self.services.option_octets(&self.tcb.source_route) as u64
+        crate::types::route_octets(&self.tcb.source_route) as u64
     }
 
     // ---- SACK reporting (RFC 2018 section 4).
@@ -433,7 +424,7 @@ impl<
     /// RFC 9293 section 3.8.5: a SYN sent again after urgent data was
     /// written carries the urgent pointer too (`TcpProtoSpec.SendRules`),
     /// which `decorate` writes for every segment but a reset.
-    fn render(&mut self, s: &Sent) -> Raw<B> {
+    fn render(&mut self, s: &Sent) -> Raw<M::Packet> {
         let t = &self.tcb;
         let synchronizing = t.state == State::SynSent;
         let ack = if synchronizing { None } else { Some(0) };
@@ -490,28 +481,60 @@ impl<
     /// own copy of its octets, and nothing is pinned. Run before octets a
     /// payload may name leave the buffer or its positions move.
     pub(crate) fn own_sent(&mut self) {
+        let mut lost = false;
         let mut i = 0;
         while i < self.ip.len() {
             if let Some(ToIp::Segment { segment, .. }) = self.ip.get_mut(i) {
-                crate::send::own(&self.send_buffer, &mut self.services, &mut segment.payload);
+                lost |=
+                    !crate::send::own(&self.send_buffer, &mut self.packets, &mut segment.payload);
             }
             i += 1;
         }
+        if lost {
+            self.drop_unowned();
+        }
         let mut k = 0;
         while k < self.deferred_len {
-            if let Some(p) = &mut self.deferred[k] {
-                crate::send::own(&self.send_buffer, &mut self.services, &mut p.payload);
+            let kept = match &mut self.deferred.as_mut()[k] {
+                Some(p) => crate::send::own(&self.send_buffer, &mut self.packets, &mut p.payload),
+                None => true,
+            };
+            if !kept {
+                let _ = self.deferred.as_mut()[k].take();
             }
             k += 1;
         }
         let mut j = 0;
         while j < self.fx_len {
-            if let Some(Effect::Segment(p)) = &mut self.fx[j] {
-                crate::send::own(&self.send_buffer, &mut self.services, &mut p.payload);
+            let kept = match &mut self.fx[j] {
+                Some(Effect::Segment(p)) => {
+                    crate::send::own(&self.send_buffer, &mut self.packets, &mut p.payload)
+                }
+                _ => true,
+            };
+            if !kept {
+                let _ = self.fx[j].take();
             }
             j += 1;
         }
         self.pinned = None;
+    }
+
+    /// Drops every request for IP whose text still names the send buffer:
+    /// the pool had no packet for its octets, which are about to leave
+    /// their place. To TCP it is a segment lost on the way; the others keep
+    /// their order.
+    fn drop_unowned(&mut self) {
+        let mut left = self.ip.len();
+        while left > 0 {
+            if let Some(request) = self.ip.pop() {
+                let unowned = names_send_buffer(&request);
+                if !unowned {
+                    let _ = self.ip.push(request);
+                }
+            }
+            left -= 1;
+        }
     }
 
     /// `own_sent` when a payload may name a position below `position`,
@@ -583,13 +606,14 @@ impl<
         let next = self.tcb.rcv_next;
         self.window.reset(next);
         self.retained_syn = None;
+        self.holding = Hold::Nothing;
         self.clear_deferred();
     }
 
     fn clear_deferred(&mut self) {
         let mut i = 0;
-        while i < DEFER {
-            let _ = self.deferred[i].take();
+        while i < self.deferred.as_ref().len() {
+            let _ = self.deferred.as_mut()[i].take();
             i += 1;
         }
         self.deferred_len = 0;
@@ -631,6 +655,7 @@ impl<
         self.peer.clear();
         self.window.clear_held();
         self.retained_syn = None;
+        self.holding = Hold::Nothing;
         self.clear_deferred();
     }
 
@@ -679,7 +704,7 @@ impl<
 
     /// RFC 9293 sections 3.2 and 3.7.1, RFC 7323 section 2.3
     /// (`TcpSpec.negotiate`).
-    fn negotiate(&mut self, p: &Segment<B>) {
+    fn negotiate(&mut self, p: &Segment<M::Packet>) {
         let ip_options = self.ip_option_bytes();
         let t = &mut self.tcb;
         let stamps = t.timestamps_enabled & p.options.timestamps.is_some();
@@ -736,7 +761,7 @@ impl<
 
     /// The fields a received SYN sets (`receiveSegment`'s LISTEN and
     /// SYN-SENT cases), then it is kept as `retainedSyn`.
-    fn take_syn(&mut self, p: &Segment<B>) {
+    fn take_syn(&mut self, p: &Segment<M::Packet>) {
         self.negotiate(p);
         let t = &mut self.tcb;
         t.rcv_next = RECEIVE_BASE + p.seq as u64 + 1;
@@ -745,7 +770,10 @@ impl<
         t.snd_wl1 = RECEIVE_BASE + p.seq as u64;
         let next = t.rcv_next;
         self.window.reset(next);
-        self.retained_syn = Some(p.clone());
+        // The segment is the event's own: it moves into `retained_syn`
+        // once the event is done with it (`below_core`).
+        self.retained_syn = None;
+        self.holding = Hold::Syn;
     }
 
     // ---- Receiving text (RFC 9293 section 3.10.7.4, steps six to eight).
@@ -753,7 +781,7 @@ impl<
     /// The positions `retainText` may keep from `p`: the position of its
     /// first octet, then `[low, high)` (in the honored window and before a
     /// held FIN), and how many new octets fit the reassembly capacity.
-    fn text_bounds(&self, p: &Segment<B>) -> (u64, u64, u64, u64) {
+    fn text_bounds(&self, p: &Segment<M::Packet>) -> (u64, u64, u64, u64) {
         let t = &self.tcb;
         let syn = if has(p.flags, flags::SYN) { 1 } else { 0 };
         let first = self.rcv_lift(p.seq) + syn;
@@ -771,7 +799,14 @@ impl<
     /// `retainText` then `drain` when nothing is held and the text reaches
     /// the next position: every octet kept is taken at once. Returns how
     /// many.
-    fn append_text(&mut self, p: &Segment<B>, first: u64, low: u64, high: u64, budget: u64) -> u64 {
+    fn append_text(
+        &mut self,
+        p: &Segment<M::Packet>,
+        first: u64,
+        low: u64,
+        high: u64,
+        budget: u64,
+    ) -> u64 {
         if low >= high {
             return 0;
         }
@@ -784,7 +819,14 @@ impl<
     }
 
     /// `TcpSpec.retainText`, over the bounds `text_bounds` gave.
-    fn retain_text(&mut self, p: &Segment<B>, first: u64, low: u64, high: u64, budget: u64) {
+    fn retain_text(
+        &mut self,
+        p: &Segment<M::Packet>,
+        first: u64,
+        low: u64,
+        high: u64,
+        budget: u64,
+    ) {
         if low >= high {
             return;
         }
@@ -798,7 +840,7 @@ impl<
     }
 
     /// `TcpSpec.receiveText`.
-    fn receive_text(&mut self, p: &Segment<B>) -> AckNeed {
+    fn receive_text(&mut self, p: &Segment<M::Packet>) -> AckNeed {
         if !readable(self.tcb.state) | p.payload.is_empty() {
             return AckNeed::None;
         }
@@ -866,7 +908,7 @@ impl<
     /// `TcpSpec.receiveFin`.
     #[cold]
     #[inline(never)]
-    fn receive_fin(&mut self, p: &Segment<B>) -> AckNeed {
+    fn receive_fin(&mut self, p: &Segment<M::Packet>) -> AckNeed {
         let syn = if has(p.flags, flags::SYN) { 1 } else { 0 };
         let fin = has(p.flags, flags::FIN);
         let t = &self.tcb;
@@ -912,7 +954,7 @@ impl<
     /// `TcpSpec.receiveUrgent`.
     #[cold]
     #[inline(never)]
-    fn receive_urgent(&mut self, p: &Segment<B>) {
+    fn receive_urgent(&mut self, p: &Segment<M::Packet>) {
         if !has(p.flags, flags::URG) {
             return;
         }
@@ -942,7 +984,7 @@ impl<
     /// segment with FIN cuts the window at its FIN first. Without URG the
     /// urgent pointer step changes nothing, and with no FIN arriving or
     /// held neither does the FIN step, so those are left out.
-    fn receive_data(&mut self, p: &Segment<B>) -> AckNeed {
+    fn receive_data(&mut self, p: &Segment<M::Packet>) -> AckNeed {
         let fin = has(p.flags, flags::FIN);
         if fin {
             self.urgent_then_cut(p);
@@ -963,7 +1005,7 @@ impl<
     /// is in the window.
     #[cold]
     #[inline(never)]
-    fn urgent_then_cut(&mut self, p: &Segment<B>) {
+    fn urgent_then_cut(&mut self, p: &Segment<M::Packet>) {
         let honored = self.tcb.honored_window();
         let held_fin = self.tcb.held_fin;
         let next = self.tcb.rcv_next;
@@ -1016,12 +1058,12 @@ impl<
     // ---- Timestamps (RFC 7323).
 
     /// `TcpSpec.missingTimestamp`.
-    fn missing_timestamp(&self, p: &Segment<B>) -> bool {
+    fn missing_timestamp(&self, p: &Segment<M::Packet>) -> bool {
         self.tcb.timestamps_active & !has(p.flags, flags::RST) & p.options.timestamps.is_none()
     }
 
     /// `TcpSpec.pawsReject`.
-    fn paws_reject(&self, p: &Segment<B>) -> bool {
+    fn paws_reject(&self, p: &Segment<M::Packet>) -> bool {
         let t = &self.tcb;
         if !(t.timestamps_active & !has(p.flags, flags::RST) & t.recent_valid()) {
             return false;
@@ -1033,7 +1075,7 @@ impl<
     }
 
     /// `TcpSpec.updateRecent`.
-    fn update_recent(&mut self, p: &Segment<B>) {
+    fn update_recent(&mut self, p: &Segment<M::Packet>) {
         let ts = match p.options.timestamps {
             Some(ts) => ts,
             None => return,
@@ -1094,7 +1136,7 @@ impl<
     }
 
     /// `TcpSpec.takeTimestampSample`.
-    fn take_timestamp_sample(&mut self, p: &Segment<B>, ack: u64) {
+    fn take_timestamp_sample(&mut self, p: &Segment<M::Packet>, ack: u64) {
         if ack <= self.tcb.snd_una {
             return;
         }
@@ -1120,7 +1162,7 @@ impl<
     // ---- Acknowledgments (RFC 9293 section 3.10.7.4, step five).
 
     /// `TcpSpec.offeredWindow`.
-    fn offered_window(&self, p: &Segment<B>) -> u64 {
+    fn offered_window(&self, p: &Segment<M::Packet>) -> u64 {
         let shift = if has(p.flags, flags::SYN) {
             0
         } else if self.tcb.send_scale < 14 {
@@ -1132,7 +1174,7 @@ impl<
     }
 
     /// `TcpSpec.isDuplicateAck`.
-    fn is_duplicate_ack(&self, p: &Segment<B>, ack: u64) -> bool {
+    fn is_duplicate_ack(&self, p: &Segment<M::Packet>, ack: u64) -> bool {
         let t = &self.tcb;
         let quiet = p.payload.is_empty() & !has(p.flags, flags::SYN) & !has(p.flags, flags::FIN);
         quiet
@@ -1154,7 +1196,7 @@ impl<
 
     /// `TcpSpec.ackAdvance`. `duplicate` is `is_duplicate_ack(p, ack)`,
     /// which the caller has read in this state.
-    fn ack_advance(&mut self, p: &Segment<B>, ack: u64, duplicate: bool) {
+    fn ack_advance(&mut self, p: &Segment<M::Packet>, ack: u64, duplicate: bool) {
         let una = self.tcb.snd_una;
         let next = self.tcb.snd_next;
         let advanced = (una < ack) & (ack <= next);
@@ -1201,7 +1243,7 @@ impl<
     /// blocks are added to `sack_cover`. Once the peer uses SACK, limited
     /// transmit is allowed only by the latest segment that arrived, so the
     /// allowance an earlier duplicate ACK granted ends here.
-    fn note_sack(&mut self, p: &Segment<B>) {
+    fn note_sack(&mut self, p: &Segment<M::Packet>) {
         let mut cover = self.tcb.sack_cover;
         let mut new_information = false;
         let mut i = 0usize;
@@ -1232,7 +1274,7 @@ impl<
     /// RFC 2018: the SACK blocks of `p` inside the flight [una, next) go
     /// on the scoreboard, after all of them are read against it. Answers
     /// whether one covers octets not yet covered.
-    fn add_sack_blocks(&mut self, p: &Segment<B>, una: u64, next: u64) -> bool {
+    fn add_sack_blocks(&mut self, p: &Segment<M::Packet>, una: u64, next: u64) -> bool {
         let mut blocks = [(0u64, 0u64); 4];
         let mut count = 0usize;
         let mut fresh = false;
@@ -1262,7 +1304,7 @@ impl<
 
     /// An acknowledgment that advances SND.UNA from `una` to `ack`: its
     /// timestamp sample, and the queues and urgent pointer it releases.
-    fn take_ack(&mut self, p: &Segment<B>, una: u64, ack: u64) {
+    fn take_ack(&mut self, p: &Segment<M::Packet>, una: u64, ack: u64) {
         self.take_timestamp_sample(p, ack);
         self.tcb.snd_una = ack;
         self.peer.remove(una, ack);
@@ -1283,7 +1325,7 @@ impl<
 
     /// RFC 3168 section 6.1.2 (`TcpSpec.reactEcn`), with `before` the state
     /// before `ackAdvance`.
-    fn react_ecn(&mut self, p: &Segment<B>, before: &AckBefore) {
+    fn react_ecn(&mut self, p: &Segment<M::Packet>, before: &AckBefore) {
         if !before.ecn_active | !has(p.flags, flags::ECE) {
             return;
         }
@@ -1321,7 +1363,7 @@ impl<
     }
 
     /// `TcpSpec.ackWindow`.
-    fn ack_window(&mut self, p: &Segment<B>, ack: u64, before: &AckBefore) {
+    fn ack_window(&mut self, p: &Segment<M::Packet>, ack: u64, before: &AckBefore) {
         let seq = lift_seq(before.rcv_next, p.seq);
         let fresh = if before.snd_wl1 < seq {
             true
@@ -1377,7 +1419,7 @@ impl<
 
     /// RFC 9293 section 3.10.7.4, step five, and RFC 5681 section 3.2
     /// (`TcpSpec.receiveAck`).
-    fn receive_ack(&mut self, p: &Segment<B>, ack: u64) {
+    fn receive_ack(&mut self, p: &Segment<M::Packet>, ack: u64) {
         let before = self.ack_before();
         let duplicate = self.is_duplicate_ack(p, ack);
         self.ack_advance(p, ack, duplicate);
@@ -1435,7 +1477,7 @@ impl<
 
     /// RFC 9293 section 3.10.7.4 (`TcpSpec.completeAck`). Returns the
     /// spec's R2 refresh flag.
-    fn complete_ack(&mut self, p: &Segment<B>, ack: u64) -> bool {
+    fn complete_ack(&mut self, p: &Segment<M::Packet>, ack: u64) -> bool {
         let completes = self.syn_awaited() & (self.tcb.snd_una < ack);
         let was_syn_received = self.tcb.state == State::SynReceived;
         let una = self.tcb.snd_una;
@@ -1478,7 +1520,7 @@ impl<
     }
 
     /// RFC 9293 section 3.10.7.4, step five (`TcpSpec.receiveAccepted`).
-    fn receive_accepted(&mut self, p: &Segment<B>) -> bool {
+    fn receive_accepted(&mut self, p: &Segment<M::Packet>) -> bool {
         if !has(p.flags, flags::ACK) {
             return false;
         }
@@ -1511,7 +1553,7 @@ impl<
     }
 
     /// RFC 9293 section 3.10.7.4, table six (`TcpSpec.acceptable`).
-    fn acceptable(&self, p: &Segment<B>) -> bool {
+    fn acceptable(&self, p: &Segment<M::Packet>) -> bool {
         let t = &self.tcb;
         let position = self.rcv_lift(p.seq);
         let window = t.honored_window();
@@ -1564,7 +1606,7 @@ impl<
     }
 
     /// RFC 9293 section 3.10.7.4 (`TcpSpec.receiveSynchronized`).
-    fn receive_synchronized(&mut self, p: &Segment<B>, ce: bool) -> bool {
+    fn receive_synchronized(&mut self, p: &mut Segment<M::Packet>, ce: bool) -> bool {
         if self.missing_timestamp(p) {
             return false;
         }
@@ -1628,12 +1670,12 @@ impl<
             self.tcb.echo_ce = marked | (echo & !has(p.flags, flags::CWR));
         }
         if syn {
-            // trimSyn: the SYN before the window is trimmed off.
-            let mut trimmed = p.clone();
-            trimmed.flags &= !flags::SYN;
-            trimmed.urgent = sub0(p.urgent as u64, 1) as u16;
-            trimmed.seq = wire(position + 1);
-            self.receive_accepted(&trimmed)
+            // trimSyn: the SYN before the window is trimmed off, in place:
+            // the segment is the event's own, and nothing reads it after.
+            p.flags &= !flags::SYN;
+            p.urgent = sub0(p.urgent as u64, 1) as u16;
+            p.seq = wire(position + 1);
+            self.receive_accepted(p)
         } else {
             self.receive_accepted(p)
         }
@@ -1648,7 +1690,7 @@ impl<
     /// option the peer's first SYN left out and this one carries turns it on
     /// (our initial SYN offered both whenever they are enabled here). PAWS
     /// and the missing-TSopt check ran before this.
-    fn crossing_syn_ack(&mut self, p: &Segment<B>) {
+    fn crossing_syn_ack(&mut self, p: &Segment<M::Packet>) {
         let crossing = self.syn_awaited() & !self.tcb.passive & has(p.flags, flags::ACK);
         if !crossing {
             return;
@@ -1775,7 +1817,7 @@ impl<
     /// RFC 9293 sections 3.10.7.1 to 3.10.7.4 (`TcpSpec.receiveSegment`),
     /// without TIME-WAIT reuse, which this engine does not choose. The ISS
     /// is drawn only where it is used: a SYN in LISTEN.
-    fn receive_segment(&mut self, p: &Segment<B>, ce: bool) -> bool {
+    fn receive_segment(&mut self, p: &mut Segment<M::Packet>, ce: bool) -> bool {
         let f = p.flags;
         if (self.tcb.state == State::TimeWait)
             & has(f, flags::SYN)
@@ -1826,7 +1868,7 @@ impl<
     /// than the largest sequence number the old connection used, SND.NXT -
     /// 1, in the modular order (MAY-2 condition (1),
     /// `TcpProtoSpec.ReopenIsnOk`): half a cycle away is not larger.
-    fn can_reopen(&self, p: &Segment<B>, iss: u64) -> bool {
+    fn can_reopen(&self, p: &Segment<M::Packet>, iss: u64) -> bool {
         let t = &self.tcb;
         if !self.peer_is_new(p) {
             return false;
@@ -1835,7 +1877,7 @@ impl<
     }
 
     /// `canReopen`'s `peerNew`: the SYN is new from the peer.
-    fn peer_is_new(&self, p: &Segment<B>) -> bool {
+    fn peer_is_new(&self, p: &Segment<M::Packet>) -> bool {
         let t = &self.tcb;
         let newer_seq = t.rcv_next - 1 < lift_seq(t.rcv_next, p.seq);
         let new_ts = t.timestamps_enabled & p.options.timestamps.is_some();
@@ -1873,6 +1915,7 @@ impl<
                 self.send_buffer.reset(old.tcb.snd_next);
                 self.window.resume(old.start, old.ready);
                 self.retained_syn = None;
+                self.holding = Hold::Nothing;
                 self.clear_deferred();
             }
         }
@@ -1882,7 +1925,7 @@ impl<
     }
 
     /// `receiveSegment` in SYN-SENT.
-    fn receive_syn_sent(&mut self, p: &Segment<B>) -> bool {
+    fn receive_syn_sent(&mut self, p: &Segment<M::Packet>) -> bool {
         let t = &self.tcb;
         let has_ack = has(p.flags, flags::ACK);
         let ack = lift_seq(t.snd_una, p.ack);
@@ -1915,11 +1958,8 @@ impl<
             return false;
         }
         // The handshake completes here, so the SYN is not retained.
-        let kept = match self.retained_syn.take() {
-            Some(syn) => syn,
-            None => return false,
-        };
-        self.take_timestamp_sample(&kept, ack);
+        self.holding = Hold::Nothing;
+        self.take_timestamp_sample(p, ack);
         self.tcb.state = if self.tcb.close_queued {
             State::FinWaitOne
         } else {
@@ -1929,7 +1969,7 @@ impl<
         self.tcb.snd_wl2 = ack;
         self.sent.acknowledge(ack);
         self.finish_handshake();
-        let _ = self.receive_data(&kept);
+        let _ = self.receive_data(p);
         self.emit_acknowledgment();
         false
     }
@@ -1993,7 +2033,7 @@ impl<
     /// Whether the retransmission queue has a place for one more entry
     /// (`t.outstanding.length < t.sentCapacity`).
     pub(crate) fn sent_spare(&self) -> bool {
-        self.sent.len() < SENT
+        self.sent.len() < self.sent.capacity()
     }
 
     /// RFC 9293 section 3.10.4 (`TcpSpec.finReady`).
@@ -2568,12 +2608,12 @@ impl<
         while i < self.deferred_len {
             // An emptied place is cleared with `take`: assigning `None` over
             // the segment does not translate.
-            let emptied = match &mut self.deferred[i] {
+            let emptied = match &mut self.deferred.as_mut()[i] {
                 Some(s) => !cut_released(s, una, right, next),
                 None => false,
             };
             if emptied {
-                let _ = self.deferred[i].take();
+                let _ = self.deferred.as_mut()[i].take();
             }
             i += 1;
         }
@@ -2594,10 +2634,10 @@ impl<
                     kept += 1;
                 } else if class == HOLD_BARE {
                     bare = true;
-                } else if self.deferred_len < DEFER {
+                } else if self.deferred_len < self.deferred.as_ref().len() {
                     match item {
                         Some(Effect::Segment(s)) => {
-                            self.deferred[self.deferred_len] = Some(s);
+                            self.deferred.as_mut()[self.deferred_len] = Some(s);
                             self.deferred_len += 1;
                         }
                         _ => {}
@@ -2621,10 +2661,14 @@ impl<
 
     // ---- One event (`TcpSpec.stepCore`).
 
-    /// The event's ISS: the drawn number at `2^32 + ISS`.
+    /// The event's ISS at `2^32 + ISS`: RFC 9293 section 3.4.1 and RFC 6528
+    /// section 3, ISN = M + `F()`, M the clock in four-microsecond steps
+    /// (`TcpSpec.IssSource.at`: 250 per millisecond), `F()` the keyed hash
+    /// of the socket pair the connection's settings carry.
     fn draw_iss(&mut self) -> u64 {
         let now = self.tcb.now;
-        CYCLE + self.services.iss(now) as u64
+        let clock = now.wrapping_mul(250) as u32;
+        CYCLE + clock.wrapping_add(self.tcb.iss_offset) as u64
     }
 
     /// RFC 9293 sections 3.4.2 and 3.4.3 (`TcpSpec.quietBlocked`).
@@ -2637,7 +2681,7 @@ impl<
 
     /// `stepCore` for the application's calls (`rfc/tcp`'s `UserCall`).
     /// Returns the R2 refresh flag.
-    pub(crate) fn command_core(&mut self, command: UserCall<B, R>) -> bool {
+    pub(crate) fn command_core(&mut self, command: UserCall<M::Packet, M::Buffer>) -> bool {
         match command {
             UserCall::OpenActive {
                 local_address,
@@ -2737,7 +2781,7 @@ impl<
     /// capacity as `TcpSpec.initial` opens it. Buffers it can use none of
     /// go back, the command is refused with `Resources`, and it goes no
     /// further.
-    fn take_buffers(&mut self, incoming: R, outgoing: R) -> bool {
+    fn take_buffers(&mut self, incoming: M::Buffer, outgoing: M::Buffer) -> bool {
         if self.has_buffers() {
             self.tell(ToUser::Released {
                 receive: incoming,
@@ -2946,7 +2990,7 @@ impl<
     /// which is what a set PUSH flag asks; an unset one asks nothing more,
     /// so `push` changes nothing here. A SEND of no octets sends nothing,
     /// so it has no urgent pointer to set either.
-    fn write(&mut self, data: &Octets<B>, urgent: bool, push: bool) {
+    fn write(&mut self, data: &Octets<M::Packet>, urgent: bool, push: bool) {
         let _ = push;
         let state = self.tcb.state;
         if state == State::Listen {
@@ -3035,12 +3079,18 @@ impl<
 
     /// `stepCore` for what IP gives (`rfc/tcp`'s `FromIp`). Returns the R2
     /// refresh flag.
-    pub(crate) fn below_core(&mut self, below: FromIp<B>) -> bool {
+    pub(crate) fn below_core(&mut self, below: FromIp<M::Packet>) -> bool {
         match below {
             FromIp::Segment { mut arrival, more } => {
                 arrival.segment.payload.normalize_bounds();
                 self.addressed(more.local_address);
-                self.segment(&arrival)
+                let refresh = self.segment(&mut arrival);
+                let holding = self.holding;
+                if matches!(holding, Hold::Syn) {
+                    self.holding = Hold::Nothing;
+                    self.retained_syn = Some(arrival.segment);
+                }
+                refresh
             }
             FromIp::IllegalOptions => false,
             FromIp::Icmp(e) => {
@@ -3130,7 +3180,7 @@ impl<
     /// every arriving segment with SYN, whatever is done with it, as
     /// `TcpProtoSpec.synLost` counts every one received. A SYN that reopens
     /// a TIME-WAIT connection is the first of the new incarnation.
-    fn segment(&mut self, arrival: &Arrival<B>) -> bool {
+    fn segment(&mut self, arrival: &mut Arrival<M::Packet>) -> bool {
         let syn = has(arrival.segment.flags, flags::SYN);
         self.note_sack(&arrival.segment);
         let refresh = self.take_segment(arrival);
@@ -3140,7 +3190,7 @@ impl<
         refresh
     }
 
-    fn take_segment(&mut self, arrival: &Arrival<B>) -> bool {
+    fn take_segment(&mut self, arrival: &mut Arrival<M::Packet>) -> bool {
         let more = arrival.more;
         if self.quiet() {
             return false;
@@ -3156,7 +3206,8 @@ impl<
         }
         let mtu = self.tcb.path_mtu;
         self.update_path(mtu);
-        let refresh = self.receive_segment(&arrival.segment, arrival.ce);
+        let ce = arrival.ce;
+        let refresh = self.receive_segment(&mut arrival.segment, ce);
         let now = self.tcb.now;
         self.tcb.last_received = now;
         self.tcb.keep_probes = 0;
@@ -3200,10 +3251,19 @@ impl<
             & !self.sent.probe_at(seq)
     }
 
+    /// `new_data` when `on` holds, else `false` without reading the
+    /// retransmission queue.
+    fn new_data_when(&self, on: bool, before: &Before, bits: u8, seq: u32, text: bool) -> bool {
+        if !on {
+            return false;
+        }
+        self.new_data(before, bits, seq, text)
+    }
+
     /// RFC 7323, RFC 2018 and RFC 3168 (`TcpSpec.decorate`) of `r`, with
     /// the timestamp state of `finishEffects`'s `wireState`: a reset sent
     /// from a state that holds no sequence has the state before the event.
-    fn decorated(&self, before: &Before, r: &Raw<B>) -> Header {
+    fn decorated(&self, before: &Before, r: &Raw<M::Packet>) -> Header {
         let rst = has(r.flags, flags::RST);
         let (stamps, recent) = if rst & !holds_sequence(self.tcb.state) {
             (before.timestamps_active, before.ts_recent)
@@ -3298,8 +3358,8 @@ impl<
         } else {
             // `new_data` reads the retransmission queue: read only when ECN
             // is active.
-            (self.tcb.ecn_active & self.tcb.cwr_pending)
-                && self.new_data(before, p.flags, p.seq, text)
+            let on = self.tcb.ecn_active & self.tcb.cwr_pending;
+            self.new_data_when(on, before, p.flags, p.seq, text)
         };
         // RFC 9293 section 3.8.5 (`TcpProtoSpec.SendRules`): every segment
         // but a reset that starts before SND.UP carries URG and the
@@ -3324,7 +3384,7 @@ impl<
     /// One segment of `finishEffects`'s fold: decorate it, record what it
     /// announces, and queue it. Answers whether it carried the current
     /// acknowledgment.
-    fn finish_raw(&mut self, before: &Before, r: Raw<B>) -> bool {
+    fn finish_raw(&mut self, before: &Before, r: Raw<M::Packet>) -> bool {
         let h = self.decorated(before, &r);
         self.record_segment(&h, payload_length(&r.payload));
         let acked = has(h.flags, flags::ACK) & !has(h.flags, flags::RST);
@@ -3376,7 +3436,7 @@ impl<
     /// `TcpSpec.enqueue` for one segment, with the settings now in force
     /// (`rfc/tcp`'s `ToIp.segment` and `SendMore`): the request is written
     /// once, where it sits.
-    fn queue_segment(&mut self, before: &Before, h: &Header, payload: Payload<B>) {
+    fn queue_segment(&mut self, before: &Before, h: &Header, payload: Payload<M::Packet>) {
         // No borrow of the TCB is kept across the branches: Aeneas would
         // copy every TCB field through each join.
         // RFC 9293 section 3.9.1.1 (MUST-44, MUST-45): no segment leaves
@@ -3392,7 +3452,7 @@ impl<
         let text = !payload.is_empty();
         // `new_data` reads the retransmission queue: read only when ECN is
         // active.
-        let ect = self.tcb.ecn_active && self.new_data(before, h.flags, h.seq, text);
+        let ect = self.new_data_when(self.tcb.ecn_active, before, h.flags, h.seq, text);
         let more = SendMore {
             diffserv: self.tcb.diffserv,
             ttl: self.tcb.ttl,
@@ -3496,7 +3556,7 @@ impl<
         let mut acked = false;
         let mut k = 0usize;
         while k < self.releasing {
-            let item = self.deferred[k].take();
+            let item = self.deferred.as_mut()[k].take();
             if let Some(r) = item {
                 acked |= self.finish_raw(before, r);
             }
@@ -3908,6 +3968,18 @@ pub fn sack_extend(cover: Option<(u32, u64)>, left: u32, length: u64) -> Option<
 /// every octet before it stays and the FIN is not yet acknowledged. A
 /// segment left with neither is dropped (answers false): the batch's
 /// acknowledgment is then owed to the ACK timer the batch armed. A SYN
+/// Whether `request` is a segment whose text still names send-buffer
+/// positions (`Payload::Sent`).
+fn names_send_buffer<B>(request: &ToIp<B>) -> bool {
+    match request {
+        ToIp::Segment { segment, .. } => match &segment.payload {
+            Payload::Sent { .. } => true,
+            Payload::Empty | Payload::Range(_) => false,
+        },
+        ToIp::NegativeAdvice => false,
+    }
+}
+
 /// segment is released as it is. Positions are lifted from SND.NXT, `next`.
 fn cut_released<B: AsRef<[u8]>>(s: &mut Raw<B>, una: u64, right: u64, next: u64) -> bool {
     if has(s.flags, flags::SYN) {

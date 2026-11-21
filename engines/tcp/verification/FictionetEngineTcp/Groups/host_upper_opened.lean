@@ -4,9 +4,12 @@ public import Aeneas
 public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.host_rows_Told
 public import FictionetEngineTcp.Groups.host_rows_Links
-public import FictionetEngineTcp.Groups.host_upper_Status
+public import FictionetEngineTcp.Groups.rules_Raw
+public import FictionetEngineTcp.Groups.Hold
+public import FictionetEngineTcp.Groups.TcpConnection_ready
 public import FictionetEngineTcp.Groups.types_Mptcp_is_empty
-public import FictionetEngineTcp.Groups.types_Mptcp_empty
+public import FictionetEngineTcp.Groups.TcpConnection_snd_una
+public import FictionetEngineTcp.Groups.TcpConnection_send_room
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -22,9 +25,6 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
-
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
 
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::host::upper::opened]:
@@ -47,12 +47,20 @@ def host.upper.opened (state : types.State) : Result Bool := do
 /-- [fictionet_engine_tcp::host::owes]:
     Source: 'engines/tcp/src/host/mod.rs' -/
 def host.owes
-  {B : Type _} {F : Type _} {C : Type _} {H : Type _} {Clause0_Settings :
-  Type _} (ConnectionInst : host.Connection C B F Clause0_Settings)
-  (row : host.rows.Row C H) (state : types.State) :
-  Result (Bool × (host.rows.Row C H))
+  {M : Type _} {H : Type _} {Clause0_Packet : Type _} {Clause0_Packets :
+  Type _} {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent :
+  Type _} {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred :
+  Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
+  Clause0_Deferred)
+  (row : host.rows.Row (TcpConnection M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
+  Clause0_Deferred) H) (state : types.State) :
+  Result (Bool × (host.rows.Row (TcpConnection M Clause0_Packet
+    Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip
+    Clause0_User Clause0_Deferred) H))
   := do
-  let row1 ← host.release ConnectionInst row state
+  let row1 ← host.release memoryMemoryInst row state
   let b ← types.Mptcp.is_empty row1.mptcp_up
   let (told, b1) ←
     match row1.told with
@@ -73,12 +81,12 @@ def host.owes
       ok (row1.told, row1.ready_told, row1.room_told, true)
     | host.rows.Told.Open =>
       do
-      let ready ← ConnectionInst.ready_octets row1.engine
+      let ready ← TcpConnection.ready memoryMemoryInst row1.engine
       let i2 ←
         if ready < row1.ready_told
         then ok ready
         else ok row1.ready_told
-      let room ← ConnectionInst.send_room row1.engine
+      let room ← TcpConnection.send_room memoryMemoryInst row1.engine
       let i3 ← if room < row1.room_told
                  then ok room
                  else ok row1.room_told

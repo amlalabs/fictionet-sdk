@@ -2,6 +2,8 @@
 module
 public import Aeneas
 public import FictionetEngineTcp.Groups.send_Sent
+public import FictionetEngineTcp.Groups.send_SentRing
+public import FictionetEngineTcp.Groups.send_SentRing_capacity
 public import FictionetEngineTcp.Groups.send_texts
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -19,28 +21,31 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SentRing<SENT>}::pop_front]:
+/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SentRing<S>}::pop_front]:
     Source: 'engines/tcp/src/send.rs'
     Visibility: public -/
 def send.SentRing.pop_front
-  {SENT : Std.Usize} (self : send.SentRing SENT) :
-  Result ((Option send.Sent) × (send.SentRing SENT))
+  {S : Type _} (coreconvertAsRefSSliceSentInst : core.convert.AsRef S (Slice
+  send.Sent)) (coreconvertAsMutSSliceSentInst : core.convert.AsMut S (Slice
+  send.Sent)) (self : send.SentRing S) :
+  Result ((Option send.Sent) × (send.SentRing S))
   := do
   if self.len = 0#usize
   then ok (none, self)
   else
-    let entry ← Array.index_usize self.entries self.head
+    let s ← coreconvertAsRefSSliceSentInst.as_ref self.entries
+    let entry ← Slice.index_usize s self.head
     let i ← send.texts entry
     let i1 ← self.text - i
     let i2 ← self.head + 1#usize
-    let i3 ← if i2 < SENT
+    let i3 ←
+      send.SentRing.capacity coreconvertAsRefSSliceSentInst
+        coreconvertAsMutSSliceSentInst { self with text := i1 }
+    let i4 ← if i2 < i3
                then ok i2
                else ok 0#usize
-    let i4 ← self.len - 1#usize
-    ok (some entry, { self with head := i3, len := i4, text := i1 })
+    let i5 ← self.len - 1#usize
+    ok (some entry, { self with head := i4, len := i5, text := i1 })
 
 end fictionet_engine_tcp

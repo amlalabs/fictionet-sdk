@@ -43,13 +43,12 @@ use fictionet_core::net::Address;
 use fictionet_core::pool::{FreeList, Id, Pool, Slot};
 use fictionet_core::{Matches, Piece, SM, Source, Stream, Table, Time};
 use fictionet_engine_tcp::host::{
-    Bitmaps, Bucket, Command, Config, Endpoint, Event, Front, Incoming, Index, Ip, IpInput,
-    IpOutput as Output, Key, Keyed, Memory, OpenOptions, Row, SendParams, Settings, Socket,
-    SocketPair, Tcp, World,
+    Arenas, Bucket, Command, Endpoint, Event, Front, HostConfig, Incoming, Index, Ip, IpInput,
+    IpOutput as Output, Key, OpenOptions, Row, SendParams, Socket, SocketPair, Tcp,
 };
 use fictionet_engine_tcp::{
-    Arrival, Mptcp, Options, Payload, Route, SackBlock, Segment, SegmentIn, TcpConnection, ToIp,
-    piece_of,
+    Arrival, Memory, Mptcp, Options, Parts, Payload, SackBlock, Segment, SegmentIn, TcpConnection,
+    ToIp, ToUser, piece_of,
 };
 use fictionet_interface_streams::{Call, Command as Many, Event as Told, Notice};
 use fictionet_proto_ip::ip::{Ipv4, PutIpv4, ReadIpv4};
@@ -197,22 +196,30 @@ impl AsMut<[u8]> for Buf {
     }
 }
 
-/// A world whose buffers are recycled.
-#[derive(Clone)]
+impl fictionet_core::pool::Packet for Buf {
+    fn part(self, start: usize, end: usize) -> Option<Self> {
+        if (start > end) | (end > self.0.as_ref().len()) {
+            return None;
+        }
+        let mut part = Pooled::take(end - start);
+        part.as_mut().copy_from_slice(&self.0.as_ref()[start..end]);
+        Some(Buf(part))
+    }
+}
+
+/// A packet pool whose buffers are recycled.
 struct Recycling;
+
+impl fictionet_core::pool::Packets for Recycling {
+    type Packet = Buf;
+    fn take(&mut self, len: usize) -> Option<Buf> {
+        Some(Buf(Pooled::take(len)))
+    }
+}
 
 /// The receive and send buffers an open hands over, and the bitmap words.
 type Bytes = Box<[u8]>;
 type Words = Box<[u64]>;
-
-impl Bitmaps<Words> for Recycling {
-    fn bitmaps(&mut self) -> (Words, Words) {
-        (
-            vec![0; 64].into_boxed_slice(),
-            vec![0; 65].into_boxed_slice(),
-        )
-    }
-}
 
 /// A receive and a send buffer for one open.
 fn buffers() -> (Bytes, Bytes) {
@@ -220,15 +227,6 @@ fn buffers() -> (Bytes, Bytes) {
         vec![0; 4096].into_boxed_slice(),
         vec![0; 4096].into_boxed_slice(),
     )
-}
-
-impl World<Buf> for Recycling {
-    fn buffer(&mut self, len: usize) -> Buf {
-        Buf(Pooled::take(len))
-    }
-    fn option_octets(&self, _: &Option<Route>) -> u32 {
-        0
-    }
 }
 
 struct Net(Address);
@@ -248,10 +246,46 @@ impl Ip for Net {
     }
 }
 
-type Conn = TcpConnection<Buf, Keyed<Recycling>, Bytes, Words, 16, 48, 32, 48>;
-type Rows = FreeList<Row<Conn, Id>, Box<[Slot<Row<Conn, Id>>]>>;
+/// A host's memory: boxed bitmaps and pools, and each connection's 16
+/// retransmission entries, 48 requests for IP, 32 notices and 48
+/// deferred segments inline.
+struct Mem;
+
+impl Memory for Mem {
+    type Packet = Buf;
+    type Packets = Recycling;
+    type Buffer = Bytes;
+    type Bitmap = Words;
+    type Sent = [fictionet_engine_tcp::send::Sent; 16];
+    type Ip = [Option<ToIp<Buf>>; 48];
+    type User = [Option<ToUser<Bytes>>; 32];
+    type Deferred = [Option<fictionet_engine_tcp::rules::Raw<Buf>>; 48];
+}
+
+type Conn = TcpConnection<Mem>;
+
+impl fictionet_engine_tcp::host::Memory for Mem {
+    type Handle = Id;
+    type Rows = FreeList<Row<Conn, Id>, Box<[Slot<Row<Conn, Id>>]>>;
+    type Buckets = Box<[Bucket<Id>]>;
+    type Spare = Box<[Option<Parts<Mem>>]>;
+}
+
+/// One connection's memory.
+fn parts() -> Parts<Mem> {
+    Parts {
+        packets: Recycling,
+        held: vec![0; 64].into_boxed_slice(),
+        board: vec![0; 65].into_boxed_slice(),
+        sent: [fictionet_engine_tcp::send::Sent::EMPTY; 16],
+        ip: core::array::from_fn(|_| None),
+        user: core::array::from_fn(|_| None),
+        deferred: core::array::from_fn(|_| None),
+    }
+}
+
 /// A host; its records' room is set where its memory is made (`host`).
-type Host = Tcp<Net, Rows, Box<[Bucket<Id>]>, Id, Conn, Buf, Bytes>;
+type Host = Tcp<Net, Mem>;
 
 /// How a segment crosses from one host to the other.
 trait Wire {
@@ -389,18 +423,15 @@ struct Pair<const M: usize, const H: usize, W: Wire> {
 }
 
 fn host<const M: usize, const H: usize>(address: Address, seed: u8) -> Box<Host> {
-    let settings = Settings {
-        config: fictionet_engine_tcp::Config {
-            nagle: false,
-            timestamps_enabled: false,
-            sack_enabled: false,
-            ecn_enabled: false,
-            scale_enabled: false,
-            ..fictionet_engine_tcp::Config::default()
-        },
-        world: Recycling,
+    let settings = fictionet_engine_tcp::Config {
+        nagle: false,
+        timestamps_enabled: false,
+        sack_enabled: false,
+        ecn_enabled: false,
+        scale_enabled: false,
+        ..fictionet_engine_tcp::Config::default()
     };
-    let config = Config {
+    let config = HostConfig {
         ephemeral_low: 10000,
         ephemeral_high: 65535,
         reset_closed: true,
@@ -409,9 +440,10 @@ fn host<const M: usize, const H: usize>(address: Address, seed: u8) -> Box<Host>
     };
     let mut entropy = Stream::new([seed; 32]);
     let slots: Vec<Slot<Row<Conn, Id>>> = (0..M).map(|_| Slot::empty()).collect();
-    let memory = Memory {
+    let memory = Arenas {
         rows: FreeList::new(slots.into_boxed_slice()),
         buckets: vec![Bucket::empty(); H].into_boxed_slice(),
+        spare: (0..M).map(|_| Some(parts())).collect(),
     };
     Box::new(Tcp::new(config, Net(address), settings, memory, &mut entropy).expect("valid"))
 }

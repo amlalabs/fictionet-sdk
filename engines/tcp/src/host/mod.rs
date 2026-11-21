@@ -43,13 +43,13 @@ pub use fictionet_core::endpoints::{Advice, Ip};
 use fictionet_core::endpoints::{PortRange, Suitable, isn_hash, port_hash, select_port};
 use fictionet_core::net::Address;
 use fictionet_core::pool::Pool;
-use fictionet_core::{ChaCha20, Down, Holds, Room, SM, Source, Stream, Time, Up, Wake};
+use fictionet_core::{ChaCha20, Down, Holds, Ring, Room, SM, Source, Stream, Time, Up, Wake};
 
 use fictionet_interface_streams as streams;
 
 use crate::rules::{reset_reply, valid_envelope};
 use crate::{
-    CallError, FromIp, IcmpError, Mptcp, RecvMore, Route, SegmentIn, SendMore, Services, State,
+    CallError, FromIp, IcmpError, Mptcp, Parts, RecvMore, SegmentIn, SendMore, State,
     TcpConnection, ToIp as Request, ToUser, UserCall as Call, flags,
 };
 
@@ -75,121 +75,21 @@ pub struct Path {
     pub path_mtu: u64,
 }
 
-/// The connection engine `Tcp` keeps in each record: one connection,
-/// stepped from below with what IP gives it and from above with the
-/// application's calls.
-pub trait Connection<B, F>:
-    SM<Up<FromIp<B>>>
-    + SM<Down<Call<B, F>>>
-    + Room<Down<Call<B, F>>>
-    + Source<Down<Request<B>>>
-    + Source<Up<ToUser<F>>>
-    + Holds<Down<Request<B>>>
-    + Holds<Up<ToUser<F>>>
-    + Wake
-    + Sized
-{
-    /// What every connection of a host is made from.
-    type Settings;
-    /// Whether every connection made from `settings` is made, whatever its
-    /// path.
-    fn admits(settings: &Self::Settings) -> bool;
-    /// A closed connection for `path`, with `iss_offset` as the keyed part
-    /// of its ISS (RFC 6528 section 3), or `None` when the settings are
-    /// refused on that path. With no path, the settings' own.
-    fn make(settings: &mut Self::Settings, path: Option<&Path>, iss_offset: u32) -> Option<Self>;
-    /// RFC 9293 section 3.10.7.2: a record in LISTEN takes the path of the
-    /// SYN that reached it, with `iss_offset` the keyed part of its ISS, and
-    /// keeps everything else it was given (`TcpSpec.Host.receive`). `false`,
-    /// and nothing changes, when the settings are refused on that path.
-    fn take_path(&mut self, settings: &Self::Settings, path: &Path, iss_offset: u32) -> bool;
-    /// Its state.
-    fn state(&self) -> State;
-    /// Its current DSCP.
-    fn diffserv(&self) -> u8;
-    /// Whether it is IPv6.
-    fn ipv6(&self) -> bool;
-    /// The MSS the peer's SYN offered.
-    fn peer_mss(&self) -> Option<u16>;
-    /// Whether a write of `length` octets waits for room in its send
-    /// buffer alone.
-    fn write_waits(&self, length: u64) -> bool;
-    /// Its next request for IP, read in place.
-    fn ip_front(&self) -> Option<&Request<B>>;
-    /// The text of its next request for IP, read where it lies: a sent
-    /// segment's octets in its send buffer, in two pieces when they wrap.
-    fn ip_octets(&self) -> (&[u8], &[u8]);
-    /// RFC 9293 section 3.9.1.3: its received octets ready for the
-    /// application, where they lie, in two pieces when they wrap. A
-    /// RECEIVE call says how many the application took.
-    fn readable(&self) -> (&[u8], &[u8]);
-    /// How many octets `readable` gives.
-    fn ready_octets(&self) -> u64;
-    /// RFC 9293 section 3.9.1.2: the octets a SEND can give now; zero when
-    /// it takes no SEND.
-    fn send_room(&self) -> u64;
-    /// RFC 9293 section 3.9.1.5: STATUS's answer from its TCB.
-    fn status(&self) -> Status;
-    /// Whether it takes a SEND now.
-    fn takes_send(&self) -> bool;
-    /// SND.UNA, in its sequence space.
-    fn snd_una(&self) -> u64;
-    /// The sequence number the next octet a SEND gives takes.
-    fn send_end(&self) -> u64;
-    /// Drops its next request for IP where it lies.
-    fn ip_discard(&mut self);
-}
-
-/// What the world gives each connection besides its inputs: buffers for
-/// delivered text, and what IP options cost.
-pub trait World<B>: Clone {
-    /// A buffer of its own, exactly `len` octets long.
-    fn buffer(&mut self, len: usize) -> B;
-    /// RFC 9293 section 3.9.2.1: the IP option octets of a route.
-    fn option_octets(&self, route: &Option<Route>) -> u32;
-}
-
-/// The services a connection is made with.
-///
-/// The world's, and the keyed part of its ISS. RFC 9293 section 3.4.1 and
-/// RFC 6528 section 3: ISN = M + `F()`, M the clock in four-microsecond
-/// steps (`TcpSpec.IssSource.at`: 250 per millisecond), `F()` the host's
-/// keyed hash of the pair.
-#[derive(Clone)]
-pub struct Keyed<W> {
-    world: W,
-    offset: u32,
-}
-
-impl<B, W: World<B>> Services<B> for Keyed<W> {
-    fn iss(&mut self, now: u64) -> u32 {
-        (now.wrapping_mul(250) as u32).wrapping_add(self.offset)
-    }
-
-    fn buffer(&mut self, len: usize) -> B {
-        self.world.buffer(len)
-    }
-
-    fn option_octets(&self, route: &Option<Route>) -> u32 {
-        self.world.option_octets(route)
-    }
-}
-
-/// Each connection's own bitmap words, given when it is made
-/// (`TcpConnection::new`): its held octets', then its SACK scoreboard's.
-pub trait Bitmaps<V> {
-    /// A connection's two bitmaps.
-    fn bitmaps(&mut self) -> (V, V);
-}
-
-/// The settings every connection of the host is made from.
-#[derive(Clone)]
-pub struct Settings<W> {
-    /// The connection settings; the path's own replace the family, `MMS_R`
-    /// and path MTU (`TcpSpec.Host.configured`).
-    pub config: crate::Config,
-    /// The world's services.
-    pub world: W,
+/// All of a host's memory, as one type: every place one connection keeps
+/// something (the supertrait), and the host's own: the pool of records,
+/// named by `Handle`, the index's buckets (a power of two of them; twice
+/// the pool's slots keeps chains short), and the spare connection memory a
+/// new record takes (`Parts`), one for each connection the host can hold
+/// at once, which comes back when the record's slot does.
+pub trait Memory: crate::Memory + Sized {
+    /// A record's name: the slot's handle.
+    type Handle: Copy;
+    /// The pool of records.
+    type Rows: Pool<Row<TcpConnection<Self>, Self::Handle>, Handle = Self::Handle>;
+    /// The index's buckets.
+    type Buckets: AsRef<[Bucket<Self::Handle>]> + AsMut<[Bucket<Self::Handle>]>;
+    /// The places of spare connection memory.
+    type Spare: AsRef<[Option<Parts<Self>>]> + AsMut<[Option<Parts<Self>>]>;
 }
 
 /// `config` with a path's facts in place of its own
@@ -209,117 +109,17 @@ const fn on_path(config: &crate::Config, path: &Path) -> Option<crate::Config> {
     Some(config)
 }
 
-impl<
-    B: AsRef<[u8]> + AsMut<[u8]> + Clone,
-    W: World<B> + Bitmaps<V>,
-    F: AsRef<[u8]> + AsMut<[u8]>,
-    V: AsRef<[u64]> + AsMut<[u64]>,
-    const SENT: usize,
-    const IPQ: usize,
-    const USERQ: usize,
-    const DEFER: usize,
-> Connection<B, F> for TcpConnection<B, Keyed<W>, F, V, SENT, IPQ, USERQ, DEFER>
-{
-    type Settings = Settings<W>;
-
-    fn admits(settings: &Settings<W>) -> bool {
-        Self::admits(&settings.config)
-    }
-
-    fn make(settings: &mut Settings<W>, path: Option<&Path>, iss_offset: u32) -> Option<Self> {
-        let config = match path {
-            Some(path) => match on_path(&settings.config, path) {
-                Some(config) => config,
-                None => return None,
-            },
-            None => settings.config,
-        };
-        let (held, board) = settings.world.bitmaps();
-        let services = Keyed {
-            world: settings.world.clone(),
-            offset: iss_offset,
-        };
-        Self::new(config, services, held, board)
-    }
-
-    fn take_path(&mut self, settings: &Settings<W>, path: &Path, iss_offset: u32) -> bool {
-        let Some(config) = on_path(&settings.config, path) else {
-            return false;
-        };
-        let services = Keyed {
-            world: settings.world.clone(),
-            offset: iss_offset,
-        };
-        Self::take_path(self, &config, services)
-    }
-
-    fn state(&self) -> State {
-        Self::state(self)
-    }
-
-    fn diffserv(&self) -> u8 {
-        Self::diffserv(self)
-    }
-
-    fn ipv6(&self) -> bool {
-        Self::ipv6(self)
-    }
-
-    fn peer_mss(&self) -> Option<u16> {
-        Self::peer_mss(self)
-    }
-
-    fn write_waits(&self, length: u64) -> bool {
-        Self::write_waits(self, length)
-    }
-
-    fn ip_front(&self) -> Option<&Request<B>> {
-        Self::ip_front(self)
-    }
-
-    fn ip_octets(&self) -> (&[u8], &[u8]) {
-        Self::ip_octets(self)
-    }
-
-    fn readable(&self) -> (&[u8], &[u8]) {
-        Self::readable(self)
-    }
-
-    fn ready_octets(&self) -> u64 {
-        Self::ready(self)
-    }
-
-    fn send_room(&self) -> u64 {
-        Self::send_room(self)
-    }
-
-    fn status(&self) -> Status {
-        Status {
-            state: Self::state(self),
-            receive_window: self.rcv_wnd(),
-            send_window: self.snd_wnd(),
-            unacknowledged: self.unacknowledged(),
-            ready: Self::ready(self),
-            urgent: self.urgent_left(),
-            diffserv: Self::diffserv(self),
-            timeout_at: self.user_timeout_at(),
-        }
-    }
-
-    fn takes_send(&self) -> bool {
-        Self::takes_send(self)
-    }
-
-    fn snd_una(&self) -> u64 {
-        Self::snd_una(self)
-    }
-
-    fn send_end(&self) -> u64 {
-        Self::send_end(self)
-    }
-
-    fn ip_discard(&mut self) {
-        Self::ip_discard(self);
+/// RFC 9293 section 3.9.1.5: STATUS's answer from the connection's TCB.
+fn status_info<M: crate::Memory>(c: &TcpConnection<M>) -> Status {
+    Status {
+        state: c.state(),
+        receive_window: c.rcv_wnd(),
+        send_window: c.snd_wnd(),
+        unacknowledged: c.unacknowledged(),
+        ready: c.ready(),
+        urgent: c.urgent_left(),
+        diffserv: c.diffserv(),
+        timeout_at: c.user_timeout_at(),
     }
 }
 
@@ -652,7 +452,7 @@ impl DropReason {
 
 /// The host's settings: the RFCs leave each open.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Config {
+pub struct HostConfig {
     /// Where an active OPEN to port 0 picks from, inside 1024..65535
     /// (RFC 6056 3.2).
     pub ephemeral_low: u16,
@@ -669,32 +469,38 @@ pub struct Config {
     pub recovery: bool,
 }
 
-/// The memory a host is built on, all of it the caller's: the pool of
-/// records and the buckets of the index (a power of two of them; twice
-/// the pool's slots keeps chains short).
-pub struct Memory<R, X> {
+/// The memory a host is built on, all of it the caller's: one value of
+/// each of the host's places (`Memory`).
+pub struct Arenas<M: Memory> {
     /// The records.
-    pub rows: R,
+    pub rows: M::Rows,
     /// The index's buckets.
-    pub buckets: X,
+    pub buckets: M::Buckets,
+    /// The spare connection memory, every place holding one `Parts`.
+    pub spare: M::Spare,
 }
 
-/// The TCP host: its records in the caller's pool `R` of rows holding
-/// connections `C`, named by handles `H`, found through the caller's
-/// buckets `X`; `P` is IP's view of the host.
-pub struct Tcp<P, R, X, H, C: Connection<B, F>, B: AsRef<[u8]> + AsMut<[u8]> + Clone, F> {
+/// The TCP host on the memory `M`: its records in the pool of rows, each
+/// holding one connection, found through the buckets; `P` is IP's view of
+/// the host.
+pub struct Tcp<P, M: Memory> {
     ip: P,
-    config: Config,
-    settings: C::Settings,
-    rows: R,
-    index: Index<H, X>,
-    timers: Wheel<H>,
+    config: HostConfig,
+    /// The settings every connection is made from; the path's own replace
+    /// the family, `MMS_R` and path MTU (`TcpSpec.Host.configured`), and
+    /// the pair's keyed hash the ISS offset.
+    settings: crate::Config,
+    rows: M::Rows,
+    index: Index<M::Handle, M::Buckets>,
+    /// Connection memory for new records.
+    spare: Ring<Parts<M>, M::Spare>,
+    timers: Wheel<M::Handle>,
     /// Records with requests for IP, each once, in turn.
-    sending: Fifo<H>,
+    sending: Fifo<M::Handle>,
     /// Records with events for the application, each once, in turn.
-    telling: Fifo<H>,
+    telling: Fifo<M::Handle>,
     /// Every record.
-    all: All<H>,
+    all: All<M::Handle>,
     isn_key: [u8; 32],
     port_key: [u8; 32],
     /// RFC 6056 section 3.3.3: `next_ephemeral`.
@@ -702,22 +508,22 @@ pub struct Tcp<P, R, X, H, C: Connection<B, F>, B: AsRef<[u8]> + AsMut<[u8]> + C
     /// The answer to the last command (`Named`, `Refused`, `Status`, or a
     /// call refused for a slot with no record), given before any other
     /// event. No command is taken while it waits.
-    answer: Option<Event<H, F>>,
+    answer: Option<Event<M::Handle, M::Buffer>>,
     /// The answer to the last query. No query is taken while it waits.
     reply: Option<Answer>,
     /// A call taken from a source that cannot show its items in place,
     /// which its record could not take yet, with what of it is not yet
     /// carried out. No command is taken until it is.
-    parked: Option<(H, StreamCall<B>)>,
+    parked: Option<(M::Handle, StreamCall<M::Packet>)>,
     /// The reset for a closed port, waiting for IP.
-    report: Option<IpOutput<B>>,
+    report: Option<IpOutput<M::Packet>>,
     /// The reset goes before a connection's request.
     report_turn: bool,
     /// An application's advice waiting for IP.
     pending: Option<Advice>,
     /// The connection the last segment reached (`route`), checked before
     /// use.
-    located: Option<H>,
+    located: Option<M::Handle>,
     /// RFC 9293 section 3.4.3: no segment is taken and no connection
     /// opened before this time (`TcpSpec.Host.quietUntil`).
     quiet_until: Option<u64>,
@@ -794,7 +600,7 @@ const fn path_mtu<B>(local: &Address, mtu: u32) -> FromIp<B> {
 
 /// Whether the next request for IP of the record `row` carries its MPTCP
 /// options from above.
-fn front_carries<B: AsRef<[u8]>, F, C: Connection<B, F>, H>(row: &Row<C, H>) -> bool {
+fn front_carries<M: crate::Memory, H>(row: &Row<TcpConnection<M>, H>) -> bool {
     let cover = row.cover;
     match row.engine.ip_front() {
         Some(request) => carries(&row.mptcp_down, cover, request),
@@ -816,7 +622,7 @@ fn spend<C, H>(row: &mut Row<C, H>) {
 /// again: OPEN's once the connection is past its handshake (no longer in
 /// LISTEN, SYN-SENT or SYN-RECEIVED), a SEND's once its first octet is
 /// acknowledged (SND.UNA past it, RFC 9293 section 3.3.1).
-fn release<B, F, C: Connection<B, F>, H>(row: &mut Row<C, H>, state: State) {
+fn release<M: crate::Memory, H>(row: &mut Row<TcpConnection<M>, H>, state: State) {
     if row.mptcp_down.is_empty() {
         return;
     }
@@ -835,7 +641,7 @@ fn release<B, F, C: Connection<B, F>, H>(row: &mut Row<C, H>, state: State) {
 /// has finished its handshake, then `Readable` when its octets ready to
 /// read rise and `Writable` when its room to write grows. What RECEIVE took
 /// and SEND filled lowers the counts last told, so the next rise is told.
-fn owes<B, F, C: Connection<B, F>, H>(row: &mut Row<C, H>, state: State) -> bool {
+fn owes<M: crate::Memory, H>(row: &mut Row<TcpConnection<M>, H>, state: State) -> bool {
     release(row, state);
     let told = row.told;
     let fact = !row.mptcp_up.is_empty() & !matches!(told, Told::Closed);
@@ -850,7 +656,7 @@ fn owes<B, F, C: Connection<B, F>, H>(row: &mut Row<C, H>, state: State) -> bool
         }
         Told::Due => true,
         Told::Open => {
-            let ready = row.engine.ready_octets();
+            let ready = row.engine.ready();
             if ready < row.ready_told {
                 row.ready_told = ready;
             }
@@ -879,10 +685,10 @@ enum Origin {
 /// connection's notices in their order, the buffers given back (`Closed`)
 /// last of all. `out` is left as it is when there is none. Written in
 /// place: an event is large, and each move of it a copy.
-fn event_of<B, F, C: Connection<B, F>, H: Copy>(
-    row: &mut Row<C, H>,
+fn event_of<M: crate::Memory, H: Copy>(
+    row: &mut Row<TcpConnection<M>, H>,
     slot: H,
-    out: &mut Option<Event<H, F>>,
+    out: &mut Option<Event<H, M::Buffer>>,
 ) -> Origin {
     let told = row.told;
     if matches!(told, Told::Due) {
@@ -902,7 +708,7 @@ fn event_of<B, F, C: Connection<B, F>, H: Copy>(
         return Origin::Host;
     }
     if matches!(told, Told::Open) {
-        let ready = row.engine.ready_octets();
+        let ready = row.engine.ready();
         if ready > row.ready_told {
             row.ready_told = ready;
             let notice = streams::Notice::Readable { ready };
@@ -917,7 +723,7 @@ fn event_of<B, F, C: Connection<B, F>, H: Copy>(
             return Origin::Host;
         }
     }
-    match Source::<Up<ToUser<F>>>::next(&mut row.engine) {
+    match Source::<Up<ToUser<M::Buffer>>>::next(&mut row.engine) {
         Some(Up(ToUser::Report(report))) => {
             *out = Some(streams::Event::Stream {
                 slot,
@@ -945,11 +751,11 @@ fn event_of<B, F, C: Connection<B, F>, H: Copy>(
 
 /// RFC 9293 section 3.9.1.5: STATUS's answer for the record `row`, or
 /// `None` once it is retired.
-fn status_of<B, F, C: Connection<B, F>, H>(row: &Row<C, H>) -> Option<Status> {
+fn status_of<M: crate::Memory, H>(row: &Row<TcpConnection<M>, H>) -> Option<Status> {
     if row.retired {
         return None;
     }
-    Some(row.engine.status())
+    Some(status_info(&row.engine))
 }
 
 /// RFC 9293 section 3.10.7.4: what a connection with `key`, made by a
@@ -1011,18 +817,7 @@ pub struct Outbound {
     remote: Socket,
 }
 
-impl<
-    P: Ip,
-    R: Pool<Row<C, H>, Handle = H>,
-    X,
-    H: Copy,
-    C: Connection<B, F>,
-    B: AsRef<[u8]> + AsMut<[u8]> + Clone,
-    F,
-> Tcp<P, R, X, H, C, B, F>
-where
-    X: AsRef<[Bucket<H>]> + AsMut<[Bucket<H>]>,
-{
+impl<P: Ip, M: Memory> Tcp<P, M> {
     /// A host with no records, on the caller's memory, its secret keys
     /// drawn from `entropy` (RFC 6528 section 3, RFC 6056 section 3.3.3),
     /// or `None` when the settings are not valid: the ephemeral range must
@@ -1031,10 +826,10 @@ where
     /// power of two of them, and `entropy` must have the keys' octets left.
     /// Nothing is drawn from `entropy` unless all of it can be.
     pub fn new(
-        config: Config,
+        config: HostConfig,
         ip: P,
-        settings: C::Settings,
-        memory: Memory<R, X>,
+        settings: crate::Config,
+        memory: Arenas<M>,
         entropy: &mut Stream,
     ) -> Option<Self> {
         if config.ephemeral_low < 1024 {
@@ -1043,7 +838,7 @@ where
         if config.ephemeral_low > config.ephemeral_high {
             return None;
         }
-        if !C::admits(&settings) {
+        if !TcpConnection::<M>::admits(&settings) {
             return None;
         }
         if !memory.buckets.as_ref().len().is_power_of_two() {
@@ -1067,6 +862,7 @@ where
             config,
             settings,
             rows: memory.rows,
+            spare: Ring::filled(memory.spare),
             index,
             timers: Wheel::new(),
             sending: Fifo::new(Line::Sending),
@@ -1135,7 +931,7 @@ where
     }
 
     /// The state of the record `slot`.
-    pub fn state(&self, slot: &H) -> Option<State> {
+    pub fn state(&self, slot: &M::Handle) -> Option<State> {
         match self.rows.get(slot) {
             Some(row) => Some(row.engine.state()),
             None => None,
@@ -1144,7 +940,7 @@ where
 
     /// The socket pair of the connection `slot`; `None` for a record in
     /// LISTEN or one that is gone.
-    pub fn pair(&self, slot: &H) -> Option<SocketPair> {
+    pub fn pair(&self, slot: &M::Handle) -> Option<SocketPair> {
         match self.rows.get(slot) {
             Some(row) => match row.key {
                 Key::Pair(pair) => Some(pair),
@@ -1159,7 +955,7 @@ where
     /// (`TcpConnection::readable`); empty for a slot with no record. The
     /// application says how many it took with a RECEIVE call
     /// (`Call::Receive`) on the slot.
-    pub fn readable(&self, slot: &H) -> (&[u8], &[u8]) {
+    pub fn readable(&self, slot: &M::Handle) -> (&[u8], &[u8]) {
         match self.rows.get(slot) {
             Some(row) => row.engine.readable(),
             None => (&[], &[]),
@@ -1167,7 +963,7 @@ where
     }
 
     /// The live connection on `pair`.
-    pub fn find(&self, pair: &SocketPair) -> Option<H> {
+    pub fn find(&self, pair: &SocketPair) -> Option<M::Handle> {
         self.index.find_pair(&self.rows, pair)
     }
 
@@ -1175,7 +971,7 @@ where
     /// (`TcpSpec.Handed`): its current DSCP, and its receiver's
     /// permission (RFC 1191 section 3.1, RFC 8200 section 5;
     /// `TcpSpec.Tcb.receiverLimit`).
-    fn leaving(&self, id: &H) -> (u8, u32) {
+    fn leaving(&self, id: &M::Handle) -> (u8, u32) {
         match self.rows.get(id) {
             Some(row) => (
                 row.engine.diffserv(),
@@ -1223,14 +1019,22 @@ where
 
     /// Puts a new record in the pool, the index and the list of all
     /// records, or gives the engine back when the pool has no slot.
-    fn insert(&mut self, engine: C, key: Key, origin: Option<Listening>) -> Result<H, C> {
+    fn insert(
+        &mut self,
+        engine: TcpConnection<M>,
+        key: Key,
+        origin: Option<Listening>,
+    ) -> Option<M::Handle> {
         let id = match self.rows.take(Row::new(engine, key, origin)) {
             Ok(id) => id,
-            Err(row) => return Err(row.engine),
+            Err(row) => {
+                let _ = self.spare.push(row.engine.into_parts());
+                return None;
+            }
         };
         self.index.link(&mut self.rows, id);
         self.all.link(&mut self.rows, id);
-        Ok(id)
+        Some(id)
     }
 
     /// Reads the record `id` after its connection moved: queues it for IP
@@ -1238,7 +1042,7 @@ where
     /// when a reset sent a passively opened connection back there (RFC 9293
     /// section 3.10.7.4), retires it once it is closed, and gives its slot
     /// back once it is retired and holds nothing (`TcpSpec.Host.collect`).
-    fn after(&mut self, id: H) {
+    fn after(&mut self, id: M::Handle) {
         self.read_after(id, Look::Owed);
     }
 
@@ -1247,7 +1051,7 @@ where
     /// after a step that changes nothing `owes` reads (a hand-off to IP).
     /// Every step that can change it reads it anew, and a record that owes
     /// anything is in that list.
-    fn read_after(&mut self, id: H, look: Look) {
+    fn read_after(&mut self, id: M::Handle, look: Look) {
         let (state, sends, tells, wake, retired, relisten, queued, timed) =
             match self.rows.get_mut(&id) {
                 Some(row) => {
@@ -1264,8 +1068,8 @@ where
                     };
                     (
                         state,
-                        Holds::<Down<Request<B>>>::holds(&row.engine),
-                        Holds::<Up<ToUser<F>>>::holds(&row.engine) | owed,
+                        Holds::<Down<Request<M::Packet>>>::holds(&row.engine),
+                        Holds::<Up<ToUser<M::Buffer>>>::holds(&row.engine) | owed,
                         wake,
                         row.retired,
                         relisten,
@@ -1306,14 +1110,14 @@ where
     /// nothing, which left its connection as `after` last read it: it is
     /// queued again for the application if it has more to tell, and its
     /// slot goes back once it is retired and holds nothing.
-    fn retell(&mut self, id: H) {
+    fn retell(&mut self, id: M::Handle) {
         let (sends, tells, retired) = match self.rows.get_mut(&id) {
             Some(row) => {
                 let state = row.engine.state();
                 let owed = owes(row, state);
                 (
-                    Holds::<Down<Request<B>>>::holds(&row.engine),
-                    Holds::<Up<ToUser<F>>>::holds(&row.engine) | owed,
+                    Holds::<Down<Request<M::Packet>>>::holds(&row.engine),
+                    Holds::<Up<ToUser<M::Buffer>>>::holds(&row.engine) | owed,
                     row.retired,
                 )
             }
@@ -1330,7 +1134,7 @@ where
     /// The connection `id` is closed: no segment reaches it any more
     /// (RFC 9293 section 3.10.7.1: "If the state is CLOSED (i.e., TCB does
     /// not exist)"), and it keeps no deadline.
-    fn retire(&mut self, id: H) {
+    fn retire(&mut self, id: M::Handle) {
         self.index.unlink(&mut self.rows, id);
         self.timers.disarm(&mut self.rows, id);
         if let Some(row) = self.rows.get_mut(&id) {
@@ -1340,7 +1144,7 @@ where
 
     /// RFC 9293 section 3.10.7.4: the passively opened connection `id` is
     /// back in LISTEN on `origin`.
-    fn relisten(&mut self, id: H, origin: Listening) {
+    fn relisten(&mut self, id: M::Handle, origin: Listening) {
         self.index.unlink(&mut self.rows, id);
         if let Some(row) = self.rows.get_mut(&id) {
             row.key = Key::Listen(origin);
@@ -1352,17 +1156,54 @@ where
     // Kept out of line: the removed row holds the whole engine, and a
     // caller that inlined it would carry that frame on every call.
     #[inline(never)]
-    fn collect(&mut self, id: H) {
+    fn collect(&mut self, id: M::Handle) {
         self.index.unlink(&mut self.rows, id);
         self.timers.disarm(&mut self.rows, id);
         self.all.unlink(&mut self.rows, id);
-        let _ = self.rows.give(id);
+        self.give_back(id);
+    }
+
+    /// Gives the slot of the record `id` back to the pool, and its
+    /// connection's memory back to the spare memory.
+    fn give_back(&mut self, id: M::Handle) {
+        if let Some(row) = self.rows.give(id) {
+            let _ = self.spare.push(row.engine.into_parts());
+        }
+    }
+
+    /// A closed connection for `path`, with `iss_offset` the keyed part of
+    /// its ISS (RFC 6528 section 3), on spare memory; with no path, on the
+    /// settings' own. `NoRoom` when no spare memory is left, `Refused` when
+    /// the settings are refused on that path or do not fit the memory.
+    fn make(
+        &mut self,
+        path: Option<&Path>,
+        iss_offset: u32,
+    ) -> Result<TcpConnection<M>, OpenError> {
+        let mut config = match path {
+            Some(path) => match on_path(&self.settings, path) {
+                Some(config) => config,
+                None => return Err(OpenError::Refused),
+            },
+            None => self.settings,
+        };
+        config.iss_offset = iss_offset;
+        let Some(parts) = self.spare.pop() else {
+            return Err(OpenError::NoRoom);
+        };
+        match TcpConnection::new(config, parts) {
+            Ok(engine) => Ok(engine),
+            Err(parts) => {
+                let _ = self.spare.push(parts);
+                Err(OpenError::Refused)
+            }
+        }
     }
 
     // ---- Stepping one connection.
 
     /// Whether the deadline of `id` has come at `now`.
-    fn due(&self, id: &H, now: Time) -> bool {
+    fn due(&self, id: &M::Handle, now: Time) -> bool {
         match self.rows.get(id) {
             Some(row) => due_at(row.deadline, now),
             None => false,
@@ -1371,10 +1212,10 @@ where
 
     /// Steps the connection `id` with no input: its timers and its own
     /// work, as far as one step of it goes.
-    fn tick(&mut self, id: H, now: Time) {
+    fn tick(&mut self, id: M::Handle, now: Time) {
         let mut none = One(None);
         if let Some(row) = self.rows.get_mut(&id) {
-            let _ = SM::<Up<FromIp<B>>>::step(&mut row.engine, now, &mut none);
+            let _ = SM::<Up<FromIp<M::Packet>>>::step(&mut row.engine, now, &mut none);
         }
         self.after(id);
     }
@@ -1382,7 +1223,7 @@ where
     /// Steps the connection `id` with no input until its deadline has not
     /// come, so an input routed to it next finds its timers serviced up to
     /// `now` (`TcpSpec.Clock`'s `rest` or `stall`).
-    fn serve(&mut self, id: H, now: Time) {
+    fn serve(&mut self, id: M::Handle, now: Time) {
         while self.due(&id, now) {
             self.timers.disarm(&mut self.rows, id);
             self.tick(id, now);
@@ -1392,14 +1233,14 @@ where
     /// Steps the connection `id` from below with `input`, its timers
     /// serviced first; answers whether the input was taken.
     #[inline(always)]
-    fn below(&mut self, id: H, now: Time, input: FromIp<B>) -> bool {
+    fn below(&mut self, id: M::Handle, now: Time, input: FromIp<M::Packet>) -> bool {
         let mut one = One(Some(Up(input)));
         // Usually no deadline has come: one lookup checks and steps.
         let waiting = match self.rows.get_mut(&id) {
             Some(row) => {
                 let waiting = due_at(row.deadline, now);
                 if !waiting {
-                    let _ = SM::<Up<FromIp<B>>>::step(&mut row.engine, now, &mut one);
+                    let _ = SM::<Up<FromIp<M::Packet>>>::step(&mut row.engine, now, &mut one);
                 }
                 waiting
             }
@@ -1408,7 +1249,7 @@ where
         if waiting {
             self.serve(id, now);
             if let Some(row) = self.rows.get_mut(&id) {
-                let _ = SM::<Up<FromIp<B>>>::step(&mut row.engine, now, &mut one);
+                let _ = SM::<Up<FromIp<M::Packet>>>::step(&mut row.engine, now, &mut one);
             }
         }
         self.after(id);
@@ -1418,20 +1259,34 @@ where
     /// Steps the record `id` from above with `call`, its timers serviced
     /// first, and reads it after (`after`); gives the call back when the
     /// record did not take it.
-    fn above(&mut self, id: H, now: Time, call: Call<B, F>) -> Option<Call<B, F>> {
+    fn above(
+        &mut self,
+        id: M::Handle,
+        now: Time,
+        call: Call<M::Packet, M::Buffer>,
+    ) -> Option<Call<M::Packet, M::Buffer>> {
         let back = self.step_above(id, now, call);
         self.after(id);
         back
     }
 
     /// `above` without reading the record after (`set`).
-    fn step_above(&mut self, id: H, now: Time, call: Call<B, F>) -> Option<Call<B, F>> {
+    fn step_above(
+        &mut self,
+        id: M::Handle,
+        now: Time,
+        call: Call<M::Packet, M::Buffer>,
+    ) -> Option<Call<M::Packet, M::Buffer>> {
         let mut one = One(Some(Down(call)));
         let waiting = match self.rows.get_mut(&id) {
             Some(row) => {
                 let waiting = due_at(row.deadline, now);
                 if !waiting {
-                    let _ = SM::<Down<Call<B, F>>>::step(&mut row.engine, now, &mut one);
+                    let _ = SM::<Down<Call<M::Packet, M::Buffer>>>::step(
+                        &mut row.engine,
+                        now,
+                        &mut one,
+                    );
                 }
                 waiting
             }
@@ -1440,7 +1295,8 @@ where
         if waiting {
             self.serve(id, now);
             if let Some(row) = self.rows.get_mut(&id) {
-                let _ = SM::<Down<Call<B, F>>>::step(&mut row.engine, now, &mut one);
+                let _ =
+                    SM::<Down<Call<M::Packet, M::Buffer>>>::step(&mut row.engine, now, &mut one);
             }
         }
         match one.0 {
@@ -1451,13 +1307,13 @@ where
 
     /// Puts the record `id`, whose place in the timer table came before its
     /// deadline, at its deadline.
-    fn replace(&mut self, id: H) {
+    fn replace(&mut self, id: M::Handle) {
         let at = self.deadline_of(&id);
         self.timers.arm(&mut self.rows, id, at);
     }
 
     /// The deadline of the record `id`, as last read.
-    fn deadline_of(&self, id: &H) -> Option<u64> {
+    fn deadline_of(&self, id: &M::Handle) -> Option<u64> {
         match self.rows.get(id) {
             Some(row) => copied(&row.deadline),
             None => None,
@@ -1492,7 +1348,12 @@ where
     /// it held one. A request moved out (`how` is `Move`) is built into
     /// `out`; one dropped is dropped where it lies. The record goes to the
     /// back of the list again when it holds more.
-    fn hand_request(&mut self, id: H, how: Hand, out: &mut Option<IpOutput<B>>) -> bool {
+    fn hand_request(
+        &mut self,
+        id: M::Handle,
+        how: Hand,
+        out: &mut Option<IpOutput<M::Packet>>,
+    ) -> bool {
         let pair = match self.rows.get(&id) {
             Some(row) => match row.key {
                 Key::Pair(pair) => pair,
@@ -1503,7 +1364,7 @@ where
         let (diffserv, receiver_limit) = self.leaving(&id);
         let handed = match self.rows.get_mut(&id) {
             Some(row) => match how {
-                Hand::Move => match Source::<Down<Request<B>>>::next(&mut row.engine) {
+                Hand::Move => match Source::<Down<Request<M::Packet>>>::next(&mut row.engine) {
                     Some(Down(request)) => {
                         let mptcp = if carries(&row.mptcp_down, row.cover, &request) {
                             let given = row.mptcp_down;
@@ -1527,7 +1388,7 @@ where
                     if front_carries(row) {
                         spend(row);
                     }
-                    let held = Holds::<Down<Request<B>>>::holds(&row.engine);
+                    let held = Holds::<Down<Request<M::Packet>>>::holds(&row.engine);
                     if held {
                         row.engine.ip_discard();
                     }
@@ -1544,7 +1405,7 @@ where
 
     /// The reset for a closed port, handed off into `out` or dropped: the
     /// reset goes after a connection's request next.
-    fn hand_report(&mut self, how: Hand, out: &mut Option<IpOutput<B>>) {
+    fn hand_report(&mut self, how: Hand, out: &mut Option<IpOutput<M::Packet>>) {
         self.report_turn = false;
         match how {
             Hand::Move => *out = self.report.take(),
@@ -1557,7 +1418,7 @@ where
     /// and the connections' requests take turns; the connections take
     /// turns one request at a time (the scheduling point), and each
     /// connection's requests stay in its order.
-    fn hand(&mut self, how: Hand, out: &mut Option<IpOutput<B>>) {
+    fn hand(&mut self, how: Hand, out: &mut Option<IpOutput<M::Packet>>) {
         if let Some(a) = self.pending.take() {
             if let Hand::Move = how {
                 *out = Some(IpOutput::Advise(a));
@@ -1574,7 +1435,7 @@ where
     /// The records queued for IP in turn: the first that holds a request
     /// hands one off, else the reset for a closed port, if one waits. A
     /// record that holds none leaves the list.
-    fn hand_rows(&mut self, how: Hand, out: &mut Option<IpOutput<B>>) {
+    fn hand_rows(&mut self, how: Hand, out: &mut Option<IpOutput<M::Packet>>) {
         while let Some(id) = self.sending.pop(&mut self.rows) {
             if self.hand_request(id, how, out) {
                 self.report_turn = true;
@@ -1592,7 +1453,7 @@ where
     /// `Source<IpOutput>` gives now, or `None` when it gives none. A caller
     /// that only reads the item reads it here and then calls `discard`;
     /// the two together leave the host as that pull does.
-    pub fn front(&self) -> Option<Front<'_, B>> {
+    pub fn front(&self) -> Option<Front<'_, M::Packet>> {
         if let Some(a) = self.pending {
             return Some(Front::Advise(a));
         }
@@ -1604,7 +1465,7 @@ where
     }
 
     /// As `hand_rows`, read in place.
-    fn front_rows(&self) -> Option<Front<'_, B>> {
+    fn front_rows(&self) -> Option<Front<'_, M::Packet>> {
         let mut at = self.sending.head();
         while let Some(id) = at {
             match self.rows.get(&id) {
@@ -1634,7 +1495,7 @@ where
     }
 
     /// The reset for a closed port, read in place, if one waits.
-    fn front_report(&self) -> Option<Front<'_, B>> {
+    fn front_report(&self) -> Option<Front<'_, M::Packet>> {
         match &self.report {
             Some(r) => Some(front_of(r)),
             None => None,
@@ -1652,7 +1513,7 @@ where
 
     /// The answer to the last command, else the next event of the records
     /// in turn, one event each.
-    fn tell(&mut self, out: &mut Option<Event<H, F>>) {
+    fn tell(&mut self, out: &mut Option<Event<M::Handle, M::Buffer>>) {
         if self.answer.is_some() {
             *out = self.answer.take();
             return;
@@ -1671,7 +1532,7 @@ where
                     // for IP either.
                     let gone = matches!(origin, Origin::Nothing)
                         & row.retired
-                        & !Holds::<Down<Request<B>>>::holds(&row.engine);
+                        & !Holds::<Down<Request<M::Packet>>>::holds(&row.engine);
                     (origin, gone)
                 }
                 None => (Origin::Nothing, false),
@@ -1692,7 +1553,7 @@ where
 
     /// RFC 9293 section 3.10.7.1: the reset for a segment that reached no
     /// connection and no record in LISTEN, processed in CLOSED.
-    fn closed(&mut self, incoming: Incoming<B>) {
+    fn closed(&mut self, incoming: Incoming<M::Packet>) {
         if !self.config.reset_closed {
             return;
         }
@@ -1731,7 +1592,7 @@ where
     /// record the connection on the segment's pair, its unspecified fields
     /// filled in from the segment and its path's facts from the pair's
     /// path, and the record processes it; anything else is dropped.
-    fn listening(&mut self, now: Time, id: H, incoming: Incoming<B>) {
+    fn listening(&mut self, now: Time, id: M::Handle, incoming: Incoming<M::Packet>) {
         let bits = incoming.arrival.arrival.segment.flags;
         if bits & flags::RST != 0 {
             return self.drop(DropReason::Ignored);
@@ -1746,7 +1607,13 @@ where
         let path = self.path(&pair);
         let offset = self.iss_offset(&pair);
         let taken = match self.rows.get_mut(&id) {
-            Some(row) => row.engine.take_path(&self.settings, &path, offset),
+            Some(row) => match on_path(&self.settings, &path) {
+                Some(mut config) => {
+                    config.iss_offset = offset;
+                    row.engine.take_path(&config)
+                }
+                None => false,
+            },
             None => false,
         };
         if !taken {
@@ -1769,7 +1636,7 @@ where
     /// told is dropped, as one with no room is: to TCP it is a segment lost
     /// on the way.
     #[inline(always)]
-    fn segment_to(&mut self, id: H, now: Time, incoming: Incoming<B>) {
+    fn segment_to(&mut self, id: M::Handle, now: Time, incoming: Incoming<M::Packet>) {
         let options = if incoming.arrival.mptcp.is_empty() {
             None
         } else {
@@ -1787,7 +1654,7 @@ where
     }
 
     /// Whether the record `id` can hold a segment's MPTCP options.
-    fn fact_room(&self, id: &H) -> bool {
+    fn fact_room(&self, id: &M::Handle) -> bool {
         match self.rows.get(id) {
             Some(row) => row.mptcp_up.is_empty(),
             None => false,
@@ -1795,7 +1662,7 @@ where
     }
 
     /// The record `id` holds `options` to tell above.
-    fn hold_fact(&mut self, id: H, options: Mptcp) {
+    fn hold_fact(&mut self, id: M::Handle, options: Mptcp) {
         let held = match self.rows.get_mut(&id) {
             Some(row) => {
                 let told = row.told;
@@ -1817,7 +1684,7 @@ where
     /// specific listening endpoint that matches it (RFC 9293 section
     /// 3.9.1.1: a passive OPEN may leave the local address and the remote
     /// socket unspecified).
-    fn listener_for(&self, pair: &SocketPair) -> Option<H> {
+    fn listener_for(&self, pair: &SocketPair) -> Option<M::Handle> {
         let tries = [
             Listening {
                 address: Some(pair.local.address),
@@ -1854,7 +1721,7 @@ where
     /// connection with the segment's pair, else a record in LISTEN, else
     /// CLOSED.
     #[inline(always)]
-    fn receive(&mut self, now: Time, mut incoming: Incoming<B>) {
+    fn receive(&mut self, now: Time, mut incoming: Incoming<M::Packet>) {
         if self.quiet(now) {
             return;
         }
@@ -1883,7 +1750,7 @@ where
     /// `route` found last is checked so, and a segment on the same pair
     /// skips the keyed hash. Pairs are unique in the index, so this is
     /// the record `find_pair` would find.
-    fn indexed_on(&self, id: &H, pair: &SocketPair) -> bool {
+    fn indexed_on(&self, id: &M::Handle, pair: &SocketPair) -> bool {
         match self.rows.get(id) {
             Some(row) => {
                 row.indexed
@@ -1901,7 +1768,7 @@ where
     /// of its pair, else a record in LISTEN that awaits it, else none, and
     /// it is processed in CLOSED.
     #[inline(always)]
-    fn route(&self, pair: &SocketPair) -> Reaches<H> {
+    fn route(&self, pair: &SocketPair) -> Reaches<M::Handle> {
         if let Some(id) = self.located {
             if self.indexed_on(&id, pair) {
                 return Reaches::Tcb(id);
@@ -1918,7 +1785,7 @@ where
 
     /// Whether the connection `id` is on the path cache entry IP named: for
     /// IPv4, with the entry's DSCP as its current diffserv.
-    fn on_entry(&self, id: &H, dscp: Option<u8>) -> bool {
+    fn on_entry(&self, id: &M::Handle, dscp: Option<u8>) -> bool {
         match self.rows.get(id) {
             Some(row) => match dscp {
                 Some(d) => row.engine.diffserv() == d,
@@ -1940,17 +1807,17 @@ where
     ) {
         let mut heard = false;
         let head = self.index.path_head(local, remote);
-        let mut at = Index::<H, X>::on_path_from(&self.rows, local, remote, head);
+        let mut at = Index::<M::Handle, M::Buckets>::on_path_from(&self.rows, local, remote, head);
         while let Some(id) = at {
             // Read before the step: the step may take `id` off the path.
-            let next = Index::<H, X>::path_after(&self.rows, &id);
+            let next = Index::<M::Handle, M::Buckets>::path_after(&self.rows, &id);
             if self.on_entry(&id, dscp) {
                 heard = true;
                 if !self.below(id, now, path_mtu(local, mtu)) {
                     self.drop(DropReason::Full);
                 }
             }
-            at = Index::<H, X>::on_path_from(&self.rows, local, remote, next);
+            at = Index::<M::Handle, M::Buckets>::on_path_from(&self.rows, local, remote, next);
         }
         if !heard {
             self.drop(DropReason::NoConnection);
@@ -1958,7 +1825,7 @@ where
     }
 
     #[inline(always)]
-    fn ip_input(&mut self, now: Time, input: IpInput<B>) {
+    fn ip_input(&mut self, now: Time, input: IpInput<M::Packet>) {
         match input {
             IpInput::Segment(incoming) => self.receive(now, incoming),
             IpInput::Icmp(report) => {
@@ -1998,7 +1865,7 @@ where
     fn recover(&mut self, now: Time) {
         while let Some(id) = self.all.head() {
             self.all.unlink(&mut self.rows, id);
-            let _ = self.rows.give(id);
+            self.give_back(id);
         }
         self.index.clear();
         self.timers.clear();
@@ -2015,7 +1882,13 @@ where
 
     /// Steps the record `id` with one setting call, read after or not as
     /// `read` says; whether it took the call.
-    fn set(&mut self, id: H, now: Time, call: Call<B, F>, read: Read) -> bool {
+    fn set(
+        &mut self,
+        id: M::Handle,
+        now: Time,
+        call: Call<M::Packet, M::Buffer>,
+        read: Read,
+    ) -> bool {
         let back = self.step_above(id, now, call);
         if let Read::After = read {
             self.after(id);
@@ -2026,7 +1899,7 @@ where
     /// Gives the connection `id` the settings of `changes` it has not taken
     /// yet but the timeout, each as its own call (`rfc/tcp`'s `UserCall`),
     /// and clears each once it is taken. Whether all were taken.
-    fn adjust(&mut self, id: H, now: Time, changes: &mut Changes, read: Read) -> bool {
+    fn adjust(&mut self, id: M::Handle, now: Time, changes: &mut Changes, read: Read) -> bool {
         if let Some(value) = changes.diffserv {
             if !self.set(id, now, Call::SetDiffserv(value), read) {
                 return false;
@@ -2066,7 +1939,7 @@ where
 
     /// Gives the connection `id` the user timeout `timeout_ms`, if any;
     /// whether it took it.
-    fn time_out(&mut self, id: H, now: Time, timeout_ms: Option<u64>) -> bool {
+    fn time_out(&mut self, id: M::Handle, now: Time, timeout_ms: Option<u64>) -> bool {
         match timeout_ms {
             Some(ms) => self
                 .above(id, now, Call::SetUserTimeout(Some(ms)))
@@ -2081,7 +1954,7 @@ where
     /// The connection is still CLOSED, which `after` would retire, so it is
     /// not read after each. A new record has room for them: none of them
     /// gives anything to IP or the application.
-    fn choose(&mut self, id: H, now: Time, options: &OpenOptions) {
+    fn choose(&mut self, id: M::Handle, now: Time, options: &OpenOptions) {
         if let Some(ttl) = options.ttl {
             let _ = self.set(id, now, Call::SetTtl(ttl), Read::Skip);
         }
@@ -2094,7 +1967,13 @@ where
 
     /// RFC 9293 section 3.9.1.1, passive OPEN: a new record in LISTEN on
     /// the opener's buffers, or the buffers back.
-    fn listen(&mut self, now: Time, endpoint: Endpoint, receive: F, send: F) -> Result<H, (F, F)> {
+    fn listen(
+        &mut self,
+        now: Time,
+        endpoint: Endpoint,
+        receive: M::Buffer,
+        send: M::Buffer,
+    ) -> Result<M::Handle, (M::Buffer, M::Buffer)> {
         let listening = endpoint.listening();
         let error = if listening.port == 0 {
             Some(OpenError::NoPort)
@@ -2114,11 +1993,14 @@ where
             self.refuse(error);
             return Err((receive, send));
         }
-        let Some(engine) = C::make(&mut self.settings, None, 0) else {
-            self.refuse(OpenError::Refused);
-            return Err((receive, send));
+        let engine = match self.make(None, 0) {
+            Ok(engine) => engine,
+            Err(error) => {
+                self.refuse(error);
+                return Err((receive, send));
+            }
         };
-        let Ok(id) = self.insert(engine, Key::Listen(listening), Some(listening)) else {
+        let Some(id) = self.insert(engine, Key::Listen(listening), Some(listening)) else {
             self.refuse(OpenError::NoRoom);
             return Err((receive, send));
         };
@@ -2202,7 +2084,13 @@ where
 
     /// RFC 9293 section 3.9.1.1, active OPEN on the opener's buffers, or
     /// the buffers back.
-    fn open(&mut self, now: Time, endpoint: Endpoint, receive: F, send: F) -> Result<H, (F, F)> {
+    fn open(
+        &mut self,
+        now: Time,
+        endpoint: Endpoint,
+        receive: M::Buffer,
+        send: M::Buffer,
+    ) -> Result<M::Handle, (M::Buffer, M::Buffer)> {
         let Some(remote) = endpoint.remote else {
             self.refuse(OpenError::NoRemote);
             return Err((receive, send));
@@ -2215,7 +2103,7 @@ where
                 return Err((receive, send));
             }
         };
-        let Ok(id) = self.insert(engine, Key::Pair(pair), None) else {
+        let Some(id) = self.insert(engine, Key::Pair(pair), None) else {
             self.refuse(OpenError::NoRoom);
             return Err((receive, send));
         };
@@ -2238,7 +2126,7 @@ where
 
     /// OPEN's MPTCP options, held for the record `id`'s segments with SYN.
     /// An active OPEN's SYN waits for IP to take it, so it is still to come.
-    fn syn_options(&mut self, id: H, options: &OpenOptions) {
+    fn syn_options(&mut self, id: M::Handle, options: &OpenOptions) {
         if options.mptcp.is_empty() {
             return;
         }
@@ -2256,7 +2144,7 @@ where
         address: Option<Address>,
         port: u16,
         remote: Socket,
-    ) -> Result<(C, SocketPair), OpenError> {
+    ) -> Result<(TcpConnection<M>, SocketPair), OpenError> {
         if self.quiet(now) {
             return Err(OpenError::Resources);
         }
@@ -2270,16 +2158,16 @@ where
         }
         let path = self.path(&pair);
         let offset = self.iss_offset(&pair);
-        match C::make(&mut self.settings, Some(&path), offset) {
-            Some(engine) => Ok((engine, pair)),
-            None => Err(OpenError::Refused),
+        match self.make(Some(&path), offset) {
+            Ok(engine) => Ok((engine, pair)),
+            Err(error) => Err(error),
         }
     }
 
     /// Whether the record `slot` holds a live connection or a record in
     /// LISTEN that cannot take `call` now: its engine has no room for it,
     /// or it is a SEND that waits for room in the send buffer alone.
-    fn waits(&self, slot: &H, call: &StreamCall<B>) -> bool {
+    fn waits(&self, slot: &M::Handle, call: &StreamCall<M::Packet>) -> bool {
         match self.rows.get(slot) {
             Some(row) => {
                 if row.retired {
@@ -2292,7 +2180,7 @@ where
                     }
                     _ => false,
                 };
-                write | !Room::<Down<Call<B, F>>>::room(&row.engine)
+                write | !Room::<Down<Call<M::Packet, M::Buffer>>>::room(&row.engine)
             }
             None => false,
         }
@@ -2300,7 +2188,7 @@ where
 
     /// Whether a command must wait before it is taken: a call its record
     /// cannot take now (`waits`).
-    fn command_waits(&self, command: &Command<H, B, F>) -> bool {
+    fn command_waits(&self, command: &Command<M::Handle, M::Packet, M::Buffer>) -> bool {
         match command {
             streams::Command::Stream { slot, call } => self.waits(slot, call),
             _ => false,
@@ -2312,7 +2200,12 @@ where
     /// (`rfc/tcp`'s `UserCall`); gives back what of it the record did not
     /// take. A SEND's timeout and settings go first, each as its own call,
     /// so they hold for its octets, whether or not the SEND is refused.
-    fn above_stream(&mut self, id: H, now: Time, call: StreamCall<B>) -> Option<StreamCall<B>> {
+    fn above_stream(
+        &mut self,
+        id: M::Handle,
+        now: Time,
+        call: StreamCall<M::Packet>,
+    ) -> Option<StreamCall<M::Packet>> {
         match call {
             streams::Call::Send { data, mut params } => {
                 if !self.time_out(id, now, params.changes.timeout_ms) {
@@ -2363,7 +2256,7 @@ where
     }
 
     /// Where the next octet a SEND on the record `id` gives goes.
-    fn send_end(&self, id: &H) -> Option<u64> {
+    fn send_end(&self, id: &M::Handle) -> Option<u64> {
         match self.rows.get(id) {
             Some(row) => Some(row.engine.send_end()),
             None => None,
@@ -2375,7 +2268,7 @@ where
     /// the segments that carry that octet, if the SEND put its octets in
     /// the send buffer; with no octets, for the next segment, if the
     /// connection takes SENDs.
-    fn give_options(&mut self, id: H, options: Mptcp, start: Option<u64>, length: u64) {
+    fn give_options(&mut self, id: M::Handle, options: Mptcp, start: Option<u64>, length: u64) {
         let Some(start) = start else {
             return;
         };
@@ -2410,7 +2303,7 @@ where
     /// A call on a slot. A slot with no record, or a retired one, is
     /// answered "error: connection does not exist" (RFC 9293 section
     /// 3.10); a call its record cannot take yet is parked.
-    fn call(&mut self, now: Time, slot: H, call: StreamCall<B>) {
+    fn call(&mut self, now: Time, slot: M::Handle, call: StreamCall<M::Packet>) {
         if !self.live(&slot) {
             return self.gone(slot);
         }
@@ -2424,7 +2317,7 @@ where
     }
 
     /// The answer for a call on `slot`, which names no record.
-    fn gone(&mut self, slot: H) {
+    fn gone(&mut self, slot: M::Handle) {
         self.answer = Some(streams::Event::Stream {
             slot,
             notice: streams::Notice::Refused(CallError::ConnectionDoesNotExist),
@@ -2435,7 +2328,7 @@ where
     /// connection's state and windows once its
     /// timers are serviced up to `now`; "error: connection does not exist"
     /// for a slot with no record.
-    fn status(&mut self, now: Time, slot: H) {
+    fn status(&mut self, now: Time, slot: M::Handle) {
         if !self.live(&slot) {
             return self.gone(slot);
         }
@@ -2447,7 +2340,7 @@ where
     }
 
     /// STATUS's answer for the record `slot`, if it is live.
-    fn status_now(&self, slot: &H) -> Option<Status> {
+    fn status_now(&self, slot: &M::Handle) -> Option<Status> {
         match self.rows.get(slot) {
             Some(row) => status_of(row),
             None => None,
@@ -2455,7 +2348,7 @@ where
     }
 
     /// Whether `slot` names a record that is not retired.
-    fn live(&self, slot: &H) -> bool {
+    fn live(&self, slot: &M::Handle) -> bool {
         match self.rows.get(slot) {
             Some(row) => !row.retired,
             None => false,
@@ -2471,7 +2364,7 @@ where
         true
     }
 
-    fn command(&mut self, now: Time, command: Command<H, B, F>) {
+    fn command(&mut self, now: Time, command: Command<M::Handle, M::Packet, M::Buffer>) {
         match command {
             streams::Command::Listen {
                 endpoint,
@@ -2554,18 +2447,7 @@ impl<T> Source<T> for One<T> {
 /// RFC 6056 section 2.2: a port is suitable for an active OPEN when the
 /// pair it makes has no connection and no record in LISTEN would take a
 /// segment on it.
-impl<
-    P: Ip,
-    R: Pool<Row<C, H>, Handle = H>,
-    X,
-    H: Copy,
-    C: Connection<B, F>,
-    B: AsRef<[u8]> + AsMut<[u8]> + Clone,
-    F,
-> Suitable<Outbound> for Tcp<P, R, X, H, C, B, F>
-where
-    X: AsRef<[Bucket<H>]> + AsMut<[Bucket<H>]>,
-{
+impl<P: Ip, M: Memory> Suitable<Outbound> for Tcp<P, M> {
     fn suitable(&self, key: &Outbound, port: u16) -> bool {
         let local = Socket {
             address: key.local,
@@ -2585,19 +2467,8 @@ where
 /// Segments and reports from IP. The host takes every input: what it
 /// cannot keep it drops and counts, as a segment lost on the way. Timers
 /// whose time has come are serviced first.
-impl<
-    P: Ip,
-    R: Pool<Row<C, H>, Handle = H>,
-    X,
-    H: Copy,
-    C: Connection<B, F>,
-    B: AsRef<[u8]> + AsMut<[u8]> + Clone,
-    F,
-> SM<IpInput<B>> for Tcp<P, R, X, H, C, B, F>
-where
-    X: AsRef<[Bucket<H>]> + AsMut<[Bucket<H>]>,
-{
-    fn step<I: Source<IpInput<B>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+impl<P: Ip, M: Memory> SM<IpInput<M::Packet>> for Tcp<P, M> {
+    fn step<I: Source<IpInput<M::Packet>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
         let now = self.advance(now);
         let mut did = self.service(now);
         let mut going = true;
@@ -2622,19 +2493,12 @@ where
 /// taken only when no answer waits. A call its record cannot take now stays with its
 /// source when the source shows it in place (`Source::front`), and is
 /// parked here otherwise.
-impl<
-    P: Ip,
-    R: Pool<Row<C, H>, Handle = H>,
-    X,
-    H: Copy,
-    C: Connection<B, F>,
-    B: AsRef<[u8]> + AsMut<[u8]> + Clone,
-    F,
-> SM<Command<H, B, F>> for Tcp<P, R, X, H, C, B, F>
-where
-    X: AsRef<[Bucket<H>]> + AsMut<[Bucket<H>]>,
-{
-    fn step<I: Source<Command<H, B, F>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+impl<P: Ip, M: Memory> SM<Command<M::Handle, M::Packet, M::Buffer>> for Tcp<P, M> {
+    fn step<I: Source<Command<M::Handle, M::Packet, M::Buffer>>>(
+        &mut self,
+        now: Time,
+        inputs: &mut I,
+    ) -> Option<Time> {
         let now = self.advance(now);
         let mut serviced = self.service(now);
         if self.parked.is_some() & self.answer.is_none() {
@@ -2674,18 +2538,7 @@ where
 
 /// IP's calls and recovery, one at a time: a query is taken only when
 /// its answer has been taken and no advice waits for IP.
-impl<
-    P: Ip,
-    R: Pool<Row<C, H>, Handle = H>,
-    X,
-    H: Copy,
-    C: Connection<B, F>,
-    B: AsRef<[u8]> + AsMut<[u8]> + Clone,
-    F,
-> SM<Query> for Tcp<P, R, X, H, C, B, F>
-where
-    X: AsRef<[Bucket<H>]> + AsMut<[Bucket<H>]>,
-{
+impl<P: Ip, M: Memory> SM<Query> for Tcp<P, M> {
     fn step<I: Source<Query>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
         let now = self.advance(now);
         let serviced = self.service(now);
@@ -2713,28 +2566,15 @@ where
 }
 
 /// The answer to the last query.
-impl<P, R, X, H: Copy, C: Connection<B, F>, B: AsRef<[u8]> + AsMut<[u8]> + Clone, F> Source<Answer>
-    for Tcp<P, R, X, H, C, B, F>
-{
+impl<P, M: Memory> Source<Answer> for Tcp<P, M> {
     fn next(&mut self) -> Option<Answer> {
         self.reply.take()
     }
 }
 
 /// What goes to IP.
-impl<
-    P: Ip,
-    R: Pool<Row<C, H>, Handle = H>,
-    X,
-    H: Copy,
-    C: Connection<B, F>,
-    B: AsRef<[u8]> + AsMut<[u8]> + Clone,
-    F,
-> Source<IpOutput<B>> for Tcp<P, R, X, H, C, B, F>
-where
-    X: AsRef<[Bucket<H>]> + AsMut<[Bucket<H>]>,
-{
-    fn next(&mut self) -> Option<IpOutput<B>> {
+impl<P: Ip, M: Memory> Source<IpOutput<M::Packet>> for Tcp<P, M> {
+    fn next(&mut self) -> Option<IpOutput<M::Packet>> {
         let mut out = None;
         self.hand(Hand::Move, &mut out);
         out
@@ -2743,19 +2583,8 @@ where
 
 /// The events for applications: the answer to the last command first,
 /// then each record's, the records in turn.
-impl<
-    P: Ip,
-    R: Pool<Row<C, H>, Handle = H>,
-    X,
-    H: Copy,
-    C: Connection<B, F>,
-    B: AsRef<[u8]> + AsMut<[u8]> + Clone,
-    F,
-> Source<Event<H, F>> for Tcp<P, R, X, H, C, B, F>
-where
-    X: AsRef<[Bucket<H>]> + AsMut<[Bucket<H>]>,
-{
-    fn next(&mut self) -> Option<Event<H, F>> {
+impl<P: Ip, M: Memory> Source<Event<M::Handle, M::Buffer>> for Tcp<P, M> {
+    fn next(&mut self) -> Option<Event<M::Handle, M::Buffer>> {
         let mut out = None;
         self.tell(&mut out);
         out
@@ -2764,18 +2593,7 @@ where
 
 /// A moment at or before the earliest time a connection has work with no
 /// new input.
-impl<
-    P: Ip,
-    R: Pool<Row<C, H>, Handle = H>,
-    X,
-    H: Copy,
-    C: Connection<B, F>,
-    B: AsRef<[u8]> + AsMut<[u8]> + Clone,
-    F,
-> Wake for Tcp<P, R, X, H, C, B, F>
-where
-    X: AsRef<[Bucket<H>]> + AsMut<[Bucket<H>]>,
-{
+impl<P: Ip, M: Memory> Wake for Tcp<P, M> {
     fn wake(&self) -> Option<Time> {
         self.next_wake()
     }

@@ -9,11 +9,12 @@ public import FictionetEngineTcp.Groups.control_RETRANSMIT
 public import FictionetEngineTcp.Groups.control_Choice
 public import FictionetEngineTcp.Groups.control_congestion_timeout
 public import FictionetEngineTcp.Groups.types_Threshold
-public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.send_Sent
-public import FictionetEngineTcp.Groups.receive_Window
-public import FictionetEngineTcp.Groups.send_SentRing_impl_len
+public import FictionetEngineTcp.Groups.rules_Raw
+public import FictionetEngineTcp.Groups.Hold
+public import FictionetEngineTcp.Groups.send_SentRing_front
 public import FictionetEngineTcp.Groups.receive_Window_impl_runs
+public import FictionetEngineTcp.Groups.send_SentRing_impl_len
 public import FictionetEngineTcp.Groups.send_Sent_length
 public import FictionetEngineTcp.Groups.send_Scoreboard_clear_loop
 public import FictionetEngineTcp.Groups.rules_TcpConnection_emit
@@ -36,9 +37,6 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
-
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
 
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::Sent}::after]:
@@ -65,22 +63,23 @@ def send.Sent.after (self : send.Sent) (ack : Std.U64) : Result send.Sent := do
         fin := (self.fin && (ack < «end»))
     }
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::retransmit_head]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::retransmit_head]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.retransmit_head
-  {B : Type _} {S : Type _} {R : Type _} {V : Type _} {SENT : Std.Usize} {IPQ :
-  Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (typesServicesInst : types.Services
-  S B) (coreconvertAsRefRSliceU8Inst : core.convert.AsRef R (Slice Std.U8))
-  (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
-  (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
-  (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
-  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) :
-  Result (TcpConnection B S R V SENT IPQ USERQ DEFER)
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
+  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
+  Clause0_Deferred)
+  (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
+  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred) :
+  Result (TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
+    Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
   := do
-  let o ← send.SentRing.front self.sent
+  let o ←
+    send.SentRing.front memoryMemoryInst.coreconvertAsRefSelf_SentSliceSentInst
+      memoryMemoryInst.coreconvertAsMutSelf_SentSliceSentInst self.sent
   match o with
   | none => ok self
   | some s =>
@@ -102,21 +101,11 @@ def rules.TcpConnection.retransmit_head
           if (s.transmissions = 1#u64) || (i1 < i2)
           then
             do
-            let i5 ←
-              rules.TcpConnection.payload_limit coreconvertAsRefBSliceU8Inst
-                coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                typesServicesInst coreconvertAsRefRSliceU8Inst
-                coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
-                coreconvertAsMutVSliceU64Inst self
+            let i5 ← rules.TcpConnection.payload_limit memoryMemoryInst self
             control.min64 allowed i5
           else
             do
-            let i5 ←
-              rules.TcpConnection.payload_limit coreconvertAsRefBSliceU8Inst
-                coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                typesServicesInst coreconvertAsRefRSliceU8Inst
-                coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
-                coreconvertAsMutVSliceU64Inst self
+            let i5 ← rules.TcpConnection.payload_limit memoryMemoryInst self
             let i6 ← control.min64 room i5
             control.min64 allowed i6
     let i5 ← control.min64 budget s.len
@@ -133,29 +122,33 @@ def rules.TcpConnection.retransmit_head
     if i7 = 0#u64
     then ok self
     else
-      let spare ←
-        rules.TcpConnection.sent_spare coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-          coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-          coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
+      let spare ← rules.TcpConnection.sent_spare memoryMemoryInst self
       let (i8, b, b1) ←
         if (i7 < i6) && (¬ spare)
         then ok (s.len, s.fin, s.psh)
         else ok (i5, s.fin && (i6 <= budget), s.psh && (s.len <= budget))
-      let (_, sr) ← send.SentRing.pop_front self.sent
+      let (_, sr) ←
+        send.SentRing.pop_front
+          memoryMemoryInst.coreconvertAsRefSelf_SentSliceSentInst
+          memoryMemoryInst.coreconvertAsMutSelf_SentSliceSentInst self.sent
       let (sr1, o1) ←
         if (i7 < i6) && spare
         then
           do
           let i9 ← s.start + i7
           let tail ← send.Sent.after s i9
-          let (_, sr2) ← send.SentRing.push_front sr tail
+          let (_, sr2) ←
+            send.SentRing.push_front
+              memoryMemoryInst.coreconvertAsRefSelf_SentSliceSentInst
+              memoryMemoryInst.coreconvertAsMutSelf_SentSliceSentInst sr tail
           ok (sr2, none)
         else ok (sr, s.ts)
       let i9 ← s.transmissions + 1#u64
       let i10 ← control.Tcb.rto self.tcb
       let (_, sr2) ←
-        send.SentRing.push_front sr1
+        send.SentRing.push_front
+          memoryMemoryInst.coreconvertAsRefSelf_SentSliceSentInst
+          memoryMemoryInst.coreconvertAsMutSelf_SentSliceSentInst sr1
           {
             s
               with
@@ -187,10 +180,7 @@ def rules.TcpConnection.retransmit_head
             else ok none
           ok (sr2, o3)
       let (segment, self1) ←
-        rules.TcpConnection.render coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-          coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-          coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
+        rules.TcpConnection.render memoryMemoryInst
           {
             self
               with
@@ -205,28 +195,25 @@ def rules.TcpConnection.retransmit_head
               fin := (s.fin && (i6 <= budget)),
               psh := (s.psh && (s.len <= budget))
           }
-      rules.TcpConnection.emit coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self1
-        segment
+      rules.TcpConnection.emit memoryMemoryInst self1 segment
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::timeout]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::timeout]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.timeout
-  {B : Type _} {S : Type _} {R : Type _} {V : Type _} {SENT : Std.Usize} {IPQ :
-  Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (typesServicesInst : types.Services
-  S B) (coreconvertAsRefRSliceU8Inst : core.convert.AsRef R (Slice Std.U8))
-  (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
-  (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
-  (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
-  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) :
-  Result (TcpConnection B S R V SENT IPQ USERQ DEFER)
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
+  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
+  Clause0_Deferred)
+  (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
+  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred) :
+  Result (TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
+    Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
   := do
-  let head ← send.SentRing.front self.sent
+  let head ←
+    send.SentRing.front memoryMemoryInst.coreconvertAsRefSelf_SentSliceSentInst
+      memoryMemoryInst.coreconvertAsMutSelf_SentSliceSentInst self.sent
   let (repeated, syn) ←
     match head with
     | none => ok (false, false)
@@ -246,13 +233,11 @@ def rules.TcpConnection.timeout
     then ok self.tcb.congestion.ssthresh
     else control.chosen_threshold self.choice flight self.tcb.congestion.mss
   let s ←
-    send.Scoreboard.clear coreconvertAsRefVSliceU64Inst
-      coreconvertAsMutVSliceU64Inst self.peer
+    send.Scoreboard.clear
+      memoryMemoryInst.coreconvertAsRefSelf_BitmapSliceU64Inst
+      memoryMemoryInst.coreconvertAsMutSelf_BitmapSliceU64Inst self.peer
   let self1 ←
-    rules.TcpConnection.retransmit_head coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
+    rules.TcpConnection.retransmit_head memoryMemoryInst
       {
         self
           with
@@ -265,12 +250,16 @@ def rules.TcpConnection.timeout
             },
           peer := s
       }
-  let o ← send.SentRing.front self1.sent
+  let o ←
+    send.SentRing.front memoryMemoryInst.coreconvertAsRefSelf_SentSliceSentInst
+      memoryMemoryInst.coreconvertAsMutSelf_SentSliceSentInst self1.sent
   match o with
   | none => ok self1
   | some first =>
     let sr ←
-      send.SentRing.set self1.sent 0#usize { first with timeout_sent := true }
+      send.SentRing.set memoryMemoryInst.coreconvertAsRefSelf_SentSliceSentInst
+        memoryMemoryInst.coreconvertAsMutSelf_SentSliceSentInst self1.sent
+        0#usize { first with timeout_sent := true }
     ok { self1 with sent := sr }
 
 end fictionet_engine_tcp
