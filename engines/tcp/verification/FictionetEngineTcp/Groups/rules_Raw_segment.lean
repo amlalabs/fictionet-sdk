@@ -3,15 +3,10 @@ module
 public import Aeneas
 public import FictionetCore.Groups.endpoints_Ip
 public import FictionetCore.Groups.net_header_Address
-public import FictionetCore.Groups.pool_Pool
 public import FictionetInterfaceDatagrams.Groups.Incoming
 public import FictionetEngineTcp.Groups.types_SackBlock
-public import FictionetEngineTcp.Groups.host_index_Bucket
-public import FictionetEngineTcp.Groups.host_rows_Links
-public import FictionetEngineTcp.Groups.host_upper_Status
 public import FictionetEngineTcp.Groups.rules_Raw
-public import FictionetEngineTcp.Groups.types_Options_absent
-public import FictionetEngineTcp.Groups.rules_segment_length
+public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.types_SegmentIn
 public import FictionetEngineTcp.Groups.host_IpOutput
 public import FictionetEngineTcp.Groups.host_DropReason
@@ -20,6 +15,8 @@ public import FictionetEngineTcp.Groups.host_receiver_default
 public import FictionetEngineTcp.Groups.types_Mptcp_empty
 public import FictionetEngineTcp.Groups.host_Tcp_drop
 public import FictionetEngineTcp.Groups.host_Tcp_path
+public import FictionetEngineTcp.Groups.types_Options_absent
+public import FictionetEngineTcp.Groups.rules_segment_length
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -35,9 +32,6 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
-
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
 
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::rules::Raw<B>}::segment]:
@@ -78,29 +72,37 @@ def rules.reset_reply
   | some r => let s ← rules.Raw.segment r
               ok (some s)
 
-/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, F, Clause3_Settings>}::closed]:
+/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, M, Clause1_Handle, Clause1_Rows, Clause1_Buckets, Clause1_Spare, Clause1_Clause0_Packet, Clause1_Clause0_Packets, Clause1_Clause0_Buffer, Clause1_Clause0_Bitmap, Clause1_Clause0_Sent, Clause1_Clause0_Ip, Clause1_Clause0_User, Clause1_Clause0_Deferred>}::closed]:
     Source: 'engines/tcp/src/host/mod.rs' -/
 def host.Tcp.closed
-  {P : Type _} {R : Type _} {X : Type _} {H : Type _} {C : Type _} {B : Type _}
-  {F : Type _} {Clause3_Settings : Type _} (fictionet_coreendpointsIpInst :
-  fictionet_core.endpoints.Ip P) (fictionet_corepoolPoolRRowHInst :
-  fictionet_core.pool.Pool R (host.rows.Row C H) H) (coremarkerCopyInst :
-  core.marker.Copy H) (ConnectionInst : host.Connection C B F Clause3_Settings)
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (coreconvertAsRefXSliceBucketInst :
-  core.convert.AsRef X (Slice (host.index.Bucket H)))
-  (coreconvertAsMutXSliceBucketInst : core.convert.AsMut X (Slice
-  (host.index.Bucket H))) (self : host.Tcp P R X H C B F Clause3_Settings)
+  {P : Type _} {M : Type _} {Clause1_Handle : Type _} {Clause1_Rows : Type _}
+  {Clause1_Buckets : Type _} {Clause1_Spare : Type _} {Clause1_Clause0_Packet :
+  Type _} {Clause1_Clause0_Packets : Type _} {Clause1_Clause0_Buffer : Type _}
+  {Clause1_Clause0_Bitmap : Type _} {Clause1_Clause0_Sent : Type _}
+  {Clause1_Clause0_Ip : Type _} {Clause1_Clause0_User : Type _}
+  {Clause1_Clause0_Deferred : Type _} (fictionet_coreendpointsIpInst :
+  fictionet_core.endpoints.Ip P) (MemoryInst : host.Memory M Clause1_Handle
+  Clause1_Rows Clause1_Buckets Clause1_Spare Clause1_Clause0_Packet
+  Clause1_Clause0_Packets Clause1_Clause0_Buffer Clause1_Clause0_Bitmap
+  Clause1_Clause0_Sent Clause1_Clause0_Ip Clause1_Clause0_User
+  Clause1_Clause0_Deferred)
+  (self : host.Tcp P M Clause1_Handle Clause1_Rows Clause1_Buckets
+  Clause1_Spare Clause1_Clause0_Packet Clause1_Clause0_Packets
+  Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent
+  Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred)
   (incoming : fictionet_interface_datagrams.Incoming
-  fictionet_core.net.header.Address (types.SegmentIn B)) :
-  Result (host.Tcp P R X H C B F Clause3_Settings)
+  fictionet_core.net.header.Address (types.SegmentIn Clause1_Clause0_Packet)) :
+  Result (host.Tcp P M Clause1_Handle Clause1_Rows Clause1_Buckets
+    Clause1_Spare Clause1_Clause0_Packet Clause1_Clause0_Packets
+    Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent
+    Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred)
   := do
   if self.config.reset_closed
   then
     let pair ← host.pair_of incoming
     let o ←
-      rules.reset_reply coreconvertAsRefBSliceU8Inst
+      rules.reset_reply
+        MemoryInst.memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
         incoming.arrival.arrival.segment
     match o with
     | none => ok self
@@ -108,18 +110,11 @@ def host.Tcp.closed
       let b := core.option.Option.is_some self.report
       if b
       then
-        host.Tcp.drop fictionet_coreendpointsIpInst
-          fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
-          coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-          corecloneCloneInst coreconvertAsRefXSliceBucketInst
-          coreconvertAsMutXSliceBucketInst self host.DropReason.ReportWaiting
+        host.Tcp.drop fictionet_coreendpointsIpInst MemoryInst self
+          host.DropReason.ReportWaiting
       else
         let path ←
-          host.Tcp.path fictionet_coreendpointsIpInst
-            fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
-            coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-            corecloneCloneInst coreconvertAsRefXSliceBucketInst
-            coreconvertAsMutXSliceBucketInst self pair
+          host.Tcp.path fictionet_coreendpointsIpInst MemoryInst self pair
         let i ← host.receiver_default path.ipv6
         let m ← types.Mptcp.empty
         ok

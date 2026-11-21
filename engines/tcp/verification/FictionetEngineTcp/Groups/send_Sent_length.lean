@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineTcp.Groups.send_Sent
+public import FictionetEngineTcp.Groups.send_SentRing
 public import FictionetEngineTcp.Groups.send_SentRing_slot
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -18,9 +19,6 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
-
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
 
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::Sent}::length]:
@@ -49,53 +47,64 @@ def send.holds (entry : send.Sent) («end» : Std.U64) : Result Bool := do
   let i ← send.Sent.end entry
   ok ((entry.start < «end») && («end» <= i))
 
-/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SentRing<SENT>}::find_holding]: loop 0:
+/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SentRing<S>}::find_holding]: loop 0:
     Source: 'engines/tcp/src/send.rs'
     Visibility: public -/
 @[rust_loop]
 def send.SentRing.find_holding_loop
-  {SENT : Std.Usize} (a : Array send.Sent SENT) (i : Std.Usize)
-  (i1 : Std.Usize) (i2 : Std.Usize) («end» : Std.U64) (last : Std.Usize)
-  (j : Std.Usize) :
+  {S : Type _} (coreconvertAsRefSSliceSentInst : core.convert.AsRef S (Slice
+  send.Sent)) (coreconvertAsMutSSliceSentInst : core.convert.AsMut S (Slice
+  send.Sent)) (t : S) (i : Std.Usize) (i1 : Std.Usize) (i2 : Std.Usize)
+  («end» : Std.U64) (last : Std.Usize) (j : Std.Usize) :
   Result (Option Std.Usize)
   := do
   if j < last
   then
+    let s ← coreconvertAsRefSSliceSentInst.as_ref t
     let i3 ←
-      send.SentRing.slot { entries := a, head := i, len := i1, text := i2 } j
-    let s ← Array.index_usize a i3
-    let b ← send.holds s «end»
+      send.SentRing.slot coreconvertAsRefSSliceSentInst
+        coreconvertAsMutSSliceSentInst
+        { entries := t, head := i, len := i1, text := i2 } j
+    let s1 ← Slice.index_usize s i3
+    let b ← send.holds s1 «end»
     if b
     then ok (some j)
     else
       let j1 ← j + 1#usize
-      send.SentRing.find_holding_loop a i i1 i2 «end» last j1
+      send.SentRing.find_holding_loop coreconvertAsRefSSliceSentInst
+        coreconvertAsMutSSliceSentInst t i i1 i2 «end» last j1
   else ok none
 partial_fixpoint
 
-/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SentRing<SENT>}::find_holding]:
+/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SentRing<S>}::find_holding]:
     Source: 'engines/tcp/src/send.rs'
     Visibility: public -/
 def send.SentRing.find_holding
-  {SENT : Std.Usize} (self : send.SentRing SENT) («end» : Std.U64) :
+  {S : Type _} (coreconvertAsRefSSliceSentInst : core.convert.AsRef S (Slice
+  send.Sent)) (coreconvertAsMutSSliceSentInst : core.convert.AsMut S (Slice
+  send.Sent)) (self : send.SentRing S) («end» : Std.U64) :
   Result (Option Std.Usize)
   := do
   if self.len = 0#usize
   then ok none
   else
     let last ← self.len - 1#usize
-    let i ← send.SentRing.slot self last
-    let s ← Array.index_usize self.entries i
-    let b ← send.holds s «end»
+    let s ← coreconvertAsRefSSliceSentInst.as_ref self.entries
+    let i ←
+      send.SentRing.slot coreconvertAsRefSSliceSentInst
+        coreconvertAsMutSSliceSentInst self last
+    let s1 ← Slice.index_usize s i
+    let b ← send.holds s1 «end»
     if b
     then ok (some last)
     else
-      let s1 ← Array.index_usize self.entries self.head
-      let b1 ← send.holds s1 «end»
+      let s2 ← Slice.index_usize s self.head
+      let b1 ← send.holds s2 «end»
       if b1
       then ok (some 0#usize)
       else
-        send.SentRing.find_holding_loop self.entries self.head self.len
+        send.SentRing.find_holding_loop coreconvertAsRefSSliceSentInst
+          coreconvertAsMutSSliceSentInst self.entries self.head self.len
           self.text «end» last 1#usize
 
 end fictionet_engine_tcp

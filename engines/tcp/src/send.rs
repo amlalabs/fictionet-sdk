@@ -8,8 +8,9 @@
 //! a segment sent names its positions, read in place (`read`).
 
 use crate::control::{min64, sub0};
-use crate::types::{Payload, Services};
+use crate::types::Payload;
 use fictionet_core::Piece;
+use fictionet_core::pool::Packets;
 
 /// The send buffer: `len` octets from position `base`, the first at index
 /// `head` of the ring of `size` octets. Without a buffer `size` is zero and
@@ -128,51 +129,55 @@ impl<R: AsRef<[u8]> + AsMut<[u8]>> SendBuffer<R> {
     }
 
     /// The octets at `[position, position + count)`, copied into one
-    /// buffer the world gives: a segment's own packet, for a request that
-    /// leaves the queue by value or must outlive the octets' place.
-    pub fn span<B: AsRef<[u8]> + AsMut<[u8]>, S: Services<B>>(
+    /// packet of the network's packet pool: a segment's own packet, for a
+    /// request that leaves the queue by value or must outlive the octets'
+    /// place. No octets when the buffer does not hold them all; `None`
+    /// when the pool has no packet that big free.
+    pub fn span<K: Packets>(
         &self,
         position: u64,
         count: u64,
-        services: &mut S,
-    ) -> Payload<B> {
+        packets: &mut K,
+    ) -> Option<Payload<K::Packet>> {
         if count == 0 {
-            return Payload::empty();
+            return Some(Payload::empty());
         }
         if (position < self.base) | (count > self.len as u64) {
-            return Payload::empty();
+            return Some(Payload::empty());
         }
         if position - self.base > self.len as u64 - count {
-            return Payload::empty();
+            return Some(Payload::empty());
         }
         let Some(buffer) = &self.bytes else {
-            return Payload::empty();
+            return Some(Payload::empty());
         };
         let start = ring_index(self.head, (position - self.base) as usize, self.size);
-        let mut packet = services.buffer(count as usize);
+        let Some(mut packet) = packets.take(count as usize) else {
+            return None;
+        };
         copy_out(packet.as_mut(), buffer.as_ref(), start, self.size);
-        Payload::one(Piece::new(packet))
-    }
-}
-
-impl<R: AsRef<[u8]> + AsMut<[u8]>> Default for SendBuffer<R> {
-    fn default() -> Self {
-        Self::new()
+        Some(Payload::one(Piece::new(packet)))
     }
 }
 
 /// Gives a payload of send-buffer positions its own copy of the octets, in
-/// one buffer the world gives (`SendBuffer::span`); other payloads stay.
-pub fn own<B: AsRef<[u8]> + AsMut<[u8]>, R: AsRef<[u8]> + AsMut<[u8]>, S: Services<B>>(
+/// one packet of the pool (`SendBuffer::span`); other payloads stay.
+/// Whether the payload now owns its octets: `false` when the pool had no
+/// packet for them, and the payload names the positions still.
+pub fn own<K: Packets, R: AsRef<[u8]> + AsMut<[u8]>>(
     buffer: &SendBuffer<R>,
-    services: &mut S,
-    payload: &mut Payload<B>,
-) {
+    packets: &mut K,
+    payload: &mut Payload<K::Packet>,
+) -> bool {
     if let Payload::Sent { start, len } = payload {
         let start = *start;
         let len = *len;
-        *payload = buffer.span(start, len, services);
+        match buffer.span(start, len, packets) {
+            Some(owned) => *payload = owned,
+            None => return false,
+        }
     }
+    true
 }
 
 /// Fills `out` from the ring of `size` octets `ring`, from index `start`
@@ -297,8 +302,8 @@ impl Sent {
 
 /// The retransmission queue, oldest first. Entries are contiguous in
 /// sequence space.
-pub struct SentRing<const SENT: usize> {
-    entries: [Sent; SENT],
+pub struct SentRing<S> {
+    entries: S,
     head: usize,
     len: usize,
     /// How many entries carry text.
@@ -315,10 +320,11 @@ fn texts(entry: &Sent) -> usize {
     if entry.len > 0 { 1 } else { 0 }
 }
 
-impl<const SENT: usize> SentRing<SENT> {
-    pub fn new() -> Self {
+impl<S: AsRef<[Sent]> + AsMut<[Sent]>> SentRing<S> {
+    /// An empty queue over the caller's places.
+    pub fn new(entries: S) -> Self {
         Self {
-            entries: [Sent::EMPTY; SENT],
+            entries,
             head: 0,
             len: 0,
             text: 0,
@@ -333,13 +339,19 @@ impl<const SENT: usize> SentRing<SENT> {
         self.len == 0
     }
 
+    /// How many places there are.
+    #[inline(always)]
+    pub fn capacity(&self) -> usize {
+        self.entries.as_ref().len()
+    }
+
     /// Free places.
     pub fn free(&self) -> usize {
-        SENT - self.len
+        self.capacity() - self.len
     }
 
     fn slot(&self, j: usize) -> usize {
-        let room = SENT - self.head;
+        let room = self.capacity() - self.head;
         if j < room { self.head + j } else { j - room }
     }
 
@@ -352,7 +364,7 @@ impl<const SENT: usize> SentRing<SENT> {
     /// The entry `j` places after the oldest.
     pub fn get(&self, j: usize) -> Sent {
         if j < self.len {
-            self.entries[self.slot(j)]
+            self.entries.as_ref()[self.slot(j)]
         } else {
             Sent::EMPTY
         }
@@ -361,8 +373,8 @@ impl<const SENT: usize> SentRing<SENT> {
     pub fn set(&mut self, j: usize, entry: Sent) {
         if j < self.len {
             let at = self.slot(j);
-            self.text = self.text - texts(&self.entries[at]) + texts(&entry);
-            self.entries[at] = entry;
+            self.text = self.text - texts(&self.entries.as_ref()[at]) + texts(&entry);
+            self.entries.as_mut()[at] = entry;
         }
     }
 
@@ -371,40 +383,40 @@ impl<const SENT: usize> SentRing<SENT> {
     pub fn stamp(&mut self, j: usize, ts: Option<(u32, u64)>) {
         if j < self.len {
             let at = self.slot(j);
-            self.entries[at].ts = ts;
+            self.entries.as_mut()[at].ts = ts;
         }
     }
 
     pub fn front(&self) -> Option<Sent> {
         if self.len > 0 {
-            Some(self.entries[self.head])
+            Some(self.entries.as_ref()[self.head])
         } else {
             None
         }
     }
 
     pub fn push_back(&mut self, entry: Sent) -> bool {
-        if self.len >= SENT {
+        if self.len >= self.capacity() {
             return false;
         }
         let at = self.slot(self.len);
         self.text += texts(&entry);
-        self.entries[at] = entry;
+        self.entries.as_mut()[at] = entry;
         self.len += 1;
         true
     }
 
     pub fn push_front(&mut self, entry: Sent) -> bool {
-        if self.len >= SENT {
+        if self.len >= self.capacity() {
             return false;
         }
         self.head = if self.head == 0 {
-            SENT - 1
+            self.capacity() - 1
         } else {
             self.head - 1
         };
         self.text += texts(&entry);
-        self.entries[self.head] = entry;
+        self.entries.as_mut()[self.head] = entry;
         self.len += 1;
         true
     }
@@ -413,9 +425,9 @@ impl<const SENT: usize> SentRing<SENT> {
         if self.len == 0 {
             return None;
         }
-        let entry = self.entries[self.head];
+        let entry = self.entries.as_ref()[self.head];
         self.text -= texts(&entry);
-        self.head = if self.head + 1 < SENT {
+        self.head = if self.head + 1 < self.capacity() {
             self.head + 1
         } else {
             0
@@ -428,16 +440,16 @@ impl<const SENT: usize> SentRing<SENT> {
     /// the first remaining one (`filter` then `map (after ack)`).
     pub fn acknowledge(&mut self, ack: u64) {
         while self.len > 0 {
-            let first = self.entries[self.head];
+            let first = self.entries.as_ref()[self.head];
             self.text -= texts(&first);
             if ack < first.end() {
                 let at = self.head;
                 let rest = first.after(ack);
                 self.text += texts(&rest);
-                self.entries[at] = rest;
+                self.entries.as_mut()[at] = rest;
                 return;
             }
-            self.head = if self.head + 1 < SENT {
+            self.head = if self.head + 1 < self.capacity() {
                 self.head + 1
             } else {
                 0
@@ -451,9 +463,12 @@ impl<const SENT: usize> SentRing<SENT> {
     /// when the newest starts less than 2^32 after the oldest, no two of
     /// them share a start modulo 2^32. Needs an entry.
     fn starts_distinct(&self) -> bool {
-        let first = self.entries[self.head].start;
-        let last = self.entries[self.slot(self.len - 1)].start;
-        (first <= last) && (last - first < crate::control::CYCLE)
+        let first = self.entries.as_ref()[self.head].start;
+        let last = self.entries.as_ref()[self.slot(self.len - 1)].start;
+        if first > last {
+            return false;
+        }
+        last - first < crate::control::CYCLE
     }
 
     /// The place of the first entry, oldest first, that starts at wire
@@ -475,16 +490,16 @@ impl<const SENT: usize> SentRing<SENT> {
 
     /// `find_start` with distinct starts and an entry.
     fn find_distinct(&self, seq: u32) -> Option<usize> {
-        if crate::control::wire(self.entries[self.head].start) == seq {
+        if crate::control::wire(self.entries.as_ref()[self.head].start) == seq {
             return Some(0);
         }
         let last = self.len - 1;
-        if crate::control::wire(self.entries[self.slot(last)].start) == seq {
+        if crate::control::wire(self.entries.as_ref()[self.slot(last)].start) == seq {
             return Some(last);
         }
         let mut j = 1;
         while j < last {
-            let entry = self.entries[self.slot(j)];
+            let entry = self.entries.as_ref()[self.slot(j)];
             if crate::control::wire(entry.start) == seq {
                 return Some(j);
             }
@@ -498,7 +513,7 @@ impl<const SENT: usize> SentRing<SENT> {
     fn scan_start(&self, seq: u32) -> Option<usize> {
         let mut j = 0;
         while j < self.len {
-            if crate::control::wire(self.entries[self.slot(j)].start) == seq {
+            if crate::control::wire(self.entries.as_ref()[self.slot(j)].start) == seq {
                 return Some(j);
             }
             j += 1;
@@ -511,7 +526,7 @@ impl<const SENT: usize> SentRing<SENT> {
     fn scan_probe(&self, seq: u32) -> bool {
         let mut j = 0;
         while j < self.len {
-            let entry = self.entries[self.slot(j)];
+            let entry = self.entries.as_ref()[self.slot(j)];
             if entry.probe & (crate::control::wire(entry.start) == seq) {
                 return true;
             }
@@ -530,15 +545,15 @@ impl<const SENT: usize> SentRing<SENT> {
             return None;
         }
         let last = self.len - 1;
-        if holds(self.entries[self.slot(last)], end) {
+        if holds(self.entries.as_ref()[self.slot(last)], end) {
             return Some(last);
         }
-        if holds(self.entries[self.head], end) {
+        if holds(self.entries.as_ref()[self.head], end) {
             return Some(0);
         }
         let mut j = 1;
         while j < last {
-            if holds(self.entries[self.slot(j)], end) {
+            if holds(self.entries.as_ref()[self.slot(j)], end) {
                 return Some(j);
             }
             j += 1;
@@ -577,7 +592,7 @@ impl<const SENT: usize> SentRing<SENT> {
     pub fn echoed(&self, echo: u32, now: u64, ack: u64) -> bool {
         let mut j = 0;
         while j < self.len {
-            let entry = self.entries[self.slot(j)];
+            let entry = self.entries.as_ref()[self.slot(j)];
             if let Some((value, at)) = entry.ts {
                 if (value == echo) & (at < now) & (entry.start < ack) {
                     return true;
@@ -593,7 +608,7 @@ impl<const SENT: usize> SentRing<SENT> {
     pub fn sampled(&self, ack: u64) -> Option<Sent> {
         let mut j = 0;
         while j < self.len {
-            let entry = self.entries[self.slot(j)];
+            let entry = self.entries.as_ref()[self.slot(j)];
             if (entry.transmissions == 1) & (entry.end() <= ack) {
                 return Some(entry);
             }
@@ -603,9 +618,10 @@ impl<const SENT: usize> SentRing<SENT> {
     }
 }
 
-impl<const SENT: usize> Default for SentRing<SENT> {
-    fn default() -> Self {
-        Self::new()
+impl<S> SentRing<S> {
+    /// The places, for the caller to have back.
+    pub fn into_entries(self) -> S {
+        self.entries
     }
 }
 
@@ -641,6 +657,11 @@ pub struct Scoreboard<V> {
 impl<V: AsRef<[u64]> + AsMut<[u64]>> Scoreboard<V> {
     /// A scoreboard over `words`, none in use, cleared once here:
     /// afterwards every word is clear whenever nothing is covered.
+    /// The words, for the caller to have back.
+    pub fn into_words(self) -> V {
+        self.words
+    }
+
     pub fn new(words: V) -> Self {
         let mut words = words;
         let all = words.as_mut();

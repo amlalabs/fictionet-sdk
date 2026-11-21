@@ -32,13 +32,13 @@ impl<T> Source<T> for Feed<T> {
 }
 
 fn engine(iss: u32) -> Engine {
-    Engine::new(
-        plain(),
-        World { iss },
-        vec![0; HELD_WORDS],
-        vec![0; BOARD_WORDS],
-    )
-    .expect("valid configuration")
+    let config = fictionet_engine_tcp::Config {
+        iss_offset: iss,
+        ..plain()
+    };
+    Engine::new(config, parts())
+        .ok()
+        .expect("valid configuration")
 }
 
 fn side(local: u32, remote: u32, local_port: u16, remote_port: u16, iss: u32) -> Side {

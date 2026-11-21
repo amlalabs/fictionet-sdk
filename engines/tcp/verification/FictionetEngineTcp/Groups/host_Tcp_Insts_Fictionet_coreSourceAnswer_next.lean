@@ -7,7 +7,7 @@ public import FictionetCore.Groups.Source_front_default
 public import FictionetCore.Groups.Source_octets_default
 public import FictionetCore.Groups.Source_ready_default
 public import FictionetCore.Groups.Source_skip_default
-public import FictionetEngineTcp.Groups.host_upper_Status
+public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.host_upper_Answer
 public import FictionetEngineTcp.Groups.host_rows_Line
 @[expose] public section
@@ -26,41 +26,53 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::host::{impl fictionet_core::Source<fictionet_engine_tcp::host::upper::Answer> for fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, F, Clause1_Settings>}::next]:
+/-- [fictionet_engine_tcp::host::{impl fictionet_core::Source<fictionet_engine_tcp::host::upper::Answer> for fictionet_engine_tcp::host::Tcp<P, M, Clause0_Handle, Clause0_Rows, Clause0_Buckets, Clause0_Spare, Clause0_Clause0_Packet, Clause0_Clause0_Packets, Clause0_Clause0_Buffer, Clause0_Clause0_Bitmap, Clause0_Clause0_Sent, Clause0_Clause0_Ip, Clause0_Clause0_User, Clause0_Clause0_Deferred>}::next]:
     Source: 'engines/tcp/src/host/mod.rs'
     Visibility: public -/
 def host.Tcp.Insts.Fictionet_coreSourceAnswer.next
-  {P : Type _} {R : Type _} {X : Type _} {H : Type _} {C : Type _} {B : Type _}
-  {F : Type _} {Clause1_Settings : Type _} (coremarkerCopyInst :
-  core.marker.Copy H) (ConnectionInst : host.Connection C B F Clause1_Settings)
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B)
-  (self : host.Tcp P R X H C B F Clause1_Settings) :
-  Result ((Option host.upper.Answer) × (host.Tcp P R X H C B F
-    Clause1_Settings))
+  {P : Type _} {M : Type _} {Clause0_Handle : Type _} {Clause0_Rows : Type _}
+  {Clause0_Buckets : Type _} {Clause0_Spare : Type _} {Clause0_Clause0_Packet :
+  Type _} {Clause0_Clause0_Packets : Type _} {Clause0_Clause0_Buffer : Type _}
+  {Clause0_Clause0_Bitmap : Type _} {Clause0_Clause0_Sent : Type _}
+  {Clause0_Clause0_Ip : Type _} {Clause0_Clause0_User : Type _}
+  {Clause0_Clause0_Deferred : Type _} (MemoryInst : host.Memory M
+  Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
+  Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
+  Clause0_Clause0_Bitmap Clause0_Clause0_Sent Clause0_Clause0_Ip
+  Clause0_Clause0_User Clause0_Clause0_Deferred)
+  (self : host.Tcp P M Clause0_Handle Clause0_Rows Clause0_Buckets
+  Clause0_Spare Clause0_Clause0_Packet Clause0_Clause0_Packets
+  Clause0_Clause0_Buffer Clause0_Clause0_Bitmap Clause0_Clause0_Sent
+  Clause0_Clause0_Ip Clause0_Clause0_User Clause0_Clause0_Deferred) :
+  Result ((Option host.upper.Answer) × (host.Tcp P M Clause0_Handle
+    Clause0_Rows Clause0_Buckets Clause0_Spare Clause0_Clause0_Packet
+    Clause0_Clause0_Packets Clause0_Clause0_Buffer Clause0_Clause0_Bitmap
+    Clause0_Clause0_Sent Clause0_Clause0_Ip Clause0_Clause0_User
+    Clause0_Clause0_Deferred))
   := do
   let (o, o1) := core.option.Option.take self.reply
   ok (o, { self with reply := o1 })
 
-/-- Trait implementation: [fictionet_engine_tcp::host::{impl fictionet_core::Source<fictionet_engine_tcp::host::upper::Answer> for fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, F, Clause1_Settings>}]
+/-- Trait implementation: [fictionet_engine_tcp::host::{impl fictionet_core::Source<fictionet_engine_tcp::host::upper::Answer> for fictionet_engine_tcp::host::Tcp<P, M, Clause0_Handle, Clause0_Rows, Clause0_Buckets, Clause0_Spare, Clause0_Clause0_Packet, Clause0_Clause0_Packets, Clause0_Clause0_Buffer, Clause0_Clause0_Bitmap, Clause0_Clause0_Sent, Clause0_Clause0_Ip, Clause0_Clause0_User, Clause0_Clause0_Deferred>}]
     Source: 'engines/tcp/src/host/mod.rs' -/
 @[reducible]
-def host.Tcp.Insts.Fictionet_coreSourceAnswer (P : Type _) (R : Type _) (X :
-  Type _) {H : Type _} {C : Type _} {B : Type _} {F : Type _} {Clause1_Settings
-  : Type _} (coremarkerCopyInst : core.marker.Copy H) (ConnectionInst :
-  host.Connection C B F Clause1_Settings) (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
-  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
-  B) : fictionet_core.Source (host.Tcp P R X H C B F Clause1_Settings)
-  host.upper.Answer := {
-  next := host.Tcp.Insts.Fictionet_coreSourceAnswer.next coremarkerCopyInst
-    ConnectionInst coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-    corecloneCloneInst
+def host.Tcp.Insts.Fictionet_coreSourceAnswer (P : Type _) {M : Type _}
+  {Clause0_Handle : Type _} {Clause0_Rows : Type _} {Clause0_Buckets : Type _}
+  {Clause0_Spare : Type _} {Clause0_Clause0_Packet : Type _}
+  {Clause0_Clause0_Packets : Type _} {Clause0_Clause0_Buffer : Type _}
+  {Clause0_Clause0_Bitmap : Type _} {Clause0_Clause0_Sent : Type _}
+  {Clause0_Clause0_Ip : Type _} {Clause0_Clause0_User : Type _}
+  {Clause0_Clause0_Deferred : Type _} (MemoryInst : host.Memory M
+  Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
+  Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
+  Clause0_Clause0_Bitmap Clause0_Clause0_Sent Clause0_Clause0_Ip
+  Clause0_Clause0_User Clause0_Clause0_Deferred) : fictionet_core.Source
+  (host.Tcp P M Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
+  Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
+  Clause0_Clause0_Bitmap Clause0_Clause0_Sent Clause0_Clause0_Ip
+  Clause0_Clause0_User Clause0_Clause0_Deferred) host.upper.Answer := {
+  next := host.Tcp.Insts.Fictionet_coreSourceAnswer.next MemoryInst
   ready := fictionet_core.Source.ready.default host.upper.Answer
   skip := fictionet_core.Source.skip.default host.upper.Answer
   front := fictionet_core.Source.front.default host.upper.Answer

@@ -6,15 +6,15 @@ public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.control_wire
 public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.types_Report
-public import FictionetEngineTcp.Groups.types_Services
-public import FictionetEngineTcp.Groups.receive_Window
+public import FictionetEngineTcp.Groups.rules_Raw
+public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.rules_TcpConnection_tell
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
 public import FictionetEngineTcp.Groups.rules_TcpConnection_flush
-public import FictionetEngineTcp.Groups.rules_TcpConnection_draw_iss
-public import FictionetEngineTcp.Groups.rules_syn_sequence
 public import FictionetEngineTcp.Groups.types_Payload_normalize_bounds
 public import FictionetEngineTcp.Groups.rules_TcpConnection_update_path
+public import FictionetEngineTcp.Groups.rules_TcpConnection_draw_iss
+public import FictionetEngineTcp.Groups.rules_syn_state
 public import FictionetEngineTcp.Groups.rules_sack_within
 public import FictionetEngineTcp.Groups.types_MAX_MTUS
 public import FictionetEngineTcp.Groups.rules_TcpConnection_path_of
@@ -37,24 +37,21 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::receive_icmp]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::receive_icmp]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.receive_icmp
-  {B : Type _} {S : Type _} {R : Type _} {V : Type _} {SENT : Std.Usize} {IPQ :
-  Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (typesServicesInst : types.Services
-  S B) (coreconvertAsRefRSliceU8Inst : core.convert.AsRef R (Slice Std.U8))
-  (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
-  (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
-  (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
-  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) (e : types.IcmpError) :
-  Result (TcpConnection B S R V SENT IPQ USERQ DEFER)
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
+  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
+  Clause0_Deferred)
+  (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
+  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
+  (e : types.IcmpError) :
+  Result (TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
+    Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
   := do
   let soft ←
     if e.ipv6
@@ -80,11 +77,7 @@ def rules.TcpConnection.receive_icmp
     then
       if self.tcb.report_errors
       then
-        rules.TcpConnection.report coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-          coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-          coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
-          (types.Report.Icmp e)
+        rules.TcpConnection.report memoryMemoryInst self (types.Report.Icmp e)
       else ok self
     else
       if soft || ((e.ipv6 && (e.kind = 1#u8)) && ((e.code = 1#u8) || (
@@ -92,172 +85,111 @@ def rules.TcpConnection.receive_icmp
       then
         if self.tcb.report_errors
         then
-          rules.TcpConnection.report coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-            coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-            coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
-            (types.Report.Icmp e)
+          rules.TcpConnection.report memoryMemoryInst self (types.Report.Icmp
+            e)
         else ok self
       else
         if ((¬ e.ipv6) && (e.kind = 3#u8)) && ((e.code = 2#u8) || (e.code =
           3#u8))
         then
           let self1 ←
-            rules.TcpConnection.flush coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-              coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-              coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
-              types.State.Closed
+            rules.TcpConnection.flush memoryMemoryInst self types.State.Closed
           let self2 ←
             if self.tcb.report_errors
             then
-              rules.TcpConnection.report coreconvertAsRefBSliceU8Inst
-                coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                typesServicesInst coreconvertAsRefRSliceU8Inst
-                coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
-                coreconvertAsMutVSliceU64Inst self1 (types.Report.Icmp e)
+              rules.TcpConnection.report memoryMemoryInst self1
+                (types.Report.Icmp e)
             else ok self1
-          rules.TcpConnection.report coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-            coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-            coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self2
+          rules.TcpConnection.report memoryMemoryInst self2
             types.Report.Aborted
         else ok self
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::below_core]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::below_core]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.below_core
-  {B : Type _} {S : Type _} {R : Type _} {V : Type _} {SENT : Std.Usize} {IPQ :
-  Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (typesServicesInst : types.Services
-  S B) (coreconvertAsRefRSliceU8Inst : core.convert.AsRef R (Slice Std.U8))
-  (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
-  (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
-  (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
-  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) (below : types.FromIp B)
-  :
-  Result (Bool × (TcpConnection B S R V SENT IPQ USERQ DEFER))
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
+  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
+  Clause0_Deferred)
+  (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
+  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
+  (below : types.FromIp Clause0_Packet) :
+  Result (Bool × (TcpConnection M Clause0_Packet Clause0_Packets
+    Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
+    Clause0_Deferred))
   := do
   match below with
   | types.FromIp.Segment arrival more =>
     let p ←
-      types.Payload.normalize_bounds coreconvertAsRefBSliceU8Inst
+      types.Payload.normalize_bounds
+        memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
         arrival.segment.payload
     let self1 ←
-      rules.TcpConnection.addressed coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
-        more.local_address
-    rules.TcpConnection.segment coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self1
-      { arrival with segment := { arrival.segment with payload := p } }
-  | types.FromIp.IllegalOptions => ok (false, self)
-  | types.FromIp.Icmp e =>
-    let self1 ←
-      rules.TcpConnection.receive_icmp coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self e
-    ok (false, self1)
-  | types.FromIp.PathMtuReduced limit =>
-    let mtu ←
-      rules.TcpConnection.path_of coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self limit
+      rules.TcpConnection.addressed memoryMemoryInst self more.local_address
+    let (refresh, self2, arrival1) ←
+      rules.TcpConnection.segment memoryMemoryInst self1
+        { arrival with segment := { arrival.segment with payload := p } }
     let b ←
-      rules.TcpConnection.mtu_valid coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self mtu
+      match self2.holding with
+      | Hold.Nothing => ok false
+      | Hold.Syn => ok true
     if b
     then
-      let self1 ←
-        rules.TcpConnection.update_path coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-          coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-          coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self mtu
+      ok (refresh,
+        {
+          self2
+            with
+            retained_syn := (some arrival1.segment), holding := Hold.Nothing
+        })
+    else ok (refresh, self2)
+  | types.FromIp.IllegalOptions => ok (false, self)
+  | types.FromIp.Icmp e =>
+    let self1 ← rules.TcpConnection.receive_icmp memoryMemoryInst self e
+    ok (false, self1)
+  | types.FromIp.PathMtuReduced limit =>
+    let mtu ← rules.TcpConnection.path_of memoryMemoryInst self limit
+    let b ← rules.TcpConnection.mtu_valid memoryMemoryInst self mtu
+    if b
+    then
+      let self1 ← rules.TcpConnection.update_path memoryMemoryInst self mtu
       ok (false, self1)
     else ok (false, self)
   | types.FromIp.PathMtuConfirmed limit =>
-    let mtu ←
-      rules.TcpConnection.path_of coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self limit
-    let b ←
-      rules.TcpConnection.mtu_valid coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self mtu
+    let mtu ← rules.TcpConnection.path_of memoryMemoryInst self limit
+    let b ← rules.TcpConnection.mtu_valid memoryMemoryInst self mtu
     if b
     then
-      let self1 ←
-        rules.TcpConnection.update_path coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-          coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-          coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self mtu
+      let self1 ← rules.TcpConnection.update_path memoryMemoryInst self mtu
       ok (false, self1)
     else ok (false, self)
   | types.FromIp.PathProbeRequested seq limit =>
     let i ← control.wire self.tcb.snd_next
     if seq = i
     then
-      let mtu ←
-        rules.TcpConnection.path_of coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-          coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-          coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
-          limit
-      let self1 ←
-        rules.TcpConnection.probe_path coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-          coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-          coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self mtu
+      let mtu ← rules.TcpConnection.path_of memoryMemoryInst self limit
+      let self1 ← rules.TcpConnection.probe_path memoryMemoryInst self mtu
       ok (false, self1)
     else ok (false, self)
   | types.FromIp.InterfaceMtus mtus len =>
     let i ← lift (UScalar.cast .Usize len)
     let self1 ←
-      rules.TcpConnection.interface_mtus coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self mtus i
+      rules.TcpConnection.interface_mtus memoryMemoryInst self mtus i
     ok (false, self1)
   | types.FromIp.SourceSelected address =>
-    let self1 ←
-      rules.TcpConnection.addressed coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
-        address
+    let self1 ← rules.TcpConnection.addressed memoryMemoryInst self address
     if self1.tcb.source_wait
     then
       let (iss, self2) ←
-        rules.TcpConnection.draw_iss coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-          coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-          coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
+        rules.TcpConnection.draw_iss memoryMemoryInst
           { self1 with tcb := { self1.tcb with source_wait := false } }
       let self3 ←
-        rules.TcpConnection.start_syn coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-          coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-          coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self2 iss
-          false
+        rules.TcpConnection.start_syn memoryMemoryInst self2 iss false
       ok (false, self3)
     else ok (false, self1)
   | types.FromIp.MemoryLost =>
-    let self1 ←
-      rules.TcpConnection.memory_lost coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
+    let self1 ← rules.TcpConnection.memory_lost memoryMemoryInst self
     ok (false, self1)
 
 end fictionet_engine_tcp

@@ -42,6 +42,12 @@ pub struct Window<R, V> {
 impl<R: AsRef<[u8]> + AsMut<[u8]>, V: AsRef<[u64]> + AsMut<[u64]>> Window<R, V> {
     /// A window with no buffer, over the bitmap `held`, cleared once here:
     /// afterwards every word is clear whenever nothing is held.
+    /// The held bitmap, for the caller to have back. The receive buffer,
+    /// if one is attached, is dropped.
+    pub fn into_held(self) -> V {
+        self.held
+    }
+
     pub fn new(held: V) -> Self {
         let mut held = held;
         let words = held.as_mut();

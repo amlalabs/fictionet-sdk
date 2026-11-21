@@ -7,13 +7,10 @@ public import FictionetCore.Groups.endpoints_Suitable
 public import FictionetCore.Groups.endpoints_first_word
 public import FictionetCore.Groups.entropy_ChaCha20_Insts_Fictionet_coreEntropyGenerator_block_loop0_body
 public import FictionetCore.Groups.net_header_Address
-public import FictionetCore.Groups.pool_Pool
 public import FictionetEngineTcp.Groups.host_rows_Socket
-public import FictionetEngineTcp.Groups.host_index_Bucket
 public import FictionetEngineTcp.Groups.host_rows_Key
 public import FictionetEngineTcp.Groups.host_rows_Links
-public import FictionetEngineTcp.Groups.types_Dscp
-public import FictionetEngineTcp.Groups.host_upper_Status
+public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.host_OpenError
 public import FictionetEngineTcp.Groups.host_rows_Line
 public import FictionetEngineTcp.Groups.host_Outbound
@@ -22,7 +19,9 @@ public import FictionetEngineTcp.Groups.host_Tcp_ephemeral_ports
 public import FictionetEngineTcp.Groups.host_Tcp_path
 public import FictionetEngineTcp.Groups.host_Tcp_iss_offset
 public import FictionetEngineTcp.Groups.host_rows_Row_new
-public import FictionetEngineTcp.Groups.host_One
+public import FictionetEngineTcp.Groups.empty_places_loop
+public import FictionetEngineTcp.Groups.types_UserCall
+public import FictionetEngineTcp.Groups.TcpConnection_room_above
 public import FictionetEngineTcp.Groups.host_Tcp_listener_for_loop
 public import FictionetEngineTcp.Groups.host_Tcp_quiet
 public import FictionetEngineTcp.Groups.host_Tcp_time_out
@@ -43,112 +42,119 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, F, Clause3_Settings>}::listened]:
+/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, M, Clause1_Handle, Clause1_Rows, Clause1_Buckets, Clause1_Spare, Clause1_Clause0_Packet, Clause1_Clause0_Packets, Clause1_Clause0_Buffer, Clause1_Clause0_Bitmap, Clause1_Clause0_Sent, Clause1_Clause0_Ip, Clause1_Clause0_User, Clause1_Clause0_Deferred>}::listened]:
     Source: 'engines/tcp/src/host/mod.rs' -/
 def host.Tcp.listened
-  {P : Type _} {R : Type _} {X : Type _} {H : Type _} {C : Type _} {B : Type _}
-  {F : Type _} {Clause3_Settings : Type _} (fictionet_coreendpointsIpInst :
-  fictionet_core.endpoints.Ip P) (fictionet_corepoolPoolRRowHInst :
-  fictionet_core.pool.Pool R (host.rows.Row C H) H) (coremarkerCopyInst :
-  core.marker.Copy H) (ConnectionInst : host.Connection C B F Clause3_Settings)
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (coreconvertAsRefXSliceBucketInst :
-  core.convert.AsRef X (Slice (host.index.Bucket H)))
-  (coreconvertAsMutXSliceBucketInst : core.convert.AsMut X (Slice
-  (host.index.Bucket H))) (self : host.Tcp P R X H C B F Clause3_Settings)
+  {P : Type _} {M : Type _} {Clause1_Handle : Type _} {Clause1_Rows : Type _}
+  {Clause1_Buckets : Type _} {Clause1_Spare : Type _} {Clause1_Clause0_Packet :
+  Type _} {Clause1_Clause0_Packets : Type _} {Clause1_Clause0_Buffer : Type _}
+  {Clause1_Clause0_Bitmap : Type _} {Clause1_Clause0_Sent : Type _}
+  {Clause1_Clause0_Ip : Type _} {Clause1_Clause0_User : Type _}
+  {Clause1_Clause0_Deferred : Type _} (fictionet_coreendpointsIpInst :
+  fictionet_core.endpoints.Ip P) (MemoryInst : host.Memory M Clause1_Handle
+  Clause1_Rows Clause1_Buckets Clause1_Spare Clause1_Clause0_Packet
+  Clause1_Clause0_Packets Clause1_Clause0_Buffer Clause1_Clause0_Bitmap
+  Clause1_Clause0_Sent Clause1_Clause0_Ip Clause1_Clause0_User
+  Clause1_Clause0_Deferred)
+  (self : host.Tcp P M Clause1_Handle Clause1_Rows Clause1_Buckets
+  Clause1_Spare Clause1_Clause0_Packet Clause1_Clause0_Packets
+  Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent
+  Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred)
   («local» : host.rows.Socket) (remote : host.rows.Socket) :
   Result Bool
   := do
   let o ←
-    host.Tcp.listener_for fictionet_coreendpointsIpInst
-      fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
-      coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      corecloneCloneInst coreconvertAsRefXSliceBucketInst
-      coreconvertAsMutXSliceBucketInst self { «local», remote }
+    host.Tcp.listener_for fictionet_coreendpointsIpInst MemoryInst self
+      { «local», remote }
   ok (core.option.Option.is_some o)
 
-/-- [fictionet_engine_tcp::host::{impl fictionet_core::endpoints::Suitable<fictionet_engine_tcp::host::Outbound> for fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, F, Clause3_Settings>}::suitable]:
+/-- [fictionet_engine_tcp::host::{impl fictionet_core::endpoints::Suitable<fictionet_engine_tcp::host::Outbound> for fictionet_engine_tcp::host::Tcp<P, M, Clause1_Handle, Clause1_Rows, Clause1_Buckets, Clause1_Spare, Clause1_Clause0_Packet, Clause1_Clause0_Packets, Clause1_Clause0_Buffer, Clause1_Clause0_Bitmap, Clause1_Clause0_Sent, Clause1_Clause0_Ip, Clause1_Clause0_User, Clause1_Clause0_Deferred>}::suitable]:
     Source: 'engines/tcp/src/host/mod.rs'
     Visibility: public -/
 def host.Tcp.Insts.Fictionet_coreEndpointsSuitableOutbound.suitable
-  {P : Type _} {R : Type _} {X : Type _} {H : Type _} {C : Type _} {B : Type _}
-  {F : Type _} {Clause3_Settings : Type _} (fictionet_coreendpointsIpInst :
-  fictionet_core.endpoints.Ip P) (fictionet_corepoolPoolRRowHInst :
-  fictionet_core.pool.Pool R (host.rows.Row C H) H) (coremarkerCopyInst :
-  core.marker.Copy H) (ConnectionInst : host.Connection C B F Clause3_Settings)
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (coreconvertAsRefXSliceBucketInst :
-  core.convert.AsRef X (Slice (host.index.Bucket H)))
-  (coreconvertAsMutXSliceBucketInst : core.convert.AsMut X (Slice
-  (host.index.Bucket H))) (self : host.Tcp P R X H C B F Clause3_Settings)
+  {P : Type _} {M : Type _} {Clause1_Handle : Type _} {Clause1_Rows : Type _}
+  {Clause1_Buckets : Type _} {Clause1_Spare : Type _} {Clause1_Clause0_Packet :
+  Type _} {Clause1_Clause0_Packets : Type _} {Clause1_Clause0_Buffer : Type _}
+  {Clause1_Clause0_Bitmap : Type _} {Clause1_Clause0_Sent : Type _}
+  {Clause1_Clause0_Ip : Type _} {Clause1_Clause0_User : Type _}
+  {Clause1_Clause0_Deferred : Type _} (fictionet_coreendpointsIpInst :
+  fictionet_core.endpoints.Ip P) (MemoryInst : host.Memory M Clause1_Handle
+  Clause1_Rows Clause1_Buckets Clause1_Spare Clause1_Clause0_Packet
+  Clause1_Clause0_Packets Clause1_Clause0_Buffer Clause1_Clause0_Bitmap
+  Clause1_Clause0_Sent Clause1_Clause0_Ip Clause1_Clause0_User
+  Clause1_Clause0_Deferred)
+  (self : host.Tcp P M Clause1_Handle Clause1_Rows Clause1_Buckets
+  Clause1_Spare Clause1_Clause0_Packet Clause1_Clause0_Packets
+  Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent
+  Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred)
   (key : host.Outbound) (port : Std.U16) :
   Result Bool
   := do
   let o ←
-    host.index.Index.find_pair coremarkerCopyInst
-      coreconvertAsRefXSliceBucketInst coreconvertAsMutXSliceBucketInst
-      fictionet_corepoolPoolRRowHInst self.index self.rows
+    host.index.Index.find_pair MemoryInst.coremarkerCopyInst
+      MemoryInst.coreconvertAsRefSelf_BucketsSliceBucketInst
+      MemoryInst.coreconvertAsMutSelf_BucketsSliceBucketInst
+      MemoryInst.fictionet_corepoolPoolSelf_RowsRowTcpConnectionSelf_HandleSelf_HandleInst
+      self.index self.rows
       { «local» := { address := key.local, port }, remote := key.remote }
   let b := core.option.Option.is_some o
   if b
   then ok false
   else
     let b1 ←
-      host.Tcp.listened fictionet_coreendpointsIpInst
-        fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
-        coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-        corecloneCloneInst coreconvertAsRefXSliceBucketInst
-        coreconvertAsMutXSliceBucketInst self { address := key.local, port }
-        key.remote
+      host.Tcp.listened fictionet_coreendpointsIpInst MemoryInst self
+        { address := key.local, port } key.remote
     ok (¬ b1)
 
-/-- Trait implementation: [fictionet_engine_tcp::host::{impl fictionet_core::endpoints::Suitable<fictionet_engine_tcp::host::Outbound> for fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, F, Clause3_Settings>}]
+/-- Trait implementation: [fictionet_engine_tcp::host::{impl fictionet_core::endpoints::Suitable<fictionet_engine_tcp::host::Outbound> for fictionet_engine_tcp::host::Tcp<P, M, Clause1_Handle, Clause1_Rows, Clause1_Buckets, Clause1_Spare, Clause1_Clause0_Packet, Clause1_Clause0_Packets, Clause1_Clause0_Buffer, Clause1_Clause0_Bitmap, Clause1_Clause0_Sent, Clause1_Clause0_Ip, Clause1_Clause0_User, Clause1_Clause0_Deferred>}]
     Source: 'engines/tcp/src/host/mod.rs' -/
 @[reducible]
-def host.Tcp.Insts.Fictionet_coreEndpointsSuitableOutbound {P : Type _} {R :
-  Type _} {X : Type _} {H : Type _} {C : Type _} {B : Type _} {F : Type _}
-  {Clause3_Settings : Type _} (fictionet_coreendpointsIpInst :
-  fictionet_core.endpoints.Ip P) (fictionet_corepoolPoolRRowHInst :
-  fictionet_core.pool.Pool R (host.rows.Row C H) H) (coremarkerCopyInst :
-  core.marker.Copy H) (ConnectionInst : host.Connection C B F Clause3_Settings)
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (coreconvertAsRefXSliceBucketInst :
-  core.convert.AsRef X (Slice (host.index.Bucket H)))
-  (coreconvertAsMutXSliceBucketInst : core.convert.AsMut X (Slice
-  (host.index.Bucket H))) : fictionet_core.endpoints.Suitable (host.Tcp P R X H
-  C B F Clause3_Settings) host.Outbound := {
+def host.Tcp.Insts.Fictionet_coreEndpointsSuitableOutbound {P : Type _} {M :
+  Type _} {Clause1_Handle : Type _} {Clause1_Rows : Type _} {Clause1_Buckets :
+  Type _} {Clause1_Spare : Type _} {Clause1_Clause0_Packet : Type _}
+  {Clause1_Clause0_Packets : Type _} {Clause1_Clause0_Buffer : Type _}
+  {Clause1_Clause0_Bitmap : Type _} {Clause1_Clause0_Sent : Type _}
+  {Clause1_Clause0_Ip : Type _} {Clause1_Clause0_User : Type _}
+  {Clause1_Clause0_Deferred : Type _} (fictionet_coreendpointsIpInst :
+  fictionet_core.endpoints.Ip P) (MemoryInst : host.Memory M Clause1_Handle
+  Clause1_Rows Clause1_Buckets Clause1_Spare Clause1_Clause0_Packet
+  Clause1_Clause0_Packets Clause1_Clause0_Buffer Clause1_Clause0_Bitmap
+  Clause1_Clause0_Sent Clause1_Clause0_Ip Clause1_Clause0_User
+  Clause1_Clause0_Deferred) : fictionet_core.endpoints.Suitable (host.Tcp P M
+  Clause1_Handle Clause1_Rows Clause1_Buckets Clause1_Spare
+  Clause1_Clause0_Packet Clause1_Clause0_Packets Clause1_Clause0_Buffer
+  Clause1_Clause0_Bitmap Clause1_Clause0_Sent Clause1_Clause0_Ip
+  Clause1_Clause0_User Clause1_Clause0_Deferred) host.Outbound := {
   suitable := host.Tcp.Insts.Fictionet_coreEndpointsSuitableOutbound.suitable
-    fictionet_coreendpointsIpInst fictionet_corepoolPoolRRowHInst
-    coremarkerCopyInst ConnectionInst coreconvertAsRefBSliceU8Inst
-    coreconvertAsMutBSliceU8Inst corecloneCloneInst
-    coreconvertAsRefXSliceBucketInst coreconvertAsMutXSliceBucketInst
+    fictionet_coreendpointsIpInst MemoryInst
 }
 
-/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, F, Clause3_Settings>}::local_for]:
+/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, M, Clause1_Handle, Clause1_Rows, Clause1_Buckets, Clause1_Spare, Clause1_Clause0_Packet, Clause1_Clause0_Packets, Clause1_Clause0_Buffer, Clause1_Clause0_Bitmap, Clause1_Clause0_Sent, Clause1_Clause0_Ip, Clause1_Clause0_User, Clause1_Clause0_Deferred>}::local_for]:
     Source: 'engines/tcp/src/host/mod.rs' -/
 def host.Tcp.local_for
-  {P : Type _} {R : Type _} {X : Type _} {H : Type _} {C : Type _} {B : Type _}
-  {F : Type _} {Clause3_Settings : Type _} (fictionet_coreendpointsIpInst :
-  fictionet_core.endpoints.Ip P) (fictionet_corepoolPoolRRowHInst :
-  fictionet_core.pool.Pool R (host.rows.Row C H) H) (coremarkerCopyInst :
-  core.marker.Copy H) (ConnectionInst : host.Connection C B F Clause3_Settings)
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (coreconvertAsRefXSliceBucketInst :
-  core.convert.AsRef X (Slice (host.index.Bucket H)))
-  (coreconvertAsMutXSliceBucketInst : core.convert.AsMut X (Slice
-  (host.index.Bucket H))) (self : host.Tcp P R X H C B F Clause3_Settings)
+  {P : Type _} {M : Type _} {Clause1_Handle : Type _} {Clause1_Rows : Type _}
+  {Clause1_Buckets : Type _} {Clause1_Spare : Type _} {Clause1_Clause0_Packet :
+  Type _} {Clause1_Clause0_Packets : Type _} {Clause1_Clause0_Buffer : Type _}
+  {Clause1_Clause0_Bitmap : Type _} {Clause1_Clause0_Sent : Type _}
+  {Clause1_Clause0_Ip : Type _} {Clause1_Clause0_User : Type _}
+  {Clause1_Clause0_Deferred : Type _} (fictionet_coreendpointsIpInst :
+  fictionet_core.endpoints.Ip P) (MemoryInst : host.Memory M Clause1_Handle
+  Clause1_Rows Clause1_Buckets Clause1_Spare Clause1_Clause0_Packet
+  Clause1_Clause0_Packets Clause1_Clause0_Buffer Clause1_Clause0_Bitmap
+  Clause1_Clause0_Sent Clause1_Clause0_Ip Clause1_Clause0_User
+  Clause1_Clause0_Deferred)
+  (self : host.Tcp P M Clause1_Handle Clause1_Rows Clause1_Buckets
+  Clause1_Spare Clause1_Clause0_Packet Clause1_Clause0_Packets
+  Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent
+  Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred)
   (address : Option fictionet_core.net.header.Address) (port : Std.U16)
   (remote : host.rows.Socket) :
-  Result ((core.result.Result host.rows.Socket host.OpenError) × (host.Tcp P R
-    X H C B F Clause3_Settings))
+  Result ((core.result.Result host.rows.Socket host.OpenError) × (host.Tcp P M
+    Clause1_Handle Clause1_Rows Clause1_Buckets Clause1_Spare
+    Clause1_Clause0_Packet Clause1_Clause0_Packets Clause1_Clause0_Buffer
+    Clause1_Clause0_Bitmap Clause1_Clause0_Sent Clause1_Clause0_Ip
+    Clause1_Clause0_User Clause1_Clause0_Deferred))
   := do
   let b ← fictionet_core.endpoints.Address.is_group remote.address
   let b1 ←
@@ -175,11 +181,7 @@ def host.Tcp.local_for
             then
               let b5 ←
                 host.Tcp.Insts.Fictionet_coreEndpointsSuitableOutbound.suitable
-                  fictionet_coreendpointsIpInst fictionet_corepoolPoolRRowHInst
-                  coremarkerCopyInst ConnectionInst
-                  coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-                  corecloneCloneInst coreconvertAsRefXSliceBucketInst
-                  coreconvertAsMutXSliceBucketInst self
+                  fictionet_coreendpointsIpInst MemoryInst self
                   { «local» := a, remote } port
               if b5
               then ok (core.result.Result.Ok { address := a, port }, self)
@@ -191,19 +193,11 @@ def host.Tcp.local_for
                   () self.port_key a remote.address remote.port
               let range ←
                 host.Tcp.ephemeral_ports fictionet_coreendpointsIpInst
-                  fictionet_corepoolPoolRRowHInst coremarkerCopyInst
-                  ConnectionInst coreconvertAsRefBSliceU8Inst
-                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                  coreconvertAsRefXSliceBucketInst
-                  coreconvertAsMutXSliceBucketInst self
+                  MemoryInst self
               let (found, next) ←
                 fictionet_core.endpoints.select_port
                   (host.Tcp.Insts.Fictionet_coreEndpointsSuitableOutbound
-                  fictionet_coreendpointsIpInst fictionet_corepoolPoolRRowHInst
-                  coremarkerCopyInst ConnectionInst
-                  coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-                  corecloneCloneInst coreconvertAsRefXSliceBucketInst
-                  coreconvertAsMutXSliceBucketInst) range offset
+                  fictionet_coreendpointsIpInst MemoryInst) range offset
                   self.next_ephemeral self { «local» := a, remote }
               match found with
               | none =>
@@ -226,11 +220,7 @@ def host.Tcp.local_for
           then
             let b5 ←
               host.Tcp.Insts.Fictionet_coreEndpointsSuitableOutbound.suitable
-                fictionet_coreendpointsIpInst fictionet_corepoolPoolRRowHInst
-                coremarkerCopyInst ConnectionInst coreconvertAsRefBSliceU8Inst
-                coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                coreconvertAsRefXSliceBucketInst
-                coreconvertAsMutXSliceBucketInst self
+                fictionet_coreendpointsIpInst MemoryInst self
                 { «local» := a, remote } port
             if b5
             then ok (core.result.Result.Ok { address := a, port }, self)
@@ -241,20 +231,12 @@ def host.Tcp.local_for
                 fictionet_core.entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator
                 () self.port_key a remote.address remote.port
             let range ←
-              host.Tcp.ephemeral_ports fictionet_coreendpointsIpInst
-                fictionet_corepoolPoolRRowHInst coremarkerCopyInst
-                ConnectionInst coreconvertAsRefBSliceU8Inst
-                coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                coreconvertAsRefXSliceBucketInst
-                coreconvertAsMutXSliceBucketInst self
+              host.Tcp.ephemeral_ports fictionet_coreendpointsIpInst MemoryInst
+                self
             let (found, next) ←
               fictionet_core.endpoints.select_port
                 (host.Tcp.Insts.Fictionet_coreEndpointsSuitableOutbound
-                fictionet_coreendpointsIpInst fictionet_corepoolPoolRRowHInst
-                coremarkerCopyInst ConnectionInst coreconvertAsRefBSliceU8Inst
-                coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                coreconvertAsRefXSliceBucketInst
-                coreconvertAsMutXSliceBucketInst) range offset
+                fictionet_coreendpointsIpInst MemoryInst) range offset
                 self.next_ephemeral self { «local» := a, remote }
             match found with
             | none =>
@@ -265,160 +247,134 @@ def host.Tcp.local_for
                 { self with next_ephemeral := next })
         else ok (core.result.Result.Err host.OpenError.AddressNotLocal, self)
 
-/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, F, Clause3_Settings>}::make_active]:
+/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, M, Clause1_Handle, Clause1_Rows, Clause1_Buckets, Clause1_Spare, Clause1_Clause0_Packet, Clause1_Clause0_Packets, Clause1_Clause0_Buffer, Clause1_Clause0_Bitmap, Clause1_Clause0_Sent, Clause1_Clause0_Ip, Clause1_Clause0_User, Clause1_Clause0_Deferred>}::make_active]:
     Source: 'engines/tcp/src/host/mod.rs' -/
 def host.Tcp.make_active
-  {P : Type _} {R : Type _} {X : Type _} {H : Type _} {C : Type _} {B : Type _}
-  {F : Type _} {Clause3_Settings : Type _} (fictionet_coreendpointsIpInst :
-  fictionet_core.endpoints.Ip P) (fictionet_corepoolPoolRRowHInst :
-  fictionet_core.pool.Pool R (host.rows.Row C H) H) (coremarkerCopyInst :
-  core.marker.Copy H) (ConnectionInst : host.Connection C B F Clause3_Settings)
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (coreconvertAsRefXSliceBucketInst :
-  core.convert.AsRef X (Slice (host.index.Bucket H)))
-  (coreconvertAsMutXSliceBucketInst : core.convert.AsMut X (Slice
-  (host.index.Bucket H))) (self : host.Tcp P R X H C B F Clause3_Settings)
+  {P : Type _} {M : Type _} {Clause1_Handle : Type _} {Clause1_Rows : Type _}
+  {Clause1_Buckets : Type _} {Clause1_Spare : Type _} {Clause1_Clause0_Packet :
+  Type _} {Clause1_Clause0_Packets : Type _} {Clause1_Clause0_Buffer : Type _}
+  {Clause1_Clause0_Bitmap : Type _} {Clause1_Clause0_Sent : Type _}
+  {Clause1_Clause0_Ip : Type _} {Clause1_Clause0_User : Type _}
+  {Clause1_Clause0_Deferred : Type _} (fictionet_coreendpointsIpInst :
+  fictionet_core.endpoints.Ip P) (MemoryInst : host.Memory M Clause1_Handle
+  Clause1_Rows Clause1_Buckets Clause1_Spare Clause1_Clause0_Packet
+  Clause1_Clause0_Packets Clause1_Clause0_Buffer Clause1_Clause0_Bitmap
+  Clause1_Clause0_Sent Clause1_Clause0_Ip Clause1_Clause0_User
+  Clause1_Clause0_Deferred)
+  (self : host.Tcp P M Clause1_Handle Clause1_Rows Clause1_Buckets
+  Clause1_Spare Clause1_Clause0_Packet Clause1_Clause0_Packets
+  Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent
+  Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred)
   (now : fictionet_core.Time)
   (address : Option fictionet_core.net.header.Address) (port : Std.U16)
   (remote : host.rows.Socket) :
-  Result ((core.result.Result (C × host.rows.SocketPair) host.OpenError) ×
-    (host.Tcp P R X H C B F Clause3_Settings))
+  Result ((core.result.Result ((TcpConnection M Clause1_Clause0_Packet
+    Clause1_Clause0_Packets Clause1_Clause0_Buffer Clause1_Clause0_Bitmap
+    Clause1_Clause0_Sent Clause1_Clause0_Ip Clause1_Clause0_User
+    Clause1_Clause0_Deferred) × host.rows.SocketPair) host.OpenError) ×
+    (host.Tcp P M Clause1_Handle Clause1_Rows Clause1_Buckets Clause1_Spare
+    Clause1_Clause0_Packet Clause1_Clause0_Packets Clause1_Clause0_Buffer
+    Clause1_Clause0_Bitmap Clause1_Clause0_Sent Clause1_Clause0_Ip
+    Clause1_Clause0_User Clause1_Clause0_Deferred))
   := do
-  let b ←
-    host.Tcp.quiet fictionet_coreendpointsIpInst
-      fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
-      coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      corecloneCloneInst coreconvertAsRefXSliceBucketInst
-      coreconvertAsMutXSliceBucketInst self now
+  let b ← host.Tcp.quiet fictionet_coreendpointsIpInst MemoryInst self now
   if b
   then ok (core.result.Result.Err host.OpenError.Resources, self)
   else
     let (r, self1) ←
-      host.Tcp.local_for fictionet_coreendpointsIpInst
-        fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
-        coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-        corecloneCloneInst coreconvertAsRefXSliceBucketInst
-        coreconvertAsMutXSliceBucketInst self address port remote
+      host.Tcp.local_for fictionet_coreendpointsIpInst MemoryInst self address
+        port remote
     match r with
     | core.result.Result.Ok «local» =>
-      let b1 ← fictionet_corepoolPoolRRowHInst.room self1.rows
+      let b1 ←
+        MemoryInst.fictionet_corepoolPoolSelf_RowsRowTcpConnectionSelf_HandleSelf_HandleInst.room
+          self1.rows
       if b1
       then
         let path ←
-          host.Tcp.path fictionet_coreendpointsIpInst
-            fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
-            coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-            corecloneCloneInst coreconvertAsRefXSliceBucketInst
-            coreconvertAsMutXSliceBucketInst self1 { «local», remote }
+          host.Tcp.path fictionet_coreendpointsIpInst MemoryInst self1
+            { «local», remote }
         let offset ←
-          host.Tcp.iss_offset fictionet_coreendpointsIpInst
-            fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
-            coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-            corecloneCloneInst coreconvertAsRefXSliceBucketInst
-            coreconvertAsMutXSliceBucketInst self1 { «local», remote }
-        let (o, t) ← ConnectionInst.make self1.settings (some path) offset
-        match o with
-        | none =>
-          ok (core.result.Result.Err host.OpenError.Refused,
-            { self1 with settings := t })
-        | some engine =>
-          ok (core.result.Result.Ok (engine, { «local», remote }),
-            { self1 with settings := t })
+          host.Tcp.iss_offset fictionet_coreendpointsIpInst MemoryInst self1
+            { «local», remote }
+        let (r1, self2) ←
+          host.Tcp.make fictionet_coreendpointsIpInst MemoryInst self1 (some
+            path) offset
+        match r1 with
+        | core.result.Result.Ok engine =>
+          ok (core.result.Result.Ok (engine, { «local», remote }), self2)
+        | core.result.Result.Err error =>
+          ok (core.result.Result.Err error, self2)
       else ok (core.result.Result.Err host.OpenError.NoRoom, self1)
     | core.result.Result.Err e => ok (core.result.Result.Err e, self1)
 
-/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, F, Clause3_Settings>}::open]:
+/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, M, Clause1_Handle, Clause1_Rows, Clause1_Buckets, Clause1_Spare, Clause1_Clause0_Packet, Clause1_Clause0_Packets, Clause1_Clause0_Buffer, Clause1_Clause0_Bitmap, Clause1_Clause0_Sent, Clause1_Clause0_Ip, Clause1_Clause0_User, Clause1_Clause0_Deferred>}::open]:
     Source: 'engines/tcp/src/host/mod.rs' -/
 def host.Tcp.open
-  {P : Type _} {R : Type _} {X : Type _} {H : Type _} {C : Type _} {B : Type _}
-  {F : Type _} {Clause3_Settings : Type _} (fictionet_coreendpointsIpInst :
-  fictionet_core.endpoints.Ip P) (fictionet_corepoolPoolRRowHInst :
-  fictionet_core.pool.Pool R (host.rows.Row C H) H) (coremarkerCopyInst :
-  core.marker.Copy H) (ConnectionInst : host.Connection C B F Clause3_Settings)
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (coreconvertAsRefXSliceBucketInst :
-  core.convert.AsRef X (Slice (host.index.Bucket H)))
-  (coreconvertAsMutXSliceBucketInst : core.convert.AsMut X (Slice
-  (host.index.Bucket H))) (self : host.Tcp P R X H C B F Clause3_Settings)
-  (now : fictionet_core.Time) (endpoint : host.upper.Endpoint) (receive : F)
-  (send : F) :
-  Result ((core.result.Result H (F × F)) × (host.Tcp P R X H C B F
-    Clause3_Settings))
+  {P : Type _} {M : Type _} {Clause1_Handle : Type _} {Clause1_Rows : Type _}
+  {Clause1_Buckets : Type _} {Clause1_Spare : Type _} {Clause1_Clause0_Packet :
+  Type _} {Clause1_Clause0_Packets : Type _} {Clause1_Clause0_Buffer : Type _}
+  {Clause1_Clause0_Bitmap : Type _} {Clause1_Clause0_Sent : Type _}
+  {Clause1_Clause0_Ip : Type _} {Clause1_Clause0_User : Type _}
+  {Clause1_Clause0_Deferred : Type _} (fictionet_coreendpointsIpInst :
+  fictionet_core.endpoints.Ip P) (MemoryInst : host.Memory M Clause1_Handle
+  Clause1_Rows Clause1_Buckets Clause1_Spare Clause1_Clause0_Packet
+  Clause1_Clause0_Packets Clause1_Clause0_Buffer Clause1_Clause0_Bitmap
+  Clause1_Clause0_Sent Clause1_Clause0_Ip Clause1_Clause0_User
+  Clause1_Clause0_Deferred)
+  (self : host.Tcp P M Clause1_Handle Clause1_Rows Clause1_Buckets
+  Clause1_Spare Clause1_Clause0_Packet Clause1_Clause0_Packets
+  Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent
+  Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred)
+  (now : fictionet_core.Time) (endpoint : host.upper.Endpoint)
+  (receive : Clause1_Clause0_Buffer) (send : Clause1_Clause0_Buffer) :
+  Result ((core.result.Result Clause1_Handle (Clause1_Clause0_Buffer ×
+    Clause1_Clause0_Buffer)) × (host.Tcp P M Clause1_Handle Clause1_Rows
+    Clause1_Buckets Clause1_Spare Clause1_Clause0_Packet
+    Clause1_Clause0_Packets Clause1_Clause0_Buffer Clause1_Clause0_Bitmap
+    Clause1_Clause0_Sent Clause1_Clause0_Ip Clause1_Clause0_User
+    Clause1_Clause0_Deferred))
   := do
   match endpoint.remote with
   | none =>
     let self1 ←
-      host.Tcp.refuse fictionet_coreendpointsIpInst
-        fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
-        coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-        corecloneCloneInst coreconvertAsRefXSliceBucketInst
-        coreconvertAsMutXSliceBucketInst self host.OpenError.NoRemote
+      host.Tcp.refuse fictionet_coreendpointsIpInst MemoryInst self
+        host.OpenError.NoRemote
     ok (core.result.Result.Err (receive, send), self1)
   | some remote =>
     let (made, self1) ←
-      host.Tcp.make_active fictionet_coreendpointsIpInst
-        fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
-        coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-        corecloneCloneInst coreconvertAsRefXSliceBucketInst
-        coreconvertAsMutXSliceBucketInst self now endpoint.address
-        endpoint.port remote
+      host.Tcp.make_active fictionet_coreendpointsIpInst MemoryInst self now
+        endpoint.address endpoint.port remote
     match made with
     | core.result.Result.Ok made1 =>
       let (engine, pair) := made1
-      let (r, self2) ←
-        host.Tcp.insert fictionet_coreendpointsIpInst
-          fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
-          coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-          corecloneCloneInst coreconvertAsRefXSliceBucketInst
-          coreconvertAsMutXSliceBucketInst self1 engine (host.rows.Key.Pair
-          pair) none
-      match r with
-      | core.result.Result.Ok id =>
+      let (o, self2) ←
+        host.Tcp.insert fictionet_coreendpointsIpInst MemoryInst self1 engine
+          (host.rows.Key.Pair pair) none
+      match o with
+      | none =>
         let self3 ←
-          host.Tcp.choose fictionet_coreendpointsIpInst
-            fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
-            coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-            corecloneCloneInst coreconvertAsRefXSliceBucketInst
-            coreconvertAsMutXSliceBucketInst self2 id now endpoint.options
+          host.Tcp.refuse fictionet_coreendpointsIpInst MemoryInst self2
+            host.OpenError.NoRoom
+        ok (core.result.Result.Err (receive, send), self3)
+      | some id =>
+        let self3 ←
+          host.Tcp.choose fictionet_coreendpointsIpInst MemoryInst self2 id now
+            endpoint.options
         let (_, self4) ←
-          host.Tcp.above fictionet_coreendpointsIpInst
-            fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
-            coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-            corecloneCloneInst coreconvertAsRefXSliceBucketInst
-            coreconvertAsMutXSliceBucketInst self3 id now
+          host.Tcp.above fictionet_coreendpointsIpInst MemoryInst self3 id now
             (types.UserCall.OpenActive (some pair.local.address) false none
             receive send)
         let (_, self5) ←
-          host.Tcp.time_out fictionet_coreendpointsIpInst
-            fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
-            coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-            corecloneCloneInst coreconvertAsRefXSliceBucketInst
-            coreconvertAsMutXSliceBucketInst self4 id now
-            endpoint.options.changes.timeout_ms
+          host.Tcp.time_out fictionet_coreendpointsIpInst MemoryInst self4 id
+            now endpoint.options.changes.timeout_ms
         let self6 ←
-          host.Tcp.syn_options fictionet_coreendpointsIpInst
-            fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
-            coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-            corecloneCloneInst coreconvertAsRefXSliceBucketInst
-            coreconvertAsMutXSliceBucketInst self5 id endpoint.options
+          host.Tcp.syn_options fictionet_coreendpointsIpInst MemoryInst self5
+            id endpoint.options
         ok (core.result.Result.Ok id, self6)
-      | core.result.Result.Err _ =>
-        let self3 ←
-          host.Tcp.refuse fictionet_coreendpointsIpInst
-            fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
-            coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-            corecloneCloneInst coreconvertAsRefXSliceBucketInst
-            coreconvertAsMutXSliceBucketInst self2 host.OpenError.NoRoom
-        ok (core.result.Result.Err (receive, send), self3)
     | core.result.Result.Err error =>
       let self2 ←
-        host.Tcp.refuse fictionet_coreendpointsIpInst
-          fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
-          coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-          corecloneCloneInst coreconvertAsRefXSliceBucketInst
-          coreconvertAsMutXSliceBucketInst self1 error
+        host.Tcp.refuse fictionet_coreendpointsIpInst MemoryInst self1 error
       ok (core.result.Result.Err (receive, send), self2)
 
 end fictionet_engine_tcp

@@ -64,20 +64,29 @@ pub struct Wheel<H> {
 }
 
 impl<H: Copy> Wheel<H> {
-    /// An empty table.
+    /// An empty table. Not `const`: `core::array::from_fn` fills the heads
+    /// with no `Option` clone, which `[None; LISTS]` would translate to.
     #[must_use]
-    pub const fn new() -> Self {
+    #[allow(
+        clippy::missing_const_for_fn,
+        reason = "core::array::from_fn is not const; [None; LISTS] translates to the Option clone axiom."
+    )]
+    pub fn new() -> Self {
         Self {
             cursor: 0,
-            heads: [None; LISTS],
+            heads: core::array::from_fn(|_| None),
             occupied: [0; LEVELS],
         }
     }
 
     /// Empties the table. The records keep stale links, which `arm`
     /// overwrites.
-    pub const fn clear(&mut self) {
-        self.heads = [None; LISTS];
+    #[allow(
+        clippy::missing_const_for_fn,
+        reason = "core::array::from_fn is not const; [None; LISTS] translates to the Option clone axiom."
+    )]
+    pub fn clear(&mut self) {
+        self.heads = core::array::from_fn(|_| None);
         self.occupied = [0; LEVELS];
     }
 

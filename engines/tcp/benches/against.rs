@@ -53,8 +53,8 @@ use fictionet_codec::{Emit, Parse};
 use fictionet_core::byte_stream::octets::Octets;
 use fictionet_core::{Down, Piece, SM, Source, Time, Up};
 use fictionet_engine_tcp::{
-    Arrival, Config, FromIp, Options, Payload, RecvMore, Report, Route, SackBlock, Segment,
-    Services, State, TcpConnection, ToIp, ToUser, UserCall, flags, piece_of,
+    Arrival, Config, FromIp, Memory, Options, Parts, Payload, RecvMore, Report, SackBlock, Segment,
+    State, TcpConnection, ToIp, ToUser, UserCall, flags, piece_of,
 };
 use fictionet_proto_ip::ip::{Ipv4, PutIpv4, ReadIpv4};
 use fictionet_proto_tcp::tcp::Header;
@@ -250,12 +250,12 @@ fn main() {
 }
 
 /// Packets on the shared link: each side takes the packet from the
-/// world's pool, as Fictionet's world does its buffers, and decoding views
+/// world's pool, as Fictionet's packet pool does, and decoding views
 /// the packet without a copy. The storage goes back to the pool when the
 /// last handle goes, so neither side's link allocates once warm.
 type Packet = Pooled;
 
-/// Fictionet's buffers: the world's `Services::buffer` takes them from its
+/// Fictionet's buffers: its packet pool takes them from the benchmark's
 /// pool, and their storage goes back to it when the last handle goes. A
 /// received segment's text is a view of its link packet; an application's
 /// write is a copy taken from the pool.
@@ -271,29 +271,60 @@ impl AsMut<[u8]> for Buf {
         self.0.as_mut()
     }
 }
-struct World(u32);
-impl Services<Buf> for World {
-    fn iss(&mut self, _: u64) -> u32 {
-        self.0
+impl fictionet_core::pool::Packet for Buf {
+    fn part(self, start: usize, end: usize) -> Option<Self> {
+        if (start > end) | (end > self.0.as_ref().len()) {
+            return None;
+        }
+        let mut part = Pooled::take(end - start);
+        part.as_mut().copy_from_slice(&self.0.as_ref()[start..end]);
+        Some(Buf(part))
     }
-    fn buffer(&mut self, len: usize) -> Buf {
+}
+/// Fictionet's packet pool: buffers from the benchmark's pool, counted.
+struct Pool;
+impl fictionet_core::pool::Packets for Pool {
+    type Packet = Buf;
+    fn take(&mut self, len: usize) -> Option<Buf> {
         BUFFERS.set(BUFFERS.get() + 1);
-        Buf(Pooled::take(len))
-    }
-    fn option_octets(&self, _: &Option<Route>) -> u32 {
-        0
+        Some(Buf(Pooled::take(len)))
     }
 }
 /// The receive and send buffers an open hands over, and the bitmap words.
 type Bytes = Box<[u8]>;
 type Words = Box<[u64]>;
-type Engine = TcpConnection<Buf, World, Bytes, Words, 256, 128, 64, 128>;
+/// The engine's memory: boxed bitmaps, and 256 retransmission entries,
+/// 128 requests for IP, 64 notices and 128 deferred segments inline.
+struct Mem;
+impl Memory for Mem {
+    type Packet = Buf;
+    type Packets = Pool;
+    type Buffer = Bytes;
+    type Bitmap = Words;
+    type Sent = [fictionet_engine_tcp::send::Sent; 256];
+    type Ip = [Option<ToIp<Buf>>; 128];
+    type User = [Option<ToUser<Bytes>>; 64];
+    type Deferred = [Option<fictionet_engine_tcp::rules::Raw<Buf>>; 128];
+}
+type Engine = TcpConnection<Mem>;
 
-/// An engine with bitmaps for 65536 octets received and 66558 sent.
-fn engine(config: Config, world: World) -> Box<Engine> {
-    let held = vec![0u64; 1024].into_boxed_slice();
-    let board = vec![0u64; 1040].into_boxed_slice();
-    Box::new(Engine::new(config, world, held, board).unwrap())
+/// An engine with bitmaps for 65536 octets received and 66558 sent, whose
+/// ISS at time 0 is `iss`.
+fn engine(config: Config, iss: u32) -> Box<Engine> {
+    let parts = Parts {
+        packets: Pool,
+        held: vec![0u64; 1024].into_boxed_slice(),
+        board: vec![0u64; 1040].into_boxed_slice(),
+        sent: [fictionet_engine_tcp::send::Sent::EMPTY; 256],
+        ip: core::array::from_fn(|_| None),
+        user: core::array::from_fn(|_| None),
+        deferred: core::array::from_fn(|_| None),
+    };
+    let config = Config {
+        iss_offset: iss,
+        ..config
+    };
+    Box::new(Engine::new(config, parts).ok().unwrap())
 }
 
 /// A buffer of `CAPACITY` octets for an open.
@@ -686,7 +717,7 @@ thread_local! {
     /// Of those, the ones the bench's own code made from inside a stack
     /// call: smoltcp's transmit token allocating the link packet.
     static HARNESS_ALLOCS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
-    /// Calls of Fictionet's `Services::buffer`.
+    /// Packets Fictionet's pool gave.
     static BUFFERS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
     /// Whether smoltcp's calls are being counted.
     static SMOL_SCOPE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
@@ -816,8 +847,8 @@ impl<const E: bool> Pair for Ours<E> {
             ..Config::default()
         };
         Self {
-            a: engine(config, World(1000)),
-            b: engine(config, World(2_000_000)),
+            a: engine(config, 1000),
+            b: engine(config, 2_000_000),
             now: 0,
             link: Link::new(),
             received: Vec::with_capacity(capacity),
@@ -1591,7 +1622,7 @@ fn median_range(name: &str, mut values: Vec<u64>) -> String {
 /// A fourth replay, on fresh pairs, that counts allocations: every one the
 /// whole exercise makes (both endpoints, the codec and the link), and the
 /// ones made inside the stack's own calls (Fictionet: engine steps and
-/// drains, the world's `Services::buffer` included; smoltcp: poll and
+/// drains, the packet pool's takes included; smoltcp: poll and
 /// `send_slice`, less the link packet its transmit token allocates).
 fn record_allocs<P: Pair>(name: &str, case: Case, smol: bool) {
     if !std::env::args().any(|a| a == "--bench") {
@@ -1619,7 +1650,7 @@ fn record_allocs<P: Pair>(name: &str, case: Case, smol: bool) {
         }
     };
     ROWS.lock().unwrap().push(format!(
-        "allocs {name} {case}: packets {packets}; data segments {data}; total {total} ({} per packet); stack {stack} ({} per data segment); Services::buffer {}; reads {}",
+        "allocs {name} {case}: packets {packets}; data segments {data}; total {total} ({} per packet); stack {stack} ({} per data segment); pool packets {}; reads {}",
         per(total, packets),
         per(stack, data),
         BUFFERS.get(),
