@@ -528,7 +528,7 @@ def savedOf (before : Engine) (result : Tcb × List Effect) : Option Tcb :=
 def restoredOf (before : Engine) (result : Tcb × List Effect) : Tcb × List Effect :=
   if before.tcb.state = .synReceived ∧ result.1.state = .listen then
     match savedOf before result with
-    | some old => (enterTimeWait { old with now := result.1.now }, result.2)
+    | some old => (enterTimeWait { old with now := result.1.now, deferredSegments := [] }, result.2)
     | none => result
   else result
 

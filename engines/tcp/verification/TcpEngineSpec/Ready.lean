@@ -75,39 +75,37 @@ theorem Ready.sndPositions {c : Choice} {t : Tcb} (r : Ready c t)
 /-- The polls of the clock, each with room for its own work, keep the
 positions, and a TCB at most one cycle past the margin stays so. -/
 theorem Clock.positions_go {k : Reserve} {c : Choice} {n : Nat} {s s' : Engine} {target : Tick}
-    {did : Bool} (clock : Clock k c n s target did s') (noReopen : c.reopenTimeWait = false) :
-    s.Wf → s.previousTimeWait = none → Positions s.tcb →
+    {did : Bool} (clock : Clock k c n s target did s') :
+    s.Wf → Positions s.tcb →
       Positions s'.tcb ∧ (s.tcb.Within 1 → s'.tcb.Within 1) := by
   induction clock with
   | rest _ =>
-    intro wf _ p
+    intro wf p
     exact ⟨p.congr (advance_wf wf.1 _) rfl rfl rfl rfl rfl, fun w => w.congr rfl rfl⟩
   | stall _ _ _ =>
-    intro _ _ p
+    intro _ p
     exact ⟨p, id⟩
   | @service n s target d did s' _ _ room _ ih =>
-    intro wf clear p
-    have tcb := enqueue_tcb_clear s (step s.tcb c target .poll) clear
+    intro wf p
+    have tcb := enqueue_tcb_step s c target .poll (fun a iss h => by cases h)
     have m : Moves s.tcb (step s.tcb c target .poll).1 :=
       step_moves_of wf.1 p (fun t0 wf0 p0 => poll_moves t0 c wf0 p0)
     have ps := positions_step (n := 0) (Engine.within_of_live room.1) (by norm_num) p
       (step_wf s.tcb c target .poll wf.1) m
     rw [← tcb] at ps
-    have r := ih (enqueue_wf s _ wf (step_wf s.tcb c target .poll wf.1))
-      (enqueue_noReopen s c target .poll clear noReopen) ps.1
+    have r := ih (enqueue_wf s _ wf (step_wf s.tcb c target .poll wf.1)) ps.1
     exact ⟨r.1, fun _ => r.2 ps.2⟩
   | out =>
-    intro _ _ p
+    intro _ p
     exact ⟨p, id⟩
 
 /-- The clock part of a step keeps the positions, and from a live engine
 ends at most one event past the margin: each poll starts with `WorkRoom`. -/
 theorem Clock.positions {k : Reserve} {c : Choice} {n : Nat} {s s' : Engine} {target : Tick}
     {did : Bool} (clock : Clock k c n s target did s') (wf : s.Wf)
-    (noReopen : c.reopenTimeWait = false) (clear : s.previousTimeWait = none)
     (p : Positions s.tcb) :
     Positions s'.tcb ∧ (¬ s.Spent → s'.tcb.Within 1) :=
-  let r := Clock.positions_go clock noReopen wf clear p
+  let r := Clock.positions_go clock wf p
   ⟨r.1, fun live => r.2 ((Engine.within_of_live live).mono (by norm_num))⟩
 
 /-! ## The finalizer's short path -/

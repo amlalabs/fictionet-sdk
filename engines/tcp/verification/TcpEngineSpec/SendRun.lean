@@ -45,6 +45,13 @@ def _root_.TcpSpec.Run.Decoded {src : IssSource} (r : Run src) : Prop :=
 def EngineSide (S Y Q : Nat) (e : Engine) : Prop :=
   Side S Y Q e.tcb ∧ ∀ old, e.previousTimeWait = some old → Side S Y Q old ∧ old.state = .timeWait
 
+/-- A saved TCB restored at any clock with nothing deferred (`enqueue`,
+RFC 9293 section 3.6) keeps the send-side invariant. -/
+theorem Side.restore {S Y Q : Nat} {old : Tcb} (h : Side S Y Q old) (now : Tick) :
+    Side S Y Q { old with now, deferredSegments := [] } := by
+  unfold Side at h ⊢
+  exact { h with deferred := fun p m => by simp [view] at m, deferredLen := by simp [view] }
+
 theorem savedOf_side {S Y Q : Nat} (before : Engine) (result : Tcb × List Effect)
     (ok : EngineSide S Y Q before) :
     ∀ old, savedOf before result = some old → Side S Y Q old ∧ old.state = .timeWait := by
@@ -69,7 +76,7 @@ theorem enqueue_side {S Y Q D : Nat} (before : Engine) (result : Tcb × List Eff
       | none => exact Or.inl side
       | some old =>
         obtain ⟨so, st⟩ := saved old hs
-        exact Or.inr (enterTimeWait_side _ (by rw [st]; rfl) (so.of_view rfl))
+        exact Or.inr (enterTimeWait_side _ (by rw [st]; rfl) (so.restore result.1.now))
     · exact Or.inl side
   have len : (enqueue before result).tcb.deferredSegments.length ≤ Q := by
     have := fits.1

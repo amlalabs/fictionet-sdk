@@ -135,27 +135,27 @@ theorem step_deliver_measure (t : Tcb) (c : Choice) (d : Deliverable t) :
   rw [frame.1, frame.2]
   exact m
 
-theorem delivers_exists_below (k : Reserve) (c : Choice) (off : c.reopenTimeWait = false) :
-    ∀ n (s : Engine), s.previousTimeWait = none → deliverMeasure s.tcb = n →
+theorem delivers_exists_below (k : Reserve) (c : Choice) :
+    ∀ n (s : Engine), deliverMeasure s.tcb = n →
       ∃ s', Delivers k c s s' := by
   intro n
   induction n using Nat.strong_induction_on with
   | _ n ih =>
-    intro s clear hn
+    intro s hn
     by_cases go : Deliverable s.tcb ∧ s.WorkRoom k
-    · have tcb := enqueue_tcb_clear s (step s.tcb c s.tcb.now .deliver) clear
+    · have tcb := enqueue_tcb_step s c s.tcb.now .deliver (fun a iss h => by cases h)
       have lt := step_deliver_measure s.tcb c go.1
       have dec : deliverMeasure (enqueue s (step s.tcb c s.tcb.now .deliver)).tcb < n := by
         rw [tcb, ← hn]
         exact lt
-      obtain ⟨s', more⟩ := ih _ dec _ (enqueue_noReopen s c _ _ clear off) rfl
+      obtain ⟨s', more⟩ := ih _ dec _ rfl
       exact ⟨s', .deliver go.1 go.2 more⟩
     · exact ⟨s, .stop go⟩
 
 /-! ## A settle exists -/
 
 theorem settle_exists {P : SocketPair} {L : UInt64} (s : Shell)
-    (off : s.choice.reopenTimeWait = false) (h : Mid P L s.choice s.engine)
+    (h : Mid P L s.choice s.engine)
     (st : EStamp s.engine) :
     ∃ s', Settle engineReserve s s' := by
   classical
@@ -167,7 +167,7 @@ theorem settle_exists {P : SocketPair} {L : UInt64} (s : Shell)
       enqueue s.engine (step s.engine.tcb s.choice s.engine.tcb.now .finishBatch)
       else s.engine) := by
     split
-    · have m := h.endBatch off
+    · have m := h.endBatch
       exact ⟨m, st.queue m.1.fits⟩
     · rename_i b
       exact ⟨⟨h, h.batched.clear (by simpa using b)⟩, st⟩
@@ -181,9 +181,9 @@ theorem settle_exists {P : SocketPair} {L : UInt64} (s : Shell)
     split
     · exact ⟨e₁, rfl, first.1.1⟩
     · obtain ⟨e₂, sends⟩ := sends_exists engineReserve s.choice e₁
-      exact ⟨e₂, sends, (sends.mid off first.1.1 first.1.2 first.2).1.1⟩
+      exact ⟨e₂, sends, (sends.mid first.1.1 first.1.2 first.2).1.1⟩
   obtain ⟨e₂, sends, m₂⟩ := sent
-  obtain ⟨e₃, delivers⟩ := delivers_exists_below engineReserve s.choice off _ e₂ m₂.clear rfl
+  obtain ⟨e₃, delivers⟩ := delivers_exists_below engineReserve s.choice _ e₂ rfl
   exact ⟨⟨e₃, s.choice, decide (¬ e₃.WorkRoom engineReserve ∧
       (e₃.tcb.unsent ≠ [] ∨ finReady e₃.tcb = true ∨ Deliverable e₃.tcb)), s.trace⟩,
     e₂, e₃, sends, delivers, rfl, rfl, rfl, by simp⟩
@@ -196,12 +196,12 @@ theorem takeBelow_enabled (src : IssSource) {start s : Shell}
     (inv : (shell src engineReserve start).Inv s) (room : (shell src engineReserve start).roomBelow s)
     (now : U64) (x : Below) :
     ∃ did s', (shell src engineReserve start).takeBelow s now [x] did s' := by
-  obtain ⟨mid, clear, off⟩ := inv_mid inv
+  obtain ⟨mid, clear⟩ := inv_mid inv
   have st := inv_stamp inv
   obtain ⟨ticked, e₁, clock⟩ := clock_exists engineReserve s.choice engineReserve.polls s.engine
     (target s.engine.tcb.now now.val)
-  obtain ⟨m₁, -⟩ := clock.mid off mid clear st
-  have st₁ := clock.stamp off mid clear st
+  obtain ⟨m₁, -⟩ := clock.mid mid clear st
+  have st₁ := clock.stamp mid clear st
   let iss := (src.forPair e₁.pair).at e₁.tcb.now % 2 ^ 32 + 2 ^ 32
   have fresh : (x.event iss).freshIss (src.forPair e₁.pair) e₁.tcb.now := by
     cases x <;> simp [Below.event, Event.freshIss, iss, wireSeq, modulus,
@@ -213,14 +213,14 @@ theorem takeBelow_enabled (src : IssSource) {start s : Shell}
     dsimp [iss]
     omega
   obtain ⟨a', take⟩ : ∃ a', TakeBelow src s.choice e₁ x a' := ⟨_, iss, fresh, cycle, rfl⟩
-  have near := (clock.within off mid clear st
+  have near := (clock.within mid clear st
     ((Engine.within_of_live room.1).mono (by norm_num))).mono (show 1 ≤ 2 by norm_num)
-  have words := (clock.words off mid clear st
+  have words := (clock.words mid clear st
     ((Engine.wordsWithin_of_live room.1 mid.carried).mono (by norm_num))).mono
       (show 1 ≤ 2 by norm_num)
-  have free := clock_keeps_room mid.clear off room.2 clock
-  have m₂ := take.mid off m₁ near words free st₁
-  obtain ⟨s₁, settle⟩ := settle_exists { s with engine := a' } off m₂ (take.stamp off m₁ free st₁)
+  have free := clock_keeps_room room.2 clock
+  have m₂ := take.mid m₁ near words free st₁
+  obtain ⟨s₁, settle⟩ := settle_exists { s with engine := a' } m₂ (take.stamp m₁ free st₁)
   refine ⟨true, { s₁ with trace := { s.trace with below := s.trace.below ++ [x] } }, s₁,
     ⟨ticked, e₁, a', clock, ⟨room, a', take, .nil⟩, fun _ => ⟨rfl, settle⟩,
       fun ran => absurd (Or.inr (Or.inl (List.cons_ne_nil _ _))) ran⟩, rfl⟩
@@ -230,12 +230,12 @@ theorem takeAbove_enabled (src : IssSource) {start s : Shell}
     (inv : (shell src engineReserve start).Inv s) (room : (shell src engineReserve start).roomAbove s)
     (now : U64) (x : Command) :
     ∃ did s', (shell src engineReserve start).takeAbove s now [x] did s' := by
-  obtain ⟨mid, clear, off⟩ := inv_mid inv
+  obtain ⟨mid, clear⟩ := inv_mid inv
   have st := inv_stamp inv
   obtain ⟨ticked, e₁, clock⟩ := clock_exists engineReserve s.choice engineReserve.polls s.engine
     (target s.engine.tcb.now now.val)
-  obtain ⟨m₁, c₁⟩ := clock.mid off mid clear st
-  have st₁ := clock.stamp off mid clear st
+  obtain ⟨m₁, c₁⟩ := clock.mid mid clear st
+  have st₁ := clock.stamp mid clear st
   let iss := (src.forPair e₁.pair).at e₁.tcb.now % 2 ^ 32 + 2 ^ 32
   have fresh : (x.event iss).freshIss (src.forPair e₁.pair) e₁.tcb.now := by
     cases x <;> simp [Command.event, Event.freshIss, iss, wireSeq, modulus,
@@ -245,14 +245,14 @@ theorem takeAbove_enabled (src : IssSource) {start s : Shell}
     have hi := Int.emod_lt_of_pos ((src.forPair e₁.pair).at e₁.tcb.now) (by norm_num : (0 : Int) < 2 ^ 32)
     cases x <;> simp only [Command.event, Event.IssInCycle] <;> dsimp [iss] <;> omega
   obtain ⟨a', take⟩ : ∃ a', TakeAbove src s.choice e₁ x a' := ⟨_, iss, fresh, cycle, rfl⟩
-  have near := (clock.within off mid clear st
+  have near := (clock.within mid clear st
     ((Engine.within_of_live room.1).mono (by norm_num))).mono (show 1 ≤ 2 by norm_num)
-  have words := (clock.words off mid clear st
+  have words := (clock.words mid clear st
     ((Engine.wordsWithin_of_live room.1 mid.carried).mono (by norm_num))).mono
       (show 1 ≤ 2 by norm_num)
-  have free := clock_keeps_room mid.clear off room.2.2 clock
-  have m₂ := (take.mid off m₁ c₁ near words free st₁).1
-  obtain ⟨s₁, settle⟩ := settle_exists { s with engine := a' } off m₂ (take.stamp m₁ free st₁)
+  have free := clock_keeps_room room.2.2 clock
+  have m₂ := (take.mid m₁ c₁ near words free st₁).1
+  obtain ⟨s₁, settle⟩ := settle_exists { s with engine := a' } m₂ (take.stamp free st₁)
   refine ⟨true, { s₁ with trace := { s.trace with above := s.trace.above ++ [x] } }, s₁,
     ⟨ticked, e₁, a', clock, ⟨room, a', take, .nil⟩, fun _ => ⟨rfl, settle⟩,
       fun ran => absurd (Or.inr (Or.inl (List.cons_ne_nil _ _))) ran⟩, rfl⟩
