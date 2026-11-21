@@ -5,7 +5,7 @@ public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.Time
 public import FictionetCore.Groups.stack_Down
 public import FictionetInterfaceStreams.Groups.Command
-public import FictionetEngineTcp.Groups.types_Payload
+public import FictionetEngineTcp.Groups.send_Sent
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.types_SendParams
 public import FictionetEngineTcp.Groups.types_KeepAlive
@@ -35,23 +35,20 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::room_above]:
+/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::room_above]:
     Source: 'engines/tcp/src/lib.rs' -/
 def TcpConnection.room_above
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
-  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-  Clause0_Deferred)
+  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
+  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred) :
+  Clause0_Bitmap Clause0_Sent Clause0_User) :
   Result Bool
   := do
-  let b ← TcpConnection.output_room memoryMemoryInst self
-  ok ((¬ self.tcb.batch_pending) && b)
+  TcpConnection.output_room memoryMemoryInst self
 
-/-- [fictionet_engine_tcp::{impl fictionet_core::SM<fictionet_core::stack::Down<fictionet_interface_streams::Command<(), fictionet_engine_tcp::types::Endpoint, Clause0_Buffer, Clause0_Packet, fictionet_engine_tcp::types::SendParams, fictionet_engine_tcp::types::Changes>>> for fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::step]: loop 0:
+/-- [fictionet_engine_tcp::{impl fictionet_core::SM<fictionet_core::stack::Down<fictionet_interface_streams::Command<(), fictionet_engine_tcp::types::Endpoint, Clause0_Buffer, Clause0_Packet, fictionet_engine_tcp::types::SendParams, fictionet_engine_tcp::types::Changes>>> for fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::step]: loop 0:
     Source: 'engines/tcp/src/lib.rs'
     Visibility: public -/
 @[rust_loop]
@@ -59,20 +56,18 @@ def
   TcpConnection.Insts.Fictionet_coreSMDownCommandTupleEndpointClause0_BufferClause0_PacketSendParamsChanges.step_loop
   {M : Type _} {I : Type _} {Clause0_Packet : Type _} {Clause0_Packets :
   Type _} {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent :
-  Type _} {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred :
-  Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
-  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-  Clause0_Deferred)
+  Type _} {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Packet Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent
+  Clause0_User)
   (fictionet_coreSourceIDownCommandTupleEndpointClause0_BufferClause0_PacketSendParamsChangesInst
   : fictionet_core.Source I (fictionet_core.stack.Down
   (fictionet_interface_streams.Command Unit types.Endpoint Clause0_Buffer
   Clause0_Packet types.SendParams types.Changes)))
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
-  (inputs : I) (going : Bool) (did : Bool) :
+  Clause0_Bitmap Clause0_Sent Clause0_User) (inputs : I) (going : Bool)
+  (did : Bool) :
   Result ((TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-    Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred) × I
-    × Bool)
+    Clause0_Bitmap Clause0_Sent Clause0_User) × I × Bool)
   := do
   if going
   then
@@ -95,27 +90,26 @@ def
   else ok (self, inputs, did)
 partial_fixpoint
 
-/-- [fictionet_engine_tcp::{impl fictionet_core::SM<fictionet_core::stack::Down<fictionet_interface_streams::Command<(), fictionet_engine_tcp::types::Endpoint, Clause0_Buffer, Clause0_Packet, fictionet_engine_tcp::types::SendParams, fictionet_engine_tcp::types::Changes>>> for fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::step]:
+/-- [fictionet_engine_tcp::{impl fictionet_core::SM<fictionet_core::stack::Down<fictionet_interface_streams::Command<(), fictionet_engine_tcp::types::Endpoint, Clause0_Buffer, Clause0_Packet, fictionet_engine_tcp::types::SendParams, fictionet_engine_tcp::types::Changes>>> for fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::step]:
     Source: 'engines/tcp/src/lib.rs'
     Visibility: public -/
 def
   TcpConnection.Insts.Fictionet_coreSMDownCommandTupleEndpointClause0_BufferClause0_PacketSendParamsChanges.step
   {M : Type _} {I : Type _} {Clause0_Packet : Type _} {Clause0_Packets :
   Type _} {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent :
-  Type _} {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred :
-  Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
-  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-  Clause0_Deferred)
+  Type _} {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Packet Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent
+  Clause0_User)
   (fictionet_coreSourceIDownCommandTupleEndpointClause0_BufferClause0_PacketSendParamsChangesInst
   : fictionet_core.Source I (fictionet_core.stack.Down
   (fictionet_interface_streams.Command Unit types.Endpoint Clause0_Buffer
   Clause0_Packet types.SendParams types.Changes)))
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
-  (now : fictionet_core.Time) (inputs : I) :
+  Clause0_Bitmap Clause0_Sent Clause0_User) (now : fictionet_core.Time)
+  (inputs : I) :
   Result ((Option fictionet_core.Time) × (TcpConnection M Clause0_Packet
-    Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip
-    Clause0_User Clause0_Deferred) × I)
+    Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User) ×
+    I)
   := do
   let going ← TcpConnection.room_above memoryMemoryInst self
   let (start, self1) ← TcpConnection.begin memoryMemoryInst self now
@@ -129,24 +123,21 @@ def
     TcpConnection.step_end memoryMemoryInst self3 start did1 now
   ok (o, self4, inputs1)
 
-/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<M, Clause0_Handle, Clause0_Rows, Clause0_Buckets, Clause0_Spare, Clause0_Clause0_Packet, Clause0_Clause0_Packets, Clause0_Clause0_Buffer, Clause0_Clause0_Bitmap, Clause0_Clause0_Sent, Clause0_Clause0_Ip, Clause0_Clause0_User, Clause0_Clause0_Deferred>}::above]:
+/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<M, Clause0_Handle, Clause0_Rows, Clause0_Buckets, Clause0_Spare, Clause0_Clause0_Packet, Clause0_Clause0_Packets, Clause0_Clause0_Buffer, Clause0_Clause0_Bitmap, Clause0_Clause0_Sent, Clause0_Clause0_User>}::above]:
     Source: 'engines/tcp/src/host/mod.rs' -/
 def host.Tcp.above
   {M : Type _} {Clause0_Handle : Type _} {Clause0_Rows : Type _}
   {Clause0_Buckets : Type _} {Clause0_Spare : Type _} {Clause0_Clause0_Packet :
   Type _} {Clause0_Clause0_Packets : Type _} {Clause0_Clause0_Buffer : Type _}
   {Clause0_Clause0_Bitmap : Type _} {Clause0_Clause0_Sent : Type _}
-  {Clause0_Clause0_Ip : Type _} {Clause0_Clause0_User : Type _}
-  {Clause0_Clause0_Deferred : Type _} (MemoryInst : host.Memory M
-  Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
-  Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
-  Clause0_Clause0_Bitmap Clause0_Clause0_Sent Clause0_Clause0_Ip
-  Clause0_Clause0_User Clause0_Clause0_Deferred)
+  {Clause0_Clause0_User : Type _} (MemoryInst : host.Memory M Clause0_Handle
+  Clause0_Rows Clause0_Buckets Clause0_Spare Clause0_Clause0_Packet
+  Clause0_Clause0_Packets Clause0_Clause0_Buffer Clause0_Clause0_Bitmap
+  Clause0_Clause0_Sent Clause0_Clause0_User)
   (self : host.Tcp M Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
   Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
-  Clause0_Clause0_Bitmap Clause0_Clause0_Sent Clause0_Clause0_Ip
-  Clause0_Clause0_User Clause0_Clause0_Deferred) (id : Clause0_Handle)
-  (now : fictionet_core.Time)
+  Clause0_Clause0_Bitmap Clause0_Clause0_Sent Clause0_Clause0_User)
+  (id : Clause0_Handle) (now : fictionet_core.Time)
   (command : fictionet_interface_streams.Command Unit types.Endpoint
   Clause0_Clause0_Buffer Clause0_Clause0_Packet types.SendParams types.Changes)
   :
@@ -155,7 +146,7 @@ def host.Tcp.above
     types.Changes)) × (host.Tcp M Clause0_Handle Clause0_Rows Clause0_Buckets
     Clause0_Spare Clause0_Clause0_Packet Clause0_Clause0_Packets
     Clause0_Clause0_Buffer Clause0_Clause0_Bitmap Clause0_Clause0_Sent
-    Clause0_Clause0_Ip Clause0_Clause0_User Clause0_Clause0_Deferred))
+    Clause0_Clause0_User))
   := do
   let (o, get_mut_back) ←
     MemoryInst.fictionet_corepoolPoolSelf_RowsRowTcpConnectionSelf_HandleSelf_HandleInst.get_mut

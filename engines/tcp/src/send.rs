@@ -4,61 +4,19 @@
 //! The spec keeps queued text as `unsent` and each queue entry's text in
 //! `Sent.data`. Here a write is copied into the send buffer, a ring that
 //! holds every octet from `base` that is sent and not acknowledged or not
-//! yet sent, until it is acknowledged; a descriptor names positions, and
-//! a segment owed to IP names its positions until its text is written into
-//! its packet (`Owed`, `fill`).
+//! yet sent, until it is acknowledged; a descriptor names positions. What
+//! the connection owes IP is a few fields (`Owes`), built into a segment
+//! when IP pulls it, its text copied from the send buffer then (`fill`).
 
 use crate::control::{min64, sub0};
 use crate::rules::Header;
-use crate::types::{Payload, piece_of};
 use fictionet_core::Address;
-use fictionet_core::Piece;
-use fictionet_core::pool::Packets;
-use fictionet_interface_datagrams as datagrams;
 
-/// The text of a segment owed to IP (`Owing`), in the packet of the
-/// network's pool taken for the segment when it became owed: room for the
-/// segment's TCP header and the IP header in front of it, then the text,
-/// so the layers below write their headers where they go. Octets of the
-/// send buffer are written into the packet when the segment is pulled, or
-/// before they leave the buffer (`TcpConnection::own_sent`); from then on
-/// the segment owns its range, as it does the empty range of a segment
-/// with no text, or a range it owned before it became owed. A segment with
-/// no text whose packet the pool did not have has none.
-pub enum Text<P> {
-    /// No octets and no packet.
-    Empty,
-    /// The octets at `[start, start + len)` of the send buffer, for
-    /// `packet` from `room` on.
-    Sent {
-        start: u64,
-        len: u64,
-        room: usize,
-        packet: P,
-    },
-    /// A range the segment owns.
-    Owned(Piece<P>),
-}
-
-impl<P: AsRef<[u8]>> Text<P> {
-    /// How many octets.
-    pub const fn octets(&self) -> u64 {
-        match self {
-            Self::Empty => 0,
-            Self::Sent { len, .. } => *len,
-            Self::Owned(piece) => piece.len() as u64,
-        }
-    }
-}
-
-/// A segment a step owes IP (`TcpSpec.enqueue`): its header as `decorate`
-/// made it, its text, and the IP fields it goes with, as they were when it
-/// became owed; the IP options, the connection's source route, are written
-/// in front of it when it is pulled (`wire::sent`). The shared SEND record (`IpSend`) is built from it when IP
-/// pulls it (`Source<Down<IpRequest>>::next`).
-pub struct Owing<P> {
-    pub header: Header,
-    pub text: Text<P>,
+/// A segment's IP fields and sockets, as the connection had them when the
+/// segment became owed: what the shared SEND record (`IpSend`) is built
+/// with besides the segment's octets.
+#[derive(Clone, Copy)]
+pub struct Ends {
     pub source: Address,
     pub destination: Address,
     pub source_port: u16,
@@ -73,11 +31,64 @@ pub struct Owing<P> {
     pub rcv_user: u32,
 }
 
-/// What a step owes IP: a segment, or a call of IP's (negative advice,
-/// `ADVISE_DELIVPROB`).
-pub enum Owed<P> {
-    Segment(Owing<P>),
-    Query(datagrams::Query<Address>),
+/// A reset the connection owes IP (RFC 9293 sections 3.5.2, 3.10.5 and
+/// 3.10.7): its header as `decorate` made it when it became owed, with the
+/// IP fields and sockets of that moment, since the connection that owes it
+/// may be closed by the time IP pulls it.
+#[derive(Clone, Copy)]
+pub struct Reset {
+    pub header: Header,
+    pub ends: Ends,
+    /// The source route then (RFC 9293 section 3.9.2.1).
+    pub route: Option<crate::types::Route>,
+}
+
+/// What the connection owes IP, built into a request when IP pulls it
+/// (`TcpConnection::pull`): an arriving segment, a command or a timer only
+/// changes this state, and each pull builds one segment from the state of
+/// that moment (`decorate` reads it then). Nothing here holds a built
+/// segment but the reset, whose form an earlier segment fixed.
+#[derive(Clone, Copy)]
+pub struct Owes {
+    /// A reset to answer, or the connection's own.
+    pub reset: Option<Reset>,
+    /// RFC 9293 section 3.10.7.4 and RFC 5961: an acknowledgment owed in
+    /// reply (`<SEQ=SND.NXT><ACK=RCV.NXT><CTL=ACK>`), which goes as a bare
+    /// ACK before any segment with text (rfc/tcp's `Reply.ack`).
+    pub reply: bool,
+    /// The reply ACK became owed before the reset: it goes first.
+    pub reply_first: bool,
+    /// An acknowledgment owed: the next segment with ACK carries it, and
+    /// with none to send it goes as a bare ACK.
+    pub ack: bool,
+    /// The retransmission point: the part of the head of the retransmission
+    /// queue its last retransmission sends (`retransmit_head`).
+    pub resend: Option<Sent>,
+    /// The first sequence position of the retransmission queue's entries
+    /// that are sent and not yet built: every entry from here up to SND.NXT
+    /// is owed, oldest first (new text, SYN and FIN).
+    pub next: u64,
+    /// RFC 9293 section 3.8.4: a keep-alive owed.
+    pub keep_alive: bool,
+    /// RFC 9293 section 3.8.3 (b): negative advice owed to IP
+    /// (`ADVISE_DELIVPROB`).
+    pub advice: bool,
+}
+
+impl Owes {
+    /// Nothing owed, the next entry at `next`.
+    pub const fn idle(next: u64) -> Self {
+        Self {
+            reset: None,
+            reply: false,
+            reply_first: false,
+            ack: false,
+            resend: None,
+            next,
+            keep_alive: false,
+            advice: false,
+        }
+    }
 }
 
 /// The send buffer: `len` octets from position `base`, the first at index
@@ -192,65 +203,6 @@ impl<R: AsRef<[u8]> + AsMut<[u8]>> SendBuffer<R> {
         let start = ring_index(self.head, (position - self.base) as usize, self.size);
         copy_out(out, buffer.as_ref(), start, self.size);
     }
-
-    /// The octets at `[position, position + count)`, copied into one
-    /// packet of the network's packet pool after `room` octets left for the
-    /// headers: the own packet of a segment not yet owed to IP that must
-    /// outlive the octets' place. No octets when the buffer does not hold
-    /// them all; `None` when the pool has no packet that big free.
-    pub fn span<K: Packets>(
-        &self,
-        position: u64,
-        count: u64,
-        packets: &mut K,
-        room: usize,
-    ) -> Option<Payload<K::Packet>> {
-        if count == 0 {
-            return Some(Payload::empty());
-        }
-        if (position < self.base) | (count > self.len as u64) {
-            return Some(Payload::empty());
-        }
-        if position - self.base > self.len as u64 - count {
-            return Some(Payload::empty());
-        }
-        let Some(buffer) = &self.bytes else {
-            return Some(Payload::empty());
-        };
-        let start = ring_index(self.head, (position - self.base) as usize, self.size);
-        let end = room + count as usize;
-        let Some(mut packet) = packets.take(end) else {
-            return None;
-        };
-        let octets = packet.as_mut();
-        if octets.len() < end {
-            return None;
-        }
-        copy_out(&mut octets[room..end], buffer.as_ref(), start, self.size);
-        Some(Payload::one(piece_of(packet, room, end)))
-    }
-}
-
-/// Gives a payload of send-buffer positions its own copy of the octets, in
-/// one packet of the pool after `room` octets for the headers
-/// (`SendBuffer::span`); other payloads stay. Whether the payload now owns
-/// its octets: `false` when the pool had no packet for them, and the
-/// payload names the positions still.
-pub fn own<K: Packets, R: AsRef<[u8]> + AsMut<[u8]>>(
-    buffer: &SendBuffer<R>,
-    packets: &mut K,
-    payload: &mut Payload<K::Packet>,
-    room: usize,
-) -> bool {
-    if let Payload::Sent { start, len } = payload {
-        let start = *start;
-        let len = *len;
-        match buffer.span(start, len, packets, room) {
-            Some(owned) => *payload = owned,
-            None => return false,
-        }
-    }
-    true
 }
 
 /// Fills `out` from the ring of `size` octets `ring`, from index `start`
@@ -283,23 +235,6 @@ fn ring_index(head: usize, count: usize, capacity: usize) -> usize {
     } else {
         head + count
     }
-}
-
-/// Copies at most `limit` octets of `source` from `from` on into `out` at
-/// `at`, as many as fit; returns how many.
-pub fn copy_into(out: &mut [u8], at: usize, source: &[u8], from: usize, limit: usize) -> usize {
-    if (at > out.len()) | (from > source.len()) {
-        return 0;
-    }
-    let mut count = source.len() - from;
-    if count > limit {
-        count = limit;
-    }
-    if count > out.len() - at {
-        count = out.len() - at;
-    }
-    out[at..at + count].copy_from_slice(&source[from..from + count]);
-    count
 }
 
 /// RFC 9293 sections 3.3.1 and 3.10.8 (`TcpSpec.Sent`): one entry of the

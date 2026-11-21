@@ -20,7 +20,7 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<M, Clause0_Handle, Clause0_Rows, Clause0_Buckets, Clause0_Spare, Clause0_Clause0_Packet, Clause0_Clause0_Packets, Clause0_Clause0_Buffer, Clause0_Clause0_Bitmap, Clause0_Clause0_Sent, Clause0_Clause0_Ip, Clause0_Clause0_User, Clause0_Clause0_Deferred>}::connection]:
+/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<M, Clause0_Handle, Clause0_Rows, Clause0_Buckets, Clause0_Spare, Clause0_Clause0_Packet, Clause0_Clause0_Packets, Clause0_Clause0_Buffer, Clause0_Clause0_Bitmap, Clause0_Clause0_Sent, Clause0_Clause0_User>}::connection]:
     Source: 'engines/tcp/src/host/mod.rs'
     Visibility: public -/
 def host.Tcp.connection
@@ -28,20 +28,17 @@ def host.Tcp.connection
   {Clause0_Buckets : Type _} {Clause0_Spare : Type _} {Clause0_Clause0_Packet :
   Type _} {Clause0_Clause0_Packets : Type _} {Clause0_Clause0_Buffer : Type _}
   {Clause0_Clause0_Bitmap : Type _} {Clause0_Clause0_Sent : Type _}
-  {Clause0_Clause0_Ip : Type _} {Clause0_Clause0_User : Type _}
-  {Clause0_Clause0_Deferred : Type _} (MemoryInst : host.Memory M
-  Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
-  Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
-  Clause0_Clause0_Bitmap Clause0_Clause0_Sent Clause0_Clause0_Ip
-  Clause0_Clause0_User Clause0_Clause0_Deferred)
+  {Clause0_Clause0_User : Type _} (MemoryInst : host.Memory M Clause0_Handle
+  Clause0_Rows Clause0_Buckets Clause0_Spare Clause0_Clause0_Packet
+  Clause0_Clause0_Packets Clause0_Clause0_Buffer Clause0_Clause0_Bitmap
+  Clause0_Clause0_Sent Clause0_Clause0_User)
   (self : host.Tcp M Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
   Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
-  Clause0_Clause0_Bitmap Clause0_Clause0_Sent Clause0_Clause0_Ip
-  Clause0_Clause0_User Clause0_Clause0_Deferred) (slot : Clause0_Handle) :
+  Clause0_Clause0_Bitmap Clause0_Clause0_Sent Clause0_Clause0_User)
+  (slot : Clause0_Handle) :
   Result (Option (TcpConnection M Clause0_Clause0_Packet
     Clause0_Clause0_Packets Clause0_Clause0_Buffer Clause0_Clause0_Bitmap
-    Clause0_Clause0_Sent Clause0_Clause0_Ip Clause0_Clause0_User
-    Clause0_Clause0_Deferred))
+    Clause0_Clause0_Sent Clause0_Clause0_User))
   := do
   let o ←
     MemoryInst.fictionet_corepoolPoolSelf_RowsRowTcpConnectionSelf_HandleSelf_HandleInst.get

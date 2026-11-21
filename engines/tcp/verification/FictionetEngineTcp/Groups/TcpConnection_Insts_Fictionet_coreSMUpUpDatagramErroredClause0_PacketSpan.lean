@@ -8,7 +8,7 @@ public import FictionetCore.Groups.stack_Up
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
 public import FictionetInterfaceDatagrams.Groups.PathNotice
 public import FictionetInterfaceDatagrams.Groups.Specific
-public import FictionetEngineTcp.Groups.types_Payload
+public import FictionetEngineTcp.Groups.send_Sent
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.TcpConnection_output_room
 @[expose] public section
@@ -28,20 +28,19 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- Trait implementation: [fictionet_engine_tcp::{impl fictionet_core::SM<fictionet_core::stack::Up<fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Datagram<Clause0_Packet>, fictionet_interface_datagrams::Errored<Clause0_Packet, fictionet_codec::parse::Span>>>> for fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}]
+/-- Trait implementation: [fictionet_engine_tcp::{impl fictionet_core::SM<fictionet_core::stack::Up<fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Datagram<Clause0_Packet>, fictionet_interface_datagrams::Errored<Clause0_Packet, fictionet_codec::parse::Span>>>> for fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}]
     Source: 'engines/tcp/src/lib.rs' -/
 @[reducible]
 def TcpConnection.Insts.Fictionet_coreSMUpUpDatagramErroredClause0_PacketSpan
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
-  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-  Clause0_Deferred) : fictionet_core.SM (TcpConnection M Clause0_Packet
-  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip
-  Clause0_User Clause0_Deferred) (fictionet_core.stack.Up
-  (fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Datagram
-  Clause0_Packet) (fictionet_interface_datagrams.Errored Clause0_Packet
+  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
+  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User) :
+  fictionet_core.SM (TcpConnection M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
+  (fictionet_core.stack.Up (fictionet_interface_datagrams.Up
+  (fictionet_interface_datagrams.Datagram Clause0_Packet)
+  (fictionet_interface_datagrams.Errored Clause0_Packet
   fictionet_codec.parse.Span))) := {
   step := fun {I : Type} (fictionet_coreSourcePUpUpDatagramErroredPSpanInst :
     fictionet_core.Source I (fictionet_core.stack.Up

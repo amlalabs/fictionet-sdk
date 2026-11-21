@@ -12,7 +12,7 @@ public import FictionetInterfaceDatagrams.Groups.Upward
 public import FictionetProtoTcp.Groups.segment_DecodeError
 public import FictionetProtoTcp.Groups.segment_Permitted
 public import FictionetProtoTcp.Groups.segment_zeros_loop
-public import FictionetEngineTcp.Groups.types_Payload
+public import FictionetEngineTcp.Groups.send_Sent
 public import FictionetEngineTcp.Groups.wire_network_of
 public import FictionetEngineTcp.Groups.wire_Reading
 @[expose] public section
@@ -54,10 +54,8 @@ def wire.decode
 def wire.reading
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
-  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-  Clause0_Deferred)
+  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
+  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
   (item : fictionet_interface_datagrams.Up
   (fictionet_interface_datagrams.Datagram Clause0_Packet)
   (fictionet_interface_datagrams.Errored Clause0_Packet

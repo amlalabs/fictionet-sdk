@@ -9,7 +9,7 @@ public import FictionetEngineTcp.Groups.host_OpenError
 public import FictionetEngineTcp.Groups.host_rows_Line
 public import FictionetEngineTcp.Groups.host_Tcp_configured
 public import FictionetEngineTcp.Groups.host_Tcp_iss_offset
-public import FictionetEngineTcp.Groups.empty_places_loop
+public import FictionetEngineTcp.Groups.valid_segments
 public import FictionetEngineTcp.Groups.host_Tcp_listened
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -28,33 +28,29 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<M, Clause0_Handle, Clause0_Rows, Clause0_Buckets, Clause0_Spare, Clause0_Clause0_Packet, Clause0_Clause0_Packets, Clause0_Clause0_Buffer, Clause0_Clause0_Bitmap, Clause0_Clause0_Sent, Clause0_Clause0_Ip, Clause0_Clause0_User, Clause0_Clause0_Deferred>}::make_active]:
+/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<M, Clause0_Handle, Clause0_Rows, Clause0_Buckets, Clause0_Spare, Clause0_Clause0_Packet, Clause0_Clause0_Packets, Clause0_Clause0_Buffer, Clause0_Clause0_Bitmap, Clause0_Clause0_Sent, Clause0_Clause0_User>}::make_active]:
     Source: 'engines/tcp/src/host/mod.rs' -/
 def host.Tcp.make_active
   {M : Type _} {Clause0_Handle : Type _} {Clause0_Rows : Type _}
   {Clause0_Buckets : Type _} {Clause0_Spare : Type _} {Clause0_Clause0_Packet :
   Type _} {Clause0_Clause0_Packets : Type _} {Clause0_Clause0_Buffer : Type _}
   {Clause0_Clause0_Bitmap : Type _} {Clause0_Clause0_Sent : Type _}
-  {Clause0_Clause0_Ip : Type _} {Clause0_Clause0_User : Type _}
-  {Clause0_Clause0_Deferred : Type _} (MemoryInst : host.Memory M
-  Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
-  Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
-  Clause0_Clause0_Bitmap Clause0_Clause0_Sent Clause0_Clause0_Ip
-  Clause0_Clause0_User Clause0_Clause0_Deferred)
+  {Clause0_Clause0_User : Type _} (MemoryInst : host.Memory M Clause0_Handle
+  Clause0_Rows Clause0_Buckets Clause0_Spare Clause0_Clause0_Packet
+  Clause0_Clause0_Packets Clause0_Clause0_Buffer Clause0_Clause0_Bitmap
+  Clause0_Clause0_Sent Clause0_Clause0_User)
   (self : host.Tcp M Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
   Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
-  Clause0_Clause0_Bitmap Clause0_Clause0_Sent Clause0_Clause0_Ip
-  Clause0_Clause0_User Clause0_Clause0_Deferred)
+  Clause0_Clause0_Bitmap Clause0_Clause0_Sent Clause0_Clause0_User)
   («local» : fictionet_core.addresses.Address) (foreign : Bool)
   (port : Std.U16) (remote : types.Socket) :
   Result ((core.result.Result ((TcpConnection M Clause0_Clause0_Packet
     Clause0_Clause0_Packets Clause0_Clause0_Buffer Clause0_Clause0_Bitmap
-    Clause0_Clause0_Sent Clause0_Clause0_Ip Clause0_Clause0_User
-    Clause0_Clause0_Deferred) × types.SocketPair) host.OpenError) × (host.Tcp
-    M Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
-    Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
-    Clause0_Clause0_Bitmap Clause0_Clause0_Sent Clause0_Clause0_Ip
-    Clause0_Clause0_User Clause0_Clause0_Deferred))
+    Clause0_Clause0_Sent Clause0_Clause0_User) × types.SocketPair)
+    host.OpenError) × (host.Tcp M Clause0_Handle Clause0_Rows Clause0_Buckets
+    Clause0_Spare Clause0_Clause0_Packet Clause0_Clause0_Packets
+    Clause0_Clause0_Buffer Clause0_Clause0_Bitmap Clause0_Clause0_Sent
+    Clause0_Clause0_User))
   := do
   let b ← fictionet_core.endpoints.Address.is_v4 «local»
   let b1 ← fictionet_core.endpoints.Address.is_v4 remote.address

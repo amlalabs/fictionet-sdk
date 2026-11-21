@@ -3,15 +3,13 @@ module
 public import Aeneas
 public import FictionetEngineTcp.Groups.control_later
 public import FictionetEngineTcp.Groups.control_RETRANSMIT
-public import FictionetEngineTcp.Groups.control_ACK_DUE
 public import FictionetEngineTcp.Groups.control_PROBE
 public import FictionetEngineTcp.Groups.control_OVERRIDE
 public import FictionetEngineTcp.Groups.control_KEEP
-public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.types_RouteKind
-public import FictionetEngineTcp.Groups.types_Payload
+public import FictionetEngineTcp.Groups.send_Sent
 public import FictionetEngineTcp.Groups.Hold
-public import FictionetEngineTcp.Groups.rules_Before
+public import FictionetEngineTcp.Groups.rules_TcpConnection_r2_threshold
 public import FictionetEngineTcp.Groups.rules_TcpConnection_retransmit_at
 public import FictionetEngineTcp.Groups.rules_TcpConnection_override_deadline
 public import FictionetEngineTcp.Groups.rules_TcpConnection_keep_alive_eligible
@@ -33,17 +31,15 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::persisting]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::persisting]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.persisting
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
-  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-  Clause0_Deferred)
+  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
+  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred) :
+  Clause0_Bitmap Clause0_Sent Clause0_User) :
   Result Bool
   := do
   if self.tcb.snd_window != 0#u64
@@ -54,18 +50,15 @@ def rules.TcpConnection.persisting
     ok ((b1 && (self.tcb.snd_una = self.tcb.snd_next)) && ((self.unsent >
       0#u64) || (self.tcb.close_queued && b)))
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::persist_deadline]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::persist_deadline]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.persist_deadline
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
-  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-  Clause0_Deferred)
+  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
+  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
-  (rto : Std.U64) :
+  Clause0_Bitmap Clause0_Sent Clause0_User) (rto : Std.U64) :
   Result (Option Std.U64)
   := do
   let b ← rules.TcpConnection.persisting memoryMemoryInst self
@@ -78,25 +71,22 @@ def rules.TcpConnection.persist_deadline
     | some _ => ok o
   else ok none
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::other_timers]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::other_timers]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.other_timers
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
-  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-  Clause0_Deferred)
+  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
+  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
-  (before : rules.Before) (acked : Bool) :
+  Clause0_Bitmap Clause0_Sent Clause0_User) :
   Result (TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-    Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
+    Clause0_Bitmap Clause0_Sent Clause0_User)
   := do
   let rto ← control.Tcb.rto self.tcb
   let probe ← rules.TcpConnection.persist_deadline memoryMemoryInst self rto
   let interval ←
-    rules.TcpConnection.persist_interval memoryMemoryInst self before rto
+    rules.TcpConnection.persist_interval memoryMemoryInst self rto
   let t ← control.Tcb.set_deadline self.tcb control.PROBE probe
   let keep ←
     rules.TcpConnection.keep_deadline memoryMemoryInst
@@ -106,43 +96,30 @@ def rules.TcpConnection.other_timers
       keep
   let override_at ←
     rules.TcpConnection.override_deadline memoryMemoryInst
-      { self with tcb := t1 } before
+      { self with tcb := t1 }
   let t2 ← control.Tcb.set_deadline t1 control.OVERRIDE override_at
-  if acked
-  then
-    let t3 ← control.Tcb.set_deadline t2 control.ACK_DUE none
-    ok
-      {
-        self
-          with
-          tcb := { t3 with unacked_bytes := 0#u64, unacked_segments := 0#u64 }
-      }
-  else ok { self with tcb := t2 }
+  ok { self with tcb := t2 }
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::timers]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::timers]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.timers
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
-  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-  Clause0_Deferred)
+  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
+  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
-  (before : rules.Before) (refresh : Bool) (resent : Bool) (acked : Bool) :
+  Clause0_Bitmap Clause0_Sent Clause0_User) (refresh : Bool) (resent : Bool) :
   Result (TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-    Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
+    Clause0_Bitmap Clause0_Sent Clause0_User)
   := do
   let running ← control.Tcb.live self.tcb
-  let b ← control.holds_sequence before.state
   let retransmit ←
     if running
     then
       do
       let i ←
-        rules.TcpConnection.retransmit_at memoryMemoryInst self (((¬ b) ||
-          (before.snd_una < self.tcb.snd_una)) || resent)
+        rules.TcpConnection.retransmit_at memoryMemoryInst self
+          (self.marks.restart || resent)
       ok (some i)
     else ok none
   let t ← control.Tcb.set_deadline self.tcb control.RETRANSMIT retransmit
@@ -150,10 +127,9 @@ def rules.TcpConnection.timers
     if running
     then
       rules.TcpConnection.user_deadline_at memoryMemoryInst
-        { self with tcb := t } before refresh ((¬ b) || (before.snd_una <
-        self.tcb.snd_una)) retransmit
+        { self with tcb := t } refresh self.marks.restart retransmit
     else ok none
   rules.TcpConnection.other_timers memoryMemoryInst
-    { self with tcb := { t with user_deadline := o } } before acked
+    { self with tcb := { t with user_deadline := o } }
 
 end fictionet_engine_tcp

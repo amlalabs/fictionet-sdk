@@ -5,12 +5,12 @@ public import FictionetInterfaceDatagrams.Groups.Datagram_ipv6
 public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetProtoTcp.Groups.segment_Permitted
 public import FictionetProtoTcp.Groups.tcp_flags_SYN
-public import FictionetEngineTcp.Groups.types_Payload
+public import FictionetEngineTcp.Groups.send_Sent
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.rules_TcpConnection_addressed
 public import FictionetEngineTcp.Groups.wire_ce
 public import FictionetEngineTcp.Groups.wire_verdicts
-public import FictionetEngineTcp.Groups.types_MAX_SACK
+public import FictionetEngineTcp.Groups.types_piece_of
 public import FictionetEngineTcp.Groups.types_Payload_normalize_bounds
 public import FictionetEngineTcp.Groups.rules_sack_within
 public import FictionetEngineTcp.Groups.rules_TcpConnection_met
@@ -40,22 +40,19 @@ def rules.valid_envelope
   ok ((¬ ((i != 0#u8) && broadcast)) && (¬ ((i != 0#u8) && (¬
     source_valid))))
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::arrived]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::arrived]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.arrived
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
-  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-  Clause0_Deferred)
+  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
+  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
+  Clause0_Bitmap Clause0_Sent Clause0_User)
   (d : fictionet_interface_datagrams.Datagram Clause0_Packet)
   (decoded : fictionet_proto_tcp.segment.Decoded) :
   Result (Bool × (TcpConnection M Clause0_Packet Clause0_Packets
-    Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-    Clause0_Deferred))
+    Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User))
   := do
   let (broadcast, source_valid) ← wire.verdicts memoryMemoryInst d
   let envelope ←
@@ -83,7 +80,7 @@ def rules.TcpConnection.arrived
       { segment with payload := p }
   let (refresh, self3, segment1) ←
     rules.TcpConnection.segment memoryMemoryInst self2
-      { segment with payload := p } { envelope, more := false, ce := b } none
+      { segment with payload := p } { envelope, ce := b } none
   let b1 ←
     match self3.holding with
     | Hold.Nothing => ok false

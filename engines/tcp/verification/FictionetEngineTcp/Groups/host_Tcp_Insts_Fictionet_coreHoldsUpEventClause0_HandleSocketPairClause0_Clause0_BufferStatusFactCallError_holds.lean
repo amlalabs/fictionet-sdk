@@ -28,7 +28,7 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::host::{impl fictionet_core::Holds<fictionet_core::stack::Up<fictionet_interface_streams::Event<Clause0_Handle, fictionet_engine_tcp::types::SocketPair, Clause0_Clause0_Buffer, fictionet_engine_tcp::types::Status, fictionet_engine_tcp::host::upper::Fact, fictionet_engine_tcp::types::CallError>>> for fictionet_engine_tcp::host::Tcp<M, Clause0_Handle, Clause0_Rows, Clause0_Buckets, Clause0_Spare, Clause0_Clause0_Packet, Clause0_Clause0_Packets, Clause0_Clause0_Buffer, Clause0_Clause0_Bitmap, Clause0_Clause0_Sent, Clause0_Clause0_Ip, Clause0_Clause0_User, Clause0_Clause0_Deferred>}::holds]:
+/-- [fictionet_engine_tcp::host::{impl fictionet_core::Holds<fictionet_core::stack::Up<fictionet_interface_streams::Event<Clause0_Handle, fictionet_engine_tcp::types::SocketPair, Clause0_Clause0_Buffer, fictionet_engine_tcp::types::Status, fictionet_engine_tcp::host::upper::Fact, fictionet_engine_tcp::types::CallError>>> for fictionet_engine_tcp::host::Tcp<M, Clause0_Handle, Clause0_Rows, Clause0_Buckets, Clause0_Spare, Clause0_Clause0_Packet, Clause0_Clause0_Packets, Clause0_Clause0_Buffer, Clause0_Clause0_Bitmap, Clause0_Clause0_Sent, Clause0_Clause0_User>}::holds]:
     Source: 'engines/tcp/src/host/mod.rs'
     Visibility: public -/
 def
@@ -37,23 +37,20 @@ def
   {Clause0_Buckets : Type _} {Clause0_Spare : Type _} {Clause0_Clause0_Packet :
   Type _} {Clause0_Clause0_Packets : Type _} {Clause0_Clause0_Buffer : Type _}
   {Clause0_Clause0_Bitmap : Type _} {Clause0_Clause0_Sent : Type _}
-  {Clause0_Clause0_Ip : Type _} {Clause0_Clause0_User : Type _}
-  {Clause0_Clause0_Deferred : Type _} (MemoryInst : host.Memory M
-  Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
-  Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
-  Clause0_Clause0_Bitmap Clause0_Clause0_Sent Clause0_Clause0_Ip
-  Clause0_Clause0_User Clause0_Clause0_Deferred)
+  {Clause0_Clause0_User : Type _} (MemoryInst : host.Memory M Clause0_Handle
+  Clause0_Rows Clause0_Buckets Clause0_Spare Clause0_Clause0_Packet
+  Clause0_Clause0_Packets Clause0_Clause0_Buffer Clause0_Clause0_Bitmap
+  Clause0_Clause0_Sent Clause0_Clause0_User)
   (self : host.Tcp M Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
   Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
-  Clause0_Clause0_Bitmap Clause0_Clause0_Sent Clause0_Clause0_Ip
-  Clause0_Clause0_User Clause0_Clause0_Deferred) :
+  Clause0_Clause0_Bitmap Clause0_Clause0_Sent Clause0_Clause0_User) :
   Result Bool
   := do
   let b := core.option.Option.is_some self.answer
   let b1 ← host.rows.Fifo.is_empty MemoryInst.coremarkerCopyInst self.telling
   ok (b || (¬ b1))
 
-/-- Trait implementation: [fictionet_engine_tcp::host::{impl fictionet_core::Holds<fictionet_core::stack::Up<fictionet_interface_streams::Event<Clause0_Handle, fictionet_engine_tcp::types::SocketPair, Clause0_Clause0_Buffer, fictionet_engine_tcp::types::Status, fictionet_engine_tcp::host::upper::Fact, fictionet_engine_tcp::types::CallError>>> for fictionet_engine_tcp::host::Tcp<M, Clause0_Handle, Clause0_Rows, Clause0_Buckets, Clause0_Spare, Clause0_Clause0_Packet, Clause0_Clause0_Packets, Clause0_Clause0_Buffer, Clause0_Clause0_Bitmap, Clause0_Clause0_Sent, Clause0_Clause0_Ip, Clause0_Clause0_User, Clause0_Clause0_Deferred>}]
+/-- Trait implementation: [fictionet_engine_tcp::host::{impl fictionet_core::Holds<fictionet_core::stack::Up<fictionet_interface_streams::Event<Clause0_Handle, fictionet_engine_tcp::types::SocketPair, Clause0_Clause0_Buffer, fictionet_engine_tcp::types::Status, fictionet_engine_tcp::host::upper::Fact, fictionet_engine_tcp::types::CallError>>> for fictionet_engine_tcp::host::Tcp<M, Clause0_Handle, Clause0_Rows, Clause0_Buckets, Clause0_Spare, Clause0_Clause0_Packet, Clause0_Clause0_Packets, Clause0_Clause0_Buffer, Clause0_Clause0_Bitmap, Clause0_Clause0_Sent, Clause0_Clause0_User>}]
     Source: 'engines/tcp/src/host/mod.rs' -/
 @[reducible]
 def
@@ -62,18 +59,16 @@ def
   {Clause0_Buckets : Type _} {Clause0_Spare : Type _} {Clause0_Clause0_Packet :
   Type _} {Clause0_Clause0_Packets : Type _} {Clause0_Clause0_Buffer : Type _}
   {Clause0_Clause0_Bitmap : Type _} {Clause0_Clause0_Sent : Type _}
-  {Clause0_Clause0_Ip : Type _} {Clause0_Clause0_User : Type _}
-  {Clause0_Clause0_Deferred : Type _} (MemoryInst : host.Memory M
+  {Clause0_Clause0_User : Type _} (MemoryInst : host.Memory M Clause0_Handle
+  Clause0_Rows Clause0_Buckets Clause0_Spare Clause0_Clause0_Packet
+  Clause0_Clause0_Packets Clause0_Clause0_Buffer Clause0_Clause0_Bitmap
+  Clause0_Clause0_Sent Clause0_Clause0_User) : fictionet_core.Holds (host.Tcp M
   Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
   Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
-  Clause0_Clause0_Bitmap Clause0_Clause0_Sent Clause0_Clause0_Ip
-  Clause0_Clause0_User Clause0_Clause0_Deferred) : fictionet_core.Holds
-  (host.Tcp M Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
-  Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
-  Clause0_Clause0_Bitmap Clause0_Clause0_Sent Clause0_Clause0_Ip
-  Clause0_Clause0_User Clause0_Clause0_Deferred) (fictionet_core.stack.Up
-  (fictionet_interface_streams.Event Clause0_Handle types.SocketPair
-  Clause0_Clause0_Buffer types.Status host.upper.Fact types.CallError)) := {
+  Clause0_Clause0_Bitmap Clause0_Clause0_Sent Clause0_Clause0_User)
+  (fictionet_core.stack.Up (fictionet_interface_streams.Event Clause0_Handle
+  types.SocketPair Clause0_Clause0_Buffer types.Status host.upper.Fact
+  types.CallError)) := {
   holds :=
     host.Tcp.Insts.Fictionet_coreHoldsUpEventClause0_HandleSocketPairClause0_Clause0_BufferStatusFactCallError.holds
     MemoryInst

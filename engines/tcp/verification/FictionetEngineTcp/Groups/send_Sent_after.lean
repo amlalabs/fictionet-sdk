@@ -10,15 +10,13 @@ public import FictionetEngineTcp.Groups.control_Choice
 public import FictionetEngineTcp.Groups.control_congestion_timeout
 public import FictionetEngineTcp.Groups.types_RouteKind
 public import FictionetEngineTcp.Groups.send_Sent
-public import FictionetEngineTcp.Groups.types_Payload
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.send_SentRing_front
 public import FictionetEngineTcp.Groups.receive_Window_impl_runs
 public import FictionetEngineTcp.Groups.send_SentRing_impl_len
-public import FictionetEngineTcp.Groups.send_Sent_length
 public import FictionetEngineTcp.Groups.send_Scoreboard_clear_loop
-public import FictionetEngineTcp.Groups.rules_TcpConnection_emit
-public import FictionetEngineTcp.Groups.send_Sent_text_start
+public import FictionetEngineTcp.Groups.send_Sent_length
+public import FictionetEngineTcp.Groups.rules_TcpConnection_set_congestion
 public import FictionetEngineTcp.Groups.send_SentRing_set
 public import FictionetEngineTcp.Groups.send_SentRing_pop_front
 public import FictionetEngineTcp.Groups.send_SentRing_push_front
@@ -63,19 +61,17 @@ def send.Sent.after (self : send.Sent) (ack : Std.U64) : Result send.Sent := do
         fin := (self.fin && (ack < «end»))
     }
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::retransmit_head]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::retransmit_head]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.retransmit_head
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
-  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-  Clause0_Deferred)
+  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
+  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred) :
+  Clause0_Bitmap Clause0_Sent Clause0_User) :
   Result (TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-    Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
+    Clause0_Bitmap Clause0_Sent Clause0_User)
   := do
   let o ←
     send.SentRing.front memoryMemoryInst.coreconvertAsRefSelf_SentSliceSentInst
@@ -179,37 +175,42 @@ def rules.TcpConnection.retransmit_head
             then ok self.tcb.timing
             else ok none
           ok (sr2, o3)
-      let (segment, self1) ←
-        rules.TcpConnection.render memoryMemoryInst
-          {
-            self
-              with
-              tcb :=
-                { self.tcb with last_sent_at := self.tcb.now, timing := o2 },
-              sent := sr3
-          }
-          {
-            s
-              with
-              len := i5,
-              fin := (s.fin && (i6 <= budget)),
-              psh := (s.psh && (s.len <= budget))
-          }
-      rules.TcpConnection.emit memoryMemoryInst self1 segment
+      let i11 ← control.sub0 s.transmissions 1#u64
+      ok
+        {
+          self
+            with
+            tcb := { self.tcb with last_sent_at := self.tcb.now, timing := o2 },
+            sent := sr3,
+            owes :=
+              {
+                self.owes
+                  with
+                  resend :=
+                    (some
+                      {
+                        s
+                          with
+                          len := i5,
+                          fin := (s.fin && (i6 <= budget)),
+                          psh := (s.psh && (s.len <= budget))
+                      })
+              },
+            marks := { self.marks with resent := (some i11) },
+            logged := true
+        }
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::timeout]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::timeout]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.timeout
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
-  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-  Clause0_Deferred)
+  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
+  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred) :
+  Clause0_Bitmap Clause0_Sent Clause0_User) :
   Result (TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-    Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
+    Clause0_Bitmap Clause0_Sent Clause0_User)
   := do
   let head ←
     send.SentRing.front memoryMemoryInst.coreconvertAsRefSelf_SentSliceSentInst
@@ -232,34 +233,30 @@ def rules.TcpConnection.timeout
     if repeated
     then ok self.tcb.congestion.ssthresh
     else control.chosen_threshold self.choice flight self.tcb.congestion.mss
-  let s ←
-    send.Scoreboard.clear
-      memoryMemoryInst.coreconvertAsRefSelf_BitmapSliceU64Inst
-      memoryMemoryInst.coreconvertAsMutSelf_BitmapSliceU64Inst self.peer
   let self1 ←
-    rules.TcpConnection.retransmit_head memoryMemoryInst
+    rules.TcpConnection.set_congestion memoryMemoryInst
       {
         self
           with
-          tcb :=
-            {
-              t2
-                with
-                congestion := { c with ssthresh := i1 },
-                syn_retransmitted := (t2.syn_retransmitted || syn)
-            },
-          peer := s
-      }
+          tcb := { t2 with syn_retransmitted := (t2.syn_retransmitted || syn) }
+      } { c with ssthresh := i1 }
+  let s ←
+    send.Scoreboard.clear
+      memoryMemoryInst.coreconvertAsRefSelf_BitmapSliceU64Inst
+      memoryMemoryInst.coreconvertAsMutSelf_BitmapSliceU64Inst self1.peer
+  let self2 ←
+    rules.TcpConnection.retransmit_head memoryMemoryInst
+      { self1 with peer := s }
   let o ←
     send.SentRing.front memoryMemoryInst.coreconvertAsRefSelf_SentSliceSentInst
-      memoryMemoryInst.coreconvertAsMutSelf_SentSliceSentInst self1.sent
+      memoryMemoryInst.coreconvertAsMutSelf_SentSliceSentInst self2.sent
   match o with
-  | none => ok self1
+  | none => ok self2
   | some first =>
     let sr ←
       send.SentRing.set memoryMemoryInst.coreconvertAsRefSelf_SentSliceSentInst
-        memoryMemoryInst.coreconvertAsMutSelf_SentSliceSentInst self1.sent
+        memoryMemoryInst.coreconvertAsMutSelf_SentSliceSentInst self2.sent
         0#usize { first with timeout_sent := true }
-    ok { self1 with sent := sr }
+    ok { self2 with sent := sr }
 
 end fictionet_engine_tcp

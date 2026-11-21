@@ -9,11 +9,11 @@ public import FictionetInterfaceDatagrams.Groups.Request
 public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetEngineTcp.Groups.types_Mptcp
 public import FictionetEngineTcp.Groups.host_rows_Cover
-public import FictionetEngineTcp.Groups.types_Payload
+public import FictionetEngineTcp.Groups.send_Sent
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.types_Outgoing
 public import FictionetEngineTcp.Groups.types_Mptcp_empty
-public import FictionetEngineTcp.Groups.TcpConnection_unpin
+public import FictionetEngineTcp.Groups.Next
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -36,24 +36,21 @@ namespace fictionet_engine_tcp
 @[global_simps, irreducible]
 def NO_MPTCP : Result types.Mptcp := types.Mptcp.empty
 
-/-- [fictionet_engine_tcp::{impl fictionet_core::Source<fictionet_core::stack::Down<fictionet_interface_datagrams::Request<fictionet_interface_datagrams::Datagram<Clause0_Packet>, fictionet_engine_tcp::types::Outgoing<Clause0_Packet>>>> for fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::next]:
+/-- [fictionet_engine_tcp::{impl fictionet_core::Source<fictionet_core::stack::Down<fictionet_interface_datagrams::Request<fictionet_interface_datagrams::Datagram<Clause0_Packet>, fictionet_engine_tcp::types::Outgoing<Clause0_Packet>>>> for fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::next]:
     Source: 'engines/tcp/src/lib.rs'
     Visibility: public -/
 def TcpConnection.Insts.Fictionet_coreSourceDownRequestDatagramOutgoing.next
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
-  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-  Clause0_Deferred)
+  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
+  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred) :
+  Clause0_Bitmap Clause0_Sent Clause0_User) :
   Result ((Option (fictionet_core.stack.Down
     (fictionet_interface_datagrams.Request
     (fictionet_interface_datagrams.Datagram Clause0_Packet) (types.Outgoing
     Clause0_Packet)))) × (TcpConnection M Clause0_Packet Clause0_Packets
-    Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-    Clause0_Deferred))
+    Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User))
   := do
   let m ← NO_MPTCP
   let (o, self1) ←
@@ -63,19 +60,17 @@ def TcpConnection.Insts.Fictionet_coreSourceDownRequestDatagramOutgoing.next
   | some p => let (request, _) := p
               ok (some request, self1)
 
-/-- Trait implementation: [fictionet_engine_tcp::{impl fictionet_core::Source<fictionet_core::stack::Down<fictionet_interface_datagrams::Request<fictionet_interface_datagrams::Datagram<Clause0_Packet>, fictionet_engine_tcp::types::Outgoing<Clause0_Packet>>>> for fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}]
+/-- Trait implementation: [fictionet_engine_tcp::{impl fictionet_core::Source<fictionet_core::stack::Down<fictionet_interface_datagrams::Request<fictionet_interface_datagrams::Datagram<Clause0_Packet>, fictionet_engine_tcp::types::Outgoing<Clause0_Packet>>>> for fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}]
     Source: 'engines/tcp/src/lib.rs' -/
 @[reducible]
 def TcpConnection.Insts.Fictionet_coreSourceDownRequestDatagramOutgoing {M :
   Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _} {Clause0_Buffer
-  : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _} {Clause0_Ip :
-  Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _} (memoryMemoryInst
-  : memory.Memory M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred) :
+  : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _} {Clause0_User :
+  Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User) :
   fictionet_core.Source (TcpConnection M Clause0_Packet Clause0_Packets
-  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-  Clause0_Deferred) (fictionet_core.stack.Down
-  (fictionet_interface_datagrams.Request
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
+  (fictionet_core.stack.Down (fictionet_interface_datagrams.Request
   (fictionet_interface_datagrams.Datagram Clause0_Packet) (types.Outgoing
   Clause0_Packet))) := {
   next :=

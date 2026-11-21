@@ -11,22 +11,21 @@
 //! nothing for it (MUST-7); one with any other decoding error is dropped,
 //! as rfc/tcp's `Received` allows.
 //!
-//! To IP: when IP pulls a segment owed to it, its header is written into
-//! the front room of the packet taken for it when it became owed, just
-//! before its text, with the checksum over both (`sent`); the SEND carries
+//! To IP: when IP pulls a segment owed to it, the connection takes one
+//! packet of the network's pool with room in front for the headers and
+//! copies the segment's text into it; its header is written just before
+//! the text, with the checksum over both (`sent`), and the SEND carries
 //! that packet narrowed to the segment. A segment with no encoding
-//! (options over forty octets, or too long for the IP layer), or whose
-//! packet has no room for its header, is dropped, as a segment lost on the
-//! way.
+//! (options over forty octets, or too long for the IP layer), or for which
+//! the pool has no packet, is dropped, as a segment lost on the way.
 
 use fictionet_core::Address;
-use fictionet_core::pool::{Packet, Packets};
+use fictionet_core::pool::Packet;
 use fictionet_interface_datagrams as datagrams;
 use fictionet_proto_tcp::segment::{
     self, DecodeError, Decoded, Network, Outgoing as Wire, Permitted, Summary,
 };
 
-use crate::send::{SendBuffer, Text};
 use crate::types::{MAX_SACK, Options, Payload, SackBlock, Segment, Timestamps, piece_of};
 use crate::types::{Route, put_route, route_len};
 use crate::{Datagram, IpUp, Leading, Memory, Upward};
@@ -193,70 +192,31 @@ pub const fn wire_of(source_port: u16, destination_port: u16, h: &crate::rules::
     }
 }
 
-/// Where an owed segment's text lies when it is pulled: its packet, the
-/// position of the text in it and its length. Text still in the send
-/// buffer `buffer` is written into its packet now; a segment with no text
-/// and no packet takes one of `packets` with room for a header of
-/// `header_len` octets, or has none.
-fn placed<M: Memory>(
-    buffer: &SendBuffer<M::Buffer>,
-    packets: &mut M::Packets,
-    text: Text<M::Packet>,
-    header_len: usize,
-) -> Option<(M::Packet, usize, usize)> {
-    match text {
-        Text::Empty => match packets.take(header_len) {
-            Some(packet) => Some((packet, header_len, 0)),
-            None => None,
-        },
-        Text::Sent {
-            start,
-            len,
-            room,
-            packet,
-        } => {
-            let piece = crate::rules::written(buffer, start, len, room, packet);
-            let at = piece.start();
-            let length = piece.len();
-            Some((piece.into_buffer(), at, length))
-        }
-        Text::Owned(piece) => {
-            let at = piece.start();
-            let length = piece.len();
-            Some((piece.into_buffer(), at, length))
-        }
-    }
-}
-
-/// The octets of the segment `fields` from `source` to `destination` with
-/// the text `text`, the MPTCP options `extra` after its own, after the IP
-/// option of the source route `route` (RFC 9293 section 3.9.2.1): its
-/// header written in front of the text in the text's packet (`placed`),
-/// the route's option in front of the header, and the packet narrowed to
-/// both; and how many of its octets lead as IP options (`Leading`). `None`
-/// when the segment has no encoding or no packet with room for its
-/// headers.
-pub(crate) fn sent<M: Memory>(
-    buffer: &SendBuffer<M::Buffer>,
-    packets: &mut M::Packets,
+/// The octets of the segment `fields` from `source` to `destination`, in
+/// `packet`, whose octets `[at, at + length)` are its text and which has
+/// room in front of them for the headers, with the MPTCP options `extra`
+/// after its own, after the IP option of the source route `route` (RFC
+/// 9293 section 3.9.2.1): its header written just in front of the text,
+/// with the checksum over both, the route's option in front of the header,
+/// and the packet narrowed to the three; and how many of its octets lead
+/// as IP options (`Leading`). `None` when the segment has no encoding or
+/// the packet no room for its headers.
+pub(crate) fn sent<P: Packet>(
+    mut packet: P,
+    (at, length): (usize, usize),
     (source, destination): (&Address, &Address),
     fields: &Wire,
-    text: Text<M::Packet>,
     extra: &[u8],
     route: &Option<Route>,
-) -> Option<(M::Packet, Leading)> {
+) -> Option<(P, Leading)> {
     let Some(network) = network_of(source, destination) else {
         return None;
     };
-    let length = text.octets() as usize;
     let Some(header_len) = segment::header_len(&network, fields, extra.len(), length) else {
         return None;
     };
     let options = route_len(route);
     let room = header_len + options;
-    let Some((mut packet, at, length)) = placed::<M>(buffer, packets, text, room) else {
-        return None;
-    };
     if at < room {
         return None;
     }

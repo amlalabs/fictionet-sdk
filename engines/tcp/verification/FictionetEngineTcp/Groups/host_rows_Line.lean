@@ -63,8 +63,7 @@ structure host.Tcp (M : Type _) (Clause0_Handle : Type _) (Clause0_Rows :
   Type _) (Clause0_Buckets : Type _) (Clause0_Spare : Type _)
   (Clause0_Clause0_Packet : Type _) (Clause0_Clause0_Packets : Type _)
   (Clause0_Clause0_Buffer : Type _) (Clause0_Clause0_Bitmap : Type _)
-  (Clause0_Clause0_Sent : Type _) (Clause0_Clause0_Ip : Type _)
-  (Clause0_Clause0_User : Type _) (Clause0_Clause0_Deferred : Type _) where
+  (Clause0_Clause0_Sent : Type _) (Clause0_Clause0_User : Type _) where
   config : host.HostConfig
   packets : Clause0_Clause0_Packets
   settings : Config
@@ -72,8 +71,7 @@ structure host.Tcp (M : Type _) (Clause0_Handle : Type _) (Clause0_Rows :
   index : host.index.Index Clause0_Handle Clause0_Buckets
   spare : fictionet_core.queue.Ring (memory.Parts M Clause0_Clause0_Packet
     Clause0_Clause0_Packets Clause0_Clause0_Buffer Clause0_Clause0_Bitmap
-    Clause0_Clause0_Sent Clause0_Clause0_Ip Clause0_Clause0_User
-    Clause0_Clause0_Deferred) Clause0_Spare
+    Clause0_Clause0_Sent Clause0_Clause0_User) Clause0_Spare
   timers : host.timers.Wheel Clause0_Handle
   sending : host.rows.Fifo Clause0_Handle
   telling : host.rows.Fifo Clause0_Handle

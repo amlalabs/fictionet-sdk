@@ -2,13 +2,19 @@
 module
 public import Aeneas
 public import FictionetProtoTcp.Groups.tcp_flags_ACK
+public import FictionetProtoTcp.Groups.tcp_flags_CWR
 public import FictionetProtoTcp.Groups.tcp_flags_FIN
 public import FictionetProtoTcp.Groups.tcp_flags_RST
 public import FictionetProtoTcp.Groups.tcp_flags_SYN
-public import FictionetEngineTcp.Groups.types_Payload
-public import FictionetEngineTcp.Groups.rules_Effect
+public import FictionetEngineTcp.Groups.control_lift_seq
+public import FictionetEngineTcp.Groups.send_Sent
+public import FictionetEngineTcp.Groups.rules_Header
 public import FictionetEngineTcp.Groups.Hold
-public import FictionetEngineTcp.Groups.types_Payload_len
+public import FictionetEngineTcp.Groups.rules_record_sacks_loop
+public import FictionetEngineTcp.Groups.rules_record_clock
+public import FictionetEngineTcp.Groups.rules_record_ack
+public import FictionetEngineTcp.Groups.send_Sent_length
+public import FictionetEngineTcp.Groups.send_SentRing_stamp
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -32,47 +38,97 @@ def rules.has (flags : Std.U8) (bit : Std.U8) : Result Bool := do
   let i ← lift (flags &&& bit)
   ok (i != 0#u8)
 
-/-- [fictionet_engine_tcp::rules::bare]:
+/-- [fictionet_engine_tcp::rules::flags_length]:
     Source: 'engines/tcp/src/rules.rs' -/
-def rules.bare
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (bits : Std.U8) (payload : types.Payload B) :
-  Result Bool
-  := do
-  let b ← rules.has bits fictionet_proto_tcp.tcp.flags.ACK
-  let b1 ← rules.has bits fictionet_proto_tcp.tcp.flags.RST
-  let b2 ← rules.has bits fictionet_proto_tcp.tcp.flags.SYN
-  let b3 ← rules.has bits fictionet_proto_tcp.tcp.flags.FIN
-  let b4 ← types.Payload.is_empty coreconvertAsRefBSliceU8Inst payload
-  ok ((((b && (¬ b1)) && (¬ b2)) && (¬ b3)) && b4)
+def rules.flags_length (bits : Std.U8) (text : Std.U64) : Result Std.U64 := do
+  let b ← rules.has bits fictionet_proto_tcp.tcp.flags.SYN
+  let syn ← if b
+              then ok 1#u64
+              else ok 0#u64
+  let b1 ← rules.has bits fictionet_proto_tcp.tcp.flags.FIN
+  let fin ← if b1
+              then ok 1#u64
+              else ok 0#u64
+  let i ← text + syn
+  i + fin
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::carries_more]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::stamp_entry]:
     Source: 'engines/tcp/src/rules.rs' -/
-def rules.TcpConnection.carries_more
+def rules.TcpConnection.stamp_entry
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
-  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-  Clause0_Deferred)
+  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
+  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
-  (i : Std.Usize) :
-  Result Bool
+  Clause0_Bitmap Clause0_Sent Clause0_User) (p : rules.Header) (text : Std.U64)
+  :
+  Result (TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
+    Clause0_Bitmap Clause0_Sent Clause0_User)
   := do
-  let o ← Array.index_usize self.fx i
-  match o with
-  | none => ok false
-  | some e =>
-    match e with
-    | rules.Effect.Segment s =>
-      let b ← rules.has s.flags fictionet_proto_tcp.tcp.flags.ACK
-      let b1 ← rules.has s.flags fictionet_proto_tcp.tcp.flags.RST
-      let b2 ←
-        rules.bare
-          memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
-          s.flags s.payload
-      ok ((b && (¬ b1)) && (¬ b2))
-    | rules.Effect.NegativeAdvice => ok false
+  let length ← rules.flags_length p.flags text
+  if length > 0#u64
+  then
+    let i ← control.lift_seq self.tcb.snd_next p.seq
+    let «end» ← i + length
+    if self.tcb.snd_una < «end»
+    then
+      let o ←
+        send.SentRing.find_holding
+          memoryMemoryInst.coreconvertAsRefSelf_SentSliceSentInst
+          memoryMemoryInst.coreconvertAsMutSelf_SentSliceSentInst self.sent
+          «end»
+      match o with
+      | none => ok self
+      | some j =>
+        let ts ←
+          match p.options.timestamps with
+          | none => ok none
+          | some ts1 => ok (some (ts1.value, self.tcb.now))
+        let sr ←
+          send.SentRing.stamp
+            memoryMemoryInst.coreconvertAsRefSelf_SentSliceSentInst
+            memoryMemoryInst.coreconvertAsMutSelf_SentSliceSentInst self.sent j
+            ts
+        ok { self with sent := sr }
+    else ok self
+  else ok self
+
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::record_segment]:
+    Source: 'engines/tcp/src/rules.rs' -/
+def rules.TcpConnection.record_segment
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
+  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
+  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
+  (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
+  Clause0_Bitmap Clause0_Sent Clause0_User) (p : rules.Header) (text : Std.U64)
+  :
+  Result (TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
+    Clause0_Bitmap Clause0_Sent Clause0_User)
+  := do
+  let rst ← rules.has p.flags fictionet_proto_tcp.tcp.flags.RST
+  let syn ← rules.has p.flags fictionet_proto_tcp.tcp.flags.SYN
+  let ack ← rules.has p.flags fictionet_proto_tcp.tcp.flags.ACK
+  let self1 ←
+    if (¬ rst) && ack
+    then
+      do
+      let t ← rules.record_ack self.tcb p.ack p.window syn
+      ok { self with tcb := t }
+    else ok self
+  let self2 ←
+    if rst
+    then ok self1
+    else rules.TcpConnection.stamp_entry memoryMemoryInst self1 p text
+  let b := core.option.Option.is_some p.options.timestamps
+  let t ← rules.record_clock self2.tcb p.seq b
+  let t1 ←
+    if ((¬ rst) && (¬ syn)) && ack
+    then rules.record_sacks t p.options
+    else ok t
+  let b1 ← rules.has p.flags fictionet_proto_tcp.tcp.flags.CWR
+  ok
+    { self2 with tcb := { t1 with cwr_pending := (t1.cwr_pending && (¬ b1)) }
+    }
 
 end fictionet_engine_tcp

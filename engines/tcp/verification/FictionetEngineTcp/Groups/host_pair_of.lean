@@ -5,7 +5,7 @@ public import FictionetInterfaceDatagrams.Groups.Datagram_ipv6
 public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetProtoTcp.Groups.segment_Permitted
 public import FictionetEngineTcp.Groups.types_Socket
-public import FictionetEngineTcp.Groups.types_Payload
+public import FictionetEngineTcp.Groups.send_Sent
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -29,10 +29,9 @@ namespace fictionet_engine_tcp
 def host.pair_of
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
-  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-  Clause0_Deferred) (d : fictionet_interface_datagrams.Datagram Clause0_Packet)
+  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
+  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
+  (d : fictionet_interface_datagrams.Datagram Clause0_Packet)
   (decoded : fictionet_proto_tcp.segment.Decoded) :
   Result types.SocketPair
   := do
