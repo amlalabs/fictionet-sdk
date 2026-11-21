@@ -74,22 +74,31 @@ def control.new_ack
   (bytes : Std.U64) (una : Std.U64) (next : Std.U64) :
   Result control.Congestion
   := do
-  if bytes = 0#u64
-  then ok c
+  if c.fast_recovery
+  then
+    ok
+      {
+        c
+          with
+          cwnd := c.ssthresh,
+          duplicate_acks := 0#u64,
+          fast_recovery := false,
+          timeout_recovery := false,
+          limited_sent := 0#u64,
+          limited_allowance := 0#u64,
+          bytes_acked := 0#u64
+      }
   else
-    if c.fast_recovery
+    if bytes = 0#u64
     then
       ok
         {
           c
             with
-            cwnd := c.ssthresh,
             duplicate_acks := 0#u64,
-            fast_recovery := false,
             timeout_recovery := false,
             limited_sent := 0#u64,
-            limited_allowance := 0#u64,
-            bytes_acked := 0#u64
+            limited_allowance := 0#u64
         }
     else
       if c.cwnd < c.ssthresh
