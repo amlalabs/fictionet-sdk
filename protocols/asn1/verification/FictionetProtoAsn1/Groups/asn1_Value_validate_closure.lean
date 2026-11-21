@@ -5,7 +5,6 @@ public import FictionetCodec.Groups.parse_Fed
 public import FictionetCore.Groups.piece_Piece
 public import FictionetCore.Groups.piece_Piece_Insts_Fictionet_coreSourceU8_next
 public import FictionetCore.Groups.piece_Piece_is_empty
-public import FictionetCore.Groups.piece_Piece_new
 public import FictionetProtoAsn1.Groups.Shared0T_Insts_CoreConvertAsRef_as_ref
 public import FictionetProtoAsn1.Groups.Slice_Insts_CoreConvertAsRefSlice_as_ref
 public import FictionetProtoAsn1.Groups.asn1_Error

@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.checksum_complement
-public import FictionetCore.Groups.net_header_Address
+public import FictionetCore.Groups.addresses_Address
 public import FictionetInterfaceDatagrams.Groups.Options4_bytes
 public import FictionetEngineIp.Groups.wire_byte_at
 public import FictionetEngineIp.Groups.options4_option_end
@@ -87,9 +87,9 @@ def send.write_head
   Result (Std.Usize × (Array Std.U8 72#usize))
   := do
   match h.source with
-  | fictionet_core.net.header.Address.V4 source =>
+  | fictionet_core.addresses.Address.V4 source =>
     match h.destination with
-    | fictionet_core.net.header.Address.V4 destination =>
+    | fictionet_core.addresses.Address.V4 destination =>
       let (out1, «end») ←
         if h.options.len = 0#u8
         then ok (out, 20#usize)
@@ -140,11 +140,11 @@ def send.write_head
         let sum ← fictionet_codec.checksum.internet s
         let out14 ← wire.put16 out13 10#usize sum
         ok («end», out14)
-    | fictionet_core.net.header.Address.V6 _ => ok (0#usize, out)
-  | fictionet_core.net.header.Address.V6 source =>
+    | fictionet_core.addresses.Address.V6 _ => ok (0#usize, out)
+  | fictionet_core.addresses.Address.V6 source =>
     match h.destination with
-    | fictionet_core.net.header.Address.V4 _ => ok (0#usize, out)
-    | fictionet_core.net.header.Address.V6 destination =>
+    | fictionet_core.addresses.Address.V4 _ => ok (0#usize, out)
+    | fictionet_core.addresses.Address.V6 destination =>
       send6.write_head6 out h source destination body
 
 end fictionet_engine_ip

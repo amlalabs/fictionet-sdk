@@ -26,19 +26,19 @@ open TableProofs (ok_of_spec)
 
 open endpoints
 
-instance : DecidableEq net.header.Address := fun a b => by
-  cases a <;> cases b <;> simp only [net.header.Address.V4.injEq,
-    net.header.Address.V6.injEq, reduceCtorEq] <;> infer_instance
+instance : DecidableEq fictionet_core.addresses.Address := fun a b => by
+  cases a <;> cases b <;> simp only [fictionet_core.addresses.Address.V4.injEq,
+    fictionet_core.addresses.Address.V6.injEq, reduceCtorEq] <;> infer_instance
 
 instance : DecidableEq Binding := fun a b =>
   decidable_of_iff (a.address = b.address ∧ a.port = b.port) (by
     cases a; cases b; simp)
 
-def isV4 : net.header.Address → Bool
+def isV4 : fictionet_core.addresses.Address → Bool
   | .V4 _ => true
   | .V6 _ => false
 
-def isGroup : net.header.Address → Bool
+def isGroup : fictionet_core.addresses.Address → Bool
   | .V4 a => decide (a.val / 2 ^ 28 = 14 ∨ a.val = 2 ^ 32 - 1)
   | .V6 a => decide (a.val / 2 ^ 120 = 255)
 
@@ -46,10 +46,10 @@ def overlap (a b : Binding) : Bool :=
   decide (a.port = b.port) &&
     (a.address.isNone || b.address.isNone || decide (a.address = b.address))
 
-theorem is_v4_spec (a : net.header.Address) : Address.is_v4 a = ok (isV4 a) := by
+theorem is_v4_spec (a : fictionet_core.addresses.Address) : Address.is_v4 a = ok (isV4 a) := by
   cases a <;> rfl
 
-theorem same_spec (a b : net.header.Address) : Address.same a b = ok (decide (a = b)) := by
+theorem same_spec (a b : fictionet_core.addresses.Address) : Address.same a b = ok (decide (a = b)) := by
   cases a <;> cases b <;> simp [Address.same]
 
 theorem shr_val {ty} (x : UScalar ty) (k : I32) (h0 : 0 ≤ k.val) (h1 : k.val < ty.numBits) :
@@ -57,7 +57,7 @@ theorem shr_val {ty} (x : UScalar ty) (k : I32) (h0 : 0 ≤ k.val) (h1 : k.val <
   obtain ⟨z, hz, hzv, _⟩ := ok_of_spec (UScalar.ShiftRight_IScalar_spec x k h0 h1)
   exact ⟨z, hz, by rw [hzv, Nat.shiftRight_eq_div_pow]⟩
 
-theorem is_group_spec (a : net.header.Address) : Address.is_group a = ok (isGroup a) := by
+theorem is_group_spec (a : fictionet_core.addresses.Address) : Address.is_group a = ok (isGroup a) := by
   cases a with
   | V4 x =>
     obtain ⟨z, hz, hzv⟩ := shr_val x 28#i32 (by decide) (by decide)
@@ -124,7 +124,7 @@ theorem find_spec (t : Endpoints V N) (w : Binding) :
       r.map (·.val) = t.table.rows.val.findIdx? (TableProofs.hit (fun k => decide (k = w))) :=
   TableProofs.find_spec _ t.table w _ (exact_pure w)
 
-theorem lookup_spec (t : Endpoints V N) (a : net.header.Address) (p : U16) :
+theorem lookup_spec (t : Endpoints V N) (a : fictionet_core.addresses.Address) (p : U16) :
     ∃ r, Endpoints.lookup t a p = ok r ∧ r.map (·.val) =
       (t.table.rows.val.findIdx? (TableProofs.hit (fun k => decide (k = ⟨some a, p⟩)))).or
       (t.table.rows.val.findIdx? (TableProofs.hit (fun k => decide (k = ⟨none, p⟩)))) := by
@@ -326,7 +326,7 @@ theorem select_port_spec {S K : Type} (inst : endpoints.Suitable S K) (s : S) (k
   simp only [endpoints.select_port, hn, ↓reduceIte, lift, hfrom, hd, hc, bind_ok]
   exact hp
 
-theorem suitable_pure (t : Endpoints V N) (a : Option net.header.Address) :
+theorem suitable_pure (t : Endpoints V N) (a : Option fictionet_core.addresses.Address) :
     PureSuitable (Endpoints.Insts.Fictionet_coreEndpointsSuitableOptionAddress V N) t a
       (fun p => !(t.table.rows.val.any (TableProofs.hit (fun k =>
         decide (k.port.val = p) &&
@@ -348,24 +348,24 @@ theorem suitable_pure (t : Endpoints V N) (a : Option net.header.Address) :
   cases t.table.rows.val.any (TableProofs.hit (fun k =>
     decide (k.port.val = p.val) && (k.address.isNone || a.isNone || decide (k.address = a)))) <;> rfl
 
-def suitable (t : Endpoints V N) (a : Option net.header.Address) (p : Nat) : Bool :=
+def suitable (t : Endpoints V N) (a : Option fictionet_core.addresses.Address) (p : Nat) : Bool :=
   !(t.table.rows.val.any (TableProofs.hit (fun k =>
     decide (k.port.val = p) &&
       (k.address.isNone || a.isNone || decide (k.address = a)))))
 
-theorem suitable_port (t : Endpoints V N) (a : Option net.header.Address) (p : U16) :
+theorem suitable_port (t : Endpoints V N) (a : Option fictionet_core.addresses.Address) (p : U16) :
     suitable t a p.val = !conflicts t ⟨a, p⟩ := by
   have h := suitable_pure t a p
   simpa [Endpoints.Insts.Fictionet_coreEndpointsSuitableOptionAddress,
     Endpoints.Insts.Fictionet_coreEndpointsSuitableOptionAddress.suitable, conflicts_spec,
     bind_ok, suitable] using h.symm
 
-theorem bind_result_foreign_spec (t : Endpoints V N) (a : Option net.header.Address)
+theorem bind_result_foreign_spec (t : Endpoints V N) (a : Option fictionet_core.addresses.Address)
     (p : U16) (r : PortRange) (offset next : U32) :
     Endpoints.bind_result t a p true r offset next = ok (.Err .AddressNotLocal, next) := by
   rfl
 
-theorem bind_result_named_spec (t : Endpoints V N) (a : Option net.header.Address)
+theorem bind_result_named_spec (t : Endpoints V N) (a : Option fictionet_core.addresses.Address)
     (p : U16) (hp : p ≠ 0#u16) (r : PortRange) (offset next : U32) :
     Endpoints.bind_result t a p false r offset next =
       ok ((if conflicts t ⟨a, p⟩ then .Err .InUse else .Ok ⟨a, p⟩), next) := by
@@ -374,7 +374,7 @@ theorem bind_result_named_spec (t : Endpoints V N) (a : Option net.header.Addres
     conflicts_spec, bind_ok]
   cases conflicts t ⟨a, p⟩ <;> rfl
 
-theorem bind_result_zero_spec (t : Endpoints V N) (a : Option net.header.Address)
+theorem bind_result_zero_spec (t : Endpoints V N) (a : Option fictionet_core.addresses.Address)
     (r : PortRange) (ordered : r.low.val ≤ r.high.val) (offset next : U32) :
     ∃ found after, Endpoints.bind_result t a 0#u16 false r offset next =
         ok ((match found with | none => .Err .NoEphemeral | some p => .Ok ⟨a, p⟩), after) ∧
@@ -426,7 +426,7 @@ theorem alg3_exhausted (r : EntropySpec.PortRange) (q : Nat → Bool) :
         simpa [Nat.add_assoc, Nat.add_left_comm, Nat.add_comm] using
           (ih (next + 1) after (by omega) he i (by omega))
 
-theorem select_port_exhausted (t : Endpoints V N) (a : Option net.header.Address)
+theorem select_port_exhausted (t : Endpoints V N) (a : Option fictionet_core.addresses.Address)
     (r : PortRange) (ordered : r.low.val ≤ r.high.val) (after : U32)
     (call : select_port (Endpoints.Insts.Fictionet_coreEndpointsSuitableOptionAddress V N)
       r 0#u32 0#u32 t a = ok (none, after)) :
@@ -612,14 +612,14 @@ theorem select_port_unordered_spec {S K : Type} (inst : Suitable S K) (s : S) (k
   have h : r.low > r.high := (UScalar.lt_equiv _ _).mpr unordered
   simp [select_port, h]
 
-theorem bind_result_zero_unordered_spec (t : Endpoints V N) (a : Option net.header.Address)
+theorem bind_result_zero_unordered_spec (t : Endpoints V N) (a : Option fictionet_core.addresses.Address)
     (r : PortRange) (unordered : r.high.val < r.low.val) (offset next : U32) :
     Endpoints.bind_result t a 0#u16 false r offset next = ok (.Err .NoEphemeral, next) := by
   simp [Endpoints.bind_result, select_port_unordered_spec _ t a r unordered offset next]
 
 /-- Every bind request returns its decision and cursor. Foreign and named requests
 leave the cursor alone; an ephemeral request follows Algorithm 3, or refuses an empty range. -/
-theorem bind_result_spec (t : Endpoints V N) (a : Option net.header.Address)
+theorem bind_result_spec (t : Endpoints V N) (a : Option fictionet_core.addresses.Address)
     (p : U16) (foreign : Bool) (r : PortRange) (offset next : U32) :
     ∃ result after, Endpoints.bind_result t a p foreign r offset next = ok (result, after) ∧
       if foreign then result = .Err .AddressNotLocal ∧ after = next

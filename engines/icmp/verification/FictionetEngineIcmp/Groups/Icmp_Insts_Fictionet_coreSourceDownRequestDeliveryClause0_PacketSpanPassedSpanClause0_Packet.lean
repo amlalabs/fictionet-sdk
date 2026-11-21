@@ -5,9 +5,6 @@ public import FictionetCodec.Groups.parse_Span
 public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.Source_discard_default
 public import FictionetCore.Groups.Source_front_default
-public import FictionetCore.Groups.Source_octets_default
-public import FictionetCore.Groups.Source_ready_default
-public import FictionetCore.Groups.Source_skip_default
 public import FictionetCore.Groups.stack_Down
 public import FictionetInterfaceDatagrams.Groups.Delivery
 public import FictionetInterfaceDatagrams.Groups.Passed

@@ -762,7 +762,7 @@ impl<M: Memory> TcpConnection<M> {
     /// connection sends (MUST-45): the one its OPEN named, IP selected
     /// (`FromIp::SourceSelected`, MUST-44) or the peer's first segment came
     /// to; `None` before any of these.
-    pub fn local_address(&self) -> Option<fictionet_core::net::Address> {
+    pub fn local_address(&self) -> Option<fictionet_core::Address> {
         self.tcb.local_address
     }
 

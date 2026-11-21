@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Holds
-public import FictionetCore.Groups.net_header_Address
+public import FictionetCore.Groups.addresses_Address
 public import FictionetCore.Groups.stack_Down
 public import FictionetInterfaceDatagrams.Groups.Received
 public import FictionetInterfaceDatagrams.Groups.Request
@@ -25,7 +25,7 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_udp
-/-- [fictionet_engine_udp::layer::{impl fictionet_core::Holds<fictionet_core::stack::Down<fictionet_interface_datagrams::Request<fictionet_interface_datagrams::Received<fictionet_core::net::header::Address, Clause0_Packet, core::option::Option<fictionet_core::net::header::Address>, Clause0_Link, Clause0_Packet>, Clause0_Packet>>> for fictionet_engine_udp::Udp<M, Clause0_Ip, Clause0_Link, Clause0_Packet, Clause0_Rows, Clause0_Entries, Clause0_Reports, Clause0_Sends, Clause0_Index, Clause0_Packets>}::holds]:
+/-- [fictionet_engine_udp::layer::{impl fictionet_core::Holds<fictionet_core::stack::Down<fictionet_interface_datagrams::Request<fictionet_interface_datagrams::Received<fictionet_core::addresses::Address, Clause0_Packet, core::option::Option<fictionet_core::addresses::Address>, Clause0_Link, Clause0_Packet>, Clause0_Packet>>> for fictionet_engine_udp::Udp<M, Clause0_Ip, Clause0_Link, Clause0_Packet, Clause0_Rows, Clause0_Entries, Clause0_Reports, Clause0_Sends, Clause0_Index, Clause0_Packets>}::holds]:
     Source: 'engines/udp/src/layer.rs'
     Visibility: public -/
 def
@@ -46,7 +46,7 @@ def
   then ok true
   else ok (core.option.Option.is_some self.pending)
 
-/-- Trait implementation: [fictionet_engine_udp::layer::{impl fictionet_core::Holds<fictionet_core::stack::Down<fictionet_interface_datagrams::Request<fictionet_interface_datagrams::Received<fictionet_core::net::header::Address, Clause0_Packet, core::option::Option<fictionet_core::net::header::Address>, Clause0_Link, Clause0_Packet>, Clause0_Packet>>> for fictionet_engine_udp::Udp<M, Clause0_Ip, Clause0_Link, Clause0_Packet, Clause0_Rows, Clause0_Entries, Clause0_Reports, Clause0_Sends, Clause0_Index, Clause0_Packets>}]
+/-- Trait implementation: [fictionet_engine_udp::layer::{impl fictionet_core::Holds<fictionet_core::stack::Down<fictionet_interface_datagrams::Request<fictionet_interface_datagrams::Received<fictionet_core::addresses::Address, Clause0_Packet, core::option::Option<fictionet_core::addresses::Address>, Clause0_Link, Clause0_Packet>, Clause0_Packet>>> for fictionet_engine_udp::Udp<M, Clause0_Ip, Clause0_Link, Clause0_Packet, Clause0_Rows, Clause0_Entries, Clause0_Reports, Clause0_Sends, Clause0_Index, Clause0_Packets>}]
     Source: 'engines/udp/src/layer.rs' -/
 @[reducible]
 def
@@ -60,8 +60,8 @@ def
   Clause0_Link Clause0_Packet Clause0_Rows Clause0_Entries Clause0_Reports
   Clause0_Sends Clause0_Index Clause0_Packets) (fictionet_core.stack.Down
   (fictionet_interface_datagrams.Request
-  (fictionet_interface_datagrams.Received fictionet_core.net.header.Address
-  Clause0_Packet (Option fictionet_core.net.header.Address) Clause0_Link
+  (fictionet_interface_datagrams.Received fictionet_core.addresses.Address
+  Clause0_Packet (Option fictionet_core.addresses.Address) Clause0_Link
   Clause0_Packet) Clause0_Packet)) := {
   holds :=
     Udp.Insts.Fictionet_coreHoldsDownRequestReceivedAddressClause0_PacketOptionAddressClause0_LinkClause0_PacketClause0_Packet.holds

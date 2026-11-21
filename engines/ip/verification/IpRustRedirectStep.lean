@@ -28,7 +28,7 @@ namespace IpRust
 sender and a new gateway of one family (a sender that names a route has
 the route's family, `sender_family`). -/
 theorem redirect_on_net_spec (c : config.Config) (Q S F H : Usize)
-    (sender gateway : fictionet_core.net.header.Address) (fam : isV6 sender = isV6 gateway) :
+    (sender gateway : fictionet_core.addresses.Address) (fam : isV6 sender = isV6 gateway) :
     ∃ b, engine.Config.redirect_on_net c sender gateway = ok b ∧
       (b = true ↔ (isV6 gateway = false → ∃ a, (conf c Q S F H).local4 a = true ∧
         IpSpec.sameNet4 (conf c Q S F H) a (addr sender) = true ∧
@@ -44,7 +44,7 @@ theorem redirect_on_net_spec (c : config.Config) (Q S F H : Usize)
 
 /-- A row's change test is the spec's: named by the Redirect, and its
 gateway's octets are not the new gateway's. -/
-theorem changes_route (sender destination gateway : fictionet_core.net.header.Address) (tos : Option U8)
+theorem changes_route (sender destination gateway : fictionet_core.addresses.Address) (tos : Option U8)
     (r : engine.Route) :
     changes sender destination tos gateway r =
       ((route r).redirected (isV6 destination) (addr sender) (addr destination) (tos.map (·.val)) &&
@@ -58,7 +58,7 @@ theorem changes_route (sender destination gateway : fictionet_core.net.header.Ad
     exact fun _ => h
 
 /-- A row after the Redirect, as the spec's entry. -/
-theorem redirTo_route (sender destination gateway : fictionet_core.net.header.Address) (tos : Option U8)
+theorem redirTo_route (sender destination gateway : fictionet_core.addresses.Address) (tos : Option U8)
     (r : engine.Route) :
     route (redirTo sender destination tos gateway r) =
       IpSpec.redirectTo (isV6 destination) (addr sender) (addr destination) (tos.map (·.val))
@@ -93,7 +93,7 @@ variable {B : Type} (bytes : B → List U8)
 destination's family (`Rel.routeFamily`). -/
 theorem sender_family {Q S F H : Usize} {s : engine.Ip B Q S F H} {m : IpSpec.Machine}
     (rel : Rel bytes s m) {xs : List engine.Route} (hm : m.routes = xs.map route)
-    {sender destination : fictionet_core.net.header.Address} {tos : Option U8} {r : engine.Route} (mem : r ∈ xs)
+    {sender destination : fictionet_core.addresses.Address} {tos : Option U8} {r : engine.Route} (mem : r ∈ xs)
     (hit : redir sender destination tos r = true) : isV6 sender = isV6 destination := by
   have fam := rel.routeFamily (route r) (by rw [hm]; exact List.mem_map_of_mem mem)
   simp only [redir, IpSpec.Route.redirected, route, Bool.and_eq_true, beq_iff_eq] at hit
@@ -111,7 +111,7 @@ gateway changes, and the storage of their notices. -/
 theorem redirected_routes_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
     (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m)
     {xs : List engine.Route} (hr : RowsHolds s.routes xs) (hm : m.routes = xs.map route)
-    (sender destination gateway : fictionet_core.net.header.Address) (tos : Option U8)
+    (sender destination gateway : fictionet_core.addresses.Address) (tos : Option U8)
     (fam : isV6 gateway = isV6 destination) :
     ∃ a b c, send.Ip.redirected_routes inst s sender destination tos gateway = ok (a, b, c) ∧
       a.val = (xs.filter (redir sender destination tos)).length ∧
@@ -217,7 +217,7 @@ theorem fits_after_none {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B
 /-- The moves of a valid Redirect from the state with the sender's mark
 taken out: the engine after them is related to `Machine.redirect`'s state. -/
 theorem redirect_moves_rel {Q S F H : Usize} (s1 : engine.Ip B Q S F H) (m : IpSpec.Machine)
-    (sender destination gateway : fictionet_core.net.header.Address) (tos : Option U8)
+    (sender destination gateway : fictionet_core.addresses.Address) (tos : Option U8)
     (rel1 : Rel bytes s1
       { m with failed := m.failed.filter (· != (isV6 destination, addr sender)) })
     (fam : isV6 gateway = isV6 destination)
@@ -407,7 +407,7 @@ state fits, and the engine after it is related to that state; otherwise the
 engine is as it was and the spec admits no step. -/
 theorem redirect_refines {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
     (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m)
-    (sender destination : fictionet_core.net.header.Address) (tos : Option U8) (gateway : fictionet_core.net.header.Address) :
+    (sender destination : fictionet_core.addresses.Address) (tos : Option U8) (gateway : fictionet_core.addresses.Address) :
     ∃ r s', send.Ip.redirect inst s sender destination tos gateway = ok (r, s') ∧
       UpperStep bytes s m (.redirect (isV6 destination) (addr sender) (addr destination)
         (tos.map (·.val)) (addr gateway)) r s' := by
@@ -690,15 +690,15 @@ theorem redirect_refines {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer 
 
 /-- `step` runs `redirect` for its message. -/
 theorem step_redirect {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
-    (s : engine.Ip B Q S F H) (sender destination : fictionet_core.net.header.Address) (tos : Option U8)
-    (gateway : fictionet_core.net.header.Address) :
+    (s : engine.Ip B Q S F H) (sender destination : fictionet_core.addresses.Address) (tos : Option U8)
+    (gateway : fictionet_core.addresses.Address) :
     engine.Ip.step inst s (.Redirect sender destination tos gateway) =
       send.Ip.redirect inst s sender destination tos gateway := rfl
 
 /-- A Redirect the engine took is a call of a run. -/
 theorem CallStep.of_redirect {Draft : Type} {Q S F H : Usize} {inst : buffer.Buffer B Draft}
     {s s' : engine.Ip B Q S F H} {m : IpSpec.Machine} (rel : Rel bytes s m)
-    {sender destination : fictionet_core.net.header.Address} {tos : Option U8} {gateway : fictionet_core.net.header.Address}
+    {sender destination : fictionet_core.addresses.Address} {tos : Option U8} {gateway : fictionet_core.addresses.Address}
     (runs : send.Ip.redirect inst s sender destination tos gateway = ok (true, s')) :
     ∃ m', CallStep bytes inst (.step (.Redirect sender destination tos gateway))
       (.redirect (isV6 destination) (addr sender) (addr destination) (tos.map (·.val))

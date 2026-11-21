@@ -1,17 +1,23 @@
-//! Millisecond RTT estimation with conservative fixed precision and explicit lifetime.
+//! Millisecond RTT estimation for TCP (RFC 6298), with conservative fixed
+//! precision and explicit lifetime.
+//!
+//! QUIC's estimator (RFC 9002) is `fictionet_proto_quic::rtt`; it uses the
+//! timer outcome and the duration bounds defined here.
 
 use crate::{Matches, Table};
-
-pub mod quic;
 
 const SCALE: u128 = 65536;
 const HORIZON: u128 = 18_446_744_073_709_551_616;
 
-const fn minimum(a: u128, b: u128) -> u128 {
+/// The smaller of two durations.
+#[must_use]
+pub const fn minimum(a: u128, b: u128) -> u128 {
     if a < b { a } else { b }
 }
 
-const fn maximum(a: u128, b: u128) -> u128 {
+/// The larger of two durations.
+#[must_use]
+pub const fn maximum(a: u128, b: u128) -> u128 {
     if a < b { b } else { a }
 }
 

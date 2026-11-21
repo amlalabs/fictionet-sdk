@@ -2,7 +2,7 @@ import Checksum
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_udp UdpRefines UdpEngine Wire UdpChecksum
-open fictionet_core.net.header fictionet_core.endpoints
+open fictionet_core.addresses fictionet_core.endpoints
 
 namespace UdpChecksumSpec
 

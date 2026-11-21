@@ -2,7 +2,8 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCore.Groups.net_header_Address
+public import FictionetCore.Groups.addresses_Address
+public import FictionetCore.Groups.endpoints_Address_is_v6
 public import FictionetInterfaceDatagrams.Groups.Delivery
 public import FictionetInterfaceDatagrams.Groups.Passed
 public import FictionetInterfaceDatagrams.Groups.Request
@@ -55,8 +56,8 @@ def paths.Ip.probe_succeeded
   (self : engine.Ip M Clause0_Packet Clause0_Packets Clause0_Up Clause0_Down
   Clause0_Reassemblies Clause0_Fragments Clause0_Routes Clause0_Paths
   Clause0_Failed Clause0_Ids Clause0_Sent Clause0_Buckets) (protocol : Std.U8)
-  (source : fictionet_core.net.header.Address)
-  (destination : fictionet_core.net.header.Address) (tos : Std.U8)
+  (source : fictionet_core.addresses.Address)
+  (destination : fictionet_core.addresses.Address) (tos : Std.U8)
   (mtu : Std.U32) :
   Result (engine.Ip M Clause0_Packet Clause0_Packets Clause0_Up Clause0_Down
     Clause0_Reassemblies Clause0_Fragments Clause0_Routes Clause0_Paths

@@ -9,6 +9,7 @@ pub trait Matches<K> {
 /// One step of `Table::fold`: what `acc` becomes after a row holding `key`
 /// and `value`.
 pub trait Fold<K, V, A> {
+    /// The accumulator after this row.
     fn row(&self, acc: A, key: &K, value: &V) -> A;
 }
 
@@ -61,7 +62,7 @@ impl<K, V, const N: usize> Table<K, V, N> {
 
     /// `start` carried through every row that holds an entry, first row
     /// first, in one pass. Proved (`TableProofs.fold_spec`).
-    pub(crate) fn fold<A, F: Fold<K, V, A>>(&self, step: &F, start: A) -> A {
+    pub fn fold<A, F: Fold<K, V, A>>(&self, step: &F, start: A) -> A {
         let mut acc = start;
         let mut at = 0;
         while at < N {

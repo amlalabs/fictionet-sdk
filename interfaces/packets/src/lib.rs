@@ -30,7 +30,7 @@
 //! next-hop choice, and reports of a missing translation (RFC 1122 2.4), a
 //! datagram over the link MTU, no route or an invalid source.
 
-pub use fictionet_core::net::Address;
+pub use fictionet_core::Address;
 
 /// How a received frame was addressed, `StackBoundary.LinkCast`: "The
 /// classification of the packet's destination physical address as a Link Layer

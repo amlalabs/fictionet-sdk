@@ -2,7 +2,7 @@
 //! `JoinLocalGroup` and `LeaveLocalGroup`), and the Ethernet group
 //! addresses that carry them.
 
-use fictionet_core::net::Address;
+use fictionet_core::Address;
 
 use crate::memory::Memory;
 use fictionet_interface_packets::Membership;

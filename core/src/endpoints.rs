@@ -5,8 +5,8 @@
 //! the host (RFC 6056). UDP's bindings and TCP's listeners are both rows of [`Endpoints`]. The
 //! proofs are `core/verification/Endpoints.lean`.
 
+use crate::Address;
 use crate::entropy::Generator;
-use crate::net::Address;
 use crate::table::{Matches, Table};
 
 /// What a transport or the IP layer reads of an address. Written here,

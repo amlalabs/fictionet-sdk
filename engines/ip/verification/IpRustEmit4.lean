@@ -184,7 +184,7 @@ variable {B : Type} (bytes : B → List U8)
 /-- `next_hop` finds a hop exactly when the spec has one. -/
 theorem next_hop_isSome {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
     (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m)
-    (src dst : fictionet_core.net.header.Address) (t : U8) (fam : isV6 src = isV6 dst) :
+    (src dst : fictionet_core.addresses.Address) (t : U8) (fam : isV6 src = isV6 dst) :
     ∃ x, send.Ip.next_hop inst s src dst t = ok x ∧
       (x.isSome = true ↔ ∃ hop routes, IpSpec.NextHop (conf s.config Q S F H) m (isV6 dst)
         (addr src) (addr dst) t.val hop routes) := by
@@ -323,9 +323,9 @@ theorem icmp_routable_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffe
       rw [hs, hd] at hx xiff
       have xiff' : x.isSome = true ↔ ∃ hop routes, IpSpec.NextHop (conf s.config Q S F H) m
           false (a4 sa) (a4 d) o.tos.val hop routes := xiff
-      have addrs : addr (fictionet_core.net.header.Address.V4 sa) = a4 sa ∧ addr (fictionet_core.net.header.Address.V4 d) = a4 d :=
+      have addrs : addr (fictionet_core.addresses.Address.V4 sa) = a4 sa ∧ addr (fictionet_core.addresses.Address.V4 d) = a4 d :=
         ⟨rfl, rfl⟩
-      have fv : isV6 (fictionet_core.net.header.Address.V4 d) = false := rfl
+      have fv : isV6 (fictionet_core.addresses.Address.V4 d) = false := rfl
       rw [addrs.1, addrs.2, fv]
       refine ⟨if (IpSpec.thisNetwork4 (a4 d) || IpSpec.loopback4 (a4 d)) = true then false
         else if ((IpSpec.optionList 40 (held bytes o.options)).any (fun p => byteAt p 0 == 137) &&
@@ -834,7 +834,7 @@ theorem frame_take (out a : Array U8 72#usize) (header : Array U8 8#usize) (e : 
 /-- `frame_of` for an IPv4 head with the ICMP header `h`: the frame for
 `next` holds the datagram `Emits4` asks for of a request whose payload is
 the ICMP header and the body, with the head's Identification. -/
-theorem frame_of4_icmp_spec (inst : core.convert.AsRef B (Slice U8)) (next : fictionet_core.net.header.Address)
+theorem frame_of4_icmp_spec (inst : core.convert.AsRef B (Slice U8)) (next : fictionet_core.addresses.Address)
     (h : send.Head) (body : types.Held B) (hb : HeldIn bytes body) (hdr : Array U8 8#usize)
     (now : U64) (src dst : U32) (hs : h.source = .V4 src) (hd : h.destination = .V4 dst)
     (len40 : h.options_len.val ≤ 40)
