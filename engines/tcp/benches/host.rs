@@ -43,7 +43,7 @@ use fictionet_core::net::Address;
 use fictionet_core::pool::{FreeList, Id, Pool, Slot};
 use fictionet_core::{Matches, Piece, SM, Source, Stream, Table, Time};
 use fictionet_engine_tcp::host::{
-    Answer, Bucket, Command, Config, Event, Front, Incoming, Index, Ip, IpInput,
+    Answer, Bitmaps, Bucket, Command, Config, Event, Front, Incoming, Index, Ip, IpInput,
     IpOutput as Output, Key, Keyed, Listening, Memory, Row, Settings, Socket, SocketPair, Tcp,
     World,
 };
@@ -200,6 +200,27 @@ impl AsMut<[u8]> for Buf {
 #[derive(Clone)]
 struct Recycling;
 
+/// The receive and send buffers an open hands over, and the bitmap words.
+type Bytes = Box<[u8]>;
+type Words = Box<[u64]>;
+
+impl Bitmaps<Words> for Recycling {
+    fn bitmaps(&mut self) -> (Words, Words) {
+        (
+            vec![0; 64].into_boxed_slice(),
+            vec![0; 65].into_boxed_slice(),
+        )
+    }
+}
+
+/// A receive and a send buffer for one open.
+fn buffers() -> (Bytes, Bytes) {
+    (
+        vec![0; 4096].into_boxed_slice(),
+        vec![0; 4096].into_boxed_slice(),
+    )
+}
+
 impl World<Buf> for Recycling {
     fn buffer(&mut self, len: usize) -> Buf {
         Buf(Pooled::take(len))
@@ -226,10 +247,10 @@ impl Ip for Net {
     }
 }
 
-type Conn = TcpConnection<Buf, Keyed<Recycling>, 4, 16, 65, 4096, 64, 48, 32, 48>;
+type Conn = TcpConnection<Buf, Keyed<Recycling>, Bytes, Words, 16, 48, 32, 48>;
 type Rows = FreeList<Row<Conn, Id>, Box<[Slot<Row<Conn, Id>>]>>;
 /// A host; its records' room is set where its memory is made (`host`).
-type Host = Tcp<Net, Rows, Box<[Bucket<Id>]>, Id, Conn, Buf>;
+type Host = Tcp<Net, Rows, Box<[Bucket<Id>]>, Id, Conn, Buf, Bytes>;
 
 /// How a segment crosses from one host to the other.
 trait Wire {
@@ -357,8 +378,6 @@ struct Pair<const M: usize, const H: usize, W: Wire> {
 fn host<const M: usize, const H: usize>(address: Address, seed: u8) -> Box<Host> {
     let settings = Settings {
         config: fictionet_engine_tcp::Config {
-            send_capacity: 4096,
-            receive_capacity: 4096,
             nagle: false,
             timestamps_enabled: false,
             sack_enabled: false,
@@ -384,10 +403,10 @@ fn host<const M: usize, const H: usize>(address: Address, seed: u8) -> Box<Host>
     Box::new(Tcp::new(config, Net(address), settings, memory, &mut entropy).expect("valid"))
 }
 
-fn command(h: &mut Host, now: u64, c: Command<Id, Buf>) -> Answer<Id> {
+fn command(h: &mut Host, now: u64, c: Command<Id, Buf, Bytes>) -> Answer<Id, Bytes> {
     let mut one = One(Some(c));
-    let _ = SM::<Command<Id, Buf>>::step(h, Time(now), &mut one);
-    Source::<Answer<Id>>::next(h).expect("an answer")
+    let _ = SM::<Command<Id, Buf, Bytes>>::step(h, Time(now), &mut one);
+    Source::<Answer<Id, Bytes>>::next(h).expect("an answer")
 }
 
 fn wire(sent: Output<Buf>) -> Option<IpInput<Buf>> {
@@ -419,15 +438,18 @@ impl<const M: usize, const H: usize, W: Wire> Pair<M, H, W> {
         let mut server = host::<M, H>(B, 2);
         // One record in LISTEN per connection to come.
         for _ in 0..M {
-            let listening = command(
-                &mut server,
-                0,
-                Command::Listen(Listening {
-                    address: None,
-                    port: 80,
-                    remote: None,
-                }),
-            );
+            let listening = command(&mut server, 0, {
+                let (receive, send) = buffers();
+                Command::Listen {
+                    listening: Listening {
+                        address: None,
+                        port: 80,
+                        remote: None,
+                    },
+                    receive,
+                    send,
+                }
+            });
             assert!(matches!(listening, Answer::Listening { result: Ok(_), .. }));
         }
         let mut opened = Vec::new();
@@ -436,15 +458,16 @@ impl<const M: usize, const H: usize, W: Wire> Pair<M, H, W> {
                 address: B,
                 port: 80,
             };
-            match command(
-                &mut client,
-                0,
+            match command(&mut client, 0, {
+                let (receive, send) = buffers();
                 Command::Open {
                     address: None,
                     port: 0,
                     remote,
-                },
-            ) {
+                    receive,
+                    send,
+                }
+            }) {
                 Answer::Opened(Ok(o)) => opened.push(o),
                 _ => panic!("open"),
             }
@@ -479,12 +502,12 @@ impl<const M: usize, const H: usize, W: Wire> Pair<M, H, W> {
         loop {
             W::drain(&mut self.client, &mut self.to_server);
             W::drain(&mut self.server, &mut self.to_client);
-            while let Some(e) = Source::<Event<Id, Buf>>::next(&mut *self.server) {
+            while let Some(e) = Source::<Event<Id, Buf, Bytes>>::next(&mut *self.server) {
                 if let Notice::Data(d) = e.notice {
                     delivered += d.len();
                 }
             }
-            while Source::<Event<Id, Buf>>::next(&mut *self.client).is_some() {}
+            while Source::<Event<Id, Buf, Bytes>>::next(&mut *self.client).is_some() {}
             if self.to_server.is_empty() && self.to_client.is_empty() {
                 return delivered;
             }

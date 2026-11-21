@@ -48,15 +48,15 @@ def host.rows.Fifo.new
   := do
   ok { line, head := none, tail := none }
 
-/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, Clause3_Settings>}::new]:
+/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, F, Clause3_Settings>}::new]:
     Source: 'engines/tcp/src/host/mod.rs'
     Visibility: public -/
 def host.Tcp.new
   {P : Type _} {R : Type _} {X : Type _} {H : Type _} {C : Type _} {B : Type _}
-  {Clause3_Settings : Type _} (fictionet_coreendpointsIpInst :
+  {F : Type _} {Clause3_Settings : Type _} (fictionet_coreendpointsIpInst :
   fictionet_core.endpoints.Ip P) (fictionet_corepoolPoolRRowHInst :
   fictionet_core.pool.Pool R (host.rows.Row C H) H) (coremarkerCopyInst :
-  core.marker.Copy H) (ConnectionInst : host.Connection C B Clause3_Settings)
+  core.marker.Copy H) (ConnectionInst : host.Connection C B F Clause3_Settings)
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
   (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
   (corecloneCloneInst : core.clone.Clone B) (coreconvertAsRefXSliceBucketInst :
@@ -65,7 +65,7 @@ def host.Tcp.new
   (host.index.Bucket H))) (config : host.Config) (ip : P)
   (settings : Clause3_Settings) (memory : host.Memory R X)
   (entropy : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20) :
-  Result ((Option (host.Tcp P R X H C B Clause3_Settings)) ×
+  Result ((Option (host.Tcp P R X H C B F Clause3_Settings)) ×
     (fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20))
   := do
   if config.ephemeral_low < 1024#u16

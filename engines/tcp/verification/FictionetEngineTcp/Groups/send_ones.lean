@@ -46,51 +46,52 @@ def send.ones (x : Std.U64) : Result Std.U64 := do
   let x6 ← x5 + i9
   ok (x6 &&& 127#u64)
 
-/-- [fictionet_engine_tcp::receive::{fictionet_engine_tcp::receive::Window<N, WORDS>}::clear_from]: loop 0:
+/-- [fictionet_engine_tcp::receive::{fictionet_engine_tcp::receive::Window<R, V>}::clear_from]: loop 0:
     Source: 'engines/tcp/src/receive.rs' -/
 @[rust_loop]
 def receive.Window.clear_from_loop
-  {N : Std.Usize} {WORDS : Std.Usize} (self : receive.Window N WORDS)
-  («end» : Std.U64) («at» : Std.U64) :
-  Result (receive.Window N WORDS)
+  (i : Std.U64) (i1 : Std.U64) («end» : Std.U64) (held : Slice Std.U64)
+  («at» : Std.U64) :
+  Result (Std.U64 × (Slice Std.U64))
   := do
   if «at» < «end»
   then
-    let i ← lift (UScalar.cast .U64 N)
     let slot ← «at» % i
-    let i1 ← slot / 64#u64
-    let word ← lift (UScalar.cast .Usize i1)
+    let i2 ← slot / 64#u64
+    let word ← lift (UScalar.cast .Usize i2)
     let offset ← slot % 64#u64
-    let i2 ← 64#u64 - offset
-    let i3 ← «end» - «at»
-    let n ← control.min64 i2 i3
+    let i3 ← 64#u64 - offset
+    let i4 ← «end» - «at»
+    let i5 ← control.min64 i3 i4
+    let i6 ← i - slot
+    let n ← control.min64 i5 i6
     let m ← send.mask offset n
-    let i4 ←
-      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Std.U64)
-        self.held word
-    let i5 ← lift (i4 &&& m)
-    let i6 ← send.ones i5
-    let i7 ← self.held_count - i6
-    let i8 ← lift (~~~ m)
-    let (i9, index_mut_back) ←
-      alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice Std.U64)
-        self.held word
-    let i10 ← lift (i9 &&& i8)
+    let i7 ← Slice.index_usize held word
+    let i8 ← lift (i7 &&& m)
+    let i9 ← send.ones i8
+    let i10 ← i1 - i9
+    let i11 ← lift (~~~ m)
+    let i12 ← lift (i7 &&& i11)
+    let s ← Slice.update held word i12
     let at1 ← «at» + n
-    let v := index_mut_back i10
-    receive.Window.clear_from_loop { self with held := v, held_count := i7 }
-      «end» at1
-  else ok self
+    receive.Window.clear_from_loop i i10 «end» s at1
+  else ok (i1, held)
 partial_fixpoint
 
-/-- [fictionet_engine_tcp::receive::{fictionet_engine_tcp::receive::Window<N, WORDS>}::clear_from]:
+/-- [fictionet_engine_tcp::receive::{fictionet_engine_tcp::receive::Window<R, V>}::clear_from]:
     Source: 'engines/tcp/src/receive.rs' -/
-@[reducible]
 def receive.Window.clear_from
-  {N : Std.Usize} {WORDS : Std.Usize} (self : receive.Window N WORDS)
-  (low : Std.U64) («end» : Std.U64) :
-  Result (receive.Window N WORDS)
+  {R : Type _} {V : Type _} (coreconvertAsRefRSliceU8Inst : core.convert.AsRef
+  R (Slice Std.U8)) (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice
+  Std.U8)) (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice
+  Std.U64)) (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice
+  Std.U64)) (self : receive.Window R V) (low : Std.U64) («end» : Std.U64) :
+  Result (receive.Window R V)
   := do
-  receive.Window.clear_from_loop self «end» low
+  let (held, as_mut_back) ← coreconvertAsMutVSliceU64Inst.as_mut self.held
+  let (i, held1) ←
+    receive.Window.clear_from_loop self.size self.held_count «end» held low
+  let t := as_mut_back held1
+  ok { self with held := t, held_count := i }
 
 end fictionet_engine_tcp

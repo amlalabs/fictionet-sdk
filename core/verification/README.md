@@ -66,11 +66,38 @@ and every Lean package that requires it.
   stack of three layers of small machines translated from
   `core/src/stack/example.rs`. `three_layers_hold_evens` and
   `three_idle_step_rests` are about that translated stack.
-- `Arena.lean`: the arena traits of `core/src/arena.rs` and the toy engines
-  of `core/src/arena/example.rs`. `stack_need`: a stack needs what its two
-  machines need. `make_spec`: the toy maker over any storage whose arenas
-  meet `ArenaLaw` and `SlotsLaw`. `stock_law`: the toy arena meets
-  `ArenaLaw`.
+- `Pool.lean`: the pools of `core/src/pool.rs` and the example engine of
+  `core/src/pool/example.rs`. `Laws`: the laws of a pool over what it holds.
+  `laws`: the free-list pool keeps them, over any lawful slots (`arrayLawful`:
+  arrays are). `kept_handle`: a handle kept after `give` names nothing, even
+  after its slot is given out again. `open_close`: over any pool with the
+  laws, a connection opened on two buffers and closed hands back exactly
+  those buffers.
+- `RfcRefines.lean`: the form of the second proof of every part, that its
+  engine spec refines its RFC spec. `Rfc` is an RFC spec read as a set of
+  logs, with what each event takes and gives at the part's four sides and
+  when it happened; `Rfc.ofRule` and `Rfc.ofSteps` read a rule per event and
+  a relation per event over the RFC's own state. `Spec.RefinesRfc` has two
+  halves. `Spec.AllowedBy`: each step is RFC events, timed at the step, that
+  took exactly what it took, the log is always allowed, and every output
+  given is one an event made. `Spec.RequiredBy`: made outputs are offered,
+  a side refuses input only while an output is held, with room any offered
+  input can be taken, with nothing held and no wake nothing is owed, and
+  deadlines are met. `Spec.RefinesRfc.answers`: such an engine spec answers
+  the first input it is offered with an RFC event. `Spec.nothing_fails`:
+  the engine spec that does nothing refines no RFC spec, whatever its room,
+  wake and spent say; `Spec.nothing_allowed`: it meets the allowed half.
+  `Layer.MeetsRfc` says the same of the translated machine's own calls,
+  with no engine spec in it; `Refines.meetsRfc` and `rfc_refines` join the
+  two proofs, so each part's top theorem is `Layer.RefinesRfc`: the Rust
+  refines the RFC spec. `Layer.RefinesRfc.reach`: every state a world brings
+  it to has an RFC log the RFC allows, and what it handed over is what that
+  log made.
+- `rfc-form/`: `rfc/link`, `rfc/udp`, `rfc/ip` and `rfc/tcp` read as `Rfc`,
+  each as it is, a package of its own (`RfcFormLink.lean` and the others).
+  `Link.handsUp_refines`: a worked engine spec, the link's receive path,
+  refines `Eth.HandsUp`; `Link.nothing_not_receive`: the engine spec that
+  does nothing does not.
 - `network-spec/`: the network's spec, a package of its own and spec only.
   `NetworkSpec.lean` is the spec; its last structure, `RequiredRefinement`,
   lists what an implementation must satisfy. `NetworkRuns.lean`: what every

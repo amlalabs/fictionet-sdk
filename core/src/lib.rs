@@ -27,7 +27,6 @@
 
 extern crate alloc;
 
-pub mod arena;
 pub mod byte_stream;
 pub mod crypto;
 mod deque;
@@ -36,8 +35,8 @@ pub mod endpoints;
 mod entropy;
 mod heap;
 pub mod net;
-pub mod pool;
 mod piece;
+pub mod pool;
 mod queue;
 pub mod routes;
 pub mod rtt;
@@ -49,7 +48,7 @@ mod timers;
 
 pub use deque::Deque;
 pub use entropy::{ChaCha20, Generator, Stream};
-pub use piece::{Piece, take};
+pub use piece::Piece;
 pub use queue::Queue;
 pub use stack::{Adapter, Convert, Down, Fork, Part, Stack, Up};
 pub use table::{Matches, Table};

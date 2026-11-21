@@ -23,17 +23,17 @@ use crate::types::{
 };
 
 /// One effect of a step (`TcpSpec.Effect`), before it is queued.
-pub enum Fx<B> {
+pub enum Fx<B, R> {
     Segment(Segment<B>),
-    Notice(Notice<B>),
+    Notice(Notice<B, R>),
     NegativeAdvice,
     PathDiscovery,
     PathAck(u32),
 }
 
 /// The most effects one transition makes, besides released deferred
-/// segments.
-pub const FX: usize = 24;
+/// segments: the buffers given back included.
+pub const FX: usize = 25;
 
 /// `holdAcks`'s three cases for an effect while a batch continues.
 const HOLD_KEEP: u8 = 0;
@@ -225,20 +225,18 @@ fn syn_scale<B>(p: &Segment<B>) -> Option<u8> {
 impl<
     B: AsRef<[u8]> + AsMut<[u8]> + Clone,
     S: Services<B>,
-    const SLOTS: usize,
+    R: AsRef<[u8]> + AsMut<[u8]>,
+    V: AsRef<[u64]> + AsMut<[u64]>,
     const SENT: usize,
-    const SACK_WORDS: usize,
-    const RECV: usize,
-    const RECV_WORDS: usize,
     const IPQ: usize,
     const USERQ: usize,
     const DEFER: usize,
-> TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>
+> TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>
 {
     // ---- Effects of the transition under way.
 
     #[inline(always)]
-    pub(crate) fn push_fx(&mut self, fx: Fx<B>) {
+    pub(crate) fn push_fx(&mut self, fx: Fx<B, R>) {
         if self.fx_len < FX {
             self.fx[self.fx_len] = Some(fx);
             self.fx_len += 1;
@@ -251,7 +249,7 @@ impl<
     }
 
     #[inline(always)]
-    fn tell(&mut self, notice: Notice<B>) {
+    fn tell(&mut self, notice: Notice<B, R>) {
         self.push_fx(Fx::Notice(notice));
     }
 
@@ -312,7 +310,7 @@ impl<
 
     /// The right end of the positions the receive window can hold.
     fn held_limit(&self) -> u64 {
-        self.window.next() - self.window.ready() + RECV as u64
+        self.window.next() - self.window.ready() + self.window.size()
     }
 
     /// How many blocks `reportBlocks` gives: every block it lists is one of
@@ -408,7 +406,9 @@ impl<
             bits |= flags::PSH;
         }
         let seq = wire(s.start);
-        let payload = self.ranges.span(s.text_start(), s.len, &mut self.services);
+        let payload = self
+            .send_buffer
+            .span(s.text_start(), s.len, &mut self.services);
         message(seq, ack, bits, urgent, window, options, payload)
     }
 
@@ -452,7 +452,7 @@ impl<
         t.ecn_active = false;
         t.ecn_blocked_until = None;
         self.unsent = 0;
-        self.ranges.reset(0);
+        self.send_buffer.reset(0);
         self.sent.clear();
         self.peer.clear();
         // The window restarts at RCV.NXT, which counts a FIN the window's
@@ -532,7 +532,7 @@ impl<
             self.window.reset(RECEIVE_BASE);
         }
         self.peer.clear();
-        self.ranges.rebase(iss + 1);
+        self.send_buffer.rebase(iss + 1);
         let s = Sent {
             start: iss,
             syn: true,
@@ -1110,7 +1110,7 @@ impl<
         self.tcb.snd_una = ack;
         self.peer.remove(una, ack);
         self.sent.acknowledge(ack);
-        self.ranges.release(ack);
+        self.send_buffer.release(ack);
         self.tcb.snd_up = match self.tcb.snd_up {
             Some(up) => {
                 if ack < up {
@@ -1750,8 +1750,7 @@ impl<
         let t = &self.tcb;
         let right = t.snd_una + t.snd_window;
         let room = sub0(right, s.start);
-        let ordinary =
-            (s.transmissions == 1) | (sub0(s.end(), right) < (1u64 << t.send_scale));
+        let ordinary = (s.transmissions == 1) | (sub0(s.end(), right) < (1u64 << t.send_scale));
         let budget = if s.syn {
             s.length()
         } else if t.snd_window == 0 {
@@ -2241,19 +2240,44 @@ impl<
 
     /// `stepCore` for the application's commands. Returns the R2 refresh
     /// flag.
-    pub(crate) fn command_core(&mut self, command: Command<B>) -> bool {
+    pub(crate) fn command_core(&mut self, command: Command<B, R>) -> bool {
         match command {
-            Command::ActiveOpen { broadcast_remote } => self.active_open(broadcast_remote),
-            Command::PassiveOpen => self.passive_open(),
-            Command::Request { mut syn, wait } => {
+            Command::ActiveOpen {
+                broadcast_remote,
+                receive,
+                send,
+            } => {
+                if self.take_buffers(receive, send) {
+                    self.active_open(broadcast_remote)
+                } else {
+                    false
+                }
+            }
+            Command::PassiveOpen { receive, send } => {
+                if self.take_buffers(receive, send) {
+                    self.passive_open()
+                } else {
+                    false
+                }
+            }
+            Command::Request {
+                mut syn,
+                wait,
+                receive,
+                send,
+            } => {
                 syn.segment.payload.normalize_bounds();
-                self.request(syn, wait)
+                if self.take_buffers(receive, send) {
+                    self.request(syn, wait)
+                } else {
+                    false
+                }
             }
             Command::Accept => self.accept(),
             Command::Reject => self.reject_request(),
             Command::Write { mut data, urgent } => {
                 data.normalize_bounds();
-                self.write(data, urgent);
+                self.write(&data, urgent);
                 false
             }
             Command::Close => {
@@ -2282,6 +2306,71 @@ impl<
             Command::Status => self.status(),
             Command::UrgentStatus => self.urgent_status(),
             Command::Recover => self.recover(),
+        }
+    }
+
+    // ---- The buffers an open brings.
+
+    /// Takes the receive and send buffers an open, a listen or a request
+    /// brings, and says whether the command goes on. A connection that
+    /// holds buffers already keeps its own and gives these straight back,
+    /// and the command goes on. Otherwise the connection uses as much of
+    /// each as it can track (`Window::fits`; a send buffer up to two octets
+    /// short of 64 per scoreboard word, and below `2^40`), its capacities
+    /// become those sizes, and the receive window opens to the receive
+    /// capacity as `TcpSpec.initial` opens it. Buffers it can use none of
+    /// go back, the command is refused with `Resources`, and it goes no
+    /// further.
+    fn take_buffers(&mut self, incoming: R, outgoing: R) -> bool {
+        if self.has_buffers() {
+            self.tell(Notice::Released {
+                receive: incoming,
+                send: outgoing,
+            });
+            return true;
+        }
+        let receive_size = self.window.fits(incoming.as_ref().len());
+        let board = self.peer.capacity() as u64;
+        let tracked = if board > 0 { board * 64 - 2 } else { 0 };
+        let send_size = min64(
+            min64(outgoing.as_ref().len() as u64, tracked),
+            (1 << 40) - 1,
+        );
+        if (receive_size == 0) | (send_size == 0) {
+            self.tell(Notice::Released {
+                receive: incoming,
+                send: outgoing,
+            });
+            self.fail(Error::Resources);
+            return false;
+        }
+        let next = self.tcb.rcv_next;
+        let _ = self.window.attach(incoming, next);
+        let _ = self.send_buffer.attach(outgoing, send_size as usize, 0);
+        self.peer.resize((send_size + 2).div_ceil(64) as usize);
+        let t = &mut self.tcb;
+        t.receive_capacity = receive_size;
+        t.send_capacity = send_size;
+        t.rcv_window = if t.hold_window {
+            0
+        } else {
+            min64(receive_size, 65535)
+        };
+        true
+    }
+
+    /// RFC 9293 section 3.10.5: once the connection is closed, the buffers
+    /// its open brought go back to whoever handed them over.
+    fn release_closed(&mut self) {
+        if (self.tcb.state == State::Closed) & self.has_buffers() {
+            let incoming = self.window.detach();
+            let outgoing = self.send_buffer.detach();
+            self.peer.resize(0);
+            self.tcb.receive_capacity = 0;
+            self.tcb.send_capacity = 0;
+            if let (Some(receive), Some(send)) = (incoming, outgoing) {
+                self.tell(Notice::Released { receive, send });
+            }
         }
     }
 
@@ -2524,7 +2613,7 @@ impl<
     }
 
     /// `stepCore`'s `.write`.
-    fn write(&mut self, data: Octets<B>, urgent: bool) {
+    fn write(&mut self, data: &Octets<B>, urgent: bool) {
         let state = self.tcb.state;
         if (state == State::Listen) | (state == State::Pending) {
             self.fail(Error::Unspecified);
@@ -2556,16 +2645,15 @@ impl<
             self.fail(Error::Resources);
             return;
         }
-        // The ranges retain at most `unsent + flight` octets and their gather
-        // ring holds `send_capacity`, so the push is taken.
-        match self.ranges.push(data) {
-            Ok(()) => {
-                if urgent {
-                    self.tcb.snd_up = Some(self.tcb.snd_next + self.unsent + length);
-                }
-                self.unsent += length;
+        // The send buffer retains at most `unsent + flight` octets of its
+        // `send_capacity`, so the copy is taken.
+        if self.send_buffer.push(data.bytes()) {
+            if urgent {
+                self.tcb.snd_up = Some(self.tcb.snd_next + self.unsent + length);
             }
-            Err(_) => self.fail(Error::Resources),
+            self.unsent += length;
+        } else {
+            self.fail(Error::Resources);
         }
     }
 
@@ -2981,6 +3069,7 @@ impl<
     /// RFC 6298 section 5 and RFC 9293 sections 3.8.3, 3.8.4 and 3.8.6
     /// (`TcpSpec.finalize`), then `enqueue`.
     pub(crate) fn finalize(&mut self, before: &Before, refresh: bool) {
+        self.release_closed();
         let resent = self.advise(before);
         let acked = self.finish_effects(before);
         self.timers(before, refresh, resent, acked);
@@ -3276,8 +3365,8 @@ fn add_block(out: &mut [(u64, u64); 4], len: usize, count: usize, block: (u64, u
 /// RFC 2018 section 4 (`reportBlocks`'s `recent`): for each block reported
 /// last time, in order, the held run that contains it is added to the
 /// first `len` of `out`. Returns the new length.
-fn add_history<const N: usize, const WORDS: usize>(
-    window: &Window<N, WORDS>,
+fn add_history<R: AsRef<[u8]> + AsMut<[u8]>, V: AsRef<[u64]> + AsMut<[u64]>>(
+    window: &Window<R, V>,
     t: &Tcb,
     floor: u64,
     limit: u64,
@@ -3299,8 +3388,8 @@ fn add_history<const N: usize, const WORDS: usize>(
 
 /// The held run that contains the block `(left, right)` reported last time
 /// and reaches its right end (`reportBlocks`'s `recent`).
-fn history_block<const N: usize, const WORDS: usize>(
-    window: &Window<N, WORDS>,
+fn history_block<R: AsRef<[u8]> + AsMut<[u8]>, V: AsRef<[u64]> + AsMut<[u64]>>(
+    window: &Window<R, V>,
     old: (u64, u64),
     floor: u64,
     limit: u64,

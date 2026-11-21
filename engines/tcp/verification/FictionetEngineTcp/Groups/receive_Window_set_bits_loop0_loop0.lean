@@ -31,21 +31,21 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::receive::{fictionet_engine_tcp::receive::Window<N, WORDS>}::set_bits]: loop 1:
+/-- [fictionet_engine_tcp::receive::{fictionet_engine_tcp::receive::Window<R, V>}::set_bits]: loop 1:
     Source: 'engines/tcp/src/receive.rs' -/
 @[rust_loop]
 def receive.Window.set_bits_loop0_loop0
-  (v : alloc.vec.Vec Std.U8) (data : Slice Std.U8) (slot : Std.U64)
+  (data : Slice Std.U8) (bytes : Slice Std.U8) (slot : Std.U64)
   (offset : Std.U64) (n : Std.U64) (new : Std.U64) («from» : Std.Usize)
   (b : Std.U64) :
-  Result (alloc.vec.Vec Std.U8)
+  Result (Slice Std.U8)
   := do
   if b < n
   then
     let i ← offset + b
     let i1 ← new >>> i
     let i2 ← lift (i1 &&& 1#u64)
-    let v1 ←
+    let bytes1 ←
       if i2 = 1#u64
       then
         do
@@ -54,41 +54,38 @@ def receive.Window.set_bits_loop0_loop0
         let i5 ← Slice.index_usize data i4
         let i6 ← slot + b
         let i7 ← lift (UScalar.cast .Usize i6)
-        let (_, index_mut_back) ←
-          alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice
-            Std.U8) v i7
-        ok (index_mut_back i5)
-      else ok v
+        Slice.update bytes i7 i5
+      else ok bytes
     let b1 ← b + 1#u64
-    receive.Window.set_bits_loop0_loop0 v1 data slot offset n new «from» b1
-  else ok v
+    receive.Window.set_bits_loop0_loop0 data bytes1 slot offset n new «from»
+      b1
+  else ok bytes
 partial_fixpoint
 
-/-- [fictionet_engine_tcp::receive::{fictionet_engine_tcp::receive::Window<N, WORDS>}::set_bits]: loop 0:
+/-- [fictionet_engine_tcp::receive::{fictionet_engine_tcp::receive::Window<R, V>}::set_bits]: loop 0:
     Source: 'engines/tcp/src/receive.rs' -/
 @[rust_loop]
 def receive.Window.set_bits_loop0
-  {N : Std.Usize} {WORDS : Std.Usize} (self : receive.Window N WORDS)
-  (data : Slice Std.U8) (data_at : Std.U64) (high : Std.U64) («at» : Std.U64)
-  (left : Std.U64) :
-  Result (receive.Window N WORDS)
+  (i : Std.U64) (i1 : Std.U64) (data : Slice Std.U8) (data_at : Std.U64)
+  (high : Std.U64) (bytes : Slice Std.U8) (held : Slice Std.U64)
+  («at» : Std.U64) (left : Std.U64) :
+  Result (Std.U64 × (Slice Std.U8) × (Slice Std.U64))
   := do
   if («at» < high) && (left > 0#u64)
   then
-    let i ← lift (UScalar.cast .U64 N)
     let slot ← «at» % i
-    let i1 ← slot / 64#u64
-    let word ← lift (UScalar.cast .Usize i1)
+    let i2 ← slot / 64#u64
+    let word ← lift (UScalar.cast .Usize i2)
     let offset ← slot % 64#u64
-    let i2 ← 64#u64 - offset
-    let i3 ← high - «at»
-    let n ← control.min64 i2 i3
-    let i4 ← send.mask offset n
-    let i5 ←
-      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Std.U64)
-        self.held word
-    let i6 ← lift (~~~ i5)
-    let free ← lift (i4 &&& i6)
+    let i3 ← 64#u64 - offset
+    let i4 ← high - «at»
+    let i5 ← control.min64 i3 i4
+    let i6 ← i - slot
+    let n ← control.min64 i5 i6
+    let i7 ← send.mask offset n
+    let i8 ← Slice.index_usize held word
+    let i9 ← lift (~~~ i8)
+    let free ← lift (i7 &&& i9)
     let count ← send.ones free
     let (new, count1) ←
       if count > left
@@ -96,94 +93,117 @@ def receive.Window.set_bits_loop0
            let new1 ← receive.lowest free left
            ok (new1, left)
       else ok (free, count)
-    let i7 ← «at» - data_at
-    let «from» ← lift (UScalar.cast .Usize i7)
-    if new = i4
+    let i10 ← «at» - data_at
+    let «from» ← lift (UScalar.cast .Usize i10)
+    if new = i7
     then
       let s ← lift (UScalar.cast .Usize slot)
       let k ← lift (UScalar.cast .Usize n)
-      let i8 ← s + k
+      let i11 ← s + k
       let (s1, index_mut_back) ←
-        alloc.vec.Vec.index_mut (core.slice.index.SliceIndexRangeUsizeSlice
-          Std.U8) self.bytes { start := s, «end» := i8 }
-      let i9 ← «from» + k
+        core.slice.index.Slice.index_mut
+          (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) bytes
+          { start := s, «end» := i11 }
+      let i12 ← «from» + k
       let s2 ←
         core.slice.index.Slice.index
           (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) data
-          { start := «from», «end» := i9 }
+          { start := «from», «end» := i12 }
       let s3 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s1 s2
-      let (i10, index_mut_back1) ←
-        alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice Std.U64)
-          self.held word
-      let i11 ← lift (i10 ||| new)
-      let i12 ← self.held_count + count1
+      let i13 ← lift (i8 ||| new)
+      let s4 ← Slice.update held word i13
+      let i14 ← i1 + count1
       let left1 ← left - count1
       let at1 ← «at» + n
-      let v := index_mut_back1 i11
-      let v1 := index_mut_back s3
-      receive.Window.set_bits_loop0
-        { self with bytes := v1, held := v, held_count := i12 } data data_at
-        high at1 left1
+      let bytes1 := index_mut_back s3
+      receive.Window.set_bits_loop0 i i14 data data_at high bytes1 s4 at1 left1
     else
-      let v ←
-        receive.Window.set_bits_loop0_loop0 self.bytes data slot offset n new
+      let bytes1 ←
+        receive.Window.set_bits_loop0_loop0 data bytes slot offset n new
           «from» 0#u64
-      let (i8, index_mut_back) ←
-        alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice Std.U64)
-          self.held word
-      let i9 ← lift (i8 ||| new)
-      let i10 ← self.held_count + count1
+      let i11 ← Slice.index_usize held word
+      let i12 ← lift (i11 ||| new)
+      let s ← Slice.update held word i12
+      let i13 ← i1 + count1
       let left1 ← left - count1
       let at1 ← «at» + n
-      let v1 := index_mut_back i9
-      receive.Window.set_bits_loop0
-        { self with bytes := v, held := v1, held_count := i10 } data data_at
-        high at1 left1
-  else ok self
+      receive.Window.set_bits_loop0 i i13 data data_at high bytes1 s at1 left1
+  else ok (i1, bytes, held)
 partial_fixpoint
 
-/-- [fictionet_engine_tcp::receive::{fictionet_engine_tcp::receive::Window<N, WORDS>}::set_bits]:
+/-- [fictionet_engine_tcp::receive::{fictionet_engine_tcp::receive::Window<R, V>}::set_bits]:
     Source: 'engines/tcp/src/receive.rs' -/
-@[reducible]
 def receive.Window.set_bits
-  {N : Std.Usize} {WORDS : Std.Usize} (self : receive.Window N WORDS)
-  (data : Slice Std.U8) (data_at : Std.U64) (low : Std.U64) (high : Std.U64)
-  (budget : Std.U64) :
-  Result (receive.Window N WORDS)
+  {R : Type _} {V : Type _} (coreconvertAsRefRSliceU8Inst : core.convert.AsRef
+  R (Slice Std.U8)) (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice
+  Std.U8)) (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice
+  Std.U64)) (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice
+  Std.U64)) (self : receive.Window R V) (data : Slice Std.U8)
+  (data_at : Std.U64) (low : Std.U64) (high : Std.U64) (budget : Std.U64) :
+  Result (receive.Window R V)
   := do
-  receive.Window.set_bits_loop0 self data data_at high low budget
+  match self.bytes with
+  | none => ok self
+  | some buffer =>
+    let (bytes, as_mut_back) ← coreconvertAsMutRSliceU8Inst.as_mut buffer
+    let (held, as_mut_back1) ← coreconvertAsMutVSliceU64Inst.as_mut self.held
+    let (i, bytes1, held1) ←
+      receive.Window.set_bits_loop0 self.size self.held_count data data_at high
+        bytes held low budget
+    let buffer1 := as_mut_back bytes1
+    let t := as_mut_back1 held1
+    ok { self with bytes := (some buffer1), held := t, held_count := i }
 
-/-- [fictionet_engine_tcp::receive::{fictionet_engine_tcp::receive::Window<N, WORDS>}::retain]:
+/-- [fictionet_engine_tcp::receive::{fictionet_engine_tcp::receive::Window<R, V>}::retain]:
     Source: 'engines/tcp/src/receive.rs'
     Visibility: public -/
 def receive.Window.retain
-  {N : Std.Usize} {WORDS : Std.Usize} (self : receive.Window N WORDS)
-  (data : Slice Std.U8) (data_at : Std.U64) (low : Std.U64) (high : Std.U64)
-  (budget : Std.U64) :
-  Result (receive.Window N WORDS)
+  {R : Type _} {V : Type _} (coreconvertAsRefRSliceU8Inst : core.convert.AsRef
+  R (Slice Std.U8)) (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice
+  Std.U8)) (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice
+  Std.U64)) (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice
+  Std.U64)) (self : receive.Window R V) (data : Slice Std.U8)
+  (data_at : Std.U64) (low : Std.U64) (high : Std.U64) (budget : Std.U64) :
+  Result (receive.Window R V)
   := do
-  let «to» ← receive.Window.affected N WORDS low high
-  let before ← receive.Window.starts self low «to»
-  let self1 ← receive.Window.set_bits self data data_at low high budget
-  let after ← receive.Window.starts self1 low «to»
-  let i ← self1.runs - before
-  let i1 ← i + after
-  ok { self1 with runs := i1 }
+  if self.size = 0#u64
+  then ok self
+  else
+    let «to» ←
+      receive.Window.affected coreconvertAsRefRSliceU8Inst
+        coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
+        coreconvertAsMutVSliceU64Inst self low high
+    let before ←
+      receive.Window.starts coreconvertAsRefRSliceU8Inst
+        coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
+        coreconvertAsMutVSliceU64Inst self low «to»
+    let self1 ←
+      receive.Window.set_bits coreconvertAsRefRSliceU8Inst
+        coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
+        coreconvertAsMutVSliceU64Inst self data data_at low high budget
+    let after ←
+      receive.Window.starts coreconvertAsRefRSliceU8Inst
+        coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
+        coreconvertAsMutVSliceU64Inst self1 low «to»
+    let i ← self1.runs - before
+    let i1 ← i + after
+    ok { self1 with runs := i1 }
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::retain_text]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::retain_text]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.retain_text
-  {B : Type _} {S : Type _} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS
-  : Std.Usize} {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize}
-  {USERQ : Std.Usize} {DEFER : Std.Usize} (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
-  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
-  B) (typesServicesInst : types.Services S B)
-  (self : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
-  DEFER) (p : types.Segment B) (first : Std.U64) (low : Std.U64)
-  (high : Std.U64) (budget : Std.U64) :
-  Result (TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
-    DEFER)
+  {B : Type _} {S : Type _} {R : Type _} {V : Type _} {SENT : Std.Usize} {IPQ :
+  Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (corecloneCloneInst : core.clone.Clone B) (typesServicesInst : types.Services
+  S B) (coreconvertAsRefRSliceU8Inst : core.convert.AsRef R (Slice Std.U8))
+  (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
+  (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
+  (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
+  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) (p : types.Segment B)
+  (first : Std.U64) (low : Std.U64) (high : Std.U64) (budget : Std.U64) :
+  Result (TcpConnection B S R V SENT IPQ USERQ DEFER)
   := do
   if low >= high
   then ok self
@@ -192,7 +212,10 @@ def rules.TcpConnection.retain_text
     then ok self
     else
       let s ← types.Payload.bytes coreconvertAsRefBSliceU8Inst p.payload
-      let w ← receive.Window.retain self.window s first low high budget
+      let w ←
+        receive.Window.retain coreconvertAsRefRSliceU8Inst
+          coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
+          coreconvertAsMutVSliceU64Inst self.window s first low high budget
       ok { self with window := w }
 
 end fictionet_engine_tcp

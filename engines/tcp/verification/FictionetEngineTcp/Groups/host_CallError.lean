@@ -93,53 +93,27 @@ impl_def host.CallError.Insts.CoreCmpEq : core.cmp.Eq host.CallError := {
     Source: 'engines/tcp/src/host/mod.rs'
     Visibility: public -/
 @[discriminant isize]
-inductive host.Answer (H : Type _) where
+inductive host.Answer (H : Type _) (F : Type _) where
 | Listening :
   host.rows.Listening →
-  core.result.Result H host.OpenError →
-  host.Answer H
+  core.result.Result H (host.Refused F) →
+  host.Answer H F
 | Opened :
-  core.result.Result (H × host.rows.SocketPair) host.OpenError →
-  host.Answer H
-| Called : H → core.result.Result Unit host.CallError → host.Answer H
+  core.result.Result (H × host.rows.SocketPair) (host.Refused F) →
+  host.Answer H F
+| Called : H → core.result.Result Unit host.CallError → host.Answer H F
 | Source :
   fictionet_core.net.header.Address →
   Std.U8 →
   Option fictionet_core.net.header.Address →
-  host.Answer H
+  host.Answer H F
 | MaxSizes :
   fictionet_core.net.header.Address →
   fictionet_core.net.header.Address →
   Std.U8 →
   Std.Usize →
   Std.Usize →
-  host.Answer H
-| Advised : fictionet_core.endpoints.Advice → host.Answer H
-
-/-- [fictionet_engine_tcp::host::{impl core::clone::Clone for fictionet_engine_tcp::host::Answer<H>}::clone]:
-    Source: 'engines/tcp/src/host/mod.rs'
-    Visibility: public -/
-def host.Answer.Insts.CoreCloneClone.clone
-  {H : Type _} (coremarkerCopyInst : core.marker.Copy H) (self : host.Answer H)
-  :
-  Result (host.Answer H)
-  := do
-  ok self
-
-/-- Trait implementation: [fictionet_engine_tcp::host::{impl core::clone::Clone for fictionet_engine_tcp::host::Answer<H>}]
-    Source: 'engines/tcp/src/host/mod.rs' -/
-@[reducible]
-def host.Answer.Insts.CoreCloneClone {H : Type _} (coremarkerCopyInst :
-  core.marker.Copy H) : core.clone.Clone (host.Answer H) := {
-  clone := host.Answer.Insts.CoreCloneClone.clone coremarkerCopyInst
-}
-
-/-- Trait implementation: [fictionet_engine_tcp::host::{impl core::marker::Copy for fictionet_engine_tcp::host::Answer<H>}]
-    Source: 'engines/tcp/src/host/mod.rs' -/
-@[reducible]
-def host.Answer.Insts.CoreMarkerCopy {H : Type _} (coremarkerCopyInst :
-  core.marker.Copy H) : core.marker.Copy (host.Answer H) := {
-  cloneInst := host.Answer.Insts.CoreCloneClone coremarkerCopyInst
-}
+  host.Answer H F
+| Advised : fictionet_core.endpoints.Advice → host.Answer H F
 
 end fictionet_engine_tcp

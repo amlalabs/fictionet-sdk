@@ -24,6 +24,6 @@ namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::USER_WORK]
     Source: 'engines/tcp/src/lib.rs'
     Visibility: public -/
-@[global_simps, irreducible] def USER_WORK : Std.Usize := 4#usize
+@[global_simps, irreducible] def USER_WORK : Std.Usize := 5#usize
 
 end fictionet_engine_tcp

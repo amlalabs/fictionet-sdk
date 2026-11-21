@@ -31,21 +31,21 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, Clause3_Settings>}::waits]:
+/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, F, Clause3_Settings>}::waits]:
     Source: 'engines/tcp/src/host/mod.rs' -/
 def host.Tcp.waits
   {P : Type _} {R : Type _} {X : Type _} {H : Type _} {C : Type _} {B : Type _}
-  {Clause3_Settings : Type _} (fictionet_coreendpointsIpInst :
+  {F : Type _} {Clause3_Settings : Type _} (fictionet_coreendpointsIpInst :
   fictionet_core.endpoints.Ip P) (fictionet_corepoolPoolRRowHInst :
   fictionet_core.pool.Pool R (host.rows.Row C H) H) (coremarkerCopyInst :
-  core.marker.Copy H) (ConnectionInst : host.Connection C B Clause3_Settings)
+  core.marker.Copy H) (ConnectionInst : host.Connection C B F Clause3_Settings)
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
   (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
   (corecloneCloneInst : core.clone.Clone B) (coreconvertAsRefXSliceBucketInst :
   core.convert.AsRef X (Slice (host.index.Bucket H)))
   (coreconvertAsMutXSliceBucketInst : core.convert.AsMut X (Slice
-  (host.index.Bucket H))) (self : host.Tcp P R X H C B Clause3_Settings)
-  (slot : H) (call : types.Command B) :
+  (host.index.Bucket H))) (self : host.Tcp P R X H C B F Clause3_Settings)
+  (slot : H) (call : types.Command B F) :
   Result Bool
   := do
   let o ← fictionet_corepoolPoolRRowHInst.get self.rows slot
@@ -57,9 +57,9 @@ def host.Tcp.waits
     else
       let write ←
         match call with
-        | types.Command.ActiveOpen _ => ok false
-        | types.Command.PassiveOpen => ok false
-        | types.Command.Request _ _ => ok false
+        | types.Command.ActiveOpen _ _ _ => ok false
+        | types.Command.PassiveOpen _ _ => ok false
+        | types.Command.Request _ _ _ _ => ok false
         | types.Command.Accept => ok false
         | types.Command.Reject => ok false
         | types.Command.Write data _ =>
@@ -88,26 +88,26 @@ def host.Tcp.waits
         ConnectionInst.fictionet_coreRoomSelfDownCommandInst.room row.engine
       ok (write || (¬ b))
 
-/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, Clause3_Settings>}::command_waits]:
+/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, F, Clause3_Settings>}::command_waits]:
     Source: 'engines/tcp/src/host/mod.rs' -/
 def host.Tcp.command_waits
   {P : Type _} {R : Type _} {X : Type _} {H : Type _} {C : Type _} {B : Type _}
-  {Clause3_Settings : Type _} (fictionet_coreendpointsIpInst :
+  {F : Type _} {Clause3_Settings : Type _} (fictionet_coreendpointsIpInst :
   fictionet_core.endpoints.Ip P) (fictionet_corepoolPoolRRowHInst :
   fictionet_core.pool.Pool R (host.rows.Row C H) H) (coremarkerCopyInst :
-  core.marker.Copy H) (ConnectionInst : host.Connection C B Clause3_Settings)
+  core.marker.Copy H) (ConnectionInst : host.Connection C B F Clause3_Settings)
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
   (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
   (corecloneCloneInst : core.clone.Clone B) (coreconvertAsRefXSliceBucketInst :
   core.convert.AsRef X (Slice (host.index.Bucket H)))
   (coreconvertAsMutXSliceBucketInst : core.convert.AsMut X (Slice
-  (host.index.Bucket H))) (self : host.Tcp P R X H C B Clause3_Settings)
-  (command : host.Command H B) :
+  (host.index.Bucket H))) (self : host.Tcp P R X H C B F Clause3_Settings)
+  (command : host.Command H B F) :
   Result Bool
   := do
   match command with
-  | host.Command.Listen _ => ok false
-  | host.Command.Open _ _ _ => ok false
+  | host.Command.Listen _ _ _ => ok false
+  | host.Command.Open _ _ _ _ _ => ok false
   | host.Command.Call slot call =>
     let b ← host.record_call call
     let b1 ←

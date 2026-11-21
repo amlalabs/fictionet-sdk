@@ -34,80 +34,70 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, Clause3_Settings>}::listen]:
+/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, F, Clause3_Settings>}::listen]:
     Source: 'engines/tcp/src/host/mod.rs' -/
 def host.Tcp.listen
   {P : Type _} {R : Type _} {X : Type _} {H : Type _} {C : Type _} {B : Type _}
-  {Clause3_Settings : Type _} (fictionet_coreendpointsIpInst :
+  {F : Type _} {Clause3_Settings : Type _} (fictionet_coreendpointsIpInst :
   fictionet_core.endpoints.Ip P) (fictionet_corepoolPoolRRowHInst :
   fictionet_core.pool.Pool R (host.rows.Row C H) H) (coremarkerCopyInst :
-  core.marker.Copy H) (ConnectionInst : host.Connection C B Clause3_Settings)
+  core.marker.Copy H) (ConnectionInst : host.Connection C B F Clause3_Settings)
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
   (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
   (corecloneCloneInst : core.clone.Clone B) (coreconvertAsRefXSliceBucketInst :
   core.convert.AsRef X (Slice (host.index.Bucket H)))
   (coreconvertAsMutXSliceBucketInst : core.convert.AsMut X (Slice
-  (host.index.Bucket H))) (self : host.Tcp P R X H C B Clause3_Settings)
-  (now : fictionet_core.Time) (listening : host.rows.Listening) :
-  Result ((core.result.Result H host.OpenError) × (host.Tcp P R X H C B
+  (host.index.Bucket H))) (self : host.Tcp P R X H C B F Clause3_Settings)
+  (now : fictionet_core.Time) (listening : host.rows.Listening) (receive : F)
+  (send : F) :
+  Result ((core.result.Result H (host.Refused F)) × (host.Tcp P R X H C B F
     Clause3_Settings))
   := do
-  if listening.port = 0#u16
-  then ok (core.result.Result.Err host.OpenError.NoPort, self)
-  else
-    match listening.address with
+  let (self1, o, error) ←
+    if listening.port = 0#u16
+    then ok (self, listening.address, some host.OpenError.NoPort)
+    else
+      match listening.address with
+      | none => ok (self, none, none)
+      | some a =>
+        do
+        let b ← fictionet_coreendpointsIpInst.is_local self.ip a
+        let o1 ←
+          if b
+          then ok none
+          else ok (some host.OpenError.AddressNotLocal)
+        ok (self, listening.address, o1)
+  match error with
+  | none =>
+    let (o1, t) ← ConnectionInst.make self1.settings none 0#u32
+    match o1 with
     | none =>
-      let o ← ConnectionInst.make self.settings none 0#u32
-      match o with
-      | none => ok (core.result.Result.Err host.OpenError.Refused, self)
-      | some engine =>
-        let (r, self1) ←
-          host.Tcp.insert fictionet_coreendpointsIpInst
+      ok (core.result.Result.Err
+        { error := host.OpenError.Refused, receive, send },
+        { self1 with settings := t })
+    | some engine =>
+      let (r, self2) ←
+        host.Tcp.insert fictionet_coreendpointsIpInst
+          fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
+          coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+          corecloneCloneInst coreconvertAsRefXSliceBucketInst
+          coreconvertAsMutXSliceBucketInst { self1 with settings := t } engine
+          (host.rows.Key.Listen { listening with address := o }) (some
+          { listening with address := o })
+      match r with
+      | core.result.Result.Ok id =>
+        let (_, self3) ←
+          host.Tcp.above fictionet_coreendpointsIpInst
             fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
             coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
             corecloneCloneInst coreconvertAsRefXSliceBucketInst
-            coreconvertAsMutXSliceBucketInst self engine (host.rows.Key.Listen
-            listening) (some listening)
-        match r with
-        | core.result.Result.Ok id =>
-          let (_, self2) ←
-            host.Tcp.above fictionet_coreendpointsIpInst
-              fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
-              coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-              corecloneCloneInst coreconvertAsRefXSliceBucketInst
-              coreconvertAsMutXSliceBucketInst self1 id now
-              types.Command.PassiveOpen
-          ok (core.result.Result.Ok id, self2)
-        | core.result.Result.Err _ =>
-          ok (core.result.Result.Err host.OpenError.NoRoom, self1)
-    | some a =>
-      let b ← fictionet_coreendpointsIpInst.is_local self.ip a
-      if b
-      then
-        let o ← ConnectionInst.make self.settings none 0#u32
-        match o with
-        | none => ok (core.result.Result.Err host.OpenError.Refused, self)
-        | some engine =>
-          let (r, self1) ←
-            host.Tcp.insert fictionet_coreendpointsIpInst
-              fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
-              coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-              corecloneCloneInst coreconvertAsRefXSliceBucketInst
-              coreconvertAsMutXSliceBucketInst self engine
-              (host.rows.Key.Listen listening) (some listening)
-          match r with
-          | core.result.Result.Ok id =>
-            let (_, self2) ←
-              host.Tcp.above fictionet_coreendpointsIpInst
-                fictionet_corepoolPoolRRowHInst coremarkerCopyInst
-                ConnectionInst coreconvertAsRefBSliceU8Inst
-                coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                coreconvertAsRefXSliceBucketInst
-                coreconvertAsMutXSliceBucketInst self1 id now
-                types.Command.PassiveOpen
-            ok (core.result.Result.Ok id, self2)
-          | core.result.Result.Err _ =>
-            ok (core.result.Result.Err host.OpenError.NoRoom, self1)
-      else ok (core.result.Result.Err host.OpenError.AddressNotLocal, self)
+            coreconvertAsMutXSliceBucketInst self2 id now
+            (types.Command.PassiveOpen receive send)
+        ok (core.result.Result.Ok id, self3)
+      | core.result.Result.Err _ =>
+        ok (core.result.Result.Err
+          { error := host.OpenError.NoRoom, receive, send }, self2)
+  | some error1 =>
+    ok (core.result.Result.Err { error := error1, receive, send }, self1)
 
 end fictionet_engine_tcp

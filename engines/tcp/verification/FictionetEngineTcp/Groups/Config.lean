@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineTcp.Groups.types_Route
+public import FictionetEngineTcp.Groups.host_Path
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -35,8 +36,6 @@ structure Config where
   challenge_limit : Std.U64
   challenge_interval : Std.U64
   offered_scale : Std.U8
-  send_capacity : Std.U64
-  receive_capacity : Std.U64
   delivery_limit : Std.U64
   local_mss : Std.U64
   mms_r : Std.U64
@@ -101,5 +100,32 @@ def host.Settings.Insts.CoreCloneClone {W : Type _} (corecloneCloneInst :
   core.clone.Clone W) : core.clone.Clone (host.Settings W) := {
   clone := host.Settings.Insts.CoreCloneClone.clone corecloneCloneInst
 }
+
+/-- [fictionet_engine_tcp::host::on_path]:
+    Source: 'engines/tcp/src/host/mod.rs' -/
+def host.on_path
+  (config : Config) (path : host.Path) : Result (Option Config) := do
+  if path.mms_r < 21#u64
+  then ok none
+  else
+    let i ← path.mms_r - 20#u64
+    if config.local_mss > i
+    then
+      ok (some
+        {
+          config
+            with
+            local_mss := i,
+            mms_r := path.mms_r,
+            ipv6 := path.ipv6,
+            path_mtu := path.path_mtu
+        })
+    else
+      ok (some
+        {
+          config
+            with
+            mms_r := path.mms_r, ipv6 := path.ipv6, path_mtu := path.path_mtu
+        })
 
 end fictionet_engine_tcp

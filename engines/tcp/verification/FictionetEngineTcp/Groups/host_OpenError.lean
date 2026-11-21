@@ -92,4 +92,12 @@ impl_def host.OpenError.Insts.CoreCmpEq : core.cmp.Eq host.OpenError := {
     host.OpenError.Insts.CoreCmpEq
 }
 
+/-- [fictionet_engine_tcp::host::Refused]
+    Source: 'engines/tcp/src/host/mod.rs'
+    Visibility: public -/
+structure host.Refused (F : Type _) where
+  error : host.OpenError
+  receive : F
+  send : F
+
 end fictionet_engine_tcp

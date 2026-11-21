@@ -24,11 +24,12 @@ noncomputable section
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::host::record_call]:
     Source: 'engines/tcp/src/host/mod.rs' -/
-def host.record_call {B : Type _} (call : types.Command B) : Result Bool := do
+def host.record_call
+  {B : Type _} {F : Type _} (call : types.Command B F) : Result Bool := do
   match call with
-  | types.Command.ActiveOpen _ => ok false
-  | types.Command.PassiveOpen => ok false
-  | types.Command.Request _ _ => ok false
+  | types.Command.ActiveOpen _ _ _ => ok false
+  | types.Command.PassiveOpen _ _ => ok false
+  | types.Command.Request _ _ _ _ => ok false
   | types.Command.Accept => ok true
   | types.Command.Reject => ok true
   | types.Command.Write _ _ => ok true

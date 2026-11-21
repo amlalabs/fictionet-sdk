@@ -25,51 +25,81 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::receive::{fictionet_engine_tcp::receive::Window<N, WORDS>}::run_from]: loop 0:
+/-- [fictionet_engine_tcp::receive::{fictionet_engine_tcp::receive::Window<R, V>}::run_from]: loop 0:
     Source: 'engines/tcp/src/receive.rs'
     Visibility: public -/
 @[rust_loop]
 def receive.Window.run_from_loop
-  {N : Std.Usize} {WORDS : Std.Usize} (self : receive.Window N WORDS)
-  (limit : Std.U64) («at» : Std.U64) :
+  {R : Type _} {V : Type _} (coreconvertAsRefRSliceU8Inst : core.convert.AsRef
+  R (Slice Std.U8)) (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice
+  Std.U8)) (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice
+  Std.U64)) (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice
+  Std.U64)) (o : Option R) (t : V) (i : Std.U64) (i1 : Std.Usize)
+  (i2 : Std.U64) (i3 : Std.U64) (i4 : Std.U64) (i5 : Std.U64) (limit : Std.U64)
+  (held : Slice Std.U64) («at» : Std.U64) :
   Result (Option (Std.U64 × Std.U64))
   := do
   if «at» < limit
   then
-    let i ← lift (UScalar.cast .U64 N)
     let slot ← «at» % i
-    let i1 ← slot / 64#u64
-    let word ← lift (UScalar.cast .Usize i1)
+    let i6 ← slot / 64#u64
+    let word ← lift (UScalar.cast .Usize i6)
     let offset ← slot % 64#u64
-    let i2 ← 64#u64 - offset
-    let i3 ← limit - «at»
-    let n ← control.min64 i2 i3
-    let i4 ←
-      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Std.U64)
-        self.held word
-    let i5 ← i4 >>> offset
-    let i6 ← send.mask 0#u64 n
-    let bits ← lift (i5 &&& i6)
+    let i7 ← 64#u64 - offset
+    let i8 ← limit - «at»
+    let i9 ← control.min64 i7 i8
+    let i10 ← i - slot
+    let n ← control.min64 i9 i10
+    let i11 ← Slice.index_usize held word
+    let i12 ← i11 >>> offset
+    let i13 ← send.mask 0#u64 n
+    let bits ← lift (i12 &&& i13)
     if bits != 0#u64
     then
-      let i7 ← receive.trailing_zeros bits
-      let left ← «at» + i7
-      let i8 ← receive.Window.run_end self left limit
-      ok (some (left, i8))
-    else let at1 ← «at» + n
-         receive.Window.run_from_loop self limit at1
+      let i14 ← receive.trailing_zeros bits
+      let left ← «at» + i14
+      let i15 ←
+        receive.Window.run_end coreconvertAsRefRSliceU8Inst
+          coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
+          coreconvertAsMutVSliceU64Inst
+          {
+            bytes := o,
+            held := t,
+            size := i,
+            words := i1,
+            held_count := i2,
+            runs := i3,
+            start := i4,
+            ready := i5
+          } left limit
+      ok (some (left, i15))
+    else
+      let at1 ← «at» + n
+      receive.Window.run_from_loop coreconvertAsRefRSliceU8Inst
+        coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
+        coreconvertAsMutVSliceU64Inst o t i i1 i2 i3 i4 i5 limit held at1
   else ok none
 partial_fixpoint
 
-/-- [fictionet_engine_tcp::receive::{fictionet_engine_tcp::receive::Window<N, WORDS>}::run_from]:
+/-- [fictionet_engine_tcp::receive::{fictionet_engine_tcp::receive::Window<R, V>}::run_from]:
     Source: 'engines/tcp/src/receive.rs'
     Visibility: public -/
-@[reducible]
 def receive.Window.run_from
-  {N : Std.Usize} {WORDS : Std.Usize} (self : receive.Window N WORDS)
-  («from» : Std.U64) (limit : Std.U64) :
+  {R : Type _} {V : Type _} (coreconvertAsRefRSliceU8Inst : core.convert.AsRef
+  R (Slice Std.U8)) (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice
+  Std.U8)) (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice
+  Std.U64)) (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice
+  Std.U64)) (self : receive.Window R V) («from» : Std.U64) (limit : Std.U64)
+  :
   Result (Option (Std.U64 × Std.U64))
   := do
-  receive.Window.run_from_loop self limit «from»
+  if self.size = 0#u64
+  then ok none
+  else
+    let held ← coreconvertAsRefVSliceU64Inst.as_ref self.held
+    receive.Window.run_from_loop coreconvertAsRefRSliceU8Inst
+      coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
+      coreconvertAsMutVSliceU64Inst self.bytes self.held self.size self.words
+      self.held_count self.runs self.start self.ready limit held «from»
 
 end fictionet_engine_tcp

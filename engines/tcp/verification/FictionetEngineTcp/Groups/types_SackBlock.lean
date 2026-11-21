@@ -70,30 +70,30 @@ structure types.Arrival (B : Type _) where
     Source: 'engines/tcp/src/types.rs'
     Visibility: public -/
 @[discriminant isize]
-inductive types.Command (B : Type _) where
-| ActiveOpen : Bool → types.Command B
-| PassiveOpen : types.Command B
-| Request : types.Arrival B → Std.U64 → types.Command B
-| Accept : types.Command B
-| Reject : types.Command B
+inductive types.Command (B : Type _) (R : Type _) where
+| ActiveOpen : Bool → R → R → types.Command B R
+| PassiveOpen : R → R → types.Command B R
+| Request : types.Arrival B → Std.U64 → R → R → types.Command B R
+| Accept : types.Command B R
+| Reject : types.Command B R
 | Write :
   fictionet_core.byte_stream.octets.Octets B →
   Bool →
-  types.Command B
-| Close : types.Command B
-| Abort : types.Command B
-| SetNagle : Bool → types.Command B
-| SetThresholds : Std.U64 → Option Std.U64 → types.Command B
-| SetSynTimeout : Std.U64 → types.Command B
-| SetUserTimeout : Std.U64 → types.Command B
-| HoldWindow : Bool → types.Command B
-| SetKeepAlive : Bool → Std.U64 → Std.U64 → Std.U64 → types.Command B
-| SetReports : Bool → types.Command B
-| SetDiffserv : Std.U8 → types.Command B
-| SetTtl : Std.U8 → types.Command B
-| SetSourceRoute : types.Route → types.Command B
-| Status : types.Command B
-| UrgentStatus : types.Command B
-| Recover : types.Command B
+  types.Command B R
+| Close : types.Command B R
+| Abort : types.Command B R
+| SetNagle : Bool → types.Command B R
+| SetThresholds : Std.U64 → Option Std.U64 → types.Command B R
+| SetSynTimeout : Std.U64 → types.Command B R
+| SetUserTimeout : Std.U64 → types.Command B R
+| HoldWindow : Bool → types.Command B R
+| SetKeepAlive : Bool → Std.U64 → Std.U64 → Std.U64 → types.Command B R
+| SetReports : Bool → types.Command B R
+| SetDiffserv : Std.U8 → types.Command B R
+| SetTtl : Std.U8 → types.Command B R
+| SetSourceRoute : types.Route → types.Command B R
+| Status : types.Command B R
+| UrgentStatus : types.Command B R
+| Recover : types.Command B R
 
 end fictionet_engine_tcp

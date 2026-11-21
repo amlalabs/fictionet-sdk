@@ -24,8 +24,9 @@ namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::send::Scoreboard]
     Source: 'engines/tcp/src/send.rs'
     Visibility: public -/
-structure send.Scoreboard (W : Std.Usize) where
-  words : alloc.vec.Vec Std.U64
+structure send.Scoreboard (V : Type _) where
+  words : V
+  used : Std.Usize
   count : Std.U64
 
 end fictionet_engine_tcp
