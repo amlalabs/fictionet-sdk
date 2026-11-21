@@ -23,3 +23,4 @@ public import QpackRefines.Section
 public import QpackRefines.EncoderStream
 public import QpackRefines.Resume
 public import QpackRefines.Law
+public import QpackRefines.Top
