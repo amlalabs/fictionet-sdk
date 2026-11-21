@@ -813,6 +813,27 @@ impl<P: Ip, M: Memory> Tcp<P, M> {
         }
     }
 
+    /// The first run of the received octets of the record `slot` ready for
+    /// the application, to read and change in place
+    /// (`TcpConnection::readable_front_mut`); `None` for a slot with no
+    /// record or nothing ready. As with `readable`, a RECEIVE says how many
+    /// were taken.
+    pub fn readable_front_mut(&mut self, slot: &M::Handle) -> Option<&mut [u8]> {
+        match self.rows.get_mut(slot) {
+            Some(row) => row.engine.readable_front_mut(),
+            None => None,
+        }
+    }
+
+    /// The connection of the record `slot`, to read its state, windows and
+    /// buffers; `None` for a slot with no record.
+    pub fn connection(&self, slot: &M::Handle) -> Option<&TcpConnection<M>> {
+        match self.rows.get(slot) {
+            Some(row) => Some(&row.engine),
+            None => None,
+        }
+    }
+
     /// The live connection on `pair`.
     pub fn find(&self, pair: &SocketPair) -> Option<M::Handle> {
         self.index.find_pair(&self.rows, pair)
@@ -2142,14 +2163,14 @@ impl<P: Ip, M: Memory> Suitable<Outbound> for Tcp<P, M> {
 /// have it). The host takes every input: what it cannot keep it drops and
 /// counts, as a segment lost on the way. Timers whose time has come are
 /// serviced first.
-impl<P: Ip, M: Memory> SM<IpUp<M>> for Tcp<P, M> {
-    fn step<I: Source<IpUp<M>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+impl<P: Ip, M: Memory> SM<Up<IpUp<M>>> for Tcp<P, M> {
+    fn step<I: Source<Up<IpUp<M>>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
         let now = self.advance(now);
         let mut did = self.service(now);
         let mut going = true;
         while going {
             match inputs.next() {
-                Some(input) => {
+                Some(Up(input)) => {
                     self.ip_input(now, input);
                     did = true;
                 }
@@ -2168,8 +2189,8 @@ impl<P: Ip, M: Memory> SM<IpUp<M>> for Tcp<P, M> {
 /// taken only when no answer waits. A call its record cannot take now stays with its
 /// source when the source shows it in place (`Source::front`), and is
 /// parked here otherwise.
-impl<P: Ip, M: Memory> SM<Command<M>> for Tcp<P, M> {
-    fn step<I: Source<Command<M>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+impl<P: Ip, M: Memory> SM<Down<Command<M>>> for Tcp<P, M> {
+    fn step<I: Source<Down<Command<M>>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
         let now = self.advance(now);
         let mut serviced = self.service(now);
         if self.parked.is_some() & self.answer.is_none() {
@@ -2182,7 +2203,7 @@ impl<P: Ip, M: Memory> SM<Command<M>> for Tcp<P, M> {
                 self.next_wake()
             };
         }
-        if let Some(command) = inputs.front() {
+        if let Some(Down(command)) = inputs.front() {
             if self.command_waits(command) {
                 return if serviced {
                     Some(now)
@@ -2192,7 +2213,7 @@ impl<P: Ip, M: Memory> SM<Command<M>> for Tcp<P, M> {
             }
         }
         match inputs.next() {
-            Some(command) => {
+            Some(Down(command)) => {
                 self.command(now, command);
                 Some(now)
             }
@@ -2245,21 +2266,65 @@ impl<P, M: Memory> Source<Reply> for Tcp<P, M> {
 
 /// What goes to IP (the datagrams interface's `Request`, as the
 /// connections have it), built when it is pulled.
-impl<P: Ip, M: Memory> Source<IpRequest<M>> for Tcp<P, M> {
-    fn next(&mut self) -> Option<IpRequest<M>> {
+impl<P: Ip, M: Memory> Source<Down<IpRequest<M>>> for Tcp<P, M> {
+    fn next(&mut self) -> Option<Down<IpRequest<M>>> {
         let mut out = None;
         self.hand(&mut out);
-        out
+        match out {
+            Some(request) => Some(Down(request)),
+            None => None,
+        }
     }
 }
 
 /// The events for applications: the answer to the last command first,
 /// then each record's, the records in turn.
-impl<P: Ip, M: Memory> Source<Event<M>> for Tcp<P, M> {
-    fn next(&mut self) -> Option<Event<M>> {
+impl<P: Ip, M: Memory> Source<Up<Event<M>>> for Tcp<P, M> {
+    fn next(&mut self) -> Option<Up<Event<M>>> {
         let mut out = None;
         self.tell(&mut out);
-        out
+        match out {
+            Some(event) => Some(Up(event)),
+            None => None,
+        }
+    }
+}
+
+/// From below: every input is taken (`SM<Up<IpUp>>`).
+impl<P: Ip, M: Memory> Room<Up<IpUp<M>>> for Tcp<P, M> {
+    fn room(&self) -> bool {
+        true
+    }
+}
+
+/// From above: a command is taken when no answer and no parked call wait,
+/// and a call only when its record can take it now (`command_waits`).
+impl<P: Ip, M: Memory> Room<Down<Command<M>>> for Tcp<P, M> {
+    fn room(&self) -> bool {
+        self.answer.is_none() & self.parked.is_none()
+    }
+
+    fn room_for(&self, item: &Down<Command<M>>) -> bool {
+        if self.answer.is_some() | self.parked.is_some() {
+            return false;
+        }
+        !self.command_waits(&item.0)
+    }
+}
+
+/// Whether a request for IP waits: advice, the reset for a closed port, or
+/// a record in the list of records with requests.
+impl<P: Ip, M: Memory> Holds<Down<IpRequest<M>>> for Tcp<P, M> {
+    fn holds(&self) -> bool {
+        self.pending.is_some() | self.report.is_some() | !self.sending.is_empty()
+    }
+}
+
+/// Whether an event for the application waits: the answer to the last
+/// command, or a record in the list of records to tell.
+impl<P: Ip, M: Memory> Holds<Up<Event<M>>> for Tcp<P, M> {
+    fn holds(&self) -> bool {
+        self.answer.is_some() | !self.telling.is_empty()
     }
 }
 

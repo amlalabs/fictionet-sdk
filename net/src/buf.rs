@@ -27,11 +27,6 @@ const KEEP: usize = 4096;
 /// How many storages of each size [`prefill`] puts on the free lists.
 const PREFILL: [usize; 4] = [256, 512, 64, 8];
 
-/// The octets a TCP or UDP buffer leaves free before its text, so the
-/// header can be written in front of it without a copy: the longest TCP
-/// header.
-pub const HEAD: usize = 60;
-
 struct Free {
     lists: [Vec<Rc<[u8]>>; 4],
     allocations: u64,
@@ -145,23 +140,18 @@ impl Buf {
         }
     }
 
-    /// Shows `n` more octets before the ones it shows, when it holds its
-    /// storage alone and the storage has them. Says whether it does.
-    pub fn grow_front(&mut self, n: usize) -> bool {
-        let unshared = match &mut self.data {
-            Some(data) => Rc::get_mut(data).is_some(),
-            None => false,
-        };
-        if unshared && self.start >= n {
-            self.start -= n;
-            true
-        } else {
-            false
+    /// Whether the two show octets of the same storage: one was cut from
+    /// the other, or both from a third.
+    #[must_use]
+    pub fn shares(&self, other: &Self) -> bool {
+        match (&self.data, &other.data) {
+            (Some(a), Some(b)) => Rc::ptr_eq(a, b),
+            _ => false,
         }
     }
 }
 
-/// A packet the UDP engine reads and narrows: `part` keeps the storage and
+/// A packet the engines read and narrow: `part` keeps the storage and
 /// shows the octets from `start` to `end`.
 impl fictionet_core::pool::Packet for Buf {
     fn part(self, start: usize, end: usize) -> Option<Self> {
@@ -176,15 +166,15 @@ impl fictionet_core::pool::Packet for Buf {
     }
 }
 
-/// The packets the engines write into: the UDP engine's sends, with room
-/// in front for the IP header, and the IP engine's datagrams.
+/// The packets the engines write into: the segments TCP's codec encodes,
+/// the datagrams UDP sends, and IP's datagrams.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Packets;
 
 impl fictionet_core::pool::Packets for Packets {
     type Packet = Buf;
     fn take(&mut self, len: usize) -> Option<Buf> {
-        Some(Buf::take(len, HEAD))
+        Some(Buf::take(len, 0))
     }
 }
 
