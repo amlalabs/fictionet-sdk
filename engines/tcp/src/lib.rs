@@ -69,8 +69,8 @@ use rules::{FX, Fx};
 use send::{Scoreboard, SendBuffer, SentRing};
 pub use types::{
     Arrival, CallError, Dscp, FromIp, IcmpError, MAX_MTUS, MAX_ROUTE, MAX_SACK, Options, Payload,
-    RecvMore, Report, Route, SackBlock, Segment, SendMore, Services, State, Threshold, Timestamps,
-    ToIp, ToUser, UserCall, flags, piece_of,
+    RecvMore, Report, Route, SackBlock, Segment, SegmentIn, SendMore, Services, State, Threshold,
+    Timestamps, ToIp, ToUser, UserCall, flags, piece_of,
 };
 
 /// The most outputs to IP one input or timer can cause, besides the

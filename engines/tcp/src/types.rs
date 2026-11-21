@@ -181,16 +181,10 @@ pub struct Route {
 }
 
 /// RFC 9293 sections 3.1, 3.9.2 and 3.10.7.4: a decoded segment with what
-/// IP knows about it (`TcpSpec.Arrival`). `more` says IP holds further
-/// arrivals for this connection now.
-pub struct Arrival<B> {
-    pub segment: Segment<B>,
-    pub broadcast_destination: bool,
-    pub source_valid: bool,
-    pub more: bool,
-    pub ce: bool,
-    pub return_route: Option<Route>,
-}
+/// IP knows about it, the shared `StackBoundary.Arrival` record of the
+/// datagrams interface (`fictionet_interface_datagrams::Arrival`). `more`
+/// says IP holds further arrivals for this connection now.
+pub type Arrival<B> = fictionet_interface_datagrams::Arrival<Segment<B>, Route>;
 
 /// RFC 9293 section 3.9.2.2: an ICMP or ICMPv6 error IP passed up for this
 /// connection, as `rfc/tcp`'s `IcmpError` reads it: its version, Type and
@@ -237,6 +231,17 @@ impl Dscp {
     pub const fn value(self) -> u8 {
         self.0
     }
+}
+
+/// A segment IP hands TCP, `rfc/tcp`'s `SegmentIn` as the codec reads it:
+/// the ports of its header, the decoded segment with IP's facts
+/// (`Arrival`), and the IP options IP passed up with it, as their octets
+/// (RFC 9293 section 3.9.2, MUST-50).
+pub struct SegmentIn<B> {
+    pub source_port: u16,
+    pub destination_port: u16,
+    pub arrival: Arrival<B>,
+    pub ip_options: Payload<B>,
 }
 
 /// The most interface MTUs one report carries.
@@ -427,19 +432,6 @@ impl Clone for SendMore {
 impl Clone for IcmpError {
     fn clone(&self) -> Self {
         *self
-    }
-}
-
-impl<B: Clone> Clone for Arrival<B> {
-    fn clone(&self) -> Self {
-        Self {
-            segment: self.segment.clone(),
-            broadcast_destination: self.broadcast_destination,
-            source_valid: self.source_valid,
-            more: self.more,
-            ce: self.ce,
-            return_route: self.return_route,
-        }
     }
 }
 

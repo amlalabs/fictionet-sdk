@@ -417,9 +417,22 @@ impl<B: Copy> Clone for IpSend<B> {
     }
 }
 
-impl<S: Copy, R: Copy> Clone for Arrival<S, R> {
+impl<S: Clone, R: Copy> Clone for Arrival<S, R> {
+    /// A clone of the segment with the same verdicts; the return route is
+    /// copied by a match, as `Option`'s clone is an axiom in Aeneas's
+    /// library.
     fn clone(&self) -> Self {
-        *self
+        Self {
+            segment: self.segment.clone(),
+            broadcast_destination: self.broadcast_destination,
+            source_valid: self.source_valid,
+            more: self.more,
+            ce: self.ce,
+            return_route: match &self.return_route {
+                Some(route) => Some(*route),
+                None => None,
+            },
+        }
     }
 }
 
