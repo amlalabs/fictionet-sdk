@@ -436,12 +436,12 @@ theorem too_big6_named {Draft : Type} {draft : Draft → List U8} {Q S F H : Usi
         (m.pathEntry true (a16 i3) (a16 i4) 0 (conf s.config Q S F H).mtu6).mtu := by
     rw [lowV, entryV, UScalar.lt_equiv, cold]
   -- The charges.
-  have oct6 : ∀ a : fictionet_core.net.header.Address, isV6 a = true →
+  have oct6 : ∀ a : fictionet_core.addresses.Address, isV6 a = true →
       fictionet_core.endpoints.Address.octets a = ok 16#u64 := by
     intro a ha; cases a with
     | V4 _ => simp [isV6] at ha
     | V6 _ => rfl
-  have thirtyThree : ∀ a b : fictionet_core.net.header.Address, isV6 a = true → isV6 b = true →
+  have thirtyThree : ∀ a b : fictionet_core.addresses.Address, isV6 a = true → isV6 b = true →
       (do
         let i5 ← fictionet_core.endpoints.Address.octets a
         let i6 ← 1#u64 + i5
@@ -855,7 +855,7 @@ variable {B : Type} (bytes : B → List U8)
 /-- A bounded IPv6 packet's control and two copies of its message are far
 below a `u64`. -/
 theorem control6_storage_small (packet : B) (at_ : receive6.Walking) (position : Usize)
-    (src dst : U128) (hop : U8) (spec : Option fictionet_core.net.header.Address)
+    (src dst : U128) (hop : U8) (spec : Option fictionet_core.addresses.Address)
     (hin : ControlIn bytes (builtControl6 packet at_ position src dst hop spec))
     (bounded : at_.limit.val ≤ 2 ^ 32 + 39) :
     (control bytes (builtControl6 packet at_ position src dst hop spec)).storage +

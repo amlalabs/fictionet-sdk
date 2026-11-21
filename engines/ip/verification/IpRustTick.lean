@@ -461,7 +461,7 @@ def agingDue (cfg : IpSpec.Config) (m : IpSpec.Machine) (now : Nat) (xs : List e
     List engine.PathMtu :=
   xs.filter (fun e => IpSpec.pmtuAgeDue cfg m now (path e))
 
-theorem addr_length_le (a : fictionet_core.net.header.Address) : (addr a).length ≤ 16 := by
+theorem addr_length_le (a : fictionet_core.addresses.Address) : (addr a).length ≤ 16 := by
   cases a <;> simp [addr, length_a4, length_a16]
 
 /-- `aging_due`'s loop from row `j`: it adds the count and the charge of the

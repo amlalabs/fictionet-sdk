@@ -32,4 +32,34 @@ structure Source (Self : Type _) (T : Type _) where
   discard : Self → Result Self
   octets : Self → Result ((Slice Std.U8) × (Slice Std.U8))
 
+/-- [fictionet_core::Source::octets]:
+    Source: 'core/src/lib.rs'
+    Visibility: public -/
+@[trait_default]
+def Source.octets.default
+  {Self : Type _} (T : Type _) (self : Self) :
+  Result ((Slice Std.U8) × (Slice Std.U8))
+  := do
+  let s ← lift (Array.to_slice (Std.Array.empty Std.U8))
+  let s1 ← lift (Array.to_slice (Std.Array.empty Std.U8))
+  ok (s, s1)
+
+/-- [fictionet_core::Source::skip]:
+    Source: 'core/src/lib.rs'
+    Visibility: public -/
+@[trait_default]
+def Source.skip.default
+  {Self : Type _} (T : Type _) (self : Self) (n : Std.Usize) :
+  Result Self
+  := do
+  ok self
+
+/-- [fictionet_core::Source::ready]:
+    Source: 'core/src/lib.rs'
+    Visibility: public -/
+@[trait_default]
+def Source.ready.default
+  {Self : Type _} (T : Type _) (self : Self) : Result (Slice T) := do
+  ok (Array.to_slice (Std.Array.empty T))
+
 end fictionet_core

@@ -7,7 +7,6 @@ require codecProofs from "../../../codec/verification"
 require codecMeaning from "../../../codec/verification/meaning"
 require protoIpSpec from "../../../rfc/ip"
 require addressesRoutesSpec from "../../../core/verification/address-spec"
-require routesProofs from "../../../core/verification/routes"
 require admissionSpec from "../../../core/verification/admission-spec"
 require interfacePackets from "../../../interfaces/packets/verification"
 require interfaceDatagrams from "../../../interfaces/datagrams/verification"
@@ -117,6 +116,30 @@ package ipSpec where
 
 @[default_target] lean_lib IpAddressView
 
+-- `src/routes.rs` against the `AddressesRoutes` spec's `ImplementationObligations`.
+@[default_target] lean_lib RoutesBasic
+
+@[default_target] lean_lib RoutesAddress
+
+@[default_target] lean_lib RoutesHost4
+
+@[default_target] lean_lib RoutesTable
+
+@[default_target] lean_lib RoutesRouter
+
+@[default_target] lean_lib RoutesFacts
+
+@[default_target] lean_lib RoutesAccessors
+
+@[default_target] lean_lib RoutesNode6
+
+@[default_target] lean_lib RoutesNode6Lists
+
+@[default_target] lean_lib RoutesNode6Model
+
+@[default_target] lean_lib RoutesConformance
+
+@[default_target] lean_lib RoutesStructural
 -- The translated Rust engine (cargo xtask aeneas engine-ip).
 @[default_target] lean_lib FictionetEngineIp
 

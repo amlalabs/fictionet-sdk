@@ -2,11 +2,13 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Time
+public import FictionetCore.Groups.addresses_Address
+public import FictionetCore.Groups.endpoints_Address_is_group
+public import FictionetCore.Groups.endpoints_Address_is_v4
 public import FictionetCore.Groups.endpoints_Ip
 public import FictionetCore.Groups.endpoints_Suitable
 public import FictionetCore.Groups.endpoints_first_word
 public import FictionetCore.Groups.entropy_ChaCha20_Insts_Fictionet_coreEntropyGenerator_block_loop0_body
-public import FictionetCore.Groups.net_header_Address
 public import FictionetEngineTcp.Groups.host_rows_Socket
 public import FictionetEngineTcp.Groups.host_rows_Key
 public import FictionetEngineTcp.Groups.host_rows_Links
@@ -148,7 +150,7 @@ def host.Tcp.local_for
   Clause1_Spare Clause1_Clause0_Packet Clause1_Clause0_Packets
   Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent
   Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred)
-  (address : Option fictionet_core.net.header.Address) (port : Std.U16)
+  (address : Option fictionet_core.addresses.Address) (port : Std.U16)
   (remote : host.rows.Socket) :
   Result ((core.result.Result host.rows.Socket host.OpenError) × (host.Tcp P M
     Clause1_Handle Clause1_Rows Clause1_Buckets Clause1_Spare
@@ -266,7 +268,7 @@ def host.Tcp.make_active
   Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent
   Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred)
   (now : fictionet_core.Time)
-  (address : Option fictionet_core.net.header.Address) (port : Std.U16)
+  (address : Option fictionet_core.addresses.Address) (port : Std.U16)
   (remote : host.rows.Socket) :
   Result ((core.result.Result ((TcpConnection M Clause1_Clause0_Packet
     Clause1_Clause0_Packets Clause1_Clause0_Buffer Clause1_Clause0_Bitmap

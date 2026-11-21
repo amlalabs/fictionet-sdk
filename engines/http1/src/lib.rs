@@ -45,7 +45,7 @@ pub use fictionet_proto_http1::http1::{
     BodyKind, Field, Form, Limits, RequestHead, ResponseHead, Version,
 };
 
-pub use fictionet_core::byte_stream::service::{
+pub use fictionet_interface_byte_stream::{
     Command as StreamCommand, Event as StreamEvent, Octets, ReceiveEnd, SHORT, Short,
 };
 pub use fields::Head;

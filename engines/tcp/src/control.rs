@@ -14,7 +14,7 @@ use fictionet_core::TimerTable;
 use fictionet_core::rtt::{Tcp as Estimator, TcpConfig};
 use fictionet_core::serial;
 
-use fictionet_core::net::Address;
+use fictionet_core::Address;
 
 use crate::types::{Route, State, Threshold};
 
