@@ -35,17 +35,17 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::acknowledge]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent>}::acknowledge]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.acknowledge
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
-  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
+  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_User) (need : rules.AckNeed) :
+  Clause0_Bitmap Clause0_Sent) (need : rules.AckNeed) :
   Result (TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-    Clause0_Bitmap Clause0_Sent Clause0_User)
+    Clause0_Bitmap Clause0_Sent)
   := do
   match need with
   | rules.AckNeed.None => ok self
@@ -65,18 +65,18 @@ def rules.TcpConnection.acknowledge
   | rules.AckNeed.Immediate =>
     rules.TcpConnection.emit_acknowledgment memoryMemoryInst self
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::complete_ack]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent>}::complete_ack]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.complete_ack
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
-  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
+  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_User) (p : types.Segment Clause0_Packet)
+  Clause0_Bitmap Clause0_Sent) (p : types.Segment Clause0_Packet)
   (ack : Std.U64) :
   Result (Bool × (TcpConnection M Clause0_Packet Clause0_Packets
-    Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User))
+    Clause0_Buffer Clause0_Bitmap Clause0_Sent))
   := do
   let b ← rules.TcpConnection.syn_awaited memoryMemoryInst self
   let was_syn_received ←

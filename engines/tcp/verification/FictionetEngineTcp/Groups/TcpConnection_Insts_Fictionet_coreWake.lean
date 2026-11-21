@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.Wake
 public import FictionetEngineTcp.Groups.send_Sent
 public import FictionetEngineTcp.Groups.Hold
-public import FictionetEngineTcp.Groups.USER_WORK
+public import FictionetEngineTcp.Groups.send_SentRing_front
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -22,16 +22,15 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- Trait implementation: [fictionet_engine_tcp::{impl fictionet_core::Wake for fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}]
+/-- Trait implementation: [fictionet_engine_tcp::{impl fictionet_core::Wake for fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent>}]
     Source: 'engines/tcp/src/lib.rs' -/
 @[reducible]
 def TcpConnection.Insts.Fictionet_coreWake {M : Type _} {Clause0_Packet :
   Type _} {Clause0_Packets : Type _} {Clause0_Buffer : Type _} {Clause0_Bitmap
-  : Type _} {Clause0_Sent : Type _} {Clause0_User : Type _} (memoryMemoryInst :
-  memory.Memory M Clause0_Packet Clause0_Packets Clause0_Buffer Clause0_Bitmap
-  Clause0_Sent Clause0_User) : fictionet_core.Wake (TcpConnection M
-  Clause0_Packet Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent
-  Clause0_User) := {
+  : Type _} {Clause0_Sent : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Packet Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent) :
+  fictionet_core.Wake (TcpConnection M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent) := {
   wake := TcpConnection.Insts.Fictionet_coreWake.wake memoryMemoryInst
 }
 

@@ -9,7 +9,6 @@ public import FictionetEngineTcp.Groups.types_RouteKind
 public import FictionetEngineTcp.Groups.send_Sent
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.Hold
-public import FictionetEngineTcp.Groups.USER_WORK
 public import FictionetEngineTcp.Groups.rules_TcpConnection_tick_holds
 public import FictionetEngineTcp.Groups.rules_TcpConnection_ip_option_bytes
 @[expose] public section
@@ -42,15 +41,15 @@ def receive.Window.impl.runs
   := do
   ok self.runs
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::report_count]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent>}::report_count]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.report_count
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
-  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
+  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_User) (with_data : Bool) :
+  Clause0_Bitmap Clause0_Sent) (with_data : Bool) :
   Result Std.U64
   := do
   let runs ←
@@ -65,15 +64,15 @@ def rules.TcpConnection.report_count
     let i ← rules.TcpConnection.report_budget memoryMemoryInst self with_data
     control.min64 i runs
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::payload_limit]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent>}::payload_limit]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.payload_limit
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
-  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
+  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_User) :
+  Clause0_Bitmap Clause0_Sent) :
   Result Std.U64
   := do
   let blocks ← rules.TcpConnection.report_count memoryMemoryInst self true
@@ -85,17 +84,17 @@ def rules.TcpConnection.payload_limit
          4#u64 + i
   control.sub0 self.tcb.congestion.mss room
 
-/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::dispatch_count]:
+/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent>}::dispatch_count]:
     Source: 'engines/tcp/src/lib.rs' -/
 def TcpConnection.dispatch_count
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
-  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
+  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_User) :
+  Clause0_Bitmap Clause0_Sent) :
   Result (Std.U64 × (TcpConnection M Clause0_Packet Clause0_Packets
-    Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User))
+    Clause0_Buffer Clause0_Bitmap Clause0_Sent))
   := do
   if self.unsent = 0#u64
   then ok (0#u64, self)
@@ -112,31 +111,30 @@ def TcpConnection.dispatch_count
     let count ← control.min64 room i2
     ok (count, self)
 
-/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::next_tick]:
+/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent>}::next_tick]:
     Source: 'engines/tcp/src/lib.rs' -/
 def TcpConnection.next_tick
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
-  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
+  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_User) :
+  Clause0_Bitmap Clause0_Sent) :
   Result ((Option Std.U64) × (TcpConnection M Clause0_Packet Clause0_Packets
-    Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User))
+    Clause0_Buffer Clause0_Bitmap Clause0_Sent))
   := do
   if self.unsent = 0#u64
   then ok (none, self)
   else
-    let b ← TcpConnection.work_room memoryMemoryInst self
-    let b1 ← control.Tcb.sending self.tcb
-    if (¬ b) || (¬ b1)
-    then ok (none, self)
-    else
+    let b ← control.Tcb.sending self.tcb
+    if b
+    then
       let (count, self1) ← TcpConnection.dispatch_count memoryMemoryInst self
-      let b2 ← rules.TcpConnection.tick_holds memoryMemoryInst self1 count
-      if (count > 0#u64) && b2
+      let b1 ← rules.TcpConnection.tick_holds memoryMemoryInst self1 count
+      if (count > 0#u64) && b1
       then let i ← control.later self1.tcb.now 1#u64
            ok (some i, self1)
       else ok (none, self1)
+    else ok (none, self)
 
 end fictionet_engine_tcp
