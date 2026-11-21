@@ -8,6 +8,7 @@ public import FictionetProtoTcp.Groups.segment_Outgoing
 public import FictionetProtoTcp.Groups.segment_header_len
 public import FictionetProtoTcp.Groups.segment_put_header_loop0
 public import FictionetEngineTcp.Groups.types_RouteKind
+public import FictionetEngineTcp.Groups.wire_Framed
 public import FictionetEngineTcp.Groups.wire_network_of
 public import FictionetEngineTcp.Groups.types_MAX_ROUTE
 @[expose] public section
@@ -83,65 +84,74 @@ def types.put_route
     let s ← Slice.update out2 2#usize 4#u8
     types.put_route_loop s r.hops len 0#usize
 
-/-- [fictionet_engine_tcp::wire::sent]:
+/-- [fictionet_engine_tcp::wire::framed]:
     Source: 'engines/tcp/src/wire.rs' -/
-def wire.sent
-  {P : Type _} (fictionet_corepoolPacketInst : fictionet_core.pool.Packet P)
-  (packet : P) (p : (Std.Usize × Std.Usize))
+def wire.framed
+  (octets : Slice Std.U8) (p : (Std.Usize × Std.Usize))
   (p1 : (fictionet_core.addresses.Address × fictionet_core.addresses.Address))
   (fields : fictionet_proto_tcp.segment.Outgoing) (extra : Slice Std.U8)
   (route : Option types.Route) :
-  Result (Option (P × fictionet_interface_datagrams.Leading))
+  Result ((Option wire.Framed) × (Slice Std.U8))
   := do
   let (source, destination) := p1
   let («at», length) := p
   let o ← wire.network_of source destination
   match o with
-  | none => ok none
+  | none => ok (none, octets)
   | some network =>
     let i := Slice.len extra
     let o1 ← fictionet_proto_tcp.segment.header_len network fields i length
     match o1 with
-    | none => ok none
+    | none => ok (none, octets)
     | some header_len =>
       let options ← types.route_len route
       let room ← header_len + options
-      if «at» < room
-      then ok none
+      let i1 ← «at» + length
+      let i2 := Slice.len octets
+      if («at» < room) || (i1 > i2)
+      then ok (none, octets)
       else
         let start ← «at» - room
-        let «end» ← «at» + length
-        let (octets, as_mut_back) ←
-          fictionet_corepoolPacketInst.coreconvertAsMutSelfSliceU8Inst.as_mut
-            packet
-        let i1 := Slice.len octets
-        if «end» > i1
-        then ok none
-        else
-          let i2 ← «at» - header_len
-          let (s, index_mut_back) ←
+        let header ← «at» - header_len
+        let (s, index_mut_back) ←
+          core.slice.index.Slice.index_mut
+            (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) octets
+            { start := header, «end» := «at» }
+        let (o2, s1) ←
+          fictionet_proto_tcp.segment.begin network fields extra s length
+        match o2 with
+        | none => let octets1 := index_mut_back s1
+                  ok (none, octets1)
+        | some sum =>
+          let octets1 := index_mut_back s1
+          let (s2, index_mut_back1) ←
             core.slice.index.Slice.index_mut
-              (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) octets
-              { start := i2, «end» }
-          let (b, s1) ←
-            fictionet_proto_tcp.segment.write network fields extra header_len s
-          if b
-          then
-            let octets1 := index_mut_back s1
-            let i3 ← start + options
-            let (s2, index_mut_back1) ←
-              core.slice.index.Slice.index_mut
-                (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) octets1
-                { start, «end» := i3 }
-            let s3 ← types.put_route route s2
-            let octets2 := index_mut_back1 s3
-            let packet1 := as_mut_back octets2
-            let o2 ← fictionet_corepoolPacketInst.part packet1 start «end»
-            match o2 with
-            | none => ok none
-            | some packet2 =>
-              let i4 ← lift (UScalar.cast .U8 options)
-              ok (some (packet2, { len := i4 }))
-          else ok none
+              (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) octets1
+              { start, «end» := header }
+          let s3 ← types.put_route route s2
+          let i3 ← lift (UScalar.cast .U8 options)
+          let octets2 := index_mut_back1 s3
+          ok (some { start, header, options := i3, sum }, octets2)
+
+/-- [fictionet_engine_tcp::wire::sent]:
+    Source: 'engines/tcp/src/wire.rs' -/
+def wire.sent
+  {P : Type _} (fictionet_corepoolPacketInst : fictionet_core.pool.Packet P)
+  (packet : P) («at» : Std.Usize)
+  (ends : (fictionet_core.addresses.Address ×
+  fictionet_core.addresses.Address))
+  (fields : fictionet_proto_tcp.segment.Outgoing) (route : Option types.Route)
+  :
+  Result (Option (P × fictionet_interface_datagrams.Leading))
+  := do
+  let (s, as_mut_back) ←
+    fictionet_corepoolPacketInst.coreconvertAsMutSelfSliceU8Inst.as_mut packet
+  let s1 ← lift (Array.to_slice (Std.Array.empty Std.U8))
+  let (o, s2) ← wire.framed s («at», 0#usize) ends fields s1 route
+  match o with
+  | none => ok none
+  | some framed =>
+    let packet1 := as_mut_back s2
+    wire.sealed fictionet_corepoolPacketInst packet1 framed «at»
 
 end fictionet_engine_tcp

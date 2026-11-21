@@ -7,6 +7,7 @@
 //! keep-alive and negative advice. A segment is built from what is owed
 //! when IP pulls it (`build`), decorated with the state of that moment.
 
+use fictionet_codec::parse::Bytewise;
 use fictionet_core::Address;
 
 use fictionet_core::byte_stream::octets::Octets;
@@ -3590,27 +3591,35 @@ impl<M: Memory> TcpConnection<M> {
         let carried = carries(held, cover, h.flags, h.seq, length);
         let extra: &[u8] = if carried { held.octets() } else { &[] };
         let room = self.header_room();
-        let Some(mut packet) = self.packets.take(room + length as usize) else {
+        let end = room + length as usize;
+        let Some(mut packet) = self.packets.take(end) else {
             return None;
         };
-        if let Payload::Sent { start, len } = r.payload {
-            let octets = packet.as_mut();
-            if octets.len() < room + len as usize {
-                return None;
-            }
-            self.send_buffer
-                .fill(start, len, &mut octets[room..room + len as usize]);
-        }
         let fields = crate::wire::wire_of(ends.source_port, ends.destination_port, &h);
         let route = self.tcb.source_route;
-        let Some((segment, leading)) = crate::wire::sent(
-            packet,
+        let octets = packet.as_mut();
+        let Some(mut framed) = crate::wire::framed(
+            octets,
             (room, length as usize),
             (&ends.source, &ends.destination),
             &fields,
             extra,
             &route,
         ) else {
+            return None;
+        };
+        // The text is copied from the send buffer into its place, the
+        // checksum computed during the copy.
+        match r.payload {
+            Payload::Sent { start, len } => {
+                self.send_buffer
+                    .fill(start, len, &mut octets[room..end], &mut framed.sum);
+            }
+            _ => {
+                let _ = framed.sum.run(&octets[room..end]);
+            }
+        }
+        let Some((segment, leading)) = crate::wire::sealed(packet, &framed, end) else {
             return None;
         };
         Some((send_of(&ends, segment, leading), carried))
@@ -3629,10 +3638,9 @@ impl<M: Memory> TcpConnection<M> {
         };
         let Some((segment, leading)) = crate::wire::sent(
             packet,
-            (room, 0),
+            room,
             (&ends.source, &ends.destination),
             &fields,
-            &[],
             &reset.route,
         ) else {
             return None;
