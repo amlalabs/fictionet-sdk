@@ -3,8 +3,8 @@ import Http1BridgeHead
 /-! # Bridge: `head.rs`, a whole response head
 
 `response_head` on a response head the scanner read to its end, with its
-obs-folds replaced (`unfold`), gives what the reference client gives for it in
-`responseOpen` (RFC 9112 4, 5, 6.3, 9.3; RFC 9110 8.6): no head when the
+obs-folds replaced (`unfold`), gives `ResponseAgrees` (RFC 9112 4, 5, 6.3,
+9.3; RFC 9110 8.6): no head when the
 status-line or the field lines do not read, the framing error when the
 framing has one, no head when the length cannot be counted, and otherwise the
 head with the body kind, the codings, and what follows it.
@@ -33,7 +33,17 @@ def afterOf (ch : Choices) (sl : StatusLine) (fs : List Field) (k : BodyKind) : 
   | .untilClose _ | .untilCloseOpaque => .close
   | _ => afterMessage ch sl fs []
 
-/-- A translated response outcome and head are what `responseOpen` gives for a
+/-- The largest length the client counts: a Content-Length is read into a
+`u64` (RFC 9110 8.6: a recipient must not let a length overflow). A response
+longer than this is given up on. -/
+def countLimit : Nat := 2 ^ 64 - 1
+
+/-- The body has a Content-Length the client cannot count. -/
+def overCountB : BodyKind → Bool
+  | .length n => decide (n > countLimit)
+  | _ => false
+
+/-- A translated response outcome and head, in the spec's words, for a
 complete head with start-line `start` and field lines `fls`, to a request with
 method `method`. -/
 def ResponseAgrees (ch : Choices) (method start : Bytes) (fls : List Bytes)
@@ -61,9 +71,8 @@ theorem bodiless_kind (a : http1.head.Asked) (st : U16) (k : http1.head.BodyKind
   cases a <;> simp only [bind_ok] at h <;> split_ifs at h <;> simp only [ok.injEq,
     Option.some.injEq, reduceCtorEq] at h <;> subst h <;> simp
 
-/-- `response_head` on a whole response head gives `responseOpen`'s outcome
-for it. The hypotheses are what the other files read, in the reference's
-words:
+/-- `response_head` on a whole response head gives `ResponseAgrees` for
+it. The hypotheses are what the other files read, in the spec's words:
 * `status_line` reads the start-line `start` exactly when `parseStatusLine`
   does, with its version and code;
 * `field_section` reads the field lines, after `unfold`, as `«section»`, every
