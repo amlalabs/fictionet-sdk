@@ -838,6 +838,7 @@ dependencies = [
  "fictionet-core",
  "fictionet-crypto",
  "fictionet-engines",
+ "fictionet-packets",
  "fictionet-proto-asn1",
  "fictionet-proto-dhcp",
  "fictionet-proto-dns",
@@ -1081,6 +1082,54 @@ dependencies = [
  "rcgen",
  "rmodbus",
  "rustls",
+]
+
+[[package]]
+name = "fictionet-heap"
+version = "0.1.0"
+dependencies = [
+ "fictionet-core",
+ "fictionet-packets",
+]
+
+[[package]]
+name = "fictionet-interface-byte-stream"
+version = "0.1.0"
+dependencies = [
+ "fictionet-core",
+]
+
+[[package]]
+name = "fictionet-interface-datagrams"
+version = "0.1.0"
+dependencies = [
+ "fictionet-core",
+ "fictionet-interface-packets",
+]
+
+[[package]]
+name = "fictionet-interface-frames"
+version = "0.1.0"
+
+[[package]]
+name = "fictionet-interface-packets"
+version = "0.1.0"
+dependencies = [
+ "fictionet-core",
+]
+
+[[package]]
+name = "fictionet-interface-streams"
+version = "0.1.0"
+dependencies = [
+ "fictionet-interface-byte-stream",
+]
+
+[[package]]
+name = "fictionet-packets"
+version = "0.1.0"
+dependencies = [
+ "fictionet-core",
 ]
 
 [[package]]

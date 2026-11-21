@@ -1014,6 +1014,23 @@ def Ipv4Send (cfg : HostConfig) (st : HostPaths) (now clockMs : Nat) (req : Send
         d.header.totalLength.toNat ≤ st.sendLimit cfg (sendKey req)
 
 /- RFC text (verbatim):
+RFC 1122 2.4:
+  The packet send interface between the IP and link layers MUST
+  include the 5-bit TOS field (see Section 3.2.1.6).
+-/
+/-- The frames IP hands the link for the result of a SEND: the shared boundary
+record `StackBoundary.Frame`, one for each datagram on the wire and in its
+order, each to the chosen first hop, with the datagram's octets, and with
+`tos` the Type of Service octet of the datagram's own header, which holds RFC
+1122's 5-bit TOS field (RFC 1122 2.4, 3.2.1.6). A refusal hands the link
+nothing. -/
+def HandsLink4 : Ipv4SendResult → List StackBoundary.Frame → Prop
+  | .sent hop wire, frames => frames.length = wire.length ∧
+      ∀ p ∈ wire.zip frames, p.2.nextHop = hop ∧ Ipv4Encodes p.1 p.2.bytes ∧
+        p.2.tos = p.1.header.tos.toNat
+  | .refused, frames => frames = []
+
+/- RFC text (verbatim):
 RFC 8201 1:
   Nodes not implementing Path MTU Discovery must use the IPv6 minimum
   link MTU defined in [RFC8200] as the maximum packet size.
