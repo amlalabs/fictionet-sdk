@@ -50,5 +50,7 @@ inductive Answer where
 | Reply :
   fictionet_interface_datagrams.Reply fictionet_core.net.header.Address →
   Answer
+| Received : fictionet_core.pool.Id → Answer
+| NoneHeld : fictionet_core.pool.Id → Answer
 
 end fictionet_engine_udp

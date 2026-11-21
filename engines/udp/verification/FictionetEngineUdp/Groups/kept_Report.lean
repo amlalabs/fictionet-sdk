@@ -2,8 +2,9 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.pool_Id
-public import FictionetCore.Groups.pool_Pool
-public import FictionetEngineUdp.Groups.kept_Owed
+public import FictionetInterfaceDatagrams.Groups.IcmpMessage
+public import FictionetInterfaceDatagrams.Groups.TransportError
+public import FictionetInterfaceDatagramsWithPorts.Groups.ReceivePort
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -21,18 +22,14 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_udp
-/-- [fictionet_engine_udp::set_ready_next]:
-    Source: 'engines/udp/src/lib.rs' -/
-def set_ready_next
-  {B : Type _} {R : Type _} (fictionet_corepoolPoolRRowIdInst :
-  fictionet_core.pool.Pool R (kept.Row B) fictionet_core.pool.Id) (rows : R)
-  («at» : fictionet_core.pool.Id) (next : Option fictionet_core.pool.Id) :
-  Result R
-  := do
-  let (o, get_mut_back) ←
-    fictionet_corepoolPoolRRowIdInst.get_mut rows «at»
-  match o with
-  | none => ok (get_mut_back none)
-  | some row => ok (get_mut_back (some { row with ready_next := next }))
+/-- [fictionet_engine_udp::kept::Report]
+    Source: 'engines/udp/src/kept.rs'
+    Visibility: public -/
+structure kept.Report (B : Type _) where
+  e : fictionet_interface_datagrams.TransportError B
+    fictionet_interface_datagrams.IcmpMessage
+  row : fictionet_core.pool.Id
+  port : fictionet_interface_datagrams_with_ports.ReceivePort
+  next : Option fictionet_core.pool.Id
 
 end fictionet_engine_udp

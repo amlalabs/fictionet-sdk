@@ -3,7 +3,11 @@ module
 public import Aeneas
 public import FictionetCore.Groups.pool_Id
 public import FictionetCore.Groups.pool_Pool
-public import FictionetEngineUdp.Groups.kept_Owed
+public import FictionetEngineUdp.Groups.kept_Facts
+public import FictionetEngineUdp.Groups.kept_Waiting
+public import FictionetEngineUdp.Groups.Config
+public import FictionetEngineUdp.Groups.Udp_bucket
+public import FictionetEngineUdp.Groups.set_bucket_next
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -33,5 +37,128 @@ def bucket_next
   match o with
   | none => ok none
   | some row => ok row.bucket_next
+
+/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<M, Clause0_Ip, Clause0_Link, Clause0_Packet, Clause0_Rows, Clause0_Entries, Clause0_Reports, Clause0_Sends, Clause0_Index, Clause0_Packets>}::close]: loop 0:
+    Source: 'engines/udp/src/lib.rs' -/
+@[rust_loop]
+def Udp.close_loop0
+  {M : Type _} {Clause0_Ip : Type _} {Clause0_Link : Type _} {Clause0_Packet :
+  Type _} {Clause0_Rows : Type _} {Clause0_Entries : Type _} {Clause0_Reports :
+  Type _} {Clause0_Sends : Type _} {Clause0_Index : Type _} {Clause0_Packets :
+  Type _} (memoryMemoryInst : memory.Memory M Clause0_Ip Clause0_Link
+  Clause0_Packet Clause0_Rows Clause0_Entries Clause0_Reports Clause0_Sends
+  Clause0_Index Clause0_Packets) (walk : Option fictionet_core.pool.Id)
+  (t : Clause0_Rows) («at» : fictionet_core.pool.Id)
+  (prev : Option fictionet_core.pool.Id) :
+  Result (Option fictionet_core.pool.Id)
+  := do
+  match walk with
+  | none => ok prev
+  | some handle =>
+    let b ← fictionet_core.pool.Id.Insts.CoreCmpPartialEqId.eq handle «at»
+    if b
+    then ok prev
+    else
+      let walk1 ←
+        bucket_next memoryMemoryInst.fictionet_corepoolPoolSelf_RowsRowIdInst t
+          handle
+      Udp.close_loop0 memoryMemoryInst walk1 t «at» walk
+partial_fixpoint
+
+/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<M, Clause0_Ip, Clause0_Link, Clause0_Packet, Clause0_Rows, Clause0_Entries, Clause0_Reports, Clause0_Sends, Clause0_Index, Clause0_Packets>}::close]: loop 1:
+    Source: 'engines/udp/src/lib.rs' -/
+@[rust_loop]
+def Udp.close_loop1
+  {M : Type _} {Clause0_Ip : Type _} {Clause0_Link : Type _} {Clause0_Packet :
+  Type _} {Clause0_Rows : Type _} {Clause0_Entries : Type _} {Clause0_Reports :
+  Type _} {Clause0_Sends : Type _} {Clause0_Index : Type _} {Clause0_Packets :
+  Type _} (memoryMemoryInst : memory.Memory M Clause0_Ip Clause0_Link
+  Clause0_Packet Clause0_Rows Clause0_Entries Clause0_Reports Clause0_Sends
+  Clause0_Index Clause0_Packets) (entry : Option fictionet_core.pool.Id)
+  (t : Clause0_Entries) :
+  Result Clause0_Entries
+  := do
+  match entry with
+  | none => ok t
+  | some e =>
+    let (o, t1) ←
+      memoryMemoryInst.fictionet_corepoolPoolSelf_EntriesEntryIdInst.give t e
+    match o with
+    | none => Udp.close_loop1 memoryMemoryInst none t1
+    | some taken => Udp.close_loop1 memoryMemoryInst taken.next t1
+partial_fixpoint
+
+/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<M, Clause0_Ip, Clause0_Link, Clause0_Packet, Clause0_Rows, Clause0_Entries, Clause0_Reports, Clause0_Sends, Clause0_Index, Clause0_Packets>}::close]: loop 2:
+    Source: 'engines/udp/src/lib.rs' -/
+@[rust_loop]
+def Udp.close_loop2
+  {M : Type _} {Clause0_Ip : Type _} {Clause0_Link : Type _} {Clause0_Packet :
+  Type _} {Clause0_Rows : Type _} {Clause0_Entries : Type _} {Clause0_Reports :
+  Type _} {Clause0_Sends : Type _} {Clause0_Index : Type _} {Clause0_Packets :
+  Type _} (memoryMemoryInst : memory.Memory M Clause0_Ip Clause0_Link
+  Clause0_Packet Clause0_Rows Clause0_Entries Clause0_Reports Clause0_Sends
+  Clause0_Index Clause0_Packets) (entry : Option fictionet_core.pool.Id)
+  (t : Clause0_Entries) :
+  Result Clause0_Entries
+  := do
+  match entry with
+  | none => ok t
+  | some e =>
+    let (o, t1) ←
+      memoryMemoryInst.fictionet_corepoolPoolSelf_EntriesEntryIdInst.give t e
+    match o with
+    | none => Udp.close_loop2 memoryMemoryInst none t1
+    | some taken => Udp.close_loop2 memoryMemoryInst taken.next t1
+partial_fixpoint
+
+/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<M, Clause0_Ip, Clause0_Link, Clause0_Packet, Clause0_Rows, Clause0_Entries, Clause0_Reports, Clause0_Sends, Clause0_Index, Clause0_Packets>}::close]:
+    Source: 'engines/udp/src/lib.rs' -/
+def Udp.close
+  {M : Type _} {Clause0_Ip : Type _} {Clause0_Link : Type _} {Clause0_Packet :
+  Type _} {Clause0_Rows : Type _} {Clause0_Entries : Type _} {Clause0_Reports :
+  Type _} {Clause0_Sends : Type _} {Clause0_Index : Type _} {Clause0_Packets :
+  Type _} (memoryMemoryInst : memory.Memory M Clause0_Ip Clause0_Link
+  Clause0_Packet Clause0_Rows Clause0_Entries Clause0_Reports Clause0_Sends
+  Clause0_Index Clause0_Packets)
+  (self : Udp M Clause0_Ip Clause0_Link Clause0_Packet Clause0_Rows
+  Clause0_Entries Clause0_Reports Clause0_Sends Clause0_Index Clause0_Packets)
+  («at» : fictionet_core.pool.Id) :
+  Result (Udp M Clause0_Ip Clause0_Link Clause0_Packet Clause0_Rows
+    Clause0_Entries Clause0_Reports Clause0_Sends Clause0_Index
+    Clause0_Packets)
+  := do
+  let o ←
+    memoryMemoryInst.fictionet_corepoolPoolSelf_RowsRowIdInst.get self.rows
+      «at»
+  match o with
+  | none => ok self
+  | some row =>
+    let bucket ← Udp.bucket memoryMemoryInst self row.port.port
+    let s ←
+      memoryMemoryInst.coreconvertAsRefSelf_IndexSliceOptionIdInst.as_ref
+        self.buckets
+    let walk ← Slice.index_usize s bucket
+    let prev ← Udp.close_loop0 memoryMemoryInst walk self.rows «at» none
+    match prev with
+    | none =>
+      let (s1, as_mut_back) ←
+        memoryMemoryInst.coreconvertAsMutSelf_IndexSliceOptionIdInst.as_mut
+          self.buckets
+      let s2 ← Slice.update s1 bucket row.bucket_next
+      let t ← Udp.close_loop1 memoryMemoryInst row.head self.entries
+      let (_, t1) ←
+        memoryMemoryInst.fictionet_corepoolPoolSelf_RowsRowIdInst.give
+          self.rows «at»
+      let t2 := as_mut_back s2
+      ok { self with rows := t1, entries := t, buckets := t2 }
+    | some p =>
+      let t ←
+        set_bucket_next
+          memoryMemoryInst.fictionet_corepoolPoolSelf_RowsRowIdInst self.rows p
+          row.bucket_next
+      let t1 ← Udp.close_loop2 memoryMemoryInst row.head self.entries
+      let (_, t2) ←
+        memoryMemoryInst.fictionet_corepoolPoolSelf_RowsRowIdInst.give t «at»
+      ok { self with rows := t2, entries := t1 }
 
 end fictionet_engine_udp

@@ -17,8 +17,9 @@
 //! - `receive`: one IPv4 packet in, its data in the application's hands.
 //!   The packet is made before counting, as IP would have it, in a buffer
 //!   from the pool; the engine hands the application the part of it that
-//!   is the data; the engine builds the record as the application pulls
-//!   it. smoltcp copies the data into its socket ring and the application
+//!   is the data, in answer to the application's receive request
+//!   (`ToUdp::Receive`), and builds the record as the answer is pulled.
+//!   smoltcp copies the data into its socket ring and the application
 //!   reads it there.
 //! - `send`: the application's data out, one IPv4 packet on the wire. The
 //!   application's data is in a buffer of its own, made before counting;
@@ -42,7 +43,7 @@ use fictionet_codec::checksum::Internet;
 use fictionet_codec::parse::{Bytewise, Span};
 use fictionet_codec::{Emit, Fed};
 use fictionet_core::endpoints::One;
-use fictionet_core::pool::{Packet, Packets};
+use fictionet_core::pool::{Id, Packet, Packets};
 use fictionet_core::{Down, Piece, SM, Source, Stream, Time, Up};
 use fictionet_engine_udp::{
     Address, BindOutcome, BindRequest, Command, Config, Datagram, FromUdp, HostUp, Ip, IpRequest,
@@ -307,7 +308,8 @@ impl Packets for Pool {
 type Mem = fictionet_heap::udp::Heap<Host, (), Pkt, Pool>;
 type Engine = Udp<Mem>;
 
-fn ours() -> Engine {
+/// The engine, with its one receive port bound, and that port's handle.
+fn ours() -> (Engine, Id) {
     let config = Config {
         receive_buffer: 1500,
         report_capacity: 4,
@@ -336,12 +338,12 @@ fn ours() -> Engine {
     assert!(SM::<Down<Command<Mem>>>::step(&mut udp, Time(0), &mut bind).is_some());
     let Some(Up(FromUdp::Bound {
         outcome: BindOutcome::Bound(_),
-        ..
+        handle: Some(port),
     })) = Source::<Up<HostUp<Mem>>>::next(&mut udp)
     else {
         panic!("bound");
     };
-    udp
+    (udp, port)
 }
 
 /// The record IP passes up for an IPv4 packet in `packet`: its header read
@@ -372,19 +374,31 @@ fn passed_up(packet: Pkt) -> Datagram<Mem> {
     }
 }
 
-/// One packet up through IPv4 and the engine to the application. Gives the
-/// data's length and first octet, which depend on the work.
+/// The application's receive request on `port`, and its answer.
+#[inline]
+fn ours_recv(udp: &mut Engine, port: Id) -> Option<Up<HostUp<Mem>>> {
+    let mut one = One(Some(Down(Command::<Mem>::Receive(port))));
+    SM::<Down<Command<Mem>>>::step(udp, Time(0), &mut one);
+    Source::<Up<HostUp<Mem>>>::next(udp)
+}
+
+/// One packet up through IPv4 and the engine to the application's receive
+/// request on `port`. Gives the data's length and first octet, which depend
+/// on the work.
 #[inline(never)]
-fn ours_receive(udp: &mut Engine, packet: Pkt) -> (usize, u8) {
+fn ours_receive(udp: &mut Engine, port: Id, packet: Pkt) -> (usize, u8) {
     let d = passed_up(packet);
     let mut one = One(Some(Up(IpUp::<Mem>::Upward(Upward::Transport {
         protocol: 17,
         d,
     }))));
     SM::<Up<IpUp<Mem>>>::step(udp, Time(0), &mut one);
-    // The datagram is built as the application pulls it; its data is the
+    // The datagram is built as the answer is pulled; its data is the
     // packet's own octets.
-    let Some(Up(HostUp::<Mem>::Held { held, .. })) = Source::<Up<HostUp<Mem>>>::next(udp) else {
+    let Some(Up(HostUp::<Mem>::Received {
+        held: Some(held), ..
+    })) = ours_recv(udp, port)
+    else {
         panic!("delivered");
     };
     let data = held.datagram.data.as_ref();
@@ -570,16 +584,16 @@ fn receive_fictionet(bencher: Bencher<'_, '_>, size: usize) {
     let packet = arriving(&payload);
     warm(packet.len());
     warm(0);
-    let mut udp = ours();
+    let (mut udp, port) = ours();
     assert_eq!(
-        ours_receive(&mut udp, Pkt::copy_of(&packet)),
+        ours_receive(&mut udp, port, Pkt::copy_of(&packet)),
         (size, payload.first().copied().unwrap_or(0))
     );
     let row = format!("receive fictionet {}", Size(size));
     if profile(
         &row,
         || Pkt::copy_of(&packet),
-        |p| ours_receive(&mut udp, p),
+        |p| ours_receive(&mut udp, port, p),
     ) {
         return;
     }
@@ -587,10 +601,16 @@ fn receive_fictionet(bencher: Bencher<'_, '_>, size: usize) {
         .case(&row)
         .bytes(size)
         .steady_state()
-        .run_with(|| Pkt::copy_of(&packet), |p| ours_receive(&mut udp, p));
+        .run_with(
+            || Pkt::copy_of(&packet),
+            |p| ours_receive(&mut udp, port, p),
+        );
     assert!(calls > 0);
     assert!(
-        Source::<Up<HostUp<Mem>>>::next(&mut udp).is_none(),
+        matches!(
+            ours_recv(&mut udp, port),
+            Some(Up(HostUp::<Mem>::Received { held: None, .. }))
+        ),
         "every datagram was read"
     );
 }
@@ -626,7 +646,7 @@ fn send_fictionet(bencher: Bencher<'_, '_>, size: usize) {
     warm(size);
     warm(size + 8);
     warm(0);
-    let mut udp = ours();
+    let (mut udp, _) = ours();
     let mut out = vec![0u8; 2048];
     let len = ours_send(&mut udp, Pkt::copy_of(payload), &mut out);
     let first = check_sent(&out[..len], payload);
@@ -673,7 +693,8 @@ fn send_smoltcp(bencher: Bencher<'_, '_>, size: usize) {
 
 /// Where the engine's receive time goes: instructions per call of the
 /// IPv4 parse the harness does for it, of the engine's step on one
-/// datagram, and of the pull that hands it out, each counted apart over
+/// datagram, and of the receive request and the pull of its answer that
+/// hand it out, each counted apart over
 /// the same packets as `receive_fictionet`, the cost of starting and
 /// stopping the counter taken off. Printed for the board, not timed.
 fn parts() {
@@ -693,12 +714,12 @@ fn parts() {
         counter.read().instructions
     };
     println!(
-        "receive parts, instructions per call (ipv4 parse and record, engine step, engine pull):"
+        "receive parts, instructions per call (ipv4 parse and record, engine step, receive request and its answer):"
     );
     for size in SIZES {
         let payload = data(size);
         let packet = arriving(&payload);
-        let mut udp = ours();
+        let (mut udp, port) = ours();
         let mut counts = [0u64; 3];
         for _ in 0..CALLS {
             let p = Pkt::copy_of(&packet);
@@ -718,8 +739,8 @@ fn parts() {
             counts[1] += counter.read().instructions;
             counter.reset();
             counter.enable();
-            let got = match Source::<Up<HostUp<Mem>>>::next(&mut udp) {
-                Some(Up(HostUp::<Mem>::Held { held: h, .. })) => {
+            let got = match ours_recv(&mut udp, port) {
+                Some(Up(HostUp::<Mem>::Received { held: Some(h), .. })) => {
                     Some(std::hint::black_box(h.datagram.data.as_ref().len()))
                 }
                 _ => None,
