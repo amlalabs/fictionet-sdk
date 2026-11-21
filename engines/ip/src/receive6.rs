@@ -11,6 +11,7 @@ use fictionet_core::net::Address;
 use fictionet_core::pool::Packets;
 use fictionet_interface_datagrams::{
     AddressFacts, Control, Datagram, Delivery, HostAddresses, LinkCast, Passed, Received, Up,
+    Upward,
 };
 
 use crate::engine::{Ip, Memory};
@@ -54,6 +55,9 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
     /// One received IPv6 packet, `group` when it came as a link multicast or
     /// broadcast. The caller checked room for what it makes.
     pub(crate) fn packet6(&mut self, packet: P::Packet, group: bool) {
+        if self.ipv6_disabled {
+            return;
+        }
         let p = packet.as_ref();
         if p.len() < 40 {
             return;
@@ -151,28 +155,19 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
     /// An upper-layer header with `protocol` at `position`: ICMPv6 to IP's
     /// own processing, any other to its protocol (`IpTransport.received6`).
     fn dispatch6(&mut self, packet: P::Packet, at: Walking, protocol: u8, position: usize) {
+        if protocol == 58 {
+            self.icmp6(packet, at, position);
+            return;
+        }
+        self.deliver6(packet, at, protocol, position);
+    }
+
+    /// RECV: the packet goes up to `protocol` with its record
+    /// (`IpTransport.received6`).
+    fn deliver6(&mut self, packet: P::Packet, at: Walking, protocol: u8, position: usize) {
         let p = packet.as_ref();
         let source = be128(p, 8);
         let destination = be128(p, 24);
-        if protocol == 58 {
-            let control = Control {
-                source: Address::V6(source),
-                destination: Address::V6(destination),
-                hop_limit: p[7],
-                fragment_header: at.fragmented,
-                header: Span {
-                    start: 0,
-                    end: position,
-                },
-                spec_dest: Self::spec_dest6(destination),
-                bytes: Span {
-                    start: position,
-                    end: at.limit,
-                },
-            };
-            self.icmp6(packet, control, source, destination);
-            return;
-        }
         let limit = error_limit6(p, at.limit);
         let reportable = if limit == at.limit {
             self.may_report6_at(p, protocol, position, limit, at.group)
@@ -208,13 +203,15 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
                 source_anycast: self.config.anycast6.has(source),
             },
         };
-        self.hand_up(Up::Datagram(Delivery {
+        self.hand_up(Up::Upward(Upward::Transport {
             protocol,
-            packet,
-            received,
-            invoking: Span {
-                start: 0,
-                end: at.limit,
+            d: Delivery {
+                packet,
+                received,
+                invoking: Span {
+                    start: 0,
+                    end: at.limit,
+                },
             },
         }));
     }
@@ -225,16 +222,12 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
     /// must hold eight octets, be of a known type and pass the checksum;
     /// errors go to the transport their quote names, a Packet Too Big
     /// lowering the path's estimate first (RFC 8201 4), and Echo and the
-    /// Multicast Listener messages to the host's ICMP part.
-    fn icmp6(
-        &mut self,
-        packet: P::Packet,
-        control: Control<Span>,
-        source: u128,
-        destination: u128,
-    ) {
-        let all = packet.as_ref();
-        let bytes = &all[control.bytes.start..control.bytes.end];
+    /// Multicast Listener messages to the host's ICMP part (protocol 58).
+    fn icmp6(&mut self, packet: P::Packet, at: Walking, position: usize) {
+        let p = packet.as_ref();
+        let source = be128(p, 8);
+        let destination = be128(p, 24);
+        let bytes = &p[position..at.limit];
         let kind = byte_at(bytes, 0);
         if (kind >= 133) & (kind <= 137) {
             return;
@@ -245,15 +238,30 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
         if !icmp_checksum_ok(bytes, Some((source, destination))) {
             return;
         }
-        if kind < 128 {
-            if (kind == 2) & self.config.discover6 {
-                if !self.too_big6(bytes) {
-                    return;
-                }
-            }
-            self.transport_error(packet, control, true);
+        if kind >= 128 {
+            self.deliver6(packet, at, 58, position);
             return;
         }
-        self.hand_up(Up::Icmp { packet, control });
+        if (kind == 2) & self.config.discover6 {
+            if !self.too_big6(bytes) {
+                return;
+            }
+        }
+        let control = Control {
+            source: Address::V6(source),
+            destination: Address::V6(destination),
+            hop_limit: p[7],
+            fragment_header: at.fragmented,
+            header: Span {
+                start: 0,
+                end: position,
+            },
+            spec_dest: Self::spec_dest6(destination),
+            bytes: Span {
+                start: position,
+                end: at.limit,
+            },
+        };
+        self.transport_error(packet, control, true);
     }
 }

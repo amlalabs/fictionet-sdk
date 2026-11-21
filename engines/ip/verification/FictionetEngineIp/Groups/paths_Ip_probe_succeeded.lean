@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCore.Groups.net_header_Address
 public import FictionetCore.Groups.pool_Packet
+public import FictionetInterfaceDatagrams.Groups.Delivery
 public import FictionetInterfaceDatagrams.Groups.Passed
 public import FictionetInterfaceDatagrams.Groups.Request
 public import FictionetInterfaceDatagrams.Groups.Up
@@ -132,9 +133,10 @@ def layer.Ip.request
   (self : engine.Ip P M Clause0_Packet Clause1_Up Clause1_Down
   Clause1_Reassemblies Clause1_Fragments Clause1_Routes Clause1_Paths
   Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets) (protocol : Std.U8)
-  (r : fictionet_interface_datagrams.Request Clause0_Packet
+  (r : fictionet_interface_datagrams.Request
+  (fictionet_interface_datagrams.Delivery Clause0_Packet
   fictionet_codec.parse.Span (fictionet_interface_datagrams.Passed
-  fictionet_codec.parse.Span)) :
+  fictionet_codec.parse.Span)) Clause0_Packet) :
   Result (engine.Ip P M Clause0_Packet Clause1_Up Clause1_Down
     Clause1_Reassemblies Clause1_Fragments Clause1_Routes Clause1_Paths
     Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets)
@@ -142,16 +144,16 @@ def layer.Ip.request
   match r with
   | fictionet_interface_datagrams.Request.Send s =>
     send.Ip.send fictionet_corepoolPacketsInst engineMemoryInst self protocol s
-  | fictionet_interface_datagrams.Request.Probe send mtu =>
+  | fictionet_interface_datagrams.Request.Probe asked mtu =>
     send.Ip.probe fictionet_corepoolPacketsInst engineMemoryInst self protocol
-      send mtu
+      asked mtu
   | fictionet_interface_datagrams.Request.ProbeSucceeded source destination tos
     mtu =>
     paths.Ip.probe_succeeded fictionet_corepoolPacketsInst engineMemoryInst
       self protocol source destination tos mtu
-  | fictionet_interface_datagrams.Request.Unreachable d =>
+  | fictionet_interface_datagrams.Request.PortUnreachable pu =>
     receive.Ip.unreachable fictionet_corepoolPacketsInst engineMemoryInst self
-      d
+      pu.datagram
   | fictionet_interface_datagrams.Request.Query q =>
     paths.Ip.query fictionet_corepoolPacketsInst engineMemoryInst self protocol
       q
@@ -165,9 +167,10 @@ def layer.Ip.request
     gateway =>
     paths.Ip.redirect fictionet_corepoolPacketsInst engineMemoryInst self
       sender destination tos gateway
-  | fictionet_interface_datagrams.Request.Install address anycast =>
+  | fictionet_interface_datagrams.Request.Install address anycast
+    preferred_lifetime valid_lifetime =>
     addresses.Ip.install fictionet_corepoolPacketsInst engineMemoryInst self
-      address anycast
+      address anycast preferred_lifetime valid_lifetime
   | fictionet_interface_datagrams.Request.Withdraw address =>
     addresses.Ip.withdraw fictionet_corepoolPacketsInst engineMemoryInst self
       address

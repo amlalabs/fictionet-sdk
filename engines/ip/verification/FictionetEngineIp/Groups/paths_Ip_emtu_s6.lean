@@ -125,11 +125,11 @@ def errors.Ip.send_error
         match o with
         | none => ok self1
         | some hop =>
-          let (self2, sent) ←
+          let (self2, outcome) ←
             if i1 <= i2
             then
               do
-              let (r, self3) ←
+              let (outcome1, self3) ←
                 send.Ip.transmit fictionet_corepoolPacketsInst engineMemoryInst
                   self1
                   {
@@ -143,11 +143,10 @@ def errors.Ip.send_error
                     options := fictionet_interface_datagrams.Options4.NONE,
                     ext6 := send.Ext6.None
                   } message hop
-              let sent1 ← core.result.Result.is_ok r
-              ok (self3, sent1)
+              ok (self3, outcome1)
             else
               do
-              let (r, self3) ←
+              let (outcome1, self3) ←
                 send.Ip.fragments4 fictionet_corepoolPacketsInst
                   engineMemoryInst self1
                   {
@@ -161,8 +160,11 @@ def errors.Ip.send_error
                     options := fictionet_interface_datagrams.Options4.NONE,
                     ext6 := send.Ext6.None
                   } message hop
-              let sent1 ← core.result.Result.is_ok r
-              ok (self3, sent1)
+              ok (self3, outcome1)
+          let sent ←
+            match outcome with
+            | core.result.Result.Ok _ => ok true
+            | core.result.Result.Err _ => ok false
           if sent && ipv6
           then
             let i5 ← self2.error_credit - 1000#u64
@@ -208,11 +210,11 @@ def errors.Ip.send_error
         match o with
         | none => ok self1
         | some hop =>
-          let (self2, sent) ←
+          let (self2, outcome) ←
             if i1 <= i2
             then
               do
-              let (r, self3) ←
+              let (outcome1, self3) ←
                 send.Ip.transmit fictionet_corepoolPacketsInst engineMemoryInst
                   self1
                   {
@@ -226,11 +228,10 @@ def errors.Ip.send_error
                     options := fictionet_interface_datagrams.Options4.NONE,
                     ext6 := send.Ext6.None
                   } message hop
-              let sent1 ← core.result.Result.is_ok r
-              ok (self3, sent1)
+              ok (self3, outcome1)
             else
               do
-              let (r, self3) ←
+              let (outcome1, self3) ←
                 send.Ip.fragments4 fictionet_corepoolPacketsInst
                   engineMemoryInst self1
                   {
@@ -244,8 +245,11 @@ def errors.Ip.send_error
                     options := fictionet_interface_datagrams.Options4.NONE,
                     ext6 := send.Ext6.None
                   } message hop
-              let sent1 ← core.result.Result.is_ok r
-              ok (self3, sent1)
+              ok (self3, outcome1)
+          let sent ←
+            match outcome with
+            | core.result.Result.Ok _ => ok true
+            | core.result.Result.Err _ => ok false
           if sent && ipv6
           then
             let i5 ← self2.error_credit - 1000#u64

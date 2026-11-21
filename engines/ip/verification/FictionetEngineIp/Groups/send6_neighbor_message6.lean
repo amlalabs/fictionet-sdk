@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.pool_Packet
 public import FictionetInterfaceDatagrams.Groups.IpSend
 public import FictionetInterfaceDatagrams.Groups.Options4
-public import FictionetInterfaceDatagrams.Groups.Refusal
+public import FictionetInterfaceDatagrams.Groups.SendRefusal
 public import FictionetEngineIp.Groups.config_Local4
 public import FictionetEngineIp.Groups.engine_Ids
 public import FictionetEngineIp.Groups.table_Ring_capacity
@@ -19,7 +19,7 @@ public import FictionetEngineIp.Groups.send6_chain_has_fragment_loop
 public import FictionetEngineIp.Groups.send6_jumbo_field_from_loop
 public import FictionetEngineIp.Groups.send_Ip_head_of
 public import FictionetEngineIp.Groups.send6_Plan6_end
-public import FictionetEngineIp.Groups.send6_Plan6_start
+public import FictionetEngineIp.Groups.send6_prefixed6
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -71,16 +71,16 @@ def send6.Ip.fragmentable6
   (destination : Std.U128) :
   Result Bool
   := do
-  let b ←
+  let r1 ←
     send.Ip.sendable6 fictionet_corepoolPacketsInst engineMemoryInst self r
       source destination 65575#u64
-  if b
-  then
+  match r1 with
+  | core.result.Result.Ok _ =>
     let payload ←
       fictionet_corepoolPacketsInst.PacketInst.coreconvertAsRefSelfSliceU8Inst.as_ref
         r.payload
-    let b1 ← send6.neighbor_message6 r.protocol payload
-    if b1
+    let b ← send6.neighbor_message6 r.protocol payload
+    if b
     then ok false
     else
       let i := Slice.len payload
@@ -96,16 +96,16 @@ def send6.Ip.fragmentable6
         if r.protocol = 0#u8
         then
           let o ← send6.supplied_jumbo payload
-          let b2 := core.option.Option.is_some o
-          if b2
+          let b1 := core.option.Option.is_some o
+          if b1
           then ok false
           else
             let i2 := Slice.len payload
             if i2 > 65535#usize
             then ok false
             else
-              let b3 ← send6.chain_has_fragment r.protocol payload
-              if b3
+              let b2 ← send6.chain_has_fragment r.protocol payload
+              if b2
               then ok false
               else
                 let emtu ←
@@ -120,8 +120,8 @@ def send6.Ip.fragmentable6
                   | some plan =>
                     let i3 ←
                       table.Ring.capacity
-                        engineMemoryInst.coreconvertAsRefSelf_DownSliceOptionToLinkWireInst
-                        engineMemoryInst.coreconvertAsMutSelf_DownSliceOptionToLinkWireInst
+                        engineMemoryInst.coreconvertAsRefSelf_DownSliceOptionFromIpInst
+                        engineMemoryInst.coreconvertAsMutSelf_DownSliceOptionFromIpInst
                         self.down
                     let i4 ← lift (UScalar.cast .U64 i3)
                     ok (plan.count <= i4)
@@ -130,8 +130,8 @@ def send6.Ip.fragmentable6
           if i2 > 65535#usize
           then ok false
           else
-            let b2 ← send6.chain_has_fragment r.protocol payload
-            if b2
+            let b1 ← send6.chain_has_fragment r.protocol payload
+            if b1
             then ok false
             else
               let emtu ←
@@ -146,12 +146,12 @@ def send6.Ip.fragmentable6
                 | some plan =>
                   let i3 ←
                     table.Ring.capacity
-                      engineMemoryInst.coreconvertAsRefSelf_DownSliceOptionToLinkWireInst
-                      engineMemoryInst.coreconvertAsMutSelf_DownSliceOptionToLinkWireInst
+                      engineMemoryInst.coreconvertAsRefSelf_DownSliceOptionFromIpInst
+                      engineMemoryInst.coreconvertAsMutSelf_DownSliceOptionFromIpInst
                       self.down
                   let i4 ← lift (UScalar.cast .U64 i3)
                   ok (plan.count <= i4)
-  else ok false
+  | core.result.Result.Err _ => ok false
 
 /-- [fictionet_engine_ip::send6::{fictionet_engine_ip::engine::Ip<P, M, Clause0_Packet, Clause1_Up, Clause1_Down, Clause1_Reassemblies, Clause1_Fragments, Clause1_Routes, Clause1_Paths, Clause1_Failed, Clause1_Ids, Clause1_Sent, Clause1_Buckets>}::send6]:
     Source: 'engines/ip/src/send6.rs' -/
@@ -170,53 +170,63 @@ def send6.Ip.send6
   (r : fictionet_interface_datagrams.IpSend Clause0_Packet
   fictionet_interface_datagrams.Options4) (source : Std.U128)
   (destination : Std.U128) :
-  Result ((core.result.Result Unit fictionet_interface_datagrams.Refusal) ×
-    (engine.Ip P M Clause0_Packet Clause1_Up Clause1_Down Clause1_Reassemblies
-    Clause1_Fragments Clause1_Routes Clause1_Paths Clause1_Failed Clause1_Ids
-    Clause1_Sent Clause1_Buckets))
+  Result ((core.result.Result Unit fictionet_interface_datagrams.SendRefusal)
+    × (engine.Ip P M Clause0_Packet Clause1_Up Clause1_Down
+    Clause1_Reassemblies Clause1_Fragments Clause1_Routes Clause1_Paths
+    Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets))
   := do
-  let o ←
-    send.Ip.next_hop fictionet_corepoolPacketsInst engineMemoryInst self
-      r.source r.destination r.tos
-  match o with
-  | none =>
+  if self.ipv6_disabled
+  then
     ok (core.result.Result.Err
-      fictionet_interface_datagrams.Refusal.NotSendable, self)
-  | some hop =>
-    let i ←
-      paths.Ip.emtu_s6 fictionet_corepoolPacketsInst engineMemoryInst self
-        source destination
-    let b ←
-      send.Ip.sendable6 fictionet_corepoolPacketsInst engineMemoryInst self r
-        source destination i
-    if b
-    then
-      let head ←
-        send.Ip.head_of fictionet_corepoolPacketsInst engineMemoryInst self r
-          0#u16
-      let b1 ←
-        send6.jumbo_inserted
-          fictionet_corepoolPacketsInst.PacketInst.coreconvertAsRefSelfSliceU8Inst
-          r
-      let head1 ←
-        if b1
-        then ok { head with ext6 := send.Ext6.Jumbo }
-        else ok head
-      send.Ip.transmit fictionet_corepoolPacketsInst engineMemoryInst self
-        head1 r.payload hop
-    else
-      let b1 ←
-        send6.Ip.fragmentable6 fictionet_corepoolPacketsInst engineMemoryInst
-          self r source destination
-      if b1
-      then
+      fictionet_interface_datagrams.SendRefusal.Arguments, self)
+  else
+    let o ←
+      send.Ip.next_hop fictionet_corepoolPacketsInst engineMemoryInst self
+        r.source r.destination r.tos
+    match o with
+    | none =>
+      ok (core.result.Result.Err
+        fictionet_interface_datagrams.SendRefusal.NoRoute, self)
+    | some hop =>
+      let i ←
+        paths.Ip.emtu_s6 fictionet_corepoolPacketsInst engineMemoryInst self
+          source destination
+      let r1 ←
+        send.Ip.sendable6 fictionet_corepoolPacketsInst engineMemoryInst self r
+          source destination i
+      match r1 with
+      | core.result.Result.Ok _ =>
         let head ←
           send.Ip.head_of fictionet_corepoolPacketsInst engineMemoryInst self r
             0#u16
-        send6.Ip.fragments6 fictionet_corepoolPacketsInst engineMemoryInst self
-          head r.payload hop
-      else
-        ok (core.result.Result.Err
-          fictionet_interface_datagrams.Refusal.NotSendable, self)
+        let b ←
+          send6.jumbo_inserted
+            fictionet_corepoolPacketsInst.PacketInst.coreconvertAsRefSelfSliceU8Inst
+            r
+        let head1 ←
+          if b
+          then ok { head with ext6 := send.Ext6.Jumbo }
+          else ok head
+        send.Ip.transmit fictionet_corepoolPacketsInst engineMemoryInst self
+          head1 r.payload hop
+      | core.result.Result.Err sr =>
+        match sr with
+        | fictionet_interface_datagrams.SendRefusal.Arguments => ok (r1, self)
+        | fictionet_interface_datagrams.SendRefusal.NoRoute => ok (r1, self)
+        | fictionet_interface_datagrams.SendRefusal.TooLarge =>
+          if r.dont_fragment
+          then ok (r1, self)
+          else
+            let b ←
+              send6.Ip.fragmentable6 fictionet_corepoolPacketsInst
+                engineMemoryInst self r source destination
+            if b
+            then
+              let head ←
+                send.Ip.head_of fictionet_corepoolPacketsInst engineMemoryInst
+                  self r 0#u16
+              send6.Ip.fragments6 fictionet_corepoolPacketsInst
+                engineMemoryInst self head r.payload hop
+            else ok (r1, self)
 
 end fictionet_engine_ip

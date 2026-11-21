@@ -2,12 +2,13 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.pool_Packet
-public import FictionetInterfaceDatagrams.Groups.Refusal
-public import FictionetInterfacePackets.Groups.ToLink
+public import FictionetInterfaceDatagrams.Groups.SendRefusal
+public import FictionetInterfacePackets.Groups.FromIp
 public import FictionetEngineIp.Groups.config_Local4
 public import FictionetEngineIp.Groups.engine_Ids
 public import FictionetEngineIp.Groups.table_Ring_capacity
 public import FictionetEngineIp.Groups.send_Ip_keep_sent
+public import FictionetEngineIp.Groups.send_datagram
 public import FictionetEngineIp.Groups.send_frame_tos
 public import FictionetEngineIp.Groups.send_Ext6
 public import FictionetEngineIp.Groups.options4_option_end
@@ -45,20 +46,20 @@ def send.Ip.transmit
   Clause1_Reassemblies Clause1_Fragments Clause1_Routes Clause1_Paths
   Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets) (head : send.Head)
   (body : Clause0_Packet) (hop : send.Hop) :
-  Result ((core.result.Result Unit fictionet_interface_datagrams.Refusal) ×
-    (engine.Ip P M Clause0_Packet Clause1_Up Clause1_Down Clause1_Reassemblies
-    Clause1_Fragments Clause1_Routes Clause1_Paths Clause1_Failed Clause1_Ids
-    Clause1_Sent Clause1_Buckets))
+  Result ((core.result.Result Unit fictionet_interface_datagrams.SendRefusal)
+    × (engine.Ip P M Clause0_Packet Clause1_Up Clause1_Down
+    Clause1_Reassemblies Clause1_Fragments Clause1_Routes Clause1_Paths
+    Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets))
   := do
   let i ←
     table.Ring.free
-      engineMemoryInst.coreconvertAsRefSelf_DownSliceOptionToLinkWireInst
-      engineMemoryInst.coreconvertAsMutSelf_DownSliceOptionToLinkWireInst
+      engineMemoryInst.coreconvertAsRefSelf_DownSliceOptionFromIpInst
+      engineMemoryInst.coreconvertAsMutSelf_DownSliceOptionFromIpInst 
       self.down
   if i = 0#usize
   then
-    ok (core.result.Result.Err fictionet_interface_datagrams.Refusal.Busy,
-      self)
+    ok (core.result.Result.Err
+      fictionet_interface_datagrams.SendRefusal.Arguments, self)
   else
     let out := Array.repeat 72#usize 0#u8
     let s ←
@@ -73,15 +74,19 @@ def send.Ip.transmit
       send.Ip.keep_sent fictionet_corepoolPacketsInst engineMemoryInst self1
         out1 length s
     let tos ← send.frame_tos out1
-    let i2 ← lift (UScalar.cast .U8 length)
-    let self3 ←
-      engine.Ip.hand_down fictionet_corepoolPacketsInst engineMemoryInst self2
-        (fictionet_interface_packets.ToLink.Frame
-        {
-          next_hop := hop.next,
-          bytes := { head := out1, head_len := i2, body },
-          tos
-        })
-    ok (core.result.Result.Ok (), self3)
+    let s1 ←
+      core.array.Array.index (core.ops.index.IndexSlice
+        (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)) out1
+        { «end» := length }
+    let (o, t) ←
+      send.datagram fictionet_corepoolPacketsInst self2.packets s1 s
+    match o with
+    | none => ok (core.result.Result.Ok (), { self2 with packets := t })
+    | some packet =>
+      let self3 ←
+        engine.Ip.hand_down fictionet_corepoolPacketsInst engineMemoryInst
+          { self2 with packets := t } (fictionet_interface_packets.FromIp.Send
+          { next_hop := hop.next, bytes := packet, tos })
+      ok (core.result.Result.Ok (), self3)
 
 end fictionet_engine_ip

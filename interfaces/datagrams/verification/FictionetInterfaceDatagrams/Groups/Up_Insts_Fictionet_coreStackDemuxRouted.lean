@@ -21,11 +21,11 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_interface_datagrams
-/-- Trait implementation: [fictionet_interface_datagrams::{impl fictionet_core::stack::demux::Routed for fictionet_interface_datagrams::Up<P, B, O>}]
+/-- Trait implementation: [fictionet_interface_datagrams::{impl fictionet_core::stack::demux::Routed for fictionet_interface_datagrams::Up<D, E>}]
     Source: 'interfaces/datagrams/src/lib.rs' -/
 @[reducible]
-def Up.Insts.Fictionet_coreStackDemuxRouted (P : Type _) (B : Type _) (O :
-  Type _) : fictionet_core.stack.demux.Routed (Up P B O) := {
+def Up.Insts.Fictionet_coreStackDemuxRouted (D : Type _) (E : Type _) :
+  fictionet_core.stack.demux.Routed (Up D E) := {
   protocol := Up.Insts.Fictionet_coreStackDemuxRouted.protocol
 }
 

@@ -26,4 +26,18 @@ def DropReason.Insts.CoreCloneClone.clone
   (self : DropReason) : Result DropReason := do
   ok self
 
+/-- Trait implementation: [fictionet_engine_udp::{impl core::clone::Clone for fictionet_engine_udp::DropReason}]
+    Source: 'engines/udp/src/lib.rs' -/
+@[reducible]
+def DropReason.Insts.CoreCloneClone : core.clone.Clone DropReason := {
+  clone := DropReason.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_engine_udp::{impl core::marker::Copy for fictionet_engine_udp::DropReason}]
+    Source: 'engines/udp/src/lib.rs' -/
+@[reducible]
+def DropReason.Insts.CoreMarkerCopy : core.marker.Copy DropReason := {
+  cloneInst := DropReason.Insts.CoreCloneClone
+}
+
 end fictionet_engine_udp

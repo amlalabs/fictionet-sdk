@@ -7,7 +7,7 @@
 //! Datagrams with network facts: what crosses between IP and the transports
 //! above it (TCP, UDP, ICMP).
 //!
-//! RFC 1122 3.4 fixes this interface: SEND, RECV, `GET_SRCADDR`,
+//! RFC 1122 3.4 fixes this interface: SEND and its result, RECV, `GET_SRCADDR`,
 //! `GET_MAXSIZES`, `ADVISE_DELIVPROB`, and the ICMP messages passed up. RFC 9293
 //! 3.9.2 says what TCP takes, and RFC 768 and RFC 1122 4.1 what UDP takes.
 //!
@@ -290,10 +290,11 @@ pub enum Query<A> {
         /// `tos`: the type of service.
         tos: u8,
     },
-    /// `advise`: `ADVISE_DELIVPROB(sense, local, remote, TOS)` (RFC 1122
-    /// 3.4). Positive advice from a transport is the upper-layer hint RFC
-    /// 4861 7.3.1 asks for: "In TCP, for example, receipt of a (new)
-    /// acknowledgment indicates that previously sent data reached the peer."
+    /// `advise`: `ADVISE_DELIVPROB(sense, local, remote, TOS)` (RFC 1122 3.4).
+    ///
+    /// Positive advice from a transport is the upper-layer hint RFC 4861 7.3.1
+    /// asks for: "In TCP, for example, receipt of a (new) acknowledgment
+    /// indicates that previously sent data reached the peer."
     Advise {
         /// `positive`: "the parameter sense is a 1-bit flag indicating
         /// whether positive or negative advice is being given" (RFC 1122
@@ -335,6 +336,73 @@ pub enum Reply<A> {
         /// `tos`: TOS.
         tos: u8,
     },
+}
+
+/// Why IP refused a SEND, `StackBoundary.SendRefusal`.
+///
+/// RFC 791 3.3: "result = response OK = datagram sent ok Error = error in
+/// arguments or local network error".
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SendRefusal {
+    /// `arguments`: the request breaks one of IP's send rules.
+    Arguments,
+    /// `noRoute`: its destination has no first hop.
+    NoRoute,
+    /// `tooLarge`: the datagram is larger than IP may send whole and IP may
+    /// not fragment it.
+    TooLarge,
+}
+
+/// The result of a SEND, `StackBoundary.SendResult`, handed back to the
+/// transport that made it: one for each SEND, in the order of the SENDs.
+///
+/// RFC 1122 3.4: `SEND(src, dst, prot, TOS, TTL, BufPTR, len, Id, DF, opt =>
+/// result )`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SendResult {
+    /// `sent`: the datagram is on the wire.
+    Sent,
+    /// `refused`: IP refused it, for this reason.
+    Refused(SendRefusal),
+}
+
+/// A datagram a transport hands back to IP for IP to answer with an ICMP Port
+/// Unreachable, `StackBoundary.PortUnreachable`. IP builds the message.
+///
+/// "If a datagram arrives addressed to a UDP port for which there is no
+/// pending LISTEN call, UDP SHOULD send an ICMP Port Unreachable message" (RFC
+/// 1122 4.1.3.1).
+#[derive(Clone, Copy, Debug)]
+pub struct PortUnreachable<D> {
+    /// `datagram`: the datagram IP passed up.
+    pub datagram: D,
+}
+
+/// What IP passes up toward its transports, by protocol number,
+/// `StackBoundary.Upward`: the demux routes on `protocol`.
+///
+/// RFC 1122 3.2.2: "the IP protocol number MUST be extracted from the original
+/// header and used to select the appropriate transport protocol entity to
+/// handle the error."
+#[derive(Clone, Copy, Debug)]
+pub enum Upward<D, E> {
+    /// `transport`: a received datagram for the transport `protocol` names.
+    Transport {
+        /// `protocol`: the protocol field of its IP header.
+        protocol: u8,
+        /// `d`: the datagram.
+        d: D,
+    },
+    /// `error`: an ICMP error for the transport of the protocol named in the
+    /// quoted original header.
+    Error {
+        /// `protocol`: the protocol of the quoted original header.
+        protocol: u8,
+        /// `e`: the error.
+        e: E,
+    },
+    /// `none`: nothing goes up.
+    None,
 }
 
 // Clones written out as copies: a derived clone would call `Option`'s clone,
@@ -436,11 +504,9 @@ pub struct HostAddresses;
 /// datagram would quote (`StackBoundary.IpDelivery.invoking`).
 ///
 /// The transport keeps the packet, or hands the whole delivery back with a
-/// Port Unreachable verdict ([`Request::Unreachable`]).
+/// Port Unreachable verdict ([`Request::PortUnreachable`]).
 #[derive(Debug)]
 pub struct Delivery<P, B, O> {
-    /// The protocol the datagram is for (RFC 791 3.1; RFC 8200 4).
-    pub protocol: u8,
     /// The packet.
     pub packet: P,
     /// The RECV parameters and what IP knows of the addresses.
@@ -450,25 +516,36 @@ pub struct Delivery<P, B, O> {
     pub invoking: B,
 }
 
-/// The fields of a received ICMP error message after its type and checksum
-/// (RFC 792; RFC 4443 2.1): the message in a transport's terms
-/// (`StackBoundary.TransportError.message`).
+/// An ICMP error IP hands a transport, with the packet `P` its record's
+/// ranges `B` lie in: the `e` of [`Upward::Error`].
+#[derive(Debug)]
+pub struct Errored<P, B> {
+    /// The packet.
+    pub packet: P,
+    /// The error.
+    pub error: TransportError<B, IcmpMessage>,
+}
+
+/// The fields of a received ICMP message after its checksum, as a transport
+/// reads them: its type, code and the four type-specific octets (RFC 792;
+/// RFC 4443 2.1). The `M` of [`TransportError`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct IcmpMessage {
-    /// Type.
+    /// The ICMP type.
     pub kind: u8,
-    /// Code.
+    /// The ICMP code.
     pub code: u8,
-    /// The 32 bits after the checksum: unused, a pointer (RFC 792 Parameter
-    /// Problem; RFC 4443 3.4), or a next-hop MTU (RFC 1191 4; RFC 4443 3.2).
-    pub rest: u32,
+    /// The four octets after the checksum: unused, a pointer (RFC 792
+    /// Parameter Problem; RFC 4443 3.4), or a next-hop MTU (RFC 1191 4; RFC
+    /// 4443 3.2).
+    pub rest: [u8; 4],
 }
 
 /// A path's Path MTU estimate (RFC 1191 6.2-6.3; RFC 8201 5.2).
 ///
-/// For the packetization layer: "packetization layers require an extension of the
-/// interface in order to learn of changes in the value of the PMTU" (RFC 1191
-/// 6.1).
+/// For the packetization layer: "packetization layers require an extension
+/// of the interface in order to learn of changes in the value of the PMTU"
+/// (RFC 1191 6.1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PathNotice {
     /// The path's source.
@@ -481,39 +558,19 @@ pub struct PathNotice {
     pub mtu: u32,
 }
 
-/// Why IP refused a SEND (RFC 1122 3.4: SEND "=> result").
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Refusal {
-    /// The datagram may not be sent as asked: its addresses, options, hop
-    /// limit or size break a rule of the RFCs, or no next hop exists.
-    NotSendable,
-    /// The link queue has no room for its frames now.
-    Busy,
-}
-
 /// What IP hands up. Each item names the protocol it is for, so a demux
 /// takes it to that protocol's machine (`Routed`).
 #[derive(Debug)]
-pub enum Up<P, B, O> {
-    /// RECV: a datagram for its protocol.
-    Datagram(Delivery<P, B, O>),
-    /// An ICMP error for the transport whose datagram it quotes (RFC 1122
-    /// 3.2.2: "the IP protocol number MUST be extracted from the original
-    /// header and used to select the appropriate transport protocol entity to
-    /// handle the error"), in `packet`.
-    Error {
-        /// The packet the ranges lie in.
-        packet: P,
-        /// The error.
-        error: TransportError<B, IcmpMessage>,
-    },
-    /// An ICMP or `ICMPv6` message for the host's ICMP part, other than an
-    /// error passed to a transport (RFC 792; RFC 4443).
-    Icmp {
-        /// The packet the ranges lie in.
-        packet: P,
-        /// The message and its IP envelope.
-        control: Control<B>,
+pub enum Up<D, E> {
+    /// A datagram or an ICMP error for a transport (`StackBoundary.Upward`).
+    Upward(Upward<D, E>),
+    /// The result of a SEND of the protocol named, one for each SEND, in the
+    /// order of the SENDs (`StackBoundary.SendResult`; RFC 1122 3.4).
+    Done {
+        /// The sending protocol.
+        protocol: u8,
+        /// The result.
+        result: SendResult,
     },
     /// The answer to a query (RFC 1122 3.4) of the protocol named.
     Answer {
@@ -521,22 +578,6 @@ pub enum Up<P, B, O> {
         protocol: u8,
         /// The answer.
         reply: Reply<Address>,
-    },
-    /// A SEND of the protocol named went out (RFC 1122 3.4: SEND "=> result").
-    Sent {
-        /// The sending protocol.
-        protocol: u8,
-        /// The datagram's destination.
-        destination: Address,
-    },
-    /// A SEND of the protocol named was refused.
-    Refused {
-        /// The sending protocol.
-        protocol: u8,
-        /// The datagram's destination.
-        destination: Address,
-        /// Why.
-        refusal: Refusal,
     },
     /// The Path MTU estimate of a path the protocol named uses changed (RFC
     /// 1191 6.1, 6.3; RFC 8201 5.2).
@@ -565,14 +606,14 @@ pub enum Up<P, B, O> {
 
 /// What a transport, or the host's ICMP part, asks of IP.
 #[derive(Debug)]
-pub enum Request<P, B, O> {
-    /// SEND (RFC 1122 3.4).
-    Send(IpSend<P, Options4>),
+pub enum Request<D, B> {
+    /// SEND (RFC 1122 3.4), the payload a `B`.
+    Send(IpSend<B, Options4>),
     /// A Path MTU probe of `mtu` octets: a SEND that goes whole, at most the
     /// first hop's MTU, unfragmented (RFC 1191 6.5; RFC 8201 5.4).
     Probe {
         /// The SEND.
-        send: IpSend<P, Options4>,
+        send: IpSend<B, Options4>,
         /// The probe's size.
         mtu: u32,
     },
@@ -588,11 +629,9 @@ pub enum Request<P, B, O> {
         /// The probe's size.
         mtu: u32,
     },
-    /// The Port Unreachable verdict: no user takes the datagram (RFC 1122
-    /// 4.1.3.1: "If a datagram arrives addressed to a UDP port for which
-    /// there is no pending LISTEN call, UDP SHOULD send an ICMP Port
-    /// Unreachable message"), with the delivery handed back.
-    Unreachable(Delivery<P, B, O>),
+    /// A datagram IP passed up, handed back for IP to answer with an ICMP
+    /// Port Unreachable (`StackBoundary.PortUnreachable`; RFC 1122 4.1.3.1).
+    PortUnreachable(PortUnreachable<D>),
     /// `GET_SRCADDR`, `GET_MAXSIZES` or `ADVISE_DELIVPROB` (RFC 1122 3.4).
     Query(Query<Address>),
     /// RFC 1122 3.2.1.7: the TTL of datagrams sent with none.
@@ -611,37 +650,47 @@ pub enum Request<P, B, O> {
         /// The new first hop.
         gateway: Address,
     },
-    /// Give the host an IPv6 address: IP installs it on the link, which
-    /// tests it first unless it is anycast (RFC 4862 5.4).
+    /// Give the host an IPv6 address: IP installs it on the link
+    /// (`StackBoundary.AddressRequest.install`), which tests it first unless
+    /// it is anycast (RFC 4862 5.4).
     Install {
         /// The address, as the number its octets spell big-endian.
         address: u128,
         /// It is an anycast address.
         anycast: bool,
+        /// Seconds until it is deprecated, `None` for infinity (RFC 4862
+        /// 5.5.4).
+        preferred_lifetime: Option<u32>,
+        /// Seconds until it is invalid, `None` for infinity (RFC 4862 2).
+        valid_lifetime: Option<u32>,
     },
     /// Take an IPv6 address away from the host (RFC 4862 5.5.4).
     Withdraw(u128),
+}
+
+/// The protocol an [`Upward`] item is for.
+#[allow(
+    clippy::match_same_arms,
+    reason = "One arm per variant: an or-pattern binds in several variants at once."
+)]
+const fn upward_protocol<D, E>(u: &Upward<D, E>) -> u8 {
+    match u {
+        Upward::Transport { protocol, .. } => *protocol,
+        Upward::Error { protocol, .. } => *protocol,
+        Upward::None => 0,
+    }
 }
 
 #[allow(
     clippy::match_same_arms,
     reason = "One arm per variant: an or-pattern binds in several variants at once."
 )]
-impl<P, B, O> Routed for Up<P, B, O> {
+impl<D, E> Routed for Up<D, E> {
     fn protocol(&self) -> u8 {
         match self {
-            Self::Datagram(d) => d.protocol,
-            Self::Error { error, .. } => error.protocol,
-            Self::Icmp { control, .. } => {
-                if control.source.is_v6() {
-                    58
-                } else {
-                    1
-                }
-            }
+            Self::Upward(u) => upward_protocol(u),
+            Self::Done { protocol, .. } => *protocol,
             Self::Answer { protocol, .. } => *protocol,
-            Self::Sent { protocol, .. } => *protocol,
-            Self::Refused { protocol, .. } => *protocol,
             Self::PathMtu { protocol, .. } => *protocol,
             Self::ProbeDue { protocol, .. } => *protocol,
             Self::RefusedSetting { protocol, .. } => *protocol,

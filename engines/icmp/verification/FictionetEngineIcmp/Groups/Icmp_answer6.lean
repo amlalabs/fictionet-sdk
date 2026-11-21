@@ -4,8 +4,9 @@ public import Aeneas
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCore.Groups.net_header_Address
 public import FictionetCore.Groups.pool_Packet
-public import FictionetInterfaceDatagrams.Groups.Control
+public import FictionetInterfaceDatagrams.Groups.Delivery
 public import FictionetInterfaceDatagrams.Groups.Options4_NONE
+public import FictionetInterfaceDatagrams.Groups.Passed
 public import FictionetEngineIcmp.Groups.Icmp
 public import FictionetEngineIcmp.Groups.sign
 public import FictionetEngineIcmp.Groups.Icmp_reply
@@ -30,14 +31,15 @@ namespace fictionet_engine_icmp
     Source: 'engines/icmp/src/lib.rs' -/
 def Icmp.answer6
   {B : Type _} (fictionet_corepoolPacketInst : fictionet_core.pool.Packet B)
-  (self : Icmp B) (packet : B)
-  (control : fictionet_interface_datagrams.Control fictionet_codec.parse.Span)
+  (self : Icmp B)
+  (d : fictionet_interface_datagrams.Delivery B fictionet_codec.parse.Span
+  (fictionet_interface_datagrams.Passed fictionet_codec.parse.Span))
   (sender : Std.U128) (source : Std.U128) :
   Result (Icmp B)
   := do
   let o ←
-    fictionet_corepoolPacketInst.part packet control.bytes.start
-      control.bytes.end
+    fictionet_corepoolPacketInst.part d.packet d.received.datagram.bytes.start
+      d.received.datagram.bytes.end
   match o with
   | none => ok self
   | some message =>

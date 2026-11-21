@@ -25,7 +25,6 @@ namespace fictionet_interface_datagrams
     Source: 'interfaces/datagrams/src/lib.rs'
     Visibility: public -/
 structure Delivery (P : Type _) (B : Type _) (O : Type _) where
-  protocol : Std.U8
   packet : P
   received : Received fictionet_core.net.header.Address B (Option
     fictionet_core.net.header.Address) HostAddresses O

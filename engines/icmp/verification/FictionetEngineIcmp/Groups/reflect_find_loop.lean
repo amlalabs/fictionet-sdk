@@ -50,6 +50,6 @@ def reflect.find
   Result (Option (Std.Usize × Std.Usize))
   := do
   let «end» := Slice.len h
-  reflect.find_loop h kind «end» 20#usize
+  reflect.find_loop h kind «end» 0#usize
 
 end fictionet_engine_icmp

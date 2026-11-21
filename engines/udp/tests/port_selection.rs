@@ -4,7 +4,7 @@
 
 mod support;
 
-use fictionet_engine_udp::{Address, Binding, Command};
+use fictionet_engine_udp::Address;
 use support::*;
 
 const HERE4: Address = v4(10, 0, 0, 1);
@@ -27,7 +27,7 @@ fn a_freed_ephemeral_port_is_not_handed_out_again_every_time() {
     for _ in 0..32 {
         let b = bind(&mut udp, None, 0).expect("an ephemeral port");
         ports.push(b.port);
-        assert!(command(&mut udp, Command::Unbind(b)).is_none());
+        unbind(&mut udp, b);
     }
     assert!(
         ports.iter().any(|p| *p != ports[0]),
@@ -61,7 +61,7 @@ fn ephemeral_ports_are_in_range_and_distinct() {
     }
     for (i, a) in taken.iter().enumerate() {
         for b in &taken[i + 1..] {
-            assert!(!a.overlaps(b), "{a:?} and {b:?} overlap");
+            assert!(!overlap(a, b), "{a:?} and {b:?} overlap");
         }
     }
 }
@@ -77,7 +77,7 @@ fn a_wildcard_endpoint_takes_both_families() {
     for (from, to) in [(THERE4, HERE4), (THERE6, HERE6)] {
         arrive(
             &mut udp,
-            datagram(from, to, build(&from, &to, (9, 7), b"echo")),
+            &datagram(from, to, build(&from, &to, (9, 7), b"echo")),
         );
         let r = received(&mut udp, &b).expect("delivered");
         assert!(r.source.same(&from) && r.specific_destination.same(&to));
@@ -99,7 +99,7 @@ fn a_datagram_reaches_exactly_one_endpoint() {
     let exact = bind(&mut udp, Some(HERE4), 53);
     arrive(
         &mut udp,
-        datagram(THERE4, HERE4, build(&THERE4, &HERE4, (1000, 53), b"q")),
+        &datagram(THERE4, HERE4, build(&THERE4, &HERE4, (1000, 53), b"q")),
     );
     let mut takers = 0;
     let mut endpoints: Vec<Binding> = vec![wild];

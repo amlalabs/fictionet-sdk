@@ -5,6 +5,7 @@ public import FictionetCodec.Groups.parse_Span
 public import FictionetCore.Groups.pool_Packet
 public import FictionetInterfaceDatagrams.Groups.Control
 public import FictionetInterfaceDatagrams.Groups.Up
+public import FictionetInterfaceDatagrams.Groups.Upward
 public import FictionetEngineIp.Groups.config_Local4
 public import FictionetEngineIp.Groups.engine_Ids
 public import FictionetEngineIp.Groups.config_Set256_has
@@ -107,30 +108,44 @@ def receive.Ip.transport_error
     let own_icmp ← if ipv6
                      then ok 58#u8
                      else ok 1#u8
-    if protocol = own_icmp
+    let (self1, known) ←
+      if protocol = own_icmp
+      then ok (self, true)
+      else
+        do
+        let b ←
+          if ipv6
+          then config.Set256.has self.config.upper6 protocol
+          else config.Set256.has self.config.upper4 protocol
+        ok (self, b)
+    if known
     then
-      engine.Ip.hand_up fictionet_corepoolPacketsInst engineMemoryInst self
-        (fictionet_interface_datagrams.Up.Icmp packet control)
-    else
-      let known ←
-        if ipv6
-        then config.Set256.has self.config.upper6 protocol
-        else config.Set256.has self.config.upper4 protocol
-      if known
-      then
-        let i1 ← Slice.index_usize bytes 0#usize
-        let i2 ← Slice.index_usize bytes 1#usize
-        let i3 ← wire.be32 bytes 4#usize
-        let i4 ← quote_start + position
-        engine.Ip.hand_up fictionet_corepoolPacketsInst engineMemoryInst self
-          (fictionet_interface_datagrams.Up.Error packet
-          {
-            control,
-            protocol,
-            original_header := { start := quote_start, «end» := i4 },
-            quoted := { control.bytes with start := i4 },
-            message := { kind := i1, code := i2, rest := i3 }
-          })
-      else ok self
+      let i1 ← Slice.index_usize bytes 0#usize
+      let i2 ← Slice.index_usize bytes 1#usize
+      let i3 ← Slice.index_usize bytes 4#usize
+      let i4 ← Slice.index_usize bytes 5#usize
+      let i5 ← Slice.index_usize bytes 6#usize
+      let i6 ← Slice.index_usize bytes 7#usize
+      let i7 ← quote_start + position
+      engine.Ip.hand_up fictionet_corepoolPacketsInst engineMemoryInst self1
+        (fictionet_interface_datagrams.Up.Upward
+        (fictionet_interface_datagrams.Upward.Error protocol
+        {
+          packet,
+          error :=
+            {
+              control,
+              protocol,
+              original_header := { start := quote_start, «end» := i7 },
+              quoted := { control.bytes with start := i7 },
+              message :=
+                {
+                  kind := i1,
+                  code := i2,
+                  rest := (Array.make 4#usize [ i3, i4, i5, i6 ])
+                }
+            }
+        }))
+    else ok self1
 
 end fictionet_engine_ip

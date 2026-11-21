@@ -4,7 +4,9 @@ public import Aeneas
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCore.Groups.net_header_Address
 public import FictionetCore.Groups.pool_Packet
-public import FictionetInterfaceDatagrams.Groups.Control
+public import FictionetInterfaceDatagrams.Groups.Delivery
+public import FictionetInterfaceDatagrams.Groups.Passed
+public import FictionetEngineIcmp.Groups.Heard
 public import FictionetEngineIcmp.Groups.Icmp
 public import FictionetEngineIcmp.Groups.reflect_byte_at
 public import FictionetEngineIcmp.Groups.Icmp_echo6
@@ -30,38 +32,36 @@ namespace fictionet_engine_icmp
     Source: 'engines/icmp/src/lib.rs' -/
 def Icmp.message
   {B : Type _} (fictionet_corepoolPacketInst : fictionet_core.pool.Packet B)
-  (self : Icmp B) (packet : B)
-  (control : fictionet_interface_datagrams.Control fictionet_codec.parse.Span)
-  :
+  (self : Icmp B)
+  (d : fictionet_interface_datagrams.Delivery B fictionet_codec.parse.Span
+  (fictionet_interface_datagrams.Passed fictionet_codec.parse.Span)) :
   Result (Icmp B)
   := do
-  let all ←
-    fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst.as_ref packet
-  let kind ← reflect.byte_at all control.bytes.start
-  match control.source with
+  let s ←
+    fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst.as_ref
+      d.packet
+  let kind ← reflect.byte_at s d.received.datagram.bytes.start
+  match d.received.datagram.source with
   | fictionet_core.net.header.Address.V4 sender =>
-    match control.destination with
+    match d.received.datagram.destination with
     | fictionet_core.net.header.Address.V4 _ =>
       match kind with
-      | 8#uscalar =>
-        Icmp.echo4 fictionet_corepoolPacketInst self packet control sender 0#u8
+      | 8#uscalar => Icmp.echo4 fictionet_corepoolPacketInst self d sender 0#u8
       | 13#uscalar =>
-        Icmp.echo4 fictionet_corepoolPacketInst self packet control sender
-          14#u8
-      | _ => ok { self with up := (some { packet, control }) }
+        Icmp.echo4 fictionet_corepoolPacketInst self d sender 14#u8
+      | _ => ok { self with up := (some (Heard.Reply d)) }
     | fictionet_core.net.header.Address.V6 _ => ok self
   | fictionet_core.net.header.Address.V6 sender =>
-    match control.destination with
+    match d.received.datagram.destination with
     | fictionet_core.net.header.Address.V4 _ => ok self
     | fictionet_core.net.header.Address.V6 «to» =>
       match kind with
       | 128#uscalar =>
-        Icmp.echo6 fictionet_corepoolPacketInst self packet control sender
-          «to»
+        Icmp.echo6 fictionet_corepoolPacketInst self d sender «to»
       | 130#uscalar => ok self
       | 131#uscalar => ok self
       | 132#uscalar => ok self
       | 143#uscalar => ok self
-      | _ => ok { self with up := (some { packet, control }) }
+      | _ => ok { self with up := (some (Heard.Reply d)) }
 
 end fictionet_engine_icmp

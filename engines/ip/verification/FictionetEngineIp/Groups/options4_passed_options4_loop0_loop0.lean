@@ -7,17 +7,15 @@ public import FictionetInterfaceDatagrams.Groups.Options4
 public import FictionetInterfaceDatagrams.Groups.Options4_NONE
 public import FictionetInterfaceDatagrams.Groups.Passed
 public import FictionetInterfaceDatagrams.Groups.Up
+public import FictionetInterfaceDatagrams.Groups.Upward
 public import FictionetEngineIp.Groups.config_Local4
 public import FictionetEngineIp.Groups.engine_Ids
 public import FictionetEngineIp.Groups.config_ListU32_has_loop
-public import FictionetEngineIp.Groups.config_Set256_has
 public import FictionetEngineIp.Groups.engine_Ip_hand_up
 public import FictionetEngineIp.Groups.wire_byte_at
 public import FictionetEngineIp.Groups.options4_option_end
-public import FictionetEngineIp.Groups.paths_Ip_emtu_s6
 public import FictionetEngineIp.Groups.receive_Ip_spec_dest4
 public import FictionetEngineIp.Groups.receive_Whole4
-public import FictionetEngineIp.Groups.paths_legacy_mtu_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -128,9 +126,9 @@ def receive.Ip.deliver4
   let b ← config.ListU32.has self.config.broadcast4 destination
   let b1 ← config.ListU32.has self.config.broadcast4 source
   engine.Ip.hand_up fictionet_corepoolPacketsInst engineMemoryInst self
-    (fictionet_interface_datagrams.Up.Datagram
+    (fictionet_interface_datagrams.Up.Upward
+    (fictionet_interface_datagrams.Upward.Transport protocol
     {
-      protocol,
       packet,
       received :=
         {
@@ -155,51 +153,6 @@ def receive.Ip.deliver4
             }
         },
       invoking := { start := 0#usize, «end» := w.total }
-    })
-
-/-- [fictionet_engine_ip::receive::{fictionet_engine_ip::engine::Ip<P, M, Clause0_Packet, Clause1_Up, Clause1_Down, Clause1_Reassemblies, Clause1_Fragments, Clause1_Routes, Clause1_Paths, Clause1_Failed, Clause1_Ids, Clause1_Sent, Clause1_Buckets>}::dispatch4]:
-    Source: 'engines/ip/src/receive.rs' -/
-def receive.Ip.dispatch4
-  {P : Type _} {M : Type _} {Clause0_Packet : Type _} {Clause1_Up : Type _}
-  {Clause1_Down : Type _} {Clause1_Reassemblies : Type _} {Clause1_Fragments :
-  Type _} {Clause1_Routes : Type _} {Clause1_Paths : Type _} {Clause1_Failed :
-  Type _} {Clause1_Ids : Type _} {Clause1_Sent : Type _} {Clause1_Buckets :
-  Type _} (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets P
-  Clause0_Packet) (engineMemoryInst : engine.Memory M Clause0_Packet Clause1_Up
-  Clause1_Down Clause1_Reassemblies Clause1_Fragments Clause1_Routes
-  Clause1_Paths Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets)
-  (self : engine.Ip P M Clause0_Packet Clause1_Up Clause1_Down
-  Clause1_Reassemblies Clause1_Fragments Clause1_Routes Clause1_Paths
-  Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets)
-  (packet : Clause0_Packet) (w : receive.Whole4) :
-  Result (engine.Ip P M Clause0_Packet Clause1_Up Clause1_Down
-    Clause1_Reassemblies Clause1_Fragments Clause1_Routes Clause1_Paths
-    Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets)
-  := do
-  let p ←
-    fictionet_corepoolPacketsInst.PacketInst.coreconvertAsRefSelfSliceU8Inst.as_ref
-      packet
-  let protocol ← Slice.index_usize p 9#usize
-  if protocol = 1#u8
-  then
-    receive.Ip.icmp4 fictionet_corepoolPacketsInst engineMemoryInst self packet
-      w
-  else
-    let b ← config.Set256.has self.config.upper4 protocol
-    if ((protocol = 50#u8) || (protocol = 51#u8)) || b
-    then
-      receive.Ip.deliver4 fictionet_corepoolPacketsInst engineMemoryInst self
-        packet w protocol
-    else
-      if w.reportable
-      then
-        let invoking ←
-          core.slice.index.Slice.index
-            (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) p
-            { «end» := w.total }
-        errors.Ip.report fictionet_corepoolPacketsInst engineMemoryInst self
-          { ipv6 := false, kind := 3#u8, code := 2#u8, pointer := 0#u32 }
-          invoking
-      else ok self
+    }))
 
 end fictionet_engine_ip

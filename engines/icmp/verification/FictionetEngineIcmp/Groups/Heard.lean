@@ -2,7 +2,9 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetInterfaceDatagrams.Groups.Control
+public import FictionetInterfaceDatagrams.Groups.Delivery
+public import FictionetInterfaceDatagrams.Groups.Errored
+public import FictionetInterfaceDatagrams.Groups.Passed
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -23,8 +25,14 @@ namespace fictionet_engine_icmp
 /-- [fictionet_engine_icmp::Heard]
     Source: 'engines/icmp/src/lib.rs'
     Visibility: public -/
-structure Heard (B : Type _) where
-  packet : B
-  control : fictionet_interface_datagrams.Control fictionet_codec.parse.Span
+@[discriminant isize]
+inductive Heard (B : Type _) where
+| Reply :
+  fictionet_interface_datagrams.Delivery B fictionet_codec.parse.Span
+    (fictionet_interface_datagrams.Passed fictionet_codec.parse.Span) →
+  Heard B
+| Error :
+  fictionet_interface_datagrams.Errored B fictionet_codec.parse.Span →
+  Heard B
 
 end fictionet_engine_icmp

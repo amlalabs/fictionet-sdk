@@ -25,9 +25,12 @@ namespace fictionet_interface_datagrams
 def IcmpMessage.Insts.CoreCmpPartialEqIcmpMessage.eq
   (self : IcmpMessage) (other : IcmpMessage) : Result Bool := do
   if self.kind = other.kind
-  then if self.code = other.code
-       then ok (self.rest = other.rest)
-       else ok false
+  then
+    if self.code = other.code
+    then
+      core.array.equality.PartialEqArray.eq core.cmp.PartialEqU8 self.rest
+        other.rest
+    else ok false
   else ok false
 
 end fictionet_interface_datagrams

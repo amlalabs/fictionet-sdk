@@ -11,10 +11,9 @@ use fictionet_core::{Down, FromIter, Outgoing, SM, Source, Time, Up};
 use fictionet_engine_icmp::{Ask, Config as IcmpConfig, Heard, Icmp};
 use fictionet_engine_ip::{
     Config, Downward, Ids, Ip, List, Local4, Memory, Prefix6, Request, Row, Set256, Tables, Upward,
-    Wire,
 };
 use fictionet_interface_datagrams::LinkCast;
-use fictionet_interface_packets::{AddressReport, AddressRequest, FromLink, IpInput, ToLink};
+use fictionet_interface_packets::{AddressReport, AddressRequest, FromIp, IpInput, ToIp};
 
 const HOST4: u32 = u32::from_be_bytes([192, 0, 2, 1]);
 const PEER4: u32 = u32::from_be_bytes([192, 0, 2, 2]);
@@ -158,8 +157,8 @@ fn ip() -> Ip<Heap, Mem> {
     };
     let mut ip = Ip::new(config, 0, Heap, tables).expect("valid");
     while let Some(item) = ip.take_down() {
-        if let ToLink::Address(AddressRequest::Install { address, .. }) = item {
-            ip.from_link(FromLink::Address(AddressReport::Assigned(address)));
+        if let FromIp::Address(AddressRequest::Install { address, .. }) = item {
+            ip.from_link(ToIp::Address(AddressReport::Assigned(address)));
         }
     }
     ip
@@ -188,25 +187,23 @@ fn run(
             heard.push(h);
         }
         while let Some(item) = ip.take_down() {
-            if let ToLink::Frame(f) = item {
-                let mut bytes = f.bytes.head().to_vec();
-                bytes.extend_from_slice(f.bytes.body.as_ref());
-                frames.push(bytes);
+            if let FromIp::Send(f) = item {
+                frames.push(f.bytes.as_ref().to_vec());
             }
         }
     }
     (frames, heard)
 }
 
-const fn in4(bytes: Vec<u8>) -> FromLink<Buf, Wire<Buf>> {
-    FromLink::Input(IpInput::Ipv4 {
+const fn in4(bytes: Vec<u8>) -> ToIp<Buf> {
+    ToIp::Packet(IpInput::Ipv4 {
         bytes: buf(bytes),
         link: LinkCast::Unicast,
     })
 }
 
-const fn in6(bytes: Vec<u8>, multicast: bool) -> FromLink<Buf, Wire<Buf>> {
-    FromLink::Input(IpInput::Ipv6 {
+const fn in6(bytes: Vec<u8>, multicast: bool) -> ToIp<Buf> {
+    ToIp::Packet(IpInput::Ipv6 {
         bytes: buf(bytes),
         multicast,
     })
@@ -345,8 +342,11 @@ fn the_users_echo_goes_out_and_its_reply_is_heard() {
     ip.from_link(in4(reply));
     let (_, heard) = run(&mut ip, &mut part, 1);
     assert_eq!(heard.len(), 1);
-    let h = &heard[0];
-    let m = &h.packet.as_ref()[h.control.bytes.start..h.control.bytes.end];
+    let Heard::Reply(h) = &heard[0] else {
+        panic!("a reply")
+    };
+    let bytes = h.received.datagram.bytes;
+    let m = &h.packet.as_ref()[bytes.start..bytes.end];
     assert_eq!(Icmp::<Buf>::echo_numbers(m), (9, 1));
     let _ = Span { start: 0, end: 0 };
 }

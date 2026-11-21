@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
+public import FictionetInterfaceDatagrams.Groups.Delivery
 public import FictionetInterfaceDatagrams.Groups.Passed
 public import FictionetInterfaceDatagrams.Groups.Request
 public import FictionetEngineIcmp.Groups.Config
@@ -29,10 +30,12 @@ namespace fictionet_engine_icmp
 structure Icmp (B : Type _) where
   config : Config
   now : Std.U64
-  down : Option (fictionet_interface_datagrams.Request B
+  down : Option (fictionet_interface_datagrams.Request
+    (fictionet_interface_datagrams.Delivery B fictionet_codec.parse.Span
+    (fictionet_interface_datagrams.Passed fictionet_codec.parse.Span)) B)
+  up : Option (Heard B)
+  pending : Option (fictionet_interface_datagrams.Delivery B
     fictionet_codec.parse.Span (fictionet_interface_datagrams.Passed
     fictionet_codec.parse.Span))
-  up : Option (Heard B)
-  pending : Option (Heard B)
 
 end fictionet_engine_icmp

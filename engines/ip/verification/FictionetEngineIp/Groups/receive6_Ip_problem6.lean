@@ -7,7 +7,7 @@ public import FictionetEngineIp.Groups.engine_Ids
 public import FictionetEngineIp.Groups.paths_Ip_emtu_s6
 public import FictionetEngineIp.Groups.walk6_error_limit6
 public import FictionetEngineIp.Groups.receive6_Walking
-public import FictionetEngineIp.Groups.receive_icmp_error6
+public import FictionetEngineIp.Groups.receive_quoted_upper_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

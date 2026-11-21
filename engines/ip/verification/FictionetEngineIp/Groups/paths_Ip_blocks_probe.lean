@@ -5,6 +5,7 @@ public import FictionetCore.Groups.net_header_Address
 public import FictionetCore.Groups.pool_Packet
 public import FictionetInterfaceDatagrams.Groups.IpSend
 public import FictionetInterfaceDatagrams.Groups.Options4
+public import FictionetInterfaceDatagrams.Groups.SendRefusal
 public import FictionetEngineIp.Groups.engine_PathMtu
 public import FictionetEngineIp.Groups.config_Local4
 public import FictionetEngineIp.Groups.engine_Ids
@@ -236,14 +237,16 @@ def send.Ip.probe_sendable
   Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets)
   (r : fictionet_interface_datagrams.IpSend Clause0_Packet
   fictionet_interface_datagrams.Options4) (mtu : Std.U32) :
-  Result Bool
+  Result (core.result.Result Unit fictionet_interface_datagrams.SendRefusal)
   := do
   let ipv6 ← fictionet_core.endpoints.Address.is_v6 r.destination
   let first ← if ipv6
                 then ok self.config.mtu6
                 else ok self.config.mtu4
   if mtu > first
-  then ok false
+  then
+    ok (core.result.Result.Err
+      fictionet_interface_datagrams.SendRefusal.TooLarge)
   else
     let o ←
       paths.Ip.known_mtu fictionet_corepoolPacketsInst engineMemoryInst self
@@ -252,7 +255,9 @@ def send.Ip.probe_sendable
                      | none => ok first
                      | some e => ok e
     if estimate >= mtu
-    then ok false
+    then
+      ok (core.result.Result.Err
+        fictionet_interface_datagrams.SendRefusal.Arguments)
     else
       let b ←
         paths.Ip.probe_allowed fictionet_corepoolPacketsInst engineMemoryInst
@@ -276,22 +281,34 @@ def send.Ip.probe_sendable
               let i2 ← 4#u64 * i1
               let header ← 20#u64 + i2
               if size < header
-              then ok false
+              then
+                ok (core.result.Result.Err
+                  fictionet_interface_datagrams.SendRefusal.Arguments)
               else
                 let i3 ← size - header
                 if payload != i3
-                then ok false
+                then
+                  ok (core.result.Result.Err
+                    fictionet_interface_datagrams.SendRefusal.Arguments)
                 else
                   send.Ip.sendable4 fictionet_corepoolPacketsInst
                     engineMemoryInst self r s1 d size
-            else ok false
-          | fictionet_core.net.header.Address.V6 _ => ok false
+            else
+              ok (core.result.Result.Err
+                fictionet_interface_datagrams.SendRefusal.Arguments)
+          | fictionet_core.net.header.Address.V6 _ =>
+            ok (core.result.Result.Err
+              fictionet_interface_datagrams.SendRefusal.Arguments)
         | fictionet_core.net.header.Address.V6 s1 =>
           match r.destination with
-          | fictionet_core.net.header.Address.V4 _ => ok false
+          | fictionet_core.net.header.Address.V4 _ =>
+            ok (core.result.Result.Err
+              fictionet_interface_datagrams.SendRefusal.Arguments)
           | fictionet_core.net.header.Address.V6 d =>
             if size < 40#u64
-            then ok false
+            then
+              ok (core.result.Result.Err
+                fictionet_interface_datagrams.SendRefusal.Arguments)
             else
               let i1 ←
                 send6.send_payload_length6
@@ -299,10 +316,14 @@ def send.Ip.probe_sendable
                   r
               let i2 ← size - 40#u64
               if i1 != i2
-              then ok false
+              then
+                ok (core.result.Result.Err
+                  fictionet_interface_datagrams.SendRefusal.Arguments)
               else
                 send.Ip.sendable6 fictionet_corepoolPacketsInst
                   engineMemoryInst self r s1 d size
-      else ok false
+      else
+        ok (core.result.Result.Err
+          fictionet_interface_datagrams.SendRefusal.Arguments)
 
 end fictionet_engine_ip

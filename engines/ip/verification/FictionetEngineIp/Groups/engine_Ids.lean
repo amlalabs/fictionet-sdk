@@ -4,15 +4,16 @@ public import Aeneas
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCore.Groups.net_header_Address
 public import FictionetCore.Groups.pool_Packet
+public import FictionetInterfaceDatagrams.Groups.Delivery
+public import FictionetInterfaceDatagrams.Groups.Errored
 public import FictionetInterfaceDatagrams.Groups.Passed
 public import FictionetInterfaceDatagrams.Groups.Up
-public import FictionetInterfacePackets.Groups.ToLink
+public import FictionetInterfacePackets.Groups.FromIp
 public import FictionetEngineIp.Groups.engine_Sent
 public import FictionetEngineIp.Groups.engine_Key
 public import FictionetEngineIp.Groups.engine_Held
 public import FictionetEngineIp.Groups.engine_Route
 public import FictionetEngineIp.Groups.engine_PathMtu
-public import FictionetEngineIp.Groups.engine_Wire
 public import FictionetEngineIp.Groups.table_Row
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -48,20 +49,24 @@ structure engine.Memory (Self : Type _) (Self_Packet : Type _) (Self_Up :
   Type _) (Self_Routes : Type _) (Self_Paths : Type _) (Self_Failed : Type _)
   (Self_Ids : Type _) (Self_Sent : Type _) (Self_Buckets : Type _) where
   fictionet_corepoolPacketInst : fictionet_core.pool.Packet Self_Packet
-  coreconvertAsRefSelf_UpSliceOptionUpSelf_PacketSpanPassedSpanInst :
-    core.convert.AsRef Self_Up (Slice (Option (fictionet_interface_datagrams.Up
+  coreconvertAsRefSelf_UpSliceOptionUpDeliverySelf_PacketSpanPassedSpanErroredSelf_PacketSpanInst
+    : core.convert.AsRef Self_Up (Slice (Option
+    (fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Delivery
     Self_Packet fictionet_codec.parse.Span
-    (fictionet_interface_datagrams.Passed fictionet_codec.parse.Span))))
-  coreconvertAsMutSelf_UpSliceOptionUpSelf_PacketSpanPassedSpanInst :
-    core.convert.AsMut Self_Up (Slice (Option (fictionet_interface_datagrams.Up
+    (fictionet_interface_datagrams.Passed fictionet_codec.parse.Span))
+    (fictionet_interface_datagrams.Errored Self_Packet
+    fictionet_codec.parse.Span))))
+  coreconvertAsMutSelf_UpSliceOptionUpDeliverySelf_PacketSpanPassedSpanErroredSelf_PacketSpanInst
+    : core.convert.AsMut Self_Up (Slice (Option
+    (fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Delivery
     Self_Packet fictionet_codec.parse.Span
-    (fictionet_interface_datagrams.Passed fictionet_codec.parse.Span))))
-  coreconvertAsRefSelf_DownSliceOptionToLinkWireInst : core.convert.AsRef
-    Self_Down (Slice (Option (fictionet_interface_packets.ToLink (engine.Wire
-    Self_Packet))))
-  coreconvertAsMutSelf_DownSliceOptionToLinkWireInst : core.convert.AsMut
-    Self_Down (Slice (Option (fictionet_interface_packets.ToLink (engine.Wire
-    Self_Packet))))
+    (fictionet_interface_datagrams.Passed fictionet_codec.parse.Span))
+    (fictionet_interface_datagrams.Errored Self_Packet
+    fictionet_codec.parse.Span))))
+  coreconvertAsRefSelf_DownSliceOptionFromIpInst : core.convert.AsRef Self_Down
+    (Slice (Option (fictionet_interface_packets.FromIp Self_Packet)))
+  coreconvertAsMutSelf_DownSliceOptionFromIpInst : core.convert.AsMut Self_Down
+    (Slice (Option (fictionet_interface_packets.FromIp Self_Packet)))
   coreconvertAsRefSelf_ReassembliesSliceRowReassemblyInst : core.convert.AsRef
     Self_Reassemblies (Slice (table.Row engine.Reassembly))
   coreconvertAsMutSelf_ReassembliesSliceRowReassemblyInst : core.convert.AsMut

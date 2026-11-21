@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.pool_Packet
 public import FictionetInterfaceDatagrams.Groups.IpSend
 public import FictionetInterfaceDatagrams.Groups.Options4
+public import FictionetInterfaceDatagrams.Groups.SendRefusal
 public import FictionetEngineIp.Groups.config_ADDRESSES
 public import FictionetEngineIp.Groups.engine_multicast6
 public import FictionetEngineIp.Groups.config_LOOPBACK6
@@ -139,7 +140,7 @@ def send.Ip.sendable6
   (r : fictionet_interface_datagrams.IpSend Clause0_Packet
   fictionet_interface_datagrams.Options4) (source : Std.U128)
   (destination : Std.U128) (emtu : Std.U64) :
-  Result Bool
+  Result (core.result.Result Unit fictionet_interface_datagrams.SendRefusal)
   := do
   let s ←
     fictionet_corepoolPacketsInst.PacketInst.coreconvertAsRefSelfSliceU8Inst.as_ref
@@ -150,22 +151,32 @@ def send.Ip.sendable6
   then
     let b1 ← engine.multicast6 source
     if (b1 || (source = config.LOOPBACK6)) || (destination = config.LOOPBACK6)
-    then ok false
+    then
+      ok (core.result.Result.Err
+        fictionet_interface_datagrams.SendRefusal.Arguments)
     else
       if (r.protocol = 58#u8) && (first < 128#u8)
-      then ok false
+      then
+        ok (core.result.Result.Err
+          fictionet_interface_datagrams.SendRefusal.Arguments)
       else
         if destination = 0#u128
-        then ok false
+        then
+          ok (core.result.Result.Err
+            fictionet_interface_datagrams.SendRefusal.Arguments)
         else
           let b2 ← engine.multicast6 destination
           let i ← destination >>> 112#i32
           let i1 ← lift (i &&& 15#u128)
           if b2 && (i1 = 0#u128)
-          then ok false
+          then
+            ok (core.result.Result.Err
+              fictionet_interface_datagrams.SendRefusal.Arguments)
           else
             if r.options.len != 0#u8
-            then ok false
+            then
+              ok (core.result.Result.Err
+                fictionet_interface_datagrams.SendRefusal.Arguments)
             else
               let length ←
                 send6.send_payload_length6
@@ -173,16 +184,27 @@ def send.Ip.sendable6
                   r
               let i2 ← 1#u64 <<< 32#i32
               if length >= i2
-              then ok false
+              then
+                ok (core.result.Result.Err
+                  fictionet_interface_datagrams.SendRefusal.TooLarge)
               else
                 let b3 ←
                   send6.supplied_jumbo_ok
                     fictionet_corepoolPacketsInst.PacketInst.coreconvertAsRefSelfSliceU8Inst
                     r
                 if b3
-                then let i3 ← 40#u64 + length
-                     ok (i3 <= emtu)
-                else ok false
-  else ok false
+                then
+                  let i3 ← 40#u64 + length
+                  if i3 <= emtu
+                  then ok (core.result.Result.Ok ())
+                  else
+                    ok (core.result.Result.Err
+                      fictionet_interface_datagrams.SendRefusal.TooLarge)
+                else
+                  ok (core.result.Result.Err
+                    fictionet_interface_datagrams.SendRefusal.Arguments)
+  else
+    ok (core.result.Result.Err
+      fictionet_interface_datagrams.SendRefusal.Arguments)
 
 end fictionet_engine_ip

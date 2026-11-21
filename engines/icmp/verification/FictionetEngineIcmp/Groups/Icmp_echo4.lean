@@ -4,7 +4,9 @@ public import Aeneas
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCore.Groups.net_header_Address
 public import FictionetCore.Groups.pool_Packet
-public import FictionetInterfaceDatagrams.Groups.Control
+public import FictionetInterfaceDatagrams.Groups.Delivery
+public import FictionetInterfaceDatagrams.Groups.Options4_bytes
+public import FictionetInterfaceDatagrams.Groups.Passed
 public import FictionetEngineIcmp.Groups.Config_impl_broadcast4_loop
 public import FictionetEngineIcmp.Groups.Icmp
 public import FictionetEngineIcmp.Groups.single_host4
@@ -34,8 +36,9 @@ namespace fictionet_engine_icmp
     Source: 'engines/icmp/src/lib.rs' -/
 def Icmp.echo4
   {B : Type _} (fictionet_corepoolPacketInst : fictionet_core.pool.Packet B)
-  (self : Icmp B) (packet : B)
-  (control : fictionet_interface_datagrams.Control fictionet_codec.parse.Span)
+  (self : Icmp B)
+  (d : fictionet_interface_datagrams.Delivery B fictionet_codec.parse.Span
+  (fictionet_interface_datagrams.Passed fictionet_codec.parse.Span))
   (sender : Std.U32) (kind : Std.U8) :
   Result (Icmp B)
   := do
@@ -44,36 +47,27 @@ def Icmp.echo4
   if (¬ b) || b1
   then ok self
   else
-    match control.spec_dest with
+    match d.received.datagram.specific_destination with
     | none => ok self
     | some a =>
       match a with
       | fictionet_core.net.header.Address.V4 me =>
-        let all ←
-          fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst.as_ref
-            packet
-        let i := Slice.len all
-        if (control.header.start > control.header.end) || (control.header.end >
-          i)
-        then ok self
-        else
-          let s ←
-            core.slice.index.Slice.index
-              (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) all
-              { start := control.header.start, «end» := control.header.end }
+        match d.received.datagram.options with
+        | fictionet_interface_datagrams.Passed.Ipv4 o =>
+          let s ← fictionet_interface_datagrams.Options4.bytes o
           let (options, destination) ←
             reflect.echo_options4 s sender me self.now
-          let o ←
-            fictionet_corepoolPacketInst.part packet control.bytes.start
-              control.bytes.end
-          match o with
+          let o1 ←
+            fictionet_corepoolPacketInst.part d.packet
+              d.received.datagram.bytes.start d.received.datagram.bytes.end
+          match o1 with
           | none => ok self
           | some message =>
             let (m, as_mut_back) ←
               fictionet_corepoolPacketInst.coreconvertAsMutSelfSliceU8Inst.as_mut
                 message
-            let i1 := Slice.len m
-            if i1 < 8#usize
+            let i := Slice.len m
+            if i < 8#usize
             then ok self
             else
               let m1 ← Slice.update m 0#usize kind
@@ -81,8 +75,8 @@ def Icmp.echo4
               if kind = 14#u8
               then
                 let m2 := index_mut_back 0#u8
-                let i2 := Slice.len m2
-                if i2 < 20#usize
+                let i1 := Slice.len m2
+                if i1 < 20#usize
                 then ok self
                 else
                   let now ← reflect.stamp self.now
@@ -100,6 +94,7 @@ def Icmp.echo4
                 Icmp.reply fictionet_corepoolPacketInst self a
                   (fictionet_core.net.header.Address.V4 destination) 1#u8
                   options message1
+        | fictionet_interface_datagrams.Passed.Ipv6 _ => ok self
       | fictionet_core.net.header.Address.V6 _ => ok self
 
 end fictionet_engine_icmp

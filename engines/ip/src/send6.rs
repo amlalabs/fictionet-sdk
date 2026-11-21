@@ -8,11 +8,11 @@
 
 use fictionet_core::net::Address;
 use fictionet_core::pool::Packets;
-use fictionet_interface_datagrams::Refusal;
-use fictionet_interface_packets::{Frame, ToLink};
+use fictionet_interface_datagrams::SendRefusal;
+use fictionet_interface_packets::{Frame, FromIp};
 
-use crate::engine::{Ip, Memory, Send, Wire};
-use crate::send::{Ext6, Head, Hop, copied, frame_tos};
+use crate::engine::{Ip, Memory, Send};
+use crate::send::{Ext6, Head, Hop, datagram, frame_tos};
 use crate::wire::{byte_at, put16, put32, put128};
 
 /// The octets a fragment's headers take: the IPv6 header and the Fragment
@@ -225,22 +225,37 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
         r: Send<P::Packet>,
         source: u128,
         destination: u128,
-    ) -> Result<(), Refusal> {
+    ) -> Result<(), SendRefusal> {
+        // RFC 4862 5.4.5: the link disabled IPv6 on the interface.
+        if self.ipv6_disabled {
+            return Err(SendRefusal::Arguments);
+        }
         let Some(hop) = self.next_hop(&r.source, &r.destination, r.tos) else {
-            return Err(Refusal::NotSendable);
+            return Err(SendRefusal::NoRoute);
         };
-        if self.sendable6(&r, source, destination, self.emtu_s6(source, destination)) {
-            let mut head = self.head_of(&r, 0);
-            if jumbo_inserted(&r) {
-                head.ext6 = Ext6::Jumbo;
+        match self.sendable6(&r, source, destination, self.emtu_s6(source, destination)) {
+            Ok(()) => {
+                let mut head = self.head_of(&r, 0);
+                if jumbo_inserted(&r) {
+                    head.ext6 = Ext6::Jumbo;
+                }
+                self.transmit(&head, r.payload, hop)
             }
-            return self.transmit(&head, r.payload, hop);
+            // RFC 8200 4.5 and RFC 3542 11.2: an IPv6 SEND with Don't
+            // Fragment is never fragmented (`Ipv6DontFragmentHonored`).
+            Err(SendRefusal::TooLarge) => {
+                if r.dont_fragment {
+                    return Err(SendRefusal::TooLarge);
+                }
+                if self.fragmentable6(&r, source, destination) {
+                    let head = self.head_of(&r, 0);
+                    self.fragments6(&head, r.payload, hop)
+                } else {
+                    Err(SendRefusal::TooLarge)
+                }
+            }
+            Err(refusal) => Err(refusal),
         }
-        if self.fragmentable6(&r, source, destination) {
-            let head = self.head_of(&r, 0);
-            return self.fragments6(&head, r.payload, hop);
-        }
-        Err(Refusal::NotSendable)
     }
 
     /// Whether the host may send `r` in fragments (RFC 8200 4.5, 5): it is
@@ -250,7 +265,8 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
     /// option or Fragment header, it is too large for EMTU_S, and its plan
     /// of fragments fits the link queue.
     fn fragmentable6(&self, r: &Send<P::Packet>, source: u128, destination: u128) -> bool {
-        if !self.sendable6(r, source, destination, 65575) {
+        // `Result::is_err` is an axiom in Aeneas's library: a match is not.
+        if let Err(_) = self.sendable6(r, source, destination, 65575) {
             return false;
         }
         let payload = r.payload.as_ref();
@@ -294,20 +310,22 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
         head: &Head,
         body: P::Packet,
         hop: Hop,
-    ) -> Result<(), Refusal> {
+    ) -> Result<(), SendRefusal> {
         let (source, destination) = match (head.source, head.destination) {
             (Address::V6(s), Address::V6(d)) => (s, d),
-            _ => return Err(Refusal::NotSendable),
+            _ => return Err(SendRefusal::Arguments),
         };
         let emtu = self.emtu_s6(source, destination);
         let Some(plan) = plan_for6(head.protocol, body.as_ref(), emtu) else {
-            return Err(Refusal::NotSendable);
+            return Err(SendRefusal::TooLarge);
         };
+        // Only a request taken without the room `room_for_request` asks finds
+        // none here; it is refused as breaking IP's rules.
         if plan.count > self.down.free() as u64 {
-            return Err(Refusal::Busy);
+            return Err(SendRefusal::Arguments);
         }
         let Some(id) = self.draw_id(&head.source, &head.destination, 44) else {
-            return Err(Refusal::Busy);
+            return Err(SendRefusal::Arguments);
         };
         self.add_route(hop.added);
         let first = Head {
@@ -315,37 +333,28 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
             ..*head
         };
         let mut k = 0;
-        let mut made = true;
-        while made & (k < plan.count) {
-            match self.fragment_frame6(&first, source, destination, body.as_ref(), plan, k) {
-                Some(frame) => {
-                    self.keep_sent(&frame.0, frame.1, frame.2.as_ref());
-                    let tos = frame_tos(&frame.0);
-                    self.hand_down(ToLink::Frame(Frame {
-                        next_hop: hop.next,
-                        bytes: Wire {
-                            head: frame.0,
-                            head_len: frame.1 as u8,
-                            body: frame.2,
-                        },
-                        tos,
-                    }));
-                    k += 1;
-                }
-                None => made = false,
-            }
+        while k < plan.count {
+            self.fragment6_out(
+                &first,
+                source,
+                destination,
+                body.as_ref(),
+                plan,
+                k,
+                hop.next,
+            );
+            k += 1;
         }
-        if made { Ok(()) } else { Err(Refusal::Busy) }
+        Ok(())
     }
 
-    /// Fragment `k` of `plan`: the IPv6 header with this fragment's Payload
-    /// Length, the Per-Fragment headers with the last one's Next Header 44,
-    /// the Fragment header with the offset, the M flag and the Next Header
-    /// those headers named, then its range of the octets after the
-    /// Per-Fragment headers, in a packet of its own. With no Per-Fragment
-    /// headers the IPv6 and Fragment headers are the frame's head; with
-    /// some, the whole fragment is in the packet and the head is empty.
-    fn fragment_frame6(
+    /// Fragment `k` of `plan` to the link, in a packet of its own: the IPv6
+    /// header with this fragment's Payload Length, the Per-Fragment headers
+    /// with the last one's Next Header 44, the Fragment header with the
+    /// offset, the M flag and the Next Header those headers named, then its
+    /// range of the octets after the Per-Fragment headers.
+    #[allow(clippy::too_many_arguments)]
+    fn fragment6_out(
         &mut self,
         first: &Head,
         source: u128,
@@ -353,7 +362,8 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
         body: &[u8],
         plan: Plan6,
         k: u64,
-    ) -> Option<([u8; 72], usize, P::Packet)> {
+        next: Address,
+    ) {
         let start = plan.start(k);
         let end = plan.end(k);
         let more = k + 1 < plan.count;
@@ -361,52 +371,82 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
         let offset = (start as u16 & 0xfff8) | flags;
         let prefix = plan.prefix as usize;
         let data = (end - start) as usize;
-        if prefix == 0 {
-            let mut head = [0u8; 72];
-            let head_len = write_head6(&mut head, first, source, destination, data);
+        let from = prefix + start as usize;
+        let mut head = [0u8; 72];
+        let length = if prefix == 0 {
+            let length = write_head6(&mut head, first, source, destination, data);
             put16(&mut head, 42, offset);
-            let from = start as usize;
-            let Some(packet) = copied(&mut self.packets, &body[from..from + data]) else {
-                return None;
+            length
+        } else {
+            let plain = Head {
+                dont_fragment: false,
+                id: 0,
+                ext6: Ext6::None,
+                ..*first
             };
-            return Some((head, head_len, packet));
-        }
-        let field = plan.field as usize;
-        let total = 48 + prefix + data;
-        let plain = Head {
-            dont_fragment: false,
-            id: 0,
-            ext6: Ext6::None,
-            ..*first
+            let _ = write_head6(&mut head, &plain, source, destination, prefix + 8 + data);
+            0
         };
-        let mut ip = [0u8; 72];
-        let _ = write_head6(&mut ip, &plain, source, destination, prefix + 8 + data);
         let id = match first.ext6 {
             Ext6::Fragment(id) => id,
             _ => 0,
         };
-        let Some(mut packet) = self.packets.take(total) else {
-            return None;
+        let packet = if prefix == 0 {
+            datagram(&mut self.packets, &head[..length], &body[from..from + data])
+        } else {
+            prefixed6(&mut self.packets, &head, body, plan, offset, id, from, data)
         };
-        let out: &mut [u8] = packet.as_mut();
-        if out.len() < total {
-            return None;
-        }
-        out[..40].copy_from_slice(&ip[..40]);
-        out[40..40 + prefix].copy_from_slice(&body[..prefix]);
-        out[40 + field] = 44;
-        out[40 + prefix] = body[field];
-        out[41 + prefix] = 0;
-        out[42 + prefix] = (offset >> 8) as u8;
-        out[43 + prefix] = offset as u8;
-        out[44 + prefix] = (id >> 24) as u8;
-        out[45 + prefix] = (id >> 16) as u8;
-        out[46 + prefix] = (id >> 8) as u8;
-        out[47 + prefix] = id as u8;
-        let from = prefix + start as usize;
-        out[48 + prefix..total].copy_from_slice(&body[from..from + data]);
-        Some(([0u8; 72], 0, packet))
+        let Some(packet) = packet else {
+            return;
+        };
+        self.keep_sent(&head, 0, packet.as_ref());
+        let tos = frame_tos(&head);
+        self.hand_down(FromIp::Send(Frame {
+            next_hop: next,
+            bytes: packet,
+            tos,
+        }));
     }
+}
+
+/// A fragment of a request with Per-Fragment headers, whole in a packet of
+/// the pool: the IPv6 header `ip`, the Per-Fragment headers of `body` with
+/// the last one's Next Header 44, the Fragment header, and `data` octets of
+/// `body` from `from`.
+#[allow(clippy::too_many_arguments)]
+fn prefixed6<P: Packets>(
+    packets: &mut P,
+    ip: &[u8; 72],
+    body: &[u8],
+    plan: Plan6,
+    offset: u16,
+    id: u32,
+    from: usize,
+    data: usize,
+) -> Option<P::Packet> {
+    let prefix = plan.prefix as usize;
+    let field = plan.field as usize;
+    let total = 48 + prefix + data;
+    let Some(mut packet) = packets.take(total) else {
+        return None;
+    };
+    let out: &mut [u8] = packet.as_mut();
+    if out.len() < total {
+        return None;
+    }
+    out[..40].copy_from_slice(&ip[..40]);
+    out[40..40 + prefix].copy_from_slice(&body[..prefix]);
+    out[40 + field] = 44;
+    out[40 + prefix] = body[field];
+    out[41 + prefix] = 0;
+    out[42 + prefix] = (offset >> 8) as u8;
+    out[43 + prefix] = offset as u8;
+    out[44 + prefix] = (id >> 24) as u8;
+    out[45 + prefix] = (id >> 16) as u8;
+    out[46 + prefix] = (id >> 8) as u8;
+    out[47 + prefix] = id as u8;
+    out[48 + prefix..total].copy_from_slice(&body[from..from + data]);
+    Some(packet)
 }
 
 /// The fragments of a packet (`IpSpec.fragmentPlan6`): the `prefix` octets
