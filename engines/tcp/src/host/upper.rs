@@ -17,8 +17,8 @@
 //! Clones of types with an `Option` field are written as copies: a derived
 //! clone would call `Option`'s, which Aeneas leaves as an axiom.
 
+use fictionet_core::Address;
 use fictionet_core::endpoints::Advice;
-use fictionet_core::net::Address;
 use fictionet_interface_streams as streams;
 
 use super::rows::{Listening, Socket, SocketPair};

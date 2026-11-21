@@ -2,9 +2,9 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Time
+public import FictionetCore.Groups.addresses_Address
 public import FictionetCore.Groups.endpoints_Advice
 public import FictionetCore.Groups.endpoints_Ip
-public import FictionetCore.Groups.net_header_Address
 public import FictionetCore.Groups.queue_Ring
 public import FictionetInterfaceStreams.Groups.Call
 public import FictionetInterfaceStreams.Groups.Event
@@ -119,8 +119,8 @@ def host.Tcp.path_mtu_loop
   (o4 : Option fictionet_core.endpoints.Advice) (o5 : Option Clause1_Handle)
   (o6 : Option Std.U64) (i2 : Std.U64) (a3 : Array Std.U64 7#usize)
   (a4 : Array Std.U64 10#usize) (now : fictionet_core.Time)
-  («local» : fictionet_core.net.header.Address)
-  (remote : fictionet_core.net.header.Address) (dscp : Option Std.U8)
+  («local» : fictionet_core.addresses.Address)
+  (remote : fictionet_core.addresses.Address) (dscp : Option Std.U8)
   (mtu : Std.U32) (heard : Bool) :
   Result (P × host.HostConfig × Config × Clause1_Rows × (host.index.Index
     Clause1_Handle Clause1_Buckets) × (fictionet_core.queue.Ring (memory.Parts
@@ -282,8 +282,8 @@ def host.Tcp.path_mtu
   Clause1_Spare Clause1_Clause0_Packet Clause1_Clause0_Packets
   Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent
   Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred)
-  (now : fictionet_core.Time) («local» : fictionet_core.net.header.Address)
-  (remote : fictionet_core.net.header.Address) (dscp : Option Std.U8)
+  (now : fictionet_core.Time) («local» : fictionet_core.addresses.Address)
+  (remote : fictionet_core.addresses.Address) (dscp : Option Std.U8)
   (mtu : Std.U32) :
   Result (host.Tcp P M Clause1_Handle Clause1_Rows Clause1_Buckets
     Clause1_Spare Clause1_Clause0_Packet Clause1_Clause0_Packets

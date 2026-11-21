@@ -2,9 +2,6 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.piece_Piece
-public import FictionetCore.Groups.piece_Piece_Insts_Fictionet_coreSourceU8_skip
-public import FictionetCore.Groups.piece_Piece_new
-public import FictionetCore.Groups.piece_Piece_truncate
 public import FictionetInterfaceDatagrams.Groups.Arrival
 public import FictionetProtoTcp.Groups.segment_DecodeError
 public import FictionetProtoTcp.Groups.segment_Network

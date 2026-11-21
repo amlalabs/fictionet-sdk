@@ -24,7 +24,7 @@ variable {B : Type} (bytes : B → List U8)
 /-- `frame_of` for an IPv6 head with the ICMP header `hdr`: the frame for
 `next` holds the packet `Emits6` asks for of a request whose payload is the
 ICMP header and the body. -/
-theorem frame_of6_icmp_spec (inst : core.convert.AsRef B (Slice U8)) (next : fictionet_core.net.header.Address)
+theorem frame_of6_icmp_spec (inst : core.convert.AsRef B (Slice U8)) (next : fictionet_core.addresses.Address)
     (h : send.Head) (body : types.Held B) (hb : HeldIn bytes body) (hdr : Array U8 8#usize)
     (now : U64) (src dst : U128) (hs : h.source = .V6 src) (hd : h.destination = .V6 dst)
     (m : IpSpec.Machine) (req : IpSpec.Send)

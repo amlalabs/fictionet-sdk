@@ -56,7 +56,7 @@ variable (ref : core.convert.AsRef B (Slice U8))
     (head : fields.Head H)
     (knowledge : fictionet_proto_http1.http1.send.Knowledge K) (clock : Clock C)
 
-def receiveEnd : byte_stream.service.ReceiveEnd → _root_.ByteStream.Service.ReceiveEnd
+def receiveEnd : fictionet_interface_byte_stream.ReceiveEnd → _root_.ByteStream.Service.ReceiveEnd
   | .Normal => .normal
   | .Truncated => .truncated
 
@@ -97,7 +97,7 @@ theorem room_accepts_data (view : B → Slice U8) (law : OctetsProofs.BufferView
 has no room. The source need not be inspected to discover backpressure. -/
 theorem blocked_loop_keeps_source {I : Type}
     (source : fictionet_core.Source I
-      (fictionet_core.stack.Up (byte_stream.service.Event B)))
+      (fictionet_core.stack.Up (fictionet_interface_byte_stream.Event B)))
     (s : Http1 B H K C HEAD LINES PENDING USER WIRE) (input : I) (did : Bool)
     (blocked : rules.Http1.room_below ref asMut clone head knowledge clock s = ok false) :
     Http1.Insts.Fictionet_coreSMUpEvent.step_loop ref asMut clone head knowledge clock source s input did =
@@ -117,23 +117,23 @@ theorem occupied_data_spec (view : B → Slice U8) (law : OctetsProofs.BufferVie
     core.option.Option.is_some]
 
 theorem take_end_open (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
-    (ending : byte_stream.service.ReceiveEnd) (h : s.below = .Open) :
+    (ending : fictionet_interface_byte_stream.ReceiveEnd) (h : s.below = .Open) :
     rules.Http1.take_below ref asMut clone head knowledge clock s (.Ended ending) =
       ok { s with below := .Ended ending } := by
   simp [rules.Http1.take_below, h]
 
 theorem take_read_failure (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
-    (cause : byte_stream.service.Failure) :
+    (cause : fictionet_interface_byte_stream.Failure) :
     rules.Http1.take_below ref asMut clone head knowledge clock s (.ReadFailed cause) =
       ok { s with below := .Failed } := rfl
 
 theorem take_write_failure (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
-    (cause : byte_stream.service.Failure) :
+    (cause : fictionet_interface_byte_stream.Failure) :
     rules.Http1.take_below ref asMut clone head knowledge clock s (.WriteFailed cause) =
       ok { s with below := .Failed } := rfl
 
 theorem take_failure (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
-    (cause : byte_stream.service.Failure) :
+    (cause : fictionet_interface_byte_stream.Failure) :
     rules.Http1.take_below ref asMut clone head knowledge clock s (.Failed cause) =
       ok { s with below := .Failed } := rfl
 
@@ -156,7 +156,7 @@ def ReceiveFits (view : B → Slice U8) (s : Http1 B H K C HEAD LINES PENDING US
 call can enlarge the slot past its negotiated visible or backing limits. -/
 theorem take_below_bounded (view : B → Slice U8) (law : OctetsProofs.BufferView ref view)
     (s : Http1 B H K C HEAD LINES PENDING USER WIRE) (fits : ReceiveFits view s)
-    (event : byte_stream.service.Event B) :
+    (event : fictionet_interface_byte_stream.Event B) :
     ∃ t, rules.Http1.take_below ref asMut clone head knowledge clock s event = ok t ∧ ReceiveFits view t := by
   cases event with
   | Data span =>

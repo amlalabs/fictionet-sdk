@@ -81,15 +81,15 @@ def spanOf (W : World B H K C) (o : fictionet_core.byte_stream.octets.Octets B) 
 
 /-! ## The stream below -/
 
-def endOf : fictionet_core.byte_stream.service.ReceiveEnd → HttpSpec.ByteStream.ReceiveEnd
+def endOf : fictionet_interface_byte_stream.ReceiveEnd → HttpSpec.ByteStream.ReceiveEnd
   | .Normal => .normal
   | .Truncated => .truncated
 
-def failureOf (f : fictionet_core.byte_stream.service.Failure) : ByteStream.Service.Failure :=
+def failureOf (f : fictionet_interface_byte_stream.Failure) : ByteStream.Service.Failure :=
   ⟨UInt64.ofNat f.code.val⟩
 
 /-- A stream event the engine takes. -/
-def eventOf (W : World B H K C) : fictionet_core.byte_stream.service.Event B → StreamEvent
+def eventOf (W : World B H K C) : fictionet_interface_byte_stream.Event B → StreamEvent
   | .Data o => .data (spanOf W o)
   | .Ended why => .ended (endOf why)
   | .ReadFailed f => .readFailed (failureOf f)
@@ -100,7 +100,7 @@ def eventOf (W : World B H K C) : fictionet_core.byte_stream.service.Event B →
 
 /-- A stream command the engine gives. -/
 def streamCommandOf (W : World B H K C) :
-    fictionet_core.byte_stream.service.Command B → StreamCommand
+    fictionet_interface_byte_stream.Command B → StreamCommand
   | .Write o => .write (spanOf W o)
   | .FinishWrite => .finishWrite
   | .Close => .close
@@ -193,8 +193,8 @@ abbrev Engine (B H K C : Type) (HEAD LINES PENDING USER WIRE : Usize) :=
 /-- The translated engine as core's two-way machine. -/
 def layer (W : World B H K C) (HEAD LINES PENDING USER WIRE : Usize) :
     Machines.Layer (Engine B H K C HEAD LINES PENDING USER WIRE)
-      (fictionet_core.byte_stream.service.Event B) (Event B) (Command B H)
-      (fictionet_core.byte_stream.service.Command B) where
+      (fictionet_interface_byte_stream.Event B) (Event B) (Command B H)
+      (fictionet_interface_byte_stream.Command B) where
   below := Http1.Insts.Fictionet_coreSMUpEvent HEAD LINES PENDING USER WIRE W.asRef W.asMut
     W.clone W.head W.knowledge W.clock
   above := Http1.Insts.Fictionet_coreSMDownCommand HEAD LINES PENDING USER WIRE W.asRef W.asMut
@@ -217,13 +217,13 @@ def layer (W : World B H K C) (HEAD LINES PENDING USER WIRE : Usize) :
 /-- The machine's states over the engine's items: the spec's, with the trace
 of the items as the engine held them. -/
 abbrev Over (B H ε : Type) :=
-  Conn ε × Machines.Trace (fictionet_core.byte_stream.service.Event B) (Event B) (Command B H)
-    (fictionet_core.byte_stream.service.Command B)
+  Conn ε × Machines.Trace (fictionet_interface_byte_stream.Event B) (Event B) (Command B H)
+    (fictionet_interface_byte_stream.Command B)
 
 /-- The HTTP/1.1 machine set up with `P`, over the engine's items. -/
 noncomputable def machine {ε : Type} (W : World B H K C) (P : Setup ε) :
-    Machines.Spec (Over B H ε) (fictionet_core.byte_stream.service.Event B) (Event B)
-      (Command B H) (fictionet_core.byte_stream.service.Command B) :=
+    Machines.Spec (Over B H ε) (fictionet_interface_byte_stream.Event B) (Event B)
+      (Command B H) (fictionet_interface_byte_stream.Command B) :=
   (spec P).over (eventOf W) (upOf W) (cmdOf W) (streamCommandOf W)
 
 theorem machine_laws {ε : Type} (W : World B H K C) (P : Setup ε) : (machine W P).Laws :=

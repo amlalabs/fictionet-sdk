@@ -2,9 +2,9 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Time
+public import FictionetCore.Groups.addresses_Address
 public import FictionetCore.Groups.endpoints_Advice
 public import FictionetCore.Groups.endpoints_Ip
-public import FictionetCore.Groups.net_header_Address
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.host_upper_Answer
 public import FictionetEngineTcp.Groups.host_rows_Line
@@ -32,12 +32,12 @@ namespace fictionet_engine_tcp
 @[discriminant isize]
 inductive host.upper.Query where
 | SourceAddress :
-  fictionet_core.net.header.Address →
+  fictionet_core.addresses.Address →
   Std.U8 →
   host.upper.Query
 | MaxSizes :
-  fictionet_core.net.header.Address →
-  fictionet_core.net.header.Address →
+  fictionet_core.addresses.Address →
+  fictionet_core.addresses.Address →
   Std.U8 →
   host.upper.Query
 | Advise : fictionet_core.endpoints.Advice → host.upper.Query

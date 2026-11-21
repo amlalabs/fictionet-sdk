@@ -3,8 +3,7 @@
 //! Each type mirrors one of TcpEngineSpec's (named in its comment).
 
 use fictionet_core::byte_stream::octets::Octets;
-use fictionet_core::net::Address;
-use fictionet_core::{Piece, Source};
+use fictionet_core::{Address, Piece, Source};
 
 /// RFC 9293 section 3.3.2: the connection states (`TcpSpec.State`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

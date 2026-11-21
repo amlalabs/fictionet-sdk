@@ -197,12 +197,12 @@ theorem foldNat_eq (x : UInt8) : foldNat x.toNat = (Dns.foldCase x).toNat := by
     omega
   · simp only [h, ite_false]
 
-/-- The core's ASCII case fold (`fictionet_core::domain_names::fold_case`),
-which the name comparison calls, is `foldNat`: core's own theorem
+/-- The shared ASCII case fold (`fictionet_proto_domain_names::fold_case`),
+which the name comparison calls, is `foldNat`: that crate's own theorem
 (`DomainNameProofs.fold_case_spec`, the fold is `DomainNames.foldCase`)
 and the numeric form of that fold. -/
 theorem fold_spec (b : U8) :
-    ∃ v : U8, fictionet_core.domain_names.fold_case b = ok v ∧ v.val = foldNat b.val := by
+    ∃ v : U8, fictionet_proto_domain_names.fold_case b = ok v ∧ v.val = foldNat b.val := by
   refine ⟨_, DomainNameProofs.fold_case_spec b, ?_⟩
   unfold DomainNames.foldCase foldNat
   by_cases h : 65 ≤ b.val ∧ b.val ≤ 90
@@ -255,7 +255,7 @@ theorem label_is_loop_spec (here mine : Usize) (a : Array U8 255#usize) (bytes :
     -- The engine's octet.
     obtain ⟨ou, hou, houv⟩ : ∃ ou : U8, (if i3 < 255#usize then do
         let i4 ← Array.index_usize a i3
-        fictionet_core.domain_names.fold_case i4 else ok 0#u8) = ok ou ∧ ou.val = ourOctet a.val (mine.val + k.val) := by
+        fictionet_proto_domain_names.fold_case i4 else ok 0#u8) = ok ou ∧ ou.val = ourOctet a.val (mine.val + k.val) := by
       by_cases h3 : i3 < 255#usize
       · have h3' : i3.val < 255 := by scalar_tac
         obtain ⟨i4, hi4, hi4v⟩ := TableProofs.ok_of_spec

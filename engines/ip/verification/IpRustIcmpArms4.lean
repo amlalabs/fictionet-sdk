@@ -48,7 +48,7 @@ variable {B : Type} (bytes : B → List U8)
 /-- The control built by IPv4 dispatch reads as the spec control of the stamped header. -/
 theorem control_view4 (m : IpSpec.Machine)
     {src dst : U32} {proto : U8} {header payload invoking h' : types.Held B}
-    (inp : Input4 bytes src dst proto header payload invoking) (spec : Option fictionet_core.net.header.Address)
+    (inp : Input4 bytes src dst proto header payload invoking) (spec : Option fictionet_core.addresses.Address)
     (fragmented : Bool) (ttl : U8)
     (tv : ttl.val = FictionetSpec.Ip.byteAt (held bytes h') 8)
     (hv : held bytes h' = IpSpec.stampHeader4 m.now (optAddr spec) (held bytes header)) :

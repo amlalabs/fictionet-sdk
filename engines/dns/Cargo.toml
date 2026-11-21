@@ -12,6 +12,7 @@ unsafe_code = "forbid"
 
 [dependencies]
 fictionet-core = { path = "../../core" }
+fictionet-proto-domain-names = { path = "../../protocols/domain-names" }
 
 [dev-dependencies]
 divan = "0.1"

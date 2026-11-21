@@ -41,9 +41,10 @@ pub mod upper;
 
 pub use fictionet_core::endpoints::{Advice, Ip};
 use fictionet_core::endpoints::{PortRange, Suitable, isn_hash, port_hash, select_port};
-use fictionet_core::net::Address;
 use fictionet_core::pool::Pool;
-use fictionet_core::{ChaCha20, Down, Holds, Ring, Room, SM, Source, Stream, Time, Up, Wake};
+use fictionet_core::{
+    Address, ChaCha20, Down, Holds, Ring, Room, SM, Source, Stream, Time, Up, Wake,
+};
 
 use fictionet_interface_streams as streams;
 
