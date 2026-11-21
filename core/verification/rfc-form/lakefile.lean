@@ -8,6 +8,7 @@ require linkSpec from "../../../rfc/link"
 require protoUdpSpec from "../../../rfc/udp"
 require protoIpSpec from "../../../rfc/ip"
 require protoTcpSpec from "../../../rfc/tcp"
+require routerRfcSpec from "../../../rfc/router"
 
 package rfcForm where
   packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
@@ -17,4 +18,5 @@ package rfcForm where
 @[default_target] lean_lib RfcFormUdp
 @[default_target] lean_lib RfcFormIp
 @[default_target] lean_lib RfcFormTcp
+@[default_target] lean_lib RfcFormRouter
 
