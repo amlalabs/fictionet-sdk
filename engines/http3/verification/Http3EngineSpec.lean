@@ -6,9 +6,9 @@ import Http3Fields
 import Http3Message
 import Http3MessageStream
 import QpackProtoSpec
-import Http3EngineSpec.QpackStreams
-import Http3EngineSpec.ProtocolState
-import Http3EngineSpec.QpackState
+import QpackDecodeSpec.Streams
+import Http3ProtocolState
+import QpackDecodeSpec.State
 import Http3EngineSpec.StreamService
 import Http3EngineSpec.Opening
 import Http3EngineSpec.Receiving
@@ -511,7 +511,7 @@ def applicationFields (fs : List FieldLine) : List FieldLine :=
 
 /-! RFC 9204 section 3.2: the dynamic table (`Entry`, `Table`, `fitEntries`,
 `Table.resize`, `Table.insert`, `Table.dynamicField`) is in
-`Http3EngineSpec.QpackTable`. -/
+`QpackDecodeSpec.Table` (`rfc/qpack`). -/
 
 /-! RFC 9204 sections 3.2.4, 4.3, 4.4 and 4.5: instructions, references and
 representations, from the QPACK specification. -/

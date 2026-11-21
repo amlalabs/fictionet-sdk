@@ -28,7 +28,7 @@ treats it as a connection error of type QPACK_DECODER_STREAM_ERROR. -/
 def zeroRttSettingError : QpackError := ⟨.decoderStreamError, .connection⟩
 
 
-/-! The dynamic table and its operations are in `Http3EngineSpec.QpackTable`:
+/-! The dynamic table and its operations are in `QpackDecodeSpec.Table`:
 `DynTable` is the positional view of the engine table `Http3Engine.Table`. -/
 
 
@@ -501,6 +501,14 @@ def DecoderState.afterSend (st : DecoderState) : DecoderInstr → DecoderState
     | none => st
   | .streamCancel sid => { st with abandoned := st.abandoned.erase sid }
   | .insertCountIncrement k => { st with knownReceived := st.knownReceived + k }
+
+/-- RFC 9204 section 2.1.2 requires a connection decompression error
+whenever the decoder encounters more actually blocked streams than its
+advertised limit. This counts distinct stream IDs with a future RIC;
+HTTP's independent wait for a PUSH_PROMISE does not count as QPACK blocking. -/
+def BlockedLimitError (state : DecoderState) (error : QpackError) : Prop :=
+  state.blockedStreams < (blockedStreamIds state.blocked state.table.insertCount).length ∧
+    error = dfConnection
 
 /-! ## Encoder state and what an encoder may send (Sections 2.1, 3.2, 4.3, 4.5) -/
 

@@ -6,9 +6,9 @@ public import DhcpProtoSpec
 
 The server's binding database and the client's state machine, stated as
 the RFC MUSTs over the wire types of `DhcpProtoSpec`. They relate messages
-to each other over time, so they live with the engine; the protocol
-package keeps one message's format, content and addressing. The MUST
-table in `DhcpProtoSpec` names the definitions of both modules. -/
+to each other over time; `DhcpProtoSpec` keeps one message's format,
+content and addressing. Both are the protocol spec, and the MUST table in
+`DhcpProtoSpec` names the definitions of both modules. -/
 
 namespace Dhcp
 

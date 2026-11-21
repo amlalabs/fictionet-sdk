@@ -1,4 +1,4 @@
-import DhcpEngineSpec.Behavior
+import DhcpBehavior
 import DhcpEngineSpec.ServerRunSemantics
 
 namespace DhcpEngineSpec.SemanticSatisfiable
