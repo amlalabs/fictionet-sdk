@@ -299,7 +299,9 @@ def slice (b : Bytes) (i n : Nat) : Bytes := (b.drop i).take n
 
 -- IEEE 802.3 and IEEE 802.1Q are not held as text here (they are not
 -- free): their rules below are stated from the clauses they cite, without
--- a verbatim copy. The RFC rules on Ethernet frames (RFC 894, RFC 1042 by
+-- a verbatim copy. IEEE 802.3's address recognition (clauses 4.2.4.1.1
+-- and 4.2.9) is quoted verbatim where it is stated, at
+-- `Link.Eth.Recognition` in `LinkHostRules`. The RFC rules on Ethernet frames (RFC 894, RFC 1042 by
 -- way of RFC 1122 section 2.3.3, RFC 2464, RFC 7042) are copied verbatim
 -- where they are stated.
 

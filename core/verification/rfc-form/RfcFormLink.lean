@@ -9,16 +9,19 @@ frames, up is what the link hands IP (`StackBoundary.IpInput`), above is IP's
 send of an IPv4 datagram to a next hop (`StackBoundary.Frame`), and down is the octets of a frame
 sent.
 
-* A frame that carries no ARP packet goes to IP as `Eth.HandsUp` says.
+* A frame that carries no ARP packet goes to IP as `Eth.HandsUp` says: a
+  frame the station's MAC does not recognize (IEEE 802.3 clause 4.2.4.1.1,
+  `Eth.Recognition`) goes nowhere.
 * A frame that carries an ARP packet is processed as `Arp.Receives` says,
   and a reply goes out as `Arp.EthReplyEncodes` says; one whose packet does
   not decode is discarded.
 * IP's send of an IPv4 datagram is a frame or an ARP request, as
   `Eth.SendsIpv4` says over the current table.
 
-`Link.receive` is the receive rule alone, `Eth.HandsUp` per frame
-(`Rfc.ofRule`). `Link.handsUp` is an engine spec for it: it takes every
-frame, queues what `Eth.HandsUp` sends IP, and hands it up. It refines
+`Link.receive` is the receive rule alone, `Eth.HandsUp` per frame for a
+station's recognition (`Rfc.ofRule`). `Link.handsUp` is an engine spec for
+it: it takes every frame, queues what `Eth.HandsUp` sends IP, and hands it
+up. It refines
 `Link.receive` (`handsUp_refines`). The engine spec that does nothing does
 not (`nothing_not_receive`), though it meets the allowed half
 (`nothing_receive_allowed`). -/
@@ -51,8 +54,8 @@ def Eth.Ipv4Sent.wire : Ipv4Sent → Bytes
   | .request w => w
 
 /-- One event, over the translation table, by the rules of `rfc/link`. -/
-def Step (st : Arp.Station) (tbl : Arp.Table) : Ev → Arp.Table → Prop
-  | .ip f out, tbl' => Arp.ofFrame f = none ∧ HandsUp f out ∧ tbl' = tbl
+def Step (st : Arp.Station) (rec : Recognition) (tbl : Arp.Table) : Ev → Arp.Table → Prop
+  | .ip f out, tbl' => Arp.ofFrame f = none ∧ HandsUp rec f out ∧ tbl' = tbl
   | .arp f p chk reply, tbl' => Arp.ofFrame f = some (.ok p) ∧
       Arp.receive st chk tbl p = (tbl', reply.map (·.1)) ∧
       ∀ rp r w, reply = some (rp, r, w) → Arp.EthReplyEncodes st chk tbl tbl' p rp r w
@@ -60,10 +63,10 @@ def Step (st : Arp.Station) (tbl : Arp.Table) : Ev → Arp.Table → Prop
   | .send f out, tbl' => SendsIpv4 st tbl f out ∧ tbl' = tbl
 
 /-- The station rules of `rfc/link` as core reads an RFC spec, for station
-`st` starting with the table `tbl₀`. -/
-def form (st : Arp.Station) (tbl₀ : Arp.Table) :
+`st`, whose MAC recognizes as `rec` says, starting with the table `tbl₀`. -/
+def form (st : Arp.Station) (rec : Recognition) (tbl₀ : Arp.Table) :
     Rfc Ev Frame (StackBoundary.IpInput Bytes) StackBoundary.Frame Bytes :=
-  Rfc.ofSteps (fun tbl => tbl = tbl₀) (Step st) (fun _ => True)
+  Rfc.ofSteps (fun tbl => tbl = tbl₀) (Step st rec) (fun _ => True)
     (fun | .ip f _ | .arp f _ _ _ | .arpBad f _ => [f] | .send .. => [])
     (fun | .send f _ => [f] | _ => [])
     (fun | .ip _ out => out.toList | _ => [])
@@ -75,15 +78,16 @@ def form (st : Arp.Station) (tbl₀ : Arp.Table) :
 /-- A frame and what goes to IP. -/
 abbrev Received := Frame × Option (StackBoundary.IpInput Bytes)
 
-/-- `Eth.HandsUp`, per frame. -/
-def receive : Rfc Received Frame (StackBoundary.IpInput Bytes) Empty Empty :=
-  Rfc.ofRule (fun e => HandsUp e.1 e.2) (fun e => [e.1]) (fun _ => []) (fun e => e.2.toList)
+/-- `Eth.HandsUp`, per frame, at a station whose MAC recognizes as `rec`
+says. -/
+def receive (rec : Recognition) : Rfc Received Frame (StackBoundary.IpInput Bytes) Empty Empty :=
+  Rfc.ofRule (fun e => HandsUp rec e.1 e.2) (fun e => [e.1]) (fun _ => []) (fun e => e.2.toList)
     (fun _ => []) (fun _ => none)
 
-/-- What the engine sends IP for a frame: an RFC 894 frame of type 0800 as
-IPv4 and one of type 86DD as IPv6, and an RFC 1042 packet holding an IPv4
-datagram as IPv4. -/
-def handUp (f : Frame) : Option (StackBoundary.IpInput Bytes) :=
+/-- What the engine sends IP for a frame its MAC recognizes: an RFC 894
+frame of type 0800 as IPv4 and one of type 86DD as IPv6, and an RFC 1042
+packet holding an IPv4 datagram as IPv4. -/
+def handUpClient (f : Frame) : Option (StackBoundary.IpInput Bytes) :=
   match f.payload with
   | .typed etherType data =>
     if etherType = etherTypeIPv4 then some (.ipv4 data (cast f.dst))
@@ -95,8 +99,13 @@ def handUp (f : Frame) : Option (StackBoundary.IpInput Bytes) :=
       if etherType = etherTypeIPv4 then some (.ipv4 data (cast f.dst)) else none
     | none => none
 
-theorem handUp_allowed (f : Frame) : HandsUp f (handUp f) := by
-  unfold HandsUp handUp
+/-- What the engine sends IP for a frame: nothing for one its MAC does
+not recognize. -/
+def handUp (rec : Recognition) (f : Frame) : Option (StackBoundary.IpInput Bytes) :=
+  if rec.Recognizes f.dst then handUpClient f else none
+
+theorem handUpClient_allowed (f : Frame) : HandsUpClient f (handUpClient f) := by
+  unfold HandsUpClient handUpClient
   cases f.payload with
   | typed etherType data =>
     dsimp only
@@ -109,6 +118,13 @@ theorem handUp_allowed (f : Frame) : HandsUp f (handUp f) := by
       obtain ⟨etherType, data⟩ := c
       dsimp only
       split <;> simp
+
+theorem handUp_allowed (rec : Recognition) (f : Frame) : HandsUp rec f (handUp rec f) := by
+  unfold HandsUp handUp
+  by_cases h : rec.Recognizes f.dst
+  · simp only [h, ↓reduceIte]
+    exact handUpClient_allowed f
+  · simp only [h, ↓reduceIte]
 
 /-- The engine's state: what it queued for IP, the frames it took and what
 it gave, and the RFC events it did. -/
@@ -155,12 +171,13 @@ def emptyOutlet (A : Type) : Outlet A Empty where
 /-- The receive path as an engine spec. A step takes any frames, logs each
 with `handUp`'s answer and queues that answer for IP. Nothing comes from
 above and nothing goes down. -/
-def handsUp : Spec HandsUpState Frame (StackBoundary.IpInput Bytes) Empty Empty where
+def handsUp (rec : Recognition) :
+    Spec HandsUpState Frame (StackBoundary.IpInput Bytes) Empty Empty where
   init a := a = ⟨[], [], [], []⟩
-  Inv a := (∀ e ∈ a.log, e.2 = handUp e.1) ∧ a.took = a.log.map (·.1) ∧
+  Inv a := (∀ e ∈ a.log, e.2 = handUp rec e.1) ∧ a.took = a.log.map (·.1) ∧
     a.gave ++ a.queue = a.log.flatMap (·.2.toList)
-  takeBelow a _ xs did a' := a' = ⟨a.queue ++ xs.filterMap handUp, a.took ++ xs, a.gave,
-    a.log ++ xs.map (fun f => (f, handUp f))⟩ ∧ did = decide (xs ≠ [])
+  takeBelow a _ xs did a' := a' = ⟨a.queue ++ xs.filterMap (handUp rec), a.took ++ xs, a.gave,
+    a.log ++ xs.map (fun f => (f, handUp rec f))⟩ ∧ did = decide (xs ≠ [])
   takeAbove a _ ws did a' := ws = [] ∧ did = false ∧ a' = a
   roomBelow _ _ := True
   roomAbove _ _ := True
@@ -174,17 +191,17 @@ def handsUp : Spec HandsUpState Frame (StackBoundary.IpInput Bytes) Empty Empty 
   GuaranteesUp _ := True
   GuaranteesDown _ := True
 
-theorem flatMap_handUp (xs : List Frame) :
-    (xs.map (fun f => (f, handUp f))).flatMap (fun e : Received => e.2.toList) =
-      xs.filterMap handUp := by
+theorem flatMap_handUp (rec : Recognition) (xs : List Frame) :
+    (xs.map (fun f => (f, handUp rec f))).flatMap (fun e : Received => e.2.toList) =
+      xs.filterMap (handUp rec) := by
   induction xs with
   | nil => rfl
   | cons x xs ih =>
     simp only [List.map_cons, List.flatMap_cons, List.filterMap_cons]
     rw [ih]
-    cases handUp x <;> rfl
+    cases handUp rec x <;> rfl
 
-theorem handsUp_laws : handsUp.Laws where
+theorem handsUp_laws (rec : Recognition) : (handsUp rec).Laws where
   init_trace h := by subst h; rfl
   takeBelow h := by obtain ⟨rfl, -⟩ := h; rfl
   takeAbove h := by obtain ⟨rfl, -, rfl⟩ := h; rfl
@@ -205,11 +222,11 @@ theorem handsUp_laws : handsUp.Laws where
       · exact k e he
       · obtain ⟨f, -, rfl⟩ := List.mem_map.1 he
         rfl
-    · show a.took ++ xs = (a.log ++ xs.map (fun f => (f, handUp f))).map (·.1)
+    · show a.took ++ xs = (a.log ++ xs.map (fun f => (f, handUp rec f))).map (·.1)
       simp [t, Function.comp_def]
-    · show a.gave ++ (a.queue ++ xs.filterMap handUp) =
-        (a.log ++ xs.map (fun f => (f, handUp f))).flatMap (·.2.toList)
-      rw [← List.append_assoc, g, List.flatMap_append, flatMap_handUp]
+    · show a.gave ++ (a.queue ++ xs.filterMap (handUp rec)) =
+        (a.log ++ xs.map (fun f => (f, handUp rec f))).flatMap (·.2.toList)
+      rw [← List.append_assoc, g, List.flatMap_append, flatMap_handUp rec]
   inv_takeAbove := by
     rintro a now ws did a' inv ⟨-, -, rfl⟩
     exact inv
@@ -228,8 +245,9 @@ theorem handsUp_laws : handsUp.Laws where
   guarantees _ := ⟨trivial, trivial⟩
 
 /-- The worked instance: the receive engine spec refines `Eth.HandsUp`. -/
-theorem handsUp_refines :
-    handsUp.RefinesRfc receive (Reading.id Frame (StackBoundary.IpInput Bytes) Empty Empty)
+theorem handsUp_refines (rec : Recognition) :
+    (handsUp rec).RefinesRfc (receive rec)
+      (Reading.id Frame (StackBoundary.IpInput Bytes) Empty Empty)
       (·.log) where
   allowedBy :=
     { init := by
@@ -239,11 +257,11 @@ theorem handsUp_refines :
       allowed := by
         rintro a ⟨k, -, -⟩ e he
         rw [k e he]
-        exact handUp_allowed e.1
+        exact handUp_allowed rec e.1
       below := by
         rintro a now xs did a' - ⟨rfl, -⟩
-        refine ⟨xs.map (fun f => (f, handUp f)), rfl, ?_, ?_, ?_⟩
-        · show (xs.map (fun f => (f, handUp f))).flatMap (fun e => [e.1]) = xs.map (fun x => x)
+        refine ⟨xs.map (fun f => (f, handUp rec f)), rfl, ?_, ?_, ?_⟩
+        · show (xs.map (fun f => (f, handUp rec f))).flatMap (fun e => [e.1]) = xs.map (fun x => x)
           rw [List.map_id']
           induction xs with
           | nil => rfl
@@ -266,9 +284,9 @@ theorem handsUp_refines :
         rintro a ⟨k, -, g⟩
         refine Rfc.Gave.id_iff.mpr (Rfc.Shows.inOrder ?_ ⟨a.queue, g⟩ List.nil_prefix)
         intro e he
-        show HandsUp e.1 e.2
+        show HandsUp rec e.1 e.2
         rw [k e he]
-        exact handUp_allowed e.1 }
+        exact handUp_allowed rec e.1 }
   requiredBy :=
     { onTimeBelow := fun _ _ _ => Rfc.Recoverable.of_finished trivial _
       onTimeAbove := fun _ _ _ => Rfc.Recoverable.of_finished trivial _
@@ -283,7 +301,7 @@ theorem handsUp_refines :
           induction l with
           | nil => rfl
           | cons _ _ ih => simp
-        show False ↔ ([] : List Empty).length < (receive.madeDown a.log).length
+        show False ↔ ([] : List Empty).length < ((receive rec).madeDown a.log).length
         simp only [Rfc.madeDown, receive, Rfc.ofRule, nil, List.length_nil, Nat.lt_irrefl]
       roomBelow := fun _ no => absurd trivial no
       roomAbove := fun _ no => absurd trivial no
@@ -305,17 +323,17 @@ abbrev receiveRead := Reading.id Frame (StackBoundary.IpInput Bytes) Empty Empty
 
 /-- The engine spec that does nothing meets the allowed half of the receive
 rule. -/
-theorem nothing_receive_allowed (rb ra : Prop) (w : Option U64) (sp : Prop) :
-    (Spec.nothing Frame (StackBoundary.IpInput Bytes) Empty Empty rb ra w sp).AllowedBy receive
-      receiveRead (fun _ => []) :=
-  Spec.nothing_allowed _ _ _ _ rb ra w sp receive receiveRead (fun _ he => (by cases he))
+theorem nothing_receive_allowed (rec : Recognition) (rb ra : Prop) (w : Option U64) (sp : Prop) :
+    (Spec.nothing Frame (StackBoundary.IpInput Bytes) Empty Empty rb ra w sp).AllowedBy
+      (receive rec) receiveRead (fun _ => []) :=
+  Spec.nothing_allowed _ _ _ _ rb ra w sp (receive rec) receiveRead (fun _ he => (by cases he))
 
 /-- The engine spec that does nothing does not refine the receive rule. -/
-theorem nothing_not_receive (rb ra : Prop) (w : Option U64) (sp : Prop)
+theorem nothing_not_receive (rec : Recognition) (rb ra : Prop) (w : Option U64) (sp : Prop)
     (log : Unit → List Received) :
-    ¬ (Spec.nothing Frame (StackBoundary.IpInput Bytes) Empty Empty rb ra w sp).RefinesRfc receive
-      receiveRead log :=
-  Spec.nothing_fails _ _ _ _ rb ra w sp receive receiveRead log
+    ¬ (Spec.nothing Frame (StackBoundary.IpInput Bytes) Empty Empty rb ra w sp).RefinesRfc
+      (receive rec) receiveRead log :=
+  Spec.nothing_fails _ _ _ _ rb ra w sp (receive rec) receiveRead log
 
 #print axioms handsUp_refines
 #print axioms nothing_not_receive

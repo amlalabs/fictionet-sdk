@@ -6,9 +6,9 @@ public import FictionetCodec.Groups.emit_PutBytes
 public import FictionetCodec.Groups.parse_Seq
 public import FictionetProtoLink.Groups.arp_Request
 public import FictionetEngineLink.Groups.table_Timer
-public import FictionetEngineLink.Groups.machine_Ipv6
+public import FictionetEngineLink.Groups.wire_Message
 public import FictionetEngineLink.Groups.machine_Link_send
-public import FictionetEngineLink.Groups.machine_Link_down_size
+public import FictionetEngineLink.Groups.machine_Link_packet
 public import FictionetEngineLink.Groups.wire_ARP
 public import FictionetEngineLink.Groups.wire_IPV4
 public import FictionetEngineLink.Groups.wire_ArpPacket
