@@ -3,12 +3,9 @@ module
 public import Aeneas
 public import FictionetCore.Groups.Time
 public import FictionetCore.Groups.endpoints_Ip
-public import FictionetCore.Groups.pool_Pool
 public import FictionetInterfaceStreams.Groups.Command
 public import FictionetInterfaceStreams.Groups.Event
-public import FictionetEngineTcp.Groups.host_index_Bucket
-public import FictionetEngineTcp.Groups.host_rows_Links
-public import FictionetEngineTcp.Groups.host_upper_Status
+public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.host_upper_KeepAlive
 public import FictionetEngineTcp.Groups.host_rows_Line
 public import FictionetEngineTcp.Groups.host_upper_OpenOptions
@@ -31,37 +28,39 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, F, Clause3_Settings>}::command]:
+/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, M, Clause1_Handle, Clause1_Rows, Clause1_Buckets, Clause1_Spare, Clause1_Clause0_Packet, Clause1_Clause0_Packets, Clause1_Clause0_Buffer, Clause1_Clause0_Bitmap, Clause1_Clause0_Sent, Clause1_Clause0_Ip, Clause1_Clause0_User, Clause1_Clause0_Deferred>}::command]:
     Source: 'engines/tcp/src/host/mod.rs' -/
 def host.Tcp.command
-  {P : Type _} {R : Type _} {X : Type _} {H : Type _} {C : Type _} {B : Type _}
-  {F : Type _} {Clause3_Settings : Type _} (fictionet_coreendpointsIpInst :
-  fictionet_core.endpoints.Ip P) (fictionet_corepoolPoolRRowHInst :
-  fictionet_core.pool.Pool R (host.rows.Row C H) H) (coremarkerCopyInst :
-  core.marker.Copy H) (ConnectionInst : host.Connection C B F Clause3_Settings)
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (coreconvertAsRefXSliceBucketInst :
-  core.convert.AsRef X (Slice (host.index.Bucket H)))
-  (coreconvertAsMutXSliceBucketInst : core.convert.AsMut X (Slice
-  (host.index.Bucket H))) (self : host.Tcp P R X H C B F Clause3_Settings)
+  {P : Type _} {M : Type _} {Clause1_Handle : Type _} {Clause1_Rows : Type _}
+  {Clause1_Buckets : Type _} {Clause1_Spare : Type _} {Clause1_Clause0_Packet :
+  Type _} {Clause1_Clause0_Packets : Type _} {Clause1_Clause0_Buffer : Type _}
+  {Clause1_Clause0_Bitmap : Type _} {Clause1_Clause0_Sent : Type _}
+  {Clause1_Clause0_Ip : Type _} {Clause1_Clause0_User : Type _}
+  {Clause1_Clause0_Deferred : Type _} (fictionet_coreendpointsIpInst :
+  fictionet_core.endpoints.Ip P) (MemoryInst : host.Memory M Clause1_Handle
+  Clause1_Rows Clause1_Buckets Clause1_Spare Clause1_Clause0_Packet
+  Clause1_Clause0_Packets Clause1_Clause0_Buffer Clause1_Clause0_Bitmap
+  Clause1_Clause0_Sent Clause1_Clause0_Ip Clause1_Clause0_User
+  Clause1_Clause0_Deferred)
+  (self : host.Tcp P M Clause1_Handle Clause1_Rows Clause1_Buckets
+  Clause1_Spare Clause1_Clause0_Packet Clause1_Clause0_Packets
+  Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent
+  Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred)
   (now : fictionet_core.Time)
-  (command : fictionet_interface_streams.Command H host.upper.Endpoint F B
+  (command : fictionet_interface_streams.Command Clause1_Handle
+  host.upper.Endpoint Clause1_Clause0_Buffer Clause1_Clause0_Packet
   host.upper.SendParams) :
-  Result (host.Tcp P R X H C B F Clause3_Settings)
+  Result (host.Tcp P M Clause1_Handle Clause1_Rows Clause1_Buckets
+    Clause1_Spare Clause1_Clause0_Packet Clause1_Clause0_Packets
+    Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent
+    Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred)
   := do
   match command with
   | fictionet_interface_streams.Command.Open endpoint receive send =>
     let (r, self1) ←
-      host.Tcp.open fictionet_coreendpointsIpInst
-        fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
-        coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-        corecloneCloneInst coreconvertAsRefXSliceBucketInst
-        coreconvertAsMutXSliceBucketInst self now endpoint receive send
+      host.Tcp.open fictionet_coreendpointsIpInst MemoryInst self now endpoint
+        receive send
     match r with
     | core.result.Result.Ok slot =>
       ok
@@ -81,11 +80,8 @@ def host.Tcp.command
         }
   | fictionet_interface_streams.Command.Listen endpoint receive send =>
     let (r, self1) ←
-      host.Tcp.listen fictionet_coreendpointsIpInst
-        fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
-        coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-        corecloneCloneInst coreconvertAsRefXSliceBucketInst
-        coreconvertAsMutXSliceBucketInst self now endpoint receive send
+      host.Tcp.listen fictionet_coreendpointsIpInst MemoryInst self now
+        endpoint receive send
     match r with
     | core.result.Result.Ok slot =>
       ok
@@ -104,16 +100,8 @@ def host.Tcp.command
               (some (fictionet_interface_streams.Event.Refused receive1 send1))
         }
   | fictionet_interface_streams.Command.Stream slot call =>
-    host.Tcp.call fictionet_coreendpointsIpInst fictionet_corepoolPoolRRowHInst
-      coremarkerCopyInst ConnectionInst coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst
-      coreconvertAsRefXSliceBucketInst coreconvertAsMutXSliceBucketInst self
-      now slot call
+    host.Tcp.call fictionet_coreendpointsIpInst MemoryInst self now slot call
   | fictionet_interface_streams.Command.Status slot =>
-    host.Tcp.status fictionet_coreendpointsIpInst
-      fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
-      coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      corecloneCloneInst coreconvertAsRefXSliceBucketInst
-      coreconvertAsMutXSliceBucketInst self now slot
+    host.Tcp.status fictionet_coreendpointsIpInst MemoryInst self now slot
 
 end fictionet_engine_tcp

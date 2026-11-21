@@ -4,11 +4,12 @@ public import Aeneas
 public import FictionetEngineTcp.Groups.control_min64
 public import FictionetEngineTcp.Groups.types_CallError
 public import FictionetEngineTcp.Groups.types_Report
-public import FictionetEngineTcp.Groups.types_Services
+public import FictionetEngineTcp.Groups.rules_Raw
 public import FictionetEngineTcp.Groups.receive_Window
+public import FictionetEngineTcp.Groups.Hold
+public import FictionetEngineTcp.Groups.receive_Window_clear_held_loop
 public import FictionetEngineTcp.Groups.rules_TcpConnection_tell
 public import FictionetEngineTcp.Groups.send_Scoreboard_clear_loop
-public import FictionetEngineTcp.Groups.receive_Window_clear_held_loop
 public import FictionetEngineTcp.Groups.TcpConnection_has_buffers
 public import FictionetEngineTcp.Groups.rules_TcpConnection_refuse
 public import FictionetEngineTcp.Groups.send_Scoreboard_capacity
@@ -28,9 +29,6 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
-
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
 
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::receive::{fictionet_engine_tcp::receive::Window<R, V>}::fits]:
@@ -83,46 +81,43 @@ def receive.Window.attach
   ok (old,
     { self1 with bytes := o, size, words := i2, start := next, ready := 0#u64 })
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::take_buffers]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::take_buffers]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.take_buffers
-  {B : Type _} {S : Type _} {R : Type _} {V : Type _} {SENT : Std.Usize} {IPQ :
-  Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (typesServicesInst : types.Services
-  S B) (coreconvertAsRefRSliceU8Inst : core.convert.AsRef R (Slice Std.U8))
-  (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
-  (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
-  (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
-  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) (incoming : R)
-  (outgoing : R) :
-  Result (Bool × (TcpConnection B S R V SENT IPQ USERQ DEFER))
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
+  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
+  Clause0_Deferred)
+  (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
+  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
+  (incoming : Clause0_Buffer) (outgoing : Clause0_Buffer) :
+  Result (Bool × (TcpConnection M Clause0_Packet Clause0_Packets
+    Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
+    Clause0_Deferred))
   := do
-  let b ←
-    TcpConnection.has_buffers coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
+  let b ← TcpConnection.has_buffers memoryMemoryInst self
   if b
   then
     let self1 ←
-      rules.TcpConnection.tell coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
-        (types.ToUser.Released incoming outgoing)
+      rules.TcpConnection.tell memoryMemoryInst self (types.ToUser.Released
+        incoming outgoing)
     ok (true, self1)
   else
-    let s ← coreconvertAsRefRSliceU8Inst.as_ref incoming
+    let s ←
+      memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst.as_ref incoming
     let i := Slice.len s
     let receive_size ←
-      receive.Window.fits coreconvertAsRefRSliceU8Inst
-        coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
-        coreconvertAsMutVSliceU64Inst self.window i
+      receive.Window.fits
+        memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+        memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+        memoryMemoryInst.coreconvertAsRefSelf_BitmapSliceU64Inst
+        memoryMemoryInst.coreconvertAsMutSelf_BitmapSliceU64Inst self.window i
     let i1 ←
-      send.Scoreboard.capacity coreconvertAsRefVSliceU64Inst
-        coreconvertAsMutVSliceU64Inst self.peer
+      send.Scoreboard.capacity
+        memoryMemoryInst.coreconvertAsRefSelf_BitmapSliceU64Inst
+        memoryMemoryInst.coreconvertAsMutSelf_BitmapSliceU64Inst self.peer
     let board ← lift (UScalar.cast .U64 i1)
     let tracked ←
       if board > 0#u64
@@ -130,7 +125,8 @@ def rules.TcpConnection.take_buffers
            let i2 ← board * 64#u64
            i2 - 2#u64
       else ok 0#u64
-    let s1 ← coreconvertAsRefRSliceU8Inst.as_ref outgoing
+    let s1 ←
+      memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst.as_ref outgoing
     let i2 := Slice.len s1
     let i3 ← lift (UScalar.cast .U64 i2)
     let i4 ← control.min64 i3 tracked
@@ -140,33 +136,34 @@ def rules.TcpConnection.take_buffers
     if (receive_size = 0#u64) || (send_size = 0#u64)
     then
       let self1 ←
-        rules.TcpConnection.tell coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-          coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-          coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
-          (types.ToUser.Released incoming outgoing)
+        rules.TcpConnection.tell memoryMemoryInst self (types.ToUser.Released
+          incoming outgoing)
       let self2 ←
-        rules.TcpConnection.refuse coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-          coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-          coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self1
+        rules.TcpConnection.refuse memoryMemoryInst self1
           types.CallError.InsufficientResources
       ok (false, self2)
     else
       let (_, w) ←
-        receive.Window.attach coreconvertAsRefRSliceU8Inst
-          coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
-          coreconvertAsMutVSliceU64Inst self.window incoming self.tcb.rcv_next
+        receive.Window.attach
+          memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+          memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+          memoryMemoryInst.coreconvertAsRefSelf_BitmapSliceU64Inst
+          memoryMemoryInst.coreconvertAsMutSelf_BitmapSliceU64Inst self.window
+          incoming self.tcb.rcv_next
       let i7 ← lift (UScalar.cast .Usize send_size)
       let (_, sb) ←
-        send.SendBuffer.attach coreconvertAsRefRSliceU8Inst
-          coreconvertAsMutRSliceU8Inst self.send_buffer outgoing i7 0#u64
+        send.SendBuffer.attach
+          memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+          memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+          self.send_buffer outgoing i7 0#u64
       let i8 ← send_size + 2#u64
       let i9 ← core.num.U64.div_ceil i8 64#u64
       let i10 ← lift (UScalar.cast .Usize i9)
       let s2 ←
-        send.Scoreboard.resize coreconvertAsRefVSliceU64Inst
-          coreconvertAsMutVSliceU64Inst self.peer i10
+        send.Scoreboard.resize
+          memoryMemoryInst.coreconvertAsRefSelf_BitmapSliceU64Inst
+          memoryMemoryInst.coreconvertAsMutSelf_BitmapSliceU64Inst self.peer
+          i10
       let i11 ← control.min64 receive_size 65535#u64
       ok (true,
         {

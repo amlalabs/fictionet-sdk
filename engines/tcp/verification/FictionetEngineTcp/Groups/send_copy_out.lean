@@ -2,11 +2,11 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.piece_Piece_new
+public import FictionetCore.Groups.pool_Packet
 public import FictionetEngineTcp.Groups.types_Payload
 public import FictionetEngineTcp.Groups.types_Payload_one
 public import FictionetEngineTcp.Groups.types_Payload_empty
 public import FictionetEngineTcp.Groups.control_min64
-public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.send_SendBuffer
 public import FictionetEngineTcp.Groups.send_ring_index
 @[expose] public section
@@ -24,9 +24,6 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
-
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
 
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::send::copy_out]:
@@ -70,73 +67,91 @@ def send.copy_out
     Source: 'engines/tcp/src/send.rs'
     Visibility: public -/
 def send.SendBuffer.span
-  {R : Type _} {B : Type _} {S : Type _} (coreconvertAsRefRSliceU8Inst :
-  core.convert.AsRef R (Slice Std.U8)) (coreconvertAsMutRSliceU8Inst :
-  core.convert.AsMut R (Slice Std.U8)) (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
-  core.convert.AsMut B (Slice Std.U8)) (typesServicesInst : types.Services S B)
-  (self : send.SendBuffer R) (position : Std.U64) (count : Std.U64)
-  (services : S) :
-  Result ((types.Payload B) × S)
+  {R : Type _} {K : Type _} {Clause2_Packet : Type _}
+  (coreconvertAsRefRSliceU8Inst : core.convert.AsRef R (Slice Std.U8))
+  (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
+  (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets K
+  Clause2_Packet) (self : send.SendBuffer R) (position : Std.U64)
+  (count : Std.U64) (packets : K) :
+  Result ((Option (types.Payload Clause2_Packet)) × K)
   := do
   if count = 0#u64
   then
-    let p ← types.Payload.empty coreconvertAsRefBSliceU8Inst
-    ok (p, services)
+    let p ←
+      types.Payload.empty
+        fictionet_corepoolPacketsInst.PacketInst.coreconvertAsRefSelfSliceU8Inst
+    ok (some p, packets)
   else
     let i ← lift (UScalar.cast .U64 self.len)
     if (position < self.base) || (count > i)
     then
-      let p ← types.Payload.empty coreconvertAsRefBSliceU8Inst
-      ok (p, services)
+      let p ←
+        types.Payload.empty
+          fictionet_corepoolPacketsInst.PacketInst.coreconvertAsRefSelfSliceU8Inst
+      ok (some p, packets)
     else
       let i1 ← position - self.base
       let i2 ← lift (UScalar.cast .U64 self.len)
       let i3 ← i2 - count
       if i1 > i3
       then
-        let p ← types.Payload.empty coreconvertAsRefBSliceU8Inst
-        ok (p, services)
+        let p ←
+          types.Payload.empty
+            fictionet_corepoolPacketsInst.PacketInst.coreconvertAsRefSelfSliceU8Inst
+        ok (some p, packets)
       else
         match self.bytes with
         | none =>
-          let p ← types.Payload.empty coreconvertAsRefBSliceU8Inst
-          ok (p, services)
+          let p ←
+            types.Payload.empty
+              fictionet_corepoolPacketsInst.PacketInst.coreconvertAsRefSelfSliceU8Inst
+          ok (some p, packets)
         | some buffer =>
           let i4 ← lift (UScalar.cast .Usize i1)
           let start ← send.ring_index self.head i4 self.size
           let i5 ← lift (UScalar.cast .Usize count)
-          let (packet, services1) ← typesServicesInst.buffer services i5
-          let (s, as_mut_back) ← coreconvertAsMutBSliceU8Inst.as_mut packet
-          let s1 ← coreconvertAsRefRSliceU8Inst.as_ref buffer
-          let s2 ← send.copy_out s s1 start self.size
-          let packet1 := as_mut_back s2
-          let p ←
-            fictionet_core.piece.Piece.new coreconvertAsRefBSliceU8Inst packet1
-          let p1 ← types.Payload.one coreconvertAsRefBSliceU8Inst p
-          ok (p1, services1)
+          let (o, packets1) ← fictionet_corepoolPacketsInst.take packets i5
+          match o with
+          | none => ok (none, packets1)
+          | some packet =>
+            let (s, as_mut_back) ←
+              fictionet_corepoolPacketsInst.PacketInst.coreconvertAsMutSelfSliceU8Inst.as_mut
+                packet
+            let s1 ← coreconvertAsRefRSliceU8Inst.as_ref buffer
+            let s2 ← send.copy_out s s1 start self.size
+            let packet1 := as_mut_back s2
+            let p ←
+              fictionet_core.piece.Piece.new
+                fictionet_corepoolPacketsInst.PacketInst.coreconvertAsRefSelfSliceU8Inst
+                packet1
+            let p1 ←
+              types.Payload.one
+                fictionet_corepoolPacketsInst.PacketInst.coreconvertAsRefSelfSliceU8Inst
+                p
+            ok (some p1, packets1)
 
 /-- [fictionet_engine_tcp::send::own]:
     Source: 'engines/tcp/src/send.rs'
     Visibility: public -/
 def send.own
-  {B : Type _} {R : Type _} {S : Type _} (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
-  core.convert.AsMut B (Slice Std.U8)) (coreconvertAsRefRSliceU8Inst :
-  core.convert.AsRef R (Slice Std.U8)) (coreconvertAsMutRSliceU8Inst :
-  core.convert.AsMut R (Slice Std.U8)) (typesServicesInst : types.Services S B)
-  (buffer : send.SendBuffer R) (services : S) (payload : types.Payload B) :
-  Result (S × (types.Payload B))
+  {K : Type _} {R : Type _} {Clause0_Packet : Type _}
+  (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets K
+  Clause0_Packet) (coreconvertAsRefRSliceU8Inst : core.convert.AsRef R (Slice
+  Std.U8)) (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
+  (buffer : send.SendBuffer R) (packets : K)
+  (payload : types.Payload Clause0_Packet) :
+  Result (Bool × K × (types.Payload Clause0_Packet))
   := do
   match payload with
-  | types.Payload.Empty => ok (services, types.Payload.Empty)
-  | types.Payload.Range _ => ok (services, payload)
+  | types.Payload.Empty => ok (true, packets, types.Payload.Empty)
+  | types.Payload.Range _ => ok (true, packets, payload)
   | types.Payload.Sent start len =>
-    let (payload1, services1) ←
+    let (o, packets1) ←
       send.SendBuffer.span coreconvertAsRefRSliceU8Inst
-        coreconvertAsMutRSliceU8Inst coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst typesServicesInst buffer start len
-        services
-    ok (services1, payload1)
+        coreconvertAsMutRSliceU8Inst fictionet_corepoolPacketsInst buffer start
+        len packets
+    match o with
+    | none => ok (false, packets1, payload)
+    | some owned => ok (true, packets1, owned)
 
 end fictionet_engine_tcp

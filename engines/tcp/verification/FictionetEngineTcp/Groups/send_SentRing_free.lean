@@ -2,6 +2,8 @@
 module
 public import Aeneas
 public import FictionetEngineTcp.Groups.send_Sent
+public import FictionetEngineTcp.Groups.send_SentRing
+public import FictionetEngineTcp.Groups.send_SentRing_capacity
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -18,15 +20,19 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SentRing<SENT>}::free]:
+/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SentRing<S>}::free]:
     Source: 'engines/tcp/src/send.rs'
     Visibility: public -/
 def send.SentRing.free
-  {SENT : Std.Usize} (self : send.SentRing SENT) : Result Std.Usize := do
-  SENT - self.len
+  {S : Type _} (coreconvertAsRefSSliceSentInst : core.convert.AsRef S (Slice
+  send.Sent)) (coreconvertAsMutSSliceSentInst : core.convert.AsMut S (Slice
+  send.Sent)) (self : send.SentRing S) :
+  Result Std.Usize
+  := do
+  let i ←
+    send.SentRing.capacity coreconvertAsRefSSliceSentInst
+      coreconvertAsMutSSliceSentInst self
+  i - self.len
 
 end fictionet_engine_tcp

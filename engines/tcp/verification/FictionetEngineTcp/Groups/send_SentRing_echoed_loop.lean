@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineTcp.Groups.send_Sent
+public import FictionetEngineTcp.Groups.send_SentRing
 public import FictionetEngineTcp.Groups.send_SentRing_slot
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -19,46 +20,53 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SentRing<SENT>}::echoed]: loop 0:
+/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SentRing<S>}::echoed]: loop 0:
     Source: 'engines/tcp/src/send.rs'
     Visibility: public -/
 @[rust_loop]
 def send.SentRing.echoed_loop
-  {SENT : Std.Usize} (self : send.SentRing SENT) (echo : Std.U32)
-  (now : Std.U64) (ack : Std.U64) (j : Std.Usize) :
+  {S : Type _} (coreconvertAsRefSSliceSentInst : core.convert.AsRef S (Slice
+  send.Sent)) (coreconvertAsMutSSliceSentInst : core.convert.AsMut S (Slice
+  send.Sent)) (self : send.SentRing S) (echo : Std.U32) (now : Std.U64)
+  (ack : Std.U64) (j : Std.Usize) :
   Result Bool
   := do
   if j < self.len
   then
-    let i ← send.SentRing.slot self j
-    let entry ← Array.index_usize self.entries i
+    let s ← coreconvertAsRefSSliceSentInst.as_ref self.entries
+    let i ←
+      send.SentRing.slot coreconvertAsRefSSliceSentInst
+        coreconvertAsMutSSliceSentInst self j
+    let entry ← Slice.index_usize s i
     match entry.ts with
     | none =>
       let j1 ← j + 1#usize
-      send.SentRing.echoed_loop self echo now ack j1
+      send.SentRing.echoed_loop coreconvertAsRefSSliceSentInst
+        coreconvertAsMutSSliceSentInst self echo now ack j1
     | some p =>
       let (value, «at») := p
       if ((value = echo) && («at» < now)) && (entry.start < ack)
       then ok true
       else
         let j1 ← j + 1#usize
-        send.SentRing.echoed_loop self echo now ack j1
+        send.SentRing.echoed_loop coreconvertAsRefSSliceSentInst
+          coreconvertAsMutSSliceSentInst self echo now ack j1
   else ok false
 partial_fixpoint
 
-/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SentRing<SENT>}::echoed]:
+/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SentRing<S>}::echoed]:
     Source: 'engines/tcp/src/send.rs'
     Visibility: public -/
 @[reducible]
 def send.SentRing.echoed
-  {SENT : Std.Usize} (self : send.SentRing SENT) (echo : Std.U32)
-  (now : Std.U64) (ack : Std.U64) :
+  {S : Type _} (coreconvertAsRefSSliceSentInst : core.convert.AsRef S (Slice
+  send.Sent)) (coreconvertAsMutSSliceSentInst : core.convert.AsMut S (Slice
+  send.Sent)) (self : send.SentRing S) (echo : Std.U32) (now : Std.U64)
+  (ack : Std.U64) :
   Result Bool
   := do
-  send.SentRing.echoed_loop self echo now ack 0#usize
+  send.SentRing.echoed_loop coreconvertAsRefSSliceSentInst
+    coreconvertAsMutSSliceSentInst self echo now ack 0#usize
 
 end fictionet_engine_tcp

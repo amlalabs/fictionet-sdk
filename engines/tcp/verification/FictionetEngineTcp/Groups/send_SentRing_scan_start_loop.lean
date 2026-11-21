@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetEngineTcp.Groups.control_wire
 public import FictionetEngineTcp.Groups.send_Sent
+public import FictionetEngineTcp.Groups.send_SentRing
 public import FictionetEngineTcp.Groups.send_SentRing_slot
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -20,52 +21,66 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SentRing<SENT>}::scan_start]: loop 0:
+/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SentRing<S>}::scan_start]: loop 0:
     Source: 'engines/tcp/src/send.rs' -/
 @[rust_loop]
 def send.SentRing.scan_start_loop
-  {SENT : Std.Usize} (self : send.SentRing SENT) (seq : Std.U32)
-  (j : Std.Usize) :
+  {S : Type _} (coreconvertAsRefSSliceSentInst : core.convert.AsRef S (Slice
+  send.Sent)) (coreconvertAsMutSSliceSentInst : core.convert.AsMut S (Slice
+  send.Sent)) (self : send.SentRing S) (seq : Std.U32) (j : Std.Usize) :
   Result (Option Std.Usize)
   := do
   if j < self.len
   then
-    let i ← send.SentRing.slot self j
-    let s ← Array.index_usize self.entries i
-    let i1 ← control.wire s.start
+    let s ← coreconvertAsRefSSliceSentInst.as_ref self.entries
+    let i ←
+      send.SentRing.slot coreconvertAsRefSSliceSentInst
+        coreconvertAsMutSSliceSentInst self j
+    let s1 ← Slice.index_usize s i
+    let i1 ← control.wire s1.start
     if i1 = seq
     then ok (some j)
-    else let j1 ← j + 1#usize
-         send.SentRing.scan_start_loop self seq j1
+    else
+      let j1 ← j + 1#usize
+      send.SentRing.scan_start_loop coreconvertAsRefSSliceSentInst
+        coreconvertAsMutSSliceSentInst self seq j1
   else ok none
 partial_fixpoint
 
-/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SentRing<SENT>}::scan_start]:
+/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SentRing<S>}::scan_start]:
     Source: 'engines/tcp/src/send.rs' -/
 @[reducible]
 def send.SentRing.scan_start
-  {SENT : Std.Usize} (self : send.SentRing SENT) (seq : Std.U32) :
+  {S : Type _} (coreconvertAsRefSSliceSentInst : core.convert.AsRef S (Slice
+  send.Sent)) (coreconvertAsMutSSliceSentInst : core.convert.AsMut S (Slice
+  send.Sent)) (self : send.SentRing S) (seq : Std.U32) :
   Result (Option Std.Usize)
   := do
-  send.SentRing.scan_start_loop self seq 0#usize
+  send.SentRing.scan_start_loop coreconvertAsRefSSliceSentInst
+    coreconvertAsMutSSliceSentInst self seq 0#usize
 
-/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SentRing<SENT>}::find_start]:
+/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SentRing<S>}::find_start]:
     Source: 'engines/tcp/src/send.rs'
     Visibility: public -/
 def send.SentRing.find_start
-  {SENT : Std.Usize} (self : send.SentRing SENT) (seq : Std.U32) :
+  {S : Type _} (coreconvertAsRefSSliceSentInst : core.convert.AsRef S (Slice
+  send.Sent)) (coreconvertAsMutSSliceSentInst : core.convert.AsMut S (Slice
+  send.Sent)) (self : send.SentRing S) (seq : Std.U32) :
   Result (Option Std.Usize)
   := do
   if self.len = 0#usize
   then ok none
   else
-    let b ← send.SentRing.starts_distinct self
+    let b ←
+      send.SentRing.starts_distinct coreconvertAsRefSSliceSentInst
+        coreconvertAsMutSSliceSentInst self
     if b
-    then send.SentRing.find_distinct self seq
-    else send.SentRing.scan_start self seq
+    then
+      send.SentRing.find_distinct coreconvertAsRefSSliceSentInst
+        coreconvertAsMutSSliceSentInst self seq
+    else
+      send.SentRing.scan_start coreconvertAsRefSSliceSentInst
+        coreconvertAsMutSSliceSentInst self seq
 
 end fictionet_engine_tcp

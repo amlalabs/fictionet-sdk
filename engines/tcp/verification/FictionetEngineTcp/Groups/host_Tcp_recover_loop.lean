@@ -3,16 +3,17 @@ module
 public import Aeneas
 public import FictionetCore.Groups.Time
 public import FictionetCore.Groups.endpoints_Ip
-public import FictionetCore.Groups.pool_Pool
+public import FictionetCore.Groups.queue_Ring
 public import FictionetInterfaceStreams.Groups.Event
 public import FictionetEngineTcp.Groups.host_rows_Socket
-public import FictionetEngineTcp.Groups.host_index_Bucket
 public import FictionetEngineTcp.Groups.host_index_Index
 public import FictionetEngineTcp.Groups.host_index_Index_clear_loop
-public import FictionetEngineTcp.Groups.host_rows_Links
+public import FictionetEngineTcp.Groups.memory_Parts
 public import FictionetEngineTcp.Groups.types_CallError
+public import FictionetEngineTcp.Groups.Hold
+public import FictionetEngineTcp.Groups.types_Dscp
 public import FictionetEngineTcp.Groups.host_upper_Status
-public import FictionetEngineTcp.Groups.host_Config
+public import FictionetEngineTcp.Groups.host_HostConfig
 public import FictionetEngineTcp.Groups.host_upper_Answer
 public import FictionetEngineTcp.Groups.host_upper_Fact
 public import FictionetEngineTcp.Groups.host_timers_Wheel
@@ -20,7 +21,8 @@ public import FictionetEngineTcp.Groups.host_rows_All
 public import FictionetEngineTcp.Groups.host_rows_Line
 public import FictionetEngineTcp.Groups.host_QUIET
 public import FictionetEngineTcp.Groups.host_rows_All_unlink
-public import FictionetEngineTcp.Groups.host_timers_Wheel_clear
+public import FictionetEngineTcp.Groups.host_Tcp_give_back
+public import FictionetEngineTcp.Groups.host_timers_Wheel_clear_closure
 public import FictionetEngineTcp.Groups.host_rows_All_impl_head
 public import FictionetEngineTcp.Groups.host_rows_Fifo_clear
 @[expose] public section
@@ -39,76 +41,99 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, F, Clause3_Settings>}::recover]: loop 0:
+/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, M, Clause1_Handle, Clause1_Rows, Clause1_Buckets, Clause1_Spare, Clause1_Clause0_Packet, Clause1_Clause0_Packets, Clause1_Clause0_Buffer, Clause1_Clause0_Bitmap, Clause1_Clause0_Sent, Clause1_Clause0_Ip, Clause1_Clause0_User, Clause1_Clause0_Deferred>}::recover]: loop 0:
     Source: 'engines/tcp/src/host/mod.rs' -/
 @[rust_loop]
 def host.Tcp.recover_loop
-  {P : Type _} {R : Type _} {X : Type _} {H : Type _} {C : Type _} {B : Type _}
-  {F : Type _} {Clause3_Settings : Type _} (fictionet_corepoolPoolRRowHInst :
-  fictionet_core.pool.Pool R (host.rows.Row C H) H) (coremarkerCopyInst :
-  core.marker.Copy H) (self : host.Tcp P R X H C B F Clause3_Settings) :
-  Result (P × host.Config × Clause3_Settings × R × (host.index.Index H X)
-    × (host.timers.Wheel H) × (host.rows.Fifo H) × (host.rows.Fifo H) ×
-    (host.rows.All H) × (Array Std.U8 32#usize) × (Array Std.U8 32#usize) ×
-    Std.U32 × (Option (fictionet_interface_streams.Event H
-    host.rows.SocketPair F host.upper.Status host.upper.Fact types.CallError))
+  {P : Type _} {M : Type _} {Clause1_Handle : Type _} {Clause1_Rows : Type _}
+  {Clause1_Buckets : Type _} {Clause1_Spare : Type _} {Clause1_Clause0_Packet :
+  Type _} {Clause1_Clause0_Packets : Type _} {Clause1_Clause0_Buffer : Type _}
+  {Clause1_Clause0_Bitmap : Type _} {Clause1_Clause0_Sent : Type _}
+  {Clause1_Clause0_Ip : Type _} {Clause1_Clause0_User : Type _}
+  {Clause1_Clause0_Deferred : Type _} (fictionet_coreendpointsIpInst :
+  fictionet_core.endpoints.Ip P) (MemoryInst : host.Memory M Clause1_Handle
+  Clause1_Rows Clause1_Buckets Clause1_Spare Clause1_Clause0_Packet
+  Clause1_Clause0_Packets Clause1_Clause0_Buffer Clause1_Clause0_Bitmap
+  Clause1_Clause0_Sent Clause1_Clause0_Ip Clause1_Clause0_User
+  Clause1_Clause0_Deferred)
+  (self : host.Tcp P M Clause1_Handle Clause1_Rows Clause1_Buckets
+  Clause1_Spare Clause1_Clause0_Packet Clause1_Clause0_Packets
+  Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent
+  Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred) :
+  Result (P × host.HostConfig × Config × Clause1_Rows × (host.index.Index
+    Clause1_Handle Clause1_Buckets) × (fictionet_core.queue.Ring (memory.Parts
+    M Clause1_Clause0_Packet Clause1_Clause0_Packets Clause1_Clause0_Buffer
+    Clause1_Clause0_Bitmap Clause1_Clause0_Sent Clause1_Clause0_Ip
+    Clause1_Clause0_User Clause1_Clause0_Deferred) Clause1_Spare) ×
+    (host.timers.Wheel Clause1_Handle) × (host.rows.Fifo Clause1_Handle) ×
+    (host.rows.Fifo Clause1_Handle) × (host.rows.All Clause1_Handle) × (Array
+    Std.U8 32#usize) × (Array Std.U8 32#usize) × Std.U32 × (Option
+    (fictionet_interface_streams.Event Clause1_Handle host.rows.SocketPair
+    Clause1_Clause0_Buffer host.upper.Status host.upper.Fact types.CallError))
     × (Option host.upper.Answer) × Bool × Std.U64 × (Array Std.U64 7#usize)
     × (Array Std.U64 10#usize))
   := do
-  let o ← host.rows.All.impl.head coremarkerCopyInst self.all
+  let o ← host.rows.All.impl.head MemoryInst.coremarkerCopyInst self.all
   match o with
   | none =>
-    ok (self.ip, self.config, self.settings, self.rows, self.index,
+    ok (self.ip, self.config, self.settings, self.rows, self.index, self.spare,
       self.timers, self.sending, self.telling, self.all, self.isn_key,
       self.port_key, self.next_ephemeral, self.answer, self.reply,
       self.report_turn, self.now, self.drops, self.refusals)
   | some id =>
     let (a, t) ←
-      host.rows.All.unlink coremarkerCopyInst fictionet_corepoolPoolRRowHInst
+      host.rows.All.unlink MemoryInst.coremarkerCopyInst
+        MemoryInst.fictionet_corepoolPoolSelf_RowsRowTcpConnectionSelf_HandleSelf_HandleInst
         self.all self.rows id
-    let (_, t1) ← fictionet_corepoolPoolRRowHInst.give t id
-    host.Tcp.recover_loop fictionet_corepoolPoolRRowHInst coremarkerCopyInst
-      { self with rows := t1, all := a }
+    let self1 ←
+      host.Tcp.give_back fictionet_coreendpointsIpInst MemoryInst
+        { self with rows := t, all := a } id
+    host.Tcp.recover_loop fictionet_coreendpointsIpInst MemoryInst self1
 partial_fixpoint
 
-/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, F, Clause3_Settings>}::recover]:
+/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, M, Clause1_Handle, Clause1_Rows, Clause1_Buckets, Clause1_Spare, Clause1_Clause0_Packet, Clause1_Clause0_Packets, Clause1_Clause0_Buffer, Clause1_Clause0_Bitmap, Clause1_Clause0_Sent, Clause1_Clause0_Ip, Clause1_Clause0_User, Clause1_Clause0_Deferred>}::recover]:
     Source: 'engines/tcp/src/host/mod.rs' -/
 def host.Tcp.recover
-  {P : Type _} {R : Type _} {X : Type _} {H : Type _} {C : Type _} {B : Type _}
-  {F : Type _} {Clause3_Settings : Type _} (fictionet_coreendpointsIpInst :
-  fictionet_core.endpoints.Ip P) (fictionet_corepoolPoolRRowHInst :
-  fictionet_core.pool.Pool R (host.rows.Row C H) H) (coremarkerCopyInst :
-  core.marker.Copy H) (ConnectionInst : host.Connection C B F Clause3_Settings)
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (coreconvertAsRefXSliceBucketInst :
-  core.convert.AsRef X (Slice (host.index.Bucket H)))
-  (coreconvertAsMutXSliceBucketInst : core.convert.AsMut X (Slice
-  (host.index.Bucket H))) (self : host.Tcp P R X H C B F Clause3_Settings)
+  {P : Type _} {M : Type _} {Clause1_Handle : Type _} {Clause1_Rows : Type _}
+  {Clause1_Buckets : Type _} {Clause1_Spare : Type _} {Clause1_Clause0_Packet :
+  Type _} {Clause1_Clause0_Packets : Type _} {Clause1_Clause0_Buffer : Type _}
+  {Clause1_Clause0_Bitmap : Type _} {Clause1_Clause0_Sent : Type _}
+  {Clause1_Clause0_Ip : Type _} {Clause1_Clause0_User : Type _}
+  {Clause1_Clause0_Deferred : Type _} (fictionet_coreendpointsIpInst :
+  fictionet_core.endpoints.Ip P) (MemoryInst : host.Memory M Clause1_Handle
+  Clause1_Rows Clause1_Buckets Clause1_Spare Clause1_Clause0_Packet
+  Clause1_Clause0_Packets Clause1_Clause0_Buffer Clause1_Clause0_Bitmap
+  Clause1_Clause0_Sent Clause1_Clause0_Ip Clause1_Clause0_User
+  Clause1_Clause0_Deferred)
+  (self : host.Tcp P M Clause1_Handle Clause1_Rows Clause1_Buckets
+  Clause1_Spare Clause1_Clause0_Packet Clause1_Clause0_Packets
+  Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent
+  Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred)
   (now : fictionet_core.Time) :
-  Result (host.Tcp P R X H C B F Clause3_Settings)
+  Result (host.Tcp P M Clause1_Handle Clause1_Rows Clause1_Buckets
+    Clause1_Spare Clause1_Clause0_Packet Clause1_Clause0_Packets
+    Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent
+    Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred)
   := do
-  let (t, c, t1, t2, i, w, f, f1, a, a1, a2, i1, o, o1, b, i2, a3, a4) ←
-    host.Tcp.recover_loop fictionet_corepoolPoolRRowHInst coremarkerCopyInst
-      self
+  let (t, hc, c, t1, i, r, w, f, f1, a, a1, a2, i1, o, o1, b, i2, a3, a4) ←
+    host.Tcp.recover_loop fictionet_coreendpointsIpInst MemoryInst self
   let i3 ←
-    host.index.Index.clear coremarkerCopyInst coreconvertAsRefXSliceBucketInst
-      coreconvertAsMutXSliceBucketInst i
-  let w1 ← host.timers.Wheel.clear coremarkerCopyInst w
-  let f2 ← host.rows.Fifo.clear coremarkerCopyInst f
-  let f3 ← host.rows.Fifo.clear coremarkerCopyInst f1
+    host.index.Index.clear MemoryInst.coremarkerCopyInst
+      MemoryInst.coreconvertAsRefSelf_BucketsSliceBucketInst
+      MemoryInst.coreconvertAsMutSelf_BucketsSliceBucketInst i
+  let w1 ← host.timers.Wheel.clear MemoryInst.coremarkerCopyInst w
+  let f2 ← host.rows.Fifo.clear MemoryInst.coremarkerCopyInst f
+  let f3 ← host.rows.Fifo.clear MemoryInst.coremarkerCopyInst f1
   let i4 ← lift (core.num.U64.saturating_add now host.QUIET)
   ok
     {
       ip := t,
-      config := c,
-      settings := t1,
-      rows := t2,
+      config := hc,
+      settings := c,
+      rows := t1,
       index := i3,
+      spare := r,
       timers := w1,
       sending := f2,
       telling := f3,

@@ -2,14 +2,17 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.endpoints_Advice
+public import FictionetCore.Groups.queue_Ring
 public import FictionetInterfaceStreams.Groups.Call
 public import FictionetInterfaceStreams.Groups.Event
 public import FictionetEngineTcp.Groups.host_rows_Socket
 public import FictionetEngineTcp.Groups.host_index_Index
+public import FictionetEngineTcp.Groups.memory_Parts
 public import FictionetEngineTcp.Groups.types_CallError
+public import FictionetEngineTcp.Groups.types_Dscp
 public import FictionetEngineTcp.Groups.host_upper_Status
 public import FictionetEngineTcp.Groups.host_IpOutput
-public import FictionetEngineTcp.Groups.host_Config
+public import FictionetEngineTcp.Groups.host_HostConfig
 public import FictionetEngineTcp.Groups.host_upper_Answer
 public import FictionetEngineTcp.Groups.host_upper_Fact
 public import FictionetEngineTcp.Groups.host_upper_KeepAlive
@@ -31,9 +34,6 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::host::rows::Line]
     Source: 'engines/tcp/src/host/rows.rs'
@@ -54,29 +54,38 @@ structure host.rows.Fifo (H : Type _) where
 /-- [fictionet_engine_tcp::host::Tcp]
     Source: 'engines/tcp/src/host/mod.rs'
     Visibility: public -/
-structure host.Tcp (P : Type _) (R : Type _) (X : Type _) (H : Type _) (C :
-  Type _) (B : Type _) (F : Type _) (Clause0_Settings : Type _) where
+structure host.Tcp (P : Type _) (M : Type _) (Clause0_Handle : Type _)
+  (Clause0_Rows : Type _) (Clause0_Buckets : Type _) (Clause0_Spare : Type _)
+  (Clause0_Clause0_Packet : Type _) (Clause0_Clause0_Packets : Type _)
+  (Clause0_Clause0_Buffer : Type _) (Clause0_Clause0_Bitmap : Type _)
+  (Clause0_Clause0_Sent : Type _) (Clause0_Clause0_Ip : Type _)
+  (Clause0_Clause0_User : Type _) (Clause0_Clause0_Deferred : Type _) where
   ip : P
-  config : host.Config
-  settings : Clause0_Settings
-  rows : R
-  index : host.index.Index H X
-  timers : host.timers.Wheel H
-  sending : host.rows.Fifo H
-  telling : host.rows.Fifo H
-  all : host.rows.All H
+  config : host.HostConfig
+  settings : Config
+  rows : Clause0_Rows
+  index : host.index.Index Clause0_Handle Clause0_Buckets
+  spare : fictionet_core.queue.Ring (memory.Parts M Clause0_Clause0_Packet
+    Clause0_Clause0_Packets Clause0_Clause0_Buffer Clause0_Clause0_Bitmap
+    Clause0_Clause0_Sent Clause0_Clause0_Ip Clause0_Clause0_User
+    Clause0_Clause0_Deferred) Clause0_Spare
+  timers : host.timers.Wheel Clause0_Handle
+  sending : host.rows.Fifo Clause0_Handle
+  telling : host.rows.Fifo Clause0_Handle
+  all : host.rows.All Clause0_Handle
   isn_key : Array Std.U8 32#usize
   port_key : Array Std.U8 32#usize
   next_ephemeral : Std.U32
-  answer : Option (fictionet_interface_streams.Event H host.rows.SocketPair F
-    host.upper.Status host.upper.Fact types.CallError)
+  answer : Option (fictionet_interface_streams.Event Clause0_Handle
+    host.rows.SocketPair Clause0_Clause0_Buffer host.upper.Status
+    host.upper.Fact types.CallError)
   reply : Option host.upper.Answer
-  parked : Option (H × (fictionet_interface_streams.Call B
-    host.upper.SendParams))
-  report : Option (host.IpOutput B)
+  parked : Option (Clause0_Handle × (fictionet_interface_streams.Call
+    Clause0_Clause0_Packet host.upper.SendParams))
+  report : Option (host.IpOutput Clause0_Clause0_Packet)
   report_turn : Bool
   pending : Option fictionet_core.endpoints.Advice
-  located : Option H
+  located : Option Clause0_Handle
   quiet_until : Option Std.U64
   now : Std.U64
   drops : Array Std.U64 7#usize

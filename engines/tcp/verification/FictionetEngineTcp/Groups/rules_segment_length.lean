@@ -11,9 +11,8 @@ public import FictionetEngineTcp.Groups.control_wire
 public import FictionetEngineTcp.Groups.control_lift_seq
 public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.types_Report
-public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.rules_Raw
-public import FictionetEngineTcp.Groups.receive_Window
+public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.rules_TcpConnection_tell
 public import FictionetEngineTcp.Groups.rules_has
 public import FictionetEngineTcp.Groups.rules_flags_length
@@ -43,9 +42,6 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
-
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
 
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::rules::segment_length]:
@@ -98,35 +94,34 @@ def rules.reset_raw
           fictionet_proto_tcp.tcp.flags.RST 0#u64 p1
       ok (some { reply with timestamps := stamps })
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::receive_syn_sent]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::receive_syn_sent]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.receive_syn_sent
-  {B : Type _} {S : Type _} {R : Type _} {V : Type _} {SENT : Std.Usize} {IPQ :
-  Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (typesServicesInst : types.Services
-  S B) (coreconvertAsRefRSliceU8Inst : core.convert.AsRef R (Slice Std.U8))
-  (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
-  (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
-  (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
-  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) (p : types.Segment B) :
-  Result (Bool × (TcpConnection B S R V SENT IPQ USERQ DEFER))
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
+  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
+  Clause0_Deferred)
+  (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
+  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
+  (p : types.Segment Clause0_Packet) :
+  Result (Bool × (TcpConnection M Clause0_Packet Clause0_Packets
+    Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
+    Clause0_Deferred))
   := do
   let has_ack ← rules.has p.flags fictionet_proto_tcp.tcp.flags.ACK
   let ack ← control.lift_seq self.tcb.snd_una p.ack
   if has_ack && ((ack <= self.tcb.iss) || (self.tcb.snd_next < ack))
   then
-    let o ← rules.reset_raw coreconvertAsRefBSliceU8Inst p
+    let o ←
+      rules.reset_raw
+        memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
+        p
     match o with
     | none => ok (false, self)
     | some reply =>
-      let self1 ←
-        rules.TcpConnection.emit coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-          coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-          coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
-          reply
+      let self1 ← rules.TcpConnection.emit memoryMemoryInst self reply
       ok (false, self1)
   else
     let b ← rules.has p.flags fictionet_proto_tcp.tcp.flags.RST
@@ -135,16 +130,9 @@ def rules.TcpConnection.receive_syn_sent
       if has_ack
       then
         let self1 ←
-          rules.TcpConnection.flush coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-            coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-            coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
-            types.State.Closed
+          rules.TcpConnection.flush memoryMemoryInst self types.State.Closed
         let self2 ←
-          rules.TcpConnection.report coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-            coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-            coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self1
+          rules.TcpConnection.report memoryMemoryInst self1
             types.Report.Aborted
         ok (false, self2)
       else ok (false, self)
@@ -155,68 +143,42 @@ def rules.TcpConnection.receive_syn_sent
         if has_ack && (¬ (self.tcb.snd_una < ack))
         then ok (false, self)
         else
-          let self1 ←
-            rules.TcpConnection.take_syn coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-              coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-              coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
-              p
+          let self1 ← rules.TcpConnection.take_syn memoryMemoryInst self p
           if has_ack
           then
-            let (o, o1) := core.option.Option.take self1.retained_syn
-            match o with
-            | none => ok (false, { self1 with retained_syn := o1 })
-            | some syn =>
-              let self2 ←
-                rules.TcpConnection.take_timestamp_sample
-                  coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-                  corecloneCloneInst typesServicesInst
-                  coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-                  coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
-                  { self1 with retained_syn := o1 } syn ack
-              let s ←
-                if self2.tcb.close_queued
-                then ok types.State.FinWaitOne
-                else ok types.State.Established
-              let sr ← send.SentRing.acknowledge self2.sent ack
-              let self3 ←
-                rules.TcpConnection.finish_handshake
-                  coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-                  corecloneCloneInst typesServicesInst
-                  coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-                  coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
-                  {
-                    self2
-                      with
-                      tcb :=
-                        {
-                          self2.tcb
-                            with
-                            snd_una := ack, snd_wl2 := ack, state := s
-                        },
-                      sent := sr
-                  }
-              let (_, self4) ←
-                rules.TcpConnection.receive_data coreconvertAsRefBSliceU8Inst
-                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                  typesServicesInst coreconvertAsRefRSliceU8Inst
-                  coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
-                  coreconvertAsMutVSliceU64Inst self3 syn
-              let self5 ←
-                rules.TcpConnection.emit_acknowledgment
-                  coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-                  corecloneCloneInst typesServicesInst
-                  coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-                  coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
-                  self4
-              ok (false, self5)
+            let self2 ←
+              rules.TcpConnection.take_timestamp_sample memoryMemoryInst
+                { self1 with holding := Hold.Nothing } p ack
+            let s ←
+              if self2.tcb.close_queued
+              then ok types.State.FinWaitOne
+              else ok types.State.Established
+            let sr ←
+              send.SentRing.acknowledge
+                memoryMemoryInst.coreconvertAsRefSelf_SentSliceSentInst
+                memoryMemoryInst.coreconvertAsMutSelf_SentSliceSentInst
+                self2.sent ack
+            let self3 ←
+              rules.TcpConnection.finish_handshake memoryMemoryInst
+                {
+                  self2
+                    with
+                    tcb :=
+                      {
+                        self2.tcb
+                          with
+                          snd_una := ack, snd_wl2 := ack, state := s
+                      },
+                    sent := sr
+                }
+            let (_, self4) ←
+              rules.TcpConnection.receive_data memoryMemoryInst self3 p
+            let self5 ←
+              rules.TcpConnection.emit_acknowledgment memoryMemoryInst self4
+            ok (false, self5)
           else
             let self2 ←
-              rules.TcpConnection.retransmit_head coreconvertAsRefBSliceU8Inst
-                coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                typesServicesInst coreconvertAsRefRSliceU8Inst
-                coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
-                coreconvertAsMutVSliceU64Inst
+              rules.TcpConnection.retransmit_head memoryMemoryInst
                 {
                   self1
                     with

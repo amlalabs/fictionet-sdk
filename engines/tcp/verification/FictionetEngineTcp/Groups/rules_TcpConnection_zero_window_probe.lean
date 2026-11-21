@@ -4,10 +4,10 @@ public import Aeneas
 public import FictionetEngineTcp.Groups.control_later
 public import FictionetEngineTcp.Groups.control_PROBE
 public import FictionetEngineTcp.Groups.types_Threshold
-public import FictionetEngineTcp.Groups.types_Services
-public import FictionetEngineTcp.Groups.receive_Window
-public import FictionetEngineTcp.Groups.send_SentRing_impl_len
+public import FictionetEngineTcp.Groups.rules_Raw
+public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.receive_Window_impl_runs
+public import FictionetEngineTcp.Groups.send_SentRing_impl_len
 public import FictionetEngineTcp.Groups.send_Sent_EMPTY
 public import FictionetEngineTcp.Groups.rules_TcpConnection_emit
 public import FictionetEngineTcp.Groups.send_texts
@@ -28,35 +28,23 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::zero_window_probe]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::zero_window_probe]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.zero_window_probe
-  {B : Type _} {S : Type _} {R : Type _} {V : Type _} {SENT : Std.Usize} {IPQ :
-  Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (typesServicesInst : types.Services
-  S B) (coreconvertAsRefRSliceU8Inst : core.convert.AsRef R (Slice Std.U8))
-  (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
-  (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
-  (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
-  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) :
-  Result (TcpConnection B S R V SENT IPQ USERQ DEFER)
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
+  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
+  Clause0_Deferred)
+  (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
+  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred) :
+  Result (TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
+    Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
   := do
-  let i ←
-    rules.TcpConnection.payload_limit coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
-  let b ←
-    rules.TcpConnection.sent_spare coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
+  let i ← rules.TcpConnection.payload_limit memoryMemoryInst self
+  let b ← rules.TcpConnection.sent_spare memoryMemoryInst self
   if ((self.unsent = 0#u64) || (i = 0#u64)) || (¬ b)
   then
     let interval ←
@@ -64,17 +52,11 @@ def rules.TcpConnection.zero_window_probe
     let i1 ← control.later self.tcb.now interval
     let t ← control.Tcb.set_deadline self.tcb control.PROBE (some i1)
     let b1 ←
-      rules.TcpConnection.fin_queued coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
+      rules.TcpConnection.fin_queued memoryMemoryInst
         { self with tcb := { t with probe_interval := interval } }
     if b1
     then
-      rules.TcpConnection.put_fin coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
+      rules.TcpConnection.put_fin memoryMemoryInst
         { self with tcb := { t with probe_interval := interval } }
     else ok { self with tcb := { t with probe_interval := interval } }
   else
@@ -86,7 +68,9 @@ def rules.TcpConnection.zero_window_probe
         { self.tcb with snd_next := i2, last_sent_at := self.tcb.now }
         control.PROBE none
     let (_, sr) ←
-      send.SentRing.push_back self.sent
+      send.SentRing.push_back
+        memoryMemoryInst.coreconvertAsRefSelf_SentSliceSentInst
+        memoryMemoryInst.coreconvertAsMutSelf_SentSliceSentInst self.sent
         {
           send.Sent.EMPTY
             with
@@ -99,10 +83,7 @@ def rules.TcpConnection.zero_window_probe
             probe := true
         }
     let (segment, self1) ←
-      rules.TcpConnection.render coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
+      rules.TcpConnection.render memoryMemoryInst
         { self with tcb := t, unsent := i3, sent := sr }
         {
           send.Sent.EMPTY
@@ -115,9 +96,6 @@ def rules.TcpConnection.zero_window_probe
             rto := i1,
             probe := true
         }
-    rules.TcpConnection.emit coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self1 segment
+    rules.TcpConnection.emit memoryMemoryInst self1 segment
 
 end fictionet_engine_tcp

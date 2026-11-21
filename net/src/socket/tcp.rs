@@ -20,18 +20,17 @@
 //! - The initial sequence number is RFC 6528's: a clock and a keyed hash
 //!   of the socket pair, keyed by the interface's random seed.
 
-use std::cell::Cell;
-use std::rc::Rc;
-
 use fictionet_core::byte_stream::octets::Octets;
 use fictionet_core::endpoints::{One, isn_hash};
 use fictionet_core::{ChaCha20, Down, Holds, Queue, Room, SM, Source, Time, Up, Wake};
+use fictionet_engine_tcp::rules::Raw;
+use fictionet_engine_tcp::send::Sent;
 use fictionet_engine_tcp::{
-    Arrival, Config, FromIp, Payload, RecvMore, Report, Route, Segment, Services, State as Engine,
+    Arrival, Config, FromIp, Memory, Parts, Payload, RecvMore, Report, Segment, State as Engine,
     TcpConnection, ToIp, ToUser, UserCall, flags,
 };
 
-use crate::buf::{Buf, HEAD};
+use crate::buf::{Buf, Packets};
 use crate::iface::Context;
 use crate::storage::ManagedSlice;
 use crate::time::{Duration, Instant};
@@ -193,35 +192,6 @@ impl AsMut<[u8]> for SocketBuffer<'_> {
     }
 }
 
-/// What the connection engine is given besides its inputs: its ISS, the
-/// buffers its segments and deliveries are written into, and what IP
-/// options cost.
-struct Services4 {
-    /// RFC 6528's `F()` of the connection's socket pair, set by the socket
-    /// before the engine draws its ISS.
-    offset: Rc<Cell<u32>>,
-}
-
-impl Services<Buf> for Services4 {
-    /// RFC 6528 3: the clock in four-microsecond steps plus `F()`.
-    fn iss(&mut self, now: u64) -> u32 {
-        (now.wrapping_mul(250) as u32).wrapping_add(self.offset.get())
-    }
-
-    /// Pooled octets, with room in front for the TCP header.
-    fn buffer(&mut self, len: usize) -> Buf {
-        Buf::take(len, HEAD)
-    }
-
-    /// RFC 791 3.1: a source route option's octets, padded.
-    fn option_octets(&self, route: &Option<Route>) -> u32 {
-        match route {
-            Some(r) => (3 + 4 * u32::from(r.len)).next_multiple_of(4),
-            None => 0,
-        }
-    }
-}
-
 /// The queues of one connection: retransmission entries, requests for IP,
 /// notices, deferred segments.
 const SENT: usize = 64;
@@ -229,8 +199,23 @@ const IPQ: usize = 64;
 const USERQ: usize = 64;
 const DEFER: usize = 64;
 
-type Connection<'a> =
-    TcpConnection<Buf, Services4, SocketBuffer<'a>, Box<[u64]>, SENT, IPQ, USERQ, DEFER>;
+/// A socket's connection memory: the socket's buffers, bitmaps sized to
+/// them, and fixed queues; segments that leave by value take pooled
+/// octets, with room in front for the TCP header (`buf::Packets`).
+struct SocketMemory<'a>(core::marker::PhantomData<&'a ()>);
+
+impl<'a> Memory for SocketMemory<'a> {
+    type Packet = Buf;
+    type Packets = Packets;
+    type Buffer = SocketBuffer<'a>;
+    type Bitmap = Box<[u64]>;
+    type Sent = [Sent; SENT];
+    type Ip = [Option<ToIp<Buf>>; IPQ];
+    type User = [Option<ToUser<SocketBuffer<'a>>>; USERQ];
+    type Deferred = [Option<Raw<Buf>>; DEFER];
+}
+
+type Connection<'a> = TcpConnection<SocketMemory<'a>>;
 
 /// How many writes a socket keeps between polls.
 const WRITES: usize = 16;
@@ -263,7 +248,6 @@ pub(crate) struct Outgoing {
 /// A TCP socket.
 pub struct Socket<'a> {
     connection: Box<Connection<'a>>,
-    offset: Rc<Cell<u32>>,
     /// The two buffers while the connection does not hold them.
     buffers: Option<(SocketBuffer<'a>, SocketBuffer<'a>)>,
     rx_capacity: usize,
@@ -318,19 +302,24 @@ impl<'a> Socket<'a> {
         let tx = tx_buffer.into();
         let rx_capacity = rx.capacity();
         let tx_capacity = tx.capacity();
-        let offset = Rc::new(Cell::new(0));
         let held = vec![0u64; rx_capacity.div_ceil(64).max(1)].into_boxed_slice();
         let board = vec![0u64; (tx_capacity + 2).div_ceil(64).max(1)].into_boxed_slice();
-        let services = Services4 {
-            offset: Rc::clone(&offset),
+        let parts = Parts {
+            packets: Packets,
+            held,
+            board,
+            sent: [Sent::EMPTY; SENT],
+            ip: core::array::from_fn(|_| None),
+            user: core::array::from_fn(|_| None),
+            deferred: core::array::from_fn(|_| None),
         };
         let connection = Box::new(
-            Connection::new(config(rx_capacity), services, held, board)
+            Connection::new(config(rx_capacity), parts)
+                .ok()
                 .expect("the settings are valid"),
         );
         Self {
             connection,
-            offset,
             buffers: Some((rx, tx)),
             rx_capacity,
             tx_capacity,
@@ -571,7 +560,7 @@ impl<'a> Socket<'a> {
         self.local = Some(local);
         self.remote = Some(remote);
         self.now = Time(cx.now_ms());
-        self.offset.set(cx.isn_offset(local, remote));
+        self.connection.set_iss_offset(cx.isn_offset(local, remote));
         self.command(UserCall::OpenActive {
             local_address: Some(address.to_engine()),
             remote_broadcast: false,
@@ -803,7 +792,7 @@ impl<'a> Socket<'a> {
         if self.state() == State::Listen {
             self.local = Some(local);
             self.remote = Some(remote);
-            self.offset.set(offset(key, local, remote));
+            self.connection.set_iss_offset(offset(key, local, remote));
         }
         self.now = now;
         let arrival = Arrival {

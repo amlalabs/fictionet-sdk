@@ -31,8 +31,8 @@ use fictionet_bench_support::{Bench, Counter};
 use fictionet_core::byte_stream::octets::Octets;
 use fictionet_core::{Down, SM, Source, Time, Up};
 use fictionet_engine_tcp::{
-    Arrival, Config, FromIp, Payload, RecvMore, Route, Segment, Services, State, TcpConnection,
-    ToIp, ToUser, UserCall,
+    Arrival, Config, FromIp, Memory, Parts, Payload, RecvMore, Segment, State, TcpConnection, ToIp,
+    ToUser, UserCall,
 };
 
 /// A segment as IP hands it up, to this host's address, with no IP options.
@@ -103,32 +103,63 @@ impl AsMut<[u8]> for Buf {
     }
 }
 
-struct World {
-    iss: u32,
+impl fictionet_core::pool::Packet for Buf {
+    fn part(self, start: usize, end: usize) -> Option<Self> {
+        if (start > end) | (end > self.0.len()) {
+            return None;
+        }
+        Some(Buf(Rc::from(&self.0[start..end])))
+    }
 }
 
-impl Services<Buf> for World {
-    fn iss(&mut self, now: u64) -> u32 {
-        self.iss.wrapping_add((now as u32).wrapping_mul(250))
-    }
-    fn buffer(&mut self, len: usize) -> Buf {
-        Buf(Rc::from(vec![0u8; len]))
-    }
-    fn option_octets(&self, _route: &Option<Route>) -> u32 {
-        0
+/// The packet pool: fresh octets from the heap.
+struct Heap;
+
+impl fictionet_core::pool::Packets for Heap {
+    type Packet = Buf;
+    fn take(&mut self, len: usize) -> Option<Buf> {
+        Some(Buf(Rc::from(vec![0u8; len])))
     }
 }
 
 /// The receive and send buffers an open hands over, and the bitmap words.
 type Bytes = Box<[u8]>;
 type Words = Box<[u64]>;
-type Engine = TcpConnection<Buf, World, Bytes, Words, 256, 128, 64, 128>;
 
-/// An engine with bitmaps for 65536 octets received and 66558 sent.
-fn engine(config: Config, world: World) -> Box<Engine> {
-    let held = vec![0u64; 1024].into_boxed_slice();
-    let board = vec![0u64; 1040].into_boxed_slice();
-    Box::new(Engine::new(config, world, held, board).expect("valid"))
+/// The engine's memory: boxed bitmaps, and 256 retransmission entries,
+/// 128 requests for IP, 64 notices and 128 deferred segments inline.
+struct Mem;
+
+impl Memory for Mem {
+    type Packet = Buf;
+    type Packets = Heap;
+    type Buffer = Bytes;
+    type Bitmap = Words;
+    type Sent = [fictionet_engine_tcp::send::Sent; 256];
+    type Ip = [Option<ToIp<Buf>>; 128];
+    type User = [Option<ToUser<Bytes>>; 64];
+    type Deferred = [Option<fictionet_engine_tcp::rules::Raw<Buf>>; 128];
+}
+
+type Engine = TcpConnection<Mem>;
+
+/// An engine with bitmaps for 65536 octets received and 66558 sent, whose
+/// ISS is `iss` plus the clock.
+fn engine(config: Config, iss: u32) -> Box<Engine> {
+    let parts = Parts {
+        packets: Heap,
+        held: vec![0u64; 1024].into_boxed_slice(),
+        board: vec![0u64; 1040].into_boxed_slice(),
+        sent: [fictionet_engine_tcp::send::Sent::EMPTY; 256],
+        ip: core::array::from_fn(|_| None),
+        user: core::array::from_fn(|_| None),
+        deferred: core::array::from_fn(|_| None),
+    };
+    let config = Config {
+        iss_offset: iss,
+        ..config
+    };
+    Box::new(Engine::new(config, parts).ok().expect("valid"))
 }
 
 /// A 65535-octet buffer for an open.
@@ -222,9 +253,8 @@ struct Pair {
 
 impl Pair {
     fn new(a: Config, b: Config, meter: Meter) -> Self {
-        let world = |iss| World { iss };
-        let a = engine(a, world(1000));
-        let b = engine(b, world(2_000_000));
+        let a = engine(a, 1000);
+        let b = engine(b, 2_000_000);
         let mut pair = Pair {
             a,
             b,

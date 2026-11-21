@@ -3,16 +3,13 @@ module
 public import Aeneas
 public import FictionetCore.Groups.Time
 public import FictionetCore.Groups.endpoints_Ip
-public import FictionetCore.Groups.pool_Pool
-public import FictionetEngineTcp.Groups.host_index_Bucket
-public import FictionetEngineTcp.Groups.host_rows_Links
-public import FictionetEngineTcp.Groups.types_Dscp
-public import FictionetEngineTcp.Groups.host_upper_Status
+public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.host_Read
 public import FictionetEngineTcp.Groups.host_upper_KeepAlive
 public import FictionetEngineTcp.Groups.host_rows_Line
 public import FictionetEngineTcp.Groups.host_Tcp_retire
-public import FictionetEngineTcp.Groups.host_One
+public import FictionetEngineTcp.Groups.types_UserCall
+public import FictionetEngineTcp.Groups.TcpConnection_room_above
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -29,63 +26,68 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, F, Clause3_Settings>}::set]:
+/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, M, Clause1_Handle, Clause1_Rows, Clause1_Buckets, Clause1_Spare, Clause1_Clause0_Packet, Clause1_Clause0_Packets, Clause1_Clause0_Buffer, Clause1_Clause0_Bitmap, Clause1_Clause0_Sent, Clause1_Clause0_Ip, Clause1_Clause0_User, Clause1_Clause0_Deferred>}::set]:
     Source: 'engines/tcp/src/host/mod.rs' -/
 def host.Tcp.set
-  {P : Type _} {R : Type _} {X : Type _} {H : Type _} {C : Type _} {B : Type _}
-  {F : Type _} {Clause3_Settings : Type _} (fictionet_coreendpointsIpInst :
-  fictionet_core.endpoints.Ip P) (fictionet_corepoolPoolRRowHInst :
-  fictionet_core.pool.Pool R (host.rows.Row C H) H) (coremarkerCopyInst :
-  core.marker.Copy H) (ConnectionInst : host.Connection C B F Clause3_Settings)
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (coreconvertAsRefXSliceBucketInst :
-  core.convert.AsRef X (Slice (host.index.Bucket H)))
-  (coreconvertAsMutXSliceBucketInst : core.convert.AsMut X (Slice
-  (host.index.Bucket H))) (self : host.Tcp P R X H C B F Clause3_Settings)
-  (id : H) (now : fictionet_core.Time) (call : types.UserCall B F)
+  {P : Type _} {M : Type _} {Clause1_Handle : Type _} {Clause1_Rows : Type _}
+  {Clause1_Buckets : Type _} {Clause1_Spare : Type _} {Clause1_Clause0_Packet :
+  Type _} {Clause1_Clause0_Packets : Type _} {Clause1_Clause0_Buffer : Type _}
+  {Clause1_Clause0_Bitmap : Type _} {Clause1_Clause0_Sent : Type _}
+  {Clause1_Clause0_Ip : Type _} {Clause1_Clause0_User : Type _}
+  {Clause1_Clause0_Deferred : Type _} (fictionet_coreendpointsIpInst :
+  fictionet_core.endpoints.Ip P) (MemoryInst : host.Memory M Clause1_Handle
+  Clause1_Rows Clause1_Buckets Clause1_Spare Clause1_Clause0_Packet
+  Clause1_Clause0_Packets Clause1_Clause0_Buffer Clause1_Clause0_Bitmap
+  Clause1_Clause0_Sent Clause1_Clause0_Ip Clause1_Clause0_User
+  Clause1_Clause0_Deferred)
+  (self : host.Tcp P M Clause1_Handle Clause1_Rows Clause1_Buckets
+  Clause1_Spare Clause1_Clause0_Packet Clause1_Clause0_Packets
+  Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent
+  Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred)
+  (id : Clause1_Handle) (now : fictionet_core.Time)
+  (call : types.UserCall Clause1_Clause0_Packet Clause1_Clause0_Buffer)
   (read : host.Read) :
-  Result (Bool × (host.Tcp P R X H C B F Clause3_Settings))
+  Result (Bool × (host.Tcp P M Clause1_Handle Clause1_Rows Clause1_Buckets
+    Clause1_Spare Clause1_Clause0_Packet Clause1_Clause0_Packets
+    Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent
+    Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred))
   := do
   let (back, self1) ←
-    host.Tcp.step_above fictionet_coreendpointsIpInst
-      fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
-      coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      corecloneCloneInst coreconvertAsRefXSliceBucketInst
-      coreconvertAsMutXSliceBucketInst self id now call
+    host.Tcp.step_above fictionet_coreendpointsIpInst MemoryInst self id now
+      call
   let self2 ←
     match read with
     | host.Read.After =>
-      host.Tcp.after fictionet_coreendpointsIpInst
-        fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
-        coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-        corecloneCloneInst coreconvertAsRefXSliceBucketInst
-        coreconvertAsMutXSliceBucketInst self1 id
+      host.Tcp.after fictionet_coreendpointsIpInst MemoryInst self1 id
     | host.Read.Skip => ok self1
   let b := core.option.Option.is_none back
   ok (b, self2)
 
-/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, F, Clause3_Settings>}::adjust]:
+/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, M, Clause1_Handle, Clause1_Rows, Clause1_Buckets, Clause1_Spare, Clause1_Clause0_Packet, Clause1_Clause0_Packets, Clause1_Clause0_Buffer, Clause1_Clause0_Bitmap, Clause1_Clause0_Sent, Clause1_Clause0_Ip, Clause1_Clause0_User, Clause1_Clause0_Deferred>}::adjust]:
     Source: 'engines/tcp/src/host/mod.rs' -/
 def host.Tcp.adjust
-  {P : Type _} {R : Type _} {X : Type _} {H : Type _} {C : Type _} {B : Type _}
-  {F : Type _} {Clause3_Settings : Type _} (fictionet_coreendpointsIpInst :
-  fictionet_core.endpoints.Ip P) (fictionet_corepoolPoolRRowHInst :
-  fictionet_core.pool.Pool R (host.rows.Row C H) H) (coremarkerCopyInst :
-  core.marker.Copy H) (ConnectionInst : host.Connection C B F Clause3_Settings)
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (coreconvertAsRefXSliceBucketInst :
-  core.convert.AsRef X (Slice (host.index.Bucket H)))
-  (coreconvertAsMutXSliceBucketInst : core.convert.AsMut X (Slice
-  (host.index.Bucket H))) (self : host.Tcp P R X H C B F Clause3_Settings)
-  (id : H) (now : fictionet_core.Time) (changes : host.upper.Changes)
-  (read : host.Read) :
-  Result (Bool × (host.Tcp P R X H C B F Clause3_Settings) ×
+  {P : Type _} {M : Type _} {Clause1_Handle : Type _} {Clause1_Rows : Type _}
+  {Clause1_Buckets : Type _} {Clause1_Spare : Type _} {Clause1_Clause0_Packet :
+  Type _} {Clause1_Clause0_Packets : Type _} {Clause1_Clause0_Buffer : Type _}
+  {Clause1_Clause0_Bitmap : Type _} {Clause1_Clause0_Sent : Type _}
+  {Clause1_Clause0_Ip : Type _} {Clause1_Clause0_User : Type _}
+  {Clause1_Clause0_Deferred : Type _} (fictionet_coreendpointsIpInst :
+  fictionet_core.endpoints.Ip P) (MemoryInst : host.Memory M Clause1_Handle
+  Clause1_Rows Clause1_Buckets Clause1_Spare Clause1_Clause0_Packet
+  Clause1_Clause0_Packets Clause1_Clause0_Buffer Clause1_Clause0_Bitmap
+  Clause1_Clause0_Sent Clause1_Clause0_Ip Clause1_Clause0_User
+  Clause1_Clause0_Deferred)
+  (self : host.Tcp P M Clause1_Handle Clause1_Rows Clause1_Buckets
+  Clause1_Spare Clause1_Clause0_Packet Clause1_Clause0_Packets
+  Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent
+  Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred)
+  (id : Clause1_Handle) (now : fictionet_core.Time)
+  (changes : host.upper.Changes) (read : host.Read) :
+  Result (Bool × (host.Tcp P M Clause1_Handle Clause1_Rows Clause1_Buckets
+    Clause1_Spare Clause1_Clause0_Packet Clause1_Clause0_Packets
+    Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent
+    Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred) ×
     host.upper.Changes)
   := do
   match changes.diffserv with
@@ -100,23 +102,14 @@ def host.Tcp.adjust
           | none => ok (true, self, changes)
           | some on =>
             let (b, self1) ←
-              host.Tcp.set fictionet_coreendpointsIpInst
-                fictionet_corepoolPoolRRowHInst coremarkerCopyInst
-                ConnectionInst coreconvertAsRefBSliceU8Inst
-                coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                coreconvertAsRefXSliceBucketInst
-                coreconvertAsMutXSliceBucketInst self id now
+              host.Tcp.set fictionet_coreendpointsIpInst MemoryInst self id now
                 (types.UserCall.SetReports on) read
             if b
             then ok (true, self1, { changes with reports := none })
             else ok (false, self1, changes)
         | some keep =>
           let (b, self1) ←
-            host.Tcp.set fictionet_coreendpointsIpInst
-              fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
-              coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-              corecloneCloneInst coreconvertAsRefXSliceBucketInst
-              coreconvertAsMutXSliceBucketInst self id now
+            host.Tcp.set fictionet_coreendpointsIpInst MemoryInst self id now
               (types.UserCall.SetKeepAlive keep.on keep.idle_ms) read
           if b
           then
@@ -124,13 +117,8 @@ def host.Tcp.adjust
             | none => ok (true, self1, { changes with keep_alive := none })
             | some on =>
               let (b1, self2) ←
-                host.Tcp.set fictionet_coreendpointsIpInst
-                  fictionet_corepoolPoolRRowHInst coremarkerCopyInst
-                  ConnectionInst coreconvertAsRefBSliceU8Inst
-                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                  coreconvertAsRefXSliceBucketInst
-                  coreconvertAsMutXSliceBucketInst self1 id now
-                  (types.UserCall.SetReports on) read
+                host.Tcp.set fictionet_coreendpointsIpInst MemoryInst self1 id
+                  now (types.UserCall.SetReports on) read
               if b1
               then
                 ok (true, self2,
@@ -139,12 +127,8 @@ def host.Tcp.adjust
           else ok (false, self1, changes)
       | some r2 =>
         let (b, self1) ←
-          host.Tcp.set fictionet_coreendpointsIpInst
-            fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
-            coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-            corecloneCloneInst coreconvertAsRefXSliceBucketInst
-            coreconvertAsMutXSliceBucketInst self id now (types.UserCall.SetR2
-            r2) read
+          host.Tcp.set fictionet_coreendpointsIpInst MemoryInst self id now
+            (types.UserCall.SetR2 r2) read
         if b
         then
           match changes.keep_alive with
@@ -153,26 +137,16 @@ def host.Tcp.adjust
             | none => ok (true, self1, { changes with r2 := none })
             | some on =>
               let (b1, self2) ←
-                host.Tcp.set fictionet_coreendpointsIpInst
-                  fictionet_corepoolPoolRRowHInst coremarkerCopyInst
-                  ConnectionInst coreconvertAsRefBSliceU8Inst
-                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                  coreconvertAsRefXSliceBucketInst
-                  coreconvertAsMutXSliceBucketInst self1 id now
-                  (types.UserCall.SetReports on) read
+                host.Tcp.set fictionet_coreendpointsIpInst MemoryInst self1 id
+                  now (types.UserCall.SetReports on) read
               if b1
               then
                 ok (true, self2, { changes with r2 := none, reports := none })
               else ok (false, self2, { changes with r2 := none })
           | some keep =>
             let (b1, self2) ←
-              host.Tcp.set fictionet_coreendpointsIpInst
-                fictionet_corepoolPoolRRowHInst coremarkerCopyInst
-                ConnectionInst coreconvertAsRefBSliceU8Inst
-                coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                coreconvertAsRefXSliceBucketInst
-                coreconvertAsMutXSliceBucketInst self1 id now
-                (types.UserCall.SetKeepAlive keep.on keep.idle_ms) read
+              host.Tcp.set fictionet_coreendpointsIpInst MemoryInst self1 id
+                now (types.UserCall.SetKeepAlive keep.on keep.idle_ms) read
             if b1
             then
               match changes.reports with
@@ -181,13 +155,8 @@ def host.Tcp.adjust
                   { changes with r2 := none, keep_alive := none })
               | some on =>
                 let (b2, self3) ←
-                  host.Tcp.set fictionet_coreendpointsIpInst
-                    fictionet_corepoolPoolRRowHInst coremarkerCopyInst
-                    ConnectionInst coreconvertAsRefBSliceU8Inst
-                    coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                    coreconvertAsRefXSliceBucketInst
-                    coreconvertAsMutXSliceBucketInst self2 id now
-                    (types.UserCall.SetReports on) read
+                  host.Tcp.set fictionet_coreendpointsIpInst MemoryInst self2
+                    id now (types.UserCall.SetReports on) read
                 if b2
                 then
                   ok (true, self3,
@@ -203,12 +172,8 @@ def host.Tcp.adjust
         else ok (false, self1, changes)
     | some on =>
       let (b, self1) ←
-        host.Tcp.set fictionet_coreendpointsIpInst
-          fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
-          coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-          corecloneCloneInst coreconvertAsRefXSliceBucketInst
-          coreconvertAsMutXSliceBucketInst self id now (types.UserCall.SetNagle
-          on) read
+        host.Tcp.set fictionet_coreendpointsIpInst MemoryInst self id now
+          (types.UserCall.SetNagle on) read
       if b
       then
         match changes.r2 with
@@ -219,13 +184,8 @@ def host.Tcp.adjust
             | none => ok (true, self1, { changes with nagle := none })
             | some on1 =>
               let (b1, self2) ←
-                host.Tcp.set fictionet_coreendpointsIpInst
-                  fictionet_corepoolPoolRRowHInst coremarkerCopyInst
-                  ConnectionInst coreconvertAsRefBSliceU8Inst
-                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                  coreconvertAsRefXSliceBucketInst
-                  coreconvertAsMutXSliceBucketInst self1 id now
-                  (types.UserCall.SetReports on1) read
+                host.Tcp.set fictionet_coreendpointsIpInst MemoryInst self1 id
+                  now (types.UserCall.SetReports on1) read
               if b1
               then
                 ok (true, self2,
@@ -233,13 +193,8 @@ def host.Tcp.adjust
               else ok (false, self2, { changes with nagle := none })
           | some keep =>
             let (b1, self2) ←
-              host.Tcp.set fictionet_coreendpointsIpInst
-                fictionet_corepoolPoolRRowHInst coremarkerCopyInst
-                ConnectionInst coreconvertAsRefBSliceU8Inst
-                coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                coreconvertAsRefXSliceBucketInst
-                coreconvertAsMutXSliceBucketInst self1 id now
-                (types.UserCall.SetKeepAlive keep.on keep.idle_ms) read
+              host.Tcp.set fictionet_coreendpointsIpInst MemoryInst self1 id
+                now (types.UserCall.SetKeepAlive keep.on keep.idle_ms) read
             if b1
             then
               match changes.reports with
@@ -248,13 +203,8 @@ def host.Tcp.adjust
                   { changes with nagle := none, keep_alive := none })
               | some on1 =>
                 let (b2, self3) ←
-                  host.Tcp.set fictionet_coreendpointsIpInst
-                    fictionet_corepoolPoolRRowHInst coremarkerCopyInst
-                    ConnectionInst coreconvertAsRefBSliceU8Inst
-                    coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                    coreconvertAsRefXSliceBucketInst
-                    coreconvertAsMutXSliceBucketInst self2 id now
-                    (types.UserCall.SetReports on1) read
+                  host.Tcp.set fictionet_coreendpointsIpInst MemoryInst self2
+                    id now (types.UserCall.SetReports on1) read
                 if b2
                 then
                   ok (true, self3,
@@ -269,11 +219,7 @@ def host.Tcp.adjust
             else ok (false, self2, { changes with nagle := none })
         | some r2 =>
           let (b1, self2) ←
-            host.Tcp.set fictionet_coreendpointsIpInst
-              fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
-              coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-              corecloneCloneInst coreconvertAsRefXSliceBucketInst
-              coreconvertAsMutXSliceBucketInst self1 id now
+            host.Tcp.set fictionet_coreendpointsIpInst MemoryInst self1 id now
               (types.UserCall.SetR2 r2) read
           if b1
           then
@@ -284,13 +230,8 @@ def host.Tcp.adjust
                 ok (true, self2, { changes with nagle := none, r2 := none })
               | some on1 =>
                 let (b2, self3) ←
-                  host.Tcp.set fictionet_coreendpointsIpInst
-                    fictionet_corepoolPoolRRowHInst coremarkerCopyInst
-                    ConnectionInst coreconvertAsRefBSliceU8Inst
-                    coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                    coreconvertAsRefXSliceBucketInst
-                    coreconvertAsMutXSliceBucketInst self2 id now
-                    (types.UserCall.SetReports on1) read
+                  host.Tcp.set fictionet_coreendpointsIpInst MemoryInst self2
+                    id now (types.UserCall.SetReports on1) read
                 if b2
                 then
                   ok (true, self3,
@@ -299,13 +240,8 @@ def host.Tcp.adjust
                   ok (false, self3, { changes with nagle := none, r2 := none })
             | some keep =>
               let (b2, self3) ←
-                host.Tcp.set fictionet_coreendpointsIpInst
-                  fictionet_corepoolPoolRRowHInst coremarkerCopyInst
-                  ConnectionInst coreconvertAsRefBSliceU8Inst
-                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                  coreconvertAsRefXSliceBucketInst
-                  coreconvertAsMutXSliceBucketInst self2 id now
-                  (types.UserCall.SetKeepAlive keep.on keep.idle_ms) read
+                host.Tcp.set fictionet_coreendpointsIpInst MemoryInst self2 id
+                  now (types.UserCall.SetKeepAlive keep.on keep.idle_ms) read
               if b2
               then
                 match changes.reports with
@@ -318,13 +254,8 @@ def host.Tcp.adjust
                     })
                 | some on1 =>
                   let (b3, self4) ←
-                    host.Tcp.set fictionet_coreendpointsIpInst
-                      fictionet_corepoolPoolRRowHInst coremarkerCopyInst
-                      ConnectionInst coreconvertAsRefBSliceU8Inst
-                      coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                      coreconvertAsRefXSliceBucketInst
-                      coreconvertAsMutXSliceBucketInst self3 id now
-                      (types.UserCall.SetReports on1) read
+                    host.Tcp.set fictionet_coreendpointsIpInst MemoryInst self3
+                      id now (types.UserCall.SetReports on1) read
                   if b3
                   then
                     ok (true, self4,
@@ -349,11 +280,7 @@ def host.Tcp.adjust
       else ok (false, self1, changes)
   | some value =>
     let (b, self1) ←
-      host.Tcp.set fictionet_coreendpointsIpInst
-        fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
-        coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-        corecloneCloneInst coreconvertAsRefXSliceBucketInst
-        coreconvertAsMutXSliceBucketInst self id now
+      host.Tcp.set fictionet_coreendpointsIpInst MemoryInst self id now
         (types.UserCall.SetDiffserv value) read
     if b
     then
@@ -367,13 +294,8 @@ def host.Tcp.adjust
             | none => ok (true, self1, { changes with diffserv := none })
             | some on =>
               let (b1, self2) ←
-                host.Tcp.set fictionet_coreendpointsIpInst
-                  fictionet_corepoolPoolRRowHInst coremarkerCopyInst
-                  ConnectionInst coreconvertAsRefBSliceU8Inst
-                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                  coreconvertAsRefXSliceBucketInst
-                  coreconvertAsMutXSliceBucketInst self1 id now
-                  (types.UserCall.SetReports on) read
+                host.Tcp.set fictionet_coreendpointsIpInst MemoryInst self1 id
+                  now (types.UserCall.SetReports on) read
               if b1
               then
                 ok (true, self2,
@@ -381,13 +303,8 @@ def host.Tcp.adjust
               else ok (false, self2, { changes with diffserv := none })
           | some keep =>
             let (b1, self2) ←
-              host.Tcp.set fictionet_coreendpointsIpInst
-                fictionet_corepoolPoolRRowHInst coremarkerCopyInst
-                ConnectionInst coreconvertAsRefBSliceU8Inst
-                coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                coreconvertAsRefXSliceBucketInst
-                coreconvertAsMutXSliceBucketInst self1 id now
-                (types.UserCall.SetKeepAlive keep.on keep.idle_ms) read
+              host.Tcp.set fictionet_coreendpointsIpInst MemoryInst self1 id
+                now (types.UserCall.SetKeepAlive keep.on keep.idle_ms) read
             if b1
             then
               match changes.reports with
@@ -396,13 +313,8 @@ def host.Tcp.adjust
                   { changes with diffserv := none, keep_alive := none })
               | some on =>
                 let (b2, self3) ←
-                  host.Tcp.set fictionet_coreendpointsIpInst
-                    fictionet_corepoolPoolRRowHInst coremarkerCopyInst
-                    ConnectionInst coreconvertAsRefBSliceU8Inst
-                    coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                    coreconvertAsRefXSliceBucketInst
-                    coreconvertAsMutXSliceBucketInst self2 id now
-                    (types.UserCall.SetReports on) read
+                  host.Tcp.set fictionet_coreendpointsIpInst MemoryInst self2
+                    id now (types.UserCall.SetReports on) read
                 if b2
                 then
                   ok (true, self3,
@@ -417,11 +329,7 @@ def host.Tcp.adjust
             else ok (false, self2, { changes with diffserv := none })
         | some r2 =>
           let (b1, self2) ←
-            host.Tcp.set fictionet_coreendpointsIpInst
-              fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
-              coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-              corecloneCloneInst coreconvertAsRefXSliceBucketInst
-              coreconvertAsMutXSliceBucketInst self1 id now
+            host.Tcp.set fictionet_coreendpointsIpInst MemoryInst self1 id now
               (types.UserCall.SetR2 r2) read
           if b1
           then
@@ -432,13 +340,8 @@ def host.Tcp.adjust
                 ok (true, self2, { changes with diffserv := none, r2 := none })
               | some on =>
                 let (b2, self3) ←
-                  host.Tcp.set fictionet_coreendpointsIpInst
-                    fictionet_corepoolPoolRRowHInst coremarkerCopyInst
-                    ConnectionInst coreconvertAsRefBSliceU8Inst
-                    coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                    coreconvertAsRefXSliceBucketInst
-                    coreconvertAsMutXSliceBucketInst self2 id now
-                    (types.UserCall.SetReports on) read
+                  host.Tcp.set fictionet_coreendpointsIpInst MemoryInst self2
+                    id now (types.UserCall.SetReports on) read
                 if b2
                 then
                   ok (true, self3,
@@ -452,13 +355,8 @@ def host.Tcp.adjust
                     { changes with diffserv := none, r2 := none })
             | some keep =>
               let (b2, self3) ←
-                host.Tcp.set fictionet_coreendpointsIpInst
-                  fictionet_corepoolPoolRRowHInst coremarkerCopyInst
-                  ConnectionInst coreconvertAsRefBSliceU8Inst
-                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                  coreconvertAsRefXSliceBucketInst
-                  coreconvertAsMutXSliceBucketInst self2 id now
-                  (types.UserCall.SetKeepAlive keep.on keep.idle_ms) read
+                host.Tcp.set fictionet_coreendpointsIpInst MemoryInst self2 id
+                  now (types.UserCall.SetKeepAlive keep.on keep.idle_ms) read
               if b2
               then
                 match changes.reports with
@@ -471,13 +369,8 @@ def host.Tcp.adjust
                     })
                 | some on =>
                   let (b3, self4) ←
-                    host.Tcp.set fictionet_coreendpointsIpInst
-                      fictionet_corepoolPoolRRowHInst coremarkerCopyInst
-                      ConnectionInst coreconvertAsRefBSliceU8Inst
-                      coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                      coreconvertAsRefXSliceBucketInst
-                      coreconvertAsMutXSliceBucketInst self3 id now
-                      (types.UserCall.SetReports on) read
+                    host.Tcp.set fictionet_coreendpointsIpInst MemoryInst self3
+                      id now (types.UserCall.SetReports on) read
                   if b3
                   then
                     ok (true, self4,
@@ -502,11 +395,7 @@ def host.Tcp.adjust
           else ok (false, self2, { changes with diffserv := none })
       | some on =>
         let (b1, self2) ←
-          host.Tcp.set fictionet_coreendpointsIpInst
-            fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
-            coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-            corecloneCloneInst coreconvertAsRefXSliceBucketInst
-            coreconvertAsMutXSliceBucketInst self1 id now
+          host.Tcp.set fictionet_coreendpointsIpInst MemoryInst self1 id now
             (types.UserCall.SetNagle on) read
         if b1
         then
@@ -520,13 +409,8 @@ def host.Tcp.adjust
                   { changes with diffserv := none, nagle := none })
               | some on1 =>
                 let (b2, self3) ←
-                  host.Tcp.set fictionet_coreendpointsIpInst
-                    fictionet_corepoolPoolRRowHInst coremarkerCopyInst
-                    ConnectionInst coreconvertAsRefBSliceU8Inst
-                    coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                    coreconvertAsRefXSliceBucketInst
-                    coreconvertAsMutXSliceBucketInst self2 id now
-                    (types.UserCall.SetReports on1) read
+                  host.Tcp.set fictionet_coreendpointsIpInst MemoryInst self2
+                    id now (types.UserCall.SetReports on1) read
                 if b2
                 then
                   ok (true, self3,
@@ -540,13 +424,8 @@ def host.Tcp.adjust
                     { changes with diffserv := none, nagle := none })
             | some keep =>
               let (b2, self3) ←
-                host.Tcp.set fictionet_coreendpointsIpInst
-                  fictionet_corepoolPoolRRowHInst coremarkerCopyInst
-                  ConnectionInst coreconvertAsRefBSliceU8Inst
-                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                  coreconvertAsRefXSliceBucketInst
-                  coreconvertAsMutXSliceBucketInst self2 id now
-                  (types.UserCall.SetKeepAlive keep.on keep.idle_ms) read
+                host.Tcp.set fictionet_coreendpointsIpInst MemoryInst self2 id
+                  now (types.UserCall.SetKeepAlive keep.on keep.idle_ms) read
               if b2
               then
                 match changes.reports with
@@ -559,13 +438,8 @@ def host.Tcp.adjust
                     })
                 | some on1 =>
                   let (b3, self4) ←
-                    host.Tcp.set fictionet_coreendpointsIpInst
-                      fictionet_corepoolPoolRRowHInst coremarkerCopyInst
-                      ConnectionInst coreconvertAsRefBSliceU8Inst
-                      coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                      coreconvertAsRefXSliceBucketInst
-                      coreconvertAsMutXSliceBucketInst self3 id now
-                      (types.UserCall.SetReports on1) read
+                    host.Tcp.set fictionet_coreendpointsIpInst MemoryInst self3
+                      id now (types.UserCall.SetReports on1) read
                   if b3
                   then
                     ok (true, self4,
@@ -589,13 +463,8 @@ def host.Tcp.adjust
                   { changes with diffserv := none, nagle := none })
           | some r2 =>
             let (b2, self3) ←
-              host.Tcp.set fictionet_coreendpointsIpInst
-                fictionet_corepoolPoolRRowHInst coremarkerCopyInst
-                ConnectionInst coreconvertAsRefBSliceU8Inst
-                coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                coreconvertAsRefXSliceBucketInst
-                coreconvertAsMutXSliceBucketInst self2 id now
-                (types.UserCall.SetR2 r2) read
+              host.Tcp.set fictionet_coreendpointsIpInst MemoryInst self2 id
+                now (types.UserCall.SetR2 r2) read
             if b2
             then
               match changes.keep_alive with
@@ -607,13 +476,8 @@ def host.Tcp.adjust
                     })
                 | some on1 =>
                   let (b3, self4) ←
-                    host.Tcp.set fictionet_coreendpointsIpInst
-                      fictionet_corepoolPoolRRowHInst coremarkerCopyInst
-                      ConnectionInst coreconvertAsRefBSliceU8Inst
-                      coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                      coreconvertAsRefXSliceBucketInst
-                      coreconvertAsMutXSliceBucketInst self3 id now
-                      (types.UserCall.SetReports on1) read
+                    host.Tcp.set fictionet_coreendpointsIpInst MemoryInst self3
+                      id now (types.UserCall.SetReports on1) read
                   if b3
                   then
                     ok (true, self4,
@@ -634,13 +498,9 @@ def host.Tcp.adjust
                       })
               | some keep =>
                 let (b3, self4) ←
-                  host.Tcp.set fictionet_coreendpointsIpInst
-                    fictionet_corepoolPoolRRowHInst coremarkerCopyInst
-                    ConnectionInst coreconvertAsRefBSliceU8Inst
-                    coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                    coreconvertAsRefXSliceBucketInst
-                    coreconvertAsMutXSliceBucketInst self3 id now
-                    (types.UserCall.SetKeepAlive keep.on keep.idle_ms) read
+                  host.Tcp.set fictionet_coreendpointsIpInst MemoryInst self3
+                    id now (types.UserCall.SetKeepAlive keep.on keep.idle_ms)
+                    read
                 if b3
                 then
                   match changes.reports with
@@ -656,13 +516,8 @@ def host.Tcp.adjust
                       })
                   | some on1 =>
                     let (b4, self5) ←
-                      host.Tcp.set fictionet_coreendpointsIpInst
-                        fictionet_corepoolPoolRRowHInst coremarkerCopyInst
-                        ConnectionInst coreconvertAsRefBSliceU8Inst
-                        coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                        coreconvertAsRefXSliceBucketInst
-                        coreconvertAsMutXSliceBucketInst self4 id now
-                        (types.UserCall.SetReports on1) read
+                      host.Tcp.set fictionet_coreendpointsIpInst MemoryInst
+                        self4 id now (types.UserCall.SetReports on1) read
                     if b4
                     then
                       ok (true, self5,
