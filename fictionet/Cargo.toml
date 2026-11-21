@@ -19,6 +19,7 @@ fictionet-codec = { path = "../codec" }
 fictionet-crypto = { path = "../crypto" }
 fictionet-packets = { path = "../packets" }
 fictionet-engines = { path = "../engines" }
+fictionet-net = { path = "../net" }
 fictionet-simd = { path = "../simd" }
 fictionet-proto-asn1 = { path = "../protocols/asn1" }
 fictionet-proto-dhcp = { path = "../protocols/dhcp" }
