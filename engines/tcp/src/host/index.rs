@@ -395,9 +395,9 @@ impl<H: Copy, X: AsRef<[Bucket<H>]> + AsMut<[Bucket<H>]>> Index<H, X> {
                 }
                 let found = (row.key, row.chain, row.path, row.on_path);
                 row.indexed = false;
-                row.chain = Links::none();
+                row.chain = Links::unlinked();
                 row.on_path = false;
-                row.path = Links::none();
+                row.path = Links::unlinked();
                 found
             }
             None => return,

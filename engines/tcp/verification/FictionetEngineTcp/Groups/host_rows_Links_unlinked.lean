@@ -22,10 +22,10 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::host::rows::{fictionet_engine_tcp::host::rows::Links<H>}::none]:
+/-- [fictionet_engine_tcp::host::rows::{fictionet_engine_tcp::host::rows::Links<H>}::unlinked]:
     Source: 'engines/tcp/src/host/rows.rs'
     Visibility: public -/
-def host.rows.Links.none (H : Type _) : Result (host.rows.Links H) := do
+def host.rows.Links.unlinked (H : Type _) : Result (host.rows.Links H) := do
   ok { prev := none, next := none }
 
 end fictionet_engine_tcp
