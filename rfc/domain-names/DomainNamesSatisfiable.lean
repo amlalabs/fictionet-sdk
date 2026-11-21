@@ -6,8 +6,8 @@ import DomainNames
 A plain model meets every field of `DomainNames.Conforms` together, for every
 choice of policy: the obligations do not conflict. The model answers with the
 spec's own definitions and decides the relational rules classically. It imports
-no translation; the translated `core::domain_names` discharges the same
-structure in `core/verification/DomainNameConforms.lean`.
+no translation; the translated `fictionet_proto_domain_names` discharges the same
+structure in `protocols/domain-names/verification/DomainNameConforms.lean`.
 
 The examples after the theorem show each relational rule both accepting and
 rejecting, so no obligation is met by a model that always says no.

@@ -111,7 +111,7 @@ theorem clear_probes_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer
 /-- What a moved route's change notice charges: one row, the destination
 and the new gateway (`output_storage` of `RouteChanged`, the spec's
 `Output.storage` of `routeChanged`). -/
-def moveCharge (n : fictionet_core.net.header.Address) (r : engine.Route) : Nat :=
+def moveCharge (n : fictionet_core.addresses.Address) (r : engine.Route) : Nat :=
   1 + (addr r.destination).length + (addr n).length
 
 /-- `move_route` sets the row, queues the change notice and charges it, and
@@ -120,7 +120,7 @@ theorem move_route_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B
     (self : engine.Ip B Q S F H) {rs : List engine.Route} (hr : RowsHolds self.routes rs)
     {ys : List (engine.Output B)} (hq : Upper bytes self ys)
     (room : ys.length < Q.val) {ps : List engine.PathMtu} (hp : RowsHolds self.paths ps)
-    (at_ : Usize) (hat : at_.val < rs.length) (r : engine.Route) (gw : fictionet_core.net.header.Address)
+    (at_ : Usize) (hat : at_.val < rs.length) (r : engine.Route) (gw : fictionet_core.addresses.Address)
     (small : self.storage.val + moveCharge gw r < 2 ^ 64) :
     ∃ r' q' o' p' st, engine.Ip.move_route inst self at_ r gw =
         ok { self with routes := r', received := q', outputs := o', paths := p', storage := st } ∧
@@ -156,11 +156,11 @@ theorem move_route_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B
 
 /-- A route after `g` failed and the engine chose `n`: a route through `g`
 goes through `n`, any other stays. -/
-def moveTo (g n : fictionet_core.net.header.Address) (r : engine.Route) : engine.Route :=
+def moveTo (g n : fictionet_core.addresses.Address) (r : engine.Route) : engine.Route :=
   if through g r then { r with gateway := n } else r
 
 /-- The change notices of the moved routes, in row order. -/
-def notices (n : fictionet_core.net.header.Address) (L : List engine.Route) : List (engine.Output B) :=
+def notices (n : fictionet_core.addresses.Address) (L : List engine.Route) : List (engine.Output B) :=
   L.map (fun r => .RouteChanged r.destination r.tos n)
 
 /-- A Path MTU row after the routes `L` changed gateway: when one of them is
@@ -197,7 +197,7 @@ set_option maxHeartbeats 1000000 in
 /-- The moving scan from row `j`, with the rows before `j` moved, their
 notices queued and charged, and their paths' probes voided. -/
 theorem reroute_loop_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
-    (g n : fictionet_core.net.header.Address) (ne : addr n ≠ addr g) {xs : List engine.Route}
+    (g n : fictionet_core.addresses.Address) (ne : addr n ≠ addr g) {xs : List engine.Route}
     {ys : List (engine.Output B)} {ps : List engine.PathMtu} (st0 : Nat)
     (room : ys.length + (xs.filter (through g)).length ≤ Q.val)
     (small : st0 + ((xs.filter (through g)).map (moveCharge n)).sum < 2 ^ 64) :
@@ -314,7 +314,7 @@ theorem reroute_loop_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer
 /-- `reroute` moves every route through `g` to `n`, queues and charges one
 notice per moved route in row order, and voids the probes of their paths. -/
 theorem reroute_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
-    (self : engine.Ip B Q S F H) (g n : fictionet_core.net.header.Address) (ne : addr n ≠ addr g)
+    (self : engine.Ip B Q S F H) (g n : fictionet_core.addresses.Address) (ne : addr n ≠ addr g)
     {xs : List engine.Route} (hr : RowsHolds self.routes xs)
     {ys : List (engine.Output B)} (hq : Upper bytes self ys)
     {ps : List engine.PathMtu} (hp : RowsHolds self.paths ps)
@@ -350,7 +350,7 @@ theorem reroute_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Dr
 the new mark and its charge. Under `Rel`, with room for the mark, they give
 the spec's `Machine.markFailed`. -/
 theorem mark_rel {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
-    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m) (g : fictionet_core.net.header.Address)
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m) (g : fictionet_core.addresses.Address)
     (room : (m.failed.filter (· != (isV6 g, addr g))).length < H.val)
     (fit : (m.markFailed (isV6 g) (addr g)).Fits (conf s.config Q S F H)) :
     ∃ r' st r i6 i7 i8, engine.Ip.unfail inst s g = ok { s with failed := r', storage := st } ∧
@@ -410,7 +410,7 @@ theorem mark_rel {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
 the entries `moves` selects. -/
 theorem filter_through {Q S F H : Usize} {s : engine.Ip B Q S F H} {m : IpSpec.Machine}
     (rel : Rel bytes s m) {xs : List engine.Route} (hm : m.routes = xs.map route)
-    (g : fictionet_core.net.header.Address)
+    (g : fictionet_core.addresses.Address)
     (other : (IpSpec.gateways (conf s.config Q S F H) (isV6 g)).any (· != addr g) = true) :
     (∀ r ∈ xs, IpSpec.moves (conf s.config Q S F H) (isV6 g) (addr g) (route r) = through g r) ∧
       (xs.filter (through g)).map route =
@@ -439,7 +439,7 @@ theorem any_filter {T : Type} (p q : T → Bool) (xs : List T) :
 of `g`'s family other than `g`: the spec's `Machine.movedTo`, with the
 delivery table, its chain and the serials untouched. -/
 theorem reroute_rel {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
-    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m) (g n : fictionet_core.net.header.Address)
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m) (g n : fictionet_core.addresses.Address)
     (other : (IpSpec.gateways (conf s.config Q S F H) (isV6 g)).any (· != addr g) = true)
     (ne : addr n ≠ addr g) (fam : isV6 n = isV6 g)
     (fit : (m.movedTo (conf s.config Q S F H) (isV6 g) (addr g) (addr n)).Fits
@@ -608,7 +608,7 @@ result is the spec's `Machine.failedOver` for the choice that sends every
 moving entry to that replacement, a route choice (`Moved`) whose state
 fits, related to the engine after the step. -/
 theorem gateway_failed_taken {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
-    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m) (g : fictionet_core.net.header.Address)
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m) (g : fictionet_core.addresses.Address)
     (routes : List IpSpec.Route)
     (moved : IpSpec.Moved (conf s.config Q S F H) m (isV6 g) (addr g) routes)
     (fits : (m.failedOver (isV6 g) (addr g) routes).Fits (conf s.config Q S F H)) :
@@ -804,7 +804,7 @@ theorem gateway_failed_taken {Draft : Type} {Q S F H : Usize} (inst : buffer.Buf
 /-- The gateway the route cache names for a destination of family `v` is an
 address of family `v` (`Rel.routeFamily`). -/
 theorem route_gateway_family {Q S F H : Usize} {s : engine.Ip B Q S F H} {m : IpSpec.Machine}
-    (rel : Rel bytes s m) {v : Bool} {d : List UInt8} {t : Nat} {g : fictionet_core.net.header.Address}
+    (rel : Rel bytes s m) {v : Bool} {d : List UInt8} {t : Nat} {g : fictionet_core.addresses.Address}
     (found : m.route v d t = some (addr g)) : isV6 g = v := by
   unfold IpSpec.Machine.route at found
   obtain ⟨r, hr, hg⟩ := Option.map_eq_some_iff.mp found
@@ -819,7 +819,7 @@ theorem route_gateway_family {Q S F H : Usize} {s : engine.Ip B Q S F H} {m : Ip
 `gateway_failed` takes it; otherwise it refuses with the engine as it was
 and no choice fits. -/
 theorem gateway_failed_cases {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
-    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m) (g : fictionet_core.net.header.Address) :
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m) (g : fictionet_core.addresses.Address) :
     (∃ s' routes', engine.Ip.gateway_failed inst s g = ok (true, s') ∧
       IpSpec.Moved (conf s.config Q S F H) m (isV6 g) (addr g) routes' ∧
       (m.failedOver (isV6 g) (addr g) routes').Fits (conf s.config Q S F H) ∧
@@ -843,7 +843,7 @@ the state some route choice leaves fits (`adviseNegative`); otherwise the
 engine is as it was and the spec admits no step. -/
 theorem advise_refines {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
     (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m) (positive : Bool)
-    (loc remote : fictionet_core.net.header.Address) (tos : U8) :
+    (loc remote : fictionet_core.addresses.Address) (tos : U8) :
     ∃ r s', engine.Ip.advise inst s positive loc remote tos = ok (r, s') ∧
       UpperStep bytes s m (.advise (isV6 remote) positive (addr loc) (addr remote) tos.val) r s' := by
   obtain ⟨o, ho, hov⟩ := route_spec inst bytes s m rel remote tos
@@ -887,14 +887,14 @@ theorem advise_refines {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B 
 
 /-- `step` runs `advise` for its message. -/
 theorem step_advise {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
-    (s : engine.Ip B Q S F H) (positive : Bool) (loc remote : fictionet_core.net.header.Address) (tos : U8) :
+    (s : engine.Ip B Q S F H) (positive : Bool) (loc remote : fictionet_core.addresses.Address) (tos : U8) :
     engine.Ip.step inst s (.Advise positive loc remote tos) =
       engine.Ip.advise inst s positive loc remote tos := rfl
 
 /-- Advice the engine took is a call of a run. -/
 theorem CallStep.of_advise {Draft : Type} {Q S F H : Usize} {inst : buffer.Buffer B Draft}
     {s s' : engine.Ip B Q S F H} {m : IpSpec.Machine} (rel : Rel bytes s m) {positive : Bool}
-    {loc remote : fictionet_core.net.header.Address} {tos : U8}
+    {loc remote : fictionet_core.addresses.Address} {tos : U8}
     (runs : engine.Ip.advise inst s positive loc remote tos = ok (true, s')) :
     ∃ m', CallStep bytes inst (.step (.Advise positive loc remote tos))
       (.advise (isV6 remote) positive (addr loc) (addr remote) tos.val) s m s' m' := by

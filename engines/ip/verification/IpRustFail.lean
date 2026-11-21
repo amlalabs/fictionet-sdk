@@ -177,7 +177,7 @@ theorem route_at_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B D
 /-! ## The routes through a gateway -/
 
 /-- An engine route whose gateway is `g` (by `same`). -/
-def through (g : fictionet_core.net.header.Address) (r : engine.Route) : Bool := sameAs g r.gateway
+def through (g : fictionet_core.addresses.Address) (r : engine.Route) : Bool := sameAs g r.gateway
 
 /-- What a moved route's change notice charges: one row, the destination
 and the gateway. -/
@@ -185,7 +185,7 @@ def noticeCharge (r : engine.Route) : Nat := 1 + (addr r.destination).length + (
 
 theorem routes_through_loop_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
     (s : engine.Ip B Q S F H) {xs : List engine.Route} (h : RowsHolds s.routes xs)
-    (g : fictionet_core.net.header.Address) :
+    (g : fictionet_core.addresses.Address) :
     ∀ k (moved octets : U64) (i : Usize), xs.length - i.val = k → i.val ≤ xs.length →
       moved.val + ((xs.drop i.val).filter (through g)).length < 2 ^ 64 →
       octets.val + (((xs.drop i.val).filter (through g)).map noticeCharge).sum < 2 ^ 64 →
@@ -255,7 +255,7 @@ spec's entry, it is of `g`'s family and its gateway is `g`'s octets
 (`Rel.routeFamily`). -/
 theorem through_route {Q S F H : Usize} {s : engine.Ip B Q S F H} {m : IpSpec.Machine}
     (rel : Rel bytes s m) {xs : List engine.Route} (hm : m.routes = xs.map route)
-    (g : fictionet_core.net.header.Address) (r : engine.Route) (mem : r ∈ xs) :
+    (g : fictionet_core.addresses.Address) (r : engine.Route) (mem : r ∈ xs) :
     through g r = ((route r).ipv6 == isV6 g && (route r).gateway == addr g) := by
   have fam := rel.routeFamily (route r) (by rw [hm]; exact List.mem_map_of_mem mem)
   have gl := length_addr r.gateway
@@ -269,7 +269,7 @@ theorem through_route {Q S F H : Usize} {s : engine.Ip B Q S F H} {m : IpSpec.Ma
 gateway is `g`, and the storage of the change notices they would queue if
 they moved to a default as long as `g`. -/
 theorem routes_through_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
-    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m) (g : fictionet_core.net.header.Address) :
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m) (g : fictionet_core.addresses.Address) :
     ∃ a b, engine.Ip.routes_through inst s g = ok (a, b) ∧
       a.val = (m.routes.filter (fun r => r.ipv6 == isV6 g && r.gateway == addr g)).length ∧
       b.val = IpSpec.storageList (fun r => r.destination.length + (addr g).length)
@@ -343,15 +343,15 @@ def fieldsOf {Q S F H : Usize} (s : engine.Ip B Q S F H) :
       Array (Option (engine.Delivery B)) Q ×
       types.Links (engine.Reassembly B) S × types.Chain × types.Links (engine.Fragment B) F ×
       fictionet_core.deque.Deque engine.Recent H × engine.IdStamps H × fictionet_core.deque.Deque (engine.Sent B) H × types.Rows engine.PathMtu H ×
-      types.Rows engine.Route H × types.Rows fictionet_core.net.header.Address H × config.Config :=
+      types.Rows engine.Route H × types.Rows fictionet_core.addresses.Address H × config.Config :=
   (s.now, s.storage, s.ttl, s.hop_limit, s.ids, s.error_credit, s.error_send_credit,
     s.received, s.outputs, s.transmitted, s.icmp, s.delivered, s.delivered_chain, s.serials,
     s.charges, s.next_serial, s.handed, s.parked, s.slots, s.slot_chain, s.fragments, s.recent, s.id_stamps,
     s.sent, s.paths, s.routes, s.failed, s.config)
 
 theorem failed_at_is_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
-    (s : engine.Ip B Q S F H) {xs : List fictionet_core.net.header.Address} (h : RowsHolds s.failed xs)
-    (i : Usize) (hi : i.val < xs.length) (g : fictionet_core.net.header.Address) :
+    (s : engine.Ip B Q S F H) {xs : List fictionet_core.addresses.Address} (h : RowsHolds s.failed xs)
+    (i : Usize) (hi : i.val < xs.length) (g : fictionet_core.addresses.Address) :
     engine.Ip.failed_at_is inst s i g = ok (sameAs g xs[i.val]) := by
   unfold engine.Ip.failed_at_is
   rw [rows_get_spec h i, List.getElem?_eq_getElem hi]
@@ -360,8 +360,8 @@ theorem failed_at_is_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer
 
 set_option maxHeartbeats 1000000 in
 theorem unfail_loop_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
-    (g : fictionet_core.net.header.Address) :
-    ∀ n (self : engine.Ip B Q S F H) (i : Usize) (pre rest : List fictionet_core.net.header.Address),
+    (g : fictionet_core.addresses.Address) :
+    ∀ n (self : engine.Ip B Q S F H) (i : Usize) (pre rest : List fictionet_core.addresses.Address),
       rest.length = n → RowsHolds self.failed (pre ++ rest) → pre.length = i.val →
       (1 + (addr g).length) * (rest.filter (sameAs g)).length ≤ self.storage.val →
       ∃ r' st, engine.Ip.unfail_loop inst self g i =
@@ -443,8 +443,8 @@ theorem unfail_loop_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer 
 /-- `unfail` takes every mark on `g` out of the failed table and releases
 their storage. -/
 theorem unfail_rows {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
-    (s : engine.Ip B Q S F H) {xs : List fictionet_core.net.header.Address} (h : RowsHolds s.failed xs)
-    (g : fictionet_core.net.header.Address) (room : (1 + (addr g).length) * (xs.filter (sameAs g)).length ≤
+    (s : engine.Ip B Q S F H) {xs : List fictionet_core.addresses.Address} (h : RowsHolds s.failed xs)
+    (g : fictionet_core.addresses.Address) (room : (1 + (addr g).length) * (xs.filter (sameAs g)).length ≤
       s.storage.val) :
     ∃ r' st, engine.Ip.unfail inst s g = ok { s with failed := r', storage := st } ∧
       RowsHolds r' (xs.filter (fun a => !sameAs g a)) ∧
@@ -458,7 +458,7 @@ theorem unfail_rows {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Dra
 
 /-- Under `Rel` a gateway's failed mark is the pair of its family and its
 octets, so the engine's `same` test is the spec's pair test. -/
-theorem sameAs_pair (g a : fictionet_core.net.header.Address) :
+theorem sameAs_pair (g a : fictionet_core.addresses.Address) :
     sameAs g a = ((isV6 a, addr a) == (isV6 g, addr g)) := by
   rw [Bool.eq_iff_iff]
   simp [sameAs]
@@ -486,7 +486,7 @@ theorem storage_failed_split (p : Bool × List UInt8) (fs : List (Bool × List U
 /-- Under `Rel`, `unfail` is the spec's filter of `g`'s pair out of the
 failed list, with the storage of the marks released. -/
 theorem unfail_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
-    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m) (g : fictionet_core.net.header.Address) :
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m) (g : fictionet_core.addresses.Address) :
     ∃ r' st, engine.Ip.unfail inst s g = ok { s with failed := r', storage := st } ∧
       (∃ ys, RowsHolds r' ys ∧
         m.failed.filter (· != (isV6 g, addr g)) = ys.map (fun a => (isV6 a, addr a))) ∧
@@ -497,11 +497,11 @@ theorem unfail_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Dra
   have marks : IpSpec.storageList (fun e => e.2.length) (m.failed.filter (· == (isV6 g, addr g))) =
       (1 + (addr g).length) * (xs.filter (sameAs g)).length := by
     rw [hm, List.filter_map]
-    have : ((fun e => e == (isV6 g, addr g)) ∘ fun a : fictionet_core.net.header.Address => (isV6 a, addr a)) =
+    have : ((fun e => e == (isV6 g, addr g)) ∘ fun a : fictionet_core.addresses.Address => (isV6 a, addr a)) =
         sameAs g := by
       funext a; simp [sameAs_pair]
     rw [this]
-    have each : ∀ ys : List fictionet_core.net.header.Address, (∀ a ∈ ys, sameAs g a = true) →
+    have each : ∀ ys : List fictionet_core.addresses.Address, (∀ a ∈ ys, sameAs g a = true) →
         IpSpec.storageList (fun e => e.2.length) (ys.map (fun a => (isV6 a, addr a))) =
           (1 + (addr g).length) * ys.length := by
       intro ys all
@@ -525,7 +525,7 @@ theorem unfail_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Dra
 /-- Under `Rel`, `unfail` is `Transition.advisePositive`'s change: the spec
 drops `g`'s pair from the failed list, and the states stay related. -/
 theorem unfail_rel {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
-    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m) (g : fictionet_core.net.header.Address) :
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m) (g : fictionet_core.addresses.Address) :
     ∃ r' st, engine.Ip.unfail inst s g = ok { s with failed := r', storage := st } ∧
       Rel bytes { s with failed := r', storage := st }
         { m with failed := m.failed.filter (· != (isV6 g, addr g)) } := by
@@ -562,7 +562,7 @@ theorem unfail_rel {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draf
 
 /-- The defaults of `g`'s family are as long as `g`: the hypothesis of the
 cost lemmas (`failedOver_cost`). -/
-theorem gateways_length {Q S F H : Usize} (c : config.Config) (g : fictionet_core.net.header.Address) :
+theorem gateways_length {Q S F H : Usize} (c : config.Config) (g : fictionet_core.addresses.Address) :
     ∀ g' ∈ IpSpec.gateways (conf c Q S F H) (isV6 g), g'.length = (addr g).length := by
   intro g' mem
   rw [← gatewayList_addr c Q S F H] at mem
@@ -592,7 +592,7 @@ of `Machine.Fits` of the state the failure leaves, whatever the choice
 new mark against the failed table, the mark and the notices against the
 budget. -/
 theorem gateway_failed_refused {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
-    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m) (g : fictionet_core.net.header.Address)
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m) (g : fictionet_core.addresses.Address)
     (routes : List IpSpec.Route)
     (moved : IpSpec.Moved (conf s.config Q S F H) m (isV6 g) (addr g) routes)
     (full : ¬ (m.failedOver (isV6 g) (addr g) routes).Fits (conf s.config Q S F H)) :

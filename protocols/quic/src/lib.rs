@@ -5,10 +5,12 @@
 )]
 
 //! QUIC on the wire: the messages, read and written whole, with their
-//! fixed-size parts as `fictionet-pz` structs, and no I/O.
+//! fixed-size parts as `fictionet-pz` structs, and no I/O. [`rtt`] is
+//! RFC 9002's RTT estimation and probe timers.
 
 #[cfg(test)]
 #[macro_use]
 extern crate std;
 
 pub mod quic;
+pub mod rtt;

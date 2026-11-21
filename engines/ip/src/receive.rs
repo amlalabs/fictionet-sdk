@@ -7,7 +7,7 @@
 
 use fictionet_codec::checksum;
 use fictionet_codec::parse::{Bytewise, Span};
-use fictionet_core::net::Address;
+use fictionet_core::Address;
 use fictionet_interface_datagrams::{
     AddressFacts, Control, Datagram, Delivery, Errored, HostAddresses, IcmpMessage, LinkCast,
     Options4, Passed, Received, TransportError, Up, Upward as Recv,

@@ -133,10 +133,13 @@ fn an_eight_port_range_is_used_up_and_freed() {
         assert!(taken.iter().all(|t| t.port != b.port));
         taken.push(b);
     }
-    assert_eq!(bind(&mut udp, None, 0).err(), Some(BindRefusal::InUse));
+    assert_eq!(
+        bind(&mut udp, None, 0).err(),
+        Some(BindRefusal::NoEphemeralPort)
+    );
     assert_eq!(
         bind(&mut udp, Some(HERE4), 0).err(),
-        Some(BindRefusal::InUse)
+        Some(BindRefusal::NoEphemeralPort)
     );
     let freed = taken[5];
     unbind(&mut udp, freed);
@@ -150,7 +153,10 @@ fn a_single_port_range_gives_that_port() {
     for port in [1024u16, 40000, 65535] {
         let mut udp = engine_with(Host::new(&[HERE4]), ranged(port, port));
         assert_eq!(bind(&mut udp, None, 0).map(|b| b.port), Ok(port));
-        assert_eq!(bind(&mut udp, None, 0).err(), Some(BindRefusal::InUse));
+        assert_eq!(
+            bind(&mut udp, None, 0).err(),
+            Some(BindRefusal::NoEphemeralPort)
+        );
     }
 }
 

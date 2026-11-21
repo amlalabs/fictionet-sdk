@@ -20,3 +20,6 @@ fictionet-packets = { path = "../packets" }
 fictionet-engine-link = { path = "../engines/link" }
 fictionet-interface-frames = { path = "../interfaces/frames" }
 fictionet-interface-packets = { path = "../interfaces/packets" }
+
+[dev-dependencies]
+fictionet-core-examples = { path = "../core-examples" }

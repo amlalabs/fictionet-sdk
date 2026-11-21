@@ -57,6 +57,7 @@ mod reassembly6;
 mod receive;
 mod receive6;
 mod records;
+pub mod routes;
 mod send;
 mod send6;
 mod sent;

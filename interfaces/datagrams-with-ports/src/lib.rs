@@ -28,7 +28,7 @@
 //! Routing header addresses, and `V` the IP calls of a host view
 //! (`Udp.IpCalls`). Types only; the rules are `rfc/udp`'s.
 
-pub use fictionet_core::net::Address;
+pub use fictionet_core::Address;
 use fictionet_interface_datagrams::{
     HostView, IpSend, Query, Received, Reply, SendResult, TransportError,
 };
@@ -281,7 +281,8 @@ pub enum SendOutcome<B> {
 pub struct BindRequest {
     /// `address`: the local address, or none for every local address.
     pub address: Option<Address>,
-    /// `port`: the port.
+    /// `port`: the port, or 0 for none: RFC 6056 3.5's `port = *`, for
+    /// which UDP selects an ephemeral port.
     pub port: u16,
     /// `remote`: a remote address and port to take datagrams only from.
     pub remote: Option<(Address, u16)>,
@@ -299,6 +300,9 @@ pub enum BindRefusal {
     NotLocal,
     /// `inUse`: a receive port already takes what this one would.
     InUse,
+    /// `noEphemeralPort`: the request names no port, and the selection of
+    /// an ephemeral port ends in ERROR (RFC 6056 2.2, 3.3).
+    NoEphemeralPort,
 }
 
 /// The outcome of a bind, `Udp.BindOutcome`.

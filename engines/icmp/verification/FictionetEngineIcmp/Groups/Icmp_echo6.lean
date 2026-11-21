@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCore.Groups.net_header_Address
+public import FictionetCore.Groups.addresses_Address
 public import FictionetInterfaceDatagrams.Groups.Delivery
 public import FictionetInterfaceDatagrams.Groups.Passed
 public import FictionetInterfaceDatagrams.Groups.Query
@@ -57,7 +57,7 @@ def Icmp.echo6
                 (some
                   (fictionet_interface_datagrams.Request.Query
                   (fictionet_interface_datagrams.Query.SrcAddr
-                  (fictionet_core.net.header.Address.V6
+                  (fictionet_core.addresses.Address.V6
                   sender)
                   0#u8))),
               pending := (some d)

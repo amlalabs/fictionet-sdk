@@ -1,0 +1,19 @@
+[package]
+name = "fictionet-proto-domain-names"
+version.workspace = true
+edition = "2024"
+rust-version.workspace = true
+description = "Domain names for Fictionet: DNS and URI name syntax, wire encoding and ASCII comparison, with no allocation."
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+divan = "0.1"
+fictionet-bench-support = { path = "../../bench-support" }
+
+[[bench]]
+name = "domain_names"
+harness = false

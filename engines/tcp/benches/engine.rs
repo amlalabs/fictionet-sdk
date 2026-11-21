@@ -40,7 +40,7 @@ fn received(arrival: Arrival<Buf>) -> FromIp<Buf> {
     FromIp::Segment {
         arrival,
         more: RecvMore {
-            local_address: fictionet_core::net::Address::V4(0x0a00_0001),
+            local_address: fictionet_core::Address::V4(0x0a00_0001),
             ip_options: Payload::empty(),
         },
     }
@@ -271,7 +271,7 @@ impl Pair {
             send: buffer(),
         });
         pair.command_a(UserCall::OpenActive {
-            local_address: Some(fictionet_core::net::Address::V4(0x0a00_0001)),
+            local_address: Some(fictionet_core::Address::V4(0x0a00_0001)),
             remote_broadcast: false,
             route: None,
             receive: buffer(),

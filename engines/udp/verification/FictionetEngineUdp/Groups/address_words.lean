@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.checksum_complement
-public import FictionetCore.Groups.net_header_Address
+public import FictionetCore.Groups.addresses_Address
 public import FictionetEngineUdp.Groups.fold
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -24,15 +24,15 @@ namespace fictionet_engine_udp
 /-- [fictionet_engine_udp::address_words]:
     Source: 'engines/udp/src/lib.rs' -/
 def address_words
-  (address : fictionet_core.net.header.Address) : Result Std.U64 := do
+  (address : fictionet_core.addresses.Address) : Result Std.U64 := do
   match address with
-  | fictionet_core.net.header.Address.V4 a =>
+  | fictionet_core.addresses.Address.V4 a =>
     let i ← a >>> 16#i32
     let i1 ← lift (UScalar.cast .U64 i)
     let i2 ← lift (a &&& 65535#u32)
     let i3 ← lift (UScalar.cast .U64 i2)
     i1 + i3
-  | fictionet_core.net.header.Address.V6 a =>
+  | fictionet_core.addresses.Address.V6 a =>
     let i ← a >>> 112#i32
     let i1 ← lift (UScalar.cast .U64 i)
     let i2 ← lift (i1 &&& 65535#u64)
@@ -67,8 +67,8 @@ def address_words
 /-- [fictionet_engine_udp::checksum]:
     Source: 'engines/udp/src/lib.rs' -/
 def checksum
-  (source : fictionet_core.net.header.Address)
-  (destination : fictionet_core.net.header.Address)
+  (source : fictionet_core.addresses.Address)
+  (destination : fictionet_core.addresses.Address)
   (ports : (Std.U16 × Std.U16)) (length : Std.U16) (field : Std.U16)
   (data : Slice Std.U8) :
   Result Std.U16

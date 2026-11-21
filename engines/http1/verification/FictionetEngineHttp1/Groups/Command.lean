@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCore.Groups.byte_stream_octets_Short
+public import FictionetCore.Groups.piece_Piece
 public import FictionetProtoHttp1.Groups.http1_head_BodyKind
 public import FictionetProtoHttp1.Groups.http1_start_Version
 public import FictionetEngineHttp1.Groups.RequestContext

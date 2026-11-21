@@ -3,9 +3,6 @@ module
 public import Aeneas
 public import FictionetCore.Groups.byte_stream_octets_SHORT
 public import FictionetCore.Groups.byte_stream_octets_Short
-public import FictionetCore.Groups.byte_stream_octets_Short_keep
-public import FictionetCore.Groups.byte_stream_octets_Short_new
-public import FictionetCore.Groups.byte_stream_octets_Short_room
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

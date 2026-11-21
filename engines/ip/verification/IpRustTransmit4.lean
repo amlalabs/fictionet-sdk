@@ -75,7 +75,7 @@ theorem is_some_eq {α : Type} (o : Option α) : core.option.Option.is_some o = 
 
 /-- `frame_of` for an IPv4 head with no ICMP header: the frame for `next`
 holds the datagram `Emits4` asks for, with the head's Identification. -/
-theorem frame_of4_spec (inst : core.convert.AsRef B (Slice U8)) (next : fictionet_core.net.header.Address)
+theorem frame_of4_spec (inst : core.convert.AsRef B (Slice U8)) (next : fictionet_core.addresses.Address)
     (h : send.Head) (body : types.Held B) (hb : HeldIn bytes body) (now : U64)
     (src dst : U32) (hs : h.source = .V4 src) (hd : h.destination = .V4 dst)
     (len40 : h.options_len.val ≤ 40)

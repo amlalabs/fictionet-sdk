@@ -233,7 +233,7 @@ theorem dispatch4_front {Draft : Type} {draft : Draft → List U8} {Q S F H : Us
   · rw [hv', rel.now]
 
 /-- An IPv4 address the engine holds is four octets. -/
-theorem optAddr_v4_storage (spec : Option fictionet_core.net.header.Address)
+theorem optAddr_v4_storage (spec : Option fictionet_core.addresses.Address)
     (v4 : ∀ a, spec = some a → ∃ x, a = .V4 x) : IpSpec.storageAddress (optAddr spec) ≤ 4 := by
   cases spec with
   | none => simp [IpSpec.storageAddress, optAddr]
@@ -242,7 +242,7 @@ theorem optAddr_v4_storage (spec : Option fictionet_core.net.header.Address)
     simp [IpSpec.storageAddress, optAddr, addr, a4, FictionetSpec.Ip.natBytes]
 
 /-- The delivery `dispatch4` builds (for IPsec or a transport). -/
-def built4 (src dst : U32) (proto : U8) (spec : Option fictionet_core.net.header.Address) (rep : Bool)
+def built4 (src dst : U32) (proto : U8) (spec : Option fictionet_core.addresses.Address) (rep : Bool)
     (h' payload invoking : types.Held B) : engine.Delivery B :=
   { source := .V4 src, destination := .V4 dst, protocol := proto, spec_dest := spec,
     reportable := rep, header := h', payload := payload, invoking := invoking }
@@ -251,7 +251,7 @@ def built4 (src dst : U32) (proto : U8) (spec : Option fictionet_core.net.header
 stamped header. -/
 theorem delivery_view4 (m : IpSpec.Machine)
     {src dst : U32} {proto : U8} {header payload invoking h' : types.Held B}
-    (inp : Input4 bytes src dst proto header payload invoking) (spec : Option fictionet_core.net.header.Address)
+    (inp : Input4 bytes src dst proto header payload invoking) (spec : Option fictionet_core.addresses.Address)
     (rep : Bool)
     (hv : held bytes h' = IpSpec.stampHeader4 m.now (optAddr spec) (held bytes header)) :
     delivery bytes (built4 src dst proto spec rep h' payload invoking) =
@@ -268,7 +268,7 @@ theorem delivery_view4 (m : IpSpec.Machine)
 storage is within one datagram's. -/
 theorem delivery_bound4
     {src dst : U32} {proto : U8} {header payload invoking h' : types.Held B}
-    (inp : Input4 bytes src dst proto header payload invoking) (spec : Option fictionet_core.net.header.Address)
+    (inp : Input4 bytes src dst proto header payload invoking) (spec : Option fictionet_core.addresses.Address)
     (v4 : ∀ a, spec = some a → ∃ x, a = .V4 x) (rep : Bool) (hin' : HeldIn bytes h')
     (hl : (held bytes h').length = (held bytes header).length) :
     DeliveryIn bytes (built4 src dst proto spec rep h' payload invoking) ∧

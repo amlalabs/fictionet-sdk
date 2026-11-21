@@ -35,7 +35,7 @@ theorem rows_get_spec {T : Type} {N : Usize} {r : types.Rows T N} {xs : List T}
     cases at_
     simp only [past, inN, ↓reduceIte, hx, bind_ok, List.getElem?_eq_getElem lt]
 
-theorem is_v6_spec (a : fictionet_core.net.header.Address) : fictionet_core.endpoints.Address.is_v6 a = ok (isV6 a) := by
+theorem is_v6_spec (a : fictionet_core.addresses.Address) : fictionet_core.endpoints.Address.is_v6 a = ok (isV6 a) := by
   cases a <;> rfl
 
 theorem a4_ne_a16 (x : U32) (y : U128) : (a4 x == a16 y) = false := by
@@ -47,7 +47,7 @@ theorem a4_ne_a16 (x : U32) (y : U128) : (a4 x == a16 y) = false := by
   omega
 
 /-- `same` compares family and octets: the spec's address equality. -/
-theorem same_spec (a b : fictionet_core.net.header.Address) :
+theorem same_spec (a b : fictionet_core.addresses.Address) :
     fictionet_core.endpoints.Address.same a b = ok (isV6 a == isV6 b && addr a == addr b) := by
   cases a <;> cases b <;> rename_i x y <;>
     simp only [fictionet_core.endpoints.Address.same, isV6, addr, ok.injEq, a4_ne_a16, Bool.and_false,
@@ -63,7 +63,7 @@ theorem same_spec (a b : fictionet_core.net.header.Address) :
       simp [e, this]
 
 /-- `route_on` is the spec's `Route.on` of the entry's view. -/
-theorem route_on_spec (r : engine.Route) (d : fictionet_core.net.header.Address) (t : U8) :
+theorem route_on_spec (r : engine.Route) (d : fictionet_core.addresses.Address) (t : U8) :
     engine.route_on r d t = ok ((route r).on (isV6 d) (addr d) t.val) := by
   unfold engine.route_on
   simp only [same_spec, is_v6_spec, bind_ok, engine.route_tos]
@@ -76,7 +76,7 @@ theorem route_on_spec (r : engine.Route) (d : fictionet_core.net.header.Address)
 for the destination and TOS. -/
 theorem route_loop_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
     (s : engine.Ip B Q S F H) {xs : List engine.Route} (h : RowsHolds s.routes xs)
-    (d : fictionet_core.net.header.Address) (t : U8) :
+    (d : fictionet_core.addresses.Address) (t : U8) :
     ∀ n (i : Usize), xs.length - i.val = n → i.val ≤ xs.length →
       ∃ o, engine.Ip.route_loop inst s d t i = ok o ∧
         o.map addr = (((xs.drop i.val).map route).find?
@@ -111,7 +111,7 @@ theorem route_loop_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B
 /-- The route cache lookup is the spec's `Machine.route`. -/
 theorem route_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
     (bytes : B → List U8) (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m)
-    (d : fictionet_core.net.header.Address) (t : U8) :
+    (d : fictionet_core.addresses.Address) (t : U8) :
     ∃ o, engine.Ip.route inst s d t = ok o ∧
       o.map addr = m.route (isV6 d) (addr d) t.val := by
   obtain ⟨xs, h, hm⟩ := rel.routes

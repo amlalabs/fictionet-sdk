@@ -7,7 +7,7 @@ import UdpHostSpec
 per event `Udp.Host.Step` over the host's state (`Rfc.ofSteps`), from a host
 with no receive port and nothing held. Each event comes with facts from IP
 and the application (`ReceiveSettings`, the host's addresses, `SendFacts`,
-`HostView`); here they are the configuration's (`Facts`), so the engine
+`HostView`, the host's facts for selecting ephemeral ports); here they are the configuration's (`Facts`), so the engine
 does not choose them per event.
 
 * Below: what IP hands up, an arrival or an ICMP error (RFC 1122 3.4 RECV,
@@ -34,6 +34,7 @@ structure Facts where
   hostAddresses : List Address
   sendFacts : SendRequest → SendFacts
   host : HostView
+  ephemeral : Ephemeral.Facts
 
 /-- An event and the result the host gave it. -/
 structure Ev (Message : Type) where
@@ -47,7 +48,7 @@ def Ev.Factual {Message : Type} (facts : Facts) (e : Ev Message) : Prop :=
   | .icmp h _ => h = facts.hostAddresses
   | .send f req => f = facts.sendFacts req
   | .query host _ => host = facts.host
-  | .bind h _ => h = facts.hostAddresses
+  | .bind h f _ => h = facts.hostAddresses ∧ f = facts.ephemeral
   | _ => True
 
 /-- What IP hands UDP. -/
@@ -81,7 +82,7 @@ def Ev.above {Message : Type} (e : Ev Message) : List Call :=
   match e.event with
   | .send _ req => [.send req]
   | .query _ q => [.query q]
-  | .bind _ req => [.bind req]
+  | .bind _ _ req => [.bind req]
   | .close p => [.close p]
   | .receive p => [.receive p]
   | _ => []
