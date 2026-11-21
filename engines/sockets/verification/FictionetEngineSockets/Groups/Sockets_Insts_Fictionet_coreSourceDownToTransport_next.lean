@@ -22,14 +22,14 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_sockets
-/-- [fictionet_engine_sockets::{impl fictionet_core::Source<fictionet_core::stack::Down<fictionet_engine_sockets::ToTransport<E, F, B, Q, U>>> for fictionet_engine_sockets::Sockets<R, E, P, F, B, Q, U, X>}::next]:
+/-- [fictionet_engine_sockets::{impl fictionet_core::Source<fictionet_core::stack::Down<fictionet_engine_sockets::ToTransport<E, F, B, D>>> for fictionet_engine_sockets::Sockets<R, H, E, P, F, B, D, M, I>}::next]:
     Source: 'engines/sockets/src/lib.rs'
     Visibility: public -/
 def Sockets.Insts.Fictionet_coreSourceDownToTransport.next
-  {R : Type _} {E : Type _} {P : Type _} {F : Type _} {B : Type _} {Q : Type _}
-  {U : Type _} {X : Type _} (self : Sockets R E P F B Q U X) :
-  Result ((Option (fictionet_core.stack.Down (ToTransport E F B Q U))) ×
-    (Sockets R E P F B Q U X))
+  {R : Type _} {H : Type _} {E : Type _} {P : Type _} {F : Type _} {B : Type _}
+  {D : Type _} {M : Type _} {I : Type _} (self : Sockets R H E P F B D M I) :
+  Result ((Option (fictionet_core.stack.Down (ToTransport E F B D))) ×
+    (Sockets R H E P F B D M I))
   := do
   let (o, q) ←
     fictionet_core.queue.Queue.Insts.Fictionet_coreSource.next self.down

@@ -5,11 +5,13 @@ public import FictionetCore.Groups.pool_Id
 public import FictionetCore.Groups.pool_Pool
 public import FictionetInterfaceSockets.Groups.Command
 public import FictionetEngineSockets.Groups.Sockets
+public import FictionetEngineSockets.Groups.Held
 public import FictionetEngineSockets.Groups.Record
 public import FictionetEngineSockets.Groups.Endpoint
-public import FictionetEngineSockets.Groups.calls_Sockets_udp_close
-public import FictionetEngineSockets.Groups.calls_Sockets_udp
-public import FictionetEngineSockets.Groups.calls_Sockets_udp_bind
+public import FictionetEngineSockets.Groups.udp_ports_Sockets_udp_close
+public import FictionetEngineSockets.Groups.udp_ports_Sockets_udp
+public import FictionetEngineSockets.Groups.udp_ports_Sockets_udp_bind
+public import FictionetEngineSockets.Groups.calls_Sockets_status
 public import FictionetEngineSockets.Groups.calls_Sockets_stream
 public import FictionetEngineSockets.Groups.calls_Sockets_open
 public import FictionetEngineSockets.Groups.calls_Sockets_unbind
@@ -33,44 +35,59 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_sockets
-/-- [fictionet_engine_sockets::calls::{fictionet_engine_sockets::Sockets<R, E, P, F, B, Q, U, X>}::call]:
+/-- [fictionet_engine_sockets::calls::{fictionet_engine_sockets::Sockets<R, H, E, P, F, B, D, M, I>}::call]:
     Source: 'engines/sockets/src/calls.rs' -/
 def calls.Sockets.call
-  {R : Type _} {E : Type _} {P : Type _} {F : Type _} {B : Type _} {Q : Type _}
-  {U : Type _} {X : Type _} (fictionet_corepoolPoolRRecordIdInst :
-  fictionet_core.pool.Pool R (Record E P) fictionet_core.pool.Id) (EndpointInst
-  : Endpoint E) (coremarkerCopyInst : core.marker.Copy E) (coremarkerCopyInst1
-  : core.marker.Copy P) (self : Sockets R E P F B Q U X)
-  (command : fictionet_interface_sockets.Command E F B Q U) :
-  Result (Sockets R E P F B Q U X)
+  {R : Type _} {H : Type _} {E : Type _} {P : Type _} {F : Type _} {B : Type _}
+  {D : Type _} {M : Type _} {I : Type _} (fictionet_corepoolPoolRRecordIdInst :
+  fictionet_core.pool.Pool R (Record E P) fictionet_core.pool.Id)
+  (fictionet_corepoolPoolHHeldIdInst : fictionet_core.pool.Pool H (Held B)
+  fictionet_core.pool.Id) (EndpointInst : Endpoint E) (coremarkerCopyInst :
+  core.marker.Copy E) (coremarkerCopyInst1 : core.marker.Copy P)
+  (self : Sockets R H E P F B D M I)
+  (command : fictionet_interface_sockets.Command E F B D) :
+  Result (Sockets R H E P F B D M I)
   := do
   match command with
   | fictionet_interface_sockets.Command.Bind endpoint backlog receive send =>
-    calls.Sockets.bind fictionet_corepoolPoolRRecordIdInst EndpointInst
-      coremarkerCopyInst coremarkerCopyInst1 self endpoint backlog receive send
+    calls.Sockets.bind fictionet_corepoolPoolRRecordIdInst
+      fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+      coremarkerCopyInst1 self endpoint backlog receive send
   | fictionet_interface_sockets.Command.Listen binding receive send =>
-    calls.Sockets.listen fictionet_corepoolPoolRRecordIdInst EndpointInst
-      coremarkerCopyInst coremarkerCopyInst1 self binding receive send
+    calls.Sockets.listen fictionet_corepoolPoolRRecordIdInst
+      fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+      coremarkerCopyInst1 self binding receive send
   | fictionet_interface_sockets.Command.Accept binding =>
-    calls.Sockets.accept fictionet_corepoolPoolRRecordIdInst EndpointInst
-      coremarkerCopyInst coremarkerCopyInst1 self binding
+    calls.Sockets.accept fictionet_corepoolPoolRRecordIdInst
+      fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+      coremarkerCopyInst1 self binding
   | fictionet_interface_sockets.Command.Unbind binding =>
-    calls.Sockets.unbind fictionet_corepoolPoolRRecordIdInst EndpointInst
-      coremarkerCopyInst coremarkerCopyInst1 self binding
+    calls.Sockets.unbind fictionet_corepoolPoolRRecordIdInst
+      fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+      coremarkerCopyInst1 self binding
   | fictionet_interface_sockets.Command.Open endpoint receive send =>
-    calls.Sockets.open fictionet_corepoolPoolRRecordIdInst EndpointInst
-      coremarkerCopyInst coremarkerCopyInst1 self endpoint receive send
+    calls.Sockets.open fictionet_corepoolPoolRRecordIdInst
+      fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+      coremarkerCopyInst1 self endpoint receive send
   | fictionet_interface_sockets.Command.Stream connection command1 =>
-    calls.Sockets.stream fictionet_corepoolPoolRRecordIdInst EndpointInst
-      coremarkerCopyInst coremarkerCopyInst1 self connection command1
+    calls.Sockets.stream fictionet_corepoolPoolRRecordIdInst
+      fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+      coremarkerCopyInst1 self connection command1
+  | fictionet_interface_sockets.Command.Status connection =>
+    calls.Sockets.status fictionet_corepoolPoolRRecordIdInst
+      fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+      coremarkerCopyInst1 self connection
   | fictionet_interface_sockets.Command.UdpBind request =>
-    calls.Sockets.udp_bind fictionet_corepoolPoolRRecordIdInst EndpointInst
-      coremarkerCopyInst coremarkerCopyInst1 self request
+    udp_ports.Sockets.udp_bind fictionet_corepoolPoolRRecordIdInst
+      fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+      coremarkerCopyInst1 self request
   | fictionet_interface_sockets.Command.Udp port call =>
-    calls.Sockets.udp fictionet_corepoolPoolRRecordIdInst EndpointInst
-      coremarkerCopyInst coremarkerCopyInst1 self port call
+    udp_ports.Sockets.udp fictionet_corepoolPoolRRecordIdInst
+      fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+      coremarkerCopyInst1 self port call
   | fictionet_interface_sockets.Command.UdpClose port =>
-    calls.Sockets.udp_close fictionet_corepoolPoolRRecordIdInst EndpointInst
-      coremarkerCopyInst coremarkerCopyInst1 self port
+    udp_ports.Sockets.udp_close fictionet_corepoolPoolRRecordIdInst
+      fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+      coremarkerCopyInst1 self port
 
 end fictionet_engine_sockets

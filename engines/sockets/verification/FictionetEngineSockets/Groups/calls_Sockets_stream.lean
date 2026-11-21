@@ -9,6 +9,7 @@ public import FictionetInterfaceSockets.Groups.Command
 public import FictionetInterfaceStreams.Groups.Command
 public import FictionetEngineSockets.Groups.ToTransport
 public import FictionetEngineSockets.Groups.Sockets
+public import FictionetEngineSockets.Groups.Held
 public import FictionetEngineSockets.Groups.Writing
 public import FictionetEngineSockets.Groups.Record
 public import FictionetEngineSockets.Groups.Endpoint
@@ -33,21 +34,23 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_sockets
-/-- [fictionet_engine_sockets::calls::{fictionet_engine_sockets::Sockets<R, E, P, F, B, Q, U, X>}::stream]:
+/-- [fictionet_engine_sockets::calls::{fictionet_engine_sockets::Sockets<R, H, E, P, F, B, D, M, I>}::stream]:
     Source: 'engines/sockets/src/calls.rs' -/
 def calls.Sockets.stream
-  {R : Type _} {E : Type _} {P : Type _} {F : Type _} {B : Type _} {Q : Type _}
-  {U : Type _} {X : Type _} (fictionet_corepoolPoolRRecordIdInst :
-  fictionet_core.pool.Pool R (Record E P) fictionet_core.pool.Id) (EndpointInst
-  : Endpoint E) (coremarkerCopyInst : core.marker.Copy E) (coremarkerCopyInst1
-  : core.marker.Copy P) (self : Sockets R E P F B Q U X)
-  (connection : fictionet_core.pool.Id)
+  {R : Type _} {H : Type _} {E : Type _} {P : Type _} {F : Type _} {B : Type _}
+  {D : Type _} {M : Type _} {I : Type _} (fictionet_corepoolPoolRRecordIdInst :
+  fictionet_core.pool.Pool R (Record E P) fictionet_core.pool.Id)
+  (fictionet_corepoolPoolHHeldIdInst : fictionet_core.pool.Pool H (Held B)
+  fictionet_core.pool.Id) (EndpointInst : Endpoint E) (coremarkerCopyInst :
+  core.marker.Copy E) (coremarkerCopyInst1 : core.marker.Copy P)
+  (self : Sockets R H E P F B D M I) (connection : fictionet_core.pool.Id)
   (command : fictionet_core.byte_stream.service.Command B) :
-  Result (Sockets R E P F B Q U X)
+  Result (Sockets R H E P F B D M I)
   := do
   let writing ←
-    Sockets.writing_of fictionet_corepoolPoolRRecordIdInst EndpointInst
-      coremarkerCopyInst coremarkerCopyInst1 self connection
+    Sockets.writing_of fictionet_corepoolPoolRRecordIdInst
+      fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+      coremarkerCopyInst1 self connection
   let b ←
     match writing with
     | Writing.Open => ok false
@@ -56,17 +59,19 @@ def calls.Sockets.stream
     | Writing.Aborted => ok true
   if b
   then
-    Sockets.refuse fictionet_corepoolPoolRRecordIdInst EndpointInst
-      coremarkerCopyInst coremarkerCopyInst1 self
-      (fictionet_interface_sockets.Command.Stream connection command)
+    Sockets.refuse fictionet_corepoolPoolRRecordIdInst
+      fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+      coremarkerCopyInst1 self (fictionet_interface_sockets.Command.Stream
+      connection command)
       fictionet_interface_sockets.CallError.ConnectionDoesNotExist
   else
     let o ← after_command writing command
     match o with
     | none =>
-      Sockets.refuse fictionet_corepoolPoolRRecordIdInst EndpointInst
-        coremarkerCopyInst coremarkerCopyInst1 self
-        (fictionet_interface_sockets.Command.Stream connection command)
+      Sockets.refuse fictionet_corepoolPoolRRecordIdInst
+        fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+        coremarkerCopyInst1 self (fictionet_interface_sockets.Command.Stream
+        connection command)
         fictionet_interface_sockets.CallError.ConnectionClosing
     | some after =>
       let (o1, get_mut_back) ←
@@ -78,14 +83,14 @@ def calls.Sockets.stream
           match r with
           | Record.Binding _ => ok (get_mut_back o1)
           | Record.Listening _ _ => ok (get_mut_back o1)
-          | Record.Waiting _ _ _ => ok (get_mut_back o1)
-          | Record.Connection _ =>
-            ok (get_mut_back (some (Record.Connection after)))
+          | Record.Waiting _ _ _ _ _ => ok (get_mut_back o1)
+          | Record.Connection _ o2 =>
+            ok (get_mut_back (some (Record.Connection after o2)))
           | Record.Releasing _ => ok (get_mut_back o1)
           | Record.Port _ => ok (get_mut_back o1)
-      Sockets.tell fictionet_corepoolPoolRRecordIdInst EndpointInst
-        coremarkerCopyInst coremarkerCopyInst1 { self with records := t }
-        (ToTransport.Tcp (fictionet_interface_streams.Command.Stream connection
-        command))
+      Sockets.tell fictionet_corepoolPoolRRecordIdInst
+        fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+        coremarkerCopyInst1 { self with records := t } (ToTransport.Tcp
+        (fictionet_interface_streams.Command.Stream connection command))
 
 end fictionet_engine_sockets

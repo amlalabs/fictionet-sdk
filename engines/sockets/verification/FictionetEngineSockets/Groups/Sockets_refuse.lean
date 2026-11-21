@@ -7,6 +7,7 @@ public import FictionetInterfaceSockets.Groups.CallError
 public import FictionetInterfaceSockets.Groups.Command
 public import FictionetInterfaceSockets.Groups.Event
 public import FictionetEngineSockets.Groups.Sockets
+public import FictionetEngineSockets.Groups.Held
 public import FictionetEngineSockets.Groups.Record
 public import FictionetEngineSockets.Groups.Endpoint
 public import FictionetEngineSockets.Groups.Sockets_say
@@ -27,20 +28,23 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_sockets
-/-- [fictionet_engine_sockets::{fictionet_engine_sockets::Sockets<R, E, P, F, B, Q, U, X>}::refuse]:
+/-- [fictionet_engine_sockets::{fictionet_engine_sockets::Sockets<R, H, E, P, F, B, D, M, I>}::refuse]:
     Source: 'engines/sockets/src/lib.rs' -/
 def Sockets.refuse
-  {R : Type _} {E : Type _} {P : Type _} {F : Type _} {B : Type _} {Q : Type _}
-  {U : Type _} {X : Type _} (fictionet_corepoolPoolRRecordIdInst :
-  fictionet_core.pool.Pool R (Record E P) fictionet_core.pool.Id) (EndpointInst
-  : Endpoint E) (coremarkerCopyInst : core.marker.Copy E) (coremarkerCopyInst1
-  : core.marker.Copy P) (self : Sockets R E P F B Q U X)
-  (command : fictionet_interface_sockets.Command E F B Q U)
+  {R : Type _} {H : Type _} {E : Type _} {P : Type _} {F : Type _} {B : Type _}
+  {D : Type _} {M : Type _} {I : Type _} (fictionet_corepoolPoolRRecordIdInst :
+  fictionet_core.pool.Pool R (Record E P) fictionet_core.pool.Id)
+  (fictionet_corepoolPoolHHeldIdInst : fictionet_core.pool.Pool H (Held B)
+  fictionet_core.pool.Id) (EndpointInst : Endpoint E) (coremarkerCopyInst :
+  core.marker.Copy E) (coremarkerCopyInst1 : core.marker.Copy P)
+  (self : Sockets R H E P F B D M I)
+  (command : fictionet_interface_sockets.Command E F B D)
   (error : fictionet_interface_sockets.CallError) :
-  Result (Sockets R E P F B Q U X)
+  Result (Sockets R H E P F B D M I)
   := do
-  Sockets.say fictionet_corepoolPoolRRecordIdInst EndpointInst
-    coremarkerCopyInst coremarkerCopyInst1 self
-    (fictionet_interface_sockets.Event.Refused command error)
+  Sockets.say fictionet_corepoolPoolRRecordIdInst
+    fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+    coremarkerCopyInst1 self (fictionet_interface_sockets.Event.Refused command
+    error)
 
 end fictionet_engine_sockets

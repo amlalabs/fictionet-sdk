@@ -20,12 +20,12 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_sockets
-/-- [fictionet_engine_sockets::{impl fictionet_core::Holds<fictionet_core::stack::Down<fictionet_engine_sockets::ToTransport<E, F, B, Q, U>>> for fictionet_engine_sockets::Sockets<R, E, P, F, B, Q, U, X>}::holds]:
+/-- [fictionet_engine_sockets::{impl fictionet_core::Holds<fictionet_core::stack::Down<fictionet_engine_sockets::ToTransport<E, F, B, D>>> for fictionet_engine_sockets::Sockets<R, H, E, P, F, B, D, M, I>}::holds]:
     Source: 'engines/sockets/src/lib.rs'
     Visibility: public -/
 def Sockets.Insts.Fictionet_coreHoldsDownToTransport.holds
-  {R : Type _} {E : Type _} {P : Type _} {F : Type _} {B : Type _} {Q : Type _}
-  {U : Type _} {X : Type _} (self : Sockets R E P F B Q U X) :
+  {R : Type _} {H : Type _} {E : Type _} {P : Type _} {F : Type _} {B : Type _}
+  {D : Type _} {M : Type _} {I : Type _} (self : Sockets R H E P F B D M I) :
   Result Bool
   := do
   let b ← fictionet_core.queue.Queue.is_empty self.down

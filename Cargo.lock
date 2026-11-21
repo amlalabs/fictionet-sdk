@@ -1043,6 +1043,7 @@ version = "0.1.0"
 dependencies = [
  "fictionet-core",
  "fictionet-interface-byte-stream",
+ "fictionet-interface-datagrams-with-ports",
  "fictionet-interface-sockets",
  "fictionet-interface-streams",
 ]
@@ -1144,6 +1145,8 @@ version = "0.1.0"
 dependencies = [
  "fictionet-core",
  "fictionet-interface-byte-stream",
+ "fictionet-interface-datagrams",
+ "fictionet-interface-datagrams-with-ports",
 ]
 
 [[package]]
