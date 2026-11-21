@@ -3,11 +3,11 @@ module
 public import Aeneas
 public import FictionetCore.Groups.pool_Id
 public import FictionetCore.Groups.pool_Pool
+public import FictionetInterfaceStreams.Groups.Endpoint
 public import FictionetEngineSockets.Groups.UdpDown
 public import FictionetEngineSockets.Groups.Hold
 public import FictionetEngineSockets.Groups.Link
 public import FictionetEngineSockets.Groups.Writing
-public import FictionetEngineSockets.Groups.Endpoint
 public import FictionetEngineSockets.Groups.Sockets_oldest_waiting
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -36,8 +36,9 @@ def Sockets.next_of
   fictionet_core.pool.Pool H (Held G C) fictionet_core.pool.Id)
   (coreconvertAsRefLSliceLinkInst : core.convert.AsRef L (Slice Link))
   (coreconvertAsMutLSliceLinkInst : core.convert.AsMut L (Slice Link))
-  (EndpointInst : Endpoint E) (coremarkerCopyInst : core.marker.Copy E)
-  (coremarkerCopyInst1 : core.marker.Copy P)
+  (fictionet_interface_streamsEndpointInst :
+  fictionet_interface_streams.Endpoint E) (coremarkerCopyInst :
+  core.marker.Copy E) (coremarkerCopyInst1 : core.marker.Copy P)
   (self : Sockets R H L E P F B D M I X G C) (record : fictionet_core.pool.Id)
   :
   Result (Option fictionet_core.pool.Id)
@@ -65,8 +66,9 @@ def Sockets.pop_waiting
   fictionet_core.pool.Pool H (Held G C) fictionet_core.pool.Id)
   (coreconvertAsRefLSliceLinkInst : core.convert.AsRef L (Slice Link))
   (coreconvertAsMutLSliceLinkInst : core.convert.AsMut L (Slice Link))
-  (EndpointInst : Endpoint E) (coremarkerCopyInst : core.marker.Copy E)
-  (coremarkerCopyInst1 : core.marker.Copy P)
+  (fictionet_interface_streamsEndpointInst :
+  fictionet_interface_streams.Endpoint E) (coremarkerCopyInst :
+  core.marker.Copy E) (coremarkerCopyInst1 : core.marker.Copy P)
   (self : Sockets R H L E P F B D M I X G C) (binding : fictionet_core.pool.Id)
   :
   Result ((Option fictionet_core.pool.Id) × (Sockets R H L E P F B D M I X G
@@ -75,16 +77,16 @@ def Sockets.pop_waiting
   let o ←
     Sockets.oldest_waiting fictionet_corepoolPoolRRecordIdInst
       fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
-      coreconvertAsMutLSliceLinkInst EndpointInst coremarkerCopyInst
-      coremarkerCopyInst1 self binding
+      coreconvertAsMutLSliceLinkInst fictionet_interface_streamsEndpointInst
+      coremarkerCopyInst coremarkerCopyInst1 self binding
   match o with
   | none => ok (none, self)
   | some oldest =>
     let after ←
       Sockets.next_of fictionet_corepoolPoolRRecordIdInst
         fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
-        coreconvertAsMutLSliceLinkInst EndpointInst coremarkerCopyInst
-        coremarkerCopyInst1 self oldest
+        coreconvertAsMutLSliceLinkInst fictionet_interface_streamsEndpointInst
+        coremarkerCopyInst coremarkerCopyInst1 self oldest
     let (o1, get_mut_back) ←
       fictionet_corepoolPoolRRecordIdInst.get_mut self.records binding
     match o1 with

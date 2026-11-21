@@ -38,6 +38,17 @@
 pub use fictionet_interface_byte_stream as byte_stream;
 use fictionet_interface_byte_stream::Octets;
 
+/// What an `open` or `listen` names (the provider's `E`), as the layer
+/// above reads it.
+///
+/// It reads whether it names the remote end. For TCP, RFC 9293 3.10.1: "If
+/// active and the remote socket is unspecified, return "error: remote
+/// socket unspecified"".
+pub trait Endpoint {
+    /// Whether the endpoint names a remote socket.
+    fn remote_specified(&self) -> bool;
+}
+
 /// A call on one stream, RFC 9293 3.9.1's, `ByteStream.Many.Call`.
 pub enum Call<B, X> {
     /// `send`: SEND of `data` with SEND's other parameters (for TCP:

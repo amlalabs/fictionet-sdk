@@ -6,11 +6,11 @@ public import FictionetCore.Groups.pool_Pool
 public import FictionetInterfaceSockets.Groups.CallError
 public import FictionetInterfaceSockets.Groups.Command
 public import FictionetInterfaceSockets.Groups.Event
+public import FictionetInterfaceStreams.Groups.Endpoint
 public import FictionetEngineSockets.Groups.UdpDown
 public import FictionetEngineSockets.Groups.Hold
 public import FictionetEngineSockets.Groups.Link
 public import FictionetEngineSockets.Groups.Writing
-public import FictionetEngineSockets.Groups.Endpoint
 public import FictionetEngineSockets.Groups.Sockets_say
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -39,8 +39,9 @@ def names.Sockets.awaiting_after
   fictionet_core.pool.Pool H (Held G C) fictionet_core.pool.Id)
   (coreconvertAsRefLSliceLinkInst : core.convert.AsRef L (Slice Link))
   (coreconvertAsMutLSliceLinkInst : core.convert.AsMut L (Slice Link))
-  (EndpointInst : Endpoint E) (coremarkerCopyInst : core.marker.Copy E)
-  (coremarkerCopyInst1 : core.marker.Copy P)
+  (fictionet_interface_streamsEndpointInst :
+  fictionet_interface_streams.Endpoint E) (coremarkerCopyInst :
+  core.marker.Copy E) (coremarkerCopyInst1 : core.marker.Copy P)
   (self : Sockets R H L E P F B D M I X G C) (record : fictionet_core.pool.Id)
   :
   Result (Option fictionet_core.pool.Id)
@@ -66,8 +67,9 @@ def names.Sockets.next_awaiting
   fictionet_core.pool.Pool H (Held G C) fictionet_core.pool.Id)
   (coreconvertAsRefLSliceLinkInst : core.convert.AsRef L (Slice Link))
   (coreconvertAsMutLSliceLinkInst : core.convert.AsMut L (Slice Link))
-  (EndpointInst : Endpoint E) (coremarkerCopyInst : core.marker.Copy E)
-  (coremarkerCopyInst1 : core.marker.Copy P)
+  (fictionet_interface_streamsEndpointInst :
+  fictionet_interface_streams.Endpoint E) (coremarkerCopyInst :
+  core.marker.Copy E) (coremarkerCopyInst1 : core.marker.Copy P)
   (self : Sockets R H L E P F B D M I X G C) :
   Result ((Option fictionet_core.pool.Id) × (Sockets R H L E P F B D M I X G
     C))
@@ -78,8 +80,8 @@ def names.Sockets.next_awaiting
     let after ←
       names.Sockets.awaiting_after fictionet_corepoolPoolRRecordIdInst
         fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
-        coreconvertAsMutLSliceLinkInst EndpointInst coremarkerCopyInst
-        coremarkerCopyInst1 self record
+        coreconvertAsMutLSliceLinkInst fictionet_interface_streamsEndpointInst
+        coremarkerCopyInst coremarkerCopyInst1 self record
     let b := core.option.Option.is_none after
     if b
     then
@@ -97,16 +99,17 @@ def transport.Sockets.refused
   fictionet_core.pool.Pool H (Held G C) fictionet_core.pool.Id)
   (coreconvertAsRefLSliceLinkInst : core.convert.AsRef L (Slice Link))
   (coreconvertAsMutLSliceLinkInst : core.convert.AsMut L (Slice Link))
-  (EndpointInst : Endpoint E) (coremarkerCopyInst : core.marker.Copy E)
-  (coremarkerCopyInst1 : core.marker.Copy P)
+  (fictionet_interface_streamsEndpointInst :
+  fictionet_interface_streams.Endpoint E) (coremarkerCopyInst :
+  core.marker.Copy E) (coremarkerCopyInst1 : core.marker.Copy P)
   (self : Sockets R H L E P F B D M I X G C) (receive : F) (send : F) :
   Result (Sockets R H L E P F B D M I X G C)
   := do
   let (o, self1) ←
     names.Sockets.next_awaiting fictionet_corepoolPoolRRecordIdInst
       fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
-      coreconvertAsMutLSliceLinkInst EndpointInst coremarkerCopyInst
-      coremarkerCopyInst1 self
+      coreconvertAsMutLSliceLinkInst fictionet_interface_streamsEndpointInst
+      coremarkerCopyInst coremarkerCopyInst1 self
   match o with
   | none => ok self1
   | some record =>
@@ -138,7 +141,8 @@ def transport.Sockets.refused
             | Record.Port _ => ok (get_mut_back o2)
         Sockets.say fictionet_corepoolPoolRRecordIdInst
           fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
-          coreconvertAsMutLSliceLinkInst EndpointInst coremarkerCopyInst
+          coreconvertAsMutLSliceLinkInst
+          fictionet_interface_streamsEndpointInst coremarkerCopyInst
           coremarkerCopyInst1 { self1 with records := t1 }
           (fictionet_interface_sockets.Event.Released binding receive send)
       | Record.Waiting _ _ _ _ _ => ok { self1 with records := t }
@@ -147,7 +151,8 @@ def transport.Sockets.refused
       | Record.Opening endpoint =>
         Sockets.refuse fictionet_corepoolPoolRRecordIdInst
           fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
-          coreconvertAsMutLSliceLinkInst EndpointInst coremarkerCopyInst
+          coreconvertAsMutLSliceLinkInst
+          fictionet_interface_streamsEndpointInst coremarkerCopyInst
           coremarkerCopyInst1 { self1 with records := t }
           (fictionet_interface_sockets.Command.Open endpoint receive send)
           fictionet_interface_sockets.CallError.InsufficientResources

@@ -55,13 +55,9 @@ pub type Command<E, F, B, D, X> = sockets::Command<E, F, B, D, X>;
 /// What the user is told, `fictionet_interface_sockets::Event`.
 pub type Event<E, P, F, B, D, M, I, X, G, C> = sockets::Event<E, P, F, B, D, M, I, X, G, C>;
 
-/// What an OPEN names: the socket layer reads only whether a remote socket
-/// is named (RFC 9293 3.10.1: "If active and the remote socket is
-/// unspecified, return "error: remote socket unspecified"").
-pub trait Endpoint {
-    /// Whether the endpoint names a remote socket.
-    fn remote_specified(&self) -> bool;
-}
+/// What an OPEN names, the many-streams interface's: the socket layer
+/// reads only whether a remote socket is named.
+pub use fictionet_interface_streams::Endpoint;
 
 /// An application call for UDP (`rfc/udp`'s `bind`, `send`, `query` and
 /// `close`). UDP answers each, in the order it is given them.

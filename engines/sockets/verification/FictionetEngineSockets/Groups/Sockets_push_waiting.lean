@@ -3,11 +3,11 @@ module
 public import Aeneas
 public import FictionetCore.Groups.pool_Id
 public import FictionetCore.Groups.pool_Pool
+public import FictionetInterfaceStreams.Groups.Endpoint
 public import FictionetEngineSockets.Groups.UdpDown
 public import FictionetEngineSockets.Groups.Hold
 public import FictionetEngineSockets.Groups.Link
 public import FictionetEngineSockets.Groups.Writing
-public import FictionetEngineSockets.Groups.Endpoint
 public import FictionetEngineSockets.Groups.Sockets_set_next
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -36,8 +36,9 @@ def Sockets.push_waiting
   fictionet_core.pool.Pool H (Held G C) fictionet_core.pool.Id)
   (coreconvertAsRefLSliceLinkInst : core.convert.AsRef L (Slice Link))
   (coreconvertAsMutLSliceLinkInst : core.convert.AsMut L (Slice Link))
-  (EndpointInst : Endpoint E) (coremarkerCopyInst : core.marker.Copy E)
-  (coremarkerCopyInst1 : core.marker.Copy P)
+  (fictionet_interface_streamsEndpointInst :
+  fictionet_interface_streams.Endpoint E) (coremarkerCopyInst :
+  core.marker.Copy E) (coremarkerCopyInst1 : core.marker.Copy P)
   (self : Sockets R H L E P F B D M I X G C) (binding : fictionet_core.pool.Id)
   (record : fictionet_core.pool.Id) :
   Result (Sockets R H L E P F B D M I X G C)
@@ -66,7 +67,8 @@ def Sockets.push_waiting
             { found with waiting := o1, newest := (some record) }))
         Sockets.set_next fictionet_corepoolPoolRRecordIdInst
           fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
-          coreconvertAsMutLSliceLinkInst EndpointInst coremarkerCopyInst
+          coreconvertAsMutLSliceLinkInst
+          fictionet_interface_streamsEndpointInst coremarkerCopyInst
           coremarkerCopyInst1 { self with records := t } newest (some record)
     | Record.Listening _ _ =>
       let t := get_mut_back o

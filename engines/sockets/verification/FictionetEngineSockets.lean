@@ -6,7 +6,6 @@ public import FictionetEngineSockets.Groups.Link
 public import FictionetEngineSockets.Groups.PortBind
 public import FictionetEngineSockets.Groups.Binding
 public import FictionetEngineSockets.Groups.Writing
-public import FictionetEngineSockets.Groups.Endpoint
 public import FictionetEngineSockets.Groups.udp_ports_Sockets_remove_port_loop0
 public import FictionetEngineSockets.Groups.Sockets_say
 public import FictionetEngineSockets.Groups.Sockets_tell

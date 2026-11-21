@@ -7,11 +7,11 @@ public import FictionetCore.Groups.queue_Queue_push
 public import FictionetInterfaceSockets.Groups.CallError
 public import FictionetInterfaceSockets.Groups.Command
 public import FictionetInterfaceSockets.Groups.Event
+public import FictionetInterfaceStreams.Groups.Endpoint
 public import FictionetEngineSockets.Groups.UdpDown
 public import FictionetEngineSockets.Groups.Hold
 public import FictionetEngineSockets.Groups.Link
 public import FictionetEngineSockets.Groups.Writing
-public import FictionetEngineSockets.Groups.Endpoint
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -39,8 +39,9 @@ def Sockets.say
   fictionet_core.pool.Pool H (Held G C) fictionet_core.pool.Id)
   (coreconvertAsRefLSliceLinkInst : core.convert.AsRef L (Slice Link))
   (coreconvertAsMutLSliceLinkInst : core.convert.AsMut L (Slice Link))
-  (EndpointInst : Endpoint E) (coremarkerCopyInst : core.marker.Copy E)
-  (coremarkerCopyInst1 : core.marker.Copy P)
+  (fictionet_interface_streamsEndpointInst :
+  fictionet_interface_streams.Endpoint E) (coremarkerCopyInst :
+  core.marker.Copy E) (coremarkerCopyInst1 : core.marker.Copy P)
   (self : Sockets R H L E P F B D M I X G C)
   (event : fictionet_interface_sockets.Event E P F B D M I X G C) :
   Result (Sockets R H L E P F B D M I X G C)
@@ -58,8 +59,9 @@ def Sockets.refuse
   fictionet_core.pool.Pool H (Held G C) fictionet_core.pool.Id)
   (coreconvertAsRefLSliceLinkInst : core.convert.AsRef L (Slice Link))
   (coreconvertAsMutLSliceLinkInst : core.convert.AsMut L (Slice Link))
-  (EndpointInst : Endpoint E) (coremarkerCopyInst : core.marker.Copy E)
-  (coremarkerCopyInst1 : core.marker.Copy P)
+  (fictionet_interface_streamsEndpointInst :
+  fictionet_interface_streams.Endpoint E) (coremarkerCopyInst :
+  core.marker.Copy E) (coremarkerCopyInst1 : core.marker.Copy P)
   (self : Sockets R H L E P F B D M I X G C)
   (command : fictionet_interface_sockets.Command E F B D X)
   (error : fictionet_interface_sockets.CallError) :
@@ -67,8 +69,8 @@ def Sockets.refuse
   := do
   Sockets.say fictionet_corepoolPoolRRecordIdInst
     fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
-    coreconvertAsMutLSliceLinkInst EndpointInst coremarkerCopyInst
-    coremarkerCopyInst1 self (fictionet_interface_sockets.Event.Refused command
-    error)
+    coreconvertAsMutLSliceLinkInst fictionet_interface_streamsEndpointInst
+    coremarkerCopyInst coremarkerCopyInst1 self
+    (fictionet_interface_sockets.Event.Refused command error)
 
 end fictionet_engine_sockets
