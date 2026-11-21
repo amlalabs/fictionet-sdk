@@ -237,7 +237,13 @@ pub struct TcpConnection<
     pinned: Option<u64>,
     services: S,
     choice: Choice,
-    batch_reserve: usize,
+    /// The most places toward IP that requests and deferred segments may
+    /// take for the engine's own work to run: `IPQ` less the batch reserve
+    /// and `IP_WORK` (`TcpSpec.Engine.Free`).
+    ip_work_limit: usize,
+    /// The same for an input to be admitted: `IPQ` less the batch reserve
+    /// and `IP_ROOM`.
+    ip_room_limit: usize,
     /// The last settle stopped for room with work left: a send or a
     /// delivery is waiting for the outputs to be pulled.
     owed: bool,
@@ -557,7 +563,10 @@ impl<
                 growth: None,
                 close_ok: false,
             },
-            batch_reserve: c.batch_reserve,
+            // `valid_storage` keeps the batch reserve and `IP_ROOM` (which
+            // is more than `IP_WORK`) within `IPQ`.
+            ip_work_limit: IPQ - c.batch_reserve - IP_WORK,
+            ip_room_limit: IPQ - c.batch_reserve - IP_ROOM,
             owed: false,
             tick_at: None,
             spent_cached,
@@ -787,17 +796,14 @@ impl<
     // for a place in it (`TcpSpec.mayDispatch`, `finReady`), so an
     // acknowledgment that frees places is always taken.
 
-    /// Whether `ip` places toward IP and `user` toward the application are
-    /// free, beyond what a pending batch holds and is promised.
-    /// The sums are taken in `u128`, where four `usize` values cannot
-    /// overflow, so the answer holds for every queue size.
-    fn free(&self, ip: usize, user: usize) -> bool {
-        let ip_used = self.ip.len() as u128
-            + self.deferred_len as u128
-            + self.batch_reserve as u128
-            + ip as u128;
-        let user_used = self.user.len() as u128 + user as u128;
-        (ip_used <= IPQ as u128) & (user_used <= USERQ as u128)
+    /// Whether the requests for IP and the deferred segments stay within
+    /// `limit` (`ip_work_limit` or `ip_room_limit`, which leave out the
+    /// places a pending batch is promised and the places reserved), and
+    /// `user` places are free toward the application. Each count is at
+    /// most its queue's size, so no sum overflows.
+    #[inline(always)]
+    fn free(&self, limit: usize, user: usize) -> bool {
+        (self.ip.len() + self.deferred_len <= limit) & (self.user.len() + user <= USERQ)
     }
 
     /// Whether the connection is spent (`TcpSpec.Engine.Spent`): a word of
@@ -823,13 +829,13 @@ impl<
     /// room for its one result, and the connection not spent
     /// (`TcpSpec.Engine.WorkRoom`).
     fn work_room(&self) -> bool {
-        !self.spent_cached & self.free(IP_WORK, USER_WORK)
+        !self.spent_cached & self.free(self.ip_work_limit, USER_WORK)
     }
 
     /// Whether an input is admitted: room for a step's polls, then for the
     /// input's own result (`TcpSpec.Engine.Room`).
     fn output_room(&self) -> bool {
-        self.free(IP_ROOM, USER_ROOM)
+        self.free(self.ip_room_limit, USER_ROOM)
     }
 
     fn room_below(&self) -> bool {
@@ -846,9 +852,35 @@ impl<
     /// TIME-WAIT connection whose timer has run out.
     fn command_event(&mut self, command: UserCall<B, R>) {
         self.time_wait_event();
-        let before = self.before();
-        let refresh = self.command_core(command);
-        self.finalize(&before, refresh);
+        match command {
+            UserCall::Receive(count) => self.receive_event(count),
+            other => {
+                let before = self.before();
+                let refresh = self.command_core(other);
+                self.finalize(&before, refresh);
+            }
+        }
+    }
+
+    /// RECEIVE (`UserCall::Receive`): the taker read `count` ready octets
+    /// where they lie (`consume`). When that changes nothing but the
+    /// receive side and has no effect (no window update, no urgent report)
+    /// in a state other than CLOSED, `finalize` would leave everything as
+    /// it is but the spent cache: no effect to queue, no buffers to give
+    /// back, the head entry and cwnd unchanged (no advice), the timers
+    /// recomputed from send-side state the last event left (each row as the
+    /// last `finalize` set it), and no TIME-WAIT to restore. It is run only
+    /// when there is an effect. `consume` changes none of what `before`
+    /// reads, so `before` is read after it.
+    fn receive_event(&mut self, count: u64) {
+        let effects = self.fx_len;
+        self.consume(count);
+        if (self.fx_len == effects) & (self.tcb.state != State::Closed) {
+            self.refresh_cached();
+        } else {
+            let before = self.before();
+            self.finalize(&before, false);
+        }
     }
 
     /// An input from IP at the connection's clock. A TIME-WAIT connection
@@ -1028,7 +1060,10 @@ impl<
         let mut going = !quiet;
         while going {
             going = false;
-            if self.work_room() {
+            // With nothing unsent and no FIN ready, the count is zero and
+            // `dispatch_would` is false whatever the room, so the room is
+            // read only when something may be sent.
+            if ((self.unsent > 0) | self.fin_ready()) && self.work_room() {
                 let count = self.dispatch_count();
                 if self.dispatch_would(count) {
                     let before = self.tcb.snd_next;
@@ -1039,14 +1074,14 @@ impl<
         }
         let mut delivering = true;
         while delivering {
-            delivering = self.deliverable() & self.work_room();
+            delivering = self.deliverable() && self.work_room();
             if delivering {
                 self.deliver_event();
             }
         }
-        // What is left is read only without room.
+        // The room is read only when work is left.
         self.owed =
-            !self.work_room() && ((self.unsent > 0) | self.fin_ready() | self.deliverable());
+            ((self.unsent > 0) | self.fin_ready() | self.deliverable()) && !self.work_room();
         self.tick_at = if quiet { None } else { self.next_tick() };
     }
 
@@ -1055,7 +1090,11 @@ impl<
     /// otherwise, and none without room, where the owed work decides the
     /// wake.
     fn next_tick(&mut self) -> Option<u64> {
-        if (self.unsent == 0) | !self.work_room() | !self.tcb.sending() {
+        // With nothing unsent nothing else is read.
+        if self.unsent == 0 {
+            return None;
+        }
+        if !self.work_room() | !self.tcb.sending() {
             return None;
         }
         let count = self.dispatch_count();
@@ -1092,9 +1131,23 @@ impl<
     /// while the engine's own work has no room, which includes once it is
     /// spent.
     pub fn wake_at(&self) -> Option<Time> {
-        if !self.work_room() {
-            return None;
+        let wake = self.wake_wanted();
+        // With no wake wanted the room cannot change the answer, so it is
+        // read only when there is one.
+        match wake {
+            Some(_) => {
+                if self.work_room() {
+                    wake
+                } else {
+                    None
+                }
+            }
+            None => None,
         }
+    }
+
+    /// `wake_at` as if the engine's own work had room.
+    fn wake_wanted(&self) -> Option<Time> {
         if self.owed {
             return Some(Time(0));
         }
