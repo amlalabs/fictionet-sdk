@@ -6,7 +6,7 @@ use fictionet_core::Address;
 use fictionet_core::Stream;
 use fictionet_core::pool::{Packet, Packets};
 use fictionet_interface_datagrams as datagrams;
-use fictionet_interface_datagrams::{Leading, Options4, Passed};
+use fictionet_interface_datagrams::{Leading, Options4};
 use fictionet_interface_packets as packets;
 
 use crate::addresses::Addresses;
@@ -14,9 +14,8 @@ use crate::config::{self, Config};
 use crate::table::{Buckets, Chain, Ring, Row, Table, mix};
 
 /// A datagram IP hands a transport, and takes back with a Port Unreachable
-/// verdict: the packet, its RECV record over ranges of it, and the range an
-/// error about it quotes.
-pub type Delivery<B> = datagrams::Delivery<B, Span, Passed<Span>>;
+/// verdict: the packet, where the datagram lies in it, and IP's facts.
+pub type Delivery<B> = datagrams::Datagram<B>;
 
 /// An ICMP error IP hands a transport, in the packet it came in.
 pub type Errored<B> = datagrams::Errored<B, Span>;

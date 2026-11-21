@@ -47,21 +47,19 @@ def take_held
       let rows1 := get_mut_back (some { row with used := i1 })
       ok (true, rows1)
 
-/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<M, Clause0_Ip, Clause0_Link, Clause0_Packet, Clause0_Rows, Clause0_Entries, Clause0_Reports, Clause0_Sends, Clause0_Index, Clause0_Packets>}::receive_request]:
+/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<M, Clause0_Ip, Clause0_Packet, Clause0_Rows, Clause0_Entries, Clause0_Reports, Clause0_Sends, Clause0_Index, Clause0_Packets>}::receive_request]:
     Source: 'engines/udp/src/lib.rs' -/
 def Udp.receive_request
-  {M : Type _} {Clause0_Ip : Type _} {Clause0_Link : Type _} {Clause0_Packet :
-  Type _} {Clause0_Rows : Type _} {Clause0_Entries : Type _} {Clause0_Reports :
-  Type _} {Clause0_Sends : Type _} {Clause0_Index : Type _} {Clause0_Packets :
-  Type _} (memoryMemoryInst : memory.Memory M Clause0_Ip Clause0_Link
-  Clause0_Packet Clause0_Rows Clause0_Entries Clause0_Reports Clause0_Sends
-  Clause0_Index Clause0_Packets)
-  (self : Udp M Clause0_Ip Clause0_Link Clause0_Packet Clause0_Rows
+  {M : Type _} {Clause0_Ip : Type _} {Clause0_Packet : Type _} {Clause0_Rows :
+  Type _} {Clause0_Entries : Type _} {Clause0_Reports : Type _} {Clause0_Sends
+  : Type _} {Clause0_Index : Type _} {Clause0_Packets : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Ip Clause0_Packet Clause0_Rows
   Clause0_Entries Clause0_Reports Clause0_Sends Clause0_Index Clause0_Packets)
+  (self : Udp M Clause0_Ip Clause0_Packet Clause0_Rows Clause0_Entries
+  Clause0_Reports Clause0_Sends Clause0_Index Clause0_Packets)
   («at» : fictionet_core.pool.Id) :
-  Result (Udp M Clause0_Ip Clause0_Link Clause0_Packet Clause0_Rows
-    Clause0_Entries Clause0_Reports Clause0_Sends Clause0_Index
-    Clause0_Packets)
+  Result (Udp M Clause0_Ip Clause0_Packet Clause0_Rows Clause0_Entries
+    Clause0_Reports Clause0_Sends Clause0_Index Clause0_Packets)
   := do
   let (b, t) ←
     take_held memoryMemoryInst.fictionet_corepoolPoolSelf_RowsRowIdInst

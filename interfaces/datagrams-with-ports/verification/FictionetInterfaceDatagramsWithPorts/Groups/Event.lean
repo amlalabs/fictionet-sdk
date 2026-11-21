@@ -2,10 +2,10 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
-public import FictionetInterfaceDatagrams.Groups.AddressFacts
 public import FictionetInterfaceDatagrams.Groups.Control
 public import FictionetInterfaceDatagrams.Groups.HostView
 public import FictionetInterfaceDatagrams.Groups.Query
+public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetInterfaceDatagramsWithPorts.Groups.ReceivePort
 public import FictionetInterfaceDatagramsWithPorts.Groups.ReceiveSettings
 public import FictionetInterfaceDatagramsWithPorts.Groups.SendRequest
@@ -36,8 +36,7 @@ inductive Event (B : Type _) (M : Type _) (L : Type _) (R : Type _) (T :
   Type _) (V : Type _) where
 | Arrival :
   ReceiveSettings T →
-  fictionet_interface_datagrams.Received fictionet_core.addresses.Address B
-    (Option fictionet_core.addresses.Address) L B →
+  fictionet_interface_datagrams.Datagram B →
   Event B M L R T V
 | Icmp :
   L →

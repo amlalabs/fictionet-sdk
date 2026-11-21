@@ -1,5 +1,5 @@
-//! The engine's memory as one type: `Memory` names IP's view, the link
-//! facts, the packets and every pool the engine is built on, so the engine
+//! The engine's memory as one type: `Memory` names IP's view, the
+//! packets and every pool the engine is built on, so the engine
 //! has one type parameter. `Pools` holds the values, given once when the
 //! engine is built. `Fixed` is sized in its type and held inline; a memory
 //! sized at run time on the heap is `fictionet_heap::udp::Heap`.
@@ -15,8 +15,6 @@ use crate::{Entry, Report, Row, Waiting};
 pub trait Memory {
     /// IP's view of the host's addresses and routes.
     type Ip: Ip;
-    /// The link facts IP passes up with a datagram.
-    type Link;
     /// A packet handle.
     type Packet: Packet;
     /// The pool of receive-port rows.
@@ -58,11 +56,10 @@ pub struct Pools<M: Memory> {
 /// buckets as `[Waiting::EMPTY; SENDS]` and `[None; BUCKETS]`.
 ///
 /// It holds `ROWS` receive ports, `ENTRIES` queue entries, `REPORTS` ICMP
-/// errors, `SENDS` SEND places and `BUCKETS` buckets, over IP's view `I`,
-/// link facts `L`, and packets `B` from the pool `K`.
+/// errors, `SENDS` SEND places and `BUCKETS` buckets, over IP's view `I`
+/// and packets `B` from the pool `K`.
 pub struct Fixed<
     I,
-    L,
     B,
     K,
     const ROWS: usize,
@@ -70,11 +67,10 @@ pub struct Fixed<
     const REPORTS: usize,
     const SENDS: usize,
     const BUCKETS: usize,
->(PhantomData<(I, L, B, K)>);
+>(PhantomData<(I, B, K)>);
 
 impl<
     I: Ip,
-    L,
     B: Packet,
     K: Packets<Packet = B>,
     const ROWS: usize,
@@ -82,10 +78,9 @@ impl<
     const REPORTS: usize,
     const SENDS: usize,
     const BUCKETS: usize,
-> Memory for Fixed<I, L, B, K, ROWS, ENTRIES, REPORTS, SENDS, BUCKETS>
+> Memory for Fixed<I, B, K, ROWS, ENTRIES, REPORTS, SENDS, BUCKETS>
 {
     type Ip = I;
-    type Link = L;
     type Packet = B;
     type Rows = FreeList<Row<B>, [Slot<Row<B>>; ROWS]>;
     type Entries = FreeList<Entry<B>, [Slot<Entry<B>>; ENTRIES]>;

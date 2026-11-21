@@ -3,14 +3,11 @@ module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetCore.Groups.queue_Ring
-public import FictionetInterfaceDatagrams.Groups.Arrival
-public import FictionetInterfaceDatagrams.Groups.Incoming
-public import FictionetInterfaceDatagrams.Groups.Options4
 public import FictionetInterfaceDatagrams.Groups.Reply
 public import FictionetInterfaceDatagrams.Groups.Request
+public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetInterfaceStreams.Groups.Command
 public import FictionetInterfaceStreams.Groups.Event
-public import FictionetEngineTcp.Groups.types_RouteKind
 public import FictionetEngineTcp.Groups.types_Socket
 public import FictionetEngineTcp.Groups.host_index_Index
 public import FictionetEngineTcp.Groups.memory_Parts
@@ -20,7 +17,6 @@ public import FictionetEngineTcp.Groups.types_Dscp
 public import FictionetEngineTcp.Groups.types_SendParams
 public import FictionetEngineTcp.Groups.host_HostConfig
 public import FictionetEngineTcp.Groups.types_KeepAlive
-public import FictionetEngineTcp.Groups.types_Outgoing
 public import FictionetEngineTcp.Groups.host_upper_Fact
 public import FictionetEngineTcp.Groups.host_timers_Wheel
 public import FictionetEngineTcp.Groups.host_rows_All
@@ -92,16 +88,12 @@ structure host.Tcp (P : Type _) (M : Type _) (Clause0_Handle : Type _)
     types.Endpoint Clause0_Clause0_Buffer Clause0_Clause0_Packet
     types.SendParams types.Changes))
   report : Option (fictionet_interface_datagrams.Request
-    (fictionet_interface_datagrams.Incoming fictionet_core.addresses.Address
-    (fictionet_interface_datagrams.Arrival Clause0_Clause0_Packet types.Route)
-    fictionet_interface_datagrams.Options4) (types.Outgoing
-    Clause0_Clause0_Packet))
+    (fictionet_interface_datagrams.Datagram Clause0_Clause0_Packet)
+    Clause0_Clause0_Packet)
   report_turn : Bool
   pending : Option (fictionet_interface_datagrams.Request
-    (fictionet_interface_datagrams.Incoming fictionet_core.addresses.Address
-    (fictionet_interface_datagrams.Arrival Clause0_Clause0_Packet types.Route)
-    fictionet_interface_datagrams.Options4) (types.Outgoing
-    Clause0_Clause0_Packet))
+    (fictionet_interface_datagrams.Datagram Clause0_Clause0_Packet)
+    Clause0_Clause0_Packet)
   located : Option Clause0_Handle
   quiet_until : Option Std.U64
   now : Std.U64

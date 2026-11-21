@@ -2,18 +2,15 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Time
-public import FictionetCore.Groups.addresses_Address
 public import FictionetCore.Groups.endpoints_Ip
-public import FictionetInterfaceDatagrams.Groups.Arrival
-public import FictionetInterfaceDatagrams.Groups.Incoming
-public import FictionetInterfaceDatagrams.Groups.Options4
+public import FictionetInterfaceDatagrams.Groups.Datagram_bytes
 public import FictionetInterfaceDatagrams.Groups.PathNotice
+public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetInterfaceDatagrams.Groups.Upward
 public import FictionetProtoTcp.Groups.segment_Permitted
 public import FictionetProtoTcp.Groups.tcp_flags_ACK
 public import FictionetProtoTcp.Groups.tcp_flags_RST
 public import FictionetProtoTcp.Groups.tcp_flags_SYN
-public import FictionetEngineTcp.Groups.types_RouteKind
 public import FictionetEngineTcp.Groups.host_rows_Key
 public import FictionetEngineTcp.Groups.host_index_Index_link_path
 public import FictionetEngineTcp.Groups.host_index_Index_unlink_path
@@ -97,9 +94,7 @@ def host.Tcp.segment_to
   Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent
   Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred)
   (id : Clause1_Handle) (now : fictionet_core.Time)
-  (incoming : fictionet_interface_datagrams.Incoming
-  fictionet_core.addresses.Address (fictionet_interface_datagrams.Arrival
-  Clause1_Clause0_Packet types.Route) fictionet_interface_datagrams.Options4)
+  (d : fictionet_interface_datagrams.Datagram Clause1_Clause0_Packet)
   (decoded : fictionet_proto_tcp.segment.Decoded) :
   Result (host.Tcp P M Clause1_Handle Clause1_Rows Clause1_Buckets
     Clause1_Spare Clause1_Clause0_Packet Clause1_Clause0_Packets
@@ -107,8 +102,9 @@ def host.Tcp.segment_to
     Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred)
   := do
   let s ←
-    MemoryInst.memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst.as_ref
-      incoming.arrival.segment
+    fictionet_interface_datagrams.Datagram.bytes
+      MemoryInst.memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
+      d
   let mptcp ← host.mptcp_of s decoded
   let b ← types.Mptcp.is_empty mptcp
   if b
@@ -116,7 +112,7 @@ def host.Tcp.segment_to
     let (b1, self1) ←
       host.Tcp.below fictionet_coreendpointsIpInst MemoryInst self id now
         (fictionet_interface_datagrams.Up.Upward
-        (fictionet_interface_datagrams.Upward.Transport PROTOCOL incoming))
+        (fictionet_interface_datagrams.Upward.Transport PROTOCOL d))
         (wire.Reading.Segment decoded)
     if b1
     then ok self1
@@ -131,7 +127,7 @@ def host.Tcp.segment_to
       let (b2, self1) ←
         host.Tcp.below fictionet_coreendpointsIpInst MemoryInst self id now
           (fictionet_interface_datagrams.Up.Upward
-          (fictionet_interface_datagrams.Upward.Transport PROTOCOL incoming))
+          (fictionet_interface_datagrams.Upward.Transport PROTOCOL d))
           (wire.Reading.Segment decoded)
       if b2
       then
@@ -163,9 +159,7 @@ def host.Tcp.listening
   Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent
   Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred)
   (now : fictionet_core.Time) (id : Clause1_Handle)
-  (incoming : fictionet_interface_datagrams.Incoming
-  fictionet_core.addresses.Address (fictionet_interface_datagrams.Arrival
-  Clause1_Clause0_Packet types.Route) fictionet_interface_datagrams.Options4)
+  (d : fictionet_interface_datagrams.Datagram Clause1_Clause0_Packet)
   (decoded : fictionet_proto_tcp.segment.Decoded) :
   Result (host.Tcp P M Clause1_Handle Clause1_Rows Clause1_Buckets
     Clause1_Spare Clause1_Clause0_Packet Clause1_Clause0_Packets
@@ -182,8 +176,7 @@ def host.Tcp.listening
       lift (decoded.fields.flags &&& fictionet_proto_tcp.tcp.flags.ACK)
     if i1 != 0#u8
     then
-      host.Tcp.closed fictionet_coreendpointsIpInst MemoryInst self incoming
-        decoded
+      host.Tcp.closed fictionet_coreendpointsIpInst MemoryInst self d decoded
     else
       let i2 ←
         lift (decoded.fields.flags &&& fictionet_proto_tcp.tcp.flags.SYN)
@@ -192,7 +185,7 @@ def host.Tcp.listening
         host.Tcp.drop fictionet_coreendpointsIpInst MemoryInst self
           host.DropReason.Ignored
       else
-        let pair ← host.pair_of MemoryInst.memoryMemoryInst incoming decoded
+        let pair ← host.pair_of MemoryInst.memoryMemoryInst d decoded
         let path ←
           host.Tcp.path fictionet_coreendpointsIpInst MemoryInst self pair
         let offset ←
@@ -250,7 +243,7 @@ def host.Tcp.listening
               MemoryInst.fictionet_corepoolPoolSelf_RowsRowTcpConnectionSelf_HandleSelf_HandleInst
               i3 t2 id
           host.Tcp.segment_to fictionet_coreendpointsIpInst MemoryInst
-            { self with rows := t3, index := i4 } id now incoming decoded
+            { self with rows := t3, index := i4 } id now d decoded
         else
           host.Tcp.drop fictionet_coreendpointsIpInst MemoryInst
             { self with rows := t } host.DropReason.Refused

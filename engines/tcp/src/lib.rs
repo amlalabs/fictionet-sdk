@@ -62,13 +62,11 @@ pub mod send;
 pub mod types;
 pub mod wire;
 
-use fictionet_core::Address;
+use fictionet_codec::parse::Span;
 use fictionet_core::rtt::{Tcp as Estimator, TcpConfig};
 use fictionet_core::{Down, Holds, Ring, Room, SM, Source, Time, TimerTable, Up, Wake};
 use fictionet_interface_datagrams as datagrams;
-pub use fictionet_interface_datagrams::{
-    IcmpMessage, Leading, Options4, PathNotice, Reply, Upward,
-};
+pub use fictionet_interface_datagrams::{IcmpMessage, Leading, PathNotice, Reply, Upward};
 use fictionet_interface_streams as streams;
 
 use control::{Choice, Congestion, RECEIVE_BASE, Saved, Tcb, retry_below};
@@ -94,32 +92,32 @@ use wire::Reading;
 // (`fictionet-interface-streams`). The host (`host::Tcp`) has the same
 // records below and its own slots above (`host::Command`, `host::Event`).
 
-/// A segment's octets with what IP knows of them (`StackBoundary.Arrival`).
-pub type Arrival<M> = datagrams::Arrival<<M as Memory>::Packet, Route>;
+/// A datagram IP hands TCP (`StackBoundary.Received`): a segment's octets
+/// in the packet they came in, where they lie in it, and IP's facts.
+pub type Datagram<M> = datagrams::Datagram<<M as Memory>::Packet>;
 
-/// An addressed segment's octets (`StackBoundary.Incoming`): the addresses
-/// of its IP header, the octets with IP's facts, and the IP options
-/// received.
-pub type Incoming<M> = datagrams::Incoming<Address, Arrival<M>, Options4>;
-
-/// An ICMP error IP passes up for TCP (`StackBoundary.TransportError`):
-/// the message as received, the quoted packet's header and the octets
-/// after it.
-pub type TransportError<M> = datagrams::TransportError<<M as Memory>::Packet, IcmpMessage>;
+/// An ICMP error IP passes up for TCP (`StackBoundary.TransportError`), in
+/// the packet it came in: the message as received, the quoted packet's
+/// header and the octets after it, as ranges of that packet.
+pub type TransportError<M> = datagrams::Errored<<M as Memory>::Packet, Span>;
 
 /// What IP hands TCP (the datagrams interface's `Up`): a segment, an ICMP
 /// error, a path's MTU, the answers to its calls.
-pub type IpUp<M> = datagrams::Up<Incoming<M>, TransportError<M>>;
+pub type IpUp<M> = datagrams::Up<Datagram<M>, TransportError<M>>;
 
-/// A SEND TCP gives IP (`StackBoundary.IpSend`): the segment's octets in
-/// their packet, after the IP options (`Leading`: the connection's source
-/// route, RFC 9293 section 3.9.2.1), with RCV.BUFF and RCV.USER
-/// (`Outgoing`).
+/// A SEND one connection gives its host (`StackBoundary.IpSend`): the
+/// segment's octets in their packet, after the IP options (`Leading`: the
+/// connection's source route, RFC 9293 section 3.9.2.1), with RCV.BUFF and
+/// RCV.USER (`Outgoing`).
 pub type IpSend<M> = datagrams::IpSend<Outgoing<<M as Memory>::Packet>, Leading>;
 
-/// What TCP asks of IP (the datagrams interface's `Request`): a SEND, or
-/// `ADVISE_DELIVPROB`.
-pub type IpRequest<M> = datagrams::Request<Incoming<M>, Outgoing<<M as Memory>::Packet>>;
+/// What one connection asks of IP through its host: a SEND with RCV.BUFF
+/// and RCV.USER (`IpSend`), or `ADVISE_DELIVPROB`.
+pub type Request<M> = datagrams::Request<Datagram<M>, Outgoing<<M as Memory>::Packet>>;
+
+/// What TCP asks of IP (the datagrams interface's `Request`), as IP takes
+/// it: a SEND of the segment's packet, or `ADVISE_DELIVPROB`.
+pub type IpRequest<M> = datagrams::Request<Datagram<M>, <M as Memory>::Packet>;
 
 /// A command to the connection (`ByteStream.Many.Command`), its one
 /// stream named `()`.
@@ -1670,7 +1668,7 @@ impl<M: Memory> TcpConnection<M> {
     /// (`wire::sent`), with the MPTCP options `held` when it carries them
     /// (`carries`); and whether it did. A segment with no encoding is
     /// dropped, and the next one pulled.
-    pub(crate) fn pull(&mut self, held: &Mptcp, cover: Cover) -> Option<(IpRequest<M>, bool)> {
+    pub(crate) fn pull(&mut self, held: &Mptcp, cover: Cover) -> Option<(Request<M>, bool)> {
         loop {
             let owed = match self.ip.pop() {
                 Some(owed) => owed,
@@ -1729,8 +1727,8 @@ impl<M: Memory> TcpConnection<M> {
 
 /// Downward: requests for IP, oldest first (`pull`), with no MPTCP
 /// options.
-impl<M: Memory> Source<Down<IpRequest<M>>> for TcpConnection<M> {
-    fn next(&mut self) -> Option<Down<IpRequest<M>>> {
+impl<M: Memory> Source<Down<Request<M>>> for TcpConnection<M> {
+    fn next(&mut self) -> Option<Down<Request<M>>> {
         match self.pull(&NO_MPTCP, Cover::Next) {
             Some((request, _)) => Some(Down(request)),
             None => None,
@@ -1744,7 +1742,7 @@ impl<M: Memory> Holds<Up<Event<M>>> for TcpConnection<M> {
     }
 }
 
-impl<M: Memory> Holds<Down<IpRequest<M>>> for TcpConnection<M> {
+impl<M: Memory> Holds<Down<Request<M>>> for TcpConnection<M> {
     fn holds(&self) -> bool {
         !self.ip.is_empty()
     }

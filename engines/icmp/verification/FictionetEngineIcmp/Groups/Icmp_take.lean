@@ -2,12 +2,11 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetInterfaceDatagrams.Groups.HostAddresses
 public import FictionetInterfaceDatagrams.Groups.IcmpHeard
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
-public import FictionetInterfaceDatagrams.Groups.Passed
 public import FictionetInterfaceDatagrams.Groups.PathNotice
 public import FictionetInterfaceDatagrams.Groups.Reply
+public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetInterfaceDatagrams.Groups.Upward
 public import FictionetEngineIcmp.Groups.Memory
 public import FictionetEngineIcmp.Groups.Icmp
@@ -37,10 +36,9 @@ def Icmp.take
   {M : Type _} {Clause0_Packet : Type _} (MemoryInst : Memory M Clause0_Packet)
   (self : Icmp M Clause0_Packet)
   (item : fictionet_interface_datagrams.Up
-  (fictionet_interface_datagrams.Delivery Clause0_Packet
-  fictionet_codec.parse.Span (fictionet_interface_datagrams.Passed
-  fictionet_codec.parse.Span)) (fictionet_interface_datagrams.Errored
-  Clause0_Packet fictionet_codec.parse.Span)) :
+  (fictionet_interface_datagrams.Datagram Clause0_Packet)
+  (fictionet_interface_datagrams.Errored Clause0_Packet
+  fictionet_codec.parse.Span)) :
   Result (Icmp M Clause0_Packet)
   := do
   let b ← Icmp.ready MemoryInst self

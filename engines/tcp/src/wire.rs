@@ -1,9 +1,9 @@
 //! A segment's octets (RFC 9293 section 3.1), read and written in place
 //! with the TCP codec (`fictionet_proto_tcp::segment`).
 //!
-//! From IP: the octets of an arriving segment, with IP's addresses and
-//! facts in the shared `Incoming` and `Arrival` records, are decoded where
-//! they lie, over the pseudo-header of the addresses (`read`). The
+//! From IP: the octets of an arriving segment, in the packet IP's
+//! `Datagram` names with IP's facts, are decoded where they lie, over the
+//! pseudo-header of the addresses its IP header holds (`reading`). The
 //! connection reads the segment's header from the decoding and its text as
 //! the range of the octets after the header (`segment_of`); nothing is
 //! copied. A segment with an illegal option length goes on as
@@ -29,7 +29,7 @@ use fictionet_proto_tcp::segment::{
 use crate::send::{SendBuffer, Text};
 use crate::types::{MAX_SACK, Options, Payload, SackBlock, Segment, Timestamps, piece_of};
 use crate::types::{Route, put_route, route_len};
-use crate::{IpUp, Leading, Memory, Upward};
+use crate::{Datagram, IpUp, Leading, Memory, Upward};
 
 /// The pseudo-header's network of a segment from `source` to
 /// `destination`, or `None` when the two are of different families.
@@ -108,12 +108,18 @@ pub const fn summary_of(options: &Options) -> Summary {
     }
 }
 
-/// The connection's segment of the decoded octets `bytes`: its header
-/// from the decoding, its text the octets after the header, read in place
-/// (a range of `bytes`, empty when there is no text).
-pub fn segment_of<B: AsRef<[u8]>>(bytes: B, decoded: &Decoded) -> Segment<B> {
+/// The connection's segment of the decoded octets `start..end` of
+/// `packet`: its header from the decoding, its text the octets after the
+/// header, read in place (a range of `packet`, empty when there is no
+/// text).
+pub fn segment_of<B: AsRef<[u8]>>(
+    packet: B,
+    start: u32,
+    end: u32,
+    decoded: &Decoded,
+) -> Segment<B> {
     let header_len = 4 * (decoded.fields.data_offset as usize);
-    let length = bytes.as_ref().len();
+    let at = start as usize;
     Segment {
         source_port: decoded.fields.source_port,
         destination_port: decoded.fields.destination_port,
@@ -123,7 +129,7 @@ pub fn segment_of<B: AsRef<[u8]>>(bytes: B, decoded: &Decoded) -> Segment<B> {
         window: decoded.fields.window,
         urgent: decoded.fields.urgent,
         options: options_of(&decoded.options),
-        payload: Payload::one(piece_of(bytes, header_len, length)),
+        payload: Payload::one(piece_of(packet, at + header_len, end as usize)),
     }
 }
 
@@ -162,7 +168,7 @@ pub enum Reading {
 pub fn reading<M: Memory>(item: &IpUp<M>) -> Reading {
     match item {
         datagrams::Up::Upward(Upward::Transport { d, .. }) => {
-            match decode(&d.source, &d.destination, d.arrival.segment.as_ref()) {
+            match decode(&d.source(), &d.destination(), d.bytes()) {
                 Ok(decoded) => Reading::Segment(decoded),
                 Err(DecodeError::IllegalOptionLength(_)) => Reading::Nothing,
                 Err(_) => Reading::Dropped,
@@ -300,4 +306,24 @@ pub fn header_of<B: AsRef<[u8]>>(
         options: summary_of(&s.options),
     };
     segment::encode_with(&network, &fields, extra, s.payload.bytes())
+}
+
+/// IP's verdicts on an arriving segment's addresses, as RFC 9293 section
+/// 3.9.2.3 reads them: whether it was addressed to a broadcast or multicast
+/// address (its link frame was not unicast, its destination is a directed
+/// broadcast, or a group; RFC 1122 3.2.1.3), and whether its source is
+/// valid (neither a directed broadcast nor a group).
+pub fn verdicts<M: Memory>(d: &Datagram<M>) -> (bool, bool) {
+    let link = d.link;
+    let broadcast = !matches!(link, datagrams::LinkCast::Unicast)
+        | d.directed_broadcast
+        | d.destination().is_group();
+    let source_valid = !d.source_directed_broadcast & !d.source().is_group();
+    (broadcast, source_valid)
+}
+
+/// Whether the IP header of `d` carried the CE codepoint (RFC 3168 section
+/// 5: both ECN bits set).
+pub fn ce<M: Memory>(d: &Datagram<M>) -> bool {
+    d.tos() & 3 == 3
 }

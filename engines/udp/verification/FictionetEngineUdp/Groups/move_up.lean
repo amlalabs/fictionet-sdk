@@ -51,13 +51,13 @@ def move_up
 /-- [fictionet_engine_udp::deliver]:
     Source: 'engines/udp/src/lib.rs' -/
 def deliver
-  {M : Type _} {Clause0_Ip : Type _} {Clause0_Link : Type _} {Clause0_Packet :
-  Type _} {Clause0_Rows : Type _} {Clause0_Entries : Type _} {Clause0_Reports :
-  Type _} {Clause0_Sends : Type _} {Clause0_Index : Type _} {Clause0_Packets :
-  Type _} (memoryMemoryInst : memory.Memory M Clause0_Ip Clause0_Link
-  Clause0_Packet Clause0_Rows Clause0_Entries Clause0_Reports Clause0_Sends
-  Clause0_Index Clause0_Packets) (rows : Clause0_Rows)
-  (entries : Clause0_Entries) («at» : fictionet_core.pool.Id) :
+  {M : Type _} {Clause0_Ip : Type _} {Clause0_Packet : Type _} {Clause0_Rows :
+  Type _} {Clause0_Entries : Type _} {Clause0_Reports : Type _} {Clause0_Sends
+  : Type _} {Clause0_Index : Type _} {Clause0_Packets : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Ip Clause0_Packet Clause0_Rows
+  Clause0_Entries Clause0_Reports Clause0_Sends Clause0_Index Clause0_Packets)
+  (rows : Clause0_Rows) (entries : Clause0_Entries)
+  («at» : fictionet_core.pool.Id) :
   Result ((Option (fictionet_core.stack.Up
     (fictionet_interface_datagrams_with_ports.FromUdp fictionet_core.pool.Id
     Clause0_Packet fictionet_interface_datagrams.IcmpMessage))) × Clause0_Rows
