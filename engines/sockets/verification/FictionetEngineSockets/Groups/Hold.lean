@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.byte_stream_service_ReceiveEnd
+public import FictionetCore.Groups.pool_Id
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -26,5 +27,12 @@ namespace fictionet_engine_sockets
 inductive Hold (B : Type _) where
 | Event : fictionet_core.byte_stream.service.Event B → Hold B
 | Writable : Std.Usize → Hold B
+
+/-- [fictionet_engine_sockets::Held]
+    Source: 'engines/sockets/src/lib.rs'
+    Visibility: public -/
+structure Held (B : Type _) where
+  item : Hold B
+  next : Option fictionet_core.pool.Id
 
 end fictionet_engine_sockets

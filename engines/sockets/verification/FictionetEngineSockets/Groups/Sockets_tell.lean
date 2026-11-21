@@ -4,11 +4,19 @@ public import Aeneas
 public import FictionetCore.Groups.pool_Id
 public import FictionetCore.Groups.pool_Pool
 public import FictionetCore.Groups.queue_Queue_push
-public import FictionetEngineSockets.Groups.ToTransport
-public import FictionetEngineSockets.Groups.Sockets
-public import FictionetEngineSockets.Groups.Held
-public import FictionetEngineSockets.Groups.Record
+public import FictionetInterfaceDatagramsWithPorts.Groups.BindRequest
+public import FictionetInterfaceSockets.Groups.CallError
+public import FictionetInterfaceSockets.Groups.Command
+public import FictionetInterfaceSockets.Groups.Event
+public import FictionetInterfaceSockets.Groups.UdpCall
+public import FictionetEngineSockets.Groups.UdpDown
+public import FictionetEngineSockets.Groups.Hold
+public import FictionetEngineSockets.Groups.Link
+public import FictionetEngineSockets.Groups.PortBind
+public import FictionetEngineSockets.Groups.Writing
 public import FictionetEngineSockets.Groups.Endpoint
+public import FictionetEngineSockets.Groups.udp_ports_Sockets_remove_port_loop0
+public import FictionetEngineSockets.Groups.Sockets_say
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -26,19 +34,172 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_sockets
-/-- [fictionet_engine_sockets::{fictionet_engine_sockets::Sockets<R, H, E, P, F, B, D, M, I>}::tell]:
+/-- [fictionet_engine_sockets::{fictionet_engine_sockets::Sockets<R, H, L, E, P, F, B, D, M, I>}::tell]:
     Source: 'engines/sockets/src/lib.rs' -/
 def Sockets.tell
-  {R : Type _} {H : Type _} {E : Type _} {P : Type _} {F : Type _} {B : Type _}
-  {D : Type _} {M : Type _} {I : Type _} (fictionet_corepoolPoolRRecordIdInst :
-  fictionet_core.pool.Pool R (Record E P) fictionet_core.pool.Id)
-  (fictionet_corepoolPoolHHeldIdInst : fictionet_core.pool.Pool H (Held B)
-  fictionet_core.pool.Id) (EndpointInst : Endpoint E) (coremarkerCopyInst :
-  core.marker.Copy E) (coremarkerCopyInst1 : core.marker.Copy P)
-  (self : Sockets R H E P F B D M I) (item : ToTransport E F B D) :
-  Result (Sockets R H E P F B D M I)
+  {R : Type _} {H : Type _} {L : Type _} {E : Type _} {P : Type _} {F : Type _}
+  {B : Type _} {D : Type _} {M : Type _} {I : Type _}
+  (fictionet_corepoolPoolRRecordIdInst : fictionet_core.pool.Pool R (Record E
+  P) fictionet_core.pool.Id) (fictionet_corepoolPoolHHeldIdInst :
+  fictionet_core.pool.Pool H (Held B) fictionet_core.pool.Id)
+  (coreconvertAsRefLSliceLinkInst : core.convert.AsRef L (Slice Link))
+  (coreconvertAsMutLSliceLinkInst : core.convert.AsMut L (Slice Link))
+  (EndpointInst : Endpoint E) (coremarkerCopyInst : core.marker.Copy E)
+  (coremarkerCopyInst1 : core.marker.Copy P)
+  (self : Sockets R H L E P F B D M I) (item : ToTransport E F B D) :
+  Result (Sockets R H L E P F B D M I)
   := do
   let (_, q) ← fictionet_core.queue.Queue.push self.down item
   ok { self with down := q }
+
+/-- [fictionet_engine_sockets::udp_ports::{fictionet_engine_sockets::Sockets<R, H, L, E, P, F, B, D, M, I>}::udp_close]:
+    Source: 'engines/sockets/src/udp_ports.rs' -/
+def udp_ports.Sockets.udp_close
+  {R : Type _} {H : Type _} {L : Type _} {E : Type _} {P : Type _} {F : Type _}
+  {B : Type _} {D : Type _} {M : Type _} {I : Type _}
+  (fictionet_corepoolPoolRRecordIdInst : fictionet_core.pool.Pool R (Record E
+  P) fictionet_core.pool.Id) (fictionet_corepoolPoolHHeldIdInst :
+  fictionet_core.pool.Pool H (Held B) fictionet_core.pool.Id)
+  (coreconvertAsRefLSliceLinkInst : core.convert.AsRef L (Slice Link))
+  (coreconvertAsMutLSliceLinkInst : core.convert.AsMut L (Slice Link))
+  (EndpointInst : Endpoint E) (coremarkerCopyInst : core.marker.Copy E)
+  (coremarkerCopyInst1 : core.marker.Copy P)
+  (self : Sockets R H L E P F B D M I) (port : fictionet_core.pool.Id) :
+  Result (Sockets R H L E P F B D M I)
+  := do
+  let o ←
+    udp_ports.Sockets.port_of fictionet_corepoolPoolRRecordIdInst
+      fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
+      coreconvertAsMutLSliceLinkInst EndpointInst coremarkerCopyInst
+      coremarkerCopyInst1 self port
+  let found ←
+    match o with
+    | none => ok none
+    | some found1 => if found1.closing
+                     then ok none
+                     else ok (some found1.bind)
+  match found with
+  | none =>
+    Sockets.refuse fictionet_corepoolPoolRRecordIdInst
+      fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
+      coreconvertAsMutLSliceLinkInst EndpointInst coremarkerCopyInst
+      coremarkerCopyInst1 self (fictionet_interface_sockets.Command.UdpClose
+      port) fictionet_interface_sockets.CallError.ConnectionDoesNotExist
+  | some standing =>
+    match standing with
+    | PortBind.Pending =>
+      udp_ports.Sockets.mark_closing fictionet_corepoolPoolRRecordIdInst
+        fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
+        coreconvertAsMutLSliceLinkInst EndpointInst coremarkerCopyInst
+        coremarkerCopyInst1 self port
+    | PortBind.Bound receive_port =>
+      let self1 ←
+        udp_ports.Sockets.mark_closing fictionet_corepoolPoolRRecordIdInst
+          fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
+          coreconvertAsMutLSliceLinkInst EndpointInst coremarkerCopyInst
+          coremarkerCopyInst1 self port
+      let (_, q) ← fictionet_core.queue.Queue.push self1.pending port
+      Sockets.tell fictionet_corepoolPoolRRecordIdInst
+        fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
+        coreconvertAsMutLSliceLinkInst EndpointInst coremarkerCopyInst
+        coremarkerCopyInst1 { self1 with pending := q } (ToTransport.Udp
+        (UdpDown.Close receive_port))
+    | PortBind.Refused =>
+      let self1 ←
+        udp_ports.Sockets.remove_port fictionet_corepoolPoolRRecordIdInst
+          fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
+          coreconvertAsMutLSliceLinkInst EndpointInst coremarkerCopyInst
+          coremarkerCopyInst1 self port
+      Sockets.say fictionet_corepoolPoolRRecordIdInst
+        fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
+        coreconvertAsMutLSliceLinkInst EndpointInst coremarkerCopyInst
+        coremarkerCopyInst1 self1 (fictionet_interface_sockets.Event.UdpClosed
+        port)
+
+/-- [fictionet_engine_sockets::udp_ports::{fictionet_engine_sockets::Sockets<R, H, L, E, P, F, B, D, M, I>}::udp]:
+    Source: 'engines/sockets/src/udp_ports.rs' -/
+def udp_ports.Sockets.udp
+  {R : Type _} {H : Type _} {L : Type _} {E : Type _} {P : Type _} {F : Type _}
+  {B : Type _} {D : Type _} {M : Type _} {I : Type _}
+  (fictionet_corepoolPoolRRecordIdInst : fictionet_core.pool.Pool R (Record E
+  P) fictionet_core.pool.Id) (fictionet_corepoolPoolHHeldIdInst :
+  fictionet_core.pool.Pool H (Held B) fictionet_core.pool.Id)
+  (coreconvertAsRefLSliceLinkInst : core.convert.AsRef L (Slice Link))
+  (coreconvertAsMutLSliceLinkInst : core.convert.AsMut L (Slice Link))
+  (EndpointInst : Endpoint E) (coremarkerCopyInst : core.marker.Copy E)
+  (coremarkerCopyInst1 : core.marker.Copy P)
+  (self : Sockets R H L E P F B D M I) (port : fictionet_core.pool.Id)
+  (call : fictionet_interface_sockets.UdpCall D) :
+  Result (Sockets R H L E P F B D M I)
+  := do
+  let o ←
+    udp_ports.Sockets.port_of fictionet_corepoolPoolRRecordIdInst
+      fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
+      coreconvertAsMutLSliceLinkInst EndpointInst coremarkerCopyInst
+      coremarkerCopyInst1 self port
+  let «open» ←
+    match o with
+    | none => ok false
+    | some found => ok (¬ found.closing)
+  if «open»
+  then
+    let (_, q) ← fictionet_core.queue.Queue.push self.pending port
+    let down ←
+      match call with
+      | fictionet_interface_sockets.UdpCall.Send request =>
+        ok (UdpDown.Send request)
+      | fictionet_interface_sockets.UdpCall.Query query =>
+        ok (UdpDown.Query query)
+    Sockets.tell fictionet_corepoolPoolRRecordIdInst
+      fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
+      coreconvertAsMutLSliceLinkInst EndpointInst coremarkerCopyInst
+      coremarkerCopyInst1 { self with pending := q } (ToTransport.Udp down)
+  else
+    Sockets.refuse fictionet_corepoolPoolRRecordIdInst
+      fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
+      coreconvertAsMutLSliceLinkInst EndpointInst coremarkerCopyInst
+      coremarkerCopyInst1 self (fictionet_interface_sockets.Command.Udp port
+      call) fictionet_interface_sockets.CallError.ConnectionDoesNotExist
+
+/-- [fictionet_engine_sockets::udp_ports::{fictionet_engine_sockets::Sockets<R, H, L, E, P, F, B, D, M, I>}::udp_bind]:
+    Source: 'engines/sockets/src/udp_ports.rs' -/
+def udp_ports.Sockets.udp_bind
+  {R : Type _} {H : Type _} {L : Type _} {E : Type _} {P : Type _} {F : Type _}
+  {B : Type _} {D : Type _} {M : Type _} {I : Type _}
+  (fictionet_corepoolPoolRRecordIdInst : fictionet_core.pool.Pool R (Record E
+  P) fictionet_core.pool.Id) (fictionet_corepoolPoolHHeldIdInst :
+  fictionet_core.pool.Pool H (Held B) fictionet_core.pool.Id)
+  (coreconvertAsRefLSliceLinkInst : core.convert.AsRef L (Slice Link))
+  (coreconvertAsMutLSliceLinkInst : core.convert.AsMut L (Slice Link))
+  (EndpointInst : Endpoint E) (coremarkerCopyInst : core.marker.Copy E)
+  (coremarkerCopyInst1 : core.marker.Copy P)
+  (self : Sockets R H L E P F B D M I)
+  (request : fictionet_interface_datagrams_with_ports.BindRequest) :
+  Result (Sockets R H L E P F B D M I)
+  := do
+  let (r, t) ←
+    fictionet_corepoolPoolRRecordIdInst.take self.records (Record.Port
+      { bind := PortBind.Pending, closing := false, next := self.ports })
+  match r with
+  | core.result.Result.Ok port =>
+    let (_, q) ← fictionet_core.queue.Queue.push self.pending port
+    let self1 ←
+      Sockets.say fictionet_corepoolPoolRRecordIdInst
+        fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
+        coreconvertAsMutLSliceLinkInst EndpointInst coremarkerCopyInst
+        coremarkerCopyInst1
+        { self with records := t, pending := q, ports := (some port) }
+        (fictionet_interface_sockets.Event.UdpBound port)
+    Sockets.tell fictionet_corepoolPoolRRecordIdInst
+      fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
+      coreconvertAsMutLSliceLinkInst EndpointInst coremarkerCopyInst
+      coremarkerCopyInst1 self1 (ToTransport.Udp (UdpDown.Bind request))
+  | core.result.Result.Err _ =>
+    Sockets.refuse fictionet_corepoolPoolRRecordIdInst
+      fictionet_corepoolPoolHHeldIdInst coreconvertAsRefLSliceLinkInst
+      coreconvertAsMutLSliceLinkInst EndpointInst coremarkerCopyInst
+      coremarkerCopyInst1 { self with records := t }
+      (fictionet_interface_sockets.Command.UdpBind request)
+      fictionet_interface_sockets.CallError.InsufficientResources
 
 end fictionet_engine_sockets

@@ -25,8 +25,8 @@ namespace fictionet_interface_streams
     Visibility: public -/
 @[discriminant isize]
 inductive Command (S : Type _) (E : Type _) (F : Type _) (B : Type _) where
-| Open : S → E → F → F → Command S E F B
-| Listen : S → E → F → F → Command S E F B
+| Open : E → F → F → Command S E F B
+| Listen : E → F → F → Command S E F B
 | Stream :
   S →
   fictionet_core.byte_stream.service.Command B →

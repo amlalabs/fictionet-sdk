@@ -26,4 +26,18 @@ def transport.Kind.Insts.CoreCloneClone.clone
   (self : transport.Kind) : Result transport.Kind := do
   ok self
 
+/-- Trait implementation: [fictionet_engine_sockets::transport::{impl core::clone::Clone for fictionet_engine_sockets::transport::Kind}]
+    Source: 'engines/sockets/src/transport.rs' -/
+@[reducible]
+def transport.Kind.Insts.CoreCloneClone : core.clone.Clone transport.Kind := {
+  clone := transport.Kind.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_engine_sockets::transport::{impl core::marker::Copy for fictionet_engine_sockets::transport::Kind}]
+    Source: 'engines/sockets/src/transport.rs' -/
+@[reducible]
+def transport.Kind.Insts.CoreMarkerCopy : core.marker.Copy transport.Kind := {
+  cloneInst := transport.Kind.Insts.CoreCloneClone
+}
+
 end fictionet_engine_sockets
