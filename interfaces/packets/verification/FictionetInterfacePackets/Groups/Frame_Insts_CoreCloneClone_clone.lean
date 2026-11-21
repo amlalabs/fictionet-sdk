@@ -30,6 +30,7 @@ def Frame.Insts.CoreCloneClone.clone
   let a ←
     fictionet_core.net.header.Address.Insts.CoreCloneClone.clone self.next_hop
   let t ← corecloneCloneInst.clone self.bytes
-  ok { next_hop := a, bytes := t }
+  let i ← lift (core.clone.impls.CloneU8.clone self.tos)
+  ok { next_hop := a, bytes := t, tos := i }
 
 end fictionet_interface_packets

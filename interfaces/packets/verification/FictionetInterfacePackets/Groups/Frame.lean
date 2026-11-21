@@ -25,5 +25,6 @@ namespace fictionet_interface_packets
 structure Frame (B : Type _) where
   next_hop : fictionet_core.net.header.Address
   bytes : B
+  tos : Std.U8
 
 end fictionet_interface_packets
