@@ -1421,8 +1421,9 @@ fn run_aeneas(
     crates: &[String],
 ) -> io::Result<Vec<u8>> {
     let name = &translation.name;
-    // 24G, not 8G: Aeneas on engine-tcp is killed at 8G, and at 16G on AWS.
-    let mut generate = scoped(&run.aeneas, "24G");
+    // 48G, not 8G: Aeneas on engine-tcp is killed at 8G, at 16G on AWS,
+    // and at 24G once TCP's sides carry the source route and IP options.
+    let mut generate = scoped(&run.aeneas, "48G");
     // A 32 MB minor heap per thread instead of 2 MB: on TLS this cut minor
     // collections 15x, CPU time by about 40%, and the output is unchanged
     // (crm/ideas/aeneas-speed-20261116.md).
