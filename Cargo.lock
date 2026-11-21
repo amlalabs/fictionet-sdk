@@ -838,6 +838,7 @@ dependencies = [
  "fictionet-core",
  "fictionet-crypto",
  "fictionet-engines",
+ "fictionet-net",
  "fictionet-packets",
  "fictionet-proto-asn1",
  "fictionet-proto-dhcp",
@@ -1152,6 +1153,21 @@ name = "fictionet-interface-streams"
 version = "0.1.0"
 dependencies = [
  "fictionet-interface-byte-stream",
+]
+
+[[package]]
+name = "fictionet-net"
+version = "0.1.0"
+dependencies = [
+ "divan",
+ "fictionet-bench-support",
+ "fictionet-codec",
+ "fictionet-core",
+ "fictionet-engine-ip",
+ "fictionet-engine-tcp",
+ "fictionet-engine-udp",
+ "fictionet-proto-tcp",
+ "smoltcp",
 ]
 
 [[package]]
