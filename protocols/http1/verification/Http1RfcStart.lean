@@ -126,6 +126,46 @@ theorem protocol_matches_rfc (a b : Slice U8)
         (b.val.map (fun b : U8 => UInt8.ofNat b.val))) :=
   ⟨_, Http1Bridge.protocol_matches_ref a b ha hb, Ref.protocolMatchesB_iff _ _⟩
 
+/-- RFC 9112 3, 2.2: for a recipient that rejects a bare CR and parses the
+request-line strictly, `start::request_line` finds a valid line exactly when
+the recipient's `RecvRequestLine` reads one from the octets. -/
+theorem request_line_recv (line : Slice U8) (no_cr : Bool) (ch : Choices)
+    (hcr : ch.bareCR = .reject) (hl : ch.lenientStartLine = false) :
+    ∃ r, http1.start.request_line line no_cr = ok r ∧
+      (r.valid = true ↔ ∃ rl : RequestLine,
+        RecvRequestLine ch (line.val.map (fun b : U8 => UInt8.ofNat b.val)) rl) := by
+  obtain ⟨r, hr, hv, -⟩ := request_line_rfc line no_cr
+  refine ⟨r, hr, ?_⟩
+  rw [hv]
+  constructor
+  · rintro ⟨rl, h1, h2⟩
+    exact ⟨rl, (Ref.recvRequestLine_iff ch hcr hl _ _).mpr ((Ref.parseRequestLine_iff _ _).mpr ⟨h1, h2⟩)⟩
+  · rintro ⟨rl, h⟩
+    exact ⟨rl, (Ref.parseRequestLine_iff _ _).mp ((Ref.recvRequestLine_iff ch hcr hl _ _).mp h)⟩
+
+/-- RFC 9112 4, 2.2: for a recipient that rejects a bare CR and parses the
+status-line strictly, `start::status_line` reads what the recipient's
+`RecvStatusLine` reads from the octets, and nothing when it reads none. -/
+theorem status_line_recv (line : Slice U8) (clean : Bool)
+    (hc : clean = (line.val.map (fun b : U8 => UInt8.ofNat b.val)).all
+      (fun x => isWsp x || isVchar x || isObsText x)) (ch : Choices)
+    (hcr : ch.bareCR = .reject) (hl : ch.lenientStartLine = false) :
+    ∃ r, http1.start.status_line line clean = ok r ∧
+      (∀ s : http1.start.StatusLine, r = some s →
+        RecvStatusLine ch (line.val.map (fun b : U8 => UInt8.ofNat b.val))
+          ⟨⟨s.version.major.val, s.version.minor.val⟩, s.code.val,
+            (line.val.drop s.reason.val).map (fun b : U8 => UInt8.ofNat b.val)⟩) ∧
+      (r = none → ¬ ∃ sl : StatusLine,
+        RecvStatusLine ch (line.val.map (fun b : U8 => UInt8.ofNat b.val)) sl) := by
+  obtain ⟨r, hr, hs, hn⟩ := status_line_rfc line clean hc
+  refine ⟨r, hr, fun s h => ?_, fun h => ?_⟩
+  · obtain ⟨h1, h2⟩ := hs s h
+    exact (Ref.recvStatusLine_iff ch hcr hl _ _).mpr ((Ref.parseStatusLine_iff _ _).mpr ⟨h1, h2⟩)
+  · rintro ⟨sl, hsl⟩
+    exact hn h ⟨sl, (Ref.parseStatusLine_iff _ _).mp ((Ref.recvStatusLine_iff ch hcr hl _ _).mp hsl)⟩
+
+#print axioms request_line_recv
+#print axioms status_line_recv
 #print axioms media_type_rfc
 #print axioms protocol_matches_rfc
 #print axioms request_line_rfc

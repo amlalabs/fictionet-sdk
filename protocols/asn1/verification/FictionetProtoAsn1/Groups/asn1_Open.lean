@@ -318,13 +318,13 @@ partial_fixpoint
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Value<UNIVERSAL, ORDERED>}::bound]:
     Source: 'protocols/asn1/src/asn1.rs' -/
+@[reducible]
 def asn1.Value.bound
   {UNIVERSAL : Std.U32} {ORDERED : Bool} (self : asn1.Value UNIVERSAL ORDERED)
   :
   Result Std.Usize
   := do
-  let bound ← asn1.MAX_INPUT
-  asn1.Value.bound_loop self bound 0#usize
+  asn1.Value.bound_loop self asn1.MAX_INPUT 0#usize
 
 /-- [fictionet_proto_asn1::asn1::{fictionet_proto_asn1::asn1::Value<UNIVERSAL, ORDERED>}::close]: loop 0:
     Source: 'protocols/asn1/src/asn1.rs' -/
@@ -744,8 +744,7 @@ def asn1.Value.pending
       let i ← asn1.Value.bound self
       if self.position >= i
       then
-        let i1 ← asn1.MAX_INPUT
-        if self.position = i1
+        if self.position = asn1.MAX_INPUT
         then ok (core.result.Result.Err asn1.Error.TooLong, self)
         else ok (core.result.Result.Err asn1.Error.Truncated, self)
       else ok (core.result.Result.Ok none, self)
@@ -792,12 +791,11 @@ def asn1.Value.contents_end
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
-      let i ← asn1.MAX_INPUT
-      if val > i
+      if val > asn1.MAX_INPUT
       then ok (core.result.Result.Err asn1.Error.TooLong)
       else
-        let i1 ← asn1.Value.bound self
-        if val > i1
+        let i ← asn1.Value.bound self
+        if val > i
         then ok (core.result.Result.Err asn1.Error.Truncated)
         else ok (core.result.Result.Ok (some val))
     | core.ops.control_flow.ControlFlow.Break residual =>

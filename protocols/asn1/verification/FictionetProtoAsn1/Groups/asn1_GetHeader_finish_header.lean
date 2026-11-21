@@ -35,9 +35,7 @@ def asn1.GetHeader.finish_header
   let b ←
     match length with
     | fictionet_codec.ber.Extent.Definite n =>
-      do
-      let i ← asn1.MAX_INPUT
-      if n > i
+      if n > asn1.MAX_INPUT
       then ok true
       else ok false
     | fictionet_codec.ber.Extent.Indefinite => ok false
