@@ -1,9 +1,9 @@
 //! A segment's octets (RFC 9293 section 3.1), read and written in place
 //! with the TCP codec (`fictionet_proto_tcp::segment`).
 //!
-//! From IP: the octets of an arriving segment, with IP's addresses and
-//! facts in the shared `Incoming` and `Arrival` records, are decoded where
-//! they lie, over the pseudo-header of the addresses (`read`). The
+//! From IP: the octets of an arriving segment, in the packet IP's
+//! `Datagram` names with IP's facts, are decoded where they lie, over the
+//! pseudo-header of the addresses its IP header holds (`reading`). The
 //! connection reads the segment's header from the decoding and its text as
 //! the range of the octets after the header (`segment_of`); nothing is
 //! copied. A segment with an illegal option length goes on as
@@ -11,25 +11,24 @@
 //! nothing for it (MUST-7); one with any other decoding error is dropped,
 //! as rfc/tcp's `Received` allows.
 //!
-//! To IP: when IP pulls a segment owed to it, its header is written into
-//! the front room of the packet taken for it when it became owed, just
-//! before its text, with the checksum over both (`sent`); the SEND carries
+//! To IP: when IP pulls a segment owed to it, the connection takes one
+//! packet of the network's pool with room in front for the headers and
+//! copies the segment's text into it; its header is written just before
+//! the text, with the checksum over both (`sent`), and the SEND carries
 //! that packet narrowed to the segment. A segment with no encoding
-//! (options over forty octets, or too long for the IP layer), or whose
-//! packet has no room for its header, is dropped, as a segment lost on the
-//! way.
+//! (options over forty octets, or too long for the IP layer), or for which
+//! the pool has no packet, is dropped, as a segment lost on the way.
 
 use fictionet_core::Address;
-use fictionet_core::pool::{Packet, Packets};
+use fictionet_core::pool::Packet;
 use fictionet_interface_datagrams as datagrams;
 use fictionet_proto_tcp::segment::{
     self, DecodeError, Decoded, Network, Outgoing as Wire, Permitted, Summary,
 };
 
-use crate::send::{SendBuffer, Text};
 use crate::types::{MAX_SACK, Options, Payload, SackBlock, Segment, Timestamps, piece_of};
 use crate::types::{Route, put_route, route_len};
-use crate::{IpUp, Leading, Memory, Upward};
+use crate::{Datagram, IpUp, Leading, Memory, Upward};
 
 /// The pseudo-header's network of a segment from `source` to
 /// `destination`, or `None` when the two are of different families.
@@ -108,12 +107,18 @@ pub const fn summary_of(options: &Options) -> Summary {
     }
 }
 
-/// The connection's segment of the decoded octets `bytes`: its header
-/// from the decoding, its text the octets after the header, read in place
-/// (a range of `bytes`, empty when there is no text).
-pub fn segment_of<B: AsRef<[u8]>>(bytes: B, decoded: &Decoded) -> Segment<B> {
+/// The connection's segment of the decoded octets `start..end` of
+/// `packet`: its header from the decoding, its text the octets after the
+/// header, read in place (a range of `packet`, empty when there is no
+/// text).
+pub fn segment_of<B: AsRef<[u8]>>(
+    packet: B,
+    start: u32,
+    end: u32,
+    decoded: &Decoded,
+) -> Segment<B> {
     let header_len = 4 * (decoded.fields.data_offset as usize);
-    let length = bytes.as_ref().len();
+    let at = start as usize;
     Segment {
         source_port: decoded.fields.source_port,
         destination_port: decoded.fields.destination_port,
@@ -123,7 +128,7 @@ pub fn segment_of<B: AsRef<[u8]>>(bytes: B, decoded: &Decoded) -> Segment<B> {
         window: decoded.fields.window,
         urgent: decoded.fields.urgent,
         options: options_of(&decoded.options),
-        payload: Payload::one(piece_of(bytes, header_len, length)),
+        payload: Payload::one(piece_of(packet, at + header_len, end as usize)),
     }
 }
 
@@ -162,7 +167,8 @@ pub enum Reading {
 pub fn reading<M: Memory>(item: &IpUp<M>) -> Reading {
     match item {
         datagrams::Up::Upward(Upward::Transport { d, .. }) => {
-            match decode(&d.source, &d.destination, d.arrival.segment.as_ref()) {
+            let (source, destination) = d.ends();
+            match decode(&source, &destination, d.bytes()) {
                 Ok(decoded) => Reading::Segment(decoded),
                 Err(DecodeError::IllegalOptionLength(_)) => Reading::Nothing,
                 Err(_) => Reading::Dropped,
@@ -187,70 +193,31 @@ pub const fn wire_of(source_port: u16, destination_port: u16, h: &crate::rules::
     }
 }
 
-/// Where an owed segment's text lies when it is pulled: its packet, the
-/// position of the text in it and its length. Text still in the send
-/// buffer `buffer` is written into its packet now; a segment with no text
-/// and no packet takes one of `packets` with room for a header of
-/// `header_len` octets, or has none.
-fn placed<M: Memory>(
-    buffer: &SendBuffer<M::Buffer>,
-    packets: &mut M::Packets,
-    text: Text<M::Packet>,
-    header_len: usize,
-) -> Option<(M::Packet, usize, usize)> {
-    match text {
-        Text::Empty => match packets.take(header_len) {
-            Some(packet) => Some((packet, header_len, 0)),
-            None => None,
-        },
-        Text::Sent {
-            start,
-            len,
-            room,
-            packet,
-        } => {
-            let piece = crate::rules::written(buffer, start, len, room, packet);
-            let at = piece.start();
-            let length = piece.len();
-            Some((piece.into_buffer(), at, length))
-        }
-        Text::Owned(piece) => {
-            let at = piece.start();
-            let length = piece.len();
-            Some((piece.into_buffer(), at, length))
-        }
-    }
-}
-
-/// The octets of the segment `fields` from `source` to `destination` with
-/// the text `text`, the MPTCP options `extra` after its own, after the IP
-/// option of the source route `route` (RFC 9293 section 3.9.2.1): its
-/// header written in front of the text in the text's packet (`placed`),
-/// the route's option in front of the header, and the packet narrowed to
-/// both; and how many of its octets lead as IP options (`Leading`). `None`
-/// when the segment has no encoding or no packet with room for its
-/// headers.
-pub(crate) fn sent<M: Memory>(
-    buffer: &SendBuffer<M::Buffer>,
-    packets: &mut M::Packets,
+/// The octets of the segment `fields` from `source` to `destination`, in
+/// `packet`, whose octets `[at, at + length)` are its text and which has
+/// room in front of them for the headers, with the MPTCP options `extra`
+/// after its own, after the IP option of the source route `route` (RFC
+/// 9293 section 3.9.2.1): its header written just in front of the text,
+/// with the checksum over both, the route's option in front of the header,
+/// and the packet narrowed to the three; and how many of its octets lead
+/// as IP options (`Leading`). `None` when the segment has no encoding or
+/// the packet no room for its headers.
+pub(crate) fn sent<P: Packet>(
+    mut packet: P,
+    (at, length): (usize, usize),
     (source, destination): (&Address, &Address),
     fields: &Wire,
-    text: Text<M::Packet>,
     extra: &[u8],
     route: &Option<Route>,
-) -> Option<(M::Packet, Leading)> {
+) -> Option<(P, Leading)> {
     let Some(network) = network_of(source, destination) else {
         return None;
     };
-    let length = text.octets() as usize;
     let Some(header_len) = segment::header_len(&network, fields, extra.len(), length) else {
         return None;
     };
     let options = route_len(route);
     let room = header_len + options;
-    let Some((mut packet, at, length)) = placed::<M>(buffer, packets, text, room) else {
-        return None;
-    };
     if at < room {
         return None;
     }
@@ -300,4 +267,28 @@ pub fn header_of<B: AsRef<[u8]>>(
         options: summary_of(&s.options),
     };
     segment::encode_with(&network, &fields, extra, s.payload.bytes())
+}
+
+/// IP's verdicts on an arriving segment's addresses `source` and
+/// `destination` (`Datagram::ends`), as RFC 9293 section 3.9.2.3 reads
+/// them: whether it was addressed to a broadcast or multicast
+/// address (its link frame was not unicast, its destination is a directed
+/// broadcast, or a group; RFC 1122 3.2.1.3), and whether its source is
+/// valid (neither a directed broadcast nor a group).
+pub const fn verdicts<M: Memory>(
+    d: &Datagram<M>,
+    (source, destination): (&Address, &Address),
+) -> (bool, bool) {
+    let link = d.link;
+    let broadcast = !matches!(link, datagrams::LinkCast::Unicast)
+        | d.directed_broadcast
+        | destination.is_group();
+    let source_valid = !d.source_directed_broadcast & !source.is_group();
+    (broadcast, source_valid)
+}
+
+/// Whether the IP header of `d` carried the CE codepoint (RFC 3168 section
+/// 5: both ECN bits set).
+pub fn ce<M: Memory>(d: &Datagram<M>) -> bool {
+    d.tos() & 3 == 3
 }

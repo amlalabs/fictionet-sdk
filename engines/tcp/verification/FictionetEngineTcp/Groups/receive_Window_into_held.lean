@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.queue_Ring_into_slots
 public import FictionetEngineTcp.Groups.memory_Parts
-public import FictionetEngineTcp.Groups.types_Payload
+public import FictionetEngineTcp.Groups.send_Sent
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.send_Scoreboard_into_words
@@ -38,20 +38,18 @@ def receive.Window.into_held
   := do
   ok self.held
 
-/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::into_parts]:
+/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::into_parts]:
     Source: 'engines/tcp/src/lib.rs'
     Visibility: public -/
 def TcpConnection.into_parts
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
-  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-  Clause0_Deferred)
+  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
+  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred) :
+  Clause0_Bitmap Clause0_Sent Clause0_User) :
   Result (memory.Parts M Clause0_Packet Clause0_Packets Clause0_Buffer
-    Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
+    Clause0_Bitmap Clause0_Sent Clause0_User)
   := do
   let t ←
     receive.Window.into_held
@@ -66,22 +64,10 @@ def TcpConnection.into_parts
   let t2 ← send.SentRing.into_entries self.sent
   let t3 ←
     fictionet_core.queue.Ring.into_slots
-      memoryMemoryInst.coreconvertAsRefSelf_IpSliceOptionOwedInst
-      memoryMemoryInst.coreconvertAsMutSelf_IpSliceOptionOwedInst self.ip
-  let t4 ←
-    fictionet_core.queue.Ring.into_slots
       memoryMemoryInst.coreconvertAsRefSelf_UserSliceOptionEventTupleSocketPairSelf_BufferStatusReportCallErrorInst
       memoryMemoryInst.coreconvertAsMutSelf_UserSliceOptionEventTupleSocketPairSelf_BufferStatusReportCallErrorInst
       self.user
   ok
-    {
-      packets := self.packets,
-      held := t,
-      board := t1,
-      sent := t2,
-      ip := t3,
-      user := t4,
-      deferred := self.deferred
-    }
+    { packets := self.packets, held := t, board := t1, sent := t2, user := t3 }
 
 end fictionet_engine_tcp

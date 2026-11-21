@@ -4,9 +4,6 @@ public import Aeneas
 public import FictionetProtoTcp.Groups.segment_Permitted
 public import FictionetEngineTcp.Groups.types_Timestamps
 public import FictionetEngineTcp.Groups.types_SackBlock
-public import FictionetEngineTcp.Groups.types_Payload
-public import FictionetEngineTcp.Groups.types_piece_of
-public import FictionetEngineTcp.Groups.types_Payload_one
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -84,33 +81,5 @@ def wire.options_of
         sack := sack1,
         sack_len := summary1.sack_len
       }
-
-/-- [fictionet_engine_tcp::wire::segment_of]:
-    Source: 'engines/tcp/src/wire.rs'
-    Visibility: public -/
-def wire.segment_of
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (bytes : B) (decoded : fictionet_proto_tcp.segment.Decoded) :
-  Result (types.Segment B)
-  := do
-  let i ← lift (UScalar.cast .Usize decoded.fields.data_offset)
-  let header_len ← 4#usize * i
-  let s ← coreconvertAsRefBSliceU8Inst.as_ref bytes
-  let length := Slice.len s
-  let o ← wire.options_of decoded.options
-  let p ← types.piece_of coreconvertAsRefBSliceU8Inst bytes header_len length
-  let p1 ← types.Payload.one coreconvertAsRefBSliceU8Inst p
-  ok
-    {
-      source_port := decoded.fields.source_port,
-      destination_port := decoded.fields.destination_port,
-      seq := decoded.fields.sequence,
-      ack := decoded.fields.acknowledgment,
-      flags := decoded.fields.flags,
-      window := decoded.fields.window,
-      urgent := decoded.fields.urgent,
-      options := o,
-      payload := p1
-    }
 
 end fictionet_engine_tcp

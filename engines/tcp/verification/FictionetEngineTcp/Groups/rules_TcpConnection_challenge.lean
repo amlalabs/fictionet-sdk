@@ -12,14 +12,15 @@ public import FictionetEngineTcp.Groups.control_wire
 public import FictionetEngineTcp.Groups.control_in_window
 public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.types_RouteKind
-public import FictionetEngineTcp.Groups.types_Payload
+public import FictionetEngineTcp.Groups.send_Sent
+public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.Hold
-public import FictionetEngineTcp.Groups.types_Payload_len
-public import FictionetEngineTcp.Groups.rules_has
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
 public import FictionetEngineTcp.Groups.rules_TcpConnection_syn_awaited
-public import FictionetEngineTcp.Groups.rules_TcpConnection_emit
-public import FictionetEngineTcp.Groups.rules_TcpConnection_emit_acknowledgment
+public import FictionetEngineTcp.Groups.rules_TcpConnection_stamps
+public import FictionetEngineTcp.Groups.rules_has
+public import FictionetEngineTcp.Groups.types_Payload_len
+public import FictionetEngineTcp.Groups.rules_Raw
 public import FictionetEngineTcp.Groups.rules_TcpConnection_draw_iss
 public import FictionetEngineTcp.Groups.rules_syn_state
 public import FictionetEngineTcp.Groups.rules_TcpConnection_rcv_lift
@@ -29,7 +30,7 @@ public import FictionetEngineTcp.Groups.rules_segment_length
 public import FictionetEngineTcp.Groups.rules_TcpConnection_crossing_syn_ack
 public import FictionetEngineTcp.Groups.rules_TcpConnection_return_to_listen
 public import FictionetEngineTcp.Groups.rules_TcpConnection_acceptable
-public import FictionetEngineTcp.Groups.rules_TcpConnection_acknowledge
+public import FictionetEngineTcp.Groups.rules_TcpConnection_reply_acknowledgment
 public import FictionetEngineTcp.Groups.rules_TcpConnection_update_recent
 public import FictionetEngineTcp.Groups.rules_TcpConnection_paws_reject
 public import FictionetEngineTcp.Groups.rules_TcpConnection_missing_timestamp
@@ -50,19 +51,17 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::challenge]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::challenge]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.challenge
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
-  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-  Clause0_Deferred)
+  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
+  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred) :
+  Clause0_Bitmap Clause0_Sent Clause0_User) :
   Result (TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-    Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
+    Clause0_Bitmap Clause0_Sent Clause0_User)
   := do
   let i ← control.sub0 self.tcb.now self.tcb.challenge_start
   let start ←
@@ -78,7 +77,7 @@ def rules.TcpConnection.challenge
   if count < self.tcb.challenge_limit
   then
     let i1 ← count + 1#u64
-    rules.TcpConnection.emit_acknowledgment memoryMemoryInst
+    rules.TcpConnection.reply_acknowledgment memoryMemoryInst
       {
         self
           with
@@ -95,21 +94,19 @@ def rules.TcpConnection.challenge
             }
       }
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::receive_synchronized]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::receive_synchronized]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.receive_synchronized
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
-  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-  Clause0_Deferred)
+  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
+  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
-  (p : types.Segment Clause0_Packet) (ce : Bool) :
+  Clause0_Bitmap Clause0_Sent Clause0_User) (p : types.Segment Clause0_Packet)
+  (ce : Bool) :
   Result (Bool × (TcpConnection M Clause0_Packet Clause0_Packets
-    Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-    Clause0_Deferred) × (types.Segment Clause0_Packet))
+    Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User) × (types.Segment
+    Clause0_Packet))
   := do
   let b ← rules.TcpConnection.missing_timestamp memoryMemoryInst self p
   if b
@@ -119,7 +116,7 @@ def rules.TcpConnection.receive_synchronized
     if b1
     then
       let self1 ←
-        rules.TcpConnection.emit_acknowledgment memoryMemoryInst self
+        rules.TcpConnection.reply_acknowledgment memoryMemoryInst self
       ok (false, self1, p)
     else
       let position ← rules.TcpConnection.rcv_lift memoryMemoryInst self p.seq
@@ -167,7 +164,7 @@ def rules.TcpConnection.receive_synchronized
             let self2 ←
               rules.TcpConnection.enter_time_wait memoryMemoryInst self1
             let self3 ←
-              rules.TcpConnection.emit_acknowledgment memoryMemoryInst self2
+              rules.TcpConnection.reply_acknowledgment memoryMemoryInst self2
             ok (false, self3, p)
           else
             let acceptable ←
@@ -178,7 +175,7 @@ def rules.TcpConnection.receive_synchronized
               (position = self.tcb.rcv_next)) && (¬ syn)) && (b4 || b5)))
             then
               let self1 ←
-                rules.TcpConnection.emit_acknowledgment memoryMemoryInst self
+                rules.TcpConnection.reply_acknowledgment memoryMemoryInst self
               ok (false, self1, p)
             else
               let i2 ← control.Tcb.honored_window self.tcb
@@ -247,21 +244,19 @@ def rules.TcpConnection.receive_synchronized
                       p
                   ok (b7, self3, p)
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::receive_in_state]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::receive_in_state]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.receive_in_state
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
-  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-  Clause0_Deferred)
+  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
+  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
-  (p : types.Segment Clause0_Packet) (ce : Bool) :
+  Clause0_Bitmap Clause0_Sent Clause0_User) (p : types.Segment Clause0_Packet)
+  (ce : Bool) :
   Result (Bool × (TcpConnection M Clause0_Packet Clause0_Packets
-    Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-    Clause0_Deferred) × (types.Segment Clause0_Packet))
+    Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User) × (types.Segment
+    Clause0_Packet))
   := do
   match self.tcb.state with
   | types.State.Closed =>
@@ -272,7 +267,9 @@ def rules.TcpConnection.receive_in_state
     match o with
     | none => ok (false, self, p)
     | some reply =>
-      let self1 ← rules.TcpConnection.emit memoryMemoryInst self reply
+      let stamps ← rules.TcpConnection.stamps memoryMemoryInst self
+      let self1 ←
+        rules.TcpConnection.owe_reset memoryMemoryInst self reply stamps
       ok (false, self1, p)
   | types.State.Listen =>
     let b ← rules.has p.flags fictionet_proto_tcp.tcp.flags.RST
@@ -289,7 +286,9 @@ def rules.TcpConnection.receive_in_state
         match o with
         | none => ok (false, self, p)
         | some reply =>
-          let self1 ← rules.TcpConnection.emit memoryMemoryInst self reply
+          let stamps ← rules.TcpConnection.stamps memoryMemoryInst self
+          let self1 ←
+            rules.TcpConnection.owe_reset memoryMemoryInst self reply stamps
           ok (false, self1, p)
       else
         let b2 ← rules.has p.flags fictionet_proto_tcp.tcp.flags.SYN

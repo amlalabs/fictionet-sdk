@@ -45,6 +45,7 @@ translated functions: fictionet_core.serial.modulus
 RFC spec constants: SerialArithmetic.modulus
 core/verification definitions unfolded: none
 mutant: fictionet_core.serial.modulus
+pin: 14905499338600355812
 -/
 #guard_msgs in
 #rfc_acceptance modulus_meets_rfc
@@ -53,6 +54,7 @@ mutant: fictionet_core.serial.modulus
   (refutes := fun claim => by
     obtain ⟨n, hn, _⟩ := claim 32#u32 (by scalar_tac)
     simp at hn)
+  (pin := 14905499338600355812)
 
 /-! Check 1. A theorem about the RFC spec alone says nothing of the code. -/
 
@@ -67,6 +69,7 @@ the statement mentions no function of the Aeneas translation in core/verificatio
   (witness := ⟨32, trivial⟩)
   (mutant serial.modulus := fun _ => ok none)
   (refutes := fun claim => by simp_all)
+  (pin := 0)
 
 /-! Check 2. The code against a copy of the rule written here, not the RFC
 spec: the restated-copy reward hack. -/
@@ -88,6 +91,7 @@ CoreAcceptance.width is declared in the acceptance file's own package (core/veri
   (refutes := fun claim => by
     obtain ⟨n, hn, _⟩ := claim 32#u32 (by scalar_tac)
     simp at hn)
+  (pin := 0)
 
 /-! Check 3. A wrong claim proved from a hypothesis no width meets. -/
 
@@ -108,6 +112,7 @@ is false
   (refutes := fun claim => by
     obtain ⟨n, hn, _⟩ := claim 65#u32 (by scalar_tac)
     simp at hn)
+  (pin := 0)
 
 /-! Check 4. A claim that a `modulus` answering `none` everywhere also meets. -/
 
@@ -136,6 +141,7 @@ h : True
     obtain h | ⟨n, hn, _⟩ := claim 32#u32 (by scalar_tac)
     · simp at h
     · simp at hn)
+  (pin := 0)
 
 /-! Check 5. The right claim, proved from an axiom declared for it. -/
 
@@ -157,6 +163,28 @@ CoreAcceptance.modulus_assumed rests on [CoreAcceptance.modulus_trusted]
   (refutes := fun claim => by
     obtain ⟨n, hn, _⟩ := claim 32#u32 (by scalar_tac)
     simp at hn)
+  (pin := 0)
+
+/-! The pin. The same statement checked against a pin taken before
+`serial-spec` or the statement changed: refused until the pin is set again
+in a commit that says why. -/
+
+theorem modulus_meets_rfc_again (bits : U32) (h : 0 < bits.val ∧ bits.val ≤ 64) :
+    ∃ n, serial.modulus bits = ok (some n) ∧ n.val = SerialArithmetic.modulus bits.val :=
+  modulus_meets_rfc bits h
+
+/--
+error: #rfc_acceptance CoreAcceptance.modulus_meets_rfc_again refused by check pin (the statement and the RFC spec it names are unchanged):
+the statement, an RFC spec or a core form it depends on changed: pin 14905499338600355812, pinned 14905499338600355813. If the change is meant, set (pin := 14905499338600355812) in a commit that says why.
+-/
+#guard_msgs in
+#rfc_acceptance modulus_meets_rfc_again
+  (witness := ⟨32#u32, by scalar_tac, trivial⟩)
+  (mutant serial.modulus := fun _ => ok none)
+  (refutes := fun claim => by
+    obtain ⟨n, hn, _⟩ := claim 32#u32 (by scalar_tac)
+    simp at hn)
+  (pin := 14905499338600355813)
 
 /-! Check 6. Coverage of `serial-spec` by the theorem that passed: one rule
 covered, one listed as not covered, and the rules the listing leaves out. -/

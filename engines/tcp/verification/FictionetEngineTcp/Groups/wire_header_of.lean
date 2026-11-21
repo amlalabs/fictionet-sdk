@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetProtoTcp.Groups.segment_Header
 public import FictionetProtoTcp.Groups.segment_put_header_loop0
-public import FictionetEngineTcp.Groups.types_Payload
+public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.wire_network_of
 public import FictionetEngineTcp.Groups.wire_summary_of_loop
 public import FictionetEngineTcp.Groups.types_Payload_bytes

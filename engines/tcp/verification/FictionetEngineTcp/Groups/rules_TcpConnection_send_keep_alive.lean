@@ -2,18 +2,14 @@
 module
 public import Aeneas
 public import FictionetEngineTcp.Groups.control_later
-public import FictionetEngineTcp.Groups.control_wire
 public import FictionetEngineTcp.Groups.control_KEEP
 public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.types_RouteKind
 public import FictionetEngineTcp.Groups.types_IcmpError
-public import FictionetEngineTcp.Groups.types_Payload
+public import FictionetEngineTcp.Groups.send_Sent
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.rules_TcpConnection_tell
-public import FictionetEngineTcp.Groups.types_Payload_empty
 public import FictionetEngineTcp.Groups.rules_TcpConnection_flush
-public import FictionetEngineTcp.Groups.rules_TcpConnection_emit
-public import FictionetEngineTcp.Groups.rules_message
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -31,19 +27,17 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::send_keep_alive]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::send_keep_alive]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.send_keep_alive
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
-  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
-  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
-  Clause0_Deferred)
+  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
+  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred) :
+  Clause0_Bitmap Clause0_Sent Clause0_User) :
   Result (TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-    Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
+    Clause0_Bitmap Clause0_Sent Clause0_User)
   := do
   if self.tcb.keep_limit <= self.tcb.keep_probes
   then
@@ -56,15 +50,13 @@ def rules.TcpConnection.send_keep_alive
     let t ←
       control.Tcb.set_deadline { self.tcb with keep_probes := i } control.KEEP
         (some «at»)
-    let i1 ← lift (core.num.U64.wrapping_sub t.snd_next 1#u64)
-    let i2 ← control.wire i1
-    let p ←
-      types.Payload.empty
-        memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
-    let probe ←
-      rules.message
-        memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
-        i2 (some 0#u32) 0#u8 0#u64 p
-    rules.TcpConnection.emit memoryMemoryInst { self with tcb := t } probe
+    ok
+      {
+        self
+          with
+          tcb := t,
+          owes := { self.owes with keep_alive := true },
+          logged := true
+      }
 
 end fictionet_engine_tcp

@@ -172,6 +172,7 @@ fails the package.
      (witness := trivial)
      (mutant udp.Header.parse := fun _ => ok (.Err .Short))
      (refutes := fun claim => by ...)
+     (pin := 0)
 
    #rfc_coverage (spec := UdpProtoSpec)
      Udp.decodeHeader => header_rfc
@@ -179,7 +180,7 @@ fails the package.
      Udp.AcceptAllowed => not covered
    ```
 
-`#rfc_acceptance t (witness := w) (mutant f := m) (refutes := r)` refuses
+`#rfc_acceptance t (witness := w) (mutant f := m) (refutes := r) (pin := n)` refuses
 `t`, with the number and the reason of the check it fails, unless:
 
 1. **It is about the real code.** The statement mentions a function (not a
@@ -211,6 +212,9 @@ fails the package.
    flips one bit of one field), and `r` proves the statement false with `m`
    in place of `f`. The goal is `¬ statement[m/f]`; `r` usually applies the
    claim to one RFC example on which `m` is wrong.
+   A function with universe parameters (a generic `K : Type _` of the
+   Rust) is taken at the universes the statement uses it at; the statement
+   must use it at one instantiation, and `m` has its type there.
 5. **It is proved honestly.** `t`, `w` and `r` rest only on `propext`,
    `Classical.choice` and `Quot.sound` (no `sorry`, `admit`, `axiom`,
    `native_decide` or `bv_decide`), and no hand-written module they depend
@@ -228,9 +232,20 @@ definitions). Its report gives every entry and lists, as "not listed", the
 proposition-valued definitions of `M₁, M₂` the listing leaves out, so a gap
 is never hidden. A `not covered` rule is reported, not refused.
 
+6. **The pin.** `n` is the hash of the statement and of the meaning of
+   everything it depends on outside the generated translation, Aeneas's
+   library and Lean's core: the RFC specs and core's forms. A definition
+   counts by its type and value, an inductive type by its type and its
+   constructors' types, a theorem by its statement only (a proof changes no
+   meaning). If an RFC spec, a core form or the statement changes under an
+   accepted theorem, the test fails until the pin is set to the new hash,
+   in a commit that says why. Write `(pin := 0)` the first time; the
+   refusal prints the hash to pin. The candidate runner lists every commit
+   that changes a pin, so a pin change is always seen by the owner.
+
 On success each command prints an info message; put it under
 `#guard_msgs` only where the file wants to pin it. While writing `w` and
 `r`, the elaborator's message in the refusal shows the goal.
 
 `Acceptance.lean` in this folder shows one theorem that passes and one
-refused for each of checks 1 to 5, and both outcomes of `#rfc_coverage`.
+refused for each of checks 1 to 5, one refused by a stale pin, and both outcomes of `#rfc_coverage`.

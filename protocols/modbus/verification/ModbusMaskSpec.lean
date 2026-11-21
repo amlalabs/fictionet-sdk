@@ -31,8 +31,7 @@ theorem request_bounds (a n o : Nat)
     (h : ∃ b, Modbus.EncodesRequest (request a n o) b) :
     a < 65536 ∧ n < 65536 ∧ o < 65536 := by
   obtain ⟨b, h⟩ := h
-  exact (Modbus.Interface.decodeRequest_valid h
-    (q := Spec.Request.maskWriteRegister a n o) rfl).1
+  exact (Modbus.RoundTrip.decodeRequest_valid (q := .maskWriteRegister a n o) h).1
 
 theorem padding (a n o : Nat) :
     Modbus.RequestPaddingZero (Modbus.encodeRequest (request a n o)) := by
