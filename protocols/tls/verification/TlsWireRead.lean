@@ -922,4 +922,386 @@ theorem list_of_complete {T α : Type} (inst : tls.wire.Wire T) (g : Tls.Grammar
   rw [← hflat, ← hwin]; simp only [win, hb]
 
 
+/-! ## Readers of one grammar's values -/
+
+/-- Propagating an error through `?`. -/
+macro "err_simp" : tactic => `(tactic| simp only [core.result.Result.Insts.CoreOpsTry.branch,
+  bind_ok, core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+  core.convert.FromSame, core.convert.FromSame.from, bind_tc_ok, WP.spec_ok, WP.uncurry'_pair])
+
+theorem take_len (r : Rd) (w : Nat) (h : w ≤ (win r).length) : ((win r).take w).length = w := by
+  rw [List.length_take]; omega
+
+/-- A valid `opaqueVec` encoding: its length field, then the body. -/
+theorem opaque_parts (lo hi w : Nat) (hwid : Tls.lenWidth hi = w) (pre : List U8) (x : Tls.Bytes)
+    (hx : (Tls.opaqueVec ⟨lo, hi⟩).Parses (octs pre) x) :
+    octs pre = Tls.be w x.length ++ x ∧ lo ≤ x.length ∧ x.length ≤ hi := by
+  obtain ⟨⟨h1, h2⟩, he⟩ := hx
+  refine ⟨?_, h1, h2⟩
+  rw [← he]; simp only [Tls.opaqueVec, Tls.vec, hwid]
+
+theorem vector_sound (w : Usize) (h3 : w.val ≤ 3) (hi : Nat) (hwid : Tls.lenWidth hi = w.val)
+    (hhi : hi + 1 = 256 ^ w.val) :
+    Sound (fun r => tls.wire.Reader.vector r w) (Tls.opaqueVec ⟨0, hi⟩) (fun _ => True) spanIs := by
+  intro r hw
+  refine WP.spec_mono (vector_spec r w hw h3) ?_
+  rintro ⟨out, r'⟩ h
+  simp only [WP.uncurry'_pair] at h ⊢
+  split_ifs at h with hc1 hc2
+  · obtain ⟨rfl, rfl⟩ := h
+    exact ⟨0, by omega, moved_refl _, fun v hv => by cases hv⟩
+  · obtain ⟨rfl, hm⟩ := h
+    exact ⟨w.val, by omega, hm, fun v hv => by cases hv⟩
+  · obtain ⟨s, rfl, hs, he, hm⟩ := h
+    have hlt := beOf_lt ((win r).take w.val)
+    rw [take_len r w.val (by omega)] at hlt
+    refine ⟨_, by omega, hm, fun v hv => ?_⟩
+    cases hv
+    exact ⟨_, vector_sound_core r w hw h3 0 hi hwid s r' hs he hm hc2 hc1 (by omega) (by omega),
+      trivial, rfl⟩
+
+theorem vector_complete (w : Usize) (h3 : w.val ≤ 3) (hi : Nat) (hwid : Tls.lenWidth hi = w.val)
+    (hhi : hi < 256 ^ w.val) (lo : Nat) :
+    Complete (fun r => tls.wire.Reader.vector r w) (Tls.opaqueVec ⟨lo, hi⟩) (fun _ => True)
+      spanIs := by
+  intro r hw pre tail x hwin hx _
+  obtain ⟨hpre, -, hle⟩ := opaque_parts lo hi w.val hwid pre x hx
+  obtain ⟨hn, hlen, hbody⟩ := vec_back (win r) pre tail w.val x hwin hpre (by omega)
+  have hL : pre.length ≤ (win r).length := by rw [hwin, List.length_append]; omega
+  refine WP.spec_mono (vector_spec r w hw h3) ?_
+  rintro ⟨out, r'⟩ h
+  simp only [WP.uncurry'_pair] at h ⊢
+  rw [hn] at h
+  have c1 : ¬ (win r).length < w.val := by omega
+  have c2 : ¬ (win r).length - w.val < x.length := by omega
+  simp only [c1, c2, ↓reduceIte] at h
+  obtain ⟨s, rfl, hs, he, hm⟩ := h
+  refine ⟨s, rfl, by rw [← hlen]; exact hm, ?_⟩
+  show octs (seg r.bytes.val s.start.val s.end.val) = x
+  rw [seg_vector r r' w.val x.length s hw hs he hm (by omega), hbody]
+
+theorem nonempty_eq (s : fictionet_codec.parse.Span) :
+    tls.nonempty s = ok (if s.end.val ≤ s.start.val then .Err .Length else .Ok ()) := by
+  unfold tls.nonempty fictionet_codec.parse.Span.is_empty
+  simp only [bind_ok]
+  by_cases h : s.end.val ≤ s.start.val
+  · have h' : s.end ≤ s.start := h
+    simp [h', h]
+  · have h' : ¬ s.end ≤ s.start := h
+    simp [h', h]
+
+theorem read_nonempty_sound (w : Usize) (h3 : w.val ≤ 3) (hi : Nat)
+    (hwid : Tls.lenWidth hi = w.val) (hhi : hi + 1 = 256 ^ w.val) :
+    Sound (fun r => tls.read_nonempty r w) (Tls.opaqueVec ⟨1, hi⟩) (fun _ => True) spanIs := by
+  intro r hw
+  unfold tls.read_nonempty
+  step with vector_spec r w hw h3 as ⟨out, r1, h⟩
+  split_ifs at h with hc1 hc2
+  · obtain ⟨rfl, rfl⟩ := h
+    err_simp
+    exact ⟨0, by omega, moved_refl _, fun v hv => by cases hv⟩
+  · obtain ⟨rfl, hm⟩ := h
+    err_simp
+    exact ⟨w.val, by omega, hm, fun v hv => by cases hv⟩
+  · obtain ⟨s, rfl, hs, he, hm⟩ := h
+    have hlt := beOf_lt ((win r).take w.val)
+    rw [take_len r w.val (by omega)] at hlt
+    have hse : s.end.val = s.start.val + beOf 0 ((win r).take w.val) := by
+      rw [he, hm.2.2, hs]; omega
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, nonempty_eq]
+    by_cases h0 : s.end.val ≤ s.start.val
+    · simp only [h0, ↓reduceIte]
+      err_simp
+      exact ⟨_, by omega, hm, fun v hv => by cases hv⟩
+    · simp only [h0, ↓reduceIte]
+      err_simp
+      refine ⟨_, by omega, hm, fun v hv => ?_⟩
+      cases hv
+      exact ⟨_, vector_sound_core r w hw h3 1 hi hwid s r1 hs he hm hc2 hc1 (by omega)
+        (by omega), trivial, rfl⟩
+
+theorem read_nonempty_complete (w : Usize) (h3 : w.val ≤ 3) (hi : Nat)
+    (hwid : Tls.lenWidth hi = w.val) (hhi : hi < 256 ^ w.val) :
+    Complete (fun r => tls.read_nonempty r w) (Tls.opaqueVec ⟨1, hi⟩) (fun _ => True) spanIs := by
+  intro r hw pre tail x hwin hx _
+  obtain ⟨-, hlo, -⟩ := opaque_parts 1 hi w.val hwid pre x hx
+  unfold tls.read_nonempty
+  step with vector_complete w h3 hi hwid hhi 1 r hw pre tail x hwin hx trivial as ⟨out, r1, h⟩
+  obtain ⟨s, rfl, hm, hs⟩ := h
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, nonempty_eq]
+  have h0 : ¬ s.end.val ≤ s.start.val := by
+    intro h
+    have : seg r.bytes.val s.start.val s.end.val = [] := by simp [seg]; omega
+    have hx0 := hs
+    simp only [spanIs, this] at hx0
+    rw [← hx0] at hlo; simp [octs] at hlo
+  simp only [h0, ↓reduceIte]
+  err_simp
+  exact ⟨s, rfl, hm, hs⟩
+
+theorem within_eq (n lo hi : Usize) :
+    tls.within n lo hi = ok (if n.val < lo.val ∨ hi.val < n.val then .Err .Length else .Ok ()) := by
+  unfold tls.within
+  by_cases h1 : n.val < lo.val
+  · have : n < lo := h1
+    simp [this, h1]
+  · have : ¬ n < lo := h1
+    by_cases h2 : hi.val < n.val
+    · have : n > hi := h2
+      simp [*]
+    · have : ¬ n > hi := h2
+      simp [*]
+
+theorem pairs_eq (n lo hi : Usize) :
+    tls.pairs n lo hi = ok (if n.val < lo.val ∨ hi.val < n.val ∨ n.val % 2 ≠ 0 then .Err .Length
+      else .Ok ()) := by
+  unfold tls.pairs
+  by_cases h1 : n.val < lo.val
+  · have : n < lo := h1
+    simp [this, h1]
+  · have : ¬ n < lo := h1
+    by_cases h2 : hi.val < n.val
+    · have : n > hi := h2
+      simp [*]
+    · have : ¬ n > hi := h2
+      simp only [this, h1, h2, ↓reduceIte, bind_ok, core.num.Usize.is_multiple_of,
+        UScalar.is_multiple_of, false_or]
+      by_cases h3 : n.val % 2 = 0
+      · simp [h3]; omega
+      · simp [h3]
+
+/-- `read_bounded`: a length of `w` octets at most `max`, then that many octets. -/
+theorem read_bounded_sound (w : Usize) (h3 : w.val ≤ 3) (mx : Usize)
+    (hwid : Tls.lenWidth mx.val = w.val) :
+    Sound (fun r => tls.read_bounded r w mx) (Tls.opaqueVec ⟨0, mx.val⟩) (fun _ => True) spanIs := by
+  intro r hw
+  have hl := win_length r hw
+  unfold tls.read_bounded
+  step with number_spec r w hw (by omega) as ⟨out, r1, h⟩
+  split_ifs at h with hc1
+  · obtain ⟨rfl, rfl⟩ := h
+    err_simp
+    exact ⟨0, by omega, moved_refl _, fun v hv => by cases hv⟩
+  · obtain ⟨⟨v, rfl, hv⟩, hm, hlt⟩ := h
+    have h24 := pow_le_24 w.val h3
+    have hn : (UScalar.cast .Usize v).val = v.val := cast_usize_val v (by omega)
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, lift, within_eq]
+    by_cases hw0 : (UScalar.cast .Usize v).val < (0#usize).val ∨ mx.val < (UScalar.cast .Usize v).val
+    · simp only [hw0, ↓reduceIte]
+      err_simp
+      exact ⟨w.val, by omega, hm, fun v hv => by cases hv⟩
+    · simp only [hw0, ↓reduceIte, bind_ok]
+      have hwf1 : Wf r1 := wf_moved hw hm (by omega)
+      have hl1 : (win r1).length = (win r).length - w.val := length_moved hw hm (by omega)
+      step with span_spec r1 (UScalar.cast .Usize v) hwf1 as ⟨out2, r2, h2⟩
+      split_ifs at h2 with hc2
+      · obtain ⟨rfl, rfl⟩ := h2
+        exact ⟨w.val, by omega, hm, fun v hv => by cases hv⟩
+      · obtain ⟨rfl, hm2⟩ := h2
+        have hmm := moved_trans hm hm2
+        rw [hn, hv] at hmm
+        refine ⟨_, by omega, hmm, fun s hs => ?_⟩
+        cases hs
+        rw [hn, hv] at hc2 hw0
+        exact ⟨_, vector_sound_core r w hw h3 0 mx.val hwid _ r2 hm.2.2 rfl hmm (by omega) hc1
+          (by omega) (by omega), trivial, rfl⟩
+
+theorem read_bounded_complete (w : Usize) (h3 : w.val ≤ 3) (mx : Usize)
+    (hwid : Tls.lenWidth mx.val = w.val) (hmx : mx.val < 256 ^ w.val) :
+    Complete (fun r => tls.read_bounded r w mx) (Tls.opaqueVec ⟨0, mx.val⟩) (fun _ => True)
+      spanIs := by
+  intro r hw pre tail x hwin hx _
+  have hl := win_length r hw
+  obtain ⟨hpre, -, hle⟩ := opaque_parts 0 mx.val w.val hwid pre x hx
+  obtain ⟨hn, hlen, hbody⟩ := vec_back (win r) pre tail w.val x hwin hpre (by omega)
+  have hL : pre.length ≤ (win r).length := by rw [hwin, List.length_append]; omega
+  unfold tls.read_bounded
+  step with number_spec r w hw (by omega) as ⟨out, r1, h⟩
+  have hc1 : ¬ (win r).length < w.val := by omega
+  simp only [hc1, ↓reduceIte] at h
+  obtain ⟨⟨v, rfl, hv⟩, hm, hlt⟩ := h
+  have h24 := pow_le_24 w.val h3
+  rw [hn] at hv
+  have hcn : (UScalar.cast .Usize v).val = x.length := by rw [cast_usize_val v (by omega), hv]
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, lift, within_eq]
+  have hw0 : ¬ ((UScalar.cast .Usize v).val < (0#usize).val ∨ mx.val < (UScalar.cast .Usize v).val) := by
+    rw [hcn]; simp; omega
+  simp only [hw0, ↓reduceIte, bind_ok]
+  have hwf1 : Wf r1 := wf_moved hw hm (by omega)
+  have hl1 : (win r1).length = (win r).length - w.val := length_moved hw hm (by omega)
+  step with span_spec r1 (UScalar.cast .Usize v) hwf1 as ⟨out2, r2, h2⟩
+  have hc2 : ¬ (win r1).length < (UScalar.cast .Usize v).val := by omega
+  simp only [hc2, ↓reduceIte] at h2
+  obtain ⟨rfl, hm2⟩ := h2
+  have hmm := moved_trans hm hm2
+  rw [hcn] at hmm
+  refine ⟨_, rfl, by rw [← hlen]; exact hmm, ?_⟩
+  show octs (seg r.bytes.val r1.at.val r2.at.val) = x
+  have hsv := seg_vector r r2 w.val x.length ⟨r1.at, r2.at⟩ hw hm.2.2 rfl hmm (by omega)
+  simp only at hsv
+  rw [hsv, hbody]
+
+/-- The spec's `uint16` of a translated one. -/
+def u16Is (_ : List U8) (v : U16) (x : UInt16) : Prop := x.toNat = v.val
+/-- The spec's `uint32` of a translated one. -/
+def u32Is (_ : List U8) (v : U32) (x : UInt32) : Prop := x.toNat = v.val
+/-- The spec's `uint8` of a translated one. -/
+def u8Is (_ : List U8) (v : U8) (x : UInt8) : Prop := x.toNat = v.val
+
+/-- One `uint8`. -/
+def u8G : Tls.Grammar UInt8 := Tls.certificateTypeG
+
+theorem u16_spec (r : Rd) (hw : Wf r) :
+    tls.wire.Reader.u16 r ⦃ out r' =>
+      if (win r).length < 2 then out = .Err .Cut ∧ r' = r
+      else (∃ v, out = .Ok v ∧ v.val = beOf 0 ((win r).take 2)) ∧ Moved r r' 2 ⦄ := by
+  unfold tls.wire.Reader.u16
+  step with number_spec r 2#usize hw (by simp) as ⟨out, r1, h⟩
+  split_ifs at h with hc
+  · obtain ⟨rfl, rfl⟩ := h
+    err_simp
+    simp [hc]
+  · obtain ⟨⟨v, rfl, hv⟩, hm, hlt⟩ := h
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, lift, WP.spec_ok,
+      WP.uncurry'_pair, hc, ↓reduceIte]
+    exact ⟨⟨_, rfl, by rw [cast_u16_val v (by rw [hv]; simpa using hlt), hv]⟩, hm⟩
+
+theorem u32_spec (r : Rd) (hw : Wf r) :
+    tls.wire.Reader.u32 r ⦃ out r' =>
+      if (win r).length < 4 then out = .Err .Cut ∧ r' = r
+      else (∃ v, out = .Ok v ∧ v.val = beOf 0 ((win r).take 4)) ∧ Moved r r' 4 ⦄ := by
+  unfold tls.wire.Reader.u32
+  step with number_spec r 4#usize hw (by simp) as ⟨out, r1, h⟩
+  split_ifs at h with hc
+  · obtain ⟨rfl, rfl⟩ := h
+    err_simp
+    simp [hc]
+  · obtain ⟨⟨v, rfl, hv⟩, hm, hlt⟩ := h
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, lift, WP.spec_ok,
+      WP.uncurry'_pair, hc, ↓reduceIte]
+    exact ⟨⟨_, rfl, by rw [cast_u32_val v (by rw [hv]; simpa using hlt), hv]⟩, hm⟩
+
+theorem u16_sound : Sound tls.wire.Reader.u16 Tls.u16G (fun _ => True) u16Is := by
+  intro r hw
+  refine WP.spec_mono (u16_spec r hw) ?_
+  rintro ⟨out, r'⟩ h
+  simp only [WP.uncurry'_pair] at h ⊢
+  split_ifs at h with hc
+  · obtain ⟨rfl, rfl⟩ := h
+    exact ⟨0, by omega, moved_refl _, fun v hv => by cases hv⟩
+  · obtain ⟨⟨v, rfl, hv⟩, hm⟩ := h
+    refine ⟨2, by omega, hm, fun v' hv' => ?_⟩
+    cases hv'
+    have hlt := beOf_lt ((win r).take 2)
+    rw [take_len r 2 (by omega)] at hlt
+    refine ⟨UInt16.ofNat v.val, ⟨trivial, ?_⟩, trivial, ?_⟩
+    · show Tls.be 2 (UInt16.ofNat v.val).toNat = _
+      have := be_beOf ((win r).take 2)
+      rw [take_len r 2 (by omega)] at this
+      rw [UInt16.toNat_ofNat', Nat.mod_eq_of_lt (by rw [hv]; simpa using hlt), hv, this]
+    · show (UInt16.ofNat v.val).toNat = v.val
+      rw [UInt16.toNat_ofNat', Nat.mod_eq_of_lt (by rw [hv]; simpa using hlt)]
+
+theorem u16_complete : Complete tls.wire.Reader.u16 Tls.u16G (fun _ => True) u16Is := by
+  intro r hw pre tail x hwin hx _
+  obtain ⟨-, he⟩ := hx
+  have hpre : octs pre = Tls.be 2 x.toNat := he.symm
+  have hlen : pre.length = 2 := by
+    have := congrArg List.length hpre; simpa [be_length] using this
+  have hL : 2 ≤ (win r).length := by rw [hwin, List.length_append]; omega
+  have htake : (win r).take 2 = pre := by rw [hwin, List.take_left' hlen]
+  have hb : beOf 0 ((win r).take 2) = x.toNat := by
+    rw [htake]; apply beOf_of_be pre x.toNat (by rw [hlen]; exact hpre)
+    rw [hlen]; have := x.toNat_lt; simpa using this
+  refine WP.spec_mono (u16_spec r hw) ?_
+  rintro ⟨out, r'⟩ h
+  simp only [WP.uncurry'_pair] at h ⊢
+  have hc : ¬ (win r).length < 2 := by omega
+  simp only [hc, ↓reduceIte] at h
+  obtain ⟨⟨v, rfl, hv⟩, hm⟩ := h
+  exact ⟨v, rfl, by rw [hlen]; exact hm, by show x.toNat = v.val; rw [hv, hb]⟩
+
+theorem u32_sound : Sound tls.wire.Reader.u32 Tls.u32G (fun _ => True) u32Is := by
+  intro r hw
+  refine WP.spec_mono (u32_spec r hw) ?_
+  rintro ⟨out, r'⟩ h
+  simp only [WP.uncurry'_pair] at h ⊢
+  split_ifs at h with hc
+  · obtain ⟨rfl, rfl⟩ := h
+    exact ⟨0, by omega, moved_refl _, fun v hv => by cases hv⟩
+  · obtain ⟨⟨v, rfl, hv⟩, hm⟩ := h
+    refine ⟨4, by omega, hm, fun v' hv' => ?_⟩
+    cases hv'
+    have hlt := beOf_lt ((win r).take 4)
+    rw [take_len r 4 (by omega)] at hlt
+    refine ⟨UInt32.ofNat v.val, ⟨trivial, ?_⟩, trivial, ?_⟩
+    · show Tls.be 4 (UInt32.ofNat v.val).toNat = _
+      have := be_beOf ((win r).take 4)
+      rw [take_len r 4 (by omega)] at this
+      rw [UInt32.toNat_ofNat', Nat.mod_eq_of_lt (by rw [hv]; simpa using hlt), hv, this]
+    · show (UInt32.ofNat v.val).toNat = v.val
+      rw [UInt32.toNat_ofNat', Nat.mod_eq_of_lt (by rw [hv]; simpa using hlt)]
+
+theorem u32_complete : Complete tls.wire.Reader.u32 Tls.u32G (fun _ => True) u32Is := by
+  intro r hw pre tail x hwin hx _
+  obtain ⟨-, he⟩ := hx
+  have hpre : octs pre = Tls.be 4 x.toNat := he.symm
+  have hlen : pre.length = 4 := by
+    have := congrArg List.length hpre; simpa [be_length] using this
+  have hL : 4 ≤ (win r).length := by rw [hwin, List.length_append]; omega
+  have htake : (win r).take 4 = pre := by rw [hwin, List.take_left' hlen]
+  have hb : beOf 0 ((win r).take 4) = x.toNat := by
+    rw [htake]; apply beOf_of_be pre x.toNat (by rw [hlen]; exact hpre)
+    rw [hlen]; have := x.toNat_lt; simpa using this
+  refine WP.spec_mono (u32_spec r hw) ?_
+  rintro ⟨out, r'⟩ h
+  simp only [WP.uncurry'_pair] at h ⊢
+  have hc : ¬ (win r).length < 4 := by omega
+  simp only [hc, ↓reduceIte] at h
+  obtain ⟨⟨v, rfl, hv⟩, hm⟩ := h
+  exact ⟨v, rfl, by rw [hlen]; exact hm, by show x.toNat = v.val; rw [hv, hb]⟩
+
+theorem byte_sound : Sound tls.wire.Reader.byte u8G (fun _ => True) u8Is := by
+  intro r hw
+  refine WP.spec_mono (byte_spec r hw) ?_
+  rintro ⟨out, r'⟩ h
+  simp only [WP.uncurry'_pair] at h ⊢
+  split_ifs at h with hc
+  · obtain ⟨rfl, rfl⟩ := h
+    exact ⟨0, by omega, moved_refl _, fun v hv => by cases hv⟩
+  · obtain ⟨rfl, hm⟩ := h
+    refine ⟨1, by omega, hm, fun v' hv' => ?_⟩
+    cases hv'
+    refine ⟨oct (win r)[0]!, ⟨trivial, ?_⟩, trivial, rfl⟩
+    show [oct (win r)[0]!] = octs ((win r).take 1)
+    obtain ⟨b, l, hbl⟩ : ∃ b l, win r = b :: l := by
+      cases h : win r with
+      | nil => rw [h] at hc; simp at hc
+      | cons b l => exact ⟨b, l, rfl⟩
+    rw [hbl]; rfl
+
+theorem byte_complete : Complete tls.wire.Reader.byte u8G (fun _ => True) u8Is := by
+  intro r hw pre tail x hwin hx _
+  obtain ⟨-, he⟩ := hx
+  have hpre : octs pre = [x] := he.symm
+  obtain ⟨b, hb⟩ : ∃ b, pre = [b] := by
+    cases pre with
+    | nil => simp [octs] at hpre
+    | cons b l =>
+      cases l with
+      | nil => exact ⟨b, rfl⟩
+      | cons c l => simp [octs] at hpre
+  subst hb
+  have hbx : oct b = x := by simpa [octs] using hpre
+  refine WP.spec_mono (byte_spec r hw) ?_
+  rintro ⟨out, r'⟩ h
+  simp only [WP.uncurry'_pair] at h ⊢
+  have hc : ¬ (win r).length < 1 := by rw [hwin]; simp
+  simp only [hc, ↓reduceIte] at h
+  obtain ⟨rfl, hm⟩ := h
+  refine ⟨_, rfl, hm, ?_⟩
+  show x.toNat = (win r)[0]!.val
+  rw [hwin, ← hbx]; rfl
+
+
 end TlsWireRead
