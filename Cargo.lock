@@ -1037,6 +1037,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "fictionet-engine-sockets"
+version = "0.1.0"
+dependencies = [
+ "fictionet-core",
+ "fictionet-interface-byte-stream",
+ "fictionet-interface-sockets",
+ "fictionet-interface-streams",
+]
+
+[[package]]
 name = "fictionet-engine-ssh"
 version = "0.1.0"
 dependencies = [
