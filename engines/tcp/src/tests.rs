@@ -1804,3 +1804,41 @@ fn the_user_timeout_does_not_end_time_wait() {
         assert!(!run.a.told(|n| matches!(n, Notice::Error(Error::Timeout))));
     }
 }
+
+/// `TcpProtoSpec.EventOk`: a TIME-WAIT connection whose timer has run out
+/// is deleted before it takes another input. Here it comes back with its
+/// old timer (the reused SYN was an old duplicate) after the timer ran out,
+/// and the next segment of the same step finds it closed.
+#[test]
+fn an_expired_time_wait_is_deleted_before_the_next_input() {
+    let (mut run, now) = a_in_time_wait();
+    let deadline = run.a.tcp.tcb.deadline(control::TIME_WAIT).expect("timer");
+    let syn = time_wait_syn(&run.a, 1000);
+    step_below(
+        &mut run.a.tcp,
+        now + 5_000,
+        vec![arrival(syn.clone(), false)],
+    );
+    assert_eq!(run.a.tcp.state(), State::SynReceived);
+    let _ = run.a.outputs();
+    run.a.notices.clear();
+    let reset = Segment {
+        seq: syn.seq.wrapping_add(1),
+        ack: 0,
+        flags: flags::RST,
+        ..time_wait_syn(&run.a, 0)
+    };
+    let ack = Segment {
+        ack: control::wire(run.a.tcp.tcb.snd_next),
+        flags: flags::ACK,
+        ..time_wait_syn(&run.a, 0)
+    };
+    step_below(
+        &mut run.a.tcp,
+        deadline + 10,
+        vec![arrival(reset, true), arrival(ack, false)],
+    );
+    run.a.drain_notices();
+    assert_eq!(run.a.tcp.state(), State::Closed);
+    assert!(run.a.told(|n| matches!(n, Notice::Closed)));
+}

@@ -1983,6 +1983,19 @@ impl<
         }
     }
 
+    /// RFC 9293 section 3.10.8: the connection is in TIME-WAIT and its
+    /// timer has run out.
+    pub(crate) fn time_wait_over(&self) -> bool {
+        (self.tcb.state == State::TimeWait) & self.due(TIME_WAIT)
+    }
+
+    /// RFC 9293 section 3.10.8, TIME-WAIT TIMEOUT: "delete the TCB, enter
+    /// the CLOSED state, and return"; the close was normal.
+    pub(crate) fn end_time_wait(&mut self) {
+        self.flush(State::Closed);
+        self.tell(Notice::Closed);
+    }
+
     fn due(&self, row: usize) -> bool {
         match self.tcb.deadline(row) {
             Some(at) => at <= self.tcb.now,
@@ -2009,9 +2022,8 @@ impl<
             self.flush(State::Closed);
             self.fail(Error::Timeout);
             self.tell(Notice::Reset);
-        } else if (self.tcb.state == State::TimeWait) & self.due(TIME_WAIT) {
-            self.flush(State::Closed);
-            self.tell(Notice::Closed);
+        } else if self.time_wait_over() {
+            self.end_time_wait();
         } else if self.due(RETRANSMIT) & (self.tcb.snd_una < self.tcb.snd_next) {
             self.timeout();
         } else if self.due(ACK_DUE) {

@@ -9,7 +9,6 @@ public import FictionetEngineTcp.Groups.control_sub0
 public import FictionetEngineTcp.Groups.control_wire
 public import FictionetEngineTcp.Groups.control_PENDING
 public import FictionetEngineTcp.Groups.control_APPLICATION
-public import FictionetEngineTcp.Groups.control_TIME_WAIT
 public import FictionetEngineTcp.Groups.control_RETRANSMIT
 public import FictionetEngineTcp.Groups.control_ACK_DUE
 public import FictionetEngineTcp.Groups.control_PROBE
@@ -42,6 +41,7 @@ public import FictionetEngineTcp.Groups.send_copy_out
 public import FictionetEngineTcp.Groups.send_Sent_after
 public import FictionetEngineTcp.Groups.rules_TcpConnection_due
 public import FictionetEngineTcp.Groups.rules_TcpConnection_flush
+public import FictionetEngineTcp.Groups.rules_TcpConnection_time_wait_over
 public import FictionetEngineTcp.Groups.rules_TcpConnection_fail
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -249,38 +249,27 @@ def rules.TcpConnection.poll
           types.Notice.Reset
       else
         let b4 ←
-          types.State.Insts.CoreCmpPartialEqState.eq self.tcb.state
-            types.State.TimeWait
-        let b5 ←
-          rules.TcpConnection.due coreconvertAsRefBSliceU8Inst
+          rules.TcpConnection.time_wait_over coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
             coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
             coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
             { self with tcb := { self.tcb with user_deadline := o } }
-            control.TIME_WAIT
-        if b4 && b5
+        if b4
         then
-          let self1 ←
-            rules.TcpConnection.flush coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-              coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-              coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
-              { self with tcb := { self.tcb with user_deadline := o } }
-              types.State.Closed
-          rules.TcpConnection.tell coreconvertAsRefBSliceU8Inst
+          rules.TcpConnection.end_time_wait coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
             coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-            coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self1
-            types.Notice.Closed
+            coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
+            { self with tcb := { self.tcb with user_deadline := o } }
         else
-          let b6 ←
+          let b5 ←
             rules.TcpConnection.due coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
               coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
               coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
               { self with tcb := { self.tcb with user_deadline := o } }
               control.RETRANSMIT
-          if b6 && (self.tcb.snd_una < self.tcb.snd_next)
+          if b5 && (self.tcb.snd_una < self.tcb.snd_next)
           then
             rules.TcpConnection.timeout coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
@@ -288,7 +277,7 @@ def rules.TcpConnection.poll
               coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
               { self with tcb := { self.tcb with user_deadline := o } }
           else
-            let b7 ←
+            let b6 ←
               rules.TcpConnection.due coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst corecloneCloneInst
                 typesServicesInst coreconvertAsRefRSliceU8Inst
@@ -296,7 +285,7 @@ def rules.TcpConnection.poll
                 coreconvertAsMutVSliceU64Inst
                 { self with tcb := { self.tcb with user_deadline := o } }
                 control.ACK_DUE
-            if b7
+            if b6
             then
               rules.TcpConnection.emit_acknowledgment
                 coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
@@ -305,14 +294,14 @@ def rules.TcpConnection.poll
                 coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
                 { self with tcb := { self.tcb with user_deadline := o } }
             else
-              let b8 ←
+              let b7 ←
                 rules.TcpConnection.persisting coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst corecloneCloneInst
                   typesServicesInst coreconvertAsRefRSliceU8Inst
                   coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
                   coreconvertAsMutVSliceU64Inst
                   { self with tcb := { self.tcb with user_deadline := o } }
-              let b9 ←
+              let b8 ←
                 rules.TcpConnection.due coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst corecloneCloneInst
                   typesServicesInst coreconvertAsRefRSliceU8Inst
@@ -320,7 +309,7 @@ def rules.TcpConnection.poll
                   coreconvertAsMutVSliceU64Inst
                   { self with tcb := { self.tcb with user_deadline := o } }
                   control.PROBE
-              if b8 && b9
+              if b7 && b8
               then
                 rules.TcpConnection.zero_window_probe
                   coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
@@ -329,7 +318,7 @@ def rules.TcpConnection.poll
                   coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
                   { self with tcb := { self.tcb with user_deadline := o } }
               else
-                let b10 ←
+                let b9 ←
                   rules.TcpConnection.due coreconvertAsRefBSliceU8Inst
                     coreconvertAsMutBSliceU8Inst corecloneCloneInst
                     typesServicesInst coreconvertAsRefRSliceU8Inst
@@ -337,7 +326,7 @@ def rules.TcpConnection.poll
                     coreconvertAsMutVSliceU64Inst
                     { self with tcb := { self.tcb with user_deadline := o } }
                     control.OVERRIDE
-                if b10
+                if b9
                 then
                   let idle ← control.sub0 self.tcb.now self.tcb.last_sent_at
                   let rto ←
@@ -383,7 +372,7 @@ def rules.TcpConnection.poll
                     control.Tcb.set_deadline self1.tcb control.OVERRIDE none
                   ok { self1 with tcb := t }
                 else
-                  let b11 ←
+                  let b10 ←
                     rules.TcpConnection.keep_alive_eligible
                       coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
                       corecloneCloneInst typesServicesInst
@@ -391,7 +380,7 @@ def rules.TcpConnection.poll
                       coreconvertAsRefVSliceU64Inst
                       coreconvertAsMutVSliceU64Inst
                       { self with tcb := { self.tcb with user_deadline := o } }
-                  let b12 ←
+                  let b11 ←
                     rules.TcpConnection.due coreconvertAsRefBSliceU8Inst
                       coreconvertAsMutBSliceU8Inst corecloneCloneInst
                       typesServicesInst coreconvertAsRefRSliceU8Inst
@@ -400,7 +389,7 @@ def rules.TcpConnection.poll
                       coreconvertAsMutVSliceU64Inst
                       { self with tcb := { self.tcb with user_deadline := o } }
                       control.KEEP
-                  if b11 && b12
+                  if b10 && b11
                   then
                     rules.TcpConnection.send_keep_alive
                       coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst

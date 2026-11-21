@@ -739,16 +739,20 @@ impl<
 
     // ---- One `EngineStep` each.
 
-    /// A command at the connection's clock.
+    /// A command at the connection's clock, after the deletion of a
+    /// TIME-WAIT connection whose timer has run out.
     fn command_event(&mut self, command: Command<B, R>) {
+        self.time_wait_event();
         let before = self.before();
         let refresh = self.command_core(command);
         self.finalize(&before, refresh);
     }
 
-    /// An input from IP at the connection's clock. Anything but a segment
+    /// An input from IP at the connection's clock. A TIME-WAIT connection
+    /// whose timer has run out is deleted first, and anything but a segment
     /// first ends a pending reception batch.
     fn below_event(&mut self, below: Below<B>) {
+        self.time_wait_event();
         let segment = match &below {
             Below::Segment(_) => true,
             _ => false,
@@ -773,6 +777,18 @@ impl<
             }
         }
         self.finalize(&before, refresh);
+    }
+
+    /// `TcpProtoSpec.EventOk`: in TIME-WAIT, an event at or after the
+    /// timer's end is the deletion. Timers are polled when the clock moves,
+    /// so this is a TIME-WAIT connection that came back with its timer run
+    /// out (`keep_time_wait`) during a step that takes another input.
+    fn time_wait_event(&mut self) {
+        if self.time_wait_over() {
+            let before = self.before();
+            self.end_time_wait();
+            self.finalize(&before, false);
+        }
     }
 
     fn finish_batch_event(&mut self) {
