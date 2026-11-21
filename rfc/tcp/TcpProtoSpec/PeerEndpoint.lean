@@ -331,6 +331,10 @@ theorem peerWit_abortClose : AbortCloseOk peerNet peerAgreed peerWit := by
   intro i t h
   peer_at i h
 
+theorem peerWit_refused : RefusedOk peerWit := by
+  unfold RefusedOk
+  peer_rule
+
 /-! ## The passive side meets every MUST rule, and is finished -/
 
 /-- **Satisfiable, passive side.** The passive side's endpoint log meets
@@ -343,7 +347,7 @@ theorem peerWit_valid :
    peerWit_cwndBound, peerWit_eceTimer, peerWit_closeReport, peerWit_urgentReport, peerWit_open,
    peerWit_push, peerWit_icmp, peerWit_ipFields, peerWit_lossRecovery, peerWit_localAddress,
    peerWit_returnRoute, peerWit_sendData, peerWit_sendAfterClose, peerWit_finAfterClose,
-   peerWit_abortCall, peerWit_receiveData, peerWit_abortClose⟩
+   peerWit_abortCall, peerWit_receiveData, peerWit_abortClose, peerWit_refused⟩
 
 /-- **Satisfiable, passive side, finished.** The connection is complete with
 nothing left to do: its protocol log is finished (the deletion in LAST-ACK

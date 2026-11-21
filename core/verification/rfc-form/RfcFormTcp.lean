@@ -21,8 +21,8 @@ own is not allowed here, so every reset comes with the segment it was for.
   error, and the path and source facts the log records as inputs.
 * Above: the application's calls (`UserCall`), except RECEIVE, whose
   octets go up.
-* Up: what TCP tells the application (`Report`) and the data a RECEIVE
-  returns.
+* Up: what TCP tells the application (`Report`), the data a RECEIVE
+  returns, and the error a refused call is answered with.
 * Down: a segment to IP, with its IP fields, and negative advice.
 * Every entry is timed: the log's own times.
 
@@ -85,6 +85,8 @@ inductive FromIp (Message : Type) where
 inductive ToUser where
   | report (r : Report)
   | data (d : Bytes)
+  /-- A call answered with an error and not serviced (RFC 9293 §3.10). -/
+  | refused (e : CallError)
 
 /-- What TCP gives IP. -/
 inductive ToIp where
@@ -108,11 +110,13 @@ call takes nothing from above. -/
 def Ev.above : Ev Message → List UserCall
   | .entry (.user _ (.receive _)) => []
   | .entry (.user _ c) => [c]
+  | .entry (.refused _ c _) => [c]
   | _ => []
 
 def Ev.up : Ev Message → List ToUser
   | .entry (.report _ r) => [.report r]
   | .entry (.user _ (.receive d)) => [.data d]
+  | .entry (.refused _ _ e) => [.refused e]
   | _ => []
 
 def Ev.down : Ev Message → List ToIp

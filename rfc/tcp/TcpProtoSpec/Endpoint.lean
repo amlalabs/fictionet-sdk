@@ -341,6 +341,61 @@ inductive Report where
   | urgent (remaining : Nat)
 deriving DecidableEq, Repr
 
+/- RFC 9293 §3.10.1, OPEN Call, CLOSED STATE, verbatim:
+
+     *  If there is no room to create a new connection, return "error:
+        insufficient resources".
+
+   RFC 9293 §3.10.2, SEND Call, verbatim:
+
+     CLOSED STATE (i.e., TCB does not exist)
+
+     *  If the user does not have access to such a connection, then
+        return "error: connection illegal for this process".
+
+     *  Otherwise, return "error: connection does not exist".
+
+     SYN-SENT STATE
+
+     SYN-RECEIVED STATE
+
+     *  Queue the data for transmission after entering ESTABLISHED
+        state.  If no space to queue, respond with "error: insufficient
+        resources".
+
+     ESTABLISHED STATE
+
+     CLOSE-WAIT STATE
+
+     *  Segmentize the buffer and send it with a piggybacked
+        acknowledgment (acknowledgment value = RCV.NXT).  If there is
+        insufficient space to remember this buffer, simply return "error:
+        insufficient resources".
+
+     FIN-WAIT-1 STATE
+
+     FIN-WAIT-2 STATE
+
+     CLOSING STATE
+
+     LAST-ACK STATE
+
+     TIME-WAIT STATE
+
+     *  Return "error: connection closing" and do not service request.
+-/
+
+/-- The errors TCP answers an application call with and does not service it
+(RFC 9293 §3.10), each the RFC's own words. -/
+inductive CallError where
+  /-- "error: insufficient resources" (§§3.10.1, 3.10.2, 3.10.3). -/
+  | insufficientResources
+  /-- "error: connection closing" (§§3.10.2, 3.10.3, 3.10.4). -/
+  | connectionClosing
+  /-- "error: connection does not exist" (§§3.10.2 to 3.10.6). -/
+  | connectionDoesNotExist
+deriving DecidableEq, Repr
+
 /- RFC 9293 §3.9.2, verbatim:
 
   If the lower-level protocol is IPv4, it provides arguments for a type
@@ -440,7 +495,10 @@ deriving DecidableEq, Repr
 * `optionReset t bytes e`: IP passed up `bytes` for this connection, whose
   option area has an illegal option length, and TCP reset the connection
   for them (§3.1, MUST-7, `RxOutcome.reset`). They leave no protocol log
-  entry. -/
+  entry.
+* `refused t c e`: TCP answered the application's call `c` with the error
+  `e` and did not service it (§3.10, `RefusedOk`). A refused call is not a
+  `user` entry: it adds nothing to what the application gave. -/
 inductive Entry (Message : Type) where
   | wire (e : Event)
   | sent (x : Tx) (m : SendMore)
@@ -458,6 +516,7 @@ inductive Entry (Message : Type) where
   | icmp (t : Nat) (e : IcmpError Message)
   | memoryLost (t : Nat)
   | optionReset (t : Nat) (bytes : Bytes) (e : DecodeError)
+  | refused (t : Nat) (c : UserCall) (e : CallError)
 
 variable {Message : Type}
 
@@ -467,7 +526,7 @@ def Entry.time : Entry Message → Nat
   | .received x _ => x.t
   | .user t _ | .report t _ | .rtt t _ | .rttCleared t | .timerExpired t
   | .negativeAdvice t | .sourceSelected t _ | .congestion t _ | .icmp t _ | .memoryLost t => t
-  | .interfaceMtus t _ | .lossDetected t _ | .optionReset t _ _ => t
+  | .interfaceMtus t _ | .lossDetected t _ | .optionReset t _ _ | .refused t _ _ => t
 
 /-- The protocol log entry, if this is one. -/
 def Entry.event? : Entry Message → Option Event
@@ -2611,6 +2670,41 @@ def SendAfterCloseOk (tr : List (Entry Message)) : Prop :=
     | .user _ (.send _ _ _) => pe.1.any Entry.closeCall = false
     | _ => True
 
+/-- An application call that opens the connection. -/
+def Entry.openCall : Entry Message → Bool
+  | .user _ (.openActive ..) | .user _ (.openPassive ..) => true
+  | _ => false
+
+/-- RFC 9293 §3.10: when TCP may answer the application's call with an
+error and not service it, by the RFC's text for each call.
+
+* "insufficient resources": an OPEN with no room for a new connection
+  (§3.10.1, CLOSED STATE: not while the connection is open), a SEND with no space to queue or remember its buffer, in
+  SYN-SENT, SYN-RECEIVED, ESTABLISHED or CLOSE-WAIT (§3.10.2), a RECEIVE
+  with no queue space to remember it (§3.10.3). The space is this side's
+  own, so the log does not show it: these calls may be refused so while
+  the connection is open and not closing.
+* "connection closing": a SEND once the application has called CLOSE
+  (§3.10.2 in FIN-WAIT-1, FIN-WAIT-2, CLOSING, LAST-ACK and TIME-WAIT, and
+  `SendAfterCloseOk`), and a second CLOSE (§3.10.4).
+* "connection does not exist": any call but OPEN before the connection
+  was opened or after it ended (§§3.10.2 to 3.10.6, CLOSED STATE). -/
+def RefusedOk (tr : List (Entry Message)) : Prop :=
+  ∀ pe ∈ prefixes tr, match pe.2 with
+    | .refused _ c e =>
+      let live := pe.1.any Entry.openCall = true ∧ ended (proj pe.1) = false
+      let closing := pe.1.any Entry.closeCall = true
+      match e, c with
+      | .insufficientResources, .openActive .. | .insufficientResources, .openPassive .. =>
+        ¬ live
+      | .insufficientResources, .send .. | .insufficientResources, .receive .. =>
+        live ∧ ¬ closing
+      | .connectionClosing, .send .. | .connectionClosing, .close => live ∧ closing
+      | .connectionDoesNotExist, .openActive .. | .connectionDoesNotExist, .openPassive .. => False
+      | .connectionDoesNotExist, _ => ¬ live
+      | _, _ => False
+    | _ => True
+
 /- RFC 9293 §3.10.4, verbatim:
 
      SYN-RECEIVED STATE
@@ -3398,7 +3492,7 @@ def EndpointTrace {Secret : Type} (cfgOf : Secret → LocalConfig)
   CloseReportOk tr ∧ UrgentReportOk a tr ∧ OpenOk net tr ∧ PushOk cfg a tr ∧ IcmpOk cfg a tr ∧
   IpFieldsOk cfg tr ∧ LossRecoveryOk a tr ∧ LocalAddressOk tr ∧ ReturnRouteFromOptionOk tr ∧
   SendDataOk a tr ∧ SendAfterCloseOk tr ∧ FinAfterCloseOk a tr ∧ AbortCallOk tr ∧ ReceiveDataOk a tr ∧
-  AbortCloseOk net a tr
+  AbortCloseOk net a tr ∧ RefusedOk tr
 
 /- RFC 9293 §3.10.8, verbatim:
 
