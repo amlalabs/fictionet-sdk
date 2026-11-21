@@ -5,6 +5,16 @@ public import FictionetCore.Groups.piece_Piece
 public import FictionetCore.Groups.piece_Piece_Insts_Fictionet_coreSourceU8_skip
 public import FictionetCore.Groups.piece_Piece_new
 public import FictionetCore.Groups.piece_Piece_truncate
+public import FictionetInterfaceDatagrams.Groups.Arrival
+public import FictionetProtoTcp.Groups.segment_DecodeError
+public import FictionetProtoTcp.Groups.segment_Network
+public import FictionetProtoTcp.Groups.segment_Permitted
+public import FictionetProtoTcp.Groups.segment_zeros_loop
+public import FictionetEngineTcp.Groups.types_Route
+public import FictionetEngineTcp.Groups.types_SackBlock
+public import FictionetEngineTcp.Groups.codec_options_of_loop
+public import FictionetEngineTcp.Groups.types_Payload_one
+public import FictionetEngineTcp.Groups.types_Payload_empty
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -40,5 +50,71 @@ def types.piece_of
                  else ok 0#usize
   fictionet_core.piece.Piece.truncate coreconvertAsRefBSliceU8Inst range1
     length
+
+/-- [fictionet_engine_tcp::codec::segment_of]:
+    Source: 'engines/tcp/src/codec.rs' -/
+def codec.segment_of
+  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (bytes : B) (decoded : fictionet_proto_tcp.segment.Decoded) :
+  Result (types.Segment B)
+  := do
+  let i ← lift (UScalar.cast .Usize decoded.fields.data_offset)
+  let header_len ← 4#usize * i
+  let s ← coreconvertAsRefBSliceU8Inst.as_ref bytes
+  let length := Slice.len s
+  let payload ←
+    if header_len < length
+    then
+      do
+      let p ←
+        types.piece_of coreconvertAsRefBSliceU8Inst bytes header_len length
+      types.Payload.one coreconvertAsRefBSliceU8Inst p
+    else types.Payload.empty coreconvertAsRefBSliceU8Inst
+  let o ← codec.options_of decoded.options
+  ok
+    {
+      seq := decoded.fields.sequence,
+      ack := decoded.fields.acknowledgment,
+      flags := decoded.fields.flags,
+      window := decoded.fields.window,
+      urgent := decoded.fields.urgent,
+      options := o,
+      payload
+    }
+
+/-- [fictionet_engine_tcp::codec::arrived]:
+    Source: 'engines/tcp/src/codec.rs' -/
+def codec.arrived
+  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (network : fictionet_proto_tcp.segment.Network)
+  (arrival : fictionet_interface_datagrams.Arrival B types.Route) :
+  Result (Option (types.Below B))
+  := do
+  let s ← coreconvertAsRefBSliceU8Inst.as_ref arrival.segment
+  let r ← fictionet_proto_tcp.segment.decode network s
+  match r with
+  | core.result.Result.Ok decoded =>
+    let s1 ←
+      codec.segment_of coreconvertAsRefBSliceU8Inst arrival.segment decoded
+    ok (some (types.Below.Segment
+      {
+        segment := s1,
+        broadcast_destination := arrival.broadcast_destination,
+        source_valid := arrival.source_valid,
+        more := arrival.more,
+        ce := arrival.ce,
+        return_route := arrival.return_route
+      }))
+  | core.result.Result.Err de =>
+    match de with
+    | fictionet_proto_tcp.segment.DecodeError.TooShort => ok none
+    | fictionet_proto_tcp.segment.DecodeError.TooLong => ok none
+    | fictionet_proto_tcp.segment.DecodeError.DataOffsetTooSmall => ok none
+    | fictionet_proto_tcp.segment.DecodeError.DataOffsetBeyondSegment =>
+      ok none
+    | fictionet_proto_tcp.segment.DecodeError.BadChecksum => ok none
+    | fictionet_proto_tcp.segment.DecodeError.IllegalOptionLength _ =>
+      ok (some types.Below.IllegalOptions)
+    | fictionet_proto_tcp.segment.DecodeError.NonZeroPadding => ok none
 
 end fictionet_engine_tcp

@@ -8,8 +8,8 @@ public import FictionetCore.Groups.Source_octets_default
 public import FictionetCore.Groups.Source_ready_default
 public import FictionetCore.Groups.Source_skip_default
 public import FictionetCore.Groups.stack_Down
+public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.types_Services
-public import FictionetEngineTcp.Groups.types_Outgoing
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.TcpConnection_Insts_Fictionet_coreSourceDownIpOutput_next
 @[expose] public section

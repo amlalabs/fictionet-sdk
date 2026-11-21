@@ -10,7 +10,7 @@ public import FictionetCore.Groups.Source_skip_default
 public import FictionetCore.Groups.endpoints_Ip
 public import FictionetEngineTcp.Groups.host_Memory
 public import FictionetEngineTcp.Groups.host_World
-public import FictionetEngineTcp.Groups.types_Outgoing
+public import FictionetEngineTcp.Groups.host_IpOutput
 public import FictionetEngineTcp.Groups.host_Hand
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.host_Tcp_hand_report

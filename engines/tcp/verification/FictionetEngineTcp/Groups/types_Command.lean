@@ -5,8 +5,8 @@ public import FictionetCore.Groups.byte_stream_octets_Short
 public import FictionetCore.Groups.endpoints_Advice
 public import FictionetCore.Groups.net_header_Address
 public import FictionetEngineTcp.Groups.types_Route
-public import FictionetEngineTcp.Groups.host_Socket
 public import FictionetEngineTcp.Groups.types_SackBlock
+public import FictionetEngineTcp.Groups.host_Socket
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
