@@ -18,6 +18,7 @@ public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.types_IcmpError
 public import FictionetEngineTcp.Groups.types_Error
 public import FictionetEngineTcp.Groups.host_rows_Line
+public import FictionetEngineTcp.Groups.host_due_at
 public import FictionetEngineTcp.Groups.host_timers_WIDTH
 public import FictionetEngineTcp.Groups.host_Tcp_retire
 public import FictionetEngineTcp.Groups.host_Tcp_due
@@ -187,34 +188,95 @@ def host.Tcp.below
   (id : H) (now : fictionet_core.Time) (input : types.Below B) :
   Result (Bool × (host.Tcp P R X H C B F Clause3_Settings))
   := do
-  let self1 ←
-    host.Tcp.serve fictionet_coreendpointsIpInst
-      fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
-      coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      corecloneCloneInst coreconvertAsRefXSliceBucketInst
-      coreconvertAsMutXSliceBucketInst self id now
   let (o, get_mut_back) ←
-    fictionet_corepoolPoolRRowHInst.get_mut self1.rows id
-  let (t, taken) ←
+    fictionet_corepoolPoolRRowHInst.get_mut self.rows id
+  let (t, one, waiting) ←
     match o with
     | none => let t1 := get_mut_back none
-              ok (t1, false)
+              ok (t1, some input, false)
     | some row =>
       do
-      let (_, t1, one) ←
-        ConnectionInst.fictionet_coreSMSelfUpBelowInst.step
-          (host.One.Insts.Fictionet_coreSource (fictionet_core.stack.Up
-          (types.Below B))) row.engine now (some input)
-      let taken1 := core.option.Option.is_none one
-      let t2 := get_mut_back (some { row with engine := t1 })
-      ok (t2, taken1)
-  let self2 ←
+      let waiting1 ← host.due_at row.deadline now
+      let (t1, o1) ←
+        if waiting1
+        then let t2 := get_mut_back o
+             ok (t2, some input)
+        else
+          do
+          let (_, t2, one1) ←
+            ConnectionInst.fictionet_coreSMSelfUpBelowInst.step
+              (host.One.Insts.Fictionet_coreSource (fictionet_core.stack.Up
+              (types.Below B))) row.engine now (some input)
+          let t3 := get_mut_back (some { row with engine := t2 })
+          ok (t3, one1)
+      ok (t1, o1, waiting1)
+  let (t1, c, t2, t3, i, w, f, f1, a, a1, a2, i1, o1, o2, o3, b, o4, o5, o6,
+    i2, a3, one1) ←
+    if waiting
+    then
+      do
+      let self1 ←
+        host.Tcp.serve fictionet_coreendpointsIpInst
+          fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
+          coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+          corecloneCloneInst coreconvertAsRefXSliceBucketInst
+          coreconvertAsMutXSliceBucketInst { self with rows := t } id now
+      let (o7, get_mut_back1) ←
+        fictionet_corepoolPoolRRowHInst.get_mut self1.rows id
+      let (t4, o8) ←
+        match o7 with
+        | none => let t5 := get_mut_back1 none
+                  ok (t5, one)
+        | some row =>
+          do
+          let (_, t5, one2) ←
+            ConnectionInst.fictionet_coreSMSelfUpBelowInst.step
+              (host.One.Insts.Fictionet_coreSource (fictionet_core.stack.Up
+              (types.Below B))) row.engine now one
+          let t6 := get_mut_back1 (some { row with engine := t5 })
+          ok (t6, one2)
+      ok (self1.ip, self1.config, self1.settings, t4, self1.index,
+        self1.timers, self1.sending, self1.telling, self1.all, self1.isn_key,
+        self1.port_key, self1.next_ephemeral, self1.answer, self1.parked,
+        self1.report, self1.report_turn, self1.pending, self1.located,
+        self1.quiet_until, self1.now, self1.drops, o8)
+    else
+      ok (self.ip, self.config, self.settings, t, self.index, self.timers,
+        self.sending, self.telling, self.all, self.isn_key, self.port_key,
+        self.next_ephemeral, self.answer, self.parked, self.report,
+        self.report_turn, self.pending, self.located, self.quiet_until,
+        self.now, self.drops, one)
+  let self1 ←
     host.Tcp.after fictionet_coreendpointsIpInst
       fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
       coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       corecloneCloneInst coreconvertAsRefXSliceBucketInst
-      coreconvertAsMutXSliceBucketInst { self1 with rows := t } id
-  ok (taken, self2)
+      coreconvertAsMutXSliceBucketInst
+      {
+        ip := t1,
+        config := c,
+        settings := t2,
+        rows := t3,
+        index := i,
+        timers := w,
+        sending := f,
+        telling := f1,
+        all := a,
+        isn_key := a1,
+        port_key := a2,
+        next_ephemeral := i1,
+        answer := o1,
+        parked := o2,
+        report := o3,
+        report_turn := b,
+        pending := o4,
+        located := o5,
+        quiet_until := o6,
+        now := i2,
+        drops := a3
+      } id
+  let b1 := core.option.Option.is_none one1
+  ok (b1, self1)
 
 /-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, F, Clause3_Settings>}::above]:
     Source: 'engines/tcp/src/host/mod.rs' -/
@@ -234,34 +296,95 @@ def host.Tcp.above
   Result ((Option (types.Command B F)) × (host.Tcp P R X H C B F
     Clause3_Settings))
   := do
-  let self1 ←
-    host.Tcp.serve fictionet_coreendpointsIpInst
-      fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
-      coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      corecloneCloneInst coreconvertAsRefXSliceBucketInst
-      coreconvertAsMutXSliceBucketInst self id now
   let (o, get_mut_back) ←
-    fictionet_corepoolPoolRRowHInst.get_mut self1.rows id
-  let (t, one) ←
+    fictionet_corepoolPoolRRowHInst.get_mut self.rows id
+  let (t, one, waiting) ←
     match o with
     | none => let t1 := get_mut_back none
-              ok (t1, some call)
+              ok (t1, some call, false)
     | some row =>
       do
-      let (_, t1, one1) ←
-        ConnectionInst.fictionet_coreSMSelfDownCommandInst.step
-          (host.One.Insts.Fictionet_coreSource (fictionet_core.stack.Down
-          (types.Command B F))) row.engine now (some call)
-      let t2 := get_mut_back (some { row with engine := t1 })
-      ok (t2, one1)
-  let self2 ←
+      let waiting1 ← host.due_at row.deadline now
+      let (t1, o1) ←
+        if waiting1
+        then let t2 := get_mut_back o
+             ok (t2, some call)
+        else
+          do
+          let (_, t2, one1) ←
+            ConnectionInst.fictionet_coreSMSelfDownCommandInst.step
+              (host.One.Insts.Fictionet_coreSource (fictionet_core.stack.Down
+              (types.Command B F))) row.engine now (some call)
+          let t3 := get_mut_back (some { row with engine := t2 })
+          ok (t3, one1)
+      ok (t1, o1, waiting1)
+  let (t1, c, t2, t3, i, w, f, f1, a, a1, a2, i1, o1, o2, o3, b, o4, o5, o6,
+    i2, a3, one1) ←
+    if waiting
+    then
+      do
+      let self1 ←
+        host.Tcp.serve fictionet_coreendpointsIpInst
+          fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
+          coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+          corecloneCloneInst coreconvertAsRefXSliceBucketInst
+          coreconvertAsMutXSliceBucketInst { self with rows := t } id now
+      let (o7, get_mut_back1) ←
+        fictionet_corepoolPoolRRowHInst.get_mut self1.rows id
+      let (t4, o8) ←
+        match o7 with
+        | none => let t5 := get_mut_back1 none
+                  ok (t5, one)
+        | some row =>
+          do
+          let (_, t5, one2) ←
+            ConnectionInst.fictionet_coreSMSelfDownCommandInst.step
+              (host.One.Insts.Fictionet_coreSource (fictionet_core.stack.Down
+              (types.Command B F))) row.engine now one
+          let t6 := get_mut_back1 (some { row with engine := t5 })
+          ok (t6, one2)
+      ok (self1.ip, self1.config, self1.settings, t4, self1.index,
+        self1.timers, self1.sending, self1.telling, self1.all, self1.isn_key,
+        self1.port_key, self1.next_ephemeral, self1.answer, self1.parked,
+        self1.report, self1.report_turn, self1.pending, self1.located,
+        self1.quiet_until, self1.now, self1.drops, o8)
+    else
+      ok (self.ip, self.config, self.settings, t, self.index, self.timers,
+        self.sending, self.telling, self.all, self.isn_key, self.port_key,
+        self.next_ephemeral, self.answer, self.parked, self.report,
+        self.report_turn, self.pending, self.located, self.quiet_until,
+        self.now, self.drops, one)
+  let self1 ←
     host.Tcp.after fictionet_coreendpointsIpInst
       fictionet_corepoolPoolRRowHInst coremarkerCopyInst ConnectionInst
       coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       corecloneCloneInst coreconvertAsRefXSliceBucketInst
-      coreconvertAsMutXSliceBucketInst { self1 with rows := t } id
-  match one with
-  | none => ok (none, self2)
-  | some d => ok (some d, self2)
+      coreconvertAsMutXSliceBucketInst
+      {
+        ip := t1,
+        config := c,
+        settings := t2,
+        rows := t3,
+        index := i,
+        timers := w,
+        sending := f,
+        telling := f1,
+        all := a,
+        isn_key := a1,
+        port_key := a2,
+        next_ephemeral := i1,
+        answer := o1,
+        parked := o2,
+        report := o3,
+        report_turn := b,
+        pending := o4,
+        located := o5,
+        quiet_until := o6,
+        now := i2,
+        drops := a3
+      } id
+  match one1 with
+  | none => ok (none, self1)
+  | some d => ok (some d, self1)
 
 end fictionet_engine_tcp
