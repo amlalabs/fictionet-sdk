@@ -25,27 +25,24 @@
               function once per operand; `&` and `|` keep one copy"
 )]
 
+#[cfg(test)]
 extern crate alloc;
 
+mod addresses;
 pub mod byte_stream;
-pub mod crypto;
 mod deque;
-pub mod domain_names;
 pub mod endpoints;
 mod entropy;
-mod heap;
-pub mod net;
 mod piece;
 pub mod pool;
 mod queue;
-pub mod routes;
 pub mod rtt;
 pub mod serial;
-mod sorted;
 mod stack;
 mod table;
 mod timers;
 
+pub use addresses::{Address, Prefix};
 pub use deque::Deque;
 pub use entropy::{ChaCha20, Generator, Stream};
 pub use piece::Piece;
@@ -54,7 +51,7 @@ pub use stack::{
     Adapter, Ascend, At, Convert, Demux, Descend, Down, Fork, Number, Of, On, Outgoing, Part, Pass,
     Routed, Routes, Stack, Up,
 };
-pub use table::{Matches, Table};
+pub use table::{Fold, Matches, Table};
 pub use timers::{TimerArmError, TimerTable};
 
 /// A moment on the world's clock.

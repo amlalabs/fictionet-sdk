@@ -217,7 +217,7 @@ section Probe4
 variable {B : Type} (bytes : B → List U8)
 
 /-- Whether a row is the path's (`PathMtu.on` of its view). -/
-def onPath (src dst : fictionet_core.net.header.Address) (tos : U8) (e : engine.PathMtu) : Bool :=
+def onPath (src dst : fictionet_core.addresses.Address) (tos : U8) (e : engine.PathMtu) : Bool :=
   (path e).on (isV6 dst) (addr src) (addr dst) tos.val
 
 /-- The scan for the path's row from row `i`, with `found` the row found so
@@ -225,7 +225,7 @@ far (`H` while none). -/
 theorem path_index_loop_spec {Q S F H : Usize} (s : engine.Ip B Q S F H)
     {xs : List engine.PathMtu} (h : RowsHolds s.paths xs)
     (fam : ∀ e ∈ xs, isV6 e.source = isV6 e.destination)
-    (src dst : fictionet_core.net.header.Address) (tos : U8) :
+    (src dst : fictionet_core.addresses.Address) (tos : U8) :
     ∀ n (i found : Usize), xs.length - i.val = n → i.val ≤ xs.length →
       ∃ r, pmtu.Ip.path_index_loop s src dst tos i found = ok r ∧
         r.val = if found = H then
@@ -287,7 +287,7 @@ theorem path_index_loop_spec {Q S F H : Usize} (s : engine.Ip B Q S F H)
 past the table when the path has none. -/
 theorem path_index_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
     (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m)
-    (src dst : fictionet_core.net.header.Address) (tos : U8) :
+    (src dst : fictionet_core.addresses.Address) (tos : U8) :
     ∃ at_, pmtu.Ip.path_index inst s src dst tos = ok at_ ∧
       ∃ xs, RowsHolds s.paths xs ∧ m.pathMtu = xs.map path ∧
         xs[at_.val]? = xs.find? (onPath src dst tos) ∧

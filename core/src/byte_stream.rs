@@ -2,6 +2,9 @@
 //!
 //! `ReceiveBuffer` holds the bytes of a stream and gives them back in
 //! order. `Credit` is the account of what a flow-control window allows.
+//! [`octets::Octets`] is the owned range every layer moves. The byte-stream
+//! interface itself, its commands and events, and the proved pipe that
+//! provides it are in `fictionet-interface-byte-stream`.
 //! The spec is `core/verification/byte-stream-spec` (library `ByteStream`); `core/verification/CreditProofs.lean` and
 //! `core/verification/ReceiveBufferProofs.lean` prove this code meets it.
 //!
@@ -17,11 +20,7 @@
     clippy::implicit_saturating_sub
 )]
 
-mod buffers;
-pub use buffers::Buffers;
 pub mod octets;
-pub mod pipe;
-pub mod service;
 
 /// What the receiver does with a segment that carries a byte different from
 /// one it holds.

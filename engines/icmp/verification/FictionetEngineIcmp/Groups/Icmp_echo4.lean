@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCore.Groups.net_header_Address
+public import FictionetCore.Groups.addresses_Address
 public import FictionetInterfaceDatagrams.Groups.Delivery
 public import FictionetInterfaceDatagrams.Groups.Options4_bytes
 public import FictionetInterfaceDatagrams.Groups.Passed
@@ -51,7 +51,7 @@ def Icmp.echo4
     | none => ok self
     | some a =>
       match a with
-      | fictionet_core.net.header.Address.V4 me =>
+      | fictionet_core.addresses.Address.V4 me =>
         match d.received.datagram.options with
         | fictionet_interface_datagrams.Passed.Ipv4 o =>
           let s ← fictionet_interface_datagrams.Options4.bytes o
@@ -85,16 +85,16 @@ def Icmp.echo4
                   let m5 ← sign m4 none
                   let message1 := as_mut_back m5
                   Icmp.reply MemoryInst self a
-                    (fictionet_core.net.header.Address.V4 destination) 1#u8
+                    (fictionet_core.addresses.Address.V4 destination) 1#u8
                     options message1
               else
                 let m2 := index_mut_back 0#u8
                 let m3 ← sign m2 none
                 let message1 := as_mut_back m3
                 Icmp.reply MemoryInst self a
-                  (fictionet_core.net.header.Address.V4 destination) 1#u8
+                  (fictionet_core.addresses.Address.V4 destination) 1#u8
                   options message1
         | fictionet_interface_datagrams.Passed.Ipv6 _ => ok self
-      | fictionet_core.net.header.Address.V6 _ => ok self
+      | fictionet_core.addresses.Address.V6 _ => ok self
 
 end fictionet_engine_icmp

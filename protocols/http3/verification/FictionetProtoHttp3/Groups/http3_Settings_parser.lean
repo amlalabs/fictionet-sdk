@@ -5,8 +5,8 @@ public import FictionetCodec.Groups.emit_PutBytes
 public import FictionetCodec.Groups.error_Flaw
 public import FictionetCodec.Groups.parse_Fed_found
 public import FictionetCodec.Groups.parse_Span_of
+public import FictionetCore.Groups.piece_Piece
 public import FictionetCore.Groups.piece_Piece_Insts_Fictionet_coreSourceU8_next
-public import FictionetCore.Groups.piece_Piece_new
 public import FictionetProtoHttp3.Groups.Shared0T_Insts_CoreConvertAsRef_as_ref
 public import FictionetProtoHttp3.Groups.Slice_Insts_CoreConvertAsRefSlice_as_ref
 public import FictionetProtoHttp3.Groups.http3_Error

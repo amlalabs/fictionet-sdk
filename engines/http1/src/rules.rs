@@ -23,8 +23,8 @@ use crate::{
     ReceiveBoundary, Receiving, Refusal, RequestTraits, SendClose, Sending, Wire, Work, Write,
 };
 use crate::{Octets, Short, StreamCommand, StreamEvent};
-use fictionet_core::byte_stream::service::ReceiveEnd;
 use fictionet_core::{Down, Time};
+use fictionet_interface_byte_stream::ReceiveEnd;
 
 /// The most writes one rule queues: four. A generated error with a Date
 /// uses two inline head pieces, the end of writing and the close.
