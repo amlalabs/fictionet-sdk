@@ -4,7 +4,7 @@ import Http1BridgeHead
 
 `request_head` on a head that the scanner read to its end (`Extent::Whole`,
 or `Extent::WholeOver` when its field section is over the header limit) gives
-the outcome the reference gives for it: `judgeHead` (RFC 9112 2.2, 3, 3.2, 5,
+the outcome the reference gives for it: `headVerdict` (RFC 9112 2.2, 3, 3.2, 5,
 6.3; RFC 9110 5.4, 9.3.6, 4.2), in its order. `request_head_whole` says so.
 
 What the other files read is taken in the reference's words, as in
@@ -18,7 +18,6 @@ read as fields exactly when `parseFieldsStrict` reads them), the framing
 open Aeneas Aeneas.Std Result
 open fictionet_proto_http1 fictionet_codec
 open Http1Spec Http1Spec.Ref
-open Http1Spec.Interface (DecoderConfig)
 
 set_option autoImplicit false
 
@@ -124,7 +123,48 @@ theorem liftErr_ite {α ε : Type} (x : α) (c : Bool) (e : ε) (o : Option ε) 
 
 /-! ## `request_head` on a whole head -/
 
-/-- `request_head` on a head the scanner read to its end gives `judgeHead`'s
+/-- The outcome `request_head` gives a complete head, in the spec's words: the
+first error of the head in the order `head.rs` checks them, or the decoded
+request-line, fields and body kind. `tooLarge`: the header section is over the
+limits. The theorems of `Http1BridgeServer` show each outcome is one
+`RequestErrorAt` and `headFrames` allow. -/
+def headVerdict (ch : Choices) (maxTarget maxMethod : Nat) (understood : TransferCoding → Bool)
+    (tooLarge : Bool) (start : Bytes) (fls : List Bytes) :
+    Except RequestError (RequestLine × List Field × BodyKind) :=
+  if targetLongB maxTarget start then .error .targetTooLong
+  else if !start.isEmpty && fls.any wsColonLine then .error .wsBeforeColon
+  else if !start.isEmpty && hasFoldB fls then .error .obsFold
+  else
+    match decodeHead start fls with
+    | none =>
+      if tooLarge then .error .headerTooLarge
+      else if (parseRequestLine start).isNone then .error .badRequestLine
+      else .error .malformed
+    | some (rl, fs) =>
+      let fr := framingF ch ⟨true, [], 0, fs⟩
+      if !hostOkB rl.version fs then .error .host
+      else if (match fr with | .error e => framingExact e | .ok _ => false) then
+        (match fr with | .error e => .error (.framing e) | .ok _ => .error .malformed)
+      else if tooLarge then .error .headerTooLarge
+      else
+        match fr with
+        | .error e => .error (.framing e)
+        | .ok kind =>
+          if (match rl.target with | .authority _ p => !connectPortValidB p | _ => false) then
+            .error .connectPort
+          else if (match rl.target with | .absolute u => !httpHostOkB u | _ => false) then
+            .error .httpEmptyHost
+          else if rl.version.major != 1 then .error .versionNotSupported
+          else if decide (rl.method.length > maxMethod) then .error .methodTooLong
+          else if targetUserinfoB rl.target then .error .userinfo
+          else if chunkedHasParamsB fs then .error .chunkedParams
+          else if compressionHasParamsB fs then .error .compressionParams
+          else if (codingsOf kind).any (fun tc => !understood tc) then .error .unknownCoding
+          else if (match kind with | .length n => decide (n > ch.maxContent) | _ => false) then
+            .error .contentTooLarge
+          else .ok (rl, fs, kind)
+
+/-- `request_head` on a head the scanner read to its end gives `headVerdict`'s
 outcome. `tooLarge` is whether its field section is over the header limit
 (`Extent::WholeOver`). The hypotheses are what the other files read, in the
 reference's words:
@@ -141,7 +181,8 @@ reference's words:
 * the limits are the configuration's. -/
 theorem request_head_whole (bytes : Slice U8) (lines : http1.lines.Scanner)
     (rows : Slice http1.lines.Row) (config : http1.head.Config) (extent : http1.head.Extent)
-    (read : http1.head.RequestHead) (cfg : DecoderConfig) (tooLarge : Bool)
+    (read : http1.head.RequestHead) (ch : Choices) (maxTarget maxMethod : Nat)
+    (understood : TransferCoding → Bool) (tooLarge : Bool)
     (start : Bytes) (fls : List Bytes)
     (first : Slice U8) (line : http1.start.RequestLine)
     («section» : http1.head.Section) (rows1 : Slice http1.lines.Row)
@@ -155,7 +196,7 @@ theorem request_head_whole (bytes : Slice U8) (lines : http1.lines.Scanner)
     (hagree : ∀ rl, parseRequestLine start = some rl → LineAgrees line rl)
     (hlong : (line.words &&
         decide ((core.num.Usize.wrapping_sub line.target_end line.target_start).val >
-          config.limits.max_target.val)) = targetLongB cfg.limits.maxTarget start)
+          config.limits.max_target.val)) = targetLongB maxTarget start)
     (hsec : http1.head.field_section bytes rows lines.count = ok («section», rows1))
     (hws : «section».ws_colon = fls.any wsColonLine)
     (hfold : («section».fold && !«section».bare_cr) = hasFoldB fls)
@@ -163,20 +204,20 @@ theorem request_head_whole (bytes : Slice U8) (lines : http1.lines.Scanner)
       (parseFieldsStrict fls).isSome)
     (hframing : ∀ rl fs, decodeHead start fls = some (rl, fs) →
       ∃ framed, http1.head.framing bytes rows1 «section» true false config.max_content =
-        ok framed ∧ FramedAgrees cfg.choices.maxContent cfg.understood framed fs
-          (framingF cfg.choices ⟨true, [], 200, fs⟩))
+        ok framed ∧ FramedAgrees ch.maxContent understood framed fs
+          (framingF ch ⟨true, [], 200, fs⟩))
     (hhost : ∀ rl fs, decodeHead start fls = some (rl, fs) →
       http1.head.host_ok bytes rows1 «section» line.version = ok (hostOkB rl.version fs))
     (hconn : ∀ i, ∃ o, http1.field.connection bytes rows1 i false = ok o)
     (hupg : ∀ i, ∃ b, http1.field.upgrade bytes rows1 i = ok b)
     (hexp : ∀ i, ∃ e, http1.field.expect bytes rows1 i false = ok e)
-    (hmethod : config.limits.max_method.val = cfg.limits.maxMethod) :
+    (hmethod : config.limits.max_method.val = maxMethod) :
     ∃ v rows' read', http1.head.request_head bytes lines rows config extent read =
-        ok (v, rows', read') ∧ VerdictAgrees v (judgeHead cfg tooLarge start fls) := by
+        ok (v, rows', read') ∧ VerdictAgrees v (headVerdict ch maxTarget maxMethod understood tooLarge start fls) := by
   obtain ⟨read1, hr1, hv1, -, -⟩ := request_words_spec http1.head.RequestHead.EMPTY line
     (UScalar.cast .Usize lines.start.start)
   obtain ⟨r, hr, hrm⟩ := settled_spec line «section» config.limits
-    (lines.start.end != lines.start.start) true start fls cfg.limits.maxTarget hnamed hlong hws hfold
+    (lines.start.end != lines.start.start) true start fls maxTarget hnamed hlong hws hfold
   simp only [Bool.true_and] at hrm
   unfold http1.head.request_head
   have hnb : (decide ¬ lines.start.bare_cr = true) = !lines.start.bare_cr := by
@@ -186,8 +227,8 @@ theorem request_head_whole (bytes : Slice U8) (lines : http1.lines.Scanner)
   cases tooLarge <;> subst hext <;>
     simp only [↓reduceIte, bind_ok, Bool.false_eq_true, hsec, Aeneas.Std.uncurry_apply_pair] <;>
     simp only [hr, bind_ok] <;>
-    unfold judgeHead <;> dsimp only <;>
-    generalize targetLongB cfg.limits.maxTarget start = t at hrm ⊢ <;>
+    unfold headVerdict <;> dsimp only <;>
+    generalize targetLongB maxTarget start = t at hrm ⊢ <;>
     generalize (!start.isEmpty && fls.any wsColonLine) = w at hrm ⊢ <;>
     generalize (!start.isEmpty && hasFoldB fls) = f at hrm ⊢ <;>
     cases r <;> cases t <;> cases w <;> cases f <;>
@@ -212,8 +253,8 @@ theorem request_head_whole (bytes : Slice U8) (lines : http1.lines.Scanner)
         have hla := hagree rl hp
         simp only [Option.isSome_some, Bool.and_self, ↓reduceIte, Option.map_some, hfr,
           hhost rl fs hd, bind_ok]
-        rw [framingF_request cfg.choices [] 0 fs]
-        generalize framingF cfg.choices ⟨true, [], 200, fs⟩ = fr at hfa ⊢
+        rw [framingF_request ch [] 0 fs]
+        generalize framingF ch ⟨true, [], 200, fs⟩ = fr at hfa ⊢
         have hk0 := hfa.kind
         cases hk : framed.kind with
         | Ok kind =>
@@ -226,7 +267,7 @@ theorem request_head_whole (bytes : Slice U8) (lines : http1.lines.Scanner)
           obtain ⟨read3, hr3, hv3, -, -⟩ := request_facts_keeps bytes rows1 «section» line
             (UScalar.cast .Usize lines.start.start)
             { read1 with kind := kind, codings := framed.codings } hconn hupg hexp
-          obtain ⟨o1, ho1, ho1m⟩ := exact_error_spec cfg.choices.maxContent cfg.understood
+          obtain ⟨o1, ho1, ho1m⟩ := exact_error_spec ch.maxContent understood
             framed fs (.ok k') hfa (hostOkB rl.version fs)
           simp only [Aeneas.Std.uncurry_apply_pair, hfe, hr3, ho1, bind_ok]
           cases o1 with
@@ -240,7 +281,7 @@ theorem request_head_whole (bytes : Slice U8) (lines : http1.lines.Scanner)
             try simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
             first
             | (simp [VerdictAgrees, requestErr]; done)
-            | obtain ⟨o2, ho2, ho2m⟩ := other_error_spec cfg read3 line framed config.limits rl fs
+            | obtain ⟨o2, ho2, ho2m⟩ := other_error_spec ch.maxContent maxMethod understood read3 line framed config.limits rl fs
                 (.ok k') hla (by rw [hv3, hv1]) hfa hmethod
               simp only [ho2, bind_ok]
               simp only [connectPortBad, httpHostBad, lengthOver] at ho2m
@@ -270,7 +311,7 @@ theorem request_head_whole (bytes : Slice U8) (lines : http1.lines.Scanner)
           obtain ⟨read3, hr3, hv3, -, -⟩ := request_facts_keeps bytes rows1 «section» line
             (UScalar.cast .Usize lines.start.start)
             { read1 with codings := framed.codings } hconn hupg hexp
-          obtain ⟨o1, ho1, ho1m⟩ := exact_error_spec cfg.choices.maxContent cfg.understood
+          obtain ⟨o1, ho1, ho1m⟩ := exact_error_spec ch.maxContent understood
             framed fs (.error (framingErr e)) hfa (hostOkB rl.version fs)
           simp only [Aeneas.Std.uncurry_apply_pair, hfe, hr3, ho1, bind_ok]
           cases o1 with
@@ -285,7 +326,7 @@ theorem request_head_whole (bytes : Slice U8) (lines : http1.lines.Scanner)
             try simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
             first
             | (simp [VerdictAgrees, requestErr]; done)
-            | obtain ⟨o2, ho2, ho2m⟩ := other_error_spec cfg read3 line framed config.limits rl fs
+            | obtain ⟨o2, ho2, ho2m⟩ := other_error_spec ch.maxContent maxMethod understood read3 line framed config.limits rl fs
                 (.error (framingErr e)) hla (by rw [hv3, hv1]) hfa hmethod
               simp only [ho2]
               cases o2 with

@@ -21,7 +21,6 @@ Generated file; do not edit. Generator: `Gen.lean` in this package, run as
 
 -- The tables are long list literals.
 set_option maxRecDepth 100000
-set_option maxHeartbeats 0
 
 namespace Charsets.Data
 
