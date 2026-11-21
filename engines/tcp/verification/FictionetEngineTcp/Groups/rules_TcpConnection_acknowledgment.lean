@@ -38,6 +38,7 @@ public import FictionetEngineTcp.Groups.rules_TcpConnection_flush
 public import FictionetEngineTcp.Groups.rules_TcpConnection_time_wait_over
 public import FictionetEngineTcp.Groups.rules_TcpConnection_send_keep_alive
 public import FictionetEngineTcp.Groups.rules_TcpConnection_zero_window_probe
+public import FictionetEngineTcp.Groups.rules_TcpConnection_dispatch
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
