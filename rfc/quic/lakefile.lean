@@ -4,6 +4,7 @@ open Lake DSL
 require aeneas from (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean"))
 require wirePrelude from "../../codec/verification/prelude"
 require serialArithmeticSpec from "../../core/verification/serial-spec"
+require addressesRoutesSpec from "../../core/verification/address-spec"
 
 package protoQuicSpec where
   packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
@@ -49,6 +50,8 @@ package protoQuicSpec where
 -- One connection that meets the rules above at once, and the MUST-act rules
 -- that doing nothing breaks.
 @[default_target] lean_lib QuicSatisfiable
+-- RFC 9000 14: no fragmentation at the IP layer, on the SEND request.
+@[default_target] lean_lib QuicNoFragment
 -- RFC 9000 14.2.1: ICMP messages and the maximum datagram size.
 @[default_target] lean_lib QuicPmtu
 -- RFC 9000 14 to 14.2.1: the datagram size rules can be met and bind.

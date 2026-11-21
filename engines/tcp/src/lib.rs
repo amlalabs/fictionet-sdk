@@ -61,7 +61,7 @@ mod tests;
 use fictionet_core::rtt::{Tcp as Estimator, TcpConfig};
 use fictionet_core::{Down, Holds, Queue, Room, SM, Source, Time, TimerTable, Up, Wake};
 
-use control::{Choice, Congestion, RECEIVE_BASE, Tcb, max64, retry_below};
+use control::{Choice, Congestion, RECEIVE_BASE, Saved, Tcb, max64, retry_below};
 use receive::Window;
 use rules::{FX, Fx};
 use send::{Scoreboard, SendBuffer, SentRing};
@@ -224,6 +224,9 @@ pub struct TcpConnection<
     deferred_len: usize,
     releasing: usize,
     retained_syn: Option<Segment<B>>,
+    /// The TIME-WAIT connection a reused SYN replaced, while the new one is
+    /// in SYN-RECEIVED (`TcpSpec.Engine.previousTimeWait`).
+    previous_time_wait: Option<Saved>,
     services: S,
     choice: Choice,
     batch_reserve: usize,
@@ -517,6 +520,7 @@ impl<
             deferred_len: 0,
             releasing: 0,
             retained_syn: None,
+            previous_time_wait: None,
             services,
             choice: Choice {
                 ack_delay: c.ack_delay,
@@ -782,7 +786,21 @@ impl<
             self.finish_batch_event();
         }
         let before = self.before();
+        let time_wait = if self.tcb.state == State::TimeWait {
+            Some(Saved {
+                tcb: self.tcb,
+                start: self.window.start(),
+                ready: self.window.ready(),
+            })
+        } else {
+            None
+        };
         let refresh = self.below_core(below);
+        if self.tcb.state == State::SynReceived {
+            if let Some(saved) = time_wait {
+                self.previous_time_wait = Some(saved);
+            }
+        }
         self.finalize(&before, refresh);
     }
 

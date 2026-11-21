@@ -30,11 +30,53 @@ structure rtt.Interval where
   lower : Std.U128
   upper : Std.U128
 
+/-- [fictionet_core::rtt::{impl core::clone::Clone for fictionet_core::rtt::Interval}::clone]:
+    Source: 'core/src/rtt.rs'
+    Visibility: public -/
+def rtt.Interval.Insts.CoreCloneClone.clone
+  (self : rtt.Interval) : Result rtt.Interval := do
+  ok self
+
+/-- Trait implementation: [fictionet_core::rtt::{impl core::clone::Clone for fictionet_core::rtt::Interval}]
+    Source: 'core/src/rtt.rs' -/
+@[reducible]
+def rtt.Interval.Insts.CoreCloneClone : core.clone.Clone rtt.Interval := {
+  clone := rtt.Interval.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_core::rtt::{impl core::marker::Copy for fictionet_core::rtt::Interval}]
+    Source: 'core/src/rtt.rs' -/
+@[reducible]
+def rtt.Interval.Insts.CoreMarkerCopy : core.marker.Copy rtt.Interval := {
+  cloneInst := rtt.Interval.Insts.CoreCloneClone
+}
+
 /-- [fictionet_core::rtt::Estimate]
     Source: 'core/src/rtt.rs' -/
 structure rtt.Estimate where
   smoothed : rtt.Interval
   variation : rtt.Interval
+
+/-- [fictionet_core::rtt::{impl core::clone::Clone for fictionet_core::rtt::Estimate}::clone]:
+    Source: 'core/src/rtt.rs'
+    Visibility: public -/
+def rtt.Estimate.Insts.CoreCloneClone.clone
+  (self : rtt.Estimate) : Result rtt.Estimate := do
+  ok self
+
+/-- Trait implementation: [fictionet_core::rtt::{impl core::clone::Clone for fictionet_core::rtt::Estimate}]
+    Source: 'core/src/rtt.rs' -/
+@[reducible]
+def rtt.Estimate.Insts.CoreCloneClone : core.clone.Clone rtt.Estimate := {
+  clone := rtt.Estimate.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_core::rtt::{impl core::marker::Copy for fictionet_core::rtt::Estimate}]
+    Source: 'core/src/rtt.rs' -/
+@[reducible]
+def rtt.Estimate.Insts.CoreMarkerCopy : core.marker.Copy rtt.Estimate := {
+  cloneInst := rtt.Estimate.Insts.CoreCloneClone
+}
 
 /-- [fictionet_core::rtt::first]:
     Source: 'core/src/rtt.rs' -/

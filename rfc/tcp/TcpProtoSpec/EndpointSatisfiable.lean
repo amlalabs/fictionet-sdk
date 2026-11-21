@@ -520,6 +520,10 @@ theorem wit_abortClose : AbortCloseOk exNet agreed wit := by
   intro i t h
   wit_at i h
 
+theorem wit_refused : RefusedOk wit := by
+  unfold RefusedOk
+  wit_prefix_rule
+
 /-! ## The connection meets every MUST rule, and is finished -/
 
 /-- **Satisfiable.** The endpoint log meets every MUST rule of the endpoint:
@@ -531,7 +535,8 @@ theorem wit_valid :
    wit_timeoutResend, wit_rttSamples, wit_rttPerRtt, wit_r1, wit_r2, wit_timeoutClose, wit_keepAlive,
    wit_congestion, wit_caPerRtt, wit_cwndBound, wit_eceTimer, wit_closeReport, wit_urgentReport,
    wit_open, wit_push, wit_icmp, wit_ipFields, wit_lossRecovery, wit_localAddress, wit_returnRoute,
-   wit_sendData, wit_sendAfterClose, wit_finAfterClose, wit_abortCall, wit_receiveData, wit_abortClose⟩
+   wit_sendData, wit_sendAfterClose, wit_finAfterClose, wit_abortCall, wit_receiveData, wit_abortClose,
+   wit_refused⟩
 
 /-- **Satisfiable, finished.** The connection is complete with nothing left
 to do: its protocol log is finished, and the application's CLOSE was

@@ -8,8 +8,7 @@ ICMP message (an IPv6 Packet Too Big, or the IPv4 equivalent) claims a
 smaller PMTU, and what validating such a message must include. The sending
 rule that uses the maximum datagram size (cease sending when the path
 cannot carry 1200 bytes, RFC 9000 14.2) is in `DatagramSendOk`; the IP-layer
-rule against fragmentation (RFC 9000 14) is in udp/QuicUdp.lean, against the
-IP rules of rfc/ip.
+rule against fragmentation (RFC 9000 14) is `IpSendOk` in QuicNoFragment.lean.
 -/
 
 namespace QuicSpec
