@@ -139,10 +139,9 @@ def host.written_reset
   match o with
   | none => ok (none, packets1)
   | some packet =>
-    let s ← lift (Array.to_slice (Std.Array.empty Std.U8))
     let o1 ←
-      wire.sent memoryMemoryInst.fictionet_corepoolPacketInst packet (room,
-        0#usize) ends fields s route
+      wire.sent memoryMemoryInst.fictionet_corepoolPacketInst packet room ends
+        fields route
     ok (o1, packets1)
 
 end fictionet_engine_tcp

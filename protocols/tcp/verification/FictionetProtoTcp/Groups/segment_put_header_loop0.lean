@@ -138,37 +138,30 @@ def segment.encode
   let s ← lift (Array.to_slice (Std.Array.empty Std.U8))
   segment.encode_with network outgoing s payload
 
-/-- [fictionet_proto_tcp::segment::write]:
+/-- [fictionet_proto_tcp::segment::begin]:
     Source: 'protocols/tcp/src/segment.rs'
     Visibility: public -/
-def segment.write
+def segment.begin
   (network : segment.Network) (outgoing : segment.Outgoing)
-  (extra : Slice Std.U8) (length : Std.Usize) (octets : Slice Std.U8) :
-  Result (Bool × (Slice Std.U8))
+  (extra : Slice Std.U8) (header : Slice Std.U8) (payload : Std.Usize) :
+  Result ((Option fictionet_codec.checksum.Internet) × (Slice Std.U8))
   := do
-  let i := Slice.len octets
-  if i < length
-  then ok (false, octets)
-  else
-    let i1 := Slice.len octets
-    let payload ← i1 - length
-    let i2 := Slice.len extra
-    let o ← segment.header_len network outgoing i2 payload
-    match o with
-    | none => ok (false, octets)
-    | some n =>
-      if n != length
-      then ok (false, octets)
-      else
-        let octets1 ← segment.put_header octets outgoing extra length
-        let sum ← fictionet_codec.checksum.Internet.new
-        let i3 := Slice.len octets1
-        let sum1 ← segment.pseudo_header sum network i3
-        let (_, sum2) ←
-          fictionet_codec.checksum.Internet.Insts.Fictionet_codecParseBytewise.run
-            sum1 octets1
-        let i4 ← fictionet_codec.checksum.Internet.value sum2
-        let octets2 ← segment.put16 octets1 16#usize i4
-        ok (true, octets2)
+  let length := Slice.len header
+  let i := Slice.len extra
+  let o ← segment.header_len network outgoing i payload
+  match o with
+  | none => ok (none, header)
+  | some n =>
+    if n != length
+    then ok (none, header)
+    else
+      let header1 ← segment.put_header header outgoing extra length
+      let sum ← fictionet_codec.checksum.Internet.new
+      let i1 ← length + payload
+      let sum1 ← segment.pseudo_header sum network i1
+      let (_, sum2) ←
+        fictionet_codec.checksum.Internet.Insts.Fictionet_codecParseBytewise.run
+          sum1 header1
+      ok (some sum2, header1)
 
 end fictionet_proto_tcp
