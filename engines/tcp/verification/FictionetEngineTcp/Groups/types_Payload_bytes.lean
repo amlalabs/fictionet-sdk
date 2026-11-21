@@ -2,7 +2,11 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.piece_Piece_Insts_CoreConvertAsRefSliceU8_as_ref
+public import FictionetProtoTcp.Groups.segment_put_options_loop
 public import FictionetEngineTcp.Groups.types_Payload
+public import FictionetEngineTcp.Groups.codec_Pair
+public import FictionetEngineTcp.Groups.types_SackBlock
+public import FictionetEngineTcp.Groups.codec_summary_of_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -33,5 +37,34 @@ def types.Payload.bytes
   | some range =>
     fictionet_core.piece.Piece.Insts.CoreConvertAsRefSliceU8.as_ref
       coreconvertAsRefBSliceU8Inst range
+
+/-- [fictionet_engine_tcp::codec::sent]:
+    Source: 'engines/tcp/src/codec.rs' -/
+def codec.sent
+  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (pair : codec.Pair) (outgoing : types.Outgoing B) :
+  Result (Option (codec.ToIp B))
+  := do
+  let s ← codec.summary_of outgoing.segment.options
+  let s1 ←
+    types.Payload.bytes coreconvertAsRefBSliceU8Inst outgoing.segment.payload
+  let o ←
+    fictionet_proto_tcp.segment.encode pair.network
+      {
+        source_port := pair.local_port,
+        destination_port := pair.remote_port,
+        sequence := outgoing.segment.seq,
+        acknowledgment := outgoing.segment.ack,
+        flags := outgoing.segment.flags,
+        window := outgoing.segment.window,
+        urgent := outgoing.segment.urgent,
+        options := s
+      } s1
+  match o with
+  | none => ok none
+  | some header =>
+    ok (some (codec.ToIp.Segment header outgoing.segment.payload
+      outgoing.diffserv outgoing.ttl outgoing.source_route outgoing.ecn
+      outgoing.path_mtu_limit))
 
 end fictionet_engine_tcp

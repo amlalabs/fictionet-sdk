@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetCore.Groups.Holds
 public import FictionetCore.Groups.stack_Down
+public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.types_Services
-public import FictionetEngineTcp.Groups.types_Outgoing
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.TcpConnection_Insts_Fictionet_coreHoldsDownIpOutput_holds
 @[expose] public section

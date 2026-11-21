@@ -18,7 +18,6 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-
 /-- [fictionet_engine_tcp::control::RECEIVE_BASE]
     Source: 'engines/tcp/src/control.rs'
     Visibility: public -/

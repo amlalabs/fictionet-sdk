@@ -46,6 +46,7 @@
 //! when it is made. Every queue has a fixed size chosen by the caller;
 //! nothing is allocated.
 
+pub mod codec;
 pub mod control;
 pub mod host;
 pub mod receive;

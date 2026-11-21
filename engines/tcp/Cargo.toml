@@ -12,6 +12,7 @@ unsafe_code = "forbid"
 
 [dependencies]
 fictionet-core = { path = "../../core" }
+fictionet-interface-datagrams = { path = "../../interfaces/datagrams" }
 fictionet-proto-tcp = { path = "../../protocols/tcp" }
 
 [dev-dependencies]

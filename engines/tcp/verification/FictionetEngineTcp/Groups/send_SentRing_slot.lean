@@ -4,12 +4,11 @@ public import Aeneas
 public import FictionetCore.Groups.queue_Queue_push
 public import FictionetProtoTcp.Groups.tcp_flags_RST
 public import FictionetProtoTcp.Groups.tcp_flags_SYN
+public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.control_CYCLE
 public import FictionetEngineTcp.Groups.control_wire
 public import FictionetEngineTcp.Groups.control_at_or_after
 public import FictionetEngineTcp.Groups.types_Services
-public import FictionetEngineTcp.Groups.types_SackBlock
-public import FictionetEngineTcp.Groups.types_Outgoing
 public import FictionetEngineTcp.Groups.send_Sent
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.send_Sent_EMPTY

@@ -28,4 +28,67 @@ structure segment.Timestamps where
   value : Std.U32
   echo : Std.U32
 
+/-- [fictionet_proto_tcp::segment::{impl core::clone::Clone for fictionet_proto_tcp::segment::Timestamps}::clone]:
+    Source: 'protocols/tcp/src/segment.rs'
+    Visibility: public -/
+def segment.Timestamps.Insts.CoreCloneClone.clone
+  (self : segment.Timestamps) : Result segment.Timestamps := do
+  ok self
+
+/-- Trait implementation: [fictionet_proto_tcp::segment::{impl core::clone::Clone for fictionet_proto_tcp::segment::Timestamps}]
+    Source: 'protocols/tcp/src/segment.rs' -/
+@[reducible]
+def segment.Timestamps.Insts.CoreCloneClone : core.clone.Clone
+  segment.Timestamps := {
+  clone := segment.Timestamps.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_proto_tcp::segment::{impl core::marker::Copy for fictionet_proto_tcp::segment::Timestamps}]
+    Source: 'protocols/tcp/src/segment.rs' -/
+@[reducible]
+def segment.Timestamps.Insts.CoreMarkerCopy : core.marker.Copy
+  segment.Timestamps := {
+  cloneInst := segment.Timestamps.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [fictionet_proto_tcp::segment::{impl core::marker::StructuralPartialEq for fictionet_proto_tcp::segment::Timestamps}]
+    Source: 'protocols/tcp/src/segment.rs' -/
+@[reducible]
+def segment.Timestamps.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq segment.Timestamps := {
+}
+
+/-- [fictionet_proto_tcp::segment::{impl core::cmp::PartialEq<fictionet_proto_tcp::segment::Timestamps> for fictionet_proto_tcp::segment::Timestamps}::eq]:
+    Source: 'protocols/tcp/src/segment.rs'
+    Visibility: public -/
+def segment.Timestamps.Insts.CoreCmpPartialEqTimestamps.eq
+  (self : segment.Timestamps) (other : segment.Timestamps) : Result Bool := do
+  if self.value = other.value
+  then ok (self.echo = other.echo)
+  else ok false
+
+/-- Trait implementation: [fictionet_proto_tcp::segment::{impl core::cmp::PartialEq<fictionet_proto_tcp::segment::Timestamps> for fictionet_proto_tcp::segment::Timestamps}]
+    Source: 'protocols/tcp/src/segment.rs' -/
+@[reducible]
+def segment.Timestamps.Insts.CoreCmpPartialEqTimestamps : core.cmp.PartialEq
+  segment.Timestamps segment.Timestamps := {
+  eq := segment.Timestamps.Insts.CoreCmpPartialEqTimestamps.eq
+}
+
+/-- [fictionet_proto_tcp::segment::{impl core::cmp::Eq for fictionet_proto_tcp::segment::Timestamps}::assert_fields_are_eq]:
+    Source: 'protocols/tcp/src/segment.rs'
+    Visibility: public -/
+def segment.Timestamps.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : segment.Timestamps) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [fictionet_proto_tcp::segment::{impl core::cmp::Eq for fictionet_proto_tcp::segment::Timestamps}]
+    Source: 'protocols/tcp/src/segment.rs' -/
+@[reducible]
+def segment.Timestamps.Insts.CoreCmpEq : core.cmp.Eq segment.Timestamps := {
+  partialEqInst := segment.Timestamps.Insts.CoreCmpPartialEqTimestamps
+  assert_fields_are_eq :=
+    segment.Timestamps.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
 end fictionet_proto_tcp

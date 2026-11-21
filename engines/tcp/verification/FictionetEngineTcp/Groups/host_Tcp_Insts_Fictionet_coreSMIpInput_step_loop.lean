@@ -7,7 +7,7 @@ public import FictionetCore.Groups.Time
 public import FictionetCore.Groups.endpoints_Ip
 public import FictionetEngineTcp.Groups.host_Memory
 public import FictionetEngineTcp.Groups.host_World
-public import FictionetEngineTcp.Groups.types_IcmpError
+public import FictionetEngineTcp.Groups.host_Incoming
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.host_Tcp_advance
 public import FictionetEngineTcp.Groups.host_Tcp_service_loop
