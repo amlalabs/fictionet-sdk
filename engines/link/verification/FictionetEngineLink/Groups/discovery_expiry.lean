@@ -2,12 +2,9 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.pool_Id
-public import FictionetCore.Groups.pool_Packet
-public import FictionetCore.Groups.pool_State
 public import FictionetInterfacePackets.Groups.AddressReport
 public import FictionetEngineLink.Groups.addresses_TWO_HOURS_MS
 public import FictionetEngineLink.Groups.rows_Status
-public import FictionetEngineLink.Groups.rows_Armed
 public import FictionetEngineLink.Groups.table_Timer
 public import FictionetEngineLink.Groups.machine_Ipv6
 public import FictionetEngineLink.Groups.table_Table_get_mut
@@ -45,24 +42,20 @@ def discovery.expiry
     let i2 ← lift (core.num.U64.saturating_add now i1)
     ok (some i2)
 
-/-- [fictionet_engine_link::addresses::{fictionet_engine_link::machine::Link<P, K, R, X, T>}::refresh]:
+/-- [fictionet_engine_link::addresses::{fictionet_engine_link::machine::Link<M, Clause0_Packet, Clause0_Packets, Clause0_Rows, Clause0_Buckets, Clause0_Timers, Clause0_Down, Clause0_Up>}::refresh]:
     Source: 'engines/link/src/addresses.rs' -/
 def addresses.Link.refresh
-  {P : Type _} {K : Type _} {R : Type _} {X : Type _} {T : Type _}
-  (fictionet_corepoolPacketInst : fictionet_core.pool.Packet P)
-  (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets K P)
-  (coreconvertAsRefRSliceSlotRowInst : core.convert.AsRef R (Slice
-  (fictionet_core.pool.Slot (rows.Row P)))) (coreconvertAsMutRSliceSlotRowInst
-  : core.convert.AsMut R (Slice (fictionet_core.pool.Slot (rows.Row P))))
-  (coreconvertAsRefXSliceOptionIdInst : core.convert.AsRef X (Slice (Option
-  fictionet_core.pool.Id))) (coreconvertAsMutXSliceOptionIdInst :
-  core.convert.AsMut X (Slice (Option fictionet_core.pool.Id)))
-  (coreconvertAsRefTSliceOptionTimerInst : core.convert.AsRef T (Slice (Option
-  table.Timer))) (coreconvertAsMutTSliceOptionTimerInst : core.convert.AsMut T
-  (Slice (Option table.Timer))) (self : machine.Link P K R X T)
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Rows : Type _} {Clause0_Buckets : Type _} {Clause0_Timers : Type _}
+  {Clause0_Down : Type _} {Clause0_Up : Type _} (memoryMemoryInst :
+  memory.Memory M Clause0_Packet Clause0_Packets Clause0_Rows Clause0_Buckets
+  Clause0_Timers Clause0_Down Clause0_Up)
+  (self : machine.Link M Clause0_Packet Clause0_Packets Clause0_Rows
+  Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up)
   (id : fictionet_core.pool.Id) (a : rows.Local)
   («prefix» : wire.PrefixOption) :
-  Result (machine.Link P K R X T)
+  Result (machine.Link M Clause0_Packet Clause0_Packets Clause0_Rows
+    Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up)
   := do
   let o ← addresses.updated_valid self.now a.valid_until «prefix».valid
   let o1 ← discovery.expiry self.now «prefix».preferred
@@ -81,11 +74,7 @@ def addresses.Link.refresh
       then ok rows.Status.Preferred
       else ok rows.Status.Deprecated
   let self1 ←
-    addresses.Link.set_address fictionet_corepoolPacketInst
-      fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-      coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-      coreconvertAsMutXSliceOptionIdInst coreconvertAsRefTSliceOptionTimerInst
-      coreconvertAsMutTSliceOptionTimerInst self id
+    addresses.Link.set_address memoryMemoryInst self id
       { a with status := s1, valid_until := o, preferred_until := o1 }
   let (before, b1) ←
     match a.status with
@@ -103,12 +92,7 @@ def addresses.Link.refresh
         | rows.Status.Deprecated => ok true
       if b2
       then
-        addresses.Link.report fictionet_corepoolPacketInst
-          fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-          coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-          coreconvertAsMutXSliceOptionIdInst
-          coreconvertAsRefTSliceOptionTimerInst
-          coreconvertAsMutTSliceOptionTimerInst self1
+        addresses.Link.report memoryMemoryInst self1
           (fictionet_interface_packets.AddressReport.Deprecated a.address)
       else
         let b3 ←
@@ -125,13 +109,7 @@ def addresses.Link.refresh
             | rows.Status.Deprecated => ok false
           if b4
           then
-            addresses.Link.report fictionet_corepoolPacketInst
-              fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-              coreconvertAsMutRSliceSlotRowInst
-              coreconvertAsRefXSliceOptionIdInst
-              coreconvertAsMutXSliceOptionIdInst
-              coreconvertAsRefTSliceOptionTimerInst
-              coreconvertAsMutTSliceOptionTimerInst self1
+            addresses.Link.report memoryMemoryInst self1
               (fictionet_interface_packets.AddressReport.Preferred a.address)
           else ok self1
         else ok self1
@@ -151,20 +129,10 @@ def addresses.Link.refresh
           | rows.Status.Deprecated => ok false
         if b3
         then
-          addresses.Link.report fictionet_corepoolPacketInst
-            fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-            coreconvertAsMutRSliceSlotRowInst
-            coreconvertAsRefXSliceOptionIdInst
-            coreconvertAsMutXSliceOptionIdInst
-            coreconvertAsRefTSliceOptionTimerInst
-            coreconvertAsMutTSliceOptionTimerInst self1
+          addresses.Link.report memoryMemoryInst self1
             (fictionet_interface_packets.AddressReport.Preferred a.address)
         else ok self1
       else ok self1
-  addresses.Link.arm_address fictionet_corepoolPacketInst
-    fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-    coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-    coreconvertAsMutXSliceOptionIdInst coreconvertAsRefTSliceOptionTimerInst
-    coreconvertAsMutTSliceOptionTimerInst self2 id
+  addresses.Link.arm_address memoryMemoryInst self2 id
 
 end fictionet_engine_link

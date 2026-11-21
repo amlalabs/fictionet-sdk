@@ -370,9 +370,13 @@ theorem abort_stable (t : Tcb) : IssStable t (abort t).1 := by
   unfold abort
   split <;> first | exact IssStable.refl t | exact flush_stable t
 
+theorem consume_stable (t : Tcb) (count : Nat) : IssStable t (consume t count).1 := by
+  unfold consume
+  dsimp only
+  repeat' (first | iss_same | split)
+
 theorem deliver_stable (t : Tcb) : IssStable t (deliver t).1 := by
   unfold deliver
-  dsimp only
   repeat' (first | iss_same | split)
 
 theorem zeroWindowProbe_stable (t : Tcb) : IssStable t (zeroWindowProbe t).1 := by
@@ -524,6 +528,7 @@ theorem stepCore_issBelow (t : Tcb) (c : Choice) (ev : Event) (h : t.IssBelow)
   | finishBatch => exact keep (holdAcks_stable _ _)
   | recover => exact closed rfl rfl rfl
   | reset => exact keep (abort_stable t)
+  | consumed count => exact keep (consume_stable t count)
   | deliver => exact keep (deliver_stable t)
   | dispatch count => exact keep (dispatch_stable (IssStable.refl t) c count)
   | poll => exact keep (poll_stable t c)

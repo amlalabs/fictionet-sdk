@@ -36,6 +36,7 @@ structure control.Congestion where
   limited_sent : Std.U64
   limited_allowance : Std.U64
   bytes_acked : Std.U64
+  round_end : Std.U64
 
 /-- [fictionet_engine_tcp::control::{impl core::clone::Clone for fictionet_engine_tcp::control::Congestion}::clone]:
     Source: 'engines/tcp/src/control.rs'
@@ -77,7 +78,8 @@ def control.Congestion.new : Result control.Congestion := do
       timeout_recovery := false,
       limited_sent := 0#u64,
       limited_allowance := 0#u64,
-      bytes_acked := 0#u64
+      bytes_acked := 0#u64,
+      round_end := 0#u64
     }
 
 /-- [fictionet_engine_tcp::control::{impl core::default::Default for fictionet_engine_tcp::control::Congestion}::default]:

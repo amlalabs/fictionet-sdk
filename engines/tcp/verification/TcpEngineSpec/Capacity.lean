@@ -63,20 +63,97 @@ theorem enqueue_capacity (before : Engine) (result : Tcb × List Effect) :
     cases effect <;> exact kept
   · exact ⟨rfl, rfl, rfl⟩
 
-/-- Queueing a result appends each effect to exactly one queue. -/
+/-- 1 when queueing `effect` onto `out` puts a bare ACK in place of the
+newest IP request (`replacesQueuedAck`), else 0. -/
+def replaces (before : Engine) (t : Tcb) (out : Engine) : Effect → Nat
+  | .segment p => if replacesQueuedAck t out.ipQueue (outgoingOf before t p).segment then 1 else 0
+  | _ => 0
+
+/-- How many of `effects`, queued in order onto `out`, replace a queued bare
+ACK. -/
+def replacements (before : Engine) (t : Tcb) : Engine → List Effect → Nat
+  | _, [] => 0
+  | out, effect :: rest =>
+    replaces before t out effect + replacements before t (enqueueEffect before t out effect) rest
+
+/-- How many effects of `result` replace a queued bare ACK as `enqueue`
+queues them: `replacements` from the engine `enqueue` folds from, with
+`enqueue`'s TCB (its lets, word for word). -/
+def enqueueReplaced (before : Engine) (result : Tcb × List Effect) : Nat :=
+  let saved := if before.tcb.state = .timeWait ∧ result.1.state = .synReceived then
+    some before.tcb else before.previousTimeWait
+  let result := if before.tcb.state = .synReceived ∧ result.1.state = .listen then
+    match saved with
+    | some old =>
+      (enterTimeWait { old with now := result.1.now, deferredSegments := [] }, result.2)
+    | none => result
+    else result
+  let saved := if result.1.state = .synReceived then saved else none
+  replacements before result.1 { before with tcb := result.1, previousTimeWait := saved } result.2
+
+/-- A replacement needs a request to replace. -/
+theorem replacesQueuedAck_nonempty {t : Tcb} {queue : List IpOutput} {p : Segment}
+    (h : replacesQueuedAck t queue p = true) : queue ≠ [] := by
+  intro empty
+  subst empty
+  simp [replacesQueuedAck] at h
+
+/-- One effect: it adds one request to the IP queue, less one when it
+replaces the newest, or one result to the application queue. -/
+theorem enqueueEffect_lengths (before : Engine) (t : Tcb) (out : Engine) (effect : Effect) :
+    (enqueueEffect before t out effect).ipQueue.length + replaces before t out effect =
+        out.ipQueue.length + (if effect.toIp then 1 else 0) ∧
+      (enqueueEffect before t out effect).userQueue.length =
+        out.userQueue.length + (if effect.toIp then 0 else 1) := by
+  cases effect with
+  | segment p =>
+    by_cases h : replacesQueuedAck t out.ipQueue (outgoingOf before t p).segment = true
+    · have pos : 0 < out.ipQueue.length :=
+        List.length_pos_iff.mpr (replacesQueuedAck_nonempty h)
+      refine ⟨?_, rfl⟩
+      simp only [enqueueEffect, replaces, Effect.toIp, h, ite_true, List.length_append,
+        List.length_dropLast, List.length_singleton]
+      omega
+    · refine ⟨?_, rfl⟩
+      simp only [enqueueEffect, replaces, Effect.toIp, h, Bool.false_eq_true, ite_false,
+        ite_true, List.length_append, List.length_singleton, Nat.add_zero]
+  | _ => simp [enqueueEffect, replaces, Effect.toIp]
+
+/-- Queueing effects in order: each goes to exactly one queue, and the IP
+queue grows by its requests less the replaced bare ACKs. -/
+theorem foldl_enqueue_lengths (before : Engine) (t : Tcb) (effects : List Effect) (out : Engine) :
+    (effects.foldl (enqueueEffect before t) out).ipQueue.length +
+          replacements before t out effects = out.ipQueue.length + ipCount effects ∧
+      (effects.foldl (enqueueEffect before t) out).userQueue.length =
+        out.userQueue.length + userCount effects := by
+  induction effects generalizing out with
+  | nil => simp [replacements, ipCount, userCount]
+  | cons effect rest ih =>
+    have one := enqueueEffect_lengths before t out effect
+    have more := ih (enqueueEffect before t out effect)
+    simp only [List.foldl_cons, replacements, ipCount, userCount, List.map_cons,
+      List.sum_cons] at more ⊢
+    constructor <;> omega
+
+/-- Queueing a result appends each effect to exactly one queue; the IP
+queue grows by the result's requests less the bare ACKs that replace the
+newest request (`enqueueReplaced`). -/
 theorem enqueue_lengths (before : Engine) (result : Tcb × List Effect) :
-    (enqueue before result).ipQueue.length = before.ipQueue.length + ipCount result.2 ∧
+    (enqueue before result).ipQueue.length + enqueueReplaced before result =
+        before.ipQueue.length + ipCount result.2 ∧
       (enqueue before result).userQueue.length = before.userQueue.length + userCount result.2 := by
-  unfold enqueue
+  unfold enqueue enqueueReplaced
   dsimp only
-  repeat' split
-  all_goals
-    exact ⟨foldl_count (fun out : Engine => out.ipQueue.length)
-        (fun e : Effect => if e.toIp then 1 else 0) _
-        (fun (b : Engine) (a : Effect) => by cases a <;> simp [Effect.toIp]) _ _,
-      foldl_count (fun out : Engine => out.userQueue.length)
-        (fun e : Effect => if e.toIp then 0 else 1) _
-        (fun (b : Engine) (a : Effect) => by cases a <;> simp [Effect.toIp]) _ _⟩
+  generalize (if before.tcb.state = .timeWait ∧ result.1.state = .synReceived then
+    some before.tcb else before.previousTimeWait) = saved
+  cases saved <;> dsimp only <;> repeat' split
+  all_goals exact foldl_enqueue_lengths before _ result.2 _
+
+/-- The IP queue grows by at most the result's requests. -/
+theorem enqueue_ip_le (before : Engine) (result : Tcb × List Effect) :
+    (enqueue before result).ipQueue.length ≤ before.ipQueue.length + ipCount result.2 := by
+  have := (enqueue_lengths before result).1
+  omega
 
 /-! ## Memory: the output queues and the deferred segments -/
 
@@ -229,7 +306,7 @@ theorem drained_event_iff (src : IssSource) (s : Engine) (e : Event) (c : Choice
       ipCount (step s.tcb c s.tcb.now e).2 +
           (enqueue s (step s.tcb c s.tcb.now e)).tcb.deferredSegments.length +
           (if (enqueue s (step s.tcb c s.tcb.now e)).tcb.batchPending then s.batchReserve else 0) ≤
-          s.ipCapacity ∧
+          s.ipCapacity + enqueueReplaced s (step s.tcb c s.tcb.now e) ∧
         userCount (step s.tcb c s.tcb.now e).2 ≤ s.userCapacity := by
   have lengths := enqueue_lengths s (step s.tcb c s.tcb.now e)
   have kept := enqueue_capacity s (step s.tcb c s.tcb.now e)
@@ -238,11 +315,17 @@ theorem drained_event_iff (src : IssSource) (s : Engine) (e : Event) (c : Choice
       ipCount (step s.tcb c s.tcb.now e).2 +
           (enqueue s (step s.tcb c s.tcb.now e)).tcb.deferredSegments.length +
           (if (enqueue s (step s.tcb c s.tcb.now e)).tcb.batchPending then s.batchReserve else 0) ≤
-          s.ipCapacity ∧
+          s.ipCapacity + enqueueReplaced s (step s.tcb c s.tcb.now e) ∧
         userCount (step s.tcb c s.tcb.now e).2 ≤ s.userCapacity := by
     unfold Engine.Fits
-    rw [lengths.1, lengths.2, kept.1, kept.2.1, kept.2.2]
-    simp only [List.length_nil, Nat.zero_add]
+    rw [lengths.2, kept.1, kept.2.1, kept.2.2]
+    simp only [List.length_nil, Nat.zero_add] at lengths ⊢
+    have ip := lengths.1
+    constructor
+    · rintro ⟨a, b⟩
+      exact ⟨by omega, b⟩
+    · rintro ⟨a, b⟩
+      exact ⟨by omega, b⟩
   constructor
   · intro taken
     have fits : ∀ next, EngineStep src s (.event e) .none next → next.Fits := by

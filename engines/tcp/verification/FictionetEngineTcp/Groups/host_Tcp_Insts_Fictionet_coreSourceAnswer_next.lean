@@ -7,8 +7,8 @@ public import FictionetCore.Groups.Source_front_default
 public import FictionetCore.Groups.Source_octets_default
 public import FictionetCore.Groups.Source_ready_default
 public import FictionetCore.Groups.Source_skip_default
-public import FictionetEngineTcp.Groups.types_Error
-public import FictionetEngineTcp.Groups.host_CallError
+public import FictionetEngineTcp.Groups.host_upper_Status
+public import FictionetEngineTcp.Groups.host_upper_Answer
 public import FictionetEngineTcp.Groups.host_rows_Line
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -30,7 +30,7 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::host::{impl fictionet_core::Source<fictionet_engine_tcp::host::Answer<H, F>> for fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, F, Clause1_Settings>}::next]:
+/-- [fictionet_engine_tcp::host::{impl fictionet_core::Source<fictionet_engine_tcp::host::upper::Answer> for fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, F, Clause1_Settings>}::next]:
     Source: 'engines/tcp/src/host/mod.rs'
     Visibility: public -/
 def host.Tcp.Insts.Fictionet_coreSourceAnswer.next
@@ -41,13 +41,13 @@ def host.Tcp.Insts.Fictionet_coreSourceAnswer.next
   (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
   (corecloneCloneInst : core.clone.Clone B)
   (self : host.Tcp P R X H C B F Clause1_Settings) :
-  Result ((Option (host.Answer H F)) × (host.Tcp P R X H C B F
+  Result ((Option host.upper.Answer) × (host.Tcp P R X H C B F
     Clause1_Settings))
   := do
-  let (o, o1) := core.option.Option.take self.answer
-  ok (o, { self with answer := o1 })
+  let (o, o1) := core.option.Option.take self.reply
+  ok (o, { self with reply := o1 })
 
-/-- Trait implementation: [fictionet_engine_tcp::host::{impl fictionet_core::Source<fictionet_engine_tcp::host::Answer<H, F>> for fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, F, Clause1_Settings>}]
+/-- Trait implementation: [fictionet_engine_tcp::host::{impl fictionet_core::Source<fictionet_engine_tcp::host::upper::Answer> for fictionet_engine_tcp::host::Tcp<P, R, X, H, C, B, F, Clause1_Settings>}]
     Source: 'engines/tcp/src/host/mod.rs' -/
 @[reducible]
 def host.Tcp.Insts.Fictionet_coreSourceAnswer (P : Type _) (R : Type _) (X :
@@ -57,15 +57,15 @@ def host.Tcp.Insts.Fictionet_coreSourceAnswer (P : Type _) (R : Type _) (X :
   core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
   core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
   B) : fictionet_core.Source (host.Tcp P R X H C B F Clause1_Settings)
-  (host.Answer H F) := {
+  host.upper.Answer := {
   next := host.Tcp.Insts.Fictionet_coreSourceAnswer.next coremarkerCopyInst
     ConnectionInst coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
     corecloneCloneInst
-  ready := fictionet_core.Source.ready.default (host.Answer H F)
-  skip := fictionet_core.Source.skip.default (host.Answer H F)
-  front := fictionet_core.Source.front.default (host.Answer H F)
-  discard := fictionet_core.Source.discard.default (host.Answer H F)
-  octets := fictionet_core.Source.octets.default (host.Answer H F)
+  ready := fictionet_core.Source.ready.default host.upper.Answer
+  skip := fictionet_core.Source.skip.default host.upper.Answer
+  front := fictionet_core.Source.front.default host.upper.Answer
+  discard := fictionet_core.Source.discard.default host.upper.Answer
+  octets := fictionet_core.Source.octets.default host.upper.Answer
 }
 
 end fictionet_engine_tcp

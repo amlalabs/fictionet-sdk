@@ -2,13 +2,14 @@
 module
 public import Aeneas
 public import FictionetEngineTcp.Groups.types_State
-public import FictionetEngineTcp.Groups.types_Error
+public import FictionetEngineTcp.Groups.types_Report
 public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.receive_Window
-public import FictionetEngineTcp.Groups.rules_FX
+public import FictionetEngineTcp.Groups.rules_TcpConnection_tell
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
 public import FictionetEngineTcp.Groups.send_Scoreboard_clear_loop
 public import FictionetEngineTcp.Groups.send_SendBuffer_detach
+public import FictionetEngineTcp.Groups.rules_TcpConnection_own_sent_loop0
 public import FictionetEngineTcp.Groups.receive_Window_clear_held_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -73,24 +74,32 @@ def rules.TcpConnection.release_closed
       coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
   if b && b1
   then
+    let self1 ←
+      rules.TcpConnection.own_pinned coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
     let (incoming, w) ←
       receive.Window.detach coreconvertAsRefRSliceU8Inst
         coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
-        coreconvertAsMutVSliceU64Inst self.window
+        coreconvertAsMutVSliceU64Inst self1.window
     let (outgoing, sb) ←
       send.SendBuffer.detach coreconvertAsRefRSliceU8Inst
-        coreconvertAsMutRSliceU8Inst self.send_buffer
+        coreconvertAsMutRSliceU8Inst self1.send_buffer
     let s ←
       send.Scoreboard.resize coreconvertAsRefVSliceU64Inst
-        coreconvertAsMutVSliceU64Inst self.peer 0#usize
+        coreconvertAsMutVSliceU64Inst self1.peer 0#usize
     match incoming with
     | none =>
       ok
         {
-          self
+          self1
             with
             tcb :=
-              { self.tcb with send_capacity := 0#u64, receive_capacity := 0#u64
+              {
+                self1.tcb
+                  with
+                  send_capacity := 0#u64, receive_capacity := 0#u64
               },
             send_buffer := sb,
             window := w,
@@ -101,11 +110,11 @@ def rules.TcpConnection.release_closed
       | none =>
         ok
           {
-            self
+            self1
               with
               tcb :=
                 {
-                  self.tcb
+                  self1.tcb
                     with
                     send_capacity := 0#u64, receive_capacity := 0#u64
                 },
@@ -119,18 +128,18 @@ def rules.TcpConnection.release_closed
           coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
           coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
           {
-            self
+            self1
               with
               tcb :=
                 {
-                  self.tcb
+                  self1.tcb
                     with
                     send_capacity := 0#u64, receive_capacity := 0#u64
                 },
               send_buffer := sb,
               window := w,
               peer := s
-          } (types.Notice.Released receive send)
+          } (types.ToUser.Released receive send)
   else ok self
 
 end fictionet_engine_tcp

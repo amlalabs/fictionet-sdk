@@ -10,7 +10,10 @@ extern crate alloc;
 use alloc::boxed::Box;
 use alloc::vec;
 
-use fictionet_core::pool::{FreeList, Slot};
+use fictionet_core::pool::{FreeList, Id, Packets, Slot};
+use fictionet_engine_link::{Memory, Pools, Row, Timer};
+use fictionet_interface_frames::Frame;
+use fictionet_interface_packets::ToIp;
 
 /// `count` free slots for a [`FreeList`].
 #[must_use]
@@ -38,6 +41,40 @@ pub fn packet_slots<'b>(count: usize) -> Box<[fictionet_packets::Slot<'b>]> {
         .map(|_| fictionet_packets::Slot::empty())
         .collect()
 }
+
+/// A link's memory from the heap, sized when it is made: the link
+/// (`fictionet_engine_link::Link<Link<K>>`) takes its packets from `K`.
+pub struct Link<K> {
+    marker: core::marker::PhantomData<K>,
+}
+
+impl<K: Packets> Memory for Link<K> {
+    type Packet = K::Packet;
+    type Packets = K;
+    type Rows = Box<[Slot<Row<K::Packet>>]>;
+    type Buckets = Box<[Option<Id>]>;
+    type Timers = Box<[Option<Timer>]>;
+    type Down = Box<[Option<Frame<K::Packet>>]>;
+    type Up = Box<[Option<ToIp<K::Packet>>]>;
+}
+
+impl<K: Packets> Link<K> {
+    /// Memory for `rows` rows: the next power of two of buckets, two timer
+    /// places a row, `down` places for frames and `up` for items to IP.
+    #[must_use]
+    pub fn pools(rows: usize, down: usize, up: usize, packets: K) -> Pools<Self> {
+        Pools {
+            rows: slots(rows),
+            buckets: vec![None; rows.next_power_of_two()].into_boxed_slice(),
+            timers: vec![None; 2 * rows].into_boxed_slice(),
+            down: (0..down).map(|_| None).collect(),
+            up: (0..up).map(|_| None).collect(),
+            packets,
+        }
+    }
+}
+
+pub mod sockets;
 
 #[cfg(test)]
 mod tests {
@@ -101,5 +138,55 @@ mod tests {
         assert_eq!(packets.free(), 999);
         drop(inner);
         assert_eq!(packets.free(), 1000);
+    }
+
+    /// An endpoint that names a remote socket.
+    #[derive(Clone, Copy)]
+    struct Remote;
+
+    impl fictionet_engine_sockets::Endpoint for Remote {
+        fn remote_specified(&self) -> bool {
+            true
+        }
+    }
+
+    #[test]
+    fn a_socket_layer_on_the_heap_opens_a_connection() {
+        use fictionet_core::{Down, FromIter, SM, Source, Time};
+        use fictionet_engine_sockets::{CommandOf, TcpCommandOf, sockets::Command, streams};
+
+        type Mem =
+            super::sockets::Heap<Remote, u32, u8, &'static [u8], (), u8, u8, u8, &'static [u8], u8>;
+        let mut layer = super::sockets::sockets::<
+            Remote,
+            u32,
+            u8,
+            &'static [u8],
+            (),
+            u8,
+            u8,
+            u8,
+            &'static [u8],
+            u8,
+        >(1000, 16, 1000);
+        let open: CommandOf<Mem> = Command::Open {
+            endpoint: Remote,
+            receive: 1,
+            send: 2,
+        };
+        let _ = SM::<Down<CommandOf<Mem>>>::step(
+            &mut layer,
+            Time(0),
+            &mut FromIter([Down(open)].into_iter()),
+        );
+        let sent = Source::<Down<TcpCommandOf<Mem>>>::next(&mut layer);
+        assert!(matches!(
+            sent,
+            Some(Down(streams::Command::Open {
+                receive: 1,
+                send: 2,
+                ..
+            }))
+        ));
     }
 }

@@ -51,11 +51,10 @@ def TcpConnection.deliverable
   (self : TcpConnection B S R V SENT IPQ USERQ DEFER) :
   Result Bool
   := do
-  let ready ←
+  let i ←
     receive.Window.impl.ready coreconvertAsRefRSliceU8Inst
       coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
       coreconvertAsMutVSliceU64Inst self.window
-  ok (((ready > 0#u64) && (self.tcb.delivery_limit > 0#u64)) ||
-    ((self.tcb.peer_fin && (ready = 0#u64)) && (¬ self.tcb.end_sent)))
+  ok ((self.tcb.peer_fin && (i = 0#u64)) && (¬ self.tcb.end_sent))
 
 end fictionet_engine_tcp

@@ -10,6 +10,7 @@ public import FictionetCore.Groups.Source_skip_default
 public import FictionetCore.Groups.stack_Up
 public import FictionetInterfaceSockets.Groups.Event
 public import FictionetEngineSockets.Groups.Sockets
+public import FictionetEngineSockets.Groups.Memory
 public import FictionetEngineSockets.Groups.Sockets_Insts_Fictionet_coreSourceUpEvent_next
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -28,25 +29,45 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_sockets
-/-- Trait implementation: [fictionet_engine_sockets::{impl fictionet_core::Source<fictionet_core::stack::Up<fictionet_interface_sockets::Event<E, P, F, B, D, M, I>>> for fictionet_engine_sockets::Sockets<R, H, E, P, F, B, D, M, I>}]
+/-- Trait implementation: [fictionet_engine_sockets::{impl fictionet_core::Source<fictionet_core::stack::Up<fictionet_interface_sockets::Event<Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Octets, Clause0_Datagram, Clause0_Message, Clause0_Info, Clause0_Params, Clause0_Report, Clause0_Error>>> for fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Octets, Clause0_Params, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}]
     Source: 'engines/sockets/src/lib.rs' -/
 @[reducible]
-def Sockets.Insts.Fictionet_coreSourceUpEvent (R : Type _) (H : Type _) (E :
-  Type _) (P : Type _) (F : Type _) (B : Type _) (D : Type _) (M : Type _) (I :
-  Type _) : fictionet_core.Source (Sockets R H E P F B D M I)
-  (fictionet_core.stack.Up (fictionet_interface_sockets.Event E P F B D M I))
+def Sockets.Insts.Fictionet_coreSourceUpEvent {M : Type _} {Clause0_Endpoint :
+  Type _} {Clause0_Peer : Type _} {Clause0_Buffer : Type _} {Clause0_Octets :
+  Type _} {Clause0_Params : Type _} {Clause0_Info : Type _} {Clause0_Report :
+  Type _} {Clause0_Error : Type _} {Clause0_Datagram : Type _} {Clause0_Message
+  : Type _} {Clause0_Records : Type _} {Clause0_Held : Type _} {Clause0_Links :
+  Type _} (MemoryInst : Memory M Clause0_Endpoint Clause0_Peer Clause0_Buffer
+  Clause0_Octets Clause0_Params Clause0_Info Clause0_Report Clause0_Error
+  Clause0_Datagram Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
+  : fictionet_core.Source (Sockets M Clause0_Endpoint Clause0_Peer
+  Clause0_Buffer Clause0_Octets Clause0_Params Clause0_Info Clause0_Report
+  Clause0_Error Clause0_Datagram Clause0_Message Clause0_Records Clause0_Held
+  Clause0_Links) (fictionet_core.stack.Up (fictionet_interface_sockets.Event
+  Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Octets Clause0_Datagram
+  Clause0_Message Clause0_Info Clause0_Params Clause0_Report Clause0_Error))
   := {
-  next := Sockets.Insts.Fictionet_coreSourceUpEvent.next
+  next := Sockets.Insts.Fictionet_coreSourceUpEvent.next MemoryInst
   ready := fictionet_core.Source.ready.default (fictionet_core.stack.Up
-    (fictionet_interface_sockets.Event E P F B D M I))
+    (fictionet_interface_sockets.Event Clause0_Endpoint Clause0_Peer
+    Clause0_Buffer Clause0_Octets Clause0_Datagram Clause0_Message Clause0_Info
+    Clause0_Params Clause0_Report Clause0_Error))
   skip := fictionet_core.Source.skip.default (fictionet_core.stack.Up
-    (fictionet_interface_sockets.Event E P F B D M I))
+    (fictionet_interface_sockets.Event Clause0_Endpoint Clause0_Peer
+    Clause0_Buffer Clause0_Octets Clause0_Datagram Clause0_Message Clause0_Info
+    Clause0_Params Clause0_Report Clause0_Error))
   front := fictionet_core.Source.front.default (fictionet_core.stack.Up
-    (fictionet_interface_sockets.Event E P F B D M I))
+    (fictionet_interface_sockets.Event Clause0_Endpoint Clause0_Peer
+    Clause0_Buffer Clause0_Octets Clause0_Datagram Clause0_Message Clause0_Info
+    Clause0_Params Clause0_Report Clause0_Error))
   discard := fictionet_core.Source.discard.default (fictionet_core.stack.Up
-    (fictionet_interface_sockets.Event E P F B D M I))
+    (fictionet_interface_sockets.Event Clause0_Endpoint Clause0_Peer
+    Clause0_Buffer Clause0_Octets Clause0_Datagram Clause0_Message Clause0_Info
+    Clause0_Params Clause0_Report Clause0_Error))
   octets := fictionet_core.Source.octets.default (fictionet_core.stack.Up
-    (fictionet_interface_sockets.Event E P F B D M I))
+    (fictionet_interface_sockets.Event Clause0_Endpoint Clause0_Peer
+    Clause0_Buffer Clause0_Octets Clause0_Datagram Clause0_Message Clause0_Info
+    Clause0_Params Clause0_Report Clause0_Error))
 }
 
 end fictionet_engine_sockets

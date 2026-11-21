@@ -3,14 +3,10 @@ module
 public import Aeneas
 public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.Time
-public import FictionetCore.Groups.pool_Id
-public import FictionetCore.Groups.pool_Pool
 public import FictionetCore.Groups.stack_Down
 public import FictionetInterfaceSockets.Groups.Command
 public import FictionetEngineSockets.Groups.Sockets
-public import FictionetEngineSockets.Groups.Held
-public import FictionetEngineSockets.Groups.Record
-public import FictionetEngineSockets.Groups.Endpoint
+public import FictionetEngineSockets.Groups.Memory
 public import FictionetEngineSockets.Groups.calls_Sockets_call
 public import FictionetEngineSockets.Groups.Sockets_call_room
 public import FictionetEngineSockets.Groups.Sockets_work
@@ -32,84 +28,84 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_sockets
-/-- [fictionet_engine_sockets::{impl fictionet_core::SM<fictionet_core::stack::Down<fictionet_interface_sockets::Command<E, F, B, D>>> for fictionet_engine_sockets::Sockets<R, H, E, P, F, B, D, M, I>}::step]: loop 0:
+/-- [fictionet_engine_sockets::{impl fictionet_core::SM<fictionet_core::stack::Down<fictionet_interface_sockets::Command<Clause0_Endpoint, Clause0_Buffer, Clause0_Octets, Clause0_Datagram, Clause0_Params>>> for fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Octets, Clause0_Params, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::step]: loop 0:
     Source: 'engines/sockets/src/lib.rs'
     Visibility: public -/
 @[rust_loop]
 def Sockets.Insts.Fictionet_coreSMDownCommand.step_loop
-  {R : Type _} {H : Type _} {E : Type _} {P : Type _} {F : Type _} {B : Type _}
-  {D : Type _} {M : Type _} {I : Type _} {S : Type _}
-  (fictionet_corepoolPoolRRecordIdInst : fictionet_core.pool.Pool R (Record E
-  P) fictionet_core.pool.Id) (fictionet_corepoolPoolHHeldIdInst :
-  fictionet_core.pool.Pool H (Held B) fictionet_core.pool.Id) (EndpointInst :
-  Endpoint E) (coremarkerCopyInst : core.marker.Copy E) (coremarkerCopyInst1 :
-  core.marker.Copy P) (fictionet_coreSourceSDownCommandInst :
-  fictionet_core.Source S (fictionet_core.stack.Down
-  (fictionet_interface_sockets.Command E F B D)))
-  (self : Sockets R H E P F B D M I) (inputs : S) (did : Bool) :
-  Result ((Sockets R H E P F B D M I) × S × Bool)
+  {M : Type _} {S : Type _} {Clause0_Endpoint : Type _} {Clause0_Peer : Type _}
+  {Clause0_Buffer : Type _} {Clause0_Octets : Type _} {Clause0_Params : Type _}
+  {Clause0_Info : Type _} {Clause0_Report : Type _} {Clause0_Error : Type _}
+  {Clause0_Datagram : Type _} {Clause0_Message : Type _} {Clause0_Records :
+  Type _} {Clause0_Held : Type _} {Clause0_Links : Type _} (MemoryInst : Memory
+  M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Octets Clause0_Params
+  Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram Clause0_Message
+  Clause0_Records Clause0_Held Clause0_Links)
+  (fictionet_coreSourceSDownCommandInst : fictionet_core.Source S
+  (fictionet_core.stack.Down (fictionet_interface_sockets.Command
+  Clause0_Endpoint Clause0_Buffer Clause0_Octets Clause0_Datagram
+  Clause0_Params)))
+  (self : Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Octets
+  Clause0_Params Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram
+  Clause0_Message Clause0_Records Clause0_Held Clause0_Links) (inputs : S)
+  (did : Bool) :
+  Result ((Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer
+    Clause0_Octets Clause0_Params Clause0_Info Clause0_Report Clause0_Error
+    Clause0_Datagram Clause0_Message Clause0_Records Clause0_Held
+    Clause0_Links) × S × Bool)
   := do
-  let b ←
-    Sockets.call_room fictionet_corepoolPoolRRecordIdInst
-      fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
-      coremarkerCopyInst1 self
+  let b ← Sockets.call_room MemoryInst self
   if b
   then
     let (o, inputs1) ← fictionet_coreSourceSDownCommandInst.next inputs
     match o with
     | none => ok (self, inputs1, did)
     | some d =>
-      let self1 ←
-        calls.Sockets.call fictionet_corepoolPoolRRecordIdInst
-          fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
-          coremarkerCopyInst1 self d
-      let (b1, self2) ←
-        Sockets.work fictionet_corepoolPoolRRecordIdInst
-          fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
-          coremarkerCopyInst1 self1
+      let self1 ← calls.Sockets.call MemoryInst self d
+      let (b1, self2) ← Sockets.work MemoryInst self1
       if b1
       then
-        Sockets.Insts.Fictionet_coreSMDownCommand.step_loop
-          fictionet_corepoolPoolRRecordIdInst fictionet_corepoolPoolHHeldIdInst
-          EndpointInst coremarkerCopyInst coremarkerCopyInst1
+        Sockets.Insts.Fictionet_coreSMDownCommand.step_loop MemoryInst
           fictionet_coreSourceSDownCommandInst self2 inputs1 true
       else
-        Sockets.Insts.Fictionet_coreSMDownCommand.step_loop
-          fictionet_corepoolPoolRRecordIdInst fictionet_corepoolPoolHHeldIdInst
-          EndpointInst coremarkerCopyInst coremarkerCopyInst1
+        Sockets.Insts.Fictionet_coreSMDownCommand.step_loop MemoryInst
           fictionet_coreSourceSDownCommandInst self2 inputs1 true
   else ok (self, inputs, did)
 partial_fixpoint
 
-/-- [fictionet_engine_sockets::{impl fictionet_core::SM<fictionet_core::stack::Down<fictionet_interface_sockets::Command<E, F, B, D>>> for fictionet_engine_sockets::Sockets<R, H, E, P, F, B, D, M, I>}::step]:
+/-- [fictionet_engine_sockets::{impl fictionet_core::SM<fictionet_core::stack::Down<fictionet_interface_sockets::Command<Clause0_Endpoint, Clause0_Buffer, Clause0_Octets, Clause0_Datagram, Clause0_Params>>> for fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Octets, Clause0_Params, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::step]:
     Source: 'engines/sockets/src/lib.rs'
     Visibility: public -/
 def Sockets.Insts.Fictionet_coreSMDownCommand.step
-  {R : Type _} {H : Type _} {E : Type _} {P : Type _} {F : Type _} {B : Type _}
-  {D : Type _} {M : Type _} {I : Type _} {S : Type _}
-  (fictionet_corepoolPoolRRecordIdInst : fictionet_core.pool.Pool R (Record E
-  P) fictionet_core.pool.Id) (fictionet_corepoolPoolHHeldIdInst :
-  fictionet_core.pool.Pool H (Held B) fictionet_core.pool.Id) (EndpointInst :
-  Endpoint E) (coremarkerCopyInst : core.marker.Copy E) (coremarkerCopyInst1 :
-  core.marker.Copy P) (fictionet_coreSourceSDownCommandInst :
-  fictionet_core.Source S (fictionet_core.stack.Down
-  (fictionet_interface_sockets.Command E F B D)))
-  (self : Sockets R H E P F B D M I) (now : fictionet_core.Time) (inputs : S) :
-  Result ((Option fictionet_core.Time) × (Sockets R H E P F B D M I) × S)
+  {M : Type _} {S : Type _} {Clause0_Endpoint : Type _} {Clause0_Peer : Type _}
+  {Clause0_Buffer : Type _} {Clause0_Octets : Type _} {Clause0_Params : Type _}
+  {Clause0_Info : Type _} {Clause0_Report : Type _} {Clause0_Error : Type _}
+  {Clause0_Datagram : Type _} {Clause0_Message : Type _} {Clause0_Records :
+  Type _} {Clause0_Held : Type _} {Clause0_Links : Type _} (MemoryInst : Memory
+  M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Octets Clause0_Params
+  Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram Clause0_Message
+  Clause0_Records Clause0_Held Clause0_Links)
+  (fictionet_coreSourceSDownCommandInst : fictionet_core.Source S
+  (fictionet_core.stack.Down (fictionet_interface_sockets.Command
+  Clause0_Endpoint Clause0_Buffer Clause0_Octets Clause0_Datagram
+  Clause0_Params)))
+  (self : Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Octets
+  Clause0_Params Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram
+  Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
+  (now : fictionet_core.Time) (inputs : S) :
+  Result ((Option fictionet_core.Time) × (Sockets M Clause0_Endpoint
+    Clause0_Peer Clause0_Buffer Clause0_Octets Clause0_Params Clause0_Info
+    Clause0_Report Clause0_Error Clause0_Datagram Clause0_Message
+    Clause0_Records Clause0_Held Clause0_Links) × S)
   := do
-  let (did, self1) ←
-    Sockets.work fictionet_corepoolPoolRRecordIdInst
-      fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
-      coremarkerCopyInst1 self
+  let (did, self1) ← Sockets.work MemoryInst self
   let (self2, inputs1, did1) ←
-    Sockets.Insts.Fictionet_coreSMDownCommand.step_loop
-      fictionet_corepoolPoolRRecordIdInst fictionet_corepoolPoolHHeldIdInst
-      EndpointInst coremarkerCopyInst coremarkerCopyInst1
+    Sockets.Insts.Fictionet_coreSMDownCommand.step_loop MemoryInst
       fictionet_coreSourceSDownCommandInst self1 inputs did
   if did1
   then ok (some now, self2, inputs1)
   else
-    let o ← Sockets.Insts.Fictionet_coreWake.wake self2
+    let o ← Sockets.Insts.Fictionet_coreWake.wake MemoryInst self2
     ok (o, self2, inputs1)
 
 end fictionet_engine_sockets

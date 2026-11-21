@@ -11,7 +11,9 @@
 
 mod support;
 
-use fictionet_engine_tcp::{Command, Config, Notice, Options, Segment, State, Timestamps, flags};
+use fictionet_engine_tcp::{
+    Config, Options, Report, Segment, State, Timestamps, ToUser, UserCall, flags,
+};
 use support::*;
 
 fn stamped(seq: u32, ack: u32, bits: u8, value: u32, bytes: &[u8]) -> Segment<Buf> {
@@ -130,7 +132,7 @@ fn advertised_window_truncates_after_scaling() {
     assert!(h.arrive(synack));
     let out = h.sent();
     acknowledges(&out, 1001, 5001);
-    assert!(h.command(Command::HoldWindow(true)));
+    h.hold(true);
     h.sent();
     for (seq, bytes) in [(5001, &b"a"[..]), (5002, &b"bc"[..])] {
         assert!(h.arrive(segment(seq, 1001, flags::ACK, 42, bytes)));
@@ -142,6 +144,7 @@ fn advertised_window_truncates_after_scaling() {
             assert!((u64::from(p.window) << shift) <= wnd);
         }
     }
+    h.hold(false);
     assert_eq!(h.read(), b"abc");
 }
 
@@ -158,7 +161,7 @@ fn timestamps_remain_on_ack_fin_and_fin_retransmission() {
     let ack = c.host.sent();
     acknowledges(&ack, 1001, c.peer_next + 1);
     out.extend(ack);
-    assert!(c.host.command(Command::Close));
+    assert!(c.host.command(UserCall::Close));
     let fin = c.host.sent();
     assert!(fin.iter().any(|p| has(p, flags::FIN)));
     out.extend(fin);
@@ -193,10 +196,10 @@ fn missing_timestamp_text_and_fin_are_silently_dropped() {
     assert!(c.host.read().is_empty());
     assert!(c.host.sent().is_empty());
     assert_eq!(c.host.tcp.state(), State::Established);
-    assert!(
-        !c.host
-            .was_told(|n| matches!(n, Notice::EndOfStream | Notice::Reset))
-    );
+    assert!(!c.host.was_told(|n| matches!(
+        n,
+        ToUser::Report(Report::ConnectionClosing) | ToUser::Report(Report::Aborted)
+    )));
     assert!(
         c.host
             .arrive(stamped(c.peer_next, 1001, flags::ACK, 101, b"valid"))
@@ -295,6 +298,9 @@ fn paws_does_not_reject_reset_with_old_timestamp() {
     let mut c = timestamps(None);
     assert!(c.host.arrive(stamped(c.peer_next, 0, flags::RST, 99, &[])));
     assert_eq!(c.host.tcp.state(), State::Closed);
-    assert!(c.host.was_told(|n| matches!(n, Notice::Reset)));
+    assert!(
+        c.host
+            .was_told(|n| matches!(n, ToUser::Report(Report::Aborted)))
+    );
     assert!(c.host.sent().is_empty());
 }

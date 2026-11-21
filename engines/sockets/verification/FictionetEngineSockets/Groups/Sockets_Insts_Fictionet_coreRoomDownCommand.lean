@@ -2,14 +2,10 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Room
-public import FictionetCore.Groups.pool_Id
-public import FictionetCore.Groups.pool_Pool
 public import FictionetCore.Groups.stack_Down
 public import FictionetInterfaceSockets.Groups.Command
 public import FictionetEngineSockets.Groups.Sockets
-public import FictionetEngineSockets.Groups.Held
-public import FictionetEngineSockets.Groups.Record
-public import FictionetEngineSockets.Groups.Endpoint
+public import FictionetEngineSockets.Groups.Memory
 public import FictionetEngineSockets.Groups.Sockets_Insts_Fictionet_coreRoomDownCommand_room
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -28,25 +24,26 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_sockets
-/-- Trait implementation: [fictionet_engine_sockets::{impl fictionet_core::Room<fictionet_core::stack::Down<fictionet_interface_sockets::Command<E, F, B, D>>> for fictionet_engine_sockets::Sockets<R, H, E, P, F, B, D, M, I>}]
+/-- Trait implementation: [fictionet_engine_sockets::{impl fictionet_core::Room<fictionet_core::stack::Down<fictionet_interface_sockets::Command<Clause0_Endpoint, Clause0_Buffer, Clause0_Octets, Clause0_Datagram, Clause0_Params>>> for fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Octets, Clause0_Params, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}]
     Source: 'engines/sockets/src/lib.rs' -/
 @[reducible]
-impl_def Sockets.Insts.Fictionet_coreRoomDownCommand {R : Type _} {H : Type _}
-  {E : Type _} {P : Type _} (F : Type _) {B : Type _} (D : Type _) (M : Type _)
-  (I : Type _) (fictionet_corepoolPoolRRecordIdInst : fictionet_core.pool.Pool
-  R (Record E P) fictionet_core.pool.Id) (fictionet_corepoolPoolHHeldIdInst :
-  fictionet_core.pool.Pool H (Held B) fictionet_core.pool.Id) (EndpointInst :
-  Endpoint E) (coremarkerCopyInst : core.marker.Copy E) (coremarkerCopyInst1 :
-  core.marker.Copy P) : fictionet_core.Room (Sockets R H E P F B D M I)
-  (fictionet_core.stack.Down (fictionet_interface_sockets.Command E F B D))
-  := {
-  room := Sockets.Insts.Fictionet_coreRoomDownCommand.room
-    fictionet_corepoolPoolRRecordIdInst fictionet_corepoolPoolHHeldIdInst
-    EndpointInst coremarkerCopyInst coremarkerCopyInst1
+impl_def Sockets.Insts.Fictionet_coreRoomDownCommand {M : Type _}
+  {Clause0_Endpoint : Type _} {Clause0_Peer : Type _} {Clause0_Buffer : Type _}
+  {Clause0_Octets : Type _} {Clause0_Params : Type _} {Clause0_Info : Type _}
+  {Clause0_Report : Type _} {Clause0_Error : Type _} {Clause0_Datagram :
+  Type _} {Clause0_Message : Type _} {Clause0_Records : Type _} {Clause0_Held :
+  Type _} {Clause0_Links : Type _} (MemoryInst : Memory M Clause0_Endpoint
+  Clause0_Peer Clause0_Buffer Clause0_Octets Clause0_Params Clause0_Info
+  Clause0_Report Clause0_Error Clause0_Datagram Clause0_Message Clause0_Records
+  Clause0_Held Clause0_Links) : fictionet_core.Room (Sockets M Clause0_Endpoint
+  Clause0_Peer Clause0_Buffer Clause0_Octets Clause0_Params Clause0_Info
+  Clause0_Report Clause0_Error Clause0_Datagram Clause0_Message Clause0_Records
+  Clause0_Held Clause0_Links) (fictionet_core.stack.Down
+  (fictionet_interface_sockets.Command Clause0_Endpoint Clause0_Buffer
+  Clause0_Octets Clause0_Datagram Clause0_Params)) := {
+  room := Sockets.Insts.Fictionet_coreRoomDownCommand.room MemoryInst
   room_for := fictionet_core.Room.room_for.default
-    (Sockets.Insts.Fictionet_coreRoomDownCommand F D M I
-    fictionet_corepoolPoolRRecordIdInst fictionet_corepoolPoolHHeldIdInst
-    EndpointInst coremarkerCopyInst coremarkerCopyInst1)
+    (Sockets.Insts.Fictionet_coreRoomDownCommand MemoryInst)
 }
 
 end fictionet_engine_sockets

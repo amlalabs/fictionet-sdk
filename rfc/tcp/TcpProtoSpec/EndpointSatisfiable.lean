@@ -420,6 +420,7 @@ theorem wit_urgentReport : UrgentReportOk agreed wit := by
   all_goals exact absurd hu (ne_some_of_isNone (by decide +kernel) u)
 
 theorem wit_open : OpenOk exNet wit := by
+  refine ⟨?_, fun i t c e h => by wit_at i h⟩
   intro i t c h
   wit_at i h
   all_goals obtain ⟨rfl, rfl⟩ := h
@@ -438,9 +439,9 @@ theorem wit_open : OpenOk exNet wit := by
           rw [w2] at hn
           cases hn
           rfl⟩
-  · intro l b r h hb
+  · intro l b r h
     cases h
-    exact absurd hb (by decide +kernel)
+    exact ⟨rfl, by decide +kernel⟩
 
 theorem wit_push : PushOk ecfg agreed wit := by
   intro _
@@ -520,9 +521,15 @@ theorem wit_abortClose : AbortCloseOk exNet agreed wit := by
   intro i t h
   wit_at i h
 
-theorem wit_refused : RefusedOk wit := by
+theorem wit_refused : RefusedOk exNet wit := by
   unfold RefusedOk
   wit_prefix_rule
+
+theorem wit_closeCall : CloseCallOk agreed wit := by
+  refine ⟨fun i t h => by wit_at i h, ?_⟩
+  intro i t h _ _ hph
+  wit_at i h
+  all_goals exact absurd hph (by decide +kernel)
 
 /-! ## The connection meets every MUST rule, and is finished -/
 
@@ -536,7 +543,7 @@ theorem wit_valid :
    wit_congestion, wit_caPerRtt, wit_cwndBound, wit_eceTimer, wit_closeReport, wit_urgentReport,
    wit_open, wit_push, wit_icmp, wit_ipFields, wit_lossRecovery, wit_localAddress, wit_returnRoute,
    wit_sendData, wit_sendAfterClose, wit_finAfterClose, wit_abortCall, wit_receiveData, wit_abortClose,
-   wit_refused⟩
+   wit_refused, wit_closeCall⟩
 
 /-- **Satisfiable, finished.** The connection is complete with nothing left
 to do: its protocol log is finished, and the application's CLOSE was
@@ -626,12 +633,12 @@ theorem spontaneous_get (j : Nat) (h : j < 19) : spontaneous[j]? = wit[j]? := by
 /-- **No abort without a cause.** The protocol rules let a connection in
 TIME-WAIT be deleted as by ABORT at any time (§3.10.5, `CloseOk`), since
 the application may call ABORT whenever it likes; the endpoint rules ask
-for the cause (`AbortCloseOk`), and an abort deletion with none is
-rejected. -/
+for the cause (`AbortCloseOk`), and an abort deletion with none, not even
+resource management's request, is rejected. -/
 theorem spontaneous_rejected : ¬AbortCloseOk exNet agreed spontaneous := by
   intro h
   rcases h 19 60 rfl with ⟨j, hj, t', hjt⟩ | ⟨j, hj, t', bs, e, hjt, _⟩ | ⟨j, hj, t', e, hjt, _⟩ |
-      ⟨j, hj, t', hjt, hlost⟩ <;>
+      ⟨j, hj, t', hjt, hlost⟩ | ⟨j, hj, t', hjt⟩ <;>
     rw [spontaneous_get j hj] at hjt <;> wit_at j hjt
   revert hlost
   decide +kernel

@@ -2,12 +2,9 @@
 module
 public import Aeneas
 public import FictionetEngineTcp.Groups.control_KEEP
-public import FictionetEngineTcp.Groups.types_Route
-public import FictionetEngineTcp.Groups.types_Error
+public import FictionetEngineTcp.Groups.types_Threshold
 public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.receive_Window
-public import FictionetEngineTcp.Groups.rules_FX
-public import FictionetEngineTcp.Groups.rules_TcpConnection_fail
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -41,35 +38,12 @@ def rules.TcpConnection.set_keep_alive
   (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
   (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
   (self : TcpConnection B S R V SENT IPQ USERQ DEFER) (on : Bool)
-  (idle : Std.U64) (interval : Std.U64) (limit : Std.U64) :
-  Result (Bool × (TcpConnection B S R V SENT IPQ USERQ DEFER))
+  (idle : Std.U64) :
+  Result (TcpConnection B S R V SENT IPQ USERQ DEFER)
   := do
-  if ((0#u64 < idle) && (0#u64 < interval)) && (2#u64 <= limit)
-  then
-    let t ←
-      control.Tcb.set_deadline
-        {
-          self.tcb
-            with
-            keep_alive := on,
-            keep_idle := idle,
-            keep_interval := interval,
-            keep_limit := limit
-        } control.KEEP none
-    let self1 ←
-      rules.TcpConnection.tell coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
-        { self with tcb := { t with keep_probes := 0#u64 } } types.Notice.Ok
-    ok (false, self1)
-  else
-    let self1 ←
-      rules.TcpConnection.fail coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
-        types.Error.Invalid
-    ok (false, self1)
+  let t ←
+    control.Tcb.set_deadline
+      { self.tcb with keep_alive := on, keep_idle := idle } control.KEEP none
+  ok { self with tcb := { t with keep_probes := 0#u64 } }
 
 end fictionet_engine_tcp

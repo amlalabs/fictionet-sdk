@@ -36,11 +36,4 @@ def rules.lt32 (s : Std.U32) (t : Std.U32) : Result Bool := do
   let i5 ← control.HALF
   ok ((0#u64 < d) && (d < i5))
 
-/-- [fictionet_engine_tcp::rules::le32]:
-    Source: 'engines/tcp/src/rules.rs'
-    Visibility: public -/
-def rules.le32 (s : Std.U32) (t : Std.U32) : Result Bool := do
-  let b ← rules.lt32 s t
-  ok ((s = t) || b)
-
 end fictionet_engine_tcp

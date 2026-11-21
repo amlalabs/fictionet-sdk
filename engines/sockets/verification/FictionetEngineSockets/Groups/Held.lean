@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.pool_Id
-public import FictionetEngineSockets.Groups.Hold
+public import FictionetInterfaceStreams.Groups.Event
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -23,8 +23,9 @@ namespace fictionet_engine_sockets
 /-- [fictionet_engine_sockets::Held]
     Source: 'engines/sockets/src/lib.rs'
     Visibility: public -/
-structure Held (B : Type _) where
-  item : Hold B
+structure Held (P : Type _) (F : Type _) (I : Type _) (G : Type _) (C : Type _)
+  where
+  item : fictionet_interface_streams.Event fictionet_core.pool.Id P F I G C
   next : Option fictionet_core.pool.Id
 
 end fictionet_engine_sockets

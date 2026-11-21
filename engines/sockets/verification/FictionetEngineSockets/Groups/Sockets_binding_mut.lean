@@ -2,12 +2,10 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.pool_Id
-public import FictionetCore.Groups.pool_Pool
 public import FictionetEngineSockets.Groups.Sockets
-public import FictionetEngineSockets.Groups.Held
 public import FictionetEngineSockets.Groups.Binding
 public import FictionetEngineSockets.Groups.Record
-public import FictionetEngineSockets.Groups.Endpoint
+public import FictionetEngineSockets.Groups.Memory
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -25,23 +23,32 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_sockets
-/-- [fictionet_engine_sockets::{fictionet_engine_sockets::Sockets<R, H, E, P, F, B, D, M, I>}::binding_mut]:
+/-- [fictionet_engine_sockets::{fictionet_engine_sockets::Sockets<M, Clause0_Endpoint, Clause0_Peer, Clause0_Buffer, Clause0_Octets, Clause0_Params, Clause0_Info, Clause0_Report, Clause0_Error, Clause0_Datagram, Clause0_Message, Clause0_Records, Clause0_Held, Clause0_Links>}::binding_mut]:
     Source: 'engines/sockets/src/lib.rs' -/
 def Sockets.binding_mut
-  {R : Type _} {H : Type _} {E : Type _} {P : Type _} {F : Type _} {B : Type _}
-  {D : Type _} {M : Type _} {I : Type _} (fictionet_corepoolPoolRRecordIdInst :
-  fictionet_core.pool.Pool R (Record E P) fictionet_core.pool.Id)
-  (fictionet_corepoolPoolHHeldIdInst : fictionet_core.pool.Pool H (Held B)
-  fictionet_core.pool.Id) (EndpointInst : Endpoint E) (coremarkerCopyInst :
-  core.marker.Copy E) (coremarkerCopyInst1 : core.marker.Copy P)
-  (self : Sockets R H E P F B D M I) («name» : fictionet_core.pool.Id) :
-  Result ((Option (Binding E)) × (Option (Binding E) → Sockets R H E P F B D
-    M I))
+  {M : Type _} {Clause0_Endpoint : Type _} {Clause0_Peer : Type _}
+  {Clause0_Buffer : Type _} {Clause0_Octets : Type _} {Clause0_Params : Type _}
+  {Clause0_Info : Type _} {Clause0_Report : Type _} {Clause0_Error : Type _}
+  {Clause0_Datagram : Type _} {Clause0_Message : Type _} {Clause0_Records :
+  Type _} {Clause0_Held : Type _} {Clause0_Links : Type _} (MemoryInst : Memory
+  M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Octets Clause0_Params
+  Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram Clause0_Message
+  Clause0_Records Clause0_Held Clause0_Links)
+  (self : Sockets M Clause0_Endpoint Clause0_Peer Clause0_Buffer Clause0_Octets
+  Clause0_Params Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram
+  Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
+  («name» : fictionet_core.pool.Id) :
+  Result ((Option (Binding Clause0_Endpoint)) × (Option (Binding
+    Clause0_Endpoint) → Sockets M Clause0_Endpoint Clause0_Peer
+    Clause0_Buffer Clause0_Octets Clause0_Params Clause0_Info Clause0_Report
+    Clause0_Error Clause0_Datagram Clause0_Message Clause0_Records Clause0_Held
+    Clause0_Links))
   := do
   match self.unbinding with
   | none =>
     let (o, get_mut_back) ←
-      fictionet_corepoolPoolRRecordIdInst.get_mut self.records «name»
+      MemoryInst.fictionet_corepoolPoolSelf_RecordsRecordIdInst.get_mut
+        self.records «name»
     match o with
     | none =>
       let back :=
@@ -79,7 +86,7 @@ def Sockets.binding_mut
           fun o1 => let t := get_mut_back o
                     { self with records := t }
         ok (none, back)
-      | Record.Port _ =>
+      | Record.Opening _ =>
         let back :=
           fun o1 => let t := get_mut_back o
                     { self with records := t }
@@ -92,7 +99,8 @@ def Sockets.binding_mut
          ok (none, back)
     else
       let (o, get_mut_back) ←
-        fictionet_corepoolPoolRRecordIdInst.get_mut self.records «name»
+        MemoryInst.fictionet_corepoolPoolSelf_RecordsRecordIdInst.get_mut
+          self.records «name»
       match o with
       | none =>
         let back :=
@@ -130,7 +138,7 @@ def Sockets.binding_mut
             fun o1 => let t := get_mut_back o
                       { self with records := t }
           ok (none, back)
-        | Record.Port _ =>
+        | Record.Opening _ =>
           let back :=
             fun o1 => let t := get_mut_back o
                       { self with records := t }

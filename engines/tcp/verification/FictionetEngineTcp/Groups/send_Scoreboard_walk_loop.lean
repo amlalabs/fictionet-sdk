@@ -127,20 +127,6 @@ def send.Scoreboard.walk
         left
     ok (b, { self with words := t, count := i })
 
-/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::Scoreboard<V>}::add]:
-    Source: 'engines/tcp/src/send.rs'
-    Visibility: public -/
-def send.Scoreboard.add
-  {V : Type _} (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice
-  Std.U64)) (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice
-  Std.U64)) (self : send.Scoreboard V) (left : Std.U64) (right : Std.U64) :
-  Result (send.Scoreboard V)
-  := do
-  let (_, self1) ←
-    send.Scoreboard.walk coreconvertAsRefVSliceU64Inst
-      coreconvertAsMutVSliceU64Inst self left right 1#u8
-  ok self1
-
 /-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::Scoreboard<V>}::remove]:
     Source: 'engines/tcp/src/send.rs'
     Visibility: public -/

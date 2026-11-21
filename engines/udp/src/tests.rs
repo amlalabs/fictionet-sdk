@@ -1,11 +1,14 @@
 use super::*;
-use fictionet_core::pool::{FreeList, Id, Slot};
+use fictionet_core::pool::Id;
 use fictionet_core::{FromIter, Holds, Room, SM, Source, Time, Up, Wake};
 use fictionet_interface_datagrams::{AddressFacts, LinkCast, SendRefusal as IpSendRefusal};
 use fictionet_proto_udp::udp;
 use std::vec::Vec;
 
-struct Host;
+/// The host, holding HERE while `here`.
+struct Host {
+    here: bool,
+}
 
 const HERE: Address = Address::V4(0xc000_0201);
 const THERE: Address = Address::V4(0xc633_6402);
@@ -15,7 +18,7 @@ impl Ip for Host {
         false
     }
     fn is_local(&self, address: &Address) -> bool {
-        address.same(&HERE)
+        self.here && address.same(&HERE)
     }
     fn source(&self, remote: &Address, _: u8) -> Option<Address> {
         if remote.is_v4() { Some(HERE) } else { None }
@@ -84,11 +87,7 @@ impl Packets for Pkts {
     }
 }
 
-type Rows = FreeList<Row<Buf>, Vec<Slot<Row<Buf>>>>;
-type Entries = FreeList<Entry<Buf>, Vec<Slot<Entry<Buf>>>>;
-type Reports = FreeList<IcmpError<Buf>, Vec<Slot<IcmpError<Buf>>>>;
-type Sends = Vec<Waiting>;
-type Engine = Udp<Host, Buf, (), Rows, Entries, Reports, Sends, Vec<Option<Id>>, Pkts>;
+type Engine = Udp<Heap<Host, (), Buf, Pkts>>;
 
 const fn config() -> Config {
     Config {
@@ -102,15 +101,23 @@ const fn config() -> Config {
 }
 
 fn engine_with(rows: usize, entries: usize, packets: usize) -> Engine {
-    let memory = Memory {
-        rows: FreeList::new((0..rows).map(|_| Slot::empty()).collect()),
-        entries: FreeList::new((0..entries).map(|_| Slot::empty()).collect()),
-        reports: FreeList::new((0..entries).map(|_| Slot::empty()).collect()),
-        sends: (0..entries).map(|_| Waiting::EMPTY).collect(),
-        buckets: std::vec![None; 7],
-        packets: Pkts { left: packets },
-    };
-    Udp::new(config(), Host, memory, &mut Stream::new([1; 32])).expect("valid settings")
+    let memory = Pools::heap(
+        Sizes {
+            rows,
+            entries,
+            reports: entries,
+            sends: entries,
+            buckets: 7,
+        },
+        Pkts { left: packets },
+    );
+    Udp::new(
+        config(),
+        Host { here: true },
+        memory,
+        &mut Stream::new([1; 32]),
+    )
+    .expect("valid settings")
 }
 
 fn engine() -> Engine {
@@ -130,8 +137,8 @@ fn up(udp: &mut Engine) -> Option<HostUp<Buf>> {
     Source::<Up<HostUp<Buf>>>::next(udp).map(|Up(u)| u)
 }
 
-fn to_ip(udp: &mut Engine) -> Option<ToIp<Buf, ()>> {
-    Source::<Down<ToIp<Buf, ()>>>::next(udp).map(|Down(o)| o)
+fn to_ip(udp: &mut Engine) -> Option<IpRequest<Buf, ()>> {
+    Source::<Down<IpRequest<Buf, ()>>>::next(udp).map(|Down(o)| o)
 }
 
 fn bind(udp: &mut Engine, port: u16, remote: Option<(Address, u16)>) -> (ReceivePort, Id) {
@@ -166,13 +173,13 @@ fn request(from_port: u16, to: Address, port: u16, data: &[u8]) -> SendRequest<B
 }
 
 /// Sends `data` and gives the SEND that went to IP.
-fn sent(udp: &mut Engine, from_port: u16, port: u16, data: &[u8]) -> IpSend<Buf> {
+fn sent(udp: &mut Engine, from_port: u16, port: u16, data: &[u8]) -> IpSend<Buf, Options4> {
     match command(udp, Command::Send(request(from_port, THERE, port, data))) {
         FromUdp::Sent(SendOutcome::Sent { .. }) => {}
         _ => panic!("the send is taken"),
     }
     match to_ip(udp) {
-        Some(ToIp::Send(o)) => o,
+        Some(IpRequest::Send(o)) => o,
         _ => panic!("a SEND goes to IP"),
     }
 }
@@ -200,13 +207,13 @@ fn received(source: Address, destination: Address, bytes: &[u8]) -> Datagram<Buf
     }
 }
 
-fn from_ip(udp: &mut Engine, input: FromIp<Buf, ()>) {
+fn from_ip(udp: &mut Engine, input: IpUp<Buf, ()>) {
     let mut one = FromIter(std::iter::once(Up(input)));
-    assert!(SM::<Up<FromIp<Buf, ()>>>::step(udp, Time(0), &mut one).is_some());
+    assert!(SM::<Up<IpUp<Buf, ()>>>::step(udp, Time(0), &mut one).is_some());
 }
 
 fn arrive(udp: &mut Engine, d: Datagram<Buf, ()>) {
-    from_ip(udp, FromIp::Up(Upward::Transport { protocol: 17, d }));
+    from_ip(udp, IpUp::Upward(Upward::Transport { protocol: 17, d }));
 }
 
 /// The octets of a datagram a peer at THERE sends to HERE.
@@ -237,10 +244,19 @@ fn a_send_carries_a_checksummed_datagram_and_its_result_comes_back_in_order() {
     // A second SEND, then both results, in order.
     let _ = sent(&mut udp, 7, 9, b"d");
     assert!(up(&mut udp).is_none());
-    from_ip(&mut udp, FromIp::Done(SendResult::Sent));
     from_ip(
         &mut udp,
-        FromIp::Done(SendResult::Refused(IpSendRefusal::NoRoute)),
+        IpUp::Done {
+            protocol: 17,
+            result: SendResult::Sent,
+        },
+    );
+    from_ip(
+        &mut udp,
+        IpUp::Done {
+            protocol: 17,
+            result: SendResult::Refused(IpSendRefusal::NoRoute),
+        },
     );
     assert!(matches!(
         up(&mut udp),
@@ -256,6 +272,40 @@ fn a_send_carries_a_checksummed_datagram_and_its_result_comes_back_in_order() {
             ..
         })
     ));
+    assert!(up(&mut udp).is_none());
+}
+
+/// RFC 2131 4.4.5: a SEND still waiting for IP from an address the host no
+/// longer holds is discarded, and its place for a result with it, so the
+/// next SEND's result goes up as that SEND's.
+#[test]
+fn a_withdrawn_source_discards_the_waiting_send_and_its_place() {
+    let mut udp = engine();
+    let _ = bind(&mut udp, 7, None);
+    let (_, eight) = bind(&mut udp, 8, None);
+    assert!(matches!(
+        command(&mut udp, Command::Send(request(7, THERE, 9, b"x"))),
+        FromUdp::Sent(SendOutcome::Sent { .. })
+    ));
+    udp.set_ip(Host { here: false });
+    assert_eq!(udp.drops(DropReason::SourceWithdrawn), 1);
+    assert!(to_ip(&mut udp).is_none());
+    udp.set_ip(Host { here: true });
+    let _ = sent(&mut udp, 8, 9, b"y");
+    from_ip(
+        &mut udp,
+        IpUp::Done {
+            protocol: 17,
+            result: SendResult::Refused(IpSendRefusal::NoRoute),
+        },
+    );
+    match up(&mut udp) {
+        Some(HostUp::IpResult {
+            handle: Some(h),
+            result: SendResult::Refused(IpSendRefusal::NoRoute),
+        }) => assert_eq!(h, eight),
+        _ => panic!("the result goes up as port 8's SEND's"),
+    }
     assert!(up(&mut udp).is_none());
 }
 
@@ -299,7 +349,7 @@ fn a_datagram_for_no_port_is_handed_back_for_port_unreachable() {
     let bytes = wire_to_here(5, 9, b"x");
     arrive(&mut udp, received(THERE, HERE, &bytes));
     match to_ip(&mut udp) {
-        Some(ToIp::PortUnreachable(p)) => {
+        Some(IpRequest::PortUnreachable(p)) => {
             assert_eq!(p.datagram.datagram.bytes.as_ref(), &bytes[..]);
         }
         _ => panic!("the datagram is handed back"),
@@ -318,7 +368,10 @@ fn a_port_naming_a_remote_takes_only_what_comes_from_it() {
     let _ = bind(&mut udp, 9, Some((THERE, 6)));
     arrive(&mut udp, received(THERE, HERE, &wire_to_here(5, 9, b"x")));
     assert!(up(&mut udp).is_none());
-    assert!(matches!(to_ip(&mut udp), Some(ToIp::PortUnreachable(_))));
+    assert!(matches!(
+        to_ip(&mut udp),
+        Some(IpRequest::PortUnreachable(_))
+    ));
     arrive(&mut udp, received(THERE, HERE, &wire_to_here(6, 9, b"y")));
     assert!(matches!(up(&mut udp), Some(HostUp::Held { .. })));
 }
@@ -352,7 +405,7 @@ fn an_icmp_error_goes_to_the_port_that_sent_and_source_quench_is_dropped() {
     };
     from_ip(
         &mut udp,
-        FromIp::Up(Upward::Error {
+        IpUp::Upward(Upward::Error {
             protocol: 17,
             e: error(4),
         }),
@@ -360,7 +413,7 @@ fn an_icmp_error_goes_to_the_port_that_sent_and_source_quench_is_dropped() {
     assert_eq!(udp.drops(DropReason::SourceQuench), 1);
     from_ip(
         &mut udp,
-        FromIp::Up(Upward::Error {
+        IpUp::Upward(Upward::Error {
             protocol: 17,
             e: error(3),
         }),
@@ -429,6 +482,52 @@ fn sends_are_refused_for_a_port_not_the_senders_and_for_size() {
     ));
 }
 
+/// A SEND takes its packet when it is recorded: with the packet pool empty
+/// it is refused there, and nothing is shown to IP that IP cannot be given.
+/// A recorded SEND is always given when IP pulls it.
+#[test]
+fn a_send_holds_its_packet_from_the_step_so_what_ip_is_shown_it_is_given() {
+    let mut udp = engine_with(4, 8, 1);
+    let _ = bind(&mut udp, 7, None);
+    assert!(matches!(
+        command(&mut udp, Command::Send(request(7, THERE, 9, b"x"))),
+        FromUdp::Sent(SendOutcome::Sent { .. })
+    ));
+    assert!(Holds::<Down<IpRequest<Buf, ()>>>::holds(&udp));
+    assert!(matches!(to_ip(&mut udp), Some(IpRequest::Send(_))));
+    // The pool is empty now: the next SEND is refused and nothing waits.
+    assert!(matches!(
+        command(&mut udp, Command::Send(request(7, THERE, 9, b"y"))),
+        FromUdp::Sent(SendOutcome::Refused(SendRefusal::DoesNotFit))
+    ));
+    assert!(!Holds::<Down<IpRequest<Buf, ()>>>::holds(&udp));
+    assert!(to_ip(&mut udp).is_none());
+}
+
+/// More than the 40 octets of options an IPv4 header holds (RFC 791 3.1) do
+/// not fit.
+#[test]
+fn options_past_forty_octets_do_not_fit() {
+    let mut udp = engine();
+    let _ = bind(&mut udp, 7, None);
+    let mut long = request(7, THERE, 9, b"x");
+    long.options = Buf::of(&[1; 41]);
+    assert!(matches!(
+        command(&mut udp, Command::Send(long)),
+        FromUdp::Sent(SendOutcome::Refused(SendRefusal::DoesNotFit))
+    ));
+    let mut most = request(7, THERE, 9, b"x");
+    most.options = Buf::of(&[1; 40]);
+    assert!(matches!(
+        command(&mut udp, Command::Send(most)),
+        FromUdp::Sent(SendOutcome::Sent { .. })
+    ));
+    match to_ip(&mut udp) {
+        Some(IpRequest::Send(o)) => assert_eq!(o.options.bytes(), &[1; 40][..]),
+        _ => panic!("a SEND goes to IP"),
+    }
+}
+
 #[test]
 fn queries_give_ips_answers_and_advice_goes_to_ip() {
     let mut udp = engine();
@@ -457,7 +556,7 @@ fn queries_give_ips_answers_and_advice_goes_to_ip() {
     );
     assert!(matches!(
         to_ip(&mut udp),
-        Some(ToIp::Advise(Query::Advise {
+        Some(IpRequest::Query(Query::Advise {
             positive: false,
             ..
         }))
@@ -484,7 +583,10 @@ fn ports_take_turns_and_close_discards_what_a_port_holds() {
     ));
     assert!(up(&mut udp).is_none());
     arrive(&mut udp, received(THERE, HERE, &wire_to_here(5, 9, b"d")));
-    assert!(matches!(to_ip(&mut udp), Some(ToIp::PortUnreachable(_))));
+    assert!(matches!(
+        to_ip(&mut udp),
+        Some(IpRequest::PortUnreachable(_))
+    ));
 }
 
 #[test]
@@ -494,7 +596,7 @@ fn a_full_port_or_entry_pool_drops_the_datagram_and_never_refuses_ip() {
     // The row holds the oldest datagram and the two entries the next two:
     // the fourth finds no room.
     for _ in 0..4 {
-        assert!(Room::<Up<FromIp<Buf, ()>>>::room(&udp));
+        assert!(Room::<Up<IpUp<Buf, ()>>>::room(&udp));
         arrive(&mut udp, received(THERE, HERE, &wire_to_here(5, 9, b"zz")));
     }
     assert_eq!(udp.drops(DropReason::Full), 1);

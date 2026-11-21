@@ -45,13 +45,13 @@ The IP discovery services still require separate implementations.
 | 9293 §3.8.4 | Do not declare failure from one unanswered probe | `ValidConfig`, `sendKeepAlive` |
 | 9293 §3.8.5 | Support urgent data of arbitrary total length | `stepCore`, `urgentField`, `receiveUrgent`, `Tcb.sndUp` |
 | 9293 §3.8.5 | Urgent pointer denotes the position after urgent text | `urgentField`, `receiveUrgent` |
-| 9293 §3.8.5 | Report new urgency and its end to the application | `receiveUrgent`, `deliver`, `Effect.urgent`, `Effect.status` |
+| 9293 §3.8.5 | Report new urgency and its end to the application | `receiveUrgent`, `consume`, `Effect.urgent`, `Effect.status` |
 | 9293 §3.8.6 | Tolerate a retracted window and negative usable capacity | `ackWindow`, `mayDispatch`, `beyondCwnd` |
 | 9293 §§3.8.6–3.8.6.1 | Probe a zero send window, including reopening after shrinkage | `persisting`, `zeroWindowProbe`, `poll`, `finalize` |
 | 9293 §3.8.6.1 | Keep a responsive zero-window peer connected | `completeAck`, `finalize`, `failureReady` |
 | 9293 §3.8.6.2.1 | Implement sender silly-window avoidance | `mayDispatch`, `dispatch`, `deadlines`, `poll` |
-| 9293 §3.9.1.3; §3.10.3 | Deliver ordered owned ranges without read grants; EOF follows buffered text | `deliver`, `Tcb.deliveryLimit`, `Effect.data` |
-| 9293 §3.8.6.2.2 | Implement receiver silly-window avoidance | `receiveWindow`, `deliver` |
+| 9293 §3.9.1.3; §3.10.3 | The application reads the ready text in place and says how much it took; EOF follows all of it | `Tcb.ready`, `Event.consumed`, `consume`, `deliver` |
+| 9293 §3.8.6.2.2 | Implement receiver silly-window avoidance | `receiveWindow`, `consume` |
 | 9293 §3.8.6.3 | Limit acknowledgment delay to less than half a second | `Allowed`, `acknowledge`, `acknowledge_deadline`, `finalize`, `TimerAdvance`, `TimersOnTime`, `TimersOnTime.ackDue`, required by `Conforms` and `HostConforms` |
 | 9293 §3.9.1.1 | Passive OPEN cannot modify an existing record | `Host.open`, `Host.nameUsed` |
 | 9293 §3.9.1.1 | Allow LISTEN on a port while a record with the same local port is in SYN-SENT or SYN-RECEIVED (MUST-42) | `Host` (separate `listeners` and `connections`), `Host.open` (passive OPEN checks only `Host.nameUsed`, never the ports of `connections`) |
@@ -107,7 +107,7 @@ The IP discovery services still require separate implementations.
 | 5681 §3.2 | Further duplicate ACKs inflate by one MSS | `duplicateAck` |
 | 5681 §3.2 | New cumulative ACK deflates to the slow-start threshold | `newAck` |
 | 5681 §4.2 | Send delayed ACKs within five hundred milliseconds | `Allowed`, `acknowledge`, `poll`, `TimerAdvance` |
-| 5681 §4.2 | At most one ACK per arrival except window updates | `acknowledge`, `holdAcks`, `finishEffects`, `deliver` |
+| 5681 §4.2 | At most one ACK per arrival except window updates | `acknowledge`, `holdAcks`, `finishEffects`, `consume` |
 | 7323 §§2.2–2.3 | Bilateral scaling offers, SYN exception, shift selection and clamping | `negotiate`, `offeredWindow`, `advertised`, `render`, `ValidConfig` |
 | 7323 §2.4 | Honor old receive windows and handle send-window shrinkage | `Tcb.maxRcvRight`, `honoredWindow`, `acceptable`, `receiveSynchronized` (passive SYN check), `retainText`, `receiveFin`; `ackWindow`, `mayDispatch` handle sender shrinkage |
 | 7323 §2.4 | Initial transmissions fit the current peer window | `mayDispatch`, `dispatch` |
@@ -153,17 +153,18 @@ requirements, including when the protocol codec takes their results as inputs.
 | RFC 9293 section 3.8.4 | Configurable idle keep-alives, defaults and repeated failure | Tcb, keepAliveEligible, sendKeepAlive, stepCore, finalize |
 | RFC 9293 section 3.8.6.1 | Persist probes, exponential spacing and responsive peer retention | persisting, zeroWindowProbe, completeAck, finalize, poll |
 | RFC 9293 section 3.8.6.2.1 | Sender SWS and override deadline | mayDispatch, dispatch, poll, finalize, deadlines |
-| RFC 9293 section 3.8.6.2.2 | Receiver SWS and advertised right edge | receiveText, receiveWindow, deliver |
+| RFC 9293 section 3.8.6.2.2 | Receiver SWS and advertised right edge | receiveText, receiveWindow, consume |
 | RFC 6191 section 2; RFC 9293 section 3.6 | TIME-WAIT reuse and old duplicate fallback | canReopen, receiveSegment, enqueue |
 | RFC 9293 section 3.7.2; RFC 7323 section 5.7 | Discovery requests, feedback, resegmentation and no fragmentation | startSyn, receiveIcmp, receiveAck, updatePath, retransmitHead, enqueue |
 
 INTERFACE
 Inputs are application OPEN, SEND, CLOSE, ABORT, STATUS and settings;
 decoded arrivals and ICMP errors from IP; path-size notifications; and tick
-inputs advancing time in milliseconds. RECEIVE is a pull of owned output,
-not a queued credit request. Dispatch, delivery, and finishing
-reception batches are internal engine services. Dispatch and delivery are
-subject to the duties in Conforms. EngineStep appends
+inputs advancing time in milliseconds. RECEIVE reads the ready text where
+it lies (`Tcb.ready`) and reports how much it took (`consumed`); it is not a
+queued credit request. Dispatch, delivery of the end of the stream, and
+finishing reception batches are internal engine services. Dispatch and
+delivery are subject to the duties in Conforms. EngineStep appends
 IP requests and application results to FIFO queues; drains remove their heads.
 The queues are bounded by the engine's capacities: an event whose result
 does not fit is not taken, and stays with the neighbor that offered it.
@@ -857,7 +858,6 @@ structure Tcb where
   sendCapacity : Nat := 65535
   sentCapacity : Nat := 1024
   receiveCapacity : Nat := 65535
-  deliveryLimit : UInt64 := 16384
   localMss : Nat := 1460
   mmsR : Nat := 1480
   byteCounting : Bool := false
@@ -930,7 +930,6 @@ inductive Effect
   | segment (p : Segment)
   | request
   | established
-  | data (span : ByteStream.Service.Range)
   | urgent (remaining : Nat)
   | endOfStream
   | reset
@@ -948,8 +947,10 @@ inductive Effect
 
 /-- RFC 9293 sections 3.9 and 3.10: application, wire and clock events.
     Writes transfer the shared owned range, with TCP urgent metadata separate.
-    Dispatch selects how many queued octets to send. Delivery moves an owned
-    range bounded by deliveryLimit into the output queue. Request carries
+    Dispatch selects how many queued octets to send. `consumed n`: the
+    application read the first `n` octets of the ready text where they lie
+    and took them (RFC 9293 section 3.9.1.3); delivery tells the end of the
+    stream once all of it is taken. Request carries
     the retained SYN and how long application admission may take. ActiveOpen from LISTEN is the OPEN of section 3.10.1
     with a remote socket; `broadcastRemote` is the IP layer's report that the
     remote address is broadcast or multicast (MUST-46). SetNagle is the
@@ -963,6 +964,7 @@ inductive Event
   | accept (iss : Int)
   | reject
   | write (span : ByteStream.Service.Range) (urgent : Bool)
+  | consumed (count : Nat)
   | deliver
   | close
   | reset
@@ -1023,7 +1025,7 @@ def ValidConfig (t : Tcb) : Prop :=
   t.ipOptionBytes + 60 < t.pathMtu ∧
   t.rtt.granularity > 0 ∧ t.initialRto ≥ 1000 ∧ t.rtt.rto ≥ 1000 ∧
   t.rtt.ceiling.all (fun cap => decide (60000 ≤ cap))
-  ∧ 0 < t.keepIdle ∧ 0 < t.keepInterval ∧ 2 ≤ t.keepLimit ∧ 0 < t.deliveryLimit.toNat
+  ∧ 0 < t.keepIdle ∧ 0 < t.keepInterval ∧ 2 ≤ t.keepLimit
   ∧ 0 < t.sentCapacity ∧ t.pathMtu < 2 ^ 32 ∧ t.diffserv.toNat < 64
 
 /-- RFC 9293 sections 3.3.2 and 3.10.7.4: states with sequence validation. -/
@@ -2064,28 +2066,26 @@ def receiveWindow (t : Tcb) : Nat :=
       max 1 (min (t.receiveFraction * t.receiveCapacity) (payloadLimit t))
     then free else t.rcvWindow
 
-/-- RFC 9293 sections 3.8.6.2.2, 3.8.5 and 3.10.3: owned delivery is ordered
-    and consumes once. The receiver SWS rule advances the right edge only when
-    the reduction reaches min(Fr * RCV.BUFF, Eff.snd.MSS), within what the
-    shift can advertise. The user is told when urgent data lies beyond what
-    was passed to it. RFC 5681 section 4.2: "A TCP receiver MUST NOT
-    generate more than one ACK for every incoming segment, other than to
-    update the offered window as the receiving application consumes new
-    data": the ACK goes out only when the window field it carries grows
-    (`advertised`); growth the shift rounds away announces nothing, and an
-    ACK for it would be a second ACK for a segment already acknowledged. -/
-def deliver (t : Tcb) : Tcb × List Effect :=
-  let count := min t.deliveryLimit.toNat t.ready.length
-  if count = 0 then
-    if t.peerFin && t.ready.isEmpty && !t.endSent then
-      ({ t with endSent := true }, [.endOfStream]) else (t, [])
-  else
-    let bytes := t.ready.take count
-    let rest := t.ready.drop count
+/-- RFC 9293 sections 3.8.6.2.2, 3.8.5 and 3.9.1.3: the application read
+    the first `count` octets of the ready text where they lie and took them
+    (a count past the ready text takes all of it). They leave the buffer, so
+    RCV.USER shrinks by as many, and the receiver SWS rule advances the
+    right edge only when the reduction reaches min(Fr * RCV.BUFF,
+    Eff.snd.MSS), within what the shift can advertise. The application is
+    told when urgent data lies beyond what it took. RFC 5681 section 4.2:
+    "A TCP receiver MUST NOT generate more than one ACK for every incoming
+    segment, other than to update the offered window as the receiving
+    application consumes new data": the ACK goes out only when the window
+    field it carries grows (`advertised`); growth the shift rounds away
+    announces nothing, and an ACK for it would be a second ACK for a segment
+    already acknowledged. -/
+def consume (t : Tcb) (count : Nat) : Tcb × List Effect :=
+  let taken := min count t.ready.length
+  if taken = 0 then (t, []) else
+    let rest := t.ready.drop taken
     let window := receiveWindow { t with ready := rest }
     let u := { t with
-      ready := rest, delivered := t.delivered + bytes.length,
-      rcvWindow := window }
+      ready := rest, delivered := t.delivered + taken, rcvWindow := window }
     let passed := t.rcvNext - (if t.peerFin then 1 else 0) - rest.length
     let urgent := match t.rcvUp with
       | some up =>
@@ -2093,7 +2093,14 @@ def deliver (t : Tcb) : Tcb × List Effect :=
         else if t.rcvNext - (if t.peerFin then 1 else 0) - t.ready.length < up then [.urgent 0]
         else []
       | none => []
-    (u, [.data ⟨bytes, bytes.length⟩] ++ urgent ++ if advertised u > advertised t then [acknowledgment u] else [])
+    (u, urgent ++ if advertised u > advertised t then [acknowledgment u] else [])
+
+/-- RFC 9293 section 3.10.3: once the peer's FIN is taken and the
+    application has consumed all the text before it, the end of the stream
+    is told, once. -/
+def deliver (t : Tcb) : Tcb × List Effect :=
+  if t.peerFin && t.ready.isEmpty && !t.endSent then
+    ({ t with endSent := true }, [.endOfStream]) else (t, [])
 
 /-- RFC 9293 section 3.8.6.1: a probe carries one new octet even when the
     window is zero (MUST-36). The persist timer runs only while nothing is
@@ -2298,6 +2305,7 @@ def stepCore (t : Tcb) (c : Choice) : Event → Tcb × List Effect × Bool
             else t.sndUp }, [], false)
       else (t, [.error .resources], false)
     else (t, [.error (if t.state = .closed then .nonexistent else .closing)], false)
+  | .consumed count => quiet (consume t count)
   | .deliver => quiet (deliver t)
   | .close =>
     match t.state with
@@ -2611,7 +2619,7 @@ def initial (c : Tcb) (recovery : Bool := false) : Tcb :=
     r2Syn := c.r2Syn, reportDelivery := c.reportDelivery, challengeLimit := c.challengeLimit,
     challengeInterval := c.challengeInterval, offeredScale := c.offeredScale,
     sendCapacity := c.sendCapacity, sentCapacity := c.sentCapacity,
-    receiveCapacity := c.receiveCapacity, deliveryLimit := c.deliveryLimit,
+    receiveCapacity := c.receiveCapacity,
     rcvWindow := if c.holdWindow then 0 else min 65535 c.receiveCapacity,
     localMss := c.localMss, mmsR := c.mmsR, byteCounting := c.byteCounting,
     sendFraction := c.sendFraction, receiveFraction := c.receiveFraction, timerSlack := c.timerSlack,
@@ -2645,11 +2653,12 @@ def deadlines (t : Tcb) : List Tick :=
   [t.pendingUntil, t.applicationDeadline, if failureReady t then t.userDeadline else none,
     t.timeWaitUntil, t.retransmitAt, t.ackDue, t.probeAt, t.overrideAt, t.keepAt].filterMap id
 
-/-- RFC 9293 sections 3.10.3 and 3.10.7.4: a delivery would answer a RECEIVE:
-    text within the configured delivery limit, or the peer's FIN with no
-    text left and EOF not yet given. -/
+/-- RFC 9293 sections 3.10.3 and 3.10.7.4: a delivery would answer a RECEIVE
+    with the end of the stream: the peer's FIN is taken, the application has
+    consumed all the text before it, and EOF is not yet given. Text is read
+    where it lies, with no delivery. -/
 def Deliverable (t : Tcb) : Prop :=
-  (t.ready ≠ [] ∧ t.deliveryLimit.toNat > 0) ∨ (t.peerFin = true ∧ t.ready = [] ∧ t.endSent = false)
+  t.peerFin = true ∧ t.ready = [] ∧ t.endSent = false
 
 /-! ## Endpoint interface and output queues -/
 
@@ -2883,38 +2892,81 @@ abbrev Engine.Fits (e : Engine) : Prop :=
       (if e.tcb.batchPending then e.batchReserve else 0) ≤ e.ipCapacity ∧
     e.userQueue.length ≤ e.userCapacity
 
-/-- RFC 9293 sections 3.9 and 3.10: enqueue every result exactly once.
+/-- A bare ACK and nothing else: the ACK control alone, no text, no SACK
+    block. -/
+def aloneAck (p : Segment) : Bool :=
+  let f := p.header.flags
+  f.ack && !f.cwr && !f.ece && !f.urg && !f.psh && !f.rst && !f.syn && !f.fin &&
+    p.data.isEmpty && !sackOption p
+
+/-- RFC 9293 section 3.10.7.4 (MUST-58): "the processing of received
+    segments MUST be implemented to aggregate ACK segments whenever
+    possible". A bare ACK `p` replaces the newest IP request, not yet
+    drained, when that is a bare ACK with the same sequence and
+    acknowledgment numbers: `p` carries the newer window and timestamps and
+    acknowledges everything the replaced one did. Only while no text is held
+    above a gap (`t.held`, the TCB after the event) and neither carries a
+    SACK block, so RFC 5681 section 4.2's immediate duplicate ACK for text
+    above a gap is never one of the two. -/
+def replacesQueuedAck (t : Tcb) (queue : List IpOutput) (p : Segment) : Bool :=
+  let queued : Bool := match queue.getLast? with
+    | some (.send q) =>
+      aloneAck q.segment && q.segment.header.seq == p.header.seq &&
+        q.segment.header.ack == p.header.ack
+    | _ => false
+  aloneAck p && t.held.isEmpty && queued
+
+/-- The request `enqueue` makes of a segment `p` the TCB `t` sends: the
+    connection's ports and IP settings, never fragmented, at the probe size of
+    the outstanding entry it starts or else the path MTU (RFC 1191, RFC 8201),
+    ECN-capable when it carries new data (RFC 3168 section 6.1.5). -/
+def outgoingOf (before : Engine) (t : Tcb) (p : Segment) : Outgoing :=
+  let p := { p with header := { p.header with
+    srcPort := before.pair.localSocket.port, dstPort := before.pair.remoteSocket.port } }
+  { pair := before.pair, segment := p,
+    diffserv := t.diffserv, ttl := t.ttl, sourceRoute := t.sourceRoute,
+    dontFragment := true,
+    pathMtuLimit := ((t.outstanding.find? (fun s => wireSeq s.start == p.seq)).bind
+      (fun s => s.probeMtu)).getD t.pathMtu,
+    ecn := if t.ecnActive && newData before.tcb t p then 2 else 0 }
+
+/-- `enqueue`'s step for one effect of a result whose TCB is `t`: a segment,
+    advice or path request to the IP queue, a bare ACK in place of a queued
+    one it replaces (`replacesQueuedAck`), anything else to the application. -/
+def enqueueEffect (before : Engine) (t : Tcb) (out : Engine) (effect : Effect) : Engine :=
+  match effect with
+  | .segment p =>
+    let packet := outgoingOf before t p
+    { out with ipQueue :=
+        if replacesQueuedAck t out.ipQueue packet.segment then out.ipQueue.dropLast ++ [.send packet]
+        else out.ipQueue ++ [.send packet] }
+  | .negativeAdvice => { out with ipQueue := out.ipQueue ++ [.negativeAdvice before.pair] }
+  | .pathDiscovery => { out with ipQueue := out.ipQueue ++ [.discoverPath before.pair] }
+  | .pathAck ack => { out with ipQueue := out.ipQueue ++ [.pathAck before.pair ack] }
+  | other => { out with userQueue := out.userQueue ++ [other] }
+
+/-- RFC 9293 sections 3.9 and 3.10: enqueue every result exactly once,
+    a bare ACK in place of a queued one it replaces (`replacesQueuedAck`).
     Congestion control and timestamps were processed before queueing.
     Draining is observation of an already-issued transmission request.
     Section 3.6 requires returning to TIME-WAIT when a reused SYN proves an
     old duplicate. Retain the complete old TCB while the new SYN-RECEIVED
     handshake is pending; a reset or duplicate SYN that returns it to LISTEN
-    restores that TCB and conservatively restarts its two-MSL linger. -/
+    restores that TCB and conservatively restarts its two-MSL linger. The
+    segments the old TCB had deferred to the end of a batch (section
+    3.10.7.4) were dropped with it when the SYN reused the connection
+    (`flush`), so the restored TCB defers none. -/
 def enqueue (before : Engine) (result : Tcb × List Effect) : Engine :=
   let saved := if before.tcb.state = .timeWait ∧ result.1.state = .synReceived then
     some before.tcb else before.previousTimeWait
   let result := if before.tcb.state = .synReceived ∧ result.1.state = .listen then
     match saved with
-    | some old => (enterTimeWait { old with now := result.1.now }, result.2)
+    | some old =>
+      (enterTimeWait { old with now := result.1.now, deferredSegments := [] }, result.2)
     | none => result
     else result
   let saved := if result.1.state = .synReceived then saved else none
-  result.2.foldl (fun out effect => match effect with
-    | .segment p =>
-      let p := { p with header := { p.header with
-        srcPort := before.pair.localSocket.port, dstPort := before.pair.remoteSocket.port } }
-      let packet : Outgoing := {
-        pair := before.pair, segment := p,
-        diffserv := result.1.diffserv, ttl := result.1.ttl, sourceRoute := result.1.sourceRoute,
-        dontFragment := true,
-        pathMtuLimit := ((result.1.outstanding.find? (fun s => wireSeq s.start == p.seq)).bind
-          (fun s => s.probeMtu)).getD result.1.pathMtu,
-        ecn := if result.1.ecnActive && newData before.tcb result.1 p then 2 else 0 }
-      { out with ipQueue := out.ipQueue ++ [.send packet] }
-    | .negativeAdvice => { out with ipQueue := out.ipQueue ++ [.negativeAdvice before.pair] }
-    | .pathDiscovery => { out with ipQueue := out.ipQueue ++ [.discoverPath before.pair] }
-    | .pathAck ack => { out with ipQueue := out.ipQueue ++ [.pathAck before.pair ack] }
-    | other => { out with userQueue := out.userQueue ++ [other] })
+  result.2.foldl (enqueueEffect before result.1)
       { before with tcb := result.1, previousTimeWait := saved }
 
 /-- The earliest armed deadline, before accounting for output capacity. -/
@@ -3056,8 +3108,8 @@ def DispatchFair {src : IssSource} (r : Run src) : Prop :=
       ((r.state n).tcb.sndNext < (r.state (n + 1)).tcb.sndNext ∨
         holdsSequence (r.state (n + 1)).tcb.state = false)
 
-/-- RFC 9293 sections 3.9.1.3 and 3.10.3: a pending deliverable RECEIVE
-    must be serviced by the engine or answered by termination. An unrelated
+/-- RFC 9293 sections 3.9.1.3 and 3.10.3: a pending end of the stream must
+    be told by the engine or answered by termination. An unrelated
     command error or an old queued notification cannot discharge this duty. -/
 def DeliveryPrompt {src : IssSource} (r : Run src) : Prop :=
   ∀ n, Deliverable (r.state n).tcb → ∃ m, n ≤ m ∧
@@ -3574,17 +3626,16 @@ def HostDispatchFair {src : IssSource} (r : HostRun src) : Prop :=
        (∀ next ∈ (r.state (n + 1)).connections, next.name = «name» →
          c.engine.tcb.sndNext < next.engine.tcb.sndNext))
 
-/-- RFC 9293 sections 3.9.1.3 and 3.10.3: each deliverable named record
-    must deliver text, deliver EOF, or terminate. Existing user-queue
-    entries and another record's progress cannot discharge the obligation. -/
+/-- RFC 9293 sections 3.9.1.3 and 3.10.3: each named record with a pending
+    end of the stream must tell it or terminate. Existing user-queue entries
+    and another record's progress cannot discharge the obligation. -/
 def HostDeliveryPrompt {src : IssSource} (r : HostRun src) : Prop :=
   ∀ n c, c ∈ (r.state n).connections → Deliverable c.engine.tcb →
     ∃ m, n ≤ m ∧
       ((∀ current ∈ (r.state m).connections, current.name ≠ c.name) ∨
        ∃ current ∈ (r.state m).connections, current.name = c.name ∧
          (∀ next ∈ (r.state (m + 1)).connections, next.name = c.name →
-           current.engine.tcb.delivered < next.engine.tcb.delivered ∨
-           (current.engine.tcb.endSent = false ∧ next.engine.tcb.endSent = true)))
+           current.engine.tcb.endSent = false ∧ next.engine.tcb.endSent = true))
 
 /-- RFC 9293 sections 3.8.6.3 (MUST-40) and 3.10.8: the host services every
     connection's timers on time. The host's clock never passes an armed
@@ -4050,8 +4101,7 @@ example :
     let t : Tcb :=
     { state := .established, receiveCapacity := 1000,
       rcvWindow := 900, ready := List.replicate 100 1, congestion := { mss := 100 } }
-    (deliver { t with deliveryLimit := 10 }).1.rcvWindow = 900 ∧
-      (deliver { t with deliveryLimit := 100 }).1.rcvWindow = 1000 := by
+    (consume t 10).1.rcvWindow = 900 ∧ (consume t 100).1.rcvWindow = 1000 := by
   decide +kernel
 
 private def reuseOld : Tcb :=

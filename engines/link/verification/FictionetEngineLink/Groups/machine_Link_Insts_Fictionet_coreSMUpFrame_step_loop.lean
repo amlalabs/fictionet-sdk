@@ -4,12 +4,8 @@ public import Aeneas
 public import FictionetCore.Groups.SM
 public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.Time
-public import FictionetCore.Groups.pool_Id
-public import FictionetCore.Groups.pool_Packet
-public import FictionetCore.Groups.pool_State
 public import FictionetCore.Groups.stack_Up
 public import FictionetInterfaceFrames.Groups.Frame
-public import FictionetEngineLink.Groups.rows_Armed
 public import FictionetEngineLink.Groups.table_Timer
 public import FictionetEngineLink.Groups.machine_Ipv6
 public import FictionetEngineLink.Groups.wire_nd_envelope_loop
@@ -33,134 +29,92 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_link
-/-- [fictionet_engine_link::machine::{impl fictionet_core::SM<fictionet_core::stack::Up<fictionet_interface_frames::Frame<P>>> for fictionet_engine_link::machine::Link<P, K, R, X, T>}::step]: loop 0:
+/-- [fictionet_engine_link::machine::{impl fictionet_core::SM<fictionet_core::stack::Up<fictionet_interface_frames::Frame<Clause0_Packet>>> for fictionet_engine_link::machine::Link<M, Clause0_Packet, Clause0_Packets, Clause0_Rows, Clause0_Buckets, Clause0_Timers, Clause0_Down, Clause0_Up>}::step]: loop 0:
     Source: 'engines/link/src/machine.rs'
     Visibility: public -/
 @[rust_loop]
 def machine.Link.Insts.Fictionet_coreSMUpFrame.step_loop
-  {P : Type _} {K : Type _} {R : Type _} {X : Type _} {T : Type _} {I : Type _}
-  (fictionet_corepoolPacketInst : fictionet_core.pool.Packet P)
-  (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets K P)
-  (coreconvertAsRefRSliceSlotRowInst : core.convert.AsRef R (Slice
-  (fictionet_core.pool.Slot (rows.Row P)))) (coreconvertAsMutRSliceSlotRowInst
-  : core.convert.AsMut R (Slice (fictionet_core.pool.Slot (rows.Row P))))
-  (coreconvertAsRefXSliceOptionIdInst : core.convert.AsRef X (Slice (Option
-  fictionet_core.pool.Id))) (coreconvertAsMutXSliceOptionIdInst :
-  core.convert.AsMut X (Slice (Option fictionet_core.pool.Id)))
-  (coreconvertAsRefTSliceOptionTimerInst : core.convert.AsRef T (Slice (Option
-  table.Timer))) (coreconvertAsMutTSliceOptionTimerInst : core.convert.AsMut T
-  (Slice (Option table.Timer))) (fictionet_coreSourceIUpFrameInst :
+  {M : Type _} {I : Type _} {Clause0_Packet : Type _} {Clause0_Packets :
+  Type _} {Clause0_Rows : Type _} {Clause0_Buckets : Type _} {Clause0_Timers :
+  Type _} {Clause0_Down : Type _} {Clause0_Up : Type _} (memoryMemoryInst :
+  memory.Memory M Clause0_Packet Clause0_Packets Clause0_Rows Clause0_Buckets
+  Clause0_Timers Clause0_Down Clause0_Up) (fictionet_coreSourceIUpFrameInst :
   fictionet_core.Source I (fictionet_core.stack.Up
-  (fictionet_interface_frames.Frame P))) (self : machine.Link P K R X T)
-  (inputs : I) (did : Bool) :
-  Result ((machine.Link P K R X T) × I × Bool)
+  (fictionet_interface_frames.Frame Clause0_Packet)))
+  (self : machine.Link M Clause0_Packet Clause0_Packets Clause0_Rows
+  Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up) (inputs : I)
+  (did : Bool) :
+  Result ((machine.Link M Clause0_Packet Clause0_Packets Clause0_Rows
+    Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up) × I × Bool)
   := do
-  let b ←
-    machine.Link.frame_room fictionet_corepoolPacketInst
-      fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-      coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-      coreconvertAsMutXSliceOptionIdInst coreconvertAsRefTSliceOptionTimerInst
-      coreconvertAsMutTSliceOptionTimerInst self
+  let b ← machine.Link.frame_room memoryMemoryInst self
   if b
   then
     let (o, inputs1) ← fictionet_coreSourceIUpFrameInst.next inputs
     match o with
     | none => ok (self, inputs1, did)
     | some u =>
-      let self1 ←
-        ipv4.Link.receive fictionet_corepoolPacketInst
-          fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-          coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-          coreconvertAsMutXSliceOptionIdInst
-          coreconvertAsRefTSliceOptionTimerInst
-          coreconvertAsMutTSliceOptionTimerInst self u
-      machine.Link.Insts.Fictionet_coreSMUpFrame.step_loop
-        fictionet_corepoolPacketInst fictionet_corepoolPacketsInst
-        coreconvertAsRefRSliceSlotRowInst coreconvertAsMutRSliceSlotRowInst
-        coreconvertAsRefXSliceOptionIdInst coreconvertAsMutXSliceOptionIdInst
-        coreconvertAsRefTSliceOptionTimerInst
-        coreconvertAsMutTSliceOptionTimerInst fictionet_coreSourceIUpFrameInst
-        self1 inputs1 true
+      let self1 ← ipv4.Link.receive memoryMemoryInst self u
+      machine.Link.Insts.Fictionet_coreSMUpFrame.step_loop memoryMemoryInst
+        fictionet_coreSourceIUpFrameInst self1 inputs1 true
   else ok (self, inputs, did)
 partial_fixpoint
 
-/-- [fictionet_engine_link::machine::{impl fictionet_core::SM<fictionet_core::stack::Up<fictionet_interface_frames::Frame<P>>> for fictionet_engine_link::machine::Link<P, K, R, X, T>}::step]:
+/-- [fictionet_engine_link::machine::{impl fictionet_core::SM<fictionet_core::stack::Up<fictionet_interface_frames::Frame<Clause0_Packet>>> for fictionet_engine_link::machine::Link<M, Clause0_Packet, Clause0_Packets, Clause0_Rows, Clause0_Buckets, Clause0_Timers, Clause0_Down, Clause0_Up>}::step]:
     Source: 'engines/link/src/machine.rs'
     Visibility: public -/
 def machine.Link.Insts.Fictionet_coreSMUpFrame.step
-  {P : Type _} {K : Type _} {R : Type _} {X : Type _} {T : Type _} {I : Type _}
-  (fictionet_corepoolPacketInst : fictionet_core.pool.Packet P)
-  (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets K P)
-  (coreconvertAsRefRSliceSlotRowInst : core.convert.AsRef R (Slice
-  (fictionet_core.pool.Slot (rows.Row P)))) (coreconvertAsMutRSliceSlotRowInst
-  : core.convert.AsMut R (Slice (fictionet_core.pool.Slot (rows.Row P))))
-  (coreconvertAsRefXSliceOptionIdInst : core.convert.AsRef X (Slice (Option
-  fictionet_core.pool.Id))) (coreconvertAsMutXSliceOptionIdInst :
-  core.convert.AsMut X (Slice (Option fictionet_core.pool.Id)))
-  (coreconvertAsRefTSliceOptionTimerInst : core.convert.AsRef T (Slice (Option
-  table.Timer))) (coreconvertAsMutTSliceOptionTimerInst : core.convert.AsMut T
-  (Slice (Option table.Timer))) (fictionet_coreSourceIUpFrameInst :
+  {M : Type _} {I : Type _} {Clause0_Packet : Type _} {Clause0_Packets :
+  Type _} {Clause0_Rows : Type _} {Clause0_Buckets : Type _} {Clause0_Timers :
+  Type _} {Clause0_Down : Type _} {Clause0_Up : Type _} (memoryMemoryInst :
+  memory.Memory M Clause0_Packet Clause0_Packets Clause0_Rows Clause0_Buckets
+  Clause0_Timers Clause0_Down Clause0_Up) (fictionet_coreSourceIUpFrameInst :
   fictionet_core.Source I (fictionet_core.stack.Up
-  (fictionet_interface_frames.Frame P))) (self : machine.Link P K R X T)
+  (fictionet_interface_frames.Frame Clause0_Packet)))
+  (self : machine.Link M Clause0_Packet Clause0_Packets Clause0_Rows
+  Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up)
   (now : fictionet_core.Time) (inputs : I) :
-  Result ((Option fictionet_core.Time) × (machine.Link P K R X T) × I)
+  Result ((Option fictionet_core.Time) × (machine.Link M Clause0_Packet
+    Clause0_Packets Clause0_Rows Clause0_Buckets Clause0_Timers Clause0_Down
+    Clause0_Up) × I)
   := do
-  let (did, self1) ←
-    machine.Link.advance fictionet_corepoolPacketInst
-      fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-      coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-      coreconvertAsMutXSliceOptionIdInst coreconvertAsRefTSliceOptionTimerInst
-      coreconvertAsMutTSliceOptionTimerInst self now
+  let (did, self1) ← machine.Link.advance memoryMemoryInst self now
   let (self2, inputs1, did1) ←
-    machine.Link.Insts.Fictionet_coreSMUpFrame.step_loop
-      fictionet_corepoolPacketInst fictionet_corepoolPacketsInst
-      coreconvertAsRefRSliceSlotRowInst coreconvertAsMutRSliceSlotRowInst
-      coreconvertAsRefXSliceOptionIdInst coreconvertAsMutXSliceOptionIdInst
-      coreconvertAsRefTSliceOptionTimerInst
-      coreconvertAsMutTSliceOptionTimerInst fictionet_coreSourceIUpFrameInst
-      self1 inputs did
+    machine.Link.Insts.Fictionet_coreSMUpFrame.step_loop memoryMemoryInst
+      fictionet_coreSourceIUpFrameInst self1 inputs did
   let t ←
-    table.Table.settle coreconvertAsRefRSliceSlotRowInst
-      coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-      coreconvertAsMutXSliceOptionIdInst coreconvertAsRefTSliceOptionTimerInst
-      coreconvertAsMutTSliceOptionTimerInst self2.table
+    table.Table.settle
+      memoryMemoryInst.coreconvertAsRefSelf_RowsSliceSlotRowInst
+      memoryMemoryInst.coreconvertAsMutSelf_RowsSliceSlotRowInst
+      memoryMemoryInst.coreconvertAsRefSelf_BucketsSliceOptionIdInst
+      memoryMemoryInst.coreconvertAsMutSelf_BucketsSliceOptionIdInst
+      memoryMemoryInst.coreconvertAsRefSelf_TimersSliceOptionTimerInst
+      memoryMemoryInst.coreconvertAsMutSelf_TimersSliceOptionTimerInst
+      self2.table
   if did1
   then ok (some now, { self2 with table := t }, inputs1)
   else
     let o ←
-      machine.Link.Insts.Fictionet_coreWake.wake fictionet_corepoolPacketInst
-        fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-        coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-        coreconvertAsMutXSliceOptionIdInst
-        coreconvertAsRefTSliceOptionTimerInst
-        coreconvertAsMutTSliceOptionTimerInst { self2 with table := t }
+      machine.Link.Insts.Fictionet_coreWake.wake memoryMemoryInst
+        { self2 with table := t }
     ok (o, { self2 with table := t }, inputs1)
 
-/-- Trait implementation: [fictionet_engine_link::machine::{impl fictionet_core::SM<fictionet_core::stack::Up<fictionet_interface_frames::Frame<P>>> for fictionet_engine_link::machine::Link<P, K, R, X, T>}]
+/-- Trait implementation: [fictionet_engine_link::machine::{impl fictionet_core::SM<fictionet_core::stack::Up<fictionet_interface_frames::Frame<Clause0_Packet>>> for fictionet_engine_link::machine::Link<M, Clause0_Packet, Clause0_Packets, Clause0_Rows, Clause0_Buckets, Clause0_Timers, Clause0_Down, Clause0_Up>}]
     Source: 'engines/link/src/machine.rs' -/
 @[reducible]
-def machine.Link.Insts.Fictionet_coreSMUpFrame {P : Type _} {K : Type _} {R :
-  Type _} {X : Type _} {T : Type _} (fictionet_corepoolPacketInst :
-  fictionet_core.pool.Packet P) (fictionet_corepoolPacketsInst :
-  fictionet_core.pool.Packets K P) (coreconvertAsRefRSliceSlotRowInst :
-  core.convert.AsRef R (Slice (fictionet_core.pool.Slot (rows.Row P))))
-  (coreconvertAsMutRSliceSlotRowInst : core.convert.AsMut R (Slice
-  (fictionet_core.pool.Slot (rows.Row P)))) (coreconvertAsRefXSliceOptionIdInst
-  : core.convert.AsRef X (Slice (Option fictionet_core.pool.Id)))
-  (coreconvertAsMutXSliceOptionIdInst : core.convert.AsMut X (Slice (Option
-  fictionet_core.pool.Id))) (coreconvertAsRefTSliceOptionTimerInst :
-  core.convert.AsRef T (Slice (Option table.Timer)))
-  (coreconvertAsMutTSliceOptionTimerInst : core.convert.AsMut T (Slice (Option
-  table.Timer))) : fictionet_core.SM (machine.Link P K R X T)
-  (fictionet_core.stack.Up (fictionet_interface_frames.Frame P)) := {
+def machine.Link.Insts.Fictionet_coreSMUpFrame {M : Type _} {Clause0_Packet :
+  Type _} {Clause0_Packets : Type _} {Clause0_Rows : Type _} {Clause0_Buckets :
+  Type _} {Clause0_Timers : Type _} {Clause0_Down : Type _} {Clause0_Up :
+  Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Rows Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up) :
+  fictionet_core.SM (machine.Link M Clause0_Packet Clause0_Packets Clause0_Rows
+  Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up)
+  (fictionet_core.stack.Up (fictionet_interface_frames.Frame Clause0_Packet))
+  := {
   step := fun {I : Type} (fictionet_coreSourcePUpFrameInst :
     fictionet_core.Source I (fictionet_core.stack.Up
-    (fictionet_interface_frames.Frame P))) =>
-    machine.Link.Insts.Fictionet_coreSMUpFrame.step
-    fictionet_corepoolPacketInst fictionet_corepoolPacketsInst
-    coreconvertAsRefRSliceSlotRowInst coreconvertAsMutRSliceSlotRowInst
-    coreconvertAsRefXSliceOptionIdInst coreconvertAsMutXSliceOptionIdInst
-    coreconvertAsRefTSliceOptionTimerInst coreconvertAsMutTSliceOptionTimerInst
+    (fictionet_interface_frames.Frame Clause0_Packet))) =>
+    machine.Link.Insts.Fictionet_coreSMUpFrame.step memoryMemoryInst
     fictionet_coreSourcePUpFrameInst
 }
 

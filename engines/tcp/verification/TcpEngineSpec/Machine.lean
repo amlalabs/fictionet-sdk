@@ -7,9 +7,9 @@ over the spec alone (no translation imported):
 - an acknowledgment taken with a full retransmission queue moves SND.UNA to
   it and frees a place (`full_queue_ack_frees`, `receiveAck_sndUna`,
   `full_queue_takes_ack`), RFC 9293 sections 3.8.1 and 3.10.7.4;
-- without the TIME-WAIT reuse choice of section 3.6 no transition saves a
-  TIME-WAIT TCB (`enqueue_noReopen`): only the SYN that `canReopen` accepts
-  takes a TIME-WAIT connection to SYN-RECEIVED.
+- which functions keep a connection out of SYN-RECEIVED: only `startSyn`
+  (from LISTEN or the TIME-WAIT reuse of section 3.6) and a SYN in SYN-SENT
+  enter it.
 -/
 
 namespace TcpSpec
@@ -225,13 +225,11 @@ theorem zeroWindowProbe_place (t : Tcb) (wf : t.Wf) (persist : persisting t = tr
   rw [persisting_empty t wf persist]
   exact wf.1.1
 
-/-! ## No TIME-WAIT TCB is saved without the reuse choice
+/-! ## What keeps a connection out of SYN-RECEIVED
 
-RFC 9293 section 3.6 lets a TIME-WAIT connection take a new SYN
-(`canReopen`) only under the choice `reopenTimeWait`. Outside that branch of
-`receiveSegment`, only `startSyn` (from LISTEN or the TIME-WAIT reuse) and a
-SYN in SYN-SENT enter SYN-RECEIVED, so no function below takes any other
-state there. -/
+Only `startSyn` (from LISTEN or the TIME-WAIT reuse of RFC 9293 section 3.6,
+`canReopen`) and a SYN in SYN-SENT enter SYN-RECEIVED, so no function below
+takes any other state there. -/
 
 theorem flush_state (t : Tcb) (s : State) : (flush t s).state = s := rfl
 theorem enterTimeWait_state (t : Tcb) : (enterTimeWait t).state = .timeWait := rfl
@@ -421,82 +419,98 @@ theorem holdAcks_state (more : Bool) (r : Tcb × List Effect × Bool) :
     (holdAcks more r).1.state = r.1.state := by
   unfold holdAcks; split <;> rfl
 
-/-- RFC 9293 section 3.6: from TIME-WAIT, without `reopenTimeWait`, no event
-    reaches SYN-RECEIVED. -/
-theorem step_timeWait_ns (t : Tcb) (c : Choice) (time : Tick) (e : Event)
-    (wait : t.state = .timeWait) (off : c.reopenTimeWait = false) :
-    (step t c time e).1.state ≠ .synReceived := by
+/-! ## Only an arrival takes SYN-RECEIVED back to LISTEN
+
+RFC 9293 section 3.10.7.4: a passive SYN-RECEIVED connection returns to
+LISTEN only on a reset or a SYN (`returnToListen`, from `receiveSegment`).
+Every other event keeps the state, flushes to CLOSED or sends a FIN, so
+`enqueue` restores a saved TIME-WAIT TCB (section 3.6) only on an arrival. -/
+
+theorem ite_nl2 {c : Prop} [Decidable c] {a b : Tcb × List Effect}
+    (ha : a.1.state ≠ .listen) (hb : b.1.state ≠ .listen) :
+    (if c then a else b).1.state ≠ .listen := by
+  split <;> assumption
+
+theorem sendFin_nl (t : Tcb) (h : t.state ≠ .listen) : (sendFin t).1.state ≠ .listen := by
+  unfold sendFin; keep_state
+
+theorem dispatch_nl (t : Tcb) (c : Choice) (n : Nat) (h : t.state ≠ .listen) :
+    (dispatch t c n).1.state ≠ .listen := by
+  unfold dispatch; dsimp only; split
+  · exact sendFin_nl _ h
+  · exact sendFin_nl _ h
+
+theorem poll_nl (t : Tcb) (c : Choice) (h : t.state ≠ .listen) :
+    (poll t c).1.state ≠ .listen := by
+  have head : ∀ v : Tcb, v.state = t.state → (retransmitHead v).1.state ≠ .listen := by
+    intro v hv; rw [retransmitHead_state, hv]; exact h
+  have flushed : ∀ fx : List Effect, ((flush t, fx) : Tcb × List Effect).1.state ≠ .listen :=
+    fun _ => by simp [flush_state]
+  have probe : (zeroWindowProbe t).1.state ≠ .listen := by
+    unfold zeroWindowProbe; keep_state
+  have keep : (sendKeepAlive t c).1.state ≠ .listen := by
+    unfold sendKeepAlive; keep_state
+  unfold poll
+  refine ite_nl2 (flushed _) (ite_nl2 (flushed _) (ite_nl2 (flushed _) (ite_nl2 (flushed _)
+    (ite_nl2 ?_ (ite_nl2 h (ite_nl2 probe (ite_nl2 ?_ (ite_nl2 keep h))))))))
+  · dsimp only
+    split
+    · exact head _ rfl
+    · exact head _ rfl
+  · dsimp only; exact dispatch_nl _ _ _ h
+
+/-- From SYN-RECEIVED, no event but an arrival reaches LISTEN. -/
+theorem step_synReceived_nl (t : Tcb) (c : Choice) (time : Tick) (e : Event)
+    (notSeg : ∀ a iss, e ≠ .segment a iss) (h : t.state = .synReceived) :
+    (step t c time e).1.state ≠ .listen := by
   unfold step
   dsimp only
   rw [finalize_state]
-  have w : (advance t time).state = .timeWait := wait
+  have w : (advance t time).state = .synReceived := h
   generalize advance t time = u at w ⊢
-  have h : u.state ≠ .synReceived := by rw [w]; decide
+  have nl : u.state ≠ .listen := by rw [w]; decide
   split
-  · exact h
+  · exact nl
   · cases e with
-    | segment a iss =>
+    | segment a iss => exact absurd rfl (notSeg a iss)
+    | close =>
+      simp only [stepCore, w, quiet]
+      exact sendFin_nl _ (by simp)
+    | reset =>
+      simp only [stepCore, quiet, abort, w]
+      simp [flush_state]
+    | illegalOptions =>
       simp only [stepCore]
       split
-      · have r : ∀ v : Tcb, v.state = u.state →
-            (receiveSegment v c a.segment iss a.ce).1.state ≠ .synReceived := by
-          intro v hv
-          unfold receiveSegment
-          simp only [hv, w, off, Bool.false_eq_true, and_false, ↓reduceIte]
-          exact receiveSynchronized_ns _ _ _ _ (by rw [hv]; exact h)
-        have routed : ∀ (x : Bool) (m : Nat), (updatePath (if x = true then
-            { u with sourceRoute := a.returnRoute } else u) m).state = u.state := by
-          intro x m; unfold updatePath; dsimp only; split <;> rfl
-        rw [holdAcks_state]
-        dsimp only
-        exact r _ (routed _ _)
-      · rw [holdAcks_state]; exact h
-    | deliver =>
-      simp only [stepCore, quiet]
-      unfold deliver; keep_state
-    | dispatch n => exact dispatch_ns _ _ _ h
-    | poll => exact poll_ns _ _ h
-    | reset =>
-      simp only [stepCore, quiet]
-      unfold abort reject; keep_state
-    | icmp e =>
-      simp only [stepCore, quiet]
-      unfold receiveIcmp; keep_state
-    | finishBatch =>
-      simp only [stepCore]
-      unfold holdAcks; keep_state
-    | close =>
-      simp only [stepCore, w]; decide
-    | accept iss =>
-      simp only [stepCore, w, reduceCtorEq, ↓reduceIte]; decide
-    | _ =>
-      simp only [stepCore, w, quiet]
+      · simp only [quiet, abort, w]
+        simp [flush_state]
+      · exact nl
+    | dispatch n => exact dispatch_nl _ _ _ nl
+    | poll => exact poll_nl _ _ nl
+    | finishBatch => simp only [stepCore]; rw [holdAcks_state]; exact nl
+    | consumed n =>
+      simp only [stepCore, quiet, consume]
       keep_state
-      all_goals first
-        | exact abort_ns _ h
-        | exact dispatch_ns _ _ _ h
-
-/-- RFC 9293 section 3.6: an engine that holds no saved TIME-WAIT TCB and
-    never chooses TIME-WAIT reuse holds none after any event. -/
-theorem enqueue_noReopen (s : Engine) (c : Choice) (time : Tick) (e : Event)
-    (clear : s.previousTimeWait = none) (off : c.reopenTimeWait = false) :
-    (enqueue s (step s.tcb c time e)).previousTimeWait = none := by
-  have saved : (if s.tcb.state = .timeWait ∧ (step s.tcb c time e).1.state = .synReceived then
-      some s.tcb else s.previousTimeWait) = none := by
-    split
-    · rename_i h; exact absurd h.2 (step_timeWait_ns _ _ _ _ h.1 off)
-    · exact clear
-  unfold enqueue
-  dsimp only
-  simp only [saved]
-  apply foldl_keeps (fun out : Engine => out.previousTimeWait = none)
-  · intro out eff h; split <;> exact h
-  · dsimp only; simp only [ite_self]
+    | deliver =>
+      simp only [stepCore, quiet, deliver]
+      keep_state
+    | icmp er =>
+      simp only [stepCore, quiet, receiveIcmp]
+      keep_state
+    | probePath mtu =>
+      simp only [stepCore]
+      by_cases hc : (if u.ipv6 then 1280 else 68) ≤ mtu ∧ mtu ≤ (if u.ipv6 then 65575 else 65535)
+      · rw [ite_eq_left hc]
+        show (dispatch (updatePath u mtu) c (payloadLimit (updatePath u mtu))).1.state ≠ .listen
+        exact dispatch_nl _ _ _ nl
+      · rw [ite_eq_right hc]
+        exact nl
+    | recover => simp [stepCore, flush_state]
+    | _ => simp only [stepCore, w, updatePath]; keep_state
 
 #print axioms full_queue_takes_ack
 #print axioms deferred_fits
 #print axioms dispatch_push
 #print axioms retransmitHead_push
-#print axioms enqueue_noReopen
 
 end TcpSpec

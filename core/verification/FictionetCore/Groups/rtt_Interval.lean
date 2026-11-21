@@ -4,6 +4,8 @@ public import Aeneas
 public import FictionetCore.Groups.rtt_maximum
 public import FictionetCore.Groups.rtt_SCALE
 public import FictionetCore.Groups.rtt_subtract
+public import FictionetCore.Groups.rtt_times
+public import FictionetCore.Groups.rtt_plus
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -93,26 +95,26 @@ def rtt.first (sample : Std.U64) : Result rtt.Estimate := do
 /-- [fictionet_core::rtt::next]:
     Source: 'core/src/rtt.rs' -/
 def rtt.next
-  (before : rtt.Estimate) (sample : Std.U64) : Result rtt.Estimate := do
+  (estimate : rtt.Estimate) (sample : Std.U64) : Result rtt.Estimate := do
   let i ← lift (core.convert.num.FromU128U64.from sample)
   let value ← i * rtt.SCALE
-  let i1 ← rtt.subtract before.smoothed.lower value
-  let i2 ← rtt.subtract value before.smoothed.upper
+  let i1 ← rtt.subtract estimate.smoothed.lower value
+  let i2 ← rtt.subtract value estimate.smoothed.upper
   let lower ← rtt.maximum i1 i2
-  let i3 ← rtt.subtract before.smoothed.upper value
-  let i4 ← rtt.subtract value before.smoothed.lower
+  let i3 ← rtt.subtract estimate.smoothed.upper value
+  let i4 ← rtt.subtract value estimate.smoothed.lower
   let upper ← rtt.maximum i3 i4
-  let i5 ← 7#u128 * before.smoothed.lower
-  let i6 ← i5 + value
+  let i5 ← rtt.times 7#u128 estimate.smoothed.lower
+  let i6 ← rtt.plus i5 value
   let i7 ← i6 / 8#u128
-  let i8 ← 7#u128 * before.smoothed.upper
-  let i9 ← i8 + value
+  let i8 ← rtt.times 7#u128 estimate.smoothed.upper
+  let i9 ← rtt.plus i8 value
   let i10 ← core.num.U128.div_ceil i9 8#u128
-  let i11 ← 3#u128 * before.variation.lower
-  let i12 ← i11 + lower
+  let i11 ← rtt.times 3#u128 estimate.variation.lower
+  let i12 ← rtt.plus i11 lower
   let i13 ← i12 / 4#u128
-  let i14 ← 3#u128 * before.variation.upper
-  let i15 ← i14 + upper
+  let i14 ← rtt.times 3#u128 estimate.variation.upper
+  let i15 ← rtt.plus i14 upper
   let i16 ← core.num.U128.div_ceil i15 4#u128
   ok
     {

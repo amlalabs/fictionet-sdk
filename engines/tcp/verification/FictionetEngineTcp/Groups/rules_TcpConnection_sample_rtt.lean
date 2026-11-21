@@ -2,11 +2,11 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.rtt_Tcp
+public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.control_CYCLE
 public import FictionetEngineTcp.Groups.control_sub0
 public import FictionetEngineTcp.Groups.control_Timed
-public import FictionetEngineTcp.Groups.types_Route
-public import FictionetEngineTcp.Groups.types_SackBlock
+public import FictionetEngineTcp.Groups.types_Threshold
 public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.send_Sent_length
@@ -47,17 +47,15 @@ def rules.TcpConnection.sample_rtt
   (self : TcpConnection B S R V SENT IPQ USERQ DEFER) (sample : Std.U64) :
   Result (TcpConnection B S R V SENT IPQ USERQ DEFER)
   := do
-  let t ← fictionet_core.rtt.Tcp.new self.tcb.rtt_config
-  let (old, _) := core.mem.replace self.tcb.rtt t
-  let t1 ←
-    fictionet_core.rtt.Tcp.observe self.tcb.rtt_config old
+  let t ←
+    fictionet_core.rtt.Tcp.observe self.tcb.rtt_config self.tcb.rtt
       {
         sent_at := 0#u64,
         acknowledged_at := sample,
         retransmitted := false,
         timestamp_disambiguated := false
       }
-  ok { self with tcb := { self.tcb with rtt := t1 } }
+  ok { self with tcb := { self.tcb with rtt := t } }
 
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::take_sample]:
     Source: 'engines/tcp/src/rules.rs' -/
@@ -132,7 +130,7 @@ def rules.TcpConnection.take_timestamp_sample
           coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
           coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self ack
       | some ts =>
-        let b ← send.SentRing.echoed self.sent ts.echo self.tcb.now
+        let b ← send.SentRing.echoed self.sent ts.echo self.tcb.now ack
         if b
         then
           let i ← control.Tcb.timestamp self.tcb

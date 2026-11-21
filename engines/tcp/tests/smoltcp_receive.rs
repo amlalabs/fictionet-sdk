@@ -1,12 +1,13 @@
 //! Receive scenarios ported from smoltcp 0.14's socket tests in
-//! src/socket/tcp.rs. Owned Data delivery frees receive storage immediately;
-//! HoldWindow prevents replenishment, and releasing it models an application
-//! read that makes receive space available. Packet counts, notice boundaries,
+//! src/socket/tcp.rs. The application reads received text in place; one
+//! that reads nothing (`Host::hold`) leaves it in the receive buffer, which
+//! closes the window as it fills, and reading again makes receive space
+//! available. Packet counts, notice boundaries,
 //! exact positive windows and implementation-specific ACK schedules are omitted.
 
 mod support;
 
-use fictionet_engine_tcp::{Command, Config, Notice, Options, Segment, State, flags};
+use fictionet_engine_tcp::{Config, Options, Report, Segment, State, ToUser, UserCall, flags};
 use support::*;
 
 fn connected() -> Connected {
@@ -21,6 +22,12 @@ fn receive(c: &mut Connected, offset: u32, bits: u8, bytes: &[u8]) {
         65535,
         bytes,
     )));
+}
+
+/// The text received and not yet read, read where it lies.
+fn unread(c: &Connected) -> Vec<u8> {
+    let (first, second) = c.host.tcp.readable();
+    [first, second].concat()
 }
 
 fn acked(packets: &[Segment<Buf>], seq: u32, ack: u32) {
@@ -59,21 +66,28 @@ fn zero_ack(c: &mut Connected) {
 }
 
 fn no_end(c: &Connected) {
-    assert!(!c.host.was_told(|n| matches!(n, Notice::EndOfStream)));
+    assert!(
+        !c.host
+            .was_told(|n| matches!(n, ToUser::Report(Report::ConnectionClosing)))
+    );
 }
 
 fn ended(c: &Connected, bytes: &[u8], state: State) {
     assert_eq!(c.host.read(), bytes);
     assert_eq!(c.host.tcp.state(), state);
+    assert_eq!(
+        c.host.end_after,
+        Some(bytes.len()),
+        "text must precede end of stream"
+    );
     let mut end = false;
     for notice in &c.host.notices {
         match notice {
-            Notice::Data(_) => assert!(!end, "text must precede end of stream"),
-            Notice::EndOfStream => {
+            ToUser::Report(Report::ConnectionClosing) => {
                 assert!(!end, "end of stream is delivered once");
                 end = true;
             }
-            Notice::Reset => panic!("graceful close must not reset"),
+            ToUser::Report(Report::Aborted) => panic!("graceful close must not reset"),
             _ => {}
         }
     }
@@ -96,10 +110,11 @@ fn held() -> Connected {
     let mut config = plain();
     config.challenge_limit = 1;
     let mut c = active(with_receive(config, 6), 1000, 5000, Options::absent());
-    assert!(c.host.command(Command::HoldWindow(true)));
+    c.host.hold(true);
     c.host.sent();
     receive(&mut c, 0, 0, b"abcdef");
-    assert_eq!(c.host.read(), b"abcdef");
+    assert!(c.host.read().is_empty(), "the application reads nothing");
+    assert_eq!(unread(&c), b"abcdef");
     c.peer_next = c.peer_next.wrapping_add(6);
     zero_ack(&mut c);
     assert_eq!(c.host.tcp.rcv_wnd(), 0, "accepted text exhausts the window");
@@ -109,7 +124,7 @@ fn held() -> Connected {
 
 fn fin_wait(two: bool) -> Connected {
     let mut c = connected();
-    assert!(c.host.command(Command::Close));
+    assert!(c.host.command(UserCall::Close));
     assert_eq!(c.host.tcp.state(), State::FinWaitOne);
     assert!(c.host.sent().iter().any(|p| has(p, flags::FIN)));
     if two {
@@ -166,7 +181,7 @@ fn established_fin_after_missing() {
 
 /// smoltcp `test_established_recv`: accepted text is delivered in order
 /// and cumulatively acknowledged (RFC 9293 section 3.10.7.4, seventh
-/// step). Automatic owned delivery replaces dequeue; window size is free.
+/// step). Reading at once replaces dequeue; window size is free.
 #[test]
 fn established_recv() {
     let mut c = connected();
@@ -190,7 +205,7 @@ fn established_sliding_window_recv() {
     let mut options = Options::absent();
     options.window_scale = Some(0);
     let mut c = active(with_receive(config, 65536), 1000, 5000, options);
-    assert!(c.host.command(Command::HoldWindow(true)));
+    c.host.hold(true);
     c.host.sent();
     let mut right = c.peer_next.wrapping_add(c.host.tcp.rcv_wnd() as u32);
     let bytes = b"abcdefghijklmn".repeat(100);
@@ -203,6 +218,8 @@ fn established_sliding_window_recv() {
         }
         right = right_edges(&packets, right, 2);
     }
+    assert_eq!(unread(&c), bytes.repeat(3));
+    c.host.hold(false);
     assert_eq!(c.host.read(), bytes.repeat(3));
     no_end(&c);
 }
@@ -327,13 +344,13 @@ fn established_receive_partially_outside_window_fin() {
 
 /// smoltcp `test_recv_out_of_recv_win`: clip text to the advertised
 /// right edge (RFC 9293 section 3.10.7.4, first and seventh steps).
-/// HoldWindow keeps the edge fixed despite automatic consumption;
+/// The application reads nothing, so the edge stays fixed;
 /// the source's delayed ACK threshold and exact window are omitted.
 #[test]
 fn recv_out_of_recv_win() {
     let config = plain();
     let mut c = active(with_receive(config, 64), 1000, 5000, Options::absent());
-    assert!(c.host.command(Command::HoldWindow(true)));
+    c.host.hold(true);
     c.host.sent();
     receive(&mut c, 0, flags::PSH, &[1; 32]);
     acknowledged(&mut c, 32, 1);
@@ -343,11 +360,13 @@ fn recv_out_of_recv_win() {
     let mut expected = vec![1; 32];
     expected.push(2);
     expected.extend_from_slice(&[3; 31]);
-    assert_eq!(c.host.read(), expected);
+    assert_eq!(unread(&c), expected);
     acknowledged(&mut c, 64, 1);
     receive(&mut c, 64, 0, &[3]);
-    assert_eq!(c.host.read(), expected);
+    assert_eq!(unread(&c), expected);
     acknowledged(&mut c, 64, 1);
+    c.host.hold(false);
+    assert_eq!(c.host.read(), expected);
 }
 
 /// smoltcp `test_established_bad_seq`: wholly unacceptable sequence
@@ -429,7 +448,10 @@ fn rx_close_fin_with_hole() {
     acknowledged(&mut c, 3, 1);
     receive(&mut c, 9, flags::RST, &[]);
     assert_eq!(c.host.tcp.state(), State::Established);
-    assert!(!c.host.was_told(|n| matches!(n, Notice::Reset)));
+    assert!(
+        !c.host
+            .was_told(|n| matches!(n, ToUser::Report(Report::Aborted)))
+    );
     no_end(&c);
     acknowledged(&mut c, 3, 1);
     receive(&mut c, 3, 0, b"def");
@@ -497,8 +519,8 @@ fn fin_wait_2_recv() {
 
 /// smoltcp `test_zero_window_ack`: data in a zero window is rejected
 /// and ACKed (RFC 9293 sections 3.8.6.1 and 3.10.7.4, first step).
-/// HoldWindow freezes replenishment while six accepted octets consume
-/// the window despite owned delivery; exact ACK count is omitted.
+/// The application reads nothing, so six accepted octets consume
+/// the window; exact ACK count is omitted.
 #[test]
 fn zero_window_ack() {
     let mut c = held();
@@ -511,8 +533,8 @@ fn zero_window_ack() {
 
 /// smoltcp `test_zero_window_ack_not_rate_limited`: zero-window probes
 /// receive ACKs independent of the challenge quota (RFC 9293 sections
-/// 3.8.6.1 and 3.10.7.4). HoldWindow prevents receive-window growth
-/// after consumption; exact ACK timing and count are omitted.
+/// 3.8.6.1 and 3.10.7.4). The application reads nothing, so the receive
+/// window does not grow; exact ACK timing and count are omitted.
 #[test]
 fn zero_window_ack_not_rate_limited() {
     let mut c = held();
@@ -526,8 +548,8 @@ fn zero_window_ack_not_rate_limited() {
 
 /// smoltcp `test_zero_window_fin`: RFC 9293 section 3.10.7.4's first
 /// step rejects nonzero SEG.LEN at zero RCV.WND, including FIN. This
-/// corrects the source's acceptance of FIN outside the window. Release
-/// HoldWindow and retransmit to require eventual graceful close; exact
+/// corrects the source's acceptance of FIN outside the window. Read the
+/// text and retransmit to require eventual graceful close; exact
 /// positive window values and packet counts are omitted.
 #[test]
 fn zero_window_fin() {
@@ -536,7 +558,9 @@ fn zero_window_fin() {
     assert_eq!(c.host.tcp.state(), State::Established);
     no_end(&c);
     zero_ack(&mut c);
-    assert!(c.host.command(Command::HoldWindow(false)));
+    c.host.hold(false);
+    assert_eq!(c.host.read(), b"abcdef");
+    c.host.told();
     c.host.sent();
     receive(&mut c, 0, flags::FIN, &[]);
     ended(&c, b"", State::CloseWait);
@@ -545,8 +569,8 @@ fn zero_window_fin() {
 
 /// smoltcp `test_zero_window_ack_on_window_growth`: making receive
 /// space available advertises a usable window and allows progress
-/// (RFC 9293 sections 3.8.6.1 and 3.8.6.2.2). Releasing
-/// HoldWindow models consumption; exact partial-read window increments
+/// (RFC 9293 sections 3.8.6.1 and 3.8.6.2.2). Reading
+/// the text makes the space; exact partial-read window increments
 /// and the number of updates are implementation choices.
 #[test]
 fn zero_window_ack_on_window_growth() {
@@ -554,7 +578,7 @@ fn zero_window_ack_on_window_growth() {
     receive(&mut c, 0, 0, b"abcdef");
     zero_ack(&mut c);
     assert!(c.host.read().is_empty());
-    assert!(c.host.command(Command::HoldWindow(false)));
+    c.host.hold(false);
     let packets = c.host.sent();
     acked(&packets, c.iss + 1, c.peer_next);
     assert!(packets.iter().any(|p| {
@@ -562,28 +586,30 @@ fn zero_window_ack_on_window_growth() {
     }));
     right_edges(&packets, c.peer_next, 0);
     receive(&mut c, 0, 0, b"abcdef");
-    assert_eq!(c.host.read(), b"abcdef");
+    assert_eq!(c.host.read(), b"abcdefabcdef");
     acknowledged(&mut c, 6, 1);
 }
 
 /// smoltcp `test_announce_window_after_read`: consuming text can grow
 /// the window without shrinking its right edge (RFC 9293 sections
-/// 3.8.6.2.2 and 3.10.7.4). HoldWindow freezes replenishment across
-/// owned delivery; release models recv. Exact window increments and
+/// 3.8.6.2.2 and 3.10.7.4). The application first reads nothing,
+/// then reads. Exact window increments and
 /// internal last-window fields are omitted.
 #[test]
 fn announce_window_after_read() {
     let config = plain();
     let mut c = active(with_receive(config, 6), 1000, 5000, Options::absent());
-    assert!(c.host.command(Command::HoldWindow(true)));
+    c.host.hold(true);
     c.host.sent();
     let mut right = c.peer_next + 6;
     receive(&mut c, 0, 0, b"abc");
     let packets = c.host.sent();
     acked(&packets, c.iss + 1, c.peer_next + 3);
     right = right_edges(&packets, right, 0);
+    assert!(c.host.read().is_empty());
+    assert_eq!(unread(&c), b"abc");
+    c.host.hold(false);
     assert_eq!(c.host.read(), b"abc");
-    assert!(c.host.command(Command::HoldWindow(false)));
     let packets = c.host.sent();
     acked(&packets, c.iss + 1, c.peer_next + 3);
     let before_release = right;
@@ -603,20 +629,21 @@ fn announce_window_after_read() {
 
 /// smoltcp `test_window_update_with_delay_ack`: receive-space release
 /// and delayed ACK coexist without lost progress or a shrinking right
-/// edge (RFC 9293 sections 3.8.6.2.2 and 3.8.6.3). Owned delivery with
-/// HoldWindow replaces partial reads. Exact 5ms dispatch and partial
+/// edge (RFC 9293 sections 3.8.6.2.2 and 3.8.6.3). Not reading, then
+/// reading, replaces partial reads. Exact 5ms dispatch and partial
 /// window-update thresholds are implementation choices and omitted.
 #[test]
 fn window_update_with_delay_ack() {
     let mut config = plain();
     config.ack_delay = Some(10);
     let mut c = active(with_receive(config, 6), 1000, 5000, Options::absent());
-    assert!(c.host.command(Command::HoldWindow(true)));
+    c.host.hold(true);
     c.host.sent();
     receive(&mut c, 0, 0, b"abcdef");
-    assert_eq!(c.host.read(), b"abcdef");
+    assert_eq!(unread(&c), b"abcdef");
     let mut packets = c.host.sent();
-    assert!(c.host.command(Command::HoldWindow(false)));
+    c.host.hold(false);
+    assert_eq!(c.host.read(), b"abcdef");
     packets.extend(c.host.sent());
     c.host.advance(499);
     packets.extend(c.host.sent());
@@ -647,14 +674,17 @@ fn window_update_with_delay_ack() {
 fn close_wait_no_window_update() {
     let config: Config = plain();
     let mut c = active(with_receive(config, 8), 1000, 5000, Options::absent());
-    assert!(c.host.command(Command::HoldWindow(true)));
+    c.host.hold(true);
     c.host.sent();
     receive(&mut c, 0, flags::FIN, &[1, 2, 3, 4]);
-    ended(&c, &[1, 2, 3, 4], State::CloseWait);
+    assert_eq!(c.host.tcp.state(), State::CloseWait);
+    assert_eq!(unread(&c), [1, 2, 3, 4]);
+    no_end(&c);
     let packets = c.host.sent();
     acked(&packets, c.iss + 1, c.peer_next + 5);
     let mut right = right_edges(&packets, c.peer_next + 8, 0);
-    assert!(c.host.command(Command::HoldWindow(false)));
+    c.host.hold(false);
+    ended(&c, &[1, 2, 3, 4], State::CloseWait);
     let packets = c.host.sent();
     for p in &packets {
         if has(p, flags::ACK) {

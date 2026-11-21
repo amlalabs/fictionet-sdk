@@ -25,7 +25,20 @@ use crate::{
 
 type Pkt = Handle<'static, 'static>;
 type Packets = &'static Pool<'static, &'static [fictionet_packets::Slot<'static>]>;
-type TestLink = Link<Pkt, Packets, Vec<Slot<Row<Pkt>>>, Vec<Option<Id>>, Vec<Option<Timer>>>;
+/// The tests' memory: vectors sized when each link is made.
+struct Heap;
+
+impl crate::Memory for Heap {
+    type Packet = Pkt;
+    type Packets = Packets;
+    type Rows = Vec<Slot<Row<Pkt>>>;
+    type Buckets = Vec<Option<Id>>;
+    type Timers = Vec<Option<Timer>>;
+    type Down = Vec<Option<Frame<Pkt>>>;
+    type Up = Vec<Option<ToIp<Pkt>>>;
+}
+
+type TestLink = Link<Heap>;
 
 const MAC: [u8; 6] = [2, 0, 0, 0, 0, 1];
 const PEER_MAC: [u8; 6] = [2, 0, 0, 0, 0, 2];
@@ -57,15 +70,15 @@ fn config() -> Config {
 }
 
 fn link_with(config: Config, rows: usize, packets: Packets) -> TestLink {
-    let buckets = rows.next_power_of_two();
-    let mut link = Link::new(
-        config,
-        (0..rows).map(|_| Row::slot()).collect(),
-        vec![None; buckets],
-        vec![None; 2 * rows],
+    let pools = crate::Pools::<Heap> {
+        rows: (0..rows).map(|_| Row::slot()).collect(),
+        buckets: vec![None; rows.next_power_of_two()],
+        timers: vec![None; 2 * rows],
+        down: (0..rows).map(|_| None).collect(),
+        up: (0..rows).map(|_| None).collect(),
         packets,
-    )
-    .expect("valid configuration and memory");
+    };
+    let mut link = Link::new(config, pools).expect("valid configuration and memory");
     assert!(link.add_ipv4(LOCAL4));
     link
 }
@@ -1350,4 +1363,29 @@ fn the_wake_is_the_next_timer() {
     );
     let _ = downs(&mut link);
     assert_eq!(Wake::wake(&link), Some(Time(4000)), "the request's retry");
+}
+
+#[test]
+fn the_link_runs_on_fixed_memory() {
+    type Small = crate::Fixed<Packets, 64, 64, 128, 8, 16>;
+    let packets = pool(16);
+    let config = Config {
+        dad_transmits: 0,
+        ..config()
+    };
+    let mut link = Link::<Small>::new(config, Small::pools(packets)).expect("valid");
+    assert!(link.add_ipv4(LOCAL4));
+    let ask = arp_packet(1, PEER_MAC, PEER4, [0; 6], LOCAL4);
+    let mut input = FromIter(core::iter::once(Up(frame(
+        packets, [0xff; 6], PEER_MAC, 0x0806, &ask,
+    ))));
+    let _ = SM::<Up<Frame<Pkt>>>::step(&mut link, Time(2000), &mut input);
+    let mut replies = Vec::new();
+    while let Some(Down(f)) = Source::<Down<Frame<Pkt>>>::next(&mut link) {
+        if data(&f).0 == 0x0806 {
+            replies.push(f);
+        }
+    }
+    assert_eq!(replies.len(), 1);
+    assert_eq!(arp_fields(&replies[0]), (2, MAC, LOCAL4, PEER_MAC, PEER4));
 }

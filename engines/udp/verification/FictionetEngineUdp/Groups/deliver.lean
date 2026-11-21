@@ -4,11 +4,11 @@ public import Aeneas
 public import FictionetCore.Groups.pool_Id
 public import FictionetCore.Groups.pool_Pool
 public import FictionetCore.Groups.stack_Up
+public import FictionetInterfaceDatagrams.Groups.IcmpMessage
 public import FictionetInterfaceDatagrams.Groups.TransportError
 public import FictionetInterfaceDatagramsWithPorts.Groups.FromUdp
 public import FictionetProtoUdp.Groups.udp_HEADER_LEN
 public import FictionetEngineUdp.Groups.kept_Owed
-public import FictionetEngineUdp.Groups.IcmpMessage
 public import FictionetEngineUdp.Groups.ready_next
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -37,11 +37,11 @@ def deliver
   fictionet_core.pool.Pool D (kept.Entry B) fictionet_core.pool.Id)
   (fictionet_corepoolPoolETransportErrorBIcmpMessageIdInst :
   fictionet_core.pool.Pool E (fictionet_interface_datagrams.TransportError B
-  IcmpMessage) fictionet_core.pool.Id) (rows : R) (entries : D) (reports : E)
-  («at» : fictionet_core.pool.Id) :
+  fictionet_interface_datagrams.IcmpMessage) fictionet_core.pool.Id) 
+  (rows : R) (entries : D) (reports : E) («at» : fictionet_core.pool.Id) :
   Result ((Option (fictionet_core.stack.Up
     (fictionet_interface_datagrams_with_ports.FromUdp fictionet_core.pool.Id B
-    IcmpMessage))) × R × D × E)
+    fictionet_interface_datagrams.IcmpMessage))) × R × D × E)
   := do
   let (o, get_mut_back) ←
     fictionet_corepoolPoolRRowIdInst.get_mut rows «at»

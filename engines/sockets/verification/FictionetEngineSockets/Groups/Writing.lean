@@ -25,7 +25,6 @@ namespace fictionet_engine_sockets
 inductive Writing where
 | Open : Writing
 | Finished : Writing
-| Disposing : Writing
 | Aborted : Writing
 
 end fictionet_engine_sockets
