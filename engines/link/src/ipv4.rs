@@ -46,18 +46,23 @@ where
     T: AsRef<[Option<Timer>]> + AsMut<[Option<Timer>]>,
 {
     /// Whether a frame to `dst` is for this interface: to its own address,
-    /// to broadcast, or to a group it listens to, all-nodes or the
+    /// to broadcast, or to a group it listens to: all-nodes, the
     /// solicited-node group of one of its addresses (RFC 4861 7.2.1; RFC
-    /// 2464 section 7).
+    /// 2464 section 7), or a group IP joined (RFC 1112 7.3).
     fn addressed(&self, dst: Mac) -> bool {
         if dst == self.config.mac || dst == BROADCAST || dst == multicast_mac(ALL_NODES) {
             return true;
         }
-        if dst[0] != 0x33 || dst[1] != 0x33 || dst[2] != 0xff {
+        if dst[0] & 1 == 0 {
             return false;
         }
-        let low = u128::from(dst[3]) << 16 | u128::from(dst[4]) << 8 | u128::from(dst[5]);
-        self.listens(low)
+        if dst[0] == 0x33 && dst[1] == 0x33 && dst[2] == 0xff {
+            let low = u128::from(dst[3]) << 16 | u128::from(dst[4]) << 8 | u128::from(dst[5]);
+            if self.listens(low) {
+                return true;
+            }
+        }
+        self.delivers(dst)
     }
 
     /// A frame from the wire.

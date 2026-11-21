@@ -10,6 +10,7 @@ public import FictionetEngineLink.Groups.rows_Armed
 public import FictionetEngineLink.Groups.table_Timer
 public import FictionetEngineLink.Groups.machine_Ipv6
 public import FictionetEngineLink.Groups.table_Key
+public import FictionetEngineLink.Groups.table_Key_Insts_CoreCmpPartialEqKey_eq
 public import FictionetEngineLink.Groups.is_multicast
 public import FictionetEngineLink.Groups.table_Table_push_loop
 public import FictionetEngineLink.Groups.wire_IPV6

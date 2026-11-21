@@ -135,6 +135,8 @@ def discovery.Link.remove_router_loop
                           (rows.Body.Router { r with next := router.next })
                     }))
                 | rows.Body.Prefix _ => ok (get_mut_back o6)
+                | rows.Body.Member _ => ok (get_mut_back o6)
+                | rows.Body.Group _ _ => ok (get_mut_back o6)
                 | rows.Body.Waiting _ => ok (get_mut_back o6)
                 | rows.Body.Delayed _ => ok (get_mut_back o6)
                 | rows.Body.Down _ => ok (get_mut_back o6)

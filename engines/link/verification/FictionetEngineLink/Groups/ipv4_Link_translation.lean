@@ -14,6 +14,7 @@ public import FictionetEngineLink.Groups.setup_ArpAging
 public import FictionetEngineLink.Groups.machine_Ipv6
 public import FictionetEngineLink.Groups.table_Table_get_mut
 public import FictionetEngineLink.Groups.table_Key
+public import FictionetEngineLink.Groups.table_Key_Insts_CoreCmpPartialEqKey_eq
 public import FictionetEngineLink.Groups.machine_Link_send
 public import FictionetEngineLink.Groups.machine_Link_frame
 public import FictionetEngineLink.Groups.ipv4_source4
@@ -161,6 +162,16 @@ def ipv4.Link.translation
         { self with config := { self.config with arp_aging := aa }, table := t
         })
     | rows.Body.Prefix _ =>
+      let t := get_mut_back o
+      ok (none,
+        { self with config := { self.config with arp_aging := aa }, table := t
+        })
+    | rows.Body.Member _ =>
+      let t := get_mut_back o
+      ok (none,
+        { self with config := { self.config with arp_aging := aa }, table := t
+        })
+    | rows.Body.Group _ _ =>
       let t := get_mut_back o
       ok (none,
         { self with config := { self.config with arp_aging := aa }, table := t

@@ -12,6 +12,7 @@ public import FictionetEngineLink.Groups.table_Timer
 public import FictionetEngineLink.Groups.machine_Ipv6
 public import FictionetEngineLink.Groups.table_Table_get_mut
 public import FictionetEngineLink.Groups.table_Key
+public import FictionetEngineLink.Groups.table_Key_Insts_CoreCmpPartialEqKey_eq
 public import FictionetEngineLink.Groups.machine_Link_append
 public import FictionetEngineLink.Groups.table_Table_remove
 public import FictionetEngineLink.Groups.neighbors_Link_neighbor
@@ -227,6 +228,38 @@ def neighbors.Link.fail_neighbor_loop
             coreconvertAsMutTSliceOptionTimerInst { self1 with table := t } i
             rest
         | rows.Body.Prefix _ =>
+          let (_, t) ←
+            table.Table.remove coreconvertAsRefRSliceSlotRowInst
+              coreconvertAsMutRSliceSlotRowInst
+              coreconvertAsRefXSliceOptionIdInst
+              coreconvertAsMutXSliceOptionIdInst
+              coreconvertAsRefTSliceOptionTimerInst
+              coreconvertAsMutTSliceOptionTimerInst self1.table row
+          neighbors.Link.fail_neighbor_loop fictionet_corepoolPacketInst
+            fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
+            coreconvertAsMutRSliceSlotRowInst
+            coreconvertAsRefXSliceOptionIdInst
+            coreconvertAsMutXSliceOptionIdInst
+            coreconvertAsRefTSliceOptionTimerInst
+            coreconvertAsMutTSliceOptionTimerInst { self1 with table := t } i
+            rest
+        | rows.Body.Member _ =>
+          let (_, t) ←
+            table.Table.remove coreconvertAsRefRSliceSlotRowInst
+              coreconvertAsMutRSliceSlotRowInst
+              coreconvertAsRefXSliceOptionIdInst
+              coreconvertAsMutXSliceOptionIdInst
+              coreconvertAsRefTSliceOptionTimerInst
+              coreconvertAsMutTSliceOptionTimerInst self1.table row
+          neighbors.Link.fail_neighbor_loop fictionet_corepoolPacketInst
+            fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
+            coreconvertAsMutRSliceSlotRowInst
+            coreconvertAsRefXSliceOptionIdInst
+            coreconvertAsMutXSliceOptionIdInst
+            coreconvertAsRefTSliceOptionTimerInst
+            coreconvertAsMutTSliceOptionTimerInst { self1 with table := t } i
+            rest
+        | rows.Body.Group _ _ =>
           let (_, t) ←
             table.Table.remove coreconvertAsRefRSliceSlotRowInst
               coreconvertAsMutRSliceSlotRowInst

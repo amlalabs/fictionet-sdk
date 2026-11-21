@@ -60,6 +60,8 @@ def machine.Link.kind
     | rows.Body.Address _ => ok machine.Kind.Address
     | rows.Body.Router _ => ok machine.Kind.Other
     | rows.Body.Prefix _ => ok machine.Kind.Other
+    | rows.Body.Member _ => ok machine.Kind.Other
+    | rows.Body.Group _ _ => ok machine.Kind.Other
     | rows.Body.Waiting _ => ok machine.Kind.Other
     | rows.Body.Delayed _ => ok machine.Kind.Delayed
     | rows.Body.Down _ => ok machine.Kind.Other

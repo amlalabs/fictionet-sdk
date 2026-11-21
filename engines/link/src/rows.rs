@@ -54,6 +54,11 @@ pub enum Body<P> {
     Router(Router),
     /// A Prefix List entry (RFC 4861 5.1).
     Prefix(Prefix),
+    /// A multicast group IP asked the link to deliver (RFC 1112 7.3).
+    Member(fictionet_core::net::Address),
+    /// An Ethernet group address delivered, and how many of IP's groups map
+    /// to it (RFC 1112 6.4; RFC 2464 section 7).
+    Group(Mac, u32),
     /// A packet waiting for its next hop's address (RFC 1122 2.3.2.2; RFC
     /// 4861 7.2.2), in its neighbor's queue.
     Waiting(P),

@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineLink.Groups.table_Key
+public import FictionetEngineLink.Groups.table_Key_Insts_CoreCmpPartialEqKey_eq
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

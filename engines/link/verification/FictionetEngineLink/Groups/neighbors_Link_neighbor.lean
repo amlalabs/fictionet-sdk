@@ -10,6 +10,7 @@ public import FictionetEngineLink.Groups.rows_Armed
 public import FictionetEngineLink.Groups.table_Timer
 public import FictionetEngineLink.Groups.machine_Ipv6
 public import FictionetEngineLink.Groups.table_Key
+public import FictionetEngineLink.Groups.table_Key_Insts_CoreCmpPartialEqKey_eq
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -61,6 +62,8 @@ def neighbors.Link.neighbor
     | rows.Body.Address _ => ok none
     | rows.Body.Router _ => ok none
     | rows.Body.Prefix _ => ok none
+    | rows.Body.Member _ => ok none
+    | rows.Body.Group _ _ => ok none
     | rows.Body.Waiting _ => ok none
     | rows.Body.Delayed _ => ok none
     | rows.Body.Down _ => ok none

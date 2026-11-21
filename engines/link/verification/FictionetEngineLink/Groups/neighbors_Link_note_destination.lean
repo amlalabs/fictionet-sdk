@@ -10,6 +10,7 @@ public import FictionetEngineLink.Groups.table_Timer
 public import FictionetEngineLink.Groups.machine_Ipv6
 public import FictionetEngineLink.Groups.table_Table_get_mut
 public import FictionetEngineLink.Groups.table_Key
+public import FictionetEngineLink.Groups.table_Key_Insts_CoreCmpPartialEqKey_eq
 public import FictionetEngineLink.Groups.table_Table_impl_free
 public import FictionetEngineLink.Groups.machine_Link_reserve
 public import FictionetEngineLink.Groups.table_Table_add_keyed
@@ -141,6 +142,12 @@ def neighbors.Link.note_destination
         let t := get_mut_back o1
         ok { self with table := t }
       | rows.Body.Prefix _ =>
+        let t := get_mut_back o1
+        ok { self with table := t }
+      | rows.Body.Member _ =>
+        let t := get_mut_back o1
+        ok { self with table := t }
+      | rows.Body.Group _ _ =>
         let t := get_mut_back o1
         ok { self with table := t }
       | rows.Body.Waiting _ =>

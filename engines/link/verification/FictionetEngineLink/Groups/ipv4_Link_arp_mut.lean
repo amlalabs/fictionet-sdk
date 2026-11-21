@@ -97,6 +97,14 @@ def ipv4.Link.arp_mut
       let back := fun o1 => let t := get_mut_back o
                             { self with table := t }
       ok (none, back)
+    | rows.Body.Member _ =>
+      let back := fun o1 => let t := get_mut_back o
+                            { self with table := t }
+      ok (none, back)
+    | rows.Body.Group _ _ =>
+      let back := fun o1 => let t := get_mut_back o
+                            { self with table := t }
+      ok (none, back)
     | rows.Body.Waiting _ =>
       let back := fun o1 => let t := get_mut_back o
                             { self with table := t }

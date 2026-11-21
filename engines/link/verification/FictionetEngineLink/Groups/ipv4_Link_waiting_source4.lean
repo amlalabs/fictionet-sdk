@@ -96,6 +96,14 @@ def ipv4.Link.waiting_source4
         match self.ipv4 with
         | none => ok 0#u32
         | some address => ok address
+      | rows.Body.Member _ =>
+        match self.ipv4 with
+        | none => ok 0#u32
+        | some address => ok address
+      | rows.Body.Group _ _ =>
+        match self.ipv4 with
+        | none => ok 0#u32
+        | some address => ok address
       | rows.Body.Waiting packet =>
         let s ←
           fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst.as_ref

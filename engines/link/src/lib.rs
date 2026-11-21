@@ -22,6 +22,7 @@
 
 mod addresses;
 mod discovery;
+mod groups;
 mod ipv4;
 mod machine;
 mod neighbors;
@@ -43,6 +44,7 @@ pub use wire::{ARP, BROADCAST, IPV4, IPV6, decode, encode};
 
 use fictionet_interface_packets::{
     AddressReport, AddressRequest, AddressUnreachable, Confirm, DeliveryProblem, Frame, IpInput,
+    LinkParameters, Membership,
 };
 
 /// What the link gives IP.
@@ -57,6 +59,9 @@ pub enum ToIp<P> {
     /// A packet whose next hop's address could not be resolved (RFC 4861
     /// 7.2.2).
     Unreachable(AddressUnreachable<P>),
+    /// The link MTU and `CurHopLimit`, whenever either changes (RFC 4861
+    /// 6.3.2, 6.3.4).
+    Parameters(LinkParameters),
 }
 
 /// What IP gives the link.
@@ -72,6 +77,8 @@ pub enum FromIp<P> {
     Address(AddressRequest),
     /// Advice that delivery to a neighbor fails (RFC 1122 2.3.2.1 (4)).
     Problem(DeliveryProblem),
+    /// A multicast group to deliver, or to stop delivering (RFC 1112 7.3).
+    Membership(Membership),
 }
 
 /// The all-nodes multicast address (RFC 4291 2.7.1).

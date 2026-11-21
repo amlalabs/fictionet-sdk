@@ -5,6 +5,7 @@ public import FictionetInterfacePackets.Groups.AddressRequest
 public import FictionetInterfacePackets.Groups.Confirm
 public import FictionetInterfacePackets.Groups.DeliveryProblem
 public import FictionetInterfacePackets.Groups.Frame
+public import FictionetInterfacePackets.Groups.Membership
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -31,5 +32,6 @@ inductive FromIp (P : Type _) where
 | Confirm : fictionet_interface_packets.Confirm → FromIp P
 | Address : fictionet_interface_packets.AddressRequest → FromIp P
 | Problem : fictionet_interface_packets.DeliveryProblem → FromIp P
+| Membership : fictionet_interface_packets.Membership → FromIp P
 
 end fictionet_engine_link

@@ -7,7 +7,6 @@ public import FictionetCore.Groups.pool_Id
 public import FictionetCore.Groups.pool_Packet
 public import FictionetCore.Groups.pool_State
 public import FictionetInterfacePackets.Groups.AddressReport
-public import FictionetInterfacePackets.Groups.AddressRequest
 public import FictionetProtoLink.Groups.ndp_Header
 public import FictionetEngineLink.Groups.rows_Origin
 public import FictionetEngineLink.Groups.rows_Status
@@ -21,7 +20,7 @@ public import FictionetEngineLink.Groups.rows_Queue
 public import FictionetEngineLink.Groups.machine_Heard
 public import FictionetEngineLink.Groups.machine_Ipv6
 public import FictionetEngineLink.Groups.table_Table_get_mut
-public import FictionetEngineLink.Groups.table_Key
+public import FictionetEngineLink.Groups.table_Key_Insts_CoreCmpPartialEqKey_eq
 public import FictionetEngineLink.Groups.discovery_alive
 public import FictionetEngineLink.Groups.machine_Link_reserve
 public import FictionetEngineLink.Groups.is_link_local
@@ -157,6 +156,10 @@ def addresses.Link.remove_address_loop
                                     ok (t2, at1)
             | rows.Body.Prefix _ => let t2 := get_mut_back o5
                                     ok (t2, at1)
+            | rows.Body.Member _ => let t2 := get_mut_back o5
+                                    ok (t2, at1)
+            | rows.Body.Group _ _ => let t2 := get_mut_back o5
+                                     ok (t2, at1)
             | rows.Body.Waiting _ => let t2 := get_mut_back o5
                                      ok (t2, at1)
             | rows.Body.Delayed _ => let t2 := get_mut_back o5
@@ -392,40 +395,35 @@ def addresses.Link.duplicate
         coreconvertAsMutXSliceOptionIdInst
         coreconvertAsRefTSliceOptionTimerInst
         coreconvertAsMutTSliceOptionTimerInst self id
-    let self2 ←
-      addresses.Link.report fictionet_corepoolPacketInst
-        fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-        coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-        coreconvertAsMutXSliceOptionIdInst
-        coreconvertAsRefTSliceOptionTimerInst
-        coreconvertAsMutTSliceOptionTimerInst self1
-        (fictionet_interface_packets.AddressReport.Duplicate a.address)
     let b ← is_link_local a.address
-    if b
-    then
-      let b1 ←
-        match a.origin with
-        | rows.Origin.Installed => ok false
-        | rows.Origin.Formed => ok true
-      if b1
+    let (self2, disable) ←
+      if b
       then
-        let (i, b2) ←
-          match self2.config.identifier with
-          | setup.Identifier.Hardware => ok (setup.Identifier.Hardware, true)
-          | setup.Identifier.Other => ok (setup.Identifier.Other, false)
-        if b2
+        do
+        let b1 ←
+          match a.origin with
+          | rows.Origin.Installed => ok false
+          | rows.Origin.Formed => ok true
+        if b1
         then
-          ok
-            {
-              self2
-                with
-                config := { self2.config with identifier := i },
-                ipv6 := machine.Ipv6.Disabled,
-                solicit_at := none
-            }
-        else ok { self2 with config := { self2.config with identifier := i } }
+          let (i, b2) ←
+            match self1.config.identifier with
+            | setup.Identifier.Hardware => ok (setup.Identifier.Hardware, true)
+            | setup.Identifier.Other => ok (setup.Identifier.Other, false)
+          ok ({ self1 with config := { self1.config with identifier := i } },
+            b2)
+        else ok (self1, false)
+      else ok (self1, false)
+    let self3 ←
+      if disable
+      then ok { self2 with ipv6 := machine.Ipv6.Disabled, solicit_at := none }
       else ok self2
-    else ok self2
+    addresses.Link.report fictionet_corepoolPacketInst
+      fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
+      coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
+      coreconvertAsMutXSliceOptionIdInst coreconvertAsRefTSliceOptionTimerInst
+      coreconvertAsMutTSliceOptionTimerInst self3
+      (fictionet_interface_packets.AddressReport.Duplicate a.address disable)
 
 /-- [fictionet_engine_link::addresses::{fictionet_engine_link::machine::Link<P, K, R, X, T>}::heard_dad_solicitation]:
     Source: 'engines/link/src/addresses.rs' -/
@@ -494,66 +492,5 @@ def addresses.Link.heard_dad_solicitation
             coreconvertAsMutTSliceOptionTimerInst
             { self with config := { self.config with loopback := l } } id
             { a with dad_heard := heard }
-
-/-- [fictionet_engine_link::addresses::{fictionet_engine_link::machine::Link<P, K, R, X, T>}::change_address]:
-    Source: 'engines/link/src/addresses.rs' -/
-def addresses.Link.change_address
-  {P : Type _} {K : Type _} {R : Type _} {X : Type _} {T : Type _}
-  (fictionet_corepoolPacketInst : fictionet_core.pool.Packet P)
-  (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets K P)
-  (coreconvertAsRefRSliceSlotRowInst : core.convert.AsRef R (Slice
-  (fictionet_core.pool.Slot (rows.Row P)))) (coreconvertAsMutRSliceSlotRowInst
-  : core.convert.AsMut R (Slice (fictionet_core.pool.Slot (rows.Row P))))
-  (coreconvertAsRefXSliceOptionIdInst : core.convert.AsRef X (Slice (Option
-  fictionet_core.pool.Id))) (coreconvertAsMutXSliceOptionIdInst :
-  core.convert.AsMut X (Slice (Option fictionet_core.pool.Id)))
-  (coreconvertAsRefTSliceOptionTimerInst : core.convert.AsRef T (Slice (Option
-  table.Timer))) (coreconvertAsMutTSliceOptionTimerInst : core.convert.AsMut T
-  (Slice (Option table.Timer))) (self : machine.Link P K R X T)
-  (change : fictionet_interface_packets.AddressRequest) :
-  Result (machine.Link P K R X T)
-  := do
-  match change with
-  | fictionet_interface_packets.AddressRequest.Install address anycast =>
-    let (i, b) ←
-      match self.ipv6 with
-      | machine.Ipv6.Enabled => ok (machine.Ipv6.Enabled, true)
-      | machine.Ipv6.Disabled => ok (machine.Ipv6.Disabled, false)
-    if b
-    then
-      addresses.Link.install fictionet_corepoolPacketInst
-        fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-        coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-        coreconvertAsMutXSliceOptionIdInst
-        coreconvertAsRefTSliceOptionTimerInst
-        coreconvertAsMutTSliceOptionTimerInst { self with ipv6 := i } address
-        anycast rows.Origin.Installed 128#u8 (none, none) false
-    else ok { self with ipv6 := i }
-  | fictionet_interface_packets.AddressRequest.Withdraw address =>
-    let o ←
-      addresses.Link.find_address fictionet_corepoolPacketInst
-        fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-        coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-        coreconvertAsMutXSliceOptionIdInst
-        coreconvertAsRefTSliceOptionTimerInst
-        coreconvertAsMutTSliceOptionTimerInst self address
-    match o with
-    | none => ok self
-    | some p =>
-      let (id, _) := p
-      let self1 ←
-        addresses.Link.remove_address fictionet_corepoolPacketInst
-          fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-          coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-          coreconvertAsMutXSliceOptionIdInst
-          coreconvertAsRefTSliceOptionTimerInst
-          coreconvertAsMutTSliceOptionTimerInst self id
-      addresses.Link.report fictionet_corepoolPacketInst
-        fictionet_corepoolPacketsInst coreconvertAsRefRSliceSlotRowInst
-        coreconvertAsMutRSliceSlotRowInst coreconvertAsRefXSliceOptionIdInst
-        coreconvertAsMutXSliceOptionIdInst
-        coreconvertAsRefTSliceOptionTimerInst
-        coreconvertAsMutTSliceOptionTimerInst self1
-        (fictionet_interface_packets.AddressReport.Invalid address)
 
 end fictionet_engine_link

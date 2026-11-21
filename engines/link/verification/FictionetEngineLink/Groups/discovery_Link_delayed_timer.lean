@@ -64,6 +64,8 @@ def discovery.Link.delayed_timer
     | rows.Body.Address _ => ok { self with table := t }
     | rows.Body.Router _ => ok { self with table := t }
     | rows.Body.Prefix _ => ok { self with table := t }
+    | rows.Body.Member _ => ok { self with table := t }
+    | rows.Body.Group _ _ => ok { self with table := t }
     | rows.Body.Waiting _ => ok { self with table := t }
     | rows.Body.Delayed packet =>
       let bytes ←

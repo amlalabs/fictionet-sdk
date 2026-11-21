@@ -82,6 +82,8 @@ def neighbors.Link.destination_timer
     | rows.Body.Address _ => ok self
     | rows.Body.Router _ => ok self
     | rows.Body.Prefix _ => ok self
+    | rows.Body.Member _ => ok self
+    | rows.Body.Group _ _ => ok self
     | rows.Body.Waiting _ => ok self
     | rows.Body.Delayed _ => ok self
     | rows.Body.Down _ => ok self
