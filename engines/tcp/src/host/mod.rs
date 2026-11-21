@@ -39,8 +39,8 @@ use fictionet_core::{ChaCha20, Down, Holds, Queue, SM, Source, Stream, Table, Ti
 
 use crate::rules::{reset_reply, valid_envelope};
 use crate::{
-    Arrival, Below, Command as Call, IcmpError, IpOutput as Request, Notice, Outgoing, Route,
-    Services, State, TcpConnection, flags,
+    Arrival, FromIp, IcmpError, Payload, RecvMore, Route, SendMore, Services, State, TcpConnection,
+    ToIp as Request, ToUser, UserCall as Call, flags,
 };
 
 use index::Hashed;
@@ -623,14 +623,32 @@ const fn receiver_limit(ipv6: bool, mss: Option<u16>) -> u32 {
     }
 }
 
-/// Whether an application may make `call` on a connection: OPEN, a SYN
-/// request and a recovery are the host's own (`TcpSpec.commandEvent`).
+/// What IP passed up with a segment to `destination`
+/// (`rfc/tcp`'s `RecvMore`). The host's IP input carries no IP options.
+const fn received<B: AsRef<[u8]>>(destination: Address) -> RecvMore<B> {
+    RecvMore {
+        local_address: destination,
+        ip_options: Payload::empty(),
+    }
+}
+
+/// RFC 1191 section 6.1: a new MTU for a path, as the transport limit the
+/// connection hears: the largest TCP size after the fixed IP header (RFC
+/// 7323 section 5.7), 20 octets for IPv4 and 40 for IPv6.
+const fn path_mtu<B>(destination: &Address, mtu: u32) -> FromIp<B> {
+    let header = match destination {
+        Address::V4(_) => 20,
+        Address::V6(_) => 40,
+    };
+    let limit = if mtu > header { mtu - header } else { 0 };
+    FromIp::PathMtuReduced(limit)
+}
+
+/// Whether an application may make `call` on a connection: OPEN is the
+/// host's own (`Bind`, `Connect`; `TcpSpec.commandEvent`).
 const fn connection_call<B, R>(call: &Call<B, R>) -> bool {
     match call {
-        Call::ActiveOpen { .. }
-        | Call::PassiveOpen { .. }
-        | Call::Request { .. }
-        | Call::Recover => false,
+        Call::OpenActive { .. } | Call::OpenPassive { .. } => false,
         _ => true,
     }
 }
@@ -798,12 +816,12 @@ impl<
     /// The next notice of the connection with `pair`, in its order (UDP's
     /// `read` of a binding). A closed connection is collected once its
     /// application has read all it held.
-    pub fn read(&mut self, pair: &SocketPair) -> Option<Notice<R>> {
+    pub fn read(&mut self, pair: &SocketPair) -> Option<ToUser<R>> {
         let Some(at) = self.locate(pair) else {
             return None;
         };
         let notice = match self.connections.get_mut(at) {
-            Some(row) => match Source::<Up<Notice<R>>>::next(&mut row.engine) {
+            Some(row) => match Source::<Up<ToUser<R>>>::next(&mut row.engine) {
                 Some(Up(notice)) => Some(notice),
                 None => None,
             },
@@ -972,7 +990,7 @@ impl<
             Some(row) => {
                 let state = row.engine.state();
                 let sends = Holds::<Down<Request<B>>>::holds(&row.engine);
-                let tells = Holds::<Up<Notice<R>>>::holds(&row.engine);
+                let tells = Holds::<Up<ToUser<R>>>::holds(&row.engine);
                 let calls = row.held.is_some();
                 let wake = row.engine.wake();
                 row.wake = wake;
@@ -1224,7 +1242,7 @@ impl<
     fn tick(&mut self, at: usize, now: Time) {
         let mut none = One(None);
         if let Some(row) = self.connections.get_mut(at) {
-            let _ = SM::<Up<Below<B>>>::step(&mut row.engine, now, &mut none);
+            let _ = SM::<Up<FromIp<B>>>::step(&mut row.engine, now, &mut none);
         }
         self.after(at);
     }
@@ -1243,12 +1261,12 @@ impl<
     /// timers serviced first (`serve`); answers whether the input was
     /// taken.
     #[inline(always)]
-    fn below(&mut self, at: usize, now: Time, input: Below<B>) -> bool {
+    fn below(&mut self, at: usize, now: Time, input: FromIp<B>) -> bool {
         self.serve(at, now);
         let mut one = One(Some(Up(input)));
         let taken = match self.connections.get_mut(at) {
             Some(row) => {
-                let _ = SM::<Up<Below<B>>>::step(&mut row.engine, now, &mut one);
+                let _ = SM::<Up<FromIp<B>>>::step(&mut row.engine, now, &mut one);
                 one.0.is_none()
             }
             None => false,
@@ -1311,21 +1329,20 @@ impl<
             return self.drop(DropReason::ReportWaiting);
         }
         let path = self.path(&pair);
-        let limit = if path.path_mtu > u64::from(u32::MAX) {
-            u32::MAX
-        } else {
-            path.path_mtu as u32
-        };
         self.report = Some(IpOutput::Send {
             pair,
-            request: Request::Send(Outgoing {
+            request: Request::Segment {
                 segment,
-                diffserv: 0,
-                ttl: self.config.ttl,
-                source_route: incoming.arrival.return_route,
-                ecn: 0,
-                path_mtu_limit: limit,
-            }),
+                ect: false,
+                dont_fragment: true,
+                more: SendMore {
+                    diffserv: 0,
+                    ttl: self.config.ttl,
+                    source_route: incoming.arrival.return_route,
+                    rcv_buff: 0,
+                    rcv_user: 0,
+                },
+            },
             diffserv: 0,
             receiver_limit: receiver_default(path.ipv6),
         });
@@ -1386,11 +1403,19 @@ impl<
         // answer, so it is not told again.
         if let Some(row) = self.connections.get_mut(made) {
             let (receive, send) = self.settings.world.buffers();
-            let mut open = One(Some(Down(Call::PassiveOpen { receive, send })));
+            let mut open = One(Some(Down(Call::OpenPassive {
+                local_address: Some(incoming.destination),
+                receive,
+                send,
+            })));
             let _ = SM::<Down<Call<B, R>>>::step(&mut row.engine, now, &mut open);
-            let _ = Source::<Up<Notice<R>>>::next(&mut row.engine);
+            let _ = Source::<Up<ToUser<R>>>::next(&mut row.engine);
         }
-        if !self.below(made, now, Below::Segment(incoming.arrival)) {
+        let segment = FromIp::Segment {
+            arrival: incoming.arrival,
+            more: received(incoming.destination),
+        };
+        if !self.below(made, now, segment) {
             self.drop(DropReason::Full);
         }
     }
@@ -1433,7 +1458,11 @@ impl<
         }
         let pair = incoming.pair();
         if let Some(at) = self.find(&pair) {
-            if !self.below(at, now, Below::Segment(incoming.arrival)) {
+            let segment = FromIp::Segment {
+                arrival: incoming.arrival,
+                more: received(incoming.destination),
+            };
+            if !self.below(at, now, segment) {
                 self.drop(DropReason::Full);
             }
             return;
@@ -1450,7 +1479,7 @@ impl<
             IpInput::Segment(incoming) => self.receive(now, incoming),
             IpInput::Icmp { pair, error } => match self.find(&pair) {
                 Some(at) => {
-                    if !self.below(at, now, Below::Icmp(error)) {
+                    if !self.below(at, now, FromIp::Icmp(error)) {
                         self.drop(DropReason::Full);
                     }
                 }
@@ -1467,7 +1496,7 @@ impl<
                 while at < M {
                     if self.on_path(at, &source, &destination, dscp) {
                         heard = true;
-                        if !self.below(at, now, Below::PathMtu(mtu)) {
+                        if !self.below(at, now, path_mtu(&destination, mtu)) {
                             self.drop(DropReason::Full);
                         }
                     }
@@ -1691,8 +1720,10 @@ impl<
         let _ = self.above(
             at,
             now,
-            Call::ActiveOpen {
-                broadcast_remote: false,
+            Call::OpenActive {
+                local_address: Some(pair.local.address),
+                remote_broadcast: false,
+                route: None,
                 receive,
                 send,
             },
@@ -1745,7 +1776,7 @@ impl<
     /// (`TcpConnection::write_waits`).
     fn write_waits(&self, at: usize, call: &Call<B, R>) -> bool {
         match call {
-            Call::Write { data, .. } => match self.connections.get(at) {
+            Call::Send { data, .. } => match self.connections.get(at) {
                 Some(row) => row.engine.write_waits(data.len() as u64),
                 None => false,
             },

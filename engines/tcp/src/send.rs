@@ -202,7 +202,6 @@ pub struct Sent {
     pub transmissions: u64,
     pub timeout_sent: bool,
     pub probe: bool,
-    pub probe_mtu: Option<u64>,
     pub ts: Option<(u32, u64)>,
 }
 
@@ -218,7 +217,6 @@ impl Sent {
         transmissions: 1,
         timeout_sent: false,
         probe: false,
-        probe_mtu: None,
         ts: None,
     };
 

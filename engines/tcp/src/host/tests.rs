@@ -10,8 +10,8 @@ use std::rc::Rc;
 use std::vec::Vec;
 
 use crate::{
-    Arrival, Command as Call, IpOutput as Request, Notice, Options, Payload, Route, Segment, State,
-    flags,
+    Arrival, Options, Payload, Report, Route, Segment, State, ToIp as Request, ToUser,
+    UserCall as Call, flags,
 };
 use fictionet_core::byte_stream::octets::Octets;
 use fictionet_core::{Piece, SM, Source, Stream, Time};
@@ -185,13 +185,13 @@ struct Sent {
 
 fn arriving(sent: Sent) -> Option<IpInput<Buf>> {
     match sent.output {
-        Request::Send(out) => Some(IpInput::Segment(Incoming {
+        Request::Segment { segment: out, .. } => Some(IpInput::Segment(Incoming {
             source: sent.pair.local.address,
             destination: sent.pair.remote.address,
             source_port: sent.pair.local.port,
             destination_port: sent.pair.remote.port,
             arrival: Arrival {
-                segment: out.segment,
+                segment: out,
                 broadcast_destination: false,
                 source_valid: true,
                 more: false,
@@ -215,7 +215,7 @@ fn sent(h: &mut Host) -> Vec<Sent> {
 }
 
 /// Everything the connection on `pair` has for its application, in order.
-fn read_all(h: &mut Host, pair: &SocketPair) -> Vec<Notice<Bytes>> {
+fn read_all(h: &mut Host, pair: &SocketPair) -> Vec<ToUser<Bytes>> {
     let mut out = Vec::new();
     while let Some(n) = h.read(pair) {
         out.push(n);
@@ -231,10 +231,7 @@ fn data(h: &mut Host, now: u64, pair: &SocketPair) -> Vec<u8> {
     let mut out = first.to_vec();
     out.extend_from_slice(second);
     if !out.is_empty() {
-        assert_eq!(
-            call(h, now, *pair, Call::Consumed(out.len() as u64)),
-            Ok(())
-        );
+        assert_eq!(call(h, now, *pair, Call::Receive(out.len() as u64)), Ok(()));
     }
     out
 }
@@ -339,9 +336,10 @@ fn many_connections_carry_their_own_bytes() {
                     &mut a,
                     1,
                     *p,
-                    Call::Write {
+                    Call::Send {
                         data: octets(text.as_bytes()),
                         urgent: false,
+                        push: true,
                     }
                 ),
                 Ok(())
@@ -393,11 +391,8 @@ fn listeners_on_several_ports_and_addresses() {
         let out = sent(&mut b);
         let mut answered = Vec::new();
         for s in &out {
-            if let Request::Send(o) = &s.output {
-                assert_eq!(
-                    o.segment.flags & (flags::SYN | flags::ACK),
-                    flags::SYN | flags::ACK
-                );
+            if let Request::Segment { segment: o, .. } = &s.output {
+                assert_eq!(o.flags & (flags::SYN | flags::ACK), flags::SYN | flags::ACK);
                 answered.push((
                     s.pair.local.address.same(&B),
                     s.pair.local.port,
@@ -466,7 +461,7 @@ fn syn_flood_fills_the_backlog_then_gets_resets() {
         assert_eq!(b.connections(), 8);
         let syn_acks = out
             .iter()
-            .filter(|s| matches!(&s.output, Request::Send(o) if o.segment.flags & flags::SYN != 0))
+            .filter(|s| matches!(&s.output, Request::Segment { segment: o, .. } if o.flags & flags::SYN != 0))
             .count();
         assert_eq!(syn_acks, 8);
         // Past the backlog, a SYN is answered as no listener is: a reset
@@ -474,8 +469,8 @@ fn syn_flood_fills_the_backlog_then_gets_resets() {
         let resets: Vec<_> = out
             .iter()
             .filter_map(|s| match &s.output {
-                Request::Send(o) if o.segment.flags & flags::RST != 0 => {
-                    Some((s.pair.remote.port, o.segment.ack))
+                Request::Segment { segment: o, .. } if o.flags & flags::RST != 0 => {
+                    Some((s.pair.remote.port, o.ack))
                 }
                 _ => None,
             })
@@ -519,11 +514,11 @@ fn closed_port_answers_with_reset() {
         );
         let out = sent(&mut b);
         assert_eq!(out.len(), 1);
-        let Request::Send(o) = &out[0].output else {
+        let Request::Segment { segment: o, .. } = &out[0].output else {
             panic!("a reset")
         };
-        assert!(o.segment.flags & flags::RST != 0);
-        assert_eq!(o.segment.ack, 501);
+        assert!(o.flags & flags::RST != 0);
+        assert_eq!(o.ack, 501);
         assert_eq!(out[0].pair.remote.port, 3000);
         // With ACK: <SEQ=SEG.ACK><CTL=RST>.
         deliver(
@@ -532,11 +527,11 @@ fn closed_port_answers_with_reset() {
             std::vec![from(A, 3000, B, 99, peer(7, Some(4242), 0, b"x"))],
         );
         let out = sent(&mut b);
-        let Request::Send(o) = &out[0].output else {
+        let Request::Segment { segment: o, .. } = &out[0].output else {
             panic!("a reset")
         };
-        assert_eq!(o.segment.seq, 4242);
-        assert_eq!(o.segment.flags & flags::ACK, 0);
+        assert_eq!(o.seq, 4242);
+        assert_eq!(o.flags & flags::ACK, 0);
         // A reset is never answered.
         deliver(
             &mut b,
@@ -590,7 +585,7 @@ fn time_wait_holds_the_pair_then_frees_it() {
         assert!(
             read_all(&mut b, &mirror(&pair))
                 .iter()
-                .any(|n| matches!(n, Notice::Closed))
+                .any(|n| matches!(n, ToUser::Report(Report::ClosedNormally)))
         );
         assert_eq!(b.connections(), 0);
         // The pair is taken while it waits.
@@ -603,7 +598,7 @@ fn time_wait_holds_the_pair_then_frees_it() {
         assert!(
             read_all(&mut a, &pair)
                 .iter()
-                .any(|n| matches!(n, Notice::Closed))
+                .any(|n| matches!(n, ToUser::Report(Report::ClosedNormally)))
         );
         assert_eq!(a.state(&pair), None);
         let again = connect(&mut a, 300_001, 50000, server).expect("the port again");
@@ -737,11 +732,11 @@ fn quiet_time_holds_resets_and_opens_until_one_msl() {
         deliver(&mut b, 120_000, std::vec![syn()]);
         let out = sent(&mut b);
         assert_eq!(out.len(), 1);
-        let Request::Send(o) = &out[0].output else {
+        let Request::Segment { segment: o, .. } = &out[0].output else {
             panic!("a reset")
         };
-        assert!(o.segment.flags & flags::RST != 0);
-        assert_eq!(o.segment.ack, 501);
+        assert!(o.flags & flags::RST != 0);
+        assert_eq!(o.ack, 501);
 
         let mut a = recovering(&[A], 14);
         let server = Socket {
@@ -798,8 +793,10 @@ fn recover_forgets_everything_and_keeps_quiet() {
 fn syn_ack_seq(out: &[Sent], port: u16) -> u32 {
     out.iter()
         .find_map(|s| match &s.output {
-            Request::Send(o) if s.pair.remote.port == port && o.segment.flags & flags::SYN != 0 => {
-                Some(o.segment.seq)
+            Request::Segment { segment: o, .. }
+                if s.pair.remote.port == port && o.flags & flags::SYN != 0 =>
+            {
+                Some(o.seq)
             }
             _ => None,
         })
@@ -848,7 +845,7 @@ fn an_old_child_never_frees_a_new_listener_s_backlog() {
         );
         let out = sent(&mut b);
         assert!(out.iter().all(|s| matches!(&s.output,
-            Request::Send(o) if o.segment.flags & flags::RST != 0)));
+            Request::Segment { segment: o, .. } if o.flags & flags::RST != 0)));
         assert_eq!(out.len(), 1);
     });
 }
@@ -894,9 +891,10 @@ fn a_call_without_room_stays_with_the_host_until_taken() {
         ));
         let mut one = One(Some(Command::Call {
             pair: theirs,
-            call: Call::Write {
+            call: Call::Send {
                 data: octets(b"kept"),
                 urgent: false,
+                push: true,
             },
         }));
         let _ = SM::<Command<Buf, Bytes>>::step(&mut *b, Time(50), &mut one);
@@ -953,11 +951,11 @@ fn a_syn_without_a_free_row_is_dropped_not_reset() {
         let mut resets = 0;
         let mut syn_acks = 0;
         while let Some(IpOutput::Send { request, .. }) = Source::<IpOutput<Buf>>::next(&mut *b) {
-            if let Request::Send(o) = request {
-                if o.segment.flags & flags::RST != 0 {
+            if let Request::Segment { segment: o, .. } = request {
+                if o.flags & flags::RST != 0 {
                     resets += 1;
                 }
-                if o.segment.flags & flags::SYN != 0 {
+                if o.flags & flags::SYN != 0 {
                     syn_acks += 1;
                 }
             }
@@ -1009,7 +1007,7 @@ fn unbind_resets_the_children_still_in_syn_received() {
         let _ = SM::<Command<Buf, Bytes>>::step(&mut *b, Time(2), &mut one);
         let resets: Vec<_> = sent(&mut b)
             .into_iter()
-            .filter(|s| matches!(&s.output, Request::Send(o) if o.segment.flags & flags::RST != 0))
+            .filter(|s| matches!(&s.output, Request::Segment { segment: o, .. } if o.flags & flags::RST != 0))
             .map(|s| s.pair.remote.port)
             .collect();
         assert_eq!(resets, std::vec![1001], "only the embryonic child is reset");
@@ -1111,9 +1109,8 @@ fn the_host_clock_never_moves_back() {
 
 /// T0 03:46, M3 (RFC 1191 section 6.2, RFC 8201 section 5.2): a path MTU
 /// reaches every live connection on the path, and, for an IPv4 cache
-/// entry, only those whose diffserv is the entry's. An MTU the family
-/// does not allow is answered by each of them as invalid, which shows
-/// which connections heard it.
+/// entry, only those whose diffserv is the entry's. A connection that
+/// heard it has the path's MTU.
 #[test]
 fn a_path_mtu_reaches_every_connection_on_the_path() {
     big(|| {
@@ -1133,15 +1130,27 @@ fn a_path_mtu_reaches_every_connection_on_the_path() {
             let _ = read_all(&mut b, &pair);
         }
         let invalid = |b: &mut Host, pair: SocketPair| {
-            read_all(b, &pair)
-                .iter()
-                .any(|n| matches!(n, Notice::Error(crate::Error::Invalid)))
+            let heard = match b.find(&pair) {
+                Some(at) => match b.connections.get(at) {
+                    Some(row) => row.engine.tcb.path_mtu == 576,
+                    None => false,
+                },
+                None => false,
+            };
+            if heard {
+                if let Some(at) = b.find(&pair) {
+                    if let Some(row) = b.connections.get_mut(at) {
+                        row.engine.tcb.path_mtu = 1500;
+                    }
+                }
+            }
+            heard
         };
         let path = |dscp| IpInput::PathMtu {
             source: B,
             destination: A,
             dscp,
-            mtu: 10,
+            mtu: 576,
         };
         deliver(&mut b, 1, std::vec![path(Some(8))]);
         assert!(!invalid(&mut b, pair_to(A, 1000)), "another DSCP's entry");
@@ -1276,16 +1285,18 @@ fn open_and_recovery_are_not_calls_on_a_connection() {
         let _ = established(&mut b, 1000, 0);
         let pair = pair_to(A, 1000);
         for c in [
-            Call::ActiveOpen {
-                broadcast_remote: false,
+            Call::OpenActive {
+                local_address: None,
+                remote_broadcast: false,
+                route: None,
                 receive: Vec::new(),
                 send: Vec::new(),
             },
-            Call::PassiveOpen {
+            Call::OpenPassive {
+                local_address: None,
                 receive: Vec::new(),
                 send: Vec::new(),
             },
-            Call::Recover,
         ] {
             assert_eq!(call(&mut b, 1, pair, c), Err(CallError::NotACall));
         }
@@ -1304,22 +1315,19 @@ fn fill(b: &mut Host, port: u16, iss: u32, now: u64) -> u32 {
             b,
             now,
             pair,
-            Call::Write {
+            Call::Send {
                 data: octets(&full),
                 urgent: false,
+                push: true,
             }
         ),
         Ok(())
     );
     let mut end = 0u32;
     for s in sent(b) {
-        if let Request::Send(o) = &s.output {
+        if let Request::Segment { segment: o, .. } = &s.output {
             if s.pair.remote.port == port {
-                let past = o
-                    .segment
-                    .seq
-                    .wrapping_add(o.segment.payload.len() as u32)
-                    .wrapping_sub(iss);
+                let past = o.seq.wrapping_add(o.payload.len() as u32).wrapping_sub(iss);
                 end = end.max(past);
             }
         }
@@ -1331,9 +1339,10 @@ fn fill(b: &mut Host, port: u16, iss: u32, now: u64) -> u32 {
 fn offer(b: &mut Host, now: u64, pair: SocketPair, bytes: &[u8]) -> Option<Answer> {
     let mut one = One(Some(Command::Call {
         pair,
-        call: Call::Write {
+        call: Call::Send {
             data: octets(bytes),
             urgent: false,
+            push: true,
         },
     }));
     let _ = SM::<Command<Buf, Bytes>>::step(&mut *b, Time(now), &mut one);
@@ -1421,8 +1430,8 @@ enum Seen {
 
 fn seen_send(pair: SocketPair, request: &Request<Buf>, diffserv: u8, receiver_limit: u32) -> Seen {
     let segment = match request {
-        Request::Send(out) => {
-            let s = &out.segment;
+        Request::Segment { segment: out, .. } => {
+            let s = out;
             let text = s.payload.bytes().to_vec();
             Some((s.seq, s.ack, s.flags, text))
         }
@@ -1527,9 +1536,10 @@ fn reading_in_place_hands_off_what_a_pull_does() {
                             &mut a,
                             now,
                             *p,
-                            Call::Write {
+                            Call::Send {
                                 data: octets(text.as_bytes()),
                                 urgent: false,
+                                push: true,
                             },
                         );
                     }

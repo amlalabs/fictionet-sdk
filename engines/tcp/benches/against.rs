@@ -52,8 +52,8 @@ use fictionet_codec::{Emit, Parse};
 use fictionet_core::byte_stream::octets::Octets;
 use fictionet_core::{Down, Piece, SM, Source, Time, Up};
 use fictionet_engine_tcp::{
-    Arrival, Below, Command, Config, IpOutput, Notice, Options, Payload, Route, SackBlock, Segment,
-    Services, State, TcpConnection, flags, piece_of,
+    Arrival, Config, FromIp, Options, Payload, RecvMore, Report, Route, SackBlock, Segment,
+    Services, State, TcpConnection, ToIp, ToUser, UserCall, flags, piece_of,
 };
 use fictionet_proto_ip::ip::{Ipv4, PutIpv4, ReadIpv4};
 use fictionet_proto_tcp::tcp::Header;
@@ -62,6 +62,17 @@ use smoltcp::phy::{Device, DeviceCapabilities, Medium, RxToken, TxToken};
 use smoltcp::socket::tcp;
 use smoltcp::time::Instant;
 use smoltcp::wire::{HardwareAddress, IpAddress, IpCidr};
+
+/// A segment as IP hands it up, to this host's address, with no IP options.
+fn received(arrival: Arrival<Buf>) -> FromIp<Buf> {
+    FromIp::Segment {
+        arrival,
+        more: RecvMore {
+            local_address: fictionet_core::net::Address::V4(0x0a00_0001),
+            ip_options: Payload::empty(),
+        },
+    }
+}
 
 const CAPACITY: usize = 65535;
 const MSS: usize = 1460;
@@ -635,7 +646,7 @@ struct Ours<const E: bool = false> {
     link: Link,
     received: Vec<u8>,
     /// The arrivals of one step, reused (allocated in setup).
-    batch: VecDeque<Up<Below<Buf>>>,
+    batch: VecDeque<Up<FromIp<Buf>>>,
     /// The four buffers the opens hand over, allocated in setup as
     /// smoltcp's socket buffers are.
     buffers: Vec<Bytes>,
@@ -676,7 +687,7 @@ thread_local! {
     static BUFFERS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
     /// Whether smoltcp's calls are being counted.
     static SMOL_SCOPE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    /// `Command::Consumed` reads Fictionet's receiving application made.
+    /// `UserCall::Consumed` reads Fictionet's receiving application made.
     static READS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
 }
 
@@ -723,9 +734,9 @@ fn in_engine<const E: bool, R>(call: impl FnOnce() -> R) -> R {
 }
 
 impl<const E: bool> Ours<E> {
-    fn command(engine: &mut Engine, now: u64, command: Command<Buf, Bytes>) {
+    fn command(engine: &mut Engine, now: u64, command: UserCall<Buf, Bytes>) {
         let mut feed = Feed(Some(Down(command)));
-        in_engine::<E, _>(|| SM::<Down<Command<Buf, Bytes>>>::step(engine, Time(now), &mut feed));
+        in_engine::<E, _>(|| SM::<Down<UserCall<Buf, Bytes>>>::step(engine, Time(now), &mut feed));
         assert!(feed.0.is_none());
     }
     /// Steps the engine again at once while it says work waits now
@@ -738,12 +749,12 @@ impl<const E: bool> Ours<E> {
         link: &mut Link,
         received: &mut Vec<u8>,
     ) {
-        let mut empty = Feed(None::<Up<Below<Buf>>>);
+        let mut empty = Feed(None::<Up<FromIp<Buf>>>);
         for _ in 0..64 {
             if in_engine::<F, _>(|| engine.wake_at()) != Some(Time(0)) {
                 return;
             }
-            in_engine::<F, _>(|| SM::<Up<Below<Buf>>>::step(engine, Time(now), &mut empty));
+            in_engine::<F, _>(|| SM::<Up<FromIp<Buf>>>::step(engine, Time(now), &mut empty));
             Self::outputs(engine, client, link, received);
         }
         panic!("the engine kept asking for a step now");
@@ -761,23 +772,24 @@ impl<const E: bool> Ours<E> {
                 received.extend_from_slice(second);
             }
             let now = engine.now();
-            let mut feed = Feed(Some(Down(Command::Consumed(ready))));
+            let mut feed = Feed(Some(Down(UserCall::Receive(ready))));
             in_engine::<E, _>(|| {
-                SM::<Down<Command<Buf, Bytes>>>::step(&mut *engine, Time(now), &mut feed)
+                SM::<Down<UserCall<Buf, Bytes>>>::step(&mut *engine, Time(now), &mut feed)
             });
             assert!(feed.0.is_none(), "the engine took the command");
         }
-        while let Some(Down(output)) =
-            in_engine::<E, _>(|| Source::<Down<IpOutput<Buf>>>::next(engine))
+        while let Some(Down(output)) = in_engine::<E, _>(|| Source::<Down<ToIp<Buf>>>::next(engine))
         {
-            if let IpOutput::Send(p) = output {
-                link.push(encode(p.segment, client));
+            if let ToIp::Segment { segment: p, .. } = output {
+                link.push(encode(p, client));
             }
         }
-        while let Some(Up(notice)) = in_engine::<E, _>(|| Source::<Up<Notice<Bytes>>>::next(engine))
+        while let Some(Up(notice)) = in_engine::<E, _>(|| Source::<Up<ToUser<Bytes>>>::next(engine))
         {
-            if let Notice::Error(error) = notice {
-                panic!("TCP error: {error:?}");
+            match notice {
+                ToUser::Refused(error) => panic!("TCP error: {error:?}"),
+                ToUser::Report(Report::Aborted) => panic!("TCP error: aborted"),
+                _ => {}
             }
         }
     }
@@ -806,12 +818,15 @@ impl<const E: bool> Pair for Ours<E> {
     }
     fn open(&mut self) {
         let mut take = || self.buffers.pop().expect("a buffer for each open");
-        let passive = Command::PassiveOpen {
+        let passive = UserCall::OpenPassive {
+            local_address: None,
             receive: take(),
             send: take(),
         };
-        let active = Command::ActiveOpen {
-            broadcast_remote: false,
+        let active = UserCall::OpenActive {
+            local_address: None,
+            remote_broadcast: false,
+            route: None,
             receive: take(),
             send: take(),
         };
@@ -825,18 +840,19 @@ impl<const E: bool> Pair for Ours<E> {
         Self::command(
             &mut self.a,
             self.now,
-            Command::Write {
+            UserCall::Send {
                 data: Octets::new(Buf(Pooled::copy_of(bytes))),
                 urgent: false,
+                push: true,
             },
         );
     }
     fn tick(&mut self, ms: u64) {
         self.now += ms;
-        let mut empty = Feed(None::<Up<Below<Buf>>>);
+        let mut empty = Feed(None::<Up<FromIp<Buf>>>);
         for (engine, client) in [(&mut self.a, true), (&mut self.b, false)] {
             in_engine::<E, _>(|| {
-                SM::<Up<Below<Buf>>>::step(&mut **engine, Time(self.now), &mut empty)
+                SM::<Up<FromIp<Buf>>>::step(&mut **engine, Time(self.now), &mut empty)
             });
             Self::outputs(engine, client, &mut self.link, &mut self.received);
             Self::service::<E>(engine, client, self.now, &mut self.link, &mut self.received);
@@ -850,21 +866,21 @@ impl<const E: bool> Pair for Ours<E> {
             // one step, each but the last marked `more` (IP holds further
             // arrivals for the connection now).
             let (segment, to_server) = decode(bytes);
-            self.batch.push_back(Up(Below::Segment(arrival(segment))));
+            self.batch.push_back(Up(received(arrival(segment))));
             while let Some(next) = self.link.ready.front() {
                 if (u16::from_be_bytes([next[22], next[23]]) == 1234) != to_server {
                     break;
                 }
-                if let Some(Up(Below::Segment(last))) = self.batch.back_mut() {
+                if let Some(Up(FromIp::Segment { arrival: last, .. })) = self.batch.back_mut() {
                     last.more = true;
                 }
                 let (segment, _) = decode(self.link.ready.pop_front().unwrap());
-                self.batch.push_back(Up(Below::Segment(arrival(segment))));
+                self.batch.push_back(Up(received(arrival(segment))));
             }
             let engine = if to_server { &mut self.b } else { &mut self.a };
             let mut feed = Drain(&mut self.batch);
             in_engine::<E, _>(|| {
-                SM::<Up<Below<Buf>>>::step(&mut **engine, Time(self.now), &mut feed)
+                SM::<Up<FromIp<Buf>>>::step(&mut **engine, Time(self.now), &mut feed)
             });
             assert!(self.batch.is_empty());
             Self::outputs(engine, !to_server, &mut self.link, &mut self.received);
@@ -901,10 +917,10 @@ impl<const E: bool> Pair for Ours<E> {
         &mut self.link
     }
     fn freeze(&mut self) {
-        Self::command(&mut self.b, self.now, Command::HoldWindow(true));
+        Self::command(&mut self.b, self.now, UserCall::HoldWindow(true));
     }
     fn reopen(&mut self) {
-        Self::command(&mut self.b, self.now, Command::HoldWindow(false));
+        Self::command(&mut self.b, self.now, UserCall::HoldWindow(false));
     }
     fn check_prefill(&mut self) {
         assert_eq!(self.received, PREFILL);
@@ -1354,8 +1370,8 @@ fn control_ack(seq: u32, ack: u32, window: u16) -> Arrival<Buf> {
 }
 
 fn control_step(engine: &mut Engine, arrival: Arrival<Buf>) {
-    let mut feed = Feed(Some(Up(Below::Segment(arrival))));
-    SM::<Up<Below<Buf>>>::step(engine, Time(engine.now()), &mut feed);
+    let mut feed = Feed(Some(Up(received(arrival))));
+    SM::<Up<FromIp<Buf>>>::step(engine, Time(engine.now()), &mut feed);
     assert!(feed.0.is_none());
 }
 
@@ -1365,14 +1381,20 @@ fn prepare_control(case: Control) -> ControlInput {
     let mut packets = 0;
     for _ in 0..case.entries {
         p.write(&[37]);
-        while let Some(Down(output)) = Source::<Down<IpOutput<Buf>>>::next(&mut *p.a) {
-            if let IpOutput::Send(packet) = output {
-                assert_eq!(packet.segment.payload.len(), 1);
+        while let Some(Down(output)) = Source::<Down<ToIp<Buf>>>::next(&mut *p.a) {
+            if let ToIp::Segment {
+                segment: packet, ..
+            } = output
+            {
+                assert_eq!(packet.payload.len(), 1);
                 packets += 1;
             }
         }
-        while let Some(Up(notice)) = Source::<Up<Notice<Bytes>>>::next(&mut *p.a) {
-            assert!(!matches!(notice, Notice::Error(_)));
+        while let Some(Up(notice)) = Source::<Up<ToUser<Bytes>>>::next(&mut *p.a) {
+            assert!(!matches!(
+                notice,
+                ToUser::Refused(_) | ToUser::Report(Report::Aborted)
+            ));
         }
     }
     assert_eq!(packets, case.entries, "one outstanding entry per packet");
@@ -1384,9 +1406,12 @@ fn prepare_control(case: Control) -> ControlInput {
         p.write(&[91]);
     }
     assert_eq!(p.a.unsent(), u64::from(case.data));
-    while let Some(Down(_)) = Source::<Down<IpOutput<Buf>>>::next(&mut *p.a) {}
-    while let Some(Up(notice)) = Source::<Up<Notice<Bytes>>>::next(&mut *p.a) {
-        assert!(!matches!(notice, Notice::Error(_)));
+    while let Some(Down(_)) = Source::<Down<ToIp<Buf>>>::next(&mut *p.a) {}
+    while let Some(Up(notice)) = Source::<Up<ToUser<Bytes>>>::next(&mut *p.a) {
+        assert!(!matches!(
+            notice,
+            ToUser::Refused(_) | ToUser::Report(Report::Aborted)
+        ));
     }
     ControlInput {
         engine: p.a,
@@ -1399,14 +1424,20 @@ fn prepare_control(case: Control) -> ControlInput {
 fn exercise_control(input: &mut ControlInput, case: Control) {
     control_step(&mut input.engine, input.arrival.take().unwrap());
     let mut packets = 0;
-    while let Some(Down(output)) = Source::<Down<IpOutput<Buf>>>::next(&mut *input.engine) {
-        if let IpOutput::Send(packet) = output {
-            assert_eq!(packet.segment.payload.bytes(), [91]);
+    while let Some(Down(output)) = Source::<Down<ToIp<Buf>>>::next(&mut *input.engine) {
+        if let ToIp::Segment {
+            segment: packet, ..
+        } = output
+        {
+            assert_eq!(packet.payload.bytes(), [91]);
             packets += 1;
         }
     }
-    while let Some(Up(notice)) = Source::<Up<Notice<Bytes>>>::next(&mut *input.engine) {
-        assert!(!matches!(notice, Notice::Error(_)));
+    while let Some(Up(notice)) = Source::<Up<ToUser<Bytes>>>::next(&mut *input.engine) {
+        assert!(!matches!(
+            notice,
+            ToUser::Refused(_) | ToUser::Report(Report::Aborted)
+        ));
     }
     assert_eq!(packets, usize::from(case.data));
     assert_eq!(input.engine.unsent(), 0);
