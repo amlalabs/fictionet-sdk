@@ -2515,3 +2515,27 @@ fn an_empty_urgent_send_is_not_an_error() {
     assert!(run.a.told(|n| matches!(n, Notice::Ok)));
     assert_eq!(run.a.tcp.tcb.snd_up, None);
 }
+
+/// RFC 9293 section 3.9.2.2 (`TcpProtoSpec.AbortCloseOk`): hard errors are
+/// ICMP (v4) Destination Unreachable codes 2 to 4; an ICMPv6 Destination
+/// Unreachable that is not a soft error aborts nothing and is reported.
+#[test]
+fn icmpv6_unreachable_codes_one_and_four_abort_nothing() {
+    for code in [1u8, 4] {
+        let mut run = Run::<160>::new(plain(), plain(), CLEAN, 7);
+        run.open();
+        assert!(run.until(10, 10, established));
+        run.a.notices.clear();
+        let now = run.now;
+        let error = IcmpError {
+            ipv6: true,
+            kind: 1,
+            code,
+            mtu: None,
+        };
+        step_below(&mut run.a.tcp, now, vec![Below::Icmp(error)]);
+        run.a.drain_notices();
+        assert_eq!(run.a.tcp.state(), State::Established);
+        assert!(run.a.told(|n| matches!(n, Notice::IcmpReport(_))));
+    }
+}

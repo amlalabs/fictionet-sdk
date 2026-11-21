@@ -2376,11 +2376,14 @@ impl<
         } else {
             (e.kind == 3) & (e.code == 4)
         };
-        let hard = if e.ipv6 {
-            (e.kind == 1) & ((e.code == 1) | (e.code == 4))
-        } else {
-            (e.kind == 3) & ((e.code == 2) | (e.code == 3))
-        };
+        // RFC 9293 section 3.9.2.2 lists hard errors for ICMP (v4) only:
+        // Destination Unreachable codes 2 to 4, code 4 here being the path
+        // MTU report above. rfc/tcp's AbortCloseOk aborts for a hard error
+        // only, so an ICMPv6 Destination Unreachable that is not a soft
+        // error (codes 1 and 4, which aborted before) is reported and
+        // aborts nothing.
+        let hard = !e.ipv6 & (e.kind == 3) & ((e.code == 2) | (e.code == 3));
+        let reported = e.ipv6 & (e.kind == 1) & ((e.code == 1) | (e.code == 4));
         if (self.tcb.state == State::Closed) | (!e.ipv6 & (e.kind == 4)) {
             return;
         }
@@ -2390,7 +2393,7 @@ impl<
                 self.tell(Notice::IcmpReport(e));
             }
             self.push_fx(Fx::PathDiscovery);
-        } else if soft {
+        } else if soft | reported {
             if report {
                 self.tell(Notice::IcmpReport(e));
             }
