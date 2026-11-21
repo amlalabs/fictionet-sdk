@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Time
+public import FictionetCore.Groups.addresses_Address
 public import FictionetCore.Groups.endpoints_Ip
-public import FictionetCore.Groups.net_header_Address
 public import FictionetEngineTcp.Groups.types_Threshold
 public import FictionetEngineTcp.Groups.host_rows_Socket
 public import FictionetEngineTcp.Groups.host_rows_Key
@@ -100,7 +100,7 @@ def host.Tcp.choose
     Source: 'engines/tcp/src/host/upper.rs'
     Visibility: public -/
 structure host.upper.Endpoint where
-  address : Option fictionet_core.net.header.Address
+  address : Option fictionet_core.addresses.Address
   port : Std.U16
   remote : Option host.rows.Socket
   options : host.upper.OpenOptions

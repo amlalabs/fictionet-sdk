@@ -34,9 +34,8 @@ mod reflect;
 
 use fictionet_codec::checksum::Internet;
 use fictionet_codec::parse::{Bytewise, Span};
-use fictionet_core::net::Address;
 use fictionet_core::pool::Packet;
-use fictionet_core::{Down, Holds, Room, SM, Source, Time, Up, Wake};
+use fictionet_core::{Address, Down, Holds, Room, SM, Source, Time, Up, Wake};
 use fictionet_interface_datagrams::{
     Delivery, Errored, IcmpAsk, IcmpHeard, IpSend, Options4, Passed, Query, Reply, Request,
     Up as FromIp, Upward,

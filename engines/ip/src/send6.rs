@@ -6,7 +6,7 @@
 //! largest multiple of eight that fits, under one fresh 32-bit
 //! Identification; otherwise it is refused.
 
-use fictionet_core::net::Address;
+use fictionet_core::Address;
 use fictionet_core::pool::Packets;
 use fictionet_interface_datagrams::SendRefusal;
 use fictionet_interface_packets::{Frame, FromIp};

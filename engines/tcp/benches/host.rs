@@ -39,9 +39,8 @@ use fictionet_codec::parse::{Bytewise, Span};
 use fictionet_codec::{Emit, Parse};
 use fictionet_core::byte_stream::octets::Octets;
 use fictionet_core::endpoints::One;
-use fictionet_core::net::Address;
 use fictionet_core::pool::{FreeList, Id, Pool, Slot};
-use fictionet_core::{Matches, Piece, SM, Source, Stream, Table, Time};
+use fictionet_core::{Address, Matches, Piece, SM, Source, Stream, Table, Time};
 use fictionet_engine_tcp::host::{
     Arenas, Bucket, Command, Endpoint, Event, Front, HostConfig, Incoming, Index, Ip, IpInput,
     IpOutput as Output, Key, OpenOptions, Row, SendParams, Socket, SocketPair, Tcp,

@@ -3,7 +3,7 @@ name = "fictionet-proto-quic"
 version.workspace = true
 edition = "2024"
 rust-version.workspace = true
-description = "QUIC on the wire for Fictionet: parsers and encoders with no I/O."
+description = "QUIC for Fictionet: the messages on the wire, and RTT estimation and probe timers (RFC 9002), with no I/O."
 license = "MIT OR Apache-2.0"
 publish = false
 
@@ -16,5 +16,11 @@ fictionet-core = { path = "../../core" }
 fictionet-pz = { path = "../../pz" }
 
 [dev-dependencies]
+divan = "0.1"
+fictionet-bench-support = { path = "../../bench-support" }
 octets = "0.3.7"
 quiche = { version = "0.30.1", features = ["internal", "sfv"] }
+
+[[bench]]
+name = "rtt"
+harness = false

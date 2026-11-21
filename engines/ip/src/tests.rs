@@ -10,9 +10,8 @@ use std::vec::Vec;
 
 use etherparse::{IpNumber, Ipv4Slice, Ipv6Slice, PacketBuilder};
 use fictionet_codec::parse::Span;
-use fictionet_core::net::Address;
 use fictionet_core::pool::{Packet, Packets};
-use fictionet_core::{Down, FromIter, Outgoing, SM, Source, Time, Up};
+use fictionet_core::{Address, Down, FromIter, Outgoing, SM, Source, Time, Up};
 use fictionet_interface_datagrams::{
     Errored, IpSend, LinkCast, Options4, Passed, PortUnreachable, Query, Reply, Request as Asked,
     SendRefusal, SendResult, Up as Item, Upward as Up_,

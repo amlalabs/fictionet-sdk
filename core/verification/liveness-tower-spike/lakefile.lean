@@ -6,7 +6,7 @@ open Lake DSL
 -- course of the tower serves every inner wake. The toy is a two-layer stack
 -- whose lower side takes the network spec's packets.
 require coreProofs from ".."
-require networkSpec from "../network-spec"
+require networkSpec from "../../../network/verification/spec"
 
 package livenessTowerSpike where
   packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"

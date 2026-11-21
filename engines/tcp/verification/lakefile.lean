@@ -62,3 +62,17 @@ package tcpSpec where
 -- arithmetic (modulus, half cycle, liftSeq, olderTimestamp), its equivalence
 -- with it, and the bridges at the antipode. Nothing imports it.
 @[default_target] lean_lib TcpEngineSerialEquivalence
+
+-- The host's index and its lookup (engines/tcp/src/host): the index's
+-- invariant, its hash and the pure facts about its chains.
+@[default_target] lean_lib HostIndex
+
+-- The index refines a finite map: find, link, unlink, the path walk.
+@[default_target] lean_lib HostIndexProofs
+
+-- Tcp::route meets RFC 9293's Lookup.Dispatch.
+@[default_target] lean_lib HostRoute
+
+-- Not built yet (proof work stopped 2026-11-21): the new index, the path
+-- walk and the memory theorem. Not a default target.
+lean_lib HostIndexWalk

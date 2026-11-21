@@ -10,8 +10,7 @@
 //! The wake is the first reassembly to time out or the first Path MTU
 //! estimate to age; with neither, none.
 
-use fictionet_core::net::Address;
-use fictionet_core::{Down, Holds, Outgoing, Room, SM, Source, Time, Up, Wake};
+use fictionet_core::{Address, Down, Holds, Outgoing, Room, SM, Source, Time, Up, Wake};
 use fictionet_interface_datagrams::{PortUnreachable, Request as Asked};
 use fictionet_interface_packets::{AddressUnreachable, IpInput, ToIp};
 

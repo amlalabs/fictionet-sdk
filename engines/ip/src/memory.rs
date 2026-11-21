@@ -4,7 +4,7 @@
 
 use core::marker::PhantomData;
 
-use fictionet_core::net::Address;
+use fictionet_core::Address;
 use fictionet_core::pool::Packets;
 
 use crate::engine::{Downward, Fragment, Ids, Memory, Owed, PathMtu, Reassembly, Route, Tables};

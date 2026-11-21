@@ -5,9 +5,6 @@ public import FictionetCodec.Groups.parse_Fed
 public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.Source_discard_default
 public import FictionetCore.Groups.Source_front_default
-public import FictionetCore.Groups.Source_octets_default
-public import FictionetCore.Groups.Source_ready_default
-public import FictionetCore.Groups.Source_skip_default
 public import FictionetProtoIp.Groups.ip_Error
 public import FictionetProtoIp.Groups.ip_Ipv4
 public import FictionetProtoIp.Groups.ip_ReadIpv4

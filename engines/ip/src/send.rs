@@ -8,7 +8,7 @@
 //! headers IP writes, then the payload, copied once.
 
 use fictionet_codec::checksum;
-use fictionet_core::net::Address;
+use fictionet_core::Address;
 use fictionet_core::pool::Packets;
 use fictionet_interface_datagrams::{Options4, SendRefusal, SendResult, Up};
 use fictionet_interface_packets::{Frame, FromIp};
@@ -297,7 +297,7 @@ impl<M: Memory> Ip<M> {
     fn direct(&self, source: &Address, destination: &Address) -> bool {
         match (source, destination) {
             (Address::V4(s), Address::V4(d)) => {
-                fictionet_core::routes::must_send_direct4(*s, *d)
+                crate::routes::must_send_direct4(*s, *d)
                     | (*d == u32::MAX)
                     | multicast4(*d)
                     | self.config.connected4(*s, *d)
@@ -342,7 +342,7 @@ impl<M: Memory> Ip<M> {
     /// connected network or either link-local endpoint (RFC 791 3.1; RFC
     /// 3927 2.6.2).
     fn reachable4(&self, source: u32, destination: u32) -> bool {
-        fictionet_core::routes::must_send_direct4(source, destination)
+        crate::routes::must_send_direct4(source, destination)
             | self.config.connected4(source, destination)
     }
 

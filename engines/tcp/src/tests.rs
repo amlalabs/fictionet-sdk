@@ -11,8 +11,7 @@ use std::vec;
 use std::vec::Vec;
 
 use fictionet_core::byte_stream::octets::Octets;
-use fictionet_core::net::Address;
-use fictionet_core::{Down, SM, Source, Time, Up, Wake};
+use fictionet_core::{Address, Down, SM, Source, Time, Up, Wake};
 
 use crate::*;
 
@@ -286,7 +285,7 @@ impl<const N: usize> Side<N> {
 }
 
 /// The local address the tests' segments come to.
-const LOCAL: fictionet_core::net::Address = fictionet_core::net::Address::V4(0x0a00_0001);
+const LOCAL: fictionet_core::Address = fictionet_core::Address::V4(0x0a00_0001);
 
 fn arrival(segment: Segment<Buf>, more: bool) -> FromIp<Buf> {
     FromIp::Segment {

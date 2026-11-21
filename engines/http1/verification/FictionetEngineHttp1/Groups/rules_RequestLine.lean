@@ -3,8 +3,6 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCore.Groups.piece_Piece
-public import FictionetCore.Groups.piece_Piece_new
-public import FictionetCore.Groups.piece_Piece_truncate
 public import FictionetProtoHttp1.Groups.http1_head_Asked
 public import FictionetProtoHttp1.Groups.http1_head_BodyKind
 public import FictionetProtoHttp1.Groups.http1_send_ClientSendCtx

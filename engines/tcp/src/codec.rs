@@ -18,8 +18,7 @@
 //!
 //! It holds at most one item each way and has no timers.
 
-use fictionet_core::net::Address;
-use fictionet_core::{Convert, Down, Holds, Room, SM, Source, Stack, Time, Up, Wake};
+use fictionet_core::{Address, Convert, Down, Holds, Room, SM, Source, Stack, Time, Up, Wake};
 use fictionet_interface_datagrams as datagrams;
 use fictionet_proto_tcp::segment::{
     self, DecodeError, Decoded, Header, Network, Outgoing as Wire, Permitted, Summary,

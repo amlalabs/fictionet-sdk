@@ -14,7 +14,7 @@ shift is narrower than its word, and ChaCha20's block returns
 -/
 
 open Aeneas Aeneas.Std Result
-open fictionet_core fictionet_core.net.header
+open fictionet_core fictionet_core.addresses
 
 namespace UdpPortHash
 
