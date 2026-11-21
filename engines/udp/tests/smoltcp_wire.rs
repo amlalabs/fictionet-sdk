@@ -8,7 +8,7 @@
 
 mod support;
 
-use fictionet_engine_udp::{Address, Command, DropReason, IpOutput};
+use fictionet_engine_udp::{Address, DropReason, ToIp};
 use smoltcp::phy::ChecksumCapabilities;
 use smoltcp::wire::{IpAddress, UdpPacket, UdpRepr};
 use support::*;
@@ -88,9 +88,9 @@ fn ours_accepts(source: Address, destination: Address, bytes: &[u8]) -> bool {
     } else {
         None
     };
-    arrive(&mut udp, datagram(source, destination, bytes.to_vec()));
+    arrive(&mut udp, &datagram(source, destination, bytes.to_vec()));
     let delivered = bound.is_some_and(|b| received(&mut udp, &b).is_some());
-    let reported = matches!(next_out(&mut udp), Some(IpOutput::PortUnreachable(_)));
+    let reported = matches!(next_out(&mut udp), Some(ToIp::PortUnreachable(_)));
     let rejected = [
         DropReason::Short,
         DropReason::BadLength,
@@ -117,7 +117,7 @@ fn deconstruct_and_parse() {
     assert!(smoltcp_accepts(&SRC, &DST, &PACKET));
     let mut udp = engine(Host::new(&[DST]));
     let b = bind(&mut udp, None, 53).expect("a free port");
-    arrive(&mut udp, datagram(SRC, DST, PACKET.to_vec()));
+    arrive(&mut udp, &datagram(SRC, DST, PACKET.to_vec()));
     let r = received(&mut udp, &b).expect("delivered");
     assert_eq!(r.source_port, 48896);
     assert_eq!(r.destination_port, 53);
@@ -143,7 +143,7 @@ fn impossible_length_is_refused() {
     assert!(!smoltcp_accepts(&SRC, &DST, &bytes));
     let mut udp = engine(Host::new(&[DST]));
     let b = bind(&mut udp, None, 53).expect("a free port");
-    arrive(&mut udp, datagram(SRC, DST, bytes.to_vec()));
+    arrive(&mut udp, &datagram(SRC, DST, bytes.to_vec()));
     assert!(received(&mut udp, &b).is_none());
     assert_eq!(udp.drops(DropReason::BadLength), 1);
 }
@@ -169,7 +169,7 @@ fn a_computed_zero_goes_out_as_all_ones() {
     // The receiver takes all ones as a checksum that verifies.
     let mut far = engine(Host::new(&[DST]));
     let to = bind(&mut far, None, 31881).expect("a free port");
-    arrive(&mut far, datagram(SRC, DST, bytes));
+    arrive(&mut far, &datagram(SRC, DST, bytes));
     assert!(received(&mut far, &to).expect("delivered").checksummed);
 }
 
@@ -178,7 +178,7 @@ fn no_checksum_on_ipv4_is_accepted_and_marked() {
     assert!(smoltcp_accepts(&SRC, &DST, &NO_CHECKSUM));
     let mut udp = engine(Host::new(&[DST]));
     let b = bind(&mut udp, None, 53).expect("a free port");
-    arrive(&mut udp, datagram(SRC, DST, NO_CHECKSUM.to_vec()));
+    arrive(&mut udp, &datagram(SRC, DST, NO_CHECKSUM.to_vec()));
     let r = received(&mut udp, &b).expect("delivered");
     assert!(!r.checksummed);
     assert_eq!(data(&r), &PAYLOAD);
@@ -197,7 +197,7 @@ fn a_zero_checksum_over_ipv6_is_discarded_where_smoltcp_takes_it() {
     assert!(!rfc_accepts(&SRC6, &DST6, &bytes));
     let mut udp = engine(Host::new(&[DST6]));
     let b = bind(&mut udp, None, 53).expect("a free port");
-    arrive(&mut udp, datagram(SRC6, DST6, bytes));
+    arrive(&mut udp, &datagram(SRC6, DST6, bytes));
     assert!(received(&mut udp, &b).is_none());
     assert_eq!(udp.drops(DropReason::Ipv6ZeroChecksum), 1);
     assert!(next_out(&mut udp).is_none());
@@ -332,7 +332,7 @@ fn sent_datagrams_match_the_rfc_and_smoltcp_byte_for_byte() {
                 let o = outgoing(&mut udp);
                 let bytes = wire(&o);
                 assert_eq!(bytes, build(&source, &destination, (from, to), &payload));
-                assert_eq!(&o.payload[..], &payload[..], "the data is passed as given");
+                assert_eq!(&bytes[8..], &payload[..], "the data is passed as given");
 
                 let mut theirs = vec![0u8; size + 8];
                 let mut packet = UdpPacket::new_unchecked(&mut theirs[..]);
@@ -356,7 +356,7 @@ fn sent_datagrams_match_the_rfc_and_smoltcp_byte_for_byte() {
                     codec_checksum(&source, &destination, &bytes),
                     rfc_checksum(&source, &destination, &bytes),
                 );
-                assert!(command(&mut udp, Command::Unbind(b)).is_none());
+                unbind(&mut udp, b);
             }
         }
     }

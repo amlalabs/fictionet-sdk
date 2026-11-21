@@ -9,10 +9,8 @@
 
 mod support;
 
-use fictionet_core::Stream;
 use fictionet_engine_udp::{
-    Address, Answer, BindError, Binding, Command, Config, Delivery, DropReason, IcmpError,
-    SendError, Udp,
+    Address, Answer, BindRefusal, Command, Config, DropReason, HostUp, Query, Reply, SendRefusal,
 };
 use support::*;
 
@@ -23,16 +21,17 @@ const THERE6: Address = v6([0xfd00, 0, 0, 0, 0, 0, 0, 2]);
 
 fn sends(udp: &mut Engine, b: Binding, to: Address, len: usize, options: usize) -> bool {
     let mut s = request(b, to, 9000, &vec![7; len]);
-    s.options = vec![1; options];
+    s.options = Buf::of(&vec![1; options]);
     match send(udp, s) {
         Ok(_) => {
             let o = outgoing(udp);
-            assert_eq!(o.payload.len(), len);
-            let length = u16::from_be_bytes([o.header[4], o.header[5]]);
+            let datagram = o.payload.as_ref();
+            assert_eq!(datagram.len(), len + 8);
+            let length = u16::from_be_bytes([datagram[4], datagram[5]]);
             assert_eq!(usize::from(length), len + 8);
             true
         }
-        Err(SendError::TooLong) => {
+        Err(SendRefusal::DoesNotFit) => {
             assert!(next_out(udp).is_none());
             false
         }
@@ -77,10 +76,15 @@ fn udpgso_the_length_fields_cap_a_datagram() {
     }
 }
 
-/// `GET_MAXSIZES` answers in UDP data octets: MMS less the UDP header, under
-/// the length fields' cap (RFC 1122 3.4, 4.1.4).
+/// `GET_MAXSIZES` gives IP's answer, as `rfc/udp` has it: "UDP's answer:
+/// `GET_SRCADDR`'s result, `GET_MAXSIZES`'s `MMS_R` and `MMS_S`" (`Udp.Reply`,
+/// `Udp.QueryAllowed`), RFC 1122 4.1.4 giving the application "the full
+/// services of the IP/transport interface". `MMS_S` is a transport-layer
+/// message size, the UDP header in it (RFC 1122 3.3.3), so the largest
+/// data a send can carry is `MMS_S` less the header, under the length
+/// fields' cap, and one more octet is refused.
 #[test]
-fn max_sizes_answer_in_data_octets() {
+fn max_sizes_give_ips_answer_and_a_send_fits_it() {
     for (here, there, cap) in [(HERE4, THERE4, 65507usize), (HERE6, THERE6, 65527)] {
         for (mms_r, mms_s) in [(576usize, 1480usize), (65535, 65535), (100_000, 4), (8, 9)] {
             let mut host = Host::new(&[here]);
@@ -89,24 +93,22 @@ fn max_sizes_answer_in_data_octets() {
             let mut udp = engine(host);
             let answer = command(
                 &mut udp,
-                Command::MaxSizes {
+                Command::Query(Query::MaxSizes {
                     local_address: here,
                     remote: there,
                     tos: 0,
-                },
+                }),
             );
-            let Some(Answer::MaxSizes { receive, send, .. }) = answer else {
+            let Answer::Reply(Reply::MaxSizes { receive, send }) = answer else {
                 panic!("answered");
             };
-            assert_eq!(receive, mms_r.saturating_sub(8).min(cap));
-            assert_eq!(send, mms_s.saturating_sub(8).min(cap));
-            // The send size it reports is one a send can use, and one more
-            // octet is refused.
+            assert_eq!((receive, send), (mms_r, mms_s));
+            let largest = mms_s.saturating_sub(8).min(cap);
             let b = bind(&mut udp, None, 9001).expect("a free port");
-            if send > 0 {
-                assert!(sends(&mut udp, b, there, send, 0));
+            if mms_s >= 8 {
+                assert!(sends(&mut udp, b, there, largest, 0));
             }
-            assert!(!sends(&mut udp, b, there, send + 1, 0));
+            assert!(!sends(&mut udp, b, there, largest + 1, 0));
         }
     }
 }
@@ -131,10 +133,13 @@ fn an_eight_port_range_is_used_up_and_freed() {
         assert!(taken.iter().all(|t| t.port != b.port));
         taken.push(b);
     }
-    assert_eq!(bind(&mut udp, None, 0), Err(BindError::NoEphemeral));
-    assert_eq!(bind(&mut udp, Some(HERE4), 0), Err(BindError::NoEphemeral));
+    assert_eq!(bind(&mut udp, None, 0).err(), Some(BindRefusal::InUse));
+    assert_eq!(
+        bind(&mut udp, Some(HERE4), 0).err(),
+        Some(BindRefusal::InUse)
+    );
     let freed = taken[5];
-    assert!(command(&mut udp, Command::Unbind(freed)).is_none());
+    unbind(&mut udp, freed);
     assert_eq!(bind(&mut udp, None, 0).map(|b| b.port), Ok(freed.port));
 }
 
@@ -145,7 +150,7 @@ fn a_single_port_range_gives_that_port() {
     for port in [1024u16, 40000, 65535] {
         let mut udp = engine_with(Host::new(&[HERE4]), ranged(port, port));
         assert_eq!(bind(&mut udp, None, 0).map(|b| b.port), Ok(port));
-        assert_eq!(bind(&mut udp, None, 0), Err(BindError::NoEphemeral));
+        assert_eq!(bind(&mut udp, None, 0).err(), Some(BindRefusal::InUse));
     }
 }
 
@@ -169,11 +174,7 @@ fn an_ephemeral_port_never_takes_a_named_one() {
 #[test]
 fn an_inverted_or_privileged_range_is_refused() {
     for (low, high) in [(40001, 40000), (1023, 2000), (0, 65535), (65535, 1024)] {
-        let made: Option<Engine> = Udp::new(
-            ranged(low, high),
-            Host::new(&[HERE4]),
-            &mut Stream::new([7; 32]),
-        );
+        let made: Option<Engine> = try_engine(Host::new(&[HERE4]), ranged(low, high));
         assert!(made.is_none(), "{low}..={high}");
     }
 }
@@ -185,9 +186,12 @@ fn an_inverted_or_privileged_range_is_refused() {
 fn a_wildcard_and_a_named_address_share_no_port() {
     let mut udp = engine(Host::new(&[HERE4, v4(127, 0, 0, 1), HERE6]));
     assert!(bind(&mut udp, None, 7000).is_ok());
-    assert_eq!(bind(&mut udp, Some(HERE4), 7000), Err(BindError::InUse));
+    assert_eq!(
+        bind(&mut udp, Some(HERE4), 7000).err(),
+        Some(BindRefusal::InUse)
+    );
     assert!(bind(&mut udp, Some(v4(127, 0, 0, 1)), 7001).is_ok());
-    assert_eq!(bind(&mut udp, None, 7001), Err(BindError::InUse));
+    assert_eq!(bind(&mut udp, None, 7001).err(), Some(BindRefusal::InUse));
     assert!(bind(&mut udp, Some(HERE4), 7001).is_ok());
     assert!(bind(&mut udp, Some(HERE6), 7001).is_ok());
 }
@@ -207,42 +211,43 @@ fn ipv4_and_ipv6_endpoints_on_one_port_each_get_their_own() {
         };
         arrive(
             &mut udp,
-            datagram(from, to, build(&from, &to, (5000, 8000), &[i])),
+            &datagram(from, to, build(&from, &to, (5000, 8000), &[i])),
         );
     }
-    for b in [four, six] {
-        for _ in 0..2 {
-            let r = received(&mut udp, &b).expect("delivered");
-            assert_eq!(r.source.is_v4(), b.address.expect("named").is_v4());
-        }
-        assert!(udp.read(&b).is_none());
+    let mut each = [0, 0];
+    while let Some(r) = up_datagram(&mut udp) {
+        let to = r.port.address.expect("named");
+        assert_eq!(r.source.is_v4(), to.is_v4(), "each family to its own port");
+        assert!(to.same(&four.address.expect("named")) || to.same(&six.address.expect("named")));
+        each[usize::from(!to.is_v4())] += 1;
     }
+    assert_eq!(each, [2, 2]);
 }
 
 /// `cmsg_sender.c`: TTL / hop limit, TOS / traffic class and IP options per
 /// datagram, which RFC 1122 4.1.4 has UDP pass "transparently to the IP
-/// layer"; and the DF setting that rides with them. The engine passes no
-/// Identification: RFC 1122 3.4 makes passing one optional, and IP chooses it.
+/// layer". `rfc/udp`'s send request carries no Don't Fragment, so none is
+/// asked of IP. The engine passes no Identification: RFC 1122 3.4 makes
+/// passing one optional, and IP chooses it.
 #[test]
 fn per_datagram_ip_settings_go_to_ip_unchanged() {
     for (here, there) in [(HERE4, THERE4), (HERE6, THERE6)] {
         let mut udp = engine(Host::new(&[here]));
         let b = bind(&mut udp, None, 9001).expect("a free port");
-        for (ttl, tos, df, options) in [
-            (Some(1u8), Some(0xb8u8), true, vec![0x94, 4, 0, 0]),
-            (Some(255), Some(0), false, vec![]),
-            (None, None, false, vec![1, 1, 1, 0]),
+        for (ttl, tos, options) in [
+            (Some(1u8), Some(0xb8u8), vec![0x94, 4, 0, 0]),
+            (Some(255), Some(0), vec![]),
+            (None, None, vec![1, 1, 1, 0]),
         ] {
             let mut s = request(b, there, 9000, b"cmsg");
             s.ttl = ttl;
             s.tos = tos;
-            s.dont_fragment = df;
-            s.options = options.clone();
+            s.options = Buf::of(&options);
             assert!(send(&mut udp, s).is_ok());
             let o = outgoing(&mut udp);
             assert_eq!(
-                (o.ttl, o.tos, o.dont_fragment, &o.options[..]),
-                (ttl, tos, df, &options[..])
+                (o.hop_limit, o.tos, o.dont_fragment, o.options.as_ref()),
+                (ttl, tos.unwrap_or(0), false, &options[..])
             );
         }
     }
@@ -259,23 +264,38 @@ fn received_options_and_tos_reach_the_application() {
     let mut d = datagram(THERE4, HERE4, build(&THERE4, &HERE4, (9000, 9001), b"x"));
     d.options = vec![0x94, 4, 0, 0];
     d.tos = 0x2e;
-    arrive(&mut udp, d);
+    arrive(&mut udp, &d);
     let r = received(&mut udp, &b).expect("delivered");
-    assert_eq!((&r.options[..], r.tos), (&[0x94, 4, 0, 0][..], 0x2e));
+    assert_eq!((&r.options[..], r.tos), (&[0x94, 4, 0, 0][..], Some(0x2e)));
 }
 
-fn icmp(kind: u8, code: u8, here: Address, there: Address, quoted: Vec<u8>) -> IcmpError<Vec<u8>> {
-    IcmpError {
-        sender: there,
-        destination: here,
-        options: Vec::new(),
-        kind,
-        code,
-        rest: [0; 4],
-        original_header: vec![0x45; 20],
-        local_address: here,
-        remote: there,
-        quoted,
+fn icmp(
+    kind: u8,
+    code: u8,
+    here: Address,
+    there: Address,
+    quoted: &[u8],
+) -> fictionet_engine_udp::IcmpError<Buf> {
+    icmp_error(kind, code, here, there, quoted)
+}
+
+/// The ICMP error that goes up next, for `b`: the quoted ports and the
+/// message's type and code.
+fn icmp_up(udp: &mut Engine, b: &Binding) -> Option<((u16, u16), (u8, u8))> {
+    match up(udp) {
+        Some(HostUp::Icmp { port, e }) => {
+            assert_eq!(port.port, b.port);
+            let q = e.quoted.as_ref();
+            Some((
+                (
+                    u16::from_be_bytes([q[0], q[1]]),
+                    u16::from_be_bytes([q[2], q[3]]),
+                ),
+                (e.message.kind, e.message.code),
+            ))
+        }
+        None => None,
+        _ => panic!("only an ICMP error could go up"),
     }
 }
 
@@ -294,23 +314,17 @@ fn an_icmp_error_reaches_the_sender() {
         // Port Unreachable: ICMPv4 type 3 code 3, ICMPv6 type 1 code 4. IP
         // quotes at least the first 8 octets.
         let code = if here.is_v4() { 3 } else { 4 };
-        arrive_icmp(
-            &mut udp,
-            icmp(unreachable, code, here, there, sent[..8].to_vec()),
+        arrive_icmp(&mut udp, icmp(unreachable, code, here, there, &sent[..8]));
+        assert_eq!(
+            icmp_up(&mut udp, &b),
+            Some(((b.port, 9), (unreachable, code))),
+            "the error reaches the sender"
         );
-        match udp.read(&b) {
-            Some(Delivery::IcmpError(r)) => {
-                assert_eq!((r.local_port, r.remote_port), (b.port, 9));
-                assert_eq!((r.error.kind, r.error.code), (unreachable, code));
-                assert!(r.error.remote.same(&there));
-            }
-            _ => panic!("the error reaches the sender"),
-        }
         // ICMPv6 type 4 is Parameter Problem (RFC 4443 3.4), an error to
         // pass up, not Source Quench.
         if !here.is_v4() {
-            arrive_icmp(&mut udp, icmp(4, 1, here, there, sent[..8].to_vec()));
-            assert!(matches!(udp.read(&b), Some(Delivery::IcmpError(_))));
+            arrive_icmp(&mut udp, icmp(4, 1, here, there, &sent[..8]));
+            assert!(icmp_up(&mut udp, &b).is_some());
         }
     }
 }
@@ -320,17 +334,17 @@ fn an_icmp_error_no_endpoint_can_take_is_dropped() {
     let mut udp = engine(Host::new(&[HERE4]));
     let b = bind(&mut udp, None, 5353).expect("a free port");
     let quote = build(&HERE4, &THERE4, (5354, 9), b"q");
-    arrive_icmp(&mut udp, icmp(3, 3, HERE4, THERE4, quote[..8].to_vec()));
+    arrive_icmp(&mut udp, icmp(3, 3, HERE4, THERE4, &quote[..8]));
     assert_eq!(udp.drops(DropReason::IcmpNoPort), 1);
-    arrive_icmp(&mut udp, icmp(3, 3, HERE4, THERE4, vec![0x14, 0xe9, 0]));
+    arrive_icmp(&mut udp, icmp(3, 3, HERE4, THERE4, &[0x14, 0xe9, 0]));
     assert_eq!(udp.drops(DropReason::IcmpShort), 1);
     // RFC 6633 5: "UDP endpoints MUST silently discard received ICMP Source
     // Quench messages".
     let quote = build(&HERE4, &THERE4, (5353, 9), b"q");
-    arrive_icmp(&mut udp, icmp(4, 0, HERE4, THERE4, quote[..8].to_vec()));
+    arrive_icmp(&mut udp, icmp(4, 0, HERE4, THERE4, &quote[..8]));
     assert_eq!(udp.drops(DropReason::SourceQuench), 1);
-    assert!(udp.read(&b).is_none());
+    assert!(icmp_up(&mut udp, &b).is_none());
     // A quote of only the ports is enough (RFC 792: 64 bits are quoted).
-    arrive_icmp(&mut udp, icmp(3, 3, HERE4, THERE4, quote[..4].to_vec()));
-    assert!(matches!(udp.read(&b), Some(Delivery::IcmpError(_))));
+    arrive_icmp(&mut udp, icmp(3, 3, HERE4, THERE4, &quote[..4]));
+    assert!(icmp_up(&mut udp, &b).is_some());
 }

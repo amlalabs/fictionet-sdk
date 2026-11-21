@@ -2,10 +2,14 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.endpoints_Ip
-public import FictionetEngineUdp.Groups.Request
-public import FictionetEngineUdp.Groups.Udp
+public import FictionetCore.Groups.pool_Id
+public import FictionetCore.Groups.pool_Packet
+public import FictionetCore.Groups.pool_Pool
+public import FictionetEngineUdp.Groups.layer_ToIp
+public import FictionetEngineUdp.Groups.Answer
+public import FictionetEngineUdp.Groups.rows_Row
+public import FictionetEngineUdp.Groups.Config
 public import FictionetEngineUdp.Groups.DropReason
-public import FictionetEngineUdp.Groups.Udp_drop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -23,33 +27,44 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_udp
-/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<P, B, N, M>}::set_ip]:
+/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<P, B, L, R, D, X, K>}::set_ip]:
     Source: 'engines/udp/src/lib.rs'
     Visibility: public -/
 def Udp.set_ip
-  {P : Type _} {B : Type _} {N : Std.Usize} {M : Std.Usize}
-  (fictionet_coreendpointsIpInst : fictionet_core.endpoints.Ip P)
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (self : Udp P B N M) (ip : P) :
-  Result (Udp P B N M)
+  {P : Type _} {B : Type _} {L : Type _} {R : Type _} {D : Type _} {X : Type _}
+  {K : Type _} (fictionet_coreendpointsIpInst : fictionet_core.endpoints.Ip P)
+  (fictionet_corepoolPacketInst : fictionet_core.pool.Packet B)
+  (fictionet_corepoolPoolRRowIdInst : fictionet_core.pool.Pool R rows.Row
+  fictionet_core.pool.Id) (fictionet_corepoolPoolDEntryIdInst :
+  fictionet_core.pool.Pool D (rows.Entry B) fictionet_core.pool.Id)
+  (coreconvertAsRefXSliceOptionIdInst : core.convert.AsRef X (Slice (Option
+  fictionet_core.pool.Id))) (coreconvertAsMutXSliceOptionIdInst :
+  core.convert.AsMut X (Slice (Option fictionet_core.pool.Id)))
+  (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets K B)
+  (self : Udp P B L R D X K) (ip : P) :
+  Result (Udp P B L R D X K)
   := do
   let (o, kept) ←
     match self.pending with
     | none => ok (none, true)
-    | some r =>
+    | some ti =>
       do
-      let (r1, b) ←
-        match r with
-        | Request.Send o1 =>
+      let (ti1, b) ←
+        match ti with
+        | layer.ToIp.Send o1 =>
           do
           let kept1 ← fictionet_coreendpointsIpInst.is_local ip o1.source
-          ok (r, kept1)
-        | Request.Advise _ => ok (r, true)
-      ok (some r1, b)
+          ok (ti, kept1)
+        | layer.ToIp.Advise _ => ok (ti, true)
+        | layer.ToIp.PortUnreachable _ => ok (ti, true)
+      ok (some ti1, b)
   if kept
   then ok { self with ip, pending := o }
   else
-    Udp.drop fictionet_coreendpointsIpInst coreconvertAsRefBSliceU8Inst
-      { self with ip, pending := none } DropReason.SourceWithdrawn
+    Udp.drop fictionet_coreendpointsIpInst fictionet_corepoolPacketInst
+      fictionet_corepoolPoolRRowIdInst fictionet_corepoolPoolDEntryIdInst
+      coreconvertAsRefXSliceOptionIdInst coreconvertAsMutXSliceOptionIdInst
+      fictionet_corepoolPacketsInst { self with ip, pending := none }
+      DropReason.SourceWithdrawn
 
 end fictionet_engine_udp
