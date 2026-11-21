@@ -217,7 +217,10 @@ pub fn chosen_threshold(choice: &Choice, flight: u64, mss: u64) -> u64 {
 /// SND.UNA from `una`, acknowledging `bytes` octets of text, with SND.NXT at
 /// `next`. Slow start runs while cwnd is below ssthresh; at or above it,
 /// congestion avoidance, where "cwnd MUST NOT be increased by more than SMSS
-/// bytes per RTT" (`round_end`).
+/// bytes per RTT" (`round_end`). An ACK that acknowledges only the FIN
+/// (`bytes` zero) still ends fast recovery: it "acknowledges previously
+/// unacknowledged data" in rfc/tcp's sense (`acksNew`), so cwnd deflates to
+/// ssthresh (section 3.2 step 6); it grows nothing.
 pub fn new_ack(
     c: Congestion,
     choice: &Choice,
@@ -226,9 +229,6 @@ pub fn new_ack(
     una: u64,
     next: u64,
 ) -> Congestion {
-    if bytes == 0 {
-        return c;
-    }
     let mut reset = c;
     reset.duplicate_acks = 0;
     reset.timeout_recovery = false;
@@ -238,6 +238,9 @@ pub fn new_ack(
     if c.fast_recovery {
         reset.cwnd = c.ssthresh;
         reset.bytes_acked = 0;
+        return reset;
+    }
+    if bytes == 0 {
         return reset;
     }
     if c.cwnd < c.ssthresh {
@@ -336,11 +339,14 @@ pub fn congestion_timeout(c: Congestion, choice: &Choice, flight: u64) -> Conges
     next
 }
 
-/// RFC 5681 section 4.1 (`TcpSpec.idleRestart`).
+/// RFC 5681 section 4.1 (`TcpSpec.idleRestart`): RW = min(IW, cwnd), with
+/// IW at most the initial window of the SMSS now (`TcpProtoSpec.IdleRestartOk`),
+/// which a smaller path MSS lowers below the one chosen at the handshake.
 pub fn idle_restart(c: Congestion, choice: &Choice, idle_for: u64, rto: u64) -> Congestion {
     let mut next = c;
     if idle_for > rto {
-        next.cwnd = pick(choice.restart_window, 1, min64(c.initial, c.cwnd));
+        let iw = min64(c.initial, initial_window(c.mss));
+        next.cwnd = pick(choice.restart_window, 1, min64(iw, c.cwnd));
     }
     next
 }
