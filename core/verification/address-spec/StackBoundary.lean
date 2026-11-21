@@ -37,10 +37,51 @@ inductive IpInput (Bytes : Type) where
   | ipv6 (bytes : Bytes) (multicast : Bool)
   | failure (report : LinkFailure)
 
-/-- A complete encoded IP datagram and the next hop selected by IP. -/
+/-- A complete encoded IP datagram, the next hop selected by IP, and the
+datagram's type of service. RFC 1122 2.4: "The packet send interface between
+the IP and link layers MUST include the 5-bit TOS field (see Section
+3.2.1.6)." `tos` is the whole Type of Service octet of the IPv4 header, which
+holds that field in its low-order 5 bits; RFC 1122 3.2.1.6 adds that the use
+of precedence "will most likely require that its value be passed between
+protocol layers in just the same way as the TOS field is passed". For IPv6 the
+same field carries the header's Traffic Class (RFC 8200 7). -/
 structure Frame where
   nextHop : List UInt8
   bytes : List UInt8
+  tos : Nat
+  deriving DecidableEq, Repr
+
+/-- Reachability advice for a neighbor, from above the link: the confirmation
+that "packets sent recently to the neighbor were received by its IP layer"
+(RFC 4861 7.3.1), gathered from "hints from upper-layer protocols that
+indicate a connection is making "forward progress"". `neighbor` is the
+next-hop address the advice is about. -/
+structure Confirm where
+  neighbor : List UInt8
+  deriving DecidableEq, Repr
+
+/-- An IPv6 unicast address IP gives the link to put on the interface, or
+takes back. IP holds the host's address list and passes each change down. A
+new address is tested before it is assigned: "Duplicate Address Detection MUST
+be performed on all unicast addresses prior to assigning them to an
+interface, regardless of whether they are obtained through stateless
+autoconfiguration, DHCPv6, or manual configuration" (RFC 4862 5.4). -/
+inductive AddressRequest where
+  | install (address : List UInt8)
+  | withdraw (address : List UInt8)
+  deriving DecidableEq, Repr
+
+/-- What the link reports about an address IP installed. RFC 4862 5.4: "An
+address on which the Duplicate Address Detection procedure is applied is said
+to be tentative until the procedure has completed successfully. A tentative
+address is not considered "assigned to an interface" in the traditional
+sense." `assigned`: "Once an address is determined to be unique, it may be
+assigned to an interface" (RFC 4862 5.4). `duplicate`: "A tentative address
+that is determined to be a duplicate as described above MUST NOT be assigned
+to an interface" (RFC 4862 5.4.5). -/
+inductive AddressReport where
+  | assigned (address : List UInt8)
+  | duplicate (address : List UInt8)
   deriving DecidableEq, Repr
 
 /-- IPv4 resolution request. Destination is the selected on-link hop,
@@ -190,7 +231,9 @@ where "the parameter sense is a 1-bit flag indicating whether positive or
 negative advice is being given". A UDP application has the same calls: "The
 application interface to UDP MUST provide the full services of the
 IP/transport interface described in Section 3.4 of this document" (RFC 1122
-4.1.4). -/
+4.1.4). Positive advice from a transport is the upper-layer hint RFC 4861
+7.3.1 asks for: "In TCP, for example, receipt of a (new) acknowledgment
+indicates that previously sent data reached the peer." -/
 inductive Query (Address : Type) where
   | srcAddr (remote : Address) (tos : UInt8)
   | maxSizes (localAddress remote : Address) (tos : UInt8)
