@@ -24,20 +24,6 @@ namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::control::FAR]
     Source: 'engines/tcp/src/control.rs'
     Visibility: public -/
-@[global_simps, irreducible]
-def control.FAR : Result Std.U64 := 1#u64 <<< 63#i32
-
-/-- [fictionet_engine_tcp::control::later]:
-    Source: 'engines/tcp/src/control.rs'
-    Visibility: public -/
-def control.later
-  («at» : Std.U64) (duration : Std.U64) : Result Std.U64 := do
-  let i ← control.FAR
-  if «at» >= i
-  then ok i
-  else let i1 ← i - «at»
-       if duration >= i1
-       then ok i
-       else «at» + duration
+@[global_simps, irreducible] def control.FAR : Std.U64 := core.num.U64.MAX
 
 end fictionet_engine_tcp
