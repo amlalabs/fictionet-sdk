@@ -2321,3 +2321,36 @@ fn a_lower_rto_does_not_bring_the_timer_before_the_old_one() {
 fn control_estimator(config: &fictionet_core::rtt::TcpConfig) -> fictionet_core::rtt::Tcp {
     fictionet_core::rtt::Tcp::new(config)
 }
+
+/// RFC 9293 sections 3.8.4 and 3.8.6.1 (`TcpProtoSpec.KeepAliveOk`,
+/// `keepAliveForm`): a segment at SND.NXT - 1 without text is a keep-alive,
+/// which goes only with keep-alives on. A closed window with only the FIN
+/// left to send is probed with the FIN itself.
+#[test]
+fn a_zero_window_with_only_the_fin_left_is_probed_with_the_fin() {
+    let mut run = Run::<160>::new(plain(), plain(), CLEAN, 7);
+    run.open();
+    assert!(run.until(10, 10, established));
+    assert!(!run.a.tcp.tcb.keep_alive);
+    let next = run.a.tcp.tcb.snd_next;
+    let mut shut = ack_to_a(&run, next);
+    shut.window = 0;
+    let now = run.now;
+    step_below(&mut run.a.tcp, now, vec![arrival(shut, false)]);
+    assert_eq!(run.a.tcp.snd_wnd(), 0);
+    run.a.command(now, Command::Close);
+    assert!(run.a.outputs().iter().all(|s| s.flags & flags::FIN == 0));
+    let mut sent = Vec::new();
+    for step in 1..=10u64 {
+        step_below(&mut run.a.tcp, now + step * 1000, vec![]);
+        sent.extend(run.a.outputs());
+    }
+    let keep_alive = |s: &Segment<Buf>| {
+        s.seq == control::wire(next - 1) && s.payload.is_empty() && s.flags & flags::FIN == 0
+    };
+    assert!(!sent.iter().any(keep_alive));
+    assert!(
+        sent.iter()
+            .any(|s| s.flags & flags::FIN != 0 && s.seq == control::wire(next))
+    );
+}
