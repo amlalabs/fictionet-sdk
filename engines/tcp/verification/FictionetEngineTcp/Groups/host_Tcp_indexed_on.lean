@@ -18,7 +18,7 @@ public import FictionetEngineTcp.Groups.host_Reaches
 public import FictionetEngineTcp.Groups.host_DropReason
 public import FictionetEngineTcp.Groups.host_rows_Line
 public import FictionetEngineTcp.Groups.host_Tcp_drop
-public import FictionetEngineTcp.Groups.host_Tcp_closed
+public import FictionetEngineTcp.Groups.rules_Raw_segment
 public import FictionetEngineTcp.Groups.host_Tcp_fact_room
 public import FictionetEngineTcp.Groups.host_Tcp_listener_for_loop
 public import FictionetEngineTcp.Groups.host_Tcp_quiet

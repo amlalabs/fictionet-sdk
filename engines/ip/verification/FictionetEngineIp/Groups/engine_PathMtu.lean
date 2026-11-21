@@ -31,26 +31,7 @@ structure engine.PathMtu where
   last_increase : Option Std.U64
   last_probe : Option Std.U64
   probe_mtu : Option Std.U32
-
-/-- [fictionet_engine_ip::engine::{impl core::clone::Clone for fictionet_engine_ip::engine::PathMtu}::clone]:
-    Source: 'engines/ip/src/engine.rs'
-    Visibility: public -/
-def engine.PathMtu.Insts.CoreCloneClone.clone
-  (self : engine.PathMtu) : Result engine.PathMtu := do
-  ok self
-
-/-- Trait implementation: [fictionet_engine_ip::engine::{impl core::clone::Clone for fictionet_engine_ip::engine::PathMtu}]
-    Source: 'engines/ip/src/engine.rs' -/
-@[reducible]
-def engine.PathMtu.Insts.CoreCloneClone : core.clone.Clone engine.PathMtu := {
-  clone := engine.PathMtu.Insts.CoreCloneClone.clone
-}
-
-/-- Trait implementation: [fictionet_engine_ip::engine::{impl core::marker::Copy for fictionet_engine_ip::engine::PathMtu}]
-    Source: 'engines/ip/src/engine.rs' -/
-@[reducible]
-def engine.PathMtu.Insts.CoreMarkerCopy : core.marker.Copy engine.PathMtu := {
-  cloneInst := engine.PathMtu.Insts.CoreCloneClone
-}
+  protocol : Std.U8
+  ages_at : Option Std.U64
 
 end fictionet_engine_ip

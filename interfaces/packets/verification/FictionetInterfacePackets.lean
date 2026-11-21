@@ -67,3 +67,5 @@ public import FictionetInterfacePackets.Groups.Packet6
 public import FictionetInterfacePackets.Groups.Packet6_Insts_CoreCloneClone_clone
 public import FictionetInterfacePackets.Groups.Packet6_Insts_CoreCloneClone
 public import FictionetInterfacePackets.Groups.Packet6_Insts_CoreMarkerCopy
+public import FictionetInterfacePackets.Groups.ToIp
+public import FictionetInterfacePackets.Groups.FromIp

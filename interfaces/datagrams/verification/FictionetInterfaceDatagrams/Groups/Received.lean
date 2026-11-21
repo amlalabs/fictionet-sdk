@@ -23,8 +23,9 @@ namespace fictionet_interface_datagrams
 /-- [fictionet_interface_datagrams::Received]
     Source: 'interfaces/datagrams/src/lib.rs'
     Visibility: public -/
-structure Received (A : Type _) (B : Type _) (S : Type _) (L : Type _) where
-  datagram : Datagram A B S
+structure Received (A : Type _) (B : Type _) (S : Type _) (L : Type _) (O :
+  Type _) where
+  datagram : Datagram A B S O
   facts : AddressFacts L
 
 end fictionet_interface_datagrams

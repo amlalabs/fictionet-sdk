@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineIp.Groups.config_List
-public import FictionetEngineIp.Groups.config_Set256
+public import FictionetEngineIp.Groups.config_Local4
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

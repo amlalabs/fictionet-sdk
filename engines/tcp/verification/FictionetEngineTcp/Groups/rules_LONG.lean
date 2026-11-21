@@ -2,20 +2,16 @@
 module
 public import Aeneas
 public import FictionetProtoTcp.Groups.tcp_flags_ACK
-public import FictionetProtoTcp.Groups.tcp_flags_CWR
-public import FictionetProtoTcp.Groups.tcp_flags_FIN
 public import FictionetProtoTcp.Groups.tcp_flags_RST
-public import FictionetProtoTcp.Groups.tcp_flags_SYN
-public import FictionetEngineTcp.Groups.types_SackBlock
-public import FictionetEngineTcp.Groups.control_lift_seq
+public import FictionetEngineTcp.Groups.types_Payload
 public import FictionetEngineTcp.Groups.types_Services
+public import FictionetEngineTcp.Groups.rules_Raw
 public import FictionetEngineTcp.Groups.receive_Window
+public import FictionetEngineTcp.Groups.rules_Before
 public import FictionetEngineTcp.Groups.rules_has
-public import FictionetEngineTcp.Groups.rules_record_sacks_loop
-public import FictionetEngineTcp.Groups.rules_record_clock
-public import FictionetEngineTcp.Groups.rules_record_ack
-public import FictionetEngineTcp.Groups.send_Sent_length
-public import FictionetEngineTcp.Groups.send_SentRing_stamp
+public import FictionetEngineTcp.Groups.send_Sent_EMPTY
+public import FictionetEngineTcp.Groups.rules_flags_length
+public import FictionetEngineTcp.Groups.rules_TcpConnection_decorate_ack
 public import FictionetEngineTcp.Groups.types_Payload_wide_len
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -43,15 +39,15 @@ namespace fictionet_engine_tcp
 @[global_simps, irreducible]
 def rules.LONG : Result Std.U64 := 1#u64 <<< 33#i32
 
-/-- [fictionet_engine_tcp::rules::text_length]:
+/-- [fictionet_engine_tcp::rules::payload_length]:
     Source: 'engines/tcp/src/rules.rs'
     Visibility: public -/
-def rules.text_length
+def rules.payload_length
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (p : types.Segment B) :
+  Std.U8)) (payload : types.Payload B) :
   Result Std.U64
   := do
-  let n ← types.Payload.wide_len coreconvertAsRefBSliceU8Inst p.payload
+  let n ← types.Payload.wide_len coreconvertAsRefBSliceU8Inst payload
   let i ← rules.LONG
   let i1 ← lift (UScalar.cast .U128 i)
   if n < i1
@@ -61,29 +57,9 @@ def rules.text_length
     let i3 ← lift (UScalar.cast .U64 i2)
     i + i3
 
-/-- [fictionet_engine_tcp::rules::segment_length]:
-    Source: 'engines/tcp/src/rules.rs'
-    Visibility: public -/
-def rules.segment_length
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (p : types.Segment B) :
-  Result Std.U64
-  := do
-  let b ← rules.has p.flags fictionet_proto_tcp.tcp.flags.SYN
-  let syn ← if b
-              then ok 1#u64
-              else ok 0#u64
-  let b1 ← rules.has p.flags fictionet_proto_tcp.tcp.flags.FIN
-  let fin ← if b1
-              then ok 1#u64
-              else ok 0#u64
-  let i ← rules.text_length coreconvertAsRefBSliceU8Inst p
-  let i1 ← i + syn
-  i1 + fin
-
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::stamp_entry]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::finish_raw]:
     Source: 'engines/tcp/src/rules.rs' -/
-def rules.TcpConnection.stamp_entry
+def rules.TcpConnection.finish_raw
   {B : Type _} {S : Type _} {R : Type _} {V : Type _} {SENT : Std.Usize} {IPQ :
   Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
@@ -93,71 +69,29 @@ def rules.TcpConnection.stamp_entry
   (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
   (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
   (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
-  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) (p : types.Segment B) :
-  Result (TcpConnection B S R V SENT IPQ USERQ DEFER)
+  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) (before : rules.Before)
+  (r : rules.Raw B) :
+  Result (Bool × (TcpConnection B S R V SENT IPQ USERQ DEFER))
   := do
-  let length ← rules.segment_length coreconvertAsRefBSliceU8Inst p
-  if length > 0#u64
-  then
-    let i ← control.lift_seq self.tcb.snd_next p.seq
-    let «end» ← i + length
-    if self.tcb.snd_una < «end»
-    then
-      let o ← send.SentRing.find_holding self.sent «end»
-      match o with
-      | none => ok self
-      | some j =>
-        let ts ←
-          match p.options.timestamps with
-          | none => ok none
-          | some ts1 => ok (some (ts1.value, self.tcb.now))
-        let sr ← send.SentRing.stamp self.sent j ts
-        ok { self with sent := sr }
-    else ok self
-  else ok self
-
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::record_segment]:
-    Source: 'engines/tcp/src/rules.rs' -/
-def rules.TcpConnection.record_segment
-  {B : Type _} {S : Type _} {R : Type _} {V : Type _} {SENT : Std.Usize} {IPQ :
-  Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (typesServicesInst : types.Services
-  S B) (coreconvertAsRefRSliceU8Inst : core.convert.AsRef R (Slice Std.U8))
-  (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
-  (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
-  (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
-  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) (p : types.Segment B) :
-  Result (TcpConnection B S R V SENT IPQ USERQ DEFER)
-  := do
-  let rst ← rules.has p.flags fictionet_proto_tcp.tcp.flags.RST
-  let syn ← rules.has p.flags fictionet_proto_tcp.tcp.flags.SYN
-  let ack ← rules.has p.flags fictionet_proto_tcp.tcp.flags.ACK
+  let h ←
+    rules.TcpConnection.decorated coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self before r
+  let i ← rules.payload_length coreconvertAsRefBSliceU8Inst r.payload
   let self1 ←
-    if (¬ rst) && ack
-    then
-      do
-      let t ← rules.record_ack self.tcb p.ack p.window syn
-      ok { self with tcb := t }
-    else ok self
+    rules.TcpConnection.record_segment coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self h i
+  let b ← rules.has h.flags fictionet_proto_tcp.tcp.flags.ACK
+  let b1 ← rules.has h.flags fictionet_proto_tcp.tcp.flags.RST
   let self2 ←
-    if rst
-    then ok self1
-    else
-      rules.TcpConnection.stamp_entry coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self1 p
-  let b := core.option.Option.is_some p.options.timestamps
-  let t ← rules.record_clock self2.tcb p.seq b
-  let t1 ←
-    if ((¬ rst) && (¬ syn)) && ack
-    then rules.record_sacks t p.options
-    else ok t
-  let b1 ← rules.has p.flags fictionet_proto_tcp.tcp.flags.CWR
-  ok
-    { self2 with tcb := { t1 with cwr_pending := (t1.cwr_pending && (¬ b1)) }
-    }
+    rules.TcpConnection.queue_segment coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self1 before
+      h r.payload
+  ok (b && (¬ b1), self2)
 
 end fictionet_engine_tcp

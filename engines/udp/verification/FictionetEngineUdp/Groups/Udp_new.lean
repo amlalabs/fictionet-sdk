@@ -6,12 +6,15 @@ public import FictionetCore.Groups.entropy_ChaCha20
 public import FictionetCore.Groups.entropy_ChaCha20_Insts_Fictionet_coreEntropyGenerator_block_loop0_body
 public import FictionetCore.Groups.entropy_Stream
 public import FictionetCore.Groups.entropy_Stream_position
-public import FictionetCore.Groups.table_Table
-public import FictionetProtoUdp.Groups.udp_HEADER_LEN
-public import FictionetEngineUdp.Groups.Counts
+public import FictionetCore.Groups.pool_Id
+public import FictionetCore.Groups.pool_Packet
+public import FictionetCore.Groups.pool_Pool
+public import FictionetInterfaceDatagrams.Groups.TransportError
+public import FictionetEngineUdp.Groups.kept_Owed
+public import FictionetEngineUdp.Groups.kept_Waiting
+public import FictionetEngineUdp.Groups.IcmpMessage
 public import FictionetEngineUdp.Groups.Config
-public import FictionetEngineUdp.Groups.Udp
-public import FictionetEngineUdp.Groups.Udp_new_closure_Insts_CoreOpsFunctionFnMutTupleUsizeQueueDeliveryM
+public import FictionetEngineUdp.Groups.Memory
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -29,16 +32,29 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_udp
-/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<P, B, N, M>}::new]:
+/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<P, B, L, R, D, E, S, X, K>}::new]:
     Source: 'engines/udp/src/lib.rs'
     Visibility: public -/
 def Udp.new
-  {P : Type _} {B : Type _} (N : Std.Usize) (M : Std.Usize)
-  (fictionet_coreendpointsIpInst : fictionet_core.endpoints.Ip P)
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (config : Config) (ip : P)
+  {P : Type _} {B : Type _} (L : Type _) {R : Type _} {D : Type _} {E : Type _}
+  {S : Type _} {X : Type _} {K : Type _} (fictionet_coreendpointsIpInst :
+  fictionet_core.endpoints.Ip P) (fictionet_corepoolPacketInst :
+  fictionet_core.pool.Packet B) (fictionet_corepoolPoolRRowIdInst :
+  fictionet_core.pool.Pool R (kept.Row B) fictionet_core.pool.Id)
+  (fictionet_corepoolPoolDEntryIdInst : fictionet_core.pool.Pool D (kept.Entry
+  B) fictionet_core.pool.Id)
+  (fictionet_corepoolPoolETransportErrorBIcmpMessageIdInst :
+  fictionet_core.pool.Pool E (fictionet_interface_datagrams.TransportError B
+  IcmpMessage) fictionet_core.pool.Id) (coreconvertAsRefSSliceWaitingInst :
+  core.convert.AsRef S (Slice kept.Waiting)) (coreconvertAsMutSSliceWaitingInst
+  : core.convert.AsMut S (Slice kept.Waiting))
+  (coreconvertAsRefXSliceOptionIdInst : core.convert.AsRef X (Slice (Option
+  fictionet_core.pool.Id))) (coreconvertAsMutXSliceOptionIdInst :
+  core.convert.AsMut X (Slice (Option fictionet_core.pool.Id)))
+  (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets K B)
+  (config : Config) (ip : P) (memory : Memory R D E S X K)
   (entropy : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20) :
-  Result ((Option (Udp P B N M)) × (fictionet_core.entropy.Stream
+  Result ((Option (Udp P B L R D E S X K)) × (fictionet_core.entropy.Stream
     fictionet_core.entropy.ChaCha20))
   := do
   if config.ephemeral_low < 1024#u16
@@ -50,54 +66,52 @@ def Udp.new
       if config.report_capacity = 0#usize
       then ok (none, entropy)
       else
-        if config.report_capacity > M
+        let s ← coreconvertAsRefXSliceOptionIdInst.as_ref memory.buckets
+        let b ← core.slice.Slice.is_empty s
+        if b
         then ok (none, entropy)
         else
-          let i ← config.receive_buffer / fictionet_proto_udp.udp.HEADER_LEN
-          let i1 ← M - config.report_capacity
-          if i > i1
-          then ok (none, entropy)
-          else
-            let b ←
-              fictionet_core.entropy.Stream.can_draw
+          let b1 ←
+            fictionet_core.entropy.Stream.can_draw
+              fictionet_core.entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator
+              entropy 36#u64
+          if b1
+          then
+            let port_key := Array.repeat 32#usize 0#u8
+            let (s1, to_slice_mut_back) ← lift (Array.to_slice_mut port_key)
+            let (entropy1, s2) ←
+              fictionet_core.entropy.Stream.fill
                 fictionet_core.entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator
-                entropy 36#u64
-            if b
-            then
-              let port_key := Array.repeat 32#usize 0#u8
-              let (s, to_slice_mut_back) ← lift (Array.to_slice_mut port_key)
-              let (entropy1, s1) ←
-                fictionet_core.entropy.Stream.fill
-                  fictionet_core.entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator
-                  entropy s
-              let (next_ephemeral, entropy2) ←
-                fictionet_core.entropy.Stream.random_u32
-                  fictionet_core.entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator
-                  entropy1
-              let e ← fictionet_core.endpoints.Endpoints.new Counts N
-              let port_key1 := to_slice_mut_back s1
-              let a ←
-                core.array.from_fn N
-                  (Udp.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeQueueDeliveryM
-                  N M fictionet_coreendpointsIpInst
-                  coreconvertAsRefBSliceU8Inst) ()
-              let a1 := Array.repeat 13#usize 0#u64
-              ok (some
-                {
-                  ip,
-                  config,
-                  bindings := e,
-                  port_key := port_key1,
-                  next_ephemeral,
-                  inboxes := a,
-                  full := 0#usize,
-                  answer := none,
-                  pending := none,
-                  verdict := none,
-                  verdict_turn := false,
-                  next_row := 0#usize,
-                  drops := a1
-                }, entropy2)
-            else ok (none, entropy)
+                entropy s1
+            let (next_ephemeral, entropy2) ←
+              fictionet_core.entropy.Stream.random_u32
+                fictionet_core.entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator
+                entropy1
+            let port_key1 := to_slice_mut_back s2
+            let a := Array.repeat 13#usize 0#u64
+            ok (some
+              {
+                ip,
+                config,
+                rows := memory.rows,
+                entries := memory.entries,
+                reports := memory.reports,
+                sends := memory.sends,
+                buckets := memory.buckets,
+                packets := memory.packets,
+                port_key := port_key1,
+                next_ephemeral,
+                ready_head := none,
+                ready_tail := none,
+                sends_start := 0#usize,
+                sends_held := 0#usize,
+                sends_come := 0#usize,
+                answer := none,
+                pending := none,
+                unreachable := none,
+                verdict_turn := false,
+                drops := a
+              }, entropy2)
+          else ok (none, entropy)
 
 end fictionet_engine_udp

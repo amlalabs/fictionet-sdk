@@ -15,7 +15,7 @@ public import FictionetEngineTcp.Groups.rules_TcpConnection_before
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState
 public import FictionetEngineTcp.Groups.TcpConnection_spent
 public import FictionetEngineTcp.Groups.TcpConnection_settle_loop0
-public import FictionetEngineTcp.Groups.rules_TcpConnection_acknowledgment
+public import FictionetEngineTcp.Groups.rules_TcpConnection_emit_acknowledgment
 public import FictionetEngineTcp.Groups.TcpConnection_end
 public import FictionetEngineTcp.Groups.TcpConnection_begin
 public import FictionetEngineTcp.Groups.receive_Window_skip
@@ -60,11 +60,12 @@ def TcpConnection.receive_event
     rules.TcpConnection.consume coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
       coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self count
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
+      { self with told := false } count
   let b ←
     core.cmp.PartialEq.ne.trait_default types.State.Insts.CoreCmpPartialEqState
       self1.tcb.state types.State.Closed
-  if (self1.fx_len = self.fx_len) && b
+  if ((self1.fx_len = self.fx_len) && (¬ self1.told)) && b
   then
     rules.TcpConnection.abort_if_spent coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst

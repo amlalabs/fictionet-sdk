@@ -25,4 +25,18 @@ namespace fictionet_engine_udp
 def Answer.Insts.CoreCloneClone.clone (self : Answer) : Result Answer := do
   ok self
 
+/-- Trait implementation: [fictionet_engine_udp::{impl core::clone::Clone for fictionet_engine_udp::Answer}]
+    Source: 'engines/udp/src/lib.rs' -/
+@[reducible]
+def Answer.Insts.CoreCloneClone : core.clone.Clone Answer := {
+  clone := Answer.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_engine_udp::{impl core::marker::Copy for fictionet_engine_udp::Answer}]
+    Source: 'engines/udp/src/lib.rs' -/
+@[reducible]
+def Answer.Insts.CoreMarkerCopy : core.marker.Copy Answer := {
+  cloneInst := Answer.Insts.CoreCloneClone
+}
+
 end fictionet_engine_udp

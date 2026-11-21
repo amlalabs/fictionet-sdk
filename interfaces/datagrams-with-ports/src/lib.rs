@@ -19,7 +19,8 @@
 //! sent." RFC 1122 4.1.4: "The application interface to UDP MUST provide the
 //! full services of the IP/transport interface described in Section 3.4", so
 //! the IP/transport records of `fictionet-interface-datagrams` are used here
-//! too.
+//! too. What crosses is [`ToUdp`] and [`FromUdp`]: these records, with each
+//! receive port named by the handle UDP gives when it makes it.
 //!
 //! An address is core's [`Address`]; octets are a buffer `B`; a port is a
 //! `u16`. `M` is the ICMP message type, `T` the zero-checksum tunnel ports
@@ -28,7 +29,9 @@
 //! (`Udp.IpCalls`). Types only; the rules are `rfc/udp`'s.
 
 pub use fictionet_core::net::Address;
-use fictionet_interface_datagrams::{HostView, IpSend, Query, Received, Reply, TransportError};
+use fictionet_interface_datagrams::{
+    HostView, IpSend, Query, Received, Reply, SendResult, TransportError,
+};
 
 /// A receive port, `Udp.ReceivePort`: a port within one local address or
 /// every local address (`address` none), taking datagrams only from `remote`
@@ -375,6 +378,79 @@ pub enum StepResult<B, M> {
     Received(Option<Held<B>>),
 }
 
+/// A request to UDP from the layer above.
+///
+/// A receive port is named by the handle UDP gave when it made it (`H`: an
+/// index into UDP's pool of receive ports and that slot's generation).
+/// `rfc/udp` names a receive port
+/// by its record (`Udp.ReceivePort`); a handle names the same port in one
+/// step, so finding it never walks the ports.
+#[derive(Copy, Debug)]
+pub enum ToUdp<H, B> {
+    /// `Udp.Event.bind`: create a receive port. Port 0 asks for an
+    /// ephemeral port (RFC 6056).
+    Bind(BindRequest),
+    /// `Udp.Event.close`: close the receive port with this handle,
+    /// discarding what it holds.
+    Close(H),
+    /// `Udp.Event.send`: send a datagram.
+    Send(SendRequest<B>),
+    /// `Udp.Event.query`: `GET_SRCADDR`, `GET_MAXSIZES` or
+    /// `ADVISE_DELIVPROB` (RFC 1122 4.1.4).
+    Query(Query<Address>),
+}
+
+/// What UDP gives the layer above.
+///
+/// `rfc/udp`'s outcomes (`Udp.Result`), each that concerns a receive port with
+/// the handle of that port, and IP's result of each SEND
+/// (`StackBoundary.SendResult`).
+#[derive(Copy, Debug)]
+pub enum FromUdp<H, B, M> {
+    /// `Udp.Result.bind`, and the handle of the port made.
+    Bound {
+        /// The outcome.
+        outcome: BindOutcome,
+        /// The new port's handle, when one was made.
+        handle: Option<H>,
+    },
+    /// `Udp.Result.closed`: the receive port with this handle is closed.
+    Closed(H),
+    /// `Udp.Result.send`: the SEND given to IP, its octets left out (they
+    /// went to IP), or why the send was refused.
+    Sent(SendOutcome<()>),
+    /// `Udp.Result.reply`: the answer to a query.
+    Reply(Reply<Address>),
+    /// A datagram held for the receive port with this handle
+    /// (`Udp.ArrivalResult.deliver`, `Udp.Held`).
+    Held {
+        /// The receive port's handle.
+        handle: H,
+        /// The datagram.
+        held: Held<B>,
+    },
+    /// An ICMP error for the receive port with this handle
+    /// (`Udp.IcmpResult.passedUp`).
+    Icmp {
+        /// The receive port's handle.
+        handle: H,
+        /// The receive port.
+        port: ReceivePort,
+        /// The error.
+        e: TransportError<B, M>,
+    },
+    /// IP's result of the oldest SEND whose result has not gone up, with the
+    /// handle of the receive port whose port sent it, when one did. (Not
+    /// named `Result`, which the Lean of every `FromUdp` method would read
+    /// as this constructor.)
+    IpResult {
+        /// The sending receive port's handle.
+        handle: Option<H>,
+        /// The result.
+        result: SendResult,
+    },
+}
+
 // Clones written out as copies: a derived clone would call `Option`'s clone,
 // which Aeneas's library leaves as an axiom.
 
@@ -439,6 +515,18 @@ impl<B: Copy, M: Copy, L: Copy, R: Copy, T: Copy, V: Copy> Clone for Event<B, M,
 }
 
 impl<B: Copy, M: Copy> Clone for StepResult<B, M> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<H: Copy, B: Copy> Clone for ToUdp<H, B> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<H: Copy, B: Copy, M: Copy> Clone for FromUdp<H, B, M> {
     fn clone(&self) -> Self {
         *self
     }
