@@ -79,7 +79,8 @@ def rules.TcpConnection.send_fin
       coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
   if b
   then
-    let i ← self.tcb.snd_next + 1#u64
+    let i ← control.Tcb.rto self.tcb
+    let i1 ← self.tcb.snd_next + 1#u64
     let s ←
       match self.tcb.state with
       | types.State.Closed => ok types.State.FinWaitOne
@@ -102,7 +103,8 @@ def rules.TcpConnection.send_fin
             start := self.tcb.snd_next,
             fin := true,
             first_sent_at := self.tcb.now,
-            sent_at := self.tcb.now
+            sent_at := self.tcb.now,
+            rto := i
         }
     let (segment, self1) ←
       rules.TcpConnection.render coreconvertAsRefBSliceU8Inst
@@ -116,7 +118,7 @@ def rules.TcpConnection.send_fin
               {
                 self.tcb
                   with
-                  snd_next := i,
+                  snd_next := i1,
                   state := s,
                   fin_seq := (some self.tcb.snd_next),
                   last_sent_at := self.tcb.now
@@ -129,7 +131,8 @@ def rules.TcpConnection.send_fin
             start := self.tcb.snd_next,
             fin := true,
             first_sent_at := self.tcb.now,
-            sent_at := self.tcb.now
+            sent_at := self.tcb.now,
+            rto := i
         }
     rules.TcpConnection.emit coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
@@ -164,20 +167,21 @@ def rules.TcpConnection.dispatch
       { self with tcb := { self.tcb with congestion := c } } count
   if b && b1
   then
-    let i ← self.tcb.snd_una + c.cwnd
-    let i1 ← control.sub0 i self.tcb.snd_next
-    let beyond ← control.sub0 count i1
-    let i2 ← self.tcb.snd_next + count
-    let i3 ← c.limited_sent + beyond
+    let i ← control.Tcb.rto { self.tcb with congestion := c }
+    let i1 ← self.tcb.snd_una + c.cwnd
+    let i2 ← control.sub0 i1 self.tcb.snd_next
+    let beyond ← control.sub0 count i2
+    let i3 ← self.tcb.snd_next + count
+    let i4 ← c.limited_sent + beyond
     let b2 := core.option.Option.is_none self.tcb.timing
     let o ←
       if b2
       then
         ok (some
-          ({ start := self.tcb.snd_next, stop := i2, sent_at := self.tcb.now }
+          ({ start := self.tcb.snd_next, stop := i3, sent_at := self.tcb.now }
           : control.Timed))
       else ok self.tcb.timing
-    let i4 ← self.unsent - count
+    let i5 ← self.unsent - count
     let (_, sr) ←
       send.SentRing.push_back self.sent
         {
@@ -187,7 +191,8 @@ def rules.TcpConnection.dispatch
             len := count,
             psh := (count = self.unsent),
             first_sent_at := self.tcb.now,
-            sent_at := self.tcb.now
+            sent_at := self.tcb.now,
+            rto := i
         }
     let (segment, self1) ←
       rules.TcpConnection.render coreconvertAsRefBSliceU8Inst
@@ -201,12 +206,12 @@ def rules.TcpConnection.dispatch
               {
                 self.tcb
                   with
-                  snd_next := i2,
-                  congestion := { c with limited_sent := i3 },
+                  snd_next := i3,
+                  congestion := { c with limited_sent := i4 },
                   last_sent_at := self.tcb.now,
                   timing := o
               },
-            unsent := i4,
+            unsent := i5,
             sent := sr
         }
         {
@@ -216,7 +221,8 @@ def rules.TcpConnection.dispatch
             len := count,
             psh := (count = self.unsent),
             first_sent_at := self.tcb.now,
-            sent_at := self.tcb.now
+            sent_at := self.tcb.now,
+            rto := i
         }
     let self2 ←
       rules.TcpConnection.emit coreconvertAsRefBSliceU8Inst

@@ -237,6 +237,10 @@ pub struct Sent {
     pub psh: bool,
     pub first_sent_at: u64,
     pub sent_at: u64,
+    /// The RTO in force at the last transmission: the entry is never resent
+    /// by the timer before `sent_at` plus it (RFC 6298 section 5,
+    /// `TcpProtoSpec.RetransmitTimingOk`), whatever later samples do.
+    pub rto: u64,
     pub transmissions: u64,
     pub timeout_sent: bool,
     pub probe: bool,
@@ -253,6 +257,7 @@ impl Sent {
         psh: false,
         first_sent_at: 0,
         sent_at: 0,
+        rto: 0,
         transmissions: 1,
         timeout_sent: false,
         probe: false,

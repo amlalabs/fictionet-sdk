@@ -77,11 +77,12 @@ def rules.TcpConnection.zero_window_probe
       coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
       { self with tcb := { t with probe_interval := interval } } probe
   else
-    let i1 ← self.tcb.snd_next + 1#u64
-    let i2 ← self.unsent - 1#u64
+    let i1 ← control.Tcb.rto self.tcb
+    let i2 ← self.tcb.snd_next + 1#u64
+    let i3 ← self.unsent - 1#u64
     let t ←
       control.Tcb.set_deadline
-        { self.tcb with snd_next := i1, last_sent_at := self.tcb.now }
+        { self.tcb with snd_next := i2, last_sent_at := self.tcb.now }
         control.PROBE none
     let (_, sr) ←
       send.SentRing.push_back self.sent
@@ -93,6 +94,7 @@ def rules.TcpConnection.zero_window_probe
             psh := (self.unsent <= 1#u64),
             first_sent_at := self.tcb.now,
             sent_at := self.tcb.now,
+            rto := i1,
             probe := true
         }
     let (segment, self1) ←
@@ -100,7 +102,7 @@ def rules.TcpConnection.zero_window_probe
         coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
         coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
         coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
-        { self with tcb := t, unsent := i2, sent := sr }
+        { self with tcb := t, unsent := i3, sent := sr }
         {
           send.Sent.EMPTY
             with
@@ -109,6 +111,7 @@ def rules.TcpConnection.zero_window_probe
             psh := (self.unsent <= 1#u64),
             first_sent_at := self.tcb.now,
             sent_at := self.tcb.now,
+            rto := i1,
             probe := true
         }
     rules.TcpConnection.emit coreconvertAsRefBSliceU8Inst

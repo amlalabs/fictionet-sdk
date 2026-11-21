@@ -154,6 +154,7 @@ def rules.TcpConnection.start_syn
   let sb ←
     send.SendBuffer.rebase coreconvertAsRefRSliceU8Inst
       coreconvertAsMutRSliceU8Inst self1.send_buffer i
+  let i1 ← control.Tcb.rto self1.tcb
   let sr ← send.SentRing.clear self1.sent
   let (_, sr1) ←
     send.SentRing.push_back sr
@@ -163,7 +164,8 @@ def rules.TcpConnection.start_syn
           start := iss,
           syn := true,
           first_sent_at := self.tcb.now,
-          sent_at := self.tcb.now
+          sent_at := self.tcb.now,
+          rto := i1
       }
   let self2 ←
     rules.TcpConnection.push_fx coreconvertAsRefBSliceU8Inst
@@ -182,7 +184,8 @@ def rules.TcpConnection.start_syn
           start := iss,
           syn := true,
           first_sent_at := self.tcb.now,
-          sent_at := self.tcb.now
+          sent_at := self.tcb.now,
+          rto := i1
       }
   rules.TcpConnection.emit coreconvertAsRefBSliceU8Inst
     coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst

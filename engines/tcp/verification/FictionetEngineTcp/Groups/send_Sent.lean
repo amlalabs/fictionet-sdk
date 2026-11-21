@@ -29,6 +29,7 @@ structure send.Sent where
   psh : Bool
   first_sent_at : Std.U64
   sent_at : Std.U64
+  rto : Std.U64
   transmissions : Std.U64
   timeout_sent : Bool
   probe : Bool
