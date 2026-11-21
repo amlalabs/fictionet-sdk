@@ -30,20 +30,20 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_sockets
-/-- [fictionet_engine_sockets::{impl fictionet_core::Room<fictionet_core::stack::Up<fictionet_engine_sockets::FromTransport<P, F, B, D, M, I>>> for fictionet_engine_sockets::Sockets<R, H, L, E, P, F, B, D, M, I>}::room]:
+/-- [fictionet_engine_sockets::{impl fictionet_core::Room<fictionet_core::stack::Up<fictionet_engine_sockets::FromTransport<P, F, D, M, I, G, C>>> for fictionet_engine_sockets::Sockets<R, H, L, E, P, F, B, D, M, I, X, G, C>}::room]:
     Source: 'engines/sockets/src/lib.rs'
     Visibility: public -/
 def Sockets.Insts.Fictionet_coreRoomUpFromTransport.room
   {R : Type _} {H : Type _} {L : Type _} {E : Type _} {P : Type _} {F : Type _}
-  {B : Type _} {D : Type _} {M : Type _} {I : Type _}
-  (fictionet_corepoolPoolRRecordIdInst : fictionet_core.pool.Pool R (Record E
-  P) fictionet_core.pool.Id) (fictionet_corepoolPoolHHeldIdInst :
-  fictionet_core.pool.Pool H (Held B) fictionet_core.pool.Id)
+  {B : Type _} {D : Type _} {M : Type _} {I : Type _} {X : Type _} {G : Type _}
+  {C : Type _} (fictionet_corepoolPoolRRecordIdInst : fictionet_core.pool.Pool
+  R (Record E P) fictionet_core.pool.Id) (fictionet_corepoolPoolHHeldIdInst :
+  fictionet_core.pool.Pool H (Held G C) fictionet_core.pool.Id)
   (coreconvertAsRefLSliceLinkInst : core.convert.AsRef L (Slice Link))
   (coreconvertAsMutLSliceLinkInst : core.convert.AsMut L (Slice Link))
   (EndpointInst : Endpoint E) (coremarkerCopyInst : core.marker.Copy E)
   (coremarkerCopyInst1 : core.marker.Copy P)
-  (self : Sockets R H L E P F B D M I) :
+  (self : Sockets R H L E P F B D M I X G C) :
   Result Bool
   := do
   Sockets.output_room fictionet_corepoolPoolRRecordIdInst
@@ -51,19 +51,21 @@ def Sockets.Insts.Fictionet_coreRoomUpFromTransport.room
     coreconvertAsMutLSliceLinkInst EndpointInst coremarkerCopyInst
     coremarkerCopyInst1 self
 
-/-- Trait implementation: [fictionet_engine_sockets::{impl fictionet_core::Room<fictionet_core::stack::Up<fictionet_engine_sockets::FromTransport<P, F, B, D, M, I>>> for fictionet_engine_sockets::Sockets<R, H, L, E, P, F, B, D, M, I>}]
+/-- Trait implementation: [fictionet_engine_sockets::{impl fictionet_core::Room<fictionet_core::stack::Up<fictionet_engine_sockets::FromTransport<P, F, D, M, I, G, C>>> for fictionet_engine_sockets::Sockets<R, H, L, E, P, F, B, D, M, I, X, G, C>}]
     Source: 'engines/sockets/src/lib.rs' -/
 @[reducible]
 def Sockets.Insts.Fictionet_coreRoomUpFromTransport {R : Type _} {H : Type _}
-  {L : Type _} {E : Type _} {P : Type _} (F : Type _) {B : Type _} (D : Type _)
-  (M : Type _) (I : Type _) (fictionet_corepoolPoolRRecordIdInst :
-  fictionet_core.pool.Pool R (Record E P) fictionet_core.pool.Id)
-  (fictionet_corepoolPoolHHeldIdInst : fictionet_core.pool.Pool H (Held B)
-  fictionet_core.pool.Id) (coreconvertAsRefLSliceLinkInst : core.convert.AsRef
-  L (Slice Link)) (coreconvertAsMutLSliceLinkInst : core.convert.AsMut L (Slice
-  Link)) (EndpointInst : Endpoint E) (coremarkerCopyInst : core.marker.Copy E)
+  {L : Type _} {E : Type _} {P : Type _} (F : Type _) (B : Type _) (D : Type _)
+  (M : Type _) (I : Type _) (X : Type _) {G : Type _} {C : Type _}
+  (fictionet_corepoolPoolRRecordIdInst : fictionet_core.pool.Pool R (Record E
+  P) fictionet_core.pool.Id) (fictionet_corepoolPoolHHeldIdInst :
+  fictionet_core.pool.Pool H (Held G C) fictionet_core.pool.Id)
+  (coreconvertAsRefLSliceLinkInst : core.convert.AsRef L (Slice Link))
+  (coreconvertAsMutLSliceLinkInst : core.convert.AsMut L (Slice Link))
+  (EndpointInst : Endpoint E) (coremarkerCopyInst : core.marker.Copy E)
   (coremarkerCopyInst1 : core.marker.Copy P) : fictionet_core.Room (Sockets R H
-  L E P F B D M I) (fictionet_core.stack.Up (FromTransport P F B D M I)) := {
+  L E P F B D M I X G C) (fictionet_core.stack.Up (FromTransport P F D M I G
+  C)) := {
   room := Sockets.Insts.Fictionet_coreRoomUpFromTransport.room
     fictionet_corepoolPoolRRecordIdInst fictionet_corepoolPoolHHeldIdInst
     coreconvertAsRefLSliceLinkInst coreconvertAsMutLSliceLinkInst EndpointInst

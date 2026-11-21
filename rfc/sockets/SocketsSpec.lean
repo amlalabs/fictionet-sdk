@@ -57,7 +57,7 @@ nothing new is answered by what follows from it.
 | 9293 3.10.1 "if active and the remote socket is specified, issue a SYN segment" | an active `open` goes down to TCP | `Step.openOk` |
 | 9293 3.10.2-3.10.6 CLOSED STATE "return "error: connection does not exist"" | a call on a name with no connection, binding or port, or after ABORT, is refused | `Step.*Gone` |
 | 9293 3.10.2 "Return "error: connection closing" and do not service request"; 3.10.4 "should receive an "error: connection closing" response" | SEND after CLOSE, and a second CLOSE, are refused | `Step.streamClosing`, `afterCommand` |
-| 9293 3.9.1.2, 3.9.1.4, 3.9.1.6 | SEND, CLOSE and ABORT go to the connection's own slot, unchanged | `Step.streamOk` |
+| 9293 3.9.1.2, 3.9.1.3, 3.9.1.4, 3.9.1.6 | SEND, RECEIVE, CLOSE and ABORT go to the connection's own slot, unchanged | `Step.streamOk` |
 | 9293 3.10.4 LISTEN STATE "Any outstanding RECEIVEs are returned with "error: closing" responses. Delete TCB" | `unbind` closes its LISTEN records and returns waiting `accept`s with "error: closing" | `Step.unbindOk` |
 | 9293 3.9.1 "(a) general information about a connection (e.g., interrupts, remote close, binding of unspecified remote socket)"; 3.9.1.8 (MUST-47) | everything TCP tells about a connection reaches the user of that connection, whole and in order, and nothing else does | `Step.tcpEvent`, `Step.deliver*`, `State.Done` |
 | 9293 3.9.1.3 RECEIVE "the return code is accompanied by both a buffer pointer and a byte count" | received octets come up as they were received, in order, when the machine is stepped | `Step.tcpEvent`, `Step.deliverEvent`, `State.Done` |
@@ -85,7 +85,9 @@ user (a binding, a connection or a UDP port). `Endpoint` is what an OPEN
 names (RFC 9293 3.9.1.1: local port, remote socket, local IP address),
 `Peer` what an opened connection is (its socket pair), `Buffer` a buffer,
 `Slot` a TCP connection slot, `Info` TCP's answer to STATUS (RFC 9293
-3.9.1.5's data block). `UdpBind`, `UdpCall`, `UdpResult` and `UdpPort` are
+3.9.1.5's data block), `Params` SEND's parameters (URGENT, PUSH, timeout),
+`Report` TCP's signals to the user and `Error` the errors it answers a
+call with (`rfc/tcp`'s `Report` and `CallError`). `UdpBind`, `UdpCall`, `UdpResult` and `UdpPort` are
 UDP's (`rfc/udp`, the crate `fictionet-interface-datagrams-with-ports`): the
 request that creates a receive port, a call on one (a send, a query), what
 UDP gives back (`Udp.Result`), and a receive port (`Udp.ReceivePort`). -/
@@ -96,6 +98,9 @@ structure Types where
   Buffer : Type
   Slot : Type
   Info : Type
+  Params : Type
+  Report : Type
+  Error : Type
   UdpBind : Type
   UdpCall : Type
   UdpResult : Type
@@ -159,9 +164,9 @@ variable (T : Types)
 * `unbind binding`: CLOSE of the passive OPEN (RFC 9293 3.10.4, LISTEN
   STATE).
 * `open endpoint receive send`: an active OPEN, with its buffers.
-* `stream connection command`: SEND (`write`), CLOSE (`finishWrite`, and
-  `close`, which also disposes of the connection) and ABORT (`abort`)
-  (RFC 9293 3.9.1.2, 3.9.1.4, 3.9.1.6) on a connection.
+* `stream connection call`: SEND (`send`), RECEIVE (`receive`, of octets
+  read in place), CLOSE (`close`) and ABORT (`abort`) (RFC 9293 3.9.1.2,
+  3.9.1.3, 3.9.1.4, 3.9.1.6) on a connection (`ByteStream.Many.Call`).
 * `status connection`: STATUS (RFC 9293 3.9.1.5).
 * `udpBind request`: create a receive port (RFC 768 User Interface).
 * `udp port call`: a UDP call on a port: send, the IP/transport calls (RFC
@@ -173,7 +178,7 @@ inductive Command where
   | accept (binding : T.Name)
   | unbind (binding : T.Name)
   | «open» (endpoint : T.Endpoint) (receive send : T.Buffer)
-  | stream (connection : T.Name) (command : Service.Command)
+  | stream (connection : T.Name) (call : Many.Call T.Params)
   | status (connection : T.Name)
   | udpBind (request : T.UdpBind)
   | udp (port : T.Name) (call : T.UdpCall)
@@ -210,7 +215,7 @@ inductive Event where
   | accepted (binding connection : T.Name) (peer : T.Peer)
   | opening (connection : T.Name)
   | opened (connection : T.Name) (peer : T.Peer)
-  | stream (connection : T.Name) (event : Service.Event)
+  | stream (connection : T.Name) (notice : Many.Notice T.Report T.Error)
   | closed (connection : T.Name) (receive send : T.Buffer)
   | released (binding : T.Name) (receive send : T.Buffer)
   | status (connection : T.Name) (info : T.Info)
@@ -224,7 +229,7 @@ inductive Event where
 application calls of `rfc/udp` (bind, a send or query, close), which UDP
 answers in order. -/
 inductive Down where
-  | tcp (command : Many.Command T.Slot T.Endpoint T.Buffer)
+  | tcp (command : Many.Command T.Slot T.Endpoint T.Buffer T.Params)
   | udpBind (request : T.UdpBind)
   | udpCall (call : T.UdpCall)
   | udpClose (port : T.UdpPort)
@@ -234,18 +239,16 @@ inductive Down where
 that a slot has room to write again), and what UDP gives back
 (`Udp.Result`). -/
 inductive Below where
-  | tcp (event : Many.Event T.Slot T.Peer T.Buffer T.Info)
+  | tcp (event : Many.Event T.Slot T.Peer T.Buffer T.Info T.Report T.Error)
   | udp (result : T.UdpResult)
 
 /-- How far the user has closed its side of a connection.
 * `open`: SEND is allowed.
 * `finished`: CLOSE was called ("I have no more to send", RFC 9293 3.9.1.4).
-* `disposing`: the user closed the connection and will not use it again.
 * `aborted`: ABORT was called: "the TCB to be removed" (3.9.1.6). -/
 inductive Writing where
   | «open»
   | finished
-  | disposing
   | aborted
 deriving DecidableEq, Repr
 
@@ -265,7 +268,7 @@ inductive Use where
 /-- What TCP told of a connection that has not yet gone up. -/
 inductive Pending where
   | opened (peer : T.Peer)
-  | event (event : Service.Event)
+  | event (notice : Many.Notice T.Report T.Error)
   | writable (room : Nat)
   | closed (receive send : T.Buffer)
 
@@ -438,14 +441,15 @@ def State.Live (st : State T) (c : T.Name) : Prop :=
 
 /-- What a call on a connection leaves of the user's side, or `none` when
 it is answered "error: connection closing": SEND after CLOSE, and CLOSE
-after CLOSE. `close` after `finishWrite` is no second CLOSE: it adds only
-that the user will not use the connection again. ABORT is allowed in every
-state (RFC 9293 3.10.5: in CLOSING, LAST-ACK and TIME-WAIT "Respond with
-"ok" and delete the TCB"). -/
-def afterCommand : Writing → Service.Command → Option Writing
-  | .open, .write _ => some .open
-  | .open, .finishWrite => some .finished
-  | .open, .close | .finished, .close => some .disposing
+after CLOSE. RECEIVE is allowed after CLOSE ("CLOSE means "I have no more
+to send" but does not mean "I will not receive any more""). ABORT is
+allowed in every state (RFC 9293 3.10.5: in CLOSING, LAST-ACK and TIME-WAIT
+"Respond with "ok" and delete the TCB"). -/
+def afterCommand {P : Type} : Writing → Many.Call P → Option Writing
+  | .open, .send _ _ => some .open
+  | .open, .receive _ => some .open
+  | .finished, .receive _ => some .finished
+  | .open, .close => some .finished
   | .aborted, _ => none
   | _, .abort => some .aborted
   | _, _ => none
@@ -629,18 +633,18 @@ inductive Step (cfg : Config T) : State T → Ev T → State T → Prop
      TCB to be removed, and a special RST message to be sent to the remote
      TCP peer of the connection.
   -/
-  /-- SEND, CLOSE or ABORT on a connection the user holds and has not
+  /-- SEND, RECEIVE, CLOSE or ABORT on a connection the user holds and has not
   aborted, and allowed in how far it has closed its side: given to the
   connection's own slot, unchanged. -/
   | streamOk {st : State T} {c : T.Name} {s : T.Slot} {w w' : Writing}
-      {held : List (Pending T)} {cmd : Service.Command} :
+      {held : List (Pending T)} {cmd : Many.Call T.Params} :
       st.Conn c s w held → afterCommand w cmd = some w' →
       Step cfg st (.call (.stream c cmd) [] [.tcp (.stream s cmd)])
         { st with records := upd st.records s (some ⟨.connection c w', held⟩) }
   /-- SEND after CLOSE, or CLOSE after CLOSE: "error: connection closing",
   not serviced. -/
   | streamClosing {st : State T} {c : T.Name} {s : T.Slot} {w : Writing}
-      {held : List (Pending T)} {cmd : Service.Command} :
+      {held : List (Pending T)} {cmd : Many.Call T.Params} :
       st.Conn c s w held → w ≠ .aborted → afterCommand w cmd = none →
       Step cfg st (.call (.stream c cmd) [.refused (.stream c cmd) .connectionClosing] []) st
   /- RFC 9293 §3.10.2, SEND Call, CLOSED STATE (i.e., TCB does not exist),
@@ -650,7 +654,7 @@ inductive Step (cfg : Config T) : State T → Ev T → State T → Prop
   -/
   /-- A call on a connection the user does not hold, or has aborted (the TCB
   is removed, RFC 9293 3.9.1.6). -/
-  | streamGone {st : State T} {c : T.Name} {cmd : Service.Command} :
+  | streamGone {st : State T} {c : T.Name} {cmd : Many.Call T.Params} :
       ¬ st.Live c →
       Step cfg st (.call (.stream c cmd) [.refused (.stream c cmd) .connectionDoesNotExist] [])
         st
@@ -881,21 +885,21 @@ inductive Step (cfg : Config T) : State T → Ev T → State T → Prop
   -/
   /-- What TCP tells of a connection the user holds is held for it, after
   what was held before. -/
-  | tcpEvent {st : State T} {s : T.Slot} {e : Service.Event} {c : T.Name} {w : Writing}
+  | tcpEvent {st : State T} {s : T.Slot} {e : Many.Notice T.Report T.Error} {c : T.Name} {w : Writing}
       {held : List (Pending T)} :
       st.records s = some ⟨.connection c w, held⟩ →
       Step cfg st (.below (.tcp (.stream s e)) [] [])
         { st with records := upd st.records s (some ⟨.connection c w, held ++ [.event e]⟩) }
   /-- What TCP tells of a record it opened and the user has not accepted is
   held for it until `accept`. -/
-  | tcpEventWaiting {st : State T} {s : T.Slot} {e : Service.Event} {b : T.Name} {peer : T.Peer}
+  | tcpEventWaiting {st : State T} {s : T.Slot} {e : Many.Notice T.Report T.Error} {b : T.Name} {peer : T.Peer}
       {held : List (Pending T)} :
       st.records s = some ⟨.waiting b peer, held⟩ →
       Step cfg st (.below (.tcp (.stream s e)) [] [])
         { st with records := upd st.records s (some ⟨.waiting b peer, held ++ [.event e]⟩) }
   /-- What TCP tells of a record of a binding that was unbound goes to no
   one: the user never held it. -/
-  | tcpEventReleasing {st : State T} {s : T.Slot} {e : Service.Event} {b : T.Name} :
+  | tcpEventReleasing {st : State T} {s : T.Slot} {e : Many.Notice T.Report T.Error} {b : T.Name} :
       st.records s = some ⟨.releasing b, []⟩ →
       Step cfg st (.below (.tcp (.stream s e)) [] []) st
   /-- TCP closed a connection the user holds and handed back its buffers:
@@ -1014,7 +1018,7 @@ inductive Step (cfg : Config T) : State T → Ev T → State T → Prop
         { st with records := upd st.records s (some ⟨.connection c w, rest⟩) }
   /-- Stepped, the socket layer gives the user the oldest thing held for a
   connection it holds: data, an end, a failure, the end of writing. -/
-  | deliverEvent {st : State T} {s : T.Slot} {c : T.Name} {w : Writing} {e : Service.Event}
+  | deliverEvent {st : State T} {s : T.Slot} {c : T.Name} {w : Writing} {e : Many.Notice T.Report T.Error}
       {rest : List (Pending T)} :
       st.records s = some ⟨.connection c w, .event e :: rest⟩ →
       Step cfg st (.deliver s (.stream c e))

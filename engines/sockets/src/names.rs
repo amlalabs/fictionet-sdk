@@ -6,16 +6,18 @@ use fictionet_core::pool::{Id, Pool};
 
 use crate::{Endpoint, Held, Link, Record, Sockets};
 
-impl<R, H, L, E, P, F, B, D, M, I> Sockets<R, H, L, E, P, F, B, D, M, I>
+impl<R, H, L, E, P, F, B, D, M, I, X, G, C> Sockets<R, H, L, E, P, F, B, D, M, I, X, G, C>
 where
     R: Pool<Record<E, P>, Handle = Id>,
-    H: Pool<Held<B>, Handle = Id>,
+    H: Pool<Held<G, C>, Handle = Id>,
     L: AsRef<[Link]> + AsMut<[Link]>,
     E: Endpoint + Copy,
     P: Copy,
 {
-    /// The TCP slot of `record`, once TCP has named it.
-    pub(crate) fn slot_of(&self, record: Id) -> Option<Id> {
+    /// The TCP slot of the record `record`, once TCP has named it: for a
+    /// connection, where the user reads its received octets in place (TCP's
+    /// own `readable` on that slot) before it takes them with RECEIVE.
+    pub fn slot_of(&self, record: Id) -> Option<Id> {
         match self.links.as_ref().get(record.index()) {
             Some(link) => match link.by_record {
                 Some((r, slot)) => {

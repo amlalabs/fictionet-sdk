@@ -22,13 +22,13 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_sockets
-/-- [fictionet_engine_sockets::{impl fictionet_core::Wake for fictionet_engine_sockets::Sockets<R, H, L, E, P, F, B, D, M, I>}::wake]:
+/-- [fictionet_engine_sockets::{impl fictionet_core::Wake for fictionet_engine_sockets::Sockets<R, H, L, E, P, F, B, D, M, I, X, G, C>}::wake]:
     Source: 'engines/sockets/src/lib.rs'
     Visibility: public -/
 def Sockets.Insts.Fictionet_coreWake.wake
   {R : Type _} {H : Type _} {L : Type _} {E : Type _} {P : Type _} {F : Type _}
-  {B : Type _} {D : Type _} {M : Type _} {I : Type _}
-  (self : Sockets R H L E P F B D M I) :
+  {B : Type _} {D : Type _} {M : Type _} {I : Type _} {X : Type _} {G : Type _}
+  {C : Type _} (self : Sockets R H L E P F B D M I X G C) :
   Result (Option fictionet_core.Time)
   := do
   let b := core.option.Option.is_some self.unbinding

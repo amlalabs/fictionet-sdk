@@ -1147,6 +1147,7 @@ dependencies = [
  "fictionet-interface-byte-stream",
  "fictionet-interface-datagrams",
  "fictionet-interface-datagrams-with-ports",
+ "fictionet-interface-streams",
 ]
 
 [[package]]
