@@ -2983,9 +2983,13 @@ impl<
         match self.tcb.state {
             State::Closed => self.fail(Error::Nonexistent),
             State::Pending => self.reject(),
+            // RFC 9293 section 3.10.4: the CLOSE is carried out (the
+            // TCB is deleted); "error: closing" is for RECEIVEs or SENDs
+            // still queued, which this engine has none of, so the call
+            // itself is not answered with an error (`TcpProtoSpec.RefusedOk`:
+            // an error means the call was not serviced).
             State::Listen | State::SynSent => {
                 self.flush(State::Closed);
-                self.fail(Error::Closing);
                 self.tell(Notice::Closed);
             }
             State::SynReceived => {
