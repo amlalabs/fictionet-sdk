@@ -3,7 +3,7 @@ open Lake DSL
 
 require aeneas from (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean"))
 require protoLink from ".."
-require linkSpec from "../spec"
+require linkSpec from "../../../../rfc/link"
 require codecMeaning from "../../../../codec/verification/meaning"
 
 package linkProofs where
