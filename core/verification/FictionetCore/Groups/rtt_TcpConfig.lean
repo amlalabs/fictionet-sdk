@@ -5,6 +5,8 @@ public import FictionetCore.Groups.rtt_minimum
 public import FictionetCore.Groups.rtt_maximum
 public import FictionetCore.Groups.rtt_SCALE
 public import FictionetCore.Groups.rtt_HORIZON
+public import FictionetCore.Groups.rtt_times
+public import FictionetCore.Groups.rtt_plus
 public import FictionetCore.Groups.rtt_Interval
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -132,10 +134,10 @@ def rtt.limit_duration
 def rtt.timeout
   (cfg : rtt.TcpConfig) (estimate : rtt.Estimate) : Result Std.U128 := do
   let i ← lift (core.convert.num.FromU128U64.from cfg.granularity)
-  let i1 ← i * rtt.SCALE
-  let i2 ← 4#u128 * estimate.variation.upper
+  let i1 ← rtt.times i rtt.SCALE
+  let i2 ← rtt.times 4#u128 estimate.variation.upper
   let variation ← rtt.maximum i1 i2
-  let i3 ← estimate.smoothed.upper + variation
+  let i3 ← rtt.plus estimate.smoothed.upper variation
   let duration ← core.num.U128.div_ceil i3 rtt.SCALE
   rtt.limit_duration cfg duration
 

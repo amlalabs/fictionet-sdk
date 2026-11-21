@@ -35,19 +35,19 @@ inductive transport.Kind where
 | Releasing : fictionet_core.pool.Id → transport.Kind
 | Other : transport.Kind
 
-/-- [fictionet_engine_sockets::transport::{fictionet_engine_sockets::Sockets<R, H, L, E, P, F, B, D, M, I>}::kind]:
+/-- [fictionet_engine_sockets::transport::{fictionet_engine_sockets::Sockets<R, H, L, E, P, F, B, D, M, I, X, G, C>}::kind]:
     Source: 'engines/sockets/src/transport.rs' -/
 def transport.Sockets.kind
   {R : Type _} {H : Type _} {L : Type _} {E : Type _} {P : Type _} {F : Type _}
-  {B : Type _} {D : Type _} {M : Type _} {I : Type _}
-  (fictionet_corepoolPoolRRecordIdInst : fictionet_core.pool.Pool R (Record E
-  P) fictionet_core.pool.Id) (fictionet_corepoolPoolHHeldIdInst :
-  fictionet_core.pool.Pool H (Held B) fictionet_core.pool.Id)
+  {B : Type _} {D : Type _} {M : Type _} {I : Type _} {X : Type _} {G : Type _}
+  {C : Type _} (fictionet_corepoolPoolRRecordIdInst : fictionet_core.pool.Pool
+  R (Record E P) fictionet_core.pool.Id) (fictionet_corepoolPoolHHeldIdInst :
+  fictionet_core.pool.Pool H (Held G C) fictionet_core.pool.Id)
   (coreconvertAsRefLSliceLinkInst : core.convert.AsRef L (Slice Link))
   (coreconvertAsMutLSliceLinkInst : core.convert.AsMut L (Slice Link))
   (EndpointInst : Endpoint E) (coremarkerCopyInst : core.marker.Copy E)
   (coremarkerCopyInst1 : core.marker.Copy P)
-  (self : Sockets R H L E P F B D M I) (slot : fictionet_core.pool.Id) :
+  (self : Sockets R H L E P F B D M I X G C) (slot : fictionet_core.pool.Id) :
   Result transport.Kind
   := do
   let o ← fictionet_corepoolPoolRRecordIdInst.get self.records slot

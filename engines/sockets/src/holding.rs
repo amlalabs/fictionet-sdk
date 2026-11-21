@@ -7,10 +7,10 @@ use fictionet_core::pool::{Id, Pool};
 use crate::Link;
 use crate::{Endpoint, Event, Held, Hold, QUEUE, Record, Sockets};
 
-impl<R, H, L, E, P, F, B, D, M, I> Sockets<R, H, L, E, P, F, B, D, M, I>
+impl<R, H, L, E, P, F, B, D, M, I, X, G, C> Sockets<R, H, L, E, P, F, B, D, M, I, X, G, C>
 where
     R: Pool<Record<E, P>, Handle = Id>,
-    H: Pool<Held<B>, Handle = Id>,
+    H: Pool<Held<G, C>, Handle = Id>,
     L: AsRef<[Link]> + AsMut<[Link]>,
     E: Endpoint + Copy,
     P: Copy,
@@ -21,7 +21,7 @@ where
     }
 
     /// Holds `item` for the waiting record `slot`, after what it holds.
-    pub(crate) fn hold(&mut self, slot: Id, item: Hold<B>) {
+    pub(crate) fn hold(&mut self, slot: Id, item: Hold<G, C>) {
         let Ok(node) = self.held.take(Held { item, next: None }) else {
             return;
         };
@@ -78,7 +78,7 @@ where
                 *held = node.next;
             }
             match node.item {
-                Hold::Event(event) => self.say(Event::Stream { connection, event }),
+                Hold::Notice(notice) => self.say(Event::Stream { connection, notice }),
                 Hold::Writable(room) => self.say(Event::Writable { connection, room }),
             }
             did = true;

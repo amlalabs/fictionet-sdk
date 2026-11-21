@@ -23,26 +23,27 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_sockets
-/-- [fictionet_engine_sockets::{impl fictionet_core::Holds<fictionet_core::stack::Up<fictionet_interface_sockets::Event<E, P, F, B, D, M, I>>> for fictionet_engine_sockets::Sockets<R, H, L, E, P, F, B, D, M, I>}::holds]:
+/-- [fictionet_engine_sockets::{impl fictionet_core::Holds<fictionet_core::stack::Up<fictionet_interface_sockets::Event<E, P, F, B, D, M, I, X, G, C>>> for fictionet_engine_sockets::Sockets<R, H, L, E, P, F, B, D, M, I, X, G, C>}::holds]:
     Source: 'engines/sockets/src/lib.rs'
     Visibility: public -/
 def Sockets.Insts.Fictionet_coreHoldsUpEvent.holds
   {R : Type _} {H : Type _} {L : Type _} {E : Type _} {P : Type _} {F : Type _}
-  {B : Type _} {D : Type _} {M : Type _} {I : Type _}
-  (self : Sockets R H L E P F B D M I) :
+  {B : Type _} {D : Type _} {M : Type _} {I : Type _} {X : Type _} {G : Type _}
+  {C : Type _} (self : Sockets R H L E P F B D M I X G C) :
   Result Bool
   := do
   let b ← fictionet_core.queue.Queue.is_empty self.up
   ok (¬ b)
 
-/-- Trait implementation: [fictionet_engine_sockets::{impl fictionet_core::Holds<fictionet_core::stack::Up<fictionet_interface_sockets::Event<E, P, F, B, D, M, I>>> for fictionet_engine_sockets::Sockets<R, H, L, E, P, F, B, D, M, I>}]
+/-- Trait implementation: [fictionet_engine_sockets::{impl fictionet_core::Holds<fictionet_core::stack::Up<fictionet_interface_sockets::Event<E, P, F, B, D, M, I, X, G, C>>> for fictionet_engine_sockets::Sockets<R, H, L, E, P, F, B, D, M, I, X, G, C>}]
     Source: 'engines/sockets/src/lib.rs' -/
 @[reducible]
 def Sockets.Insts.Fictionet_coreHoldsUpEvent (R : Type _) (H : Type _) (L :
   Type _) (E : Type _) (P : Type _) (F : Type _) (B : Type _) (D : Type _) (M :
-  Type _) (I : Type _) : fictionet_core.Holds (Sockets R H L E P F B D M I)
-  (fictionet_core.stack.Up (fictionet_interface_sockets.Event E P F B D M I))
-  := {
+  Type _) (I : Type _) (X : Type _) (G : Type _) (C : Type _) :
+  fictionet_core.Holds (Sockets R H L E P F B D M I X G C)
+  (fictionet_core.stack.Up (fictionet_interface_sockets.Event E P F B D M I X G
+  C)) := {
   holds := Sockets.Insts.Fictionet_coreHoldsUpEvent.holds
 }
 

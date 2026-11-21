@@ -284,7 +284,10 @@ pub enum FromIp<B> {
 }
 
 /// What TCP tells the application, `rfc/tcp`'s `Report` (RFC 9293 sections
-/// 3.6, 3.8.3, 3.8.5, 3.9.1.1, 3.9.1.5, 3.9.1.8 and 3.10.7.4). `Status` is
+/// 3.6, 3.8.3, 3.8.5, 3.9.1.5, 3.9.1.8, 3.10.4 and 3.10.7.4). `Closing` is
+/// "error: closing", the answer to the SENDs still queued when a CLOSE in
+/// SYN-SENT deleted the connection (section 3.10.4, "Delete the TCB and
+/// return 'error: closing' responses to any queued SENDs"). `Status` is
 /// the answer to STATUS (section 3.10.6, "Return 'state = ...'"), and
 /// `ConnectionClosing` the signal of the peer's FIN (section 3.10.7.4,
 /// eighth check, "signal the user 'connection closing'"), given once every
@@ -293,7 +296,7 @@ pub enum FromIp<B> {
 pub enum Report {
     ClosedNormally,
     Aborted,
-    InvalidRemote,
+    Closing,
     Icmp(IcmpError),
     ExcessiveRetransmission,
     Urgent(u64),
@@ -313,8 +316,13 @@ pub enum CallError {
     ConnectionDoesNotExist,
     /// "error: connection already exists" (section 3.10.1).
     ConnectionAlreadyExists,
-    /// "error: foreign socket unspecified" (section 3.10.2, LISTEN STATE).
-    ForeignSocketUnspecified,
+    /// "error: remote socket unspecified" (sections 3.10.1 and 3.10.2,
+    /// LISTEN STATE): a passive OPEN names no remote socket.
+    RemoteSocketUnspecified,
+    /// Section 3.9.1.1: "A TCP implementation MUST reject as an error a
+    /// local OPEN call for an invalid remote IP address (e.g., a broadcast
+    /// or multicast address) (MUST-46)."
+    InvalidRemote,
 }
 
 /// What TCP gives the application, `rfc/tcp`'s `ToUser`. The data a

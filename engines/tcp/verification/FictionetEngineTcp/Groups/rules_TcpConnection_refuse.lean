@@ -7,8 +7,8 @@ public import FictionetEngineTcp.Groups.types_Report
 public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.rules_FX
-public import FictionetEngineTcp.Groups.rules_TcpConnection_emit
 public import FictionetEngineTcp.Groups.rules_TcpConnection_flush
+public import FictionetEngineTcp.Groups.send_Sent_text_start
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -80,10 +80,19 @@ def rules.TcpConnection.close
         coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
         coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
         types.State.Closed
+    let self2 ←
+      if self.unsent > 0#u64
+      then
+        rules.TcpConnection.report coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+          coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+          coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self1
+          types.Report.Closing
+      else ok self1
     rules.TcpConnection.report coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
       coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self1
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self2
       types.Report.ClosedNormally
   | types.State.SynSent =>
     let self1 ←
@@ -92,10 +101,19 @@ def rules.TcpConnection.close
         coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
         coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
         types.State.Closed
+    let self2 ←
+      if self.unsent > 0#u64
+      then
+        rules.TcpConnection.report coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+          coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+          coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self1
+          types.Report.Closing
+      else ok self1
     rules.TcpConnection.report coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
       coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self1
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self2
       types.Report.ClosedNormally
   | types.State.SynReceived =>
     rules.TcpConnection.send_fin coreconvertAsRefBSliceU8Inst

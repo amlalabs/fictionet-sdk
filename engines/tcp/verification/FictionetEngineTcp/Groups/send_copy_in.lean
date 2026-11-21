@@ -121,7 +121,7 @@ def rules.TcpConnection.write
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
       coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
       coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
-      types.CallError.ForeignSocketUnspecified
+      types.CallError.RemoteSocketUnspecified
   else
     let b1 ← control.writable self.tcb.state
     if b1 && (¬ self.tcb.close_queued)

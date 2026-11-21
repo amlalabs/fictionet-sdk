@@ -30,6 +30,7 @@ inductive types.CallError where
 | ConnectionClosing : types.CallError
 | ConnectionDoesNotExist : types.CallError
 | ConnectionAlreadyExists : types.CallError
-| ForeignSocketUnspecified : types.CallError
+| RemoteSocketUnspecified : types.CallError
+| InvalidRemote : types.CallError
 
 end fictionet_engine_tcp

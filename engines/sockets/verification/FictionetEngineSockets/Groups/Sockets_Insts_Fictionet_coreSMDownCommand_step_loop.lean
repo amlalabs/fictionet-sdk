@@ -34,24 +34,24 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_sockets
-/-- [fictionet_engine_sockets::{impl fictionet_core::SM<fictionet_core::stack::Down<fictionet_interface_sockets::Command<E, F, B, D>>> for fictionet_engine_sockets::Sockets<R, H, L, E, P, F, B, D, M, I>}::step]: loop 0:
+/-- [fictionet_engine_sockets::{impl fictionet_core::SM<fictionet_core::stack::Down<fictionet_interface_sockets::Command<E, F, B, D, X>>> for fictionet_engine_sockets::Sockets<R, H, L, E, P, F, B, D, M, I, X, G, C>}::step]: loop 0:
     Source: 'engines/sockets/src/lib.rs'
     Visibility: public -/
 @[rust_loop]
 def Sockets.Insts.Fictionet_coreSMDownCommand.step_loop
   {R : Type _} {H : Type _} {L : Type _} {E : Type _} {P : Type _} {F : Type _}
-  {B : Type _} {D : Type _} {M : Type _} {I : Type _} {S : Type _}
-  (fictionet_corepoolPoolRRecordIdInst : fictionet_core.pool.Pool R (Record E
-  P) fictionet_core.pool.Id) (fictionet_corepoolPoolHHeldIdInst :
-  fictionet_core.pool.Pool H (Held B) fictionet_core.pool.Id)
-  (coreconvertAsRefLSliceLinkInst : core.convert.AsRef L (Slice Link))
-  (coreconvertAsMutLSliceLinkInst : core.convert.AsMut L (Slice Link))
-  (EndpointInst : Endpoint E) (coremarkerCopyInst : core.marker.Copy E)
+  {B : Type _} {D : Type _} {M : Type _} {I : Type _} {X : Type _} {G : Type _}
+  {C : Type _} {S : Type _} (fictionet_corepoolPoolRRecordIdInst :
+  fictionet_core.pool.Pool R (Record E P) fictionet_core.pool.Id)
+  (fictionet_corepoolPoolHHeldIdInst : fictionet_core.pool.Pool H (Held G C)
+  fictionet_core.pool.Id) (coreconvertAsRefLSliceLinkInst : core.convert.AsRef
+  L (Slice Link)) (coreconvertAsMutLSliceLinkInst : core.convert.AsMut L (Slice
+  Link)) (EndpointInst : Endpoint E) (coremarkerCopyInst : core.marker.Copy E)
   (coremarkerCopyInst1 : core.marker.Copy P)
   (fictionet_coreSourceSDownCommandInst : fictionet_core.Source S
-  (fictionet_core.stack.Down (fictionet_interface_sockets.Command E F B D)))
-  (self : Sockets R H L E P F B D M I) (inputs : S) (did : Bool) :
-  Result ((Sockets R H L E P F B D M I) × S × Bool)
+  (fictionet_core.stack.Down (fictionet_interface_sockets.Command E F B D X)))
+  (self : Sockets R H L E P F B D M I X G C) (inputs : S) (did : Bool) :
+  Result ((Sockets R H L E P F B D M I X G C) × S × Bool)
   := do
   let b ←
     Sockets.call_room fictionet_corepoolPoolRRecordIdInst
@@ -90,24 +90,25 @@ def Sockets.Insts.Fictionet_coreSMDownCommand.step_loop
   else ok (self, inputs, did)
 partial_fixpoint
 
-/-- [fictionet_engine_sockets::{impl fictionet_core::SM<fictionet_core::stack::Down<fictionet_interface_sockets::Command<E, F, B, D>>> for fictionet_engine_sockets::Sockets<R, H, L, E, P, F, B, D, M, I>}::step]:
+/-- [fictionet_engine_sockets::{impl fictionet_core::SM<fictionet_core::stack::Down<fictionet_interface_sockets::Command<E, F, B, D, X>>> for fictionet_engine_sockets::Sockets<R, H, L, E, P, F, B, D, M, I, X, G, C>}::step]:
     Source: 'engines/sockets/src/lib.rs'
     Visibility: public -/
 def Sockets.Insts.Fictionet_coreSMDownCommand.step
   {R : Type _} {H : Type _} {L : Type _} {E : Type _} {P : Type _} {F : Type _}
-  {B : Type _} {D : Type _} {M : Type _} {I : Type _} {S : Type _}
-  (fictionet_corepoolPoolRRecordIdInst : fictionet_core.pool.Pool R (Record E
-  P) fictionet_core.pool.Id) (fictionet_corepoolPoolHHeldIdInst :
-  fictionet_core.pool.Pool H (Held B) fictionet_core.pool.Id)
-  (coreconvertAsRefLSliceLinkInst : core.convert.AsRef L (Slice Link))
-  (coreconvertAsMutLSliceLinkInst : core.convert.AsMut L (Slice Link))
-  (EndpointInst : Endpoint E) (coremarkerCopyInst : core.marker.Copy E)
+  {B : Type _} {D : Type _} {M : Type _} {I : Type _} {X : Type _} {G : Type _}
+  {C : Type _} {S : Type _} (fictionet_corepoolPoolRRecordIdInst :
+  fictionet_core.pool.Pool R (Record E P) fictionet_core.pool.Id)
+  (fictionet_corepoolPoolHHeldIdInst : fictionet_core.pool.Pool H (Held G C)
+  fictionet_core.pool.Id) (coreconvertAsRefLSliceLinkInst : core.convert.AsRef
+  L (Slice Link)) (coreconvertAsMutLSliceLinkInst : core.convert.AsMut L (Slice
+  Link)) (EndpointInst : Endpoint E) (coremarkerCopyInst : core.marker.Copy E)
   (coremarkerCopyInst1 : core.marker.Copy P)
   (fictionet_coreSourceSDownCommandInst : fictionet_core.Source S
-  (fictionet_core.stack.Down (fictionet_interface_sockets.Command E F B D)))
-  (self : Sockets R H L E P F B D M I) (now : fictionet_core.Time) (inputs : S)
-  :
-  Result ((Option fictionet_core.Time) × (Sockets R H L E P F B D M I) × S)
+  (fictionet_core.stack.Down (fictionet_interface_sockets.Command E F B D X)))
+  (self : Sockets R H L E P F B D M I X G C) (now : fictionet_core.Time)
+  (inputs : S) :
+  Result ((Option fictionet_core.Time) × (Sockets R H L E P F B D M I X G C)
+    × S)
   := do
   let (did, self1) ←
     Sockets.work fictionet_corepoolPoolRRecordIdInst
@@ -126,23 +127,24 @@ def Sockets.Insts.Fictionet_coreSMDownCommand.step
     let o ← Sockets.Insts.Fictionet_coreWake.wake self2
     ok (o, self2, inputs1)
 
-/-- Trait implementation: [fictionet_engine_sockets::{impl fictionet_core::SM<fictionet_core::stack::Down<fictionet_interface_sockets::Command<E, F, B, D>>> for fictionet_engine_sockets::Sockets<R, H, L, E, P, F, B, D, M, I>}]
+/-- Trait implementation: [fictionet_engine_sockets::{impl fictionet_core::SM<fictionet_core::stack::Down<fictionet_interface_sockets::Command<E, F, B, D, X>>> for fictionet_engine_sockets::Sockets<R, H, L, E, P, F, B, D, M, I, X, G, C>}]
     Source: 'engines/sockets/src/lib.rs' -/
 @[reducible]
 def Sockets.Insts.Fictionet_coreSMDownCommand {R : Type _} {H : Type _} {L :
-  Type _} {E : Type _} {P : Type _} (F : Type _) {B : Type _} (D : Type _) (M :
-  Type _) (I : Type _) (fictionet_corepoolPoolRRecordIdInst :
-  fictionet_core.pool.Pool R (Record E P) fictionet_core.pool.Id)
-  (fictionet_corepoolPoolHHeldIdInst : fictionet_core.pool.Pool H (Held B)
-  fictionet_core.pool.Id) (coreconvertAsRefLSliceLinkInst : core.convert.AsRef
-  L (Slice Link)) (coreconvertAsMutLSliceLinkInst : core.convert.AsMut L (Slice
-  Link)) (EndpointInst : Endpoint E) (coremarkerCopyInst : core.marker.Copy E)
+  Type _} {E : Type _} {P : Type _} (F : Type _) (B : Type _) (D : Type _) (M :
+  Type _) (I : Type _) (X : Type _) {G : Type _} {C : Type _}
+  (fictionet_corepoolPoolRRecordIdInst : fictionet_core.pool.Pool R (Record E
+  P) fictionet_core.pool.Id) (fictionet_corepoolPoolHHeldIdInst :
+  fictionet_core.pool.Pool H (Held G C) fictionet_core.pool.Id)
+  (coreconvertAsRefLSliceLinkInst : core.convert.AsRef L (Slice Link))
+  (coreconvertAsMutLSliceLinkInst : core.convert.AsMut L (Slice Link))
+  (EndpointInst : Endpoint E) (coremarkerCopyInst : core.marker.Copy E)
   (coremarkerCopyInst1 : core.marker.Copy P) : fictionet_core.SM (Sockets R H L
-  E P F B D M I) (fictionet_core.stack.Down
-  (fictionet_interface_sockets.Command E F B D)) := {
+  E P F B D M I X G C) (fictionet_core.stack.Down
+  (fictionet_interface_sockets.Command E F B D X)) := {
   step := fun {I1 : Type} (fictionet_coreSourcePDownCommandInst :
     fictionet_core.Source I1 (fictionet_core.stack.Down
-    (fictionet_interface_sockets.Command E F B D))) =>
+    (fictionet_interface_sockets.Command E F B D X))) =>
     Sockets.Insts.Fictionet_coreSMDownCommand.step
     fictionet_corepoolPoolRRecordIdInst fictionet_corepoolPoolHHeldIdInst
     coreconvertAsRefLSliceLinkInst coreconvertAsMutLSliceLinkInst EndpointInst

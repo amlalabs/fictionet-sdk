@@ -2,23 +2,21 @@
 module
 public import Aeneas
 public import FictionetProtoTcp.Groups.tcp_flags_ACK
-public import FictionetProtoTcp.Groups.tcp_flags_FIN
-public import FictionetProtoTcp.Groups.tcp_flags_PSH
-public import FictionetProtoTcp.Groups.tcp_flags_SYN
+public import FictionetProtoTcp.Groups.tcp_flags_RST
 public import FictionetProtoTcp.Groups.tcp_flags_URG
 public import FictionetEngineTcp.Groups.types_Payload
 public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.types_Payload_empty
-public import FictionetEngineTcp.Groups.control_min64
 public import FictionetEngineTcp.Groups.control_wire
 public import FictionetEngineTcp.Groups.types_State
-public import FictionetEngineTcp.Groups.types_Threshold
+public import FictionetEngineTcp.Groups.types_Report
 public import FictionetEngineTcp.Groups.types_Services
-public import FictionetEngineTcp.Groups.send_Sent
 public import FictionetEngineTcp.Groups.receive_Window
-public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
+public import FictionetEngineTcp.Groups.rules_FX
 public import FictionetEngineTcp.Groups.types_Options_absent
-public import FictionetEngineTcp.Groups.send_Sent_text_start
+public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState
+public import FictionetEngineTcp.Groups.rules_TcpConnection_flush
+public import FictionetEngineTcp.Groups.rules_TcpConnection_emit
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -78,9 +76,9 @@ def rules.message
       payload
     }
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::render]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::abort_spent]:
     Source: 'engines/tcp/src/rules.rs' -/
-def rules.TcpConnection.render
+def rules.TcpConnection.abort_spent
   {B : Type _} {S : Type _} {R : Type _} {V : Type _} {SENT : Std.Usize} {IPQ :
   Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
@@ -90,65 +88,53 @@ def rules.TcpConnection.render
   (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
   (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
   (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
-  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) (s : send.Sent) :
-  Result ((types.Segment B) × (TcpConnection B S R V SENT IPQ USERQ DEFER))
+  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) :
+  Result (TcpConnection B S R V SENT IPQ USERQ DEFER)
   := do
+  let (state, reset) ←
+    match self.tcb.state with
+    | types.State.Closed => ok (types.State.Closed, false)
+    | types.State.Listen => ok (types.State.Listen, false)
+    | types.State.SynSent => ok (types.State.SynSent, false)
+    | types.State.SynReceived => ok (types.State.SynReceived, true)
+    | types.State.Established => ok (types.State.Established, true)
+    | types.State.FinWaitOne => ok (types.State.FinWaitOne, true)
+    | types.State.FinWaitTwo => ok (types.State.FinWaitTwo, true)
+    | types.State.CloseWait => ok (types.State.CloseWait, true)
+    | types.State.Closing => ok (types.State.Closing, false)
+    | types.State.LastAck => ok (types.State.LastAck, false)
+    | types.State.TimeWait => ok (types.State.TimeWait, false)
+  let self1 ←
+    rules.TcpConnection.flush coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
+      types.State.Closed
+  let self2 ←
+    if reset
+    then
+      do
+      let i ← control.wire self1.tcb.snd_next
+      let o ← types.Options.absent
+      let p ← types.Payload.empty coreconvertAsRefBSliceU8Inst
+      let rst ←
+        rules.message coreconvertAsRefBSliceU8Inst i none
+          fictionet_proto_tcp.tcp.flags.RST none 0#u64 o p
+      rules.TcpConnection.emit coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self1 rst
+    else ok self1
   let b ←
-    types.State.Insts.CoreCmpPartialEqState.eq self.tcb.state
-      types.State.SynSent
-  let ack ←
-    if b
-    then ok none
-    else do
-         let i ← control.wire self.tcb.rcv_next
-         ok (some i)
-  let window ←
-    if s.syn
-    then control.min64 65535#u64 self.tcb.rcv_window
-    else control.Tcb.advertised self.tcb
-  let urgent ← control.Tcb.urgent_field self.tcb s.start
-  let options ← types.Options.absent
-  let options1 ←
-    if s.syn
-    then
-      do
-      let i ← lift (UScalar.cast .U16 self.tcb.local_mss)
-      let o ←
-        if self.tcb.scale_enabled && (b || self.tcb.scaling)
-        then ok (some self.tcb.offered_scale)
-        else ok options.window_scale
-      ok { options with mss := (some i), window_scale := o }
-    else ok options
-  let bits ←
-    if s.syn
-    then ok (0#u8 ||| fictionet_proto_tcp.tcp.flags.SYN)
-    else ok 0#u8
-  let bits1 ←
-    if s.fin
-    then ok (bits ||| fictionet_proto_tcp.tcp.flags.FIN)
-    else ok bits
-  let bits2 ←
-    if s.psh
-    then ok (bits1 ||| fictionet_proto_tcp.tcp.flags.PSH)
-    else ok bits1
-  let seq ← control.wire s.start
-  let (o, payload) ←
-    if s.len = 0#u64
-    then
-      do
-      let payload1 ← types.Payload.empty coreconvertAsRefBSliceU8Inst
-      ok (self.pinned, payload1)
-    else
-      do
-      let start ← send.Sent.text_start s
-      let i ←
-        match self.pinned with
-        | none => ok start
-        | some low => control.min64 low start
-      ok (some i, types.Payload.Sent start s.len)
-  let s1 ←
-    rules.message coreconvertAsRefBSliceU8Inst seq ack bits2 urgent window
-      options1 payload
-  ok (s1, { self with pinned := o })
+    core.cmp.PartialEq.ne.trait_default types.State.Insts.CoreCmpPartialEqState
+      state types.State.Closed
+  if b
+  then
+    rules.TcpConnection.report coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self2
+      types.Report.Aborted
+  else ok self2
 
 end fictionet_engine_tcp
