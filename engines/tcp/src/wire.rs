@@ -12,13 +12,15 @@
 //! as rfc/tcp's `Received` allows.
 //!
 //! To IP: when IP pulls a segment owed to it, the connection takes one
-//! packet of the network's pool with room in front for the headers and
-//! copies the segment's text into it; its header is written just before
-//! the text, with the checksum over both (`sent`), and the SEND carries
-//! that packet narrowed to the segment. A segment with no encoding
+//! packet of the network's pool with room in front for the headers, writes
+//! the header where it ends just before the text's place (`framed`), and
+//! copies the segment's text into its place, the checksum computed during
+//! the copy; the checksum goes into the header (`sealed`), and the SEND
+//! carries that packet narrowed to the segment. A segment with no encoding
 //! (options over forty octets, or too long for the IP layer), or for which
 //! the pool has no packet, is dropped, as a segment lost on the way.
 
+use fictionet_codec::checksum::Internet;
 use fictionet_core::Address;
 use fictionet_core::pool::Packet;
 use fictionet_interface_datagrams as datagrams;
@@ -193,23 +195,24 @@ pub const fn wire_of(source_port: u16, destination_port: u16, h: &crate::rules::
     }
 }
 
-/// The octets of the segment `fields` from `source` to `destination`, in
-/// `packet`, whose octets `[at, at + length)` are its text and which has
-/// room in front of them for the headers, with the MPTCP options `extra`
-/// after its own, after the IP option of the source route `route` (RFC
-/// 9293 section 3.9.2.1): its header written just in front of the text,
-/// with the checksum over both, the route's option in front of the header,
-/// and the packet narrowed to the three; and how many of its octets lead
-/// as IP options (`Leading`). `None` when the segment has no encoding or
-/// the packet no room for its headers.
-pub(crate) fn sent<P: Packet>(
-    mut packet: P,
+/// The headers of the segment `fields` from `source` to `destination`,
+/// written in `octets` in front of its text's place `[at, at + length)`,
+/// with the MPTCP options `extra` after its own, after the IP option of
+/// the source route `route` (RFC 9293 section 3.9.2.1): the header just
+/// in front of the text, its checksum field zero, and the route's option
+/// in front of the header (`Framed`). The text is copied in after, taken
+/// into the checksum as it is (`Internet::copy`), and `sealed` writes the
+/// checksum. `None` when the segment has no encoding or `octets` no room
+/// for its headers and text.
+#[inline(always)]
+pub(crate) fn framed(
+    octets: &mut [u8],
     (at, length): (usize, usize),
     (source, destination): (&Address, &Address),
     fields: &Wire,
     extra: &[u8],
     route: &Option<Route>,
-) -> Option<(P, Leading)> {
+) -> Option<Framed> {
     let Some(network) = network_of(source, destination) else {
         return None;
     };
@@ -218,29 +221,78 @@ pub(crate) fn sent<P: Packet>(
     };
     let options = route_len(route);
     let room = header_len + options;
-    if at < room {
+    if (at < room) | (at + length > octets.len()) {
         return None;
     }
     let start = at - room;
-    let end = at + length;
+    let header = at - header_len;
+    let Some(sum) = segment::begin(&network, fields, extra, &mut octets[header..at], length) else {
+        return None;
+    };
+    put_route(route, &mut octets[start..header]);
+    Some(Framed {
+        start,
+        header,
+        options: options as u8,
+        sum,
+    })
+}
+
+/// A segment's headers written in front of its text's place (`framed`):
+/// where they start, where its header starts, the octets of IP options in
+/// front, and the checksum so far, which the text is taken into as it is
+/// copied in.
+pub(crate) struct Framed {
+    start: usize,
+    header: usize,
+    options: u8,
+    /// The checksum over the pseudo-header, the header, and the text
+    /// copied in so far.
+    pub(crate) sum: Internet,
+}
+
+/// The segment `framed` in `packet`, its text in place up to `end`: the
+/// checksum written into its header, and the packet narrowed to the
+/// segment; and how many of its octets lead as IP options (`Leading`).
+#[inline(always)]
+pub(crate) fn sealed<P: Packet>(
+    mut packet: P,
+    framed: &Framed,
+    end: usize,
+) -> Option<(P, Leading)> {
     let octets = packet.as_mut();
     if end > octets.len() {
         return None;
     }
-    if !segment::write(
-        &network,
-        fields,
-        extra,
-        header_len,
-        &mut octets[at - header_len..end],
-    ) {
-        return None;
-    }
-    put_route(route, &mut octets[start..start + options]);
-    match packet.part(start, end) {
-        Some(packet) => Some((packet, Leading { len: options as u8 })),
+    segment::seal(&mut octets[framed.header..end], &framed.sum);
+    match packet.part(framed.start, end) {
+        Some(packet) => Some((
+            packet,
+            Leading {
+                len: framed.options,
+            },
+        )),
         None => None,
     }
+}
+
+/// The octets of a segment with no text, `fields` from `source` to
+/// `destination`, in `packet`, which has room for its headers before `at`:
+/// its header written in front of `at`, with the checksum, after the IP
+/// option of the source route `route`, and the packet narrowed to the two
+/// (`framed`, `sealed`). `None` when the segment has no encoding or the
+/// packet no room for its headers.
+pub(crate) fn sent<P: Packet>(
+    mut packet: P,
+    at: usize,
+    ends: (&Address, &Address),
+    fields: &Wire,
+    route: &Option<Route>,
+) -> Option<(P, Leading)> {
+    let Some(framed) = framed(packet.as_mut(), (at, 0), ends, fields, &[], route) else {
+        return None;
+    };
+    sealed(packet, &framed, at)
 }
 
 /// The header and option area of the segment `s` from `source` to
