@@ -13,9 +13,14 @@
 //! so the records' `ipv6` flag is the family of their addresses.
 //!
 //! Up, from the link: a received IP packet with how its frame was addressed,
-//! or a report that a transmission failed ([`IpInput`]). Down, from IP: an
-//! IPv4 datagram with the next hop IP chose ([`Frame`]), an IPv4 resolution
-//! request ([`Packet4`]), and an IPv6 link request ([`Packet6`]).
+//! or a report that a transmission failed ([`IpInput`]), what became of an
+//! address IP installed ([`AddressReport`]), and a packet whose next hop could
+//! not be resolved ([`AddressUnreachable`]). Down, from IP: a datagram with
+//! the next hop IP chose and its TOS ([`Frame`]), an IPv4 resolution request
+//! ([`Packet4`]), an IPv6 link request ([`Packet6`]), reachability advice for
+//! a neighbor ([`Confirm`]), advice that delivery to a neighbor is failing
+//! ([`DeliveryProblem`]), and an address to install or withdraw
+//! ([`AddressRequest`]).
 
 pub use fictionet_core::net::Address;
 
@@ -81,15 +86,111 @@ pub enum IpInput<B> {
     Failure(LinkFailure),
 }
 
-/// A complete encoded IP datagram and the next hop IP chose for it,
-/// `StackBoundary.Frame`: what IP sends through the link (RFC 826, Packet
-/// Generation; RFC 1122 2.3.2.2).
+/// A complete encoded IP datagram, the next hop IP chose for it, and its type
+/// of service, `StackBoundary.Frame`: what IP sends through the link.
+///
+/// "The packet send interface between the IP and link layers MUST include
+/// the 5-bit TOS field (see Section 3.2.1.6)" (RFC 1122 2.4).
 #[derive(Clone, Copy, Debug)]
 pub struct Frame<B> {
     /// `nextHop`: the hop IP chose.
     pub next_hop: Address,
     /// `bytes`: the datagram.
     pub bytes: B,
+    /// `tos`: the Type of Service octet of the IPv4 header, which holds RFC
+    /// 1122's 5-bit TOS field in its low-order bits (RFC 1122 3.2.1.6); for
+    /// IPv6 the header's Traffic Class (RFC 8200 7).
+    pub tos: u8,
+}
+
+/// Reachability advice for a neighbor from above the link,
+/// `StackBoundary.Confirm`.
+///
+/// "A neighbor is considered reachable if the node has recently received a
+/// confirmation that packets sent recently to the neighbor were received by
+/// its IP layer. Positive confirmation can be gathered in two ways: hints from
+/// upper-layer protocols that indicate a connection is making "forward
+/// progress", or receipt of a Neighbor Advertisement message that is a
+/// response to a Neighbor Solicitation message" (RFC 4861 7.3.1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Confirm {
+    /// `neighbor`: the next hop the advice is about, an IPv6 address as the
+    /// number its octets spell big-endian.
+    pub neighbor: u128,
+}
+
+/// An IPv6 address IP gives the link or takes back,
+/// `StackBoundary.AddressRequest`.
+///
+/// IP holds the host's address list and passes each change down. "Duplicate
+/// Address Detection MUST be performed on all unicast addresses prior to
+/// assigning them to an interface" (RFC 4862 5.4). Addresses are the number
+/// their octets spell big-endian.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AddressRequest {
+    /// `install`: put the address on the interface, after its test.
+    Install {
+        /// `address`: the address.
+        address: u128,
+        /// `anycast`: it is an anycast address. "Duplicate Address Detection
+        /// MUST NOT be performed on anycast addresses (note that anycast
+        /// addresses cannot syntactically be distinguished from unicast
+        /// addresses)" (RFC 4862 5.4).
+        anycast: bool,
+    },
+    /// `withdraw`: take the address off the interface.
+    Withdraw(u128),
+}
+
+/// What the link reports about an address IP installed,
+/// `StackBoundary.AddressReport`.
+///
+/// "A tentative address is not considered "assigned to an interface" in the
+/// traditional sense" (RFC 4862 5.4).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AddressReport {
+    /// `assigned`: "Once an address is determined to be unique, it may be
+    /// assigned to an interface" (RFC 4862 5.4).
+    Assigned(u128),
+    /// `duplicate`: "A tentative address that is determined to be a duplicate
+    /// as described above MUST NOT be assigned to an interface" (RFC 4862
+    /// 5.4.5).
+    Duplicate(u128),
+    /// `deprecated`: "A preferred address becomes deprecated when its
+    /// preferred lifetime expires" (RFC 4862 5.5.4).
+    Deprecated(u128),
+    /// `preferred`: a deprecated address is preferred again, its preferred
+    /// lifetime reset (RFC 4862 5.5.3 e)).
+    Preferred(u128),
+    /// `invalid`: "A valid address becomes invalid when its valid lifetime
+    /// expires" (RFC 4862 2); it is no longer assigned.
+    Invalid(u128),
+}
+
+/// A packet the link could not send because address resolution for its next
+/// hop failed, `StackBoundary.AddressUnreachable`.
+///
+/// "The sender MUST return ICMP destination unreachable indications with code
+/// 3 (Address Unreachable) for each packet queued awaiting address
+/// resolution" (RFC 4861 7.2.2).
+#[derive(Clone, Copy, Debug)]
+pub struct AddressUnreachable<B> {
+    /// `nextHop`: the hop whose resolution failed.
+    pub next_hop: Address,
+    /// `packet`: the packet.
+    pub packet: B,
+}
+
+/// IP's advice to the link that delivery to a neighbor is failing,
+/// `StackBoundary.DeliveryProblem`.
+///
+/// "(4) Higher-layer Advice -- Provide a call from the Internet layer to the
+/// link layer to indicate a delivery problem. The effect of this call would
+/// be to invalidate the corresponding cache entry" (RFC 1122 2.3.2.1).
+#[derive(Clone, Copy, Debug)]
+pub struct DeliveryProblem {
+    /// `neighbor`: the neighbor.
+    pub neighbor: Address,
 }
 
 /// An IPv4 resolution request, `StackBoundary.Packet4`.

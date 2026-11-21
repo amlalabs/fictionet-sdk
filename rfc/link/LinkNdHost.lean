@@ -44,13 +44,16 @@ in `Link.Arp`.
 | RFC 4861 6.2.6, 10 | A Router Advertisement answering solicitations is delayed by a random time up to MAX_RA_DELAY_TIME after the first; multicast RAs at least MIN_DELAY_BETWEEN_RAS apart; unsolicited multicast RAs no more frequent than MinRtrAdvInterval | `SolicitedRaDelay`, `MulticastRaSpacing`, `UnsolicitedRaSpacing` |
 | RFC 4861 7.2.4 | (SHOULD) An answer for an anycast target is delayed by a random time up to MAX_ANYCAST_DELAY_TIME | `AnycastNaDelayRecommended` |
 | RFC 4861 7.3.1, 7.3.3 | Reachability confirmation; REACHABLE to STALE, STALE to DELAY, DELAY to PROBE, probing and deletion; link-specific information never confirms | `nudStep` |
+| RFC 4861 7.3.1 | Upper-layer reachability advice crosses as `StackBoundary.Confirm` and is the event `upperConfirm` | `Confirm.event` |
 | RFC 4861 8.3 | A valid Redirect updates the Destination Cache and the target's entry; Target equal to Destination is on-link, otherwise IsRouter TRUE | `redirectLearn`, `DestinationCache.redirect` |
 | RFC 4862 5.4 | DAD on every unicast address before assignment, never on anycast, none when DupAddrDetectTransmits is zero | `NeedsDad` |
 | RFC 4862 5.4.2 | DupAddrDetectTransmits NS separated by RetransTimer, after joining the groups | `DadTimes` |
 | RFC 4862 5.4.3, 5.4.4 | The tests that find a tentative address duplicate; never respond to an NS for a tentative address | `dadOnNs`, `dadOnNa` |
 | RFC 4862 5.4, 5.4.5 | Unique once RetransTimer passes after the last NS with no duplicate; a duplicate is never assigned | `dadDone`, `DadVerdict` |
+| RFC 4862 5.4, 5.4.5 | The link reports a unique address to IP as assigned and a duplicate as a duplicate (`StackBoundary.AddressReport`) | `DadVerdict.report` |
 | RFC 4862 5.5, 5.5.3 | Autoconfiguration enabled by default; the prefix option rules a) to e) | `autoconfigureDefault`, `slaac` |
 | RFC 4862 2, 5.5.4 | Preferred, deprecated and invalid addresses; deprecated stays valid as source and destination; invalid is neither | `addressState`, `AddressState.valid` |
+| RFC 4862 2, 5.5.4 | The link reports an address's state to IP (`StackBoundary.AddressReport`) | `AddressState.report` |
 | RFC 1122 2.3.2.1 | A mechanism that flushes out-of-date ARP entries; a configurable timeout; ARP flood prevention | `Link.Arp.Flush`, `Link.Arp.RequestSpacing` |
 | RFC 1122 2.3.2.2 | Keep at least the latest packet for an unresolved address | `Link.Arp.saveLatest` |
 
@@ -205,7 +208,8 @@ inductive Action where
   /-- Send the packets queued for the neighbor (sections 7.2.5 and 7.3.3). -/
   | sendQueued
   /-- Return ICMP destination unreachable, code 3, for each queued packet
-  (section 7.2.2). -/
+  (section 7.2.2): each goes back to IP as the shared boundary record
+  `StackBoundary.AddressUnreachable`. -/
   | addressUnreachable
   /-- Remove the neighbor from the Default Router List and make the
   Destination Cache entries using it redo next-hop determination (sections
@@ -846,6 +850,12 @@ def nudStep : Option Entry → Event → Option Entry × List Action
     | .probe => if n < maxUnicastSolicit then (some en, [.unicastNs]) else (none, [])
     | _ => (some en, [])
   | some _, .linkFailure => (none, [])
+
+/-- The event a reachability confirmation from above is, for the entry of
+`c.neighbor`: the shared boundary record `StackBoundary.Confirm` is the
+upper-layer hint of RFC 4861 7.3.1, "hints from upper-layer protocols that
+indicate a connection is making "forward progress"". -/
+def Confirm.event (_c : StackBoundary.Confirm) : Event := .upperConfirm
 
 /-- What the node may do on an event: what `nudStep` says, or, on
 link-specific failure information, nothing, since such information "may be
@@ -1699,6 +1709,18 @@ found, the address is unique and may be assigned. -/
 def dadDone (transmits retransTimer lastSent now : Nat) (d : Dad) : DadVerdict :=
   if d.sent = transmits ∧ lastSent + retransTimer ≤ now then .unique else .pending
 
+/-- What the link reports to IP about tentative address `address` when its
+test ends: the shared boundary record `StackBoundary.AddressReport`. A unique
+address is assigned ("Once an address is determined to be unique, it may be
+assigned to an interface", RFC 4862 5.4); a duplicate is reported as one and
+never assigned ("A tentative address that is determined to be a duplicate as
+described above MUST NOT be assigned to an interface", RFC 4862 5.4.5). A
+pending test reports nothing. -/
+def DadVerdict.report (address : Ip6) : DadVerdict → Option StackBoundary.AddressReport
+  | .pending => none
+  | .unique => some (.assigned address.toList)
+  | .duplicate => some (.duplicate address.toList)
+
 /-- Which received packets go on while an address is tentative (section
 5.4): the interface "must accept Neighbor Solicitation and Advertisement
 messages containing the tentative address in the Target Address field";
@@ -1936,6 +1958,13 @@ def addressState (now : Nat) (validUntil preferredUntil : Expiry) : AddressState
   if !alive now validUntil then .invalid
   else if alive now preferredUntil then .preferred else .deprecated
 
+/-- What the link reports to IP when an assigned address enters state `st`:
+the shared boundary record `StackBoundary.AddressReport` (RFC 4862 2, 5.5.4). -/
+def AddressState.report (address : Ip6) : AddressState → StackBoundary.AddressReport
+  | .preferred => .preferred address.toList
+  | .deprecated => .deprecated address.toList
+  | .invalid => .invalid address.toList
+
 /-- A valid address (preferred or deprecated) may be a source and is
 accepted as a destination; an invalid one is neither. -/
 def AddressState.valid : AddressState → Bool
@@ -2048,6 +2077,8 @@ inductive Flush where
   | timeout (ms : Nat)
   | unicastPoll (interval polls : Nat)
   | linkLayerAdvice
+  /-- IP's call to the link "to indicate a delivery problem", which crosses as
+  the shared boundary record `StackBoundary.DeliveryProblem`. -/
   | higherLayerAdvice
   deriving DecidableEq, Repr
 
