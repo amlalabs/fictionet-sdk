@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.net_header_Address
-public import FictionetEngineTcp.Groups.host_rows_Socket
+public import FictionetEngineTcp.Groups.types_Socket
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -53,7 +53,7 @@ def host.big_endian
     Source: 'engines/tcp/src/host/mod.rs' -/
 def host.quoted_pair
   (header : Slice Std.U8) (quoted : Slice Std.U8) :
-  Result (Option host.rows.SocketPair)
+  Result (Option types.SocketPair)
   := do
   let b ← core.slice.Slice.is_empty header
   let i := Slice.len quoted

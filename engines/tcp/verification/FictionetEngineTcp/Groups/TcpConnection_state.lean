@@ -3,7 +3,15 @@ module
 public import Aeneas
 public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.rules_Raw
+public import FictionetEngineTcp.Groups.host_rows_Links
 public import FictionetEngineTcp.Groups.Hold
+public import FictionetEngineTcp.Groups.receive_Window_impl_ready
+public import FictionetEngineTcp.Groups.TcpConnection_rcv_wnd
+public import FictionetEngineTcp.Groups.TcpConnection_snd_wnd
+public import FictionetEngineTcp.Groups.TcpConnection_user_timeout_at
+public import FictionetEngineTcp.Groups.TcpConnection_urgent_left
+public import FictionetEngineTcp.Groups.send_SendBuffer_impl_bytes
+public import FictionetEngineTcp.Groups.TcpConnection_diffserv
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -36,5 +44,59 @@ def TcpConnection.state
   Result types.State
   := do
   ok self.tcb.state
+
+/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::status_info]:
+    Source: 'engines/tcp/src/lib.rs'
+    Visibility: public -/
+def TcpConnection.status_info
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
+  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
+  Clause0_Deferred)
+  (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
+  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred) :
+  Result types.Status
+  := do
+  let s ← TcpConnection.state memoryMemoryInst self
+  let i ← TcpConnection.rcv_wnd memoryMemoryInst self
+  let i1 ← TcpConnection.snd_wnd memoryMemoryInst self
+  let i2 ← TcpConnection.unacknowledged memoryMemoryInst self
+  let i3 ← TcpConnection.ready memoryMemoryInst self
+  let i4 ← TcpConnection.urgent_left memoryMemoryInst self
+  let i5 ← TcpConnection.diffserv memoryMemoryInst self
+  let o ← TcpConnection.user_timeout_at memoryMemoryInst self
+  ok
+    {
+      state := s,
+      receive_window := i,
+      send_window := i1,
+      unacknowledged := i2,
+      ready := i3,
+      urgent := i4,
+      diffserv := i5,
+      timeout_at := o
+    }
+
+/-- [fictionet_engine_tcp::host::status_of]:
+    Source: 'engines/tcp/src/host/mod.rs' -/
+def host.status_of
+  {M : Type _} {H : Type _} {Clause0_Packet : Type _} {Clause0_Packets :
+  Type _} {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent :
+  Type _} {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred :
+  Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
+  Clause0_Deferred)
+  (row : host.rows.Row (TcpConnection M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
+  Clause0_Deferred) H) :
+  Result (Option types.Status)
+  := do
+  if row.retired
+  then ok none
+  else
+    let s ← TcpConnection.status_info memoryMemoryInst row.engine
+    ok (some s)
 
 end fictionet_engine_tcp

@@ -3,18 +3,20 @@ module
 public import Aeneas
 public import FictionetCore.Groups.endpoints_Ip
 public import FictionetCore.Groups.net_header_Address
+public import FictionetInterfaceDatagrams.Groups.Arrival
 public import FictionetInterfaceDatagrams.Groups.Incoming
+public import FictionetInterfaceDatagrams.Groups.Options4_NONE
+public import FictionetInterfaceDatagrams.Groups.Request
+public import FictionetEngineTcp.Groups.types_Route
 public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.rules_Raw
+public import FictionetEngineTcp.Groups.types_Mptcp_empty
+public import FictionetEngineTcp.Groups.PROTOCOL
 public import FictionetEngineTcp.Groups.Hold
-public import FictionetEngineTcp.Groups.types_SegmentIn
-public import FictionetEngineTcp.Groups.host_IpOutput
 public import FictionetEngineTcp.Groups.host_DropReason
 public import FictionetEngineTcp.Groups.host_rows_Line
-public import FictionetEngineTcp.Groups.host_receiver_default
-public import FictionetEngineTcp.Groups.types_Mptcp_empty
 public import FictionetEngineTcp.Groups.host_Tcp_drop
-public import FictionetEngineTcp.Groups.host_Tcp_path
+public import FictionetEngineTcp.Groups.rules_receiver_limit
 public import FictionetEngineTcp.Groups.types_Options_absent
 public import FictionetEngineTcp.Groups.rules_segment_length
 @[expose] public section
@@ -38,10 +40,16 @@ namespace fictionet_engine_tcp
     Source: 'engines/tcp/src/rules.rs'
     Visibility: public -/
 def rules.Raw.segment
-  {B : Type _} (self : rules.Raw B) : Result (types.Segment B) := do
+  {B : Type _} (self : rules.Raw B) (source_port : Std.U16)
+  (destination_port : Std.U16) :
+  Result (types.Segment B)
+  := do
   let options ← types.Options.absent
+  let m ← types.Mptcp.empty
   ok
     {
+      source_port,
+      destination_port,
       seq := self.seq,
       ack := self.ack,
       flags := self.flags,
@@ -55,6 +63,7 @@ def rules.Raw.segment
             window_scale := self.window_scale,
             timestamps := self.timestamps
         },
+      mptcp := m,
       payload := self.payload
     }
 
@@ -69,8 +78,9 @@ def rules.reset_reply
   let o ← rules.reset_raw coreconvertAsRefBSliceU8Inst p
   match o with
   | none => ok none
-  | some r => let s ← rules.Raw.segment r
-              ok (some s)
+  | some r =>
+    let s ← rules.Raw.segment r p.destination_port p.source_port
+    ok (some s)
 
 /-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, M, Clause1_Handle, Clause1_Rows, Clause1_Buckets, Clause1_Spare, Clause1_Clause0_Packet, Clause1_Clause0_Packets, Clause1_Clause0_Buffer, Clause1_Clause0_Bitmap, Clause1_Clause0_Sent, Clause1_Clause0_Ip, Clause1_Clause0_User, Clause1_Clause0_Deferred>}::closed]:
     Source: 'engines/tcp/src/host/mod.rs' -/
@@ -91,7 +101,8 @@ def host.Tcp.closed
   Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent
   Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred)
   (incoming : fictionet_interface_datagrams.Incoming
-  fictionet_core.net.header.Address (types.SegmentIn Clause1_Clause0_Packet)) :
+  fictionet_core.net.header.Address (fictionet_interface_datagrams.Arrival
+  (types.Segment Clause1_Clause0_Packet) types.Route)) :
   Result (host.Tcp P M Clause1_Handle Clause1_Rows Clause1_Buckets
     Clause1_Spare Clause1_Clause0_Packet Clause1_Clause0_Packets
     Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent
@@ -99,11 +110,10 @@ def host.Tcp.closed
   := do
   if self.config.reset_closed
   then
-    let pair ← host.pair_of incoming
     let o ←
       rules.reset_reply
         MemoryInst.memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
-        incoming.arrival.arrival.segment
+        incoming.arrival.segment
     match o with
     | none => ok self
     | some segment =>
@@ -113,33 +123,27 @@ def host.Tcp.closed
         host.Tcp.drop fictionet_coreendpointsIpInst MemoryInst self
           host.DropReason.ReportWaiting
       else
-        let path ←
-          host.Tcp.path fictionet_coreendpointsIpInst MemoryInst self pair
-        let i ← host.receiver_default path.ipv6
-        let m ← types.Mptcp.empty
+        let b1 ← fictionet_core.endpoints.Address.is_v4 incoming.destination
+        let i ← rules.receiver_limit (¬ b1) none
         ok
           {
             self
               with
               report :=
                 (some
-                  (host.IpOutput.Send
-                  pair
-                  (types.ToIp.Segment
-                  segment
-                  false
-                  true
+                  (fictionet_interface_datagrams.Request.Send
                   {
-                    diffserv := 0#u8,
-                    ttl := self.config.ttl,
-                    source_route := incoming.arrival.arrival.return_route,
-                    rcv_buff := 0#u32,
-                    rcv_user := 0#u32,
-                    local_address := pair.local.address
-                  })
-                  0#u8
-                  i
-                  m))
+                    source := incoming.destination,
+                    destination := incoming.source,
+                    protocol := PROTOCOL,
+                    tos := 0#u8,
+                    hop_limit := (some self.config.ttl),
+                    dont_fragment := true,
+                    options := fictionet_interface_datagrams.Options4.NONE,
+                    payload := segment,
+                    receiver_limit := (some i),
+                    initializing := false
+                  }))
           }
   else ok self
 

@@ -2,10 +2,15 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.endpoints_Ip
+public import FictionetCore.Groups.net_header_Address
 public import FictionetCore.Groups.pool_Pool
+public import FictionetInterfaceDatagrams.Groups.Arrival
+public import FictionetInterfaceDatagrams.Groups.Incoming
+public import FictionetInterfaceDatagrams.Groups.Request
+public import FictionetEngineTcp.Groups.types_Route
+public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.host_rows_Links
 public import FictionetEngineTcp.Groups.Hold
-public import FictionetEngineTcp.Groups.host_IpOutput
 public import FictionetEngineTcp.Groups.host_Look
 public import FictionetEngineTcp.Groups.host_Hand
 public import FictionetEngineTcp.Groups.host_rows_Line
@@ -86,12 +91,20 @@ def host.Tcp.hand_rows_loop
   Clause1_Spare Clause1_Clause0_Packet Clause1_Clause0_Packets
   Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent
   Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred)
-  (how : host.Hand) (out : Option (host.IpOutput Clause1_Clause0_Packet)) :
+  (how : host.Hand)
+  (out : Option (fictionet_interface_datagrams.Request
+  (fictionet_interface_datagrams.Incoming fictionet_core.net.header.Address
+  (fictionet_interface_datagrams.Arrival (types.Segment Clause1_Clause0_Packet)
+  types.Route)) (types.Segment Clause1_Clause0_Packet))) :
   Result ((host.Tcp P M Clause1_Handle Clause1_Rows Clause1_Buckets
     Clause1_Spare Clause1_Clause0_Packet Clause1_Clause0_Packets
     Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent
     Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred) ×
-    (Option (host.IpOutput Clause1_Clause0_Packet)))
+    (Option (fictionet_interface_datagrams.Request
+    (fictionet_interface_datagrams.Incoming fictionet_core.net.header.Address
+    (fictionet_interface_datagrams.Arrival (types.Segment
+    Clause1_Clause0_Packet) types.Route)) (types.Segment
+    Clause1_Clause0_Packet))))
   := do
   let (o, f, t) ←
     host.rows.Fifo.pop MemoryInst.coremarkerCopyInst
@@ -138,12 +151,20 @@ def host.Tcp.hand_rows
   Clause1_Spare Clause1_Clause0_Packet Clause1_Clause0_Packets
   Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent
   Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred)
-  (how : host.Hand) (out : Option (host.IpOutput Clause1_Clause0_Packet)) :
+  (how : host.Hand)
+  (out : Option (fictionet_interface_datagrams.Request
+  (fictionet_interface_datagrams.Incoming fictionet_core.net.header.Address
+  (fictionet_interface_datagrams.Arrival (types.Segment Clause1_Clause0_Packet)
+  types.Route)) (types.Segment Clause1_Clause0_Packet))) :
   Result ((host.Tcp P M Clause1_Handle Clause1_Rows Clause1_Buckets
     Clause1_Spare Clause1_Clause0_Packet Clause1_Clause0_Packets
     Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent
     Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred) ×
-    (Option (host.IpOutput Clause1_Clause0_Packet)))
+    (Option (fictionet_interface_datagrams.Request
+    (fictionet_interface_datagrams.Incoming fictionet_core.net.header.Address
+    (fictionet_interface_datagrams.Arrival (types.Segment
+    Clause1_Clause0_Packet) types.Route)) (types.Segment
+    Clause1_Clause0_Packet))))
   := do
   host.Tcp.hand_rows_loop fictionet_coreendpointsIpInst MemoryInst self how out
 
@@ -165,12 +186,20 @@ def host.Tcp.hand
   Clause1_Spare Clause1_Clause0_Packet Clause1_Clause0_Packets
   Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent
   Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred)
-  (how : host.Hand) (out : Option (host.IpOutput Clause1_Clause0_Packet)) :
+  (how : host.Hand)
+  (out : Option (fictionet_interface_datagrams.Request
+  (fictionet_interface_datagrams.Incoming fictionet_core.net.header.Address
+  (fictionet_interface_datagrams.Arrival (types.Segment Clause1_Clause0_Packet)
+  types.Route)) (types.Segment Clause1_Clause0_Packet))) :
   Result ((host.Tcp P M Clause1_Handle Clause1_Rows Clause1_Buckets
     Clause1_Spare Clause1_Clause0_Packet Clause1_Clause0_Packets
     Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent
     Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred) ×
-    (Option (host.IpOutput Clause1_Clause0_Packet)))
+    (Option (fictionet_interface_datagrams.Request
+    (fictionet_interface_datagrams.Incoming fictionet_core.net.header.Address
+    (fictionet_interface_datagrams.Arrival (types.Segment
+    Clause1_Clause0_Packet) types.Route)) (types.Segment
+    Clause1_Clause0_Packet))))
   := do
   let (o, o1) := core.option.Option.take self.pending
   match o with
@@ -185,10 +214,9 @@ def host.Tcp.hand
     else
       host.Tcp.hand_rows fictionet_coreendpointsIpInst MemoryInst
         { self with pending := o1 } how out
-  | some a =>
+  | some _ =>
     match how with
-    | host.Hand.Move =>
-      ok ({ self with pending := o1 }, some (host.IpOutput.Advise a))
+    | host.Hand.Move => ok ({ self with pending := o1 }, o)
     | host.Hand.Drop => ok ({ self with pending := o1 }, out)
 
 end fictionet_engine_tcp

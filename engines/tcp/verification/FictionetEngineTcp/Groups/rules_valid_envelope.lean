@@ -5,17 +5,17 @@ public import FictionetInterfaceDatagrams.Groups.Arrival
 public import FictionetProtoTcp.Groups.tcp_flags_SYN
 public import FictionetEngineTcp.Groups.types_Route
 public import FictionetEngineTcp.Groups.types_SackBlock
-public import FictionetEngineTcp.Groups.control_KEEP
 public import FictionetEngineTcp.Groups.types_State
-public import FictionetEngineTcp.Groups.types_Threshold
 public import FictionetEngineTcp.Groups.rules_Raw
+public import FictionetEngineTcp.Groups.control_KEEP
+public import FictionetEngineTcp.Groups.types_Threshold
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.rules_has
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
 public import FictionetEngineTcp.Groups.rules_HOLD_KEEP
 public import FictionetEngineTcp.Groups.rules_TcpConnection_quiet
 public import FictionetEngineTcp.Groups.rules_TcpConnection_update_path
-public import FictionetEngineTcp.Groups.rules_syn_state
+public import FictionetEngineTcp.Groups.rules_TcpConnection_challenge
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -37,8 +37,14 @@ namespace fictionet_engine_tcp
     Source: 'engines/tcp/src/rules.rs'
     Visibility: public -/
 def rules.valid_envelope
-  {B : Type _}
-  (a : fictionet_interface_datagrams.Arrival (types.Segment B) types.Route) :
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
+  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
+  Clause0_Deferred)
+  (a : fictionet_interface_datagrams.Arrival (types.Segment Clause0_Packet)
+  types.Route) :
   Result Bool
   := do
   let syn ← rules.has a.segment.flags fictionet_proto_tcp.tcp.flags.SYN
@@ -67,7 +73,7 @@ def rules.TcpConnection.take_segment
   if b
   then ok (false, self, arrival)
   else
-    let b1 ← rules.valid_envelope arrival
+    let b1 ← rules.valid_envelope memoryMemoryInst arrival
     if b1
     then
       let b2 := core.option.Option.is_some arrival.return_route

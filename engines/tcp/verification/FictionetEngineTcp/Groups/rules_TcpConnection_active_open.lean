@@ -2,16 +2,19 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.net_header_Address
-public import FictionetEngineTcp.Groups.types_Route
 public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.types_CallError
 public import FictionetEngineTcp.Groups.rules_Raw
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
-public import FictionetEngineTcp.Groups.rules_TcpConnection_quiet
 public import FictionetEngineTcp.Groups.rules_TcpConnection_draw_iss
 public import FictionetEngineTcp.Groups.rules_syn_state
+public import FictionetEngineTcp.Groups.rules_TcpConnection_quiet
+public import FictionetEngineTcp.Groups.types_OpenOptions
 public import FictionetEngineTcp.Groups.rules_TcpConnection_refuse
+public import FictionetEngineTcp.Groups.receive_Window_fits
+public import FictionetEngineTcp.Groups.rules_TcpConnection_set_user_timeout
+public import FictionetEngineTcp.Groups.rules_TcpConnection_set_keep_alive
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -40,8 +43,7 @@ def rules.TcpConnection.active_open
   Clause0_Deferred)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
   Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
-  (local_address : Option fictionet_core.net.header.Address)
-  (broadcast_remote : Bool) (route : Option types.Route) :
+  (endpoint : types.Endpoint) :
   Result (Bool × (TcpConnection M Clause0_Packet Clause0_Packets
     Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
     Clause0_Deferred))
@@ -50,62 +52,112 @@ def rules.TcpConnection.active_open
   if b
   then ok (false, self)
   else
-    if broadcast_remote
-    then
+    match endpoint.remote with
+    | none =>
       let self1 ←
         rules.TcpConnection.refuse memoryMemoryInst self
-          types.CallError.InvalidRemote
+          types.CallError.RemoteSocketUnspecified
       ok (false, self1)
-    else
-      let b1 ←
-        types.State.Insts.CoreCmpPartialEqState.eq self.tcb.state
-          types.State.Closed
-      let b2 ←
-        types.State.Insts.CoreCmpPartialEqState.eq self.tcb.state
-          types.State.Listen
-      if b1 || b2
+    | some remote =>
+      let b1 ← fictionet_core.endpoints.Address.is_group remote.address
+      if b1
       then
-        let o ←
-          match local_address with
-          | none => ok self.tcb.local_address
-          | some _ => ok local_address
-        let (o1, b3) ←
-          match route with
-          | none => ok (self.tcb.source_route, self.tcb.route_from_user)
-          | some _ => ok (route, true)
-        let b4 := core.option.Option.is_none o
-        if b4
-        then
-          let t ←
-            rules.syn_state
-              {
-                self.tcb
-                  with
-                  source_route := o1, route_from_user := b3, local_address := o
-              } false
-          ok (false, { self with tcb := { t with source_wait := true } })
-        else
-          let (iss, self1) ←
-            rules.TcpConnection.draw_iss memoryMemoryInst
-              {
-                self
-                  with
-                  tcb :=
-                    {
-                      self.tcb
-                        with
-                        source_route := o1,
-                        route_from_user := b3,
-                        local_address := o
-                    }
-              }
-          let self2 ←
-            rules.TcpConnection.start_syn memoryMemoryInst self1 iss false
-          ok (false, self2)
-      else
         let self1 ←
           rules.TcpConnection.refuse memoryMemoryInst self
-            types.CallError.ConnectionAlreadyExists
+            types.CallError.InvalidRemote
         ok (false, self1)
+      else
+        let b2 ←
+          types.State.Insts.CoreCmpPartialEqState.eq self.tcb.state
+            types.State.Closed
+        let b3 ←
+          types.State.Insts.CoreCmpPartialEqState.eq self.tcb.state
+            types.State.Listen
+        if b2 || b3
+        then
+          let o ←
+            match endpoint.address with
+            | none => ok self.tcb.local_address
+            | some _ => ok endpoint.address
+          let (o1, b4) ←
+            match endpoint.route with
+            | none => ok (self.tcb.source_route, self.tcb.route_from_user)
+            | some _ => ok (endpoint.route, true)
+          let b5 := core.option.Option.is_none o
+          if b5
+          then
+            let t ←
+              rules.syn_state
+                {
+                  self.tcb
+                    with
+                    source_route := o1,
+                    route_from_user := b4,
+                    local_address := o,
+                    remote_address := (some remote.address),
+                    local_port := endpoint.port,
+                    remote_port := remote.port
+                } false
+            ok (false, { self with tcb := { t with source_wait := true } })
+          else
+            let (iss, self1) ←
+              rules.TcpConnection.draw_iss memoryMemoryInst
+                {
+                  self
+                    with
+                    tcb :=
+                      {
+                        self.tcb
+                          with
+                          source_route := o1,
+                          route_from_user := b4,
+                          local_address := o,
+                          remote_address := (some remote.address),
+                          local_port := endpoint.port,
+                          remote_port := remote.port
+                      }
+                }
+            let self2 ←
+              rules.TcpConnection.start_syn memoryMemoryInst self1 iss false
+            ok (false, self2)
+        else
+          let self1 ←
+            rules.TcpConnection.refuse memoryMemoryInst self
+              types.CallError.ConnectionAlreadyExists
+          ok (false, self1)
+
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_Ip, Clause0_User, Clause0_Deferred>}::open]:
+    Source: 'engines/tcp/src/rules.rs' -/
+def rules.TcpConnection.open
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
+  {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
+  {Clause0_Ip : Type _} {Clause0_User : Type _} {Clause0_Deferred : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
+  Clause0_Deferred)
+  (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
+  Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
+  (endpoint : types.Endpoint) (receive : Clause0_Buffer)
+  (send : Clause0_Buffer) :
+  Result (Bool × (TcpConnection M Clause0_Packet Clause0_Packets
+    Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
+    Clause0_Deferred))
+  := do
+  let (refresh, self1) ←
+    rules.TcpConnection.choose memoryMemoryInst self endpoint.options
+  let (b, self2) ←
+    rules.TcpConnection.take_buffers memoryMemoryInst self1 receive send
+  let (self3, refresh1) ←
+    if b
+    then
+      do
+      let (b1, self4) ←
+        rules.TcpConnection.active_open memoryMemoryInst self2 endpoint
+      ok (self4, refresh || b1)
+    else ok (self2, refresh)
+  let self4 ←
+    rules.TcpConnection.time_out memoryMemoryInst self3
+      endpoint.options.changes.timeout_ms
+  ok (refresh1, self4)
 
 end fictionet_engine_tcp

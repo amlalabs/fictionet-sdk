@@ -4,8 +4,7 @@
 mod support;
 
 use fictionet_engine_tcp::{
-    CallError, Config, Options, Report, SackBlock, Segment, State, Timestamps, ToUser, UserCall,
-    flags,
+    CallError, Config, Options, Report, SackBlock, Segment, State, Timestamps, flags,
 };
 use support::*;
 
@@ -22,11 +21,7 @@ fn connected(mss: u16, nagle: bool) -> Connected {
 }
 
 fn write(c: &mut Connected, bytes: &[u8]) -> Vec<Segment<Buf>> {
-    assert!(c.host.command(UserCall::Send {
-        data: octets(bytes),
-        urgent: false,
-        push: true,
-    }));
+    assert!(c.host.command(send(octets(bytes), false, true)));
     c.host.sent()
 }
 
@@ -284,7 +279,7 @@ fn established_tiny_mss_with_options_makes_progress() {
     assert_eq!(c.host.tcp.state(), State::Established);
     assert!(
         !c.host
-            .was_told(|n| matches!(n, ToUser::Report(Report::Aborted)))
+            .was_told(|n| matches!(report_of(n), Some(Report::Aborted)))
     );
     options_payload_bound(13, 1500);
 }
@@ -295,7 +290,7 @@ fn established_tiny_mss_with_options_makes_progress() {
 fn established_send_fin() {
     let mut c = connected(1000, false);
     let mut out = write(&mut c, b"abcdef");
-    assert!(c.host.command(UserCall::Close));
+    assert!(c.host.command(close()));
     out.extend(c.host.sent());
     stream(&out, 100, b"abcdef");
     assert!(
@@ -332,7 +327,7 @@ fn data_retransmit_bursts() {
 fn data_retransmit_bursts_half_ack_close() {
     let mut c = connected(6, false);
     write(&mut c, b"abcdef012345");
-    assert!(c.host.command(UserCall::Close));
+    assert!(c.host.command(close()));
     c.host.sent();
     ack(&mut c, 106, 6);
     c.host.advance(c.host.tcp.rto());
@@ -574,7 +569,7 @@ fn nagle_works_with_reduced_payload_from_options() {
 fn final_packet_in_stream_doesnt_wait_for_nagle() {
     let mut c = connected(6, true);
     let mut out = write(&mut c, b"abcdef0");
-    assert!(c.host.command(UserCall::Close));
+    assert!(c.host.command(close()));
     out.extend(c.host.sent());
     let acknowledged = 100 + data(&out).len() as u32;
     out.extend(ack(&mut c, acknowledged, 65535));
@@ -706,10 +701,10 @@ fn probe_backoff(reply: bool) {
             assert_eq!(c.host.tcp.state(), State::Established);
         }
     }
-    assert!(!c.host.was_told(|n| matches!(
-        n,
-        ToUser::Report(Report::Aborted) | ToUser::Report(Report::ClosedNormally)
-    )));
+    assert!(
+        !c.host
+            .was_told(|n| matches!(report_of(n), Some(Report::Aborted | Report::ClosedNormally)))
+    );
 }
 
 /// smoltcp `test_zero_window_probe_backoff_nack_reply`: nonadvancing
@@ -1138,7 +1133,7 @@ fn send_buffer_space_is_reusable() {
     }
     assert!(
         !c.host
-            .was_told(|n| matches!(n, ToUser::Refused(CallError::InsufficientResources)))
+            .was_told(|n| matches!(refusal_of(n), Some(CallError::InsufficientResources)))
     );
 }
 
@@ -1167,11 +1162,7 @@ fn zero_window_probes_survive_retry_horizon_then_deliver() {
     assert_eq!(a.tcp.state(), State::Established);
     assert_eq!(b.tcp.state(), State::Established);
     let bytes: Vec<u8> = (0..3000).map(|i| (i % 251) as u8).collect();
-    assert!(a.command(UserCall::Send {
-        data: octets(&bytes),
-        urgent: false,
-        push: true,
-    }));
+    assert!(a.command(send(octets(&bytes), false, true)));
     for _ in 0..10 {
         for p in a.sent() {
             assert!(b.arrive(p));

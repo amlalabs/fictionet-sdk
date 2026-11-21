@@ -4,8 +4,8 @@ public import Aeneas
 public import FictionetCore.Groups.endpoints_Ip
 public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.Hold
-public import FictionetEngineTcp.Groups.TcpConnection_state
 public import FictionetEngineTcp.Groups.host_rows_Line
+public import FictionetEngineTcp.Groups.TcpConnection_state
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
