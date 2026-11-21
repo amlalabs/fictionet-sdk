@@ -2102,3 +2102,20 @@ fn an_ack_of_only_the_fin_ends_fast_recovery() {
         6000
     );
 }
+
+/// RFC 5681 section 3.1 (`TcpProtoSpec.CongestionStepOk`): a smaller path
+/// MSS lowers cwnd by the ratio and never raises it, also when the MSS
+/// falls to zero with cwnd at zero.
+#[test]
+fn a_smaller_mss_never_raises_cwnd() {
+    let mut run = Run::<160>::new(plain(), plain(), CLEAN, 7);
+    run.open();
+    assert!(run.until(10, 10, established));
+    let a = &mut run.a.tcp;
+    a.tcb.peer_mss = Some(0);
+    a.tcb.congestion.cwnd = 0;
+    let now = run.now;
+    step_below(a, now, vec![Below::PathMtu(1500)]);
+    assert_eq!(a.tcb.congestion.mss, 0);
+    assert_eq!(a.tcb.congestion.cwnd, 0);
+}
