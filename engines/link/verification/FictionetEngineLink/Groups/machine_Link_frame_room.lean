@@ -2,12 +2,12 @@
 module
 public import Aeneas
 public import FictionetEngineLink.Groups.table_Timer
-public import FictionetEngineLink.Groups.machine_Ipv6
-public import FictionetEngineLink.Groups.machine_Link_up_free
-public import FictionetEngineLink.Groups.machine_Link_reserve
+public import FictionetEngineLink.Groups.wire_Message
 public import FictionetEngineLink.Groups.table_Table_impl_free
+public import FictionetEngineLink.Groups.machine_Link_up_free
 public import FictionetEngineLink.Groups.machine_Link_down_size
 public import FictionetEngineLink.Groups.machine_FRAME_ROWS
+public import FictionetEngineLink.Groups.machine_Link_unstalled
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -38,25 +38,28 @@ def machine.Link.frame_room
   Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up) :
   Result Bool
   := do
-  let i ←
-    table.Table.impl.free
-      memoryMemoryInst.coreconvertAsRefSelf_RowsSliceSlotRowInst
-      memoryMemoryInst.coreconvertAsMutSelf_RowsSliceSlotRowInst
-      memoryMemoryInst.coreconvertAsRefSelf_BucketsSliceOptionIdInst
-      memoryMemoryInst.coreconvertAsMutSelf_BucketsSliceOptionIdInst
-      memoryMemoryInst.coreconvertAsRefSelf_TimersSliceOptionTimerInst
-      memoryMemoryInst.coreconvertAsMutSelf_TimersSliceOptionTimerInst
-      self.table
-  if i > machine.FRAME_ROWS
+  let b ← machine.Link.unstalled memoryMemoryInst self
+  if b
   then
-    let i1 ← machine.Link.down_free memoryMemoryInst self
-    let i2 ←
-      lift (core.convert.num.FromUsizeU16.from self.config.queue_packets_max)
-    if i1 > i2
+    let i ←
+      table.Table.impl.free
+        memoryMemoryInst.coreconvertAsRefSelf_RowsSliceSlotRowInst
+        memoryMemoryInst.coreconvertAsMutSelf_RowsSliceSlotRowInst
+        memoryMemoryInst.coreconvertAsRefSelf_BucketsSliceOptionIdInst
+        memoryMemoryInst.coreconvertAsMutSelf_BucketsSliceOptionIdInst
+        memoryMemoryInst.coreconvertAsRefSelf_TimersSliceOptionTimerInst
+        memoryMemoryInst.coreconvertAsMutSelf_TimersSliceOptionTimerInst
+        self.table
+    if i > machine.FRAME_ROWS
     then
-      let i3 ← machine.Link.up_free memoryMemoryInst self
-      let i4 ← machine.Link.reserve memoryMemoryInst self
-      ok (i3 > i4)
+      let i1 ← machine.Link.down_free memoryMemoryInst self
+      let i2 ←
+        lift (core.convert.num.FromUsizeU16.from self.config.queue_packets_max)
+      if i1 > i2
+      then
+        let i3 ← machine.Link.up_free memoryMemoryInst self
+        ok (i3 > 0#usize)
+      else ok false
     else ok false
   else ok false
 

@@ -9,7 +9,9 @@ public import FictionetEngineLink.Groups.table_Timer
 public import FictionetEngineLink.Groups.setup_ArpAging
 public import FictionetEngineLink.Groups.memory_Ring
 public import FictionetEngineLink.Groups.machine_Heard
+public import FictionetEngineLink.Groups.machine_Need
 public import FictionetEngineLink.Groups.machine_Ipv6
+public import FictionetEngineLink.Groups.wire_Message
 public import FictionetEngineLink.Groups.discovery_Link_router
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -48,13 +50,15 @@ def discovery.Link.router_at_loop
   (o2 : Option fictionet_core.pool.Id) (i5 : Std.U16) (i6 : Std.U16)
   (i7 : Std.U8) (i8 : Std.U64) (i9 : Std.U64) (i10 : Std.U64) (i11 : Std.U64)
   (i12 : Std.U8) (o3 : Option Std.U64) (h : machine.Heard) (b : Bool)
-  (b1 : Bool) (index : Std.U64) (place : Std.U64) :
+  (b1 : Bool) (o4 : Option machine.Need)
+  (o5 : Option (discovery.Advert Clause0_Packet)) (index : Std.U64)
+  (place : Std.U64) :
   Result (Option Std.U128)
   := do
   match «at» with
   | none => ok none
   | some id =>
-    let o4 ←
+    let o6 ←
       discovery.Link.router memoryMemoryInst
         {
           config := c,
@@ -85,9 +89,11 @@ def discovery.Link.router_at_loop
           solicit_at := o3,
           heard := h,
           managed := b,
-          other := b1
+          other := b1,
+          stall := o4,
+          advert := o5
         } id
-    match o4 with
+    match o6 with
     | none => ok none
     | some router =>
       if place = index
@@ -96,7 +102,7 @@ def discovery.Link.router_at_loop
         let place1 ← place + 1#u64
         discovery.Link.router_at_loop memoryMemoryInst router.next c i t t1 s o
           i1 t2 r t3 r1 o1 i2 i3 at1 i4 o2 i5 i6 i7 i8 i9 i10 i11 i12 o3 h b b1
-          index place1
+          o4 o5 index place1
 partial_fixpoint
 
 /-- [fictionet_engine_link::discovery::{fictionet_engine_link::machine::Link<M, Clause0_Packet, Clause0_Packets, Clause0_Rows, Clause0_Buckets, Clause0_Timers, Clause0_Down, Clause0_Up>}::router_at]:
@@ -118,6 +124,7 @@ def discovery.Link.router_at
     self.address_count self.formed self.routers self.router_count self.prefixes
     self.prefix_count self.mtu self.hop_limit self.base_reachable_ms
     self.reachable_ms self.redraw_at self.retrans_ms self.solicitations
-    self.solicit_at self.heard self.managed self.other index 0#u64
+    self.solicit_at self.heard self.managed self.other self.stall self.advert
+    index 0#u64
 
 end fictionet_engine_link

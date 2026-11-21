@@ -16,15 +16,17 @@ public import FictionetEngineLink.Groups.setup_Identifier
 public import FictionetEngineLink.Groups.setup_ArpAging
 public import FictionetEngineLink.Groups.memory_Ring
 public import FictionetEngineLink.Groups.machine_Heard
+public import FictionetEngineLink.Groups.machine_Need
 public import FictionetEngineLink.Groups.machine_Ipv6
+public import FictionetEngineLink.Groups.wire_Message
 public import FictionetEngineLink.Groups.table_Table_get_mut
 public import FictionetEngineLink.Groups.table_Key_Insts_CoreCmpPartialEqKey_eq
 public import FictionetEngineLink.Groups.discovery_alive
-public import FictionetEngineLink.Groups.machine_Link_reserve
+public import FictionetEngineLink.Groups.memory_push
 public import FictionetEngineLink.Groups.is_link_local
 public import FictionetEngineLink.Groups.table_Table_push_loop
 public import FictionetEngineLink.Groups.addresses_Link_assign
-public import FictionetEngineLink.Groups.machine_Link_down_size
+public import FictionetEngineLink.Groups.machine_Link_packet
 public import FictionetEngineLink.Groups.multicast_mac
 public import FictionetEngineLink.Groups.solicited_node
 public import FictionetEngineLink.Groups.table_Table_remove_keyed_loop
@@ -65,7 +67,8 @@ def addresses.Link.remove_address_loop
   (o2 : Option fictionet_core.pool.Id) (i5 : Std.U16) (i6 : Std.U16)
   (i7 : Std.U8) (i8 : Std.U64) (i9 : Std.U64) (i10 : Std.U64) (i11 : Std.U64)
   (i12 : Std.U8) (o3 : Option Std.U64) (h : machine.Heard) (b : Bool)
-  (b1 : Bool) (id : fictionet_core.pool.Id)
+  (b1 : Bool) (o4 : Option machine.Need)
+  (o5 : Option (discovery.Advert Clause0_Packet)) (id : fictionet_core.pool.Id)
   (before : Option fictionet_core.pool.Id) :
   Result ((table.Table Clause0_Packet Clause0_Rows Clause0_Buckets
     Clause0_Timers) × (Option fictionet_core.pool.Id))
@@ -73,7 +76,7 @@ def addresses.Link.remove_address_loop
   match «at» with
   | none => ok (t, at1)
   | some here =>
-    let o4 ←
+    let o6 ←
       addresses.Link.address memoryMemoryInst
         {
           config := c,
@@ -104,9 +107,11 @@ def addresses.Link.remove_address_loop
           solicit_at := o3,
           heard := h,
           managed := b,
-          other := b1
+          other := b1,
+          stall := o4,
+          advert := o5
         } here
-    match o4 with
+    match o6 with
     | none => ok (t, at1)
     | some a =>
       let b2 ← fictionet_core.pool.Id.Insts.CoreCmpPartialEqId.eq here id
@@ -115,7 +120,7 @@ def addresses.Link.remove_address_loop
         match before with
         | none => ok (t, a.next)
         | some previous =>
-          let (o5, get_mut_back) ←
+          let (o7, get_mut_back) ←
             table.Table.get_mut
               memoryMemoryInst.coreconvertAsRefSelf_RowsSliceSlotRowInst
               memoryMemoryInst.coreconvertAsMutSelf_RowsSliceSlotRowInst
@@ -124,18 +129,18 @@ def addresses.Link.remove_address_loop
               memoryMemoryInst.coreconvertAsRefSelf_TimersSliceOptionTimerInst
               memoryMemoryInst.coreconvertAsMutSelf_TimersSliceOptionTimerInst
               t previous
-          match o5 with
+          match o7 with
           | none => let t4 := get_mut_back none
                     ok (t4, at1)
           | some row =>
             match row.body with
-            | rows.Body.Neighbor _ => let t4 := get_mut_back o5
+            | rows.Body.Neighbor _ => let t4 := get_mut_back o7
                                       ok (t4, at1)
-            | rows.Body.Arp _ => let t4 := get_mut_back o5
+            | rows.Body.Arp _ => let t4 := get_mut_back o7
                                  ok (t4, at1)
-            | rows.Body.Own4 _ => let t4 := get_mut_back o5
+            | rows.Body.Own4 _ => let t4 := get_mut_back o7
                                   ok (t4, at1)
-            | rows.Body.Destination _ => let t4 := get_mut_back o5
+            | rows.Body.Destination _ => let t4 := get_mut_back o7
                                          ok (t4, at1)
             | rows.Body.Address p =>
               let t4 :=
@@ -146,22 +151,22 @@ def addresses.Link.remove_address_loop
                       body := (rows.Body.Address { p with next := a.next })
                   })
               ok (t4, at1)
-            | rows.Body.Router _ => let t4 := get_mut_back o5
+            | rows.Body.Router _ => let t4 := get_mut_back o7
                                     ok (t4, at1)
-            | rows.Body.Prefix _ => let t4 := get_mut_back o5
+            | rows.Body.Prefix _ => let t4 := get_mut_back o7
                                     ok (t4, at1)
-            | rows.Body.Member _ => let t4 := get_mut_back o5
+            | rows.Body.Member _ => let t4 := get_mut_back o7
                                     ok (t4, at1)
-            | rows.Body.Group _ _ => let t4 := get_mut_back o5
+            | rows.Body.Group _ _ => let t4 := get_mut_back o7
                                      ok (t4, at1)
-            | rows.Body.Waiting _ => let t4 := get_mut_back o5
+            | rows.Body.Waiting _ => let t4 := get_mut_back o7
                                      ok (t4, at1)
-            | rows.Body.Delayed _ => let t4 := get_mut_back o5
+            | rows.Body.Delayed _ => let t4 := get_mut_back o7
                                      ok (t4, at1)
       else
         addresses.Link.remove_address_loop memoryMemoryInst a.next c i t t1 s o
           i1 t2 r t3 r1 at1 i2 i3 o1 i4 o2 i5 i6 i7 i8 i9 i10 i11 i12 o3 h b b1
-          id «at»
+          o4 o5 id «at»
 partial_fixpoint
 
 /-- [fictionet_engine_link::addresses::{fictionet_engine_link::machine::Link<M, Clause0_Packet, Clause0_Packets, Clause0_Rows, Clause0_Buckets, Clause0_Timers, Clause0_Down, Clause0_Up>}::remove_address]:
@@ -190,7 +195,7 @@ def addresses.Link.remove_address
         self.router_count self.prefixes self.prefix_count self.mtu
         self.hop_limit self.base_reachable_ms self.reachable_ms self.redraw_at
         self.retrans_ms self.solicitations self.solicit_at self.heard
-        self.managed self.other id none
+        self.managed self.other self.stall self.advert id none
     let (_, t1) ←
       table.Table.remove_keyed
         memoryMemoryInst.coreconvertAsRefSelf_RowsSliceSlotRowInst

@@ -11,6 +11,7 @@ use crate::memory::Memory;
 use fictionet_interface_frames::Payload;
 use fictionet_interface_packets::{IpInput, LinkCast};
 
+use crate::discovery::Nd;
 use crate::machine::{Ipv6, Link};
 use crate::rows::{Arp, Body, Resolution, Waiting};
 use crate::setup::{ArpAging, Mac};
@@ -116,16 +117,21 @@ impl<M: Memory> Link<M> {
         if matches!(self.ipv6, Ipv6::Disabled) {
             return;
         }
-        if let Some(envelope) = wire::nd_envelope(data.as_ref())
-            && self.receive_nd(data.as_ref(), &envelope)
-        {
-            return;
+        let taken = match wire::nd_envelope(data.as_ref()) {
+            Some(envelope) => self.receive_nd(data.as_ref(), &envelope),
+            None => Nd::Ip,
+        };
+        match taken {
+            Nd::Ip => {
+                let multicast = dst[0] & 1 != 0;
+                self.give_up(packets::ToIp::Packet(IpInput::Ipv6 {
+                    bytes: data,
+                    multicast,
+                }));
+            }
+            Nd::Taken => {}
+            Nd::Paused(rest) => self.park(data, rest),
         }
-        let multicast = dst[0] & 1 != 0;
-        self.give_up(packets::ToIp::Packet(IpInput::Ipv6 {
-            bytes: data,
-            multicast,
-        }));
     }
 
     /// Whether `address` is one of the station's own IPv4 addresses.

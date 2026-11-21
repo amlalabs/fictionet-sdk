@@ -369,6 +369,18 @@ where
         }
     }
 
+    /// The row whose timer fires next, with its moment, once `settle` has
+    /// run.
+    pub fn first(&self) -> Option<(u64, Id)> {
+        if self.timed == 0 {
+            return None;
+        }
+        match self.entry(0) {
+            Some(top) => Some((top.due, top.row)),
+            None => None,
+        }
+    }
+
     fn entry(&self, at: usize) -> Option<Timer> {
         self.timers.as_ref()[at]
     }

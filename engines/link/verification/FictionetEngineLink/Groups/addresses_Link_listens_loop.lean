@@ -9,7 +9,9 @@ public import FictionetEngineLink.Groups.table_Timer
 public import FictionetEngineLink.Groups.setup_ArpAging
 public import FictionetEngineLink.Groups.memory_Ring
 public import FictionetEngineLink.Groups.machine_Heard
+public import FictionetEngineLink.Groups.machine_Need
 public import FictionetEngineLink.Groups.machine_Ipv6
+public import FictionetEngineLink.Groups.wire_Message
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -47,13 +49,14 @@ def addresses.Link.listens_loop
   (o2 : Option fictionet_core.pool.Id) (i5 : Std.U16) (i6 : Std.U16)
   (i7 : Std.U8) (i8 : Std.U64) (i9 : Std.U64) (i10 : Std.U64) (i11 : Std.U64)
   (i12 : Std.U8) (o3 : Option Std.U64) (h : machine.Heard) (b : Bool)
-  (b1 : Bool) (low : Std.U128) :
+  (b1 : Bool) (o4 : Option machine.Need)
+  (o5 : Option (discovery.Advert Clause0_Packet)) (low : Std.U128) :
   Result Bool
   := do
   match «at» with
   | none => ok false
   | some id =>
-    let o4 ←
+    let o6 ←
       addresses.Link.address memoryMemoryInst
         {
           config := c,
@@ -84,9 +87,11 @@ def addresses.Link.listens_loop
           solicit_at := o3,
           heard := h,
           managed := b,
-          other := b1
+          other := b1,
+          stall := o4,
+          advert := o5
         } id
-    match o4 with
+    match o6 with
     | none => ok false
     | some a =>
       let i13 ← lift (a.address &&& 16777215#u128)
@@ -94,7 +99,8 @@ def addresses.Link.listens_loop
       then ok true
       else
         addresses.Link.listens_loop memoryMemoryInst a.next c i t t1 s o i1 t2
-          r t3 r1 at1 i2 i3 o1 i4 o2 i5 i6 i7 i8 i9 i10 i11 i12 o3 h b b1 low
+          r t3 r1 at1 i2 i3 o1 i4 o2 i5 i6 i7 i8 i9 i10 i11 i12 o3 h b b1 o4 o5
+          low
 partial_fixpoint
 
 /-- [fictionet_engine_link::addresses::{fictionet_engine_link::machine::Link<M, Clause0_Packet, Clause0_Packets, Clause0_Rows, Clause0_Buckets, Clause0_Timers, Clause0_Down, Clause0_Up>}::listens]:
@@ -116,6 +122,7 @@ def addresses.Link.listens
     self.address_count self.formed self.routers self.router_count self.prefixes
     self.prefix_count self.mtu self.hop_limit self.base_reachable_ms
     self.reachable_ms self.redraw_at self.retrans_ms self.solicitations
-    self.solicit_at self.heard self.managed self.other low
+    self.solicit_at self.heard self.managed self.other self.stall self.advert
+    low
 
 end fictionet_engine_link

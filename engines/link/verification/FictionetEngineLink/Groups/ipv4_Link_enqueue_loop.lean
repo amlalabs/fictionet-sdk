@@ -14,7 +14,9 @@ public import FictionetEngineLink.Groups.setup_Identifier
 public import FictionetEngineLink.Groups.setup_ArpAging
 public import FictionetEngineLink.Groups.memory_Ring
 public import FictionetEngineLink.Groups.machine_Heard
+public import FictionetEngineLink.Groups.machine_Need
 public import FictionetEngineLink.Groups.machine_Ipv6
+public import FictionetEngineLink.Groups.wire_Message
 public import FictionetEngineLink.Groups.table_Table_get_mut
 public import FictionetEngineLink.Groups.table_Table_add
 public import FictionetEngineLink.Groups.table_Table_remove
@@ -62,6 +64,7 @@ def ipv4.Link.enqueue_loop
     fictionet_core.pool.Id) × Std.U16 × (Option fictionet_core.pool.Id) ×
     Std.U16 × Std.U16 × Std.U8 × Std.U64 × Std.U64 × Std.U64 × Std.U64 ×
     Std.U8 × (Option Std.U64) × machine.Heard × Bool × Bool × (Option
+    machine.Need) × (Option (discovery.Advert Clause0_Packet)) × (Option
     fictionet_core.pool.Id) × Std.U16)
   := do
   if queue.len >= self.config.queue_packets_max
@@ -96,7 +99,8 @@ def ipv4.Link.enqueue_loop
       self.prefixes, self.prefix_count, self.mtu, self.hop_limit,
       self.base_reachable_ms, self.reachable_ms, self.redraw_at,
       self.retrans_ms, self.solicitations, self.solicit_at, self.heard,
-      self.managed, self.other, queue.head, queue.len)
+      self.managed, self.other, self.stall, self.advert, queue.head, 
+      queue.len)
 partial_fixpoint
 
 /-- [fictionet_engine_link::ipv4::{fictionet_engine_link::machine::Link<M, Clause0_Packet, Clause0_Packets, Clause0_Rows, Clause0_Buckets, Clause0_Timers, Clause0_Down, Clause0_Up>}::enqueue]:
@@ -115,9 +119,9 @@ def ipv4.Link.enqueue
   := do
   let (a, i, aa, i1, i2, a1, i3, a2, i4, i5, l, a3, i6, i7, i8, i9, i10, o,
     i11, a4, i12, t, t1, s, o1, i13, t2, r, t3, r1, o2, i14, i15, o3, i16, o4,
-    i17, i18, i19, i20, i21, i22, i23, i24, o5, h, b, b1, o6, i25) ←
+    i17, i18, i19, i20, i21, i22, i23, i24, o5, h, b, b1, o6, o7, o8, i25) ←
     ipv4.Link.enqueue_loop memoryMemoryInst self queue
-  let (o7, t4) ←
+  let (o9, t4) ←
     table.Table.add memoryMemoryInst.coreconvertAsRefSelf_RowsSliceSlotRowInst
       memoryMemoryInst.coreconvertAsMutSelf_RowsSliceSlotRowInst
       memoryMemoryInst.coreconvertAsRefSelf_BucketsSliceOptionIdInst
@@ -125,9 +129,9 @@ def ipv4.Link.enqueue
       memoryMemoryInst.coreconvertAsRefSelf_TimersSliceOptionTimerInst
       memoryMemoryInst.coreconvertAsMutSelf_TimersSliceOptionTimerInst t
       (rows.Body.Waiting packet)
-  match o7 with
+  match o9 with
   | none =>
-    ok ({ head := o6, len := i25 },
+    ok ({ head := o8, len := i25 },
       {
         config :=
           {
@@ -179,10 +183,12 @@ def ipv4.Link.enqueue
         solicit_at := o5,
         heard := h,
         managed := b,
-        other := b1
+        other := b1,
+        stall := o6,
+        advert := o7
       })
   | some _ =>
-    let o8 ←
+    let o10 ←
       ipv4.Link.last_waiting memoryMemoryInst
         {
           config :=
@@ -235,14 +241,16 @@ def ipv4.Link.enqueue
           solicit_at := o5,
           heard := h,
           managed := b,
-          other := b1
-        } { head := o6, len := i25 }
+          other := b1,
+          stall := o6,
+          advert := o7
+        } { head := o8, len := i25 }
     let t5 ←
-      match o8 with
+      match o10 with
       | none => ok t4
       | some last =>
         do
-        let (o9, get_mut_back) ←
+        let (o11, get_mut_back) ←
           table.Table.get_mut
             memoryMemoryInst.coreconvertAsRefSelf_RowsSliceSlotRowInst
             memoryMemoryInst.coreconvertAsMutSelf_RowsSliceSlotRowInst
@@ -251,15 +259,15 @@ def ipv4.Link.enqueue
             memoryMemoryInst.coreconvertAsRefSelf_TimersSliceOptionTimerInst
             memoryMemoryInst.coreconvertAsMutSelf_TimersSliceOptionTimerInst t4
             last
-        match o9 with
+        match o11 with
         | none => ok (get_mut_back none)
-        | some row => ok (get_mut_back (some { row with chain := o7 }))
-    let b2 := core.option.Option.is_none o6
-    let o9 ← if b2
-               then ok o7
-               else ok o6
+        | some row => ok (get_mut_back (some { row with chain := o9 }))
+    let b2 := core.option.Option.is_none o8
+    let o11 ← if b2
+                then ok o9
+                else ok o8
     let i26 ← i25 + 1#u16
-    ok ({ head := o9, len := i26 },
+    ok ({ head := o11, len := i26 },
       {
         config :=
           {
@@ -311,7 +319,9 @@ def ipv4.Link.enqueue
         solicit_at := o5,
         heard := h,
         managed := b,
-        other := b1
+        other := b1,
+        stall := o6,
+        advert := o7
       })
 
 end fictionet_engine_link

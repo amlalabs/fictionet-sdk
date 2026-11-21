@@ -11,7 +11,9 @@ public import FictionetEngineLink.Groups.table_Timer
 public import FictionetEngineLink.Groups.setup_ArpAging
 public import FictionetEngineLink.Groups.memory_Ring
 public import FictionetEngineLink.Groups.machine_Heard
+public import FictionetEngineLink.Groups.machine_Need
 public import FictionetEngineLink.Groups.machine_Ipv6
+public import FictionetEngineLink.Groups.wire_Message
 public import FictionetEngineLink.Groups.neighbors_Link_neighbor
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -87,13 +89,14 @@ def neighbors.Link.select_router_loop
   (o2 : Option fictionet_core.pool.Id) (i5 : Std.U16) (i6 : Std.U16)
   (i7 : Std.U8) (i8 : Std.U64) (i9 : Std.U64) (i10 : Std.U64) (i11 : Std.U64)
   (i12 : Std.U8) (o3 : Option Std.U64) (h : machine.Heard) (b : Bool)
-  (b1 : Bool) (first : Option Std.U128) :
+  (b1 : Bool) (o4 : Option machine.Need)
+  (o5 : Option (discovery.Advert Clause0_Packet)) (first : Option Std.U128) :
   Result (Option Std.U128)
   := do
   match «at» with
   | none => ok first
   | some id =>
-    let o4 ←
+    let o6 ←
       discovery.Link.router memoryMemoryInst
         {
           config := c,
@@ -124,9 +127,11 @@ def neighbors.Link.select_router_loop
           solicit_at := o3,
           heard := h,
           managed := b,
-          other := b1
+          other := b1,
+          stall := o4,
+          advert := o5
         } id
-    match o4 with
+    match o6 with
     | none => ok first
     | some router =>
       if router.expires > i
@@ -135,7 +140,7 @@ def neighbors.Link.select_router_loop
         let first1 ← if b2
                        then ok (some router.address)
                        else ok first
-        let o5 ←
+        let o7 ←
           neighbors.Link.find_neighbor memoryMemoryInst
             {
               config := c,
@@ -166,13 +171,15 @@ def neighbors.Link.select_router_loop
               solicit_at := o3,
               heard := h,
               managed := b,
-              other := b1
+              other := b1,
+              stall := o4,
+              advert := o5
             } router.address
-        match o5 with
+        match o7 with
         | none =>
           neighbors.Link.select_router_loop memoryMemoryInst router.next c i t
             t1 s o i1 t2 r t3 r1 o1 i2 i3 at1 i4 o2 i5 i6 i7 i8 i9 i10 i11 i12
-            o3 h b b1 first1
+            o3 h b b1 o4 o5 first1
         | some p =>
           let (_, n) := p
           let b3 ←
@@ -187,12 +194,12 @@ def neighbors.Link.select_router_loop
           then
             neighbors.Link.select_router_loop memoryMemoryInst router.next c i
               t t1 s o i1 t2 r t3 r1 o1 i2 i3 at1 i4 o2 i5 i6 i7 i8 i9 i10 i11
-              i12 o3 h b b1 first1
+              i12 o3 h b b1 o4 o5 first1
           else ok (some router.address)
       else
         neighbors.Link.select_router_loop memoryMemoryInst router.next c i t t1
           s o i1 t2 r t3 r1 o1 i2 i3 at1 i4 o2 i5 i6 i7 i8 i9 i10 i11 i12 o3 h
-          b b1 first
+          b b1 o4 o5 first
 partial_fixpoint
 
 /-- [fictionet_engine_link::neighbors::{fictionet_engine_link::machine::Link<M, Clause0_Packet, Clause0_Packets, Clause0_Rows, Clause0_Buckets, Clause0_Timers, Clause0_Down, Clause0_Up>}::select_router]:
@@ -214,6 +221,7 @@ def neighbors.Link.select_router
     self.address_count self.formed self.routers self.router_count self.prefixes
     self.prefix_count self.mtu self.hop_limit self.base_reachable_ms
     self.reachable_ms self.redraw_at self.retrans_ms self.solicitations
-    self.solicit_at self.heard self.managed self.other none
+    self.solicit_at self.heard self.managed self.other self.stall self.advert
+    none
 
 end fictionet_engine_link

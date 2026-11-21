@@ -11,7 +11,7 @@ use crate::memory::Memory;
 use fictionet_interface_packets::AddressUnreachable;
 use fictionet_proto_link::ndp;
 
-use crate::machine::{Ipv6, Link};
+use crate::machine::{Ipv6, Link, Need};
 use crate::rows::{Body, Destination, Neighbor, Nud, Waiting};
 use crate::setup::Mac;
 use crate::table::Key;
@@ -325,6 +325,29 @@ impl<M: Memory> Link<M> {
                     self.table.arm(id, idle);
                 }
             }
+        }
+    }
+
+    /// The places entry `id`'s timer may fill: an Address Unreachable
+    /// report for each waiting packet when resolution or probing fails, or
+    /// one solicitation.
+    pub(crate) fn neighbor_need(&self, id: Id) -> Need {
+        let Some(n) = self.neighbor(id) else {
+            return Need::NOTHING;
+        };
+        match n.state {
+            Nud::Incomplete | Nud::Probe => {
+                if n.probes >= SOLICITATIONS_MAX {
+                    Need {
+                        down: 0,
+                        up: usize::from(n.queue.len),
+                    }
+                } else {
+                    Need::FRAME
+                }
+            }
+            Nud::Delay => Need::FRAME,
+            Nud::Reachable | Nud::Stale | Nud::Gone => Need::NOTHING,
         }
     }
 

@@ -4,7 +4,8 @@ public import Aeneas
 public import FictionetCore.Groups.Time
 public import FictionetCore.Groups.Time_earliest
 public import FictionetEngineLink.Groups.table_Timer
-public import FictionetEngineLink.Groups.machine_Ipv6
+public import FictionetEngineLink.Groups.wire_Message
+public import FictionetEngineLink.Groups.machine_Link_down_size
 public import FictionetEngineLink.Groups.table_Table_next
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -36,21 +37,29 @@ def machine.Link.Insts.Fictionet_coreWake.wake
   Clause0_Buckets Clause0_Timers Clause0_Down Clause0_Up) :
   Result (Option fictionet_core.Time)
   := do
-  let o ←
-    table.Table.next memoryMemoryInst.coreconvertAsRefSelf_RowsSliceSlotRowInst
-      memoryMemoryInst.coreconvertAsMutSelf_RowsSliceSlotRowInst
-      memoryMemoryInst.coreconvertAsRefSelf_BucketsSliceOptionIdInst
-      memoryMemoryInst.coreconvertAsMutSelf_BucketsSliceOptionIdInst
-      memoryMemoryInst.coreconvertAsRefSelf_TimersSliceOptionTimerInst
-      memoryMemoryInst.coreconvertAsMutSelf_TimersSliceOptionTimerInst
-      self.table
-  let pending ← match o with
-                  | none => ok none
-                  | some due => ok (some due)
-  let solicit ←
-    match self.solicit_at with
-    | none => ok none
-    | some due => ok (some due)
-  fictionet_core.Time.earliest pending solicit
+  match self.stall with
+  | none =>
+    let o ←
+      table.Table.next
+        memoryMemoryInst.coreconvertAsRefSelf_RowsSliceSlotRowInst
+        memoryMemoryInst.coreconvertAsMutSelf_RowsSliceSlotRowInst
+        memoryMemoryInst.coreconvertAsRefSelf_BucketsSliceOptionIdInst
+        memoryMemoryInst.coreconvertAsMutSelf_BucketsSliceOptionIdInst
+        memoryMemoryInst.coreconvertAsRefSelf_TimersSliceOptionTimerInst
+        memoryMemoryInst.coreconvertAsMutSelf_TimersSliceOptionTimerInst
+        self.table
+    let pending ← match o with
+                    | none => ok none
+                    | some due => ok (some due)
+    let solicit ←
+      match self.solicit_at with
+      | none => ok none
+      | some due => ok (some due)
+    fictionet_core.Time.earliest pending solicit
+  | some need =>
+    let b ← machine.Link.fits memoryMemoryInst self need
+    if b
+    then ok (some self.now)
+    else ok none
 
 end fictionet_engine_link

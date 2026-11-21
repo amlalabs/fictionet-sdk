@@ -7,6 +7,13 @@
 //! datagram IP gave, or a message the link wrote into the slot it took), so
 //! `holds` says exactly what `next` gives. Nothing owed moves through the
 //! rows.
+//!
+//! Nothing owed is ever dropped. A timer runs, and an input is taken, only
+//! when the rings have room for everything it may make ([`Need`]). A timer
+//! whose outputs do not fit stays due, and the link waits, its clock at
+//! that timer's moment, until a neighbor pulls and the room is there; the
+//! options of a Router Advertisement wait the same way, the advertisement's
+//! packet kept until they are done.
 
 use fictionet_core::pool::{Id, Packets};
 use fictionet_core::{Down, Holds, Room, SM, Source, Stream, Time, Up, Wake};
@@ -14,6 +21,7 @@ use fictionet_interface_frames::Payload;
 use fictionet_interface_packets as packets;
 use fictionet_proto_link::ndp;
 
+use crate::discovery::Advert;
 use crate::memory::{Memory, Pools, Ring, pop, push};
 use crate::rows::Body;
 use crate::setup::{Config, Mac};
@@ -33,6 +41,42 @@ const REQUEST_ROWS: usize = 4;
 pub enum Ipv6 {
     Enabled,
     Disabled,
+}
+
+/// The places in each ring that a piece of owed work may fill: what it
+/// needs free before it runs.
+#[derive(Clone, Copy, Debug)]
+pub struct Need {
+    pub(crate) down: usize,
+    pub(crate) up: usize,
+}
+
+impl Need {
+    /// Work that makes nothing.
+    pub(crate) const NOTHING: Self = Self { down: 0, up: 0 };
+    /// One frame for the wire: a solicitation, a request, a poll or a
+    /// delayed answer.
+    pub(crate) const FRAME: Self = Self { down: 1, up: 0 };
+    /// One item for IP: the report of new link parameters.
+    pub(crate) const REPORT: Self = Self { down: 0, up: 1 };
+    /// A Prefix Information option: an address formed and assigned at once
+    /// is reported assigned and maybe deprecated, a refreshed one deprecated
+    /// or preferred again.
+    pub(crate) const PREFIX: Self = Self { down: 0, up: 2 };
+    /// An address assigned: reported assigned, and deprecated when its
+    /// preferred lifetime is over.
+    pub(crate) const ASSIGNED: Self = Self { down: 0, up: 2 };
+}
+
+/// The next timer due by a moment.
+#[derive(Clone, Copy)]
+enum Work {
+    /// The next Router Solicitation, due then.
+    Solicit(u64),
+    /// The timer of a row, due then.
+    Timer(u64, Id),
+    /// None is due.
+    Done,
 }
 
 /// Whether a Router Advertisement has been heard (RFC 4861 6.3.7).
@@ -87,6 +131,11 @@ pub struct Link<M: Memory> {
     /// The M and O flags of the last Router Advertisement (RFC 4861 4.2).
     pub(crate) managed: bool,
     pub(crate) other: bool,
+    /// Work that is owed but waits for room in the rings: a timer due at
+    /// `now`, or the rest of `advert`. `None` when nothing waits.
+    pub(crate) stall: Option<Need>,
+    /// A Router Advertisement whose options wait for room.
+    pub(crate) advert: Option<Advert<M::Packet>>,
 }
 
 /// The rows the link answers a timer of, and what it holds.
@@ -109,7 +158,9 @@ impl<M: Memory> Link<M> {
             return None;
         }
         let down_size = pools.down.as_ref().len();
-        if down_size <= usize::from(config.queue_packets_max) || pools.up.as_ref().len() < 4 {
+        let up_size = pools.up.as_ref().len();
+        let queue = usize::from(config.queue_packets_max);
+        if down_size <= queue || up_size < 4 || up_size < queue {
             return None;
         }
         let mut random = Stream::new(config.seed);
@@ -152,6 +203,8 @@ impl<M: Memory> Link<M> {
             heard: Heard::Nothing,
             managed: false,
             other: false,
+            stall: None,
+            advert: None,
         };
         link.reachable_ms = link.draw_reachable(30_000);
         link.solicit_at = Some(link.random.random_below(1001));
@@ -226,12 +279,6 @@ impl<M: Memory> Link<M> {
         low + self.draw(high - low)
     }
 
-    /// Places of the up ring kept for address reports and link
-    /// parameters: two for each address, and two more.
-    pub(crate) const fn reserve(&self) -> usize {
-        2 * self.address_count as usize + 2
-    }
-
     fn down_free(&self) -> usize {
         self.down_size() - self.down.len
     }
@@ -244,36 +291,57 @@ impl<M: Memory> Link<M> {
         self.up_places.as_ref().len() - self.up.len
     }
 
-    /// Whether the link has room for a received frame: rows for a table
-    /// entry, places for its answer and the packets it may release, and a
-    /// place for IP beyond the reports' reserve.
+    /// Whether the rings have the places `need` names free.
+    pub(crate) fn fits(&self, need: Need) -> bool {
+        self.down_free() >= need.down && self.up_free() >= need.up
+    }
+
+    /// Whether no owed work waits for room it does not have.
+    fn unstalled(&self) -> bool {
+        let stall = self.stall;
+        match stall {
+            Some(need) => self.fits(need),
+            None => true,
+        }
+    }
+
+    /// The places a request from IP may fill above: its address reports
+    /// (two for an address installed at once), or an Address Unreachable
+    /// report for each packet waiting for a neighbor it says is failing.
+    fn request_up(&self) -> usize {
+        let queue = usize::from(self.config.queue_packets_max);
+        if queue > 2 { queue } else { 2 }
+    }
+
+    /// Whether the link has room for a received frame: nothing owed waits,
+    /// there are rows for a table entry, places for its answer and the
+    /// packets it may release, and a place for IP. A Router
+    /// Advertisement's options ask for their own room as they are read.
     #[must_use]
     pub fn frame_room(&self) -> bool {
-        self.table.free() > FRAME_ROWS
+        self.unstalled()
+            && self.table.free() > FRAME_ROWS
             && self.down_free() > usize::from(self.config.queue_packets_max)
-            && self.up_free() > self.reserve()
+            && self.up_free() > 0
     }
 
     /// Whether the link has room for a request from IP.
     #[must_use]
     pub fn request_room(&self) -> bool {
-        self.table.free() > REQUEST_ROWS
+        self.unstalled()
+            && self.table.free() > REQUEST_ROWS
             && self.down_free() > usize::from(self.config.queue_packets_max)
-            && self.up_free() > self.reserve() + 2
+            && self.up_free() >= self.request_up()
     }
 
-    /// A packet of `len` octets from the pool for a frame the link makes,
-    /// when there is a place to owe the frame in.
+    /// A packet of `len` octets from the pool for a frame the link makes.
     pub(crate) fn packet(&mut self, len: usize) -> Option<M::Packet> {
-        if self.down_free() == 0 {
-            return None;
-        }
         self.packets.take(len)
     }
 
     /// Owes the wire a frame from the station to `dst` carrying `data` of
-    /// `ether_type`. With no place for it, the frame is dropped, as a full
-    /// interface queue drops it.
+    /// `ether_type`. The work that sends it was run only with a place for
+    /// it ([`Need`]).
     pub(crate) fn send(&mut self, dst: Mac, ether_type: u16, data: M::Packet) {
         let frame = fictionet_interface_frames::Frame {
             dst,
@@ -284,16 +352,10 @@ impl<M: Memory> Link<M> {
         let _ = push(self.down_places.as_mut(), &mut self.down, frame);
     }
 
-    /// Owes IP an item. An address report or new link parameters may use
-    /// the reserve; a packet may not.
+    /// Owes IP an item. The work that gives it was run only with a place
+    /// for it ([`Need`]).
     pub(crate) fn give_up(&mut self, item: ToIp<M>) {
-        let reserved = match &item {
-            packets::ToIp::Address(_) | packets::ToIp::Parameters(_) => 0,
-            packets::ToIp::Packet(_) | packets::ToIp::Unreachable(_) => self.reserve(),
-        };
-        if self.up_free() > reserved {
-            let _ = push(self.up_places.as_mut(), &mut self.up, item);
-        }
+        let _ = push(self.up_places.as_mut(), &mut self.up, item);
     }
 
     /// Takes the body out of the row `id`, leaving a placeholder.
@@ -318,6 +380,16 @@ impl<M: Memory> Link<M> {
         }
     }
 
+    /// The places the timer of row `id` may fill.
+    fn timer_need(&self, id: Id) -> Need {
+        match self.kind(id) {
+            Kind::Neighbor => self.neighbor_need(id),
+            Kind::Arp | Kind::Delayed => Need::FRAME,
+            Kind::Address => self.address_need(id),
+            Kind::Destination | Kind::Other => Need::NOTHING,
+        }
+    }
+
     /// Runs the timer of row `id`.
     fn fire(&mut self, id: Id) {
         match self.kind(id) {
@@ -337,6 +409,96 @@ impl<M: Memory> Link<M> {
         }
     }
 
+    /// The next timer due by `now`: a Router Solicitation, or the first
+    /// row's, whichever is earlier (the solicitation first at one moment).
+    fn next_work(&self, now: u64) -> Work {
+        let pending = self.table.first();
+        let solicit = self.solicit_at;
+        if let Some(at) = solicit
+            && at <= now
+        {
+            let first = match pending {
+                Some((due, _)) => at <= due,
+                None => true,
+            };
+            if first {
+                return Work::Solicit(at);
+            }
+        }
+        match pending {
+            Some((due, id)) => {
+                if due <= now {
+                    Work::Timer(due, id)
+                } else {
+                    Work::Done
+                }
+            }
+            None => Work::Done,
+        }
+    }
+
+    /// The places `work` may fill.
+    fn work_need(&self, work: Work) -> Need {
+        match work {
+            Work::Solicit(_) => Need::FRAME,
+            Work::Timer(_, id) => self.timer_need(id),
+            Work::Done => Need::NOTHING,
+        }
+    }
+
+    /// Runs `work`, due now.
+    fn run(&mut self, work: Work, now: u64) {
+        match work {
+            Work::Solicit(_) => self.solicit_router(),
+            Work::Timer(_, id) => {
+                let _ = self.table.due(now);
+                self.fire(id);
+            }
+            Work::Done => {}
+        }
+    }
+
+    /// Runs every timer due by `now` at its own moment, in order, while
+    /// the rings have room for what it may make. A timer without room
+    /// stays due, the clock at its moment, and the link stalls until a
+    /// neighbor pulls. Whether one ran.
+    fn run_due(&mut self, now: u64) -> bool {
+        let mut ran = false;
+        loop {
+            self.table.settle();
+            let work = self.next_work(now);
+            let at = match work {
+                Work::Solicit(at) => at,
+                Work::Timer(due, _) => due,
+                Work::Done => return ran,
+            };
+            self.reach(at);
+            let need = self.work_need(work);
+            if !self.fits(need) {
+                self.stall = Some(need);
+                return ran;
+            }
+            self.run(work, now);
+            ran = true;
+        }
+    }
+
+    /// Resumes the owed work that stalled, once the rings have room for
+    /// it: the rest of a Router Advertisement now, a timer when the timers
+    /// run. `None` while it still has no room; else whether work ran, and
+    /// the stall is then cleared unless that work stalled again.
+    fn resume(&mut self) -> Option<bool> {
+        let stall = self.stall;
+        let Some(need) = stall else {
+            return Some(false);
+        };
+        if !self.fits(need) {
+            return None;
+        }
+        self.stall = None;
+        Some(self.resume_advert())
+    }
+
     /// Whether no timer is due by `now` and `ReachableTime` need not be
     /// drawn again: the clock alone moves.
     fn idle_until(&self, now: u64) -> bool {
@@ -351,48 +513,35 @@ impl<M: Memory> Link<M> {
         timer && solicit && now < self.redraw_at
     }
 
-    /// Brings the link to `now`: every timer due by then runs at its own
-    /// moment, in order. Whether one ran.
+    /// Brings the link to `now`: the owed work that stalled first, then
+    /// every timer due by then at its own moment, in order. The link
+    /// stops at work it has no room for. Whether work ran.
     fn advance(&mut self, now: u64) -> bool {
+        let Some(resumed) = self.resume() else {
+            return false;
+        };
+        if self.stalled() {
+            return resumed;
+        }
         if self.idle_until(now) {
             self.reach(now);
-            return false;
+            return resumed;
         }
-        let mut ran = false;
-        loop {
-            let pending = self.table.next();
-            let solicit = match self.solicit_at {
-                Some(at) => {
-                    at <= now
-                        && match pending {
-                            Some(due) => at <= due,
-                            None => true,
-                        }
-                }
-                None => false,
-            };
-            if solicit {
-                if let Some(at) = self.solicit_at {
-                    self.reach(at);
-                }
-                self.solicit_router();
-                ran = true;
-                continue;
-            }
-            let Some((due, id)) = self.table.due(now) else {
-                break;
-            };
-            self.reach(due);
-            self.fire(id);
-            self.table.settle();
-            ran = true;
+        let ran = self.run_due(now);
+        if self.stalled() {
+            return resumed | ran;
         }
         self.reach(now);
         if self.now >= self.redraw_at {
             self.reachable_ms = self.draw_reachable(self.base_reachable_ms);
             self.redraw_at = self.now.saturating_add(7_200_000);
         }
-        ran
+        resumed | ran
+    }
+
+    /// Whether owed work waits for room.
+    const fn stalled(&self) -> bool {
+        self.stall.is_some()
     }
 
     /// The interface's view of an address, for checking received Neighbor
@@ -516,8 +665,17 @@ impl<M: Memory> Room<Down<FromIp<M>>> for Link<M> {
     }
 }
 
+/// While owed work waits for room, the link wakes only once a neighbor has
+/// pulled enough: at the moment it stalled, which has passed.
 impl<M: Memory> Wake for Link<M> {
     fn wake(&self) -> Option<Time> {
+        let stall = self.stall;
+        if let Some(need) = stall {
+            if self.fits(need) {
+                return Some(Time(self.now));
+            }
+            return None;
+        }
         let pending = match self.table.next() {
             Some(due) => Some(Time(due)),
             None => None,
