@@ -38,6 +38,26 @@ structure rtt.Tcp where
   backoffs : Std.U8
   short_syn_timeout : Bool
 
+/-- [fictionet_core::rtt::{impl core::clone::Clone for fictionet_core::rtt::Tcp}::clone]:
+    Source: 'core/src/rtt.rs'
+    Visibility: public -/
+def rtt.Tcp.Insts.CoreCloneClone.clone (self : rtt.Tcp) : Result rtt.Tcp := do
+  ok self
+
+/-- Trait implementation: [fictionet_core::rtt::{impl core::clone::Clone for fictionet_core::rtt::Tcp}]
+    Source: 'core/src/rtt.rs' -/
+@[reducible]
+def rtt.Tcp.Insts.CoreCloneClone : core.clone.Clone rtt.Tcp := {
+  clone := rtt.Tcp.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_core::rtt::{impl core::marker::Copy for fictionet_core::rtt::Tcp}]
+    Source: 'core/src/rtt.rs' -/
+@[reducible]
+def rtt.Tcp.Insts.CoreMarkerCopy : core.marker.Copy rtt.Tcp := {
+  cloneInst := rtt.Tcp.Insts.CoreCloneClone
+}
+
 /-- [fictionet_core::rtt::{fictionet_core::rtt::Tcp}::new]:
     Source: 'core/src/rtt.rs'
     Visibility: public -/

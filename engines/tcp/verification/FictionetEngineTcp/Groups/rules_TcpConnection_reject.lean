@@ -8,7 +8,7 @@ public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.rules_FX
 public import FictionetEngineTcp.Groups.rules_TcpConnection_emit
 public import FictionetEngineTcp.Groups.send_copy_out
-public import FictionetEngineTcp.Groups.rules_TcpConnection_clear_deferred_loop
+public import FictionetEngineTcp.Groups.rules_TcpConnection_flush
 public import FictionetEngineTcp.Groups.rules_TcpConnection_fail
 public import FictionetEngineTcp.Groups.rules_reset_reply
 @[expose] public section

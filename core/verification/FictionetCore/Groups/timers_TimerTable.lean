@@ -32,6 +32,32 @@ structure timers.TimerTable (N : Std.Usize) (CAPACITY : Std.Usize) where
   deadlines : Array Time N
   len : Std.Usize
 
+/-- [fictionet_core::timers::{impl core::clone::Clone for fictionet_core::timers::TimerTable<N, CAPACITY>}::clone]:
+    Source: 'core/src/timers.rs'
+    Visibility: public -/
+def timers.TimerTable.Insts.CoreCloneClone.clone
+  {N : Std.Usize} {CAPACITY : Std.Usize} (self : timers.TimerTable N CAPACITY)
+  :
+  Result (timers.TimerTable N CAPACITY)
+  := do
+  ok self
+
+/-- Trait implementation: [fictionet_core::timers::{impl core::clone::Clone for fictionet_core::timers::TimerTable<N, CAPACITY>}]
+    Source: 'core/src/timers.rs' -/
+@[reducible]
+def timers.TimerTable.Insts.CoreCloneClone (N : Std.Usize) (CAPACITY :
+  Std.Usize) : core.clone.Clone (timers.TimerTable N CAPACITY) := {
+  clone := timers.TimerTable.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_core::timers::{impl core::marker::Copy for fictionet_core::timers::TimerTable<N, CAPACITY>}]
+    Source: 'core/src/timers.rs' -/
+@[reducible]
+def timers.TimerTable.Insts.CoreMarkerCopy (N : Std.Usize) (CAPACITY :
+  Std.Usize) : core.marker.Copy (timers.TimerTable N CAPACITY) := {
+  cloneInst := timers.TimerTable.Insts.CoreCloneClone N CAPACITY
+}
+
 /-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N, CAPACITY>}::new]:
     Source: 'core/src/timers.rs'
     Visibility: public -/
