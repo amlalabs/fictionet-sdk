@@ -8,6 +8,8 @@ require serialArithmeticSpec from "serial-spec"
 require sharedRttSpec from "rtt-spec"
 require byteStreamSpec from "byte-stream-spec"
 require cryptoSpec from "crypto-spec"
+-- The RFC acceptance test, which `Acceptance.lean` uses (README.md).
+require rfcAcceptance from "rfc-acceptance"
 
 package coreProofs where
   packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
