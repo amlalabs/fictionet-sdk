@@ -6,15 +6,18 @@ public import FictionetCore.Groups.pool_Pool
 public import FictionetInterfaceSockets.Groups.Event
 public import FictionetInterfaceStreams.Groups.Event
 public import FictionetEngineSockets.Groups.Sockets
+public import FictionetEngineSockets.Groups.Hold
+public import FictionetEngineSockets.Groups.Held
 public import FictionetEngineSockets.Groups.Record
 public import FictionetEngineSockets.Groups.Endpoint
 public import FictionetEngineSockets.Groups.Sockets_say
-public import FictionetEngineSockets.Groups.UdpGives
 public import FictionetEngineSockets.Groups.FromTransport
+public import FictionetEngineSockets.Groups.udp_ports_Sockets_udp_result
 public import FictionetEngineSockets.Groups.transport_Kind
 public import FictionetEngineSockets.Groups.transport_Sockets_kind
 public import FictionetEngineSockets.Groups.transport_Sockets_closed
 public import FictionetEngineSockets.Groups.transport_Sockets_opened
+public import FictionetEngineSockets.Groups.transport_Sockets_tcp_report
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -32,83 +35,59 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_sockets
-/-- [fictionet_engine_sockets::transport::{fictionet_engine_sockets::Sockets<R, E, P, F, B, Q, U, X>}::below]:
+/-- [fictionet_engine_sockets::transport::{fictionet_engine_sockets::Sockets<R, H, E, P, F, B, D, M, I>}::below]:
     Source: 'engines/sockets/src/transport.rs' -/
 def transport.Sockets.below
-  {R : Type _} {E : Type _} {P : Type _} {F : Type _} {B : Type _} {Q : Type _}
-  {U : Type _} {X : Type _} (fictionet_corepoolPoolRRecordIdInst :
-  fictionet_core.pool.Pool R (Record E P) fictionet_core.pool.Id) (EndpointInst
-  : Endpoint E) (coremarkerCopyInst : core.marker.Copy E) (coremarkerCopyInst1
-  : core.marker.Copy P) (self : Sockets R E P F B Q U X)
-  (item : FromTransport P F B X) :
-  Result (Sockets R E P F B Q U X)
+  {R : Type _} {H : Type _} {E : Type _} {P : Type _} {F : Type _} {B : Type _}
+  {D : Type _} {M : Type _} {I : Type _} (fictionet_corepoolPoolRRecordIdInst :
+  fictionet_core.pool.Pool R (Record E P) fictionet_core.pool.Id)
+  (fictionet_corepoolPoolHHeldIdInst : fictionet_core.pool.Pool H (Held B)
+  fictionet_core.pool.Id) (EndpointInst : Endpoint E) (coremarkerCopyInst :
+  core.marker.Copy E) (coremarkerCopyInst1 : core.marker.Copy P)
+  (self : Sockets R H E P F B D M I) (item : FromTransport P F B D M I) :
+  Result (Sockets R H E P F B D M I)
   := do
   match item with
   | FromTransport.Tcp e =>
     match e with
     | fictionet_interface_streams.Event.Opened slot peer =>
-      transport.Sockets.opened fictionet_corepoolPoolRRecordIdInst EndpointInst
-        coremarkerCopyInst coremarkerCopyInst1 self slot peer
+      transport.Sockets.opened fictionet_corepoolPoolRRecordIdInst
+        fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+        coremarkerCopyInst1 self slot peer
     | fictionet_interface_streams.Event.Stream slot event =>
-      let k ←
-        transport.Sockets.kind fictionet_corepoolPoolRRecordIdInst EndpointInst
-          coremarkerCopyInst coremarkerCopyInst1 self slot
-      let b ←
-        match k with
-        | transport.Kind.Listening _ => ok false
-        | transport.Kind.Waiting _ => ok false
-        | transport.Kind.Connection => ok true
-        | transport.Kind.Releasing _ => ok false
-        | transport.Kind.Port => ok false
-        | transport.Kind.Other => ok false
-      if b
-      then
-        Sockets.say fictionet_corepoolPoolRRecordIdInst EndpointInst
-          coremarkerCopyInst coremarkerCopyInst1 self
-          (fictionet_interface_sockets.Event.Stream slot event)
-      else ok self
+      transport.Sockets.tcp_report fictionet_corepoolPoolRRecordIdInst
+        fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+        coremarkerCopyInst1 self slot (Hold.Event event)
     | fictionet_interface_streams.Event.Closed slot receive send =>
-      transport.Sockets.closed fictionet_corepoolPoolRRecordIdInst EndpointInst
-        coremarkerCopyInst coremarkerCopyInst1 self slot receive send
-  | FromTransport.Udp ug =>
-    match ug with
-    | UdpGives.Event slot event =>
-      let k ←
-        transport.Sockets.kind fictionet_corepoolPoolRRecordIdInst EndpointInst
-          coremarkerCopyInst coremarkerCopyInst1 self slot
-      let b ←
-        match k with
-        | transport.Kind.Listening _ => ok false
-        | transport.Kind.Waiting _ => ok false
-        | transport.Kind.Connection => ok false
-        | transport.Kind.Releasing _ => ok false
-        | transport.Kind.Port => ok true
-        | transport.Kind.Other => ok false
-      if b
-      then
-        Sockets.say fictionet_corepoolPoolRRecordIdInst EndpointInst
-          coremarkerCopyInst coremarkerCopyInst1 self
-          (fictionet_interface_sockets.Event.Udp slot event)
-      else ok self
-    | UdpGives.Closed slot =>
-      let k ←
-        transport.Sockets.kind fictionet_corepoolPoolRRecordIdInst EndpointInst
-          coremarkerCopyInst coremarkerCopyInst1 self slot
-      let b ←
-        match k with
-        | transport.Kind.Listening _ => ok false
-        | transport.Kind.Waiting _ => ok false
-        | transport.Kind.Connection => ok false
-        | transport.Kind.Releasing _ => ok false
-        | transport.Kind.Port => ok true
-        | transport.Kind.Other => ok false
-      if b
-      then
-        let (_, t) ←
-          fictionet_corepoolPoolRRecordIdInst.give self.records slot
-        Sockets.say fictionet_corepoolPoolRRecordIdInst EndpointInst
-          coremarkerCopyInst coremarkerCopyInst1 { self with records := t }
-          (fictionet_interface_sockets.Event.UdpClosed slot)
-      else ok self
+      transport.Sockets.closed fictionet_corepoolPoolRRecordIdInst
+        fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+        coremarkerCopyInst1 self slot receive send
+  | FromTransport.TcpStatus slot info =>
+    let k ←
+      transport.Sockets.kind fictionet_corepoolPoolRRecordIdInst
+        fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+        coremarkerCopyInst1 self slot
+    let b ←
+      match k with
+      | transport.Kind.Listening _ => ok false
+      | transport.Kind.Waiting _ => ok false
+      | transport.Kind.Connection => ok true
+      | transport.Kind.Releasing _ => ok false
+      | transport.Kind.Other => ok false
+    if b
+    then
+      Sockets.say fictionet_corepoolPoolRRecordIdInst
+        fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+        coremarkerCopyInst1 self (fictionet_interface_sockets.Event.Status slot
+        info)
+    else ok self
+  | FromTransport.TcpWritable slot room =>
+    transport.Sockets.tcp_report fictionet_corepoolPoolRRecordIdInst
+      fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+      coremarkerCopyInst1 self slot (Hold.Writable room)
+  | FromTransport.Udp result =>
+    udp_ports.Sockets.udp_result fictionet_corepoolPoolRRecordIdInst
+      fictionet_corepoolPoolHHeldIdInst EndpointInst coremarkerCopyInst
+      coremarkerCopyInst1 self result
 
 end fictionet_engine_sockets

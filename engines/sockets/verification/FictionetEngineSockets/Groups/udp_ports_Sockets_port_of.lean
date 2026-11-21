@@ -4,6 +4,8 @@ public import Aeneas
 public import FictionetCore.Groups.pool_Id
 public import FictionetCore.Groups.pool_Pool
 public import FictionetEngineSockets.Groups.Sockets
+public import FictionetEngineSockets.Groups.Held
+public import FictionetEngineSockets.Groups.Port
 public import FictionetEngineSockets.Groups.Record
 public import FictionetEngineSockets.Groups.Endpoint
 @[expose] public section
@@ -23,29 +25,28 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_sockets
-/-- [fictionet_engine_sockets::calls::{fictionet_engine_sockets::Sockets<R, E, P, F, B, Q, U, X>}::port_open]:
-    Source: 'engines/sockets/src/calls.rs' -/
-def calls.Sockets.port_open
-  {R : Type _} {E : Type _} {P : Type _} {F : Type _} {B : Type _} {Q : Type _}
-  {U : Type _} {X : Type _} (fictionet_corepoolPoolRRecordIdInst :
-  fictionet_core.pool.Pool R (Record E P) fictionet_core.pool.Id) (EndpointInst
-  : Endpoint E) (coremarkerCopyInst : core.marker.Copy E) (coremarkerCopyInst1
-  : core.marker.Copy P) (self : Sockets R E P F B Q U X)
-  (port : fictionet_core.pool.Id) :
-  Result Bool
+/-- [fictionet_engine_sockets::udp_ports::{fictionet_engine_sockets::Sockets<R, H, E, P, F, B, D, M, I>}::port_of]:
+    Source: 'engines/sockets/src/udp_ports.rs' -/
+def udp_ports.Sockets.port_of
+  {R : Type _} {H : Type _} {E : Type _} {P : Type _} {F : Type _} {B : Type _}
+  {D : Type _} {M : Type _} {I : Type _} (fictionet_corepoolPoolRRecordIdInst :
+  fictionet_core.pool.Pool R (Record E P) fictionet_core.pool.Id)
+  (fictionet_corepoolPoolHHeldIdInst : fictionet_core.pool.Pool H (Held B)
+  fictionet_core.pool.Id) (EndpointInst : Endpoint E) (coremarkerCopyInst :
+  core.marker.Copy E) (coremarkerCopyInst1 : core.marker.Copy P)
+  (self : Sockets R H E P F B D M I) (port : fictionet_core.pool.Id) :
+  Result (Option Port)
   := do
   let o ← fictionet_corepoolPoolRRecordIdInst.get self.records port
   match o with
-  | none => ok false
+  | none => ok none
   | some r =>
     match r with
-    | Record.Binding _ => ok false
-    | Record.Listening _ _ => ok false
-    | Record.Waiting _ _ _ => ok false
-    | Record.Connection _ => ok false
-    | Record.Releasing _ => ok false
-    | Record.Port b => if b
-                       then ok false
-                       else ok true
+    | Record.Binding _ => ok none
+    | Record.Listening _ _ => ok none
+    | Record.Waiting _ _ _ _ _ => ok none
+    | Record.Connection _ _ => ok none
+    | Record.Releasing _ => ok none
+    | Record.Port found => ok (some found)
 
 end fictionet_engine_sockets

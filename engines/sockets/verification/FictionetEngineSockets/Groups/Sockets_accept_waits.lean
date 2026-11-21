@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.pool_Id
 public import FictionetCore.Groups.pool_Pool
 public import FictionetEngineSockets.Groups.Sockets
+public import FictionetEngineSockets.Groups.Held
 public import FictionetEngineSockets.Groups.Record
 public import FictionetEngineSockets.Groups.Endpoint
 @[expose] public section
@@ -23,15 +24,16 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_sockets
-/-- [fictionet_engine_sockets::{fictionet_engine_sockets::Sockets<R, E, P, F, B, Q, U, X>}::accept_waits]:
+/-- [fictionet_engine_sockets::{fictionet_engine_sockets::Sockets<R, H, E, P, F, B, D, M, I>}::accept_waits]:
     Source: 'engines/sockets/src/lib.rs' -/
 def Sockets.accept_waits
-  {R : Type _} {E : Type _} {P : Type _} {F : Type _} {B : Type _} {Q : Type _}
-  {U : Type _} {X : Type _} (fictionet_corepoolPoolRRecordIdInst :
-  fictionet_core.pool.Pool R (Record E P) fictionet_core.pool.Id) (EndpointInst
-  : Endpoint E) (coremarkerCopyInst : core.marker.Copy E) (coremarkerCopyInst1
-  : core.marker.Copy P) (self : Sockets R E P F B Q U X)
-  (binding : fictionet_core.pool.Id) :
+  {R : Type _} {H : Type _} {E : Type _} {P : Type _} {F : Type _} {B : Type _}
+  {D : Type _} {M : Type _} {I : Type _} (fictionet_corepoolPoolRRecordIdInst :
+  fictionet_core.pool.Pool R (Record E P) fictionet_core.pool.Id)
+  (fictionet_corepoolPoolHHeldIdInst : fictionet_core.pool.Pool H (Held B)
+  fictionet_core.pool.Id) (EndpointInst : Endpoint E) (coremarkerCopyInst :
+  core.marker.Copy E) (coremarkerCopyInst1 : core.marker.Copy P)
+  (self : Sockets R H E P F B D M I) (binding : fictionet_core.pool.Id) :
   Result Bool
   := do
   let o ← fictionet_corepoolPoolRRecordIdInst.get self.records binding
@@ -41,8 +43,8 @@ def Sockets.accept_waits
     match r with
     | Record.Binding found => ok (found.accepts > 0#u32)
     | Record.Listening _ _ => ok false
-    | Record.Waiting _ _ _ => ok false
-    | Record.Connection _ => ok false
+    | Record.Waiting _ _ _ _ _ => ok false
+    | Record.Connection _ _ => ok false
     | Record.Releasing _ => ok false
     | Record.Port _ => ok false
 

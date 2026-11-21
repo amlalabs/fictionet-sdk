@@ -23,13 +23,14 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_sockets
-/-- Trait implementation: [fictionet_engine_sockets::{impl fictionet_core::Holds<fictionet_core::stack::Up<fictionet_interface_sockets::Event<E, P, F, B, Q, U, X>>> for fictionet_engine_sockets::Sockets<R, E, P, F, B, Q, U, X>}]
+/-- Trait implementation: [fictionet_engine_sockets::{impl fictionet_core::Holds<fictionet_core::stack::Up<fictionet_interface_sockets::Event<E, P, F, B, D, M, I>>> for fictionet_engine_sockets::Sockets<R, H, E, P, F, B, D, M, I>}]
     Source: 'engines/sockets/src/lib.rs' -/
 @[reducible]
-def Sockets.Insts.Fictionet_coreHoldsUpEvent (R : Type _) (E : Type _) (P :
-  Type _) (F : Type _) (B : Type _) (Q : Type _) (U : Type _) (X : Type _) :
-  fictionet_core.Holds (Sockets R E P F B Q U X) (fictionet_core.stack.Up
-  (fictionet_interface_sockets.Event E P F B Q U X)) := {
+def Sockets.Insts.Fictionet_coreHoldsUpEvent (R : Type _) (H : Type _) (E :
+  Type _) (P : Type _) (F : Type _) (B : Type _) (D : Type _) (M : Type _) (I :
+  Type _) : fictionet_core.Holds (Sockets R H E P F B D M I)
+  (fictionet_core.stack.Up (fictionet_interface_sockets.Event E P F B D M I))
+  := {
   holds := Sockets.Insts.Fictionet_coreHoldsUpEvent.holds
 }
 

@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.pool_Id
 public import FictionetCore.Groups.pool_Pool
 public import FictionetEngineSockets.Groups.Sockets
+public import FictionetEngineSockets.Groups.Held
 public import FictionetEngineSockets.Groups.Record
 public import FictionetEngineSockets.Groups.Endpoint
 public import FictionetEngineSockets.Groups.transport_Kind
@@ -24,15 +25,16 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_sockets
-/-- [fictionet_engine_sockets::transport::{fictionet_engine_sockets::Sockets<R, E, P, F, B, Q, U, X>}::kind]:
+/-- [fictionet_engine_sockets::transport::{fictionet_engine_sockets::Sockets<R, H, E, P, F, B, D, M, I>}::kind]:
     Source: 'engines/sockets/src/transport.rs' -/
 def transport.Sockets.kind
-  {R : Type _} {E : Type _} {P : Type _} {F : Type _} {B : Type _} {Q : Type _}
-  {U : Type _} {X : Type _} (fictionet_corepoolPoolRRecordIdInst :
-  fictionet_core.pool.Pool R (Record E P) fictionet_core.pool.Id) (EndpointInst
-  : Endpoint E) (coremarkerCopyInst : core.marker.Copy E) (coremarkerCopyInst1
-  : core.marker.Copy P) (self : Sockets R E P F B Q U X)
-  (slot : fictionet_core.pool.Id) :
+  {R : Type _} {H : Type _} {E : Type _} {P : Type _} {F : Type _} {B : Type _}
+  {D : Type _} {M : Type _} {I : Type _} (fictionet_corepoolPoolRRecordIdInst :
+  fictionet_core.pool.Pool R (Record E P) fictionet_core.pool.Id)
+  (fictionet_corepoolPoolHHeldIdInst : fictionet_core.pool.Pool H (Held B)
+  fictionet_core.pool.Id) (EndpointInst : Endpoint E) (coremarkerCopyInst :
+  core.marker.Copy E) (coremarkerCopyInst1 : core.marker.Copy P)
+  (self : Sockets R H E P F B D M I) (slot : fictionet_core.pool.Id) :
   Result transport.Kind
   := do
   let o ← fictionet_corepoolPoolRRecordIdInst.get self.records slot
@@ -42,9 +44,9 @@ def transport.Sockets.kind
     match r with
     | Record.Binding _ => ok transport.Kind.Other
     | Record.Listening binding _ => ok (transport.Kind.Listening binding)
-    | Record.Waiting binding _ _ => ok (transport.Kind.Waiting binding)
-    | Record.Connection _ => ok transport.Kind.Connection
+    | Record.Waiting binding _ _ _ _ => ok (transport.Kind.Waiting binding)
+    | Record.Connection _ _ => ok transport.Kind.Connection
     | Record.Releasing binding => ok (transport.Kind.Releasing binding)
-    | Record.Port _ => ok transport.Kind.Port
+    | Record.Port _ => ok transport.Kind.Other
 
 end fictionet_engine_sockets

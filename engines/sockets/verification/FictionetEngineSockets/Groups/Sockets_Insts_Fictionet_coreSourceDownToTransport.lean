@@ -28,24 +28,24 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_sockets
-/-- Trait implementation: [fictionet_engine_sockets::{impl fictionet_core::Source<fictionet_core::stack::Down<fictionet_engine_sockets::ToTransport<E, F, B, Q, U>>> for fictionet_engine_sockets::Sockets<R, E, P, F, B, Q, U, X>}]
+/-- Trait implementation: [fictionet_engine_sockets::{impl fictionet_core::Source<fictionet_core::stack::Down<fictionet_engine_sockets::ToTransport<E, F, B, D>>> for fictionet_engine_sockets::Sockets<R, H, E, P, F, B, D, M, I>}]
     Source: 'engines/sockets/src/lib.rs' -/
 @[reducible]
-def Sockets.Insts.Fictionet_coreSourceDownToTransport (R : Type _) (E : Type _)
-  (P : Type _) (F : Type _) (B : Type _) (Q : Type _) (U : Type _) (X : Type _)
-  : fictionet_core.Source (Sockets R E P F B Q U X) (fictionet_core.stack.Down
-  (ToTransport E F B Q U)) := {
+def Sockets.Insts.Fictionet_coreSourceDownToTransport (R : Type _) (H : Type _)
+  (E : Type _) (P : Type _) (F : Type _) (B : Type _) (D : Type _) (M : Type _)
+  (I : Type _) : fictionet_core.Source (Sockets R H E P F B D M I)
+  (fictionet_core.stack.Down (ToTransport E F B D)) := {
   next := Sockets.Insts.Fictionet_coreSourceDownToTransport.next
   ready := fictionet_core.Source.ready.default (fictionet_core.stack.Down
-    (ToTransport E F B Q U))
+    (ToTransport E F B D))
   skip := fictionet_core.Source.skip.default (fictionet_core.stack.Down
-    (ToTransport E F B Q U))
+    (ToTransport E F B D))
   front := fictionet_core.Source.front.default (fictionet_core.stack.Down
-    (ToTransport E F B Q U))
+    (ToTransport E F B D))
   discard := fictionet_core.Source.discard.default (fictionet_core.stack.Down
-    (ToTransport E F B Q U))
+    (ToTransport E F B D))
   octets := fictionet_core.Source.octets.default (fictionet_core.stack.Down
-    (ToTransport E F B Q U))
+    (ToTransport E F B D))
 }
 
 end fictionet_engine_sockets

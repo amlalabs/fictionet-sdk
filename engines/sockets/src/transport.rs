@@ -1,9 +1,9 @@
-//! What TCP and UDP give (`rfc/sockets`, the `Step` rules on `below`).
+//! What TCP gives (`rfc/sockets`, the `Step` rules on `below`).
 
 use fictionet_core::pool::{Id, Pool};
 
 use crate::{
-    Endpoint, Event, FromTransport, Record, Sockets, ToTransport, UdpGives, Writing, byte_stream,
+    Endpoint, Event, FromTransport, Held, Hold, Record, Sockets, ToTransport, Writing, byte_stream,
     streams,
 };
 
@@ -14,13 +14,13 @@ enum Kind {
     Waiting(Id),
     Connection,
     Releasing(Id),
-    Port,
     Other,
 }
 
-impl<R, E, P, F, B, Q, U, X> Sockets<R, E, P, F, B, Q, U, X>
+impl<R, H, E, P, F, B, D, M, I> Sockets<R, H, E, P, F, B, D, M, I>
 where
     R: Pool<Record<E, P>, Handle = Id>,
+    H: Pool<Held<B>, Handle = Id>,
     E: Endpoint + Copy,
     P: Copy,
 {
@@ -31,50 +31,66 @@ where
             Some(Record::Waiting { binding, .. }) => Kind::Waiting(*binding),
             Some(Record::Connection { .. }) => Kind::Connection,
             Some(Record::Releasing { binding }) => Kind::Releasing(*binding),
-            Some(Record::Port { .. }) => Kind::Port,
-            Some(Record::Binding(_)) | None => Kind::Other,
+            Some(Record::Binding(_) | Record::Port(_)) | None => Kind::Other,
         }
     }
 
     /// Whether the layer takes `item` now: what TCP tells of a connection
-    /// the user has not accepted stays with TCP until the accept.
-    pub(crate) fn takes(&self, item: &FromTransport<P, F, B, X>) -> bool {
-        match item {
-            FromTransport::Tcp(streams::Event::Stream { slot, .. }) => {
-                !matches!(self.kind(*slot), Kind::Waiting(_))
-            }
-            _ => true,
-        }
+    /// the user has not accepted needs room in the pool of held things.
+    pub(crate) fn takes(&self, item: &FromTransport<P, F, B, D, M, I>) -> bool {
+        let slot = match item {
+            FromTransport::Tcp(streams::Event::Stream { slot, .. })
+            | FromTransport::TcpWritable { slot, .. } => *slot,
+            _ => return true,
+        };
+        !matches!(self.kind(slot), Kind::Waiting(_)) || self.hold_room()
     }
 
     /// Takes one item from below.
-    pub(crate) fn below(&mut self, item: FromTransport<P, F, B, X>) {
+    pub(crate) fn below(&mut self, item: FromTransport<P, F, B, D, M, I>) {
         match item {
             FromTransport::Tcp(streams::Event::Opened { slot, peer }) => self.opened(slot, peer),
             FromTransport::Tcp(streams::Event::Stream { slot, event }) => {
-                if matches!(self.kind(slot), Kind::Connection) {
-                    self.say(Event::Stream {
-                        connection: slot,
-                        event,
-                    });
-                }
+                self.tcp_report(slot, Hold::Event(event));
             }
             FromTransport::Tcp(streams::Event::Closed {
                 slot,
                 receive,
                 send,
             }) => self.closed(slot, receive, send),
-            FromTransport::Udp(UdpGives::Event { slot, event }) => {
-                if matches!(self.kind(slot), Kind::Port) {
-                    self.say(Event::Udp { port: slot, event });
+            FromTransport::TcpStatus { slot, info } => {
+                if matches!(self.kind(slot), Kind::Connection) {
+                    self.say(Event::Status {
+                        connection: slot,
+                        info,
+                    });
                 }
             }
-            FromTransport::Udp(UdpGives::Closed { slot }) => {
-                if matches!(self.kind(slot), Kind::Port) {
-                    let _ = self.records.give(slot);
-                    self.say(Event::UdpClosed { port: slot });
-                }
+            FromTransport::TcpWritable { slot, room } => {
+                self.tcp_report(slot, Hold::Writable(room));
             }
+            FromTransport::Udp(result) => self.udp_result(result),
+        }
+    }
+
+    /// What TCP tells of `slot`: up at once for a connection the user holds,
+    /// held for one it has not accepted, dropped for a released record
+    /// (`Step.tcpEvent`, `Step.tcpEventWaiting`, `Step.tcpEventReleasing`,
+    /// and the same for room to write).
+    fn tcp_report(&mut self, slot: Id, item: Hold<B>) {
+        match self.kind(slot) {
+            Kind::Connection => match item {
+                Hold::Event(event) => self.say(Event::Stream {
+                    connection: slot,
+                    event,
+                }),
+                Hold::Writable(room) => self.say(Event::Writable {
+                    connection: slot,
+                    room,
+                }),
+            },
+            Kind::Waiting(_) => self.hold(slot, item),
+            Kind::Listening(_) | Kind::Releasing(_) | Kind::Other => {}
         }
     }
 
@@ -91,7 +107,7 @@ where
                 slot,
                 command: byte_stream::Command::Abort,
             })),
-            Kind::Waiting(_) | Kind::Port | Kind::Other => {}
+            Kind::Waiting(_) | Kind::Other => {}
         }
     }
 
@@ -116,6 +132,7 @@ where
                 slot,
                 Record::Connection {
                     writing: Writing::Open,
+                    held: None,
                 },
             );
             self.say(Event::Accepted {
@@ -130,24 +147,12 @@ where
                     binding,
                     peer,
                     next: None,
+                    held: None,
+                    last: None,
                 },
             );
             self.push_waiting(binding, slot);
         }
-    }
-
-    /// Replaces what the record `slot` holds.
-    pub(crate) fn set_record(&mut self, slot: Id, record: Record<E, P>) {
-        if let Some(held) = self.records.get_mut(&slot) {
-            *held = record;
-        }
-    }
-
-    /// The record `slot` of `binding` is released: TCP is told to end it
-    /// with `command`, and its buffers come back when TCP closes it.
-    pub(crate) fn release(&mut self, slot: Id, binding: Id, command: byte_stream::Command<B>) {
-        self.set_record(slot, Record::Releasing { binding });
-        self.tell(ToTransport::Tcp(streams::Command::Stream { slot, command }));
     }
 
     /// TCP closed `slot` and handed its buffers back (`Step.deliverClosed`,
@@ -182,7 +187,7 @@ where
                     send,
                 });
             }
-            Kind::Port | Kind::Other => {}
+            Kind::Other => {}
         }
     }
 }
