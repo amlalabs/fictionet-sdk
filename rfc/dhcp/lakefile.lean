@@ -33,8 +33,6 @@ fails. -/
 contract, a conforming encoding read back, one meaning. -/
 @[default_target] lean_lib DhcpWireProofs
 
-/-- DHCP on UDP: the datagrams DHCP hands UDP and needs back, against the
-rules of `rfc/udp`. -/
 
 /-- A concrete client run of the full configuration procedure that meets every
 client rule. -/

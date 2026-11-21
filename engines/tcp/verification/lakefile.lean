@@ -5,7 +5,7 @@ require aeneas from (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS
 require coreProofs from "../../../core/verification"
 require codecProofs from "../../../codec/verification"
 require protoTcp from "../../../protocols/tcp/verification"
-require protoTcpSpec from "../../../protocols/tcp/verification/spec"
+require protoTcpSpec from "../../../rfc/tcp"
 require entropySpec from "../../../core/verification/entropy-spec"
 require addressesRoutesSpec from "../../../core/verification/address-spec"
 require sharedRttSpec from "../../../core/verification/rtt-spec"
