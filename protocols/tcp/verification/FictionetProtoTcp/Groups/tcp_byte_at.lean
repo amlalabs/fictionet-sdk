@@ -17,17 +17,16 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_proto_tcp
-/-- [core::option::{core::option::Option<&'_0 T>}::copied]:
-    Source: '/rustc/library/core/src/option.rs'
-    Name pattern: [core::option::{core::option::Option<&'0 @T>}::copied]
-    Visibility: public -/
-@[rust_fun "core::option::{core::option::Option<&'0 @T>}::copied"]
-axiom core.option.OptionShared0T.copied
-  {T : Type _} (markerCopyInst : core.marker.Copy T) :
-  Option T → Result (Option T)
+/-- [fictionet_proto_tcp::tcp::byte_at]:
+    Source: 'protocols/tcp/src/tcp.rs' -/
+def tcp.byte_at
+  (input : Slice Std.U8) («at» : Std.Usize) : Result (Option Std.U8) := do
+  let o ←
+    core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) input
+      «at»
+  match o with
+  | none => ok none
+  | some _ => ok o
 
 end fictionet_proto_tcp

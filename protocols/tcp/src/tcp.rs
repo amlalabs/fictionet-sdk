@@ -22,7 +22,7 @@ use fictionet_codec::parse::Bytewise;
 use fictionet_codec::parse::{Seq, Span};
 use fictionet_codec::view::{Name, Place, Value, View};
 use fictionet_codec::{Emit, Fed, Parse};
-use fictionet_core::{Piece, SM, Source, Time};
+use fictionet_core::{SM, Source, Time};
 
 /// The fixed header length.
 pub const HEADER_LEN: usize = 20;
@@ -35,6 +35,19 @@ const fn span_at(at: usize, size: usize) -> Span {
         start: at,
         end: at.saturating_add(size),
     }
+}
+
+/// The byte at `at`, if there is one, owned.
+fn byte_at(input: &[u8], at: usize) -> Option<u8> {
+    match input.get(at) {
+        Some(byte) => Some(*byte),
+        None => None,
+    }
+}
+
+/// A numeric field of the header view.
+fn number<V: View>(view: &mut V, name: &'static str, at: Span, value: u128) {
+    view.field(Name::Is(name), at, Value::Number(value));
 }
 
 /// TCP control bits in the order specified by the header.
@@ -135,36 +148,13 @@ impl Header {
         if options.len() > MAX_OPTIONS || !options.len().is_multiple_of(4) {
             return Err(Error::Length);
         }
-        let mut parser = Options::new();
-        let mut piece = Piece::new(options);
-        let mut result = Ok(());
-        while !piece.is_empty() && result.is_ok() {
-            parser.step(Time(0), &mut piece);
-            if let Some(fed) = parser.next() {
-                result = match fed {
-                    Err(error) => Err(error),
-                    Ok(Fed::More(OptionEvent::Option(option))) => match option {
-                        TcpOption::MaximumSegmentSize(_) | TcpOption::WindowScale(_)
-                            if self.flags & flags::SYN == 0 =>
-                        {
-                            Err(Error::Value)
-                        }
-                        TcpOption::WindowScale(shift) if shift > 14 => Err(Error::Value),
-                        TcpOption::Timestamp { echo, .. }
-                            if self.flags & flags::ACK == 0 && echo != 0 =>
-                        {
-                            Err(Error::Value)
-                        }
-                        _ => Ok(()),
-                    },
-                    Ok(_) => Ok(()),
-                };
-            }
-        }
-        result?;
-        parser.end()?;
+        self.check_options(options)?;
         let length = HEADER_LEN.checked_add(options.len()).ok_or(Error::Length)?;
-        let offset = u8::try_from(length / 4).map_err(|_| Error::Length)?;
+        // Not `TryFrom`, which translates to an axiom.
+        if length / 4 > 15 {
+            return Err(Error::Length);
+        }
+        let offset = (length / 4) as u8;
         let [s0, s1] = self.source.to_be_bytes();
         let [d0, d1] = self.destination.to_be_bytes();
         let [q0, q1, q2, q3] = self.sequence.to_be_bytes();
@@ -197,6 +187,71 @@ impl Header {
             ]),
             PutBytes::new(options),
         ))
+    }
+}
+
+impl Header {
+    /// The option list as `emitter` sends it: well formed, and with no
+    /// option the flags rule out. An empty list has nothing to check.
+    fn check_options(&self, options: &[u8]) -> Result<(), Error> {
+        if options.is_empty() {
+            return Ok(());
+        }
+        let mut parser = Options::new();
+        let mut at = 0;
+        while at < options.len() {
+            let Some(rest) = options.get(at..) else {
+                return Err(Error::Length);
+            };
+            let taken = parser.run(rest);
+            if taken == 0 {
+                parser.byte(rest[0]);
+                at += 1;
+            } else {
+                at += taken;
+            }
+            if let Some(fed) = parser.next() {
+                self.check_event(fed)?;
+            }
+        }
+        parser.end()
+    }
+
+    /// An event of the option list as `emitter` sends it: no error, and no
+    /// option the flags rule out.
+    fn check_event(&self, fed: Result<Fed<OptionEvent>, Error>) -> Result<(), Error> {
+        let event = fed?;
+        let Fed::More(OptionEvent::Option(option)) = event else {
+            return Ok(());
+        };
+        match option {
+            TcpOption::MaximumSegmentSize(_) => self.needs_syn(),
+            TcpOption::WindowScale(shift) => {
+                self.needs_syn()?;
+                if shift > 14 {
+                    return Err(Error::Value);
+                }
+                Ok(())
+            }
+            TcpOption::Timestamp { echo, .. } => {
+                if self.flags & flags::ACK != 0 {
+                    return Ok(());
+                }
+                if echo != 0 {
+                    return Err(Error::Value);
+                }
+                Ok(())
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// MSS and Window Scale are sent only on a SYN.
+    const fn needs_syn(&self) -> Result<(), Error> {
+        if self.flags & flags::SYN == 0 {
+            return Err(Error::Value);
+        }
+        Ok(())
     }
 }
 
@@ -375,21 +430,25 @@ impl Parse for HeaderParser {
     fn show<V: View>(&self, found: &Header, place: Place<'_>, view: &mut V) {
         let start = place.at.start;
         view.open(Name::Is("header"), place.at);
-        for (name, from, to, value) in [
-            ("source", 0, 2, u128::from(found.source)),
-            ("destination", 2, 4, u128::from(found.destination)),
-            ("sequence", 4, 8, u128::from(found.sequence)),
-            ("acknowledgment", 8, 12, u128::from(found.acknowledgment)),
-        ] {
-            view.field(
-                Name::Is(name),
-                Span {
-                    start: start.saturating_add(from),
-                    end: start.saturating_add(to),
-                },
-                Value::Number(value),
-            );
-        }
+        number(view, "source", span_at(start, 2), u128::from(found.source));
+        number(
+            view,
+            "destination",
+            span_at(start.saturating_add(2), 2),
+            u128::from(found.destination),
+        );
+        number(
+            view,
+            "sequence",
+            span_at(start.saturating_add(4), 4),
+            u128::from(found.sequence),
+        );
+        number(
+            view,
+            "acknowledgment",
+            span_at(start.saturating_add(8), 4),
+            u128::from(found.acknowledgment),
+        );
         let offset = Span {
             start: start.saturating_add(12),
             end: start.saturating_add(13),
@@ -403,8 +462,7 @@ impl Parse for HeaderParser {
                 width: 4,
             },
         );
-        let reserved = place.input.get(offset.start).copied();
-        let reserved = match reserved {
+        let reserved = match byte_at(place.input, offset.start) {
             Some(byte) => Value::Bits {
                 value: u64::from(byte & 15),
                 below: 0,
@@ -511,7 +569,10 @@ impl TcpOption {
                 ]))
             }
             Self::Other { kind, data } => {
-                if matches!(kind, 0..=3 | 8) {
+                if kind <= 3 {
+                    return Err(Error::Value);
+                }
+                if kind == 8 {
                     return Err(Error::Value);
                 }
                 let data = data.of(bytes).ok_or(Error::Span)?;
@@ -519,7 +580,8 @@ impl TcpOption {
                 if length > MAX_OPTIONS {
                     return Err(Error::Length);
                 }
-                let length = u8::try_from(length).map_err(|_| Error::Length)?;
+                // At most forty, so it fits a byte.
+                let length = length as u8;
                 OptionEncoder::Other(Seq::new(PutArray::new([kind, length]), PutBytes::new(data)))
             }
         })
@@ -583,7 +645,8 @@ impl OptionParser {
                 }
             }
             1 => {
-                if !(2..=40).contains(&byte) {
+                // Not `RangeInclusive::contains`, which translates to an axiom.
+                if (byte < 2) | (byte > 40) {
                     return Err(Error::Length);
                 }
                 let valid = match &mut self.value {
@@ -714,11 +777,14 @@ impl Default for Options {
 impl Options {
     #[inline]
     fn advance_byte(&mut self, byte: u8) -> Result<(), Error> {
-        self.at = self
-            .at
-            .checked_add(1)
-            .filter(|at| *at <= MAX_OPTIONS)
-            .ok_or(Error::Length)?;
+        // Not `Option::filter`, which translates to an axiom.
+        let Some(at) = self.at.checked_add(1) else {
+            return Err(Error::Length);
+        };
+        if at > MAX_OPTIONS {
+            return Err(Error::Length);
+        }
+        self.at = at;
         if self.padding {
             return if byte == 0 {
                 Ok(())
@@ -743,6 +809,157 @@ impl Options {
         self.option.reset();
         self.out = Some(Ok(Fed::More(OptionEvent::Option(option))));
     }
+
+    /// One whole option at the start of `bytes`, of at most `room` bytes,
+    /// taken at once, or in the padding after End of Option List one zero
+    /// byte, leaving the state that taking its bytes one at a time leaves.
+    /// Gives its size, or 0 to leave the bytes to `byte`: when the option
+    /// parser is not at an option's start or holds an output, when `bytes`
+    /// cut the option, when it is longer than `room` or would pass the
+    /// forty option bytes, or when `byte` would refuse it.
+    #[inline(never)]
+    fn whole_option(&mut self, bytes: &[u8], room: usize) -> usize {
+        if self.padding {
+            return self.padding_run(bytes, room);
+        }
+        if self.option.at != 0 {
+            return 0;
+        }
+        if self.option.length != 0 {
+            return 0;
+        }
+        if self.option.out.is_some() {
+            return 0;
+        }
+        let (size, option) = whole(bytes);
+        if size == 0 {
+            return 0;
+        }
+        if room < size {
+            return 0;
+        }
+        let Some(at) = self.at.checked_add(size) else {
+            return 0;
+        };
+        if at > MAX_OPTIONS {
+            return 0;
+        }
+        match option {
+            TcpOption::Other { kind, data } => match data.shifted(self.start) {
+                Some(data) => self.took(at, TcpOption::Other { kind, data }, size),
+                None => 0,
+            },
+            found => self.took(at, found, size),
+        }
+    }
+
+    /// A whole option taken: the list ends at `at`, holding the option.
+    fn took(&mut self, at: usize, option: TcpOption, size: usize) -> usize {
+        self.at = at;
+        self.finish_option(option);
+        size
+    }
+
+    /// One zero byte of padding, when there is room for it.
+    #[allow(clippy::get_first, reason = "`first` translates to an axiom")]
+    fn padding_run(&mut self, bytes: &[u8], room: usize) -> usize {
+        let Some(&byte) = bytes.get(0) else {
+            return 0;
+        };
+        if byte != 0 {
+            return 0;
+        }
+        if room == 0 {
+            return 0;
+        }
+        if self.at >= MAX_OPTIONS {
+            return 0;
+        }
+        self.at += 1;
+        1
+    }
+}
+
+/// The whole option at the start of `bytes` as `OptionParser` reads it byte
+/// by byte, each value built by the same expressions, and its size; a size
+/// of 0 when `bytes` cut it or its length is refused. An unknown option's
+/// data counts from its kind byte.
+#[allow(clippy::get_first, reason = "`first` translates to an axiom")]
+fn whole(bytes: &[u8]) -> (usize, TcpOption) {
+    let Some(&kind) = bytes.get(0) else {
+        return (0, TcpOption::End);
+    };
+    if kind == 0 {
+        return (1, TcpOption::End);
+    }
+    if kind == 1 {
+        return (1, TcpOption::Nop);
+    }
+    let Some(&length) = bytes.get(1) else {
+        return (0, TcpOption::End);
+    };
+    let size = usize::from(length);
+    if size < 2 {
+        return (0, TcpOption::End);
+    }
+    if size > MAX_OPTIONS {
+        return (0, TcpOption::End);
+    }
+    if bytes.len() < size {
+        return (0, TcpOption::End);
+    }
+    match kind {
+        2 => whole_mss(bytes, size),
+        3 => whole_window_scale(bytes, size),
+        8 => whole_timestamps(bytes, size),
+        _ => (
+            size,
+            TcpOption::Other {
+                kind,
+                data: Span {
+                    start: 2,
+                    end: size,
+                },
+            },
+        ),
+    }
+}
+
+/// A whole Maximum Segment Size option, as `whole` reads it.
+fn whole_mss(bytes: &[u8], size: usize) -> (usize, TcpOption) {
+    if size != 4 {
+        return (0, TcpOption::End);
+    }
+    let mut value: u16 = 0;
+    value = (value << 8) | u16::from(bytes[2]);
+    value = (value << 8) | u16::from(bytes[3]);
+    (4, TcpOption::MaximumSegmentSize(value))
+}
+
+/// A whole Window Scale option, as `whole` reads it.
+const fn whole_window_scale(bytes: &[u8], size: usize) -> (usize, TcpOption) {
+    if size != 3 {
+        return (0, TcpOption::End);
+    }
+    (3, TcpOption::WindowScale(bytes[2]))
+}
+
+/// A whole Timestamps option, as `whole` reads it.
+fn whole_timestamps(bytes: &[u8], size: usize) -> (usize, TcpOption) {
+    if size != 10 {
+        return (0, TcpOption::End);
+    }
+    let mut value: u32 = 0;
+    value = (value << 8) | u32::from(bytes[2]);
+    value = (value << 8) | u32::from(bytes[3]);
+    value = (value << 8) | u32::from(bytes[4]);
+    value = (value << 8) | u32::from(bytes[5]);
+    let mut echo: u32 = 0;
+    echo = (echo << 8) | u32::from(bytes[6]);
+    echo = (echo << 8) | u32::from(bytes[7]);
+    echo = (echo << 8) | u32::from(bytes[8]);
+    echo = (echo << 8) | u32::from(bytes[9]);
+    (10, TcpOption::Timestamp { value, echo })
 }
 impl Bytewise for Options {
     fn full(&self) -> bool {
@@ -757,6 +974,15 @@ impl Bytewise for Options {
             self.done = true;
             self.out = Some(Err(error));
         }
+    }
+
+    /// One whole option, or one byte of padding, at once
+    /// (`whole_option`); after an option the list holds its event.
+    fn run(&mut self, bytes: &[u8]) -> usize {
+        if self.full() {
+            return 0;
+        }
+        self.whole_option(bytes, MAX_OPTIONS)
     }
 }
 impl SM<u8> for Options {
@@ -866,6 +1092,7 @@ impl TcpOption {
 mod tests {
     use super::*;
     use crate::drive::{emit_in, same_however_cut};
+    use fictionet_core::Piece;
     #[test]
     fn option_values_and_unknown_spans_are_independent_of_cuts() -> Result<(), Error> {
         for option in [
