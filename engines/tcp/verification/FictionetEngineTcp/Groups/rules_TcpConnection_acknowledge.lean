@@ -17,6 +17,7 @@ public import FictionetEngineTcp.Groups.rules_FX
 public import FictionetEngineTcp.Groups.rules_has
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
 public import FictionetEngineTcp.Groups.rules_TcpConnection_emit
+public import FictionetEngineTcp.Groups.rules_TcpConnection_acknowledgment
 public import FictionetEngineTcp.Groups.rules_TcpConnection_finish_handshake
 public import FictionetEngineTcp.Groups.rules_TcpConnection_rcv_lift
 public import FictionetEngineTcp.Groups.rules_AckNeed

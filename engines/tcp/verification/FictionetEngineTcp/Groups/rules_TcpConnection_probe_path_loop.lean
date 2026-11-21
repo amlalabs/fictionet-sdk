@@ -17,7 +17,7 @@ public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.send_SentRing_impl_len
 public import FictionetEngineTcp.Groups.receive_Window_impl_runs
 public import FictionetEngineTcp.Groups.send_SentRing_slot
-public import FictionetEngineTcp.Groups.send_copy_out
+public import FictionetEngineTcp.Groups.rules_TcpConnection_emit
 public import FictionetEngineTcp.Groups.send_SentRing_set
 public import FictionetEngineTcp.Groups.rules_TcpConnection_fail
 public import FictionetEngineTcp.Groups.rules_TcpConnection_update_path
@@ -50,7 +50,7 @@ def rules.TcpConnection.probe_path_loop
   Result (control.Tcb × Std.U64 × (send.SentRing SENT) × (send.SendBuffer R)
     × (receive.Window R V) × (send.Scoreboard V) ×
     (fictionet_core.queue.Queue (types.IpOutput B) IPQ) ×
-    (fictionet_core.queue.Queue (types.Notice B R) USERQ) × (Array (Option
+    (fictionet_core.queue.Queue (types.Notice R) USERQ) × (Array (Option
     (rules.Fx B R)) 25#usize) × Std.Usize × (Array (Option (types.Segment B))
     DEFER) × Std.Usize × Std.Usize × (Option (types.Segment B)) × (Option
     control.Saved) × S × control.Choice × Std.Usize × Bool × Bool)

@@ -543,23 +543,30 @@ impl OurEnd {
         panic!("the engine kept asking for a step now");
     }
 
-    /// Everything the engine has: packets onto `wire`, each written from
-    /// the request where it lies (`ip_front`, then `ip_discard`), and text
-    /// into the application's buffer.
+    /// Everything the engine has: the ready text, read where it lies into
+    /// the application's buffer and consumed (`readable`, then
+    /// `Command::Consumed`), then packets onto `wire`, each written from
+    /// the request where it lies (`ip_front`, then `ip_discard`).
     fn outputs(&mut self, wire: &mut VecDeque<Packet>) {
+        let ready = self.engine.ready();
+        if ready > 0 {
+            let (first, second) = self.engine.readable();
+            copy_in(&mut self.app, &mut self.delivered, first);
+            copy_in(&mut self.app, &mut self.delivered, second);
+            let now = self.engine.now();
+            let mut feed = Feed(Some(Down(Command::Consumed(ready))));
+            SM::<Down<Command<Buf, Bytes>>>::step(&mut *self.engine, Time(now), &mut feed);
+            assert!(feed.0.is_none(), "the engine took the command");
+        }
         while let Some(output) = self.engine.ip_front() {
             if let IpOutput::Send(p) = output {
                 wire.push_back(encode(&p.segment, self.me, self.peer));
             }
             self.engine.ip_discard();
         }
-        while let Some(Up(notice)) = Source::<Up<Notice<Buf, Bytes>>>::next(&mut *self.engine) {
-            match notice {
-                Notice::Data(bytes) => {
-                    copy_in(&mut self.app, &mut self.delivered, bytes.bytes());
-                }
-                Notice::Error(error) => panic!("TCP error: {error:?}"),
-                _ => {}
+        while let Some(Up(notice)) = Source::<Up<Notice<Bytes>>>::next(&mut *self.engine) {
+            if let Notice::Error(error) = notice {
+                panic!("TCP error: {error:?}");
             }
         }
     }
@@ -1352,13 +1359,26 @@ impl<const M: usize, const H: usize> OurMany<M, H> {
         self.inbox.push_back(packet);
         let _ =
             SM::<IpInput<Buf>>::step(&mut *self.server, Time(now), &mut Decoding(&mut self.inbox));
-        host_drain(&mut self.server, &mut self.sent);
         let before = self.delivered;
-        while let Some(notice) = self.server.read(&self.pairs[at]) {
-            if let Notice::Data(d) = notice {
-                copy_in(&mut self.app, &mut self.delivered, d.bytes());
-            }
+        let pair = self.pairs[at];
+        let (first, second) = self.server.readable(&pair);
+        let ready = first.len() + second.len();
+        if ready > 0 {
+            copy_in(&mut self.app, &mut self.delivered, first);
+            copy_in(&mut self.app, &mut self.delivered, second);
+            let consumed = HostCommand::Call {
+                pair,
+                call: Command::Consumed(ready as u64),
+            };
+            let mut one = One(Some(consumed));
+            let _ = SM::<HostCommand<Buf, Bytes>>::step(&mut *self.server, Time(now), &mut one);
+            assert!(matches!(
+                Source::<Answer>::next(&mut *self.server),
+                Some(Answer::Called { result: Ok(()), .. })
+            ));
         }
+        host_drain(&mut self.server, &mut self.sent);
+        while self.server.read(&pair).is_some() {}
         self.delivered - before
     }
 }

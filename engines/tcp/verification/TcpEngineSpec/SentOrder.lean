@@ -277,7 +277,6 @@ theorem receiveSegment_sentOrder (t : Tcb) (c : Choice) (p : Segment) (iss : Int
 
 theorem deliver_sentOrder (t : Tcb) (h : t.SentOrder) : (deliver t).1.SentOrder := by
   unfold deliver
-  dsimp only
   repeat' (first | exact h | split)
 
 theorem zeroWindowProbe_sentOrder (t : Tcb) (h : t.SentOrder) :

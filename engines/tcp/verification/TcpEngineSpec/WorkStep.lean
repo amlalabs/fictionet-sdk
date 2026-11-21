@@ -50,7 +50,8 @@ def stepCoreWork (t : Tcb) (c : Choice) : Event → Nat
       | none => 0 else 0)
   | .reject => 2 * (retainedCells t.retainedSyn + 1) + 10
   | .write span _ => 3 * (t.unsent.length + 1) + 3 * (span.bytes.length + 1) + 10
-  | .deliver => 6 * (t.ready.length + 1) + 2 * (t.held.length + 1) + payloadLimitWork t + 10
+  | .consumed _ => 6 * (t.ready.length + 1) + 2 * (t.held.length + 1) + payloadLimitWork t + 10
+  | .deliver => 10
   | .close => sendFinWork t + 2 * (retainedCells t.retainedSyn + 1) + 10
   | .reset => 2 * (retainedCells t.retainedSyn + 1) + 10
   | .segment a iss =>
@@ -108,9 +109,10 @@ theorem stepCoreWork_le {C S Y D : Nat} (t : Tcb) (c : Choice) (e : Event)
     · omega
   | reject => simp only [stepCoreWork]; omega
   | write span urgent => simp only [stepCoreWork, eventCells]; omega
-  | deliver =>
+  | consumed count =>
     have := payload_sq t sz
     simp only [stepCoreWork]; omega
+  | deliver => simp only [stepCoreWork]; omega
   | close =>
     have := sendFinWork_le t sz
     simp only [stepCoreWork]; omega

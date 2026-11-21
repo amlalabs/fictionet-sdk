@@ -32,7 +32,6 @@ structure Config where
   challenge_limit : Std.U64
   challenge_interval : Std.U64
   offered_scale : Std.U8
-  delivery_limit : Std.U64
   local_mss : Std.U64
   mms_r : Std.U64
   byte_counting : Bool

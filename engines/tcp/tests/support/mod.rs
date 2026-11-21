@@ -64,7 +64,7 @@ pub type Bytes = Vec<u8>;
 pub type Engine = TcpConnection<Buf, World, Bytes, Vec<u64>, 160, 64, 64, 64>;
 
 /// What the application is told.
-pub type Told = Notice<Buf, Bytes>;
+pub type Told = Notice<Bytes>;
 
 /// The held bitmap's words: 64 octets of receive buffer each.
 pub const HELD_WORDS: usize = 1024;
@@ -182,6 +182,12 @@ pub struct Host {
     pub tcp: Box<Engine>,
     pub now: u64,
     pub notices: Vec<Told>,
+    /// The text the application read and consumed since the notices were
+    /// last taken (`told`).
+    pub delivered: Vec<u8>,
+    /// How much of `delivered` was read when the end of the stream was
+    /// told.
+    pub end_after: Option<usize>,
     pub other: Vec<IpOutput<Buf>>,
     /// The buffers' sizes an open hands over.
     pub receive: usize,
@@ -201,6 +207,8 @@ impl Host {
             tcp: Box::new(engine.expect("valid configuration")),
             now: 0,
             notices: Vec::new(),
+            delivered: Vec::new(),
+            end_after: None,
             other: Vec::new(),
             receive: setup.receive,
             send: setup.send,
@@ -255,9 +263,28 @@ impl Host {
         self.drain_notices();
     }
 
+    /// Takes every notice, and reads all the ready text where it lies and
+    /// consumes it while the engine takes commands, as an application that
+    /// reads at once.
     fn drain_notices(&mut self) {
-        while let Some(Up(notice)) = Source::<Up<Told>>::next(&mut *self.tcp) {
-            self.notices.push(notice);
+        loop {
+            while let Some(Up(notice)) = Source::<Up<Told>>::next(&mut *self.tcp) {
+                if let Notice::EndOfStream = &notice {
+                    self.end_after = Some(self.delivered.len());
+                }
+                self.notices.push(notice);
+            }
+            let ready = self.tcp.ready();
+            if (ready == 0) || !fictionet_core::Room::<Down<Command<Buf, Bytes>>>::room(&*self.tcp)
+            {
+                return;
+            }
+            let (first, second) = self.tcp.readable();
+            self.delivered.extend_from_slice(first);
+            self.delivered.extend_from_slice(second);
+            let mut feed = Feed(VecDeque::from([Down(Command::Consumed(ready))]));
+            SM::<Down<Command<Buf, Bytes>>>::step(&mut *self.tcp, Time(self.now), &mut feed);
+            assert!(feed.0.is_empty(), "the engine took the command");
         }
     }
 
@@ -279,21 +306,16 @@ impl Host {
         out
     }
 
-    /// Takes the notices told so far.
+    /// Takes the notices told so far, and forgets the text read with them.
     pub fn told(&mut self) -> Vec<Told> {
+        self.delivered.clear();
+        self.end_after = None;
         core::mem::take(&mut self.notices)
     }
 
-    /// The octets delivered in the notices told so far, in order. Leaves
-    /// the notices in place.
+    /// The octets read since the notices were last taken, in order.
     pub fn read(&self) -> Vec<u8> {
-        let mut out = Vec::new();
-        for n in &self.notices {
-            if let Notice::Data(o) = n {
-                out.extend_from_slice(o.bytes());
-            }
-        }
-        out
+        self.delivered.clone()
     }
 
     /// Whether some notice told so far passes `test`.

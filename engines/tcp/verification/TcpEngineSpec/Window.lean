@@ -576,21 +576,20 @@ theorem reopen_windowWf (t : Tcb) (w : Nat) (wf : t.WindowWf)
   · have := heldWf.2.1 e member
     omega
 
-/-- Delivery keeps the window inside the buffer: the ready text shrinks,
+/-- Consuming keeps the window inside the buffer: the ready text shrinks,
     RCV.NXT and the held text stay, and RCV.WND only grows into the space
     freed. -/
-theorem deliver_windowWf (t : Tcb) (wf : t.WindowWf) :
-    (deliver t).1.WindowWf ∧ edge t ≤ edge (deliver t).1 ∧
-      (deliver t).1.held = t.held ∧ (deliver t).1.rcvNext = t.rcvNext ∧
-      (deliver t).1.state = t.state ∧ (deliver t).1.ready.length ≤ t.ready.length := by
-  unfold deliver
+theorem consume_windowWf (t : Tcb) (count : Nat) (wf : t.WindowWf) :
+    (consume t count).1.WindowWf ∧ edge t ≤ edge (consume t count).1 ∧
+      (consume t count).1.held = t.held ∧ (consume t count).1.rcvNext = t.rcvNext ∧
+      (consume t count).1.state = t.state ∧
+      (consume t count).1.ready.length ≤ t.ready.length := by
+  unfold consume
   dsimp only
   split
-  · split
-    · exact ⟨wf, le_refl _, rfl, rfl, rfl, le_refl _⟩
-    · exact ⟨wf, le_refl _, rfl, rfl, rfl, le_refl _⟩
+  · exact ⟨wf, le_refl _, rfl, rfl, rfl, le_refl _⟩
   · have room0 := ((windowFits_iff t).mp wf.2.2.1).1
-    let u : Tcb := { t with ready := t.ready.drop (min t.deliveryLimit.toNat t.ready.length) }
+    let u : Tcb := { t with ready := t.ready.drop (min count t.ready.length) }
     have uwf : u.WindowWf := by
       obtain ⟨scale, largest, fits, heldWf⟩ := wf
       refine ⟨scale, largest, ?_, heldWf⟩
@@ -602,6 +601,16 @@ theorem deliver_windowWf (t : Tcb) (wf : t.WindowWf) :
     have bounds := receiveWindow_bounds u (by simp only [u, List.length_drop]; omega)
     have reopened := reopen_windowWf u _ uwf bounds
     refine ⟨reopened.1, reopened.2, rfl, rfl, rfl, by simp⟩
+
+/-- Telling the end of the stream keeps the window: only `endSent` moves. -/
+theorem deliver_windowWf (t : Tcb) (wf : t.WindowWf) :
+    (deliver t).1.WindowWf ∧ edge t ≤ edge (deliver t).1 ∧
+      (deliver t).1.held = t.held ∧ (deliver t).1.rcvNext = t.rcvNext ∧
+      (deliver t).1.state = t.state ∧ (deliver t).1.ready.length ≤ t.ready.length := by
+  unfold deliver
+  split
+  · exact ⟨wf, le_refl _, rfl, rfl, rfl, le_refl _⟩
+  · exact ⟨wf, le_refl _, rfl, rfl, rfl, le_refl _⟩
 
 /-- Holding or releasing the window (`holdWindow`) recomputes RCV.WND by the
     same rule, through the actual event, so it keeps the window invariant. -/
@@ -620,6 +629,7 @@ theorem holdWindow_windowWf (t : Tcb) (c : Choice) (on : Bool) (wf : t.WindowWf)
 #print axioms receiveText_window
 #print axioms receiveTextFin_window
 #print axioms receiveData_windowWf
+#print axioms consume_windowWf
 #print axioms deliver_windowWf
 #print axioms holdWindow_windowWf
 

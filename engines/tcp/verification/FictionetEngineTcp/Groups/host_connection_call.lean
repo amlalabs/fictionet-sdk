@@ -45,5 +45,6 @@ def host.connection_call
   | types.Command.Status => ok true
   | types.Command.UrgentStatus => ok true
   | types.Command.Recover => ok false
+  | types.Command.Consumed _ => ok true
 
 end fictionet_engine_tcp

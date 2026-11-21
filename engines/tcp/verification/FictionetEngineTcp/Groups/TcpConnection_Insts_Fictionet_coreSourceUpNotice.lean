@@ -29,7 +29,7 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- Trait implementation: [fictionet_engine_tcp::{impl fictionet_core::Source<fictionet_core::stack::Up<fictionet_engine_tcp::types::Notice<B, R>>> for fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}]
+/-- Trait implementation: [fictionet_engine_tcp::{impl fictionet_core::Source<fictionet_core::stack::Up<fictionet_engine_tcp::types::Notice<R>>> for fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}]
     Source: 'engines/tcp/src/lib.rs' -/
 @[reducible]
 def TcpConnection.Insts.Fictionet_coreSourceUpNotice {B : Type _} {S : Type _}
@@ -42,23 +42,22 @@ def TcpConnection.Insts.Fictionet_coreSourceUpNotice {B : Type _} {S : Type _}
   core.convert.AsMut R (Slice Std.U8)) (coreconvertAsRefVSliceU64Inst :
   core.convert.AsRef V (Slice Std.U64)) (coreconvertAsMutVSliceU64Inst :
   core.convert.AsMut V (Slice Std.U64)) : fictionet_core.Source (TcpConnection
-  B S R V SENT IPQ USERQ DEFER) (fictionet_core.stack.Up (types.Notice B R))
-  := {
+  B S R V SENT IPQ USERQ DEFER) (fictionet_core.stack.Up (types.Notice R)) := {
   next := TcpConnection.Insts.Fictionet_coreSourceUpNotice.next
     coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
     corecloneCloneInst typesServicesInst coreconvertAsRefRSliceU8Inst
     coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
     coreconvertAsMutVSliceU64Inst
   ready := fictionet_core.Source.ready.default (fictionet_core.stack.Up
-    (types.Notice B R))
+    (types.Notice R))
   skip := fictionet_core.Source.skip.default (fictionet_core.stack.Up
-    (types.Notice B R))
+    (types.Notice R))
   front := fictionet_core.Source.front.default (fictionet_core.stack.Up
-    (types.Notice B R))
+    (types.Notice R))
   discard := fictionet_core.Source.discard.default (fictionet_core.stack.Up
-    (types.Notice B R))
+    (types.Notice R))
   octets := fictionet_core.Source.octets.default (fictionet_core.stack.Up
-    (types.Notice B R))
+    (types.Notice R))
 }
 
 end fictionet_engine_tcp
