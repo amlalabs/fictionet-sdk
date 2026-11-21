@@ -36,105 +36,128 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::receive::{fictionet_engine_tcp::receive::Window<N, WORDS>}::take_run]: loop 0:
+/-- [fictionet_engine_tcp::receive::{fictionet_engine_tcp::receive::Window<R, V>}::take_run]: loop 0:
     Source: 'engines/tcp/src/receive.rs' -/
 @[rust_loop]
 def receive.Window.take_run_loop
-  {N : Std.Usize} {WORDS : Std.Usize} (self : receive.Window N WORDS)
-  (fuel : Std.U64) (taken : Std.U64) :
-  Result (Std.U64 × (receive.Window N WORDS))
+  {V : Type _} (as_mut_back : Slice Std.U64 → V) (i : Std.U64) (i1 : Std.U64)
+  (i2 : Std.U64) (i3 : Std.U64) (fuel : Std.U64) (held : Slice Std.U64)
+  (taken : Std.U64) :
+  Result (Std.U64 × V × Std.U64 × Std.U64)
   := do
   if taken < fuel
   then
-    let «at» ← self.start + self.ready
-    let i ← lift (UScalar.cast .U64 N)
+    let «at» ← i2 + i3
     let slot ← «at» % i
-    let i1 ← slot / 64#u64
-    let word ← lift (UScalar.cast .Usize i1)
+    let i4 ← slot / 64#u64
+    let word ← lift (UScalar.cast .Usize i4)
     let offset ← slot % 64#u64
-    let i2 ← 64#u64 - offset
-    let i3 ← fuel - taken
-    let n ← control.min64 i2 i3
-    let i4 ←
-      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Std.U64)
-        self.held word
-    let bits ← i4 >>> offset
-    let i5 ← receive.trailing_ones bits
-    let run ← control.min64 i5 n
+    let i5 ← 64#u64 - offset
+    let i6 ← fuel - taken
+    let i7 ← control.min64 i5 i6
+    let i8 ← i - slot
+    let n ← control.min64 i7 i8
+    let i9 ← Slice.index_usize held word
+    let bits ← i9 >>> offset
+    let i10 ← receive.trailing_ones bits
+    let run ← control.min64 i10 n
     if run = 0#u64
-    then ok (taken, self)
+    then let t := as_mut_back held
+         ok (taken, t, i1, i3)
     else
-      let i6 ← send.mask offset run
-      let i7 ← lift (~~~ i6)
-      let (i8, index_mut_back) ←
-        alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice Std.U64)
-          self.held word
-      let i9 ← lift (i8 &&& i7)
-      let i10 ← self.held_count - run
-      let i11 ← self.ready + run
+      let i11 ← send.mask offset run
+      let i12 ← lift (~~~ i11)
+      let i13 ← lift (i9 &&& i12)
+      let (_, index_mut_back) ← Slice.index_mut_usize held word
+      let i14 ← i1 - run
+      let i15 ← i3 + run
       let taken1 ← taken + run
       if run < n
       then
-        let v := index_mut_back i9
-        ok (taken1, { self with held := v, held_count := i10, ready := i11 })
+        let held1 := index_mut_back i13
+        let t := as_mut_back held1
+        ok (taken1, t, i14, i15)
       else
-        let v := index_mut_back i9
-        receive.Window.take_run_loop
-          { self with held := v, held_count := i10, ready := i11 } fuel taken1
-  else ok (taken, self)
+        let s := index_mut_back i13
+        receive.Window.take_run_loop as_mut_back i i14 i2 i15 fuel s taken1
+  else let t := as_mut_back held
+       ok (taken, t, i1, i3)
 partial_fixpoint
 
-/-- [fictionet_engine_tcp::receive::{fictionet_engine_tcp::receive::Window<N, WORDS>}::take_run]:
+/-- [fictionet_engine_tcp::receive::{fictionet_engine_tcp::receive::Window<R, V>}::take_run]:
     Source: 'engines/tcp/src/receive.rs' -/
-@[reducible]
 def receive.Window.take_run
-  {N : Std.Usize} {WORDS : Std.Usize} (self : receive.Window N WORDS)
-  (fuel : Std.U64) :
-  Result (Std.U64 × (receive.Window N WORDS))
+  {R : Type _} {V : Type _} (coreconvertAsRefRSliceU8Inst : core.convert.AsRef
+  R (Slice Std.U8)) (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice
+  Std.U8)) (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice
+  Std.U64)) (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice
+  Std.U64)) (self : receive.Window R V) (fuel : Std.U64) :
+  Result (Std.U64 × (receive.Window R V))
   := do
-  receive.Window.take_run_loop self fuel 0#u64
+  let (held, as_mut_back) ← coreconvertAsMutVSliceU64Inst.as_mut self.held
+  let (i, t, i1, i2) ←
+    receive.Window.take_run_loop as_mut_back self.size self.held_count
+      self.start self.ready fuel held 0#u64
+  ok (i, { self with held := t, held_count := i1, ready := i2 })
 
-/-- [fictionet_engine_tcp::receive::{fictionet_engine_tcp::receive::Window<N, WORDS>}::drain]:
+/-- [fictionet_engine_tcp::receive::{fictionet_engine_tcp::receive::Window<R, V>}::drain]:
     Source: 'engines/tcp/src/receive.rs'
     Visibility: public -/
 def receive.Window.drain
-  {N : Std.Usize} {WORDS : Std.Usize} (self : receive.Window N WORDS)
-  (fuel : Std.U64) :
-  Result (Std.U64 × (receive.Window N WORDS))
+  {R : Type _} {V : Type _} (coreconvertAsRefRSliceU8Inst : core.convert.AsRef
+  R (Slice Std.U8)) (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice
+  Std.U8)) (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice
+  Std.U64)) (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice
+  Std.U64)) (self : receive.Window R V) (fuel : Std.U64) :
+  Result (Std.U64 × (receive.Window R V))
   := do
-  let «at» ← receive.Window.next self
-  let i ← «at» + 1#u64
-  let before ← receive.Window.starts self «at» i
-  let (taken, self1) ← receive.Window.take_run self fuel
-  if taken > 0#u64
-  then
-    let i1 ← lift (UScalar.cast .U64 N)
-    let after ←
-      if taken < i1
-      then
-        do
-        let i2 ← «at» + taken
-        let i3 ← i2 + 1#u64
-        receive.Window.starts self1 i2 i3
-      else ok 0#u64
-    let i2 ← self1.runs - before
-    let i3 ← i2 + after
-    ok (taken, { self1 with runs := i3 })
-  else ok (taken, self1)
+  if self.size = 0#u64
+  then ok (0#u64, self)
+  else
+    let «at» ←
+      receive.Window.next coreconvertAsRefRSliceU8Inst
+        coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
+        coreconvertAsMutVSliceU64Inst self
+    let i ← «at» + 1#u64
+    let before ←
+      receive.Window.starts coreconvertAsRefRSliceU8Inst
+        coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
+        coreconvertAsMutVSliceU64Inst self «at» i
+    let (taken, self1) ←
+      receive.Window.take_run coreconvertAsRefRSliceU8Inst
+        coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
+        coreconvertAsMutVSliceU64Inst self fuel
+    if taken > 0#u64
+    then
+      let after ←
+        if taken < self1.size
+        then
+          do
+          let i1 ← «at» + taken
+          let i2 ← i1 + 1#u64
+          receive.Window.starts coreconvertAsRefRSliceU8Inst
+            coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
+            coreconvertAsMutVSliceU64Inst self1 i1 i2
+        else ok 0#u64
+      let i1 ← self1.runs - before
+      let i2 ← i1 + after
+      ok (taken, { self1 with runs := i2 })
+    else ok (taken, self1)
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::receive_text]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::receive_text]:
     Source: 'engines/tcp/src/rules.rs' -/
 def rules.TcpConnection.receive_text
-  {B : Type _} {S : Type _} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS
-  : Std.Usize} {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize}
-  {USERQ : Std.Usize} {DEFER : Std.Usize} (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
-  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
-  B) (typesServicesInst : types.Services S B)
-  (self : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
-  DEFER) (p : types.Segment B) :
-  Result (rules.AckNeed × (TcpConnection B S SLOTS SENT SACK_WORDS RECV
-    RECV_WORDS IPQ USERQ DEFER))
+  {B : Type _} {S : Type _} {R : Type _} {V : Type _} {SENT : Std.Usize} {IPQ :
+  Std.Usize} {USERQ : Std.Usize} {DEFER : Std.Usize}
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (corecloneCloneInst : core.clone.Clone B) (typesServicesInst : types.Services
+  S B) (coreconvertAsRefRSliceU8Inst : core.convert.AsRef R (Slice Std.U8))
+  (coreconvertAsMutRSliceU8Inst : core.convert.AsMut R (Slice Std.U8))
+  (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice Std.U64))
+  (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice Std.U64))
+  (self : TcpConnection B S R V SENT IPQ USERQ DEFER) (p : types.Segment B) :
+  Result (rules.AckNeed × (TcpConnection B S R V SENT IPQ USERQ DEFER))
   := do
   let b ← control.readable self.tcb.state
   let b1 ← types.Payload.is_empty coreconvertAsRefBSliceU8Inst p.payload
@@ -145,11 +168,15 @@ def rules.TcpConnection.receive_text
     if i = 0#u64
     then ok (rules.AckNeed.Immediate, self)
     else
-      let i1 ← receive.Window.impl.held self.window
+      let i1 ←
+        receive.Window.impl.held coreconvertAsRefRSliceU8Inst
+          coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
+          coreconvertAsMutVSliceU64Inst self.window
       let (first, low, high, budget) ←
         rules.TcpConnection.text_bounds coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-          self p
+          coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+          coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self p
       let (self1, drained) ←
         if (¬ (i1 > 0#u64)) && (low = self.tcb.rcv_next)
         then
@@ -157,15 +184,22 @@ def rules.TcpConnection.receive_text
           let (drained1, self2) ←
             rules.TcpConnection.append_text coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-              self p first low high budget
+              coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+              coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
+              p first low high budget
           ok (self2, drained1)
         else
           do
           let self2 ←
             rules.TcpConnection.retain_text coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-              self p first low high budget
-          let held ← receive.Window.impl.held self2.window
+              coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+              coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
+              p first low high budget
+          let held ←
+            receive.Window.impl.held coreconvertAsRefRSliceU8Inst
+              coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
+              coreconvertAsMutVSliceU64Inst self2.window
           let (o, fin_at) ←
             match self2.tcb.held_fin with
             | none =>
@@ -175,7 +209,10 @@ def rules.TcpConnection.receive_text
             | some f => ok (self2.tcb.held_fin, f)
           let i2 ← control.sub0 fin_at self.tcb.rcv_next
           let fuel ← control.min64 held i2
-          let (drained1, w) ← receive.Window.drain self2.window fuel
+          let (drained1, w) ←
+            receive.Window.drain coreconvertAsRefRSliceU8Inst
+              coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
+              coreconvertAsMutVSliceU64Inst self2.window fuel
           ok
             ({ self2 with tcb := { self2.tcb with held_fin := o }, window := w
              }, drained1)
@@ -191,7 +228,10 @@ def rules.TcpConnection.receive_text
       let o ← if drained = 0#u64
                 then ok (some first)
                 else ok none
-      let i8 ← receive.Window.impl.held self1.window
+      let i8 ←
+        receive.Window.impl.held coreconvertAsRefRSliceU8Inst
+          coreconvertAsMutRSliceU8Inst coreconvertAsRefVSliceU64Inst
+          coreconvertAsMutVSliceU64Inst self1.window
       if ((first != self.tcb.rcv_next) || (i1 > 0#u64)) || (i8 > 0#u64)
       then
         ok (rules.AckNeed.Immediate,

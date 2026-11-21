@@ -78,9 +78,7 @@ fn karn_keeps_backoff_until_an_unambiguous_sample() {
 #[test]
 fn syn_timeout_reinitializes_data_rto_to_three_seconds() {
     let mut h = Host::new(plain(), 1000);
-    assert!(h.command(Command::ActiveOpen {
-        broadcast_remote: false
-    }));
+    assert!(h.command(h.active_open()));
     h.sent();
     h.advance(h.tcp.rto());
     assert!(h.sent().iter().any(|p| has(p, flags::SYN) && p.seq == 1000));

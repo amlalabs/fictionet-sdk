@@ -19,34 +19,52 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::Scoreboard<W>}::clear]: loop 0:
+/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::Scoreboard<V>}::clear]: loop 0:
     Source: 'engines/tcp/src/send.rs'
     Visibility: public -/
 @[rust_loop]
 def send.Scoreboard.clear_loop
-  (W : Std.Usize) (v : alloc.vec.Vec Std.U64) (i : Std.Usize) :
-  Result (alloc.vec.Vec Std.U64)
+  (i : Std.Usize) (words : Slice Std.U64) (i1 : Std.Usize) :
+  Result (Slice Std.U64)
   := do
-  if i < W
+  if i1 < i
   then
-    let (_, index_mut_back) ←
-      alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice Std.U64) v
-        i
-    let i1 ← i + 1#usize
-    let v1 := index_mut_back 0#u64
-    send.Scoreboard.clear_loop W v1 i1
-  else ok v
+    let s ← Slice.update words i1 0#u64
+    let i2 ← i1 + 1#usize
+    send.Scoreboard.clear_loop i s i2
+  else ok words
 partial_fixpoint
 
-/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::Scoreboard<W>}::clear]:
+/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::Scoreboard<V>}::clear]:
     Source: 'engines/tcp/src/send.rs'
     Visibility: public -/
 def send.Scoreboard.clear
-  {W : Std.Usize} (self : send.Scoreboard W) : Result (send.Scoreboard W) := do
+  {V : Type _} (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice
+  Std.U64)) (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice
+  Std.U64)) (self : send.Scoreboard V) :
+  Result (send.Scoreboard V)
+  := do
   if self.count > 0#u64
   then
-    let v ← send.Scoreboard.clear_loop W self.words 0#usize
-    ok { words := v, count := 0#u64 }
+    let (words, as_mut_back) ←
+      coreconvertAsMutVSliceU64Inst.as_mut self.words
+    let words1 ← send.Scoreboard.clear_loop self.used words 0#usize
+    let t := as_mut_back words1
+    ok { self with words := t, count := 0#u64 }
   else ok self
+
+/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::Scoreboard<V>}::resize]:
+    Source: 'engines/tcp/src/send.rs'
+    Visibility: public -/
+def send.Scoreboard.resize
+  {V : Type _} (coreconvertAsRefVSliceU64Inst : core.convert.AsRef V (Slice
+  Std.U64)) (coreconvertAsMutVSliceU64Inst : core.convert.AsMut V (Slice
+  Std.U64)) (self : send.Scoreboard V) (used : Std.Usize) :
+  Result (send.Scoreboard V)
+  := do
+  let self1 ←
+    send.Scoreboard.clear coreconvertAsRefVSliceU64Inst
+      coreconvertAsMutVSliceU64Inst self
+  ok { self1 with used }
 
 end fictionet_engine_tcp
