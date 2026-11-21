@@ -20,12 +20,13 @@ set_option maxRecDepth 8192
 /- You can remove the following line by using the CLI option `-all-computable`: -/
 noncomputable section
 
-namespace fictionet_proto_x509
-/-- [core::num::{u8}::checked_shl]:
-    Source: '/rustc/library/core/src/num/uint_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/num/mod.rs'
-    Name pattern: [core::num::{u8}::checked_shl]
-    Visibility: public -/
-@[rust_fun "core::num::{u8}::checked_shl"]
-axiom core.num.U8.checked_shl : Std.U8 → Std.U32 → Result (Option Std.U8)
+namespace fictionet_proto_asn1
+/-- [fictionet_proto_asn1::asn1::printable]:
+    Source: 'protocols/asn1/src/asn1.rs' -/
+def asn1.printable (byte : Std.U8) : Result Bool := do
+  ok ((((((byte >= 65#u8) && (byte <= 90#u8)) || ((byte >= 97#u8) && (byte <=
+    122#u8))) || ((byte >= 48#u8) && (byte <= 57#u8))) || (((byte >= 39#u8) &&
+    (byte <= 41#u8)) || ((byte >= 43#u8) && (byte <= 47#u8)))) || ((((byte =
+    32#u8) || (byte = 58#u8)) || (byte = 61#u8)) || (byte = 63#u8)))
 
-end fictionet_proto_x509
+end fictionet_proto_asn1

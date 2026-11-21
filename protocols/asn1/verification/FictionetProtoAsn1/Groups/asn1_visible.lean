@@ -20,12 +20,10 @@ set_option maxRecDepth 8192
 /- You can remove the following line by using the CLI option `-all-computable`: -/
 noncomputable section
 
-namespace fictionet_proto_keys
-/-- [core::num::{u8}::is_ascii]:
-    Source: '/rustc/library/core/src/num/mod.rs'
-    Name pattern: [core::num::{u8}::is_ascii]
-    Visibility: public -/
-@[rust_fun "core::num::{u8}::is_ascii"]
-axiom core.num.U8.is_ascii : Std.U8 → Result Bool
+namespace fictionet_proto_asn1
+/-- [fictionet_proto_asn1::asn1::visible]:
+    Source: 'protocols/asn1/src/asn1.rs' -/
+def asn1.visible (byte : Std.U8) : Result Bool := do
+  ok ((byte >= 32#u8) && (byte <= 126#u8))
 
-end fictionet_proto_keys
+end fictionet_proto_asn1
