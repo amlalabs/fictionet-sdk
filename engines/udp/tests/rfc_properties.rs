@@ -21,7 +21,7 @@ const fn pairs() -> [(Address, Address); 2] {
 
 fn reported(udp: &mut Engine) -> bool {
     match next_out(udp) {
-        Some(IpRequest::PortUnreachable(_)) => true,
+        Some(IpRequest::<Mem>::PortUnreachable(_)) => true,
         None => false,
         Some(_) => panic!("only a report could wait"),
     }
@@ -38,7 +38,7 @@ fn a_datagram_to_no_port_asks_for_port_unreachable_with_the_datagram() {
         let bytes = build(&there, &here, (4000, 4001), b"nobody listens");
         arrive(&mut udp, &datagram(there, here, bytes.clone()));
         match next_out(&mut udp) {
-            Some(IpRequest::PortUnreachable(p)) => {
+            Some(IpRequest::<Mem>::PortUnreachable(p)) => {
                 let d = p.datagram.datagram;
                 assert_eq!(d.bytes.as_ref(), &bytes[..]);
                 assert!(d.source.same(&there) && d.destination.same(&here));
@@ -301,13 +301,13 @@ fn the_source_is_named_or_picked_by_ip() {
     assert_eq!(send(&mut udp, s), Err(SendRefusal::FamilyMismatch));
     assert!(next_out(&mut udp).is_none());
     assert!(matches!(
-        command(&mut udp, Command::Query(Query::SrcAddr { remote: THERE4, tos: 0 })),
+        command(&mut udp, Command::<Mem>::Query(Query::SrcAddr { remote: THERE4, tos: 0 })),
         FromUdp::Reply(Reply::SrcAddr { local_address: Some(a) }) if a.same(&HERE4)
     ));
     assert!(matches!(
         command(
             &mut udp,
-            Command::Query(Query::SrcAddr {
+            Command::<Mem>::Query(Query::SrcAddr {
                 remote: THERE6,
                 tos: 0
             })
@@ -329,7 +329,7 @@ fn advice_goes_to_ip() {
         tos: 0x10,
     };
     assert!(matches!(
-        command(&mut udp, Command::Query(advice)),
+        command(&mut udp, Command::<Mem>::Query(advice)),
         FromUdp::Reply(Reply::Advise {
             positive: false,
             tos: 0x10,
@@ -338,7 +338,7 @@ fn advice_goes_to_ip() {
     ));
     assert!(matches!(
         next_out(&mut udp),
-        Some(IpRequest::Query(Query::Advise {
+        Some(IpRequest::<Mem>::Query(Query::Advise {
             positive: false,
             local_address,
             remote,
@@ -369,8 +369,8 @@ fn reports_and_sends_take_turns() {
         let first = next_out(&mut udp);
         let second = next_out(&mut udp);
         let kinds = [first, second].map(|o| match o {
-            Some(IpRequest::Send(_)) => 's',
-            Some(IpRequest::PortUnreachable(_)) => 'r',
+            Some(IpRequest::<Mem>::Send(_)) => 's',
+            Some(IpRequest::<Mem>::PortUnreachable(_)) => 'r',
             _ => '-',
         });
         assert!(kinds == ['s', 'r'] || kinds == ['r', 's'], "{kinds:?}");
@@ -401,8 +401,8 @@ fn deliveries_keep_their_order_and_errors_are_not_blocked_by_data() {
     let mut seen = Vec::new();
     while let Some(u) = up(&mut udp) {
         seen.push(match u {
-            HostUp::Held { held: h, .. } => h.datagram.data.as_ref()[0],
-            HostUp::Icmp { handle, .. } => {
+            HostUp::<Mem>::Held { held: h, .. } => h.datagram.data.as_ref()[0],
+            HostUp::<Mem>::Icmp { handle, .. } => {
                 assert_eq!(handle, b.handle);
                 b'e'
             }

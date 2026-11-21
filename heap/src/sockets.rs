@@ -6,7 +6,7 @@ use alloc::vec;
 use core::marker::PhantomData;
 
 use fictionet_core::pool::{FreeList, Slot};
-use fictionet_engine_sockets::{Endpoint, Held, Link, Memory, Record, Sockets};
+use fictionet_engine_sockets::{Endpoint, HeldOf, Link, Memory, RecordOf, Sockets};
 
 /// The socket layer's [`Memory`] on the heap.
 ///
@@ -19,7 +19,9 @@ use fictionet_engine_sockets::{Endpoint, Held, Link, Memory, Record, Sockets};
 )]
 pub struct Heap<E, P, F, B, X, I, G, C, D, N>(PhantomData<(E, P, F, B, X, I, G, C, D, N)>);
 
-impl<E: Endpoint + Copy, P: Clone, F, B, X, I, G, C, D, N> Memory for Heap<E, P, F, B, X, I, G, C, D, N> {
+impl<E: Endpoint + Copy, P: Clone, F, B, X, I, G, C, D, N> Memory
+    for Heap<E, P, F, B, X, I, G, C, D, N>
+{
     type Endpoint = E;
     type Peer = P;
     type Buffer = F;
@@ -30,8 +32,8 @@ impl<E: Endpoint + Copy, P: Clone, F, B, X, I, G, C, D, N> Memory for Heap<E, P,
     type Error = C;
     type Datagram = D;
     type Message = N;
-    type Records = FreeList<Record<E, P>, Box<[Slot<Record<E, P>>]>>;
-    type Held = FreeList<Held<P, F, I, G, C>, Box<[Slot<Held<P, F, I, G, C>>]>>;
+    type Records = FreeList<RecordOf<Self>, Box<[Slot<RecordOf<Self>>]>>;
+    type Held = FreeList<HeldOf<Self>, Box<[Slot<HeldOf<Self>>]>>;
     type Links = Box<[Link]>;
 }
 

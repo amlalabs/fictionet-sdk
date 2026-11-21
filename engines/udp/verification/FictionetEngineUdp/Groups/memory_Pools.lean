@@ -48,7 +48,7 @@ def Udp.new
   Type _} (memoryMemoryInst : memory.Memory M Clause0_Ip Clause0_Link
   Clause0_Packet Clause0_Rows Clause0_Entries Clause0_Reports Clause0_Sends
   Clause0_Index Clause0_Packets) (config : Config) (ip : Clause0_Ip)
-  (memory : memory.Pools M Clause0_Ip Clause0_Link Clause0_Packet Clause0_Rows
+  (pools : memory.Pools M Clause0_Ip Clause0_Link Clause0_Packet Clause0_Rows
   Clause0_Entries Clause0_Reports Clause0_Sends Clause0_Index Clause0_Packets)
   (entropy : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20) :
   Result ((Option (Udp M Clause0_Ip Clause0_Link Clause0_Packet Clause0_Rows
@@ -67,7 +67,7 @@ def Udp.new
       else
         let s ←
           memoryMemoryInst.coreconvertAsRefSelf_IndexSliceOptionIdInst.as_ref
-            memory.index
+            pools.index
         let b ← core.slice.Slice.is_empty s
         if b
         then ok (none, entropy)
@@ -94,12 +94,12 @@ def Udp.new
               {
                 ip,
                 config,
-                rows := memory.rows,
-                entries := memory.entries,
-                reports := memory.reports,
-                sends := memory.sends,
-                buckets := memory.index,
-                packets := memory.packets,
+                rows := pools.rows,
+                entries := pools.entries,
+                reports := pools.reports,
+                sends := pools.sends,
+                buckets := pools.index,
+                packets := pools.packets,
                 port_key := port_key1,
                 next_ephemeral,
                 ready_head := none,

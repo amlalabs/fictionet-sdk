@@ -3,6 +3,7 @@
 //! 6.3.7), and the Default Router List and Prefix List they keep.
 
 use fictionet_core::pool::Id;
+use fictionet_interface_packets as packets;
 
 use crate::memory::Memory;
 use fictionet_interface_packets::LinkParameters;
@@ -12,7 +13,7 @@ use crate::machine::{Heard, Ipv6, Link};
 use crate::rows::{Body, Prefix, Router, Status};
 use crate::setup::Mac;
 use crate::wire::{self, Envelope, Message, NdOption, PrefixOption};
-use crate::{ALL_NODES, ALL_ROUTERS, ToIp, is_link_local, is_multicast, multicast_mac};
+use crate::{ALL_NODES, ALL_ROUTERS, is_link_local, is_multicast, multicast_mac};
 
 /// `RTR_SOLICITATION_INTERVAL` (RFC 4861 10).
 const SOLICITATION_INTERVAL_MS: u64 = 4000;
@@ -269,7 +270,7 @@ impl<M: Memory> Link<M> {
         }
         self.advertised_options(bytes, message, is_multicast(destination));
         if self.mtu != mtu || self.hop_limit != hop_limit {
-            self.give_up(ToIp::Parameters(LinkParameters {
+            self.give_up(packets::ToIp::Parameters(LinkParameters {
                 link_mtu: u32::from(self.mtu),
                 cur_hop_limit: self.hop_limit,
             }));

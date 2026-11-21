@@ -17,8 +17,7 @@ use fictionet_core::net::Address;
 use fictionet_core::pool::{FreeList, Id, Slot};
 use fictionet_core::{Down, FromIter, SM, Source, Stream, Time, Up};
 use fictionet_engine_sockets::{
-    CommandOf, EventOf, Held, Link, Memory as LayerMemory, Record, Sockets, sockets::Command,
-    sockets::Event, streams,
+    Command, Event, HeldOf, Link, Memory as LayerMemory, RecordOf, Sockets, sockets, streams,
 };
 use fictionet_engine_tcp::host::{
     Arenas, Bucket, Endpoint, Fact, HostConfig, Incoming, Ip, IpInput, IpOutput, OpenOptions, Row,
@@ -128,9 +127,6 @@ fn parts() -> Parts<Mem> {
 /// `()`: UDP is absent.
 struct LayerMem;
 
-type Rec = Record<Endpoint, SocketPair>;
-type Hel = Held<SocketPair, Bytes, Status, Fact, CallError>;
-
 impl LayerMemory for LayerMem {
     type Endpoint = Endpoint;
     type Peer = SocketPair;
@@ -142,14 +138,14 @@ impl LayerMemory for LayerMem {
     type Error = CallError;
     type Datagram = ();
     type Message = ();
-    type Records = FreeList<Rec, Box<[Slot<Rec>]>>;
-    type Held = FreeList<Hel, Box<[Slot<Hel>]>>;
+    type Records = FreeList<RecordOf<Self>, Box<[Slot<RecordOf<Self>>]>>;
+    type Held = FreeList<HeldOf<Self>, Box<[Slot<HeldOf<Self>>]>>;
     type Links = Box<[Link]>;
 }
 
 type Layer = Sockets<LayerMem>;
-type UserCommand = CommandOf<LayerMem>;
-type UserEvent = EventOf<LayerMem>;
+type UserCommand = Command<LayerMem>;
+type UserEvent = Event<LayerMem>;
 type TcpCommand = fictionet_engine_tcp::host::Command<Id, Buf, Bytes>;
 type TcpEvent = fictionet_engine_tcp::host::Event<Id, Bytes>;
 
@@ -201,8 +197,8 @@ impl Host {
             spare: (0..RECORDS).map(|_| Some(parts())).collect(),
         };
         let tcp = Tcp::new(config, Net(address), settings, memory, &mut entropy).expect("a host");
-        let records: Vec<Slot<Rec>> = (0..RECORDS).map(|_| Slot::empty()).collect();
-        let held: Vec<Slot<Hel>> = (0..RECORDS).map(|_| Slot::empty()).collect();
+        let records: Vec<Slot<RecordOf<LayerMem>>> = (0..RECORDS).map(|_| Slot::empty()).collect();
+        let held: Vec<Slot<HeldOf<LayerMem>>> = (0..RECORDS).map(|_| Slot::empty()).collect();
         let layer = Sockets::new(
             FreeList::new(records.into_boxed_slice()),
             FreeList::new(held.into_boxed_slice()),
@@ -311,7 +307,7 @@ impl Host {
         let count = text.len() as u64;
         self.call(
             now,
-            Command::Stream {
+            sockets::Command::Stream {
                 connection,
                 call: streams::Call::Receive { count },
             },
@@ -348,7 +344,7 @@ const fn endpoint(port: u16, remote: Option<Socket>) -> Endpoint {
 }
 
 fn send(connection: Id, text: &[u8]) -> UserCommand {
-    Command::Stream {
+    sockets::Command::Stream {
         connection,
         call: streams::Call::Send {
             data: Octets::new(Buf(Rc::from(text))),
@@ -359,7 +355,7 @@ fn send(connection: Id, text: &[u8]) -> UserCommand {
 
 fn readable(events: &[UserEvent], connection: Id) -> Option<u64> {
     events.iter().find_map(|e| match e {
-        Event::Stream {
+        sockets::Event::Stream {
             connection: c,
             notice: streams::Notice::Readable { ready },
         } if *c == connection => Some(*ready),
@@ -369,7 +365,7 @@ fn readable(events: &[UserEvent], connection: Id) -> Option<u64> {
 
 fn reported(events: &[UserEvent], connection: Id, report: Report) -> bool {
     events.iter().any(|e| {
-        matches!(e, Event::Stream {
+        matches!(e, sockets::Event::Stream {
             connection: c,
             notice: streams::Notice::Report(Fact::Report(r)),
         } if *c == connection && *r == report)
@@ -378,7 +374,7 @@ fn reported(events: &[UserEvent], connection: Id, report: Report) -> bool {
 
 fn closed(events: &[UserEvent], connection: Id) -> bool {
     events.iter().any(|e| {
-        matches!(e, Event::Closed { connection: c, receive, send }
+        matches!(e, sockets::Event::Closed { connection: c, receive, send }
             if *c == connection && receive.len() == 4096 && send.len() == 4096)
     })
 }
@@ -394,33 +390,33 @@ fn meet(a: &mut Host, b: &mut Host) -> (Id, Id, SocketPair) {
     let (receive, send_buffer) = buffers();
     b.call(
         0,
-        Command::Bind {
+        sockets::Command::Bind {
             endpoint: endpoint(80, None),
             backlog: 1,
             receive,
             send: send_buffer,
         },
     );
-    let [Event::Bound { binding }] = b.events()[..] else {
+    let [sockets::Event::Bound { binding }] = b.events()[..] else {
         panic!("bound");
     };
     // An active OPEN, named at once by the layer.
     let (receive, send_buffer) = buffers();
     a.call(
         0,
-        Command::Open {
+        sockets::Command::Open {
             endpoint: endpoint(0, Some(server)),
             receive,
             send: send_buffer,
         },
     );
-    let [Event::Opening { connection: mine }] = a.events()[..] else {
+    let [sockets::Event::Opening { connection: mine }] = a.events()[..] else {
         panic!("opening");
     };
     // The handshake: TCP tells each side its connection is open.
     exchange(a, b, 0);
     let Some(pair) = a.events().iter().find_map(|e| match e {
-        Event::Opened { connection, peer } if *connection == mine => Some(*peer),
+        sockets::Event::Opened { connection, peer } if *connection == mine => Some(*peer),
         _ => None,
     }) else {
         panic!("A's connection opened");
@@ -428,10 +424,10 @@ fn meet(a: &mut Host, b: &mut Host) -> (Id, Id, SocketPair) {
     assert_eq!(pair.remote, server);
     let client = pair.local;
     assert!(b.events().iter().any(|e| matches!(e,
-        Event::NewConnection { binding: n, peer } if *n == binding && peer.remote == client)));
-    b.call(1, Command::Accept { binding });
+        sockets::Event::NewConnection { binding: n, peer } if *n == binding && peer.remote == client)));
+    b.call(1, sockets::Command::Accept { binding });
     let Some(theirs) = b.events().iter().find_map(|e| match e {
-        Event::Accepted {
+        sockets::Event::Accepted {
             binding: n,
             connection,
             ..
@@ -451,7 +447,7 @@ fn talk(a: &mut Host, b: &mut Host, mine: Id, theirs: Id) {
     assert_eq!(readable(&b.events(), theirs), Some(12));
     assert_eq!(b.read(3, theirs), b"hello from A");
     assert!(a.events().iter().any(|e| matches!(e,
-        Event::Writable { connection, room } if *connection == mine && *room == 4096)));
+        sockets::Event::Writable { connection, room } if *connection == mine && *room == 4096)));
     b.call(4, send(theirs, b"and back"));
     exchange(a, b, 4);
     assert_eq!(readable(&a.events(), mine), Some(8));
@@ -461,9 +457,9 @@ fn talk(a: &mut Host, b: &mut Host, mine: Id, theirs: Id) {
 
 /// STATUS's answer for `connection` on `host`.
 fn status(host: &mut Host, now: u64, connection: Id) -> Status {
-    host.call(now, Command::Status { connection });
+    host.call(now, sockets::Command::Status { connection });
     let Some(info) = host.events().iter().find_map(|e| match e {
-        Event::Status {
+        sockets::Event::Status {
             connection: c,
             info,
         } if *c == connection => Some(*info),
@@ -477,7 +473,7 @@ fn status(host: &mut Host, now: u64, connection: Id) -> Status {
 /// A closes, B hears the FIN and closes too, and both get their buffers
 /// back: B at once, A after TIME-WAIT.
 fn close(a: &mut Host, b: &mut Host, mine: Id, theirs: Id) {
-    let close = |connection| Command::Stream {
+    let close = |connection| sockets::Command::Stream {
         connection,
         call: streams::Call::Close,
     };

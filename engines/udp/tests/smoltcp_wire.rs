@@ -90,7 +90,10 @@ fn ours_accepts(source: Address, destination: Address, bytes: &[u8]) -> bool {
     };
     arrive(&mut udp, &datagram(source, destination, bytes.to_vec()));
     let delivered = bound.is_some_and(|b| received(&mut udp, &b).is_some());
-    let reported = matches!(next_out(&mut udp), Some(IpRequest::PortUnreachable(_)));
+    let reported = matches!(
+        next_out(&mut udp),
+        Some(IpRequest::<Mem>::PortUnreachable(_))
+    );
     let rejected = [
         DropReason::Short,
         DropReason::BadLength,
