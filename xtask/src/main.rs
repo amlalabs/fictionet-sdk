@@ -4490,6 +4490,50 @@ mod tests {
     }
 
     #[test]
+    fn a_package_acceptance_file_is_built_and_checked() -> io::Result<()> {
+        // `Acceptance.lean` is no target's module. Once the package builds, it
+        // is checked with warnings as errors.
+        let root = one_package(
+            "acceptance",
+            "@[default_target] lean_lib Claims\n",
+            &[
+                ("Claims", "theorem claimed : True := True.intro\n"),
+                ("Acceptance", "import Claims\nexample : True := claimed\n"),
+            ],
+        )?;
+        let packages = packages(&root)?;
+        let chosen: Vec<_> = packages.iter().collect();
+        let output = root.join("target");
+        let log = output.join("proofs.log");
+        let mut session = LakeSession::start(
+            &root,
+            &output,
+            &lake(),
+            &packages,
+            &chosen,
+            ProofInputs::default(),
+        )?;
+        session.build(&root.join("proofs"), &log)?;
+        assert!(
+            !fs::read_to_string(&log)?.contains("Acceptance.lean: no default target"),
+            "{}",
+            fs::read_to_string(&log)?
+        );
+        write(
+            &root.join("proofs/Acceptance.lean"),
+            "import Claims\ntheorem unproved : 1 = 2 := sorry\n",
+        )?;
+        assert!(session.build(&root.join("proofs"), &log).is_err());
+        let logged = fs::read_to_string(&log)?;
+        assert!(
+            logged.contains("the RFC acceptance test failed"),
+            "{logged}"
+        );
+        drop(session);
+        fs::remove_dir_all(root)
+    }
+
+    #[test]
     fn every_module_of_a_package_is_built_by_a_default_target() -> io::Result<()> {
         let root = one_package(
             "default-roots",
