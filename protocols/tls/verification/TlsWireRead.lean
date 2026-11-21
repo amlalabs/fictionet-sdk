@@ -1071,9 +1071,10 @@ theorem pairs_eq (n lo hi : Usize) :
       · simp [h3]
 
 /-- `read_bounded`: a length of `w` octets at most `max`, then that many octets. -/
-theorem read_bounded_sound (w : Usize) (h3 : w.val ≤ 3) (mx : Usize)
-    (hwid : Tls.lenWidth mx.val = w.val) :
-    Sound (fun r => tls.read_bounded r w mx) (Tls.opaqueVec ⟨0, mx.val⟩) (fun _ => True) spanIs := by
+theorem read_bounded_sound (w : Usize) (h3 : w.val ≤ 3) (mx : Usize) (m : Nat) (hmv : mx.val = m)
+    (hwid : Tls.lenWidth m = w.val) :
+    Sound (fun r => tls.read_bounded r w mx) (Tls.opaqueVec ⟨0, m⟩) (fun _ => True) spanIs := by
+  subst hmv
   intro r hw
   have hl := win_length r hw
   unfold tls.read_bounded
@@ -1106,10 +1107,11 @@ theorem read_bounded_sound (w : Usize) (h3 : w.val ≤ 3) (mx : Usize)
         exact ⟨_, vector_sound_core r w hw h3 0 mx.val hwid _ r2 hm.2.2 rfl hmm (by omega) hc1
           (by omega) (by omega), trivial, rfl⟩
 
-theorem read_bounded_complete (w : Usize) (h3 : w.val ≤ 3) (mx : Usize)
-    (hwid : Tls.lenWidth mx.val = w.val) (hmx : mx.val < 256 ^ w.val) :
-    Complete (fun r => tls.read_bounded r w mx) (Tls.opaqueVec ⟨0, mx.val⟩) (fun _ => True)
+theorem read_bounded_complete (w : Usize) (h3 : w.val ≤ 3) (mx : Usize) (m : Nat) (hmv : mx.val = m)
+    (hwid : Tls.lenWidth m = w.val) (hmx : m < 256 ^ w.val) :
+    Complete (fun r => tls.read_bounded r w mx) (Tls.opaqueVec ⟨0, m⟩) (fun _ => True)
       spanIs := by
+  subst hmv
   intro r hw pre tail x hwin hx _
   have hl := win_length r hw
   obtain ⟨hpre, -, hle⟩ := opaque_parts 0 mx.val w.val hwid pre x hx
@@ -1340,9 +1342,10 @@ theorem list_parse {α : Type} (g : Tls.Grammar α) (lo hi : Nat) (r r1 : Rd) (w
 /-- `read_list`: a length of `w` octets within `lo..hi`, then the items it covers. -/
 theorem read_list_sound {T α : Type} (inst : tls.wire.Wire T) (g : Tls.Grammar α) (P : α → Prop)
     (rel : List U8 → T → α → Prop) (hs : Sound inst.read_from g P rel) (w : Usize) (h3 : w.val ≤ 3)
-    (lo hi : Usize) (hwid : Tls.lenWidth hi.val = w.val) :
-    Sound (fun r => tls.read_list inst r w lo hi) (Tls.listVec ⟨lo.val, hi.val⟩ g)
+    (lo hi : Usize) (l h : Nat) (hlv : lo.val = l) (hhv : hi.val = h) (hwid : Tls.lenWidth h = w.val) :
+    Sound (fun r => tls.read_list inst r w lo hi) (Tls.listVec ⟨l, h⟩ g)
       (fun xs => ∀ x ∈ xs, P x) (listIs g) := by
+  subst hlv; subst hhv
   intro r hw
   have hl := win_length r hw
   unfold tls.read_list
@@ -1380,9 +1383,10 @@ theorem read_list_sound {T α : Type} (inst : tls.wire.Wire T) (g : Tls.Grammar 
 theorem read_list_complete {T α : Type} (inst : tls.wire.Wire T) (g : Tls.Grammar α) (Q : α → Prop)
     (rel : List U8 → T → α → Prop) (hc : Complete inst.read_from g Q rel)
     (hne : ∀ x, g.syn x → g.enc x ≠ []) (w : Usize) (h3 : w.val ≤ 3)
-    (lo hi : Usize) (hwid : Tls.lenWidth hi.val = w.val) (hhi : hi.val < 256 ^ w.val) :
-    Complete (fun r => tls.read_list inst r w lo hi) (Tls.listVec ⟨lo.val, hi.val⟩ g)
+    (lo hi : Usize) (l h : Nat) (hlv : lo.val = l) (hhv : hi.val = h) (hwid : Tls.lenWidth h = w.val) (hhi : h < 256 ^ w.val) :
+    Complete (fun r => tls.read_list inst r w lo hi) (Tls.listVec ⟨l, h⟩ g)
       (fun xs => ∀ x ∈ xs, Q x) (listIs g) := by
+  subst hlv; subst hhv
   intro r hw pre tail xs hwin hx hq
   have hl := win_length r hw
   obtain ⟨hpre, hsyn, hlo, hle⟩ := listVec_parts g lo.val hi.val w.val hwid pre xs hx
@@ -1543,10 +1547,11 @@ theorem flatMap_u16_length (xs : List UInt16) : (xs.flatMap Tls.u16).length = 2 
 
 /-- `read_pairs`: a length of `w` octets, even and within `lo..hi`, then the
 `uint16` values it covers. -/
-theorem read_pairs_sound (w : Usize) (h3 : w.val ≤ 3) (lo hi : Usize)
-    (hwid : Tls.lenWidth hi.val = w.val) :
-    Sound (fun r => tls.read_pairs r w lo hi) (Tls.u16Vec ⟨lo.val, hi.val⟩) (fun _ => True)
+theorem read_pairs_sound (w : Usize) (h3 : w.val ≤ 3) (lo hi : Usize) (l h : Nat) (hlv : lo.val = l) (hhv : hi.val = h)
+    (hwid : Tls.lenWidth h = w.val) :
+    Sound (fun r => tls.read_pairs r w lo hi) (Tls.u16Vec ⟨l, h⟩) (fun _ => True)
       (listIs Tls.u16G) := by
+  subst hlv; subst hhv
   intro r hw
   have hl := win_length r hw
   unfold tls.read_pairs
@@ -1583,10 +1588,11 @@ theorem read_pairs_sound (w : Usize) (h3 : w.val ≤ 3) (lo hi : Usize)
       · rw [← he]; rfl
       · rw [hm.1] at hlist; exact hlist
 
-theorem read_pairs_complete (w : Usize) (h3 : w.val ≤ 3) (lo hi : Usize)
-    (hwid : Tls.lenWidth hi.val = w.val) (hhi : hi.val < 256 ^ w.val) :
-    Complete (fun r => tls.read_pairs r w lo hi) (Tls.u16Vec ⟨lo.val, hi.val⟩) (fun _ => True)
+theorem read_pairs_complete (w : Usize) (h3 : w.val ≤ 3) (lo hi : Usize) (l h : Nat) (hlv : lo.val = l) (hhv : hi.val = h)
+    (hwid : Tls.lenWidth h = w.val) (hhi : h < 256 ^ w.val) :
+    Complete (fun r => tls.read_pairs r w lo hi) (Tls.u16Vec ⟨l, h⟩) (fun _ => True)
       (listIs Tls.u16G) := by
+  subst hlv; subst hhv
   intro r hw pre tail xs hwin hx _
   have hl := win_length r hw
   have hx' : (Tls.listVec ⟨lo.val, hi.val⟩ Tls.u16G).Parses (octs pre) xs := by
@@ -1624,6 +1630,80 @@ theorem read_pairs_complete (w : Usize) (h3 : w.val ≤ 3) (lo hi : Usize)
   have := moved_trans hm hm2
   rw [hcn, hlen] at this
   exact this
+
+
+/-! ## From the start of a slice -/
+
+theorem wf_start (b : Slice U8) : Wf { bytes := b, «at» := 0#usize, «end» := Slice.len b } := by
+  refine ⟨?_, ?_⟩
+  · show (0#usize).val ≤ (Slice.len b).val; simp
+  · show (Slice.len b).val ≤ b.val.length; rw [Slice.len_val]
+
+theorem win_start (b : Slice U8) : win { bytes := b, «at» := 0#usize, «end» := Slice.len b } = b.val := by
+  show seg b.val (0#usize).val (Slice.len b).val = b.val
+  rw [Slice.len_val]
+  simp [seg, Slice.length]
+
+theorem octs_split (l : List U8) (A B : Tls.Bytes) (h : octs l = A ++ B) :
+    ∃ l1 l2, l = l1 ++ l2 ∧ octs l1 = A ∧ octs l2 = B := by
+  refine ⟨l.take A.length, l.drop A.length, (List.take_append_drop _ _).symm, ?_⟩
+  have hs : octs l = octs (l.take A.length) ++ octs (l.drop A.length) := by
+    rw [← octs_append, List.take_append_drop]
+  rw [hs] at h
+  have hlen : (octs (l.take A.length)).length = A.length := by
+    have := congrArg List.length h
+    simp only [List.length_append, octs_length, List.length_take, List.length_drop] at this ⊢
+    omega
+  exact List.append_inj h hlen
+
+/-- Soundness from the start of a slice: what the reader reads is, at the
+front of the slice, a valid encoding of a spec value related to it. -/
+theorem top_sound {T α : Type} {f : Rd → Result (core.result.Result T tls.Error × Rd)}
+    {g : Tls.Grammar α} {P : α → Prop} {rel : List U8 → T → α → Prop} (hs : Sound f g P rel)
+    (b : Slice U8) :
+    f { bytes := b, «at» := 0#usize, «end» := Slice.len b } ⦃ out r' => ∀ v, out = .Ok v →
+      ∃ x, g.Parses (octs (b.val.take r'.at.val)) x ∧ P x ∧ rel b.val v x ⦄ := by
+  refine WP.spec_mono (hs _ (wf_start b)) ?_
+  rintro ⟨out, r'⟩ h
+  simp only [WP.uncurry'_pair] at h ⊢
+  obtain ⟨k, hk, hm, hv⟩ := h
+  intro v hv'
+  obtain ⟨x, hx, hp, hr⟩ := hv v hv'
+  have hat : r'.at.val = k := by rw [hm.2.2]; simp
+  refine ⟨x, ?_, hp, hr⟩
+  rw [hat, ← win_start b]; exact hx
+
+/-- Completeness from the start of a slice. -/
+theorem top_complete {T α : Type} {f : Rd → Result (core.result.Result T tls.Error × Rd)}
+    {g : Tls.Grammar α} {Q : α → Prop} {rel : List U8 → T → α → Prop} (hc : Complete f g Q rel)
+    (b : Slice U8) (x : α) (tail : List U8) (hx : g.syn x) (hq : Q x)
+    (hb : octs b.val = g.enc x ++ octs tail) :
+    f { bytes := b, «at» := 0#usize, «end» := Slice.len b } ⦃ out r' =>
+      ∃ v, out = .Ok v ∧ rel b.val v x ∧ r'.at.val = b.length - tail.length ⦄ := by
+  obtain ⟨l1, l2, hl, h1, h2⟩ := octs_split b.val _ _ hb
+  have : l2 = tail := octs_inj h2
+  subst this
+  refine WP.spec_mono (hc _ (wf_start b) l1 l2 x (by rw [win_start]; exact hl) ⟨hx, h1.symm⟩ hq) ?_
+  rintro ⟨out, r'⟩ h
+  simp only [WP.uncurry'_pair] at h ⊢
+  obtain ⟨v, rfl, hm, hr⟩ := h
+  refine ⟨v, rfl, hr, ?_⟩
+  rw [hm.2.2]
+  have := congrArg List.length hl
+  simp only [List.length_append] at this
+  simp [Slice.length]; omega
+
+/-- Octets no front of which is a valid encoding are refused. -/
+theorem top_unparsed {T α : Type} {f : Rd → Result (core.result.Result T tls.Error × Rd)}
+    {g : Tls.Grammar α} {P : α → Prop} {rel : List U8 → T → α → Prop} (hs : Sound f g P rel)
+    (b : Slice U8) (h : ∀ n x, ¬ g.Parses (octs (b.val.take n)) x) :
+    f { bytes := b, «at» := 0#usize, «end» := Slice.len b } ⦃ out _r => ∃ e, out = .Err e ⦄ := by
+  refine WP.spec_mono (top_sound hs b) ?_
+  rintro ⟨out, r'⟩ hs'
+  simp only [WP.uncurry'_pair] at hs' ⊢
+  cases out with
+  | Ok v => obtain ⟨x, hx, -⟩ := hs' v rfl; exact absurd hx (h _ _)
+  | Err e => exact ⟨e, rfl⟩
 
 
 end TlsWireRead
