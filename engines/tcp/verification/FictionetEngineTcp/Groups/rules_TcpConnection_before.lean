@@ -7,6 +7,7 @@ public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.send_SentRing_front
 public import FictionetEngineTcp.Groups.rules_Before
+public import FictionetEngineTcp.Groups.rules_TcpConnection_syn_awaited
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -41,6 +42,11 @@ def rules.TcpConnection.before
   := do
   let o ← control.Tcb.deadline self.tcb control.PROBE
   let o1 ← send.SentRing.front self.sent
+  let b ←
+    rules.TcpConnection.syn_awaited coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+      coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
   ok
     {
       state := self.tcb.state,
@@ -52,7 +58,8 @@ def rules.TcpConnection.before
       cwnd := self.tcb.congestion.cwnd,
       head := o1,
       timestamps_active := self.tcb.timestamps_active,
-      ts_recent := self.tcb.ts_recent
+      ts_recent := self.tcb.ts_recent,
+      syn_awaited := b
     }
 
 end fictionet_engine_tcp
