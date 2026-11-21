@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetCore.Groups.Time
 public import FictionetCore.Groups.Wake
-public import FictionetEngineTcp.Groups.control_LIMIT
 public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.receive_Window
 @[expose] public section
@@ -70,44 +69,22 @@ def TcpConnection.wake_at
   (self : TcpConnection B S R V SENT IPQ USERQ DEFER) :
   Result (Option fictionet_core.Time)
   := do
-  let b ←
-    TcpConnection.work_room coreconvertAsRefBSliceU8Inst
+  let wake ←
+    TcpConnection.wake_wanted coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
       coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
       coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
-  if b
-  then
-    if self.owed
-    then ok (some 0#u64)
-    else
-      let o ←
-        TcpConnection.next_deadline coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-          coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-          coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
-      let deadline ←
-        match o with
-        | none => ok self.tick_at
-        | some a =>
-          do
-          let i ←
-            match self.tick_at with
-            | none => ok a
-            | some b1 => if a < b1
-                         then ok a
-                         else ok b1
-          ok (some i)
-      match deadline with
-      | none => ok none
-      | some deadline1 =>
-        if deadline1 <= self.tcb.now
-        then ok (some 0#u64)
-        else
-          let i ← control.HORIZON
-          if deadline1 < i
-          then ok (some deadline1)
-          else ok none
-  else ok none
+  match wake with
+  | none => ok none
+  | some _ =>
+    let b ←
+      TcpConnection.work_room coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+        coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
+        coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
+    if b
+    then ok wake
+    else ok none
 
 /-- [fictionet_engine_tcp::{impl fictionet_core::Wake for fictionet_engine_tcp::TcpConnection<B, S, R, V, SENT, IPQ, USERQ, DEFER>}::wake]:
     Source: 'engines/tcp/src/lib.rs'
