@@ -338,11 +338,14 @@ pub fn congestion_timeout(c: Congestion, choice: &Choice, flight: u64) -> Conges
     next
 }
 
-/// RFC 5681 section 4.1 (`TcpSpec.idleRestart`).
+/// RFC 5681 section 4.1 (`TcpSpec.idleRestart`): RW = min(IW, cwnd), with
+/// IW at most the initial window of the SMSS now (`TcpProtoSpec.IdleRestartOk`),
+/// which a smaller path MSS lowers below the one chosen at the handshake.
 pub fn idle_restart(c: Congestion, choice: &Choice, idle_for: u64, rto: u64) -> Congestion {
     let mut next = c;
     if idle_for > rto {
-        next.cwnd = pick(choice.restart_window, 1, min64(c.initial, c.cwnd));
+        let iw = min64(c.initial, initial_window(c.mss));
+        next.cwnd = pick(choice.restart_window, 1, min64(iw, c.cwnd));
     }
     next
 }
