@@ -116,8 +116,7 @@ def x509.PemBlocks.data_byte
                 let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r4
                 match cf4 with
                 | core.ops.control_flow.ControlFlow.Continue val4 =>
-                  let i1 ← x509.MAX_PEM_DATA
-                  if val4 > i1
+                  if val4 > x509.MAX_PEM_DATA
                   then
                     ok (core.result.Result.Err x509.Error.Limit,
                       {

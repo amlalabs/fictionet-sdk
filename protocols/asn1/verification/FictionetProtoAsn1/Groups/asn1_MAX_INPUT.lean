@@ -24,7 +24,6 @@ namespace fictionet_proto_asn1
 /-- [fictionet_proto_asn1::asn1::MAX_INPUT]
     Source: 'protocols/asn1/src/asn1.rs'
     Visibility: public -/
-@[global_simps, irreducible]
-def asn1.MAX_INPUT : Result Std.Usize := 1#usize <<< 20#i32
+@[global_simps, irreducible] def asn1.MAX_INPUT : Std.Usize := 1048576#usize
 
 end fictionet_proto_asn1

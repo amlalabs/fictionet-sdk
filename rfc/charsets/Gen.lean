@@ -300,7 +300,7 @@ def header (title : String) (body : String) (sources : List Source) : String :=
   "Generated file; do not edit. Generator: `Gen.lean` in this package, run as\n" ++
   "`lake exe charsetsgen <source directory>`. Sources, as published:\n\n" ++
   String.join (sources.map fun s =>
-    s!"* `{s.name}`\n  {s.url}\n  SHA-256 {s.hash}\n") ++ "-/\n\n-- The tables are long list literals.\nset_option maxRecDepth 100000\nset_option maxHeartbeats 0\n"
+    s!"* `{s.name}`\n  {s.url}\n  SHA-256 {s.hash}\n") ++ "-/\n\n-- The tables are long list literals.\nset_option maxRecDepth 100000\n"
 
 def definition (doc name type value : String) : String :=
   s!"\n/-- {doc} -/\ndef {name} : {type} :=\n  {value}\n"

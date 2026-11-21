@@ -6,12 +6,10 @@ public import FictionetCodec.Groups.ber_Extent
 public import FictionetCodec.Groups.ber_Length_Insts_Fictionet_codecParseBytewise_full
 public import FictionetCodec.Groups.ber_Length_Insts_Fictionet_coreSourceResultFedExtentLengthError_next
 public import FictionetCodec.Groups.parse_Fed_found
-public import FictionetProtoAsn1.Groups.U32_Insts_CoreConvertTryFromU128TryFromIntError_try_from
 public import FictionetProtoAsn1.Groups.asn1_Rules
 public import FictionetProtoAsn1.Groups.asn1_Error
 public import FictionetProtoAsn1.Groups.asn1_Class
 public import FictionetProtoAsn1.Groups.asn1_GetHeader_finish_header
-public import FictionetProtoAsn1.Groups.asn1_GetHeader_advance_byte_closure_2
 public import FictionetProtoAsn1.Groups.asn1_GetHeader_advance_byte_closure_1
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -129,30 +127,22 @@ def asn1.GetHeader.advance_byte
             ok (core.result.Result.Err asn1.Error.Tag,
               { self with number := b1, octets := val })
           else
-            let r2 ←
-              U32.Insts.CoreConvertTryFromU128TryFromIntError.try_from n
-            let r3 ←
-              core.result.Result.map_err
-                asn1.GetHeader.advance_byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
-                r2 ()
-            let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r3
-            match cf2 with
-            | core.ops.control_flow.ControlFlow.Continue val2 =>
+            let i ← lift (core.convert.num.FromU128U32.from core.num.U32.MAX)
+            if n > i
+            then
+              ok (core.result.Result.Err asn1.Error.Tag,
+                { self with number := b1, octets := val })
+            else
+              let i1 ← lift (UScalar.cast .U32 n)
               ok (core.result.Result.Ok none,
                 {
                   self
                     with
                     phase := 2#u8,
-                    tag := { self.tag with number := val2 },
+                    tag := { self.tag with number := i1 },
                     number := b1,
                     octets := val
                 })
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              let r4 ←
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  (Option asn1.Header) (core.convert.FromSame asn1.Error)
-                  residual
-              ok (r4, { self with number := b1, octets := val })
         | core.ops.control_flow.ControlFlow.Break residual =>
           let r2 ←
             core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
@@ -172,7 +162,7 @@ def asn1.GetHeader.advance_byte
       | some value =>
         let r1 ←
           core.result.Result.map_err
-            asn1.GetHeader.advance_byte.closure_2.Insts.CoreOpsFunctionFnOnceTupleLengthErrorError
+            asn1.GetHeader.advance_byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleLengthErrorError
             value ()
         let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
         match cf1 with
