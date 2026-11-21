@@ -7,7 +7,6 @@ public import FictionetEngineSockets.Groups.Link
 public import FictionetEngineSockets.Groups.Binding
 public import FictionetEngineSockets.Groups.Writing
 public import FictionetEngineSockets.Groups.Record
-public import FictionetEngineSockets.Groups.Endpoint
 public import FictionetEngineSockets.Groups.Memory
 public import FictionetEngineSockets.Groups.names_Sockets_slot_of
 public import FictionetEngineSockets.Groups.Sockets_writing_of

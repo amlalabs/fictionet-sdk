@@ -546,6 +546,24 @@ const fn put_options(bytes: &mut [u8; HEADER_MAX], options: &Summary) -> usize {
 /// than four blocks, or the segment does not fit the IP layer.
 #[must_use]
 pub fn encode(network: &Network, outgoing: &Outgoing, payload: &[u8]) -> Option<Header> {
+    encode_with(network, outgoing, &[], payload)
+}
+
+/// As `encode`, with the option octets `extra` after the summary's options.
+///
+/// `extra` is whole options of kinds the summary does not hold (RFC 9293
+/// section 3.1: "An option may begin on any octet boundary"), written as
+/// they are.
+///
+/// `None` when the options and `extra` do not fit forty octets, a summary
+/// holds more than four blocks, or the segment does not fit the IP layer.
+#[must_use]
+pub fn encode_with(
+    network: &Network,
+    outgoing: &Outgoing,
+    extra: &[u8],
+    payload: &[u8],
+) -> Option<Header> {
     if outgoing.options.sack_len as usize > SACK_MAX {
         return None;
     }
@@ -553,7 +571,10 @@ pub fn encode(network: &Network, outgoing: &Outgoing, payload: &[u8]) -> Option<
     if options > AREA_MAX {
         return None;
     }
-    let header_len = FIXED_LEN + options.div_ceil(4) * 4;
+    if AREA_MAX - options < extra.len() {
+        return None;
+    }
+    let header_len = FIXED_LEN + (options + extra.len()).div_ceil(4) * 4;
     if max_segment_len(network) - header_len < payload.len() {
         return None;
     }
@@ -566,7 +587,12 @@ pub fn encode(network: &Network, outgoing: &Outgoing, payload: &[u8]) -> Option<
     bytes[13] = outgoing.flags;
     put16(&mut bytes, 14, outgoing.window);
     put16(&mut bytes, 18, outgoing.urgent);
-    let _ = put_options(&mut bytes, &outgoing.options);
+    let end = put_options(&mut bytes, &outgoing.options);
+    let mut at = 0;
+    while at < extra.len() {
+        bytes[end + at] = extra[at];
+        at += 1;
+    }
     let mut sum = Internet::new();
     pseudo_header(&mut sum, network, header_len + payload.len());
     sum.run(&bytes[..header_len]);

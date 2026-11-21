@@ -3,8 +3,8 @@
 
 use etherparse::{TcpHeader, TcpOptionElement};
 use fictionet_proto_tcp::segment::{
-    DecodeError, Network, Outgoing, Permitted, SackBlock, Summary, Timestamps, decode, encode,
-    options,
+    AREA_MAX, DecodeError, Network, Outgoing, Permitted, SackBlock, Summary, Timestamps, decode,
+    encode, encode_with, options,
 };
 
 /// Two values that print alike: the summary has no `PartialEq`, whose
@@ -235,6 +235,39 @@ fn encodes_what_decodes() {
             assert_eq!(decoded.fields.checksum, reference_checksum(&bytes));
         }
     }
+}
+
+/// Further options go after the summary's, as they are: the segment
+/// decodes to the same summary, the octets stand in the option area after
+/// the summary's options, and the checksum covers them.
+#[test]
+fn encodes_further_options_after_the_summary() {
+    let summary = Summary {
+        mss: Some(1460),
+        timestamps: Some(Timestamps { value: 1, echo: 2 }),
+        ..Summary::absent()
+    };
+    // Two options of kind 30 (RFC 8684 section 3), seven octets in all.
+    let extra = [30, 4, 0x20, 0x01, 30, 3, 0x70];
+    let header = encode_with(&network(), &outgoing(summary), &extra, b"data").unwrap();
+    let mut bytes = header.bytes[..usize::from(header.len)].to_vec();
+    bytes.extend_from_slice(b"data");
+    let decoded = decode(&network(), &bytes).unwrap();
+    assert!(same(&decoded.options, &summary));
+    // MSS 4 and Timestamps 10 octets, then the further options, then padding.
+    assert_eq!(&bytes[34..41], &extra);
+    assert_eq!(usize::from(header.len), 20 + 24);
+    assert!(bytes[41..44].iter().all(|b| *b == 0));
+    assert_eq!(decoded.fields.checksum, reference_checksum(&bytes));
+    // With no further options it is `encode`.
+    assert_eq!(
+        encode_with(&network(), &outgoing(summary), &[], b"data"),
+        encode(&network(), &outgoing(summary), b"data")
+    );
+    // Options and further options over forty octets have no encoding.
+    let long = [1u8; AREA_MAX - 13];
+    assert!(encode_with(&network(), &outgoing(summary), &long, b"").is_none());
+    assert!(encode_with(&network(), &outgoing(summary), &long[1..], b"").is_some());
 }
 
 #[test]

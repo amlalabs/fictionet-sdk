@@ -4,13 +4,17 @@ public import Aeneas
 public import FictionetCore.Groups.Time
 public import FictionetCore.Groups.endpoints_Ip
 public import FictionetCore.Groups.pool_Pool
+public import FictionetInterfaceStreams.Groups.Event
+public import FictionetEngineTcp.Groups.host_rows_Socket
 public import FictionetEngineTcp.Groups.host_index_Bucket
 public import FictionetEngineTcp.Groups.host_index_Index
 public import FictionetEngineTcp.Groups.host_index_Index_clear_loop
 public import FictionetEngineTcp.Groups.host_rows_Links
-public import FictionetEngineTcp.Groups.types_Report
-public import FictionetEngineTcp.Groups.host_CallError
+public import FictionetEngineTcp.Groups.types_CallError
+public import FictionetEngineTcp.Groups.host_upper_Status
 public import FictionetEngineTcp.Groups.host_Config
+public import FictionetEngineTcp.Groups.host_upper_Answer
+public import FictionetEngineTcp.Groups.host_upper_Fact
 public import FictionetEngineTcp.Groups.host_timers_Wheel
 public import FictionetEngineTcp.Groups.host_rows_All
 public import FictionetEngineTcp.Groups.host_rows_Line
@@ -50,16 +54,18 @@ def host.Tcp.recover_loop
   Result (P × host.Config × Clause3_Settings × R × (host.index.Index H X)
     × (host.timers.Wheel H) × (host.rows.Fifo H) × (host.rows.Fifo H) ×
     (host.rows.All H) × (Array Std.U8 32#usize) × (Array Std.U8 32#usize) ×
-    Std.U32 × (Option (host.Answer H F)) × Bool × Std.U64 × (Array Std.U64
-    7#usize))
+    Std.U32 × (Option (fictionet_interface_streams.Event H
+    host.rows.SocketPair F host.upper.Status host.upper.Fact types.CallError))
+    × (Option host.upper.Answer) × Bool × Std.U64 × (Array Std.U64 7#usize)
+    × (Array Std.U64 10#usize))
   := do
   let o ← host.rows.All.impl.head coremarkerCopyInst self.all
   match o with
   | none =>
     ok (self.ip, self.config, self.settings, self.rows, self.index,
       self.timers, self.sending, self.telling, self.all, self.isn_key,
-      self.port_key, self.next_ephemeral, self.answer, self.report_turn,
-      self.now, self.drops)
+      self.port_key, self.next_ephemeral, self.answer, self.reply,
+      self.report_turn, self.now, self.drops, self.refusals)
   | some id =>
     let (a, t) ←
       host.rows.All.unlink coremarkerCopyInst fictionet_corepoolPoolRRowHInst
@@ -86,7 +92,7 @@ def host.Tcp.recover
   (now : fictionet_core.Time) :
   Result (host.Tcp P R X H C B F Clause3_Settings)
   := do
-  let (t, c, t1, t2, i, w, f, f1, a, a1, a2, i1, o, b, i2, a3) ←
+  let (t, c, t1, t2, i, w, f, f1, a, a1, a2, i1, o, o1, b, i2, a3, a4) ←
     host.Tcp.recover_loop fictionet_corepoolPoolRRowHInst coremarkerCopyInst
       self
   let i3 ←
@@ -111,6 +117,7 @@ def host.Tcp.recover
       port_key := a2,
       next_ephemeral := i1,
       answer := o,
+      reply := o1,
       parked := none,
       report := none,
       report_turn := b,
@@ -118,7 +125,8 @@ def host.Tcp.recover
       located := none,
       quiet_until := (some i4),
       now := i2,
-      drops := a3
+      drops := a3,
+      refusals := a4
     }
 
 end fictionet_engine_tcp

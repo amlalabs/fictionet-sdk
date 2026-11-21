@@ -48,7 +48,9 @@ def calls.Sockets.waiting_parts
     match r with
     | Record.Binding _ => ok none
     | Record.Listening _ _ => ok none
-    | Record.Waiting _ peer _ held _ => ok (some (peer, held))
+    | Record.Waiting _ peer _ held _ =>
+      let t ← MemoryInst.corecloneCloneInst.clone peer
+      ok (some (t, held))
     | Record.Connection _ _ => ok none
     | Record.Releasing _ => ok none
     | Record.Opening _ => ok none

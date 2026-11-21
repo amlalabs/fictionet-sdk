@@ -3,10 +3,10 @@ module
 public import Aeneas
 public import FictionetCore.Groups.pool_FreeList
 public import FictionetCore.Groups.pool_State
+public import FictionetInterfaceStreams.Groups.Endpoint
 public import FictionetEngineSockets.Groups.Held
 public import FictionetEngineSockets.Groups.Link
 public import FictionetEngineSockets.Groups.Record
-public import FictionetEngineSockets.Groups.Endpoint
 public import FictionetEngineSockets.Groups.Memory
 public import FictionetEngineSockets.Groups.Fixed
 @[expose] public section
@@ -33,14 +33,18 @@ def
   Fixed.Insts.Fictionet_engine_socketsMemoryEPFBXIGCDNFreeListRecordArraySlotRecordRECORDSFreeListHeldArraySlotHeldHELDArrayLinkLINKS
   {E : Type _} {P : Type _} (F : Type _) (B : Type _) (X : Type _) (I : Type _)
   (G : Type _) (C : Type _) (D : Type _) (N : Type _) (RECORDS : Std.Usize)
-  (HELD : Std.Usize) (LINKS : Std.Usize) (EndpointInst1 : Endpoint E)
-  (coremarkerCopyInst1 : core.marker.Copy P) : Memory (Fixed E P F B X I G C D
-  N RECORDS HELD LINKS) E P F B X I G C D N (fictionet_core.pool.FreeList
-  (Record E P) (Array (fictionet_core.pool.Slot (Record E P)) RECORDS))
-  (fictionet_core.pool.FreeList (Held P F I G C) (Array
+  (HELD : Std.Usize) (LINKS : Std.Usize)
+  (fictionet_interface_streamsEndpointInst1 :
+  fictionet_interface_streams.Endpoint E) (coremarkerCopyInst1 :
+  core.marker.Copy E) (corecloneCloneInst1 : core.clone.Clone P) : Memory
+  (Fixed E P F B X I G C D N RECORDS HELD LINKS) E P F B X I G C D N
+  (fictionet_core.pool.FreeList (Record E P) (Array (fictionet_core.pool.Slot
+  (Record E P)) RECORDS)) (fictionet_core.pool.FreeList (Held P F I G C) (Array
   (fictionet_core.pool.Slot (Held P F I G C)) HELD)) (Array Link LINKS) := {
-  EndpointInst := EndpointInst1
+  fictionet_interface_streamsEndpointInst :=
+    fictionet_interface_streamsEndpointInst1
   coremarkerCopyInst := coremarkerCopyInst1
+  corecloneCloneInst := corecloneCloneInst1
   fictionet_corepoolPoolSelf_RecordsRecordIdInst :=
     fictionet_core.pool.FreeList.Insts.Fictionet_corePoolPoolTId
     (Array.Insts.CoreConvertAsRefSlice (fictionet_core.pool.Slot (Record E P))

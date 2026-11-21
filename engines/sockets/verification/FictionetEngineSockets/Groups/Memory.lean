@@ -3,10 +3,10 @@ module
 public import Aeneas
 public import FictionetCore.Groups.pool_Id
 public import FictionetCore.Groups.pool_Pool
+public import FictionetInterfaceStreams.Groups.Endpoint
 public import FictionetEngineSockets.Groups.Held
 public import FictionetEngineSockets.Groups.Link
 public import FictionetEngineSockets.Groups.Record
-public import FictionetEngineSockets.Groups.Endpoint
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -32,8 +32,10 @@ structure Memory (Self : Type _) (Self_Endpoint : Type _) (Self_Peer : Type _)
   (Self_Info : Type _) (Self_Report : Type _) (Self_Error : Type _)
   (Self_Datagram : Type _) (Self_Message : Type _) (Self_Records : Type _)
   (Self_Held : Type _) (Self_Links : Type _) where
-  EndpointInst : Endpoint Self_Endpoint
-  coremarkerCopyInst : core.marker.Copy Self_Peer
+  fictionet_interface_streamsEndpointInst :
+    fictionet_interface_streams.Endpoint Self_Endpoint
+  coremarkerCopyInst : core.marker.Copy Self_Endpoint
+  corecloneCloneInst : core.clone.Clone Self_Peer
   fictionet_corepoolPoolSelf_RecordsRecordIdInst : fictionet_core.pool.Pool
     Self_Records (Record Self_Endpoint Self_Peer) fictionet_core.pool.Id
   fictionet_corepoolPoolSelf_HeldHeldIdInst : fictionet_core.pool.Pool

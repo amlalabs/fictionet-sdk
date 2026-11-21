@@ -35,6 +35,7 @@ inductive host.Front (B : Type _) where
   Std.U8 →
   Std.U32 →
   ((Slice Std.U8) × (Slice Std.U8)) →
+  Slice Std.U8 →
   host.Front B
 | Advise : fictionet_core.endpoints.Advice → host.Front B
 

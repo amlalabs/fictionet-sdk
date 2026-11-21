@@ -13,6 +13,7 @@ unsafe_code = "forbid"
 [dependencies]
 fictionet-core = { path = "../../core" }
 fictionet-interface-datagrams = { path = "../../interfaces/datagrams" }
+fictionet-interface-streams = { path = "../../interfaces/streams" }
 fictionet-proto-tcp = { path = "../../protocols/tcp" }
 
 [dev-dependencies]

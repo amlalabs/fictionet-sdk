@@ -239,7 +239,10 @@ impl<M: Memory> Sockets<M> {
             found.accepts -= 1;
             found.records -= 1;
         }
-        self.say(sockets::Event::NewConnection { binding, peer });
+        self.say(sockets::Event::NewConnection {
+            binding,
+            peer: peer.clone(),
+        });
         if accepted {
             self.set_record(
                 slot,

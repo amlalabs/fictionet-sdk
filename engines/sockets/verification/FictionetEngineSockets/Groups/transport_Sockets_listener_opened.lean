@@ -77,9 +77,10 @@ def transport.Sockets.listener_opened
           | Record.Releasing _ => ok (get_mut_back o)
           | Record.Opening _ => ok (get_mut_back o)
       else ok self1.records
+    let t1 ← MemoryInst.corecloneCloneInst.clone peer
     let self2 ←
       Sockets.say MemoryInst { self1 with records := t }
-        (fictionet_interface_sockets.Event.NewConnection binding peer)
+        (fictionet_interface_sockets.Event.NewConnection binding t1)
     if accepted
     then
       let self3 ←
@@ -123,9 +124,10 @@ def transport.Sockets.listener_opened
             | Record.Releasing _ => ok (get_mut_back o)
             | Record.Opening _ => ok (get_mut_back o)
         else ok self1.records
+      let t1 ← MemoryInst.corecloneCloneInst.clone peer
       let self2 ←
         Sockets.say MemoryInst { self1 with records := t }
-          (fictionet_interface_sockets.Event.NewConnection binding peer)
+          (fictionet_interface_sockets.Event.NewConnection binding t1)
       if accepted
       then
         let self3 ←

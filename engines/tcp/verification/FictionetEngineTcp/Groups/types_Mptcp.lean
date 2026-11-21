@@ -17,12 +17,15 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-namespace fictionet_engine_sockets
-/-- Trait declaration: [fictionet_engine_sockets::Endpoint]
-    Source: 'engines/sockets/src/lib.rs'
-    Visibility: public -/
-structure Endpoint (Self : Type _) where
-  coremarkerCopyInst : core.marker.Copy Self
-  remote_specified : Self → Result Bool
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
-end fictionet_engine_sockets
+namespace fictionet_engine_tcp
+/-- [fictionet_engine_tcp::types::Mptcp]
+    Source: 'engines/tcp/src/types.rs'
+    Visibility: public -/
+structure types.Mptcp where
+  octets : Array Std.U8 40#usize
+  len : Std.U8
+
+end fictionet_engine_tcp

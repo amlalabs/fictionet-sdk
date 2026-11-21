@@ -48,7 +48,9 @@ def calls.Sockets.open
     Clause0_Params Clause0_Info Clause0_Report Clause0_Error Clause0_Datagram
     Clause0_Message Clause0_Records Clause0_Held Clause0_Links)
   := do
-  let b ← MemoryInst.EndpointInst.remote_specified endpoint
+  let b ←
+    MemoryInst.fictionet_interface_streamsEndpointInst.remote_specified
+      endpoint
   if b
   then
     let (r, t) ←
