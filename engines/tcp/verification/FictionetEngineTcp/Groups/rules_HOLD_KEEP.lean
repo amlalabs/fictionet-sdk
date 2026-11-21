@@ -24,8 +24,8 @@ public import FictionetEngineTcp.Groups.send_SendBuffer
 public import FictionetEngineTcp.Groups.rules_Fx
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.rules_has
-public import FictionetEngineTcp.Groups.TcpConnection_spent
 public import FictionetEngineTcp.Groups.rules_TcpConnection_before
+public import FictionetEngineTcp.Groups.TcpConnection_spent
 public import FictionetEngineTcp.Groups.rules_cut_payload
 public import FictionetEngineTcp.Groups.rules_HOLD_DEFER
 public import FictionetEngineTcp.Groups.rules_HOLD_BARE
@@ -269,7 +269,7 @@ def rules.TcpConnection.hold_acks_loop
           ip_room_limit := i51,
           owed := b26,
           tick_at := o21,
-          spent_cached := b27
+          logged := b27
         } i52
     let (o22, index_mut_back) ← Array.index_mut_usize a1 i52
     let (item, o23) := core.option.Option.take o22
@@ -389,7 +389,7 @@ def rules.TcpConnection.hold_acks
         self.ip self.user self.fx self.fx_len self.deferred self.deferred_len
         self.releasing self.retained_syn self.previous_time_wait self.pinned
         self.services self.choice self.ip_work_limit self.ip_room_limit
-        self.owed self.tick_at self.spent_cached false 0#usize 0#usize
+        self.owed self.tick_at self.logged false 0#usize 0#usize
     if bare
     then
       let t ←

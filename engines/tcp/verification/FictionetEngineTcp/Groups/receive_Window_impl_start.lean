@@ -8,8 +8,8 @@ public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.receive_Window_impl_ready
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
-public import FictionetEngineTcp.Groups.TcpConnection_spent
 public import FictionetEngineTcp.Groups.rules_TcpConnection_before
+public import FictionetEngineTcp.Groups.TcpConnection_spent
 public import FictionetEngineTcp.Groups.rules_HOLD_KEEP
 public import FictionetEngineTcp.Groups.TcpConnection_time_wait_event
 public import FictionetEngineTcp.Groups.rules_TcpConnection_receive_icmp
@@ -66,7 +66,8 @@ def TcpConnection.below_event
     TcpConnection.time_wait_event coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
       coreconvertAsRefRSliceU8Inst coreconvertAsMutRSliceU8Inst
-      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst self
+      coreconvertAsRefVSliceU64Inst coreconvertAsMutVSliceU64Inst
+      { self with logged := true }
   let segment ←
     match below with
     | types.FromIp.Segment _ _ => ok true
