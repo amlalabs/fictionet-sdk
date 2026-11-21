@@ -4,7 +4,8 @@ public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetInterfaceDatagrams.Groups.Arrival
 public import FictionetInterfaceDatagrams.Groups.Incoming
-public import FictionetEngineTcp.Groups.types_Route
+public import FictionetInterfaceDatagrams.Groups.Options4
+public import FictionetEngineTcp.Groups.types_RouteKind
 public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.rules_Raw
@@ -88,7 +89,8 @@ def rules.TcpConnection.arrived
   Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)
   (incoming : fictionet_interface_datagrams.Incoming
   fictionet_core.addresses.Address (fictionet_interface_datagrams.Arrival
-  (types.Segment Clause0_Packet) types.Route)) :
+  (types.Segment Clause0_Packet) types.Route)
+  fictionet_interface_datagrams.Options4) :
   Result (Bool × (TcpConnection M Clause0_Packet Clause0_Packets
     Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User
     Clause0_Deferred))

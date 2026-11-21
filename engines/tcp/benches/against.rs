@@ -80,6 +80,7 @@ fn received(arrival: Arrival<Mem>) -> IpUp<Mem> {
     IpUp::<Mem>::Upward(Upward::Transport {
         protocol: PROTOCOL,
         d: Incoming::<Mem> {
+            options: fictionet_engine_tcp::Options4::NONE,
             source: LOOPBACK,
             destination: LOOPBACK,
             arrival,
@@ -854,7 +855,7 @@ impl<const E: bool> Ours<E> {
             in_engine::<E, _>(|| Source::<Down<IpRequest<Mem>>>::next(engine))
         {
             if let datagrams::Request::Send(send) = output {
-                link.push(encode(send.payload, client));
+                link.push(encode(send.payload.segment, client));
             }
         }
         while let Some(Up(event)) = in_engine::<E, _>(|| Source::<Up<Event<Mem>>>::next(engine)) {
@@ -899,6 +900,7 @@ impl<const E: bool> Pair for Ours<E> {
         let mut take = || self.buffers.pop().expect("a buffer for each open");
         let passive = Command::<Mem>::Listen {
             endpoint: Endpoint {
+                remote_broadcast: false,
                 address: None,
                 port: SERVER_PORT,
                 remote: None,
@@ -910,6 +912,7 @@ impl<const E: bool> Pair for Ours<E> {
         };
         let active = Command::<Mem>::Open {
             endpoint: Endpoint {
+                remote_broadcast: false,
                 address: Some(LOOPBACK),
                 port: CLIENT_PORT,
                 remote: Some(Socket {
@@ -1491,7 +1494,7 @@ fn prepare_control(case: Control) -> ControlInput {
         p.write(&[37]);
         while let Some(Down(output)) = Source::<Down<IpRequest<Mem>>>::next(&mut *p.a) {
             if let datagrams::Request::Send(send) = output {
-                assert_eq!(send.payload.payload.len(), 1);
+                assert_eq!(send.payload.segment.payload.len(), 1);
                 packets += 1;
             }
         }
@@ -1525,7 +1528,7 @@ fn exercise_control(input: &mut ControlInput, case: Control) {
     let mut packets = 0;
     while let Some(Down(output)) = Source::<Down<IpRequest<Mem>>>::next(&mut *input.engine) {
         if let datagrams::Request::Send(send) = output {
-            assert_eq!(send.payload.payload.bytes(), [91]);
+            assert_eq!(send.payload.segment.payload.bytes(), [91]);
             packets += 1;
         }
     }

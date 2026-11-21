@@ -20,14 +20,15 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_interface_datagrams
-/-- Trait implementation: [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::Incoming<A, R>}]
+/-- Trait implementation: [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::Incoming<A, R, O>}]
     Source: 'interfaces/datagrams/src/lib.rs' -/
 @[reducible]
-def Incoming.Insts.CoreCloneClone {A : Type _} {R : Type _} (corecloneCloneInst
-  : core.clone.Clone A) (corecloneCloneInst1 : core.clone.Clone R) :
-  core.clone.Clone (Incoming A R) := {
+def Incoming.Insts.CoreCloneClone {A : Type _} {R : Type _} {O : Type _}
+  (corecloneCloneInst : core.clone.Clone A) (corecloneCloneInst1 :
+  core.clone.Clone R) (corecloneCloneInst2 : core.clone.Clone O) :
+  core.clone.Clone (Incoming A R O) := {
   clone := Incoming.Insts.CoreCloneClone.clone corecloneCloneInst
-    corecloneCloneInst1
+    corecloneCloneInst1 corecloneCloneInst2
 }
 
 end fictionet_interface_datagrams

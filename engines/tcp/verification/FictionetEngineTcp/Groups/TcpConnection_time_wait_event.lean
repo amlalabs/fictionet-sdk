@@ -5,10 +5,11 @@ public import FictionetCore.Groups.addresses_Address
 public import FictionetInterfaceDatagrams.Groups.Arrival
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
 public import FictionetInterfaceDatagrams.Groups.Incoming
+public import FictionetInterfaceDatagrams.Groups.Options4
 public import FictionetInterfaceDatagrams.Groups.TransportError
 public import FictionetInterfaceDatagrams.Groups.Up
 public import FictionetInterfaceDatagrams.Groups.Upward
-public import FictionetEngineTcp.Groups.types_Route
+public import FictionetEngineTcp.Groups.types_RouteKind
 public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.rules_Raw
@@ -76,7 +77,8 @@ def TcpConnection.below_event
   (below : fictionet_interface_datagrams.Up
   (fictionet_interface_datagrams.Incoming fictionet_core.addresses.Address
   (fictionet_interface_datagrams.Arrival (types.Segment Clause0_Packet)
-  types.Route)) (fictionet_interface_datagrams.TransportError Clause0_Packet
+  types.Route) fictionet_interface_datagrams.Options4)
+  (fictionet_interface_datagrams.TransportError Clause0_Packet
   fictionet_interface_datagrams.IcmpMessage)) :
   Result (TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
     Clause0_Bitmap Clause0_Sent Clause0_Ip Clause0_User Clause0_Deferred)

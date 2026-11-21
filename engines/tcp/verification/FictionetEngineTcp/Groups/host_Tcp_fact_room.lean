@@ -6,12 +6,13 @@ public import FictionetCore.Groups.addresses_Address
 public import FictionetCore.Groups.endpoints_Ip
 public import FictionetInterfaceDatagrams.Groups.Arrival
 public import FictionetInterfaceDatagrams.Groups.Incoming
+public import FictionetInterfaceDatagrams.Groups.Options4
 public import FictionetInterfaceDatagrams.Groups.Up
 public import FictionetInterfaceDatagrams.Groups.Upward
 public import FictionetProtoTcp.Groups.tcp_flags_ACK
 public import FictionetProtoTcp.Groups.tcp_flags_RST
 public import FictionetProtoTcp.Groups.tcp_flags_SYN
-public import FictionetEngineTcp.Groups.types_Route
+public import FictionetEngineTcp.Groups.types_RouteKind
 public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.PROTOCOL
 public import FictionetEngineTcp.Groups.host_rows_Key
@@ -96,7 +97,8 @@ def host.Tcp.segment_to
   (id : Clause1_Handle) (now : fictionet_core.Time)
   (incoming : fictionet_interface_datagrams.Incoming
   fictionet_core.addresses.Address (fictionet_interface_datagrams.Arrival
-  (types.Segment Clause1_Clause0_Packet) types.Route)) :
+  (types.Segment Clause1_Clause0_Packet) types.Route)
+  fictionet_interface_datagrams.Options4) :
   Result (host.Tcp P M Clause1_Handle Clause1_Rows Clause1_Buckets
     Clause1_Spare Clause1_Clause0_Packet Clause1_Clause0_Packets
     Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent
@@ -155,7 +157,8 @@ def host.Tcp.listening
   (now : fictionet_core.Time) (id : Clause1_Handle)
   (incoming : fictionet_interface_datagrams.Incoming
   fictionet_core.addresses.Address (fictionet_interface_datagrams.Arrival
-  (types.Segment Clause1_Clause0_Packet) types.Route)) :
+  (types.Segment Clause1_Clause0_Packet) types.Route)
+  fictionet_interface_datagrams.Options4) :
   Result (host.Tcp P M Clause1_Handle Clause1_Rows Clause1_Buckets
     Clause1_Spare Clause1_Clause0_Packet Clause1_Clause0_Packets
     Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent

@@ -4,8 +4,7 @@
 mod support;
 
 use fictionet_engine_tcp::{
-    CallError, Changes, Config, KeepAlive, OpenOptions, Options, Report, Segment, State,
-    Timestamps, flags,
+    CallError, Changes, Config, KeepAlive, Options, Report, Segment, State, Timestamps, flags,
 };
 use support::*;
 
@@ -939,8 +938,6 @@ fn simultaneous_close_raced_with_data() {
 
 fn user_timeout(mut h: Host, state: State) {
     let duration = 2000;
-    // The timeout comes with a SEND of no octets, which LISTEN, FIN-WAIT-1
-    // and LAST-ACK refuse; its timeout holds all the same.
     assert!(h.command(set(Changes {
         timeout_ms: Some(Some(duration)),
         ..Changes::kept()
@@ -1773,16 +1770,10 @@ fn set_hop_limit() {
             .any(|p| has(&p.segment, flags::SYN) && p.ttl == Some(42))
     );
     assert!(syn.iter().all(|p| p.ttl == Some(42)));
-    assert!(h.command(abort()));
-    h.outgoing();
-    assert_eq!(h.tcp.state(), State::Closed);
-    assert!(h.command(h.active_open_with(OpenOptions {
+    assert!(h.command(set(Changes {
         ttl: Some(51),
-        ..OpenOptions::kept()
+        ..Changes::kept()
     })));
-    let changed = h.outgoing();
-    assert!(changed.iter().any(|p| has(&p.segment, flags::SYN)));
-    assert!(changed.iter().all(|p| p.ttl == Some(51)));
     h.advance(h.tcp.rto());
     let retransmit = h.outgoing();
     assert!(retransmit.iter().any(|p| has(&p.segment, flags::SYN)));

@@ -183,16 +183,12 @@ fn write(data: Octets<Buf>, urgent: bool, push: bool) -> Command<Mem> {
     })
 }
 
-/// SEND of no octets whose parameters change the settings `changes`
-/// (RFC 9293 section 3.9.1.2, the settings with it as section 3.9.1
-/// allows).
+/// The connection's settings call, with the settings `changes`.
 fn change(changes: Changes) -> Command<Mem> {
-    let mut params = SendParams::flags(false, false);
-    params.changes = changes;
-    call(streams::Call::Send {
-        data: Octets::new(Buf(Rc::from(Vec::<u8>::new()))),
-        params,
-    })
+    streams::Command::Set {
+        slot: (),
+        settings: changes,
+    }
 }
 
 /// The report a notice carries, if it is one.
@@ -223,6 +219,7 @@ fn arrival_at(here: Address, from: Address, segment: Segment<Buf>, more: bool) -
     datagrams::Up::Upward(Upward::Transport {
         protocol: PROTOCOL,
         d: datagrams::Incoming {
+            options: Options4::NONE,
             source: from,
             destination: here,
             arrival: datagrams::Arrival {
@@ -311,6 +308,7 @@ impl<const N: usize> Side<N> {
     /// `address`, and the peer's socket when `remote`.
     fn endpoint(&self, address: bool, remote: bool) -> Endpoint {
         Endpoint {
+            remote_broadcast: false,
             address: if address {
                 Some(self.here.address)
             } else {
@@ -406,7 +404,7 @@ impl<const N: usize> Side<N> {
         let mut out = Vec::new();
         while let Some(Down(output)) = Source::<Down<IpRequest<Mem>>>::next(&mut *self.tcp) {
             if let datagrams::Request::Send(send) = output {
-                let segment = send.payload;
+                let segment = send.payload.segment;
                 if segment.flags & flags::SYN != 0 {
                     if let Some(mss) = segment.options.mss {
                         self.peer_mss = mss as u64;
@@ -1772,16 +1770,16 @@ fn set_diffserv_takes_six_bits_only() {
     assert_eq!(Dscp::new(255), None);
     let mut a = Side::<160>::new(engine(plain(), 5));
     let top = Dscp::new(63).expect("six bits");
-    let mut endpoint = a.endpoint(true, true);
-    endpoint.options.changes.diffserv = Some(top);
-    let open = streams::Command::Open {
-        endpoint,
-        receive: vec![0; a.receive],
-        send: vec![0; a.send],
-    };
-    a.command(2, open);
+    a.command(
+        0,
+        change(Changes {
+            diffserv: Some(top),
+            ..Changes::kept()
+        }),
+    );
     assert_eq!(a.tcp.diffserv(), 63);
     assert!(a.notices.is_empty());
+    a.command(2, a.active_open());
     let sent = a.tcp.ip.front();
     assert!(matches!(
         sent,
@@ -1903,7 +1901,7 @@ fn a_spent_abort_always_has_room() {
     assert!(requests.len() > ip_before);
     assert!(matches!(
         requests.last(),
-        Some(datagrams::Request::Send(send)) if send.payload.flags == flags::RST
+        Some(datagrams::Request::Send(send)) if send.payload.segment.flags == flags::RST
     ));
     let mut notices = Vec::new();
     while let Some(Up(n)) = Source::<Up<Told>>::next(&mut *run.a.tcp) {
@@ -2567,7 +2565,7 @@ fn the_first_syn_waits_for_the_local_address() {
     let datagrams::Request::Send(send) = &sent[0] else {
         panic!("a SYN")
     };
-    assert_eq!(send.payload.flags, flags::SYN);
+    assert_eq!(send.payload.segment.flags, flags::SYN);
     assert_eq!(send.source, chosen);
     step_below(&mut run.a.tcp, 2, vec![selected(Address::V4(0x0a00_0043))]);
     assert_eq!(run.a.tcp.local_address(), Some(chosen));
@@ -3025,10 +3023,7 @@ fn refusals_in_listen_and_after() {
 fn an_open_for_a_broadcast_remote_is_refused() {
     let mut a = Side::<160>::new(engine(plain(), 1_000_000));
     let mut endpoint = a.endpoint(true, true);
-    endpoint.remote = Some(Socket {
-        address: Address::V4(0xffff_ffff),
-        port: B_SOCKET.port,
-    });
+    endpoint.remote_broadcast = true;
     let open = streams::Command::Open {
         endpoint,
         receive: vec![0; a.receive],
@@ -3185,6 +3180,7 @@ fn the_ready_made_memories_carry_a_connection() {
     fn open<M: Memory<Packet = Buf, Buffer = Bytes>>(engine: &mut TcpConnection<M>) {
         let open: Command<M> = streams::Command::Open {
             endpoint: Endpoint {
+                remote_broadcast: false,
                 address: Some(A_SOCKET.address),
                 port: A_SOCKET.port,
                 remote: Some(B_SOCKET),
@@ -3225,4 +3221,77 @@ fn the_ready_made_memories_carry_a_connection() {
     let mut boxed = Box::new(TcpConnection::new(plain(), parts).ok().expect("valid"));
     open(&mut boxed);
     assert_eq!(boxed.into_parts().ip.len(), 48);
+}
+
+/// RFC 791 section 3.1: a source route is written as its option, the type
+/// (131 loose, 137 strict), the length, the pointer to the first address,
+/// then the addresses; no route writes no option.
+#[test]
+fn a_route_is_written_as_its_ip_option() {
+    let mut hops = [0u32; MAX_ROUTE];
+    hops[0] = 0x0a00_0005;
+    hops[1] = 0x0a00_0006;
+    let loose = Route {
+        kind: RouteKind::Loose,
+        hops,
+        len: 2,
+    };
+    let written = route_options(&Some(loose));
+    assert_eq!(
+        written.bytes(),
+        [131, 11, 4, 10, 0, 0, 5, 10, 0, 0, 6].as_slice()
+    );
+    let strict = Route {
+        kind: RouteKind::Strict,
+        ..loose
+    };
+    assert_eq!(route_options(&Some(strict)).bytes()[0], 137);
+    assert_eq!(route_options(&None), Options4::NONE);
+    assert_eq!(route_octets(&Some(loose)) as usize, 12);
+}
+
+/// RFC 9293 section 3.9.2.1 (MUST-53): "When a TCP connection is OPENed
+/// passively and a packet arrives with a completed IP Source Route Option
+/// (containing a return route), TCP implementations MUST save the return
+/// route and use it for all segments sent on this connection": the
+/// SYN-ACK goes with the return route as its IP option. It carries the
+/// receive buffer's size and the octets not yet read (`Outgoing`).
+#[test]
+fn a_return_route_goes_with_every_segment_sent() {
+    let mut a = Side::<160>::new(engine(plain(), 1_000_000));
+    a.command(0, a.passive_open());
+    let mut hops = [0u32; MAX_ROUTE];
+    hops[0] = 0x0a00_0009;
+    let route = Route {
+        kind: RouteKind::Strict,
+        hops,
+        len: 1,
+    };
+    let syn = Segment {
+        source_port: B_SOCKET.port,
+        destination_port: A_SOCKET.port,
+        seq: 7_000,
+        ack: 0,
+        flags: flags::SYN,
+        window: 65535,
+        urgent: 0,
+        options: Options::absent(),
+        mptcp: Mptcp::empty(),
+        payload: Payload::empty(),
+    };
+    let mut input = arrival(syn, false);
+    if let datagrams::Up::Upward(Upward::Transport { d, .. }) = &mut input {
+        d.arrival.return_route = Some(route);
+    }
+    step_below(&mut a.tcp, 1, vec![input]);
+    assert_eq!(a.tcp.state(), State::SynReceived);
+    let Some(Down(datagrams::Request::Send(syn_ack))) =
+        Source::<Down<IpRequest<Mem>>>::next(&mut *a.tcp)
+    else {
+        panic!("a SYN-ACK");
+    };
+    assert_eq!(syn_ack.payload.segment.flags, flags::SYN | flags::ACK);
+    assert_eq!(syn_ack.options, route_options(&Some(route)));
+    assert_eq!(syn_ack.payload.rcv_buff as usize, a.receive);
+    assert_eq!(syn_ack.payload.rcv_user, 0);
 }

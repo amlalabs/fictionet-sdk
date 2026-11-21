@@ -6,15 +6,15 @@ public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.types_CallError
 public import FictionetEngineTcp.Groups.rules_Raw
 public import FictionetEngineTcp.Groups.Hold
+public import FictionetEngineTcp.Groups.types_KeepAlive
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
 public import FictionetEngineTcp.Groups.rules_TcpConnection_draw_iss
 public import FictionetEngineTcp.Groups.rules_syn_state
 public import FictionetEngineTcp.Groups.rules_TcpConnection_quiet
-public import FictionetEngineTcp.Groups.types_OpenOptions
 public import FictionetEngineTcp.Groups.rules_TcpConnection_refuse
 public import FictionetEngineTcp.Groups.receive_Window_fits
 public import FictionetEngineTcp.Groups.rules_TcpConnection_set_user_timeout
-public import FictionetEngineTcp.Groups.rules_TcpConnection_set_keep_alive
+public import FictionetEngineTcp.Groups.rules_TcpConnection_retries_below
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -60,7 +60,7 @@ def rules.TcpConnection.active_open
       ok (false, self1)
     | some remote =>
       let b1 ← fictionet_core.endpoints.Address.is_group remote.address
-      if b1
+      if b1 || endpoint.remote_broadcast
       then
         let self1 ←
           rules.TcpConnection.refuse memoryMemoryInst self
@@ -144,7 +144,7 @@ def rules.TcpConnection.open
     Clause0_Deferred))
   := do
   let (refresh, self1) ←
-    rules.TcpConnection.choose memoryMemoryInst self endpoint.options
+    rules.TcpConnection.change memoryMemoryInst self endpoint.options.changes
   let (b, self2) ←
     rules.TcpConnection.take_buffers memoryMemoryInst self1 receive send
   let (self3, refresh1) ←

@@ -29,9 +29,9 @@ namespace fictionet_engine_sockets
     Visibility: public -/
 structure Memory (Self : Type _) (Self_Endpoint : Type _) (Self_Peer : Type _)
   (Self_Buffer : Type _) (Self_Octets : Type _) (Self_Params : Type _)
-  (Self_Info : Type _) (Self_Report : Type _) (Self_Error : Type _)
-  (Self_Datagram : Type _) (Self_Message : Type _) (Self_Records : Type _)
-  (Self_Held : Type _) (Self_Links : Type _) where
+  (Self_Settings : Type _) (Self_Info : Type _) (Self_Report : Type _)
+  (Self_Error : Type _) (Self_Datagram : Type _) (Self_Message : Type _)
+  (Self_Records : Type _) (Self_Held : Type _) (Self_Links : Type _) where
   fictionet_interface_streamsEndpointInst :
     fictionet_interface_streams.Endpoint Self_Endpoint
   coremarkerCopyInst : core.marker.Copy Self_Endpoint

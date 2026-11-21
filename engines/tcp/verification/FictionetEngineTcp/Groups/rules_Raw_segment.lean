@@ -6,9 +6,9 @@ public import FictionetCore.Groups.endpoints_Address_is_v4
 public import FictionetCore.Groups.endpoints_Ip
 public import FictionetInterfaceDatagrams.Groups.Arrival
 public import FictionetInterfaceDatagrams.Groups.Incoming
-public import FictionetInterfaceDatagrams.Groups.Options4_NONE
+public import FictionetInterfaceDatagrams.Groups.Options4
 public import FictionetInterfaceDatagrams.Groups.Request
-public import FictionetEngineTcp.Groups.types_Route
+public import FictionetEngineTcp.Groups.types_RouteKind
 public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.rules_Raw
 public import FictionetEngineTcp.Groups.types_Mptcp_empty
@@ -17,6 +17,7 @@ public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.host_DropReason
 public import FictionetEngineTcp.Groups.host_rows_Line
 public import FictionetEngineTcp.Groups.host_Tcp_drop
+public import FictionetEngineTcp.Groups.types_route_options_loop
 public import FictionetEngineTcp.Groups.rules_receiver_limit
 public import FictionetEngineTcp.Groups.types_Options_absent
 public import FictionetEngineTcp.Groups.rules_segment_length
@@ -103,7 +104,8 @@ def host.Tcp.closed
   Clause1_Clause0_Ip Clause1_Clause0_User Clause1_Clause0_Deferred)
   (incoming : fictionet_interface_datagrams.Incoming
   fictionet_core.addresses.Address (fictionet_interface_datagrams.Arrival
-  (types.Segment Clause1_Clause0_Packet) types.Route)) :
+  (types.Segment Clause1_Clause0_Packet) types.Route)
+  fictionet_interface_datagrams.Options4) :
   Result (host.Tcp P M Clause1_Handle Clause1_Rows Clause1_Buckets
     Clause1_Spare Clause1_Clause0_Packet Clause1_Clause0_Packets
     Clause1_Clause0_Buffer Clause1_Clause0_Bitmap Clause1_Clause0_Sent
@@ -125,6 +127,7 @@ def host.Tcp.closed
           host.DropReason.ReportWaiting
       else
         let b1 ← fictionet_core.endpoints.Address.is_v4 incoming.destination
+        let o1 ← types.route_options incoming.arrival.return_route
         let i ← rules.receiver_limit (¬ b1) none
         ok
           {
@@ -140,8 +143,9 @@ def host.Tcp.closed
                     tos := 0#u8,
                     hop_limit := (some self.config.ttl),
                     dont_fragment := true,
-                    options := fictionet_interface_datagrams.Options4.NONE,
-                    payload := segment,
+                    options := o1,
+                    payload :=
+                      { segment, rcv_buff := 0#u32, rcv_user := 0#u32 },
                     receiver_limit := (some i),
                     initializing := false
                   }))

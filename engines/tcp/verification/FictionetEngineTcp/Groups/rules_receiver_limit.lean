@@ -8,8 +8,10 @@ public import FictionetEngineTcp.Groups.types_Payload
 public import FictionetEngineTcp.Groups.rules_Header
 public import FictionetEngineTcp.Groups.rules_Raw
 public import FictionetEngineTcp.Groups.Hold
+public import FictionetEngineTcp.Groups.receive_Window_impl_ready
 public import FictionetEngineTcp.Groups.rules_Before
 public import FictionetEngineTcp.Groups.types_Payload_is_empty
+public import FictionetEngineTcp.Groups.types_route_options_loop
 public import FictionetEngineTcp.Groups.receive_Window_impl_held
 public import FictionetEngineTcp.Groups.types_options_octets
 public import FictionetEngineTcp.Groups.send_Sent_EMPTY
@@ -82,17 +84,26 @@ def rules.TcpConnection.queue_segment
       let i ← self.tcb.diffserv <<< 2#i32
       let tos ← lift (i ||| ecn)
       let limit ← rules.receiver_limit self.tcb.ipv6 self.tcb.peer_mss
+      let options ← types.route_options self.tcb.source_route
+      let rcv_buff ← lift (UScalar.cast .U32 self.tcb.receive_capacity)
+      let i1 ←
+        receive.Window.impl.ready
+          memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+          memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+          memoryMemoryInst.coreconvertAsRefSelf_BitmapSliceU64Inst
+          memoryMemoryInst.coreconvertAsMutSelf_BitmapSliceU64Inst self.window
+      let rcv_user ← lift (UScalar.cast .U32 i1)
       let b1 ←
         rules.TcpConnection.replaces_queued_ack memoryMemoryInst
           { self with logged := true } h (¬ b)
       if b1
       then
-        let i1 ←
+        let i2 ←
           fictionet_core.queue.Ring.impl.len
             memoryMemoryInst.coreconvertAsRefSelf_IpSliceOptionOwedInst
             memoryMemoryInst.coreconvertAsMutSelf_IpSliceOptionOwedInst 
             self.ip
-        let newest ← i1 - 1#usize
+        let newest ← i2 - 1#usize
         let (o, get_mut_back) ←
           fictionet_core.queue.Ring.get_mut
             memoryMemoryInst.coreconvertAsRefSelf_IpSliceOptionOwedInst
@@ -117,7 +128,10 @@ def rules.TcpConnection.queue_segment
                     destination_port := self.tcb.remote_port,
                     tos,
                     ttl := self.tcb.ttl,
-                    receiver_limit := limit
+                    receiver_limit := limit,
+                    options,
+                    rcv_buff,
+                    rcv_user
                 }))
             ok { self with ip := r, logged := true }
           | send.Owed.Query _ =>
@@ -150,7 +164,10 @@ def rules.TcpConnection.queue_segment
                   destination_port := self1.tcb.remote_port,
                   tos,
                   ttl := self.tcb.ttl,
-                  receiver_limit := limit
+                  receiver_limit := limit,
+                  options,
+                  rcv_buff,
+                  rcv_user
                 })))
             let r1 ←
               fictionet_core.queue.Ring.commit

@@ -1672,8 +1672,6 @@ impl Run {
             ("SO_REUSEADDR" | "SO_REUSEPORT", _) => Ok(()),
             ("SO_RCVBUF", Some(n)) => self.set_capacity(true, n),
             ("SO_SNDBUF", Some(n)) => self.set_capacity(false, n),
-            // The settings come with a SEND of no octets, which CLOSED and
-            // LISTEN refuse; the settings hold all the same.
             ("TCP_NODELAY", Some(n)) => self.command(set(Changes {
                 nagle: Some(n == 0),
                 ..Changes::kept()

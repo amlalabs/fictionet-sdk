@@ -322,6 +322,7 @@ fn arrived(source: Address, destination: Address, segment: Segment<Buf>) -> IpUp
     IpUp::<Mem>::Upward(Upward::Transport {
         protocol: PROTOCOL,
         d: Incoming::<Mem> {
+            options: fictionet_engine_tcp::Options4::NONE,
             source,
             destination,
             arrival: Arrival::<Mem> {
@@ -416,6 +417,7 @@ fn command(h: &mut Host, now: u64, c: host::Command<Mem>) -> Option<host::Event<
 /// What an OPEN names, the host choosing the rest.
 const fn endpoint(port: u16, remote: Option<Socket>) -> Endpoint {
     Endpoint {
+        remote_broadcast: false,
         address: None,
         port,
         remote,
@@ -428,7 +430,7 @@ fn wire(sent: IpRequest<Mem>) -> Option<IpUp<Mem>> {
     let datagrams::Request::Send(send) = sent else {
         return None;
     };
-    Some(arrived(send.source, send.destination, send.payload))
+    Some(arrived(send.source, send.destination, send.payload.segment))
 }
 
 impl<const M: usize, const H: usize, W: Wire> Pair<M, H, W> {
@@ -584,7 +586,7 @@ fn encode(sent: IpRequest<Mem>) -> Option<Packet> {
     let datagrams::Request::Send(send) = sent else {
         return None;
     };
-    let out = &send.payload;
+    let out = &send.payload.segment;
     Some(write_packet(
         send.source,
         send.destination,

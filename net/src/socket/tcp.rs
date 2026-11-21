@@ -11,7 +11,7 @@
 //! lie in the receive buffer (`TcpConnection::readable`), as smoltcp's ring
 //! is, and taken with a RECEIVE (`Call::Receive`), which opens the window.
 //! The socket's settings (timeout, keep-alive, Nagle) go to the connection
-//! with a SEND of no octets (`SendParams::changes`).
+//! with its settings call (`Command::Set`).
 //!
 //! What differs from smoltcp:
 //! - A keep-alive interval sets the idle time before the first probe; the
@@ -29,8 +29,8 @@ use fictionet_engine_tcp::rules::Raw;
 use fictionet_engine_tcp::send::{Owed, Sent};
 use fictionet_engine_tcp::{
     Arrival, Call, Changes, Command, Config, Endpoint, Event, Incoming, IpRequest, IpUp, KeepAlive,
-    Memory, OpenOptions, PROTOCOL, Parts, PathNotice, Report, Segment, SendParams, Socket as Ends,
-    State as Engine, TcpConnection, Upward, flags,
+    Memory, OpenOptions, Options4, PROTOCOL, Parts, PathNotice, Report, Segment, SendParams,
+    Socket as Ends, State as Engine, TcpConnection, Upward, flags,
 };
 use fictionet_interface_datagrams as datagrams;
 use fictionet_interface_streams as streams;
@@ -534,6 +534,7 @@ impl<'a> Socket<'a> {
                 port: local.port,
                 remote: None,
                 route: None,
+                remote_broadcast: false,
                 options: OpenOptions::kept(),
             },
             receive,
@@ -593,6 +594,7 @@ impl<'a> Socket<'a> {
                     port: remote.port,
                 }),
                 route: None,
+                remote_broadcast: cx.directed_broadcast(&remote.addr),
                 options: OpenOptions::kept(),
             },
             receive,
@@ -776,13 +778,11 @@ impl<'a> Socket<'a> {
         self.command(streams::Command::Stream { slot: (), call });
     }
 
-    /// The settings `changes`, with a SEND of no octets.
+    /// The connection's settings call with the settings `changes`.
     fn change(&mut self, changes: Changes) {
-        let mut params = SendParams::flags(false, false);
-        params.changes = changes;
-        self.call(streams::Call::Send {
-            data: Octets::new(Buf::take(0, 0)),
-            params,
+        self.command(streams::Command::Set {
+            slot: (),
+            settings: changes,
         });
     }
 
@@ -837,7 +837,7 @@ impl<'a> Socket<'a> {
         local: IpEndpoint,
         remote: IpEndpoint,
         segment: Segment<Buf>,
-        ce: bool,
+        (ce, options): (bool, Options4),
         key: &[u8; 32],
     ) {
         if self.state() == State::Listen {
@@ -858,6 +858,7 @@ impl<'a> Socket<'a> {
             source: remote.addr.to_engine(),
             destination: local.addr.to_engine(),
             arrival,
+            options,
         };
         self.below(
             now,
@@ -945,7 +946,9 @@ impl<'a> Socket<'a> {
             ) else {
                 continue;
             };
-            let Some(bytes) = crate::segment::encode(l.to_bits(), r.to_bits(), send.payload) else {
+            let Some(bytes) =
+                crate::segment::encode(l.to_bits(), r.to_bits(), send.payload.segment)
+            else {
                 continue;
             };
             return Some(Outgoing {

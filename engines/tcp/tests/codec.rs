@@ -51,6 +51,7 @@ fn arrival(source: u32, destination: u32, bytes: Vec<u8>) -> codec::IpUp<Mem> {
     codec::IpUp::<Mem>::Upward(Upward::Transport {
         protocol: PROTOCOL,
         d: codec::Incoming::<Mem> {
+            options: fictionet_engine_tcp::Options4::NONE,
             source: Address::V4(source),
             destination: Address::V4(destination),
             arrival: codec::Arrival::<Mem> {
@@ -130,6 +131,7 @@ fn connected() -> (Side, Side) {
         0,
         Command::<Mem>::Listen {
             endpoint: Endpoint {
+                remote_broadcast: false,
                 address: None,
                 port: 80,
                 remote: None,
@@ -145,6 +147,7 @@ fn connected() -> (Side, Side) {
         0,
         Command::<Mem>::Open {
             endpoint: Endpoint {
+                remote_broadcast: false,
                 address: Some(Address::V4(CLIENT)),
                 port: 4000,
                 remote: Some(Socket {

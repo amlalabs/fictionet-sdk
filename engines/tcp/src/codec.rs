@@ -41,7 +41,7 @@ use crate::{Memory, TransportError, Upward};
 pub type Arrival<M> = datagrams::Arrival<<M as Memory>::Packet, Route>;
 
 /// An addressed segment's octets (`StackBoundary.Incoming`).
-pub type Incoming<M> = datagrams::Incoming<Address, Arrival<M>>;
+pub type Incoming<M> = datagrams::Incoming<Address, Arrival<M>, datagrams::Options4>;
 
 /// What IP hands the codec (the datagrams interface's `Up`), segments as
 /// octets.
@@ -220,6 +220,7 @@ fn arrived<M: Memory>(
                         ce: arrival.ce,
                         return_route: arrival.return_route,
                     },
+                    options: incoming.options,
                 },
             })
         }
@@ -266,7 +267,7 @@ fn encoded<M: Memory>(packets: &mut M::Packets, datagram: crate::IpSend<M>) -> O
     let Some(network) = network_of(&datagram.source, &datagram.destination) else {
         return None;
     };
-    let s = datagram.payload;
+    let s = datagram.payload.segment;
     let wire = Wire {
         source_port: s.source_port,
         destination_port: s.destination_port,
