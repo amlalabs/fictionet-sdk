@@ -118,7 +118,7 @@ theorem encodeAdu_wire (t p : U16) (u : U8) (sl : Slice U8) (e : AduEmitter)
     ∃ wire, Writes emitter e wire ∧
       Modbus.decodeFrame (wire ++ rest) = .adu (adu t p u sl.val) rest := by
   obtain ⟨wire, hw, ha, hb⟩ := encodeAduSound t p u sl e he
-  exact ⟨wire, hw, hb ▸ Modbus.Interface.decodeFrame_encodeAdu _ rest ha⟩
+  exact ⟨wire, hw, hb ▸ Modbus.decodeFrame_encodeAdu _ rest ha⟩
 
 #print axioms encode_adu_refines
 #print axioms encodeAduSound
