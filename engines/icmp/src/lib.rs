@@ -38,7 +38,8 @@ use fictionet_core::net::Address;
 use fictionet_core::pool::Packet;
 use fictionet_core::{Down, Holds, Room, SM, Source, Time, Up, Wake};
 use fictionet_interface_datagrams::{
-    Delivery, Errored, IpSend, Options4, Passed, Query, Reply, Request, Up as FromIp, Upward,
+    Delivery, Errored, IcmpAsk, IcmpHeard, IpSend, Options4, Passed, Query, Reply, Request,
+    Up as FromIp, Upward,
 };
 
 use crate::reflect::{be32, byte_at, echo_options4, stamp};
@@ -109,46 +110,39 @@ impl Config {
 }
 
 /// What the part hands the user, in the packet it came in.
-#[derive(Debug)]
-pub enum Heard<B> {
-    /// An Echo Reply (type 0 or 129) or a Timestamp Reply (type 14).
-    Reply(Message<B>),
-    /// An ICMP error about an ICMP message the host sent.
-    Error(Errored<B, Span>),
-}
+pub type Heard<B> = IcmpHeard<Message<B>, Errored<B, Span>>;
 
 /// What the user asks of the part.
+pub type Ask<B> = IcmpAsk<B>;
+
+/// All the memory the part is built on, as one type: the packet handle of
+/// the network's packet pool. The part keeps at most one item each way,
+/// inline, and no tables.
+pub trait Memory {
+    /// The packet handle.
+    type Packet: Packet;
+}
+
+/// The ready-made memory: the part over packets `B`.
 #[derive(Debug)]
-pub enum Ask<B> {
-    /// Send an Echo Request (RFC 792; RFC 4443 4.1) from `source` to
-    /// `destination` with this identifier and sequence number. The packet's
-    /// first eight octets are left for the ICMP header; the rest is the data.
-    Echo {
-        /// The request's source.
-        source: Address,
-        /// The request's destination.
-        destination: Address,
-        /// Identifier.
-        identifier: u16,
-        /// Sequence Number.
-        sequence: u16,
-        /// Eight octets for the header, then the data.
-        packet: B,
-    },
+pub struct Fixed<B>(core::marker::PhantomData<B>);
+
+impl<B: Packet> Memory for Fixed<B> {
+    type Packet = B;
 }
 
 /// The ICMP part of one family.
 #[derive(Debug)]
-pub struct Icmp<B> {
+pub struct Icmp<M: Memory> {
     config: Config,
     now: u64,
     /// The request for IP, if one waits.
-    down: Option<Below<B>>,
+    down: Option<Below<M::Packet>>,
     /// The item for the user, if one waits.
-    up: Option<Heard<B>>,
+    up: Option<Heard<M::Packet>>,
     /// An `ICMPv6` Echo Request to a multicast or anycast address, waiting for
     /// a unicast source.
-    pending: Option<Message<B>>,
+    pending: Option<Message<M::Packet>>,
 }
 
 /// Whether `a` may be the destination of a reply: an IPv4 address that
@@ -192,7 +186,7 @@ const fn put32(m: &mut [u8], at: usize, value: u32) {
     }
 }
 
-impl<B: Packet> Icmp<B> {
+impl<M: Memory> Icmp<M> {
     /// A part with nothing waiting, at time `now`.
     #[must_use]
     pub const fn new(config: Config, now: u64) -> Self {
@@ -222,7 +216,7 @@ impl<B: Packet> Icmp<B> {
         destination: Address,
         protocol: u8,
         options: Options4,
-        message: B,
+        message: M::Packet,
     ) {
         self.down = Some(Request::Send(IpSend {
             source,
@@ -243,13 +237,13 @@ impl<B: Packet> Icmp<B> {
         clippy::match_same_arms,
         reason = "One arm per variant: an or-pattern binds in several variants at once."
     )]
-    fn take(&mut self, item: Above<B>) {
+    fn take(&mut self, item: Above<M::Packet>) {
         if !self.ready() {
             return;
         }
         match item {
             FromIp::Upward(Upward::Transport { d, .. }) => self.message(d),
-            FromIp::Upward(Upward::Error { e, .. }) => self.up = Some(Heard::Error(e)),
+            FromIp::Upward(Upward::Error { e, .. }) => self.up = Some(IcmpHeard::Error(e)),
             FromIp::Upward(Upward::None) => {}
             FromIp::Answer {
                 reply: Reply::SrcAddr { local_address },
@@ -264,20 +258,20 @@ impl<B: Packet> Icmp<B> {
     }
 
     /// An ICMP message IP passed on.
-    fn message(&mut self, d: Message<B>) {
+    fn message(&mut self, d: Message<M::Packet>) {
         let r = d.received.datagram;
         let kind = byte_at(d.packet.as_ref(), r.bytes.start);
         match (r.source, r.destination) {
             (Address::V4(sender), Address::V4(_)) => match kind {
                 8 => self.echo4(d, sender, 0),
                 13 => self.echo4(d, sender, 14),
-                _ => self.up = Some(Heard::Reply(d)),
+                _ => self.up = Some(IcmpHeard::Reply(d)),
             },
             (Address::V6(sender), Address::V6(to)) => match kind {
                 128 => self.echo6(d, sender, to),
                 // Multicast Listener Discovery is not this part's.
                 130 | 131 | 132 | 143 => {}
-                _ => self.up = Some(Heard::Reply(d)),
+                _ => self.up = Some(IcmpHeard::Reply(d)),
             },
             _ => {}
         }
@@ -288,7 +282,7 @@ impl<B: Packet> Icmp<B> {
     /// request went to, its options reflected (RFC 1122 3.2.2.6, 3.2.2.8),
     /// for a Timestamp with the receive and transmit timestamps now (RFC
     /// 792).
-    fn echo4(&mut self, d: Message<B>, sender: u32, kind: u8) {
+    fn echo4(&mut self, d: Message<M::Packet>, sender: u32, kind: u8) {
         if !single_host4(sender) | self.config.broadcast4(sender) {
             return;
         }
@@ -330,7 +324,7 @@ impl<B: Packet> Icmp<B> {
     /// An `ICMPv6` Echo Request from `sender` to `to` (RFC 4443 4.2): none to
     /// an unspecified or loopback sender; from `to` when it is unicast, else
     /// from the unicast source IP gives.
-    fn echo6(&mut self, d: Message<B>, sender: u128, to: u128) {
+    fn echo6(&mut self, d: Message<M::Packet>, sender: u128, to: u128) {
         if (sender == 0) | (sender == 1) {
             return;
         }
@@ -365,7 +359,7 @@ impl<B: Packet> Icmp<B> {
 
     /// The Echo Reply to `sender` from `source`, written in the request's
     /// packet.
-    fn answer6(&mut self, d: Message<B>, sender: u128, source: u128) {
+    fn answer6(&mut self, d: Message<M::Packet>, sender: u128, source: u128) {
         let bytes = d.received.datagram.bytes;
         let Some(mut message) = d.packet.part(bytes.start, bytes.end) else {
             return;
@@ -387,9 +381,9 @@ impl<B: Packet> Icmp<B> {
     }
 
     /// The user's request.
-    fn ask(&mut self, ask: Ask<B>) {
+    fn ask(&mut self, ask: Ask<M::Packet>) {
         match ask {
-            Ask::Echo {
+            IcmpAsk::Echo {
                 source,
                 destination,
                 identifier,
@@ -435,8 +429,8 @@ impl<B: Packet> Icmp<B> {
 }
 
 /// From IP, below.
-impl<B: Packet> SM<Up<Above<B>>> for Icmp<B> {
-    fn step<I: Source<Up<Above<B>>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+impl<M: Memory> SM<Up<Above<M::Packet>>> for Icmp<M> {
+    fn step<I: Source<Up<Above<M::Packet>>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
         let mut did = false;
         if now.0 > self.now {
             self.now = now.0;
@@ -450,8 +444,8 @@ impl<B: Packet> SM<Up<Above<B>>> for Icmp<B> {
 }
 
 /// From the user, above.
-impl<B: Packet> SM<Down<Ask<B>>> for Icmp<B> {
-    fn step<I: Source<Down<Ask<B>>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+impl<M: Memory> SM<Down<Ask<M::Packet>>> for Icmp<M> {
+    fn step<I: Source<Down<Ask<M::Packet>>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
         let mut did = false;
         if now.0 > self.now {
             self.now = now.0;
@@ -469,8 +463,8 @@ impl<B: Packet> SM<Down<Ask<B>>> for Icmp<B> {
     }
 }
 
-impl<B> Source<Down<Below<B>>> for Icmp<B> {
-    fn next(&mut self) -> Option<Down<Below<B>>> {
+impl<M: Memory> Source<Down<Below<M::Packet>>> for Icmp<M> {
+    fn next(&mut self) -> Option<Down<Below<M::Packet>>> {
         match self.down.take() {
             Some(item) => Some(Down(item)),
             None => None,
@@ -478,8 +472,8 @@ impl<B> Source<Down<Below<B>>> for Icmp<B> {
     }
 }
 
-impl<B> Source<Up<Heard<B>>> for Icmp<B> {
-    fn next(&mut self) -> Option<Up<Heard<B>>> {
+impl<M: Memory> Source<Up<Heard<M::Packet>>> for Icmp<M> {
+    fn next(&mut self) -> Option<Up<Heard<M::Packet>>> {
         match self.up.take() {
             Some(item) => Some(Up(item)),
             None => None,
@@ -487,33 +481,33 @@ impl<B> Source<Up<Heard<B>>> for Icmp<B> {
     }
 }
 
-impl<B> Holds<Down<Below<B>>> for Icmp<B> {
+impl<M: Memory> Holds<Down<Below<M::Packet>>> for Icmp<M> {
     fn holds(&self) -> bool {
         self.down.is_some()
     }
 }
 
-impl<B> Holds<Up<Heard<B>>> for Icmp<B> {
+impl<M: Memory> Holds<Up<Heard<M::Packet>>> for Icmp<M> {
     fn holds(&self) -> bool {
         self.up.is_some()
     }
 }
 
 /// Always room: what cannot be kept is dropped.
-impl<B: Packet> Room<Up<Above<B>>> for Icmp<B> {
+impl<M: Memory> Room<Up<Above<M::Packet>>> for Icmp<M> {
     fn room(&self) -> bool {
         true
     }
 }
 
-impl<B: Packet> Room<Down<Ask<B>>> for Icmp<B> {
+impl<M: Memory> Room<Down<Ask<M::Packet>>> for Icmp<M> {
     fn room(&self) -> bool {
         self.ready()
     }
 }
 
 /// The part has no timers: it works only on inputs.
-impl<B> Wake for Icmp<B> {
+impl<M: Memory> Wake for Icmp<M> {
     fn wake(&self) -> Option<Time> {
         None
     }

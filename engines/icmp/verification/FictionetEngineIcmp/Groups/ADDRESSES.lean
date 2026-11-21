@@ -18,7 +18,6 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_icmp
-
 /-- [fictionet_engine_icmp::ADDRESSES]
     Source: 'engines/icmp/src/lib.rs'
     Visibility: public -/

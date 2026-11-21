@@ -5,7 +5,6 @@ public import FictionetCodec.Groups.parse_Span
 public import FictionetCore.Groups.SM
 public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.Time
-public import FictionetCore.Groups.pool_Packet
 public import FictionetCore.Groups.stack_Down
 public import FictionetCore.Groups.stack_demux_Outgoing
 public import FictionetInterfaceDatagrams.Groups.Delivery
@@ -34,37 +33,36 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_ip
-/-- [fictionet_engine_ip::layer::{impl fictionet_core::SM<fictionet_core::stack::Down<fictionet_core::stack::demux::Outgoing<fictionet_interface_datagrams::Request<fictionet_interface_datagrams::Delivery<Clause0_Packet, fictionet_codec::parse::Span, fictionet_interface_datagrams::Passed<fictionet_codec::parse::Span>>, Clause0_Packet>>>> for fictionet_engine_ip::engine::Ip<P, M, Clause0_Packet, Clause1_Up, Clause1_Down, Clause1_Reassemblies, Clause1_Fragments, Clause1_Routes, Clause1_Paths, Clause1_Failed, Clause1_Ids, Clause1_Sent, Clause1_Buckets>}::step]: loop 0:
+/-- [fictionet_engine_ip::layer::{impl fictionet_core::SM<fictionet_core::stack::Down<fictionet_core::stack::demux::Outgoing<fictionet_interface_datagrams::Request<fictionet_interface_datagrams::Delivery<Clause0_Packet, fictionet_codec::parse::Span, fictionet_interface_datagrams::Passed<fictionet_codec::parse::Span>>, Clause0_Packet>>>> for fictionet_engine_ip::engine::Ip<M, Clause0_Packet, Clause0_Packets, Clause0_Up, Clause0_Down, Clause0_Reassemblies, Clause0_Fragments, Clause0_Routes, Clause0_Paths, Clause0_Failed, Clause0_Ids, Clause0_Sent, Clause0_Buckets>}::step]: loop 0:
     Source: 'engines/ip/src/layer.rs'
     Visibility: public -/
 @[rust_loop]
 def
   engine.Ip.Insts.Fictionet_coreSMDownOutgoingRequestDeliveryClause0_PacketSpanPassedSpanClause0_Packet.step_loop
-  {P : Type _} {M : Type _} {I : Type _} {Clause0_Packet : Type _} {Clause1_Up
-  : Type _} {Clause1_Down : Type _} {Clause1_Reassemblies : Type _}
-  {Clause1_Fragments : Type _} {Clause1_Routes : Type _} {Clause1_Paths :
-  Type _} {Clause1_Failed : Type _} {Clause1_Ids : Type _} {Clause1_Sent :
-  Type _} {Clause1_Buckets : Type _} (fictionet_corepoolPacketsInst :
-  fictionet_core.pool.Packets P Clause0_Packet) (engineMemoryInst :
-  engine.Memory M Clause0_Packet Clause1_Up Clause1_Down Clause1_Reassemblies
-  Clause1_Fragments Clause1_Routes Clause1_Paths Clause1_Failed Clause1_Ids
-  Clause1_Sent Clause1_Buckets)
+  {M : Type _} {I : Type _} {Clause0_Packet : Type _} {Clause0_Packets :
+  Type _} {Clause0_Up : Type _} {Clause0_Down : Type _} {Clause0_Reassemblies :
+  Type _} {Clause0_Fragments : Type _} {Clause0_Routes : Type _} {Clause0_Paths
+  : Type _} {Clause0_Failed : Type _} {Clause0_Ids : Type _} {Clause0_Sent :
+  Type _} {Clause0_Buckets : Type _} (engineMemoryInst : engine.Memory M
+  Clause0_Packet Clause0_Packets Clause0_Up Clause0_Down Clause0_Reassemblies
+  Clause0_Fragments Clause0_Routes Clause0_Paths Clause0_Failed Clause0_Ids
+  Clause0_Sent Clause0_Buckets)
   (fictionet_coreSourceIDownOutgoingRequestDeliveryClause0_PacketSpanPassedSpanClause0_PacketInst
   : fictionet_core.Source I (fictionet_core.stack.Down
   (fictionet_core.stack.demux.Outgoing (fictionet_interface_datagrams.Request
   (fictionet_interface_datagrams.Delivery Clause0_Packet
   fictionet_codec.parse.Span (fictionet_interface_datagrams.Passed
   fictionet_codec.parse.Span)) Clause0_Packet))))
-  (self : engine.Ip P M Clause0_Packet Clause1_Up Clause1_Down
-  Clause1_Reassemblies Clause1_Fragments Clause1_Routes Clause1_Paths
-  Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets) (inputs : I)
+  (self : engine.Ip M Clause0_Packet Clause0_Packets Clause0_Up Clause0_Down
+  Clause0_Reassemblies Clause0_Fragments Clause0_Routes Clause0_Paths
+  Clause0_Failed Clause0_Ids Clause0_Sent Clause0_Buckets) (inputs : I)
   (did : Bool) :
-  Result ((engine.Ip P M Clause0_Packet Clause1_Up Clause1_Down
-    Clause1_Reassemblies Clause1_Fragments Clause1_Routes Clause1_Paths
-    Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets) × I × Bool)
+  Result ((engine.Ip M Clause0_Packet Clause0_Packets Clause0_Up Clause0_Down
+    Clause0_Reassemblies Clause0_Fragments Clause0_Routes Clause0_Paths
+    Clause0_Failed Clause0_Ids Clause0_Sent Clause0_Buckets) × I × Bool)
   := do
   let fits ←
-    layer.Ip.fits_front fictionet_corepoolPacketsInst engineMemoryInst
+    layer.Ip.fits_front engineMemoryInst
       fictionet_coreSourceIDownOutgoingRequestDeliveryClause0_PacketSpanPassedSpanClause0_PacketInst
       self inputs
   if fits
@@ -77,82 +75,76 @@ def
     | some d =>
       match d with
       | fictionet_core.stack.demux.Outgoing.Stamped protocol r =>
-        let self1 ←
-          layer.Ip.request fictionet_corepoolPacketsInst engineMemoryInst self
-            protocol r
+        let self1 ← layer.Ip.request engineMemoryInst self protocol r
         engine.Ip.Insts.Fictionet_coreSMDownOutgoingRequestDeliveryClause0_PacketSpanPassedSpanClause0_Packet.step_loop
-          fictionet_corepoolPacketsInst engineMemoryInst
+          engineMemoryInst
           fictionet_coreSourceIDownOutgoingRequestDeliveryClause0_PacketSpanPassedSpanClause0_PacketInst
           self1 inputs1 true
       | fictionet_core.stack.demux.Outgoing.Unclaimed _ =>
         engine.Ip.Insts.Fictionet_coreSMDownOutgoingRequestDeliveryClause0_PacketSpanPassedSpanClause0_Packet.step_loop
-          fictionet_corepoolPacketsInst engineMemoryInst
+          engineMemoryInst
           fictionet_coreSourceIDownOutgoingRequestDeliveryClause0_PacketSpanPassedSpanClause0_PacketInst
           self inputs1 true
   else ok (self, inputs, did)
 partial_fixpoint
 
-/-- [fictionet_engine_ip::layer::{impl fictionet_core::SM<fictionet_core::stack::Down<fictionet_core::stack::demux::Outgoing<fictionet_interface_datagrams::Request<fictionet_interface_datagrams::Delivery<Clause0_Packet, fictionet_codec::parse::Span, fictionet_interface_datagrams::Passed<fictionet_codec::parse::Span>>, Clause0_Packet>>>> for fictionet_engine_ip::engine::Ip<P, M, Clause0_Packet, Clause1_Up, Clause1_Down, Clause1_Reassemblies, Clause1_Fragments, Clause1_Routes, Clause1_Paths, Clause1_Failed, Clause1_Ids, Clause1_Sent, Clause1_Buckets>}::step]:
+/-- [fictionet_engine_ip::layer::{impl fictionet_core::SM<fictionet_core::stack::Down<fictionet_core::stack::demux::Outgoing<fictionet_interface_datagrams::Request<fictionet_interface_datagrams::Delivery<Clause0_Packet, fictionet_codec::parse::Span, fictionet_interface_datagrams::Passed<fictionet_codec::parse::Span>>, Clause0_Packet>>>> for fictionet_engine_ip::engine::Ip<M, Clause0_Packet, Clause0_Packets, Clause0_Up, Clause0_Down, Clause0_Reassemblies, Clause0_Fragments, Clause0_Routes, Clause0_Paths, Clause0_Failed, Clause0_Ids, Clause0_Sent, Clause0_Buckets>}::step]:
     Source: 'engines/ip/src/layer.rs'
     Visibility: public -/
 def
   engine.Ip.Insts.Fictionet_coreSMDownOutgoingRequestDeliveryClause0_PacketSpanPassedSpanClause0_Packet.step
-  {P : Type _} {M : Type _} {I : Type _} {Clause0_Packet : Type _} {Clause1_Up
-  : Type _} {Clause1_Down : Type _} {Clause1_Reassemblies : Type _}
-  {Clause1_Fragments : Type _} {Clause1_Routes : Type _} {Clause1_Paths :
-  Type _} {Clause1_Failed : Type _} {Clause1_Ids : Type _} {Clause1_Sent :
-  Type _} {Clause1_Buckets : Type _} (fictionet_corepoolPacketsInst :
-  fictionet_core.pool.Packets P Clause0_Packet) (engineMemoryInst :
-  engine.Memory M Clause0_Packet Clause1_Up Clause1_Down Clause1_Reassemblies
-  Clause1_Fragments Clause1_Routes Clause1_Paths Clause1_Failed Clause1_Ids
-  Clause1_Sent Clause1_Buckets)
+  {M : Type _} {I : Type _} {Clause0_Packet : Type _} {Clause0_Packets :
+  Type _} {Clause0_Up : Type _} {Clause0_Down : Type _} {Clause0_Reassemblies :
+  Type _} {Clause0_Fragments : Type _} {Clause0_Routes : Type _} {Clause0_Paths
+  : Type _} {Clause0_Failed : Type _} {Clause0_Ids : Type _} {Clause0_Sent :
+  Type _} {Clause0_Buckets : Type _} (engineMemoryInst : engine.Memory M
+  Clause0_Packet Clause0_Packets Clause0_Up Clause0_Down Clause0_Reassemblies
+  Clause0_Fragments Clause0_Routes Clause0_Paths Clause0_Failed Clause0_Ids
+  Clause0_Sent Clause0_Buckets)
   (fictionet_coreSourceIDownOutgoingRequestDeliveryClause0_PacketSpanPassedSpanClause0_PacketInst
   : fictionet_core.Source I (fictionet_core.stack.Down
   (fictionet_core.stack.demux.Outgoing (fictionet_interface_datagrams.Request
   (fictionet_interface_datagrams.Delivery Clause0_Packet
   fictionet_codec.parse.Span (fictionet_interface_datagrams.Passed
   fictionet_codec.parse.Span)) Clause0_Packet))))
-  (self : engine.Ip P M Clause0_Packet Clause1_Up Clause1_Down
-  Clause1_Reassemblies Clause1_Fragments Clause1_Routes Clause1_Paths
-  Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets)
+  (self : engine.Ip M Clause0_Packet Clause0_Packets Clause0_Up Clause0_Down
+  Clause0_Reassemblies Clause0_Fragments Clause0_Routes Clause0_Paths
+  Clause0_Failed Clause0_Ids Clause0_Sent Clause0_Buckets)
   (now : fictionet_core.Time) (inputs : I) :
-  Result ((Option fictionet_core.Time) × (engine.Ip P M Clause0_Packet
-    Clause1_Up Clause1_Down Clause1_Reassemblies Clause1_Fragments
-    Clause1_Routes Clause1_Paths Clause1_Failed Clause1_Ids Clause1_Sent
-    Clause1_Buckets) × I)
+  Result ((Option fictionet_core.Time) × (engine.Ip M Clause0_Packet
+    Clause0_Packets Clause0_Up Clause0_Down Clause0_Reassemblies
+    Clause0_Fragments Clause0_Routes Clause0_Paths Clause0_Failed Clause0_Ids
+    Clause0_Sent Clause0_Buckets) × I)
   := do
-  let (did, self1) ←
-    layer.Ip.advance fictionet_corepoolPacketsInst engineMemoryInst self now
+  let (did, self1) ← layer.Ip.advance engineMemoryInst self now
   let (self2, inputs1, did1) ←
     engine.Ip.Insts.Fictionet_coreSMDownOutgoingRequestDeliveryClause0_PacketSpanPassedSpanClause0_Packet.step_loop
-      fictionet_corepoolPacketsInst engineMemoryInst
+      engineMemoryInst
       fictionet_coreSourceIDownOutgoingRequestDeliveryClause0_PacketSpanPassedSpanClause0_PacketInst
       self1 inputs did
   if did1
   then ok (some now, self2, inputs1)
   else
-    let o ←
-      layer.Ip.deadline fictionet_corepoolPacketsInst engineMemoryInst self2
+    let o ← layer.Ip.deadline engineMemoryInst self2
     ok (o, self2, inputs1)
 
-/-- Trait implementation: [fictionet_engine_ip::layer::{impl fictionet_core::SM<fictionet_core::stack::Down<fictionet_core::stack::demux::Outgoing<fictionet_interface_datagrams::Request<fictionet_interface_datagrams::Delivery<Clause0_Packet, fictionet_codec::parse::Span, fictionet_interface_datagrams::Passed<fictionet_codec::parse::Span>>, Clause0_Packet>>>> for fictionet_engine_ip::engine::Ip<P, M, Clause0_Packet, Clause1_Up, Clause1_Down, Clause1_Reassemblies, Clause1_Fragments, Clause1_Routes, Clause1_Paths, Clause1_Failed, Clause1_Ids, Clause1_Sent, Clause1_Buckets>}]
+/-- Trait implementation: [fictionet_engine_ip::layer::{impl fictionet_core::SM<fictionet_core::stack::Down<fictionet_core::stack::demux::Outgoing<fictionet_interface_datagrams::Request<fictionet_interface_datagrams::Delivery<Clause0_Packet, fictionet_codec::parse::Span, fictionet_interface_datagrams::Passed<fictionet_codec::parse::Span>>, Clause0_Packet>>>> for fictionet_engine_ip::engine::Ip<M, Clause0_Packet, Clause0_Packets, Clause0_Up, Clause0_Down, Clause0_Reassemblies, Clause0_Fragments, Clause0_Routes, Clause0_Paths, Clause0_Failed, Clause0_Ids, Clause0_Sent, Clause0_Buckets>}]
     Source: 'engines/ip/src/layer.rs' -/
 @[reducible]
 def
   engine.Ip.Insts.Fictionet_coreSMDownOutgoingRequestDeliveryClause0_PacketSpanPassedSpanClause0_Packet
-  {P : Type _} {M : Type _} {Clause0_Packet : Type _} {Clause1_Up : Type _}
-  {Clause1_Down : Type _} {Clause1_Reassemblies : Type _} {Clause1_Fragments :
-  Type _} {Clause1_Routes : Type _} {Clause1_Paths : Type _} {Clause1_Failed :
-  Type _} {Clause1_Ids : Type _} {Clause1_Sent : Type _} {Clause1_Buckets :
-  Type _} (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets P
-  Clause0_Packet) (engineMemoryInst : engine.Memory M Clause0_Packet Clause1_Up
-  Clause1_Down Clause1_Reassemblies Clause1_Fragments Clause1_Routes
-  Clause1_Paths Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets) :
-  fictionet_core.SM (engine.Ip P M Clause0_Packet Clause1_Up Clause1_Down
-  Clause1_Reassemblies Clause1_Fragments Clause1_Routes Clause1_Paths
-  Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets)
-  (fictionet_core.stack.Down (fictionet_core.stack.demux.Outgoing
-  (fictionet_interface_datagrams.Request
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _} {Clause0_Up
+  : Type _} {Clause0_Down : Type _} {Clause0_Reassemblies : Type _}
+  {Clause0_Fragments : Type _} {Clause0_Routes : Type _} {Clause0_Paths :
+  Type _} {Clause0_Failed : Type _} {Clause0_Ids : Type _} {Clause0_Sent :
+  Type _} {Clause0_Buckets : Type _} (engineMemoryInst : engine.Memory M
+  Clause0_Packet Clause0_Packets Clause0_Up Clause0_Down Clause0_Reassemblies
+  Clause0_Fragments Clause0_Routes Clause0_Paths Clause0_Failed Clause0_Ids
+  Clause0_Sent Clause0_Buckets) : fictionet_core.SM (engine.Ip M Clause0_Packet
+  Clause0_Packets Clause0_Up Clause0_Down Clause0_Reassemblies
+  Clause0_Fragments Clause0_Routes Clause0_Paths Clause0_Failed Clause0_Ids
+  Clause0_Sent Clause0_Buckets) (fictionet_core.stack.Down
+  (fictionet_core.stack.demux.Outgoing (fictionet_interface_datagrams.Request
   (fictionet_interface_datagrams.Delivery Clause0_Packet
   fictionet_codec.parse.Span (fictionet_interface_datagrams.Passed
   fictionet_codec.parse.Span)) Clause0_Packet))) := {
@@ -164,7 +156,7 @@ def
     fictionet_codec.parse.Span (fictionet_interface_datagrams.Passed
     fictionet_codec.parse.Span)) Clause0_Packet)))) =>
     engine.Ip.Insts.Fictionet_coreSMDownOutgoingRequestDeliveryClause0_PacketSpanPassedSpanClause0_Packet.step
-    fictionet_corepoolPacketsInst engineMemoryInst
+    engineMemoryInst
     fictionet_coreSourcePDownOutgoingRequestDeliveryPSpanPassedSpanPInst
 }
 

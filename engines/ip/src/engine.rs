@@ -36,6 +36,36 @@ pub type Downward<B> = packets::FromIp<B>;
 /// What the link gives IP.
 pub type Incoming<B> = packets::ToIp<B>;
 
+/// What IP keeps of an item it owes upward until it is pulled: the shared
+/// record, with a datagram or an error kept as the packet it came in and
+/// where its parts lie (`Arrived`). The `Delivery` or `Errored` record is
+/// built from it when the item is taken (`Ip::take_up`).
+pub type Owed<B> = datagrams::Up<Arrived<B>, Arrived<B>>;
+
+/// A received packet IP owes a transport: the packet and where its parts
+/// lie. For a datagram, the IP header with its options or extension
+/// headers is `..start` and the transport's octets `start..end`; for an
+/// ICMP error, the ICMP message is `start..end` and its quote's upper-layer
+/// header `quoted` octets into the quote. The rest is read from the packet
+/// and the configuration when the record is built.
+#[derive(Debug)]
+pub struct Arrived<B> {
+    /// The packet.
+    pub packet: B,
+    /// Where the IP headers end.
+    pub start: u32,
+    /// Where the packet's datagram ends.
+    pub end: u32,
+    /// For an error, where the quote's upper-layer header starts in the quote.
+    pub quoted: u32,
+    /// How the link received it.
+    pub link: packets::LinkCast,
+    /// Whether an ICMP error may be sent about it (RFC 1122 3.2.2).
+    pub reportable: bool,
+    /// Whether it arrived in fragments.
+    pub fragmented: bool,
+}
+
 /// A range `span` of a packet the engine holds.
 #[derive(Debug)]
 pub struct Held<B> {
@@ -227,19 +257,6 @@ pub struct Reassembly {
     pub abandoned: bool,
 }
 
-/// A packet sent, its first octets kept for checking later Path MTU
-/// reports (RFC 8201 4: "Nodes should appropriately validate the payload of
-/// ICMPv6 PTB messages to ensure these are received in response to
-/// transmitted traffic").
-#[derive(Debug)]
-pub struct Sent<B> {
-    pub ipv6: bool,
-    /// The packet's first octets, up to what a quote can cover.
-    pub prefix: B,
-    /// When it was sent; it is released two MDLs later.
-    pub at: u64,
-}
-
 /// One bucket of Identifications (RFC 6864 4.3; RFC 7739 5): the next value
 /// its tuples get, whether it has started, the high half of its IPv6
 /// Identifications, and when it last gave the last value of each of its
@@ -268,8 +285,10 @@ impl Ids {
 pub trait Memory {
     /// The packet handle of the network's packet pool.
     type Packet: Packet;
-    /// The upper queue.
-    type Up: AsRef<[Option<Upward<Self::Packet>>]> + AsMut<[Option<Upward<Self::Packet>>]>;
+    /// The network's packet pool.
+    type Packets: Packets<Packet = Self::Packet>;
+    /// What IP owes upward, oldest first.
+    type Up: AsRef<[Option<Owed<Self::Packet>>]> + AsMut<[Option<Owed<Self::Packet>>]>;
     /// The link queue.
     type Down: AsRef<[Option<Downward<Self::Packet>>]> + AsMut<[Option<Downward<Self::Packet>>]>;
     /// Reassemblies.
@@ -284,8 +303,9 @@ pub trait Memory {
     type Failed: AsRef<[Row<Address>]> + AsMut<[Row<Address>]>;
     /// Identification buckets.
     type Ids: AsRef<[Ids]> + AsMut<[Ids]>;
-    /// Sent packets kept for Path MTU reports.
-    type Sent: AsRef<[Option<Sent<Self::Packet>>]> + AsMut<[Option<Sent<Self::Packet>>]>;
+    /// The times IPv6 packets were sent, for Packet Too Big checks
+    /// (`sent.rs`), a power of two of them.
+    type Sent: AsRef<[u64]> + AsMut<[u64]>;
     /// Bucket heads of a hash index, a power of two of them.
     type Buckets: AsRef<[usize]> + AsMut<[usize]>;
 }
@@ -293,6 +313,7 @@ pub trait Memory {
 /// The memory itself, one container of each kind.
 #[derive(Debug)]
 pub struct Tables<M: Memory> {
+    pub packets: M::Packets,
     pub up: M::Up,
     pub down: M::Down,
     pub reassemblies: M::Reassemblies,
@@ -309,8 +330,8 @@ pub struct Tables<M: Memory> {
 
 /// The engine: IPv4 and IPv6 between the link and the transports, over the
 /// packet pool `P` and the caller's memory `M`.
-pub struct Ip<P: Packets, M: Memory<Packet = P::Packet>> {
-    pub(crate) packets: P,
+pub struct Ip<M: Memory> {
+    pub(crate) packets: M::Packets,
     pub(crate) config: Config,
     pub(crate) now: u64,
     pub(crate) ttl: u8,
@@ -318,15 +339,15 @@ pub struct Ip<P: Packets, M: Memory<Packet = P::Packet>> {
     /// Where each Identification bucket starts its first round.
     pub(crate) ids_stream: Stream,
     pub(crate) error_credit: u64,
-    pub(crate) up: Ring<Upward<P::Packet>, M::Up>,
-    pub(crate) down: Ring<Downward<P::Packet>, M::Down>,
+    pub(crate) up: Ring<Owed<M::Packet>, M::Up>,
+    pub(crate) down: Ring<Downward<M::Packet>, M::Down>,
     /// Reassemblies: IPv4 ones along `slots4`, IPv6 ones along `slots6`,
     /// each in the order they began, so the first is the first due.
     pub(crate) slots: Table<Reassembly, M::Reassemblies>,
     pub(crate) slots4: Chain,
     pub(crate) slots6: Chain,
     pub(crate) slot_index: Buckets<M::Buckets>,
-    pub(crate) fragments: Table<Fragment<P::Packet>, M::Fragments>,
+    pub(crate) fragments: Table<Fragment<M::Packet>, M::Fragments>,
     /// Routes, least recently added or changed first.
     pub(crate) routes: Table<Route, M::Routes>,
     pub(crate) route_chain: Chain,
@@ -340,7 +361,7 @@ pub struct Ip<P: Packets, M: Memory<Packet = P::Packet>> {
     pub(crate) failed: Table<Address, M::Failed>,
     pub(crate) failed_chain: Chain,
     pub(crate) ids: M::Ids,
-    pub(crate) sent: Ring<Sent<P::Packet>, M::Sent>,
+    pub(crate) sent: M::Sent,
     pub(crate) addresses: Addresses,
     /// The link disabled IPv6 on the interface (RFC 4862 5.4.5): no IPv6
     /// packet is taken or sent.
@@ -410,31 +431,29 @@ pub(crate) const fn path_words(source: &Address, destination: &Address, tos: u8)
     [a ^ (tos as u64) << 40, b, c, d]
 }
 
-impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
+impl<M: Memory> Ip<M> {
     /// An engine for `host` at time `now`, over the packet pool `packets`
     /// and the caller's memory `tables`. None when the configuration breaks
     /// a limit of the RFCs, or a hash index's buckets are not a power of
     /// two. The first items of the link queue ask the link to deliver the
     /// configured groups and install each of the host's IPv6 addresses.
-    pub fn new(host: Config, now: u64, packets: P, tables: Tables<M>) -> Option<Self> {
+    pub fn new(host: Config, now: u64, tables: Tables<M>) -> Option<Self> {
         let up = Ring::new(tables.up);
         let down = Ring::new(tables.down);
         let slots = Table::new(tables.reassemblies);
         let fragments = Table::new(tables.fragments);
         let history = {
-            let sent: &[Option<Sent<P::Packet>>] = tables.sent.as_ref();
+            let sent: &[u64] = tables.sent.as_ref();
+            let s = sent.len();
             let routes: &[Row<Route>] = tables.routes.as_ref();
             let path_rows: &[Row<PathMtu>] = tables.paths.as_ref();
             let failed: &[Row<Address>] = tables.failed.as_ref();
             let id_rows: &[Ids] = tables.ids.as_ref();
-            // Identification buckets are found by masking a hash.
+            // Identification buckets and sent stamps are found by masking a
+            // hash.
             let n = id_rows.len();
-            !sent.is_empty()
-                & !routes.is_empty()
-                & !path_rows.is_empty()
-                & !failed.is_empty()
-                & (n != 0)
-                && (n & (n - 1) == 0)
+            let powers = (s != 0) & (n != 0) && (s & (s - 1) == 0) & (n & (n - 1) == 0);
+            powers & !routes.is_empty() & !path_rows.is_empty() & !failed.is_empty()
         };
         if !config::valid(
             &host,
@@ -460,7 +479,7 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
         };
         let credit = host.error_burst as u64 * 1000;
         let mut ip = Self {
-            packets,
+            packets: tables.packets,
             config: host,
             now,
             ttl: host.default_ttl,
@@ -484,7 +503,7 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
             failed: Table::new(tables.failed),
             failed_chain: Chain::EMPTY,
             ids: tables.ids,
-            sent: Ring::new(tables.sent),
+            sent: tables.sent,
             addresses: Addresses::EMPTY,
             ipv6_disabled: false,
             key: host.table_key,
@@ -519,38 +538,36 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
         self.slots.len()
     }
 
-    /// The oldest item of the upper queue.
+    /// The oldest item IP owes upward, its record built now.
     #[inline(always)]
-    pub fn take_up(&mut self) -> Option<Upward<P::Packet>> {
-        self.up.pop()
+    pub fn take_up(&mut self) -> Option<Upward<M::Packet>> {
+        match self.up.pop() {
+            Some(owed) => Some(self.built(owed)),
+            None => None,
+        }
     }
 
     /// The oldest item of the link queue.
     #[inline(always)]
-    pub fn take_down(&mut self) -> Option<Downward<P::Packet>> {
+    pub fn take_down(&mut self) -> Option<Downward<M::Packet>> {
         self.down.pop()
     }
 
-    /// The oldest item of the upper queue, without taking it.
-    pub fn peek_up(&self) -> Option<&Upward<P::Packet>> {
-        self.up.front()
-    }
-
-    /// The oldest item of the link queue, without taking it.
-    pub fn peek_down(&self) -> Option<&Downward<P::Packet>> {
-        self.down.front()
+    /// Whether the oldest item of the link queue is a datagram to send.
+    pub fn sends_next(&self) -> bool {
+        matches!(self.down.front(), Some(packets::FromIp::Send(_)))
     }
 
     /// Hands an item up; dropped when the upper queue is full (the caller
     /// checked room for what an input makes).
     #[inline(always)]
-    pub(crate) fn hand_up(&mut self, item: Upward<P::Packet>) {
+    pub(crate) fn hand_up(&mut self, item: Owed<M::Packet>) {
         let _ = self.up.push(item);
     }
 
     /// Gives an item to the link; dropped when the link queue is full.
     #[inline(always)]
-    pub(crate) fn hand_down(&mut self, item: Downward<P::Packet>) {
+    pub(crate) fn hand_down(&mut self, item: Downward<M::Packet>) {
         let _ = self.down.push(item);
     }
 

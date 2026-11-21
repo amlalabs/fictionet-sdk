@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.entropy_Stream
-public import FictionetCore.Groups.pool_Packet
 public import FictionetEngineIp.Groups.addresses_Standing
 public import FictionetEngineIp.Groups.table_Chain
 public import FictionetEngineIp.Groups.config_Local4
@@ -38,30 +37,29 @@ namespace fictionet_engine_ip
 def table.Chain.EMPTY : table.Chain :=
   { head := table.END, tail := table.END, len := 0#usize }
 
-/-- [fictionet_engine_ip::engine::{fictionet_engine_ip::engine::Ip<P, M, Clause0_Packet, Clause1_Up, Clause1_Down, Clause1_Reassemblies, Clause1_Fragments, Clause1_Routes, Clause1_Paths, Clause1_Failed, Clause1_Ids, Clause1_Sent, Clause1_Buckets>}::new]:
+/-- [fictionet_engine_ip::engine::{fictionet_engine_ip::engine::Ip<M, Clause0_Packet, Clause0_Packets, Clause0_Up, Clause0_Down, Clause0_Reassemblies, Clause0_Fragments, Clause0_Routes, Clause0_Paths, Clause0_Failed, Clause0_Ids, Clause0_Sent, Clause0_Buckets>}::new]:
     Source: 'engines/ip/src/engine.rs'
     Visibility: public -/
 def engine.Ip.new
-  {P : Type _} {M : Type _} {Clause0_Packet : Type _} {Clause1_Up : Type _}
-  {Clause1_Down : Type _} {Clause1_Reassemblies : Type _} {Clause1_Fragments :
-  Type _} {Clause1_Routes : Type _} {Clause1_Paths : Type _} {Clause1_Failed :
-  Type _} {Clause1_Ids : Type _} {Clause1_Sent : Type _} {Clause1_Buckets :
-  Type _} (fictionet_corepoolPacketsInst : fictionet_core.pool.Packets P
-  Clause0_Packet) (MemoryInst : engine.Memory M Clause0_Packet Clause1_Up
-  Clause1_Down Clause1_Reassemblies Clause1_Fragments Clause1_Routes
-  Clause1_Paths Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets)
-  (host : config.Config) (now : Std.U64) (packets : P)
-  (tables : engine.Tables M Clause0_Packet Clause1_Up Clause1_Down
-  Clause1_Reassemblies Clause1_Fragments Clause1_Routes Clause1_Paths
-  Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets) :
-  Result (Option (engine.Ip P M Clause0_Packet Clause1_Up Clause1_Down
-    Clause1_Reassemblies Clause1_Fragments Clause1_Routes Clause1_Paths
-    Clause1_Failed Clause1_Ids Clause1_Sent Clause1_Buckets))
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _} {Clause0_Up
+  : Type _} {Clause0_Down : Type _} {Clause0_Reassemblies : Type _}
+  {Clause0_Fragments : Type _} {Clause0_Routes : Type _} {Clause0_Paths :
+  Type _} {Clause0_Failed : Type _} {Clause0_Ids : Type _} {Clause0_Sent :
+  Type _} {Clause0_Buckets : Type _} (MemoryInst : engine.Memory M
+  Clause0_Packet Clause0_Packets Clause0_Up Clause0_Down Clause0_Reassemblies
+  Clause0_Fragments Clause0_Routes Clause0_Paths Clause0_Failed Clause0_Ids
+  Clause0_Sent Clause0_Buckets) (host : config.Config) (now : Std.U64)
+  (tables : engine.Tables M Clause0_Packet Clause0_Packets Clause0_Up
+  Clause0_Down Clause0_Reassemblies Clause0_Fragments Clause0_Routes
+  Clause0_Paths Clause0_Failed Clause0_Ids Clause0_Sent Clause0_Buckets) :
+  Result (Option (engine.Ip M Clause0_Packet Clause0_Packets Clause0_Up
+    Clause0_Down Clause0_Reassemblies Clause0_Fragments Clause0_Routes
+    Clause0_Paths Clause0_Failed Clause0_Ids Clause0_Sent Clause0_Buckets))
   := do
   let up ←
     table.Ring.new
-      MemoryInst.coreconvertAsRefSelf_UpSliceOptionUpDeliverySelf_PacketSpanPassedSpanErroredSelf_PacketSpanInst
-      MemoryInst.coreconvertAsMutSelf_UpSliceOptionUpDeliverySelf_PacketSpanPassedSpanErroredSelf_PacketSpanInst
+      MemoryInst.coreconvertAsRefSelf_UpSliceOptionUpArrivedArrivedInst
+      MemoryInst.coreconvertAsMutSelf_UpSliceOptionUpArrivedArrivedInst
       tables.up
   let down ←
     table.Ring.new MemoryInst.coreconvertAsRefSelf_DownSliceOptionFromIpInst
@@ -77,7 +75,8 @@ def engine.Ip.new
       MemoryInst.coreconvertAsMutSelf_FragmentsSliceRowFragmentInst
       tables.fragments
   let sent ←
-    MemoryInst.coreconvertAsRefSelf_SentSliceOptionSentInst.as_ref tables.sent
+    MemoryInst.coreconvertAsRefSelf_SentSliceU64Inst.as_ref tables.sent
+  let s := Slice.len sent
   let routes ←
     MemoryInst.coreconvertAsRefSelf_RoutesSliceRowRouteInst.as_ref
       tables.routes
@@ -90,26 +89,27 @@ def engine.Ip.new
   let id_rows ←
     MemoryInst.coreconvertAsRefSelf_IdsSliceIdsInst.as_ref tables.ids
   let n := Slice.len id_rows
-  let b ← core.slice.Slice.is_empty sent
-  let b1 ← core.slice.Slice.is_empty routes
-  let b2 ← core.slice.Slice.is_empty path_rows
-  let b3 ← core.slice.Slice.is_empty failed
-  let history ←
-    if ((((¬ b) && (¬ b1)) && (¬ b2)) && (¬ b3)) && (n != 0#usize)
-    then do
-         let i ← n - 1#usize
-         let i1 ← lift (n &&& i)
-         ok (i1 = 0#usize)
+  let powers ←
+    if (s != 0#usize) && (n != 0#usize)
+    then
+      do
+      let i ← s - 1#usize
+      let i1 ← lift (s &&& i)
+      let i2 ← n - 1#usize
+      let i3 ← lift (n &&& i2)
+      ok ((i1 = 0#usize) && (i3 = 0#usize))
     else ok false
+  let b ← core.slice.Slice.is_empty routes
+  let b1 ← core.slice.Slice.is_empty path_rows
+  let b2 ← core.slice.Slice.is_empty failed
   let i ←
     table.Table.capacity
       MemoryInst.coreconvertAsRefSelf_ReassembliesSliceRowReassemblyInst
       MemoryInst.coreconvertAsMutSelf_ReassembliesSliceRowReassemblyInst slots
   let i1 ←
     table.Ring.capacity
-      MemoryInst.coreconvertAsRefSelf_UpSliceOptionUpDeliverySelf_PacketSpanPassedSpanErroredSelf_PacketSpanInst
-      MemoryInst.coreconvertAsMutSelf_UpSliceOptionUpDeliverySelf_PacketSpanPassedSpanErroredSelf_PacketSpanInst
-      up
+      MemoryInst.coreconvertAsRefSelf_UpSliceOptionUpArrivedArrivedInst
+      MemoryInst.coreconvertAsMutSelf_UpSliceOptionUpArrivedArrivedInst up
   let i2 ←
     table.Ring.capacity
       MemoryInst.coreconvertAsRefSelf_DownSliceOptionFromIpInst
@@ -121,11 +121,12 @@ def engine.Ip.new
     table.Table.capacity
       MemoryInst.coreconvertAsRefSelf_FragmentsSliceRowFragmentInst
       MemoryInst.coreconvertAsMutSelf_FragmentsSliceRowFragmentInst fragments
-  let i5 ← if history
-             then ok 1#usize
-             else ok 0#usize
-  let b4 ← config.valid host i i3 i4 i5
-  if b4
+  let i5 ←
+    if ((powers && (¬ b)) && (¬ b1)) && (¬ b2)
+    then ok 1#usize
+    else ok 0#usize
+  let b3 ← config.valid host i i3 i4 i5
+  if b3
   then
     let o ←
       table.Buckets.new MemoryInst.coreconvertAsRefSelf_BucketsSliceUsizeInst
@@ -151,7 +152,7 @@ def engine.Ip.new
         | some path_index =>
           let i6 ← lift (UScalar.cast .U64 host.error_burst)
           let credit ← i6 * 1000#u64
-          let s ← fictionet_core.entropy.StreamChaCha20.new host.id_seed
+          let s1 ← fictionet_core.entropy.StreamChaCha20.new host.id_seed
           let t ←
             table.Table.new
               MemoryInst.coreconvertAsRefSelf_RoutesSliceRowRouteInst
@@ -167,21 +168,15 @@ def engine.Ip.new
               MemoryInst.coreconvertAsRefSelf_FailedSliceRowAddressInst
               MemoryInst.coreconvertAsMutSelf_FailedSliceRowAddressInst
               tables.failed
-          let r ←
-            table.Ring.new
-              MemoryInst.coreconvertAsRefSelf_SentSliceOptionSentInst
-              MemoryInst.coreconvertAsMutSelf_SentSliceOptionSentInst
-              tables.sent
           let ip ←
-            addresses.Ip.join_configured fictionet_corepoolPacketsInst
-              MemoryInst
+            addresses.Ip.join_configured MemoryInst
               {
-                packets,
+                packets := tables.packets,
                 config := host,
                 now,
                 ttl := host.default_ttl,
                 hop_limit := host.default_hop_limit,
-                ids_stream := s,
+                ids_stream := s1,
                 error_credit := credit,
                 up,
                 down,
@@ -200,14 +195,12 @@ def engine.Ip.new
                 failed := t2,
                 failed_chain := table.Chain.EMPTY,
                 ids := tables.ids,
-                sent := r,
+                sent := tables.sent,
                 addresses := addresses.Addresses.EMPTY,
                 ipv6_disabled := false,
                 key := host.table_key
               }
-          let ip1 ←
-            addresses.Ip.install_configured fictionet_corepoolPacketsInst
-              MemoryInst ip
+          let ip1 ← addresses.Ip.install_configured MemoryInst ip
           ok (some ip1)
   else ok none
 

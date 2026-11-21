@@ -952,10 +952,19 @@ RFC 1122 3.4:
             SEND(src, dst, prot, TOS, TTL, BufPTR, len, Id, DF, opt
                  => result )
 -/
-/-- The result of SEND: datagrams on the wire to a first hop, or a refusal. -/
+/- RFC text (verbatim):
+RFC 791 3.3:
+      result = response
+        OK = datagram sent ok
+        Error = error in arguments or local network error
+-/
+/-- The result of SEND: datagrams on the wire to a first hop, a refusal, or a
+local network error: the host could not hand the datagram to the link (RFC 791
+3.3, "Error = error in arguments or local network error"). -/
 inductive Ipv4SendResult where
   | sent (hop : List UInt8) (wire : List Ipv4Datagram)
   | refused
+  | localError
 
 /- RFC text (verbatim):
 RFC 1122 3.3.3:
@@ -1012,6 +1021,7 @@ def Ipv4Send (cfg : HostConfig) (st : HostPaths) (now clockMs : Nat) (req : Send
   | .refused, st' => st' = st ∧
       ¬ ∃ hop d st'', Ipv4Sendable cfg st clockMs req hop d st'' ∧
         d.header.totalLength.toNat ≤ st.sendLimit cfg (sendKey req)
+  | .localError, st' => st' = st
 
 /- RFC text (verbatim):
 RFC 1122 2.4:
@@ -1039,6 +1049,7 @@ def HandsLink4 (cfg : HostConfig) : Ipv4SendResult → List StackBoundary.Frame 
       ∀ p ∈ wire.zip frames, p.2.nextHop = hop ∧ Ipv4Encodes p.1 p.2.bytes ∧
         p.2.bytes.length ≤ cfg.mtu4 ∧ p.2.tos = p.1.header.tos.toNat
   | .refused, frames => frames = []
+  | .localError, frames => frames = []
 
 /- RFC text (verbatim):
 RFC 791 3.3:
@@ -1058,7 +1069,9 @@ on the wire, and for a refusal one of its reasons, each true of the request.
 * `tooLarge`: a datagram meets the send rules and the path has a first hop, so
   the refusal is the size: larger than EMTU_S, with DF set or at a host that
   does not fragment, or over 576 octets without the receiver's permission
-  (`Ipv4Sendable`). -/
+  (`Ipv4Sendable`).
+* `localNetwork`: a local network error, nothing handed to the link (RFC 791
+  3.3, "Error = error in arguments or local network error"). -/
 def SendResultUp4 (cfg : HostConfig) (st : HostPaths) (clockMs : Nat) (req : Send) :
     Ipv4SendResult → StackBoundary.SendResult → Prop
   | .sent .., u => u = .sent
@@ -1067,6 +1080,7 @@ def SendResultUp4 (cfg : HostConfig) (st : HostPaths) (clockMs : Nat) (req : Sen
     (u = .refused .noRoute ∧ ¬ ∃ hop, FirstHop cfg st (sendKey req) hop) ∨
     (u = .refused .tooLarge ∧ (∃ d, Ipv4Built cfg clockMs req d) ∧
       ∃ hop, FirstHop cfg st (sendKey req) hop)
+  | .localError, u => u = .refused .localNetwork
 
 /- RFC text (verbatim):
 RFC 8201 1:
@@ -1153,7 +1167,8 @@ RFC 3542 11.2:
 /-- An IPv6 SEND `req` that asks IP not to fragment (`Send.dontFragment`, the DF
 of RFC 1122 3.4's SEND) is sent as packets with no Fragment header, or, when its
 packet is too large to send whole, refused as too large with nothing handed to
-the link. Only the source fragments in IPv6 (RFC 8200 4.5), so the request is to
+the link, or refused for a local network error (RFC 791 3.3) with nothing
+handed to the link. Only the source fragments in IPv6 (RFC 8200 4.5), so the request is to
 IP itself. `frames` are the frames IP hands the link for it and `u` the result
 it hands back. -/
 def Ipv6DontFragmentHonored (req : Send) (frames : List StackBoundary.Frame)
@@ -1162,7 +1177,8 @@ def Ipv6DontFragmentHonored (req : Send) (frames : List StackBoundary.Frame)
     (u = .sent ∧ frames ≠ [] ∧ ∀ f ∈ frames,
       FictionetSpec.Ip.chainHasFragment (FictionetSpec.Ip.v6NextHeader f.bytes)
         (FictionetSpec.Ip.v6Payload f.bytes) = false) ∨
-    (u = .refused .tooLarge ∧ frames = [])
+    (u = .refused .tooLarge ∧ frames = []) ∨
+    (u = .refused .localNetwork ∧ frames = [])
 
 /-- The result IP hands back to the transport for an IPv6 SEND `req` for which
 it handed the link `frames` (the shared boundary record

@@ -191,7 +191,7 @@ const NO_HOLD: Hold = Hold {
     abandoned: false,
 };
 
-impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
+impl<M: Memory> Ip<M> {
     /// The row of the reassembly for `key`, or `END`.
     pub(crate) fn slot_of(&self, key: &Key, hash: u64) -> usize {
         if self.slots.len() == 0 {
@@ -261,7 +261,7 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
         found: usize,
         key: Key,
         hash: u64,
-        piece: Fragment<P::Packet>,
+        piece: Fragment<M::Packet>,
         zero: Option<Zero>,
         last: Option<u32>,
         after: usize,
@@ -322,7 +322,7 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
     /// follows the header; the offset-zero fragment's header is kept.
     pub(crate) fn fragment4(
         &mut self,
-        packet: P::Packet,
+        packet: M::Packet,
         ihl: usize,
         total: usize,
         link: LinkCast,
@@ -423,7 +423,7 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
     fn finish4(
         &mut self,
         found: usize,
-        piece: Fragment<P::Packet>,
+        piece: Fragment<M::Packet>,
         zero: Option<Zero>,
         n: u32,
         ecn: u8,

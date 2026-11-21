@@ -10,7 +10,6 @@
 //! a duplicate "MUST NOT be assigned to an interface" (RFC 4862 5.4.5).
 
 use fictionet_core::net::Address;
-use fictionet_core::pool::Packets;
 use fictionet_interface_packets::{AddressReport, AddressRequest, FromIp, Membership};
 
 use crate::config::{ADDRESSES, LOOPBACK6};
@@ -223,7 +222,7 @@ pub(crate) fn joined6(held: &Addresses, groups: &crate::config::List<u128>, a: u
     groups.has(a)
 }
 
-impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
+impl<M: Memory> Ip<M> {
     /// Installs each configured address, the anycast ones marked so.
     pub(crate) fn install_configured(&mut self) {
         let n = self.config.own6.count();
