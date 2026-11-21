@@ -26,20 +26,19 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- Trait implementation: [fictionet_engine_tcp::{impl fictionet_core::Room<fictionet_core::stack::Down<fictionet_interface_streams::Command<(), fictionet_engine_tcp::types::Endpoint, Clause0_Buffer, Clause0_Packet, fictionet_engine_tcp::types::SendParams, fictionet_engine_tcp::types::Changes>>> for fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}]
+/-- Trait implementation: [fictionet_engine_tcp::{impl fictionet_core::Room<fictionet_core::stack::Down<fictionet_interface_streams::Command<(), fictionet_engine_tcp::types::Endpoint, Clause0_Buffer, Clause0_Packet, fictionet_engine_tcp::types::SendParams, fictionet_engine_tcp::types::Changes>>> for fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent>}]
     Source: 'engines/tcp/src/lib.rs' -/
 @[reducible]
 impl_def
   TcpConnection.Insts.Fictionet_coreRoomDownCommandTupleEndpointClause0_BufferClause0_PacketSendParamsChanges
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
-  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User) :
-  fictionet_core.Room (TcpConnection M Clause0_Packet Clause0_Packets
-  Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
-  (fictionet_core.stack.Down (fictionet_interface_streams.Command Unit
-  types.Endpoint Clause0_Buffer Clause0_Packet types.SendParams types.Changes))
-  := {
+  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent) : fictionet_core.Room
+  (TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer Clause0_Bitmap
+  Clause0_Sent) (fictionet_core.stack.Down (fictionet_interface_streams.Command
+  Unit types.Endpoint Clause0_Buffer Clause0_Packet types.SendParams
+  types.Changes)) := {
   room :=
     TcpConnection.Insts.Fictionet_coreRoomDownCommandTupleEndpointClause0_BufferClause0_PacketSendParamsChanges.room
     memoryMemoryInst
