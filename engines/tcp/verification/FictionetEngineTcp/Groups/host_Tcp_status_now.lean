@@ -2,10 +2,9 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Time
-public import FictionetInterfaceStreams.Groups.Event
 public import FictionetEngineTcp.Groups.types_Status
 public import FictionetEngineTcp.Groups.Hold
-public import FictionetEngineTcp.Groups.host_rows_Line
+public import FictionetEngineTcp.Groups.host_Answer
 public import FictionetEngineTcp.Groups.TcpConnection_state
 public import FictionetEngineTcp.Groups.host_One
 public import FictionetEngineTcp.Groups.host_Tcp_live
@@ -27,21 +26,19 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<M, Clause0_Handle, Clause0_Rows, Clause0_Buckets, Clause0_Spare, Clause0_Clause0_Packet, Clause0_Clause0_Packets, Clause0_Clause0_Buffer, Clause0_Clause0_Bitmap, Clause0_Clause0_Sent, Clause0_Clause0_User>}::status_now]:
+/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<M, Clause0_Handle, Clause0_Rows, Clause0_Buckets, Clause0_Spare, Clause0_Clause0_Packet, Clause0_Clause0_Packets, Clause0_Clause0_Buffer, Clause0_Clause0_Bitmap, Clause0_Clause0_Sent>}::status_now]:
     Source: 'engines/tcp/src/host/mod.rs' -/
 def host.Tcp.status_now
   {M : Type _} {Clause0_Handle : Type _} {Clause0_Rows : Type _}
   {Clause0_Buckets : Type _} {Clause0_Spare : Type _} {Clause0_Clause0_Packet :
   Type _} {Clause0_Clause0_Packets : Type _} {Clause0_Clause0_Buffer : Type _}
-  {Clause0_Clause0_Bitmap : Type _} {Clause0_Clause0_Sent : Type _}
-  {Clause0_Clause0_User : Type _} (MemoryInst : host.Memory M Clause0_Handle
-  Clause0_Rows Clause0_Buckets Clause0_Spare Clause0_Clause0_Packet
-  Clause0_Clause0_Packets Clause0_Clause0_Buffer Clause0_Clause0_Bitmap
-  Clause0_Clause0_Sent Clause0_Clause0_User)
+  {Clause0_Clause0_Bitmap : Type _} {Clause0_Clause0_Sent : Type _} (MemoryInst
+  : host.Memory M Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
+  Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
+  Clause0_Clause0_Bitmap Clause0_Clause0_Sent)
   (self : host.Tcp M Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
   Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
-  Clause0_Clause0_Bitmap Clause0_Clause0_Sent Clause0_Clause0_User)
-  (slot : Clause0_Handle) :
+  Clause0_Clause0_Bitmap Clause0_Clause0_Sent) (slot : Clause0_Handle) :
   Result (Option types.Status)
   := do
   let o ←
@@ -51,24 +48,23 @@ def host.Tcp.status_now
   | none => ok none
   | some row => host.status_of MemoryInst.memoryMemoryInst row
 
-/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<M, Clause0_Handle, Clause0_Rows, Clause0_Buckets, Clause0_Spare, Clause0_Clause0_Packet, Clause0_Clause0_Packets, Clause0_Clause0_Buffer, Clause0_Clause0_Bitmap, Clause0_Clause0_Sent, Clause0_Clause0_User>}::status]:
+/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<M, Clause0_Handle, Clause0_Rows, Clause0_Buckets, Clause0_Spare, Clause0_Clause0_Packet, Clause0_Clause0_Packets, Clause0_Clause0_Buffer, Clause0_Clause0_Bitmap, Clause0_Clause0_Sent>}::status]:
     Source: 'engines/tcp/src/host/mod.rs' -/
 def host.Tcp.status
   {M : Type _} {Clause0_Handle : Type _} {Clause0_Rows : Type _}
   {Clause0_Buckets : Type _} {Clause0_Spare : Type _} {Clause0_Clause0_Packet :
   Type _} {Clause0_Clause0_Packets : Type _} {Clause0_Clause0_Buffer : Type _}
-  {Clause0_Clause0_Bitmap : Type _} {Clause0_Clause0_Sent : Type _}
-  {Clause0_Clause0_User : Type _} (MemoryInst : host.Memory M Clause0_Handle
-  Clause0_Rows Clause0_Buckets Clause0_Spare Clause0_Clause0_Packet
-  Clause0_Clause0_Packets Clause0_Clause0_Buffer Clause0_Clause0_Bitmap
-  Clause0_Clause0_Sent Clause0_Clause0_User)
+  {Clause0_Clause0_Bitmap : Type _} {Clause0_Clause0_Sent : Type _} (MemoryInst
+  : host.Memory M Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
+  Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
+  Clause0_Clause0_Bitmap Clause0_Clause0_Sent)
   (self : host.Tcp M Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
   Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
-  Clause0_Clause0_Bitmap Clause0_Clause0_Sent Clause0_Clause0_User)
-  (now : fictionet_core.Time) (slot : Clause0_Handle) :
+  Clause0_Clause0_Bitmap Clause0_Clause0_Sent) (now : fictionet_core.Time)
+  (slot : Clause0_Handle) :
   Result (host.Tcp M Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
     Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
-    Clause0_Clause0_Bitmap Clause0_Clause0_Sent Clause0_Clause0_User)
+    Clause0_Clause0_Bitmap Clause0_Clause0_Sent)
   := do
   let b ← host.Tcp.live MemoryInst self slot
   if b
@@ -78,13 +74,7 @@ def host.Tcp.status
     match o with
     | none => host.Tcp.gone MemoryInst self1 slot
     | some info =>
-      ok
-        {
-          self1
-            with
-            answer :=
-              (some (fictionet_interface_streams.Event.Status slot info))
-        }
+      ok { self1 with answer := (some (host.Answer.Status slot info)) }
   else host.Tcp.gone MemoryInst self slot
 
 end fictionet_engine_tcp

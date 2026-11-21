@@ -39,3 +39,7 @@ package protoDomainNames where
 @[default_target] lean_lib DomainNameHost
 
 @[default_target] lean_lib DomainNameConforms
+
+@[default_target] lean_lib DomainNameIdentity
+
+@[default_target] lean_lib DomainNameRfc
