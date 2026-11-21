@@ -510,13 +510,17 @@ impl<
         self.clear_deferred();
     }
 
-    /// RFC 9293 sections 3.6 and 3.10.8 (`TcpSpec.enterTimeWait`).
+    /// RFC 9293 sections 3.6 and 3.10.8 (`TcpSpec.enterTimeWait`). The
+    /// other timers stop, the application's timeout included: in TIME-WAIT
+    /// only the time-wait timer deletes the connection
+    /// (`TcpProtoSpec.CloseOk`).
     fn enter_time_wait(&mut self) {
         let t = &mut self.tcb;
         t.state = State::TimeWait;
         let until = later(t.now, 240000);
         t.set_deadline(TIME_WAIT, Some(until));
         t.set_deadline(RETRANSMIT, None);
+        t.set_deadline(APPLICATION, None);
         t.user_deadline = None;
         t.set_deadline(PROBE, None);
         t.set_deadline(OVERRIDE, None);
@@ -2573,9 +2577,15 @@ impl<
         retry_below(self.tcb.rtt.rto(), self.tcb.ceiling, count, bound)
     }
 
+    /// In TIME-WAIT only the time-wait timer runs (`enter_time_wait`), so
+    /// the timeout is taken and not started.
     fn set_user_timeout(&mut self, duration: u64) -> bool {
-        let at = later(self.tcb.now, duration);
-        self.tcb.set_deadline(APPLICATION, Some(at));
+        let at = if self.tcb.state == State::TimeWait {
+            None
+        } else {
+            Some(later(self.tcb.now, duration))
+        };
+        self.tcb.set_deadline(APPLICATION, at);
         self.tell(Notice::Ok);
         false
     }

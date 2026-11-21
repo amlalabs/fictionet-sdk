@@ -1773,3 +1773,33 @@ fn a_reset_in_time_wait_is_reported_as_an_abort() {
     assert!(run.a.told(|n| matches!(n, Notice::Reset)));
     assert!(!run.a.told(|n| matches!(n, Notice::Closed)));
 }
+
+/// `TcpProtoSpec.CloseOk`: in TIME-WAIT only the time-wait timer deletes
+/// the connection, never the application's timeout, whether it was set
+/// before TIME-WAIT or in it.
+#[test]
+fn the_user_timeout_does_not_end_time_wait() {
+    for set_in_time_wait in [false, true] {
+        let mut run = Run::<160>::new(plain(), plain(), CLEAN, 7);
+        run.open();
+        assert!(run.until(10, 10, established));
+        let now = run.now;
+        if !set_in_time_wait {
+            run.a.command(now, Command::SetUserTimeout(60_000));
+        }
+        run.a.command(now, Command::Close);
+        assert!(run.until(10, 10, |r| r.b.tcp.state() == State::CloseWait));
+        let now = run.now;
+        run.b.command(now, Command::Close);
+        assert!(run.until(10, 10, |r| r.a.tcp.state() == State::TimeWait));
+        let entered = run.now;
+        if set_in_time_wait {
+            run.a.command(entered, Command::SetUserTimeout(1_000));
+        }
+        run.a.notices.clear();
+        step_below(&mut run.a.tcp, entered + 100_000, vec![]);
+        run.a.drain_notices();
+        assert_eq!(run.a.tcp.state(), State::TimeWait);
+        assert!(!run.a.told(|n| matches!(n, Notice::Error(Error::Timeout))));
+    }
+}
