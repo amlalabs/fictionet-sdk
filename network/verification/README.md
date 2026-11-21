@@ -13,10 +13,9 @@ for the core items it names.
   no link holds more than its room (`run_bounded`), and every packet taken
   is held, dropped or delivered exactly once (`run_single`). So with no
   route to a gateway port, nothing is pulled at a gateway (`run_no_gateway`,
-  `no_route_to_gateway`). `NetworkProgress.lean`: with fair polling and
-  release, every held packet is eventually disposed (`eventually_disposed`).
-  Fairness requires reaching pending deadlines and release
-  times; an idle clock may stay fixed. `NetworkRefinement.gateway_fair`
+  `no_route_to_gateway`). `NetworkProgress.lean`: with fair polling, every
+  held packet is eventually disposed (`eventually_disposed`). Fairness
+  requires reaching pending deadlines; an idle clock may stay fixed. `NetworkRefinement.gateway_fair`
   supplies a run with a packet and a clock bounded by its deadline, five.
   `NetworkRefinement.lean`: an implementation that follows the model call by
   call (`Simulation`) meets all of `RequiredRefinement`
@@ -30,58 +29,71 @@ for the core items it names.
   the clock are fixed by creation and the step times, whatever packets the
   hosts send.
 - This package: the network's proofs over the translation of
-  `network/src/lib.rs`, `network/src/` and `network/src/heap.rs`, a package of its
-  own, one theorem per translated function.
+  `network/src/`, a package of its own, one theorem per translated function.
+
+  **What the network is.** A `Network` holds no allocation of its own. The
+  caller hands it all its memory through the `Memory` trait: the
+  configuration's rows (`Setup`: a link and a gateway flag per port, a row
+  per route, the lookup nodes of each family) and the network's own rows
+  (`Tables`: a lane per link, each with its own rows for the packets that
+  link holds, and a row per link in each part of `firsts`, the heap of each
+  link's first due time). `Size::of` is a `const fn` that names the
+  configuration rows a world of so many ports and IPv4 and IPv6 routes
+  needs: a row per port, a row per route, `1 + 32 × v4` IPv4 nodes and
+  `1 + 128 × v6` IPv6 nodes. A packet is held in the lane of the port it
+  goes to until it is due, and the lane's heap gives the earliest first.
+
   The result is `NetRefines.translated_refines`: the translated network
   meets every obligation of `NetworkSpec.RequiredRefinement`, with no
   hypothesis. The same file states what follows for every execution of the
-  translated network: `provenance`, `contained`, `routes_fixed`, `counted`,
-  `no_gateway`, `no_gateway_routes`, `config_fixed` (the configuration the
-  machine routes with, lookup trees and timelines included, is the value the
-  setup calls built), `memory_bound` (every store that grows stays within
-  what the configuration fixes), `held_counted` (the public `held()` is the
+  translated network: `provenance`, `delivery_origin`, `contained`,
+  `routes_fixed`, `counted`, `no_gateway`, `no_gateway_routes`,
+  `config_fixed` (the configuration the machine routes with, lookup trees
+  included, is the value the setup calls built), `memory_bound` (the
+  machine's memory is exactly what `Size::of` and the configuration's links
+  name, after any execution), `held_counted` (the public `held()` is the
   number of packets in links, and taken = delivered + dropped + held),
-  `trusted_fixed`, `untrusted_cannot_move_trusted` (two executions of one
-  configuration hold the same configuration value whatever the hosts send,
-  and the same clock when stepped at the same times) and `realizes` (the
-  translated network makes every run of the model on a small configuration).
-  `fair_gateway_execution` constructs an infinite actual execution that
-  delivers to a configured gateway, keeps polling, and has a fair model
-  while its clock stays at the deadline after the initial steps.
-  The pieces: `NetHeader.lean` (`destination` reads the destination the spec
-  reads), `NetSorted.lean` (the halving search and insertion),
-  `NetLookup.lean` and `NetLookupBuild.lean` (the route trees answer the
-  spec's `route`), `NetTimeline.lean` and `NetTimelineBuild.lean` (a pair's
-  phase is the spec's condition and its next window boundary),
-  `NetSetup.lean` (the setup calls build the spec's configuration, `CInv`),
-  `NetHeap.lean`, `NetRanked.lean` and `NetRankedOps.lean` (the heaps).
-  `NetModel.lean` defines `Inv`, what ties a machine to a model state
-  between calls; every function theorem below is stated with it.
-  `NetBasics.lean` (`later`, `sooner`, `count`, the heap orders,
-  `schedule`), `NetFate.lean` and `NetTake.lean` (`room`, `fate`, `arrive`,
-  `take`), `NetRelease.lean`, `NetMid.lean`, `NetSettle.lean` and
-  `NetAdvance.lean` (`release`, `reconsider`, `settle`, `drop_marked`,
-  `advance`), `NetDeliver.lean` (`deliver`, `Source::next`), `NetWake.lean`
-  (`wake`), `NetCreate.lean` (`Network::new` and creation), `NetView.lean`
-  (what a machine shows is the model state, `view_represents`), and
-  `NetRefines.lean` (`step`, the adapter and the results).
-  Spec-only files here: `NetRouteFacts.lean`, `NetTimeFacts.lean`,
-  `NetReach.lean` (what every reachable model state keeps) and
-  `NetAdvanceModel.lean` (the model's `advance`, pair by pair).
+  `held_bytes_bound`, `trusted_fixed`, `untrusted_cannot_move_trusted` (two
+  executions of one configuration hold the same configuration value
+  whatever the hosts send, and the same clock when stepped at the same
+  times) and `realizes` (the translated network makes every run of the
+  model on a small configuration). `gateway_reachable` and
+  `fair_gateway_execution` construct actual executions that deliver to a
+  configured gateway; the second is infinite, keeps polling, and has a fair
+  model while its clock stays at the deadline after the initial steps.
 
-  **Loading a configuration.** The spec's configuration is a list of any
-  length; `NetCreate.create` loads one with the translated setup calls
-  (links, then routes, gateways and windows) and hands it to `Network::new`.
-  It accepts configurations satisfying sufficient size bounds
-  (`NetCreate.Room`: estimates for links, route trees and windows fit a
-  `Vec`, and each link's room fits a `usize`). These estimates are
-  conservative: a configuration outside them may still fit. The spec
-  requires creation for its portable floor (`Config.Small`,
-  `NetCreate.small_room`) and permits refusal beyond it. The Rust setup calls themselves
-  do not refuse for room: a configuration value that exists in Rust was
-  loaded. `NetCreate.new_inv` covers `Network::new` on every configuration
-  the setup calls build, in any order, and every function theorem holds from
-  there; the results in `NetRefines.lean` are stated for the loader's order.
+  The pieces: `NetHeader.lean` (`destination` reads the destination the spec
+  reads), `NetLookup.lean` and `NetLookupBuild.lean` (the route trees answer
+  the spec's `route`), `NetSetup.lean` (the setup calls build the spec's
+  configuration, `CInv`), `NetHeap.lean`, `NetRanked.lean` and
+  `NetRankedOps.lean` (the heaps). `NetModel.lean` defines `Inv`, what ties
+  a machine to a model state between calls; every function theorem below
+  is stated with it. `NetBasics.lean` (`later`, `at`, `count`, the heap
+  order, `first_due`, `schedule`), `NetFate.lean` and `NetTake.lean`
+  (`fate`, `arrive`, `take`), `NetDeliver.lean` (`deliver`,
+  `Source::next`), `NetWake.lean` (`wake`), `NetCreate.lean` (`Network::new`,
+  `Size::of` and creation), `NetView.lean` (what a machine shows is the
+  model state, `view_represents`), and `NetRefines.lean` (`step`, the
+  adapter and the results). Spec-only files here: `NetRouteFacts.lean` and
+  `NetReach.lean` (what every reachable model state keeps).
+
+  **Loading a configuration.** `NetCreate.create` loads the spec's
+  configuration the way a world does: it asks the translated `Size::of` for
+  the memory the configuration needs, builds the configuration over it with
+  the translated setup calls (links, then routes and gateways) and hands
+  it, with the network's own memory, to `Network::new`. Over any memory at
+  least as large as the configuration needs, the setup calls and
+  `Network::new` never refuse (`NetCreate.buildOver_spec`,
+  `NetCreate.new_spec`). Over exactly that memory the machine stands for
+  the spec's initial state (`NetCreate.new_inv`, `NetCreate.created`). The
+  loader needs the configuration's sizes to fit a machine word
+  (`NetCreate.Room`); the spec's portable floor (`Config.Small`: fewer than
+  2^16 links and 2^16 routes, each link holding fewer than 2^32 packets)
+  does (`NetCreate.small_room`), and every valid configuration within it is
+  created (`NetCreate.creates`). `NetRefines.new_represents` covers
+  `Network::new` on every configuration the setup calls build, in any
+  order; the results in `NetRefines.lean` are stated for the loader's
+  order.
 
   **What the proofs do not cover.**
   - The edge. The code that moves bytes between a gateway port and real
@@ -94,12 +106,10 @@ for the core items it names.
     entirely on this rule, since no theorem about the network can say more
     than that nothing is pulled at a port the edge does not read. No such
     edge is in the repository yet.
-  - Memory. In Aeneas's model a `Vec` grows until it has `usize::MAX` rows;
-    a real allocation can fail sooner. The memory bound says how many rows
-    each store can reach, not that the machine has that much memory.
-  - Other packet types. The theorems are for `Network<Vec<u8>>`, stepped
-    with a list of packets and a collector of drop notes. `Network<P>` with
-    another packet type, source or note sink has the same code and no
-    theorem of its own. `NetRefines.bytes_cover_indexable` covers every
-    byte string this platform can index, including strings above the
+  - Other memory and packet types. The theorems are for the network over
+    memory given as slices (`NetSetup.mem`), with packets as byte slices,
+    stepped with a list of packets and a collector of drop notes. A
+    `Network` over another `Memory`, source or note sink has the same code
+    and no theorem of its own. `NetRefines.bytes_cover_indexable` covers
+    every byte string this platform can index, including strings above the
     spec's portable packet floor on a wider platform.

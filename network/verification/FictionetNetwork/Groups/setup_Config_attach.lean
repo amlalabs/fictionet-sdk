@@ -2,7 +2,8 @@
 module
 public import Aeneas
 public import FictionetNetwork.Groups.setup_Link
-public import FictionetNetwork.Groups.lookup_Node
+public import FictionetNetwork.Groups.Due
+public import FictionetNetwork.Groups.lookup_Routing
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -20,16 +21,50 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_network
-/-- [fictionet_network::setup::{fictionet_network::setup::Config}::attach]:
+/-- [fictionet_network::setup::{fictionet_network::setup::Config<M, Clause0_Packet, Clause0_Links, Clause0_Gateways, Clause0_Routes, Clause0_Nodes, Clause0_Rows, Clause0_Lanes, Clause0_Order, Clause0_Places, Clause0_Times>}::attach]:
     Source: 'network/src/setup.rs'
     Visibility: public -/
 def setup.Config.attach
-  (self : setup.Config) (link : setup.Link) :
-  Result (Std.Usize × setup.Config)
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Links : Type _}
+  {Clause0_Gateways : Type _} {Clause0_Routes : Type _} {Clause0_Nodes :
+  Type _} {Clause0_Rows : Type _} {Clause0_Lanes : Type _} {Clause0_Order :
+  Type _} {Clause0_Places : Type _} {Clause0_Times : Type _} (MemoryInst :
+  Memory M Clause0_Packet Clause0_Links Clause0_Gateways Clause0_Routes
+  Clause0_Nodes Clause0_Rows Clause0_Lanes Clause0_Order Clause0_Places
+  Clause0_Times)
+  (self : setup.Config M Clause0_Packet Clause0_Links Clause0_Gateways
+  Clause0_Routes Clause0_Nodes Clause0_Rows Clause0_Lanes Clause0_Order
+  Clause0_Places Clause0_Times) (link : setup.Link) :
+  Result ((Option Std.Usize) × (setup.Config M Clause0_Packet Clause0_Links
+    Clause0_Gateways Clause0_Routes Clause0_Nodes Clause0_Rows Clause0_Lanes
+    Clause0_Order Clause0_Places Clause0_Times))
   := do
-  let port := alloc.vec.Vec.len self.links
-  let v ← alloc.vec.Vec.push self.links link
-  let v1 ← alloc.vec.Vec.push self.gateways false
-  ok (port, { self with links := v, gateways := v1 })
+  let (links, as_mut_back) ←
+    MemoryInst.coreconvertAsMutSelf_LinksSliceLinkInst.as_mut self.links
+  let i := Slice.len links
+  if self.ports >= i
+  then let t := as_mut_back links
+       ok (none, { self with links := t })
+  else
+    let (gateways, as_mut_back1) ←
+      MemoryInst.coreconvertAsMutSelf_GatewaysSliceBoolInst.as_mut
+        self.gateways
+    let i1 := Slice.len gateways
+    if self.ports >= i1
+    then
+      let t := as_mut_back links
+      let t1 := as_mut_back1 gateways
+      ok (none, { self with links := t, gateways := t1 })
+    else
+      let gateways1 ← Slice.update gateways self.ports false
+      let t := as_mut_back links
+      let (links1, as_mut_back2) ←
+        MemoryInst.coreconvertAsMutSelf_LinksSliceLinkInst.as_mut t
+      let links2 ← Slice.update links1 self.ports link
+      let i2 ← self.ports + 1#usize
+      let t1 := as_mut_back2 links2
+      let t2 := as_mut_back1 gateways1
+      ok (some self.ports,
+        { self with links := t1, ports := i2, gateways := t2 })
 
 end fictionet_network

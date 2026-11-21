@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetNetwork.Groups.heap_Before
-public import FictionetNetwork.Groups.heap_place
 public import FictionetNetwork.Groups.heap_swap
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -42,23 +41,18 @@ def heap.earlier
     Visibility: public -/
 @[rust_loop_body]
 def heap.push_loop.body
-  {T : Type _} (BeforeInst : heap.Before T) (rows : alloc.vec.Vec (Option T))
+  {T : Type _} (BeforeInst : heap.Before T) (rows : Slice (Option T))
   («at» : Std.Usize) :
-  Result (ControlFlow ((alloc.vec.Vec (Option T)) × Std.Usize) (alloc.vec.Vec
-    (Option T)))
+  Result (ControlFlow ((Slice (Option T)) × Std.Usize) (Slice (Option T)))
   := do
   if «at» > 0#usize
   then
     let i ← «at» - 1#usize
     let parent ← i / 2#usize
-    let s := alloc.vec.Vec.deref rows
-    let b ← heap.earlier BeforeInst s «at» parent
+    let b ← heap.earlier BeforeInst rows «at» parent
     if b
-    then
-      let (s1, deref_mut_back) ← lift (alloc.vec.Vec.deref_mut rows)
-      let s2 ← heap.swap s1 «at» parent
-      let rows1 := deref_mut_back s2
-      ok (cont (rows1, parent))
+    then let rows1 ← heap.swap rows «at» parent
+         ok (cont (rows1, parent))
     else ok (done rows)
   else ok (done rows)
 
@@ -67,9 +61,9 @@ def heap.push_loop.body
     Visibility: public -/
 @[rust_loop]
 def heap.push_loop
-  {T : Type _} (BeforeInst : heap.Before T) (rows : alloc.vec.Vec (Option T))
+  {T : Type _} (BeforeInst : heap.Before T) (rows : Slice (Option T))
   («at» : Std.Usize) :
-  Result (alloc.vec.Vec (Option T))
+  Result (Slice (Option T))
   := do
   loop
     (fun (rows1, at1) => heap.push_loop.body BeforeInst rows1 at1)
@@ -79,12 +73,14 @@ def heap.push_loop
     Source: 'network/src/heap.rs'
     Visibility: public -/
 def heap.push
-  {T : Type _} (BeforeInst : heap.Before T) (rows : alloc.vec.Vec (Option T))
+  {T : Type _} (BeforeInst : heap.Before T) (rows : Slice (Option T))
   (len : Std.Usize) (item : T) :
-  Result (alloc.vec.Vec (Option T))
+  Result (Slice (Option T))
   := do
-  let rows1 ← heap.place rows len item
-  heap.push_loop BeforeInst rows1 len
+  let (o, index_mut_back) ← Slice.index_mut_usize rows len
+  let rows1 := index_mut_back o
+  let s ← Slice.update rows1 len (some item)
+  heap.push_loop BeforeInst s len
 
 /-- [fictionet_network::heap::smaller]:
     Source: 'network/src/heap.rs' -/

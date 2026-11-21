@@ -7,7 +7,7 @@ use core::marker::PhantomData;
 
 use fictionet_core::endpoints::Ip;
 use fictionet_core::pool::{FreeList, Id, Packet, Packets, Slot};
-use fictionet_engine_udp::{Entry, IcmpError, Memory, Pools, Row, Waiting};
+use fictionet_engine_udp::{Entry, Memory, Pools, Report, Row, Waiting};
 
 /// The UDP engine's [`Memory`] on the heap, over IP's view `I`, link facts
 /// `L`, and packets `B` from the pool `K`.
@@ -19,7 +19,7 @@ impl<I: Ip, L, B: Packet, K: Packets<Packet = B>> Memory for Heap<I, L, B, K> {
     type Packet = B;
     type Rows = FreeList<Row<B>, Box<[Slot<Row<B>>]>>;
     type Entries = FreeList<Entry<B>, Box<[Slot<Entry<B>>]>>;
-    type Reports = FreeList<IcmpError<Self>, Box<[Slot<IcmpError<Self>>]>>;
+    type Reports = FreeList<Report<B>, Box<[Slot<Report<B>>]>>;
     type Sends = Box<[Waiting]>;
     type Index = Box<[Option<Id>]>;
     type Packets = K;

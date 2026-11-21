@@ -9,7 +9,7 @@ use core::marker::PhantomData;
 use fictionet_core::endpoints::Ip;
 use fictionet_core::pool::{FreeList, Id, Packet, Packets, Pool, Slot};
 
-use crate::{Entry, IcmpError, Row, Waiting};
+use crate::{Entry, Report, Row, Waiting};
 
 /// All the memory the engine is built on, as one type.
 pub trait Memory {
@@ -21,11 +21,11 @@ pub trait Memory {
     type Packet: Packet;
     /// The pool of receive-port rows.
     type Rows: Pool<Row<Self::Packet>, Handle = Id>;
-    /// The pool of queue entries: the datagrams and reports after a
-    /// receive port's oldest.
+    /// The pool of queue entries: the datagrams after a receive port's
+    /// oldest.
     type Entries: Pool<Entry<Self::Packet>, Handle = Id>;
     /// The pool of ICMP errors waiting to go up.
-    type Reports: Pool<IcmpError<Self>, Handle = Id>;
+    type Reports: Pool<Report<Self::Packet>, Handle = Id>;
     /// The ring of the places of the SENDs given to IP.
     type Sends: AsRef<[Waiting]> + AsMut<[Waiting]>;
     /// The buckets of the port index.
@@ -40,7 +40,7 @@ pub struct Pools<M: Memory> {
     pub rows: M::Rows,
     /// The queue entries.
     pub entries: M::Entries,
-    /// The ICMP errors waiting to go up; an entry names one by its handle.
+    /// The ICMP errors waiting to go up.
     pub reports: M::Reports,
     /// The places of the SENDs given to IP, until their results go up, as
     /// a ring. At least one.
@@ -89,7 +89,7 @@ impl<
     type Packet = B;
     type Rows = FreeList<Row<B>, [Slot<Row<B>>; ROWS]>;
     type Entries = FreeList<Entry<B>, [Slot<Entry<B>>; ENTRIES]>;
-    type Reports = FreeList<IcmpError<Self>, [Slot<IcmpError<Self>>; REPORTS]>;
+    type Reports = FreeList<Report<B>, [Slot<Report<B>>; REPORTS]>;
     type Sends = [Waiting; SENDS];
     type Index = [Option<Id>; BUCKETS];
     type Packets = K;
