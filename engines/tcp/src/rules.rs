@@ -7,6 +7,7 @@
 //! keep-alive and negative advice. A segment is built from what is owed
 //! when IP pulls it (`build`), decorated with the state of that moment.
 
+use fictionet_codec::parse::Bytewise;
 use fictionet_core::Address;
 
 use fictionet_core::byte_stream::octets::Octets;
@@ -34,7 +35,7 @@ use crate::types::{
 };
 use crate::wire::{Reading, segment_of};
 use crate::{
-    Call, Command, Datagram, Event, IcmpMessage, IpSend, IpUp, Mptcp, Reply, TcpConnection,
+    Call, Command, Datagram, IcmpMessage, IpSend, IpUp, Mptcp, Reply, TcpConnection,
     TransportError, Upward, carries, send_of,
 };
 use fictionet_proto_tcp::segment::Decoded;
@@ -357,28 +358,25 @@ impl<M: Memory> TcpConnection<M> {
         (self.tcb.timestamps_active, self.tcb.ts_recent)
     }
 
-    /// A notice goes to the application's queue at once: `finishEffects`
-    /// queues the notices in the order they were made, and nothing comes
-    /// between.
+    /// The event under way tells the application something: it is in the
+    /// RFC log, and what it tells is owed (`tells::Tells`), built when the
+    /// application pulls it.
     #[inline(always)]
-    fn tell(&mut self, event: Event<M>) {
+    const fn tell(&mut self) {
         self.logged = true;
         self.told = true;
-        let _ = self.user.push(event);
     }
 
-    fn report(&mut self, report: Report) {
-        self.tell(streams::Event::Stream {
-            slot: (),
-            notice: streams::Notice::Report(report),
-        });
+    /// The report `report` is owed the application.
+    const fn report(&mut self, report: Report) {
+        self.tell();
+        self.tells.report(report);
     }
 
-    fn refuse(&mut self, error: CallError) {
-        self.tell(streams::Event::Stream {
-            slot: (),
-            notice: streams::Notice::Refused(error),
-        });
+    /// The call under way is refused with `error`.
+    const fn refuse(&mut self, error: CallError) {
+        self.tell();
+        self.tells.refused(error);
     }
 
     /// RFC 9293 section 3.10.7.4 (`TcpSpec.acknowledgment`): an ACK at
@@ -965,6 +963,37 @@ impl<M: Memory> TcpConnection<M> {
         AckNeed::None
     }
 
+    /// The urgent pointer of a segment at `seq` whose Urgent Pointer field
+    /// is `urgent`, in the receive sequence space, and the octets of it not
+    /// yet read; whether it is past the pointer held and past what was read
+    /// (`TcpSpec.receiveUrgent`).
+    fn urgent_pointer(&self, seq: u32, urgent: u16) -> (u64, u64, bool) {
+        let pointer = self.rcv_lift(seq) + urgent as u64;
+        let consumed = self.tcb.rcv_next - self.window.ready();
+        let below = match self.tcb.rcv_up {
+            Some(old) => old < pointer,
+            None => true,
+        };
+        (pointer, consumed, below & (consumed < pointer))
+    }
+
+    /// Whether a segment with URG at `seq`, its Urgent Pointer field
+    /// `urgent`, would report urgent data now (`receive_urgent`): the
+    /// connection is in a state that reads and reports errors, and the
+    /// pointer advances.
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn urgent_advances(&self, seq: u32, urgent: u16) -> bool {
+        if !readable(self.tcb.state) {
+            return false;
+        }
+        if !self.tcb.report_errors {
+            return false;
+        }
+        let (_, _, advances) = self.urgent_pointer(seq, urgent);
+        advances
+    }
+
     /// `TcpSpec.receiveUrgent`.
     #[cold]
     #[inline(never)]
@@ -975,13 +1004,8 @@ impl<M: Memory> TcpConnection<M> {
         if !readable(self.tcb.state) {
             return;
         }
-        let pointer = self.rcv_lift(p.seq) + p.urgent as u64;
-        let consumed = self.tcb.rcv_next - self.window.ready();
-        let below = match self.tcb.rcv_up {
-            Some(old) => old < pointer,
-            None => true,
-        };
-        if below & (consumed < pointer) {
+        let (pointer, consumed, advances) = self.urgent_pointer(p.seq, p.urgent);
+        if advances {
             self.tcb.rcv_up = Some(pointer);
             if self.tcb.report_errors {
                 self.report(Report::Urgent(pointer - consumed));
@@ -2801,10 +2825,8 @@ impl<M: Memory> TcpConnection<M> {
     /// further.
     fn take_buffers(&mut self, incoming: M::Buffer, outgoing: M::Buffer) -> bool {
         if self.has_buffers() {
-            self.tell(streams::Event::Refused {
-                receive: incoming,
-                send: outgoing,
-            });
+            self.tell();
+            self.tells.returned(incoming, outgoing);
             return true;
         }
         let receive_size = self.window.fits(incoming.as_ref().len());
@@ -2815,10 +2837,8 @@ impl<M: Memory> TcpConnection<M> {
             (1 << 40) - 1,
         );
         if (receive_size == 0) | (send_size == 0) {
-            self.tell(streams::Event::Refused {
-                receive: incoming,
-                send: outgoing,
-            });
+            self.tell();
+            self.tells.returned(incoming, outgoing);
             self.refuse(CallError::InsufficientResources);
             return false;
         }
@@ -2843,11 +2863,8 @@ impl<M: Memory> TcpConnection<M> {
             self.tcb.receive_capacity = 0;
             self.tcb.send_capacity = 0;
             if let (Some(receive), Some(send)) = (incoming, outgoing) {
-                self.tell(streams::Event::Closed {
-                    slot: (),
-                    receive,
-                    send,
-                });
+                self.tell();
+                self.tells.closed(receive, send);
             }
         }
     }
@@ -3023,7 +3040,8 @@ impl<M: Memory> TcpConnection<M> {
             self.refuse(CallError::ConnectionDoesNotExist);
         } else {
             let info = self.status_info();
-            self.tell(streams::Event::Status { slot: (), info });
+            self.tell();
+            self.tells.status(info);
         }
     }
 
@@ -3573,27 +3591,35 @@ impl<M: Memory> TcpConnection<M> {
         let carried = carries(held, cover, h.flags, h.seq, length);
         let extra: &[u8] = if carried { held.octets() } else { &[] };
         let room = self.header_room();
-        let Some(mut packet) = self.packets.take(room + length as usize) else {
+        let end = room + length as usize;
+        let Some(mut packet) = self.packets.take(end) else {
             return None;
         };
-        if let Payload::Sent { start, len } = r.payload {
-            let octets = packet.as_mut();
-            if octets.len() < room + len as usize {
-                return None;
-            }
-            self.send_buffer
-                .fill(start, len, &mut octets[room..room + len as usize]);
-        }
         let fields = crate::wire::wire_of(ends.source_port, ends.destination_port, &h);
         let route = self.tcb.source_route;
-        let Some((segment, leading)) = crate::wire::sent(
-            packet,
+        let octets = packet.as_mut();
+        let Some(mut framed) = crate::wire::framed(
+            octets,
             (room, length as usize),
             (&ends.source, &ends.destination),
             &fields,
             extra,
             &route,
         ) else {
+            return None;
+        };
+        // The text is copied from the send buffer into its place, the
+        // checksum computed during the copy.
+        match r.payload {
+            Payload::Sent { start, len } => {
+                self.send_buffer
+                    .fill(start, len, &mut octets[room..end], &mut framed.sum);
+            }
+            _ => {
+                let _ = framed.sum.run(&octets[room..end]);
+            }
+        }
+        let Some((segment, leading)) = crate::wire::sealed(packet, &framed, end) else {
             return None;
         };
         Some((send_of(&ends, segment, leading), carried))
@@ -3612,10 +3638,9 @@ impl<M: Memory> TcpConnection<M> {
         };
         let Some((segment, leading)) = crate::wire::sent(
             packet,
-            (room, 0),
+            room,
             (&ends.source, &ends.destination),
             &fields,
-            &[],
             &reset.route,
         ) else {
             return None;
@@ -3710,7 +3735,7 @@ impl<M: Memory> TcpConnection<M> {
     }
 
     /// The end of every event: a connection the event left spent aborts
-    /// itself (`abort_spent`), its reset owed and its notices queued like
+    /// itself (`abort_spent`), its reset and its notices owed like
     /// any event's, and starts a fresh TCB (`renew`).
     pub(crate) fn abort_if_spent(&mut self) {
         if self.spent() {

@@ -2,9 +2,9 @@
 module
 public import Aeneas
 public import FictionetProtoDomainNames.Groups.digit
-public import FictionetProtoDomainNames.Groups.hex
-public import FictionetProtoDomainNames.Groups.reg_name_character
 public import FictionetProtoDomainNames.Groups.Class
+public import FictionetProtoDomainNames.Groups.reg_name_character
+public import FictionetProtoDomainNames.Groups.hex
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

@@ -4,21 +4,16 @@ public import Aeneas
 public import FictionetCore.Groups.Time
 public import FictionetCore.Groups.endpoints_Address_is_group
 public import FictionetInterfaceStreams.Groups.Command
-public import FictionetInterfaceStreams.Groups.Event
-public import FictionetEngineTcp.Groups.types_Socket
 public import FictionetEngineTcp.Groups.host_rows_Key
 public import FictionetEngineTcp.Groups.host_index_Index_unlink_path
-public import FictionetEngineTcp.Groups.types_Status
-public import FictionetEngineTcp.Groups.types_CallError
 public import FictionetEngineTcp.Groups.Hold
 public import FictionetEngineTcp.Groups.host_OpenError
 public import FictionetEngineTcp.Groups.types_KeepAlive
-public import FictionetEngineTcp.Groups.host_upper_Fact
-public import FictionetEngineTcp.Groups.host_rows_Line
+public import FictionetEngineTcp.Groups.host_Answer
 public import FictionetEngineTcp.Groups.host_Tcp_refuse
 public import FictionetEngineTcp.Groups.host_rows_Row_new
 public import FictionetEngineTcp.Groups.host_rows_Fifo_push
-public import FictionetEngineTcp.Groups.TcpConnection_room_above
+public import FictionetEngineTcp.Groups.tells_ANSWER
 public import FictionetEngineTcp.Groups.host_Tcp_quiet
 public import FictionetEngineTcp.Groups.host_Tcp_syn_options
 public import FictionetEngineTcp.Groups.TcpConnection_await_sizes
@@ -41,52 +36,47 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<M, Clause0_Handle, Clause0_Rows, Clause0_Buckets, Clause0_Spare, Clause0_Clause0_Packet, Clause0_Clause0_Packets, Clause0_Clause0_Buffer, Clause0_Clause0_Bitmap, Clause0_Clause0_Sent, Clause0_Clause0_User>}::refused]:
+/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<M, Clause0_Handle, Clause0_Rows, Clause0_Buckets, Clause0_Spare, Clause0_Clause0_Packet, Clause0_Clause0_Packets, Clause0_Clause0_Buffer, Clause0_Clause0_Bitmap, Clause0_Clause0_Sent>}::refused]:
     Source: 'engines/tcp/src/host/mod.rs' -/
 def host.Tcp.refused
   {M : Type _} {Clause0_Handle : Type _} {Clause0_Rows : Type _}
   {Clause0_Buckets : Type _} {Clause0_Spare : Type _} {Clause0_Clause0_Packet :
   Type _} {Clause0_Clause0_Packets : Type _} {Clause0_Clause0_Buffer : Type _}
-  {Clause0_Clause0_Bitmap : Type _} {Clause0_Clause0_Sent : Type _}
-  {Clause0_Clause0_User : Type _} (MemoryInst : host.Memory M Clause0_Handle
-  Clause0_Rows Clause0_Buckets Clause0_Spare Clause0_Clause0_Packet
-  Clause0_Clause0_Packets Clause0_Clause0_Buffer Clause0_Clause0_Bitmap
-  Clause0_Clause0_Sent Clause0_Clause0_User)
+  {Clause0_Clause0_Bitmap : Type _} {Clause0_Clause0_Sent : Type _} (MemoryInst
+  : host.Memory M Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
+  Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
+  Clause0_Clause0_Bitmap Clause0_Clause0_Sent)
   (self : host.Tcp M Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
   Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
-  Clause0_Clause0_Bitmap Clause0_Clause0_Sent Clause0_Clause0_User)
-  (error : host.OpenError) (receive : Clause0_Clause0_Buffer)
-  (send : Clause0_Clause0_Buffer) :
-  Result ((fictionet_interface_streams.Event Clause0_Handle types.SocketPair
-    Clause0_Clause0_Buffer types.Status host.upper.Fact types.CallError) ×
-    (host.Tcp M Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
+  Clause0_Clause0_Bitmap Clause0_Clause0_Sent) (error : host.OpenError)
+  (receive : Clause0_Clause0_Buffer) (send : Clause0_Clause0_Buffer) :
+  Result ((host.Answer Clause0_Handle Clause0_Clause0_Buffer) × (host.Tcp M
+    Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
     Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
-    Clause0_Clause0_Bitmap Clause0_Clause0_Sent Clause0_Clause0_User))
+    Clause0_Clause0_Bitmap Clause0_Clause0_Sent))
   := do
   let self1 ← host.Tcp.refuse MemoryInst self error
-  ok (fictionet_interface_streams.Event.Refused receive send, self1)
+  ok (host.Answer.Refused receive send, self1)
 
-/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<M, Clause0_Handle, Clause0_Rows, Clause0_Buckets, Clause0_Spare, Clause0_Clause0_Packet, Clause0_Clause0_Packets, Clause0_Clause0_Buffer, Clause0_Clause0_Bitmap, Clause0_Clause0_Sent, Clause0_Clause0_User>}::open]:
+/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<M, Clause0_Handle, Clause0_Rows, Clause0_Buckets, Clause0_Spare, Clause0_Clause0_Packet, Clause0_Clause0_Packets, Clause0_Clause0_Buffer, Clause0_Clause0_Bitmap, Clause0_Clause0_Sent>}::open]:
     Source: 'engines/tcp/src/host/mod.rs' -/
 def host.Tcp.open
   {M : Type _} {Clause0_Handle : Type _} {Clause0_Rows : Type _}
   {Clause0_Buckets : Type _} {Clause0_Spare : Type _} {Clause0_Clause0_Packet :
   Type _} {Clause0_Clause0_Packets : Type _} {Clause0_Clause0_Buffer : Type _}
-  {Clause0_Clause0_Bitmap : Type _} {Clause0_Clause0_Sent : Type _}
-  {Clause0_Clause0_User : Type _} (MemoryInst : host.Memory M Clause0_Handle
-  Clause0_Rows Clause0_Buckets Clause0_Spare Clause0_Clause0_Packet
-  Clause0_Clause0_Packets Clause0_Clause0_Buffer Clause0_Clause0_Bitmap
-  Clause0_Clause0_Sent Clause0_Clause0_User)
+  {Clause0_Clause0_Bitmap : Type _} {Clause0_Clause0_Sent : Type _} (MemoryInst
+  : host.Memory M Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
+  Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
+  Clause0_Clause0_Bitmap Clause0_Clause0_Sent)
   (self : host.Tcp M Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
   Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
-  Clause0_Clause0_Bitmap Clause0_Clause0_Sent Clause0_Clause0_User)
-  (now : fictionet_core.Time) (endpoint : types.Endpoint)
-  (receive : Clause0_Clause0_Buffer) (send : Clause0_Clause0_Buffer) :
-  Result ((fictionet_interface_streams.Event Clause0_Handle types.SocketPair
-    Clause0_Clause0_Buffer types.Status host.upper.Fact types.CallError) ×
-    (host.Tcp M Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
+  Clause0_Clause0_Bitmap Clause0_Clause0_Sent) (now : fictionet_core.Time)
+  (endpoint : types.Endpoint) (receive : Clause0_Clause0_Buffer)
+  (send : Clause0_Clause0_Buffer) :
+  Result ((host.Answer Clause0_Handle Clause0_Clause0_Buffer) × (host.Tcp M
+    Clause0_Handle Clause0_Rows Clause0_Buckets Clause0_Spare
     Clause0_Clause0_Packet Clause0_Clause0_Packets Clause0_Clause0_Buffer
-    Clause0_Clause0_Bitmap Clause0_Clause0_Sent Clause0_Clause0_User))
+    Clause0_Clause0_Bitmap Clause0_Clause0_Sent))
   := do
   match endpoint.remote with
   | none =>
@@ -167,9 +157,8 @@ def host.Tcp.open
                 host.rows.Fifo.push MemoryInst.coremarkerCopyInst
                   MemoryInst.fictionet_corepoolPoolSelf_RowsRowTcpConnectionSelf_HandleSelf_HandleInst
                   self5.asking self5.rows id
-              ok (fictionet_interface_streams.Event.Named id,
-                { self5 with rows := t1, asking := f })
-            else ok (fictionet_interface_streams.Event.Named id, self5)
+              ok (host.Answer.Named id, { self5 with rows := t1, asking := f })
+            else ok (host.Answer.Named id, self5)
         | core.result.Result.Err error =>
           host.Tcp.refused MemoryInst self1 error receive send
 
