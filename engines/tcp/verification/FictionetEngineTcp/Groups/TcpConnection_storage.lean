@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Time
-public import FictionetCore.Groups.queue_Ring_capacity
 public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.types_Socket
 public import FictionetEngineTcp.Groups.send_Sent
@@ -17,7 +16,7 @@ public import FictionetEngineTcp.Groups.rules_TcpConnection_begin_event
 public import FictionetEngineTcp.Groups.TcpConnection_spent
 public import FictionetEngineTcp.Groups.TcpConnection_tick_due
 public import FictionetEngineTcp.Groups.TcpConnection_end
-public import FictionetEngineTcp.Groups.rules_TcpConnection_emit_acknowledgment
+public import FictionetEngineTcp.Groups.POLLS
 public import FictionetEngineTcp.Groups.TcpConnection_begin
 public import FictionetEngineTcp.Groups.rules_TcpConnection_draw_iss
 public import FictionetEngineTcp.Groups.rules_syn_state
@@ -38,15 +37,15 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::storage]:
+/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent>}::storage]:
     Source: 'engines/tcp/src/lib.rs' -/
 def TcpConnection.storage
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
-  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
+  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_User) :
+  Clause0_Bitmap Clause0_Sent) :
   Result Storage
   := do
   let i ← types.route_octets none
@@ -55,24 +54,19 @@ def TcpConnection.storage
     send.SentRing.capacity
       memoryMemoryInst.coreconvertAsRefSelf_SentSliceSentInst
       memoryMemoryInst.coreconvertAsMutSelf_SentSliceSentInst self.sent
-  let i3 ←
-    fictionet_core.queue.Ring.capacity
-      memoryMemoryInst.coreconvertAsRefSelf_UserSliceOptionEventTupleSocketPairSelf_BufferStatusReportCallErrorInst
-      memoryMemoryInst.coreconvertAsMutSelf_UserSliceOptionEventTupleSocketPairSelf_BufferStatusReportCallErrorInst
-      self.user
-  ok { option_octets := i1, sent := i2, userq := i3 }
+  ok { option_octets := i1, sent := i2 }
 
-/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::path_of]:
+/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent>}::path_of]:
     Source: 'engines/tcp/src/lib.rs' -/
 def TcpConnection.path_of
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
-  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
+  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_User) (config : Config) :
+  Clause0_Bitmap Clause0_Sent) (config : Config) :
   Result (Bool × (TcpConnection M Clause0_Packet Clause0_Packets
-    Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User))
+    Clause0_Buffer Clause0_Bitmap Clause0_Sent))
   := do
   let storage ← TcpConnection.storage memoryMemoryInst self
   let b ← valid config storage
@@ -95,19 +89,19 @@ def TcpConnection.path_of
       })
   else ok (false, self)
 
-/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent, Clause0_User>}::sized]:
+/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<M, Clause0_Packet, Clause0_Packets, Clause0_Buffer, Clause0_Bitmap, Clause0_Sent>}::sized]:
     Source: 'engines/tcp/src/lib.rs'
     Visibility: public -/
 def TcpConnection.sized
   {M : Type _} {Clause0_Packet : Type _} {Clause0_Packets : Type _}
   {Clause0_Buffer : Type _} {Clause0_Bitmap : Type _} {Clause0_Sent : Type _}
-  {Clause0_User : Type _} (memoryMemoryInst : memory.Memory M Clause0_Packet
-  Clause0_Packets Clause0_Buffer Clause0_Bitmap Clause0_Sent Clause0_User)
+  (memoryMemoryInst : memory.Memory M Clause0_Packet Clause0_Packets
+  Clause0_Buffer Clause0_Bitmap Clause0_Sent)
   (self : TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-  Clause0_Bitmap Clause0_Sent Clause0_User) (now : fictionet_core.Time)
+  Clause0_Bitmap Clause0_Sent) (now : fictionet_core.Time)
   (config : Option Config) («local» : types.Socket) :
   Result (TcpConnection M Clause0_Packet Clause0_Packets Clause0_Buffer
-    Clause0_Bitmap Clause0_Sent Clause0_User)
+    Clause0_Bitmap Clause0_Sent)
   := do
   let b ←
     types.State.Insts.CoreCmpPartialEqState.eq self.tcb.state
