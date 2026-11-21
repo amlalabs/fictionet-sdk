@@ -52,19 +52,18 @@ def addresses.Addresses.first_source_loop
   (first : Std.U128) :
   Result (Option Std.U128)
   := do
-  if i < config.ADDRESSES
+  if (i < self.len) && (i < config.ADDRESSES)
   then
     let o ← Array.index_usize self.rows i
-    let b ← Array.index_usize self.used i
-    let b1 ← addresses.Addresses.source self o.address
-    if b && b1
+    let b ← addresses.Addresses.source self o.address
+    if b
     then
-      let b2 ←
+      let b1 ←
         match o.standing with
         | addresses.Standing.Tentative => ok false
         | addresses.Standing.Preferred => ok true
         | addresses.Standing.Deprecated => ok false
-      if b2
+      if b1
       then ok (some o.address)
       else
         let (found1, first1) ←

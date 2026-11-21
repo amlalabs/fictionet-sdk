@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetEngineIp.Groups.table_Table
 public import FictionetEngineIp.Groups.table_Row
 public import FictionetEngineIp.Groups.table_END
+public import FictionetEngineIp.Groups.table_Table_capacity
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -36,5 +37,29 @@ def table.Table.next
   match o with
   | none => ok table.END
   | some r => ok r.next
+
+/-- [fictionet_engine_ip::table::{fictionet_engine_ip::table::Table<T, S>}::take_free]:
+    Source: 'engines/ip/src/table.rs' -/
+def table.Table.take_free
+  {T : Type _} {S : Type _} (coreconvertAsRefSSliceRowInst : core.convert.AsRef
+  S (Slice (table.Row T))) (coreconvertAsMutSSliceRowInst : core.convert.AsMut
+  S (Slice (table.Row T))) (self : table.Table T S) :
+  Result (Std.Usize × (table.Table T S))
+  := do
+  if self.free != table.END
+  then
+    let i ←
+      table.Table.next coreconvertAsRefSSliceRowInst
+        coreconvertAsMutSSliceRowInst self self.free
+    ok (self.free, { self with free := i })
+  else
+    let i ←
+      table.Table.capacity coreconvertAsRefSSliceRowInst
+        coreconvertAsMutSSliceRowInst self
+    if self.fresh < i
+    then
+      let i1 ← self.fresh + 1#usize
+      ok (self.fresh, { self with fresh := i1 })
+    else ok (table.END, self)
 
 end fictionet_engine_ip

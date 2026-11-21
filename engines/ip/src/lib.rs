@@ -26,6 +26,7 @@
 // Aeneas (CONTRIBUTING.md, "Lints").
 #![allow(
     clippy::collapsible_if,
+    clippy::collapsible_match,
     clippy::implicit_saturating_sub,
     clippy::manual_is_multiple_of,
     clippy::manual_map,
@@ -44,7 +45,7 @@ mod engine;
 mod errors;
 mod ids;
 mod layer;
-mod options;
+mod options4;
 mod paths;
 mod reassembly;
 mod reassembly6;

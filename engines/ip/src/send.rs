@@ -18,7 +18,7 @@ use crate::config::LOOPBACK6;
 use crate::engine::{
     Ip, Memory, Route, Send, Sent, Wire, loopback4, multicast4, multicast6, route_tos,
 };
-use crate::options::{pad_options4, put_options4, sendable_options4, strict_route4};
+use crate::options4::{pad_options4, put_options4, sendable_options4, strict_route4};
 use crate::send6::{jumbo_inserted, send_payload_length6, supplied_jumbo_ok, write_head6};
 use crate::wire::{byte_at, put16, put32, put128};
 
@@ -80,7 +80,11 @@ fn fixed4_word(h: &Head, total: u16, source: u32) -> u128 {
 pub(crate) fn write_head(out: &mut [u8; 72], h: &Head, body: usize, now: u64) -> usize {
     match (h.source, h.destination) {
         (Address::V4(source), Address::V4(destination)) => {
-            let end = put_options4(out, h.options.bytes(), now, source);
+            let end = if h.options.len == 0 {
+                20
+            } else {
+                put_options4(out, h.options.bytes(), now, source)
+            };
             if end == 20 {
                 put128(out, 0, fixed4_word(h, (end + body) as u16, source));
                 put32(out, 16, destination);
@@ -336,11 +340,11 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
     /// may be sent (RFC 791 3.1): valid, and a strict route only to a
     /// directly reachable destination (RFC 1122 3.2.1.8(c)).
     fn header_end4(&self, asked: &[u8], source: u32, destination: u32) -> Option<usize> {
-        let mut padded = [0u8; 72];
-        let end = pad_options4(&mut padded, asked);
-        if end == 20 {
+        if asked.is_empty() {
             return Some(20);
         }
+        let mut padded = [0u8; 72];
+        let end = pad_options4(&mut padded, asked);
         if !sendable_options4(&padded[..], end) {
             return None;
         }
@@ -517,7 +521,12 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
 
     /// Writes the headers for `body` and gives the frame to the link for
     /// its next hop; the route the next hop chose goes into the cache.
-    pub(crate) fn transmit(&mut self, head: &Head, body: P::Packet, hop: Hop) -> Result<(), Refusal> {
+    pub(crate) fn transmit(
+        &mut self,
+        head: &Head,
+        body: P::Packet,
+        hop: Hop,
+    ) -> Result<(), Refusal> {
         if self.down.free() == 0 {
             return Err(Refusal::Busy);
         }
@@ -543,7 +552,12 @@ impl<P: Packets, M: Memory<Packet = P::Packet>> Ip<P, M> {
     /// carrying a multiple of eight data octets, the first with every
     /// option and later ones with the copied ones, under one fresh
     /// Identification.
-    pub(crate) fn fragments4(&mut self, head: &Head, body: P::Packet, hop: Hop) -> Result<(), Refusal> {
+    pub(crate) fn fragments4(
+        &mut self,
+        head: &Head,
+        body: P::Packet,
+        hop: Hop,
+    ) -> Result<(), Refusal> {
         let (source, destination) = match (head.source, head.destination) {
             (Address::V4(s), Address::V4(d)) => (s, d),
             _ => return Err(Refusal::NotSendable),

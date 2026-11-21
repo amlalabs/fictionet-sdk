@@ -8,11 +8,11 @@ public import FictionetInterfaceDatagrams.Groups.Control
 public import FictionetEngineIcmp.Groups.Config_impl_broadcast4_loop
 public import FictionetEngineIcmp.Groups.Icmp
 public import FictionetEngineIcmp.Groups.single_host4
-public import FictionetEngineIcmp.Groups.sign_loop
+public import FictionetEngineIcmp.Groups.sign
 public import FictionetEngineIcmp.Groups.put32
 public import FictionetEngineIcmp.Groups.Icmp_reply
-public import FictionetEngineIcmp.Groups.options_stamp
-public import FictionetEngineIcmp.Groups.options_echo_options4
+public import FictionetEngineIcmp.Groups.reflect_stamp
+public import FictionetEngineIcmp.Groups.reflect_echo_options4
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -62,7 +62,7 @@ def Icmp.echo4
               (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) all
               { start := control.header.start, «end» := control.header.end }
           let (options, destination) ←
-            options.echo_options4 s sender me self.now
+            reflect.echo_options4 s sender me self.now
           let o ←
             fictionet_corepoolPacketInst.part packet control.bytes.start
               control.bytes.end
@@ -85,7 +85,7 @@ def Icmp.echo4
                 if i2 < 20#usize
                 then ok self
                 else
-                  let now ← options.stamp self.now
+                  let now ← reflect.stamp self.now
                   let m3 ← put32 m2 12#usize now
                   let m4 ← put32 m3 16#usize now
                   let m5 ← sign m4 none

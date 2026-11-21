@@ -27,9 +27,13 @@ def addresses.Addresses.remove
   Result addresses.Addresses
   := do
   let row ← addresses.Addresses.row_of self a
-  if row < config.ADDRESSES
-  then let a1 ← Array.update self.used row false
-       ok { self with used := a1 }
+  if (row < config.ADDRESSES) && (self.len > 0#usize)
+  then
+    let last ← self.len - 1#usize
+    let o ← Array.index_usize self.rows last
+    let a1 ← Array.update self.rows row o
+    let a2 ← Array.update a1 last addresses.NO_OWN
+    ok { len := last, rows := a2 }
   else ok self
 
 end fictionet_engine_ip

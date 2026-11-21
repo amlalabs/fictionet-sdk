@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.pool_Packet
 public import FictionetEngineIcmp.Groups.Icmp
-public import FictionetEngineIcmp.Groups.options_be32
+public import FictionetEngineIcmp.Groups.reflect_be32
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -29,7 +29,7 @@ def Icmp.echo_numbers
   (m : Slice Std.U8) :
   Result (Std.U16 × Std.U16)
   := do
-  let word ← options.be32 m 4#usize
+  let word ← reflect.be32 m 4#usize
   let i ← word >>> 16#i32
   let i1 ← lift (UScalar.cast .U16 i)
   let i2 ← lift (UScalar.cast .U16 word)

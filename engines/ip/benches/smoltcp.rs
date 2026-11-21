@@ -36,8 +36,7 @@ use fictionet_core::net::Address;
 use fictionet_core::{Down, FromIter, SM, Source, Time, Up};
 use fictionet_engine_icmp::{Ask, Config as IcmpConfig, Icmp};
 use fictionet_engine_ip::{
-    Config, Downward, Ids, Ip, List, Local4, Memory, Prefix6, Request, Row, Set256, Tables,
-    Upward,
+    Config, Downward, Ids, Ip, List, Local4, Memory, Prefix6, Request, Row, Set256, Tables, Upward,
 };
 use fictionet_interface_datagrams::{LinkCast, Up as Item};
 use fictionet_interface_packets::{AddressReport, AddressRequest, FromLink, IpInput, ToLink};
@@ -70,13 +69,20 @@ fn parts() {
     if std::env::var("IP_BENCH_PARTS").is_err() {
         return;
     }
-    let request = echo_request(false);
+    for ipv6 in [false, true] {
+        parts_of(&counter, ipv6, CALLS);
+    }
+}
+
+/// `parts` for one family.
+fn parts_of(counter: &fictionet_bench_support::Counter, ipv6: bool, calls: u64) {
+    let request = echo_request(ipv6);
     let packets = pool();
     let mut ip = engine(packets);
     let mut part = Icmp::new(IcmpConfig::NONE, 0);
     let mut out = vec![0u8; 4096];
     let mut stages = [0u64; 6];
-    for _ in 0..CALLS {
+    for _ in 0..calls {
         let p = std::cell::Cell::new(Some(packet(packets, request)));
         let mut count = |k: usize, f: &mut dyn FnMut()| {
             counter.reset();
@@ -86,9 +92,17 @@ fn parts() {
             stages[k] += counter.read().instructions;
         };
         count(0, &mut || {
-            ip.from_link(FromLink::Input(IpInput::Ipv4 {
-                bytes: packet_take(&p),
-                link: LinkCast::Unicast,
+            let bytes = packet_take(&p);
+            ip.from_link(FromLink::Input(if ipv6 {
+                IpInput::Ipv6 {
+                    bytes,
+                    multicast: false,
+                }
+            } else {
+                IpInput::Ipv4 {
+                    bytes,
+                    link: LinkCast::Unicast,
+                }
             }));
         });
         let mut item = None;
@@ -98,10 +112,12 @@ fn parts() {
             let _ = SM::<Up<_>>::step(&mut part, Time(0), &mut one);
         });
         let mut r = None;
-        count(3, &mut || r = Source::<Down<Request<Packet<'static>>>>::next(&mut part));
+        count(3, &mut || {
+            r = Source::<Down<Request<Packet<'static>>>>::next(&mut part)
+        });
         count(4, &mut || {
             if let Some(Down(r)) = r.take() {
-                ip.request(1, r);
+                ip.request(if ipv6 { 58 } else { 1 }, r);
             }
         });
         count(5, &mut || {
@@ -112,9 +128,17 @@ fn parts() {
         });
         drop(p);
     }
-    let names = ["from_link", "take_up", "icmp step", "icmp next", "request", "transmit+result"];
+    let names = [
+        "from_link",
+        "take_up",
+        "icmp step",
+        "icmp next",
+        "request",
+        "transmit+result",
+    ];
+    let family = if ipv6 { "echo6" } else { "echo4" };
     for (name, total) in names.iter().zip(stages) {
-        println!("  echo4 part {name}: {:.1}", total as f64 / CALLS as f64);
+        println!("  {family} part {name}: {:.1}", total as f64 / calls as f64);
     }
 }
 
@@ -455,12 +479,21 @@ fn smol() -> Smol {
     config.random_seed = 1;
     let mut iface = Interface::new(config, &mut wire, Instant::from_millis(0));
     iface.update_ip_addrs(|addresses| {
-        addresses.push(IpCidr::new(IpAddress::Ipv4(HOST4.into()), 24)).unwrap();
-        addresses.push(IpCidr::new(IpAddress::Ipv6(HOST6.into()), 64)).unwrap();
+        addresses
+            .push(IpCidr::new(IpAddress::Ipv4(HOST4.into()), 24))
+            .unwrap();
+        addresses
+            .push(IpCidr::new(IpAddress::Ipv6(HOST6.into()), 64))
+            .unwrap();
     });
     let raw = |version| {
         let buffer = || raw::PacketBuffer::new(vec![raw::PacketMetadata::EMPTY; 4], vec![0; 4096]);
-        raw::Socket::new(Some(version), Some(IpProtocol::Unknown(EXPERIMENT)), buffer(), buffer())
+        raw::Socket::new(
+            Some(version),
+            Some(IpProtocol::Unknown(EXPERIMENT)),
+            buffer(),
+            buffer(),
+        )
     };
     let buffer = || icmp::PacketBuffer::new(vec![icmp::PacketMetadata::EMPTY; 4], vec![0; 4096]);
     let mut socket = icmp::Socket::new(buffer(), buffer());
@@ -482,7 +515,8 @@ fn smol() -> Smol {
 #[inline(never)]
 fn smol_receive(s: &mut Smol, packet: &'static [u8], ipv6: bool) -> (usize, u8) {
     s.wire.arriving = Some(packet);
-    s.iface.poll(Instant::from_millis(0), &mut s.wire, &mut s.sockets);
+    s.iface
+        .poll(Instant::from_millis(0), &mut s.wire, &mut s.sockets);
     let handle = if ipv6 { s.raw6 } else { s.raw4 };
     let socket = s.sockets.get_mut::<raw::Socket<'_>>(handle);
     let whole = socket.recv().expect("delivered");
@@ -493,7 +527,8 @@ fn smol_receive(s: &mut Smol, packet: &'static [u8], ipv6: bool) -> (usize, u8) 
 #[inline(never)]
 fn smol_echo(s: &mut Smol, packet: &'static [u8]) -> usize {
     s.wire.arriving = Some(packet);
-    s.iface.poll(Instant::from_millis(0), &mut s.wire, &mut s.sockets);
+    s.iface
+        .poll(Instant::from_millis(0), &mut s.wire, &mut s.sockets);
     s.wire.sent.len()
 }
 
@@ -506,16 +541,19 @@ fn smol_send(s: &mut Smol, message: &[u8], ipv6: bool) -> usize {
     };
     let socket = s.sockets.get_mut::<icmp::Socket<'_>>(s.icmp);
     socket.send_slice(message, to).expect("room to send");
-    s.iface.poll(Instant::from_millis(0), &mut s.wire, &mut s.sockets);
+    s.iface
+        .poll(Instant::from_millis(0), &mut s.wire, &mut s.sockets);
     s.wire.sent.len()
 }
 
 #[inline(never)]
 fn smol_reassemble(s: &mut Smol, first: &'static [u8], second: &'static [u8]) -> usize {
     s.wire.arriving = Some(first);
-    s.iface.poll(Instant::from_millis(0), &mut s.wire, &mut s.sockets);
+    s.iface
+        .poll(Instant::from_millis(0), &mut s.wire, &mut s.sockets);
     s.wire.arriving = Some(second);
-    s.iface.poll(Instant::from_millis(0), &mut s.wire, &mut s.sockets);
+    s.iface
+        .poll(Instant::from_millis(0), &mut s.wire, &mut s.sockets);
     let socket = s.sockets.get_mut::<raw::Socket<'_>>(s.raw4);
     socket.recv().expect("delivered").len() - 20
 }
@@ -610,7 +648,10 @@ fn receive(bencher: Bencher<'_, '_>, size: usize, ipv6: bool, ours: bool) {
             .case(format!("{family} fictionet {size}"))
             .items(1)
             .steady_state()
-            .run_with(|| packet(packets, arriving), |p| ours_receive(&mut ip, p, ipv6));
+            .run_with(
+                || packet(packets, arriving),
+                |p| ours_receive(&mut ip, p, ipv6),
+            );
     } else {
         let mut s = smol();
         assert_eq!(smol_receive(&mut s, arriving, ipv6), (size, payload[0]));

@@ -11,8 +11,7 @@ public import FictionetEngineIp.Groups.config_Config_impl_local4_loop
 public import FictionetEngineIp.Groups.engine_loopback4
 public import FictionetEngineIp.Groups.engine_class_e4
 public import FictionetEngineIp.Groups.wire_byte_at
-public import FictionetEngineIp.Groups.paths_Ip_route_row_loop
-public import FictionetEngineIp.Groups.options_once_bit
+public import FictionetEngineIp.Groups.options4_once_bit
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -98,11 +97,7 @@ def send.Ip.sendable4
       let b4 ← send.beyond i4 length assured
       if b3 || (self.config.discover4 && b4)
       then ok false
-      else
-        let o1 ←
-          send.Ip.next_hop fictionet_corepoolPacketsInst engineMemoryInst self
-            r.source r.destination r.tos
-        ok (core.option.Option.is_some o1)
+      else ok true
   else ok false
 
 end fictionet_engine_ip

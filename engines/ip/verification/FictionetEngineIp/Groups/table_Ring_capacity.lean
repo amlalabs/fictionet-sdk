@@ -6,7 +6,7 @@ public import FictionetInterfacePackets.Groups.AddressRequest
 public import FictionetInterfacePackets.Groups.ToLink
 public import FictionetEngineIp.Groups.addresses_Standing
 public import FictionetEngineIp.Groups.config_ADDRESSES
-public import FictionetEngineIp.Groups.addresses_Addresses_add_loop
+public import FictionetEngineIp.Groups.addresses_Addresses_add
 public import FictionetEngineIp.Groups.addresses_Addresses_remove
 public import FictionetEngineIp.Groups.config_List
 public import FictionetEngineIp.Groups.table_Ring

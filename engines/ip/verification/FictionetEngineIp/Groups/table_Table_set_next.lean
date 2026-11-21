@@ -6,7 +6,6 @@ public import FictionetEngineIp.Groups.table_Chain
 public import FictionetEngineIp.Groups.table_Row
 public import FictionetEngineIp.Groups.table_END
 public import FictionetEngineIp.Groups.table_Table_next
-public import FictionetEngineIp.Groups.table_Table_take_free
 public import FictionetEngineIp.Groups.table_Table_set_prev
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

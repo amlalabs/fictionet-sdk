@@ -11,7 +11,7 @@ public import FictionetEngineIp.Groups.config_Config_mdl
 public import FictionetEngineIp.Groups.engine_address_words
 public import FictionetEngineIp.Groups.ids_NEVER
 public import FictionetEngineIp.Groups.engine_passed
-public import FictionetEngineIp.Groups.table_mix_loop
+public import FictionetEngineIp.Groups.table_mix
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -57,12 +57,10 @@ def ids.Ip.id_bucket
       (Array.make 4#usize [ i2, b, c, d ])
   let buckets ←
     engineMemoryInst.coreconvertAsRefSelf_IdsSliceIdsInst.as_ref self.ids
-  let i3 := Slice.len buckets
-  let n ← lift (UScalar.cast .U64 i3)
-  if n = 0#u64
-  then ok 0#usize
-  else let i4 ← hash % n
-       ok (UScalar.cast .Usize i4)
+  let i3 ← lift (UScalar.cast .Usize hash)
+  let i4 := Slice.len buckets
+  let i5 ← lift (core.num.Usize.wrapping_sub i4 1#usize)
+  ok (i3 &&& i5)
 
 /-- [fictionet_engine_ip::ids::{fictionet_engine_ip::engine::Ip<P, M, Clause0_Packet, Clause1_Up, Clause1_Down, Clause1_Reassemblies, Clause1_Fragments, Clause1_Routes, Clause1_Paths, Clause1_Failed, Clause1_Ids, Clause1_Sent, Clause1_Buckets>}::draw_id]:
     Source: 'engines/ip/src/ids.rs' -/

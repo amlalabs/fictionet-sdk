@@ -11,6 +11,7 @@ public import FictionetEngineIp.Groups.table_Ring_capacity
 public import FictionetEngineIp.Groups.wire_byte_at
 public import FictionetEngineIp.Groups.send_Ext6
 public import FictionetEngineIp.Groups.send_Ip_transmit
+public import FictionetEngineIp.Groups.paths_Ip_route_row_loop
 public import FictionetEngineIp.Groups.paths_Ip_emtu_s6
 public import FictionetEngineIp.Groups.receive_quoted_upper_loop
 public import FictionetEngineIp.Groups.send6_jumbo_inserted
@@ -18,7 +19,7 @@ public import FictionetEngineIp.Groups.send6_chain_has_fragment_loop
 public import FictionetEngineIp.Groups.send6_jumbo_field_from_loop
 public import FictionetEngineIp.Groups.send_Ip_head_of
 public import FictionetEngineIp.Groups.send6_Plan6_end
-public import FictionetEngineIp.Groups.send6_Ip_fragment_frame6_loop0
+public import FictionetEngineIp.Groups.send6_Plan6_start
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -174,40 +175,48 @@ def send6.Ip.send6
     Clause1_Fragments Clause1_Routes Clause1_Paths Clause1_Failed Clause1_Ids
     Clause1_Sent Clause1_Buckets))
   := do
-  let i ←
-    paths.Ip.emtu_s6 fictionet_corepoolPacketsInst engineMemoryInst self source
-      destination
-  let b ←
-    send.Ip.sendable6 fictionet_corepoolPacketsInst engineMemoryInst self r
-      source destination i
-  if b
-  then
-    let head ←
-      send.Ip.head_of fictionet_corepoolPacketsInst engineMemoryInst self r
-        0#u16
-    let b1 ←
-      send6.jumbo_inserted
-        fictionet_corepoolPacketsInst.PacketInst.coreconvertAsRefSelfSliceU8Inst
-        r
-    let head1 ←
-      if b1
-      then ok { head with ext6 := send.Ext6.Jumbo }
-      else ok head
-    send.Ip.transmit fictionet_corepoolPacketsInst engineMemoryInst self head1
-      r.payload
-  else
-    let b1 ←
-      send6.Ip.fragmentable6 fictionet_corepoolPacketsInst engineMemoryInst
-        self r source destination
-    if b1
+  let o ←
+    send.Ip.next_hop fictionet_corepoolPacketsInst engineMemoryInst self
+      r.source r.destination r.tos
+  match o with
+  | none =>
+    ok (core.result.Result.Err
+      fictionet_interface_datagrams.Refusal.NotSendable, self)
+  | some hop =>
+    let i ←
+      paths.Ip.emtu_s6 fictionet_corepoolPacketsInst engineMemoryInst self
+        source destination
+    let b ←
+      send.Ip.sendable6 fictionet_corepoolPacketsInst engineMemoryInst self r
+        source destination i
+    if b
     then
       let head ←
         send.Ip.head_of fictionet_corepoolPacketsInst engineMemoryInst self r
           0#u16
-      send6.Ip.fragments6 fictionet_corepoolPacketsInst engineMemoryInst self
-        head r.payload
+      let b1 ←
+        send6.jumbo_inserted
+          fictionet_corepoolPacketsInst.PacketInst.coreconvertAsRefSelfSliceU8Inst
+          r
+      let head1 ←
+        if b1
+        then ok { head with ext6 := send.Ext6.Jumbo }
+        else ok head
+      send.Ip.transmit fictionet_corepoolPacketsInst engineMemoryInst self
+        head1 r.payload hop
     else
-      ok (core.result.Result.Err
-        fictionet_interface_datagrams.Refusal.NotSendable, self)
+      let b1 ←
+        send6.Ip.fragmentable6 fictionet_corepoolPacketsInst engineMemoryInst
+          self r source destination
+      if b1
+      then
+        let head ←
+          send.Ip.head_of fictionet_corepoolPacketsInst engineMemoryInst self r
+            0#u16
+        send6.Ip.fragments6 fictionet_corepoolPacketsInst engineMemoryInst self
+          head r.payload hop
+      else
+        ok (core.result.Result.Err
+          fictionet_interface_datagrams.Refusal.NotSendable, self)
 
 end fictionet_engine_ip

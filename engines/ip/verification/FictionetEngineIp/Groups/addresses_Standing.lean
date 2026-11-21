@@ -161,7 +161,7 @@ def addresses.Own.Insts.CoreCmpEq : core.cmp.Eq addresses.Own := {
     Source: 'engines/ip/src/addresses.rs'
     Visibility: public -/
 structure addresses.Addresses where
-  used : Array Bool 8#usize
+  len : Std.Usize
   rows : Array addresses.Own 8#usize
 
 /-- [fictionet_engine_ip::addresses::{impl core::clone::Clone for fictionet_engine_ip::addresses::Addresses}::clone]:
@@ -202,8 +202,7 @@ def addresses.NO_OWN : addresses.Own :=
     Visibility: public -/
 @[global_simps, irreducible]
 def addresses.Addresses.EMPTY : addresses.Addresses :=
-  let a := Array.repeat 8#usize false
-  let a1 := Array.repeat 8#usize addresses.NO_OWN
-  { used := a, rows := a1 }
+  let a := Array.repeat 8#usize addresses.NO_OWN
+  { len := 0#usize, rows := a }
 
 end fictionet_engine_ip

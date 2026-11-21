@@ -12,7 +12,7 @@ public import FictionetEngineIp.Groups.table_Row
 public import FictionetEngineIp.Groups.engine_Ids
 public import FictionetEngineIp.Groups.engine_Key_words
 public import FictionetEngineIp.Groups.table_END
-public import FictionetEngineIp.Groups.table_mix_loop
+public import FictionetEngineIp.Groups.table_mix
 public import FictionetEngineIp.Groups.wire_byte_at
 public import FictionetEngineIp.Groups.table_Table_next
 public import FictionetEngineIp.Groups.reassembly_Ip_free_chain_loop
@@ -22,13 +22,13 @@ public import FictionetEngineIp.Groups.walk6_Walk
 public import FictionetEngineIp.Groups.walk6_fragment_step
 public import FictionetEngineIp.Groups.walk6_error_limit6
 public import FictionetEngineIp.Groups.receive6_Walking
-public import FictionetEngineIp.Groups.receive_Ip_may_report6
+public import FictionetEngineIp.Groups.receive_icmp_error6
 public import FictionetEngineIp.Groups.receive_Ip_spec_dest6
 public import FictionetEngineIp.Groups.receive6_Ip_problem6
 public import FictionetEngineIp.Groups.receive6_Next6
 public import FictionetEngineIp.Groups.walk6_upper_header_size
 public import FictionetEngineIp.Groups.reassembly_Hold
-public import FictionetEngineIp.Groups.reassembly_put_loop
+public import FictionetEngineIp.Groups.reassembly_put
 public import FictionetEngineIp.Groups.reassembly6_Ip_abandon6
 public import FictionetEngineIp.Groups.reassembly6_Collision
 public import FictionetEngineIp.Groups.reassembly_Ip_keep
