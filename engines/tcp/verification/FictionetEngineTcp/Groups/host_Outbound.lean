@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.net_header_Address
-public import FictionetEngineTcp.Groups.host_Socket
+public import FictionetEngineTcp.Groups.host_rows_Socket
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -19,13 +19,16 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::host::Outbound]
     Source: 'engines/tcp/src/host/mod.rs'
     Visibility: public -/
 structure host.Outbound where
   «local» : fictionet_core.net.header.Address
-  remote : host.Socket
+  remote : host.rows.Socket
 
 /-- [fictionet_engine_tcp::host::{impl core::clone::Clone for fictionet_engine_tcp::host::Outbound}::clone]:
     Source: 'engines/tcp/src/host/mod.rs'

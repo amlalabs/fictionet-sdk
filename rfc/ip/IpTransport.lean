@@ -86,6 +86,38 @@ destination is optional: "a host with no address yet (one still learning it)
 has none to give" (`SpecDest`). -/
 abbrev Received := StackBoundary.Received (List UInt8) UInt8 (Option (List UInt8))
 
+/- RFC text (verbatim):
+RFC 1122 3.4:
+  *    Receive ICMP Message
+
+            RECV_ICMP(BufPTR ) -> result, src, dst, len, opt
+
+            (Parameters defined in RFC-791).
+
+       The IP layer MUST pass certain ICMP messages up to the
+       appropriate transport-layer routine.  This function could be
+       considered to be a special case of the RECV() call, of
+       course; we describe it separately for clarity.
+
+       For an ICMP error message, the data that is passed up MUST
+       include the original Internet header plus all the octets of
+       the original message that are included in the ICMP message.
+       This data will be used by the transport layer to locate the
+       connection state information, if any.
+-/
+/-- What IP hands a transport with an ICMP error: the shared boundary record,
+carrying the ICMP message's envelope, the protocol of the quoted datagram, the
+quoted original header, every quoted octet after it, and the message as ICMP
+reads it. -/
+abbrev Error := StackBoundary.TransportError IcmpMessage
+
+/-- What IP passes up toward its transports: the shared boundary record
+`StackBoundary.Upward`, the demux's. A received datagram goes to the transport
+its protocol field names with record `d` (`transport`); an ICMP error goes to
+the transport of the protocol named in its quoted original header with record
+`e` (`error`), RECV_ICMP below; or nothing goes up (`none`). -/
+abbrev Upward := StackBoundary.Upward Received Error
+
 /-- Every octet string of length `n`. -/
 def octetLists : Nat → List (List UInt8)
   | 0 => [[]]
@@ -210,11 +242,6 @@ def received4 (cfg : HostConfig) (p : List UInt8) (link : LinkCast) (spec : Opti
   fromOutside := true
   sourceAnycast := false
 
-/-- What IP does with a received datagram, toward its transports: pass it to
-the transport named by `protocol` with record `d`, or pass it to none. -/
-inductive Upward where
-  | transport (protocol : Nat) (d : Received)
-  | none
 
 /- RFC text (verbatim):
 RFC 791 3.3:
@@ -248,6 +275,7 @@ def Recv4 (cfg : HostConfig) (p : List UInt8) (link : LinkCast) : Upward → Pro
         cfg.upper4 protocol = true ∧
         ∃ spec interfaces, SpecDest cfg false (destination4 p) spec ∧
           InterfaceAddresses cfg false interfaces ∧ d = received4 cfg p link spec interfaces
+  | .error .. => False
   | .none => ¬ (Accepted4 cfg p link ∧ v4Protocol p ≠ 1 ∧ cfg.upper4 (v4Protocol p) = true)
 
 /-! ## IPv6 -/
@@ -323,35 +351,12 @@ def Recv6 (cfg : HostConfig) (p : List UInt8) (linkGroup : Bool) : Upward → Pr
         ∃ spec interfaces, SpecDest cfg true (destination6 p) spec ∧
           InterfaceAddresses cfg true interfaces ∧
           d = received6 cfg p position linkGroup spec interfaces
+  | .error .. => False
   | .none => ¬ ∃ protocol position, Accepted6 cfg p protocol position ∧ protocol ≠ 58 ∧
       protocol ≠ 50 ∧ protocol ≠ 51 ∧ cfg.upper6 protocol = true
 
 /-! ## RECV_ICMP: errors passed to the transport (RFC 1122 3.2.2, 3.4; RFC 4443 2.4) -/
 
-/- RFC text (verbatim):
-RFC 1122 3.4:
-  *    Receive ICMP Message
-
-            RECV_ICMP(BufPTR ) -> result, src, dst, len, opt
-
-            (Parameters defined in RFC-791).
-
-       The IP layer MUST pass certain ICMP messages up to the
-       appropriate transport-layer routine.  This function could be
-       considered to be a special case of the RECV() call, of
-       course; we describe it separately for clarity.
-
-       For an ICMP error message, the data that is passed up MUST
-       include the original Internet header plus all the octets of
-       the original message that are included in the ICMP message.
-       This data will be used by the transport layer to locate the
-       connection state information, if any.
--/
-/-- What IP hands a transport with an ICMP error: the shared boundary record,
-carrying the ICMP message's envelope, the protocol of the quoted datagram, the
-quoted original header, every quoted octet after it, and the message as ICMP
-reads it. -/
-abbrev Error := StackBoundary.TransportError IcmpMessage
 
 /-- The envelope of a received IPv4 ICMP message: its IP source, destination,
 TTL and header with options, its specific destination and the ICMP message
@@ -403,12 +408,6 @@ accepts, of protocol 1, whose ICMP message is valid (`ValidIcmp`). -/
 def IcmpAccepted4 (cfg : HostConfig) (p : List UInt8) (link : LinkCast) : Prop :=
   Accepted4 cfg p link ∧ v4Protocol p = 1 ∧ ∀ spec, ValidIcmp (control4 p spec)
 
-/-- What IP does with a received ICMP message, toward its transports: pass an
-error to the transport named by `protocol` with record `e`, or pass it to
-none. -/
-inductive ErrorUpward where
-  | transport (protocol : Nat) (e : Error)
-  | none
 
 /-- RECV_ICMP for a whole IPv4 datagram `p`. An accepted, valid ICMP error
 message of a type passed to the transport, whose quoted original header names
@@ -417,8 +416,9 @@ IHL at least 5) the host has, goes to that transport and no other, with the
 record `error4`. Every other message goes to no transport: it goes to IP's own
 ICMP processing, or "In cases where it is not possible to retrieve the
 upper-layer protocol" it is dropped. -/
-def RecvIcmp4 (cfg : HostConfig) (p : List UInt8) (link : LinkCast) : ErrorUpward → Prop
-  | .transport protocol e =>
+def RecvIcmp4 (cfg : HostConfig) (p : List UInt8) (link : LinkCast) : Upward → Prop
+  | .transport .. => False
+  | .error protocol e =>
       IcmpAccepted4 cfg p link ∧ cfg.upper4 protocol = true ∧
         ∃ q, errorQuote4 (icmp4Message (payload4 p)) = some q ∧
           FictionetSpec.Ip.quotedProtocol q = some protocol ∧
@@ -478,8 +478,9 @@ def error6 (p : List UInt8) (position : Nat) (spec : Option (List UInt8)) (q : L
 valid ICMPv6 error message whose invoking packet names an upper-layer
 protocol (`FictionetSpec.Ip.chainUpperAt`, RFC 4443 2.4 (d)) the node has
 goes to that protocol and no other, with the record `error6`. -/
-def RecvIcmp6 (cfg : HostConfig) (p : List UInt8) : ErrorUpward → Prop
-  | .transport protocol e =>
+def RecvIcmp6 (cfg : HostConfig) (p : List UInt8) : Upward → Prop
+  | .transport .. => False
+  | .error protocol e =>
       ∃ position, Accepted6 cfg p 58 position ∧
         (∀ spec, ValidIcmp (control6 p position spec)) ∧ cfg.upper6 protocol = true ∧
         ∃ q upper, errorQuote6 (icmp6Message (slice p position (limit6 p - position))) = some q ∧

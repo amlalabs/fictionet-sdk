@@ -1038,6 +1038,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "fictionet-engine-sockets"
+version = "0.1.0"
+dependencies = [
+ "fictionet-core",
+ "fictionet-interface-byte-stream",
+ "fictionet-interface-sockets",
+ "fictionet-interface-streams",
+]
+
+[[package]]
 name = "fictionet-engine-ssh"
 version = "0.1.0"
 dependencies = [
@@ -1109,6 +1119,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "fictionet-interface-datagrams-with-ports"
+version = "0.1.0"
+dependencies = [
+ "fictionet-core",
+ "fictionet-interface-datagrams",
+]
+
+[[package]]
 name = "fictionet-interface-frames"
 version = "0.1.0"
 
@@ -1117,6 +1135,14 @@ name = "fictionet-interface-packets"
 version = "0.1.0"
 dependencies = [
  "fictionet-core",
+]
+
+[[package]]
+name = "fictionet-interface-sockets"
+version = "0.1.0"
+dependencies = [
+ "fictionet-core",
+ "fictionet-interface-byte-stream",
 ]
 
 [[package]]
