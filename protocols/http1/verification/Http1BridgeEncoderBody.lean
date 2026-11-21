@@ -3,16 +3,19 @@ import Http1BridgeEncoder
 /-! # Bridge: `encoder.rs`, the body
 
 The translated encoder's body calls (`content`, `content_end`, `last_chunk`,
-`finish` before a trailer section) against the reference encoder's
-`encContent` and `encFinish` (`Http1Spec.Ref`).
+`finish` before a trailer section) against `encContent` and `encFinish`
+below: the body as `encoder.rs` writes it, in the spec's octets (content under
+Content-Length as it is, a chunk per piece under chunked, then the
+last-chunk and trailer section, RFC 9112 7.1). They are this package's
+description of the Rust, not the RFC: the RFC's sender rules are
+`RequestSendOk` and `ResponseSendOk`.
 
 `InBody e st` says the translated encoder `e` is in the body of a message,
-between pieces, and the reference state of that body is `st`: the same
-flags, and its `Sending` state is the reference's `remaining` and `chunked`.
-Two of its fields are facts about every state the reference's head gives
-(`encRequest`, `encResponse`): a message that must carry content and has
-none yet is not at the end of its length (`requestHeadB` asks for content
-when it holds 100-continue), and an empty trailer section passes the
+between pieces, and the state of that body is `st`: the same flags, and its
+`Sending` state is `st`'s `remaining` and `chunked`. Two of its fields are
+facts about every state a head leaves: a message that must carry content and
+has none yet is not at the end of its length (a head holding 100-continue
+asks for content), and an empty trailer section passes the
 trailer rules (they look only at the trailers and at fields the head
 already passed).
 
@@ -31,6 +34,46 @@ namespace Http1Bridge.Encoder
 
 open Http1Bridge (overwrite)
 
+/-! ## The body as `encoder.rs` writes it -/
+
+/-- What the encoder keeps between a head and the end of its message. -/
+structure EncState where
+  /-- Content octets still owed under Content-Length; `none` when the body is
+  chunked or runs to the close. -/
+  remaining : Option Nat
+  /-- The final coding is chunked: each piece is written as a chunk, and the
+  message ends with a last-chunk and trailer section. -/
+  chunked : Bool
+  /-- The message may carry content. -/
+  allowContent : Bool
+  /-- The message must carry content (it holds a 100-continue expectation). -/
+  needContent : Bool
+  /-- Some content was written. -/
+  sawContent : Bool
+  /-- The trailer fields the message may end with. -/
+  trailersOk : List Field → Bool
+
+/-- One piece of content. -/
+def encContent (st : EncState) (p : Bytes) : Option (Bytes × EncState) :=
+  if p.isEmpty || !st.allowContent then none
+  else
+    match st.remaining with
+    | some n =>
+      if p.length ≤ n then some (p, { st with remaining := some (n - p.length), sawContent := true })
+      else none
+    | none =>
+      some (if st.chunked then renderChunkSize p.length ++ CRLF ++ p ++ CRLF else p,
+        { st with sawContent := true })
+
+/-- The end of the body: under Content-Length nothing more; under a final
+chunked coding the last-chunk and the trailer section. -/
+def encFinish (st : EncState) (trailers : List Field) : Option Bytes :=
+  match st.remaining with
+  | some n => if n == 0 && trailers.isEmpty then some [] else none
+  | none =>
+    if st.chunked && (!st.needContent || st.sawContent) && st.trailersOk trailers then
+      some (renderChunkSize 0 ++ CRLF ++ joinLines (fieldLinesOf trailers) ++ CRLF)
+    else none
 
 variable {K : Type} {LINES : Usize}
 
