@@ -1981,3 +1981,68 @@ fn an_ack_short_of_our_syn_is_reset_before_it_is_acknowledged() {
     );
     assert_eq!(run.b.tcp.state(), State::FinWaitOne);
 }
+
+/// An ACK from B to A at A's current RCV.NXT acknowledging up to `ack`.
+fn ack_to_a(run: &Run<160>, ack: u64) -> Segment<Buf> {
+    let a = &run.a.tcp.tcb;
+    Segment {
+        seq: control::wire(a.rcv_next),
+        ack: control::wire(ack),
+        flags: flags::ACK,
+        window: a.snd_window as u16,
+        urgent: 0,
+        options: Options::absent(),
+        payload: Payload::empty(),
+    }
+}
+
+/// RFC 5681 section 3.1, "during congestion avoidance, cwnd MUST NOT be
+/// increased by more than SMSS bytes per RTT" (`TcpProtoSpec.CaPerRttOk`):
+/// a peer that splits its ACKs of one flight into many small ones (ACK
+/// division) raises cwnd by at most one SMSS, at cwnd equal to ssthresh too.
+#[test]
+fn split_acks_raise_cwnd_by_one_segment_per_round_trip() {
+    let mut run = Run::<160>::new(plain(), plain(), CLEAN, 7);
+    run.open();
+    assert!(run.until(10, 10, established));
+    let mss = run.a.tcp.tcb.congestion.mss;
+    run.a.tcp.tcb.congestion.cwnd = 8 * mss;
+    run.a.tcp.tcb.congestion.ssthresh = 8 * mss;
+    let mut rng = Rng(3);
+    run.a.to_write = data(&mut rng, 8 * mss as usize);
+    let now = run.now;
+    run.a.write_some(now, 8 * mss as usize);
+    let _ = run.a.outputs();
+    let una = run.a.tcp.tcb.snd_una;
+    let next = run.a.tcp.tcb.snd_next;
+    assert_eq!(next - una, 8 * mss);
+    let before = run.a.tcp.tcb.congestion.cwnd;
+    let mut acked = una;
+    while acked < next {
+        acked = (acked + 16).min(next);
+        let ack = ack_to_a(&run, acked);
+        step_below(&mut run.a.tcp, now, vec![arrival(ack, false)]);
+        let _ = run.a.outputs();
+    }
+    let grown = run.a.tcp.tcb.congestion.cwnd - before;
+    assert!(grown <= mss, "cwnd grew by {grown} in one round trip");
+}
+
+/// `TcpProtoSpec.CaPerRttOk` counts the records of the third duplicate ACK
+/// and of a timeout in congestion avoidance: neither raises cwnd (RFC 5681
+/// sections 3.1 and 3.2 set it to "no more than" their values).
+#[test]
+fn the_third_duplicate_ack_and_a_timeout_never_raise_cwnd() {
+    let engine = engine::<160>(plain(), 1);
+    let choice = engine.choice;
+    let mut c = control::Congestion::new();
+    c.mss = 1000;
+    c.cwnd = 500;
+    c.ssthresh = 500;
+    c.duplicate_acks = 2;
+    let third = control::duplicate_ack(c, &choice, 100_000, false);
+    assert!(third.fast_recovery);
+    assert!(third.cwnd <= c.cwnd);
+    let timeout = control::congestion_timeout(c, &choice, 100_000);
+    assert!(timeout.cwnd <= c.cwnd);
+}

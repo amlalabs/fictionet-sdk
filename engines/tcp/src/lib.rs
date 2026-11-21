@@ -530,7 +530,6 @@ impl<
                 one_segment: None,
                 restart_window: None,
                 growth: None,
-                slow_start_at_threshold: false,
                 close_ok: false,
             },
             batch_reserve: c.batch_reserve,
