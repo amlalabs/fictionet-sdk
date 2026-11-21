@@ -8,7 +8,7 @@ public import FictionetInterfaceDatagramsWithPorts.Groups.SendRequest
 public import FictionetProtoUdp.Groups.udp_HEADER_LEN
 public import FictionetEngineUdp.Groups.kept_Waiting
 public import FictionetEngineUdp.Groups.OwedIp
-public import FictionetEngineUdp.Groups.Answer
+public import FictionetEngineUdp.Groups.SourceFrom
 public import FictionetEngineUdp.Groups.Config
 public import FictionetEngineUdp.Groups.Udp_tos_value
 public import FictionetEngineUdp.Groups.Udp_owns_loop
@@ -109,27 +109,61 @@ def Udp.send
       if b
       then
         let tos ← Udp.tos_value memoryMemoryInst req
-        let b1 := core.option.Option.is_none req.source
-        ok
-          {
-            self1
-              with
-              answer :=
-                (some (Answer.Sent source req.destination tos req.ttl b1)),
-              pending :=
-                (some
-                  (OwedIp.Send
-                  packet
-                  source
-                  req.destination
-                  req.src_port
-                  req.dst_port
-                  req.data
-                  req.options
-                  req.ttl
-                  tos
-                  req.checksum_off))
-          }
+        match req.source with
+        | none =>
+          ok
+            {
+              self1
+                with
+                answer :=
+                  (some
+                    (Answer.Sent
+                    source
+                    req.destination
+                    tos
+                    req.ttl
+                    SourceFrom.Udp)),
+                pending :=
+                  (some
+                    (OwedIp.Send
+                    packet
+                    source
+                    req.destination
+                    req.src_port
+                    req.dst_port
+                    req.data
+                    req.options
+                    req.ttl
+                    tos
+                    req.checksum_off))
+            }
+        | some _ =>
+          ok
+            {
+              self1
+                with
+                answer :=
+                  (some
+                    (Answer.Sent
+                    source
+                    req.destination
+                    tos
+                    req.ttl
+                    SourceFrom.Application)),
+                pending :=
+                  (some
+                    (OwedIp.Send
+                    packet
+                    source
+                    req.destination
+                    req.src_port
+                    req.dst_port
+                    req.data
+                    req.options
+                    req.ttl
+                    tos
+                    req.checksum_off))
+            }
       else
         ok
           {

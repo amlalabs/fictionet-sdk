@@ -2,7 +2,7 @@
 
 use fictionet_core::pool::{Id, Pool};
 
-use crate::{CallError, Memory, QUEUE, Record, Sockets, sockets, streams};
+use crate::{Call, CallError, Memory, QUEUE, Record, Sockets, sockets, streams};
 
 impl<M: Memory> Sockets<M> {
     /// Carries the unbind on while the outputs have room. Whether it did
@@ -65,12 +65,7 @@ impl<M: Memory> Sockets<M> {
 
     /// The record `record` of `binding` is released: TCP is told to end its
     /// slot with `command`, and its buffers come back when TCP closes it.
-    pub(crate) fn release(
-        &mut self,
-        record: Id,
-        binding: Id,
-        call: streams::Call<M::Octets, M::Params>,
-    ) {
+    pub(crate) fn release(&mut self, record: Id, binding: Id, call: Call<M>) {
         self.set_record(record, Record::Releasing { binding });
         if let Some(slot) = self.slot_of(record) {
             self.tell(streams::Command::Stream { slot, call });

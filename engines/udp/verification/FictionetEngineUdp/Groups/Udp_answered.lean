@@ -6,7 +6,7 @@ public import FictionetInterfaceDatagrams.Groups.IcmpMessage
 public import FictionetInterfaceDatagramsWithPorts.Groups.FromUdp
 public import FictionetInterfaceDatagramsWithPorts.Groups.SendOutcome
 public import FictionetEngineUdp.Groups.kept_Waiting
-public import FictionetEngineUdp.Groups.Answer
+public import FictionetEngineUdp.Groups.SourceFrom
 public import FictionetEngineUdp.Groups.Config
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -43,24 +43,9 @@ def Udp.answered
     ok (fictionet_interface_datagrams_with_ports.FromUdp.Bound outcome handle)
   | Answer.Closed «at» =>
     ok (fictionet_interface_datagrams_with_ports.FromUdp.Closed «at»)
-  | Answer.Sent source destination tos ttl chosen =>
-    if chosen
-    then
-      ok (fictionet_interface_datagrams_with_ports.FromUdp.Sent
-        (fictionet_interface_datagrams_with_ports.SendOutcome.Sent
-        {
-          source,
-          destination,
-          protocol := 17#u8,
-          tos,
-          hop_limit := ttl,
-          dont_fragment := false,
-          options := (),
-          payload := (),
-          receiver_limit := none,
-          initializing := false
-        } (some source)))
-    else
+  | Answer.Sent source destination tos ttl source_from =>
+    match source_from with
+    | SourceFrom.Application =>
       ok (fictionet_interface_datagrams_with_ports.FromUdp.Sent
         (fictionet_interface_datagrams_with_ports.SendOutcome.Sent
         {
@@ -75,6 +60,21 @@ def Udp.answered
           receiver_limit := none,
           initializing := false
         } none))
+    | SourceFrom.Udp =>
+      ok (fictionet_interface_datagrams_with_ports.FromUdp.Sent
+        (fictionet_interface_datagrams_with_ports.SendOutcome.Sent
+        {
+          source,
+          destination,
+          protocol := 17#u8,
+          tos,
+          hop_limit := ttl,
+          dont_fragment := false,
+          options := (),
+          payload := (),
+          receiver_limit := none,
+          initializing := false
+        } (some source)))
   | Answer.Refused e =>
     ok (fictionet_interface_datagrams_with_ports.FromUdp.Sent
       (fictionet_interface_datagrams_with_ports.SendOutcome.Refused e))

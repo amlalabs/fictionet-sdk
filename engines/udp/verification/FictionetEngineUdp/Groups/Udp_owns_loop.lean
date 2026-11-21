@@ -8,7 +8,7 @@ public import FictionetInterfaceDatagramsWithPorts.Groups.SendRequest
 public import FictionetEngineUdp.Groups.kept_Waiting
 public import FictionetEngineUdp.Groups.Config
 public import FictionetEngineUdp.Groups.Udp_bucket
-public import FictionetEngineUdp.Groups.OPTIONS4
+public import FictionetEngineUdp.Groups.OPTIONS_BYTES_MAX
 public import FictionetEngineUdp.Groups.Udp_choose_source
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

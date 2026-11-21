@@ -15,7 +15,7 @@ public import FictionetInterfaceDatagrams.Groups.Request
 public import FictionetEngineUdp.Groups.kept_Waiting
 public import FictionetEngineUdp.Groups.OwedIp
 public import FictionetEngineUdp.Groups.Config
-public import FictionetEngineUdp.Groups.OPTIONS4
+public import FictionetEngineUdp.Groups.OPTIONS_BYTES_MAX
 public import FictionetEngineUdp.Groups.Udp_write
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -56,9 +56,10 @@ partial_fixpoint
 def options4
   (bytes : Slice Std.U8) : Result fictionet_interface_datagrams.Options4 := do
   let i := Slice.len bytes
-  let len ← if i > OPTIONS4
-              then ok OPTIONS4
-              else ok (Slice.len bytes)
+  let len ←
+    if i > OPTIONS_BYTES_MAX
+    then ok OPTIONS_BYTES_MAX
+    else ok (Slice.len bytes)
   let octets := Array.repeat 40#usize 0#u8
   let octets1 ← options4_loop bytes len octets 0#usize
   let i1 ← lift (UScalar.cast .U8 len)

@@ -9,14 +9,13 @@
 //! allocates; the `fictionet-heap` crate gives storage sized at run time.
 
 use fictionet_core::pool::{Id, Packet, Packets, Slot};
-use fictionet_interface_frames::Frame;
-use fictionet_interface_packets::ToIp;
 
 use crate::rows::Row;
 use crate::table::Timer;
+use crate::{Frame, ToIp};
 
 /// All the memory of one link, named by one type.
-pub trait Memory {
+pub trait Memory: Sized {
     /// A packet: a handle into the network's packet pool.
     type Packet: Packet;
     /// The packet pool, as the link takes the packets it makes from it.
@@ -30,10 +29,10 @@ pub trait Memory {
     type Timers: AsRef<[Option<Timer>]> + AsMut<[Option<Timer>]>;
     /// The frames owed to the wire, as a ring: at least
     /// `queue_packets_max + 1` places.
-    type Down: AsRef<[Option<Frame<Self::Packet>>]> + AsMut<[Option<Frame<Self::Packet>>]>;
+    type Down: AsRef<[Option<Frame<Self>>]> + AsMut<[Option<Frame<Self>>]>;
     /// The items owed to IP, as a ring: at least two places per address
     /// the interface may hold, and two more.
-    type Up: AsRef<[Option<ToIp<Self::Packet>>]> + AsMut<[Option<ToIp<Self::Packet>>]>;
+    type Up: AsRef<[Option<ToIp<Self>>]> + AsMut<[Option<ToIp<Self>>]>;
 }
 
 /// A link's storage, given once when it is built.
@@ -122,8 +121,8 @@ impl<
     type Rows = [Slot<Row<K::Packet>>; ROWS];
     type Buckets = [Option<Id>; BUCKETS];
     type Timers = [Option<Timer>; TIMERS];
-    type Down = [Option<Frame<K::Packet>>; DOWN];
-    type Up = [Option<ToIp<K::Packet>>; UP];
+    type Down = [Option<Frame<Self>>; DOWN];
+    type Up = [Option<ToIp<Self>>; UP];
 }
 
 impl<

@@ -64,7 +64,7 @@ def calls.Sockets.stream
       connection call)
       fictionet_interface_sockets.CallError.ConnectionDoesNotExist
   else
-    let o ← after_command writing call
+    let o ← after_command MemoryInst writing call
     match o with
     | none =>
       Sockets.refuse MemoryInst self

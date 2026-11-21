@@ -5,6 +5,7 @@
 
 use fictionet_core::net::Address;
 use fictionet_core::pool::Id;
+use fictionet_interface_packets as packets;
 
 use crate::memory::Memory;
 use fictionet_interface_packets::AddressUnreachable;
@@ -15,7 +16,7 @@ use crate::rows::{Body, Destination, Neighbor, Nud, Waiting};
 use crate::setup::Mac;
 use crate::table::Key;
 use crate::wire::{self, IPV6};
-use crate::{ToIp, is_multicast, multicast_mac, solicited_node};
+use crate::{is_multicast, multicast_mac, solicited_node};
 
 /// `MAX_MULTICAST_SOLICIT` and `MAX_UNICAST_SOLICIT` (RFC 4861 10).
 const SOLICITATIONS_MAX: u8 = 3;
@@ -358,7 +359,7 @@ impl<M: Memory> Link<M> {
                 continue;
             };
             let next_hop = Address::V6(n.address);
-            let item = ToIp::Unreachable(AddressUnreachable { next_hop, packet });
+            let item = packets::ToIp::Unreachable(AddressUnreachable { next_hop, packet });
             let _ = self.table.remove(row);
             self.give_up(item);
         }

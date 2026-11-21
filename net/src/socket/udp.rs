@@ -18,8 +18,8 @@ use fictionet_core::net::Address;
 use fictionet_core::pool::Id;
 use fictionet_core::{Down, SM, Source, Stream, Time, Up};
 use fictionet_engine_udp::{
-    BindOutcome, BindRequest, Command, Config, Datagram, FromUdp, Heap, HostUp, IpRequest, IpUp,
-    Pools, SendRequest, SendResult, Sizes, Udp, Upward,
+    BindOutcome, BindRequest, Command, Config, Datagram, FromUdp, HostUp, IpRequest, IpUp,
+    SendRequest, SendResult, Udp, Upward,
 };
 
 use crate::buf::{Buf, HEAD, Packets};
@@ -287,7 +287,8 @@ impl Ip for HostIp {
 /// shortest datagram, and one report.
 const ROWS: usize = 2048 / 8 + 1;
 
-type Engine = Udp<Heap<HostIp, (), Buf, Packets>>;
+type Mem = fictionet_heap::udp::Heap<HostIp, (), Buf, Packets>;
+type Engine = Udp<Mem>;
 
 /// A datagram the socket gives the interface.
 pub(crate) struct Outgoing {
@@ -346,8 +347,8 @@ impl<'a> Socket<'a> {
             mtu: 1500,
         };
         let mut entropy = Stream::new([0x55; 32]);
-        let memory = Pools::heap(
-            Sizes {
+        let memory = Mem::pools(
+            fictionet_heap::udp::Sizes {
                 rows: 1,
                 entries: ROWS,
                 reports: 1,
@@ -381,7 +382,7 @@ impl<'a> Socket<'a> {
         if self.is_open() {
             return Err(BindError::InvalidState);
         }
-        let command = Command::Bind(BindRequest {
+        let command = Command::<Mem>::Bind(BindRequest {
             address: endpoint.addr.map(IpAddress::to_engine),
             port: endpoint.port,
             remote: None,
@@ -402,7 +403,7 @@ impl<'a> Socket<'a> {
     /// Unbinds the socket and drops what it holds.
     pub fn close(&mut self) {
         if let Some(binding) = self.binding.take() {
-            let _ = self.call(Command::Close(binding));
+            let _ = self.call(Command::<Mem>::Close(binding));
         }
         self.endpoint = IpListenEndpoint::default();
         while !self.rx.is_empty() {
@@ -564,11 +565,11 @@ impl<'a> Socket<'a> {
     }
 
     /// Steps the engine on one command and gives its answer.
-    fn call(&mut self, command: Command<Buf>) -> Option<HostUp<Buf>> {
+    fn call(&mut self, command: Command<Mem>) -> Option<HostUp<Mem>> {
         let mut one = One(Some(Down(command)));
-        let _ = SM::<Down<Command<Buf>>>::step(&mut *self.engine, Time(0), &mut one);
+        let _ = SM::<Down<Command<Mem>>>::step(&mut *self.engine, Time(0), &mut one);
         let mut answer = None;
-        while let Some(Up(up)) = Source::<Up<HostUp<Buf>>>::next(&mut *self.engine) {
+        while let Some(Up(up)) = Source::<Up<HostUp<Mem>>>::next(&mut *self.engine) {
             match up {
                 FromUdp::Held { .. } | FromUdp::Icmp { .. } | FromUdp::IpResult { .. } => {}
                 a => answer = Some(a),
@@ -596,19 +597,19 @@ impl<'a> Socket<'a> {
 
     /// Hands the engine a datagram IP delivered, gives its verdict, and
     /// copies the delivery into the receive buffer.
-    pub(crate) fn input(&mut self, now: Time, datagram: Datagram<Buf, ()>) -> Verdict {
-        let mut one = One(Some(Up(IpUp::Upward(Upward::Transport {
+    pub(crate) fn input(&mut self, now: Time, datagram: Datagram<Mem>) -> Verdict {
+        let mut one = One(Some(Up(IpUp::<Mem>::Upward(Upward::Transport {
             protocol: 17,
             d: datagram,
         }))));
-        let _ = SM::<Up<IpUp<Buf, ()>>>::step(&mut *self.engine, now, &mut one);
+        let _ = SM::<Up<IpUp<Mem>>>::step(&mut *self.engine, now, &mut one);
         let mut verdict = Verdict::Release;
-        while let Some(Down(out)) = Source::<Down<IpRequest<Buf, ()>>>::next(&mut *self.engine) {
-            if let IpRequest::PortUnreachable(_) = out {
+        while let Some(Down(out)) = Source::<Down<IpRequest<Mem>>>::next(&mut *self.engine) {
+            if let IpRequest::<Mem>::PortUnreachable(_) = out {
                 verdict = Verdict::PortUnreachable;
             }
         }
-        while let Some(Up(up)) = Source::<Up<HostUp<Buf>>>::next(&mut *self.engine) {
+        while let Some(Up(up)) = Source::<Up<HostUp<Mem>>>::next(&mut *self.engine) {
             if let FromUdp::Held { held, .. } = up {
                 let data = held.datagram.data.as_ref();
                 let meta = UdpMetadata {
@@ -637,7 +638,7 @@ impl<'a> Socket<'a> {
         loop {
             let (meta, octets) = self.tx.peek()?;
             let data = Buf::copy_of(octets, HEAD);
-            let send = SendRequest {
+            let send = SendRequest::<Mem> {
                 src_port: self.endpoint.port,
                 source: meta.local_address.map(IpAddress::to_engine),
                 destination: meta.endpoint.addr.to_engine(),
@@ -649,21 +650,20 @@ impl<'a> Socket<'a> {
                 checksum_off: false,
             };
             self.tx.pop();
-            let mut one = One(Some(Down(Command::Send(send))));
-            let _ = SM::<Down<Command<Buf>>>::step(&mut *self.engine, now, &mut one);
-            while Source::<Up<HostUp<Buf>>>::next(&mut *self.engine).is_some() {}
+            let mut one = One(Some(Down(Command::<Mem>::Send(send))));
+            let _ = SM::<Down<Command<Mem>>>::step(&mut *self.engine, now, &mut one);
+            while Source::<Up<HostUp<Mem>>>::next(&mut *self.engine).is_some() {}
             let mut found = None;
-            while let Some(Down(out)) = Source::<Down<IpRequest<Buf, ()>>>::next(&mut *self.engine)
-            {
-                if let IpRequest::Send(out) = out {
+            while let Some(Down(out)) = Source::<Down<IpRequest<Mem>>>::next(&mut *self.engine) {
+                if let IpRequest::<Mem>::Send(out) = out {
                     // The interface sends what it is given; the SEND's
                     // result goes back to the engine at once.
-                    let mut done = One(Some(Up(IpUp::Done {
+                    let mut done = One(Some(Up(IpUp::<Mem>::Done {
                         protocol: 17,
                         result: SendResult::Sent,
                     })));
-                    let _ = SM::<Up<IpUp<Buf, ()>>>::step(&mut *self.engine, now, &mut done);
-                    while Source::<Up<HostUp<Buf>>>::next(&mut *self.engine).is_some() {}
+                    let _ = SM::<Up<IpUp<Mem>>>::step(&mut *self.engine, now, &mut done);
+                    while Source::<Up<HostUp<Mem>>>::next(&mut *self.engine).is_some() {}
                     found = Some(Outgoing {
                         source: IpAddress::from_engine(out.source),
                         destination: IpAddress::from_engine(out.destination),

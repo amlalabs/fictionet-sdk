@@ -55,7 +55,7 @@ mod transport;
 mod unbind;
 
 /// The user's call (`fictionet_interface_sockets::Command`) in `M`'s types.
-pub type CommandOf<M> = sockets::Command<
+pub type Command<M> = sockets::Command<
     <M as Memory>::Endpoint,
     <M as Memory>::Buffer,
     <M as Memory>::Octets,
@@ -64,7 +64,7 @@ pub type CommandOf<M> = sockets::Command<
 >;
 /// What the user is told (`fictionet_interface_sockets::Event`) in `M`'s
 /// types.
-pub type EventOf<M> = sockets::Event<
+pub type Event<M> = sockets::Event<
     <M as Memory>::Endpoint,
     <M as Memory>::Peer,
     <M as Memory>::Buffer,
@@ -78,7 +78,7 @@ pub type EventOf<M> = sockets::Event<
 >;
 /// TCP's many-streams command (`fictionet_interface_streams::Command`) in
 /// `M`'s types.
-pub type TcpCommandOf<M> = streams::Command<
+pub type TcpCommand<M> = streams::Command<
     Id,
     <M as Memory>::Endpoint,
     <M as Memory>::Buffer,
@@ -87,7 +87,7 @@ pub type TcpCommandOf<M> = streams::Command<
 >;
 /// TCP's many-streams event (`fictionet_interface_streams::Event`) in `M`'s
 /// types.
-pub type TcpEventOf<M> = streams::Event<
+pub type TcpEvent<M> = streams::Event<
     Id,
     <M as Memory>::Peer,
     <M as Memory>::Buffer,
@@ -97,10 +97,28 @@ pub type TcpEventOf<M> = streams::Event<
 >;
 /// A call for UDP (`fictionet_interface_datagrams_with_ports::ToUdp`) in
 /// `M`'s types.
-pub type ToUdpOf<M> = udp::ToUdp<Id, <M as Memory>::Datagram>;
+pub type ToUdp<M> = udp::ToUdp<Id, <M as Memory>::Datagram>;
+/// One record of the layer ([`Record`]) in `M`'s types.
+///
+/// A memory's pools name their records by these aliases; the records
+/// themselves stay generic over the types they hold, as a pool's element
+/// type cannot name the memory it is part of.
+pub type RecordOf<M> = Record<<M as Memory>::Endpoint, <M as Memory>::Peer>;
+/// One thing held for a connection not yet accepted ([`Held`]) in `M`'s
+/// types.
+pub type HeldOf<M> = Held<
+    <M as Memory>::Peer,
+    <M as Memory>::Buffer,
+    <M as Memory>::Info,
+    <M as Memory>::Report,
+    <M as Memory>::Error,
+>;
+/// A call on a connection (`fictionet_interface_streams::Call`) in `M`'s
+/// types.
+pub type Call<M> = streams::Call<<M as Memory>::Octets, <M as Memory>::Params>;
 /// What UDP gives (`fictionet_interface_datagrams_with_ports::FromUdp`) in
 /// `M`'s types.
-pub type FromUdpOf<M> = udp::FromUdp<Id, <M as Memory>::Datagram, <M as Memory>::Message>;
+pub type FromUdp<M> = udp::FromUdp<Id, <M as Memory>::Datagram, <M as Memory>::Message>;
 
 /// What an OPEN names, the many-streams interface's: the socket layer
 /// reads only whether a remote socket is named.
@@ -130,13 +148,9 @@ pub trait Memory {
     /// The ICMP message type of an ICMP error UDP passes up.
     type Message;
     /// The pool of the layer's records.
-    type Records: Pool<Record<Self::Endpoint, Self::Peer>, Handle = Id>;
+    type Records: Pool<RecordOf<Self>, Handle = Id>;
     /// The pool of what TCP told of connections not yet accepted.
-    #[allow(
-        clippy::type_complexity,
-        reason = "The held record names each of the five types of TCP's event."
-    )]
-    type Held: Pool<Held<Self::Peer, Self::Buffer, Self::Info, Self::Report, Self::Error>, Handle = Id>;
+    type Held: Pool<HeldOf<Self>, Handle = Id>;
     /// The table of links between records and TCP's slots.
     type Links: AsRef<[Link]> + AsMut<[Link]>;
 }
@@ -180,8 +194,8 @@ where
     type Error = C;
     type Datagram = D;
     type Message = N;
-    type Records = FreeList<Record<E, P>, [Slot<Record<E, P>>; RECORDS]>;
-    type Held = FreeList<Held<P, F, I, G, C>, [Slot<Held<P, F, I, G, C>>; HELD]>;
+    type Records = FreeList<RecordOf<Self>, [Slot<RecordOf<Self>>; RECORDS]>;
+    type Held = FreeList<HeldOf<Self>, [Slot<HeldOf<Self>>; HELD]>;
     type Links = [Link; LINKS];
 }
 
@@ -293,7 +307,7 @@ pub struct Held<P, F, I, G, C> {
 
 /// What a call on a connection leaves of the user's side, or `None` when
 /// it is answered "error: connection closing" (`Sockets.afterCommand`).
-const fn after_command<B, X>(writing: Writing, call: &streams::Call<B, X>) -> Option<Writing> {
+const fn after_command<M: Memory>(writing: Writing, call: &Call<M>) -> Option<Writing> {
     match (writing, call) {
         (Writing::Open, streams::Call::Send { .. } | streams::Call::Receive { .. }) => {
             Some(Writing::Open)
@@ -324,11 +338,11 @@ pub struct Sockets<M: Memory> {
     /// The newest.
     awaiting_last: Option<Id>,
     /// What the user is told, oldest first.
-    up: Queue<EventOf<M>, QUEUE>,
+    up: Queue<Event<M>, QUEUE>,
     /// What TCP is given, oldest first.
-    tcp: Queue<TcpCommandOf<M>, QUEUE>,
+    tcp: Queue<TcpCommand<M>, QUEUE>,
     /// What UDP is given, oldest first.
-    udp: Queue<ToUdpOf<M>, QUEUE>,
+    udp: Queue<ToUdp<M>, QUEUE>,
     /// The binding being unbound, whose records are still being closed.
     unbinding: Option<Id>,
     /// The connection just accepted whose held items are still going up.
@@ -366,16 +380,16 @@ impl<M: Memory> Sockets<M> {
         self.unbinding.is_none() && self.output_room()
     }
 
-    fn say(&mut self, event: EventOf<M>) {
+    fn say(&mut self, event: Event<M>) {
         // Room was checked before the input was taken (`output_room`).
         let _ = self.up.push(event);
     }
 
-    fn tell(&mut self, command: TcpCommandOf<M>) {
+    fn tell(&mut self, command: TcpCommand<M>) {
         let _ = self.tcp.push(command);
     }
 
-    fn refuse(&mut self, command: CommandOf<M>, error: CallError) {
+    fn refuse(&mut self, command: Command<M>, error: CallError) {
         self.say(sockets::Event::Refused { command, error });
     }
 
@@ -509,7 +523,7 @@ impl<M: Memory> Sockets<M> {
     }
 
     /// Replaces what the record `slot` holds.
-    fn set_record(&mut self, slot: Id, record: Record<M::Endpoint, M::Peer>) {
+    fn set_record(&mut self, slot: Id, record: RecordOf<M>) {
         if let Some(found) = self.records.get_mut(&slot) {
             *found = record;
         }
@@ -518,8 +532,8 @@ impl<M: Memory> Sockets<M> {
 
 /// From above: the user's calls, one at a time while the outputs have room,
 /// no binding is being unbound and nothing held is going up.
-impl<M: Memory> SM<Down<CommandOf<M>>> for Sockets<M> {
-    fn step<S: Source<Down<CommandOf<M>>>>(&mut self, now: Time, inputs: &mut S) -> Option<Time> {
+impl<M: Memory> SM<Down<Command<M>>> for Sockets<M> {
+    fn step<S: Source<Down<Command<M>>>>(&mut self, now: Time, inputs: &mut S) -> Option<Time> {
         let mut did = self.work();
         while self.call_room() {
             let Some(Down(command)) = inputs.next() else {
@@ -537,8 +551,8 @@ impl<M: Memory> SM<Down<CommandOf<M>>> for Sockets<M> {
 
 /// From TCP: its many-streams events, one at a time while the outputs have
 /// room.
-impl<M: Memory> SM<Up<TcpEventOf<M>>> for Sockets<M> {
-    fn step<S: Source<Up<TcpEventOf<M>>>>(&mut self, now: Time, inputs: &mut S) -> Option<Time> {
+impl<M: Memory> SM<Up<TcpEvent<M>>> for Sockets<M> {
+    fn step<S: Source<Up<TcpEvent<M>>>>(&mut self, now: Time, inputs: &mut S) -> Option<Time> {
         let mut did = self.work();
         loop {
             if !self.output_room() {
@@ -563,8 +577,8 @@ impl<M: Memory> SM<Up<TcpEventOf<M>>> for Sockets<M> {
 }
 
 /// From UDP: what it gives, one at a time while the user has room.
-impl<M: Memory> SM<Up<FromUdpOf<M>>> for Sockets<M> {
-    fn step<S: Source<Up<FromUdpOf<M>>>>(&mut self, now: Time, inputs: &mut S) -> Option<Time> {
+impl<M: Memory> SM<Up<FromUdp<M>>> for Sockets<M> {
+    fn step<S: Source<Up<FromUdp<M>>>>(&mut self, now: Time, inputs: &mut S) -> Option<Time> {
         let mut did = self.work();
         while self.output_room() {
             let Some(Up(item)) = inputs.next() else {
@@ -577,31 +591,31 @@ impl<M: Memory> SM<Up<FromUdpOf<M>>> for Sockets<M> {
     }
 }
 
-impl<M: Memory> Room<Down<CommandOf<M>>> for Sockets<M> {
+impl<M: Memory> Room<Down<Command<M>>> for Sockets<M> {
     fn room(&self) -> bool {
         self.call_room()
     }
 }
 
-impl<M: Memory> Room<Up<TcpEventOf<M>>> for Sockets<M> {
+impl<M: Memory> Room<Up<TcpEvent<M>>> for Sockets<M> {
     fn room(&self) -> bool {
         self.output_room()
     }
 
-    fn room_for(&self, item: &Up<TcpEventOf<M>>) -> bool {
+    fn room_for(&self, item: &Up<TcpEvent<M>>) -> bool {
         self.output_room() && self.takes(&item.0)
     }
 }
 
-impl<M: Memory> Room<Up<FromUdpOf<M>>> for Sockets<M> {
+impl<M: Memory> Room<Up<FromUdp<M>>> for Sockets<M> {
     fn room(&self) -> bool {
         self.output_room()
     }
 }
 
 /// Up: what the user is told, oldest first.
-impl<M: Memory> Source<Up<EventOf<M>>> for Sockets<M> {
-    fn next(&mut self) -> Option<Up<EventOf<M>>> {
+impl<M: Memory> Source<Up<Event<M>>> for Sockets<M> {
+    fn next(&mut self) -> Option<Up<Event<M>>> {
         match self.up.next() {
             Some(event) => Some(Up(event)),
             None => None,
@@ -610,8 +624,8 @@ impl<M: Memory> Source<Up<EventOf<M>>> for Sockets<M> {
 }
 
 /// Down to TCP, oldest first.
-impl<M: Memory> Source<Down<TcpCommandOf<M>>> for Sockets<M> {
-    fn next(&mut self) -> Option<Down<TcpCommandOf<M>>> {
+impl<M: Memory> Source<Down<TcpCommand<M>>> for Sockets<M> {
+    fn next(&mut self) -> Option<Down<TcpCommand<M>>> {
         match self.tcp.next() {
             Some(command) => Some(Down(command)),
             None => None,
@@ -620,8 +634,8 @@ impl<M: Memory> Source<Down<TcpCommandOf<M>>> for Sockets<M> {
 }
 
 /// Down to UDP, oldest first.
-impl<M: Memory> Source<Down<ToUdpOf<M>>> for Sockets<M> {
-    fn next(&mut self) -> Option<Down<ToUdpOf<M>>> {
+impl<M: Memory> Source<Down<ToUdp<M>>> for Sockets<M> {
+    fn next(&mut self) -> Option<Down<ToUdp<M>>> {
         match self.udp.next() {
             Some(call) => Some(Down(call)),
             None => None,
@@ -629,19 +643,19 @@ impl<M: Memory> Source<Down<ToUdpOf<M>>> for Sockets<M> {
     }
 }
 
-impl<M: Memory> Holds<Up<EventOf<M>>> for Sockets<M> {
+impl<M: Memory> Holds<Up<Event<M>>> for Sockets<M> {
     fn holds(&self) -> bool {
         !self.up.is_empty()
     }
 }
 
-impl<M: Memory> Holds<Down<TcpCommandOf<M>>> for Sockets<M> {
+impl<M: Memory> Holds<Down<TcpCommand<M>>> for Sockets<M> {
     fn holds(&self) -> bool {
         !self.tcp.is_empty()
     }
 }
 
-impl<M: Memory> Holds<Down<ToUdpOf<M>>> for Sockets<M> {
+impl<M: Memory> Holds<Down<ToUdp<M>>> for Sockets<M> {
     fn holds(&self) -> bool {
         !self.udp.is_empty()
     }

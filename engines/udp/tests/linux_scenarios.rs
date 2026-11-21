@@ -93,7 +93,7 @@ fn max_sizes_give_ips_answer_and_a_send_fits_it() {
             let mut udp = engine(host);
             let answer = command(
                 &mut udp,
-                Command::Query(Query::MaxSizes {
+                Command::<Mem>::Query(Query::MaxSizes {
                     local_address: here,
                     remote: there,
                     tos: 0,
@@ -275,7 +275,7 @@ fn icmp(
     here: Address,
     there: Address,
     quoted: &[u8],
-) -> fictionet_engine_udp::IcmpError<Buf> {
+) -> fictionet_engine_udp::IcmpError<Mem> {
     icmp_error(kind, code, here, there, quoted)
 }
 
@@ -283,7 +283,7 @@ fn icmp(
 /// message's type and code.
 fn icmp_up(udp: &mut Engine, b: &Binding) -> Option<((u16, u16), (u8, u8))> {
     match up(udp) {
-        Some(HostUp::Icmp { handle, e, .. }) => {
+        Some(HostUp::<Mem>::Icmp { handle, e, .. }) => {
             assert_eq!(handle, b.handle);
             let q = e.quoted.as_ref();
             Some((

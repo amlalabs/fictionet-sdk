@@ -7,8 +7,8 @@ use fictionet_core::pool::{FreeList, Pool, Slot};
 use fictionet_core::{Down, FromIter, Holds, Room, SM, Source, Time, Up};
 
 use crate::{
-    CallError, CommandOf, Endpoint, EventOf, Fixed, FromUdpOf, Link, Name, Sockets, TcpCommandOf,
-    TcpEventOf, ToUdpOf, byte_stream, sockets::Command, sockets::Event, streams, udp,
+    Call, CallError, Command, Endpoint, Event, Fixed, FromUdp, Link, Name, Sockets, TcpCommand,
+    TcpEvent, ToUdp, byte_stream, sockets, streams, udp,
 };
 
 /// An endpoint that says only whether it names a remote socket.
@@ -30,12 +30,12 @@ const LINKS: usize = 64;
 /// The memory: `N` records, as arrays.
 type Mem<const N: usize> = Fixed<Ep, u32, u8, Bytes, (), u8, u8, u8, Bytes, u8, N, HELD, LINKS>;
 type Layer<const N: usize> = Sockets<Mem<N>>;
-type Ev = EventOf<Mem<8>>;
-type Cmd = CommandOf<Mem<8>>;
-type To = TcpCommandOf<Mem<8>>;
-type From = TcpEventOf<Mem<8>>;
-type ToU = ToUdpOf<Mem<8>>;
-type FromU = FromUdpOf<Mem<8>>;
+type Ev = Event<Mem<8>>;
+type Cmd = Command<Mem<8>>;
+type To = TcpCommand<Mem<8>>;
+type From = TcpEvent<Mem<8>>;
+type ToU = ToUdp<Mem<8>>;
+type FromU = FromUdp<Mem<8>>;
 /// TCP's report here: a number, as TCP's own `Report` would be.
 const REPORT: streams::Notice<u8, u8> = streams::Notice::Report(3);
 
@@ -82,7 +82,7 @@ fn name_next<const N: usize>(layer: &mut Layer<N>) -> Name {
 fn active<const N: usize>(layer: &mut Layer<N>) -> (Name, Name) {
     call(
         layer,
-        Command::Open {
+        sockets::Command::Open {
             endpoint: Ep(true),
             receive: 1,
             send: 2,
@@ -99,7 +99,7 @@ fn active<const N: usize>(layer: &mut Layer<N>) -> (Name, Name) {
         }
     ));
     let slot = name_next(layer);
-    let Event::Opening { connection } = one_up(layer) else {
+    let sockets::Event::Opening { connection } = one_up(layer) else {
         panic!("no name")
     };
     (connection, slot)
@@ -113,9 +113,9 @@ fn give<const N: usize>(layer: &mut Layer<N>, item: From) {
     let _ = SM::<Up<From>>::step(layer, Time(1), &mut FromIter([Up(item)].into_iter()));
 }
 
-fn ups<const N: usize>(layer: &mut Layer<N>) -> Vec<EventOf<Mem<N>>> {
+fn ups<const N: usize>(layer: &mut Layer<N>) -> Vec<Event<Mem<N>>> {
     let mut out = Vec::new();
-    while let Some(Up(event)) = Source::<Up<EventOf<Mem<N>>>>::next(layer) {
+    while let Some(Up(event)) = Source::<Up<Event<Mem<N>>>>::next(layer) {
         out.push(event);
     }
     out
@@ -138,14 +138,14 @@ fn one_up<const N: usize>(layer: &mut Layer<N>) -> Ev {
 fn bound<const N: usize>(layer: &mut Layer<N>, backlog: u32) -> (Name, Name) {
     call(
         layer,
-        Command::Bind {
+        sockets::Command::Bind {
             endpoint: Ep(false),
             backlog,
             receive: 1,
             send: 2,
         },
     );
-    let Event::Bound { binding } = one_up(layer) else {
+    let sockets::Event::Bound { binding } = one_up(layer) else {
         panic!("not bound")
     };
     let mut down = downs(layer);
@@ -168,12 +168,12 @@ fn opened<const N: usize>(layer: &mut Layer<N>, slot: Name, peer: u32) {
     give(layer, streams::Event::Opened { slot, peer });
 }
 
-fn on<const N: usize>(layer: &mut Layer<N>, connection: Name, call: streams::Call<Bytes, ()>) {
-    super::tests::call(layer, Command::Stream { connection, call });
+fn on<const N: usize>(layer: &mut Layer<N>, connection: Name, call: Call<Mem<8>>) {
+    super::tests::call(layer, sockets::Command::Stream { connection, call });
 }
 
 fn refused(event: Ev) -> (Cmd, CallError) {
-    let Event::Refused { command, error } = event else {
+    let sockets::Event::Refused { command, error } = event else {
         panic!("not refused")
     };
     (command, error)
@@ -185,10 +185,10 @@ fn a_passive_open_is_accepted_used_and_closed() {
     let (binding, slot) = bound(&mut layer, 1);
     opened(&mut layer, slot, 7);
     assert!(
-        matches!(one_up(&mut layer), Event::NewConnection { binding: b, peer: 7 } if b == binding)
+        matches!(one_up(&mut layer), sockets::Event::NewConnection { binding: b, peer: 7 } if b == binding)
     );
-    call(&mut layer, Command::Accept { binding });
-    let Event::Accepted {
+    call(&mut layer, sockets::Command::Accept { binding });
+    let sockets::Event::Accepted {
         connection,
         peer: 7,
         ..
@@ -204,7 +204,7 @@ fn a_passive_open_is_accepted_used_and_closed() {
             notice: streams::Notice::Readable { ready: 2 },
         },
     );
-    let Event::Stream {
+    let sockets::Event::Stream {
         connection: c,
         notice: streams::Notice::Readable { ready },
     } = one_up(&mut layer)
@@ -214,7 +214,7 @@ fn a_passive_open_is_accepted_used_and_closed() {
     assert_eq!((c, ready), (connection, 2));
     call(
         &mut layer,
-        Command::Stream {
+        sockets::Command::Stream {
             connection,
             call: streams::Call::Send {
                 data: byte_stream::Octets::new(b"yo"),
@@ -237,7 +237,7 @@ fn a_passive_open_is_accepted_used_and_closed() {
         },
     );
     assert!(
-        matches!(one_up(&mut layer), Event::Closed { connection: c, receive: 1, send: 2 } if c == connection)
+        matches!(one_up(&mut layer), sockets::Event::Closed { connection: c, receive: 1, send: 2 } if c == connection)
     );
     on(&mut layer, connection, streams::Call::Abort);
     assert_eq!(
@@ -250,14 +250,17 @@ fn a_passive_open_is_accepted_used_and_closed() {
 fn an_accept_before_the_connection_answers_when_it_opens() {
     let mut layer = layer::<8>();
     let (binding, slot) = bound(&mut layer, 1);
-    call(&mut layer, Command::Accept { binding });
+    call(&mut layer, sockets::Command::Accept { binding });
     assert!(ups(&mut layer).is_empty());
     opened(&mut layer, slot, 3);
     let up = ups(&mut layer);
     assert_eq!(up.len(), 2);
-    assert!(matches!(up[0], Event::NewConnection { peer: 3, .. }));
+    assert!(matches!(
+        up[0],
+        sockets::Event::NewConnection { peer: 3, .. }
+    ));
     assert!(
-        matches!(up[1], Event::Accepted { connection, peer: 3, .. } if Some(connection) == layer.record_of(slot))
+        matches!(up[1], sockets::Event::Accepted { connection, peer: 3, .. } if Some(connection) == layer.record_of(slot))
     );
 }
 
@@ -267,7 +270,7 @@ fn the_backlog_bounds_the_records_and_an_accept_frees_one() {
     let (binding, first) = bound(&mut layer, 2);
     call(
         &mut layer,
-        Command::Listen {
+        sockets::Command::Listen {
             binding,
             receive: 3,
             send: 4,
@@ -279,7 +282,7 @@ fn the_backlog_bounds_the_records_and_an_accept_frees_one() {
     let second = name_next(&mut layer);
     call(
         &mut layer,
-        Command::Listen {
+        sockets::Command::Listen {
             binding,
             receive: 5,
             send: 6,
@@ -289,7 +292,7 @@ fn the_backlog_bounds_the_records_and_an_accept_frees_one() {
     assert_eq!(error, CallError::InsufficientResources);
     assert!(matches!(
         command,
-        Command::Listen {
+        sockets::Command::Listen {
             receive: 5,
             send: 6,
             ..
@@ -298,13 +301,13 @@ fn the_backlog_bounds_the_records_and_an_accept_frees_one() {
     opened(&mut layer, second, 1);
     opened(&mut layer, first, 2);
     assert_eq!(ups(&mut layer).len(), 2);
-    call(&mut layer, Command::Accept { binding });
+    call(&mut layer, sockets::Command::Accept { binding });
     assert!(
-        matches!(one_up(&mut layer), Event::Accepted { connection, peer: 1, .. } if Some(connection) == layer.record_of(second))
+        matches!(one_up(&mut layer), sockets::Event::Accepted { connection, peer: 1, .. } if Some(connection) == layer.record_of(second))
     );
     call(
         &mut layer,
-        Command::Listen {
+        sockets::Command::Listen {
             binding,
             receive: 5,
             send: 6,
@@ -319,7 +322,7 @@ fn an_active_open_and_the_calls_closing_refuses() {
     let mut layer = layer::<8>();
     call(
         &mut layer,
-        Command::Open {
+        sockets::Command::Open {
             endpoint: Ep(false),
             receive: 1,
             send: 2,
@@ -331,11 +334,14 @@ fn an_active_open_and_the_calls_closing_refuses() {
     );
     let (connection, slot) = active(&mut layer);
     opened(&mut layer, slot, 9);
-    assert!(matches!(one_up(&mut layer), Event::Opened { peer: 9, .. }));
+    assert!(matches!(
+        one_up(&mut layer),
+        sockets::Event::Opened { peer: 9, .. }
+    ));
     on(&mut layer, connection, streams::Call::Close);
     call(
         &mut layer,
-        Command::Stream {
+        sockets::Command::Stream {
             connection,
             call: streams::Call::Send {
                 data: byte_stream::Octets::new(b"late"),
@@ -373,7 +379,7 @@ fn unbind_refuses_queued_accepts_and_releases_every_record() {
     let (binding, first) = bound(&mut layer, 3);
     call(
         &mut layer,
-        Command::Listen {
+        sockets::Command::Listen {
             binding,
             receive: 3,
             send: 4,
@@ -385,7 +391,7 @@ fn unbind_refuses_queued_accepts_and_releases_every_record() {
     let second = name_next(&mut layer);
     opened(&mut layer, second, 1);
     let _ = ups(&mut layer);
-    call(&mut layer, Command::Unbind { binding });
+    call(&mut layer, sockets::Command::Unbind { binding });
     let down = downs(&mut layer);
     assert_eq!(down.len(), 2);
     assert!(
@@ -413,7 +419,7 @@ fn unbind_refuses_queued_accepts_and_releases_every_record() {
     let up = ups(&mut layer);
     assert!(matches!(
         up[0],
-        Event::Released {
+        sockets::Event::Released {
             receive: 1,
             send: 2,
             ..
@@ -421,13 +427,13 @@ fn unbind_refuses_queued_accepts_and_releases_every_record() {
     ));
     assert!(matches!(
         up[1],
-        Event::Released {
+        sockets::Event::Released {
             receive: 3,
             send: 4,
             ..
         }
     ));
-    call(&mut layer, Command::Accept { binding });
+    call(&mut layer, sockets::Command::Accept { binding });
     assert_eq!(
         refused(one_up(&mut layer)).1,
         CallError::ConnectionDoesNotExist
@@ -438,11 +444,11 @@ fn unbind_refuses_queued_accepts_and_releases_every_record() {
 fn unbind_answers_a_queued_accept_with_closing() {
     let mut layer = layer::<8>();
     let (binding, _) = bound(&mut layer, 1);
-    call(&mut layer, Command::Accept { binding });
-    call(&mut layer, Command::Unbind { binding });
+    call(&mut layer, sockets::Command::Accept { binding });
+    call(&mut layer, sockets::Command::Unbind { binding });
     let (command, error) = refused(one_up(&mut layer));
     assert_eq!(error, CallError::Closing);
-    assert!(matches!(command, Command::Accept { binding: b } if b == binding));
+    assert!(matches!(command, sockets::Command::Accept { binding: b } if b == binding));
 }
 
 #[test]
@@ -450,7 +456,7 @@ fn a_full_pool_refuses_and_hands_the_buffers_back() {
     let mut layer = layer::<1>();
     call(
         &mut layer,
-        Command::Bind {
+        sockets::Command::Bind {
             endpoint: Ep(false),
             backlog: 1,
             receive: 5,
@@ -461,7 +467,7 @@ fn a_full_pool_refuses_and_hands_the_buffers_back() {
     assert_eq!(error, CallError::InsufficientResources);
     assert!(matches!(
         command,
-        Command::Bind {
+        sockets::Command::Bind {
             receive: 5,
             send: 6,
             ..
@@ -469,7 +475,7 @@ fn a_full_pool_refuses_and_hands_the_buffers_back() {
     ));
     call(
         &mut layer,
-        Command::Bind {
+        sockets::Command::Bind {
             endpoint: Ep(false),
             backlog: 0,
             receive: 5,
@@ -506,10 +512,10 @@ fn a_stale_name_never_reaches_the_next_connection() {
 }
 
 fn accept_one<const N: usize>(layer: &mut Layer<N>, binding: Name) -> (Name, Vec<Ev>) {
-    call(layer, Command::Accept { binding });
+    call(layer, sockets::Command::Accept { binding });
     let mut up = ups(layer);
     assert!(!up.is_empty());
-    let Event::Accepted { connection, .. } = up.remove(0) else {
+    let sockets::Event::Accepted { connection, .. } = up.remove(0) else {
         panic!("not accepted")
     };
     (connection, up)
@@ -533,9 +539,11 @@ fn what_tcp_tells_of_an_unaccepted_connection_is_held_and_comes_up_after_accept(
     let (connection, up) = accept_one(&mut layer, binding);
     assert_eq!(up.len(), 2);
     assert!(
-        matches!(up[0], Event::Stream { connection: c, notice: streams::Notice::Report(3) } if c == connection)
+        matches!(up[0], sockets::Event::Stream { connection: c, notice: streams::Notice::Report(3) } if c == connection)
     );
-    assert!(matches!(up[1], Event::Writable { connection: c, room: 9 } if c == connection));
+    assert!(
+        matches!(up[1], sockets::Event::Writable { connection: c, room: 9 } if c == connection)
+    );
     let item = report(slot, REPORT);
     assert!(Room::<Up<From>>::room_for(&layer, &Up(item)));
 }
@@ -551,7 +559,9 @@ fn an_unaccepted_connection_never_holds_up_another() {
     let (connection, _) = accept_one(&mut layer, other_binding);
     give(&mut layer, report(waiting, REPORT));
     give(&mut layer, report(other, REPORT));
-    assert!(matches!(one_up(&mut layer), Event::Stream { connection: c, .. } if c == connection));
+    assert!(
+        matches!(one_up(&mut layer), sockets::Event::Stream { connection: c, .. } if c == connection)
+    );
     assert_eq!(accept_one(&mut layer, waiting_binding).1.len(), 1);
 }
 
@@ -567,7 +577,7 @@ fn unbind_drops_what_was_held_and_frees_its_room() {
         &layer,
         &Up(report(slot, REPORT))
     ));
-    call(&mut layer, Command::Unbind { binding });
+    call(&mut layer, sockets::Command::Unbind { binding });
     assert!(matches!(
         downs(&mut layer)[0],
         streams::Command::Stream {
@@ -586,11 +596,11 @@ fn unbind_drops_what_was_held_and_frees_its_room() {
 fn status_and_room_to_write_reach_the_connection() {
     let mut layer = layer::<8>();
     let (connection, tcp) = active(&mut layer);
-    call(&mut layer, Command::Status { connection });
+    call(&mut layer, sockets::Command::Status { connection });
     assert!(matches!(downs(&mut layer)[0], streams::Command::Status { slot } if slot == tcp));
     give(&mut layer, streams::Event::Status { slot: tcp, info: 4 });
     assert!(
-        matches!(one_up(&mut layer), Event::Status { connection: c, info: 4 } if c == connection)
+        matches!(one_up(&mut layer), sockets::Event::Status { connection: c, info: 4 } if c == connection)
     );
     give(
         &mut layer,
@@ -600,10 +610,10 @@ fn status_and_room_to_write_reach_the_connection() {
         },
     );
     assert!(
-        matches!(one_up(&mut layer), Event::Writable { connection: c, room: 100 } if c == connection)
+        matches!(one_up(&mut layer), sockets::Event::Writable { connection: c, room: 100 } if c == connection)
     );
     on(&mut layer, connection, streams::Call::Abort);
-    call(&mut layer, Command::Status { connection });
+    call(&mut layer, sockets::Command::Status { connection });
     assert_eq!(
         refused(one_up(&mut layer)).1,
         CallError::ConnectionDoesNotExist
@@ -621,20 +631,20 @@ fn tcp_names_each_open_in_order_or_refuses_it() {
     let mut layer = layer::<8>();
     call(
         &mut layer,
-        Command::Bind {
+        sockets::Command::Bind {
             endpoint: Ep(false),
             backlog: 1,
             receive: 1,
             send: 2,
         },
     );
-    let Event::Bound { binding } = one_up(&mut layer) else {
+    let sockets::Event::Bound { binding } = one_up(&mut layer) else {
         panic!()
     };
     let _ = downs(&mut layer);
     call(
         &mut layer,
-        Command::Open {
+        sockets::Command::Open {
             endpoint: Ep(true),
             receive: 3,
             send: 4,
@@ -649,7 +659,7 @@ fn tcp_names_each_open_in_order_or_refuses_it() {
         },
     );
     assert!(
-        matches!(one_up(&mut layer), Event::Released { binding: b, receive: 1, send: 2 } if b == binding)
+        matches!(one_up(&mut layer), sockets::Event::Released { binding: b, receive: 1, send: 2 } if b == binding)
     );
     give(
         &mut layer,
@@ -662,7 +672,7 @@ fn tcp_names_each_open_in_order_or_refuses_it() {
     assert_eq!(error, CallError::InsufficientResources);
     assert!(matches!(
         command,
-        Command::Open {
+        sockets::Command::Open {
             receive: 3,
             send: 4,
             ..
@@ -671,7 +681,7 @@ fn tcp_names_each_open_in_order_or_refuses_it() {
     // The refused record freed its place: one more fits the backlog of one.
     call(
         &mut layer,
-        Command::Listen {
+        sockets::Command::Listen {
             binding,
             receive: 5,
             send: 6,
@@ -689,18 +699,18 @@ fn a_listen_record_named_after_its_unbind_is_closed() {
     let mut layer = layer::<8>();
     call(
         &mut layer,
-        Command::Bind {
+        sockets::Command::Bind {
             endpoint: Ep(false),
             backlog: 1,
             receive: 5,
             send: 6,
         },
     );
-    let Event::Bound { binding } = one_up(&mut layer) else {
+    let sockets::Event::Bound { binding } = one_up(&mut layer) else {
         panic!()
     };
     let _ = downs(&mut layer);
-    call(&mut layer, Command::Unbind { binding });
+    call(&mut layer, sockets::Command::Unbind { binding });
     let _ = (ups(&mut layer), downs(&mut layer));
     let slot = name_next(&mut layer);
     assert!(matches!(
@@ -720,7 +730,7 @@ fn a_listen_record_named_after_its_unbind_is_closed() {
     );
     assert!(matches!(
         one_up(&mut layer),
-        Event::Released {
+        sockets::Event::Released {
             receive: 5,
             send: 6,
             ..
@@ -735,7 +745,7 @@ const REQUEST: udp::BindRequest = udp::BindRequest {
 };
 
 fn udp_call<const N: usize>(layer: &mut Layer<N>, call: ToU) {
-    self::call(layer, Command::Udp(call));
+    self::call(layer, sockets::Command::Udp(call));
 }
 
 #[allow(
@@ -772,12 +782,14 @@ fn udp_calls_and_what_udp_gives_pass_unchanged_named_by_udps_handles() {
     udp_give(&mut layer, bound);
     assert!(matches!(
         one_up(&mut layer),
-        Event::Udp(udp::FromUdp::Bound { handle: Some(h), .. }) if h == handle
+        sockets::Event::Udp(udp::FromUdp::Bound { handle: Some(h), .. }) if h == handle
     ));
     udp_call(&mut layer, udp::ToUdp::Close(handle));
     assert!(matches!(udp_downs(&mut layer)[..], [udp::ToUdp::Close(h)] if h == handle));
     udp_give(&mut layer, udp::FromUdp::Closed(handle));
-    assert!(matches!(one_up(&mut layer), Event::Udp(udp::FromUdp::Closed(h)) if h == handle));
+    assert!(
+        matches!(one_up(&mut layer), sockets::Event::Udp(udp::FromUdp::Closed(h)) if h == handle)
+    );
 }
 
 #[test]

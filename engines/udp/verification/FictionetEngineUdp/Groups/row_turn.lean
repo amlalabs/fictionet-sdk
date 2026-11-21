@@ -95,12 +95,7 @@ def Udp.take_delivery
               { self with ready_head := next, ready_tail := o1 } «at»
           else ok { self with ready_head := next, ready_tail := o1 }
       let (o1, t, t1, t2) ←
-        deliver
-          memoryMemoryInst.fictionet_corepoolPacketInst.coreconvertAsRefSelfSliceU8Inst
-          memoryMemoryInst.fictionet_corepoolPoolSelf_RowsRowIdInst
-          memoryMemoryInst.fictionet_corepoolPoolSelf_EntriesEntryIdInst
-          memoryMemoryInst.fictionet_corepoolPoolSelf_ReportsTransportErrorSelf_PacketIcmpMessageIdInst
-          self1.rows self1.entries self1.reports «at»
+        deliver memoryMemoryInst self1.rows self1.entries self1.reports «at»
       ok (o1, { self1 with rows := t, entries := t1, reports := t2 })
 
 /-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<M, Clause0_Ip, Clause0_Link, Clause0_Packet, Clause0_Rows, Clause0_Entries, Clause0_Reports, Clause0_Sends, Clause0_Index, Clause0_Packets>}::take_up]:
