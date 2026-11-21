@@ -7,7 +7,7 @@ public import FictionetCore.Groups.queue_Queue_is_empty
 public import FictionetCore.Groups.queue_Queue_pop
 public import FictionetEngineTcp.Groups.host_Memory
 public import FictionetEngineTcp.Groups.host_World
-public import FictionetEngineTcp.Groups.types_Outgoing
+public import FictionetEngineTcp.Groups.host_IpOutput
 public import FictionetEngineTcp.Groups.host_Hand
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.host_Tcp_release

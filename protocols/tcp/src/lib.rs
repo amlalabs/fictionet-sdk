@@ -22,6 +22,5 @@ extern crate std;
 #[path = "../../../codec/tests/drive/mod.rs"]
 mod drive;
 
-pub mod codec;
 pub mod segment;
 pub mod tcp;

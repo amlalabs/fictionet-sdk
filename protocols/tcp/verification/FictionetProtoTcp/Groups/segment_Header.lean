@@ -28,12 +28,66 @@ structure segment.Header where
   bytes : Array Std.U8 60#usize
   len : Std.U8
 
-/-- [fictionet_proto_tcp::codec::Sent]
-    Source: 'protocols/tcp/src/codec.rs'
+/-- [fictionet_proto_tcp::segment::{impl core::clone::Clone for fictionet_proto_tcp::segment::Header}::clone]:
+    Source: 'protocols/tcp/src/segment.rs'
     Visibility: public -/
-@[discriminant isize]
-inductive codec.Sent (P : Type _) (M : Type _) (O : Type _) where
-| Segment : segment.Header → P → M → codec.Sent P M O
-| Other : O → codec.Sent P M O
+def segment.Header.Insts.CoreCloneClone.clone
+  (self : segment.Header) : Result segment.Header := do
+  ok self
+
+/-- Trait implementation: [fictionet_proto_tcp::segment::{impl core::clone::Clone for fictionet_proto_tcp::segment::Header}]
+    Source: 'protocols/tcp/src/segment.rs' -/
+@[reducible]
+def segment.Header.Insts.CoreCloneClone : core.clone.Clone segment.Header := {
+  clone := segment.Header.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_proto_tcp::segment::{impl core::marker::Copy for fictionet_proto_tcp::segment::Header}]
+    Source: 'protocols/tcp/src/segment.rs' -/
+@[reducible]
+def segment.Header.Insts.CoreMarkerCopy : core.marker.Copy segment.Header := {
+  cloneInst := segment.Header.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [fictionet_proto_tcp::segment::{impl core::marker::StructuralPartialEq for fictionet_proto_tcp::segment::Header}]
+    Source: 'protocols/tcp/src/segment.rs' -/
+@[reducible]
+def segment.Header.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq segment.Header := {
+}
+
+/-- [fictionet_proto_tcp::segment::{impl core::cmp::PartialEq<fictionet_proto_tcp::segment::Header> for fictionet_proto_tcp::segment::Header}::eq]:
+    Source: 'protocols/tcp/src/segment.rs'
+    Visibility: public -/
+def segment.Header.Insts.CoreCmpPartialEqHeader.eq
+  (self : segment.Header) (other : segment.Header) : Result Bool := do
+  if self.len = other.len
+  then
+    core.array.equality.PartialEqArray.eq core.cmp.PartialEqU8 self.bytes
+      other.bytes
+  else ok false
+
+/-- Trait implementation: [fictionet_proto_tcp::segment::{impl core::cmp::PartialEq<fictionet_proto_tcp::segment::Header> for fictionet_proto_tcp::segment::Header}]
+    Source: 'protocols/tcp/src/segment.rs' -/
+@[reducible]
+def segment.Header.Insts.CoreCmpPartialEqHeader : core.cmp.PartialEq
+  segment.Header segment.Header := {
+  eq := segment.Header.Insts.CoreCmpPartialEqHeader.eq
+}
+
+/-- [fictionet_proto_tcp::segment::{impl core::cmp::Eq for fictionet_proto_tcp::segment::Header}::assert_fields_are_eq]:
+    Source: 'protocols/tcp/src/segment.rs'
+    Visibility: public -/
+def segment.Header.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : segment.Header) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [fictionet_proto_tcp::segment::{impl core::cmp::Eq for fictionet_proto_tcp::segment::Header}]
+    Source: 'protocols/tcp/src/segment.rs' -/
+@[reducible]
+def segment.Header.Insts.CoreCmpEq : core.cmp.Eq segment.Header := {
+  partialEqInst := segment.Header.Insts.CoreCmpPartialEqHeader
+  assert_fields_are_eq := segment.Header.Insts.CoreCmpEq.assert_fields_are_eq
+}
 
 end fictionet_proto_tcp
