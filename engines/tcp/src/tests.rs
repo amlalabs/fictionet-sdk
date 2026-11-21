@@ -2212,7 +2212,7 @@ fn a_smaller_mss_never_raises_cwnd() {
     a.tcb.peer_mss = Some(0);
     a.tcb.congestion.cwnd = 0;
     let now = run.now;
-    step_below(a, now, vec![Below::PathMtu(1500)]);
+    step_below(a, now, vec![FromIp::PathMtuReduced(1500)]);
     assert_eq!(a.tcb.congestion.mss, 0);
     assert_eq!(a.tcb.congestion.cwnd, 0);
 }
