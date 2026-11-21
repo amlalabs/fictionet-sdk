@@ -2673,7 +2673,9 @@ impl<
             return false;
         }
         if broadcast_remote {
-            self.report(Report::InvalidRemote);
+            // RFC 9293 section 3.9.1.1 (MUST-46): "MUST reject as an error";
+            // the call is not serviced (`TcpProtoSpec.RefusedOk`).
+            self.refuse(CallError::InvalidRemote);
         } else if (self.tcb.state == State::Closed) | (self.tcb.state == State::Listen) {
             if let Some(address) = local_address {
                 self.tcb.local_address = Some(address);
@@ -2700,17 +2702,22 @@ impl<
         false
     }
 
-    /// OPEN with the passive flag.
+    /// OPEN with the passive flag. RFC 9293 section 3.10.1: in LISTEN, "If
+    /// the remote socket was not specified, then return 'error: remote
+    /// socket unspecified'", and a passive OPEN specifies none; in SYN-SENT
+    /// to TIME-WAIT, "Return 'error: connection already exists'".
     fn passive_open(&mut self, local_address: Option<Address>) -> bool {
-        if self.tcb.state == State::Closed {
-            self.tcb.state = State::Listen;
-            self.tcb.passive = true;
-            self.tcb.peer_syns = 0;
-            if let Some(address) = local_address {
-                self.tcb.local_address = Some(address);
+        match self.tcb.state {
+            State::Closed => {
+                self.tcb.state = State::Listen;
+                self.tcb.passive = true;
+                self.tcb.peer_syns = 0;
+                if let Some(address) = local_address {
+                    self.tcb.local_address = Some(address);
+                }
             }
-        } else {
-            self.refuse(CallError::ConnectionAlreadyExists);
+            State::Listen => self.refuse(CallError::RemoteSocketUnspecified),
+            _ => self.refuse(CallError::ConnectionAlreadyExists),
         }
         false
     }
@@ -2823,7 +2830,7 @@ impl<
         let _ = push;
         let state = self.tcb.state;
         if state == State::Listen {
-            self.refuse(CallError::ForeignSocketUnspecified);
+            self.refuse(CallError::RemoteSocketUnspecified);
             return;
         }
         if !(writable(state) & !self.tcb.close_queued) {
@@ -2867,11 +2874,17 @@ impl<
         match self.tcb.state {
             State::Closed => self.refuse(CallError::ConnectionDoesNotExist),
             // RFC 9293 section 3.10.4: the CLOSE is carried out (the TCB is
-            // deleted); "error: closing" is for RECEIVEs or SENDs still
-            // queued, so the call itself is not refused
-            // (`TcpProtoSpec.RefusedOk`).
+            // deleted, `TcpProtoSpec.CloseCallOk`); "error: closing" is for
+            // RECEIVEs or SENDs still queued, so the call itself is not
+            // refused (`TcpProtoSpec.RefusedOk`). In SYN-SENT, "Delete the
+            // TCB and return 'error: closing' responses to any queued
+            // SENDs"; a RECEIVE reads in place, so none is outstanding.
             State::Listen | State::SynSent => {
+                let queued = self.unsent > 0;
                 self.flush(State::Closed);
+                if queued {
+                    self.report(Report::Closing);
+                }
                 self.report(Report::ClosedNormally);
             }
             State::SynReceived => {
